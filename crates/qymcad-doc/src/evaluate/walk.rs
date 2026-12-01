@@ -485,6 +485,10 @@ macro_rules! walks {
                         f(pattern_item(id, PatternField::SecondAngle), & $($m)? second.direction.angle);
                     }
                 }
+                PatternKind::Path(path) => {
+                    f(pattern_item(id, PatternField::Count), & $($m)? path.count);
+                    f(pattern_item(id, PatternField::Spacing), & $($m)? path.spacing);
+                }
                 PatternKind::Circular(circular) => {
                     f(pattern_item(id, PatternField::Count), & $($m)? circular.count);
                     f(pattern_item(id, PatternField::TotalAngle), & $($m)? circular.total_angle);

@@ -139,7 +139,7 @@ The command rows of the Sketch workbench, in the order of its bar: from drawing 
 - `const fn measure(command: &'static str, choice: DimChoice, name: Key, icon: IconId) -> RowDecl` - The row of the dimension tool preset to measure `choice`, under the dimensions' group, with no factory key; it shares the article of the dimensions.
 - `const fn hinted(decl: RowDecl, hint: Key) -> RowDecl` - The hint of a constraint row that has one of its own.
 - `const CONSTRAIN: Shown` - What the head of the constraint tool shows: the twelve constraint rows take it, none of them names it.
-- `const ROWS: [RowDecl; 48]` - The rows, in the order of the bar: the arrow, 30 tools, the insert, the copy and the cut of the Edit menu, the 2 measures of the dimension tool and the 12 constraints.
+- `const ROWS: [RowDecl; 49]` - The rows, in the order of the bar: the arrow, 31 tools, the insert, the copy and the cut of the Edit menu, the 2 measures of the dimension tool and the 12 constraints.
 - `pub(crate) fn head(tool: SketchTool) -> Result<ToolHead, KitFault>` - The head of a tool: the name, icon and article of the command row that takes it - for the arrow, the row of the action it stands for - so a button and the bar of the tool it takes cannot drift apart.
 - `pub(crate) fn rows(bench: &WorkbenchId) -> Result<Vec<CommandRow>, KitFault>` - Every command row of the workbench, in the order of its bar.
 - `fn row(bench: &WorkbenchId, decl: &RowDecl) -> Result<CommandRow, KitFault>` - One row of the table.
@@ -273,7 +273,7 @@ THE SKETCH TOOLS ON A SKETCH OF ONE CURVE OF EACH KIND: what every tool whose sl
   - `fn outcome(self, sketch: CurveSketch) -> ModeOutcome`
 - `pub(crate) fn pressed_kept() -> Vec<CurveCase>` - The cases of every kind of curve of a tool that takes a curve by a press and leaves the sketch counted as it was (the drag of a curve: it moves, nothing is laid or taken away).
 - `pub(crate) fn with_curves(mut contract: ToolContract) -> ToolContract` - THE CONTRACT WITH ITS CASES OF EVERY KIND OF CURVE, for a tool of the table; any other contract as it is.
-- `const TABLE: [SketchTool; 32]` - The sketch tools whose slots take the curves of a sketch.
+- `const TABLE: [SketchTool; 33]` - The sketch tools whose slots take the curves of a sketch.
 - `struct Row` - The clicks of a row of the table and what they make.
 - `fn case_of(tool: SketchTool, contract: &ToolContract, sketch: CurveSketch) -> CurveCase` - The case of one tool on the sketch of one curve.
 - `fn kept_on_line(kind: CurveKind) -> Makes` - What a tool that changes a straight curve and refuses the others makes.
@@ -898,7 +898,7 @@ EVERY CORNER OF A SHAPE AT ONCE, by the tick "All corners" of the fillet and the
 - `pub(super) fn corners_of_shapes(values: &[SlotValue], sketch: &SketchRec) -> Vec<SlotValue>` - The corners of the shapes the curves `values` name belong to - a curve, or a point the curves of a shape end at - each as a point of the set; empty when they name no curve or their shapes have no corner.
 - `pub(super) fn shape_under(state: &ToolState, at: &Pick, sketch: &SketchRec) -> Option<CornerSet>` - The corners of the shape under the pointer while the tick is on, as one set for the preview to draw: what a click there would take.
 - `pub(super) fn whole_shapes(state: ToolState, sketch: &SketchRec) -> ToolState` - The state with the curves of its set put in for every corner of their shapes, when the tick is on and they make any; else as it is.
-- `fn shape_corners(sketch: &SketchRec, start: &[Id<EntityRec>]) -> Vec<Id<SketchPointRec>>` - The corners of the shapes the curves belong to: the curves joined end to end with them by the rule of the operation's corners ([`qymcad_ops::curves_ending_at`]: a spline and an ellipse arc are sides, a construction line is none), and every point where two of those curves meet.
+- `fn shape_corners(sketch: &SketchRec, start: &[Id<EntityRec>]) -> Vec<Id<SketchPointRec>>` - The corners of the shapes the curves belong to ([`super::super::kit::shape_curves`]): every point where two of those curves meet.
 
 ## `qymcad_sketch::edit::corner`
 
@@ -1087,6 +1087,7 @@ What the editing tools of a sketch share: the frame every one of them is held in
 - `pub(super) fn point_rec_of(value: &SlotValue) -> Option<Id<SketchPointRec>>` - The point of the sketch a held value names: a point selected, or clicked.
 - `pub(super) fn place_of(value: &SlotValue, sketch: &SketchRec) -> Option<Point2>` - The place of the sheet a held value stands at, reading a selected point of the sketch where it stands.
 - `pub(super) fn ends_of(sketch: &SketchRec, curve: Id<EntityRec>) -> Option<EndIds>` - The two ends of a curve of the sketch by the rule of the operations ([`qymcad_ops::ends_of`]): a line, an arc, an ellipse with a span and an open spline have them; a circle, a whole ellipse and a closed spline have none.
+- `pub(super) fn shape_curves(sketch: &SketchRec, start: &[Id<EntityRec>]) -> Vec<Id<EntityRec>>` - THE CURVES OF THE SHAPES `start` BELONGS TO: the curves joined end to end with them by the rule of the operation's corners ([`qymcad_ops::curves_ending_at`]: a spline and an ellipse arc are sides, a construction line is none), `start` first.
 - `pub(super) fn nearest_end(sketch: &SketchRec, curve: Id<EntityRec>, near: Point2) -> Option<Id<SketchPointRec>>` - The end of a curve nearest a place, by where the ends stand.
 - `pub(super) trait EditHooks` - The hooks of an editing tool that are its own; the frame ([`Framed`]) answers the rest the same way for every one: the take refused outside an open sketch, the request built over the record of the open sketch, the words and the inputs of the plate worked out over it.
 - `pub(super) struct Framed` - An editing tool held in the frame every editing tool shares.
@@ -1199,6 +1200,33 @@ Insert: the sketch geometry the clipboard holds laid into the open sketch, its b
 - `fn paste() -> Result<Built, KitFault>` - Insert: one click lays the clipboard's geometry by its base point, and the tool is put down.
 - `pub(super) fn tools() -> Vec<Result<Built, KitFault>>` - The tool of the module.
 
+## `qymcad_sketch::edit::pattern::path`
+
+THE PATTERN ALONG A PATH, the third layout of [`super::Pattern`]: what is copied is picked or selected first; a
+
+- `const PATH: SlotKey` - The curves of the path.
+- `const FILL: ModeKey` - How the copies are spread along the path.
+- `const BY_SPACING: ChoiceKey` - One spacing apart.
+- `const WHOLE: ChoiceKey` - Over the whole path.
+- `const TURN: SwitchKey` - Each copy turned as the path turns.
+- `const FLIP: SwitchKey` - The copies run the other way along the path.
+- `const SPACING_FIRST: f64` - The spacing of a fresh take: 10 sketch units.
+- `pub(super) static PATH_NUMBERS: [Referable; 2]` - The numbers of the pattern, each with its "ref.": the count and the spacing.
+- `const TWO_CIRCLES: &str` - The fixture of the tool: two circles of radius 5, about the origin and about (30, 0).
+- `const RIM: Point2` - Where a circle of the fixture is clicked, from its centre: its rim at 200 deg, clear of the badges of its ties (they stand from 0 to 90 deg) and of the points of its quarters.
+- `pub(super) fn hit(state: &ToolState, pick: &Pick, sketch: &SketchRec) -> Option<HitAnswer>` - A click once something is copied: a curve clicked without Shift is the path ([`path_curves`]), in place of the path held; `None` for the click to go into what is copied, as the mirror takes what it reflects before its axis.
+- `fn path_curves(sketch: &SketchRec, clicked: Id<EntityRec>, copied: &[Id<EntityRec>]) -> Vec<Id<EntityRec>>` - THE PATH A CURVE CLICKED NAMES: the curve and every curve joined end to end with it, through the ends where two curves meet and no further than where three do, the curves copied left out - a source touching its path is no part of it.
+- `pub(super) fn layout(state: &ToolState) -> Result<PathLayout, Wanted>` - The layout the box holds, or what it waits for: the path first.
+- `fn fill_of(state: &ToolState) -> PathFill` - How the box spreads the copies.
+- `fn turn_of(state: &ToolState) -> PathTurn` - Whether the box turns the copies with the path.
+- `fn way_of(state: &ToolState) -> RowWay` - Which way the box runs the copies.
+- `pub(super) fn hint(state: &ToolState) -> Key` - The hint of a new pattern along a path: what to copy, then the path.
+- `pub(super) fn fresh(mut state: ToolState) -> ToolState` - A fresh take runs along its path: "Flip" names a way of one path, and a way kept from the last path would turn the next one round unseen.
+- `pub(super) fn reopen_into(path: &PathPattern, sketch: &SketchRec, state: &mut ToolState)` - A pattern along a path reopened: its path, how it spreads, turns and runs read back into the box.
+- `fn tick(key: SwitchKey, word: Key, default: Lit) -> SwitchSpec` - A tick of the box.
+- `fn option_row(option: BoxOption) -> BoxRow` - A row of the box holding one option.
+- `pub(super) fn path_tool() -> Result<Built, KitFault>` - The pattern along a path: what is copied, the path, the count and the spacing or the whole path.
+
 ## `qymcad_sketch::edit::pattern`
 
 The patterns of curves in a sketch: a row (or, with the second direction switched on, a grid of rows) of copies,
@@ -1235,6 +1263,7 @@ The patterns of curves in a sketch: a row (or, with the second direction switche
   - `fn switched(&self, state: &ToolState, switch: &SwitchIs, read: &ToolRead<'_>) -> Option<ToolState>` - A "ref." switched on locks its number at the number it stands at.
 - `impl EditHooks for Pattern`
   - `fn spec(&self) -> &ToolSpec`
+  - `fn start(&self, start: &ToolStart, _read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - The selection taken; a pattern along a path opens running along its path whatever its last use left ([`path::fresh`]).
   - `fn back(&self, state: &ToolState) -> Back` - The first Esc lets every pick go, the next puts the tool down, as every tool steps back ([`usual::release_every_pick`]): one pick let go at a time, a pattern of ten curves took twelve presses.
   - `fn hit(&self, state: &ToolState, pick: &Pick, sketch: &SketchRec) -> HitAnswer` - A curve clicked goes into what is copied (Shift or not); for a circular pattern a click elsewhere, once something is copied, is the centre.
   - `fn request(&self, state: &ToolState, sketch: &SketchRec, _read: &ToolRead<'_>) -> Draft`
@@ -1259,7 +1288,7 @@ The patterns of curves in a sketch: a row (or, with the second direction switche
 - `fn linear_tool() -> Result<Built, KitFault>` - The linear pattern: a row of copies, and a grid when its second direction is switched on; the second direction's count and steps stand in the box only while it is on.
 - `fn reopened_count() -> Vec<FieldCase>` - The count of the pattern the ordinary clicks laid, typed again on the reopened record: four, so three copies of the line stand beside the source and the upright line.
 - `fn circular_tool() -> Result<Built, KitFault>` - The circular pattern: what is copied, the centre, the count and the angle.
-- `pub(super) fn tools() -> Vec<Result<Built, KitFault>>` - The two tools of the module.
+- `pub(super) fn tools() -> Vec<Result<Built, KitFault>>` - The three tools of the module.
 
 ## `qymcad_sketch::edit::transform`
 

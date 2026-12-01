@@ -27,7 +27,7 @@ fn released_ends(command: &str) -> EndsSeen {
     match command {
         "select" | "construction" => EndsSeen::Nothing,
         constraint if constraint.starts_with("con-") => EndsSeen::Nothing,
-        "pattern-linear" | "pattern-circular" | "project" => EndsSeen::ApplyCancel,
+        "pattern-linear" | "pattern-circular" | "pattern-path" | "project" => EndsSeen::ApplyCancel,
         _ => EndsSeen::Close,
     }
 }
@@ -45,7 +45,7 @@ fn ends_seen(driver: &Driver, boxes: usize) -> EndsSeen {
 }
 
 /// The buttons of the released sketch's bar, in its order.
-const RELEASED_ORDER: [&str; 42] = [
+const RELEASED_ORDER: [&str; 43] = [
     "select",
     "point",
     "line",
@@ -62,6 +62,7 @@ const RELEASED_ORDER: [&str; 42] = [
     "mirror",
     "pattern-linear",
     "pattern-circular",
+    "pattern-path",
     "project",
     "corner",
     "corner-chamfer",

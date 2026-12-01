@@ -1,6 +1,7 @@
-//! THE SKETCHES OF THE CHAIN OF REAL USE: a sized rectangle as a person makes it; a row of circles laid along a line
-//! of the sketch by the linear pattern measured from that line, and a rectangle whose every corner the fillet rounds
-//! at once with "All corners" ticked. The one job owned here: the steps of sketches the chain makes.
+//! THE SKETCHES OF THE CHAIN OF REAL USE: a sized rectangle as a person makes it; a row of circles laid along a line of
+//! the sketch by the linear pattern measured from that line, a circle laid over that line by the pattern along a path,
+//! and a rectangle whose every corner the fillet rounds at once with "All corners" ticked. The one job owned here: the
+//! steps of sketches the chain makes.
 
 use qymcad_math::Point2;
 use qymcad_tool::{Aim, ChoiceKey, FieldKey, Lit, ModeIs, ModeKey, SwitchIs, SwitchKey, code};
@@ -52,12 +53,16 @@ const HOLE_AT: Point2 = Point2 { x: 100.0, y: -20.0 };
 /// Its radius.
 const HOLE_RADIUS: f64 = 2.0;
 
+/// A circle beside the line, laid along it by the pattern along a path.
+const RING_AT: Point2 = Point2 { x: 125.0, y: 10.0 };
+
 /// A rectangle beside the row, every corner of it rounded at once.
 const PLATE: Corners = Corners { from: Point2 { x: 140.0, y: 0.0 }, to: Point2 { x: 170.0, y: 20.0 } };
 
 /// A ROW OF CIRCLES ALONG A LINE: a sketch on XY, a line at 45 deg and a circle drawn in it, the circle selected, the
-/// linear pattern taken, measured from the line picked in the sketch, three copies 10 apart typed and Enter; a
-/// rectangle drawn beside and its four corners rounded 1 by the fillet with "All corners" ticked; the sketch finished. Each move a step of its own.
+/// linear pattern taken, measured from the line picked in the sketch, three copies 10 apart typed and Enter; a circle
+/// drawn beside the line and laid three times over it by the pattern along a path; a rectangle drawn beside and its
+/// four corners rounded 1 by the fillet with "All corners" ticked; the sketch finished. Each move a step of its own.
 pub(super) fn row_along_a_line(driver: &mut Driver, watch: &mut Watch) {
     let name = "the lid's sketch of a row along a line";
     let opened = sketch_on(driver, plane_xy()).map(|()| StepKind::Edit);
@@ -68,12 +73,36 @@ pub(super) fn row_along_a_line(driver: &mut Driver, watch: &mut Watch) {
     watch.step(driver, &format!("{name}: a circle drawn"), round);
     let laid = row_laid(driver);
     watch.step(driver, &format!("{name}: the circle laid three times along the line"), laid);
+    let ring = circle(driver, RING_AT, HOLE_RADIUS).map(|()| StepKind::Edit);
+    watch.step(driver, &format!("{name}: a circle drawn beside the line"), ring);
+    let along = ring_along_the_line(driver);
+    watch.step(
+        driver,
+        &format!("{name}: that circle laid three times over the line by the pattern along a path"),
+        along,
+    );
     let frame = rectangle(driver, PLATE).map(|()| StepKind::Edit);
     watch.step(driver, &format!("{name}: a rectangle drawn"), frame);
     let rounded = plate_rounded(driver);
     watch.step(driver, &format!("{name}: every corner of the rectangle rounded 1 by All corners"), rounded);
     let finished = driver.finish_open().map(|()| StepKind::Edit);
     watch.step(driver, &format!("{name}: finished"), finished);
+}
+
+/// The circle beside the line selected, the pattern along a path taken, the line clicked as the path, three copies
+/// over its whole length typed and Enter.
+fn ring_along_the_line(driver: &mut Driver) -> Result<StepKind, DriverError> {
+    driver.clear_selection()?;
+    // the circle clicked on its rim at 45 deg, clear of the points of its quarters
+    let rim = HOLE_RADIUS * std::f64::consts::FRAC_1_SQRT_2;
+    driver.click_aim(&Aim::Sheet(Point2 { x: RING_AT.x + rim, y: RING_AT.y + rim }))?;
+    let pattern = driver.tool(SKETCH, code!("pattern-path"))?;
+    driver.take(&pattern)?;
+    driver.click_aim(&Aim::Sheet(LINE_FROM.lerp(LINE_TO, 0.3)))?;
+    driver.type_field(&FieldKey::of(code!("count")), "3")?;
+    driver.enter()?;
+    driver.settle()?;
+    Ok(StepKind::Edit)
 }
 
 /// The fillet taken, "All corners" ticked, a side of the rectangle clicked, 1 typed and Enter.

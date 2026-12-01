@@ -122,6 +122,8 @@ pub enum SketchReopen {
     LinearPattern,
     /// A circular pattern, by its record or any copy it laid.
     CircularPattern,
+    /// A pattern along a path, by its record or any copy it laid.
+    PathPattern,
     /// A mirror, by its record, the copies it laid or a curve or a point it reflects.
     Mirror,
     /// A text.
@@ -215,6 +217,7 @@ impl SketchReopen {
         match kind {
             PatternKind::Linear(_) => SketchReopen::LinearPattern,
             PatternKind::Circular(_) => SketchReopen::CircularPattern,
+            PatternKind::Path(_) => SketchReopen::PathPattern,
             PatternKind::Mirror(_) => SketchReopen::Mirror,
         }
     }

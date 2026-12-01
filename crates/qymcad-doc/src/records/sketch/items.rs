@@ -236,8 +236,12 @@ impl TwinBy {
     #[must_use]
     pub fn of(kind: &PatternKind) -> TwinBy {
         match kind {
-            PatternKind::Circular(_) => TwinBy::Alike,
-            PatternKind::Linear(_) | PatternKind::Mirror(_) => TwinBy::Same,
+            PatternKind::Circular(_) | PatternKind::Path(PathPattern { turn: PathTurn::AlongPath, .. }) => {
+                TwinBy::Alike
+            }
+            PatternKind::Linear(_)
+            | PatternKind::Mirror(_)
+            | PatternKind::Path(PathPattern { turn: PathTurn::Kept, .. }) => TwinBy::Same,
         }
     }
 }
@@ -323,6 +327,8 @@ pub enum PatternKind {
     Linear(Box<LinearPattern>),
     /// Copies turned about a centre.
     Circular(CircularPattern),
+    /// Copies laid along a path of curves of the sketch.
+    Path(PathPattern),
     /// The one copy a mirror lays, reflected about a line, an axis or a point and held to its source by ties of
     /// symmetry: it has no numbers, and its copies are laid by the mirror itself, never again from a layout.
     Mirror(MirrorAbout),
@@ -391,6 +397,43 @@ pub struct CircularPattern {
     pub count: Value,
     /// The angle the copies are spread over, in degrees.
     pub total_angle: Value,
+}
+
+/// A PATTERN ALONG A PATH: the copies stand along a chain of curves of the sketch, from the place of the path nearest
+/// the source, one spacing apart or spread over the whole path, kept as they are or turned as the path turns. The
+/// path is read as it stands, so the copies follow it when it changes.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PathPattern {
+    /// The curves of the path, joined end to end in any order.
+    pub path: Vec<Id<EntityRec>>,
+    /// How many copies, the source counted.
+    pub count: Value,
+    /// The distance along the path from one copy to the next, in sketch units; read only when [`PathFill::Spacing`].
+    pub spacing: Value,
+    /// How the copies are spread.
+    pub fill: PathFill,
+    /// Whether the copies turn as the path does.
+    pub turn: PathTurn,
+    /// Which way along the path they run.
+    pub way: RowWay,
+}
+
+/// How the copies of a pattern along a path are spread.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PathFill {
+    /// One spacing apart.
+    Spacing,
+    /// Evenly over the path from the source to its end; round a closed path, evenly round it.
+    Whole,
+}
+
+/// Whether the copies of a pattern along a path turn as the path does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PathTurn {
+    /// Each copy turned as much as the path turns from the source to it.
+    AlongPath,
+    /// Each copy carried, never turned.
+    Kept,
 }
 
 /// A text whose glyph outlines are geometry for profiles and toolpaths. It stays one selectable, movable, editable

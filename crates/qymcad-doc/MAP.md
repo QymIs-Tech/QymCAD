@@ -1102,6 +1102,7 @@ The walks of a sketch and of the items inside it. Every point, curve and constra
 - `impl Walk for FigureRec`
   - `fn walk(&mut self, w: &mut dyn Walker)`
 - `fn rectangle(w: &mut dyn Walker, frame: &mut RectFrame)` - Walks the frame of a rectangle.
+- `fn walk_layout(w: &mut dyn Walker, kind: &mut PatternKind)` - What the layout of a pattern refers to besides its source and copies: the line or the point of a mirror, the lines its rows are measured from, its path.
 - `fn walk_row_lines(w: &mut dyn Walker, linear: &mut LinearPattern)` - The lines the rows of a linear pattern are measured from: a row along a line reads the line, as a mirror reads its line, and a delete of the line lets the row go of it.
 - `impl Walk for PatternRec`
   - `fn walk(&mut self, w: &mut dyn Walker)`
@@ -1605,6 +1606,9 @@ The items of a sketch besides points, curves and constraints: figures kept as on
 - `pub enum RowFrom` - What the angle of a row of a linear pattern is measured from.
 - `pub enum RowWay` - Which way a row of a linear pattern runs along its direction.
 - `pub struct CircularPattern` - A circular pattern.
+- `pub struct PathPattern` - A PATTERN ALONG A PATH: the copies stand along a chain of curves of the sketch, from the place of the path nearest the source, one spacing apart or spread over the whole path, kept as they are or turned as the path turns.
+- `pub enum PathFill` - How the copies of a pattern along a path are spread.
+- `pub enum PathTurn` - Whether the copies of a pattern along a path turn as the path does.
 - `pub struct TextRec` - A text whose glyph outlines are geometry for profiles and toolpaths.
 - `pub struct GlyphLoop` - One loop of a glyph outline (an outer loop, or an inner one of letters such as O and A).
 - `pub struct FontRef` - Where the outlines of a text came from.
@@ -1632,6 +1636,8 @@ The records of a sketch: the sketch itself, its points, curves, constraints and 
   - `pub fn pattern_of(&self, item: crate::AnyId) -> Option<&PatternRec>` - THE PATTERN OR THE MIRROR A RECORD OF THE SKETCH IS OR BELONGS TO: the record itself, the one a curve or a point is a copy of, or the one whose source it is - the first so found.
   - `pub fn figure_of(&self, item: crate::AnyId) -> Option<&FigureRec>` - THE FIGURE A RECORD OF THE SKETCH IS OR BELONGS TO: the figure itself, the figure one of whose curves it is, or the polygon whose construction circle a round dimension sizes (the released double click on that dimension opened the box of the polygon, `open_dim_box`).
   - `pub fn held_by_offset(&self, entity: Id<EntityRec>) -> bool` - Whether an offset holds the curve `entity` as one of its copies: laid again from the curve offset after every change of it, so nothing of it is handled by hand (its handles, the inner nodes of a spline).
+  - `pub fn laid_by_pattern(&self, entity: Id<EntityRec>) -> bool` - Whether a pattern laid the curve `entity` as one of its copies: laid again with new ids when a count or a source changes, so nothing may refer to it for long (a direction, a path).
+  - `pub fn chains_of(&self, curves: &[Id<EntityRec>]) -> qymcad_curve2::weld::Chains<Id<EntityRec>>` - THE CHAINS THE CURVES `curves` MAKE, joined by their ends welded within [`qymcad_math::tol::WELD`] ([`qymcad_curve2::weld::chains`]), each edge tagged with its curve; a curve the sketch does not hold is left out.
   - `pub fn unseen_points(&self) -> std::collections::BTreeSet<Id<SketchPointRec>>` - THE POINTS A PERSON NEVER SEES AS POINTS of the sketch: the points of its frame but the origin, the inner nodes of the splines an offset holds ([`SketchRec::held_copy_nodes`]) and the points the dimensions stand on by themselves ([`SketchRec::dimension_anchors`]).
   - `pub fn held_copy_nodes(&self) -> std::collections::BTreeSet<Id<SketchPointRec>>` - THE INNER NODES OF THE SPLINES AN OFFSET HOLDS: every node of a closed one, every node but its ends of an open one, laid again from the curve offset.
   - `pub fn lone_points(&self) -> impl Iterator<Item = &SketchPointRec> + '_` - The lone points of the sketch: every point no curve stands on ([`EntityKind::points`]), the four points of its frame and the points the dimensions stand on by themselves ([`SketchRec::dimension_anchors`]) left out.

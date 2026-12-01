@@ -17,6 +17,10 @@ sk-paste-nothing-held = There is nothing to paste: copy sketch geometry first
 sk-pattern-second-direction = Second direction
 sk-pattern-along-line = Along a line
 sk-pattern-pick-line = Select a line for the direction
+sk-path-pick = Click the path: a curve, and every curve joined to it
+sk-path-fill-whole = Whole path
+sk-path-fill-spacing = Spacing
+sk-path-turn = Turn along the path
 # The caption of a dimension drawn on the sheet: a length, a radius, a diameter, an angle, a gap between the edges of
 # two circles; a reference dimension shows its caption in brackets.
 sk-dim-caption-length = { $value }

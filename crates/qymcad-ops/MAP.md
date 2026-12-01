@@ -1489,6 +1489,7 @@ The requests of the patterns of a sketch: a row, a grid of rows or a turn of cop
 - `pub struct RowDirectionBy` - The way a row of a linear pattern runs, as [`qymcad_doc::RowDirection`] stores it.
 - `pub struct LinearLayout` - A row of curves, or a grid of rows.
 - `pub enum PatternLayout` - The layout of a pattern of curves.
+- `pub struct PathLayout` - Copies along a path, as [`qymcad_doc::PathPattern`] stores them.
 - `pub struct SketchPattern` - A pattern of curves and points standing alone made, or changed when `pattern` names one.
 - `pub struct PatternAt` - A pattern of a sketch.
 
@@ -1648,6 +1649,21 @@ What the commit does after every edit, before the key is taken: the values evalu
 - `struct Moved` - The values before and after a solve.
 - `fn named_measure_moved(view: DocView<'_>, moved: Moved<'_>) -> bool` - Whether a named place the points measure ([`qymcad_doc::reads_geometry`]) has another number after the solve.
 - `pub(crate) fn lay_counts(edit: &mut Edit<'_>, names: &qymcad_doc::NameTable) -> Result<(), Refusal>` - LAYS WHAT THE COUNTS DRIVE: the copies of sketch patterns, the sides of polygons and the copies of patterns of components, by the numbers the document works out now.
+
+## `qymcad_ops::sketch::along_path`
+
+THE INSTANCES OF A PATTERN ALONG A PATH: where each copy stands on the chain of curves its path names, from the
+
+- `pub(super) struct PathNumbers` - The numbers of a pattern along a path, once its values are worked out.
+- `struct Run` - The run of the copies along the path: from where, how far apart, which way, and how far they may go.
+- `pub(super) fn path_maps(sketch: &SketchRec, pattern: &PatternRec, path: &PathPattern, numbers: PathNumbers) -> Option<Vec<Map2>>` - THE RIGID MAP OF EVERY INSTANCE OF A PATTERN ALONG A PATH, the source (the identity) first.
+- `fn seen_way(contour: &Contour<Id<EntityRec>>, start: Station) -> f64` - The way the person sees a path run: an open path from its end nearer the start, a closed one counter-clockwise - one along the path as it is laid, minus one against it.
+- `fn run_of(contour: &Contour<Id<EntityRec>>, anchor: Point2, path: &PathPattern, numbers: PathNumbers) -> Option<Run>` - How the copies run along `contour` from the place nearest `anchor`.
+- `fn station_at(contour: &Contour<Id<EntityRec>>, run: Run, k: usize) -> Option<Station>` - Where instance `k` stands; `None` past what the path reaches.
+- `fn map_at(run: Run, station: Station, turn: PathTurn) -> Map2` - The map of the instance at `station`: carried there from the start of `run`, and turned about the start as much as the path turns between them when the copies turn with it.
+- `pub(super) fn is_a_path(sketch: &SketchRec, path: &[Id<EntityRec>]) -> bool` - Whether the curves of a path make one chain of curves of the sketch, none of them a copy a pattern laid ([`SketchRec::laid_by_pattern`]).
+- `fn chain_of(sketch: &SketchRec, path: &[Id<EntityRec>]) -> Option<Contour<Id<EntityRec>>>` - The curves of a path joined end to end into one chain ([`SketchRec::chains_of`]), a closed one turned counter-clockwise; `None` when a curve is gone or they make no single chain.
+- `fn anchor(sketch: &SketchRec, pattern: &PatternRec) -> Option<Point2>` - The place the source stands at, which the path is read from: the middle of the box of its curves, as laid, and of its points standing alone - the centre of a circle, not a point of its rim.
 
 ## `qymcad_ops::sketch::apart`
 
@@ -2028,6 +2044,8 @@ What the counts of a sketch lay: the sides of a regular polygon and the copies o
 
 - `const SIDES: CountRange` - The fewest and most sides of a regular polygon, as its spec declares them.
 - `pub(crate) fn materialise_counts(edit: &mut Edit<'_>, evaluation: &Evaluation) -> Result<(), Refusal>` - Lays the sides of every polygon and the copies of every pattern whose evaluated count differs from what is laid.
+- `fn same_maps(layings: Layings<'_>) -> bool` - Whether two sets of the maps of a pattern take every instance to the same place ([`Map2::same_as`]): the maps of a pattern along a path or a row on a line are read from the solved curves, and the noise of a solve lays no copy again.
+- `struct Layings` - The maps of a pattern before a run and after it.
 - `pub(super) fn drop_records(edit: &mut Edit<'_>, gone: &[AnyId]) -> Result<(), Refusal>` - Removes records a laying let go of, by the one delete policy.
 - `pub(super) fn sides_of(sketch: &SketchRec, figure: &FigureRec) -> Vec<Id<EntityRec>>` - The sides of a polygon figure, in order round it.
 - `pub(super) struct PolygonSides` - How a polygon's sides are laid.
@@ -2580,6 +2598,7 @@ The refusals of the sketch family, one function each: a catalogue key, its argum
 - `pub(super) fn pattern_too_large(pattern: Option<Id<PatternRec>>, total: usize) -> Refusal` - A pattern of more instances than the program lays.
 - `pub(super) fn mirror_about(about: MirrorAbout) -> Refusal` - A mirror about something that gives no line.
 - `pub(super) fn pattern_direction(line: Id<EntityRec>) -> Refusal` - A row of a linear pattern measured from what is not a line of the sketch.
+- `pub(super) fn pattern_path() -> Refusal` - A pattern along a path whose curves make no single chain of the sketch.
 - `pub(super) fn not_a_corner_at(point: Option<Id<SketchPointRec>>) -> Refusal` - A corner asked where two curves do not end at one point.
 - `pub(super) fn straight_joint(point: Id<SketchPointRec>) -> Refusal` - Picked curves whose only pair joins along one straight: a joint of 180 deg has no corner to round or bevel.
 - `pub(super) fn corner_does_not_fit(point: Option<Id<SketchPointRec>>) -> Refusal` - A rounding or a bevel that does not fit its corner: the whole set is refused, placed at the corner where it has a point (a corner at a crossing has none until it is cut).

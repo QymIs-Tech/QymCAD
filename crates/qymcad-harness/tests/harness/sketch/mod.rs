@@ -30,6 +30,7 @@ mod measure;
 mod menu;
 mod mirror;
 mod offset;
+mod path_pattern;
 mod pattern_ways;
 mod patterns;
 mod polygon;

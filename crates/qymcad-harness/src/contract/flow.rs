@@ -739,6 +739,7 @@ fn reopened_on_the_sheet(reopens: Reopens) -> bool {
                 | SketchReopen::Slot
                 | SketchReopen::LinearPattern
                 | SketchReopen::CircularPattern
+                | SketchReopen::PathPattern
                 | SketchReopen::Mirror
         )
     )

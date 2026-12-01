@@ -60,7 +60,9 @@ pub fn display_name(view: &DocView<'_>, item: AnyId) -> DisplayName {
                 .map(|rec| &rec.kind)
             {
                 Some(PatternKind::Mirror(_)) => key!("record-sketch-mirror"),
-                Some(PatternKind::Linear(_) | PatternKind::Circular(_)) | None => key!("record-sketch-pattern"),
+                Some(PatternKind::Linear(_) | PatternKind::Circular(_) | PatternKind::Path(_)) | None => {
+                    key!("record-sketch-pattern")
+                }
             },
         )),
         AnyId::Text(_) => Some(kind_word(key!("record-text"))),

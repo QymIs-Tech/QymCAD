@@ -447,6 +447,7 @@ A chain of exact plane curves with a tag per edge: the one form a profile, a reg
   - `pub fn bounds(&self) -> Box2` - The box of the contour: the boxes of its edges together (the box of each curve the arrangement keeps), exact for segments and arcs, within the sag of the exact box for an ellipse and a spline.
   - `pub fn length(&self) -> f64` - The length of the contour: the sum of the lengths of its edges.
   - `pub fn at_length(&self, along: f64) -> Option<Station>` - THE PLACE `along` FROM THE START OF THE CONTOUR BY ITS LENGTH, edge after edge ([`Curve::at_length`]): the edge it lies on, the place on that edge, and the way the contour runs there.
+  - `pub fn nearest_station(&self, p: Point2) -> Option<Station>` - THE PLACE OF THE CONTOUR NEAREST `p` ([`Curve::nearest`] on every edge), with how far along the contour it stands; `None` for a contour of no edge.
   - `pub fn as_circle(&self) -> Option<Arc2>` - The circle a closed contour is: one whole circle, or arcs of one circle (centres and radii within `tol::WELD`) that run round it once.
   - `pub fn centroid(&self) -> Option<Point2>` - The centre of the area of a closed contour, from its laid points; `None` for an open contour or one of no area (an area under `tol::WELD` times its length: thinner than the weld distance everywhere).
   - `fn laid(&self) -> &[Point2]` - The points of the contour with each edge laid at the sag of its own size, laid the first time.
@@ -517,6 +518,7 @@ Rigid maps of the plane (shift, turn, mirror and any chain of them) and a curve 
   - `pub fn vector(self, v: Vec2) -> Vec2` - Where displacement `v` goes: turned (or turned over), the shift left out.
   - `pub fn handedness(self) -> Handedness` - Whether the map keeps the handedness of the plane or mirrors it (every way round then goes the other way).
   - `pub fn then(self, next: Map2) -> Map2` - This map, then `next`.
+  - `pub fn same_as(self, other: Map2) -> bool` - Whether this map takes every point where `other` does, as far as the program tells places apart: the same handedness, the shifts within [`tol::SAME_POINT`] and the turns within [`tol::PARALLEL`].
   - `pub fn inverse(self) -> Map2` - The map that undoes this one.
 - `impl Curve`
   - `pub fn scaled(&self, about: Point2, factor: f64) -> Option<Curve>` - The curve scaled by `factor` about `about`: the one scale of a curve (a text traced at 1 mm laid at its height, a free contour scaled about its centre).

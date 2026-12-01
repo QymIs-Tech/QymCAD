@@ -11,7 +11,6 @@
 //! A negative distance is the distance to the other side ([`laying`]): the copies and the dimension that holds them
 //! are laid as for the positive one there, the formula typed kept negated, so the dimension reads a size.
 
-use qymcad_curve2::weld::chains;
 use qymcad_curve2::{Arc2, Closure, Contour, Curve, Offset, OffsetRefusal, OffsetSide as Side, Sweep, TaggedEdge};
 use qymcad_doc::{
     AnyId, ConstraintKind, CopyEnd, CurveRef, CurveSide, DimMode, Dimension, EdgeEnd, EdgeSide, Edit, EntityKind,
@@ -71,14 +70,8 @@ fn flipped(side: Side) -> Side {
 /// The chains of the chosen curves, each with the side to lay it to: the side of the request, looking along the
 /// first curve of the chain as that curve runs.
 pub(super) fn plan(sketch: &SketchRec, op: &OffsetItems, distance: f64) -> Result<Vec<Laid>, OffsetRefusal> {
-    let edges: Vec<TaggedEdge<Id<EntityRec>>> = op
-        .entities
-        .iter()
-        .filter_map(|e| sketch.entities.get(*e))
-        .filter_map(|e| sketch.curve(e).map(|curve| TaggedEdge { curve, tag: e.id }))
-        .collect();
     let mut out = Vec::new();
-    for chain in chains(edges, tol::WELD).contours {
+    for chain in sketch.chains_of(&op.entities).contours {
         let Some(first) = chain.edges().first() else {
             continue;
         };

@@ -258,7 +258,7 @@ fn edit_pattern(sketch: &SketchRec, curves: &[Id<EntityRec>]) -> Option<MenuItem
     let pattern = curves.iter().find_map(|curve| sketch.pattern_of(AnyId::Entity(*curve)))?;
     let words = match pattern.kind {
         PatternKind::Mirror(_) => key!("sk-edit-mirror"),
-        PatternKind::Linear(_) | PatternKind::Circular(_) => key!("sk-edit-pattern"),
+        PatternKind::Linear(_) | PatternKind::Circular(_) | PatternKind::Path(_) => key!("sk-edit-pattern"),
     };
     let reopen = ToolRequest::Reopen(ReopenTarget::SketchItem(AnyId::Pattern(pattern.id)));
     Some(MenuItem::Entry(MenuEntry {

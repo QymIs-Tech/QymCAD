@@ -213,6 +213,25 @@ pub(super) fn ends_of(sketch: &SketchRec, curve: Id<EntityRec>) -> Option<EndIds
     qymcad_ops::ends_of(&sketch.entities.get(curve)?.kind)
 }
 
+/// THE CURVES OF THE SHAPES `start` BELONGS TO: the curves joined end to end with them by the rule of the operation's
+/// corners ([`qymcad_ops::curves_ending_at`]: a spline and an ellipse arc are sides, a construction line is none),
+/// `start` first. A whole circle is a shape of its own.
+pub(super) fn shape_curves(sketch: &SketchRec, start: &[Id<EntityRec>]) -> Vec<Id<EntityRec>> {
+    let mut shape: Vec<Id<EntityRec>> = Vec::new();
+    let mut next: Vec<Id<EntityRec>> = start.iter().rev().copied().collect();
+    while let Some(curve) = next.pop() {
+        if shape.contains(&curve) {
+            continue;
+        }
+        shape.push(curve);
+        let Some(ends) = ends_of(sketch, curve) else { continue };
+        for end in [ends.start, ends.end] {
+            next.extend(qymcad_ops::curves_ending_at(sketch, end).into_iter().filter(|other| !shape.contains(other)));
+        }
+    }
+    shape
+}
+
 /// The end of a curve nearest a place, by where the ends stand.
 pub(super) fn nearest_end(sketch: &SketchRec, curve: Id<EntityRec>, near: Point2) -> Option<Id<SketchPointRec>> {
     let ends = ends_of(sketch, curve)?;

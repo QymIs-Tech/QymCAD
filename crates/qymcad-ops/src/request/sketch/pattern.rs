@@ -1,7 +1,9 @@
 //! The requests of the patterns of a sketch: a row, a grid of rows or a turn of copies of curves, its layout and the
 //! pattern it makes or changes.
 
-use qymcad_doc::{EntityRec, Id, PatternRec, RowFrom, RowWay, SketchPointRec, SketchRec, ValueInput};
+use qymcad_doc::{
+    EntityRec, Id, PathFill, PathTurn, PatternRec, RowFrom, RowWay, SketchPointRec, SketchRec, ValueInput,
+};
 use qymcad_math::Point2;
 
 /// One direction of a linear pattern of curves.
@@ -49,6 +51,25 @@ pub enum PatternLayout {
         /// The angle the copies spread over.
         total_angle: ValueInput,
     },
+    /// Along a path of curves of the sketch.
+    Path(PathLayout),
+}
+
+/// Copies along a path, as [`qymcad_doc::PathPattern`] stores them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PathLayout {
+    /// The curves of the path, joined end to end.
+    pub path: Vec<Id<EntityRec>>,
+    /// How many, the source counted.
+    pub count: ValueInput,
+    /// The distance along the path between copies.
+    pub spacing: ValueInput,
+    /// How the copies are spread.
+    pub fill: PathFill,
+    /// Whether the copies turn as the path does.
+    pub turn: PathTurn,
+    /// Which way along the path.
+    pub way: RowWay,
 }
 
 /// A pattern of curves and points standing alone made, or changed when `pattern` names one.

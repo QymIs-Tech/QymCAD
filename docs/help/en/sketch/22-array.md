@@ -7,6 +7,7 @@ you set them the copies are shown as a preview; **Enter** applies, **Esc** cance
 
 - **Linear** — the count, the spacing and the direction of each row.
 - **Circular** — the count, the angle and the centre of rotation.
+- **Along a path** — the count, and the spacing or the whole path, along a chain of curves.
 
 ## The direction of a linear array
 
@@ -16,6 +17,18 @@ and when the line turns later, the row turns with it. **Flip** runs the row the 
 opens square to the X axis (90°); tick **Second direction** for a grid.
 
 If the row does not appear: with **Along a line**, the line is not picked yet — click a straight line of the sketch.
+
+## An array along a path
+
+Select what to copy, press **Pattern along a path**, then click a curve of the path: the path is that curve and every
+curve joined to it end to end. The copies start where the path passes nearest to what is copied and run toward the far
+end of an open path, counter-clockwise round a closed one. **Whole path** spreads the count over the rest of the path
+(round a closed path, evenly round it); **Spacing** puts them one spacing apart, and copies that would stand past the
+end of an open path are not laid. **Turn along the path** turns each copy as the path turns; without it the copies are
+only carried. **Flip** runs them the other way. When the path changes, the copies follow it.
+
+If the click on a curve adds it to what is copied instead of taking it as the path, hold no **Shift**: with **Shift** a
+click adds to what is copied. If Enter refuses, the curves picked as the path are not joined end to end.
 
 ## An array, not copies
 

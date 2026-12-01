@@ -1037,7 +1037,7 @@ THE CAP OF THE CHAIN OF REAL USE: a part of its own beside the housing, a block 
 
 ## `qymcad_harness::user_case::sketches`
 
-THE SKETCHES OF THE CHAIN OF REAL USE: a sized rectangle as a person makes it; a row of circles laid along a line
+THE SKETCHES OF THE CHAIN OF REAL USE: a sized rectangle as a person makes it; a row of circles laid along a line of
 
 - `pub(super) struct RectangleSketch` - A sketch of a sized rectangle as a person makes it, each move a step of its own.
 - `pub(super) fn rectangle_sketch(driver: &mut Driver, watch: &mut Watch, sketch: &RectangleSketch<'_>)` - A SKETCH OF A SIZED RECTANGLE, each move checked as a step: the sketch opened, the rectangle drawn, its width and its height dimensioned, the sketch finished.
@@ -1045,8 +1045,10 @@ THE SKETCHES OF THE CHAIN OF REAL USE: a sized rectangle as a person makes it; a
 - `const LINE_TO: Point2` - Where it ends: 45 deg up from its start.
 - `const HOLE_AT: Point2` - The circle repeated: R2 below the line.
 - `const HOLE_RADIUS: f64` - Its radius.
+- `const RING_AT: Point2` - A circle beside the line, laid along it by the pattern along a path.
 - `const PLATE: Corners` - A rectangle beside the row, every corner of it rounded at once.
-- `pub(super) fn row_along_a_line(driver: &mut Driver, watch: &mut Watch)` - A ROW OF CIRCLES ALONG A LINE: a sketch on XY, a line at 45 deg and a circle drawn in it, the circle selected, the linear pattern taken, measured from the line picked in the sketch, three copies 10 apart typed and Enter; a rectangle drawn beside and its four corners rounded 1 by the fillet with "All corners" ticked; the sketch finished.
+- `pub(super) fn row_along_a_line(driver: &mut Driver, watch: &mut Watch)` - A ROW OF CIRCLES ALONG A LINE: a sketch on XY, a line at 45 deg and a circle drawn in it, the circle selected, the linear pattern taken, measured from the line picked in the sketch, three copies 10 apart typed and Enter; a circle drawn beside the line and laid three times over it by the pattern along a path; a rectangle drawn beside and its four corners rounded 1 by the fillet with "All corners" ticked; the sketch finished.
+- `fn ring_along_the_line(driver: &mut Driver) -> Result<StepKind, DriverError>` - The circle beside the line selected, the pattern along a path taken, the line clicked as the path, three copies over its whole length typed and Enter.
 - `fn plate_rounded(driver: &mut Driver) -> Result<StepKind, DriverError>` - The fillet taken, "All corners" ticked, a side of the rectangle clicked, 1 typed and Enter.
 - `fn row_laid(driver: &mut Driver) -> Result<StepKind, DriverError>` - The circle selected, the pattern measured from the line, three copies 10 apart, Enter.
 

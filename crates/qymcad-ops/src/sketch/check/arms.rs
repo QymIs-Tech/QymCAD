@@ -192,8 +192,12 @@ pub(super) fn pattern_check(view: Checked<'_>, pattern: &crate::SketchPattern) -
         let laid = s.patterns.get(id).filter(|p| !matches!(p.kind, qymcad_doc::PatternKind::Mirror(_)));
         there(laid, AnyId::Pattern(id))?;
     }
-    if let crate::PatternLayout::Linear(linear) = &pattern.layout {
-        row_lines(s, linear)?;
+    match &pattern.layout {
+        crate::PatternLayout::Linear(linear) => row_lines(s, linear)?,
+        crate::PatternLayout::Path(along) if !crate::sketch::along_path::is_a_path(s, &along.path) => {
+            return Err(r::pattern_path());
+        }
+        crate::PatternLayout::Path(_) | crate::PatternLayout::Circular { .. } => {}
     }
     layout(view, &pattern.layout, pattern.pattern)
 }
@@ -204,11 +208,10 @@ pub(super) fn pattern_check(view: Checked<'_>, pattern: &crate::SketchPattern) -
 fn row_lines(s: &SketchRec, linear: &crate::LinearLayout) -> Result<(), Refusal> {
     let rows = std::iter::once(&linear.first).chain(linear.second.as_ref());
     for row in rows {
-        if let qymcad_doc::RowFrom::Line(line) = row.direction.from {
-            let copy = s.patterns.iter().any(|p| p.copies.contains(&line));
-            if copy || crate::sketch::corner::line_points(s, line).is_none() {
-                return Err(r::pattern_direction(line));
-            }
+        if let qymcad_doc::RowFrom::Line(line) = row.direction.from
+            && (s.laid_by_pattern(line) || crate::sketch::corner::line_points(s, line).is_none())
+        {
+            return Err(r::pattern_direction(line));
         }
     }
     Ok(())

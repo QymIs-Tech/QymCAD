@@ -14,6 +14,7 @@
 //!   ([`relaid`]), the driven copies laid after it ([`follow`]) and the contours found again with their ids kept
 //!   ([`contours`]), from the projected curves as the rebuild laid them.
 
+mod along_path;
 mod apart;
 mod badges;
 mod carry;

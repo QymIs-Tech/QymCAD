@@ -183,6 +183,25 @@ impl SketchRec {
         self.offsets.iter().any(|offset| offset.copies.contains(&entity))
     }
 
+    /// Whether a pattern laid the curve `entity` as one of its copies: laid again with new ids when a count or a source
+    /// changes, so nothing may refer to it for long (a direction, a path).
+    #[must_use]
+    pub fn laid_by_pattern(&self, entity: Id<EntityRec>) -> bool {
+        self.patterns.iter().any(|pattern| pattern.copies.contains(&entity))
+    }
+
+    /// THE CHAINS THE CURVES `curves` MAKE, joined by their ends welded within [`qymcad_math::tol::WELD`]
+    /// ([`qymcad_curve2::weld::chains`]), each edge tagged with its curve; a curve the sketch does not hold is left out.
+    #[must_use]
+    pub fn chains_of(&self, curves: &[Id<EntityRec>]) -> qymcad_curve2::weld::Chains<Id<EntityRec>> {
+        let edges = curves
+            .iter()
+            .filter_map(|id| self.entities.get(*id))
+            .filter_map(|e| self.curve(e).map(|curve| qymcad_curve2::TaggedEdge { curve, tag: e.id }))
+            .collect();
+        qymcad_curve2::weld::chains(edges, qymcad_math::tol::WELD)
+    }
+
     /// THE POINTS A PERSON NEVER SEES AS POINTS of the sketch: the points of its frame but the origin, the inner
     /// nodes of the splines an offset holds ([`SketchRec::held_copy_nodes`]) and the points the dimensions stand on by
     /// themselves ([`SketchRec::dimension_anchors`]). The view neither dots nor numbers them, as the released sheet did

@@ -131,6 +131,13 @@ pub(super) fn instance_maps(sketch: &SketchRec, pattern: &PatternRec, evaluation
             count: count(sketch, evaluation, at(PatternField::Count))?,
             total: Angle::degrees(number(sketch, evaluation, at(PatternField::TotalAngle))?),
         },
+        PatternKind::Path(path) => {
+            let numbers = super::along_path::PathNumbers {
+                count: count(sketch, evaluation, at(PatternField::Count))?,
+                spacing: number(sketch, evaluation, at(PatternField::Spacing))?,
+            };
+            return super::along_path::path_maps(sketch, pattern, path, numbers);
+        }
         // the copies of a mirror are laid by the mirror and held by ties, never laid again from a layout
         PatternKind::Mirror(_) => return None,
     };

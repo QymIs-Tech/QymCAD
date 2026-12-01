@@ -242,7 +242,7 @@ fn standing(driver: &mut Driver) -> Standing {
             let held = read.doc().sketch(sketch)?;
             held.patterns.iter().find_map(|p| match &p.kind {
                 PatternKind::Linear(linear) => Some(linear.first.direction.from),
-                PatternKind::Circular(_) | PatternKind::Mirror(_) => None,
+                PatternKind::Circular(_) | PatternKind::Path(_) | PatternKind::Mirror(_) => None,
             })
         })
         .flatten();

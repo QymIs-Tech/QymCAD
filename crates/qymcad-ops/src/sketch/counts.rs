@@ -66,7 +66,9 @@ pub(crate) fn materialise_counts(edit: &mut Edit<'_>, evaluation: &Evaluation) -
                         .source
                         .iter()
                         .any(|e| s.entities.get(*e).map(|o| &o.kind) != sketch.entities.get(*e).map(|n| &n.kind));
-                    Some(p != pattern || reshaped || instance_maps(s, p, &base.evaluation).as_ref() != Some(&maps))
+                    let moved = instance_maps(s, p, &base.evaluation)
+                        .is_none_or(|was| !same_maps(Layings { was: &was, now: &maps }));
+                    Some(p != pattern || reshaped || moved)
                 })
                 .unwrap_or(true);
             if changed {
@@ -75,6 +77,21 @@ pub(crate) fn materialise_counts(edit: &mut Edit<'_>, evaluation: &Evaluation) -
         }
     }
     Ok(())
+}
+
+/// Whether two sets of the maps of a pattern take every instance to the same place ([`Map2::same_as`]): the maps of a
+/// pattern along a path or a row on a line are read from the solved curves, and the noise of a solve lays no copy
+/// again.
+fn same_maps(layings: Layings<'_>) -> bool {
+    let Layings { was, now } = layings;
+    was.len() == now.len() && was.iter().zip(now).all(|(a, b)| a.same_as(*b))
+}
+
+/// The maps of a pattern before a run and after it.
+#[derive(Clone, Copy)]
+struct Layings<'a> {
+    was: &'a [Map2],
+    now: &'a [Map2],
 }
 
 /// Removes records a laying let go of, by the one delete policy.

@@ -87,6 +87,8 @@ icons! {
     SketchArrayLinear = "sketch/array_linear";
     /// Sketch: array circular.
     SketchArrayCircular = "sketch/array_circular";
+    /// Sketch: a pattern along a path.
+    SketchArrayPath = "sketch/array_path";
     /// Sketch: delete.
     SketchDelete = "sketch/delete";
     /// Sketch: move.

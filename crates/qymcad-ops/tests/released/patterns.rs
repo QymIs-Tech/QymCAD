@@ -579,7 +579,9 @@ fn rows_from(bench: &Bench, sketch: Id<SketchRec>) -> Vec<qymcad_doc::RowFrom> {
             qymcad_doc::PatternKind::Linear(linear) => std::iter::once(linear.first.direction.from)
                 .chain(linear.second.iter().map(|r| r.direction.from))
                 .collect(),
-            qymcad_doc::PatternKind::Circular(_) | qymcad_doc::PatternKind::Mirror(_) => Vec::new(),
+            qymcad_doc::PatternKind::Circular(_)
+            | qymcad_doc::PatternKind::Path(_)
+            | qymcad_doc::PatternKind::Mirror(_) => Vec::new(),
         })
         .collect()
 }

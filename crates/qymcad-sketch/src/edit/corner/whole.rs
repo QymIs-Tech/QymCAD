@@ -68,23 +68,10 @@ pub(super) fn whole_shapes(state: ToolState, sketch: &SketchRec) -> ToolState {
     next
 }
 
-/// The corners of the shapes the curves belong to: the curves joined end to end with them by the rule of the
-/// operation's corners ([`qymcad_ops::curves_ending_at`]: a spline and an ellipse arc are sides, a construction line is
-/// none), and every point where two of those curves meet. A point where three or more curves end is no corner of one
-/// shape.
+/// The corners of the shapes the curves belong to ([`super::super::kit::shape_curves`]): every point where two of
+/// those curves meet. A point where three or more curves end is no corner of one shape.
 fn shape_corners(sketch: &SketchRec, start: &[Id<EntityRec>]) -> Vec<Id<SketchPointRec>> {
-    let mut shape: Vec<Id<EntityRec>> = Vec::new();
-    let mut next: Vec<Id<EntityRec>> = start.to_vec();
-    while let Some(curve) = next.pop() {
-        if shape.contains(&curve) {
-            continue;
-        }
-        shape.push(curve);
-        let Some(ends) = ends_of(sketch, curve) else { continue };
-        for end in [ends.start, ends.end] {
-            next.extend(qymcad_ops::curves_ending_at(sketch, end).into_iter().filter(|other| !shape.contains(other)));
-        }
-    }
+    let shape = super::super::kit::shape_curves(sketch, start);
     let mut corners = Vec::new();
     for curve in &shape {
         let Some(ends) = ends_of(sketch, *curve) else { continue };

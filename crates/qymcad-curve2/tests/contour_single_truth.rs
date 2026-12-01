@@ -121,6 +121,16 @@ fn a_place_at_a_length_of_a_contour_stands_that_far_along_its_edges() {
                 failures.push(format!("{along} asked of {total}: edge {} at {}", station.edge, before + on));
             }
         }
+        // the place nearest a point off the contour is the place at its own length, square to it
+        for share in [0.1, 0.4, 0.8] {
+            let Some(on) = contour.at_length(share * total) else { continue };
+            let Some(way) = on.tangent else { continue };
+            let off = on.at.point + way.get().left() * 0.5;
+            let near = contour.nearest_station(off);
+            if near.is_none_or(|n| (n.along - on.along).abs() > 1e-6) {
+                failures.push(format!("the nearest of a point 0.5 off {} of {total}: {near:?}", on.along));
+            }
+        }
         if contour.at_length(total + 1.0).is_some() || contour.at_length(-1.0).is_some() {
             failures.push(format!("a place off the contour of {total} answered"));
         }

@@ -228,6 +228,7 @@ Below is the complete dictionary of icons recognized across the 5 categories:
 | `sketch/mirror.svg` | **Mirror:** Mirror selected sketch entities across a straight symmetry centerline. |
 | `sketch/copy.svg` | **Copy:** Translate and replicate selected 2D sketch elements to a new position. |
 | `sketch/array_linear.svg` | **Linear Pattern:** Replicate selected entities in a 2D grid/linear rectangular array. |
+| `sketch/array_path.svg` | **Pattern along a Path:** Replicate selected entities along a chain of curves. |
 | `sketch/array_circular.svg` | **Circular Pattern:** Replicate selected entities radially around a center point. |
 | `sketch/delete.svg` | **Delete:** Delete selected sketch curves, points, or constraints. |
 | `sketch/move.svg` | **Move:** Translate selected sketch curves to a new 2D position. |

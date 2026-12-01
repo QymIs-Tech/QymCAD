@@ -232,6 +232,7 @@ Below is the complete dictionary of icons recognized across the 5 categories:
 | `sketch/paste.svg` | **Paste:** Place the curves from the clipboard into the active sketch. |
 | `sketch/clip_copy.svg` | **Copy to Clipboard:** Keep selected sketch curves on the clipboard without changing the sketch. |
 | `sketch/array_linear.svg` | **Linear Pattern:** Replicate selected entities in a 2D grid/linear rectangular array. |
+| `sketch/array_path.svg` | **Pattern along a Path:** Replicate selected entities along a chain of curves. |
 | `sketch/array_circular.svg` | **Circular Pattern:** Replicate selected entities radially around a center point. |
 | `sketch/delete.svg` | **Delete:** Delete selected sketch curves, points, or constraints. |
 | `sketch/move.svg` | **Move:** Translate selected sketch curves to a new 2D position. |

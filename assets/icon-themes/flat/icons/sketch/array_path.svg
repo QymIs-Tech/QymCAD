@@ -1,0 +1,4 @@
+<svg viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg" style="fill-rule:evenodd;clip-rule:evenodd;" fill="var(--icon-neutral, black)">
+    <path d="M24 236C56 120 140 52 240 28" fill="none" stroke="var(--icon-neutral, white)" stroke-width="10" stroke-linecap="round" stroke-dasharray="18 18"/>
+    <g><path d="M44 182C57.255 182 68 192.745 68 206C68 219.255 57.255 230 44 230C30.745 230 20 219.255 20 206C20 192.745 30.745 182 44 182ZM98 102C111.255 102 122 112.745 122 126C122 139.255 111.255 150 98 150C84.745 150 74 139.255 74 126C74 112.745 84.745 102 98 102ZM168 46C181.255 46 192 56.745 192 70C192 83.255 181.255 94 168 94C154.745 94 144 83.255 144 70C144 56.745 154.745 46 168 46Z" fill="var(--icon-neutral, white)" fill-opacity="1" fill-rule="evenodd"/></g>
+</svg>

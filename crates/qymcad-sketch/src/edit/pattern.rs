@@ -1,12 +1,12 @@
 //! The patterns of curves in a sketch: a row (or, with the second direction switched on, a grid of rows) of copies,
-//! or copies turned about a centre. What is copied is picked or selected first; a circular pattern then takes its
-//! centre by a click or a point selected before; the counts and steps stand in the box, the second direction's only
-//! while it is on, the preview is live, Enter lays the pattern. The pattern stays one record of the sketch, no node of
-//! the timeline, and a double click on any copy reopens it with its values in the tool of its own layout: a row or a
-//! grid in the linear tool, a turn about a centre in the circular one. Each tool opens on the numbers its last use
-//! left; the released program kept one set for both, so a count laid by one opened the other on it, and here each
-//! keeps its own. The one job owned here: the two pattern tools, their specs, hooks, reopen and contracts.
+//! copies turned about a centre, or copies along a path. What is copied is picked or selected first; a circular pattern
+//! then takes its centre by a click or a point selected before, a pattern along a path its path by a click ([`path`]);
+//! the counts, spacings and angles stand in the box, the second direction's only while it is on, the preview is live,
+//! Enter lays the pattern. The pattern stays one record of the sketch, no node of the timeline, and a double click on
+//! any copy reopens it with its values in the tool of its own layout. Each tool opens on the numbers its last use left,
+//! each its own. The one job owned here: the pattern tools, their specs, hooks, reopen and contracts.
 
+mod path;
 use qymcad_doc::{
     AnyId, EntityKind, EntityRec, Id, ItemRef, PatternField, PatternKind, Refusal, RowDirection, RowFrom, RowWay,
     SketchItemKind, SketchRec,
@@ -23,7 +23,7 @@ use qymcad_tool::{
     GroupPlace, HitAnswer, Lit, ModeCase, ModeGroup, ModeIs, ModeKey, ModeOutcome, NameReach, Need, OpField, Opens,
     Outcome, PatternDirection, Pick, PreviewKind, RefusalKind, Remember, ReopenTarget, Reopens, SheetPoint, Shown,
     SketchReopen, Skip, SkipWhy, SlotFill, SlotKey, SlotPut, SlotSpec, SlotValue, SwitchCase, SwitchIs, SwitchKey,
-    SwitchSpec, Takes, TakesBefore, ToolRead, ToolSpec, ToolState, Wanted, code, pattern_directions, usual,
+    SwitchSpec, Takes, TakesBefore, ToolRead, ToolSpec, ToolStart, ToolState, Wanted, code, pattern_directions, usual,
 };
 
 use super::kit::{
@@ -148,6 +148,8 @@ enum Layout {
     Linear,
     /// About a centre.
     Circular,
+    /// Along a path ([`path`]).
+    Path,
 }
 
 /// A pattern tool.
@@ -163,6 +165,7 @@ impl Pattern {
         match self.layout {
             Layout::Linear => &LINEAR_NUMBERS,
             Layout::Circular => &CIRCULAR_NUMBERS,
+            Layout::Path => &path::PATH_NUMBERS,
         }
     }
 }
@@ -180,6 +183,16 @@ impl EditHooks for Pattern {
         &self.spec
     }
 
+    /// The selection taken; a pattern along a path opens running along its path whatever its last use left
+    /// ([`path::fresh`]).
+    fn start(&self, start: &ToolStart, _read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
+        let state = usual::start_from_selection(&self.spec, start);
+        Ok(match self.layout {
+            Layout::Path => path::fresh(state),
+            Layout::Linear | Layout::Circular => state,
+        })
+    }
+
     /// The first Esc lets every pick go, the next puts the tool down, as every tool steps back
     /// ([`usual::release_every_pick`]): one pick let go at a time, a pattern of ten curves took twelve presses.
     fn back(&self, state: &ToolState) -> Back {
@@ -190,6 +203,11 @@ impl EditHooks for Pattern {
     /// something is copied, is the centre. A direction measured from a line waits for its line: once something is
     /// copied, a line clicked (without Shift) is that line, not one more curve copied, as the mirror takes its axis.
     fn hit(&self, state: &ToolState, pick: &Pick, sketch: &SketchRec) -> HitAnswer {
+        if self.layout == Layout::Path
+            && let Some(answer) = path::hit(state, pick, sketch)
+        {
+            return answer;
+        }
         if self.layout == Layout::Linear
             && !adds(pick)
             && !state.values(&SOURCE).is_empty()
@@ -198,7 +216,7 @@ impl EditHooks for Pattern {
         {
             return HitAnswer::Fill(SlotPut { slot: row.line.clone(), value });
         }
-        let copying = state.values(&SOURCE).is_empty() || adds(pick) || self.layout == Layout::Linear;
+        let copying = state.values(&SOURCE).is_empty() || adds(pick) || self.layout != Layout::Circular;
         if copying && let Some(value) = curve_at(pick, sketch).or_else(|| lone_point_at(pick, sketch)) {
             return HitAnswer::Toggle(SlotPut { slot: SOURCE, value });
         }
@@ -206,7 +224,7 @@ impl EditHooks for Pattern {
             (Layout::Circular, Some(value)) if !state.values(&SOURCE).is_empty() => {
                 HitAnswer::Fill(SlotPut { slot: CENTRE, value })
             }
-            (Layout::Circular | Layout::Linear, _) => usual::fill_by_wants(&self.spec, state, pick),
+            (Layout::Circular | Layout::Linear | Layout::Path, _) => usual::fill_by_wants(&self.spec, state, pick),
         }
     }
 
@@ -224,6 +242,7 @@ impl EditHooks for Pattern {
                 }),
                 None => Err(Wanted::Slot(CENTRE)),
             },
+            Layout::Path => path::layout(state).map(PatternLayout::Path),
         };
         let layout = match layout {
             Ok(layout) => layout,
@@ -240,6 +259,7 @@ impl EditHooks for Pattern {
             (Some(_), _) => key!("sk-array-edit-hint"),
             (None, Layout::Linear) => key!("msg-lin-array-sketch"),
             (None, Layout::Circular) => key!("msg-circ-array-sketch"),
+            (None, Layout::Path) => path::hint(state),
         };
         vec![told(Phrase::new(hint))]
     }
@@ -288,10 +308,12 @@ impl EditHooks for Pattern {
                 let centre = SlotValue::Sheet(SheetPoint { sketch: sketch.id, at: circular.centre, on: None });
                 state.slots.insert(CENTRE, SlotFill::of(vec![centre]));
             }
+            (PatternKind::Path(along), Layout::Path) => path::reopen_into(along, sketch, &mut state),
             // the registry hands a pattern only to the tool of its own layout; another is no record of this tool
-            (PatternKind::Linear(_), Layout::Circular)
-            | (PatternKind::Circular(_), Layout::Linear)
-            | (PatternKind::Mirror(_), Layout::Linear | Layout::Circular) => {
+            (PatternKind::Linear(_), Layout::Circular | Layout::Path)
+            | (PatternKind::Circular(_), Layout::Linear | Layout::Path)
+            | (PatternKind::Path(_), Layout::Linear | Layout::Circular)
+            | (PatternKind::Mirror(_), Layout::Linear | Layout::Circular | Layout::Path) => {
                 return Err(gone());
             }
         }
@@ -563,7 +585,7 @@ fn circular_tool() -> Result<Built, KitFault> {
     Ok(built(Pattern { spec, layout: Layout::Circular }, contract))
 }
 
-/// The two tools of the module.
+/// The three tools of the module.
 pub(super) fn tools() -> Vec<Result<Built, KitFault>> {
-    vec![linear_tool(), circular_tool()]
+    vec![linear_tool(), circular_tool(), path::path_tool()]
 }

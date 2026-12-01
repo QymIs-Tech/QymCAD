@@ -19,7 +19,7 @@ use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
 
 use crate::arrange::curve_box;
 use crate::polygon::{Loops, holds_all};
-use crate::{Arc2, Curve, Ends2, Map2, Sweep};
+use crate::{Arc2, Curve, Ends2, Map2, Span, Sweep};
 
 /// An edge of a contour: an exact curve and the tag the caller gave it.
 #[derive(Clone, Debug, PartialEq)]
@@ -87,6 +87,8 @@ pub struct Station {
     pub at: crate::At,
     /// The way the contour runs there; `None` where the edge has a cusp.
     pub tangent: Option<qymcad_math::Unit2>,
+    /// How far along the contour it stands from its start.
+    pub along: f64,
 }
 
 /// A chain of exact curves, each with a tag; open or closed. The edges are private: a contour is made only by
@@ -289,11 +291,34 @@ impl<T: Copy> Contour<T> {
             let length = tagged.curve.length();
             if left <= length || edge == last {
                 let at = tagged.curve.at_length(left.min(length))?;
-                return Some(Station { edge, at, tangent: tagged.curve.tangent(at.t) });
+                return Some(Station { edge, at, tangent: tagged.curve.tangent(at.t), along: along.clamp(0.0, total) });
             }
             left -= length;
         }
         None
+    }
+
+    /// THE PLACE OF THE CONTOUR NEAREST `p` ([`Curve::nearest`] on every edge), with how far along the contour it
+    /// stands; `None` for a contour of no edge.
+    #[must_use]
+    pub fn nearest_station(&self, p: Point2) -> Option<Station> {
+        let mut best: Option<Station> = None;
+        let mut gap = f64::INFINITY;
+        let mut before = 0.0;
+        for (edge, tagged) in self.edges.iter().enumerate() {
+            let curve = &tagged.curve;
+            let at = curve.nearest(p);
+            let off = at.point.distance(p);
+            if off < gap {
+                let range = curve.range();
+                let on =
+                    if at.t <= range.from { 0.0 } else { curve.piece(Span { from: range.from, to: at.t }).length() };
+                gap = off;
+                best = Some(Station { edge, at, tangent: curve.tangent(at.t), along: before + on });
+            }
+            before += curve.length();
+        }
+        best
     }
 
     /// The circle a closed contour is: one whole circle, or arcs of one circle (centres and radii within `tol::WELD`)

@@ -1,0 +1,8 @@
+<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="array_path">
+<path id="Path" d="M4 28C8 14 18 6 29 4" stroke-width="2" stroke-dasharray="2 2" stroke="var(--icon-sketch-secondary, #333333FF)"/>
+<path id="Rectangle 1" d="M2 23H8V29H2V23Z" fill="var(--icon-dimmed, #7C7C7CFF)" stroke-width="2" stroke="var(--icon-neutral, #BCBCBCFF)"/>
+<path id="Rectangle 2" d="M9 12H15V18H9V12Z" fill="var(--icon-dimmed, #7C7C7CFF)" stroke-width="2" stroke="var(--icon-accent, #18F2F2FF)"/>
+<path id="Rectangle 3" opacity="0.66" d="M19 5H25V11H19V5Z" fill="var(--icon-dimmed, #7C7C7CFF)" stroke-width="2" stroke="var(--icon-accent, #18F2F2FF)"/>
+</g>
+</svg>

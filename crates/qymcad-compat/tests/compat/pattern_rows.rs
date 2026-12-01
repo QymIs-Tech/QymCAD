@@ -41,7 +41,9 @@ fn first_row(document: &str) -> PatternRow {
     let sketch: &SketchRec = file.sketches.values().find(|s| s.patterns.get(id(80)).is_some()).expect("its sketch");
     match &sketch.patterns.get(id(80)).expect("the pattern").kind {
         PatternKind::Linear(linear) => linear.first.clone(),
-        PatternKind::Circular(_) | PatternKind::Mirror(_) => panic!("pattern 80 is no longer linear"),
+        PatternKind::Circular(_) | PatternKind::Path(_) | PatternKind::Mirror(_) => {
+            panic!("pattern 80 is no longer linear")
+        }
     }
 }
 

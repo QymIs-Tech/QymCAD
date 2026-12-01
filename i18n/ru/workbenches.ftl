@@ -17,6 +17,10 @@ sk-paste-nothing-held = Вставлять нечего: сначала скоп
 sk-pattern-second-direction = Второе направление
 sk-pattern-along-line = По линии
 sk-pattern-pick-line = Укажите линию направления
+sk-path-pick = Укажите траекторию: кривую и все кривые, соединённые с ней
+sk-path-fill-whole = По всей длине
+sk-path-fill-spacing = С шагом
+sk-path-turn = Поворачивать вдоль траектории
 # Подпись размера на листе: длина, радиус, диаметр, угол, зазор между краями двух окружностей; справочный размер
 # показывает подпись в скобках.
 sk-dim-caption-length = { $value }

@@ -123,9 +123,9 @@ const CONSTRAIN: Shown = Shown {
     article: "sketch/17-constraints",
 };
 
-/// The rows, in the order of the bar: the arrow, 30 tools, the insert, the copy and the cut of the Edit menu, the 2
+/// The rows, in the order of the bar: the arrow, 31 tools, the insert, the copy and the cut of the Edit menu, the 2
 /// measures of the dimension tool and the 12 constraints.
-const ROWS: [RowDecl; 48] = [
+const ROWS: [RowDecl; 49] = [
     act(
         "select",
         SketchAction::Select,
@@ -308,6 +308,18 @@ const ROWS: [RowDecl; 48] = [
             name: key!("cmdname-sk-pattern-circular"),
             hint: key!("tb-circ-array-hint"),
             icon: IconId::SketchArrayCircular,
+            article: "sketch/22-array",
+        },
+        None,
+        Group::Edit,
+    ),
+    tool(
+        "pattern-path",
+        SketchTool::PatternPath,
+        Shown {
+            name: key!("cmdname-sk-pattern-path"),
+            hint: key!("tb-path-array-hint"),
+            icon: IconId::SketchArrayPath,
             article: "sketch/22-array",
         },
         None,

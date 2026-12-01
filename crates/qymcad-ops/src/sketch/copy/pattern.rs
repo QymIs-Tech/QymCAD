@@ -64,6 +64,14 @@ fn pattern_kind(layout: &PatternLayout) -> PatternKind {
             count: value(count),
             total_angle: value(total_angle),
         }),
+        PatternLayout::Path(along) => PatternKind::Path(qymcad_doc::PathPattern {
+            path: along.path.clone(),
+            count: value(&along.count),
+            spacing: value(&along.spacing),
+            fill: along.fill,
+            turn: along.turn,
+            way: along.way,
+        }),
     }
 }
 

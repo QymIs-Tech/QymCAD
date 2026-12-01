@@ -38,6 +38,8 @@ pub enum SketchTool {
     PatternLinear,
     /// A circular pattern of what is picked.
     PatternCircular,
+    /// Copies along a path of curves.
+    PatternPath,
     /// Body edges or a face outline projected into the sketch.
     Project,
     /// A corner rounded.
@@ -100,6 +102,7 @@ impl SketchTool {
             SketchTool::Mirror => "mirror",
             SketchTool::PatternLinear => "pattern-linear",
             SketchTool::PatternCircular => "pattern-circular",
+            SketchTool::PatternPath => "pattern-path",
             SketchTool::Project => "project",
             SketchTool::Corner => "corner",
             SketchTool::CornerChamfer => "corner-chamfer",

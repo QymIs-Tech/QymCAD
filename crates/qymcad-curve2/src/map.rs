@@ -3,7 +3,7 @@
 //! [`Map2`] keeps lengths by construction: its fields are private and every constructor makes its linear part a
 //! rotation or a reflection, so a curve through it stays the same kind and the same size.
 
-use qymcad_math::{Angle, Handedness, Point2, Vec2};
+use qymcad_math::{Angle, Handedness, Point2, Vec2, tol};
 
 use crate::{Arc2, BSpline, Curve, EllipseArc2, Segment2};
 
@@ -76,6 +76,16 @@ impl Map2 {
     pub fn then(self, next: Map2) -> Map2 {
         let handedness = if self.handedness == next.handedness { Handedness::Kept } else { Handedness::Mirrored };
         Map2 { x: next.vector(self.x), handedness, shift: next.vector(self.shift) + next.shift }
+    }
+
+    /// Whether this map takes every point where `other` does, as far as the program tells places apart: the same
+    /// handedness, the shifts within [`tol::SAME_POINT`] and the turns within [`tol::PARALLEL`]. Two maps of one
+    /// layout worked out after two solves differ by the noise of the solve, never by more.
+    #[must_use]
+    pub fn same_as(self, other: Map2) -> bool {
+        self.handedness == other.handedness
+            && (self.shift - other.shift).length() <= tol::SAME_POINT.mm
+            && self.x.turn_to(other.x).to_radians().abs() <= tol::PARALLEL.to_radians()
     }
 
     /// The map that undoes this one.

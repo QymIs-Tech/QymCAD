@@ -7,6 +7,7 @@
 mod bench;
 mod kit;
 
+mod along_path;
 mod building;
 mod by_steps;
 mod construction;

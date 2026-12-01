@@ -326,6 +326,23 @@ fn rectangle(w: &mut dyn Walker, frame: &mut RectFrame) {
     }
 }
 
+/// What the layout of a pattern refers to besides its source and copies: the line or the point of a mirror, the
+/// lines its rows are measured from, its path. A pattern along a path is nothing without its path: a curve of it
+/// deleted takes the pattern and its copies, as its source does.
+fn walk_layout(w: &mut dyn Walker, kind: &mut PatternKind) {
+    match kind {
+        PatternKind::Mirror(MirrorAbout::Line(line)) => walk_input(w, line),
+        PatternKind::Mirror(MirrorAbout::Point(point)) => walk_input(w, point),
+        PatternKind::Linear(linear) => walk_row_lines(w, linear),
+        PatternKind::Path(path) => {
+            for curve in &mut path.path {
+                walk_part(w, curve);
+            }
+        }
+        PatternKind::Mirror(MirrorAbout::Axis(_)) | PatternKind::Circular(_) => {}
+    }
+}
+
 /// The lines the rows of a linear pattern are measured from: a row along a line reads the line, as a mirror reads its
 /// line, and a delete of the line lets the row go of it.
 fn walk_row_lines(w: &mut dyn Walker, linear: &mut LinearPattern) {
@@ -346,18 +363,13 @@ impl Walk for PatternRec {
         // is its source and its copies: one of them deleted takes the pattern.
         let walk_held: fn(&mut dyn Walker, &mut crate::Id<EntityRec>) = match kind {
             PatternKind::Mirror(_) => walk_input,
-            PatternKind::Linear(_) | PatternKind::Circular(_) => walk_part,
+            PatternKind::Linear(_) | PatternKind::Circular(_) | PatternKind::Path(_) => walk_part,
         };
         let walk_point: fn(&mut dyn Walker, &mut crate::Id<SketchPointRec>) = match kind {
             PatternKind::Mirror(_) => walk_input,
-            PatternKind::Linear(_) | PatternKind::Circular(_) => walk_part,
+            PatternKind::Linear(_) | PatternKind::Circular(_) | PatternKind::Path(_) => walk_part,
         };
-        match kind {
-            PatternKind::Mirror(MirrorAbout::Line(line)) => walk_input(w, line),
-            PatternKind::Mirror(MirrorAbout::Point(point)) => walk_input(w, point),
-            PatternKind::Linear(linear) => walk_row_lines(w, linear),
-            PatternKind::Mirror(MirrorAbout::Axis(_)) | PatternKind::Circular(_) => {}
-        }
+        walk_layout(w, kind);
         for curve in source.iter_mut().chain(copies.iter_mut()) {
             walk_held(w, curve);
         }

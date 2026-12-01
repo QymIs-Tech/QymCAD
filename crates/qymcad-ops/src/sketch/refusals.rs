@@ -66,6 +66,11 @@ pub(super) fn pattern_direction(line: Id<EntityRec>) -> Refusal {
     said(Phrase::new(key!("sketch-pattern-no-direction")), RefusalPlace::Record(AnyId::Entity(line)))
 }
 
+/// A pattern along a path whose curves make no single chain of the sketch.
+pub(super) fn pattern_path() -> Refusal {
+    said(Phrase::new(key!("sketch-pattern-no-path")), input("path"))
+}
+
 /// A corner asked where two curves do not end at one point.
 pub(super) fn not_a_corner_at(point: Option<Id<SketchPointRec>>) -> Refusal {
     said(Phrase::new(key!("sketch-corner-not-two-curves")), at_point(point))

@@ -142,7 +142,7 @@ pub(crate) fn with_curves(mut contract: ToolContract) -> ToolContract {
 }
 
 /// The sketch tools whose slots take the curves of a sketch.
-const TABLE: [SketchTool; 32] = [
+const TABLE: [SketchTool; 33] = [
     SketchTool::Point,
     SketchTool::Line,
     SketchTool::Rect,
@@ -158,6 +158,7 @@ const TABLE: [SketchTool; 32] = [
     SketchTool::Mirror,
     SketchTool::PatternLinear,
     SketchTool::PatternCircular,
+    SketchTool::PatternPath,
     SketchTool::Corner,
     SketchTool::CornerChamfer,
     SketchTool::Offset,
@@ -205,6 +206,8 @@ fn case_of(tool: SketchTool, contract: &ToolContract, sketch: CurveSketch) -> Cu
         SketchTool::Mirror => row(vec![on, Aim::Sheet(Y_AXIS_BELOW)], Makes::Doubled),
         SketchTool::PatternLinear => row(vec![on], Makes::Tripled),
         SketchTool::PatternCircular => row(vec![on, clear], Makes::Tripled),
+        // the curve copied along itself: the path is the curve clicked again
+        SketchTool::PatternPath => row(vec![on.clone(), on], Makes::Tripled),
         SketchTool::Offset => row(vec![on, clear], Makes::Doubled),
         SketchTool::Copy => row(vec![on, clear, Aim::Sheet(CLEAR_TARGET)], Makes::Doubled),
         SketchTool::Move => row(vec![on, clear, Aim::Sheet(CLEAR_TARGET)], Makes::Kept),
