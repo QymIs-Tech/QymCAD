@@ -88,9 +88,51 @@ mod tests {
     /// Whether the file `text` opens a window and reads Esc itself, in its working part: the code above its tests, comments
     /// left out.
     fn reads_esc_past_the_door(text: &str) -> bool {
-        let working = text.split("\n#[cfg(test)]").next().unwrap_or_default();
+        let working = qymcad_i18n::ratchet::working_part(text);
         let code: Vec<&str> = working.lines().map(code_of).collect();
         code.iter().any(|l| l.contains("qymcad_shell::window(")) && code.iter().any(|l| l.contains("Key::Escape"))
+    }
+
+    /// The windows that close on no Esc, and why: the notice of a crash stands over every window and is answered by its
+    /// buttons alone, so an Esc meant for the window under it does not dismiss it unread.
+    const NO_ESC: [&str; 1] = ["egui::Id::new(\"win_crash\")"];
+
+    /// The arguments of the call that starts at the head of `rest`, split at their own commas.
+    fn arguments(rest: &str) -> Vec<String> {
+        let (mut depth, mut args, mut arg) = (0i32, Vec::new(), String::new());
+        for c in rest.chars() {
+            match c {
+                '(' | '[' | '{' => depth += 1,
+                ')' | ']' | '}' if depth == 0 => break,
+                ')' | ']' | '}' => depth -= 1,
+                ',' if depth == 0 => {
+                    args.push(std::mem::take(&mut arg).trim().to_string());
+                    continue;
+                }
+                _ => {}
+            }
+            arg.push(c);
+        }
+        args.push(arg.trim().to_string());
+        args
+    }
+
+    /// The ids of the windows the file `text` opens, in its working part, that close on no Esc: neither a window of the
+    /// program's record (`WinKind`, which the door of the window in front closes) nor one whose file hands it its Esc
+    /// (`qymcad_shell::esc_closes(id, ctx)`). Reported behaviour: the question of the quality of a mesh and the save as a
+    /// part stood in front, closed on no Esc, and the key reached the line in hand behind them.
+    fn windows_closing_on_no_esc(text: &str) -> Vec<String> {
+        let working = qymcad_i18n::ratchet::working_part(text);
+        let code: String = working.lines().map(code_of).collect::<Vec<_>>().join("\n");
+        let handed = |id: &str| code.contains(&format!("esc_closes({id},")) || code.contains(&format!("esc_closes({id} ,"));
+        let of_the_record = |id: &str| id.contains("WinKind::") || id.contains("help_id()") || id.contains("settings_id()");
+        code.match_indices("qymcad_shell::window(")
+            .filter_map(|(at, call)| {
+                let args = arguments(&code[at + call.len()..]);
+                (args.len() == 3).then(|| args[1].clone())
+            })
+            .filter(|id| !of_the_record(id) && !handed(id) && !NO_ESC.contains(&id.as_str()))
+            .collect()
     }
 
     /// The directory the sweep starts from.
@@ -142,9 +184,26 @@ mod tests {
             format!("{window}#[cfg(test)]\nmod tests {{\n    fn f(h: &mut Hand) {{ h.key(egui::Key::Escape); }}\n}}\n"),
             "    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {}\n".to_string(),
         ];
+        // a test-only item early in the file is not the test module: the working part goes on past it
+        let late = format!("#[cfg(test)]\npub(crate) const PANICS: bool = false;\n\n    let mut cancel = ctx.input(|i| i.key_pressed(egui::Key::Escape));\n{window}");
+        let caught = [caught[0].clone(), late];
         let missed: Vec<&String> = caught.iter().filter(|t| !reads_esc_past_the_door(t)).collect();
         let wrong: Vec<&String> = passed.iter().filter(|t| reads_esc_past_the_door(t)).collect();
         assert!(missed.is_empty() && wrong.is_empty(), "the signal is off: missed {missed:?}, caught by mistake {wrong:?}");
+    }
+
+    /// The signal of a window closing on no Esc: a question with an id of its own and no Esc handed to it is caught; one
+    /// handed its Esc, a window of the record and the notice of a crash pass.
+    #[test]
+    fn the_signal_catches_a_window_that_closes_on_no_esc() {
+        let caught = "    qymcad_shell::window(tr1(\"mesh-title\", \"format\", name), egui::Id::new(\"win_mesh_quality\"), ctx).show(ctx, |ui| {});\n";
+        let handed = "    let question = egui::Id::new(\"q\");\n    let esc = qymcad_shell::esc_closes(question, ctx);\n    qymcad_shell::window(format!(\"{} {}\", a, b), question, ctx);\n";
+        let recorded = "    qymcad_shell::window(title, qymcad_ui_state::WinKind::About.id(), ctx);\n";
+        let crash = "    qymcad_shell::window(title, egui::Id::new(\"win_crash\"), ctx);\n";
+        assert_eq!(windows_closing_on_no_esc(caught), vec!["egui::Id::new(\"win_mesh_quality\")".to_string()], "the question with no Esc was missed");
+        for t in [handed, recorded, crash] {
+            assert!(windows_closing_on_no_esc(t).is_empty(), "caught by mistake: {t}");
+        }
     }
 
     /// A path found on Windows is written with `/` as well, as the door is named.
@@ -161,6 +220,7 @@ mod tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("the crates directory").to_path_buf();
         let mut found: Vec<String> = Vec::new();
         let mut esc_read: Vec<String> = Vec::new();
+        let mut no_esc: Vec<String> = Vec::new();
         let mut stack = vec![root.clone()];
         while let Some(dir) = stack.pop() {
             for e in std::fs::read_dir(&dir).expect("sources are readable").flatten() {
@@ -179,8 +239,9 @@ mod tests {
                 let rel = Root(&root).name_of(&p);
                 found.extend(windows_opened(&text).into_iter().map(|n| format!("{rel}:{n}")));
                 if reads_esc_past_the_door(&text) {
-                    esc_read.push(rel);
+                    esc_read.push(rel.clone());
                 }
+                no_esc.extend(windows_closing_on_no_esc(&text).into_iter().map(|id| format!("{rel}: {id}")));
             }
         }
         let past: Vec<&String> = found.iter().filter(|at| !at.starts_with(DOOR)).collect();
@@ -191,6 +252,7 @@ mod tests {
             "a window is opened past `qymcad_shell::window(title, id, ctx)`, so it has no identity of its own and takes no Esc:\n{}",
             past.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("\n")
         );
+        assert!(no_esc.is_empty(), "a window closes on no Esc - neither of the record of windows nor handed its Esc by `qymcad_shell::esc_closes(id, ctx)`:\n{}", no_esc.join("\n"));
         assert!(esc_read.is_empty(), "a file opens a window and reads Esc itself, past the door of the window in front (`qymcad_shell::esc_closes`):\n{}", esc_read.join("\n"));
     }
 }
