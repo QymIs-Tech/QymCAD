@@ -251,3 +251,13 @@ pub(crate) fn on_edges<T>(
     }
     work().map_err(|refused| lost.fill(refused))
 }
+
+/// THE BODY OF ANOTHER PART WHERE ITS PART STANDS IN THE ONE BUILT: the body moved by `carry`, its names kept so a face
+/// of it is found by its name - the face a prism meets, the tool of a boolean; `None` for a body of the part built,
+/// met where it is.
+pub(super) fn carried(ocx: &OpCx<'_>, held: &Shape, carry: qymcad_math::Placement) -> Result<Option<Shape>, Refused> {
+    if carry == qymcad_math::Placement::IDENTITY {
+        return Ok(None);
+    }
+    Ok(Some(bridge::moved(ocx.cx, held, carry, bridge::MovedLabels::Kept)?))
+}

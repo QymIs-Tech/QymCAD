@@ -672,6 +672,7 @@ fn component(edit: &mut Edit<'_>, landing: &mut Landing, new: NewComponent) -> R
         placement,
         visibility: Visibility::Shown,
         grounding: Grounding::Free,
+        context_hidden: qymcad_doc::HiddenInContext::default(),
     };
     let id = edit.components().insert(record)?;
     landing.made.push(AnyId::Component(id));

@@ -374,7 +374,11 @@ fn rows() -> Vec<Row> {
             set_up: |k| {
                 rod(k);
                 k.block(OTHER, 10.0, Point3 { x: 500.0, y: 0.0, z: 0.0 });
-                let work = Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(OTHER), joining: Joining::Intersect });
+                let work = Work::Boolean(BooleanAsk {
+                    tool: BodyKey::from_bits(OTHER),
+                    joining: Joining::Intersect,
+                    carry: Placement::IDENTITY,
+                });
                 on_block(work, Intent::KeepsVolumeInside)
             },
             said: &["kernel-nothing-in-common"],

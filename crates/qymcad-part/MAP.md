@@ -86,7 +86,7 @@ The patterns of a body. The linear one (`linear`): copies along up to three dire
 
 ## `qymcad_part::body::boolean`
 
-The boolean of two bodies of one part: body A (the base, taken from the selection) and body B (the tool, clicked
+The boolean of two bodies: body A (the base, of the part worked in, taken from the selection) and body B (the tool,
 
 - `struct Keys` - The keys of the boolean's spec.
 - `impl Keys`
@@ -100,7 +100,7 @@ The boolean of two bodies of one part: body A (the base, taken from the selectio
   - `fn spec(&self) -> &ToolSpec`
   - `fn keyboard_at_box(&self) -> BoxKeyboard`
   - `fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal>`
-  - `fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer`
+  - `fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer` - A body of another part clicked as the tool is taken while the person designs in context, refused in words outside it.
   - `fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer`
   - `fn pointer(&self, _state: &ToolState, _at: &Pick, _read: &ToolRead<'_>) -> Follow`
   - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - Put down by Esc or Cancel it says the boolean is cancelled while it was being made, "Cancelled" while one was edited, as the released bar said (`in-bool-cancelled`, `msg-cancelled`).
@@ -361,8 +361,9 @@ What the tool groups of the Part and its declarations share: the workbench's cod
 - `pub(crate) fn in_context(read: &ToolRead<'_>) -> bool` - Whether the person designs in context: the Part's switch of the path bar is on.
 - `pub(crate) fn kept_axis_picks(mut state: qymcad_tool::ToolState, axis: &SlotKey, read: &ToolRead<'_>, home: Option<Id<ComponentRec>>) -> qymcad_tool::ToolState` - The state of a fresh take with what was selected before it and its axis slot `axis` cannot take let go: an element of another part the click on it would refuse ([`foreign_axis_pick`]), so a selection does not take in what a click refuses (an edge of another part with "In context" off).
 - `pub(crate) fn foreign_axis_pick(value: &SlotValue, read: &ToolRead<'_>, home: Option<Id<ComponentRec>>) -> Option<Refusal>` - THE ANSWER TO AN ELEMENT OF ANOTHER PART PICKED FOR AN AXIS (of a revolution, of a circular pattern) whose own part is `home`: an edge is taken while the person designs in context, the axis then read along it through an external reference, as the released axis pick offered the straight edges of every visible body; outside it the pick is refused in words that say to turn "In context" on, and a face or a vertex of another part is refused as read on its own part only.
-- `pub(crate) fn foreign_face_pick(value: &SlotValue, read: &ToolRead<'_>) -> Option<Refusal>` - THE ANSWER TO A FACE OF ANOTHER PART PICKED for a profile (of an extrusion, a sweep, a loft) or for the face an extrusion runs up to: taken while the person designs in context, read then through an external reference as a sketch on such a face is; outside it refused in words that say to turn "In context" on.
-- `pub(crate) fn foreign_face_refused(answer: &qymcad_tool::HitAnswer, read: &ToolRead<'_>) -> Option<qymcad_tool::HitAnswer>` - The answer to a pick that fills a slot of a profile with a face of another part outside context ([`foreign_face_pick`]); a sketch of any component is taken, its plane carried into the part by the rebuild.
+- `pub(crate) enum Foreign` - What of another part a slot takes while the person designs in context.
+- `pub(crate) fn foreign_pick(value: &SlotValue, read: &ToolRead<'_>, of: Foreign) -> Option<Refusal>` - THE ANSWER TO GEOMETRY OF ANOTHER PART PICKED as `of` says: taken while the person designs in context, read then through an external reference as a sketch on a face of another part is; outside it refused in words that say to turn "In context" on.
+- `pub(crate) fn foreign_refused(answer: &qymcad_tool::HitAnswer, read: &ToolRead<'_>, of: Foreign) -> Option<qymcad_tool::HitAnswer>` - The answer to a pick that fills a slot with geometry of another part outside context ([`foreign_pick`]); `None` for any other answer.
 - `pub(crate) fn part_of(read: &ToolRead<'_>, body: BodyRef) -> Option<Id<ComponentRec>>` - The part a body belongs to: the part of the node that makes it.
 - `pub(crate) fn bare(name: qymcad_doc::NameId) -> TopoRef` - The reference of the one element of this name, held by its name alone: what a question of the derived facts about a picked element is asked with.
 - `pub(crate) fn offset_from(value: &SlotValue, read: &ToolRead<'_>) -> Option<qymcad_ops::OffsetFrom>` - What a plane a slot value names is offset from, as the derived data places it: a base plane, a datum plane where the rebuild placed it, a flat face where it stood when last built.

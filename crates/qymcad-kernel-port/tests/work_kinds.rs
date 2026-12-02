@@ -161,7 +161,7 @@ fn samples() -> Vec<Sample> {
         reads(Work::Patch(PatchAsk { edges: vec![a_name(10)], continuity: Continuity::Tangent })),
         reads(Work::ReplaceFaces(ReplaceAsk { faces: vec![a_name(11)], surface: tool })),
         makes(Work::Stitch(StitchAsk { sheets: vec![tool, BodyKey::from_bits(91)], gap: Length::mm(0.01) })),
-        reads(Work::Boolean(BooleanAsk { tool, joining: Joining::Intersect })),
+        reads(Work::Boolean(BooleanAsk { tool, joining: Joining::Intersect, carry: Placement::IDENTITY })),
         reads(Work::TakeSolid(TakeSolidAsk { solid: SolidIndex { index: 1 }, pieces: PiecesTaken::AsCarried })),
         makes(Work::FromMesh(MeshAsk { mesh: a_mesh() })),
         makes(Work::Recognise(RecogniseAsk {

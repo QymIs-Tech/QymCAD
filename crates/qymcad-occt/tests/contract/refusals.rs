@@ -520,7 +520,11 @@ fn rows() -> Vec<Row> {
             run: |k| {
                 with_block(k);
                 k.block(3, 10.0, Point3 { x: 50.0, y: 0.0, z: 0.0 });
-                let work = Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(3), joining: Joining::Cut });
+                let work = Work::Boolean(BooleanAsk {
+                    tool: BodyKey::from_bits(3),
+                    joining: Joining::Cut,
+                    carry: Placement::IDENTITY,
+                });
                 k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::RemovesVolumeInside))
             },
         },
@@ -529,7 +533,11 @@ fn rows() -> Vec<Row> {
             run: |k| {
                 with_block(k);
                 k.block(3, 2.0, Point3 { x: 4.0, y: 4.0, z: 4.0 });
-                let work = Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(3), joining: Joining::Add });
+                let work = Work::Boolean(BooleanAsk {
+                    tool: BodyKey::from_bits(3),
+                    joining: Joining::Add,
+                    carry: Placement::IDENTITY,
+                });
                 k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::AddsVolume))
             },
         },
@@ -538,7 +546,11 @@ fn rows() -> Vec<Row> {
             run: |k| {
                 with_block(k);
                 k.block(3, 10.0, Point3 { x: 50.0, y: 0.0, z: 0.0 });
-                let work = Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(3), joining: Joining::Intersect });
+                let work = Work::Boolean(BooleanAsk {
+                    tool: BodyKey::from_bits(3),
+                    joining: Joining::Intersect,
+                    carry: Placement::IDENTITY,
+                });
                 k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::KeepsVolumeInside))
             },
         },
@@ -547,7 +559,11 @@ fn rows() -> Vec<Row> {
             run: |k| {
                 with_block(k);
                 k.block(3, 30.0, Point3 { x: -10.0, y: -10.0, z: -10.0 });
-                let work = Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(3), joining: Joining::Cut });
+                let work = Work::Boolean(BooleanAsk {
+                    tool: BodyKey::from_bits(3),
+                    joining: Joining::Cut,
+                    carry: Placement::IDENTITY,
+                });
                 k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::RemovesVolumeInside))
             },
         },

@@ -84,7 +84,11 @@ fn long_work(k: &mut Kernel, long: Long, stop: &dyn Stop) -> Result<Landed, Kern
         Long::Shell | Long::Rounding | Long::UprightRounding | Long::VariedRounding => Intent::ChangesFaces,
     };
     let work = match long {
-        Long::Union => Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(UPPER), joining: Joining::Add }),
+        Long::Union => Work::Boolean(BooleanAsk {
+            tool: BodyKey::from_bits(UPPER),
+            joining: Joining::Add,
+            carry: qymcad_math::Placement::IDENTITY,
+        }),
         Long::Shell => {
             let top = k.face(LOWER, Vec3 { x: 0.0, y: 0.0, z: 1.0 }, Point3 { x: 2.0, y: 2.0, z: 10.0 });
             let open = vec![top];

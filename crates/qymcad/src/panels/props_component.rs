@@ -83,8 +83,7 @@ impl ComponentCardState {
         let words = &world.words;
         let mut asks = Vec::new();
         let card = {
-            let read = world.session.read();
-            let key = ReadKey { seen: super::tree::seen::SeenKey::of(read), component };
+            let key = ReadKey { seen: super::tree::seen::SeenKey::of(world), component };
             match self.read.take() {
                 Some(kept) if kept.key == key => Some(kept),
                 Some(_) | None => super::tree::seen::with_input(world, |input| {
@@ -151,6 +150,7 @@ impl ComponentCardState {
                         qymcad_tree::RefKind::Face => key!("comp-on-face-of"),
                         qymcad_tree::RefKind::Edge => key!("comp-on-edge-of"),
                         qymcad_tree::RefKind::Vertex => key!("comp-on-vertex-of"),
+                        qymcad_tree::RefKind::Body => key!("comp-on-body-of"),
                         qymcad_tree::RefKind::Sketch => key!("comp-on-sketch-of"),
                     };
                     let face = Phrase::new(what).with("name", Arg::from(on.on.clone()));

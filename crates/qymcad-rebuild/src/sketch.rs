@@ -60,8 +60,8 @@ pub(crate) fn held_sources<'v>(view: DocView<'v>, seat: &ForeignSeat) -> Vec<&'v
 
 /// THE BODY OF ANOTHER COMPONENT a node reads its place on: the body of the face a sketch stands on, the body of the
 /// edge the axis of a revolution or of a circular pattern lies along, the body of a face an extrusion, a sweep or a
-/// loft takes as a profile or an extrusion runs up to - the first such of another part. `None` for a node that reads
-/// no such place, or reads it on a body of its own part.
+/// loft takes as a profile or an extrusion runs up to - the first such of another part - and the body of another part
+/// a boolean takes as its tool. `None` for a node that reads no such place, or reads it on a body of its own part.
 pub(crate) fn foreign_read(view: DocView<'_>, node: &Node) -> Option<BodyRef> {
     let edge_of = |on: &AxisOnBody| matches!(on.axis, BodyAxis::Edge(_)).then_some(on.body);
     let other_part = |bodies: Vec<BodyRef>| {
@@ -85,6 +85,8 @@ pub(crate) fn foreign_read(view: DocView<'_>, node: &Node) -> Option<BodyRef> {
         FeatureKind::Prism(_) | FeatureKind::Sweep(_) | FeatureKind::Loft(_) => {
             other_part(qymcad_ops::faces_read(&node.kind).into_iter().map(|face| face.body).collect())
         }
+        // the body of another part a boolean takes as its tool, read where that part stands
+        FeatureKind::BodyBoolean(f) => Some(f.tool),
         // a datum of an assembly on a face, an edge or a vertex of a part placed in it ([`qymcad_doc::DatumBody::Of`])
         FeatureKind::Plane(_) | FeatureKind::Point(_) | FeatureKind::Axis(_) => {
             qymcad_doc::DatumRec::held_by(&node.kind).and_then(|datum| datum.read_on(view)).and_then(|read| read.body())
@@ -110,7 +112,6 @@ pub(crate) fn foreign_read(view: DocView<'_>, node: &Node) -> Option<BodyRef> {
         | FeatureKind::SplitBody(_)
         | FeatureKind::Mirror(_)
         | FeatureKind::LinearArray(_)
-        | FeatureKind::BodyBoolean(_)
         | FeatureKind::Move(_)
         | FeatureKind::Piece(_)
         | FeatureKind::MirrorPart(_)
@@ -237,6 +238,8 @@ pub(crate) fn seat_refusal(source: &ExternalSource, miss: SeatMiss, node: Id<Nod
         (ExternalSource::Face { .. } | ExternalSource::Vertex { .. }, SeatMiss::Unplaced) => {
             RebuildRefusal::ForeignFaceReadUnplaced { node }.of_node(node)
         }
+        (ExternalSource::Body { .. }, SeatMiss::Unheld) => RebuildRefusal::ForeignBodyUnheld { node }.of_node(node),
+        (ExternalSource::Body { .. }, SeatMiss::Unplaced) => RebuildRefusal::ForeignBodyUnplaced { node }.of_node(node),
         (ExternalSource::Sketch { .. }, SeatMiss::Unheld) => RebuildRefusal::ForeignSketchUnheld { node }.of_node(node),
         (ExternalSource::Sketch { .. }, SeatMiss::Unplaced) => {
             RebuildRefusal::ForeignSketchUnplaced { node }.of_node(node)
@@ -257,14 +260,30 @@ pub(crate) fn face_carry(
     seat: Option<&ForeignSeat>,
     face: &FaceRef,
 ) -> Result<Placement, Refusal> {
-    let maker = ctx.view.node(face.body.node).ok_or_else(|| gone(AnyId::Node(face.body.node)))?;
+    source_carry(ctx, node, seat, &ExternalSource::Face { body: face.body, face: face.face.clone() })
+}
+
+/// THE CARRY OF GEOMETRY OF A BODY A NODE READS into the node's own part: none for a body of its own part; for a body
+/// of another part, read in context ([`foreign_read`]), the carry of the seat ([`seat_carry`]), in the words of what is
+/// read ([`seat_refusal`]). `source` without a body (a sketch) is read where it stands.
+///
+/// # Errors
+///
+/// The refusal of a seat that holds no reference to `source`, or cannot place either part.
+pub(crate) fn source_carry(
+    ctx: &Ctx<'_>,
+    node: &Node,
+    seat: Option<&ForeignSeat>,
+    source: &ExternalSource,
+) -> Result<Placement, Refusal> {
+    let Some(body) = source.body() else { return Ok(Placement::IDENTITY) };
+    let maker = ctx.view.node(body.node).ok_or_else(|| gone(AnyId::Node(body.node)))?;
     if maker.part == node.part {
         return Ok(Placement::IDENTITY);
     }
-    let source = ExternalSource::Face { body: face.body, face: face.face.clone() };
     let seat =
-        seat.filter(|seat| seat.from == maker.part).ok_or_else(|| seat_refusal(&source, SeatMiss::Unheld, node.id))?;
-    seat_carry(ctx.view, seat, &source).map_err(|miss| seat_refusal(&source, miss, node.id))
+        seat.filter(|seat| seat.from == maker.part).ok_or_else(|| seat_refusal(source, SeatMiss::Unheld, node.id))?;
+    seat_carry(ctx.view, seat, source).map_err(|miss| seat_refusal(source, miss, node.id))
 }
 
 /// The frame of a sketch on a face of another component in the frame of the sketch's own part, the dependency checked

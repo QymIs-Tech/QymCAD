@@ -29,7 +29,11 @@ const VOLUME_WITHIN: f64 = 1e-6;
 fn united(k: &mut Kernel, second: Point3) -> Result<Landed, KernelRefusal> {
     k.block(LOWER, 10.0, Point3::ORIGIN);
     k.block(UPPER, 10.0, second);
-    let work = Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(UPPER), joining: Joining::Add });
+    let work = Work::Boolean(BooleanAsk {
+        tool: BodyKey::from_bits(UPPER),
+        joining: Joining::Add,
+        carry: qymcad_math::Placement::IDENTITY,
+    });
     k.apply(Ask::on(Lands { body: UNION, from: LOWER }, work, Intent::AddsVolume))
 }
 

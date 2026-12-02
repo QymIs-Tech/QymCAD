@@ -190,7 +190,10 @@ pub(super) fn moved(ocx: &mut OpCx<'_>, ask: &MoveAsk) -> Result<Made, Refused> 
 /// A boolean of the body with a held tool, the tool measured for the intent.
 pub(super) fn boolean(ocx: &mut OpCx<'_>, ask: &BooleanAsk) -> Result<Made, Refused> {
     let base = ocx.source()?;
-    let tool = ocx.held(ask.tool, InputBody::Tool)?;
+    let held = ocx.held(ask.tool, InputBody::Tool)?;
+    // a tool of another part is met where that part stands in this one
+    let moved = super::carried(ocx, held, ask.carry)?;
+    let tool = moved.as_ref().unwrap_or(held);
     let volume = tool_volume(ocx.cx, tool)?;
     let shape = bridge::boolean(ocx.cx, Combined { base, tool, joining: ask.joining })?;
     Ok(Made::with_tool(shape, volume))

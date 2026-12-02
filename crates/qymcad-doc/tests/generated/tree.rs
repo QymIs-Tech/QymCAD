@@ -38,6 +38,7 @@ fn grown(tree: &[Branch]) -> Grown {
                 placement: branch.placement,
                 visibility: Visibility::Shown,
                 grounding: Grounding::Free,
+                context_hidden: qymcad_doc::HiddenInContext::default(),
             })?);
         }
         Ok(ids)

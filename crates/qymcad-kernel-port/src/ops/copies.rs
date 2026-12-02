@@ -126,13 +126,16 @@ pub enum MovedNames {
     Apart,
 }
 
-/// A boolean of the source body with a held tool body.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A boolean of the source body with a held tool body; a tool of another part met where that part stands.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BooleanAsk {
     /// The tool.
     pub tool: BodyKey,
     /// How the tool meets the source.
     pub joining: Joining,
+    /// Where the tool's body stands in the frame of the source: the identity for a body of the same part, the
+    /// placement of another part in it for a tool of that part, whose body stays where its own part has it.
+    pub carry: Placement,
 }
 
 /// One solid of a body of several, as a body of its own.

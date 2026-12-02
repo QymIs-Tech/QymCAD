@@ -1181,7 +1181,6 @@ The operations that sweep plane profiles and make primitives: prism, revolve, sw
 - `fn combined(ocx: &OpCx<'_>, tool: Shape, combine: Combine) -> Result<Made, Refused>` - The tool combined with the source as asked: a new body is the tool itself.
 - `fn profiles(ask: &qymcad_kernel_port::Profiles) -> Result<ProfileSet<'_>, Refused>` - A profile set with at least one region; none is no profile.
 - `pub(super) fn prism(ocx: &mut OpCx<'_>, ask: &PrismAsk) -> Result<Made, Refused>` - A prism: the regions pushed along the normal of their plane.
-- `fn carried(ocx: &OpCx<'_>, held: &Shape, carry: Placement) -> Result<Option<Shape>, Refused>` - THE BODY OF A FACE A PRISM MEETS, WHERE ITS PART STANDS IN THE PRISM'S: a body of another part moved by `carry`, its names kept so the face is found by its name; `None` for a body of the part built, met where it is.
 - `struct AlongFace` - A layer under a face a prism keeps: the face, where its body stands, how deep.
 - `fn along_face(ocx: &OpCx<'_>, set: ProfileSet<'_>, along: AlongFace) -> Result<Shape, Refused>` - THE TOOL OF A PRISM ALONG A FACE: the plate the face makes `depth` into its material (a negative thickness against the face's outward normal), kept where the regions pushed through it both ways stand - the regions cut into a layer that follows the face.
 - `fn nearest_layer(ocx: &OpCx<'_>, one: ProfileSet<'_>, plate: &Shape) -> Result<Shape, Refused>` - THE LAYER ONE REGION CUTS OUT OF A PLATE, ON THE SIDE OF THE SKETCH: the region pushed through the plate both ways meets it wherever the face is crossed - a ball's plate on its top and on its bottom - and the piece nearest the sketch plane is the one the face shows the sketch.
@@ -1237,6 +1236,7 @@ The work of every [`Work`] variant: its ask record turned into the calls of the 
 - `pub(crate) struct NamedList` - A list of names and what it names, for a refusal of an empty one.
 - `pub(crate) fn on_faces<T>(cx: &Context, shape: &Shape, faces: &[NameId], work: impl FnOnce() -> Result<T, Refused>) -> Result<T, Refused>` - Faces of `shape` asked by name, checked: an empty list is refused, a list none of which is on the body is refused with the names lost; the result of `work` has the lost names filled into its refusal.
 - `pub(crate) fn on_edges<T>(cx: &Context, shape: &Shape, edges: NamedList<'_>, work: impl FnOnce() -> Result<T, Refused>) -> Result<T, Refused>` - Edges of `shape` asked by name, checked as [`on_faces`] checks faces.
+- `pub(super) fn carried(ocx: &OpCx<'_>, held: &Shape, carry: qymcad_math::Placement) -> Result<Option<Shape>, Refused>` - THE BODY OF ANOTHER PART WHERE ITS PART STANDS IN THE ONE BUILT: the body moved by `carry`, its names kept so a face of it is found by its name - the face a prism meets, the tool of a boolean; `None` for a body of the part built, met where it is.
 
 ## `qymcad_occt::recognise`
 

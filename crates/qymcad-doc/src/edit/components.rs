@@ -180,7 +180,25 @@ impl<'e> ComponentEdit<'e> {
             return Err(Refusal::gone(AnyId::Component(id)));
         }
         self.mark.hit();
+        // the parts that hid it in their context forget it: no reference to a component gone is left
+        for other in self.tree.store.map_mut().values_mut() {
+            other.context_hidden.set(id, Visibility::Shown);
+        }
         self.tree.store.map_mut().remove(&id).ok_or_else(|| Refusal::gone(AnyId::Component(id)))
+    }
+
+    /// A component hidden or shown again around a part while the part is worked in context
+    /// ([`crate::HiddenInContext`]).
+    ///
+    /// # Errors
+    ///
+    /// [`StructureRefusal::Gone`] when either component is gone.
+    pub fn set_context_visibility(&mut self, change: crate::ContextVisibility) -> Result<(), Refusal> {
+        if !self.tree.store.contains(change.other) {
+            return Err(Refusal::gone(AnyId::Component(change.other)));
+        }
+        self.record(change.part)?.context_hidden.set(change.other, change.visibility);
+        Ok(())
     }
 
     /// Refuses unless `id` is an assembly of the tree.

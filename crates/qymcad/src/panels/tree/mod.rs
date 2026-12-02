@@ -68,6 +68,7 @@ fn heading_words(words: &qymcad_words::Words, heading: Heading, rows: &[&SeenRow
         Heading::Rows(Group::Datums) => (ph::SELECTION_PLUS, Phrase::new(key!("tree-datums"))),
         Heading::Rows(Group::Construction) => (ph::CUBE, Phrase::new(key!("tree-bodies"))),
         Heading::Rows(Group::Components) => (ph::STACK, Phrase::new(key!("tree-components"))),
+        Heading::Rows(Group::Context) => (ph::EYE, Phrase::new(key!("tree-in-context"))),
     };
     glyph_words(icon, &words.say(&phrase))
 }
@@ -75,7 +76,8 @@ fn heading_words(words: &qymcad_words::Words, heading: Heading, rows: &[&SeenRow
 /// THE HEADINGS A CONTEXT SHOWS, in order: the Origin, then every group that holds a row, as the released tree drew a
 /// group only when it had something under it (the bodies only in a part).
 fn headings(seen: &Seen) -> Vec<Heading> {
-    let groups = [Group::Bodies, Group::Sketches, Group::Datums, Group::Construction, Group::Components];
+    let groups =
+        [Group::Bodies, Group::Sketches, Group::Datums, Group::Construction, Group::Components, Group::Context];
     let held = groups.into_iter().filter(|group| {
         (*group != Group::Bodies || seen.context == ComponentKind::Part)
             && seen.rows.iter().any(|row| row.row.group == *group)
@@ -286,6 +288,8 @@ impl TreePanel {
                     self.rename.stands_on(row.row.id) || picked_record.is_some_and(|id| self.rename.stands_on(id))
                 }
                 Shows::Body { body } => self.rename.stands_on_body(body),
+                // a component around the part worked in context is not renamed from the part's tree
+                Shows::Around { .. } => false,
             };
             if renamed {
                 let words = &program.world.words;
@@ -537,6 +541,7 @@ fn hint_of(row: &SeenRow) -> qymcad_phrase::Key {
         (Shows::Record, Group::Datums) => key!("tree-datum-hint"),
         (Shows::Record, Group::Construction) => key!("tree-feature-hint"),
         (Shows::Record, Group::Components) => key!("tree-component-hint"),
+        (Shows::Around { .. }, _) | (Shows::Record, Group::Context) => key!("tree-in-context-hint"),
     }
 }
 
@@ -547,7 +552,11 @@ fn eye(doc: DocView<'_>, row: &SeenRow) -> Visibility {
         (Shows::Record, AnyId::Component(component)) => {
             doc.component(component).map_or(Visibility::Shown, |record| record.visibility)
         }
-        (Shows::Record, _) => Visibility::Shown,
+        // a component around the part worked in context: as the part shows it around itself
+        (Shows::Around { part }, AnyId::Component(other)) => {
+            doc.component(part).map_or(Visibility::Shown, |record| record.context_hidden.visibility_of(other))
+        }
+        (Shows::Record | Shows::Around { .. }, _) => Visibility::Shown,
     }
 }
 
@@ -557,7 +566,8 @@ fn tick_target(row: &SeenRow) -> Option<VisibilityTarget> {
     match (row.row.shows, row.row.id) {
         (Shows::Body { body }, _) => Some(VisibilityTarget::Body(body)),
         (Shows::Record, AnyId::Component(component)) => Some(VisibilityTarget::One(component)),
-        (Shows::Record, _) => None,
+        (Shows::Around { part }, AnyId::Component(other)) => Some(VisibilityTarget::InContext { part, other }),
+        (Shows::Record | Shows::Around { .. }, _) => None,
     }
 }
 

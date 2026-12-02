@@ -292,6 +292,7 @@ fn component_record(id_raw: u64, kind: ComponentKind, parent: Option<Id<Componen
         placement: Placement::IDENTITY,
         visibility: Visibility::Shown,
         grounding: Grounding::Free,
+        context_hidden: HiddenInContext::default(),
     }
 }
 

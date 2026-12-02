@@ -48,6 +48,7 @@ fn component(edit: &mut Edit<'_>, parent: Id<ComponentRec>, name: Name) -> Resul
         placement: Placement::IDENTITY,
         visibility: Visibility::Shown,
         grounding: Grounding::Free,
+        context_hidden: qymcad_doc::HiddenInContext::default(),
     };
     edit.components().insert(made)
 }
@@ -63,6 +64,7 @@ fn start() -> Start {
         placement: Placement::IDENTITY,
         visibility: Visibility::Shown,
         grounding: Grounding::Grounded,
+        context_hidden: qymcad_doc::HiddenInContext::default(),
     };
     let root_id = root.id;
     let mut history = History::new(Document::new(root).expect("a root assembly"), UndoCap::FACTORY, &Plain);
@@ -216,7 +218,13 @@ struct Drawn {
 
 fn drawn(start: &Start, facts: &Facts, context: Id<ComponentRec>) -> Drawn {
     let head = start.history.head();
-    let input = TreeInput { doc: head.view(), numbers: &head.evaluation, facts, context };
+    let input = TreeInput {
+        doc: head.view(),
+        numbers: &head.evaluation,
+        facts,
+        context,
+        around: qymcad_scene::Neighbours::Hidden,
+    };
     let rows = rows(&input);
     let looks = rows.iter().map(|row| look(&input, row)).collect();
     let bar = built_above_bar(&input, &rows);
@@ -401,7 +409,13 @@ fn the_question_before_a_delete_names_what_goes_and_what_is_built_on_it() {
     let hollow = shell(&mut start, box_node);
     let head = start.history.head();
     let facts = Facts::default();
-    let input = TreeInput { doc: head.view(), numbers: &head.evaluation, facts: &facts, context: start.part };
+    let input = TreeInput {
+        doc: head.view(),
+        numbers: &head.evaluation,
+        facts: &facts,
+        context: start.part,
+        around: qymcad_scene::Neighbours::Hidden,
+    };
     let asked = |ids: &[AnyId]| {
         let items: Vec<ItemRef> = ids.iter().map(|id| ItemRef::Record(*id)).collect();
         qymcad_tree::deletion(&input, &items).question
@@ -451,7 +465,13 @@ fn the_delete_of_a_body_takes_the_earliest_node_of_its_chain_and_names_the_body(
         ..Facts::default()
     };
     let head = start.history.head();
-    let input = TreeInput { doc: head.view(), numbers: &head.evaluation, facts: &facts, context: start.part };
+    let input = TreeInput {
+        doc: head.view(),
+        numbers: &head.evaluation,
+        facts: &facts,
+        context: start.part,
+        around: qymcad_scene::Neighbours::Hidden,
+    };
     let names = |names: &[DisplayName]| -> Vec<String> {
         names
             .iter()
@@ -575,7 +595,13 @@ fn every_kind_of_body_is_deleted_as_the_released_delete_took_it() {
         ..Facts::default()
     };
     let head = start.history.head();
-    let input = TreeInput { doc: head.view(), numbers: &head.evaluation, facts: &facts, context: start.part };
+    let input = TreeInput {
+        doc: head.view(),
+        numbers: &head.evaluation,
+        facts: &facts,
+        context: start.part,
+        around: qymcad_scene::Neighbours::Hidden,
+    };
     let cases = [
         BodyCase {
             what: "a body a shell changed",

@@ -213,13 +213,13 @@ fn rows_that_change_bodies() -> Vec<Row> {
         Row {
             name: "the tool cut out of the corner of the bevelled block",
             source: BEVELLED,
-            work: |_| Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(TOOL), joining: Joining::Cut }),
+            work: |_| with_tool(Joining::Cut),
             intent: Intent::RemovesVolumeInside,
         },
         Row {
             name: "the tool united with the bevelled block",
             source: BEVELLED,
-            work: |_| Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(TOOL), joining: Joining::Add }),
+            work: |_| with_tool(Joining::Add),
             intent: Intent::AddsVolume,
         },
         Row {
@@ -317,4 +317,9 @@ fn an_operation_copies_no_body_it_is_handed() {
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// The tool body of the part met by `joining`.
+fn with_tool(joining: Joining) -> Work {
+    Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(TOOL), joining, carry: Placement::IDENTITY })
 }

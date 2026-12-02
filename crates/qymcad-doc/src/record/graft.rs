@@ -587,6 +587,7 @@ pub fn subproject_of(
         placement: Placement::IDENTITY,
         visibility: Visibility::Shown,
         grounding: Grounding::Grounded,
+        context_hidden: crate::HiddenInContext::default(),
     };
     let settle = AsCopied { specs };
     let mut history = History::new(Document::new(root)?, UndoCap::FACTORY, specs);

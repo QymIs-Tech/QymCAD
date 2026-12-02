@@ -196,7 +196,8 @@ pub(super) fn row_menu(
         (Shows::Record, Group::Components, ItemRef::Record(AnyId::Component(component))) => {
             component_menu(ui, &mut menu, component);
         }
-        (Shows::Record, _, _) => {}
+        // a component around the part worked in context is that part's choice to show, no record to change here
+        (Shows::Record | Shows::Around { .. }, _, _) => {}
     }
     workbench_commands(ui, program, row, menu.asks);
 }

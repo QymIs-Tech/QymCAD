@@ -359,3 +359,71 @@ fn an_undo_into_a_level_keeps_the_way_back_out_of_it() {
         "after the undo {worked_in} levels deep, {kept} ways back kept; the step back gave {back:?}, not {before:?}"
     );
 }
+
+/// A NEIGHBOUR IS HIDDEN AROUND A PART ONLY BESIDE IT, IN THE SAME ASSEMBLY: a part inside a subassembly hides a part
+/// beside it there, in one step, and shows it again; every other pair - the part itself, a component of another
+/// assembly, the subassembly it stands in, the root, an assembly worked in, a component gone - is refused in words at
+/// the component asked about and the document is left as it was.
+#[test]
+fn a_neighbour_is_hidden_around_a_part_only_beside_it_and_every_other_pair_is_refused() {
+    use qymcad_doc::RefusalPlace;
+    use qymcad_phrase::{Phrase, key};
+    let mut bench = Bench::new("nesting-hidden-around");
+    let Nest { root, sub, part } = nest(&mut bench, Places { sub: Placement::IDENTITY, part: Placement::IDENTITY });
+    let new = |parent| NewComponent { parent, placement: Placement::IDENTITY };
+    let beside = made(&mut bench, &OpRequest::Assembly(AssemblyOp::NewPart(new(sub))));
+    let far = made(&mut bench, &OpRequest::Assembly(AssemblyOp::NewPart(new(root))));
+    let gone = made(&mut bench, &OpRequest::Assembly(AssemblyOp::NewPart(new(sub))));
+    let _deleted = bench
+        .run(&OpRequest::Assembly(AssemblyOp::Delete(DeleteComponent { component: gone, dependents: Cascade::Alone })));
+    let around = |part, other, visibility| {
+        OpRequest::Assembly(AssemblyOp::Visibility(SetVisibility {
+            target: VisibilityTarget::InContext { part, other },
+            visibility,
+        }))
+    };
+    let hides = |bench: &Bench| {
+        let read = bench.session.read();
+        read.doc().component(part).is_some_and(|record| record.context_hidden.hides(beside))
+    };
+    let mut faults = Vec::new();
+    let _hidden = bench.run(&around(part, beside, Visibility::Hidden));
+    if !hides(&bench) {
+        faults.push("hidden beside, the part does not hide it".to_owned());
+    }
+    let _shown = bench.run(&around(part, beside, Visibility::Shown));
+    if hides(&bench) {
+        faults.push("shown again beside, the part still hides it".to_owned());
+    }
+    let not_around = |other| {
+        Refusal::said(Phrase::new(key!("op-refused-not-around")), RefusalPlace::Record(AnyId::Component(other)))
+    };
+    let rows = [
+        Pair { what: "the part itself", worked: part, other: part, want: not_around(part) },
+        Pair { what: "a part of another assembly", worked: part, other: far, want: not_around(far) },
+        Pair { what: "the subassembly it stands in", worked: part, other: sub, want: not_around(sub) },
+        Pair { what: "the root", worked: part, other: root, want: not_around(root) },
+        Pair { what: "an assembly worked in", worked: sub, other: far, want: not_around(far) },
+        Pair { what: "a component gone", worked: part, other: gone, want: Refusal::gone(AnyId::Component(gone)) },
+    ];
+    for pair in rows {
+        let key = bench.session.read().state().key;
+        let refused = bench.refused(&around(pair.worked, pair.other, Visibility::Hidden));
+        if refused != pair.want || bench.session.read().state().key != key {
+            faults.push(format!("{}: {refused:?}", pair.what));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A pair asked to be hidden around a part, and the refusal it must meet.
+struct Pair {
+    /// What the pair is, for the report.
+    what: &'static str,
+    /// The component worked in context.
+    worked: Id<ComponentRec>,
+    /// The component asked to be hidden around it.
+    other: Id<ComponentRec>,
+    /// The refusal.
+    want: Refusal,
+}

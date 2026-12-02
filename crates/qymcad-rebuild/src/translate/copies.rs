@@ -190,16 +190,24 @@ pub(super) fn circular_array(
     Ok(Asked::on(Some(ctx.held(body)?), pattern_work(ctx, node, &f.features, copies)?).found(found))
 }
 
-/// A boolean of two bodies of one part.
-pub(super) fn body_boolean(ctx: &Ctx<'_>, f: &BodyBooleanFeature) -> Result<Asked, Refusal> {
+/// A boolean of two bodies of one part, or of a body of the part and a body of another part taken in context as the
+/// tool, carried to where that part stands and left in it.
+pub(super) fn body_boolean(
+    ctx: &Ctx<'_>,
+    record: &Node,
+    f: &BodyBooleanFeature,
+    seat: Option<&ForeignSeat>,
+) -> Result<Asked, Refusal> {
     let base = ctx.held(BodyKey::from(f.base))?;
     let tool = ctx.held(BodyKey::from(f.tool))?;
+    // a tool of another part, taken in context, is met where that part stands in this one
+    let carry = crate::sketch::source_carry(ctx, record, seat, &qymcad_doc::ExternalSource::Body { body: f.tool })?;
     let joining = match f.op {
         BodyOp::Cut => Joining::Cut,
         BodyOp::Union => Joining::Add,
         BodyOp::Intersect => Joining::Intersect,
     };
-    let asked = Asked::on(Some(base), Work::Boolean(BooleanAsk { tool, joining }));
+    let asked = Asked::on(Some(base), Work::Boolean(BooleanAsk { tool, joining, carry }));
     Ok(match f.op {
         BodyOp::Cut | BodyOp::Intersect => asked.parting(),
         BodyOp::Union => asked,

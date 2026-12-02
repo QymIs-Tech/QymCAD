@@ -244,6 +244,7 @@ The write guard of the component tree. The tree has one root, an assembly withou
   - `pub fn set_visibility(&mut self, id: Id<ComponentRec>, visibility: Visibility) -> Result<(), Refusal>` - Shows or hides a component.
   - `pub fn set_grounding(&mut self, id: Id<ComponentRec>, grounding: Grounding) -> Result<(), Refusal>` - Grounds a component or frees it.
   - `pub fn remove(&mut self, id: Id<ComponentRec>) -> Result<ComponentRec, Refusal>` - Takes a component out of the tree and answers it.
+  - `pub fn set_context_visibility(&mut self, change: crate::ContextVisibility) -> Result<(), Refusal>` - A component hidden or shown again around a part while the part is worked in context ([`crate::HiddenInContext`]).
   - `fn assembly(&self, id: Id<ComponentRec>) -> Result<(), Refusal>` - Refuses unless `id` is an assembly of the tree.
   - `fn record(&mut self, id: Id<ComponentRec>) -> Result<&mut ComponentRec, Refusal>`
 
@@ -1213,6 +1214,14 @@ The records of an assembly: components (parts and assemblies), mate connectors, 
 - `pub enum Visibility` - Whether a component is drawn.
 - `pub enum Grounding` - Whether a component is fixed in its assembly.
 - `pub struct ComponentRec` - A component: a container of the build tree.
+- `pub struct ContextVisibility` - A component hidden or shown around a part worked in context.
+- `pub struct HiddenInContext` - THE COMPONENTS A COMPONENT HIDES AROUND IT WHILE IT IS WORKED IN CONTEXT ([`ComponentRec::context_hidden`]): each hides its whole subtree; the part a sketch of it stands on a face of stays shown.
+- `impl HiddenInContext`
+  - `pub fn is_empty(&self) -> bool` - Whether it hides nothing.
+  - `pub fn hides(&self, component: Id<ComponentRec>) -> bool` - Whether `component` is hidden.
+  - `pub fn visibility_of(&self, component: Id<ComponentRec>) -> Visibility` - How `component` stands around the component worked in context: hidden or shown.
+  - `pub fn set(&mut self, component: Id<ComponentRec>, visibility: Visibility)` - `component` hidden or shown again.
+  - `pub fn walk_each(&mut self, mut each: impl FnMut(&mut Id<ComponentRec>))` - Each component hidden handed to `each` to read or rewrite (a walk of the references of a record: ids renumbered on a paste, a merge).
 - `pub enum AnchorEnd` - Which end of an edge.
 - `pub enum ConnectorAnchor` - What a connector frame stands on, in the local space of its component.
 - `pub enum AnchorShape` - What an anchor gives a frame: a plane (a point and a normal), an axis (a point and a direction) or a point.

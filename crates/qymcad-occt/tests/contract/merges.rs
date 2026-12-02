@@ -229,7 +229,11 @@ fn two_bars(bars: TwoBars, side: &Wall, found: &mut Vec<String>) -> Merged {
     let worked = k.apply(Ask { sources: first.roles, ..Ask::new_body(bars.worked, first.work) }).expect("one bar");
     let second = prism(&rect(span(15.0), bars.tool_first), up(10.0), Combine::NewBody);
     let tool = k.apply(Ask { sources: second.roles, ..Ask::new_body(bars.tool, second.work) }).expect("the other");
-    let union = Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(bars.tool), joining: Joining::Add });
+    let union = Work::Boolean(BooleanAsk {
+        tool: BodyKey::from_bits(bars.tool),
+        joining: Joining::Add,
+        carry: qymcad_math::Placement::IDENTITY,
+    });
     let after = bars.worked.max(bars.tool) + 1;
     let united =
         k.apply(Ask::on(Lands { body: after, from: bars.worked }, union, Intent::AddsVolume)).expect("the bars united");

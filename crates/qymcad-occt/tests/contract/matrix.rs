@@ -175,6 +175,7 @@ pub(crate) fn rows() -> Vec<Row> {
         the_top_face_replaced_by_a_copy_of_itself(),
         two_copied_faces_of_the_block_stitched_along_their_common_edge(),
         two_overlapping_blocks_united(),
+        a_block_cut_by_a_block_apart_carried_5_into_it(),
         the_common_part_of_two_blocks_apart_is_refused(),
         a_cube_mesh_made_a_body(),
         a_cube_mesh_recognised_into_planes(),

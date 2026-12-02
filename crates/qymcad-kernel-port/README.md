@@ -58,7 +58,7 @@ Building:
     or set back, the bevels of a chamfer met in a flat patch, mitred or blended standing back
 - `ShellAsk`, `ThickenAsk`, `DraftAsk`, `PushAsk`, `FaceSet`, `SplitFacesAsk`, `OffsetAsk`, `PatchAsk`, `ReplaceAsk`,
   `StitchAsk`, `TrimAsk` - the operations on faces of a held body
-- `SplitAsk`, `PatternAsk`, `FeaturePatternAsk`, `FeatureCopy`, `MirrorAsk`, `MirrorOf`, `MirrorOf::image_names`, `MoveAsk`, `MovedNames` (a moved body named as it was or apart, a copy beside its original), `BooleanAsk`, `TakeSolidAsk`,
+- `SplitAsk`, `PatternAsk`, `FeaturePatternAsk`, `FeatureCopy`, `MirrorAsk`, `MirrorOf`, `MirrorOf::image_names`, `MoveAsk`, `MovedNames` (a moved body named as it was or apart, a copy beside its original), `BooleanAsk` (its tool carried by a placement: a body of another part), `TakeSolidAsk`,
   `MeshAsk`, `RecogniseAsk`, `ImportAsk` - whole bodies split, copied, placed, combined, or brought in from a mesh or a
   file; what features did to a body, by the body before and after each, repeated at other places or reflected in a plane
 - `MirrorKeeps::image_names` - the names the image of a mirror takes: its source's where it replaces it, the

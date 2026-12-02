@@ -101,6 +101,7 @@ pub(super) fn other_cases() -> Vec<Case> {
             placement: Placement::IDENTITY,
             visibility: Visibility::Shown,
             grounding: Grounding::Free,
+            context_hidden: HiddenInContext::default(),
         }),
         case("connector at a vertex along a face", |m| {
             let anchor = ConnectorAnchor::Vertex { body: m.body(), edge: m.face(), end: AnchorEnd::Start };

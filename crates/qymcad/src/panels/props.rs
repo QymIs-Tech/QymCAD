@@ -299,7 +299,7 @@ impl PickedCard {
         let _title = ui.label(
             egui::RichText::new(glyph_words(ph::CUBE, &words.say_key(key!("mesh-props-title")))).size(TITLE_SIZE),
         );
-        let key = BodyReadKey { seen: super::tree::seen::SeenKey::of(read), body };
+        let key = BodyReadKey { seen: super::tree::seen::SeenKey::of(world), body };
         let reading = match self.body_read.take() {
             Some(kept) if kept.key == key => Some(kept),
             Some(_) | None => super::tree::seen::with_input(world, |input| {

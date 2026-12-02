@@ -1,6 +1,6 @@
 //! The references from one component into another's geometry: what a reference reads (a face, an edge or a vertex of a
-//! body of another part, or a sketch of another component) and the record that holds the dependency, listed and
-//! breakable.
+//! body of another part, a whole body of it, or a sketch of another component) and the record that holds the
+//! dependency, listed and breakable.
 
 use serde::{Deserialize, Serialize};
 
@@ -32,6 +32,12 @@ pub enum ExternalSource {
         /// The vertex.
         vertex: TopoRef,
     },
+    /// A whole body of another part: the tool of a boolean of the part, taken while "In context" is on. It is read
+    /// where its part stands, not taken away from it.
+    Body {
+        /// The body.
+        body: BodyRef,
+    },
     /// A sketch of another component a node of the part builds from: a profile, a path or a section drawn beside the
     /// part, in the assembly or in a part next to it.
     Sketch {
@@ -47,7 +53,8 @@ impl ExternalSource {
         match self {
             ExternalSource::Face { body, .. }
             | ExternalSource::Edge { body, .. }
-            | ExternalSource::Vertex { body, .. } => Some(*body),
+            | ExternalSource::Vertex { body, .. }
+            | ExternalSource::Body { body } => Some(*body),
             ExternalSource::Sketch { .. } => None,
         }
     }
@@ -59,7 +66,8 @@ impl ExternalSource {
         match self {
             ExternalSource::Face { body, .. }
             | ExternalSource::Edge { body, .. }
-            | ExternalSource::Vertex { body, .. } => crate::part_of_body(view, *body),
+            | ExternalSource::Vertex { body, .. }
+            | ExternalSource::Body { body } => crate::part_of_body(view, *body),
             ExternalSource::Sketch { sketch } => {
                 crate::node_holding(view, crate::AnyId::Sketch(*sketch)).map(|node| node.part)
             }

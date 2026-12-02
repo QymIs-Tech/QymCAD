@@ -147,6 +147,7 @@ fn component(id: Id<ComponentRec>, parent: Option<Id<ComponentRec>>) -> Componen
         placement: Placement::IDENTITY,
         visibility: Visibility::Shown,
         grounding: Grounding::Free,
+        context_hidden: qymcad_doc::HiddenInContext::default(),
     }
 }
 

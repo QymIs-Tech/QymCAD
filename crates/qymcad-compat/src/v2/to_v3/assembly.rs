@@ -64,6 +64,7 @@ pub(crate) fn components(cx: &mut Ctx<'_>) -> Result<ComponentsFile, UpgradeRefu
             placement: Placement::from_rows(PlacementRows { values: component.transform }),
             visibility: if component.visible { Visibility::Shown } else { Visibility::Hidden },
             grounding: if component.grounded { Grounding::Grounded } else { Grounding::Free },
+            context_hidden: qymcad_doc::HiddenInContext::default(),
         };
         *place = place.saturating_add(1);
         items.insert(made.id, made);
@@ -77,6 +78,7 @@ pub(crate) fn components(cx: &mut Ctx<'_>) -> Result<ComponentsFile, UpgradeRefu
         placement: Placement::IDENTITY,
         visibility: Visibility::Shown,
         grounding: Grounding::Grounded,
+        context_hidden: qymcad_doc::HiddenInContext::default(),
     });
     // the released program read an active component of 0 as the root (`current_ctx`); one it no longer had is left out
     let opened_in = old

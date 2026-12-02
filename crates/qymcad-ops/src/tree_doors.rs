@@ -486,7 +486,8 @@ pub fn rename_item_request(view: DocView<'_>, item: ItemRef, name: Name, shown: 
 
 /// THE REQUEST THAT SHOWS OR HIDES what the ticks of the tree take, one step for all of them: the tick of a
 /// component's row asks it alone, the tick over the rows every component listed, the tick of a body's row the body
-/// alone. What is already as asked is left out; `None` when nothing is left.
+/// alone, the tick of a row of the components around a part worked in context that component there. What is already
+/// as asked is left out; `None` when nothing is left.
 #[must_use]
 pub fn visibility_request(
     view: DocView<'_>,
@@ -498,6 +499,9 @@ pub fn visibility_request(
         VisibilityTarget::All => true,
         VisibilityTarget::Body(body) => {
             view.node(body.node).is_some() && view.body_marks().visibility(body) != visibility
+        }
+        VisibilityTarget::InContext { part, other } => {
+            view.component(part).is_some_and(|c| c.context_hidden.visibility_of(other) != visibility)
         }
     };
     let requests = targets

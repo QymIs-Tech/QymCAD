@@ -52,6 +52,7 @@ fn empty_history() -> History {
         placement: Placement::IDENTITY,
         visibility: Visibility::Shown,
         grounding: Grounding::Grounded,
+        context_hidden: qymcad_doc::HiddenInContext::default(),
     };
     History::new(Document::new(root).expect("a root assembly"), UndoCap::FACTORY, &Calm)
 }
@@ -232,6 +233,7 @@ fn place_ranked(edit: &mut Edit<'_>) -> Result<Placed, Refusal> {
         placement: Placement::IDENTITY,
         visibility: Visibility::Shown,
         grounding: Grounding::Free,
+        context_hidden: qymcad_doc::HiddenInContext::default(),
     })?;
     let plane = edit.new_id::<PlaneRec>();
     let plane = edit.planes().insert(PlaneRec {

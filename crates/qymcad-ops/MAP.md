@@ -173,6 +173,17 @@ Patterns of components: one record and one node of the timeline that lay copies 
 - `struct Grown` - How far a pattern grows, and the names of the source's faces its copies of their own carry.
 - `fn grow(edit: &mut Edit<'_>, record: &CompPatternRec, grown: Grown<'_>) -> Result<(), Refusal>` - Adds copies at the end up to `wanted`: parts in the pattern's assembly, made where the source stands - empty parts whose body the pattern builds, or copies of the source with its own sketches and features.
 
+## `qymcad_ops::assembly::refs::read`
+
+WHAT A NODE READS OF A BODY that it may read on another part through an external reference: the faces it takes as
+
+- `pub fn faces_read(kind: &FeatureKind) -> Vec<FaceRef>` - THE FACES OF BODIES A NODE READS that it may read on another part through an external reference: the faces an extrusion, a sweep or a loft takes as profiles and the face an extrusion runs up to.
+- `pub(crate) fn without_faces_read(kind: &FeatureKind) -> FeatureKind` - `kind` with the faces it may read on another part let go ([`faces_read`]): its profile faces none, its extent up to a face a length of nought.
+- `pub(crate) fn edge_axis_body(kind: &FeatureKind) -> Option<BodyRef>` - THE BODY OF THE EDGE an axis of a revolution or of a circular pattern lies along: the one body of another part a node may read, through an external reference to that edge ([`super::hold_edge_refs`]).
+- `pub(crate) fn geometry_read(kind: &FeatureKind) -> Vec<ExternalSource>` - THE GEOMETRY OF A BODY A NODE READS that it may read on another part through an external reference, as the sources of those references: the faces it takes as profiles or runs up to ([`faces_read`]) and the body it takes as the tool of a boolean ([`boolean_tool_body`]).
+- `pub(crate) fn boolean_tool_body(kind: &FeatureKind) -> Option<BodyRef>` - THE BODY A BOOLEAN OF TWO BODIES TAKES AS ITS TOOL: the one whole body of another part a node may read, through an external reference to it ([`super::hold_edge_refs`]), while the person designs in context; it is read where its part stands and stays in its part.
+- `pub(crate) fn axis_on_body(kind: &FeatureKind) -> Option<&AxisOnBody>` - The axis on a body a node lies its revolution or its circular pattern about; `None` for any other node or axis.
+
 ## `qymcad_ops::assembly::refs::sketch`
 
 The break of a reference to a sketch of another component: the sketch copied into each part that builds from it,
@@ -208,10 +219,6 @@ References from one component into another's geometry: a sketch on a face of ano
 - `pub(crate) fn sources_read<'n>(view: DocView<'_>, nodes: impl Iterator<Item = &'n Node>) -> Vec<ExternalSource>` - The faces of other parts `nodes` read, as the references they read them through name them: the faces each takes or runs up to ([`faces_read`]), and the face, the edge or the vertex a datum of an assembly stands on.
 - `pub(crate) fn hold_edge_refs(edit: &mut Edit<'_>, after: &HoldAfter) -> Result<Vec<AnyId>, Refusal>` - THE REFERENCES TO EDGES AND FACES OF OTHER PARTS a part HOLDS, settled after a write of its timeline: one for each edge of another part an axis of a node of the part lies along, and none left that no node reads any more; one for each face of another part the node written takes as a profile or runs up to ([`faces_read`]), and none left to a face the write stopped reading that no node and no sketch of the part reads; the same of a sketch of another component the node written builds from.
 - `fn sketch_sources(view: DocView<'_>, node: &Node) -> Vec<ExternalSource>` - The sketches of other components `node` builds from, as the references that hold them name them.
-- `pub fn faces_read(kind: &FeatureKind) -> Vec<FaceRef>` - THE FACES OF BODIES A NODE READS that it may read on another part through an external reference: the faces an extrusion, a sweep or a loft takes as profiles and the face an extrusion runs up to.
-- `pub(crate) fn without_faces_read(kind: &FeatureKind) -> FeatureKind` - `kind` with the faces it may read on another part let go ([`faces_read`]): its profile faces none, its extent up to a face a length of nought.
-- `pub(crate) fn edge_axis_body(kind: &FeatureKind) -> Option<BodyRef>` - THE BODY OF THE EDGE an axis of a revolution or of a circular pattern lies along: the one body of another part a node may read, through an external reference to that edge ([`hold_edge_refs`]).
-- `pub(crate) fn axis_on_body(kind: &FeatureKind) -> Option<&AxisOnBody>` - The axis on a body a node lies its revolution or its circular pattern about; `None` for any other node or axis.
 - `struct FrozenAxis` - A datum axis an edge is frozen onto in one part: where it lies in the frame of the part, and the nodes of the part whose axis lay along the edge.
 - `enum Freezing` - What a break freezes: the datum planes of a face, the datum axes of an edge, or the copies of a sketch, one per part.
 - `fn frozen(view: DocView<'_>, facts: &dyn DerivedFacts, record: &ExternalRefRec) -> Result<Freezing, Refusal>` - What the readers of `record` are frozen onto, one per part they stand in: the face or the edge where it was last built, carried from the world into the frame of the part.
@@ -346,7 +353,8 @@ The component tree: new parts and assemblies, clones, moves into another assembl
 - `pub(super) fn check_ground(view: DocView<'_>, ground: SetGrounding) -> Result<(), Refusal>` - Why a component may not be fixed or freed: it is gone, or it is the root, which is the frame everything else stands in and is never free.
 - `pub(super) fn ground(edit: &mut Edit<'_>, ground: SetGrounding) -> Result<Applied, Refusal>` - Fixes or frees a component.
 - `pub(super) fn check_visibility(view: DocView<'_>, visibility: SetVisibility) -> Result<(), Refusal>` - Why a component or a body may not be shown or hidden: it is gone (a body with the node that makes it).
-- `pub(super) fn visibility(edit: &mut Edit<'_>, visibility: SetVisibility) -> Result<Applied, Refusal>` - Shows or hides one component, every component or one body.
+- `fn around(view: DocView<'_>, asked: ContextVisibility) -> Result<(), Refusal>` - Why the component `other` asked may not be shown or hidden around `part` worked in context: either is gone, or `part` is no part, or `other` is not a component of the assembly `part` stands in beside it - the components the tree lists around it.
+- `pub(super) fn visibility(edit: &mut Edit<'_>, visibility: SetVisibility) -> Result<Applied, Refusal>` - Shows or hides one component, every component, one body, or one component around a part worked in context.
 - `pub(super) fn check_rename(view: DocView<'_>, rename: &RenameRec<ComponentRec>) -> Result<(), Refusal>` - Why a component may not be renamed: it is gone, the name typed is blank, or another component of its assembly shows it already.
 - `pub(super) fn rename(edit: &mut Edit<'_>, rename: &RenameRec<ComponentRec>) -> Result<Applied, Refusal>` - Renames a component.
 - `pub(super) fn check_pull(view: DocView<'_>, pull: &PullMechanism) -> Result<(), Refusal>` - Why the end of a pull may not be written: nothing moved, a component is gone, the root, named twice, or placed at a number that is not finite.
@@ -3065,7 +3073,7 @@ THE REQUESTS OF A ROW OF THE TREE: the request that renames the record a row sho
 - `pub fn seat_on(view: DocView<'_>, plane: &SketchPlane, part: Id<ComponentRec>) -> SketchSeat` - Requests as one step: one alone as itself, several as a batch, none as nothing.
 - `fn rename_body_request(body: BodyRef, name: Name) -> OpRequest` - THE REQUEST THAT RENAMES A BODY of a part, from its row: the document keeps the name for the body, and a node that takes the body and gives it back changed (a fillet, a shell, a cut) passes the name on to its result (`qymcad_rebuild::first_names`).
 - `pub fn rename_item_request(view: DocView<'_>, item: ItemRef, name: Name, shown: &ShownName<'_>) -> Option<OpRequest>` - THE RENAME OF WHAT A ROW OR A CARD NAMES: a record by the rename of its family ([`rename_request`]), a body by the rename of its row; `None` for a record no rename takes.
-- `pub fn visibility_request(view: DocView<'_>, targets: &[VisibilityTarget], visibility: Visibility) -> Option<OpRequest>` - THE REQUEST THAT SHOWS OR HIDES what the ticks of the tree take, one step for all of them: the tick of a component's row asks it alone, the tick over the rows every component listed, the tick of a body's row the body alone.
+- `pub fn visibility_request(view: DocView<'_>, targets: &[VisibilityTarget], visibility: Visibility) -> Option<OpRequest>` - THE REQUEST THAT SHOWS OR HIDES what the ticks of the tree take, one step for all of them: the tick of a component's row asks it alone, the tick over the rows every component listed, the tick of a body's row the body alone, the tick of a row of the components around a part worked in context that component there.
 - `pub fn reseat_request(view: DocView<'_>, sketch: Id<SketchRec>, plane: &SketchPlane) -> Option<OpRequest>` - THE REQUEST THAT SEATS A SKETCH ON ANOTHER PLANE, the tree's "Move (change the plane)": a base plane, a datum plane or a planar face, its curves kept in the sketch's own coordinates.
 - `fn one_step(mut requests: Vec<OpRequest>) -> Option<OpRequest>`
 

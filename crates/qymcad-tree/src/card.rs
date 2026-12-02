@@ -83,6 +83,8 @@ pub enum RefKind {
     Edge,
     /// A vertex of a part.
     Vertex,
+    /// A whole body of a part.
+    Body,
     /// A sketch of another component.
     Sketch,
 }
@@ -95,6 +97,7 @@ impl RefKind {
             qymcad_doc::ExternalSource::Face { .. } => RefKind::Face,
             qymcad_doc::ExternalSource::Edge { .. } => RefKind::Edge,
             qymcad_doc::ExternalSource::Vertex { .. } => RefKind::Vertex,
+            qymcad_doc::ExternalSource::Body { .. } => RefKind::Body,
             qymcad_doc::ExternalSource::Sketch { .. } => RefKind::Sketch,
         }
     }

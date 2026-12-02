@@ -269,7 +269,8 @@ fn a_solid_a_file_holds_inside_out_reads_facing_out_and_a_cut_takes_off_what_it_
     let tree = k.session().read(&ExchangeSource::Bytes { bytes: Arc::from(bytes) }, ExactFormat::Step).expect("read");
     let read = landed_volume(&mut k, &tree);
     k.apply(Ask::new_body(6, block_work(10.0, Point3 { x: 5.0, y: 5.0, z: 5.0 }, Combine::NewBody))).expect("the cube");
-    let cut = Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(6), joining: Joining::Cut });
+    let cut =
+        Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(6), joining: Joining::Cut, carry: Placement::IDENTITY });
     k.apply(Ask::on(super::fixture::Lands { body: 7, from: 5 }, cut, Intent::RemovesVolumeInside)).expect("the cut");
     let left = k.volume(7);
     assert!(

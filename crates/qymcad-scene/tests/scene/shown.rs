@@ -714,3 +714,48 @@ fn a_suppressed_blend_shows_the_body_it_passes_on() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// A PART HIDES A NEIGHBOUR AROUND ITSELF ALONE: a rectangle sketched in a first part, seen from inside a second with
+/// the neighbours shown - the second hiding the first in its context, the sketch of the first is hidden there as
+/// outside the context, a sketch of the second open or not; shown again, it is a ghost again; seen from inside the
+/// first itself all along, it is its own. Reported behaviour: there was no choice of the parts shown around a part.
+#[test]
+fn a_part_hides_a_neighbour_around_itself_alone() {
+    let mut bench = Bench::new("shown-hidden-in-context");
+    let root = bench.root();
+    let first = bench.component(Kind::Part, root, Placement::IDENTITY);
+    let second = bench.component(Kind::Part, root, Placement::IDENTITY);
+    bench.enter_through(&[first]);
+    let beside = bench.sketch();
+    bench.rect(beside, Rect { centre: Point2 { x: 20.0, y: 15.0 }, half: Vec2 { x: 20.0, y: 15.0 } });
+    bench.enter_through(&[second]);
+    let own = bench.sketch();
+    let inside = |part, editing| ViewAsk {
+        context: Some(ContextPath::through(vec![part])),
+        show: ShowRules { neighbours: Neighbours::Ghosted, ..ShowRules::default() },
+        editing,
+        ..ViewAsk::default()
+    };
+    let around = |visibility| qymcad_ops::SetVisibility {
+        target: qymcad_ops::VisibilityTarget::InContext { part: second, other: first },
+        visibility,
+    };
+    let mut failures = Vec::new();
+    let _hidden = bench.run(&OpRequest::Assembly(qymcad_ops::AssemblyOp::Visibility(around(Visibility::Hidden))));
+    for editing in [Editing::Nothing, Editing::Sketch(own)] {
+        let shown = bench.shown(&inside(second, editing), sketch_item(beside));
+        if shown != Shown::No(HiddenBecause::OutsideContext { context: second }) {
+            failures.push(format!("hidden around the second, {editing:?}: {shown:?}"));
+        }
+    }
+    let from_first = bench.shown(&inside(first, Editing::Nothing), sketch_item(beside));
+    if from_first != Shown::Yes(Standing::Own) {
+        failures.push(format!("seen from inside the first: {from_first:?}"));
+    }
+    let _shown = bench.run(&OpRequest::Assembly(qymcad_ops::AssemblyOp::Visibility(around(Visibility::Shown))));
+    let again = bench.shown(&inside(second, Editing::Nothing), sketch_item(beside));
+    if again != Shown::Yes(Standing::Neighbour) {
+        failures.push(format!("shown again around the second: {again:?}"));
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}

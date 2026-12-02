@@ -64,6 +64,7 @@ pub(crate) fn start() -> History {
         placement: Placement::IDENTITY,
         visibility: Visibility::Shown,
         grounding: Grounding::Grounded,
+        context_hidden: qymcad_doc::HiddenInContext::default(),
     };
     let mut history = History::new(Document::new(root).expect("a root assembly"), UndoCap::FACTORY, &Plain);
     let built = history.run::<()>(step("fixture"), &Plain, &mut |edit| {
@@ -252,6 +253,7 @@ fn part(edit: &mut Edit<'_>, parent: Id<ComponentRec>) -> Id<ComponentRec> {
         placement: Placement::IDENTITY,
         visibility: Visibility::Shown,
         grounding: Grounding::Free,
+        context_hidden: qymcad_doc::HiddenInContext::default(),
     };
     edit.components().insert(made).expect("a part under the root")
 }

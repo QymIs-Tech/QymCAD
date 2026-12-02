@@ -218,6 +218,7 @@ pub(crate) fn new_document(
         placement: Placement::IDENTITY,
         visibility: Visibility::Shown,
         grounding: Grounding::Grounded,
+        context_hidden: qymcad_doc::HiddenInContext::default(),
     };
     let mut history = History::new(Document::new(record)?, cap, settle);
     let context = match kind {

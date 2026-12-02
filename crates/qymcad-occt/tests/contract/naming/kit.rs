@@ -702,7 +702,10 @@ pub(crate) fn boolean(tool: u64, joining: Joining) -> Step {
         Joining::Cut => Intent::RemovesVolumeInside,
         Joining::Intersect => Intent::KeepsVolumeInside,
     };
-    Step::plain(Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(tool), joining }), intent)
+    Step::plain(
+        Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(tool), joining, carry: Placement::IDENTITY }),
+        intent,
+    )
 }
 
 /// Plain holes of `diameter` through all at `sites`, each frame's normal the outward normal of its face, each site

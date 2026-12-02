@@ -196,7 +196,8 @@ fn taken(k: &mut Kernel, from: u64, into: [u64; 2]) {
 fn corners(k: &mut Kernel) {
     k.block(5, 10.0, Point3::ORIGIN);
     k.block(6, 10.0, Point3 { x: 10.0, y: 10.0, z: 10.0 });
-    let work = Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(6), joining: Joining::Add });
+    let work =
+        Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(6), joining: Joining::Add, carry: Placement::IDENTITY });
     k.apply(Ask::on(Lands { body: 7, from: 5 }, work, Intent::AddsVolume)).expect("the union");
     taken(k, 7, CORNERS);
 }
@@ -456,7 +457,11 @@ fn a_question_or_a_trial_leaves_the_body_it_asks_about_as_it_was() {
         Tried {
             what: "blocks that only touch have nothing in common",
             op: on_first(
-                Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(2), joining: Joining::Intersect }),
+                Work::Boolean(BooleanAsk {
+                    tool: BodyKey::from_bits(2),
+                    joining: Joining::Intersect,
+                    carry: Placement::IDENTITY,
+                }),
                 Intent::KeepsVolumeInside,
             ),
             answers: Outcome::Refused,
@@ -464,7 +469,11 @@ fn a_question_or_a_trial_leaves_the_body_it_asks_about_as_it_was() {
         Tried {
             what: "an overlapping cut removes something",
             op: on_first(
-                Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(3), joining: Joining::Cut }),
+                Work::Boolean(BooleanAsk {
+                    tool: BodyKey::from_bits(3),
+                    joining: Joining::Cut,
+                    carry: Placement::IDENTITY,
+                }),
                 Intent::RemovesVolumeInside,
             ),
             answers: Outcome::Builds,

@@ -112,6 +112,7 @@ fn judged(field: &FieldCase, text: &str) -> Wanted {
         placement: Placement::IDENTITY,
         visibility: Visibility::Shown,
         grounding: Grounding::Grounded,
+        context_hidden: qymcad_doc::HiddenInContext::default(),
     };
     let mut history = History::new(Document::new(root).expect("a root assembly"), UndoCap::FACTORY, &one);
     let param = history

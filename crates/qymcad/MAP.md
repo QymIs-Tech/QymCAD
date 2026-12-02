@@ -1164,7 +1164,7 @@ THE TREE AS THE PANEL READS IT: the rows `qymcad_tree` gives for the context the
 - `pub(crate) struct Seen` - THE TREE OF THE CONTEXT: its rows top to bottom, how many operations the rollback bar leaves built above it, and the kind of the context.
 - `pub(crate) struct SeenKey` - WHAT A READING OF THE DOCUMENT IS KEPT BY: the document's key, the revision of its derived data and the context worked in.
 - `impl SeenKey`
-  - `pub(crate) fn of(read: qymcad_session::SessionView<'_>) -> SeenKey` - The key of what `read` holds now.
+  - `pub(crate) fn of(world: &World) -> SeenKey` - The key of what the session of `world` holds now, and of whether the components around are shown.
 - `pub(crate) fn with_input<R>(world: &World, job: impl FnOnce(&TreeInput<'_>) -> R) -> R` - `job` run on the tree's input of the revision the session holds now, in the context it stands in.
 - `pub(crate) struct TreeMemory` - THE ONE MEMORY OF THE TREE READ: the tree of the context last read and the key it was read for.
 - `struct KeptTree` - THE TREE LAST READ and the key of what it was read from.
@@ -1663,7 +1663,7 @@ THE SCENE OF A FRAME, made by the scene crate's one door ([`scene_of`]) from wha
 - `pub(crate) fn scene_now(world: &World, hand: &HeldAsk, cache: &mut SceneCache) -> Arc<Scene>` - THE SCENE SHOWN NOW, the looks the tool in hand asks for laid on it and those the workbenches ask where the person stands (the bodies of a clash), each workbench through its own door; the base planes beside the bodies and the sketches in hand and the bodies a node edited is built from as `hand` says ([`held_ask`]).
 - `pub(crate) fn scene_cut(world: &World, hand: &HeldAsk, cache: &mut SceneCache, section: Option<qymcad_scene::SectionPlane>) -> Arc<Scene>` - The scene of the view as [`scene_now`] makes it, cut by `section` instead of the view's: the picture of a part saved into the library is drawn whole, whatever the view cuts away.
 - `pub(crate) fn used_sketches(world: &World) -> UsedSketches` - Whether a sketch an operation is made of is hidden while the person has not ticked it: as the setting "Hide the sketch after the first operation" of whichever workbench declares it stands; shown while none declares it.
-- `fn neighbours(world: &World) -> Neighbours` - Whether the parts beside the component worked in are shown: as ghosts while the switch "In context" of the workbench worked in is on, not at all while it is off or the workbench declares no such switch.
+- `pub(crate) fn neighbours(world: &World) -> Neighbours` - Whether the parts beside the component worked in are shown: as ghosts while the switch "In context" of the workbench worked in is on, not at all while it is off or the workbench declares no such switch.
 - `fn sketch_bodies(world: &World) -> qymcad_scene::SketchBodies` - Whether the bodies stand behind a sketch open: off only while the switch "Show bodies" of the sketch is off.
 - `fn switch_lit(world: &World, code: &str) -> Option<Lit>` - How the switch `code` of the path bar of the workbench worked in stands; `None` while it declares no such switch.
 - `pub(crate) fn marks_of<'a>(view: &View, sketch: Option<Id<SketchRec>>, open: Option<&'a OpenFreedom>) -> MarksAsk<'a>` - The marks the scene asks for in the view shown: the datums and the sketches.

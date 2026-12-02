@@ -219,7 +219,7 @@ pub(crate) fn translate(ctx: &Ctx<'_>, node: &Node, seat: Option<&ForeignSeat>) 
         FeatureKind::Mirror(f) => copies::mirror(ctx, id, f)?,
         FeatureKind::LinearArray(f) => copies::linear_array(ctx, id, f)?,
         FeatureKind::CircularArray(f) => copies::circular_array(ctx, id, f, seat)?,
-        FeatureKind::BodyBoolean(f) => copies::body_boolean(ctx, f)?,
+        FeatureKind::BodyBoolean(f) => copies::body_boolean(ctx, node, f, seat)?,
         FeatureKind::Move(f) => copies::move_body(ctx, id, f)?,
         FeatureKind::Piece(f) => copies::piece(ctx, f)?,
         FeatureKind::MirrorPart(f) => copies::mirror_part(ctx, id, f)?,

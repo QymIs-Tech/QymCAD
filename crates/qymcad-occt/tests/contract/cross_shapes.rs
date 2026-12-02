@@ -414,7 +414,7 @@ fn with_cube(k: &mut Kernel, f: &Facts, size: Size, joining: Joining) -> Option<
         Joining::Cut => (Intent::RemovesVolumeInside, Expect::less(Bound { before: f.volume, limit: f.volume - cube })),
         Joining::Intersect => (Intent::KeepsVolumeInside, Expect::Between { least: 1e-9, most: cube * (1.0 + 1e-6) }),
     };
-    let work = Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(AUX), joining });
+    let work = Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(AUX), joining, carry: Placement::IDENTITY });
     Some(Plan::on(work, intent, expect).reading(&[AUX]))
 }
 
@@ -424,7 +424,8 @@ fn with_cube(k: &mut Kernel, f: &Facts, size: Size, joining: Joining) -> Option<
 fn with_cut_repeated(k: &mut Kernel, f: &Facts, size: Size) -> Option<Plan> {
     let v = size.length;
     cube_on_surface(k, f, v)?;
-    let cut = Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(AUX), joining: Joining::Cut });
+    let cut =
+        Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(AUX), joining: Joining::Cut, carry: Placement::IDENTITY });
     k.apply(Ask::on(Lands { body: AUX + 1, from: BASE }, cut, Intent::RemovesVolumeInside)).ok()?;
     let feature = FeatureCopy { before: Some(BodyKey::from_bits(BASE)), after: BodyKey::from_bits(AUX + 1) };
     let copies = vec![Placement::IDENTITY, Placement::IDENTITY];

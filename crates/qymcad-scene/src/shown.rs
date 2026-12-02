@@ -565,9 +565,10 @@ impl<'a> Rules<'a> {
 
     /// The rule of the components for something standing in `owner`: inside the component worked in
     /// ([`Self::worked_in`]), every component from it up to that one must be shown; beside it, inside the assembly
-    /// around, only with the neighbours shown ("In context"), as ghosts, a sketch open or not. The part whose face the
-    /// sketch open lies on stands beside it with the neighbours shown even where it stands outside that assembly, so
-    /// the face it is drawn on is seen and its edges taken.
+    /// around, only with the neighbours shown ("In context"), as ghosts, a sketch open or not, but for those the part
+    /// worked in hides in its context. The part whose face the sketch open lies on stands beside it with the
+    /// neighbours shown even where it stands outside that assembly or is hidden there, so the face it is drawn on is
+    /// seen and its edges taken.
     fn placed(&self, owner: Id<ComponentRec>) -> Shown {
         let worked = self.worked_in();
         let nest = Nest { inner: owner, outer: worked };
@@ -576,19 +577,33 @@ impl<'a> Rules<'a> {
         }
         let around = self.view.component(worked).and_then(|c| c.parent);
         let ghosted = self.input.show.neighbours == Neighbours::Ghosted;
-        if ghosted
-            && let Some(parent) = around
-            && self.view.components().within(Nest { inner: owner, outer: parent })
-        {
-            return self.chain(Nest { inner: owner, outer: parent }, Standing::Neighbour);
-        }
+        // the part the sketch open lies on a face of stands shown, whatever the part worked in hides around it
         if ghosted
             && let Editing::Sketch(sketch) = self.input.editing
             && self.host_part(sketch) == Some(owner)
         {
             return Shown::Yes(Standing::Neighbour);
         }
+        if ghosted
+            && let Some(parent) = around
+            && self.view.components().within(Nest { inner: owner, outer: parent })
+            && !self.hidden_in_context(worked, Nest { inner: owner, outer: parent })
+        {
+            return self.chain(Nest { inner: owner, outer: parent }, Standing::Neighbour);
+        }
         Shown::No(HiddenBecause::OutsideContext { context: worked })
+    }
+
+    /// Whether the part `worked` hides, in its context, the component `nest.inner` or one it stands in below
+    /// `nest.outer` ([`qymcad_doc::HiddenInContext`]): a subassembly hidden there hides what it holds.
+    fn hidden_in_context(&self, worked: Id<ComponentRec>, nest: Nest) -> bool {
+        let Some(hidden) = self.view.component(worked).map(|c| &c.context_hidden) else { return false };
+        self.view
+            .components()
+            .ancestry(nest.inner)
+            .into_iter()
+            .take_while(|id| *id != nest.outer)
+            .any(|id| hidden.hides(id))
     }
 
     /// Every component from the inner one up to the outer one (not the outer one itself, so a hidden assembly stepped

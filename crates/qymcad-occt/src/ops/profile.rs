@@ -7,7 +7,7 @@ use qymcad_kernel_port::{
     RefusalReason, RevolveAsk, SolidIndex, SweepAsk, SweepPath, ToolEnds, Way,
 };
 
-use super::{Made, NamedList, OpCx, on_edges, on_faces, tool_volume};
+use super::{Made, NamedList, OpCx, carried, on_edges, on_faces, tool_volume};
 use crate::bridge::{self, Combined, LoftMakes, PrismTool, ProfileSet, Refused, Shape, SweepLine, SweepTool};
 use crate::memo::{Asked, MemoKey};
 use qymcad_math::{Length, Placement};
@@ -66,15 +66,6 @@ pub(super) fn prism(ocx: &mut OpCx<'_>, ask: &PrismAsk) -> Result<Made, Refused>
         }
     };
     combined(ocx, tool, ask.combine)
-}
-
-/// THE BODY OF A FACE A PRISM MEETS, WHERE ITS PART STANDS IN THE PRISM'S: a body of another part moved by `carry`, its
-/// names kept so the face is found by its name; `None` for a body of the part built, met where it is.
-fn carried(ocx: &OpCx<'_>, held: &Shape, carry: Placement) -> Result<Option<Shape>, Refused> {
-    if carry == Placement::IDENTITY {
-        return Ok(None);
-    }
-    Ok(Some(bridge::moved(ocx.cx, held, carry, bridge::MovedLabels::Kept)?))
 }
 
 /// A layer under a face a prism keeps: the face, where its body stands, how deep.

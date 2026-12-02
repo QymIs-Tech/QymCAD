@@ -185,6 +185,7 @@ fn start() -> World {
         placement: Placement::IDENTITY,
         visibility: Visibility::Shown,
         grounding: Grounding::Grounded,
+        context_hidden: qymcad_doc::HiddenInContext::default(),
     };
     World {
         history: History::new(Document::new(root).expect("a root assembly"), UndoCap::FACTORY, &Plain),

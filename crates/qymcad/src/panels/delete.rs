@@ -65,7 +65,7 @@ impl Dialog<Ask> for DeleteQuestion {
         if doomed.is_empty() {
             return DialogOutcome::Closed(Vec::new());
         }
-        let seen = super::tree::seen::SeenKey::of(world.session.read());
+        let seen = super::tree::seen::SeenKey::of(world);
         let kept = match self.kept.take() {
             Some(kept) if kept.seen == seen && kept.doomed == *doomed => kept,
             Some(_) | None => KeptQuestion {

@@ -75,6 +75,7 @@ fn component(edit: &mut Edit<'_>, placed: &Placed) -> Result<Id<ComponentRec>, R
         placement: Placement::IDENTITY,
         visibility: Visibility::Shown,
         grounding: placed.grounding,
+        context_hidden: qymcad_doc::HiddenInContext::default(),
     })
 }
 

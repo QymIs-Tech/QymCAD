@@ -84,6 +84,70 @@ pub struct ComponentRec {
     pub visibility: Visibility,
     /// Whether it is fixed.
     pub grounding: Grounding,
+    /// The components around it hidden while it is worked in with "In context" on: a part's own choice of the
+    /// neighbours it shows, saved with it; empty, every neighbour shows.
+    #[serde(default, skip_serializing_if = "HiddenInContext::is_empty")]
+    pub context_hidden: HiddenInContext,
+}
+
+/// A component hidden or shown around a part worked in context.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ContextVisibility {
+    /// The part worked in.
+    pub part: Id<ComponentRec>,
+    /// The component around it.
+    pub other: Id<ComponentRec>,
+    /// Shown or hidden there.
+    pub visibility: Visibility,
+}
+
+/// THE COMPONENTS A COMPONENT HIDES AROUND IT WHILE IT IS WORKED IN CONTEXT ([`ComponentRec::context_hidden`]): each
+/// hides its whole subtree; the part a sketch of it stands on a face of stays shown.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HiddenInContext {
+    components: std::collections::BTreeSet<Id<ComponentRec>>,
+}
+
+impl HiddenInContext {
+    /// Whether it hides nothing.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.components.is_empty()
+    }
+
+    /// Whether `component` is hidden.
+    #[must_use]
+    pub fn hides(&self, component: Id<ComponentRec>) -> bool {
+        self.components.contains(&component)
+    }
+
+    /// How `component` stands around the component worked in context: hidden or shown.
+    #[must_use]
+    pub fn visibility_of(&self, component: Id<ComponentRec>) -> Visibility {
+        if self.hides(component) { Visibility::Hidden } else { Visibility::Shown }
+    }
+
+    /// `component` hidden or shown again.
+    pub fn set(&mut self, component: Id<ComponentRec>, visibility: Visibility) {
+        match visibility {
+            Visibility::Hidden => {
+                self.components.insert(component);
+            }
+            Visibility::Shown => {
+                self.components.remove(&component);
+            }
+        }
+    }
+
+    /// Each component hidden handed to `each` to read or rewrite (a walk of the references of a record: ids renumbered
+    /// on a paste, a merge).
+    pub fn walk_each(&mut self, mut each: impl FnMut(&mut Id<ComponentRec>)) {
+        let mut ids: Vec<Id<ComponentRec>> = self.components.iter().copied().collect();
+        for id in &mut ids {
+            each(id);
+        }
+        self.components = ids.into_iter().collect();
+    }
 }
 
 /// Which end of an edge.

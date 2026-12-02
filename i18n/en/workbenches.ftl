@@ -60,6 +60,7 @@ m3-delta = Δ { $dx } / { $dy } / { $dz }
 part-sketch-needs-in-context = This face belongs to another part. Turn on "In context" in the path bar to sketch on it
 part-axis-needs-in-context = This edge belongs to another part. Turn on "In context" in the path bar to take it as the axis
 part-face-needs-in-context = This face belongs to another part. Turn on "In context" in the path bar to take it
+part-body-needs-in-context = This body belongs to another part. Turn on "In context" in the path bar to take it
 # The title of a properties card the Part does not know.
 part-card-unknown = Unknown properties card
 # Faults of the program in what the Part workbench declares, shown when the workbench list is built.

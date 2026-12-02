@@ -20,6 +20,9 @@ pub enum Group {
     Construction,
     /// The components of the context, a pattern of components right under its source.
     Components,
+    /// The components around a part worked in with "In context" on, each with the tick of whether the part shows it
+    /// around itself ([`qymcad_doc::HiddenInContext`]).
+    Context,
 }
 
 /// What a row stands for besides its record.
@@ -31,6 +34,11 @@ pub enum Shows {
     Body {
         /// Which body.
         body: BodyRef,
+    },
+    /// A component around the part worked in context ([`Group::Context`]): its tick says whether `part` shows it.
+    Around {
+        /// The part worked in.
+        part: Id<ComponentRec>,
     },
 }
 
@@ -177,11 +185,14 @@ pub struct TreeInput<'d> {
     pub facts: &'d Facts,
     /// The component worked in.
     pub context: Id<ComponentRec>,
+    /// Whether the components around it are shown ("In context").
+    pub around: qymcad_scene::Neighbours,
 }
 
 /// THE ROWS OF THE TREE of the context, top to bottom: in a part its bodies, then (in a part and in an assembly) its
 /// sketches, its datums and its operations, each group in the order of building, and the components of the context
-/// with a pattern of components right under its source and its copies under it.
+/// with a pattern of components right under its source and its copies under it; last, in a part worked in context,
+/// the components around it ([`Group::Context`]).
 #[must_use]
 pub fn rows(input: &TreeInput<'_>) -> Vec<TreeRow> {
     let doc = input.doc;
@@ -202,7 +213,30 @@ pub fn rows(input: &TreeInput<'_>) -> Vec<TreeRow> {
         }
     }
     component_rows(doc, input.context, &mut rows);
+    context_rows(input, &mut rows);
     rows
+}
+
+/// THE COMPONENTS AROUND A PART WORKED IN CONTEXT: with "In context" on, the components of the assembly the part stands
+/// in but the part itself, each a row whose tick says whether the part shows it around itself; none in an assembly or
+/// with "In context" off.
+fn context_rows(input: &TreeInput<'_>, rows: &mut Vec<TreeRow>) {
+    let doc = input.doc;
+    let Some(part) = doc.component(input.context).filter(|record| record.kind == ComponentKind::Part) else { return };
+    if input.around == qymcad_scene::Neighbours::Hidden {
+        return;
+    }
+    let Some(parent) = part.parent else { return };
+    // the children come in the order of the parent, as its own rows list them
+    for component in doc.components().children(parent).filter(|component| component.id != input.context) {
+        rows.push(TreeRow {
+            depth: 1,
+            id: AnyId::Component(component.id),
+            picked: Picked::whole(ItemRef::Record(AnyId::Component(component.id))),
+            group: Group::Context,
+            shows: Shows::Around { part: input.context },
+        });
+    }
 }
 
 /// The bodies the part of the context shows, in the order the nodes that made them are built.

@@ -16,11 +16,22 @@ use crate::records::{
 
 impl Walk for ComponentRec {
     fn walk(&mut self, w: &mut dyn Walker) {
-        let ComponentRec { id, name: _, kind: _, parent, order: _, placement: _, visibility: _, grounding: _ } = self;
+        let ComponentRec {
+            id,
+            name: _,
+            kind: _,
+            parent,
+            order: _,
+            placement: _,
+            visibility: _,
+            grounding: _,
+            context_hidden,
+        } = self;
         walk_own(w, id);
         if let Some(parent) = parent {
             walk_part(w, parent);
         }
+        context_hidden.walk_each(|component| walk_part(w, component));
     }
 }
 
@@ -152,6 +163,7 @@ impl Walk for ExternalRefRec {
                 walk_body(w, of);
                 topo(w, read);
             }
+            ExternalSource::Body { body } => walk_body(w, body),
             ExternalSource::Sketch { sketch } => walk_input(w, sketch),
         }
     }

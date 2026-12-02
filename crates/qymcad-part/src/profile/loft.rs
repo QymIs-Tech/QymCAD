@@ -86,7 +86,7 @@ fn spec(keys: &Keys) -> Result<ToolSpec, PartFault> {
             vec![WantKind::Contour, WantKind::Face],
         )
     };
-    // a face of another part seen in context is a section too ([`crate::common::foreign_face_pick`])
+    // a face of another part seen in context is a section too ([`crate::common::foreign_pick`])
     let mut sections = sections;
     sections.wants.scope = qymcad_pick::PickScope::AnyVisible;
     // the path: edges of a body go to it at a click; a contour or a sketch's row does with "Add a section" off
@@ -210,7 +210,7 @@ impl Hooks for Keys {
         // a face that is not flat is no section: refused at the click
         let answer = flat_plane_hit(usual::fill_by_wants(spec, state, pick), &self.sections, read);
         // a face of another part is taken in context only, as a sketch on it is
-        if let Some(refused) = crate::common::foreign_face_refused(&answer, read) {
+        if let Some(refused) = crate::common::foreign_refused(&answer, read, crate::common::Foreign::Face) {
             return refused;
         }
         // a sketch with no closed contour picked as a section is refused, as released

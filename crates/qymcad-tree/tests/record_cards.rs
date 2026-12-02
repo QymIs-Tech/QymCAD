@@ -122,7 +122,13 @@ fn a_plane_card_says_its_base_its_offset_as_a_typed_number_and_where_it_stands()
         made.iter().find_map(|id| if let AnyId::Plane(p) = id { Some(*p) } else { None }).expect("a plane made");
     let read = bench.session.read();
     let facts = Facts::of(read.derived());
-    let input = TreeInput { doc: read.doc(), numbers: &read.state().evaluation, facts: &facts, context: part };
+    let input = TreeInput {
+        doc: read.doc(),
+        numbers: &read.state().evaluation,
+        facts: &facts,
+        context: part,
+        around: qymcad_scene::Neighbours::Hidden,
+    };
     let card = plane_card(&input, read.derived(), plane).expect("a card of the plane");
     let PlaneFrom::Base { base, offset } = &card.from else { panic!("a plane offset from XY: {card:?}") };
     assert_eq!(*base, BasePlane::Xy, "its base");
@@ -208,7 +214,13 @@ fn a_switch_on_the_card_of_a_plane_starts_it_where_the_released_card_started_it(
         let read = bench.session.read();
         let facts = Facts::of(read.derived());
         let doc = read.doc();
-        let input = TreeInput { doc, numbers: &read.state().evaluation, facts: &facts, context: bench.part };
+        let input = TreeInput {
+            doc,
+            numbers: &read.state().evaluation,
+            facts: &facts,
+            context: bench.part,
+            around: qymcad_scene::Neighbours::Hidden,
+        };
         plane_card(&input, read.derived(), plane).expect("the card of the plane")
     };
     let PlaneFrom::Base { offset, .. } = card(&bench).from else { panic!("offset from a base plane") };
@@ -294,7 +306,13 @@ fn primitive(shape: PrimitiveShape) -> FeatureKind {
 fn called(bench: &Bench, node: Id<qymcad_doc::Node>) -> DisplayName {
     let read = bench.session.read();
     let facts = Facts::of(read.derived());
-    let input = TreeInput { doc: read.doc(), numbers: &read.state().evaluation, facts: &facts, context: bench.part };
+    let input = TreeInput {
+        doc: read.doc(),
+        numbers: &read.state().evaluation,
+        facts: &facts,
+        context: bench.part,
+        around: qymcad_scene::Neighbours::Hidden,
+    };
     body_words(&input, BodyRef::from(BodyKey::own(node)))
 }
 
@@ -402,8 +420,13 @@ fn a_part_whose_bodies_stand_apart_is_marked_on_its_body_rows() {
         let _second = feature(&mut bench, shifted);
         let read = bench.session.read();
         let facts = Facts::of(read.derived());
-        let input =
-            TreeInput { doc: read.doc(), numbers: &read.state().evaluation, facts: &facts, context: bench.part };
+        let input = TreeInput {
+            doc: read.doc(),
+            numbers: &read.state().evaluation,
+            facts: &facts,
+            context: bench.part,
+            around: qymcad_scene::Neighbours::Hidden,
+        };
         let shown = qymcad_tree::rows(&input);
         let bodies: Vec<_> = shown.iter().filter(|r| matches!(r.shows, qymcad_tree::Shows::Body { .. })).collect();
         let marks: Vec<String> = bodies.iter().map(|r| format!("{:?}", qymcad_tree::look(&input, r).mark)).collect();

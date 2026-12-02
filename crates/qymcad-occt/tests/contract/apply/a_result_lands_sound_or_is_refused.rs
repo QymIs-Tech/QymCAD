@@ -221,7 +221,11 @@ fn touching_bodies_have_nothing_in_common_and_overlapping_ones_do() {
         let mut k = Kernel::new();
         k.block(BASE, 10.0, Point3::ORIGIN);
         k.block(TOOL, 10.0, Point3 { x: row.x, y: 0.0, z: 0.0 });
-        let work = Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(TOOL), joining: row.joining });
+        let work = Work::Boolean(BooleanAsk {
+            tool: BodyKey::from_bits(TOOL),
+            joining: row.joining,
+            carry: qymcad_math::Placement::IDENTITY,
+        });
         let got = k.apply(Ask::on(Lands { body: OUT, from: BASE }, work, row.intent)).map(|_| k.volume(OUT));
         let same = match (&got, row.want) {
             (Ok(got), BooleanWant::Lands { volume }) => (got - volume).abs() < 1e-3,
@@ -266,7 +270,11 @@ fn thin_wall(k: &mut Kernel) {
     let inner = Vec3 { x: 36.0, y: 36.0, z: 40.0 };
     let core = block_at(inner, Point3 { x: 2.0, y: 2.0, z: 0.0 }, Combine::NewBody);
     k.apply(Ask::new_body(TOOL, core)).expect("setup: the core");
-    let cut = Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(TOOL), joining: Joining::Cut });
+    let cut = Work::Boolean(BooleanAsk {
+        tool: BodyKey::from_bits(TOOL),
+        joining: Joining::Cut,
+        carry: qymcad_math::Placement::IDENTITY,
+    });
     k.apply(Ask::on(Lands { body: STEP, from: BASE }, cut, Intent::RemovesVolumeInside)).expect("setup: the tube");
 }
 

@@ -303,6 +303,7 @@ pub(super) fn piece_to_part(edit: &mut Edit<'_>, piece: &PieceToPart) -> Result<
         placement,
         visibility: Visibility::Shown,
         grounding: Grounding::Free,
+        context_hidden: qymcad_doc::HiddenInContext::default(),
     };
     let part = edit.components().insert(part)?;
     let node = Node { id: edit.new_id(), name, kind, part, state: NodeState::Active };

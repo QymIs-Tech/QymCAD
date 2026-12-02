@@ -128,7 +128,7 @@ fn made_as(k: &mut Kernel, case: Case) -> Result<(), String> {
 
 /// The volume a boolean of `lands.from` with `tool` left, mm^3; refused as empty or as nothing in common, nought.
 fn left(k: &mut Kernel, lands: Lands, tool: u64, joining: Joining) -> Result<f64, String> {
-    let work = Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(tool), joining });
+    let work = Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(tool), joining, carry: Placement::IDENTITY });
     match k.apply(Ask::on(lands, work, Intent::ChangesFaces)) {
         Ok(_) => Ok(k.volume(lands.body)),
         Err(refusal) if matches!(refusal.reason, RefusalReason::EmptyResult | RefusalReason::NothingInCommon) => {
@@ -151,7 +151,8 @@ fn measure(k: &mut Kernel, case: Case) -> Result<Measured, String> {
     let corner = case.site.centre() - Vec3 { x: half, y: half, z: half };
     let cube = block_at(Vec3 { x: SIDE, y: SIDE, z: SIDE }, corner, Combine::NewBody);
     k.apply(Ask::new_body(CUBE, cube)).map_err(said("the cube"))?;
-    let cut = Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(CUBE), joining: Joining::Cut });
+    let cut =
+        Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(CUBE), joining: Joining::Cut, carry: Placement::IDENTITY });
     k.apply(Ask::on(Lands { body: AFTER, from: BEFORE }, cut, Intent::RemovesVolumeInside)).map_err(said("the cut"))?;
     Ok(Measured {
         before: k.volume(BEFORE),

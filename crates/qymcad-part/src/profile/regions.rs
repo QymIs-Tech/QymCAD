@@ -214,7 +214,7 @@ impl Regions {
             )
         };
         // a sketch drawn beside the part (in the assembly, in a part next to it) is a profile, and a face of another
-        // part seen in context is a region too ([`crate::common::foreign_face_pick`]): the profiles look at all that is
+        // part seen in context is a region too ([`crate::common::foreign_pick`]): the profiles look at all that is
         // shown, and so does the sketch slot the first click aims at - the picker asks with the scope of the slot aimed
         // at, for every tool of regions alike
         profiles.wants.scope = qymcad_pick::PickScope::AnyVisible;
@@ -319,7 +319,7 @@ impl Regions {
         // a face that is not flat is refused at the click: its outline lies on no plane
         let answer = flat_plane_hit(usual::fill_by_wants(spec, state, pick), &self.profiles, read);
         // a face of another part is taken in context only, as a sketch on it is
-        if let Some(refused) = crate::common::foreign_face_refused(&answer, read) {
+        if let Some(refused) = crate::common::foreign_refused(&answer, read, crate::common::Foreign::Face) {
             return refused;
         }
         if let HitAnswer::Fill(put) | HitAnswer::Toggle(put) = &answer

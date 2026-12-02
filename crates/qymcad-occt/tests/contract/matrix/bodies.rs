@@ -149,7 +149,11 @@ pub(super) fn a_boss_of_2_on_the_top_repeated_once_4_apart() -> Row {
             with_block(k);
             let boss = block_at(Vec3 { x: 2.0, y: 2.0, z: 2.0 }, Point3 { x: 1.0, y: 1.0, z: 10.0 }, Combine::NewBody);
             k.apply(Ask::new_body(2, boss))?;
-            let united = Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(2), joining: Joining::Add });
+            let united = Work::Boolean(BooleanAsk {
+                tool: BodyKey::from_bits(2),
+                joining: Joining::Add,
+                carry: Placement::IDENTITY,
+            });
             k.apply(Ask::on(Lands { body: 3, from: BLOCK }, united, Intent::AddsVolume))?;
             let features = vec![FeatureCopy { before: Some(BodyKey::from_bits(BLOCK)), after: BodyKey::from_bits(3) }];
             let copies = [0.0, 4.0].map(|x| Placement::shift(Vec3 { x, y: 0.0, z: 0.0 })).to_vec();
@@ -173,7 +177,11 @@ pub(super) fn a_boss_on_a_hole_of_the_copy_before_laid_copy_by_copy() -> Row {
             with_block(k);
             let boss = block_at(Vec3 { x: 4.0, y: 4.0, z: 10.0 }, Point3 { x: -4.0, y: 3.0, z: 0.0 }, Combine::NewBody);
             k.apply(Ask::new_body(2, boss))?;
-            let united = Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(2), joining: Joining::Add });
+            let united = Work::Boolean(BooleanAsk {
+                tool: BodyKey::from_bits(2),
+                joining: Joining::Add,
+                carry: Placement::IDENTITY,
+            });
             k.apply(Ask::on(Lands { body: 3, from: BLOCK }, united, Intent::AddsVolume))?;
             let drilled = Lands { body: 4, from: 3 };
             k.apply(Ask::on(drilled, hole(2.0, Point3 { x: 2.0, y: 5.0, z: 10.0 }), Intent::RemovesVolumeInside))?;
@@ -220,7 +228,11 @@ pub(super) fn a_boss_of_2_on_the_top_mirrored() -> Row {
             with_block(k);
             let boss = block_at(Vec3 { x: 2.0, y: 2.0, z: 2.0 }, Point3 { x: 1.0, y: 1.0, z: 10.0 }, Combine::NewBody);
             k.apply(Ask::new_body(2, boss))?;
-            let united = Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(2), joining: Joining::Add });
+            let united = Work::Boolean(BooleanAsk {
+                tool: BodyKey::from_bits(2),
+                joining: Joining::Add,
+                carry: Placement::IDENTITY,
+            });
             k.apply(Ask::on(Lands { body: 3, from: BLOCK }, united, Intent::AddsVolume))?;
             let features = vec![FeatureCopy { before: Some(BodyKey::from_bits(BLOCK)), after: BodyKey::from_bits(3) }];
             let plane = Plane { origin: Point3 { x: 5.0, y: 0.0, z: 0.0 }, normal: Unit3::X };
@@ -381,11 +393,37 @@ pub(super) fn two_overlapping_blocks_united() -> Row {
         run: |k| {
             with_block(k);
             k.block(3, 10.0, Point3 { x: 5.0, y: 0.0, z: 0.0 });
-            let work = Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(3), joining: Joining::Add });
+            let work = Work::Boolean(BooleanAsk {
+                tool: BodyKey::from_bits(3),
+                joining: Joining::Add,
+                carry: Placement::IDENTITY,
+            });
             k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::AddsVolume))
         },
         body: OUT,
         expect: Expect::Volume { mm3: 1500.0, within: 1e-6 },
+    }
+}
+
+/// The row "a block cut by a block apart carried 5 into it": the tool made 10 to the left of the block (x -10 .. 0,
+/// apart) and carried 5 along X by the placement of its part, as a body of another part is cut seen from the part
+/// worked in, takes x 0 .. 5 out: 500 mm^3 left. Without the carry the two stand apart and nothing is cut.
+pub(super) fn a_block_cut_by_a_block_apart_carried_5_into_it() -> Row {
+    Row {
+        name: "a block cut by a block apart carried 5 into it",
+        kind: OpKind::Boolean,
+        run: |k| {
+            with_block(k);
+            k.block(3, 10.0, Point3 { x: -10.0, y: 0.0, z: 0.0 });
+            let work = Work::Boolean(BooleanAsk {
+                tool: BodyKey::from_bits(3),
+                joining: Joining::Cut,
+                carry: Placement::shift(Vec3 { x: 5.0, y: 0.0, z: 0.0 }),
+            });
+            k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::RemovesVolumeInside))
+        },
+        body: OUT,
+        expect: Expect::Volume { mm3: 500.0, within: 1e-6 },
     }
 }
 
@@ -397,7 +435,11 @@ pub(super) fn the_common_part_of_two_blocks_apart_is_refused() -> Row {
         run: |k| {
             with_block(k);
             k.block(3, 10.0, Point3 { x: 50.0, y: 0.0, z: 0.0 });
-            let work = Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(3), joining: Joining::Intersect });
+            let work = Work::Boolean(BooleanAsk {
+                tool: BodyKey::from_bits(3),
+                joining: Joining::Intersect,
+                carry: Placement::IDENTITY,
+            });
             k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::KeepsVolumeInside))
         },
         body: OUT,

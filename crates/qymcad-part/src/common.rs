@@ -535,27 +535,39 @@ pub(crate) fn foreign_axis_pick(
     (!in_context(read)).then(|| refused(key!("part-axis-needs-in-context"), RefusalPlace::Whole))
 }
 
-/// THE ANSWER TO A FACE OF ANOTHER PART PICKED for a profile (of an extrusion, a sweep, a loft) or for the face an
-/// extrusion runs up to: taken while the person designs in context, read then through an external reference as a
-/// sketch on such a face is; outside it refused in words that say to turn "In context" on. `None` for an element of
-/// the part worked in, or a value that is no element.
-pub(crate) fn foreign_face_pick(value: &SlotValue, read: &ToolRead<'_>) -> Option<Refusal> {
-    let element = element_of(value)?;
-    if part_of(read, element.sub.body()) == Some(part_worked(read)) {
-        return None;
-    }
-    (!in_context(read)).then(|| refused(key!("part-face-needs-in-context"), RefusalPlace::Whole))
+/// What of another part a slot takes while the person designs in context.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Foreign {
+    /// A face, for a profile (of an extrusion, a sweep, a loft) or the face an extrusion runs up to; a sketch of any
+    /// component is taken, its plane carried into the part by the rebuild.
+    Face,
+    /// A whole body, as the tool of a boolean, read where its part stands and left in that part.
+    Body,
 }
 
-/// The answer to a pick that fills a slot of a profile with a face of another part outside context
-/// ([`foreign_face_pick`]); a sketch of any component is taken, its plane carried into the part by the rebuild. `None`
+/// THE ANSWER TO GEOMETRY OF ANOTHER PART PICKED as `of` says: taken while the person designs in context, read then
+/// through an external reference as a sketch on a face of another part is; outside it refused in words that say to
+/// turn "In context" on. `None` for geometry of the part worked in, or a value that is not of the kind.
+pub(crate) fn foreign_pick(value: &SlotValue, read: &ToolRead<'_>, of: Foreign) -> Option<Refusal> {
+    let (body, outside) = match of {
+        Foreign::Face => (element_of(value)?.sub.body(), key!("part-face-needs-in-context")),
+        Foreign::Body => (body_of(value)?, key!("part-body-needs-in-context")),
+    };
+    if part_of(read, body) == Some(part_worked(read)) {
+        return None;
+    }
+    (!in_context(read)).then(|| refused(outside, RefusalPlace::Whole))
+}
+
+/// The answer to a pick that fills a slot with geometry of another part outside context ([`foreign_pick`]); `None`
 /// for any other answer.
-pub(crate) fn foreign_face_refused(
+pub(crate) fn foreign_refused(
     answer: &qymcad_tool::HitAnswer,
     read: &ToolRead<'_>,
+    of: Foreign,
 ) -> Option<qymcad_tool::HitAnswer> {
     let (qymcad_tool::HitAnswer::Fill(put) | qymcad_tool::HitAnswer::Toggle(put)) = answer else { return None };
-    foreign_face_pick(&put.value, read).map(qymcad_tool::HitAnswer::Refuse)
+    foreign_pick(&put.value, read, of).map(qymcad_tool::HitAnswer::Refuse)
 }
 
 /// The part a body belongs to: the part of the node that makes it.

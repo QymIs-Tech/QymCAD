@@ -230,7 +230,11 @@ fn degenerate_geometry_is_refused_and_the_session_goes_on() {
     // the block kept by a block 100 off, which it does not meet: refused as having nothing in common, never a crash
     let far = rectangle(Span2 { min: Point2 { x: 100.0, y: 100.0 }, max: Point2 { x: 110.0, y: 110.0 } });
     if k.apply(Ask::new_body(7, prism(far, 10.0))).is_ok() {
-        let kept = Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(7), joining: Joining::Intersect });
+        let kept = Work::Boolean(BooleanAsk {
+            tool: BodyKey::from_bits(7),
+            joining: Joining::Intersect,
+            carry: qymcad_math::Placement::IDENTITY,
+        });
         match k.apply(Ask::on(Lands { body: 8, from: 6 }, kept, Intent::KeepsVolumeInside)) {
             Err(refused) if refused.reason == RefusalReason::NothingInCommon => {}
             Err(refused) => faults.push(format!("two blocks apart intersect refused as {:?}", refused.reason)),

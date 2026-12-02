@@ -35,6 +35,7 @@ fn start() -> Start {
         placement: Placement::IDENTITY,
         visibility: Visibility::Shown,
         grounding: Grounding::Grounded,
+        context_hidden: qymcad_doc::HiddenInContext::default(),
     };
     let root_id = root.id;
     let mut history = History::new(Document::new(root).expect("a root assembly"), UndoCap::FACTORY, &Plain);
@@ -48,6 +49,7 @@ fn start() -> Start {
             placement: Placement::IDENTITY,
             visibility: Visibility::Shown,
             grounding: Grounding::Free,
+            context_hidden: qymcad_doc::HiddenInContext::default(),
         };
         edit.components().insert(made)
     });
@@ -96,7 +98,13 @@ fn shell(start: &mut Start, of: Id<Node>, name: &Name) -> Id<Node> {
 fn card(start: &Start, node: Id<Node>) -> Option<NodeCard> {
     let head = start.history.head();
     let facts = Facts::default();
-    let input = TreeInput { doc: head.view(), numbers: &head.evaluation, facts: &facts, context: start.part };
+    let input = TreeInput {
+        doc: head.view(),
+        numbers: &head.evaluation,
+        facts: &facts,
+        context: start.part,
+        around: qymcad_scene::Neighbours::Hidden,
+    };
     node_card(&input, &Derived::default(), node)
 }
 

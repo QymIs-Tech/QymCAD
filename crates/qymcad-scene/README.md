@@ -13,7 +13,7 @@ the colour of a clash), the kind of surface of each face, and its block: triangl
 cut by the section, with a bounding volume hierarchy built with it. The scene also holds the sketches shown on their
 planes in the world (curves, points, closed contours, texts), the free contours, the datums with the shape each is
 drawn as, and the three base planes of the component worked in. `shown` is the one visibility rule, with the reason
-an item is hidden (gone, consumed, suppressed, past the bar, outside the context, hidden by hand, cut away and so on),
+an item is hidden (gone, consumed, suppressed, past the bar, outside the context, hidden around the part worked in context, hidden by hand, cut away and so on),
 so what is pickable is what is drawn. On a scene the crate answers the nearest surface a ray meets and every edge
 segment within reach of a ray, the box of what is shown or of a selection, the caps that close a section, the edges a
 frame draws within its budget (picked ones first), the looks that paint the clashes of an assembly, and the blocks

@@ -11,10 +11,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use qymcad_doc::{
     AnyId, AxisOnBody, BodyRef, BodySlot, CompPatternAxis, CompPatternLayout, CompPatternRec, CompRow, CompRows,
-    ComponentKind, ComponentMove, ComponentRec, ConnectorAnchor, ConnectorFacing, ConnectorRec, DocView, Edit,
-    FeatureKind, Grounding, Id, InstanceFeature, JointRec, MateKind, MateRec, MirrorPartFeature, Name, NameKind, Node,
-    NodePlace, NodeState, Refusal, SecondaryAxis, StructureRefusal, TangentMate, TangentSurface, Value, ValueInput,
-    Visibility, WidthMate, XyzValues,
+    ComponentKind, ComponentMove, ComponentRec, ConnectorAnchor, ConnectorFacing, ConnectorRec, ContextVisibility,
+    DocView, Edit, FeatureKind, Grounding, Id, InstanceFeature, JointRec, MateKind, MateRec, MirrorPartFeature, Name,
+    NameKind, Node, NodePlace, NodeState, Refusal, RefusalPlace, SecondaryAxis, StructureRefusal, TangentMate,
+    TangentSurface, Value, ValueInput, Visibility, WidthMate, XyzValues,
 };
 use qymcad_math::{Angle, Frame3, Placement, Plane, Point3, Unit3, Vec3, tol};
 use qymcad_phrase::{Arg, Phrase, key};
@@ -92,6 +92,7 @@ pub(super) fn new_component(edit: &mut Edit<'_>, new: &NewComponent, kind: Compo
         placement: new.placement,
         visibility: Visibility::Shown,
         grounding: Grounding::Free,
+        context_hidden: qymcad_doc::HiddenInContext::default(),
     };
     let id = edit.components().insert(record)?;
     Ok(Applied::made(AnyId::Component(id)))
@@ -145,6 +146,7 @@ pub(super) fn clone(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, clone: CloneCompone
         placement,
         visibility: Visibility::Shown,
         grounding: Grounding::Free,
+        context_hidden: qymcad_doc::HiddenInContext::default(),
     };
     let part = edit.components().insert(part)?;
     let node = Node { id: edit.new_id(), name: node_name, kind, part, state: NodeState::Active };
@@ -269,6 +271,7 @@ pub(super) fn group(edit: &mut Edit<'_>, group: &GroupInto) -> Result<Applied, R
         placement: Placement::IDENTITY,
         visibility: Visibility::Shown,
         grounding: Grounding::Free,
+        context_hidden: qymcad_doc::HiddenInContext::default(),
     };
     let made = edit.components().insert(record)?;
     for member in &members {
@@ -313,10 +316,28 @@ pub(super) fn check_visibility(view: DocView<'_>, visibility: SetVisibility) -> 
         VisibilityTarget::Body(body) => {
             view.node(body.node).map(drop).ok_or_else(|| Refusal::gone(AnyId::Node(body.node)))
         }
+        VisibilityTarget::InContext { part, other } => {
+            around(view, ContextVisibility { part, other, visibility: visibility.visibility })
+        }
     }
 }
 
-/// Shows or hides one component, every component or one body.
+/// Why the component `other` asked may not be shown or hidden around `part` worked in context: either is gone, or
+/// `part` is no part, or `other` is not a component of the assembly `part` stands in beside it - the components the
+/// tree lists around it.
+fn around(view: DocView<'_>, asked: ContextVisibility) -> Result<(), Refusal> {
+    let ContextVisibility { part, other, visibility: _ } = asked;
+    let worked = component(view, part)?;
+    let beside = component(view, other)?;
+    let sibling = worked.parent.is_some() && beside.parent == worked.parent && other != part;
+    if worked.kind == ComponentKind::Part && sibling {
+        return Ok(());
+    }
+    let phrase = Phrase::new(key!("op-refused-not-around"));
+    Err(crate::operation::said(phrase, RefusalPlace::Record(AnyId::Component(other))))
+}
+
+/// Shows or hides one component, every component, one body, or one component around a part worked in context.
 pub(super) fn visibility(edit: &mut Edit<'_>, visibility: SetVisibility) -> Result<Applied, Refusal> {
     let ids: Vec<Id<ComponentRec>> = match visibility.target {
         VisibilityTarget::One(id) => vec![id],
@@ -325,6 +346,11 @@ pub(super) fn visibility(edit: &mut Edit<'_>, visibility: SetVisibility) -> Resu
             if edit.view().body_marks().visibility(body) != visibility.visibility {
                 edit.body_marks().set_visibility(body, visibility.visibility);
             }
+            return Ok(Applied::in_place());
+        }
+        VisibilityTarget::InContext { part, other } => {
+            let change = ContextVisibility { part, other, visibility: visibility.visibility };
+            edit.components().set_context_visibility(change)?;
             return Ok(Applied::in_place());
         }
     };

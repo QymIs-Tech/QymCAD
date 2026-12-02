@@ -89,6 +89,7 @@ fn written(records: &Records, orders: &Orders<'_>) -> History {
                 placement: branch.placement,
                 visibility: Visibility::Shown,
                 grounding: Grounding::Free,
+                context_hidden: qymcad_doc::HiddenInContext::default(),
             })?;
         }
         Ok(())

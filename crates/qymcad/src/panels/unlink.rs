@@ -39,6 +39,7 @@ impl Dialog<Ask> for UnlinkQuestion {
                 ExternalSource::Face { .. } => key!("unlink-a-face"),
                 ExternalSource::Edge { .. } => key!("unlink-an-edge"),
                 ExternalSource::Vertex { .. } => key!("unlink-a-vertex"),
+                ExternalSource::Body { .. } => key!("unlink-a-body"),
                 ExternalSource::Sketch { .. } => key!("unlink-a-sketch"),
             };
             let other = qymcad_doc::source_part_name(&doc, &record.source);

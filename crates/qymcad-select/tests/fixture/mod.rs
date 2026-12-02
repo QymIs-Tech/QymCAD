@@ -53,6 +53,7 @@ pub(crate) fn start() -> Start {
         placement: Placement::IDENTITY,
         visibility: Visibility::Shown,
         grounding: Grounding::Grounded,
+        context_hidden: qymcad_doc::HiddenInContext::default(),
     };
     let root_id = root.id;
     let mut history = History::new(Document::new(root).expect("a root assembly"), UndoCap::FACTORY, &Plain);
@@ -66,6 +67,7 @@ pub(crate) fn start() -> Start {
             placement: Placement::IDENTITY,
             visibility: Visibility::Shown,
             grounding: Grounding::Free,
+            context_hidden: qymcad_doc::HiddenInContext::default(),
         };
         edit.components().insert(made)
     });
@@ -172,6 +174,7 @@ pub(crate) fn pattern(start: &mut Start, copies: usize) -> Pattern {
                 placement: Placement::IDENTITY,
                 visibility: Visibility::Shown,
                 grounding: Grounding::Free,
+                context_hidden: qymcad_doc::HiddenInContext::default(),
             })?);
         }
         let one = |direction: Unit3| CompRow { direction, step: Value::literal(0.0), count: Value::literal(1.0) };

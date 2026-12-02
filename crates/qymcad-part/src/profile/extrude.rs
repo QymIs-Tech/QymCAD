@@ -102,7 +102,7 @@ fn spec(keys: &Keys) -> Result<ToolSpec, PartFault> {
     // sheet's face wins a tie with the face of a solid behind it
     let mut face = plane_slot(keys.face.clone(), key!("part-pick-face-up-to"), TakesBefore::Never);
     face.wants.kinds.push(WantKind::SheetFirst);
-    // a face of another part seen in context too ([`crate::common::foreign_face_pick`])
+    // a face of another part seen in context too ([`crate::common::foreign_pick`])
     face.wants.scope = qymcad_pick::PickScope::AnyVisible;
     // and the face a layer along a face follows, its depth the length
     face.shown = Shown::When(Condition::Any(vec![

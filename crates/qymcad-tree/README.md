@@ -20,7 +20,7 @@ frames.
 
 ## Doors
 - `TreeInput`, `Facts::of`, `Facts::is_piece`, `Facts::bodies_of`, `PartBody`, `MadeBody` - what the tree is drawn from: the revision, its numbers, the context worked in, the bodies and node marks of the derived data; whether a body is a piece that may become a part; the bodies of a part (a part whose bodies stand apart is marked)
-- `rows`, `TreeRow`, `Group`, `Shows`, `Mark` - the rows of the context, top to bottom, each with its group, what it stands for, what it picks and the rebuild's mark
+- `rows`, `TreeRow`, `Group`, `Shows`, `Mark` - the rows of the context, top to bottom, each with its group, what it stands for, what it picks and the rebuild's mark; a part worked in with its neighbours shown (`TreeInput` carries the scene's `Neighbours`) lists them under `Group::Context`, each a row of `Shows::Around` whose tick hides it around that part
 - `look`, `RowLook`, `Glyph`, `Tail`, `Building`, `CloneMark` - what a row says: glyph, words, what follows them, whether it builds, the part a clone repeats
 - `built_above_bar` - how many rows of operations the rollback bar leaves built above it
 - `RowsInOrder::of` - the order a range picked with Shift runs in
@@ -33,7 +33,7 @@ frames.
   a node by the earliest node of its chain, a boolean walked through its base, the walk stopping at a further piece of
   a cut and at a split; every piece of a split and a further piece of a cut alone; a copy of a pattern of components
   with its pattern) and the words before it: what goes and what is built on it
-- `component_card`, `ComponentCard`, `CardRef`, `RefKind`, `Naming`, `Standing`, `Placed` - the card of a picked component: name, whether worked in, counts, whether placed in a parent and grounded there, references to the faces, edges, vertices and sketches of other components (where it stands as seen is the assembly's derived data, `Placements::placement_of`)
+- `component_card`, `ComponentCard`, `CardRef`, `RefKind`, `Naming`, `Standing`, `Placed` - the card of a picked component: name, whether worked in, counts, whether placed in a parent and grounded there, references to the faces, edges, vertices, bodies and sketches of other components (where it stands as seen is the assembly's derived data, `Placements::placement_of`)
 - `body_card`, `BodyCard` - the card of a picked body: name, maker, users, size, triangle count
 - `node_card`, `NodeCard`, `CardNumber`, `Editing`, `node_words` - the card of a picked operation: kind, name, what it is built on and what is built on it, state, numbers
 - `sketch_found`, `SketchFound` - what the last rebuild says of a picked sketch's node (its yellow words, the request that accepts what it found by place), under the Sketch workbench's card

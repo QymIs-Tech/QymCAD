@@ -225,6 +225,7 @@ fn document() -> Document {
         placement: Placement::IDENTITY,
         visibility: Visibility::Shown,
         grounding: Grounding::Grounded,
+        context_hidden: qymcad_doc::HiddenInContext::default(),
     };
     Document::new(root).expect("a root assembly")
 }

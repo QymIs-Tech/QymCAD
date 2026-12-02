@@ -26,6 +26,7 @@ fn empty_scene() -> std::sync::Arc<Scene> {
         placement: Placement::IDENTITY,
         visibility: Visibility::Shown,
         grounding: Grounding::Grounded,
+        context_hidden: qymcad_doc::HiddenInContext::default(),
     };
     let history = History::new(Document::new(root).expect("a root assembly"), UndoCap::FACTORY, &Specs);
     let derived = Derived::empty();

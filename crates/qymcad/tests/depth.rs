@@ -156,6 +156,7 @@ fn component(ids: &mut IdAlloc, parent: Option<qymcad_doc::Id<ComponentRec>>) ->
         placement: Placement::IDENTITY,
         visibility: Visibility::Shown,
         grounding: Grounding::Free,
+        context_hidden: qymcad_doc::HiddenInContext::default(),
     }
 }
 

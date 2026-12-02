@@ -14,9 +14,9 @@
 
 use qymcad_doc::Nest;
 use qymcad_doc::{
-    AnyId, ArrayAxis, AxisDef, AxisOnBody, AxisRec, BodyAxis, BodyRef, ComponentRec, DatumRec, DocView, Edit, Extent,
-    ExternalRefRec, ExternalSource, FaceRef, FeatureKind, Id, NameKind, Node, NodePlace, NodeState, Refusal,
-    RevolveAxis, SketchPlane, SketchRec, Value, XyzValues, held_by,
+    AnyId, ArrayAxis, AxisDef, AxisRec, BodyAxis, BodyRef, ComponentRec, DatumRec, DocView, Edit, ExternalRefRec,
+    ExternalSource, FeatureKind, Id, NameKind, Node, NodePlace, NodeState, Refusal, RevolveAxis, SketchPlane,
+    SketchRec, Value, XyzValues, held_by,
 };
 use qymcad_math::{AxisLine, Frame3, Point3, Unit3};
 use qymcad_phrase::{Phrase, key};
@@ -26,8 +26,11 @@ use super::{at_record, remove_records, seen_world};
 use crate::naming::auto_name;
 use crate::{Applied, ApplyCtx, Cascade, DerivedFacts, NewExternalRef};
 
+mod read;
 mod sketch;
 
+pub use read::faces_read;
+pub(crate) use read::{axis_on_body, boolean_tool_body, edge_axis_body, geometry_read, without_faces_read};
 pub(crate) use sketch::{DatumSeat, HeldOn, seat_on_datum, stands_in_part};
 
 /// The reference, or the refusal that it is gone.
@@ -43,9 +46,10 @@ pub(super) fn check_add(view: DocView<'_>, new: &NewExternalRef) -> Result<(), R
     if part == new.consumer {
         let words = match new.source {
             ExternalSource::Sketch { .. } => key!("external-ref-own-sketch"),
-            ExternalSource::Face { .. } | ExternalSource::Edge { .. } | ExternalSource::Vertex { .. } => {
-                key!("external-ref-own-part")
-            }
+            ExternalSource::Face { .. }
+            | ExternalSource::Edge { .. }
+            | ExternalSource::Vertex { .. }
+            | ExternalSource::Body { .. } => key!("external-ref-own-part"),
         };
         return Err(at_record(Phrase::new(words), AnyId::Component(new.consumer)));
     }
@@ -58,9 +62,10 @@ pub(super) fn check_add(view: DocView<'_>, new: &NewExternalRef) -> Result<(), R
 /// The record a reference reads through: the node that makes the body read, or the sketch read.
 fn read_record(source: &ExternalSource) -> AnyId {
     match source {
-        ExternalSource::Face { body, .. } | ExternalSource::Edge { body, .. } | ExternalSource::Vertex { body, .. } => {
-            AnyId::Node(body.node)
-        }
+        ExternalSource::Face { body, .. }
+        | ExternalSource::Edge { body, .. }
+        | ExternalSource::Vertex { body, .. }
+        | ExternalSource::Body { body } => AnyId::Node(body.node),
         ExternalSource::Sketch { sketch } => AnyId::Sketch(*sketch),
     }
 }
@@ -101,9 +106,9 @@ enum Reads {
     Contours,
 }
 
-/// A datum plane a face is frozen onto in one part: where it lies in the frame of the part, and the sketches of the part
-/// seated on it instead of the face. One plane per part however many of its sketches lay on the face, so the frozen
-/// sketches still share one plane, as they shared the face.
+/// A datum plane a face is frozen onto in one part: where it lies in the frame of the part, and the sketches of the
+/// part seated on it instead of the face. One plane per part however many of its sketches lay on the face, so the
+/// frozen sketches still share one plane, as they shared the face.
 #[derive(Clone, Debug, PartialEq)]
 struct Frozen {
     /// The first of the part's sketches on the face in the order of building: the plane's node stands right above it.
@@ -150,6 +155,7 @@ fn readers(view: DocView<'_>, record: &ExternalRefRec) -> Vec<Reader> {
             axis_on_body(&node.kind).filter(|on| on.body == *body && on.axis == along).map(|_| Reads::Axis)
         }
         ExternalSource::Vertex { .. } => None,
+        ExternalSource::Body { body } => (boolean_tool_body(&node.kind) == Some(*body)).then_some(Reads::Profile),
         ExternalSource::Sketch { sketch } => {
             qymcad_doc::foreign_sketches(view, node).contains(sketch).then_some(Reads::Contours)
         }
@@ -261,9 +267,7 @@ pub(crate) struct HoldAfter {
 pub(crate) fn sources_read<'n>(view: DocView<'_>, nodes: impl Iterator<Item = &'n Node>) -> Vec<ExternalSource> {
     let mut read = Vec::new();
     for node in nodes {
-        read.extend(
-            faces_read(&node.kind).into_iter().map(|face| ExternalSource::Face { body: face.body, face: face.face }),
-        );
+        read.extend(geometry_read(&node.kind));
         read.extend(DatumRec::held_by(&node.kind).and_then(|datum| datum.read_on(view)));
         read.extend(sketch_sources(view, node));
     }
@@ -286,7 +290,6 @@ pub(crate) fn hold_edge_refs(edit: &mut Edit<'_>, after: &HoldAfter) -> Result<V
     let part = after.part;
     let view = edit.view().as_view();
     let across = |body: BodyRef| view.node(body.node).is_some_and(|maker| maker.part != part);
-    let face_source = |face: FaceRef| ExternalSource::Face { body: face.body, face: face.face };
     // what the datums of the part (an assembly) read on its parts: each is held while its datum reads it
     let datums: Vec<ExternalSource> = view
         .timeline()
@@ -310,10 +313,12 @@ pub(crate) fn hold_edge_refs(edit: &mut Edit<'_>, after: &HoldAfter) -> Result<V
     // the sketches of other components the node written builds from, as its faces: made for that node alone
     let sketches: Vec<ExternalSource> =
         after.written.and_then(|node| view.node(node)).map(|node| sketch_sources(view, node)).unwrap_or_default();
+    // the faces of other parts the node written takes as a profile or runs up to, and the body of another part it
+    // takes as the tool of a boolean
     let faces: Vec<ExternalSource> = after
         .written
         .and_then(|node| view.node(node))
-        .map(|node| faces_read(&node.kind).into_iter().filter(|face| across(face.body)).map(face_source).collect())
+        .map(|node| geometry_read(&node.kind).into_iter().filter(|source| source.body().is_some_and(across)).collect())
         .unwrap_or_default();
     // a face still read by a node, a sketch or a datum of the part keeps its reference, a vertex by a datum
     let read_still = |source: &ExternalSource| {
@@ -326,6 +331,13 @@ pub(crate) fn hold_edge_refs(edit: &mut Edit<'_>, after: &HoldAfter) -> Result<V
                 .in_order()
                 .filter(|node| node.part == part)
                 .any(|node| sketch_sources(view, node).contains(source));
+        }
+        if let ExternalSource::Body { body } = source {
+            return view
+                .timeline()
+                .in_order()
+                .filter(|node| node.part == part)
+                .any(|node| boolean_tool_body(&node.kind) == Some(*body));
         }
         let ExternalSource::Face { body, face } = source else { return false };
         let by_node = view
@@ -354,9 +366,10 @@ pub(crate) fn hold_edge_refs(edit: &mut Edit<'_>, after: &HoldAfter) -> Result<V
         .filter(|r| r.consumer == part)
         .filter(|r| match &r.source {
             ExternalSource::Edge { .. } => !edges.contains(&r.source),
-            ExternalSource::Face { .. } | ExternalSource::Vertex { .. } | ExternalSource::Sketch { .. } => {
-                dropped.contains(&r.source) && !read_still(&r.source)
-            }
+            ExternalSource::Face { .. }
+            | ExternalSource::Vertex { .. }
+            | ExternalSource::Sketch { .. }
+            | ExternalSource::Body { .. } => dropped.contains(&r.source) && !read_still(&r.source),
         })
         .map(|r| r.id)
         .collect();
@@ -373,176 +386,6 @@ pub(crate) fn hold_edge_refs(edit: &mut Edit<'_>, after: &HoldAfter) -> Result<V
 /// The sketches of other components `node` builds from, as the references that hold them name them.
 fn sketch_sources(view: DocView<'_>, node: &Node) -> Vec<ExternalSource> {
     qymcad_doc::foreign_sketches(view, node).into_iter().map(|sketch| ExternalSource::Sketch { sketch }).collect()
-}
-
-/// THE FACES OF BODIES A NODE READS that it may read on another part through an external reference: the faces an
-/// extrusion, a sweep or a loft takes as profiles and the face an extrusion runs up to. Empty for every other node.
-#[must_use]
-pub fn faces_read(kind: &FeatureKind) -> Vec<FaceRef> {
-    match kind {
-        FeatureKind::Prism(f) => {
-            let mut faces = f.faces.clone();
-            if let Extent::ToFace { body, face, .. } | Extent::AlongFace { body, face, .. } = &f.extent {
-                faces.push(FaceRef { body: *body, face: face.clone() });
-            }
-            faces
-        }
-        FeatureKind::Sweep(f) => f.faces.clone(),
-        FeatureKind::Loft(f) => f.face_sections.iter().map(|section| section.face.clone()).collect(),
-        FeatureKind::Sketch(_)
-        | FeatureKind::Plane(_)
-        | FeatureKind::Point(_)
-        | FeatureKind::Axis(_)
-        | FeatureKind::Revolve(_)
-        | FeatureKind::Primitive(_)
-        | FeatureKind::Fillet(_)
-        | FeatureKind::Chamfer(_)
-        | FeatureKind::Shell(_)
-        | FeatureKind::Draft(_)
-        | FeatureKind::Hole(_)
-        | FeatureKind::Thread(_)
-        | FeatureKind::Auger(_)
-        | FeatureKind::PushFace(_)
-        | FeatureKind::RemoveFace(_)
-        | FeatureKind::Thicken(_)
-        | FeatureKind::FaceCopy(_)
-        | FeatureKind::OffsetSurface(_)
-        | FeatureKind::SurfaceReplace(_)
-        | FeatureKind::Patch(_)
-        | FeatureKind::Stitch(_)
-        | FeatureKind::Trim(_)
-        | FeatureKind::SplitFace(_)
-        | FeatureKind::SplitBody(_)
-        | FeatureKind::Mirror(_)
-        | FeatureKind::LinearArray(_)
-        | FeatureKind::CircularArray(_)
-        | FeatureKind::BodyBoolean(_)
-        | FeatureKind::Move(_)
-        | FeatureKind::Piece(_)
-        | FeatureKind::MirrorPart(_)
-        | FeatureKind::Instance(_)
-        | FeatureKind::CompPattern(_)
-        | FeatureKind::Import(_)
-        | FeatureKind::MeshPiece(_)
-        | FeatureKind::MeshSolid(_)
-        | FeatureKind::MeshRecognised(_) => Vec::new(),
-    }
-}
-
-/// `kind` with the faces it may read on another part let go ([`faces_read`]): its profile faces none, its extent up to a
-/// face a length of nought. What the check reads the rest of a node by, so the body of another part a face is taken
-/// from lets no other reference of the node through.
-pub(crate) fn without_faces_read(kind: &FeatureKind) -> FeatureKind {
-    let mut rest = kind.clone();
-    match &mut rest {
-        FeatureKind::Prism(f) => {
-            f.faces.clear();
-            if matches!(f.extent, Extent::ToFace { .. } | Extent::AlongFace { .. }) {
-                f.extent = Extent::Length { value: Value::literal(0.0) };
-            }
-        }
-        FeatureKind::Sweep(f) => f.faces.clear(),
-        FeatureKind::Loft(f) => f.face_sections.clear(),
-        FeatureKind::Sketch(_)
-        | FeatureKind::Plane(_)
-        | FeatureKind::Point(_)
-        | FeatureKind::Axis(_)
-        | FeatureKind::Revolve(_)
-        | FeatureKind::Primitive(_)
-        | FeatureKind::Fillet(_)
-        | FeatureKind::Chamfer(_)
-        | FeatureKind::Shell(_)
-        | FeatureKind::Draft(_)
-        | FeatureKind::Hole(_)
-        | FeatureKind::Thread(_)
-        | FeatureKind::Auger(_)
-        | FeatureKind::PushFace(_)
-        | FeatureKind::RemoveFace(_)
-        | FeatureKind::Thicken(_)
-        | FeatureKind::FaceCopy(_)
-        | FeatureKind::OffsetSurface(_)
-        | FeatureKind::SurfaceReplace(_)
-        | FeatureKind::Patch(_)
-        | FeatureKind::Stitch(_)
-        | FeatureKind::Trim(_)
-        | FeatureKind::SplitFace(_)
-        | FeatureKind::SplitBody(_)
-        | FeatureKind::Mirror(_)
-        | FeatureKind::LinearArray(_)
-        | FeatureKind::CircularArray(_)
-        | FeatureKind::BodyBoolean(_)
-        | FeatureKind::Move(_)
-        | FeatureKind::Piece(_)
-        | FeatureKind::MirrorPart(_)
-        | FeatureKind::Instance(_)
-        | FeatureKind::CompPattern(_)
-        | FeatureKind::Import(_)
-        | FeatureKind::MeshPiece(_)
-        | FeatureKind::MeshSolid(_)
-        | FeatureKind::MeshRecognised(_) => {}
-    }
-    rest
-}
-
-/// THE BODY OF THE EDGE an axis of a revolution or of a circular pattern lies along: the one body of another part a
-/// node may read, through an external reference to that edge ([`hold_edge_refs`]). `None` for any other node or axis,
-/// and for a pattern whose axis lies on the body it copies: copying a body of another part stays refused.
-pub(crate) fn edge_axis_body(kind: &FeatureKind) -> Option<BodyRef> {
-    let body = axis_on_body(kind).filter(|on| matches!(on.axis, BodyAxis::Edge(_))).map(|on| on.body)?;
-    let copied = matches!(kind, FeatureKind::CircularArray(f) if f.source == body);
-    (!copied).then_some(body)
-}
-
-/// The axis on a body a node lies its revolution or its circular pattern about; `None` for any other node or axis.
-pub(crate) fn axis_on_body(kind: &FeatureKind) -> Option<&AxisOnBody> {
-    match kind {
-        FeatureKind::Revolve(f) => match &f.axis {
-            RevolveAxis::Body(on) => Some(on),
-            RevolveAxis::Sketch(_) | RevolveAxis::Line(_) | RevolveAxis::Datum(_) => None,
-        },
-        FeatureKind::CircularArray(f) => match &f.axis {
-            ArrayAxis::Body(on) => Some(on),
-            ArrayAxis::PartZ | ArrayAxis::Datum(_) => None,
-        },
-        FeatureKind::Sketch(_)
-        | FeatureKind::Plane(_)
-        | FeatureKind::Point(_)
-        | FeatureKind::Axis(_)
-        | FeatureKind::Prism(_)
-        | FeatureKind::Sweep(_)
-        | FeatureKind::Loft(_)
-        | FeatureKind::Primitive(_)
-        | FeatureKind::Fillet(_)
-        | FeatureKind::Chamfer(_)
-        | FeatureKind::Shell(_)
-        | FeatureKind::Draft(_)
-        | FeatureKind::Hole(_)
-        | FeatureKind::Thread(_)
-        | FeatureKind::Auger(_)
-        | FeatureKind::PushFace(_)
-        | FeatureKind::RemoveFace(_)
-        | FeatureKind::Thicken(_)
-        | FeatureKind::FaceCopy(_)
-        | FeatureKind::OffsetSurface(_)
-        | FeatureKind::SurfaceReplace(_)
-        | FeatureKind::Patch(_)
-        | FeatureKind::Stitch(_)
-        | FeatureKind::Trim(_)
-        | FeatureKind::SplitFace(_)
-        | FeatureKind::SplitBody(_)
-        | FeatureKind::Mirror(_)
-        | FeatureKind::LinearArray(_)
-        | FeatureKind::BodyBoolean(_)
-        | FeatureKind::Move(_)
-        | FeatureKind::Piece(_)
-        | FeatureKind::MirrorPart(_)
-        | FeatureKind::Instance(_)
-        | FeatureKind::CompPattern(_)
-        | FeatureKind::Import(_)
-        | FeatureKind::MeshPiece(_)
-        | FeatureKind::MeshSolid(_)
-        | FeatureKind::MeshRecognised(_) => None,
-    }
 }
 
 /// A datum axis an edge is frozen onto in one part: where it lies in the frame of the part, and the nodes of the part
@@ -619,8 +462,9 @@ fn frozen(view: DocView<'_>, facts: &dyn DerivedFacts, record: &ExternalRefRec) 
             }
             Ok(Freezing::Axes(axes))
         }
-        // only a datum point of an assembly reads a vertex, and a break leaves it red, as a profile
-        ExternalSource::Vertex { .. } => Ok(Freezing::Planes(Vec::new())),
+        // only a datum point of an assembly reads a vertex, and a boolean a body: a break leaves either red, as a
+        // profile
+        ExternalSource::Vertex { .. } | ExternalSource::Body { .. } => Ok(Freezing::Planes(Vec::new())),
         ExternalSource::Sketch { sketch } => {
             let world = facts.sketch_plane(*sketch).ok_or_else(|| unknown(key!("external-ref-sketch-not-known")))?;
             let mut copies: Vec<sketch::FrozenSketch> = Vec::new();

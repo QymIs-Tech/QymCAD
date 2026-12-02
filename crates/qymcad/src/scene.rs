@@ -213,7 +213,7 @@ pub(crate) fn used_sketches(world: &World) -> UsedSketches {
 
 /// Whether the parts beside the component worked in are shown: as ghosts while the switch "In context" of the
 /// workbench worked in is on, not at all while it is off or the workbench declares no such switch.
-fn neighbours(world: &World) -> Neighbours {
+pub(crate) fn neighbours(world: &World) -> Neighbours {
     match switch_lit(world, IN_CONTEXT_SWITCH) {
         Some(Lit::On) => Neighbours::Ghosted,
         Some(Lit::Off) | None => Neighbours::Hidden,

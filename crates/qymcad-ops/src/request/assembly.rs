@@ -219,6 +219,13 @@ pub enum VisibilityTarget {
     All,
     /// One body of a part, by its own tick: the released program hid a body apart from its part.
     Body(BodyRef),
+    /// One component around a part, while that part is worked in context: hidden there only, shown everywhere else.
+    InContext {
+        /// The part worked in.
+        part: Id<ComponentRec>,
+        /// The component around it.
+        other: Id<ComponentRec>,
+    },
 }
 
 /// Components or a body shown or hidden.

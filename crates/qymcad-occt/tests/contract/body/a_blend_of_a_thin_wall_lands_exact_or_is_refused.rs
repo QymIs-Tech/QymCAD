@@ -234,7 +234,11 @@ fn made(k: &mut Kernel, body: Body) {
             let along_y = block_at(Vec3 { x: T, y: 20.0, z: 10.0 }, Point3::ORIGIN, Combine::NewBody);
             k.apply(Ask::new_body(FIRST, along_x)).expect("a wall along X");
             k.apply(Ask::new_body(SECOND, along_y)).expect("a wall along Y");
-            let work = Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(SECOND), joining: Joining::Add });
+            let work = Work::Boolean(BooleanAsk {
+                tool: BodyKey::from_bits(SECOND),
+                joining: Joining::Add,
+                carry: qymcad_math::Placement::IDENTITY,
+            });
             k.apply(Ask::on(Lands { body: BODY, from: FIRST }, work, Intent::AddsVolume)).expect("the L");
         }
         Body::Wall => {

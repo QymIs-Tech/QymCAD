@@ -68,6 +68,7 @@ fn empty_history() -> History {
         placement: Placement::IDENTITY,
         visibility: Visibility::Shown,
         grounding: Grounding::Grounded,
+        context_hidden: qymcad_doc::HiddenInContext::default(),
     };
     History::new(Document::new(root).expect("a root assembly"), UndoCap::FACTORY, &Calm)
 }

@@ -44,6 +44,12 @@ pub(super) fn step(op: &AssemblyOp, view: DocView<'_>) -> Phrase {
             (VisibilityTarget::Body(body), Visibility::Hidden) => {
                 Phrase::new(key!("op-hide-component")).with("name", body_display_name(&view, *body))
             }
+            (VisibilityTarget::InContext { part: _, other }, Visibility::Shown) => {
+                Phrase::new(key!("op-show-in-context")).with("name", component(view, *other))
+            }
+            (VisibilityTarget::InContext { part: _, other }, Visibility::Hidden) => {
+                Phrase::new(key!("op-hide-in-context")).with("name", component(view, *other))
+            }
         },
         // the released window's words for a rename in the tree
         AssemblyOp::Rename(_) => Phrase::new(key!("status-rename")),

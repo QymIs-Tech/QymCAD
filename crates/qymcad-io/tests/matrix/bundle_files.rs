@@ -30,6 +30,7 @@ fn document(bytes: Vec<u8>, side: Vec<SideEntry>) -> DocumentFile {
         placement: Placement::IDENTITY,
         visibility: Visibility::Shown,
         grounding: Grounding::Grounded,
+        context_hidden: qymcad_doc::HiddenInContext::default(),
     };
     let source = ids.fresh::<SourceRec>();
     let doc = Document::new(root).expect("a root assembly");

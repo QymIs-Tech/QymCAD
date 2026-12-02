@@ -261,12 +261,15 @@ fn check_kind(ctx: &CheckCtx<'_>, kind: &FeatureKind, stand: Stand) -> Option<Re
     if let Some(missing) = refs.ids().find(|id| !view.holds(*id)) {
         return Some(Refusal::gone(missing));
     }
-    // an axis along an edge of another part, and the faces of another part a profile node takes, are read through
-    // their external references ([`crate::assembly::edge_axis_body`], [`crate::assembly::faces_read`]) - of one other
-    // part only, which the node's one seat carries from
+    // an axis along an edge of another part, the faces of another part a profile node takes, and the body of another
+    // part a boolean takes as its tool, are read through their external references
+    // ([`crate::assembly::edge_axis_body`], [`crate::assembly::faces_read`], [`crate::assembly::boolean_tool_body`]) -
+    // of one other part only, which the node's one seat carries from
     let part_of = |b: &BodyRef| view.node(b.node).map(|n| n.part).filter(|part| *part != stand.part);
     let mut across: Vec<BodyRef> = crate::assembly::faces_read(kind).iter().map(|face| face.body).collect();
     across.extend(crate::assembly::edge_axis_body(kind));
+    let tool_across = crate::assembly::boolean_tool_body(kind).filter(|body| part_of(body).is_some());
+    across.extend(tool_across);
     let mut others: Vec<Id<ComponentRec>> = across.iter().filter_map(part_of).collect();
     others.sort_unstable();
     others.dedup();
@@ -275,7 +278,11 @@ fn check_kind(ctx: &CheckCtx<'_>, kind: &FeatureKind, stand: Stand) -> Option<Re
     let rest = crate::assembly::without_faces_read(kind);
     let rest_across = crate::assembly::edge_axis_body(&rest);
     let rest_refs = rest.refs();
-    let reads_rest = rest_refs.bodies().iter().filter(|b| Some(**b) != rest_across).any(|b| part_of(b).is_some());
+    let reads_rest = rest_refs
+        .bodies()
+        .iter()
+        .filter(|b| Some(**b) != rest_across && Some(**b) != tool_across)
+        .any(|b| part_of(b).is_some());
     let reads_other_part = !matches!(kind, FeatureKind::Piece(_)) && (others.len() > 1 || reads_rest);
     if reads_other_part {
         return Some(said(Phrase::new(key!("feature-body-of-other-part")), whole(stand.at)));

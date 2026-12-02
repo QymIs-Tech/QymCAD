@@ -44,6 +44,7 @@ pub(super) fn bare() -> History {
         placement: Placement::IDENTITY,
         visibility: Visibility::Shown,
         grounding: Grounding::Grounded,
+        context_hidden: HiddenInContext::default(),
     };
     History::new(Document::new(root).expect("a root assembly makes a document"), UndoCap::FACTORY, &Calm)
 }
@@ -90,6 +91,7 @@ pub(super) fn component(edit: &mut Edit<'_>, parent: Id<ComponentRec>, kind: Com
             placement: Placement::IDENTITY,
             visibility: Visibility::Shown,
             grounding: Grounding::Free,
+            context_hidden: HiddenInContext::default(),
         })
         .expect("a component goes into an assembly")
 }

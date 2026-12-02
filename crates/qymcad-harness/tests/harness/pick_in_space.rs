@@ -1,9 +1,9 @@
 //! WHAT A CLICK IN THE VIEW TAKES, with nothing in hand: a part hidden by the tick of its row is not taken where it
-//! stood, and is taken again once shown; a click on a face seen in front of an edge behind it takes the face, never
-//! the edge; on a body of a mesh each face clicked is taken as a face of its own; a sketch laid by a click on a face
-//! seen through a base plane stands on the face, not on the plane; a neighbour seen in context is no plane of a mirror,
-//! and its face takes a sketch; in an assembly a click on a part takes the part. A sketch of the assembly extruded into
-//! a part is listed on the part's card and broken by its cross.
+//! stood, and is taken again once shown; a click on a face seen in front of an edge behind it takes the face, never the
+//! edge; on a body of a mesh each face clicked is taken as a face of its own; a sketch laid by a click on a face seen
+//! through a base plane stands on the face, not on the plane; a neighbour seen in context is no plane of a mirror, and
+//! its face takes a sketch, its body the tool of a boolean; in an assembly a click on a part takes the part. A sketch
+//! of the assembly extruded into a part is listed on the part's card and broken by its cross.
 
 use qymcad_doc::{AnyId, SketchPlane, TopoKind};
 use qymcad_harness::{Driver, Fixture};
@@ -336,4 +336,115 @@ fn a_sketch_of_a_neighbour_part_extruded_into_a_part_is_listed_on_its_card_and_b
         BuiltBeside { sources: Vec::new(), outcome: built, beside: Vec::new() },
         "the cross pressed beside the sketch of the assembly"
     );
+}
+
+/// How many things of the part `part` the 3D view draws now.
+fn drawn_of(driver: &mut Driver, part: qymcad_doc::Id<qymcad_doc::ComponentRec>) -> usize {
+    let view = driver.view().expect("the view");
+    view.scene.items().iter().filter(|item| item.named_by(qymcad_doc::ItemRef::Record(AnyId::Component(part)))).count()
+}
+
+/// A NEIGHBOUR UNTICKED IN CONTEXT IS HIDDEN AROUND THAT PART ALONE: the second block stepped into with "In context" on
+/// lists the first under "In context", ticked and drawn as a ghost; its tick pressed, the first is drawn no more in the
+/// second, in one step of undo; stepped out to the assembly, the first stands drawn as it was. Reported behaviour:
+/// there was no choice of the parts shown around a part in context.
+#[test]
+fn a_neighbour_unticked_in_context_is_hidden_around_that_part_alone() {
+    let mut driver = in_the_second_in_context("hidden-in-context");
+    let first = *parts(&driver).first().expect("the first block");
+    let steps = crate::undo_steps(&driver);
+    let mut faults = Vec::new();
+    let before = drawn_of(&mut driver, first);
+    if before == 0 {
+        faults.push("GUARD: the first block is not drawn around the second in context".to_owned());
+    }
+    press_tick(&mut driver, AnyId::Component(first));
+    let unticked = drawn_of(&mut driver, first);
+    if unticked != 0 || crate::undo_steps(&driver) != steps + 1 {
+        faults.push(format!("unticked: {unticked} drawn, {} steps", crate::undo_steps(&driver) - steps));
+    }
+    driver.press(key!("wb-finish")).expect("one level up");
+    driver.settle().expect("settled");
+    let in_assembly = drawn_of(&mut driver, first);
+    if in_assembly == 0 {
+        faults.push("the first block is hidden in the assembly too".to_owned());
+    }
+    driver.quit();
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// The first block typed `x` along X in the assembly, from its card.
+fn first_shifted_to(driver: &mut Driver, x: &str) {
+    let first = *parts(driver).first().expect("the first block");
+    driver.select_row(AnyId::Component(first)).expect("the first block's row picked");
+    driver.settle().expect("the program comes to rest");
+    let caption = driver.say(qymcad_doc::Axis3::X.word());
+    driver.fill_field(&qymcad_harness::Entry { caption: &caption, text: x }).expect("its X typed");
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+}
+
+/// The volume of the second block's body, mm^3, stepped into to measure it and out again.
+fn second_volume(driver: &mut Driver) -> f64 {
+    let second = *parts(driver).get(1).expect("the second block");
+    driver.open_row(AnyId::Component(second)).expect("the second part stepped into");
+    let volume = crate::volume(driver);
+    driver.press(key!("wb-finish")).expect("one level up");
+    driver.settle().expect("settled");
+    volume
+}
+
+/// A BODY OF A NEIGHBOUR SEEN IN CONTEXT IS THE TOOL OF A BOOLEAN, AND THE CUT FOLLOWS IT: the first block (40 x 30 x
+/// 10) moved to 30 along X stands 10 into the second (60..100); in the second with "In context" on, the boolean takes
+/// the second's body, then the first's ghost as its tool, and Enter cuts the second to 70..100 (9000 mm^3, from
+/// 12000), the first keeping its body; the first moved back to 25, the cut follows it (65..100, 10500 mm^3). With
+/// "In context" off the first is no tool. Reported behaviour: a boolean took no body of another part.
+#[test]
+fn a_body_of_a_neighbour_in_context_is_the_tool_of_a_boolean_and_the_cut_follows_it() {
+    let mut driver = crate::start("boolean-in-context");
+    Fixture::TwoBlocksInAssembly.build(&mut driver).expect("two blocks");
+    let first = *parts(&driver).first().expect("the first block");
+    first_shifted_to(&mut driver, "30");
+    let second = *parts(&driver).get(1).expect("the second block");
+    driver.open_row(AnyId::Component(second)).expect("the second part stepped into");
+    let switch = driver.say(key!("wb-in-context"));
+    driver.press_words(&switch).expect("the switch In context");
+    driver.settle().expect("the view settles");
+    let mut faults = Vec::new();
+    let boolean = driver.tool("part", code!("boolean")).expect("the boolean");
+    driver.take(&boolean).expect("the boolean taken");
+    driver.click_aim(&Aim::Face(Point3 { x: 90.0, y: 15.0, z: 10.0 })).expect("the own body clicked");
+    driver.click_aim(&Aim::Face(Point3 { x: 40.0, y: 15.0, z: 10.0 })).expect("the neighbour clicked");
+    driver.enter().expect("Enter");
+    driver.settle().expect("the boolean built");
+    if driver.last_node(Some(qymcad_doc::FeatureCode::BodyBoolean)).is_err() {
+        faults.push("Enter built no boolean".to_owned());
+    }
+    let cut = crate::volume(&mut driver);
+    if (cut - 9000.0).abs() > 1.0 {
+        faults.push(format!("the second cut by the first at 30: {cut} mm^3, not 9000"));
+    }
+    driver.press(key!("wb-finish")).expect("one level up");
+    driver.settle().expect("settled");
+    if drawn_of(&mut driver, first) == 0 {
+        faults.push("the first block lost its body to the cut".to_owned());
+    }
+    first_shifted_to(&mut driver, "25");
+    let followed = second_volume(&mut driver);
+    if (followed - 10500.0).abs() > 1.0 {
+        faults.push(format!("the cut after the first moved to 25: {followed} mm^3, not 10500"));
+    }
+    driver.open_row(AnyId::Component(second)).expect("the second part stepped into");
+    // the switch stands as it was left in the workbench: on, pressed off here
+    driver.press_words(&switch).expect("the switch In context off");
+    driver.settle().expect("the view settles");
+    driver.take(&boolean).expect("the boolean taken again");
+    driver.click_aim(&Aim::Face(Point3 { x: 90.0, y: 15.0, z: 10.0 })).expect("the own body clicked");
+    let _missed = driver.click_aim(&Aim::Face(Point3 { x: 40.0, y: 15.0, z: 10.0 }));
+    let tool = driver.harness().held(|tool| tool.state.values(&qymcad_tool::SlotKey::of(code!("tool"))).len());
+    if tool.unwrap_or_default() != 0 {
+        faults.push("the first was taken as a tool with In context off".to_owned());
+    }
+    driver.quit();
+    assert!(faults.is_empty(), "{faults:#?}");
 }

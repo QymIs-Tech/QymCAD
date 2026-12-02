@@ -105,6 +105,7 @@ fn bundle() -> Vec<u8> {
         placement: Placement::IDENTITY,
         visibility: Visibility::Shown,
         grounding: Grounding::Grounded,
+        context_hidden: qymcad_doc::HiddenInContext::default(),
     };
     let doc = Document::new(root).expect("a root assembly");
     let document = to_file(&doc, &Producer { build: "fuzz".to_owned() }, &ids);

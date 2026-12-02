@@ -40,12 +40,20 @@ pub(crate) struct SeenKey {
     doc: qymcad_doc::DocKey,
     derived: qymcad_rebuild::DerivedRev,
     context: Option<qymcad_doc::Id<qymcad_doc::ComponentRec>>,
+    /// Whether the components around are shown: the tree lists them in a part worked in context.
+    around: qymcad_scene::Neighbours,
 }
 
 impl SeenKey {
-    /// The key of what `read` holds now.
-    pub(crate) fn of(read: qymcad_session::SessionView<'_>) -> SeenKey {
-        SeenKey { doc: read.state().key, derived: read.derived().rev(), context: read.context().active() }
+    /// The key of what the session of `world` holds now, and of whether the components around are shown.
+    pub(crate) fn of(world: &World) -> SeenKey {
+        let read = world.session.read();
+        SeenKey {
+            doc: read.state().key,
+            derived: read.derived().rev(),
+            context: read.context().active(),
+            around: crate::scene::neighbours(world),
+        }
     }
 }
 
@@ -55,7 +63,13 @@ pub(crate) fn with_input<R>(world: &World, job: impl FnOnce(&TreeInput<'_>) -> R
     let doc = read.doc();
     let facts = Facts::of(read.derived());
     let context = qymcad_ops::component_worked_in(doc, read.context());
-    let input = TreeInput { doc, numbers: &read.state().evaluation, facts: &facts, context };
+    let input = TreeInput {
+        doc,
+        numbers: &read.state().evaluation,
+        facts: &facts,
+        context,
+        around: crate::scene::neighbours(world),
+    };
     job(&input)
 }
 
@@ -77,7 +91,7 @@ struct KeptTree {
 /// THE TREE OF `world` NOW: the one kept while the document, its derived data and the context worked in are the ones
 /// it was read for, else read now and kept.
 pub(crate) fn seen_now(world: &World) -> Rc<Seen> {
-    let key = SeenKey::of(world.session.read());
+    let key = SeenKey::of(world);
     if let Ok(kept) = world.tree.kept.try_borrow()
         && let Some(kept) = kept.as_ref()
         && kept.key == key

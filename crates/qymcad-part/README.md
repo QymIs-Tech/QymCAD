@@ -21,7 +21,7 @@ primitives box, cylinder, sphere, cone, torus and prism; the datum plane, axis a
 preview drawn before Enter), `dress`
 (fillet by radius or by chord, of the edges picked or by rule - every edge, the outer or the inner edges of a body, kept as a description - a radius per edge, a radius at vertices and at points along the edges, smooth or straight between, its profile circular, conic of a rho or curvature continuous, and chamfer with flat, mitred or blended corners, its first leg on the face chosen, the other side, or flipped edge by edge, along tangent edges or of the edges picked only, of the edges picked or by the same rule, shell, hole, draft, push face, remove face, thicken, face copy, offset surface, replace face, patch,
 stitch, trim surface, recognition of a mesh, split body, split face, and the thread with its auger mode) and `body`
-(the boolean of two bodies, mirror, the linear and the circular pattern - of the body, or of features picked as rows of
+(the boolean of two bodies - its tool a body of another part seen in context too -, mirror, the linear and the circular pattern - of the body, or of features picked as rows of
 the tree, `body::copied` - a piece of a split made a part, the section of
 the view, the measure in 3D, and the move of a body inside its part at the arrows and rings of a gizmo - the command "Move" of the body bar, a Move node reopened by its row). Every
 change a tool makes goes out as an operation request; the workbench holds nothing of the document. Every command

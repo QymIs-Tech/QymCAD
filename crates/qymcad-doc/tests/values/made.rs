@@ -80,6 +80,7 @@ fn add_part(edit: &mut Edit<'_>, root: Id<ComponentRec>, name: &str) -> Result<I
         placement: Placement::IDENTITY,
         visibility: Visibility::Shown,
         grounding: Grounding::Free,
+        context_hidden: qymcad_doc::HiddenInContext::default(),
     })
 }
 

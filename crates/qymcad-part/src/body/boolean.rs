@@ -1,6 +1,8 @@
-//! The boolean of two bodies of one part: body A (the base, taken from the selection) and body B (the tool, clicked
-//! with the tool in hand), cut, united or intersected; the kind is a mode of the bar and is switched on reopen as well.
-//! Both bodies are used up by the node. The one job owned here: the boolean tool, its spec, hooks and contract.
+//! The boolean of two bodies: body A (the base, of the part worked in, taken from the selection) and body B (the tool,
+//! clicked with the tool in hand - of the part, or of another part seen while the person designs in context), cut,
+//! united or intersected; the kind is a mode of the bar and is switched on reopen as well. Both bodies of the part are
+//! used up by the node; a tool of another part stays in it, read where it stands. The one job owned here: the boolean
+//! tool, its spec, hooks and contract.
 
 use std::sync::Arc;
 
@@ -100,10 +102,11 @@ impl BooleanTool {
             default: keys.cut.clone(),
             shown: Shown::Always,
         }];
-        spec.slots = vec![
-            body_slot(keys.base.clone(), key!("tb-pick-body-a-first")),
-            body_slot(keys.tool.clone(), key!("tb-bool-pick-b")),
-        ];
+        // the tool may be a body of another part seen in context ([`crate::common::foreign_pick`]); the base is
+        // a body of the part worked in
+        let mut tool = body_slot(keys.tool.clone(), key!("tb-bool-pick-b"));
+        tool.wants.scope = qymcad_pick::PickScope::AnyVisible;
+        spec.slots = vec![body_slot(keys.base.clone(), key!("tb-pick-body-a-first")), tool];
         spec.reopens = vec![Reopens::Node(FeatureCode::BodyBoolean)];
         Ok(BooleanTool { spec, keys })
     }
@@ -123,8 +126,12 @@ impl Tool for BooleanTool {
         start_with_body(&self.spec, start, read)
     }
 
-    fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer {
-        usual::fill_by_wants(&self.spec, state, pick)
+    /// A body of another part clicked as the tool is taken while the person designs in context, refused in words
+    /// outside it.
+    fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer {
+        // only the tool reaches past the part worked in: the base is a body of its own
+        let answer = usual::fill_by_wants(&self.spec, state, pick);
+        crate::common::foreign_refused(&answer, read, crate::common::Foreign::Body).unwrap_or(answer)
     }
 
     fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer {
@@ -195,9 +202,9 @@ fn one_body(volume: f64) -> Outcome {
 }
 
 /// The contract: body A, the upper half of the split block, picked before; body B, the lower half grown by a boss
-/// reaching 1000 mm^3 into A, clicked. A minus B is A with the boss's pocket, 5000 mm^3; united they are the whole block
-/// again, its faces merged across the seam; their common part is the 1000 mm^3 where the boss runs into A. A first
-/// dimension of the sketch 50 in place of 40 makes A 7500 mm^3, 6500 with the pocket.
+/// reaching 1000 mm^3 into A, clicked. A minus B is A with the boss's pocket, 5000 mm^3; united they are the whole
+/// block again, its faces merged across the seam; their common part is the 1000 mm^3 where the boss runs into A. A
+/// first dimension of the sketch 50 in place of 40 makes A 7500 mm^3, 6500 with the pocket.
 fn contract(spec: &ToolSpec, keys: &Keys) -> Result<ToolContract, PartFault> {
     let mode = |choice: ChoiceKey, outcome: Outcome| ModeCase {
         mode: ModeIs { group: keys.op.clone(), choice },

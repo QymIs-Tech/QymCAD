@@ -206,7 +206,7 @@ The ask records of the operations that copy, place, split, combine or bring in w
   - `pub fn image_names(&self) -> crate::ImageNames` - The names the image takes: as [`MirrorKeeps::image_names`] says for a body; the second instance's for the images of features, which stand beside the faces they reflect.
 - `pub struct MoveAsk` - A rigid move of the source body.
 - `pub enum MovedNames` - HOW THE FACES OF A MOVED BODY ARE NAMED: as they were - the body itself moved - or apart from the body it copies, which stands where it was beside it, so a reference to a face of either finds one face.
-- `pub struct BooleanAsk` - A boolean of the source body with a held tool body.
+- `pub struct BooleanAsk` - A boolean of the source body with a held tool body; a tool of another part met where that part stands.
 - `pub struct TakeSolidAsk` - One solid of a body of several, as a body of its own.
 - `pub enum PiecesTaken` - WHAT THE PIECE OF A FACE IN A SOLID TAKEN IS NAMED.
 - `pub struct MeshAsk` - A mesh made into a body of its flat faces, sewn: a solid where the mesh closes, a sheet where it does not.

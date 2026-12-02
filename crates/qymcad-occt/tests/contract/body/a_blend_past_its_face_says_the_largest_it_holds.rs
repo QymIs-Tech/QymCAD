@@ -272,7 +272,11 @@ fn made(k: &mut Kernel, body: Body) {
             k.apply(Ask::new_body(STEP_LOWER, lower)).expect("the lower step");
             let upper = block_at(Vec3 { x: 5.0, y: 10.0, z: 5.0 }, Point3 { x: 0.0, y: 0.0, z: 5.0 }, Combine::NewBody);
             k.apply(Ask::new_body(STEP_UPPER, upper)).expect("the upper step");
-            let joined = Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(STEP_UPPER), joining: Joining::Add });
+            let joined = Work::Boolean(BooleanAsk {
+                tool: BodyKey::from_bits(STEP_UPPER),
+                joining: Joining::Add,
+                carry: qymcad_math::Placement::IDENTITY,
+            });
             k.apply(Ask::on(Lands { body: BODY, from: STEP_LOWER }, joined, Intent::AddsVolume)).expect("the step");
             return;
         }
@@ -281,7 +285,11 @@ fn made(k: &mut Kernel, body: Body) {
             k.apply(Ask::new_body(STEP_LOWER, block)).expect("the block");
             let tool = block_at(Vec3 { x: 4.0, y: 12.0, z: 4.0 }, Point3 { x: 8.0, y: -1.0, z: 7.0 }, Combine::NewBody);
             k.apply(Ask::new_body(SLOT_TOOL, tool)).expect("the tool of the slot");
-            let cut = Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(SLOT_TOOL), joining: Joining::Cut });
+            let cut = Work::Boolean(BooleanAsk {
+                tool: BodyKey::from_bits(SLOT_TOOL),
+                joining: Joining::Cut,
+                carry: qymcad_math::Placement::IDENTITY,
+            });
             k.apply(Ask::on(Lands { body: BODY, from: STEP_LOWER }, cut, Intent::RemovesVolumeInside))
                 .expect("the slot");
             return;

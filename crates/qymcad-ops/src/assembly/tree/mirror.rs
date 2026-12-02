@@ -116,6 +116,7 @@ pub(in crate::assembly) fn mirror(
         placement: image.world.then(frame.inverse()),
         visibility: Visibility::Shown,
         grounding: Grounding::Free,
+        context_hidden: qymcad_doc::HiddenInContext::default(),
     };
     let assembly = edit.components().insert(assembly)?;
     let mut applied = Applied { made: vec![AnyId::Component(assembly)], removed: Vec::new() };
@@ -742,6 +743,7 @@ fn mirror_part(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, mirror: MirroredPart) ->
         placement,
         visibility: Visibility::Shown,
         grounding: Grounding::Free,
+        context_hidden: qymcad_doc::HiddenInContext::default(),
     };
     let part = edit.components().insert(part)?;
     let node = Node {

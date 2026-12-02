@@ -283,6 +283,7 @@ fn grow(edit: &mut Edit<'_>, record: &CompPatternRec, grown: Grown<'_>) -> Resul
                     placement: source.placement,
                     visibility: source.visibility,
                     grounding: Grounding::Free,
+                    context_hidden: qymcad_doc::HiddenInContext::default(),
                 };
                 edit.components().insert(copy)?
             }

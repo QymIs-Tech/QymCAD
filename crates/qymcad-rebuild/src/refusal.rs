@@ -191,6 +191,18 @@ pub enum RebuildRefusal {
         /// The node.
         node: Id<Node>,
     },
+    /// A boolean takes a body of another part as its tool without an external reference of its own component to that
+    /// body: the dependency across components is held only by such a reference.
+    ForeignBodyUnheld {
+        /// The node.
+        node: Id<Node>,
+    },
+    /// The body of another part a boolean takes cannot be carried into its own part: the placement of one of the two
+    /// components is not known.
+    ForeignBodyUnplaced {
+        /// The node.
+        node: Id<Node>,
+    },
     /// A node builds from a sketch drawn in another component, and its component holds no external reference to that
     /// sketch: the reference was removed, so the sketch is read by nothing listed and breakable.
     ForeignSketchUnheld {
@@ -325,6 +337,12 @@ impl Said for RebuildRefusal {
             RebuildRefusal::ForeignFaceReadUnplaced { node } => {
                 Phrase::new(key!("rebuild-foreign-face-read-unplaced")).with("node", id_arg(AnyId::Node(*node)))
             }
+            RebuildRefusal::ForeignBodyUnheld { node } => {
+                Phrase::new(key!("rebuild-foreign-body-unheld")).with("node", id_arg(AnyId::Node(*node)))
+            }
+            RebuildRefusal::ForeignBodyUnplaced { node } => {
+                Phrase::new(key!("rebuild-foreign-body-unplaced")).with("node", id_arg(AnyId::Node(*node)))
+            }
             RebuildRefusal::ForeignSketchUnheld { node } => {
                 Phrase::new(key!("rebuild-foreign-sketch-unheld")).with("node", id_arg(AnyId::Node(*node)))
             }
@@ -382,6 +400,8 @@ impl Said for RebuildRefusal {
             | RebuildRefusal::ForeignEdgeUnheld { .. }
             | RebuildRefusal::ForeignFaceReadUnheld { .. }
             | RebuildRefusal::ForeignFaceReadUnplaced { .. }
+            | RebuildRefusal::ForeignBodyUnheld { .. }
+            | RebuildRefusal::ForeignBodyUnplaced { .. }
             | RebuildRefusal::ForeignSketchUnheld { .. }
             | RebuildRefusal::ForeignSketchUnplaced { .. }
             | RebuildRefusal::ForeignEdgeUnplaced { .. }

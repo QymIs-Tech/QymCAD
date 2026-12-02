@@ -88,7 +88,7 @@ impl DatumCardState {
         let mut asks = Vec::new();
         let reading = {
             let read = world.session.read();
-            let key = ReadKey { seen: super::tree::seen::SeenKey::of(read), datum };
+            let key = ReadKey { seen: super::tree::seen::SeenKey::of(world), datum };
             match self.read.take() {
                 Some(kept) if kept.key == key => Some(kept),
                 Some(_) | None => super::tree::seen::with_input(world, |input| {

@@ -155,6 +155,7 @@ impl Chain {
                         placement,
                         visibility: Visibility::Shown,
                         grounding: Grounding::Free,
+                        context_hidden: qymcad_doc::HiddenInContext::default(),
                     };
                     edit.components().insert(record).map(drop)
                 })

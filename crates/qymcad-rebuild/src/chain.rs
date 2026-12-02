@@ -298,6 +298,9 @@ impl Chain {
         };
         let other = bodies.other.and_then(|part| live.get(&part).and_then(|l| l.last().copied()));
         let mut consumes: Vec<BodyKey> = bodies.consumes.into_iter().map(BodyKey::from).collect();
+        // a body of another part a node reads (the tool of a boolean taken in context) stays in its part: it is read
+        // where that part stands, never taken away from it
+        consumes.retain(|body| view.node(body.node).is_some_and(|maker| maker.part == node.part));
         if bodies.target.is_some()
             && let Some(target) = target
         {

@@ -88,7 +88,7 @@ impl NodeCard {
         let world = &program.world;
         let words = &world.words;
         let read = world.session.read();
-        let key = ReadKey { seen: super::tree::seen::SeenKey::of(read), node: node.id };
+        let key = ReadKey { seen: super::tree::seen::SeenKey::of(world), node: node.id };
         let fields = &mut self.fields;
         let reading = self.memory.reading(key, || {
             crate::panels::tree::seen::with_input(world, |input| {
