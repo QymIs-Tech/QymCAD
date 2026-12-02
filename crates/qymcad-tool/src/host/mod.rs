@@ -163,6 +163,8 @@ pub struct HostView<'a> {
     pub probe: &'a dyn TrialProbe,
     /// The words the person reads a phrase as.
     pub words: &'a dyn ShownWords,
+    /// How far the view of the sheet shown is turned.
+    pub turn: qymcad_view::SheetTurn,
 }
 
 impl<'a> HostView<'a> {
@@ -181,6 +183,7 @@ impl<'a> HostView<'a> {
             probe: self.probe,
             words: self.words,
             settings: self.settings,
+            turn: self.turn,
         }
     }
 }

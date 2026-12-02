@@ -358,13 +358,15 @@ impl Look<'_, '_> {
             return None;
         }
         let within = self.reach.px(Reach::Guide).points;
-        let zero = self.scene.sheet.project(Point2::ORIGIN);
+        let here = self.here();
         let mut best: Best<f64, SketchHit> = Best::least();
         for axis in [SheetAxis::X, SheetAxis::Y] {
-            let off = match axis {
-                SheetAxis::X => (self.at.y - zero.y).abs(),
-                SheetAxis::Y => (self.at.x - zero.x).abs(),
+            // the foot of the pointer on the axis, on the screen: the view may be turned, the axis up the screen
+            let foot = match axis {
+                SheetAxis::X => Point2 { x: here.x, y: 0.0 },
+                SheetAxis::Y => Point2 { x: 0.0, y: here.y },
             };
+            let off = self.off(foot);
             if off <= within {
                 best.offer(off, SketchHit::Axis(axis));
             }
@@ -429,7 +431,8 @@ struct RoundAxes {
     second: Vec2,
 }
 
-/// The screen rectangle a box of the sheet lands on: the sheet's y runs up, the screen's down.
+/// The screen rectangle a box of the sheet lands on, whichever way the view is turned: the corners projected, the least
+/// and the most of each taken.
 pub(crate) fn screen_rect(sheet: &Sheet, bounds: Span2) -> ScreenRect {
     let one = sheet.project(bounds.min);
     let other = sheet.project(bounds.max);

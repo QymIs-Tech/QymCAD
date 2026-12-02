@@ -443,6 +443,10 @@ pub(crate) fn with_views<R>(
         fonts: &world.fonts,
         probe: &trials,
         words: &words,
+        turn: match read.view().view {
+            qymcad_view::View::Flat(sheet) => sheet.turn,
+            qymcad_view::View::Space(_) => qymcad_view::SheetTurn::Square,
+        },
     };
     let bench = BenchView {
         doc: read.doc(),

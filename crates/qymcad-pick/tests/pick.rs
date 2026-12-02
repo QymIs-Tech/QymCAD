@@ -24,3 +24,5 @@ mod reach_by_role;
 mod sketch_pick_points;
 #[path = "pick/snap_shows_what_is_placed.rs"]
 mod snap_shows_what_is_placed;
+#[path = "pick/turned_sheet.rs"]
+mod turned_sheet;

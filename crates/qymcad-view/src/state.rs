@@ -9,7 +9,9 @@ use qymcad_settings::{ViewportSettings, ZoomAt, ZoomWhileEditing};
 
 use crate::gesture::GestureState;
 use crate::standard::orbit_towards;
-use crate::{Camera, Orbit, Projection, Scale, ScreenPoint, ScreenRect, ScreenVec, Sheet, StandardView, orbit_of};
+use crate::{
+    Camera, Orbit, Projection, Scale, ScreenPoint, ScreenRect, ScreenVec, Sheet, SheetTurn, StandardView, orbit_of,
+};
 
 /// The margin a fit of the 3D view leaves: the model's largest side spans this share of the viewport's smaller side.
 pub const SPACE_MARGIN: Relative = Relative::of(0.55);
@@ -137,6 +139,11 @@ pub enum CameraChange {
         grabbed: Point3,
         /// Where the pointer is now.
         to: ScreenPoint,
+    },
+    /// Turn the view of a sketch's sheet to `turn` about the sketch's zero: only the view.
+    TurnSheet {
+        /// The turn.
+        turn: SheetTurn,
     },
     /// Move a sketch's sheet by a pointer movement.
     PanSheet {
@@ -391,6 +398,7 @@ impl ViewState {
             | CameraChange::Tilt { .. }
             | CameraChange::Pan { .. }
             | CameraChange::PanSheet { .. }
+            | CameraChange::TurnSheet { .. }
             | CameraChange::Zoom { .. }
             | CameraChange::Fit { .. } => {
                 self.turning = None;
@@ -545,7 +553,7 @@ fn move_camera(camera: &mut Camera, change: CameraChange, room: Option<ScreenRec
             }
         }
         CameraChange::Fit { bounds, margin, most: _ } => camera.fit(bounds, margin, room),
-        CameraChange::PanSheet { .. } => Applied::NotInThisView,
+        CameraChange::PanSheet { .. } | CameraChange::TurnSheet { .. } => Applied::NotInThisView,
         CameraChange::TurnTo { .. }
         | CameraChange::Face { .. }
         | CameraChange::LookAt { .. }
@@ -577,6 +585,7 @@ fn move_sheet(sheet: &mut Sheet, change: CameraChange, room: Option<ScreenRect>)
             sheet.zoom_at(anchor, (steps.wheel * WHEEL_RATE).exp(), ZoomLimits::of(sheet.framed_at.px_per_mm))
         }
         CameraChange::Fit { bounds, margin, most } => sheet.fit(on_sheet(sheet, bounds), margin, room, most),
+        CameraChange::TurnSheet { turn } => sheet.turn_to(turn),
         CameraChange::Orbit { .. } | CameraChange::Tilt { .. } => Applied::NotInThisView,
         CameraChange::TurnTo { .. }
         | CameraChange::Face { .. }

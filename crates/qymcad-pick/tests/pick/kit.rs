@@ -11,7 +11,7 @@ use qymcad_pick::{
 };
 use qymcad_select::Modifiers;
 use qymcad_settings::PickPrecision;
-use qymcad_view::{Scale, ScreenPoint, ScreenRect, Sheet};
+use qymcad_view::{Scale, ScreenPoint, ScreenRect, Sheet, SheetTurn};
 
 /// The scale of the sheet: 4 px per mm, the zoom the released snap probes held (`View2d { scale: 4.0 }`).
 pub(crate) const PX_PER_MM: f64 = 4.0;
@@ -48,6 +48,7 @@ impl Board {
             framed_at: scale,
             viewport: ScreenRect { min: ScreenPoint { x: 0.0, y: 0.0 }, max: ScreenPoint { x: 900.0, y: 700.0 } },
             frame: Frame3::WORLD,
+            turn: SheetTurn::Square,
         };
         Board { ids, sketch, sheet }
     }

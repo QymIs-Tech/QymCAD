@@ -217,14 +217,24 @@ Points, displacements and rectangles of the screen, and the two numbers that tie
 
 ## `qymcad_view::sheet`
 
-The flat view of a sketch: a sheet in the sketch's own plane, seen square on. The one job owned here: map sheet
+The flat view of a sketch: a sheet in the sketch's own plane, seen square on, turned by quarters as the person
 
 - `const NO_EXTENT: f64` - A sketch whose larger side is under this many millimetres has no extent and is framed as 1 mm; a side under this share of the larger one is taken as that share, so a lone line divides nothing.
+- `pub enum SheetTurn` - HOW FAR THE VIEW OF A SHEET IS TURNED about the sketch's zero, counter-clockwise on the screen: only the view, the sketch's coordinates stand as they are.
+- `impl SheetTurn`
+  - `pub fn next(self) -> SheetTurn` - The turn a quarter further counter-clockwise, the last back to the first.
+  - `pub fn angle(self) -> Angle` - The angle of the turn.
+  - `pub fn apply(self, v: Vec2) -> Vec2` - A vector of the sketch as the turned view shows it, its Y up: exact, no rounding of a sine.
+  - `pub fn undo(self, v: Vec2) -> Vec2` - The vector of the sketch a vector of the turned view is: [`SheetTurn::apply`] undone.
+  - `pub fn upright(self) -> bool` - Whether the turn lays the sketch's X up or down the screen: its width shown as a height, a level line upright.
 - `pub struct Sheet` - The flat view of a sketch.
 - `impl Sheet`
   - `pub fn project(&self, p: Point2) -> ScreenPoint` - Where a sheet point lands on screen.
+  - `pub fn screen_way(&self, v: Vec2) -> ScreenVec` - THE WAY A VECTOR OF THE SKETCH RUNS ON THE SCREEN, a millimetre to a point: turned as the view is, its Y flipped down.
+  - `fn sketch_way(&self, by: ScreenVec) -> Vec2` - The vector of the sketch a screen vector of points is, at the sheet's scale.
   - `pub fn unproject(&self, s: ScreenPoint) -> Point2` - The sheet point under a screen point.
-  - `pub fn camera(&self, scene: SceneExtent) -> Camera` - THE CAMERA OF THE SHEET: the parallel camera that sees the sketch's plane square on, the sketch's X axis to the right and its Y axis up, the sheet's centre in the middle and at the sheet's scale, so a point of the sketch lands where [`Sheet::project`] puts it and the one renderer draws the flat view as it draws the 3D one.
+  - `pub(crate) fn turn_to(&mut self, turn: SheetTurn) -> Applied` - The view turned to `turn` about the sketch's zero: the zero stays where it is on the screen, the scale kept.
+  - `pub fn camera(&self, scene: SceneExtent) -> Camera` - THE CAMERA OF THE SHEET: the parallel camera that sees the sketch's plane square on, the sketch's X axis to the right and its Y axis up turned as the view is, the sheet's centre in the middle and at the sheet's scale, so a point of the sketch lands where [`Sheet::project`] puts it and the one renderer draws the flat view as it draws the 3D one.
   - `pub fn lift(&self, s: ScreenPoint) -> Point3` - The sheet point under a screen point, lifted into space by the sketch's plane.
   - `pub(crate) fn zoom_at(&mut self, anchor: ScreenPoint, factor: f64, limits: ZoomLimits) -> Applied` - The scale changed by `factor` within `limits`, the sheet point under `anchor` held where it is on screen.
   - `pub(crate) fn pan(&mut self, by: ScreenVec)` - The sheet moved by a pointer movement: what was under the pointer stays under it.

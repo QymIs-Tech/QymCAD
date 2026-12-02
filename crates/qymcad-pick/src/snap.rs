@@ -625,8 +625,11 @@ impl<'s, 'a> Snapper<'s, 'a> {
     fn on_axis(&self) -> Option<Snapped> {
         let sheet = self.scene.sheet;
         let at = self.at.screen;
-        let off_upright = (sheet.project(Point2 { x: 0.0, y: self.here.y }).x - at.x).abs();
-        let off_level = (sheet.project(Point2 { x: self.here.x, y: 0.0 }).y - at.y).abs();
+        // how far the pointer stands from its foot on each axis and on each line of the grid, on the screen: the view
+        // may be turned, the X axis up the screen
+        let off = |p: Point2| sheet.project(p).distance(at);
+        let off_upright = off(Point2 { x: 0.0, y: self.here.y });
+        let off_level = off(Point2 { x: self.here.x, y: 0.0 });
         if off_upright > self.within && off_level > self.within {
             return None;
         }
@@ -634,14 +637,14 @@ impl<'s, 'a> Snapper<'s, 'a> {
         let gy = self.to_grid(self.here.y);
         let x = if off_upright <= self.within {
             0.0
-        } else if (sheet.project(Point2 { x: gx, y: self.here.y }).x - at.x).abs() <= self.within {
+        } else if off(Point2 { x: gx, y: self.here.y }) <= self.within {
             gx
         } else {
             self.here.x
         };
         let y = if off_level <= self.within {
             0.0
-        } else if (sheet.project(Point2 { x: self.here.x, y: gy }).y - at.y).abs() <= self.within {
+        } else if off(Point2 { x: self.here.x, y: gy }) <= self.within {
             gy
         } else {
             self.here.y

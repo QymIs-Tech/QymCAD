@@ -5,7 +5,7 @@
 
 use qymcad_curve2::{Arc2, Ends2};
 use qymcad_doc::{DimLabel, LabelStand, Turning};
-use qymcad_math::{Angle, Point2, tol};
+use qymcad_math::{Angle, Point2, Vec2, tol};
 use qymcad_value::{CellSide, grid_cell};
 use qymcad_view::{ScreenPoint, ScreenVec, Sheet};
 
@@ -168,8 +168,8 @@ impl ArcLengthDimension {
             })
             .unwrap_or_default();
         let middle = first + 0.5 * sweep;
-        // The sketch's y runs up and the screen's down.
-        let out = ScreenVec { x: middle.cos(), y: -middle.sin() };
+        // the way out of the middle in the sketch, as the view shows it: its y up the sketch, down the screen
+        let out = sheet.screen_way(Vec2::at_heading(Angle::radians(middle)));
         let text = self.caption;
         let lift = 0.5 * text.height + CAPTION_LIFT;
         let centre = at(middle, out_to).moved(ScreenVec { x: out.x * lift, y: out.y * lift });

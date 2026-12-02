@@ -3,7 +3,7 @@
 //! [`RadialLayout`] the drawing paints and the pick hits.
 
 use qymcad_doc::{DimLabel, LabelAlong, LabelStand, RoundSize};
-use qymcad_math::{Angle, Length, Point2, tol};
+use qymcad_math::{Angle, Length, Point2, Vec2, tol};
 use qymcad_view::{ScreenPoint, ScreenVec, Sheet};
 
 use crate::dimension::{TEXT_GAP, readable};
@@ -86,8 +86,8 @@ impl HitLayout for RadialLayout {
 }
 
 impl RadialDimension {
-    /// The dimension laid out on `sheet`. The leader points the way its label turns it (rightwards when left at the
-    /// default); the caption stands on a shelf past the knee, running the way the leader points, or, led along by
+    /// The dimension laid out on `sheet`. The leader points the way its label turns it (along the sketch's X when
+    /// left at the default, whichever way the view is turned); the caption stands on a shelf past the knee, running the way the leader points, or, led along by
     /// hand, on the line itself at the share it was led to, turned along it and kept reading from left to right.
     #[must_use]
     pub fn lay(&self, sheet: &Sheet) -> RadialLayout {
@@ -97,8 +97,8 @@ impl RadialDimension {
         };
         let centre = sheet.project(self.centre);
         let r_px = (self.radius.mm * sheet.scale.px_per_mm).abs();
-        // The sketch's y runs up and the screen's down.
-        let dir = ScreenVec { x: turn.cos(), y: -turn.sin() };
+        // the way of the angle in the sketch, as the view shows it: its y up the sketch, down the screen
+        let dir = sheet.screen_way(Vec2::at_heading(turn));
         let at = |share: f64| ScreenPoint { x: centre.x + dir.x * share, y: centre.y + dir.y * share };
         let start = match self.size {
             RoundSize::Radius => centre,

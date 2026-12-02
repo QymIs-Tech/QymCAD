@@ -12,7 +12,7 @@
 use qymcad_doc::{Id, LaidCurves, SketchRec};
 use qymcad_math::{Box3, Point2, Point3};
 use qymcad_ops::DerivedFacts;
-use qymcad_view::{Applied, CameraChange, KeepReason, SHEET_MARGIN, SHEET_OPEN_SCALE, Sheet, View};
+use qymcad_view::{Applied, CameraChange, KeepReason, SHEET_MARGIN, SHEET_OPEN_SCALE, Sheet, SheetTurn, View};
 
 use crate::session::Session;
 
@@ -101,12 +101,23 @@ impl Session {
     /// and frame nothing: counted, an empty sketch opened framed on that square of 1 mm.
     pub(crate) fn flat_sheet(&self, sketch: Id<SketchRec>) -> Option<FlatSheet> {
         let frame = DerivedFacts::sketch_plane(&self.read().facts(), sketch)?;
+        // the turn of the view a sheet of this plane shows now is kept: a sheet lent to a tool, the sheet laid again
         let viewport = match &self.host.view.view {
             View::Space(camera) => camera.viewport,
             View::Flat(sheet) => sheet.viewport,
         };
-        let sheet =
-            Sheet { centre: Point2::ORIGIN, scale: SHEET_OPEN_SCALE, framed_at: SHEET_OPEN_SCALE, viewport, frame };
+        let turn = match &self.host.view.view {
+            View::Flat(sheet) if sheet.frame == frame => sheet.turn,
+            View::Flat(_) | View::Space(_) => SheetTurn::Square,
+        };
+        let sheet = Sheet {
+            centre: Point2::ORIGIN,
+            scale: SHEET_OPEN_SCALE,
+            framed_at: SHEET_OPEN_SCALE,
+            viewport,
+            frame,
+            turn,
+        };
         let state = self.host.history.shown().clone();
         // every point of the sketch, every curve laid along its line as the rebuild laid it (a projection where its
         // body stands now) and where every text starts: a circle is framed by its rim, not by its centre alone; the

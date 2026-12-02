@@ -409,6 +409,7 @@ fn done_by(movement: Movement, projection: Projection) -> Done {
         CameraChange::Orbit { .. }
         | CameraChange::Tilt { .. }
         | CameraChange::PanSheet { .. }
+        | CameraChange::TurnSheet { .. }
         | CameraChange::Zoom { .. }
         | CameraChange::Fit { .. }
         | CameraChange::TurnTo { .. }

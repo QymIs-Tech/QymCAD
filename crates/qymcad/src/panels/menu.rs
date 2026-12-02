@@ -193,7 +193,8 @@ fn edit_menu(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>) {
     }
 }
 
-/// The menu of the view: "3D orbit", the whole model framed, the view from the corner. The six square views are the
+/// The menu of the view: "3D orbit", the whole model framed, "Turn view" while a sketch's sheet is shown, the view
+/// from the corner. The six square views are the
 /// cube's in the corner of the 3D view: their words are the cube's face labels, in capitals, which a menu does not
 /// shout. "3D orbit" ticks the 3D view in front of the flat sheet of a sketch open, the sketch staying open, as the
 /// released item turned the sketch's view into 3D and back; with no sketch open the view is 3D and the tick stands
@@ -210,6 +211,9 @@ fn view_menu(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>) {
         asks.push(Ask::Orbit3d(if ticked { Lit::On } else { Lit::Off }));
     }
     item(ui, glyph_words(ph::CORNERS_OUT, &words.say_key(key!("menu-fit-view"))), Ask::Fit, asks);
+    if let Some(turn) = crate::panels::bars::sheet_turned(program) {
+        item(ui, crate::panels::bars::turn_words(words), turn, asks);
+    }
     item(
         ui,
         glyph_words(ph::CUBE, &words.say_key(key!("view-home-done"))),

@@ -2564,7 +2564,7 @@ Handles, badges and guides:
   handles of a spline laid out on the screen
 - `ConstraintBadges`, `ConstraintBadges::lay`, `BadgeLayout`, `BadgeLayout::badges`, `PlacedBadge` - the badges of
   the constraints of a sketch, spread so they do not stand on one another
-- `BadgeRow`, `BadgeGlyph`, `BadgeAnchor`, `BadgeStanding`, `ShowConstraints` - one badge to lay out, what it shows,
+- `BadgeRow`, `BadgeGlyph`, `BadgeGlyph::as_seen`, `BadgeAnchor`, `BadgeStanding`, `ShowConstraints` - one badge to lay out, what it shows (as a turned view shows it),
   where it stands, whether it is in conflict, and the switch that shows the constraints (only the conflicts and the
   constraints of the geometry worked on, `ConstraintBadges::near`, while it is off)
 - `centre_lines`, `CentreLine`, `CentreWay` - the centre lines of the whole circles of a sketch, drawn and snapped to
@@ -2582,7 +2582,7 @@ Must not:
 |---|---|---|---|
 | `qymcad_pick::angle` | An angle of a sketch as it stands on the screen: at a vertex between two rays, or between two lines that share no | `AngleDimension`, `AngleLayout`, `AngleLines`, `AngleRays`, `AngleSide`, `AngleSides` | `arc`, `at_vertex`, `caption`, `extensions`, `heads`, `lay`, `of_lines` |
 | `qymcad_pick::arc_length` | The length of an arc of a sketch as it stands on the screen, drawn as a drawing draws it: a dimension arc about the | `ArcLengthDimension`, `ArcLengthLayout` | `arc`, `caption`, `extensions`, `heads`, `lay`, `mark` |
-| `qymcad_pick::badges` | The badges of the constraints of a sketch as they stand on the screen. The one job owned here: place every badge | `BadgeAnchor`, `BadgeGlyph`, `BadgeLayout`, `BadgeRow`, `BadgeStanding`, `ConstraintBadges`, `PlacedBadge`, `ShowConstraints` | `badges`, `lay` |
+| `qymcad_pick::badges` | The badges of the constraints of a sketch as they stand on the screen. The one job owned here: place every badge | `BadgeAnchor`, `BadgeGlyph`, `BadgeLayout`, `BadgeRow`, `BadgeStanding`, `ConstraintBadges`, `PlacedBadge`, `ShowConstraints` | `as_seen`, `badges`, `lay` |
 | `qymcad_pick::boxes` | A box drawn on the sheet and what it takes. The one job owned here: [`in_box_sheet`], by the [`BoxRule`] the | `BoxRule`, `ScreenBox` | `in_box_sheet`, `rect`, `rule` |
 | `qymcad_pick::dimension` | A linear dimension of a sketch as it stands on the screen: a distance between two points (aligned, level or | `CaptionSize`, `CurveDistanceDimension`, `DimensionLayout`, `EdgeDistanceDimension`, `EdgeEndAt`, `LinearDimension`, `PointLineDimension`, `TextTurn` | `caption`, `first_extension`, `heads`, `lay`, `line`, `places`, `second_extension`, `shelf` |
 | `qymcad_pick::guides` | The centre lines of the circles of a sketch: the level and the upright line through the centre of every whole | `CentreLine`, `CentreWay` | `centre_lines` |
@@ -2931,7 +2931,7 @@ Doors:
 - `Camera::depth_ndc`, `Camera::near`, `Camera::eye`, `Camera::inv_d_eye` - the reversed depth number, the near plane, where the eye stands and its inverse distance
 - `scene_extent`, `SceneExtent` - what the scene occupies, from its box, for the depth range
 - `Camera::uniforms`, `CameraUniforms`, `GpuVec4`, `GpuLens`, `GpuDepth` - the numbers the graphics card projects with, made from the same math
-- `Sheet`, `Sheet::project`, `Sheet::unproject`, `Sheet::lift` - the flat view of a sketch: sheet points to the screen, back, and lifted into space
+- `Sheet`, `Sheet::project`, `Sheet::unproject`, `Sheet::lift`, `Sheet::screen_way`, `SheetTurn` - the flat view of a sketch: sheet points to the screen, back, and lifted into space; a direction of the sketch on the screen; the view turned by quarters about the sketch's zero (`CameraChange::TurnSheet`), the coordinates kept
 - `Sheet::camera` - the camera that sees a sketch's sheet square on, so one renderer draws the flat view
 - `ViewState`, `ViewState::new`, `View`, `View::px_per_mm`, `ViewState::camera` - the view of one document window: the 3D view or a sheet, and its camera; `ViewArea::clear` the part of the viewport no panel covers, where a fit frames the scene, the picture moved with its middle
 - `ViewState::apply`, `CameraChange`, `Applied`, `OrbitCentre`, `ZoomHold`, `ZoomSteps` - THE door for every change of the camera or the sheet, and what it did (a lens reaches the 3D views kept aside too)
@@ -2977,7 +2977,7 @@ Must not:
 | `qymcad_view::moves` | How the camera moves: zoom holding a point, pan holding a grabbed point, orbit about a point, fit. The one job owned |  |  |
 | `qymcad_view::nav` | THE table of mouse layouts: for each layout, which gesture does what to the view. The one job owned here: the data | `BareClick`, `Button`, `ButtonSet`, `Gesture`, `Latch`, `MiddleClick`, `ModSet`, `Modifier`, `NavAction`, `NavRow`, `NavTable`, `Press`, `Sideways`, `Start`, `Wheel` | `has`, `is_empty`, `len`, `nav_table`, `of` |
 | `qymcad_view::screen` | Points, displacements and rectangles of the screen, and the two numbers that tie the screen to the model: the scale | `Depth`, `Scale`, `ScreenPoint`, `ScreenRect`, `ScreenVec` | `at`, `centre`, `contains`, `distance`, `height`, `length`, `moved`, `overlaps`, `px_per_mm`, `since`, `width` |
-| `qymcad_view::sheet` | The flat view of a sketch: a sheet in the sketch's own plane, seen square on. The one job owned here: map sheet | `Sheet` | `camera`, `lift`, `project`, `unproject` |
+| `qymcad_view::sheet` | The flat view of a sketch: a sheet in the sketch's own plane, seen square on, turned by quarters as the person | `Sheet`, `SheetTurn` | `angle`, `apply`, `camera`, `lift`, `next`, `project`, `screen_way`, `undo`, `unproject`, `upright` |
 | `qymcad_view::standard` | THE named table of standard views: the six faces, the twelve edges and the eight corners of the view cube, and the | `CubeEdge`, `Octant`, `StandardView` | `direction`, `key`, `orbit_of`, `orbit_towards` |
 | `qymcad_view::state` | The view of a document window and its one door for changes. The one job owned here: every change of the camera or | `Applied`, `CameraChange`, `FirstFraming`, `KeepReason`, `KeptView`, `OrbitCentre`, `Repaint`, `Turning`, `View`, `ViewArea`, `ViewState`, `ZoomHold`, `ZoomPlaces`, `ZoomSteps` | `apply`, `camera`, `enter`, `leave`, `new`, `projection_of`, `px_per_mm`, `tick`, `zoom_anchor` |
 

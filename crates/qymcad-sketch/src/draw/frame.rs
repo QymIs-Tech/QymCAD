@@ -491,7 +491,7 @@ impl<R: ShapeRule> Drawer<R> {
         if let Some(by) = note {
             list = list.with(ghost::words(id, by.at, &by.content, look));
         }
-        list.items.extend(tie_badges(id, &ties).items);
+        list.items.extend(tie_badges(id, &ties, read.turn).items);
         Some(list)
     }
 }

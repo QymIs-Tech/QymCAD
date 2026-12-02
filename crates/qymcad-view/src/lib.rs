@@ -40,7 +40,7 @@ pub use nav::{
     Sideways, Start, Wheel, nav_table,
 };
 pub use screen::{Depth, Scale, ScreenPoint, ScreenRect, ScreenVec};
-pub use sheet::Sheet;
+pub use sheet::{Sheet, SheetTurn};
 pub use standard::{CubeEdge, Octant, StandardView, orbit_of, orbit_towards};
 pub use state::{
     Applied, CameraChange, FirstFraming, KeepReason, KeptView, OrbitCentre, Repaint, SHEET_MARGIN, SHEET_OPEN_SCALE,

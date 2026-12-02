@@ -98,7 +98,7 @@ Handles, badges and guides:
   handles of a spline laid out on the screen
 - `ConstraintBadges`, `ConstraintBadges::lay`, `BadgeLayout`, `BadgeLayout::badges`, `PlacedBadge` - the badges of
   the constraints of a sketch, spread so they do not stand on one another
-- `BadgeRow`, `BadgeGlyph`, `BadgeAnchor`, `BadgeStanding`, `ShowConstraints` - one badge to lay out, what it shows,
+- `BadgeRow`, `BadgeGlyph`, `BadgeGlyph::as_seen`, `BadgeAnchor`, `BadgeStanding`, `ShowConstraints` - one badge to lay out, what it shows (as a turned view shows it),
   where it stands, whether it is in conflict, and the switch that shows the constraints (only the conflicts and the
   constraints of the geometry worked on, `ConstraintBadges::near`, while it is off)
 - `centre_lines`, `CentreLine`, `CentreWay` - the centre lines of the whole circles of a sketch, drawn and snapped to

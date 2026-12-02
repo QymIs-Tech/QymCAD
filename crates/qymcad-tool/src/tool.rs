@@ -160,6 +160,9 @@ pub struct ToolRead<'a> {
     /// The values of the workbenches' settings, as they stand: what a hook reads of its workbench's settings
     /// ([`crate::ToolSettings::setting`]), and the steps a drag the tool leads snaps by ([`ToolRead::drag_snap`]).
     pub settings: &'a crate::ToolSettings,
+    /// How far the view of the sheet shown is turned ([`qymcad_view::SheetTurn::Square`] in 3D): what a mark drawn
+    /// along the sketch's axes turns by on the screen ([`qymcad_pick::BadgeGlyph::as_seen`]).
+    pub turn: qymcad_view::SheetTurn,
 }
 
 /// The code of the switch of the path bar a workbench declares to turn the snap of its drags on: a handle dragged and

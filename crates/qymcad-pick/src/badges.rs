@@ -13,7 +13,7 @@ use qymcad_curve2::Segment2;
 use qymcad_doc::{ConstraintRec, Id};
 use qymcad_math::Point2;
 use qymcad_value::{CellSide, grid_cell};
-use qymcad_view::{ScreenPoint, ScreenRect, ScreenVec, Sheet};
+use qymcad_view::{ScreenPoint, ScreenRect, ScreenVec, Sheet, SheetTurn};
 
 use crate::{ElementId, ElementRole, HitLayout, HitShape, LayoutElement, LayoutId, Reach, Showing};
 
@@ -72,6 +72,33 @@ pub enum BadgeGlyph {
     PointOnCurve,
     /// Two centres are one.
     Concentric,
+}
+
+impl BadgeGlyph {
+    /// THE GLYPH AS A VIEW TURNED BY `turn` SHOWS IT: a level tie on a view turned a quarter lies up the screen and
+    /// shows the upright bar, an upright one the level bar; every other glyph is the same either way. THE door of the
+    /// glyph a badge draws, for the constraints laid and the ties a drawing would lay alike.
+    #[must_use]
+    pub fn as_seen(self, turn: SheetTurn) -> BadgeGlyph {
+        match self {
+            BadgeGlyph::Horizontal if turn.upright() => BadgeGlyph::Vertical,
+            BadgeGlyph::Vertical if turn.upright() => BadgeGlyph::Horizontal,
+            BadgeGlyph::Horizontal
+            | BadgeGlyph::Vertical
+            | BadgeGlyph::Coincident
+            | BadgeGlyph::Parallel
+            | BadgeGlyph::Perpendicular
+            | BadgeGlyph::Equal
+            | BadgeGlyph::Collinear
+            | BadgeGlyph::Tangent
+            | BadgeGlyph::Symmetric
+            | BadgeGlyph::Fixed
+            | BadgeGlyph::PointOnLine
+            | BadgeGlyph::Midpoint
+            | BadgeGlyph::PointOnCurve
+            | BadgeGlyph::Concentric => self,
+        }
+    }
 }
 
 /// Where a badge stands, before it is spread among the others.
@@ -226,7 +253,12 @@ impl ConstraintBadges<'_> {
                 shown,
                 role: ElementRole::Badge(row.constraint),
             });
-            badges.push(PlacedBadge { constraint: row.constraint, glyph: row.glyph, centre, shown });
+            badges.push(PlacedBadge {
+                constraint: row.constraint,
+                glyph: row.glyph.as_seen(sheet.turn),
+                centre,
+                shown,
+            });
         }
         BadgeLayout { id: self.layout, badges, elements }
     }

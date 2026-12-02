@@ -313,9 +313,9 @@ fn glyph_of(tie: TieKind) -> BadgeGlyph {
     }
 }
 
-/// The badges of the ties a drawing would lay, on the sheet of `sketch`, each beside its place; the badges of one place
-/// stand in a row.
-pub(crate) fn tie_badges(sketch: Id<SketchRec>, marks: &[TieMark]) -> OverlayList {
+/// The badges of the ties a drawing would lay, on the sheet of `sketch` turned by `turn`, each beside its place; the
+/// badges of one place stand in a row.
+pub(crate) fn tie_badges(sketch: Id<SketchRec>, marks: &[TieMark], turn: qymcad_view::SheetTurn) -> OverlayList {
     let mut list = OverlayList::new();
     let mut placed: Vec<Point2> = Vec::new();
     for mark in marks {
@@ -323,8 +323,10 @@ pub(crate) fn tie_badges(sketch: Id<SketchRec>, marks: &[TieMark]) -> OverlayLis
         placed.push(mark.at);
         let along = qymcad_value::real(before) * NEXT;
         let shift = ScreenVec { x: BESIDE.x + along, y: BESIDE.y };
-        list.items
-            .extend(badge(Anchor::Sketch { sketch, at: mark.at, shift }, BadgeLook::tie(glyph_of(mark.tie))).items);
+        list.items.extend(
+            badge(Anchor::Sketch { sketch, at: mark.at, shift }, BadgeLook::tie(glyph_of(mark.tie).as_seen(turn)))
+                .items,
+        );
     }
     list
 }

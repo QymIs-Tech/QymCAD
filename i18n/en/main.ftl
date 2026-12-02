@@ -1838,6 +1838,8 @@ wb-finish = Finish
 wb-finish-hint = Go one level up (out of a sketch, part or sub-assembly) — Ctrl+Enter
 wb-params = ƒx Parameters
 wb-params-hint = Global parameters (name = expression); feature and sketch dimensions refer to them
+wb-turn-sheet = Turn view
+wb-turn-sheet-hint = Turn the view of the sketch a quarter about its origin; the coordinates stay as they are
 wb-snap = Snap
 wb-snap-hint = Snapping: in a sketch the cursor snaps to vertices, the grid and the axes; in 3D the body or part gizmo moves and rotates in whole steps
 wb-grid = { "grid " }

@@ -148,7 +148,8 @@ impl LinearDimension {
     /// The dimension laid out on `sheet`. A horizontal distance has its line level, at the middle of its points
     /// shifted by the stand of its label; a vertical one upright; an aligned one along the straight between the points,
     /// shifted square to it by the stand and a default lift off the geometry. A positive stand shifts the line down, to
-    /// the right, or to the right of the way from the first point to the second, as the released program stood it
+    /// the right, or to the right of the way from the first point to the second, in the sketch, whichever way the view
+    /// is turned, as the released program stood it
     /// (`dims.rs`): a file of the released program and a copy turned by the operations keep their side.
     #[must_use]
     pub fn lay(&self, sheet: &Sheet) -> DimensionLayout {
@@ -205,7 +206,7 @@ impl Laying {
     /// The layout of the dimension line `laid` (in sketch units) whose extension lines run from the ends of `roots`.
     fn finish(&self, sheet: &Sheet, laid: &SheetLine, roots: Segment2) -> DimensionLayout {
         let line = ScreenSegment { from: sheet.project(laid.start), to: sheet.project(laid.end) };
-        let side = ScreenVec { x: laid.side.x, y: -laid.side.y };
+        let side = sheet.screen_way(laid.side);
         let place = self.caption_place(line, side);
         let parts = [
             Some(DimPart { shape: HitShape::Segment(line), reach: Reach::Curve }),

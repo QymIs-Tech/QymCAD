@@ -8,8 +8,8 @@ use qymcad_math::{Angle, Box3, Frame3, Point2, Point3};
 use qymcad_settings::{ViewportSettings, ZoomAt, ZoomWhileEditing};
 use qymcad_view::{
     Applied, Camera, CameraChange, FirstFraming, KeepReason, Orbit, OrbitCentre, Projection, Repaint, SPACE_MARGIN,
-    Scale, SceneExtent, ScreenPoint, ScreenRect, ScreenVec, Sheet, StandardView, TURN_TIME, View, ViewState, ZoomHold,
-    ZoomPlaces, ZoomSteps, orbit_of, zoom_anchor,
+    Scale, SceneExtent, ScreenPoint, ScreenRect, ScreenVec, Sheet, SheetTurn, StandardView, TURN_TIME, View, ViewState,
+    ZoomHold, ZoomPlaces, ZoomSteps, orbit_of, zoom_anchor,
 };
 
 pub(crate) fn projections() -> Vec<Projection> {
@@ -224,7 +224,69 @@ pub(crate) fn sheet() -> Sheet {
         framed_at: Scale::px_per_mm(5.0),
         viewport: viewport(),
         frame: Frame3::WORLD,
+        turn: SheetTurn::Square,
     }
+}
+
+/// THE VIEW OF A SHEET TURNED BY QUARTERS, four times round: each turn keeps the sketch's zero where it stood on the
+/// screen and lays the sketch's X a quarter further counter-clockwise (right, up, left, down); at every turn a zoom
+/// holds its anchor, a pan lands the point grabbed under the pointer and a fit lays the box framed inside the
+/// viewport; after four turns the sheet is turned as it began. A sheet turned to the turn it holds is unchanged.
+#[test]
+fn the_view_of_a_sheet_turns_by_quarters_about_the_zero_and_moves_as_it_did() {
+    let mut state = ViewState::new(View::Flat(sheet()));
+    let flat = |state: &ViewState| {
+        let View::Flat(sheet) = state.view else { panic!("the sheet is shown") };
+        sheet
+    };
+    let mut faults = Vec::new();
+    let ways = [
+        ScreenVec { x: 0.0, y: -1.0 },
+        ScreenVec { x: -1.0, y: 0.0 },
+        ScreenVec { x: 0.0, y: 1.0 },
+        ScreenVec { x: 1.0, y: 0.0 },
+    ];
+    for way in ways {
+        let before = flat(&state);
+        let zero = before.project(Point2::ORIGIN);
+        let turn = before.turn.next();
+        assert_eq!(state.apply(CameraChange::TurnSheet { turn }), Applied::Changed, "{turn:?}: the view turned");
+        let turned = flat(&state);
+        let x = turned.project(Point2 { x: 1.0, y: 0.0 }).since(turned.project(Point2::ORIGIN));
+        let on = ScreenVec { x: x.x / turned.scale.px_per_mm, y: x.y / turned.scale.px_per_mm };
+        if turned.project(Point2::ORIGIN).distance(zero) > 1e-9 || (on.x - way.x).hypot(on.y - way.y) > 1e-9 {
+            faults.push(format!(
+                "{turn:?}: the zero from {zero:?} to {:?}, X runs {on:?}",
+                turned.project(Point2::ORIGIN)
+            ));
+        }
+        let anchor = ScreenPoint { x: 100.0, y: 500.0 };
+        let held = turned.unproject(anchor);
+        state.apply(CameraChange::Zoom { steps: ZoomSteps { wheel: 120.0 }, holding: ZoomHold::Anchor(anchor) });
+        let grabbed = Point3 { x: 4.0, y: 6.0, z: 0.0 };
+        let to = ScreenPoint { x: 300.0, y: 200.0 };
+        if flat(&state).project(held).distance(anchor) > 1e-9 {
+            faults.push(format!("{turn:?}: the zoom let its anchor go"));
+        }
+        state.apply(CameraChange::Pan { grabbed, to });
+        if flat(&state).project(Point2 { x: 4.0, y: 6.0 }).distance(to) > 1e-9 {
+            faults.push(format!("{turn:?}: the pan left the point grabbed off the pointer"));
+        }
+        let bounds = Box3::of_points([Point3 { x: -50.0, y: 0.0, z: 0.0 }, Point3 { x: 150.0, y: 20.0, z: 0.0 }]);
+        state.apply(CameraChange::Fit { bounds, margin: qymcad_view::SHEET_MARGIN, most: None });
+        let framed = flat(&state);
+        let room = framed.viewport;
+        for corner in [Point2 { x: -50.0, y: 0.0 }, Point2 { x: 150.0, y: 20.0 }] {
+            let at = framed.project(corner);
+            if at.x < room.min.x || at.x > room.max.x || at.y < room.min.y || at.y > room.max.y {
+                faults.push(format!("{turn:?}: the fit laid {corner:?} at {at:?}, off {room:?}"));
+            }
+        }
+    }
+    let round = flat(&state);
+    assert_eq!(state.apply(CameraChange::TurnSheet { turn: round.turn }), Applied::Unchanged, "the same turn again");
+    assert_eq!(round.turn, SheetTurn::Square, "four quarters bring the view round");
+    assert!(faults.is_empty(), "{faults:#?}");
 }
 
 #[test]

@@ -77,6 +77,8 @@ The badges of the constraints of a sketch as they stand on the screen. The one j
 - `const BADGE_SIDE: f64` - The side of the square a badge is drawn in, in logical points; it is taken anywhere on it and within the reach of a label around it.
 - `const SAME_PLACE: f64` - The size of the cells two badges of one glyph count as standing at the same place in, in logical points: a regular hexagon is held by five equalities sharing one side, and five badges at one place said nothing four did not.
 - `pub enum BadgeGlyph` - What a badge shows.
+- `impl BadgeGlyph`
+  - `pub fn as_seen(self, turn: SheetTurn) -> BadgeGlyph` - THE GLYPH AS A VIEW TURNED BY `turn` SHOWS IT: a level tie on a view turned a quarter lies up the screen and shows the upright bar, an upright one the level bar; every other glyph is the same either way.
 - `pub enum BadgeAnchor` - Where a badge stands, before it is spread among the others.
 - `pub enum BadgeStanding` - Whether a constraint is in conflict with the others.
 - `pub enum ShowConstraints` - What the "show constraints" switch of the view says.
@@ -332,7 +334,7 @@ What is under the pointer on the sheet of a sketch. The one job owned here: [`pi
 - `struct Place` - A place of the curves a pick may take: a middle, a quadrant or a crossing.
 - `pub(crate) fn quadrant_side(curve: &Curve, at: Point2) -> Option<QuadrantSide>` - Which quadrant of a round curve the point `at` of it is: the end of the curve's own axis it lies along.
 - `struct RoundAxes` - The centre and the two axes of a round curve.
-- `pub(crate) fn screen_rect(sheet: &Sheet, bounds: Span2) -> ScreenRect` - The screen rectangle a box of the sheet lands on: the sheet's y runs up, the screen's down.
+- `pub(crate) fn screen_rect(sheet: &Sheet, bounds: Span2) -> ScreenRect` - The screen rectangle a box of the sheet lands on, whichever way the view is turned: the corners projected, the least and the most of each taken.
 
 ## `qymcad_pick::snap`
 

@@ -310,6 +310,9 @@ THE BARS OF THE WINDOW: the bar of the path (where the person stands, the way ou
 - `enum Searching` - Whether the search of the commands stands open: it is opened by its key and stands over the top of the view, not in the bar, so the bar holds only where the person stands and its switches.
 - `impl Panel<Ask> for PathPanel`
   - `fn fill(&mut self, ui: &mut egui::Ui, view: &dyn PanelView) -> Vec<Ask>`
+- `fn turn_button(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>)` - The button that turns the view of the sheet of the sketch open, while one is shown ([`sheet_turned`]).
+- `pub(crate) fn turn_words(words: &Words) -> String` - The words of "Turn view", its icon before them: the path bar and the menu of the view say it alike.
+- `pub(crate) fn sheet_turned(program: &Program) -> Option<Ask>` - THE VIEW OF THE SHEET SHOWN TURNED A QUARTER FURTHER counter-clockwise about the sketch's zero: only the view, the sketch's coordinates stand.
 - `fn switch_icon(key: &str) -> &'static str` - The icon a switch of the path bar wears on its chip, by its key.
 - `fn switches(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>)` - The switches of the path bar the workbench worked in declared, each a chip lit while it is on; "in context" last, and after the snap, while it is on, the step of the grid and, in 3D, the step of a turn.
 - `fn snap_steps(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>)` - THE STEPS OF THE SNAP: the grid, and in 3D the turn of a gizmo, which a sketch has no use for; each a number dragged or typed, written into the settings.
@@ -706,7 +709,7 @@ THE MENU: the program's own menus - the document's files, the history and the cl
 - `impl Panel<Ask> for MenuBar`
   - `fn fill(&mut self, ui: &mut egui::Ui, view: &dyn PanelView) -> Vec<Ask>`
 - `fn edit_menu(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>)` - The menu of the history and the clipboard: undo and redo name the step they take.
-- `fn view_menu(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>)` - The menu of the view: "3D orbit", the whole model framed, the view from the corner.
+- `fn view_menu(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>)` - The menu of the view: "3D orbit", the whole model framed, "Turn view" while a sketch's sheet is shown, the view from the corner.
 - `struct PlacedMenu` - A menu of commands the registry places under one title.
 - `fn placed_commands(program: &Program) -> Vec<PlacedMenu>` - The commands of the workbench worked in that the registry places in a menu, by the first word of their path, in the order the registry lists them.
 - `fn take_placed(placed: &mut Vec<PlacedMenu>, title: Key) -> Vec<CommandId>` - The commands placed under the program's own menu `title`, taken out of `placed`.

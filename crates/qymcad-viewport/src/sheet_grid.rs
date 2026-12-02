@@ -6,7 +6,7 @@
 //! is bolder (alpha 90 of 255 against 40), so the grid reads at any zoom without turning into a ripple.
 
 use egui::{Painter, Pos2, Stroke};
-use qymcad_math::Point2;
+use qymcad_math::{Point2, Vec2};
 use qymcad_scheme::{Palette, Role};
 use qymcad_view::Sheet;
 
@@ -44,8 +44,10 @@ pub(crate) fn paint_sheet_grid(ask: &SheetGridAsk<'_>) {
     let area = sheet.viewport;
     let corner_a = sheet.unproject(area.min);
     let corner_b = sheet.unproject(area.max);
-    let (x0, x1) = (corner_a.x.min(corner_b.x), corner_a.x.max(corner_b.x));
-    let (y0, y1) = (corner_a.y.min(corner_b.y), corner_a.y.max(corner_b.y));
+    let x0 = corner_a.x.min(corner_b.x);
+    let x1 = corner_a.x.max(corner_b.x);
+    let y0 = corner_a.y.min(corner_b.y);
+    let y1 = corner_a.y.max(corner_b.y);
     let scale = sheet.scale.px_per_mm.max(f64::MIN_POSITIVE);
     let mut step = ask.step_mm.max(0.1);
     while step * scale < LEAST_GAP {
@@ -55,8 +57,10 @@ pub(crate) fn paint_sheet_grid(ask: &SheetGridAsk<'_>) {
     let minor = Stroke::new(1.0, with_alpha(grid, MINOR_ALPHA));
     let major = Stroke::new(1.0, with_alpha(grid, MAJOR_ALPHA));
     let painter = ask.painter;
-    let (kx0, kx1) = ((x0 / step).floor(), (x1 / step).ceil());
-    let (ky0, ky1) = ((y0 / step).floor(), (y1 / step).ceil());
+    let kx0 = (x0 / step).floor();
+    let kx1 = (x1 / step).ceil();
+    let ky0 = (y0 / step).floor();
+    let ky1 = (y1 / step).ceil();
     if kx1 - kx0 < MOST_LINES && ky1 - ky0 < MOST_LINES {
         let line = |k: f64| if (k % LEVEL_RATIO).abs() < 0.5 { major } else { minor };
         let mut k = kx0;
@@ -88,8 +92,15 @@ pub(crate) fn paint_sheet_grid(ask: &SheetGridAsk<'_>) {
     let rect = painter.clip_rect();
     let axis_x = Stroke::new(AXIS_WIDTH, qymcad_ui::colour(ask.palette.colour(Role::SketchAxisX)));
     let axis_y = Stroke::new(AXIS_WIDTH, qymcad_ui::colour(ask.palette.colour(Role::SketchAxisY)));
-    painter.line_segment([Pos2::new(rect.left(), origin.y), Pos2::new(rect.right(), origin.y)], axis_x);
-    painter.line_segment([Pos2::new(origin.x, rect.top()), Pos2::new(origin.x, rect.bottom())], axis_y);
+    let across = [Pos2::new(rect.left(), origin.y), Pos2::new(rect.right(), origin.y)];
+    let upright = [Pos2::new(origin.x, rect.top()), Pos2::new(origin.x, rect.bottom())];
+    // the view turned by a quarter lays the sketch's X up the screen and its Y across
+    let x_way = sheet.screen_way(Vec2 { x: 1.0, y: 0.0 });
+    let x_across = x_way.x.abs() > x_way.y.abs();
+    let x_line = if x_across { across } else { upright };
+    let y_line = if x_across { upright } else { across };
+    painter.line_segment(x_line, axis_x);
+    painter.line_segment(y_line, axis_y);
     painter.circle_stroke(
         origin,
         ORIGIN_RADIUS,

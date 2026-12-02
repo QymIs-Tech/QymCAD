@@ -20,7 +20,7 @@ use qymcad_tool::{
 };
 use qymcad_ui::{
     BarLook, ButtonIcon, ButtonState, IconButton, SettingsAsk, Tally, ToolIcons, colour, draw_bar, draw_rest_bar,
-    icon_button,
+    glyph_words, icon_button,
 };
 use qymcad_value::Quantity;
 use qymcad_words::{Query, Words};
@@ -95,6 +95,7 @@ impl Panel<Ask> for PathPanel {
             if params.clicked() {
                 asks.push(Ask::Open(Opening::Params));
             }
+            turn_button(ui, program, &mut asks);
             ui.separator();
             switches(ui, program, &mut asks);
         });
@@ -112,6 +113,30 @@ impl Panel<Ask> for PathPanel {
         }
         asks
     }
+}
+
+/// The button that turns the view of the sheet of the sketch open, while one is shown ([`sheet_turned`]).
+fn turn_button(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>) {
+    let Some(turn) = sheet_turned(program) else { return };
+    let words = &program.world.words;
+    let button = ui.selectable_label(false, turn_words(words)).on_hover_text(words.say_key(key!("wb-turn-sheet-hint")));
+    if button.clicked() {
+        asks.push(turn);
+    }
+}
+
+/// The words of "Turn view", its icon before them: the path bar and the menu of the view say it alike.
+pub(crate) fn turn_words(words: &Words) -> String {
+    glyph_words(ph::ARROW_COUNTER_CLOCKWISE, &words.say_key(key!("wb-turn-sheet")))
+}
+
+/// THE VIEW OF THE SHEET SHOWN TURNED A QUARTER FURTHER counter-clockwise about the sketch's zero: only the view, the
+/// sketch's coordinates stand. `None` with no sketch's sheet shown. The one ask the path bar and the menu of the view
+/// both give.
+pub(crate) fn sheet_turned(program: &Program) -> Option<Ask> {
+    let qymcad_view::View::Flat(sheet) = program.world.session.read().view().view else { return None };
+    program.world.sketch()?;
+    Some(Ask::View(qymcad_view::CameraChange::TurnSheet { turn: sheet.turn.next() }))
 }
 
 /// The icon a switch of the path bar wears on its chip, by its key.

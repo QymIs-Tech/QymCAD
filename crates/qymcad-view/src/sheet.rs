@@ -1,5 +1,6 @@
-//! The flat view of a sketch: a sheet in the sketch's own plane, seen square on. The one job owned here: map sheet
-//! points to the screen and back, move the sheet, and the camera that sees it square on.
+//! The flat view of a sketch: a sheet in the sketch's own plane, seen square on, turned by quarters as the person
+//! turns it. The one job owned here: map sheet points to the screen and back, move and turn the sheet, and the camera
+//! that sees it square on.
 
 use qymcad_math::{Angle, Box2, Frame3, Point2, Point3, Relative, Vec2, tol};
 
@@ -11,6 +12,73 @@ use crate::{
 /// A sketch whose larger side is under this many millimetres has no extent and is framed as 1 mm; a side under this
 /// share of the larger one is taken as that share, so a lone line divides nothing.
 const NO_EXTENT: f64 = 1e-9;
+
+/// HOW FAR THE VIEW OF A SHEET IS TURNED about the sketch's zero, counter-clockwise on the screen: only the view, the
+/// sketch's coordinates stand as they are. Unturned, the sketch's X runs right and its Y up.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum SheetTurn {
+    /// X to the right.
+    #[default]
+    Square,
+    /// X up.
+    Quarter,
+    /// X to the left.
+    Half,
+    /// X down.
+    ThreeQuarters,
+}
+
+impl SheetTurn {
+    /// The turn a quarter further counter-clockwise, the last back to the first.
+    #[must_use]
+    pub fn next(self) -> SheetTurn {
+        match self {
+            SheetTurn::Square => SheetTurn::Quarter,
+            SheetTurn::Quarter => SheetTurn::Half,
+            SheetTurn::Half => SheetTurn::ThreeQuarters,
+            SheetTurn::ThreeQuarters => SheetTurn::Square,
+        }
+    }
+
+    /// The angle of the turn.
+    #[must_use]
+    pub fn angle(self) -> Angle {
+        Angle::degrees(match self {
+            SheetTurn::Square => 0.0,
+            SheetTurn::Quarter => 90.0,
+            SheetTurn::Half => 180.0,
+            SheetTurn::ThreeQuarters => 270.0,
+        })
+    }
+
+    /// A vector of the sketch as the turned view shows it, its Y up: exact, no rounding of a sine.
+    #[must_use]
+    pub fn apply(self, v: Vec2) -> Vec2 {
+        match self {
+            SheetTurn::Square => v,
+            SheetTurn::Quarter => v.left(),
+            SheetTurn::Half => -v,
+            SheetTurn::ThreeQuarters => -v.left(),
+        }
+    }
+
+    /// The vector of the sketch a vector of the turned view is: [`SheetTurn::apply`] undone.
+    #[must_use]
+    pub fn undo(self, v: Vec2) -> Vec2 {
+        match self {
+            SheetTurn::Square => v,
+            SheetTurn::Quarter => -v.left(),
+            SheetTurn::Half => -v,
+            SheetTurn::ThreeQuarters => v.left(),
+        }
+    }
+
+    /// Whether the turn lays the sketch's X up or down the screen: its width shown as a height, a level line upright.
+    #[must_use]
+    pub fn upright(self) -> bool {
+        matches!(self, SheetTurn::Quarter | SheetTurn::ThreeQuarters)
+    }
+}
 
 /// The flat view of a sketch.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -25,6 +93,8 @@ pub struct Sheet {
     pub viewport: ScreenRect,
     /// The sketch's plane in space: what a sheet point is, lifted.
     pub frame: Frame3,
+    /// How far the view is turned.
+    pub turn: SheetTurn,
 }
 
 impl Sheet {
@@ -32,31 +102,54 @@ impl Sheet {
     #[must_use]
     pub fn project(&self, p: Point2) -> ScreenPoint {
         let centre = self.viewport.centre();
-        ScreenPoint {
-            x: centre.x + (p.x - self.centre.x) * self.scale.px_per_mm,
-            y: centre.y - (p.y - self.centre.y) * self.scale.px_per_mm,
-        }
+        let way = self.screen_way(p - self.centre);
+        ScreenPoint { x: centre.x + way.x * self.scale.px_per_mm, y: centre.y + way.y * self.scale.px_per_mm }
+    }
+
+    /// THE WAY A VECTOR OF THE SKETCH RUNS ON THE SCREEN, a millimetre to a point: turned as the view is, its Y flipped
+    /// down. THE door for a direction of the sketch drawn on the screen (the side of a dimension, the way of a leader).
+    #[must_use]
+    pub fn screen_way(&self, v: Vec2) -> ScreenVec {
+        let shown = self.turn.apply(v);
+        ScreenVec { x: shown.x, y: -shown.y }
+    }
+
+    /// The vector of the sketch a screen vector of points is, at the sheet's scale.
+    fn sketch_way(&self, by: ScreenVec) -> Vec2 {
+        let scale = self.scale.px_per_mm.max(tol::DIRECTION);
+        self.turn.undo(Vec2 { x: by.x / scale, y: -by.y / scale })
     }
 
     /// The sheet point under a screen point.
     #[must_use]
     pub fn unproject(&self, s: ScreenPoint) -> Point2 {
         let centre = self.viewport.centre();
-        let scale = self.scale.px_per_mm.max(tol::DIRECTION);
-        Point2 { x: self.centre.x + (s.x - centre.x) / scale, y: self.centre.y - (s.y - centre.y) / scale }
+        self.centre + self.sketch_way(ScreenVec { x: s.x - centre.x, y: s.y - centre.y })
+    }
+
+    /// The view turned to `turn` about the sketch's zero: the zero stays where it is on the screen, the scale kept.
+    pub(crate) fn turn_to(&mut self, turn: SheetTurn) -> Applied {
+        if turn == self.turn {
+            return Applied::Unchanged;
+        }
+        let zero = self.turn.apply(Point2::ORIGIN - self.centre);
+        self.turn = turn;
+        self.centre = Point2::ORIGIN - turn.undo(zero);
+        Applied::Changed
     }
 
     /// THE CAMERA OF THE SHEET: the parallel camera that sees the sketch's plane square on, the sketch's X axis to the
-    /// right and its Y axis up, the sheet's centre in the middle and at the sheet's scale, so a point of the sketch lands
-    /// where [`Sheet::project`] puts it and the one renderer draws the flat view as it draws the 3D one. `scene` is the
-    /// extent of what is shown, for the camera's depth range.
+    /// right and its Y axis up turned as the view is, the sheet's centre in the middle and at the sheet's scale, so a
+    /// point of the sketch lands where [`Sheet::project`] puts it and the one renderer draws the flat view as it draws
+    /// the 3D one. `scene` is the extent of what is shown, for the camera's depth range.
     #[must_use]
     pub fn camera(&self, scene: SceneExtent) -> Camera {
         let frame = self.frame;
         let level = orbit_towards(frame.normal());
         let basis = level.basis();
         let x = frame.x.get();
-        let roll = Angle::radians(x.dot(basis.up.get()).atan2(x.dot(basis.right.get())));
+        let roll =
+            Angle::radians(x.dot(basis.up.get()).atan2(x.dot(basis.right.get())) - self.turn.angle().to_radians());
         Camera {
             frame: qymcad_math::Placement::IDENTITY,
             orbit: Orbit { roll, ..level },
@@ -89,8 +182,7 @@ impl Sheet {
 
     /// The sheet moved by a pointer movement: what was under the pointer stays under it.
     pub(crate) fn pan(&mut self, by: ScreenVec) {
-        let scale = self.scale.px_per_mm.max(tol::DIRECTION);
-        self.centre += Vec2 { x: -by.x / scale, y: by.y / scale };
+        self.centre += self.sketch_way(ScreenVec { x: -by.x, y: -by.y });
     }
 
     /// The sheet framed on `bounds` with `margin` of the viewport left round it, at a scale no larger than `most` when
@@ -104,7 +196,9 @@ impl Sheet {
         most: Option<Scale>,
     ) -> Applied {
         let Box2::Spanned(span) = bounds else { return Applied::Unchanged };
-        let size = span.max - span.min;
+        let span_size = span.max - span.min;
+        // a quarter turn shows the sketch's width as the height of the screen
+        let size = if self.turn.upright() { Vec2 { x: span_size.y, y: span_size.x } } else { span_size };
         let raw = size.x.max(size.y);
         let width = if raw > NO_EXTENT { size.x.max(raw * NO_EXTENT) } else { 1.0 };
         let height = if raw > NO_EXTENT { size.y.max(raw * NO_EXTENT) } else { 1.0 };
@@ -114,10 +208,8 @@ impl Sheet {
         let scale = most.map_or(fills, |most| fills.min(most.px_per_mm));
         self.scale = Scale::px_per_mm(scale);
         self.framed_at = self.scale;
-        let (to, from) = (room.centre(), self.viewport.centre());
-        let off = ScreenVec { x: to.x - from.x, y: to.y - from.y };
-        let pixels = scale.max(tol::DIRECTION);
-        self.centre = span.min.lerp(span.max, 0.5) + Vec2 { x: -off.x / pixels, y: off.y / pixels };
+        let off = self.viewport.centre().since(room.centre());
+        self.centre = span.min.lerp(span.max, 0.5) + self.sketch_way(off);
         Applied::Changed
     }
 }

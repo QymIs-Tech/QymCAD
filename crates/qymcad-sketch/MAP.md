@@ -43,7 +43,7 @@ The badges of the ties of a sketch: the drawing of each kind of tie on its squar
 - `pub fn badge(at: Anchor, look: BadgeLook) -> OverlayList` - THE BADGE of a tie standing at `at`: its square in the meaning of its tone ([`BadgeTone::role`]), then the drawing of its glyph over it ([`OverlayRole::BadgeMark`]), both at its size: what a tie a drawing would lay and a constraint of the sketch are shown by.
 - `fn rounded_square(half_side: f64) -> Vec<ScreenVec>` - The corners of the square of a badge `2 half_side` across, its corners rounded by [`ROUNDING`], clockwise on the screen from the top left.
 - `fn glyph_of(tie: TieKind) -> BadgeGlyph` - The badge a tie a drawing lays shows: the constraint the tie is.
-- `pub(crate) fn tie_badges(sketch: Id<SketchRec>, marks: &[TieMark]) -> OverlayList` - The badges of the ties a drawing would lay, on the sheet of `sketch`, each beside its place; the badges of one place stand in a row.
+- `pub(crate) fn tie_badges(sketch: Id<SketchRec>, marks: &[TieMark], turn: qymcad_view::SheetTurn) -> OverlayList` - The badges of the ties a drawing would lay, on the sheet of `sketch` turned by `turn`, each beside its place; the badges of one place stand in a row.
 
 ## `qymcad_sketch::bench`
 
