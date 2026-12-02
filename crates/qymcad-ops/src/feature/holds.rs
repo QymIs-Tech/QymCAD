@@ -22,6 +22,7 @@ pub(crate) fn kind_holds(code: FeatureCode, field: FeatureField) -> bool {
             matches!(
                 field,
                 F::Radius
+                    | F::FilletSecond
                     | F::VertexRadius(_)
                     | F::OwnRadius(_)
                     | F::PointShare(_)

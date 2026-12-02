@@ -61,6 +61,26 @@ pub struct FilletFeature {
     /// counts from its first vertex as its body walks it. None for a file that holds none.
     #[serde(default)]
     pub counted_from: Vec<CountedFrom>,
+    /// Whether its rounding touches both faces of an edge equally far from it, or lays two legs of their own; a file
+    /// that holds none reads them equal.
+    #[serde(default)]
+    pub legs: FilletLegs,
+}
+
+/// THE LEGS OF A FILLET: how far from the edge its rounding touches each of the two faces.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub enum FilletLegs {
+    /// Both at [`FilletFeature::radius`]: the arc of a circle.
+    #[default]
+    Equal,
+    /// The first at [`FilletFeature::radius`] on the reference face of each edge, the second on the other face: the
+    /// section an ellipse touching both.
+    Two {
+        /// The leg on the other face (key [`crate::FeatureField::FilletSecond`]).
+        second: Value,
+        /// Which face of each edge the first leg lies on: the same reference a chamfer of two distances measures from.
+        reference: ChamferReference,
+    },
 }
 
 /// THE END AN EDGE OF A FILLET COUNTS ITS SHARES FROM - the points along it and its span: the edge and the vertex at

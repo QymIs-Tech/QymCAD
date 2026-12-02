@@ -104,6 +104,7 @@ pub(super) fn node_cases() -> Vec<Case> {
         }),
         node_case("fillet with vertex radii", |m| {
             FeatureKind::Fillet(FilletFeature {
+                legs: FilletLegs::Equal,
                 counted_from: Vec::new(),
                 edge_spans: Vec::new(),
                 partial: FilletPartial::Whole,

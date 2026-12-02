@@ -244,6 +244,8 @@ pub enum FeatureField {
     ChamferDistance,
     /// The second chamfer distance, or the chamfer angle.
     ChamferSecond,
+    /// The leg of a fillet of two legs on the other face than its reference ([`crate::FilletLegs::Two`]).
+    FilletSecond,
     /// The number of sides of a prism.
     Sides,
     /// The diameter of a hole.

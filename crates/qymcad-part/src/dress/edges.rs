@@ -590,6 +590,7 @@ impl Recipe for Fillet {
         let full = kit::chosen(inputs, &self.by.group, &self.by.full);
         let laws = self.laws(inputs, read, source)?;
         Ok(FeatureKind::Fillet(FilletFeature {
+            legs: qymcad_doc::FilletLegs::Equal,
             counted_from: self.span.ends.record(self.end_keys(inputs.state()), inputs, read, source),
             partial: self.span.partial(inputs)?,
             edge_spans: self.span.edge_spans(inputs, read, span::SpanOn { edges: &self.edges, source })?,

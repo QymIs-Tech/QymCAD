@@ -94,8 +94,8 @@ same_cases!(
 macro_rules! feature_fields {
     ($($case:ident),+ $(,)?) => {
         /// A number of a node, as the package writes it; `None` for the numbers the package does not carry (the step of
-        /// a linear array along its own direction, the weight of the tangency of a fillet's curve, the start and the
-        /// end of the span of a partial fillet).
+        /// a linear array along its own direction, the weight of the tangency of a fillet's curve, its second leg, the
+        /// start and the end of the span of a partial fillet).
         pub(crate) fn feature_field_out(field: FeatureField) -> Option<wit::FeatureField> {
             Some(match field {
                 $(FeatureField::$case => wit::FeatureField::$case,)+
@@ -114,6 +114,7 @@ macro_rules! feature_fields {
                 FeatureField::OwnChamferSecond(slot) => wit::FeatureField::OwnChamferSecond(slot.index),
                 FeatureField::StepAlong(_)
                 | FeatureField::TangencyWeight
+                | FeatureField::FilletSecond
                 | FeatureField::PartStart
                 | FeatureField::PartEnd
                 | FeatureField::OwnPartStart(_)

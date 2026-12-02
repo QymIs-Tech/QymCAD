@@ -151,6 +151,7 @@ fn a_rounding_run_out_to_nothing_opens_from_its_cache_saying_so() {
         .map(|line| line.name)
         .expect("the generatrix on the cut");
     let rounding = bench.feature(FeatureKind::Fillet(FilletFeature {
+        legs: qymcad_doc::FilletLegs::Equal,
         counted_from: Vec::new(),
         edge_spans: Vec::new(),
         partial: qymcad_doc::FilletPartial::Whole,

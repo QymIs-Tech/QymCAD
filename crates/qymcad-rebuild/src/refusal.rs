@@ -74,6 +74,9 @@ pub enum RebuildRefusal {
     /// A fillet by a chord holds radii at vertices: a chord keeps one width, a radius at a vertex is a law of the
     /// radius.
     ChordAtVertices,
+    /// A fillet of two legs is also by a chord or a full round, holds radii at vertices, at points or of its own edges,
+    /// or rounds a span of its edges: two legs are laid at one size each along every edge, whole.
+    LegsWithLaw,
     /// A fillet whose edges have radii of their own is also by a chord or holds radii at vertices or points: a fillet
     /// keeps one law of its radius.
     EdgeRadiiMixed,
@@ -269,6 +272,7 @@ impl Said for RebuildRefusal {
             }
             RebuildRefusal::EdgeNotRound => Phrase::new(key!("rebuild-edge-not-round")),
             RebuildRefusal::ChordAtVertices => Phrase::new(key!("rebuild-chord-at-vertices")),
+            RebuildRefusal::LegsWithLaw => Phrase::new(key!("rebuild-legs-with-law")),
             RebuildRefusal::EdgeRadiiMixed => Phrase::new(key!("rebuild-edge-radii-mixed")),
             RebuildRefusal::SpanBackwards => Phrase::new(key!("rebuild-span-backwards")),
             RebuildRefusal::EdgeSpanTwice => Phrase::new(key!("rebuild-edge-span-twice")),
@@ -372,6 +376,7 @@ impl Said for RebuildRefusal {
             | RebuildRefusal::NotRepeatable { .. }
             | RebuildRefusal::EdgeNotRound
             | RebuildRefusal::ChordAtVertices
+            | RebuildRefusal::LegsWithLaw
             | RebuildRefusal::EdgeRadiiMixed
             | RebuildRefusal::SpanBackwards
             | RebuildRefusal::EdgeSpanTwice

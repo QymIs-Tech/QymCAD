@@ -1060,6 +1060,7 @@ msg-profile-path-differ = Профиль и траектория должны б
 f-radius = Радиус
 f-radius-circ = Радиус (опис.)
 f-radius-at-vertex = R в вершине
+f-fillet-second-leg = Второй катет
 f-radius-at-point = R в точке
 f-share-at-point = Положение на ребре
 f-corner-setback = Отступ угла

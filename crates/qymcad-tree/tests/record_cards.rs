@@ -359,6 +359,7 @@ fn a_body_carries_its_name_through_a_shell_and_a_rounding() {
     let rounded = feature(
         &mut bench,
         FeatureKind::Fillet(FilletFeature {
+            legs: qymcad_doc::FilletLegs::Equal,
             counted_from: Vec::new(),
             edge_spans: Vec::new(),
             partial: qymcad_doc::FilletPartial::Whole,

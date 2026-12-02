@@ -1060,6 +1060,7 @@ msg-profile-path-differ = The profile and the path must be different sketches
 f-radius = Radius
 f-radius-circ = Radius (circum.)
 f-radius-at-vertex = R at vertex
+f-fillet-second-leg = Second leg
 f-radius-at-point = R at point
 f-share-at-point = Position along the edge
 f-corner-setback = Corner setback

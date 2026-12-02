@@ -11,9 +11,9 @@
 use qymcad_curve2::thread::{CustomProfile, Pitch, ThreadSpec, ThreadStandard};
 use qymcad_doc::{
     AugerFeature, ByStandard, ChamferCorner, ChamferFeature, ChamferSize, DraftFeature, EdgeSlot, FeatureField,
-    FilletBy, FilletCorner, FilletFeature, FilletPartial, FilletSection, HelixRun, HoleFeature, HolePlace, HoleShape,
-    PointSlot, PushFaceFeature, Refusal, RemoveFaceFeature, ShellFeature, ShellSide, ThickenFeature, ThreadFeature,
-    ThreadPitch, VertexSlot,
+    FilletBy, FilletCorner, FilletFeature, FilletLegs, FilletPartial, FilletSection, HelixRun, HoleFeature, HolePlace,
+    HoleShape, PointSlot, PushFaceFeature, Refusal, RemoveFaceFeature, ShellFeature, ShellSide, ThickenFeature,
+    ThreadFeature, ThreadPitch, VertexSlot,
 };
 use qymcad_kernel_port::Intent;
 use qymcad_math::{Angle, Length};
@@ -116,7 +116,8 @@ const PUSH: Span = Span::both_ways(LONGEST);
 
 /// What a field of a fillet takes, as [`FilletFeature`] declares it.
 pub(super) fn fillet_takes(field: FeatureField) -> Option<Takes> {
-    if field == FeatureField::Radius {
+    // the second leg of a rounding of two legs spans what its first does
+    if field == FeatureField::Radius || field == FeatureField::FilletSecond {
         Some(size(FILLET))
     } else if field == FeatureField::Distance {
         Some(size(CORNER_SETBACK))
@@ -226,6 +227,11 @@ impl FeatureBehaviour for FilletFeature {
         let mut numbers = Vec::new();
         if self.by != FilletBy::FullRound {
             numbers.push(listed(fillet_takes, FeatureField::Radius, key!("f-radius"), &self.radius));
+        }
+        if let FilletLegs::Two { second, .. } = &self.legs
+            && self.by != FilletBy::FullRound
+        {
+            numbers.push(listed(fillet_takes, FeatureField::FilletSecond, key!("f-fillet-second-leg"), second));
         }
         for (index, vertex) in (0_u32..).zip(&self.at_vertices) {
             numbers.push(listed(

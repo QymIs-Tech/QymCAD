@@ -438,6 +438,7 @@ fn a_ring_of_a_large_spline_is_a_wall_a_curve_and_rounds_lightly() {
         .collect();
     assert!(!rim.is_empty(), "no edge of the top lies along the spline");
     let rounding = FeatureKind::Fillet(FilletFeature {
+        legs: qymcad_doc::FilletLegs::Equal,
         counted_from: Vec::new(),
         edge_spans: Vec::new(),
         partial: qymcad_doc::FilletPartial::Whole,

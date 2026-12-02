@@ -129,6 +129,7 @@ fn broken(name: &str) -> Broken {
     let pocket = bench.prism(sketch, Extent::Length { value: Value::literal(-3.0) }, Combine::Cut(Target::PartBody));
     let floor = bench.edges_at(pocket, BLOCK.z - 3.0).first().copied().expect("an edge of the pocket's floor");
     let fillet = bench.feature(FeatureKind::Fillet(FilletFeature {
+        legs: qymcad_doc::FilletLegs::Equal,
         counted_from: Vec::new(),
         edge_spans: Vec::new(),
         partial: qymcad_doc::FilletPartial::Whole,
@@ -615,6 +616,7 @@ struct SuppressedRow {
 /// A rounding R1 of `edge` of the body of `source`.
 fn rounding_of(bench: &mut Bench, source: Id<Node>, edge: qymcad_doc::NameId) -> FeatureKind {
     FeatureKind::Fillet(FilletFeature {
+        legs: qymcad_doc::FilletLegs::Equal,
         counted_from: Vec::new(),
         edge_spans: Vec::new(),
         partial: qymcad_doc::FilletPartial::Whole,

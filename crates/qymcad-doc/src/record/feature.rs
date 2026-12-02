@@ -8,13 +8,13 @@ use super::topo::topo;
 use crate::records::{
     ArrayAxis, ArrayRow, AugerFeature, AxisOnBody, BodyAxis, BodyBooleanFeature, ChamferFeature, ChamferReference,
     CircularArrayFeature, Combine, CountedFrom, DraftFeature, EdgeOwnChamfer, EdgeOwnRadius, EdgeOwnSpan, EdgePath,
-    EdgeStep, Extent, FaceCopyFeature, FaceRef, FaceSection, FeatureKind, FeaturePlane, FilletFeature, HoleFeature,
-    HolePlace, ImportFeature, InstanceFeature, LinearArrayFeature, LoftFeature, LoftResult, MeshPieceFeature,
-    MeshRecognisedFeature, MeshSolidFeature, MirrorFeature, MirrorPartFeature, MoveFeature, OffsetSurfaceFeature,
-    PatchFeature, PieceFeature, PointRadius, PrimitiveFeature, PrismFeature, PushFaceFeature, RemoveFaceFeature,
-    RevolveAxis, RevolveFeature, RowStep, ShellFeature, SketchRec, SplitBodyFeature, SplitFaceFeature, StitchFeature,
-    SurfaceReplaceFeature, SweepFeature, SweepPath, Target, ThickenFeature, ThickenJoin, ThreadFeature, TrimFeature,
-    VertexPair, VertexRadius,
+    EdgeStep, Extent, FaceCopyFeature, FaceRef, FaceSection, FeatureKind, FeaturePlane, FilletFeature, FilletLegs,
+    HoleFeature, HolePlace, ImportFeature, InstanceFeature, LinearArrayFeature, LoftFeature, LoftResult,
+    MeshPieceFeature, MeshRecognisedFeature, MeshSolidFeature, MirrorFeature, MirrorPartFeature, MoveFeature,
+    OffsetSurfaceFeature, PatchFeature, PieceFeature, PointRadius, PrimitiveFeature, PrismFeature, PushFaceFeature,
+    RemoveFaceFeature, RevolveAxis, RevolveFeature, RowStep, ShellFeature, SketchRec, SplitBodyFeature,
+    SplitFaceFeature, StitchFeature, SurfaceReplaceFeature, SweepFeature, SweepPath, Target, ThickenFeature,
+    ThickenJoin, ThreadFeature, TrimFeature, VertexPair, VertexRadius,
 };
 
 impl Walk for Node {
@@ -266,9 +266,14 @@ fn fillet_refs(w: &mut dyn Walker, fillet: &mut FilletFeature) {
         partial: _,
         edge_spans,
         counted_from,
+        legs,
     } = fillet;
     walk_body(w, source);
     topo(w, edges);
+    match legs {
+        FilletLegs::Equal => {}
+        FilletLegs::Two { second: _, reference } => reference_refs(w, reference),
+    }
     for own in edge_radii {
         let EdgeOwnRadius { edge, radius: _ } = own;
         topo(w, edge);
@@ -301,6 +306,11 @@ fn chamfer_refs(w: &mut dyn Walker, chamfer: &mut ChamferFeature) {
         let EdgeOwnChamfer { edge, size: _ } = own;
         topo(w, edge);
     }
+    reference_refs(w, reference);
+}
+
+/// Walks the reference of a blend measured from one face of each edge: the face chosen and the edges turned.
+fn reference_refs(w: &mut dyn Walker, reference: &mut ChamferReference) {
     let ChamferReference { face, otherwise: _, order: _, turned } = reference;
     if let Some(face) = face {
         topo(w, face);

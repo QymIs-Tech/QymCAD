@@ -1009,6 +1009,7 @@ The walk of a node of the timeline. The record a node holds its place for (a ske
 - `fn profiles(w: &mut dyn Walker, kind: &mut FeatureKind)` - Walks the operations that make a solid from a profile or from nothing.
 - `fn fillet_refs(w: &mut dyn Walker, fillet: &mut FilletFeature)` - Walks a fillet: its body, its edges, the edges of its sets and spans, its points, vertices and counting ends.
 - `fn chamfer_refs(w: &mut dyn Walker, chamfer: &mut ChamferFeature)` - Walks a chamfer: its body, its edges, the edges of its sets, its reference face and the edges it turns.
+- `fn reference_refs(w: &mut dyn Walker, reference: &mut ChamferReference)` - Walks the reference of a blend measured from one face of each edge: the face chosen and the edges turned.
 - `fn finishes(w: &mut dyn Walker, kind: &mut FeatureKind)` - Walks the operations that change a body in place.
 - `fn surfaces(w: &mut dyn Walker, kind: &mut FeatureKind)` - Walks the operations on surfaces and the splits by a plane.
 - `fn sweep_path(w: &mut dyn Walker, path: &mut SweepPath)` - Walks the path of a sweep or a loft: its contour, or its body and edges.
@@ -1348,6 +1349,7 @@ The operations that copy, place or combine whole bodies: mirror, linear and circ
 The operations that change a body in place: fillet, chamfer, shell, draft, hole, thread, auger, push and remove a
 
 - `pub struct FilletFeature` - Rounded edges, at one radius, at a radius per edge, or at a radius varying from vertex to vertex and point to point.
+- `pub enum FilletLegs` - THE LEGS OF A FILLET: how far from the edge its rounding touches each of the two faces.
 - `pub struct CountedFrom` - THE END AN EDGE OF A FILLET COUNTS ITS SHARES FROM - the points along it and its span: the edge and the vertex at the end the shares start at, so the points stand where they were put whichever way the body walks the edge after a change upstream, and the person picks which end a span is measured from on each edge.
 - `pub struct EdgeOwnSpan` - AN EDGE OF A PARTIAL FILLET GIVEN A SPAN OF ITS OWN: the edge (or the edges of a face picked) and where its span starts and ends, shares of its length from its first vertex.
 - `pub enum FilletPartial` - HOW MUCH OF EACH EDGE A FILLET ROUNDS: the whole edge, or the span from `start` to `end` along it, shares of its length from its first vertex - the rest of the edge left sharp, the rounding closed at each end of the span by a flat cap square to the edge.

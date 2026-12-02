@@ -343,6 +343,7 @@ fn rounded_plate(bench: &mut Bench, width: f64) -> Plate {
         .collect();
     let vertex = vertex_at(body, corner);
     let rounding = bench.feature(qymcad_doc::FeatureKind::Fillet(qymcad_doc::FilletFeature {
+        legs: qymcad_doc::FilletLegs::Equal,
         counted_from: Vec::new(),
         edge_spans: Vec::new(),
         partial: qymcad_doc::FilletPartial::Whole,

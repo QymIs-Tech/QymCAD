@@ -176,6 +176,7 @@ fn a_hole_a_boss_and_a_rounding_read_their_sizes_and_the_measure_changes_nothing
         .map(|line| line.name)
         .expect("the upright edge at (-10, -10)");
     let rounding = bench.feature(FeatureKind::Fillet(FilletFeature {
+        legs: qymcad_doc::FilletLegs::Equal,
         counted_from: Vec::new(),
         edge_spans: Vec::new(),
         partial: qymcad_doc::FilletPartial::Whole,

@@ -140,6 +140,7 @@ pub fn field_spec(field: FeatureField) -> ValueSpec {
         | FeatureField::Depth
         | FeatureField::Thickness
         | FeatureField::ChamferDistance
+        | FeatureField::FilletSecond
         | FeatureField::Diameter
         | FeatureField::SecondDiameter
         | FeatureField::HoleDepth

@@ -47,6 +47,7 @@ fn spec(bench: &Bench, key: BodyKey, command: Command) -> FeatureKind {
         .expect("the block has faces");
     match command {
         Command::Fillet => FeatureKind::Fillet(FilletFeature {
+            legs: qymcad_doc::FilletLegs::Equal,
             counted_from: Vec::new(),
             edge_spans: Vec::new(),
             partial: qymcad_doc::FilletPartial::Whole,
@@ -191,7 +192,12 @@ fn a_rounding_the_kernel_refuses_carries_its_ghost_however_often_its_preview_is_
         let picks = body.lines.iter().map(|l| Picked { name: l.name, seen: derived.seen_place(key, l.name) }).collect();
         TopoRef::picks(picks)
     };
-    let spec = FeatureKind::Fillet(FilletFeature { radius: Value::literal(6.0), edges: every, ..fillet });
+    let spec = FeatureKind::Fillet(FilletFeature {
+        legs: qymcad_doc::FilletLegs::Equal,
+        radius: Value::literal(6.0),
+        edges: every,
+        ..fillet
+    });
     let request = OpRequest::Feature(FeatureOp::Create(Box::new(NewFeature { spec, part, place: NodePlace::AtBar })));
     let mut later = Instant::now();
     let mut answer = bench.session.preview(&request);

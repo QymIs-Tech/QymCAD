@@ -64,6 +64,7 @@ fn floor_of(bench: &Bench, pocket: Id<Node>) -> NameId {
 /// A rounding R0.5 of `picks` on the body of `source`, the picked edges alone.
 fn fillet(source: Id<Node>, picks: Vec<Picked>) -> FeatureKind {
     FeatureKind::Fillet(FilletFeature {
+        legs: qymcad_doc::FilletLegs::Equal,
         counted_from: Vec::new(),
         edge_spans: Vec::new(),
         partial: qymcad_doc::FilletPartial::Whole,

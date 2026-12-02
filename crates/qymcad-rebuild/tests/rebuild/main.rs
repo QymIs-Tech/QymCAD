@@ -7,10 +7,12 @@ mod assembly_motion;
 #[expect(dead_code, reason = "the bench is shared whole with the probes of the session, the scene and the operations")]
 #[path = "../../../qymcad-session/tests/common/bench.rs"]
 mod bench;
+mod edges;
 mod export_policy;
 mod face_names;
 mod features_build;
 mod fields_read;
+mod fillet_legs;
 mod host_busy;
 mod idle_refused;
 mod incremental;

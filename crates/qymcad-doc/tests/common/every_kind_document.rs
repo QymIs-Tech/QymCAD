@@ -311,7 +311,20 @@ fn modifiers(edit: &mut Edit<'_>, on: Modified, rows: &mut Rows) -> Modifiers {
     let end = rows.literal();
     let own_start = rows.literal();
     let own_end = rows.literal();
+    let second_leg = rows.literal();
+    // two legs measured from a face chosen by hand, one edge turned: the walk and the round trip carry the face and
+    // the edge, the values the second leg
+    let legs = FilletLegs::Two {
+        second: second_leg.value,
+        reference: ChamferReference {
+            face: Some(edge_picks(1)),
+            otherwise: FaceOfPair::Second,
+            order: LegOrder::Axes,
+            turned: vec![edge_picks(1)],
+        },
+    };
     let fillet = FilletFeature {
+        legs,
         // the edge counting its shares from a vertex: the walk and the round trip carry both references
         counted_from: vec![CountedFrom { edge: edge_picks(1), vertex: edge_picks(1) }],
         edge_spans: vec![EdgeOwnSpan { edge: edge_picks(1), start: own_start.value, end: own_end.value }],
@@ -342,6 +355,7 @@ fn modifiers(edit: &mut Edit<'_>, on: Modified, rows: &mut Rows) -> Modifiers {
         own_end.number,
     );
     rows.keep("fillet radius".to_owned(), feature(fillet, FeatureField::Radius), radius.number);
+    rows.keep("fillet second leg".to_owned(), feature(fillet, FeatureField::FilletSecond), second_leg.number);
     let vertex = feature(fillet, FeatureField::VertexRadius(VertexSlot { index: 0 }));
     rows.keep("fillet radius at a vertex".to_owned(), vertex, at_vertex.number);
     let edge = feature(fillet, FeatureField::OwnRadius(EdgeSlot { index: 0 }));

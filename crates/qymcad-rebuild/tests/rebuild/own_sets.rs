@@ -56,6 +56,7 @@ fn an_edge_given_a_radius_of_its_own_off_the_edges_of_the_fillet_is_refused_in_w
     let first = lines.first().cloned().expect("the block has edges");
     let second = lines.get(1).cloned().expect("the block has two edges");
     let spec = FilletFeature {
+        legs: qymcad_doc::FilletLegs::Equal,
         counted_from: Vec::new(),
         edge_spans: Vec::new(),
         partial: qymcad_doc::FilletPartial::Whole,
@@ -105,6 +106,7 @@ fn span_state(span: SpanShares, own: usize) -> String {
         })
         .collect();
     let spec = FilletFeature {
+        legs: qymcad_doc::FilletLegs::Equal,
         counted_from: Vec::new(),
         edge_spans,
         partial: qymcad_doc::FilletPartial::Span { start: Value::literal(start), end: Value::literal(end) },
@@ -196,6 +198,7 @@ fn point_counted(share: f64, count: Count) -> f64 {
         }
     };
     let spec = FilletFeature {
+        legs: qymcad_doc::FilletLegs::Equal,
         counted_from,
         edge_spans: Vec::new(),
         partial: qymcad_doc::FilletPartial::Whole,
@@ -278,6 +281,7 @@ fn span_middle(asked: SpanAsked) -> qymcad_math::Point3 {
         Given::Own => vec![qymcad_doc::EdgeOwnSpan { edge, start: Value::literal(start), end: Value::literal(end) }],
     };
     let spec = FilletFeature {
+        legs: qymcad_doc::FilletLegs::Equal,
         counted_from,
         edge_spans,
         partial,
@@ -334,6 +338,7 @@ fn law_over(partial: qymcad_doc::FilletPartial, laws: Laws) -> LawTaken {
     let ends = body.edge_vertices(first.name).expect("the first edge runs between two vertices");
     let edge = TopoRef::one(bench.pick(block, first.name));
     let spec = FilletFeature {
+        legs: qymcad_doc::FilletLegs::Equal,
         counted_from: Vec::new(),
         edge_spans: Vec::new(),
         partial,

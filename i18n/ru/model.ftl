@@ -409,6 +409,7 @@ rebuild-what-reference = Ссылка
 rebuild-what-sketch-face = Грань эскиза
 rebuild-what-fillet-edges = Рёбра скругления
 rebuild-what-fillet-vertex = Вершина скругления
+rebuild-what-fillet-face = Опорная грань скругления
 rebuild-what-chamfer-edges = Рёбра фаски
 rebuild-what-chamfer-face = Опорная грань фаски
 rebuild-what-shell-faces = Грани оболочки
@@ -450,6 +451,7 @@ rebuild-datum-not-placed = Датум, который читает эта опе
 rebuild-part-not-placed = Деталь, с которой проецируется ребро ({ $part }), не стоит в этой сборке: { $why }
 rebuild-edge-not-round = Ребро не окружность. Укажите круглое ребро.
 rebuild-chord-at-vertices = Скругление по хорде не принимает радиусы в вершинах. Скруглите по радиусу или уберите радиусы в вершинах.
+rebuild-legs-with-law = Скругление с двумя катетами кладёт каждый катет одной длины вдоль всех рёбер: радиусы в вершинах, в точках и у рёбер, хорда, полное скругление и часть ребра с ним не сочетаются. Скруглите с равными катетами или уберите их.
 # A fillet refusal: radii of edges with a chord or radii at vertices.
 rebuild-edge-radii-mixed = Скругление, рёбрам которого заданы свои радиусы, не принимает хорду и радиусы в вершинах и точках. Снимите «Радиус у каждого ребра» или скруглите по радиусу и уберите радиусы в вершинах и точках.
 # A refusal of a fillet whose span of each edge ends where it starts or before it.

@@ -21,6 +21,7 @@ fn rounded(bench: &mut Bench) -> Id<Node> {
         .map(|line| line.name)
         .expect("the upright edge at (20, 15)");
     let rounding = bench.feature(FeatureKind::Fillet(FilletFeature {
+        legs: qymcad_doc::FilletLegs::Equal,
         counted_from: Vec::new(),
         edge_spans: Vec::new(),
         partial: qymcad_doc::FilletPartial::Whole,

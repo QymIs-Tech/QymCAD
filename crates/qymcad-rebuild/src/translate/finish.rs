@@ -2,10 +2,11 @@
 //! and remove a face, thicken.
 
 use qymcad_doc::{
-    ChamferFeature, ChamferSize as DocChamferSize, DraftFeature, EdgeReach, EdgeSlot, FaceOfPair, FeatureField,
-    FilletBy, FilletCorner as DocFilletCorner, FilletFeature, FilletSection as DocFilletSection, FilletTransition,
-    HoleFeature, HolePlace, HoleShape, Id, LegOrder, Node, PointSlot, Pull, PushFaceFeature, RefFault, Refusal,
-    RemoveFaceFeature, ShellFeature, ShellSide as DocShellSide, ThickenFeature, ThickenJoin, TopoRef, VertexSlot,
+    ChamferFeature, ChamferReference, ChamferSize as DocChamferSize, DraftFeature, EdgeReach, EdgeSlot, FaceOfPair,
+    FeatureField, FilletBy, FilletCorner as DocFilletCorner, FilletFeature, FilletLegs,
+    FilletSection as DocFilletSection, FilletTransition, HoleFeature, HolePlace, HoleShape, Id, LegOrder, Node,
+    PointSlot, Pull, PushFaceFeature, RefFault, Refusal, RemoveFaceFeature, ShellFeature, ShellSide as DocShellSide,
+    ThickenFeature, ThickenJoin, TopoRef, VertexSlot,
 };
 use qymcad_kernel_port::{
     BlendOverflow, ChamferAsk, ChamferSize, DraftAsk, EdgeChamfer, EdgeChoice, EdgeRadius, EdgeSpan, FilletAsk,
@@ -52,7 +53,7 @@ pub(super) fn fillet(ctx: &Ctx<'_>, node: Id<Node>, f: &FilletFeature) -> Result
     let body = BodyKey::from(f.source);
     let resolved = ctx.resolve(&f.edges, body, what(key!("rebuild-what-fillet-edges")))?;
     let mut found = carried(&resolved);
-    let radius = radius_of(ctx, Rounded { node, body, fillet: f, edges: &resolved.names }, &mut found)?;
+    let laid = legs_of(ctx, Rounded { node, body, fillet: f, edges: &resolved.names }, &mut found)?;
     let roles = blend_roles(&f.edges, &resolved);
     let ends = super::counted::TurnedOn { body, fillet: f, edges: &resolved.names };
     let work = Work::Fillet(super::counted::turned(ctx, ends, &mut found).laid(FilletAsk {
@@ -60,11 +61,11 @@ pub(super) fn fillet(ctx: &Ctx<'_>, node: Id<Node>, f: &FilletFeature) -> Result
         partial: partial_of(ctx, node, f)?,
         overflow: overflow_of(f.overflow),
         edges: EdgeChoice::Named { edges: resolved.names.clone() },
-        radius,
+        radius: laid.radius,
         chain: reach_of(f.reach),
         corner: corner_of(ctx, node, &f.corner)?,
         section: section_of(ctx, node, &f.section)?,
-        turned: Vec::new(),
+        turned: laid.turned,
     }));
     Ok(Asked::on(Some(ctx.held(body)?), work).named(roles).found(found).lost_edges(&resolved))
 }
@@ -77,6 +78,41 @@ struct Rounded<'a> {
     fillet: &'a FilletFeature,
     /// The names of the edges it rounds.
     edges: &'a [NameId],
+}
+
+/// The radius of a fillet as the kernel is asked, and the edges whose first leg lies on the other face of their pair.
+struct Legs {
+    radius: FilletRadius,
+    turned: Vec<NameId>,
+}
+
+/// THE LEGS OF A FILLET of the document as the kernel is asked: equal - its radius as [`radius_of`] reads it - or two,
+/// the first at the radius on the reference face of each edge and the second on the other, the reference and the
+/// edges turned read by the same doors a chamfer of two distances reads them by. Two legs keep one size each along
+/// every edge and round it whole: a law of the radius or a span beside them is refused.
+fn legs_of(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<Legs, Refusal> {
+    let Rounded { node, body, fillet: f, edges } = on;
+    let FilletLegs::Two { second: _, reference } = &f.legs else {
+        return Ok(Legs { radius: radius_of(ctx, on, found)?, turned: Vec::new() });
+    };
+    let law = !f.edge_radii.is_empty() || !f.at_vertices.is_empty() || !f.along.is_empty();
+    let span = !matches!(f.partial, qymcad_doc::FilletPartial::Whole) || !f.edge_spans.is_empty();
+    if law || span || f.by != FilletBy::Radius {
+        return Err(RebuildRefusal::LegsWithLaw.of_node(node));
+    }
+    let referenced = reference_read(ctx, body, reference, key!("rebuild-what-fillet-face"), found)?;
+    let first = ctx.length(node, FeatureField::Radius)?;
+    let second = ctx.length(node, FeatureField::FilletSecond)?;
+    let radius = FilletRadius::TwoLegs { first, second, from: referenced.from };
+    let turning = Turning {
+        node,
+        body,
+        reference,
+        edges,
+        chosen_face: referenced.chosen,
+        what: key!("rebuild-what-fillet-edges"),
+    };
+    Ok(Legs { radius, turned: turned_edges(ctx, &turning, found)? })
 }
 
 /// The radius of a fillet of the document as the kernel is asked: one radius or a chord across its edges, radii at
@@ -326,25 +362,8 @@ pub(super) fn chamfer(ctx: &Ctx<'_>, node: Id<Node>, f: &ChamferFeature) -> Resu
     let body = BodyKey::from(f.source);
     let resolved = ctx.resolve(&f.edges, body, what(key!("rebuild-what-chamfer-edges")))?;
     let mut found = carried(&resolved);
-    let mut chosen_face = None;
-    let from = match &f.reference.face {
-        Some(face) => {
-            let one = ctx.resolve_one(face, body, what(key!("rebuild-what-chamfer-face")))?;
-            found.extend(carried(&one.resolved));
-            chosen_face = Some(one.name);
-            ReferenceFace::Face { face: one.name }
-        }
-        None => match f.reference.order {
-            LegOrder::Axes => match f.reference.otherwise {
-                FaceOfPair::First => ReferenceFace::FirstSide,
-                FaceOfPair::Second => ReferenceFace::SecondSide,
-            },
-            LegOrder::Walk => match f.reference.otherwise {
-                FaceOfPair::First => ReferenceFace::FirstByWalk,
-                FaceOfPair::Second => ReferenceFace::SecondByWalk,
-            },
-        },
-    };
+    let referenced = reference_read(ctx, body, &f.reference, key!("rebuild-what-chamfer-face"), &mut found)?;
+    let from = referenced.from;
     let size = bevel_size(ctx, node, Bevelled { size: &f.size, keys: SizeKeys::OF_CHAMFER, from })?;
     // the sets of edges given a size of their own, an edge in two refused
     let of = OwnSetsOf {
@@ -366,7 +385,14 @@ pub(super) fn chamfer(ctx: &Ctx<'_>, node: Id<Node>, f: &ChamferFeature) -> Resu
             Ok(EdgeChamfer { edges: set.edges, size: bevel_size(ctx, node, Bevelled { size: &own.size, keys, from })? })
         })
         .collect::<Result<Vec<_>, Refusal>>()?;
-    let turning = Turning { node, body, f, edges: &resolved.names, chosen_face };
+    let turning = Turning {
+        node,
+        body,
+        reference: &f.reference,
+        edges: &resolved.names,
+        chosen_face: referenced.chosen,
+        what: key!("rebuild-what-chamfer-edges"),
+    };
     let turned = turned_edges(ctx, &turning, &mut found)?;
     let roles = blend_roles(&f.edges, &resolved);
     let work = Work::Chamfer(ChamferAsk {
@@ -381,33 +407,68 @@ pub(super) fn chamfer(ctx: &Ctx<'_>, node: Id<Node>, f: &ChamferFeature) -> Resu
     Ok(Asked::on(Some(ctx.held(body)?), work).named(roles).found(found).lost_edges(&resolved))
 }
 
-/// What the turned edges of a chamfer are read from: its node, body and record, the edges it bevels, and the face
-/// chosen by hand.
+/// The face a blend of two legs measures its first leg from, as the kernel is asked, and the face chosen by hand.
+struct Referenced {
+    from: ReferenceFace,
+    chosen: Option<NameId>,
+}
+
+/// THE REFERENCE OF A BLEND OF TWO LEGS read on `body` - a chamfer of two distances or of a distance and an angle, a
+/// fillet of two legs: the face chosen by hand - said `face_is` when it is gone - carried into `found`, or the side of each edge's pair its order and
+/// `otherwise` name.
+fn reference_read(
+    ctx: &Ctx<'_>,
+    body: BodyKey,
+    reference: &ChamferReference,
+    face_is: qymcad_phrase::Key,
+    found: &mut Vec<Found>,
+) -> Result<Referenced, Refusal> {
+    if let Some(face) = &reference.face {
+        let one = ctx.resolve_one(face, body, what(face_is))?;
+        found.extend(carried(&one.resolved));
+        return Ok(Referenced { from: ReferenceFace::Face { face: one.name }, chosen: Some(one.name) });
+    }
+    let from = match reference.order {
+        LegOrder::Axes => match reference.otherwise {
+            FaceOfPair::First => ReferenceFace::FirstSide,
+            FaceOfPair::Second => ReferenceFace::SecondSide,
+        },
+        LegOrder::Walk => match reference.otherwise {
+            FaceOfPair::First => ReferenceFace::FirstByWalk,
+            FaceOfPair::Second => ReferenceFace::SecondByWalk,
+        },
+    };
+    Ok(Referenced { from, chosen: None })
+}
+
+/// What the turned edges of a blend of two legs are read from: its node, body and reference, the edges it works, the
+/// face chosen by hand, and the words of what its edges are.
 #[derive(Clone, Copy)]
 struct Turning<'a> {
     node: Id<Node>,
     body: BodyKey,
-    f: &'a ChamferFeature,
+    reference: &'a ChamferReference,
     edges: &'a [NameId],
     chosen_face: Option<NameId>,
+    what: qymcad_phrase::Key,
 }
 
-/// THE EDGES OF A CHAMFER WHOSE FIRST LEG LIES ON THE OTHER FACE of their pair than the kernel's side names: with a
-/// face chosen by hand the kernel measures the edges on it from it and every other edge from its first side by the
-/// axes, so `otherwise` second turns each edge not on the face; and every edge the person flipped is turned on top of
-/// that - an edge turned by both lies as the rule gives it. An edge flipped twice by the person is refused.
+/// THE EDGES OF A BLEND OF TWO LEGS WHOSE FIRST LEG LIES ON THE OTHER FACE of their pair than the kernel's side names:
+/// with a face chosen by hand the kernel measures the edges on it from it and every other edge from its first side by
+/// the axes, so `otherwise` second turns each edge not on the face; and every edge the person flipped is turned on top
+/// of that - an edge turned by both lies as the rule gives it. An edge flipped twice by the person is refused.
 fn turned_edges(ctx: &Ctx<'_>, on: &Turning<'_>, found: &mut Vec<Found>) -> Result<Vec<NameId>, Refusal> {
-    let Turning { node, body, f, edges, chosen_face } = *on;
+    let Turning { node, body, reference, edges, chosen_face, what } = *on;
     let on_face = |edge: NameId, face: NameId| ctx.names.edge_name(edge).is_some_and(|n| n.faces.holds(face));
-    let mut turned: Vec<NameId> = match (chosen_face, f.reference.otherwise) {
+    let mut turned: Vec<NameId> = match (chosen_face, reference.otherwise) {
         (Some(face), FaceOfPair::Second) => edges.iter().copied().filter(|e| !on_face(*e, face)).collect(),
         (Some(_) | None, FaceOfPair::First) | (None, FaceOfPair::Second) => Vec::new(),
     };
     let of = OwnSetsOf {
         node,
         body,
-        picks: f.reference.turned.iter().collect(),
-        what: key!("rebuild-what-chamfer-edges"),
+        picks: reference.turned.iter().collect(),
+        what,
         twice: RebuildRefusal::EdgeTurnedTwice,
         among: None,
     };

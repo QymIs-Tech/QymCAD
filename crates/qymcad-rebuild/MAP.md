@@ -318,11 +318,12 @@ The bodies of the timeline as the document states them, before anything is built
 - `struct KindBodies` - What a kind of node does with bodies, read from its record alone.
 - `enum OnPartBody` - Whether a node reads geometry of the body of its part without naming the body.
 - `fn combine_target(combine: Combine) -> Option<Target>` - The target of a combine, when the tool meets a body.
+- `fn boolean_consumes(view: DocView<'_>, f: &BodyBooleanFeature, part: Id<ComponentRec>) -> Vec<BodyRef>` - WHAT A BOOLEAN OF TWO BODIES IN `part` CONSUMES: each of its bodies made in that part.
 - `enum CopiesStand` - How the copies of a mirror or a pattern of a body stand.
 - `fn copied_consumes(source: BodyRef, stand: CopiesStand, features: &[Id<Node>]) -> Vec<BodyRef>` - WHAT A MIRROR OR A PATTERN OF A BODY CONSUMES: `source`, the body it copies, unless its copies of the whole body stand apart as new bodies beside it - an image made a new body, copies made new bodies - which leave that body standing.
 - `fn mirror_stand(keeps: qymcad_doc::MirrorKeeps) -> CopiesStand` - How the image of a mirror stands, as its record keeps it.
 - `fn array_stand(keeps: qymcad_doc::ArrayKeeps) -> CopiesStand` - How the copies of a pattern stand, as its record keeps them.
-- `fn kind_bodies(view: DocView<'_>, kind: &FeatureKind) -> KindBodies` - What `kind` does with bodies: THE consumed rule.
+- `fn kind_bodies(view: DocView<'_>, kind: &FeatureKind, part: Id<ComponentRec>) -> KindBodies` - What `kind` does with bodies: THE consumed rule.
 - `fn makes_sheet(kind: &FeatureKind) -> bool` - Whether a kind of node makes a sheet: faces copied out or moved off, a patch, a loft as a surface, a sheet trimmed.
 - `pub(crate) fn pass_through(link: &Link) -> Option<BodyKey>` - The source body a switched-off node passes through: its first consumed body.
 - `impl Chain`
@@ -1138,6 +1139,8 @@ The translators of the nodes that change a body in place: fillet, chamfer, shell
 - `fn blend_roles(edges: &TopoRef, resolved: &Resolved) -> RoleSources` - The picks of a blend for its role recipe: each live edge with its place in the pick, from 1 as the port says and as the released program counted it (a surface of the first edge picked is `Blend` of place 1 in a document it saved), and how it was found this time.
 - `pub(super) fn fillet(ctx: &Ctx<'_>, node: Id<Node>, f: &FilletFeature) -> Result<Asked, Refusal>` - A fillet: the edges rounded at one radius, a radius per edge, or a radius varying along them.
 - `struct Rounded` - The fillet of the document a radius is read for: its node, the body it rounds and its record.
+- `struct Legs` - The radius of a fillet as the kernel is asked, and the edges whose first leg lies on the other face of their pair.
+- `fn legs_of(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<Legs, Refusal>` - THE LEGS OF A FILLET of the document as the kernel is asked: equal - its radius as [`radius_of`] reads it - or two, the first at the radius on the reference face of each edge and the second on the other, the reference and the edges turned read by the same doors a chamfer of two distances reads them by.
 - `fn radius_of(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<FilletRadius, Refusal>` - The radius of a fillet of the document as the kernel is asked: one radius or a chord across its edges, radii at vertices and at points along the edges, or a radius of its own for each edge given one; the vertices and edges read carried into `found`.
 - `fn own_radii(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<Vec<EdgeRadius>, Refusal>` - The edges of a fillet given radii of their own, as sets of names and their radii; an edge named twice refused.
 - `fn own_spans(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<Vec<EdgeSpan>, Refusal>` - The edges of a partial fillet given a span of their own, each set with its shares; none where the fillet rounds whole edges.
@@ -1153,8 +1156,10 @@ The translators of the nodes that change a body in place: fillet, chamfer, shell
 - `pub(crate) fn reach_of(reach: EdgeReach) -> qymcad_kernel_port::ChainReach` - How far along tangent edges a blend of the document reaches, as the kernel is asked.
 - `fn bevel_corner_of(ctx: &Ctx<'_>, node: Id<Node>, corner: &qymcad_doc::ChamferCorner) -> Result<qymcad_kernel_port::ChamferCorner, Refusal>` - How the bevels of a chamfer of the document meet at a corner, as the kernel is asked: the setback of a blended corner read as the node's distance.
 - `pub(super) fn chamfer(ctx: &Ctx<'_>, node: Id<Node>, f: &ChamferFeature) -> Result<Asked, Refusal>` - A chamfer: the edges bevelled by equal legs, two legs or a leg and an angle, each set of edges given a size of its own at that size.
-- `struct Turning` - What the turned edges of a chamfer are read from: its node, body and record, the edges it bevels, and the face chosen by hand.
-- `fn turned_edges(ctx: &Ctx<'_>, on: &Turning<'_>, found: &mut Vec<Found>) -> Result<Vec<NameId>, Refusal>` - THE EDGES OF A CHAMFER WHOSE FIRST LEG LIES ON THE OTHER FACE of their pair than the kernel's side names: with a face chosen by hand the kernel measures the edges on it from it and every other edge from its first side by the axes, so `otherwise` second turns each edge not on the face; and every edge the person flipped is turned on top of that - an edge turned by both lies as the rule gives it.
+- `struct Referenced` - The face a blend of two legs measures its first leg from, as the kernel is asked, and the face chosen by hand.
+- `fn reference_read(ctx: &Ctx<'_>, body: BodyKey, reference: &ChamferReference, face_is: qymcad_phrase::Key, found: &mut Vec<Found>) -> Result<Referenced, Refusal>` - THE REFERENCE OF A BLEND OF TWO LEGS read on `body` - a chamfer of two distances or of a distance and an angle, a fillet of two legs: the face chosen by hand - said `face_is` when it is gone - carried into `found`, or the side of each edge's pair its order and `otherwise` name.
+- `struct Turning` - What the turned edges of a blend of two legs are read from: its node, body and reference, the edges it works, the face chosen by hand, and the words of what its edges are.
+- `fn turned_edges(ctx: &Ctx<'_>, on: &Turning<'_>, found: &mut Vec<Found>) -> Result<Vec<NameId>, Refusal>` - THE EDGES OF A BLEND OF TWO LEGS WHOSE FIRST LEG LIES ON THE OTHER FACE of their pair than the kernel's side names: with a face chosen by hand the kernel measures the edges on it from it and every other edge from its first side by the axes, so `otherwise` second turns each edge not on the face; and every edge the person flipped is turned on top of that - an edge turned by both lies as the rule gives it.
 - `struct SizeKeys` - The keys a chamfer's size is read by: the chamfer's own, or a set's at its place.
 - `impl SizeKeys`
   - `const OF_CHAMFER: SizeKeys` - The keys of the chamfer's own size.

@@ -158,6 +158,7 @@ fn an_edit_in_the_middle_of_a_built_part_adds_no_failure() {
     let plate = bench.extrude(sketch, 14.0);
     let upright = bench.upright_edges(plate);
     let rounded = bench.feature(FeatureKind::Fillet(qymcad_doc::FilletFeature {
+        legs: qymcad_doc::FilletLegs::Equal,
         counted_from: Vec::new(),
         edge_spans: Vec::new(),
         partial: qymcad_doc::FilletPartial::Whole,

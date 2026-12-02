@@ -35,6 +35,7 @@ fn every_edge(bench: &mut Bench, node: Id<qymcad_doc::Node>, radius: Length) -> 
     let edges: Vec<_> = bench.body(node).lines.iter().map(|l| l.name).collect();
     let picks = edges.into_iter().map(|edge| bench.pick(node, edge)).collect();
     bench.feature(FeatureKind::Fillet(FilletFeature {
+        legs: qymcad_doc::FilletLegs::Equal,
         counted_from: Vec::new(),
         edge_spans: Vec::new(),
         partial: qymcad_doc::FilletPartial::Whole,
@@ -62,6 +63,7 @@ fn fillet(
 ) -> Id<qymcad_doc::Node> {
     let edge = bench.body(node).lines.first().map(|l| l.name).expect("an edge");
     bench.feature(FeatureKind::Fillet(FilletFeature {
+        legs: qymcad_doc::FilletLegs::Equal,
         counted_from: Vec::new(),
         edge_spans: Vec::new(),
         partial: qymcad_doc::FilletPartial::Whole,

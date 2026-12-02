@@ -392,6 +392,7 @@ rebuild-what-reference = Reference
 rebuild-what-sketch-face = Face of the sketch
 rebuild-what-fillet-edges = Fillet edges
 rebuild-what-fillet-vertex = Fillet vertex
+rebuild-what-fillet-face = Fillet reference face
 rebuild-what-chamfer-edges = Chamfer edges
 rebuild-what-chamfer-face = Chamfer reference face
 rebuild-what-shell-faces = Shell faces
@@ -433,6 +434,7 @@ rebuild-datum-not-placed = A datum this operation reads could not be placed ({ $
 rebuild-part-not-placed = The part an edge is projected from ({ $part }) stands nowhere in this assembly: { $why }
 rebuild-edge-not-round = The edge is not a circle. Pick a round edge.
 rebuild-chord-at-vertices = A rounding by a chord takes no radii at vertices. Round by the radius, or remove the radii at vertices.
+rebuild-legs-with-law = A rounding of two legs lays each leg at one size along every edge: it takes no radii at vertices, at points or of edges, no chord, no full round and no span of an edge. Round with equal legs, or remove them.
 # A fillet refusal: radii of edges with a chord or radii at vertices.
 rebuild-edge-radii-mixed = A fillet whose edges have radii of their own takes no chord and no radii at vertices or points. Untick Radius per edge, or round by the radius and remove the radii at vertices and points.
 # A refusal of a fillet whose span of each edge ends where it starts or before it.

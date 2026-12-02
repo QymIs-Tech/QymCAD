@@ -54,6 +54,7 @@ fn rounded(bench: &mut Bench) -> Rounded {
     let plate = bench.box_primitive(Block { size: PLATE, at: Vec3::ZERO, combine: Combine::NewBody });
     let front = top_edge(bench, plate, FRONT);
     let spec = FeatureKind::Fillet(FilletFeature {
+        legs: qymcad_doc::FilletLegs::Equal,
         counted_from: Vec::new(),
         edge_spans: Vec::new(),
         partial: qymcad_doc::FilletPartial::Whole,
@@ -194,6 +195,7 @@ fn what_stands_on_a_red_node_is_red_too() {
     bench.settle();
     let front = top_edge(&bench, chamfer, FRONT);
     let spec = FeatureKind::Fillet(FilletFeature {
+        legs: qymcad_doc::FilletLegs::Equal,
         counted_from: Vec::new(),
         edge_spans: Vec::new(),
         partial: qymcad_doc::FilletPartial::Whole,

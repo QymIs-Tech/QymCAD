@@ -13,6 +13,7 @@ use qymcad_ops::SketchSeat;
 use qymcad_rebuild::NodeOutcome;
 
 use crate::bench::{Bench, Block, Circle, Tolerance, UP, Want};
+use crate::edges::{Ends, edge_between};
 
 /// A flat body is measured exactly: its mesh is its faces.
 const FLAT: Tolerance = Tolerance { share: 1e-6 };
@@ -120,6 +121,7 @@ fn build(bench: &mut Bench, build: &Build) -> Option<f64> {
             let edges = TopoRef::picks(vec![bench.pick(block, line.name)]);
             let source = Bench::body_ref(block);
             let spec = FilletFeature {
+                legs: qymcad_doc::FilletLegs::Equal,
                 counted_from: Vec::new(),
                 edge_spans: Vec::new(),
                 partial: qymcad_doc::FilletPartial::Whole,
@@ -293,6 +295,7 @@ fn a_fillet_by_a_chord_with_a_radius_at_a_vertex_is_refused_in_words() {
         let end = line.points.first().copied().expect("the edge has points");
         let vertex = body.vertices.iter().find(|v| v.at.distance(end) < 1e-9).map(|v| v.name).expect("its vertex");
         let spec = FilletFeature {
+            legs: qymcad_doc::FilletLegs::Equal,
             counted_from: Vec::new(),
             edge_spans: Vec::new(),
             partial: qymcad_doc::FilletPartial::Whole,
@@ -376,6 +379,7 @@ fn an_edge_given_a_radius_of_its_own_takes_it() {
             Vec::new()
         };
         let spec = FilletFeature {
+            legs: qymcad_doc::FilletLegs::Equal,
             counted_from: Vec::new(),
             edge_spans: Vec::new(),
             partial: qymcad_doc::FilletPartial::Whole,
@@ -513,6 +517,7 @@ fn a_point_along_an_edge_of_a_fillet_takes_its_radius_there() {
         };
         let picked = bench.pick(block, rounded);
         let fillet = |along: Vec<qymcad_doc::PointRadius>, radius: f64| FilletFeature {
+            legs: qymcad_doc::FilletLegs::Equal,
             counted_from: Vec::new(),
             edge_spans: Vec::new(),
             partial: qymcad_doc::FilletPartial::Whole,
@@ -559,6 +564,7 @@ fn a_point_along_an_edge_of_a_fillet_takes_its_radius_there() {
 /// of its node built, or none where it is refused.
 fn rounded_by_rule(bench: &mut Bench, on: Id<Node>, query: TopoQuery) -> Option<f64> {
     let node = bench.feature(FeatureKind::Fillet(FilletFeature {
+        legs: qymcad_doc::FilletLegs::Equal,
         counted_from: Vec::new(),
         edge_spans: Vec::new(),
         partial: qymcad_doc::FilletPartial::Whole,
@@ -640,29 +646,6 @@ enum TurnCase {
     FaceAndSecond,
     /// The top front edge turned twice.
     TurnedTwice,
-}
-
-/// The two ends of a drawn line, in either order.
-struct Ends {
-    a: qymcad_math::Point3,
-    b: qymcad_math::Point3,
-}
-
-/// The edge of the block of `node` whose drawn line runs between the two `ends`.
-fn edge_between(bench: &Bench, node: Id<Node>, ends: &Ends) -> qymcad_doc::Picked {
-    let Ends { a, b } = *ends;
-    let near = |p: &qymcad_math::Point3, q: qymcad_math::Point3| p.distance(q) < 1e-6;
-    let line = bench
-        .body(node)
-        .lines
-        .iter()
-        .find(|l| match (l.points.first(), l.points.last()) {
-            (Some(first), Some(last)) => (near(first, a) && near(last, b)) || (near(first, b) && near(last, a)),
-            _ => false,
-        })
-        .map(|l| l.name)
-        .expect("the edge of the block");
-    bench.pick(node, line)
 }
 
 /// The normals of the bevels of a chamfer of two legs 1 and 3 told its sides by `case`, or the words of its refusal.

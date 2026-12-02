@@ -153,6 +153,9 @@ macro_rules! walks {
             f: &mut dyn FnMut(FeatureField, & $($lt)? $($m)? Value),
         ) {
             f(FeatureField::Radius, & $($m)? fillet.radius);
+            if let crate::FilletLegs::Two { second, .. } = & $($m)? fillet.legs {
+                f(FeatureField::FilletSecond, second);
+            }
             for (index, vertex) in (0_u32..).zip(& $($m)? fillet.at_vertices) {
                 f(FeatureField::VertexRadius(VertexSlot { index }), & $($m)? vertex.radius);
             }
