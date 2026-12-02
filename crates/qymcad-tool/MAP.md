@@ -394,6 +394,8 @@ THE MOVE GIZMO: three arrows and three rings at a frame, one per number of a mov
 - `pub struct MoveGizmo` - The six numbers of a move, with their fields and handles, in the order of the box: the shifts, then the turns.
 - `impl MoveGizmo`
   - `pub fn new() -> Result<MoveGizmo, CodeError>` - The gizmo's numbers with their keys.
+  - `pub fn in_plane() -> Result<MoveGizmo, CodeError>` - THE GIZMO OF A MOVE WITHIN A PLANE: the shifts along the frame's X and Y and the turn about its Z, the plane's normal - what moves a sketch on its plane and never off it.
+  - `fn of(chosen: impl IntoIterator<Item = PlacementField>) -> Result<MoveGizmo, CodeError>` - The gizmo of `numbers`, each with the keys of its code.
   - `pub fn numbers(&self) -> &[GizmoNumber]` - Every number, in the order of the box.
   - `pub fn field(&self, number: PlacementField) -> Option<&FieldKey>` - The field of one number.
   - `pub fn fields(&self, moves: &GizmoMoves) -> Vec<FieldSpec>` - The fields of the numbers, each typed at its handle and starting at zero.
@@ -676,6 +678,8 @@ A REQUEST TO TAKE A TOOL: the tool, its preset, how it starts and where the pers
   - `pub fn fresh(tool: ToolId, preset: Option<Preset>, origin: Origin) -> TakeRequest` - The tool taken fresh, with what was selected before, its modes and switches as `preset` sets them.
 - `pub enum StartKind` - How a tool is taken.
 - `pub enum Origin` - Where a person took a tool or ran a command.
+- `impl Origin`
+  - `pub fn taken_by_click(&self) -> bool` - Whether a click on a thing of the view with nothing in hand took the tool ([`crate::BodyGrab`]): such a tool - the gizmo - stands on the selection, and the view treats the person as having nothing in hand.
 
 ## `qymcad_tool::host::step::click`
 
@@ -769,7 +773,7 @@ The table of the tools the registry holds, by id: the one job owned here is that
 
 Taking a tool and putting it down: the one door each, whatever the origin (a button, a key, the search, a menu, a
 
-- `fn owed_at_box(keyboard: crate::BoxKeyboard) -> super::KeyboardOwed` - Whether the box of a tool owes the keyboard to its first field once, as `keyboard` says.
+- `fn owed_at_box(keyboard: crate::BoxKeyboard, origin: &Origin) -> super::KeyboardOwed` - Whether the box of a tool owes the keyboard to its first field once, as `keyboard` says.
 - `pub(super) fn take(host: &mut ToolHost, request: TakeRequest, view: &HostView<'_>) -> TakeAnswer` - Takes a tool.
 - `fn kept(spec: &ToolSpec, settings: &ToolSettings) -> Option<Remembered>` - What a tool kept from its last use: every tool its choices of the bar (a rectangle from its centre stays from its centre at the next take, as the released tools kept the way chosen); a tool that remembers its fields its switches and the values of its kept fields too.
 - `pub(super) fn settings_of(spec: &ToolSpec, settings: &ToolSettings) -> Vec<SettingNumber>` - The numbers of the settings the defaults of the tool's fields read.
@@ -1274,6 +1278,7 @@ The state of a tool in hand: what its modes and switches are set to, what its sl
   - `pub fn input(&self, field: &FieldKey) -> Option<&ValueInput>` - The value a field reads as, when its text reads as one.
   - `pub fn untouched(&self, field: &FieldKey) -> bool` - Whether the field holds no more than a default: nothing, the spec's default or one the tool derived - what a derived default replaces ([`crate::usual::put_derived_defaults`]), so a value it holds is not one the person gave.
   - `pub fn given(&self, field: &FieldKey) -> Option<&ValueInput>` - The value the person gave the field - typed, dragged, reopened or kept from the tool's last use; `None` for a field that holds a default only ([`ToolState::untouched`]).
+  - `pub fn has_input(&self) -> bool` - Whether the person typed or dragged a value into any field in this take: a change that waits for Enter, which a click elsewhere must not throw away.
   - `pub fn words(&self, field: &FieldKey) -> Option<&str>` - The text of a field of words, when it holds some.
   - `pub fn remembered(&self, tool: &ToolId, kept: &[FieldKey]) -> Remembered` - The modes, switches and fields a tool keeps for its next take.
 - `pub enum SlotValue` - One value of a slot: a thing of the document, a plane or an axis (which need not be records), or a point.

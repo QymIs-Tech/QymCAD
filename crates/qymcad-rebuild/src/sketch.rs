@@ -323,11 +323,16 @@ pub(crate) fn sketch_frame(ctx: &Ctx<'_>, sketch: &SketchRec, seat: Option<&Fore
     Ok(Placed { frame: shifted(plane, sketch.frame.shift), found })
 }
 
-/// The frame of a sketch on `plane` - its origin the foot of the part's origin - with its origin moved as `shift` says.
+/// The frame of a sketch on `plane` - its origin the foot of the part's origin - with its origin moved and its axes
+/// turned about the normal there as `shift` says.
 pub(crate) fn shifted(plane: Frame3, shift: FrameShift) -> Frame3 {
     match shift {
         FrameShift::Projected => plane,
         FrameShift::Shifted(by) => Frame3 { origin: plane.lift(by), ..plane },
+        FrameShift::Turned { at, turn } => {
+            let about = qymcad_math::Rotation3::about(plane.normal(), turn);
+            Frame3 { origin: plane.lift(at), x: about.apply_unit(plane.x), y: about.apply_unit(plane.y) }
+        }
     }
 }
 

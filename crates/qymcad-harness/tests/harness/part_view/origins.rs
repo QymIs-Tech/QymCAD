@@ -31,7 +31,7 @@ fn a_sketch_laid_by_a_corner_of_a_face_has_its_origin_there() {
             faults.push(format!("the top clicked at {at:?}: \"{bound}\" said {said}"));
         }
         let got = match shift {
-            Some(qymcad_doc::FrameShift::Shifted(by)) => Some(by),
+            Some(qymcad_doc::FrameShift::Shifted(by) | qymcad_doc::FrameShift::Turned { at: by, .. }) => Some(by),
             Some(qymcad_doc::FrameShift::Projected) | None => None,
         };
         let same = match (got, want) {
@@ -86,7 +86,7 @@ fn a_sketch_laid_on_a_plane_by_a_vertex_of_a_body_has_its_origin_there() {
             faults.push(format!("XY clicked at {at:?}: \"{bound}\" said {said}"));
         }
         let got = match shift {
-            Some(qymcad_doc::FrameShift::Shifted(by)) => Some(by),
+            Some(qymcad_doc::FrameShift::Shifted(by) | qymcad_doc::FrameShift::Turned { at: by, .. }) => Some(by),
             Some(qymcad_doc::FrameShift::Projected) | None => None,
         };
         let same = match (got, &want) {

@@ -12,9 +12,9 @@ The tree on the left is the document. Everything is in it: parts and subassembli
 - **Open an operation for editing** — a double-click on its timeline row: the same tool opens with the same fields,
   **Enter** applies the edit, **Esc** leaves things as they were.
 - **Hide** — the tick box of a row: the body or the sketch goes out without being deleted.
-- **Right button** on an operation: **Rename**, **Edit**, **Up** / **Down**, **Suppress** (the operation is skipped,
-  the timeline goes on from the body as it was before it), **Roll back to here**, **Delete**. On a sketch also
-  **Move** it to another plane, **Copy**, **Cut** and export to SVG or DXF.
+- **Right button** on an operation: **Rename**, **Edit**, **Up** / **Down**, **Suppress** (the operation is skipped, the
+  timeline goes on from the body as it was before it), **Roll back to here**, **Delete**. On a sketch also **Place** it
+  on another plane, **Move** it along its own plane (arrows and a ring), **Copy**, **Cut** and export to SVG or DXF.
 - **Copy an operation**: select its row, **Ctrl+C**, then **Ctrl+V** — its tool opens with the same values, a click
   places the copy, **Enter** applies it.
 

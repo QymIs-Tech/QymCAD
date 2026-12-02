@@ -286,3 +286,33 @@ fn a_store_made_of_records_keeps_each_under_its_own_id() {
     assert_eq!(ids, vec![5, 7, 9]);
     assert_eq!(own, ids);
 }
+
+/// One place of a sketch in its plane and the shift that says it.
+struct InPlane {
+    at: Point2,
+    degrees: f64,
+    plainest: FrameShift,
+}
+
+/// THE PLACE OF A SKETCH IN ITS PLANE IS SAID BY THE PLAINEST SHIFT: none at the plane's own origin unturned, a shift
+/// alone unturned, a shift and a turn turned - and a shift said gives back where it stands and how it is turned.
+#[test]
+fn the_place_of_a_sketch_in_its_plane_is_said_by_the_plainest_shift() {
+    let at = Point2 { x: 3.0, y: -2.0 };
+    let turn = Angle::degrees(30.0);
+    let rows = [
+        InPlane { at: Point2::ORIGIN, degrees: 0.0, plainest: FrameShift::Projected },
+        InPlane { at, degrees: 0.0, plainest: FrameShift::Shifted(at) },
+        InPlane { at, degrees: 30.0, plainest: FrameShift::Turned { at, turn } },
+        InPlane { at: Point2::ORIGIN, degrees: 30.0, plainest: FrameShift::Turned { at: Point2::ORIGIN, turn } },
+    ];
+    let mut wrong = Vec::new();
+    for row in rows {
+        let said = FrameShift::of(row.at, Angle::degrees(row.degrees));
+        let back = (said.at().distance(row.at) < 1e-12) && (said.turn().to_degrees() - row.degrees).abs() < 1e-12;
+        if said != row.plainest || !back {
+            wrong.push(format!("{:?} turned {}: {said:?}", row.at, row.degrees));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

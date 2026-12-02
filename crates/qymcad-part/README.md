@@ -14,7 +14,7 @@ by; design in context, the neighbouring parts shown as ghosts and a sketch laid 
 settings (the length a fresh extrusion starts with, which the extrusion's field reads; a sketch hidden after its first
 operation; how a tool waiting for a face sees through the near faces) and its help section. The tools stand in three
 groups, one module each: `profile` (a new sketch on a base plane, a datum plane or a planar face, and a sketch moved
-onto another plane from the menu of its row; extrude and cut,
+onto another plane, or along its own plane by two arrows and a ring, from the menu of its row; extrude and cut,
 revolve and sweep of regions of a sketch, the extrusion and the sweep also of flat faces of bodies clicked in the view,
 with the picker of regions on the flat sheet; loft through sections; the six
 primitives box, cylinder, sphere, cone, torus and prism; the datum plane, axis and point with their handles and the

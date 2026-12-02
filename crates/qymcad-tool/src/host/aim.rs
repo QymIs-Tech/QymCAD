@@ -48,6 +48,11 @@ impl ToolHost {
     #[must_use]
     pub fn wants(&self) -> Option<Wants> {
         let held = self.held.as_ref()?;
+        // the gizmo a click took stands on the selection: the picker finds what a click with nothing in hand finds, a
+        // face a face, so the next click selects it as it would
+        if held.origin.taken_by_click() {
+            return None;
+        }
         let shown: Vec<&crate::SlotSpec> =
             held.tool.spec().slots.iter().filter(|slot| slot.takes_clicks(&held.state)).collect();
         let mut wants = match self.aim() {

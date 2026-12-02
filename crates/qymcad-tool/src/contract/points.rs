@@ -462,7 +462,11 @@ fn step_gaps(contract: &ToolContract, facts: Facts<'_>) -> Vec<ContractGap> {
     // tool, by what its spec declares - not every tool that reopens its node
     let opens_held =
         facts.may_make_nothing() && facts.reopens() && contract.node.is_some() && contract.node == facts.node();
-    let reopened_only = (matches!(contract.taken, TakenBy::Reopen(_)) || opens_held)
+    // a tool that reopens nothing and declares it may make nothing - a move of a sketch on its plane, its ordinary use
+    // the sketch picked and no number given - moves nothing in its ordinary use; each number typed is a case of its own,
+    // and it holds one at least
+    let moves_nothing_plainly = facts.may_make_nothing() && !facts.reopens() && !contract.typical.is_empty();
+    let reopened_only = (matches!(contract.taken, TakenBy::Reopen(_)) || opens_held || moves_nothing_plainly)
         && contract.result == Outcome::Unchanged
         && contract.undo.is_none()
         && contract.undo_steps == 0;

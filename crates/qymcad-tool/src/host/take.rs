@@ -18,8 +18,13 @@ use crate::{
     Remembered, SettingNumber, ToolSpec, ToolStart, ViewRequest, usual,
 };
 
-/// Whether the box of a tool owes the keyboard to its first field once, as `keyboard` says.
-fn owed_at_box(keyboard: crate::BoxKeyboard) -> super::KeyboardOwed {
+/// Whether the box of a tool owes the keyboard to its first field once, as `keyboard` says. A tool a press of the view
+/// took (`origin`) stands on the selection and leaves the keyboard where it was: what is typed next - Ctrl+V, the key
+/// of a command - is the window's, as with nothing in hand.
+fn owed_at_box(keyboard: crate::BoxKeyboard, origin: &Origin) -> super::KeyboardOwed {
+    if matches!(origin, Origin::Grab(_)) {
+        return super::KeyboardOwed::Paid;
+    }
     match keyboard {
         crate::BoxKeyboard::FirstFieldOnce => super::KeyboardOwed::Owed,
         crate::BoxKeyboard::Stays | crate::BoxKeyboard::FirstField => super::KeyboardOwed::Paid,
@@ -38,9 +43,10 @@ pub(super) fn take(host: &mut ToolHost, request: TakeRequest, view: &HostView<'_
         return TakeAnswer { effects, refused: Some(refusal) };
     };
     let spec = tool.spec();
-    // a second view of its kind taken replaces the one left on, which stands no longer
-    if spec.product == crate::ProductKind::View {
-        host.standing = None;
+    // a second view of its kind taken replaces the one left on, which stands no longer: its cut is taken off the view,
+    // so a section of another tool left on does not stay drawn under the new one
+    if spec.product == crate::ProductKind::View && host.standing.take().is_some() {
+        effects.push(HostEffect::View(ViewRequest::Restore));
     }
     let mut told = Vec::new();
     let fresh = |picks, left, places| ToolStart {
@@ -89,7 +95,7 @@ pub(super) fn take(host: &mut ToolHost, request: TakeRequest, view: &HostView<'_
     let drops_selection = matches!(spec.flow, Flow::Drawing(_))
         && matches!(request.start, StartKind::Fresh)
         && !view.selection.is_empty();
-    let first_field = owed_at_box(tool.keyboard_at_box());
+    let first_field = owed_at_box(tool.keyboard_at_box(), &request.origin);
     host.held = Some(HeldTool {
         tool,
         preset: request.preset,

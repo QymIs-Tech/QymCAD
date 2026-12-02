@@ -61,6 +61,16 @@ pub(crate) struct ViewPanel {
     open_borders: super::open_borders::OpenBorders,
 }
 
+/// A click as the path of nothing in hand reads it: what it landed on, the click, the pick made of it, the change of the
+/// selection it asks and that change as an ask.
+struct EmptyHand<'c> {
+    hit: Hit,
+    click: &'c ClickAt,
+    pick: &'c Pick,
+    change: &'c SelectionChange,
+    select: Ask,
+}
+
 impl ViewPanel {
     /// The view drawn by `canvas`; the processor's raster runs on `threads`.
     pub(crate) fn new(canvas: Canvas, threads: ThreadBudget) -> ViewPanel {
@@ -353,6 +363,17 @@ impl Reading<'_> {
         if !in_hand && let Some(plane) = super::plane_face::waiting(self.program) {
             return super::plane_face::clicked(self.program, plane, click.hit);
         }
+        // a click on nothing with the gizmo a click took, nothing typed in it, is a click on nothing with nothing in hand
+        let grabbed_idle = self
+            .program
+            .hand
+            .tools
+            .held()
+            .is_some_and(|tool| tool.state.origin.taken_by_click() && !tool.state.has_input());
+        let in_hand = in_hand && !(click.hit.is_none() && grabbed_idle);
+        let put_down = (click.hit.is_none() && grabbed_idle).then(|| {
+            Ask::Tool(ToolAsk::Request { request: ToolRequest::PutDown, origin: Origin::Grab(GrabBy::Click) })
+        });
         let Some(hit) = click.hit else {
             // A click on nothing with a key that adds (Shift) keeps what is selected: the released sketch cleared its
             // selection on the empty sheet only for a plain click (`sketch_select_click`), and its view of a part added
@@ -362,9 +383,9 @@ impl Reading<'_> {
                 let missed = click.beyond.map_or(ToolEvent::Missed, ToolEvent::MissedBeside);
                 vec![Ask::Tool(ToolAsk::Event(missed))]
             } else if adds {
-                Vec::new()
+                put_down.into_iter().collect()
             } else {
-                vec![Ask::Select(SelectionChange::of(SelectionOp::Clear, Vec::new()))]
+                put_down.into_iter().chain([Ask::Select(SelectionChange::of(SelectionOp::Clear, Vec::new()))]).collect()
             };
         };
         // a handle of the tool clicked, not dragged: the number it drives asked alone
@@ -384,13 +405,23 @@ impl Reading<'_> {
         // A click adding to the selection with a tool in hand that a click on a body took (the gizmo) is a click of the
         // selection, as every click with nothing in hand was in the released program: the gizmo is put down and the
         // thing added. Reported behaviour: a second face picked with Shift moved the gizmo instead of adding the face.
-        let grabbed =
-            self.program.hand.tools.held().is_some_and(|tool| tool.state.origin == Origin::Grab(GrabBy::Click));
+        let grabbed = self.program.hand.tools.held().is_some_and(|tool| tool.state.origin.taken_by_click());
         if grabbed && op != SelectionOp::Replace {
             return vec![
                 Ask::Tool(ToolAsk::Request { request: ToolRequest::PutDown, origin: Origin::Grab(GrabBy::Click) }),
                 select,
             ];
+        }
+        // ANY OTHER CLICK WITH THE GIZMO A CLICK TOOK IS A CLICK OF NOTHING IN HAND while nothing is typed or dragged in
+        // it: the gizmo is put down and the click goes on as with nothing in hand - it selects what it lands on and
+        // stands the gizmo there again, two clicks on a body take the whole body. A move typed or dragged and not yet
+        // entered stays the tool's, so no click throws it away. Reported behaviour: faces of a part clicked one after
+        // another, the second went to the gizmo of the first and nothing more was selected.
+        if grabbed && !self.program.hand.tools.held().is_some_and(|tool| tool.state.has_input()) {
+            let put_down =
+                Ask::Tool(ToolAsk::Request { request: ToolRequest::PutDown, origin: Origin::Grab(GrabBy::Click) });
+            let empty = EmptyHand { hit, click, pick: &pick, change: &change, select };
+            return core::iter::once(put_down).chain(self.empty_hand(empty)).collect();
         }
         // A DOUBLE CLICK ON A COPY OF A PATTERN REOPENS THE PATTERN with a tool in hand too, as the released sketch took
         // it; only a drawing tool keeps the double click, which ends its chain. Reported behaviour: a double click on a
@@ -413,6 +444,14 @@ impl Reading<'_> {
             };
             return vec![Ask::Tool(ToolAsk::Event(event))];
         }
+        self.empty_hand(EmptyHand { hit, click, pick: &pick, change: &change, select })
+    }
+
+    /// A CLICK WITH NOTHING IN HAND: a double click on a body takes the whole body, on a thing a node made reopens
+    /// it; any other click selects what it lands on and, plain, takes the tool the workbench gives a click on a body.
+    fn empty_hand(&self, empty: EmptyHand<'_>) -> Vec<Ask> {
+        let EmptyHand { hit, click, pick, change, select } = empty;
+        let op = change.op;
         // A DOUBLE CLICK ON A BODY WITH NOTHING IN HAND TAKES THE WHOLE BODY: one click is the face, edge or corner,
         // two are the body it belongs to, as in the released program (`whole_body_on_double_click`); a node is
         // reopened from its row of the tree, a joint from its glyph or its row.
@@ -442,12 +481,12 @@ impl Reading<'_> {
             // a click with nothing in hand: no record is held
             .and_then(|bench| {
                 let nothing = crate::program::tool::Holding::default();
-                world.with_bench(&nothing, |view| world.registry.picked_said(&bench, &hit, &change, view))
+                world.with_bench(&nothing, |view| world.registry.picked_said(&bench, &hit, change, view))
             })
             .map(Ask::Say);
         if op == SelectionOp::Replace
             && let Some(bench) = world.active_bench()
-            && let Some(take) = world.registry.grab(&bench, GrabBy::Click, &pick)
+            && let Some(take) = world.registry.grab(&bench, GrabBy::Click, pick)
         {
             let take =
                 Ask::Tool(ToolAsk::Request { request: ToolRequest::Take(take), origin: Origin::Grab(GrabBy::Click) });

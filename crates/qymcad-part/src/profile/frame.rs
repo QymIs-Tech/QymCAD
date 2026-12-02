@@ -4,7 +4,7 @@
 //! only what makes it that tool.
 
 use qymcad_doc::{Combine, Refusal, Target};
-use qymcad_math::Point3;
+use qymcad_math::{Point2, Point3};
 use qymcad_phrase::{Key, key};
 use qymcad_pick::WantKind;
 use qymcad_tool::{
@@ -160,12 +160,17 @@ pub(super) fn field(key: FieldKey, caption: Key, value: OpField, default: f64) -
 /// A box of `width` x `depth` standing on the base plane XY from its origin corner, from `z0` up to `z1`: the block
 /// of the fixtures (40 x 30 from the origin) and what an extrusion of its rectangle makes.
 pub(super) fn slab(plan: Plan, rise: Rise) -> Outcome {
+    slab_at(plan, rise, Point2::ORIGIN)
+}
+
+/// The slab of [`slab`] with its least corner on the table at `corner`: the block moved with its sketch.
+pub(super) fn slab_at(plan: Plan, rise: Rise, corner: Point2) -> Outcome {
     let height = rise.top - rise.bottom;
     body(
         Size { volume: plan.width * plan.depth * height, faces: 6, edges: 12 },
         Corners {
-            low: Point3 { x: 0.0, y: 0.0, z: rise.bottom },
-            high: Point3 { x: plan.width, y: plan.depth, z: rise.top },
+            low: Point3 { x: corner.x, y: corner.y, z: rise.bottom },
+            high: Point3 { x: corner.x + plan.width, y: corner.y + plan.depth, z: rise.top },
         },
     )
 }

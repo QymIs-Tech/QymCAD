@@ -309,8 +309,7 @@ impl TreePanel {
         if response.double_clicked() {
             if row.row.shows == Shows::Record {
                 // the gizmo its first click took goes down: the double click opens the row, as the view's does
-                let grabbed =
-                    program.hand.tools.held().is_some_and(|tool| tool.state.origin == Origin::Grab(GrabBy::Click));
+                let grabbed = program.hand.tools.held().is_some_and(|tool| tool.state.origin.taken_by_click());
                 if grabbed {
                     asks.push(Ask::Tool(ToolAsk::Request {
                         request: ToolRequest::PutDown,
@@ -645,7 +644,7 @@ fn grabbed_by_row(program: &Program, picked: &Picked, select: Ask) -> Vec<Ask> {
     // tool in hand keeps the hand
     let mut asks = Vec::new();
     match program.hand.tools.held() {
-        Some(tool) if tool.state.origin == Origin::Grab(GrabBy::Click) => {
+        Some(tool) if tool.state.origin.taken_by_click() => {
             asks.push(Ask::Tool(ToolAsk::Request {
                 request: ToolRequest::PutDown,
                 origin: Origin::Grab(GrabBy::Click),

@@ -63,7 +63,7 @@ pub(super) fn picks_gone(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEf
     // nothing once it is gone (`gizmo_component`): its pick gone, it is put down with its box, not left waiting for a
     // pick no one asked it for. Reported behaviour: a part selected and deleted, the box of its
     // gizmo hung in the top left corner of the window.
-    if held.origin == crate::Origin::Grab(crate::GrabBy::Click) {
+    if held.origin.taken_by_click() {
         return super::take::put_down(host, super::PutDownWhy::RecordGone);
     }
     let Back::Replace(state) = usual::release_every_pick(held.tool.spec(), &held.state) else { return Vec::new() };

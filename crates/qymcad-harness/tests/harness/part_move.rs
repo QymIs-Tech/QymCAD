@@ -1,5 +1,5 @@
-//! A BODY OF THE PART MOVED BY ITS GIZMO: on the block, "Move" taken with the body selected before it or clicked after
-//! it lays the arrows and rings of a gizmo at the body - selected before, at the middle of its box; 10 typed along X
+//! A BODY OF THE PART MOVED BY ITS GIZMO: on the block, a click on the body with nothing in hand, or "Move" taken and
+//! the body clicked after it, lays the arrows and rings of a gizmo at the body - at the point clicked; 10 typed along X
 //! moves the block 10 along X, its volume kept, one step of undo; a move with every number at zero stands unrefused,
 //! changes nothing and makes no step.
 
@@ -15,10 +15,14 @@ const TOP: Point3 = Point3 { x: 20.0, y: 15.0, z: 10.0 };
 /// How far a bound may stand from the one worked out, mm: the display mesh of a block has its corners exact.
 const WITHIN: f64 = 1e-6;
 
+/// How far a point taken by a click stands from the point aimed at, mm: the pointer stands on a pixel of the view,
+/// 1.2e-5 mm off measured.
+const CLICKED: f64 = 1e-3;
+
 /// How the body comes into the tool.
 #[derive(Clone, Copy, Debug)]
 enum Given {
-    /// Selected before the command.
+    /// Clicked with nothing in hand, which takes the move.
     Before,
     /// Clicked with the tool in hand.
     After,
@@ -32,9 +36,9 @@ fn moved(given: Given, along_x: f64) -> Vec<String> {
     let steps = crate::undo_steps(&driver);
     let tool = driver.tool("part", code!("gizmo-step")).expect("the move");
     match given {
+        // a click on the body with nothing in hand takes the move itself, its gizmo at the point clicked
         Given::Before => {
-            driver.click_aim(&Aim::Face(TOP)).expect("the body selected");
-            driver.take(&tool).expect("taken");
+            driver.click_aim(&Aim::Face(TOP)).expect("the body clicked");
         }
         Given::After => {
             driver.take(&tool).expect("taken");
@@ -47,13 +51,13 @@ fn moved(given: Given, along_x: f64) -> Vec<String> {
     if handles == 0 {
         faults.push(format!("{given:?}: no gizmo at the body"));
     }
-    // selected before, no point was clicked: the gizmo stands at the middle of the block's box
+    // clicked with nothing in hand, the gizmo stands where the body was clicked
     if let Given::Before = given {
         let at = driver.harness().held(|tool| tool.state.memo.numbers()).unwrap_or_default();
-        let near = |got: f64, want: f64| (got - want).abs() <= WITHIN;
-        let stands = matches!(at.as_slice(), [x, y, z] if near(*x, 20.0) && near(*y, 15.0) && near(*z, 5.0));
+        let near = |got: f64, want: f64| (got - want).abs() <= CLICKED;
+        let stands = matches!(at.as_slice(), [x, y, z] if near(*x, TOP.x) && near(*y, TOP.y) && near(*z, TOP.z));
         if !stands {
-            faults.push(format!("{given:?}: the gizmo stands at {at:?}, not the middle of the block"));
+            faults.push(format!("{given:?}: the gizmo stands at {at:?}, not where the top was clicked"));
         }
     }
     driver.type_field(&FieldKey::of(code!("move-x")), &format!("{along_x}")).expect("the shift typed");
@@ -170,6 +174,113 @@ fn a_copy_of_a_body_moved_by_its_gizmo_leaves_the_body_where_it_was() {
     let ticked = driver.harness().held(|tool| tool.state.lit(&copy.key));
     if ticked != Some(qymcad_tool::Lit::On) {
         faults.push(format!("reopened with the copy {ticked:?}"));
+    }
+    driver.quit();
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// The middle of the block as the view holds it now.
+fn middle_now(driver: &mut Driver) -> Option<Point3> {
+    body_measured(driver).bounds.centre()
+}
+
+/// A BODY GOES WITH ITS GIZMO BEFORE ENTER, AS A PART IN AN ASSEMBLY DOES: on the block, "Move" taken on its body and
+/// 10 typed along X - the block stands 10 along X at once, before Enter; Esc, until the tool is let go, puts it back
+/// where it was with no step of undo; taken again, 10 typed and Enter, it stays there in one step. Reported behaviour: the gizmo moved and the body
+/// stood still until Apply.
+#[test]
+fn a_body_goes_with_its_gizmo_before_enter_as_a_part_in_an_assembly_does() {
+    let mut driver = start("move-body-live");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let was = middle_now(&mut driver).expect("the middle of the block");
+    let steps = crate::undo_steps(&driver);
+    let tool = driver.tool("part", code!("gizmo-step")).expect("the move");
+    let shifted = |driver: &mut Driver| {
+        driver.click_aim(&Aim::Face(TOP)).expect("the body selected");
+        driver.take(&tool).expect("taken");
+        driver.settle().expect("settled");
+        driver.type_field(&FieldKey::of(code!("move-x")), "10").expect("the shift typed");
+        driver.settle().expect("settled");
+    };
+    let mut faults = Vec::new();
+    let near =
+        |a: Option<Point3>, x: f64| a.is_some_and(|a| (a.x - x).abs() <= WITHIN && (a.y - was.y).abs() <= WITHIN);
+    shifted(&mut driver);
+    let live = middle_now(&mut driver);
+    if !near(live, was.x + 10.0) {
+        faults.push(format!("before Enter the block stands at {live:?}, not 10 along X from {was:?}"));
+    }
+    // Esc leaves the field first, then lets the tool go, as in an assembly
+    for _ in 0..2 {
+        if driver.tool_in_hand().is_some() {
+            driver.escape().expect("Esc");
+        }
+    }
+    driver.settle().expect("settled");
+    let back = middle_now(&mut driver);
+    if !near(back, was.x) || crate::undo_steps(&driver) != steps {
+        faults.push(format!("after Esc the block stands at {back:?}, {} steps of undo", crate::undo_steps(&driver)));
+    }
+    shifted(&mut driver);
+    driver.enter().expect("Enter");
+    driver.put_down().expect("put down");
+    driver.settle().expect("settled");
+    let kept = middle_now(&mut driver);
+    if !near(kept, was.x + 10.0) || crate::undo_steps(&driver) != steps + 1 {
+        faults.push(format!("after Enter the block stands at {kept:?}, {} steps", crate::undo_steps(&driver) - steps));
+    }
+    driver.quit();
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A SKETCH MOVES ON ITS PLANE FROM THE MENU OF ITS ROW, AND THE BLOCK ON IT FOLLOWS: on the block, "Move (on its
+/// plane)" chosen from the menu of the row of its sketch, 10 typed along X - the block stands 10 along X before Enter,
+/// and stays there in one step after it; taken again, 90 typed as the turn, the block turns about the sketch's origin in
+/// its plane: 40 x 30 becomes 30 x 40, still on the table. Reported behaviour: a sketch could only be moved onto another
+/// plane, never along its own.
+#[test]
+fn a_sketch_moves_on_its_plane_from_the_menu_of_its_row_and_the_block_on_it_follows() {
+    let mut driver = start("sketch-shift");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let was = middle_now(&mut driver).expect("the middle of the block");
+    let steps = crate::undo_steps(&driver);
+    let tool = driver.tool("part", code!("sketch-shift")).expect("the move on its plane");
+    let mut faults = Vec::new();
+    let taken = driver.take_by(&tool, qymcad_tool::EntryDoor::RowMenu).expect("taken from the menu of the row");
+    driver.settle().expect("settled");
+    let handles = driver.harness().held(|tool| tool.derived.handles.len()).unwrap_or(0);
+    if taken != qymcad_harness::DoorTaken::Taken || handles != 3 {
+        faults.push(format!("the menu of the row: {taken:?}, {handles} handles"));
+    }
+    driver.type_field(&FieldKey::of(code!("move-x")), "10").expect("the shift typed");
+    driver.settle().expect("settled");
+    let live = middle_now(&mut driver);
+    if live.is_none_or(|at| (at.x - was.x - 10.0).abs() > WITHIN) {
+        faults.push(format!("before Enter the block stands at {live:?}, not 10 along X from {was:?}"));
+    }
+    driver.enter().expect("Enter");
+    driver.put_down().expect("put down");
+    driver.settle().expect("settled");
+    let kept = middle_now(&mut driver);
+    if kept.is_none_or(|at| (at.x - was.x - 10.0).abs() > WITHIN) || crate::undo_steps(&driver) != steps + 1 {
+        faults.push(format!("after Enter the block stands at {kept:?}, {} steps", crate::undo_steps(&driver) - steps));
+    }
+    let _again = driver.take_by(&tool, qymcad_tool::EntryDoor::RowMenu).expect("taken again");
+    driver.settle().expect("settled");
+    driver.type_field(&FieldKey::of(code!("turn-z")), "90").expect("the turn typed");
+    driver.settle().expect("settled");
+    driver.enter().expect("Enter");
+    driver.put_down().expect("put down");
+    driver.settle().expect("settled");
+    let turned = body_measured(&mut driver).bounds;
+    let size = match turned {
+        qymcad_math::Box3::Spanned(span) => Some(span.max - span.min),
+        qymcad_math::Box3::Empty => None,
+    };
+    let stands =
+        size.is_some_and(|s| (s.x - 30.0).abs() < 1e-3 && (s.y - 40.0).abs() < 1e-3 && (s.z - 10.0).abs() < 1e-3);
+    if !stands {
+        faults.push(format!("turned 90 the block spans {size:?}, not 30 x 40 x 10"));
     }
     driver.quit();
     assert!(faults.is_empty(), "{faults:#?}");

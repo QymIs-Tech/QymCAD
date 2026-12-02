@@ -191,7 +191,8 @@ fn dimension_sketch(edit: &mut Edit<'_>, part: Id<ComponentRec>, rows: &mut Rows
         origin: frame_points[1].id,
         x_guide: frame_points[2].id,
         y_guide: frame_points[3].id,
-        shift: FrameShift::Projected,
+        // moved and turned in its plane, so a file of every record holds the place of a sketch in its plane whole
+        shift: FrameShift::Turned { at: Point2 { x: 3.0, y: -2.0 }, turn: qymcad_math::Angle::degrees(30.0) },
         seat: qymcad_math::SeatRule::PositiveAxes,
     };
     let record = SketchRec {

@@ -61,7 +61,7 @@ fn spec(keys: &Keys) -> Result<ToolSpec, PartFault> {
 }
 
 /// The sketch a value of the sketch slot names: the sketch of its row.
-fn sketch_of(value: &SlotValue) -> Option<qymcad_doc::Id<SketchRec>> {
+pub(super) fn sketch_of(value: &SlotValue) -> Option<qymcad_doc::Id<SketchRec>> {
     let SlotValue::Item(Picked { item: ItemRef::Record(AnyId::Sketch(sketch)), sub: _ }) = value else { return None };
     Some(*sketch)
 }
@@ -109,7 +109,7 @@ impl Hooks for Keys {
 }
 
 /// The name of the sketch of the block, as the tree shows it.
-const SKETCH_NAME: &str = "Sketch 1";
+pub(super) const SKETCH_NAME: &str = "Sketch 1";
 
 /// A point of the square XZ is drawn as (half side 60 about the origin), 40 above the top of the block: the line of
 /// sight through it meets the plane and passes the block, which a body taken before a plane would otherwise stop.

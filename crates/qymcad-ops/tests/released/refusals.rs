@@ -1,6 +1,6 @@
-//! An operation that changed nothing says so and stands red, the body as it was: an addition touching nothing (the
-//! part would fall into pieces), a cut that reaches no material, a pattern of one copy. An addition across the edge of
-//! the body joins it, one piece.
+//! An operation that changed nothing says so and stands red, the body as it was: a cut that reaches no material, a
+//! pattern of one copy. An addition across the edge of the body joins it, one piece; an addition touching nothing
+//! stands beside it, a solid of its own in the part.
 //!
 //! The cut of a body by a body standing apart is held by `qymcad-session`
 //! `booleans::a_boolean_of_two_bodies_answers_as_the_released_program`.
@@ -37,14 +37,21 @@ fn circle(y: f64) -> Shape {
     Shape::Circle(CircleBy::Centre { centre: Spot::At(Point2 { x: 0.0, y }), rim: Point2 { x: 6.0, y } })
 }
 
+/// AN ADDITION TOUCHING NOTHING BUILDS A SOLID OF ITS OWN IN THE PART: a disc of 6 pushed 5 up 40 off the block stands
+/// beside it, the part holding both, 12000 + 36 pi x 5 = 12565.5 mm^3. Reported behaviour: such an addition was
+/// refused, as a part held one body.
 #[test]
-fn an_addition_touching_nothing_is_refused_and_the_body_stays_one_piece() {
-    let mut bench = Bench::new("ported-refused-apart");
+fn an_addition_touching_nothing_builds_a_solid_of_its_own_in_the_part() {
+    let mut bench = Bench::new("ported-apart");
     let _block = block(&mut bench, 0.0);
     let came = pushed(&mut bench, circle(40.0), Combine::Add(Target::PartBody));
-    assert!(matches!(came, Came::Refused(_)), "an addition 40 off the block: {came:?}");
+    let wanted = 12_000.0 + 36.0 * std::f64::consts::PI * 5.0;
     let held = part_holds(&bench);
-    assert!(held.bodies == 1 && (held.volume - 12_000.0).abs() < 1.0, "the block after the refused addition: {held:?}");
+    assert!(
+        // the meshes are read: a disc of 6 laid as a polygon within the sag stands about 1.5 mm^3 under its circle
+        matches!(came, Came::Built(_)) && held.bodies >= 1 && (held.volume - wanted).abs() < 3.0,
+        "an addition 40 off the block: {came:?}, the part holds {held:?}, wanted {wanted:.1} mm^3"
+    );
 }
 
 #[test]

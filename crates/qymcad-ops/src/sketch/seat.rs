@@ -7,7 +7,7 @@ use qymcad_doc::{
     NodePlace, NodeState, PlaneRec, Record, Refusal, SketchFrame, SketchPlane, SketchPointRec, SketchRec, Store,
     StoreEdit, TopoMap, TopoRef,
 };
-use qymcad_math::{Point2, SeatRule, tol};
+use qymcad_math::{Angle, Point2, SeatRule};
 
 use super::work::Work;
 use crate::naming::auto_name;
@@ -66,15 +66,6 @@ fn foreign_held(ctx: &ApplyCtx<'_>, held: &Held<'_>) -> Option<SeatRule> {
     Some(SeatRule::HeldX { x: carry.rotation.inverse().apply_unit(x) })
 }
 
-/// The shift of the origin a point of the plane gives.
-fn shift_of(at: Point2) -> FrameShift {
-    if at.x.abs() <= tol::SAME_POINT.mm && at.y.abs() <= tol::SAME_POINT.mm {
-        FrameShift::Projected
-    } else {
-        FrameShift::Shifted(at)
-    }
-}
-
 /// Makes a sketch with its frame, the node that holds its place in the timeline at the bar, and, on a face of another
 /// component, the external reference the dependency is held by.
 pub(super) fn create(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, op: &NewSketch) -> Result<Applied, Refusal> {
@@ -84,7 +75,7 @@ pub(super) fn create(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, op: &NewSketch) ->
         origin: edit.new_id(),
         x_guide: edit.new_id(),
         y_guide: edit.new_id(),
-        shift: shift_of(op.origin),
+        shift: FrameShift::of(op.origin, Angle::ZERO),
         seat,
     };
     let mut points: Store<SketchPointRec> = Store::default();
@@ -212,11 +203,11 @@ pub(crate) fn drop_refs(edit: &mut Edit<'_>, stale: &[AnyId]) -> Result<(), Refu
     Ok(())
 }
 
-/// Moves the origin of a sketch within its plane.
+/// Moves the origin of a sketch within its plane and turns its axes about it there.
 pub(super) fn set_origin(edit: &mut Edit<'_>, op: SketchOrigin) -> Result<Applied, Refusal> {
     let mut sketches = edit.sketches();
     let sketch = sketches.get_mut(op.sketch).ok_or_else(|| Refusal::gone(AnyId::Sketch(op.sketch)))?;
-    sketch.frame.shift = shift_of(op.at);
+    sketch.frame.shift = FrameShift::of(op.at, op.turn);
     Ok(Applied::in_place())
 }
 

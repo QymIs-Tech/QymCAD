@@ -528,14 +528,18 @@ fn unmet(needs: &Needs, view: &BenchView<'_>) -> Option<HostSaid> {
 
 /// THE SECTION PUT AWAY by its command pressed again, as the released one was (`toggle_section`): with its tool in hand
 /// (picking its plane or showing it) or with the section it left on after Enter, the press takes the tool down, gives
-/// the view back whole and says "Section is off"; another tool in hand stays. `None` when the row's tool is no tool of
-/// the view, or neither is the case: the row runs as every other.
+/// the view back whole and says "Section is off"; another tool in hand stays. A section another tool left on is no
+/// press again: the press takes this tool. `None` when the row's tool is no tool of the view, or neither is the case:
+/// the row runs as every other.
 fn put_away_view(run: &ToolRun, host: &mut ToolHost, left: ViewLeft) -> Option<Ran> {
     if !host.makes_view(&run.tool) {
         return None;
     }
     let held = host.holds(&run.tool, run.preset.as_ref());
-    if !held && left == ViewLeft::Nothing {
+    // a section left on by another tool (the Part's, the document before) gives way to this one: the press takes
+    // this tool, which replaces it, rather than only putting it away
+    let left_by_another = host.standing().is_some_and(|standing| standing.spec.id != run.tool);
+    if !held && (left == ViewLeft::Nothing || left_by_another) {
         return None;
     }
     let mut effects = vec![HostEffect::View(ViewRequest::Restore)];

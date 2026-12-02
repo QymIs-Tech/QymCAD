@@ -13,8 +13,8 @@
 use std::collections::BTreeSet;
 
 use qymcad_doc::{
-    AnyId, ConstraintKind, ConstraintRec, DocView, Edit, EntityRec, FigureRec, FrameShift, Id, IdMap, IdMove, Name,
-    Record, RefSet, Refusal, RefusalPlace, SketchFrame, SketchPointRec, SketchRec, Store, StoreEdit, is_sketch_item,
+    AnyId, ConstraintKind, ConstraintRec, DocView, Edit, EntityRec, FigureRec, Id, IdMap, IdMove, Name, Record, RefSet,
+    Refusal, RefusalPlace, SketchFrame, SketchPointRec, SketchRec, Store, StoreEdit, is_sketch_item,
 };
 use qymcad_math::Point2;
 use qymcad_phrase::{Phrase, key};
@@ -94,6 +94,11 @@ pub(crate) fn pasted_sketch(
     let Some(made) = made else {
         return Err(said(Phrase::new(key!("paste-sketch-not-made")), RefusalPlace::Whole));
     };
+    // the copy stands in its plane as the sketch copied stood, turned as it was: the create lays the origin only
+    if let Some(new) = edit.sketches().get_mut(made.id) {
+        let shift = paste.sketch.frame.shift;
+        new.frame.shift = qymcad_doc::FrameShift::of(shift.at(), shift.turn());
+    }
     let clip = &paste.sketch;
     let mut map = IdMap::default();
     map.insert(IdMove { from: clip.id, to: made.id });
@@ -243,10 +248,7 @@ struct NewSketchAt {
 
 /// The create of the sketch a pasted sketch lands in, its origin where the copied sketch had it.
 fn create_of(paste: &PasteSketch) -> SketchOp {
-    let origin = match paste.sketch.frame.shift {
-        FrameShift::Shifted(at) => at,
-        FrameShift::Projected => Point2::ORIGIN,
-    };
+    let origin = paste.sketch.frame.shift.at();
     SketchOp::Create(NewSketch { seat: paste.seat.clone(), part: paste.part, origin })
 }
 

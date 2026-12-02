@@ -85,7 +85,7 @@ world-no-place = У этого элемента нет места в прост�
 
 # Эскиз
 op-sketch-replace-seat = Перенести эскиз «{ $name }» на другую плоскость
-op-sketch-set-origin = Перенести начало координат эскиза «{ $name }»
+op-sketch-set-origin = Переместить эскиз «{ $name }» по плоскости
 op-sketch-note = Поставить заметку
 op-sketch-make-driving = Сделать размер управляющим
 op-sketch-make-driven = Сделать размер справочным

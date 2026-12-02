@@ -1252,6 +1252,7 @@ THE 3D VIEW: the scene of the frame drawn by the renderer of the run through the
 
 - `enum ViewCanvas` - THE RENDERER OF THE VIEW, as the area draws through it.
 - `pub(crate) struct ViewPanel` - THE PANEL OF THE 3D VIEW and what it keeps between frames.
+- `struct EmptyHand` - A click as the path of nothing in hand reads it: what it landed on, the click, the pick made of it, the change of the selection it asks and that change as an ask.
 - `impl ViewPanel`
   - `pub(crate) fn new(canvas: Canvas, threads: ThreadBudget) -> ViewPanel` - The view drawn by `canvas`; the processor's raster runs on `threads`.
 - `impl Panel<Ask> for ViewPanel`
@@ -1267,6 +1268,7 @@ THE 3D VIEW: the scene of the frame drawn by the renderer of the run through the
 - `impl Reading<'_>`
   - `fn route(&self, event: ViewportEvent, pointer: Option<ScreenPoint>) -> Vec<Ask>` - THE REQUESTS OF AN EVENT of the area.
   - `fn click(&self, click: &ClickAt) -> Vec<Ask>` - A CLICK: to the tool in hand; with nothing in hand a double click reopens what made the thing clicked, a click on a body takes the tool the workbench gives a press on it, any other click selects.
+  - `fn empty_hand(&self, empty: EmptyHand<'_>) -> Vec<Ask>` - A CLICK WITH NOTHING IN HAND: a double click on a body takes the whole body, on a thing a node made reopens it; any other click selects what it lands on and, plain, takes the tool the workbench gives a click on a body.
   - `fn drag(&self, drag: &DragAt) -> Vec<Ask>` - A DRAG: a handle of the tool moves its field; any other drag goes to the tool in hand as its gesture; with nothing in hand a drag on a body takes the tool the workbench gives a drag of it.
   - `fn menu_select(&self, at: &MenuAt) -> Vec<Ask>` - A RIGHT CLICK in an open sketch, with nothing in hand, on a thing not selected selects it alone before the menu opens, so the menu acts on what was clicked (released: `sel_sk.items = vec![h]` before `sketch_context_menu`).
   - `fn at_level(&self, picked: Picked) -> Picked` - What a click selects in the component worked in: in an assembly a body, or a face, an edge or a corner of it, is the component standing directly in the assembly that holds the component the body stands for - its part, or the copy a pattern of components laid it for ([`qymcad_ops::owner_at_level`]); anything else as picked.

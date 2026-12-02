@@ -155,6 +155,17 @@ const ROWS: &[RowDecl] = &[
         look: SEAT,
     },
     RowDecl {
+        code: "shift-sketch",
+        name: key!("act-shift-sketch"),
+        hint: key!("tree-sketch-shift-hint"),
+        icon: IconRef::Glyph(ItemGlyph::Move),
+        help: "sketch/index",
+        key: "",
+        tool: profile::SKETCH_SHIFT,
+        preset: PresetDecl::Plain,
+        look: SEAT,
+    },
+    RowDecl {
         code: "datum-plane",
         name: key!("cmdname-datum-plane"),
         hint: key!("g-datum-plane-hint"),

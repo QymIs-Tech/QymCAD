@@ -206,6 +206,7 @@ The marks lit over the scene: what the pointer is over and what is picked, drawn
   - `pub(super) fn curve_points(&self, sketch: &SceneSketch, curve: Id<EntityRec>) -> Vec<Overlay>` - THE POINTS A LIT CURVE STANDS ON (its ends, centre, middle), dotted in the meaning of the light: a curve under the pointer or selected shows its points whatever hides them at rest.
   - `pub(super) fn sketch(&self, sketch: &SceneSketch, hit: SketchHit) -> Option<Overlay>`
   - `pub(super) fn contour(&self, sketch: &SceneSketch, contour: Id<qymcad_doc::ContourRec>) -> Option<Overlay>` - A contour lit: under the pointer in the colour of a contour hovered, selected in the colour of a sketch selected, each a little bolder than a line at rest; in any other meaning in that meaning at the width of what lights.
+  - `pub(super) fn sketch_whole(&self, sketch: Id<qymcad_doc::SketchRec>) -> Vec<Overlay>` - A WHOLE SKETCH LIT: every curve it shows, as each curve of it is lit when selected ([`Lit::record`]) - a sketch selected by its row of the tree, or taken by a tool.
   - `pub(super) fn record(&self, id: AnyId) -> Option<Overlay>`
   - `pub(super) fn shape(&self, shape: &HitShape) -> Overlay` - The shape of a layout element, lit.
 
@@ -285,7 +286,7 @@ THE PRODUCER of the overlays of the scene: what the 3D view draws over the bodie
 - `pub fn hit_overlays(scene: &Scene, hit: &Hit, how: HitLight, layouts: &[&dyn HitLayout]) -> OverlayList` - THE OVERLAYS OF WHAT LIGHTS: `hit` drawn in `role` over the scene, as `view` shows it - a face or a body filled, an edge, an axis or a curve of a sketch along its line, a plane by its square, a closed contour by its outline, a point by a dot, an element of a layout by its shape.
 - `pub fn edges_lit(scene: &Scene, item: ItemRef, names: &[qymcad_doc::NameId], role: OverlayRole, sag: qymcad_math::Length) -> Vec<Overlay>` - The edges `names` of `item` lit in the meaning `role`, each as a pick of it lights it; an edge the scene does not show lights nothing.
 - `pub fn faces_lit(scene: &Scene, item: ItemRef, names: &[qymcad_doc::NameId], role: OverlayRole) -> Option<Overlay>` - The faces `names` of `item` lit in the meaning `role`, tinted as a pick of a face lights it; none where the scene does not show `item`.
-- `pub fn picked_overlays(scene: &Scene, picked: &[Picked], sag: qymcad_math::Length) -> OverlayList` - THE OVERLAYS OF THE SELECTION: what is selected and is not painted as selected by the scene's own look (a face, an edge or a vertex of a body, a datum, a thing of a sketch, a whole body, every body of a component), in the colour of the selection.
+- `pub fn picked_overlays(scene: &Scene, picked: &[Picked], sag: qymcad_math::Length) -> OverlayList` - THE OVERLAYS OF THE SELECTION: what is selected and is not painted as selected by the scene's own look (a face, an edge or a vertex of a body, a datum, a thing of a sketch, a whole sketch, a whole body, every body of a component), in the colour of the selection.
 
 ## `qymcad_viewport::navigate`
 

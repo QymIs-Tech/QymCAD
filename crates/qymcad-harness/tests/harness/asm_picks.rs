@@ -317,13 +317,14 @@ fn the_section_left_on_after_enter_keeps_its_bar_and_box_until_closed() {
         driver.escape().expect("Esc");
         driver.settle().expect("settled");
         click_top(&mut driver);
-        // the part clicked in an assembly is grabbed by its gizmo, a tool of its own: put down, the section stands
+        // the part clicked in an assembly, the body in a part, is grabbed by its gizmo, a tool of its own: put down, the
+        // section stands
         let grabbed = driver.tool_in_hand();
         driver.put_down().expect("the grab put down");
         driver.settle().expect("settled");
         let clicked = seen(&mut driver);
         let bar = left_on(&mut driver);
-        let grab = if row.bench == "assembly" { code!("gizmo") } else { code!("none") };
+        let grab = if row.bench == "assembly" { code!("gizmo") } else { code!("gizmo-step") };
         if grabbed.is_some_and(|tool| tool.tool != grab) || clicked.shown.is_none() || bar != standing {
             faults.push(format!("{}: Esc and a click on the top: {clicked:?}, {bar:?}", row.bench));
         }
@@ -784,4 +785,39 @@ fn the_relation_lights_the_anchors_of_the_joint_it_holds() {
     driver.quit();
     assert_eq!(fresh, 0, "GUARD: nothing held, nothing lit");
     assert_eq!(held, 2, "the two ends of the hinge held are lit");
+}
+
+/// A SECTION OF ANOTHER WORKBENCH LEFT ON GIVES WAY TO THIS ONE'S SECTION AT ONE PRESS: the block's section left on in
+/// the Part after Enter, then a new assembly holding a block - the Section of the Assembly pressed once is in hand,
+/// not taken for the press that puts the Part's section away, and the Part's cut is off the view at once and stays off
+/// once the new section is let go with no plane picked. Reported behaviour: the Section of the Assembly pressed after
+/// the Part's left on was not taken.
+#[test]
+fn a_section_of_another_workbench_left_on_gives_way_to_this_ones_section_at_one_press() {
+    let mut driver = start("section-of-another-bench");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let part = driver.tool("part", code!("section")).expect("the section of the part");
+    driver.take(&part).expect("the section of the part taken");
+    click_top(&mut driver);
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
+    Fixture::BlockInAssembly.build(&mut driver).expect("a block in an assembly");
+    let assembly = driver.tool("assembly", code!("section")).expect("the section of the assembly");
+    let taken = driver.take(&assembly);
+    driver.settle().expect("settled");
+    let held = driver.tool_in_hand();
+    let cut = |driver: &mut Driver| driver.view().ok().and_then(|view| view.scene.section());
+    let at_take = cut(&mut driver);
+    for _ in 0..2 {
+        if driver.tool_in_hand().is_some() {
+            driver.escape().expect("Esc");
+        }
+    }
+    driver.settle().expect("settled");
+    let let_go = cut(&mut driver);
+    driver.quit();
+    assert!(
+        taken.is_ok() && held == Some(assembly.clone()) && at_take.is_none() && let_go.is_none(),
+        "taken {taken:?}, in hand {held:?}, the Part's cut at the take {at_take:?}, once let go {let_go:?}"
+    );
 }

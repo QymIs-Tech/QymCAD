@@ -559,8 +559,8 @@ pub fn faces_lit(scene: &Scene, item: ItemRef, names: &[qymcad_doc::NameId], rol
 }
 
 /// THE OVERLAYS OF THE SELECTION: what is selected and is not painted as selected by the scene's own look (a face, an
-/// edge or a vertex of a body, a datum, a thing of a sketch, a whole body, every body of a component), in the colour
-/// of the selection.
+/// edge or a vertex of a body, a datum, a thing of a sketch, a whole sketch, a whole body, every body of a component),
+/// in the colour of the selection.
 #[must_use]
 pub fn picked_overlays(scene: &Scene, picked: &[Picked], sag: qymcad_math::Length) -> OverlayList {
     let light = Lit { scene, role: OverlayRole::Selected, sag };
@@ -581,6 +581,8 @@ pub fn picked_overlays(scene: &Scene, picked: &[Picked], sag: qymcad_math::Lengt
                     list.items.extend(light.body(shown.item()));
                 }
             }
+            // a sketch selected (its row of the tree, or taken by a tool) lit over every curve it shows
+            (ItemRef::Record(AnyId::Sketch(sketch)), None) => list.items.extend(light.sketch_whole(sketch)),
             (ItemRef::Record(id), None) => {
                 list.items.extend(light.record(id));
                 if let AnyId::Entity(curve) = id {

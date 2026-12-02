@@ -156,6 +156,8 @@ pub struct SketchOrigin {
     pub sketch: Id<SketchRec>,
     /// Where the origin stands, along the plane's axes.
     pub at: Point2,
+    /// How far the axes are turned about the origin, counter-clockwise seen from the side the normal points to.
+    pub turn: qymcad_math::Angle,
 }
 
 /// A sketch deleted.

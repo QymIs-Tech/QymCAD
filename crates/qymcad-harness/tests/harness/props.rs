@@ -424,6 +424,10 @@ fn the_card_of_a_sketch_says_the_warning_of_its_node() {
     driver.take(&tool).expect("the sketch taken");
     driver.click_aim(&Aim::Face(Point3 { x: 40.0, y: 15.0, z: 5.0 })).expect("the right wall");
     driver.settle().expect("the sketch on the wall");
+    // a line drawn in it: a new sketch left empty is taken back
+    let line = driver.tool("sketch", code!("line")).expect("the line");
+    let ends = vec![Aim::Sheet(Point2 { x: 1.0, y: 1.0 }), Aim::Sheet(Point2 { x: 4.0, y: 2.0 })];
+    driver.use_tool(&ToolUse::drawn(line, ends)).expect("a line on the wall");
     driver.finish_open().expect("the sketch on the wall finished");
     driver.settle().expect("settled");
     let on_wall = driver.last_node(Some(FeatureCode::Sketch)).expect("the sketch on the wall");

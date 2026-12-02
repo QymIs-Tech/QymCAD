@@ -75,6 +75,11 @@ impl Run<'_> {
             self.contract.reopened.iter().chain(&self.contract.typical).cloned().collect();
         let before = self.applied()?;
         self.down()?;
+        // a tool a click on the selection took leaves the selection standing when it is put down: a person lets it go
+        // with Esc, the selection with it, before taking the next tool - else the next tool takes what is selected
+        if matches!(self.contract.taken, qymcad_tool::TakenBy::Grab(_)) {
+            self.driver.clear_selection()?;
+        }
         let this = self.driver.last_node(self.contract.node)?;
         // a node of another part than the one worked in (the mirrored copy of a part, made from the assembly) is
         // followed in its part: a person steps into it before laying a node of the Part after it

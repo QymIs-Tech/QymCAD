@@ -77,6 +77,17 @@ pub(crate) fn group() -> ToolGroup {
             Err(fault) => group.faults.push(fault),
         }
     }
+    // a click on a body of the part worked in, with nothing in hand, stands the gizmo of its move at it, as a click on
+    // a part does in an assembly; the click selects what it lands on as well, for a command taken after it
+    match id(GIZMO_STEP) {
+        Ok(tool) => group.grabs.push(qymcad_tool::BodyGrab {
+            by: qymcad_tool::GrabBy::Click,
+            wants: qymcad_pick::Wants { kinds: vec![WantKind::Body], scope: qymcad_pick::PickScope::InContext },
+            tool: qymcad_tool::ToolRun { tool, preset: None },
+            hands: qymcad_tool::GrabHands::Nothing,
+        }),
+        Err(fault) => group.faults.push(fault),
+    }
     group
 }
 

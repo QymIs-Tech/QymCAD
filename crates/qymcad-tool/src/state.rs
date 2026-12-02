@@ -255,6 +255,14 @@ impl ToolState {
         if self.untouched(field) { None } else { self.input(field) }
     }
 
+    /// Whether the person typed or dragged a value into any field in this take: a change that waits for Enter, which a
+    /// click elsewhere must not throw away. A value read from a record reopened or kept from the last use is no such
+    /// change.
+    #[must_use]
+    pub fn has_input(&self) -> bool {
+        self.fields.values().any(|entry| matches!(entry.origin, FieldOrigin::Typed | FieldOrigin::Dragged))
+    }
+
     /// The text of a field of words, when it holds some.
     #[must_use]
     pub fn words(&self, field: &FieldKey) -> Option<&str> {

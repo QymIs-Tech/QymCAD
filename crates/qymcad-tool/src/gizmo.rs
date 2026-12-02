@@ -3,9 +3,9 @@
 //! to the steps of the grid and of a turn while the snap of the workbench is on ([`HandleSnap::Stepped`]). The move of
 //! a body reopened (Part) and the gizmo of a component (Assembly) are one gizmo, as the old program had one: the same
 //! codes `move-x` .. `turn-z`, the same captions, an arrow for a shift and a ring for a turn, 10 mm and a quarter turn
-//! as the typical step. A tool declares only what its numbers move ([`GizmoMoves`]) and where the frame stands
-//! ([`GizmoFrame`]). The one job owned here: the table of the six numbers of a move and the fields and handles made
-//! from it.
+//! as the typical step; a move within a plane takes three of them ([`MoveGizmo::in_plane`]). A tool declares only what
+//! its numbers move ([`GizmoMoves`]) and where the frame stands ([`GizmoFrame`]). The one job owned here: the table of
+//! the six numbers of a move and the fields and handles made from it.
 
 use qymcad_doc::Axis3;
 use qymcad_math::{Point3, Rotation3};
@@ -62,10 +62,29 @@ impl MoveGizmo {
     ///
     /// The [`CodeError`] of a key, which the fixed codes never meet.
     pub fn new() -> Result<MoveGizmo, CodeError> {
-        let all =
-            Axis3::ALL.into_iter().map(PlacementField::Shift).chain(Axis3::ALL.into_iter().map(PlacementField::Turn));
+        MoveGizmo::of(
+            Axis3::ALL.into_iter().map(PlacementField::Shift).chain(Axis3::ALL.into_iter().map(PlacementField::Turn)),
+        )
+    }
+
+    /// THE GIZMO OF A MOVE WITHIN A PLANE: the shifts along the frame's X and Y and the turn about its Z, the plane's
+    /// normal - what moves a sketch on its plane and never off it.
+    ///
+    /// # Errors
+    ///
+    /// The [`CodeError`] of a key, which the fixed codes never meet.
+    pub fn in_plane() -> Result<MoveGizmo, CodeError> {
+        MoveGizmo::of([
+            PlacementField::Shift(Axis3::X),
+            PlacementField::Shift(Axis3::Y),
+            PlacementField::Turn(Axis3::Z),
+        ])
+    }
+
+    /// The gizmo of `numbers`, each with the keys of its code.
+    fn of(chosen: impl IntoIterator<Item = PlacementField>) -> Result<MoveGizmo, CodeError> {
         let mut numbers = Vec::new();
-        for number in all {
+        for number in chosen {
             let code = code(number);
             numbers.push(GizmoNumber {
                 number,

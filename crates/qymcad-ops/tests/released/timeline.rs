@@ -310,7 +310,11 @@ fn a_sketch_past_the_bar_is_laid_and_an_extrusion_of_it_at_the_bar_moves_it_up_a
     assert_eq!(stood, was, "the sketch on the top of the hole stands where it stood before the bar was rolled back");
     // worked on where it stands: its origin moved 5 along its X moves it there at once
     let to = Point2 { x: 5.0, y: 0.0 };
-    bench.run(&OpRequest::Sketch(SketchOp::SetOrigin(SketchOrigin { sketch: on_top, at: to })));
+    bench.run(&OpRequest::Sketch(SketchOp::SetOrigin(SketchOrigin {
+        sketch: on_top,
+        at: to,
+        turn: qymcad_math::Angle::ZERO,
+    })));
     bench.settle();
     let shifted = bench.derived().sketch(on_top).map(|derived| derived.frame);
     let moved = stood.zip(shifted).is_some_and(|(stood, now)| {

@@ -1570,6 +1570,7 @@ What every profile tool is built from: the one [`Tool`] wrapper over the hooks a
 - `pub(super) fn slot(key: SlotKey, words: SlotWords, kinds: Vec<WantKind>) -> SlotSpec` - A slot of a profile tool: the Part's one slot ([`crate::common::slot`]) with no reset offered - the sketch, the face, the axis of a profile are picked again by a click, never emptied by a button.
 - `pub(super) fn field(key: FieldKey, caption: Key, value: OpField, default: f64) -> FieldSpec` - A field of a number the operation stores, in the box, nameable, always shown, starting at `default`.
 - `pub(super) fn slab(plan: Plan, rise: Rise) -> Outcome` - A box of `width` x `depth` standing on the base plane XY from its origin corner, from `z0` up to `z1`: the block of the fixtures (40 x 30 from the origin) and what an extrusion of its rectangle makes.
+- `pub(super) fn slab_at(plan: Plan, rise: Rise, corner: Point2) -> Outcome` - The slab of [`slab`] with its least corner on the table at `corner`: the block moved with its sketch.
 - `pub(super) struct Plan` - The plan of a slab: its sides along X and Y.
 - `pub(super) struct Rise` - How high a slab stands: from its bottom to its top, along Z.
 - `pub(super) const RECTANGLE: Plan` - The rectangle of the fixtures ([`BLOCK`] seen from above).
@@ -1618,6 +1619,7 @@ The profile tools of the Part: what starts a body or stands beside it. A new ske
 
 - `pub(crate) const SKETCH: &str` - A new sketch on a world plane, a datum plane or a face.
 - `pub(crate) const SKETCH_SEAT: &str` - A sketch moved onto another plane.
+- `pub(crate) const SKETCH_SHIFT: &str` - A sketch moved within its plane.
 - `pub(crate) const DATUM_PLANE: &str` - A datum plane.
 - `pub(crate) const DATUM_POINT: &str` - A datum point.
 - `pub(crate) const DATUM_AXIS: &str` - A datum axis.
@@ -1768,16 +1770,41 @@ A sketch moved onto another plane: the sketch (its row in the tree, or selected 
 
 - `pub(super) struct Keys` - The keys of the tool's spec.
 - `fn spec(keys: &Keys) -> Result<ToolSpec, PartFault>` - The spec: the sketch - its row in the tree, or selected before - then the plane, as the new sketch takes it; the sketch moves as soon as both are filled.
-- `fn sketch_of(value: &SlotValue) -> Option<qymcad_doc::Id<SketchRec>>` - The sketch a value of the sketch slot names: the sketch of its row.
+- `pub(super) fn sketch_of(value: &SlotValue) -> Option<qymcad_doc::Id<SketchRec>>` - The sketch a value of the sketch slot names: the sketch of its row.
 - `impl Hooks for Keys`
   - `fn start(&self, spec: &ToolSpec, start: &ToolStart, _read: &ToolRead<'_>) -> Result<ToolState, Refusal>`
   - `fn hit(&self, spec: &ToolSpec, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer` - The plane is taken as the new sketch takes it: a face that is not flat is refused in words, a face of another part only while the person designs in context.
   - `fn request(&self, spec: &ToolSpec, state: &ToolState, read: &ToolRead<'_>) -> Draft`
   - `fn reopen(&self, _spec: &ToolSpec, target: &ReopenTarget, _read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - A sketch is entered, not reopened: the tool reopens nothing, and a target handed to it is refused.
-- `const SKETCH_NAME: &str` - The name of the sketch of the block, as the tree shows it.
+- `pub(super) const SKETCH_NAME: &str` - The name of the sketch of the block, as the tree shows it.
 - `const ON_XZ: Point3` - A point of the square XZ is drawn as (half side 60 about the origin), 40 above the top of the block: the line of sight through it meets the plane and passes the block, which a body taken before a plane would otherwise stop.
 - `fn on_xz() -> Outcome` - The block moved onto XZ: its sketch lies along X and up Z, the extrusion of 10 runs along the plane's normal -Y, so the block stands 40 x 10 x 30 from (0, -10, 0).
 - `fn contract() -> Result<ToolContract, PartFault>` - The contract: the sketch of the block (40 x 30 on XY, extruded 10) clicked in the tree, then the plane XZ in the view; the sketch lies on XZ and the block is built again there.
+- `pub(super) fn made() -> Result<super::Made, PartFault>` - The tool and its contract.
+
+## `qymcad_part::profile::shift`
+
+A sketch moved within its plane, never off it: the sketch (its row in the tree, or selected before), then its shift
+
+- `pub(super) struct Keys` - The keys of the tool's spec.
+- `fn spec(keys: &Keys) -> Result<ToolSpec, PartFault>` - The spec: the sketch, then the shift along its X and Y and the turn about its normal, each a field with its handle; the sketch goes with them as they change.
+- `struct Started` - Where a sketch stood in its plane when the tool took it: its shift and its turn, kept in the tool's own record so a move laid in the document as the person goes adds to where it started, not to where it stands meanwhile.
+- `impl Started`
+  - `fn memo(self) -> Memo` - What the record keeps: three numbers.
+  - `fn of(memo: &Memo) -> Started` - What `memo` keeps; where the plane's own origin stands, unturned, when it keeps nothing.
+- `impl Keys`
+  - `fn held(&self, state: &ToolState) -> Option<qymcad_doc::Id<SketchRec>>` - The sketch held.
+  - `fn started(&self, mut state: ToolState, read: &ToolRead<'_>) -> ToolState` - The state with where the sketch held stands now kept as its start.
+  - `fn number(&self, state: &ToolState, which: PlacementField, read: &ToolRead<'_>) -> f64` - The number of `which` as the state holds it: what was typed or dragged, zero while nothing was.
+- `impl Hooks for Keys`
+  - `fn start(&self, spec: &ToolSpec, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal>`
+  - `fn hit(&self, spec: &ToolSpec, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer` - A sketch's row given starts the move from where it stands.
+  - `fn request(&self, spec: &ToolSpec, state: &ToolState, read: &ToolRead<'_>) -> Draft` - The origin moved by the shift typed along the sketch's axes as they stood when it was taken - its plane's turned by the turn it stood at - and the axes turned by the turn typed from where they stood.
+  - `fn reopen(&self, _spec: &ToolSpec, target: &ReopenTarget, _read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - A sketch is entered, not reopened: the tool reopens nothing, and a target handed to it is refused.
+  - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The gizmo at the sketch's origin as the view shows it, its arrows along the sketch's axes as they stood when it was taken: the frame shown turned back by the turn typed, both of the one revision the view shows.
+- `fn block_at(corner: Point2, plan: Plan) -> Outcome` - The block 40 x 30 x 10 of the fixture with its least corner on the table at `corner`, moved with its sketch.
+- `fn moved(number: PlacementField) -> Outcome` - What a number of the gizmo at its typical step makes of the block: 10 along X or Y moves it so; a quarter turn about the sketch's origin, the block's corner, lays 40 x 30 as 30 x 40 on the other side of Y.
+- `fn contract(keys: &Keys) -> Result<ToolContract, PartFault>` - The contract: the sketch of the block (40 x 30 on XY, extruded 10) clicked in the tree - the block stands where it was until a number is given - and each number of the gizmo at its typical step moves the block with its sketch.
 - `pub(super) fn made() -> Result<super::Made, PartFault>` - The tool and its contract.
 
 ## `qymcad_part::profile::sketch`

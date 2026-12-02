@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use qymcad_math::{Frame3, Point2, Point3, SeatRule, Unit3};
+use qymcad_math::{Angle, Frame3, Point2, Point3, SeatRule, Unit3};
 
 use crate::records::BodyRef;
 use crate::records::{PlaneRec, SourceRec, TopoRef};
@@ -398,7 +398,7 @@ impl SketchFrame {
     }
 }
 
-/// Where the origin of a sketch lies within its plane.
+/// Where the origin of a sketch lies within its plane, and how its axes are turned there.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum FrameShift {
     /// At the projection of the plane's own origin.
@@ -406,6 +406,45 @@ pub enum FrameShift {
     /// Shifted along the plane's axes by this much (snapped to an edge or a vertex when the plane was chosen). It
     /// travels with the plane frame, so it does not depend on where the body is placed.
     Shifted(Point2),
+    /// Shifted along the plane's axes by `at` and the axes turned about the origin there by `turn`, counter-clockwise
+    /// seen from the side the normal points to: the sketch moved within its plane, never off it.
+    Turned {
+        /// The shift along the plane's axes.
+        at: Point2,
+        /// The turn of the axes about the normal.
+        turn: Angle,
+    },
+}
+
+impl FrameShift {
+    /// THE SHIFT `at` AND THE TURN `turn` AS THE PLAINEST SHIFT THAT SAYS THEM: none at all at the plane's own origin
+    /// unturned, a shift alone unturned. THE door every writer of a sketch's place within its plane takes.
+    #[must_use]
+    pub fn of(at: Point2, turn: Angle) -> FrameShift {
+        if turn.to_radians().abs() > qymcad_math::tol::PARALLEL.to_radians() {
+            return FrameShift::Turned { at, turn };
+        }
+        let still = qymcad_math::tol::SAME_POINT.mm;
+        if at.x.abs() <= still && at.y.abs() <= still { FrameShift::Projected } else { FrameShift::Shifted(at) }
+    }
+
+    /// Where the origin stands along the plane's axes.
+    #[must_use]
+    pub fn at(self) -> Point2 {
+        match self {
+            FrameShift::Projected => Point2::ORIGIN,
+            FrameShift::Shifted(at) | FrameShift::Turned { at, .. } => at,
+        }
+    }
+
+    /// The turn of the axes about the normal.
+    #[must_use]
+    pub fn turn(self) -> Angle {
+        match self {
+            FrameShift::Projected | FrameShift::Shifted(_) => Angle::ZERO,
+            FrameShift::Turned { turn, .. } => turn,
+        }
+    }
 }
 
 /// A point of a sketch.

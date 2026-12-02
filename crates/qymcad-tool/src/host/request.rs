@@ -66,3 +66,12 @@ pub enum Origin {
     /// A plugin.
     Plugin(PluginId),
 }
+
+impl Origin {
+    /// Whether a click on a thing of the view with nothing in hand took the tool ([`crate::BodyGrab`]): such a tool - the
+    /// gizmo - stands on the selection, and the view treats the person as having nothing in hand.
+    #[must_use]
+    pub fn taken_by_click(&self) -> bool {
+        *self == Origin::Grab(GrabBy::Click)
+    }
+}

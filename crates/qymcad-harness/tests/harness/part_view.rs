@@ -416,12 +416,12 @@ fn the_axis_of_a_circular_pattern_is_picked_in_the_view() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
-/// A PART'S BODY TAKES NO GIZMO: with the block built, a click on its top with nothing in hand selects the face and
-/// takes no tool, and a drag on it turns the view and changes nothing of the document, as in the released program,
-/// where a body that has a part got no gizmo (`body_gizmo_target`): a part is one body, moved by its component in an
-/// assembly. Reported behaviour: the click took the gizmo's numeric step, and its box stood over the face.
+/// A CLICK ON A BODY OF THE PART STANDS ITS GIZMO, A DRAG TURNS THE VIEW: with the block built, a click on its top with
+/// nothing in hand selects the face and takes the move of the body, its gizmo at it, as a click on a part does in an
+/// assembly; Esc lets it go, and a drag on the top turns the view, takes no tool and changes nothing of the document.
+/// Reported behaviour: a body of a part could be moved only by the command, a click on it showed no gizmo.
 #[test]
-fn a_click_on_the_body_of_a_part_selects_it_and_a_drag_turns_the_view_taking_no_tool() {
+fn a_click_on_the_body_of_a_part_stands_its_gizmo_and_a_drag_turns_the_view() {
     let mut driver = start("part-body-no-gizmo");
     Fixture::Block.build(&mut driver).expect("the block is built");
     let head = |driver: &Driver| driver.harness().read(|read| read.head().key);
@@ -429,7 +429,13 @@ fn a_click_on_the_body_of_a_part_selects_it_and_a_drag_turns_the_view_taking_no_
     driver.click_aim(&Aim::Face(Point3 { x: 20.0, y: 15.0, z: 10.0 })).expect("a click on the top");
     let clicked_holds = driver.tool_in_hand();
     let selected = driver.harness().read(|read| read.selection().items().len()).unwrap_or(0);
-    driver.escape().expect("Esc");
+    let gizmo = driver.harness().held(|tool| tool.derived.handles.len()).unwrap_or(0);
+    // Esc leaves a field, then lets the tool go: twice at most
+    for _ in 0..2 {
+        if driver.tool_in_hand().is_some() {
+            driver.escape().expect("Esc");
+        }
+    }
     let camera = driver.view().expect("the program runs").camera;
     let from = driver.aim(&Aim::Face(Point3 { x: 20.0, y: 15.0, z: 10.0 })).expect("the top is seen");
     let path = qymcad_harness::DragPath {
@@ -445,8 +451,9 @@ fn a_click_on_the_body_of_a_part_selects_it_and_a_drag_turns_the_view_taking_no_
     let after = head(&driver);
     driver.quit();
     let mut faults = Vec::new();
-    if clicked_holds.is_some() || selected != 1 {
-        faults.push(format!("the click took {clicked_holds:?}, {selected} selected"));
+    let moves = clicked_holds.as_ref().is_some_and(|tool| tool.tool.as_str() == "gizmo-step");
+    if !moves || gizmo == 0 || selected != 1 {
+        faults.push(format!("the click took {clicked_holds:?} with {gizmo} handles, {selected} selected"));
     }
     if dragged_holds.is_some() || !turned || after != before {
         faults.push(format!(

@@ -1662,7 +1662,11 @@ The records of a sketch: the sketch itself, its points, curves, constraints and 
 - `impl SketchFrame`
   - `pub fn points(&self) -> impl Iterator<Item = Id<SketchPointRec>> + use<>` - The four points of the frame: the anchor, the origin and the two guides.
   - `pub fn holds(&self, point: Id<SketchPointRec>) -> bool` - Whether `point` is one of the four points of the frame ([`SketchFrame::points`]).
-- `pub enum FrameShift` - Where the origin of a sketch lies within its plane.
+- `pub enum FrameShift` - Where the origin of a sketch lies within its plane, and how its axes are turned there.
+- `impl FrameShift`
+  - `pub fn of(at: Point2, turn: Angle) -> FrameShift` - THE SHIFT `at` AND THE TURN `turn` AS THE PLAINEST SHIFT THAT SAYS THEM: none at all at the plane's own origin unturned, a shift alone unturned.
+  - `pub fn at(self) -> Point2` - Where the origin stands along the plane's axes.
+  - `pub fn turn(self) -> Angle` - The turn of the axes about the normal.
 - `pub struct SketchPointRec` - A point of a sketch.
 - `impl SketchPointRec`
   - `pub fn drawn(id: Id<SketchPointRec>, at: Point2) -> SketchPointRec` - A point the person drew, or one laid as drawn: `id` standing at `at`.

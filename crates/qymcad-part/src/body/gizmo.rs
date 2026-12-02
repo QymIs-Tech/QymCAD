@@ -1,9 +1,10 @@
 //! THE MOVE OF A BODY INSIDE ITS PART: the command "Move" of the bar of bodies takes a body - selected before or
 //! clicked after - and stands the arrows and the rings of a gizmo at it; its six numbers, typed at the gizmo or stepped
-//! by a handle clicked, make a Move node of the body, and a move of nothing makes no node. The double click on the row
-//! of a Move node - made so, or held by an older file - opens it at its numbers as they stand, formulas kept. A click
-//! on a body with nothing in hand selects it and a drag turns the view: the gizmo comes with the command only. The one
-//! job owned here: the tool of the Move node, its spec, hooks and contract.
+//! by a handle clicked, make a Move node of the body, the body going with the gizmo before Enter; a move of nothing
+//! makes no node. The double click on the row of a Move node - made so, or held by an older file - opens it at its
+//! numbers as they stand, formulas kept. A click on a body with nothing in hand selects it and stands the gizmo at it,
+//! as a click on a part does in an assembly; a drag turns the view. The one job owned here: the tool of the Move node,
+//! its spec, hooks and contract.
 
 use std::sync::Arc;
 
@@ -16,8 +17,9 @@ use qymcad_phrase::key;
 use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxKeyboard, BoxPlace, Derived, Draft, Editing, FieldCase, FieldValue, Follow,
     GizmoFrame, GizmoMoves, HitAnswer, Made, Memo, MoveGizmo, NameReach, Naming, OpField, OpKind, Outcome, Pick,
-    PointerPlace, PressAnswer, PressKey, ProductKind, ReopenTarget, Reopens, Shown, SlotFill, SlotKey, Tool,
-    ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, Upstream, UpstreamChange, Wanted, gizmo_typical, usual,
+    PointerPlace, PressAnswer, PressKey, PreviewKind, ProductKind, ReopenTarget, Reopens, Shown, SlotFill, SlotKey,
+    Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, Upstream, UpstreamChange, Wanted, gizmo_typical,
+    usual,
 };
 use qymcad_tool::{Condition, DraftRefusal, FactKey, FieldEntry, FieldOrigin, FieldSpec, InputRef};
 
@@ -98,6 +100,9 @@ impl GizmoTool {
         ])
         .map_err(PartFault::from)?;
         spec.product = ProductKind::Several(kinds);
+        // the body goes with its gizmo before Enter, as a part in an assembly does: the move is laid in the document by
+        // a gesture of the session, Enter keeps it in one step and Esc takes it back
+        spec.preview = PreviewKind::Gesture;
         // the body moved is selected after it
         spec.after_apply = AfterApply::PutDown;
         spec.slots = vec![body_slot(body.clone(), key!("part-pick-body"))];
@@ -448,7 +453,7 @@ fn contract(tool: &GizmoTool) -> Result<ToolContract, PartFault> {
         Box3::of_points([Point3 { x: -WIDER / 2.0, y: -15.0, z: 0.0 }, Point3 { x: WIDER / 2.0, y: 15.0, z: 10.0 }]),
     );
     Ok(ToolContract {
-        taken: qymcad_tool::TakenBy::Command,
+        taken: qymcad_tool::TakenBy::Grab(qymcad_tool::GrabBy::Click),
         // on a plain block a move of nothing makes no node
         fixtures: vec![qymcad_tool::FixtureCase {
             fixture: Fixture::Block.of()?,

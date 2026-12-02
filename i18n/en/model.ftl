@@ -85,7 +85,7 @@ world-no-place = This item has no place in space, so it cannot be shown or measu
 
 # Sketch
 op-sketch-replace-seat = Move sketch "{ $name }" to another plane
-op-sketch-set-origin = Move the origin of sketch "{ $name }"
+op-sketch-set-origin = Move sketch "{ $name }" on its plane
 op-sketch-note = Place a note
 op-sketch-make-driving = Make the dimension driving
 op-sketch-make-driven = Make the dimension a reference

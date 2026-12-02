@@ -524,6 +524,16 @@ fn enter(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEffect> {
                 effects.extend(take::put_down(host, PutDownWhy::Applied));
                 effects
             }
+            // nothing to apply: said; a tool that declares it may make nothing and is put down after Apply (a move of
+            // nothing) is put down as Enter finished it, one that stays after Apply (a measure) stays
+            Some(Product::Nothing) | None
+                if held.tool.spec().after_apply == crate::AfterApply::PutDown
+                    && held.tool.spec().product.each().contains(&crate::ProductKind::Nothing) =>
+            {
+                let mut effects = vec![HostEffect::Say(said::notice(&HostSaid::NothingToApply))];
+                effects.extend(take::put_down(host, PutDownWhy::Closed));
+                effects
+            }
             Some(Product::Nothing) | None => {
                 held.told = vec![said::notice(&HostSaid::NothingToApply)];
                 Vec::new()
@@ -598,12 +608,16 @@ pub(super) fn esc(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEffect> {
     // picks to step back through one by one. Reported behaviour: Esc had to be pressed many times to get the plain
     // pointer back after a change was opened.
     if held.lets_go_at_esc() {
+        // a record the click on the selection reopened (a Move node under the gizmo) goes with the selection too
+        if held.origin.taken_by_click() {
+            return after::put_down_clearing(host, PutDownWhy::Cancelled);
+        }
         return take::put_down(host, PutDownWhy::Cancelled);
     }
     // the gizmo a click on a body took stands on the selection, as the released gizmo was drawn on the thing selected:
     // Esc lets both go at once. Reported behaviour: a part clicked in an assembly, the first Esc put the gizmo down and
     // left the part selected, and Esc had to be pressed again.
-    if held.origin == crate::Origin::Grab(crate::GrabBy::Click) && !matches!(held.keyboard, Keyboard::InField(_)) {
+    if held.origin.taken_by_click() && !matches!(held.keyboard, Keyboard::InField(_)) {
         return after::put_down_clearing(host, PutDownWhy::Cancelled);
     }
     if let Keyboard::InField(_) = held.keyboard {

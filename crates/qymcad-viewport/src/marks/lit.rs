@@ -201,6 +201,17 @@ impl Lit<'_> {
         Some(on_sheet(sketch, &closed_outline(shown, self.sag), look.role, look.stroke))
     }
 
+    /// A WHOLE SKETCH LIT: every curve it shows, as each curve of it is lit when selected ([`Lit::record`]) - a
+    /// sketch selected by its row of the tree, or taken by a tool.
+    pub(super) fn sketch_whole(&self, sketch: Id<qymcad_doc::SketchRec>) -> Vec<Overlay> {
+        self.scene
+            .sketches()
+            .iter()
+            .filter(|shown| shown.sketch == sketch)
+            .flat_map(|shown| shown.curves.iter().filter_map(|curve| self.record(AnyId::Entity(curve.entity))))
+            .collect()
+    }
+
     pub(super) fn record(&self, id: AnyId) -> Option<Overlay> {
         let in_sketch = |hit: SketchHit| {
             self.scene.sketches().iter().find_map(|s| {

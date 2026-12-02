@@ -11,6 +11,7 @@ mod primitive;
 mod regions;
 mod revolve;
 mod seat;
+mod shift;
 mod sketch;
 mod sweep;
 
@@ -25,6 +26,8 @@ use frame::{Framed, Hooks};
 pub(crate) const SKETCH: &str = "sketch";
 /// A sketch moved onto another plane.
 pub(crate) const SKETCH_SEAT: &str = "sketch-seat";
+/// A sketch moved within its plane.
+pub(crate) const SKETCH_SHIFT: &str = "sketch-shift";
 /// A datum plane.
 pub(crate) const DATUM_PLANE: &str = "datum-plane";
 /// A datum point.
@@ -83,7 +86,7 @@ impl Made {
 /// datums, what is made from a sketch, the primitives. A tool whose data holds a fault is left out and its fault handed on.
 #[must_use]
 pub(crate) fn group() -> ToolGroup {
-    let mut made: Vec<Result<Made, PartFault>> = vec![sketch::made(), seat::made()];
+    let mut made: Vec<Result<Made, PartFault>> = vec![sketch::made(), seat::made(), shift::made()];
     made.extend(datum::Datum::ALL.into_iter().map(datum::made));
     made.extend([extrude::made(), revolve::made(), sweep::made(), loft::made()]);
     made.extend(primitive::Shape::ALL.into_iter().map(primitive::made));
