@@ -257,7 +257,8 @@ impl Chain {
         let mut live: BTreeMap<Id<ComponentRec>, Vec<BodyKey>> = BTreeMap::new();
         let mut past_bar = matches!(bar, RollbackBar::AtStart);
         for node in timeline.in_order() {
-            let stand = if past_bar {
+            // the bar puts aside what builds; a sketch past it is laid as before it
+            let stand = if past_bar && node.kind.code().put_aside_by_bar() {
                 Stand::PastBar
             } else {
                 match node.state {

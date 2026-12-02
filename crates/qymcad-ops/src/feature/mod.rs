@@ -21,10 +21,11 @@
 //! that cannot answer yet (the kernel busy, the body above not built) leaves the node to the door that builds it,
 //! whose intent check (a cut removes volume inside its tool) refuses a result that did nothing.
 
+use std::collections::BTreeSet;
+
 use qymcad_doc::{
     AnyId, BodyRef, Combine, ComponentKind, ComponentRec, DocView, Edit, FeatureCode, FeatureField, FeatureKind, Id,
-    Name, NameKind, Node, NodePlace, NodeState, OpName, Refusal, RefusalCode, RefusalPlace, RollbackBar, Target,
-    held_by,
+    Name, NameKind, Node, NodePlace, NodeState, OpName, Refusal, RefusalCode, RefusalPlace, SketchRec, Target, held_by,
 };
 use qymcad_kernel_port::{Intent, PieceCount, RefusalReason};
 use qymcad_phrase::{Arg, Phrase, key};
@@ -241,11 +242,7 @@ fn nodes_above(view: DocView<'_>, above: Above) -> Vec<&Node> {
         Above::Node(node) => timeline.position(node),
         Above::Place(NodePlace::AtStart) => Some(0),
         Above::Place(NodePlace::After(anchor)) => timeline.position(anchor).map(|p| p.saturating_add(1)),
-        Above::Place(NodePlace::AtBar) => match timeline.bar() {
-            RollbackBar::AtStart => Some(0),
-            RollbackBar::After(held) => timeline.position(held).map(|p| p.saturating_add(1)),
-            RollbackBar::AtEnd => Some(timeline.len()),
-        },
+        Above::Place(NodePlace::AtBar) => Some(timeline.bar_position()),
     };
     timeline.in_order().take(through.unwrap_or(0)).collect()
 }
@@ -386,11 +383,34 @@ fn create_refusal(ctx: &CheckCtx<'_>, new: &NewFeature) -> Option<Refusal> {
     {
         return Some(Refusal::gone(AnyId::Node(anchor)));
     }
+    if let Some(refusal) = sketch_read_below(ctx.view, &new.spec, new.place) {
+        return Some(refusal);
+    }
     let stand = Stand { part: new.part, at: At::New, above: Above::Place(new.place) };
     match counted(ctx, &new.spec, stand) {
         Ok(spec) => check_kind(ctx, &spec, stand),
         Err(refusal) => Some(refusal),
     }
+}
+
+/// THE SKETCH A NODE PUT IN AT `place` READS THAT CANNOT COME UP TO IT: a sketch read from below the place is moved up
+/// to stand right before the node (the bar puts bodies aside, not sketches: [`qymcad_doc::Timeline::put_aside`]), and
+/// that move is refused as the timeline refuses it ([`qymcad_doc::check_reorder`]) - what the sketch lies on or
+/// projects standing below the place too.
+fn sketch_read_below(view: DocView<'_>, spec: &FeatureKind, place: NodePlace) -> Option<Refusal> {
+    let above: BTreeSet<Id<Node>> = nodes_above(view, Above::Place(place)).iter().map(|node| node.id).collect();
+    let sketches: BTreeSet<Id<SketchRec>> = spec
+        .refs()
+        .ids()
+        .filter_map(|id| if let AnyId::Sketch(sketch) = id { Some(sketch) } else { view.sketch_of(id) })
+        .collect();
+    sketches.into_iter().find_map(|sketch| {
+        let holder = qymcad_doc::node_holding(view, AnyId::Sketch(sketch))?;
+        if above.contains(&holder.id) {
+            return None;
+        }
+        qymcad_doc::check_reorder(&view, holder.id, place).err()
+    })
 }
 
 /// The check of the operation of a node replaced: the node is there, the new operation is of the same kind (a node

@@ -13,6 +13,7 @@ use qymcad_tool::{Aim, code};
 use crate::start;
 
 mod origins;
+mod past_bar;
 mod seat_axes;
 mod sketch_context;
 

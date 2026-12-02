@@ -2,7 +2,7 @@
 
 use qymcad_doc::{
     AnyId, Combine, CompPatternLayout, ComponentRec, DocView, FeatureKind, Id, Name, Node, NodeState, PrimitiveShape,
-    RollbackBar, display_name, shown_name,
+    display_name, shown_name,
 };
 use qymcad_phrase::{Arg, DisplayName, Phrase, key};
 
@@ -272,16 +272,7 @@ pub(crate) fn building_of(doc: DocView<'_>, node: &Node) -> Building {
     if node.state == NodeState::Suppressed {
         return Building::SwitchedOff;
     }
-    let past = match doc.timeline().bar() {
-        RollbackBar::AtEnd => false,
-        RollbackBar::AtStart => true,
-        RollbackBar::After(last) => {
-            let order: Vec<Id<Node>> = doc.timeline().in_order().map(|n| n.id).collect();
-            let at = |id: Id<Node>| order.iter().position(|n| *n == id);
-            at(node.id).zip(at(last)).is_some_and(|(this, bar)| this > bar)
-        }
-    };
-    if past { Building::PastBar } else { Building::Built }
+    if doc.timeline().put_aside(node.id) { Building::PastBar } else { Building::Built }
 }
 
 /// An operation: the name a person typed beside the glyph of its kind, else its words with its main numbers.

@@ -18,6 +18,10 @@ you look at what the body was halfway through, and how a new operation is insert
 Drag the bar up or down, or pick **Roll back to here** from the right-button menu of a row; **Clear the
 rollback** in the same menu builds the whole timeline again.
 
+The bar puts aside what builds below it, but not the sketches: a sketch below the bar is still shown and can be extruded
+there. The new operation and its sketch stand at the bar. A sketch on a face that an operation below the bar makes, or
+on a datum plane below the bar, waits until the bar is cleared.
+
 ## Suppression
 
 A suppressed feature is skipped but stays in the timeline: the right button on the row -> **Suppress**,

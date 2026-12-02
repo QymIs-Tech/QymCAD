@@ -263,23 +263,11 @@ fn component_rows(doc: DocView<'_>, context: Id<ComponentRec>, rows: &mut Vec<Tr
 #[must_use]
 pub fn built_above_bar(input: &TreeInput<'_>, rows: &[TreeRow]) -> usize {
     let timeline = input.doc.timeline();
-    let above: BTreeSet<Id<Node>> = match timeline.bar() {
-        qymcad_doc::RollbackBar::AtEnd => return rows.iter().filter(|row| row.group == Group::Construction).count(),
-        qymcad_doc::RollbackBar::AtStart => BTreeSet::new(),
-        qymcad_doc::RollbackBar::After(last) => {
-            let mut above = BTreeSet::new();
-            for node in timeline.in_order() {
-                let _new = above.insert(node.id);
-                if node.id == last {
-                    break;
-                }
-            }
-            above
-        }
-    };
     rows.iter()
         .filter(|row| row.group == Group::Construction)
-        .filter(|row| matches!(row.id, AnyId::Node(node) if above.contains(&node)))
+        .filter(
+            |row| matches!(row.id, AnyId::Node(node) if timeline.position(node).is_some() && !timeline.past_bar(node)),
+        )
         .count()
 }
 

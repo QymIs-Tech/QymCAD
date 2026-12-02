@@ -233,6 +233,31 @@ impl Timeline {
         self.bar
     }
 
+    /// Where the bar stands in the order, from 0: where a node put in at the bar lands, and the first place past it.
+    #[must_use]
+    pub fn bar_position(&self) -> usize {
+        match self.bar {
+            RollbackBar::AtStart => 0,
+            RollbackBar::After(held) => self.position(held).map_or(self.len(), |p| p + 1),
+            RollbackBar::AtEnd => self.len(),
+        }
+    }
+
+    /// Whether the node `id` stands past the rollback bar: below it in the order; `false` for a node the timeline does
+    /// not hold.
+    #[must_use]
+    pub fn past_bar(&self, id: Id<Node>) -> bool {
+        self.position(id).is_some_and(|at| at >= self.bar_position())
+    }
+
+    /// WHETHER THE ROLLBACK BAR PUTS THE NODE `id` ASIDE: it stands past the bar and is of a kind the bar puts aside
+    /// ([`crate::FeatureCode::put_aside_by_bar`]: a sketch past the bar stands). THE door of "not built for the bar"
+    /// for the tree, the scene and the selection.
+    #[must_use]
+    pub fn put_aside(&self, id: Id<Node>) -> bool {
+        self.past_bar(id) && self.node(id).is_some_and(|node| node.kind.code().put_aside_by_bar())
+    }
+
     /// The number of nodes.
     #[must_use]
     pub fn len(&self) -> usize {

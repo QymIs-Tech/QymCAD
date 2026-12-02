@@ -632,7 +632,8 @@ fn hand_tick(hand: &[HandShown], item: ItemRef) -> Option<Visibility> {
 }
 
 /// The operations made of every sketch of `view`: the nodes that read anything inside a sketch, the node holding it
-/// left out ([`DependencyIndex::dependents_of`]).
+/// left out ([`DependencyIndex::dependents_of`]), and those the rollback bar puts aside
+/// ([`qymcad_doc::Timeline::put_aside`]): a sketch whose operation the bar put aside stands to be worked again.
 fn made_of(view: DocView<'_>, holders: &BTreeMap<AnyId, Id<Node>>) -> BTreeMap<Id<SketchRec>, BTreeSet<Id<Node>>> {
     let index = DependencyIndex::of(view, NameLinks::IdsOnly);
     view.sketches()
@@ -645,6 +646,7 @@ fn made_of(view: DocView<'_>, holders: &BTreeMap<AnyId, Id<Node>>) -> BTreeMap<I
                 .filter_map(|on| {
                     if let AnyId::Node(node) = on
                         && Some(node) != own
+                        && !view.timeline().put_aside(node)
                     {
                         Some(node)
                     } else {

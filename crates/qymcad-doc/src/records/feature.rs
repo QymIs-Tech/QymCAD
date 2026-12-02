@@ -333,6 +333,13 @@ pub enum FeatureCode {
 }
 
 impl FeatureCode {
+    /// WHETHER THE ROLLBACK BAR PUTS A NODE OF THIS KIND ASIDE when it stands past the bar: every kind but a sketch.
+    /// A sketch is no step of building - it is laid, shown and read by an operation wherever the bar stands.
+    #[must_use]
+    pub fn put_aside_by_bar(self) -> bool {
+        self != FeatureCode::Sketch
+    }
+
     /// Whether a node of this kind makes a body: a sketch, a datum and a pattern of components only hold a place.
     #[must_use]
     pub fn makes_body(self) -> bool {

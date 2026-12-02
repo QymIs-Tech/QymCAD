@@ -4,12 +4,13 @@
 
 use qymcad_doc::{
     AnyId, BasePlane, BodyRef, BodySlot, Combine, Extent, FeatureKind, HoleFeature, HolePlace, HoleShape, HoleShift,
-    Id, Node, NodePlace, NodeState, OffsetBase, RollbackBar, Target, Value, node_holding,
+    Id, Node, NodePlace, NodeState, OffsetBase, RefusalCode, RollbackBar, StructureRefusal, Target, Value,
+    node_holding,
 };
-use qymcad_math::Vec3;
+use qymcad_math::{Point2, Vec2, Vec3};
 use qymcad_ops::{Cascade, DeleteNode, NodeStateChange, OpRequest, Reorder, SketchSeat, TimelineOp};
 
-use crate::bench::{Bench, Block, Want, datum, plane_from, plane_made};
+use crate::bench::{Bench, Block, Rect, Want, datum, plane_from, plane_made};
 use crate::kit::{WITHIN, face_facing, part_holds, red};
 
 /// A block 20 x 20 x 20 and a hole d8 x 10 in its top: the two nodes.
@@ -265,13 +266,7 @@ fn a_cut_put_in_below_a_rounding_joins_the_chain() {
     }));
     bench.run(&timeline(TimelineOp::SetBar(RollbackBar::After(block))));
     let sketch = bench.sketch();
-    bench.rect(
-        sketch,
-        crate::bench::Rect {
-            centre: qymcad_math::Point2 { x: 0.0, y: -15.0 },
-            half: qymcad_math::Vec2 { x: 25.0, y: 5.0 },
-        },
-    );
+    bench.rect(sketch, Rect { centre: Point2 { x: 0.0, y: -15.0 }, half: Vec2 { x: 25.0, y: 5.0 } });
     let _cut = bench.prism(sketch, Extent::Length { value: Value::literal(20.0) }, Combine::Cut(Target::PartBody));
     bench.run(&timeline(TimelineOp::SetBar(RollbackBar::AtEnd)));
     let held = part_holds(&bench);
@@ -281,4 +276,53 @@ fn a_cut_put_in_below_a_rounding_joins_the_chain() {
         "the cut put in below the rounding: {held:?}, the rounding {:?}, not one body of {want:.1}",
         bench.state(rounding)
     );
+}
+
+/// THE BAR PUTS BODIES ASIDE, NOT SKETCHES: the bored block, a sketch on XY drawn after the hole with a square 10 x 10
+/// beside the block, the bar rolled back to the block - the sketch stands past the bar and is laid on its plane all the
+/// same; a box extruded 10 from it at the bar builds, the sketch moved up right before it; the bar at the end, the part
+/// holds the bored block and the box. A sketch on the top of the bored block - a face the hole makes, past the bar -
+/// has no plane while the bar stands there, and its extrusion at the bar is refused: it would read a body made below.
+#[test]
+fn a_sketch_past_the_bar_is_laid_and_an_extrusion_of_it_at_the_bar_moves_it_up_and_builds() {
+    let Bored { mut bench, block, hole } = bored("timeline-sketch-past-bar");
+    let up = bench.face_towards(hole, Vec3 { x: 0.0, y: 0.0, z: 1.0 });
+    let on_top = bench.sketch_on(SketchSeat::Face(bench.face_ref(hole, up)));
+    bench.square(on_top, 2.0);
+    let beside = bench.sketch();
+    bench.rect(beside, Rect { centre: Point2 { x: 40.0, y: 0.0 }, half: Vec2 { x: 5.0, y: 5.0 } });
+    bench.run(&timeline(TimelineOp::SetBar(RollbackBar::After(block))));
+    bench.settle();
+    let holder = |bench: &Bench, sketch| {
+        bench.doc(|doc| node_holding(doc, AnyId::Sketch(sketch)).map(|node| node.id)).expect("the sketch's node")
+    };
+    // laid: its node built on its plane, not put aside with the bodies past the bar
+    let laid = |bench: &Bench, sketch| {
+        bench.state(holder(bench, sketch)) == Some(qymcad_rebuild::NodeOutcome::Built)
+            && bench.derived().sketch(sketch).is_some()
+    };
+    assert!(laid(&bench, beside), "the sketch on XY past the bar is laid on its plane");
+    assert!(!laid(&bench, on_top), "the sketch on a face the hole makes has no plane while the hole is put aside");
+    let refusal = bench.refused(&bench.create(FeatureKind::Prism(qymcad_doc::PrismFeature {
+        faces: Vec::new(),
+        profiles: bench.doc(|doc| doc.sketch(on_top).map(|s| s.contours.ids().collect()).unwrap_or_default()),
+        extent: Extent::Length { value: Value::literal(3.0) },
+        combine: Combine::NewBody,
+    })));
+    assert!(
+        matches!(refusal.cause, RefusalCode::Structure(StructureRefusal::OrderBreaksInputs)),
+        "the top's extrusion at the bar: {refusal:?}"
+    );
+    let boxed = bench.prism(beside, Extent::Length { value: Value::literal(10.0) }, Combine::NewBody);
+    bench.settle();
+    let now = order(&bench);
+    let at = |node| now.iter().position(|n| *n == node);
+    assert_eq!(at(holder(&bench, beside)).map(|p| p + 1), at(boxed), "the sketch stands right before the box: {now:?}");
+    assert!(at(boxed) < at(hole), "the box stands at the bar, above the hole: {now:?}");
+    assert_eq!(bench.state(boxed), Some(qymcad_rebuild::NodeOutcome::Built), "the box of the sketch builds");
+    bench.run(&timeline(TimelineOp::SetBar(RollbackBar::AtEnd)));
+    bench.settle();
+    let held = part_holds(&bench);
+    assert!(Want { mm3: bored_volume() + 1000.0, within: WITHIN }.met_by(held.volume), "the bar at the end: {held:?}");
+    assert!(laid(&bench, on_top), "the bar at the end, the top's sketch is laid again");
 }

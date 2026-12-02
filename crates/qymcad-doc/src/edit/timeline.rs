@@ -57,7 +57,10 @@ impl<'e> TimelineEdit<'e> {
     /// Puts a node in at `place`. Put in above other nodes, it takes over the bodies it reads: for every body it
     /// reads, the next node below it that read that body reads the new node's body instead. A node of a part asked
     /// to stand past a node that reads the part whole (a mirror of it, a clone) stands right before that reader, the
-    /// bar left where it stood, unless it reads a body made after the reader.
+    /// bar left where it stood, unless it reads a body made after the reader. A sketch the node reads that stands
+    /// below it - past the bar, which puts bodies aside and not sketches - is moved up to stand right before it, so an
+    /// operation made of a sketch drawn after the place it is put in builds; one whose plane is read from below stays,
+    /// and the node is refused.
     ///
     /// # Errors
     ///
@@ -74,7 +77,7 @@ impl<'e> TimelineEdit<'e> {
         let before_bar = timeline.bar();
         let len = timeline.len();
         let asked = match place {
-            NodePlace::AtBar => bar_position(timeline),
+            NodePlace::AtBar => timeline.bar_position(),
             NodePlace::AtStart => 0,
             NodePlace::After(anchor) => {
                 timeline.position(anchor).ok_or_else(|| Refusal::gone(AnyId::Node(anchor)))?.saturating_add(1)
@@ -112,6 +115,7 @@ impl<'e> TimelineEdit<'e> {
                     repoint_in(timeline, next, BodyChange { from: body, to: own(id) });
                 }
             }
+            lift_sketches_read(self.doc, id);
             if !order_holds(self.doc) {
                 *self.doc.fields_mut().timeline = saved;
                 return Err(order_breaks(id));
@@ -377,13 +381,43 @@ fn first_reader_of(timeline: &Timeline, part: Id<ComponentRec>) -> Option<usize>
     timeline.in_order().position(|node| node.part != part && node.kind.refs().holds(AnyId::Component(part)))
 }
 
-/// Where a node put in at the bar lands in the order.
-fn bar_position(timeline: &Timeline) -> usize {
-    match timeline.bar() {
-        RollbackBar::AtStart => 0,
-        RollbackBar::After(held) => timeline.position(held).map_or(timeline.len(), |p| p + 1),
-        RollbackBar::AtEnd => timeline.len(),
+/// THE SKETCHES THE NODE `reader` READS THAT STAND BELOW IT, moved up to stand right before it in their order: a sketch
+/// holds a place and makes no body, so it reads only what stood above it and moves past no body it hands on.
+fn lift_sketches_read(doc: &mut Document, reader: Id<Node>) {
+    let view = doc.view();
+    let timeline = view.timeline();
+    let Some(at) = timeline.position(reader) else { return };
+    let index = DependencyIndex::of(view, NameLinks::IdsOnly);
+    let below = timeline.order().get(at.saturating_add(1)..).unwrap_or_default();
+    let lifted: Vec<Id<Node>> = below
+        .iter()
+        .copied()
+        .filter(|id| {
+            timeline.node(*id).is_some_and(|node| {
+                matches!(node.kind, FeatureKind::Sketch(_))
+                    && index.readers_of_node(node).into_iter().any(|read| reader_node(view, read) == Some(reader))
+            })
+        })
+        .collect();
+    if lifted.is_empty() {
+        return;
     }
+    let order = Arc::make_mut(&mut doc.fields_mut().timeline.order);
+    for sketch in lifted {
+        order.retain(|id| *id != sketch);
+        let before = order.iter().position(|id| *id == reader).unwrap_or(order.len());
+        order.insert(before, sketch);
+    }
+}
+
+/// The node a reader stands for in the order: the node itself, the node holding the record (a datum, a sketch), or the
+/// node of the sketch a record lies in.
+fn reader_node(view: DocView<'_>, read: AnyId) -> Option<Id<Node>> {
+    if let AnyId::Node(node) = read {
+        return Some(node);
+    }
+    let held = |record: AnyId| crate::node_holding(view, record).map(|node| node.id);
+    held(read).or_else(|| view.sketch_of(read).and_then(|sketch| held(AnyId::Sketch(sketch))))
 }
 
 fn order_breaks(node: Id<Node>) -> Refusal {

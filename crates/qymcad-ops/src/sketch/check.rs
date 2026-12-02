@@ -500,7 +500,7 @@ fn seat(
             let reads_later = match of {
                 Some(sketch) => super::seat::datum_after(view.view, sketch, *plane),
                 None => qymcad_doc::node_holding(view.view, AnyId::Plane(*plane))
-                    .is_some_and(|node| after_the_bar(view.view, node.id)),
+                    .is_some_and(|node| view.view.timeline().past_bar(node.id)),
             };
             if reads_later { Err(r::reads_later()) } else { Ok(()) }
         }
@@ -520,26 +520,12 @@ fn seat(
                                 (Some(_) | None, _) => false,
                             }
                         }
-                        None => after_the_bar(view.view, node.id),
+                        None => view.view.timeline().past_bar(node.id),
                     };
                     if reads_later { Err(r::reads_later()) } else { Ok(()) }
                 }
             }
         }
-    }
-}
-
-/// Whether the node `node` stands below the rollback bar, where a node made now does not reach: a new sketch lands at
-/// the bar and reads only what stands above it.
-fn after_the_bar(view: DocView<'_>, node: Id<qymcad_doc::Node>) -> bool {
-    let timeline = view.timeline();
-    match timeline.bar() {
-        qymcad_doc::RollbackBar::AtEnd => false,
-        qymcad_doc::RollbackBar::AtStart => true,
-        qymcad_doc::RollbackBar::After(last) => match (timeline.position(node), timeline.position(last)) {
-            (Some(at), Some(last)) => at > last,
-            (Some(_) | None, _) => false,
-        },
     }
 }
 

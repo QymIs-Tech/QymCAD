@@ -18,9 +18,7 @@
 
 use std::collections::BTreeMap;
 
-use qymcad_doc::{
-    BodyRef, DocView, FeatureKind, Id, ItemRef, NameId, NameTable, Node, NodeState, RollbackBar, TopoKind, TopoName,
-};
+use qymcad_doc::{BodyRef, DocView, FeatureKind, Id, ItemRef, NameId, NameTable, Node, NodeState, TopoKind, TopoName};
 use qymcad_kernel_port::NodeKey;
 use qymcad_phrase::{Phrase, Said, Tone, key};
 
@@ -153,16 +151,11 @@ struct Ground<'a> {
 impl<'a> Ground<'a> {
     fn of(view: DocView<'a>, names: &'a NameTable) -> Ground<'a> {
         let timeline = view.timeline();
-        let bar = timeline.bar();
-        let mut past_bar = bar == RollbackBar::AtStart;
         let mut nodes = BTreeMap::new();
         for node in timeline.in_order() {
-            let standing =
-                if !past_bar && node.state == NodeState::Active { Standing::Built } else { Standing::Unbuilt };
+            let built = node.state == NodeState::Active && !timeline.put_aside(node.id);
+            let standing = if built { Standing::Built } else { Standing::Unbuilt };
             nodes.insert(node.id.key(), NodeAt { id: node.id, standing });
-            if bar == RollbackBar::After(node.id) {
-                past_bar = true;
-            }
         }
         Ground { view, names, nodes }
     }

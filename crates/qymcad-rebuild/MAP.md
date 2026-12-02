@@ -786,7 +786,7 @@ The state of one rebuild pass while it runs: the derived data filled node by nod
   - `fn lose(&mut self, lost: &[KernelKey])` - The bodies lost with a thread hold no shape any more.
   - `fn suppressed(&mut self, node: &Node, kernel: &mut dyn KernelSession)` - A switched-off node passes its source body through as a copy of its own, so the nodes below keep building.
   - `pub(crate) fn source_copy(&self, id: Id<Node>) -> Option<SourceCopy>` - The copy of the source body node `id` passes through, under the node's own key: its first consumed body, built in this pass.
-  - `fn unbuilt_cause(&self, id: Id<Node>) -> Option<UnbuiltCause>` - Why an active node cannot build: a body it reads was not built.
+  - `fn unbuilt_cause(&self, id: Id<Node>) -> Option<UnbuiltCause>` - Why an active node cannot build: a body it reads was not built, or a node it reads stands put aside by the bar (a sketch past the bar on a datum plane past it).
   - `fn value_fault(&self, id: Id<Node>) -> Option<Refusal>` - The first value of a node with a fault, as its refusal.
   - `fn held_back(&mut self, node: &Node, kernel: &mut dyn KernelSession) -> Option<Ready>` - Settles a node that cannot build at all: a sketch on a face that is gone, a node whose input is not built, a node with a value at fault.
   - `fn ctx<'c>(&'c self, names: &'c Arc<NameTable>) -> Ctx<'c>` - What a translation in this pass reads, with the table of names `names` as the pass held it: the revision, the bodies, datums and sketches derived so far, and the witnesses of the faces references name, this pass writing the ones it finds by name.

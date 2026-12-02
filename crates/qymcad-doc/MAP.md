@@ -190,6 +190,9 @@ The document: what the person authored, and the one read view of it.
   - `pub fn build_order(&self) -> BuildOrder` - THE ORDER OF BUILDING of the bodies the nodes make ([`BuildOrder`]): what a list of bodies is sorted by, the tree's rows, the name a body carries on, the earliest body a node consumed.
   - `pub fn position(&self, id: Id<Node>) -> Option<usize>` - Where a node stands in the order, from 0.
   - `pub fn bar(&self) -> RollbackBar` - Where the rollback bar stands.
+  - `pub fn bar_position(&self) -> usize` - Where the bar stands in the order, from 0: where a node put in at the bar lands, and the first place past it.
+  - `pub fn past_bar(&self, id: Id<Node>) -> bool` - Whether the node `id` stands past the rollback bar: below it in the order; `false` for a node the timeline does not hold.
+  - `pub fn put_aside(&self, id: Id<Node>) -> bool` - WHETHER THE ROLLBACK BAR PUTS THE NODE `id` ASIDE: it stands past the bar and is of a kind the bar puts aside ([`crate::FeatureCode::put_aside_by_bar`]: a sketch past the bar stands).
   - `pub fn len(&self) -> usize` - The number of nodes.
   - `pub fn is_empty(&self) -> bool` - Whether the timeline has no node.
 - `pub struct ComponentTree` - The components and the root among them.
@@ -274,7 +277,8 @@ The write guard of the timeline: nodes put in at the rollback bar or after a nod
 - `fn chain_base(timeline: &Timeline, input: BodyRef, at: usize) -> BodyRef` - The body of the chain of `input` that a node at place `at` can read: `input` itself when its maker stands above `at`, else the body its maker read, and so on down the chain.
 - `fn chain_tip(timeline: &Timeline, base: BodyRef, at: usize) -> BodyRef` - The last body of the chain from `base` among the nodes above place `at`: every node above that reads the body carries the chain on with its own.
 - `fn first_reader_of(timeline: &Timeline, part: Id<ComponentRec>) -> Option<usize>` - Where the first node that reads `part` whole stands - a mirror of the part, a clone of it: a node whose references hold the part itself ([`FeatureKind::refs`]).
-- `fn bar_position(timeline: &Timeline) -> usize` - Where a node put in at the bar lands in the order.
+- `fn lift_sketches_read(doc: &mut Document, reader: Id<Node>)` - THE SKETCHES THE NODE `reader` READS THAT STAND BELOW IT, moved up to stand right before it in their order: a sketch holds a place and makes no body, so it reads only what stood above it and moves past no body it hands on.
+- `fn reader_node(view: DocView<'_>, read: AnyId) -> Option<Id<Node>>` - The node a reader stands for in the order: the node itself, the node holding the record (a datum, a sketch), or the node of the sketch a record lies in.
 - `fn order_breaks(node: Id<Node>) -> Refusal`
 - `fn order_holds(doc: &Document) -> bool` - Whether every node of the timeline stands after everything it reads: for each node, every record that reads the node or the record it places belongs to a node further down (or to no node at all).
 
@@ -1443,6 +1447,7 @@ The timeline: its nodes, the rollback bar, and the kinds of operation a node hol
 - `pub enum FeatureKind` - The operation of a node, with its values.
 - `pub enum FeatureCode` - The name of a kind of node, without its values: what catalogues, tables and tests are keyed by.
 - `impl FeatureCode`
+  - `pub fn put_aside_by_bar(self) -> bool` - WHETHER THE ROLLBACK BAR PUTS A NODE OF THIS KIND ASIDE when it stands past the bar: every kind but a sketch.
   - `pub fn makes_body(self) -> bool` - Whether a node of this kind makes a body: a sketch, a datum and a pattern of components only hold a place.
   - `pub const ALL: [FeatureCode; 40]` - Every code, in the order of [`FeatureKind`]: what a table test over all kinds walks.
 - `impl FeatureKind`

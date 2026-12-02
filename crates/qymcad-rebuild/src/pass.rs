@@ -296,8 +296,17 @@ impl<'a> Pass<'a> {
         Some(SourceCopy { source, copy })
     }
 
-    /// Why an active node cannot build: a body it reads was not built.
+    /// Why an active node cannot build: a body it reads was not built, or a node it reads stands put aside by the bar
+    /// (a sketch past the bar on a datum plane past it).
     fn unbuilt_cause(&self, id: Id<Node>) -> Option<UnbuiltCause> {
+        let aside = self.graph.reads.get(&id).and_then(|reads| {
+            reads.iter().copied().find(|read| {
+                *read != id && matches!(self.nodes.get(read).map(|n| &n.outcome), Some(NodeOutcome::PastBar))
+            })
+        });
+        if let Some(maker) = aside {
+            return Some(UnbuiltCause::InputNotBuilt { maker });
+        }
         let read = self.graph.bodies.get(&id)?;
         let missing = read.iter().find(|b| !self.bodies.contains_key(b) && b.node != id)?;
         let maker = missing.node;
