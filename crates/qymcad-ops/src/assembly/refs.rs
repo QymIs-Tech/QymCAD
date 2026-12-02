@@ -15,8 +15,8 @@
 use qymcad_doc::Nest;
 use qymcad_doc::{
     AnyId, ArrayAxis, AxisDef, AxisOnBody, AxisRec, BodyAxis, BodyRef, ComponentRec, DatumRec, DocView, Edit, Extent,
-    ExternalRefRec, ExternalSource, FaceRef, FeatureKind, Id, NameKind, Node, NodePlace, NodeState, PlaneDef, PlaneRec,
-    Refusal, RevolveAxis, SketchPlane, SketchRec, Value, XyzValues, held_by,
+    ExternalRefRec, ExternalSource, FaceRef, FeatureKind, Id, NameKind, Node, NodePlace, NodeState, Refusal,
+    RevolveAxis, SketchPlane, SketchRec, Value, XyzValues, held_by,
 };
 use qymcad_math::{AxisLine, Frame3, Point3, Unit3};
 use qymcad_phrase::{Phrase, key};
@@ -27,6 +27,8 @@ use crate::naming::auto_name;
 use crate::{Applied, ApplyCtx, Cascade, DerivedFacts, NewExternalRef};
 
 mod sketch;
+
+pub(crate) use sketch::{DatumSeat, HeldOn, seat_on_datum, stands_in_part};
 
 /// The reference, or the refusal that it is gone.
 pub(super) fn reference(view: DocView<'_>, id: Id<ExternalRefRec>) -> Result<&ExternalRefRec, Refusal> {
@@ -112,6 +114,9 @@ struct Frozen {
     origin: Point3,
     /// The normal of the face.
     normal: Unit3,
+    /// The X each sketch that holds its own ([`qymcad_math::SeatRule::HeldX`]) stands with in its part now
+    /// ([`sketch::held_in_part`]): held on the datum plane as it is, where the X it held belonged to the face's body.
+    held: Vec<HeldOn>,
 }
 
 /// HOW MANY READERS A BREAK OF THE REFERENCE `id` FREEZES: the sketches of its consumer on the face it reads, seated on
@@ -585,12 +590,16 @@ fn frozen(view: DocView<'_>, facts: &dyn DerivedFacts, record: &ExternalRefRec) 
             let mut planes: Vec<Frozen> = Vec::new();
             for reader in readers {
                 let Reads::Sketch(sketch) = reader.reads else { continue };
+                let part = seen_world(view, facts, AnyId::Component(reader.part))?;
+                let held = sketch::held_in_part(view, facts, sketch, part);
                 if let Some(plane) = planes.iter_mut().find(|p| p.first.part == reader.part) {
                     plane.sketches.push(sketch);
+                    plane.held.extend(held);
                     continue;
                 }
-                let part = seen_world(view, facts, AnyId::Component(reader.part))?;
-                planes.push(laid_on(reader, sketch, place.frame.moved(part.inverse())));
+                let mut laid = laid_on(reader, sketch, place.frame.moved(part.inverse()));
+                laid.held.extend(held);
+                planes.push(laid);
             }
             Ok(Freezing::Planes(planes))
         }
@@ -637,7 +646,7 @@ fn frozen(view: DocView<'_>, facts: &dyn DerivedFacts, record: &ExternalRefRec) 
 /// sketch on a face is seated with no turn, and a sketch on a datum by the same rule turned by the datum's turn: turned
 /// by the face's own X, a part turned 30 deg turned the sketch frozen on it 30 deg.
 fn laid_on(first: Reader, sketch: Id<SketchRec>, frame: Frame3) -> Frozen {
-    Frozen { first, sketches: vec![sketch], origin: frame.origin, normal: frame.normal() }
+    Frozen { first, sketches: vec![sketch], origin: frame.origin, normal: frame.normal(), held: Vec::new() }
 }
 
 /// A frozen datum plane and the face it stands for.
@@ -672,19 +681,23 @@ pub(crate) fn freeze_face_readers(
         if body.node != node {
             continue;
         }
+        let part = seen_world(view, facts, AnyId::Component(reader.part))?;
+        let held = sketch::held_in_part(view, facts, sketch, part);
         let same = |p: &&mut FrozenFace| p.body == body && p.face == face && p.frozen.first.part == reader.part;
         if let Some(plane) = planes.iter_mut().find(same) {
             plane.frozen.sketches.push(sketch);
+            plane.frozen.held.extend(held);
             continue;
         }
         let Some(place) = facts.face_place(body, &face) else { continue };
-        let part = seen_world(view, facts, AnyId::Component(reader.part))?;
         let first = Reader { reads: Reads::Sketch(sketch), node: reader.id, part: reader.part };
-        planes.push(FrozenFace { body, face, frozen: laid_on(first, sketch, place.frame.moved(part.inverse())) });
+        let mut frozen = laid_on(first, sketch, place.frame.moved(part.inverse()));
+        frozen.held.extend(held);
+        planes.push(FrozenFace { body, face, frozen });
     }
     let mut made = Vec::new();
     for plane in &planes {
-        freeze(edit, &plane.frozen, &mut made)?;
+        sketch::freeze(edit, &plane.frozen, &mut made)?;
     }
     Ok(made)
 }
@@ -706,7 +719,7 @@ pub(super) fn break_ref(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, id: Id<External
     match &frozen {
         Freezing::Planes(planes) => {
             for one in planes {
-                freeze(edit, one, &mut made)?;
+                sketch::freeze(edit, one, &mut made)?;
             }
         }
         Freezing::Axes(axes) => {
@@ -728,35 +741,17 @@ pub(super) fn break_ref(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, id: Id<External
 /// reader that stands first), named by the next ordinal: what a frozen plane and a frozen axis are both laid by.
 fn datum_node(edit: &mut Edit<'_>, first: Reader, kind: FeatureKind) -> Result<Id<Node>, Refusal> {
     let view = edit.view().as_view();
-    let above = view.timeline().position(first.node).and_then(|at| at.checked_sub(1));
-    let above = above.and_then(|at| view.timeline().order().get(at)).copied();
+    let place = datum_place(view, first);
     let name = auto_name(view, NameKind::Operation);
     let node = Node { id: edit.new_id(), name, kind, part: first.part, state: NodeState::Active };
-    match above {
-        Some(above) => edit.timeline().insert(node, NodePlace::After(above)),
-        None => edit.timeline().insert(node, NodePlace::AtStart),
-    }
+    edit.timeline().insert(node, place)
 }
 
-/// Seats the sketches of one part on their frozen datum plane: the plane, its node right above the first of them in
-/// the same part, and every sketch moved onto it.
-fn freeze(edit: &mut Edit<'_>, frozen: &Frozen, made: &mut Vec<AnyId>) -> Result<(), Refusal> {
-    let name = auto_name(edit.view().as_view(), NameKind::Plane);
-    let plane = PlaneRec {
-        id: edit.new_id(),
-        name,
-        def: PlaneDef::Manual { origin: frozen.origin, normal: frozen.normal },
-        turn: Value::literal(0.0),
-    };
-    let plane = edit.planes().insert(plane)?;
-    let node = datum_node(edit, frozen.first, FeatureKind::Plane(plane))?;
-    let mut sketches = edit.sketches();
-    for id in &frozen.sketches {
-        let sketch = sketches.get_mut(*id).ok_or_else(|| Refusal::gone(AnyId::Sketch(*id)))?;
-        sketch.plane = SketchPlane::Datum(plane);
-    }
-    made.extend([AnyId::Plane(plane), AnyId::Node(node)]);
-    Ok(())
+/// Where a datum node a reader is moved onto goes: right above the first reader, first in the timeline when nothing
+/// stands above it.
+fn datum_place(view: DocView<'_>, first: Reader) -> NodePlace {
+    let above = view.timeline().position(first.node).and_then(|at| at.checked_sub(1));
+    above.and_then(|at| view.timeline().order().get(at)).copied().map_or(NodePlace::AtStart, NodePlace::After)
 }
 
 /// Turns the nodes of one part along an edge onto their frozen datum axis: the axis, its node right above the first of

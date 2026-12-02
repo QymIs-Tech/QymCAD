@@ -179,6 +179,12 @@ The break of a reference to a sketch of another component: the sketch copied int
 
 - `pub(super) struct FrozenSketch` - A copy of a sketch of another component in one part: the first of the part's nodes building from the sketch in the order of building (the datum plane and the copy stand right above it), every such node of the part, the sketch, and where its plane stood last in the frame of the part.
 - `pub(super) fn freeze_sketch(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, frozen: &FrozenSketch, made: &mut Vec<AnyId>) -> Result<(), Refusal>` - COPIES A SKETCH OF ANOTHER COMPONENT INTO THE PART OF `frozen`: a fixed datum plane laid through the sketch's origin with its normal, turned so the seat of a sketch on it ([`Frame3::seat_turned`]: the rule of a seat turned as the datum is turned) has the sketch's X; the sketch pasted onto it ([`crate::paste::pasted_sketch`], the one door of a sketch copied) with its origin shifted to where the sketch's origin stood, so no curve moves, and its projections that follow a body released into plain geometry, so nothing of the part reads the other component; the plane and the copy right above the first reader; every reader of the part taken onto the copy's contours by the map of the paste.
+- `pub(crate) struct HeldOn` - The X a sketch frozen on a datum plane holds there, in the frame of its part.
+- `pub(crate) fn stands_in_part(facts: &dyn DerivedFacts, sketch: Id<SketchRec>, part: Placement) -> Option<Frame3>` - WHERE `sketch` STANDS IN ITS PART NOW: the frame the last rebuild laid it in, in the world ([`DerivedFacts::sketch_plane`]), brought into the part standing at `part`; `None` for a sketch never laid.
+- `pub(super) fn held_in_part(view: DocView<'_>, facts: &dyn DerivedFacts, sketch: Id<SketchRec>, part: Placement) -> Option<HeldOn>` - THE X `sketch` STANDS WITH IN ITS PART, when it holds its own ([`SeatRule::HeldX`]): the frame the last rebuild laid it in, in the world ([`DerivedFacts::sketch_plane`]), brought into the part standing at `part`.
+- `pub(super) fn freeze(edit: &mut Edit<'_>, frozen: &Frozen, made: &mut Vec<AnyId>) -> Result<(), Refusal>` - Seats the sketches of one part on their frozen datum plane: the plane, its node right above the first of them in the same part, and every sketch moved onto it ([`seat_on_datum`]).
+- `pub(crate) struct DatumSeat` - Sketches seated on a datum plane of their own laid where they stand.
+- `pub(crate) fn seat_on_datum(edit: &mut Edit<'_>, seat: &DatumSeat<'_>) -> Result<Vec<AnyId>, Refusal>` - THE SKETCHES OF `seat` SEATED ON A DATUM PLANE LAID WHERE THEY STAND: a Manual plane through `origin` square to `normal`, not turned, its node put in at `place`, every sketch moved onto it, one that holds its X keeping the X it stands with.
 
 ## `qymcad_ops::assembly::refs`
 
@@ -215,7 +221,7 @@ References from one component into another's geometry: a sketch on a face of ano
 - `pub(super) fn check_break(view: DocView<'_>, facts: &dyn DerivedFacts, id: Id<ExternalRefRec>) -> Result<(), Refusal>` - Why a reference may not be broken: it is gone, or something of the consumer reads its geometry and the geometry's last place is not known.
 - `pub(super) fn break_ref(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, id: Id<ExternalRefRec>) -> Result<Applied, Refusal>` - Breaks a reference: every sketch reading the face is seated on a datum plane frozen where the face was last, every axis along the edge is turned onto a datum axis frozen where the edge was last, every node building from the sketch is taken onto a copy of it in its own part, laid where the sketch was last ([`sketch::freeze_sketch`]); then the reference goes by the one delete policy.
 - `fn datum_node(edit: &mut Edit<'_>, first: Reader, kind: FeatureKind) -> Result<Id<Node>, Refusal>` - THE NODE OF A FROZEN DATUM put right above the first reader in the same part (at the start of the timeline for a reader that stands first), named by the next ordinal: what a frozen plane and a frozen axis are both laid by.
-- `fn freeze(edit: &mut Edit<'_>, frozen: &Frozen, made: &mut Vec<AnyId>) -> Result<(), Refusal>` - Seats the sketches of one part on their frozen datum plane: the plane, its node right above the first of them in the same part, and every sketch moved onto it.
+- `fn datum_place(view: DocView<'_>, first: Reader) -> NodePlace` - Where a datum node a reader is moved onto goes: right above the first reader, first in the timeline when nothing stands above it.
 - `fn freeze_axis(edit: &mut Edit<'_>, frozen: &FrozenAxis, made: &mut Vec<AnyId>) -> Result<(), Refusal>` - Turns the nodes of one part along an edge onto their frozen datum axis: the axis, its node right above the first of them in the same part, and the axis of every node set to it.
 
 ## `qymcad_ops::assembly::side`
@@ -775,7 +781,6 @@ The behaviour of the requests of the Part workbench ([`FeatureOp`]) and of every
 - `fn placed(refusal: Refusal, at: At) -> Refusal` - A refusal of a trial placed for the kind checked: a refusal of the node as a whole lands on the node, or on the tool for a node not made yet; one the trial placed more precisely keeps its place.
 - `pub(crate) fn counted(ctx: &CheckCtx<'_>, kind: &FeatureKind, stand: Stand) -> Result<FeatureKind, Refusal>` - The kind as the node will hold it: what the request asked, with the counts the program fills itself.
 - `fn create_refusal(ctx: &CheckCtx<'_>, new: &NewFeature) -> Option<Refusal>` - The check of a node put into the timeline, with the counts the program fills ([`counted`]).
-- `fn sketch_read_below(view: DocView<'_>, spec: &FeatureKind, place: NodePlace) -> Option<Refusal>` - THE SKETCH A NODE PUT IN AT `place` READS THAT CANNOT COME UP TO IT: a sketch read from below the place is moved up to stand right before the node (the bar puts bodies aside, not sketches: [`qymcad_doc::Timeline::put_aside`]), and that move is refused as the timeline refuses it ([`qymcad_doc::check_reorder`]) - what the sketch lies on or projects standing below the place too.
 - `fn change_refusal(ctx: &CheckCtx<'_>, change: &ChangeFeature) -> Option<Refusal>` - The check of the operation of a node replaced: the node is there, the new operation is of the same kind (a node reopened by its tool comes back as its own kind), and the kind stands where the node stands.
 - `fn pieces_changed(node: &Node, asked: &FeatureKind) -> Option<Refusal>` - The refusal of a change of a split of a body that leaves another number of pieces than the node leaves: the nodes after it stand on its pieces by their slots, and a piece made or taken away by an edit would move them onto other bodies or leave them on none.
 - `impl Operation for FeatureOp`
@@ -837,6 +842,15 @@ The behaviour of the kinds that make a solid from a profile or from nothing: pri
 - `fn untilted(value: &Value) -> bool` - Whether a tilt is a plain zero.
 - `fn literal(value: &Value) -> Option<f64>` - The number a value holds when it is a plain number.
 - `fn literal_xyz(values: &XyzValues) -> Option<Vec3>` - Three values that are all plain numbers, as a vector.
+
+## `qymcad_ops::feature::sketch_fixed`
+
+A SKETCH AN OPERATION READS FROM BELOW WHERE THE OPERATION IS PUT IN: a sketch does not depend on the history, so an
+
+- `pub(super) struct ToFix` - A sketch an operation put in at a place reads that cannot come up to it as it lies, and where it stands in its part.
+- `pub(super) fn to_fix(view: DocView<'_>, facts: &dyn DerivedFacts, spec: &FeatureKind, place: NodePlace) -> Result<Vec<ToFix>, Refusal>` - THE SKETCHES `spec`, PUT IN AT `place`, READS FROM BELOW THAT ARE FIXED WHERE THEY STAND: each read sketch whose node stands below the place and that the timeline cannot move up to it as it lies (it lies on a face or a datum plane made below the place).
+- `pub(super) fn fix(edit: &mut Edit<'_>, sketches: &[ToFix], place: NodePlace) -> Result<Fixed, Refusal>` - Fixes each sketch of `sketches` on a datum plane of its own laid where it stands, each plane's node put in at `place`, the external references the sketches leave unread taken away.
+- `pub(super) struct Fixed` - What fixing the sketches an operation reads did.
 
 ## `qymcad_ops::feature::step_name`
 
@@ -2653,17 +2667,20 @@ The curves of a sketch's projections as the rebuild laid them again from the bod
 A sketch as a whole: made on a plane of the world, a datum plane, a face of its own part or a face of another
 
 - `pub(super) fn plane_of(seat: &SketchSeat) -> SketchPlane` - The plane a seat puts a sketch on.
-- `fn rule_on(ctx: &ApplyCtx<'_>, seat: &SketchSeat) -> SeatRule` - THE RULE A SKETCH IS SEATED BY ON `seat`: on a face of its own part, X as a new sketch lays it, held from then on ([`SeatRule::held_on`]) by the normal of the face in the frame of its body as the last rebuild laid it - the frame the rebuild seats in; on a face of another component, on a plane, and on a face no rebuild has laid yet, as the face is seen from outside ([`SeatRule::FromOutside`]).
+- `fn rule_on(ctx: &ApplyCtx<'_>, view: DocView<'_>, part: Id<ComponentRec>, seat: &SketchSeat) -> SeatRule` - THE RULE A SKETCH OF `part` IS SEATED BY ON `seat`: on a face, X as a new sketch lays it, held from then on ([`SeatRule::held_on`]) in the frame of the face's body as the last rebuild laid the face - the frame the rebuild seats in, so the sketch turns with the face and, on a face of another component, with that component; on a plane, and on a face no rebuild has laid yet or whose component stands nowhere, as the face is seen from outside ([`SeatRule::FromOutside`]).
+- `struct Held` - A sketch of `part` seated on the face `face` of `body`, of another component, read in `view`.
+- `fn foreign_held(ctx: &ApplyCtx<'_>, held: &Held<'_>) -> Option<SeatRule>` - The X a sketch on a face of another component holds, in the frame of the face's body: the X the rule from outside gives the face carried into the sketch's part - where the tool shows the new sketch - carried back.
 - `fn shift_of(at: Point2) -> FrameShift` - The shift of the origin a point of the plane gives.
 - `pub(super) fn create(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, op: &NewSketch) -> Result<Applied, Refusal>` - Makes a sketch with its frame, the node that holds its place in the timeline at the bar, and, on a face of another component, the external reference the dependency is held by.
-- `fn external_ref(edit: &mut Edit<'_>, part: Id<qymcad_doc::ComponentRec>, face: &FaceRef) -> Result<AnyId, Refusal>` - The external reference a sketch on a face of another component reads through; one already held for that face by the same component serves.
-- `fn unread_refs(edit: &Edit<'_>, leaving: Id<SketchRec>) -> Vec<AnyId>` - The external references no sketch and no node of its part reads any more after the sketch `leaving` stops reading them.
+- `fn external_ref(edit: &mut Edit<'_>, part: Id<ComponentRec>, face: &FaceRef) -> Result<AnyId, Refusal>` - The external reference a sketch on a face of another component reads through; one already held for that face by the same component serves.
+- `pub(crate) fn left_unread(edit: &Edit<'_>, leaving: Id<SketchRec>) -> Vec<AnyId>` - The external references no sketch and no node of its part reads any more after the sketch `leaving` stops reading them.
 - `pub(super) fn replace_seat(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, op: &ReplaceSeat) -> Result<Applied, Refusal>` - Puts a sketch on another plane; a face of another component gets its external reference, and the one the sketch read before goes when nothing else reads it.
+- `pub(crate) fn drop_refs(edit: &mut Edit<'_>, stale: &[AnyId]) -> Result<(), Refusal>` - Takes the external references `stale` away, each alone: the references a sketch moved off a face leaves unread ([`left_unread`]).
 - `pub(super) fn set_origin(edit: &mut Edit<'_>, op: SketchOrigin) -> Result<Applied, Refusal>` - Moves the origin of a sketch within its plane.
 - `pub(super) fn rename(edit: &mut Edit<'_>, op: &RenameRec<SketchRec>) -> Result<Applied, Refusal>` - Renames a sketch.
 - `pub(super) fn delete(edit: &mut Edit<'_>, op: DeleteSketch) -> Result<Applied, Refusal>` - Deletes a sketch by the one delete policy: its node and everything inside it go; what reads it stays red unless the cascade is asked; the external reference it alone read goes.
 - `pub(super) fn accept_found(edit: &mut Edit<'_>, op: &AcceptSketchFound) -> Result<Applied, Refusal>` - Takes the names found by place at the rebuild as the names the sketch and its projections hold.
-- `pub(super) fn datum_after(view: qymcad_doc::DocView<'_>, sketch: Id<SketchRec>, plane: Id<PlaneRec>) -> bool` - Whether the datum plane `plane` stands after the sketch's own node in the timeline, so the sketch would read it before it is built.
+- `pub(super) fn datum_after(view: DocView<'_>, sketch: Id<SketchRec>, plane: Id<PlaneRec>) -> bool` - Whether the datum plane `plane` stands after the sketch's own node in the timeline, so the sketch would read it before it is built.
 
 ## `qymcad_ops::sketch::shapes`
 

@@ -41,15 +41,19 @@ fn create(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, new: &NewFeature) -> Result<A
     let kind = counted(&ctx.check_on(view), &new.spec, stand)?;
     let name = node_name(view, &kind);
     let carried = carried_on(ctx, &kind, new);
+    // a sketch read from below that cannot come up as it lies is fixed where it stands, its plane where this goes
+    let to_fix = super::sketch_fixed::to_fix(view, ctx.facts, &kind, new.place)?;
+    let fixed = super::sketch_fixed::fix(edit, &to_fix, new.place)?;
     let node = Node { id: edit.new_id(), name, kind, part: new.part, state: NodeState::Active };
-    let id = edit.timeline().insert(node, new.place)?;
+    let id = edit.timeline().insert(node, fixed.place)?;
     if let Some(body) = carried {
         edit.timeline().hand_on(body, id)?;
     }
     let mut made = vec![AnyId::Node(id)];
+    made.extend(fixed.made);
     let after = crate::assembly::HoldAfter { part: new.part, written: Some(id), dropped: Vec::new() };
     made.extend(crate::assembly::hold_edge_refs(edit, &after)?);
-    Ok(Applied { made, removed: Vec::new() })
+    Ok(Applied { made, removed: fixed.removed })
 }
 
 /// The body of the part a node put in takes over: the part's body where it is put in, where the node's tool lands on

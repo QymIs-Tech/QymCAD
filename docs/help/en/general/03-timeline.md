@@ -18,9 +18,10 @@ you look at what the body was halfway through, and how a new operation is insert
 Drag the bar up or down, or pick **Roll back to here** from the right-button menu of a row; **Clear the
 rollback** in the same menu builds the whole timeline again.
 
-The bar puts aside what builds below it, but not the sketches: a sketch below the bar is still shown and can be extruded
-there. The new operation and its sketch stand at the bar. A sketch on a face that an operation below the bar makes, or
-on a datum plane below the bar, waits until the bar is cleared.
+The bar puts aside what builds below it, but not the sketches: a sketch does not depend on the history. A sketch below
+the bar is still shown, opened and drawn in, and can be extruded there - the new operation and its sketch stand at the
+bar. A sketch on a face of an operation below the bar, or on a datum plane below it, stays where it last stood; extruded
+at the bar, it is fixed on a datum plane of its own where it stands.
 
 ## Suppression
 

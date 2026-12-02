@@ -265,7 +265,8 @@ pub(crate) fn face_carry(
 
 /// The frame of a sketch on a face of another component in the frame of the sketch's own part, the dependency checked
 /// first: the sketch's component, or one it lies in, must hold an external reference to that very face. Seated by its
-/// rule on the face's plane carried into the part, the origin the foot of the part's origin, as the tool previews it.
+/// rule on the face's plane carried into the part, the origin the foot of the part's origin, as the tool previews it;
+/// an X it holds is carried with the face.
 fn carried_frame(
     ctx: &Ctx<'_>,
     sketch: &SketchRec,
@@ -278,7 +279,12 @@ fn carried_frame(
         SeatMiss::Unheld => RebuildRefusal::ForeignFaceUnheld { sketch: sketch.id }.at(place.clone()),
         SeatMiss::Unplaced => RebuildRefusal::SketchNotPlaced { sketch: sketch.id }.at(place.clone()),
     })?;
-    Ok(frame_on(read.plane.moved(carry), sketch.frame.seat))
+    // a held X is in the frame of the face's body: carried with the face, so the sketch turns with that component
+    let rule = match sketch.frame.seat {
+        SeatRule::HeldX { x } => SeatRule::HeldX { x: carry.rotation.apply_unit(x) },
+        other @ (SeatRule::PositiveAxes | SeatRule::FromOutside) => other,
+    };
+    Ok(frame_on(read.plane.moved(carry), rule))
 }
 
 /// The face of another component a sketch reads, as its own part's frame does not yet see it.
@@ -310,11 +316,15 @@ pub(crate) fn sketch_frame(ctx: &Ctx<'_>, sketch: &SketchRec, seat: Option<&Fore
             }
         }
     };
-    let frame = match sketch.frame.shift {
+    Ok(Placed { frame: shifted(plane, sketch.frame.shift), found })
+}
+
+/// The frame of a sketch on `plane` - its origin the foot of the part's origin - with its origin moved as `shift` says.
+pub(crate) fn shifted(plane: Frame3, shift: FrameShift) -> Frame3 {
+    match shift {
         FrameShift::Projected => plane,
         FrameShift::Shifted(by) => Frame3 { origin: plane.lift(by), ..plane },
-    };
-    Ok(Placed { frame, found })
+    }
 }
 
 /// The curves of `sketch` this rebuild laid from a body ([`crate::SketchDerived::projected`]): read in place of the

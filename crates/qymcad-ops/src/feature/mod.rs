@@ -21,11 +21,9 @@
 //! that cannot answer yet (the kernel busy, the body above not built) leaves the node to the door that builds it,
 //! whose intent check (a cut removes volume inside its tool) refuses a result that did nothing.
 
-use std::collections::BTreeSet;
-
 use qymcad_doc::{
     AnyId, BodyRef, Combine, ComponentKind, ComponentRec, DocView, Edit, FeatureCode, FeatureField, FeatureKind, Id,
-    Name, NameKind, Node, NodePlace, NodeState, OpName, Refusal, RefusalCode, RefusalPlace, SketchRec, Target, held_by,
+    Name, NameKind, Node, NodePlace, NodeState, OpName, Refusal, RefusalCode, RefusalPlace, Target, held_by,
 };
 use qymcad_kernel_port::{Intent, PieceCount, RefusalReason};
 use qymcad_phrase::{Arg, Phrase, key};
@@ -47,6 +45,7 @@ mod datum_frame;
 mod finish;
 mod holds;
 mod profile;
+mod sketch_fixed;
 mod step_name;
 mod surface;
 mod table;
@@ -383,7 +382,8 @@ fn create_refusal(ctx: &CheckCtx<'_>, new: &NewFeature) -> Option<Refusal> {
     {
         return Some(Refusal::gone(AnyId::Node(anchor)));
     }
-    if let Some(refusal) = sketch_read_below(ctx.view, &new.spec, new.place) {
+    // a sketch read from below that cannot come up as it lies is fixed where it stands; one that cannot be is refused
+    if let Err(refusal) = sketch_fixed::to_fix(ctx.view, ctx.facts, &new.spec, new.place) {
         return Some(refusal);
     }
     let stand = Stand { part: new.part, at: At::New, above: Above::Place(new.place) };
@@ -391,26 +391,6 @@ fn create_refusal(ctx: &CheckCtx<'_>, new: &NewFeature) -> Option<Refusal> {
         Ok(spec) => check_kind(ctx, &spec, stand),
         Err(refusal) => Some(refusal),
     }
-}
-
-/// THE SKETCH A NODE PUT IN AT `place` READS THAT CANNOT COME UP TO IT: a sketch read from below the place is moved up
-/// to stand right before the node (the bar puts bodies aside, not sketches: [`qymcad_doc::Timeline::put_aside`]), and
-/// that move is refused as the timeline refuses it ([`qymcad_doc::check_reorder`]) - what the sketch lies on or
-/// projects standing below the place too.
-fn sketch_read_below(view: DocView<'_>, spec: &FeatureKind, place: NodePlace) -> Option<Refusal> {
-    let above: BTreeSet<Id<Node>> = nodes_above(view, Above::Place(place)).iter().map(|node| node.id).collect();
-    let sketches: BTreeSet<Id<SketchRec>> = spec
-        .refs()
-        .ids()
-        .filter_map(|id| if let AnyId::Sketch(sketch) = id { Some(sketch) } else { view.sketch_of(id) })
-        .collect();
-    sketches.into_iter().find_map(|sketch| {
-        let holder = qymcad_doc::node_holding(view, AnyId::Sketch(sketch))?;
-        if above.contains(&holder.id) {
-            return None;
-        }
-        qymcad_doc::check_reorder(&view, holder.id, place).err()
-    })
 }
 
 /// The check of the operation of a node replaced: the node is there, the new operation is of the same kind (a node

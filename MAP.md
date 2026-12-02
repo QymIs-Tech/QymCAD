@@ -1862,6 +1862,7 @@ Must not:
 | `qymcad_ops::feature::holds` | Which numbers a kind of node holds under any of its choices: the schema of a kind, without a node. The one job |  |  |
 | `qymcad_ops::feature` | The behaviour of the requests of the Part workbench ([`FeatureOp`]) and of every kind of node: its field table, its |  | `trial_place_of` |
 | `qymcad_ops::feature::profile` | The behaviour of the kinds that make a solid from a profile or from nothing: prism, revolve, sweep, loft and the |  |  |
+| `qymcad_ops::feature::sketch_fixed` | A SKETCH AN OPERATION READS FROM BELOW WHERE THE OPERATION IS PUT IN: a sketch does not depend on the history, so an |  |  |
 | `qymcad_ops::feature::step_name` | The name of the undo step a new node takes: the name the released Part gave the step of each tool |  |  |
 | `qymcad_ops::feature::surface` | The behaviour of the kinds that work on surfaces and on the faces of a body as a surface: copy, offset, replace, |  |  |
 | `qymcad_ops::feature::table` | What the behaviour of every kind is written with: a typed number of a kind with its declaration ([`Number`]), the |  |  |

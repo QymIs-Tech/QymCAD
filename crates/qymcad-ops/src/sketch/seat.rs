@@ -3,8 +3,9 @@
 //! its plane, renamed, deleted, and the references found by place at the rebuild accepted.
 
 use qymcad_doc::{
-    AnyId, Edit, ExternalSource, FeatureKind, FrameShift, Id, NameKind, NameMove, Node, NodePlace, NodeState, PlaneRec,
-    Record, Refusal, SketchFrame, SketchPlane, SketchPointRec, SketchRec, Store, StoreEdit, TopoMap,
+    AnyId, BodyRef, ComponentRec, DocView, Edit, ExternalSource, FeatureKind, FrameShift, Id, NameKind, NameMove, Node,
+    NodePlace, NodeState, PlaneRec, Record, Refusal, SketchFrame, SketchPlane, SketchPointRec, SketchRec, Store,
+    StoreEdit, TopoMap, TopoRef,
 };
 use qymcad_math::{Point2, SeatRule, tol};
 
@@ -27,18 +28,42 @@ pub(super) fn plane_of(seat: &SketchSeat) -> SketchPlane {
     }
 }
 
-/// THE RULE A SKETCH IS SEATED BY ON `seat`: on a face of its own part, X as a new sketch lays it, held from then on
-/// ([`SeatRule::held_on`]) by the normal of the face in the frame of its body as the last rebuild laid it - the frame
-/// the rebuild seats in; on a face of another component, on a plane, and on a face no rebuild has laid yet, as the
-/// face is seen from outside ([`SeatRule::FromOutside`]).
-fn rule_on(ctx: &ApplyCtx<'_>, seat: &SketchSeat) -> SeatRule {
-    match seat {
-        SketchSeat::Face(FaceRef { body, face }) => ctx
-            .facts
-            .face_place(*body, face)
-            .map_or(SeatRule::FromOutside, |place| SeatRule::held_on(place.body_normal)),
-        SketchSeat::ForeignFace(_) | SketchSeat::World(_) | SketchSeat::Datum(_) => SeatRule::FromOutside,
-    }
+/// THE RULE A SKETCH OF `part` IS SEATED BY ON `seat`: on a face, X as a new sketch lays it, held from then on
+/// ([`SeatRule::held_on`]) in the frame of the face's body as the last rebuild laid the face - the frame the rebuild
+/// seats in, so the sketch turns with the face and, on a face of another component, with that component; on a plane,
+/// and on a face no rebuild has laid yet or whose component stands nowhere, as the face is seen from outside
+/// ([`SeatRule::FromOutside`]).
+fn rule_on(ctx: &ApplyCtx<'_>, view: DocView<'_>, part: Id<ComponentRec>, seat: &SketchSeat) -> SeatRule {
+    let held = match seat {
+        SketchSeat::Face(FaceRef { body, face }) => {
+            ctx.facts.face_place(*body, face).map(|place| SeatRule::held_on(place.body_normal))
+        }
+        SketchSeat::ForeignFace(FaceRef { body, face }) => foreign_held(ctx, &Held { view, part, body: *body, face }),
+        SketchSeat::World(_) | SketchSeat::Datum(_) => None,
+    };
+    held.unwrap_or(SeatRule::FromOutside)
+}
+
+/// A sketch of `part` seated on the face `face` of `body`, of another component, read in `view`.
+struct Held<'a> {
+    view: DocView<'a>,
+    part: Id<ComponentRec>,
+    body: BodyRef,
+    face: &'a TopoRef,
+}
+
+/// The X a sketch on a face of another component holds, in the frame of the face's body: the X the rule from outside
+/// gives the face carried into the sketch's part - where the tool shows the new sketch - carried back. `None` when the
+/// face or either component cannot be placed.
+fn foreign_held(ctx: &ApplyCtx<'_>, held: &Held<'_>) -> Option<SeatRule> {
+    let &Held { view, part, body, face } = held;
+    let place = ctx.facts.face_place(body, face)?;
+    let source = view.node(body.node)?.part;
+    let world = |component| crate::seen_world(view, ctx.facts, AnyId::Component(component)).ok();
+    let carry = world(source)?.then(world(part)?.inverse());
+    let seen = carry.rotation.apply_unit(place.body_normal);
+    let SeatRule::HeldX { x } = SeatRule::held_on(seen) else { return None };
+    Some(SeatRule::HeldX { x: carry.rotation.inverse().apply_unit(x) })
 }
 
 /// The shift of the origin a point of the plane gives.
@@ -53,13 +78,14 @@ fn shift_of(at: Point2) -> FrameShift {
 /// Makes a sketch with its frame, the node that holds its place in the timeline at the bar, and, on a face of another
 /// component, the external reference the dependency is held by.
 pub(super) fn create(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, op: &NewSketch) -> Result<Applied, Refusal> {
+    let seat = rule_on(ctx, edit.view().as_view(), op.part, &op.seat);
     let frame = SketchFrame {
         anchor: edit.new_id(),
         origin: edit.new_id(),
         x_guide: edit.new_id(),
         y_guide: edit.new_id(),
         shift: shift_of(op.origin),
-        seat: rule_on(ctx, &op.seat),
+        seat,
     };
     let mut points: Store<SketchPointRec> = Store::default();
     {
@@ -107,13 +133,13 @@ pub(super) fn create(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, op: &NewSketch) ->
 
 /// The external reference a sketch on a face of another component reads through; one already held for that face by
 /// the same component serves.
-fn external_ref(edit: &mut Edit<'_>, part: Id<qymcad_doc::ComponentRec>, face: &FaceRef) -> Result<AnyId, Refusal> {
+fn external_ref(edit: &mut Edit<'_>, part: Id<ComponentRec>, face: &FaceRef) -> Result<AnyId, Refusal> {
     crate::assembly::held_ref(edit, part, ExternalSource::Face { body: face.body, face: face.face.clone() })
 }
 
 /// The external references no sketch and no node of its part reads any more after the sketch `leaving` stops reading
 /// them.
-fn unread_refs(edit: &Edit<'_>, leaving: Id<SketchRec>) -> Vec<AnyId> {
+pub(crate) fn left_unread(edit: &Edit<'_>, leaving: Id<SketchRec>) -> Vec<AnyId> {
     let view = edit.view();
     let Some(sketch) = view.sketch(leaving) else {
         return Vec::new();
@@ -146,7 +172,10 @@ fn unread_refs(edit: &Edit<'_>, leaving: Id<SketchRec>) -> Vec<AnyId> {
 /// Puts a sketch on another plane; a face of another component gets its external reference, and the one the sketch
 /// read before goes when nothing else reads it.
 pub(super) fn replace_seat(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, op: &ReplaceSeat) -> Result<Applied, Refusal> {
-    let stale = unread_refs(edit, op.sketch);
+    let stale = left_unread(edit, op.sketch);
+    let view = edit.view().as_view();
+    let part = qymcad_doc::node_holding(view, AnyId::Sketch(op.sketch)).map(|node| node.part);
+    let seat = part.map_or(SeatRule::FromOutside, |part| rule_on(ctx, view, part, &op.seat));
     {
         let mut sketches = edit.sketches();
         let sketch = sketches.get_mut(op.sketch).ok_or_else(|| Refusal::gone(AnyId::Sketch(op.sketch)))?;
@@ -154,7 +183,7 @@ pub(super) fn replace_seat(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, op: &Replace
         // seated from outside or holding its X takes the rule of its new seat, the X it held being the old face's
         sketch.plane = plane_of(&op.seat);
         if sketch.frame.seat != SeatRule::PositiveAxes {
-            sketch.frame.seat = rule_on(ctx, &op.seat);
+            sketch.frame.seat = seat;
         }
     }
     let mut made = Vec::new();
@@ -165,11 +194,22 @@ pub(super) fn replace_seat(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, op: &Replace
         }
     }
     let stale: Vec<AnyId> = stale.into_iter().filter(|r| !made.contains(r)).collect();
+    drop_refs(edit, &stale)?;
+    Ok(Applied { made, removed: stale })
+}
+
+/// Takes the external references `stale` away, each alone: the references a sketch moved off a face leaves unread
+/// ([`left_unread`]).
+///
+/// # Errors
+///
+/// The refusal of the removal.
+pub(crate) fn drop_refs(edit: &mut Edit<'_>, stale: &[AnyId]) -> Result<(), Refusal> {
     if !stale.is_empty() {
-        let doomed = deletion(edit.view().as_view(), &stale, crate::Cascade::Alone);
+        let doomed = deletion(edit.view().as_view(), stale, crate::Cascade::Alone);
         remove_all(edit, &doomed)?;
     }
-    Ok(Applied { made, removed: stale })
+    Ok(())
 }
 
 /// Moves the origin of a sketch within its plane.
@@ -192,7 +232,7 @@ pub(super) fn rename(edit: &mut Edit<'_>, op: &RenameRec<SketchRec>) -> Result<A
 /// the cascade is asked; the external reference it alone read goes.
 pub(super) fn delete(edit: &mut Edit<'_>, op: DeleteSketch) -> Result<Applied, Refusal> {
     let mut roots = vec![AnyId::Sketch(op.sketch)];
-    roots.extend(unread_refs(edit, op.sketch));
+    roots.extend(left_unread(edit, op.sketch));
     let doomed = deletion(edit.view().as_view(), &roots, op.dependents);
     remove_all(edit, &doomed)?;
     Ok(Applied { made: Vec::new(), removed: doomed.into_iter().collect() })
@@ -212,7 +252,7 @@ pub(super) fn accept_found(edit: &mut Edit<'_>, op: &AcceptSketchFound) -> Resul
 
 /// Whether the datum plane `plane` stands after the sketch's own node in the timeline, so the sketch would read it
 /// before it is built.
-pub(super) fn datum_after(view: qymcad_doc::DocView<'_>, sketch: Id<SketchRec>, plane: Id<PlaneRec>) -> bool {
+pub(super) fn datum_after(view: DocView<'_>, sketch: Id<SketchRec>, plane: Id<PlaneRec>) -> bool {
     let timeline = view.timeline();
     let own = qymcad_doc::node_holding(view, AnyId::Sketch(sketch)).and_then(|n| timeline.position(n.id));
     let datum = qymcad_doc::node_holding(view, AnyId::Plane(plane)).and_then(|n| timeline.position(n.id));

@@ -88,3 +88,82 @@ fn a_sketch_past_the_bar_is_shown_and_extruded_there_and_everything_builds_at_th
     );
     assert!(at_end.iter().all(|outcome| *outcome == NodeOutcome::Built), "everything built at the end: {at_end:?}");
 }
+
+/// A sketch opened on the face under `at` by a click of the sketch tool, a circle of radius `radius` about `round`
+/// drawn in it, finished; the sketch made.
+fn circle_on_face(driver: &mut Driver, at: Point3, round: Point2, radius: f64) -> Id<SketchRec> {
+    let tool = driver.tool("part", code!("sketch")).expect("the sketch tool");
+    // a face clicked opens the sketch at once and puts the tool down: the sketch open is checked by the circle drawn
+    let _opened = driver.use_tool(&ToolUse { end: End::InHand, ..ToolUse::of(tool, vec![Aim::Face(at)], Vec::new()) });
+    let _down = driver.put_down();
+    let circle = driver.tool("sketch", code!("circle")).expect("the circle tool");
+    let rim = Point2 { x: round.x + radius, y: round.y };
+    driver.use_tool(&ToolUse::drawn(circle, vec![Aim::Sheet(round), Aim::Sheet(rim)])).expect("a circle drawn");
+    driver.finish_open().expect("the sketch finished");
+    last_sketch(driver)
+}
+
+/// A SKETCH ON A FACE OF AN OPERATION THE BAR PUTS ASIDE STAYS WHERE IT STOOD: the block, a boss of radius 6 and 2 high
+/// on its top, a sketch with a circle on the boss's top; "Roll back to here" on the block's extrusion - the boss is
+/// put aside, and the sketch on its top is still shown, where it stood. Reported behaviour: rolled back above the
+/// operation a sketch lay on, the sketch drawn after it was gone from the view.
+#[test]
+fn a_sketch_on_a_face_of_an_operation_rolled_back_stays_shown_where_it_stood() {
+    let mut driver = start("sketch-on-rolled-back-face");
+    Fixture::Block.build(&mut driver).expect("the block");
+    driver.put_down().expect("nothing in hand");
+    let block = driver.last_node(Some(FeatureCode::Prism)).expect("the block's extrusion");
+    let middle = Point2 { x: 20.0, y: 15.0 };
+    let boss_sketch = circle_on_face(&mut driver, Point3 { x: 20.0, y: 15.0, z: 10.0 }, middle, 6.0);
+    extruded(&mut driver, boss_sketch, 2.0);
+    let on_boss = circle_on_face(&mut driver, Point3 { x: 20.0, y: 15.0, z: 12.0 }, middle, 3.0);
+    let before = crate::tree::sketches_shown(&mut driver).contains(&on_boss);
+    row_menu(&mut driver, block, key!("act-rollback-here"));
+    let rolled = outcomes(&mut driver);
+    let after = crate::tree::sketches_shown(&mut driver).contains(&on_boss);
+    driver.quit();
+    assert!(before, "the sketch on the boss is shown before the bar is rolled back");
+    assert!(rolled.contains(&NodeOutcome::PastBar), "the boss stands past the bar: {rolled:?}");
+    assert!(after, "the sketch on the boss is shown with the boss put aside");
+}
+
+/// THE SCENARIO OF A SKETCH ON A FACE ROLLED BACK, EXTRUDED: the block, a boss of radius 6 and 2 high on its
+/// top, a second boss of radius 3 beside it on the block; a sketch with a circle of radius 2 drawn on the first boss's
+/// top - its face read off the body the second boss leaves; "Roll back to here" on the first boss - the second is put
+/// aside, the sketch stays shown; the sketch extruded 3 there builds at the bar; the rollback cleared, every node
+/// built. Reported behaviour: the extrusion was refused as standing before what it reads, where the released program
+/// built it - a sketch did not depend on the history.
+#[test]
+fn a_sketch_on_a_face_of_an_operation_rolled_back_is_extruded_at_the_bar_and_everything_builds() {
+    let mut driver = start("sketch-rolled-back-extruded");
+    Fixture::Block.build(&mut driver).expect("the block");
+    driver.put_down().expect("nothing in hand");
+    let boss_sketch =
+        circle_on_face(&mut driver, Point3 { x: 15.0, y: 15.0, z: 10.0 }, Point2 { x: 15.0, y: 15.0 }, 6.0);
+    extruded(&mut driver, boss_sketch, 2.0);
+    let boss = driver.last_node(Some(FeatureCode::Prism)).expect("the boss");
+    let beside = circle_on_face(&mut driver, Point3 { x: 33.0, y: 15.0, z: 10.0 }, Point2 { x: 33.0, y: 15.0 }, 3.0);
+    extruded(&mut driver, beside, 2.0);
+    let on_boss = circle_on_face(&mut driver, Point3 { x: 15.0, y: 15.0, z: 12.0 }, Point2 { x: 15.0, y: 15.0 }, 2.0);
+    row_menu(&mut driver, boss, key!("act-rollback-here"));
+    let shown = crate::tree::sketches_shown(&mut driver).contains(&on_boss);
+    let rolled = outcomes(&mut driver);
+    extruded(&mut driver, on_boss, 3.0);
+    let at_the_bar = outcomes(&mut driver);
+    let refused = driver.harness().told().iter().any(|told| told.tone == qymcad_phrase::Tone::Refusal);
+    row_menu(&mut driver, boss, key!("act-clear-rollback"));
+    let at_end = outcomes(&mut driver);
+    driver.quit();
+    assert!(shown, "the sketch on the boss is shown with the second boss put aside");
+    assert!(
+        at_the_bar.len() > rolled.len() && !refused,
+        "the extrusion of the sketch at the bar is made, nothing refused: {rolled:?} then {at_the_bar:?}"
+    );
+    assert!(
+        at_the_bar.iter().filter(|outcome| **outcome == NodeOutcome::PastBar).count()
+            == rolled.iter().filter(|outcome| **outcome == NodeOutcome::PastBar).count()
+            && at_the_bar.iter().all(|outcome| matches!(outcome, NodeOutcome::Built | NodeOutcome::PastBar)),
+        "at the bar every node above it built: {at_the_bar:?}"
+    );
+    assert!(at_end.iter().all(|outcome| *outcome == NodeOutcome::Built), "everything built at the end: {at_end:?}");
+}

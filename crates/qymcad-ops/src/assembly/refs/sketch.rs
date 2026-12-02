@@ -3,14 +3,14 @@
 //! copy's contours, so the bodies they build stay where they stood and nothing of the part reads the other component.
 
 use qymcad_doc::{
-    AnyId, Edit, FeatureKind, FrameShift, Id, NameKind, Node, NodePlace, PlaneDef, PlaneRec, ProjectionFollow,
-    ProjectionRec, Record, Refusal, SketchRec, StoreEdit, Value, node_holding,
+    AnyId, ComponentRec, DocView, Edit, FeatureKind, FrameShift, Id, NameKind, Node, NodePlace, NodeState, PlaneDef,
+    PlaneRec, ProjectionFollow, ProjectionRec, Record, Refusal, SketchPlane, SketchRec, StoreEdit, Value, node_holding,
 };
-use qymcad_math::{Angle, Frame3, Plane, SeatRule};
+use qymcad_math::{Angle, Frame3, Placement, Plane, Point3, SeatRule, Unit3};
 
-use super::{Reader, datum_node};
+use super::{Frozen, Reader, datum_node};
 use crate::naming::auto_name;
-use crate::{ApplyCtx, PasteSketch, SketchSeat};
+use crate::{ApplyCtx, DerivedFacts, PasteSketch, SketchSeat};
 
 /// A copy of a sketch of another component in one part: the first of the part's nodes building from the sketch in the
 /// order of building (the datum plane and the copy stand right above it), every such node of the part, the sketch, and
@@ -86,4 +86,96 @@ pub(super) fn freeze_sketch(
     made.extend([AnyId::Plane(datum), AnyId::Node(datum_at)]);
     made.extend(pasted.applied.made);
     Ok(())
+}
+
+/// The X a sketch frozen on a datum plane holds there, in the frame of its part.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct HeldOn {
+    /// The sketch.
+    pub(crate) sketch: Id<SketchRec>,
+    /// Its X as it stands in its part now.
+    pub(crate) x: Unit3,
+}
+
+/// WHERE `sketch` STANDS IN ITS PART NOW: the frame the last rebuild laid it in, in the world
+/// ([`DerivedFacts::sketch_plane`]), brought into the part standing at `part`; `None` for a sketch never laid.
+pub(crate) fn stands_in_part(facts: &dyn DerivedFacts, sketch: Id<SketchRec>, part: Placement) -> Option<Frame3> {
+    facts.sketch_plane(sketch).map(|world| world.moved(part.inverse()))
+}
+
+/// THE X `sketch` STANDS WITH IN ITS PART, when it holds its own ([`SeatRule::HeldX`]): the frame the last rebuild laid
+/// it in, in the world ([`DerivedFacts::sketch_plane`]), brought into the part standing at `part`. What it holds on the
+/// datum plane it is frozen on, so nothing of it turns; `None` for a sketch of another rule or not placed.
+pub(super) fn held_in_part(
+    view: DocView<'_>,
+    facts: &dyn DerivedFacts,
+    sketch: Id<SketchRec>,
+    part: Placement,
+) -> Option<HeldOn> {
+    let SeatRule::HeldX { .. } = view.sketch(sketch)?.frame.seat else { return None };
+    stands_in_part(facts, sketch, part).map(|frame| HeldOn { sketch, x: frame.x })
+}
+
+/// Seats the sketches of one part on their frozen datum plane: the plane, its node right above the first of them in
+/// the same part, and every sketch moved onto it ([`seat_on_datum`]).
+pub(super) fn freeze(edit: &mut Edit<'_>, frozen: &Frozen, made: &mut Vec<AnyId>) -> Result<(), Refusal> {
+    let place = super::datum_place(edit.view().as_view(), frozen.first);
+    let seat = DatumSeat {
+        origin: frozen.origin,
+        normal: frozen.normal,
+        part: frozen.first.part,
+        place,
+        sketches: &frozen.sketches,
+        held: &frozen.held,
+    };
+    made.extend(seat_on_datum(edit, &seat)?);
+    Ok(())
+}
+
+/// Sketches seated on a datum plane of their own laid where they stand.
+pub(crate) struct DatumSeat<'a> {
+    /// A point of the plane, in the frame of the part.
+    pub(crate) origin: Point3,
+    /// Its normal, in the frame of the part.
+    pub(crate) normal: Unit3,
+    /// The part.
+    pub(crate) part: Id<ComponentRec>,
+    /// Where the plane's node goes in the timeline.
+    pub(crate) place: NodePlace,
+    /// The sketches seated on it.
+    pub(crate) sketches: &'a [Id<SketchRec>],
+    /// The X each sketch that holds its own keeps there.
+    pub(crate) held: &'a [HeldOn],
+}
+
+/// THE SKETCHES OF `seat` SEATED ON A DATUM PLANE LAID WHERE THEY STAND: a Manual plane through `origin` square to
+/// `normal`, not turned, its node put in at `place`, every sketch moved onto it, one that holds its X keeping the X it
+/// stands with. THE door of a sketch fixed where it stands - a reference broken, a sketch an operation at the rollback
+/// bar reads from below. What was made: the plane and its node.
+///
+/// # Errors
+///
+/// The refusal of a write: a sketch gone, an id taken, the node's place gone.
+pub(crate) fn seat_on_datum(edit: &mut Edit<'_>, seat: &DatumSeat<'_>) -> Result<Vec<AnyId>, Refusal> {
+    let name = auto_name(edit.view().as_view(), NameKind::Plane);
+    let plane = PlaneRec {
+        id: edit.new_id(),
+        name,
+        def: PlaneDef::Manual { origin: seat.origin, normal: seat.normal },
+        turn: Value::literal(0.0),
+    };
+    let plane = edit.planes().insert(plane)?;
+    let name = auto_name(edit.view().as_view(), NameKind::Operation);
+    let node =
+        Node { id: edit.new_id(), name, kind: FeatureKind::Plane(plane), part: seat.part, state: NodeState::Active };
+    let node = edit.timeline().insert(node, seat.place)?;
+    let mut sketches = edit.sketches();
+    for id in seat.sketches {
+        let sketch = sketches.get_mut(*id).ok_or_else(|| Refusal::gone(AnyId::Sketch(*id)))?;
+        sketch.plane = SketchPlane::Datum(plane);
+        if let Some(held) = seat.held.iter().find(|held| held.sketch == *id) {
+            sketch.frame.seat = SeatRule::HeldX { x: held.x };
+        }
+    }
+    Ok(vec![AnyId::Plane(plane), AnyId::Node(node)])
 }

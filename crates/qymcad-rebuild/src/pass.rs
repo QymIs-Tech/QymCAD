@@ -8,13 +8,14 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use qymcad_doc::{
-    AnyId, DocState, DocView, FeatureKind, Id, ImportFeature, MeshPieceFeature, NameTable, Node, Refusal, SketchRec,
+    AnyId, DocState, DocView, FeatureKind, Id, ImportFeature, MeshPieceFeature, NameTable, Node, Refusal, SketchPlane,
+    SketchRec,
 };
 use qymcad_kernel_port::{
     BodyKey as KernelKey, BodyOperation, ExchangeSource, Intent, KernelSession, MoveAsk, NameBook, NameLookup,
     NeverStop, RoleRecipe, RoleSources, ShapeBytes, Work,
 };
-use qymcad_math::Placement;
+use qymcad_math::{Frame3, Placement, Point3};
 
 use crate::build::NodeJob;
 use crate::chain::{Stand, pass_through};
@@ -25,7 +26,7 @@ use crate::graph::Graph;
 use crate::imports::ImportFile;
 use crate::land::{Loss, Refused};
 use crate::project::{Laid, Onto, lay_projections};
-use crate::sketch::{ForeignSeat, sketch_frame};
+use crate::sketch::{ForeignSeat, shifted, sketch_frame};
 use crate::translate::translate;
 use crate::wave::run_wave;
 use crate::{
@@ -316,6 +317,25 @@ impl<'a> Pass<'a> {
         })
     }
 
+    /// THE PLANE A SKETCH KEEPS WHILE THE BAR PUTS ASIDE WHAT IT LIES ON: its seat - the body of the face it lies on, or
+    /// its datum plane - standing past the bar, and the sketch laid before: it stays on the plane it last stood on,
+    /// shown and worked on, as a sketch does not depend on the history; the plane only, its origin the foot of the
+    /// part's origin, the sketch's own shift laid on it again. `None` for any other node, a sketch whose seat is built,
+    /// or one never laid.
+    fn kept_plane(&self, node: &Node) -> Option<Frame3> {
+        let FeatureKind::Sketch(sketch) = node.kind else { return None };
+        let seat = match &self.view().sketch(sketch)?.plane {
+            SketchPlane::Face { body, .. } => body.node,
+            SketchPlane::Datum(plane) => qymcad_doc::node_holding(self.view(), AnyId::Plane(*plane))?.id,
+            SketchPlane::World(_) => return None,
+        };
+        if !matches!(self.nodes.get(&seat).map(|n| &n.outcome), Some(NodeOutcome::PastBar)) {
+            return None;
+        }
+        let laid = self.memo.sketch(sketch)?.frame;
+        Some(Frame3 { origin: laid.plane().project(Point3::ORIGIN), ..laid })
+    }
+
     /// The first value of a node with a fault, as its refusal.
     fn value_fault(&self, id: Id<Node>) -> Option<Refusal> {
         let keys = self.graph.values.get(&id)?;
@@ -326,6 +346,13 @@ impl<'a> Pass<'a> {
     /// node with a value at fault. `None` for a node that may build.
     fn held_back(&mut self, node: &Node, kernel: &mut dyn KernelSession) -> Option<Ready> {
         let id = node.id;
+        // a sketch the bar took its face or plane from stands where it last stood: it is laid on that plane below,
+        // unless a value of it is at fault
+        if self.kept_plane(node).is_some() {
+            let refusal = self.value_fault(id)?;
+            self.refuse(id, Refused { refusal, found: Vec::new() }, kernel);
+            return Some(Ready::Done);
+        }
         if let Some(refusal) = crate::sketch::face_gone(self.view(), node) {
             self.refuse(id, Refused { refusal, found: Vec::new() }, kernel);
         } else if let Some(cause) = self.unbuilt_cause(id) {
@@ -417,7 +444,12 @@ impl<'a> Pass<'a> {
         }
         let names = Arc::clone(&self.names);
         let ctx = self.ctx(&names);
-        let seat = Seat { foreign: self.graph.seats.get(&id), memo: self.memo, threads: self.threads };
+        let seat = Seat {
+            foreign: self.graph.seats.get(&id),
+            memo: self.memo,
+            threads: self.threads,
+            kept: self.kept_plane(node),
+        };
         let placed = place_held(&ctx, node, &seat);
         if let Some(placed) = placed {
             self.place(id, placed);
@@ -547,6 +579,8 @@ struct Seat<'s> {
     memo: &'s Derived,
     /// The threads the sketch is solved on before the nodes reading it are built.
     threads: &'s qymcad_threads::ThreadBudget,
+    /// The plane a sketch keeps while the bar puts aside what it lies on ([`Pass::kept_plane`]).
+    kept: Option<Frame3>,
 }
 
 /// Places a sketch or a datum held by `node`; `None` for a node that holds neither. A sketch has the curves of its
@@ -556,7 +590,10 @@ fn place_held(ctx: &Ctx<'_>, node: &Node, seat: &Seat<'_>) -> Option<Result<Plac
     let at = DatumAt { node: id, seat: seat.foreign };
     match &node.kind {
         FeatureKind::Sketch(sketch) => Some(ctx.sketch(*sketch).and_then(|s| {
-            let placed = sketch_frame(ctx, s, seat.foreign)?;
+            let placed = match seat.kept {
+                Some(plane) => crate::sketch::Placed { frame: shifted(plane, s.frame.shift), found: Vec::new() },
+                None => sketch_frame(ctx, s, seat.foreign)?,
+            };
             let onto = Onto { frame: placed.frame, part: node.part, placements: seat.memo.assembly() };
             let laid = lay_projections(ctx, s, &onto);
             let settled =
@@ -631,7 +668,7 @@ fn place_held(ctx: &Ctx<'_>, node: &Node, seat: &Seat<'_>) -> Option<Result<Plac
 
 /// A sketch or a datum placed.
 enum Placed {
-    Sketch { sketch: Id<SketchRec>, frame: qymcad_math::Frame3, found: Vec<Found>, laid: Laid, settled: SketchSettled },
+    Sketch { sketch: Id<SketchRec>, frame: Frame3, found: Vec<Found>, laid: Laid, settled: SketchSettled },
     Datum { datum: AnyId, place: DatumPlace, found: Vec<Found> },
     Nothing,
 }
