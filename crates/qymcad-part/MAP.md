@@ -1685,7 +1685,7 @@ THE PATH A PROFILE RUNS ALONG, as a sweep and a loft hold it in a slot: a contou
 - `pub(super) enum PathHeld` - What a path slot holds, as a path.
 - `pub(super) fn path_held(slot: &SlotKey, state: &ToolState, read: &ToolRead<'_>) -> PathHeld` - THE PATH `slot` HOLDS: a contour clicked; the one contour of a sketch picked as its row (a sketch of several asks which); or the edges picked, all of the body of the first.
 - `pub(super) fn path_values(path: &SweepPath) -> Vec<SlotValue>` - The values a path slot holds for `path`, put back when its node is reopened: its contour, or its edges.
-- `fn curve_contour(doc: DocView<'_>, value: &SlotValue) -> Option<Id<ContourRec>>` - The contour of its sketch a curve clicked lies in: the run of curves end to end it bounds; `None` for any other value.
+- `pub(super) fn curve_contour(doc: DocView<'_>, value: &SlotValue) -> Option<Id<ContourRec>>` - The contour of its sketch a curve clicked lies in: the run of curves end to end it bounds; `None` for any other value.
 - `pub(super) fn contours(doc: DocView<'_>, sketch: Id<SketchRec>) -> Vec<Id<ContourRec>>` - Every contour of a sketch, open or closed: a path is a run of curves end to end.
 
 ## `qymcad_part::profile::primitive`

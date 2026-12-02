@@ -9,23 +9,24 @@
 use qymcad_doc::{
     AnyId, ContourRec, FeatureCode, FeatureKind, Id, ItemRef, Refusal, RefusalPlace, SweepFeature, SweepPath,
 };
-use qymcad_math::Point3;
+use qymcad_math::{Point2, Point3};
 use qymcad_notice::Notice;
 use qymcad_phrase::{Arg, Phrase, Tone, key};
-use qymcad_pick::{Hit, WantKind};
+use qymcad_pick::{Hit, SketchKind, WantKind};
 use qymcad_select::Picked;
 use qymcad_tool::{
-    Borrows, Condition, Derived, Draft, DraftRefusal, HitAnswer, IconId, IconRef, InputRef, ItemGlyph, Lit, OpKind,
-    OptionOf, OptionWords, Pick, PressAnswer, PressKey, PressSpec, ProductKind, RefusalKind, ReopenTarget, Reopens,
-    Reset, RowKind, Shown, SlotFill, SlotKey, SlotSpec, SlotValue, Takes, ToolContract, ToolHead, ToolRead, ToolSpec,
-    ToolStart, ToolState, Upstream, UpstreamChange, ViewRequest, Wanted, WrongAim, usual,
+    Aim, Borrows, Condition, CurveCase, CurveKind, Derived, Draft, DraftRefusal, HitAnswer, IconId, IconRef, InputRef,
+    ItemGlyph, Lit, ModeOutcome, OpKind, OptionOf, OptionWords, Pick, PressAnswer, PressKey, PressSpec, ProductKind,
+    RefusalKind, ReopenTarget, Reopens, Reset, RowKind, Shown, SlotFill, SlotKey, SlotSpec, SlotValue, Takes,
+    ToolContract, ToolHead, ToolRead, ToolSpec, ToolStart, ToolState, Upstream, UpstreamChange, ViewRequest, Wanted,
+    WrongAim, usual,
 };
 
 use super::SWEEP;
 use super::frame::{
     BUDGET, Combines, Framed, Hooks, NOWHERE, Plan, Rise, SlotWords, command_spec, fixture, slab, slot,
 };
-use super::path::{PathHeld, contours, path_held, path_values};
+use super::path::{PathHeld, contours, curve_contour, path_held, path_values};
 use super::regions::{Asks, Held, Regions, closed_contours, contour_item, contour_of_n, contour_value};
 use crate::common::{PartFault, article, bench, builtin, refused, sketch_on, tool_id};
 
@@ -69,7 +70,9 @@ fn spec(keys: &Keys) -> Result<ToolSpec, PartFault> {
         ..slot(
             keys.path.clone(),
             SlotWords { ask: key!("msg-sweep-pick-path"), readout: key!("cmd-path-edges-n") },
-            vec![WantKind::Edge, WantKind::Contour],
+            // a curve of a sketch clicked in the view stands for the run of curves it lies in (`path_held`), as the
+            // path of a loft does
+            vec![WantKind::Edge, WantKind::Contour, WantKind::Sketch(SketchKind::Curve)],
         )
     });
     Ok(ToolSpec {
@@ -148,7 +151,8 @@ impl Hooks for Keys {
     }
 
     /// A contour of a sketch other than the profile's is the path, clicked on its sheet: it takes the place of what the
-    /// path held, a sketch beside the part as well. Anything else goes by the rule of the profile.
+    /// path held, a sketch beside the part as well. A curve of a closed contour clicked while no profile is held is
+    /// that contour, the profile. Anything else goes by the rule of the profile.
     fn hit(&self, spec: &ToolSpec, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer {
         if let Hit::Contour { sketch, contour } = pick.on
             && let Some(profile) = self.regions.sketch_of(state)
@@ -158,7 +162,19 @@ impl Hooks for Keys {
             next.slots.insert(self.path.clone(), SlotFill::of(vec![contour_item(contour)]));
             return HitAnswer::Replace(Box::new(next));
         }
-        self.regions.hit(spec, state, pick, read)
+        // the profile first, then the path: a curve of a closed contour clicked while no profile is held is that
+        // contour, taken as the profile - its rim stands within reach of a click inside a small contour
+        let answer = self.regions.hit(spec, state, pick, read);
+        if let HitAnswer::Fill(put) | HitAnswer::Toggle(put) = &answer
+            && put.slot == self.path
+            && self.regions.contours(state).is_empty()
+            && let Some(contour) = curve_contour(read.doc, &put.value)
+            && let Some(sketch) = read.doc.sketch_of(AnyId::Contour(contour))
+            && closed_contours(read.doc, sketch).contains(&contour)
+        {
+            return self.regions.hit(spec, state, &Pick { on: Hit::Contour { sketch, contour }, ..*pick }, read);
+        }
+        answer
     }
 
     fn request(&self, spec: &ToolSpec, state: &ToolState, read: &ToolRead<'_>) -> Draft {
@@ -275,8 +291,8 @@ pub(super) fn contract(keys: &Keys) -> Result<ToolContract, PartFault> {
         fixtures: vec![
             qymcad_tool::FixtureCase {
                 fixture: fixture("square-over-edge")?,
-                picks: vec![qymcad_tool::Aim::Edge(Point3 { x: 20.0, y: 0.0, z: 10.0 })],
-                outcome: qymcad_tool::ModeOutcome::Builds(rail),
+                picks: vec![Aim::Edge(Point3 { x: 20.0, y: 0.0, z: 10.0 })],
+                outcome: ModeOutcome::Builds(rail),
                 mode: Some(qymcad_tool::ModeIs {
                     group: keys.combines.group.clone(),
                     choice: keys.combines.add.clone(),
@@ -286,10 +302,10 @@ pub(super) fn contract(keys: &Keys) -> Result<ToolContract, PartFault> {
             qymcad_tool::FixtureCase {
                 fixture: fixture("square-over-edge")?,
                 picks: vec![
-                    qymcad_tool::Aim::Edge(Point3 { x: 20.0, y: 0.0, z: 10.0 }),
-                    qymcad_tool::Aim::Edge(Point3 { x: 20.0, y: 30.0, z: 10.0 }),
+                    Aim::Edge(Point3 { x: 20.0, y: 0.0, z: 10.0 }),
+                    Aim::Edge(Point3 { x: 20.0, y: 30.0, z: 10.0 }),
                 ],
-                outcome: qymcad_tool::ModeOutcome::Refuses(RefusalKind::Said(builtin(key!("kernel-path-edges-apart")))),
+                outcome: ModeOutcome::Refuses(RefusalKind::Said(builtin(key!("kernel-path-edges-apart")))),
                 mode: Some(qymcad_tool::ModeIs {
                     group: keys.combines.group.clone(),
                     choice: keys.combines.add.clone(),
@@ -304,7 +320,7 @@ pub(super) fn contract(keys: &Keys) -> Result<ToolContract, PartFault> {
         tool: tool_id(&bench()?, SWEEP)?,
         fixture: fixture("sweep-straight")?,
         picks: Vec::new(),
-        wrong: vec![WrongAim { aim: qymcad_tool::Aim::Space(NOWHERE), refused: RefusalKind::Missed }],
+        wrong: vec![WrongAim { aim: Aim::Space(NOWHERE), refused: RefusalKind::Missed }],
         typical: Vec::new(),
         words: Vec::new(),
         modes: keys.combines.cases(&bar(10.0)),
@@ -321,7 +337,15 @@ pub(super) fn contract(keys: &Keys) -> Result<ToolContract, PartFault> {
         }),
         dependency: Some(sketch_on(Point3 { x: 5.0, y: 5.0, z: 40.0 })?.making(bar(10.0))),
         contexts: Vec::new(),
-        curves: Vec::new(),
+        // a curve of any kind clicked alone is a path: the sweep waits for its profile and says so
+        curves: CurveKind::ALL
+            .into_iter()
+            .map(|curve| CurveCase {
+                curve,
+                picks: vec![Aim::OnCurve(Point2 { x: 10.0, y: 0.0 })],
+                outcome: ModeOutcome::Refuses(RefusalKind::Said(builtin(key!("msg-sweep-pick-profile")))),
+            })
+            .collect(),
         budget: BUDGET,
         skips: Vec::new(),
     })

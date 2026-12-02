@@ -57,7 +57,7 @@ pub(super) fn path_values(path: &SweepPath) -> Vec<SlotValue> {
 
 /// The contour of its sketch a curve clicked lies in: the run of curves end to end it bounds; `None` for any other
 /// value.
-fn curve_contour(doc: DocView<'_>, value: &SlotValue) -> Option<Id<ContourRec>> {
+pub(super) fn curve_contour(doc: DocView<'_>, value: &SlotValue) -> Option<Id<ContourRec>> {
     let SlotValue::Item(Picked { item: ItemRef::Record(AnyId::Entity(curve)), sub: _ }) = value else { return None };
     let sketch = doc.sketch(doc.sketch_of(AnyId::Entity(*curve))?)?;
     sketch.contours.iter().find(|contour| contour.boundary.contains(curve)).map(|contour| contour.id)

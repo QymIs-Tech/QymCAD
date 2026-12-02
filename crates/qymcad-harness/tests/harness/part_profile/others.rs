@@ -531,7 +531,7 @@ fn a_section_given_as_a_sketch_of_several_contours_names_its_sketch_at_enter_unt
 
 /// A LOFT OF TWO CONTOURS ALONG A PATH RUNS ALONG IT: a circle R5 about (50, 0) on XY, a circle R5
 /// about (0, 0, 50) on YZ and a quarter arc R50 on XZ from (50, 0, 0) to (0, 0, 50) through its middle; the loft taken,
-/// the two circles clicked, "Add section" switched off and the arc clicked as the path - Enter builds the quarter of a
+/// the two circles clicked, "Pick the path" pressed and the arc clicked as the path - Enter builds the quarter of a
 /// torus between them, by Pappus 25 pi x (pi / 2) 50 = 6168.50 mm^3. Reported behaviour: there was no loft along a
 /// path picked with its two contours.
 #[test]
@@ -563,7 +563,7 @@ fn a_loft_of_two_contours_along_a_path_runs_along_it() {
         driver.settle().expect("settled");
     }
     let sections = driver.held_count("sections");
-    driver.press(key!("cmd-add-section")).expect("Add section switched off");
+    driver.press(key!("cmd-pick-path")).expect("Pick the path pressed");
     driver.settle().expect("settled");
     let half = 50.0 * std::f64::consts::FRAC_1_SQRT_2;
     let on = driver.on_screen(Point3 { x: half, y: 0.0, z: half }).expect("the arc on screen");
@@ -579,5 +579,47 @@ fn a_loft_of_two_contours_along_a_path_runs_along_it() {
         // measured by its display mesh, whose section of the tube R5 is a polygon inside the circle: 2.25 % short
         sections == 2 && path == 1 && applied && made_volume.is_some_and(|v| (v - wanted).abs() < wanted * 0.03),
         "sections {sections}, path {path}, applied {applied}, said {said:?}, made_volume {made_volume:?}, wanted {wanted}"
+    );
+}
+
+/// A SWEEP TAKES ITS PATH CLICKED IN THE VIEW, as a loft does: a circle R5 about the origin on XY and a line on XZ from
+/// the origin 30 up along Z; the sweep taken, the circle clicked as the profile and the line clicked in the 3D view as
+/// the path, not its sketch's row; Enter sweeps the circle up the line, a cylinder of 25 pi x 30 = 2356.19 mm^3.
+/// Reported behaviour: the path of a sweep was taken only by its sketch's row, not by a click on the curve in 3D.
+#[test]
+fn a_sweep_takes_its_path_clicked_in_the_view() {
+    let mut driver = start("sweep-path-in-the-view");
+    driver.new_document(NewDoc::Part).expect("a new part");
+    sketch(&mut driver, PLANE_XY, |driver| crate::circle_drawn(driver, Point2 { x: 0.0, y: 0.0 }, 5.0));
+    sketch(&mut driver, PLANE_XZ, |driver| {
+        let line = driver.tool("sketch", code!("line")).expect("the line");
+        let ends = vec![Aim::Sheet(Point2 { x: 0.0, y: 0.0 }), Aim::Sheet(Point2 { x: 0.0, y: 30.0 })];
+        driver.use_tool(&ToolUse::drawn(line, ends)).expect("the line drawn");
+    });
+    driver.clear_selection().expect("nothing selected");
+    let sweep = driver.tool("part", code!("sweep")).expect("the sweep");
+    driver.take(&sweep).expect("the sweep taken");
+    driver.settle().expect("settled");
+    // inside the circle off the line, which runs up the screen over the middle of the circle
+    let inside = driver.on_screen(Point3 { x: 2.5, y: -2.5, z: 0.0 }).expect("the circle on screen");
+    driver.click(inside).expect("the circle clicked as the profile");
+    driver.settle().expect("settled");
+    let profiles = driver.held_count("profiles");
+    let on = driver.on_screen(Point3 { x: 0.0, y: 0.0, z: 20.0 }).expect("the line on screen");
+    driver.click(on).expect("the line clicked as the path");
+    driver.settle().expect("settled");
+    let path = driver.held_count("path");
+    let applied = driver.enter().and_then(|()| driver.settle()).is_ok();
+    let said = refusals(&driver);
+    let made_volume = crate::part_extent::solid_volume(&mut driver);
+    driver.quit();
+    let wanted = std::f64::consts::PI * 25.0 * 30.0;
+    assert!(
+        profiles == 1
+            && path == 1
+            && applied
+            && said.is_empty()
+            && made_volume.is_some_and(|v| (v - wanted).abs() < wanted * 0.01),
+        "profiles {profiles}, path {path}, applied {applied}, said {said:?}, {made_volume:?} mm^3, wanted {wanted}"
     );
 }

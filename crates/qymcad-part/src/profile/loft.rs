@@ -1,6 +1,7 @@
 //! The loft: a body or a surface through ordered sections, one contour of a sketch each - added to the body, cut out of
 //! it, intersected with it, or left an open surface; its walls smooth or ruled; through the sections alone or along a
-//! path - edges of a body clicked, or, with "Add a section" off, a contour or a sketch's row. The one job owned here:
+//! path - picked while "Pick the path" stands pressed: edges of a body, a curve or a contour clicked, or a sketch's
+//! row. The one job owned here:
 //! the loft's spec, its hooks, its reopen and its contract.
 //!
 //! A section given as the row of a sketch of one closed contour is that contour. A sketch of several is shown flat and
@@ -18,7 +19,7 @@ use qymcad_pick::{Hit, SketchKind, WantKind};
 use qymcad_select::Picked;
 use qymcad_tool::{
     Aim, Borrows, ChoiceKey, CurveCase, CurveKind, Derived, Draft, DraftRefusal, FrameHooks, HitAnswer, IconId,
-    IconRef, InputRef, ItemAt, ItemPick, Lit, ModeCase, ModeIs, ModeKey, ModeOutcome, OpKind, Outcome, Pick,
+    IconRef, InputRef, ItemAt, ItemGlyph, ItemPick, Lit, ModeCase, ModeIs, ModeKey, ModeOutcome, OpKind, Outcome, Pick,
     ProductKind, RefusalKind, ReopenTarget, Reopens, Reset, RowKind, SheetOutcome, Shown, SlotFill, SlotItem, SlotKey,
     SlotSpec, SlotValue, SwitchKey, SwitchLook, SwitchSpec, Takes, ToolContract, ToolHead, ToolRead, ToolSpec,
     ToolStart, ToolState, Upstream, UpstreamChange, ViewRequest, Wanted, WrongAim, usual,
@@ -42,8 +43,8 @@ pub(super) struct Keys {
     sections: SlotKey,
     /// The path the sections run along, none needed.
     path: SlotKey,
-    /// Whether a sketch or a contour picked is added as a section: on from the take, as the released "+ Section".
-    adding: SwitchKey,
+    /// "Pick the path": pressed, the clicks go to the path; let go, to the sections.
+    picking_path: SwitchKey,
     /// What a solid loft does to the body; the same group holds the surface.
     result: Combines,
     surface: ChoiceKey,
@@ -57,7 +58,7 @@ impl Keys {
         Ok(Keys {
             sections: SlotKey::new("sections")?,
             path: SlotKey::new("path")?,
-            adding: SwitchKey::new("add-section")?,
+            picking_path: SwitchKey::new("pick-path")?,
             result: Combines::new()?,
             surface: ChoiceKey::new("surface")?,
             walls: ModeKey::new("walls")?,
@@ -89,7 +90,7 @@ fn spec(keys: &Keys) -> Result<ToolSpec, PartFault> {
     // a face of another part seen in context is a section too ([`crate::common::foreign_pick`])
     let mut sections = sections;
     sections.wants.scope = qymcad_pick::PickScope::AnyVisible;
-    // the path: edges of a body, a curve, a contour or a sketch's row, picked with "Add a section" off
+    // the path: edges of a body, a curve, a contour or a sketch's row, picked while "Pick the path" stands pressed
     let path = SlotSpec {
         rows: vec![RowKind::Sketch],
         takes: Takes::Many { max: None },
@@ -97,15 +98,18 @@ fn spec(keys: &Keys) -> Result<ToolSpec, PartFault> {
         reset: Reset::Offered,
         ..slot(
             keys.path.clone(),
-            SlotWords { ask: key!("msg-sweep-pick-path"), readout: key!("cmd-path-edges-n") },
+            SlotWords { ask: key!("msg-loft-pick-path"), readout: key!("cmd-path-edges-n") },
             // a curve of a sketch clicked in the view stands for the run of curves it lies in (`path_held`)
             vec![WantKind::Edge, WantKind::Contour, WantKind::Sketch(SketchKind::Curve)],
         )
     };
-    // the path takes clicks with "Add a section" off: on, its curves would take the click a section's rim stands under
+    // the path takes clicks while "Pick the path" stands pressed: otherwise its curves would take the click a section's
+    // rim stands under
     let mut path = path;
-    path.shown =
-        Shown::When(qymcad_tool::Condition::Switch(qymcad_tool::SwitchIs { key: keys.adding.clone(), is: Lit::Off }));
+    path.shown = Shown::When(qymcad_tool::Condition::Switch(qymcad_tool::SwitchIs {
+        key: keys.picking_path.clone(),
+        is: Lit::On,
+    }));
     Ok(ToolSpec {
         modes: vec![
             captioned(
@@ -130,12 +134,12 @@ fn spec(keys: &Keys) -> Result<ToolSpec, PartFault> {
         ],
         slots: vec![sections, path],
         switches: vec![SwitchSpec {
-            look: SwitchLook::Tick,
-            key: keys.adding.clone(),
-            word: builtin(key!("cmd-add-section")),
-            default: Lit::On,
+            look: SwitchLook::Pressed(ItemGlyph::Aim),
+            key: keys.picking_path.clone(),
+            word: builtin(key!("cmd-pick-path")),
+            default: Lit::Off,
             shown: Shown::Always,
-            hint: Some(builtin(key!("cmd-loft-pick-hint"))),
+            hint: Some(builtin(key!("cmd-pick-path-hint"))),
         }],
         reopens: vec![Reopens::Node(FeatureCode::Loft)],
         ..command_spec(tool_id(&bench()?, LOFT)?, head, ProductKind::Operation(OpKind::Feature(FeatureCode::Loft)))
@@ -206,8 +210,8 @@ impl Hooks for Keys {
                 return HitAnswer::Replace(Box::new(next));
             }
         }
-        // "Add a section" off: a pick adds no section; it is the path the sections run along
-        if state.lit(&self.adding) == Lit::Off {
+        // "Pick the path" pressed: a pick adds no section; it is the path the sections run along
+        if state.lit(&self.picking_path) == Lit::On {
             let mut to_path = spec.clone();
             to_path.slots.retain(|slot| slot.key == self.path);
             return usual::fill_by_wants(&to_path, state, pick);
