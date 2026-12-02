@@ -1,8 +1,8 @@
 //! The loft: a body or a surface through ordered sections, one contour of a sketch each - added to the body, cut out of
 //! it, intersected with it, or left an open surface; its walls smooth or ruled; through the sections alone or along a
-//! path - picked while "Pick the path" stands pressed: edges of a body, a curve or a contour clicked, or a sketch's
-//! row. The one job owned here:
-//! the loft's spec, its hooks, its reopen and its contract.
+//! path - told from a section by what is clicked: edges of a body, an open curve or contour, a curve of a closed
+//! contour once two sections are held, or the row of a sketch of no closed contour. The one job owned here: the loft's
+//! spec, its hooks, its reopen and its contract.
 //!
 //! A section given as the row of a sketch of one closed contour is that contour. A sketch of several is shown flat and
 //! the contour of the section is clicked on it, taking the sketch's place in the order; the node keeps contours only,
@@ -15,14 +15,14 @@ use qymcad_doc::{
 use qymcad_math::{Box3, Point2, Point3};
 use qymcad_notice::Notice;
 use qymcad_phrase::{Arg, Phrase, Tone, key};
-use qymcad_pick::{Hit, SketchKind, WantKind};
+use qymcad_pick::{Hit, SketchHit, SketchKind, WantKind};
 use qymcad_select::Picked;
 use qymcad_tool::{
     Aim, Borrows, ChoiceKey, CurveCase, CurveKind, Derived, Draft, DraftRefusal, FrameHooks, HitAnswer, IconId,
-    IconRef, InputRef, ItemAt, ItemGlyph, ItemPick, Lit, ModeCase, ModeIs, ModeKey, ModeOutcome, OpKind, Outcome, Pick,
-    ProductKind, RefusalKind, ReopenTarget, Reopens, Reset, RowKind, SheetOutcome, Shown, SlotFill, SlotItem, SlotKey,
-    SlotSpec, SlotValue, SwitchKey, SwitchLook, SwitchSpec, Takes, ToolContract, ToolHead, ToolRead, ToolSpec,
-    ToolStart, ToolState, Upstream, UpstreamChange, ViewRequest, Wanted, WrongAim, usual,
+    IconRef, InputRef, ItemAt, ItemPick, Lit, ModeCase, ModeIs, ModeKey, ModeOutcome, OpKind, Outcome, Pick,
+    ProductKind, RefusalKind, ReopenTarget, Reopens, Reset, RowKind, SheetOutcome, SlotFill, SlotItem, SlotKey,
+    SlotSpec, SlotValue, Takes, ToolContract, ToolHead, ToolRead, ToolSpec, ToolStart, ToolState, Upstream,
+    UpstreamChange, ViewRequest, Wanted, WrongAim, usual,
 };
 
 use super::LOFT;
@@ -30,7 +30,7 @@ use super::frame::{
     BUDGET, Combines, Corners, Framed, Hooks, NOWHERE, Size, SlotWords, body, choice, command_spec, fixture, modes,
     slot,
 };
-use super::path::{PathHeld, path_held, path_values};
+use super::path::{PathHeld, closed_contour_hit, path_held, path_values};
 use super::regions::{closed_contours, contour_item, contour_of_n, contour_value, open_sketch};
 use crate::common::{
     PartFault, article, bench, builtin, captioned, element_of, face_ref, flat_plane_hit, is_face, put_ref, refused,
@@ -43,8 +43,6 @@ pub(super) struct Keys {
     sections: SlotKey,
     /// The path the sections run along, none needed.
     path: SlotKey,
-    /// "Pick the path": pressed, the clicks go to the path; let go, to the sections.
-    picking_path: SwitchKey,
     /// What a solid loft does to the body; the same group holds the surface.
     result: Combines,
     surface: ChoiceKey,
@@ -58,7 +56,6 @@ impl Keys {
         Ok(Keys {
             sections: SlotKey::new("sections")?,
             path: SlotKey::new("path")?,
-            picking_path: SwitchKey::new("pick-path")?,
             result: Combines::new()?,
             surface: ChoiceKey::new("surface")?,
             walls: ModeKey::new("walls")?,
@@ -90,7 +87,8 @@ fn spec(keys: &Keys) -> Result<ToolSpec, PartFault> {
     // a face of another part seen in context is a section too ([`crate::common::foreign_pick`])
     let mut sections = sections;
     sections.wants.scope = qymcad_pick::PickScope::AnyVisible;
-    // the path: edges of a body, a curve, a contour or a sketch's row, picked while "Pick the path" stands pressed
+    // the path: edges of a body, an open curve or contour, or the row of a sketch of no closed contour - told from the
+    // sections by what is clicked (`Keys::hit`)
     let path = SlotSpec {
         rows: vec![RowKind::Sketch],
         takes: Takes::Many { max: None },
@@ -103,13 +101,6 @@ fn spec(keys: &Keys) -> Result<ToolSpec, PartFault> {
             vec![WantKind::Edge, WantKind::Contour, WantKind::Sketch(SketchKind::Curve)],
         )
     };
-    // the path takes clicks while "Pick the path" stands pressed: otherwise its curves would take the click a section's
-    // rim stands under
-    let mut path = path;
-    path.shown = Shown::When(qymcad_tool::Condition::Switch(qymcad_tool::SwitchIs {
-        key: keys.picking_path.clone(),
-        is: Lit::On,
-    }));
     Ok(ToolSpec {
         modes: vec![
             captioned(
@@ -133,14 +124,6 @@ fn spec(keys: &Keys) -> Result<ToolSpec, PartFault> {
             ),
         ],
         slots: vec![sections, path],
-        switches: vec![SwitchSpec {
-            look: SwitchLook::Pressed(ItemGlyph::Aim),
-            key: keys.picking_path.clone(),
-            word: builtin(key!("cmd-pick-path")),
-            default: Lit::Off,
-            shown: Shown::Always,
-            hint: Some(builtin(key!("cmd-pick-path-hint"))),
-        }],
         reopens: vec![Reopens::Node(FeatureCode::Loft)],
         ..command_spec(tool_id(&bench()?, LOFT)?, head, ProductKind::Operation(OpKind::Feature(FeatureCode::Loft)))
     })
@@ -183,19 +166,14 @@ fn to_choose(state: &ToolState, slot: &SlotKey, read: &ToolRead<'_>) -> Option<I
 }
 
 impl Hooks for Keys {
-    /// A sketch with no closed contour is no section: given before the tool, it is refused and the tool not taken,
-    /// as released (`msg-section-no-contour`). Reported behaviour: such a sketch was taken, shown flat
-    /// for a contour that could not be clicked, and the tool could be left only by its cross.
+    /// A sketch with no closed contour selected before the tool is no section: it is the path, as its row clicked is,
+    /// and the tool lands in hand with it there.
     fn start(&self, spec: &ToolSpec, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        let state = usual::start_from_selection(spec, start);
-        if state.values(&self.sections).iter().any(|value| open_sketch(value, read.doc)) {
-            return Err(refused(key!("msg-section-no-contour"), RefusalPlace::Whole));
-        }
-        Ok(state)
+        Ok(self.open_sketch_to_path(usual::start_from_selection(spec, start), read))
     }
 
-    /// A contour clicked on the sheet of a section given as its sketch takes the sketch's place in the order; any
-    /// other pick goes where the wishes put it.
+    /// A contour clicked on the sheet of a section given as its sketch takes the sketch's place in the order; the path
+    /// and a section are told by what is clicked; any other pick goes where the wishes of the sections put it.
     fn hit(&self, spec: &ToolSpec, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer {
         if let Hit::Contour { sketch, contour } = pick.on {
             let held = state.values(&self.sections);
@@ -210,23 +188,51 @@ impl Hooks for Keys {
                 return HitAnswer::Replace(Box::new(next));
             }
         }
-        // "Pick the path" pressed: a pick adds no section; it is the path the sections run along
-        if state.lit(&self.picking_path) == Lit::On {
-            let mut to_path = spec.clone();
-            to_path.slots.retain(|slot| slot.key == self.path);
+        // THE PATH OR A SECTION, told by what is clicked, as the sweep tells its path from its profile: an edge of a
+        // body and an open contour are the path; a curve of a closed contour is a section while fewer than two are
+        // held, then the path (a loft along a ring); anything else goes by the rule of the sections
+        let only = |key: &SlotKey| {
+            let mut to = spec.clone();
+            to.slots.retain(|slot| slot.key == *key);
+            to
+        };
+        let to_path = only(&self.path);
+        if let Hit::Edge { .. } = pick.on {
             return usual::fill_by_wants(&to_path, state, pick);
         }
+        if let Hit::Contour { sketch, contour } = pick.on
+            && !closed_contours(read.doc, sketch).contains(&contour)
+        {
+            return usual::fill_by_wants(&to_path, state, pick);
+        }
+        // while fewer than two sections are held, a click on a path or its end that stands inside a closed contour of a
+        // sketch - a section standing at an end of the path - takes that contour
+        if let Hit::Sketch { .. } = pick.on
+            && state.values(&self.sections).len() < 2
+            && let Some(under) = section_under(pick, read)
+        {
+            return self.hit(spec, state, &Pick { on: under, ..*pick }, read);
+        }
+        if let Hit::Sketch { hit: SketchHit::Curve { .. }, .. } = pick.on {
+            let answer = usual::fill_by_wants(&to_path, state, pick);
+            if state.values(&self.sections).len() < 2
+                && let Some(contour) = closed_contour_hit(read.doc, &answer)
+            {
+                return self.hit(spec, state, &Pick { on: contour, ..*pick }, read);
+            }
+            return answer;
+        }
         // a face that is not flat is no section: refused at the click
-        let answer = flat_plane_hit(usual::fill_by_wants(spec, state, pick), &self.sections, read);
+        let answer = flat_plane_hit(usual::fill_by_wants(&only(&self.sections), state, pick), &self.sections, read);
         // a face of another part is taken in context only, as a sketch on it is
         if let Some(refused) = crate::common::foreign_refused(&answer, read, crate::common::Foreign::Face) {
             return refused;
         }
-        // a sketch with no closed contour picked as a section is refused, as released
+        // a sketch with no closed contour picked is no section: its curves are the path
         if let HitAnswer::Fill(put) | HitAnswer::Toggle(put) = &answer
             && open_sketch(&put.value, read.doc)
         {
-            return HitAnswer::Refuse(refused(key!("msg-section-no-contour"), RefusalPlace::Whole));
+            return usual::fill_by_wants(&to_path, state, pick);
         }
         answer
     }
@@ -356,6 +362,17 @@ impl FrameHooks for Keys {
 }
 
 impl Keys {
+    /// `state` with a sketch of no closed contour moved out of the sections into the path: the last such sketch is the
+    /// path, the sections keep the rest in their order.
+    fn open_sketch_to_path(&self, mut state: ToolState, read: &ToolRead<'_>) -> ToolState {
+        let held = state.values(&self.sections).to_vec();
+        let Some(path) = held.iter().rev().find(|value| open_sketch(value, read.doc)).copied() else { return state };
+        let sections: Vec<SlotValue> = held.into_iter().filter(|value| !open_sketch(value, read.doc)).collect();
+        state.slots.insert(self.sections.clone(), SlotFill::of(sections));
+        state.slots.insert(self.path.clone(), SlotFill::of(vec![path]));
+        state
+    }
+
     /// THE SECTIONS ON THE BAR ONE BY ONE, as the released loft bar listed them: each its number and the name of its
     /// sketch, "1:Sketch 2"; the pick of its contour where its sketch has two or more closed contours, "c2/3", lit
     /// while that contour is clicked; and a cross that takes it out.
@@ -481,4 +498,30 @@ pub(super) fn contract(keys: &Keys) -> Result<ToolContract, PartFault> {
 /// The loft and its contract.
 pub(super) fn made() -> Result<super::Made, PartFault> {
     super::Made::framed(Framed::keyed(Keys::new()?, spec)?, |made| contract(&made.hooks))
+}
+
+/// THE CLOSED CONTOUR A CLICK ON A CURVE STANDS INSIDE, on the plane of its sketch: the smallest of every sketch the
+/// point of the curve clicked, lifted off its own sketch, lies on the plane of. `None` for a hit on no curve or inside
+/// no closed contour. What a click on a path takes while the sections are still to be picked: a section stands at an
+/// end of its path, the path's curve running through it, and the point under the pointer in the view is the curve's.
+fn section_under(pick: &Pick, read: &ToolRead<'_>) -> Option<Hit> {
+    let Hit::Sketch { sketch: clicked, hit: SketchHit::Curve { at: on_sheet, .. } } = pick.on else { return None };
+    let at = read.facts.sketch_plane(clicked)?.lift(on_sheet);
+    let mut best = qymcad_math::Best::least();
+    for sketch in read.doc.sketches().ids() {
+        let Some(plane) = read.facts.sketch_plane(sketch) else { continue };
+        if (at - plane.origin).dot(plane.normal().get()).abs() > qymcad_math::tol::SKETCH_WELD.mm {
+            continue;
+        }
+        let here = plane.project(at);
+        let Some(record) = read.doc.sketch(sketch) else { continue };
+        for contour in closed_contours(read.doc, sketch) {
+            let outline =
+                record.contours.get(contour).and_then(|c| record.contour_outline(c, qymcad_doc::LaidCurves::Nothing));
+            if let Some(outline) = outline.filter(|outline| outline.contains(here)) {
+                best.offer(outline.signed_area().abs(), Hit::Contour { sketch, contour });
+            }
+        }
+    }
+    best.found()
 }

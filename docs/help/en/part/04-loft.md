@@ -27,10 +27,11 @@ ring lofted onto a disc leaves a cone-shaped pocket.
 
 ## Along a path
 
-To run the sections along a curve, give the loft a path: press **Pick the path** in the bar above and click a curve
-of a sketch or edges of a body in the view (or a sketch's row in the tree). The sections follow the path, each where
-it stands on it - two circles at the ends of an arc make a bent tube. Along a path the walls follow the path:
-**Smooth** and **Ruled** make no difference there. Press **Pick the path** again to go back to adding sections.
+To run the sections along a curve, click the path after the sections: an open curve of a sketch or edges of a body in
+the view (or the row of a sketch of no closed contour in the tree). The loft tells the path by itself: a closed contour
+or a flat face is a section, an open curve or an edge is the path; a closed curve clicked once two sections are held is
+the path too (a loft along a ring). The sections follow the path, each where it stands on it - two circles at the ends
+of an arc make a bent tube. Along a path the walls follow the path: **Smooth** and **Ruled** make no difference there.
 
 ## Surface
 

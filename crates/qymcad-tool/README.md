@@ -88,7 +88,7 @@ here for the harness to drive. No egui and no words: the frame is drawn by the i
 - `Derived::taken` - what the operation takes beyond what the slots hold, lit apart from the picks before Enter (the tangent chain of a blend)
 - `OptionOf::Press`, `Derived::press_words`, `Derived::lit`, `Derived::withheld` - a one-shot button named, lit or withheld for a take (the pick of a contour, "contour 2/3 - pick", lit while it goes on, offered past one contour only)
 - `SlotItem`, `ItemAt`, `ItemPick`, `ItemEvent`, `ItemDoes`, `Derived::items`, `ToolEvent::Item`, `FrameHooks::item_picked` - the values of a slot laid on the bar one by one (the sections of a loft: words, the pick of what each holds, a cross that takes it out)
-- `ViewRequest::Space`, `ViewRequest::GiveBack` - the space borrowed while a command picks on bodies, and a view borrowed given back whole, a section left on standing
+- `ViewRequest::Space`, `ViewRequest::GiveBack`, `ViewRequest::LetGo` - the space borrowed while a command picks on bodies, a view borrowed given back whole (a section left on standing), and a view let go as the tool is put down, the camera the person moved kept where the tool showed the same kind of view
 - `OptionOf::Reset`, `SwitchShown::RestBar` - the words of the reset of a slot ("X/Y" of a revolution); a switch of the workbench on the bar with nothing in hand, set with the tools' switch of the same key
 - `Registry::nodes_without_reopener`, `Registry::tools_without_contract` - kinds of node no tool reopens; tools with no contract
 - `Registry::grab` (with where the thing pressed stands), `Registry::grabs`, `Registry::press_takes`, `Registry::picked_said` - what a press on the view takes and says with nothing in hand

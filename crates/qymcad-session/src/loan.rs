@@ -29,6 +29,18 @@ pub enum ViewLoan {
     Space,
     /// The view put aside when the tool borrowed it comes back.
     GiveBack,
+    /// The view borrowed let go as the tool is put down: as [`ViewLoan::GiveBack`] where the tool showed another kind
+    /// of view, the camera the person moved kept where it showed the same.
+    LetGo,
+}
+
+/// What a view given back does with the camera the person moved while the tool held the view.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kept {
+    /// The view put aside comes back as it was: a tool going on with another view of its own.
+    Restored,
+    /// The camera the person moved stays where the tool showed the same kind of view: the tool put down.
+    Moved,
 }
 
 /// What a loan of the view did.
@@ -89,10 +101,47 @@ impl Session {
                     (Some(_) | None, View::Flat(_) | View::Space(_)) => Lent::NothingLent,
                 }
             }
-            ViewLoan::GiveBack => match self.host.view.leave(KeepReason::FlatTool) {
-                Applied::Changed => Lent::GivenBack,
-                Applied::Unchanged | Applied::NotInThisView => Lent::NothingLent,
-            },
+            ViewLoan::GiveBack => self.give_back(Kept::Restored),
+            ViewLoan::LetGo => self.give_back(Kept::Moved),
+        }
+    }
+
+    /// THE VIEW A TOOL BORROWED GIVEN BACK: the view put aside comes back - on a loan let go (`camera` moved) only
+    /// where the tool showed another kind of view (a sheet laid flat for its pick, the 3D view in front of the sheet of
+    /// a sketch open, the sheet of another plane); where it showed the same kind the camera stays where the person left
+    /// it - the turns, the pans and the zooms made while the tool was in hand are kept - and the view put aside is let
+    /// go; a view put aside over the loan by something else (a sketch entered) stays, and the loan is let go under it.
+    /// Reported behaviour: after a feature was applied the camera jumped back to where it stood when the tool was
+    /// taken.
+    fn give_back(&mut self, camera: Kept) -> Lent {
+        let view = &mut self.host.view;
+        let Some(index) = view.kept.iter().rposition(|kept| kept.reason == KeepReason::FlatTool) else {
+            return Lent::NothingLent;
+        };
+        // a view put aside after the loan by something else - a sketch entered while the tool was in hand - is what
+        // stands now: the loan is let go under it, the view shown and the sketch's own put aside kept. Reported
+        // behaviour: a sketch entered with a tool of the part in hand opened in the 3D view.
+        if index + 1 < view.kept.len() {
+            // the record over the loan put aside what the tool showed: it takes the view the loan kept, so leaving it
+            // comes back to the view before the tool
+            let lent = view.kept.remove(index);
+            if let Some(over) = view.kept.get_mut(index) {
+                over.view = lent.view;
+            }
+            return Lent::GivenBack;
+        }
+        let same_kind = view.kept.get(index).is_some_and(|kept| match (&kept.view, &view.view) {
+            (View::Space(_), View::Space(_)) => true,
+            (View::Flat(put), View::Flat(shown)) => put.frame == shown.frame,
+            (View::Space(_), View::Flat(_)) | (View::Flat(_), View::Space(_)) => false,
+        });
+        if same_kind && camera == Kept::Moved {
+            view.kept.truncate(index);
+            return Lent::GivenBack;
+        }
+        match view.leave(KeepReason::FlatTool) {
+            Applied::Changed => Lent::GivenBack,
+            Applied::Unchanged | Applied::NotInThisView => Lent::NothingLent,
         }
     }
 

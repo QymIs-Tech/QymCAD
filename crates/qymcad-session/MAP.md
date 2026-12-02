@@ -469,10 +469,12 @@ THE LIBRARY DOORS: a component saved into the person's library as a part, and a 
 THE VIEW A TOOL BORROWS. A tool of the Part (an extrusion picking regions, a revolve picking its axis line, a
 
 - `pub enum ViewLoan` - What a tool asks of the view of the document.
+- `enum Kept` - What a view given back does with the camera the person moved while the tool held the view.
 - `pub enum Lent` - What a loan of the view did.
 - `pub(crate) struct FlatSheet` - A sheet laid for a sketch, with the points it is framed on.
 - `impl Session`
   - `pub fn lend_view(&mut self, loan: ViewLoan) -> Lent` - THE DOOR OF THE VIEW A TOOL BORROWS. See the module documentation.
+  - `fn give_back(&mut self, camera: Kept) -> Lent` - THE VIEW A TOOL BORROWED GIVEN BACK: the view put aside comes back - on a loan let go (`camera` moved) only where the tool showed another kind of view (a sheet laid flat for its pick, the 3D view in front of the sheet of a sketch open, the sheet of another plane); where it showed the same kind the camera stays where the person left it - the turns, the pans and the zooms made while the tool was in hand are kept - and the view put aside is let go; a view put aside over the loan by something else (a sketch entered) stays, and the loan is let go under it.
   - `pub(crate) fn flat_sheet(&self, sketch: Id<SketchRec>) -> Option<FlatSheet>` - The sheet of `sketch` in the rectangle of the view shown, `None` while the rebuild has not placed the sketch.
   - `pub(crate) fn show_sheet(&mut self, reason: KeepReason, flat: FlatSheet)` - Shows `flat` in place of the view (a sketch entered, a sheet lent to a tool), the view put aside for `reason`, framed on what the sketch draws when it has more than one point of it, at [`SHEET_OPEN_SCALE`] at the most so a small figure is not blown up to fill the screen; a sketch with nothing to frame opens at [`SHEET_OPEN_SCALE`] about its origin.
 

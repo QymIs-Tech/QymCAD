@@ -1567,6 +1567,7 @@ The extrusion: regions of a sketch pushed along the normal of its plane, added t
   - `fn through_side(&self, state: &ToolState, read: &ToolRead<'_>) -> Sides` - The side a cut through everything goes to: the flip as the person set it, else as worked out.
   - `fn signed_length(&self, state: &ToolState, read: &ToolRead<'_>) -> Vec<FieldSet>` - The length nobody typed, dragged or kept from the node reopened, signed by the side the operation takes: a cut from a face into the body opens at -5 and an addition at 5, and an operation switched turns the sign with it.
   - `fn arrows(&self, state: &ToolState, read: &ToolRead<'_>) -> Vec<HandlePlace>` - The arrows of the length and of the second side, once regions are taken and the view is not borrowed for their pick, as the released command drew them (`feat_cmd_arrows`): from the middle of the regions taken on the sketch's plane, the first along the normal at its signed length, the second on the other side from the first; each laid at the end of its own length, so its tip stands past the face that length makes.
+  - `fn layer_way(&self, state: &ToolState, read: &ToolRead<'_>, middle: Point3) -> Option<Unit3>` - THE WAY A LAYER ALONG A FACE GROWS as its depth grows, along the normal of the sketch: into the body the face bounds for a cut, an intersection or a new body, out of it for an addition - toward the body from the middle of the profile, or away from it.
   - `fn reached_face_hit(&self, spec: &ToolSpec, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> Option<HitAnswer>` - The extent the modes and fields say; `None` for an extrusion up to a face that holds no face yet.
   - `fn extent_of(&self, state: &ToolState, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Option<Extent>`
 - `impl Hooks for Keys`
@@ -1633,8 +1634,8 @@ The loft: a body or a surface through ordered sections, one contour of a sketch 
 - `fn section_of(value: &SlotValue, read: &ToolRead<'_>) -> Section` - The section a value of the sections slot stands for.
 - `fn to_choose(state: &ToolState, slot: &SlotKey, read: &ToolRead<'_>) -> Option<Id<SketchRec>>` - The first section given as a sketch whose contour is still to be clicked.
 - `impl Hooks for Keys`
-  - `fn start(&self, spec: &ToolSpec, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - A sketch with no closed contour is no section: given before the tool, it is refused and the tool not taken, as released (`msg-section-no-contour`).
-  - `fn hit(&self, spec: &ToolSpec, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer` - A contour clicked on the sheet of a section given as its sketch takes the sketch's place in the order; any other pick goes where the wishes put it.
+  - `fn start(&self, spec: &ToolSpec, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - A sketch with no closed contour selected before the tool is no section: it is the path, as its row clicked is, and the tool lands in hand with it there.
+  - `fn hit(&self, spec: &ToolSpec, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer` - A contour clicked on the sheet of a section given as its sketch takes the sketch's place in the order; the path and a section are told by what is clicked; any other pick goes where the wishes of the sections put it.
   - `fn request(&self, spec: &ToolSpec, state: &ToolState, read: &ToolRead<'_>) -> Draft` - Fewer than two sections are refused at the slot in the released words ("A loft needs at least 2 sections", `apply_loft_cmd`: `msg-loft-needs-two`), two of one sketch by the operation's own check; a section whose contour is still to be clicked keeps the draft waiting at the slot.
   - `fn reopen(&self, spec: &ToolSpec, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal>`
   - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The sheet of a section given as a sketch of several contours shown flat while its contour is clicked, and said so; a result that works the body of the part (a cut, a union, an intersection) says it is a boolean with that body at the bar, or, the part holding none, that there is no body, as the released bar said (`cmd-bool-with- active`, `cmd-no-active-body`).
@@ -1643,12 +1644,14 @@ The loft: a body or a surface through ordered sections, one contour of a sketch 
   - `fn short(&self, state: &ToolState, _wanted: &Wanted, read: &ToolRead<'_>) -> Option<Refusal>` - Enter while a section given as the row of a sketch of several contours waits for its contour names that sketch: "Click the contour of Sketch 2 on its sheet".
   - `fn item_picked(&self, state: &ToolState, at: &ItemAt, read: &ToolRead<'_>) -> Option<ToolState>` - The pick of the contour of a section pressed on its row: the section given back as its sketch, in its place in the order, so its sheet is shown flat and its contour clicked again.
 - `impl Keys`
+  - `fn open_sketch_to_path(&self, mut state: ToolState, read: &ToolRead<'_>) -> ToolState` - `state` with a sketch of no closed contour moved out of the sections into the path: the last such sketch is the path, the sections keep the rest in their order.
   - `fn section_rows(&self, state: &ToolState, read: &ToolRead<'_>) -> Vec<SlotItem>` - THE SECTIONS ON THE BAR ONE BY ONE, as the released loft bar listed them: each its number and the name of its sketch, "1:Sketch 2"; the pick of its contour where its sketch has two or more closed contours, "c2/3", lit while that contour is clicked; and a cross that takes it out.
 - `fn sketch_of_section(value: &SlotValue, doc: DocView<'_>) -> Option<Id<SketchRec>>` - The sketch a section is of: the sketch of its contour, or the sketch given as its row.
 - `const LOFT_RISE: f64` - The height of the fixture's upper square over the lower.
 - `const LOFT_LEAN: f64` - How far the upper square of the fixture stands out past the lower on each side: what the walls of the loft lean by over the rise.
 - `pub(super) fn contract(keys: &Keys) -> Result<ToolContract, PartFault>` - The contract: from the square of 10 on the table (the first sketch, from the origin) to the square of 20 thirty above (the second sketch, from (-5, -5)), both selected before the tool - a frustum of 30 / 3 * (100 + 400 + sqrt(100 * 400)) = 7000; a click on nothing refused; a cut or an intersection with no body refused; ruled walls make the same frustum, two sections having nothing to be smooth between; left a surface, the four walls alone, each a trapezoid of sides 10 and 20 whose height is the slant sqrt(30^2 + 5^2) = 30.41; the first square's first dimension, its width, set to 20 makes it 20 x 10 (the square is two sizes, not one): a loft whose width stays 20 and whose depth goes 10 -> 20 over 30, 20 * 15 * 30 = 9000, out to (20, 15, 30).
 - `pub(super) fn made() -> Result<super::Made, PartFault>` - The loft and its contract.
+- `fn section_under(pick: &Pick, read: &ToolRead<'_>) -> Option<Hit>` - THE CLOSED CONTOUR A CLICK ON A CURVE STANDS INSIDE, on the plane of its sketch: the smallest of every sketch the point of the curve clicked, lifted off its own sketch, lies on the plane of.
 
 ## `qymcad_part::profile`
 
@@ -1687,6 +1690,7 @@ THE PATH A PROFILE RUNS ALONG, as a sweep and a loft hold it in a slot: a contou
 - `pub(super) fn path_values(path: &SweepPath) -> Vec<SlotValue>` - The values a path slot holds for `path`, put back when its node is reopened: its contour, or its edges.
 - `pub(super) fn curve_contour(doc: DocView<'_>, value: &SlotValue) -> Option<Id<ContourRec>>` - The contour of its sketch a curve clicked lies in: the run of curves end to end it bounds; `None` for any other value.
 - `pub(super) fn contours(doc: DocView<'_>, sketch: Id<SketchRec>) -> Vec<Id<ContourRec>>` - Every contour of a sketch, open or closed: a path is a run of curves end to end.
+- `pub(super) fn closed_contour_hit(doc: DocView<'_>, answer: &HitAnswer) -> Option<Hit>` - THE CLOSED CONTOUR A CURVE PUT INTO A PATH SLOT STANDS FOR, as the hit of that contour: what the sweep takes as its profile and the loft as a section while they are still to be given - the rim of a small contour stands within reach of a click inside it.
 
 ## `qymcad_part::profile::primitive`
 

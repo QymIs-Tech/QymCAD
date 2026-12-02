@@ -211,13 +211,16 @@ fn stand_as(handles: &mut [crate::HandlePlace], were: &[crate::HandlePlace]) {
     }
 }
 
-/// A stage that is no draft forgets its product and its previews.
+/// A stage that is no draft forgets its product and its previews, the arrows of the first legs laid from the preview
+/// among them. Reported behaviour: Esc let the edges of a chamfer go, and the arrow of the first leg stayed where the
+/// edge was.
 fn forget_product(held: &mut HeldTool) {
     if !matches!(held.stage, Stage::Checking { .. } | Stage::Ready { .. }) {
         held.product = None;
         held.previewed = None;
         held.preview = None;
         held.ghost = None;
+        held.legs = None;
     }
 }
 
@@ -320,7 +323,7 @@ fn borrowed(held: &mut HeldTool, borrows: Borrows) -> Vec<HostEffect> {
         }
         Borrows::Nothing if lent.is_some() => {
             held.shown_view = None;
-            vec![HostEffect::View(ViewRequest::GiveBack)]
+            vec![HostEffect::View(ViewRequest::LetGo)]
         }
         Borrows::View(_) | Borrows::Nothing => Vec::new(),
     }

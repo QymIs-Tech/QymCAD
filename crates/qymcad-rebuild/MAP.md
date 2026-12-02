@@ -1243,6 +1243,7 @@ The translators of the nodes that make a solid from a profile or from numbers: p
 - `fn loft_section(on: &LoftOn<'_, '_>, place: usize, section: LoftSection) -> Result<SectionRead, Refusal>` - THE SECTION `section` OF A LOFT, the `place`-th: a contour of a solid read as an extrusion reads its region, holes too ([`carried_profile`]); a contour of a surface by its chain, the first named after its curves ([`named_section`]); a face by its outline ([`profile_with_faces`]).
 - `fn polygon(radius: f64, sides: u32) -> Vec<Curve>` - The corners of a regular polygon of `sides` sides about the origin, a corner on +X ([`RegularRing::corner`]).
 - `pub(super) fn primitive(ctx: &Ctx<'_>, node: Id<Node>, f: &PrimitiveFeature) -> Result<Asked, Refusal>` - A primitive placed in the part, combined with the body of the part.
+- `fn outward_when_added(reach: PrismReach, combine: qymcad_kernel_port::Combine) -> PrismReach` - THE LAYER ALONG A FACE ADDED STANDS OVER THE FACE BY A POSITIVE DEPTH: the kernel lays a positive depth into the material the face bounds, which is what a cut, an intersection and a new body take; an addition into material already there adds nothing, so its depth is turned to stand outside.
 
 ## `qymcad_rebuild::translate::surface`
 

@@ -164,9 +164,10 @@ fn the_axes_of_the_sketch_a_revolution_offers_are_named_by_the_world_axes() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
-/// THE REVOLUTION OPENS ON ADDING A WHOLE TURN ABOUT THE X AXIS OF ITS SKETCH AND MAKES ONE NODE, A NEW BODY IN AN EMPTY
-/// PART, as released (`start_sketch_cmd`: the op "add", the axis the sketch's X, the angle 360 of `RevolveParams`, no
-/// pick of an axis running; `apply_sketch_cmd`: one node of every contour taken, `finish_base_body` in an empty part).
+/// THE REVOLUTION OPENS ON ADDING A WHOLE TURN ABOUT THE X AXIS OF ITS SKETCH AND MAKES ONE NODE, A NEW BODY IN AN
+/// EMPTY PART, as released (`start_sketch_cmd`: the op "add", the axis the sketch's X, the angle 360 of
+/// `RevolveParams`, no pick of an axis running; `apply_sketch_cmd`: one node of every contour taken, `finish_base_body`
+/// in an empty part).
 #[test]
 fn the_revolution_opens_on_a_whole_turn_about_the_x_axis_and_makes_one_new_body() {
     let mut driver = start("revolve-opens");
@@ -372,8 +373,9 @@ fn pick_axis(is: Lit) -> qymcad_tool::SwitchIs {
 /// A CLICK ON THE RIM OF A CONTOUR TAKES THE CONTOUR, AND THE AXIS ONLY WHEN ASKED FOR, as the released revolution took
 /// a contour with every click and its axis only after "Pick an axis" was pressed: the plate with its hole selected, the
 /// revolution taken, its bottom side clicked at (10, 0, 0) - the region of the plate taken, no axis; the axis asked for
-/// and the same side clicked - it is the axis, and the switch is let go; the side clicked once more, the axis held - the
-/// region is let go and the axis stays. Reported behaviour: a click on the rim of a contour took its line as the axis.
+/// and the same side clicked - it is the axis, and the switch is let go; the side clicked once more, the axis held -
+/// the region is let go and the axis stays. Reported behaviour: a click on the rim of a contour took its line as the
+/// axis.
 #[test]
 fn a_click_on_the_rim_of_a_contour_takes_the_contour_and_the_axis_only_when_asked_for() {
     let mut driver = plate_and_line("revolve-rim-is-the-contour");
@@ -529,41 +531,21 @@ fn a_section_given_as_a_sketch_of_several_contours_names_its_sketch_at_enter_unt
     );
 }
 
-/// A LOFT OF TWO CONTOURS ALONG A PATH RUNS ALONG IT: a circle R5 about (50, 0) on XY, a circle R5
-/// about (0, 0, 50) on YZ and a quarter arc R50 on XZ from (50, 0, 0) to (0, 0, 50) through its middle; the loft taken,
-/// the two circles clicked, "Pick the path" pressed and the arc clicked as the path - Enter builds the quarter of a
-/// torus between them, by Pappus 25 pi x (pi / 2) 50 = 6168.50 mm^3. Reported behaviour: there was no loft along a
+/// A LOFT OF TWO CONTOURS ALONG A PATH RUNS ALONG IT: a circle R5 about (50, 0) on XY, a circle R5 about (0, 0, 50) on
+/// YZ and a quarter arc R50 on XZ from (50, 0, 0) to (0, 0, 50) through its middle; the loft taken, the two circles
+/// clicked and the arc clicked as the path - the loft tells it from the sections by itself - Enter builds the quarter
+/// of a torus between them, by Pappus 25 pi x (pi / 2) 50 = 6168.50 mm^3. Reported behaviour: there was no loft along a
 /// path picked with its two contours.
 #[test]
 fn a_loft_of_two_contours_along_a_path_runs_along_it() {
     let mut driver = start("loft-along-a-path");
-    driver.new_document(NewDoc::Part).expect("a new part");
-    sketch(&mut driver, PLANE_XY, |driver| crate::circle_drawn(driver, Point2 { x: 50.0, y: 0.0 }, 5.0));
-    sketch(&mut driver, PLANE_YZ, |driver| crate::circle_drawn(driver, Point2 { x: 0.0, y: 50.0 }, 5.0));
-    sketch(&mut driver, PLANE_XZ, |driver| {
-        let arc = driver.tool("sketch", code!("arc")).expect("the arc");
-        driver.take(&arc).expect("the arc taken");
-        let three =
-            qymcad_tool::ModeIs { group: ModeKey::of(code!("mode")), choice: ChoiceKey::of(code!("three-points")) };
-        driver.set_mode(&three).expect("by three points");
-        let half = 50.0 * std::f64::consts::FRAC_1_SQRT_2;
-        for at in [Point2 { x: 50.0, y: 0.0 }, Point2 { x: 0.0, y: 50.0 }, Point2 { x: half, y: half }] {
-            driver.click_aim(&Aim::Sheet(at)).expect("a point of the arc");
-        }
-        driver.settle().expect("the arc laid");
-        driver.put_down().expect("the arc put down");
-    });
-    driver.clear_selection().expect("nothing selected");
-    let loft = driver.tool("part", code!("loft")).expect("the loft");
-    driver.take(&loft).expect("the loft taken");
-    driver.settle().expect("settled");
+    loft_along_an_arc_taken(&mut driver);
     for at in [Point3 { x: 50.0, y: 0.0, z: 0.0 }, Point3 { x: 0.0, y: 0.0, z: 50.0 }] {
         let on = driver.on_screen(at).expect("on screen");
         driver.click(on).expect("a section clicked");
         driver.settle().expect("settled");
     }
     let sections = driver.held_count("sections");
-    driver.press(key!("cmd-pick-path")).expect("Pick the path pressed");
     driver.settle().expect("settled");
     let half = 50.0 * std::f64::consts::FRAC_1_SQRT_2;
     let on = driver.on_screen(Point3 { x: half, y: 0.0, z: half }).expect("the arc on screen");
@@ -580,6 +562,78 @@ fn a_loft_of_two_contours_along_a_path_runs_along_it() {
         sections == 2 && path == 1 && applied && made_volume.is_some_and(|v| (v - wanted).abs() < wanted * 0.03),
         "sections {sections}, path {path}, applied {applied}, said {said:?}, made_volume {made_volume:?}, wanted {wanted}"
     );
+}
+
+/// The scene of a loft along a path, the loft taken: a circle R5 about (50, 0) on XY, a circle R5 about (0, 0, 50) on
+/// YZ and a quarter arc R50 on XZ from (50, 0, 0) to (0, 0, 50) through its middle.
+fn loft_along_an_arc_taken(driver: &mut Driver) {
+    driver.new_document(NewDoc::Part).expect("a new part");
+    sketch(driver, PLANE_XY, |driver| crate::circle_drawn(driver, Point2 { x: 50.0, y: 0.0 }, 5.0));
+    sketch(driver, PLANE_YZ, |driver| crate::circle_drawn(driver, Point2 { x: 0.0, y: 50.0 }, 5.0));
+    sketch(driver, PLANE_XZ, |driver| {
+        let arc = driver.tool("sketch", code!("arc")).expect("the arc");
+        driver.take(&arc).expect("the arc taken");
+        let three =
+            qymcad_tool::ModeIs { group: ModeKey::of(code!("mode")), choice: ChoiceKey::of(code!("three-points")) };
+        driver.set_mode(&three).expect("by three points");
+        let half = 50.0 * std::f64::consts::FRAC_1_SQRT_2;
+        for at in [Point2 { x: 50.0, y: 0.0 }, Point2 { x: 0.0, y: 50.0 }, Point2 { x: half, y: half }] {
+            driver.click_aim(&Aim::Sheet(at)).expect("a point of the arc");
+        }
+        driver.settle().expect("the arc laid");
+        driver.put_down().expect("the arc put down");
+    });
+    driver.clear_selection().expect("nothing selected");
+    let loft = driver.tool("part", code!("loft")).expect("the loft");
+    driver.take(&loft).expect("the loft taken");
+    driver.settle().expect("settled");
+}
+
+/// A case of the clicks of a loft: its words, the points clicked in order, and the sections and the path held after.
+struct LoftClicks {
+    what: &'static str,
+    clicks: Vec<Point3>,
+    sections: usize,
+    path: usize,
+}
+
+/// A LOFT TELLS ITS PATH FROM ITS SECTIONS BY WHAT IS CLICKED, over every kind of click in the scene of a loft along
+/// an arc: the arc clicked first is the path; the rim of a circle clicked with no section held is a section; the
+/// centre of a circle, where the arc ends and is hit before the disc, is a section; the rim of a circle clicked with
+/// two sections held is the path, a loft along a ring. Each case in a window of its own.
+#[test]
+fn a_loft_tells_its_path_from_its_sections_by_what_is_clicked() {
+    let half = 50.0 * std::f64::consts::FRAC_1_SQRT_2;
+    let arc = Point3 { x: half, y: 0.0, z: half };
+    let first = Point3 { x: 50.0, y: 0.0, z: 0.0 };
+    let second = Point3 { x: 0.0, y: 0.0, z: 50.0 };
+    let rim = Point3 { x: 50.0, y: 5.0, z: 0.0 };
+    let cases = [
+        LoftClicks { what: "the arc first", clicks: vec![arc], sections: 0, path: 1 },
+        LoftClicks { what: "a rim, no section held", clicks: vec![rim], sections: 1, path: 0 },
+        LoftClicks { what: "a centre at the arc's end", clicks: vec![first], sections: 1, path: 0 },
+        LoftClicks { what: "a rim, two sections held", clicks: vec![first, second, rim], sections: 2, path: 1 },
+    ];
+    let mut faults = Vec::new();
+    for case in cases {
+        let mut driver = start("loft-tells-its-path");
+        loft_along_an_arc_taken(&mut driver);
+        for at in &case.clicks {
+            let on = driver.on_screen(*at).expect("on screen");
+            driver.click(on).expect("clicked");
+            driver.settle().expect("settled");
+        }
+        let sections = driver.held_count("sections");
+        let path = driver.held_count("path");
+        driver.quit();
+        if sections != case.sections || path != case.path {
+            faults.push(format!(
+                "{}: sections {sections}, path {path}; wanted {}, {}",
+                case.what, case.sections, case.path
+            ));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
 }
 
 /// A SWEEP TAKES ITS PATH CLICKED IN THE VIEW, as a loft does: a circle R5 about the origin on XY and a line on XZ from

@@ -7,7 +7,7 @@ use qymcad_doc::{
     Combine, Crossing, Extent, FeatureCode, FeatureField, FeatureKind, PrismFeature, Refusal, Sides, SketchPlane,
     Value, ValueInput,
 };
-use qymcad_math::{Point2, Unit3};
+use qymcad_math::{Point2, Point3, Unit3};
 use qymcad_notice::Notice;
 use qymcad_phrase::{Phrase, Tone, key};
 use qymcad_pick::WantKind;
@@ -227,7 +227,8 @@ impl Keys {
     fn signed_length(&self, state: &ToolState, read: &ToolRead<'_>) -> Vec<FieldSet> {
         let Some(entry) = state.entry(&self.distance) else { return Vec::new() };
         let FieldInput::Parsed(ValueInput::Literal(number)) = entry.input else { return Vec::new() };
-        if !state.untouched(&self.distance) {
+        // a layer along a face measures its depth from the face, not from the sketch: no side of the sketch signs it
+        if !state.untouched(&self.distance) || state.choice(&self.extent) == Some(&self.along_face) {
             return Vec::new();
         }
         let symmetric = state.choice(&self.extent) == Some(&self.symmetric);
@@ -276,13 +277,14 @@ impl Keys {
         };
         let along = |dir: Unit3, field: &FieldKey| middle + dir.get() * length(field);
         let second: Unit3 = if length(&self.distance) < 0.0 { normal } else { normal.reversed() };
+        let first = self.layer_way(state, read, middle).unwrap_or(normal);
         vec![
             HandlePlace {
                 item: qymcad_tool::HandleItem::Whole,
                 rate: qymcad_tool::HandleRate::AsDragged,
                 handle: self.arrow.clone(),
-                at: along(normal, &self.distance),
-                dir: normal,
+                at: along(first, &self.distance),
+                dir: first,
             },
             HandlePlace {
                 item: qymcad_tool::HandleItem::Whole,
@@ -292,6 +294,23 @@ impl Keys {
                 dir: second,
             },
         ]
+    }
+
+    /// THE WAY A LAYER ALONG A FACE GROWS as its depth grows, along the normal of the sketch: into the body the face
+    /// bounds for a cut, an intersection or a new body, out of it for an addition - toward the body from the middle of
+    /// the profile, or away from it. `None` for any other extent, or while no face is picked. Reported behaviour: along
+    /// a face, the arrow dragged up cut down, and dragged down in an addition grew the layer up.
+    fn layer_way(&self, state: &ToolState, read: &ToolRead<'_>, middle: Point3) -> Option<Unit3> {
+        if state.choice(&self.extent) != Some(&self.along_face) {
+            return None;
+        }
+        let body = state.values(&self.face).iter().find_map(element_of)?.sub.body();
+        let centre = read.facts.body_facts(body)?.bounds.centre()?;
+        let plane = self.regions.sketch_of(state).and_then(|s| read.facts.sketch_plane(s))?;
+        let normal = plane.normal();
+        let into = if (centre - middle).dot(normal.get()) < 0.0 { normal.reversed() } else { normal };
+        let combine = self.combines.combine(state.choice(&self.combines.group));
+        Some(if matches!(combine, Combine::Add(_)) { into.reversed() } else { into })
     }
 
     /// The extent the modes and fields say; `None` for an extrusion up to a face that holds no face yet.

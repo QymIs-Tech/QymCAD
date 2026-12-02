@@ -3,10 +3,11 @@
 //! job owned here: what a path slot holds as a path, and the values a reopened node puts back into it.
 
 use qymcad_doc::{AnyId, ContourRec, DocView, EdgePath, Id, ItemRef, SketchRec, SweepPath, TopoKind, TopoRef};
+use qymcad_pick::Hit;
 use qymcad_select::{Picked, SubRef};
-use qymcad_tool::{SlotKey, SlotValue, ToolRead, ToolState};
+use qymcad_tool::{HitAnswer, SlotKey, SlotValue, ToolRead, ToolState};
 
-use super::regions::{contour_item, contour_value};
+use super::regions::{closed_contours, contour_item, contour_value};
 use crate::common::{element_of, picked_names, seen_pick};
 
 /// What a path slot holds, as a path.
@@ -66,4 +67,14 @@ pub(super) fn curve_contour(doc: DocView<'_>, value: &SlotValue) -> Option<Id<Co
 /// Every contour of a sketch, open or closed: a path is a run of curves end to end.
 pub(super) fn contours(doc: DocView<'_>, sketch: Id<SketchRec>) -> Vec<Id<ContourRec>> {
     doc.sketch(sketch).map_or_else(Vec::new, |s| s.contours.iter().map(|c| c.id).collect())
+}
+
+/// THE CLOSED CONTOUR A CURVE PUT INTO A PATH SLOT STANDS FOR, as the hit of that contour: what the sweep takes as its
+/// profile and the loft as a section while they are still to be given - the rim of a small contour stands within reach
+/// of a click inside it. `None` for an answer that puts no curve of a closed contour.
+pub(super) fn closed_contour_hit(doc: DocView<'_>, answer: &HitAnswer) -> Option<Hit> {
+    let (HitAnswer::Fill(put) | HitAnswer::Toggle(put)) = answer else { return None };
+    let contour = curve_contour(doc, &put.value)?;
+    let sketch = doc.sketch_of(AnyId::Contour(contour))?;
+    closed_contours(doc, sketch).contains(&contour).then_some(Hit::Contour { sketch, contour })
 }

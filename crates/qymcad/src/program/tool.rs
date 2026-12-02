@@ -288,6 +288,9 @@ impl Program {
             ViewRequest::GiveBack => {
                 let _back = session.lend_view(ViewLoan::GiveBack);
             }
+            ViewRequest::LetGo => {
+                let _back = session.lend_view(ViewLoan::LetGo);
+            }
         }
     }
 

@@ -7,7 +7,7 @@ use qymcad_doc::ValueKey;
 use qymcad_harness::{Driver, End, PARAMETER, Parameter, Place, Setup, ToolUse, Typed};
 use qymcad_math::{Point2, Point3};
 use qymcad_phrase::{Arg, Phrase, key};
-use qymcad_tool::{Aim, ChoiceKey, ModeKey, code};
+use qymcad_tool::{Aim, ChoiceKey, ModeKey, SlotKey, code};
 use qymcad_value::Ident;
 
 use crate::part_profile::{HOLE_RADIUS, block_with_circle_on_top, last_kind, refusals, sketch, sketches};
@@ -488,12 +488,12 @@ fn through_everything_goes_with_the_cut() {
     assert_ne!(extent, Some(through), "an addition is not extruded through everything");
 }
 
-/// A SKETCH WITH NO CLOSED CONTOUR IS NO SECTION OF A LOFT: the sketch of one line selected in the tree, the loft
-/// taken - it is refused, the tool not in hand, as the released loft said "no closed contour in the section sketch"
-/// and did not open. Reported behaviour: the loft took it and waited for a contour that could not be
-/// clicked, and could be left only by its cross.
+/// A SKETCH WITH NO CLOSED CONTOUR SELECTED BEFORE A LOFT IS ITS PATH: the sketch of one line selected in the tree,
+/// the loft taken - it lands in hand with the sketch in its path and no section, as the row of such a sketch clicked
+/// with the loft in hand is the path: the loft tells its path from its sections by what it is given. Reported by the
+/// review of the tools: the loft took such a sketch as a section and waited for a contour that could not be clicked.
 #[test]
-fn a_sketch_with_no_closed_contour_is_no_section_of_a_loft() {
+fn a_sketch_with_no_closed_contour_selected_before_a_loft_is_its_path() {
     let mut driver = start("loft-no-contour");
     qymcad_harness::Fixture::LineInSketch.build(&mut driver).expect("a line in a sketch");
     let sketch = driver.last_node(Some(FeatureCode::Sketch)).expect("the sketch");
@@ -503,8 +503,20 @@ fn a_sketch_with_no_closed_contour_is_no_section_of_a_loft() {
     let _taken = driver.take(&loft);
     driver.settle().expect("settled");
     let in_hand = driver.tool_in_hand().map(|id| id.tool.as_str().to_owned());
+    let held = driver.harness().held(|tool| {
+        let count = |slot: &str| SlotKey::new(slot).map_or(0, |key| tool.state.values(&key).len());
+        Held { sections: count("sections"), path: count("path") }
+    });
     driver.quit();
-    assert_eq!(in_hand, None, "the loft refuses a sketch with no closed contour");
+    assert_eq!(in_hand.as_deref(), Some("loft"), "the loft is taken");
+    assert_eq!(held, Some(Held { sections: 0, path: 1 }), "the sketch is the path, no section");
+}
+
+/// What a loft holds: its sections and its path, counted.
+#[derive(Debug, PartialEq, Eq)]
+struct Held {
+    sections: usize,
+    path: usize,
 }
 
 /// THE ONLY BODY OF A PART IS NO PIECE: the block, its one body selected by a click on its top, "Make part" taken - it

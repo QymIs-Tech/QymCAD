@@ -26,7 +26,7 @@ use super::SWEEP;
 use super::frame::{
     BUDGET, Combines, Framed, Hooks, NOWHERE, Plan, Rise, SlotWords, command_spec, fixture, slab, slot,
 };
-use super::path::{PathHeld, contours, curve_contour, path_held, path_values};
+use super::path::{PathHeld, closed_contour_hit, contours, path_held, path_values};
 use super::regions::{Asks, Held, Regions, closed_contours, contour_item, contour_of_n, contour_value};
 use crate::common::{PartFault, article, bench, builtin, refused, sketch_on, tool_id};
 
@@ -168,11 +168,9 @@ impl Hooks for Keys {
         if let HitAnswer::Fill(put) | HitAnswer::Toggle(put) = &answer
             && put.slot == self.path
             && self.regions.contours(state).is_empty()
-            && let Some(contour) = curve_contour(read.doc, &put.value)
-            && let Some(sketch) = read.doc.sketch_of(AnyId::Contour(contour))
-            && closed_contours(read.doc, sketch).contains(&contour)
+            && let Some(contour) = closed_contour_hit(read.doc, &answer)
         {
-            return self.regions.hit(spec, state, &Pick { on: Hit::Contour { sketch, contour }, ..*pick }, read);
+            return self.regions.hit(spec, state, &Pick { on: contour, ..*pick }, read);
         }
         answer
     }

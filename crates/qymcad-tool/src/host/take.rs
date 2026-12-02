@@ -196,7 +196,7 @@ pub(super) fn put_down(host: &mut ToolHost, why: PutDownWhy) -> Vec<HostEffect> 
     }
     // a view borrowed is given back, a section left on by another tool standing; a view of the product is taken off
     let returned = match held.shown_view.map(|shown| shown.by) {
-        Some(ShownBy::Borrowed) => Some(ViewRequest::GiveBack),
+        Some(ShownBy::Borrowed) => Some(ViewRequest::LetGo),
         Some(ShownBy::Product) if why != PutDownWhy::Applied => Some(ViewRequest::Restore),
         Some(ShownBy::Product) | None => None,
     };
@@ -235,8 +235,8 @@ pub(super) fn put_down(host: &mut ToolHost, why: PutDownWhy) -> Vec<HostEffect> 
 
 /// The view a tool of the view made, applied by Enter, left on: the tool goes out of hand and stands, its bar and box
 /// shown while nothing is in hand, as the released section stayed on after Enter with its Flip, its numbers and its
-/// Close (`PlaneTools::put_down`, `plane_tool_described`); it says what the step came to ([`crate::Derived::said_done`]:
-/// "The section is on", `vp-section-on`).
+/// Close (`PlaneTools::put_down`, `plane_tool_described`); it says what the step came to
+/// ([`crate::Derived::said_done`]: "The section is on", `vp-section-on`).
 pub(super) fn park(host: &mut ToolHost) -> Vec<HostEffect> {
     let Some(held) = host.held.take() else {
         return Vec::new();

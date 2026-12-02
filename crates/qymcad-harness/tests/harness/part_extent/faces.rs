@@ -416,11 +416,43 @@ fn a_cut_along_a_sphere_takes_a_layer_under_its_face() {
     );
 }
 
-/// AN EXTRUSION UP TO A SPHERE TAKES THE SPHERE CLICKED AS THE FACE IT REACHES: a sphere R50
-/// about the origin, a datum plane 60 above XY, a circle R10 about the axis drawn on it; the sketch selected, the
-/// extrusion taken "up to a face" and the sphere clicked - the sphere is the face reached, not a profile refused as not
-/// flat, and Enter grows a boss from the plane down onto the sphere: 6000 pi - (2 pi / 3)(2500^1.5 - 2400^1.5) =
-/// 3298.96 mm^3 more than the sphere, both measured by their meshes. Reported behaviour: the sphere clicked was refused, "the face is not flat".
+/// AN ADDITION ALONG A SPHERE GROWS A LAYER OVER ITS FACE BY A POSITIVE DEPTH: the same sphere and circle, "Along a
+/// face" and "Add" chosen, the sphere clicked and 2 typed - the sphere grows by a layer 2 thick over the cap inside the
+/// circle R10, its top rising from 50 to 52; as a cut takes a layer under the face by the same positive depth. Reported
+/// behaviour: along a face, adding material asked -10 and a cut 10.
+#[test]
+fn an_addition_along_a_sphere_grows_a_layer_over_its_face_by_a_positive_depth() {
+    let OntoASphere { mut driver, ball } = onto_a_sphere("extent-along-sphere-add");
+    let along = qymcad_tool::ModeIs { group: ModeKey::of(code!("extent")), choice: ChoiceKey::of(code!("along-face")) };
+    driver.set_mode(&along).expect("along a face");
+    let add = qymcad_tool::ModeIs { group: ModeKey::of(code!("combine")), choice: ChoiceKey::of(code!("add")) };
+    driver.set_mode(&add).expect("an addition");
+    driver.settle().expect("settled");
+    driver.click_aim(&Aim::Face(Point3 { x: 0.0, y: -30.0, z: 40.0 })).expect("the sphere clicked");
+    driver.settle().expect("settled");
+    driver.type_field(&qymcad_tool::FieldKey::of(code!("length")), "2").expect("the depth typed");
+    driver.settle().expect("settled");
+    let said = refusals(&driver);
+    let applied = driver.enter().and_then(|()| driver.settle());
+    let grown = solid_volume(&mut driver).map(|now| now - ball);
+    let top = match crate::body_measured(&mut driver).bounds {
+        qymcad_math::Box3::Spanned(span) => Some(span.max.z),
+        qymcad_math::Box3::Empty => None,
+    };
+    driver.quit();
+    // the layer over the cap stands from the round of 50 to 52: the top of the body rises to 52, exact on the mesh,
+    // while the volume of a remeshed sphere moves by tens of mm^3 (the kernel's own check holds the volume exact)
+    assert!(
+        applied.is_ok() && grown.is_some_and(|grown| grown > 0.0) && top.is_some_and(|z| (z - 52.0).abs() < 0.05),
+        "applied {applied:?}, grown {grown:?} mm^3, the top at {top:?}, wanted 52; said {said:?}"
+    );
+}
+
+/// AN EXTRUSION UP TO A SPHERE TAKES THE SPHERE CLICKED AS THE FACE IT REACHES: a sphere R50 about the origin, a datum
+/// plane 60 above XY, a circle R10 about the axis drawn on it; the sketch selected, the extrusion taken "up to a face"
+/// and the sphere clicked - the sphere is the face reached, not a profile refused as not flat, and Enter grows a boss
+/// from the plane down onto the sphere: 6000 pi - (2 pi / 3)(2500^1.5 - 2400^1.5) = 3298.96 mm^3 more than the sphere,
+/// both measured by their meshes. Reported behaviour: the sphere clicked was refused, "the face is not flat".
 #[test]
 fn an_extrusion_up_to_a_sphere_takes_the_sphere_clicked_as_the_face_it_reaches() {
     let mut driver = start("extent-up-to-sphere");
@@ -479,12 +511,12 @@ fn an_extrusion_up_to_a_sphere_takes_the_sphere_clicked_as_the_face_it_reaches()
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
-/// TWO CONTOURS OF TWO SKETCHES AND A FACE SELECTED BEFORE THE EXTRUSION ARE ONE PROFILE: the
-/// block 40 x 30 x 10 with a circle of 5 about (20, 15) on its top and a circle of 3 about (5, 5) on its top in a second
-/// sketch; with nothing in hand the first circle clicked, the second and the top of the block clicked with Shift - the
-/// extrusion taken holds the three and 5 typed grows the block to 40 x 30 x 15 (18000 mm^3), the circles inside its
-/// top; reopened by its row it holds the three again. Reported behaviour: two geometries of different sketches and one
-/// face selected were refused.
+/// TWO CONTOURS OF TWO SKETCHES AND A FACE SELECTED BEFORE THE EXTRUSION ARE ONE PROFILE: the block 40 x 30 x 10 with a
+/// circle of 5 about (20, 15) on its top and a circle of 3 about (5, 5) on its top in a second sketch; with nothing in
+/// hand the first circle clicked, the second and the top of the block clicked with Shift - the extrusion taken holds
+/// the three and 5 typed grows the block to 40 x 30 x 15 (18000 mm^3), the circles inside its top; reopened by its row
+/// it holds the three again. Reported behaviour: two geometries of different sketches and one face selected were
+/// refused.
 #[test]
 fn two_contours_of_two_sketches_and_a_face_selected_before_the_extrusion_are_one_profile() {
     let mut driver = block_with_circle_on_top("extrude-selected-sketches-and-face");
@@ -567,11 +599,11 @@ fn two_contours_of_two_sketches_and_a_face_selected_before_a_revolve_are_one_pro
 }
 
 /// TWO CONTOURS OF TWO SKETCHES AND A FACE SELECTED BEFORE A SWEEP ARE ONE PROFILE, as for the extrusion: the block
-/// with a circle of 5 about (20, 15) on its top and a circle of 3 about (5, 5) on its top in a second sketch, and a line
-/// on XZ from (0, 10) to (0, 30) - along Z from the top up 20; with nothing in hand the two circles and the top of the
-/// block clicked, the last two with Shift - the sweep taken holds the three as its profile, the line's row clicked as
-/// its path, and Enter builds it, nothing refused: the block grows up the line, 40 x 30 x 30. Reported behaviour: the
-/// tools of a profile took the contours of one sketch only.
+/// with a circle of 5 about (20, 15) on its top and a circle of 3 about (5, 5) on its top in a second sketch, and a
+/// line on XZ from (0, 10) to (0, 30) - along Z from the top up 20; with nothing in hand the two circles and the top of
+/// the block clicked, the last two with Shift - the sweep taken holds the three as its profile, the line's row clicked
+/// as its path, and Enter builds it, nothing refused: the block grows up the line, 40 x 30 x 30. Reported behaviour:
+/// the tools of a profile took the contours of one sketch only.
 #[test]
 fn two_contours_of_two_sketches_and_a_face_selected_before_a_sweep_are_one_profile() {
     let mut driver = block_with_circle_on_top("sweep-selected-sketches-and-face");
@@ -611,4 +643,74 @@ fn two_contours_of_two_sketches_and_a_face_selected_before_a_sweep_are_one_profi
         held == 3 && pathed == 1 && applied && made && said.is_empty() && left.is_some_and(|v| v > 12_001.0),
         "held {held}, path {pathed}, applied {applied}, made {made}, said {said:?}, left {left:?} mm^3"
     );
+}
+
+/// A combine of a layer along a face and where its arrow points on the screen.
+struct LayerArrow {
+    combine: &'static str,
+    /// Whether the arrow points down the screen, onto the sphere under the sketch, or up away from it.
+    down: Down,
+}
+
+/// Which way an arrow points on the screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Down {
+    Onto,
+    Away,
+}
+
+/// THE ARROW OF A LAYER ALONG A FACE POINTS THE WAY THE LAYER GROWS: on the sphere under the sketch, "Along a face",
+/// the sphere clicked - for a cut the arrow points down onto the sphere, for an addition up away from it; dragged the
+/// way it points, the depth grows above zero, and Enter takes a layer out of the sphere for the cut and grows one on it
+/// for the addition. Reported behaviour: dragged up, the arrow cut down; dragged down in an addition, the layer grew
+/// up.
+#[test]
+fn the_arrow_of_a_layer_along_a_face_points_the_way_the_layer_grows() {
+    let rows = [LayerArrow { combine: "cut", down: Down::Onto }, LayerArrow { combine: "add", down: Down::Away }];
+    let mut faults = Vec::new();
+    for row in rows {
+        let OntoASphere { mut driver, ball } = onto_a_sphere(&format!("along-arrow-{}", row.combine));
+        let along =
+            qymcad_tool::ModeIs { group: ModeKey::of(code!("extent")), choice: ChoiceKey::of(code!("along-face")) };
+        driver.set_mode(&along).expect("along a face");
+        let combine = qymcad_tool::ModeIs {
+            group: ModeKey::of(code!("combine")),
+            choice: ChoiceKey::new(row.combine).expect("a choice"),
+        };
+        driver.set_mode(&combine).expect("the combine");
+        driver.settle().expect("settled");
+        driver.click_aim(&Aim::Face(Point3 { x: 0.0, y: -30.0, z: 40.0 })).expect("the sphere clicked");
+        driver.settle().expect("settled");
+        let arrow =
+            crate::laid_handles(&mut driver).and_then(|handles| crate::arrow_on_screen(&handles, "length-arrow"));
+        let Some(arrow) = arrow else {
+            faults.push(format!("{}: no arrow of the depth", row.combine));
+            driver.quit();
+            continue;
+        };
+        let down = if arrow.to.y > arrow.from.y { Down::Onto } else { Down::Away };
+        let dragged = driver.drag(&crate::along_arrow(arrow, 30.0)).and_then(|()| driver.settle());
+        let depth = driver
+            .harness()
+            .held(|held| match held.state.input(&qymcad_tool::FieldKey::of(code!("length"))) {
+                Some(qymcad_doc::ValueInput::Literal(number)) => Some(*number),
+                Some(qymcad_doc::ValueInput::Formula(_)) | None => None,
+            })
+            .flatten();
+        let applied = driver.enter().and_then(|()| driver.settle());
+        let change = solid_volume(&mut driver).map(|now| now - ball);
+        driver.quit();
+        let grew = match row.combine {
+            "add" => change.is_some_and(|c| c > 0.0),
+            _ => change.is_some_and(|c| c < 0.0),
+        };
+        if down != row.down || dragged.is_err() || !depth.is_some_and(|d| d > 0.0) || applied.is_err() || !grew {
+            faults.push(format!(
+                "{}: the arrow points {down:?}, dragged {dragged:?}, the depth {depth:?}, applied {applied:?}, \
+                 the sphere changed by {change:?} mm^3",
+                row.combine
+            ));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
 }

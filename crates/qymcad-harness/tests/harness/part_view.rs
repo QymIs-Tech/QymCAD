@@ -631,3 +631,92 @@ fn unfold_the_origin(driver: &mut Driver) {
     let heading = driver.tree_row_showing(&origin).expect("the Origin heading");
     driver.click(heading.center()).expect("the Origin unfolded");
 }
+
+/// THE CAMERA STAYS WHERE IT WAS LEFT AFTER A FEATURE IS APPLIED: the block, the fillet taken, the view zoomed in by
+/// the wheel while the tool is in hand, the top front edge clicked and Enter - the corner of the block stands on the
+/// screen where it stood after the zoom, not where it stood when the tool was taken. Reported behaviour: after a
+/// feature was applied the camera jumped instead of staying where it was.
+#[test]
+fn the_camera_stays_where_it_was_left_after_a_feature_is_applied() {
+    let mut driver = start("camera-after-apply");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let corner = Point3 { x: 40.0, y: 30.0, z: 10.0 };
+    let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
+    driver.take(&fillet).expect("taken");
+    driver.settle().expect("settled");
+    let taken = driver.on_screen(corner).expect("the corner on the screen");
+    let middle = driver.on_screen(Point3 { x: 20.0, y: 15.0, z: 5.0 }).expect("the block on the screen");
+    driver.wheel(middle, 3.0).expect("zoomed in");
+    driver.settle().expect("settled");
+    let zoomed = driver.on_screen(corner).expect("the corner on the screen");
+    driver.click_aim(&Aim::Edge(Point3 { x: 20.0, y: 0.0, z: 10.0 })).expect("the edge");
+    driver.settle().expect("settled");
+    let applied = driver.enter().and_then(|()| driver.settle()).is_ok();
+    driver.frames_seen(10, |_| {});
+    let after = driver.on_screen(corner).expect("the corner on the screen");
+    driver.quit();
+    assert!(
+        // the zoom of the wheel eases in over a few frames: after Apply the corner stands by its zoomed place, far from
+        // where the tool was taken
+        applied && taken.distance(zoomed) > 5.0 && after.distance(zoomed) * 4.0 < after.distance(taken),
+        "the corner at {taken:?} when taken, {zoomed:?} zoomed, {after:?} after Apply"
+    );
+}
+
+/// A way a sketch is entered while a tool of the part is in hand.
+#[derive(Clone, Copy, Debug)]
+enum Entered {
+    /// A double click on the row of the sketch.
+    RowDoubleClicked,
+    /// A new sketch on the top of the block, from its card.
+    NewOnAFace,
+}
+
+/// A TOOL OF THE PART IS PUT DOWN WHEN A SKETCH IS ENTERED: a block with a sketch on its top, the extrusion taken; the
+/// sketch entered by a double click on its row, or a new sketch made on the face - the extrusion is no longer in hand,
+/// and the sheet of the sketch is shown flat, the eye square on it. Reported behaviour: a tool taken in the part stayed
+/// in the 3D view after a sketch was entered; the tools were not let go between the workbenches, the sketch opened with
+/// the 3D view.
+#[test]
+fn a_tool_of_the_part_is_put_down_when_a_sketch_is_entered() {
+    let mut faults = Vec::new();
+    for way in [Entered::RowDoubleClicked, Entered::NewOnAFace] {
+        let mut driver = start(&format!("tool-down-on-sketch-{way:?}"));
+        Fixture::SketchOnBlockTop.build(&mut driver).expect("a sketch on the top of the block");
+        driver.finish_open().expect("the sketch finished");
+        let sketch = driver.harness().read(|read| read.doc().sketches().ids().last()).flatten().expect("the sketch");
+        let extrude = driver.tool("part", code!("extrude")).expect("the extrusion");
+        driver.take(&extrude).expect("taken");
+        driver.settle().expect("settled");
+        match way {
+            Entered::RowDoubleClicked => {
+                let row = crate::row_rect(&driver, AnyId::Sketch(sketch)).center();
+                driver.double_click(row).expect("the row of the sketch double-clicked");
+            }
+            Entered::NewOnAFace => {
+                let tool = driver.tool("part", code!("sketch")).expect("the sketch tool");
+                driver.take(&tool).expect("the sketch tool taken");
+                driver.click_aim(&Aim::Face(Point3 { x: 20.0, y: 15.0, z: 10.0 })).expect("the top clicked");
+            }
+        }
+        driver.settle().expect("settled");
+        driver.frames_seen(20, |_| {});
+        let view = driver.view().expect("the view");
+        let open = view.sketch.is_some();
+        // the sheet of the sketch on the top is shown flat: the eye looks straight down on it
+        let square = Some(-view.camera.basis().forward.get().z);
+        let in_hand = driver.tool_in_hand();
+        // the sketch left, the 3D view comes back as it stood before the tool: not the sheet
+        driver.finish_open().expect("the sketch finished");
+        driver.frames_seen(20, |_| {});
+        let back = -driver.view().expect("the view").camera.basis().forward.get().z;
+        driver.quit();
+        if !open || in_hand.as_ref() == Some(&extrude) || !square.is_some_and(|z| z > 0.999) || back > 0.99 {
+            faults.push(format!(
+                "{way:?}: a sketch open {open}, in hand {in_hand:?}, the eye's way up the sheet {square:?}, after \
+                 the sketch {back}"
+            ));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}

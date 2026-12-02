@@ -341,3 +341,38 @@ fn a_chord_of_a_fillet_turned_by_its_ring_lays_its_legs_unevenly() {
          (wanted {wanted})"
     );
 }
+
+/// The most Esc steps back a probe takes: the clicks of a chamfer picked are a few.
+const ESC_STEPS: usize = 4;
+
+/// THE ARROW OF THE FIRST LEG GOES WITH ITS EDGE ON ESC: the chamfer of two distances on the top front edge, its legs
+/// typed - the arrow of the first leg stands; Esc steps back and lets the edge go, and no arrow stays where the edge
+/// was. Reported behaviour: after Esc stepped back from a chamfer or a fillet, the handle stayed where the old pick
+/// was.
+#[test]
+fn the_arrow_of_the_first_leg_goes_with_its_edge_on_esc() {
+    let mut driver = chamfer_picked("chamfer-arrow-esc");
+    driver.type_field(&FieldKey::of(code!("leg")), "1").expect("the leg typed");
+    driver.type_field(&FieldKey::of(code!("leg2")), "2").expect("the second leg typed");
+    driver.settle().expect("the trial answered");
+    driver.frames_seen(FRAMES_AFTER, |_| {});
+    let arrow = |driver: &mut Driver| {
+        crate::laid_handles(driver).and_then(|handles| crate::tip_on_screen(&handles, "first-leg")).is_some()
+    };
+    let before = arrow(&mut driver);
+    let edges = SlotKey::of(code!("edges"));
+    let mut picked = driver.harness().held(|held| held.state.values(&edges).len());
+    // Esc steps back pick by pick: once the edge is let go, the arrow of its leg is gone with it
+    for _ in 0..ESC_STEPS {
+        if picked.is_none_or(|n| n == 0) {
+            break;
+        }
+        driver.escape().expect("Esc");
+        driver.settle().expect("settled");
+        driver.frames_seen(FRAMES_AFTER, |_| {});
+        picked = driver.harness().held(|held| held.state.values(&edges).len());
+    }
+    let after = picked.is_some() && arrow(&mut driver);
+    driver.quit();
+    assert!(before && !after, "the arrow before Esc {before}, after the edge was let go {after}");
+}

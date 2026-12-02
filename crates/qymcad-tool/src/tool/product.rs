@@ -84,6 +84,9 @@ pub enum ViewRequest {
     /// The view the tool borrowed given back as it was ([`ViewRequest::Flat`], [`ViewRequest::Space`]), a section left
     /// standing by another tool kept.
     GiveBack,
+    /// The view the tool borrowed let go as the tool is put down: given back where the tool showed another kind of view
+    /// (a sheet flat for its pick), the camera the person moved kept where it showed the same.
+    LetGo,
 }
 
 /// A change of an add-on's own section, as its tool asks for it: the operation of the add-on and what the tool holds.

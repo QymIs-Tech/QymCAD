@@ -645,7 +645,7 @@ The stage of the tool in hand worked out again after its state changed: the tool
 - `fn fall_back_dimmed(spec: &ToolSpec, state: &mut ToolState, unavailable: &[crate::ModeIs])` - Each choice in force that the tool now dims falls back to its group's default.
 - `fn held_at_press(spec: &ToolSpec, held: &mut HeldTool) -> Vec<crate::HandlePlace>` - The handles of a drag that holds them at the press, taken off the values derived last: they stand there until the release, each handle laid now taking the place it had at the press; none for any other drag.
 - `fn stand_as(handles: &mut [crate::HandlePlace], were: &[crate::HandlePlace])` - Each handle of `handles` that stood in `were` - the same handle at the same value - takes its place there; a handle that was not there stands where it is laid now.
-- `fn forget_product(held: &mut HeldTool)` - A stage that is no draft forgets its product and its previews.
+- `fn forget_product(held: &mut HeldTool)` - A stage that is no draft forgets its product and its previews, the arrows of the first legs laid from the preview among them.
 - `fn acts_at_once(spec: &ToolSpec, held: &HeldTool) -> bool` - Whether an action applies its draft at once: not while the drag of one that lays its draft step by step goes on, which applies once, at the release.
 - `pub(super) fn box_anew(held: &mut HeldTool)` - The box of the tool in hand made anew, by a way chosen that [`crate::Derived::box_anew_on`] names: it comes up again at the next refresh, so the keyboard goes to it as [`crate::Tool::keyboard_at_box`] asks.
 - `fn keyboard_to_box(held: &mut HeldTool)` - THE KEYBOARD GIVEN TO THE BOX as the tool asks ([`crate::Tool::keyboard_at_box`]).

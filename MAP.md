@@ -3025,7 +3025,7 @@ Doors:
 - `Session::select` - change the selection (never an undo step)
 - `Session::hand_show`, `SessionView::hand_shown` - an item shown or hidden by its tick in the tree, view state of the document (never a step, not saved, gone with the document)
 - `Session::view` - change the camera of the document (never an undo step)
-- `Session::lend_view`, `ViewLoan`, `Lent` - put the 3D view aside and show the flat sheet of a sketch for a tool, and give it back
+- `Session::lend_view`, `ViewLoan`, `Lent` - put the 3D view aside and show the flat sheet of a sketch for a tool, and give it back (`ViewLoan::GiveBack`) or let it go as the tool is put down (`ViewLoan::LetGo`: the camera the person moved kept where the tool showed the same kind of view; a loan under a sketch entered handed to the sketch)
 - `Session::tick`, `Tick` - once per frame: jobs land, the rebuild follows the head, waiting trials start, the autosave is written, a turn of the view moves on (`Tick::view` says what the window owes it)
 - `Session::stop_rebuild`, `Session::rebuild_everything` - stop the running rebuild (the edit it was deriving is taken back); build every node again from nothing
 - `Session::let_trials_go` - the trials of a tool put down stopped and its asks let go, the kernel free for the next tool
@@ -3415,7 +3415,7 @@ Doors:
 - `Derived::taken` - what the operation takes beyond what the slots hold, lit apart from the picks before Enter (the tangent chain of a blend)
 - `OptionOf::Press`, `Derived::press_words`, `Derived::lit`, `Derived::withheld` - a one-shot button named, lit or withheld for a take (the pick of a contour, "contour 2/3 - pick", lit while it goes on, offered past one contour only)
 - `SlotItem`, `ItemAt`, `ItemPick`, `ItemEvent`, `ItemDoes`, `Derived::items`, `ToolEvent::Item`, `FrameHooks::item_picked` - the values of a slot laid on the bar one by one (the sections of a loft: words, the pick of what each holds, a cross that takes it out)
-- `ViewRequest::Space`, `ViewRequest::GiveBack` - the space borrowed while a command picks on bodies, and a view borrowed given back whole, a section left on standing
+- `ViewRequest::Space`, `ViewRequest::GiveBack`, `ViewRequest::LetGo` - the space borrowed while a command picks on bodies, a view borrowed given back whole (a section left on standing), and a view let go as the tool is put down, the camera the person moved kept where the tool showed the same kind of view
 - `OptionOf::Reset`, `SwitchShown::RestBar` - the words of the reset of a slot ("X/Y" of a revolution); a switch of the workbench on the bar with nothing in hand, set with the tools' switch of the same key
 - `Registry::nodes_without_reopener`, `Registry::tools_without_contract` - kinds of node no tool reopens; tools with no contract
 - `Registry::grab` (with where the thing pressed stands), `Registry::grabs`, `Registry::press_takes`, `Registry::picked_said` - what a press on the view takes and says with nothing in hand

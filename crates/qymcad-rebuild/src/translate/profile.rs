@@ -56,7 +56,7 @@ pub(super) fn prism(
     let meets = meets(ctx, node, f.combine)?;
     let one_sided_cut = meets.combine == qymcad_kernel_port::Combine::Cut && matches!(f.extent, Extent::Length { .. });
     let ends = if one_sided_cut { ToolEnds::OneSidedCut } else { ToolEnds::Kept };
-    let reach = reach(&PrismOn { ctx, record, seat }, &f.extent, ends, &mut found)?;
+    let reach = outward_when_added(reach(&PrismOn { ctx, record, seat }, &f.extent, ends, &mut found)?, meets.combine);
     let work = Work::Prism(PrismAsk {
         profiles: Profiles { plane: profile.plane, regions: profile.wires },
         reach,
@@ -148,9 +148,9 @@ struct FaceMet {
     carry: Placement,
 }
 
-/// A FACE A PRISM ENDS ON OR FOLLOWS, AS THE KERNEL MEETS IT: a face of this part on its body; a face of another part on
-/// the body of that part, carried to where the part stands here - flat or curved alike. The names read on the way are
-/// added to `found`.
+/// A FACE A PRISM ENDS ON OR FOLLOWS, AS THE KERNEL MEETS IT: a face of this part on its body; a face of another part
+/// on the body of that part, carried to where the part stands here - flat or curved alike. The names read on the way
+/// are added to `found`.
 fn face_met(
     on: &PrismOn<'_, '_>,
     body: qymcad_doc::BodyRef,
@@ -433,4 +433,17 @@ pub(super) fn primitive(ctx: &Ctx<'_>, node: Id<Node>, f: &PrimitiveFeature) -> 
     };
     let work = Work::Primitive(PrimitiveAsk { shape, placement: f.placement, combine: meets.combine });
     Ok(Asked::on(meets.source, work).parting_by(&meets))
+}
+
+/// THE LAYER ALONG A FACE ADDED STANDS OVER THE FACE BY A POSITIVE DEPTH: the kernel lays a positive depth into the
+/// material the face bounds, which is what a cut, an intersection and a new body take; an addition into material
+/// already there adds nothing, so its depth is turned to stand outside. A positive number then adds and cuts alike, a
+/// negative one goes the other side. Reported behaviour: along a face, adding material asked -10 and a cut 10.
+fn outward_when_added(reach: PrismReach, combine: qymcad_kernel_port::Combine) -> PrismReach {
+    if let PrismReach::AlongFace { face, carry, depth } = &reach
+        && combine == qymcad_kernel_port::Combine::Add
+    {
+        return PrismReach::AlongFace { face: *face, carry: *carry, depth: Length::mm(-depth.mm) };
+    }
+    reach
 }
