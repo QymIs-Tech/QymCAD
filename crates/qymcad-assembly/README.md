@@ -6,7 +6,8 @@ Layer: 8 workbenches
 The Assembly workbench: the work inside an assembly, in 3D. The one job owned here is to say to the program what the
 Assembly contributes and when it is the workbench worked in: active in an assembly with no sketch open and no add-on
 chosen on the path bar, offered on the path bar in an assembly otherwise, not offered outside one. It contributes its
-command rows in the order of the bar (the datum plane, point and axis, which take the Part's datum tools by their codes;
+command rows in the order of the bar (the datum plane, point and axis and the measure, which take the Part's tools by
+their codes, the measure reading between parts;
 a new part and a new subassembly, each entered at once as one undo step; a component inserted from a file chosen by the
 program's chooser; the linear and the circular pattern of components (every number with its "ref."); the mirrored part; the section of the view; the
 joint and the rigid joint on the key J; the grounding; the group, width and tangent mates; the relation), its tools

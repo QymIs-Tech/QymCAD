@@ -576,3 +576,72 @@ fn a_part_selected_is_lit_whole() {
     driver.quit();
     assert!(changed > 0, "the front of the part selected is painted as with nothing selected");
 }
+
+/// A pair measured between the two blocks: its words, the two elements clicked, and the line the readout holds.
+struct MeasuredPair {
+    what: &'static str,
+    clicks: [Aim; 2],
+    says: Phrase,
+}
+
+/// THE MEASURE STANDS ON THE BAR OF THE ASSEMBLY AND MEASURES BETWEEN PARTS where they stand: two blocks in the
+/// assembly, the second 60 along X; "Measure" on the bar of the assembly (on it, not only in the search), then two
+/// elements of the two blocks clicked - the front top corner of the first at its right end (40, 0, 10) and of the
+/// second at its left end (60, 0, 10) read the run 20 along X; the top right edge of the first and the top left edge
+/// of the second, parallel, read the distance 20 between them, which the place of each part makes. Reported
+/// behaviour: the assembly had no measure.
+#[test]
+fn the_measure_stands_on_the_bar_of_the_assembly_and_measures_between_parts() {
+    let pairs = [
+        MeasuredPair {
+            what: "two corners",
+            clicks: [
+                Aim::Vertex(Point3 { x: 40.0, y: 0.0, z: 10.0 }),
+                Aim::Vertex(Point3 { x: 60.0, y: 0.0, z: 10.0 }),
+            ],
+            says: Phrase::new(key!("m3-delta"))
+                .with("dx", Arg::length_digits(20.0))
+                .with("dy", Arg::length_digits(0.0))
+                .with("dz", Arg::length_digits(0.0)),
+        },
+        MeasuredPair {
+            what: "two parallel edges",
+            clicks: [Aim::Edge(Point3 { x: 40.0, y: 15.0, z: 10.0 }), Aim::Edge(Point3 { x: 60.0, y: 15.0, z: 10.0 })],
+            says: Phrase::new(key!("m3-distance")).with("v", Arg::length(20.0)),
+        },
+    ];
+    let mut faults = Vec::new();
+    for pair in pairs {
+        let mut driver = start("assembly-measure");
+        Fixture::TwoBlocksInAssembly.build(&mut driver).expect("two blocks");
+        let _root = driver.finish_open();
+        let name = driver.say(key!("tool-measure"));
+        let on_bar = crate::bar_holds(&mut driver, std::slice::from_ref(&name)).missing.is_empty();
+        let tool = driver.tool("part", code!("measure")).expect("the measure");
+        let command = driver
+            .harness()
+            .commands()
+            .into_iter()
+            .find(|found| matches!(&found.runs, qymcad_tool::Runs::Tool(run) if run.tool == tool))
+            .map(|found| found.command);
+        let pressed = on_bar
+            && command.is_some_and(|command| driver.run_command(&command).and_then(|()| driver.settle()).is_ok());
+        for aim in &pair.clicks {
+            if pressed {
+                driver.click_aim(aim).expect("an element of a block");
+                driver.settle().expect("settled");
+            }
+        }
+        let said: Vec<String> = driver
+            .harness()
+            .held(|tool| tool.derived.says.iter().map(|notice| driver.harness().say(&notice.phrase)).collect())
+            .unwrap_or_default();
+        let wanted = driver.harness().say(&pair.says);
+        driver.quit();
+        if !on_bar || !pressed || !said.contains(&wanted) {
+            faults
+                .push(format!("{}: on the bar {on_bar}, pressed {pressed}, says {said:?}, not {wanted:?}", pair.what));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}

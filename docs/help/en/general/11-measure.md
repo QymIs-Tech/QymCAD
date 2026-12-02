@@ -1,12 +1,14 @@
 # Measuring
 
-The tool is there both in a sketch and in 3D.
+The tool is there in a sketch, in 3D and in an assembly.
 
 ![The wall of the hole is clicked and the program answers with a diameter: it works out what you asked.](img/measure.png)
 
 - **In a sketch** — the **Measure a distance** button, two clicks: the distance between points.
 - **In 3D** — the **Measure in 3D** button (the ruler): click **vertices, edges and faces**, two elements at a time.
   **Esc** leaves.
+- **In an assembly** — the same **Measure** button on the bar of the assembly: click elements of different parts,
+  and the distance is worked out between the parts as they stand in the assembly.
 
 ## What the program works out
 

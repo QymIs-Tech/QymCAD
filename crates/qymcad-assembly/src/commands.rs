@@ -3,8 +3,9 @@
 //! "More" list, the menus, the search, the keys and the help read. An alias is a row with a preset (the key J is the
 //! joint taken with the rigid kind), never an exception list.
 //!
-//! The datums stand on the bar of an assembly as on the bar of a part, and the tools that make them are the Part's:
-//! these rows name those tools by their codes, as the registry holds them, and hold no code of the Part's crate.
+//! The datums and the measure stand on the bar of an assembly as on the bar of a part, and their tools are the Part's:
+//! these rows name those tools by their codes, as the registry holds them, and hold no code of the Part's crate. The
+//! measure reads the faces, edges and vertices of every part in the world, between parts as within one.
 
 use qymcad_phrase::{Key, key};
 use qymcad_tool::{
@@ -23,6 +24,8 @@ const DATUM_PLANE: &str = "datum-plane";
 const DATUM_POINT: &str = "datum-point";
 /// The code of the Part's datum axis tool.
 const DATUM_AXIS: &str = "datum-axis";
+/// The code of the Part's measure.
+const MEASURE: &str = "measure";
 
 /// A group of commands on the bar, under its caption.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,7 +51,7 @@ impl Group {
 enum Home {
     /// The Assembly's own.
     Assembly,
-    /// The Part's (the datums).
+    /// The Part's (the datums, the measure).
     Part,
 }
 
@@ -112,8 +115,8 @@ const fn own(tool: &'static str) -> RunDecl {
     RunDecl::Tool(ToolDecl { home: Home::Assembly, tool, preset: PresetDecl::Plain })
 }
 
-/// A row that takes a datum tool of the Part.
-const fn datum(tool: &'static str) -> RunDecl {
+/// A row that takes a tool of the Part: a datum, the measure.
+const fn part_tool(tool: &'static str) -> RunDecl {
     RunDecl::Tool(ToolDecl { home: Home::Part, tool, preset: PresetDecl::Plain })
 }
 
@@ -134,7 +137,7 @@ const ROWS: &[RowDecl] = &[
         group: Group::Create,
         key: "D",
         shelf: Shelf::Bar,
-        runs: datum(DATUM_PLANE),
+        runs: part_tool(DATUM_PLANE),
     },
     RowDecl {
         code: "datum-point",
@@ -145,7 +148,7 @@ const ROWS: &[RowDecl] = &[
         group: Group::Create,
         key: "",
         shelf: Shelf::Bar,
-        runs: datum(DATUM_POINT),
+        runs: part_tool(DATUM_POINT),
     },
     RowDecl {
         code: "datum-axis",
@@ -156,7 +159,7 @@ const ROWS: &[RowDecl] = &[
         group: Group::Create,
         key: "",
         shelf: Shelf::Bar,
-        runs: datum(DATUM_AXIS),
+        runs: part_tool(DATUM_AXIS),
     },
     RowDecl {
         code: "new-part",
@@ -234,6 +237,17 @@ const ROWS: &[RowDecl] = &[
         key: "",
         shelf: Shelf::Bar,
         runs: own(section::TOOL),
+    },
+    RowDecl {
+        code: MEASURE,
+        name: key!("tool-measure"),
+        icon: IconId::PartMeasure,
+        hint: key!("tb-measure3d-hint"),
+        help: "general/11-measure",
+        group: Group::Create,
+        key: "",
+        shelf: Shelf::Bar,
+        runs: part_tool(MEASURE),
     },
     RowDecl {
         code: "joint",

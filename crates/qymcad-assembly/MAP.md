@@ -769,6 +769,7 @@ The commands of the Assembly: one row each, in the order of its bar - the datums
 - `const DATUM_PLANE: &str` - The code of the Part's datum plane tool.
 - `const DATUM_POINT: &str` - The code of the Part's datum point tool.
 - `const DATUM_AXIS: &str` - The code of the Part's datum axis tool.
+- `const MEASURE: &str` - The code of the Part's measure.
 - `enum Group` - A group of commands on the bar, under its caption.
 - `impl Group`
   - `fn code(self) -> &'static str` - The group's code: the catalogue key of its caption, so the caption is found by the code it is stored under.
@@ -778,7 +779,7 @@ The commands of the Assembly: one row each, in the order of its bar - the datums
 - `struct ToolDecl` - A tool a row takes.
 - `struct RowDecl` - One command as this crate writes it down; [`row`] turns it into the checked row.
 - `const fn own(tool: &'static str) -> RunDecl` - A row that takes an Assembly tool with its defaults.
-- `const fn datum(tool: &'static str) -> RunDecl` - A row that takes a datum tool of the Part.
+- `const fn part_tool(tool: &'static str) -> RunDecl` - A row that takes a tool of the Part: a datum, the measure.
 - `const fn preset(tool: &'static str, preset: PresetDecl) -> RunDecl` - A row that takes an Assembly tool with a preset.
 - `const ROWS: &[RowDecl]` - The rows, in the order of the bar.
 - `pub(crate) fn head_of(tool: &'static str) -> Result<ToolHead, KitFault>` - THE HEAD OF AN ASSEMBLY TOOL A ROW TAKES: the name, icon and article of the first command row that takes it, so a button and the bar of the tool it takes cannot drift apart (the Sketch's `head`).
