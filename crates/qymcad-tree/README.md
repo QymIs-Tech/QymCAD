@@ -19,7 +19,7 @@ sketch (with its line of degrees of freedom) and a datum plane, axis or point. N
 frames.
 
 ## Doors
-- `TreeInput`, `Facts::of`, `Facts::is_piece`, `PartBody`, `MadeBody` - what the tree is drawn from: the revision, its numbers, the context worked in, the bodies and node marks of the derived data; whether a body is a piece that may become a part
+- `TreeInput`, `Facts::of`, `Facts::is_piece`, `Facts::bodies_of`, `PartBody`, `MadeBody` - what the tree is drawn from: the revision, its numbers, the context worked in, the bodies and node marks of the derived data; whether a body is a piece that may become a part; the bodies of a part (a part whose bodies stand apart is marked)
 - `rows`, `TreeRow`, `Group`, `Shows`, `Mark` - the rows of the context, top to bottom, each with its group, what it stands for, what it picks and the rebuild's mark
 - `look`, `RowLook`, `Glyph`, `Tail`, `Building`, `CloneMark` - what a row says: glyph, words, what follows them, whether it builds, the part a clone repeats
 - `built_above_bar` - how many rows of operations the rollback bar leaves built above it

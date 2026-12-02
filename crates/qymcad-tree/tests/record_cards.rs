@@ -1,7 +1,7 @@
 //! The cards of the datums and the names of bodies on a real session. A plane offset from a base plane: its base, its
 //! offset as a typed number with its key, and where the rebuild placed it; the switches of a plane and of an axis,
 //! started where the released cards started them. A body carries its name through a shell and a rounding, and a body
-//! standing on nothing takes one of its own.
+//! standing on nothing takes one of its own. A part whose bodies stand apart is marked on its body rows.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -370,6 +370,48 @@ fn a_body_carries_its_name_through_a_shell_and_a_rounding() {
     let own = called(&bench, other);
     if own == housing || own == generated {
         faults.push(format!("a body standing on nothing took the name {own:?}"));
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// Two boxes of 20 in one part, the second shifted `by` along X, and whether the part is marked for bodies apart.
+struct Apart {
+    by: f64,
+    marked: bool,
+}
+
+/// A PART WHOSE BODIES STAND APART IS MARKED YELLOW ON ITS BODY ROWS: two boxes of 20 made bodies of their own in one
+/// part, the second 50 along X, stand apart: each body row of the part says so; shifted 20 the two touch along a face
+/// and nothing is said. Reported behaviour: a part of separate bodies looked like a part of one.
+#[test]
+fn a_part_whose_bodies_stand_apart_is_marked_on_its_body_rows() {
+    let mut faults = Vec::new();
+    for row in [Apart { by: 50.0, marked: true }, Apart { by: 20.0, marked: false }] {
+        let mut bench = bench(&format!("bodies-apart-{}", row.by));
+        let block = || PrimitiveShape::Box {
+            width: Value::literal(20.0),
+            depth: Value::literal(20.0),
+            height: Value::literal(20.0),
+        };
+        let _first = feature(&mut bench, primitive(block()));
+        let shifted = FeatureKind::Primitive(PrimitiveFeature {
+            shape: block(),
+            placement: Placement::shift(qymcad_math::Vec3 { x: row.by, y: 0.0, z: 0.0 }),
+            combine: Combine::NewBody,
+        });
+        let _second = feature(&mut bench, shifted);
+        let read = bench.session.read();
+        let facts = Facts::of(read.derived());
+        let input =
+            TreeInput { doc: read.doc(), numbers: &read.state().evaluation, facts: &facts, context: bench.part };
+        let shown = qymcad_tree::rows(&input);
+        let bodies: Vec<_> = shown.iter().filter(|r| matches!(r.shows, qymcad_tree::Shows::Body { .. })).collect();
+        let marks: Vec<String> = bodies.iter().map(|r| format!("{:?}", qymcad_tree::look(&input, r).mark)).collect();
+        let said = marks.iter().filter(|m| m.contains("tree-part-bodies-apart")).count();
+        let wanted = if row.marked { bodies.len() } else { 0 };
+        if bodies.len() != 2 || said != wanted {
+            faults.push(format!("shifted {}: {} body rows, marks {marks:?}", row.by, bodies.len()));
+        }
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }

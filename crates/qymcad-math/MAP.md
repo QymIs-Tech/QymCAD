@@ -48,6 +48,7 @@ Axis-aligned boxes in the plane and in space. An empty box is a state of its own
 - `impl Box3`
   - `pub fn of_points(points: impl IntoIterator<Item = Point3>) -> Box3` - The smallest box holding every point; `Empty` for no points.
   - `pub fn with(self, p: Point3) -> Box3` - The box grown to hold `p`.
+  - `pub fn meets(self, other: Box3, within: Length) -> bool` - True when the two boxes share at least one point, `within` of each other; an empty box meets nothing.
   - `pub fn union(self, other: Box3) -> Box3` - The box grown to hold another box.
   - `pub fn size(self) -> Vec3` - The size along each axis; zero for an empty box.
   - `pub fn centre(self) -> Option<Point3>` - The centre, or `None` for an empty box.

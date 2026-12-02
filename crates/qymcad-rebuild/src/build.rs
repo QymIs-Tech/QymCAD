@@ -3,11 +3,8 @@
 //! kind of each face, the axis of each round face). The one job owned here is "run a translated node on a session"; it runs on the document's
 //! session or on a parcel of a wave alike, so a node builds the same on any thread.
 //!
-//! An addition and a shell never make pieces of a whole body: a result of more solids than its source is refused with
-//! [`RebuildRefusal::BodyInPieces`], and the source is copied under the node's key so the session holds no body the
-//! derived data does not show, and the nodes below build on the body as it stood.
-//!
-//! The pieces of a cut keep their slots across edits: every piece the node had takes the free solid nearest the
+//! A part holds as many bodies as its operations leave apart: the pieces of an addition, a cut or an intersection
+//! become the node's slots. The pieces keep their slots across edits: every piece the node had takes the free solid nearest the
 //! point it stood at, the node's own slot first; a solid no piece takes gets the next slot, the biggest first; a piece
 //! with no solid left loses its slot, and what stood on it turns red.
 
@@ -15,13 +12,13 @@ use std::collections::BTreeMap;
 
 use qymcad_doc::{AnyId, BodySlot, Id, NameId, Node, Refusal, RefusalCode, RefusalPlace};
 use qymcad_kernel_port::{
-    Answer, BodyKind, BodyOperation, FaceAxis, FaceInfo, Intent, KernelSession, Landed, MoveAsk, PiecesTaken, Question,
+    Answer, BodyKind, BodyOperation, FaceAxis, FaceInfo, Intent, KernelSession, Landed, PiecesTaken, Question,
     RoleRecipe, RoleSources, SolidIndex, SolidInfo, Stop, SurfaceKind, TakeSolidAsk, Work,
 };
-use qymcad_math::{AxisLine, Placement, Unit3};
+use qymcad_math::{AxisLine, Unit3};
 
 use crate::translate::Parting;
-use crate::{BodyKey, PieceAt, PieceMemo, RebuildRefusal, Sheetness};
+use crate::{BodyKey, PieceAt, PieceMemo, Sheetness};
 
 /// A node ready for the kernel.
 #[derive(Clone, Debug)]
@@ -66,25 +63,12 @@ pub(crate) struct NodeBuilt {
     pub(crate) result: Result<Vec<LandedBody>, Refusal>,
     /// Where its pieces stand now.
     pub(crate) pieces: PieceMemo,
-    /// What the session holds under the node's own key after a refusal.
-    pub(crate) held: HeldAfter,
-}
-
-/// What the session holds under a refused node's own key.
-#[derive(Clone, Debug)]
-pub(crate) enum HeldAfter {
-    /// What it held before the build: the refusal came before anything landed.
-    AsBefore,
-    /// The source the refused result was built on, copied in its place.
-    Source(Box<LandedBody>),
-    /// Nothing: the refused result was dropped and its source could not be copied in its place.
-    Nothing,
 }
 
 impl NodeBuilt {
     /// A build refused before anything landed.
     pub(crate) fn refused(job: &NodeJob, refusal: Refusal) -> NodeBuilt {
-        NodeBuilt { node: job.node, result: Err(refusal), pieces: job.pieces.clone(), held: HeldAfter::AsBefore }
+        NodeBuilt { node: job.node, result: Err(refusal), pieces: job.pieces.clone() }
     }
 }
 
@@ -114,7 +98,7 @@ fn solid_count(session: &dyn KernelSession, body: qymcad_kernel_port::BodyKey) -
 pub(crate) fn build(session: &mut dyn KernelSession, job: &NodeJob, stop: &dyn Stop) -> NodeBuilt {
     let node = job.node;
     let source_pieces = match job.parting {
-        Parting::Parts | Parting::OnePiece => job.op.source.map_or(0, |source| solid_count(session, source)),
+        Parting::Parts => job.op.source.map_or(0, |source| solid_count(session, source)),
         Parting::Whole => 0,
     };
     let landed = match session.apply(&job.op, stop) {
@@ -126,51 +110,13 @@ pub(crate) fn build(session: &mut dyn KernelSession, job: &NodeJob, stop: &dyn S
         // the place of each solid only where there are pieces to part
         Parting::Parts if source_pieces <= 1 && solid_count(session, job.op.body) >= 2 => solids(session, job.op.body),
         Parting::Parts if source_pieces <= 1 => Vec::new(),
-        Parting::OnePiece => {
-            let pieces = solid_count(session, job.op.body);
-            if pieces > source_pieces.max(1) {
-                return passed_through(session, job, pieces, stop);
-            }
-            Vec::new()
-        }
         Parting::Parts | Parting::Whole => Vec::new(),
     };
     if parts.len() < 2 {
         let body = described(session, own, landed);
-        return NodeBuilt { node, result: Ok(vec![body]), pieces: PieceMemo::default(), held: HeldAfter::AsBefore };
+        return NodeBuilt { node, result: Ok(vec![body]), pieces: PieceMemo::default() };
     }
     part(session, job, &parts, stop)
-}
-
-/// A result that left the body in `pieces` pieces, refused: the source copied under the node's own key in its place.
-/// When even the copy is refused, the result is dropped and nothing stands for the node.
-fn passed_through(session: &mut dyn KernelSession, job: &NodeJob, pieces: usize, stop: &dyn Stop) -> NodeBuilt {
-    let node = job.node;
-    let refusal = RebuildRefusal::BodyInPieces { pieces }.of_node(node);
-    let dropped = |session: &mut dyn KernelSession| {
-        session.drop_body(job.op.body);
-        NodeBuilt { node, result: Err(refusal.clone()), pieces: job.pieces.clone(), held: HeldAfter::Nothing }
-    };
-    let Some(source) = job.op.source else { return dropped(session) };
-    let copy = BodyOperation {
-        body: job.op.body,
-        source: Some(source),
-        work: Work::Move(MoveAsk { by: Placement::IDENTITY, names: qymcad_kernel_port::MovedNames::Kept }),
-        roles: RoleRecipe { node: job.op.roles.node, book: job.op.roles.book.clone(), sources: RoleSources::NodeOnly },
-        intent: Intent::Places,
-    };
-    match session.apply(&copy, stop) {
-        Ok(landed) => {
-            let body = described(session, BodyKey::own(node), landed);
-            NodeBuilt {
-                node,
-                result: Err(refusal.clone()),
-                pieces: job.pieces.clone(),
-                held: HeldAfter::Source(Box::new(body)),
-            }
-        }
-        Err(_) => dropped(session),
-    }
 }
 
 /// A landed body with what the tools read of it.
@@ -322,5 +268,5 @@ fn part(session: &mut dyn KernelSession, job: &NodeJob, parts: &[SolidInfo], sto
     let mut result: Vec<LandedBody> = own.into_iter().collect();
     bodies.sort_by_key(|b| b.key.slot);
     result.append(&mut bodies);
-    NodeBuilt { node, result: Ok(result), pieces, held: HeldAfter::AsBefore }
+    NodeBuilt { node, result: Ok(result), pieces }
 }

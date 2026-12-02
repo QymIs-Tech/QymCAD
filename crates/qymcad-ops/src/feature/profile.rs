@@ -9,7 +9,7 @@
 use std::collections::BTreeSet;
 
 use qymcad_doc::{
-    AnyId, AxisDef, AxisRec, Combine, ContourRec, Extent, FaceRef, FeatureField, Id, LoftFeature, LoftResult,
+    AnyId, AxisDef, AxisRec, Combine, ContourRec, DocView, Extent, FaceRef, FeatureField, Id, LoftFeature, LoftResult,
     OffsetBase, PlaneDef, PrimitiveFeature, PrimitiveShape, PrismFeature, Refusal, RevolveAxis, RevolveFeature,
     SketchPlane, SketchRec, SweepFeature, SweepPath, Value, XyzValues,
 };
@@ -68,6 +68,9 @@ impl FeatureBehaviour for PrismFeature {
             Extent::Length { value } | Extent::Symmetric { value } => {
                 vec![listed(prism_takes, FeatureField::Distance, key!("f-length"), value)]
             }
+            Extent::AlongFace { depth, .. } => {
+                vec![listed(prism_takes, FeatureField::Distance, key!("f-length"), depth)]
+            }
             Extent::TwoSides { first, second } => vec![
                 listed(prism_takes, FeatureField::Distance, key!("f-length"), first),
                 listed(prism_takes, FeatureField::SecondDistance, key!("f-second-side"), second),
@@ -80,7 +83,7 @@ impl FeatureBehaviour for PrismFeature {
     }
 
     fn relation(&self, read: &Read<'_>) -> Option<Refusal> {
-        one_sketch(read, &self.profiles, &self.faces)
+        some_profile(read, &self.profiles, &self.faces)
     }
 
     fn combine(&self) -> Option<Combine> {
@@ -128,7 +131,7 @@ impl FeatureBehaviour for SweepFeature {
     }
 
     fn relation(&self, read: &Read<'_>) -> Option<Refusal> {
-        one_sketch(read, &self.profiles, &self.faces).or_else(|| match self.path {
+        some_profile(read, &self.profiles, &self.faces).or_else(|| match self.path {
             SweepPath::Contour(path) => {
                 let path_sketch = read.view.sketch_of(AnyId::Contour(path));
                 let profile_sketch = self.profiles.first().and_then(|c| read.view.sketch_of(AnyId::Contour(*c)));
@@ -246,15 +249,27 @@ impl FeatureBehaviour for PrimitiveFeature {
     }
 }
 
-/// A profile takes one region at least, and every region of one sketch; faces of bodies alone are a profile of their
-/// own.
+/// A profile takes one region at least; faces of bodies alone are a profile of their own. Regions of several sketches
+/// are taken when they lie in one plane, which the rebuild judges on their planes as laid.
+fn some_profile(read: &Read<'_>, profiles: &[Id<ContourRec>], faces: &[FaceRef]) -> Option<Refusal> {
+    (profiles.is_empty() && faces.is_empty()).then(|| read.refuse(Phrase::new(key!("feature-no-profile"))))
+}
+
+/// The profile of a revolve: one region at least ([`some_profile`]), every region of one sketch - the axis it turns
+/// about is read in that sketch.
 fn one_sketch(read: &Read<'_>, profiles: &[Id<ContourRec>], faces: &[FaceRef]) -> Option<Refusal> {
-    if profiles.is_empty() && faces.is_empty() {
-        return Some(read.refuse(Phrase::new(key!("feature-no-profile"))));
+    if let Some(refusal) = some_profile(read, profiles, faces) {
+        return Some(refusal);
     }
+    of_many_sketches(read.view, profiles).then(|| read.refuse(Phrase::new(key!("fill-many-sketches"))))
+}
+
+/// WHETHER `profiles` LIE IN MORE THAN ONE SKETCH: what a revolve refuses, its axis read in its one sketch. A contour
+/// gone counts for no sketch.
+pub(crate) fn of_many_sketches(view: DocView<'_>, profiles: &[Id<ContourRec>]) -> bool {
     let sketches: BTreeSet<Id<SketchRec>> =
-        profiles.iter().filter_map(|c| read.view.sketch_of(AnyId::Contour(*c))).collect();
-    (sketches.len() > 1).then(|| read.refuse(Phrase::new(key!("fill-many-sketches"))))
+        profiles.iter().filter_map(|c| view.sketch_of(AnyId::Contour(*c))).collect();
+    sketches.len() > 1
 }
 
 /// How the axis of a revolve stands to the plane of its sketch, as far as the document says.

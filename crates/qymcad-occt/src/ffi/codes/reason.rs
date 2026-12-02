@@ -175,8 +175,6 @@ codes! {
         ChamferSizesAlongOneChain = 84,
         /// [`qymcad_kernel_port::RefusalReason::FullRoundNotFound`].
         FullRoundNotFound = 86,
-        /// [`qymcad_kernel_port::RefusalReason::LoftHolesUnmatched`].
-        LoftHolesUnmatched = 87,
         /// [`qymcad_kernel_port::RefusalReason::BodyTooLoose`].
         BodyTooLoose = 88,
     }

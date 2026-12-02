@@ -47,6 +47,7 @@ part-along-edge = Edge
 part-array-pick-edge = Pick the edge to step along
 # Extrude: the extent that ends at a face, and its ask.
 cmd-to-face = Up to a face
+cmd-along-face = Along a face
 part-pick-face-up-to = Click the face the extrusion goes up to
 # Thread: switches that replace the standard values with own ones.
 # Measure: two items that give no distance and no angle.

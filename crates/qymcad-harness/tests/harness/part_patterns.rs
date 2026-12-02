@@ -1,5 +1,5 @@
-//! A PATTERN OF FEATURES: the linear and the circular pattern of the part repeat what a feature picked as a row of the
-//! tree did to the body - a hole drilled, a boss raised - in place of copying the whole body.
+//! A PATTERN OF FEATURES: the linear and the circular pattern and the mirror of the part repeat what a feature picked
+//! as a row of the tree did to the body - a hole drilled, a boss raised - in place of copying the whole body.
 
 use qymcad_doc::{AnyId, FeatureCode, FeatureKind};
 use qymcad_harness::{Fixture, ToolUse, Typed};
@@ -180,5 +180,51 @@ fn the_feature_the_pattern_took_stands_lit_in_the_view() {
         2 * warm >= lit.len(),
         "{warm} pixels about the held hole at the warmth {light}, {} lit selected",
         lit.len()
+    );
+}
+
+/// A HOLE IS MIRRORED PICKED AS ITS ROW: the block 40 x 30 x 10 drilled through 4 across at (5, 15) and a datum plane 20
+/// off YZ through its middle; the mirror taken, the row of the hole clicked in the tree, the datum plane clicked and
+/// Enter: the block holds the hole and its image at x = 35, 12000 - 2 x 125.66 mm^3, the node keeps the hole as its
+/// feature. Reported behaviour: a mirror reflected the whole body only, never a feature.
+#[test]
+fn a_hole_is_mirrored_picked_as_its_row() {
+    let mut driver = start("mirror-of-a-hole");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let hole = driver.tool("part", code!("hole")).expect("the hole");
+    let values = vec![Typed::number(code!("diameter"), 4.0), Typed::number(code!("depth"), 1e3)];
+    driver.use_tool(&ToolUse::of(hole, vec![Aim::Face(Point3 { x: 5.0, y: 15.0, z: 10.0 })], values)).expect("drilled");
+    driver.settle().expect("settled");
+    let drilled = solid_volume(&mut driver).unwrap_or(0.0);
+    let node = driver.last_node(Some(FeatureCode::Hole)).expect("the hole node");
+    let plane = driver.tool("part", code!("datum-plane")).expect("the datum plane");
+    driver.take(&plane).expect("the datum plane taken");
+    driver.click_aim(&Aim::Space(Point3 { x: 0.0, y: -15.0, z: 15.0 })).expect("the base plane YZ clicked");
+    driver.type_field(&qymcad_tool::FieldKey::new("offset").expect("a key"), "20").expect("the offset typed");
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
+    driver.clear_selection().expect("nothing selected");
+    let mirror = driver.tool("part", code!("mirror")).expect("the mirror");
+    driver.take(&mirror).expect("the mirror taken");
+    driver.settle().expect("settled");
+    driver.click(row_rect(&driver, node).center()).expect("the row of the hole clicked");
+    driver.settle().expect("settled");
+    driver.click_aim(&Aim::Space(Point3 { x: 20.0, y: -15.0, z: 15.0 })).expect("the datum plane clicked");
+    driver.settle().expect("settled");
+    let applied = driver.enter().and_then(|()| driver.settle()).is_ok();
+    let left = solid_volume(&mut driver);
+    let kept = driver
+        .harness()
+        .read(|read| {
+            read.doc().timeline().in_order().find_map(|n| {
+                if let FeatureKind::Mirror(mirror) = &n.kind { Some(mirror.features.clone()) } else { None }
+            })
+        })
+        .flatten();
+    driver.quit();
+    let wanted = 12000.0 + 2.0 * (drilled - 12000.0);
+    assert!(
+        applied && left.is_some_and(|v| (v - wanted).abs() < 0.5) && kept == Some(vec![node_id(node)]),
+        "applied {applied}, left {left:?}, wanted {wanted}, the mirror holds {kept:?}"
     );
 }

@@ -7,14 +7,13 @@
 //! reopened sweep runs along the contour it was made along.
 
 use qymcad_doc::{
-    AnyId, ContourRec, DocView, EdgePath, FeatureCode, FeatureKind, Id, ItemRef, Refusal, RefusalPlace, SketchRec,
-    SweepFeature, SweepPath, TopoKind, TopoRef,
+    AnyId, ContourRec, FeatureCode, FeatureKind, Id, ItemRef, Refusal, RefusalPlace, SweepFeature, SweepPath,
 };
 use qymcad_math::Point3;
 use qymcad_notice::Notice;
 use qymcad_phrase::{Arg, Phrase, Tone, key};
 use qymcad_pick::{Hit, WantKind};
-use qymcad_select::{Picked, SubRef};
+use qymcad_select::Picked;
 use qymcad_tool::{
     Borrows, Condition, Derived, Draft, DraftRefusal, HitAnswer, IconId, IconRef, InputRef, ItemGlyph, Lit, OpKind,
     OptionOf, OptionWords, Pick, PressAnswer, PressKey, PressSpec, ProductKind, RefusalKind, ReopenTarget, Reopens,
@@ -26,10 +25,11 @@ use super::SWEEP;
 use super::frame::{
     BUDGET, Combines, Framed, Hooks, NOWHERE, Plan, Rise, SlotWords, command_spec, fixture, slab, slot,
 };
-use super::regions::{Asks, FaceRegions, Held, Regions, closed_contours, contour_item, contour_of_n, contour_value};
-use crate::common::{
-    PartFault, article, bench, builtin, element_of, picked_names, refused, seen_pick, sketch_on, tool_id,
+use super::path::{PathHeld, contours, path_held, path_values};
+use super::regions::{
+    Asks, FaceRegions, Held, Regions, Sketches, closed_contours, contour_item, contour_of_n, contour_value,
 };
+use crate::common::{PartFault, article, bench, builtin, refused, sketch_on, tool_id};
 
 /// The keys of the sweep's spec.
 #[derive(Clone, Debug)]
@@ -44,7 +44,7 @@ pub(super) struct Keys {
 impl Keys {
     fn new() -> Result<Keys, PartFault> {
         Ok(Keys {
-            regions: Regions::new()?,
+            regions: Regions::new(Sketches::InOnePlane)?,
             path: SlotKey::new("path")?,
             path_contour: PressKey::new("path-contour")?,
             combines: Combines::new()?,
@@ -122,40 +122,11 @@ fn lay_pick(key: &PressKey, pick: Option<ContourPick>, derived: &mut Derived) {
     }
 }
 
-/// What the path slot holds, as the path of a sweep.
-enum PathHeld {
-    /// A path.
-    Path(SweepPath),
-    /// A sketch of several contours: one of them is to be clicked on its sheet.
-    Choose(Id<SketchRec>),
-    /// Nothing that makes a path.
-    Nothing,
-}
-
 impl Keys {
-    /// The path the path slot holds: a contour clicked; the one contour of a sketch picked as its row (a sketch of
-    /// several asks which); or the edges picked, all of the body of the first.
-    fn path_of(&self, state: &ToolState, read: &ToolRead<'_>) -> PathHeld {
-        let values = state.values(&self.path);
-        if let Some(contour) = values.iter().find_map(contour_value) {
-            return PathHeld::Path(SweepPath::Contour(contour));
-        }
-        if let Some(sketch) = values.iter().find_map(SlotValue::sketch) {
-            return match contours(read.doc, sketch).as_slice() {
-                [one] => PathHeld::Path(SweepPath::Contour(*one)),
-                _ => PathHeld::Choose(sketch),
-            };
-        }
-        let edges: Vec<_> = values.iter().filter_map(element_of).filter(|e| e.sub.kind() == TopoKind::Edge).collect();
-        let Some(body) = edges.first().map(|edge| edge.sub.body()) else { return PathHeld::Nothing };
-        let picks = edges.iter().filter(|edge| edge.sub.body() == body).map(|edge| seen_pick(read, *edge)).collect();
-        PathHeld::Path(SweepPath::Edges(EdgePath { body, edges: TopoRef::picks(picks) }))
-    }
-
     /// The pick of the path's contour on the bar: its words, lit while its contour is picked, withheld where the
     /// sketch has one contour to pick (or the path is a run of edges). The profile's contours are clicked in the view.
     fn contour_picks(&self, state: &ToolState, read: &ToolRead<'_>, derived: &mut Derived) {
-        let path = match self.path_of(state, read) {
+        let path = match path_held(&self.path, state, read) {
             PathHeld::Choose(sketch) => {
                 Some(ContourPick { candidates: contours(read.doc, sketch), held: None, lit: Lit::On })
             }
@@ -166,11 +137,6 @@ impl Keys {
         };
         lay_pick(&self.path_contour, path, derived);
     }
-}
-
-/// Every contour of a sketch, open or closed: a path is a run of curves end to end.
-fn contours(doc: DocView<'_>, sketch: Id<SketchRec>) -> Vec<Id<ContourRec>> {
-    doc.sketch(sketch).map_or_else(Vec::new, |s| s.contours.iter().map(|c| c.id).collect())
 }
 
 impl Hooks for Keys {
@@ -204,7 +170,7 @@ impl Hooks for Keys {
             Ok(inputs) => inputs,
             Err(wanted) => return Draft::Waiting(wanted),
         };
-        let PathHeld::Path(path) = self.path_of(state, read) else {
+        let PathHeld::Path(path) = path_held(&self.path, state, read) else {
             return Draft::Waiting(Wanted::Slot(self.path.clone()));
         };
         // a path of the profile's own sketch is refused in the released words (`apply_sweep_cmd`)
@@ -231,18 +197,7 @@ impl Hooks for Keys {
         let ReopenTarget::Node(node) = target else { return Ok(state) };
         let Some(FeatureKind::Sweep(sweep)) = read.doc.node(*node).map(|n| &n.kind) else { return Ok(state) };
         self.regions.put_back(&mut state, Held { contours: &sweep.profiles, faces: &sweep.faces }, read.doc);
-        let path = match &sweep.path {
-            SweepPath::Contour(contour) => vec![contour_item(*contour)],
-            SweepPath::Edges(edges) => picked_names(&edges.edges)
-                .into_iter()
-                .map(|name| {
-                    SlotValue::Item(Picked {
-                        item: ItemRef::Body(edges.body),
-                        sub: Some(SubRef::edge(edges.body, name)),
-                    })
-                })
-                .collect(),
-        };
+        let path = path_values(&sweep.path);
         state.slots.insert(self.path.clone(), SlotFill::of(path));
         state.modes.insert(self.combines.group.clone(), self.combines.choice(sweep.combine).clone());
         Ok(state)
@@ -254,7 +209,9 @@ impl Hooks for Keys {
         if *press != self.path_contour {
             return PressAnswer::Pass;
         }
-        let PathHeld::Path(SweepPath::Contour(contour)) = self.path_of(state, read) else { return PressAnswer::Pass };
+        let PathHeld::Path(SweepPath::Contour(contour)) = path_held(&self.path, state, read) else {
+            return PressAnswer::Pass;
+        };
         let Some(sketch) = read.doc.sketch_of(AnyId::Contour(contour)) else { return PressAnswer::Pass };
         let mut next = state.clone();
         let whole = SlotValue::Item(Picked::whole(ItemRef::Record(AnyId::Sketch(sketch))));
@@ -277,12 +234,12 @@ impl Hooks for Keys {
                 .map(|sketch| qymcad_doc::display_name_arg(&read.doc, AnyId::Sketch(sketch))),
             None => usual::value_words(&read.doc, value),
         };
-        let path_held = state.values(&self.path).first().and_then(path_words);
+        let path_said = state.values(&self.path).first().and_then(path_words);
         let words: Vec<OptionWords> = usual::named_readout(&read.doc, state, &profile)
             .into_iter()
-            .chain(usual::slot_readout(state, &path, path_held))
+            .chain(usual::slot_readout(state, &path, path_said))
             .collect();
-        let mut derived = match self.path_of(state, read) {
+        let mut derived = match path_held(&self.path, state, read) {
             PathHeld::Choose(sketch) => {
                 let what = Arg::Phrase(Box::new(Phrase::new(key!("g-slot-path"))));
                 let phrase = Phrase::new(key!("g-contour-pick-of")).with("what", what);

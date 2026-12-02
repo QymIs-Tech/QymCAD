@@ -102,7 +102,9 @@ macro_rules! walks {
             f: &mut dyn FnMut(FeatureField, & $($lt)? $($m)? Value),
         ) {
             match extent {
-                Extent::Length { value } | Extent::Symmetric { value } => f(FeatureField::Distance, value),
+                Extent::Length { value }
+                | Extent::Symmetric { value }
+                | Extent::AlongFace { depth: value, .. } => f(FeatureField::Distance, value),
                 Extent::TwoSides { first, second } => {
                     f(FeatureField::Distance, first);
                     f(FeatureField::SecondDistance, second);

@@ -1,9 +1,11 @@
 //! A LOFT OF SECTIONS WITH HOLES CARRIES EVERY HOLE THROUGH, as an extrusion of a region with holes does: a ring, a
 //! square with a round hole, a square with two holes, and a ring narrowing to a smaller ring, each lofted 30 up with
 //! ruled walls, hold the volume of the outline's loft less the loft of each hole, and a wall for every hole. Sections
-//! of different counts of holes are refused (`a_fault_of_occt_is_a_refusal`: `LoftHolesUnmatched`).
+//! of different counts of holes are lofted too: a hole with no hole of the next section to run to closes to a point on
+//! it, the centre of the hole dropped onto that section's plane - a ring onto a disc holds a cone of a hole.
 //!
-//! Reported behaviour: two rings lofted built a full cylinder, not a tube.
+//! Reported behaviour: two rings lofted built a full cylinder, not a tube; a disc and a ring were refused as sections
+//! of different holes.
 
 use std::f64::consts::PI;
 
@@ -88,6 +90,31 @@ fn cases() -> Vec<Case> {
             volume: (900.0 - 2.0 * PI * 9.0) * HIGH,
             faces: 8,
         },
+        // the hole a cone 30 high on a circle of 5, closing at the middle of the disc: 3000 pi - 250 pi
+        Case {
+            name: "a ring onto a disc",
+            low: ring(10.0, 5.0),
+            high: Section { outer: vec![circle(Point2::ORIGIN, 10.0)], holes: Vec::new() },
+            volume: PI * 100.0 * HIGH - PI * 25.0 * HIGH / 3.0,
+            faces: 4,
+        },
+        Case {
+            name: "a disc onto a ring",
+            low: Section { outer: vec![circle(Point2::ORIGIN, 10.0)], holes: Vec::new() },
+            high: ring(10.0, 5.0),
+            volume: PI * 100.0 * HIGH - PI * 25.0 * HIGH / 3.0,
+            faces: 4,
+        },
+        // the square of 30 narrowing to the square of 20, a pyramid frustum of 30 / 3 x (900 + 400 + 600) = 19000; the
+        // hole at x = -8 pairs with the round hole of 4 at the middle (an oblique frustum, 10 pi (9 + 12 + 16) = 370 pi),
+        // the hole at x = 8 closes to a point 30 above its centre (a cone of 90 pi)
+        Case {
+            name: "a square with two holes onto a square with one",
+            low: two_holes(),
+            high: holed_square(),
+            volume: 19000.0 - 460.0 * PI,
+            faces: 8,
+        },
         Case {
             name: "a ring narrowing to a smaller ring",
             low: ring(10.0, 5.0),
@@ -109,7 +136,7 @@ fn a_loft_of_sections_with_holes_carries_every_hole_through() {
             PlacedWire { plane: high, wire: wire(&case.high.outer, &case.high.holes) },
         ];
         let result = LoftResult::Solid { combine: Combine::NewBody };
-        let work = Work::Loft(LoftAsk { sections, walls: LoftWalls::Ruled, result });
+        let work = Work::Loft(LoftAsk { sections, walls: LoftWalls::Ruled, result, path: None });
         if let Err(refused) = k.apply(Ask::new_body(LOFT, work)) {
             faults.push(format!("{}: refused {refused:?}", case.name));
             continue;

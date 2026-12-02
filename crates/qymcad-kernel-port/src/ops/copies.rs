@@ -69,13 +69,42 @@ impl MirrorKeeps {
     }
 }
 
-/// A mirror of the source body about a plane (a base plane, a datum or a face).
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// A mirror of the source body about a plane (a base plane, a datum or a face), of the whole body or of what features
+/// did to it.
+#[derive(Clone, Debug, PartialEq)]
 pub struct MirrorAsk {
     /// The mirror plane.
     pub plane: Plane,
-    /// What is kept.
-    pub keeps: MirrorKeeps,
+    /// What is reflected.
+    pub of: MirrorOf,
+}
+
+/// What a mirror reflects.
+#[derive(Clone, Debug, PartialEq)]
+pub enum MirrorOf {
+    /// The whole body, its image kept alone or with the body.
+    Body {
+        /// What is kept.
+        keeps: MirrorKeeps,
+    },
+    /// What features did - each change found as a pattern of features finds it - reflected and laid on the source,
+    /// which keeps itself.
+    Features {
+        /// The features, each by the bodies before and after it.
+        features: Vec<FeatureCopy>,
+    },
+}
+
+impl MirrorOf {
+    /// The names the image takes: as [`MirrorKeeps::image_names`] says for a body; the second instance's for the
+    /// images of features, which stand beside the faces they reflect.
+    #[must_use]
+    pub fn image_names(&self) -> crate::ImageNames {
+        match self {
+            MirrorOf::Body { keeps } => keeps.image_names(),
+            MirrorOf::Features { .. } => crate::ImageNames::Instance,
+        }
+    }
 }
 
 /// A rigid move of the source body.

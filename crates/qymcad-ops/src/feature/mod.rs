@@ -44,7 +44,7 @@ mod datum_base;
 mod datum_frame;
 mod finish;
 mod holds;
-mod profile;
+pub(crate) mod profile;
 mod sketch_fixed;
 mod step_name;
 mod surface;

@@ -26,10 +26,8 @@ use qymcad_tool::{
 use super::super::{
     ARRAY_LINEAR, BUDGET, Built, Fixture, body_of, body_slot, body_value, command_spec, id, refused, start_with_body,
 };
-use super::{
-    Copied, CopiedSlots, OpNumber, and, body_of_features, copied, feature_hit, feature_rows, features_slot, is_one,
-    is_zero, pattern_field, pieces, row_body,
-};
+use super::{OpNumber, and, is_one, is_zero, pattern_field, pieces, row_body};
+use crate::body::copied::{Copied, CopiedSlots, body_of_features, copied, feature_hit, feature_rows, features_slot};
 use crate::common::BLOCK;
 use crate::common::{
     Axes, NOWHERE_LOW, PartFault, SlotWords, builtin, choice, element_of, follows_unchanged, part_of, picked_names,

@@ -219,6 +219,7 @@ fn a_mirror_keeps_its_source_or_only_the_image_as_asked() {
             &mut bench,
             FeatureKind::Mirror(MirrorFeature {
                 source: Bench::body_ref(source),
+                features: Vec::new(),
                 plane: FeaturePlane::World(BasePlane::Yz),
                 keeps,
             }),
@@ -248,6 +249,7 @@ fn an_operation_that_changes_nothing_builds_and_keeps_the_volume() {
             spec: |source| {
                 FeatureKind::Mirror(MirrorFeature {
                     source,
+                    features: Vec::new(),
                     plane: FeaturePlane::World(BasePlane::Yz),
                     keeps: MirrorKeeps::Both,
                 })

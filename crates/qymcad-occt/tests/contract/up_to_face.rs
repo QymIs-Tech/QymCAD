@@ -20,8 +20,13 @@ fn an_extrusion_up_to_a_face_behind_its_start_runs_back_to_it() {
     k.block(BLOCK, 10.0, Point3::ORIGIN);
     let bottom = k.face(BLOCK, Vec3 { x: 0.0, y: 0.0, z: -1.0 }, Point3 { x: 5.0, y: 5.0, z: 0.0 });
     let face = FaceOn { body: BodyKey::from_bits(BLOCK), face: bottom };
-    let reach =
-        PrismReach::UpToFace { start: Length::mm(20.0), face, way: UpToWay::Backward, crossing: Crossing::First };
+    let reach = PrismReach::UpToFace {
+        start: Length::mm(20.0),
+        face,
+        carry: Placement::IDENTITY,
+        way: UpToWay::Backward,
+        crossing: Crossing::First,
+    };
     let profiles = on_table(rectangle(Span2 { min: Point2 { x: 2.0, y: 2.0 }, max: Point2 { x: 4.0, y: 4.0 } }));
     k.apply(Ask::on(
         Lands { body: OUT, from: BLOCK },
@@ -172,8 +177,13 @@ fn an_extrusion_up_to_a_curved_face_crossed_twice_stops_at_the_crossing_asked() 
                 .map(|f| f.name)
                 .expect("the round");
             let face = FaceOn { body: BodyKey::from_bits(ROLL), face: round };
-            let reach =
-                PrismReach::UpToFace { start: Length::mm(0.0), face, way: UpToWay::Toward, crossing: row.crossing };
+            let reach = PrismReach::UpToFace {
+                start: Length::mm(0.0),
+                face,
+                carry: Placement::IDENTITY,
+                way: UpToWay::Toward,
+                crossing: row.crossing,
+            };
             let wire = rectangle(Span2 { min: Point2 { x: -1.0, y: -1.0 }, max: Point2 { x: 1.0, y: 1.0 } });
             let profiles =
                 qymcad_kernel_port::Profiles { plane: qymcad_math::Frame3::WORLD.moved(turn), regions: vec![wire] };
@@ -186,6 +196,201 @@ fn an_extrusion_up_to_a_curved_face_crossed_twice_stops_at_the_crossing_asked() 
                 }
                 Err(why) => faults.push(format!("{at} {:?}: refused {why:?}", row.crossing)),
             }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// The ball an extrusion runs up to.
+const BALL: u64 = 3;
+
+/// How an extrusion up to the ball meets it, the crossing asked and what it leaves: a volume, mm^3, or a refusal.
+struct ToBall {
+    combine: Combine,
+    crossing: Crossing,
+    expected: Option<f64>,
+}
+
+/// AN EXTRUSION UP TO A SPHERE STOPS ON IT, AS A NEW BODY, ADDED OR CUT: the square from (-5, -5) to (5, 5) on the
+/// plane z = 30 over a ball of radius 20 at the origin, toward it. The integral over the square of the ball's half
+/// height sqrt(400 - x^2 - y^2) is 1957.704 mm^3 (a midpoint sum of 2000 x 2000). Up to the first crossing the column
+/// from the ball's top to 30 is 3000 - 1957.704 = 1042.296; up to the last, to its bottom, 3000 + 1957.704 = 4957.704.
+/// Added, both crossings leave the ball and the column over it, 33510.322 + 1042.296 = 34552.618. Cut up to the last
+/// crossing, the ball less the column through it, 33510.322 - 2 x 1957.704 = 29594.914; cut up to the first, which
+/// ends where the ball begins, takes nothing away and is refused in words rather than leaving a layer.
+#[test]
+fn an_extrusion_up_to_a_sphere_stops_on_it_as_a_new_body_added_or_cut() {
+    let rows = [
+        ToBall { combine: Combine::NewBody, crossing: Crossing::First, expected: Some(1042.296) },
+        ToBall { combine: Combine::NewBody, crossing: Crossing::Last, expected: Some(4957.704) },
+        ToBall { combine: Combine::Add, crossing: Crossing::First, expected: Some(34552.618) },
+        ToBall { combine: Combine::Add, crossing: Crossing::Last, expected: Some(34552.618) },
+        ToBall { combine: Combine::Cut, crossing: Crossing::Last, expected: Some(29594.914) },
+        ToBall { combine: Combine::Cut, crossing: Crossing::First, expected: None },
+    ];
+    let mut faults = Vec::new();
+    for row in rows {
+        let mut k = Kernel::new();
+        let ball = qymcad_kernel_port::PrimitiveShape::Sphere { radius: Length::mm(20.0) };
+        let made = Work::Primitive(qymcad_kernel_port::PrimitiveAsk {
+            shape: ball,
+            placement: Placement::IDENTITY,
+            combine: Combine::NewBody,
+        });
+        k.apply(Ask::new_body(BALL, made)).expect("the ball");
+        let round = k.faces(BALL).first().map(|f| f.name).expect("the round of the ball");
+        let face = FaceOn { body: BodyKey::from_bits(BALL), face: round };
+        let reach = PrismReach::UpToFace {
+            start: Length::mm(30.0),
+            face,
+            carry: Placement::IDENTITY,
+            way: UpToWay::Toward,
+            crossing: row.crossing,
+        };
+        let profiles = on_table(rectangle(Span2 { min: Point2 { x: -5.0, y: -5.0 }, max: Point2 { x: 5.0, y: 5.0 } }));
+        let work = Work::Prism(PrismAsk { profiles, reach, combine: row.combine });
+        let ask = match row.combine {
+            Combine::NewBody => Ask::new_body(OUT, work),
+            Combine::Add => Ask::on(Lands { body: OUT, from: BALL }, work, Intent::AddsVolume),
+            Combine::Cut | Combine::Intersect => {
+                Ask::on(Lands { body: OUT, from: BALL }, work, Intent::RemovesVolumeInside)
+            }
+        };
+        let at = format!("{:?} {:?}", row.combine, row.crossing);
+        match (k.apply(ask), row.expected) {
+            (Ok(_), Some(expected)) if near(k.volume(OUT), Within { expected, tolerance: 1e-3 }) => {}
+            (Ok(_), Some(expected)) => faults.push(format!("{at}: {:.3} mm^3, wanted {expected}", k.volume(OUT))),
+            (Ok(_), None) => faults.push(format!("{at}: built {:.3} mm^3, wanted a refusal", k.volume(OUT))),
+            (Err(why), Some(_)) => faults.push(format!("{at}: refused {why:?}")),
+            (Err(_), None) => {}
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// The waisted loft an extrusion runs up to, and the block its reference is cut from.
+const WAIST: u64 = 4;
+/// The block of the reference volume.
+const SPAN: u64 = 5;
+
+/// AN EXTRUSION UP TO A FREE-FORM FACE ENDS ON THAT FACE, AT EITHER CROSSING: a smooth loft through circles of radius
+/// 10 at z = 0, 6 at z = 10 and 10 at z = 20 has one free-form wall, its waist under the column. The square from y -1
+/// to 1 and z 9 to 11 on the plane x = -30, pushed along +X up to the wall: up to the first crossing it is the column
+/// from -30 to 0 (120 mm^3) less what of the loft stands in it; up to the last, the column from -30 to 30 (240 mm^3)
+/// less what of it stands beyond the far side of the wall. The reference is the same column cut by the loft in the
+/// kernel, so the check holds whatever shape the smooth wall takes between its sections.
+#[test]
+fn an_extrusion_up_to_a_free_form_face_ends_on_it_at_either_crossing() {
+    let section = |height: f64, radius: f64| qymcad_kernel_port::PlacedWire {
+        plane: qymcad_math::Frame3 { origin: Point3 { x: 0.0, y: 0.0, z: height }, ..qymcad_math::Frame3::WORLD },
+        wire: qymcad_curve2::wire::encode_curves(&[qymcad_curve2::Curve::Round(qymcad_curve2::Arc2 {
+            centre: Point2 { x: 0.0, y: 0.0 },
+            radius,
+            start: Angle::ZERO,
+            sweep: qymcad_curve2::Sweep::Whole,
+        })]),
+    };
+    let loft = || {
+        Work::Loft(qymcad_kernel_port::LoftAsk {
+            sections: vec![section(0.0, 10.0), section(10.0, 6.0), section(20.0, 10.0)],
+            walls: qymcad_kernel_port::LoftWalls::Smooth,
+            result: qymcad_kernel_port::LoftResult::Solid { combine: Combine::NewBody },
+            path: None,
+        })
+    };
+    // what of the loft stands in the column from x = -30 to `to`, measured by the kernel
+    let inside = |to: f64| {
+        let mut k = Kernel::new();
+        k.apply(Ask::new_body(WAIST, loft())).expect("the loft");
+        let column = crate::contract::fixture::block_at(
+            Vec3 { x: to + 30.0, y: 2.0, z: 2.0 },
+            Point3 { x: -30.0, y: -1.0, z: 9.0 },
+            Combine::Intersect,
+        );
+        k.apply(Ask::on(Lands { body: SPAN, from: WAIST }, column, Intent::KeepsVolumeInside)).expect("the reference");
+        k.volume(SPAN)
+    };
+    let half = inside(0.0);
+    let whole = inside(30.0);
+    let rows = [
+        Crossed { crossing: Crossing::First, expected: 120.0 - half },
+        // up to the far crossing: the column from -30 to 0, and on from 0 to the far wall, all of it in the loft
+        Crossed { crossing: Crossing::Last, expected: 120.0 + whole - half },
+    ];
+    let plane = qymcad_math::Frame3 { origin: Point3 { x: -30.0, y: 0.0, z: 0.0 }, x: Unit3::Y, y: Unit3::Z };
+    let mut faults = Vec::new();
+    for row in rows {
+        let mut k = Kernel::new();
+        k.apply(Ask::new_body(WAIST, loft())).expect("the loft");
+        let wall = k.faces(WAIST).into_iter().find(|f| f.normal.get().z.abs() < 0.9).map(|f| f.name).expect("the wall");
+        let face = FaceOn { body: BodyKey::from_bits(WAIST), face: wall };
+        let reach = PrismReach::UpToFace {
+            start: Length::mm(0.0),
+            face,
+            carry: Placement::IDENTITY,
+            way: UpToWay::Toward,
+            crossing: row.crossing,
+        };
+        let wire = rectangle(Span2 { min: Point2 { x: -1.0, y: 9.0 }, max: Point2 { x: 1.0, y: 11.0 } });
+        let profiles = qymcad_kernel_port::Profiles { plane, regions: vec![wire] };
+        let work = Work::Prism(PrismAsk { profiles, reach, combine: Combine::NewBody });
+        match k.apply(Ask::new_body(OUT, work)) {
+            Ok(_) if near(k.volume(OUT), Within { expected: row.expected, tolerance: 1e-2 }) => {}
+            Ok(_) => faults.push(format!("{:?}: {:.3} mm^3, wanted {:.3}", row.crossing, k.volume(OUT), row.expected)),
+            Err(why) => faults.push(format!("{:?}: refused {why:?}", row.crossing)),
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A depth under the ball's round, how the layer meets the ball and what it leaves, mm^3.
+struct Layer {
+    depth: f64,
+    combine: Combine,
+    expected: f64,
+}
+
+/// AN EXTRUSION ALONG A SPHERE KEEPS THE LAYER UNDER ITS ROUND ON THE SIDE OF THE SKETCH: the square from (-5, -5) to
+/// (5, 5) on the plane z = 30 over a ball of radius 20 at the origin. The layer 2 deep under the round over the square
+/// is the integral of sqrt(400 - x^2 - y^2) - sqrt(324 - x^2 - y^2), 204.871 mm^3 (a midpoint sum of 2000 x 2000);
+/// cut, the ball keeps 33510.322 - 204.871 = 33305.450 - its bottom, crossed by the same square, untouched. A depth of
+/// -2 lays the layer outside, sqrt(484 - ...) - sqrt(400 - ...), 203.947; added, 33714.269.
+#[test]
+fn an_extrusion_along_a_sphere_keeps_the_layer_under_its_round_on_the_side_of_the_sketch() {
+    let rows = [
+        Layer { depth: 2.0, combine: Combine::NewBody, expected: 204.871 },
+        Layer { depth: 2.0, combine: Combine::Cut, expected: 33305.450 },
+        Layer { depth: -2.0, combine: Combine::NewBody, expected: 203.947 },
+        Layer { depth: -2.0, combine: Combine::Add, expected: 33714.269 },
+    ];
+    let mut faults = Vec::new();
+    for row in rows {
+        let mut k = Kernel::new();
+        let ball = Work::Primitive(qymcad_kernel_port::PrimitiveAsk {
+            shape: qymcad_kernel_port::PrimitiveShape::Sphere { radius: Length::mm(20.0) },
+            placement: Placement::IDENTITY,
+            combine: Combine::NewBody,
+        });
+        k.apply(Ask::new_body(BALL, ball)).expect("the ball");
+        let round = k.faces(BALL).first().map(|f| f.name).expect("the round of the ball");
+        let face = FaceOn { body: BodyKey::from_bits(BALL), face: round };
+        let reach = PrismReach::AlongFace { face, carry: Placement::IDENTITY, depth: Length::mm(row.depth) };
+        let mut profiles =
+            on_table(rectangle(Span2 { min: Point2 { x: -5.0, y: -5.0 }, max: Point2 { x: 5.0, y: 5.0 } }));
+        profiles.plane.origin = Point3 { x: 0.0, y: 0.0, z: 30.0 };
+        let work = Work::Prism(PrismAsk { profiles, reach, combine: row.combine });
+        let ask = match row.combine {
+            Combine::NewBody => Ask::new_body(OUT, work),
+            Combine::Add => Ask::on(Lands { body: OUT, from: BALL }, work, Intent::AddsVolume),
+            Combine::Cut | Combine::Intersect => {
+                Ask::on(Lands { body: OUT, from: BALL }, work, Intent::RemovesVolumeInside)
+            }
+        };
+        let at = format!("{:?} {}", row.combine, row.depth);
+        match k.apply(ask) {
+            Ok(_) if near(k.volume(OUT), Within { expected: row.expected, tolerance: 1e-2 }) => {}
+            Ok(_) => faults.push(format!("{at}: {:.3} mm^3, wanted {}", k.volume(OUT), row.expected)),
+            Err(why) => faults.push(format!("{at}: refused {why:?}")),
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");

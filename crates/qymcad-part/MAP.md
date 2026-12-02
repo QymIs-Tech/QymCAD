@@ -83,14 +83,6 @@ The patterns of a body. The linear one (`linear`): copies along up to three dire
 - `fn is_one(value: &Value) -> bool` - Whether a count is a plain one: a direction left unused.
 - `fn row_body(volume: f64, far: Point3) -> Outcome` - One body of the contracts, by its volume and its far corner from the origin.
 - `fn pieces(count: u32, volume: f64) -> Outcome` - Separate pieces of the contracts.
-- `fn features_slot(key: SlotKey) -> SlotSpec` - THE SLOT OF THE FEATURES A PATTERN REPEATS: rows of the tree, as many as the person picks, none needed - a pattern with none copies its body whole.
-- `struct Copied` - What a pattern copies: the body, and the features it repeats on it in place of the body whole.
-- `fn copied(state: &ToolState, slots: CopiedSlots<'_>) -> Option<Copied>` - What the slots of `state` say a pattern copies; `None` while no body is held.
-- `fn body_of_features(mut state: ToolState, slots: CopiedSlots<'_>, read: &ToolRead<'_>) -> ToolState` - `state` with the body slot given the body of the part worked in while features are held and no body is: the features made that body, and their copies are laid on it.
-- `struct CopiedSlots` - The slots a pattern holds what it copies in.
-- `fn feature_hit(answer: &HitAnswer, state: &ToolState, slots: CopiedSlots<'_>, read: &ToolRead<'_>) -> Option<HitAnswer>` - The answer to a row of a feature clicked for a pattern: put in, or let go when clicked again, and the body of the part given to the body slot while none is held - the host's own toggle done here, as the body is settled with it.
-- `fn feature_of(value: &SlotValue) -> Option<Id<Node>>` - The node a row of the tree names.
-- `fn feature_rows(features: &[Id<Node>]) -> Vec<SlotValue>` - The rows of `features` put back into a slot of a reopened pattern.
 
 ## `qymcad_part::body::boolean`
 
@@ -119,6 +111,19 @@ The boolean of two bodies of one part: body A (the base, taken from the selectio
 - `fn one_body(volume: f64) -> Outcome` - One body of the part as the contract measures it: its volume, which is also the largest.
 - `fn contract(spec: &ToolSpec, keys: &Keys) -> Result<ToolContract, PartFault>` - The contract: body A, the upper half of the split block, picked before; body B, the lower half grown by a boss reaching 1000 mm^3 into A, clicked.
 - `pub(super) fn built() -> Result<Built, PartFault>` - The boolean tool and its contract.
+
+## `qymcad_part::body::copied`
+
+WHAT A COPY OF A BODY COPIES: the body, or the features picked as rows of the tree (a hole, a cut, a boss) whose
+
+- `pub(super) fn features_slot(key: SlotKey) -> SlotSpec` - THE SLOT OF THE FEATURES A PATTERN REPEATS OR A MIRROR REFLECTS: rows of the tree, as many as the person picks, none needed - a pattern or a mirror with none copies its body whole.
+- `pub(super) struct Copied` - What a pattern copies: the body, and the features it repeats on it in place of the body whole.
+- `pub(super) fn copied(state: &ToolState, slots: CopiedSlots<'_>) -> Option<Copied>` - What the slots of `state` say a pattern copies; `None` while no body is held.
+- `pub(super) fn body_of_features(mut state: ToolState, slots: CopiedSlots<'_>, read: &ToolRead<'_>) -> ToolState` - `state` with the body slot given the body of the part worked in while features are held and no body is: the features made that body, and their copies are laid on it.
+- `pub(super) struct CopiedSlots` - The slots a pattern holds what it copies in.
+- `pub(super) fn feature_hit(answer: &HitAnswer, state: &ToolState, slots: CopiedSlots<'_>, read: &ToolRead<'_>) -> Option<HitAnswer>` - The answer to a row of a feature clicked for a pattern: put in, or let go when clicked again, and the body of the part given to the body slot while none is held - the host's own toggle done here, as the body is settled with it.
+- `fn feature_of(value: &SlotValue) -> Option<Id<Node>>` - The node a row of the tree names.
+- `pub(super) fn feature_rows(features: &[Id<Node>]) -> Vec<SlotValue>` - The rows of `features` put back into a slot of a reopened pattern.
 
 ## `qymcad_part::body::gizmo`
 
@@ -197,6 +202,8 @@ The measure in 3D: two things of a body clicked - vertices, edges, faces - and w
 The mirror of a body: the body clicked (or selected before), then the plane by a click in the view - a base plane, a
 
 - `struct Keys` - The keys of the mirror's spec.
+- `impl Keys`
+  - `fn copied(&self) -> CopiedSlots<'_>` - The slots that say what the mirror copies.
 - `struct MirrorTool` - The mirror tool.
 - `impl MirrorTool`
   - `fn new() -> Result<MirrorTool, PartFault>`
@@ -1329,7 +1336,7 @@ The tools that move or take the faces of a body as walls: shell, thicken, push a
   - `fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer`
   - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The arrow of the number on the face held.
 - `fn thicken_node(inputs: &OneFaceInputs) -> FeatureKind` - A plate grown on the face, out of it for a positive thickness and into it for a negative one, welded as [`plate_join`] says.
-- `fn plate_join(read: &ToolRead<'_>, source: BodyRef) -> ThickenJoin` - What a plate grown on a face of `source` is welded onto, so a part stays one body: a face of a solid grows into that solid; a face of a sheet grows into the solid body of the part worked in (a sheet copied off a part returns into it), and stands alone when the part has no solid but the sheet.
+- `fn plate_join(read: &ToolRead<'_>, source: BodyRef) -> ThickenJoin` - What a plate grown on a face of `source` is welded onto, so the plate joins the body it grows from: a face of a solid grows into that solid; a face of a sheet grows into the solid body of the part worked in (a sheet copied off a part returns into it), and stands alone when the part has no solid but the sheet.
 - `fn push_node(inputs: &OneFaceInputs) -> FeatureKind` - A face moved along its normal.
 - `struct RemoveFace` - Remove face: the faces of a feature taken away, their neighbours closed over them.
 - `impl RemoveFace`
@@ -1579,7 +1586,7 @@ What every profile tool is built from: the one [`Tool`] wrapper over the hooks a
 
 ## `qymcad_part::profile::loft`
 
-The loft: a body or a surface through ordered sections, one contour of a sketch each - added to the body, cut out
+The loft: a body or a surface through ordered sections, one contour of a sketch each - added to the body, cut out of
 
 - `pub(super) struct Keys` - The keys of the loft's spec.
 - `impl Keys`
@@ -1632,6 +1639,15 @@ The profile tools of the Part: what starts a body or stands beside it. A new ske
   - `fn framed<H: Hooks + 'static>(tool: Framed<H>, contract: impl FnOnce(&Framed<H>) -> Result<ToolContract, PartFault>) -> Result<Made, PartFault>` - A tool of the group framed about its hooks, and the contract `contract` reads from it.
 - `pub(crate) fn group() -> ToolGroup` - The profile tools and their contracts, in the order of the bar: the new sketch and its move to another plane, the datums, what is made from a sketch, the primitives.
 
+## `qymcad_part::profile::path`
+
+THE PATH A PROFILE RUNS ALONG, as a sweep and a loft hold it in a slot: a contour of a sketch (the row of a sketch
+
+- `pub(super) enum PathHeld` - What a path slot holds, as a path.
+- `pub(super) fn path_held(slot: &SlotKey, state: &ToolState, read: &ToolRead<'_>) -> PathHeld` - THE PATH `slot` HOLDS: a contour clicked; the one contour of a sketch picked as its row (a sketch of several asks which); or the edges picked, all of the body of the first.
+- `pub(super) fn path_values(path: &SweepPath) -> Vec<SlotValue>` - The values a path slot holds for `path`, put back when its node is reopened: its contour, or its edges.
+- `pub(super) fn contours(doc: DocView<'_>, sketch: Id<SketchRec>) -> Vec<Id<ContourRec>>` - Every contour of a sketch, open or closed: a path is a run of curves end to end.
+
 ## `qymcad_part::profile::primitive`
 
 The six primitives: a box, a cylinder, a sphere, a cone, a torus and a regular prism, made of their sizes alone
@@ -1676,6 +1692,7 @@ The six primitives: a box, a cylinder, a sphere, a cone, a torus and a regular p
 The profile of a shape made from a sketch: the sketch and the regions of it the shape is made of. The one job owned
 
 - `pub(super) struct Regions` - The two slots of a profile: the sketch, then its regions.
+- `pub(super) enum Sketches` - Whether the regions of a profile may be of several sketches: an extrusion's and a sweep's may, lying in one plane; a revolve's, whose axis is read in its sketch, may not.
 - `pub(super) enum FaceRegions` - Whether the regions of a profile may be flat faces of bodies beside the contours of a sketch: an extrusion's and a sweep's may, a revolve's (whose axis is of its sketch) may not.
 - `pub(super) struct Asks` - What the two slots of a profile ask while they wait.
 - `enum Picking` - Where a tool of a profile stands: picking regions on the sheet shown flat, or setting the sizes in the view as the person left it - opened there, or brought there by Enter from the picker.
@@ -1685,7 +1702,7 @@ The profile of a shape made from a sketch: the sketch and the regions of it the 
   - `fn of(memo: &Memo) -> Picking` - What the tool's record holds.
   - `fn memo(self) -> Memo` - The tool's record holding it.
 - `impl Regions`
-  - `pub(super) fn new() -> Result<Regions, PartFault>` - The slots' keys and the fact of the flat sheet.
+  - `pub(super) fn new(sketches: Sketches) -> Result<Regions, PartFault>` - The slots' keys and the fact of the flat sheet.
   - `pub(super) fn start(&self, mut state: ToolState, doc: DocView<'_>) -> ToolState` - The state of a fresh take settled ([`Regions::settle`]) and, for a new shape over a sketch of two or more closed contours none of which is taken, opened in the region picker.
   - `fn set_picking(&self, state: &mut ToolState, picking: Picking)` - Where the tool stands written into its record, and the fact of the flat sheet with it, so a condition of the spec reads it.
   - `pub(super) fn missed(&self, state: &ToolState) -> Option<Refusal>` - The refusal of a click that found nothing the tool takes: past every region of the sketch held it is "Missed - click a contour", as the released click in the view refused it (`profile_click_3d`: `msg-miss-contour`), the regions taken kept; with no sketch held, the usual words.
@@ -1697,7 +1714,7 @@ The profile of a shape made from a sketch: the sketch and the regions of it the 
   - `pub(super) fn contours(&self, state: &ToolState) -> Vec<Id<ContourRec>>` - The regions held, in the order picked.
   - `pub(super) fn faces(&self, state: &ToolState, read: &ToolRead<'_>) -> Vec<FaceRef>` - The faces of bodies held as regions, in the order picked.
   - `fn held_faces(&self, state: &ToolState) -> Vec<SlotValue>` - The slot values of the faces of bodies held among the regions.
-  - `fn off_profile(&self, state: &ToolState, value: &SlotValue, read: &ToolRead<'_>) -> bool` - Whether the face `value` lies off the plane the regions held stand on: the plane of the sketch held, else of the first face held.
+  - `fn off_profile(&self, state: &ToolState, value: &SlotValue, read: &ToolRead<'_>) -> bool` - Whether the region `value` - a flat face, or a contour of a sketch - lies off the plane the regions held stand on: the plane of the sketch held, else of the first face held.
   - `fn region_as_profile(&self, state: &mut ToolState)` - A region the sketch slot took (a region selected before the take, sorted into the first slot whose wish takes it) moved among the profiles, first, so the sketch slot holds sketches only and the region brings its sketch.
   - `pub(super) fn settle(&self, mut state: ToolState, doc: DocView<'_>) -> ToolState` - The state with its profile settled: the sketch of the first region held when no sketch is held, only the regions of the sketch held, and the one closed contour of the sketch when no region is held and it has exactly one.
   - `pub(super) fn hit(&self, spec: &ToolSpec, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer` - A pick of the tool: the usual rule, then the profile settled when the pick changed the sketch (a sketch picked brings its one contour, a region of another sketch brings its sketch); a new sketch of a new shape opens the region picker as a fresh take does.
@@ -1800,11 +1817,8 @@ The sweep: regions of a profile sketch carried along a path - a contour of anoth
 - `fn contour_pick(key: &PressKey, slot: &SlotKey, hint: qymcad_phrase::Key) -> PressSpec` - THE PICK OF A CONTOUR on the bar, once `slot` holds what it picks among: lit while its contour is picked on the flat sheet, its words the contour held of how many ("contour 2/3 - pick"), offered only where there are two or more, as the released bar offered the pick of the profile's contour and of the path's.
 - `struct ContourPick` - A pick of a contour as it stands: what it picks among, the contour held, and whether it is being picked.
 - `fn lay_pick(key: &PressKey, pick: Option<ContourPick>, derived: &mut Derived)` - The pick of a contour `key` laid on the bar for this take: its words and its light, or withheld where it has fewer than two contours to pick among.
-- `enum PathHeld` - What the path slot holds, as the path of a sweep.
 - `impl Keys`
-  - `fn path_of(&self, state: &ToolState, read: &ToolRead<'_>) -> PathHeld` - The path the path slot holds: a contour clicked; the one contour of a sketch picked as its row (a sketch of several asks which); or the edges picked, all of the body of the first.
   - `fn contour_picks(&self, state: &ToolState, read: &ToolRead<'_>, derived: &mut Derived)` - The pick of the path's contour on the bar: its words, lit while its contour is picked, withheld where the sketch has one contour to pick (or the path is a run of edges).
-- `fn contours(doc: DocView<'_>, sketch: Id<SketchRec>) -> Vec<Id<ContourRec>>` - Every contour of a sketch, open or closed: a path is a run of curves end to end.
 - `impl Hooks for Keys`
   - `fn start(&self, spec: &ToolSpec, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - A profile of no closed contour selected before the sweep is refused and the sweep is not taken, as released (`start_sweep_cmd`: "The profile sketch has no closed contour", the command not opened and not waiting).
   - `fn hit(&self, spec: &ToolSpec, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer` - A contour of a sketch other than the profile's is the path, clicked on its sheet: it takes the place of what the path held, a sketch beside the part as well.

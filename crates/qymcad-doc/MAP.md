@@ -57,7 +57,7 @@ The timeline: its order lists every node once, every sketch, datum and pattern o
 - `fn order(view: DocView<'_>, faults: &mut Faults)` - The order lists every node of the store exactly once and nothing else.
 - `fn holders(view: DocView<'_>, faults: &mut Faults)` - Every sketch, datum and pattern of components is held by exactly one node.
 - `fn body_in_assembly(view: DocView<'_>, node: &Node, faults: &mut Faults)` - A node that makes or changes a body stands in a part: an assembly holds sketches, datums and patterns of components only.
-- `fn profiles(census: &Census, node: &Node, faults: &mut Faults)` - The contours of a profile all lie in one sketch.
+- `fn profiles(census: &Census, node: &Node, faults: &mut Faults)` - The contours of a revolve all lie in one sketch, the one its axis is read in; an extrusion and a sweep take regions of several sketches lying in one plane, which only the rebuild can judge.
 
 ## `qymcad_doc::audit::values`
 
@@ -1011,6 +1011,7 @@ The walk of a node of the timeline. The record a node holds its place for (a ske
 - `fn chamfer_refs(w: &mut dyn Walker, chamfer: &mut ChamferFeature)` - Walks a chamfer: its body, its edges, the edges of its sets, its reference face and the edges it turns.
 - `fn finishes(w: &mut dyn Walker, kind: &mut FeatureKind)` - Walks the operations that change a body in place.
 - `fn surfaces(w: &mut dyn Walker, kind: &mut FeatureKind)` - Walks the operations on surfaces and the splits by a plane.
+- `fn sweep_path(w: &mut dyn Walker, path: &mut SweepPath)` - Walks the path of a sweep or a loft: its contour, or its body and edges.
 - `fn copies(w: &mut dyn Walker, kind: &mut FeatureKind)` - Walks the operations that copy, place or combine whole bodies, and the ones that bring a body from a file.
 - `fn contours(w: &mut dyn Walker, list: &mut [Id<ContourRec>])` - Walks the contours of a profile, a path or the sections of a loft.
 - `fn combine(w: &mut dyn Walker, how: &mut Combine)` - Walks the body a boolean of a node works on, when it names one.
@@ -1313,7 +1314,7 @@ The references from one component into another's geometry: what a reference read
 
 The operations that copy, place or combine whole bodies: mirror, linear and circular arrays, the boolean of two
 
-- `pub struct MirrorFeature` - A body reflected in a plane.
+- `pub struct MirrorFeature` - A body reflected in a plane, or - with features named - what those features did to it reflected onto it.
 - `pub enum MirrorKeeps` - What a mirror keeps.
 - `pub struct LinearArrayFeature` - Copies of a body along up to three directions, united into one body: a row, a grid or a 3D grid.
 - `pub struct ArrayRow` - One direction of a linear array: how many copies and the step between neighbours.
@@ -1390,7 +1391,7 @@ The operations that bring a body from a file or from a mesh: a solid of an exact
 
 The operations that make a solid from a profile or from nothing: prism, revolve, sweep, loft and the primitives.
 
-- `pub struct PrismFeature` - Regions of a sketch pushed along the normal of their plane (an extrusion, a boss or a cut by extrusion: one kind, the boolean being [`Combine`]).
+- `pub struct PrismFeature` - Regions of sketches pushed along the normal of their plane (an extrusion, a boss or a cut by extrusion: one kind, the boolean being [`Combine`]).
 - `pub enum Extent` - How far a prism reaches from its sketch plane.
 - `pub enum Crossing` - WHICH CROSSING OF A FACE AN EXTRUSION UP TO IT STOPS AT ([`Extent::ToFace`]): a curved face the extrusion runs into and out of (a cylinder lying across it) is crossed twice.
 - `pub enum Sides` - Which side of the sketch plane an extrusion through everything or up to a face or a plane goes to ([`Extent::ThroughAll`], [`Extent::ToFace`], [`Extent::ToPlane`]): the extents with no number to carry their side by a sign.
@@ -1405,7 +1406,7 @@ The operations that make a solid from a profile or from nothing: prism, revolve,
 - `pub struct FaceSection` - A flat face of a body that is a section of a loft, and its place among all the sections, from 0.
 - `pub enum LoftSection` - One section of a loft, as the sections stand in order.
 - `impl LoftFeature`
-  - `pub fn of_sections(ordered: Vec<LoftSection>, walls: LoftWalls, result: LoftResult) -> LoftFeature` - THE LOFT THROUGH `ordered`, its sections in order: the contours kept in their order, each face held at its place among them all.
+  - `pub fn of_sections(ordered: Vec<LoftSection>, walls: LoftWalls, result: LoftResult, path: Option<SweepPath>) -> LoftFeature` - THE LOFT THROUGH `ordered`, its sections in order: the contours kept in their order, each face held at its place among them all; along `path` where one is given.
   - `pub fn in_order(&self) -> Vec<LoftSection>` - THE SECTIONS IN ORDER: the faces at their places, the contours filling the places between in their order; a face whose place repeats another's or lies past the end comes after the rest, so every section held is given once.
 - `pub enum LoftWalls` - How the sections of a loft are joined.
 - `pub enum LoftResult` - What a loft makes.

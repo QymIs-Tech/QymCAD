@@ -1,0 +1,57 @@
+//! THE PATH A PROFILE RUNS ALONG, as a sweep and a loft hold it in a slot: a contour of a sketch (the row of a sketch
+//! of one contour gives it, a sketch of several asks which), or a chain of edges of a body clicked in the view. The one
+//! job owned here: what a path slot holds as a path, and the values a reopened node puts back into it.
+
+use qymcad_doc::{ContourRec, DocView, EdgePath, Id, ItemRef, SketchRec, SweepPath, TopoKind, TopoRef};
+use qymcad_select::{Picked, SubRef};
+use qymcad_tool::{SlotKey, SlotValue, ToolRead, ToolState};
+
+use super::regions::{contour_item, contour_value};
+use crate::common::{element_of, picked_names, seen_pick};
+
+/// What a path slot holds, as a path.
+pub(super) enum PathHeld {
+    /// A path.
+    Path(SweepPath),
+    /// A sketch of several contours: one of them is to be clicked on its sheet.
+    Choose(Id<SketchRec>),
+    /// Nothing that makes a path.
+    Nothing,
+}
+
+/// THE PATH `slot` HOLDS: a contour clicked; the one contour of a sketch picked as its row (a sketch of several asks
+/// which); or the edges picked, all of the body of the first.
+pub(super) fn path_held(slot: &SlotKey, state: &ToolState, read: &ToolRead<'_>) -> PathHeld {
+    let values = state.values(slot);
+    if let Some(contour) = values.iter().find_map(contour_value) {
+        return PathHeld::Path(SweepPath::Contour(contour));
+    }
+    if let Some(sketch) = values.iter().find_map(SlotValue::sketch) {
+        return match contours(read.doc, sketch).as_slice() {
+            [one] => PathHeld::Path(SweepPath::Contour(*one)),
+            _ => PathHeld::Choose(sketch),
+        };
+    }
+    let edges: Vec<_> = values.iter().filter_map(element_of).filter(|e| e.sub.kind() == TopoKind::Edge).collect();
+    let Some(body) = edges.first().map(|edge| edge.sub.body()) else { return PathHeld::Nothing };
+    let picks = edges.iter().filter(|edge| edge.sub.body() == body).map(|edge| seen_pick(read, *edge)).collect();
+    PathHeld::Path(SweepPath::Edges(EdgePath { body, edges: TopoRef::picks(picks) }))
+}
+
+/// The values a path slot holds for `path`, put back when its node is reopened: its contour, or its edges.
+pub(super) fn path_values(path: &SweepPath) -> Vec<SlotValue> {
+    match path {
+        SweepPath::Contour(contour) => vec![contour_item(*contour)],
+        SweepPath::Edges(edges) => picked_names(&edges.edges)
+            .into_iter()
+            .map(|name| {
+                SlotValue::Item(Picked { item: ItemRef::Body(edges.body), sub: Some(SubRef::edge(edges.body, name)) })
+            })
+            .collect(),
+    }
+}
+
+/// Every contour of a sketch, open or closed: a path is a run of curves end to end.
+pub(super) fn contours(doc: DocView<'_>, sketch: Id<SketchRec>) -> Vec<Id<ContourRec>> {
+    doc.sketch(sketch).map_or_else(Vec::new, |s| s.contours.iter().map(|c| c.id).collect())
+}

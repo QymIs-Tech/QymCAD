@@ -135,7 +135,7 @@ fn unlike_loft(n: &mut Named, e: Edit) -> Result<(), Broke> {
         PlacedWire { plane: flat_at(18.0), wire: square },
     ];
     let result = LoftResult::Solid { combine: Combine::NewBody };
-    n.make(Made::plain(Work::Loft(LoftAsk { sections, walls: LoftWalls::Smooth, result })))?;
+    n.make(Made::plain(Work::Loft(LoftAsk { sections, walls: LoftWalls::Smooth, result, path: None })))?;
     Ok(())
 }
 

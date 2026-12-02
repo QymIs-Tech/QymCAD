@@ -110,6 +110,11 @@ fn reach(on: &PrismOn<'_, '_>, extent: &Extent, ends: ToolEnds, found: &mut Vec<
         Extent::ToFace { body, face, side, crossing } => {
             up_to_face(on, UpToFace { body: *body, face, side: *side, crossing: *crossing }, found)?
         }
+        Extent::AlongFace { body, face, depth: _ } => {
+            let depth = Length::mm(on.ctx.number(node, FeatureField::Distance)?);
+            let met = face_met(on, *body, face, found)?;
+            PrismReach::AlongFace { face: met.face, carry: met.carry, depth }
+        }
         Extent::ToPlane { plane, side } => {
             // a face picked is an up-to-face of its own body, never a plane read here
             let face_plane = || Err(RebuildRefusal::NoPartBody.of_node(node));
@@ -120,31 +125,44 @@ fn reach(on: &PrismOn<'_, '_>, extent: &Extent, ends: ToolEnds, found: &mut Vec<
     })
 }
 
-/// The reach up to a face: a face of another part carried here as its plane, one of this part met as a face.
+/// The reach up to a face, met where [`face_met`] says.
 fn up_to_face(on: &PrismOn<'_, '_>, to: UpToFace<'_>, found: &mut Vec<Found>) -> Result<PrismReach, Refusal> {
-    let PrismOn { ctx, record, seat } = *on;
     let UpToFace { body, face, side, crossing } = to;
-    let node = record.id;
-    let foreign = ctx.view.node(body.node).is_some_and(|maker| maker.part != record.part);
+    let met = face_met(on, body, face, found)?;
+    let crossing = match crossing {
+        DocCrossing::First => Crossing::First,
+        DocCrossing::Last => Crossing::Last,
+    };
+    Ok(PrismReach::UpToFace {
+        start: Length::mm(0.0),
+        face: met.face,
+        carry: met.carry,
+        way: up_to_way(side),
+        crossing,
+    })
+}
+
+/// A face a prism ends on or follows, held, and where its body stands in the prism's part.
+struct FaceMet {
+    face: FaceOn,
+    carry: Placement,
+}
+
+/// A FACE A PRISM ENDS ON OR FOLLOWS, AS THE KERNEL MEETS IT: a face of this part on its body; a face of another part on
+/// the body of that part, carried to where the part stands here - flat or curved alike. The names read on the way are
+/// added to `found`.
+fn face_met(
+    on: &PrismOn<'_, '_>,
+    body: qymcad_doc::BodyRef,
+    face: &qymcad_doc::TopoRef,
+    found: &mut Vec<Found>,
+) -> Result<FaceMet, Refusal> {
+    let PrismOn { ctx, record, seat } = *on;
     let carry = crate::sketch::face_carry(ctx, record, seat, &FaceRef { body, face: face.clone() })?;
     let body = BodyKey::from(body);
     let one = ctx.resolve_one(face, body, what(key!("rebuild-what-up-to-face")))?;
     found.extend(carried(&one.resolved));
-    Ok(if foreign {
-        // a face of another part is read on its own body and carried here as its plane: the kernel meets a
-        // face only on a body of the part it builds; a curved face of another part is refused, having no plane
-        // a curved face of another part is refused at this node, in the words of a face that is not flat
-        let own = ctx.face_plane(body, one.name).map_err(|_| RebuildRefusal::FaceNotFlat.of_node(node))?;
-        let plane = own.moved(carry);
-        PrismReach::UpToPlane { start: Length::mm(0.0), plane, way: up_to_way(side) }
-    } else {
-        let face = FaceOn { body: ctx.held(body)?, face: one.name };
-        let crossing = match crossing {
-            DocCrossing::First => Crossing::First,
-            DocCrossing::Last => Crossing::Last,
-        };
-        PrismReach::UpToFace { start: Length::mm(0.0), face, way: up_to_way(side), crossing }
-    })
+    Ok(FaceMet { face: FaceOn { body: ctx.held(body)?, face: one.name }, carry })
 }
 
 /// The turn of a revolve as the kernel reads it: to one side the way the sign of the angle says, or half each way.
@@ -213,19 +231,7 @@ pub(super) fn sweep(
     let node = record.id;
     let ProfileFound { profile, mut found } = profile_with_faces(ctx, record, &f.profiles, &f.faces, seat)?;
     let meets = meets(ctx, node, f.combine)?;
-    let path = match &f.path {
-        DocSweepPath::Contour(contour) => {
-            let run = chain(ctx, *contour)?;
-            let carry = sketch_carry(ctx, record, seat, sketch_of_contours(ctx, core::slice::from_ref(contour))?)?;
-            SweepPath::Sketch { path: PlacedWire { plane: run.plane.moved(carry), wire: run.wire } }
-        }
-        DocSweepPath::Edges(edges) => {
-            let body = BodyKey::from(edges.body);
-            let resolved = ctx.resolve(&edges.edges, body, what(key!("rebuild-what-path-edges")))?;
-            found.extend(carried(&resolved));
-            SweepPath::Edges { body: ctx.held(body)?, edges: resolved.names }
-        }
-    };
+    let path = path_read(ctx, record, seat, &f.path, &mut found)?;
     let work = Work::Sweep(SweepAsk {
         profiles: Profiles { plane: profile.plane, regions: profile.wires },
         path,
@@ -237,11 +243,37 @@ pub(super) fn sweep(
         .parting_by(&meets))
 }
 
+/// THE PATH A SWEEP OR A LOFT RUNS ALONG, as the kernel reads it: a contour of a path sketch laid where its sketch
+/// stands (carried from another part read in context, `seat`), or edges of a body by their names, the names read on
+/// the way added to `found`.
+fn path_read(
+    ctx: &Ctx<'_>,
+    record: &Node,
+    seat: Option<&ForeignSeat>,
+    path: &DocSweepPath,
+    found: &mut Vec<Found>,
+) -> Result<SweepPath, Refusal> {
+    Ok(match path {
+        DocSweepPath::Contour(contour) => {
+            let run = chain(ctx, *contour)?;
+            let carry = sketch_carry(ctx, record, seat, sketch_of_contours(ctx, core::slice::from_ref(contour))?)?;
+            SweepPath::Sketch { path: PlacedWire { plane: run.plane.moved(carry), wire: run.wire } }
+        }
+        DocSweepPath::Edges(edges) => {
+            let body = BodyKey::from(edges.body);
+            let resolved = ctx.resolve(&edges.edges, body, what(key!("rebuild-what-path-edges")))?;
+            found.extend(carried(&resolved));
+            SweepPath::Edges { body: ctx.held(body)?, edges: resolved.names }
+        }
+    })
+}
+
 /// A loft through ordered sections, each a contour of its own sketch or a flat face of a body laid on its own plane
 /// ([`profile_with_faces`]). A solid's section is read as an extrusion reads its region ([`profile`]):
-/// its outline and its holes, which the kernel lofts through, each hole to the matching hole of the next section; a
-/// surface's section is the chain of its outline ([`chain`]). The walls are named after the edges of the first section:
-/// a contour's curves, a face's own edges (as an extrusion of a face names its walls). A face of another part read in
+/// its outline and its holes, which the kernel lofts through, each hole to the nearest hole of the next section, one
+/// with none to run to closed to a point on it; a surface's section is the chain of its outline ([`chain`]). A path
+/// given, the sections run along it ([`path_read`]). The walls are named after the edges of the first section: a
+/// contour's curves, a face's own edges (as an extrusion of a face names its walls). A face of another part read in
 /// context (`seat`) is carried into this part.
 pub(super) fn loft(
     ctx: &Ctx<'_>,
@@ -264,6 +296,7 @@ pub(super) fn loft(
         found.extend(read.found);
         sections.push(read.wire);
     }
+    let path = f.path.as_ref().map(|path| path_read(ctx, record, seat, path, &mut found)).transpose()?;
     let named = RoleSources::Profile { sides, regions: Vec::new() };
     let walls = match f.walls {
         DocLoftWalls::Smooth => LoftWalls::Smooth,
@@ -273,14 +306,16 @@ pub(super) fn loft(
         DocLoftResult::Solid(combine) => {
             let meets = meets(ctx, node, combine)?;
             let result = LoftResult::Solid { combine: meets.combine };
-            Asked::on(meets.source, Work::Loft(LoftAsk { sections, walls, result }))
+            Asked::on(meets.source, Work::Loft(LoftAsk { sections, walls, result, path }))
                 .named(named)
                 .found(found)
                 .parting_by(&meets)
         }
-        DocLoftResult::Surface => Asked::on(None, Work::Loft(LoftAsk { sections, walls, result: LoftResult::Surface }))
-            .named(named)
-            .found(found),
+        DocLoftResult::Surface => {
+            Asked::on(None, Work::Loft(LoftAsk { sections, walls, result: LoftResult::Surface, path }))
+                .named(named)
+                .found(found)
+        }
     })
 }
 

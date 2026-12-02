@@ -52,6 +52,7 @@ pub(crate) fn kind(cx: &mut Ctx<'_>, node: &FeatureNode) -> Result<Option<Featur
         }),
         OldKind::Mirror { src, plane, keep, datum, face, .. } => FeatureKind::Mirror(MirrorFeature {
             source: cx.body(*src)?,
+            features: Vec::new(),
             plane: feature_plane(cx, n, &Plane { world: *plane, datum: *datum, face: face.as_ref() })?,
             keeps: if *keep { MirrorKeeps::Both } else { MirrorKeeps::Image },
         }),

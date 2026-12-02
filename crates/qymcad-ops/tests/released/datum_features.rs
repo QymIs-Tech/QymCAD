@@ -88,6 +88,7 @@ fn a_cylinder_mirrored_about_a_datum_plane_stands_its_image_as_far_beyond() {
     let plane = made_of(&made, |id| if let AnyId::Plane(p) = id { Some(*p) } else { None });
     let spec = FeatureKind::Mirror(MirrorFeature {
         source: Bench::body_ref(source),
+        features: Vec::new(),
         plane: FeaturePlane::Datum(plane),
         keeps: MirrorKeeps::Both,
     });

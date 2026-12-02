@@ -70,7 +70,6 @@ impl RefusalReason {
             RefusalReason::LoftNeedsTwoSections { .. } => key!("kernel-loft-needs-two-sections"),
             RefusalReason::SectionNotClosed { .. } => key!("kernel-section-not-closed"),
             RefusalReason::LoftNotBuilt => key!("kernel-loft-not-built"),
-            RefusalReason::LoftHolesUnmatched => key!("kernel-loft-holes-unmatched"),
             RefusalReason::PathBroken { .. } => key!("kernel-path-broken"),
             RefusalReason::SweepNotBuilt => key!("kernel-sweep-not-built"),
             RefusalReason::SweepProfileLost => key!("kernel-sweep-profile-lost"),
@@ -264,7 +263,6 @@ impl Said for RefusalReason {
             | RefusalReason::ProfileCrossesAxis
             | RefusalReason::AxisAcrossProfilePlane
             | RefusalReason::LoftNotBuilt
-            | RefusalReason::LoftHolesUnmatched
             | RefusalReason::SweepNotBuilt
             | RefusalReason::SweepProfileLost
             | RefusalReason::FaceNotAhead
@@ -337,7 +335,6 @@ impl Said for RefusalReason {
             | RefusalReason::LoftNeedsTwoSections { .. }
             | RefusalReason::SectionNotClosed { .. }
             | RefusalReason::LoftNotBuilt
-            | RefusalReason::LoftHolesUnmatched
             | RefusalReason::PathBroken { .. }
             | RefusalReason::SweepNotBuilt
             | RefusalReason::SweepProfileLost

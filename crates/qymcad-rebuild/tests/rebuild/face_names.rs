@@ -146,7 +146,7 @@ fn the_walls_a_loft_raises_from_a_face_keep_their_names_when_the_outline_of_the_
     let upper: Vec<Id<ContourRec>> = bench.sketch_held(above).contours.ids().collect();
     let mut sections = vec![LoftSection::Face(top)];
     sections.extend(upper.into_iter().map(LoftSection::Contour));
-    let spec = LoftFeature::of_sections(sections, LoftWalls::Ruled, LoftResult::Solid(Combine::NewBody));
+    let spec = LoftFeature::of_sections(sections, LoftWalls::Ruled, LoftResult::Solid(Combine::NewBody), None);
     let loft = bench.feature(FeatureKind::Loft(spec));
     bench.settle();
     let built_before = bench.state(loft);

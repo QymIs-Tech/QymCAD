@@ -12,8 +12,8 @@
 
 use qymcad_kernel_port::{
     BodyKey, BooleanAsk, ChamferAsk, ChamferSize, DraftAsk, EdgeChoice, FaceSet, FilletAsk, FilletRadius, HoleAsk,
-    HoleDepth, HoleSite, HoleTool, Intent, Joining, MirrorAsk, MirrorKeeps, MoveAsk, NameId, OffsetAsk, PatternAsk,
-    PieceCount, PlateJoin, PushAsk, Recess, ShellAsk, ShellSide, SiteName, SplitAsk, ThickenAsk, Work,
+    HoleDepth, HoleSite, HoleTool, Intent, Joining, MirrorAsk, MirrorKeeps, MirrorOf, MoveAsk, NameId, OffsetAsk,
+    PatternAsk, PieceCount, PlateJoin, PushAsk, Recess, ShellAsk, ShellSide, SiteName, SplitAsk, ThickenAsk, Work,
 };
 use qymcad_math::{Angle, Frame3, Length, Placement, Plane, Point3, Unit3, Vec3};
 
@@ -184,7 +184,7 @@ fn rows_that_change_bodies() -> Vec<Row> {
             work: |_| {
                 Work::Mirror(MirrorAsk {
                     plane: Plane { origin: Point3::ORIGIN, normal: Unit3::X },
-                    keeps: MirrorKeeps::Both,
+                    of: MirrorOf::Body { keeps: MirrorKeeps::Both },
                 })
             },
             intent: Intent::Places,

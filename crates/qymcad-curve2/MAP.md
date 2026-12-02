@@ -508,11 +508,13 @@ The cut of a corner two curves of any kind make: where a fillet of a radius touc
 Rigid maps of the plane (shift, turn, mirror and any chain of them) and a curve taken through one.
 
 - `pub struct Map2` - A rigid map of the plane: a point `p` goes to `shift + p.x * x + p.y * y`, where `x` is a unit vector and `y` is `x` turned a quarter turn counter-clockwise (the map keeps handedness) or clockwise (a mirror).
+- `pub struct Frames` - Two frames of one plane a [`Map2::between`] maps from and to.
 - `impl Map2`
   - `pub const IDENTITY: Map2` - The map that leaves every point where it is.
   - `pub fn shift(by: Vec2) -> Map2` - A shift by `by`.
   - `pub fn turn(centre: Point2, angle: Angle) -> Map2` - A turn by `angle` (counter-clockwise when positive) about `centre`.
   - `pub fn mirror(line: Segment2) -> Option<Map2>` - A mirror about the line through the two points of `line`; `None` when the two points are one, so no line is given.
+  - `pub fn between(frames: Frames) -> Option<Map2>` - THE MAP OF THE PLANE OF `from` ONTO THE PLANE OF `to`, the two one plane in space: a point in the 2D coordinates of `from` goes to the 2D coordinates of `to` that name the same point, turned over where their normals face apart.
   - `fn y(self) -> Vec2` - The image of the second axis: `x` turned a quarter turn, the way the handedness says.
   - `pub fn point(self, p: Point2) -> Point2` - Where point `p` goes.
   - `pub fn vector(self, v: Vec2) -> Vec2` - Where displacement `v` goes: turned (or turned over), the shift left out.

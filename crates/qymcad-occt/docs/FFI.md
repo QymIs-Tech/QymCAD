@@ -398,7 +398,7 @@ diagnostic can name it). A list payload of the port is filled by the Rust side f
 | 84 | `ChamferSizesAlongOneChain` | - | C++ (`qym_build_chamfer`, sizes per edge differing within one contour of the kernel) |
 | 85 | retired | - | a stop inside a tangent chain is cut flat whatever angle its faces meet at; the exact construction of the limit that cannot is not built (`BlendNotBuilt`) |
 | 86 | `FullRoundNotFound` | - | C++ (`qym_ask_full_round`, no face between two sides to replace) |
-| 87 | `LoftHolesUnmatched` | - | C++ (`qym_build_loft`, sections whose holes do not pair) |
+| 87 | retired | - | sections of different counts of holes are lofted, a hole without a pair closed to a point |
 | 88 | `BodyTooLoose` | `tolerance_over_ceiling.{tolerance, ceiling}` -> `{tolerance, ceiling}` | C++ (`qym_build_shell`: the wall not built on a body looser than `tol::HELD` builds on its copy held to it) |
 
 The exchange entries map to `ExchangeError`, the format taken from the call:

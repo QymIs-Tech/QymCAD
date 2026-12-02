@@ -304,3 +304,55 @@ fn a_face_of_a_body_is_a_section_of_a_loft() {
          reopened {held_after}; told {told:?}"
     );
 }
+
+/// How far the volume of the shown mesh of two round columns stands under the exact one, mm^3: their circles are laid
+/// as polygons within the sag, 1.99 mm^3 short on the columns of 5 and 3 measured.
+const MESH_SLACK: f64 = 3.0;
+
+/// A circle of `radius` drawn about `centre` of the sketch open.
+fn circle_at(driver: &mut qymcad_harness::Driver, centre: Point2, radius: f64) {
+    let circle = driver.tool("sketch", code!("circle")).expect("the circle");
+    let rim = Point2 { x: centre.x + radius, y: centre.y };
+    driver.use_tool(&ToolUse::drawn(circle, vec![Aim::Sheet(centre), Aim::Sheet(rim)])).expect("the circle drawn");
+}
+
+/// CONTOURS OF TWO SKETCHES IN ONE PLANE ARE ONE PROFILE, ONE OFF IT IS REFUSED AT THE CLICK: the block 40 x 30 x 10
+/// with the circle of 5 about (20, 15) drawn on its top, a second sketch on the top holding a circle of 3 about (5, 5)
+/// and a third on its front face holding a circle of 3 about its corner. The extrusion taken, the first circle and the
+/// second clicked, 5 typed: both are held and both grow on the block, 12000 + 5 pi (25 + 9) = 12534.07 mm^3. The
+/// circle of the front face clicked after them is refused in words and the two stay held. Reported behaviour: a contour
+/// of a second sketch was refused, and only one sketch could be extruded at a time.
+#[test]
+fn contours_of_two_sketches_in_one_plane_are_one_profile_and_one_off_it_is_refused_at_the_click() {
+    let mut driver = block_with_circle_on_top("extrude-two-sketches");
+    sketch(&mut driver, Aim::Face(Point3 { x: 20.0, y: 15.0, z: 10.0 }), |driver| {
+        circle_at(driver, Point2 { x: 5.0, y: 5.0 }, 3.0);
+    });
+    sketch(&mut driver, Aim::Face(Point3 { x: 20.0, y: 0.0, z: 5.0 }), |driver| {
+        circle_at(driver, Point2 { x: 0.0, y: 0.0 }, 3.0);
+    });
+    driver.clear_selection().expect("nothing selected");
+    let extrude = driver.tool("part", code!("extrude")).expect("the extrusion");
+    driver.take(&extrude).expect("the extrusion taken");
+    driver.settle().expect("settled");
+    for aim in [Aim::Face(Point3 { x: 20.0, y: 15.0, z: 10.0 }), Aim::Face(Point3 { x: 5.0, y: 5.0, z: 10.0 })] {
+        driver.click_aim(&aim).expect("a circle clicked");
+        driver.settle().expect("settled");
+    }
+    let _ = driver.click_aim(&Aim::Face(Point3 { x: 1.0, y: 0.0, z: 1.0 }));
+    driver.settle().expect("settled");
+    let held = driver.harness().held(|tool| tool.state.values(&qymcad_tool::SlotKey::of(code!("profiles"))).len());
+    let said = refusals(&driver);
+    let wanted = driver.say(key!("profile-region-off-plane"));
+    let length = qymcad_tool::FieldKey::new("length").expect("a field key");
+    driver.type_field(&length, "5").expect("5 typed");
+    driver.settle().expect("settled");
+    let applied = driver.enter().and_then(|()| driver.settle()).is_ok();
+    let left = solid_volume(&mut driver);
+    driver.quit();
+    let grown = 12000.0 + 5.0 * std::f64::consts::PI * (25.0 + 9.0);
+    assert!(
+        held == Some(2) && said.contains(&wanted) && applied && left.is_some_and(|v| (v - grown).abs() < MESH_SLACK),
+        "held {held:?}, said {said:?} (wanted {wanted:?}), applied {applied}, left {left:?}, wanted {grown:.2}"
+    );
+}

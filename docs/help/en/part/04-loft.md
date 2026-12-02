@@ -22,6 +22,15 @@ Usually each section lies on a datum plane of its own: move the plane and the ad
 
 A section with a closed outline inside another one - a ring, a plate with holes - is lofted with its holes: each hole
 runs through to the nearest hole of the next section, as an extrusion carries its holes. Two rings make a tube.
+Sections may hold different counts of holes: a hole with no hole in the next section narrows to a point on it - a
+ring lofted onto a disc leaves a cone-shaped pocket.
+
+## Along a path
+
+To run the sections along a curve, give the loft a path: click edges of a body, or switch **Add a section** off and
+click a contour of another sketch (or its row in the tree). The sections follow the path, each where it stands on it -
+two circles at the ends of an arc make a bent tube. Along a path the walls follow the path: **Smooth** and
+**Ruled** make no difference there. Switch **Add a section** on again to add sections.
 
 ## Surface
 
@@ -33,7 +42,6 @@ a transition between two outlines are made. It becomes a body later — by [thic
 
 - **A loft needs at least 2 sections** — you picked one. Click another section in the tree.
 - The body is twisted — the sections were picked out of order. Open the loft with a double-click and pick again.
-- **The sections hold different counts of holes** - give every section as many holes as the first, or loft the
-  outlines alone.
+- A hole closes where you did not want it - give the next section a hole of its own for it to run to.
 - The closer the sections are in their number of corners, the smoother the transition: a circle and a square join
   well, a circle and a star — as it happens.

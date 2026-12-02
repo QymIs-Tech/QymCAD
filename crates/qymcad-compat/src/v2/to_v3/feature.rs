@@ -242,7 +242,7 @@ fn loft(
     }
     let walls = if *ruled { LoftWalls::Ruled } else { LoftWalls::Smooth };
     let result = if *surface { LoftResult::Surface } else { LoftResult::Solid(combine(cx, live, node, *src, *op)?) };
-    Ok(Some(FeatureKind::Loft(LoftFeature { sections: picked, face_sections: Vec::new(), walls, result })))
+    Ok(Some(FeatureKind::Loft(LoftFeature { sections: picked, face_sections: Vec::new(), walls, result, path: None })))
 }
 
 /// A primitive at the origin of its part, a body of its own.

@@ -17,10 +17,10 @@ use qymcad_curve2::{Arc2, Contour, Curve, Segment2, Sweep, TaggedEdge};
 use qymcad_kernel_port::{
     Answer, BodyKey, BodyKind, BooleanAsk, Combine, DraftAsk, EdgeChoice, EdgeInfo, EntityKey, FaceInfo, FaceRole,
     Hand, HelicalAsk, HelixKind, HelixPitch, HelixRun, HoleAsk, HoleDepth, HoleSite, HoleTool, Intent, Joining,
-    KernelRefusal, Landed, LoftAsk, LoftResult, LoftWalls, MirrorAsk, MirrorKeeps, NameId, NameLookup, NewName,
-    PatternAsk, PickedBy, PickedEdge, PieceCount, PiecesTaken, PlacedWire, PrismAsk, PrismReach, ProfileFrom, Profiles,
-    Question, Recess, RevolveAsk, RevolveTurn, RoleSources, ShellAsk, ShellSide, SideSource, SiteName, SolidIndex,
-    SplitAsk, TakeSolidAsk, ToolEnds, ToolSpan, Way, Work,
+    KernelRefusal, Landed, LoftAsk, LoftResult, LoftWalls, MirrorAsk, MirrorKeeps, MirrorOf, NameId, NameLookup,
+    NewName, PatternAsk, PickedBy, PickedEdge, PieceCount, PiecesTaken, PlacedWire, PrismAsk, PrismReach, ProfileFrom,
+    Profiles, Question, Recess, RevolveAsk, RevolveTurn, RoleSources, ShellAsk, ShellSide, SideSource, SiteName,
+    SolidIndex, SplitAsk, TakeSolidAsk, ToolEnds, ToolSpan, Way, Work,
 };
 use qymcad_math::{Angle, AxisLine, Frame3, Length, Placement, Plane, Point2, Point3, Span2, Unit3, Vec3};
 use qymcad_value::{CellSide, grid_cell};
@@ -679,7 +679,7 @@ pub(crate) fn pattern(copies: Vec<Placement>) -> Step {
 
 /// The body mirrored in `plane`, kept beside its image.
 pub(crate) fn mirror(plane: Plane) -> Step {
-    Step::plain(Work::Mirror(MirrorAsk { plane, keeps: MirrorKeeps::Both }), Intent::Places)
+    Step::plain(Work::Mirror(MirrorAsk { plane, of: MirrorOf::Body { keeps: MirrorKeeps::Both } }), Intent::Places)
 }
 
 /// The body split by `plane` into `pieces`.
@@ -765,7 +765,7 @@ pub(crate) fn loft_of_circles(sections: &[Section]) -> Made {
         })
         .collect();
     let result = LoftResult::Solid { combine: Combine::NewBody };
-    Made::plain(Work::Loft(LoftAsk { sections, walls: LoftWalls::Smooth, result }))
+    Made::plain(Work::Loft(LoftAsk { sections, walls: LoftWalls::Smooth, result, path: None }))
 }
 
 /// A circle section of a loft: its height and its radius, mm.

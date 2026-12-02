@@ -352,7 +352,7 @@ pub(super) fn accept_found(edit: &mut Edit<'_>, accept: &AcceptNodeFound) -> Res
     Ok(Applied::in_place())
 }
 
-/// Writes the look of a body: a part is one body, so its name, colour and visibility are its part's.
+/// Writes the look of a body: its name, colour and visibility are its part's.
 pub(super) fn set_look(edit: &mut Edit<'_>, look: &BodyLook) -> Result<Applied, Refusal> {
     let part = maker(edit.view().as_view(), look.body)?.part;
     match look.colour {

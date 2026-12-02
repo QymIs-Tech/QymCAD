@@ -124,6 +124,7 @@ fn a_loft_of_a_square_to_a_smaller_one_above_is_the_frustum_of_a_pyramid() {
         face_sections: Vec::new(),
         walls: LoftWalls::Ruled,
         result: LoftResult::Solid(Combine::NewBody),
+        path: None,
     });
     let frustum = 10.0 / 3.0 * (400.0 + 100.0 + 200.0);
     let came = make(&mut bench, spec);
@@ -140,6 +141,7 @@ fn a_loft_of_the_same_sections_as_a_surface_is_a_sheet() {
         face_sections: Vec::new(),
         walls: LoftWalls::Ruled,
         result: LoftResult::Surface,
+        path: None,
     });
     let came = make(&mut bench, spec);
     assert!(matches!(&came, Came::Built(held) if held.bodies == 0), "the surface loft made a solid: {came:?}");
@@ -191,6 +193,7 @@ fn a_ruled_loft_of_equal_or_three_sections_holds_its_pieces() {
             face_sections: Vec::new(),
             walls: LoftWalls::Ruled,
             result: LoftResult::Solid(Combine::NewBody),
+            path: None,
         });
         let came = make(&mut bench, spec);
         if !matches!(&came, Came::Built(held) if (Want { mm3: row.volume, within: WITHIN }).met_by(held.volume)) {
@@ -213,6 +216,7 @@ fn a_loft_that_cuts_takes_its_shape_out_of_the_body_and_uses_it_up() {
         face_sections: Vec::new(),
         walls: LoftWalls::Ruled,
         result: LoftResult::Solid(Combine::Cut(qymcad_doc::Target::PartBody)),
+        path: None,
     });
     let left = 8_000.0 - 15.0 / 3.0 * (400.0 + 100.0 + 200.0);
     let came = make(&mut bench, spec);

@@ -88,6 +88,7 @@ pub(super) fn node_cases() -> Vec<Case> {
                 face_sections: Vec::new(),
                 walls: LoftWalls::Smooth,
                 result: LoftResult::Solid(Combine::Intersect(Target::Piece(m.body()))),
+                path: Some(SweepPath::Contour(m.r())),
             })
         }),
         node_case("primitive", |_| {
@@ -260,6 +261,7 @@ pub(super) fn copy_node_cases() -> Vec<Case> {
         node_case("mirror in a world plane", |m| {
             FeatureKind::Mirror(MirrorFeature {
                 source: m.body(),
+                features: Vec::new(),
                 plane: FeaturePlane::World(BasePlane::Xz),
                 keeps: MirrorKeeps::Both,
             })

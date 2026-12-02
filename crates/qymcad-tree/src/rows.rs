@@ -79,6 +79,9 @@ pub struct Facts {
     pub marks: BTreeMap<Id<Node>, Mark>,
     /// The nodes whose body did not close: a sheet where a solid was asked (a mesh made a body).
     pub open: BTreeSet<Id<Node>>,
+    /// The parts whose bodies stand apart: two or more, and not all of them touching one another (their boxes not
+    /// meeting within [`qymcad_math::tol::WELD`]) - a part that holds separate bodies, marked so in the tree.
+    pub scattered: BTreeSet<Id<ComponentRec>>,
 }
 
 impl Facts {
@@ -116,8 +119,41 @@ impl Facts {
                 let _replaced = marks.insert(*node, mark);
             }
         }
-        Facts { bodies, made, marks, open }
+        let scattered = scattered_parts(derived);
+        Facts { bodies, made, marks, open, scattered }
     }
+
+    /// How many bodies the part `part` shows.
+    #[must_use]
+    pub fn bodies_of(&self, part: Id<ComponentRec>) -> usize {
+        self.bodies.iter().filter(|standing| standing.owner == part).count()
+    }
+}
+
+/// THE PARTS WHOSE BODIES STAND APART: the standing solid bodies of each part, joined where their boxes meet; a part
+/// whose bodies make more than one such group holds bodies apart.
+fn scattered_parts(derived: &Derived) -> BTreeSet<Id<ComponentRec>> {
+    let mut boxes: BTreeMap<Id<ComponentRec>, Vec<qymcad_math::Box3>> = BTreeMap::new();
+    for body in derived.bodies().values() {
+        if body.consumed_by.is_none() && body.sheet != Sheetness::Sheet {
+            boxes.entry(body.owner).or_default().push(body.built.mesh().bounds());
+        }
+    }
+    boxes
+        .into_iter()
+        .filter(|(_, bounds)| {
+            let mut groups = qymcad_math::Groups::new(bounds.len());
+            for (one, a) in bounds.iter().enumerate() {
+                for (other, b) in bounds.iter().enumerate().skip(one + 1) {
+                    if a.meets(*b, qymcad_math::tol::WELD) {
+                        groups.join(qymcad_math::Joined { one, other });
+                    }
+                }
+            }
+            (0..bounds.len()).any(|place| groups.group(place) != 0)
+        })
+        .map(|(part, _)| part)
+        .collect()
 }
 
 /// The mark of a node by its last rebuild: red with the refusal, yellow with the first note of a node built.

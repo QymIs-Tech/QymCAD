@@ -42,7 +42,9 @@ Building:
   the kind a refusal or a step is told under
 - `Combine`, `Combine::joining`, `Joining` - how a profile tool or a primitive meets the source body
 - `PrismAsk`, `RevolveAsk`, `SweepAsk`, `LoftAsk`, `Profiles`, `PlacedWire`, `ToolSpan`, `PrismReach`, `UpToWay`,
-  `Crossing` - plane profiles swept into a body
+  `Crossing` - plane profiles swept into a body; a prism up to a face or along one (the layer a depth under it), a
+  face of another part carried to where that part stands; a loft through its sections alone or along a path, sections
+  of different counts of holes closing a hole without a pair to a point
 - `PrimitiveAsk`, `PrimitiveShape`, `BlockSize`, `HoleAsk`, `HoleTool`, `HoleSite`, `HelicalAsk`, `HelixKind` - solids
   made or carved from numbers: primitives, holes, threads and augers
 - `FilletAsk`, `FilletRadius`, `RadiusAt`, `RadiusAlong`, `RadiusTransition`, `EdgeRadius`, `EdgeChoice`, `ChamferAsk`, `ChamferSize`, `EdgeChamfer`, `ChainReach`, `FilletPartial` (the whole edge or a span of it between two shares of its length), `EdgeSpan` (edges given a span of their own, `FilletAsk::spans`), `BlendOverflow` (rolled along an edge it runs off at, kept to the surface of its face and cut by the face it runs into, or Auto - the whole blend rolled if that builds, else kept), `FilletCorner`, `FilletSection`, `ChamferCorner`
@@ -56,9 +58,9 @@ Building:
     or set back, the bevels of a chamfer met in a flat patch, mitred or blended standing back
 - `ShellAsk`, `ThickenAsk`, `DraftAsk`, `PushAsk`, `FaceSet`, `SplitFacesAsk`, `OffsetAsk`, `PatchAsk`, `ReplaceAsk`,
   `StitchAsk`, `TrimAsk` - the operations on faces of a held body
-- `SplitAsk`, `PatternAsk`, `FeaturePatternAsk`, `FeatureCopy`, `MirrorAsk`, `MoveAsk`, `MovedNames` (a moved body named as it was or apart, a copy beside its original), `BooleanAsk`, `TakeSolidAsk`,
+- `SplitAsk`, `PatternAsk`, `FeaturePatternAsk`, `FeatureCopy`, `MirrorAsk`, `MirrorOf`, `MirrorOf::image_names`, `MoveAsk`, `MovedNames` (a moved body named as it was or apart, a copy beside its original), `BooleanAsk`, `TakeSolidAsk`,
   `MeshAsk`, `RecogniseAsk`, `ImportAsk` - whole bodies split, copied, placed, combined, or brought in from a mesh or a
-  file; what features did to a body, by the body before and after each, repeated at other places
+  file; what features did to a body, by the body before and after each, repeated at other places or reflected in a plane
 - `MirrorKeeps::image_names` - the names the image of a mirror takes: its source's where it replaces it, the
   second instance's where it stands beside it
 - `RoleRecipe`, `RoleSources`, `SideSource`, `ProfileFrom` (a side or a cap named after a record of the sketch or after an element of a body by its name), `PickedEdge`, `ImageNames` - what the faces an operation makes are named

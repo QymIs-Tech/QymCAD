@@ -149,14 +149,12 @@ One node built on one kernel session: the build door of the port, then the parti
 - `pub(crate) struct NodeJob` - A node ready for the kernel.
 - `pub(crate) struct LandedBody` - One body a node landed.
 - `pub(crate) struct NodeBuilt` - What a node's build gave.
-- `pub(crate) enum HeldAfter` - What the session holds under a refused node's own key.
 - `impl NodeBuilt`
   - `pub(crate) fn refused(job: &NodeJob, refusal: Refusal) -> NodeBuilt` - A build refused before anything landed.
 - `fn refused(node: Id<Node>, refusal: qymcad_kernel_port::KernelRefusal) -> Refusal` - The refusal of the kernel, placed at `node`.
 - `fn solids(session: &dyn KernelSession, body: qymcad_kernel_port::BodyKey) -> Vec<SolidInfo>` - The solids of a held body; an answer of another kind or a refusal counts as one solid, which parts nothing.
 - `fn solid_count(session: &dyn KernelSession, body: qymcad_kernel_port::BodyKey) -> usize` - How many solids a held body is made of; an answer of another kind or a refusal counts as none, as [`solids`] does.
 - `pub(crate) fn build(session: &mut dyn KernelSession, job: &NodeJob, stop: &dyn Stop) -> NodeBuilt` - Builds `job` on `session`.
-- `fn passed_through(session: &mut dyn KernelSession, job: &NodeJob, pieces: usize, stop: &dyn Stop) -> NodeBuilt` - A result that left the body in `pieces` pieces, refused: the source copied under the node's own key in its place.
 - `pub(crate) fn described(session: &dyn KernelSession, key: BodyKey, landed: Landed) -> LandedBody` - A landed body with what the tools read of it.
 - `fn round_axes(faces: &[FaceInfo]) -> BTreeMap<NameId, AxisLine>` - The axis of every round face of a landed body, as the kernel reads it off the exact surface with the faces, so an axis taken from a face (a datum axis, a revolve, a circular pattern, a tangent mate) is read off the derived data the same way with the kernel at hand or not: the trial of a tool translates a node with no kernel.
 - `fn slots(job: &NodeJob, parts: &[SolidInfo]) -> Vec<Slotted>` - The slot of every solid: the pieces the node had take the nearest free solid, the own slot first; the rest get new slots, the biggest first.
@@ -332,7 +330,7 @@ The bodies of the timeline as the document states them, before anything is built
   - `pub(crate) fn feature_bodies(&self, feature: Id<Node>) -> FeatureBodies` - THE BODIES A FEATURE A PATTERN REPEATS STANDS BETWEEN: the body it passed on from (its first consumed; none for a feature that read no body) and the body it made.
   - `pub(crate) fn repeatable(&self, feature: Id<Node>) -> bool` - Whether a pattern may repeat `feature`: it makes a body.
 - `pub(crate) struct FeatureBodies` - The bodies a feature a pattern repeats stands between.
-- `pub(crate) fn repeated(kind: &FeatureKind) -> &[Id<Node>]` - The features a node repeats: those of a linear or circular pattern of features, none for every other node.
+- `pub(crate) fn repeated(kind: &FeatureKind) -> &[Id<Node>]` - The features a node repeats: those of a linear or circular pattern of features or of a mirror of features, none for every other node.
 - `pub fn part_body_of(view: DocView<'_>, part: Id<ComponentRec>) -> Option<BodyKey>` - THE BODY A PART LEAVES at the rollback bar, by the document alone: the body of the part the nodes above the bar leave unconsumed, the latest made, as every reader of the chain takes it.
 - `pub fn passed_on(view: DocView<'_>, node: Id<Node>) -> Option<BodyKey>` - THE BODY THE NODE `node` HANDS ON when it does not build, by the document alone: the body a switched-off node passes through ([`pass_through`]) - the body its tool meets for a combine with the body of its part, else the first body it consumes - read with the bar at the end, so a node past the bar answers too.
 - `pub fn part_body_after(view: DocView<'_>, part: Id<ComponentRec>, node: Id<Node>) -> Option<BodyKey>` - THE BODY A PART LEAVES AFTER THE NODE `node`, by the document alone, as [`part_body_of`] reads it at the bar: what a node put in after `node` works on, the rollback bar read as standing after `node`.
@@ -1031,6 +1029,17 @@ The bodies a file of an earlier schema kept, and how the first rebuild of the op
   - `pub(crate) fn otherwise(&self, nodes: &BTreeMap<Id<Node>, NodeDerived>, bodies: &BTreeMap<BodyKey, BodyDerived>) -> Vec<Otherwise>` - Every body of a node built in `nodes` that `bodies` makes otherwise than the file kept it, by body.
   - `pub(crate) fn past(&self, derived: &Derived) -> SavedBodies` - The bodies left to compare after a run that derived `derived`: those of the nodes it did not settle (not reached, stopped).
 
+## `qymcad_rebuild::sketch::profile`
+
+THE PROFILE OF PICKED CONTOURS, OF ONE SKETCH OR OF SEVERAL LYING IN ONE PLANE: each contour the region its curves
+
+- `struct Picked` - A picked contour of one sketch and its place among all the contours picked.
+- `struct LaidRegion` - The loops of one picked contour as drawn, laid on the frame of the profile, the sources of the sides they make and what the region is drawn from.
+- `pub(crate) fn profile(ctx: &Ctx<'_>, contours: &[Id<ContourRec>]) -> Result<ProfileOf, super::Refusal>` - THE PROFILE OF `contours`, of one sketch or of several in one plane: each the region whose boundary is cut from the contour's curves, or, for the contour of a letter, the loop of the letter; either less the letters lying directly inside it; all laid on the frame of the first contour's sketch.
+- `struct Source` - A sketch whose contours a profile takes, the first sketch of the profile and its frame.
+- `fn lay_sketch(ctx: &Ctx<'_>, source: Source, picked: &[Picked], slots: &mut [Option<LaidRegion>]) -> Result<(), super::Refusal>` - The regions of the contours `picked` of one sketch, drawn and laid on the profile's frame, into their `slots`.
+- `fn onto_profile(ctx: &Ctx<'_>, source: Source) -> Result<Option<Map2>, super::Refusal>` - The map that lays the regions of `source`'s sketch on the frame of the profile: `None` for the first sketch, whose frame it is.
+
 ## `qymcad_rebuild::sketch`
 
 A sketch read as building input: where its plane stands in its part, the region each picked contour encloses as a
@@ -1060,7 +1069,6 @@ A sketch read as building input: where its plane stands in its part, the region 
 - `enum EdgeFrom` - What an edge of a profile is cut from: a curve of the sketch, or a letter of a text.
 - `fn retagged<T: Copy>(contour: &Contour<T>, tag: impl Fn(T) -> EdgeFrom) -> Option<Contour<EdgeFrom>>` - `contour` with its tags read through `tag`; `None` when the edges, retagged, are refused as a chain (they were one).
 - `struct RegionLoops` - One region of a profile: its outer loop and the loops it leaves out.
-- `pub(crate) fn profile(ctx: &Ctx<'_>, contours: &[Id<ContourRec>]) -> Result<ProfileOf, Refusal>` - The profile of `contours`, all of one sketch: each the region whose boundary is cut from the contour's curves, or, for the contour of a letter, the loop of the letter; either less the letters lying directly inside it.
 - `pub(crate) fn carried_profile(ctx: &Ctx<'_>, node: &Node, seat: Option<&ForeignSeat>, contours: &[Id<ContourRec>]) -> Result<ProfileOf, Refusal>` - THE PROFILE OF `contours` ([`profile`]) as `node` builds from it: its plane carried into the node's part when the sketch is drawn beside it ([`sketch_carry`]).
 - `pub(crate) struct ProfileFound` - A profile of contours and faces, with the names its reading carried.
 - `pub(crate) fn profile_with_faces(ctx: &Ctx<'_>, node: &Node, contours: &[Id<ContourRec>], faces: &[FaceRef], seat: Option<&ForeignSeat>) -> Result<ProfileFound, Refusal>` - THE PROFILE OF CONTOURS AND FACES OF BODIES: the regions of `contours` on their sketch's plane ([`profile`]), then each face of `faces` by its outline - its outer loop less its holes - laid on that plane, or on the face's own plane where no contour is taken.
@@ -1083,7 +1091,7 @@ A sketch read as building input: where its plane stands in its part, the region 
 The translators of the nodes that copy, place or combine whole bodies, and of those that bring a body from a file
 
 - `const WHOLE_TURN: f64` - How close to a whole turn the angle of a circular array is taken as one: its copies then share the turn evenly instead of the last copy landing on the first.
-- `pub(super) fn mirror(ctx: &Ctx<'_>, f: &MirrorFeature) -> Result<Asked, Refusal>` - A body reflected in a plane, alone or united with its source.
+- `pub(super) fn mirror(ctx: &Ctx<'_>, node: Id<Node>, f: &MirrorFeature) -> Result<Asked, Refusal>` - A body reflected in a plane, alone or united with its source; or the changes of features reflected onto it.
 - `fn step(ctx: &Ctx<'_>, node: Id<Node>, of: &RowOf<'_>) -> Result<Stepped, Refusal>` - The step of one direction of a linear array: its vector, or its length along the line of an edge, read on the body the step names as it is built now, with the names carried on the way.
 - `struct RowOf` - One direction of a linear array as the record holds it: which direction and its row.
 - `struct Stepped` - A step read: the vector between neighbours and the names carried on the way.
@@ -1092,6 +1100,7 @@ The translators of the nodes that copy, place or combine whole bodies, and of th
 - `fn row(ctx: &Ctx<'_>, node: Id<Node>, of: &RowOf<'_>, found: &mut Vec<Found>) -> Result<Row, Refusal>` - One direction of a linear array, read from the node; the names its step was found by go to `found`.
 - `pub(super) fn linear_array(ctx: &Ctx<'_>, node: Id<Node>, f: &LinearArrayFeature) -> Result<Asked, Refusal>` - Copies of a body along up to three directions, the source counted.
 - `fn pattern_work(ctx: &Ctx<'_>, node: Id<Node>, features: &[Id<Node>], copies: Vec<Placement>) -> Result<Work, Refusal>` - The work of the pattern `node`: the body copied whole, or what `features` did to their bodies repeated - each by the bodies it stands between ([`crate::chain::Chain::feature_bodies`]).
+- `fn feature_copies(ctx: &Ctx<'_>, node: Id<Node>, features: &[Id<Node>]) -> Result<Vec<FeatureCopy>, Refusal>` - The features `node` repeats or reflects, each by the bodies before and after it, held: each of the node's part and one whose change can be repeated.
 - `pub(super) fn circular_array(ctx: &Ctx<'_>, node: Id<Node>, f: &CircularArrayFeature, seat: Option<&ForeignSeat>) -> Result<Asked, Refusal>` - Copies of a body filling an angle about an axis, the source counted.
 - `pub(super) fn body_boolean(ctx: &Ctx<'_>, f: &BodyBooleanFeature) -> Result<Asked, Refusal>` - A boolean of two bodies of one part.
 - `fn move_placement(ctx: &Ctx<'_>, node: Id<Node>) -> Result<Placement, Refusal>` - The placement of a move: the turns about the part's X, then Y, then Z, through its origin, then the shift.
@@ -1182,8 +1191,7 @@ THE TRANSLATOR from a node of the timeline to the one build request of the kerne
   - `pub(crate) fn dropping(mut self, slots: &[BodySlot]) -> Asked` - The same, the pieces of `slots` not made.
   - `pub(crate) fn found(mut self, found: Vec<Found>) -> Asked` - The same, with the names carried on the way.
   - `pub(crate) fn parting(mut self) -> Asked` - The same, its result parting into slots.
-  - `pub(crate) fn one_piece(mut self) -> Asked` - The same, its result kept in as many pieces as its source.
-  - `pub(crate) fn parting_by(mut self, meets: &Meets) -> Asked` - The same, parting as the tool's combine says: a cut and an intersection part their body, an addition keeps it in one piece, a new body stays one body however many solids it holds.
+  - `pub(crate) fn parting_by(mut self, meets: &Meets) -> Asked` - The same, parting as the tool's combine says: a cut, an intersection and an addition part their body - a part holds as many bodies as come apart - a new body stays one body however many solids it holds.
   - `pub(crate) fn named(mut self, sources: RoleSources) -> Asked` - The same, named by `sources`.
 - `pub(crate) struct Meets` - How a tool meets a body, as the kernel reads it, and the body it meets.
 - `pub(crate) fn meets(ctx: &Ctx<'_>, node: Id<Node>, combine: DocCombine) -> Result<Meets, Refusal>` - The kernel's combine for a node's combine, with the body the tool meets.
@@ -1204,10 +1212,13 @@ The translators of the nodes that make a solid from a profile or from numbers: p
 - `struct PrismOn` - Where a prism reads its extent: the context, its node, and the face of another part it is seated on.
 - `struct UpToFace` - The face a prism runs up to, as its extent names it.
 - `fn reach(on: &PrismOn<'_, '_>, extent: &Extent, ends: ToolEnds, found: &mut Vec<Found>) -> Result<PrismReach, Refusal>` - How far a prism reaches by its extent, the names read on the way added to `found`.
-- `fn up_to_face(on: &PrismOn<'_, '_>, to: UpToFace<'_>, found: &mut Vec<Found>) -> Result<PrismReach, Refusal>` - The reach up to a face: a face of another part carried here as its plane, one of this part met as a face.
+- `fn up_to_face(on: &PrismOn<'_, '_>, to: UpToFace<'_>, found: &mut Vec<Found>) -> Result<PrismReach, Refusal>` - The reach up to a face, met where [`face_met`] says.
+- `struct FaceMet` - A face a prism ends on or follows, held, and where its body stands in the prism's part.
+- `fn face_met(on: &PrismOn<'_, '_>, body: qymcad_doc::BodyRef, face: &qymcad_doc::TopoRef, found: &mut Vec<Found>) -> Result<FaceMet, Refusal>` - A FACE A PRISM ENDS ON OR FOLLOWS, AS THE KERNEL MEETS IT: a face of this part on its body; a face of another part on the body of that part, carried to where the part stands here - flat or curved alike.
 - `fn turn_of(angle: Angle, way: DocWay) -> RevolveTurn` - The turn of a revolve as the kernel reads it: to one side the way the sign of the angle says, or half each way.
 - `pub(super) fn revolve(ctx: &Ctx<'_>, node: Id<Node>, f: &RevolveFeature, seat: Option<&ForeignSeat>) -> Result<Asked, Refusal>` - A revolve: the regions turned about an axis in their plane.
 - `pub(super) fn sweep(ctx: &Ctx<'_>, record: &Node, f: &SweepFeature, seat: Option<&ForeignSeat>) -> Result<Asked, Refusal>` - A sweep: the regions carried along a path of a sketch or of edges; a face of another part read in context (`seat`) carried into this part.
+- `fn path_read(ctx: &Ctx<'_>, record: &Node, seat: Option<&ForeignSeat>, path: &DocSweepPath, found: &mut Vec<Found>) -> Result<SweepPath, Refusal>` - THE PATH A SWEEP OR A LOFT RUNS ALONG, as the kernel reads it: a contour of a path sketch laid where its sketch stands (carried from another part read in context, `seat`), or edges of a body by their names, the names read on the way added to `found`.
 - `pub(super) fn loft(ctx: &Ctx<'_>, record: &Node, f: &LoftFeature, seat: Option<&ForeignSeat>) -> Result<Asked, Refusal>` - A loft through ordered sections, each a contour of its own sketch or a flat face of a body laid on its own plane ([`profile_with_faces`]).
 - `struct LoftOn` - Where the sections of a loft are read: the context, the node, its seat, and what it makes.
 - `struct SectionRead` - One section of a loft as read: its wire on its plane, the sides its edges name, the names found on the way.

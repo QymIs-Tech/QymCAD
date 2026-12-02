@@ -122,15 +122,17 @@ struct QymSweepAsk {
 QYM_LAYOUT(QymSweepAsk, 208, 8);
 QYM_AT(QymSweepAsk, path, 88);
 
-/// `qym_build_loft`: two sections or more.
+/// `qym_build_loft`: two sections or more, through the sections alone or along a path (`path` null for none).
 struct QymLoftAsk {
     QymSlice<QymPlacedWire> sections;
     QymLoftWalls walls;
     QymLoftResult result;
+    const QymSweepPath* path;
 };
-QYM_LAYOUT(QymLoftAsk, 24, 8);
+QYM_LAYOUT(QymLoftAsk, 32, 8);
 QYM_AT(QymLoftAsk, walls, 16);
 QYM_AT(QymLoftAsk, result, 20);
+QYM_AT(QymLoftAsk, path, 24);
 
 struct QymBlockSize {
     double x;

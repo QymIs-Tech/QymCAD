@@ -98,7 +98,7 @@ enum class QymReason : uint32_t {
     ChamferSizesAlongOneChain = 84,  ///< `RefusalReason::ChamferSizesAlongOneChain`.
     // 85 is retired: a stop inside a tangent chain is cut flat, whatever angle its faces meet at
     FullRoundNotFound = 86,  ///< `RefusalReason::FullRoundNotFound`.
-    LoftHolesUnmatched = 87,  ///< `RefusalReason::LoftHolesUnmatched`.
+    // 87 is retired: sections of different counts of holes are lofted, a hole without a pair closed to a point
     BodyTooLoose = 88,  ///< `RefusalReason::BodyTooLoose`.
 };
 

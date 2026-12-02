@@ -13,7 +13,7 @@ use qymcad_kernel_port::{
     Answer, BodyKey, BodyKind, BooleanAsk, ChamferAsk, ChamferSize, Combine, Continuity, DraftAsk, EdgeChoice, FaceSet,
     FeatureCopy, FeaturePatternAsk, FilletAsk, FilletRadius, Hand, HelicalAsk, HelixKind, HelixPitch, HelixRun,
     HoleAsk, HoleDepth, HoleSite, HoleTool, ImportAsk, Intent, Joining, KernelRefusal, Landed, LoftAsk, LoftResult,
-    LoftWalls, MeshAsk, MirrorAsk, MirrorKeeps, MoveAsk, OffsetAsk, OpKind, PatchAsk, PatternAsk, PieceCount,
+    LoftWalls, MeshAsk, MirrorAsk, MirrorKeeps, MirrorOf, MoveAsk, OffsetAsk, OpKind, PatchAsk, PatternAsk, PieceCount,
     PiecesTaken, PlacedWire, PlateJoin, PrimitiveAsk, PrimitiveShape, PrismAsk, PrismReach, PushAsk, Question, Recess,
     RecogniseAsk, ReplaceAsk, RevolveAsk, RevolveTurn, ShellAsk, ShellSide, SiteName, SolidIndex, SplitAsk,
     SplitFacesAsk, StitchAsk, SurfaceKind, SweepAsk, SweepPath, TakeSolidAsk, ThickenAsk, ToolEnds, ToolSpan, TrimAsk,
@@ -162,6 +162,8 @@ pub(crate) fn rows() -> Vec<Row> {
         the_lower_half_of_a_split_taken_as_a_body(),
         two_copies_of_the_block_apart(),
         a_hole_of_2_by_a_corner_repeated_twice_3_apart(),
+        a_hole_of_2_by_a_corner_mirrored_to_the_other(),
+        a_boss_of_2_on_the_top_mirrored(),
         a_boss_of_2_on_the_top_repeated_once_4_apart(),
         a_boss_on_a_hole_of_the_copy_before_laid_copy_by_copy(),
         the_block_mirrored_kept_with_its_image(),
@@ -305,7 +307,7 @@ fn a_ruled_loft_between_two_squares_is_a_block() -> Row {
             let sections =
                 vec![PlacedWire { plane: at(0.0), wire: square() }, PlacedWire { plane: at(10.0), wire: square() }];
             let result = LoftResult::Solid { combine: Combine::NewBody };
-            k.apply(Ask::new_body(OUT, Work::Loft(LoftAsk { sections, walls: LoftWalls::Ruled, result })))
+            k.apply(Ask::new_body(OUT, Work::Loft(LoftAsk { sections, walls: LoftWalls::Ruled, result, path: None })))
         },
         body: OUT,
         expect: Expect::Volume { mm3: 1000.0, within: 1e-6 },

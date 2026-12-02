@@ -190,6 +190,48 @@ pub(super) fn a_boss_on_a_hole_of_the_copy_before_laid_copy_by_copy() -> Row {
     }
 }
 
+/// The row "a hole of 2 by a corner mirrored to the other": the hole at x = 2 through the block of 10, its image in the
+/// plane x = 5 at x = 8 - the block keeps itself and both holes, 1000 - 2 x 10 pi.
+pub(super) fn a_hole_of_2_by_a_corner_mirrored_to_the_other() -> Row {
+    Row {
+        name: "a hole of 2 by a corner mirrored to the other",
+        kind: OpKind::Mirror,
+        run: |k| {
+            with_block(k);
+            let drilled = Lands { body: 3, from: BLOCK };
+            k.apply(Ask::on(drilled, hole(2.0, Point3 { x: 2.0, y: 5.0, z: 10.0 }), Intent::RemovesVolumeInside))?;
+            let features = vec![FeatureCopy { before: Some(BodyKey::from_bits(BLOCK)), after: BodyKey::from_bits(3) }];
+            let plane = Plane { origin: Point3 { x: 5.0, y: 0.0, z: 0.0 }, normal: Unit3::X };
+            let work = Work::Mirror(MirrorAsk { plane, of: MirrorOf::Features { features } });
+            k.apply(Ask::on(Lands { body: OUT, from: 3 }, work, Intent::ChangesFaces))
+        },
+        body: OUT,
+        expect: Expect::Volume { mm3: 1000.0 - 2.0 * PI * 10.0, within: 1e-6 },
+    }
+}
+
+/// The row "a boss of 2 on the top mirrored": the boss of 2 at x 1 .. 3 on the top, its image in the plane x = 5 at
+/// x 7 .. 9 - 1000 + 2 x 8.
+pub(super) fn a_boss_of_2_on_the_top_mirrored() -> Row {
+    Row {
+        name: "a boss of 2 on the top mirrored",
+        kind: OpKind::Mirror,
+        run: |k| {
+            with_block(k);
+            let boss = block_at(Vec3 { x: 2.0, y: 2.0, z: 2.0 }, Point3 { x: 1.0, y: 1.0, z: 10.0 }, Combine::NewBody);
+            k.apply(Ask::new_body(2, boss))?;
+            let united = Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(2), joining: Joining::Add });
+            k.apply(Ask::on(Lands { body: 3, from: BLOCK }, united, Intent::AddsVolume))?;
+            let features = vec![FeatureCopy { before: Some(BodyKey::from_bits(BLOCK)), after: BodyKey::from_bits(3) }];
+            let plane = Plane { origin: Point3 { x: 5.0, y: 0.0, z: 0.0 }, normal: Unit3::X };
+            let work = Work::Mirror(MirrorAsk { plane, of: MirrorOf::Features { features } });
+            k.apply(Ask::on(Lands { body: OUT, from: 3 }, work, Intent::ChangesFaces))
+        },
+        body: OUT,
+        expect: Expect::Volume { mm3: 1016.0, within: 1e-6 },
+    }
+}
+
 /// The row "the block mirrored, kept with its image".
 pub(super) fn the_block_mirrored_kept_with_its_image() -> Row {
     Row {
@@ -198,7 +240,7 @@ pub(super) fn the_block_mirrored_kept_with_its_image() -> Row {
         run: |k| {
             with_block(k);
             let plane = Plane { origin: Point3 { x: -1.0, y: 0.0, z: 0.0 }, normal: Unit3::X };
-            let work = Work::Mirror(MirrorAsk { plane, keeps: MirrorKeeps::Both });
+            let work = Work::Mirror(MirrorAsk { plane, of: MirrorOf::Body { keeps: MirrorKeeps::Both } });
             k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::Places))
         },
         body: OUT,

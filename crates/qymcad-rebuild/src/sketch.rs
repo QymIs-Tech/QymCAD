@@ -16,14 +16,18 @@ use qymcad_doc::{
     ExternalSource, FaceRef, FeatureKind, FrameShift, Id, LaidCurves, Node, Placements, Refusal, RefusalPlace,
     RevolveAxis, SketchPlane, SketchRec, TopoRef,
 };
-use qymcad_kernel_port::{EntityKey, NameId, ProfileFrom, SideSource};
+use qymcad_kernel_port::{NameId, ProfileFrom, SideSource};
 use qymcad_math::{Angle, Frame3, Placement, Plane, SeatRule, tol};
 use qymcad_phrase::key;
 
 use crate::ctx::{Ctx, carried, gone, what};
-use crate::letters::{LetterEdge, letter_loop, letters_inside};
+use crate::letters::{LetterEdge, letter_loop};
 use crate::pieces::{PieceSources, piece_sources};
 use crate::{BodyKey, Found, RebuildRefusal};
+
+mod profile;
+
+pub(crate) use profile::profile;
 
 /// A frame placed, with the names carried onto others on the way.
 pub(crate) struct Placed {
@@ -368,64 +372,6 @@ fn retagged<T: Copy>(contour: &Contour<T>, tag: impl Fn(T) -> EdgeFrom) -> Optio
 struct RegionLoops {
     outer: Contour<EdgeFrom>,
     holes: Vec<Contour<EdgeFrom>>,
-}
-
-/// The profile of `contours`, all of one sketch: each the region whose boundary is cut from the contour's curves, or,
-/// for the contour of a letter, the loop of the letter; either less the letters lying directly inside it.
-pub(crate) fn profile(ctx: &Ctx<'_>, contours: &[Id<ContourRec>]) -> Result<ProfileOf, Refusal> {
-    let sketch_id = sketch_of_contours(ctx, contours)?;
-    let sketch = ctx.sketch(sketch_id)?;
-    let plane = ctx.sketch_frame(sketch_id)?;
-    let curves = sketch.geometry_curves(laid(ctx, sketch));
-    let arranged = regions(&curves, tol::SKETCH_WELD);
-    let mut loops_of: Vec<RegionLoops> = Vec::new();
-    let mut sides: Vec<SideSource> = Vec::new();
-    let mut keys = Vec::new();
-    let regions_of = picked_regions(sketch, contours, &arranged.list);
-    let picked = regions_of.iter().flatten();
-    let edges = picked.flat_map(|r| core::iter::once(&r.outer).chain(&r.holes)).flat_map(Contour::edges);
-    let pieces = piece_sources(&arranged.list, &curves, edges);
-    for (place, contour_id) in contours.iter().enumerate() {
-        let contour = sketch.contours.get(*contour_id).ok_or_else(|| gone(AnyId::Contour(*contour_id)))?;
-        let not_region = || RebuildRefusal::ContourNotRegion { contour: *contour_id }.at(contour_place(*contour_id));
-        let mut loops = if let Some(glyph) = contour.glyph {
-            RegionLoops {
-                outer: retagged(&letter_loop(ctx, sketch, *contour_id, glyph)?, EdgeFrom::Letter)
-                    .ok_or_else(not_region)?,
-                holes: Vec::new(),
-            }
-        } else {
-            let region = regions_of.get(place).and_then(Option::as_deref).ok_or_else(not_region)?;
-            let holes = region.holes.iter().map(|h| retagged(h, EdgeFrom::Curve)).collect::<Option<Vec<_>>>();
-            RegionLoops {
-                outer: retagged(&region.outer, EdgeFrom::Curve).ok_or_else(not_region)?,
-                holes: holes.ok_or_else(not_region)?,
-            }
-        };
-        for child in letters_inside(sketch, *contour_id) {
-            let inner = letter_loop(ctx, sketch, child.contour, child.glyph)?;
-            loops.holes.push(retagged(&inner, EdgeFrom::Letter).ok_or_else(not_region)?);
-        }
-        let mut named = region_sides(&loops, &pieces);
-        sides.append(&mut named);
-        loops_of.push(loops);
-        keys.push(ProfileFrom::Sketch(EntityKey::from_bits(contour_id.raw())));
-    }
-    let ranked = SideRanks::of(&sides);
-    let at = core::cell::Cell::new(0usize);
-    let role = |_: &TaggedEdge<EdgeFrom>| {
-        let face = ranked.face(at.get());
-        at.set(at.get() + 1);
-        EdgeRole::Named { face }
-    };
-    let wires = loops_of
-        .iter()
-        .map(|loops| {
-            let holes: Vec<Contour<EdgeFrom>> = loops.holes.iter().map(|h| as_drawn(h, &curves)).collect();
-            encode(&as_drawn(&loops.outer, &curves), &holes, &role)
-        })
-        .collect();
-    Ok(ProfileOf { plane, wires, sides: ranked.sides, regions: keys })
 }
 
 /// THE PROFILE OF `contours` ([`profile`]) as `node` builds from it: its plane carried into the node's part when the

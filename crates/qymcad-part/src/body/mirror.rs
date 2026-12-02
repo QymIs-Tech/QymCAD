@@ -1,6 +1,7 @@
 //! The mirror of a body: the body clicked (or selected before), then the plane by a click in the view - a base plane, a
 //! datum plane or a flat face - and Enter. With the original on (the default) the image is united with the body; off,
-//! the image stands alone. The one job owned here: the mirror tool, its spec, hooks and contract.
+//! the image stands alone. Features picked as rows of the tree (a hole, a boss) reflect what they did to the body in
+//! place of the whole body, which keeps itself. The one job owned here: the mirror tool, its spec, hooks and contract.
 
 use std::sync::Arc;
 
@@ -14,8 +15,9 @@ use qymcad_tool::{
     UpstreamChange, Wanted, usual,
 };
 
+use super::copied::{Copied, CopiedSlots, body_of_features, copied, feature_hit, feature_rows, features_slot};
 use super::{
-    BUDGET, Built, Fixture, MIRROR, block, body_of, body_slot, body_value, command_spec, empty_click, from_origin, id,
+    BUDGET, Built, Fixture, MIRROR, block, body_slot, body_value, command_spec, empty_click, from_origin, id,
     plane_value, start_with_body,
 };
 use crate::common::BLOCK;
@@ -26,10 +28,19 @@ use crate::common::{PartFault, builtin, flat_plane_hit, plane_seen, plane_slot, 
 struct Keys {
     /// The body reflected.
     body: SlotKey,
+    /// The features reflected in place of the whole body.
+    features: SlotKey,
     /// The plane it is reflected in.
     plane: SlotKey,
     /// Whether the image is united with the body.
     keep: SwitchKey,
+}
+
+impl Keys {
+    /// The slots that say what the mirror copies.
+    fn copied(&self) -> CopiedSlots<'_> {
+        CopiedSlots { body: &self.body, features: &self.features }
+    }
 }
 
 /// The mirror tool.
@@ -40,7 +51,12 @@ struct MirrorTool {
 
 impl MirrorTool {
     fn new() -> Result<MirrorTool, PartFault> {
-        let keys = Keys { body: SlotKey::new("body")?, plane: SlotKey::new("plane")?, keep: SwitchKey::new("keep")? };
+        let keys = Keys {
+            body: SlotKey::new("body")?,
+            features: SlotKey::new("features")?,
+            plane: SlotKey::new("plane")?,
+            keep: SwitchKey::new("keep")?,
+        };
         let mut spec = command_spec(
             id(MIRROR)?,
             crate::commands::head_of(MIRROR)?,
@@ -56,6 +72,7 @@ impl MirrorTool {
         }];
         spec.slots = vec![
             body_slot(keys.body.clone(), key!("part-pick-body")),
+            features_slot(keys.features.clone()),
             plane_slot(keys.plane.clone(), key!("msg-mirror-pick"), TakesBefore::Never),
         ];
         spec.reopens = vec![Reopens::Node(FeatureCode::Mirror)];
@@ -74,15 +91,20 @@ impl Tool for MirrorTool {
     }
 
     fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        start_with_body(&self.spec, start, read)
+        Ok(body_of_features(start_with_body(&self.spec, start, read)?, self.keys.copied(), read))
     }
 
-    /// A face that is not flat gives no plane to reflect in: it is refused in words at the click.
+    /// A face that is not flat gives no plane to reflect in: it is refused in words at the click. A row of a feature
+    /// clicked is put in or let go, the body of the part taken with it while none is held.
     fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer {
+        let answer = usual::fill_by_wants(&self.spec, state, pick);
+        if let Some(feature) = feature_hit(&answer, state, self.keys.copied(), read) {
+            return feature;
+        }
         if let Some(off) = crate::common::again_lets_go(&self.spec, state, pick, &self.keys.plane) {
             return off;
         }
-        flat_plane_hit(usual::fill_by_wants(&self.spec, state, pick), &self.keys.plane, read)
+        flat_plane_hit(answer, &self.keys.plane, read)
     }
 
     fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer {
@@ -106,7 +128,7 @@ impl Tool for MirrorTool {
             Ok(inputs) => inputs,
             Err(wanted) => return Draft::Waiting(wanted),
         };
-        let Some(source) = inputs.items(&self.keys.body).first().and_then(body_of) else {
+        let Some(Copied { source, features }) = copied(state, self.keys.copied()) else {
             return Draft::Waiting(Wanted::Slot(self.keys.body.clone()));
         };
         let Some(plane) = inputs.items(&self.keys.plane).first().and_then(|value| plane_seen(value, read)) else {
@@ -116,7 +138,7 @@ impl Tool for MirrorTool {
             Lit::On => MirrorKeeps::Both,
             Lit::Off => MirrorKeeps::Image,
         };
-        let kind = FeatureKind::Mirror(MirrorFeature { source, plane, keeps });
+        let kind = FeatureKind::Mirror(MirrorFeature { source, features, plane, keeps });
         crate::common::node_draft(inputs, read, kind)
     }
 
@@ -135,6 +157,7 @@ impl Tool for MirrorTool {
             && let FeatureKind::Mirror(mirror) = &node.kind
         {
             state.slots.insert(self.keys.body.clone(), SlotFill::of(vec![body_value(mirror.source)]));
+            state.slots.insert(self.keys.features.clone(), SlotFill::of(feature_rows(&mirror.features)));
             if let Some(plane) = plane_value(&mirror.plane, || Some(mirror.source)) {
                 state.slots.insert(self.keys.plane.clone(), SlotFill::of(vec![plane]));
             }

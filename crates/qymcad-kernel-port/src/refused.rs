@@ -500,9 +500,6 @@ pub enum RefusalReason {
     },
     /// No surface could be run through these sections.
     LoftNotBuilt,
-    /// The sections of a solid loft hold different counts of holes: a hole of one section has no hole of the next to
-    /// run to.
-    LoftHolesUnmatched,
     /// The path of a sweep is not a path.
     PathBroken {
         /// What is wrong.
@@ -730,7 +727,6 @@ impl RefusalReason {
             | RefusalReason::LoftNeedsTwoSections { .. }
             | RefusalReason::SectionNotClosed { .. }
             | RefusalReason::LoftNotBuilt
-            | RefusalReason::LoftHolesUnmatched
             | RefusalReason::PathBroken { .. }
             | RefusalReason::SweepNotBuilt
             | RefusalReason::SweepProfileLost

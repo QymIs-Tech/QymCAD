@@ -3,7 +3,7 @@
 //! layout is written once (in `qymcad-curve2`) and read once.
 
 use qymcad_curve2::wire::ProfileWire;
-use qymcad_math::{Angle, AxisLine, Frame3, Length, Plane};
+use qymcad_math::{Angle, AxisLine, Frame3, Length, Placement, Plane};
 
 use crate::{BodyKey, Combine, NameId};
 
@@ -109,10 +109,23 @@ pub enum PrismReach {
         start: Length,
         /// The face it ends on.
         face: FaceOn,
+        /// Where the face's body stands in the frame of the prism: the identity for a body of the part built, the
+        /// placement of another part in it for a face of that part, whose body stays where its own part has it.
+        carry: Placement,
         /// Which way from the plane.
         way: UpToWay,
         /// Which crossing of the face.
         crossing: Crossing,
+    },
+    /// Along a face, `depth` under it: the regions pushed both ways through the face keep the plate the face makes
+    /// `depth` into the material it bounds - a layer that follows the face. A negative depth lays the plate outside.
+    AlongFace {
+        /// The face the layer follows.
+        face: FaceOn,
+        /// Where the face's body stands in the frame of the prism, as for [`PrismReach::UpToFace`].
+        carry: Placement,
+        /// How deep under the face, not zero.
+        depth: Length,
     },
     /// From `start` the way asked up to a plane; a plane only on the other side, through the start or along the tool,
     /// is refused.
@@ -220,4 +233,6 @@ pub struct LoftAsk {
     pub walls: LoftWalls,
     /// What it makes.
     pub result: LoftResult,
+    /// The path the sections run along, each where it stands on it; `None` through the sections alone.
+    pub path: Option<SweepPath>,
 }

@@ -23,7 +23,7 @@ use super::frame::{
     BUDGET, Combines, Framed, Hooks, NOWHERE, RECTANGLE, Rise, WIDER, choice, command_spec, field, fixture, mode_is,
     modes, slab,
 };
-use super::regions::{Asks, FaceRegions, Held, Regions};
+use super::regions::{Asks, FaceRegions, Held, Regions, Sketches};
 use super::{EXTRUDE, LENGTH_SETTING};
 use crate::common::BLOCK;
 use crate::common::{
@@ -44,6 +44,7 @@ pub(super) struct Keys {
     through: ChoiceKey,
     through_both: ChoiceKey,
     to_face: ChoiceKey,
+    along_face: ChoiceKey,
     face: SlotKey,
     flip: SwitchKey,
     last: SwitchKey,
@@ -56,7 +57,7 @@ pub(super) struct Keys {
 impl Keys {
     fn new() -> Result<Keys, PartFault> {
         Ok(Keys {
-            regions: Regions::new()?,
+            regions: Regions::new(Sketches::InOnePlane)?,
             combines: Combines::new()?,
             extent: ModeKey::new("extent")?,
             length: ChoiceKey::new("length")?,
@@ -65,6 +66,7 @@ impl Keys {
             through: ChoiceKey::new("through-all")?,
             through_both: ChoiceKey::new("through-both")?,
             to_face: ChoiceKey::new("to-face")?,
+            along_face: ChoiceKey::new("along-face")?,
             face: SlotKey::new("face")?,
             flip: SwitchKey::new("flip")?,
             last: SwitchKey::new("last")?,
@@ -102,7 +104,11 @@ fn spec(keys: &Keys) -> Result<ToolSpec, PartFault> {
     face.wants.kinds.push(WantKind::SheetFirst);
     // a face of another part seen in context too ([`crate::common::foreign_face_pick`])
     face.wants.scope = qymcad_pick::PickScope::AnyVisible;
-    face.shown = Shown::When(mode_is(&keys.extent, &keys.to_face));
+    // and the face a layer along a face follows, its depth the length
+    face.shown = Shown::When(Condition::Any(vec![
+        mode_is(&keys.extent, &keys.to_face),
+        mode_is(&keys.extent, &keys.along_face),
+    ]));
     slots.push(face);
     Ok(ToolSpec {
         modes: vec![
@@ -121,6 +127,7 @@ fn spec(keys: &Keys) -> Result<ToolSpec, PartFault> {
                             choice(&keys.through, builtin(key!("cmd-through-all"))),
                             choice(&keys.through_both, builtin(key!("cmd-through-both"))),
                             choice(&keys.to_face, builtin(key!("cmd-to-face"))),
+                            choice(&keys.along_face, builtin(key!("cmd-along-face"))),
                         ],
                     ),
                 )
@@ -313,6 +320,15 @@ impl Keys {
                     Extent::ToPlane { plane: picked.iter().find_map(plane_of)?, side: self.turned_side(state) }
                 }
             }
+            // a layer follows a face: a base or a datum plane is no face to follow
+            Some(c) if *c == self.along_face => {
+                let element = inputs.items(&self.face).iter().find_map(element_of)?;
+                Extent::AlongFace {
+                    body: element.sub.body(),
+                    face: seen_ref(read, element),
+                    depth: value(&self.distance),
+                }
+            }
             Some(_) | None => Extent::Length { value: value(&self.distance) },
         })
     }
@@ -370,6 +386,11 @@ impl Hooks for Keys {
                 put_ref(&mut state, &self.face, *body, face, qymcad_doc::TopoKind::Face);
                 &self.to_face
             }
+            Extent::AlongFace { body, face, depth: _ } => {
+                state.slots.remove(&self.face);
+                put_ref(&mut state, &self.face, *body, face, qymcad_doc::TopoKind::Face);
+                &self.along_face
+            }
             Extent::ToPlane { plane, side: _ } => {
                 // a base or a datum plane gives itself back, with no body asked: the part may have none yet
                 let values = plane_value(plane, || read.facts.part_body(record.part)).into_iter().collect();
@@ -408,6 +429,7 @@ impl Hooks for Keys {
             }
             Extent::ThroughAll { .. }
             | Extent::Symmetric { .. }
+            | Extent::AlongFace { .. }
             | Extent::ThroughAllBothSides
             | Extent::ToFace { side: None, .. }
             | Extent::ToPlane { side: None, .. } => {}
@@ -495,6 +517,11 @@ pub(super) fn contract(keys: &Keys) -> Result<ToolContract, PartFault> {
         },
         ModeCase {
             mode: mode(&keys.extent, &keys.to_face),
+            outcome: ModeOutcome::Refuses(RefusalKind::Said(builtin(key!("part-pick-face-up-to")))),
+        },
+        // along a face asks for the face it follows in the slot an extrusion up to a face asks for
+        ModeCase {
+            mode: mode(&keys.extent, &keys.along_face),
             outcome: ModeOutcome::Refuses(RefusalKind::Said(builtin(key!("part-pick-face-up-to")))),
         },
         // through everything, one way or both, is dimmed while the extrusion adds: a press leaves the length

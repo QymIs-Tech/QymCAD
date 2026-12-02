@@ -1,6 +1,7 @@
-//! The loft: a body or a surface through ordered sections, one contour of a sketch each - added to the body, cut out
-//! of it, intersected with it, or left an open surface; its walls smooth or ruled. The one job owned here: the loft's
-//! spec, its hooks, its reopen and its contract.
+//! The loft: a body or a surface through ordered sections, one contour of a sketch each - added to the body, cut out of
+//! it, intersected with it, or left an open surface; its walls smooth or ruled; through the sections alone or along a
+//! path - edges of a body clicked, or, with "Add a section" off, a contour or a sketch's row. The one job owned here:
+//! the loft's spec, its hooks, its reopen and its contract.
 //!
 //! A section given as the row of a sketch of one closed contour is that contour. A sketch of several is shown flat and
 //! the contour of the section is clicked on it, taking the sketch's place in the order; the node keeps contours only,
@@ -28,6 +29,7 @@ use super::frame::{
     BUDGET, Combines, Corners, Framed, Hooks, NOWHERE, Size, SlotWords, body, choice, command_spec, fixture, modes,
     slot,
 };
+use super::path::{PathHeld, path_held, path_values};
 use super::regions::{closed_contours, contour_item, contour_of_n, contour_value, open_sketch};
 use crate::common::{
     PartFault, article, bench, builtin, captioned, element_of, face_ref, flat_plane_hit, is_face, put_ref, refused,
@@ -38,6 +40,8 @@ use crate::common::{
 #[derive(Clone, Debug)]
 pub(super) struct Keys {
     sections: SlotKey,
+    /// The path the sections run along, none needed.
+    path: SlotKey,
     /// Whether a sketch or a contour picked is added as a section: on from the take, as the released "+ Section".
     adding: SwitchKey,
     /// What a solid loft does to the body; the same group holds the surface.
@@ -52,6 +56,7 @@ impl Keys {
     fn new() -> Result<Keys, PartFault> {
         Ok(Keys {
             sections: SlotKey::new("sections")?,
+            path: SlotKey::new("path")?,
             adding: SwitchKey::new("add-section")?,
             result: Combines::new()?,
             surface: ChoiceKey::new("surface")?,
@@ -84,6 +89,18 @@ fn spec(keys: &Keys) -> Result<ToolSpec, PartFault> {
     // a face of another part seen in context is a section too ([`crate::common::foreign_face_pick`])
     let mut sections = sections;
     sections.wants.scope = qymcad_pick::PickScope::AnyVisible;
+    // the path: edges of a body go to it at a click; a contour or a sketch's row does with "Add a section" off
+    let path = SlotSpec {
+        rows: vec![RowKind::Sketch],
+        takes: Takes::Many { max: None },
+        need: qymcad_tool::Need::Optional,
+        reset: Reset::Offered,
+        ..slot(
+            keys.path.clone(),
+            SlotWords { ask: key!("msg-sweep-pick-path"), readout: key!("cmd-path-edges-n") },
+            vec![WantKind::Edge, WantKind::Contour],
+        )
+    };
     Ok(ToolSpec {
         modes: vec![
             captioned(
@@ -106,7 +123,7 @@ fn spec(keys: &Keys) -> Result<ToolSpec, PartFault> {
                 }),
             ),
         ],
-        slots: vec![sections],
+        slots: vec![sections, path],
         switches: vec![SwitchSpec {
             look: SwitchLook::Tick,
             key: keys.adding.clone(),
@@ -184,9 +201,11 @@ impl Hooks for Keys {
                 return HitAnswer::Replace(Box::new(next));
             }
         }
-        // "+ Section" off: a pick adds no section and changes nothing, as the released pick off left the tree alone
+        // "Add a section" off: a pick adds no section; it is the path the sections run along
         if state.lit(&self.adding) == Lit::Off {
-            return HitAnswer::Replace(Box::new(state.clone()));
+            let mut to_path = spec.clone();
+            to_path.slots.retain(|slot| slot.key == self.path);
+            return usual::fill_by_wants(&to_path, state, pick);
         }
         // a face that is not flat is no section: refused at the click
         let answer = flat_plane_hit(usual::fill_by_wants(spec, state, pick), &self.sections, read);
@@ -235,7 +254,12 @@ impl Hooks for Keys {
             LoftResult::Solid(self.result.combine(chosen))
         };
         let walls = if inputs.choice(&self.walls) == Some(&self.ruled) { LoftWalls::Ruled } else { LoftWalls::Smooth };
-        let kind = FeatureKind::Loft(LoftFeature::of_sections(ordered, walls, result));
+        let path = match path_held(&self.path, state, read) {
+            PathHeld::Path(path) => Some(path),
+            PathHeld::Nothing => None,
+            PathHeld::Choose(_) => return Draft::Waiting(Wanted::Slot(self.path.clone())),
+        };
+        let kind = FeatureKind::Loft(LoftFeature::of_sections(ordered, walls, result, path));
         crate::common::node_draft(inputs, read, kind)
     }
 
@@ -260,6 +284,9 @@ impl Hooks for Keys {
             LoftWalls::Ruled => &self.ruled,
         };
         state.modes.insert(self.walls.clone(), walls.clone());
+        if let Some(path) = &loft.path {
+            state.slots.insert(self.path.clone(), SlotFill::of(path_values(path)));
+        }
         Ok(state)
     }
 

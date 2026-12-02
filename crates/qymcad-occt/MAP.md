@@ -100,7 +100,7 @@ The tools built from plane profiles and numbers: prism, revolve, sweep, loft, pr
 - `pub(crate) enum LoftMakes` - What a loft makes, as the entry is asked.
 - `impl LoftMakes`
   - `pub(crate) fn of(result: LoftResult) -> LoftMakes` - What `result` makes.
-- `pub(crate) fn loft(cx: &Context, sections: &[PlacedWire], walls: LoftWalls, makes: LoftMakes) -> Result<Shape, Refused>` - A loft through `sections`: walls `Lofted` after the edges of the first section.
+- `pub(crate) fn loft(cx: &Context, sections: &[PlacedWire], walls: LoftWalls, makes: LoftMakes, path: Option<SweepLine<'_>>) -> Result<Shape, Refused>` - A loft through `sections`, along `path` where one is given: walls `Lofted` after the edges of the first section.
 - `pub(crate) fn primitive(cx: &Context, shape: PrimitiveShape, placement: Placement) -> Result<Shape, Refused>` - A primitive placed in the world.
 - `pub(crate) fn hole_tool(cx: &Context, holes: HoleTool<'_>) -> Result<Shape, Refused>` - The drill of every site fused into one tool: bores `Hole` `index = site`, the other faces `HoleTool`.
 
@@ -1147,9 +1147,11 @@ The operations that copy, place, split, combine or bring in whole bodies: split 
 - `struct Sides` - The bodies before and after a feature and what it added and took away.
 - `fn change_lost(ocx: &OpCx<'_>, sides: Sides<'_>) -> Result<bool, Refused>` - Whether the change of a feature is lost: no difference found of a feature that changed the volume, or both differences the whole body at once (a boss many times its block adds nearly the whole body after it and takes nothing away).
 - `fn laid_copies(ocx: &OpCx<'_>, copies: &[qymcad_math::Placement], changes: &[Met]) -> Result<Shape, Refused>` - The changes laid on the source copy by copy, each copy named as its instance; features that changed nothing leave the body as it stands.
+- `fn laid_in_turn(ocx: &OpCx<'_>, placed: &[Met]) -> Result<Shape, Refused>` - THE CHANGES PLACED, LAID ON THE SOURCE IN TURN: each addition united, each removal cut, in the order given; none leaves the source as it stands.
 - `fn whole_of(ocx: &OpCx<'_>, part: Option<&Shape>, body: &Shape) -> Result<bool, Refused>` - Whether `part` is the whole of `body` but a rough share of it: a difference that big means the kernel saw the body before and after a feature as apart.
 - `struct Met` - A difference of a feature and how its copies meet the body.
 - `pub(super) fn mirror(ocx: &mut OpCx<'_>, ask: &MirrorAsk) -> Result<Made, Refused>` - The body mirrored; the image named as the recipe says, else as its source where it replaces it and as the second instance where it stands beside it.
+- `fn laid_images(ocx: &OpCx<'_>, mirrored: Mirrored, changes: &[Met]) -> Result<Shape, Refused>` - The changes of features reflected as `mirrored` says, each image alone, and laid on the source in turn.
 - `pub(super) fn moved(ocx: &mut OpCx<'_>, ask: &MoveAsk) -> Result<Made, Refused>` - The body moved: its faces named as they were, or - a copy standing beside the body it copies - named as the first instance of a pattern of the same placement names them, apart from the original's.
 - `pub(super) fn boolean(ocx: &mut OpCx<'_>, ask: &BooleanAsk) -> Result<Made, Refused>` - A boolean of the body with a held tool, the tool measured for the intent.
 - `pub(super) fn take_solid(ocx: &mut OpCx<'_>, ask: TakeSolidAsk) -> Result<Made, Refused>` - One solid of several as a body of its own.
@@ -1179,10 +1181,15 @@ The operations that sweep plane profiles and make primitives: prism, revolve, sw
 - `fn combined(ocx: &OpCx<'_>, tool: Shape, combine: Combine) -> Result<Made, Refused>` - The tool combined with the source as asked: a new body is the tool itself.
 - `fn profiles(ask: &qymcad_kernel_port::Profiles) -> Result<ProfileSet<'_>, Refused>` - A profile set with at least one region; none is no profile.
 - `pub(super) fn prism(ocx: &mut OpCx<'_>, ask: &PrismAsk) -> Result<Made, Refused>` - A prism: the regions pushed along the normal of their plane.
+- `fn carried(ocx: &OpCx<'_>, held: &Shape, carry: Placement) -> Result<Option<Shape>, Refused>` - THE BODY OF A FACE A PRISM MEETS, WHERE ITS PART STANDS IN THE PRISM'S: a body of another part moved by `carry`, its names kept so the face is found by its name; `None` for a body of the part built, met where it is.
+- `struct AlongFace` - A layer under a face a prism keeps: the face, where its body stands, how deep.
+- `fn along_face(ocx: &OpCx<'_>, set: ProfileSet<'_>, along: AlongFace) -> Result<Shape, Refused>` - THE TOOL OF A PRISM ALONG A FACE: the plate the face makes `depth` into its material (a negative thickness against the face's outward normal), kept where the regions pushed through it both ways stand - the regions cut into a layer that follows the face.
+- `fn nearest_layer(ocx: &OpCx<'_>, one: ProfileSet<'_>, plate: &Shape) -> Result<Shape, Refused>` - THE LAYER ONE REGION CUTS OUT OF A PLATE, ON THE SIDE OF THE SKETCH: the region pushed through the plate both ways meets it wherever the face is crossed - a ball's plate on its top and on its bottom - and the piece nearest the sketch plane is the one the face shows the sketch.
 - `fn exact_box_known(ocx: &mut OpCx<'_>, body: &Shape) -> Result<(), Refused>` - THE EXACT BOX OF THE BODY A CUT THROUGH ALL READS, told to it from the session's memory where a body of the same blob was boxed before, else asked of it (the bridge keeps it on the shape) and kept: the reach of the tool is the one the exact box gives either way.
 - `const EXACT_BOX: u8` - The tag of the key of an exact box in the session's memory.
 - `pub(super) fn revolve(ocx: &mut OpCx<'_>, ask: &RevolveAsk) -> Result<Made, Refused>` - A revolve: the regions turned about an axis.
 - `pub(super) fn sweep(ocx: &mut OpCx<'_>, ask: &SweepAsk) -> Result<Made, Refused>` - A sweep: the regions carried along a path.
+- `fn along_path<T>(ocx: &OpCx<'_>, path: &SweepPath, work: impl FnOnce(SweepLine<'_>) -> Result<T, Refused>) -> Result<T, Refused>` - THE PATH A SWEEP OR A LOFT RUNS ALONG, handed to `work` as the bridge reads it: a sketch's chain as it is, edges of a held body checked by their names ([`path_edges`]).
 - `fn path_edges<T>(ocx: &OpCx<'_>, body: &Shape, edges: &[NameId], work: impl FnOnce() -> Result<T, Refused>) -> Result<T, Refused>` - The edges of a sweep path checked: none is a path that names nothing, all lost is `PathEdgesLost`, and the lost names are filled into any refusal of `work`.
 - `pub(super) fn loft(ocx: &mut OpCx<'_>, ask: &LoftAsk) -> Result<Made, Refused>` - A loft through sections: a solid tool combined as asked, or a sheet of its own.
 - `pub(super) fn primitive(ocx: &mut OpCx<'_>, ask: &PrimitiveAsk) -> Result<Made, Refused>` - A primitive placed in the world.
@@ -1201,7 +1208,7 @@ The operations that carve or grow a solid from numbers and named faces: holes, h
 - `fn bore_on(ocx: &OpCx<'_>, made: &Shape, at: BoreAt) -> Result<bool, Refused>` - Whether `made` holds a round face of radius `radius` about the line `axis`: the bore a wall turned inside out leaves, unnamed as the kernel made it (measured: the bore of radius 1 in a shaft of 5 walled 6 inward carried no name), so told by its place - its middle `radius` off the line, its normal there along the line from the axis.
 - `pub(super) fn shell(ocx: &mut OpCx<'_>, ask: &ShellAsk) -> Result<Made, Refused>` - A SHELL: the faces opened, walls of the thickness left, each inner wall named after the face it is the image of.
 - `fn hollowed_nothing(ocx: &OpCx<'_>, walled: Walled<'_>) -> Result<bool, Refused>` - Whether walls made inward left the volume of their source as it was: no cavity, no shell.
-- `pub(super) fn thicken(ocx: &mut OpCx<'_>, ask: &ThickenAsk) -> Result<Made, Refused>` - A THICKENING: a face made a plate, joined into the part it was taken from when asked, so the part stays one body.
+- `pub(super) fn thicken(ocx: &mut OpCx<'_>, ask: &ThickenAsk) -> Result<Made, Refused>` - A THICKENING: a face made a plate, joined into the body of the part it was taken from when asked.
 
 ## `qymcad_occt::ops`
 

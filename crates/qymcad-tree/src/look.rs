@@ -136,10 +136,11 @@ impl RowLook {
 pub fn look(input: &TreeInput<'_>, row: &TreeRow) -> RowLook {
     let doc = input.doc;
     if let Shows::Body { body } = row.shows {
-        return RowLook::plain(Glyph::Cube, crate::body_words(input, body));
+        let look = RowLook::plain(Glyph::Cube, crate::body_words(input, body));
+        return RowLook { mark: scattered_mark(input, input.context), ..look };
     }
     if let AnyId::Component(component) = row.id {
-        return component_look(doc, component);
+        return RowLook { mark: scattered_mark(input, component), ..component_look(doc, component) };
     }
     if let AnyId::Node(node) = row.id
         && let Some(record) = doc.node(node)
@@ -147,6 +148,14 @@ pub fn look(input: &TreeInput<'_>, row: &TreeRow) -> RowLook {
         return node_look(input, record, row.group);
     }
     RowLook::plain(Glyph::Cube, display_name(&doc, row.id))
+}
+
+/// The yellow mark of a part whose bodies stand apart ([`crate::Facts::scattered`]): on its row, and on the rows of
+/// its bodies inside it, where it has no row of its own.
+fn scattered_mark(input: &TreeInput<'_>, part: Id<ComponentRec>) -> Option<Mark> {
+    input.facts.scattered.contains(&part).then(|| {
+        Mark::Warned(Phrase::new(key!("tree-part-bodies-apart")).with("n", Arg::count(input.facts.bodies_of(part))))
+    })
 }
 
 /// A component: an assembly, a part, or a clone of another part saying so.

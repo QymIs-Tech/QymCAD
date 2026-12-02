@@ -7,6 +7,7 @@
 
 mod array;
 mod boolean;
+mod copied;
 mod gizmo;
 mod measure;
 mod mirror;

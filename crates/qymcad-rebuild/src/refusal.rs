@@ -57,6 +57,11 @@ pub enum RebuildRefusal {
     FaceNotFlat,
     /// A face taken as a region of a profile does not lie on the plane of its other regions.
     FaceOffProfile,
+    /// The regions of a sketch taken into a profile do not lie on the plane of its first regions.
+    SketchOffProfile {
+        /// The sketch off the plane.
+        sketch: Id<SketchRec>,
+    },
     /// A face taken as a region of a profile has an outline that closes into no region.
     FaceNoOutline,
     /// A feature a pattern repeats makes no body.
@@ -162,13 +167,6 @@ pub enum RebuildRefusal {
         /// The mate.
         mate: Id<MateRec>,
     },
-    /// The node left the body of its part in more pieces than it had: a part is one body of one piece, and an
-    /// addition that touches nothing or a shell that leaves an island makes several. Reported behaviour: an addition
-    /// that touched nothing stood green with the body in two pieces (12565 mm^3).
-    BodyInPieces {
-        /// How many pieces it left.
-        pieces: usize,
-    },
     /// A sketch stands on a face of another component without an external reference of its own component to that
     /// face: the dependency across components is held only by such a reference, and it was removed.
     ForeignFaceUnheld {
@@ -250,6 +248,9 @@ impl Said for RebuildRefusal {
                 .with("why", Arg::Phrase(Box::new(why.phrase()))),
             RebuildRefusal::FaceNotFlat => Phrase::new(key!("rebuild-face-not-flat")),
             RebuildRefusal::FaceOffProfile => Phrase::new(key!("rebuild-face-off-profile")),
+            RebuildRefusal::SketchOffProfile { sketch } => {
+                Phrase::new(key!("rebuild-sketch-off-profile")).with("sketch", id_arg(AnyId::Sketch(*sketch)))
+            }
             RebuildRefusal::FaceNoOutline => Phrase::new(key!("rebuild-face-no-outline")),
             RebuildRefusal::NotRepeatable { feature } => {
                 Phrase::new(key!("rebuild-not-repeatable")).with("node", id_arg(AnyId::Node(*feature)))
@@ -306,9 +307,6 @@ impl Said for RebuildRefusal {
             RebuildRefusal::MateNotSolvable { mate } => {
                 Phrase::new(key!("rebuild-mate-not-solvable")).with("mate", id_arg(AnyId::Mate(*mate)))
             }
-            RebuildRefusal::BodyInPieces { pieces } => {
-                Phrase::new(key!("rebuild-body-in-pieces")).with("pieces", Arg::count(*pieces))
-            }
             RebuildRefusal::ForeignFaceUnheld { sketch } => {
                 Phrase::new(key!("rebuild-foreign-face-unheld")).with("sketch", id_arg(AnyId::Sketch(*sketch)))
             }
@@ -351,6 +349,7 @@ impl Said for RebuildRefusal {
             | RebuildRefusal::PartNotPlaced { .. }
             | RebuildRefusal::FaceNotFlat
             | RebuildRefusal::FaceOffProfile
+            | RebuildRefusal::SketchOffProfile { .. }
             | RebuildRefusal::FaceNoOutline
             | RebuildRefusal::NotRepeatable { .. }
             | RebuildRefusal::EdgeNotRound
@@ -379,7 +378,6 @@ impl Said for RebuildRefusal {
             | RebuildRefusal::PatternTooLarge { .. }
             | RebuildRefusal::AnchorNotPlaced { .. }
             | RebuildRefusal::MateNotSolvable { .. }
-            | RebuildRefusal::BodyInPieces { .. }
             | RebuildRefusal::ForeignFaceUnheld { .. }
             | RebuildRefusal::ForeignEdgeUnheld { .. }
             | RebuildRefusal::ForeignFaceReadUnheld { .. }

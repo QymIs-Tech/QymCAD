@@ -450,24 +450,10 @@ fn rows() -> Vec<Row> {
                     wire: rectangle(Span2 { min: Point2 { x: 0.0, y: 0.0 }, max: Point2 { x: 1.0, y: 1.0 } }),
                 }];
                 let result = LoftResult::Solid { combine: Combine::NewBody };
-                k.apply(Ask::new_body(OUT, Work::Loft(LoftAsk { sections, walls: LoftWalls::Ruled, result })))
-            },
-        },
-        Row {
-            reason: "LoftHolesUnmatched",
-            run: |k| {
-                let high = Frame3 { origin: Point3 { x: 0.0, y: 0.0, z: 10.0 }, x: Unit3::X, y: Unit3::Y };
-                let round = |radius: f64| crate::contract::kit::circle(Point2::ORIGIN, radius);
-                // a ring under a disc: the hole of the first section has no hole of the second to run to
-                let sections = vec![
-                    PlacedWire {
-                        plane: Frame3::WORLD,
-                        wire: crate::contract::kit::wire(&[round(10.0)], &[vec![round(5.0)]]),
-                    },
-                    PlacedWire { plane: high, wire: crate::contract::kit::wire(&[round(10.0)], &[]) },
-                ];
-                let result = LoftResult::Solid { combine: Combine::NewBody };
-                k.apply(Ask::new_body(OUT, Work::Loft(LoftAsk { sections, walls: LoftWalls::Ruled, result })))
+                k.apply(Ask::new_body(
+                    OUT,
+                    Work::Loft(LoftAsk { sections, walls: LoftWalls::Ruled, result, path: None }),
+                ))
             },
         },
         Row {
@@ -486,7 +472,10 @@ fn rows() -> Vec<Row> {
                     PlacedWire { plane: high, wire: open },
                 ];
                 let result = LoftResult::Solid { combine: Combine::NewBody };
-                k.apply(Ask::new_body(OUT, Work::Loft(LoftAsk { sections, walls: LoftWalls::Ruled, result })))
+                k.apply(Ask::new_body(
+                    OUT,
+                    Work::Loft(LoftAsk { sections, walls: LoftWalls::Ruled, result, path: None }),
+                ))
             },
         },
         Row {
@@ -513,6 +502,7 @@ fn rows() -> Vec<Row> {
                 let reach = PrismReach::UpToFace {
                     start: Length::mm(0.0),
                     face,
+                    carry: Placement::IDENTITY,
                     way: qymcad_kernel_port::UpToWay::Forward,
                     crossing: qymcad_kernel_port::Crossing::First,
                 };

@@ -24,7 +24,7 @@ Plane geometry of sketches, profiles and drawings: one exact curve type and one 
 - `BSpline::bezier`, `BSpline::beziers`, `BSpline::of_spans`, `CubicBezier`, `CubicSpan` - Bezier pieces and Hermite spans to a spline and back
 - `BSpline::inserted`, `BSpline::without_knot`, `BSpline::piece`, `BSpline::clamped_over`, `BSpline::over`, `BSpline::joined`, `BSpline::closed`, `BSpline::reversed`, `BSpline::mapped` - knot insertion and removal, a piece, a reparameterisation, two splines joined
 - `BSpline::knots`, `BSpline::poles`, `BSpline::inner_knots`, `BSpline::spans`, `BSpline::derivatives`, `Derivatives` - what a spline holds and its first two derivatives
-- `Map2::shift`, `Map2::turn`, `Map2::mirror`, `Map2::then`, `Map2::inverse`, `Map2::point`, `Map2::vector`, `Map2::handedness`, `Map2::same_as` - a rigid map of the plane
+- `Map2::shift`, `Map2::turn`, `Map2::mirror`, `Map2::between`, `Frames`, `Map2::then`, `Map2::inverse`, `Map2::point`, `Map2::vector`, `Map2::handedness`, `Map2::same_as` - a rigid map of the plane; the map that lays the 2D coordinates of one plane frame on those of a coplanar one
 - `Contour::new`, `TaggedEdge`, `Closure`, `Winding`, `Contour::edges`, `Contour::closure`, `Contour::canonical`, `Contour::transformed` - a chain of exact curves with a tag per edge, turned to a winding or carried by a map
 - `Contour::signed_area`, `Contour::centroid`, `Contour::bounds`, `Contour::length`, `Contour::contains`, `Contour::points`, `Contour::as_circle`, `Contour::at_length`, `Contour::nearest_station`, `Station` - what is read off a contour, the place at a length along it and the place nearest a point
 - `Contour::of_bulges`, `Contour::bulges`, `Bulge` - a contour from a bulge polyline and back

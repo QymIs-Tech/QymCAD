@@ -206,8 +206,8 @@ fn rename_datum(edit: &mut Edit<'_>, node: Id<Node>, name: &Name) {
     }
 }
 
-/// Why the profiles of a fill are refused: the node takes no regions, none is given, a contour is gone, or they lie
-/// in more than one sketch.
+/// Why the profiles of a fill are refused: the node takes no regions, none is given, a contour is gone, or the regions
+/// of a revolve lie in more than one sketch (the axis it turns about is read in its sketch).
 fn fill_refusal(view: DocView<'_>, fill: &SetFill) -> Option<Refusal> {
     let at = RefusalPlace::Record(AnyId::Node(fill.node));
     let profiled = view.node(fill.node).is_some_and(|n| with_profiles(&n.kind, &fill.profiles).is_some());
@@ -217,17 +217,12 @@ fn fill_refusal(view: DocView<'_>, fill: &SetFill) -> Option<Refusal> {
     if fill.profiles.is_empty() {
         return Some(said(Phrase::new(key!("fill-empty")), at));
     }
-    let mut sketches = Vec::new();
-    for contour in &fill.profiles {
-        match view.sketch_of(AnyId::Contour(*contour)) {
-            Some(sketch) if !sketches.contains(&sketch) => sketches.push(sketch),
-            Some(_) => {}
-            None => {
-                return Some(Refusal::gone(AnyId::Contour(*contour)));
-            }
-        }
+    if let Some(contour) = fill.profiles.iter().find(|c| view.sketch_of(AnyId::Contour(**c)).is_none()) {
+        return Some(Refusal::gone(AnyId::Contour(*contour)));
     }
-    (sketches.len() > 1).then(|| said(Phrase::new(key!("fill-many-sketches")), at))
+    let revolve = view.node(fill.node).is_some_and(|n| matches!(n.kind, FeatureKind::Revolve(_)));
+    let many = crate::feature::profile::of_many_sketches(view, &fill.profiles);
+    (revolve && many).then(|| said(Phrase::new(key!("fill-many-sketches")), at))
 }
 
 /// The kind with its regions replaced, for the kinds that take regions.

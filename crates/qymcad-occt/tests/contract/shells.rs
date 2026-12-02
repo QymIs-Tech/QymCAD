@@ -506,7 +506,7 @@ fn a_plate_with_bosses_above_it_is_walled_from_its_top() {
                     };
                     let image = Work::Mirror(qymcad_kernel_port::MirrorAsk {
                         plane,
-                        keeps: qymcad_kernel_port::MirrorKeeps::Image,
+                        of: qymcad_kernel_port::MirrorOf::Body { keeps: qymcad_kernel_port::MirrorKeeps::Image },
                     });
                     k.apply(Ask::on(Lands { body: built + 1, from: built }, image, Intent::Places)).expect("the image");
                     WalledTop { from: built + 1, inside: Point3 { x: -2.0 - p.x, ..p } }

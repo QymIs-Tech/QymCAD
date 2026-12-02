@@ -196,3 +196,28 @@ fn a_boolean_refused_leaves_both_its_bodies_standing_as_they_were() {
     }
     assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
 }
+
+/// AN ADDITION APART FROM THE BODY BUILDS A SOLID OF ITS OWN IN THE PART: the base 40 x 30 x 10 and a block 10 x 10 x
+/// 5 laid on its own sketch 60 along X, added to the part's body: the node stands green and the part holds both, the
+/// base and the block, 12000 + 500 mm^3, in two solids. Reported behaviour: an addition that did not touch the body
+/// was refused, as a part held one body.
+#[test]
+fn an_addition_apart_from_the_body_builds_a_solid_of_its_own_in_the_part() {
+    let mut bench = Bench::new("an-addition-apart");
+    let _base = lay(&mut bench, BASE, Combine::Add(Target::PartBody));
+    let apart = lay(&mut bench, APART, Combine::Add(Target::PartBody));
+    let read = bench.session.read();
+    let failed = read.derived().report().failed.iter().any(|f| f.node == apart);
+    let made: Vec<f64> = read
+        .derived()
+        .bodies()
+        .iter()
+        .filter(|(key, body)| key.node == apart && body.consumed_by.is_none())
+        .map(|(_, body)| body.built.mesh().volume())
+        .collect();
+    let total: f64 = made.iter().sum();
+    assert!(
+        !failed && (total - 12_500.0).abs() < SLACK,
+        "failed {failed}, the bodies of the addition hold {made:?} mm^3, wanted 12500 in all"
+    );
+}

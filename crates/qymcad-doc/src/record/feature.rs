@@ -170,7 +170,7 @@ fn profiles(w: &mut dyn Walker, kind: &mut FeatureKind) {
                 | Extent::TwoSides { first: _, second: _ }
                 | Extent::ThroughAll { side: _ }
                 | Extent::ThroughAllBothSides => {}
-                Extent::ToFace { body, face, side: _, crossing: _ } => {
+                Extent::ToFace { body, face, side: _, crossing: _ } | Extent::AlongFace { body, face, depth: _ } => {
                     walk_body(w, body);
                     topo(w, face);
                 }
@@ -191,17 +191,14 @@ fn profiles(w: &mut dyn Walker, kind: &mut FeatureKind) {
         FeatureKind::Sweep(SweepFeature { profiles, faces, path, combine: how }) => {
             contours(w, profiles);
             face_regions(w, faces);
-            match path {
-                SweepPath::Contour(contour) => walk_input(w, contour),
-                SweepPath::Edges(EdgePath { body: on, edges }) => {
-                    walk_body(w, on);
-                    topo(w, edges);
-                }
-            }
+            sweep_path(w, path);
             combine(w, how);
         }
-        FeatureKind::Loft(LoftFeature { sections, face_sections, walls: _, result }) => {
+        FeatureKind::Loft(LoftFeature { sections, face_sections, walls: _, result, path }) => {
             contours(w, sections);
+            if let Some(path) = path {
+                sweep_path(w, path);
+            }
             for FaceSection { place: _, face } in face_sections.iter_mut() {
                 face_regions(w, core::slice::from_mut(face));
             }
@@ -402,9 +399,15 @@ fn surfaces(w: &mut dyn Walker, kind: &mut FeatureKind) {
             walk_body(w, tool);
         }
         FeatureKind::SplitFace(SplitFaceFeature { source, plane, offset: _ })
-        | FeatureKind::SplitBody(SplitBodyFeature { source, plane, offset: _, pieces: _, dropped: _ })
-        | FeatureKind::Mirror(MirrorFeature { source, plane, keeps: _ }) => {
+        | FeatureKind::SplitBody(SplitBodyFeature { source, plane, offset: _, pieces: _, dropped: _ }) => {
             walk_body(w, source);
+            feature_plane(w, plane);
+        }
+        FeatureKind::Mirror(MirrorFeature { source, features, plane, keeps: _ }) => {
+            walk_body(w, source);
+            for node in features.iter_mut() {
+                walk_input(w, node);
+            }
             feature_plane(w, plane);
         }
         FeatureKind::Sketch(_)
@@ -438,6 +441,17 @@ fn surfaces(w: &mut dyn Walker, kind: &mut FeatureKind) {
         | FeatureKind::MeshPiece(_)
         | FeatureKind::MeshSolid(_)
         | FeatureKind::MeshRecognised(_) => {}
+    }
+}
+
+/// Walks the path of a sweep or a loft: its contour, or its body and edges.
+fn sweep_path(w: &mut dyn Walker, path: &mut SweepPath) {
+    match path {
+        SweepPath::Contour(contour) => walk_input(w, contour),
+        SweepPath::Edges(EdgePath { body: on, edges }) => {
+            walk_body(w, on);
+            topo(w, edges);
+        }
     }
 }
 

@@ -303,6 +303,8 @@ datum-assembly-on-body = In an assembly, a datum is placed on a face, an edge or
 datum-assembly-part-elsewhere = The face, edge or vertex lies on a part outside this assembly. Pick one on a part placed in it.
 datum-placed-from-itself = A datum cannot be placed from itself. Pick another reference.
 rebuild-face-off-profile = The face does not lie on the plane of the other regions of the profile. Pick a face on that plane.
+rebuild-sketch-off-profile = The regions of { $sketch } do not lie on the plane of the other regions of the profile. Pick regions on that plane.
+profile-region-off-plane = The region does not lie on the plane of the other regions of the profile. Pick a region on that plane.
 rebuild-face-no-outline = The outline of the face closes into no region. Pick another face.
 rebuild-face-not-flat = The face is not flat. Pick a flat face.
 hole-recess-not-wider = The recess { $recess } is not wider than the hole { $hole }. Set the recess wider than the hole.
@@ -461,7 +463,6 @@ rebuild-pattern-too-large = A pattern of { $asked } instances is more than the p
 rebuild-parcel-lost = A part of the rebuild running in the background was lost. It is built again on the next rebuild.
 rebuild-anchor-not-placed = A connector could not be placed on its geometry ({ $connector }). Edit the connector and pick its place again.
 rebuild-mate-not-solvable = This mate cannot hold between the surfaces it names ({ $mate }). Pick other faces.
-rebuild-body-in-pieces = The operation left the body of the part in { $pieces } pieces, and a part is one body. Make the operation touch the body, or make a piece a part of its own.
 rebuild-foreign-face-unheld = The sketch ({ $sketch }) stands on a face of another part, and the reference to that face was removed. Pick the plane of the sketch again.
 rebuild-foreign-edge-unheld = The axis of { $node } lies along an edge of another part, and the reference to that edge was removed. Pick the axis again.
 rebuild-foreign-face-read-unheld = { $node } reads a face of another part, and the reference to that face was removed. Pick the face again.
@@ -691,10 +692,10 @@ fault-holder-nodes = A sketch, a datum or a component pattern must belong to exa
 fault-timeline-order = The order of the timeline does not list every operation exactly once.
 fault-reads-later = An item reads another item that stands later in the timeline.
 fault-body-in-assembly = An operation that makes or changes a body belongs to an assembly, and an assembly holds no body of its own.
-fault-profiles-of-many-sketches = The regions of an operation come from { $found ->
+fault-profiles-of-many-sketches = The regions of a revolve come from { $found ->
     [one] one sketch
    *[other] { $found } sketches
-}, and they must come from one.
+}, and they must come from one: its axis is read in that sketch.
 fault-name-misfiled = { $count ->
     [one] One name of a face or an edge is
    *[other] { $count } names of faces or edges are
@@ -1141,7 +1142,6 @@ kernel-loft-needs-two-sections = { $given ->
 }
 # A loft refusal: no surface runs through the sections.
 kernel-loft-not-built = No surface could be run through these sections. Check that the sections are closed, follow one another and are not twisted against each other.
-kernel-loft-holes-unmatched = The sections hold different counts of holes. Give every section as many holes as the first, or loft the outlines alone.
 # A mesh recognition refusal; $stage is one of kernel-recognise-stage-*.
 kernel-mesh-not-recognised = The mesh could not be turned into exact surfaces: { $stage }. Import it as it is, as a body of flat faces.
 # A mesh refusal: the triangles do not sew into a closed body.

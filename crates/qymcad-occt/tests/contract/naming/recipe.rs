@@ -535,6 +535,7 @@ fn up_to_the_last_crossing(regions: Vec<super::kit::Region>) -> Named {
     let reach = qymcad_kernel_port::PrismReach::UpToFace {
         start: Length::mm(0.0),
         face,
+        carry: qymcad_math::Placement::IDENTITY,
         way: qymcad_kernel_port::UpToWay::Toward,
         crossing: qymcad_kernel_port::Crossing::Last,
     };

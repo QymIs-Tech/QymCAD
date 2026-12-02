@@ -167,7 +167,7 @@ fn hollowed_nothing(ocx: &OpCx<'_>, walled: Walled<'_>) -> Result<bool, Refused>
     Ok(before.mm3 > tol::VOLUME_FLOOR.mm3 && after.mm3 >= before.mm3 - tol::VOLUME_FLOOR.mm3)
 }
 
-/// A THICKENING: a face made a plate, joined into the part it was taken from when asked, so the part stays one body.
+/// A THICKENING: a face made a plate, joined into the body of the part it was taken from when asked.
 /// A plate grown into the body adds nothing and is refused by the intent (#301).
 pub(super) fn thicken(ocx: &mut OpCx<'_>, ask: &ThickenAsk) -> Result<Made, Refused> {
     let source = ocx.source()?;

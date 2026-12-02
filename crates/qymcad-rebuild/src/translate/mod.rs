@@ -41,9 +41,6 @@ mod surface;
 pub(crate) enum Parting {
     /// Its solids become the node's slots.
     Parts,
-    /// It never makes pieces of a whole body: a result of more solids than its source is refused
-    /// ([`RebuildRefusal::BodyInPieces`]) and the source passes through in its place.
-    OnePiece,
     /// It stays one body.
     Whole,
 }
@@ -117,18 +114,11 @@ impl Asked {
         self
     }
 
-    /// The same, its result kept in as many pieces as its source.
-    pub(crate) fn one_piece(mut self) -> Asked {
-        self.parting = Parting::OnePiece;
-        self
-    }
-
-    /// The same, parting as the tool's combine says: a cut and an intersection part their body, an addition keeps it
-    /// in one piece, a new body stays one body however many solids it holds.
+    /// The same, parting as the tool's combine says: a cut, an intersection and an addition part their body - a part
+    /// holds as many bodies as come apart - a new body stays one body however many solids it holds.
     pub(crate) fn parting_by(mut self, meets: &Meets) -> Asked {
         self.parting = match meets.combine {
-            Combine::Cut | Combine::Intersect => Parting::Parts,
-            Combine::Add => Parting::OnePiece,
+            Combine::Cut | Combine::Intersect | Combine::Add => Parting::Parts,
             Combine::NewBody => Parting::Whole,
         };
         self
@@ -226,7 +216,7 @@ pub(crate) fn translate(ctx: &Ctx<'_>, node: &Node, seat: Option<&ForeignSeat>) 
         FeatureKind::Trim(f) => surface::trim(ctx, f)?,
         FeatureKind::SplitFace(f) => surface::split_face(ctx, id, f)?,
         FeatureKind::SplitBody(f) => surface::split_body(ctx, id, f)?,
-        FeatureKind::Mirror(f) => copies::mirror(ctx, f)?,
+        FeatureKind::Mirror(f) => copies::mirror(ctx, id, f)?,
         FeatureKind::LinearArray(f) => copies::linear_array(ctx, id, f)?,
         FeatureKind::CircularArray(f) => copies::circular_array(ctx, id, f, seat)?,
         FeatureKind::BodyBoolean(f) => copies::body_boolean(ctx, f)?,

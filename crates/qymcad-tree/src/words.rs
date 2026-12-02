@@ -218,9 +218,10 @@ impl Worded {
 /// the body of its part.
 fn prism_words(n: &Numbers<'_>, prism: &qymcad_doc::PrismFeature) -> Worded {
     let height = match &prism.extent {
-        Extent::Length { value } | Extent::Symmetric { value } | Extent::TwoSides { first: value, .. } => {
-            n.size(FeatureField::Distance, value)
-        }
+        Extent::Length { value }
+        | Extent::Symmetric { value }
+        | Extent::TwoSides { first: value, .. }
+        | Extent::AlongFace { depth: value, .. } => n.size(FeatureField::Distance, value),
         Extent::ThroughAll { .. } | Extent::ThroughAllBothSides | Extent::ToFace { .. } | Extent::ToPlane { .. } => {
             Arg::Text(String::from("..."))
         }

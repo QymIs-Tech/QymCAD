@@ -2,8 +2,8 @@
 //! boolean, one solid taken, a mesh made solid, a mesh recognised, an imported solid raised from its bytes.
 
 use qymcad_kernel_port::{
-    BooleanAsk, FeatureCopy, FeaturePatternAsk, ImportAsk, InputBody, Joining, MeshAsk, MirrorAsk, MoveAsk, MovedNames,
-    Named, PatternAsk, RecogniseAsk, RefusalReason, RoleSources, SplitAsk, TakeSolidAsk,
+    BooleanAsk, FeatureCopy, FeaturePatternAsk, ImportAsk, InputBody, Joining, MeshAsk, MirrorAsk, MirrorKeeps,
+    MirrorOf, MoveAsk, MovedNames, Named, PatternAsk, RecogniseAsk, RefusalReason, RoleSources, SplitAsk, TakeSolidAsk,
 };
 
 use qymcad_math::tol;
@@ -101,15 +101,25 @@ fn change_lost(ocx: &OpCx<'_>, sides: Sides<'_>) -> Result<bool, Refused> {
 /// The changes laid on the source copy by copy, each copy named as its instance; features that changed nothing leave
 /// the body as it stands.
 fn laid_copies(ocx: &OpCx<'_>, copies: &[qymcad_math::Placement], changes: &[Met]) -> Result<Shape, Refused> {
-    let source = ocx.source()?;
-    let mut body: Option<Shape> = None;
+    let mut placed = Vec::new();
     for (k, by) in copies.iter().enumerate().skip(1) {
         let copy = u32::try_from(k).map_err(|_| Refused::fault("feature-pattern/copy", "a copy past u32"))?;
         for change in changes {
-            let placed = bridge::moved(ocx.cx, &change.shape, *by, MovedLabels::Instance(copy))?;
-            let base = body.as_ref().unwrap_or(source);
-            body = Some(bridge::boolean(ocx.cx, Combined { base, tool: &placed, joining: change.joining })?);
+            let shape = bridge::moved(ocx.cx, &change.shape, *by, MovedLabels::Instance(copy))?;
+            placed.push(Met { shape, joining: change.joining });
         }
+    }
+    laid_in_turn(ocx, &placed)
+}
+
+/// THE CHANGES PLACED, LAID ON THE SOURCE IN TURN: each addition united, each removal cut, in the order given; none
+/// leaves the source as it stands.
+fn laid_in_turn(ocx: &OpCx<'_>, placed: &[Met]) -> Result<Shape, Refused> {
+    let source = ocx.source()?;
+    let mut body: Option<Shape> = None;
+    for change in placed {
+        let base = body.as_ref().unwrap_or(source);
+        body = Some(bridge::boolean(ocx.cx, Combined { base, tool: &change.shape, joining: change.joining })?);
     }
     match body {
         Some(body) => Ok(body),
@@ -140,10 +150,31 @@ struct Met {
 pub(super) fn mirror(ocx: &mut OpCx<'_>, ask: &MirrorAsk) -> Result<Made, Refused> {
     let image = match &ocx.roles.sources {
         RoleSources::Image { names } => *names,
-        RoleSources::NodeOnly | RoleSources::Profile { .. } | RoleSources::Blend { .. } => ask.keeps.image_names(),
+        RoleSources::NodeOnly | RoleSources::Profile { .. } | RoleSources::Blend { .. } => ask.of.image_names(),
     };
-    let mirrored = Mirrored { plane: ask.plane, keeps: ask.keeps, image };
-    Ok(Made::plain(bridge::mirror(ocx.cx, ocx.source()?, mirrored)?))
+    match &ask.of {
+        MirrorOf::Body { keeps } => {
+            let mirrored = Mirrored { plane: ask.plane, keeps: *keeps, image };
+            Ok(Made::plain(bridge::mirror(ocx.cx, ocx.source()?, mirrored)?))
+        }
+        MirrorOf::Features { features } => {
+            let mut changes: Vec<Met> = Vec::new();
+            for feature in features {
+                changes.extend(feature_changes(ocx, feature)?);
+            }
+            let mirrored = Mirrored { plane: ask.plane, keeps: MirrorKeeps::Image, image };
+            Ok(Made::plain(laid_images(ocx, mirrored, &changes)?))
+        }
+    }
+}
+
+/// The changes of features reflected as `mirrored` says, each image alone, and laid on the source in turn.
+fn laid_images(ocx: &OpCx<'_>, mirrored: Mirrored, changes: &[Met]) -> Result<Shape, Refused> {
+    let mut placed = Vec::new();
+    for change in changes {
+        placed.push(Met { shape: bridge::mirror(ocx.cx, &change.shape, mirrored)?, joining: change.joining });
+    }
+    laid_in_turn(ocx, &placed)
 }
 
 /// The body moved: its faces named as they were, or - a copy standing beside the body it copies - named as the first

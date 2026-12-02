@@ -350,8 +350,12 @@ pub(crate) struct FeatureBodies {
     pub(crate) after: BodyKey,
 }
 
-/// The features a node repeats: those of a linear or circular pattern of features, none for every other node.
+/// The features a node repeats: those of a linear or circular pattern of features or of a mirror of features, none for
+/// every other node.
 pub(crate) fn repeated(kind: &FeatureKind) -> &[Id<Node>] {
+    if let FeatureKind::Mirror(mirror) = kind {
+        return &mirror.features;
+    }
     if let FeatureKind::LinearArray(array) = kind {
         return &array.features;
     }

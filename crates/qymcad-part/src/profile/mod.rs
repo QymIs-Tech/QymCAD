@@ -6,6 +6,7 @@ mod datum;
 mod extrude;
 mod frame;
 mod loft;
+mod path;
 mod primitive;
 mod regions;
 mod revolve;

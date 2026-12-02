@@ -88,8 +88,16 @@ impl Run<'_> {
             self.open_row(AnyId::Component(part))?;
         }
         self.use_tool(&downstream)?;
-        // A sketch laid downstream is open after it: it is finished before the node is reopened.
+        // A sketch laid downstream is open after it: a line is drawn in it - a new sketch left empty is taken back as
+        // no sketch asked for - and it is finished before the node is reopened.
         if self.driver.view()?.sketch.is_some() {
+            let line = self.driver.tool("sketch", qymcad_tool::code!("line"))?;
+            let ends = vec![
+                qymcad_tool::Aim::Sheet(qymcad_math::Point2 { x: 1.0, y: 1.0 }),
+                qymcad_tool::Aim::Sheet(qymcad_math::Point2 { x: 4.0, y: 2.0 }),
+            ];
+            let drawn = self.driver.use_tool(&ToolUse::drawn(line, ends));
+            self.watched("a line drawn in the sketch laid downstream", StepKind::Edit, drawn)?;
             let finished = self.driver.finish_open();
             self.watched("the sketch finished", StepKind::Edit, finished)?;
         }

@@ -548,3 +548,82 @@ fn a_sketch_beside_the_part_with_its_reference_removed_turns_the_extrusion_red_a
         "the reference removed the extrusion stands {removed:?}; after a box of the part {after:?}, holding {refs:?}"
     );
 }
+
+/// How an extrusion of the column meets the ball of another part, and where it is wanted to reach along Z.
+struct ToBall {
+    extent: fn(&qymcad_doc::FaceRef) -> Extent,
+    what: &'static str,
+    reach: Along,
+    moved: Along,
+}
+
+/// What a column of `part` reaches along Z against `z`, the words of a miss added to `failures`.
+fn reaches(bench: &Bench, part: qymcad_doc::Id<qymcad_doc::ComponentRec>, z: Along, failures: &mut Vec<String>) {
+    match reach_z(bench, part) {
+        Some(span) if (span.min.z - z.from).abs() < 0.05 && (span.max.z - z.to).abs() < 0.05 => {}
+        other => failures.push(format!("stands {other:?}, {z:?} wanted")),
+    }
+}
+
+/// A CURVED FACE OF ANOTHER PART IS RUN UP TO OR FOLLOWED AS ITSELF: a ball of radius 10 about (0, 0, 20) in one part;
+/// in another a circle of radius 3 on XY extruded up to the ball's round runs from z 0 to where the round stands over
+/// the circle's rim, 20 - sqrt(100 - 9) = 10.461; along the round 2 deep it keeps the layer under the ball's bottom,
+/// from 10 at the middle to 20 - sqrt(64 - 9) = 12.584 at the rim. The ball's part moved 5 up, both follow it. Reported
+/// behaviour: a curved face of another part was refused as not flat; only its plane could be reached.
+#[test]
+fn a_curved_face_of_another_part_is_run_up_to_or_followed_as_itself() {
+    let rows = [
+        ToBall {
+            extent: |round| Extent::ToFace {
+                body: round.body,
+                face: round.face.clone(),
+                side: None,
+                crossing: qymcad_doc::Crossing::First,
+            },
+            what: "up to the round",
+            reach: Along { from: 0.0, to: 20.0 - 91.0_f64.sqrt() },
+            moved: Along { from: 0.0, to: 25.0 - 91.0_f64.sqrt() },
+        },
+        ToBall {
+            extent: |round| Extent::AlongFace {
+                body: round.body,
+                face: round.face.clone(),
+                depth: Value::literal(2.0),
+            },
+            what: "along the round",
+            reach: Along { from: 10.0, to: 20.0 - 55.0_f64.sqrt() },
+            moved: Along { from: 15.0, to: 25.0 - 55.0_f64.sqrt() },
+        },
+    ];
+    let mut failures = Vec::new();
+    for row in rows {
+        let mut bench = Bench::new("upstream-curved-face-of-another-part");
+        let source = bench.part();
+        let ball = bench.feature(qymcad_doc::FeatureKind::Primitive(qymcad_doc::PrimitiveFeature {
+            shape: qymcad_doc::PrimitiveShape::Sphere { radius: Value::literal(10.0) },
+            placement: Placement::shift(Vec3 { x: 0.0, y: 0.0, z: 20.0 }),
+            combine: Combine::NewBody,
+        }));
+        bench.settle();
+        let name = bench.body(ball).built.faces().first().map(|f| f.name).expect("the round of the ball");
+        let round = bench.face_ref(ball, name);
+        let column = bench.new_part(Placement::IDENTITY);
+        bench.enter(column);
+        let sketch = bench.sketch();
+        bench.circle(sketch, Circle { centre: Point2::ORIGIN, radius: 3.0 });
+        let node = bench.prism(sketch, (row.extent)(&round), Combine::Add(Target::PartBody));
+        bench.settle();
+        let mut missed = Vec::new();
+        reaches(&bench, column, row.reach, &mut missed);
+        if bench.state(node) != Some(NodeOutcome::Built) {
+            missed.push(format!("stands {:?}", bench.state(node)));
+        }
+        bench.in_root();
+        let place = PlaceComponent { component: source, placement: Placement::shift(Vec3 { x: 0.0, y: 0.0, z: 5.0 }) };
+        let _moved = bench.run(&OpRequest::Assembly(AssemblyOp::Place(place)));
+        bench.settle();
+        reaches(&bench, column, row.moved, &mut missed);
+        failures.extend(missed.into_iter().map(|miss| format!("{}: {miss}", row.what)));
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

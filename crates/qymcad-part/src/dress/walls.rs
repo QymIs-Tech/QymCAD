@@ -280,7 +280,7 @@ fn thicken_node(inputs: &OneFaceInputs) -> FeatureKind {
     })
 }
 
-/// What a plate grown on a face of `source` is welded onto, so a part stays one body: a face of a solid grows into
+/// What a plate grown on a face of `source` is welded onto, so the plate joins the body it grows from: a face of a solid grows into
 /// that solid; a face of a sheet grows into the solid body of the part worked in (a sheet copied off a part returns
 /// into it), and stands alone when the part has no solid but the sheet. A body not built yet is taken as a solid, the
 /// body a face is most often picked on.

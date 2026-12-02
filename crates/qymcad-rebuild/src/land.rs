@@ -14,7 +14,7 @@ use qymcad_kernel_port::{FaceRole, KernelSession, LandingNote, NameSource, Never
 use qymcad_math::{Affine3, Angle, Rgb};
 use qymcad_mesh::{Built, FaceTriangles};
 
-use crate::build::{HeldAfter, LandedBody, NodeBuilt, described};
+use crate::build::{LandedBody, NodeBuilt, described};
 use crate::derived::LighterMemo;
 use crate::pass::Pass;
 use crate::{
@@ -146,11 +146,9 @@ impl Pass<'_> {
                 return;
             }
             Err(refusal) => {
-                match built.held {
-                    HeldAfter::AsBefore if loss == Loss::Kept => self.refuse(id, Refused { refusal, found }, kernel),
-                    HeldAfter::AsBefore => self.fail_kept(id, refusal, found, loss),
-                    HeldAfter::Nothing => self.fail_kept(id, refusal, found, Loss::Lost),
-                    HeldAfter::Source(body) => self.pass_through(id, *body, Refused { refusal, found }, kernel),
+                match loss {
+                    Loss::Kept => self.refuse(id, Refused { refusal, found }, kernel),
+                    Loss::Lost => self.fail_kept(id, refusal, found, loss),
                 }
                 return;
             }

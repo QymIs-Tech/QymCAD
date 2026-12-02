@@ -232,11 +232,13 @@ fn body_in_assembly(edit: &mut Edit<'_>, ids: &Ids) {
     node(edit, ids.root, kind);
 }
 
+/// A revolve of regions of two sketches: its axis is read in one sketch, so its regions lie in that one. An extrusion
+/// of the same regions is no fault - they may lie in one plane.
 fn profiles_of_many_sketches(edit: &mut Edit<'_>, ids: &Ids) {
-    let kind = FeatureKind::Prism(PrismFeature {
-        faces: Vec::new(),
+    let kind = FeatureKind::Revolve(RevolveFeature {
         profiles: vec![ids.sketch.contour, ids.second.contour],
-        extent: Extent::Length { value: lit(4.0) },
+        axis: RevolveAxis::Sketch(Axis2::Y),
+        turn: Turn { angle: lit(360.0), way: Way::OneWay },
         combine: Combine::Add(Target::PartBody),
     });
     node(edit, ids.part_a, kind);

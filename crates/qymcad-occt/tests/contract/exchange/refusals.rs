@@ -353,7 +353,7 @@ fn rows() -> Vec<Row> {
             set_up: |_| {
                 let sections = vec![PlacedWire { plane: Frame3::WORLD, wire: small_square() }];
                 let result = LoftResult::Solid { combine: Combine::NewBody };
-                Ask::new_body(OUT, Work::Loft(LoftAsk { sections, walls: LoftWalls::Smooth, result }))
+                Ask::new_body(OUT, Work::Loft(LoftAsk { sections, walls: LoftWalls::Smooth, result, path: None }))
             },
             said: &["kernel-loft-needs-two-sections"],
         },

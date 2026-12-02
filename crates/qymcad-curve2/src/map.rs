@@ -3,7 +3,7 @@
 //! [`Map2`] keeps lengths by construction: its fields are private and every constructor makes its linear part a
 //! rotation or a reflection, so a curve through it stays the same kind and the same size.
 
-use qymcad_math::{Angle, Handedness, Point2, Vec2, tol};
+use qymcad_math::{Angle, Frame3, Handedness, Point2, Vec2, tol};
 
 use crate::{Arc2, BSpline, Curve, EllipseArc2, Segment2};
 
@@ -14,6 +14,15 @@ pub struct Map2 {
     x: Vec2,
     handedness: Handedness,
     shift: Vec2,
+}
+
+/// Two frames of one plane a [`Map2::between`] maps from and to.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Frames {
+    /// The frame whose 2D coordinates are mapped.
+    pub from: Frame3,
+    /// The frame they are mapped into.
+    pub to: Frame3,
 }
 
 impl Map2 {
@@ -43,6 +52,20 @@ impl Map2 {
         let x = Vec2 { x: 2.0 * u.x * u.x - 1.0, y: 2.0 * u.x * u.y };
         let flipped = Map2 { x, handedness: Handedness::Mirrored, shift: Vec2::ZERO };
         Some(Map2 { shift: line.from.to_vec() - flipped.vector(line.from.to_vec()), ..flipped })
+    }
+
+    /// THE MAP OF THE PLANE OF `from` ONTO THE PLANE OF `to`, the two one plane in space: a point in the 2D coordinates
+    /// of `from` goes to the 2D coordinates of `to` that name the same point, turned over where their normals face
+    /// apart. What lays the regions of one sketch on the frame of another lying in its plane. `None` where the X of
+    /// `from` stands across the plane of `to`: the two are no one plane.
+    #[must_use]
+    pub fn between(frames: Frames) -> Option<Map2> {
+        let Frames { from, to } = frames;
+        let along = |v: qymcad_math::Vec3| Vec2 { x: v.dot(to.x.get()), y: v.dot(to.y.get()) };
+        let x = along(from.x.get()).unit()?.get();
+        let handedness =
+            if from.normal().get().dot(to.normal().get()) >= 0.0 { Handedness::Kept } else { Handedness::Mirrored };
+        Some(Map2 { x, handedness, shift: to.project(from.origin).to_vec() })
     }
 
     /// The image of the second axis: `x` turned a quarter turn, the way the handedness says.

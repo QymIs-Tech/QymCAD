@@ -112,7 +112,7 @@ pub enum Combine {
 /// The body a boolean of a node works on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Target {
-    /// The one body of the part, as the nodes above leave it.
+    /// The body of the part, as the nodes above leave it - one solid or several standing apart.
     PartBody,
     /// One piece of a part parted by a cut or a split: such a part holds several bodies, and the node names which.
     Piece(BodyRef),

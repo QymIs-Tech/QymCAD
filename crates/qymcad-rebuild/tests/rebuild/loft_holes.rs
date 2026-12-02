@@ -36,7 +36,7 @@ fn a_loft_of_rings_is_a_tube() {
     let high = bench.sketch_on(SketchSeat::Datum(plane_made(&made).expect("a plane")));
     let top = ring(&mut bench, high);
     let sections = vec![LoftSection::Contour(foot), LoftSection::Contour(top)];
-    let spec = LoftFeature::of_sections(sections, LoftWalls::Ruled, LoftResult::Solid(Combine::NewBody));
+    let spec = LoftFeature::of_sections(sections, LoftWalls::Ruled, LoftResult::Solid(Combine::NewBody), None);
     let loft = bench.feature(FeatureKind::Loft(spec));
     bench.settle();
     assert_eq!(bench.state(loft), Some(NodeOutcome::Built), "GUARD: the loft of the rings builds");

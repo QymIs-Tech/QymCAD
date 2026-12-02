@@ -272,8 +272,10 @@ pub(crate) struct QymLoftAsk {
     pub(crate) walls: Code<QymLoftWalls>,
     /// What it makes.
     pub(crate) result: Code<QymLoftResult>,
+    /// The path it runs along; null through the sections alone.
+    pub(crate) path: *const QymSweepPath,
 }
-layout!(QymLoftAsk, size 24, align 8, sections @ 0, walls @ 16, result @ 20);
+layout!(QymLoftAsk, size 32, align 8, sections @ 0, walls @ 16, result @ 20, path @ 24);
 
 /// The size of a block.
 #[repr(C)]

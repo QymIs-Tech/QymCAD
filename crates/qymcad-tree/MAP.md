@@ -101,6 +101,7 @@ What a row of the tree says: its glyph, its words, red or yellow with the rebuil
 - `impl RowLook`
   - `fn plain(glyph: Glyph, words: DisplayName) -> RowLook`
 - `pub fn look(input: &TreeInput<'_>, row: &TreeRow) -> RowLook` - WHAT ROW `row` OF THE TREE SAYS.
+- `fn scattered_mark(input: &TreeInput<'_>, part: Id<ComponentRec>) -> Option<Mark>` - The yellow mark of a part whose bodies stand apart ([`crate::Facts::scattered`]): on its row, and on the rows of its bodies inside it, where it has no row of its own.
 - `fn component_look(doc: DocView<'_>, component: Id<ComponentRec>) -> RowLook` - A component: an assembly, a part, or a clone of another part saying so.
 - `fn node_look(input: &TreeInput<'_>, node: &Node, group: Group) -> RowLook` - A node of the timeline: a sketch, a datum, a pattern of components or an operation.
 - `pub(crate) fn record_words(doc: DocView<'_>, node: &Node) -> DisplayName` - The words of the row of a datum or of a pattern of components, for a card that names one.
@@ -149,6 +150,8 @@ Which rows the tree of a context holds, group by group, in the order they are dr
 - `impl Facts`
   - `pub fn is_piece(&self, body: BodyRef) -> bool` - Whether `body` is a piece: one of the standing bodies of its part, and not the only one, so it can leave the part and become a part of its own, as the released `may_be_made_a_part` read it.
   - `pub fn of(derived: &Derived) -> Facts` - The facts of `derived`: its bodies that stand (not consumed, not a sheet), and its nodes refused or built with a note.
+  - `pub fn bodies_of(&self, part: Id<ComponentRec>) -> usize` - How many bodies the part `part` shows.
+- `fn scattered_parts(derived: &Derived) -> BTreeSet<Id<ComponentRec>>` - THE PARTS WHOSE BODIES STAND APART: the standing solid bodies of each part, joined where their boxes meet; a part whose bodies make more than one such group holds bodies apart.
 - `pub(crate) fn mark_of(state: &qymcad_rebuild::NodeDerived) -> Option<Mark>` - The mark of a node by its last rebuild: red with the refusal, yellow with the first note of a node built.
 - `pub struct TreeInput` - WHAT THE TREE IS DRAWN FROM: a revision of the document, its numbers, what the rebuild says of it, and the context the person works in.
 - `pub fn rows(input: &TreeInput<'_>) -> Vec<TreeRow>` - THE ROWS OF THE TREE of the context, top to bottom: in a part its bodies, then (in a part and in an assembly) its sketches, its datums and its operations, each group in the order of building, and the components of the context with a pattern of components right under its source and its copies under it.

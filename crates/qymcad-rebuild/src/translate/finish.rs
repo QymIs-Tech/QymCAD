@@ -475,7 +475,7 @@ pub(super) fn shell(ctx: &Ctx<'_>, node: Id<Node>, f: &ShellFeature) -> Result<A
     };
     let thickness = ctx.length(node, FeatureField::Thickness)?;
     let work = Work::Shell(ShellAsk { reach: reach_of(f.reach), thickness, side, open: open.names.clone() });
-    Ok(Asked::on(Some(ctx.held(body)?), work).found(carried(&open)).one_piece())
+    Ok(Asked::on(Some(ctx.held(body)?), work).found(carried(&open)))
 }
 
 /// A draft: the faces tilted about their line with the neutral face, drawn along its normal or against it.

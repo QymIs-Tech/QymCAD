@@ -10,7 +10,7 @@ use qymcad_doc::{
 };
 use qymcad_kernel_port::{
     BooleanAsk, FeatureCopy, FeaturePatternAsk, ImageNames, ImportAsk, Joining, MeshAsk, MirrorAsk, MirrorKeeps,
-    MoveAsk, PatternAsk, RecogniseAsk, RoleSources, Work,
+    MirrorOf, MoveAsk, PatternAsk, RecogniseAsk, RoleSources, Work,
 };
 use qymcad_math::{Angle, AxisLine, Length, Placement, Plane, Point3, Rotation3, Unit3, Vec3, XyzTurns};
 use qymcad_value::Limits;
@@ -27,16 +27,21 @@ use crate::{BodyKey, Found, RebuildRefusal};
 /// array and above the rounding of 360 typed as a formula.
 const WHOLE_TURN: f64 = 1e-3;
 
-/// A body reflected in a plane, alone or united with its source.
-pub(super) fn mirror(ctx: &Ctx<'_>, f: &MirrorFeature) -> Result<Asked, Refusal> {
+/// A body reflected in a plane, alone or united with its source; or the changes of features reflected onto it.
+pub(super) fn mirror(ctx: &Ctx<'_>, node: Id<Node>, f: &MirrorFeature) -> Result<Asked, Refusal> {
     let body = BodyKey::from(f.source);
     let read = feature_plane(ctx, &f.plane, || Ok(body))?;
     let keeps = match f.keeps {
         DocKeeps::Image => MirrorKeeps::Image,
         DocKeeps::Both => MirrorKeeps::Both,
     };
-    let names = keeps.image_names();
-    let work = Work::Mirror(MirrorAsk { plane: read.plane, keeps });
+    let of = if f.features.is_empty() {
+        MirrorOf::Body { keeps }
+    } else {
+        MirrorOf::Features { features: feature_copies(ctx, node, &f.features)? }
+    };
+    let names = of.image_names();
+    let work = Work::Mirror(MirrorAsk { plane: read.plane, of });
     Ok(Asked::on(Some(ctx.held(body)?), work).named(RoleSources::Image { names }).found(read.found))
 }
 
@@ -129,6 +134,12 @@ fn pattern_work(ctx: &Ctx<'_>, node: Id<Node>, features: &[Id<Node>], copies: Ve
     if features.is_empty() {
         return Ok(Work::Pattern(PatternAsk { copies }));
     }
+    Ok(Work::FeaturePattern(FeaturePatternAsk { features: feature_copies(ctx, node, features)?, copies }))
+}
+
+/// The features `node` repeats or reflects, each by the bodies before and after it, held: each of the node's part and
+/// one whose change can be repeated.
+fn feature_copies(ctx: &Ctx<'_>, node: Id<Node>, features: &[Id<Node>]) -> Result<Vec<FeatureCopy>, Refusal> {
     let part = ctx.view.node(node).map(|n| n.part);
     let mut read = Vec::new();
     for feature in features {
@@ -142,7 +153,7 @@ fn pattern_work(ctx: &Ctx<'_>, node: Id<Node>, features: &[Id<Node>], copies: Ve
         let before = between.before.map(|body| ctx.held(body)).transpose()?;
         read.push(FeatureCopy { before, after: ctx.held(between.after)? });
     }
-    Ok(Work::FeaturePattern(FeaturePatternAsk { features: read, copies }))
+    Ok(read)
 }
 
 /// Copies of a body filling an angle about an axis, the source counted. A whole turn shares the turn among the
@@ -233,7 +244,7 @@ fn other_body(ctx: &Ctx<'_>, node: Id<Node>, part: Id<qymcad_doc::ComponentRec>)
 pub(super) fn mirror_part(ctx: &Ctx<'_>, node: Id<Node>, f: &MirrorPartFeature) -> Result<Asked, Refusal> {
     let body = ctx.held(other_body(ctx, node, f.source)?)?;
     let plane = Plane { origin: Point3::ORIGIN, normal: f.normal };
-    Ok(Asked::on(Some(body), Work::Mirror(MirrorAsk { plane, keeps: MirrorKeeps::Image }))
+    Ok(Asked::on(Some(body), Work::Mirror(MirrorAsk { plane, of: MirrorOf::Body { keeps: MirrorKeeps::Image } }))
         .named(RoleSources::Image { names: ImageNames::Source }))
 }
 

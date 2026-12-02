@@ -6,11 +6,16 @@ use super::{
     XyzValues,
 };
 
-/// A body reflected in a plane.
+/// A body reflected in a plane, or - with features named - what those features did to it reflected onto it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MirrorFeature {
-    /// The body.
+    /// The body: reflected whole while [`Self::features`] is empty, else the body the images of the features are laid
+    /// on.
     pub source: BodyRef,
+    /// The features reflected - what each added to its body and took away from it - in place of the whole body; the
+    /// body then keeps itself whatever [`Self::keeps`] says.
+    #[serde(default)]
+    pub features: Vec<Id<Node>>,
     /// The plane, read at every rebuild.
     pub plane: FeaturePlane,
     /// What the node keeps.

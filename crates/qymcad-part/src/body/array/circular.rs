@@ -21,10 +21,8 @@ use super::super::{
     ARRAY_CIRCULAR, BUDGET, Built, Fixture, body_of, body_slot, body_value, command_spec, empty_click, id,
     start_with_body,
 };
-use super::{
-    Copied, CopiedSlots, OpNumber, body_of_features, copied, feature_hit, feature_rows, features_slot, pattern_field,
-    pieces,
-};
+use super::{OpNumber, pattern_field, pieces};
+use crate::body::copied::{Copied, CopiedSlots, body_of_features, copied, feature_hit, feature_rows, features_slot};
 use crate::common::{
     AxisRead, PartFault, SlotWords, axis_hit, body_axis, builtin, edited_kind, follows_unchanged, part_of, sketch_on,
     slot,

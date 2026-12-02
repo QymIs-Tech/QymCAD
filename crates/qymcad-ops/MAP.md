@@ -531,7 +531,7 @@ The requests about a body rather than a node: moved by the gizmo or a number typ
 - `fn new_place(view: DocView<'_>, stand: StandIn) -> Result<Placement, Refusal>` - The placement in the parent that stands a part where the part `from` stands in the world.
 - `pub(super) fn delete_body(edit: &mut Edit<'_>, body: BodyRef) -> Result<Applied, Refusal>` - Deletes a piece of a split: the split writes it among the pieces it leaves out ([`body_delete`]).
 - `pub(super) fn accept_found(edit: &mut Edit<'_>, accept: &AcceptNodeFound) -> Result<Applied, Refusal>` - Accepts the names a node's references were found by place under: each name it held is replaced by the one found.
-- `pub(super) fn set_look(edit: &mut Edit<'_>, look: &BodyLook) -> Result<Applied, Refusal>` - Writes the look of a body: a part is one body, so its name, colour and visibility are its part's.
+- `pub(super) fn set_look(edit: &mut Edit<'_>, look: &BodyLook) -> Result<Applied, Refusal>` - Writes the look of a body: its name, colour and visibility are its part's.
 
 ## `qymcad_ops::feature::copies`
 
@@ -834,7 +834,9 @@ The behaviour of the kinds that make a solid from a profile or from nothing: pri
   - `fn relation(&self, read: &Read<'_>) -> Option<Refusal>` - A tube not under its ring makes the torus pass through itself.
   - `fn combine(&self) -> Option<Combine>`
   - `fn intent(&self) -> Option<Intent>`
-- `fn one_sketch(read: &Read<'_>, profiles: &[Id<ContourRec>], faces: &[FaceRef]) -> Option<Refusal>` - A profile takes one region at least, and every region of one sketch; faces of bodies alone are a profile of their own.
+- `fn some_profile(read: &Read<'_>, profiles: &[Id<ContourRec>], faces: &[FaceRef]) -> Option<Refusal>` - A profile takes one region at least; faces of bodies alone are a profile of their own.
+- `fn one_sketch(read: &Read<'_>, profiles: &[Id<ContourRec>], faces: &[FaceRef]) -> Option<Refusal>` - The profile of a revolve: one region at least ([`some_profile`]), every region of one sketch - the axis it turns about is read in that sketch.
+- `pub(crate) fn of_many_sketches(view: DocView<'_>, profiles: &[Id<ContourRec>]) -> bool` - WHETHER `profiles` LIE IN MORE THAN ONE SKETCH: what a revolve refuses, its axis read in its one sketch.
 - `enum AxisAgainstPlane` - How the axis of a revolve stands to the plane of its sketch, as far as the document says.
 - `fn axis_against_plane(read: &Read<'_>, revolve: &RevolveFeature) -> AxisAgainstPlane` - How the axis of `revolve` stands to its sketch plane.
 - `fn judged_axis(read: &Read<'_>, revolve: &RevolveFeature, axis: Id<AxisRec>) -> Option<AxisAgainstPlane>` - The verdict on a datum axis, `None` where the document does not hold the directions.
@@ -3033,7 +3035,7 @@ The changes of the timeline as a list ([`TimelineOp`]): the rollback bar, the on
   - `fn apply(&self, edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>) -> Result<Applied, Refusal>`
 - `pub(crate) fn apply_timeline(op: &TimelineOp, edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>) -> Result<Applied, Refusal>` - Writes a change of the timeline.
 - `fn rename_datum(edit: &mut Edit<'_>, node: Id<Node>, name: &Name)` - THE RECORD OF A DATUM NODE takes the node's new name: the row and the card of a datum show the record's name, and the node and its record never go by two names.
-- `fn fill_refusal(view: DocView<'_>, fill: &SetFill) -> Option<Refusal>` - Why the profiles of a fill are refused: the node takes no regions, none is given, a contour is gone, or they lie in more than one sketch.
+- `fn fill_refusal(view: DocView<'_>, fill: &SetFill) -> Option<Refusal>` - Why the profiles of a fill are refused: the node takes no regions, none is given, a contour is gone, or the regions of a revolve lie in more than one sketch (the axis it turns about is read in its sketch).
 - `fn with_profiles(kind: &FeatureKind, profiles: &[Id<ContourRec>]) -> Option<FeatureKind>` - The kind with its regions replaced, for the kinds that take regions.
 - `fn absent(view: DocView<'_>, node: Id<Node>) -> Option<Refusal>` - `None` when the node exists, else the refusal that it is gone.
 

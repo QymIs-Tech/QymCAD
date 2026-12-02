@@ -740,3 +740,50 @@ fn a_chamfer_turned_on_an_edge_lays_its_first_leg_on_the_other_face() {
     let twice = turned_bevels(TurnCase::TurnedTwice);
     assert!(twice.as_ref().is_err_and(|said| said.contains("rebuild-edge-turned-twice")), "turned twice: {twice:?}");
 }
+
+/// A POCKET IS MIRRORED AS A FEATURE AND A SKETCH IS NOT: the block 60 x 20 x 10 about the origin with a pocket 4 x 4
+/// cut 2 deep 10 along X from the middle of its top; a mirror of the pocket in the plane YZ cuts its image 10 the other
+/// way, the block kept with both, 12000 - 2 x 32 = 11936 mm^3; a mirror of the sketch of the pocket, which makes no
+/// body, is refused in words, red. Reported behaviour: the mirror reflected the whole body only.
+#[test]
+fn a_pocket_is_mirrored_as_a_feature_and_a_sketch_is_not() {
+    let mut bench = Bench::new("mirror-of-a-pocket");
+    let block = bench.block(Vec3 { x: 60.0, y: 20.0, z: 10.0 });
+    let top = bench.face_towards(block, UP);
+    let face = bench.face_ref(block, top);
+    let sketch = bench.sketch_on(SketchSeat::Face(face));
+    bench.rect(
+        sketch,
+        crate::bench::Rect { centre: Point2 { x: 10.0, y: 0.0 }, half: qymcad_math::Vec2 { x: 2.0, y: 2.0 } },
+    );
+    let pocket = bench.prism(sketch, Extent::Length { value: Value::literal(-2.0) }, Combine::Cut(Target::PartBody));
+    bench.settle();
+    let mirror = |of: Id<Node>, source: Id<Node>| {
+        FeatureKind::Mirror(qymcad_doc::MirrorFeature {
+            source: Bench::body_ref(source),
+            features: vec![of],
+            plane: qymcad_doc::FeaturePlane::World(BasePlane::Yz),
+            keeps: qymcad_doc::MirrorKeeps::Both,
+        })
+    };
+    let mirrored = bench.feature(mirror(pocket, pocket));
+    bench.settle();
+    let left = bench.exact_volume(qymcad_rebuild::BodyKey::own(mirrored));
+    let sketch_node = bench
+        .doc(|view| {
+            view.timeline().in_order().filter(|n| matches!(n.kind, FeatureKind::Sketch(_))).map(|n| n.id).last()
+        })
+        .expect("the sketch of the pocket");
+    let of_sketch = bench.feature(mirror(sketch_node, mirrored));
+    bench.settle();
+    let state = bench.state(of_sketch);
+    let refused = if let Some(NodeOutcome::Failed { refusal, .. }) = &state {
+        format!("{refusal:?}")
+    } else {
+        format!("not refused: {state:?}")
+    };
+    assert!(
+        (left - 11936.0).abs() < 1e-3 && refused.contains("rebuild-not-repeatable"),
+        "mirrored: {left} mm^3, wanted 11936; of the sketch: {refused}"
+    );
+}

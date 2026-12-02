@@ -28,6 +28,11 @@ In the bar above:
 - **To a length** — one way; **Symmetric** — equally both ways from the sketch; **Two sides** — a length of its own
   each way, the second in the **Second side** field; for a cut through a body also **Through all** (the way the arrow
   points) and **Through all, both sides** (through the whole part on both sides of the sketch).
+- **Up to a face** — click a face (of this part, or of another part seen in context, flat or curved) or a plane: the
+  extrusion ends on it. **To the last crossing** stops where it leaves a curved face it runs through.
+- **Along a face** — click a face: the contour is cut into a layer that follows the face, as deep under it as the
+  **Length** says. A rectangle cut 2 deep on a ball takes a curved plate off its round; a negative length lays the
+  layer on the face instead.
 - The side is the sign of the length: a positive length goes along the normal of the sketch, a negative one the other
   way (type `-5`, or drag the arrow back past the sketch). A cut on a face of the body opens negative, into the body.
   **Flip** stands only for **Through all**, which has no length to carry a sign.
@@ -40,6 +45,9 @@ the right button on it -> **Make a part**.
 Pick three contours, and the timeline gets **one** row with three profiles. An edit opens all three at once, a delete
 removes the whole operation. A contour inside a contour becomes a hole; pick the inner one too, and it is extruded as an
 island inside the hole.
+
+Contours of several sketches go into one extrusion too, with a face of the body, when they all lie in one plane. A
+contour of a sketch off that plane is refused at the click, in words.
 
 ## If it did not work
 

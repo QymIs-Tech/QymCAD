@@ -9,7 +9,7 @@ use qymcad_curve2::{Curve, Segment2};
 use qymcad_kernel_port::{
     BodyKey, BooleanAsk, ChamferAsk, ChamferSize, Combine, EdgeChoice, FeatureCopy, FeaturePatternAsk, FilletAsk,
     FilletRadius, Hand, HelicalAsk, HelixKind, HelixPitch, HelixRun, HoleAsk, HoleDepth, HoleSite, HoleTool, Intent,
-    Joining, LoftAsk, LoftResult, LoftWalls, MirrorAsk, MirrorKeeps, MoveAsk, OpKind, PatternAsk, PlacedWire,
+    Joining, LoftAsk, LoftResult, LoftWalls, MirrorAsk, MirrorKeeps, MirrorOf, MoveAsk, OpKind, PatternAsk, PlacedWire,
     PrimitiveAsk, PrimitiveShape, PrismAsk, PrismReach, Profiles, Recess, RevolveAsk, RevolveTurn, SiteName, SweepAsk,
     SweepPath, ToolEnds, ToolSpan, Way, Work,
 };
@@ -129,7 +129,7 @@ fn profile_rows() -> Vec<Probe> {
                 let sections =
                     vec![PlacedWire { plane: low, wire: square(2.0 * v) }, PlacedWire { plane: high, wire: square(v) }];
                 let result = LoftResult::Solid { combine: Combine::Add };
-                let work = Work::Loft(LoftAsk { sections, walls: LoftWalls::Ruled, result });
+                let work = Work::Loft(LoftAsk { sections, walls: LoftWalls::Ruled, result, path: None });
                 let frustum = 7.0 / 3.0 * v * v * v;
                 Some(Plan::on(
                     work,
@@ -490,7 +490,7 @@ fn placing_rows() -> Vec<Probe> {
             sizes: Sizes::Ranged,
             plan: |_, f, size| {
                 let plane = Plane { origin: Point3 { x: f.span.min.x - size.length, ..f.span.min }, normal: Unit3::X };
-                let work = Work::Mirror(MirrorAsk { plane, keeps: MirrorKeeps::Image });
+                let work = Work::Mirror(MirrorAsk { plane, of: MirrorOf::Body { keeps: MirrorKeeps::Image } });
                 Some(Plan::on(work, Intent::Places, Expect::about(f.volume)))
             },
         },
@@ -500,7 +500,7 @@ fn placing_rows() -> Vec<Probe> {
             sizes: Sizes::Once,
             plan: |_, f, _| {
                 let plane = Plane { origin: f.span.max, normal: Unit3::X };
-                let work = Work::Mirror(MirrorAsk { plane, keeps: MirrorKeeps::Both });
+                let work = Work::Mirror(MirrorAsk { plane, of: MirrorOf::Body { keeps: MirrorKeeps::Both } });
                 Some(Plan::on(work, Intent::Places, Expect::about(2.0 * f.volume)))
             },
         },

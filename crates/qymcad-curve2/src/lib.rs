@@ -36,7 +36,7 @@ pub use bspline::{
 pub use bulge::Bulge;
 pub use contour::{Closure, Contour, ContourRefusal, Station, TaggedEdge, Winding};
 pub use corner::{ArmPair, ChamferCut, ChamferLegs, Half, Rounding, chamfer, rounding, rounding_within};
-pub use map::Map2;
+pub use map::{Frames, Map2};
 pub use meet::{ListedMeeting, MeetReach, Meeting, meetings_among};
 pub use nearest::At;
 pub use offset::{LineJoints, Offset, OffsetRefusal, OffsetSide};

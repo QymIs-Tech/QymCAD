@@ -10,6 +10,7 @@
 #include <GProp_GProps.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepOffsetAPI_MakePipe.hxx>
 #include <BRepOffsetAPI_MakePipeShell.hxx>
@@ -420,34 +421,133 @@ gp_Pnt loop_centre(const TopoDS_Wire& wire) {
     return props.CentreOfMass();
 }
 
-/// THE CHAINS THE HOLES OF A SOLID LOFT RUN ALONG: each hole of the first section, then in each next section the hole
-/// whose centre stands nearest the hole before it, each hole of a section taken once. The sections hold as many holes
-/// each; an empty list for sections of no hole.
-std::vector<std::vector<const QymBuiltLoop*>> hole_chains(const std::vector<QymBuiltWire>& sections) {
-    std::vector<std::vector<const QymBuiltLoop*>> chains;
-    if (sections.empty()) return chains;
-    for (const QymBuiltLoop& hole : sections.front().holes) chains.push_back({&hole});
-    for (size_t at = 1; at < sections.size(); ++at) {
+/// A HOLE RUN THROUGH THE SECTIONS OF A SOLID LOFT: its loops in order, one a section, from the section `first`.
+struct HoleChain {
+    size_t first = 0;
+    std::vector<const QymBuiltLoop*> loops;
+};
+
+/// One hole of a section and one chain it may carry on, the distance between their centres.
+struct HolePair {
+    double far = 0.0;
+    size_t chain = 0;
+    size_t hole = 0;
+};
+
+/// THE CHAINS THE HOLES OF A SOLID LOFT RUN ALONG: each hole of the first section starts a chain; in each next section
+/// the holes and the chains of the section before are paired nearest centre first, each taken once - a hole left
+/// unpaired starts a chain of its own, a chain left unpaired ends. Sections of different counts of holes are lofted:
+/// a ring lofted onto a disc closes its hole on the way.
+std::vector<HoleChain> hole_chains(const std::vector<QymBuiltWire>& sections) {
+    std::vector<HoleChain> chains;
+    std::vector<size_t> open;
+    for (size_t at = 0; at < sections.size(); ++at) {
         const std::vector<QymBuiltLoop>& holes = sections[at].holes;
-        std::vector<gp_Pnt> centres;
-        for (const QymBuiltLoop& hole : holes) centres.push_back(loop_centre(hole.wire));
-        std::vector<bool> taken(holes.size(), false);
-        for (std::vector<const QymBuiltLoop*>& chain : chains) {
-            const gp_Pnt from = loop_centre(chain.back()->wire);
-            size_t best = SIZE_MAX;
-            double nearest = 0.0;
-            for (size_t k = 0; k < holes.size(); ++k) {
-                const double far = from.Distance(centres[k]);
-                if (taken[k] || (best != SIZE_MAX && far >= nearest)) continue;
-                best = k;
-                nearest = far;
-            }
-            taken[best] = true;
-            chain.push_back(&holes[best]);
+        std::vector<HolePair> pairs;
+        for (size_t c = 0; c < open.size(); ++c) {
+            const gp_Pnt from = loop_centre(chains[open[c]].loops.back()->wire);
+            for (size_t k = 0; k < holes.size(); ++k)
+                pairs.push_back(HolePair{from.Distance(loop_centre(holes[k].wire)), c, k});
         }
+        std::stable_sort(pairs.begin(), pairs.end(), [](const HolePair& a, const HolePair& b) { return a.far < b.far; });
+        std::vector<bool> chain_taken(open.size(), false);
+        std::vector<bool> hole_taken(holes.size(), false);
+        std::vector<size_t> next;
+        for (const HolePair& pair : pairs) {
+            if (chain_taken[pair.chain] || hole_taken[pair.hole]) continue;
+            chain_taken[pair.chain] = true;
+            hole_taken[pair.hole] = true;
+            chains[open[pair.chain]].loops.push_back(&holes[pair.hole]);
+            next.push_back(open[pair.chain]);
+        }
+        for (size_t k = 0; k < holes.size(); ++k) {
+            if (hole_taken[k]) continue;
+            chains.push_back(HoleChain{at, {&holes[k]}});
+            next.push_back(chains.size() - 1);
+        }
+        open = std::move(next);
     }
     return chains;
 }
+
+/// The point where a hole closes on the plane of a section beside it: the centre of its loop dropped onto that plane.
+TopoDS_Vertex closing_point(const QymBuiltLoop& loop, const gp_Ax3& plane) {
+    const gp_Pnt centre = loop_centre(loop.wire);
+    const gp_Vec normal(plane.Direction());
+    const double depth = gp_Vec(plane.Location(), centre).Dot(normal);
+    return BRepBuilderAPI_MakeVertex(centre.Translated(-depth * normal)).Vertex();
+}
+
+/// ONE RUN OF A LOFT THROUGH LOOPS IN ORDER: through the sections alone (`ThruSections`, smooth or ruled), or along a
+/// path (`MakePipeShell`, each loop where it stands on the path). Both are asked alike - a loop or a point added, the
+/// run built, the faces an edge of a loop generated - so the outer run and the runs of the holes are one code.
+class LoftRun {
+public:
+    /// A run along `spine` (null: through the sections alone), making `result`; its walls as `walls` say through the
+    /// sections alone - along a path the walls follow the path, smooth or ruled alike.
+    LoftRun(const TopoDS_Wire* spine, QymLoftResult result, QymLoftWalls walls)
+        : solid_(result == QymLoftResult::Solid) {
+        if (spine != nullptr) {
+            pipe_ = std::make_unique<BRepOffsetAPI_MakePipeShell>(*spine);
+        } else {
+            thru_ = std::make_unique<BRepOffsetAPI_ThruSections>(solid_, walls == QymLoftWalls::Ruled,
+                                                                 QYM_LOFT_PRECISION);
+        }
+    }
+    void add(const TopoDS_Wire& loop) {
+        if (pipe_) {
+            pipe_->Add(loop, false, false);
+        } else {
+            thru_->AddWire(loop);
+        }
+    }
+    void add(const TopoDS_Vertex& point) {
+        if (pipe_) {
+            pipe_->Add(point, false, false);
+        } else {
+            thru_->AddVertex(point);
+        }
+    }
+    /// Whether the run built: a solid closed where one was asked.
+    bool build() {
+        if (thru_) {
+            thru_->Build();
+            return thru_->IsDone() && !thru_->Shape().IsNull();
+        }
+        pipe_->Build();
+        if (!pipe_->IsDone() || pipe_->Shape().IsNull()) return false;
+        if (!solid_) return true;
+        if (!pipe_->MakeSolid() || qym_kind_of(pipe_->Shape()) != QymBodyKind::Solid) return false;
+        // a loop run the wrong way round along the path - a hole, run against its outline, or one that opens from a
+        // point - closes a solid turned inside out, which a cut would add rather than take away: it is turned the
+        // right way out; one that closes no volume is no run
+        GProp_GProps props;
+        BRepGProp::VolumeProperties(pipe_->Shape(), props);
+        if (props.Mass() < 0.0) turned_ = pipe_->Shape().Reversed();
+        return props.Mass() != 0.0;
+    }
+    TopoDS_Shape shape() const {
+        if (thru_) return thru_->Shape();
+        return turned_.IsNull() ? pipe_->Shape() : turned_;
+    }
+    TopoDS_Shape first() { return thru_ ? thru_->FirstShape() : pipe_->FirstShape(); }
+    TopoDS_Shape last() { return thru_ ? thru_->LastShape() : pipe_->LastShape(); }
+    /// The faces `edge` of a loop generated, appended to `into`.
+    void generated(const TopoDS_Edge& edge, QymShapeList& into) {
+        if (thru_) {
+            const TopoDS_Shape face = thru_->GeneratedFace(edge);
+            if (!face.IsNull()) into.Append(face);
+            return;
+        }
+        for (QymShapeList::Iterator it(pipe_->Generated(edge)); it.More(); it.Next()) into.Append(it.Value());
+    }
+
+private:
+    bool solid_;
+    std::unique_ptr<BRepOffsetAPI_ThruSections> thru_;
+    std::unique_ptr<BRepOffsetAPI_MakePipeShell> pipe_;
+    TopoDS_Shape turned_;
+};
 
 }  // namespace
 
@@ -468,14 +568,20 @@ extern "C" QymStatus qym_build_loft(const QymContext* cx, const QymLoftAsk* ask,
         if (ask->result != QymLoftResult::Solid && ask->result != QymLoftResult::Surface)
             return qym_fault("loft", "unknown result");
         const bool solid = ask->result == QymLoftResult::Solid;
-        BRepOffsetAPI_ThruSections gen(solid ? true : false,
-                                       ask->walls == QymLoftWalls::Ruled ? true : false,
-                                       QYM_LOFT_PRECISION);
+        // ALONG A PATH: the sections run along it, each where it stands, as a sweep through several profiles
+        TopoDS_Wire spine;
+        if (ask->path != nullptr) {
+            const QymStatus read = path_of(*cx, *ask->path, spine);
+            if (!qym_is_ok(read)) return read;
+        }
+        const TopoDS_Wire* along = ask->path != nullptr ? &spine : nullptr;
+        LoftRun gen(along, ask->result, ask->walls);
         // A face between sections is labelled after the edge of THE FIRST section that generated it (`GeneratedFace`):
         // it has no other source in the recipe, and a number in the walk would drift with any edit. A solid reads each
         // section whole, its holes too, by the one reader of a profile (`qym_wire_build`, as an extrusion reads a
         // region); a surface runs through the outer loops alone.
         std::vector<QymBuiltWire> read;
+        std::vector<gp_Ax3> planes;
         uint32_t at = 0;
         for (const QymPlacedWire& section : qym_items(ask->sections)) {
             ++at;
@@ -495,29 +601,40 @@ extern "C" QymStatus qym_build_loft(const QymContext* cx, const QymLoftAsk* ask,
             if (solid && !BRep_Tool::IsClosed(built.outer.wire))
                 return qym_refuse_with(QymReason::SectionNotClosed, facts, "loft/section",
                                        "the section does not close");
-            if (!read.empty() && built.holes.size() != read.front().holes.size())
-                return qym_refuse(QymReason::LoftHolesUnmatched, "loft/holes", "the sections hold different holes");
-            gen.AddWire(built.outer.wire);
+            gen.add(built.outer.wire);
             read.push_back(std::move(built));
+            planes.push_back(plane);
         }
-        gen.Build();
-        if (!gen.IsDone() || gen.Shape().IsNull())
+        if (!gen.build())
             return qym_refuse(QymReason::LoftNotBuilt, "loft/build", "no surface could be run through these sections");
-        // each hole of the sections lofted along its chain, as a solid of its own, and cut out of the outer loft
-        const std::vector<std::vector<const QymBuiltLoop*>> chains = hole_chains(read);
-        std::vector<std::unique_ptr<BRepOffsetAPI_ThruSections>> holes;
+        // each hole of the sections lofted along its chain, as a solid of its own, and cut out of the outer loft; a
+        // chain that starts after the first section or ends before the last closes to a point on the section beside it
+        const std::vector<HoleChain> chains = hole_chains(read);
+        std::vector<std::unique_ptr<LoftRun>> holes;
         QymShapeList tools;
-        for (const std::vector<const QymBuiltLoop*>& chain : chains) {
-            auto hole = std::make_unique<BRepOffsetAPI_ThruSections>(true, ask->walls == QymLoftWalls::Ruled,
-                                                                     QYM_LOFT_PRECISION);
-            for (const QymBuiltLoop* loop : chain) hole->AddWire(loop->wire);
-            hole->Build();
-            if (!hole->IsDone() || hole->Shape().IsNull())
+        // along a path a run cannot start from a point (measured: a disc onto a ring along an arc, the pipe of the
+        // hole not built): a hole that opens from a point runs the path backwards, its point last
+        const TopoDS_Wire backwards = along != nullptr ? reversed_wire(spine) : TopoDS_Wire();
+        for (const HoleChain& chain : chains) {
+            const size_t last = chain.first + chain.loops.size() - 1;
+            const bool opens = chain.first > 0;
+            const bool closes = last + 1 < planes.size();
+            const bool back = along != nullptr && opens && !closes;
+            auto hole = std::make_unique<LoftRun>(back ? &backwards : along, QymLoftResult::Solid, ask->walls);
+            if (back) {
+                for (auto it = chain.loops.rbegin(); it != chain.loops.rend(); ++it) hole->add((*it)->wire);
+                hole->add(closing_point(*chain.loops.front(), planes[chain.first - 1]));
+            } else {
+                if (opens) hole->add(closing_point(*chain.loops.front(), planes[chain.first - 1]));
+                for (const QymBuiltLoop* loop : chain.loops) hole->add(loop->wire);
+                if (closes) hole->add(closing_point(*chain.loops.back(), planes[last + 1]));
+            }
+            if (!hole->build())
                 return qym_refuse(QymReason::LoftNotBuilt, "loft/hole", "no surface could be run through the holes");
-            tools.Append(hole->Shape());
+            tools.Append(hole->shape());
             holes.push_back(std::move(hole));
         }
-        TopoDS_Shape res = gen.Shape();
+        TopoDS_Shape res = gen.shape();
         std::unique_ptr<BRepAlgoAPI_Cut> cut;
         if (!tools.IsEmpty()) {
             QymShapeList args;
@@ -546,12 +663,18 @@ extern "C" QymStatus qym_build_loft(const QymContext* cx, const QymLoftAsk* ask,
                 }
             };
             if (solid) {
-                bind(gen.FirstShape(), qym_role(QymFaceRole::CapStart, 0, 0));
-                bind(gen.LastShape(), qym_role(QymFaceRole::CapEnd, 0, 0));
+                bind(gen.first(), qym_role(QymFaceRole::CapStart, 0, 0));
+                bind(gen.last(), qym_role(QymFaceRole::CapEnd, 0, 0));
             }
-            for (const QymBuiltEdge& e : read.front().outer.edges) bind(gen.GeneratedFace(e.edge), e.label);
-            for (size_t k = 0; k < chains.size(); ++k)
-                for (const QymBuiltEdge& e : chains[k].front()->edges) bind(holes[k]->GeneratedFace(e.edge), e.label);
+            const auto bind_walls = [&](LoftRun& run, const QymBuiltLoop& loop) {
+                for (const QymBuiltEdge& e : loop.edges) {
+                    QymShapeList walls;
+                    run.generated(e.edge, walls);
+                    for (QymShapeList::Iterator it(walls); it.More(); it.Next()) bind(it.Value(), e.label);
+                }
+            };
+            bind_walls(gen, read.front().outer);
+            for (size_t k = 0; k < chains.size(); ++k) bind_walls(*holes[k], *chains[k].loops.front());
         });
         return qym_hand_out(std::move(made), out, "loft/result");
     });

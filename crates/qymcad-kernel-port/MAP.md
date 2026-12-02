@@ -200,7 +200,10 @@ The ask records of the operations that copy, place, split, combine or bring in w
 - `pub enum MirrorKeeps` - What a mirror keeps.
 - `impl MirrorKeeps`
   - `pub fn image_names(self) -> crate::ImageNames` - The names the image takes: those of its source where it replaces it, the second instance's where it stands beside it, so no face of the image wears the name of the face it reflects.
-- `pub struct MirrorAsk` - A mirror of the source body about a plane (a base plane, a datum or a face).
+- `pub struct MirrorAsk` - A mirror of the source body about a plane (a base plane, a datum or a face), of the whole body or of what features did to it.
+- `pub enum MirrorOf` - What a mirror reflects.
+- `impl MirrorOf`
+  - `pub fn image_names(&self) -> crate::ImageNames` - The names the image takes: as [`MirrorKeeps::image_names`] says for a body; the second instance's for the images of features, which stand beside the faces they reflect.
 - `pub struct MoveAsk` - A rigid move of the source body.
 - `pub enum MovedNames` - HOW THE FACES OF A MOVED BODY ARE NAMED: as they were - the body itself moved - or apart from the body it copies, which stands where it was beside it, so a reference to a face of either finds one face.
 - `pub struct BooleanAsk` - A boolean of the source body with a held tool body.

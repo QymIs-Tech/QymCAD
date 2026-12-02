@@ -7,7 +7,7 @@ use super::{
 
 use std::collections::BTreeSet;
 
-use crate::records::{ComponentKind, ContourRec, FeatureKind, Node, PrismFeature, RevolveFeature, SweepFeature};
+use crate::records::{ComponentKind, ContourRec, FeatureKind, Node, RevolveFeature};
 
 /// Runs the checks of the timeline.
 pub(super) fn check(view: DocView<'_>, census: &Census, faults: &mut Faults) {
@@ -68,13 +68,14 @@ fn body_in_assembly(view: DocView<'_>, node: &Node, faults: &mut Faults) {
     }
 }
 
-/// The contours of a profile all lie in one sketch.
+/// The contours of a revolve all lie in one sketch, the one its axis is read in; an extrusion and a sweep take regions
+/// of several sketches lying in one plane, which only the rebuild can judge.
 fn profiles(census: &Census, node: &Node, faults: &mut Faults) {
     let list: &[Id<ContourRec>] = match &node.kind {
-        FeatureKind::Prism(PrismFeature { profiles, .. })
-        | FeatureKind::Revolve(RevolveFeature { profiles, .. })
-        | FeatureKind::Sweep(SweepFeature { profiles, .. }) => profiles,
-        FeatureKind::Sketch(_)
+        FeatureKind::Revolve(RevolveFeature { profiles, .. }) => profiles,
+        FeatureKind::Prism(_)
+        | FeatureKind::Sweep(_)
+        | FeatureKind::Sketch(_)
         | FeatureKind::Plane(_)
         | FeatureKind::Point(_)
         | FeatureKind::Axis(_)

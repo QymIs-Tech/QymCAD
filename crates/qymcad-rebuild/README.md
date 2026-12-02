@@ -15,7 +15,9 @@ questions go through without waiting. The crate also owns the translators from r
 topology resolver and the anchors of connectors read on the bodies as built, a sketch on a face, an axis along an
 edge of another part and a sketch of another component a node builds from carried into their own part through its
 external reference (none held: refused red), the projection of body edges into a
-sketch, the flat faces of bodies laid as regions of the profile of an extrusion or a sweep, a pattern of features read
+sketch, the flat faces of bodies laid as regions of the profile of an extrusion or a sweep, with the contours of several
+sketches in one plane laid on the frame of the first (one off that plane refused), a face an extrusion runs up to or
+along carried from another part, a pattern or a mirror of features read
 by the bodies each feature stands between and refused for a feature making no body, the export set, the
 interference check, the freedoms and the state of the joints of an assembly, the first names
 of bodies, the cache section a saved file keeps of the derived data, and the meshes a file of an earlier schema shows

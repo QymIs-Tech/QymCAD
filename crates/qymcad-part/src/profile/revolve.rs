@@ -26,7 +26,7 @@ use super::frame::{
     BUDGET, Combines, Corners, Framed, Hooks, NOWHERE, Size, SlotWords, body, choice, command_spec, field, fixture,
     modes, slot,
 };
-use super::regions::{Asks, FaceRegions, Held, Regions};
+use super::regions::{Asks, FaceRegions, Held, Regions, Sketches};
 use crate::common::{
     AxisRead, PartFault, article, axis_hit, bench, body_axis, builtin, captioned, edited_kind, follows_unchanged,
     part_worked, sketch_on, tool_id,
@@ -54,7 +54,7 @@ pub(super) struct Keys {
 impl Keys {
     fn new() -> Result<Keys, PartFault> {
         Ok(Keys {
-            regions: Regions::new()?,
+            regions: Regions::new(Sketches::One)?,
             axis: SlotKey::new("axis")?,
             pick_axis: SwitchKey::new("pick-axis")?,
             combines: Combines::new()?,

@@ -8,11 +8,12 @@ use super::{
     Placement, Serialize, TopoRef, Value,
 };
 
-/// Regions of a sketch pushed along the normal of their plane (an extrusion, a boss or a cut by extrusion: one kind,
+/// Regions of sketches pushed along the normal of their plane (an extrusion, a boss or a cut by extrusion: one kind,
 /// the boolean being [`Combine`]).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PrismFeature {
-    /// The contours, all of one sketch. They form one operation and one body.
+    /// The contours, of one sketch or of several lying in one plane of one part, laid on the frame of the first's
+    /// sketch. They form one operation and one body.
     pub profiles: Vec<Id<ContourRec>>,
     /// The flat faces of bodies taken as regions beside the contours, each by its outline, read again at every rebuild
     /// so the extrusion follows the face; on the plane of the contours where there are any.
@@ -65,6 +66,17 @@ pub enum Extent {
         side: Option<Sides>,
         /// Which crossing of the face it stops at.
         crossing: Crossing,
+    },
+    /// Along a face, this deep under it (key [`crate::FeatureField::Distance`]): the profile pushed through the face
+    /// keeps the layer the face bounds - a rectangle cut 2 deep into a ball follows the ball's round. The depth goes
+    /// into the material the face bounds; a negative depth builds the layer outside it.
+    AlongFace {
+        /// The body the face is of.
+        body: BodyRef,
+        /// The face, held by its topological name.
+        face: TopoRef,
+        /// How deep under the face.
+        depth: Value,
     },
     /// Up to a base plane or a datum plane. A face picked is a [`Extent::ToFace`], never a plane of this.
     ToPlane {
@@ -147,7 +159,7 @@ pub enum Way {
 /// across it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SweepFeature {
-    /// The contours of the profile, all of one sketch.
+    /// The contours of the profile, of one sketch or of several lying in one plane of one part.
     pub profiles: Vec<Id<ContourRec>>,
     /// The flat faces of bodies taken as regions of the profile beside the contours ([`PrismFeature::faces`]).
     #[serde(default)]
@@ -190,6 +202,9 @@ pub struct LoftFeature {
     pub walls: LoftWalls,
     /// What the loft makes.
     pub result: LoftResult,
+    /// The path the sections run along, each where it stands on it; `None` through the sections alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<SweepPath>,
 }
 
 /// A flat face of a body that is a section of a loft, and its place among all the sections, from 0.
@@ -212,9 +227,14 @@ pub enum LoftSection {
 
 impl LoftFeature {
     /// THE LOFT THROUGH `ordered`, its sections in order: the contours kept in their order, each face held at its
-    /// place among them all.
+    /// place among them all; along `path` where one is given.
     #[must_use]
-    pub fn of_sections(ordered: Vec<LoftSection>, walls: LoftWalls, result: LoftResult) -> LoftFeature {
+    pub fn of_sections(
+        ordered: Vec<LoftSection>,
+        walls: LoftWalls,
+        result: LoftResult,
+        path: Option<SweepPath>,
+    ) -> LoftFeature {
         let mut sections = Vec::new();
         let mut face_sections = Vec::new();
         for (place, section) in ordered.into_iter().enumerate() {
@@ -225,7 +245,7 @@ impl LoftFeature {
                 }
             }
         }
-        LoftFeature { sections, face_sections, walls, result }
+        LoftFeature { sections, face_sections, walls, result, path }
     }
 
     /// THE SECTIONS IN ORDER: the faces at their places, the contours filling the places between in their order; a

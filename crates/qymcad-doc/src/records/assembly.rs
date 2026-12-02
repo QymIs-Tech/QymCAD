@@ -33,8 +33,8 @@ mod rows {
 /// A part or an assembly.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ComponentKind {
-    /// Holds one body (the pieces of a split or of a cut that went right through are the one named exception), its
-    /// nodes, sketches and datums.
+    /// Holds its bodies - each of one solid or of several standing apart, the pieces of a split bodies of their own -
+    /// its nodes, sketches and datums.
     Part,
     /// Holds components (parts and assemblies), datums and skeleton sketches; no body of its own.
     Assembly,

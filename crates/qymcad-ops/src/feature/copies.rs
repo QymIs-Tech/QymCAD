@@ -102,7 +102,10 @@ impl FeatureBehaviour for MirrorFeature {
 
     fn intent(&self) -> Option<Intent> {
         // a mirror that keeps the original is judged by its faces, as a union is: a body mirrored onto itself stands
-        // built and holds what it held
+        // built and holds what it held; a mirror of features keeps its body always
+        if !self.features.is_empty() {
+            return Some(Intent::ChangesFaces);
+        }
         Some(match self.keeps {
             MirrorKeeps::Image => Intent::Places,
             MirrorKeeps::Both => Intent::ChangesFaces,

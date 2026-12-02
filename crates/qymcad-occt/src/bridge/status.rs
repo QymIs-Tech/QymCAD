@@ -312,7 +312,6 @@ fn reason_of(status: &QymStatus, reason: QymReason) -> Option<RefusalReason> {
             RefusalReason::SectionNotClosed { section: facts.section, of: facts.of }
         }
         QymReason::LoftNotBuilt => RefusalReason::LoftNotBuilt,
-        QymReason::LoftHolesUnmatched => RefusalReason::LoftHolesUnmatched,
         QymReason::PathBroken => RefusalReason::PathBroken { fault: path_fault_of(status.path_broken().fault.get()?) },
         QymReason::SweepNotBuilt => RefusalReason::SweepNotBuilt,
         QymReason::SweepProfileLost => RefusalReason::SweepProfileLost,

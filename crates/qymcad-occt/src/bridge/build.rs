@@ -294,13 +294,16 @@ impl LoftMakes {
     }
 }
 
-/// A loft through `sections`: walls `Lofted` after the edges of the first section.
+/// A loft through `sections`, along `path` where one is given: walls `Lofted` after the edges of the first section.
 pub(crate) fn loft(
     cx: &Context,
     sections: &[PlacedWire],
     walls: LoftWalls,
     makes: LoftMakes,
+    path: Option<SweepLine<'_>>,
 ) -> Result<Shape, Refused> {
+    let path = path.map(PathStore::of);
+    let path_record = path.as_ref().map(PathStore::record);
     let stores: Vec<WireStore<'_>> = sections.iter().map(|s| WireStore::of(&s.wire)).collect();
     let records: Vec<QymPlacedWire> = sections
         .iter()
@@ -317,9 +320,11 @@ pub(crate) fn loft(
             LoftMakes::Solid => QymLoftResult::Solid,
             LoftMakes::Surface => QymLoftResult::Surface,
         }),
+        path: path_record.as_ref().map_or(core::ptr::null(), core::ptr::from_ref),
     };
     shape_out("loft/build", |out| {
-        // SAFETY: the request, the records and the stores they point into live for the call; `out` points at a local.
+        // SAFETY: the request, the records, the path and the stores they point into live for the call; `out` points at
+        // a local.
         unsafe { qym_build_loft(cx.record(), &raw const ask, out) }
     })
 }

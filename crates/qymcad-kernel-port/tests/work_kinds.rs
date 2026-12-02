@@ -10,11 +10,12 @@ use qymcad_kernel_port::{
     BlockSize, BodyKey, BodyOperation, BooleanAsk, ChamferAsk, ChamferSize, Combine, Continuity, Crossing, DraftAsk,
     EdgeChoice, FaceName, FaceOn, FaceRole, FaceSet, FeatureCopy, FeaturePatternAsk, FilletAsk, FilletRadius, Hand,
     HelicalAsk, HelixKind, HelixPitch, HelixRun, HoleAsk, HoleDepth, HoleSite, HoleTool, ImportAsk, Intent, Joining,
-    LoftAsk, LoftResult, LoftWalls, MeshAsk, MirrorAsk, MirrorKeeps, MoveAsk, NameBook, NameId, NameSource, NoNames,
-    NodeKey, OffsetAsk, OpKind, PatchAsk, PatternAsk, PiecesTaken, PlacedWire, PlateJoin, PrimitiveAsk, PrimitiveShape,
-    PrismAsk, PrismReach, Profiles, PushAsk, Recess, RecogniseAsk, RefusalReason, ReplaceAsk, RevolveAsk, RevolveTurn,
-    RoleRecipe, RoleSources, ShapeBytes, ShellAsk, ShellSide, SiteName, SolidIndex, SourceUse, SplitAsk, SplitFacesAsk,
-    StitchAsk, SweepAsk, SweepPath, TakeSolidAsk, ThickenAsk, ToolEnds, ToolSpan, TrimAsk, UpToWay, Way, Work,
+    LoftAsk, LoftResult, LoftWalls, MeshAsk, MirrorAsk, MirrorKeeps, MirrorOf, MoveAsk, NameBook, NameId, NameSource,
+    NoNames, NodeKey, OffsetAsk, OpKind, PatchAsk, PatternAsk, PiecesTaken, PlacedWire, PlateJoin, PrimitiveAsk,
+    PrimitiveShape, PrismAsk, PrismReach, Profiles, PushAsk, Recess, RecogniseAsk, RefusalReason, ReplaceAsk,
+    RevolveAsk, RevolveTurn, RoleRecipe, RoleSources, ShapeBytes, ShellAsk, ShellSide, SiteName, SolidIndex, SourceUse,
+    SplitAsk, SplitFacesAsk, StitchAsk, SweepAsk, SweepPath, TakeSolidAsk, ThickenAsk, ToolEnds, ToolSpan, TrimAsk,
+    UpToWay, Way, Work,
 };
 use qymcad_math::{Angle, AxisLine, Frame3, Length, Placement, Plane, Point2, Point3, Relative, Unit3};
 use qymcad_mesh::Mesh;
@@ -102,6 +103,7 @@ fn samples() -> Vec<Sample> {
             sections: vec![on_table(), on_table()],
             walls: LoftWalls::Ruled,
             result: LoftResult::Surface,
+            path: None,
         })),
         makes(Work::Primitive(PrimitiveAsk {
             shape: PrimitiveShape::Block {
@@ -151,7 +153,7 @@ fn samples() -> Vec<Sample> {
             features: vec![FeatureCopy { before: Some(tool), after: tool }],
             copies: vec![Placement::IDENTITY, Placement::IDENTITY],
         })),
-        reads(Work::Mirror(MirrorAsk { plane: mid_plane(), keeps: MirrorKeeps::Both })),
+        reads(Work::Mirror(MirrorAsk { plane: mid_plane(), of: MirrorOf::Body { keeps: MirrorKeeps::Both } })),
         reads(Work::Move(MoveAsk { by: Placement::IDENTITY, names: qymcad_kernel_port::MovedNames::Kept })),
         reads(Work::Trim(TrimAsk { tool, keep: Point3::ORIGIN })),
         reads(Work::CopyFaces(FaceSet { faces: vec![a_name(8)] })),
@@ -287,7 +289,13 @@ fn a_new_body_reads_no_source_and_a_boolean_reads_one() {
     }
     assert_eq!(Combine::NewBody.joining(), None, "a new body has a boolean");
     let face = FaceOn { body: BodyKey::from_bits(5), face: a_name(1) };
-    let up_to = PrismReach::UpToFace { start: Length::mm(0.0), face, way: UpToWay::Toward, crossing: Crossing::First };
+    let up_to = PrismReach::UpToFace {
+        start: Length::mm(0.0),
+        face,
+        carry: Placement::IDENTITY,
+        way: UpToWay::Toward,
+        crossing: Crossing::First,
+    };
     let reaching = Work::Prism(PrismAsk { profiles: profiles(), reach: up_to, combine: Combine::Add });
     assert_eq!(reaching.kind(), OpKind::Prism, "a prism up to a face is told as another operation");
 }

@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Point2, Point3, Vec2, Vec3};
+use crate::{Length, Point2, Point3, Vec2, Vec3};
 
 /// An axis-aligned box in the plane, or nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -144,6 +144,20 @@ impl Box3 {
                 max: Point3 { x: s.max.x.max(p.x), y: s.max.y.max(p.y), z: s.max.z.max(p.z) },
             }),
         }
+    }
+
+    /// True when the two boxes share at least one point, `within` of each other; an empty box meets nothing.
+    #[must_use]
+    pub fn meets(self, other: Box3, within: Length) -> bool {
+        let Box3::Spanned(a) = self else { return false };
+        let Box3::Spanned(b) = other else { return false };
+        let gap = within.mm;
+        a.min.x <= b.max.x + gap
+            && b.min.x <= a.max.x + gap
+            && a.min.y <= b.max.y + gap
+            && b.min.y <= a.max.y + gap
+            && a.min.z <= b.max.z + gap
+            && b.min.z <= a.max.z + gap
     }
 
     /// The box grown to hold another box.

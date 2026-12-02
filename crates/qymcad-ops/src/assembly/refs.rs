@@ -382,7 +382,7 @@ pub fn faces_read(kind: &FeatureKind) -> Vec<FaceRef> {
     match kind {
         FeatureKind::Prism(f) => {
             let mut faces = f.faces.clone();
-            if let Extent::ToFace { body, face, .. } = &f.extent {
+            if let Extent::ToFace { body, face, .. } | Extent::AlongFace { body, face, .. } = &f.extent {
                 faces.push(FaceRef { body: *body, face: face.clone() });
             }
             faces
@@ -437,7 +437,7 @@ pub(crate) fn without_faces_read(kind: &FeatureKind) -> FeatureKind {
     match &mut rest {
         FeatureKind::Prism(f) => {
             f.faces.clear();
-            if matches!(f.extent, Extent::ToFace { .. }) {
+            if matches!(f.extent, Extent::ToFace { .. } | Extent::AlongFace { .. }) {
                 f.extent = Extent::Length { value: Value::literal(0.0) };
             }
         }

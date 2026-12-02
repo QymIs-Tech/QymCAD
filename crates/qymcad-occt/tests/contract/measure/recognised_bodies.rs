@@ -193,6 +193,7 @@ fn smooth_loft(k: &mut Kernel) {
         sections,
         walls: LoftWalls::Smooth,
         result: LoftResult::Solid { combine: Combine::NewBody },
+        path: None,
     });
     k.apply(Ask::new_body(ORIGINAL, loft)).expect("a loft");
 }

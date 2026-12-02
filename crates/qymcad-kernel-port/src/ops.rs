@@ -19,8 +19,8 @@ pub use blend::{
     ReferenceFace,
 };
 pub use copies::{
-    BooleanAsk, FeatureCopy, FeaturePatternAsk, ImportAsk, MeshAsk, MirrorAsk, MirrorKeeps, MoveAsk, MovedNames,
-    PatternAsk, PiecesTaken, RecogniseAsk, SplitAsk, TakeSolidAsk,
+    BooleanAsk, FeatureCopy, FeaturePatternAsk, ImportAsk, MeshAsk, MirrorAsk, MirrorKeeps, MirrorOf, MoveAsk,
+    MovedNames, PatternAsk, PiecesTaken, RecogniseAsk, SplitAsk, TakeSolidAsk,
 };
 pub use faces::{
     Continuity, DraftAsk, FaceSet, OffsetAsk, PatchAsk, PlateJoin, PushAsk, ReplaceAsk, ShellAsk, ShellSide,
