@@ -405,8 +405,8 @@ impl Operation for SketchOp {
 /// the check found as well (a shape of no size).
 pub(crate) fn apply_sketch(op: &SketchOp, edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>) -> Result<Applied, Refusal> {
     match op {
-        SketchOp::Create(new) => seat::create(edit, new),
-        SketchOp::ReplaceSeat(change) => seat::replace_seat(edit, change),
+        SketchOp::Create(new) => seat::create(edit, ctx, new),
+        SketchOp::ReplaceSeat(change) => seat::replace_seat(edit, ctx, change),
         SketchOp::SetOrigin(origin) => seat::set_origin(edit, *origin),
         SketchOp::Rename(rename) => seat::rename(edit, rename),
         SketchOp::DeleteSketch(delete) => seat::delete(edit, *delete),

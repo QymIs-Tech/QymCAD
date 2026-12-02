@@ -445,6 +445,9 @@ pub struct FacePlace {
     /// by [`Frame3::from_normal`] in the frame of the body, carried into the world with the body, so a sketch frozen on
     /// the face lies as a sketch seated on it lay and a hole's shift reads along the axes the rebuild shifts it by.
     pub frame: Frame3,
+    /// The outward normal of the face in the frame of its body, as the rebuild seats a sketch on it: what the X a
+    /// sketch on the face holds is taken from ([`qymcad_math::SeatRule::held_on`]).
+    pub body_normal: Unit3,
 }
 
 /// One edge of a body laid into a sketch.

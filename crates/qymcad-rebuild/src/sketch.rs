@@ -263,22 +263,22 @@ pub(crate) fn face_carry(
     seat_carry(ctx.view, seat, &source).map_err(|miss| seat_refusal(&source, miss, node.id))
 }
 
-/// The face plane of a sketch on a face of another component carried into the frame of the sketch's own part, the
-/// dependency checked first: the sketch's component, or one it lies in, must hold an external reference to that very
-/// face.
-fn carried_plane(
+/// The frame of a sketch on a face of another component in the frame of the sketch's own part, the dependency checked
+/// first: the sketch's component, or one it lies in, must hold an external reference to that very face. Seated by its
+/// rule on the face's plane carried into the part, the origin the foot of the part's origin, as the tool previews it.
+fn carried_frame(
     ctx: &Ctx<'_>,
     sketch: &SketchRec,
     seat: &ForeignSeat,
     read: &ForeignFace<'_>,
-) -> Result<Plane, Refusal> {
+) -> Result<Frame3, Refusal> {
     let place = RefusalPlace::Record(AnyId::Sketch(sketch.id));
     let source = ExternalSource::Face { body: read.body, face: read.face.clone() };
     let carry = seat_carry(ctx.view, seat, &source).map_err(|miss| match miss {
         SeatMiss::Unheld => RebuildRefusal::ForeignFaceUnheld { sketch: sketch.id }.at(place.clone()),
         SeatMiss::Unplaced => RebuildRefusal::SketchNotPlaced { sketch: sketch.id }.at(place.clone()),
     })?;
-    Ok(read.plane.moved(carry))
+    Ok(frame_on(read.plane.moved(carry), sketch.frame.seat))
 }
 
 /// The face of another component a sketch reads, as its own part's frame does not yet see it.
@@ -306,10 +306,7 @@ pub(crate) fn sketch_frame(ctx: &Ctx<'_>, sketch: &SketchRec, seat: Option<&Fore
             let plane = ctx.face_plane(body, one.name)?;
             match seat {
                 None => frame_on(plane, sketch.frame.seat),
-                Some(seat) => frame_on(
-                    carried_plane(ctx, sketch, seat, &ForeignFace { body: *body_ref, face, plane })?,
-                    sketch.frame.seat,
-                ),
+                Some(seat) => carried_frame(ctx, sketch, seat, &ForeignFace { body: *body_ref, face, plane })?,
             }
         }
     };

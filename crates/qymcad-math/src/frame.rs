@@ -134,7 +134,7 @@ struct AxisPair {
 
 /// THE RULE A SKETCH IS SEATED ON A FACE OR A DATUM PLANE BY: which way its X and Y lie in the plane. Held by the
 /// sketch, so a sketch keeps the axes it was drawn in whatever rule a newer sketch takes.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub enum SeatRule {
     /// On a face along a world axis, the two other positive world axes ([`Frame3::world_aligned`]): the rule of a file
     /// that holds none, so its 2D coordinates stand as they were drawn.
@@ -144,6 +144,24 @@ pub enum SeatRule {
     /// face; world X on a level face, Y towards +Y on a face looking up and towards -Y on one looking down. Looking at
     /// any face of a box, the sketch on it stands upright, X to the right.
     FromOutside,
+    /// X the way it ran when the sketch was made, laid on the plane as it stands now: `x` in the frame the plane is
+    /// given in, taken from [`SeatRule::FromOutside`] once ([`SeatRule::held_on`]). A face that turns keeps its sketch
+    /// turned with it, with no jump where [`Frame3::from_normal`] changes its choice of X (within
+    /// [`tol::FRAME_NEAR_Z`] of world Z); an `x` along the normal falls back to [`SeatRule::FromOutside`].
+    HeldX {
+        /// The way X ran, in the frame of the plane's body.
+        x: Unit3,
+    },
+}
+
+impl SeatRule {
+    /// THE RULE A NEW SKETCH ON A FACE OF NORMAL `normal` IS HELD BY: X as [`SeatRule::FromOutside`] lays it now, held
+    /// from then on ([`SeatRule::HeldX`]); `normal` in the frame of the face's body.
+    #[must_use]
+    pub fn held_on(normal: Unit3) -> SeatRule {
+        let made = Frame3::from_normal(Plane { origin: Point3::ORIGIN, normal }, Angle::ZERO);
+        SeatRule::HeldX { x: made.x }
+    }
 }
 
 impl Frame3 {
@@ -210,6 +228,14 @@ impl Frame3 {
             SeatRule::PositiveAxes => Frame3::world_aligned(plane, turn),
             SeatRule::FromOutside => {
                 Frame3 { origin: plane.project(Point3::ORIGIN), ..Frame3::from_normal(plane, turn) }
+            }
+            SeatRule::HeldX { x } => {
+                let n = plane.normal;
+                // the hint is laid on the plane by the axes themselves; one along the normal lays nothing
+                let held = Rotation3::from_axes(FrameAxes { normal: n, x_hint: x }).map(|base| {
+                    Frame3::of_rotation(plane.project(Point3::ORIGIN), Rotation3::about(n, turn).after(base))
+                });
+                held.unwrap_or_else(|| Frame3::seated(plane, turn, SeatRule::FromOutside))
             }
         }
     }

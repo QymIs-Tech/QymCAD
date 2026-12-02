@@ -2653,11 +2653,12 @@ The curves of a sketch's projections as the rebuild laid them again from the bod
 A sketch as a whole: made on a plane of the world, a datum plane, a face of its own part or a face of another
 
 - `pub(super) fn plane_of(seat: &SketchSeat) -> SketchPlane` - The plane a seat puts a sketch on.
+- `fn rule_on(ctx: &ApplyCtx<'_>, seat: &SketchSeat) -> SeatRule` - THE RULE A SKETCH IS SEATED BY ON `seat`: on a face of its own part, X as a new sketch lays it, held from then on ([`SeatRule::held_on`]) by the normal of the face in the frame of its body as the last rebuild laid it - the frame the rebuild seats in; on a face of another component, on a plane, and on a face no rebuild has laid yet, as the face is seen from outside ([`SeatRule::FromOutside`]).
 - `fn shift_of(at: Point2) -> FrameShift` - The shift of the origin a point of the plane gives.
-- `pub(super) fn create(edit: &mut Edit<'_>, op: &NewSketch) -> Result<Applied, Refusal>` - Makes a sketch with its frame, the node that holds its place in the timeline at the bar, and, on a face of another component, the external reference the dependency is held by.
+- `pub(super) fn create(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, op: &NewSketch) -> Result<Applied, Refusal>` - Makes a sketch with its frame, the node that holds its place in the timeline at the bar, and, on a face of another component, the external reference the dependency is held by.
 - `fn external_ref(edit: &mut Edit<'_>, part: Id<qymcad_doc::ComponentRec>, face: &FaceRef) -> Result<AnyId, Refusal>` - The external reference a sketch on a face of another component reads through; one already held for that face by the same component serves.
 - `fn unread_refs(edit: &Edit<'_>, leaving: Id<SketchRec>) -> Vec<AnyId>` - The external references no sketch and no node of its part reads any more after the sketch `leaving` stops reading them.
-- `pub(super) fn replace_seat(edit: &mut Edit<'_>, op: &ReplaceSeat) -> Result<Applied, Refusal>` - Puts a sketch on another plane; a face of another component gets its external reference, and the one the sketch read before goes when nothing else reads it.
+- `pub(super) fn replace_seat(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, op: &ReplaceSeat) -> Result<Applied, Refusal>` - Puts a sketch on another plane; a face of another component gets its external reference, and the one the sketch read before goes when nothing else reads it.
 - `pub(super) fn set_origin(edit: &mut Edit<'_>, op: SketchOrigin) -> Result<Applied, Refusal>` - Moves the origin of a sketch within its plane.
 - `pub(super) fn rename(edit: &mut Edit<'_>, op: &RenameRec<SketchRec>) -> Result<Applied, Refusal>` - Renames a sketch.
 - `pub(super) fn delete(edit: &mut Edit<'_>, op: DeleteSketch) -> Result<Applied, Refusal>` - Deletes a sketch by the one delete policy: its node and everything inside it go; what reads it stays red unless the cascade is asked; the external reference it alone read goes.

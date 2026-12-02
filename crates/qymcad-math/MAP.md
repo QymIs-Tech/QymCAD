@@ -147,6 +147,8 @@ Planes, axis lines and frames: where a sketch lies in space and how its 2D coord
   - `pub fn moved(self, by: Placement) -> AxisLine` - The line moved by a placement: its point placed, its direction turned (an axis read in the frame of a body seen in the world).
 - `struct AxisPair` - Two positive world axes in the plane of a normal along the third, in the order whose cross product is that axis, and the sign of the normal along it: positive keeps the order, negative swaps it.
 - `pub enum SeatRule` - THE RULE A SKETCH IS SEATED ON A FACE OR A DATUM PLANE BY: which way its X and Y lie in the plane.
+- `impl SeatRule`
+  - `pub fn held_on(normal: Unit3) -> SeatRule` - THE RULE A NEW SKETCH ON A FACE OF NORMAL `normal` IS HELD BY: X as [`SeatRule::FromOutside`] lays it now, held from then on ([`SeatRule::HeldX`]); `normal` in the frame of the face's body.
 - `impl Frame3`
   - `pub const WORLD: Frame3` - The world frame.
   - `pub fn from_normal(plane: Plane, turn: Angle) -> Frame3` - The frame of a plane by the default rule, then turned by `turn` about the normal.

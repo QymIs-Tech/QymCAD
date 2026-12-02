@@ -12,7 +12,8 @@ use super::work::Work;
 use crate::naming::auto_name;
 use crate::remove::{deletion, remove_all};
 use crate::{
-    AcceptSketchFound, Applied, DeleteSketch, FaceRef, NewSketch, RenameRec, ReplaceSeat, SketchOrigin, SketchSeat,
+    AcceptSketchFound, Applied, ApplyCtx, DeleteSketch, FaceRef, NewSketch, RenameRec, ReplaceSeat, SketchOrigin,
+    SketchSeat,
 };
 
 /// The plane a seat puts a sketch on.
@@ -23,6 +24,20 @@ pub(super) fn plane_of(seat: &SketchSeat) -> SketchPlane {
         SketchSeat::Face(FaceRef { body, face }) | SketchSeat::ForeignFace(FaceRef { body, face }) => {
             SketchPlane::Face { body: *body, face: face.clone() }
         }
+    }
+}
+
+/// THE RULE A SKETCH IS SEATED BY ON `seat`: on a face of its own part, X as a new sketch lays it, held from then on
+/// ([`SeatRule::held_on`]) by the normal of the face in the frame of its body as the last rebuild laid it - the frame
+/// the rebuild seats in; on a face of another component, on a plane, and on a face no rebuild has laid yet, as the
+/// face is seen from outside ([`SeatRule::FromOutside`]).
+fn rule_on(ctx: &ApplyCtx<'_>, seat: &SketchSeat) -> SeatRule {
+    match seat {
+        SketchSeat::Face(FaceRef { body, face }) => ctx
+            .facts
+            .face_place(*body, face)
+            .map_or(SeatRule::FromOutside, |place| SeatRule::held_on(place.body_normal)),
+        SketchSeat::ForeignFace(_) | SketchSeat::World(_) | SketchSeat::Datum(_) => SeatRule::FromOutside,
     }
 }
 
@@ -37,14 +52,14 @@ fn shift_of(at: Point2) -> FrameShift {
 
 /// Makes a sketch with its frame, the node that holds its place in the timeline at the bar, and, on a face of another
 /// component, the external reference the dependency is held by.
-pub(super) fn create(edit: &mut Edit<'_>, op: &NewSketch) -> Result<Applied, Refusal> {
+pub(super) fn create(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, op: &NewSketch) -> Result<Applied, Refusal> {
     let frame = SketchFrame {
         anchor: edit.new_id(),
         origin: edit.new_id(),
         x_guide: edit.new_id(),
         y_guide: edit.new_id(),
         shift: shift_of(op.origin),
-        seat: SeatRule::FromOutside,
+        seat: rule_on(ctx, &op.seat),
     };
     let mut points: Store<SketchPointRec> = Store::default();
     {
@@ -130,13 +145,17 @@ fn unread_refs(edit: &Edit<'_>, leaving: Id<SketchRec>) -> Vec<AnyId> {
 
 /// Puts a sketch on another plane; a face of another component gets its external reference, and the one the sketch
 /// read before goes when nothing else reads it.
-pub(super) fn replace_seat(edit: &mut Edit<'_>, op: &ReplaceSeat) -> Result<Applied, Refusal> {
+pub(super) fn replace_seat(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, op: &ReplaceSeat) -> Result<Applied, Refusal> {
     let stale = unread_refs(edit, op.sketch);
     {
         let mut sketches = edit.sketches();
         let sketch = sketches.get_mut(op.sketch).ok_or_else(|| Refusal::gone(AnyId::Sketch(op.sketch)))?;
-        // the sketch keeps its rule: a sketch put back on the face it lost stands as it was drawn
+        // a sketch seated by the positive axes keeps them: put back on the face it lost it stands as it was drawn; one
+        // seated from outside or holding its X takes the rule of its new seat, the X it held being the old face's
         sketch.plane = plane_of(&op.seat);
+        if sketch.frame.seat != SeatRule::PositiveAxes {
+            sketch.frame.seat = rule_on(ctx, &op.seat);
+        }
     }
     let mut made = Vec::new();
     if let SketchSeat::ForeignFace(face) = &op.seat {

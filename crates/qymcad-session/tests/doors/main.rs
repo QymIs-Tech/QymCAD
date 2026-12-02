@@ -59,6 +59,7 @@ mod remembered;
 mod sample;
 mod save_honest;
 mod saving;
+mod seat_held;
 mod selection_on_step;
 mod settled_sketch;
 mod sketch_cost;

@@ -353,7 +353,7 @@ impl DerivedFacts for Facts {
         let local = derived.face_plane(name)?;
         let world = self.world_of_body(key)?;
         let frame = Frame3::from_normal(local, Angle::ZERO).moved(world);
-        Some(FacePlace { origin: frame.origin, normal: frame.normal(), frame })
+        Some(FacePlace { origin: frame.origin, normal: frame.normal(), frame, body_normal: local.normal })
     }
 
     /// Each picked edge, or the outline of the picked face, laid by the rebuild's own rule: a tilted circle and a

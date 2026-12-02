@@ -127,3 +127,42 @@ fn a_face_of_a_box_seated_from_outside_stands_upright_with_x_to_the_right() {
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }
+
+/// A SEAT HELD BY ITS X AGREES WITH THE RULE IT WAS TAKEN FROM AND TURNS SMOOTHLY: for the six faces of a box and
+/// slanted planes on both sides of the threshold of [`Frame3::from_normal`] near world Z, the frame held
+/// ([`SeatRule::held_on`]) on the normal it was taken on is the frame from outside; the normal turned by 1 deg about
+/// Y, the held X turns by no more than 1 deg and stays in the plane, where the rule alone jumps a quarter between 2
+/// and 3 deg; an X along the normal falls back to the rule from outside.
+#[test]
+fn a_seat_held_by_its_x_agrees_with_its_rule_when_made_and_turns_smoothly_after() {
+    let origin = Point3 { x: 3.0, y: -4.0, z: 5.0 };
+    let tilted = |deg: f64| {
+        let a = Angle::degrees(deg);
+        qymcad_math::Vec3 { x: a.sin(), y: 0.0, z: a.cos() }.unit().expect("a direction")
+    };
+    let minus = |u: Unit3| u.reversed();
+    let mut normals = vec![Unit3::X, minus(Unit3::X), Unit3::Y, minus(Unit3::Y), Unit3::Z, minus(Unit3::Z)];
+    normals.extend([0.5, 1.5, 2.0, 2.5, 3.0, 4.0, 30.0, -2.0, -3.0].map(tilted));
+    let mut faults = Vec::new();
+    for normal in normals {
+        let plane = Plane { origin, normal };
+        let rule = SeatRule::held_on(normal);
+        let held = Frame3::seated(plane, Angle::ZERO, rule);
+        let outside = Frame3::seated(plane, Angle::ZERO, SeatRule::FromOutside);
+        if (held.x.get() - outside.x.get()).length() > ROUNDING || held.origin.distance(outside.origin) > ROUNDING {
+            faults.push(format!("{normal:?}: held {held:?}, from outside {outside:?}"));
+        }
+        let turned = qymcad_math::Rotation3::about(Unit3::Y, Angle::degrees(1.0)).apply_unit(normal);
+        let after = Frame3::seated(Plane { origin, normal: turned }, Angle::ZERO, rule);
+        let swing = held.x.get().dot(after.x.get()).clamp(-1.0, 1.0).acos().to_degrees();
+        if swing > 1.0 + 1e-9 || after.x.get().dot(turned.get()).abs() > ROUNDING {
+            faults.push(format!("{normal:?} turned 1 deg: the X swung {swing} deg"));
+        }
+    }
+    let along = Frame3::seated(Plane { origin, normal: Unit3::Z }, Angle::ZERO, SeatRule::HeldX { x: Unit3::Z });
+    let outside = Frame3::seated(Plane { origin, normal: Unit3::Z }, Angle::ZERO, SeatRule::FromOutside);
+    if along != outside {
+        faults.push(format!("an X along the normal: {along:?}, from outside {outside:?}"));
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
