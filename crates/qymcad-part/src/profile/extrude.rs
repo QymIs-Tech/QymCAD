@@ -27,8 +27,8 @@ use super::regions::{Asks, Held, Regions};
 use super::{EXTRUDE, LENGTH_SETTING};
 use crate::common::BLOCK;
 use crate::common::{
-    PartFault, article, bench, builtin, captioned, element_of, follows_unchanged, plane_of, plane_slot, plane_value,
-    put_ref, seen_ref, sketch_on, tool_id,
+    PartFault, article, bare, bench, builtin, captioned, element_of, follows_unchanged, plane_of, plane_slot,
+    plane_value, put_ref, seen_ref, sketch_on, tool_id,
 };
 use qymcad_tool::{BoxPlace, FrameHooks};
 
@@ -296,19 +296,24 @@ impl Keys {
         ]
     }
 
-    /// THE WAY A LAYER ALONG A FACE GROWS as its depth grows, along the normal of the sketch: into the body the face
-    /// bounds for a cut, an intersection or a new body, out of it for an addition - toward the body from the middle of
-    /// the profile, or away from it. `None` for any other extent, or while no face is picked. Reported behaviour: along
-    /// a face, the arrow dragged up cut down, and dragged down in an addition grew the layer up.
+    /// THE WAY A LAYER ALONG A FACE GROWS as its depth grows, along the normal of the sketch: into the material of the
+    /// face for a cut, an intersection or a new body, out of it for an addition. A flat face says the side of its
+    /// material by its outward normal; a curved one by the body it bounds, toward its box from the middle of the
+    /// profile. `None` for any other extent, or while no face is picked. Reported behaviour: along a face, the arrow
+    /// dragged up cut down, and dragged down in an addition grew the layer up.
     fn layer_way(&self, state: &ToolState, read: &ToolRead<'_>, middle: Point3) -> Option<Unit3> {
         if state.choice(&self.extent) != Some(&self.along_face) {
             return None;
         }
-        let body = state.values(&self.face).iter().find_map(element_of)?.sub.body();
-        let centre = read.facts.body_facts(body)?.bounds.centre()?;
+        let element = state.values(&self.face).iter().find_map(element_of)?;
+        let body = element.sub.body();
         let plane = self.regions.sketch_of(state).and_then(|s| read.facts.sketch_plane(s))?;
         let normal = plane.normal();
-        let into = if (centre - middle).dot(normal.get()) < 0.0 { normal.reversed() } else { normal };
+        let toward_material = match read.facts.face_place(body, &bare(element.sub.name())) {
+            Some(face) => -face.normal.get().dot(normal.get()),
+            None => (read.facts.body_facts(body)?.bounds.centre()? - middle).dot(normal.get()),
+        };
+        let into = if toward_material < 0.0 { normal.reversed() } else { normal };
         let combine = self.combines.combine(state.choice(&self.combines.group));
         Some(if matches!(combine, Combine::Add(_)) { into.reversed() } else { into })
     }

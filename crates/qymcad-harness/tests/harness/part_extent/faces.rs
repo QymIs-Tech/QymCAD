@@ -117,7 +117,8 @@ fn a_face_of_a_body_is_extruded_as_a_profile() {
         let wanted = 1.5 * before;
         if !(picked && typed && applied && left.is_some_and(|v| (v - wanted).abs() < 1.0) && held == Some(1)) {
             faults.push(format!(
-                "picked {picked}, typed {typed}, applied {applied}, left {left:?}, wanted {wanted}, held reopened {held:?}"
+                "picked {picked}, typed {typed}, applied {applied}, left {left:?}, wanted {wanted}, \
+                 held reopened {held:?}"
             ));
         }
     }
@@ -350,41 +351,103 @@ fn contours_of_two_sketches_in_one_plane_are_one_profile_and_one_off_it_is_refus
     );
 }
 
-/// The path to an extrusion onto a sphere, the extrusion in hand: the driver, and the volume of the sphere by
-/// its mesh before.
-struct OntoASphere {
+/// The path to an extrusion onto a base, the extrusion in hand: the driver, and the volume of the base by its mesh
+/// before.
+struct OntoABase {
     driver: qymcad_harness::Driver,
-    ball: f64,
+    base: f64,
 }
 
 /// A sphere R50 about the origin, a datum plane 60 above XY picked by the row of XY, a circle R10 about the axis drawn
 /// on a sketch made from the card of the datum plane; the sketch selected and the extrusion taken.
-fn onto_a_sphere(name: &str) -> OntoASphere {
+fn onto_a_sphere(name: &str) -> OntoABase {
+    onto_a_base(name, Base::Sphere)
+}
+
+/// What a layer along a face is laid over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Base {
+    /// A sphere R50 about the origin, the sketch 60 above XY with a circle R10 about the axis, the sphere clicked at
+    /// (0, -30, 40).
+    Sphere,
+    /// The plate 60 x 40 x 10 with bosses 20 high on three corners - its box centred 10 above XY, above the sketch 8
+    /// above XY inside the plate, a circle R5 about (30, 18) - its top clicked at (45, 20, 10). The centre of the box
+    /// stands above the sketch while the material of the top lies below it: the box is no guide to the side of the
+    /// face its material lies on.
+    PlateWithBosses,
+}
+
+impl Base {
+    /// How far above XY the sketch stands, as typed.
+    fn offset(self) -> &'static str {
+        match self {
+            Base::Sphere => "60",
+            Base::PlateWithBosses => "8",
+        }
+    }
+
+    /// The centre of the circle of the sketch.
+    fn centre(self) -> Point2 {
+        match self {
+            Base::Sphere => Point2 { x: 0.0, y: 0.0 },
+            Base::PlateWithBosses => Point2 { x: 30.0, y: 18.0 },
+        }
+    }
+
+    /// The radius of the circle of the sketch.
+    fn radius(self) -> f64 {
+        match self {
+            Base::Sphere => 10.0,
+            Base::PlateWithBosses => 5.0,
+        }
+    }
+
+    /// Where the face the layer runs along is clicked.
+    fn face(self) -> Point3 {
+        match self {
+            Base::Sphere => Point3 { x: 0.0, y: -30.0, z: 40.0 },
+            Base::PlateWithBosses => Point3 { x: 45.0, y: 20.0, z: 10.0 },
+        }
+    }
+}
+
+/// The base `base`, a datum plane above XY picked by the row of XY, a circle drawn on a sketch made from the card of
+/// the datum plane; the sketch selected and the extrusion taken.
+fn onto_a_base(name: &str, base: Base) -> OntoABase {
     let mut driver = start(name);
-    let sphere = driver.tool("part", code!("sphere")).expect("the sphere");
-    let radius = Typed::number(code!("radius"), 50.0);
-    driver.use_tool(&ToolUse::of(sphere, vec![Aim::Space(Point3::ORIGIN)], vec![radius])).expect("the sphere placed");
+    match base {
+        Base::Sphere => {
+            let sphere = driver.tool("part", code!("sphere")).expect("the sphere");
+            let radius = Typed::number(code!("radius"), 50.0);
+            let at = vec![Aim::Space(Point3::ORIGIN)];
+            driver.use_tool(&ToolUse::of(sphere, at, vec![radius])).expect("the sphere placed");
+        }
+        Base::PlateWithBosses => {
+            qymcad_harness::Fixture::PlateWithBosses.build(&mut driver).expect("the plate");
+            driver.put_down().expect("nothing in hand");
+        }
+    }
     driver.settle().expect("settled");
-    let ball = solid_volume(&mut driver).expect("the sphere measured");
+    let ball = solid_volume(&mut driver).expect("the base measured");
     let plane = driver.tool("part", code!("datum-plane")).expect("the datum plane");
     driver.take(&plane).expect("the datum plane taken");
     let xy = Aim::Row(qymcad_phrase::MessageKey::Builtin(key!("plane-xy")));
     driver.click_aim(&xy).expect("the base plane XY picked by its row");
-    driver.type_field(&qymcad_tool::FieldKey::new("offset").expect("a key"), "60").expect("the offset typed");
+    driver.type_field(&qymcad_tool::FieldKey::new("offset").expect("a key"), base.offset()).expect("the offset typed");
     driver.enter().expect("Enter");
     driver.settle().expect("settled");
     let datum = driver.last_node(Some(FeatureCode::Plane)).expect("the datum plane");
     driver.select_row(datum).expect("the datum plane's row picked");
     driver.press(key!("props-new-sketch-here")).expect("a new sketch on the datum plane");
     driver.settle().expect("settled");
-    crate::circle_drawn(&mut driver, Point2 { x: 0.0, y: 0.0 }, 10.0);
+    crate::circle_drawn(&mut driver, base.centre(), base.radius());
     driver.finish_open().expect("the sketch finished");
     let drawn = *sketches(&driver).last().expect("the sketch on the datum plane");
     driver.select_row(drawn).expect("the sketch selected");
     let extrude = driver.tool("part", code!("extrude")).expect("the extrusion");
     driver.take(&extrude).expect("the extrusion taken");
     driver.settle().expect("settled");
-    OntoASphere { driver, ball }
+    OntoABase { driver, base: ball }
 }
 
 /// A CUT ALONG A SPHERE TAKES A LAYER UNDER ITS FACE: on that path to a sphere, the
@@ -393,7 +456,7 @@ fn onto_a_sphere(name: &str) -> OntoASphere {
 /// 627 mm^3. Reported behaviour: the sphere clicked was refused, "the face is not flat".
 #[test]
 fn a_cut_along_a_sphere_takes_a_layer_under_its_face() {
-    let OntoASphere { mut driver, ball } = onto_a_sphere("extent-along-sphere");
+    let OntoABase { mut driver, base: ball } = onto_a_sphere("extent-along-sphere");
     let along = qymcad_tool::ModeIs { group: ModeKey::of(code!("extent")), choice: ChoiceKey::of(code!("along-face")) };
     driver.set_mode(&along).expect("along a face");
     let cut = qymcad_tool::ModeIs { group: ModeKey::of(code!("combine")), choice: ChoiceKey::of(code!("cut")) };
@@ -422,7 +485,7 @@ fn a_cut_along_a_sphere_takes_a_layer_under_its_face() {
 /// behaviour: along a face, adding material asked -10 and a cut 10.
 #[test]
 fn an_addition_along_a_sphere_grows_a_layer_over_its_face_by_a_positive_depth() {
-    let OntoASphere { mut driver, ball } = onto_a_sphere("extent-along-sphere-add");
+    let OntoABase { mut driver, base: ball } = onto_a_sphere("extent-along-sphere-add");
     let along = qymcad_tool::ModeIs { group: ModeKey::of(code!("extent")), choice: ChoiceKey::of(code!("along-face")) };
     driver.set_mode(&along).expect("along a face");
     let add = qymcad_tool::ModeIs { group: ModeKey::of(code!("combine")), choice: ChoiceKey::of(code!("add")) };
@@ -647,6 +710,7 @@ fn two_contours_of_two_sketches_and_a_face_selected_before_a_sweep_are_one_profi
 
 /// A combine of a layer along a face and where its arrow points on the screen.
 struct LayerArrow {
+    base: Base,
     combine: &'static str,
     /// Whether the arrow points down the screen, onto the sphere under the sketch, or up away from it.
     down: Down,
@@ -659,17 +723,24 @@ enum Down {
     Away,
 }
 
-/// THE ARROW OF A LAYER ALONG A FACE POINTS THE WAY THE LAYER GROWS: on the sphere under the sketch, "Along a face",
-/// the sphere clicked - for a cut the arrow points down onto the sphere, for an addition up away from it; dragged the
-/// way it points, the depth grows above zero, and Enter takes a layer out of the sphere for the cut and grows one on it
-/// for the addition. Reported behaviour: dragged up, the arrow cut down; dragged down in an addition, the layer grew
-/// up.
+/// THE ARROW OF A LAYER ALONG A FACE POINTS THE WAY THE LAYER GROWS, by the side of the face its material lies on - on
+/// the sphere under the sketch and on the top of a plate over a sketch inside it, the centre of the plate's box above:
+/// "Along a face", the face clicked - for a cut the arrow points down onto the face, for an addition up away from it;
+/// dragged the way it points, the depth grows above zero, and Enter takes a layer out of the base for the cut and grows
+/// one on it for the addition. Reported behaviour: dragged up, the arrow cut down; dragged down in an addition, the
+/// layer grew up.
 #[test]
 fn the_arrow_of_a_layer_along_a_face_points_the_way_the_layer_grows() {
-    let rows = [LayerArrow { combine: "cut", down: Down::Onto }, LayerArrow { combine: "add", down: Down::Away }];
+    let rows = [
+        LayerArrow { base: Base::Sphere, combine: "cut", down: Down::Onto },
+        LayerArrow { base: Base::Sphere, combine: "add", down: Down::Away },
+        LayerArrow { base: Base::PlateWithBosses, combine: "cut", down: Down::Onto },
+        LayerArrow { base: Base::PlateWithBosses, combine: "add", down: Down::Away },
+    ];
     let mut faults = Vec::new();
     for row in rows {
-        let OntoASphere { mut driver, ball } = onto_a_sphere(&format!("along-arrow-{}", row.combine));
+        let OntoABase { mut driver, base: ball } =
+            onto_a_base(&format!("along-arrow-{:?}-{}", row.base, row.combine), row.base);
         let along =
             qymcad_tool::ModeIs { group: ModeKey::of(code!("extent")), choice: ChoiceKey::of(code!("along-face")) };
         driver.set_mode(&along).expect("along a face");
@@ -679,12 +750,12 @@ fn the_arrow_of_a_layer_along_a_face_points_the_way_the_layer_grows() {
         };
         driver.set_mode(&combine).expect("the combine");
         driver.settle().expect("settled");
-        driver.click_aim(&Aim::Face(Point3 { x: 0.0, y: -30.0, z: 40.0 })).expect("the sphere clicked");
+        driver.click_aim(&Aim::Face(row.base.face())).expect("the face clicked");
         driver.settle().expect("settled");
         let arrow =
             crate::laid_handles(&mut driver).and_then(|handles| crate::arrow_on_screen(&handles, "length-arrow"));
         let Some(arrow) = arrow else {
-            faults.push(format!("{}: no arrow of the depth", row.combine));
+            faults.push(format!("{:?} {}: no arrow of the depth", row.base, row.combine));
             driver.quit();
             continue;
         };
@@ -706,9 +777,9 @@ fn the_arrow_of_a_layer_along_a_face_points_the_way_the_layer_grows() {
         };
         if down != row.down || dragged.is_err() || !depth.is_some_and(|d| d > 0.0) || applied.is_err() || !grew {
             faults.push(format!(
-                "{}: the arrow points {down:?}, dragged {dragged:?}, the depth {depth:?}, applied {applied:?}, \
-                 the sphere changed by {change:?} mm^3",
-                row.combine
+                "{:?} {}: the arrow points {down:?}, dragged {dragged:?}, the depth {depth:?}, applied {applied:?}, \
+                 the base changed by {change:?} mm^3",
+                row.base, row.combine
             ));
         }
     }
