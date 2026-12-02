@@ -59,6 +59,10 @@ const CORNER_SETBACK: Span = Span { min: 0.05, max: 1000.0 };
 /// The angle of a chamfer from its reference face: a bevel lies strictly between the two faces.
 const BEVEL: Span = Span { min: 0.01, max: 89.99 };
 
+/// The tilt of a chord either way, zero the chord laid evenly: a leg of a chord turned to a right angle with its face
+/// is gone, so the tilt stays short of it; past what the faces of an edge allow the kernel refuses in words.
+const CHORD_TILT: Span = Span::both_ways(89.0);
+
 /// A shell wall and a thickened plate.
 const WALL: Span = Span { min: 0.1, max: 1000.0 };
 
@@ -116,6 +120,9 @@ const PUSH: Span = Span::both_ways(LONGEST);
 
 /// What a field of a fillet takes, as [`FilletFeature`] declares it.
 pub(super) fn fillet_takes(field: FeatureField) -> Option<Takes> {
+    if field == FeatureField::ChordTilt {
+        return Some(angle(CHORD_TILT, ZeroRule::Takes));
+    }
     // the second leg of a rounding of two legs spans what its first does
     if field == FeatureField::Radius || field == FeatureField::FilletSecond {
         Some(size(FILLET))
@@ -221,6 +228,20 @@ fn run_takes(field: FeatureField) -> Option<Takes> {
     }
 }
 
+/// The number of the legs of a fillet: the second leg of two, or the tilt of its chord; none for equal legs, or where
+/// its way of size reads no such number (a full round).
+fn leg_number(fillet: &FilletFeature) -> Option<Number<'_>> {
+    match &fillet.legs {
+        FilletLegs::Two { second, .. } if fillet.by != FilletBy::FullRound => {
+            Some(listed(fillet_takes, FeatureField::FilletSecond, key!("f-fillet-second-leg"), second))
+        }
+        FilletLegs::Tilted { tilt, .. } if fillet.by == FilletBy::Chord => {
+            Some(listed(fillet_takes, FeatureField::ChordTilt, key!("f-chord-tilt"), tilt))
+        }
+        FilletLegs::Equal | FilletLegs::Two { .. } | FilletLegs::Tilted { .. } => None,
+    }
+}
+
 impl FeatureBehaviour for FilletFeature {
     fn numbers(&self) -> Vec<Number<'_>> {
         // a full round has no radius of its own to list: the kernel finds the one its faces hold
@@ -228,11 +249,7 @@ impl FeatureBehaviour for FilletFeature {
         if self.by != FilletBy::FullRound {
             numbers.push(listed(fillet_takes, FeatureField::Radius, key!("f-radius"), &self.radius));
         }
-        if let FilletLegs::Two { second, .. } = &self.legs
-            && self.by != FilletBy::FullRound
-        {
-            numbers.push(listed(fillet_takes, FeatureField::FilletSecond, key!("f-fillet-second-leg"), second));
-        }
+        numbers.extend(leg_number(self));
         for (index, vertex) in (0_u32..).zip(&self.at_vertices) {
             numbers.push(listed(
                 fillet_takes,

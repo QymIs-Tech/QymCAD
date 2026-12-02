@@ -264,7 +264,7 @@ fn a_fillet_of_two_legs_flips_its_edge_by_the_arrow_of_its_first_leg_and_keeps_i
         driver.harness().read(|read| match read.doc().node(id).map(|n| &n.kind) {
             Some(qymcad_doc::FeatureKind::Fillet(f)) => match &f.legs {
                 qymcad_doc::FilletLegs::Two { reference, .. } => Some(reference.turned.len()),
-                qymcad_doc::FilletLegs::Equal => None,
+                qymcad_doc::FilletLegs::Equal | qymcad_doc::FilletLegs::Tilted { .. } => None,
             },
             _ => None,
         })?
@@ -287,5 +287,57 @@ fn a_fillet_of_two_legs_flips_its_edge_by_the_arrow_of_its_first_leg_and_keeps_i
             && turned_back == Some(1),
         "arrow {clicked:?}, flipped {flipped:?}; applied {applied}, {left:?} mm^3 (wanted {wanted}), turned in the \
          record {kept:?}; reopened {reopened}, mode {mode:?}, turned {turned_back:?}"
+    );
+}
+
+/// A CHORD OF A FILLET TURNED BY ITS RING LAYS ITS LEGS UNEVENLY: the fillet taken on the block, "By chord" chosen,
+/// the top front edge clicked - a ring stands about the edge, and dragged it turns the chord, the field "Tilt" showing
+/// the turn; 15 typed there and Enter rounds the edge by the chord 3 turned 15 deg, legs 3 sin 60 deg on the top and 3
+/// sin 30 deg on the front: 12000 - (1 - pi/4) x 2.598 x 1.5 x 40 = 11966.55 mm^3, the node keeping the chord turned.
+/// Reported behaviour: the chord of a rounding could not be turned from one face onto the other.
+#[test]
+fn a_chord_of_a_fillet_turned_by_its_ring_lays_its_legs_unevenly() {
+    let mut driver = start("fillet-chord-ring");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
+    driver.take(&fillet).expect("taken");
+    choose(&mut driver, &ModeIs { group: ModeKey::of(code!("by")), choice: ChoiceKey::of(code!("by-chord")) });
+    driver.click_aim(&Aim::Edge(TOP_FRONT)).expect("the edge");
+    driver.settle().expect("the trial answered");
+    let caption = driver.say(qymcad_phrase::key!("f-chord-tilt"));
+    let before = driver.field_at_geometry(&caption).and_then(|node| node.value);
+    let dragged = crate::round_drag(&mut driver, "tilt-ring")
+        .ok_or_else(|| "no ring laid".to_owned())
+        .and_then(|path| driver.drag(&path).map_err(|fault| format!("{fault:?}")));
+    driver.settle().expect("settled");
+    let after = driver.field_at_geometry(&caption).and_then(|node| node.value);
+    driver.type_field(&FieldKey::of(code!("chord-tilt")), "15").expect("the tilt typed");
+    let applied = driver.enter().and_then(|()| driver.settle()).is_ok();
+    let tilt = driver
+        .harness()
+        .read(|read| {
+            read.doc().timeline().in_order().find_map(|node| {
+                let qymcad_doc::FeatureKind::Fillet(f) = &node.kind else { return None };
+                let qymcad_doc::FilletLegs::Tilted { tilt, .. } = &f.legs else { return None };
+                match tilt.input() {
+                    qymcad_doc::ValueInput::Literal(deg) => Some(*deg),
+                    qymcad_doc::ValueInput::Formula(_) => None,
+                }
+            })
+        })
+        .flatten();
+    let left = crate::part_extent::solid_volume(&mut driver);
+    driver.quit();
+    let first = 3.0 * 60.0_f64.to_radians().sin();
+    let second = 3.0 * 30.0_f64.to_radians().sin();
+    let wanted = 12_000.0 - (1.0 - std::f64::consts::PI / 4.0) * first * second * 40.0;
+    assert!(
+        dragged.is_ok()
+            && before != after
+            && applied
+            && tilt.is_some_and(|deg| (deg - 15.0).abs() < 1e-9)
+            && left.is_some_and(|v| (v - wanted).abs() < 1.0),
+        "ring {dragged:?}, the tilt {before:?} -> {after:?}; applied {applied}, recorded {tilt:?}, {left:?} mm^3 \
+         (wanted {wanted})"
     );
 }

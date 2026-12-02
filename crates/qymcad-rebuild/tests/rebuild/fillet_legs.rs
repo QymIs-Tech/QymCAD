@@ -53,6 +53,10 @@ enum Asked {
     FullRound,
     /// A span of the edge.
     Span,
+    /// By a chord as wide as the first leg, turned 15 deg: legs sin 60 deg on the top and sin 30 deg on the front.
+    ChordTilted,
+    /// A tilt by the radius: no chord to turn.
+    TiltByRadius,
 }
 
 /// What a row wants.
@@ -105,7 +109,9 @@ fn reference_of(
         | Asked::AtPoint
         | Asked::ByChord
         | Asked::FullRound
-        | Asked::Span => {}
+        | Asked::Span
+        | Asked::ChordTilted
+        | Asked::TiltByRadius => {}
     }
     reference
 }
@@ -118,8 +124,15 @@ fn rounded(asked: Asked) -> Result<Measured, String> {
     let front = edge_between(&bench, block, &Ends { a: p(-10.0, -10.0, 10.0), b: p(10.0, -10.0, 10.0) });
     let corner = p(10.0, -10.0, 10.0);
     let vertex = bench.body(block).vertices.iter().find(|v| v.at.distance(corner) < tol::WELD.mm).map(|v| v.name);
+    let reference = reference_of(asked, &bench, block, front);
+    let tilted = matches!(asked, Asked::ChordTilted | Asked::TiltByRadius);
+    let legs = if tilted {
+        FilletLegs::Tilted { tilt: Value::literal(15.0), reference }
+    } else {
+        FilletLegs::Two { second: Value::literal(SECOND), reference }
+    };
     let mut spec = FilletFeature {
-        legs: FilletLegs::Two { second: Value::literal(SECOND), reference: reference_of(asked, &bench, block, front) },
+        legs,
         counted_from: Vec::new(),
         edge_spans: Vec::new(),
         partial: FilletPartial::Whole,
@@ -157,10 +170,15 @@ fn rounded(asked: Asked) -> Result<Measured, String> {
                 radius: Value::literal(2.0),
             }];
         }
-        Asked::ByChord => spec.by = FilletBy::Chord,
+        Asked::ByChord | Asked::ChordTilted => spec.by = FilletBy::Chord,
         Asked::FullRound => spec.by = FilletBy::FullRound,
         Asked::Span => spec.partial = FilletPartial::Span { start: Value::literal(0.2), end: Value::literal(0.8) },
-        Asked::FirstSide | Asked::Turned | Asked::SecondSide | Asked::TopChosen | Asked::ByWalk => {}
+        Asked::FirstSide
+        | Asked::Turned
+        | Asked::SecondSide
+        | Asked::TopChosen
+        | Asked::ByWalk
+        | Asked::TiltByRadius => {}
     }
     let node = bench.feature(FeatureKind::Fillet(spec));
     bench.settle();
@@ -185,7 +203,8 @@ fn rounded(asked: Asked) -> Result<Measured, String> {
 /// leaves the top 20 x 19 = 380 mm^2, and so does a conic section on the same legs; turned by hand or measured from the
 /// second side, 20 x 17 = 340; by the walk one of the two; a circular one loses the corner the quarter ellipse leaves,
 /// (1 - pi/4) x 1 x 3 x 20 = 12.876 mm^3. A radius at a vertex, at a point or of the edge, a chord, a full round or a
-/// span beside two legs is refused in words.
+/// span beside two legs is refused in words. A chord 1 wide turned 15 deg lays sin 60 deg on the top, which keeps
+/// 20 x (20 - 0.866) mm^2; a tilt by the radius is refused.
 #[test]
 fn a_fillet_of_two_legs_lays_its_first_leg_on_the_reference_face_and_turns_where_asked() {
     let lost = (1.0 - PI / 4.0) * FIRST * SECOND * BLOCK.x;
@@ -207,11 +226,14 @@ fn a_fillet_of_two_legs_lays_its_first_leg_on_the_reference_face_and_turns_where
         row(Asked::ByChord, Wants::Refused(law)),
         row(Asked::FullRound, Wants::Refused(law)),
         row(Asked::Span, Wants::Refused(law)),
+        row(Asked::ChordTilted, Wants::Top(BLOCK.x * (BLOCK.y - FIRST * 60.0_f64.to_radians().sin()))),
+        row(Asked::TiltByRadius, Wants::Refused(law)),
     ];
     let mut faults = Vec::new();
     for Row { asked, wants } in rows {
         let got = rounded(asked);
-        let circular = !matches!(asked, Asked::Conic);
+        // the volume worked out is of legs 1 and 3; a conic or a chord turned lays others
+        let circular = !matches!(asked, Asked::Conic | Asked::ChordTilted);
         match (wants, &got) {
             (Wants::Top(top), Ok(measured)) => {
                 if (measured.top - top).abs() > WITHIN {

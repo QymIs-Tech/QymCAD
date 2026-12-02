@@ -543,6 +543,8 @@ The contract of the fillet: the block's top front edge and the vertex at its rig
 - `fn sectioned(share: f64) -> Outcome` - The block with its top front edge rounded to the radius a fillet opens with, [`FILLET_RADIUS`], with a curve across it that takes the share `share` of the square of the radius: as [`filleted`], that share in place of the arc's.
 - `fn chorded(c: f64) -> Outcome` - The block with its top front edge rounded by the chord `c`: the faces of the edge meet at a right angle, so the rounding is the one of radius c / sqrt 2.
 - `fn legged() -> Outcome` - The block with its top front edge rounded by the legs a fresh take opens on, [`FILLET_RADIUS`] and twice it: the corner of a quarter ellipse, (1 - pi/4) a b a unit of length, what the rounding of the radius sqrt (a b) cuts.
+- `const CHORD_TILT: f64` - The tilt of a chord the contract types, deg.
+- `fn chord_turned() -> Outcome` - The block with its top front edge rounded by the chord a fresh take opens on, [`FILLET_CHORD`], turned [`CHORD_TILT`]: legs c sin(45 deg + tilt) and c sin(45 deg - tilt) across the right angle, the corner of a quarter ellipse cut as the rounding of the radius sqrt of their product.
 - `struct Ends` - The radii along the rounded edge: at its left end, at the point in its middle, at its right end.
 - `fn s_law_taken(piece: LawPiece) -> f64` - The share of the square of the radius a rounding takes across the edge, integrated over `length` of it while the radius runs from `a` to `b` by the kernel's S-shaped law a + (b - a) (3 t^2 - 2 t^3): length (a^2 + a (b - a) + 13/35 (b - a)^2) (1 - pi/4) (measured 81.4259 mm^3 against 81.4261 of a block 40 long rounded 2 to 4).
 - `struct LawPiece` - One piece of a law along the edge: the radius at its two ends and its length.
@@ -610,14 +612,16 @@ THE SWITCHES OF A FILLET LAID on its bar and in its box.
 
 ## `qymcad_part::dress::edges::legs`
 
-THE TWO LEGS OF A FILLET on its bar: the mode "Two legs", the fields of the first and the second leg at the edges,
+THE TWO LEGS OF A FILLET on its bar: the mode "Two legs", the fields of the first and the second leg at the edges;
 
-- `pub(super) struct Legs` - The legs of a fillet: their fields and the edges turned.
+- `pub(super) struct Legs` - The legs of a fillet: their fields, the tilt of its chord and its ring, and the edges turned.
 - `impl Legs`
   - `pub(super) fn new() -> Result<Legs, PartFault>` - The keys of the legs and of the edges turned.
-  - `pub(super) fn lay(&self, spec: &mut qymcad_tool::ToolSpec, by: &By, edges: &SlotKey)` - Lays the fields of the two legs at `edges`, the slot of the edges turned and the arrow of the first leg of each edge into `spec`, shown under the mode "Two legs" only; the legs typed are kept for the next take.
+  - `pub(super) fn lay(&self, spec: &mut qymcad_tool::ToolSpec, by: &By, edges: &SlotKey)` - Lays the fields of the two legs at `edges`, the slot of the edges turned and the arrow of the first leg of each edge into `spec`, the legs shown under the mode "Two legs" and the tilt of the chord and its ring by a chord; the edges turned stand under both; the numbers typed are kept for the next take.
   - `pub(super) fn record(&self, inputs: usual::Inputs<'_>, by: &By, read: &ToolRead<'_>, source: qymcad_doc::BodyRef) -> Result<Recorded, Wanted>` - What the fillet records of its legs, and the field its radius - the first leg - is read from: two legs under the mode "Two legs", the first face of each edge its first side by the axes, the edges turned by their arrows; equal legs otherwise, the radius read where the caller reads it.
   - `pub(super) fn read_back(&self, legs: &FilletLegs, source: qymcad_doc::BodyRef, by: &By, state: &mut ToolState)` - The legs read back on a reopen: the mode "Two legs" chosen and its edges turned put back, the second leg's field filled by its name with the reopen's other fields.
+  - `pub(super) fn ring_place(&self, state: &ToolState, edges: &SlotKey, by: &By, read: &ToolRead<'_>) -> Option<HandlePlace>` - THE RING THAT TURNS THE CHORD, by a chord only: at the middle of the first edge picked, about the edge, a degree dragged a degree of the tilt.
+- `const MIDDLE: f64` - The share of the first edge the ring stands at: its middle.
 - `pub(super) struct Recorded` - What the fillet records of its legs.
 
 ## `qymcad_part::dress::edges::point_arrow`

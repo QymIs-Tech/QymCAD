@@ -100,6 +100,7 @@ enum class QymReason : uint32_t {
     FullRoundNotFound = 86,  ///< `RefusalReason::FullRoundNotFound`.
     // 87 is retired: sections of different counts of holes are lofted, a hole without a pair closed to a point
     BodyTooLoose = 88,  ///< `RefusalReason::BodyTooLoose`.
+    FilletChordTilt = 89,  ///< `RefusalReason::ChordTiltPastFaces`.
 };
 
 /// `InputBody`: which shape of a request was not there.

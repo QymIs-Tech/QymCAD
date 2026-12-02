@@ -17,9 +17,9 @@ use crate::ffi::{
     QymBlendLimitAsk, QymChainReach, QymChamferAsk, QymChamferSize, QymEdgeChamferRow, QymEdgeFault, QymEdgeRadii,
     QymEdgeRadiusRow, QymEdgeSpanRow, QymFilletAsk, QymFilletRadius, QymFilletSection, QymLegAndAngle, QymLegRow,
     QymName, QymOverflow, QymPartial, QymRadiusAlong, QymRadiusAt, QymRadiusTransition, QymReferenceFace, QymRoomOut,
-    QymRoomTag, QymSlice, QymTwoLegs, QymVertexRadii, qym_add_contours_laid_on_surface, qym_ask_blend_chain,
-    qym_ask_chamfer_legs, qym_blend_kept_in, qym_blend_room, qym_build_blend_limit, qym_build_chamfer,
-    qym_build_fillet, qym_contours_laid_on_surface, qym_fillet_alone,
+    QymRoomTag, QymSlice, QymTiltedChord, QymTwoLegs, QymVertexRadii, qym_add_contours_laid_on_surface,
+    qym_ask_blend_chain, qym_ask_chamfer_legs, qym_blend_kept_in, qym_blend_room, qym_build_blend_limit,
+    qym_build_chamfer, qym_build_fillet, qym_contours_laid_on_surface, qym_fillet_alone,
 };
 
 use super::handles::{rows_out, shape_out};
@@ -80,6 +80,15 @@ pub(crate) enum FilletSize<'a> {
         fallback: Length,
         /// The sets of edges and their radii.
         sets: &'a [EdgeRadius],
+    },
+    /// A chord turned about its middle, its width already scaled to the size built at.
+    TiltedChord {
+        /// The width across the edge.
+        width: Length,
+        /// The turn from even.
+        tilt: Angle,
+        /// The face of each edge whose leg the tilt lengthens.
+        from: ReferenceFace,
     },
     /// A leg on each face, already scaled to the size built at, the first on the face `from` names.
     TwoLegs {
@@ -253,7 +262,8 @@ impl RadiusLists {
             FilletSize::Constant { .. }
             | FilletSize::Chord { .. }
             | FilletSize::RunOut { .. }
-            | FilletSize::TwoLegs { .. } => {}
+            | FilletSize::TwoLegs { .. }
+            | FilletSize::TiltedChord { .. } => {}
             FilletSize::Varied { at, along, .. } => {
                 lists.radii = at.iter().map(|r| QymRadiusAt { at: point_record(r.at), radius: r.radius.mm }).collect();
                 lists.along = along
@@ -330,6 +340,11 @@ pub(crate) fn fillet(
         FilletSize::TwoLegs { first, second, from } => {
             QymFilletRadius::TwoLegs(QymTwoLegs { first: first.mm, second: second.mm, from: reference_record(from) })
         }
+        FilletSize::TiltedChord { width, tilt, from } => QymFilletRadius::TiltedChord(QymTiltedChord {
+            width: width.mm,
+            tilt: tilt.to_radians(),
+            from: reference_record(from),
+        }),
     };
     let turned = name_records(blended.turned);
     // each edge of a set given a span of its own, by its name

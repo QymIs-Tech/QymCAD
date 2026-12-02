@@ -575,6 +575,7 @@ The requests of the entries that work on held shapes: booleans and copies, blend
 - `pub(crate) struct QymFilletAsk` - `qym_build_fillet`: edges rounded.
 - `pub(crate) enum QymReferenceFace` - The face of an edge an asymmetric chamfer measures from: [`qymcad_kernel_port::ReferenceFace`].
 - `pub(crate) struct QymTwoLegs` - A leg on each face of an edge.
+- `pub(crate) struct QymTiltedChord` - A chord turned about its middle.
 - `pub(crate) struct QymLegAndAngle` - A leg and the angle of the bevel from the reference face.
 - `pub(crate) enum QymChamferSize` - The size of a chamfer: [`qymcad_kernel_port::ChamferSize`].
 - `pub(crate) struct QymEdgeChamferRow` - A size of a chamfer given one edge by its name.
@@ -1119,6 +1120,7 @@ FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order o
 - `impl Rounding<'_>`
   - `fn group(&self, edges: &[NameId], radius: Length) -> Result<Shape, Refused>` - `edges` rounded together at `radius` on the body asked: a group built on a body in the same state before is answered from the memory, a copy of its body handed out.
 - `fn stepped(chosen: &Chosen, largest: Length, work: &dyn Fn(f64) -> Result<Shape, Refused>) -> Result<Made, Refused>` - A ROUNDING WHOSE EVERY LENGTH STEPS BACK BY ONE FACTOR (a chord, two legs, radii varied): `work` the rounding at a factor, the largest of its lengths `largest`; the exact construction at the limit knows one radius only.
+- `fn stepped_size(on: Rounding<'_>, chosen: &Chosen, largest: Length, size: &dyn Fn(f64) -> FilletSize<'static>) -> Result<Made, Refused>` - The fillet of the chosen edges at the size `size` gives a factor of, stepped back by one factor from `largest`.
 - `fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Result<Made, Refused>` - The fillet of the chosen edges at `radius`.
 - `impl Rounding<'_>`
   - `fn alone(&self, tries: &[AloneTry]) -> Result<Vec<Alone>, Refused>` - What each edge of `tries` comes to rounded alone on the body asked, in the order of the tries: an edge tried on a body in the same state before is answered from the memory, the others are tried together in one call.

@@ -81,6 +81,16 @@ pub enum FilletLegs {
         /// Which face of each edge the first leg lies on: the same reference a chamfer of two distances measures from.
         reference: ChamferReference,
     },
+    /// By a chord ([`FilletBy::Chord`]) turned about its middle: the chord keeps its width, its end on the reference
+    /// face of each edge moves away from the edge and the other end toward it, so the legs differ - the angle at each
+    /// line of contact, (180 deg - the angle between the faces) / 2 evenly, grows by the tilt on the other face and
+    /// shrinks by it on the reference face.
+    Tilted {
+        /// The angle the chord is turned by (key [`crate::FeatureField::ChordTilt`]); 0 lays the legs evenly.
+        tilt: Value,
+        /// Which face of each edge the leg the tilt lengthens lies on.
+        reference: ChamferReference,
+    },
 }
 
 /// THE END AN EDGE OF A FILLET COUNTS ITS SHARES FROM - the points along it and its span: the edge and the vertex at

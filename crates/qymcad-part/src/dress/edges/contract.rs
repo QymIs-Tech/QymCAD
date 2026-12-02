@@ -133,6 +133,18 @@ fn legged() -> Outcome {
     filleted(BLOCK, (FILLET_RADIUS * super::size::FILLET_SECOND_LEG).sqrt())
 }
 
+/// The tilt of a chord the contract types, deg.
+const CHORD_TILT: f64 = 15.0;
+
+/// The block with its top front edge rounded by the chord a fresh take opens on, [`FILLET_CHORD`], turned
+/// [`CHORD_TILT`]: legs c sin(45 deg + tilt) and c sin(45 deg - tilt) across the right angle, the corner of a quarter
+/// ellipse cut as the rounding of the radius sqrt of their product.
+fn chord_turned() -> Outcome {
+    let first = FILLET_CHORD * (45.0 + CHORD_TILT).to_radians().sin();
+    let second = FILLET_CHORD * (45.0 - CHORD_TILT).to_radians().sin();
+    filleted(BLOCK, (first * second).sqrt())
+}
+
 /// The radii along the rounded edge: at its left end, at the point in its middle, at its right end.
 #[derive(Clone, Copy, Debug)]
 struct Ends {
@@ -298,6 +310,8 @@ fn typical_cases(recipe: &Fillet) -> Vec<FieldCase> {
         FieldCase { field: recipe.setback.clone(), typical: CORNER_SETBACK, outcome: filleted(BLOCK, FILLET_RADIUS) },
         FieldCase { field: recipe.chord.clone(), typical: FILLET_CHORD, outcome: chorded(FILLET_CHORD) },
         // either leg typed with the other at its opening value: legs 2 and 4, the rounding of the radius sqrt (2 x 4)
+        // the chord turned 15 deg: legs 3 sin 60 deg and 3 sin 30 deg across the right angle of the block
+        FieldCase { field: recipe.legs.tilt.clone(), typical: CHORD_TILT, outcome: chord_turned() },
         FieldCase { field: recipe.legs.keys.first.clone(), typical: FILLET_RADIUS, outcome: legged() },
         FieldCase {
             field: recipe.legs.keys.second.clone(),

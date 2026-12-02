@@ -391,6 +391,15 @@ struct QymTwoLegs {
 QYM_LAYOUT(QymTwoLegs, 32, 8);
 QYM_AT(QymTwoLegs, from, 16);
 
+/// A chord turned about its middle: `tilt` radians, positive lengthening the leg on the face `from` names.
+struct QymTiltedChord {
+    double width;
+    double tilt;
+    QymReferenceFace from;
+};
+QYM_LAYOUT(QymTiltedChord, 32, 8);
+QYM_AT(QymTiltedChord, from, 16);
+
 struct QymConstantRadius {
     double radius;
 };
@@ -401,7 +410,15 @@ struct QymRunOut {
     double radius;
     double over;
 };
-enum class QymFilletRadiusTag : uint32_t { Constant = 1, Varied = 2, Chord = 3, RunOut = 4, PerEdge = 5, TwoLegs = 6 };
+enum class QymFilletRadiusTag : uint32_t {
+    Constant = 1,
+    Varied = 2,
+    Chord = 3,
+    RunOut = 4,
+    PerEdge = 5,
+    TwoLegs = 6,
+    TiltedChord = 7,
+};
 /// The radius of a fillet.
 struct QymFilletRadius {
     QymFilletRadiusTag tag;
@@ -412,6 +429,7 @@ struct QymFilletRadius {
         QymRunOut run_out;
         QymEdgeRadii per_edge;
         QymTwoLegs two_legs;
+        QymTiltedChord tilted_chord;
     };
 };
 QYM_LAYOUT(QymFilletRadius, 64, 8);

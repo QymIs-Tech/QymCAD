@@ -408,6 +408,11 @@ Tried attempt(const QymShape& body, const BlendJob& job, Seams seams) {
     const BlendEdges found = edges_named(body, job.names);
     const QymShapeAncestors e2f = faces_of_edges(body.shape);
     if (job.form == BlendForm::Fillet) {
+        // a chord turned past what the faces of an edge leave room for is refused in words, not left sharp
+        if (job.radius->tag == QymFilletRadiusTag::TiltedChord && !tilt_fits(body, job, found, e2f))
+            return Tried{qym_refuse(QymReason::FilletChordTilt, job.step,
+                                    "the chord is turned past what the faces of an edge leave room for"),
+                         nullptr};
         BRepFilletAPI_MakeFillet mk(body.shape);
         // every maker is set up with the same edges, the one handed out and the chord's trials alike: one count
         size_t added = 0;
@@ -489,7 +494,8 @@ QymStatus blend_once(const QymContext& cx, const QymShape& handed, BlendJob& job
     // a size with a reference face - the chamfer's, a set's or a fillet's of two legs - needs the faces of the edges
     bool referred = job.chamfer != nullptr && reference_of(*job.chamfer) != nullptr;
     for (const auto& own : job.chamfer_own) referred = referred || reference_of(own.second) != nullptr;
-    referred = referred || (job.radius != nullptr && job.radius->tag == QymFilletRadiusTag::TwoLegs);
+    referred = referred || (job.radius != nullptr && (job.radius->tag == QymFilletRadiusTag::TwoLegs ||
+                                                      job.radius->tag == QymFilletRadiusTag::TiltedChord));
     const QymShapeAncestors e2f = referred ? faces_of_edges(handed.shape) : QymShapeAncestors();
     for (const AskedEdge& one : found.edges) {
         if (!referred || !e2f.Contains(one.edge)) continue;
@@ -678,6 +684,14 @@ extern "C" QymStatus qym_build_fillet(const QymContext* cx, const QymFilletAsk* 
             if (!sized || !std::isfinite(legs.first) || !std::isfinite(legs.second))
                 return qym_not_above_zero(QymSizeName::Leg, "fillet");
             reach = std::max(legs.first, legs.second);
+        } else if (ask->radius.tag == QymFilletRadiusTag::TiltedChord) {
+            // a chord turned about its middle stands within its width of the edge, whatever its tilt; a tilt of a
+            // quarter turn or more lays no leg on one face whatever the faces
+            const QymTiltedChord& chord = ask->radius.tilted_chord;
+            reach = chord.width;
+            if (!(reach > 0.0) || !std::isfinite(reach)) return qym_not_above_zero(QymSizeName::Chord, "fillet");
+            if (!std::isfinite(chord.tilt) || !(std::abs(chord.tilt) < M_PI / 2.0))
+                return qym_fault("fillet", "a chord turned a quarter turn or more");
         } else {
             return qym_fault("fillet", "a fillet radius of no known form");
         }

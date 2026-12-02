@@ -76,6 +76,19 @@ pub enum FilletRadius {
         /// The width across the edge, above zero.
         width: Length,
     },
+    /// A chord `width` wide turned by `tilt` about its middle: the legs of each edge found from the angle between its
+    /// faces, so the chord keeps its width - the angle at each line of contact, (180 deg - the angle between the
+    /// faces) / 2 evenly, grows by the tilt on the other face and shrinks by it on the face `from` names, whose leg the
+    /// tilt lengthens. Laid as [`FilletRadius::TwoLegs`] with those legs; the edges whose leg the tilt lengthens on the
+    /// other face are [`FilletAsk::turned`].
+    TiltedChord {
+        /// The width across the edge, above zero.
+        width: Length,
+        /// The turn of the chord from even, under the half of what the faces of each edge leave on either side.
+        tilt: Angle,
+        /// The face of each edge the leg the tilt lengthens lies on.
+        from: ReferenceFace,
+    },
     /// A RADIUS THAT VARIES along each edge: given at some vertices - an end without one takes `default` - and at
     /// points along the edges, carried between them by `transition`.
     Varied {
@@ -146,15 +159,27 @@ pub struct FilletAsk {
 }
 
 impl FilletAsk {
-    /// THE QUESTION OF THE FIRST LEGS OF A ROUNDING OF TWO LEGS, asked as of a chamfer of the same legs: the kernel
-    /// lays the first leg of a rounding on the face it lays the first leg of a bevel on, by one rule, so the arrows a
-    /// person flips an edge by stand alike. `None` for a rounding of equal legs, which has no first leg.
+    /// THE QUESTION OF THE FIRST LEGS OF A ROUNDING OF TWO LEGS OR OF A CHORD TURNED, asked as of a chamfer of two
+    /// legs: the kernel lays the first leg of a rounding on the face it lays the first leg of a bevel on, by one rule,
+    /// so the arrows a person flips an edge by stand alike. `None` for a rounding of equal legs, which has no first
+    /// leg.
     #[must_use]
     pub fn first_legs_ask(&self) -> Option<ChamferAsk> {
-        let FilletRadius::TwoLegs { first, second, from } = self.radius else { return None };
+        let size = match self.radius {
+            FilletRadius::TwoLegs { first, second, from } => ChamferSize::TwoLegs { first, second, from },
+            // the first face is what the arrows show, not how long the legs are: the chord's width on both
+            FilletRadius::TiltedChord { width, tilt: _, from } => {
+                ChamferSize::TwoLegs { first: width, second: width, from }
+            }
+            FilletRadius::Constant { .. }
+            | FilletRadius::Chord { .. }
+            | FilletRadius::Varied { .. }
+            | FilletRadius::PerEdge { .. }
+            | FilletRadius::FullRound => return None,
+        };
         Some(ChamferAsk {
             edges: self.edges.clone(),
-            size: ChamferSize::TwoLegs { first, second, from },
+            size,
             sets: Vec::new(),
             turned: self.turned.clone(),
             chain: self.chain,

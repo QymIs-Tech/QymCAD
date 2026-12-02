@@ -579,6 +579,7 @@ impl Recipe for Fillet {
             handles: [
                 self.arrow.places(state, read, &self.span.ends),
                 self.radii.places(state, read, &self.span.ends),
+                self.legs.ring_place(state, &self.edges, &self.by, read).into_iter().collect(),
                 self.span.arrows(&self.edges, state, read),
                 self.span.ends.places(self.end_keys(state), state, read),
             ]

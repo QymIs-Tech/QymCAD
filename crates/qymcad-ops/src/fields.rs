@@ -170,9 +170,11 @@ pub fn field_spec(field: FeatureField) -> ValueSpec {
         | FeatureField::ThreadDepth
         | FeatureField::FlightThickness
         | FeatureField::EdgeRadius => any(Quantity::Length),
-        FeatureField::Angle | FeatureField::Turn(_) | FeatureField::SharpAngle | FeatureField::ProfileAngle => {
-            any(Quantity::Angle)
-        }
+        FeatureField::Angle
+        | FeatureField::Turn(_)
+        | FeatureField::SharpAngle
+        | FeatureField::ProfileAngle
+        | FeatureField::ChordTilt => any(Quantity::Angle),
         FeatureField::ChamferSecond | FeatureField::OwnChamferSecond(_) => any(Quantity::Plain),
         FeatureField::Rho | FeatureField::TangencyWeight => any(Quantity::Ratio),
         // a share along an edge: typed in per cent where `%` is written (`50 %` is 0.5)

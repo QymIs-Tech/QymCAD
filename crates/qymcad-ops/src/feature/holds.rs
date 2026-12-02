@@ -23,6 +23,7 @@ pub(crate) fn kind_holds(code: FeatureCode, field: FeatureField) -> bool {
                 field,
                 F::Radius
                     | F::FilletSecond
+                    | F::ChordTilt
                     | F::VertexRadius(_)
                     | F::OwnRadius(_)
                     | F::PointShare(_)

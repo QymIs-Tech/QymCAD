@@ -688,6 +688,7 @@ The behaviour of the kinds that change a body in place: fillet, chamfer, shell, 
 - `const SETBACK: Span` - A chamfer setback.
 - `const CORNER_SETBACK: Span` - How far a corner of a fillet or of a chamfer stands back from its vertex, along each rounding or bevel, from a twentieth of a millimetre: a corner no farther than its radius or its legs reach is refused by the kernel, and one not standing back at all is the corner as the roundings meet or the flat corner of the bevels, which the bar asks without a setback.
 - `const BEVEL: Span` - The angle of a chamfer from its reference face: a bevel lies strictly between the two faces.
+- `const CHORD_TILT: Span` - The tilt of a chord either way, zero the chord laid evenly: a leg of a chord turned to a right angle with its face is gone, so the tilt stays short of it; past what the faces of an edge allow the kernel refuses in words.
 - `const WALL: Span` - A shell wall and a thickened plate.
 - `const DRAFT: Span` - A draft either way.
 - `const BORE: Span` - A hole's diameter and depth, and its recess's.
@@ -716,6 +717,7 @@ The behaviour of the kinds that change a body in place: fillet, chamfer, shell, 
 - `pub(super) fn auger_takes(field: FeatureField) -> Option<Takes>` - What a field of an auger takes, its helix run included.
 - `pub(super) fn push_takes(field: FeatureField) -> Option<Takes>` - What a field of a face pushed takes.
 - `fn run_takes(field: FeatureField) -> Option<Takes>` - What a field of a helix run takes.
+- `fn leg_number(fillet: &FilletFeature) -> Option<Number<'_>>` - The number of the legs of a fillet: the second leg of two, or the tilt of its chord; none for equal legs, or where its way of size reads no such number (a full round).
 - `impl FeatureBehaviour for FilletFeature`
   - `fn numbers(&self) -> Vec<Number<'_>>`
   - `fn trial(&self, _read: &Read<'_>) -> Trial` - A radius the edges and their faces take is the body's: a fillet bigger than its edge allows is refused by the trial.

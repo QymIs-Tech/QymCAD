@@ -272,7 +272,9 @@ fn fillet_refs(w: &mut dyn Walker, fillet: &mut FilletFeature) {
     topo(w, edges);
     match legs {
         FilletLegs::Equal => {}
-        FilletLegs::Two { second: _, reference } => reference_refs(w, reference),
+        FilletLegs::Two { second: _, reference } | FilletLegs::Tilted { tilt: _, reference } => {
+            reference_refs(w, reference);
+        }
     }
     for own in edge_radii {
         let EdgeOwnRadius { edge, radius: _ } = own;

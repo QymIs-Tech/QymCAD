@@ -190,6 +190,9 @@ inline QymShapeAncestors faces_of_edges(const TopoDS_Shape& body) {
 
 /// The edges of `found` added to the rounding `mk` at the radius of `job`, those that can carry one, a law over a whole
 /// edge read on the piece a span cut; how many were added. Defined in `blend.cpp`.
+/// Whether the chord turned of `job` lays both its legs on every edge `found` (blend_fillet_edges.cpp).
+bool tilt_fits(const QymShape& body, const BlendJob& job, const BlendEdges& found, const QymShapeAncestors& e2f);
+
 size_t add_fillet_edges(BRepFilletAPI_MakeFillet& mk, const QymShape& body, const BlendJob& job,
                         const BlendEdges& found, const QymShapeAncestors& e2f);
 
@@ -208,10 +211,12 @@ QymStatus blend(const QymContext& cx, const QymShape& handed, BlendJob& job, Qym
 const QymReferenceFace* reference_of(const QymChamferSize& size);
 
 /// THE FACE THE LEGS OF THE EDGE ASKED BY `name` ARE MEASURED FROM in `job`: the reference face of its chamfer, or of a
-/// fillet of two legs; none for a blend of one size on both faces.
+/// fillet of two legs or of a chord turned; none for a blend of one size on both faces.
 inline const QymReferenceFace* legs_from(const BlendJob& job, QymName name) {
     if (job.chamfer != nullptr) return reference_of(chamfer_of(job, name));
     if (job.radius != nullptr && job.radius->tag == QymFilletRadiusTag::TwoLegs) return &job.radius->two_legs.from;
+    if (job.radius != nullptr && job.radius->tag == QymFilletRadiusTag::TiltedChord)
+        return &job.radius->tilted_chord.from;
     return nullptr;
 }
 

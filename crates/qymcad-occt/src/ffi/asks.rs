@@ -227,6 +227,8 @@ pub(crate) enum QymFilletRadius {
     PerEdge(QymEdgeRadii) = 5,
     /// A leg on each face, the first on the reference face.
     TwoLegs(QymTwoLegs) = 6,
+    /// A chord turned about its middle, its legs found edge by edge from the angle between the faces.
+    TiltedChord(QymTiltedChord) = 7,
 }
 layout!(QymFilletRadius, size 64, align 8);
 
@@ -315,6 +317,19 @@ pub(crate) struct QymTwoLegs {
     pub(crate) from: QymReferenceFace,
 }
 layout!(QymTwoLegs, size 32, align 8, first @ 0, second @ 8, from @ 16);
+
+/// A chord turned about its middle.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub(crate) struct QymTiltedChord {
+    /// The width across the edge, mm.
+    pub(crate) width: f64,
+    /// The turn from even, radians: positive lengthens the leg on the reference face.
+    pub(crate) tilt: f64,
+    /// The reference face.
+    pub(crate) from: QymReferenceFace,
+}
+layout!(QymTiltedChord, size 32, align 8, width @ 0, tilt @ 8, from @ 16);
 
 /// A leg and the angle of the bevel from the reference face.
 #[repr(C)]

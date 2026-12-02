@@ -246,6 +246,8 @@ pub enum FeatureField {
     ChamferSecond,
     /// The leg of a fillet of two legs on the other face than its reference ([`crate::FilletLegs::Two`]).
     FilletSecond,
+    /// How far the chord of a fillet by a chord is turned from across the edge evenly ([`crate::FilletLegs::Tilted`]).
+    ChordTilt,
     /// The number of sides of a prism.
     Sides,
     /// The diameter of a hole.

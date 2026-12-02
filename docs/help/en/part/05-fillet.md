@@ -48,6 +48,10 @@ its set on every edge of it. While **Radius per edge** is ticked, no corner is o
 from where it touches one face to where it touches the other. Where the angle between the faces changes along the
 edge, the radius changes with it and the width stays the same. A different radius at the ends is not offered by chord.
 
+To lay the chord unevenly, turn it: drag the ring that stands about the edge, or type **Tilt** in degrees. The chord
+keeps its width; its end runs farther onto one face and nearer the edge on the other. An arrow at each edge points into
+the face whose leg the tilt lengthens: click it to turn that edge the other way. A tilt of 0 is the even chord.
+
 **Two legs** in the same list: the fillet touches the two faces of the edge at different distances from it. Type
 **Leg 1** — how far it runs onto the first face — and **Leg 2** — how far onto the other; on a right-angled edge the
 section is a quarter of an ellipse. An arrow stands at the middle of each edge, pointing into the face its first leg lies on: click it to swap
@@ -126,8 +130,10 @@ radii first come; **Radius of the edge** in the bar is the radius of the first s
   fillet there is that wide. Round that edge by the radius, or leave it out.
 - **Refused: a fillet whose edges have radii of their own takes no chord and no radii at vertices** — untick **Radius
   per edge**, or round by the radius and remove the radii at vertices.
-- **Refused: a rounding of two legs lays each leg at one size along every edge** — two legs take no radii at vertices,
-  at points or of edges, and no span of an edge: remove them, or round by the radius.
+- **Refused: a rounding of two legs lays each leg at one size along every edge** — two legs or a chord turned take no
+  radii at vertices, at points or of edges, and no span of an edge: remove them, or round by the radius.
+- **Refused: the chord is turned further than the faces of an edge leave room for** — one of its legs would lie on
+  nothing: lower the tilt.
 - **Refused: one edge of the fillet is given a radius of its own twice** — a face and one of its edges are both picked:
   drop the edge, or the face.
 - **Refused: edges that go on smoothly from one another are given different radii** — such a chain is rounded at one

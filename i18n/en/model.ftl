@@ -1055,6 +1055,7 @@ kernel-chamfer-angle-open = At { $angle } the chamfer does not reach the other f
 kernel-full-round-not-found = A full round needs a flat face between two flat faces that run the same way along it, as the top of a rib: pick the middle face of such a rib.
 # A fillet refusal: the faces of an edge rounded by a chord meet smoothly along it.
 kernel-chord-faces-tangent = The faces of an edge meet smoothly along it: no rounding there can be as wide as the chord. Round that edge by a radius, or leave it out.
+kernel-chord-tilt-past-faces = The chord is turned further than the faces of an edge leave room for: one of its legs would lie on nothing. Lower the tilt.
 # A fillet refusal: two radii given along one chain of tangent edges.
 kernel-fillet-radii-along-one-chain = Edges that go on smoothly from one another are given different radii: such a chain is rounded at one radius. Give its edges one radius, or round them in separate operations.
 # A chamfer refusal: two sizes given along one chain of tangent edges.

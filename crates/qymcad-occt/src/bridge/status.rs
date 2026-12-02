@@ -210,6 +210,7 @@ fn reason_of(status: &QymStatus, reason: QymReason) -> Option<RefusalReason> {
         QymReason::BlendSeamStuck => RefusalReason::BlendSeamStuck,
         QymReason::BlendPastBody => RefusalReason::BlendPastBody { beyond: length(status.blend_past_body().beyond) },
         QymReason::FilletChordTangent => RefusalReason::ChordFacesTangent,
+        QymReason::FilletChordTilt => RefusalReason::ChordTiltPastFaces,
         QymReason::FilletRadiiAlongOneChain => RefusalReason::FilletRadiiAlongOneChain,
         QymReason::ChamferSizesAlongOneChain => RefusalReason::ChamferSizesAlongOneChain,
         QymReason::ChamferReferenceApart => {

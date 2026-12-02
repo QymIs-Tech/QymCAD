@@ -96,6 +96,9 @@ pub(super) fn fillet(ocx: &mut OpCx<'_>, ask: &FilletAsk) -> Result<Made, Refuse
         FilletRadius::TwoLegs { first, second, from } => {
             turned_asked(reference_asked(asked.tag(4).length(*first).length(*second), *from), &ask.turned)
         }
+        FilletRadius::TiltedChord { width, tilt, from } => {
+            turned_asked(reference_asked(asked.tag(7).length(*width).angle(*tilt), *from), &ask.turned)
+        }
     };
     // the state of the body and the reach read once: the key of the node and the keys of the groups and the edges tried
     // alone inside it, each told apart by the reach
@@ -281,6 +284,18 @@ fn stepped(chosen: &Chosen, largest: Length, work: &dyn Fn(f64) -> Result<Shape,
         .map_err(|refused| chosen.scoped(with_largest_share(refused, work, chosen.edges.len())))
 }
 
+/// The fillet of the chosen edges at the size `size` gives a factor of, stepped back by one factor from `largest`.
+fn stepped_size(
+    on: Rounding<'_>,
+    chosen: &Chosen,
+    largest: Length,
+    size: &dyn Fn(f64) -> FilletSize<'static>,
+) -> Result<Made, Refused> {
+    let Rounding { cx, source, chain, overflow, spans, turned, .. } = on;
+    let blended = Blended { source, edges: &chosen.edges, chain, turned, overflow, spans };
+    stepped(chosen, largest, &|f| bridge::fillet(cx, blended, size(f), on.form))
+}
+
 /// The fillet of the chosen edges at `radius`.
 fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Result<Made, Refused> {
     let Rounding { cx, source, chain, overflow, spans, turned, .. } = on;
@@ -344,20 +359,20 @@ fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Resu
             }
         }
         FilletRadius::FullRound => Err(Refused::fault("fillet", "a full round reached the rounding unlaid")),
+        // a chord, both legs or a chord turned (its tilt kept) step back by one factor: the limit knows radii only
         FilletRadius::Chord { width } => {
-            // the chord steps back as a radius does; the exact construction at the limit knows radii only
-            let size = |f: f64| FilletSize::Chord { width: Length::mm(width.mm * f) };
-            stepped(chosen, *width, &|f| bridge::fillet(cx, blended, size(f), on.form))
+            stepped_size(on, chosen, *width, &|f| FilletSize::Chord { width: Length::mm(width.mm * f) })
         }
         FilletRadius::TwoLegs { first, second, from } => {
-            // both legs step back by one factor, as a chord does
-            let at = |f: f64| FilletSize::TwoLegs {
+            stepped_size(on, chosen, Length::mm(first.mm.max(second.mm)), &|f| FilletSize::TwoLegs {
                 first: Length::mm(first.mm * f),
                 second: Length::mm(second.mm * f),
                 from: *from,
-            };
-            stepped(chosen, Length::mm(first.mm.max(second.mm)), &|f| bridge::fillet(cx, blended, at(f), on.form))
+            })
         }
+        FilletRadius::TiltedChord { width, tilt, from } => stepped_size(on, chosen, *width, &|f| {
+            FilletSize::TiltedChord { width: Length::mm(width.mm * f), tilt: *tilt, from: *from }
+        }),
         FilletRadius::Varied { default, at, along, transition } => {
             // every radius steps back by one factor, the default and those at the vertices and along the edges alike
             let largest =

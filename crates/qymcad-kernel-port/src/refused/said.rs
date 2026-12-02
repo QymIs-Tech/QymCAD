@@ -83,6 +83,7 @@ impl RefusalReason {
             RefusalReason::BodyTooLoose { .. } => key!("kernel-body-too-loose"),
             RefusalReason::ChamferReferenceApart { .. } => key!("kernel-chamfer-reference-apart"),
             RefusalReason::ChordFacesTangent => key!("kernel-chord-faces-tangent"),
+            RefusalReason::ChordTiltPastFaces => key!("kernel-chord-tilt-past-faces"),
             RefusalReason::FilletRadiiAlongOneChain => key!("kernel-fillet-radii-along-one-chain"),
             RefusalReason::ChamferSizesAlongOneChain => key!("kernel-chamfer-sizes-along-one-chain"),
             RefusalReason::ChamferMitreNotBuilt => key!("kernel-chamfer-mitre-not-built"),
@@ -240,6 +241,7 @@ impl Said for RefusalReason {
             | RefusalReason::BlendSeamStuck
             | RefusalReason::ChamferReferenceApart { .. }
             | RefusalReason::ChordFacesTangent
+            | RefusalReason::ChordTiltPastFaces
             | RefusalReason::FullRoundNotFound
             | RefusalReason::FilletRadiiAlongOneChain
             | RefusalReason::ChamferSizesAlongOneChain
@@ -351,6 +353,7 @@ impl Said for RefusalReason {
             | RefusalReason::ChamferAngleOpen { .. }
             | RefusalReason::FullRoundNotFound
             | RefusalReason::ChordFacesTangent
+            | RefusalReason::ChordTiltPastFaces
             | RefusalReason::FilletRadiiAlongOneChain
             | RefusalReason::ChamferSizesAlongOneChain
             | RefusalReason::ChamferMitreNotBuilt

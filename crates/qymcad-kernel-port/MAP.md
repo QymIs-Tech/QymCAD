@@ -178,7 +178,7 @@ The ask records of fillets and chamfers. The size of a blend is the one length t
 - `pub struct EdgeRadius` - A set of the edges of a fillet and its radius.
 - `pub struct FilletAsk` - A fillet.
 - `impl FilletAsk`
-  - `pub fn first_legs_ask(&self) -> Option<ChamferAsk>` - THE QUESTION OF THE FIRST LEGS OF A ROUNDING OF TWO LEGS, asked as of a chamfer of the same legs: the kernel lays the first leg of a rounding on the face it lays the first leg of a bevel on, by one rule, so the arrows a person flips an edge by stand alike.
+  - `pub fn first_legs_ask(&self) -> Option<ChamferAsk>` - THE QUESTION OF THE FIRST LEGS OF A ROUNDING OF TWO LEGS OR OF A CHORD TURNED, asked as of a chamfer of two legs: the kernel lays the first leg of a rounding on the face it lays the first leg of a bevel on, by one rule, so the arrows a person flips an edge by stand alike.
 - `pub struct EdgeSpan` - Edges of a partial rounding given a span of their own: where it starts and ends, shares of each edge's length from its first vertex, `start` before `end`.
 - `pub enum FilletPartial` - HOW MUCH OF EACH EDGE A ROUNDING TAKES: the whole edge, or the span of it from `start` to `end`, shares of its length from its first vertex, `start` before `end`; the rest left sharp, each end of the span cut square by a flat cap.
 - `pub enum FilletSection` - THE CURVE ACROSS A ROUNDING, between the lines the ball of its radius touches its two faces along: the arc of that ball; a conic of shoulder `rho` tangent to the faces there; or a curve that bends at each face as the face bends across their line of touch, continuous in curvature with them.

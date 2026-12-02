@@ -1119,6 +1119,7 @@ kernel-chamfer-angle-open = При угле { $angle } фаска не дохо�
 kernel-full-round-not-found = Полному скруглению нужна плоская грань между двумя плоскими гранями, идущими вдоль неё в одну сторону, как верх ребра жёсткости: выберите среднюю грань такого ребра.
 # A fillet refusal: the faces of an edge rounded by a chord meet smoothly along it.
 kernel-chord-faces-tangent = Грани ребра сходятся гладко на его протяжении: скругление там не может быть шириной в хорду. Скруглите это ребро радиусом или исключите его.
+kernel-chord-tilt-past-faces = Хорда повёрнута сильнее, чем позволяют грани ребра: один из её катетов лёг бы в пустоту. Уменьшите наклон.
 # A fillet refusal: two radii given along one chain of tangent edges.
 kernel-fillet-radii-along-one-chain = Рёбрам, которые плавно продолжают друг друга, заданы разные радиусы: такая цепочка скругляется одним радиусом. Задайте её рёбрам один радиус или скруглите их отдельными операциями.
 # A chamfer refusal: two sizes given along one chain of tangent edges.

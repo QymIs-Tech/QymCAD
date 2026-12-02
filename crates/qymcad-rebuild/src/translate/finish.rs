@@ -86,24 +86,24 @@ struct Legs {
     turned: Vec<NameId>,
 }
 
-/// THE LEGS OF A FILLET of the document as the kernel is asked: equal - its radius as [`radius_of`] reads it - or two,
-/// the first at the radius on the reference face of each edge and the second on the other, the reference and the
+/// THE LEGS OF A FILLET of the document as the kernel is asked: equal - its radius as [`radius_of`] reads it - two,
+/// the first at the radius on the reference face of each edge and the second on the other, or those of its chord
+/// turned by its tilt, the kernel finding them from the faces of each edge, the reference and the
 /// edges turned read by the same doors a chamfer of two distances reads them by. Two legs keep one size each along
 /// every edge and round it whole: a law of the radius or a span beside them is refused.
 fn legs_of(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<Legs, Refusal> {
     let Rounded { node, body, fillet: f, edges } = on;
-    let FilletLegs::Two { second: _, reference } = &f.legs else {
-        return Ok(Legs { radius: radius_of(ctx, on, found)?, turned: Vec::new() });
+    // two legs go by the radius, a chord turned by the chord
+    let Kept { reference, by } = match &f.legs {
+        FilletLegs::Equal => return Ok(Legs { radius: radius_of(ctx, on, found)?, turned: Vec::new() }),
+        FilletLegs::Two { second: _, reference } => Kept { reference, by: FilletBy::Radius },
+        FilletLegs::Tilted { tilt: _, reference } => Kept { reference, by: FilletBy::Chord },
     };
-    let law = !f.edge_radii.is_empty() || !f.at_vertices.is_empty() || !f.along.is_empty();
-    let span = !matches!(f.partial, qymcad_doc::FilletPartial::Whole) || !f.edge_spans.is_empty();
-    if law || span || f.by != FilletBy::Radius {
+    if lays_a_law(f, by) {
         return Err(RebuildRefusal::LegsWithLaw.of_node(node));
     }
     let referenced = reference_read(ctx, body, reference, key!("rebuild-what-fillet-face"), found)?;
-    let first = ctx.length(node, FeatureField::Radius)?;
-    let second = ctx.length(node, FeatureField::FilletSecond)?;
-    let radius = FilletRadius::TwoLegs { first, second, from: referenced.from };
+    let radius = legs_radius(ctx, node, f, referenced.from)?;
     let turning = Turning {
         node,
         body,
@@ -113,6 +113,34 @@ fn legs_of(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<Leg
         what: key!("rebuild-what-fillet-edges"),
     };
     Ok(Legs { radius, turned: turned_edges(ctx, &turning, found)? })
+}
+
+/// The reference of the legs of a fillet and the way of its size they go with.
+struct Kept<'a> {
+    reference: &'a ChamferReference,
+    by: FilletBy,
+}
+
+/// Whether a fillet of legs of their own holds what they do not take: a law of the radius, a span of its edges, or a
+/// way of its size other than `by` - two legs go by the radius, a chord turned by the chord.
+fn lays_a_law(f: &FilletFeature, by: FilletBy) -> bool {
+    let law = !f.edge_radii.is_empty() || !f.at_vertices.is_empty() || !f.along.is_empty();
+    let span = !matches!(f.partial, qymcad_doc::FilletPartial::Whole) || !f.edge_spans.is_empty();
+    law || span || f.by != by
+}
+
+/// The size of a fillet of legs of their own as the kernel is asked: two legs, or a chord turned, the first face of
+/// each edge `from`.
+fn legs_radius(ctx: &Ctx<'_>, node: Id<Node>, f: &FilletFeature, from: ReferenceFace) -> Result<FilletRadius, Refusal> {
+    let first = ctx.length(node, FeatureField::Radius)?;
+    Ok(match &f.legs {
+        FilletLegs::Tilted { .. } => {
+            FilletRadius::TiltedChord { width: first, tilt: ctx.angle(node, FeatureField::ChordTilt)?, from }
+        }
+        FilletLegs::Equal | FilletLegs::Two { .. } => {
+            FilletRadius::TwoLegs { first, second: ctx.length(node, FeatureField::FilletSecond)?, from }
+        }
+    })
 }
 
 /// The radius of a fillet of the document as the kernel is asked: one radius or a chord across its edges, radii at

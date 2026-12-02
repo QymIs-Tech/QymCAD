@@ -135,6 +135,7 @@ fn told_as_is(reason: &RefusalReason) -> bool {
             | RefusalReason::ChamferReferenceApart { .. }
             | RefusalReason::ChamferAngleOpen { .. }
             | RefusalReason::ChordFacesTangent
+            | RefusalReason::ChordTiltPastFaces
             | RefusalReason::FilletRadiiAlongOneChain
             | RefusalReason::ChamferSizesAlongOneChain
     )

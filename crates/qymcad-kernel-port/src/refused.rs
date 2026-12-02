@@ -543,6 +543,8 @@ pub enum RefusalReason {
     /// The faces of an edge rounded by a chord meet smoothly somewhere along it: no rounding touches them a chord
     /// apart there.
     ChordFacesTangent,
+    /// A chord turned further than the faces of an edge leave room for: one of its legs would lie on nothing.
+    ChordTiltPastFaces,
     /// Two radii of a fillet asked on one chain of tangent edges: the kernel rounds such a chain by the order its edges
     /// are added in, not by the radii.
     FilletRadiiAlongOneChain,
@@ -739,6 +741,7 @@ impl RefusalReason {
             | RefusalReason::CornerSetbackNotBuilt { .. }
             | RefusalReason::ChamferMitreNotBuilt
             | RefusalReason::ChordFacesTangent
+            | RefusalReason::ChordTiltPastFaces
             | RefusalReason::FilletRadiiAlongOneChain
             | RefusalReason::ChamferSizesAlongOneChain
             | RefusalReason::ChamferReferenceApart { .. }
