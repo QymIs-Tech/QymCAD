@@ -374,7 +374,8 @@ THE GRID OF A SHEET: the flat view of an open sketch lies on a grid of its own p
 
 WHAT THE SHEET OF THE OPEN SKETCH IS TO ITS PICK: the sketch the scene shows, as the pick and the snap of the flat
 
-- `pub fn sheet_sketch(shown: &SceneSketch, record: &SketchRec, items: &[SceneItem]) -> SheetSketch` - The sheet of `shown`, the sketch `record` holds: its points, its curves with the points each stands on, its texts by their boxes, its closed contours by the curves they run along, and the edges of the bodies of its part laid on it (`references`).
+- `pub enum BodyEdges` - WHETHER THE EDGES OF THE BODIES ARE LAID ON THE SHEET for the pick and the snap.
+- `pub fn sheet_sketch(shown: &SceneSketch, record: &SketchRec, items: &[SceneItem], edges: BodyEdges) -> SheetSketch` - The sheet of `shown`, the sketch `record` holds: its points, its curves with the points each stands on, its texts by their boxes, its closed contours by the curves they run along, and - where `edges` offers them - the edges of the bodies of its part laid on it (`references`).
 - `fn references(shown: &SceneSketch, items: &[SceneItem]) -> Vec<SheetReference>` - THE EDGES OF THE BODIES OF THE SKETCH'S PART laid on its sheet, each point known on the sheet and in the world: the released sketch drew the edges of its reference body under the sheet, thin and grey, and took them for the projection and the snap (`sketch_ref_edges_2d_ids`).
 - `fn centre_of(kind: &EntityKind) -> Option<qymcad_doc::Id<qymcad_doc::SketchPointRec>>` - The centre of a round curve: a snap to it is a snap to a centre.
 

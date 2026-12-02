@@ -320,14 +320,13 @@ fn no_ties_lit_shows_no_mark_of_a_snap() {
     assert_eq!(free, 0, "yellow pixels about the end with no ties lit");
 }
 
-/// AN END OF AN EDGE OF THE BODY UNDER THE SKETCH IS MARKED AS A POINT, AN AXIS AS AN AXIS: on the sketch seated on the
-/// top of the 40 x 30 x 10 block, the line tool in hand, the pointer resting 3 px off the corner (40, 30, 10) draws the
-/// yellow square of a point there (released: the ends of the reference edges are vertices, type 0); on the sketch of
-/// the line, the pointer resting 0.6 mm off the Y axis draws the purple cross of an axis.
-/// Red before: the corner lit the edge's dot in the colour of the hover (8 yellow pixels on the outline of the
-/// square, 59 with the square), the axis drew nothing.
+/// AN END OF AN EDGE OF THE BODY UNDER THE SKETCH IS NO SNAP, AN AXIS IS MARKED AS AN AXIS: on the sketch seated on the
+/// top of the 40 x 30 x 10 block, the line tool in hand, the pointer resting 3 px off the corner (40, 30, 10) draws no
+/// square of a point there - an edge of a body is snapped to once the person projects it, not before; on the sketch of
+/// the line, the pointer resting 0.6 mm off the Y axis draws the purple cross of an axis. Reported behaviour: with the
+/// bodies shown, the edges of the bodies were snapped to in a sketch.
 #[test]
-fn the_end_of_a_body_edge_and_an_axis_show_their_marks_of_a_snap() {
+fn the_end_of_a_body_edge_is_no_snap_and_an_axis_shows_its_mark() {
     let mut faults = Vec::new();
     let mut driver = start("snap-mark-edge-end");
     let fixture = Fixture::of(&qymcad_tool::FixtureRef::Builtin(
@@ -344,8 +343,8 @@ fn the_end_of_a_body_edge_and_an_axis_show_their_marks_of_a_snap() {
     let near = super::resting_at(&mut driver, egui::pos2(corner.x + 3.0, corner.y + 2.0));
     let marked = super::painted_near(&super::Shots { before: &away, after: &near }, corner, SQUARE, colours.point);
     driver.quit();
-    if marked <= 30 {
-        faults.push(format!("the corner of the block: {marked} yellow pixels"));
+    if marked > 8 {
+        faults.push(format!("the corner of the block, no projection: {marked} yellow pixels of a snap"));
     }
     let mut driver = start("snap-mark-axis");
     Fixture::LineInSketch.build(&mut driver).expect("a sketch");

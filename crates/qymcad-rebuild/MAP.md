@@ -869,6 +869,10 @@ Body geometry projected into a sketch, as derived data: the edges a projection t
   - `pub fn projection_refusal(&self, state: &DocState, sketch: Id<SketchRec>, source: &ProjectionSource) -> Option<Refusal>` - WHY A PROJECTION CANNOT BE LAID into `sketch` from `source`: the edge or the face does not resolve on the bodies as built, or the part it is on stands nowhere the sketch's part does.
   - `fn laid_in_sketch(&self, state: &DocState, sketch: Id<SketchRec>, source: &ProjectionSource) -> Option<Result<Vec<ProjectedEdge>, Refusal>>` - The edges a projection takes laid into `sketch`, or why they cannot be; `None` when the sketch is not placed.
 - `fn flat(edge: &MeshEdge<NameId>, line: Option<&EdgeLine>, frame: Frame3, carry: Placement) -> Option<Curve>` - An edge laid into the plane `frame`, its points first carried by `carry`; `None` for an edge that lands as no curve (one standing along the normal of the plane).
+- `const NODES_FIRST: usize` - How many nodes the spline of a curved edge is first laid through, doubled until it runs within the sag of the mesh: few enough that a gentle curve stays light, enough that the first try is a spline of a few spans.
+- `const NODES_MOST: usize` - The most nodes the spline of a curved edge is laid through: each node is a point of the sketch the solver holds.
+- `fn thinned(points: &[Point2], closure: Closure) -> Option<BSpline>` - THE SPLINE OF A CURVED EDGE THROUGH A FEW OF ITS POINTS: through `NODES_FIRST` points picked evenly along it, then twice as many, until every point of the edge stands within the sag of the mesh (`tol::SAG_MAX`) of the spline, or `NODES_MOST` are taken, or every point is.
+- `fn evenly(points: &[Point2], count: usize, closure: Closure) -> Vec<Point2>` - `count` of `points` picked evenly by their order: an open run keeps its first and its last.
 
 ## `qymcad_rebuild::rebuilder`
 

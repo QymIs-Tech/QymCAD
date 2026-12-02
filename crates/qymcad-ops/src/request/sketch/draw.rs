@@ -227,7 +227,7 @@ pub struct EllipseBy {
     pub centre: Spot,
     /// The end of the major semi-axis.
     pub major: Point2,
-    /// A point the ellipse passes through, setting the minor semi-axis.
+    /// A point setting the minor semi-axis by its distance from the line of the major axis.
     pub through: Point2,
 }
 

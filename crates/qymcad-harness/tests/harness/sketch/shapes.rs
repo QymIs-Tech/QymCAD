@@ -459,3 +459,123 @@ fn after_the_axis_of_a_slot_its_round_ends_follow_the_pointer_wherever_it_goes()
     driver.quit();
     assert!(faults.is_empty(), "{faults:#?}");
 }
+
+/// A third click of an ellipse and the minor semi-axis it sets.
+struct ThirdClick {
+    at: Point2,
+    minor: f64,
+}
+
+/// THE THIRD CLICK OF AN ELLIPSE SETS ITS MINOR SEMI-AXIS BY ITS DISTANCE FROM THE MAJOR AXIS, wherever it stands, as
+/// the ellipse of 0.1.1 took it: about (0, 40), the major end at (20, 40), a third click at (10, 48)
+/// over the middle of the axis, at (30, 48) past its end and at (-30, 34) past the other end make ellipses of minor
+/// semi-axes 8, 8 and 6. Reported behaviour: after two points, the pointer led along the line of the axis made no
+/// ellipse.
+#[test]
+fn the_third_click_of_an_ellipse_sets_its_minor_semi_axis_by_its_distance_from_the_major_axis() {
+    let rows = [
+        ThirdClick { at: Point2 { x: 10.0, y: 48.0 }, minor: 8.0 },
+        ThirdClick { at: Point2 { x: 30.0, y: 48.0 }, minor: 8.0 },
+        ThirdClick { at: Point2 { x: -30.0, y: 34.0 }, minor: 6.0 },
+    ];
+    let mut faults = Vec::new();
+    for (n, row) in rows.iter().enumerate() {
+        let mut driver = start(&format!("ellipse-third-click-{n}"));
+        Fixture::LineInSketch.build(&mut driver).expect("a sketch");
+        let tool = driver.tool("sketch", code!("ellipse")).expect("the ellipse tool");
+        driver.take(&tool).expect("taken");
+        for at in [Point2 { x: 0.0, y: 40.0 }, Point2 { x: 20.0, y: 40.0 }, row.at] {
+            driver.click_aim(&Aim::Sheet(at)).expect("a click of the ellipse");
+        }
+        driver.settle().expect("settled");
+        let sketch = open_sketch(&mut driver);
+        let minor = driver
+            .harness()
+            .read(|read| {
+                let held = read.doc().sketch(sketch)?;
+                held.entities.iter().find_map(|entity| match &entity.kind {
+                    EntityKind::Ellipse { frame, .. } => {
+                        Some(held.points.get(frame.minor)?.at.distance(held.points.get(frame.centre)?.at))
+                    }
+                    EntityKind::Line(_)
+                    | EntityKind::Arc(_)
+                    | EntityKind::Circle { .. }
+                    | EntityKind::Spline { .. } => None,
+                })
+            })
+            .flatten();
+        let told = said(&driver);
+        driver.quit();
+        if !minor.is_some_and(|b| (b - row.minor).abs() <= 1e-6) {
+            faults.push(format!("third click at {:?}: minor {minor:?}, not {}; said {told:?}", row.at, row.minor));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// The lines of the freedom a probe read, and the words of a sketch fully defined.
+struct Freedom {
+    lines: [Option<String>; 2],
+    fully: String,
+    /// The ties Horizontal the sketch holds.
+    level: usize,
+}
+
+/// A POLYGON SIZED BY ITS DIMENSION WITH ITS CENTRE FIXED IS FULLY DEFINED: in a new sketch on XY, a hexagon drawn
+/// about (20, 20) with a corner at (30, 20) - its size held by the dimension it is laid with - and its centre fixed:
+/// the polygon keeps the turn it was drawn at, so the status line reads the sketch fully defined; a side then made
+/// level takes that turn and the sketch stays fully defined, no tie argues. Reported behaviour: a polygon with its
+/// dimension and its centre anchored stood yellow, not defined.
+#[test]
+fn a_polygon_sized_by_its_dimension_with_its_centre_fixed_is_fully_defined() {
+    let mut driver = start("polygon-fully-defined");
+    driver.new_document(qymcad_harness::NewDoc::Part).expect("a new part");
+    let mut defined = None;
+    crate::part_profile::sketch(&mut driver, crate::part_profile::PLANE_XY, |driver| {
+        let tool = driver.tool("sketch", code!("polygon")).expect("the polygon tool");
+        driver.take(&tool).expect("taken");
+        for at in [Point2 { x: 20.0, y: 20.0 }, Point2 { x: 30.0, y: 20.0 }] {
+            driver.click_aim(&Aim::Sheet(at)).expect("a click of the polygon");
+        }
+        driver.put_down().expect("put down");
+        driver.settle().expect("settled");
+        driver.run_named("sketch", code!("con-fix")).expect("Fix");
+        driver.click_aim(&Aim::Sheet(Point2 { x: 20.0, y: 20.0 })).expect("the centre clicked");
+        driver.enter().expect("Enter");
+        driver.settle().expect("settled");
+        let line_of = |driver: &Driver| {
+            driver
+                .harness()
+                .seen()
+                .nodes
+                .iter()
+                .filter_map(|node| qymcad_harness::words_of(node).map(str::to_owned))
+                .find(|words| words.contains("Degrees of freedom"))
+        };
+        let fixed = line_of(driver);
+        // a side made level by the person: the polygon gives its drawn turn to the tie and stays defined
+        driver.click_aim(&Aim::Sheet(Point2 { x: 27.5, y: 24.33 })).expect("a side clicked");
+        driver.run_named("sketch", code!("con-horizontal")).expect("Horizontal");
+        driver.settle().expect("settled");
+        let fully = driver.say(qymcad_phrase::key!("dof-fully-defined"));
+        let sketch = open_sketch(driver);
+        let level = driver
+            .harness()
+            .read(|read| {
+                read.doc().sketch(sketch).map_or(0, |held| {
+                    held.constraints
+                        .iter()
+                        .filter(|c| matches!(c.kind, qymcad_doc::ConstraintKind::Horizontal { .. }))
+                        .count()
+                })
+            })
+            .unwrap_or(0);
+        defined = Some(Freedom { lines: [fixed, line_of(driver)], fully, level });
+    });
+    driver.quit();
+    let Some(Freedom { lines, fully, level }) = defined else { panic!("the sketch was not drawn") };
+    assert!(
+        level == 1 && lines.iter().all(|line| line.as_deref().is_some_and(|words| words.contains(&fully))),
+        "the line of the freedom with the centre fixed, then a side made level: {lines:?}; {level} ties Horizontal laid"
+    );
+}

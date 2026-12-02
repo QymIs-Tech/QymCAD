@@ -1928,10 +1928,11 @@ What a move, a turn or a scale takes and how: the frame left behind, the points 
 - `fn kept_points_going(work: &Work<'_, '_>, points: &MovedPoints<'_>) -> BTreeSet<Id<SketchPointRec>>` - THE POINTS STANDING ON NO CURVE THAT GO WITH WHAT MOVES: the points no curve stands on (the sharps a rounding keeps of its corners), not held, every tie of which names only points that move, the moved ones or others of them, and that a tie places on a moved curve or point, or that a tie of any kind binds to another such point (the width of a rounded rectangle measured between two sharps).
 - `pub(super) fn lift(edit: &mut Edit<'_>, mut applied: Applied, lifted: &[AnyId]) -> Result<Applied, Refusal>` - Takes out the ties a move lets go of ([`ties_to_what_stays`]), by the one delete policy.
 - `pub(super) fn move_points(work: &mut Work<'_, '_>, going: &BTreeSet<Id<SketchPointRec>>, map: Map2)` - Takes the points `going` through `map`.
-- `pub(super) fn turn_sides(work: &mut Work<'_, '_>, moved: &BTreeSet<Id<SketchPointRec>>, by: Angle)` - Turns the sides of turned rectangles whose both ends were turned: their held turn goes with them.
+- `pub(super) fn turn_sides(work: &mut Work<'_, '_>, moved: &BTreeSet<Id<SketchPointRec>>, by: Angle)` - Turns the sides of turned rectangles whose both ends were turned, and the turn a polygon holds whose every corner was turned: their held turn goes with them.
 - `pub(super) fn scale_circles(work: &mut Work<'_, '_>, entities: &[Id<EntityRec>], factor: f64)` - Scales the radii of the circles among the curves.
 - `pub(super) fn scaled_dimensions(work: &Work<'_, '_>, moved: &BTreeSet<Id<SketchPointRec>>) -> Vec<Scaled>` - The driving length dimensions whose points were all scaled, with their numbers: a scale scales them too, or the solve would pull the scaled curves back to their dimensions.
 - `pub(super) struct Scaled` - A dimension to scale and its number.
+- `fn turn_polygons(work: &mut Work<'_, '_>, moved: &BTreeSet<Id<SketchPointRec>>, by: Angle)` - The turn each polygon holds whose every corner was turned, turned with them by `by`.
 
 ## `qymcad_ops::sketch::copy::pattern`
 
@@ -2562,6 +2563,7 @@ What a constraint asked does to the sketch besides being laid, the check that ju
 - `pub(super) fn shrinks(sketch: &SketchRec, evaluation: &Evaluation, with: &ConstraintKind, probe: &dyn TrialProbe) -> bool` - A CONSTRAINT MET BY SHRINKING A SHAPE TO NOTHING IS NOT MET: Horizontal over Vertical on one line is satisfied exactly by a line of no length, and both stood green while the line was gone.
 - `const SHRUNK: f64` - A curve shorter than this has shrunk to nothing, mm.
 - `pub(super) fn implied(sketch: &SketchRec, evaluation: &Evaluation, laid: Id<ConstraintRec>, probe: &dyn TrialProbe) -> Vec<Id<ConstraintRec>>` - LIFTS THE RELATIONS A NEW ONE MADE REDUNDANT: among the constraints laid before `laid`, a relation between lines (level, upright, parallel, square, equal, collinear) whose points are all points of the new one and whose removal frees no freedom is taken away, the latest first.
+- `pub(super) fn polygon_gives_turn(sketch: &mut SketchRec, kind: &ConstraintKind)` - A TIE OR A DIMENSION THAT TURNS A SIDE OF A POLYGON TAKES ITS TURN: each polygon a side of which `kind` turns - level, upright, at a heading, parallel, square or at an angle to another line - lets go of the turn it holds as it was drawn, so the person's tie holds it instead and the two do not argue.
 
 ## `qymcad_ops::sketch::project`
 
@@ -2707,7 +2709,7 @@ Where a drawn shape stands, worked out from what the tool placed: the corners of
 - `pub(super) struct ArcAt` - An arc as it is drawn: the circle it lies on, its two ends and the way it runs.
 - `pub(super) fn arc_at(sketch: &SketchRec, by: ArcBy) -> Option<ArcAt>` - The arc drawn `by`; `None` when it has no size or its ends meet.
 - `fn tangent_arc(sketch: &SketchRec, from: Id<qymcad_doc::EntityRec>, at: Id<SketchPointRec>, end: Point2) -> Option<ArcAt>` - The arc leaving the end `at` of the curve `from` along its way, to `end`.
-- `pub(super) fn ellipse_at(sketch: &SketchRec, by: EllipseBy) -> Option<EllipseArc2>` - The ellipse drawn `by`: its centre and its two semi-axes, the minor one square to the major one through the point it passes through; `None` when the point leaves no minor axis.
+- `pub(super) fn ellipse_at(sketch: &SketchRec, by: EllipseBy) -> Option<EllipseArc2>` - The ellipse drawn `by`: its centre and its two semi-axes, the minor one square to the major one, as long as the third point stands from the line of the major axis - wherever along that line it stands, past the ends of the axis too; `None` when the point stands on that line and leaves no minor axis.
 - `pub(super) fn ellipse_arc_at(sketch: &SketchRec, by: EllipseArcBy) -> Option<EllipseArc2>` - The arc of an ellipse drawn `by`: the ellipse, run counter-clockwise from the eccentric angle of its start to that of its end, by the rule the document reads its arcs by ([`EllipseArc2::between_ends`]): a start and an end on one eccentric angle make the whole ellipse, never an arc of no length; `None` as for the ellipse.
 - `pub(super) struct PolygonRing` - The circle a regular polygon's corners stand on and the turn of its first corner.
 - `pub(super) struct CornerAt` - One corner of a regular polygon: its place counted counter-clockwise from the first, and how many sides the polygon has.

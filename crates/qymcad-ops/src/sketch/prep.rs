@@ -78,6 +78,7 @@ fn levelled(kind: &ConstraintKind) -> Option<Levelled> {
 /// one radius, not a contradiction. Reported behaviour: the circle tool gives each circle its dimension, and Equal on
 /// two of them left the sketch over-defined.
 pub(super) fn prepare(sketch: &mut SketchRec, kind: &ConstraintKind) {
+    polygon_gives_turn(sketch, kind);
     if let Some(Levelled { level, pair }) = levelled(kind) {
         let line = sketch.entities.iter().any(|e| {
             matches!(e.kind, EntityKind::Line(l) if (l.start == pair.start && l.end == pair.end) || (l.start == pair.end && l.end == pair.start))
@@ -271,4 +272,52 @@ pub(super) fn implied(
         }
     }
     gone
+}
+
+/// A TIE OR A DIMENSION THAT TURNS A SIDE OF A POLYGON TAKES ITS TURN: each polygon a side of which `kind` turns -
+/// level, upright, at a heading, parallel, square or at an angle to another line - lets go of the turn it holds as it
+/// was drawn, so the person's tie holds it instead and the two do not argue. Asked before the tie or the dimension is
+/// laid, as a rectangle gives its turn ([`super::rect::give_turn`]).
+pub(super) fn polygon_gives_turn(sketch: &mut SketchRec, kind: &ConstraintKind) {
+    let turned: Vec<LinePoints> =
+        if let ConstraintKind::Horizontal { first, second } | ConstraintKind::Vertical { first, second } = kind {
+            vec![LinePoints { start: *first, end: *second }]
+        } else if let ConstraintKind::Orientation { side, .. } = kind {
+            vec![*side]
+        } else if let ConstraintKind::Parallel { first, second }
+        | ConstraintKind::Perpendicular { first, second }
+        | ConstraintKind::AngleLines { first, second } = kind
+        {
+            vec![*first, *second]
+        } else {
+            return;
+        };
+    let sides_of = |figure: &qymcad_doc::FigureRec| -> Vec<LinePoints> {
+        figure
+            .curves
+            .iter()
+            .filter_map(|c| {
+                let Some(EntityKind::Line(line)) = sketch.entities.get(*c).map(|e| &e.kind) else { return None };
+                Some(LinePoints { start: line.start, end: line.end })
+            })
+            .collect()
+    };
+    let same = |a: &LinePoints, b: &LinePoints| {
+        (a.start == b.start && a.end == b.end) || (a.start == b.end && a.end == b.start)
+    };
+    let held: Vec<Id<qymcad_doc::FigureRec>> = sketch
+        .figures
+        .iter()
+        .filter(|f| matches!(&f.shape, qymcad_doc::FigureShape::Polygon(p) if p.turn.is_some()))
+        .filter(|f| sides_of(f).iter().any(|side| turned.iter().any(|t| same(side, t))))
+        .map(|f| f.id)
+        .collect();
+    let mut figures = StoreEdit::over(&mut sketch.figures);
+    for id in held {
+        if let Some(figure) = figures.get_mut(id)
+            && let qymcad_doc::FigureShape::Polygon(polygon) = &mut figure.shape
+        {
+            polygon.turn = None;
+        }
+    }
 }

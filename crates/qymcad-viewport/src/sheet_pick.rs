@@ -11,12 +11,21 @@ use qymcad_pick::{
 use qymcad_scene::{ContourEdge, SceneItem, SceneSketch, SketchPointRole};
 use qymcad_select::SubRef;
 
+/// WHETHER THE EDGES OF THE BODIES ARE LAID ON THE SHEET for the pick and the snap.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BodyEdges {
+    /// Laid: the tool in hand takes an edge of a body (the projection, a dimension to an edge).
+    Offered,
+    /// Not laid: an edge of a body is neither picked nor snapped to until the person projects it into the sketch.
+    Withheld,
+}
+
 /// The sheet of `shown`, the sketch `record` holds: its points, its curves with the points each stands on, its texts
-/// by their boxes, its closed contours by the curves they run along, and the edges of the bodies of its part laid on
-/// it (`references`). A contour running along the letters of a text is taken by the text's box, not as a contour of
-/// curves.
+/// by their boxes, its closed contours by the curves they run along, and - where `edges` offers them - the edges of
+/// the bodies of its part laid on it (`references`). A contour running along the letters of a text is taken by the
+/// text's box, not as a contour of curves.
 #[must_use]
-pub fn sheet_sketch(shown: &SceneSketch, record: &SketchRec, items: &[SceneItem]) -> SheetSketch {
+pub fn sheet_sketch(shown: &SceneSketch, record: &SketchRec, items: &[SceneItem], edges: BodyEdges) -> SheetSketch {
     let points = shown
         .points
         .iter()
@@ -61,7 +70,10 @@ pub fn sheet_sketch(shown: &SceneSketch, record: &SketchRec, items: &[SceneItem]
             Some(SheetContour { id: contour.id, outline })
         })
         .collect();
-    let references = references(shown, items);
+    let references = match edges {
+        BodyEdges::Offered => references(shown, items),
+        BodyEdges::Withheld => Vec::new(),
+    };
     SheetSketch { sketch: shown.sketch, points, curves, texts, contours, references, axes: Showing::Shown }
 }
 

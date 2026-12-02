@@ -244,8 +244,11 @@ pub(super) fn move_points(work: &mut Work<'_, '_>, going: &BTreeSet<Id<SketchPoi
     }
 }
 
-/// Turns the sides of turned rectangles whose both ends were turned: their held turn goes with them.
+/// Turns the sides of turned rectangles whose both ends were turned, and the turn a polygon holds whose every corner
+/// was turned: their held turn goes with them. A turn held by a formula is let go: the polygon turned stands where it
+/// was turned, held by its corners.
 pub(super) fn turn_sides(work: &mut Work<'_, '_>, moved: &BTreeSet<Id<SketchPointRec>>, by: Angle) {
+    turn_polygons(work, moved, by);
     let ids: Vec<_> = work.sketch.constraints.ids().collect();
     let mut constraints = StoreEdit::over(&mut work.sketch.constraints);
     for id in ids {
@@ -296,4 +299,32 @@ pub(super) struct Scaled {
     pub(super) constraint: Id<ConstraintRec>,
     /// Its number before the scale.
     pub(super) number: f64,
+}
+
+/// The turn each polygon holds whose every corner was turned, turned with them by `by`.
+fn turn_polygons(work: &mut Work<'_, '_>, moved: &BTreeSet<Id<SketchPointRec>>, by: Angle) {
+    let turned: Vec<Id<qymcad_doc::FigureRec>> = work
+        .sketch
+        .figures
+        .iter()
+        .filter(|figure| matches!(&figure.shape, FigureShape::Polygon(polygon) if polygon.turn.is_some()))
+        .filter(|figure| {
+            figure.curves.iter().filter_map(|c| work.sketch.entities.get(*c)).all(|entity| {
+                let EntityKind::Line(line) = entity.kind else { return true };
+                moved.contains(&line.start) && moved.contains(&line.end)
+            })
+        })
+        .map(|figure| figure.id)
+        .collect();
+    let mut figures = StoreEdit::over(&mut work.sketch.figures);
+    for id in turned {
+        if let Some(figure) = figures.get_mut(id)
+            && let FigureShape::Polygon(polygon) = &mut figure.shape
+        {
+            polygon.turn = match polygon.turn.as_ref().map(qymcad_doc::Value::input) {
+                Some(ValueInput::Literal(deg)) => Some(qymcad_doc::Value::literal(deg + by.to_degrees())),
+                Some(ValueInput::Formula(_)) | None => None,
+            };
+        }
+    }
 }

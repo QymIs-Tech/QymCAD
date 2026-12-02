@@ -288,6 +288,11 @@ fn copy_figures(work: &mut Work<'_, '_>, whole: &[FigureRec], ids: &IdMap) -> Re
         let mut copy = figure.clone();
         copy.remap(ids);
         copy.own.retain(|c| !figure.own.contains(c));
+        // the turn a polygon holds stays with the source, as the typed sizes of an ellipse do: the copy is held by its
+        // ties to it, and a turn carried over would argue with an image turned the other way (a mirror)
+        if let FigureShape::Polygon(frame) = &mut copy.shape {
+            frame.turn = None;
+        }
         copy.id = work.edit.new_id();
         let id = copy.id;
         StoreEdit::over(&mut work.sketch.figures).insert(copy)?;

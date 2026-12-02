@@ -180,21 +180,18 @@ fn tangent_arc(
     Some(ArcAt { centre, start, end, turning })
 }
 
-/// The ellipse drawn `by`: its centre and its two semi-axes, the minor one square to the major one through the point
-/// it passes through; `None` when the point leaves no minor axis.
+/// The ellipse drawn `by`: its centre and its two semi-axes, the minor one square to the major one, as long as the
+/// third point stands from the line of the major axis - wherever along that line it stands, past the ends of the axis
+/// too; `None` when the point stands on that line and leaves no minor axis. Reported behaviour: after two points, the
+/// pointer led along the line of the axis made no ellipse.
 pub(super) fn ellipse_at(sketch: &SketchRec, by: EllipseBy) -> Option<EllipseArc2> {
     let centre = spot_at(sketch, by.centre)?;
     let major = by.major - centre;
-    let semi_major = major.length();
-    let way = major.unit()?.get();
-    let off = by.through - centre;
-    let along = off.dot(way) / semi_major;
-    let across = off.dot(way.left());
-    let left = 1.0 - along * along;
-    if semi_major <= tol::SAME_POINT.mm || left <= tol::DIRECTION {
+    if major.length() <= tol::SAME_POINT.mm {
         return None;
     }
-    let semi_minor = across.abs() / left.sqrt();
+    let way = major.unit()?.get();
+    let semi_minor = (by.through - centre).dot(way.left()).abs();
     (semi_minor > tol::SAME_POINT.mm).then_some(EllipseArc2 {
         centre,
         major,

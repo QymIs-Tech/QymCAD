@@ -128,7 +128,7 @@ impl Panel<Ask> for ViewPanel {
         // the points the tool in hand moves are no targets of the snap: a point dragged does not snap to itself
         let moving = program.hand.tools.held().map(|tool| tool.derived.moving.clone()).unwrap_or_default();
         let snap = super::sheet_snap::sheet_snap(program, &moving);
-        let laid_sheet = laid_sheet(world, shown, &scene);
+        let laid_sheet = laid_sheet(world, shown, &scene, body_edges(program, &wants));
         let sheet_scene = laid_sheet.as_ref().map(|laid| qymcad_pick::SheetScene {
             sketch: &laid.sketch,
             sheet: &laid.sheet,
@@ -301,13 +301,30 @@ struct LaidSheet {
     sheet: qymcad_view::Sheet,
 }
 
+/// WHETHER THE EDGES OF THE BODIES STAND ON THE SHEET: only for a tool in hand that takes an edge (the projection, a
+/// dimension to an edge); with nothing in hand, or a drawing tool, they are neither picked nor snapped to until the
+/// person projects them. Reported behaviour: with "In context" or the bodies shown, the edges of the bodies were
+/// picked and snapped to in a sketch.
+fn body_edges(program: &Program, wants: &Wants) -> qymcad_viewport::BodyEdges {
+    if program.hand.tools.held().is_some() && wants.takes(WantKind::Edge) {
+        qymcad_viewport::BodyEdges::Offered
+    } else {
+        qymcad_viewport::BodyEdges::Withheld
+    }
+}
+
 /// THE SHEET OF THE OPEN SKETCH laid for its pick in the flat view: picked and snapped by its own picker, as the
 /// released sheet was. None in the 3D view.
-fn laid_sheet(world: &crate::program::World, shown: &View, scene: &Scene) -> Option<LaidSheet> {
+fn laid_sheet(
+    world: &crate::program::World,
+    shown: &View,
+    scene: &Scene,
+    edges: qymcad_viewport::BodyEdges,
+) -> Option<LaidSheet> {
     let View::Flat(sheet) = shown else { return None };
     let id = world.sketch()?;
     let read = world.session.read();
-    let sketch = sheet_sketch(scene.sketch(id)?, read.doc().sketch(id)?, scene.items());
+    let sketch = sheet_sketch(scene.sketch(id)?, read.doc().sketch(id)?, scene.items(), edges);
     Some(LaidSheet { sketch, sheet: *sheet })
 }
 

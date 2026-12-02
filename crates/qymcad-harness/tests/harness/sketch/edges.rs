@@ -151,3 +151,23 @@ fn a_grey_edge_clicked_with_the_dimension_tool_is_taken_in_and_measured_as_a_ref
         "the near edge dimensioned: {found:?}"
     );
 }
+
+/// AN EDGE OF THE BODY UNDER THE SKETCH IS NOT PICKED WITH NOTHING IN HAND: on the sketch seated on the top of the
+/// block, nothing in hand, a click on the middle of the far edge of the top (20, 30) selects nothing of the body - the
+/// edge is not part of the sketch until the person projects it. Reported behaviour: with "In context" or the bodies
+/// shown, the Select tool picked the edges and faces of the bodies in a sketch.
+#[test]
+fn an_edge_of_the_body_under_the_sketch_is_not_picked_with_nothing_in_hand() {
+    let mut driver = on_block_top("edge-not-picked");
+    driver.click_aim(&Aim::Sheet(Point2 { x: 20.0, y: 30.0 })).expect("the far edge clicked");
+    driver.settle().expect("settled");
+    let picked: Vec<String> = driver
+        .harness()
+        .read(|read| read.selection().items().iter().map(|item| format!("{item:?}")).collect())
+        .unwrap_or_default();
+    driver.quit();
+    assert!(
+        !picked.iter().any(|item| item.contains("Body")),
+        "an edge of the body was picked with nothing in hand: {picked:?}"
+    );
+}

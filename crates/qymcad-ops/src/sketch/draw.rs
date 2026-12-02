@@ -573,7 +573,12 @@ fn polygon(work: &mut Work<'_, '_>, by: &PolygonBy) -> Result<(), Refusal> {
     let circle =
         work.entity(EntityKind::Circle { centre, radius: Length::mm(circle_radius) }, EntityUse::Construction)?;
     let id = work.edit.new_id();
-    let frame = PolygonFrame { circle, on_circle, sides: Value::typed(by.sides.clone()), turn: None };
+    // the turn it was drawn at held, the angle of its first corner from the centre: with its size and its centre held
+    // the polygon is defined; the turn is a number of the polygon the person changes in its field, and a tie that
+    // turns a side takes it over (`prep::polygon_gives_turn`). Reported behaviour: a polygon with its dimension and
+    // its centre anchored stood yellow, its turn free.
+    let turn = Some(Value::literal(Angle::radians(first).to_degrees()));
+    let frame = PolygonFrame { circle, on_circle, sides: Value::typed(by.sides.clone()), turn };
     StoreEdit::over(&mut work.sketch.figures).insert(FigureRec {
         id,
         shape: FigureShape::Polygon(frame),
@@ -582,9 +587,9 @@ fn polygon(work: &mut Work<'_, '_>, by: &PolygonBy) -> Result<(), Refusal> {
     })?;
     work.made(AnyId::Figure(id));
     lay_polygon(work, id, PolygonSides { count: sides, first: Some(first) })?;
-    // the radius held by a driving dimension of the circle, so the polygon keeps its size while its centre and its
-    // turn stay free; its leader half a side round from the first corner, into the gap between two corners, where the
-    // first corner (the place the polygon was dragged to) would stand under the caption
+    // the radius held by a driving dimension of the circle, so the polygon keeps its size while its centre stays free;
+    // its leader half a side round from the first corner, into the gap between two corners, where the first corner (the
+    // place the polygon was dragged to) would stand under the caption
     let label = DimLabel { stand: LabelStand::Toward(Angle::radians(first - half_side)), along: LabelAlong::Default };
     let held = Dimension { value: Value::literal(circle_radius), mode: DimMode::Driving, label, kept: None };
     work.constraint_with(ConstraintKind::Diameter { centre, size: RoundSize::Radius }, Some(held))?;

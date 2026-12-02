@@ -103,3 +103,46 @@ fn an_edge_projected_unlinked_is_plain_geometry() {
     driver.quit();
     assert_eq!(laid, vec![qymcad_doc::EntityUse::Geometry], "the edge laid as plain geometry");
 }
+
+/// A CURVED EDGE PROJECTED FROM 3D LAYS A FEW NODES, NOT A HEAP OF POINTS: a cylinder 20 across standing on XY, a datum
+/// plane 20 over XY tilted 30 deg, a sketch on it; the projection tool in "face contour" with "Pick in 3D" ticked, the
+/// top of the cylinder clicked - its circle lands on the sheet as an ellipse, a spline through 64 nodes at most that
+/// runs within the sag of the mesh through its points, so the sketch holds no more than 70 points. Reported
+/// behaviour: faces and edges projected from a 3D pick hung the program, a line projected as a heap of points.
+#[test]
+fn a_curved_edge_projected_from_3d_lays_a_few_nodes_not_a_heap_of_points() {
+    let mut driver = start("project-curved-edge");
+    Fixture::CylinderBody.build(&mut driver).expect("a cylinder");
+    let datum = driver.tool("part", code!("datum-plane")).expect("the datum plane");
+    driver.take(&datum).expect("the datum plane taken");
+    driver
+        .click_aim(&Aim::Row(qymcad_phrase::MessageKey::Builtin(qymcad_phrase::key!("plane-xy"))))
+        .expect("XY by its row");
+    driver.type_field(&qymcad_tool::FieldKey::new("offset").expect("a key"), "20").expect("the offset typed");
+    driver.type_field(&qymcad_tool::FieldKey::new("tilt-x").expect("a key"), "30").expect("the tilt typed");
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
+    let plane = driver.last_node(Some(qymcad_doc::FeatureCode::Plane)).expect("the datum plane");
+    driver.select_row(plane).expect("the datum plane's row picked");
+    driver.press(qymcad_phrase::key!("props-new-sketch-here")).expect("a new sketch on the datum plane");
+    driver.settle().expect("settled");
+    let tool = driver.tool("sketch", code!("project")).expect("the projection");
+    driver.take(&tool).expect("taken");
+    let outline =
+        ModeIs { group: ModeKey::of(code!("source")), choice: ChoiceKey::new("face-outline").expect("a choice") };
+    driver.set_mode(&outline).expect("face contour");
+    let in_space = SwitchIs { key: SwitchKey::new("pick-in-space").expect("a switch code"), is: Lit::On };
+    driver.set_switch(&in_space).expect("Pick in 3D");
+    driver.click_aim(&Aim::Face(qymcad_math::Point3 { x: 20.0, y: 15.0, z: 10.0 })).expect("the top clicked");
+    driver.settle().expect("settled");
+    driver.put_down().expect("put down");
+    let laid = projected(&mut driver);
+    let sketch = open_sketch(&mut driver);
+    let points = driver.harness().read(|read| read.doc().sketch(sketch).map_or(0, |held| held.points.iter().count()));
+    driver.quit();
+    assert!(
+        !laid.is_empty() && points.is_some_and(|n| n <= 70),
+        "the circle projected: {} curves, {points:?} points in the sketch",
+        laid.len()
+    );
+}

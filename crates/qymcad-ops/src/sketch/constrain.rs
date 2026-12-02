@@ -49,6 +49,7 @@ pub(super) fn constrain(edit: &mut Edit<'_>, op: &AddConstraint, probe: &dyn Tri
 pub(super) fn dimension(edit: &mut Edit<'_>, op: &AddDimension, mode: DimMode) -> Result<Applied, Refusal> {
     let mut work = Work::open(edit, op.sketch)?;
     let taken = super::rect::give_turn(&mut work.sketch, &op.kind);
+    super::prep::polygon_gives_turn(&mut work.sketch, &op.kind);
     let held = Dimension { value: qymcad_doc::Value::typed(op.value.clone()), mode, label: op.label, kept: None };
     let id = work.constraint_with(op.kind.clone(), Some(held))?;
     let mut applied = work.close()?;

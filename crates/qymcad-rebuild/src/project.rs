@@ -281,6 +281,44 @@ fn flat(edge: &MeshEdge<NameId>, line: Option<&EdgeLine>, frame: Frame3, carry: 
     if points.len() < 2 {
         return None;
     }
-    let handles = vec![None; points.len()];
-    BSpline::through(&SplineThrough { nodes: points, handles, closure }).ok().map(Curve::Spline)
+    thinned(&points, closure).map(Curve::Spline)
+}
+
+/// How many nodes the spline of a curved edge is first laid through, doubled until it runs within the sag of the
+/// mesh: few enough that a gentle curve stays light, enough that the first try is a spline of a few spans.
+const NODES_FIRST: usize = 8;
+/// The most nodes the spline of a curved edge is laid through: each node is a point of the sketch the solver holds.
+/// Measured: a circle 20 across projected onto a plane tilted 30 deg, laid through every point of its mesh, put more
+/// than 70 points into the sketch; through at most 64 nodes it runs within the sag of the mesh.
+const NODES_MOST: usize = 64;
+
+/// THE SPLINE OF A CURVED EDGE THROUGH A FEW OF ITS POINTS: through `NODES_FIRST` points picked evenly along it, then
+/// twice as many, until every point of the edge stands within the sag of the mesh (`tol::SAG_MAX`) of the spline, or
+/// `NODES_MOST` are taken, or every point is. The ends of an open edge are always nodes. Reported behaviour: faces and
+/// edges projected from a 3D pick hung the program, a curve projected as a heap of points.
+fn thinned(points: &[Point2], closure: Closure) -> Option<BSpline> {
+    let mut count = NODES_FIRST.min(points.len());
+    loop {
+        let nodes = evenly(points, count, closure);
+        let spline = BSpline::through(&SplineThrough { handles: vec![None; nodes.len()], nodes, closure }).ok()?;
+        let laid = Curve::Spline(spline.clone());
+        let within = points.iter().all(|p| laid.nearest(*p).point.distance(*p) <= tol::SAG_MAX.mm);
+        if within || count >= points.len() || count >= NODES_MOST {
+            return Some(spline);
+        }
+        count = (count * 2).min(points.len()).min(NODES_MOST);
+    }
+}
+
+/// `count` of `points` picked evenly by their order: an open run keeps its first and its last.
+fn evenly(points: &[Point2], count: usize, closure: Closure) -> Vec<Point2> {
+    let n = points.len();
+    if count >= n {
+        return points.to_vec();
+    }
+    let gaps = match closure {
+        Closure::Open => count.saturating_sub(1).max(1),
+        Closure::Closed => count,
+    };
+    (0..count).filter_map(|k| points.get((k * (n - 1) / gaps).min(n - 1)).copied()).collect()
 }
