@@ -215,7 +215,7 @@ The group mate: two parts or more held in their current places, picked by a clic
   - `fn frame(&self) -> Option<&dyn FrameHooks>`
 - `impl FrameHooks for Group`
   - `fn missed(&self, _state: &ToolState) -> Option<Refusal>` - A click on nothing is refused "Missed the part: click on its body", as the released group said.
-  - `fn short(&self, _state: &ToolState, _wanted: &Wanted) -> Option<Refusal>` - Enter with fewer than two parts says the released refusal: "A group needs at least two parts".
+  - `fn short(&self, _state: &ToolState, _wanted: &Wanted, _read: &ToolRead<'_>) -> Option<Refusal>` - Enter with fewer than two parts says the released refusal: "A group needs at least two parts".
 - `fn built() -> Result<Built, KitFault>` - The contract of the group: the two blocks of the fixture clicked, held together by one mate; no joint is counted.
 - `pub(crate) fn group() -> ToolGroup` - The tools of the group and their contracts.
 
@@ -758,7 +758,7 @@ The width mate: a part midway between two walls. The walls are two faces facing 
   - `fn frame(&self) -> Option<&dyn FrameHooks>`
 - `impl FrameHooks for Width`
   - `fn missed(&self, _state: &ToolState) -> Option<Refusal>` - A click on nothing is refused "Missed - click a face of the part (or press Esc)", as the released width said.
-  - `fn short(&self, _state: &ToolState, _wanted: &Wanted) -> Option<Refusal>` - Enter with fewer than three picks says the released refusal: "Width needs two walls and the part between them" (`width_pick_confirm`, "j-width-need-three").
+  - `fn short(&self, _state: &ToolState, _wanted: &Wanted, _read: &ToolRead<'_>) -> Option<Refusal>` - Enter with fewer than three picks says the released refusal: "Width needs two walls and the part between them" (`width_pick_confirm`, "j-width-need-three").
 - `fn built() -> Result<Built, KitFault>` - The contract of the width: the inner faces of the two uprights of the fixture, then the top of the tab between them: one mate and its three connectors.
 - `pub(crate) fn group() -> ToolGroup` - The tools of the group and their contracts.
 

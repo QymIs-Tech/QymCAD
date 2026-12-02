@@ -444,6 +444,22 @@ pub(crate) fn volume(driver: &mut Driver) -> f64 {
     body_measured(driver).volume
 }
 
+/// The bodies of the part standing, those no node consumes.
+pub(crate) fn bodies_standing(driver: &Driver) -> usize {
+    driver
+        .harness()
+        .read(|read| read.derived().bodies().values().filter(|body| body.consumed_by.is_none()).count())
+        .unwrap_or(0)
+}
+
+/// A circle of `radius` about `centre` drawn on the sketch open.
+pub(crate) fn circle_drawn(driver: &mut Driver, centre: qymcad_math::Point2, radius: f64) {
+    let circle = driver.tool("sketch", qymcad_tool::code!("circle")).expect("the circle");
+    let rim = qymcad_math::Point2 { x: centre.x + radius, y: centre.y };
+    let aims = vec![qymcad_tool::Aim::Sheet(centre), qymcad_tool::Aim::Sheet(rim)];
+    driver.use_tool(&qymcad_harness::ToolUse::drawn(circle, aims)).expect("the circle drawn");
+}
+
 /// THE PROGRAM STARTED for the check `name` on a fresh home under the build's folder of checks.
 pub(crate) fn start(name: &str) -> Driver {
     let home = CheckHome::under(Path::new(env!("CARGO_TARGET_TMPDIR")), name).expect("a home of the check");

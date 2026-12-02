@@ -1121,7 +1121,7 @@ THE TREE OF THE DOCUMENT, drawn from the one module that says what it holds (`qy
 - `fn row_clicked(program: &Program, picked: &Picked) -> Option<Ask>` - A ROW CLICKED WITH A TOOL IN HAND THAT TAKES ROWS OF ITS KIND is the tool's pick: a datum plane clicked in the tree with the sketch in hand is the plane it stands on, as the released tree gave the plane to the tool waiting for one (a reference is a pick, the row as the view).
 - `fn takes_row(program: &Program, kind: RowKind) -> bool` - Whether the tool in hand takes a row of `kind` in a slot it shows now; false with nothing in hand.
 - `fn tool_pick(on: qymcad_pick::Hit) -> Ask` - The pick of `on` a row of the tree gives the tool in hand ([`qymcad_tool::Pick::off_view`]).
-- `fn grabbed_by_row(program: &Program, picked: &Picked, select: Ask) -> Vec<Ask>` - A ROW OF A COMPONENT CLICKED WITH NOTHING IN HAND takes what a click on its body in the view takes - the gizmo of the assembly - as the released program showed its gizmo on the component selected in the tree.
+- `fn grabbed_by_row(program: &Program, row: &qymcad_tree::TreeRow, select: Ask) -> Vec<Ask>` - A ROW OF A COMPONENT CLICKED WITH NOTHING IN HAND takes what a click on its body in the view takes - the gizmo of the assembly - as the released program showed its gizmo on the component selected in the tree.
 - `fn opened(doc: DocView<'_>, id: AnyId) -> Vec<Ask>` - What a double click on a row opens: a component stepped into, a sketch opened, a node reopened in its tool.
 - `pub(crate) fn reopened(doc: DocView<'_>, node: Id<Node>, origin: Origin) -> Vec<Ask>` - THE REQUESTS THAT REOPEN A NODE IN ITS TOOL, from the row, its menu or the properties alike: the component it is changed from stepped to first where that is not the part it stands in ([`qymcad_doc::changed_from`]: a mirror is changed from the assembly its part is picked in), then the tool reopened.
 
@@ -1266,6 +1266,7 @@ THE 3D VIEW: the scene of the frame drawn by the renderer of the run through the
 - `fn laid_sheet(world: &crate::program::World, shown: &View, scene: &Scene) -> Option<LaidSheet>` - THE SHEET OF THE OPEN SKETCH laid for its pick in the flat view: picked and snapped by its own picker, as the released sheet was.
 - `struct Reading` - What the routing of an event of the area reads.
 - `impl Reading<'_>`
+  - `fn stands(&self, hit: &Hit) -> qymcad_scene::Standing` - Where the thing a press landed on stands in the scene: a neighbour drawn as a ghost around the context, or of the context itself (what is no item of the scene - a place, a handle - stands in it).
   - `fn route(&self, event: ViewportEvent, pointer: Option<ScreenPoint>) -> Vec<Ask>` - THE REQUESTS OF AN EVENT of the area.
   - `fn click(&self, click: &ClickAt) -> Vec<Ask>` - A CLICK: to the tool in hand; with nothing in hand a double click reopens what made the thing clicked, a click on a body takes the tool the workbench gives a press on it, any other click selects.
   - `fn empty_hand(&self, empty: EmptyHand<'_>) -> Vec<Ask>` - A CLICK WITH NOTHING IN HAND: a double click on a body takes the whole body, on a thing a node made reopens it; any other click selects what it lands on and, plain, takes the tool the workbench gives a click on a body.

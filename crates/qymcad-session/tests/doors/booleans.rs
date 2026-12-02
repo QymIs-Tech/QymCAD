@@ -104,8 +104,12 @@ fn tried(op: BodyOp, tool: Block, label: &str) -> Tried {
     let mut bench = Bench::new(label);
     let base = lay(&mut bench, BASE, Combine::Add(Target::PartBody));
     let tool = lay(&mut bench, tool, Combine::NewBody);
-    let spec =
-        FeatureKind::BodyBoolean(BodyBooleanFeature { base: Bench::body_ref(base), tool: Bench::body_ref(tool), op });
+    let spec = FeatureKind::BodyBoolean(BodyBooleanFeature {
+        base: Bench::body_ref(base),
+        tool: Bench::body_ref(tool),
+        op,
+        met: qymcad_doc::ToolMet::InPart,
+    });
     let node = match bench.session.run(&bench.create(spec)) {
         OpOutcome::Done { made, .. } => Some(qymcad_doc::first_node(&made).expect("a node made")),
         OpOutcome::Refused(_) => None,

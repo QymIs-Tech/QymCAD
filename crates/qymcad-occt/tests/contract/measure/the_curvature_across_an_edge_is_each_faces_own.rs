@@ -69,6 +69,7 @@ fn rounded(k: &mut Kernel, body: u64, at: Point3, r: f64) {
         chain: ChainReach::Tangent,
         corner: FilletCorner::Ball,
         section: qymcad_kernel_port::FilletSection::Circular,
+        turned: Vec::new(),
     });
     k.apply(Ask::on(Lands { body: BODY, from: body }, work, Intent::ChangesFaces)).expect("the rounding");
 }

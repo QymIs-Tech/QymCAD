@@ -330,7 +330,7 @@ impl TreePanel {
             } else {
                 let select = Ask::Select(SelectionChange::of(op, vec![row.row.picked]));
                 if op == SelectionOp::Replace {
-                    asks.extend(grabbed_by_row(program, &row.row.picked, select));
+                    asks.extend(grabbed_by_row(program, &row.row, select));
                 } else {
                     asks.push(select);
                 }
@@ -649,7 +649,8 @@ fn tool_pick(on: qymcad_pick::Hit) -> Ask {
 /// A ROW OF A COMPONENT CLICKED WITH NOTHING IN HAND takes what a click on its body in the view takes - the gizmo of
 /// the assembly - as the released program showed its gizmo on the component selected in the tree. Reported
 /// behaviour: a part or a sub-assembly picked in the tree was selected, but no gizmo came up.
-fn grabbed_by_row(program: &Program, picked: &Picked, select: Ask) -> Vec<Ask> {
+fn grabbed_by_row(program: &Program, row: &qymcad_tree::TreeRow, select: Ask) -> Vec<Ask> {
+    let picked = &row.picked;
     // a gizmo a click took goes down first and is taken again on the row clicked, the row selected between; any other
     // tool in hand keeps the hand
     let mut asks = Vec::new();
@@ -669,7 +670,7 @@ fn grabbed_by_row(program: &Program, picked: &Picked, select: Ask) -> Vec<Ask> {
     let Some(bench) = world.active_bench() else { return asks };
     // the component as its body is picked in the view: the gizmo takes the component a body of which was clicked
     let pick = qymcad_tool::Pick::off_view(qymcad_pick::Hit::Body { item: ItemRef::Record(id) });
-    let Some(take) = world.registry.grab(&bench, GrabBy::Click, &pick) else { return asks };
+    let Some(take) = world.registry.grab(&bench, GrabBy::Click, &pick, row.stands()) else { return asks };
     asks.push(Ask::Tool(ToolAsk::Request { request: ToolRequest::Take(take), origin: Origin::Grab(GrabBy::Click) }));
     asks
 }

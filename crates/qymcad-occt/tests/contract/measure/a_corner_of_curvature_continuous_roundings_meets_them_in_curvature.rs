@@ -63,6 +63,7 @@ fn worst_jump(case: Case) -> Jumps {
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: case.corner,
         section: FilletSection::CurvatureContinuous { weight: Relative::of(1.0) },
+        turned: Vec::new(),
     });
     k.apply(Ask::on(Lands { body: 2, from: 1 }, work, Intent::ChangesFaces)).expect("the corner rounded");
     let stations = StationCount::of(STATIONS).expect("a count of stations");

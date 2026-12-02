@@ -45,10 +45,10 @@ pub(crate) fn sketch(driver: &mut Driver, plane: Aim, draw: impl FnOnce(&mut Dri
 /// The base plane XY clicked in the view where its square stands in front of the other two.
 pub(crate) const PLANE_XY: Aim = Aim::Space(Point3 { x: 15.0, y: -15.0, z: 0.0 });
 /// The base plane XZ clicked in the view on the side of the camera's eye.
-const PLANE_XZ: Aim = Aim::Space(Point3 { x: 15.0, y: 0.0, z: 15.0 });
+pub(crate) const PLANE_XZ: Aim = Aim::Space(Point3 { x: 15.0, y: 0.0, z: 15.0 });
 
 /// The base plane YZ clicked in the view on the side of the camera's eye, in front of the plane XZ.
-const PLANE_YZ: Aim = Aim::Space(Point3 { x: 0.0, y: -15.0, z: 15.0 });
+pub(crate) const PLANE_YZ: Aim = Aim::Space(Point3 { x: 0.0, y: -15.0, z: 15.0 });
 
 /// A rectangle drawn from the origin to `to` and a circle about `centre`.
 fn plate_with_hole(driver: &mut Driver) {

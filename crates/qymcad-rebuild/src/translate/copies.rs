@@ -3,16 +3,16 @@
 //! an import, a mesh made solid and a mesh recognised.
 
 use qymcad_doc::{
-    ArrayAxis, ArrayDirection, ArrayRow, ArrayStep, Axis3, BodyBooleanFeature, BodyOp, CircularArrayFeature,
-    FeatureField, Id, ImportFeature, InstanceFeature, LinearArrayFeature, MeshRecognisedFeature, MeshSolidFeature,
-    MirrorFeature, MirrorKeeps as DocKeeps, MirrorPartFeature, MoveFeature, MoveKeeps, Node, PieceFeature, Refusal,
-    RowStep,
+    ArrayAxis, ArrayDirection, ArrayKeeps, ArrayRow, ArrayStep, Axis3, BodyBooleanFeature, BodyOp, BodyRef,
+    CircularArrayFeature, FeatureField, Id, ImportFeature, InstanceFeature, LinearArrayFeature, MeshRecognisedFeature,
+    MeshSolidFeature, MirrorFeature, MirrorKeeps as DocKeeps, MirrorPartFeature, MoveFeature, MoveKeeps, Node,
+    PieceFeature, Refusal, RowStep,
 };
 use qymcad_kernel_port::{
     BooleanAsk, FeatureCopy, FeaturePatternAsk, ImageNames, ImportAsk, Joining, MeshAsk, MirrorAsk, MirrorKeeps,
-    MirrorOf, MoveAsk, PatternAsk, RecogniseAsk, RoleSources, Work,
+    MirrorOf, MoveAsk, PatternAsk, PatternJoins, RecogniseAsk, RoleSources, Work,
 };
-use qymcad_math::{Angle, AxisLine, Length, Placement, Plane, Point3, Rotation3, Unit3, Vec3, XyzTurns};
+use qymcad_math::{Angle, AxisLine, Length, Placement, Plane, Point3, Unit3, Vec3, XyzTurns};
 use qymcad_value::Limits;
 
 use super::surface::feature_plane;
@@ -32,7 +32,8 @@ pub(super) fn mirror(ctx: &Ctx<'_>, node: Id<Node>, f: &MirrorFeature) -> Result
     let body = BodyKey::from(f.source);
     let read = feature_plane(ctx, &f.plane, || Ok(body))?;
     let keeps = match f.keeps {
-        DocKeeps::Image => MirrorKeeps::Image,
+        // apart, the image alone is the node's body: its source, not taken in, stands on
+        DocKeeps::Image | DocKeeps::Apart => MirrorKeeps::Image,
         DocKeeps::Both => MirrorKeeps::Both,
     };
     let of = if f.features.is_empty() {
@@ -102,7 +103,6 @@ fn row(ctx: &Ctx<'_>, node: Id<Node>, of: &RowOf<'_>, found: &mut Vec<Found>) ->
 /// Copies of a body along up to three directions, the source counted. A direction along an edge follows the edge as
 /// the body copied is built now.
 pub(super) fn linear_array(ctx: &Ctx<'_>, node: Id<Node>, f: &LinearArrayFeature) -> Result<Asked, Refusal> {
-    let body = BodyKey::from(f.source);
     let mut found = Vec::new();
     let of = |direction, row| RowOf { direction, row };
     let first = row(ctx, node, &of(ArrayDirection::First, &f.first), &mut found)?;
@@ -124,17 +124,37 @@ pub(super) fn linear_array(ctx: &Ctx<'_>, node: Id<Node>, f: &LinearArrayFeature
             }
         }
     }
-    Ok(Asked::on(Some(ctx.held(body)?), pattern_work(ctx, node, &f.features, copies)?).found(found))
+    let laid = Laid { source: f.source, features: &f.features, keeps: f.keeps, copies };
+    Ok(pattern_asked(ctx, node, laid)?.found(found))
 }
 
-/// The work of the pattern `node`: the body copied whole, or what `features` did to their bodies repeated - each by the
-/// bodies it stands between ([`crate::chain::Chain::feature_bodies`]). A feature of another part or making no body is
-/// refused at the pattern.
-fn pattern_work(ctx: &Ctx<'_>, node: Id<Node>, features: &[Id<Node>], copies: Vec<Placement>) -> Result<Work, Refusal> {
-    if features.is_empty() {
-        return Ok(Work::Pattern(PatternAsk { copies }));
+/// What a pattern lays: the body it copies, the features it repeats, what its copies of a whole body make, and its
+/// placements, the identity first.
+struct Laid<'a> {
+    source: BodyRef,
+    features: &'a [Id<Node>],
+    keeps: ArrayKeeps,
+    copies: Vec<Placement>,
+}
+
+/// The pattern `node` asked of its source: the body copied whole - united with it, or the copies alone, each solid a
+/// body of its own - or what the features did to their bodies repeated, each by the bodies it stands between
+/// ([`crate::chain::Chain::feature_bodies`]). A feature of another part or making no body is refused at the pattern.
+fn pattern_asked(ctx: &Ctx<'_>, node: Id<Node>, laid: Laid<'_>) -> Result<Asked, Refusal> {
+    let source = Some(ctx.held(BodyKey::from(laid.source))?);
+    if !laid.features.is_empty() {
+        let features = feature_copies(ctx, node, laid.features)?;
+        return Ok(Asked::on(source, Work::FeaturePattern(FeaturePatternAsk { features, copies: laid.copies })));
     }
-    Ok(Work::FeaturePattern(FeaturePatternAsk { features: feature_copies(ctx, node, features)?, copies }))
+    let joins = match laid.keeps {
+        ArrayKeeps::United => PatternJoins::United,
+        ArrayKeeps::Apart => PatternJoins::Apart,
+    };
+    let asked = Asked::on(source, Work::Pattern(PatternAsk { copies: laid.copies, joins }));
+    Ok(match laid.keeps {
+        ArrayKeeps::United => asked,
+        ArrayKeeps::Apart => asked.parting(),
+    })
 }
 
 /// The features `node` repeats or reflects, each by the bodies before and after it, held: each of the node's part and
@@ -164,7 +184,6 @@ pub(super) fn circular_array(
     f: &CircularArrayFeature,
     seat: Option<&ForeignSeat>,
 ) -> Result<Asked, Refusal> {
-    let body = BodyKey::from(f.source);
     let count = ctx.count(node, FeatureField::Count(ArrayDirection::First))?.max(1);
     within_limit(node, u64::from(count))?;
     let angle = ctx.number(node, FeatureField::Angle)?;
@@ -187,7 +206,8 @@ pub(super) fn circular_array(
             if k == 0 { Placement::IDENTITY } else { Placement::about_line(axis, Angle::degrees(step * f64::from(k))) }
         })
         .collect();
-    Ok(Asked::on(Some(ctx.held(body)?), pattern_work(ctx, node, &f.features, copies)?).found(found))
+    let laid = Laid { source: f.source, features: &f.features, keeps: f.keeps, copies };
+    Ok(pattern_asked(ctx, node, laid)?.found(found))
 }
 
 /// A boolean of two bodies of one part, or of a body of the part and a body of another part taken in context as the
@@ -201,6 +221,8 @@ pub(super) fn body_boolean(
     let base = ctx.held(BodyKey::from(f.base))?;
     let tool = ctx.held(BodyKey::from(f.tool))?;
     // a tool of another part, taken in context, is met where that part stands in this one
+    // a tool of another part, taken in context, is met where its seat puts it: where that part stood when the boolean
+    // was made ([`crate::sketch::foreign_seat`])
     let carry = crate::sketch::source_carry(ctx, record, seat, &qymcad_doc::ExternalSource::Body { body: f.tool })?;
     let joining = match f.op {
         BodyOp::Cut => Joining::Cut,
@@ -218,8 +240,8 @@ pub(super) fn body_boolean(
 fn move_placement(ctx: &Ctx<'_>, node: Id<Node>) -> Result<Placement, Refusal> {
     let shift = |axis: Axis3| ctx.number(node, FeatureField::Move(axis));
     let turn = |axis: Axis3| ctx.angle(node, FeatureField::Turn(axis));
-    let rotation = Rotation3::from_turns(XyzTurns { x: turn(Axis3::X)?, y: turn(Axis3::Y)?, z: turn(Axis3::Z)? });
-    Ok(Placement { rotation, shift: Vec3 { x: shift(Axis3::X)?, y: shift(Axis3::Y)?, z: shift(Axis3::Z)? } })
+    let turns = XyzTurns { x: turn(Axis3::X)?, y: turn(Axis3::Y)?, z: turn(Axis3::Z)? };
+    Ok(Placement::of_turns_and_shift(turns, Vec3 { x: shift(Axis3::X)?, y: shift(Axis3::Y)?, z: shift(Axis3::Z)? }))
 }
 
 /// A body moved and turned rigidly.

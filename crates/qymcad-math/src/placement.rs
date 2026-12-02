@@ -312,6 +312,14 @@ impl Placement {
         Placement { rotation: Rotation3::IDENTITY, shift: by }
     }
 
+    /// THE PLACEMENT OF A MOVE OF SIX NUMBERS: the turns about X, then Y, then Z through the origin
+    /// ([`Rotation3::from_turns`]), then the shift. The one reading of the six numbers of a rigid move, its rebuild, its
+    /// step and its gizmo alike.
+    #[must_use]
+    pub fn of_turns_and_shift(turns: XyzTurns, shift: Vec3) -> Placement {
+        Placement { rotation: Rotation3::from_turns(turns), shift }
+    }
+
     /// The rotation by `angle` about a line in space.
     #[must_use]
     pub fn about_line(line: AxisLine, angle: Angle) -> Placement {

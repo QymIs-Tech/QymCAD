@@ -501,7 +501,8 @@ fn enter(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEffect> {
     };
     match &held.stage {
         Stage::Waiting { wanted } => {
-            held.told = vec![held.tool.hooks().and_then(|hooks| hooks.short(&held.state, wanted)).map_or_else(
+            let read = view.read();
+            held.told = vec![held.tool.hooks().and_then(|hooks| hooks.short(&held.state, wanted, &read)).map_or_else(
                 || wanted_notice(wanted, held.tool.spec(), &held.state, &held.derived),
                 |refusal| Notice::of(&refusal),
             )];

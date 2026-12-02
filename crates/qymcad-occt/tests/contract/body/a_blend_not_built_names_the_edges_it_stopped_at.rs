@@ -135,6 +135,7 @@ fn work_of(k: &Kernel, blend: Blend) -> Asked {
                 chain: ChainReach::Tangent,
                 corner: FilletCorner::Ball,
                 section: FilletSection::Circular,
+                turned: Vec::new(),
             });
             let named = match named {
                 Named::Lying => lying(k),

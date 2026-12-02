@@ -42,6 +42,7 @@ fn hollow(bench: &mut Bench, ring: Ring) -> Id<Node> {
             axis: RevolveAxis::Sketch(Axis2::Y),
             turn: Turn { angle: Value::literal(360.0), way: Way::OneWay },
             combine: Combine::NewBody,
+            faces: Vec::new(),
         }),
     );
     bench.settle();
@@ -74,6 +75,7 @@ fn ringed(name: &str, ring: Ring) -> Ringed {
     let came = make(
         &mut bench,
         FeatureKind::CircularArray(CircularArrayFeature {
+            keeps: qymcad_doc::ArrayKeeps::United,
             features: Vec::new(),
             source: Bench::body_ref(source),
             count: Value::literal(ring.count),

@@ -230,7 +230,7 @@ impl FrameHooks for Width {
 
     /// Enter with fewer than three picks says the released refusal: "Width needs two walls and the part between them"
     /// (`width_pick_confirm`, "j-width-need-three").
-    fn short(&self, _state: &ToolState, _wanted: &Wanted) -> Option<Refusal> {
+    fn short(&self, _state: &ToolState, _wanted: &Wanted, _read: &ToolRead<'_>) -> Option<Refusal> {
         Some(Refusal::said(Phrase::new(key!("j-width-need-three")), RefusalPlace::Whole))
     }
 }

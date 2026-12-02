@@ -843,7 +843,9 @@ cmd-reverse-hint = Реверс направления (в -нормаль). И�
 cmd-mode = Режим
 cmd-result = Результат
 cmd-thread = Резьба
-cmd-with-original = С оригиналом (объединить)
+cmd-with-original = С оригиналом
+cmd-as-new-body = Новым телом
+cmd-as-new-bodies = Новыми телами
 cmd-reset = Сброс
 cmd-custom = Своя
 cmd-symmetric = Симметрично
@@ -1031,6 +1033,7 @@ msg-click-vertex = Укажите вершину тела, затем Enter
 f-loft = Лофт
 msg-loft-pick = Лофт: указывайте в дереве эскизы-сечения по порядку (>=2) -> Enter
 msg-loft-needs-two = Лофту нужно >=2 сечения
+msg-loft-contour-of = Укажите контур эскиза { $sketch } на его листе: в нём их несколько
 f-comp-array = Массив компонентов
 msg-array-no-body = Массив не создан — у детали нет тела
 msg-comp-array-one = Массив из одного экземпляра — это сама деталь: задайте две копии или больше

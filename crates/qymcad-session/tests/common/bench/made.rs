@@ -93,6 +93,7 @@ pub(crate) fn row_of(feature: Id<Node>, source: BodyRef, copies: f64) -> Feature
         }),
     };
     FeatureKind::LinearArray(qymcad_doc::LinearArrayFeature {
+        keeps: qymcad_doc::ArrayKeeps::United,
         features: vec![feature],
         source,
         first: along(copies, 8.0),

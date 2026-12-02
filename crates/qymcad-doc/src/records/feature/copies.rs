@@ -5,6 +5,7 @@ use super::{
     AxisOnBody, AxisRec, BodyRef, ComponentRec, Deserialize, FeaturePlane, Id, Node, Serialize, TopoRef, Unit3, Value,
     XyzValues,
 };
+use qymcad_math::Placement;
 
 /// A body reflected in a plane, or - with features named - what those features did to it reflected onto it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -29,13 +30,20 @@ pub enum MirrorKeeps {
     Image,
     /// The image united with the body it reflects.
     Both,
+    /// The image a new body beside the body it reflects, which stands on as a body of its own.
+    Apart,
 }
 
-/// Copies of a body along up to three directions, united into one body: a row, a grid or a 3D grid.
+/// Copies of a body along up to three directions, united into one body or each a body of its own: a row, a grid or a
+/// 3D grid.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LinearArrayFeature {
     /// The body: copied whole while [`Self::features`] is empty, else the body the copies of the features are laid on.
     pub source: BodyRef,
+    /// What the copies of a whole body make; copies of features are laid on the body whatever it says. A file written
+    /// before it was kept unites them.
+    #[serde(default)]
+    pub keeps: ArrayKeeps,
     /// The features repeated - what each added to its body and took away from it - in place of the whole body.
     #[serde(default)]
     pub features: Vec<Id<Node>>,
@@ -45,6 +53,16 @@ pub struct LinearArrayFeature {
     pub second: ArrayRow,
     /// The third direction ([`crate::ArrayDirection::Third`]); a count of one leaves it unused.
     pub third: ArrayRow,
+}
+
+/// WHAT THE COPIES OF A PATTERN OF A BODY MAKE.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ArrayKeeps {
+    /// The body and its copies united into one body.
+    #[default]
+    United,
+    /// Every copy a new body beside the body copied, which stands on as a body of its own.
+    Apart,
 }
 
 /// One direction of a linear array: how many copies and the step between neighbours.
@@ -78,11 +96,15 @@ pub struct EdgeStep {
     pub length: Value,
 }
 
-/// Copies of a body filling an angle about an axis, united into one body.
+/// Copies of a body filling an angle about an axis, united into one body or each a body of its own.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CircularArrayFeature {
     /// The body: copied whole while [`Self::features`] is empty, else the body the copies of the features are laid on.
     pub source: BodyRef,
+    /// What the copies of a whole body make; copies of features are laid on the body whatever it says. A file written
+    /// before it was kept unites them.
+    #[serde(default)]
+    pub keeps: ArrayKeeps,
     /// The features repeated - what each added to its body and took away from it - in place of the whole body.
     #[serde(default)]
     pub features: Vec<Id<Node>>,
@@ -107,7 +129,8 @@ pub enum ArrayAxis {
     Body(AxisOnBody),
 }
 
-/// A boolean of two bodies of one part (pieces of a split or a cut). Both inputs are consumed.
+/// A boolean of two bodies (pieces of a split or a cut). Both inputs of the part are consumed; a tool of another part,
+/// taken in context, stays in its part.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct BodyBooleanFeature {
     /// The base.
@@ -116,6 +139,31 @@ pub struct BodyBooleanFeature {
     pub tool: BodyRef,
     /// The boolean.
     pub op: BodyOp,
+    /// Where the tool is met: in the part, or held where a tool of another part stood when the boolean was made.
+    #[serde(default, skip_serializing_if = "ToolMet::is_in_part")]
+    pub met: ToolMet,
+}
+
+/// Where the tool of a boolean is met in the part the boolean builds.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub enum ToolMet {
+    /// Where it stands: a tool of the part itself.
+    #[default]
+    InPart,
+    /// Carried by `carry` from the frame of its own part into this one: a tool of another part, held where that part
+    /// stood when the boolean was made or last edited, so moving that part later leaves the boolean as it was made.
+    Held {
+        /// The carry from the tool's part into this one.
+        carry: Placement,
+    },
+}
+
+impl ToolMet {
+    /// Whether the tool is met where it stands in the part.
+    #[must_use]
+    pub fn is_in_part(&self) -> bool {
+        matches!(self, ToolMet::InPart)
+    }
 }
 
 /// The boolean of two bodies.

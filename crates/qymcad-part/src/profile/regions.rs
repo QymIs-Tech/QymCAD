@@ -37,28 +37,6 @@ pub(super) struct Regions {
     flat: FactKey,
     /// The fact the tool holds while its regions are faces of bodies alone: no sketch is then asked for.
     faces_only: FactKey,
-    /// Whether the regions may be of several sketches in one plane.
-    sketches: Sketches,
-}
-
-/// Whether the regions of a profile may be of several sketches: an extrusion's and a sweep's may, lying in one plane;
-/// a revolve's, whose axis is read in its sketch, may not.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Sketches {
-    /// Regions of several sketches lying in one plane.
-    InOnePlane,
-    /// Regions of one sketch.
-    One,
-}
-
-/// Whether the regions of a profile may be flat faces of bodies beside the contours of a sketch: an extrusion's and a
-/// sweep's may, a revolve's (whose axis is of its sketch) may not.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum FaceRegions {
-    /// A flat face of a body is a region too.
-    Taken,
-    /// Only the contours of a sketch are regions.
-    Left,
 }
 
 /// What the two slots of a profile ask while they wait.
@@ -109,13 +87,12 @@ impl Picking {
 
 impl Regions {
     /// The slots' keys and the fact of the flat sheet.
-    pub(super) fn new(sketches: Sketches) -> Result<Regions, PartFault> {
+    pub(super) fn new() -> Result<Regions, PartFault> {
         Ok(Regions {
             sketch: SlotKey::new("sketch")?,
             profiles: SlotKey::new("profiles")?,
             flat: FactKey::new("picking-regions")?,
             faces_only: FactKey::new("faces-only")?,
-            sketches,
         })
     }
 
@@ -192,17 +169,13 @@ impl Regions {
     /// extrusion.
     /// With `faces` taken, a flat face of a body clicked is a region as well, and while the regions are faces alone
     /// the sketch slot is not asked for: a face is extruded without a sketch drawn on it.
-    pub(super) fn slots(&self, asks: Asks, faces: FaceRegions) -> Vec<SlotSpec> {
+    pub(super) fn slots(&self, asks: Asks) -> Vec<SlotSpec> {
         let words = SlotWords { ask: asks.sketch, readout: key!("opt-selected-n") };
         let mut sketch = slot(self.sketch.clone(), words, vec![WantKind::Contour]);
         sketch.rows = vec![RowKind::Sketch];
-        let kinds = match faces {
-            FaceRegions::Taken => {
-                sketch.shown = Shown::When(Condition::Not(Box::new(Condition::Fact(self.faces_only.clone()))));
-                vec![WantKind::Contour, WantKind::Face]
-            }
-            FaceRegions::Left => vec![WantKind::Contour],
-        };
+        // a flat face of a body is a region too, for every tool of regions: the sketch is not asked for faces alone
+        sketch.shown = Shown::When(Condition::Not(Box::new(Condition::Fact(self.faces_only.clone()))));
+        let kinds = vec![WantKind::Contour, WantKind::Face];
         let mut profiles = SlotSpec {
             takes: Takes::Many { max: None },
             reset: Reset::Offered,
@@ -289,11 +262,7 @@ impl Regions {
         let Some(sketch) = self.sketch_of(&state).or(of_first) else { return state };
         state.slots.insert(self.sketch.clone(), SlotFill::of(vec![sketch_item(sketch)]));
         // regions of several sketches stay where they may lie in one plane; the rebuild judges the plane
-        let kept: Vec<SlotValue> = contours
-            .into_iter()
-            .filter(|c| self.sketches == Sketches::InOnePlane || doc.sketch_of(AnyId::Contour(*c)) == Some(sketch))
-            .map(contour_item)
-            .collect();
+        let kept: Vec<SlotValue> = contours.into_iter().map(contour_item).collect();
         let filled = if kept.is_empty() && faces.is_empty() {
             match closed_contours(doc, sketch).as_slice() {
                 [one] => vec![contour_item(*one)],
@@ -353,11 +322,7 @@ impl Regions {
                 // another sketch drops the regions of the one before; the faces held stay
                 next.slots.insert(self.profiles.clone(), SlotFill::of(self.held_faces(state)));
             }
-        } else if put.slot == self.profiles
-            && self.sketches == Sketches::InOnePlane
-            && self.sketch_of(state).is_some()
-            && contour_value(&put.value).is_some()
-        {
+        } else if put.slot == self.profiles && self.sketch_of(state).is_some() && contour_value(&put.value).is_some() {
             // a region of another sketch joins the regions held when it lies in their plane
             if self.off_profile(state, &put.value, read) {
                 return HitAnswer::Refuse(refused(key!("profile-region-off-plane"), RefusalPlace::Whole));

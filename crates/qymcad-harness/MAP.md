@@ -586,9 +586,9 @@ THE POINTER: it comes over a place, rests there, and presses and lets go, each i
   - `pub fn double_click(&mut self, at: egui::Pos2) -> Result<(), DriverError>` - DOUBLE-CLICK THE FIRST BUTTON at `at`: the pointer rests over it, then presses and lets go twice, each in a frame of its own - four frames, well inside the time the toolkit allows a double click.
   - `pub fn drag(&mut self, path: &DragPath) -> Result<(), DriverError>` - DRAG along `path`: pressed, carried over in even steps a frame each, let go; then the program comes to rest.
   - `pub fn drag_holding(&mut self, path: &DragPath, modifiers: egui::Modifiers) -> Result<(), DriverError>` - DRAG along `path` WITH `modifiers` HELD through it all (Shift takes a part of an assembly), then let the program come to rest.
-  - `pub fn drag_seen(&mut self, path: &DragPath, modifiers: egui::Modifiers, seen: impl FnMut(&Driver)) -> Result<(), DriverError>` - DRAG along `path` as [`Driver::drag`] does with `modifiers` held, `seen` called after every frame of the way with the button still held: what the window shows while the hand moves, not only where it is let go.
+  - `pub fn drag_seen(&mut self, path: &DragPath, modifiers: egui::Modifiers, seen: impl FnMut(&mut Driver)) -> Result<(), DriverError>` - DRAG along `path` as [`Driver::drag`] does with `modifiers` held, `seen` called after every frame of the way with the button still held: what the window shows while the hand moves, not only where it is let go - the scene of the view as well ([`Driver::view`]).
   - `fn carry(&mut self, path: &DragPath, mut each: impl FnMut(&mut Driver))` - The pointer carried from `path.from` to `path.to` in even steps, a frame each, the buttons held as they are; `each` runs after every step.
-  - `fn drag_watched(&mut self, path: &DragPath, mut seen: impl FnMut(&Driver)) -> Result<(), DriverError>` - The drag of [`Driver::drag_seen`] with the modifiers as they are held.
+  - `fn drag_watched(&mut self, path: &DragPath, mut seen: impl FnMut(&mut Driver)) -> Result<(), DriverError>` - The drag of [`Driver::drag_seen`] with the modifiers as they are held.
   - `pub fn wheel(&mut self, at: egui::Pos2, lines: f32) -> Result<(), DriverError>` - THE WHEEL turned `lines` lines (up is positive) with the pointer at `at`.
 - `enum Press` - Whether a button goes down or comes up.
 - `fn pressing(at: egui::Pos2, button: Button, state: Press, modifiers: egui::Modifiers) -> egui::Event` - The event of `button` going down or up at `at`.
@@ -890,7 +890,8 @@ WHAT A TOOL LEFT BEHIND, MEASURED AS A PERSON SEES IT: the bodies the scene show
 - `fn face_areas<T>(built: &Built<T>) -> Vec<f64>` - The area of each face of a body, smallest first.
 - `pub(crate) struct Faced` - A SOLID MEASURED WITH THE AREA OF EACH OF ITS FACES: two bodies of one volume, one count of faces and one box are told apart where a face moved (the faces of a block split 5 or 7.5 below its top: 200 or 300 mm^2 a side).
 - `pub(crate) fn measure_faced<T>(built: &Built<T>) -> Faced` - A BODY A KERNEL TRIAL WOULD LAND, measured with the area of each of its faces.
-- `pub(crate) fn solids_together(driver: &mut Driver) -> Option<Faced>` - EVERY SOLID THE SCENE SHOWS TAKEN TOGETHER as one trial lands them: the volumes, faces and edges summed, the boxes joined, the areas of every face; `None` with fewer than two shown.
+- `pub(crate) fn solids_together(driver: &mut Driver) -> Vec<Faced>` - THE SOLIDS EACH NODE MADE THAT THE SCENE SHOWS, TAKEN TOGETHER as one trial of that node lands them: per node of two or more, the volumes, faces and edges summed, the boxes joined, the areas of every face.
+- `fn faced_together(bodies: &[BodyMeasure]) -> Faced` - Bodies taken together as one.
 - `pub(crate) fn areas_agree(pair: Against<&[f64]>) -> bool` - WHETHER THE AREAS OF THE FACES OF TWO SOLIDS AGREE face by face, smallest first, each within [`MEASURE_SHARE`].
 - `pub(crate) fn body_measures(driver: &mut Driver, kind: BodyKind) -> Vec<BodyOutcome>` - EVERY BODY OF `kind` THE SCENE SHOWS standing in the context worked in, measured as a body is (a sheet's volume is the one its open mesh closes against the origin of its frame; its faces, edges and box), largest first.
 - `pub struct DerivedSeen` - THE DERIVED DATA THE VIEW SHOWS, measured: every solid and every sheet standing in the context worked in, each largest first.

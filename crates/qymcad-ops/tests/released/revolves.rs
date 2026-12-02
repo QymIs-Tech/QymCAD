@@ -55,6 +55,7 @@ fn revolve(bench: &Bench, sketch: Id<SketchRec>, axis: RevolveAxis, turn: &Turne
         axis,
         turn: Turn { angle: Value::literal(turn.angle), way: turn.way },
         combine: Combine::NewBody,
+        faces: Vec::new(),
     })
 }
 

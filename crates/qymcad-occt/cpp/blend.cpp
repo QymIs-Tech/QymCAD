@@ -243,14 +243,6 @@ void label_blend_faces(BRepBuilderAPI_MakeShape& mk, const QymShape& body, const
     }
 }
 
-
-/// The radius `radii` give the edge asked by `name`: its row's, or the fallback where no row names it.
-double radius_of(const QymEdgeRadii& radii, QymName name) {
-    for (const QymEdgeRadiusRow& row : qym_items(radii.at))
-        if (row.edge.bits == name.bits) return row.radius;
-    return radii.fallback;
-}
-
 /// Whether every contour of `mk` holds one radius: the kernel joins edges tangent to one another into one contour, and
 /// rounds a contour of edges given different radii by the order they were added in (measured: a line R1 and the arc
 /// beside it R2, 7865.41 mm^3 added one way and 7872.90 the other).
@@ -267,36 +259,6 @@ bool one_radius_a_contour(BRepFilletAPI_MakeFillet& mk) {
 /// which the exact bevels build instead.
 constexpr double QYM_BLEND_RESULT_CEILING = 2e-2;
 
-/// The edges asked added to a fillet: a constant radius, a radius per edge by its name, radii at vertices laid along
-/// each edge of its contour (`qym_varied_rounding`), or, by a chord, no radius - its law is laid on the contour after
-/// (`qym_chord_rounding`). The radius is set at a vertex rather than at the ends of an
-/// edge: a set of edges has no direction, and neighbours meeting at one vertex then meet at one radius. The edges that
-/// can carry a blend only; their count.
-size_t add_fillet_edges(BRepFilletAPI_MakeFillet& mk, const BlendJob& job, const BlendEdges& found,
-                        const QymShapeAncestors& e2f) {
-    const QymFilletRadius& radius = *job.radius;
-    size_t added = 0;
-    QymShapeSet seen;
-    for (const AskedEdge& one : found.edges) {
-        if (!seen.Add(one.edge) || !qym_bladeable(one.edge, e2f)) continue;
-        if (radius.tag == QymFilletRadiusTag::Constant) {
-            mk.Add(radius.constant.radius, one.edge);
-        } else if (radius.tag == QymFilletRadiusTag::PerEdge) {
-            mk.Add(radius_of(radius.per_edge, one.name), one.edge);
-        } else if (radius.tag == QymFilletRadiusTag::Chord || radius.tag == QymFilletRadiusTag::RunOut) {
-            // the law of the radius is laid on the contour after (`qym_chord_rounding`, `qym_runout_rounding`)
-            mk.Add(one.edge);
-        } else {
-            // the radii at its vertices are laid once every edge is in its contour (`qym_varied_rounding`)
-            mk.Add(radius.varied.fallback, one.edge);
-        }
-        ++added;
-    }
-    // a piece of a span whose whole edge is not found again takes no law over it: none added, the blend refused
-    if (radius.tag == QymFilletRadiusTag::Varied && !qym_varied_rounding(mk, radius.varied, found, job.windows))
-        return 0;
-    return added;
-}
 
 /// THE EDGES ASKED WHOSE BLEND LEFT A FACE `bad` CALLS AT FAULT, each named `fault`: a face of a rounding or a bevel
 /// is labelled `Blend` and a corner patch `Corner`, both by the place of the edge in the ask ([`label_blend_faces`]),
@@ -451,7 +413,7 @@ Tried attempt(const QymShape& body, const BlendJob& job, Seams seams) {
         size_t added = 0;
         const auto prepare = [&](BRepFilletAPI_MakeFillet& maker) {
             propagate(maker, job, found);
-            added = add_fillet_edges(maker, job, found, e2f);
+            added = add_fillet_edges(maker, body, job, found, e2f);
             qym_lay_section(maker, job.section, job.rho);
         };
         if (job.radius->tag == QymFilletRadiusTag::RunOut) {
@@ -524,13 +486,14 @@ QymStatus blend_once(const QymContext& cx, const QymShape& handed, BlendJob& job
     if (found.edges.empty())
         return qym_names_lost(QymReason::EdgesNotFound, QymLostFacts{found.missing, found.held}, job.step);
     job.scope = scope_of(handed, found);
-    // a size with a reference face - the chamfer's or a set's - needs the faces of the edges
+    // a size with a reference face - the chamfer's, a set's or a fillet's of two legs - needs the faces of the edges
     bool referred = job.chamfer != nullptr && reference_of(*job.chamfer) != nullptr;
     for (const auto& own : job.chamfer_own) referred = referred || reference_of(own.second) != nullptr;
+    referred = referred || (job.radius != nullptr && job.radius->tag == QymFilletRadiusTag::TwoLegs);
     const QymShapeAncestors e2f = referred ? faces_of_edges(handed.shape) : QymShapeAncestors();
     for (const AskedEdge& one : found.edges) {
         if (!referred || !e2f.Contains(one.edge)) continue;
-        const QymReferenceFace* from = reference_of(chamfer_of(job, one.name));
+        const QymReferenceFace* from = legs_from(job, one.name);
         if (from == nullptr || from->tag == QymReferenceFaceTag::Face) continue;
         const QymShapeList& faces = e2f.FindFromKey(one.edge);
         const TopoDS_Face reference = qym_reference_pair(faces, from->tag).first;
@@ -708,9 +671,17 @@ extern "C" QymStatus qym_build_fillet(const QymContext* cx, const QymFilletAsk* 
             // the rounding stands within its chord of the edge, whatever its radius
             reach = ask->radius.chord.width;
             if (!(reach > 0.0)) return qym_not_above_zero(QymSizeName::Chord, "fillet");
+        } else if (ask->radius.tag == QymFilletRadiusTag::TwoLegs) {
+            // a leg on each face, the first on the face its reference names; the rounding stands within the longer
+            const QymTwoLegs& legs = ask->radius.two_legs;
+            const bool sized = legs.first > 0.0 && legs.second > 0.0;
+            if (!sized || !std::isfinite(legs.first) || !std::isfinite(legs.second))
+                return qym_not_above_zero(QymSizeName::Leg, "fillet");
+            reach = std::max(legs.first, legs.second);
         } else {
             return qym_fault("fillet", "a fillet radius of no known form");
         }
+        if (!qym_slice_ok(ask->turned)) return qym_fault("fillet", "a list of edges turned behind a null pointer");
         if (!chain_known(ask->chain)) return qym_fault("fillet", "a reach along tangent edges of no known form");
         if (!overflow_known(ask->overflow)) return qym_fault("fillet", "a way of running off a face of no known form");
         if (!qym_section_known(ask->section, ask->rho))
@@ -720,6 +691,7 @@ extern "C" QymStatus qym_build_fillet(const QymContext* cx, const QymFilletAsk* 
         BlendJob job{cx, BlendForm::Fillet, &ask->radius, nullptr, names_of(ask->edges), reach,
                      QymEdgeScope::TheseEdges, "fillet", {}, ask->chain, ask->setback, ask->section, ask->rho, {}, {}};
         job.overflow = ask->overflow;
+        for (const QymName& name : qym_items(ask->turned)) job.turned.insert(name.bits);
         if (ask->partial == QymPartial::Whole) return blend(*cx, *ask->source, job, out, faults);
         if (ask->partial != QymPartial::Span || !(ask->part_start > 0.0) || !(ask->part_end < 1.0) ||
             !(ask->part_start < ask->part_end))

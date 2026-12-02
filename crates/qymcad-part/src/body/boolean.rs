@@ -170,7 +170,7 @@ impl Tool for BooleanTool {
             return Draft::Waiting(Wanted::Slot(self.keys.tool.clone()));
         };
         let op = self.keys.op(inputs.choice(&self.keys.op));
-        let kind = FeatureKind::BodyBoolean(BodyBooleanFeature { base, tool, op });
+        let kind = FeatureKind::BodyBoolean(BodyBooleanFeature { base, tool, op, met: qymcad_doc::ToolMet::InPart });
         crate::common::node_draft(inputs, read, kind)
     }
 

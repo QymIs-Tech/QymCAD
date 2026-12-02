@@ -114,7 +114,7 @@ impl Run<'_> {
                 };
                 // a trial that parts the body lands as one mesh what the rebuild lands as a body per piece: the
                 // pieces taken together, face by face
-                let parted = together.as_ref().is_some_and(|together| {
+                let parted = together.iter().any(|together| {
                     agrees(&together.body).is_ok() && areas_agree(crate::Against { want: &areas, got: &together.areas })
                 });
                 if parted || built.iter().any(|body| agrees(body).is_ok()) {

@@ -88,6 +88,17 @@ pub enum FilletRadius {
         /// How the radius goes from one given to the next.
         transition: RadiusTransition,
     },
+    /// TWO LEGS: the rounding touches the face `from` names `first` from the edge and the other face `second` from it,
+    /// measured along the faces, its section the arc stretched to them (on faces at 90 deg a quarter of an ellipse);
+    /// an edge of [`FilletAsk::turned`] lays its first leg on the other face of its pair.
+    TwoLegs {
+        /// The leg on the reference face, above zero.
+        first: Length,
+        /// The leg on the other face, above zero.
+        second: Length,
+        /// The face of each edge the first leg lies on.
+        from: ReferenceFace,
+    },
     /// A radius for each set of the edges asked; an edge in no set takes `default`. The roundings of different radii
     /// meet at a corner in one patch; two radii on one chain of tangent edges are refused, the kernel's rounding of them
     /// following the order the edges are added in.
@@ -129,6 +140,9 @@ pub struct FilletAsk {
     /// The edges of a partial rounding given a span of their own; empty otherwise, every edge at the span of
     /// `partial`.
     pub spans: Vec<EdgeSpan>,
+    /// The edges of a rounding of [`FilletRadius::TwoLegs`] whose first leg lies on the other face of their pair;
+    /// empty otherwise.
+    pub turned: Vec<NameId>,
 }
 
 /// Edges of a partial rounding given a span of their own: where it starts and ends, shares of each edge's length from

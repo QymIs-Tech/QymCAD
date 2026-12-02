@@ -118,6 +118,28 @@ pub fn component_world(
     world_by(view, ItemRef::Record(AnyId::Component(component)), placements)
 }
 
+/// Two components: where geometry of the first is carried into the frame of the second.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Carry {
+    /// The component the geometry stands in.
+    pub from: Id<ComponentRec>,
+    /// The component it is carried into.
+    pub into: Id<ComponentRec>,
+}
+
+/// THE CARRY OF GEOMETRY OF ONE COMPONENT INTO THE FRAME OF ANOTHER, each component placed by `placements`: where the
+/// frame of `carry.from` stands in the frame of `carry.into`. The one door a face, an edge, a sketch or a body of another
+/// part read in context is carried by, whichever placements - solved or seen - the reader goes by.
+///
+/// # Errors
+///
+/// [`Unplaced`] when either component is gone or its chain of parents loops.
+pub fn component_carry(view: &DocView<'_>, carry: Carry, placements: &dyn Placements) -> Result<Placement, Unplaced> {
+    let there = component_world(view, carry.from, placements)?;
+    let here = component_world(view, carry.into, placements)?;
+    Ok(there.then(here.inverse()))
+}
+
 /// THE COMPONENT WHOSE FRAME AN ITEM'S GEOMETRY IS IN: an item of a sketch is in the frame of its sketch, which is in
 /// the frame of the part of the node holding the sketch; what the placement of an item and the selection kept on a step
 /// into a component read.

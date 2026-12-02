@@ -35,6 +35,7 @@ fn rounding(edge: qymcad_kernel_port::NameId, radius: f64, overflow: BlendOverfl
         chain: ChainReach::Tangent,
         corner: FilletCorner::Ball,
         section: FilletSection::Circular,
+        turned: Vec::new(),
     })
 }
 
@@ -334,6 +335,7 @@ fn taken_by_span_of_a_law(row: &LawRow, over: Shares) -> f64 {
         chain: ChainReach::Tangent,
         corner: FilletCorner::Ball,
         section: FilletSection::Circular,
+        turned: Vec::new(),
     });
     k.apply(Ask::on(Lands { body: OUT, from: PLATE }, work, Intent::ChangesFaces)).expect("the span of a law rounded");
     let sound = k.ask(&Question::Validity { body: BodyKey::from_bits(OUT) });

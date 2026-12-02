@@ -271,7 +271,7 @@ fn with_change(held: &Value, moved: NumberMove) -> ValueInput {
 fn placement(six: Six) -> Placement {
     let turns =
         XyzTurns { x: Angle::degrees(six.turn.x), y: Angle::degrees(six.turn.y), z: Angle::degrees(six.turn.z) };
-    Placement { rotation: Rotation3::from_turns(turns), shift: six.shift }
+    Placement::of_turns_and_shift(turns, six.shift)
 }
 
 /// The turns about X, then Y, then Z, in degrees, that make `rotation`, by [`Rotation3::turns`].

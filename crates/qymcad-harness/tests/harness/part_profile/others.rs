@@ -412,3 +412,172 @@ fn a_click_on_the_rim_of_a_contour_takes_the_contour_and_the_axis_only_when_aske
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }
+
+/// A LOFT FROM A CONTOUR WITH NO HOLE TO AN OUTER CONTOUR WITH ITS HOLE BUILDS, the hole running to a point: a
+/// circle R15 on XY, a datum plane 30 above XY and on it a circle R15 with a circle R5 inside; Enter
+/// builds it, nothing refused, the cylinder of 21205.75
+/// mm^3 less the cone the hole draws to the lower circle's middle, 785.40: 20420.35 mm^3. Clicked in this order:
+/// the loft taken, the circle below, then the ring above. Reported behaviour: a
+/// contour with no hole and an outer contour with its holes were refused.
+#[test]
+fn a_loft_from_a_contour_with_no_hole_to_one_with_its_hole_builds() {
+    let mut driver = start("loft-into-a-hole");
+    driver.new_document(NewDoc::Part).expect("a new part");
+    sketch(&mut driver, PLANE_XY, |driver| crate::circle_drawn(driver, Point2 { x: 0.0, y: 0.0 }, 15.0));
+    let datum = driver.tool("part", code!("datum-plane")).expect("the datum plane");
+    driver.take(&datum).expect("the datum plane taken");
+    driver.click_aim(&Aim::Row(qymcad_phrase::MessageKey::Builtin(key!("plane-xy")))).expect("XY by its row");
+    driver.type_field(&qymcad_tool::FieldKey::new("offset").expect("a key"), "30").expect("the offset typed");
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
+    let plane = driver.last_node(Some(FeatureCode::Plane)).expect("the datum plane");
+    driver.select_row(plane).expect("the datum plane's row picked");
+    driver.press(key!("props-new-sketch-here")).expect("a new sketch on the datum plane");
+    driver.settle().expect("settled");
+    crate::circle_drawn(&mut driver, Point2 { x: 0.0, y: 0.0 }, 15.0);
+    crate::circle_drawn(&mut driver, Point2 { x: 0.0, y: 0.0 }, 5.0);
+    driver.finish_open().expect("the sketch finished");
+    driver.clear_selection().expect("nothing selected");
+    let loft = driver.tool("part", code!("loft")).expect("the loft");
+    driver.take(&loft).expect("the loft taken");
+    driver.settle().expect("settled");
+    // the circle below clicked, then the ring above - the outer contour with the hole inside it
+    for at in [Point3 { x: 0.0, y: 0.0, z: 0.0 }, Point3 { x: 10.0, y: 0.0, z: 30.0 }] {
+        let on = driver.on_screen(at).expect("on screen");
+        driver.click(on).expect("a section clicked");
+        driver.settle().expect("settled");
+    }
+    let sections = driver.held_count("sections");
+    let applied = driver.enter().and_then(|()| driver.settle()).is_ok();
+    let said = refusals(&driver);
+    let made_volume = crate::part_extent::solid_volume(&mut driver);
+    let node = match driver.last_node(Some(FeatureCode::Loft)) {
+        Ok(AnyId::Node(node)) => driver
+            .harness()
+            .read(|read| {
+                let derived = read.derived().node(node).map(|d| format!("{:?}", d.outcome));
+                let kind = read.doc().node(node).map(|n| format!("{:?}", n.kind));
+                format!("{derived:?} {kind:?}")
+            })
+            .unwrap_or_default(),
+        other => format!("{other:?}"),
+    };
+    driver.quit();
+    let wanted = std::f64::consts::PI * 225.0 * 30.0 - std::f64::consts::PI * 25.0 * 30.0 / 3.0;
+    assert!(
+        sections == 2 && applied && said.is_empty() && made_volume.is_some_and(|v| (v - wanted).abs() < wanted * 0.01),
+        "sections {sections}, applied {applied}, said {said:?}, made_volume {made_volume:?}, wanted {wanted}; {node}"
+    );
+}
+
+/// A SECTION GIVEN AS A SKETCH OF SEVERAL CONTOURS NAMES ITS SKETCH AT ENTER until its contour is clicked: the circle
+/// R15 on XY and above it, on a datum plane 30 up, the circle R15 with the circle R5 inside; the loft taken, the
+/// circle below clicked, the row of the sketch above clicked in the tree - its sheet shown flat; Enter builds nothing
+/// and says the contour of that sketch is to be clicked, naming it; the ring clicked on the sheet and Enter builds the
+/// loft of 20420.35 mm^3. Reported behaviour: Enter with such a section said only the ask of the sections.
+#[test]
+fn a_section_given_as_a_sketch_of_several_contours_names_its_sketch_at_enter_until_its_contour_is_clicked() {
+    let mut driver = start("loft-section-of-a-sketch-row");
+    driver.new_document(NewDoc::Part).expect("a new part");
+    sketch(&mut driver, PLANE_XY, |driver| crate::circle_drawn(driver, Point2 { x: 0.0, y: 0.0 }, 15.0));
+    let datum = driver.tool("part", code!("datum-plane")).expect("the datum plane");
+    driver.take(&datum).expect("the datum plane taken");
+    driver.click_aim(&Aim::Row(qymcad_phrase::MessageKey::Builtin(key!("plane-xy")))).expect("XY by its row");
+    driver.type_field(&qymcad_tool::FieldKey::new("offset").expect("a key"), "30").expect("the offset typed");
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
+    let plane = driver.last_node(Some(FeatureCode::Plane)).expect("the datum plane");
+    driver.select_row(plane).expect("the datum plane's row picked");
+    driver.press(key!("props-new-sketch-here")).expect("a new sketch on the datum plane");
+    driver.settle().expect("settled");
+    crate::circle_drawn(&mut driver, Point2 { x: 0.0, y: 0.0 }, 15.0);
+    crate::circle_drawn(&mut driver, Point2 { x: 0.0, y: 0.0 }, 5.0);
+    driver.finish_open().expect("the sketch finished");
+    driver.clear_selection().expect("nothing selected");
+    let upper = driver.harness().read(|read| read.doc().sketches().ids().last()).flatten().expect("the sketch above");
+    let name = driver.row_words(AnyId::Sketch(upper)).unwrap_or_default();
+    let loft = driver.tool("part", code!("loft")).expect("the loft");
+    driver.take(&loft).expect("the loft taken");
+    driver.settle().expect("settled");
+    let below = driver.on_screen(Point3 { x: 0.0, y: 0.0, z: 0.0 }).expect("on screen");
+    driver.click(below).expect("the circle below clicked");
+    driver.settle().expect("settled");
+    driver.click(crate::row_rect(&driver, AnyId::Sketch(upper)).center()).expect("the row of the sketch above");
+    driver.settle().expect("settled");
+    let shown_flat = flat(&driver);
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
+    let said = refusals(&driver);
+    let named = !name.is_empty() && said.iter().any(|words| words.contains(&name));
+    driver.click_aim(&Aim::Space(Point3 { x: 10.0, y: 0.0, z: 30.0 })).expect("the ring clicked on the sheet");
+    driver.settle().expect("settled");
+    eprintln!(
+        "DIAG after ring: flat {}, held {}, in hand {:?}, said {:?}",
+        flat(&driver),
+        driver.held_count("sections"),
+        driver.tool_in_hand(),
+        driver.harness().told().iter().map(|t| t.words.clone()).collect::<Vec<_>>()
+    );
+    let applied = driver.enter().and_then(|()| driver.settle()).is_ok();
+    let made_volume = crate::part_extent::solid_volume(&mut driver);
+    driver.quit();
+    let wanted = std::f64::consts::PI * 225.0 * 30.0 - std::f64::consts::PI * 25.0 * 30.0 / 3.0;
+    assert!(
+        shown_flat && named && applied && made_volume.is_some_and(|v| (v - wanted).abs() < wanted * 0.01),
+        "flat {shown_flat}, Enter said {said:?} naming {name:?}: {named}; applied {applied}, {made_volume:?} mm^3, \
+         wanted {wanted}"
+    );
+}
+
+/// A LOFT OF TWO CONTOURS ALONG A PATH RUNS ALONG IT: a circle R5 about (50, 0) on XY, a circle R5
+/// about (0, 0, 50) on YZ and a quarter arc R50 on XZ from (50, 0, 0) to (0, 0, 50) through its middle; the loft taken,
+/// the two circles clicked, "Add section" switched off and the arc clicked as the path - Enter builds the quarter of a
+/// torus between them, by Pappus 25 pi x (pi / 2) 50 = 6168.50 mm^3. Reported behaviour: there was no loft along a
+/// path picked with its two contours.
+#[test]
+fn a_loft_of_two_contours_along_a_path_runs_along_it() {
+    let mut driver = start("loft-along-a-path");
+    driver.new_document(NewDoc::Part).expect("a new part");
+    sketch(&mut driver, PLANE_XY, |driver| crate::circle_drawn(driver, Point2 { x: 50.0, y: 0.0 }, 5.0));
+    sketch(&mut driver, PLANE_YZ, |driver| crate::circle_drawn(driver, Point2 { x: 0.0, y: 50.0 }, 5.0));
+    sketch(&mut driver, PLANE_XZ, |driver| {
+        let arc = driver.tool("sketch", code!("arc")).expect("the arc");
+        driver.take(&arc).expect("the arc taken");
+        let three =
+            qymcad_tool::ModeIs { group: ModeKey::of(code!("mode")), choice: ChoiceKey::of(code!("three-points")) };
+        driver.set_mode(&three).expect("by three points");
+        let half = 50.0 * std::f64::consts::FRAC_1_SQRT_2;
+        for at in [Point2 { x: 50.0, y: 0.0 }, Point2 { x: 0.0, y: 50.0 }, Point2 { x: half, y: half }] {
+            driver.click_aim(&Aim::Sheet(at)).expect("a point of the arc");
+        }
+        driver.settle().expect("the arc laid");
+        driver.put_down().expect("the arc put down");
+    });
+    driver.clear_selection().expect("nothing selected");
+    let loft = driver.tool("part", code!("loft")).expect("the loft");
+    driver.take(&loft).expect("the loft taken");
+    driver.settle().expect("settled");
+    for at in [Point3 { x: 50.0, y: 0.0, z: 0.0 }, Point3 { x: 0.0, y: 0.0, z: 50.0 }] {
+        let on = driver.on_screen(at).expect("on screen");
+        driver.click(on).expect("a section clicked");
+        driver.settle().expect("settled");
+    }
+    let sections = driver.held_count("sections");
+    driver.press(key!("cmd-add-section")).expect("Add section switched off");
+    driver.settle().expect("settled");
+    let half = 50.0 * std::f64::consts::FRAC_1_SQRT_2;
+    let on = driver.on_screen(Point3 { x: half, y: 0.0, z: half }).expect("the arc on screen");
+    driver.click(on).expect("the arc clicked as the path");
+    driver.settle().expect("settled");
+    let path = driver.held_count("path");
+    let applied = driver.enter().and_then(|()| driver.settle()).is_ok();
+    let said = refusals(&driver);
+    let made_volume = crate::part_extent::solid_volume(&mut driver);
+    driver.quit();
+    let wanted = 25.0 * std::f64::consts::PI * std::f64::consts::FRAC_PI_2 * 50.0;
+    assert!(
+        // measured by its display mesh, whose section of the tube R5 is a polygon inside the circle: 2.25 % short
+        sections == 2 && path == 1 && applied && made_volume.is_some_and(|v| (v - wanted).abs() < wanted * 0.03),
+        "sections {sections}, path {path}, applied {applied}, said {said:?}, made_volume {made_volume:?}, wanted {wanted}"
+    );
+}

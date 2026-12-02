@@ -41,6 +41,19 @@ using QymIslandFinish = std::function<QymStatus(uint32_t region, std::unique_ptr
 /// `role`), fused in their plane into faces, each face swept by `sweep`, its caps labelled `CapStart`/`CapEnd` with the
 /// lowest region it holds and each wall after the profile edge it swept, finished by `finish`, and the solids of
 /// regions apart joined into one compound. Defined in `build.cpp`.
+/// Which labels of the shapes set side by side cross over into the compound.
+enum class QymLabelsKept {
+    /// Every label: the shapes share none (the copies of a pattern, each labelled as its own instance).
+    Every,
+    /// The labels a recipe gave: a Positional number of one shape means nothing beside another and is numbered
+    /// afresh across the compound (the solids of regions apart).
+    Recipe,
+};
+
+/// SHAPES SET SIDE BY SIDE in one compound, not united, the labels `kept` says crossing over; a single shape handed on
+/// as it is. Defined in `build.cpp`; used by the regions of a profile and by a pattern whose copies stand apart.
+std::unique_ptr<QymShape> qym_side_by_side(std::vector<std::unique_ptr<QymShape>>& parts, QymLabelsKept kept);
+
 QymStatus qym_islands_swept(const QymContext& cx, const gp_Ax3& plane, const QymSlice<QymWire>& regions,
                             QymFaceRole role, const QymIslandSweep& sweep, const QymIslandFinish& finish,
                             std::unique_ptr<QymShape>& out);

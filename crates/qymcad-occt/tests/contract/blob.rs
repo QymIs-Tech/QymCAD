@@ -21,6 +21,7 @@ fn a_saved_body_loads_as_the_same_body() {
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: qymcad_kernel_port::FilletCorner::Ball,
         section: qymcad_kernel_port::FilletSection::Circular,
+        turned: Vec::new(),
     });
     first.apply(Ask::on(Lands { body: 2, from: 1 }, fillet, Intent::ChangesFaces)).expect("the fillet");
     let key = BodyKey::from_bits(2);
@@ -54,6 +55,7 @@ fn a_body_loaded_from_its_bytes_saves_them_and_keys_its_blends_alike() {
             chain: qymcad_kernel_port::ChainReach::Tangent,
             corner: qymcad_kernel_port::FilletCorner::Ball,
             section: qymcad_kernel_port::FilletSection::Circular,
+            turned: Vec::new(),
         })
     };
     first.apply(Ask::on(Lands { body: 2, from: 1 }, fillet(2.0), Intent::ChangesFaces)).expect("the fillet");

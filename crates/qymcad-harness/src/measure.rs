@@ -424,6 +424,8 @@ pub(crate) enum BodyKind {
 
 /// One body as the scene shows it, measured.
 struct BodyMeasure {
+    /// The node that made it; `None` for an item that is no body of a node.
+    maker: Option<qymcad_doc::Id<qymcad_doc::Node>>,
     volume: f64,
     area: f64,
     areas: Vec<f64>,
@@ -453,7 +455,12 @@ fn shown_bodies(driver: &mut Driver, kind: BodyKind) -> Vec<BodyMeasure> {
 
 fn measure_item(item: &SceneItem) -> BodyMeasure {
     let built = item.built();
+    let maker = match item.item() {
+        qymcad_doc::ItemRef::Body(body) => Some(body.node),
+        qymcad_doc::ItemRef::Record(_) => None,
+    };
     BodyMeasure {
+        maker,
         volume: built.mesh().volume(),
         area: built.faces().iter().map(|face| face.face.area()).sum(),
         areas: face_areas(built),
@@ -500,15 +507,24 @@ pub(crate) fn measure_faced<T>(built: &Built<T>) -> Faced {
     Faced { body: measure_built(built), areas: face_areas(built) }
 }
 
-/// EVERY SOLID THE SCENE SHOWS TAKEN TOGETHER as one trial lands them: the volumes, faces and edges summed, the boxes
-/// joined, the areas of every face; `None` with fewer than two shown. A trial that parts a body lands its pieces as
-/// one mesh, which the rebuild parts into a body per piece.
+/// THE SOLIDS EACH NODE MADE THAT THE SCENE SHOWS, TAKEN TOGETHER as one trial of that node lands them: per node of two
+/// or more, the volumes, faces and edges summed, the boxes joined, the areas of every face. A trial that parts a body
+/// lands its pieces as one mesh, which the rebuild parts into a body per piece - the node's slots; a body another node
+/// made (the body a pattern copies, standing on beside its copies) is no piece of it.
 #[must_use]
-pub(crate) fn solids_together(driver: &mut Driver) -> Option<Faced> {
-    let bodies = shown_bodies(driver, BodyKind::Solid);
-    if bodies.len() < 2 {
-        return None;
+pub(crate) fn solids_together(driver: &mut Driver) -> Vec<Faced> {
+    let mut by_maker: std::collections::BTreeMap<qymcad_doc::Id<qymcad_doc::Node>, Vec<BodyMeasure>> =
+        std::collections::BTreeMap::new();
+    for body in shown_bodies(driver, BodyKind::Solid) {
+        if let Some(maker) = body.maker {
+            by_maker.entry(maker).or_default().push(body);
+        }
     }
+    by_maker.into_values().filter(|bodies| bodies.len() >= 2).map(|bodies| faced_together(&bodies)).collect()
+}
+
+/// Bodies taken together as one.
+fn faced_together(bodies: &[BodyMeasure]) -> Faced {
     let mut areas: Vec<f64> = bodies.iter().flat_map(|body| body.areas.iter().copied()).collect();
     areas.sort_by(f64::total_cmp);
     let body = BodyOutcome {
@@ -517,7 +533,7 @@ pub(crate) fn solids_together(driver: &mut Driver) -> Option<Faced> {
         edges: Some(bodies.iter().map(|body| body.edges).sum()),
         bounds: bodies.iter().fold(Box3::Empty, |joined, body| joined.union(body.bounds)),
     };
-    Some(Faced { body, areas })
+    Faced { body, areas }
 }
 
 /// WHETHER THE AREAS OF THE FACES OF TWO SOLIDS AGREE face by face, smallest first, each within [`MEASURE_SHARE`].

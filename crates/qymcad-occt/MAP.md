@@ -65,7 +65,7 @@ Whole shapes combined, copied, placed and split: the boolean, the pattern, the m
 
 - `pub(crate) struct Combined` - Two shapes and how the tool meets the base.
 - `pub(crate) fn boolean(cx: &Context, combined: Combined<'_>) -> Result<Shape, Refused>` - A boolean of two shapes.
-- `pub(crate) fn pattern(cx: &Context, source: &Shape, copies: &[Placement]) -> Result<Shape, Refused>` - Copies of `source` placed by `copies` (the identity first) and united by one fuse; copy `k > 0` labelled `Instance` `index = k` after the names of its faces.
+- `pub(crate) fn pattern(cx: &Context, source: &Shape, copies: &[Placement], joins: PatternJoins) -> Result<Shape, Refused>` - Copies of `source` placed by `copies` (the identity first) and united by one fuse; copy `k > 0` labelled `Instance` `index = k` after the names of its faces.
 - `pub(crate) struct Mirrored` - How a mirror is asked.
 - `pub(crate) fn mirror(cx: &Context, source: &Shape, mirrored: Mirrored) -> Result<Shape, Refused>` - A mirror of `source`.
 - `pub(crate) enum MovedLabels` - The labels a moved body carries: its own, or those of a copy of a pattern.
@@ -1104,6 +1104,8 @@ FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order o
 - `fn said_on_surface(mut made: Made, overflow: BlendOverflow) -> Made` - A ROUNDING ASKED ROLLED ALONG ITS EDGES WHOSE END CLOSES ON NO FACE is built kept to its surface by the kernel, and says so in yellow: an edge R3 between the rounded feet of two bosses holds its end only with the ball on the plate's side extended into the boss.
 - `fn reach_asked(asked: Asked, chain: ChainReach) -> Asked` - The key of a blend asked of the edges asked only, told apart from one reaching along the tangent chain; a blend reaching the chain adds nothing to its key.
 - `fn corner_asked(asked: Asked, corner: FilletCorner) -> Asked` - The key of a rounding whose corners stand back from their vertices, told apart from one meeting there; a corner as the roundings meet adds nothing to its key.
+- `pub(super) fn reference_asked(asked: Asked, from: ReferenceFace) -> Asked` - The key of the face of each edge the first leg of a blend of two sizes lies on.
+- `pub(super) fn turned_asked(asked: Asked, turned: &[NameId]) -> Asked` - The key of the edges whose first leg lies on the other face of their pair, each by name: a blend turned on one edge is another body.
 - `fn section_asked(asked: Asked, section: FilletSection) -> Asked` - The key of a rounding whose section is not the arc of its radius, told apart by the curve and its shoulder; the arc adds nothing to its key.
 - `pub(super) fn overflow_asked(asked: Asked, overflow: BlendOverflow) -> Asked` - The key of a blend kept on its surface past an edge, or left to choose, told apart from one rolling along the edge; rolling along it adds nothing to its key.
 - `fn partial_asked(asked: Asked, partial: FilletPartial, spans: &[EdgeSpan]) -> Asked` - The key of a rounding of a span of each edge, told apart by the shares the span runs between; the whole edge adds nothing to its key.
@@ -1116,6 +1118,7 @@ FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order o
 - `struct Rounding` - What a fillet works on: the session's calls, the factory's memory, the body asked and its state.
 - `impl Rounding<'_>`
   - `fn group(&self, edges: &[NameId], radius: Length) -> Result<Shape, Refused>` - `edges` rounded together at `radius` on the body asked: a group built on a body in the same state before is answered from the memory, a copy of its body handed out.
+- `fn stepped(chosen: &Chosen, largest: Length, work: &dyn Fn(f64) -> Result<Shape, Refused>) -> Result<Made, Refused>` - A ROUNDING WHOSE EVERY LENGTH STEPS BACK BY ONE FACTOR (a chord, two legs, radii varied): `work` the rounding at a factor, the largest of its lengths `largest`; the exact construction at the limit knows one radius only.
 - `fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Result<Made, Refused>` - The fillet of the chosen edges at `radius`.
 - `impl Rounding<'_>`
   - `fn alone(&self, tries: &[AloneTry]) -> Result<Vec<Alone>, Refused>` - What each edge of `tries` comes to rounded alone on the body asked, in the order of the tries: an edge tried on a body in the same state before is answered from the memory, the others are tried together in one call.
@@ -1140,7 +1143,7 @@ FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order o
 The operations that copy, place, split, combine or bring in whole bodies: split by a plane, pattern, mirror, move,
 
 - `pub(super) fn split_body(ocx: &mut OpCx<'_>, ask: &SplitAsk) -> Result<Made, Refused>` - The body split by a plane into one body of solids ordered along the plane's normal; the door judges the count.
-- `pub(super) fn pattern(ocx: &mut OpCx<'_>, ask: &PatternAsk) -> Result<Made, Refused>` - Copies of the body placed and united by one fuse.
+- `pub(super) fn pattern(ocx: &mut OpCx<'_>, ask: &PatternAsk) -> Result<Made, Refused>` - Copies of the body placed and united by one fuse, or the copies alone side by side.
 - `pub(super) fn feature_pattern(ocx: &mut OpCx<'_>, ask: &FeaturePatternAsk) -> Result<Made, Refused>` - What features did repeated at every placement of a pattern: per feature the material it added (the body after it less the body before) and the material it took away (before less after), and every copy laid in turn as the features would lay it there - for each copy, for each feature in order, its addition united with the body, then its removal cut - so a copy's boss laid where an earlier copy's hole was fills it, as the feature built there would.
 - `fn feature_changes(ocx: &OpCx<'_>, feature: &FeatureCopy) -> Result<Vec<Met>, Refused>` - What a feature changed of its body, to lay on each copy: a feature with no body before it is laid whole; one that changed a part of its body, what it added and what it took away.
 - `fn difference(ocx: &OpCx<'_>, pair: Combined<'_>) -> Result<Option<Shape>, Refused>` - The difference of a boolean; a difference that left nothing is no difference: refused as empty, it is `None`.

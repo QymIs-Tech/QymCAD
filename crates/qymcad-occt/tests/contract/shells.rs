@@ -553,6 +553,7 @@ fn the_top_front_edge_between_two_bosses_rounded_kept_on_its_surface_is_built() 
             chain: qymcad_kernel_port::ChainReach::Tangent,
             corner: qymcad_kernel_port::FilletCorner::Ball,
             section: qymcad_kernel_port::FilletSection::Circular,
+            turned: Vec::new(),
         });
         let came = k.apply(Ask::on(Lands { body: WALL, from }, work, Intent::ChangesFaces));
         let sound = came.as_ref().ok().map(|_| k.ask(&Question::Validity { body: BodyKey::from_bits(WALL) }));

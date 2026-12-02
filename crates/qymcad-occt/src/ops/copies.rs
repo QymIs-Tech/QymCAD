@@ -17,9 +17,9 @@ pub(super) fn split_body(ocx: &mut OpCx<'_>, ask: &SplitAsk) -> Result<Made, Ref
     Ok(Made::plain(bridge::split_body(ocx.cx, ocx.source()?, ask.plane)?))
 }
 
-/// Copies of the body placed and united by one fuse.
+/// Copies of the body placed and united by one fuse, or the copies alone side by side.
 pub(super) fn pattern(ocx: &mut OpCx<'_>, ask: &PatternAsk) -> Result<Made, Refused> {
-    Ok(Made::plain(bridge::pattern(ocx.cx, ocx.source()?, &ask.copies)?))
+    Ok(Made::plain(bridge::pattern(ocx.cx, ocx.source()?, &ask.copies, ask.joins)?))
 }
 
 /// What features did repeated at every placement of a pattern: per feature the material it added (the body after it

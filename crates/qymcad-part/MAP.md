@@ -29,7 +29,7 @@ The circular pattern of a body: copies filling an angle about the part's Z axis,
   - `fn back(&self, state: &ToolState) -> Back`
   - `fn after(&self, _state: &ToolState, _applied: &Made, _read: &ToolRead<'_>) -> After`
   - `fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - The values read back, the body into its slot and the axis it turns about: a datum axis, or the edge, the face or the vertices of the body it was taken off.
-- `fn circular_contract(tool: &CircularTool) -> Result<ToolContract, PartFault>` - The contract of the circular pattern on the block off the axis: six copies of the 40 x 20 x 10 block turned the whole way about the vertical axis, each a piece of its own; four copies typed on the pattern reopened make four pieces, and a sketch laid on the first after it follows them; a first dimension of 50 makes each 10000 mm^3.
+- `fn circular_contract(tool: &CircularTool) -> Result<ToolContract, PartFault>` - The contract of the circular pattern on the block off the axis: six copies of the 40 x 20 x 10 block turned the whole way about the vertical axis, each a body of its own; with "As new bodies" off, six pieces of one body.
 - `pub(in crate::body) fn circular() -> Result<Built, PartFault>` - The circular pattern tool and its contract.
 
 ## `qymcad_part::body::array::linear`
@@ -43,6 +43,7 @@ The linear pattern of a body: copies along up to three directions, each along th
   - `fn axis(&self, choice: &ChoiceKey) -> Option<Axis3>` - The axis of a choice, when it is one of the three.
 - `struct Direction` - What one direction of a linear pattern is written with: its keys and its words.
 - `const PITCH: f64` - The pitch of a fresh take: 25 mm, the old command's default.
+- `const BLOCK_VOLUME: f64` - The volume of the 40 x 30 x 10 block of the contract, mm^3.
 - `struct LinearKeys` - The keys of the linear pattern's spec.
 - `struct DirectionDecl` - What one direction is written with besides its record: its prefix, its axis of a fresh take, its captions, its count of a fresh take, when it is used.
 - `impl LinearKeys`
@@ -83,6 +84,10 @@ The patterns of a body. The linear one (`linear`): copies along up to three dire
 - `fn is_one(value: &Value) -> bool` - Whether a count is a plain one: a direction left unused.
 - `fn row_body(volume: f64, far: Point3) -> Outcome` - One body of the contracts, by its volume and its far corner from the origin.
 - `fn pieces(count: u32, volume: f64) -> Outcome` - Separate pieces of the contracts.
+- `fn apart_switch(key: SwitchKey) -> SwitchSpec` - THE SWITCH OF NEW BODIES of a pattern: on, every copy a body of its own beside the body copied, as a pro-CAD patterns a body into new ones; off, the copies united with it.
+- `fn keeps_of(apart: Lit) -> ArrayKeeps` - What the copies make, as the switch of new bodies says.
+- `fn apart_of(keeps: ArrayKeeps) -> Lit` - The switch of new bodies of a pattern reopened.
+- `fn copies(count: u32, each: f64) -> Outcome` - `count` bodies of `each` mm^3 of the contracts: the body copied and its copies, each a body of its own.
 
 ## `qymcad_part::body::boolean`
 
@@ -136,7 +141,8 @@ THE MOVE OF A BODY INSIDE ITS PART: the command "Move" of the bar of bodies take
 - `fn asked_code(field: &qymcad_tool::FieldKey) -> String` - The fact of the number of `field` asked alone.
 - `fn move_node(doc: DocView<'_>, body: BodyRef) -> Option<&MoveFeature>` - The Move node a body is the result of, when it is one.
 - `fn point_memo(at: Point3) -> Memo` - The point a pick stood at, kept in the tool's own record for the handles: three numbers ([`Memo::of_numbers`]).
-- `fn memo_point(memo: &Memo) -> Point3` - The point kept in the tool's own record: where the body was clicked, or the middle of its box when it was selected before; the origin of the part when none is kept.
+- `fn centre_memo(read: &ToolRead<'_>, body: BodyRef) -> Option<Memo>` - THE POINT THE GIZMO OF `body` STANDS AT, kept in the tool's own record: the middle of the box of the body as it stands when it is taken - clicked on any face, selected before, or its move reopened - as the gizmo of a part in an assembly stands at the middle of the part.
+- `fn memo_point(memo: &Memo) -> Point3` - The point kept in the tool's own record ([`centre_memo`]); the origin of the part when none is kept.
 - `impl GizmoTool`
   - `fn new() -> Result<GizmoTool, PartFault>`
   - `fn on_body(&self, state: &ToolState, body: BodyRef, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - The state of the tool on a body: the values of its Move node when the body is the result of one, the node edited; a fresh move otherwise.
@@ -219,7 +225,7 @@ The mirror of a body: the body clicked (or selected before), then the plane by a
   - `fn back(&self, state: &ToolState) -> Back`
   - `fn after(&self, _state: &ToolState, _applied: &Made, _read: &ToolRead<'_>) -> After`
   - `fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal>`
-- `fn contract(spec: &ToolSpec, keep: &SwitchKey) -> Result<ToolContract, PartFault>` - The contract: the block reflected in its own right face.
+- `fn contract(spec: &ToolSpec, keys: &Keys) -> Result<ToolContract, PartFault>` - The contract: the block reflected in its own right face.
 - `pub(super) fn built() -> Result<Built, PartFault>` - The mirror tool and its contract.
 
 ## `qymcad_part::body`
@@ -1533,7 +1539,8 @@ The extrusion: regions of a sketch pushed along the normal of its plane, added t
   - `fn through_side(&self, state: &ToolState, read: &ToolRead<'_>) -> Sides` - The side a cut through everything goes to: the flip as the person set it, else as worked out.
   - `fn signed_length(&self, state: &ToolState, read: &ToolRead<'_>) -> Vec<FieldSet>` - The length nobody typed, dragged or kept from the node reopened, signed by the side the operation takes: a cut from a face into the body opens at -5 and an addition at 5, and an operation switched turns the sign with it.
   - `fn arrows(&self, state: &ToolState, read: &ToolRead<'_>) -> Vec<HandlePlace>` - The arrows of the length and of the second side, once regions are taken and the view is not borrowed for their pick, as the released command drew them (`feat_cmd_arrows`): from the middle of the regions taken on the sketch's plane, the first along the normal at its signed length, the second on the other side from the first; each laid at the end of its own length, so its tip stands past the face that length makes.
-  - `fn extent_of(&self, state: &ToolState, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Option<Extent>` - The extent the modes and fields say; `None` for an extrusion up to a face that holds no face yet.
+  - `fn reached_face_hit(&self, spec: &ToolSpec, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> Option<HitAnswer>` - The extent the modes and fields say; `None` for an extrusion up to a face that holds no face yet.
+  - `fn extent_of(&self, state: &ToolState, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Option<Extent>`
 - `impl Hooks for Keys`
   - `fn start(&self, spec: &ToolSpec, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - The flip of a fresh take is the person's to set: until set it stands where the side worked out puts it ([`Keys::worked_flip`]).
   - `fn hit(&self, spec: &ToolSpec, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer`
@@ -1605,6 +1612,7 @@ The loft: a body or a surface through ordered sections, one contour of a sketch 
   - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The sheet of a section given as a sketch of several contours shown flat while its contour is clicked, and said so; a result that works the body of the part (a cut, a union, an intersection) says it is a boolean with that body at the bar, or, the part holding none, that there is no body, as the released bar said (`cmd-bool-with- active`, `cmd-no-active-body`).
   - `fn frame(&self) -> Option<&dyn FrameHooks>`
 - `impl FrameHooks for Keys`
+  - `fn short(&self, state: &ToolState, _wanted: &Wanted, read: &ToolRead<'_>) -> Option<Refusal>` - Enter while a section given as the row of a sketch of several contours waits for its contour names that sketch: "Click the contour of Sketch 2 on its sheet".
   - `fn item_picked(&self, state: &ToolState, at: &ItemAt, read: &ToolRead<'_>) -> Option<ToolState>` - The pick of the contour of a section pressed on its row: the section given back as its sketch, in its place in the order, so its sheet is shown flat and its contour clicked again.
 - `impl Keys`
   - `fn section_rows(&self, state: &ToolState, read: &ToolRead<'_>) -> Vec<SlotItem>` - THE SECTIONS ON THE BAR ONE BY ONE, as the released loft bar listed them: each its number and the name of its sketch, "1:Sketch 2"; the pick of its contour where its sketch has two or more closed contours, "c2/3", lit while that contour is clicked; and a cross that takes it out.
@@ -1649,6 +1657,7 @@ THE PATH A PROFILE RUNS ALONG, as a sweep and a loft hold it in a slot: a contou
 - `pub(super) enum PathHeld` - What a path slot holds, as a path.
 - `pub(super) fn path_held(slot: &SlotKey, state: &ToolState, read: &ToolRead<'_>) -> PathHeld` - THE PATH `slot` HOLDS: a contour clicked; the one contour of a sketch picked as its row (a sketch of several asks which); or the edges picked, all of the body of the first.
 - `pub(super) fn path_values(path: &SweepPath) -> Vec<SlotValue>` - The values a path slot holds for `path`, put back when its node is reopened: its contour, or its edges.
+- `fn curve_contour(doc: DocView<'_>, value: &SlotValue) -> Option<Id<ContourRec>>` - The contour of its sketch a curve clicked lies in: the run of curves end to end it bounds; `None` for any other value.
 - `pub(super) fn contours(doc: DocView<'_>, sketch: Id<SketchRec>) -> Vec<Id<ContourRec>>` - Every contour of a sketch, open or closed: a path is a run of curves end to end.
 
 ## `qymcad_part::profile::primitive`
@@ -1695,8 +1704,6 @@ The six primitives: a box, a cylinder, a sphere, a cone, a torus and a regular p
 The profile of a shape made from a sketch: the sketch and the regions of it the shape is made of. The one job owned
 
 - `pub(super) struct Regions` - The two slots of a profile: the sketch, then its regions.
-- `pub(super) enum Sketches` - Whether the regions of a profile may be of several sketches: an extrusion's and a sweep's may, lying in one plane; a revolve's, whose axis is read in its sketch, may not.
-- `pub(super) enum FaceRegions` - Whether the regions of a profile may be flat faces of bodies beside the contours of a sketch: an extrusion's and a sweep's may, a revolve's (whose axis is of its sketch) may not.
 - `pub(super) struct Asks` - What the two slots of a profile ask while they wait.
 - `enum Picking` - Where a tool of a profile stands: picking regions on the sheet shown flat, or setting the sizes in the view as the person left it - opened there, or brought there by Enter from the picker.
 - `impl Picking`
@@ -1705,14 +1712,14 @@ The profile of a shape made from a sketch: the sketch and the regions of it the 
   - `fn of(memo: &Memo) -> Picking` - What the tool's record holds.
   - `fn memo(self) -> Memo` - The tool's record holding it.
 - `impl Regions`
-  - `pub(super) fn new(sketches: Sketches) -> Result<Regions, PartFault>` - The slots' keys and the fact of the flat sheet.
+  - `pub(super) fn new() -> Result<Regions, PartFault>` - The slots' keys and the fact of the flat sheet.
   - `pub(super) fn start(&self, mut state: ToolState, doc: DocView<'_>) -> ToolState` - The state of a fresh take settled ([`Regions::settle`]) and, for a new shape over a sketch of two or more closed contours none of which is taken, opened in the region picker.
   - `fn set_picking(&self, state: &mut ToolState, picking: Picking)` - Where the tool stands written into its record, and the fact of the flat sheet with it, so a condition of the spec reads it.
   - `pub(super) fn missed(&self, state: &ToolState) -> Option<Refusal>` - The refusal of a click that found nothing the tool takes: past every region of the sketch held it is "Missed - click a contour", as the released click in the view refused it (`profile_click_3d`: `msg-miss-contour`), the regions taken kept; with no sketch held, the usual words.
   - `pub(super) fn forward(&self, state: &ToolState) -> Option<ToolState>` - What Enter does before it applies: over the flat sheet of a new shape with regions taken it gives the view back for the sizes and the tool stays in hand, the next Enter applies.
   - `pub(super) fn stepped(&self, state: &ToolState) -> bool` - Whether the sizes were reached by Enter from the picker with regions taken: the released command said then "Drag the arrow or type a size, then Enter" (`CommandTool::apply`, `in-drag-or-type`).
   - `pub(super) fn borrows(&self, state: &ToolState) -> Borrows` - The view the tool borrows: the sheet of the sketch held, flat, while regions are picked.
-  - `pub(super) fn slots(&self, asks: Asks, faces: FaceRegions) -> Vec<SlotSpec>` - The two slots: the sketch, a row of the tree or a region of it clicked in the view, asked with `asks.sketch`; then the regions, many, with a reset - the person picks the regions again from nothing - asked with `asks.regions`, the words Enter is refused with while none is taken (the released extrusion and revolution: "Click inside the contours to extrude - the sketch has several, and none is taken").
+  - `pub(super) fn slots(&self, asks: Asks) -> Vec<SlotSpec>` - The two slots: the sketch, a row of the tree or a region of it clicked in the view, asked with `asks.sketch`; then the regions, many, with a reset - the person picks the regions again from nothing - asked with `asks.regions`, the words Enter is refused with while none is taken (the released extrusion and revolution: "Click inside the contours to extrude - the sketch has several, and none is taken").
   - `pub(super) fn sketch_of(&self, state: &ToolState) -> Option<Id<SketchRec>>` - The sketch held.
   - `pub(super) fn contours(&self, state: &ToolState) -> Vec<Id<ContourRec>>` - The regions held, in the order picked.
   - `pub(super) fn faces(&self, state: &ToolState, read: &ToolRead<'_>) -> Vec<FaceRef>` - The faces of bodies held as regions, in the order picked.

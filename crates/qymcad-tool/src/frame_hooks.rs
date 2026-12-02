@@ -46,8 +46,9 @@ pub trait FrameHooks: Send + Sync {
     }
 
     /// The refusal Enter says while the tool waits for `wanted`, in place of the ask of what it waits for (a group of
-    /// fewer than two parts: "A group needs at least two parts"); `None` says the ask.
-    fn short(&self, _state: &ToolState, _wanted: &Wanted) -> Option<Refusal> {
+    /// fewer than two parts: "A group needs at least two parts"; a section of a loft given as a sketch whose contour is
+    /// still to be clicked, named); `None` says the ask.
+    fn short(&self, _state: &ToolState, _wanted: &Wanted, _read: &ToolRead<'_>) -> Option<Refusal> {
         None
     }
 

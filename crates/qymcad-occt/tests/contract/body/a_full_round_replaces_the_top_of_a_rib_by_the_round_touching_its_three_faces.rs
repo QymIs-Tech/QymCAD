@@ -36,6 +36,7 @@ fn full_round(k: &mut Kernel, body: u64, at: &[Point3]) -> Result<(), RefusalRea
         chain: ChainReach::Asked,
         corner: FilletCorner::Ball,
         section: FilletSection::Circular,
+        turned: Vec::new(),
     });
     k.apply(Ask::on(Lands { body: OUT, from: body }, work, Intent::ChangesFaces)).map(|_| ()).map_err(|r| r.reason)
 }

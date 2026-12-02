@@ -130,8 +130,6 @@ pub enum FaultCode {
     ReadsLater,
     /// A node that makes or changes a body belongs to an assembly, which holds no body of its own.
     BodyInAssembly,
-    /// The profile of a node takes contours of more than one sketch.
-    ProfilesOfManySketches,
     /// The name table holds names under ids that are not their hashes. Found by [`crate::NameTable::audit`].
     NameMisfiled,
     /// The name table records a merge between names it does not hold, or one that follows another merge. Found by
@@ -185,7 +183,7 @@ pub enum FaultCode {
 
 impl FaultCode {
     /// Every code, for a table test over all of them.
-    pub const ALL: [FaultCode; 39] = [
+    pub const ALL: [FaultCode; 38] = [
         FaultCode::IdMismatch,
         FaultCode::IdTwice,
         FaultCode::Dangling,
@@ -200,7 +198,6 @@ impl FaultCode {
         FaultCode::TimelineOrder,
         FaultCode::ReadsLater,
         FaultCode::BodyInAssembly,
-        FaultCode::ProfilesOfManySketches,
         FaultCode::NameMisfiled,
         FaultCode::AbsorptionDangling,
         FaultCode::NameUnknown,
@@ -245,7 +242,6 @@ impl FaultCode {
             FaultCode::TimelineOrder => key!("fault-timeline-order"),
             FaultCode::ReadsLater => key!("fault-reads-later"),
             FaultCode::BodyInAssembly => key!("fault-body-in-assembly"),
-            FaultCode::ProfilesOfManySketches => key!("fault-profiles-of-many-sketches"),
             FaultCode::NameMisfiled => key!("fault-name-misfiled"),
             FaultCode::AbsorptionDangling => key!("fault-absorption-dangling"),
             FaultCode::NameUnknown => key!("fault-name-unknown"),
@@ -306,7 +302,7 @@ impl Document {
         let mut faults = Faults::default();
         ids::check(view, &entries, &census, &mut faults);
         sketch::check(view, &entries, &mut faults);
-        timeline::check(view, &census, &mut faults);
+        timeline::check(view, &mut faults);
         values::check(view, &entries, &mut faults);
         assembly::check(view, &mut faults);
         faults.list

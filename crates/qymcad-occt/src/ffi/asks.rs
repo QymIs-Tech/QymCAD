@@ -9,8 +9,8 @@
 
 use super::{
     Code, QymAxis, QymBlendCorners, QymChainReach, QymContinuity, QymFilletSection, QymHand, QymHelixKind,
-    QymImageNames, QymJoining, QymMirrorKeeps, QymName, QymOverflow, QymPartial, QymPlacement, QymPlane, QymPoint3,
-    QymRadiusTransition, QymShape, QymShellSide, QymSlice, QymTriangle, QymVec3, QymWire,
+    QymImageNames, QymJoining, QymMirrorKeeps, QymName, QymOverflow, QymPartial, QymPatternJoins, QymPlacement,
+    QymPlane, QymPoint3, QymRadiusTransition, QymShape, QymShellSide, QymSlice, QymTriangle, QymVec3, QymWire,
 };
 
 /// `qym_build_boolean`: a boolean of two shapes, faces that a union leaves split along its seam merged. The base
@@ -36,8 +36,10 @@ pub(crate) struct QymPatternAsk {
     pub(crate) source: *const QymShape,
     /// The placements, the identity first, two or more.
     pub(crate) copies: QymSlice<QymPlacement>,
+    /// Whether the copies are united with the source or stand apart.
+    pub(crate) joins: Code<QymPatternJoins>,
 }
-layout!(QymPatternAsk, size 24, align 8, source @ 0, copies @ 8);
+layout!(QymPatternAsk, size 32, align 8, source @ 0, copies @ 8, joins @ 24);
 
 /// `qym_build_mirror`: a mirror about a plane.
 #[repr(C)]
@@ -223,6 +225,8 @@ pub(crate) enum QymFilletRadius {
     } = 4,
     /// A radius per edge.
     PerEdge(QymEdgeRadii) = 5,
+    /// A leg on each face, the first on the reference face.
+    TwoLegs(QymTwoLegs) = 6,
 }
 layout!(QymFilletRadius, size 64, align 8);
 
@@ -256,10 +260,12 @@ pub(crate) struct QymFilletAsk {
     pub(crate) part_end: f64,
     /// The edges given a span of their own; read only for [`QymPartial::Span`].
     pub(crate) own_spans: QymSlice<QymEdgeSpanRow>,
+    /// The edges whose first leg lies on the other face of their pair; read only for [`QymFilletRadius::TwoLegs`].
+    pub(crate) turned: QymSlice<QymName>,
 }
 layout!(
     QymFilletAsk,
-    size 152,
+    size 168,
     align 8,
     source @ 0,
     edges @ 8,
@@ -272,7 +278,8 @@ layout!(
     partial @ 116,
     part_start @ 120,
     part_end @ 128,
-    own_spans @ 136
+    own_spans @ 136,
+    turned @ 152
 );
 
 /// The face of an edge an asymmetric chamfer measures from: [`qymcad_kernel_port::ReferenceFace`].

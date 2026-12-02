@@ -1,5 +1,6 @@
 //! A BODY OF THE PART MOVED BY ITS GIZMO: on the block, a click on the body with nothing in hand, or "Move" taken and
-//! the body clicked after it, lays the arrows and rings of a gizmo at the body - at the point clicked; 10 typed along X
+//! the body clicked after it, lays the arrows and rings of a gizmo at the body - at the middle of its box, whatever face
+//! was clicked; 10 typed along X
 //! moves the block 10 along X, its volume kept, one step of undo; a move with every number at zero stands unrefused,
 //! changes nothing and makes no step.
 
@@ -19,6 +20,12 @@ const WITHIN: f64 = 1e-6;
 /// 1.2e-5 mm off measured.
 const CLICKED: f64 = 1e-3;
 
+/// The middle of the block of the fixture, 40 x 30 x 10 from the origin.
+const MIDDLE: Point3 = Point3 { x: 20.0, y: 15.0, z: 5.0 };
+
+/// The middle of its front face.
+const FRONT: Point3 = Point3 { x: 20.0, y: 0.0, z: 5.0 };
+
 /// How the body comes into the tool.
 #[derive(Clone, Copy, Debug)]
 enum Given {
@@ -36,7 +43,7 @@ fn moved(given: Given, along_x: f64) -> Vec<String> {
     let steps = crate::undo_steps(&driver);
     let tool = driver.tool("part", code!("gizmo-step")).expect("the move");
     match given {
-        // a click on the body with nothing in hand takes the move itself, its gizmo at the point clicked
+        // a click on the body with nothing in hand takes the move itself, its gizmo at the middle of the body
         Given::Before => {
             driver.click_aim(&Aim::Face(TOP)).expect("the body clicked");
         }
@@ -51,14 +58,12 @@ fn moved(given: Given, along_x: f64) -> Vec<String> {
     if handles == 0 {
         faults.push(format!("{given:?}: no gizmo at the body"));
     }
-    // clicked with nothing in hand, the gizmo stands where the body was clicked
-    if let Given::Before = given {
-        let at = driver.harness().held(|tool| tool.state.memo.numbers()).unwrap_or_default();
-        let near = |got: f64, want: f64| (got - want).abs() <= CLICKED;
-        let stands = matches!(at.as_slice(), [x, y, z] if near(*x, TOP.x) && near(*y, TOP.y) && near(*z, TOP.z));
-        if !stands {
-            faults.push(format!("{given:?}: the gizmo stands at {at:?}, not where the top was clicked"));
-        }
+    // the gizmo stands at the middle of the block, whichever way it was taken
+    let at = driver.harness().held(|tool| tool.state.memo.numbers()).unwrap_or_default();
+    let near = |got: f64, want: f64| (got - want).abs() <= CLICKED;
+    let stands = matches!(at.as_slice(), [x, y, z] if near(*x, MIDDLE.x) && near(*y, MIDDLE.y) && near(*z, MIDDLE.z));
+    if !stands {
+        faults.push(format!("{given:?}: the gizmo stands at {at:?}, not at the middle of the block {MIDDLE:?}"));
     }
     driver.type_field(&FieldKey::of(code!("move-x")), &format!("{along_x}")).expect("the shift typed");
     driver.settle().expect("settled");
@@ -117,14 +122,6 @@ fn middles_standing(driver: &Driver) -> Vec<Point3> {
         .unwrap_or_default()
 }
 
-/// The bodies of the document no node took in.
-fn bodies_standing(driver: &Driver) -> usize {
-    driver
-        .harness()
-        .read(|read| read.derived().bodies().values().filter(|body| body.consumed_by.is_none()).count())
-        .unwrap_or(0)
-}
-
 /// A COPY OF A BODY MOVED BY ITS GIZMO: on the block, "Move" taken on its body with "Create a copy" ticked and 50 typed
 /// along X leaves the block where it was and a copy of it 50 along X - two bodies standing, one at the block's middle
 /// and one 50 along X, of the same volume, one step of undo; the copy reopened by its row opens with "Create a copy"
@@ -134,7 +131,7 @@ fn a_copy_of_a_body_moved_by_its_gizmo_leaves_the_body_where_it_was() {
     let mut driver = start("move-body-copy");
     Fixture::Block.build(&mut driver).expect("the block");
     let before = body_measured(&mut driver);
-    let standing = bodies_standing(&driver);
+    let standing = crate::bodies_standing(&driver);
     let steps = crate::undo_steps(&driver);
     let tool = driver.tool("part", code!("gizmo-step")).expect("the move");
     driver.take(&tool).expect("taken");
@@ -145,7 +142,7 @@ fn a_copy_of_a_body_moved_by_its_gizmo_leaves_the_body_where_it_was() {
     driver.enter().expect("Enter");
     driver.put_down().expect("put down");
     let mut faults = Vec::new();
-    let now = bodies_standing(&driver);
+    let now = crate::bodies_standing(&driver);
     if now != standing + 1 {
         faults.push(format!("{standing} bodies before, {now} after: the copy did not stand beside the block"));
     }
@@ -284,4 +281,118 @@ fn a_sketch_moves_on_its_plane_from_the_menu_of_its_row_and_the_block_on_it_foll
     }
     driver.quit();
     assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// How far the box of a tool may stand from where it stood, points, frame to frame: still is still.
+const BOX_STILL: f32 = 0.5;
+
+/// THE GIZMO OF A BODY STANDS AT ITS MIDDLE, ITS BOX STILL WHILE ITS ARROW IS DRAGGED, AND A MOVE REOPENED STANDS ITS
+/// GIZMO ON THE BODY: on the block, a click on its front and then on its top takes the gizmo at the middle of the block
+/// (20, 15, 5) both times; its arrow along X dragged 40 points a frame at a time - the
+/// button Apply of its box stands at one place on every frame of the drag; Enter, then the move reopened from its row -
+/// the foot of the arrow along X stands at the middle of the block where it now stands, not at the origin of the part.
+/// Reported behaviour: the box flew about while the arrow was dragged, and a move showed its gizmo at the origin while
+/// the body stood 25 along X.
+#[test]
+fn the_gizmo_of_a_body_stands_at_its_middle_its_box_still_while_dragged_and_on_the_body_reopened() {
+    let mut driver = start("move-box-still");
+    Fixture::Block.build(&mut driver).expect("the block");
+    // clicked on its front, then on its top: the gizmo stands at the middle of the block both times
+    let mut faults = Vec::new();
+    for face in [FRONT, TOP] {
+        driver.escape().expect("let go");
+        driver.click_aim(&Aim::Face(face)).expect("the block clicked");
+        driver.settle().expect("settled");
+        let at = driver.harness().held(|tool| tool.state.memo.numbers()).unwrap_or_default();
+        let near = |got: f64, want: f64| (got - want).abs() <= CLICKED;
+        if !matches!(at.as_slice(), [x, y, z] if near(*x, MIDDLE.x) && near(*y, MIDDLE.y) && near(*z, MIDDLE.z)) {
+            faults.push(format!("clicked at {face:?}: the gizmo stands at {at:?}, not at {MIDDLE:?}"));
+        }
+    }
+    let handles = crate::laid_handles(&mut driver).expect("GUARD: the gizmo is in hand");
+    let x = crate::arrow_on_screen(&handles, "move-x-handle").expect("GUARD: the arrow along X is laid");
+    let apply = driver.say(qymcad_phrase::key!("cmd-apply-enter"));
+    let mut stood: Vec<Option<egui::Pos2>> = Vec::new();
+    driver
+        .drag_seen(&crate::along_arrow(x, 40.0), egui::Modifiers::NONE, |driver| {
+            stood.push(driver.widget(&apply).and_then(|node| node.bounds).map(|rect| rect.min));
+        })
+        .expect("the arrow dragged");
+    let first = stood.first().copied().flatten();
+    let moved = stood.iter().any(|at| match (at, first) {
+        (Some(at), Some(first)) => at.distance(first) > BOX_STILL,
+        _ => true,
+    });
+    if first.is_none() || moved {
+        faults.push(format!("the box stood at {stood:?} over the drag"));
+    }
+    driver.enter().expect("Enter");
+    driver.put_down().expect("put down");
+    driver.settle().expect("settled");
+    let made = driver.last_node(Some(qymcad_doc::FeatureCode::Move)).expect("a move made");
+    driver.open_row(made).expect("the move reopened");
+    driver.settle().expect("settled");
+    let middle = middle_now(&mut driver).expect("the middle of the block");
+    let foot = crate::laid_handles(&mut driver).and_then(|handles| crate::foot_on_screen(&handles, "move-x-handle"));
+    let seen = driver.on_screen(middle);
+    let near = |foot: qymcad_view::ScreenPoint, seen: egui::Pos2| {
+        (foot.x - f64::from(seen.x)).abs() <= 2.0 && (foot.y - f64::from(seen.y)).abs() <= 2.0
+    };
+    let stands = if let Some(foot) = foot
+        && let Some(seen) = seen
+    {
+        near(foot, seen)
+    } else {
+        false
+    };
+    if !stands {
+        faults.push(format!("the gizmo of the move reopened at {foot:?}, the middle of the block on screen {seen:?}"));
+    }
+    driver.quit();
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A BODY GOES WITH ITS GIZMO WHILE ITS ARROW IS DRAGGED BY THE HAND, AS A PART IN AN ASSEMBLY DOES: on the block, a
+/// click on its top takes the gizmo, and its arrow along X dragged 40 points a frame at a time - on every frame of the
+/// drag the scene draws the block shifted along X by what the field Move X reads that frame, the arrow and the block
+/// together. Reported behaviour: dragged 15 along Y, the gizmo went and the block stood where it was.
+#[test]
+fn a_body_goes_with_its_gizmo_while_its_arrow_is_dragged_by_the_hand() {
+    let mut driver = start("move-body-dragged");
+    Fixture::Block.build(&mut driver).expect("the block");
+    driver.click_aim(&Aim::Face(TOP)).expect("the block clicked");
+    driver.settle().expect("settled");
+    let body = driver
+        .harness()
+        .held(|tool| tool.state.values(&qymcad_tool::SlotKey::of(code!("body"))).first().copied())
+        .flatten();
+    let Some(qymcad_tool::SlotValue::Item(picked)) = body else { panic!("GUARD: the gizmo holds the block: {body:?}") };
+    let drawn_x = |driver: &mut Driver| {
+        let view = driver.view().ok()?;
+        view.scene.items().iter().find(|item| item.item() == picked.item).map(|item| item.world().shift.x)
+    };
+    let at_rest = drawn_x(&mut driver).expect("GUARD: the block is drawn");
+    let handles = crate::laid_handles(&mut driver).expect("GUARD: the gizmo is in hand");
+    let x = crate::arrow_on_screen(&handles, "move-x-handle").expect("GUARD: the arrow along X is laid");
+    let mut astray = Vec::new();
+    let mut moved = false;
+    driver
+        .drag_seen(&crate::along_arrow(x, 40.0), egui::Modifiers::NONE, |driver| {
+            // the number the gizmo holds this frame, as the scene is laid from it
+            let typed = driver
+                .harness()
+                .held(|tool| tool.state.input(&FieldKey::of(code!("move-x"))).cloned())
+                .flatten()
+                .and_then(|input| if let qymcad_doc::ValueInput::Literal(x) = input { Some(x) } else { None });
+            let drawn = drawn_x(driver);
+            let Some(typed) = typed else { return astray.push("Move X reads no number".to_owned()) };
+            let Some(drawn) = drawn else { return astray.push(format!("Move X {typed}, the block not drawn")) };
+            moved = moved || typed.abs() > 0.5;
+            if (drawn - at_rest - typed).abs() > 1e-3 {
+                astray.push(format!("Move X {typed}, the block drawn {} along X", drawn - at_rest));
+            }
+        })
+        .expect("the arrow dragged");
+    driver.quit();
+    assert!(moved && astray.is_empty(), "moved {moved}; {astray:#?}");
 }

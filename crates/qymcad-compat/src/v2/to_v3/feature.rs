@@ -183,7 +183,7 @@ fn revolve(
         Reach::BothWays => Turn { angle: cx.value(node.id, "angle", *angle), way: Way::BothWays },
     };
     let combine = combine(cx, live, node, *src, *op)?;
-    Ok(Some(FeatureKind::Revolve(RevolveFeature { profiles, axis, turn, combine })))
+    Ok(Some(FeatureKind::Revolve(RevolveFeature { profiles, axis, turn, combine, faces: Vec::new() })))
 }
 
 /// A sweep.

@@ -194,7 +194,8 @@ The ask records of fillets and chamfers. The size of a blend is the one length t
 The ask records of the operations that copy, place, split, combine or bring in whole bodies: split, pattern,
 
 - `pub struct SplitAsk` - A split of the source body by a plane into pieces, kept as one body of several solids ordered along the plane's normal, back to front; each piece becomes a body of its own by [`crate::Work::TakeSolid`].
-- `pub struct PatternAsk` - A pattern: copies of the source body placed by each placement and united by one fuse.
+- `pub struct PatternAsk` - A pattern: copies of the source body placed by each placement and united by one fuse, or the copies alone set side by side.
+- `pub enum PatternJoins` - What a pattern of a body makes of its copies.
 - `pub struct FeaturePatternAsk` - A pattern of features: what each feature did to its body - the material it added and the material it took away, found as the difference of the body after it and before it - repeated at every placement on the source body, the first, in place, changing nothing of a source that still holds the feature.
 - `pub struct FeatureCopy` - One feature of a pattern of features: the body it read and the body it made, both held.
 - `pub enum MirrorKeeps` - What a mirror keeps.

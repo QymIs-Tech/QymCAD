@@ -53,11 +53,10 @@ The shapes of sketch items: a dimension exactly on the eight kinds that measure,
 
 The timeline: its order lists every node once, every sketch, datum and pattern of components is held by one node,
 
-- `pub(super) fn check(view: DocView<'_>, census: &Census, faults: &mut Faults)` - Runs the checks of the timeline.
+- `pub(super) fn check(view: DocView<'_>, faults: &mut Faults)` - Runs the checks of the timeline.
 - `fn order(view: DocView<'_>, faults: &mut Faults)` - The order lists every node of the store exactly once and nothing else.
 - `fn holders(view: DocView<'_>, faults: &mut Faults)` - Every sketch, datum and pattern of components is held by exactly one node.
 - `fn body_in_assembly(view: DocView<'_>, node: &Node, faults: &mut Faults)` - A node that makes or changes a body stands in a part: an assembly holds sketches, datums and patterns of components only.
-- `fn profiles(census: &Census, node: &Node, faults: &mut Faults)` - The contours of a revolve all lie in one sketch, the one its axis is read in; an extrusion and a sweep take regions of several sketches lying in one plane, which only the rebuild can judge.
 
 ## `qymcad_doc::audit::values`
 
@@ -84,7 +83,7 @@ Every invariant of a document, checked in one place: [`Document::audit`].
 - `pub enum FaultFacts` - The facts that go with a fault.
 - `pub enum FaultCode` - What is wrong.
 - `impl FaultCode`
-  - `pub const ALL: [FaultCode; 39]` - Every code, for a table test over all of them.
+  - `pub const ALL: [FaultCode; 38]` - Every code, for a table test over all of them.
   - `pub fn key(self) -> Key` - The catalogue key of the code.
 - `impl Said for Fault`
   - `fn phrase(&self) -> Phrase`
@@ -1325,13 +1324,17 @@ The operations that copy, place or combine whole bodies: mirror, linear and circ
 
 - `pub struct MirrorFeature` - A body reflected in a plane, or - with features named - what those features did to it reflected onto it.
 - `pub enum MirrorKeeps` - What a mirror keeps.
-- `pub struct LinearArrayFeature` - Copies of a body along up to three directions, united into one body: a row, a grid or a 3D grid.
+- `pub struct LinearArrayFeature` - Copies of a body along up to three directions, united into one body or each a body of its own: a row, a grid or a 3D grid.
+- `pub enum ArrayKeeps` - WHAT THE COPIES OF A PATTERN OF A BODY MAKE.
 - `pub struct ArrayRow` - One direction of a linear array: how many copies and the step between neighbours.
 - `pub enum RowStep` - The step between neighbours of one direction of a linear array.
 - `pub struct EdgeStep` - A step of a linear array along an edge: the line of a straight edge, the axis of a circular one.
-- `pub struct CircularArrayFeature` - Copies of a body filling an angle about an axis, united into one body.
+- `pub struct CircularArrayFeature` - Copies of a body filling an angle about an axis, united into one body or each a body of its own.
 - `pub enum ArrayAxis` - What a circular array turns about.
-- `pub struct BodyBooleanFeature` - A boolean of two bodies of one part (pieces of a split or a cut).
+- `pub struct BodyBooleanFeature` - A boolean of two bodies (pieces of a split or a cut).
+- `pub enum ToolMet` - Where the tool of a boolean is met in the part the boolean builds.
+- `impl ToolMet`
+  - `pub fn is_in_part(&self) -> bool` - Whether the tool is met where it stands in the part.
 - `pub enum BodyOp` - The boolean of two bodies.
 - `pub struct MoveFeature` - A body moved and turned rigidly, as a modifier in its chain: the exact body moves, not its mesh.
 - `pub enum MoveKeeps` - WHAT A MOVE OF A BODY LEAVES: the body moved, or the body where it was and a copy of it moved - the copy a body of the part of its own, its faces named apart from the original's.
@@ -2039,6 +2042,8 @@ Where an item of the document stands in the world: the one door every reader of 
 - `pub fn world_of(view: &DocView<'_>, item: ItemRef) -> Result<Placement, Unplaced>` - The world placement of `item` by the placements the document holds.
 - `pub fn world_by(view: &DocView<'_>, item: ItemRef, placements: &dyn Placements) -> Result<Placement, Unplaced>` - The world placement of `item`, each component placed by `placements` (the solved placements of an assembly).
 - `pub fn component_world(view: &DocView<'_>, component: Id<ComponentRec>, placements: &dyn Placements) -> Result<Placement, Unplaced>` - The world placement of `component`, each component placed by `placements` ([`world_by`] of the component).
+- `pub struct Carry` - Two components: where geometry of the first is carried into the frame of the second.
+- `pub fn component_carry(view: &DocView<'_>, carry: Carry, placements: &dyn Placements) -> Result<Placement, Unplaced>` - THE CARRY OF GEOMETRY OF ONE COMPONENT INTO THE FRAME OF ANOTHER, each component placed by `placements`: where the frame of `carry.from` stands in the frame of `carry.into`.
 - `pub fn item_owner(view: DocView<'_>, item: ItemRef) -> Result<Id<ComponentRec>, Unplaced>` - THE COMPONENT WHOSE FRAME AN ITEM'S GEOMETRY IS IN: an item of a sketch is in the frame of its sketch, which is in the frame of the part of the node holding the sketch; what the placement of an item and the selection kept on a step into a component read.
 - `pub fn part_of_body(view: DocView<'_>, body: BodyRef) -> Option<Id<ComponentRec>>` - THE PART A BODY BELONGS TO: the part of the node of the timeline that makes it; `None` when that node is gone.
 - `fn part_of(view: DocView<'_>, node: Id<Node>) -> Result<Id<ComponentRec>, Unplaced>` - The part of a node of the timeline.

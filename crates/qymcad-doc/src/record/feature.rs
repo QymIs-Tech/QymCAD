@@ -178,8 +178,9 @@ fn profiles(w: &mut dyn Walker, kind: &mut FeatureKind) {
             }
             combine(w, how);
         }
-        FeatureKind::Revolve(RevolveFeature { profiles, axis, turn: _, combine: how }) => {
+        FeatureKind::Revolve(RevolveFeature { profiles, faces, axis, turn: _, combine: how }) => {
             contours(w, profiles);
+            face_regions(w, faces);
             match axis {
                 RevolveAxis::Sketch(_) => {}
                 RevolveAxis::Line(line) => walk_input(w, line),
@@ -459,7 +460,7 @@ fn sweep_path(w: &mut dyn Walker, path: &mut SweepPath) {
 fn copies(w: &mut dyn Walker, kind: &mut FeatureKind) {
     match kind {
         FeatureKind::Mirror(_) => surfaces(w, kind),
-        FeatureKind::LinearArray(LinearArrayFeature { source, features, first, second, third }) => {
+        FeatureKind::LinearArray(LinearArrayFeature { source, keeps: _, features, first, second, third }) => {
             walk_body(w, source);
             for node in features.iter_mut() {
                 walk_input(w, node);
@@ -476,7 +477,7 @@ fn copies(w: &mut dyn Walker, kind: &mut FeatureKind) {
                 }
             }
         }
-        FeatureKind::CircularArray(CircularArrayFeature { source, features, count: _, angle: _, axis }) => {
+        FeatureKind::CircularArray(CircularArrayFeature { source, keeps: _, features, count: _, angle: _, axis }) => {
             walk_body(w, source);
             for node in features.iter_mut() {
                 walk_input(w, node);
@@ -487,7 +488,7 @@ fn copies(w: &mut dyn Walker, kind: &mut FeatureKind) {
                 ArrayAxis::Body(on) => axis_on_body(w, on),
             }
         }
-        FeatureKind::BodyBoolean(BodyBooleanFeature { base, tool, op: _ }) => {
+        FeatureKind::BodyBoolean(BodyBooleanFeature { base, tool, op: _, met: _ }) => {
             walk_body(w, base);
             walk_body(w, tool);
         }

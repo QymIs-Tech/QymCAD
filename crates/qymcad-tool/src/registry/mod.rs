@@ -438,12 +438,19 @@ impl Registry {
         self.grabs.iter()
     }
 
-    /// The take of the tool a press on `pick` takes in the workbench `bench` with nothing in hand (a body clicked
-    /// takes the gizmo, a body dragged the drag), started on the press. `None` when the workbench takes no tool by
-    /// that press on that thing: the press selects.
+    /// The take of the tool a press on `pick`, on a thing standing as `stands` in the scene
+    /// ([`qymcad_scene::Standing`]), takes in the workbench `bench` with nothing in hand (a body clicked takes the
+    /// gizmo, a body dragged the drag), started on the press. `None` when the workbench takes no tool by that press on
+    /// that thing: the press selects.
     #[must_use]
-    pub fn grab(&self, bench: &WorkbenchId, by: GrabBy, pick: &Pick) -> Option<TakeRequest> {
-        let grab = self.grabs.iter().find(|g| g.bench == *bench && g.item.by == by && g.item.takes(pick))?;
+    pub fn grab(
+        &self,
+        bench: &WorkbenchId,
+        by: GrabBy,
+        pick: &Pick,
+        stands: qymcad_scene::Standing,
+    ) -> Option<TakeRequest> {
+        let grab = self.grabs.iter().find(|g| g.bench == *bench && g.item.by == by && g.item.takes(pick, stands))?;
         let run = &grab.item.tool;
         Some(TakeRequest {
             tool: run.tool.clone(),

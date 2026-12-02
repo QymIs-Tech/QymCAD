@@ -170,6 +170,7 @@ pub(crate) fn families() -> Vec<Family> {
                     chain: qymcad_kernel_port::ChainReach::Tangent,
                     corner: qymcad_kernel_port::FilletCorner::Ball,
                     section: qymcad_kernel_port::FilletSection::Circular,
+                    turned: Vec::new(),
                 });
                 k.apply(Ask::on(Lands { body: BASE, from: STEP }, work, Intent::ChangesFaces))
             },

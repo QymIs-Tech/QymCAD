@@ -259,6 +259,7 @@ fn an_operation_that_changes_nothing_builds_and_keeps_the_volume() {
             name: "two copies in one place",
             spec: |source| {
                 FeatureKind::CircularArray(CircularArrayFeature {
+                    keeps: qymcad_doc::ArrayKeeps::United,
                     features: Vec::new(),
                     source,
                     count: Value::literal(2.0),
@@ -300,6 +301,7 @@ fn a_linear_and_a_circular_array_multiply_the_body_and_a_count_past_the_limit_is
     let source = cylinder(&mut bench, 5.0, Vec3::ZERO);
     let grid = |first: f64, second: f64| {
         FeatureKind::LinearArray(LinearArrayFeature {
+            keeps: qymcad_doc::ArrayKeeps::United,
             features: Vec::new(),
             source: Bench::body_ref(source),
             first: row(first, Vec3 { x: 20.0, y: 0.0, z: 0.0 }),
@@ -316,6 +318,7 @@ fn a_linear_and_a_circular_array_multiply_the_body_and_a_count_past_the_limit_is
     let source = cylinder(&mut bench, 5.0, Vec3 { x: 30.0, y: 0.0, z: 0.0 });
     let ring = |count: f64| {
         FeatureKind::CircularArray(CircularArrayFeature {
+            keeps: qymcad_doc::ArrayKeeps::United,
             features: Vec::new(),
             source: Bench::body_ref(source),
             count: Value::literal(count),
@@ -338,6 +341,7 @@ fn a_circular_array_of_a_count_given_by_a_parameter_follows_it() {
     bench.param("n", 4.0);
     let source = cylinder(&mut bench, 5.0, Vec3 { x: 30.0, y: 0.0, z: 0.0 });
     let spec = FeatureKind::CircularArray(CircularArrayFeature {
+        keeps: qymcad_doc::ArrayKeeps::United,
         features: Vec::new(),
         source: Bench::body_ref(source),
         count: written("n"),
@@ -380,6 +384,7 @@ fn the_copies_of_an_array_stand_where_its_formulas_put_them() {
         step: RowStep::Vector(XyzValues { x: written("s"), y: Value::literal(0.0), z: Value::literal(0.0) }),
     };
     let spec = FeatureKind::LinearArray(LinearArrayFeature {
+        keeps: qymcad_doc::ArrayKeeps::United,
         features: Vec::new(),
         source: Bench::body_ref(source),
         first,
@@ -399,6 +404,7 @@ fn the_copies_of_an_array_stand_where_its_formulas_put_them() {
     bench.param("a", 90.0);
     let source = cylinder(&mut bench, 5.0, Vec3 { x: 30.0, y: 0.0, z: 0.0 });
     let spec = FeatureKind::CircularArray(CircularArrayFeature {
+        keeps: qymcad_doc::ArrayKeeps::United,
         features: Vec::new(),
         source: Bench::body_ref(source),
         count: Value::literal(2.0),
@@ -429,6 +435,7 @@ fn grid_time(grid: Grid) -> f64 {
     let mut bench = Bench::new(&format!("ported-array-time-{}x{}", grid.along_x, grid.along_y));
     let source = cylinder(&mut bench, 1.0, Vec3::ZERO);
     let spec = FeatureKind::LinearArray(LinearArrayFeature {
+        keeps: qymcad_doc::ArrayKeeps::United,
         features: Vec::new(),
         source: Bench::body_ref(source),
         first: row(grid.along_x, Vec3 { x: 5.0, y: 0.0, z: 0.0 }),

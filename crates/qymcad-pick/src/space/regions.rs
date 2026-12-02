@@ -7,7 +7,7 @@
 //! before them does not keep them from the pointer; the inside of a contour is not drawn in the 3D view, so a face
 //! before the place the pointer meets the sketch's plane hides it.
 
-use qymcad_math::{Best, Point2, Point3, Span2};
+use qymcad_math::{Best, Point2, Point3, Span2, tol};
 use qymcad_scene::SceneSketch;
 
 use crate::space::lines::nearest_on_curve;
@@ -20,12 +20,14 @@ struct OnPlane {
     here: Point2,
     /// The point in the world.
     at: Point3,
+    /// How far along the ray of sight, mm.
+    t: f64,
 }
 
 /// Where the ray of sight under the pointer meets the plane of `sketch`, when it does ahead of where the ray starts.
 fn on_plane(probe: &Probe<'_>, sketch: &SceneSketch) -> Option<OnPlane> {
     let met = sketch.meet(probe.ray(probe.at).line).filter(|met| probe.ahead(met.t))?;
-    Some(OnPlane { here: sketch.frame.project(met.at), at: met.at })
+    Some(OnPlane { here: sketch.frame.project(met.at), at: met.at, t: met.t })
 }
 
 /// The nearest text whose box the pointer is on, or within the reach of a label of, measured on the screen; taken over
@@ -49,15 +51,24 @@ pub(crate) fn text(probe: &Probe<'_>) -> Option<Hit> {
     nearest_seen(probe, candidates)
 }
 
+/// A closed contour around the pointer: how far along the ray of sight its sketch's plane is met, its area, the hit.
+struct Around {
+    t: f64,
+    area: f64,
+    hit: Hit,
+}
+
 /// The closed contour whose rim runs nearest within the reach of a curve (taken over a face that hides it, as the rim
-/// is drawn), else the smallest one around the pointer where no face hides the sketch's plane.
+/// is drawn), else, of the sketches around the pointer where no face hides their plane, the one met first along the
+/// ray of sight and its smallest contour there: a ring on a plane above a circle of the same size below, seen from
+/// above, is the ring, and of nested contours of one plane the inner one is taken.
 pub(crate) fn contour(probe: &Probe<'_>) -> Option<Hit> {
     if !probe.wants.takes(WantKind::Contour) {
         return None;
     }
     let within = probe.reach.px(Reach::Curve).points;
     let mut rims: Vec<Candidate<Hit>> = Vec::new();
-    let mut around = Best::least();
+    let mut around: Vec<Around> = Vec::new();
     for sketch in probe.scene.sketches().iter().filter(|s| probe.takes_pass(s.look.pass)) {
         let on = on_plane(probe, sketch);
         for contour in &sketch.contours {
@@ -74,11 +85,22 @@ pub(crate) fn contour(probe: &Probe<'_>) -> Option<Hit> {
                 && contour.outline.contains(on.here)
                 && probe.seen(on.at)
             {
-                around.offer(contour.outline.signed_area().abs(), hit);
+                around.push(Around { t: on.t, area: contour.outline.signed_area().abs(), hit });
             }
         }
     }
-    nearest_seen(probe, rims).or(around.found())
+    nearest_seen(probe, rims).or_else(|| nearest_plane_smallest(&around))
+}
+
+/// Of the contours around the pointer, those of the plane met first along the ray (planes within
+/// [`tol::SKETCH_WELD`] of it one plane), the smallest.
+fn nearest_plane_smallest(around: &[Around]) -> Option<Hit> {
+    let first = around.iter().map(|one| one.t).min_by(f64::total_cmp)?;
+    let mut smallest = Best::least();
+    for one in around.iter().filter(|one| one.t - first <= tol::SKETCH_WELD.mm) {
+        smallest.offer(one.area, one.hit);
+    }
+    smallest.found()
 }
 
 /// The point of the box `bounds` nearest `p`: `p` itself inside it.

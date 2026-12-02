@@ -26,7 +26,7 @@ use super::frame::{
     BUDGET, Combines, Corners, Framed, Hooks, NOWHERE, Size, SlotWords, body, choice, command_spec, field, fixture,
     modes, slot,
 };
-use super::regions::{Asks, FaceRegions, Held, Regions, Sketches};
+use super::regions::{Asks, Held, Regions};
 use crate::common::{
     AxisRead, PartFault, article, axis_hit, bench, body_axis, builtin, captioned, edited_kind, follows_unchanged,
     part_worked, sketch_on, tool_id,
@@ -54,7 +54,7 @@ pub(super) struct Keys {
 impl Keys {
     fn new() -> Result<Keys, PartFault> {
         Ok(Keys {
-            regions: Regions::new(Sketches::One)?,
+            regions: Regions::new()?,
             axis: SlotKey::new("axis")?,
             pick_axis: SwitchKey::new("pick-axis")?,
             combines: Combines::new()?,
@@ -80,9 +80,8 @@ fn spec(keys: &Keys) -> Result<ToolSpec, PartFault> {
         icon: IconRef::Builtin(IconId::PartRevolve),
         help: article("part/02-revolve")?,
     };
-    let mut slots = keys
-        .regions
-        .slots(Asks { sketch: key!("msg-pick-sketch-first"), regions: key!("msg-pick-a-contour") }, FaceRegions::Left);
+    let mut slots =
+        keys.regions.slots(Asks { sketch: key!("msg-pick-sketch-first"), regions: key!("msg-pick-a-contour") });
     let mut axis = SlotSpec {
         rows: vec![RowKind::Axis],
         takes: Takes::Many { max: Some(2) },
@@ -299,6 +298,7 @@ impl Hooks for Keys {
         let angle = inputs.value(&self.angle).unwrap_or_else(|| Value::literal(0.0));
         let kind = FeatureKind::Revolve(RevolveFeature {
             profiles: self.regions.contours(state),
+            faces: self.regions.faces(state, read),
             axis,
             turn: Turn { angle, way },
             combine,
@@ -311,7 +311,7 @@ impl Hooks for Keys {
         let ReopenTarget::Node(node) = target else { return Ok(state) };
         let Some(record) = read.doc.node(*node) else { return Ok(state) };
         let FeatureKind::Revolve(revolve) = &record.kind else { return Ok(state) };
-        self.regions.put_back(&mut state, Held { contours: &revolve.profiles, faces: &[] }, read.doc);
+        self.regions.put_back(&mut state, Held { contours: &revolve.profiles, faces: &revolve.faces }, read.doc);
         let values = Keys::axis_values(&revolve.axis, self.regions.sketch_of(&state));
         state.slots.insert(self.axis.clone(), SlotFill::of(values));
         state.modes.insert(self.combines.group.clone(), self.combines.choice(revolve.combine).clone());

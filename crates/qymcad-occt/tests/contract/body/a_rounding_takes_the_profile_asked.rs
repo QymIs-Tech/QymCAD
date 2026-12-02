@@ -100,6 +100,7 @@ fn a_rounding_takes_the_profile_asked_its_volume_and_its_bend_at_the_faces() {
             chain: ChainReach::Asked,
             corner: FilletCorner::Ball,
             section: profile.section,
+            turned: Vec::new(),
         });
         if let Err(refused) = k.apply(Ask::on(Lands { body: ROUNDED, from: BODY }, work, Intent::ChangesFaces)) {
             off.push(format!("{:?}: refused {:?}", profile.section, refused.reason));
@@ -180,6 +181,7 @@ fn a_rounding_keeps_its_profile_on_every_way_it_is_sized() {
                 chain: ChainReach::Asked,
                 corner: FilletCorner::Ball,
                 section: profile.section,
+                turned: Vec::new(),
             });
             let want = SIDE * SIDE * SIDE - SIDE * RADIUS * RADIUS * profile.share;
             match k.apply(Ask::on(Lands { body: ROUNDED, from: BODY }, work, Intent::ChangesFaces)) {
@@ -199,6 +201,7 @@ fn a_rounding_keeps_its_profile_on_every_way_it_is_sized() {
             chain: ChainReach::Asked,
             corner: FilletCorner::Ball,
             section: profile.section,
+            turned: Vec::new(),
         });
         match t.apply(Ask::on(Lands { body: ROUNDED, from: BODY }, work, Intent::ChangesFaces)) {
             Ok(landed) if landed.notes.is_empty() => {
@@ -273,6 +276,7 @@ fn a_rounding_running_onto_an_edge_keeps_its_profile() {
             chain: ChainReach::Asked,
             corner: FilletCorner::Ball,
             section,
+            turned: Vec::new(),
         });
         match k.apply(Ask::on(Lands { body: ROUNDED, from: BOSSED }, work, Intent::ChangesFaces)) {
             Ok(_) => {
@@ -334,6 +338,7 @@ fn a_rounding_running_onto_an_edge_meets_itself_tangent_where_it_leaves_the_face
             chain: ChainReach::Tangent,
             corner: FilletCorner::Ball,
             section,
+            turned: Vec::new(),
         });
         k.apply(Ask::on(Lands { body: FOOTED, from: BALLED }, work, Intent::ChangesFaces))
             .map(|_| sharp_edges(k, FOOTED))
@@ -446,6 +451,7 @@ fn a_rounding_continuous_in_curvature_bends_as_its_curved_face_does() {
             chain: ChainReach::Asked,
             corner: FilletCorner::Ball,
             section,
+            turned: Vec::new(),
         });
         if let Err(refused) = k.apply(Ask::on(Lands { body: ROUNDED, from: CURVED }, work, Intent::ChangesFaces)) {
             off.push(format!("{curved:?} R{radius} {section:?}: refused {:?}", refused.reason));
@@ -498,6 +504,7 @@ fn the_weight_of_the_tangency_moves_the_curve_continuous_in_curvature() {
             chain: ChainReach::Asked,
             corner: FilletCorner::Ball,
             section,
+            turned: Vec::new(),
         });
         if let Err(refused) = k.apply(Ask::on(Lands { body: ROUNDED, from: BODY }, work, Intent::ChangesFaces)) {
             off.push(format!("weight {weight}: refused {:?}", refused.reason));

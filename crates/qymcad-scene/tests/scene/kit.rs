@@ -115,6 +115,7 @@ impl Bench {
             hand: &ask.hand,
             palette: &ask.palette,
             curves: &curves,
+            carried: &[],
         };
         answer(&input)
     }

@@ -210,6 +210,7 @@ pub(crate) fn fillet(edges: EdgeChoice, radius: f64) -> Work {
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: qymcad_kernel_port::FilletCorner::Ball,
         section: qymcad_kernel_port::FilletSection::Circular,
+        turned: Vec::new(),
     })
 }
 
@@ -470,7 +471,11 @@ fn placing_rows() -> Vec<Probe> {
             plan: |_, f, _| {
                 let e = f.span.max - f.span.min;
                 let copies = vec![Placement::IDENTITY, Placement::shift(Vec3 { x: e.x + 1.0, y: 0.0, z: 0.0 })];
-                Some(Plan::on(Work::Pattern(PatternAsk { copies }), Intent::Places, Expect::about(2.0 * f.volume)))
+                Some(Plan::on(
+                    Work::Pattern(PatternAsk { joins: qymcad_kernel_port::PatternJoins::United, copies }),
+                    Intent::Places,
+                    Expect::about(2.0 * f.volume),
+                ))
             },
         },
         Probe {
@@ -482,7 +487,11 @@ fn placing_rows() -> Vec<Probe> {
                 let shift = e.x * (0.3 + size.length / f.size());
                 let copies = vec![Placement::IDENTITY, Placement::shift(Vec3 { x: shift, y: 0.0, z: 0.0 })];
                 let expect = Expect::Between { least: f.volume, most: 2.0 * f.volume };
-                Some(Plan::on(Work::Pattern(PatternAsk { copies }), Intent::Places, expect))
+                Some(Plan::on(
+                    Work::Pattern(PatternAsk { joins: qymcad_kernel_port::PatternJoins::United, copies }),
+                    Intent::Places,
+                    expect,
+                ))
             },
         },
         Probe {

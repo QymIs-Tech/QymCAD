@@ -200,9 +200,7 @@ pub fn let_go_again(spec: &ToolSpec, state: &ToolState, pick: &Pick, slot: &Slot
     if state.values(slot).is_empty() {
         return None;
     }
-    let alone =
-        ToolSpec { slots: spec.slots.iter().filter(|spec| spec.key == *slot).cloned().collect(), ..spec.clone() };
-    match fill_by_wants(&alone, state, pick) {
+    match fill_slot(spec, state, pick, slot) {
         HitAnswer::Fill(put) | HitAnswer::Toggle(put) if state.values(slot).contains(&put.value) => {
             Some(HitAnswer::Toggle(put))
         }
@@ -214,6 +212,16 @@ pub fn let_go_again(spec: &ToolSpec, state: &ToolState, pick: &Pick, slot: &Slot
         | HitAnswer::HandOver(_)
         | HitAnswer::Pass => None,
     }
+}
+
+/// A pick put into the slot `slot` alone, by the usual rule over that slot ([`fill_by_wants`]): the one door a tool
+/// sends a click past the slots before it by, when what the click is for is told by the tool's own state (the face an
+/// extrusion reaches, once its profile is held).
+#[must_use]
+pub fn fill_slot(spec: &ToolSpec, state: &ToolState, pick: &Pick, slot: &SlotKey) -> HitAnswer {
+    let alone =
+        ToolSpec { slots: spec.slots.iter().filter(|spec| spec.key == *slot).cloned().collect(), ..spec.clone() };
+    fill_by_wants(&alone, state, pick)
 }
 
 /// A pick put into the slot that wants it: the first shown slot, in the spec's order, that takes it and has room,

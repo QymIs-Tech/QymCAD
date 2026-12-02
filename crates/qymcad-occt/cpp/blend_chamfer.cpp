@@ -110,6 +110,30 @@ QymStatus chamfer_job(const QymContext* cx, const QymChamferAsk* ask, std::optio
     return qym_ok();
 }
 
+TopoDS_Face first_leg_face(const QymShape& body, const BlendJob& job, const QymReferenceFace& from,
+                           const AskedEdge& one, const QymShapeList& faces) {
+    TopoDS_Face reference = qym_reference_pair(faces, from.tag).first;
+    // the face of the two whose label the body as handed gave the reference, where one and only one has it: two faces
+    // of one label tell nothing, and the axes stand
+    const auto side = job.sides.find(one.name.bits);
+    if (side != job.sides.end()) {
+        const auto referred = [&](const TopoDS_Shape& face) {
+            const QymLabel* has = body.faces.Seek(face);
+            if (has == nullptr) return false;
+            for (const QymLabel& label : side->second)
+                if (qym_same_label(*has, label)) return true;
+            return false;
+        };
+        const bool first = referred(faces.First());
+        const bool last = referred(faces.Last());
+        if (first != last) reference = TopoDS::Face(first ? faces.First() : faces.Last());
+    }
+    // the face named, then an edge turned on the other face, whatever chose the face above
+    std::vector<TopoDS_Face> named;
+    if (from.tag == QymReferenceFaceTag::Face) named = faces_named(body, from.face.face);
+    return qym_first_leg(faces, reference, named, turn_of(job, one.name));
+}
+
 /// The edges asked added to a chamfer. The reference face of an edge - the face its first leg lies on, the face its
 /// angle is measured from - is the face of its pair the side asked names ([`qym_reference_pair`]: by the axes, or by
 /// the walk for a chamfer of a released file), and the face named where it is one of the two (otherwise the first),
@@ -123,32 +147,12 @@ size_t add_chamfer_edges(BRepFilletAPI_MakeChamfer& mk, const QymShape& body, co
         // the size of the edge: its own, or the chamfer's
         const QymChamferSize& size = chamfer_of(job, one.name);
         const QymReferenceFace* from = reference_of(size);
-        std::vector<TopoDS_Face> named;
-        if (from != nullptr && from->tag == QymReferenceFaceTag::Face) named = faces_named(body, from->face.face);
         if (from == nullptr) {
             mk.Add(size.equal.leg, one.edge);
             ++added;
             continue;
         }
-        const QymShapeList& faces = e2f.FindFromKey(one.edge);
-        TopoDS_Face reference = qym_reference_pair(faces, from->tag).first;
-        // the face of the two whose label the body as handed gave the reference, where one and only one has it: two
-        // faces of one label tell nothing, and the axes stand
-        const auto side = job.sides.find(one.name.bits);
-        if (side != job.sides.end()) {
-            const auto referred = [&](const TopoDS_Shape& face) {
-                const QymLabel* has = body.faces.Seek(face);
-                if (has == nullptr) return false;
-                for (const QymLabel& label : side->second)
-                    if (qym_same_label(*has, label)) return true;
-                return false;
-            };
-            const bool first = referred(faces.First());
-            const bool last = referred(faces.Last());
-            if (first != last) reference = TopoDS::Face(first ? faces.First() : faces.Last());
-        }
-        // the face named, then an edge turned on the other face, whatever chose the face above
-        reference = qym_first_leg(faces, reference, named, turn_of(job, one.name));
+        const TopoDS_Face reference = first_leg_face(body, job, *from, one, e2f.FindFromKey(one.edge));
         if (size.tag == QymChamferSizeTag::TwoLegs)
             mk.Add(size.two_legs.first, size.two_legs.second, one.edge, reference);
         else
@@ -246,11 +250,9 @@ extern "C" QymStatus qym_ask_chamfer_legs(const QymContext* cx, const QymChamfer
             if (!seen.Add(one.edge) || !qym_bladeable(one.edge, e2f)) continue;
             const QymReferenceFace* from = reference_of(chamfer_of(*job, one.name));
             if (from == nullptr) continue;
-            std::vector<TopoDS_Face> named;
-            if (from->tag == QymReferenceFaceTag::Face) named = faces_named(body, from->face.face);
             const QymShapeList& faces = e2f.FindFromKey(one.edge);
-            const TopoDS_Face first =
-                qym_first_leg(faces, qym_reference_pair(faces, from->tag).first, named, turn_of(*job, one.name));
+            // the question asks the choice the build makes: one door ([`first_leg_face`])
+            const TopoDS_Face first = first_leg_face(body, *job, *from, one, faces);
             const BRepAdaptor_Curve curve(one.edge);
             const double t = qym_half_length_parameter(one.edge);
             gp_Pnt mid;

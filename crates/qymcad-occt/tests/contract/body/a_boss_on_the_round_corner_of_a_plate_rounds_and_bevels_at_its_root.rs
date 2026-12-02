@@ -254,6 +254,7 @@ fn blends_of(k: &Kernel, edges: &[NameId], centres: &[Point2; 3]) -> Vec<Blend> 
             chain: qymcad_kernel_port::ChainReach::Tangent,
             corner,
             section: qymcad_kernel_port::FilletSection::Circular,
+            turned: Vec::new(),
         })
     };
     for radius in [0.5, 1.0, 2.0, 3.0] {

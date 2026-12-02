@@ -17,13 +17,25 @@ pub struct SplitAsk {
     pub plane: Plane,
 }
 
-/// A pattern: copies of the source body placed by each placement and united by one fuse. The first placement is the
-/// source in its own place and keeps its names; every other copy is named as an instance of the node before the
-/// union, after which the copies could not be told apart.
+/// A pattern: copies of the source body placed by each placement and united by one fuse, or the copies alone set side
+/// by side. The first placement is the source in its own place and keeps its names; every other copy is named as an
+/// instance of the node before the union, after which the copies could not be told apart.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PatternAsk {
     /// The placements, the identity first, two or more in all.
     pub copies: Vec<Placement>,
+    /// Whether the copies are united with the source or stand apart from it and from one another.
+    pub joins: PatternJoins,
+}
+
+/// What a pattern of a body makes of its copies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PatternJoins {
+    /// The source and its copies united into one body.
+    United,
+    /// The copies alone, not united, each a solid of its own beside the others: the source is left as it is, and the
+    /// rebuild makes every solid a body.
+    Apart,
 }
 
 /// A pattern of features: what each feature did to its body - the material it added and the material it took away,

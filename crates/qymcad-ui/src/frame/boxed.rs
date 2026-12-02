@@ -219,9 +219,13 @@ fn main_box(
     // stood when the play began and keeps its side, as the released box of a joint held its place while it ran
     // (`place.held()`): following the anchor it slid over the view under the pointer
     let playing = main.view.derived.animates == qymcad_tool::Animates::EveryFrame;
+    // while a handle is dragged the box stands where it stood when the drag began, whatever the drag moves under it:
+    // the thing dragged moves every frame, and a box laid beside it each frame would hop from side to side and to the
+    // corner. Reported behaviour: the box of the gizmo of a body in a part flew about while its arrow was dragged.
+    let dragged = main.view.dragged.is_some();
     let corner = if let Some(moved) = stood.and_then(|stood| stood.moved) {
         moved
-    } else if let Some(still) = stood.filter(|_| playing) {
+    } else if let Some(still) = stood.filter(|_| playing || dragged) {
         still.at
     } else {
         let was = stood.filter(|stood| stood.by == stand.by).map(|stood| stood.side);

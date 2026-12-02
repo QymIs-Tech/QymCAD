@@ -26,7 +26,7 @@ bool takes_alone(const QymShape& body, const BlendJob& job) {
     if (found.edges.empty()) return false;
     BRepFilletAPI_MakeFillet mk(body.shape);
     propagate(mk, job, found);
-    if (add_fillet_edges(mk, job, found, faces_of_edges(body.shape)) == 0) return false;
+    if (add_fillet_edges(mk, body, job, found, faces_of_edges(body.shape)) == 0) return false;
     qym_lay_section(mk, job.section, job.rho);
     occ::handle<QymProgress> progress = new QymProgress(job.cx->stop);
     mk.Build(progress->Start());

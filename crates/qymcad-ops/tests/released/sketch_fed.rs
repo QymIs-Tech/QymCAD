@@ -62,6 +62,7 @@ fn a_ring_of_copies_about_a_datum_axis_holds_its_copies_and_keeps_its_axis_throu
     let made = bench.run(&datum(&bench, DatumShape::Axis(along_x)));
     let axis = made.iter().find_map(|id| if let AnyId::Axis(a) = id { Some(*a) } else { None }).expect("an axis");
     let spec = FeatureKind::CircularArray(CircularArrayFeature {
+        keeps: qymcad_doc::ArrayKeeps::United,
         features: Vec::new(),
         source: Bench::body_ref(plate),
         count: Value::literal(4.0),

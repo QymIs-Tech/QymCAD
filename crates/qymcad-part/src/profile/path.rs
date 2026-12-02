@@ -2,7 +2,7 @@
 //! of one contour gives it, a sketch of several asks which), or a chain of edges of a body clicked in the view. The one
 //! job owned here: what a path slot holds as a path, and the values a reopened node puts back into it.
 
-use qymcad_doc::{ContourRec, DocView, EdgePath, Id, ItemRef, SketchRec, SweepPath, TopoKind, TopoRef};
+use qymcad_doc::{AnyId, ContourRec, DocView, EdgePath, Id, ItemRef, SketchRec, SweepPath, TopoKind, TopoRef};
 use qymcad_select::{Picked, SubRef};
 use qymcad_tool::{SlotKey, SlotValue, ToolRead, ToolState};
 
@@ -24,6 +24,10 @@ pub(super) enum PathHeld {
 pub(super) fn path_held(slot: &SlotKey, state: &ToolState, read: &ToolRead<'_>) -> PathHeld {
     let values = state.values(slot);
     if let Some(contour) = values.iter().find_map(contour_value) {
+        return PathHeld::Path(SweepPath::Contour(contour));
+    }
+    // a curve of a sketch clicked in the view is the run of curves it lies in, open or closed: the path drawn
+    if let Some(contour) = values.iter().find_map(|value| curve_contour(read.doc, value)) {
         return PathHeld::Path(SweepPath::Contour(contour));
     }
     if let Some(sketch) = values.iter().find_map(SlotValue::sketch) {
@@ -49,6 +53,14 @@ pub(super) fn path_values(path: &SweepPath) -> Vec<SlotValue> {
             })
             .collect(),
     }
+}
+
+/// The contour of its sketch a curve clicked lies in: the run of curves end to end it bounds; `None` for any other
+/// value.
+fn curve_contour(doc: DocView<'_>, value: &SlotValue) -> Option<Id<ContourRec>> {
+    let SlotValue::Item(Picked { item: ItemRef::Record(AnyId::Entity(curve)), sub: _ }) = value else { return None };
+    let sketch = doc.sketch(doc.sketch_of(AnyId::Entity(*curve))?)?;
+    sketch.contours.iter().find(|contour| contour.boundary.contains(curve)).map(|contour| contour.id)
 }
 
 /// Every contour of a sketch, open or closed: a path is a run of curves end to end.

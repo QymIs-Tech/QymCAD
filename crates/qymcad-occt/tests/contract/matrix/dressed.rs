@@ -18,6 +18,27 @@ pub(super) fn a_fillet_of_one_edge_of_the_block() -> Row {
     }
 }
 
+/// The row "a fillet of two legs 2 on the top and 4 down the side": the section a quarter of an ellipse of half-axes the
+/// legs, the block losing what it leaves of their rectangle along the 10 of the edge.
+pub(super) fn a_fillet_of_two_legs_2_on_the_top_and_4_down_the_side() -> Row {
+    Row {
+        name: "a fillet of two legs 2 on the top and 4 down the side",
+        kind: OpKind::Fillet,
+        run: |k| {
+            with_block(k);
+            let edge = k.edge(BLOCK, Point3 { x: 10.0, y: 5.0, z: 10.0 });
+            let from = qymcad_kernel_port::ReferenceFace::Face { face: top(k) };
+            let radius = FilletRadius::TwoLegs { first: Length::mm(2.0), second: Length::mm(4.0), from };
+            let Work::Fillet(ask) = fillet(vec![edge], 1.0) else { unreachable!("a fillet") };
+            let work = Work::Fillet(FilletAsk { radius, ..ask });
+            k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::ChangesFaces))
+        },
+        body: OUT,
+        // walked and approximated, not laid exact as the arc of one radius between planes is: 3.4e-6 mm^3 off
+        expect: Expect::Volume { mm3: 1000.0 - 10.0 * 2.0 * 4.0 * (1.0 - PI / 4.0), within: 1e-4 },
+    }
+}
+
 /// The row "two fillets meeting across the top at their limiting size".
 pub(super) fn two_fillets_meeting_across_the_top_at_their_limiting_size() -> Row {
     Row {

@@ -10,10 +10,11 @@
 //! written in metres is taken at 1000, one in micrometres at 0.001.
 
 use qymcad_doc::{
-    ArrayDirection, ArrayRow, ArrayStep, Axis3, AxisRec, BodyBooleanFeature, BodyOp, CircularArrayFeature,
-    CompPatternRec, ComponentKind, ComponentRec, FeatureField, Id, ImportFeature, InstanceFeature, LinearArrayFeature,
-    MeshPieceFeature, MeshRecognisedFeature, MeshSolidFeature, MirrorFeature, MirrorKeeps, MirrorPartFeature, MoveBy,
-    MoveFeature, PieceFeature, PlaneRec, PointRec, Refusal, RowStep, SketchRec, XyzValues,
+    AnyId, ArrayDirection, ArrayRow, ArrayStep, Axis3, AxisRec, BodyBooleanFeature, BodyOp, CircularArrayFeature,
+    CompPatternRec, ComponentKind, ComponentRec, DocView, FeatureField, FeatureKind, Id, ImportFeature,
+    InstanceFeature, LinearArrayFeature, MeshPieceFeature, MeshRecognisedFeature, MeshSolidFeature, MirrorFeature,
+    MirrorKeeps, MirrorPartFeature, MoveBy, MoveFeature, PieceFeature, PlaneRec, PointRec, Refusal, RowStep, SketchRec,
+    ToolMet, XyzValues,
 };
 use qymcad_kernel_port::Intent;
 use qymcad_math::tol;
@@ -24,7 +25,7 @@ use super::FeatureBehaviour;
 use super::table::{
     Declared, LONGEST, MOST_ALONG, Number, Read, Span, Takes, angle, count, declared, factor, listed, offset,
 };
-use crate::Cost;
+use crate::{Cost, DerivedFacts};
 
 /// The instances along one direction of an array, the source counted.
 const ALONG: Span = Span { min: 1.0, max: MOST_ALONG };
@@ -107,7 +108,8 @@ impl FeatureBehaviour for MirrorFeature {
             return Some(Intent::ChangesFaces);
         }
         Some(match self.keeps {
-            MirrorKeeps::Image => Intent::Places,
+            // the image made a new body is placed, as the image alone is: its source stands on untouched
+            MirrorKeeps::Image | MirrorKeeps::Apart => Intent::Places,
             MirrorKeeps::Both => Intent::ChangesFaces,
         })
     }
@@ -233,6 +235,46 @@ impl FeatureBehaviour for BodyBooleanFeature {
             BodyOp::Intersect => Intent::KeepsVolumeInside,
         })
     }
+}
+
+/// What a boolean is written from: the document as it stands, the derived data that place its components, the part it
+/// builds, its kind as asked, and its kind before the change (none for a boolean made anew).
+pub(super) struct BooleanWrite<'a> {
+    pub(super) view: DocView<'a>,
+    pub(super) facts: &'a dyn DerivedFacts,
+    pub(super) part: Id<ComponentRec>,
+    pub(super) kind: FeatureKind,
+    pub(super) before: Option<&'a FeatureKind>,
+}
+
+/// THE TOOL OF A BOOLEAN HELD WHERE IT IS SEEN: a tool of another part, taken in context, is met from now on where
+/// that part is seen as the boolean is made, so moving that part later leaves the boolean in this part as it was made;
+/// a change that keeps the tool keeps where it was held. A tool of the part itself is met where it stands; any other
+/// kind is written as asked. Reported behaviour: a cut by a body of another part broke once that part was moved away.
+///
+/// # Errors
+///
+/// The tool is gone, or a part cannot be placed in the world.
+pub(super) fn held_where_seen(write: BooleanWrite<'_>) -> Result<FeatureKind, Refusal> {
+    let BooleanWrite { view, facts, part, kind, before } = write;
+    let FeatureKind::BodyBoolean(mut boolean) = kind else { return Ok(kind) };
+    let tool_part = view
+        .node(boolean.tool.node)
+        .map(|node| node.part)
+        .ok_or_else(|| Refusal::gone(AnyId::Node(boolean.tool.node)))?;
+    let kept = match before {
+        Some(FeatureKind::BodyBoolean(was)) if was.tool == boolean.tool && !was.met.is_in_part() => Some(was.met),
+        Some(_) | None => None,
+    };
+    boolean.met = if tool_part == part {
+        ToolMet::InPart
+    } else if let Some(met) = kept {
+        met
+    } else {
+        let carry = qymcad_doc::Carry { from: tool_part, into: part };
+        ToolMet::Held { carry: crate::seen::seen_carry(view, facts, carry)? }
+    };
+    Ok(FeatureKind::BodyBoolean(boolean))
 }
 
 impl FeatureBehaviour for MoveFeature {

@@ -369,6 +369,12 @@ enum class QymJoining : uint32_t {
     Intersect = 3,  ///< The common part kept.
 };
 
+/// `PatternJoins`.
+enum class QymPatternJoins : uint32_t {
+    United = 1,  ///< The source and its copies united.
+    Apart = 2,  ///< The copies alone, side by side.
+};
+
 /// `MirrorKeeps`.
 enum class QymMirrorKeeps : uint32_t {
     Image = 1,  ///< The image alone.

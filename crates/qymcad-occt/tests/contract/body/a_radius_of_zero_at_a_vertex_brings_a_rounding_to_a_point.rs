@@ -30,6 +30,7 @@ pub(crate) fn rounded(k: &mut Kernel, body: u64, at: Point3, radius: FilletRadiu
         chain: ChainReach::Asked,
         corner: FilletCorner::Ball,
         section: qymcad_kernel_port::FilletSection::Circular,
+        turned: Vec::new(),
     });
     let landed = k
         .apply(Ask::on(Lands { body: OUT, from: body }, work, Intent::ChangesFaces))
@@ -150,6 +151,7 @@ fn the_radii_at_the_vertices_of_every_edge_land_at_those_vertices() {
             chain: ChainReach::Asked,
             corner: FilletCorner::Ball,
             section: qymcad_kernel_port::FilletSection::Circular,
+            turned: Vec::new(),
         });
         let landed = match k.apply(Ask::on(Lands { body: landed_as, from: BODY }, work, Intent::ChangesFaces)) {
             Ok(landed) => landed,

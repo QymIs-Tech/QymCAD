@@ -585,28 +585,27 @@ std::unique_ptr<QymShape> island_labelled(BRepPrimAPI_MakeSweep& mk, const Islan
     });
 }
 
-/// Solids of regions apart joined into one compound: the labels a recipe gave each cross over, a Positional number of
-/// one island meaning nothing beside another is numbered afresh across the compound.
-std::unique_ptr<QymShape> islands_joined(std::vector<std::unique_ptr<QymShape>>& parts) {
+}  // namespace
+
+std::unique_ptr<QymShape> qym_side_by_side(std::vector<std::unique_ptr<QymShape>>& parts, QymLabelsKept kept) {
     if (parts.size() == 1) return std::move(parts.front());
     BRep_Builder bb;
     TopoDS_Compound comp;
     bb.MakeCompound(comp);
     for (const auto& p : parts) bb.Add(comp, p->shape);
+    const auto crosses = [kept](const QymLabel& label) {
+        return kept == QymLabelsKept::Every || qym_label_is_recipe(label);
+    };
     return qym_born(comp, [&](QymShape& made, QymCounters&) {
         for (const auto& p : parts) {
             for (QymLabels::Iterator it(p->faces); it.More(); it.Next())
-                if (qym_label_is_recipe(it.Value()) && !made.faces.IsBound(it.Key()))
-                    made.faces.Bind(it.Key(), it.Value());
+                if (crosses(it.Value()) && !made.faces.IsBound(it.Key())) made.faces.Bind(it.Key(), it.Value());
             for (QymLabels::Iterator it(p->edges); it.More(); it.Next())
-                if (qym_label_is_recipe(it.Value()) && !made.edges.IsBound(it.Key()))
-                    made.edges.Bind(it.Key(), it.Value());
+                if (crosses(it.Value()) && !made.edges.IsBound(it.Key())) made.edges.Bind(it.Key(), it.Value());
             made.absorbed.insert(made.absorbed.end(), p->absorbed.begin(), p->absorbed.end());
         }
     });
 }
-
-}  // namespace
 
 // --- the one reader of a profile wire --------------------------------------------------------------------------------
 
@@ -671,6 +670,6 @@ QymStatus qym_islands_swept(const QymContext& cx, const gp_Ax3& plane, const Qym
         }
         parts.push_back(std::move(part));
     }
-    out = islands_joined(parts);
+    out = qym_side_by_side(parts, QymLabelsKept::Recipe);
     return qym_ok();
 }

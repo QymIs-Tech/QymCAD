@@ -157,6 +157,7 @@ pub(crate) fn blends() -> Vec<Blend> {
                     chain: qymcad_kernel_port::ChainReach::Tangent,
                     corner: qymcad_kernel_port::FilletCorner::Ball,
                     section: qymcad_kernel_port::FilletSection::Circular,
+                    turned: Vec::new(),
                 })
             },
             same: SAME_VOLUME,
@@ -207,6 +208,7 @@ pub(crate) fn blends() -> Vec<Blend> {
                     chain: qymcad_kernel_port::ChainReach::Tangent,
                     corner: qymcad_kernel_port::FilletCorner::Ball,
                     section: qymcad_kernel_port::FilletSection::Circular,
+                    turned: Vec::new(),
                 })
             },
             same: CORNER_FILL,

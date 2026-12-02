@@ -102,6 +102,7 @@ pub(crate) fn fillet(edges: Vec<qymcad_kernel_port::NameId>, radius: f64) -> Wor
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: qymcad_kernel_port::FilletCorner::Ball,
         section: qymcad_kernel_port::FilletSection::Circular,
+        turned: Vec::new(),
     })
 }
 
@@ -142,6 +143,7 @@ pub(crate) fn rows() -> Vec<Row> {
         a_ruled_loft_between_two_squares_is_a_block(),
         a_sphere_primitive(),
         a_fillet_of_one_edge_of_the_block(),
+        a_fillet_of_two_legs_2_on_the_top_and_4_down_the_side(),
         two_fillets_meeting_across_the_top_at_their_limiting_size(),
         a_fillet_of_the_rim_of_a_cylinder_across_the_seam_of_its_side(),
         a_chamfer_of_one_edge_of_the_block(),

@@ -13,17 +13,14 @@ use super::{
 pub(in crate::ops) fn chamfer(ocx: &mut OpCx<'_>, ask: &ChamferAsk) -> Result<Made, Refused> {
     let source = ocx.source()?;
     let chosen = choose(ocx, source, &ask.edges)?;
-    let reference = |a: Asked, from: ReferenceFace| match from {
-        ReferenceFace::FirstSide => a.tag(1),
-        ReferenceFace::SecondSide => a.tag(2),
-        ReferenceFace::Face { face } => a.tag(3).name(face),
-        ReferenceFace::FirstByWalk => a.tag(4),
-        ReferenceFace::SecondByWalk => a.tag(5),
-    };
     let sized = |asked: Asked, size: ChamferSize| match size {
         ChamferSize::Equal { leg } => asked.tag(1).length(leg),
-        ChamferSize::TwoLegs { first, second, from } => reference(asked.tag(2).length(first).length(second), from),
-        ChamferSize::LegAndAngle { leg, angle, from } => reference(asked.tag(3).length(leg).angle(angle), from),
+        ChamferSize::TwoLegs { first, second, from } => {
+            super::reference_asked(asked.tag(2).length(first).length(second), from)
+        }
+        ChamferSize::LegAndAngle { leg, angle, from } => {
+            super::reference_asked(asked.tag(3).length(leg).angle(angle), from)
+        }
     };
     let asked = sized(chosen.asked(Asked::default().tag(2)), ask.size);
     // the sets, each its edges and its size
@@ -31,7 +28,7 @@ pub(in crate::ops) fn chamfer(ocx: &mut OpCx<'_>, ask: &ChamferAsk) -> Result<Ma
         sized(set.edges.iter().fold(a.count(set.edges.len()), |a, edge| a.name(*edge)), set.size)
     });
     // the edges turned, each by name: a bevel turned on one edge is another body
-    let asked = ask.turned.iter().fold(asked.count(ask.turned.len()), |a, edge| a.name(*edge));
+    let asked = super::turned_asked(asked, &ask.turned);
     let cx = ocx.cx;
     let asked = match ask.corner {
         ChamferCorner::Flat => asked,

@@ -9,7 +9,7 @@
 use std::collections::BTreeSet;
 
 use qymcad_doc::{
-    AnyId, AxisDef, AxisRec, Combine, ContourRec, DocView, Extent, FaceRef, FeatureField, Id, LoftFeature, LoftResult,
+    AnyId, AxisDef, AxisRec, Combine, ContourRec, Extent, FaceRef, FeatureField, Id, LoftFeature, LoftResult,
     OffsetBase, PlaneDef, PrimitiveFeature, PrimitiveShape, PrismFeature, Refusal, RevolveAxis, RevolveFeature,
     SketchPlane, SketchRec, SweepFeature, SweepPath, Value, XyzValues,
 };
@@ -101,7 +101,7 @@ impl FeatureBehaviour for RevolveFeature {
     }
 
     fn relation(&self, read: &Read<'_>) -> Option<Refusal> {
-        one_sketch(read, &self.profiles, &[]).or_else(|| match axis_against_plane(read, self) {
+        some_profile(read, &self.profiles, &self.faces).or_else(|| match axis_against_plane(read, self) {
             AxisAgainstPlane::Square => Some(read.refuse(Phrase::new(key!("revolve-axis-square-to-plane")))),
             AxisAgainstPlane::Across | AxisAgainstPlane::Unjudged => None,
         })
@@ -253,23 +253,6 @@ impl FeatureBehaviour for PrimitiveFeature {
 /// are taken when they lie in one plane, which the rebuild judges on their planes as laid.
 fn some_profile(read: &Read<'_>, profiles: &[Id<ContourRec>], faces: &[FaceRef]) -> Option<Refusal> {
     (profiles.is_empty() && faces.is_empty()).then(|| read.refuse(Phrase::new(key!("feature-no-profile"))))
-}
-
-/// The profile of a revolve: one region at least ([`some_profile`]), every region of one sketch - the axis it turns
-/// about is read in that sketch.
-fn one_sketch(read: &Read<'_>, profiles: &[Id<ContourRec>], faces: &[FaceRef]) -> Option<Refusal> {
-    if let Some(refusal) = some_profile(read, profiles, faces) {
-        return Some(refusal);
-    }
-    of_many_sketches(read.view, profiles).then(|| read.refuse(Phrase::new(key!("fill-many-sketches"))))
-}
-
-/// WHETHER `profiles` LIE IN MORE THAN ONE SKETCH: what a revolve refuses, its axis read in its one sketch. A contour
-/// gone counts for no sketch.
-pub(crate) fn of_many_sketches(view: DocView<'_>, profiles: &[Id<ContourRec>]) -> bool {
-    let sketches: BTreeSet<Id<SketchRec>> =
-        profiles.iter().filter_map(|c| view.sketch_of(AnyId::Contour(*c))).collect();
-    sketches.len() > 1
 }
 
 /// How the axis of a revolve stands to the plane of its sketch, as far as the document says.

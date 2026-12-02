@@ -7,9 +7,7 @@ use std::collections::BTreeMap;
 use qymcad_doc::ItemRef;
 use qymcad_math::{AxisLine, Length, Point3, Relative, tol};
 use qymcad_rebuild::Sheetness;
-use qymcad_scene::{
-    ConeReach, DrawnPiece, EdgeProbe, Pass, RayStart, Scene, SceneItem, SceneRay, Standing, SurfaceHit,
-};
+use qymcad_scene::{ConeReach, DrawnPiece, EdgeProbe, Pass, RayStart, Scene, SceneItem, SceneRay, SurfaceHit};
 use qymcad_view::{Camera, Facing, ScreenPoint};
 
 use crate::space::SpaceScene;
@@ -74,10 +72,7 @@ impl<'s> Probe<'s> {
     /// Whether the tool's scope takes what an item shows: in the context only what stands in it, anything shown
     /// otherwise.
     pub(crate) fn takes_item(&self, item: &SceneItem) -> bool {
-        match self.wants.scope {
-            PickScope::AnyVisible => true,
-            PickScope::InContext => item.standing() == Standing::Own,
-        }
+        self.wants.scope.takes(item.standing())
     }
 
     /// Whether the tool's scope takes a thing drawn in `pass`: in the context only what is drawn solid, since what

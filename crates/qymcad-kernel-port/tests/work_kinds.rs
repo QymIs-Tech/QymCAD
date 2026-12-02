@@ -74,6 +74,7 @@ fn a_fillet(edges: EdgeChoice) -> Work {
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: qymcad_kernel_port::FilletCorner::Ball,
         section: qymcad_kernel_port::FilletSection::Circular,
+        turned: Vec::new(),
     })
 }
 
@@ -148,7 +149,10 @@ fn samples() -> Vec<Sample> {
         reads(Work::RemoveFaces(FaceSet { faces: vec![a_name(7)] })),
         reads(Work::SplitFaces(SplitFacesAsk { plane: mid_plane() })),
         reads(Work::SplitBody(SplitAsk { plane: mid_plane() })),
-        reads(Work::Pattern(PatternAsk { copies: vec![Placement::IDENTITY, Placement::IDENTITY] })),
+        reads(Work::Pattern(PatternAsk {
+            joins: qymcad_kernel_port::PatternJoins::United,
+            copies: vec![Placement::IDENTITY, Placement::IDENTITY],
+        })),
         reads(Work::FeaturePattern(FeaturePatternAsk {
             features: vec![FeatureCopy { before: Some(tool), after: tool }],
             copies: vec![Placement::IDENTITY, Placement::IDENTITY],

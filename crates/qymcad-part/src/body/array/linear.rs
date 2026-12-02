@@ -26,7 +26,9 @@ use qymcad_tool::{
 use super::super::{
     ARRAY_LINEAR, BUDGET, Built, Fixture, body_of, body_slot, body_value, command_spec, id, refused, start_with_body,
 };
-use super::{OpNumber, and, is_one, is_zero, pattern_field, pieces, row_body};
+use super::{
+    OpNumber, and, apart_of, apart_switch, copies, is_one, is_zero, keeps_of, pattern_field, pieces, row_body,
+};
 use crate::body::copied::{Copied, CopiedSlots, body_of_features, copied, feature_hit, feature_rows, features_slot};
 use crate::common::BLOCK;
 use crate::common::{
@@ -87,11 +89,15 @@ struct Direction {
 /// The pitch of a fresh take: 25 mm, the old command's default.
 const PITCH: f64 = 25.0;
 
+/// The volume of the 40 x 30 x 10 block of the contract, mm^3.
+const BLOCK_VOLUME: f64 = 12000.0;
+
 /// The keys of the linear pattern's spec.
 #[derive(Clone, Debug)]
 struct LinearKeys {
     body: SlotKey,
     features: SlotKey,
+    apart: SwitchKey,
     second: SwitchKey,
     third: SwitchKey,
     choices: AxisChoices,
@@ -173,6 +179,7 @@ impl LinearKeys {
         Ok(LinearKeys {
             body: SlotKey::new("body")?,
             features: SlotKey::new("features")?,
+            apart: SwitchKey::new("apart")?,
             second,
             third,
             choices: AxisChoices::new()?,
@@ -224,6 +231,7 @@ impl LinearTool {
             ProductKind::Operation(OpKind::Feature(FeatureCode::LinearArray)),
         );
         spec.switches = vec![
+            apart_switch(keys.apart.clone()),
             SwitchSpec {
                 look: qymcad_tool::SwitchLook::Tick,
                 key: keys.second.clone(),
@@ -416,7 +424,8 @@ impl Tool for LinearTool {
         let first = rows.next().unwrap_or_else(unused);
         let second = rows.next().unwrap_or_else(unused);
         let third = rows.next().unwrap_or_else(unused);
-        let kind = FeatureKind::LinearArray(LinearArrayFeature { features, source, first, second, third });
+        let keeps = keeps_of(inputs.lit(&self.keys.apart));
+        let kind = FeatureKind::LinearArray(LinearArrayFeature { features, source, keeps, first, second, third });
         crate::common::node_draft(inputs, read, kind)
     }
 
@@ -438,6 +447,7 @@ impl Tool for LinearTool {
         };
         state.slots.insert(self.keys.body.clone(), SlotFill::of(vec![body_value(array.source)]));
         state.slots.insert(self.keys.features.clone(), SlotFill::of(feature_rows(&array.features)));
+        state.switches.insert(self.keys.apart.clone(), apart_of(array.keeps));
         let rows = [&array.first, &array.second, &array.third];
         for (direction, row) in self.keys.directions.iter().zip(rows) {
             let choice = match &row.step {
@@ -468,61 +478,68 @@ impl Tool for LinearTool {
     }
 }
 
-/// The contract of the linear pattern on the 40 x 30 x 10 block. Three copies along X at the pitch of 25, nearer than
-/// the block is long, overlap into one block 90 long; along Y into one 80 wide; along Z, 25 apart over a height of 10,
-/// they stand apart. A second direction of two copies along Y at 25 widens the row to 55; a third of two along Z sets
-/// two such layers apart; it is shown only with the second on. Along an edge with no edge clicked
-/// the tool waits for one. Four copies typed on the pattern reopened make the row 115 long, and a sketch laid on the first
-/// block after it follows them. A first dimension of 50
-/// makes the row 100 long.
+/// The contract of the linear pattern on the 40 x 30 x 10 block. By default every copy is a body of its own: three
+/// copies along any axis are three bodies of 12000 however near they stand; a second direction of two makes six, a
+/// third of two twelve; the third is shown only with the second on. With "As new bodies" off the copies unite: three
+/// along X at the pitch of 25, nearer than the block is long, overlap into one block 90 long; along Y into one 80 wide;
+/// along Z, 25 apart over a height of 10, they stand apart as three pieces of one body. Along an edge with no edge
+/// clicked the tool waits for one. Four copies typed on the pattern reopened make four bodies, and a sketch laid on the
+/// first block after it follows them. A first dimension of 50 makes each body 15000.
 fn linear_contract(tool: &LinearTool) -> Result<ToolContract, PartFault> {
-    let row = row_body(27000.0, Point3 { x: 90.0, y: 30.0, z: 10.0 });
-    let grid = row_body(49500.0, Point3 { x: 90.0, y: 55.0, z: 10.0 });
+    let row = copies(3, BLOCK_VOLUME);
+    let grid = copies(6, BLOCK_VOLUME);
+    let layers = copies(12, BLOCK_VOLUME);
     let keys = &tool.keys;
     let case = |field: &FieldKey, outcome: Outcome| FieldCase { field: field.clone(), typical: PITCH, outcome };
     let mut typical = Vec::new();
-    let outcomes = [
-        [row.clone(), row_body(32000.0, Point3 { x: 40.0, y: 80.0, z: 10.0 }), pieces(3, 36000.0)],
-        [row_body(34500.0, Point3 { x: 115.0, y: 30.0, z: 10.0 }), grid.clone(), pieces(2, 54000.0)],
-        [
-            row_body(63250.0, Point3 { x: 115.0, y: 55.0, z: 10.0 }),
-            row_body(72000.0, Point3 { x: 90.0, y: 80.0, z: 10.0 }),
-            pieces(2, 99000.0),
-        ],
-    ];
-    let counts = [row.clone(), grid.clone(), pieces(2, 99000.0)];
+    let counts = [row.clone(), grid.clone(), layers];
     let mut modes = Vec::new();
-    for ((direction, steps), count) in keys.directions.iter().zip(outcomes).zip(counts) {
-        typical.push(FieldCase { field: direction.count.clone(), typical: direction.count_default, outcome: count });
-        for (axis, outcome) in Axis3::ALL.into_iter().zip(steps) {
-            typical.push(case(direction.steps.of(axis), outcome));
+    let mut united = Vec::new();
+    for (direction, count) in keys.directions.iter().zip(counts) {
+        typical.push(FieldCase {
+            field: direction.count.clone(),
+            typical: direction.count_default,
+            outcome: count.clone(),
+        });
+        for axis in Axis3::ALL {
+            typical.push(case(direction.steps.of(axis), count.clone()));
         }
         if direction.which == ArrayDirection::First {
             modes.push(ModeCase {
                 mode: ModeIs { group: direction.axis.clone(), choice: keys.choices.edge.clone() },
                 outcome: ModeOutcome::Refuses(RefusalKind::Said(builtin(key!("part-array-pick-edge")))),
             });
-            // the three copies at the pitch of 25 along Y overlap into one block 80 wide; along Z, 25 apart over a
-            // height of 10, they stand apart as three pieces
-            modes.push(ModeCase {
-                mode: ModeIs { group: direction.axis.clone(), choice: keys.choices.along.y.clone() },
-                outcome: ModeOutcome::Builds(row_body(32000.0, Point3 { x: 40.0, y: 80.0, z: 10.0 })),
-            });
-            modes.push(ModeCase {
-                mode: ModeIs { group: direction.axis.clone(), choice: keys.choices.along.z.clone() },
-                outcome: ModeOutcome::Builds(pieces(3, 36000.0)),
-            });
+            // apart, the three copies along Y or Z are three bodies wherever they stand
+            for choice in [&keys.choices.along.y, &keys.choices.along.z] {
+                modes.push(ModeCase {
+                    mode: ModeIs { group: direction.axis.clone(), choice: choice.clone() },
+                    outcome: ModeOutcome::Builds(row.clone()),
+                });
+            }
+            // united, the three copies at the pitch of 25 overlap into one block 90 long along X and 80 wide along Y;
+            // along Z, 25 apart over a height of 10, they stand apart as three pieces of one body
+            let along = |choice: &ChoiceKey, outcome: Outcome| SwitchCase {
+                mode: Some(ModeIs { group: direction.axis.clone(), choice: choice.clone() }),
+                switch: SwitchIs { key: keys.apart.clone(), is: Lit::Off },
+                outcome: ModeOutcome::Builds(outcome),
+            };
+            united.push(along(&keys.choices.along.x, row_body(27000.0, Point3 { x: 90.0, y: 30.0, z: 10.0 })));
+            united.push(along(&keys.choices.along.y, row_body(32000.0, Point3 { x: 40.0, y: 80.0, z: 10.0 })));
+            united.push(along(&keys.choices.along.z, pieces(3, 36000.0)));
         }
     }
     let first_count = keys.directions.first().map(|direction| direction.count.clone());
     let reopened: Vec<FieldCase> = first_count
-        .map(|field| FieldCase {
-            field,
-            typical: 4.0,
-            outcome: row_body(34500.0, Point3 { x: 115.0, y: 30.0, z: 10.0 }),
-        })
+        .map(|field| FieldCase { field, typical: 4.0, outcome: copies(4, BLOCK_VOLUME) })
         .into_iter()
         .collect();
+    let mut switches = vec![SwitchCase {
+        mode: None,
+        switch: SwitchIs { key: keys.second.clone(), is: Lit::On },
+        outcome: ModeOutcome::Builds(grid),
+    }];
+    // the third direction is shown only with the second on, so a person never ticks it alone: no case of its own
+    switches.extend(united);
     Ok(ToolContract {
         taken: qymcad_tool::TakenBy::Command,
         fixtures: Vec::new(),
@@ -530,15 +547,7 @@ fn linear_contract(tool: &LinearTool) -> Result<ToolContract, PartFault> {
         sequences: Vec::new(),
         dependency: Some(follows_unchanged(sketch_on(BLOCK.top())?, &reopened, &row)),
         reopened,
-        switches: vec![
-            SwitchCase {
-                mode: None,
-                switch: SwitchIs { key: keys.second.clone(), is: Lit::On },
-                outcome: ModeOutcome::Builds(grid),
-            },
-            // the third direction is shown only with the second on, so a person never ticks it alone: no case of
-            // its own
-        ],
+        switches,
         tool: tool.spec.id.clone(),
         fixture: Fixture::Block.of()?,
         picks: vec![Aim::Face(BLOCK.top())],
@@ -552,10 +561,7 @@ fn linear_contract(tool: &LinearTool) -> Result<ToolContract, PartFault> {
         undo: Some(builtin(key!("f-operation"))),
         undo_steps: 1,
         kernel_refusal: None,
-        upstream: Some(Upstream {
-            change: UpstreamChange::SketchDimension { to: 50.0 },
-            outcome: row_body(30000.0, Point3 { x: 100.0, y: 30.0, z: 10.0 }),
-        }),
+        upstream: Some(Upstream { change: UpstreamChange::SketchDimension { to: 50.0 }, outcome: copies(3, 15000.0) }),
         contexts: Vec::new(),
         curves: Vec::new(),
         budget: BUDGET,

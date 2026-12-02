@@ -190,8 +190,8 @@ inline QymShapeAncestors faces_of_edges(const TopoDS_Shape& body) {
 
 /// The edges of `found` added to the rounding `mk` at the radius of `job`, those that can carry one, a law over a whole
 /// edge read on the piece a span cut; how many were added. Defined in `blend.cpp`.
-size_t add_fillet_edges(BRepFilletAPI_MakeFillet& mk, const BlendJob& job, const BlendEdges& found,
-                        const QymShapeAncestors& e2f);
+size_t add_fillet_edges(BRepFilletAPI_MakeFillet& mk, const QymShape& body, const BlendJob& job,
+                        const BlendEdges& found, const QymShapeAncestors& e2f);
 
 /// THE BLEND OF `job` ON `handed`, ITS WAY OF RUNNING OFF A FACE SET (not `Auto`): built and checked, or refused, what
 /// the kernel told of each edge asked written to `faults`. Defined in `blend.cpp`.
@@ -207,8 +207,24 @@ QymStatus blend(const QymContext& cx, const QymShape& handed, BlendJob& job, Qym
 /// The reference face of a chamfer of `size`, or none for one leg on both faces (blend.cpp).
 const QymReferenceFace* reference_of(const QymChamferSize& size);
 
+/// THE FACE THE LEGS OF THE EDGE ASKED BY `name` ARE MEASURED FROM in `job`: the reference face of its chamfer, or of a
+/// fillet of two legs; none for a blend of one size on both faces.
+inline const QymReferenceFace* legs_from(const BlendJob& job, QymName name) {
+    if (job.chamfer != nullptr) return reference_of(chamfer_of(job, name));
+    if (job.radius != nullptr && job.radius->tag == QymFilletRadiusTag::TwoLegs) return &job.radius->two_legs.from;
+    return nullptr;
+}
+
 /// The faces of `body` the name `name` gives (blend.cpp).
 std::vector<TopoDS_Face> faces_named(const QymShape& body, QymName name);
+
+/// THE FACE THE FIRST LEG OF THE EDGE `one` LIES ON, its legs measured `from` in `job`: of its pair the face the side
+/// asked names (`qym_reference_pair`), the face of the two whose label the body as handed gave the reference where one
+/// and only one has it, the face named where it is one of the two, the other face for an edge turned. The one choice
+/// a chamfer of two distances or of a leg and an angle and a fillet of two legs lay their first leg by
+/// (blend_chamfer.cpp).
+TopoDS_Face first_leg_face(const QymShape& body, const BlendJob& job, const QymReferenceFace& from,
+                           const AskedEdge& one, const QymShapeList& faces);
 
 /// Whether two sizes of a chamfer are one (blend_chamfer.cpp).
 bool same_size(const QymChamferSize& a, const QymChamferSize& b);

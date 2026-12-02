@@ -230,6 +230,7 @@ fn a_shell_and_two_arrays_each_use_up_the_body_before_them_and_the_block_rebuild
     let step = |x: f64| XyzValues { x: Value::literal(x), y: Value::literal(0.0), z: Value::literal(0.0) };
     let one = || qymcad_doc::ArrayRow { count: Value::literal(1.0), step: qymcad_doc::RowStep::Vector(step(0.0)) };
     let row = FeatureKind::LinearArray(LinearArrayFeature {
+        keeps: qymcad_doc::ArrayKeeps::United,
         features: Vec::new(),
         source: Bench::body_ref(shell_node),
         first: qymcad_doc::ArrayRow { count: Value::literal(3.0), step: qymcad_doc::RowStep::Vector(step(25.0)) },
@@ -243,6 +244,7 @@ fn a_shell_and_two_arrays_each_use_up_the_body_before_them_and_the_block_rebuild
     );
     let row_node = bench.derived().nodes().keys().copied().max().expect("the row");
     let ring = FeatureKind::CircularArray(CircularArrayFeature {
+        keeps: qymcad_doc::ArrayKeeps::United,
         features: Vec::new(),
         source: Bench::body_ref(row_node),
         count: Value::literal(6.0),

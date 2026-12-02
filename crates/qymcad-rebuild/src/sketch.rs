@@ -136,8 +136,17 @@ pub(crate) fn foreign_seat(view: DocView<'_>, node: &Node, placements: &dyn Plac
     if from == node.part {
         return None;
     }
-    let world = |component: Id<ComponentRec>| qymcad_doc::component_world(&view, component, placements).ok();
-    let carry = world(from).and_then(|there| world(node.part).map(|here| there.then(here.inverse())));
+    // a boolean whose tool of another part is held where that part stood when it was made is met there, however the
+    // part has been moved since: one place decides the carry, the recipe and the translation read it alike
+    let held = if let FeatureKind::BodyBoolean(boolean) = &node.kind
+        && let qymcad_doc::ToolMet::Held { carry } = boolean.met
+    {
+        Some(carry)
+    } else {
+        None
+    };
+    let carry = held
+        .or_else(|| qymcad_doc::component_carry(&view, qymcad_doc::Carry { from, into: node.part }, placements).ok());
     Some(ForeignSeat { from, into: node.part, carry })
 }
 

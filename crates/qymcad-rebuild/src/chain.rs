@@ -96,6 +96,38 @@ fn combine_target(combine: Combine) -> Option<Target> {
     }
 }
 
+/// How the copies of a mirror or a pattern of a body stand.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CopiesStand {
+    /// Each a new body beside the body copied.
+    Apart,
+    /// United with the body copied, or the image in its place.
+    Joined,
+}
+
+/// WHAT A MIRROR OR A PATTERN OF A BODY CONSUMES: `source`, the body it copies, unless its copies of the whole body stand apart
+/// as new bodies beside it - an image made a new body, copies made new bodies - which leave that body standing. Copies
+/// of features are laid on the body and consume it whatever the record says.
+fn copied_consumes(source: BodyRef, stand: CopiesStand, features: &[Id<Node>]) -> Vec<BodyRef> {
+    if stand == CopiesStand::Apart && features.is_empty() { Vec::new() } else { vec![source] }
+}
+
+/// How the image of a mirror stands, as its record keeps it.
+fn mirror_stand(keeps: qymcad_doc::MirrorKeeps) -> CopiesStand {
+    match keeps {
+        qymcad_doc::MirrorKeeps::Apart => CopiesStand::Apart,
+        qymcad_doc::MirrorKeeps::Image | qymcad_doc::MirrorKeeps::Both => CopiesStand::Joined,
+    }
+}
+
+/// How the copies of a pattern stand, as its record keeps them.
+fn array_stand(keeps: qymcad_doc::ArrayKeeps) -> CopiesStand {
+    match keeps {
+        qymcad_doc::ArrayKeeps::Apart => CopiesStand::Apart,
+        qymcad_doc::ArrayKeeps::United => CopiesStand::Joined,
+    }
+}
+
 /// What `kind` does with bodies: THE consumed rule. A modifier consumes the body it changes; a boolean of two bodies,
 /// a replacement and a stitch consume every input; a copy of faces, an offset surface, a patch and a thickened plate
 /// left alone read their source and leave it; a thickening welded into a body consumes that body.
@@ -162,9 +194,9 @@ fn kind_bodies(view: DocView<'_>, kind: &FeatureKind) -> KindBodies {
         FeatureKind::RemoveFace(f) => body(None, vec![f.source]),
         FeatureKind::SplitFace(f) => body(None, vec![f.source]),
         FeatureKind::SplitBody(f) => body(None, vec![f.source]),
-        FeatureKind::Mirror(f) => body(None, vec![f.source]),
-        FeatureKind::LinearArray(f) => body(None, vec![f.source]),
-        FeatureKind::CircularArray(f) => body(None, vec![f.source]),
+        FeatureKind::Mirror(f) => body(None, copied_consumes(f.source, mirror_stand(f.keeps), &f.features)),
+        FeatureKind::LinearArray(f) => body(None, copied_consumes(f.source, array_stand(f.keeps), &f.features)),
+        FeatureKind::CircularArray(f) => body(None, copied_consumes(f.source, array_stand(f.keeps), &f.features)),
         // a copy moved leaves the body it reads where it was: it takes it in no more than a copy of faces does
         FeatureKind::Move(f) => match f.keeps {
             MoveKeeps::Moved => body(None, vec![f.source]),

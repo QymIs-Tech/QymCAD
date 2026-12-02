@@ -236,13 +236,16 @@ struct QymBooleanAsk {
 QYM_LAYOUT(QymBooleanAsk, 24, 8);
 QYM_AT(QymBooleanAsk, joining, 16);
 
-/// `qym_build_pattern`: `source` (Source); the identity first, two or more placements.
+/// `qym_build_pattern`: `source` (Source); the identity first, two or more placements; the copies united with the
+/// source or alone side by side.
 struct QymPatternAsk {
     const QymShape* source;
     QymSlice<QymPlacement> copies;
+    QymPatternJoins joins;
 };
-QYM_LAYOUT(QymPatternAsk, 24, 8);
+QYM_LAYOUT(QymPatternAsk, 32, 8);
 QYM_AT(QymPatternAsk, copies, 8);
+QYM_AT(QymPatternAsk, joins, 24);
 
 /// `qym_build_mirror`: `source` (Source).
 struct QymMirrorAsk {
@@ -360,6 +363,34 @@ struct QymEdgeRadii {
 QYM_LAYOUT(QymEdgeRadii, 24, 8);
 QYM_AT(QymEdgeRadii, at, 8);
 
+struct QymPickedFace {
+    QymName face;
+};
+enum class QymReferenceFaceTag : uint32_t {
+    FirstSide = 1,
+    SecondSide = 2,
+    Face = 3,
+    FirstByWalk = 4,
+    SecondByWalk = 5,
+};
+/// The face of an edge an asymmetric chamfer or fillet measures its first leg on.
+struct QymReferenceFace {
+    QymReferenceFaceTag tag;
+    union {
+        QymPickedFace face;
+    };
+};
+QYM_LAYOUT(QymReferenceFace, 16, 8);
+
+/// A leg on each face: `first` on the reference face (a chamfer of two distances, a fillet of two legs).
+struct QymTwoLegs {
+    double first;
+    double second;
+    QymReferenceFace from;
+};
+QYM_LAYOUT(QymTwoLegs, 32, 8);
+QYM_AT(QymTwoLegs, from, 16);
+
 struct QymConstantRadius {
     double radius;
 };
@@ -370,7 +401,7 @@ struct QymRunOut {
     double radius;
     double over;
 };
-enum class QymFilletRadiusTag : uint32_t { Constant = 1, Varied = 2, Chord = 3, RunOut = 4, PerEdge = 5 };
+enum class QymFilletRadiusTag : uint32_t { Constant = 1, Varied = 2, Chord = 3, RunOut = 4, PerEdge = 5, TwoLegs = 6 };
 /// The radius of a fillet.
 struct QymFilletRadius {
     QymFilletRadiusTag tag;
@@ -380,6 +411,7 @@ struct QymFilletRadius {
         QymChordWidth chord;
         QymRunOut run_out;
         QymEdgeRadii per_edge;
+        QymTwoLegs two_legs;
     };
 };
 QYM_LAYOUT(QymFilletRadius, 64, 8);
@@ -398,8 +430,10 @@ struct QymFilletAsk {
     double part_start;  ///< where the span of each edge starts, a share of its length; read only for `Span`
     double part_end;  ///< where it ends, a share of its length from its start, after `part_start`; read only for `Span`
     QymSlice<QymEdgeSpanRow> own_spans;  ///< the edges given a span of their own; read only for `Span`
+    /// the edges whose first leg lies on the other face of their pair; read only for `TwoLegs`
+    QymSlice<QymName> turned;
 };
-QYM_LAYOUT(QymFilletAsk, 152, 8);
+QYM_LAYOUT(QymFilletAsk, 168, 8);
 QYM_AT(QymFilletAsk, edges, 8);
 QYM_AT(QymFilletAsk, radius, 24);
 QYM_AT(QymFilletAsk, chain, 88);
@@ -411,34 +445,7 @@ QYM_AT(QymFilletAsk, partial, 116);
 QYM_AT(QymFilletAsk, part_start, 120);
 QYM_AT(QymFilletAsk, part_end, 128);
 QYM_AT(QymFilletAsk, own_spans, 136);
-
-struct QymPickedFace {
-    QymName face;
-};
-enum class QymReferenceFaceTag : uint32_t {
-    FirstSide = 1,
-    SecondSide = 2,
-    Face = 3,
-    FirstByWalk = 4,
-    SecondByWalk = 5,
-};
-/// The face of an edge an asymmetric chamfer measures from.
-struct QymReferenceFace {
-    QymReferenceFaceTag tag;
-    union {
-        QymPickedFace face;
-    };
-};
-QYM_LAYOUT(QymReferenceFace, 16, 8);
-
-/// A leg on each face: `first` on the reference face.
-struct QymTwoLegs {
-    double first;
-    double second;
-    QymReferenceFace from;
-};
-QYM_LAYOUT(QymTwoLegs, 32, 8);
-QYM_AT(QymTwoLegs, from, 16);
+QYM_AT(QymFilletAsk, turned, 152);
 
 /// A leg on the reference face and the angle of the bevel from it.
 struct QymLegAndAngle {

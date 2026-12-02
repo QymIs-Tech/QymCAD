@@ -36,6 +36,7 @@ fn a_rounding_the_kernel_does_not_build_says_where_it_stopped() {
             chain: ChainReach::Tangent,
             corner: qymcad_kernel_port::FilletCorner::Ball,
             section: qymcad_kernel_port::FilletSection::Circular,
+            turned: Vec::new(),
         });
         match k.apply(Ask::on(Lands { body: OUT, from: ASKED }, work, Intent::ChangesFaces)) {
             Err(refused) => {
@@ -117,6 +118,7 @@ fn a_rounding_of_the_tee_alone_lands_sound_or_is_refused_as_not_built_and_never_
         chain: ChainReach::Asked,
         corner: qymcad_kernel_port::FilletCorner::Ball,
         section: qymcad_kernel_port::FilletSection::Circular,
+        turned: Vec::new(),
     });
     let got = k.apply(Ask::on(Lands { body: OUT, from: ASKED }, work, Intent::ChangesFaces));
     let sound = got.is_ok()

@@ -674,7 +674,7 @@ pub(crate) fn turns(count: u32, total: f64) -> Vec<Placement> {
 
 /// A pattern of the body at `copies` (the first the body itself).
 pub(crate) fn pattern(copies: Vec<Placement>) -> Step {
-    Step::plain(Work::Pattern(PatternAsk { copies }), Intent::Places)
+    Step::plain(Work::Pattern(PatternAsk { joins: qymcad_kernel_port::PatternJoins::United, copies }), Intent::Places)
 }
 
 /// The body mirrored in `plane`, kept beside its image.

@@ -257,7 +257,18 @@ fn an_extrusion_up_to_a_sphere_stops_on_it_as_a_new_body_added_or_cut() {
             }
         };
         let at = format!("{:?} {:?}", row.combine, row.crossing);
-        match (k.apply(ask), row.expected) {
+        let built = k.apply(ask);
+        // added onto the ball, the boss and the ball are one solid: the face it stops on is the ball's own
+        let one = |k: &Kernel| {
+            matches!(
+                k.ask(&qymcad_kernel_port::Question::SolidCount { body: BodyKey::from_bits(OUT) }),
+                qymcad_kernel_port::Answer::SolidCount(1)
+            )
+        };
+        if built.is_ok() && row.combine == Combine::Add && !one(&k) {
+            faults.push(format!("{at}: the boss lands apart from the ball, not one solid"));
+        }
+        match (built, row.expected) {
             (Ok(_), Some(expected)) if near(k.volume(OUT), Within { expected, tolerance: 1e-3 }) => {}
             (Ok(_), Some(expected)) => faults.push(format!("{at}: {:.3} mm^3, wanted {expected}", k.volume(OUT))),
             (Ok(_), None) => faults.push(format!("{at}: built {:.3} mm^3, wanted a refusal", k.volume(OUT))),

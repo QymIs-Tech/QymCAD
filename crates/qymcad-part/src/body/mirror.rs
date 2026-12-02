@@ -9,8 +9,8 @@ use qymcad_doc::{FeatureCode, FeatureKind, MirrorFeature, MirrorKeeps, Refusal};
 use qymcad_math::{Box3, Point3};
 use qymcad_phrase::key;
 use qymcad_tool::{
-    After, Aim, Back, BoxKeyboard, Derived, Draft, Follow, HitAnswer, Lit, Made, ModeOutcome, OpKind, Pick,
-    PressAnswer, PressKey, ProductKind, ReopenTarget, Reopens, Shown, SlotFill, SlotKey, SwitchCase, SwitchIs,
+    After, Aim, Back, BodiesOutcome, BoxKeyboard, Derived, Draft, Follow, HitAnswer, Lit, Made, ModeOutcome, OpKind,
+    Pick, PressAnswer, PressKey, ProductKind, ReopenTarget, Reopens, Shown, SlotFill, SlotKey, SwitchCase, SwitchIs,
     SwitchKey, SwitchSpec, TakesBefore, Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, Upstream,
     UpstreamChange, Wanted, usual,
 };
@@ -34,6 +34,8 @@ struct Keys {
     plane: SlotKey,
     /// Whether the image is united with the body.
     keep: SwitchKey,
+    /// Whether the image is a new body beside the original, the original standing on.
+    apart: SwitchKey,
 }
 
 impl Keys {
@@ -56,20 +58,32 @@ impl MirrorTool {
             features: SlotKey::new("features")?,
             plane: SlotKey::new("plane")?,
             keep: SwitchKey::new("keep")?,
+            apart: SwitchKey::new("apart")?,
         };
         let mut spec = command_spec(
             id(MIRROR)?,
             crate::commands::head_of(MIRROR)?,
             ProductKind::Operation(OpKind::Feature(FeatureCode::Mirror)),
         );
-        spec.switches = vec![SwitchSpec {
-            look: qymcad_tool::SwitchLook::Tick,
-            key: keys.keep.clone(),
-            word: builtin(key!("cmd-with-original")),
-            default: Lit::On,
-            shown: Shown::Always,
-            hint: None,
-        }];
+        spec.switches = vec![
+            SwitchSpec {
+                look: qymcad_tool::SwitchLook::Tick,
+                key: keys.keep.clone(),
+                word: builtin(key!("cmd-with-original")),
+                default: Lit::On,
+                shown: Shown::Always,
+                hint: None,
+            },
+            SwitchSpec {
+                look: qymcad_tool::SwitchLook::Tick,
+                key: keys.apart.clone(),
+                word: builtin(key!("cmd-as-new-body")),
+                // the image a body of its own beside the original, as a pro-CAD mirrors a body into a new one
+                default: Lit::On,
+                shown: Shown::When(qymcad_tool::Condition::Switch(SwitchIs { key: keys.keep.clone(), is: Lit::On })),
+                hint: None,
+            },
+        ];
         spec.slots = vec![
             body_slot(keys.body.clone(), key!("part-pick-body")),
             features_slot(keys.features.clone()),
@@ -135,8 +149,11 @@ impl Tool for MirrorTool {
             return Draft::Waiting(Wanted::Slot(self.keys.plane.clone()));
         };
         let keeps = match inputs.lit(&self.keys.keep) {
-            Lit::On => MirrorKeeps::Both,
             Lit::Off => MirrorKeeps::Image,
+            Lit::On => match inputs.lit(&self.keys.apart) {
+                Lit::On => MirrorKeeps::Apart,
+                Lit::Off => MirrorKeeps::Both,
+            },
         };
         let kind = FeatureKind::Mirror(MirrorFeature { source, features, plane, keeps });
         crate::common::node_draft(inputs, read, kind)
@@ -162,10 +179,12 @@ impl Tool for MirrorTool {
                 state.slots.insert(self.keys.plane.clone(), SlotFill::of(vec![plane]));
             }
             let keep = match mirror.keeps {
-                MirrorKeeps::Both => Lit::On,
+                MirrorKeeps::Both | MirrorKeeps::Apart => Lit::On,
                 MirrorKeeps::Image => Lit::Off,
             };
+            let apart = if mirror.keeps == MirrorKeeps::Apart { Lit::On } else { Lit::Off };
             state.switches.insert(self.keys.keep.clone(), keep);
+            state.switches.insert(self.keys.apart.clone(), apart);
         }
         Ok(state)
     }
@@ -174,7 +193,10 @@ impl Tool for MirrorTool {
 /// The contract: the block reflected in its own right face. The image stands against the face and is united with the
 /// body along it, so a block doubled is one block twice as long; a first dimension of 50 makes it 100 long. With the
 /// original switched off the image alone is left.
-fn contract(spec: &ToolSpec, keep: &SwitchKey) -> Result<ToolContract, PartFault> {
+fn contract(spec: &ToolSpec, keys: &Keys) -> Result<ToolContract, PartFault> {
+    // by default the image is a new body beside the block: two bodies of 12000
+    let apart = |each: f64| qymcad_tool::Outcome::Bodies(BodiesOutcome { count: 2, volume: 2.0 * each, largest: each });
+    // united with the block, "As a new body" switched off: one body twice as long
     let doubled = block(24000.0, from_origin(Point3 { x: 80.0, y: 30.0, z: 10.0 }));
     // with the original switched off, the image alone stands beyond the face: the block once, 40 to 80 along X
     let image =
@@ -185,11 +207,18 @@ fn contract(spec: &ToolSpec, keep: &SwitchKey) -> Result<ToolContract, PartFault
         items: Vec::new(),
         sequences: Vec::new(),
         reopened: Vec::new(),
-        switches: vec![SwitchCase {
-            mode: None,
-            switch: SwitchIs { key: keep.clone(), is: Lit::Off },
-            outcome: ModeOutcome::Builds(image),
-        }],
+        switches: vec![
+            SwitchCase {
+                mode: None,
+                switch: SwitchIs { key: keys.keep.clone(), is: Lit::Off },
+                outcome: ModeOutcome::Builds(image),
+            },
+            SwitchCase {
+                mode: None,
+                switch: SwitchIs { key: keys.apart.clone(), is: Lit::Off },
+                outcome: ModeOutcome::Builds(doubled),
+            },
+        ],
         tool: spec.id.clone(),
         fixture: Fixture::Block.of()?,
         picks: vec![Aim::Face(BLOCK.top()), Aim::Face(Point3 { x: 40.0, y: 15.0, z: 5.0 })],
@@ -197,16 +226,13 @@ fn contract(spec: &ToolSpec, keep: &SwitchKey) -> Result<ToolContract, PartFault
         typical: Vec::new(),
         words: Vec::new(),
         modes: Vec::new(),
-        result: doubled.clone(),
+        result: apart(12000.0),
         node: Some(FeatureCode::Mirror),
         undo: Some(builtin(key!("f-mirror"))),
         undo_steps: 1,
         kernel_refusal: None,
-        upstream: Some(Upstream {
-            change: UpstreamChange::SketchDimension { to: 50.0 },
-            outcome: block(30000.0, from_origin(Point3 { x: 100.0, y: 30.0, z: 10.0 })),
-        }),
-        dependency: Some(sketch_on(BLOCK.top())?.making(doubled)),
+        upstream: Some(Upstream { change: UpstreamChange::SketchDimension { to: 50.0 }, outcome: apart(15000.0) }),
+        dependency: Some(sketch_on(BLOCK.top())?.making(apart(12000.0))),
         contexts: Vec::new(),
         curves: Vec::new(),
         budget: BUDGET,
@@ -217,6 +243,6 @@ fn contract(spec: &ToolSpec, keep: &SwitchKey) -> Result<ToolContract, PartFault
 /// The mirror tool and its contract.
 pub(super) fn built() -> Result<Built, PartFault> {
     let tool = MirrorTool::new()?;
-    let contract = contract(&tool.spec, &tool.keys.keep)?;
+    let contract = contract(&tool.spec, &tool.keys)?;
     Ok(Built { tool: Arc::new(tool), contract })
 }

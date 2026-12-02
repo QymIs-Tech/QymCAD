@@ -39,6 +39,8 @@ fn create(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, new: &NewFeature) -> Result<A
     let view = edit.view().as_view();
     let stand = Stand { part: new.part, at: At::New, above: Above::Place(new.place) };
     let kind = counted(&ctx.check_on(view), &new.spec, stand)?;
+    let write = super::copies::BooleanWrite { view, facts: ctx.facts, part: new.part, kind, before: None };
+    let kind = super::copies::held_where_seen(write)?;
     let name = node_name(view, &kind);
     let carried = carried_on(ctx, &kind, new);
     // a sketch read from below that cannot come up as it lies is fixed where it stands, its plane where this goes
@@ -85,6 +87,9 @@ fn change_kind(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, change: &ChangeFeature) 
     };
     let stand = Stand { part, at: At::Node(change.node), above: Above::Node(change.node) };
     let kind = counted(&ctx.check_on(view), &change.spec, stand)?;
+    let before = view.node(change.node).map(|node| &node.kind);
+    let kind =
+        super::copies::held_where_seen(super::copies::BooleanWrite { view, facts: ctx.facts, part, kind, before })?;
     // the faces and the tool bodies of other parts the change lets go, whose references go unless something else reads
     // them
     let now_read = crate::assembly::geometry_read(&kind);

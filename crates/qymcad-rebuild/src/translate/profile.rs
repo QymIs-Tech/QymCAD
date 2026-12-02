@@ -183,19 +183,22 @@ pub(super) fn revolve(
     seat: Option<&ForeignSeat>,
 ) -> Result<Asked, Refusal> {
     let record = ctx.view.node(node).ok_or_else(|| crate::ctx::gone(qymcad_doc::AnyId::Node(node)))?;
-    let profile = carried_profile(ctx, record, seat, &f.profiles)?;
+    let ProfileFound { profile, mut found } = profile_with_faces(ctx, record, &f.profiles, &f.faces, seat)?;
     let meets = meets(ctx, node, f.combine)?;
     let plane = profile.plane;
-    let mut found = Vec::new();
     let axis = match &f.axis {
         RevolveAxis::Sketch(Axis2::X) => AxisLine { origin: plane.origin, direction: plane.x },
         RevolveAxis::Sketch(Axis2::Y) => AxisLine { origin: plane.origin, direction: plane.y },
         RevolveAxis::Line(line) => {
             let line = *line;
-            let sketch_id = sketch_of_contours(ctx, &f.profiles)?;
-            let ends: Segment2 = line_ends(ctx.sketch(sketch_id)?, line)?;
-            let from = plane.lift(ends.from);
-            let direction = (plane.lift(ends.to) - from)
+            // the line in its own sketch, laid by that sketch's frame: the regions may be of several sketches of one
+            // plane, the line of any of them
+            let first = sketch_of_contours(ctx, &f.profiles)?;
+            let own = ctx.view.sketch_of(qymcad_doc::AnyId::Entity(line)).unwrap_or(first);
+            let frame = if own == first { plane } else { ctx.sketch_frame(own)? };
+            let ends: Segment2 = line_ends(ctx.sketch(own)?, line)?;
+            let from = frame.lift(ends.from);
+            let direction = (frame.lift(ends.to) - from)
                 .unit()
                 .ok_or_else(|| RebuildRefusal::CurveUnreadable { entity: line }.of_node(node))?;
             AxisLine { origin: from, direction }
@@ -203,7 +206,7 @@ pub(super) fn revolve(
         RevolveAxis::Datum(axis) => ctx.axis(*axis)?,
         RevolveAxis::Body(on) => {
             let read = node_axis(ctx, on, node, seat)?;
-            found = read.found;
+            found.extend(read.found);
             read.line
         }
     };

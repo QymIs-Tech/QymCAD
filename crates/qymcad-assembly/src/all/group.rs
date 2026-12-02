@@ -145,7 +145,7 @@ impl FrameHooks for Group {
     }
 
     /// Enter with fewer than two parts says the released refusal: "A group needs at least two parts".
-    fn short(&self, _state: &ToolState, _wanted: &Wanted) -> Option<Refusal> {
+    fn short(&self, _state: &ToolState, _wanted: &Wanted, _read: &ToolRead<'_>) -> Option<Refusal> {
         Some(Refusal::said(Plate::GroupNeedsTwo.phrase(), RefusalPlace::Whole))
     }
 }

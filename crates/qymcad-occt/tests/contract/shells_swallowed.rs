@@ -265,6 +265,7 @@ fn a_wall_thinner_than_part_of_a_varying_rounding_rounds_its_inner_edge_where_th
             chain: qymcad_kernel_port::ChainReach::Tangent,
             corner: qymcad_kernel_port::FilletCorner::Ball,
             section: qymcad_kernel_port::FilletSection::Circular,
+            turned: Vec::new(),
         });
         k.apply(Ask::on(Lands { body: 3, from: 1 }, rounding, Intent::ChangesFaces)).expect("the rounding");
         let top = k.face(3, Vec3 { x: 0.0, y: 0.0, z: 1.0 }, Point3 { x: 10.0, y: 10.0, z: 20.0 });

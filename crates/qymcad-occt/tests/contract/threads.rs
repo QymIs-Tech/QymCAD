@@ -43,6 +43,7 @@ fn rounded(threads: ThreadCount) -> Rounded {
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: qymcad_kernel_port::FilletCorner::Ball,
         section: qymcad_kernel_port::FilletSection::Circular,
+        turned: Vec::new(),
     });
     let landed: Landed =
         k.apply(Ask::on(Lands { body: 2, from: 1 }, fillet, Intent::ChangesFaces)).expect("the fillet");
@@ -110,6 +111,7 @@ fn cleaned(threads: ThreadCount) -> Cleaned {
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: qymcad_kernel_port::FilletCorner::Ball,
         section: qymcad_kernel_port::FilletSection::Circular,
+        turned: Vec::new(),
     });
     k.notes();
     k.apply(Ask::on(Lands { body: 2, from: 1 }, rounding, Intent::ChangesFaces)).expect("the rounding");

@@ -60,6 +60,7 @@ fn taken(k: &mut Kernel, out: u64, edge: qymcad_kernel_port::NameId, radius: Fil
         chain: ChainReach::Asked,
         corner: FilletCorner::Ball,
         section: FilletSection::Circular,
+        turned: Vec::new(),
     });
     k.apply(Ask::on(Lands { body: out, from: BODY }, work, Intent::ChangesFaces))
         .map_err(|refused| format!("refused {:?}", refused.reason))?;

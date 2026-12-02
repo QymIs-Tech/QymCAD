@@ -42,6 +42,7 @@ fn dressing(class: Class) -> Work {
             chain: ChainReach::Tangent,
             corner: FilletCorner::Ball,
             section,
+            turned: Vec::new(),
         })
     };
     let chamfer = |size| {

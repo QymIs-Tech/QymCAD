@@ -287,7 +287,6 @@ feature-body-of-other-part = The operation reads a body of another part. A part 
 feature-record-held = Another operation already holds this item.
 feature-change-other-kind = The change is of another kind of operation than this one.
 feature-no-profile = No region is picked. Click a closed contour of a sketch.
-fill-many-sketches = The regions come from several sketches. Pick regions of one sketch.
 fill-not-profiled = This operation takes no regions.
 fill-empty = No region is picked. Pick at least one region.
 split-body-needs-two-pieces = The split leaves the body whole. Place the plane or the face so it crosses the body.
@@ -697,10 +696,6 @@ fault-holder-nodes = A sketch, a datum or a component pattern must belong to exa
 fault-timeline-order = The order of the timeline does not list every operation exactly once.
 fault-reads-later = An item reads another item that stands later in the timeline.
 fault-body-in-assembly = An operation that makes or changes a body belongs to an assembly, and an assembly holds no body of its own.
-fault-profiles-of-many-sketches = The regions of a revolve come from { $found ->
-    [one] one sketch
-   *[other] { $found } sketches
-}, and they must come from one: its axis is read in that sketch.
 fault-name-misfiled = { $count ->
     [one] One name of a face or an edge is
    *[other] { $count } names of faces or edges are

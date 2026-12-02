@@ -318,6 +318,10 @@ The bodies of the timeline as the document states them, before anything is built
 - `struct KindBodies` - What a kind of node does with bodies, read from its record alone.
 - `enum OnPartBody` - Whether a node reads geometry of the body of its part without naming the body.
 - `fn combine_target(combine: Combine) -> Option<Target>` - The target of a combine, when the tool meets a body.
+- `enum CopiesStand` - How the copies of a mirror or a pattern of a body stand.
+- `fn copied_consumes(source: BodyRef, stand: CopiesStand, features: &[Id<Node>]) -> Vec<BodyRef>` - WHAT A MIRROR OR A PATTERN OF A BODY CONSUMES: `source`, the body it copies, unless its copies of the whole body stand apart as new bodies beside it - an image made a new body, copies made new bodies - which leave that body standing.
+- `fn mirror_stand(keeps: qymcad_doc::MirrorKeeps) -> CopiesStand` - How the image of a mirror stands, as its record keeps it.
+- `fn array_stand(keeps: qymcad_doc::ArrayKeeps) -> CopiesStand` - How the copies of a pattern stand, as its record keeps them.
 - `fn kind_bodies(view: DocView<'_>, kind: &FeatureKind) -> KindBodies` - What `kind` does with bodies: THE consumed rule.
 - `fn makes_sheet(kind: &FeatureKind) -> bool` - Whether a kind of node makes a sheet: faces copied out or moved off, a patch, a loft as a surface, a sheet trimmed.
 - `pub(crate) fn pass_through(link: &Link) -> Option<BodyKey>` - The source body a switched-off node passes through: its first consumed body.
@@ -1100,7 +1104,8 @@ The translators of the nodes that copy, place or combine whole bodies, and of th
 - `struct Row` - One direction of a linear array: how many instances and the step between neighbours.
 - `fn row(ctx: &Ctx<'_>, node: Id<Node>, of: &RowOf<'_>, found: &mut Vec<Found>) -> Result<Row, Refusal>` - One direction of a linear array, read from the node; the names its step was found by go to `found`.
 - `pub(super) fn linear_array(ctx: &Ctx<'_>, node: Id<Node>, f: &LinearArrayFeature) -> Result<Asked, Refusal>` - Copies of a body along up to three directions, the source counted.
-- `fn pattern_work(ctx: &Ctx<'_>, node: Id<Node>, features: &[Id<Node>], copies: Vec<Placement>) -> Result<Work, Refusal>` - The work of the pattern `node`: the body copied whole, or what `features` did to their bodies repeated - each by the bodies it stands between ([`crate::chain::Chain::feature_bodies`]).
+- `struct Laid` - What a pattern lays: the body it copies, the features it repeats, what its copies of a whole body make, and its placements, the identity first.
+- `fn pattern_asked(ctx: &Ctx<'_>, node: Id<Node>, laid: Laid<'_>) -> Result<Asked, Refusal>` - The pattern `node` asked of its source: the body copied whole - united with it, or the copies alone, each solid a body of its own - or what the features did to their bodies repeated, each by the bodies it stands between ([`crate::chain::Chain::feature_bodies`]).
 - `fn feature_copies(ctx: &Ctx<'_>, node: Id<Node>, features: &[Id<Node>]) -> Result<Vec<FeatureCopy>, Refusal>` - The features `node` repeats or reflects, each by the bodies before and after it, held: each of the node's part and one whose change can be repeated.
 - `pub(super) fn circular_array(ctx: &Ctx<'_>, node: Id<Node>, f: &CircularArrayFeature, seat: Option<&ForeignSeat>) -> Result<Asked, Refusal>` - Copies of a body filling an angle about an axis, the source counted.
 - `pub(super) fn body_boolean(ctx: &Ctx<'_>, record: &Node, f: &BodyBooleanFeature, seat: Option<&ForeignSeat>) -> Result<Asked, Refusal>` - A boolean of two bodies of one part, or of a body of the part and a body of another part taken in context as the tool, carried to where that part stands and left in it.

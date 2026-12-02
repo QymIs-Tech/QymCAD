@@ -44,6 +44,7 @@ fn a_square_revolved_about_a_datum_axis_holds_what_pappus_says_and_the_axis_dele
         axis: RevolveAxis::Datum(axis),
         turn: Turn { angle: Value::literal(270.0), way: Way::OneWay },
         combine: Combine::NewBody,
+        faces: Vec::new(),
     });
     let came = make(&mut bench, spec);
     // the square of 100 mm^2, its centre 8 from the axis, carried three quarters of a turn
@@ -136,6 +137,7 @@ fn an_array_of_three_rows_makes_the_whole_grid_out_to_its_far_corner() {
         step: qymcad_doc::RowStep::Vector(xyz(Point3::from_vec(step))),
     };
     let spec = FeatureKind::LinearArray(LinearArrayFeature {
+        keeps: qymcad_doc::ArrayKeeps::United,
         features: Vec::new(),
         source: Bench::body_ref(source),
         first: row(2.0, Vec3 { x: 20.0, y: 0.0, z: 0.0 }),
@@ -187,7 +189,12 @@ fn a_join_is_no_node_beside_the_feature_and_a_boolean_after_a_split_is_a_node_of
     let piece = |index: u32| BodyRef { node: split, slot: BodySlot { index } };
     let came = make(
         &mut bench,
-        FeatureKind::BodyBoolean(BodyBooleanFeature { base: piece(0), tool: piece(1), op: BodyOp::Union }),
+        FeatureKind::BodyBoolean(BodyBooleanFeature {
+            base: piece(0),
+            tool: piece(1),
+            op: BodyOp::Union,
+            met: qymcad_doc::ToolMet::InPart,
+        }),
     );
     let after = kinds(&bench);
     assert!(matches!(came, Came::Built(Held { bodies: 1, .. })), "the pieces joined again: {came:?}");

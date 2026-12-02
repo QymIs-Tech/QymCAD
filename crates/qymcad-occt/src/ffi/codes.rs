@@ -442,6 +442,16 @@ codes! {
 }
 
 codes! {
+    /// [`qymcad_kernel_port::PatternJoins`].
+    QymPatternJoins {
+        /// The source and its copies united.
+        United = 1,
+        /// The copies alone, side by side.
+        Apart = 2,
+    }
+}
+
+codes! {
     /// [`qymcad_kernel_port::MirrorKeeps`].
     QymMirrorKeeps {
         /// The image alone.

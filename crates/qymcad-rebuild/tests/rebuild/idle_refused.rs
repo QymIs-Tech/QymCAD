@@ -97,6 +97,7 @@ fn request(bench: &mut Bench, block: qymcad_doc::Id<Node>, idle: Idle) -> OpRequ
                 step: RowStep::Vector(XyzValues { x: lit(30.0), y: lit(0.0), z: lit(0.0) }),
             };
             FeatureKind::LinearArray(LinearArrayFeature {
+                keeps: qymcad_doc::ArrayKeeps::United,
                 features: Vec::new(),
                 source: Bench::body_ref(block),
                 first: row(1.0),

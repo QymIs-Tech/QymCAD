@@ -37,6 +37,7 @@ pub(super) fn node_cases() -> Vec<Case> {
                 axis: RevolveAxis::Line(m.r()),
                 turn: Turn { angle: v(), way: Way::OneWay },
                 combine: Combine::NewBody,
+                faces: Vec::new(),
             })
         }),
         node_case("revolve about a datum axis", |m| {
@@ -45,6 +46,7 @@ pub(super) fn node_cases() -> Vec<Case> {
                 axis: RevolveAxis::Datum(m.r()),
                 turn: Turn { angle: v(), way: Way::BothWays },
                 combine: Combine::Cut(Target::PartBody),
+                faces: Vec::new(),
             })
         }),
         node_case("revolve about an edge of the body", |m| {
@@ -53,6 +55,7 @@ pub(super) fn node_cases() -> Vec<Case> {
                 axis: RevolveAxis::Body(AxisOnBody { body: m.body(), axis: BodyAxis::Edge(m.face()) }),
                 turn: Turn { angle: v(), way: Way::OneWay },
                 combine: Combine::NewBody,
+                faces: Vec::new(),
             })
         }),
         node_case("revolve through two vertices of the body", |m| {
@@ -64,6 +67,7 @@ pub(super) fn node_cases() -> Vec<Case> {
                 }),
                 turn: Turn { angle: v(), way: Way::OneWay },
                 combine: Combine::NewBody,
+                faces: Vec::new(),
             })
         }),
         node_case("sweep along a contour", |m| {
@@ -267,7 +271,12 @@ pub(super) fn copy_node_cases() -> Vec<Case> {
             })
         }),
         node_case("boolean of bodies", |m| {
-            FeatureKind::BodyBoolean(BodyBooleanFeature { base: m.body(), tool: m.body(), op: BodyOp::Union })
+            FeatureKind::BodyBoolean(BodyBooleanFeature {
+                base: m.body(),
+                tool: m.body(),
+                op: BodyOp::Union,
+                met: ToolMet::InPart,
+            })
         }),
         node_case("move", |m| {
             FeatureKind::Move(MoveFeature {
@@ -313,6 +322,7 @@ fn array_node_cases() -> Vec<Case> {
         node_case("linear array", |m| {
             let row = || ArrayRow { count: v(), step: RowStep::Vector(xyz()) };
             FeatureKind::LinearArray(LinearArrayFeature {
+                keeps: ArrayKeeps::United,
                 features: Vec::new(),
                 source: m.body(),
                 first: row(),
@@ -327,6 +337,7 @@ fn array_node_cases() -> Vec<Case> {
                 step: RowStep::AlongEdge(EdgeStep { body: m.body(), edge: m.face(), length: v() }),
             };
             FeatureKind::LinearArray(LinearArrayFeature {
+                keeps: ArrayKeeps::United,
                 features: Vec::new(),
                 source: m.body(),
                 first: along,
@@ -336,6 +347,7 @@ fn array_node_cases() -> Vec<Case> {
         }),
         node_case("circular array about a round face", |m| {
             FeatureKind::CircularArray(CircularArrayFeature {
+                keeps: ArrayKeeps::United,
                 features: Vec::new(),
                 source: m.body(),
                 count: v(),
@@ -345,6 +357,7 @@ fn array_node_cases() -> Vec<Case> {
         }),
         node_case("circular array about a datum", |m| {
             FeatureKind::CircularArray(CircularArrayFeature {
+                keeps: ArrayKeeps::United,
                 features: Vec::new(),
                 source: m.body(),
                 count: v(),
@@ -355,6 +368,7 @@ fn array_node_cases() -> Vec<Case> {
         node_case("linear array of a feature", |m| {
             let row = || ArrayRow { count: v(), step: RowStep::Vector(xyz()) };
             FeatureKind::LinearArray(LinearArrayFeature {
+                keeps: ArrayKeeps::United,
                 features: vec![m.r()],
                 source: m.body(),
                 first: row(),

@@ -572,7 +572,12 @@ fn every_kind_of_body_is_deleted_as_the_released_delete_took_it() {
     let base = block(&mut start);
     let joined = node(
         &mut start,
-        &FeatureKind::BodyBoolean(BodyBooleanFeature { base: own(base), tool: own(older_tool), op: BodyOp::Union }),
+        &FeatureKind::BodyBoolean(BodyBooleanFeature {
+            base: own(base),
+            tool: own(older_tool),
+            op: BodyOp::Union,
+            met: qymcad_doc::ToolMet::InPart,
+        }),
     );
     let facts = Facts {
         made: vec![

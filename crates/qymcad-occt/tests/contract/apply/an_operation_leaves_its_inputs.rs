@@ -93,6 +93,7 @@ fn rows_that_change_faces() -> Vec<Row> {
                     chain: qymcad_kernel_port::ChainReach::Tangent,
                     corner: qymcad_kernel_port::FilletCorner::Ball,
                     section: qymcad_kernel_port::FilletSection::Circular,
+                    turned: Vec::new(),
                 })
             },
             intent: Intent::ChangesFaces,
@@ -194,6 +195,7 @@ fn rows_that_change_bodies() -> Vec<Row> {
             source: BEVELLED,
             work: |_| {
                 Work::Pattern(PatternAsk {
+                    joins: qymcad_kernel_port::PatternJoins::United,
                     copies: vec![Placement::IDENTITY, Placement::shift(Vec3 { x: 10.0, y: 0.0, z: 0.0 })],
                 })
             },

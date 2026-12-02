@@ -86,6 +86,7 @@ fn work_of(blend: Blend, edges: Vec<NameId>) -> Work {
             chain: ChainReach::Asked,
             corner: FilletCorner::Ball,
             section: FilletSection::Circular,
+            turned: Vec::new(),
         }),
         Blend::Bevel => Work::Chamfer(ChamferAsk {
             overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
@@ -159,6 +160,7 @@ fn rounded_rectangle(k: &mut Kernel) {
         chain: ChainReach::Asked,
         corner: FilletCorner::Ball,
         section: FilletSection::Circular,
+        turned: Vec::new(),
     });
     k.apply(Ask::on(Lands { body: BODY, from: BLOCK_UNROUNDED }, round, Intent::ChangesFaces)).expect("the uprights");
 }

@@ -10,8 +10,8 @@
 //! frame of its body, read off what was last built, else the place the document already keeps for it.
 
 use qymcad_doc::{
-    AnyId, BodyRef, ComponentRec, DocView, ItemRef, NameId, Picked, Placements, Refusal, RefusalCode, RefusalPlace,
-    TopoRef, seen_at, world_by,
+    AnyId, BodyRef, Carry, ComponentRec, DocView, ItemRef, NameId, Picked, Placements, Refusal, RefusalCode,
+    RefusalPlace, TopoRef, component_carry, seen_at, world_by,
 };
 use qymcad_math::Placement;
 use qymcad_phrase::Notice;
@@ -37,6 +37,19 @@ impl Placements for Seen<'_> {
 pub fn seen_world(view: DocView<'_>, facts: &dyn DerivedFacts, item: AnyId) -> Result<Placement, Refusal> {
     world_by(&view, ItemRef::Record(item), &Seen { facts })
         .map_err(|unplaced| Refusal { cause: RefusalCode::Said(Notice::of(&unplaced)), at: RefusalPlace::Record(item) })
+}
+
+/// Where the frame of `carry.from` is seen in the frame of `carry.into` ([`qymcad_doc::component_carry`] by the
+/// placements as they are seen).
+///
+/// # Errors
+///
+/// Either component is gone, or its chain of parents loops: the reason, placed at the component carried.
+pub(crate) fn seen_carry(view: DocView<'_>, facts: &dyn DerivedFacts, carry: Carry) -> Result<Placement, Refusal> {
+    component_carry(&view, carry, &Seen { facts }).map_err(|unplaced| Refusal {
+        cause: RefusalCode::Said(Notice::of(&unplaced)),
+        at: RefusalPlace::Record(AnyId::Component(carry.from)),
+    })
 }
 
 /// A PICKED ELEMENT AS A REFERENCE KEEPS IT: its name and where it stands in the frame of its body, the element `name`

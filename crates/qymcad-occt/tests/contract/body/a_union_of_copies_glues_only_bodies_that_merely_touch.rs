@@ -51,7 +51,7 @@ fn a_union_of_copies_glues_only_bodies_that_merely_touch_and_lands_the_volume_of
         k.apply(Ask::new_body(BODY, row.body)).expect("the body");
         let copies =
             (0..row.copies).map(|n| Placement::shift(Vec3 { x: f64::from(n) * row.step, y: 0.0, z: 0.0 })).collect();
-        let pattern = Work::Pattern(PatternAsk { copies });
+        let pattern = Work::Pattern(PatternAsk { joins: qymcad_kernel_port::PatternJoins::United, copies });
         if let Err(refused) = k.apply(Ask::on(Lands { body: OUT, from: BODY }, pattern, Intent::AddsVolume)) {
             faults.push(format!("{}: refused {:?}", row.what, refused.reason));
             continue;

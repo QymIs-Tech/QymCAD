@@ -3,13 +3,13 @@
 
 #![expect(unsafe_code, reason = "the boolean entries of `crate::ffi`, called with requests that live for the call")]
 
-use qymcad_kernel_port::{ImageNames, Joining, MirrorKeeps, SolidIndex};
+use qymcad_kernel_port::{ImageNames, Joining, MirrorKeeps, PatternJoins, SolidIndex};
 use qymcad_math::{Placement, Plane};
 
 use crate::ffi::{
     Code, QymBooleanAsk, QymImageNames, QymJoining, QymMirrorAsk, QymMirrorKeeps, QymMoveAsk, QymPatternAsk,
-    QymPlaneAsk, QymScaleAsk, QymSlice, QymTakeSolidAsk, qym_build_boolean, qym_build_mirror, qym_build_move,
-    qym_build_pattern, qym_build_scale, qym_build_split_body, qym_build_take_solid,
+    QymPatternJoins, QymPlaneAsk, QymScaleAsk, QymSlice, QymTakeSolidAsk, qym_build_boolean, qym_build_mirror,
+    qym_build_move, qym_build_pattern, qym_build_scale, qym_build_split_body, qym_build_take_solid,
 };
 
 use super::handles::shape_out;
@@ -44,9 +44,18 @@ pub(crate) fn boolean(cx: &Context, combined: Combined<'_>) -> Result<Shape, Ref
 
 /// Copies of `source` placed by `copies` (the identity first) and united by one fuse; copy `k > 0` labelled
 /// `Instance` `index = k` after the names of its faces.
-pub(crate) fn pattern(cx: &Context, source: &Shape, copies: &[Placement]) -> Result<Shape, Refused> {
+pub(crate) fn pattern(
+    cx: &Context,
+    source: &Shape,
+    copies: &[Placement],
+    joins: PatternJoins,
+) -> Result<Shape, Refused> {
     let records: Vec<_> = copies.iter().map(|p| placement_record(*p)).collect();
-    let ask = QymPatternAsk { source: source.ptr(), copies: QymSlice::of(&records) };
+    let joins = Code::of(match joins {
+        PatternJoins::United => QymPatternJoins::United,
+        PatternJoins::Apart => QymPatternJoins::Apart,
+    });
+    let ask = QymPatternAsk { source: source.ptr(), copies: QymSlice::of(&records), joins };
     shape_out("pattern/build", |out| {
         // SAFETY: the request, the list and the shape it points to live for the call; `out` points at a local.
         unsafe { qym_build_pattern(cx.record(), &raw const ask, out) }

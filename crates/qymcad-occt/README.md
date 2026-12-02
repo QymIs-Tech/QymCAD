@@ -9,7 +9,7 @@ one door; it sets the process up once (OCCT's fault handlers chained, its thread
 refuse in words) and opens a `KernelSession` per document. Every job of the port is done here: the session owning its
 shapes by `BodyKey` behind one lock, and split into parcels for a parallel wave where no two share a sub-shape; the
 one build door every operation goes through (the source checked, the work at its size, the exact limiting case and the
-step back when the size is refused, a rounding that cannot end at its radius run out to nothing at that end and said as a warning, the exact construction of bevels mitred at a corner (straight edges and arcs, inner corners), a corner of bevels blended standing back, the result cleaned of pinched faces, cracks and slivers, the intent judged by
+step back when the size is refused, a rounding that cannot end at its radius run out to nothing at that end and said as a warning, a rounding of two legs measured along its faces (its first leg laid on the face chosen as a bevel of two legs lays it), the exact construction of bevels mitred at a corner (straight edges and arcs, inner corners), a corner of bevels blended standing back, the result cleaned of pinched faces, cracks and slivers, the intent judged by
 `judge_intent`, the display mesh laid by `GeomQuality::step`, the faces, edges and vertices named); every
 operation of `Work` turned into calls of the bridge (the edges listed, each sharp one told convex or concave at its middle by `qym_lean_of_edge`; profiles, primitives, holes, threads, blends with the edges that
 refuse told with what they take, shells - their walls meeting sharp, the rounds a wall swallows taken off - face

@@ -538,6 +538,9 @@ pub struct Derived {
     /// found (the components grounded, the surfaces counted per kind), weak, in order, as the released bar showed such
     /// readouts beside its options.
     pub bar_says: Vec<Phrase>,
+    /// The bodies drawn carried past where they stand while the tool is in hand ([`qymcad_scene::CarriedBody`]): the body
+    /// its gizmo drags, moved as the hand moves with no rebuild until Enter. Empty for every other tool.
+    pub carried: Vec<qymcad_scene::CarriedBody>,
 }
 
 /// The words an option of the bar shows for this take, and what it says under the pointer.

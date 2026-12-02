@@ -19,12 +19,12 @@ pub fn faces_read(kind: &FeatureKind) -> Vec<FaceRef> {
             faces
         }
         FeatureKind::Sweep(f) => f.faces.clone(),
+        FeatureKind::Revolve(f) => f.faces.clone(),
         FeatureKind::Loft(f) => f.face_sections.iter().map(|section| section.face.clone()).collect(),
         FeatureKind::Sketch(_)
         | FeatureKind::Plane(_)
         | FeatureKind::Point(_)
         | FeatureKind::Axis(_)
-        | FeatureKind::Revolve(_)
         | FeatureKind::Primitive(_)
         | FeatureKind::Fillet(_)
         | FeatureKind::Chamfer(_)
@@ -73,12 +73,12 @@ pub(crate) fn without_faces_read(kind: &FeatureKind) -> FeatureKind {
             }
         }
         FeatureKind::Sweep(f) => f.faces.clear(),
+        FeatureKind::Revolve(f) => f.faces.clear(),
         FeatureKind::Loft(f) => f.face_sections.clear(),
         FeatureKind::Sketch(_)
         | FeatureKind::Plane(_)
         | FeatureKind::Point(_)
         | FeatureKind::Axis(_)
-        | FeatureKind::Revolve(_)
         | FeatureKind::Primitive(_)
         | FeatureKind::Fillet(_)
         | FeatureKind::Chamfer(_)

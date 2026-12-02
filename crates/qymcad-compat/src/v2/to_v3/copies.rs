@@ -26,6 +26,7 @@ pub(crate) fn kind(cx: &mut Ctx<'_>, node: &FeatureNode) -> Result<Option<Featur
     Ok(Some(match &node.kind {
         OldKind::LinearArray { .. } => linear_array(cx, node)?,
         OldKind::CircularArray { src, count, angle, axis, .. } => FeatureKind::CircularArray(CircularArrayFeature {
+            keeps: qymcad_doc::ArrayKeeps::United,
             features: Vec::new(),
             source: cx.body(*src)?,
             count: cx.value(n, "count", f64::from((*count).max(1))),
@@ -70,6 +71,7 @@ pub(crate) fn kind(cx: &mut Ctx<'_>, node: &FeatureNode) -> Result<Option<Featur
                 2 => BodyOp::Intersect,
                 _ => BodyOp::Union,
             },
+            met: qymcad_doc::ToolMet::InPart,
         }),
         OldKind::Import { source, solid, scale, .. } => FeatureKind::Import(ImportFeature {
             source: id(*source)?,
@@ -221,6 +223,7 @@ fn linear_array(cx: &mut Ctx<'_>, node: &FeatureNode) -> Result<FeatureKind, Upg
     let second = row(["dx2", "dy2", "dz2", "count2"], [*dx2, *dy2, *dz2], *count2);
     let third = row(["dx3", "dy3", "dz3", "count3"], [*dx3, *dy3, *dz3], *count3);
     Ok(FeatureKind::LinearArray(LinearArrayFeature {
+        keeps: qymcad_doc::ArrayKeeps::United,
         features: Vec::new(),
         source: cx.body(*src)?,
         first,

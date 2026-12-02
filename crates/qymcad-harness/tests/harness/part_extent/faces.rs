@@ -309,13 +309,6 @@ fn a_face_of_a_body_is_a_section_of_a_loft() {
 /// as polygons within the sag, 1.99 mm^3 short on the columns of 5 and 3 measured.
 const MESH_SLACK: f64 = 3.0;
 
-/// A circle of `radius` drawn about `centre` of the sketch open.
-fn circle_at(driver: &mut qymcad_harness::Driver, centre: Point2, radius: f64) {
-    let circle = driver.tool("sketch", code!("circle")).expect("the circle");
-    let rim = Point2 { x: centre.x + radius, y: centre.y };
-    driver.use_tool(&ToolUse::drawn(circle, vec![Aim::Sheet(centre), Aim::Sheet(rim)])).expect("the circle drawn");
-}
-
 /// CONTOURS OF TWO SKETCHES IN ONE PLANE ARE ONE PROFILE, ONE OFF IT IS REFUSED AT THE CLICK: the block 40 x 30 x 10
 /// with the circle of 5 about (20, 15) drawn on its top, a second sketch on the top holding a circle of 3 about (5, 5)
 /// and a third on its front face holding a circle of 3 about its corner. The extrusion taken, the first circle and the
@@ -326,10 +319,10 @@ fn circle_at(driver: &mut qymcad_harness::Driver, centre: Point2, radius: f64) {
 fn contours_of_two_sketches_in_one_plane_are_one_profile_and_one_off_it_is_refused_at_the_click() {
     let mut driver = block_with_circle_on_top("extrude-two-sketches");
     sketch(&mut driver, Aim::Face(Point3 { x: 20.0, y: 15.0, z: 10.0 }), |driver| {
-        circle_at(driver, Point2 { x: 5.0, y: 5.0 }, 3.0);
+        crate::circle_drawn(driver, Point2 { x: 5.0, y: 5.0 }, 3.0);
     });
     sketch(&mut driver, Aim::Face(Point3 { x: 20.0, y: 0.0, z: 5.0 }), |driver| {
-        circle_at(driver, Point2 { x: 0.0, y: 0.0 }, 3.0);
+        crate::circle_drawn(driver, Point2 { x: 0.0, y: 0.0 }, 3.0);
     });
     driver.clear_selection().expect("nothing selected");
     let extrude = driver.tool("part", code!("extrude")).expect("the extrusion");
@@ -354,5 +347,221 @@ fn contours_of_two_sketches_in_one_plane_are_one_profile_and_one_off_it_is_refus
     assert!(
         held == Some(2) && said.contains(&wanted) && applied && left.is_some_and(|v| (v - grown).abs() < MESH_SLACK),
         "held {held:?}, said {said:?} (wanted {wanted:?}), applied {applied}, left {left:?}, wanted {grown:.2}"
+    );
+}
+
+/// The path to an extrusion onto a sphere, the extrusion in hand: the driver, and the volume of the sphere by
+/// its mesh before.
+struct OntoASphere {
+    driver: qymcad_harness::Driver,
+    ball: f64,
+}
+
+/// A sphere R50 about the origin, a datum plane 60 above XY picked by the row of XY, a circle R10 about the axis drawn
+/// on a sketch made from the card of the datum plane; the sketch selected and the extrusion taken.
+fn onto_a_sphere(name: &str) -> OntoASphere {
+    let mut driver = start(name);
+    let sphere = driver.tool("part", code!("sphere")).expect("the sphere");
+    let radius = Typed::number(code!("radius"), 50.0);
+    driver.use_tool(&ToolUse::of(sphere, vec![Aim::Space(Point3::ORIGIN)], vec![radius])).expect("the sphere placed");
+    driver.settle().expect("settled");
+    let ball = solid_volume(&mut driver).expect("the sphere measured");
+    let plane = driver.tool("part", code!("datum-plane")).expect("the datum plane");
+    driver.take(&plane).expect("the datum plane taken");
+    let xy = Aim::Row(qymcad_phrase::MessageKey::Builtin(key!("plane-xy")));
+    driver.click_aim(&xy).expect("the base plane XY picked by its row");
+    driver.type_field(&qymcad_tool::FieldKey::new("offset").expect("a key"), "60").expect("the offset typed");
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
+    let datum = driver.last_node(Some(FeatureCode::Plane)).expect("the datum plane");
+    driver.select_row(datum).expect("the datum plane's row picked");
+    driver.press(key!("props-new-sketch-here")).expect("a new sketch on the datum plane");
+    driver.settle().expect("settled");
+    crate::circle_drawn(&mut driver, Point2 { x: 0.0, y: 0.0 }, 10.0);
+    driver.finish_open().expect("the sketch finished");
+    let drawn = *sketches(&driver).last().expect("the sketch on the datum plane");
+    driver.select_row(drawn).expect("the sketch selected");
+    let extrude = driver.tool("part", code!("extrude")).expect("the extrusion");
+    driver.take(&extrude).expect("the extrusion taken");
+    driver.settle().expect("settled");
+    OntoASphere { driver, ball }
+}
+
+/// A CUT ALONG A SPHERE TAKES A LAYER UNDER ITS FACE: on that path to a sphere, the
+/// extrusion switched to a cut "along a face", 2 typed and the sphere clicked - Enter takes off the layer 2 deep under
+/// the cap of the sphere inside the circle R10: about the cap's area (2 pi 50 (50 - sqrt 2400) = 317.4 mm^2) times 2,
+/// 627 mm^3. Reported behaviour: the sphere clicked was refused, "the face is not flat".
+#[test]
+fn a_cut_along_a_sphere_takes_a_layer_under_its_face() {
+    let OntoASphere { mut driver, ball } = onto_a_sphere("extent-along-sphere");
+    let along = qymcad_tool::ModeIs { group: ModeKey::of(code!("extent")), choice: ChoiceKey::of(code!("along-face")) };
+    driver.set_mode(&along).expect("along a face");
+    let cut = qymcad_tool::ModeIs { group: ModeKey::of(code!("combine")), choice: ChoiceKey::of(code!("cut")) };
+    driver.set_mode(&cut).expect("a cut");
+    driver.settle().expect("settled");
+    driver.click_aim(&Aim::Face(Point3 { x: 0.0, y: -30.0, z: 40.0 })).expect("the sphere clicked");
+    driver.settle().expect("settled");
+    driver.type_field(&qymcad_tool::FieldKey::of(code!("length")), "2").expect("the depth typed");
+    driver.settle().expect("settled");
+    let said = refusals(&driver);
+    let applied = driver.enter().and_then(|()| driver.settle());
+    let left = solid_volume(&mut driver);
+    driver.quit();
+    let cap = 2.0 * std::f64::consts::PI * 50.0 * (50.0 - 2400.0_f64.sqrt());
+    let layer = cap * 2.0;
+    let taken = left.map(|left| ball - left);
+    assert!(
+        applied.is_ok() && taken.is_some_and(|taken| (taken - layer).abs() < layer * 0.05),
+        "applied {applied:?}, taken {taken:?} mm^3, wanted about {layer}; said {said:?}"
+    );
+}
+
+/// AN EXTRUSION UP TO A SPHERE TAKES THE SPHERE CLICKED AS THE FACE IT REACHES: a sphere R50
+/// about the origin, a datum plane 60 above XY, a circle R10 about the axis drawn on it; the sketch selected, the
+/// extrusion taken "up to a face" and the sphere clicked - the sphere is the face reached, not a profile refused as not
+/// flat, and Enter grows a boss from the plane down onto the sphere: 6000 pi - (2 pi / 3)(2500^1.5 - 2400^1.5) =
+/// 3298.96 mm^3 more than the sphere, both measured by their meshes. Reported behaviour: the sphere clicked was refused, "the face is not flat".
+#[test]
+fn an_extrusion_up_to_a_sphere_takes_the_sphere_clicked_as_the_face_it_reaches() {
+    let mut driver = start("extent-up-to-sphere");
+    let sphere = driver.tool("part", code!("sphere")).expect("the sphere");
+    let radius = Typed::number(code!("radius"), 50.0);
+    driver.use_tool(&ToolUse::of(sphere, vec![Aim::Space(Point3::ORIGIN)], vec![radius])).expect("the sphere placed");
+    driver.settle().expect("settled");
+    // the sphere measured by the same mesh as the body after, so the boss is what the two differ by
+    let ball = solid_volume(&mut driver).expect("the sphere measured");
+    let plane = driver.tool("part", code!("datum-plane")).expect("the datum plane");
+    driver.take(&plane).expect("the datum plane taken");
+    let xy = Aim::Row(qymcad_phrase::MessageKey::Builtin(key!("plane-xy")));
+    driver.click_aim(&xy).expect("the base plane XY picked by its row");
+    driver.type_field(&qymcad_tool::FieldKey::new("offset").expect("a key"), "60").expect("the offset typed");
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
+    // the sketch made on the datum plane from its card
+    let datum = driver.last_node(Some(FeatureCode::Plane)).expect("the datum plane");
+    driver.select_row(datum).expect("the datum plane's row picked");
+    driver.press(key!("props-new-sketch-here")).expect("a new sketch on the datum plane");
+    driver.settle().expect("settled");
+    crate::circle_drawn(&mut driver, Point2 { x: 0.0, y: 0.0 }, 10.0);
+    driver.finish_open().expect("the sketch finished");
+    let drawn = *sketches(&driver).last().expect("the sketch on the datum plane");
+    driver.select_row(drawn).expect("the sketch selected");
+    let extrude = driver.tool("part", code!("extrude")).expect("the extrusion");
+    driver.take(&extrude).expect("the extrusion taken");
+    driver.settle().expect("settled");
+    let to_face = qymcad_tool::ModeIs { group: ModeKey::of(code!("extent")), choice: ChoiceKey::of(code!("to-face")) };
+    driver.set_mode(&to_face).expect("up to a face");
+    let join = qymcad_tool::ModeIs { group: ModeKey::of(code!("combine")), choice: ChoiceKey::of(code!("add")) };
+    driver.set_mode(&join).expect("added");
+    driver.settle().expect("settled");
+    let mut faults = Vec::new();
+    let refused_before = refusals(&driver).len();
+    driver.click_aim(&Aim::Face(Point3 { x: 0.0, y: -30.0, z: 40.0 })).expect("the sphere clicked");
+    driver.settle().expect("settled");
+    let reached =
+        driver.harness().held(|tool| tool.state.values(&qymcad_tool::SlotKey::of(code!("face"))).len()).unwrap_or(0);
+    if reached != 1 || refusals(&driver).len() != refused_before {
+        faults.push(format!("the sphere clicked: {reached} faces reached, refusals {:?}", refusals(&driver)));
+    }
+    let applied = driver.enter().and_then(|()| driver.settle());
+    let boss = 6000.0 * std::f64::consts::PI
+        - 2.0 * std::f64::consts::PI / 3.0 * (2500.0_f64.powf(1.5) - 2400.0_f64.powf(1.5));
+    let left = solid_volume(&mut driver);
+    let said = refusals(&driver);
+    let bodies = driver.harness().read(|read| read.derived().bodies().len()).unwrap_or_default();
+    driver.quit();
+    let wanted = ball + boss;
+    if applied.is_err() || !left.is_some_and(|v| (v - wanted).abs() < boss * 0.02) {
+        faults.push(format!(
+            "applied {applied:?}, the body {left:?} mm^3, wanted {wanted}; bodies {bodies}, said {said:?}"
+        ));
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// TWO CONTOURS OF TWO SKETCHES AND A FACE SELECTED BEFORE THE EXTRUSION ARE ONE PROFILE: the
+/// block 40 x 30 x 10 with a circle of 5 about (20, 15) on its top and a circle of 3 about (5, 5) on its top in a second
+/// sketch; with nothing in hand the first circle clicked, the second and the top of the block clicked with Shift - the
+/// extrusion taken holds the three and 5 typed grows the block to 40 x 30 x 15 (18000 mm^3), the circles inside its
+/// top; reopened by its row it holds the three again. Reported behaviour: two geometries of different sketches and one
+/// face selected were refused.
+#[test]
+fn two_contours_of_two_sketches_and_a_face_selected_before_the_extrusion_are_one_profile() {
+    let mut driver = block_with_circle_on_top("extrude-selected-sketches-and-face");
+    sketch(&mut driver, Aim::Face(Point3 { x: 20.0, y: 15.0, z: 10.0 }), |driver| {
+        crate::circle_drawn(driver, Point2 { x: 5.0, y: 5.0 }, 3.0);
+    });
+    driver.clear_selection().expect("nothing selected");
+    let first = driver.on_screen(Point3 { x: 20.0, y: 15.0, z: 10.0 }).expect("the first circle on screen");
+    driver.click(first).expect("the first circle clicked");
+    driver.settle().expect("settled");
+    let items = |driver: &qymcad_harness::Driver| {
+        driver
+            .harness()
+            .read(|read| read.selection().items().iter().map(|p| format!("{:?}", p.item)).collect::<Vec<_>>())
+            .unwrap_or_default()
+    };
+    let mut steps = vec![format!("first: {:?}", items(&driver))];
+    for at in [Point3 { x: 5.0, y: 5.0, z: 10.0 }, Point3 { x: 35.0, y: 25.0, z: 10.0 }] {
+        let on = driver.on_screen(at).expect("on screen");
+        driver.click_holding(on, egui::Modifiers::SHIFT).expect("clicked with Shift");
+        driver.settle().expect("settled");
+        steps.push(format!("{at:?}: {:?}", items(&driver)));
+    }
+    let selected = steps.join(" | ");
+    let extrude = driver.tool("part", code!("extrude")).expect("the extrusion");
+    driver.take(&extrude).expect("the extrusion taken");
+    driver.settle().expect("settled");
+    let held = driver.harness().held(|tool| tool.state.values(&qymcad_tool::SlotKey::of(code!("profiles"))).len());
+    let said = refusals(&driver);
+    let length = qymcad_tool::FieldKey::new("length").expect("a field key");
+    driver.type_field(&length, "5").expect("5 typed");
+    driver.settle().expect("settled");
+    let applied = driver.enter().and_then(|()| driver.settle()).is_ok();
+    let left = solid_volume(&mut driver);
+    // reopened by its row, the extrusion holds the two contours and the face again
+    let made = driver.last_node(Some(FeatureCode::Prism)).expect("the extrusion made");
+    driver.open_row(made).expect("the extrusion reopened");
+    driver.settle().expect("settled");
+    let again = driver.harness().held(|tool| tool.state.values(&qymcad_tool::SlotKey::of(code!("profiles"))).len());
+    driver.quit();
+    assert!(
+        held == Some(3) && applied && left.is_some_and(|v| (v - 18_000.0).abs() < MESH_SLACK) && again == Some(3),
+        "selected {selected}, held {held:?}, said {said:?}, applied {applied}, left {left:?}, wanted 18000, reopened \
+         holding {again:?}"
+    );
+}
+
+/// TWO CONTOURS OF TWO SKETCHES AND A FACE SELECTED BEFORE A REVOLVE ARE ONE PROFILE, as for the extrusion: the block
+/// with a circle of 5 about (20, 15) on its top and a circle of 3 about (5, 5) on its top in a second sketch; with
+/// nothing in hand the two circles and the top of the block clicked, the last two with Shift - the revolve taken holds
+/// the three and Enter builds it, nothing refused. Reported behaviour: the revolve took the contours of one sketch only
+/// and no face.
+#[test]
+fn two_contours_of_two_sketches_and_a_face_selected_before_a_revolve_are_one_profile() {
+    let mut driver = block_with_circle_on_top("revolve-selected-sketches-and-face");
+    sketch(&mut driver, Aim::Face(Point3 { x: 20.0, y: 15.0, z: 10.0 }), |driver| {
+        crate::circle_drawn(driver, Point2 { x: 5.0, y: 5.0 }, 3.0);
+    });
+    driver.clear_selection().expect("nothing selected");
+    let first = driver.on_screen(Point3 { x: 20.0, y: 15.0, z: 10.0 }).expect("the first circle on screen");
+    driver.click(first).expect("the first circle clicked");
+    driver.settle().expect("settled");
+    for at in [Point3 { x: 5.0, y: 5.0, z: 10.0 }, Point3 { x: 35.0, y: 25.0, z: 10.0 }] {
+        let on = driver.on_screen(at).expect("on screen");
+        driver.click_holding(on, egui::Modifiers::SHIFT).expect("clicked with Shift");
+        driver.settle().expect("settled");
+    }
+    let revolve = driver.tool("part", code!("revolve")).expect("the revolve");
+    driver.take(&revolve).expect("the revolve taken");
+    driver.settle().expect("settled");
+    let held = driver.harness().held(|tool| tool.state.values(&qymcad_tool::SlotKey::of(code!("profiles"))).len());
+    let applied = driver.enter().and_then(|()| driver.settle()).is_ok();
+    let said = refusals(&driver);
+    let made = driver.last_node(Some(FeatureCode::Revolve)).is_ok();
+    driver.quit();
+    assert!(
+        held == Some(3) && applied && made && said.is_empty(),
+        "held {held:?}, applied {applied}, made {made}, said {said:?}"
     );
 }

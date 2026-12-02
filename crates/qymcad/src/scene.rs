@@ -125,6 +125,8 @@ pub(crate) struct HeldAsk {
     pub(crate) node: Option<Id<Node>>,
     /// How a face is taken: through the near faces, the bodies are drawn see-through so the back wall is seen.
     pub(crate) faces: qymcad_pick::space::FacesSeen,
+    /// The bodies the tool draws carried past where they stand: the body its gizmo drags.
+    pub(crate) carried: Vec<qymcad_scene::CarriedBody>,
 }
 
 /// WHAT THE TOOL IN HAND ASKS OF THE SCENE: the base planes beside the bodies while it takes a plane, so a base plane
@@ -141,7 +143,8 @@ pub(crate) fn held_ask(program: &crate::program::Program) -> HeldAsk {
         .tools
         .held()
         .and_then(|held| if let qymcad_tool::Editing::Node(node) = held.state.editing { Some(node) } else { None });
-    HeldAsk { planes, sketches, records, node, faces: qymcad_pick::space::FacesSeen::Front }
+    let carried = program.hand.tools.held().map(|held| held.derived.carried.clone()).unwrap_or_default();
+    HeldAsk { planes, sketches, records, node, faces: qymcad_pick::space::FacesSeen::Front, carried }
 }
 
 /// THE SCENE SHOWN NOW, the looks the tool in hand asks for laid on it and those the workbenches ask where the person
@@ -198,6 +201,7 @@ pub(crate) fn scene_cut(
         hand: read.hand_shown(),
         palette: &world.looks.palette,
         curves: &curves,
+        carried: &hand.carried,
     };
     scene_of(&input, cache)
 }

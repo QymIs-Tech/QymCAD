@@ -23,7 +23,7 @@ pub(super) struct Row {
     pub(super) act: Act,
 }
 
-pub(super) const ROWS: [Row; 36] = [
+pub(super) const ROWS: [Row; 35] = [
     Row { code: FaultCode::IdMismatch, act: Act::Edit(id_mismatch) },
     Row { code: FaultCode::IdTwice, act: Act::Edit(id_twice) },
     Row { code: FaultCode::Dangling, act: Act::Edit(dangling) },
@@ -38,7 +38,6 @@ pub(super) const ROWS: [Row; 36] = [
     Row { code: FaultCode::TimelineOrder, act: Act::File(timeline_order) },
     Row { code: FaultCode::ReadsLater, act: Act::Edit(reads_later) },
     Row { code: FaultCode::BodyInAssembly, act: Act::Edit(body_in_assembly) },
-    Row { code: FaultCode::ProfilesOfManySketches, act: Act::Edit(profiles_of_many_sketches) },
     Row { code: FaultCode::QueryTooDeep, act: Act::Edit(query_too_deep) },
     Row { code: FaultCode::NotFinite, act: Act::Edit(not_finite) },
     Row { code: FaultCode::ParamNameTwice, act: Act::Edit(param_name_twice) },
@@ -230,18 +229,6 @@ fn body_in_assembly(edit: &mut Edit<'_>, ids: &Ids) {
         combine: Combine::Add(Target::PartBody),
     });
     node(edit, ids.root, kind);
-}
-
-/// A revolve of regions of two sketches: its axis is read in one sketch, so its regions lie in that one. An extrusion
-/// of the same regions is no fault - they may lie in one plane.
-fn profiles_of_many_sketches(edit: &mut Edit<'_>, ids: &Ids) {
-    let kind = FeatureKind::Revolve(RevolveFeature {
-        profiles: vec![ids.sketch.contour, ids.second.contour],
-        axis: RevolveAxis::Sketch(Axis2::Y),
-        turn: Turn { angle: lit(360.0), way: Way::OneWay },
-        combine: Combine::Add(Target::PartBody),
-    });
-    node(edit, ids.part_a, kind);
 }
 
 fn push_on(edit: &mut Edit<'_>, ids: &Ids, face: TopoRef) {

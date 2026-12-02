@@ -60,6 +60,7 @@ fn bodies(k: &mut Kernel) {
         chain: ChainReach::Tangent,
         corner: FilletCorner::Ball,
         section: FilletSection::Circular,
+        turned: Vec::new(),
     });
     k.apply(Ask::on(Lands { body: ROUNDED, from: BLOCK }, rounding, Intent::ChangesFaces)).expect("the rounded block");
 }

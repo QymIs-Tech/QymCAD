@@ -42,6 +42,7 @@ fn the_normal_of_a_surface_is_read_at_the_middle_of_its_own_bounds() {
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: qymcad_kernel_port::FilletCorner::Ball,
         section: qymcad_kernel_port::FilletSection::Circular,
+        turned: Vec::new(),
     });
     k.apply(Ask::on(Lands { body: ROUNDED, from: BLOCK + 10 }, work, Intent::ChangesFaces)).expect("a filleted block");
     let mut rounds = 0;

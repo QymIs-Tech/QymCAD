@@ -380,6 +380,7 @@ impl Scope<'_> {
             words: Vec::new(),
             // nor words of no option on the bar: the package carries none
             bar_says: Vec::new(),
+            carried: Vec::new(),
             // nor a field greyed: a field a plugin's tool does not use is hidden by its conditions
             inactive: Vec::new(),
             names: Vec::new(),

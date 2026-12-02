@@ -47,7 +47,7 @@ Building:
   of different counts of holes closing a hole without a pair to a point
 - `PrimitiveAsk`, `PrimitiveShape`, `BlockSize`, `HoleAsk`, `HoleTool`, `HoleSite`, `HelicalAsk`, `HelixKind` - solids
   made or carved from numbers: primitives, holes, threads and augers
-- `FilletAsk`, `FilletRadius`, `RadiusAt`, `RadiusAlong`, `RadiusTransition`, `EdgeRadius`, `EdgeChoice`, `ChamferAsk`, `ChamferSize`, `EdgeChamfer`, `ChainReach`, `FilletPartial` (the whole edge or a span of it between two shares of its length), `EdgeSpan` (edges given a span of their own, `FilletAsk::spans`), `BlendOverflow` (rolled along an edge it runs off at, kept to the surface of its face and cut by the face it runs into, or Auto - the whole blend rolled if that builds, else kept), `FilletCorner`, `FilletSection`, `ChamferCorner`
+- `FilletAsk`, `FilletRadius` (one radius, a chord, radii varied or per edge, or two legs - `FilletRadius::TwoLegs`, the first on a reference face, `FilletAsk::turned` the edges laying it on the other), `RadiusAt`, `RadiusAlong`, `RadiusTransition`, `EdgeRadius`, `EdgeChoice`, `ChamferAsk`, `ChamferSize`, `EdgeChamfer`, `ChainReach`, `FilletPartial` (the whole edge or a span of it between two shares of its length), `EdgeSpan` (edges given a span of their own, `FilletAsk::spans`), `BlendOverflow` (rolled along an edge it runs off at, kept to the surface of its face and cut by the face it runs into, or Auto - the whole blend rolled if that builds, else kept), `FilletCorner`, `FilletSection`, `ChamferCorner`
   - fillets (a constant radius, a chord across the edge, a radius varying along the edges - at vertices and
     at points along them, smooth or straight between - or a radius per set of edges, two on
     one chain of tangent edges refused; the curve across them the arc, a conic of a shoulder, or a curve continuous
@@ -58,7 +58,7 @@ Building:
     or set back, the bevels of a chamfer met in a flat patch, mitred or blended standing back
 - `ShellAsk`, `ThickenAsk`, `DraftAsk`, `PushAsk`, `FaceSet`, `SplitFacesAsk`, `OffsetAsk`, `PatchAsk`, `ReplaceAsk`,
   `StitchAsk`, `TrimAsk` - the operations on faces of a held body
-- `SplitAsk`, `PatternAsk`, `FeaturePatternAsk`, `FeatureCopy`, `MirrorAsk`, `MirrorOf`, `MirrorOf::image_names`, `MoveAsk`, `MovedNames` (a moved body named as it was or apart, a copy beside its original), `BooleanAsk` (its tool carried by a placement: a body of another part), `TakeSolidAsk`,
+- `SplitAsk`, `PatternAsk`, `PatternJoins` (the copies united with the source, or alone side by side), `FeaturePatternAsk`, `FeatureCopy`, `MirrorAsk`, `MirrorOf`, `MirrorOf::image_names`, `MoveAsk`, `MovedNames` (a moved body named as it was or apart, a copy beside its original), `BooleanAsk` (its tool carried by a placement: a body of another part), `TakeSolidAsk`,
   `MeshAsk`, `RecogniseAsk`, `ImportAsk` - whole bodies split, copied, placed, combined, or brought in from a mesh or a
   file; what features did to a body, by the body before and after each, repeated at other places or reflected in a plane
 - `MirrorKeeps::image_names` - the names the image of a mirror takes: its source's where it replaces it, the

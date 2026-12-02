@@ -131,6 +131,7 @@ fn rounded_bar(k: &mut Kernel) {
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: qymcad_kernel_port::FilletCorner::Ball,
         section: qymcad_kernel_port::FilletSection::Circular,
+        turned: Vec::new(),
     });
     k.apply(Ask::on(Lands { body: ORIGINAL, from: PIECE }, round, Intent::ChangesFaces)).expect("a rounded bar");
 }

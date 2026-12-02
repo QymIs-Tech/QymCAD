@@ -463,6 +463,7 @@ Rotations, rigid placements and general affine maps.
 - `impl Placement`
   - `pub const IDENTITY: Placement` - Leaves everything where it is.
   - `pub fn shift(by: Vec3) -> Placement` - A pure shift.
+  - `pub fn of_turns_and_shift(turns: XyzTurns, shift: Vec3) -> Placement` - THE PLACEMENT OF A MOVE OF SIX NUMBERS: the turns about X, then Y, then Z through the origin ([`Rotation3::from_turns`]), then the shift.
   - `pub fn about_line(line: AxisLine, angle: Angle) -> Placement` - The rotation by `angle` about a line in space.
   - `pub fn point(self, p: Point3) -> Point3` - The placement applied to a point.
   - `pub fn direction(self, d: Vec3) -> Vec3` - The placement applied to a displacement (the shift does not act on it).

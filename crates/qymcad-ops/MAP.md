@@ -575,6 +575,8 @@ The behaviour of the kinds that copy, place or combine whole bodies (mirror, the
   - `fn numbers(&self) -> Vec<Number<'_>>`
   - `fn relation(&self, read: &Read<'_>) -> Option<Refusal>` - A boolean of a body with itself changes nothing.
   - `fn intent(&self) -> Option<Intent>` - A union is judged by its faces only: it stands built whatever it adds, as the released program let it (its boolean of bodies refused only a cut that removed nothing and an intersection with nothing in common; measured on its crates, a block 10 x 10 x 5 inside a block 40 x 30 x 10 united into the 12 000 mm^3 of the base, green).
+- `pub(super) struct BooleanWrite` - What a boolean is written from: the document as it stands, the derived data that place its components, the part it builds, its kind as asked, and its kind before the change (none for a boolean made anew).
+- `pub(super) fn held_where_seen(write: BooleanWrite<'_>) -> Result<FeatureKind, Refusal>` - THE TOOL OF A BOOLEAN HELD WHERE IT IS SEEN: a tool of another part, taken in context, is met from now on where that part is seen as the boolean is made, so moving that part later leaves the boolean in this part as it was made; a change that keeps the tool keeps where it was held.
 - `impl FeatureBehaviour for MoveFeature`
   - `fn numbers(&self) -> Vec<Number<'_>>`
   - `fn intent(&self) -> Option<Intent>`
@@ -843,8 +845,6 @@ The behaviour of the kinds that make a solid from a profile or from nothing: pri
   - `fn combine(&self) -> Option<Combine>`
   - `fn intent(&self) -> Option<Intent>`
 - `fn some_profile(read: &Read<'_>, profiles: &[Id<ContourRec>], faces: &[FaceRef]) -> Option<Refusal>` - A profile takes one region at least; faces of bodies alone are a profile of their own.
-- `fn one_sketch(read: &Read<'_>, profiles: &[Id<ContourRec>], faces: &[FaceRef]) -> Option<Refusal>` - The profile of a revolve: one region at least ([`some_profile`]), every region of one sketch - the axis it turns about is read in that sketch.
-- `pub(crate) fn of_many_sketches(view: DocView<'_>, profiles: &[Id<ContourRec>]) -> bool` - WHETHER `profiles` LIE IN MORE THAN ONE SKETCH: what a revolve refuses, its axis read in its one sketch.
 - `enum AxisAgainstPlane` - How the axis of a revolve stands to the plane of its sketch, as far as the document says.
 - `fn axis_against_plane(read: &Read<'_>, revolve: &RevolveFeature) -> AxisAgainstPlane` - How the axis of `revolve` stands to its sketch plane.
 - `fn judged_axis(read: &Read<'_>, revolve: &RevolveFeature, axis: Id<AxisRec>) -> Option<AxisAgainstPlane>` - The verdict on a datum axis, `None` where the document does not hold the directions.
@@ -1645,6 +1645,7 @@ Where a record that stands in a component is seen in the world: the one door eve
 - `impl Placements for Seen<'_>`
   - `fn placement_of(&self, component: &ComponentRec) -> Placement`
 - `pub fn seen_world(view: DocView<'_>, facts: &dyn DerivedFacts, item: AnyId) -> Result<Placement, Refusal>` - The world placement of a record that stands in a component (the component itself, a connector), as it is seen.
+- `pub(crate) fn seen_carry(view: DocView<'_>, facts: &dyn DerivedFacts, carry: Carry) -> Result<Placement, Refusal>` - Where the frame of `carry.from` is seen in the frame of `carry.into` ([`qymcad_doc::component_carry`] by the placements as they are seen).
 - `pub fn seen_pick(view: DocView<'_>, facts: &dyn DerivedFacts, body: BodyRef, name: NameId) -> Picked` - A PICKED ELEMENT AS A REFERENCE KEEPS IT: its name and where it stands in the frame of its body, the element `name` of `body`.
 - `pub fn seen_face(view: DocView<'_>, facts: &dyn DerivedFacts, body: BodyRef, name: NameId) -> TopoRef` - THE REFERENCE OF ONE ELEMENT PICKED, the element `name` of `body` held with the place it stood at ([`seen_pick`]): what a record keeps of a face, an edge or a vertex a person picked.
 
@@ -3042,7 +3043,7 @@ The changes of the timeline as a list ([`TimelineOp`]): the rollback bar, the on
   - `fn apply(&self, edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>) -> Result<Applied, Refusal>`
 - `pub(crate) fn apply_timeline(op: &TimelineOp, edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>) -> Result<Applied, Refusal>` - Writes a change of the timeline.
 - `fn rename_datum(edit: &mut Edit<'_>, node: Id<Node>, name: &Name)` - THE RECORD OF A DATUM NODE takes the node's new name: the row and the card of a datum show the record's name, and the node and its record never go by two names.
-- `fn fill_refusal(view: DocView<'_>, fill: &SetFill) -> Option<Refusal>` - Why the profiles of a fill are refused: the node takes no regions, none is given, a contour is gone, or the regions of a revolve lie in more than one sketch (the axis it turns about is read in its sketch).
+- `fn fill_refusal(view: DocView<'_>, fill: &SetFill) -> Option<Refusal>` - Why the profiles of a fill are refused: the node takes no regions, none is given, or a contour is gone.
 - `fn with_profiles(kind: &FeatureKind, profiles: &[Id<ContourRec>]) -> Option<FeatureKind>` - The kind with its regions replaced, for the kinds that take regions.
 - `fn absent(view: DocView<'_>, node: Id<Node>) -> Option<Refusal>` - `None` when the node exists, else the refusal that it is gone.
 

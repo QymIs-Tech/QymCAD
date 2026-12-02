@@ -79,6 +79,7 @@ fn a_blend_built_sound_with_a_vertex_tolerant_by_millimetres_is_refused_or_lands
                 chain: ChainReach::Tangent,
                 corner: FilletCorner::Ball,
                 section: FilletSection::Circular,
+                turned: Vec::new(),
             });
             if k.apply(Ask::on(Lands { body: OUT, from: BODY }, work, Intent::ChangesFaces)).is_err() {
                 continue;

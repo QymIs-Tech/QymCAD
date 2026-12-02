@@ -228,3 +228,128 @@ fn a_hole_is_mirrored_picked_as_its_row() {
         "applied {applied}, left {left:?}, wanted {wanted}, the mirror holds {kept:?}"
     );
 }
+
+/// A PART HOLDS SEVERAL BODIES, AND THE TOOLS OF BODIES WORK THEM: on the block 40 x 30 x 10, a
+/// datum plane 60 off YZ, the mirror taken on the body and the plane clicked - Enter leaves the block and its image
+/// apart at x 80 .. 120, two bodies standing, the part marked in the tree as of bodies apart; the boolean taken, the block and the image clicked, union chosen and Enter
+/// leaves one body of the two pieces, 24000 mm^3. Reported behaviour: a part was held to one body, and the mirror, the
+/// patterns and the boolean could not work bodies.
+#[test]
+fn a_part_holds_several_bodies_and_the_tools_of_bodies_work_them() {
+    let mut driver = start("several-bodies");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let plane = driver.tool("part", code!("datum-plane")).expect("the datum plane");
+    driver.take(&plane).expect("the datum plane taken");
+    driver.click_aim(&Aim::Space(Point3 { x: 0.0, y: -15.0, z: 15.0 })).expect("the base plane YZ clicked");
+    driver.type_field(&qymcad_tool::FieldKey::new("offset").expect("a key"), "60").expect("the offset typed");
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
+    driver.clear_selection().expect("nothing selected");
+    let mirror = driver.tool("part", code!("mirror")).expect("the mirror");
+    driver.take(&mirror).expect("the mirror taken");
+    driver.settle().expect("settled");
+    driver.click_aim(&Aim::Face(Point3 { x: 20.0, y: 15.0, z: 10.0 })).expect("the block clicked");
+    driver.settle().expect("settled");
+    driver.click_aim(&Aim::Space(Point3 { x: 60.0, y: -15.0, z: 15.0 })).expect("the datum plane clicked");
+    driver.settle().expect("settled");
+    let mirrored = driver.enter().and_then(|()| driver.settle()).is_ok();
+    let after_mirror = crate::bodies_standing(&driver);
+    // the part of bodies apart is marked in the tree: its body rows yellow, saying so under the pointer
+    let apart_said = driver.harness().say(
+        &qymcad_phrase::Phrase::new(qymcad_phrase::key!("tree-part-bodies-apart"))
+            .with("n", qymcad_phrase::Arg::count(2)),
+    );
+    let row = driver.place_of(&crate::body_words(&driver, 1)).ok();
+    let marked = row.is_some_and(|row| {
+        driver.rest_over(row);
+        driver.frames_seen(crate::window_released::TOOLTIP_FRAMES, |_| {});
+        driver.widget(&apart_said).is_some()
+    });
+    driver.clear_selection().expect("nothing selected");
+    let boolean = driver.tool("part", code!("boolean")).expect("the boolean");
+    driver.take(&boolean).expect("the boolean taken");
+    driver.settle().expect("settled");
+    for at in [Point3 { x: 20.0, y: 15.0, z: 10.0 }, Point3 { x: 100.0, y: 15.0, z: 10.0 }] {
+        driver.click_aim(&Aim::Face(at)).expect("a body clicked");
+        driver.settle().expect("settled");
+    }
+    let union = qymcad_tool::ModeIs {
+        group: qymcad_tool::ModeKey::of(code!("op")),
+        choice: qymcad_tool::ChoiceKey::of(code!("union")),
+    };
+    driver.set_mode(&union).expect("union chosen");
+    let united = driver.enter().and_then(|()| driver.settle()).is_ok();
+    let after_union = crate::bodies_standing(&driver);
+    let left = solid_volume(&mut driver);
+    let said = crate::part_profile::refusals(&driver);
+    driver.quit();
+    assert!(
+        mirrored
+            && after_mirror == 2
+            && marked
+            && united
+            && after_union == 1
+            && left.is_some_and(|v| (v - 24_000.0).abs() < 1.0),
+        "mirrored {mirrored}, {after_mirror} bodies, marked apart {marked}; united {united}, {after_union} bodies, \
+         {left:?} mm^3; said {said:?}"
+    );
+}
+
+/// A PATTERN OF A BODY MAKES EVERY COPY A BODY OF ITS OWN, as the mirror of a body does: the block 40 x 30 x 10, the
+/// linear pattern taken, the block clicked, 3 copies 50 apart along X typed and Enter - three bodies stand, the block
+/// and two copies; on a fresh block the circular pattern taken, the block clicked, 4 copies the whole way about Z and
+/// Enter - four bodies. "As new bodies" switched off on the pattern reopened unites the row into one body of 36000
+/// mm^3 in three pieces. Reported behaviour: the patterns of a body merged its copies into one body.
+#[test]
+fn a_pattern_of_a_body_makes_every_copy_a_body_of_its_own() {
+    let mut driver = start("pattern-of-a-body-apart");
+    Fixture::Block.build(&mut driver).expect("the block");
+    driver.clear_selection().expect("nothing selected");
+    let linear = driver.tool("part", code!("array-linear")).expect("the linear pattern");
+    driver.take(&linear).expect("the linear pattern taken");
+    driver.settle().expect("settled");
+    driver.click_aim(&Aim::Face(Point3 { x: 20.0, y: 15.0, z: 10.0 })).expect("the block clicked");
+    driver.settle().expect("settled");
+    driver.type_field(&qymcad_tool::FieldKey::new("copies").expect("a key"), "3").expect("3 copies typed");
+    driver.settle().expect("settled");
+    driver.type_field(&qymcad_tool::FieldKey::new("step-x").expect("a key"), "50").expect("the pitch typed");
+    driver.settle().expect("settled");
+    let row_made = driver.enter().and_then(|()| driver.settle()).is_ok();
+    let row = crate::bodies_standing(&driver);
+    let node = driver.last_node(Some(FeatureCode::LinearArray));
+    let apart_words = driver.say(qymcad_phrase::key!("cmd-as-new-bodies"));
+    let united = node.is_ok_and(|node| {
+        let reopened = driver.double_click(row_rect(&driver, node).center()).and_then(|()| driver.settle()).is_ok();
+        reopened
+            && driver.press_words(&apart_words).and_then(|()| driver.settle()).is_ok()
+            && driver.enter().and_then(|()| driver.settle()).is_ok()
+    });
+    let after_united = crate::bodies_standing(&driver);
+    let united_volume = solid_volume(&mut driver);
+    driver.quit();
+
+    let mut driver = start("circular-pattern-of-a-body-apart");
+    Fixture::Block.build(&mut driver).expect("the block");
+    driver.clear_selection().expect("nothing selected");
+    let circular = driver.tool("part", code!("array-circular")).expect("the circular pattern");
+    driver.take(&circular).expect("the circular pattern taken");
+    driver.settle().expect("settled");
+    driver.click_aim(&Aim::Face(Point3 { x: 20.0, y: 15.0, z: 10.0 })).expect("the block clicked");
+    driver.settle().expect("settled");
+    driver.type_field(&qymcad_tool::FieldKey::new("copies").expect("a key"), "4").expect("4 copies typed");
+    driver.settle().expect("settled");
+    let ring_made = driver.enter().and_then(|()| driver.settle()).is_ok();
+    let ring = crate::bodies_standing(&driver);
+    driver.quit();
+    assert!(
+        row_made
+            && row == 3
+            && united
+            && after_united == 1
+            && united_volume.is_some_and(|v| (v - 36_000.0).abs() < 1.0)
+            && ring_made
+            && ring == 4,
+        "linear: made {row_made}, {row} bodies; united {united}, {after_united} bodies, {united_volume:?} mm^3; \
+         circular: made {ring_made}, {ring} bodies"
+    );
+}

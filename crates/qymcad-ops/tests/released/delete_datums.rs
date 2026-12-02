@@ -99,6 +99,7 @@ fn ring(bench: &mut Bench) -> Ring {
     let ring = made_node(
         bench,
         FeatureKind::CircularArray(CircularArrayFeature {
+            keeps: qymcad_doc::ArrayKeeps::United,
             features: Vec::new(),
             source: Bench::body_ref(block),
             count: Value::literal(4.0),

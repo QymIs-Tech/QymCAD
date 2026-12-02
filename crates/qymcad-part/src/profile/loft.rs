@@ -11,17 +11,17 @@ use qymcad_doc::{
     AnyId, ContourRec, DocView, FaceRef, FeatureCode, FeatureKind, Id, ItemRef, LoftFeature, LoftResult, LoftSection,
     LoftWalls, Refusal, RefusalPlace, SketchRec, TopoKind,
 };
-use qymcad_math::{Box3, Point3};
+use qymcad_math::{Box3, Point2, Point3};
 use qymcad_notice::Notice;
 use qymcad_phrase::{Arg, Phrase, Tone, key};
-use qymcad_pick::{Hit, WantKind};
+use qymcad_pick::{Hit, SketchKind, WantKind};
 use qymcad_select::Picked;
 use qymcad_tool::{
-    Aim, Borrows, ChoiceKey, Derived, Draft, DraftRefusal, FrameHooks, HitAnswer, IconId, IconRef, InputRef, ItemAt,
-    ItemPick, Lit, ModeCase, ModeIs, ModeKey, ModeOutcome, OpKind, Outcome, Pick, ProductKind, RefusalKind,
-    ReopenTarget, Reopens, Reset, RowKind, SheetOutcome, Shown, SlotFill, SlotItem, SlotKey, SlotSpec, SlotValue,
-    SwitchKey, SwitchLook, SwitchSpec, Takes, ToolContract, ToolHead, ToolRead, ToolSpec, ToolStart, ToolState,
-    Upstream, UpstreamChange, ViewRequest, Wanted, WrongAim, usual,
+    Aim, Borrows, ChoiceKey, CurveCase, CurveKind, Derived, Draft, DraftRefusal, FrameHooks, HitAnswer, IconId,
+    IconRef, InputRef, ItemAt, ItemPick, Lit, ModeCase, ModeIs, ModeKey, ModeOutcome, OpKind, Outcome, Pick,
+    ProductKind, RefusalKind, ReopenTarget, Reopens, Reset, RowKind, SheetOutcome, Shown, SlotFill, SlotItem, SlotKey,
+    SlotSpec, SlotValue, SwitchKey, SwitchLook, SwitchSpec, Takes, ToolContract, ToolHead, ToolRead, ToolSpec,
+    ToolStart, ToolState, Upstream, UpstreamChange, ViewRequest, Wanted, WrongAim, usual,
 };
 
 use super::LOFT;
@@ -89,7 +89,7 @@ fn spec(keys: &Keys) -> Result<ToolSpec, PartFault> {
     // a face of another part seen in context is a section too ([`crate::common::foreign_pick`])
     let mut sections = sections;
     sections.wants.scope = qymcad_pick::PickScope::AnyVisible;
-    // the path: edges of a body go to it at a click; a contour or a sketch's row does with "Add a section" off
+    // the path: edges of a body, a curve, a contour or a sketch's row, picked with "Add a section" off
     let path = SlotSpec {
         rows: vec![RowKind::Sketch],
         takes: Takes::Many { max: None },
@@ -98,9 +98,14 @@ fn spec(keys: &Keys) -> Result<ToolSpec, PartFault> {
         ..slot(
             keys.path.clone(),
             SlotWords { ask: key!("msg-sweep-pick-path"), readout: key!("cmd-path-edges-n") },
-            vec![WantKind::Edge, WantKind::Contour],
+            // a curve of a sketch clicked in the view stands for the run of curves it lies in (`path_held`)
+            vec![WantKind::Edge, WantKind::Contour, WantKind::Sketch(SketchKind::Curve)],
         )
     };
+    // the path takes clicks with "Add a section" off: on, its curves would take the click a section's rim stands under
+    let mut path = path;
+    path.shown =
+        Shown::When(qymcad_tool::Condition::Switch(qymcad_tool::SwitchIs { key: keys.adding.clone(), is: Lit::Off }));
     Ok(ToolSpec {
         modes: vec![
             captioned(
@@ -322,6 +327,14 @@ impl Hooks for Keys {
 }
 
 impl FrameHooks for Keys {
+    /// Enter while a section given as the row of a sketch of several contours waits for its contour names that sketch:
+    /// "Click the contour of Sketch 2 on its sheet".
+    fn short(&self, state: &ToolState, _wanted: &Wanted, read: &ToolRead<'_>) -> Option<Refusal> {
+        let sketch = to_choose(state, &self.sections, read)?;
+        let name = qymcad_doc::display_name_arg(&read.doc, AnyId::Sketch(sketch));
+        Some(Refusal::said(Phrase::new(key!("msg-loft-contour-of")).with("sketch", name), RefusalPlace::Whole))
+    }
+
     /// The pick of the contour of a section pressed on its row: the section given back as its sketch, in its place in
     /// the order, so its sheet is shown flat and its contour clicked again.
     fn item_picked(&self, state: &ToolState, at: &ItemAt, read: &ToolRead<'_>) -> Option<ToolState> {
@@ -446,7 +459,16 @@ pub(super) fn contract(keys: &Keys) -> Result<ToolContract, PartFault> {
         upstream: Some(Upstream { change: UpstreamChange::SketchDimension { to: 20.0 }, outcome: slanted }),
         dependency: Some(sketch_on(Point3 { x: 5.0, y: 5.0, z: LOFT_RISE })?.making(frustum)),
         contexts: Vec::new(),
-        curves: Vec::new(),
+        // on a sketch of one curve, open and holding no region, a click on the curve is a path with no section: Enter
+        // asks for two sections
+        curves: CurveKind::ALL
+            .into_iter()
+            .map(|curve| CurveCase {
+                curve,
+                picks: vec![Aim::OnCurve(Point2 { x: 10.0, y: 0.0 })],
+                outcome: ModeOutcome::Refuses(RefusalKind::Said(builtin(key!("msg-loft-needs-two")))),
+            })
+            .collect(),
         budget: BUDGET,
         skips: Vec::new(),
     })

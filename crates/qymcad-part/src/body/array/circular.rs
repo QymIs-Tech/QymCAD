@@ -12,16 +12,17 @@ use qymcad_phrase::{Phrase, key};
 use qymcad_pick::{AxisRef, PickScope, WantKind};
 use qymcad_select::Picked;
 use qymcad_tool::{
-    After, Aim, Back, BoxKeyboard, Derived, Draft, FieldCase, FieldKey, Follow, HitAnswer, Made, Need, OpKind, Pick,
-    PressAnswer, PressKey, ProductKind, ReopenTarget, Reopens, RowKind, Shown, SlotFill, SlotKey, SlotSpec, SlotValue,
-    Takes, Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, Upstream, UpstreamChange, Wanted, usual,
+    After, Aim, Back, BoxKeyboard, Derived, Draft, FieldCase, FieldKey, Follow, HitAnswer, Lit, Made, ModeOutcome,
+    Need, OpKind, Pick, PressAnswer, PressKey, ProductKind, ReopenTarget, Reopens, RowKind, Shown, SlotFill, SlotKey,
+    SlotSpec, SlotValue, SwitchCase, SwitchIs, SwitchKey, Takes, Tool, ToolContract, ToolRead, ToolSpec, ToolStart,
+    ToolState, Upstream, UpstreamChange, Wanted, usual,
 };
 
 use super::super::{
     ARRAY_CIRCULAR, BUDGET, Built, Fixture, body_of, body_slot, body_value, command_spec, empty_click, id,
     start_with_body,
 };
-use super::{OpNumber, pattern_field, pieces};
+use super::{OpNumber, apart_of, apart_switch, copies, keeps_of, pattern_field, pieces};
 use crate::body::copied::{Copied, CopiedSlots, body_of_features, copied, feature_hit, feature_rows, features_slot};
 use crate::common::{
     AxisRead, PartFault, SlotWords, axis_hit, body_axis, builtin, edited_kind, follows_unchanged, part_of, sketch_on,
@@ -36,6 +37,7 @@ struct CircularKeys {
     axis: SlotKey,
     count: FieldKey,
     angle: FieldKey,
+    apart: SwitchKey,
 }
 
 impl CircularKeys {
@@ -65,6 +67,7 @@ impl CircularTool {
             axis: SlotKey::new("axis")?,
             count: FieldKey::new("copies")?,
             angle: FieldKey::new("angle")?,
+            apart: SwitchKey::new("apart")?,
         };
         let mut spec = command_spec(
             id(ARRAY_CIRCULAR)?,
@@ -99,6 +102,7 @@ impl CircularTool {
             ),
             pattern_field(keys.angle.clone(), key!("f-angle"), number(FeatureField::Angle, WHOLE_TURN)),
         ];
+        spec.switches = vec![apart_switch(keys.apart.clone())];
         spec.reopens = vec![Reopens::Node(FeatureCode::CircularArray)];
         Ok(CircularTool { spec, keys })
     }
@@ -229,7 +233,8 @@ impl Tool for CircularTool {
         let Some(angle) = inputs.value(&self.keys.angle) else {
             return Draft::Waiting(Wanted::Field(self.keys.angle.clone()));
         };
-        let kind = FeatureKind::CircularArray(CircularArrayFeature { features, source, count, angle, axis });
+        let keeps = keeps_of(inputs.lit(&self.keys.apart));
+        let kind = FeatureKind::CircularArray(CircularArrayFeature { features, source, keeps, count, angle, axis });
         crate::common::node_draft(inputs, read, kind)
     }
 
@@ -257,18 +262,25 @@ impl Tool for CircularTool {
                 ArrayAxis::Body(on) => usual::axis_values(on),
             };
             state.slots.insert(self.keys.axis.clone(), SlotFill::of(axis));
+            state.switches.insert(self.keys.apart.clone(), apart_of(array.keeps));
         }
         Ok(state)
     }
 }
 
 /// The contract of the circular pattern on the block off the axis: six copies of the 40 x 20 x 10 block turned the
-/// whole way about the vertical axis, each a piece of its own; four copies typed on the pattern reopened make four
-/// pieces, and a sketch laid on the first after it follows them; a first dimension of 50 makes each 10000 mm^3.
+/// whole way about the vertical axis, each a body of its own; with "As new bodies" off, six pieces of one body. Four
+/// copies typed on the pattern reopened make four bodies, and a sketch laid on the first after it follows them; a
+/// first dimension of 50 makes each 10000 mm^3.
 fn circular_contract(tool: &CircularTool) -> Result<ToolContract, PartFault> {
-    let ring = pieces(6, 48000.0);
+    let ring = copies(6, 8000.0);
     let case = |field: &FieldKey, typical: f64| FieldCase { field: field.clone(), typical, outcome: ring.clone() };
-    let reopened = vec![FieldCase { field: tool.keys.count.clone(), typical: 4.0, outcome: pieces(4, 32000.0) }];
+    let reopened = vec![FieldCase { field: tool.keys.count.clone(), typical: 4.0, outcome: copies(4, 8000.0) }];
+    let united = SwitchCase {
+        mode: None,
+        switch: SwitchIs { key: tool.keys.apart.clone(), is: Lit::Off },
+        outcome: ModeOutcome::Builds(pieces(6, 48000.0)),
+    };
     Ok(ToolContract {
         taken: qymcad_tool::TakenBy::Command,
         fixtures: Vec::new(),
@@ -276,7 +288,7 @@ fn circular_contract(tool: &CircularTool) -> Result<ToolContract, PartFault> {
         sequences: Vec::new(),
         dependency: Some(follows_unchanged(sketch_on(Point3 { x: 220.0, y: 0.0, z: 10.0 })?, &reopened, &ring)),
         reopened,
-        switches: Vec::new(),
+        switches: vec![united],
         tool: tool.spec.id.clone(),
         fixture: Fixture::BlockOffAxis.of()?,
         picks: vec![Aim::Face(Point3 { x: 220.0, y: 0.0, z: 10.0 })],
@@ -289,7 +301,7 @@ fn circular_contract(tool: &CircularTool) -> Result<ToolContract, PartFault> {
         undo: Some(builtin(key!("f-operation"))),
         undo_steps: 1,
         kernel_refusal: None,
-        upstream: Some(Upstream { change: UpstreamChange::SketchDimension { to: 50.0 }, outcome: pieces(6, 60000.0) }),
+        upstream: Some(Upstream { change: UpstreamChange::SketchDimension { to: 50.0 }, outcome: copies(6, 10000.0) }),
         contexts: Vec::new(),
         curves: Vec::new(),
         budget: BUDGET,

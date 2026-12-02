@@ -38,11 +38,13 @@ mod contract {
         mod a_loft_along_a_path_runs_its_sections_along_it;
         mod a_loft_of_sections_with_holes_carries_every_hole_through;
         mod a_mitred_corner_of_bevels_meets_along_mitre_lines;
+        mod a_pattern_apart_lays_every_copy_a_solid_of_its_own;
         mod a_radius_at_a_point_along_an_edge_is_laid_there_from_either_end;
         mod a_radius_of_zero_at_a_vertex_brings_a_rounding_to_a_point;
         mod a_rounded_body_splits_across_its_rounding;
         mod a_rounding_by_a_chord_keeps_its_width_across_its_edge;
         mod a_rounding_kept_on_its_surface_and_a_span_of_an_edge_land_as_drawn;
+        mod a_rounding_of_two_legs_lays_its_first_leg_on_the_face_asked;
         mod a_rounding_refused_counts_the_smooth_junctions_it_was_named;
         mod a_rounding_takes_the_profile_asked;
         mod a_rounding_that_cannot_end_at_its_radius_runs_out_to_nothing;

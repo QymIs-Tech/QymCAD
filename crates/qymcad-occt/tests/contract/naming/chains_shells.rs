@@ -79,6 +79,7 @@ fn shell_over_a_varying_rounding(n: &mut Named, e: Edit) -> Result<(), Broke> {
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: qymcad_kernel_port::FilletCorner::Ball,
         section: qymcad_kernel_port::FilletSection::Circular,
+        turned: Vec::new(),
     });
     let sources = super::kit::picks(&[upright]);
     let rounded = n.on(body, super::kit::Step { work, intent: qymcad_kernel_port::Intent::ChangesFaces, sources })?;

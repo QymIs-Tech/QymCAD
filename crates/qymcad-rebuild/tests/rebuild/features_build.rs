@@ -168,6 +168,7 @@ fn build(bench: &mut Bench, build: &Build) -> Option<f64> {
                 step: RowStep::Vector(XyzValues { x: lit(by.x), y: lit(by.y), z: lit(by.z) }),
             };
             let spec = LinearArrayFeature {
+                keeps: qymcad_doc::ArrayKeeps::United,
                 features: Vec::new(),
                 source: Bench::body_ref(block),
                 first: along(3.0, Vec3 { x: *step, y: 0.0, z: 0.0 }),

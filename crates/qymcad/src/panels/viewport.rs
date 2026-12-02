@@ -61,8 +61,8 @@ pub(crate) struct ViewPanel {
     open_borders: super::open_borders::OpenBorders,
 }
 
-/// A click as the path of nothing in hand reads it: what it landed on, the click, the pick made of it, the change of the
-/// selection it asks and that change as an ask.
+/// A click as the path of nothing in hand reads it: what it landed on, the click, the pick made of it, the change of
+/// the selection it asks and that change as an ask.
 struct EmptyHand<'c> {
     hit: Hit,
     click: &'c ClickAt,
@@ -267,6 +267,13 @@ fn arrow(open: Option<Id<SketchRec>>) -> Wants {
         WantKind::DatumPoint,
         WantKind::Glyph,
     ];
+    // a closed contour of a sketch, drawn over the face it lies on, is a region a click takes in the view of the bodies,
+    // as a profile is in a pro-CAD - never a point or a curve of the sketch, which stay the sketch's own while it is
+    // open. Reported behaviour: two contours of two sketches and a face could not be selected before an extrusion; a
+    // click on a contour on the top of a block took the block.
+    if open.is_none() {
+        kinds.push(WantKind::Contour);
+    }
     if open.is_some() {
         kinds.extend([
             WantKind::Sketch(SketchKind::Point),
@@ -314,6 +321,14 @@ struct Reading<'a> {
 }
 
 impl Reading<'_> {
+    /// Where the thing a press landed on stands in the scene: a neighbour drawn as a ghost around the context, or of
+    /// the context itself (what is no item of the scene - a place, a handle - stands in it).
+    fn stands(&self, hit: &Hit) -> qymcad_scene::Standing {
+        hit.picked()
+            .and_then(|picked| self.scene.item(picked.item))
+            .map_or(qymcad_scene::Standing::Own, qymcad_scene::SceneItem::standing)
+    }
+
     /// THE REQUESTS OF AN EVENT of the area.
     fn route(&self, event: ViewportEvent, pointer: Option<ScreenPoint>) -> Vec<Ask> {
         let in_hand = self.program.hand.tools.held().is_some();
@@ -363,7 +378,8 @@ impl Reading<'_> {
         if !in_hand && let Some(plane) = super::plane_face::waiting(self.program) {
             return super::plane_face::clicked(self.program, plane, click.hit);
         }
-        // a click on nothing with the gizmo a click took, nothing typed in it, is a click on nothing with nothing in hand
+        // a click on nothing with the gizmo a click took, nothing typed in it, is a click on nothing with nothing in
+        // hand
         let grabbed_idle = self
             .program
             .hand
@@ -412,8 +428,8 @@ impl Reading<'_> {
                 select,
             ];
         }
-        // ANY OTHER CLICK WITH THE GIZMO A CLICK TOOK IS A CLICK OF NOTHING IN HAND while nothing is typed or dragged in
-        // it: the gizmo is put down and the click goes on as with nothing in hand - it selects what it lands on and
+        // ANY OTHER CLICK WITH THE GIZMO A CLICK TOOK IS A CLICK OF NOTHING IN HAND while nothing is typed or dragged
+        // in it: the gizmo is put down and the click goes on as with nothing in hand - it selects what it lands on and
         // stands the gizmo there again, two clicks on a body take the whole body. A move typed or dragged and not yet
         // entered stays the tool's, so no click throws it away. Reported behaviour: faces of a part clicked one after
         // another, the second went to the gizmo of the first and nothing more was selected.
@@ -423,9 +439,9 @@ impl Reading<'_> {
             let empty = EmptyHand { hit, click, pick: &pick, change: &change, select };
             return core::iter::once(put_down).chain(self.empty_hand(empty)).collect();
         }
-        // A DOUBLE CLICK ON A COPY OF A PATTERN REOPENS THE PATTERN with a tool in hand too, as the released sketch took
-        // it; only a drawing tool keeps the double click, which ends its chain. Reported behaviour: a double click on a
-        // pattern did nothing while the mirror stood in hand.
+        // A DOUBLE CLICK ON A COPY OF A PATTERN REOPENS THE PATTERN with a tool in hand too, as the released sketch
+        // took it; only a drawing tool keeps the double click, which ends its chain. Reported behaviour: a double click
+        // on a pattern did nothing while the mirror stood in hand.
         let drawing = self.program.hand.tools.held().is_some_and(|tool| matches!(tool.spec.flow, Flow::Drawing(_)));
         if in_hand
             && !drawing
@@ -486,7 +502,7 @@ impl Reading<'_> {
             .map(Ask::Say);
         if op == SelectionOp::Replace
             && let Some(bench) = world.active_bench()
-            && let Some(take) = world.registry.grab(&bench, GrabBy::Click, pick)
+            && let Some(take) = world.registry.grab(&bench, GrabBy::Click, pick, self.stands(&hit))
         {
             let take =
                 Ask::Tool(ToolAsk::Request { request: ToolRequest::Take(take), origin: Origin::Grab(GrabBy::Click) });
@@ -547,7 +563,7 @@ impl Reading<'_> {
         match (drag.phase, world.active_bench()) {
             (DragPhase::Began, Some(bench)) => world
                 .registry
-                .grab(&bench, GrabBy::Drag, &pick)
+                .grab(&bench, GrabBy::Drag, &pick, self.stands(&drag.grabbed))
                 .map(|take| {
                     Ask::Tool(ToolAsk::Request { request: ToolRequest::Take(take), origin: Origin::Grab(GrabBy::Drag) })
                 })

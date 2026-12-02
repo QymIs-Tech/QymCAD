@@ -62,7 +62,7 @@ How far the pointer reaches:
 What the tool in hand takes:
 - `Wants`, `Wants::takes`, `Wants::takes_sketch`, `Wants::sharp_edges_only`, `accepts` - the declared wish of a tool,
   read by the pick and by the hand-over of what was selected before the tool was taken
-- `WantKind`, `SketchKind`, `SketchKind::ALL`, `PlaceKind`, `PickScope` - the kinds of things, of sketch items and of
+- `WantKind`, `SketchKind`, `SketchKind::ALL`, `PlaceKind`, `PickScope`, `PickScope::takes` (whether a scope takes a thing standing as it does) - the kinds of things, of sketch items and of
   empty places a tool takes, and where it looks (anything shown, or only the component worked in)
 
 Layouts drawn and hit from one value:

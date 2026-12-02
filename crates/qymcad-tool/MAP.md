@@ -415,7 +415,7 @@ What a press on a thing of the view takes when no tool is in hand: a body clicke
 - `pub enum GrabHands` - What of the selection a tool taken by a press of the view starts with.
 - `pub enum GrabBy` - A press on a thing of the view.
 - `impl BodyGrab`
-  - `pub fn takes(&self, pick: &Pick) -> bool` - Whether a press on `pick` is a press on what the grab takes.
+  - `pub fn takes(&self, pick: &Pick, stands: qymcad_scene::Standing) -> bool` - Whether a press on `pick`, on a thing standing as `stands` in the scene ([`qymcad_scene::Standing`]), is a press on what the grab takes: a grab of the context takes nothing of a neighbour drawn as a ghost around it, as the picker of its scope does not.
 
 ## `qymcad_tool::handle`
 
@@ -1055,7 +1055,7 @@ The registry: what every workbench that is on contributes, gathered once and che
   - `pub fn active(&self, view: &BenchView<'_>) -> Option<WorkbenchId>` - The workbench worked in: the first, in the program's order, that claims the context; `None` when none does.
   - `pub fn reopener(&self, target: &ReopenTarget, doc: &DocView<'_>) -> Option<&ToolId>` - The tool that reopens a record: the tool of the record's own choice when one reopens it (the cylinder tool a cylinder node), else the tool of its kind ([`Reopens::of`]).
   - `pub fn grabs(&self) -> impl Iterator<Item = &Owned<BodyGrab>>` - Every press of the view a workbench registered with the tool it takes: a tool no command row takes (the drag of the geometry of a sketch, the drag of a dimension's label) is in hand by one of these.
-  - `pub fn grab(&self, bench: &WorkbenchId, by: GrabBy, pick: &Pick) -> Option<TakeRequest>` - The take of the tool a press on `pick` takes in the workbench `bench` with nothing in hand (a body clicked takes the gizmo, a body dragged the drag), started on the press.
+  - `pub fn grab(&self, bench: &WorkbenchId, by: GrabBy, pick: &Pick, stands: qymcad_scene::Standing) -> Option<TakeRequest>` - The take of the tool a press on `pick`, on a thing standing as `stands` in the scene ([`qymcad_scene::Standing`]), takes in the workbench `bench` with nothing in hand (a body clicked takes the gizmo, a body dragged the drag), started on the press.
   - `pub fn reopen(&self, target: &ReopenTarget, doc: &DocView<'_>, origin: Origin) -> Option<TakeRequest>` - The request that reopens a record: the one door of the tree's double click, its menu's Edit, the properties' Edit, a glyph and a double click on a sketch item.
   - `pub fn again(&self, target: &ReopenTarget, doc: &DocView<'_>, origin: Origin) -> Option<TakeRequest>` - The request that opens the tool of a record with its values as a new operation: the paste of a node copied ([`StartKind::Again`]), by the tool that reopens it.
   - `pub fn nodes_without_reopener(&self) -> Vec<FeatureCode>` - The kinds of node no tool reopens, the sketch left out (a sketch is entered, not reopened): a kind is reopened by a tool of its kind, or by a tool for each of its choices (each shape of a primitive).
@@ -1483,6 +1483,7 @@ What most tools do, written once: the state of a fresh take from the selection, 
 - `pub fn start_from_selection(spec: &ToolSpec, start: &ToolStart) -> ToolState` - The state of a fresh take: each mode at its default, then as kept, then as the command presets it; each switch the same; the slots holding what the selection gave them; each field at its default (a number, a setting, what was kept; a field of words empty, for the tool's start to fill); editing nothing; taken where the start says.
 - `fn default_entry(field: &FieldSpec, start: &ToolStart) -> FieldEntry` - The entry a field starts with.
 - `pub fn let_go_again(spec: &ToolSpec, state: &ToolState, pick: &Pick, slot: &SlotKey) -> Option<HitAnswer>` - A click on what the slot `slot` holds lets it go, as the released workbenches let go a pick a second click landed on (a plane, a body, a face of a part); `None` when the click gives the slot something it does not hold, and the usual rule places it.
+- `pub fn fill_slot(spec: &ToolSpec, state: &ToolState, pick: &Pick, slot: &SlotKey) -> HitAnswer` - A pick put into the slot `slot` alone, by the usual rule over that slot ([`fill_by_wants`]): the one door a tool sends a click past the slots before it by, when what the click is for is told by the tool's own state (the face an extrusion reaches, once its profile is held).
 - `pub fn fill_by_wants(spec: &ToolSpec, state: &ToolState, pick: &Pick) -> HitAnswer` - A pick put into the slot that wants it: the first shown slot, in the spec's order, that takes it and has room, else the first shown slot that takes it.
 - `fn slot_value(slot: &SlotSpec, pick: &Pick) -> Option<SlotValue>` - The value a pick gives a slot, or `None` when the slot does not take it.
 - `fn hit_value(slot: &SlotSpec, hit: &Hit, at: PointerPlace) -> Option<SlotValue>` - The value a hit gives a slot: a thing of the view by the slot's wish, a row of the tree by the kinds of rows it takes, an empty place by the kind of place it wishes for.

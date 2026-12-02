@@ -40,6 +40,19 @@ pub struct SceneInput<'a> {
     pub palette: &'a Palette,
     /// The door that reads the stored curves and contours of a sketch as exact curves.
     pub curves: &'a dyn SketchCurves,
+    /// The bodies drawn carried past where they stand: the body a gizmo drags, moved as the drag goes with no rebuild.
+    pub carried: &'a [CarriedBody],
+}
+
+/// A BODY DRAWN CARRIED by a placement on top of where it stands, in the frame of its part: the body the gizmo of a part
+/// drags, moved rigidly as the hand moves, as a part dragged in an assembly is drawn by its placement - no rebuild runs
+/// until the move is applied.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CarriedBody {
+    /// The body.
+    pub item: ItemRef,
+    /// The placement it is carried by, in the frame of its part.
+    pub by: qymcad_math::Placement,
 }
 
 /// What is being edited.

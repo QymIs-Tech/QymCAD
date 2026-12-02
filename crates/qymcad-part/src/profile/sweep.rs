@@ -26,9 +26,7 @@ use super::frame::{
     BUDGET, Combines, Framed, Hooks, NOWHERE, Plan, Rise, SlotWords, command_spec, fixture, slab, slot,
 };
 use super::path::{PathHeld, contours, path_held, path_values};
-use super::regions::{
-    Asks, FaceRegions, Held, Regions, Sketches, closed_contours, contour_item, contour_of_n, contour_value,
-};
+use super::regions::{Asks, Held, Regions, closed_contours, contour_item, contour_of_n, contour_value};
 use crate::common::{PartFault, article, bench, builtin, refused, sketch_on, tool_id};
 
 /// The keys of the sweep's spec.
@@ -44,7 +42,7 @@ pub(super) struct Keys {
 impl Keys {
     fn new() -> Result<Keys, PartFault> {
         Ok(Keys {
-            regions: Regions::new(Sketches::InOnePlane)?,
+            regions: Regions::new()?,
             path: SlotKey::new("path")?,
             path_contour: PressKey::new("path-contour")?,
             combines: Combines::new()?,
@@ -62,10 +60,8 @@ fn spec(keys: &Keys) -> Result<ToolSpec, PartFault> {
         icon: IconRef::Builtin(IconId::PartSweep),
         help: article("part/03-sweep")?,
     };
-    let mut slots = keys.regions.slots(
-        Asks { sketch: key!("msg-sweep-pick-profile"), regions: key!("hint-closed-contour") },
-        FaceRegions::Taken,
-    );
+    let mut slots =
+        keys.regions.slots(Asks { sketch: key!("msg-sweep-pick-profile"), regions: key!("hint-closed-contour") });
     slots.push(SlotSpec {
         rows: vec![RowKind::Sketch],
         takes: Takes::Many { max: None },

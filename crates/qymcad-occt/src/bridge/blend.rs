@@ -81,6 +81,15 @@ pub(crate) enum FilletSize<'a> {
         /// The sets of edges and their radii.
         sets: &'a [EdgeRadius],
     },
+    /// A leg on each face, already scaled to the size built at, the first on the face `from` names.
+    TwoLegs {
+        /// The leg on the reference face.
+        first: Length,
+        /// The leg on the other face.
+        second: Length,
+        /// The face of each edge the first leg lies on.
+        from: ReferenceFace,
+    },
 }
 
 /// The size of a chamfer at the size it is built at.
@@ -241,7 +250,10 @@ impl RadiusLists {
     fn of(size: FilletSize<'_>) -> RadiusLists {
         let mut lists = RadiusLists { radii: Vec::new(), along: Vec::new(), rows: Vec::new() };
         match size {
-            FilletSize::Constant { .. } | FilletSize::Chord { .. } | FilletSize::RunOut { .. } => {}
+            FilletSize::Constant { .. }
+            | FilletSize::Chord { .. }
+            | FilletSize::RunOut { .. }
+            | FilletSize::TwoLegs { .. } => {}
             FilletSize::Varied { at, along, .. } => {
                 lists.radii = at.iter().map(|r| QymRadiusAt { at: point_record(r.at), radius: r.radius.mm }).collect();
                 lists.along = along
@@ -315,7 +327,11 @@ pub(crate) fn fillet(
         FilletSize::PerEdge { fallback, .. } => {
             QymFilletRadius::PerEdge(QymEdgeRadii { fallback: fallback.mm, at: QymSlice::of(rows) })
         }
+        FilletSize::TwoLegs { first, second, from } => {
+            QymFilletRadius::TwoLegs(QymTwoLegs { first: first.mm, second: second.mm, from: reference_record(from) })
+        }
     };
+    let turned = name_records(blended.turned);
     // each edge of a set given a span of its own, by its name
     let span_rows: Vec<QymEdgeSpanRow> = blended
         .spans
@@ -353,6 +369,7 @@ pub(crate) fn fillet(
             FilletPartial::Span { end, .. } => end.share,
         },
         own_spans: QymSlice::of(&span_rows),
+        turned: QymSlice::of(&turned),
     };
     let mut faults = vec![Code::of(QymEdgeFault::Clear); names.len()];
     let made = shape_out("fillet/build", |out| {

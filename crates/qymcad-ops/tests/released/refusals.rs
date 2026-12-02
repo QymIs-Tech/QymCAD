@@ -92,6 +92,7 @@ fn a_linear_or_a_circular_pattern_of_one_copy_is_refused_in_words() {
     let linear = make(
         &mut bench,
         FeatureKind::LinearArray(LinearArrayFeature {
+            keeps: qymcad_doc::ArrayKeeps::United,
             features: Vec::new(),
             source: Bench::body_ref(source),
             first: row(1.0),
@@ -103,6 +104,7 @@ fn a_linear_or_a_circular_pattern_of_one_copy_is_refused_in_words() {
     let circular = make(
         &mut bench,
         FeatureKind::CircularArray(CircularArrayFeature {
+            keeps: qymcad_doc::ArrayKeeps::United,
             features: Vec::new(),
             source: Bench::body_ref(source),
             count: Value::literal(1.0),

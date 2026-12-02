@@ -144,6 +144,8 @@ Which rows the tree of a context holds, group by group, in the order they are dr
 - `pub enum Group` - A GROUP OF ROWS under its own heading, in the order the tree lays the groups out.
 - `pub enum Shows` - What a row stands for besides its record.
 - `pub struct TreeRow` - ONE ROW OF THE TREE.
+- `impl TreeRow`
+  - `pub fn stands(&self) -> qymcad_scene::Standing` - HOW WHAT THE ROW SHOWS STANDS in the view: a component around the part worked in context - a row under "In context" ([`context_rows`]) - is a neighbour, a ghost no gizmo of the part stands on, as the scene draws the components around a part; every other row shows what is the context's own.
 - `pub enum Mark` - What a rebuild said of a node, in red or in yellow beside its row.
 - `pub struct PartBody` - A body a part shows: built, not consumed by a later node, and solid (a sheet is not listed).
 - `pub struct Facts` - WHAT THE TREE READS OF THE DERIVED DATA: the bodies the parts show and what the rebuild said of each node.

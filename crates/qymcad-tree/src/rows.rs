@@ -58,6 +58,19 @@ pub struct TreeRow {
     pub shows: Shows,
 }
 
+impl TreeRow {
+    /// HOW WHAT THE ROW SHOWS STANDS in the view: a component around the part worked in context - a row under "In
+    /// context" ([`context_rows`]) - is a neighbour, a ghost no gizmo of the part stands on, as the scene draws the
+    /// components around a part; every other row shows what is the context's own.
+    #[must_use]
+    pub fn stands(&self) -> qymcad_scene::Standing {
+        match self.shows {
+            Shows::Around { .. } => qymcad_scene::Standing::Neighbour,
+            Shows::Record | Shows::Body { .. } => qymcad_scene::Standing::Own,
+        }
+    }
+}
+
 /// What a rebuild said of a node, in red or in yellow beside its row.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Mark {

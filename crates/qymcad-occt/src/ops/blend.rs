@@ -93,6 +93,9 @@ pub(super) fn fillet(ocx: &mut OpCx<'_>, ask: &FilletAsk) -> Result<Made, Refuse
                 set.edges.iter().fold(a.count(set.edges.len()), |a, edge| a.name(*edge)).length(set.radius)
             })
         }
+        FilletRadius::TwoLegs { first, second, from } => {
+            turned_asked(reference_asked(asked.tag(4).length(*first).length(*second), *from), &ask.turned)
+        }
     };
     // the state of the body and the reach read once: the key of the node and the keys of the groups and the edges tried
     // alone inside it, each told apart by the reach
@@ -118,6 +121,7 @@ pub(super) fn fillet(ocx: &mut OpCx<'_>, ask: &FilletAsk) -> Result<Made, Refuse
         chain: ask.chain,
         overflow: ask.overflow,
         spans: &ask.spans,
+        turned: &ask.turned,
         form,
     };
     remembered(ocx, key, || fillet_work(on, &chosen, &ask.radius).map(|made| said_on_surface(made, ask.overflow)))
@@ -152,6 +156,23 @@ fn corner_asked(asked: Asked, corner: FilletCorner) -> Asked {
         FilletCorner::Ball => asked,
         FilletCorner::Setback { distance } => asked.tag(SETBACK_ASKED).length(distance),
     }
+}
+
+/// The key of the face of each edge the first leg of a blend of two sizes lies on.
+pub(super) fn reference_asked(asked: Asked, from: ReferenceFace) -> Asked {
+    match from {
+        ReferenceFace::FirstSide => asked.tag(1),
+        ReferenceFace::SecondSide => asked.tag(2),
+        ReferenceFace::Face { face } => asked.tag(3).name(face),
+        ReferenceFace::FirstByWalk => asked.tag(4),
+        ReferenceFace::SecondByWalk => asked.tag(5),
+    }
+}
+
+/// The key of the edges whose first leg lies on the other face of their pair, each by name: a blend turned on one edge
+/// is another body.
+pub(super) fn turned_asked(asked: Asked, turned: &[NameId]) -> Asked {
+    turned.iter().fold(asked.count(turned.len()), |a, edge| a.name(*edge))
 }
 
 /// The key of a rounding whose section is not the arc of its radius, told apart by the curve and its shoulder; the arc
@@ -224,6 +245,8 @@ struct Rounding<'a> {
     overflow: BlendOverflow,
     /// The edges given a span of their own.
     spans: &'a [EdgeSpan],
+    /// The edges of a rounding of two legs whose first leg lies on the other face of their pair.
+    turned: &'a [NameId],
     /// How its roundings meet at a corner and the curve across them.
     form: FilletForm,
 }
@@ -250,10 +273,18 @@ impl Rounding<'_> {
     }
 }
 
+/// A ROUNDING WHOSE EVERY LENGTH STEPS BACK BY ONE FACTOR (a chord, two legs, radii varied): `work` the rounding at a
+/// factor, the largest of its lengths `largest`; the exact construction at the limit knows one radius only.
+fn stepped(chosen: &Chosen, largest: Length, work: &dyn Fn(f64) -> Result<Shape, Refused>) -> Result<Made, Refused> {
+    attempt(&Sized { size: largest, work, limit: None, held: None })
+        .map(|attempted| chosen.made(attempted))
+        .map_err(|refused| chosen.scoped(with_largest_share(refused, work, chosen.edges.len())))
+}
+
 /// The fillet of the chosen edges at `radius`.
 fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Result<Made, Refused> {
-    let Rounding { cx, source, chain, overflow, spans, .. } = on;
-    let blended = Blended { source, edges: &chosen.edges, chain, turned: &[], overflow, spans };
+    let Rounding { cx, source, chain, overflow, spans, turned, .. } = on;
+    let blended = Blended { source, edges: &chosen.edges, chain, turned, overflow, spans };
     match radius {
         FilletRadius::Constant { radius } => {
             let radius = *radius;
@@ -315,12 +346,17 @@ fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Resu
         FilletRadius::FullRound => Err(Refused::fault("fillet", "a full round reached the rounding unlaid")),
         FilletRadius::Chord { width } => {
             // the chord steps back as a radius does; the exact construction at the limit knows radii only
-            let width = *width;
-            let work =
-                |f: f64| bridge::fillet(cx, blended, FilletSize::Chord { width: Length::mm(width.mm * f) }, on.form);
-            attempt(&Sized { size: width, work: &work, limit: None, held: None })
-                .map(|attempted| chosen.made(attempted))
-                .map_err(|refused| chosen.scoped(with_largest_share(refused, &work, chosen.edges.len())))
+            let size = |f: f64| FilletSize::Chord { width: Length::mm(width.mm * f) };
+            stepped(chosen, *width, &|f| bridge::fillet(cx, blended, size(f), on.form))
+        }
+        FilletRadius::TwoLegs { first, second, from } => {
+            // both legs step back by one factor, as a chord does
+            let at = |f: f64| FilletSize::TwoLegs {
+                first: Length::mm(first.mm * f),
+                second: Length::mm(second.mm * f),
+                from: *from,
+            };
+            stepped(chosen, Length::mm(first.mm.max(second.mm)), &|f| bridge::fillet(cx, blended, at(f), on.form))
         }
         FilletRadius::Varied { default, at, along, transition } => {
             // every radius steps back by one factor, the default and those at the vertices and along the edges alike
@@ -339,9 +375,7 @@ fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Resu
                 };
                 bridge::fillet(cx, blended, size, on.form)
             };
-            attempt(&Sized { size: Length::mm(largest), work: &work, limit: None, held: None })
-                .map(|attempted| chosen.made(attempted))
-                .map_err(|refused| chosen.scoped(with_largest_share(refused, &work, chosen.edges.len())))
+            stepped(chosen, Length::mm(largest), &work)
         }
         FilletRadius::PerEdge { default, sets } => {
             // every radius steps back by one factor, the default and those of the sets alike; no exact construction

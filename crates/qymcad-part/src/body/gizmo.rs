@@ -11,15 +11,14 @@ use std::sync::Arc;
 use qymcad_doc::{
     Axis3, BodyRef, DocView, FeatureCode, FeatureField, FeatureKind, MoveBy, MoveFeature, Refusal, Value, XyzValues,
 };
-use qymcad_math::{Box3, Point3, Rotation3, Vec3};
+use qymcad_math::{Angle, Box3, Placement, Point3, Rotation3, Vec3, XyzTurns};
 use qymcad_ops::PlacementField;
 use qymcad_phrase::key;
 use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxKeyboard, BoxPlace, Derived, Draft, Editing, FieldCase, FieldValue, Follow,
     GizmoFrame, GizmoMoves, HitAnswer, Made, Memo, MoveGizmo, NameReach, Naming, OpField, OpKind, Outcome, Pick,
-    PointerPlace, PressAnswer, PressKey, PreviewKind, ProductKind, ReopenTarget, Reopens, Shown, SlotFill, SlotKey,
-    Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, Upstream, UpstreamChange, Wanted, gizmo_typical,
-    usual,
+    PressAnswer, PressKey, PreviewKind, ProductKind, ReopenTarget, Reopens, Shown, SlotFill, SlotKey, Tool,
+    ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, Upstream, UpstreamChange, Wanted, gizmo_typical, usual,
 };
 use qymcad_tool::{Condition, DraftRefusal, FactKey, FieldEntry, FieldOrigin, FieldSpec, InputRef};
 
@@ -74,8 +73,15 @@ fn point_memo(at: Point3) -> Memo {
     Memo::of_numbers(&[at.x, at.y, at.z])
 }
 
-/// The point kept in the tool's own record: where the body was clicked, or the middle of its box when it was selected
-/// before; the origin of the part when none is kept.
+/// THE POINT THE GIZMO OF `body` STANDS AT, kept in the tool's own record: the middle of the box of the body as it stands
+/// when it is taken - clicked on any face, selected before, or its move reopened - as the gizmo of a part in an
+/// assembly stands at the middle of the part. Reported behaviour: the gizmo stood where the body was clicked, at
+/// another place for every face, and jumped from one to the next.
+fn centre_memo(read: &ToolRead<'_>, body: BodyRef) -> Option<Memo> {
+    read.facts.body_facts(body).and_then(|facts| facts.bounds.centre()).map(point_memo)
+}
+
+/// The point kept in the tool's own record ([`centre_memo`]); the origin of the part when none is kept.
 fn memo_point(memo: &Memo) -> Point3 {
     match memo.numbers().as_slice() {
         [x, y, z] => Point3 { x: *x, y: *y, z: *z },
@@ -100,9 +106,10 @@ impl GizmoTool {
         ])
         .map_err(PartFault::from)?;
         spec.product = ProductKind::Several(kinds);
-        // the body goes with its gizmo before Enter, as a part in an assembly does: the move is laid in the document by
-        // a gesture of the session, Enter keeps it in one step and Esc takes it back
-        spec.preview = PreviewKind::Gesture;
+        // the body goes with its gizmo before Enter, as a part in an assembly does: drawn carried by the move as the hand
+        // moves ([`qymcad_tool::Derived::carried`]), with no rebuild while it moves; Enter makes the move in one step,
+        // Esc lets it go. Reported behaviour: the body stood still under the gizmo while its arrow was dragged.
+        spec.preview = PreviewKind::InputsOnly;
         // the body moved is selected after it
         spec.after_apply = AfterApply::PutDown;
         spec.slots = vec![body_slot(body.clone(), key!("part-pick-body"))];
@@ -271,11 +278,8 @@ impl Tool for GizmoTool {
         let state = start_with_body(&self.spec, start, read)?;
         let Some(body) = state.values(&self.body).first().and_then(body_of) else { return Ok(state) };
         let mut next = self.on_body(&state, body, read)?;
-        // a body selected before the command has no point clicked: the gizmo stands at the middle of its box
-        if next.memo.numbers().is_empty()
-            && let Some(middle) = read.facts.body_facts(body).and_then(|facts| facts.bounds.centre())
-        {
-            next.memo = point_memo(middle);
+        if let Some(memo) = centre_memo(read, body) {
+            next.memo = memo;
         }
         Ok(next)
     }
@@ -285,8 +289,8 @@ impl Tool for GizmoTool {
         let HitAnswer::Fill(put) = &answer else { return answer };
         let Some(body) = body_of(&put.value) else { return answer };
         let mut held = state.clone();
-        if let PointerPlace::Space(at) = pick.at {
-            held.memo = point_memo(at);
+        if let Some(memo) = centre_memo(read, body) {
+            held.memo = memo;
         }
         match self.on_body(&held, body, read) {
             Ok(next) => HitAnswer::Replace(Box::new(next)),
@@ -314,20 +318,42 @@ impl Tool for GizmoTool {
         // a number asked alone at its handle is a step past what the move holds (`step`); else the field holds the
         // move's own number
         let asked = self.asked_number(state).map(|one| one.number);
-        let along = |axis: Axis3| {
-            let number = PlacementField::Shift(axis);
-            let held = moved.map_or(0.0, |moved| read.number(held_value(&moved.by, number).input()).unwrap_or(0.0));
+        let held = |number: PlacementField| {
+            moved.map_or(0.0, |moved| read.number(held_value(&moved.by, number).input()).unwrap_or(0.0))
+        };
+        // how far each number goes past what the move holds, typed or dragged
+        let past = |number: PlacementField| {
             let typed =
                 self.gizmo.field(number).and_then(|field| state.input(field)).and_then(|input| read.number(input).ok());
             match typed {
                 Some(step) if asked == Some(number) => step,
-                Some(now) => now - held,
+                Some(now) => now - held(number),
                 None => 0.0,
             }
         };
-        let carried = Vec3 { x: along(Axis3::X), y: along(Axis3::Y), z: along(Axis3::Z) };
+        let carried = Vec3 {
+            x: past(PlacementField::Shift(Axis3::X)),
+            y: past(PlacementField::Shift(Axis3::Y)),
+            z: past(PlacementField::Shift(Axis3::Z)),
+        };
         let frame = GizmoFrame { at: memo_point(&state.memo) + carried, axes: Rotation3::IDENTITY };
-        Derived { handles: self.gizmo.placed(frame), ..Derived::default() }
+        // the body goes with its gizmo as the hand moves, drawn by the scene carried by the whole move - the body the
+        // move starts from, which a move reopened shows in place of what it made - with no rebuild until Enter
+        let whole = |number: PlacementField| held(number) + past(number);
+        let turns = XyzTurns {
+            x: Angle::degrees(whole(PlacementField::Turn(Axis3::X))),
+            y: Angle::degrees(whole(PlacementField::Turn(Axis3::Y))),
+            z: Angle::degrees(whole(PlacementField::Turn(Axis3::Z))),
+        };
+        let shift = Vec3 {
+            x: whole(PlacementField::Shift(Axis3::X)),
+            y: whole(PlacementField::Shift(Axis3::Y)),
+            z: whole(PlacementField::Shift(Axis3::Z)),
+        };
+        let source = moved.map_or(body, |moved| moved.source);
+        let by = Placement::of_turns_and_shift(turns, shift);
+        let carried = vec![qymcad_scene::CarriedBody { item: qymcad_doc::ItemRef::Body(source), by }];
+        Derived { handles: self.gizmo.placed(frame), carried, ..Derived::default() }
     }
 
     fn request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft {
@@ -400,6 +426,11 @@ impl Tool for GizmoTool {
         {
             let body = BodyRef { node: *node, slot: qymcad_doc::BodySlot { index: 0 } };
             state.slots.insert(self.body.clone(), SlotFill::of(vec![super::body_value(body)]));
+            // at the middle of the body the move made, where it stands now. Reported behaviour: a move reopened showed
+            // its gizmo at the origin while the body stood 25 along X.
+            if let Some(memo) = centre_memo(read, body) {
+                state.memo = memo;
+            }
             self.copy_as_recorded(&mut state, body, read);
         }
         Ok(state)

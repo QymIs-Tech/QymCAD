@@ -64,6 +64,7 @@ pub(super) fn fillet(ctx: &Ctx<'_>, node: Id<Node>, f: &FilletFeature) -> Result
         chain: reach_of(f.reach),
         corner: corner_of(ctx, node, &f.corner)?,
         section: section_of(ctx, node, &f.section)?,
+        turned: Vec::new(),
     }));
     Ok(Asked::on(Some(ctx.held(body)?), work).named(roles).found(found).lost_edges(&resolved))
 }

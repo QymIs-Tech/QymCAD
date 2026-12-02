@@ -111,8 +111,14 @@ pub enum Sides {
 /// Regions of a sketch turned about an axis.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RevolveFeature {
-    /// The contours, all of one sketch. They form one operation and one body.
+    /// The contours, of one sketch or of several lying in one plane of one part, laid on the frame of the first's
+    /// sketch. They form one operation and one body.
     pub profiles: Vec<Id<ContourRec>>,
+    /// The flat faces of bodies taken as regions beside the contours, each by its outline, read again at every rebuild
+    /// so the revolve follows the face; on the plane of the contours where there are any. A file that holds none turns
+    /// its contours alone.
+    #[serde(default)]
+    pub faces: Vec<FaceRef>,
     /// The axis; it lies in the sketch plane.
     pub axis: RevolveAxis,
     /// How far and which way it turns.

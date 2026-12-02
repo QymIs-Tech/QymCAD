@@ -126,6 +126,18 @@ pub enum PickScope {
     AnyVisible,
 }
 
+impl PickScope {
+    /// Whether the scope takes a thing standing as `stands`: in the context only what stands in it, anything shown
+    /// otherwise. The one rule the picker of a tool and a press with nothing in hand share.
+    #[must_use]
+    pub fn takes(self, stands: qymcad_scene::Standing) -> bool {
+        match self {
+            PickScope::AnyVisible => true,
+            PickScope::InContext => stands == qymcad_scene::Standing::Own,
+        }
+    }
+}
+
 /// The declared wish of a tool: the kinds it takes and where it looks.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Wants {

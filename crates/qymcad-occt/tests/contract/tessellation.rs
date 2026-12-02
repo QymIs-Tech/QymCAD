@@ -87,7 +87,11 @@ fn two_solids_apart_in_one_body_are_both_drawn_whole() {
         landed(&mut k, shape);
         let copies = vec![Placement::IDENTITY, Placement::shift(Vec3 { x: 100.0, y: 0.0, z: 0.0 })];
         let both = k
-            .apply(Ask::on(Lands { body: 2, from: 1 }, Work::Pattern(PatternAsk { copies }), Intent::Places))
+            .apply(Ask::on(
+                Lands { body: 2, from: 1 },
+                Work::Pattern(PatternAsk { joins: qymcad_kernel_port::PatternJoins::United, copies }),
+                Intent::Places,
+            ))
             .expect("two copies apart");
         let found = faults(&k, &both, Neighbours::OneFacePerSurface);
         assert!(found.is_empty(), "{shape:?} twice apart: {found:?}");

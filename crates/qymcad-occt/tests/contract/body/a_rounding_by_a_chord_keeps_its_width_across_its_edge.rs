@@ -46,6 +46,7 @@ fn by_chord(k: &mut Kernel, body: u64, at: Point3, chord: f64) -> Result<(), Str
         chain: ChainReach::Tangent,
         corner: FilletCorner::Ball,
         section: qymcad_kernel_port::FilletSection::Circular,
+        turned: Vec::new(),
     });
     k.apply(Ask::on(Lands { body: ROUNDED, from: body }, work, Intent::ChangesFaces))
         .map(|_| ())

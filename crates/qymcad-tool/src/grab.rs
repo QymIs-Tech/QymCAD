@@ -42,10 +42,14 @@ pub enum GrabBy {
 }
 
 impl BodyGrab {
-    /// Whether a press on `pick` is a press on what the grab takes.
+    /// Whether a press on `pick`, on a thing standing as `stands` in the scene ([`qymcad_scene::Standing`]), is a press
+    /// on what the grab takes: a grab of the context takes nothing of a neighbour drawn as a ghost around it, as the
+    /// picker of its scope does not. Reported behaviour: a click on a part seen in context from inside another stood
+    /// the gizmo of a move up on it, and the move refused.
     #[must_use]
-    pub fn takes(&self, pick: &Pick) -> bool {
+    pub fn takes(&self, pick: &Pick, stands: qymcad_scene::Standing) -> bool {
+        let in_scope = self.wants.scope.takes(stands);
         let on_body = matches!(pick.on, Hit::Face { .. } | Hit::Edge { .. } | Hit::Corner { .. });
-        self.wants.takes(pick.on.kind()) || (on_body && self.wants.takes(WantKind::Body))
+        in_scope && (self.wants.takes(pick.on.kind()) || (on_body && self.wants.takes(WantKind::Body)))
     }
 }

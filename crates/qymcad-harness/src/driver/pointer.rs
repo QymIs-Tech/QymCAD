@@ -170,7 +170,8 @@ impl Driver {
     }
 
     /// DRAG along `path` as [`Driver::drag`] does with `modifiers` held, `seen` called after every frame of the way
-    /// with the button still held: what the window shows while the hand moves, not only where it is let go.
+    /// with the button still held: what the window shows while the hand moves, not only where it is let go - the scene
+    /// of the view as well ([`Driver::view`]).
     ///
     /// # Errors
     /// [`DriverError::StillBusy`] when the program does not come to rest after the drag.
@@ -178,7 +179,7 @@ impl Driver {
         &mut self,
         path: &DragPath,
         modifiers: egui::Modifiers,
-        seen: impl FnMut(&Driver),
+        seen: impl FnMut(&mut Driver),
     ) -> Result<(), DriverError> {
         let before = self.held;
         self.held = modifiers;
@@ -199,7 +200,7 @@ impl Driver {
     }
 
     /// The drag of [`Driver::drag_seen`] with the modifiers as they are held.
-    fn drag_watched(&mut self, path: &DragPath, mut seen: impl FnMut(&Driver)) -> Result<(), DriverError> {
+    fn drag_watched(&mut self, path: &DragPath, mut seen: impl FnMut(&mut Driver)) -> Result<(), DriverError> {
         self.rest_over(path.from);
         self.button(path.button, Press::Down);
         self.carry(path, |driver| {

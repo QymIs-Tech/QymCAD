@@ -462,7 +462,9 @@ The regions of the sketches shown in the 3D view a pick takes: their texts, by t
 - `struct OnPlane` - Where the ray of sight under the pointer meets the plane of a sketch, ahead of where it starts.
 - `fn on_plane(probe: &Probe<'_>, sketch: &SceneSketch) -> Option<OnPlane>` - Where the ray of sight under the pointer meets the plane of `sketch`, when it does ahead of where the ray starts.
 - `pub(crate) fn text(probe: &Probe<'_>) -> Option<Hit>` - The nearest text whose box the pointer is on, or within the reach of a label of, measured on the screen; taken over a face that hides it, as its letters are drawn.
-- `pub(crate) fn contour(probe: &Probe<'_>) -> Option<Hit>` - The closed contour whose rim runs nearest within the reach of a curve (taken over a face that hides it, as the rim is drawn), else the smallest one around the pointer where no face hides the sketch's plane.
+- `struct Around` - A closed contour around the pointer: how far along the ray of sight its sketch's plane is met, its area, the hit.
+- `pub(crate) fn contour(probe: &Probe<'_>) -> Option<Hit>` - The closed contour whose rim runs nearest within the reach of a curve (taken over a face that hides it, as the rim is drawn), else, of the sketches around the pointer where no face hides their plane, the one met first along the ray of sight and its smallest contour there: a ring on a plane above a circle of the same size below, seen from above, is the ring, and of nested contours of one plane the inner one is taken.
+- `fn nearest_plane_smallest(around: &[Around]) -> Option<Hit>` - Of the contours around the pointer, those of the plane met first along the ray (planes within [`tol::SKETCH_WELD`] of it one plane), the smallest.
 - `fn nearest_in(bounds: Span2, p: Point2) -> Point2` - The point of the box `bounds` nearest `p`: `p` itself inside it.
 
 ## `qymcad_pick::space::surfaces`
@@ -509,6 +511,8 @@ What the tool in hand takes. The one job owned here: the declared wish of a tool
 - `pub enum WantKind` - One kind of thing a tool takes.
 - `pub enum PlaceKind` - A kind of place a tool takes a click on empty ground as.
 - `pub enum PickScope` - Where a tool looks for what it takes.
+- `impl PickScope`
+  - `pub fn takes(self, stands: qymcad_scene::Standing) -> bool` - Whether the scope takes a thing standing as `stands`: in the context only what stands in it, anything shown otherwise.
 - `pub struct Wants` - The declared wish of a tool: the kinds it takes and where it looks.
 - `impl Wants`
   - `pub fn takes(&self, kind: WantKind) -> bool` - Whether a hit of `kind` is taken.

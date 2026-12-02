@@ -114,7 +114,11 @@ pub(super) fn two_copies_of_the_block_apart() -> Row {
         run: |k| {
             with_block(k);
             let copies = vec![Placement::IDENTITY, Placement::shift(Vec3 { x: 20.0, y: 0.0, z: 0.0 })];
-            k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, Work::Pattern(PatternAsk { copies }), Intent::Places))
+            k.apply(Ask::on(
+                Lands { body: OUT, from: BLOCK },
+                Work::Pattern(PatternAsk { joins: qymcad_kernel_port::PatternJoins::United, copies }),
+                Intent::Places,
+            ))
         },
         body: OUT,
         expect: Expect::Volume { mm3: 2000.0, within: 1e-6 },

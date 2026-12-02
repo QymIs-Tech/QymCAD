@@ -243,6 +243,7 @@ fn rim_blends() -> [RimBlend; 2] {
                     chain: qymcad_kernel_port::ChainReach::Tangent,
                     corner: qymcad_kernel_port::FilletCorner::Ball,
                     section: qymcad_kernel_port::FilletSection::Circular,
+                    turned: Vec::new(),
                 })
             },
         },

@@ -23,7 +23,7 @@ use super::frame::{
     BUDGET, Combines, Framed, Hooks, NOWHERE, RECTANGLE, Rise, WIDER, choice, command_spec, field, fixture, mode_is,
     modes, slab,
 };
-use super::regions::{Asks, FaceRegions, Held, Regions, Sketches};
+use super::regions::{Asks, Held, Regions};
 use super::{EXTRUDE, LENGTH_SETTING};
 use crate::common::BLOCK;
 use crate::common::{
@@ -57,7 +57,7 @@ pub(super) struct Keys {
 impl Keys {
     fn new() -> Result<Keys, PartFault> {
         Ok(Keys {
-            regions: Regions::new(Sketches::InOnePlane)?,
+            regions: Regions::new()?,
             combines: Combines::new()?,
             extent: ModeKey::new("extent")?,
             length: ChoiceKey::new("length")?,
@@ -95,9 +95,8 @@ fn spec(keys: &Keys) -> Result<ToolSpec, PartFault> {
     distance.default = FieldDefault::Setting(SettingRef { bench: bench()?, name: Code::new(LENGTH_SETTING)? });
     let mut second = field(keys.second.clone(), key!("f-second-side"), prism(FeatureField::SecondDistance), 0.1);
     second.shown = Shown::When(mode_is(&keys.extent, &keys.two_sides));
-    let mut slots = keys
-        .regions
-        .slots(Asks { sketch: key!("msg-pick-sketch-first"), regions: key!("msg-pick-a-contour") }, FaceRegions::Taken);
+    let mut slots =
+        keys.regions.slots(Asks { sketch: key!("msg-pick-sketch-first"), regions: key!("msg-pick-a-contour") });
     // up to a face of any body of the part, of a sheet, or to a base or datum plane (in the view or by its row); a
     // sheet's face wins a tie with the face of a solid behind it
     let mut face = plane_slot(keys.face.clone(), key!("part-pick-face-up-to"), TakesBefore::Never);
@@ -296,6 +295,36 @@ impl Keys {
     }
 
     /// The extent the modes and fields say; `None` for an extrusion up to a face that holds no face yet.
+    /// THE FACE AN EXTRUSION REACHES, CLICKED: up to a face or along it, a click on a face goes to the face reached - a
+    /// curved face always, as no profile lies on it; a flat one once a profile is held and no face is reached yet -
+    /// past the profiles, which would take it first. `None` for any other click, which the regions place. Reported
+    /// behaviour: a sphere clicked to cut up to it was taken as a profile and refused, "the face is not flat".
+    fn reached_face_hit(
+        &self,
+        spec: &ToolSpec,
+        state: &ToolState,
+        pick: &Pick,
+        read: &ToolRead<'_>,
+    ) -> Option<HitAnswer> {
+        let reaching = state.choice(&self.extent).is_some_and(|c| *c == self.to_face || *c == self.along_face);
+        if !reaching {
+            return None;
+        }
+        let reached = usual::fill_slot(spec, state, pick, &self.face);
+        let (HitAnswer::Fill(put) | HitAnswer::Toggle(put)) = &reached else { return None };
+        // a face that is no profile: refused as one by the rule of the profiles
+        let as_profile =
+            HitAnswer::Fill(qymcad_tool::SlotPut { slot: self.regions.profiles.clone(), value: put.value });
+        let curved =
+            matches!(crate::common::flat_plane_hit(as_profile, &self.regions.profiles, read), HitAnswer::Refuse(_));
+        let held = !self.regions.contours(state).is_empty() || !self.regions.faces(state, read).is_empty();
+        let waiting = state.values(&self.face).is_empty();
+        if !(curved || held && waiting) {
+            return None;
+        }
+        Some(crate::common::foreign_refused(&reached, read, crate::common::Foreign::Face).unwrap_or(reached))
+    }
+
     fn extent_of(&self, state: &ToolState, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Option<Extent> {
         let value = |key: &FieldKey| inputs.value(key).unwrap_or_else(|| Value::literal(0.0));
         Some(match inputs.choice(&self.extent) {
@@ -344,7 +373,7 @@ impl Hooks for Keys {
     }
 
     fn hit(&self, spec: &ToolSpec, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer {
-        self.regions.hit(spec, state, pick, read)
+        self.reached_face_hit(spec, state, pick, read).unwrap_or_else(|| self.regions.hit(spec, state, pick, read))
     }
 
     fn request(&self, spec: &ToolSpec, state: &ToolState, read: &ToolRead<'_>) -> Draft {

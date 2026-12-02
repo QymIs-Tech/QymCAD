@@ -30,6 +30,7 @@
 #include <algorithm>
 #include <cstdio>
 
+#include "build.hpp"
 #include "common.hpp"
 #include <NCollection_IndexedMap.hxx>
 #include <NCollection_List.hxx>
@@ -252,6 +253,8 @@ extern "C" QymStatus qym_build_pattern(const QymContext* cx, const QymPatternAsk
         if (!qym_alive(ask->source)) return qym_not_held(QymInput::Source, "pattern");
         if (!qym_slice_ok(ask->copies)) return qym_fault("pattern", "null placement list");
         if (ask->copies.len < 2) return qym_nothing_named(QymNamed::Copies, "pattern");
+        if (ask->joins != QymPatternJoins::United && ask->joins != QymPatternJoins::Apart)
+            return qym_fault("pattern", "unknown joins");
         const QymShape& own = *ask->source;
         // Copy zero is the source in its own place and keeps its labels: references made before the pattern existed
         // keep working. Every other copy is labelled before the union: after it every copy would carry the labels of
@@ -265,6 +268,9 @@ extern "C" QymStatus qym_build_pattern(const QymContext* cx, const QymPatternAsk
             copies.push_back(placed(own, t, Copy::Instance, k - 1));
             if (!copies.back()) return qym_fault("pattern/copy", "a copy could not be placed");
         }
+        // the copies alone, side by side: each keeps its instance labels, which no other copy shares
+        if (ask->joins == QymPatternJoins::Apart)
+            return qym_hand_out(qym_side_by_side(copies, QymLabelsKept::Every), out, "pattern/apart");
         std::vector<const QymShape*> parts{&own};
         for (const auto& c : copies) parts.push_back(c.get());
         std::unique_ptr<QymShape> made;

@@ -65,6 +65,7 @@ fn rounded(k: &mut Kernel, corner: FilletCorner) -> Result<(), String> {
         chain: ChainReach::Tangent,
         corner,
         section: FilletSection::Circular,
+        turned: Vec::new(),
     });
     k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::ChangesFaces))
         .map(|_| ())
@@ -157,6 +158,7 @@ fn two_radii_on_one_chain_of_tangent_edges_are_refused_in_words() {
             chain: ChainReach::Asked,
             corner: FilletCorner::Ball,
             section: FilletSection::Circular,
+            turned: Vec::new(),
         });
         k.apply(Ask::on(Lands { body: ROUND_EDGED, from: BLOCK }, work, Intent::ChangesFaces))
             .expect("the upright rounded");
@@ -178,6 +180,7 @@ fn two_radii_on_one_chain_of_tangent_edges_are_refused_in_words() {
             chain: case.chain,
             corner: FilletCorner::Ball,
             section: FilletSection::Circular,
+            turned: Vec::new(),
         });
         let got = k.apply(Ask::on(Lands { body: OUT, from: ROUND_EDGED }, work, Intent::ChangesFaces));
         let refused = got.as_ref().is_err_and(|r| matches!(r.reason, RefusalReason::FilletRadiiAlongOneChain));

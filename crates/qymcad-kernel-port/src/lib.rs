@@ -48,10 +48,10 @@ pub use ops::{
     FeaturePatternAsk, FilletAsk, FilletCorner, FilletPartial, FilletRadius, FilletSection, Hand, HelicalAsk,
     HelixKind, HelixPitch, HelixRun, HoleAsk, HoleDepth, HoleSite, HoleTool, ImportAsk, Joining, LoftAsk, LoftResult,
     LoftWalls, MeshAsk, MirrorAsk, MirrorKeeps, MirrorOf, MoveAsk, MovedNames, OffsetAsk, OpKind, PatchAsk, PatternAsk,
-    PiecesTaken, PlacedWire, PlateJoin, PrimitiveAsk, PrimitiveShape, PrismAsk, PrismReach, Profiles, PushAsk,
-    RadiusAlong, RadiusAt, RadiusTransition, Recess, RecogniseAsk, ReferenceFace, ReplaceAsk, RevolveAsk, RevolveTurn,
-    ShellAsk, ShellSide, SiteName, SourceUse, SplitAsk, SplitFacesAsk, StitchAsk, SweepAsk, SweepPath, TakeSolidAsk,
-    ThickenAsk, ToolEnds, ToolSpan, TrimAsk, UpToWay, Way, Work,
+    PatternJoins, PiecesTaken, PlacedWire, PlateJoin, PrimitiveAsk, PrimitiveShape, PrismAsk, PrismReach, Profiles,
+    PushAsk, RadiusAlong, RadiusAt, RadiusTransition, Recess, RecogniseAsk, ReferenceFace, ReplaceAsk, RevolveAsk,
+    RevolveTurn, ShellAsk, ShellSide, SiteName, SourceUse, SplitAsk, SplitFacesAsk, StitchAsk, SweepAsk, SweepPath,
+    TakeSolidAsk, ThickenAsk, ToolEnds, ToolSpan, TrimAsk, UpToWay, Way, Work,
 };
 pub use port::{
     Diagnostic, DiagnosticSink, Diagnostics, GeomQuality, KernelFactory, KernelSession, KernelSettings, MeshStep,

@@ -50,6 +50,7 @@ fn eaten_frame(k: &mut Kernel) -> Result<u64, String> {
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: qymcad_kernel_port::FilletCorner::Ball,
         section: qymcad_kernel_port::FilletSection::Circular,
+        turned: Vec::new(),
     });
     k.apply(Ask::on(Lands { body: 3, from: 2 }, round, Intent::ChangesFaces))
         .map_err(|r| format!("the rounding: {:?}", r.reason))?;
@@ -85,6 +86,7 @@ fn bodies() -> Vec<Drawn> {
                     chain: qymcad_kernel_port::ChainReach::Tangent,
                     corner: qymcad_kernel_port::FilletCorner::Ball,
                     section: qymcad_kernel_port::FilletSection::Circular,
+                    turned: Vec::new(),
                 });
                 k.apply(Ask::on(Lands { body: 2, from: 1 }, round, Intent::ChangesFaces))
                     .map(|_| 2)
@@ -109,9 +111,13 @@ fn bodies() -> Vec<Drawn> {
             build: |k| {
                 k.block(1, 10.0, Point3::ORIGIN);
                 let copies = vec![Placement::IDENTITY, Placement::shift(Vec3 { x: 30.0, y: 0.0, z: 0.0 })];
-                k.apply(Ask::on(Lands { body: 2, from: 1 }, Work::Pattern(PatternAsk { copies }), Intent::Places))
-                    .map(|_| 2)
-                    .map_err(|r| format!("{:?}", r.reason))
+                k.apply(Ask::on(
+                    Lands { body: 2, from: 1 },
+                    Work::Pattern(PatternAsk { joins: qymcad_kernel_port::PatternJoins::United, copies }),
+                    Intent::Places,
+                ))
+                .map(|_| 2)
+                .map_err(|r| format!("{:?}", r.reason))
             },
         },
         Drawn { name: "a frame whose rim a rounding ate from one side", build: eaten_frame },
@@ -217,6 +223,7 @@ fn a_round_rim_eaten_across_its_width_is_one_round_face_and_the_volume_of_its_ha
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: qymcad_kernel_port::FilletCorner::Ball,
         section: qymcad_kernel_port::FilletSection::Circular,
+        turned: Vec::new(),
     });
     let landed = k.apply(Ask::on(Lands { body: 3, from: 2 }, round, Intent::ChangesFaces));
     let mut faults = Vec::new();

@@ -72,6 +72,7 @@ impl Form {
                 chain,
                 corner: qymcad_kernel_port::FilletCorner::Ball,
                 section: qymcad_kernel_port::FilletSection::Circular,
+                turned: Vec::new(),
             }),
             Form::Bevel | Form::TwoLegs | Form::LegAndAngle => {
                 let from = qymcad_kernel_port::ReferenceFace::FirstSide;
@@ -149,6 +150,7 @@ fn posts(k: &mut Kernel) {
         chain: ChainReach::Tangent,
         corner: qymcad_kernel_port::FilletCorner::Ball,
         section: qymcad_kernel_port::FilletSection::Circular,
+        turned: Vec::new(),
     });
     k.apply(Ask::on(Lands { body: POSTS, from: BLOCK }, work, Intent::ChangesFaces)).expect("the posts");
 }
@@ -274,6 +276,7 @@ fn the_edges_a_blend_takes_along_its_chain_are_known_before_it_is_built() {
             chain: ChainReach::Tangent,
             corner: qymcad_kernel_port::FilletCorner::Ball,
             section: qymcad_kernel_port::FilletSection::Circular,
+            turned: Vec::new(),
         });
         k.apply(Ask::on(Lands { body, from: POSTS }, work, Intent::ChangesFaces)).expect("the rounding");
         k.volume(body)

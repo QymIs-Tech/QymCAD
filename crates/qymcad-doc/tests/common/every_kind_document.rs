@@ -365,6 +365,7 @@ fn modifiers(edit: &mut Edit<'_>, on: Modified, rows: &mut Rows) -> Modifiers {
     let count = rows.literal();
     let angle = rows.literal();
     let circular = CircularArrayFeature {
+        keeps: ArrayKeeps::United,
         features: Vec::new(),
         source: on.body,
         count: count.value,
@@ -498,6 +499,7 @@ fn linear_array(edit: &mut Edit<'_>, on: Modified, rows: &mut Rows) -> Id<Node> 
         }),
     };
     let array = LinearArrayFeature {
+        keeps: ArrayKeeps::United,
         features: Vec::new(),
         source: on.body,
         first: row(&numbers[0]),

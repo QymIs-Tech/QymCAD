@@ -57,6 +57,12 @@ impl SceneKey {
         input.tool_looks.hash(&mut hasher);
         input.show.hash(&mut hasher);
         input.hand.hash(&mut hasher);
+        for carried in input.carried {
+            carried.item.hash(&mut hasher);
+            for value in carried.by.rows().values {
+                value.to_bits().hash(&mut hasher);
+            }
+        }
         SceneKey {
             doc: input.doc.rev,
             content: input.doc.key,

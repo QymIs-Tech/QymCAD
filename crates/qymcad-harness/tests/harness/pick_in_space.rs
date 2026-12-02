@@ -394,13 +394,14 @@ fn second_volume(driver: &mut Driver) -> f64 {
     volume
 }
 
-/// A BODY OF A NEIGHBOUR SEEN IN CONTEXT IS THE TOOL OF A BOOLEAN, AND THE CUT FOLLOWS IT: the first block (40 x 30 x
-/// 10) moved to 30 along X stands 10 into the second (60..100); in the second with "In context" on, the boolean takes
-/// the second's body, then the first's ghost as its tool, and Enter cuts the second to 70..100 (9000 mm^3, from
-/// 12000), the first keeping its body; the first moved back to 25, the cut follows it (65..100, 10500 mm^3). With
-/// "In context" off the first is no tool. Reported behaviour: a boolean took no body of another part.
+/// A BODY OF A NEIGHBOUR SEEN IN CONTEXT IS THE TOOL OF A BOOLEAN, AND THE CUT STAYS AS IT WAS MADE: the first block
+/// (40 x 30 x 10) moved to 30 along X stands 10 into the second (60..100); in the second with "In context" on, the
+/// boolean takes the second's body, then the first's ghost as its tool, and Enter cuts the second to 70..100 (9000
+/// mm^3, from 12000), the first keeping its body; the first moved back to 25, the second keeps the cut as it was made
+/// (9000 mm^3), and so it does with the first moved clear of it to 200. With "In context" off the first is no tool.
+/// Reported behaviour: a boolean took no body of another part; once it did, moving that part away broke the boolean.
 #[test]
-fn a_body_of_a_neighbour_in_context_is_the_tool_of_a_boolean_and_the_cut_follows_it() {
+fn a_body_of_a_neighbour_in_context_is_the_tool_of_a_boolean_and_the_cut_stays_as_it_was_made() {
     let mut driver = crate::start("boolean-in-context");
     Fixture::TwoBlocksInAssembly.build(&mut driver).expect("two blocks");
     let first = *parts(&driver).first().expect("the first block");
@@ -430,9 +431,16 @@ fn a_body_of_a_neighbour_in_context_is_the_tool_of_a_boolean_and_the_cut_follows
         faults.push("the first block lost its body to the cut".to_owned());
     }
     first_shifted_to(&mut driver, "25");
-    let followed = second_volume(&mut driver);
-    if (followed - 10500.0).abs() > 1.0 {
-        faults.push(format!("the cut after the first moved to 25: {followed} mm^3, not 10500"));
+    // a boolean broken leaves the second uncut, 12000 mm^3; one that followed the first, 10500
+    let kept = second_volume(&mut driver);
+    if (kept - 9000.0).abs() > 1.0 {
+        faults.push(format!("the cut after the first moved to 25: {kept} mm^3, not 9000"));
+    }
+    // moved clear of the second altogether, the first cuts nothing where it stands: the cut stays as it was made
+    first_shifted_to(&mut driver, "200");
+    let away = second_volume(&mut driver);
+    if (away - 9000.0).abs() > 1.0 {
+        faults.push(format!("the cut after the first moved clear to 200: {away} mm^3, not 9000"));
     }
     driver.open_row(AnyId::Component(second)).expect("the second part stepped into");
     // the switch stands as it was left in the workbench: on, pressed off here
@@ -447,4 +455,24 @@ fn a_body_of_a_neighbour_in_context_is_the_tool_of_a_boolean_and_the_cut_follows
     }
     driver.quit();
     assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A NEIGHBOUR SEEN IN CONTEXT TAKES NO GIZMO: in the second block with "In context" on, a click with nothing in hand
+/// on the first block's ghost stands no gizmo of the move up - the move of a body takes only the bodies of the part
+/// worked in - while a click on the second's own body does. Reported behaviour: a click on a part seen in context
+/// stood the gizmo up on it, and the move refused.
+#[test]
+fn a_neighbour_seen_in_context_takes_no_gizmo_and_the_own_body_does() {
+    let mut driver = in_the_second_in_context("ghost-no-gizmo");
+    driver.escape().expect("the selection let go");
+    driver.click_aim(&Aim::Face(FIRST_TOP)).expect("the neighbour clicked");
+    driver.settle().expect("settled");
+    let on_ghost = driver.tool_in_hand();
+    driver.escape().expect("Esc");
+    driver.calm_frames();
+    driver.click_aim(&Aim::Face(SECOND_TOP)).expect("the own body clicked");
+    driver.settle().expect("settled");
+    let on_own = driver.tool_in_hand();
+    driver.quit();
+    assert!(on_ghost.is_none() && on_own.is_some(), "on the ghost {on_ghost:?}, on the own body {on_own:?}");
 }
