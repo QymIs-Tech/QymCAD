@@ -16,6 +16,8 @@ mod kit;
 mod overlapping_curves;
 #[path = "pick/pick_takes_what_is_drawn.rs"]
 mod pick_takes_what_is_drawn;
+#[path = "pick/point_over_marks.rs"]
+mod point_over_marks;
 #[path = "pick/reach_by_role.rs"]
 mod reach_by_role;
 #[path = "pick/sketch_pick_points.rs"]

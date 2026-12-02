@@ -440,8 +440,10 @@ pub fn carries(sketch: &SketchRec, point: Id<SketchPointRec>) -> bool {
 }
 
 /// The points a point carries when it is dragged: the corners of a rectangle it is the centre of, the ends of an arc
-/// and the axis ends and span ends of an ellipse it is the centre of.
-fn carried_with(sketch: &SketchRec, point: Id<SketchPointRec>) -> Vec<Id<SketchPointRec>> {
+/// and the axis ends and span ends of an ellipse it is the centre of. The drag moves them, and the snap of the sheet
+/// is told so: the curves standing on them are no target of the drag that carries them.
+#[must_use]
+pub fn carried_with(sketch: &SketchRec, point: Id<SketchPointRec>) -> Vec<Id<SketchPointRec>> {
     let mut out = Vec::new();
     for figure in sketch.figures.iter() {
         if let FigureShape::Rectangle(frame) = &figure.shape

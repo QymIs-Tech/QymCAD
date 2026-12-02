@@ -1,6 +1,8 @@
 //! The history the session moves: the sketch scope as it is read, and a step taken back without a redo.
 
-use qymcad_doc::{Id, SketchRec, UndoOutcome};
+use qymcad_doc::{AnyId, Id, ItemRef, SketchRec, UndoOutcome};
+use qymcad_ops::{LineBy, Shape, Spot};
+use qymcad_select::{NoRows, Picked, SelectionChange, SelectionOp};
 use qymcad_session::{SketchScopeChange, SketchScoped};
 
 use qymcad_math::Point2;
@@ -213,4 +215,64 @@ fn an_undo_and_a_redo_say_the_step_by_its_name_and_the_floor_of_a_sketch_is_refu
     empty.session.new_event();
     assert_eq!(empty.session.undo(), UndoOutcome::Nothing);
     assert_eq!(status_key(&empty), None, "an undo with nothing to undo said something");
+}
+
+/// What a sketch left does in a case: drawn in or left untouched.
+#[derive(Clone, Copy, Debug)]
+enum InTheSketch {
+    Untouched,
+    LineDrawn,
+}
+
+/// A NEW SKETCH LEFT UNTOUCHED IS WITHDRAWN, ONE DRAWN IN STAYS, AND WHAT WAS PICKED IN IT IS LET GO: a sketch made and
+/// entered at once - left untouched, it is gone and no step stands for it; a line drawn and picked in it, then left, the
+/// sketch stands as one step, selected, and the line is no longer picked. Reported behaviour: Esc on a sketch just made
+/// left an empty sketch in the history, and the lines picked in a sketch stood selected after it was finished.
+#[test]
+fn a_new_sketch_left_untouched_is_withdrawn_and_one_drawn_in_stays_its_picks_let_go() {
+    let mut faults = Vec::new();
+    for case in [InTheSketch::Untouched, InTheSketch::LineDrawn] {
+        let mut bench = Bench::new("sketch-withdrawn");
+        let steps_before = bench.session.read().names().undo.len();
+        let sketch = bench.sketch();
+        let _entered = bench.session.sketch_scope(SketchScopeChange::Enter(sketch));
+        if let InTheSketch::LineDrawn = case {
+            let line = Shape::Line(LineBy {
+                from: Spot::At(Point2 { x: 0.0, y: 0.0 }),
+                to: Spot::At(Point2 { x: 10.0, y: 0.0 }),
+            });
+            let made = bench.draw(sketch, line);
+            let picks: Vec<Picked> = made
+                .into_iter()
+                .filter(|id| matches!(id, AnyId::Entity(_)))
+                .map(|id| Picked::whole(ItemRef::Record(id)))
+                .collect();
+            bench.session.select(SelectionChange::of(SelectionOp::Replace, picks), &NoRows);
+        }
+        let left = bench.session.sketch_scope(SketchScopeChange::Leave);
+        // opened again and left untouched: a sketch drawn in is no sketch opened by mistake, whatever step made it
+        let _again = bench.session.sketch_scope(SketchScopeChange::Enter(sketch));
+        let again = bench.session.sketch_scope(SketchScopeChange::Leave);
+        let read = bench.session.read();
+        let stands = read.doc().sketch(sketch).is_some();
+        let steps = read.names().undo.len() - steps_before;
+        let picked: Vec<ItemRef> = read.selection().items().iter().map(|p| p.item).collect();
+        let lines_picked = picked.iter().any(|item| matches!(item, ItemRef::Record(AnyId::Entity(_))));
+        let right = match case {
+            InTheSketch::Untouched => left == SketchScoped::Withdrawn && !stands && steps == 0,
+            InTheSketch::LineDrawn => {
+                matches!(left, SketchScoped::Folded { .. })
+                    && again == SketchScoped::LeftUnchanged
+                    && stands
+                    && steps == 1
+                    && !lines_picked
+            }
+        };
+        if !right {
+            faults.push(format!(
+                "{case:?}: {left:?} then {again:?}, the sketch stands {stands}, {steps} steps, picked {picked:?}"
+            ));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
 }

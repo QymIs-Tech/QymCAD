@@ -629,10 +629,13 @@ The context a session works in: the scope of the sketch open, the face sheet of 
 
 - `impl Session`
   - `pub fn sketch_scope(&mut self, change: SketchScopeChange) -> SketchScoped` - Enters or leaves the sketch scope.
+  - `fn drawn_nothing(&self, sketch: Id<SketchRec>) -> bool` - Whether nothing was drawn in `sketch` as the head holds it ([`SketchRec::drawn_nothing`]).
+  - `fn withdrawn(&mut self, sketch: Id<SketchRec>) -> SketchScoped` - A NEW SKETCH LEFT WITH NOTHING DRAWN IS TAKEN BACK with the step that made it ([`Session::take_back_made`]): no sketch was asked for.
   - `pub(crate) fn face_sheet(&mut self, sketch: Id<SketchRec>)` - A sketch opened is worked on its own sheet, flat, as the released program drew it: the 3D view is put aside and comes back when the sketch is left ([`crate::loan`]).
   - `pub fn navigate(&mut self, change: ContextChange) -> Navigated` - Moves the active context, the 3D view seated in the frame of the level it comes to.
   - `fn select_within_worked_in(&mut self)` - THE SELECTION KEPT TO WHAT STANDS IN THE COMPONENT WORKED IN after a step: a part, a body, a sketch or a datum of another component goes, so the properties show what is worked in and nothing beside it.
   - `fn select_within_sketch(&mut self, sketch: Id<SketchRec>)` - THE SELECTION KEPT TO THE SKETCH ENTERED: a body, a part, a datum or an item of another sketch goes, so the properties show the sketch and nothing of the part around it; an item of no place (a parameter, a joint) stays, as on a step into a component.
+  - `fn select_outside_sketches(&mut self)` - THE SELECTION LET GO OF WHAT STANDS INSIDE A SKETCH as the sketch is left: its curves, points and ties are no picks of the part worked in; the sketch itself stays selected, for the next tool of the part to take it, unless it is gone.
   - `fn keep_selected(&mut self, keep: impl Fn(qymcad_doc::DocView<'_>, ItemRef) -> bool)` - The selection kept to the items `keep` answers yes for, read on the document shown; unchanged when all stay.
   - `fn step_context(&mut self, change: ContextChange) -> Navigated` - The active context moved by `change`, and the views of the levels kept and given back.
 

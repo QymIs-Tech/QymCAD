@@ -313,13 +313,15 @@ What is under the pointer on the sheet of a sketch. The one job owned here: [`pi
 - `pub struct SheetSketch` - What a sketch shows on its sheet: only what is drawn is listed, so only what is drawn is picked.
 - `pub struct SheetScene` - The sheet as it stands in one frame: the sketch shown on it, how it is laid on the screen and the layouts drawn over it.
 - `pub fn pick_sheet(scene: &SheetScene<'_>, at: PointerAt, wants: &Wants, reach: &ReachTable) -> Option<Hit>` - The hit the pointer takes on the sheet, for the tool's wish; `None` where nothing it takes is within reach.
+- `fn is_a_mark(hit: &Hit) -> bool` - Whether a layout hit is a mark of a constraint ([`SketchHit::Dimension`], [`SketchHit::Badge`], [`SketchHit::SizeCaption`]): what a point within reach stands over.
 - `struct Look` - One pick on a sheet.
 - `impl Look<'_, '_>`
   - `fn off(&self, p: Point2) -> f64` - How far the sheet point `p` lands from the pointer.
   - `fn here(&self) -> Point2` - The sheet point under the pointer.
   - `fn point(&self) -> Option<SketchHit>` - A point, the middle of a line, a quadrant or a crossing of two curves within the reach of a point.
   - `fn crossings(&self, within: f64) -> Vec<Place>` - The places two curves passing within `within` of the pointer cross, where no point of the sketch stands: a point standing there is the thing the pointer takes, the ends two lines share among them.
-  - `fn places_of(&self, item: &SheetCurve) -> Vec<Place>` - The middles and quadrants of a curve the tool takes.
+  - `fn stands(&self, at: Point2) -> bool` - Whether a point of the sketch stands at `at`: the place is that point, and only the point is offered there.
+  - `fn places_of(&self, item: &SheetCurve) -> Vec<Place>` - The middles and quadrants of a curve the tool takes; where a point of the sketch stands, the point is offered instead to a tool that takes points.
   - `fn curve(&self) -> Option<SketchHit>` - The nearest curve within the reach of a curve, a construction curve yielding to geometry.
   - `fn reference(&self) -> Option<Hit>` - The nearest edge of a reference body within the reach of a curve, as the edge of the body it is.
   - `fn text(&self) -> Option<SketchHit>` - The nearest text whose drawn box the pointer is on or within the reach of a label of.

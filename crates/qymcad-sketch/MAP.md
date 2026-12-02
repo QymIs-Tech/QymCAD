@@ -374,7 +374,7 @@ The geometry of the open sketch dragged with nothing in hand: a press on a point
   - `fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer` - The press takes what it was on; the release moves the hold to where the button went up (the host then finishes the drag, one step).
   - `fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer`
   - `fn pointer(&self, state: &ToolState, at: &Pick, _read: &ToolRead<'_>) -> Follow` - Each step of the drag moves the hold to the pointer: the draft changes, and the document follows it.
-  - `fn derive(&self, state: &ToolState, _read: &ToolRead<'_>) -> Derived` - The points the drag moves, told to the snap of the sheet.
+  - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The points the drag moves, told to the snap of the sheet: the points held and what the first of them, the one the pointer leads, carries ([`qymcad_ops::carried_with`]), as the drag moves them - the corners a rectangle's centre carries, so the diagonal they hold is no target, and its middle, standing where the centre stands, does not catch it.
   - `fn request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - The points held, the first led to where the pointer leads it and the others by as much.
   - `fn back(&self, _state: &ToolState) -> Back` - Esc gives the drag back: the tool is put down and the document is as it was before the press.
   - `fn after(&self, _state: &ToolState, _applied: &Made, _read: &ToolRead<'_>) -> After`

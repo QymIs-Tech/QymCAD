@@ -2,10 +2,11 @@
 //! click and the start of a drag all take on a sheet.
 //!
 //! The order, each step only for what the tool takes:
-//! 1. the drawn layouts (handles first, then badges, dimension lines and captions, notes), where they are drawn;
+//! 1. the drawn layouts (handles first, then badges, dimension lines and captions, notes), where they are drawn; a
+//!    point within its reach stands over a badge, a dimension and a size caption;
 //! 2. the points, the middles of lines, the quadrants of round curves and the places two curves cross where no point
-//!    stands, the nearest within the reach of a point; the origin yields to a point of the person's own standing
-//!    within reach;
+//!    stands (a middle or a quadrant where a point stands is that point, for a tool that takes points), the nearest
+//!    within the reach of a point; the origin yields to a point of the person's own standing within reach;
 //! 3. the curves, the nearest within the reach of a curve, a construction curve yielding to geometry;
 //! 4. the edges of the reference bodies laid on the sheet, the nearest within the reach of a curve, from the same list
 //!    the snap reads;
@@ -125,8 +126,8 @@ pub struct SheetScene<'a> {
 /// The hit the pointer takes on the sheet, for the tool's wish; `None` where nothing it takes is within reach.
 ///
 /// The order is the released sheet's (`sketch_select_click`, `sketch_drag_start`): a handle of the tool in hand, a
-/// text, then the layouts by their rank (a note, the marks of the constraints, the handle of a spline), a point, a
-/// curve, an edge of a reference body, a contour, an axis. A text is taken anywhere in its box, over the points and
+/// text, a point within its reach over a mark of a constraint, then the layouts by their rank (a note, the marks of the
+/// constraints, the handle of a spline), a point, a curve, an edge of a reference body, a contour, an axis. A text is taken anywhere in its box, over the points and
 /// curves within it: the released sheet pressed on a text dragged the text.
 #[must_use]
 pub fn pick_sheet(scene: &SheetScene<'_>, at: PointerAt, wants: &Wants, reach: &ReachTable) -> Option<Hit> {
@@ -141,10 +142,18 @@ pub fn pick_sheet(scene: &SheetScene<'_>, at: PointerAt, wants: &Wants, reach: &
     if let Some(hit) = look.text() {
         return Some(on_sketch(hit));
     }
+    let point = look.point();
+    // a point within its reach stands over the marks drawn across it: the line of a diameter through a centre, the
+    // badge beside a point (its box, 16 px from the point's corner, touches the point's dot)
+    if let Some(hit @ SketchHit::Point(_)) = point
+        && laid.as_ref().is_some_and(is_a_mark)
+    {
+        return Some(on_sketch(hit));
+    }
     if laid.is_some() {
         return laid;
     }
-    if let Some(hit) = look.point() {
+    if let Some(hit) = point {
         return Some(on_sketch(hit));
     }
     if let Some(hit) = look.curve() {
@@ -157,6 +166,15 @@ pub fn pick_sheet(scene: &SheetScene<'_>, at: PointerAt, wants: &Wants, reach: &
         return Some(Hit::Contour { sketch, contour });
     }
     look.axis().map(on_sketch)
+}
+
+/// Whether a layout hit is a mark of a constraint ([`SketchHit::Dimension`], [`SketchHit::Badge`],
+/// [`SketchHit::SizeCaption`]): what a point within reach stands over.
+fn is_a_mark(hit: &Hit) -> bool {
+    matches!(
+        hit,
+        Hit::Sketch { sketch: _, hit: SketchHit::Dimension(_) | SketchHit::Badge(_) | SketchHit::SizeCaption(_) }
+    )
 }
 
 /// One pick on a sheet.
@@ -215,10 +233,9 @@ impl Look<'_, '_> {
         let here = self.here();
         let near: Vec<&SheetCurve> =
             self.scene.sketch.curves.iter().filter(|item| self.off(item.curve.nearest(here).point) <= within).collect();
-        let stands = |at: Point2| self.scene.sketch.points.iter().any(|p| p.at.distance(at) <= tol::SAME_POINT.mm);
         crossings_among(&near)
             .into_iter()
-            .filter(|found| !stands(found.meeting.at))
+            .filter(|found| !self.stands(found.meeting.at))
             .map(|found| {
                 let at = found.meeting.at;
                 Place { at, hit: SketchHit::Crossing { curve: found.first.id, with: found.second.id, at } }
@@ -226,7 +243,13 @@ impl Look<'_, '_> {
             .collect()
     }
 
-    /// The middles and quadrants of a curve the tool takes.
+    /// Whether a point of the sketch stands at `at`: the place is that point, and only the point is offered there.
+    fn stands(&self, at: Point2) -> bool {
+        self.scene.sketch.points.iter().any(|p| p.at.distance(at) <= tol::SAME_POINT.mm)
+    }
+
+    /// The middles and quadrants of a curve the tool takes; where a point of the sketch stands, the point is offered
+    /// instead to a tool that takes points.
     fn places_of(&self, item: &SheetCurve) -> Vec<Place> {
         let mut places = Vec::new();
         if self.wants.takes_sketch(SketchKind::Midpoint) && matches!(item.curve, Curve::Line(_)) {
@@ -240,6 +263,9 @@ impl Look<'_, '_> {
                     places.push(Place { at, hit: SketchHit::Quadrant { curve: item.id, side, at } });
                 }
             }
+        }
+        if self.wants.takes_sketch(SketchKind::Point) {
+            places.retain(|place| !self.stands(place.at));
         }
         places
     }

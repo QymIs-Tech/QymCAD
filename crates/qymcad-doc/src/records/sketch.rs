@@ -190,6 +190,21 @@ impl SketchRec {
         self.patterns.iter().any(|pattern| pattern.copies.contains(&entity))
     }
 
+    /// Whether nothing was drawn in the sketch: no point but the four of its frame ([`SketchFrame::points`]), no
+    /// curve, text, note, projection, offset, figure or pattern. A constraint stands only on what was drawn, so a
+    /// sketch with none of these holds none that counts.
+    #[must_use]
+    pub fn drawn_nothing(&self) -> bool {
+        self.points.iter().all(|point| self.frame.holds(point.id))
+            && self.entities.is_empty()
+            && self.texts.is_empty()
+            && self.notes.is_empty()
+            && self.projections.is_empty()
+            && self.offsets.is_empty()
+            && self.figures.is_empty()
+            && self.patterns.is_empty()
+    }
+
     /// THE CHAINS THE CURVES `curves` MAKE, joined by their ends welded within [`qymcad_math::tol::WELD`]
     /// ([`qymcad_curve2::weld::chains`]), each edge tagged with its curve; a curve the sketch does not hold is left out.
     #[must_use]

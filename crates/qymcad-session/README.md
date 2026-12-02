@@ -27,7 +27,7 @@ read.
 - `Session::undo`, `Session::redo` - move the history one step, the component worked in put back as it stood with the revision brought back; with a gesture open, drop the gesture
 - `Session::take_back` - take back the last step and forget it, with nothing left to redo
 - `Session::take_back_made` - the same, only when the last step is the one that made the records named
-- `Session::sketch_scope`, `SketchScopeChange`, `SketchScoped` - enter or leave an open sketch; undo walks only its steps while it is open
+- `Session::sketch_scope`, `SketchScopeChange`, `SketchScoped` - enter or leave an open sketch; undo walks only its steps while it is open; a new sketch left untouched is taken back, and leaving lets go what was picked inside the sketch
 - `Session::navigate`, `ContextChange`, `Navigated`, `NavRefused` - move the active context into or out of a component
 - `Session::select` - change the selection (never an undo step)
 - `Session::hand_show`, `SessionView::hand_shown` - an item shown or hidden by its tick in the tree, view state of the document (never a step, not saved, gone with the document)

@@ -112,6 +112,9 @@ pub enum SketchScoped {
     },
     /// The scope was left; the sketch changed nothing, so no step was made.
     LeftUnchanged,
+    /// The sketch was made, entered and left untouched: it is gone with the step that made it, as no sketch was asked
+    /// for.
+    Withdrawn,
 }
 
 /// THE SESSION. See the module documentation.

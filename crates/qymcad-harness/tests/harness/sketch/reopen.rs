@@ -21,6 +21,8 @@ struct Drawn {
     way: Option<&'static str>,
     /// Its clicks on the sheet.
     clicks: Vec<Point2>,
+    /// Where the pointer is carried before the last click: the way an arc about a centre is swept.
+    swept: Vec<Point2>,
 }
 
 /// A trim click after the drawing: the part of a curve it cuts away.
@@ -56,17 +58,38 @@ struct Opened {
 
 /// A circle about (0, 40) of radius 10.
 fn circle() -> Drawn {
-    Drawn { tool: code!("circle"), way: None, clicks: vec![Point2 { x: 0.0, y: 40.0 }, Point2 { x: 10.0, y: 40.0 }] }
+    Drawn {
+        tool: code!("circle"),
+        way: None,
+        clicks: vec![Point2 { x: 0.0, y: 40.0 }, Point2 { x: 10.0, y: 40.0 }],
+        swept: Vec::new(),
+    }
+}
+
+/// The upper half of the arc of radius 10 about `centre`, by the way about a centre: the centre, the start 10 to its
+/// right, the pointer carried over the top, the end 10 to its left - the way the pointer swept is the way the arc
+/// goes.
+fn half_over(centre: Point2) -> Drawn {
+    let on = |deg: f64| {
+        let turn = qymcad_math::Angle::degrees(deg);
+        Point2 { x: centre.x + 10.0 * turn.cos(), y: centre.y + 10.0 * turn.sin() }
+    };
+    Drawn {
+        tool: code!("arc"),
+        way: None,
+        clicks: vec![centre, on(0.0), on(180.0)],
+        swept: vec![on(45.0), on(90.0), on(135.0)],
+    }
 }
 
 /// A line by its clicks.
 fn line(clicks: Vec<Point2>) -> Drawn {
-    Drawn { tool: code!("line"), way: None, clicks }
+    Drawn { tool: code!("line"), way: None, clicks, swept: Vec::new() }
 }
 
 /// A shape by the first way of its tool.
 fn shape(tool: Code, clicks: Vec<Point2>) -> Drawn {
-    Drawn { tool, way: None, clicks }
+    Drawn { tool, way: None, clicks, swept: Vec::new() }
 }
 
 /// The fields the box of an arc shows: its radius, the coordinates of its centre and the angles of its ends.
@@ -104,15 +127,7 @@ fn every_case() -> Vec<Case> {
             Some(Trimmed { at: Point2 { x: 0.0, y: 30.0 } }),
             code!("arc"),
         ),
-        round(
-            "an arc by its centre",
-            vec![shape(
-                code!("arc"),
-                vec![Point2 { x: 0.0, y: 40.0 }, Point2 { x: 10.0, y: 40.0 }, Point2 { x: -10.0, y: 40.0 }],
-            )],
-            None,
-            code!("arc"),
-        ),
+        round("an arc by its centre", vec![half_over(Point2 { x: 0.0, y: 40.0 })], None, code!("arc")),
         round(
             "an arc by three points",
             vec![Drawn {
@@ -120,6 +135,7 @@ fn every_case() -> Vec<Case> {
                 way: Some("three-points"),
                 // the start, the end, then a point on the arc
                 clicks: vec![Point2 { x: -10.0, y: 40.0 }, Point2 { x: 10.0, y: 40.0 }, Point2 { x: 0.0, y: 50.0 }],
+                swept: Vec::new(),
             }],
             None,
             code!("arc"),
@@ -130,6 +146,7 @@ fn every_case() -> Vec<Case> {
                 tool: code!("arc"),
                 way: Some("tangent"),
                 clicks: vec![Point2 { x: 20.0, y: 0.0 }, Point2 { x: 40.0, y: 20.0 }],
+                swept: Vec::new(),
             }],
             trimmed: None,
             // the arc about (20, 20) of radius 20, 22.5 deg before its middle: clear of the leader of its radius
@@ -192,6 +209,22 @@ fn every_case() -> Vec<Case> {
 fn lay(driver: &mut Driver, case: &Case) {
     for drawn in &case.drawn {
         let tool = driver.tool("sketch", drawn.tool.clone()).expect("the tool");
+        if !drawn.swept.is_empty()
+            && let [first @ .., last] = drawn.clicks.as_slice()
+        {
+            driver.take(&tool).expect("taken");
+            for at in first {
+                driver.click_aim(&Aim::Sheet(*at)).expect("a click");
+            }
+            for at in &drawn.swept {
+                let on = driver.aim(&Aim::Sheet(*at)).expect("on screen");
+                driver.move_to(on);
+                driver.settle().expect("settled");
+            }
+            driver.click_aim(&Aim::Sheet(*last)).expect("the last click");
+            driver.put_down().expect("put down");
+            continue;
+        }
         let mut using = ToolUse::drawn(tool, drawn.clicks.iter().copied().map(Aim::Sheet).collect());
         if let Some(way) = drawn.way {
             using.modes =
@@ -336,10 +369,7 @@ struct Shown {
 /// The arc about (20, 60) of radius 10 from (30, 60) to (10, 60), clear of the axes and of the line of the sketch,
 /// double-clicked 45 deg off its middle: its box open.
 fn arc_box_open(driver: &mut Driver) {
-    let drawn = shape(
-        code!("arc"),
-        vec![Point2 { x: 20.0, y: 60.0 }, Point2 { x: 30.0, y: 60.0 }, Point2 { x: 10.0, y: 60.0 }],
-    );
+    let drawn = half_over(Point2 { x: 20.0, y: 60.0 });
     let at = Point2 { x: 27.071, y: 67.071 };
     let case = Case {
         name: "an arc off the axes",
@@ -407,10 +437,7 @@ fn an_arc_is_placed_from_its_own_box() {
 fn an_arc_the_ties_hold_is_not_placed_against_them_and_the_box_says_so() {
     let mut driver = start("reopen-arc-held");
     Fixture::LineInSketch.build(&mut driver).expect("the fixture");
-    let drawn = shape(
-        code!("arc"),
-        vec![Point2 { x: 0.0, y: 40.0 }, Point2 { x: 10.0, y: 40.0 }, Point2 { x: -10.0, y: 40.0 }],
-    );
+    let drawn = half_over(Point2 { x: 0.0, y: 40.0 });
     let case = round("an arc on the axis", vec![drawn], None, code!("arc"));
     lay(&mut driver, &case);
     let place = driver.aim(&Aim::OnCurve(case.at)).expect("the arc on screen");

@@ -269,6 +269,9 @@ impl GeneralAction {
             GeneralAction::Cancel if !in_hand && crate::panels::plane_face::waiting(program).is_some() => {
                 Some(Ask::PlaneFace(crate::ask::PlaneFaceAsk::GiveUp))
             }
+            // a new sketch with nothing drawn and nothing picked is left by Esc, and so taken back: it was opened by
+            // mistake
+            GeneralAction::Cancel if !in_hand && nothing_in_the_sketch(world) => Some(leave(world)),
             GeneralAction::Cancel => {
                 (!in_hand).then(|| Ask::Select(SelectionChange::of(SelectionOp::Clear, Vec::new())))
             }
@@ -391,6 +394,15 @@ fn applies_by_enter(program: &Program) -> bool {
 /// Leave what is open: the sketch first, then the component stepped into.
 pub(crate) fn leave(world: &World) -> Ask {
     if world.sketch().is_some() { Ask::Sketch(SketchScopeChange::Leave) } else { Ask::Navigate(ContextChange::Leave) }
+}
+
+/// Whether a sketch is open with nothing drawn in it ([`qymcad_doc::SketchRec::drawn_nothing`]) and nothing picked.
+fn nothing_in_the_sketch(world: &World) -> bool {
+    let read = world.session.read();
+    read.selection().is_empty()
+        && world
+            .sketch()
+            .is_some_and(|sketch| read.doc().sketch(sketch).is_some_and(qymcad_doc::SketchRec::drawn_nothing))
 }
 
 /// The mode of the workbench a switch of the tool in hand sets as well: a switch of the tool sharing its key with a

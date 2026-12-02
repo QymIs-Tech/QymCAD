@@ -200,7 +200,9 @@ impl Program {
                 }
             }
             SketchScoped::AlreadyIn { sketch } => self.world.open_sketch = Some(sketch),
-            SketchScoped::Folded { .. } | SketchScoped::LeftUnchanged => self.world.open_sketch = None,
+            SketchScoped::Folded { .. } | SketchScoped::LeftUnchanged | SketchScoped::Withdrawn => {
+                self.world.open_sketch = None;
+            }
         }
         self.left_bench();
     }

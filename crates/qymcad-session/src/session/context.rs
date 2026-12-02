@@ -1,6 +1,8 @@
 //! The context a session works in: the scope of the sketch open, the face sheet of a sketch on a face, the way into
 //! and out of a component, and what stays selected as the context changes.
 
+use qymcad_doc::UndoOutcome;
+
 use super::{
     AnyId, Committed, ContextChange, ContextPath, Id, ItemRef, KeepReason, NavRefused, Navigated, NoRows, OpName,
     Phrase, Picked, SelectionChange, SelectionOp, Session, SketchEntered, SketchRec, SketchScopeChange, SketchScoped,
@@ -26,16 +28,36 @@ impl Session {
                 self.host.gesture = None;
                 self.host.sheet_wanted = None;
                 let _back = self.host.view.leave(KeepReason::Sketch);
-                match self.host.history.leave_sketch(folded) {
+                let open = self.read().sketch_scope();
+                let left = match self.host.history.leave_sketch(folded) {
                     Committed::Step { name, state: _ } => {
                         self.stood_laid();
                         self.host.lay_for = Some(self.host.history.head().rev);
                         self.host.rebuilder.follow(self.host.history.shown());
                         SketchScoped::Folded { name }
                     }
-                    Committed::Unchanged => SketchScoped::LeftUnchanged,
-                }
+                    Committed::Unchanged => match open {
+                        Some(sketch) if self.drawn_nothing(sketch) => self.withdrawn(sketch),
+                        _ => SketchScoped::LeftUnchanged,
+                    },
+                };
+                self.select_outside_sketches();
+                left
             }
+        }
+    }
+
+    /// Whether nothing was drawn in `sketch` as the head holds it ([`SketchRec::drawn_nothing`]).
+    fn drawn_nothing(&self, sketch: Id<SketchRec>) -> bool {
+        self.host.history.head().doc.view().sketch(sketch).is_some_and(SketchRec::drawn_nothing)
+    }
+
+    /// A NEW SKETCH LEFT WITH NOTHING DRAWN IS TAKEN BACK with the step that made it ([`Session::take_back_made`]):
+    /// no sketch was asked for. A sketch made earlier and reopened is not the last step's making and stays.
+    fn withdrawn(&mut self, sketch: Id<SketchRec>) -> SketchScoped {
+        match self.take_back_made(&[AnyId::Sketch(sketch)]) {
+            Some(UndoOutcome::Undone { .. }) => SketchScoped::Withdrawn,
+            Some(_) | None => SketchScoped::LeftUnchanged,
         }
     }
 
@@ -84,6 +106,16 @@ impl Session {
         self.keep_selected(|view, item| {
             matches!(item, ItemRef::Record(id) if view.sketch_of(id) == Some(sketch))
                 || matches!(qymcad_doc::item_owner(view, item), Err(qymcad_doc::Unplaced::NoPlace))
+        });
+    }
+
+    /// THE SELECTION LET GO OF WHAT STANDS INSIDE A SKETCH as the sketch is left: its curves, points and ties are no
+    /// picks of the part worked in; the sketch itself stays selected, for the next tool of the part to take it, unless
+    /// it is gone. Reported behaviour: the lines picked in a sketch stood selected after it was finished.
+    fn select_outside_sketches(&mut self) {
+        self.keep_selected(|view, item| match item {
+            ItemRef::Record(AnyId::Sketch(_)) | ItemRef::Body(_) => true,
+            ItemRef::Record(id) => view.sketch_of(id).is_none(),
         });
     }
 

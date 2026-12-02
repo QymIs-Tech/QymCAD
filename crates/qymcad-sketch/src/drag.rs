@@ -19,10 +19,11 @@
 //! of one would be undone at the first rebuild). A shape with every point held stays and says so.
 //!
 //! A point dragged goes where the cursor snaps, and does not snap to itself nor to what goes with it: the points the
-//! drag moves are told to the snap of the sheet ([`qymcad_tool::Derived::moving`]). Their own places, and the curves
-//! that stand on them, stood within reach until the hand was 9 px away: a point led at 3 px a frame stuck, moved in
-//! jerks and was let go short - measured, 1 mm short of a 7 mm drag; the middle of a rectangle's own diagonal caught
-//! its centre, and a rectangle led 12 mm by its centre came 10.7.
+//! drag moves are told to the snap of the sheet ([`qymcad_tool::Derived::moving`]), the points a held point carries
+//! among them (the corners of a rectangle led by its centre). Their own places, and the curves that stand on them,
+//! stood within reach until the hand was 9 px away: a point led at 3 px a frame stuck, moved in jerks and was let go
+//! short - measured, 1 mm short of a 7 mm drag; the middle of a rectangle's own diagonal caught its centre, and a
+//! rectangle led 6 mm by its centre in 8 frames came 4.5.
 //!
 //! The one job owned here: the drag tool of the sketch, its spec, hooks and contract, and the press of the view that
 //! takes it.
@@ -447,9 +448,16 @@ impl Tool for Drag {
         Follow::Moves(Box::new(Moved { state: next, ghost: qymcad_raster::OverlayList::default() }))
     }
 
-    /// The points the drag moves, told to the snap of the sheet.
-    fn derive(&self, state: &ToolState, _read: &ToolRead<'_>) -> Derived {
-        Derived { moving: grip_points(state), ..Derived::default() }
+    /// The points the drag moves, told to the snap of the sheet: the points held and what the first of them, the one
+    /// the pointer leads, carries ([`qymcad_ops::carried_with`]), as the drag moves them - the corners a rectangle's
+    /// centre carries, so the diagonal they hold is no target, and its middle, standing where the centre stands, does
+    /// not catch it.
+    fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
+        let mut moving = grip_points(state);
+        if let (Some(sketch), Some(lead)) = (read.sketch.and_then(|id| read.doc.sketch(id)), moving.first().copied()) {
+            moving.extend(qymcad_ops::carried_with(sketch, lead));
+        }
+        Derived { moving, ..Derived::default() }
     }
 
     /// The points held, the first led to where the pointer leads it and the others by as much.

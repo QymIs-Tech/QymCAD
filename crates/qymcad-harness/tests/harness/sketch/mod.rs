@@ -33,6 +33,7 @@ mod offset;
 mod path_pattern;
 mod pattern_ways;
 mod patterns;
+mod point_on_top;
 mod polygon;
 mod projection;
 mod put_down;
@@ -51,6 +52,7 @@ mod sweep;
 mod text_font;
 mod ties;
 mod trim;
+mod withdrawn;
 mod words;
 
 use qymcad_doc::{ConstraintKind, EntityKind, Id, RoundSize, SketchRec, ValueInput};
