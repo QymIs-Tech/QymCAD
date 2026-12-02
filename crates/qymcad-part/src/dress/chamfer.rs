@@ -575,10 +575,7 @@ impl Recipe for Chamfer {
         let turned = match size {
             ChamferSize::Symmetric { .. } => Vec::new(),
             ChamferSize::TwoDistances { .. } | ChamferSize::DistanceAngle { .. } => {
-                kit::picks_of(inputs.items(&self.turning.slot), TopoKind::Edge, edges.source, read)
-                    .into_iter()
-                    .map(TopoRef::one)
-                    .collect()
+                self.turning.recorded(inputs, edges.source, read)
             }
         };
         let otherwise = match inputs.lit(&self.swap) {
@@ -605,9 +602,7 @@ impl Recipe for Chamfer {
         if let Some(face) = &chamfer.reference.face {
             crate::common::put_ref(state, &self.reference, chamfer.source, face, TopoKind::Face);
         }
-        for edge in &chamfer.reference.turned {
-            crate::common::put_ref(state, &self.turning.slot, chamfer.source, edge, TopoKind::Edge);
-        }
+        self.turning.read_back(state, chamfer.source, &chamfer.reference.turned);
         let choice = match chamfer.size {
             ChamferSize::Symmetric { .. } => &self.symmetric,
             ChamferSize::TwoDistances { .. } => &self.two,
@@ -733,10 +728,9 @@ impl FrameHooks for Chamfer {
 
 mod contract;
 mod corner;
-mod turning;
 
 use corner::Corner;
 
-use turning::Turning;
+use super::turning::Turning;
 
 pub(super) use contract::chamfer;

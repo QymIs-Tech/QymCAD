@@ -595,7 +595,7 @@ The trials a check and a preview ask the kernel for, off the window's thread, an
 - `const RIBBON_STATIONS: u32` - How many sections a ribbon of a ghost is asked at along an edge, from end to end: 24 lay an edge that is a quarter circle of R5 in 23 chords, each within 0.003 mm of the arc - finer than a line of the view at the zoom an edge is picked at.
 - `enum GhostAsked` - What the kernel answered of the ghost of a refused rounding.
 - `fn ghost_of(work: &TrialWork, op: &BodyOperation, kernel: &KernelRefusal) -> GhostAsked` - THE GHOST OF A ROUNDING THE KERNEL REFUSED, asked right after its trial: the ribbon of its radius along each edge the refusal names, where the person sees it run past a face.
-- `fn first_legs(work: &TrialWork, op: &BodyOperation) -> Vec<FirstLeg>` - The face the first leg of each edge of the chamfer `op` lies on, asked of the kernel right after its trial: the work the rebuild translated, its edges flipped already resolved.
+- `fn first_legs(work: &TrialWork, op: &BodyOperation) -> Vec<FirstLeg>` - The face the first leg of each edge of the chamfer or the rounding of two legs `op` lies on, asked of the kernel right after its trial: the work the rebuild translated, its edges flipped already resolved.
 - `fn fresh_faces(derived: &Derived, op: &BodyOperation, trial: &TrialOutcome) -> Arc<[Triangle3]>` - The triangles of the faces of the body `trial` lands that the body `op` works on does not have, by name: what the node adds.
 - `fn tried(work: &TrialWork, ask: &TrialAsk, watch: &JobWatch<'_>) -> Found` - Tries a body operation as it is, or runs a request on a scratch history and tries the node it makes or changes.
 - `enum Creates` - Whether a request is meant to lay a node.

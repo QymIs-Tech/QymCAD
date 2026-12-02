@@ -1067,6 +1067,7 @@ f-corner-setback = Corner setback
 cmd-corner-setback = Set corners back
 cmd-by-radius = By radius
 cmd-by-chord = By chord
+cmd-by-two-legs = Two legs
 cmd-by-full-round = Full round
 f-chord = Chord
 cmd-profile = Profile

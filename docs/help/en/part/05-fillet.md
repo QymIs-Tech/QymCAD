@@ -48,6 +48,12 @@ its set on every edge of it. While **Radius per edge** is ticked, no corner is o
 from where it touches one face to where it touches the other. Where the angle between the faces changes along the
 edge, the radius changes with it and the width stays the same. A different radius at the ends is not offered by chord.
 
+**Two legs** in the same list: the fillet touches the two faces of the edge at different distances from it. Type
+**Leg 1** — how far it runs onto the first face — and **Leg 2** — how far onto the other; on a right-angled edge the
+section is a quarter of an ellipse. An arrow stands at the middle of each edge, pointing into the face its first leg lies on: click it to swap
+the legs of that edge, click it again to swap them back. A double-click on the node opens it with its legs and the
+edges swapped.
+
 **Full round** in the same list: click the top face of a rib - a flat face between two flat sides running the same way.
 The fillet replaces that face by a rounding touching it and both sides; its radius is found from the faces (half the
 width between parallel sides), so there is no radius field. Refused in words when the face clicked has no such two
@@ -120,6 +126,8 @@ radii first come; **Radius of the edge** in the bar is the radius of the first s
   fillet there is that wide. Round that edge by the radius, or leave it out.
 - **Refused: a fillet whose edges have radii of their own takes no chord and no radii at vertices** — untick **Radius
   per edge**, or round by the radius and remove the radii at vertices.
+- **Refused: a rounding of two legs lays each leg at one size along every edge** — two legs take no radii at vertices,
+  at points or of edges, and no span of an edge: remove them, or round by the radius.
 - **Refused: one edge of the fillet is given a radius of its own twice** — a face and one of its edges are both picked:
   drop the edge, or the face.
 - **Refused: edges that go on smoothly from one another are given different radii** — such a chain is rounded at one

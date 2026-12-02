@@ -1,6 +1,7 @@
-//! THE SIZE OF A FILLET ON ITS BAR: what the size is (by the radius, by a chord across the edge, a full round), the
-//! curve across it (circular, conic, continuous in curvature) and the fields each takes - the radius, the chord, the
-//! shoulder of a conic, the weight of the tangency. The one job owned here: these mode groups and fields.
+//! THE SIZE OF A FILLET ON ITS BAR: what the size is (by the radius, by a chord across the edge, a full round, two
+//! legs), the curve across it (circular, conic, continuous in curvature) and the fields each takes - the radius, the
+//! chord, the shoulder of a conic, the weight of the tangency - and the size the fillet records as its radius. The one
+//! job owned here: these mode groups and fields and the size they give.
 
 use qymcad_doc::{FeatureCode, FeatureField, FilletSection};
 use qymcad_phrase::key;
@@ -22,6 +23,7 @@ pub(super) fn by_mode(by: &By) -> qymcad_tool::ModeGroup {
                 kit::choice(&by.radius, builtin(key!("cmd-by-radius"))),
                 kit::choice(&by.chord, builtin(key!("cmd-by-chord"))),
                 kit::choice(&by.full, builtin(key!("cmd-by-full-round"))),
+                kit::choice(&by.legs, builtin(key!("cmd-by-two-legs"))),
             ],
         ),
     )
@@ -84,6 +86,8 @@ pub(super) struct By {
     pub(super) chord: ChoiceKey,
     /// A full round: the face clicked is replaced by a rounding touching it and its two sides.
     pub(super) full: ChoiceKey,
+    /// Two legs: the first on the first face of each edge, the second on the other.
+    pub(super) legs: ChoiceKey,
 }
 
 impl By {
@@ -94,6 +98,7 @@ impl By {
             radius: ChoiceKey::new("by-radius")?,
             chord: ChoiceKey::new("by-chord")?,
             full: ChoiceKey::new("by-full-round")?,
+            legs: ChoiceKey::new("by-two-legs")?,
         })
     }
 }
@@ -151,6 +156,43 @@ pub(super) fn size_fields(keys: &SizeKeys<'_>) -> Vec<qymcad_tool::FieldSpec> {
         }),
     ]
 }
+
+impl super::Fillet {
+    /// THE SIZE THE FILLET RECORDS AS ITS RADIUS: the first leg of two legs, the chord by a chord, the radius by the
+    /// radius; a full round reads no radius - the kernel finds the one its faces hold - and keeps the opening one.
+    pub(super) fn sized(
+        &self,
+        inputs: usual::Inputs<'_>,
+        first: Option<qymcad_doc::Value>,
+    ) -> Result<qymcad_doc::Value, Wanted> {
+        if let Some(first) = first {
+            return Ok(first);
+        }
+        if kit::chosen(inputs, &self.by.group, &self.by.full) {
+            return Ok(qymcad_doc::Value::literal(FILLET_RADIUS));
+        }
+        let chorded = kit::chosen(inputs, &self.by.group, &self.by.chord);
+        kit::value(inputs, if chorded { &self.chord } else { &self.radius })
+    }
+}
+
+/// The keys of the two legs of a fillet of two legs.
+pub(super) struct LegKeys {
+    /// The first leg, on the first face of each edge.
+    pub(super) first: FieldKey,
+    /// The second leg, on the other face.
+    pub(super) second: FieldKey,
+}
+
+impl LegKeys {
+    /// The keys of the two legs.
+    pub(super) fn new() -> Result<LegKeys, PartFault> {
+        Ok(LegKeys { first: FieldKey::new("first-leg")?, second: FieldKey::new("second-leg")? })
+    }
+}
+
+/// The second leg of a fresh take: twice the first, so the rounding a person sees at once is plainly uneven.
+pub(super) const FILLET_SECOND_LEG: f64 = 2.0 * FILLET_RADIUS;
 
 /// The weight of the tangency of a fresh take: the curve the kernel lays of itself.
 pub(super) const TANGENCY_WEIGHT: f64 = 1.0;

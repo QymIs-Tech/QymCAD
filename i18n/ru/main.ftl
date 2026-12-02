@@ -1067,6 +1067,7 @@ f-corner-setback = Отступ угла
 cmd-corner-setback = Отступ на углах
 cmd-by-radius = По радиусу
 cmd-by-chord = По хорде
+cmd-by-two-legs = Два катета
 cmd-by-full-round = Полное скругление
 f-chord = Хорда
 cmd-profile = Профиль

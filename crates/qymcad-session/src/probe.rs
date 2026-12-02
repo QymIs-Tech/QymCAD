@@ -598,17 +598,26 @@ fn ghost_of(work: &TrialWork, op: &BodyOperation, kernel: &KernelRefusal) -> Gho
     if ribbons.is_empty() { GhostAsked::NoGhost } else { GhostAsked::Drawn(Ghost { ribbons, world: part_world(work) }) }
 }
 
-/// The face the first leg of each edge of the chamfer `op` lies on, asked of the kernel right after its trial: the work
-/// the rebuild translated, its edges flipped already resolved. Nothing for any other work, a chamfer whose every edge
+/// The face the first leg of each edge of the chamfer or the rounding of two legs `op` lies on, asked of the kernel
+/// right after its trial: the work the rebuild translated, its edges flipped already resolved. Nothing for any other work, a chamfer whose every edge
 /// is bevelled by one leg, or a kernel a job took between the trial and the question - the arrows come with the next
 /// trial.
 fn first_legs(work: &TrialWork, op: &BodyOperation) -> Vec<FirstLeg> {
-    let Work::Chamfer(ask) = &op.work else { return Vec::new() };
+    // a rounding of two legs lays its first legs as a bevel of the same legs does
+    let ask = if let Work::Chamfer(ask) = &op.work {
+        ask.clone()
+    } else if let Work::Fillet(fillet) = &op.work
+        && let Some(ask) = fillet.first_legs_ask()
+    {
+        ask
+    } else {
+        return Vec::new();
+    };
     let Some(body) = op.source else { return Vec::new() };
     if matches!(ask.size, ChamferSize::Equal { .. }) && ask.sets.is_empty() {
         return Vec::new();
     }
-    match work.kernel.ask_if_free(&Question::ChamferLegs { body, ask: ask.clone() }) {
+    match work.kernel.ask_if_free(&Question::ChamferLegs { body, ask }) {
         AskAnswer::Answer(Answer::ChamferLegs(legs)) => legs,
         AskAnswer::Answer(_) | AskAnswer::Busy | AskAnswer::NotReady | AskAnswer::Refused(_) => Vec::new(),
     }

@@ -127,6 +127,12 @@ fn chorded(c: f64) -> Outcome {
     filleted(BLOCK, c / std::f64::consts::SQRT_2)
 }
 
+/// The block with its top front edge rounded by the legs a fresh take opens on, [`FILLET_RADIUS`] and twice it: the
+/// corner of a quarter ellipse, (1 - pi/4) a b a unit of length, what the rounding of the radius sqrt (a b) cuts.
+fn legged() -> Outcome {
+    filleted(BLOCK, (FILLET_RADIUS * super::size::FILLET_SECOND_LEG).sqrt())
+}
+
 /// The radii along the rounded edge: at its left end, at the point in its middle, at its right end.
 #[derive(Clone, Copy, Debug)]
 struct Ends {
@@ -283,6 +289,40 @@ fn point_picks(recipe: &Fillet) -> Vec<Aim> {
     vec![Aim::Edge(TOP_FRONT), Aim::Vertex(FRONT_RIGHT), Aim::Press(recipe.add_point.clone()), Aim::Edge(TOP_FRONT)]
 }
 
+/// The fields of the fillet and what each typed makes of the ordinary clicks.
+fn typical_cases(recipe: &Fillet) -> Vec<FieldCase> {
+    vec![
+        FieldCase { field: recipe.radius.clone(), typical: FILLET_RADIUS, outcome: filleted(BLOCK, FILLET_RADIUS) },
+        FieldCase { field: recipe.at_vertex.clone(), typical: FILLET_RADIUS, outcome: filleted(BLOCK, FILLET_RADIUS) },
+        // one edge has no corner of three: a setback typed rounds it alike
+        FieldCase { field: recipe.setback.clone(), typical: CORNER_SETBACK, outcome: filleted(BLOCK, FILLET_RADIUS) },
+        FieldCase { field: recipe.chord.clone(), typical: FILLET_CHORD, outcome: chorded(FILLET_CHORD) },
+        // either leg typed with the other at its opening value: legs 2 and 4, the rounding of the radius sqrt (2 x 4)
+        FieldCase { field: recipe.legs.keys.first.clone(), typical: FILLET_RADIUS, outcome: legged() },
+        FieldCase {
+            field: recipe.legs.keys.second.clone(),
+            typical: super::size::FILLET_SECOND_LEG,
+            outcome: legged(),
+        },
+        FieldCase { field: recipe.rho.clone(), typical: FILLET_RHO, outcome: sectioned(PARABOLA_SHARE) },
+        // the weight of the tangency the curve continuous in curvature opens with: the kernel's own curve
+        FieldCase { field: recipe.profile.weight.clone(), typical: 1.0, outcome: sectioned(CURVATURE_SHARE) },
+        // the edge picked given a radius of its own, the switch "Radius per edge" ticked
+        FieldCase { field: recipe.own.clone(), typical: FILLET_REOPENED, outcome: filleted(BLOCK, FILLET_REOPENED) },
+        // the point set in the middle of the edge holds the radius along: moved or given it, the edge rounds alike
+        FieldCase {
+            field: recipe.at_point.share.clone(),
+            typical: POINT_MOVED,
+            outcome: filleted(BLOCK, FILLET_RADIUS),
+        },
+        FieldCase {
+            field: recipe.at_point.radius.clone(),
+            typical: FILLET_RADIUS,
+            outcome: filleted(BLOCK, FILLET_RADIUS),
+        },
+    ]
+}
+
 /// The fillet and its contract: the top front edge of the block and the vertex at its right end clicked, and a point
 /// put in the middle of the edge by "Add a point" and a click there. The radius runs from the field's number at the
 /// left end, which no vertex was clicked at, through the point's - the field's until one is typed at it - to the
@@ -304,29 +344,7 @@ pub(in crate::dress) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFaul
         undo: key!("f-fillet"),
     })?;
     contract.reopened = vec![FieldCase { field: recipe.radius.clone(), typical: FILLET_REOPENED, outcome: changed }];
-    contract.typical = vec![
-        FieldCase { field: recipe.radius.clone(), typical: FILLET_RADIUS, outcome: filleted(BLOCK, FILLET_RADIUS) },
-        FieldCase { field: recipe.at_vertex.clone(), typical: FILLET_RADIUS, outcome: filleted(BLOCK, FILLET_RADIUS) },
-        // one edge has no corner of three: a setback typed rounds it alike
-        FieldCase { field: recipe.setback.clone(), typical: CORNER_SETBACK, outcome: filleted(BLOCK, FILLET_RADIUS) },
-        FieldCase { field: recipe.chord.clone(), typical: FILLET_CHORD, outcome: chorded(FILLET_CHORD) },
-        FieldCase { field: recipe.rho.clone(), typical: FILLET_RHO, outcome: sectioned(PARABOLA_SHARE) },
-        // the weight of the tangency the curve continuous in curvature opens with: the kernel's own curve
-        FieldCase { field: recipe.profile.weight.clone(), typical: 1.0, outcome: sectioned(CURVATURE_SHARE) },
-        // the edge picked given a radius of its own, the switch "Radius per edge" ticked
-        FieldCase { field: recipe.own.clone(), typical: FILLET_REOPENED, outcome: filleted(BLOCK, FILLET_REOPENED) },
-        // the point set in the middle of the edge holds the radius along: moved or given it, the edge rounds alike
-        FieldCase {
-            field: recipe.at_point.share.clone(),
-            typical: POINT_MOVED,
-            outcome: filleted(BLOCK, FILLET_RADIUS),
-        },
-        FieldCase {
-            field: recipe.at_point.radius.clone(),
-            typical: FILLET_RADIUS,
-            outcome: filleted(BLOCK, FILLET_RADIUS),
-        },
-    ];
+    contract.typical = typical_cases(&recipe);
     contract.typical.extend(span_cases(&recipe.span));
     contract.modes = mode_cases(&recipe);
     // the edge picked given a radius of its own, the switch "Radius per edge" ticked: rounded at it, not at the
@@ -416,6 +434,16 @@ fn by_sequences(recipe: &Fillet) -> Vec<SequenceCase> {
             mode: Some(ModeIs { group: recipe.by.group.clone(), choice: recipe.by.chord.clone() }),
             clicks: vec![Aim::Edge(TOP_FRONT)],
             outcome: SequenceOutcome::Builds(chorded(FILLET_CHORD)),
+            switch: None,
+        },
+        // two legs hide "Add a point", a law of the radius: the edge alone clicked, legs 2 and 4 across the right angle
+        // of the block cut off the corner of a quarter ellipse, (1 - pi/4) x 2 x 4 a unit of length - the rounding of
+        // the radius sqrt (2 x 4)
+        SequenceCase {
+            fixture: None,
+            mode: Some(ModeIs { group: recipe.by.group.clone(), choice: recipe.by.legs.clone() }),
+            clicks: vec![Aim::Edge(TOP_FRONT)],
+            outcome: SequenceOutcome::Builds(legged()),
             switch: None,
         },
         // a full round hides "Add a point" too: the edge alone clicked has no face between two sides to replace,

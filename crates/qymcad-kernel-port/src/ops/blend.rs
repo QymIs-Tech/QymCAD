@@ -145,6 +145,25 @@ pub struct FilletAsk {
     pub turned: Vec<NameId>,
 }
 
+impl FilletAsk {
+    /// THE QUESTION OF THE FIRST LEGS OF A ROUNDING OF TWO LEGS, asked as of a chamfer of the same legs: the kernel
+    /// lays the first leg of a rounding on the face it lays the first leg of a bevel on, by one rule, so the arrows a
+    /// person flips an edge by stand alike. `None` for a rounding of equal legs, which has no first leg.
+    #[must_use]
+    pub fn first_legs_ask(&self) -> Option<ChamferAsk> {
+        let FilletRadius::TwoLegs { first, second, from } = self.radius else { return None };
+        Some(ChamferAsk {
+            edges: self.edges.clone(),
+            size: ChamferSize::TwoLegs { first, second, from },
+            sets: Vec::new(),
+            turned: self.turned.clone(),
+            chain: self.chain,
+            corner: ChamferCorner::Flat,
+            overflow: self.overflow,
+        })
+    }
+}
+
 /// Edges of a partial rounding given a span of their own: where it starts and ends, shares of each edge's length from
 /// its first vertex, `start` before `end`.
 #[derive(Clone, Debug, PartialEq)]

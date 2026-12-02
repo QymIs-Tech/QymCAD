@@ -234,3 +234,58 @@ fn a_chamfer_the_kernel_refuses_still_shows_the_arrow_of_its_first_leg_and_flips
         "refused {refused}, arrows laid {arrows}, flipped {once:?} then {twice:?}"
     );
 }
+
+/// A FILLET OF TWO LEGS FLIPS ITS EDGE BY THE ARROW OF ITS FIRST LEG, as a chamfer of two distances does: the fillet
+/// taken on the block, "Two legs" chosen, the top front edge clicked, legs 1 and 3 typed - the arrow of the first leg
+/// stands in the preview; clicked, the edge lies among the edges turned; Enter rounds the edge off the corner of a
+/// quarter ellipse, 12000 - (1 - pi/4) x 1 x 3 x 40 = 11974.25 mm^3, the node keeping two legs and the edge turned; a
+/// double click on its row takes it back to the fillet with "Two legs" chosen and the edge turned. Reported behaviour:
+/// a rounding could not lay its legs unevenly on the two faces of an edge.
+#[test]
+fn a_fillet_of_two_legs_flips_its_edge_by_the_arrow_of_its_first_leg_and_keeps_it_reopened() {
+    let mut driver = start("fillet-two-legs-flip");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
+    driver.take(&fillet).expect("taken");
+    let legs = ModeIs { group: ModeKey::of(code!("by")), choice: ChoiceKey::of(code!("by-two-legs")) };
+    choose(&mut driver, &legs);
+    driver.click_aim(&Aim::Edge(TOP_FRONT)).expect("the edge");
+    driver.type_field(&FieldKey::of(code!("first-leg")), "1").expect("the first leg typed");
+    driver.type_field(&FieldKey::of(code!("second-leg")), "3").expect("the second leg typed");
+    driver.settle().expect("the trial answered");
+    driver.frames_seen(FRAMES_AFTER, |_| {});
+    let clicked = click_the_arrow(&mut driver);
+    let flipped = flipped_now(&driver);
+    let applied = driver.enter().and_then(|()| driver.settle()).is_ok();
+    let left = crate::part_extent::solid_volume(&mut driver);
+    let node = driver.last_node(Some(qymcad_doc::FeatureCode::Fillet));
+    let kept = node.as_ref().ok().and_then(|node| {
+        let qymcad_doc::AnyId::Node(id) = *node else { return None };
+        driver.harness().read(|read| match read.doc().node(id).map(|n| &n.kind) {
+            Some(qymcad_doc::FeatureKind::Fillet(f)) => match &f.legs {
+                qymcad_doc::FilletLegs::Two { reference, .. } => Some(reference.turned.len()),
+                qymcad_doc::FilletLegs::Equal => None,
+            },
+            _ => None,
+        })?
+    });
+    let reopened = node.is_ok_and(|node| {
+        driver.double_click(crate::row_rect(&driver, node).center()).and_then(|()| driver.settle()).is_ok()
+    });
+    let mode = driver.harness().held(|held| held.state.choice(&legs.group).cloned());
+    let turned_back = flipped_now(&driver);
+    driver.quit();
+    let wanted = 12_000.0 - (1.0 - std::f64::consts::PI / 4.0) * 3.0 * 40.0;
+    assert!(
+        clicked.is_ok()
+            && flipped == Some(1)
+            && applied
+            && left.is_some_and(|v| (v - wanted).abs() < 1.0)
+            && kept == Some(1)
+            && reopened
+            && mode == Some(Some(legs.choice.clone()))
+            && turned_back == Some(1),
+        "arrow {clicked:?}, flipped {flipped:?}; applied {applied}, {left:?} mm^3 (wanted {wanted}), turned in the \
+         record {kept:?}; reopened {reopened}, mode {mode:?}, turned {turned_back:?}"
+    );
+}

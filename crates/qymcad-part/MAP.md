@@ -468,19 +468,6 @@ The group "Corner" of a chamfer: how its bevels meet at a corner of three, offer
   - `pub(super) fn corner_of(&self, inputs: usual::Inputs<'_>, setback: &FieldKey) -> Result<ChamferCorner, Wanted>` - The corner the bar asks, the setback of a blended one read from `setback`.
   - `pub(super) fn choice_of(&self, corner: &ChamferCorner) -> &ChoiceKey` - The choice of a corner reopened.
 
-## `qymcad_part::dress::chamfer::turning`
-
-THE EDGES OF A CHAMFER TURNED ONE BY ONE: the slot of the edges whose first leg lies on the other face of their
-
-- `pub(super) struct Turning` - THE EDGES TURNED ONE BY ONE: the slot of the edges whose first leg lies on the other face of their pair - the arrow of an edge clicked turns it, clicked again lets it go, as a person flips the bevel of one edge.
-- `impl Turning`
-  - `pub(super) fn new() -> Result<Turning, PartFault>`
-  - `pub(super) fn arrow(&self) -> qymcad_tool::HandleKey` - The key of the arrow of the first leg of each edge.
-  - `pub(super) fn handle(&self) -> qymcad_tool::HandleSpec` - The arrow of the first leg of each edge of the preview, clicked to flip that edge.
-  - `pub(super) fn clicked(&self, state: &ToolState, edges: &SlotKey, click: &qymcad_tool::HandleClick) -> Option<ToolState>` - The arrow of the first leg of `edge` clicked: the edge turned, or let go where it was turned; the body is the one the edges picked lie on.
-  - `pub(super) fn slot(&self, asymmetric: &Shown) -> qymcad_tool::SlotSpec` - The slot of the edges turned, offered off the symmetric chamfer only; a click in the view never fills it - the arrow of an edge does.
-  - `pub(super) fn let_go(&self, state: &ToolState, answer: HitAnswer) -> HitAnswer` - The click `answer` that lets a picked edge go: its flip goes with it, so no edge the chamfer no longer cuts stays flipped in the record; any other click as it is.
-
 ## `qymcad_part::dress::chamfer`
 
 The chamfer of the edges of a body: one setback, two, or a setback and an angle, measured from a reference face, and
@@ -555,6 +542,7 @@ The contract of the fillet: the block's top front edge and the vertex at its rig
 - `const CURVATURE_SHARE: f64` - The share of the square of a radius a rounding of a right-angled edge takes across it with the curve continuous in curvature the kernel lays: the area between the corner and its rational quartic of unit legs, measured on the section of a rounding of R2 (0.854829 mm^2 across) and by the integral of the quartic itself (0.2137073).
 - `fn sectioned(share: f64) -> Outcome` - The block with its top front edge rounded to the radius a fillet opens with, [`FILLET_RADIUS`], with a curve across it that takes the share `share` of the square of the radius: as [`filleted`], that share in place of the arc's.
 - `fn chorded(c: f64) -> Outcome` - The block with its top front edge rounded by the chord `c`: the faces of the edge meet at a right angle, so the rounding is the one of radius c / sqrt 2.
+- `fn legged() -> Outcome` - The block with its top front edge rounded by the legs a fresh take opens on, [`FILLET_RADIUS`] and twice it: the corner of a quarter ellipse, (1 - pi/4) a b a unit of length, what the rounding of the radius sqrt (a b) cuts.
 - `struct Ends` - The radii along the rounded edge: at its left end, at the point in its middle, at its right end.
 - `fn s_law_taken(piece: LawPiece) -> f64` - The share of the square of the radius a rounding takes across the edge, integrated over `length` of it while the radius runs from `a` to `b` by the kernel's S-shaped law a + (b - a) (3 t^2 - 2 t^3): length (a^2 + a (b - a) + 13/35 (b - a)^2) (1 - pi/4) (measured 81.4259 mm^3 against 81.4261 of a block 40 long rounded 2 to 4).
 - `struct LawPiece` - One piece of a law along the edge: the radius at its two ends and its length.
@@ -573,6 +561,7 @@ The contract of the fillet: the block's top front edge and the vertex at its rig
 - `fn rule_sequences() -> Result<Vec<SequenceCase>, PartFault>` - The rule "every edge" kept to the top clicked rounds its four edges; kept to the features of the top - the block's one - every edge of the block.
 - `const BLOCK_TOP: Point3` - The middle of the top of the block.
 - `fn point_picks(recipe: &Fillet) -> Vec<Aim>` - The ordinary picks of the fillet: the top front edge, its right corner, then "Add a point" pressed and the middle of the edge clicked - the point stands there.
+- `fn typical_cases(recipe: &Fillet) -> Vec<FieldCase>` - The fields of the fillet and what each typed makes of the ordinary clicks.
 - `pub(in crate::dress) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFault>` - The fillet and its contract: the top front edge of the block and the vertex at its right end clicked, and a point put in the middle of the edge by "Add a point" and a click there.
 - `fn by_sequences(recipe: &Fillet) -> Vec<SequenceCase>` - The ways "by" whose "Add a point" is hidden, each a sequence of its own: the edge alone clicked.
 - `fn mode_cases(recipe: &Fillet) -> Vec<ModeCase>` - The modes of the fillet and what each makes of the ordinary clicks.
@@ -618,6 +607,18 @@ THE KEYS A FILLET READS ITS POINTS AND THEIR ENDS BY: whether its points are off
 THE SWITCHES OF A FILLET LAID on its bar and in its box.
 
 - `pub(super) fn lay_switches(spec: &mut qymcad_tool::ToolSpec, bar: &super::BarKeys<'_>, span: &super::span::Span, radius_mode: qymcad_tool::Condition)` - The switches of a fillet laid: those of the bar (`bar`, the radius per edge offered under `radius_mode`) put at the head of its switches, and the seldom ones - the corners set back, the surface kept, the span and its span per edge - folded in its box ([`kit::folded_options`]).
+
+## `qymcad_part::dress::edges::legs`
+
+THE TWO LEGS OF A FILLET on its bar: the mode "Two legs", the fields of the first and the second leg at the edges,
+
+- `pub(super) struct Legs` - The legs of a fillet: their fields and the edges turned.
+- `impl Legs`
+  - `pub(super) fn new() -> Result<Legs, PartFault>` - The keys of the legs and of the edges turned.
+  - `pub(super) fn lay(&self, spec: &mut qymcad_tool::ToolSpec, by: &By, edges: &SlotKey)` - Lays the fields of the two legs at `edges`, the slot of the edges turned and the arrow of the first leg of each edge into `spec`, shown under the mode "Two legs" only; the legs typed are kept for the next take.
+  - `pub(super) fn record(&self, inputs: usual::Inputs<'_>, by: &By, read: &ToolRead<'_>, source: qymcad_doc::BodyRef) -> Result<Recorded, Wanted>` - What the fillet records of its legs, and the field its radius - the first leg - is read from: two legs under the mode "Two legs", the first face of each edge its first side by the axes, the edges turned by their arrows; equal legs otherwise, the radius read where the caller reads it.
+  - `pub(super) fn read_back(&self, legs: &FilletLegs, source: qymcad_doc::BodyRef, by: &By, state: &mut ToolState)` - The legs read back on a reopen: the mode "Two legs" chosen and its edges turned put back, the second leg's field filled by its name with the reopen's other fields.
+- `pub(super) struct Recorded` - What the fillet records of its legs.
 
 ## `qymcad_part::dress::edges::point_arrow`
 
@@ -666,7 +667,7 @@ THE ARROWS OF THE RADII OF A FILLET: an arrow out of the corner of each edge the
 
 ## `qymcad_part::dress::edges::size`
 
-THE SIZE OF A FILLET ON ITS BAR: what the size is (by the radius, by a chord across the edge, a full round), the
+THE SIZE OF A FILLET ON ITS BAR: what the size is (by the radius, by a chord across the edge, a full round, two
 
 - `pub(super) fn by_mode(by: &By) -> qymcad_tool::ModeGroup` - THE MODE "BY RADIUS / BY CHORD / FULL ROUND" of the fillet, by the radius as a fresh take opens.
 - `pub(super) fn profile_mode(profile: &Profile) -> qymcad_tool::ModeGroup` - THE MODE "PROFILE" of the fillet - the curve across it: circular as a fresh take opens, conic, or curvature continuous.
@@ -679,6 +680,12 @@ THE SIZE OF A FILLET ON ITS BAR: what the size is (by the radius, by a chord acr
   - `pub(super) fn new() -> Result<By, PartFault>` - The keys of the mode of the size: by the radius, by the chord, a full round.
 - `pub(super) struct SizeKeys` - The keys the fields of the size of a fillet are laid by.
 - `pub(super) fn size_fields(keys: &SizeKeys<'_>) -> Vec<qymcad_tool::FieldSpec>` - The fields of the size of a fillet at its edges: the radius by the radius, the chord by a chord, the shoulder of a conic profile.
+- `impl super::Fillet`
+  - `pub(super) fn sized(&self, inputs: usual::Inputs<'_>, first: Option<qymcad_doc::Value>) -> Result<qymcad_doc::Value, Wanted>` - THE SIZE THE FILLET RECORDS AS ITS RADIUS: the first leg of two legs, the chord by a chord, the radius by the radius; a full round reads no radius - the kernel finds the one its faces hold - and keeps the opening one.
+- `pub(super) struct LegKeys` - The keys of the two legs of a fillet of two legs.
+- `impl LegKeys`
+  - `pub(super) fn new() -> Result<LegKeys, PartFault>` - The keys of the two legs.
+- `pub(super) const FILLET_SECOND_LEG: f64` - The second leg of a fresh take: twice the first, so the rounding a person sees at once is plainly uneven.
 - `pub(super) const TANGENCY_WEIGHT: f64` - The weight of the tangency of a fresh take: the curve the kernel lays of itself.
 
 ## `qymcad_part::dress::edges::span`
@@ -753,6 +760,8 @@ The rounding of the edges of a body: the fillet (edges, the edges of faces, radi
 - `struct Fillet` - The fillet: edges picked (or faces, every edge of which is rounded and keeps up as the face gains edges), one radius; each vertex picked gets a radius of its own, the field's number until one is typed at that vertex.
 - `struct AtPoint` - The two numbers of a point along an edge of a fillet: where it stands and its radius.
 - `struct Transition` - The keys of the mode "Transition" of a variable radius: smooth or straight.
+- `impl Transition`
+  - `fn new() -> Result<Transition, PartFault>` - The keys of the mode and its two choices.
 - `const POINT_SHARE: f64` - Where a point along an edge opens: the middle of the edge.
 - `fn transition_mode(t: &Transition, given: Condition) -> qymcad_tool::ModeGroup` - THE MODE "TRANSITION" of a variable radius - how it goes from one radius given to the next: smooth as a fresh take opens, or straight; offered while `given` holds - a vertex or a point along an edge given a radius.
 - `pub(super) fn shown_of(field: FeatureField) -> Option<qymcad_value::Quantity>` - The quantity the number `field` of a fillet is shown in, as the fillet's table declares it ([`qymcad_ops::kind_field_spec`], the declaration the tool's field is made from): what a number the tool puts into that field (a point clicked, a span turned with its end, a reopen) is written in, so a share reads per cent as the person types it.
@@ -777,7 +786,7 @@ The rounding of the edges of a body: the fillet (edges, the edges of faces, radi
   - `fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer` - While "Add a point" stands pressed, a click on an edge puts a point there ([`point_click::point_at_click`]); any other click goes where its kind goes.
   - `fn pressed(&self, state: &ToolState, press: &PressKey) -> PressAnswer` - "Add a point" sends the clicks on edges to the points; pressed again they pick edges again.
   - `fn frame(&self) -> Option<&dyn FrameHooks>`
-  - `fn handle_clicked(&self, state: &ToolState, click: &qymcad_tool::HandleClick) -> Option<ToolState>` - The arrow of the end an edge counts from clicked: the other end counted from ([`count_end`]).
+  - `fn handle_clicked(&self, state: &ToolState, click: &qymcad_tool::HandleClick) -> Option<ToolState>` - The arrow of the end an edge counts from clicked: the other end counted from ([`count_end`]); the arrow of the first leg of an edge clicked: the edge turned ([`legs`]).
 - `impl FrameHooks for Fillet`
   - `fn beside(&self, _state: &ToolState, hit: &Hit) -> Option<Refusal>`
   - `fn chose(&self, state: &ToolState, mode: &ModeIs, _read: &ToolRead<'_>) -> Option<ToolState>`
@@ -1304,6 +1313,21 @@ The thread, cut on a shaft or in a hole by a standard and a size, and the auger,
   - `fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer` - A face clicked is taken when it is a cylinder with a round rim of its own, the thread's side set by what the face is (a hole cut inward, a shaft outward, read off the face's own triangles), held with the point clicked (the rim nearest it is where the helix starts); clicked again at the same rim it is let go.
   - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The fields sized by the cylinder open on the cylinder picked; the plate says the geometry of the size, what the mate is cut from, and a clearance or a groove the pitch has no room for ([`says`]).
   - `fn started(&self, mut state: ToolState, read: &ToolRead<'_>) -> ToolState` - A face or a rim taken from the selection sets the side of the thread as a click on it would: inward on a hole, outward on a shaft, a rim by the cylinder beside it.
+
+## `qymcad_part::dress::turning`
+
+THE EDGES OF A BLEND OF TWO LEGS TURNED ONE BY ONE - a chamfer of two distances or of a distance and an angle, a
+
+- `pub(in crate::dress) struct Turning` - THE EDGES TURNED ONE BY ONE: the slot of the edges whose first leg lies on the other face of their pair - the arrow of an edge clicked turns it, clicked again lets it go, as a person flips the bevel of one edge.
+- `impl Turning`
+  - `pub(in crate::dress) fn new() -> Result<Turning, PartFault>`
+  - `pub(in crate::dress) fn arrow(&self) -> qymcad_tool::HandleKey` - The key of the arrow of the first leg of each edge.
+  - `pub(in crate::dress) fn handle(&self) -> qymcad_tool::HandleSpec` - The arrow of the first leg of each edge of the preview, clicked to flip that edge.
+  - `pub(in crate::dress) fn clicked(&self, state: &ToolState, edges: &SlotKey, click: &qymcad_tool::HandleClick) -> Option<ToolState>` - The arrow of the first leg of `edge` clicked: the edge turned, or let go where it was turned; the body is the one the edges picked lie on.
+  - `pub(in crate::dress) fn recorded(&self, inputs: qymcad_tool::usual::Inputs<'_>, source: qymcad_doc::BodyRef, read: &qymcad_tool::ToolRead<'_>) -> Vec<qymcad_doc::TopoRef>` - The edges turned, as the record keeps them: each edge of `source` the slot holds.
+  - `pub(in crate::dress) fn read_back(&self, state: &mut ToolState, source: qymcad_doc::BodyRef, turned: &[qymcad_doc::TopoRef])` - The edges turned of a record put back into the slot on a reopen.
+  - `pub(in crate::dress) fn slot(&self, two_legs: &Shown) -> qymcad_tool::SlotSpec` - The slot of the edges turned, offered while the blend has two legs only; a click in the view never fills it - the arrow of an edge does.
+  - `pub(in crate::dress) fn let_go(&self, state: &ToolState, answer: HitAnswer) -> HitAnswer` - The click `answer` that lets a picked edge go: its flip goes with it, so no edge the chamfer no longer cuts stays flipped in the record; any other click as it is.
 
 ## `qymcad_part::dress::walls`
 

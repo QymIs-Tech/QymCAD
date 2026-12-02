@@ -31,6 +31,7 @@ mod contract;
 mod count_end;
 mod keys;
 mod layout;
+mod legs;
 mod point_arrow;
 mod point_click;
 mod radius_arrow;
@@ -176,6 +177,8 @@ fn bar_switches(keys: &BarKeys<'_>, radius_mode: Condition) -> Vec<qymcad_tool::
 /// radius; each vertex picked gets a radius of its own, the field's number until one is typed at that vertex.
 struct Fillet {
     spec: ToolSpec,
+    /// The two legs of the mode "Two legs".
+    legs: legs::Legs,
     /// The rule the edges are taken by.
     rule: Rule,
     edges: SlotKey,
@@ -214,6 +217,17 @@ struct Transition {
     group: ModeKey,
     smooth: ChoiceKey,
     straight: ChoiceKey,
+}
+
+impl Transition {
+    /// The keys of the mode and its two choices.
+    fn new() -> Result<Transition, PartFault> {
+        Ok(Transition {
+            group: ModeKey::new("transition")?,
+            smooth: ChoiceKey::new("transition-smooth")?,
+            straight: ChoiceKey::new("transition-straight")?,
+        })
+    }
 }
 
 /// Where a point along an edge opens: the middle of the edge.
@@ -320,6 +334,7 @@ impl Fillet {
         let by = By::new()?;
         let profile = Profile::new()?;
         let rho = FieldKey::new(RHO)?;
+        let legs = legs::Legs::new()?;
         let mut spec = kit::spec(SpecBase {
             id: tool_id(bench, FILLET)?,
             name: key!("cmd-fillet"),
@@ -334,11 +349,7 @@ impl Fillet {
         let radius_mode = Condition::Mode(ModeIs { group: by.group.clone(), choice: by.radius.clone() });
         let per_edge = SwitchKey::new(PER_EDGE)?;
         let points = SlotKey::new("points")?;
-        let transition = Transition {
-            group: ModeKey::new("transition")?,
-            smooth: ChoiceKey::new("transition-smooth")?,
-            straight: ChoiceKey::new("transition-straight")?,
-        };
+        let transition = Transition::new()?;
         // A RADIUS VARIES ALONG THE EDGES while the fillet goes by the radius and its edges take no radius of their
         // own: the corners and the points, their fields, their arrows, "Add a point" and the transition between them
         // stand only then, and only then does the rounding send their laws ([`Fillet::laws`])
@@ -355,6 +366,7 @@ impl Fillet {
         let per_vertex = vertex_radius_field(&at_vertex, &vertices, alone.clone());
         let sizes = SizeKeys { radius: &radius, chord: &chord, rho: &rho, edges: &edges, by: &by, profile: &profile };
         spec.fields = size_fields(&sizes);
+        legs.lay(&mut spec, &by, &edges);
         spec.fields.extend([per_vertex, point.share, point.radius]);
         let tangent = SwitchKey::new(TANGENT)?;
         let corners = SwitchKey::new(SETBACK_CORNERS)?;
@@ -390,6 +402,7 @@ impl Fillet {
         kit::keeping(&mut spec, &[&radius, &chord, &rho, &profile.weight, &setback]);
         Ok(Fillet {
             spec,
+            legs,
             rule,
             edges,
             vertices,
@@ -589,8 +602,9 @@ impl Recipe for Fillet {
         let chorded = kit::chosen(inputs, &self.by.group, &self.by.chord);
         let full = kit::chosen(inputs, &self.by.group, &self.by.full);
         let laws = self.laws(inputs, read, source)?;
+        let legs = self.legs.record(inputs, &self.by, read, source)?;
         Ok(FeatureKind::Fillet(FilletFeature {
-            legs: qymcad_doc::FilletLegs::Equal,
+            legs: legs.legs,
             counted_from: self.span.ends.record(self.end_keys(inputs.state()), inputs, read, source),
             partial: self.span.partial(inputs)?,
             edge_spans: self.span.edge_spans(inputs, read, span::SpanOn { edges: &self.edges, source })?,
@@ -598,11 +612,7 @@ impl Recipe for Fillet {
             source,
             edges: TopoRef { query: edges.query, expect: Cardinality::AtLeastOne },
             // a full round reads no radius: the kernel finds the one its faces hold
-            radius: if full {
-                qymcad_doc::Value::literal(FILLET_RADIUS)
-            } else {
-                kit::value(inputs, if chorded { &self.chord } else { &self.radius })?
-            },
+            radius: self.sized(inputs, legs.first)?,
             edge_radii: laws.edge_radii,
             along: laws.along,
             transition: transition_of(inputs, &self.transition),
@@ -642,6 +652,7 @@ impl Recipe for Fillet {
             FilletBy::FullRound => &self.by.full,
         };
         kit::set_mode(state, &self.by.group, by);
+        self.legs.read_back(&fillet.legs, fillet.source, &self.by, state);
         let profile = match fillet.section {
             FilletSection::Circular => &self.profile.circular,
             FilletSection::Conic { .. } => &self.profile.conic,
@@ -682,7 +693,7 @@ impl Recipe for Fillet {
     /// While "Add a point" stands pressed, a click on an edge puts a point there ([`point_click::point_at_click`]);
     /// any other click goes where its kind goes.
     fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer {
-        let answer = kit::fill_on_one_body(&self.spec, state, pick);
+        let answer = self.legs.turning.let_go(state, kit::fill_on_one_body(&self.spec, state, pick));
         if !self.points_armed(state) {
             return answer;
         }
@@ -711,9 +722,13 @@ impl Recipe for Fillet {
         Some(self)
     }
 
-    /// The arrow of the end an edge counts from clicked: the other end counted from ([`count_end`]).
+    /// The arrow of the end an edge counts from clicked: the other end counted from ([`count_end`]); the arrow of the
+    /// first leg of an edge clicked: the edge turned ([`legs`]).
     fn handle_clicked(&self, state: &ToolState, click: &qymcad_tool::HandleClick) -> Option<ToolState> {
-        self.span.ends.clicked(self.end_keys(state), state, click)
+        self.span
+            .ends
+            .clicked(self.end_keys(state), state, click)
+            .or_else(|| self.legs.turning.clicked(state, &self.edges, click))
     }
 }
 
