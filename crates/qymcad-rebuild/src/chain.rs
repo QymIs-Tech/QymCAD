@@ -96,6 +96,14 @@ fn combine_target(combine: Combine) -> Option<Target> {
     }
 }
 
+/// WHAT A BOOLEAN OF TWO BODIES IN `part` CONSUMES: each of its bodies made in that part. A body of another part taken in
+/// context - its tool - stays in its part: it is read where that part stands, never taken away from it. Only the boolean
+/// reads across parts so: a piece of another part made a part of its own (`Piece`) is taken away from the part it came
+/// from. [`qymcad_doc::ToolMet`] keeps where the tool was met, not whose it is: the parts of the makers say that.
+fn boolean_consumes(view: DocView<'_>, f: &BodyBooleanFeature, part: Id<ComponentRec>) -> Vec<BodyRef> {
+    [f.base, f.tool].into_iter().filter(|body| view.node(body.node).is_some_and(|maker| maker.part == part)).collect()
+}
+
 /// How the copies of a mirror or a pattern of a body stand.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum CopiesStand {
@@ -131,7 +139,7 @@ fn array_stand(keeps: qymcad_doc::ArrayKeeps) -> CopiesStand {
 /// What `kind` does with bodies: THE consumed rule. A modifier consumes the body it changes; a boolean of two bodies,
 /// a replacement and a stitch consume every input; a copy of faces, an offset surface, a patch and a thickened plate
 /// left alone read their source and leave it; a thickening welded into a body consumes that body.
-fn kind_bodies(view: DocView<'_>, kind: &FeatureKind) -> KindBodies {
+fn kind_bodies(view: DocView<'_>, kind: &FeatureKind, part: Id<ComponentRec>) -> KindBodies {
     let none = KindBodies {
         target: None,
         consumes: Vec::new(),
@@ -219,7 +227,7 @@ fn kind_bodies(view: DocView<'_>, kind: &FeatureKind) -> KindBodies {
         }
         FeatureKind::Stitch(f) => body(None, f.sheets.clone()),
         FeatureKind::Trim(TrimFeature { sheet, .. }) => body(None, vec![*sheet]),
-        FeatureKind::BodyBoolean(BodyBooleanFeature { base, tool, .. }) => body(None, vec![*base, *tool]),
+        FeatureKind::BodyBoolean(f) => body(None, boolean_consumes(view, f, part)),
         FeatureKind::MirrorPart(f) => KindBodies { other: Some(f.source), ..body(None, Vec::new()) },
         FeatureKind::Instance(f) => KindBodies { other: Some(f.source), ..body(None, Vec::new()) },
     }
@@ -319,7 +327,7 @@ impl Chain {
 
     /// The link of one node, updating the live bodies of the parts.
     fn link(&mut self, view: DocView<'_>, node: &Node, live: &mut BTreeMap<Id<ComponentRec>, Vec<BodyKey>>) -> Link {
-        let bodies = kind_bodies(view, &node.kind);
+        let bodies = kind_bodies(view, &node.kind, node.part);
         let part_body =
             live.get(&node.part).and_then(|l| l.iter().rev().find(|body| !self.sheets.contains(body)).copied());
         let target = match bodies.target {
@@ -330,9 +338,6 @@ impl Chain {
         };
         let other = bodies.other.and_then(|part| live.get(&part).and_then(|l| l.last().copied()));
         let mut consumes: Vec<BodyKey> = bodies.consumes.into_iter().map(BodyKey::from).collect();
-        // a body of another part a node reads (the tool of a boolean taken in context) stays in its part: it is read
-        // where that part stands, never taken away from it
-        consumes.retain(|body| view.node(body.node).is_some_and(|maker| maker.part == node.part));
         if bodies.target.is_some()
             && let Some(target) = target
         {

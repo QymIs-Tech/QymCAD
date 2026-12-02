@@ -133,3 +133,46 @@ fn make_part_has_no_button_on_the_bar_and_the_search_takes_it() {
     assert!(!matches!(in_more, MoreList::Lists(_)), "the More list of the bar shows {name:?}");
     assert!(searched.is_ok() && held == Some(tool), "the search of {name:?}: {searched:?}, in hand {held:?}");
 }
+
+/// A PIECE MADE A PART LEAVES THE PART IT CAME FROM: the block split in two, "Make part" taken by the search, the upper
+/// piece clicked and Enter - the new part stands with one body, the piece, made by a node that reads it from the
+/// part it came from; that part keeps the lower piece alone. Reported behaviour: the piece stood in both parts.
+#[test]
+fn a_piece_made_a_part_leaves_the_part_it_came_from() {
+    let mut driver = start("piece-leaves-its-part");
+    Fixture::OverlappingPiecesUpperPicked.build(&mut driver).expect("the block is split");
+    let Ok(qymcad_doc::AnyId::Component(old)) = driver.last_component() else { panic!("the part of the block") };
+    let tool = driver.tool("part", code!("piece-to-part")).expect("the piece tool");
+    driver.take(&tool).expect("the tool is taken by the search");
+    if name_field(&driver).is_none_or(|text| text.is_empty()) {
+        driver.click_aim(&Aim::Face(UPPER)).expect("the upper piece is clicked");
+    }
+    driver.enter().expect("Enter makes the part");
+    driver.settle().expect("the program settles");
+    let Ok(qymcad_doc::AnyId::Component(new)) = driver.last_component() else { panic!("the part made") };
+    let standing = |part| {
+        driver
+            .harness()
+            .read(|read| {
+                read.derived().bodies().values().filter(|body| body.owner == part && body.consumed_by.is_none()).count()
+            })
+            .unwrap_or(0)
+    };
+    let in_old = standing(old);
+    let in_new = standing(new);
+    let linked = driver
+        .harness()
+        .read(|read| {
+            read.doc().timeline().in_order().any(|node| {
+                node.part == new
+                    && matches!(&node.kind, qymcad_doc::FeatureKind::Piece(piece)
+                        if read.doc().node(piece.source.node).is_some_and(|maker| maker.part == old))
+            })
+        })
+        .unwrap_or(false);
+    driver.quit();
+    assert!(
+        new != old && in_old == 1 && in_new == 1 && linked,
+        "the old part stands with {in_old} bodies, the new with {in_new}, the piece read from the old part {linked}"
+    );
+}
