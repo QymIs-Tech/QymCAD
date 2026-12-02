@@ -120,21 +120,7 @@ fn a_click_on_a_face_of_the_view_cube_turns_the_view_to_it_and_home_turns_it_bac
     let seen = driver.view().expect("the 3D view");
     let opened = seen.camera;
     let size = qymcad_settings::ViewcubeSize::default();
-    // the cube stands in the corner of the part of the view no panel covers
-    let cube = qymcad_view::CubeLayout::of(seen.clear, opened.basis(), size);
-    let top = qymcad_view::viewcube_zones()
-        .iter()
-        .find(|zone| zone.view == qymcad_view::StandardView::Top)
-        .expect("the top face of the cube");
-    // the middle of the face as the cube lays it: the mean of its corners on the screen
-    let corners: Vec<qymcad_view::ScreenPoint> = top.polygon.iter().map(|p| cube.project(*p).screen).collect();
-    let middle = qymcad_view::ScreenPoint {
-        x: corners.iter().map(|c| c.x).sum::<f64>() / f64::from(qymcad_value::count32(corners.len())),
-        y: corners.iter().map(|c| c.y).sum::<f64>() / f64::from(qymcad_value::count32(corners.len())),
-    };
-    let middle = qymcad_ui::pos_of(middle);
-    // a click settles, and settling waits for the turn to arrive
-    driver.click(middle).expect("the top face clicked");
+    cube_face_clicked(&mut driver, qymcad_view::StandardView::Top);
     let seen = driver.view().expect("the 3D view");
     let turned = seen.camera;
     let down = turned.basis().forward.get().z;
@@ -149,4 +135,20 @@ fn a_click_on_a_face_of_the_view_cube_turns_the_view_to_it_and_home_turns_it_bac
     );
     let off = back.basis().forward.get() - opened.basis().forward.get();
     assert!(off.length() < STRAIGHT_DOWN, "home turned the view {off:?} off the view it opened at");
+}
+
+/// A FACE OF THE VIEW CUBE CLICKED through a real frame, at the middle of the face as the cube lays it, and the turn
+/// waited for: the view then looks from that side.
+pub(crate) fn cube_face_clicked(driver: &mut Driver, view: qymcad_view::StandardView) {
+    let seen = driver.view().expect("the 3D view");
+    let cube = qymcad_view::CubeLayout::of(seen.clear, seen.camera.basis(), qymcad_settings::ViewcubeSize::default());
+    let face = qymcad_view::viewcube_zones().iter().find(|zone| zone.view == view).expect("the face of the cube");
+    // the middle of the face as the cube lays it: the mean of its corners on the screen
+    let corners: Vec<qymcad_view::ScreenPoint> = face.polygon.iter().map(|p| cube.project(*p).screen).collect();
+    let middle = qymcad_view::ScreenPoint {
+        x: corners.iter().map(|c| c.x).sum::<f64>() / f64::from(qymcad_value::count32(corners.len())),
+        y: corners.iter().map(|c| c.y).sum::<f64>() / f64::from(qymcad_value::count32(corners.len())),
+    };
+    // a click settles, and settling waits for the turn to arrive
+    driver.click(qymcad_ui::pos_of(middle)).expect("the face of the cube clicked");
 }

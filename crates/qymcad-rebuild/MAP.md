@@ -1035,7 +1035,7 @@ The bodies a file of an earlier schema kept, and how the first rebuild of the op
 A sketch read as building input: where its plane stands in its part, the region each picked contour encloses as a
 
 - `pub(crate) struct Placed` - A frame placed, with the names carried onto others on the way.
-- `fn frame_on(plane: Plane) -> Frame3` - The frame a sketch is seated on a face by: the plane's own rule of a seat ([`Frame3::world_aligned`]), its origin the foot of the part's origin.
+- `fn frame_on(plane: Plane, rule: SeatRule) -> Frame3` - The frame a sketch is seated on a face by `rule` ([`Frame3::seated`]), its origin the foot of the part's origin.
 - `pub(crate) struct ForeignSeat` - A sketch on a face of another component, designed in context: the component the face lies in, the component the sketch stands in, and where the first stands in the frame of the second by the placements the pass reads (`None` when either cannot be placed).
 - `pub(crate) fn held_sources<'v>(view: DocView<'v>, seat: &ForeignSeat) -> Vec<&'v ExternalSource>` - THE PLACES OF OTHER PARTS THE SEAT `seat` IS LET READ: the sources of the external references held by its component or one of the assemblies above it.
 - `pub(crate) fn foreign_read(view: DocView<'_>, node: &Node) -> Option<BodyRef>` - THE BODY OF ANOTHER COMPONENT a node reads its place on: the body of the face a sketch stands on, the body of the edge the axis of a revolution or of a circular pattern lies along, the body of a face an extrusion, a sweep or a loft takes as a profile or an extrusion runs up to - the first such of another part.

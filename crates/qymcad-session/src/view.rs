@@ -81,6 +81,21 @@ impl<'s> SessionView<'s> {
         }
     }
 
+    /// WHETHER `sketch` STANDS AS IT WAS MADE: nothing drawn in it ([`SketchRec::drawn_nothing`]) and no step waiting
+    /// to be redone, in it or in the document set aside while it is open - a step waiting is the person's, and a sketch
+    /// made before it is no sketch opened by mistake. THE door for "the sketch leaving takes back".
+    #[must_use]
+    pub fn sketch_as_made(&self, sketch: Id<SketchRec>) -> bool {
+        let history = &self.session.host.history;
+        let outer_waits = match history.scope() {
+            Scope::Document => false,
+            Scope::Sketch(open) => !open.outer_redo.is_empty(),
+        };
+        !outer_waits
+            && history.names().redo.is_empty()
+            && history.head().doc.view().sketch(sketch).is_some_and(SketchRec::drawn_nothing)
+    }
+
     /// The selection.
     #[must_use]
     pub fn selection(&self) -> &'s Selection {

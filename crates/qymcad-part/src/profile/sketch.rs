@@ -261,8 +261,9 @@ fn corner_near(pick: &Pick, read: &ToolRead<'_>) -> Option<Point2> {
 }
 
 /// The frame a sketch a click seats stands in before its origin is shifted, in the frame of the part worked in, as the
-/// rebuild lays it (`sketch_frame`): on a face the foot of the part's origin on the face's plane, the part's axes kept;
-/// on a base plane its own frame; on a datum plane the datum's plane turned as the datum is. `None` on anything else,
+/// rebuild lays a new sketch (`sketch_frame`, [`qymcad_math::SeatRule::FromOutside`]): on a face the foot of the part's
+/// origin on the face's plane, the axes as the face is seen from outside; on a base plane its own frame; on a datum
+/// plane the datum's own axes. `None` on anything else,
 /// or a face or datum not placed.
 fn seated_frame(pick: &Pick, read: &ToolRead<'_>, local: &qymcad_math::Placement) -> Option<qymcad_math::Frame3> {
     use qymcad_math::Frame3;
@@ -273,12 +274,12 @@ fn seated_frame(pick: &Pick, read: &ToolRead<'_>, local: &qymcad_math::Placement
                 origin: local.point(place.origin),
                 normal: local.rotation.apply_unit(place.normal),
             };
-            Some(Frame3::world_aligned(seat, qymcad_math::Angle::ZERO))
+            Some(Frame3::seated(seat, qymcad_math::Angle::ZERO, qymcad_math::SeatRule::FromOutside))
         }
         qymcad_pick::Hit::Plane { plane: PlaneRef::Base(base), .. } => Some(base.frame()),
         qymcad_pick::Hit::Plane { plane: PlaneRef::Datum(plane), .. } => {
             let qymcad_ops::DatumAt::Plane(world) = read.facts.datum_at(AnyId::Plane(plane))? else { return None };
-            Some(world.moved(*local).seat_turned())
+            Some(world.moved(*local).seat_turned(qymcad_math::SeatRule::FromOutside))
         }
         qymcad_pick::Hit::Body { .. }
         | qymcad_pick::Hit::Edge { .. }

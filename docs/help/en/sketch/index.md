@@ -8,7 +8,8 @@ zoom it, but do not turn it in space.
 
 ## How to start and finish
 
-**Sketch** (the pencil, key **K**), then a click on a plane, a datum plane or a face of the part. **Finish** in the
+**Sketch** (the pencil, key **K**), then a click on a plane, a datum plane or a face of the part. On a face the
+sketch stands as the face is seen from outside: X to the right, Y up. **Finish** in the
 bar above leaves the sketch; a sketch you have just finished stays selected — the next part tool (**Extrude**,
 **Revolve**) takes it at once. The lines and points picked inside the sketch are let go. A new sketch left with
 nothing drawn in it is not kept: it does not stay in the tree as an empty sketch. **Esc** leaves such a sketch too.

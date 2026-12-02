@@ -100,6 +100,7 @@ fn sketch(start: &mut Start) -> Id<Node> {
             x_guide: edit.new_id(),
             y_guide: edit.new_id(),
             shift: FrameShift::Projected,
+            seat: qymcad_math::SeatRule::PositiveAxes,
         };
         let mut points = Store::default();
         let mut writer = StoreEdit::over(&mut points);

@@ -65,7 +65,7 @@ read.
 - `SessionView::slate`, `Slate` - whether the document is still a blank slate
 - `Session::read`, `SessionView` - a read of the open document
 - `SessionView::state`, `SessionView::head`, `SessionView::doc`, `SessionView::derived` - the revision shown, the committed head, the document shown, the derived data installed
-- `SessionView::context`, `SessionView::sketch_scope`, `SessionView::selection`, `SessionView::view` - the active context, the open sketch, the selection, the view state
+- `SessionView::context`, `SessionView::sketch_scope`, `SessionView::sketch_as_made`, `SessionView::selection`, `SessionView::view` - the active context, the open sketch, whether a sketch stands as it was made (taken back on leaving), the selection, the view state
 - `SessionView::board`, `SessionView::running`, `SessionView::names`, `SessionView::dialogs`, `SessionView::pending` - the notice board, the jobs running, the step names undo and redo reach, the questions waiting, the file waiting to land
 - `SessionView::run`, `SessionView::general`, `SessionView::home` - this run, the general settings the session works by, the home of the person's files
 - `SessionView::facts`, `Facts` - the facts of the derived data a check and a tool's hooks read (placements, faces, edges, clashes, the free place beside a component)

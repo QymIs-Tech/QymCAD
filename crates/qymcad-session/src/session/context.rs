@@ -37,7 +37,7 @@ impl Session {
                         SketchScoped::Folded { name }
                     }
                     Committed::Unchanged => match open {
-                        Some(sketch) if self.drawn_nothing(sketch) => self.withdrawn(sketch),
+                        Some(sketch) if self.read().sketch_as_made(sketch) => self.withdrawn(sketch),
                         _ => SketchScoped::LeftUnchanged,
                     },
                 };
@@ -45,11 +45,6 @@ impl Session {
                 left
             }
         }
-    }
-
-    /// Whether nothing was drawn in `sketch` as the head holds it ([`SketchRec::drawn_nothing`]).
-    fn drawn_nothing(&self, sketch: Id<SketchRec>) -> bool {
-        self.host.history.head().doc.view().sketch(sketch).is_some_and(SketchRec::drawn_nothing)
     }
 
     /// A NEW SKETCH LEFT WITH NOTHING DRAWN IS TAKEN BACK with the step that made it ([`Session::take_back_made`]):

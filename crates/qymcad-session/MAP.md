@@ -629,7 +629,6 @@ The context a session works in: the scope of the sketch open, the face sheet of 
 
 - `impl Session`
   - `pub fn sketch_scope(&mut self, change: SketchScopeChange) -> SketchScoped` - Enters or leaves the sketch scope.
-  - `fn drawn_nothing(&self, sketch: Id<SketchRec>) -> bool` - Whether nothing was drawn in `sketch` as the head holds it ([`SketchRec::drawn_nothing`]).
   - `fn withdrawn(&mut self, sketch: Id<SketchRec>) -> SketchScoped` - A NEW SKETCH LEFT WITH NOTHING DRAWN IS TAKEN BACK with the step that made it ([`Session::take_back_made`]): no sketch was asked for.
   - `pub(crate) fn face_sheet(&mut self, sketch: Id<SketchRec>)` - A sketch opened is worked on its own sheet, flat, as the released program drew it: the 3D view is put aside and comes back when the sketch is left ([`crate::loan`]).
   - `pub fn navigate(&mut self, change: ContextChange) -> Navigated` - Moves the active context, the 3D view seated in the frame of the level it comes to.
@@ -761,6 +760,7 @@ What the window, the tools and the harness read of the session: the document sho
   - `pub fn drawing_curves(&self, sketch: Id<SketchRec>) -> Vec<qymcad_curve2::Curve>` - The curves a drawing of `sketch` writes, of the head: the outline of each of its contours in turn (`crate::export::drawing_curves`); empty when an export of it has nothing to write.
   - `pub fn context(&self) -> &'s ContextPath` - The active context.
   - `pub fn sketch_scope(&self) -> Option<Id<SketchRec>>` - The sketch whose scope is open, if any: undo walks its steps only, its sheet is the one worked on, and the tree, the path bar and the tools of the Sketch read it here instead of keeping a copy of their own.
+  - `pub fn sketch_as_made(&self, sketch: Id<SketchRec>) -> bool` - WHETHER `sketch` STANDS AS IT WAS MADE: nothing drawn in it ([`SketchRec::drawn_nothing`]) and no step waiting to be redone, in it or in the document set aside while it is open - a step waiting is the person's, and a sketch made before it is no sketch opened by mistake.
   - `pub fn selection(&self) -> &'s Selection` - The selection.
   - `pub fn hand_shown(&self) -> &'s [qymcad_scene::HandShown]` - The items the person showed or hid by their ticks, the last tick of each.
   - `pub fn view(&self) -> &'s ViewState` - The view of the document.

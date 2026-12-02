@@ -192,6 +192,7 @@ fn dimension_sketch(edit: &mut Edit<'_>, part: Id<ComponentRec>, rows: &mut Rows
         x_guide: frame_points[2].id,
         y_guide: frame_points[3].id,
         shift: FrameShift::Projected,
+        seat: qymcad_math::SeatRule::PositiveAxes,
     };
     let record = SketchRec {
         id: sketch,

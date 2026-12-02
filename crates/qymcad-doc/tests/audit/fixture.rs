@@ -153,6 +153,7 @@ pub(super) fn sketch(edit: &mut Edit<'_>, part: Id<ComponentRec>, plane: SketchP
         x_guide: x_guide.id,
         y_guide: y_guide.id,
         shift: FrameShift::Projected,
+        seat: qymcad_math::SeatRule::PositiveAxes,
     };
     let record = SketchRec {
         id: ids.sketch,

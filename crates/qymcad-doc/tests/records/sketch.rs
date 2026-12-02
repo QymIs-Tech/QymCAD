@@ -10,6 +10,7 @@ pub(super) fn sketch_cases() -> Vec<Case> {
         x_guide: m.r(),
         y_guide: m.r(),
         shift: FrameShift::Projected,
+        seat: qymcad_math::SeatRule::PositiveAxes,
     };
     let sketch = |m: &mut Make, plane: SketchPlane| SketchRec {
         id: m.own(),

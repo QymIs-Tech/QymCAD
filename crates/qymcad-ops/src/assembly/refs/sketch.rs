@@ -6,7 +6,7 @@ use qymcad_doc::{
     AnyId, Edit, FeatureKind, FrameShift, Id, NameKind, Node, NodePlace, PlaneDef, PlaneRec, ProjectionFollow,
     ProjectionRec, Record, Refusal, SketchRec, StoreEdit, Value, node_holding,
 };
-use qymcad_math::{Angle, Frame3, Plane};
+use qymcad_math::{Angle, Frame3, Plane, SeatRule};
 
 use super::{Reader, datum_node};
 use crate::naming::auto_name;
@@ -50,8 +50,10 @@ pub(super) fn freeze_sketch(
     let frame = frozen.frame;
     let normal = frame.normal();
     let plane = Plane { origin: frame.origin, normal };
-    let turn = Frame3::world_aligned(plane, Angle::ZERO).x.get().turn_about(frame.x.get(), normal);
-    let seat = Frame3::world_aligned(plane, turn);
+    // the copy is pasted as a new sketch is made, seated from outside: the datum is turned for that rule
+    let rule = SeatRule::FromOutside;
+    let turn = Frame3::seated(plane, Angle::ZERO, rule).x.get().turn_about(frame.x.get(), normal);
+    let seat = Frame3::seated(plane, turn, rule);
     let name = auto_name(edit.view().as_view(), NameKind::Plane);
     let record = PlaneRec {
         id: edit.new_id(),

@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use qymcad_math::{Frame3, Point2, Point3, Unit3};
+use qymcad_math::{Frame3, Point2, Point3, SeatRule, Unit3};
 
 use crate::records::BodyRef;
 use crate::records::{PlaneRec, SourceRec, TopoRef};
@@ -377,6 +377,10 @@ pub struct SketchFrame {
     pub y_guide: Id<SketchPointRec>,
     /// Where the origin lies within the plane.
     pub shift: FrameShift,
+    /// The rule the sketch is seated on a face or a datum plane by; a file that holds none reads
+    /// [`SeatRule::PositiveAxes`].
+    #[serde(default)]
+    pub seat: SeatRule,
 }
 
 impl SketchFrame {

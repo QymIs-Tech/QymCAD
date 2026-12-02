@@ -42,6 +42,7 @@ fn sketch_of(case: &Case) -> OneArc {
         x_guide: point(Point2 { x: 1.0, y: 0.0 }),
         y_guide: point(Point2 { x: 0.0, y: 1.0 }),
         shift: FrameShift::Projected,
+        seat: qymcad_math::SeatRule::PositiveAxes,
     };
     let mut entities = Store::default();
     let kind = EntityKind::Arc(arc);

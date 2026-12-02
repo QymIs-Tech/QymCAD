@@ -132,6 +132,20 @@ struct AxisPair {
     sign: f64,
 }
 
+/// THE RULE A SKETCH IS SEATED ON A FACE OR A DATUM PLANE BY: which way its X and Y lie in the plane. Held by the
+/// sketch, so a sketch keeps the axes it was drawn in whatever rule a newer sketch takes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SeatRule {
+    /// On a face along a world axis, the two other positive world axes ([`Frame3::world_aligned`]): the rule of a file
+    /// that holds none, so its 2D coordinates stand as they were drawn.
+    #[default]
+    PositiveAxes,
+    /// As the face is seen from outside ([`Frame3::from_normal`]): X = Z x normal, level and to the right on an upright
+    /// face; world X on a level face, Y towards +Y on a face looking up and towards -Y on one looking down. Looking at
+    /// any face of a box, the sketch on it stands upright, X to the right.
+    FromOutside,
+}
+
 impl Frame3 {
     /// The world frame.
     pub const WORLD: Frame3 = Frame3 { origin: Point3::ORIGIN, x: Unit3::X, y: Unit3::Y };
@@ -139,8 +153,8 @@ impl Frame3 {
     /// The frame of a plane by the default rule, then turned by `turn` about the normal.
     ///
     /// The default rule: when the normal is within [`tol::FRAME_NEAR_Z`] of world Z (either way), X is world X;
-    /// otherwise X = Z x normal, which lies in the plane. Y = normal x X. This is the rule the old program stored
-    /// sketches and datum planes with, kept exactly so their 2D coordinates do not move.
+    /// otherwise X = Z x normal, which lies in the plane. Y = normal x X. Datum planes are laid by it, and a sketch
+    /// seated [`SeatRule::FromOutside`] takes its axes.
     #[must_use]
     pub fn from_normal(plane: Plane, turn: Angle) -> Frame3 {
         let n = plane.normal;
@@ -154,15 +168,14 @@ impl Frame3 {
         Frame3::of_rotation(plane.origin, turned)
     }
 
-    /// THE FRAME A SKETCH IS SEATED ON a face or a datum plane by, then turned by `turn` about the normal: its origin
-    /// the foot of the world origin on the plane, so a plane along the world axes keeps the world's 2D coordinates;
-    /// for a normal within [`tol::FRAME_NEAR_Z`] of a world axis either way, the two other positive world axes, the
-    /// one of them first that makes X x Y the normal; otherwise X = Z x normal, as [`Frame3::from_normal`]. This is
-    /// the rule the released program seated sketches by: every face of a box has its 2D origin in the same corner and
-    /// its curves grow towards the positive world axes. Seated by [`Frame3::from_normal`] instead, a sketch on a face
-    /// looking along -X, +Y or -Z lay turned or mirrored in the plane (measured on a sample: the triangle of a sweep,
-    /// drawn on a face looking along -X at the start of an arc, lay off the arc, was carried onto it and swept into
-    /// 11.19 mm^3; seated by this rule it stands at the start of the arc and sweeps 20.77 mm^3 from where it is drawn).
+    /// THE FRAME OF THE RULE [`SeatRule::PositiveAxes`], turned by `turn` about the normal; a seat is taken through
+    /// [`Frame3::seated`]. Its origin the foot of the world origin on the plane; for a normal within
+    /// [`tol::FRAME_NEAR_Z`] of a world axis either way, the two other positive world axes, the one of them first that
+    /// makes X x Y the normal; otherwise X = Z x normal, as [`Frame3::from_normal`]. Every face of a box has its 2D
+    /// origin in the same corner and its curves grow towards the positive world axes; a sketch held to this rule and
+    /// read by another lies turned or mirrored in its plane (measured on a sample: the triangle of a sweep, drawn on a
+    /// face looking along -X at the start of an arc, read by [`Frame3::from_normal`] lay off the arc and swept into
+    /// 11.19 mm^3; read by its own rule it stands at the start of the arc and sweeps 20.77 mm^3).
     #[must_use]
     pub fn world_aligned(plane: Plane, turn: Angle) -> Frame3 {
         let n = plane.normal;
@@ -185,6 +198,20 @@ impl Frame3 {
         let base = Rotation3::from_axes(FrameAxes { normal: n, x_hint }).unwrap_or(Rotation3::IDENTITY);
         let turned = Rotation3::about(n, turn).after(base);
         Frame3::of_rotation(plane.project(Point3::ORIGIN), turned)
+    }
+
+    /// THE FRAME A SKETCH IS SEATED ON `plane` BY, by `rule`, turned by `turn` about the normal: its origin the foot of
+    /// the world origin on the plane, so a plane along the world axes keeps the world's 2D coordinates. THE door of a
+    /// seat: the rebuild that places a sketch, the tool that shows where its origin goes, and the copy of a sketch onto
+    /// a datum plane read it.
+    #[must_use]
+    pub fn seated(plane: Plane, turn: Angle, rule: SeatRule) -> Frame3 {
+        match rule {
+            SeatRule::PositiveAxes => Frame3::world_aligned(plane, turn),
+            SeatRule::FromOutside => {
+                Frame3 { origin: plane.project(Point3::ORIGIN), ..Frame3::from_normal(plane, turn) }
+            }
+        }
     }
 
     /// The turn about its normal from the X axis [`Frame3::from_normal`] gives a plane of that normal to this frame's
@@ -251,12 +278,12 @@ impl Frame3 {
         Placement { rotation, shift: self.origin.to_vec() }
     }
 
-    /// THE SEAT ON THIS FRAME'S PLANE: the plane's own rule of a seat ([`Frame3::world_aligned`]) turned as this frame
-    /// is turned from the default, its origin kept. THE door for a sketch laid on a datum plane, by the rebuild that
-    /// places it and the tool that shows where its origin goes alike.
+    /// THE SEAT ON THIS FRAME'S PLANE by `rule` ([`Frame3::seated`]), turned as this frame is turned from the default.
+    /// THE door for a sketch laid on a datum plane, by the rebuild that places it and the tool that shows where its
+    /// origin goes alike; seated [`SeatRule::FromOutside`], the sketch's axes are the datum's own.
     #[must_use]
-    pub fn seat_turned(self) -> Frame3 {
-        Frame3::world_aligned(self.plane(), self.turn_from_default())
+    pub fn seat_turned(self, rule: SeatRule) -> Frame3 {
+        Frame3::seated(self.plane(), self.turn_from_default(), rule)
     }
 
     /// The frame moved by a placement.

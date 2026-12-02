@@ -93,6 +93,7 @@ impl Drafting {
             x_guide: self.point(Point2 { x: 1.0, y: 0.0 }),
             y_guide: self.point(Point2 { x: 0.0, y: 1.0 }),
             shift: FrameShift::Projected,
+            seat: qymcad_math::SeatRule::PositiveAxes,
         };
         let mut held = Store::default();
         for contour in contours {

@@ -42,7 +42,7 @@ impl Walk for SketchRec {
                 topo(w, face);
             }
         }
-        let SketchFrame { anchor, origin, x_guide, y_guide, shift: _ } = frame;
+        let SketchFrame { anchor, origin, x_guide, y_guide, shift: _, seat: _ } = frame;
         walk_part(w, anchor);
         walk_part(w, origin);
         walk_part(w, x_guide);

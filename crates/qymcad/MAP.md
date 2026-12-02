@@ -1444,7 +1444,7 @@ THE KEYS OF A FRAME, as the settings name them: a key the toolkit reports presse
   - `fn key_of(&self, tool: &qymcad_tool::ToolId, press: &qymcad_tool::PressKey) -> Option<String>`
 - `fn applies_by_enter(program: &Program) -> bool` - Whether the bar of the tool in hand stands with Apply now: a command of the Part, a pattern of the sketch, a tool of the sketch while its box stands.
 - `pub(crate) fn leave(world: &World) -> Ask` - Leave what is open: the sketch first, then the component stepped into.
-- `fn nothing_in_the_sketch(world: &World) -> bool` - Whether a sketch is open with nothing drawn in it ([`qymcad_doc::SketchRec::drawn_nothing`]) and nothing picked.
+- `fn nothing_in_the_sketch(world: &World) -> bool` - Whether a sketch is open as it was made ([`qymcad_session::SessionView::sketch_as_made`]) and nothing is picked: the sketch the session takes back on leaving.
 - `pub(crate) fn workbench_mode(program: &Program, key: &qymcad_tool::SwitchKey) -> Option<crate::ask::SwitchAsk>` - The mode of the workbench a switch of the tool in hand sets as well: a switch of the tool sharing its key with a switch the workbench holds on the bar with nothing in hand ([`qymcad_tool::SwitchShown::RestBar`]), at the state the tool holds it, as the released "Constr." of a drawing tool and of the bar at rest were one flag.
 
 ## `qymcad::program`

@@ -13,6 +13,7 @@ use qymcad_tool::{Aim, code};
 use crate::start;
 
 mod origins;
+mod seat_axes;
 mod sketch_context;
 
 /// The middle of the top of the first block of the fixtures (40 x 30 x 10 at the origin).

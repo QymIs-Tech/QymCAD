@@ -6,7 +6,7 @@ use qymcad_doc::{
     AnyId, Edit, ExternalSource, FeatureKind, FrameShift, Id, NameKind, NameMove, Node, NodePlace, NodeState, PlaneRec,
     Record, Refusal, SketchFrame, SketchPlane, SketchPointRec, SketchRec, Store, StoreEdit, TopoMap,
 };
-use qymcad_math::{Point2, tol};
+use qymcad_math::{Point2, SeatRule, tol};
 
 use super::work::Work;
 use crate::naming::auto_name;
@@ -44,6 +44,7 @@ pub(super) fn create(edit: &mut Edit<'_>, op: &NewSketch) -> Result<Applied, Ref
         x_guide: edit.new_id(),
         y_guide: edit.new_id(),
         shift: shift_of(op.origin),
+        seat: SeatRule::FromOutside,
     };
     let mut points: Store<SketchPointRec> = Store::default();
     {
@@ -134,6 +135,7 @@ pub(super) fn replace_seat(edit: &mut Edit<'_>, op: &ReplaceSeat) -> Result<Appl
     {
         let mut sketches = edit.sketches();
         let sketch = sketches.get_mut(op.sketch).ok_or_else(|| Refusal::gone(AnyId::Sketch(op.sketch)))?;
+        // the sketch keeps its rule: a sketch put back on the face it lost stands as it was drawn
         sketch.plane = plane_of(&op.seat);
     }
     let mut made = Vec::new();

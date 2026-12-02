@@ -146,10 +146,12 @@ Planes, axis lines and frames: where a sketch lies in space and how its 2D coord
   - `pub fn span_of(self, points: impl IntoIterator<Item = Point3>) -> Option<AxisSpan>` - THE STRETCH OF THE LINE `points` FALL ON: from the lowest place along its direction any of them falls on to the highest - where a round face begins and ends along its axis.
   - `pub fn moved(self, by: Placement) -> AxisLine` - The line moved by a placement: its point placed, its direction turned (an axis read in the frame of a body seen in the world).
 - `struct AxisPair` - Two positive world axes in the plane of a normal along the third, in the order whose cross product is that axis, and the sign of the normal along it: positive keeps the order, negative swaps it.
+- `pub enum SeatRule` - THE RULE A SKETCH IS SEATED ON A FACE OR A DATUM PLANE BY: which way its X and Y lie in the plane.
 - `impl Frame3`
   - `pub const WORLD: Frame3` - The world frame.
   - `pub fn from_normal(plane: Plane, turn: Angle) -> Frame3` - The frame of a plane by the default rule, then turned by `turn` about the normal.
-  - `pub fn world_aligned(plane: Plane, turn: Angle) -> Frame3` - THE FRAME A SKETCH IS SEATED ON a face or a datum plane by, then turned by `turn` about the normal: its origin the foot of the world origin on the plane, so a plane along the world axes keeps the world's 2D coordinates; for a normal within [`tol::FRAME_NEAR_Z`] of a world axis either way, the two other positive world axes, the one of them first that makes X x Y the normal; otherwise X = Z x normal, as [`Frame3::from_normal`].
+  - `pub fn world_aligned(plane: Plane, turn: Angle) -> Frame3` - THE FRAME OF THE RULE [`SeatRule::PositiveAxes`], turned by `turn` about the normal; a seat is taken through [`Frame3::seated`].
+  - `pub fn seated(plane: Plane, turn: Angle, rule: SeatRule) -> Frame3` - THE FRAME A SKETCH IS SEATED ON `plane` BY, by `rule`, turned by `turn` about the normal: its origin the foot of the world origin on the plane, so a plane along the world axes keeps the world's 2D coordinates.
   - `pub fn turn_from_default(self) -> Angle` - The turn about its normal from the X axis [`Frame3::from_normal`] gives a plane of that normal to this frame's X axis: what a frame laid by that rule was turned by.
   - `pub fn from_axes(origin: Point3, axes: FrameAxes) -> Option<Frame3>` - The frame with the given normal and an X axis taken from a hint.
   - `fn of_rotation(origin: Point3, rotation: Rotation3) -> Frame3`
@@ -159,7 +161,7 @@ Planes, axis lines and frames: where a sketch lies in space and how its 2D coord
   - `pub fn project(self, p: Point3) -> Point2` - A point in space as 2D coordinates of the frame's plane (its depth is dropped; see [`Frame3::depth`]).
   - `pub fn depth(self, p: Point3) -> f64` - The signed distance of a point from the frame's plane.
   - `pub fn placement(self) -> Placement` - The placement that takes world coordinates into this frame (world origin to the frame's origin, world axes to the frame's axes).
-  - `pub fn seat_turned(self) -> Frame3` - THE SEAT ON THIS FRAME'S PLANE: the plane's own rule of a seat ([`Frame3::world_aligned`]) turned as this frame is turned from the default, its origin kept.
+  - `pub fn seat_turned(self, rule: SeatRule) -> Frame3` - THE SEAT ON THIS FRAME'S PLANE by `rule` ([`Frame3::seated`]), turned as this frame is turned from the default.
   - `pub fn moved(self, by: Placement) -> Frame3` - The frame moved by a placement.
 - `impl From<Frame3> for Vec3`
   - `fn from(frame: Frame3) -> Vec3` - The frame's normal as a displacement of length one.

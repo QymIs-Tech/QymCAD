@@ -117,7 +117,10 @@ fn frame(cx: &mut Ctx<'_>, sketch: &Sketch) -> Result<FramePoints, UpgradeRefusa
         Some(at) => FrameShift::Shifted(Point2 { x: at.x, y: at.y }),
         None => FrameShift::Projected,
     };
-    Ok(FramePoints { frame: SketchFrame { anchor, origin, x_guide, y_guide, shift }, added })
+    Ok(FramePoints {
+        frame: SketchFrame { anchor, origin, x_guide, y_guide, shift, seat: qymcad_math::SeatRule::PositiveAxes },
+        added,
+    })
 }
 
 /// Where a sketch lies; a face of a body that is gone leaves it on XY, counted.

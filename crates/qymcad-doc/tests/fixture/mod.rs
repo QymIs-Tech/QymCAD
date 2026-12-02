@@ -269,6 +269,7 @@ pub(crate) fn sketch(edit: &mut Edit<'_>) -> Id<SketchRec> {
         x_guide: edit.new_id(),
         y_guide: edit.new_id(),
         shift: FrameShift::Projected,
+        seat: qymcad_math::SeatRule::PositiveAxes,
     };
     let mut points = Store::default();
     let mut writer = StoreEdit::over(&mut points);

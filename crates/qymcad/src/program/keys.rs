@@ -396,13 +396,11 @@ pub(crate) fn leave(world: &World) -> Ask {
     if world.sketch().is_some() { Ask::Sketch(SketchScopeChange::Leave) } else { Ask::Navigate(ContextChange::Leave) }
 }
 
-/// Whether a sketch is open with nothing drawn in it ([`qymcad_doc::SketchRec::drawn_nothing`]) and nothing picked.
+/// Whether a sketch is open as it was made ([`qymcad_session::SessionView::sketch_as_made`]) and nothing is picked: the
+/// sketch the session takes back on leaving.
 fn nothing_in_the_sketch(world: &World) -> bool {
     let read = world.session.read();
-    read.selection().is_empty()
-        && world
-            .sketch()
-            .is_some_and(|sketch| read.doc().sketch(sketch).is_some_and(qymcad_doc::SketchRec::drawn_nothing))
+    read.selection().is_empty() && world.sketch().is_some_and(|sketch| read.sketch_as_made(sketch))
 }
 
 /// The mode of the workbench a switch of the tool in hand sets as well: a switch of the tool sharing its key with a

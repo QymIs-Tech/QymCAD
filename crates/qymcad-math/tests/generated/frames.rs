@@ -2,7 +2,7 @@
 //! normal, right-handed, and a point of its plane lifts and projects back.
 
 use proptest::prelude::{prop_assert, proptest};
-use qymcad_math::{Angle, Frame3, Plane, Point2, Point3, Unit3};
+use qymcad_math::{Angle, Frame3, Plane, Point2, Point3, SeatRule, Unit3};
 
 use crate::strategies::{config, coordinate, direction, placement, point};
 
@@ -89,4 +89,41 @@ fn a_plane_along_a_world_axis_is_seated_on_the_positive_world_axes_either_way_it
         assert!((frame.x.get() - row.x.get()).length() < 1e-12, "{:?}: x {:?}", row.normal, frame.x);
         assert!((frame.y.get() - row.y.get()).length() < 1e-12, "{:?}: y {:?}", row.normal, frame.y);
     }
+}
+
+/// A FACE OF A BOX IS SEATED AS IT IS SEEN FROM OUTSIDE, by both rules over the six faces: seated
+/// [`SeatRule::FromOutside`], an upright face has X level and to the right looking at it and Y up (+Z), the top X along
+/// +X and Y along +Y, the bottom X along +X and Y along -Y; seated [`SeatRule::PositiveAxes`], the released rule, as
+/// [`Frame3::world_aligned`] lays it. Either way the origin is the foot of the world origin on the plane. Reported
+/// behaviour: a sketch on the back, the left or the bottom of a box lay turned by 90 deg.
+#[test]
+fn a_face_of_a_box_seated_from_outside_stands_upright_with_x_to_the_right() {
+    let minus = |u: Unit3| u.reversed();
+    let rows = [
+        Seat { normal: Unit3::X, x: Unit3::Y, y: Unit3::Z },
+        Seat { normal: minus(Unit3::X), x: minus(Unit3::Y), y: Unit3::Z },
+        Seat { normal: Unit3::Y, x: minus(Unit3::X), y: Unit3::Z },
+        Seat { normal: minus(Unit3::Y), x: Unit3::X, y: Unit3::Z },
+        Seat { normal: Unit3::Z, x: Unit3::X, y: Unit3::Y },
+        Seat { normal: minus(Unit3::Z), x: Unit3::X, y: minus(Unit3::Y) },
+    ];
+    let origin = Point3 { x: 3.0, y: -4.0, z: 5.0 };
+    let mut faults = Vec::new();
+    for row in rows {
+        let plane = Plane { origin, normal: row.normal };
+        let outside = Frame3::seated(plane, Angle::ZERO, SeatRule::FromOutside);
+        if (outside.x.get() - row.x.get()).length() > ROUNDING || (outside.y.get() - row.y.get()).length() > ROUNDING {
+            faults.push(format!("{:?} from outside: x {:?}, y {:?}", row.normal, outside.x, outside.y));
+        }
+        let released = Frame3::seated(plane, Angle::ZERO, SeatRule::PositiveAxes);
+        if released != Frame3::world_aligned(plane, Angle::ZERO) {
+            faults.push(format!("{:?} by the released rule: {released:?}", row.normal));
+        }
+        for frame in [outside, released] {
+            if frame.origin.distance(plane.project(Point3::ORIGIN)) > ROUNDING {
+                faults.push(format!("{:?}: the origin at {:?}", row.normal, frame.origin));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
 }

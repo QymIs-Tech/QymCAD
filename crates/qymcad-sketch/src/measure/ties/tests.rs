@@ -70,6 +70,7 @@ fn laid() -> Laid {
         x_guide: point(p(1.0, 0.0)),
         y_guide: point(p(0.0, 1.0)),
         shift: FrameShift::Projected,
+        seat: qymcad_math::SeatRule::PositiveAxes,
     };
     let alone = [point(p(-50.0, -50.0)), point(p(-40.0, -55.0))];
     let mut drawn: Vec<Drawn> = Vec::new();

@@ -17,7 +17,7 @@ use qymcad_doc::{
     RevolveAxis, SketchPlane, SketchRec, TopoRef,
 };
 use qymcad_kernel_port::{EntityKey, NameId, ProfileFrom, SideSource};
-use qymcad_math::{Angle, Frame3, Placement, Plane, tol};
+use qymcad_math::{Angle, Frame3, Placement, Plane, SeatRule, tol};
 use qymcad_phrase::key;
 
 use crate::ctx::{Ctx, carried, gone, what};
@@ -31,10 +31,9 @@ pub(crate) struct Placed {
     pub(crate) found: Vec<Found>,
 }
 
-/// The frame a sketch is seated on a face by: the plane's own rule of a seat ([`Frame3::world_aligned`]), its origin
-/// the foot of the part's origin.
-fn frame_on(plane: Plane) -> Frame3 {
-    Frame3::world_aligned(plane, Angle::ZERO)
+/// The frame a sketch is seated on a face by `rule` ([`Frame3::seated`]), its origin the foot of the part's origin.
+fn frame_on(plane: Plane, rule: SeatRule) -> Frame3 {
+    Frame3::seated(plane, Angle::ZERO, rule)
 }
 
 /// A sketch on a face of another component, designed in context: the component the face lies in, the component the
@@ -299,17 +298,18 @@ pub(crate) fn sketch_frame(ctx: &Ctx<'_>, sketch: &SketchRec, seat: Option<&Fore
         SketchPlane::World(base) => base.frame(),
         // seated by the rule of a seat, turned as the datum is turned: the datum's own frame is laid by the default
         // rule from its origin, a sketch on it by the seat's from the foot of the part's origin
-        SketchPlane::Datum(plane) => ctx.plane(*plane)?.seat_turned(),
+        SketchPlane::Datum(plane) => ctx.plane(*plane)?.seat_turned(sketch.frame.seat),
         SketchPlane::Face { body: body_ref, face } => {
             let body = BodyKey::from(*body_ref);
             let one = ctx.resolve_one(face, body, what(key!("rebuild-what-sketch-face")))?;
             found.extend(carried(&one.resolved));
             let plane = ctx.face_plane(body, one.name)?;
             match seat {
-                None => frame_on(plane),
-                Some(seat) => {
-                    frame_on(carried_plane(ctx, sketch, seat, &ForeignFace { body: *body_ref, face, plane })?)
-                }
+                None => frame_on(plane, sketch.frame.seat),
+                Some(seat) => frame_on(
+                    carried_plane(ctx, sketch, seat, &ForeignFace { body: *body_ref, face, plane })?,
+                    sketch.frame.seat,
+                ),
             }
         }
     };
@@ -472,7 +472,8 @@ pub(crate) fn profile_with_faces(
         let frame = match &profile {
             Some(held) if held.plane.plane().holds(plane, tol::SKETCH_WELD) => held.plane,
             Some(_) => return Err(RebuildRefusal::FaceOffProfile.of_node(id)),
-            None => frame_on(plane),
+            // the plane of faces taken with no sketch: any frame of it serves, the rule of a file that holds none
+            None => frame_on(plane, SeatRule::PositiveAxes),
         };
         let laid = crate::project::laid_edges(ctx, &edges, frame, carry)?;
         let curves: Vec<TaggedCurve<usize>> =

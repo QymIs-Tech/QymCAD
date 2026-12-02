@@ -138,6 +138,7 @@ fn build_sketch(edit: &mut Edit<'_>, part: Id<ComponentRec>) -> Result<Vec<Repre
             x_guide: points[2].id,
             y_guide: points[3].id,
             shift: FrameShift::Projected,
+            seat: qymcad_math::SeatRule::PositiveAxes,
         },
         source: None,
         points: Store::default(),
