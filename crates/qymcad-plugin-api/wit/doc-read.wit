@@ -276,6 +276,8 @@ interface doc-read {
         meta: meta-change,
         units: units,
         root: component-id,
+        /// Every part has a bar of its own: `at-end` when no part is rolled back, `at-start` when every part rolled
+        /// back stands at its start, else the bar of a part rolled back to after a node.
         bar: rollback-bar,
     }
 

@@ -1,19 +1,20 @@
-//! WHAT THE MENU OF AN OPERATION'S ROW ASKS OF THE DOCUMENT, as the released menu did it: the rollback bar right below
-//! the operation, right above it (the bar dragged and let go there) or back at the end, the operation switched off or on, the operation moved one row up or down among
-//! the operations of its part.
+//! WHAT THE MENU OF AN OPERATION'S ROW ASKS OF THE DOCUMENT, as the released menu did it: the rollback bar of its part
+//! right below the operation, right above it (the bar dragged and let go there) or back at the end, the operation
+//! switched off or on, the operation moved one row up or down among the operations of its part.
 
-use qymcad_doc::{DocView, FeatureKind, Id, Node, NodePlace, NodeState, RollbackBar, held_by};
+use qymcad_doc::{BarAt, DocView, FeatureKind, Id, Node, NodePlace, NodeState, held_by};
 use qymcad_ops::{NodeStateChange, OpRequest, Reorder, TimelineOp};
 
 /// An entry of the menu of an operation's row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NodeMenu {
-    /// The rollback bar right below the operation: it and every operation above it are built.
+    /// The rollback bar of its part right below the operation: it and every operation of the part above it are built.
     RollbackHere,
-    /// The rollback bar right above the operation: every node before it in the order of building is built, it and the
-    /// nodes after it are not. Where the bar dragged in the tree is let go above an operation's row.
+    /// The rollback bar of its part right above the operation: every node of the part before it in the order of
+    /// building is built, it and the nodes of the part after it are not. Where the bar dragged in the tree is let go
+    /// above an operation's row.
     BarAbove,
-    /// The rollback bar back below every operation.
+    /// The rollback bar of its part back below every operation of the part.
     ClearRollback,
     /// The operation switched off.
     SwitchOff,
@@ -34,12 +35,13 @@ pub fn node_menu_request(view: &DocView<'_>, node: Id<Node>, entry: NodeMenu) ->
     let timeline = view.timeline();
     let part = timeline.node(node)?.part;
     let op = match entry {
-        NodeMenu::RollbackHere => TimelineOp::SetBar(RollbackBar::After(node)),
+        NodeMenu::RollbackHere => TimelineOp::SetBar(BarAt::After(node)),
         NodeMenu::BarAbove => {
-            let before = timeline.in_order().take_while(|n| n.id != node).last();
-            TimelineOp::SetBar(before.map_or(RollbackBar::AtStart, |n| RollbackBar::After(n.id)))
+            // the bar of the part: right below the node of the part before this one, or at the start of the part
+            let before = timeline.in_order().take_while(|n| n.id != node).filter(|n| n.part == part).last();
+            TimelineOp::SetBar(before.map_or(BarAt::StartOf(part), |n| BarAt::After(n.id)))
         }
-        NodeMenu::ClearRollback => TimelineOp::SetBar(RollbackBar::AtEnd),
+        NodeMenu::ClearRollback => TimelineOp::SetBar(BarAt::EndOf(part)),
         NodeMenu::SwitchOff => TimelineOp::SetState(NodeStateChange { node, state: NodeState::Suppressed }),
         NodeMenu::SwitchOn => TimelineOp::SetState(NodeStateChange { node, state: NodeState::Active }),
         NodeMenu::MoveUp | NodeMenu::MoveDown => {

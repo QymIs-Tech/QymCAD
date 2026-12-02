@@ -325,10 +325,11 @@ The bodies of the timeline as the document states them, before anything is built
 - `fn array_stand(keeps: qymcad_doc::ArrayKeeps) -> CopiesStand` - How the copies of a pattern stand, as its record keeps them.
 - `fn kind_bodies(view: DocView<'_>, kind: &FeatureKind, part: Id<ComponentRec>) -> KindBodies` - What `kind` does with bodies: THE consumed rule.
 - `fn makes_sheet(kind: &FeatureKind) -> bool` - Whether a kind of node makes a sheet: faces copied out or moved off, a patch, a loft as a surface, a sheet trimmed.
+- `enum BarsRead` - How a walk of the chain reads the rollback bars.
 - `pub(crate) fn pass_through(link: &Link) -> Option<BodyKey>` - The source body a switched-off node passes through: its first consumed body.
 - `impl Chain`
   - `pub(crate) fn of(view: DocView<'_>) -> Chain` - The chain of the document `view` shows.
-  - `fn walked(view: DocView<'_>, bar: RollbackBar) -> Chain` - The chain of the document walked with the rollback bar at `bar`.
+  - `fn walked(view: DocView<'_>, bars: BarsRead) -> Chain` - The chain of the document walked with the rollback bars read as `bars`.
   - `fn link(&mut self, view: DocView<'_>, node: &Node, live: &mut BTreeMap<Id<ComponentRec>, Vec<BodyKey>>) -> Link` - The link of one node, updating the live bodies of the parts.
   - `pub(crate) fn stand(&self, node: Id<Node>) -> Stand` - Where a node stands; a node the chain does not know stands past the bar.
   - `pub(crate) fn link_of(&self, node: Id<Node>) -> Option<&Link>` - What the chain says about a node.

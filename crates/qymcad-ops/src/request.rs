@@ -9,8 +9,8 @@
 use std::sync::Arc;
 
 use qymcad_doc::{
-    BodyRef, ContourRec, Id, Name, NameId, Node, NodePlace, NodeState, ParamRec, RollbackBar, TopoRef, Units,
-    ValueInput, ValueKey,
+    BarAt, BodyRef, ContourRec, Id, Name, NameId, Node, NodePlace, NodeState, ParamRec, TopoRef, Units, ValueInput,
+    ValueKey,
 };
 use qymcad_phrase::Phrase;
 use qymcad_value::{Code, Ident, Rename};
@@ -295,8 +295,8 @@ pub struct GiveName {
 /// A change of the timeline as a list.
 #[derive(Clone, Debug, PartialEq)]
 pub enum TimelineOp {
-    /// Moves the rollback bar.
-    SetBar(RollbackBar),
+    /// Moves the rollback bar of a part, or of every part.
+    SetBar(BarAt),
     /// Switches a node on or off.
     SetState(NodeStateChange),
     /// Moves a node to another place in the order.

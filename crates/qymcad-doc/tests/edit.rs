@@ -2,16 +2,19 @@
 //! that changes nothing makes no step; the guards refuse what would break their store.
 
 mod fixture;
+#[path = "common/wide.rs"]
+mod wide;
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use fixture::{KindWrite, Plain, start, step, writes};
 use qymcad_doc::{
-    AutoName, BodyRef, BodySlot, Combine, Committed, ComponentKind, ComponentMove, ComponentRec, Edit, FeatureKind,
-    Grounding, Id, IdAlloc, IdTaken, MirrorPartFeature, Name, NameId, NameKind, Node, NodePlace, NodeState, ParamRec,
-    Picked, PlaneDef, PlaneRec, PrimitiveFeature, PrimitiveShape, PushFaceFeature, Refusal, RefusalCode, RefusalPlace,
-    RollbackBar, StoreKind, StructureRefusal, TopoRef, Value, Visibility,
+    AutoName, BarAt, BodyRef, BodySlot, Combine, Committed, ComponentKind, ComponentMove, ComponentRec, Edit,
+    FeatureKind, Grounding, Id, IdAlloc, IdTaken, MirrorPartFeature, Name, NameId, NameKind, Node, NodePlace,
+    NodeState, ParamRec, PartBar, Picked, PlaneDef, PlaneRec, PrimitiveFeature, PrimitiveShape, Producer,
+    PushFaceFeature, Refusal, RefusalCode, RefusalPlace, RollbackBar, StoreKind, StructureRefusal, TopoRef, Value,
+    Visibility, from_file, to_file, to_ron,
 };
 use qymcad_math::{Placement, Point3, Unit3};
 use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
@@ -218,7 +221,7 @@ fn guard_rows() -> Vec<GuardRow> {
         },
         GuardRow {
             why: "the bar after a node that does not exist",
-            attempt: |edit| edit.timeline().set_bar(RollbackBar::After(IdAlloc::past(1_000_000, None).fresh())),
+            attempt: |edit| edit.timeline().set_bar(BarAt::After(IdAlloc::past(1_000_000, None).fresh())),
             expected: Expected::Structure(StructureRefusal::Gone),
         },
         GuardRow {
@@ -283,7 +286,7 @@ fn a_node_put_in_at_the_bar_is_built_and_its_removal_gives_the_bar_back() {
     let mut history = start();
     let ran = history.run::<()>(step("between"), &Plain, &mut |edit| {
         let first = edit.view().timeline().order()[0];
-        edit.timeline().set_bar(RollbackBar::After(first))?;
+        edit.timeline().set_bar(BarAt::After(first))?;
         // a datum plane of its own: a second node holding the fixture's plane would be a second holder of one record
         let plane = PlaneRec {
             id: edit.new_id(),
@@ -304,9 +307,9 @@ fn a_node_put_in_at_the_bar_is_built_and_its_removal_gives_the_bar_back() {
         let put = edit.timeline().insert(made, NodePlace::AtBar)?;
         let timeline = edit.view().timeline();
         assert_eq!(timeline.position(put), Some(1), "right below the node the bar stood after");
-        assert_eq!(timeline.bar(), RollbackBar::After(put), "the bar moved past it");
+        assert_eq!(timeline.bar(part), RollbackBar::After(put), "the bar moved past it");
         edit.timeline().remove(put).expect("the node comes out");
-        assert_eq!(edit.view().timeline().bar(), RollbackBar::After(first), "the bar went back up");
+        assert_eq!(edit.view().timeline().bar(part), RollbackBar::After(first), "the bar went back up");
         edit.planes().remove(plane).expect("the plane goes with its node");
         Ok(())
     });
@@ -379,12 +382,12 @@ fn a_node_put_in_at_the_start_stands_first_and_a_reorder_to_the_start_moves_a_no
     let mut history = start();
     let ran = history.run::<()>(step("start"), &Plain, &mut |edit| {
         let part = first_part(edit);
-        let bar = edit.view().timeline().bar();
+        let bar = edit.view().timeline().bar(part);
         let was_first = edit.view().timeline().order()[0];
         let id = edit.new_id();
         edit.timeline().insert(box_node(id, part), NodePlace::AtStart)?;
         assert_eq!(edit.view().timeline().order()[..2], [id, was_first], "the new node stands first");
-        assert_eq!(edit.view().timeline().bar(), bar, "the bar stays where it stood");
+        assert_eq!(edit.view().timeline().bar(part), bar, "the bar stays where it stood");
         edit.timeline().reorder(was_first, NodePlace::AtStart)?;
         assert_eq!(edit.view().timeline().order()[..2], [was_first, id], "the node moved to the start stands first");
         Ok(())
@@ -423,7 +426,7 @@ fn a_node_of_a_part_put_in_at_the_bar_stands_before_the_mirror_of_the_part() {
         let node =
             Node { id: mirror, name: Name::Given("mirror".to_owned()), kind, part: image, state: NodeState::Active };
         edit.timeline().insert(node, NodePlace::AtBar)?;
-        let bar = edit.view().timeline().bar();
+        let bar = edit.view().timeline().bar(part);
         let fresh = edit.new_id();
         let grown = edit.timeline().insert(box_node(fresh, part), NodePlace::AtBar)?;
         let timeline = edit.view().timeline();
@@ -433,7 +436,7 @@ fn a_node_of_a_part_put_in_at_the_bar_stands_before_the_mirror_of_the_part() {
             timeline.position(grown),
             timeline.position(mirror)
         );
-        assert_eq!(timeline.bar(), bar, "the bar stays where it stood");
+        assert_eq!(timeline.bar(part), bar, "the bar stays where it stood");
         Ok(())
     });
     assert!(ran.is_ok(), "{ran:?}");
@@ -463,4 +466,99 @@ fn a_store_knows_what_was_written_since_the_store_it_was_copied_from() {
     assert_eq!(again.written_since(&written), Written::Ids(BTreeSet::from([added])), "the last copy alone");
     let afresh: Store<SketchPointRec> = again.iter().copied().collect();
     assert_eq!(afresh.written_since(&built), Written::Unknown, "a store built afresh");
+}
+
+/// The four boxes of two parts, in their order: A, B, A, B.
+struct TwoParts {
+    a: Id<ComponentRec>,
+    b: Id<ComponentRec>,
+    a_first: Id<Node>,
+    b_first: Id<Node>,
+}
+
+/// A FILE WRITTEN WITH ONE BAR OPENS AS IT WAS BUILT, each part with a bar of its own: two parts, boxes standing A, B,
+/// A, B at the end of the order. The one bar after the first box of A put aside every node below it - the second box
+/// of A and both of B - so A opens rolled back after its first box and B at its start; the one bar at the start rolls
+/// back every part that holds a node; a bar of the file at the end is not kept, one after a node is. Saved again, the file writes no one bar.
+#[test]
+fn a_file_written_with_one_bar_opens_as_it_was_built_each_part_with_a_bar_of_its_own() {
+    let mut history = start();
+    let mut made = None;
+    let ran = history.run::<()>(step("two parts"), &Plain, &mut |edit| {
+        let a = first_part(edit);
+        let root = edit.view().root();
+        let fresh = edit.new_id();
+        let b = edit.components().insert(component(fresh, Some(root)))?;
+        let mut boxes = Vec::new();
+        for part in [a, b, a, b] {
+            let id = edit.new_id();
+            boxes.push(edit.timeline().insert(box_node(id, part), NodePlace::AtBar)?);
+        }
+        if let [a_first, b_first, ..] = boxes.as_slice() {
+            made = Some(TwoParts { a, b, a_first: *a_first, b_first: *b_first });
+        }
+        Ok(())
+    });
+    assert!(ran.is_ok(), "{ran:?}");
+    let made = made.expect("the boxes made");
+    let producer = Producer { build: "QymCAD 9.9.9 (deadbeef1, 2026-08-25)".to_owned() };
+    let file = to_file(&history.head().doc, &producer, history.ids());
+    let cases = [
+        OldBar {
+            what: "one bar after the first box of A",
+            bar: RollbackBar::After(made.a_first),
+            bars: Vec::new(),
+            a: RollbackBar::After(made.a_first),
+            b: RollbackBar::AtStart,
+        },
+        OldBar {
+            what: "one bar at the start",
+            bar: RollbackBar::AtStart,
+            bars: Vec::new(),
+            a: RollbackBar::AtStart,
+            b: RollbackBar::AtStart,
+        },
+        OldBar {
+            what: "bars of the parts, A at its end",
+            bar: RollbackBar::AtEnd,
+            bars: vec![
+                PartBar { part: made.a, bar: RollbackBar::AtEnd },
+                PartBar { part: made.b, bar: RollbackBar::After(made.b_first) },
+            ],
+            a: RollbackBar::AtEnd,
+            b: RollbackBar::After(made.b_first),
+        },
+    ];
+    let mut faults = Vec::new();
+    for case in cases {
+        let mut old = file.clone();
+        old.timeline.bar = case.bar;
+        old.timeline.bars = case.bars;
+        let loaded = from_file(old, &wide::Wide).expect("the file opens");
+        let view = loaded.document.view();
+        let a = view.timeline().bar(made.a);
+        let b = view.timeline().bar(made.b);
+        if a != case.a || b != case.b {
+            faults.push(format!("{}: A {a:?}, B {b:?}; wanted {:?}, {:?}", case.what, case.a, case.b));
+        }
+        if view.timeline().bars().any(|part| part.bar == RollbackBar::AtEnd) {
+            faults.push(format!("{}: a bar at the end is kept", case.what));
+        }
+        let again = to_file(&loaded.document, &producer, &IdAlloc::past(loaded.next_id, None));
+        let text = to_ron(&again).expect("the file written");
+        // each bar of a part writes its own `bar:`; the one bar of the file would be one more
+        if text.matches("bar:").count() != again.timeline.bars.len() {
+            faults.push(format!("{}: the file saved again writes the one bar", case.what));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A file of one bar or of bars of the parts, and where each part's bar stands once it opens.
+struct OldBar {
+    what: &'static str,
+    bar: RollbackBar,
+    bars: Vec<PartBar>,
+    a: RollbackBar,
+    b: RollbackBar,
 }

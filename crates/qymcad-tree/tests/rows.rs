@@ -10,10 +10,10 @@ use plain::{Plain, run};
 use std::collections::BTreeMap;
 
 use qymcad_doc::{
-    AnyId, AutoName, BasePlane, BodyBooleanFeature, BodyOp, BodyRef, BodySlot, Cardinality, Combine, ComponentKind,
-    ComponentRec, Document, Edit, FeatureKind, FeaturePlane, FrameShift, Grounding, History, Id, IdAlloc, ItemRef,
-    Name, NameKind, Node, NodePlace, NodeState, OffsetBase, PieceFeature, PlaneDef, PlaneOffset, PlaneRec, PlaneTilt,
-    PrimitiveFeature, PrimitiveShape, Refusal, RollbackBar, ShellFeature, ShellSide, SketchFrame, SketchPlane,
+    AnyId, AutoName, BarAt, BasePlane, BodyBooleanFeature, BodyOp, BodyRef, BodySlot, Cardinality, Combine,
+    ComponentKind, ComponentRec, Document, Edit, FeatureKind, FeaturePlane, FrameShift, Grounding, History, Id,
+    IdAlloc, ItemRef, Name, NameKind, Node, NodePlace, NodeState, OffsetBase, PieceFeature, PlaneDef, PlaneOffset,
+    PlaneRec, PlaneTilt, PrimitiveFeature, PrimitiveShape, Refusal, ShellFeature, ShellSide, SketchFrame, SketchPlane,
     SketchPointRec, SketchRec, SplitBodyFeature, Store, StoreEdit, Target, ThickenFeature, ThickenJoin, TopoQuery,
     TopoRef, UndoCap, Value, Visibility,
 };
@@ -289,7 +289,7 @@ fn a_node_switched_off_or_past_the_bar_says_so() {
     let second = block(&mut start);
     let third = shell(&mut start, second);
     run(&mut start.history, &mut |edit| edit.timeline().set_state(second, NodeState::Suppressed));
-    run(&mut start.history, &mut |edit| edit.timeline().set_bar(RollbackBar::After(second)));
+    run(&mut start.history, &mut |edit| edit.timeline().set_bar(BarAt::After(second)));
     let tree = drawn(&start, &Facts::default(), start.part);
     let building: Vec<Building> = tree.looks.iter().map(|look| look.building).collect();
     assert_eq!(building, [Building::Built, Building::SwitchedOff, Building::PastBar]);
@@ -371,8 +371,9 @@ fn the_menu_of_an_operation_asks_what_the_released_menu_did() {
     let view = head.view();
     let asks = |node, entry| node_menu_request(&view, node, entry);
     let timeline = |op| Some(OpRequest::Timeline(op));
-    assert_eq!(asks(second, NodeMenu::RollbackHere), timeline(TimelineOp::SetBar(RollbackBar::After(second))));
-    assert_eq!(asks(second, NodeMenu::ClearRollback), timeline(TimelineOp::SetBar(RollbackBar::AtEnd)));
+    assert_eq!(asks(second, NodeMenu::RollbackHere), timeline(TimelineOp::SetBar(BarAt::After(second))));
+    let part = view.node(second).map(|node| node.part).expect("the part of the block");
+    assert_eq!(asks(second, NodeMenu::ClearRollback), timeline(TimelineOp::SetBar(BarAt::EndOf(part))));
     assert_eq!(
         asks(second, NodeMenu::SwitchOff),
         timeline(TimelineOp::SetState(NodeStateChange { node: second, state: NodeState::Suppressed }))

@@ -114,7 +114,7 @@ What a row of the tree says: its glyph, its words, red or yellow with the rebuil
 
 ## `qymcad_tree::menu`
 
-WHAT THE MENU OF AN OPERATION'S ROW ASKS OF THE DOCUMENT, as the released menu did it: the rollback bar right below
+WHAT THE MENU OF AN OPERATION'S ROW ASKS OF THE DOCUMENT, as the released menu did it: the rollback bar of its part
 
 - `pub enum NodeMenu` - An entry of the menu of an operation's row.
 - `pub fn node_menu_request(view: &DocView<'_>, node: Id<Node>, entry: NodeMenu) -> Option<OpRequest>` - THE REQUEST an entry of the menu of `node`'s row makes; `None` when it has nothing to do (no row above to pass, no row below, a node gone).

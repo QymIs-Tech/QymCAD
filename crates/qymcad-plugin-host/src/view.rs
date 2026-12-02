@@ -85,6 +85,19 @@ fn placement_out(placement: Placement) -> wit::Placement {
     }
 }
 
+/// THE ROLLBACK BAR A PLUGIN READS, which names no part: at the end when no part is rolled back; at the start when every
+/// part rolled back stands at its start; else a part's bar after a node, which written back moves that part's bar alone
+/// - never one at the start, which written back would roll back every part.
+fn bar_read(timeline: &qymcad_doc::Timeline) -> RollbackBar {
+    let mut after = timeline.bars().map(|part| part.bar).filter(|bar| matches!(bar, RollbackBar::After(_)));
+    match after.next() {
+        Some(bar) => bar,
+        None if timeline.bars().next().is_some() => RollbackBar::AtStart,
+        None => RollbackBar::AtEnd,
+    }
+}
+
+/// The rollback bar as the plugin's words carry it.
 fn bar_out(bar: RollbackBar) -> wit_req::RollbackBar {
     match bar {
         RollbackBar::AtStart => wit_req::RollbackBar::AtStart,
@@ -168,7 +181,7 @@ impl wit_read::HostDocView for PluginState {
                 qymcad_doc::Units::Inch => wit_req::Units::Inch,
             },
             root: wit::ComponentId { raw: doc.root().raw() },
-            bar: bar_out(doc.timeline().bar()),
+            bar: bar_out(bar_read(doc.timeline())),
         })
     }
 

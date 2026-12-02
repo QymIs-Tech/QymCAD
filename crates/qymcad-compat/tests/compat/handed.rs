@@ -14,7 +14,7 @@ use std::fs;
 use std::io::{Cursor, Read as _};
 use std::path::Path;
 
-use qymcad_doc::{FeatureCode, Id, Node, RollbackBar};
+use qymcad_doc::{BarAt, FeatureCode, Id, Node};
 use qymcad_ops::{OpRequest, TimelineOp};
 use qymcad_rebuild::BodyKey;
 use qymcad_session::{FileOutcome, FileRequest, OpOutcome};
@@ -49,7 +49,7 @@ fn saved(bench: &mut Bench, path: &Path) -> BTreeMap<u64, Vec<u8>> {
 }
 
 /// The rollback bar set to `bar`, the rebuild let settle.
-fn bar_at(bench: &mut Bench, bar: RollbackBar) {
+fn bar_at(bench: &mut Bench, bar: BarAt) {
     let moved = bench.session.run(&OpRequest::Timeline(TimelineOp::SetBar(bar)));
     assert!(matches!(moved, OpOutcome::Done { .. } | OpOutcome::Unchanged), "the bar to {bar:?}: {moved:?}");
     bench.settle();
@@ -106,8 +106,8 @@ fn every_operation_of_the_examples_leaves_the_bodies_it_was_handed_as_they_were(
         for (kind, above) in cuts(&bench) {
             let held = bodies_down_to(&bench, above);
             let before = saved(&mut bench, &saving);
-            bar_at(&mut bench, RollbackBar::After(above));
-            bar_at(&mut bench, RollbackBar::AtEnd);
+            bar_at(&mut bench, BarAt::After(above));
+            bar_at(&mut bench, BarAt::EndOfEvery);
             let after = saved(&mut bench, &saving);
             for bits in &held {
                 let Some(was) = before.get(bits) else { continue };

@@ -212,7 +212,7 @@ fn a_sketch_on_a_datum_plane_of_its_part_copied_into_another_lands_on_xy() {
 /// sketches, that one on the face. Reported behaviour: a copy landed before the face it read, and a cut pasted onto a plane was refused.
 #[test]
 fn a_sketch_pasted_onto_a_face_stands_after_what_makes_the_face() {
-    use qymcad_doc::{BodyRef, RollbackBar, SketchPlane};
+    use qymcad_doc::{BarAt, BodyRef, SketchPlane};
     use qymcad_ops::{OpRequest, SketchLanding, TimelineOp};
     let mut bench = Bench::new("clipboard-sketch-onto-face");
     let prism = bench.block(qymcad_math::Vec3 { x: 40.0, y: 30.0, z: 10.0 });
@@ -232,12 +232,12 @@ fn a_sketch_pasted_onto_a_face_stands_after_what_makes_the_face() {
         qymcad_ops::sketch_paste_request(read.doc(), &held, how, &landing).expect("a paste request")
     };
     let mut faults = Vec::new();
-    bench.run(&OpRequest::Timeline(TimelineOp::SetBar(RollbackBar::AtStart)));
+    bench.run(&OpRequest::Timeline(TimelineOp::SetBar(BarAt::StartOfEvery)));
     let refused = bench.outcome(&paste(&bench, sketch, ClipHow::Copy));
     if !matches!(refused, qymcad_session::OpOutcome::Refused(_)) {
         faults.push(format!("a copy onto the top above the bar: {refused:?}"));
     }
-    bench.run(&OpRequest::Timeline(TimelineOp::SetBar(RollbackBar::AtEnd)));
+    bench.run(&OpRequest::Timeline(TimelineOp::SetBar(BarAt::EndOfEvery)));
     let made = bench.run(&paste(&bench, sketch, ClipHow::Copy));
     let on_face = |bench: &Bench, id: Id<SketchRec>| {
         bench.session.read().doc().sketch(id).is_some_and(|s| matches!(s.plane, SketchPlane::Face { .. }))

@@ -167,3 +167,45 @@ fn a_sketch_on_a_face_of_an_operation_rolled_back_is_extruded_at_the_bar_and_eve
     );
     assert!(at_end.iter().all(|outcome| *outcome == NodeOutcome::Built), "everything built at the end: {at_end:?}");
 }
+
+/// How the node `node` came out.
+fn outcome_of(driver: &mut Driver, node: Id<Node>) -> Option<NodeOutcome> {
+    driver.harness().read(|read| read.derived().node(node).map(|built| built.outcome.clone())).flatten()
+}
+
+/// THE SCENARIO OF A PART ROLLED BACK: two blocks in an assembly, each the one operation of a part of its own,
+/// the first made first; the first part stepped into by a double click on its row and "Roll back to here" on its
+/// block; the block of the second part stays built, seen around the first in context and in the assembly once left -
+/// each part has a timeline of its own. Reported behaviour: the timeline rolled back in one part, the other part and
+/// the operations built after it were gone from the assembly and from the context of the first.
+#[test]
+fn a_part_rolled_back_leaves_the_other_part_built_in_context_and_in_the_assembly() {
+    let mut driver = start("part-rolled-back");
+    Fixture::TwoBlocksInAssembly.build(&mut driver).expect("two blocks");
+    let blocks: Vec<Id<Node>> = driver
+        .harness()
+        .read(|read| {
+            let timeline = read.doc().timeline();
+            timeline.in_order().filter(|node| node.kind.code() == FeatureCode::Prism).map(|node| node.id).collect()
+        })
+        .unwrap_or_default();
+    assert_eq!(blocks.len(), 2, "GUARD: two blocks, the timeline holds {blocks:?}");
+    let first = blocks.first().copied().expect("the first block");
+    let second = blocks.last().copied().expect("the second block");
+    let part = driver.harness().read(|read| read.doc().node(first).map(|node| node.part)).flatten().expect("its part");
+    // the fixture leaves the assembly worked in, or a part of it: the assembly either way
+    let _root = driver.finish_open();
+    driver.open_row(AnyId::Component(part)).expect("the first part's row double-clicked");
+    driver.settle().expect("settled");
+    row_menu(&mut driver, AnyId::Node(first), key!("act-rollback-here"));
+    let in_context = outcome_of(&mut driver, second);
+    driver.finish_open().expect("the assembly worked in again");
+    let in_assembly = outcome_of(&mut driver, second);
+    let own = outcome_of(&mut driver, first);
+    driver.quit();
+    assert_eq!(
+        [own, in_context, in_assembly],
+        [Some(NodeOutcome::Built), Some(NodeOutcome::Built), Some(NodeOutcome::Built)],
+        "the rolled block, the other in context of the first, the other in the assembly"
+    );
+}

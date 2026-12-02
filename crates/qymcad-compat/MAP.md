@@ -459,7 +459,7 @@ The timeline: which old nodes the step keeps and the bodies they make, then each
 - `fn consumed(kind: &FeatureKind) -> Vec<BodyRef>` - The bodies a node of schema 3 consumes, by the rule of the chain of the rebuild: a modifier its source, a boolean of two bodies and a replacement both, a stitch every sheet, a thickening welded on the body it welds to.
 - `fn meet(live: &mut Live, cx: &Ctx<'_>, part: u64, kind: &FeatureKind)` - A combine target's body taken out of the live bodies as the chain takes it: the body a tool meets is consumed.
 - `pub(crate) fn nodes(cx: &mut Ctx<'_>, kept: &Kept, sketches: &Sketches) -> Result<Built, UpgradeRefusal>` - THE SECOND PASS: every kept node as a node of schema 3, the holders the old timeline lacked, the rollback bar.
-- `fn bar(old: &OldDocument, last_kept: &BTreeMap<usize, Id<Node>>) -> RollbackBar` - Where the rollback bar stands: below the kept node the old bar stood below, or at the start or the end.
+- `fn bar(old: &OldDocument, last_kept: &BTreeMap<usize, Id<Node>>) -> RollbackBar` - Where the one rollback bar of the old file stands, read into the bars of the parts when the file opens: below the kept node the old bar stood below, or at the start or the end.
 
 ## `qymcad_compat::v2::to_v3::topo`
 

@@ -59,7 +59,7 @@ fn written() -> Written {
         let last = *grown.nodes.last().expect("a node added");
         edit.timeline().set_state(last, NodeState::Suppressed)?;
         edit.timeline().set_name(grown.fillet, Name::Given("Round the top".to_owned()))?;
-        edit.timeline().set_bar(RollbackBar::After(grown.fillet))?;
+        edit.timeline().set_bar(BarAt::After(grown.fillet))?;
         let w = ValueKey::Param(ids.param);
         let radius = ValueKey::Feature(FeatureValue { node: grown.fillet, field: FeatureField::Radius });
         let _set = set_value(edit, radius.clone(), &ValueInput::Formula(parse("w / 10")), &Wide)?;
@@ -101,7 +101,8 @@ fn the_written_document_reads_back_from_its_file_and_its_text_with_the_same_key(
     assert_eq!(view.settings(), DocSettings { units: Units::Inch });
     let last = *written.grown.nodes.last().expect("a node added");
     assert_eq!(view.node(last).map(|node| node.state), Some(NodeState::Suppressed), "the switched-off node");
-    assert_eq!(view.timeline().bar(), RollbackBar::After(written.grown.fillet), "the rollback bar");
+    let bar = view.node(written.grown.fillet).map(|fillet| view.timeline().bar(fillet.part));
+    assert_eq!(bar, Some(RollbackBar::After(written.grown.fillet)), "the rollback bar");
     let fillet = view.node(written.grown.fillet).expect("the fillet");
     assert_eq!(fillet.name, Name::Given("Round the top".to_owned()), "the name of the node");
     let FeatureKind::Fillet(round) = &fillet.kind else { panic!("the fillet is a fillet: {:?}", fillet.kind) };

@@ -177,9 +177,9 @@ The document: what the person authored, and the one read view of it.
   - `pub(crate) fn give(&mut self, name: Ident, key: ValueKey) -> Option<ValueKey>` - Gives `name` to `key`, after the names given before it; a name already given names `key` in its old place.
   - `pub(crate) fn rename(&mut self, from: &Ident, to: Ident) -> Option<ValueKey>` - Renames the name `from` to `to` in its place; answers the value it names, `None` when no value holds `from`.
   - `pub fn take(&mut self, name: &Ident) -> Option<ValueKey>` - Takes a name away; answers the value it named.
-- `pub struct Timeline` - The timeline: the nodes, their order and the rollback bar.
+- `pub struct Timeline` - The timeline: the nodes, their order and the rollback bar of every part.
 - `impl Timeline`
-  - `pub(crate) fn new(order: Vec<Id<Node>>, nodes: Store<Node>, bar: RollbackBar) -> Timeline` - A timeline from its parts.
+  - `pub(crate) fn new(order: Vec<Id<Node>>, nodes: Store<Node>, bars: BTreeMap<Id<ComponentRec>, RollbackBar>) -> Timeline` - A timeline from its parts.
   - `pub fn order(&self) -> &[Id<Node>]` - The node ids in building order.
   - `pub fn nodes(&self) -> &Store<Node>` - The nodes by id.
   - `pub fn node(&self, id: Id<Node>) -> Option<&Node>` - One node.
@@ -188,12 +188,14 @@ The document: what the person authored, and the one read view of it.
   - `pub fn instance_of(&self, part: Id<ComponentRec>) -> Option<&Node>` - The node that makes `part` a clone of another part ([`crate::FeatureKind::Instance`]), when it is one.
   - `pub fn build_order(&self) -> BuildOrder` - THE ORDER OF BUILDING of the bodies the nodes make ([`BuildOrder`]): what a list of bodies is sorted by, the tree's rows, the name a body carries on, the earliest body a node consumed.
   - `pub fn position(&self, id: Id<Node>) -> Option<usize>` - Where a node stands in the order, from 0.
-  - `pub fn bar(&self) -> RollbackBar` - Where the rollback bar stands.
-  - `pub fn bar_position(&self) -> usize` - Where the bar stands in the order, from 0: where a node put in at the bar lands, and the first place past it.
-  - `pub fn past_bar(&self, id: Id<Node>) -> bool` - Whether the node `id` stands past the rollback bar: below it in the order; `false` for a node the timeline does not hold.
+  - `pub fn bar(&self, part: Id<ComponentRec>) -> RollbackBar` - Where the rollback bar of `part` stands: at the end for a part rolled back nowhere.
+  - `pub fn bars(&self) -> impl Iterator<Item = PartBar> + '_` - The bars of the parts rolled back: every bar that does not stand at the end.
+  - `pub fn bar_position(&self, part: Id<ComponentRec>) -> usize` - Where the bar of `part` stands in the order, from 0: where a node of the part put in at the bar lands, and the first place past it - before the first node of the part with the bar at its start (the end for a part of no node).
+  - `pub fn past_bar(&self, id: Id<Node>) -> bool` - Whether the node `id` stands past the rollback bar of its part: below it in the order; `false` for a node the timeline does not hold.
   - `pub fn put_aside(&self, id: Id<Node>) -> bool` - WHETHER THE ROLLBACK BAR PUTS THE NODE `id` ASIDE: it stands past the bar and is of a kind the bar puts aside ([`crate::FeatureCode::put_aside_by_bar`]: a sketch past the bar stands).
   - `pub fn len(&self) -> usize` - The number of nodes.
   - `pub fn is_empty(&self) -> bool` - Whether the timeline has no node.
+- `pub(crate) fn bar_place(order: &[Id<Node>], nodes: &Store<Node>, bar: PartBar) -> usize` - WHERE THE BAR `bar` STANDS IN `order`, from 0: right below the node it stands after, before the first node of its part with the bar at the start (the end for a part of no node), the end with the bar at the end.
 - `pub struct ComponentTree` - The components and the root among them.
 - `impl ComponentTree`
   - `pub(crate) fn new(store: Store<ComponentRec>, root: Id<ComponentRec>) -> ComponentTree` - A tree from its parts.
@@ -266,7 +268,7 @@ The write guard of the timeline: nodes put in at the rollback bar or after a nod
   - `pub(crate) fn put(&mut self, node: Node)` - Puts `node` over the node of its id; nothing for a node the timeline does not hold.
   - `pub fn hand_on(&mut self, body: BodyRef, node: Id<Node>) -> Result<(), Refusal>` - THE BODY `body` HANDED ON TO THE NODE `node`: the first node below it that reads `body` reads the body of `node` instead, as [`TimelineEdit::insert`] hands on a body the new node names.
   - `pub fn reorder(&mut self, node: Id<Node>, to: NodePlace) -> Result<(), Refusal>` - Moves a node to `to`.
-  - `pub fn set_bar(&mut self, bar: RollbackBar) -> Result<(), Refusal>` - Moves the rollback bar.
+  - `pub fn set_bar(&mut self, at: BarAt) -> Result<(), Refusal>` - Moves a rollback bar: the bar of one part, or of every part at once ([`BarAt`]); the bars of the other parts stay where they stand.
   - `fn node_mut(&mut self, node: Id<Node>) -> Result<&mut Node, Refusal>`
 - `pub fn check_reorder(view: &DocView<'_>, node: Id<Node>, to: NodePlace) -> Result<(), Refusal>` - Whether `node` may move to `to`, with the refusal [`TimelineEdit::reorder`] would answer: the move tried on a copy of the timeline, chains and all, and the order of building checked on it, so an operation answers before Enter what Apply would answer.
 - `fn reordered(doc: &Document, node: Id<Node>, to: NodePlace) -> Result<Option<Timeline>, Refusal>` - The timeline of `doc` with `node` moved to `to`, or why the move is refused; `None` when the move changes nothing.
@@ -281,6 +283,10 @@ The write guard of the timeline: nodes put in at the rollback bar or after a nod
 - `fn reader_node(view: DocView<'_>, read: AnyId) -> Option<Id<Node>>` - The node a reader stands for in the order: the node itself, the node holding the record (a datum, a sketch), or the node of the sketch a record lies in.
 - `fn order_breaks(node: Id<Node>) -> Refusal`
 - `fn order_holds(doc: &Document) -> bool` - Whether every node of the timeline stands after everything it reads: for each node, every record that reads the node or the record it places belongs to a node further down (or to no node at all).
+- `struct PartMoved` - One part's bar moved.
+- `fn keep_bar(timeline: &mut Timeline, part: Id<ComponentRec>, bar: RollbackBar)` - Keeps `bar` as the bar of `part`: a bar at the end, or of a part that holds no node, is not kept.
+- `struct NodeAt` - A node and where it stands in the order.
+- `fn bar_lets_go(timeline: &mut Timeline, part: Id<ComponentRec>, left: NodeAt)` - The bar of `part` once the node `left` is no node of it: a bar standing right below the node moves up to the node of the part above it, to the start of the part when none is above; a part left with no node keeps no bar.
 
 ## `qymcad_doc::edit`
 
@@ -614,6 +620,9 @@ The file schema of a document and the one reader that turns a file back into a [
 - `pub struct Producer` - Which build of the program wrote a file: a stamp of the file, passed to the writer, never a property of the document.
 - `pub struct DocumentFile` - What a document file holds: one field per authored part of a [`Document`], every map ordered by id.
 - `pub struct TimelineFile` - The timeline as the file holds it.
+- `fn bar_at_end() -> RollbackBar` - The bar a file of no `bar` holds: at the end.
+- `fn bar_is_at_end(bar: &RollbackBar) -> bool` - Whether the one bar of an older file stands at the end, so it is not written.
+- `fn bars_read(timeline: &TimelineFile) -> BTreeMap<Id<ComponentRec>, RollbackBar>` - THE BARS OF THE PARTS a file holds, the one bar of an older file read as it was built: that bar put aside every node below it, of every part, so each part with a node below it is rolled back to its last node above it, to its start when none is above; at the start, every part that holds a node is.
 - `pub struct ComponentsFile` - The component tree as the file holds it.
 - `pub struct SourceEntry` - An embedded original of an import as the file holds it: its names in the text, its bytes beside it.
 - `pub struct SideEntry` - A file an embedded original reads beside itself, as the file holds it: its name in the text, its bytes beside it.
@@ -894,7 +903,7 @@ The dirty key: one number that changes exactly when what the person authored cha
 - `struct Compared` - The fields of a draft and of the revision it was made from.
 - `fn same_part(compared: &Compared<'_>, kind: StoreKind) -> bool` - Whether part `kind` of two documents is the same shared value, so its key part can be reused.
 - `fn store<T: Serialize>(store: &Store<T>, h: &mut KeyHasher)` - Feeds a store: its records in id order (the id is inside each record), then their count.
-- `fn timeline_key(timeline: &Timeline, h: &mut KeyHasher)` - Feeds the timeline: the order, the nodes and where the bar stands.
+- `fn timeline_key(timeline: &Timeline, h: &mut KeyHasher)` - Feeds the timeline: the order, the nodes and where the bar of every part stands.
 
 ## `qymcad_doc::name::apart`
 
@@ -1448,7 +1457,9 @@ The timeline: its nodes, the rollback bar, and the kinds of operation a node hol
 
 - `pub struct Node` - A node of the timeline.
 - `pub enum NodeState` - Whether a node is built.
-- `pub enum RollbackBar` - Where the rollback bar stands.
+- `pub enum RollbackBar` - Where the rollback bar of a part stands, over the nodes of that part alone: every part has a bar of its own, so a part rolled back leaves every other part built.
+- `pub struct PartBar` - The rollback bar of one part: the part and where its bar stands, as the file holds it.
+- `pub enum BarAt` - WHERE A ROLLBACK BAR IS MOVED: the bar of one part, told by a node of it or by the part, or the bars of every part at once - what a plugin, which names no part, asks.
 - `pub struct BodyRef` - A body read by a node: the node that made it and which of that node's bodies it is.
 - `pub struct BodySlot` - Which of the bodies of a node.
 - `impl BodySlot`

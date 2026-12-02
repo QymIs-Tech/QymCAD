@@ -15,8 +15,9 @@ use std::collections::BTreeMap;
 
 use super::{Arc, Document, Id, IdTaken, Mark, Node, Refusal};
 
+use crate::document::bar_place;
 use crate::record::{BodyChange, bodies_read, repoint};
-use crate::records::{BodyRef, BodySlot, ComponentRec, FeatureKind, NodeState, RollbackBar};
+use crate::records::{BarAt, BodyRef, BodySlot, ComponentRec, FeatureKind, NodeState, PartBar, RollbackBar};
 use crate::{AnyId, DependencyIndex, DocView, Name, NameLinks, StructureRefusal, Timeline, held_by};
 
 /// Where a node is put in the timeline.
@@ -74,10 +75,11 @@ impl<'e> TimelineEdit<'e> {
         if timeline.nodes().contains(id) {
             return Err(IdTaken { raw: id.raw() }.into());
         }
-        let before_bar = timeline.bar();
+        let part = node.part;
+        let before_bar = timeline.bar(part);
         let len = timeline.len();
         let asked = match place {
-            NodePlace::AtBar => timeline.bar_position(),
+            NodePlace::AtBar => timeline.bar_position(part),
             NodePlace::AtStart => 0,
             NodePlace::After(anchor) => {
                 timeline.position(anchor).ok_or_else(|| Refusal::gone(AnyId::Node(anchor)))?.saturating_add(1)
@@ -108,7 +110,7 @@ impl<'e> TimelineEdit<'e> {
         let timeline = self.timeline();
         Arc::make_mut(&mut timeline.order).insert(at, id);
         timeline.nodes.map_mut().insert(id, node);
-        timeline.bar = bar;
+        keep_bar(timeline, part, bar);
         if at < len {
             for body in reads {
                 if let Some(next) = next_consumer(timeline, at, body) {
@@ -156,14 +158,23 @@ impl<'e> TimelineEdit<'e> {
     }
 
     /// Moves a node into another component, keeping its id, name, place in the order and state: a sketch cut from
-    /// one part and pasted into another stays the sketch it was. Which component may hold it is the operation's to
+    /// one part and pasted into another stays the sketch it was. A bar of the part it leaves standing right below it
+    /// moves up to the node of that part above. Which component may hold it is the operation's to
     /// judge.
     ///
     /// # Errors
     ///
     /// [`StructureRefusal::Gone`] when there is no such node.
     pub fn set_part(&mut self, node: Id<Node>, part: Id<ComponentRec>) -> Result<(), Refusal> {
-        self.node_mut(node)?.part = part;
+        let at = self.doc.view().timeline().position(node);
+        let held = self.node_mut(node)?;
+        let from = held.part;
+        held.part = part;
+        if from != part
+            && let Some(at) = at
+        {
+            bar_lets_go(self.timeline(), from, NodeAt { node, at });
+        }
         Ok(())
     }
 
@@ -178,20 +189,19 @@ impl<'e> TimelineEdit<'e> {
     }
 
     /// Takes a node out of the timeline; answers it, or `None` when there was none. A bar standing right below it
-    /// moves up to the node above. What read the node is not touched here: the delete operation decides, by one policy
-    /// for every record, whether its dependents go along or stay and turn red, and hands the readers of a node it
-    /// deletes alone the body the node stood on first ([`crate::Edit::hand_body_on`]).
+    /// moves up to the node of its part above. What read the node is not touched here: the delete operation decides,
+    /// by one policy for every record, whether its dependents go along or stay and turn red, and hands the readers of a
+    /// node it deletes alone the body the node stood on first ([`crate::Edit::hand_body_on`]).
     pub fn remove(&mut self, node: Id<Node>) -> Option<Node> {
         let at = self.doc.view().timeline().position(node)?;
         let timeline = self.timeline();
+        let part = timeline.node(node).map(|held| held.part);
         Arc::make_mut(&mut timeline.order).remove(at);
-        if timeline.bar == RollbackBar::After(node) {
-            timeline.bar = at
-                .checked_sub(1)
-                .and_then(|above| timeline.order.get(above).copied())
-                .map_or(RollbackBar::AtStart, RollbackBar::After);
+        let removed = timeline.nodes.map_mut().remove(&node);
+        if let Some(part) = part {
+            bar_lets_go(timeline, part, NodeAt { node, at });
         }
-        timeline.nodes.map_mut().remove(&node)
+        removed
     }
 
     /// Puts `node` over the node of its id; nothing for a node the timeline does not hold.
@@ -233,18 +243,38 @@ impl<'e> TimelineEdit<'e> {
         Ok(())
     }
 
-    /// Moves the rollback bar.
+    /// Moves a rollback bar: the bar of one part, or of every part at once ([`BarAt`]); the bars of the other parts
+    /// stay where they stand.
     ///
     /// # Errors
     ///
-    /// [`StructureRefusal::Gone`] when the bar is to stand after a node that does not exist.
-    pub fn set_bar(&mut self, bar: RollbackBar) -> Result<(), Refusal> {
-        if let RollbackBar::After(node) = bar
-            && !self.doc.view().timeline().nodes().contains(node)
-        {
-            return Err(Refusal::gone(AnyId::Node(node)));
+    /// [`StructureRefusal::Gone`] when the bar is to stand after a node that does not exist, or the part named does
+    /// not exist.
+    pub fn set_bar(&mut self, at: BarAt) -> Result<(), Refusal> {
+        let view = self.doc.view();
+        let part_of = |part: Id<ComponentRec>| {
+            if view.components().store().contains(part) { Ok(part) } else { Err(Refusal::gone(AnyId::Component(part))) }
+        };
+        let moved = match at {
+            BarAt::After(node) => {
+                let part = view.timeline().node(node).ok_or_else(|| Refusal::gone(AnyId::Node(node)))?.part;
+                Some(PartMoved { part, bar: RollbackBar::After(node) })
+            }
+            BarAt::StartOf(part) => Some(PartMoved { part: part_of(part)?, bar: RollbackBar::AtStart }),
+            BarAt::EndOf(part) => Some(PartMoved { part: part_of(part)?, bar: RollbackBar::AtEnd }),
+            BarAt::StartOfEvery | BarAt::EndOfEvery => None,
+        };
+        let parts: Vec<Id<ComponentRec>> = view.timeline().in_order().map(|node| node.part).collect();
+        let timeline = self.timeline();
+        if let Some(PartMoved { part, bar }) = moved {
+            keep_bar(timeline, part, bar);
+        } else if at == BarAt::StartOfEvery {
+            for part in parts {
+                keep_bar(timeline, part, RollbackBar::AtStart);
+            }
+        } else {
+            timeline.bars.clear();
         }
-        self.timeline().bar = bar;
         Ok(())
     }
 
@@ -281,11 +311,9 @@ fn reordered(doc: &Document, node: Id<Node>, to: NodePlace) -> Result<Option<Tim
     let mut order = timeline.order().to_vec();
     order.remove(from);
     let at = match to {
-        NodePlace::AtBar => match timeline.bar() {
-            RollbackBar::AtStart => 0,
-            RollbackBar::After(held) => order.iter().position(|n| *n == held).map_or(order.len(), |p| p + 1),
-            RollbackBar::AtEnd => order.len(),
-        },
+        NodePlace::AtBar => timeline.node(node).map_or(order.len(), |held| {
+            bar_place(&order, timeline.nodes(), PartBar { part: held.part, bar: timeline.bar(held.part) })
+        }),
         NodePlace::AtStart => 0,
         NodePlace::After(anchor) => {
             order.iter().position(|n| *n == anchor).ok_or_else(|| Refusal::gone(AnyId::Node(anchor)))? + 1
@@ -453,4 +481,39 @@ fn order_holds(doc: &Document) -> bool {
                 .all(|user| place.get(&user).is_none_or(|there| *there >= here))
         })
     })
+}
+
+/// One part's bar moved.
+struct PartMoved {
+    part: Id<ComponentRec>,
+    bar: RollbackBar,
+}
+
+/// Keeps `bar` as the bar of `part`: a bar at the end, or of a part that holds no node, is not kept.
+fn keep_bar(timeline: &mut Timeline, part: Id<ComponentRec>, bar: RollbackBar) {
+    if bar == RollbackBar::AtEnd || !timeline.in_order().any(|node| node.part == part) {
+        timeline.bars.remove(&part);
+    } else {
+        timeline.bars.insert(part, bar);
+    }
+}
+
+/// A node and where it stands in the order.
+#[derive(Clone, Copy)]
+struct NodeAt {
+    node: Id<Node>,
+    at: usize,
+}
+
+/// The bar of `part` once the node `left` is no node of it: a bar standing right below the node moves up to the node
+/// of the part above it, to the start of the part when none is above; a part left with no node keeps no bar.
+fn bar_lets_go(timeline: &mut Timeline, part: Id<ComponentRec>, left: NodeAt) {
+    let bar = timeline.bar(part);
+    if bar != RollbackBar::After(left.node) {
+        keep_bar(timeline, part, bar);
+        return;
+    }
+    let of_part = |id: &Id<Node>| timeline.node(*id).is_some_and(|node| node.part == part);
+    let above = timeline.order.iter().take(left.at).rev().copied().find(of_part);
+    keep_bar(timeline, part, above.map_or(RollbackBar::AtStart, RollbackBar::After));
 }

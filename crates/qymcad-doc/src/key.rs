@@ -199,7 +199,7 @@ fn same_part(compared: &Compared<'_>, kind: StoreKind) -> bool {
         StoreKind::Timeline => {
             now.timeline.nodes.shares(&before.timeline.nodes)
                 && Arc::ptr_eq(&now.timeline.order, &before.timeline.order)
-                && now.timeline.bar == before.timeline.bar
+                && now.timeline.bars == before.timeline.bars
         }
         StoreKind::Planes => now.planes.shares(before.planes),
         StoreKind::Points => now.points.shares(before.points),
@@ -229,10 +229,10 @@ fn store<T: Serialize>(store: &Store<T>, h: &mut KeyHasher) {
     h.count(store.len());
 }
 
-/// Feeds the timeline: the order, the nodes and where the bar stands.
+/// Feeds the timeline: the order, the nodes and where the bar of every part stands.
 fn timeline_key(timeline: &Timeline, h: &mut KeyHasher) {
-    let Timeline { order, nodes, bar } = timeline;
+    let Timeline { order, nodes, bars } = timeline;
     feed(order.as_slice(), h);
     store(nodes, h);
-    feed(bar, h);
+    feed(bars, h);
 }

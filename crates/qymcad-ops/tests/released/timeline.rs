@@ -3,8 +3,8 @@
 //! what stands on it red with its cause, deleted with its dependents takes them along, and an undo gives all back.
 
 use qymcad_doc::{
-    AnyId, BasePlane, BodyRef, BodySlot, Combine, EntityUse, Extent, FeatureKind, HoleFeature, HolePlace, HoleShape,
-    HoleShift, Id, Node, NodePlace, NodeState, OffsetBase, ProjectionFollow, RollbackBar, Target, Value, node_holding,
+    AnyId, BarAt, BasePlane, BodyRef, BodySlot, Combine, EntityUse, Extent, FeatureKind, HoleFeature, HolePlace,
+    HoleShape, HoleShift, Id, Node, NodePlace, NodeState, OffsetBase, ProjectionFollow, Target, Value, node_holding,
 };
 use qymcad_math::{Point2, Vec2, Vec3};
 use qymcad_ops::{
@@ -61,7 +61,7 @@ fn order(bench: &Bench) -> Vec<Id<Node>> {
 fn the_bar_builds_what_stands_above_it_and_a_new_node_goes_in_at_the_bar() {
     let Bored { mut bench, block, hole } = bored("ported-timeline-bar");
     let nodes = order(&bench);
-    bench.run(&timeline(TimelineOp::SetBar(RollbackBar::After(block))));
+    bench.run(&timeline(TimelineOp::SetBar(BarAt::After(block))));
     let held = part_holds(&bench);
     assert!(Want { mm3: 8000.0, within: WITHIN }.met_by(held.volume), "rolled back to the block: {held:?}");
     assert_eq!(order(&bench), nodes, "the roll back threw a node away");
@@ -74,7 +74,7 @@ fn the_bar_builds_what_stands_above_it_and_a_new_node_goes_in_at_the_bar() {
     let at = |node| now.iter().position(|n| *n == node);
     assert_eq!(at(second), at(block).map(|p| p + 1), "the new node is not at the bar: {now:?}");
     assert!(at(hole) > at(second), "the node past the bar moved above the new one: {now:?}");
-    bench.run(&timeline(TimelineOp::SetBar(RollbackBar::AtEnd)));
+    bench.run(&timeline(TimelineOp::SetBar(BarAt::EndOfEvery)));
     let held = part_holds(&bench);
     assert!(Want { mm3: bored_volume() + 1000.0, within: WITHIN }.met_by(held.volume), "the bar at the end: {held:?}");
 }
@@ -267,11 +267,11 @@ fn a_cut_put_in_below_a_rounding_joins_the_chain() {
         tangency: Value::literal(1.0),
         overflow: qymcad_doc::BlendOverflow::KeepEdge,
     }));
-    bench.run(&timeline(TimelineOp::SetBar(RollbackBar::After(block))));
+    bench.run(&timeline(TimelineOp::SetBar(BarAt::After(block))));
     let sketch = bench.sketch();
     bench.rect(sketch, Rect { centre: Point2 { x: 0.0, y: -15.0 }, half: Vec2 { x: 25.0, y: 5.0 } });
     let _cut = bench.prism(sketch, Extent::Length { value: Value::literal(20.0) }, Combine::Cut(Target::PartBody));
-    bench.run(&timeline(TimelineOp::SetBar(RollbackBar::AtEnd)));
+    bench.run(&timeline(TimelineOp::SetBar(BarAt::EndOfEvery)));
     let held = part_holds(&bench);
     let want = 10000.0 - 40.0 * 4.0 * (1.0 - std::f64::consts::FRAC_PI_4);
     assert!(
@@ -296,7 +296,7 @@ fn a_sketch_past_the_bar_is_laid_and_an_extrusion_of_it_at_the_bar_moves_it_up_a
     let beside = bench.sketch();
     bench.rect(beside, Rect { centre: Point2 { x: 40.0, y: 0.0 }, half: Vec2 { x: 5.0, y: 5.0 } });
     let was = bench.derived().sketch(on_top).map(|derived| derived.frame);
-    bench.run(&timeline(TimelineOp::SetBar(RollbackBar::After(block))));
+    bench.run(&timeline(TimelineOp::SetBar(BarAt::After(block))));
     bench.settle();
     let holder = |bench: &Bench, sketch| {
         bench.doc(|doc| node_holding(doc, AnyId::Sketch(sketch)).map(|node| node.id)).expect("the sketch's node")
@@ -338,7 +338,7 @@ fn a_sketch_past_the_bar_is_laid_and_an_extrusion_of_it_at_the_bar_moves_it_up_a
     assert_eq!(at(holder(&bench, beside)).map(|p| p + 1), at(boxed), "the sketch stands right before the box: {now:?}");
     assert!(at(boxed) < at(hole), "the box stands at the bar, above the hole: {now:?}");
     assert_eq!(bench.state(boxed), Some(qymcad_rebuild::NodeOutcome::Built), "the box of the sketch builds");
-    bench.run(&timeline(TimelineOp::SetBar(RollbackBar::AtEnd)));
+    bench.run(&timeline(TimelineOp::SetBar(BarAt::EndOfEvery)));
     bench.settle();
     let held = part_holds(&bench);
     // the bored block, the box beside it and the square 4 x 4 x 3 on the top
@@ -366,14 +366,14 @@ fn a_sketch_on_a_rolled_back_face_is_fixed_at_any_bar_and_one_following_a_body_b
         usage: EntityUse::Geometry,
     })));
     bench.settle();
-    bench.run(&timeline(TimelineOp::SetBar(RollbackBar::AtStart)));
+    bench.run(&timeline(TimelineOp::SetBar(BarAt::StartOfEvery)));
     bench.settle();
     let topped = bench.prism(on_top, Extent::Length { value: Value::literal(3.0) }, Combine::NewBody);
     bench.settle();
     assert_eq!(bench.state(topped), Some(qymcad_rebuild::NodeOutcome::Built), "the top's extrusion with the bar first");
     let seat = bench.doc(|doc| doc.sketch(on_top).map(|s| s.plane.clone()));
     assert!(matches!(seat, Some(qymcad_doc::SketchPlane::Datum(_))), "the sketch fixed on a datum plane: {seat:?}");
-    bench.run(&timeline(TimelineOp::SetBar(RollbackBar::After(block))));
+    bench.run(&timeline(TimelineOp::SetBar(BarAt::After(block))));
     bench.settle();
     let profiles = bench.doc(|doc| doc.sketch(follows).map(|s| s.contours.ids().collect()).unwrap_or_default());
     let spec = FeatureKind::Prism(qymcad_doc::PrismFeature {

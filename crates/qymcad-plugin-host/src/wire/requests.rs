@@ -4,7 +4,7 @@
 //! whose shapes have settled. The sketch, feature and assembly families of the package are refused as not carried
 //! by this host yet ([`RequestMiss::NotCarried`]), never guessed at.
 
-use qymcad_doc::{Name, NodePlace, NodeState, RollbackBar, Units};
+use qymcad_doc::{BarAt, Name, NodePlace, NodeState, Units};
 use qymcad_ops::{
     Cascade, DeleteNode, DocOp, GiveName, MetaChange, NewParam, NodeStateChange, OpRequest, RenameRec, Reorder,
     SetFill, SetValue, TimelineOp, ValueOp,
@@ -70,12 +70,13 @@ fn value_op(op: &wit_req::ValueOp) -> Option<ValueOp> {
     })
 }
 
-/// Where the rollback bar stands, as a plugin wrote it.
-pub(crate) fn bar_in(bar: wit_req::RollbackBar) -> Option<RollbackBar> {
+/// Where a plugin moves the rollback bar, which names no part: after a node into the bar of its part, at the start or
+/// the end into the bars of every part.
+pub(crate) fn bar_in(bar: wit_req::RollbackBar) -> Option<BarAt> {
     Some(match bar {
-        wit_req::RollbackBar::AtStart => RollbackBar::AtStart,
-        wit_req::RollbackBar::After(node) => RollbackBar::After(id(node.raw)?),
-        wit_req::RollbackBar::AtEnd => RollbackBar::AtEnd,
+        wit_req::RollbackBar::AtStart => BarAt::StartOfEvery,
+        wit_req::RollbackBar::After(node) => BarAt::After(id(node.raw)?),
+        wit_req::RollbackBar::AtEnd => BarAt::EndOfEvery,
     })
 }
 

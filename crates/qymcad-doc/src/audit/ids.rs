@@ -5,7 +5,7 @@
 use super::{AnyId, Census, DocView, FaultCode, FaultFacts, FaultPlace, Faults, Id, RecordEntry, SketchRec};
 
 use crate::record::{RefRole, is_sketch_item, raw_of};
-use crate::records::RollbackBar;
+use crate::records::{PartBar, RollbackBar};
 
 /// Runs the checks of ids and references.
 pub(super) fn check(view: DocView<'_>, entries: &[RecordEntry<'_>], census: &Census, faults: &mut Faults) {
@@ -92,10 +92,20 @@ fn references(entry: &RecordEntry<'_>, census: &Census, faults: &mut Faults) {
 /// The references the document holds outside its records: the rollback bar, the parts the colours are kept for and
 /// the nodes whose bodies are named.
 fn document_references(view: DocView<'_>, census: &Census, faults: &mut Faults) {
-    if let RollbackBar::After(node) = view.timeline().bar()
-        && !census.exists(AnyId::Node(node))
-    {
-        faults.say(FaultCode::Dangling, FaultPlace::Document, FaultFacts::Reference { to: AnyId::Node(node) });
+    let timeline = view.timeline();
+    for PartBar { part, bar } in timeline.bars() {
+        let part_gone = !census.exists(AnyId::Component(part));
+        let node_gone = match bar {
+            // a bar after a node names a node of its own part
+            RollbackBar::After(node) => (!census.exists(AnyId::Node(node))
+                || timeline.node(node).is_some_and(|held| held.part != part))
+            .then_some(AnyId::Node(node)),
+            RollbackBar::AtStart | RollbackBar::AtEnd => None,
+        };
+        let gone = node_gone.or(part_gone.then_some(AnyId::Component(part)));
+        if let Some(to) = gone {
+            faults.say(FaultCode::Dangling, FaultPlace::Document, FaultFacts::Reference { to });
+        }
     }
     let colours = view.colours();
     let parts = colours.parts.keys().chain(colours.faces.keys()).chain(colours.triangles.keys());

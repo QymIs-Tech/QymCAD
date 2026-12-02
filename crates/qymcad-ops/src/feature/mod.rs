@@ -234,14 +234,14 @@ pub(crate) struct Stand {
     pub(crate) above: Above,
 }
 
-/// The nodes standing above `above` in the order of building.
-fn nodes_above(view: DocView<'_>, above: Above) -> Vec<&Node> {
+/// The nodes standing above `above` in the order of building, a place at the bar read at the bar of `part`.
+fn nodes_above(view: DocView<'_>, part: Id<ComponentRec>, above: Above) -> Vec<&Node> {
     let timeline = view.timeline();
     let through = match above {
         Above::Node(node) => timeline.position(node),
         Above::Place(NodePlace::AtStart) => Some(0),
         Above::Place(NodePlace::After(anchor)) => timeline.position(anchor).map(|p| p.saturating_add(1)),
-        Above::Place(NodePlace::AtBar) => Some(timeline.bar_position()),
+        Above::Place(NodePlace::AtBar) => Some(timeline.bar_position(part)),
     };
     timeline.in_order().take(through.unwrap_or(0)).collect()
 }
@@ -295,7 +295,7 @@ fn check_kind(ctx: &CheckCtx<'_>, kind: &FeatureKind, stand: Stand) -> Option<Re
     }
     let behaves = behaviour(kind);
     if let Some(Combine::Cut(Target::PartBody) | Combine::Intersect(Target::PartBody)) = behaves.combine() {
-        let has_body = nodes_above(view, stand.above)
+        let has_body = nodes_above(view, stand.part, stand.above)
             .iter()
             .any(|n| n.part == stand.part && n.state == NodeState::Active && held_by(&n.kind).is_none());
         if !has_body {
@@ -390,7 +390,7 @@ fn create_refusal(ctx: &CheckCtx<'_>, new: &NewFeature) -> Option<Refusal> {
         return Some(Refusal::gone(AnyId::Node(anchor)));
     }
     // a sketch read from below that cannot come up as it lies is fixed where it stands; one that cannot be is refused
-    if let Err(refusal) = sketch_fixed::to_fix(ctx.view, ctx.facts, &new.spec, new.place) {
+    if let Err(refusal) = sketch_fixed::to_fix(ctx.view, ctx.facts, &new.spec, new.part, new.place) {
         return Some(refusal);
     }
     let stand = Stand { part: new.part, at: At::New, above: Above::Place(new.place) };

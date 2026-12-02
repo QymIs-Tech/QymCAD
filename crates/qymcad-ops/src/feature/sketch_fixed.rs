@@ -27,9 +27,9 @@ pub(super) struct ToFix {
     pub(super) frame: Frame3,
 }
 
-/// THE SKETCHES `spec`, PUT IN AT `place`, READS FROM BELOW THAT ARE FIXED WHERE THEY STAND: each read sketch whose node
-/// stands below the place and that the timeline cannot move up to it as it lies (it lies on a face or a datum plane
-/// made below the place). A sketch that cannot be fixed - never laid, or projecting a body made below the place, which
+/// THE SKETCHES `spec`, PUT IN AT `place` IN `part`, READS FROM BELOW THAT ARE FIXED WHERE THEY STAND: each read
+/// sketch whose node stands below the place and that the timeline cannot move up to it as it lies (it lies on a face or
+/// a datum plane made below the place). A sketch that cannot be fixed - never laid, or projecting a body made below the place, which
 /// it would still read - answers the refusal of the move ([`check_reorder`]).
 ///
 /// # Errors
@@ -39,9 +39,11 @@ pub(super) fn to_fix(
     view: DocView<'_>,
     facts: &dyn DerivedFacts,
     spec: &FeatureKind,
+    part: Id<ComponentRec>,
     place: NodePlace,
 ) -> Result<Vec<ToFix>, Refusal> {
-    let above: Vec<Id<Node>> = super::nodes_above(view, super::Above::Place(place)).iter().map(|n| n.id).collect();
+    let above: Vec<Id<Node>> =
+        super::nodes_above(view, part, super::Above::Place(place)).iter().map(|n| n.id).collect();
     let mut sketches: Vec<Id<SketchRec>> = Vec::new();
     for id in spec.refs().ids() {
         let sketch = if let AnyId::Sketch(sketch) = id { Some(sketch) } else { view.sketch_of(id) };

@@ -28,7 +28,7 @@ frames.
 - `sketch_on_base_plane` - the request of a new sketch on a base plane of a part, at the plane's origin
 - `source_rows`, `SourceRows`, `SourceRow` - the kept files of the imports, their sizes in words and the file a click brings in again
 - `body_names`, `body_words` - what every body is called: the kept name, else the one it gets when first built
-- `node_menu_request`, `NodeMenu` - the request an entry of an operation's row menu makes (rollback bar here, above, cleared; switch off or on; move up or down)
+- `node_menu_request`, `NodeMenu` - the request an entry of an operation's row menu makes (the rollback bar of the row's part here, above, cleared; switch off or on; move up or down)
 - `deletion`, `Deletion`, `DeleteQuestion` - what a delete of the records and bodies selected takes (the own body of
   a node by the earliest node of its chain, a boolean walked through its base, the walk stopping at a further piece of
   a cut and at a split; every piece of a split and a further piece of a cut alone; a copy of a pattern of components

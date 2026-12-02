@@ -4,8 +4,8 @@
 //! with nothing to rebuild still moves the derived revision.
 
 use qymcad_doc::{
-    BasePlane, DatumNumber, DatumValue, FeatureField, FeatureKind, FeatureValue, FilletFeature, Id, Node, NodeState,
-    OffsetBase, RollbackBar, TopoRef, Value, ValueInput, ValueKey,
+    BarAt, BasePlane, DatumNumber, DatumValue, FeatureField, FeatureKind, FeatureValue, FilletFeature, Id, Node,
+    NodeState, OffsetBase, TopoRef, Value, ValueInput, ValueKey,
 };
 use qymcad_kernel_port::GeomQuality;
 use qymcad_math::{Length, Placement, Point2, Vec2, Vec3};
@@ -206,7 +206,7 @@ fn a_switch_or_the_bar_builds_nothing_above_the_node_and_back_gives_the_same() {
     let _on = bench.run(&switch(chain.pocket, NodeState::Active));
     failures.extend(first.differences(&bench.shot()).into_iter().map(|d| format!("switched back: {d}")));
     let bar = |at| OpRequest::Timeline(TimelineOp::SetBar(at));
-    let _bar = bench.run(&bar(RollbackBar::After(chain.block)));
+    let _bar = bench.run(&bar(BarAt::After(chain.block)));
     for node in [chain.pocket, chain.fillet] {
         if bench.state(node) != Some(NodeOutcome::PastBar) {
             failures.push(format!("{node:?} below the bar stands {:?}", bench.state(node)));
@@ -219,7 +219,7 @@ fn a_switch_or_the_bar_builds_nothing_above_the_node_and_back_gives_the_same() {
     if recipe(&bench, chain.block) != block_recipe {
         failures.push("the block above the bar was rebuilt".to_owned());
     }
-    let _end = bench.run(&bar(RollbackBar::AtEnd));
+    let _end = bench.run(&bar(BarAt::EndOfEvery));
     failures.extend(first.differences(&bench.shot()).into_iter().map(|d| format!("bar back at the end: {d}")));
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
@@ -437,9 +437,9 @@ fn the_bar_moved_down_plans_only_the_rows_it_crosses() {
         };
         let crossed = below(&bench, stood);
         let bar = |at| OpRequest::Timeline(TimelineOp::SetBar(at));
-        let _up = bench.run(&bar(RollbackBar::After(stood)));
+        let _up = bench.run(&bar(BarAt::After(stood)));
         bench.settle();
-        let _down = bench.run(&bar(RollbackBar::AtEnd));
+        let _down = bench.run(&bar(BarAt::EndOfEvery));
         let down = planned(&bench);
         bench.settle();
         if down.iter().any(|n| !crossed.contains(n)) || !down.contains(&chain.fillet) {

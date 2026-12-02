@@ -742,10 +742,11 @@ pub(crate) fn nodes(cx: &mut Ctx<'_>, kept: &Kept, sketches: &Sketches) -> Resul
     }
     holders(cx, sketches, &mut order, &mut nodes)?;
     let bar = bar(old, &last_kept);
-    Ok(Built { timeline: TimelineFile { order, nodes, bar }, comp_patterns })
+    Ok(Built { timeline: TimelineFile { order, nodes, bar, bars: Vec::new() }, comp_patterns })
 }
 
-/// Where the rollback bar stands: below the kept node the old bar stood below, or at the start or the end.
+/// Where the one rollback bar of the old file stands, read into the bars of the parts when the file opens: below the
+/// kept node the old bar stood below, or at the start or the end.
 fn bar(old: &OldDocument, last_kept: &BTreeMap<usize, Id<Node>>) -> RollbackBar {
     let Some(built) = old.rollback.and_then(|n| usize::try_from(n).ok()) else { return RollbackBar::AtEnd };
     if built >= old.timeline.len() {

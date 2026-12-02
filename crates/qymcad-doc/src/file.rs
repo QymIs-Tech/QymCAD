@@ -26,7 +26,7 @@ pub(crate) use probe::all_finite;
 
 pub use error::*;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -36,7 +36,7 @@ use qymcad_value::{Code, Limits};
 use crate::document::{DocFields, DocParts, NameGiven, Names};
 use crate::records::{
     AxisRec, Colours, CompPatternRec, ComponentRec, ConnectorRec, ExternalRefRec, FreeContourRec, JointRec, MateRec,
-    Node, ParamRec, PlaneRec, PointRec, RelationRec, RollbackBar, SideRec, SketchRec, SourceRec,
+    Node, ParamRec, PartBar, PlaneRec, PointRec, RelationRec, RollbackBar, SideRec, SketchRec, SourceRec,
 };
 use crate::{
     BodyMarks, ComponentTree, DocMeta, DocSettings, DocView, Document, Id, IdAlloc, Sections, SpecSource, Store,
@@ -121,8 +121,58 @@ pub struct TimelineFile {
     pub order: Vec<Id<Node>>,
     /// The nodes by id.
     pub nodes: BTreeMap<Id<Node>, Node>,
-    /// Where the rollback bar stands.
+    /// The one bar of a file written before every part had a bar of its own, read into the bars of the parts: after a
+    /// node into the bar of its part, at the start into the bar of every part. Written only at the end, so never.
+    #[serde(default = "bar_at_end", skip_serializing_if = "bar_is_at_end")]
     pub bar: RollbackBar,
+    /// The bars of the parts rolled back; a part not listed has its bar at the end.
+    #[serde(default)]
+    pub bars: Vec<PartBar>,
+}
+
+/// The bar a file of no `bar` holds: at the end.
+fn bar_at_end() -> RollbackBar {
+    RollbackBar::AtEnd
+}
+
+/// Whether the one bar of an older file stands at the end, so it is not written.
+fn bar_is_at_end(bar: &RollbackBar) -> bool {
+    *bar == RollbackBar::AtEnd
+}
+
+/// THE BARS OF THE PARTS a file holds, the one bar of an older file read as it was built: that bar put aside every node
+/// below it, of every part, so each part with a node below it is rolled back to its last node above it, to its start
+/// when none is above; at the start, every part that holds a node is. A bar after a node the file does not hold puts
+/// nothing aside, as the older program built it. The bars of the file come after it, a bar at the end or of a part of
+/// no node not kept.
+fn bars_read(timeline: &TimelineFile) -> BTreeMap<Id<ComponentRec>, RollbackBar> {
+    let part_of = |id: &Id<Node>| timeline.nodes.get(id).map(|node| node.part);
+    let parts: BTreeSet<Id<ComponentRec>> = timeline.nodes.values().map(|node| node.part).collect();
+    let mut bars = BTreeMap::new();
+    let below = match timeline.bar {
+        RollbackBar::After(held) => timeline.order.iter().position(|id| *id == held).map(|at| at + 1),
+        RollbackBar::AtStart => Some(0),
+        RollbackBar::AtEnd => None,
+    };
+    if let Some(below) = below {
+        let above = timeline.order.get(..below).unwrap_or(&[]);
+        let under = timeline.order.get(below..).unwrap_or(&[]);
+        for part in &parts {
+            if !under.iter().any(|id| part_of(id) == Some(*part)) {
+                continue;
+            }
+            let last = above.iter().rev().find(|id| part_of(id) == Some(*part));
+            bars.insert(*part, last.map_or(RollbackBar::AtStart, |id| RollbackBar::After(*id)));
+        }
+    }
+    for PartBar { part, bar } in &timeline.bars {
+        if *bar == RollbackBar::AtEnd || !parts.contains(part) {
+            bars.remove(part);
+        } else {
+            bars.insert(*part, *bar);
+        }
+    }
+    bars
 }
 
 /// The component tree as the file holds it.
@@ -236,7 +286,8 @@ pub fn to_file(doc: &Document, producer: &Producer, ids: &IdAlloc) -> DocumentFi
         timeline: TimelineFile {
             order: timeline.order().to_vec(),
             nodes: map_of(timeline.nodes()),
-            bar: timeline.bar(),
+            bar: RollbackBar::AtEnd,
+            bars: timeline.bars().collect(),
         },
         planes: map_of(planes),
         points: map_of(points),
@@ -306,13 +357,14 @@ pub fn from_file(file: DocumentFile, specs: &dyn SpecSource) -> Result<Loaded, L
         let side = side.into_iter().map(|SideEntry { name, bytes }| SideRec { name, bytes }).collect();
         embedded.insert(id, SourceRec { id, file_name, extension, bytes, side });
     }
+    let bars = bars_read(&timeline);
     let document = Document::from_parts(DocParts {
         meta,
         settings,
         params: store_of(params),
         names: named,
         sketches: store_of(sketches),
-        timeline: Timeline::new(timeline.order, store_of(timeline.nodes), timeline.bar),
+        timeline: Timeline::new(timeline.order, store_of(timeline.nodes), bars),
         planes: store_of(planes),
         points: store_of(points),
         axes: store_of(axes),

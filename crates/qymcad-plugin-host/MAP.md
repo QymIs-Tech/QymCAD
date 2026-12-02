@@ -528,7 +528,8 @@ The read grant: a frozen revision of the document as a plugin queries it. The on
 - `pub(crate) struct ViewKey` - The revision and the context a view reads.
 - `fn owner(key: &ValueKey) -> AnyId` - The record a value is stored on: what a read of a value of a record that is gone names.
 - `fn placement_out(placement: Placement) -> wit::Placement`
-- `fn bar_out(bar: RollbackBar) -> wit_req::RollbackBar`
+- `fn bar_read(timeline: &qymcad_doc::Timeline) -> RollbackBar` - THE ROLLBACK BAR A PLUGIN READS, which names no part: at the end when no part is rolled back; at the start when every part rolled back stands at its start; else a part's bar after a node, which written back moves that part's bar alone - never one at the start, which written back would roll back every part.
+- `fn bar_out(bar: RollbackBar) -> wit_req::RollbackBar` - The rollback bar as the plugin's words carry it.
 - `fn not_carried<T>() -> Result<T, wit_read::ReadMiss>`
 - `impl ViewHandle`
   - `fn value_info(&self, scope: &Scope<'_>, key: &ValueKey) -> Option<wit_read::ValueInfo>` - What a value reads in this view.
@@ -656,7 +657,7 @@ A change of the document a plugin asks for, from the package's `op-request` to t
 - `pub(crate) fn request_in(request: &wit_req::OpRequest) -> Result<OpRequest, RequestMiss>` - The program's request of a plugin's.
 - `fn doc_op(op: &wit_req::DocOp) -> DocOp`
 - `fn value_op(op: &wit_req::ValueOp) -> Option<ValueOp>`
-- `pub(crate) fn bar_in(bar: wit_req::RollbackBar) -> Option<RollbackBar>` - Where the rollback bar stands, as a plugin wrote it.
+- `pub(crate) fn bar_in(bar: wit_req::RollbackBar) -> Option<BarAt>` - Where a plugin moves the rollback bar, which names no part: after a node into the bar of its part, at the start or the end into the bars of every part.
 - `fn timeline_op(op: &wit_req::TimelineOp) -> Option<TimelineOp>`
 
 ## `qymcad_plugin_host::wire::spec`

@@ -2,10 +2,10 @@
 //! faces, a delete, a switch-off, the rollback bar), and the names of faces, edges and vertices the kernel would give.
 
 use qymcad_doc::{
-    AutoName, BasePlane, BodyRef, BodySlot, Combine, CompPatternLayout, CompPatternRec, CompRow, CompRows,
+    AutoName, BarAt, BasePlane, BodyRef, BodySlot, Combine, CompPatternLayout, CompPatternRec, CompRow, CompRows,
     ComponentKind, ComponentRec, DocView, Document, Edit, FeatureKind, FeaturePlane, Grounding, History, Id, IdAlloc,
     Name, NameId, NameKind, NameTable, Node, NodePlace, NodeState, OpName, PrimitiveFeature, PrimitiveShape, Refusal,
-    RollbackBar, Settle, SpecSource, SplitBodyFeature, SplitFaceFeature, UndoCap, Value, ValueKey, Visibility,
+    Settle, SpecSource, SplitBodyFeature, SplitFaceFeature, UndoCap, Value, ValueKey, Visibility,
 };
 use qymcad_kernel_port::{
     Absorbed, CutOff, EdgeName, EndFaces, FaceName, FacePair, FaceRole, NameSource, NamedAfter, NewName, Side,
@@ -147,7 +147,7 @@ pub(crate) fn suppress(start: &mut Start, node: Id<Node>) {
 
 /// Puts the rollback bar right below `node`.
 pub(crate) fn bar_after(start: &mut Start, node: Id<Node>) {
-    run(&mut start.history, "bar", &mut |edit| edit.timeline().set_bar(RollbackBar::After(node)));
+    run(&mut start.history, "bar", &mut |edit| edit.timeline().set_bar(BarAt::After(node)));
 }
 
 /// A pattern of components repeating the part: its record, its node and its copies, each a part of its own.

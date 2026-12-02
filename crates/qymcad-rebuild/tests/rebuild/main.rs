@@ -20,6 +20,7 @@ mod interference;
 mod loft_holes;
 mod lost_reference;
 mod own_sets;
+mod part_bars;
 mod quality;
 mod same_result;
 mod saved_bodies;

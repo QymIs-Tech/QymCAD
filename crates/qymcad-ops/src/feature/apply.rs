@@ -44,7 +44,7 @@ fn create(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, new: &NewFeature) -> Result<A
     let name = node_name(view, &kind);
     let carried = carried_on(ctx, &kind, new);
     // a sketch read from below that cannot come up as it lies is fixed where it stands, its plane where this goes
-    let to_fix = super::sketch_fixed::to_fix(view, ctx.facts, &kind, new.place)?;
+    let to_fix = super::sketch_fixed::to_fix(view, ctx.facts, &kind, new.part, new.place)?;
     let fixed = super::sketch_fixed::fix(edit, &to_fix, new.place)?;
     let node = Node { id: edit.new_id(), name, kind, part: new.part, state: NodeState::Active };
     let id = edit.timeline().insert(node, fixed.place)?;

@@ -138,7 +138,8 @@ interface requests {
         set-fill(set-fill),
     }
 
-    /// Where the rollback bar stands; it names a node, never a place in the list.
+    /// Where the rollback bar stands; it names a node, never a place in the list. Every part has a bar of its own:
+    /// `after` moves the bar of the node's part, `at-start` and `at-end` the bars of every part.
     variant rollback-bar {
         at-start,
         after(node-id),

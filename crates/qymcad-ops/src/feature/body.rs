@@ -16,7 +16,7 @@ use qymcad_phrase::{Notice, Phrase, key};
 
 use super::copies::move_numbers;
 use super::table::{At, Read, value_refused};
-use super::{Above, evaluated, node_name, nodes_above};
+use super::{evaluated, node_name};
 use crate::naming::auto_name;
 use crate::operation::said;
 use crate::{AcceptNodeFound, Applied, BodyLook, GivenName, LookColour, MoveBody, PieceToPart, Specs};
@@ -58,7 +58,8 @@ pub(super) fn piece_refusal(view: DocView<'_>, piece: &PieceToPart) -> Option<Re
         Ok(node) => node,
         Err(refusal) => return Some(refusal),
     };
-    if !nodes_above(view, Above::Place(NodePlace::AtBar)).iter().any(|n| n.id == node.id) {
+    // the piece is a body built: its maker stands above the bar of its part
+    if view.timeline().past_bar(node.id) {
         return Some(Refusal::structure(StructureRefusal::OrderBreaksInputs, AnyId::Node(node.id)));
     }
     let Some(parent) = view.component(piece.parent) else {

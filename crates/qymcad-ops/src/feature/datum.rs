@@ -241,7 +241,7 @@ fn check_bases(view: DocView<'_>, shape: &DatumShape, stand: Standing) -> Result
     if bases.is_empty() {
         return Ok(());
     }
-    let above: BTreeSet<AnyId> = nodes_above(view, stand.above)
+    let above: BTreeSet<AnyId> = nodes_above(view, stand.part, stand.above)
         .iter()
         .filter_map(|node| DatumRec::held_by(&node.kind))
         .map(DatumRec::id)

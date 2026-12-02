@@ -11,6 +11,7 @@
 //! Nothing derived lives here: meshes, solved placements, evaluated values, rebuild errors, the active component and
 //! the selection belong to their owners, so an undo step, the dirty key and a saved file hold only what the person made.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -19,7 +20,7 @@ use qymcad_value::Ident;
 
 use crate::records::{
     AxisRec, Colours, CompPatternRec, ComponentKind, ComponentRec, ConnectorRec, ExternalRefRec, FreeContourRec,
-    JointRec, MateRec, Node, ParamRec, PlaneRec, PointRec, RelationRec, RollbackBar, SketchRec, SourceRec,
+    JointRec, MateRec, Node, ParamRec, PartBar, PlaneRec, PointRec, RelationRec, RollbackBar, SketchRec, SourceRec,
 };
 use crate::{AnyId, BodyMarks, Id, Refusal, Sections, Store, StructureRefusal, ValueKey};
 
@@ -164,19 +165,24 @@ impl Names {
     }
 }
 
-/// The timeline: the nodes, their order and the rollback bar. The order is a list of ids beside the store, so a
-/// reorder moves ids and never copies a node.
+/// The timeline: the nodes, their order and the rollback bar of every part. The order is a list of ids beside the
+/// store, so a reorder moves ids and never copies a node. A part with no bar kept has its bar at the end; a bar is kept
+/// only for a part that holds nodes, and a bar after a node names a node of its part.
 #[derive(Clone, Debug)]
 pub struct Timeline {
     pub(crate) order: Arc<Vec<Id<Node>>>,
     pub(crate) nodes: Store<Node>,
-    pub(crate) bar: RollbackBar,
+    pub(crate) bars: BTreeMap<Id<ComponentRec>, RollbackBar>,
 }
 
 impl Timeline {
     /// A timeline from its parts. The order lists every node of the store once; the audit checks it.
-    pub(crate) fn new(order: Vec<Id<Node>>, nodes: Store<Node>, bar: RollbackBar) -> Timeline {
-        Timeline { order: Arc::new(order), nodes, bar }
+    pub(crate) fn new(
+        order: Vec<Id<Node>>,
+        nodes: Store<Node>,
+        bars: BTreeMap<Id<ComponentRec>, RollbackBar>,
+    ) -> Timeline {
+        Timeline { order: Arc::new(order), nodes, bars }
     }
 
     /// The node ids in building order.
@@ -227,27 +233,37 @@ impl Timeline {
         self.order.iter().position(|n| *n == id)
     }
 
-    /// Where the rollback bar stands.
+    /// Where the rollback bar of `part` stands: at the end for a part rolled back nowhere.
     #[must_use]
-    pub fn bar(&self) -> RollbackBar {
-        self.bar
+    pub fn bar(&self, part: Id<ComponentRec>) -> RollbackBar {
+        self.bars.get(&part).copied().unwrap_or(RollbackBar::AtEnd)
     }
 
-    /// Where the bar stands in the order, from 0: where a node put in at the bar lands, and the first place past it.
-    #[must_use]
-    pub fn bar_position(&self) -> usize {
-        match self.bar {
-            RollbackBar::AtStart => 0,
-            RollbackBar::After(held) => self.position(held).map_or(self.len(), |p| p + 1),
-            RollbackBar::AtEnd => self.len(),
-        }
+    /// The bars of the parts rolled back: every bar that does not stand at the end.
+    pub fn bars(&self) -> impl Iterator<Item = PartBar> + '_ {
+        self.bars.iter().map(|(part, bar)| PartBar { part: *part, bar: *bar })
     }
 
-    /// Whether the node `id` stands past the rollback bar: below it in the order; `false` for a node the timeline does
-    /// not hold.
+    /// Where the bar of `part` stands in the order, from 0: where a node of the part put in at the bar lands, and the
+    /// first place past it - before the first node of the part with the bar at its start (the end for a part of no
+    /// node).
+    #[must_use]
+    pub fn bar_position(&self, part: Id<ComponentRec>) -> usize {
+        bar_place(&self.order, &self.nodes, PartBar { part, bar: self.bar(part) })
+    }
+
+    /// Whether the node `id` stands past the rollback bar of its part: below it in the order; `false` for a node the
+    /// timeline does not hold. The bars of other parts do not touch it.
     #[must_use]
     pub fn past_bar(&self, id: Id<Node>) -> bool {
-        self.position(id).is_some_and(|at| at >= self.bar_position())
+        let Some(node) = self.node(id) else { return false };
+        match self.bar(node.part) {
+            RollbackBar::AtStart => true,
+            RollbackBar::After(held) => {
+                self.position(held).is_some_and(|bar| self.position(id).is_some_and(|at| at > bar))
+            }
+            RollbackBar::AtEnd => false,
+        }
     }
 
     /// WHETHER THE ROLLBACK BAR PUTS THE NODE `id` ASIDE: it stands past the bar and is of a kind the bar puts aside
@@ -268,6 +284,19 @@ impl Timeline {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.order.is_empty()
+    }
+}
+
+/// WHERE THE BAR `bar` STANDS IN `order`, from 0: right below the node it stands after, before the first node of its
+/// part with the bar at the start (the end for a part of no node), the end with the bar at the end. The one rule of the
+/// place of a bar, for the timeline and for a move worked out on a copy of its order.
+pub(crate) fn bar_place(order: &[Id<Node>], nodes: &Store<Node>, bar: PartBar) -> usize {
+    match bar.bar {
+        RollbackBar::AtStart => {
+            order.iter().position(|id| nodes.get(*id).is_some_and(|node| node.part == bar.part)).unwrap_or(order.len())
+        }
+        RollbackBar::After(held) => order.iter().position(|id| *id == held).map_or(order.len(), |p| p + 1),
+        RollbackBar::AtEnd => order.len(),
     }
 }
 
@@ -475,7 +504,7 @@ impl Document {
             params: Store::default(),
             names: Names::default(),
             sketches: Store::default(),
-            timeline: Timeline::new(Vec::new(), Store::default(), RollbackBar::AtEnd),
+            timeline: Timeline::new(Vec::new(), Store::default(), BTreeMap::new()),
             planes: Store::default(),
             points: Store::default(),
             axes: Store::default(),
@@ -700,7 +729,7 @@ fn top<T>(store: &Store<T>) -> Option<u64> {
 /// The order of building of a timeline, for its bodies.
 #[derive(Clone, Debug, Default)]
 pub struct BuildOrder {
-    place: std::collections::BTreeMap<Id<Node>, usize>,
+    place: BTreeMap<Id<Node>, usize>,
 }
 
 /// Where a body stands in the order of building: the place of the node that makes it, then its slot. A body of a node

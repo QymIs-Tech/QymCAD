@@ -8,8 +8,8 @@
 //! reads the node stays and turns red, unless the cascade is asked for (see `crate::remove`).
 
 use qymcad_doc::{
-    AnyId, BodyChange, BodyRef, BodySlot, ContourRec, DocView, Edit, FeatureKind, Id, Name, Node, NodeState, OpName,
-    PrismFeature, Refusal, RefusalPlace, RevolveFeature, RollbackBar, SweepFeature, check_reorder,
+    AnyId, BarAt, BodyChange, BodyRef, BodySlot, ContourRec, DocView, Edit, FeatureKind, Id, Name, Node, NodeState,
+    OpName, PrismFeature, Refusal, RefusalPlace, RevolveFeature, SweepFeature, check_reorder,
 };
 use qymcad_phrase::{Phrase, key};
 
@@ -25,8 +25,10 @@ impl Operation for TimelineOp {
         let view = *view;
         let phrase = match self {
             // the step names of the bar and the switch are the released window's words, with no name in them
-            TimelineOp::SetBar(RollbackBar::AtEnd) => Phrase::new(key!("status-rollback-clear")),
-            TimelineOp::SetBar(RollbackBar::AtStart | RollbackBar::After(_)) => Phrase::new(key!("status-rollback")),
+            TimelineOp::SetBar(BarAt::EndOf(_) | BarAt::EndOfEvery) => Phrase::new(key!("status-rollback-clear")),
+            TimelineOp::SetBar(BarAt::StartOf(_) | BarAt::StartOfEvery | BarAt::After(_)) => {
+                Phrase::new(key!("status-rollback"))
+            }
             TimelineOp::SetState(NodeStateChange { state: NodeState::Active, .. }) => {
                 Phrase::new(key!("status-op-enabled"))
             }
@@ -97,8 +99,11 @@ impl Operation for TimelineOp {
         let view = *view;
         match self {
             TimelineOp::SetBar(bar) => match bar {
-                RollbackBar::After(node) => absent(view, *node),
-                RollbackBar::AtStart | RollbackBar::AtEnd => None,
+                BarAt::After(node) => absent(view, *node),
+                BarAt::StartOf(part) | BarAt::EndOf(part) => {
+                    view.component(*part).is_none().then(|| Refusal::gone(AnyId::Component(*part)))
+                }
+                BarAt::StartOfEvery | BarAt::EndOfEvery => None,
             },
             TimelineOp::SetState(NodeStateChange { node, .. }) | TimelineOp::Delete(DeleteNode { node, .. }) => {
                 absent(view, *node)

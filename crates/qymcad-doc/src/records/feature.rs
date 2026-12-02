@@ -57,9 +57,11 @@ pub enum NodeState {
     Suppressed,
 }
 
-/// Where the rollback bar stands. Only the nodes above it are built; a node added while the bar stands above the end
-/// is put in at the bar, and the bar moves past it, which is how building between existing steps works. The bar names
-/// a node, never a place in the list, so a reorder or a delete above it cannot move it to another node.
+/// Where the rollback bar of a part stands, over the nodes of that part alone: every part has a bar of its own, so a
+/// part rolled back leaves every other part built. Only the nodes of the part above it are built; a node of the part
+/// added while its bar stands above the end is put in at the bar, and the bar moves past it, which is how building
+/// between existing steps works. The bar names a node, never a place in the list, so a reorder or a delete above it
+/// cannot move it to another node.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RollbackBar {
     /// Above every node: nothing is built.
@@ -68,6 +70,31 @@ pub enum RollbackBar {
     After(Id<Node>),
     /// Below every node: everything is built.
     AtEnd,
+}
+
+/// The rollback bar of one part: the part and where its bar stands, as the file holds it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct PartBar {
+    /// The part.
+    pub part: Id<ComponentRec>,
+    /// Where its bar stands; a bar after a node names a node of the part.
+    pub bar: RollbackBar,
+}
+
+/// WHERE A ROLLBACK BAR IS MOVED: the bar of one part, told by a node of it or by the part, or the bars of every part
+/// at once - what a plugin, which names no part, asks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum BarAt {
+    /// Right below this node, in the bar of its part: it and every node of its part above it are built.
+    After(Id<Node>),
+    /// Above every node of this part: no node of it is built.
+    StartOf(Id<ComponentRec>),
+    /// Below every node of this part: all of it is built.
+    EndOf(Id<ComponentRec>),
+    /// The bar of every part above all its nodes.
+    StartOfEvery,
+    /// The bar of every part below all its nodes: the whole document built.
+    EndOfEvery,
 }
 
 /// A body read by a node: the node that made it and which of that node's bodies it is. The rebuild derives the same

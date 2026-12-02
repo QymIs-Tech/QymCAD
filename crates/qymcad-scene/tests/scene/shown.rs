@@ -697,8 +697,8 @@ fn a_suppressed_blend_shows_the_body_it_passes_on() {
         // the bar stands at the end as the part is built; moved only where a row asks it elsewhere
         let at = match row.bar {
             BarAt::End => None,
-            BarAt::UnderTheBlend => Some(qymcad_doc::RollbackBar::After(blend)),
-            BarAt::AboveTheBlend => Some(qymcad_doc::RollbackBar::After(block)),
+            BarAt::UnderTheBlend => Some(qymcad_doc::BarAt::After(blend)),
+            BarAt::AboveTheBlend => Some(qymcad_doc::BarAt::After(block)),
         };
         if let Some(at) = at {
             let _bar = bench.run(&OpRequest::Timeline(qymcad_ops::TimelineOp::SetBar(at)));
