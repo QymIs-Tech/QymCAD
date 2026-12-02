@@ -43,6 +43,8 @@ pub(crate) const CONSTRUCTION: &str = "construction";
 pub(crate) const SHOW_CONSTRAINTS: &str = "show-constraints";
 /// The switch of the sketch that puts the bodies behind it aside.
 pub(crate) const SHOW_BODIES: &str = qymcad_tool::SKETCH_BODIES_SWITCH;
+/// The path switch that shows the other sketches of the part while a sketch is open; off, only the open one stands.
+pub(crate) const SHOW_SKETCHES: &str = "show-sketches";
 
 /// A name of the workbench checked: a literal that is no code is a fault of the program, said when it is listed.
 pub(crate) fn named<T>(text: &'static str, make: impl Fn(&str) -> Result<T, CodeError>) -> Result<T, KitFault> {

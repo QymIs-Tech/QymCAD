@@ -55,6 +55,8 @@ The Sketch workbench as the program lists it. The one job owned here: say what t
 - `pub struct SketchBench` - The Sketch workbench.
 - `impl SketchBench`
   - `pub fn new() -> Result<SketchBench, KitFault>` - The workbench, its names checked.
+- `fn path_switches(id: &WorkbenchId) -> Result<Vec<PathSwitchSpec>, KitFault>` - The switches of the path bar and of the panel the Sketch declares: the snap, the ties laid while drawing, construction, "In context", the bodies and the other sketches shown, and the badges of the constraints.
+- `impl SketchBench`
   - `fn read(&self, view: &BenchView<'_>, sketch: &SketchRec) -> Option<Arc<Reading>>` - The reading of `sketch` as the document of `view` stands: remembered by the document's key.
   - `fn known(&self, view: &BenchView<'_>, sketch: &SketchRec) -> Known` - What `sketch` is known by in the panel and the card: its reading and the lines of its lineage.
 - `impl Workbench for SketchBench`
@@ -62,6 +64,7 @@ The Sketch workbench as the program lists it. The one job owned here: say what t
   - `fn kind(&self) -> BenchKind`
   - `fn head(&self) -> BenchHead`
   - `fn register(&self, reg: &mut Registrar) -> Result<(), RegisterRefusal>`
+  - `fn outlines(&self, view: &BenchView<'_>) -> qymcad_scene::HelperOutlines` - The other sketches hidden while a sketch is open and "Show sketches" is off; the open one, and what a tool takes, always stand.
   - `fn claims(&self, context: &BenchView<'_>) -> Claim`
   - `fn act(&self, action: &ActionCode, view: &BenchView<'_>, origin: &qymcad_tool::Origin) -> ActOutcome`
   - `fn card(&self, _card: &CardKey, _view: &BenchView<'_>) -> DeclaredCard`
@@ -155,6 +158,7 @@ What the three tool groups of the workbench share. The one job owned here: a hel
 - `pub(crate) const CONSTRUCTION: &str` - The code of construction: what a drawing tool draws is a construction aid, one mode of the sketch.
 - `pub(crate) const SHOW_CONSTRAINTS: &str` - The code of the "show constraints" switch of the workbench's path bar: the bench declares it, the badges of the open sketch read it once when they are laid ([`crate::SketchBadges::lay`]).
 - `pub(crate) const SHOW_BODIES: &str` - The switch of the sketch that puts the bodies behind it aside.
+- `pub(crate) const SHOW_SKETCHES: &str` - The path switch that shows the other sketches of the part while a sketch is open; off, only the open one stands.
 - `pub(crate) fn named<T>(text: &'static str, make: impl Fn(&str) -> Result<T, CodeError>) -> Result<T, KitFault>` - A name of the workbench checked: a literal that is no code is a fault of the program, said when it is listed.
 - `pub(crate) fn bench_id() -> Result<WorkbenchId, KitFault>` - The id of the workbench.
 - `pub(crate) fn tool_id(tool: SketchTool) -> Result<ToolId, KitFault>` - The id of a tool of the workbench, as its command row and every stored name spell it.

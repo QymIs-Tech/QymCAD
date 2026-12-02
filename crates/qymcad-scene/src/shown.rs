@@ -89,7 +89,7 @@ pub enum HiddenBecause {
         /// The component worked in.
         context: Id<ComponentRec>,
     },
-    /// A sketch is open, and the bodies outside its context are not drawn while it is.
+    /// A sketch is open, and "Show bodies" puts aside the bodies of the part it is drawn in.
     WhileSketching {
         /// The sketch open.
         sketch: Id<SketchRec>,
@@ -383,10 +383,8 @@ impl<'a> Rules<'a> {
         {
             return Shown::No(HiddenBecause::Consumed { by });
         }
-        if let Editing::Sketch(sketch) = self.input.editing
-            && self.input.show.sketch_bodies == crate::SketchBodies::Hidden
-        {
-            return Shown::No(HiddenBecause::WhileSketching { sketch });
+        if let Some(aside) = self.put_aside(body.owner) {
+            return Shown::No(aside);
         }
         self.placed(body.owner)
     }
@@ -490,10 +488,9 @@ impl<'a> Rules<'a> {
             return Shown::Yes(Standing::Own);
         }
         let Some(owner) = self.view.node(node).map(|n| n.part) else { return Shown::No(HiddenBecause::Gone) };
-        // inside the context its own; A SKETCH OF A NEIGHBOUR stands beside the part worked in as the neighbour's
-        // bodies do: a ghost with "In context" on, so a region of it is picked into an extrusion of this part (the
-        // sketch held by a reference), and hidden while a sketch is open but where that sketch lies on the neighbour's
-        // face
+        // inside the part worked in its own; A SKETCH OF A NEIGHBOUR stands beside it as the neighbour's bodies do: a
+        // ghost with "In context" on, so a region of it is picked into an extrusion of this part (the sketch held by
+        // a reference); with a sketch open, the Sketch's "Show sketches" hides it and every other sketch
         self.placed(owner)
     }
 
@@ -515,12 +512,7 @@ impl<'a> Rules<'a> {
             return Shown::No(HiddenBecause::HandHidden);
         }
         let Some(owner) = self.view.node(node).map(|n| n.part) else { return Shown::No(HiddenBecause::Gone) };
-        let seen_from = match self.input.editing {
-            Editing::Sketch(sketch) => {
-                self.holder(AnyId::Sketch(sketch)).and_then(|n| self.view.node(n)).map_or(self.context, |n| n.part)
-            }
-            Editing::Nothing | Editing::Feature(_) => self.context,
-        };
+        let seen_from = self.worked_in();
         // a datum of a part inside the assembly worked in stands with the part, as its body does: picked there as a
         // reference of the assembly (the axis of a pattern of components). Reported behaviour: the datum axis of a part
         // could not be clicked from the sub-assembly it stood in, so no pattern turned about it.
@@ -551,33 +543,52 @@ impl<'a> Rules<'a> {
         self.view.node(body.node).map(|node| node.part)
     }
 
-    /// The rule of the components for something standing in `owner`: inside the context, every component from it up
-    /// to the context must be shown; beside it, only with the neighbours shown and never while a sketch is open.
+    /// THE COMPONENT WORKED IN: the part of the sketch open, wherever the sketch was opened from (its row clicked from
+    /// the assembly above leaves the context there), else the context.
+    fn worked_in(&self) -> Id<ComponentRec> {
+        match self.input.editing {
+            Editing::Sketch(sketch) => {
+                self.holder(AnyId::Sketch(sketch)).and_then(|n| self.view.node(n)).map_or(self.context, |n| n.part)
+            }
+            Editing::Nothing | Editing::Feature(_) => self.context,
+        }
+    }
+
+    /// Why a body of `owner` is put aside while a sketch is open: "Show bodies" off puts aside the bodies of the part
+    /// the sketch is drawn in alone, the parts around standing as "In context" says.
+    fn put_aside(&self, owner: Id<ComponentRec>) -> Option<HiddenBecause> {
+        let Editing::Sketch(sketch) = self.input.editing else { return None };
+        let own = self.view.components().within(Nest { inner: owner, outer: self.worked_in() });
+        (self.input.show.sketch_bodies == crate::SketchBodies::Hidden && own)
+            .then_some(HiddenBecause::WhileSketching { sketch })
+    }
+
+    /// The rule of the components for something standing in `owner`: inside the component worked in
+    /// ([`Self::worked_in`]), every component from it up to that one must be shown; beside it, inside the assembly
+    /// around, only with the neighbours shown ("In context"), as ghosts, a sketch open or not. The part whose face the
+    /// sketch open lies on stands beside it with the neighbours shown even where it stands outside that assembly, so
+    /// the face it is drawn on is seen and its edges taken.
     fn placed(&self, owner: Id<ComponentRec>) -> Shown {
-        let nest = Nest { inner: owner, outer: self.context };
+        let worked = self.worked_in();
+        let nest = Nest { inner: owner, outer: worked };
         if self.view.components().within(nest) {
             return self.chain(nest, Standing::Own);
         }
-        if let Editing::Sketch(sketch) = self.input.editing {
-            // the part whose face the sketch lies on stands beside it as a ghost while "In context" is on, so the face
-            // it is drawn on is seen and its edges taken. Reported behaviour: a sketch on a face of another part showed
-            // nothing of that face.
-            if self.input.show.neighbours == Neighbours::Ghosted && self.host_part(sketch) == Some(owner) {
-                return Shown::Yes(Standing::Neighbour);
-            }
-            return Shown::No(HiddenBecause::WhileSketching { sketch });
+        let around = self.view.component(worked).and_then(|c| c.parent);
+        let ghosted = self.input.show.neighbours == Neighbours::Ghosted;
+        if ghosted
+            && let Some(parent) = around
+            && self.view.components().within(Nest { inner: owner, outer: parent })
+        {
+            return self.chain(Nest { inner: owner, outer: parent }, Standing::Neighbour);
         }
-        let around = self.view.component(self.context).and_then(|c| c.parent);
-        match (self.input.show.neighbours, around) {
-            (Neighbours::Ghosted, Some(parent))
-                if self.view.components().within(Nest { inner: owner, outer: parent }) =>
-            {
-                self.chain(Nest { inner: owner, outer: parent }, Standing::Neighbour)
-            }
-            (Neighbours::Ghosted | Neighbours::Hidden, Some(_) | None) => {
-                Shown::No(HiddenBecause::OutsideContext { context: self.context })
-            }
+        if ghosted
+            && let Editing::Sketch(sketch) = self.input.editing
+            && self.host_part(sketch) == Some(owner)
+        {
+            return Shown::Yes(Standing::Neighbour);
         }
+        Shown::No(HiddenBecause::OutsideContext { context: worked })
     }
 
     /// Every component from the inner one up to the outer one (not the outer one itself, so a hidden assembly stepped

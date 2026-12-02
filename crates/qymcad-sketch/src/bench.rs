@@ -75,52 +75,7 @@ impl SketchBench {
         let id = bench_id()?;
         let help = SectionId::new(HELP_SECTION).ok_or(KitFault::Section { name: HELP_SECTION })?;
         let rows = commands::rows(&id)?;
-        let switch = |text: &'static str| named(text, SwitchKey::new);
-        // the snap of the cursor, the ties laid while drawing and the badges of the constraints shown: each the value
-        // of its row of the settings, on by factory, as the path bar and the card offered them
-        let row_of = |field: PrefField| SwitchHeld::Setting { field: field.setting(id.settings_code()) };
-        let switches = vec![
-            PathSwitchSpec {
-                key: switch(SNAP_SWITCH)?,
-                word: MessageKey::Builtin(key!("wb-snap")),
-                held: SwitchHeld::Setting { field: FieldId::SnapInference },
-                shown: SwitchShown::PathBar,
-            },
-            PathSwitchSpec {
-                key: switch(AUTO_CONSTRAINTS)?,
-                word: MessageKey::Builtin(key!("wb-auto-constraints")),
-                held: row_of(PrefField::AutoConstraints),
-                shown: SwitchShown::PathBar,
-            },
-            // construction, one mode of the sketch: a chip of the bar with nothing in hand, and the switch of every
-            // drawing tool, set together, as the released sketch held it (`tool.construction`)
-            PathSwitchSpec {
-                key: switch(crate::common::CONSTRUCTION)?,
-                word: MessageKey::Builtin(key!("opt-construction-short")),
-                held: SwitchHeld::Bar { default: qymcad_tool::Lit::Off },
-                shown: SwitchShown::RestBar,
-            },
-            // the part whose face the sketch lies on, shown beside it as in the Part, one switch with the Part's
-            PathSwitchSpec {
-                key: switch(qymcad_tool::IN_CONTEXT_SWITCH)?,
-                word: MessageKey::Builtin(key!("wb-in-context")),
-                held: SwitchHeld::Shared { default: qymcad_tool::Lit::Off },
-                shown: SwitchShown::PathBar,
-            },
-            // the bodies behind the sketch, put aside while they are in the way of the drawing
-            PathSwitchSpec {
-                key: switch(crate::common::SHOW_BODIES)?,
-                word: MessageKey::Builtin(key!("sk-show-bodies")),
-                held: SwitchHeld::Bar { default: qymcad_tool::Lit::On },
-                shown: SwitchShown::PathBar,
-            },
-            PathSwitchSpec {
-                key: switch(SHOW_CONSTRAINTS)?,
-                word: MessageKey::Builtin(key!("sk-show-constraints")),
-                held: row_of(PrefField::ShowConstraints),
-                shown: SwitchShown::Panel,
-            },
-        ];
+        let switches = path_switches(&id)?;
         let mut groups = vec![draw::tools()?, edit::tools()?, measure::tools()?, drag::tools()?];
         // every contract with its contexts of work and its cases of every kind of curve
         for group in &mut groups {
@@ -158,6 +113,65 @@ impl SketchBench {
             lineage: SketchMemory::default(),
         })
     }
+}
+
+/// The switches of the path bar and of the panel the Sketch declares: the snap, the ties laid while drawing,
+/// construction, "In context", the bodies and the other sketches shown, and the badges of the constraints.
+fn path_switches(id: &WorkbenchId) -> Result<Vec<PathSwitchSpec>, KitFault> {
+    let switch = |text: &'static str| named(text, SwitchKey::new);
+    // the snap of the cursor, the ties laid while drawing and the badges of the constraints shown: each the value
+    // of its row of the settings, on by factory, as the path bar and the card offered them
+    let row_of = |field: PrefField| SwitchHeld::Setting { field: field.setting(id.settings_code()) };
+    Ok(vec![
+        PathSwitchSpec {
+            key: switch(SNAP_SWITCH)?,
+            word: MessageKey::Builtin(key!("wb-snap")),
+            held: SwitchHeld::Setting { field: FieldId::SnapInference },
+            shown: SwitchShown::PathBar,
+        },
+        PathSwitchSpec {
+            key: switch(AUTO_CONSTRAINTS)?,
+            word: MessageKey::Builtin(key!("wb-auto-constraints")),
+            held: row_of(PrefField::AutoConstraints),
+            shown: SwitchShown::PathBar,
+        },
+        // construction, one mode of the sketch: a chip of the bar with nothing in hand, and the switch of every
+        // drawing tool, set together, as the released sketch held it (`tool.construction`)
+        PathSwitchSpec {
+            key: switch(crate::common::CONSTRUCTION)?,
+            word: MessageKey::Builtin(key!("opt-construction-short")),
+            held: SwitchHeld::Bar { default: qymcad_tool::Lit::Off },
+            shown: SwitchShown::RestBar,
+        },
+        // the part whose face the sketch lies on, shown beside it as in the Part, one switch with the Part's
+        PathSwitchSpec {
+            key: switch(qymcad_tool::IN_CONTEXT_SWITCH)?,
+            word: MessageKey::Builtin(key!("wb-in-context")),
+            held: SwitchHeld::Shared { default: qymcad_tool::Lit::Off },
+            shown: SwitchShown::PathBar,
+        },
+        // the bodies behind the sketch, put aside while they are in the way of the drawing
+        PathSwitchSpec {
+            key: switch(crate::common::SHOW_BODIES)?,
+            word: MessageKey::Builtin(key!("sk-show-bodies")),
+            held: SwitchHeld::Bar { default: qymcad_tool::Lit::On },
+            shown: SwitchShown::PathBar,
+        },
+        // every other sketch, a neighbour's too, off at first: a sketch is drawn in alone; on, they stand as their
+        // own ticks say
+        PathSwitchSpec {
+            key: switch(crate::common::SHOW_SKETCHES)?,
+            word: MessageKey::Builtin(key!("sk-show-sketches")),
+            held: SwitchHeld::Bar { default: qymcad_tool::Lit::Off },
+            shown: SwitchShown::PathBar,
+        },
+        PathSwitchSpec {
+            key: switch(SHOW_CONSTRAINTS)?,
+            word: MessageKey::Builtin(key!("sk-show-constraints")),
+            held: row_of(PrefField::ShowConstraints),
+            shown: SwitchShown::Panel,
+        },
+    ])
 }
 
 impl SketchBench {
@@ -222,6 +236,20 @@ impl Workbench for SketchBench {
             rows: self.settings.clone(),
         });
         Ok(())
+    }
+
+    /// The other sketches hidden while a sketch is open and "Show sketches" is off; the open one, and what a tool
+    /// takes, always stand.
+    fn outlines(&self, view: &BenchView<'_>) -> qymcad_scene::HelperOutlines {
+        let shown = crate::common::path_switch(crate::common::SHOW_SKETCHES)
+            .ok()
+            .and_then(|switch| view.switches.lit(&switch))
+            .unwrap_or(qymcad_tool::Lit::Off);
+        let sketches = match (view.sketch, shown) {
+            (Some(_), qymcad_tool::Lit::Off) => qymcad_scene::Outlines::OnlyInHand,
+            (Some(_), qymcad_tool::Lit::On) | (None, _) => qymcad_scene::Outlines::Shown,
+        };
+        qymcad_scene::HelperOutlines { sketches, ..qymcad_scene::HelperOutlines::default() }
     }
 
     fn claims(&self, context: &BenchView<'_>) -> Claim {

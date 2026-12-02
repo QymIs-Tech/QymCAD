@@ -122,6 +122,7 @@ fn switch_icon(key: &str) -> &'static str {
         "auto-constraints" => ph::MAGIC_WAND,
         "show-constraints" => ph::EYE,
         qymcad_tool::SKETCH_BODIES_SWITCH => ph::CUBE_TRANSPARENT,
+        "show-sketches" => ph::PENCIL_SIMPLE_LINE,
         _ => ph::TOGGLE_LEFT,
     }
 }

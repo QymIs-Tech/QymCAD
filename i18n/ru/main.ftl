@@ -1206,6 +1206,7 @@ sk-overdefined-hint = Переопределяет эскиз (избыточн�
 sk-perpendicular = Перпендикуляр
 sk-show-constraints = Показывать связи
 sk-show-bodies = Показывать тела
+sk-show-sketches = Показывать эскизы
 sk-array-edit-hint = Правка массива: меняй параметры сверху, Enter — применить
 sk-project = Проекция в эскиз
 sk-miss-click-edge = Промах — укажите ребро тела (подложку эскиза)

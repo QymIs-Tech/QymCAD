@@ -13,6 +13,7 @@ use qymcad_tool::{Aim, code};
 use crate::start;
 
 mod origins;
+mod sketch_context;
 
 /// The middle of the top of the first block of the fixtures (40 x 30 x 10 at the origin).
 const FIRST_TOP: Point3 = Point3 { x: 20.0, y: 15.0, z: 10.0 };

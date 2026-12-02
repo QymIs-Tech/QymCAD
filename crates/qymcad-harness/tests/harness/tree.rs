@@ -524,7 +524,7 @@ fn a_pattern_of_components_has_a_row_under_its_source_and_a_double_click_reopens
 }
 
 /// The sketches the 3D view shows now.
-fn sketches_shown(driver: &mut Driver) -> Vec<Id<SketchRec>> {
+pub(crate) fn sketches_shown(driver: &mut Driver) -> Vec<Id<SketchRec>> {
     driver.view().expect("the view").scene.sketches().iter().map(|shown| shown.sketch).collect()
 }
 

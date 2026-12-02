@@ -40,6 +40,20 @@ lights up, **Del** deletes it.
 Key **X** toggles construction mode: such lines are dashed, stay out of the body's profile and serve as supports —
 centrelines, diagonals, circles for patterns.
 
+## What stands around the sketch
+
+Three switches on the bar above say what stands around an open sketch:
+
+- **Show bodies** (on at first) — the bodies of this part behind the sheet. Turn it off when they are in the way of
+  the drawing; the parts around stay as **In context** says.
+- **In context** — the other parts of the assembly around this part, drawn see-through, so their edges and faces can be
+  seen and projected.
+- **Show sketches** (off at first) — every other sketch, of this part and of the parts around, as their own ticks in
+  the tree say. Off, only the open sketch stands.
+
+If a face or another part is not seen: turn on **In context** for another part, **Show bodies** for this one; the tick
+of a part in the tree hides it whatever the switches say.
+
 ## The buttons of the bar
 
 Which buttons stand on the bar of this workbench and in what order is set in **Windows -> Settings -> Sketch**: press the

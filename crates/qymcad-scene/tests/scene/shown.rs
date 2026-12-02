@@ -20,7 +20,7 @@ use qymcad_settings::FaceShading;
 use crate::kit::{Bench, Kind, Rect, ViewAsk};
 
 /// The block of the checks: 20 x 20 x 10 mm.
-const BLOCK: Vec3 = Vec3 { x: 20.0, y: 20.0, z: 10.0 };
+pub(crate) const BLOCK: Vec3 = Vec3 { x: 20.0, y: 20.0, z: 10.0 };
 
 /// A sketch as an item.
 fn sketch_item(sketch: Id<SketchRec>) -> ItemRef {
@@ -499,9 +499,18 @@ fn a_body_is_hidden_by_its_own_tick_and_shown_again_by_it() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// A row of a sketch of the neighbour seen while a sketch of the part worked in is open.
+#[derive(Debug)]
+struct SketchingRow {
+    neighbours: Neighbours,
+    sketches: Outlines,
+    want: Shown,
+}
+
 /// A SKETCH OF A NEIGHBOUR STANDS BESIDE THE PART WORKED IN AS ITS BODIES DO: a rectangle sketched in a first part, seen
-/// from inside a second - a ghost with the neighbours shown, so a region of it is picked into an extrusion of the second;
-/// hidden with the neighbours hidden, while a sketch of the second is open, and with the first part hidden by its tick.
+/// from inside a second - a ghost with the neighbours shown, so a region of it is picked into an extrusion of the second,
+/// a sketch of the second open or not, unless "Show sketches" hides every other sketch; hidden with the neighbours
+/// hidden and with the first part hidden by its tick.
 #[test]
 fn a_sketch_of_a_neighbour_is_a_ghost_in_context_and_hidden_out_of_it() {
     let mut bench = Bench::new("shown-neighbour-sketch");
@@ -534,10 +543,33 @@ fn a_sketch_of_a_neighbour_is_a_ghost_in_context_and_hidden_out_of_it() {
     if !matches!(hidden, Shown::No(HiddenBecause::OutsideContext { .. })) {
         failures.push(format!("neighbours hidden: {hidden:?}"));
     }
-    for neighbours in [Neighbours::Ghosted, Neighbours::Hidden] {
-        let sketching = bench.shown(&inside(neighbours, Editing::Sketch(own)), sketch_item(beside));
-        if !matches!(sketching, Shown::No(_)) {
-            failures.push(format!("a sketch of the second open, neighbours {neighbours:?}: {sketching:?}"));
+    // a sketch of the second open: a ghost with the neighbours shown, as with none open, unless the Sketch's "Show
+    // sketches" is off (the sketches shown only in hand); nothing with the neighbours hidden
+    let sketching = |neighbours, sketches| ViewAsk {
+        show: ShowRules { neighbours, sketches, ..ShowRules::default() },
+        ..inside(neighbours, Editing::Sketch(own))
+    };
+    let rows = [
+        SketchingRow {
+            neighbours: Neighbours::Ghosted,
+            sketches: Outlines::Shown,
+            want: Shown::Yes(Standing::Neighbour),
+        },
+        SketchingRow {
+            neighbours: Neighbours::Ghosted,
+            sketches: Outlines::OnlyInHand,
+            want: Shown::No(HiddenBecause::OutlinesOff),
+        },
+        SketchingRow {
+            neighbours: Neighbours::Hidden,
+            sketches: Outlines::Shown,
+            want: Shown::No(HiddenBecause::OutsideContext { context: second }),
+        },
+    ];
+    for row in rows {
+        let shown = bench.shown(&sketching(row.neighbours, row.sketches), sketch_item(beside));
+        if shown != row.want {
+            failures.push(format!("a sketch of the second open, {row:?}: {shown:?}"));
         }
     }
     // the first part hidden by its tick: its sketch goes with it

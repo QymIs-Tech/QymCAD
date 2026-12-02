@@ -12,8 +12,9 @@ curve of every kind), two presses taken with nothing in hand (the drag of points
 handles; the drag of the label of a dimension), the panel of the open sketch (name, plane, what it is built on and what
 is built on it, the line of its degrees of freedom and what argues, the switch of the badges, the parameters, the stitch
 of close points, then the list of constraints and dimensions, each deleted or made a reference from its row), the card
-of a sketch picked and not open (head, freedom, Edit, Delete), three switches of the path bar (snap, the ties laid while
-drawing, the badges shown), its section of the settings and its help section. Over the sheet it lays the badges of the
+of a sketch picked and not open (head, freedom, Edit, Delete), the switches of the path bar (snap, the ties laid while
+drawing, construction, "In context", the bodies shown, the other sketches shown) and of the panel (the badges shown),
+its section of the settings and its help section. Over the sheet it lays the badges of the
 constraints, the dimensions, the notes and the tangent handles of picked splines, each one value drawn and hit
 (`SketchBadges`, `SketchDims`, `SketchNotes`, `SketchHandles`, and `SketchPointNumbers` while the settings ask for the
 numbers of the points); it also gives the right-button menu over what is selected, the words a click with nothing in
@@ -32,8 +33,9 @@ holds; it opens on where the value is named and holds no formula.
 
 ## Doors
 - `SketchBench`, `SketchBench::new` - the workbench the program's list of built-in workbenches holds; `new` checks every code once and builds the rows, the tool groups, the menu, the switches and the settings rows, failing with a `KitFault` on a literal of the crate that is no code
-- `Workbench::register` - hands the `Registrar` the tools and their contracts, the command rows, the panel of the open sketch, the three path-bar switches, the presses taken with nothing in hand, the help section and the settings section
+- `Workbench::register` - hands the `Registrar` the tools and their contracts, the command rows, the panel of the open sketch, the switches of the path bar and the panel (snap, the ties laid while drawing, construction, In context, the bodies shown, the other sketches shown, the badges), the presses taken with nothing in hand, the help section and the settings section
 - `Workbench::claims` - `Claim::Active` while a sketch is open, `Claim::No` otherwise
+- `Workbench::outlines` - every other sketch shown only in hand while a sketch is open and "Show sketches" is off
 - `Workbench::act` - the arrow's row puts the tool in hand down; construction turns the curves selected by taking its
   tool from the door the command was run from (a button, a key), or with none selected switches what is drawn next
 - `Workbench::panel`, `Workbench::ui_event` - the panel of the open sketch and what its rows ask (rename, stitch, a dimension made a reference, a constraint deleted or selected, the switch of the badges, the parameters window); the same door answers the rows of the card of a closed sketch

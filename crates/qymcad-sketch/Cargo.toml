@@ -27,6 +27,7 @@ qymcad-fonts.workspace = true
 qymcad-raster.workspace = true
 qymcad-scheme.workspace = true
 qymcad-view.workspace = true
+qymcad-scene.workspace = true
 qymcad-settings.workspace = true
 
 [dev-dependencies]

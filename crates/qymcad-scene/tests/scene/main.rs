@@ -10,3 +10,4 @@ mod outlines;
 mod pick_walk;
 mod section;
 mod shown;
+mod sketching;

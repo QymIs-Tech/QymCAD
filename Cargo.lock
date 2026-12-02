@@ -4756,6 +4756,7 @@ dependencies = [
  "qymcad-phrase",
  "qymcad-pick",
  "qymcad-raster",
+ "qymcad-scene",
  "qymcad-scheme",
  "qymcad-select",
  "qymcad-settings",

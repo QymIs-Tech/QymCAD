@@ -1206,6 +1206,7 @@ sk-overdefined-hint = It over-defines the sketch (a redundant constraint). Remov
 sk-perpendicular = Perpendicular
 sk-show-constraints = Show constraints
 sk-show-bodies = Show bodies
+sk-show-sketches = Show sketches
 sk-array-edit-hint = Editing the pattern: change the parameters above, Enter applies them
 sk-project = Project into the sketch
 sk-miss-click-edge = Missed — click a body edge (the sketch backing)

@@ -44,6 +44,7 @@ mod said;
 mod same_twice;
 mod selection;
 mod shapes;
+mod shown_sketches;
 mod side_by_side;
 mod sizes;
 mod sweep;
