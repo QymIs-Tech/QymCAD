@@ -565,3 +565,50 @@ fn two_contours_of_two_sketches_and_a_face_selected_before_a_revolve_are_one_pro
         "held {held:?}, applied {applied}, made {made}, said {said:?}"
     );
 }
+
+/// TWO CONTOURS OF TWO SKETCHES AND A FACE SELECTED BEFORE A SWEEP ARE ONE PROFILE, as for the extrusion: the block
+/// with a circle of 5 about (20, 15) on its top and a circle of 3 about (5, 5) on its top in a second sketch, and a line
+/// on XZ from (0, 10) to (0, 30) - along Z from the top up 20; with nothing in hand the two circles and the top of the
+/// block clicked, the last two with Shift - the sweep taken holds the three as its profile, the line's row clicked as
+/// its path, and Enter builds it, nothing refused: the block grows up the line, 40 x 30 x 30. Reported behaviour: the
+/// tools of a profile took the contours of one sketch only.
+#[test]
+fn two_contours_of_two_sketches_and_a_face_selected_before_a_sweep_are_one_profile() {
+    let mut driver = block_with_circle_on_top("sweep-selected-sketches-and-face");
+    sketch(&mut driver, Aim::Face(Point3 { x: 20.0, y: 15.0, z: 10.0 }), |driver| {
+        crate::circle_drawn(driver, Point2 { x: 5.0, y: 5.0 }, 3.0);
+    });
+    // XZ clicked where the line of sight misses the block: a pick takes a body before a plane behind it
+    sketch(&mut driver, Aim::Space(Point3 { x: 30.0, y: 0.0, z: 50.0 }), |driver| {
+        let line = driver.tool("sketch", code!("line")).expect("the line");
+        let ends = vec![Aim::Sheet(Point2 { x: 0.0, y: 10.0 }), Aim::Sheet(Point2 { x: 0.0, y: 30.0 })];
+        driver.use_tool(&ToolUse::drawn(line, ends)).expect("the line drawn");
+    });
+    let path = *sketches(&driver).last().expect("the line's sketch");
+    driver.clear_selection().expect("nothing selected");
+    let first = driver.on_screen(Point3 { x: 20.0, y: 15.0, z: 10.0 }).expect("the first circle on screen");
+    driver.click(first).expect("the first circle clicked");
+    driver.settle().expect("settled");
+    for at in [Point3 { x: 5.0, y: 5.0, z: 10.0 }, Point3 { x: 35.0, y: 25.0, z: 10.0 }] {
+        let on = driver.on_screen(at).expect("on screen");
+        driver.click_holding(on, egui::Modifiers::SHIFT).expect("clicked with Shift");
+        driver.settle().expect("settled");
+    }
+    let sweep = driver.tool("part", code!("sweep")).expect("the sweep");
+    driver.take(&sweep).expect("the sweep taken");
+    driver.settle().expect("settled");
+    let held = driver.held_count("profiles");
+    let words = driver.row_words(path).expect("the path's row");
+    driver.click_aim(&Aim::Named(words)).expect("the line's row clicked as the path");
+    driver.settle().expect("settled");
+    let pathed = driver.held_count("path");
+    let applied = driver.enter().and_then(|()| driver.settle()).is_ok();
+    let said = refusals(&driver);
+    let made = driver.last_node(Some(FeatureCode::Sweep)).is_ok();
+    let left = solid_volume(&mut driver);
+    driver.quit();
+    assert!(
+        held == 3 && pathed == 1 && applied && made && said.is_empty() && left.is_some_and(|v| v > 12_001.0),
+        "held {held}, path {pathed}, applied {applied}, made {made}, said {said:?}, left {left:?} mm^3"
+    );
+}
