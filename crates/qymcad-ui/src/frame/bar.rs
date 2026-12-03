@@ -66,18 +66,23 @@ pub fn draw_bar(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>) -> Vec<Too
         ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
             events.extend(bar_ends(ui, view, look));
             let _rest = ui.with_layout(Layout::left_to_right(Align::Min).with_main_wrap(true), |ui| {
-                events.extend(bar_body(ui, view, look));
+                events.extend(bar_body(ui, view, look, BarRows::InRow));
             });
         });
     });
     events
 }
 
-/// THE BODY OF THE BAR OF THE TOOL IN HAND - its head, its options, its slots and what the tool reads - laid into the
-/// row `ui` wraps in, without the ends: the bar on top of the view lays its ends beside it, the box of the tool its
-/// own under its values when the settings put the bar in the box.
-pub(super) fn bar_body(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>) -> Vec<ToolEvent> {
-    head(ui, view, look);
+/// THE BODY OF THE BAR OF THE TOOL IN HAND - its head, its options, its slots and what the tool reads - laid as `rows`
+/// asks, without the ends: the command bar lays it in its row, the ends beside it; the popup of the tool, where the
+/// settings put the options there, lays each item on a line of its own over its fields.
+pub(super) fn bar_body(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>, rows: BarRows) -> Vec<ToolEvent> {
+    match rows {
+        BarRows::InRow => head(ui, view, look),
+        BarRows::OneALine => {
+            let _head = ui.horizontal(|ui| head(ui, view, look));
+        }
+    }
     let options = OptionLook {
         words: look.words,
         palette: look.palette,
@@ -85,14 +90,33 @@ pub(super) fn bar_body(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>) -> 
         caption: GroupCaption::Said,
         among: Among::Bar,
     };
-    let mut events = bar_options(ui, view, &options);
-    events.extend(bar_slots(ui, view, look));
+    let mut events = bar_options(ui, view, &options, rows);
+    events.extend(bar_slots(ui, view, look, rows));
     // what the tool reads of the document or found, of no option, after the slots
     for said in &view.derived.bar_says {
-        ui.separator();
-        weak_words(ui, look.words.say(said));
+        item(ui, rows, |ui| weak_words(ui, look.words.say(said)));
     }
     events
+}
+
+/// How the body of the bar lays its items.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum BarRows {
+    /// One after another in a row that wraps, a separator between them: the command bar.
+    InRow,
+    /// Each on a line of its own, a caption and its list kept together: the popup of the tool.
+    OneALine,
+}
+
+/// One item of the body laid as `rows` asks: after a separator in a row, or on a line of its own.
+fn item<R>(ui: &mut Ui, rows: BarRows, add: impl FnOnce(&mut Ui) -> R) -> R {
+    match rows {
+        BarRows::InRow => {
+            ui.separator();
+            add(ui)
+        }
+        BarRows::OneALine => ui.horizontal(add).inner,
+    }
 }
 
 /// Whether the box lays the option out: it stands in the box then, not on the bar.
@@ -106,9 +130,9 @@ fn leads(group: &ModeGroup) -> bool {
     group.choices.len() > LEADS_PAST || group.place == GroupPlace::First
 }
 
-/// The options of the bar in the released order, each after a separator: the leading groups, the switches, the other
-/// mode groups (the way a circle is drawn), the presses.
-fn bar_options(ui: &mut Ui, view: &ToolView<'_>, options: &OptionLook<'_>) -> Vec<ToolEvent> {
+/// The options of the bar in the released order, each an item of the body ([`BarRows`]): the leading groups, the
+/// switches, the other mode groups (the way a circle is drawn), the presses.
+fn bar_options(ui: &mut Ui, view: &ToolView<'_>, options: &OptionLook<'_>, rows: BarRows) -> Vec<ToolEvent> {
     let mut events = Vec::new();
     let shown: Vec<&ModeGroup> = view
         .spec
@@ -117,8 +141,7 @@ fn bar_options(ui: &mut Ui, view: &ToolView<'_>, options: &OptionLook<'_>) -> Ve
         .filter(|g| g.shown.holds(view.state) && !placed(view, &BoxOption::Mode(g.key.clone())))
         .collect();
     for group in shown.iter().copied().filter(|group| leads(group)) {
-        ui.separator();
-        events.extend(modes(ui, view, group, options));
+        events.extend(item(ui, rows, |ui| modes(ui, view, group, options)));
     }
     for switch in view
         .spec
@@ -126,19 +149,16 @@ fn bar_options(ui: &mut Ui, view: &ToolView<'_>, options: &OptionLook<'_>) -> Ve
         .iter()
         .filter(|s| s.shown.holds(view.state) && !placed(view, &BoxOption::Switch(s.key.clone())))
     {
-        ui.separator();
-        events.extend(switch_box(ui, view, switch, options));
+        events.extend(item(ui, rows, |ui| switch_box(ui, view, switch, options)));
     }
     for group in shown.iter().copied().filter(|group| !leads(group)) {
-        ui.separator();
-        events.extend(modes(ui, view, group, options));
+        events.extend(item(ui, rows, |ui| modes(ui, view, group, options)));
     }
     for press in view.spec.presses.iter().filter(|p| {
         let option = BoxOption::Press(p.key.clone());
         option_shown(view, &option) && !placed(view, &option)
     }) {
-        ui.separator();
-        events.extend(press_button(ui, view, press, options));
+        events.extend(item(ui, rows, |ui| press_button(ui, view, press, options)));
     }
     events
 }
@@ -165,10 +185,11 @@ fn read_out(view: &ToolView<'_>, slot: &SlotSpec, readouts: Readouts) -> bool {
         }
 }
 
-/// The slots read out, each after a separator: a slot shows what it holds, and the slot aimed at while it holds
-/// nothing what it asks for. The points a drawing lays are not picks to read; and a bar that tells the count of the
-/// selection reads no slot besides it: the sketch's bars said only what the tool waits for, and the count at the end.
-fn bar_slots(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>) -> Vec<ToolEvent> {
+/// The slots read out, each an item of the body ([`BarRows`]): a slot shows what it holds, and the slot aimed at while
+/// it holds nothing what it asks for. The points a drawing lays are not picks to read; and a bar that tells the count
+/// of the selection reads no slot besides it: the sketch's bars said only what the tool waits for, and the count at the
+/// end.
+fn bar_slots(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>, rows: BarRows) -> Vec<ToolEvent> {
     let readouts = match (view.spec.flow, look.tally) {
         (Flow::Drawing(_), _) => Readouts::None,
         (_, Tally::Selected(_)) => Readouts::Asked,
@@ -176,8 +197,7 @@ fn bar_slots(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>) -> Vec<ToolEv
     };
     let mut events = Vec::new();
     for slot in view.spec.slots.iter().filter(|s| read_out(view, s, readouts)) {
-        ui.separator();
-        events.extend(slot_readout(ui, view, slot, look));
+        events.extend(item(ui, rows, |ui| slot_readout(ui, view, slot, look)));
     }
     events
 }

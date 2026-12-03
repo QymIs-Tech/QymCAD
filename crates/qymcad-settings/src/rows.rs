@@ -411,6 +411,15 @@ const OWN_ROWS: [Decl; 46] = [
         element: Element::OfKind,
     },
     Decl {
+        field: FieldId::ToolBar,
+        section: SectionId::Layout,
+        place: RowPlace::on(PageId::Panels),
+        label: key!("settings-tool-bar"),
+        hint: Some(key!("settings-tool-bar-hint")),
+        shape: Shape::Choice(items_of::<ToolBarPlace>),
+        element: Element::OfKind,
+    },
+    Decl {
         field: FieldId::PanelOpacity,
         section: SectionId::Layout,
         place: RowPlace::on(PageId::Panels),
@@ -458,15 +467,6 @@ const OWN_ROWS: [Decl; 46] = [
         label: key!("settings-bar-align"),
         hint: None,
         shape: Shape::Choice(items_of::<BarAlign>),
-        element: Element::OfKind,
-    },
-    Decl {
-        field: FieldId::ToolBar,
-        section: SectionId::Layout,
-        place: RowPlace::in_group(PageId::Panels, key!("settings-group-toolbar")),
-        label: key!("settings-tool-bar"),
-        hint: Some(key!("settings-tool-bar-hint")),
-        shape: Shape::Choice(items_of::<ToolBarPlace>),
         element: Element::OfKind,
     },
     Decl {

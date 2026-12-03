@@ -116,7 +116,8 @@ fn tool_frame(
         BoxPlacing { view: spots.area, slots: &held_at, sheet, handles: &on_screen, kept: &[], avoid: &avoid, model };
     let rows = crate::panels::named::named_values(world);
     let tips = PressKeys { world, focus: focus_now(ui.ctx()) };
-    // the bar of the tool in its box, where the settings put it there: its options over a line, its values under it
+    // the options of the tool in its popup, where the settings put them there: each on a line of its own over its
+    // fields, the command bar hidden
     let bar = crate::panels::bars::bar_in_box(world).then(|| qymcad_ui::BarLook {
         words: &world.words,
         palette: &world.looks.palette,

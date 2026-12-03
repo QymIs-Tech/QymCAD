@@ -191,18 +191,20 @@ struct BarPlaced {
     on_top: bool,
 }
 
-/// THE BAR OF A TOOL STANDS WHERE THE SETTINGS PUT IT: the program started with the bar of a tool on top and with it in
-/// its box, the extrusion taken on the sketch of a rectangle - on top, the head of the tool stands on the bar at the
-/// top of the window; in its box, it stands only inside the box over its values, the bar on top free of it.
-/// Reported behaviour: the options of a tool stood only on the bar at the top, far from the values at the geometry.
+/// THE OPTIONS OF A TOOL STAND WHERE THE SETTINGS PUT THEM: the program started with them on the command bar and in
+/// the popup, the extrusion taken on the sketch of a rectangle - on the command bar, the head of the tool stands on it
+/// at the top of the window; in the popup, it stands only inside the popup over its fields, the command bar hidden and
+/// the view standing higher, where the bar stood. Reported behaviour: the options of a tool stood only on the command
+/// bar, far from the values at the geometry; and with them in the popup the command bar stood on, empty.
 #[test]
-fn the_bar_of_a_tool_stands_where_the_settings_put_it() {
+fn the_options_of_a_tool_stand_where_the_settings_put_them_and_the_command_bar_hides_with_the_popup() {
     use qymcad_settings::ToolBarPlace;
     let rows = [
         BarPlaced { place: ToolBarPlace::OnTop, on_top: true },
         BarPlaced { place: ToolBarPlace::InBox, on_top: false },
     ];
     let mut faults = Vec::new();
+    let mut tops: Vec<f64> = Vec::new();
     for row in rows {
         let place = row.place;
         let mut driver = crate::start_with_settings(&format!("tool-bar-{place:?}"), |settings| {
@@ -216,11 +218,19 @@ fn the_bar_of_a_tool_stands_where_the_settings_put_it() {
         let words = driver.say_message(&head);
         let on_top = driver.command_bar_shows(&words);
         let shown = !driver.widgets(&words).is_empty();
+        let view_top = driver.view().expect("the 3D view").clear.min.y;
         driver.quit();
         let right = if row.on_top { on_top } else { !on_top && shown };
         if !right {
             faults.push(format!("{place:?}: the head {words:?} on the bar on top: {on_top}, shown: {shown}"));
         }
+        tops.push(view_top);
+    }
+    // the command bar hidden in the popup's case: the view takes its strip
+    if let [over_bar, popup] = tops.as_slice()
+        && popup >= over_bar
+    {
+        faults.push(format!("the view stands at {popup} with the command bar hidden, not above {over_bar}"));
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }

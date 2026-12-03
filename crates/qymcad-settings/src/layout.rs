@@ -89,15 +89,15 @@ impl Choice for BarLines {
     }
 }
 
-/// WHERE THE BAR OF THE TOOL IN HAND STANDS: on top of the view, as it stood first, or inside the tool's box, its
-/// options over a line and the values under it - the top of the window then free of it.
+/// WHERE THE OPTIONS OF THE TOOL IN HAND STAND: on the command bar over the view, as they stood first, or in the
+/// tool's popup, each on a line of its own over its fields - the command bar then hidden.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ToolBarPlace {
-    /// On top of the view.
+    /// On the command bar over the view.
     #[default]
     OnTop,
-    /// Inside the box of the tool.
+    /// In the popup of the tool, the command bar hidden.
     InBox,
 }
 

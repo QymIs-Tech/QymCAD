@@ -441,6 +441,12 @@ pub(crate) fn search_id() -> egui::Id {
 pub(crate) struct CommandBar;
 
 impl Panel<Ask> for CommandBar {
+    /// Absent where the settings put the options of the tool in hand into its popup: the bar is hidden and the view
+    /// takes its place.
+    fn live(&self, view: &dyn PanelView) -> Live {
+        if Program::of(view).is_some_and(|program| bar_in_box(&program.world)) { Live::Absent } else { Live::Wanted }
+    }
+
     fn fill(&mut self, ui: &mut egui::Ui, view: &dyn PanelView) -> Vec<Ask> {
         let Some(program) = Program::of(view) else { return Vec::new() };
         let world = &program.world;
@@ -458,10 +464,6 @@ impl Panel<Ask> for CommandBar {
             BarLook { words: &world.words, palette: &world.looks.palette, icons: &world.looks, tally, tips: &tips };
         // the tool in hand, else the view Enter left on (a section) with its Flip and its Close
         if let Some(held) = program.hand.tools.held().or_else(|| program.hand.tools.standing()) {
-            // the bar of the tool laid in its box by the settings stands there, the top left free
-            if bar_in_box(world) {
-                return Vec::new();
-            }
             return draw_bar(ui, &held, &look).into_iter().map(|event| Ask::Tool(ToolAsk::Event(event))).collect();
         }
         // with nothing in hand the bar says what the workbench worked in rests on, or stands empty
@@ -654,7 +656,8 @@ pub(crate) fn bar_tally(world: &World) -> Tally {
     }
 }
 
-/// Whether the settings lay the bar of the tool in hand inside its box rather than on top of the view.
+/// Whether the settings lay the options of the tool in hand inside its popup, the command bar hidden, rather than on
+/// the command bar over the view.
 pub(crate) fn bar_in_box(world: &World) -> bool {
     world.store.settings().layout.bar.tool_bar == qymcad_settings::ToolBarPlace::InBox
 }

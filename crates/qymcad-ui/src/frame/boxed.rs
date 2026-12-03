@@ -276,10 +276,9 @@ fn main_box(
                     .show(ui, |ui| {
                         let mut events = Vec::new();
                         if let Some(bar) = &main.look.bar {
-                            ui.horizontal_wrapped(|ui| {
-                                events.extend(super::bar::bar_body(ui, main.view, bar));
-                                super::bar::tool_tally(ui, main.view, bar);
-                            });
+                            // each item of the bar on a line of its own, the count under them
+                            events.extend(super::bar::bar_body(ui, main.view, bar, super::bar::BarRows::OneALine));
+                            let _tally = ui.horizontal(|ui| super::bar::tool_tally(ui, main.view, bar));
                             ui.separator();
                         }
                         events.extend(fields(
