@@ -104,7 +104,7 @@ impl Panel<Ask> for ViewPanel {
         let scene = scene_now(world, &hand, &mut self.cache);
         let read = world.session.read();
         let shown = &read.view().view;
-        let camera = camera_of(shown, &scene);
+        let camera = pointer_remembered(ui, shown, &scene, camera_of(shown, &scene));
         let held = program.hand.tools.held();
         let settings = &world.store.settings().viewport;
         let handles = held.as_ref().map(|tool| Arc::new(ToolHandles::lay(tool, &camera, settings.gizmo)));
@@ -749,4 +749,40 @@ fn reopen_target(hit: &Hit) -> Option<ReopenTarget> {
             }
         }
     }
+}
+
+/// The id the point of the 3D view under the pointer is kept under, from the frame of the view to the line of messages.
+fn pointer_id() -> egui::Id {
+    egui::Id::new("qymcad-pointer-in-space")
+}
+
+/// THE POINT OF THE 3D VIEW UNDER THE POINTER kept for the frame ([`qymcad_viewport::point_under`]: on what the pointer
+/// stands over, else at the depth of the nearest body), for the readout of the place; none off the view or on a sheet.
+/// The camera of the frame it is read by, handed on.
+fn pointer_remembered(ui: &egui::Ui, shown: &View, scene: &Scene, camera: Camera) -> Camera {
+    let over = ui.ctx().pointer_hover_pos().filter(|at| ui.max_rect().contains(*at));
+    let point = if let View::Space(_) = shown
+        && let Some(at) = over
+    {
+        Some(point_under(scene, &camera, qymcad_ui::screen_of(at)))
+    } else {
+        None
+    };
+    // the line of messages is drawn before the view: a point changed is read on the next frame, asked for now
+    if ui.ctx().data(|data| data.get_temp::<Point3>(pointer_id())) != point {
+        ui.ctx().request_repaint();
+    }
+    ui.ctx().data_mut(|data| {
+        if let Some(point) = point {
+            data.insert_temp(pointer_id(), point);
+        } else {
+            let _gone = data.remove_temp::<Point3>(pointer_id());
+        }
+    });
+    camera
+}
+
+/// The point of the 3D view under the pointer, as the frame of the view kept it; none off the view.
+pub(crate) fn pointer_in_space(ctx: &egui::Context) -> Option<Point3> {
+    ctx.data(|data| data.get_temp::<Point3>(pointer_id()))
 }

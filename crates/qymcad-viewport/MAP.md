@@ -370,6 +370,7 @@ THE GRID OF A SHEET: the flat view of an open sketch lies on a grid of its own p
 - `const ORIGIN_WIDTH: f32`
 - `pub(crate) struct SheetGridAsk` - What the grid of a sheet is painted with.
 - `fn with_alpha(colour: egui::Color32, alpha: u8) -> egui::Color32`
+- `pub fn drawn_step(sheet: &Sheet, step_mm: f64) -> f64` - THE STEP OF THE GRID A SHEET IS DRAWN WITH, mm: the snap grid's `step_mm`, five times coarser until its lines stand at least 8 points apart - one cell of the grid the person sees, what the readout of the place names as the scale.
 - `pub(crate) fn paint_sheet_grid(ask: &SheetGridAsk<'_>)` - Paint the grid, the axes and the origin of `ask.sheet`.
 
 ## `qymcad_viewport::sheet_pick`

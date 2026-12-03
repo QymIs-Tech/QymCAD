@@ -61,7 +61,8 @@ impl Panel<Ask> for StatusLine {
                 let tint = colour(world.looks.palette.colour(words.role));
                 egui::WidgetText::from(egui::RichText::new(world.words.say(&words.words)).color(tint))
             });
-        let readout = pointer_readout(ui.ctx(), &read.view().view, &world.words);
+        let place = Placed { words: &world.words, grid_mm: world.store.settings().snap.grid.0 };
+        let readout = pointer_readout(ui.ctx(), &read.view().view, &place);
         let mut noted = None;
         let line = status_line_beside(ui, LineWords { message, beside }, |ui| {
             ui.label(egui::RichText::new(world.words.unit(qymcad_value::Quantity::Length).trim()).weak());
@@ -79,20 +80,43 @@ impl Panel<Ask> for StatusLine {
     }
 }
 
-/// THE PLACE UNDER THE POINTER as the line shows it at its right end: the point of the open sketch's sheet under the
-/// pointer, through the one display of a length (millimetres, the person's decimals); dashes in the 3D view, where a
-/// pointer has no one point, and with the pointer off the sheet.
-fn pointer_readout(ctx: &egui::Context, view: &View, words: &qymcad_words::Words) -> String {
+/// THE PLACE UNDER THE POINTER as the line shows it at its right end, through the one display of a length
+/// (millimetres, the person's decimals), each axis by its word: on the sheet of an open sketch its X and Y, and the
+/// size of a cell of the grid drawn - the scale a person reads a drawing by; in the 3D view the X, Y and Z of the
+/// point the view holds under the pointer ([`qymcad_viewport::point_under`], laid by the view each frame); dashes for
+/// a coordinate with no point under the pointer.
+/// Reported behaviour: the 3D view showed no place, and nothing told whether a cell of the sheet was a millimetre or a
+/// centimetre.
+fn pointer_readout(ctx: &egui::Context, view: &View, place: &Placed<'_>) -> String {
+    let digits = |mm: f64| place.words.digits(qymcad_value::Quantity::Length, mm);
+    let axis = |axis: qymcad_doc::Axis3, value: Option<String>| {
+        format!("{} {}", place.words.say(&Phrase::new(axis.word())), value.unwrap_or_else(|| NONE.to_owned()))
+    };
     let at = ctx.pointer_hover_pos().map(qymcad_ui::screen_of);
-    match (view, at) {
-        (View::Flat(sheet), Some(at)) if sheet.viewport.contains(at) => {
-            let on = sheet.unproject(at);
-            let digits = |mm: f64| words.digits(qymcad_value::Quantity::Length, mm);
-            format!("X {}  Y {}", digits(on.x), digits(on.y))
+    match view {
+        View::Flat(sheet) => {
+            let on = at.filter(|at| sheet.viewport.contains(*at)).map(|at| sheet.unproject(at));
+            let x = axis(qymcad_doc::Axis3::X, on.map(|on| digits(on.x)));
+            let y = axis(qymcad_doc::Axis3::Y, on.map(|on| digits(on.y)));
+            let cell = qymcad_viewport::drawn_step(sheet, place.grid_mm);
+            let cell = place.words.say(&Phrase::new(key!("status-cell")).with("size", Arg::Text(digits(cell))));
+            format!("{x}  {y}  {cell}")
         }
-        (View::Flat(_) | View::Space(_), _) => NO_PLACE.to_owned(),
+        View::Space(_) => {
+            let at = crate::panels::viewport::pointer_in_space(ctx);
+            let x = axis(qymcad_doc::Axis3::X, at.map(|at| digits(at.x)));
+            let y = axis(qymcad_doc::Axis3::Y, at.map(|at| digits(at.y)));
+            let z = axis(qymcad_doc::Axis3::Z, at.map(|at| digits(at.z)));
+            format!("{x}  {y}  {z}")
+        }
     }
 }
 
-/// The readout with no point under the pointer.
-const NO_PLACE: &str = "X \u{2014}  Y \u{2014}";
+/// What the readout of the place reads by: the words of the person's language and the step of the snap grid, mm.
+struct Placed<'a> {
+    words: &'a qymcad_words::Words,
+    grid_mm: f64,
+}
+
+/// A coordinate with no point under the pointer.
+const NONE: &str = "\u{2014}";

@@ -54,6 +54,7 @@ pub use marks::{
     picked_overlays, scene_overlays, snap_overlays,
 };
 pub use other::{OtherAsked, OtherStep};
+pub use sheet_grid::drawn_step;
 pub use sheet_pick::{BodyEdges, sheet_sketch};
 pub use tool::{held_picks, held_picks_overlays, items_of, tool_overlays};
 pub use under::{Picker, SheetSnap, point_under};

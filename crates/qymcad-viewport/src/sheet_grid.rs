@@ -38,6 +38,18 @@ fn with_alpha(colour: egui::Color32, alpha: u8) -> egui::Color32 {
     egui::Color32::from_rgba_unmultiplied(colour.r(), colour.g(), colour.b(), alpha)
 }
 
+/// THE STEP OF THE GRID A SHEET IS DRAWN WITH, mm: the snap grid's `step_mm`, five times coarser until its lines stand
+/// at least 8 points apart - one cell of the grid the person sees, what the readout of the place names as the scale.
+#[must_use]
+pub fn drawn_step(sheet: &Sheet, step_mm: f64) -> f64 {
+    let scale = sheet.scale.px_per_mm.max(f64::MIN_POSITIVE);
+    let mut step = step_mm.max(0.1);
+    while step * scale < LEAST_GAP {
+        step *= LEVEL_RATIO;
+    }
+    step
+}
+
 /// Paint the grid, the axes and the origin of `ask.sheet`.
 pub(crate) fn paint_sheet_grid(ask: &SheetGridAsk<'_>) {
     let sheet = ask.sheet;
@@ -48,11 +60,7 @@ pub(crate) fn paint_sheet_grid(ask: &SheetGridAsk<'_>) {
     let x1 = corner_a.x.max(corner_b.x);
     let y0 = corner_a.y.min(corner_b.y);
     let y1 = corner_a.y.max(corner_b.y);
-    let scale = sheet.scale.px_per_mm.max(f64::MIN_POSITIVE);
-    let mut step = ask.step_mm.max(0.1);
-    while step * scale < LEAST_GAP {
-        step *= LEVEL_RATIO;
-    }
+    let step = drawn_step(sheet, ask.step_mm);
     let grid = qymcad_ui::colour(ask.palette.colour(Role::Grid));
     let minor = Stroke::new(1.0, with_alpha(grid, MINOR_ALPHA));
     let major = Stroke::new(1.0, with_alpha(grid, MAJOR_ALPHA));

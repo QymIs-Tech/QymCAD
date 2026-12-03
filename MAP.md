@@ -4158,6 +4158,7 @@ Doors:
 - `picked_overlays`, `middle_marks`, `HitLight`, `edges_lit`, `faces_lit` - what is selected, in the colour of the selection, where the scene's own look does not paint it, a line picked at its middle marked there; how a thing under the pointer lights, its curves at the sag of the view; edges and faces of a body lit by their names in a meaning given
 - `tool_overlays`, `held_picks_overlays`, `held_picks`, `items_of`, `ToolHandles`, `ToolHandles::lay`, `ToolHandles::moved`, `ToolHandles::handle`, `ToolHandles::clicked`, `ToolHandles::foot`, `TOOL_HANDLES` - the picks it holds lit as the selection is, the edges the refusal it stands at names lit in the colour of a refusal instead, and the faces too narrow for a radius it refused tinted so, what it takes beyond its picks (`Derived::taken`) in its own colour, the inputs, ghost, preview and handles of the tool in hand, and the ghost of a rounding the kernel refused - the ribbon of its radius along its edges - in the colour of a refusal; the handles laid once by the camera of the frame - the arrows of the first legs of a chamfer where its preview or its refusal lays each leg - a drag of one read as millimetres along an arrow or degrees about a ring, a click of one with what it stands for, the foot an arrow is drawn from (what a zoom about the box holds)
 - `sheet_sketch`, `BodyEdges` - the sketch a sheet shows, as its pick and snap read it; the edges of the bodies laid on it only where `BodyEdges::Offered` (a tool in hand that takes an edge)
+- `drawn_step` - the step of the grid a sheet is drawn with, mm: one cell of the grid seen, the scale the readout of the place names
 - `cube_in` - where the cube of a view stands (none on a flat sheet): what the view clicks and paints, and what the box of a tool keeps off
 
 Must not:
@@ -4185,7 +4186,7 @@ Must not:
 | `qymcad_viewport::other` | "SELECT OTHER" IN THE 3D VIEW, as the professional systems offer it: over a point where faces lie one behind | `OtherAsked`, `OtherStep` |  |
 | `qymcad_viewport::paint` | The window's painting over the picture of the view. The one job owned here: the marks of the overlays the |  |  |
 | `qymcad_viewport::read` | The toolkit's pointer read into the view's own values. The one job owned here: egui's buttons and modifiers as the |  |  |
-| `qymcad_viewport::sheet_grid` | THE GRID OF A SHEET: the flat view of an open sketch lies on a grid of its own plane, not on the floor of the 3D |  |  |
+| `qymcad_viewport::sheet_grid` | THE GRID OF A SHEET: the flat view of an open sketch lies on a grid of its own plane, not on the floor of the 3D |  | `drawn_step` |
 | `qymcad_viewport::sheet_pick` | WHAT THE SHEET OF THE OPEN SKETCH IS TO ITS PICK: the sketch the scene shows, as the pick and the snap of the flat | `BodyEdges` | `sheet_sketch` |
 | `qymcad_viewport::tool` | The overlays of the tool in hand. The one job owned here: what the tool's own state shows over the view - the inputs |  | `held_picks`, `held_picks_overlays`, `items_of`, `tool_overlays` |
 | `qymcad_viewport::under` | What is under the pointer. The one job owned here: the one question the click, the hover, the menu and the box ask | `Picker`, `SheetSnap` | `hit`, `in_box`, `point_under` |

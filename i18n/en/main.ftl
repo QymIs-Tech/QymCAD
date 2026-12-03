@@ -2500,3 +2500,4 @@ faults-warnings-hint = Warnings in the document: { $n }. Click to go to them.
 faults-row-hint = Click to go there
 faults-none = There are no errors or warnings in the document.
 fault-said = { $where }: { $what }
+status-cell = cell { $size }

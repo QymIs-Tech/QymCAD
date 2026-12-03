@@ -152,3 +152,53 @@ pub(crate) fn cube_face_clicked(driver: &mut Driver, view: qymcad_view::Standard
     // a click settles, and settling waits for the turn to arrive
     driver.click(qymcad_ui::pos_of(middle)).expect("the face of the cube clicked");
 }
+
+/// The words of the readout of the place at the right end of the line of messages: the one beginning with "X ".
+fn place_readout(driver: &Driver) -> Option<String> {
+    driver
+        .harness()
+        .seen()
+        .nodes
+        .iter()
+        .filter_map(|node| node.label.clone().or_else(|| node.value.clone()))
+        .find(|words| words.starts_with("X "))
+}
+
+/// THE LINE OF MESSAGES READS THE PLACE UNDER THE POINTER IN 3D AND THE SCALE OF A SHEET: the block, the pointer
+/// resting over the middle of its top in the 3D view - the readout gives X, Y and Z, Z the height of the top, 10; a
+/// sketch open on the top, the pointer over its sheet - the readout gives X and Y and the size of a cell of the grid
+/// drawn, larger once the sheet is zoomed out. Reported behaviour: the 3D view showed no place, and nothing on a sheet
+/// told the scale of its grid.
+#[test]
+fn the_line_of_messages_reads_the_place_under_the_pointer_in_3d_and_the_scale_of_a_sheet() {
+    let mut driver = start("readout-place");
+    Fixture::Block.build(&mut driver).expect("the block");
+    driver.put_down().expect("nothing in hand");
+    let top = driver.on_screen(qymcad_math::Point3 { x: 20.0, y: 15.0, z: 10.0 }).expect("the top on screen");
+    driver.rest_over(top);
+    driver.settle().expect("settled");
+    let in_space = place_readout(&driver);
+    let cell = qymcad_phrase::Phrase::new(qymcad_phrase::key!("status-cell"))
+        .with("size", qymcad_phrase::Arg::Text(String::new()));
+    let cell_word = driver.harness().say(&cell).split_whitespace().next().unwrap_or_default().to_owned();
+    Fixture::SketchOnBlockTop.build(&mut driver).expect("a sketch on the top");
+    let middle = driver.on_screen(qymcad_math::Point3 { x: 20.0, y: 15.0, z: 10.0 }).expect("the sheet on screen");
+    driver.rest_over(middle);
+    driver.settle().expect("settled");
+    let on_sheet = place_readout(&driver);
+    // zoomed out, a cell of the grid drawn stands for more millimetres
+    driver.wheel(middle, -40.0).expect("zoomed out");
+    driver.settle().expect("settled");
+    let zoomed_out = place_readout(&driver);
+    driver.quit();
+    let cell = |words: Option<&str>| {
+        words.and_then(|words| words.rsplit(' ').next()).and_then(|size| size.parse::<f64>().ok())
+    };
+    let space_ok = in_space.as_deref().is_some_and(|words| words.contains(" Z 10"));
+    let sheet_ok = on_sheet.as_deref().is_some_and(|words| words.contains(&cell_word));
+    let grows = cell(on_sheet.as_deref()).is_some_and(|near| cell(zoomed_out.as_deref()).is_some_and(|far| far > near));
+    assert!(
+        space_ok && sheet_ok && grows,
+        "in 3D {in_space:?}; on the sheet {on_sheet:?}, zoomed out {zoomed_out:?}, a cell called {cell_word:?}"
+    );
+}

@@ -2504,3 +2504,4 @@ faults-warnings-hint = Предупреждений в документе: { $n 
 faults-row-hint = Щёлкните, чтобы перейти туда
 faults-none = В документе нет ошибок и предупреждений.
 fault-said = { $where }: { $what }
+status-cell = клетка { $size }

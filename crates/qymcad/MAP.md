@@ -1039,8 +1039,9 @@ THE LINE OF MESSAGES at the bottom of the window: what the board says now in its
 - `pub(crate) struct StatusLine` - THE LINE OF MESSAGES.
 - `impl Panel<Ask> for StatusLine`
   - `fn fill(&mut self, ui: &mut egui::Ui, view: &dyn PanelView) -> Vec<Ask>`
-- `fn pointer_readout(ctx: &egui::Context, view: &View, words: &qymcad_words::Words) -> String` - THE PLACE UNDER THE POINTER as the line shows it at its right end: the point of the open sketch's sheet under the pointer, through the one display of a length (millimetres, the person's decimals); dashes in the 3D view, where a pointer has no one point, and with the pointer off the sheet.
-- `const NO_PLACE: &str` - The readout with no point under the pointer.
+- `fn pointer_readout(ctx: &egui::Context, view: &View, place: &Placed<'_>) -> String` - THE PLACE UNDER THE POINTER as the line shows it at its right end, through the one display of a length (millimetres, the person's decimals), each axis by its word: on the sheet of an open sketch its X and Y, and the size of a cell of the grid drawn - the scale a person reads a drawing by; in the 3D view the X, Y and Z of the point the view holds under the pointer ([`qymcad_viewport::point_under`], laid by the view each frame); dashes for a coordinate with no point under the pointer.
+- `struct Placed` - What the readout of the place reads by: the words of the person's language and the step of the snap grid, mm.
+- `const NONE: &str` - A coordinate with no point under the pointer.
 
 ## `qymcad::panels::tree::drag`
 
@@ -1282,6 +1283,9 @@ THE 3D VIEW: the scene of the frame drawn by the renderer of the run through the
 - `fn corner_beside_plane(reading: &Reading<'_>, on: &Hit, at: ScreenPoint) -> Option<Point3>` - THE VERTEX OF A BODY a pointer over a plane of the 3D view stands by, else the point of an edge nearest it: the one picker asked for corners and edges alone, a corner first, in the scope of the tool in hand, so a corner of a part a tool cannot take is not offered.
 - `fn led_place(grabbed: Hit, view: &View, to: ScreenPoint) -> Option<Point3>` - WHERE A DRAG IN SPACE LEADS the point it grabbed: the pointer at the depth of that point, on the plane through it square to the eye, so the point follows the hand the way the hand moved on screen.
 - `fn reopen_target(hit: &Hit) -> Option<ReopenTarget>` - What a double click on a thing reopens: the node that made it, a record of a sketch, a joint, a mate.
+- `fn pointer_id() -> egui::Id` - The id the point of the 3D view under the pointer is kept under, from the frame of the view to the line of messages.
+- `fn pointer_remembered(ui: &egui::Ui, shown: &View, scene: &Scene, camera: Camera) -> Camera` - THE POINT OF THE 3D VIEW UNDER THE POINTER kept for the frame ([`qymcad_viewport::point_under`]: on what the pointer stands over, else at the depth of the nearest body), for the readout of the place; none off the view or on a sheet.
+- `pub(crate) fn pointer_in_space(ctx: &egui::Context) -> Option<Point3>` - The point of the 3D view under the pointer, as the frame of the view kept it; none off the view.
 
 ## `qymcad::panels::windows`
 
