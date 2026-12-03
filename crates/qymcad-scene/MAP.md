@@ -167,6 +167,7 @@ The blocks the graphics card takes, as plain data: indexed vertices per item, th
 - `fn pack(pieces: &mut [GpuPiece], room: Room)` - Lays the pieces into buffers one after another, a buffer closed as soon as the next piece would not fit by its vertices or by its indices.
 - `fn reuse(old: Entry, item: &SceneItem, making: &mut Making) -> Entry` - The entry of an item seen before: taken as it is, shifted, or made again.
 - `fn fresh(item: &SceneItem, making: &mut Making) -> Entry` - The entry of an item made anew.
+- `fn written(parts: Vec<Part>) -> Vec<Part>` - `parts`, their vertices counted as written ([`WorkKind::VertexWritten`]).
 - `fn corner_normals(item: &SceneItem, shading: FaceShading) -> Vec<Option<Unit3>>` - The normals of the corners of a body's triangles, in its own frame, for smooth shading: the kernel's surface normals at the vertices of a body it built (it lays a body face by face, so a sharp edge is never smoothed), the corners smoothed within the crease for a bare mesh, which shares its vertices across sharp edges too.
 - `struct Filling` - A part being filled.
 - `struct Written` - A vertex of the mesh written into a part.

@@ -129,8 +129,7 @@ impl RefusedEdges {
 pub fn held_picks_overlays(scene: &qymcad_scene::Scene, view: &ToolView<'_>, sag: qymcad_math::Length) -> OverlayList {
     let refused = refused_edges_of(view);
     let others = in_other_sets(view);
-    let held: Vec<qymcad_select::Picked> =
-        held_picks(view).into_iter().filter(|p| !refused.holds(p) && !others.contains(p)).collect();
+    let held = held_lit(view, &refused, &others);
     let mut list = crate::picked_overlays(scene, &held, sag);
     list.items.extend(refused.lit(scene, sag));
     // the edges of the other sets of a slot muted beside those of the set picked into now
@@ -212,6 +211,24 @@ pub fn held_picks(view: &ToolView<'_>) -> Vec<qymcad_select::Picked> {
         .filter(|slot| slot.shown.holds(view.state))
         .flat_map(|slot| items_of(view.state.values(&slot.key)))
         .collect()
+}
+
+/// THE WHOLE BODIES AND COMPONENTS THE TOOL IN HAND HOLDS, painted hot by the scene ([`crate::painted_whole`]): the
+/// picks it lights as held ([`held_picks_overlays`]), those refused or in another set of a slot left out.
+#[must_use]
+pub fn held_painted(view: &ToolView<'_>) -> Vec<qymcad_scene::ItemLook> {
+    let refused = refused_edges_of(view);
+    let others = in_other_sets(view);
+    crate::painted_whole(&held_lit(view, &refused, &others))
+}
+
+/// The picks the tool holds lit as held: neither refused nor in another set of a slot.
+fn held_lit(
+    view: &ToolView<'_>,
+    refused: &RefusedEdges,
+    others: &[qymcad_select::Picked],
+) -> Vec<qymcad_select::Picked> {
+    held_picks(view).into_iter().filter(|p| !refused.holds(p) && !others.contains(p)).collect()
 }
 
 /// The things of the model among the values of a slot: a thing picked, and the thing a place in space was taken on (a

@@ -11,6 +11,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 use qymcad_doc::{ItemRef, NameId};
+use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{Angle, PackedDirection, Placement, Point3, Unit3, Vec3, pack_direction};
 use qymcad_mesh::{Built, Triangle3};
 use qymcad_rebuild::Sheetness;
@@ -359,7 +360,7 @@ fn reuse(old: Entry, item: &SceneItem, making: &mut Making) -> Entry {
         let by = item.world().shift - old.world.shift;
         let shift =
             GpuPoint { x: qymcad_math::single(by.x), y: qymcad_math::single(by.y), z: qymcad_math::single(by.z) };
-        let parts = old
+        let parts: Vec<Part> = old
             .parts
             .iter()
             .map(|part| Part {
@@ -374,6 +375,7 @@ fn reuse(old: Entry, item: &SceneItem, making: &mut Making) -> Entry {
                 indices: Arc::clone(&part.indices),
             })
             .collect();
+        did(WorkKind::VertexWritten, parts.iter().map(|part| part.vertices.len()).sum());
         return Entry {
             block: Arc::clone(item.shared_block()),
             built: Arc::clone(item.built()),
@@ -400,9 +402,15 @@ fn fresh(item: &SceneItem, making: &mut Making) -> Entry {
         sectioned,
         slots: Arc::clone(item.colours().shared_slots()),
         shading: making.shading,
-        parts: parts_of(item, making.shading, making.room),
+        parts: written(parts_of(item, making.shading, making.room)),
         made: making.next(),
     }
+}
+
+/// `parts`, their vertices counted as written ([`WorkKind::VertexWritten`]).
+fn written(parts: Vec<Part>) -> Vec<Part> {
+    did(WorkKind::VertexWritten, parts.iter().map(|part| part.vertices.len()).sum());
+    parts
 }
 
 /// The normals of the corners of a body's triangles, in its own frame, for smooth shading: the kernel's surface

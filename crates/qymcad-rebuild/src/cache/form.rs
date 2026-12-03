@@ -576,6 +576,7 @@ impl CachedBody {
             lines: Arc::new(lines),
             vertices: Arc::new(self.vertices.into_iter().map(CachedVertex::read).collect()),
             lighter: LighterMemo::default(),
+            boxes: crate::derived::BoxMemo::default(),
         };
         Some(BodyRead { key: self.key.key(), derived })
     }

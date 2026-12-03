@@ -276,6 +276,8 @@ impl<'a> Pass<'a> {
                             owner: node.part,
                             consumed_by: None,
                             shape: ShapeHeld::InKernel,
+                            // its own mesh: the boxes of the source's are not its own
+                            boxes: crate::derived::BoxMemo::default(),
                             ..body
                         },
                     );

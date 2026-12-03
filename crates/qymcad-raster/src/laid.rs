@@ -194,6 +194,7 @@ pub fn lay_overlays(ask: &LayAsk<'_>) -> LaidOverlays {
     for overlay in &ask.overlays.items {
         lay(&work, overlay, 0, &mut laid);
     }
+    qymcad_math::work::did(qymcad_math::work::WorkKind::MarkLaid, laid.marks.len());
     laid
 }
 
@@ -238,14 +239,13 @@ struct Fill {
 /// THE FILL OF ONE TRIANGLE OVER THE MODEL: laid when it faces the eye and stands wholly in front of it, behind what
 /// the model hides - what a fill of the faces of an item and a fill of triangles of no item both lay.
 fn fill_one(work: &Work<'_>, triangle: Triangle3, fill: Fill, marks: &mut Vec<LaidMark>) {
-    let camera = work.ask.camera;
-    if camera.facing_triangle(triangle) == Facing::Back || !triangle.corners.iter().all(|c| work.projector.in_front(*c))
-    {
+    let lens = &work.projector.lens;
+    if lens.facing_triangle(triangle) == Facing::Back || !triangle.corners.iter().all(|c| work.projector.in_front(*c)) {
         return;
     }
     let corner = |p: Point3| {
-        let projected = camera.project(p);
-        MarkPoint { at: projected.screen, depth: camera.depth_ndc(projected.depth) }
+        let projected = lens.project(p);
+        MarkPoint { at: projected.screen, depth: lens.depth_ndc(projected.depth) }
     };
     let corners = triangle.corners.map(corner);
     marks.push(LaidMark::Fill(MarkFill { corners, colour: fill.colour, cover: fill.cover, depth: fill.depth }));
@@ -352,8 +352,8 @@ fn fill_region(work: &Work<'_>, region: crate::region::RegionOf, fill: RegionFil
             continue;
         }
         let corner = |p: Point3| {
-            let projected = camera.project(p);
-            MarkPoint { at: projected.screen, depth: camera.depth_ndc(projected.depth) }
+            let projected = work.projector.lens.project(p);
+            MarkPoint { at: projected.screen, depth: work.projector.lens.depth_ndc(projected.depth) }
         };
         let corners = triangle.corners.map(corner);
         marks.push(LaidMark::Fill(MarkFill { corners, colour, cover: look.cover, depth: OverDepth::OnTop }));
@@ -451,7 +451,7 @@ fn screen_lines(points: &[ScreenPoint], pen: Pen, out: &mut Vec<LaidMark>) {
 fn anchored(work: &Work<'_>, at: Anchor) -> Option<ScreenPoint> {
     let projector = &work.projector;
     let shifted =
-        |p: Point3, shift: ScreenVec| projector.in_front(p).then(|| work.ask.camera.project(p).screen.moved(shift));
+        |p: Point3, shift: ScreenVec| projector.in_front(p).then(|| projector.lens.project(p).screen.moved(shift));
     match at {
         Anchor::World { at, shift } => shifted(at, shift),
         Anchor::Item { item, at, shift } => shifted(work.ask.scene.item(item)?.world().point(at), shift),

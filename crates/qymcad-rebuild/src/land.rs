@@ -184,6 +184,7 @@ impl Pass<'_> {
                     lines: Arc::new(body.landed.lines),
                     vertices: Arc::new(body.landed.vertices),
                     lighter: LighterMemo::default(),
+                    boxes: crate::derived::BoxMemo::default(),
                 },
             );
         }
@@ -269,6 +270,7 @@ impl Pass<'_> {
                 lines: Arc::new(body.landed.lines),
                 vertices: Arc::new(body.landed.vertices),
                 lighter: LighterMemo::default(),
+                boxes: crate::derived::BoxMemo::default(),
             },
         );
         self.report.failed.push(NodeFailure { node: id, refusal: refusal.clone() });
@@ -371,5 +373,6 @@ pub(crate) fn mesh_body(
         lines: Arc::new(edges.lines),
         vertices: Arc::new(edges.vertices),
         lighter: LighterMemo::default(),
+        boxes: crate::derived::BoxMemo::default(),
     })
 }

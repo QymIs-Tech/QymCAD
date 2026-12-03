@@ -208,13 +208,25 @@ fn a_frame_at_rest_on_the_sketch_of_the_report_keeps_within_its_work() {
     );
 }
 
-/// An assembly a step of a drag is counted on.
+/// An assembly a step of a drag is counted on, and what of it the gizmo is taken on.
 #[derive(Clone, Copy, Debug)]
 enum Assembled {
     /// A block in an assembly: one part.
     OnePart,
-    /// The sample frame (`Rama.stp`): 66 products, 57 solids.
-    Frame,
+    /// One part of the sample frame (`Rama.stp`: one product under the root, 66 components, 137 bodies): the
+    /// product stepped into by its row, a part of it clicked.
+    FramePart,
+    /// The sample frame whole: a body of it clicked from the root picks the product.
+    FrameWhole,
+}
+
+/// What the person does while the gizmo is in hand.
+#[derive(Clone, Copy, Debug)]
+enum Dragged {
+    /// The arrow along X dragged 40 points in eight steps.
+    Arrow,
+    /// The view turned by the middle button, 200 by 80 points in eight steps.
+    Camera,
 }
 
 /// What the frames of a drag of a part did, from the press to the release.
@@ -255,11 +267,11 @@ impl NotCounted {
 
 /// The work of a drag of the arrow along X of the gizmo of a part clicked in the view, counted from the press to the
 /// release.
-fn drag_work(of: Assembled) -> Result<DragWork, NotCounted> {
-    let mut driver = start(&format!("drag-work-{of:?}"));
+fn drag_work(of: Assembled, how: Dragged) -> Result<DragWork, NotCounted> {
+    let mut driver = start(&format!("drag-work-{of:?}-{how:?}"));
     match of {
         Assembled::OnePart => Fixture::BlockInAssembly.build(&mut driver)?,
-        Assembled::Frame => {
+        Assembled::FramePart | Assembled::FrameWhole => {
             let path = crate::private_samples::sample("Rama.stp").ok_or(NotCounted::NoSample)?;
             driver.new_document(qymcad_harness::NewDoc::Assembly)?;
             driver.import(&path)?;
@@ -267,19 +279,21 @@ fn drag_work(of: Assembled) -> Result<DragWork, NotCounted> {
                 driver.enter()?;
             }
             driver.settle()?;
-            // the frame comes in as one product under the root: a click picks the product whole, so its row is
-            // double-clicked to step into it, and a click then picks one part of it
-            let product = driver
-                .harness()
-                .read(|read| {
-                    let doc = read.doc();
-                    doc.components().children(doc.root()).map(|child| child.id).next()
-                })
-                .flatten()
-                .ok_or(NotCounted::NoProduct)?;
-            driver.open_row(AnyId::Component(product))?;
-            driver.settle()?;
         }
+    }
+    if let Assembled::FramePart = of {
+        // the frame comes in as one product under the root: a click picks the product whole, so its row is
+        // double-clicked to step into it, and a click then picks one part of it
+        let product = driver
+            .harness()
+            .read(|read| {
+                let doc = read.doc();
+                doc.components().children(doc.root()).map(|child| child.id).next()
+            })
+            .flatten()
+            .ok_or(NotCounted::NoProduct)?;
+        driver.open_row(AnyId::Component(product))?;
+        driver.settle()?;
     }
     // a part clicked in the view where its body stands, as a person picks a part of a frame: one that takes a gizmo
     // with its arrow along X (a grounded part shows none)
@@ -303,12 +317,33 @@ fn drag_work(of: Assembled) -> Result<DragWork, NotCounted> {
         }
     }
     let Some(arrow) = arrow else { return Err(NotCounted::NoGizmo { parts: middles.len() }) };
-    let path = crate::along_arrow(arrow, 40.0);
+    let path = match how {
+        Dragged::Arrow => crate::along_arrow(arrow, 40.0),
+        Dragged::Camera => {
+            let at = middle(&mut driver);
+            DragPath { from: at, to: at + egui::vec2(200.0, 80.0), button: Button::Middle, steps: Some(8) }
+        }
+    };
     let before = qymcad_math::work::done_here();
     driver.drag(&path)?;
     let done = qymcad_math::work::done_here().since(before);
     driver.quit();
     Ok(DragWork { done })
+}
+
+/// The kinds of work `how` on `large` did past [`DRAG_GROWTH`] times what it did on a block in an assembly; `None`,
+/// where the private sample is not here.
+fn grown_against_one_part(large: Assembled, how: Dragged) -> Option<Vec<qymcad_math::work::Grown>> {
+    let small = match drag_work(Assembled::OnePart, how) {
+        Ok(work) => work,
+        Err(why) => panic!("{how:?} on one part was not counted: {}", why.said()),
+    };
+    let large = match drag_work(large, how) {
+        Ok(work) => work,
+        Err(NotCounted::NoSample) => return None,
+        Err(why) => panic!("{how:?} on {large:?} was not counted: {}", why.said()),
+    };
+    Some(large.done.grown_past(small.done, DRAG_GROWTH))
 }
 
 /// How many times the work of a step of a drag of the frame may be the work of the one part: a step remakes what the
@@ -323,18 +358,27 @@ const DRAG_GROWTH: u64 = 3;
 /// turned smoothly, but a part of it dragged crawled. A private sample: passed over where it is not here.
 #[test]
 fn a_step_of_a_drag_in_a_large_assembly_works_as_in_a_small_one() {
-    let small = match drag_work(Assembled::OnePart) {
-        Ok(work) => work,
-        Err(why) => panic!("the drag of one part was not counted: {}", why.said()),
+    let Some(grown) = grown_against_one_part(Assembled::FramePart, Dragged::Arrow) else {
+        eprintln!("PASSED OVER: Rama.stp is not among the private samples");
+        return;
     };
-    let large = match drag_work(Assembled::Frame) {
-        Ok(work) => work,
-        Err(NotCounted::NoSample) => {
-            eprintln!("PASSED OVER: Rama.stp is not among the private samples");
-            return;
-        }
-        Err(why) => panic!("the drag of the frame was not counted: {}", why.said()),
-    };
-    let grown = large.done.grown_past(small.done, DRAG_GROWTH);
     assert!(grown.is_empty(), "the drag of the frame worked past {DRAG_GROWTH} times the drag of one part: {grown:?}");
+}
+
+/// THE VIEW TURNED WITH THE GIZMO OF A WHOLE LARGE ASSEMBLY IN HAND WORKS AS WITH ONE PART: the gizmo of the sample
+/// frame taken whole (a body clicked from the root picks its one product) and the view turned by the middle button
+/// 200 by 80 points in eight steps, against the same turn with the gizmo of a block in an assembly - no kind of work
+/// counted grows past [`DRAG_GROWTH`] times: the gizmo stands at the middle of the box of what it moves, laid once for
+/// where its bodies stand, not every vertex of the frame on every frame. Reported behaviour: the whole frame taken by
+/// the gizmo, the view turned slowly. A private sample: passed over where it is not here.
+#[test]
+fn the_view_turned_with_the_gizmo_of_a_whole_large_assembly_in_hand_works_as_with_one_part() {
+    let Some(grown) = grown_against_one_part(Assembled::FrameWhole, Dragged::Camera) else {
+        eprintln!("PASSED OVER: Rama.stp is not among the private samples");
+        return;
+    };
+    assert!(
+        grown.is_empty(),
+        "the turn with the frame worked past {DRAG_GROWTH} times the turn with one part: {grown:?}"
+    );
 }

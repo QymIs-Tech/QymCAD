@@ -96,6 +96,7 @@ impl Derived {
                 lines: Arc::new(body.lines),
                 vertices: Arc::new(body.vertices),
                 lighter: LighterMemo::default(),
+                boxes: crate::derived::BoxMemo::default(),
             };
             shown.insert(body.body, derived);
         }

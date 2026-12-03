@@ -14,7 +14,7 @@ use qymcad_scene::{
 use qymcad_scheme::Role;
 use qymcad_settings::FaceShading;
 use qymcad_threads::ThreadBudget;
-use qymcad_view::{Camera, Facing};
+use qymcad_view::{Camera, Facing, Lens};
 
 use crate::grid::PixelGrid;
 use crate::ink::Ink;
@@ -33,6 +33,8 @@ const LINE_LIFT_PX: f64 = VIEW_NUMBERS.lines.lift_px;
 #[derive(Clone, Copy)]
 pub(crate) struct Projector<'a> {
     pub(crate) camera: &'a Camera,
+    /// The camera worked out once for the points of the picture ([`Camera::lens`]).
+    pub(crate) lens: Lens,
     pub(crate) grid: PixelGrid,
     /// The near plane in perspective: mm from the eye, and `1 / d_eye`; none in orthographic.
     near: Option<Near>,
@@ -57,14 +59,14 @@ impl<'a> Projector<'a> {
     pub(crate) fn new(camera: &'a Camera, grid: PixelGrid) -> Projector<'a> {
         let inv = camera.inv_d_eye();
         let near = (inv > 0.0).then(|| Near { near: camera.near(), inv_d_eye: inv });
-        Projector { camera, grid, near }
+        Projector { camera, lens: camera.lens(), grid, near }
     }
 
     /// How far a point stands in front of the near plane; positive in front. Always in front in orthographic.
     fn ahead(&self, p: Point3) -> f64 {
         match self.near {
             None => 1.0,
-            Some(n) => (p - self.camera.target).dot(self.camera.basis().forward.get()) + 1.0 / n.inv_d_eye - n.near,
+            Some(n) => (p - self.camera.target).dot(self.lens.forward().get()) + 1.0 / n.inv_d_eye - n.near,
         }
     }
 
@@ -75,9 +77,9 @@ impl<'a> Projector<'a> {
 
     /// A point of the world as a corner of the picture.
     fn corner(&self, held: Held) -> Corner {
-        let projected = self.camera.project(held.at);
+        let projected = self.lens.project(held.at);
         let pixel = self.grid.pixel(self.camera, projected.screen);
-        Corner { x: pixel.x, y: pixel.y, z: self.camera.depth_ndc(projected.depth), ink: held.ink }
+        Corner { x: pixel.x, y: pixel.y, z: self.lens.depth_ndc(projected.depth), ink: held.ink }
     }
 
     /// A point of the world as an end of a line: in the picture, its depth taken a hair towards the eye.
@@ -90,14 +92,14 @@ impl<'a> Projector<'a> {
     /// A point of the world on the screen, logical points, with the reversed depth number of a line through it: the
     /// point brought [`LINE_LIFT_PX`] pixels' worth towards the eye, at the pixels per point of this projector.
     pub(crate) fn lifted(&self, p: Point3) -> Lifted {
-        let projected = self.camera.project(p);
+        let projected = self.lens.project(p);
         let spread = match self.near {
             None => 1.0,
             Some(n) => (1.0 + projected.depth.mm * n.inv_d_eye).max(0.0),
         };
         let mm_per_px = spread / (self.camera.scale.px_per_mm * self.grid.mean()).max(f64::MIN_POSITIVE);
         let lifted = qymcad_view::Depth { mm: projected.depth.mm - LINE_LIFT_PX * mm_per_px };
-        Lifted { screen: projected.screen, z: self.camera.depth_ndc(lifted) }
+        Lifted { screen: projected.screen, z: self.lens.depth_ndc(lifted) }
     }
 
     /// The part of a segment in front of the near plane; `None` when none of it is.
@@ -186,7 +188,7 @@ fn piece_tris(piece: &GpuPiece, work: &PieceWork<'_>) -> SceneTris {
         let (Some(a), Some(b), Some(c)) = (vertex(i0), vertex(i1), vertex(i2)) else { continue };
         let at = [point(a.at), point(b.at), point(c.at)];
         let Some(face) = (at[1] - at[0]).cross(at[2] - at[0]).unit() else { continue };
-        if !caps && work.projector.camera.facing_triangle(Triangle3 { corners: at }) == Facing::Back {
+        if !caps && work.projector.lens.facing_triangle(Triangle3 { corners: at }) == Facing::Back {
             continue;
         }
         let row = |slot: u32| {

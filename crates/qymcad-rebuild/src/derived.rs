@@ -19,11 +19,13 @@ use qymcad_math::{AxisLine, Frame3, Plane, Point3, Rgb, Unit3};
 use qymcad_mesh::Built;
 use qymcad_ops::ProjectedEdge;
 
+mod boxes;
 mod lighter;
 mod settled;
 mod solved;
 mod witness;
 
+pub(crate) use boxes::BoxMemo;
 pub(crate) use lighter::LighterMemo;
 pub use settled::{SettledCopy, SketchSettled};
 pub use solved::{AssemblyDerived, AssemblyFault, SlotOf, SurfacePlace, TangentPlaces};
@@ -294,6 +296,8 @@ pub struct BodyDerived {
     pub vertices: Arc<Vec<BodyVertex>>,
     /// Its mesh made lighter for the nodes that read it as a mesh ([`BodyDerived::lighter`]), shared by its copies.
     pub(crate) lighter: LighterMemo,
+    /// Its boxes in the world by place ([`BodyDerived::world_box`]), shared by its copies.
+    pub(crate) boxes: BoxMemo,
 }
 
 impl BodyDerived {

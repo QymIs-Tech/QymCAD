@@ -30,16 +30,23 @@ THE camera of the 3D view and all of its projection math: where a model point la
   - `pub fn in_level(&self) -> Camera` - THE CAMERA READ IN THE FRAME OF ITS LEVEL: the same picture, a point of the level's own coordinates landing where the point of the world it stands for lands.
   - `pub fn inv_d_eye(&self) -> f64` - `1 / d_eye`, the inverse distance from the eye to the centre; zero in orthographic.
   - `pub fn eye(&self) -> Option<Point3>` - Where the eye stands, in perspective; `None` in orthographic, where it stands at infinity.
-  - `pub fn project(&self, p: Point3) -> Projected` - THE projection: where a model point lands on screen and how deep it lies.
+  - `pub fn project(&self, p: Point3) -> Projected` - THE projection: where a model point lands on screen and how deep it lies ([`Lens::project`]).
+  - `pub fn lens(&self) -> Lens` - THE CAMERA READY TO PROJECT MANY POINTS: its directions and its numbers worked out once.
   - `pub fn ray(&self, s: ScreenPoint) -> Ray` - The ray of sight under a screen point: from the eye through it in perspective, along the line of sight from the plane of the centre in orthographic.
   - `pub fn on_ray_at_depth(&self, s: ScreenPoint, depth: Depth) -> Point3` - The point at `depth` along the ray of sight under `s`: in perspective the ray spreads from the eye, so its offset from the axis grows with the depth.
   - `pub fn facing_triangle(&self, triangle: Triangle3) -> Facing` - THE BACK-FACE RULE, the one the pick, the CPU raster and the graphics card all follow: a triangle of the world is seen from its front when its winding, counter-clockwise seen from outside the body, turns towards the eye.
   - `pub fn depth_ndc(&self, depth: Depth) -> f32` - The number the depth buffer holds for `depth`, REVERSED (nearer is larger, the buffer cleared to 0 and compared greater).
-  - `pub(crate) fn depth_ndc_f64(&self, depth: Depth) -> f64`
   - `pub(crate) fn depth_half(&self) -> f64` - Half the orthographic depth range round the centre, millimetres: fifty half-screens and a metre, and at least the scene round the centre.
+  - `fn depth_half_along(&self, forward: Unit3) -> f64` - [`Camera::depth_half`] with the direction into the screen already worked out.
   - `pub fn near(&self) -> f64` - The near plane in perspective, millimetres from the eye along the ray of sight; zero in orthographic.
   - `fn side_at(&self, s: ScreenPoint, basis: &Basis) -> Vec3` - The model displacement in the plane of the centre that lands `s` away from the centre of the viewport.
 - `pub fn scene_extent(bounds: Box3) -> SceneExtent` - The scene's bounding sphere from its box: the extent [`Camera::scene`] is set from.
+- `pub struct Lens` - The camera worked out for projecting many points ([`Camera::lens`]): what [`Camera::project`] and [`Camera::facing_triangle`] read, read once.
+- `impl Lens`
+  - `pub fn forward(&self) -> Unit3` - Into the screen, from the eye to the centre.
+  - `pub fn depth_ndc(&self, depth: Depth) -> f32` - The number the depth buffer holds for `depth`: [`Camera::depth_ndc`].
+  - `pub fn project(&self, p: Point3) -> Projected` - Where a model point lands on screen and how deep it lies: the projection of [`Camera::project`].
+  - `pub fn facing_triangle(&self, triangle: Triangle3) -> Facing` - The back-face rule of [`Camera::facing_triangle`].
 
 ## `qymcad_view::cube`
 

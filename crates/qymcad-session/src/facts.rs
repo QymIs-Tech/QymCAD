@@ -116,8 +116,7 @@ impl Facts {
     /// The world box of a derived body.
     fn body_box(&self, key: BodyKey, body: &BodyDerived) -> Option<Box3> {
         let world = self.world_of_body(key)?;
-        let points = body.built.mesh().vertices().iter().map(|p| world.point(*p));
-        match Box3::of_points(points) {
+        match body.world_box(world) {
             Box3::Empty => None,
             spanned @ Box3::Spanned(_) => Some(spanned),
         }

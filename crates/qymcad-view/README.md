@@ -25,6 +25,7 @@ unprojects, moves the camera or reads the mouse as navigation comes here.
 - `Camera::seat_in` - the camera seated in the frame of another level: a part stepped into is seen as at its zero
 - `Camera::in_level` - the camera read in the frame of its level, the same picture: the floor of the view is drawn through it
 - `Camera::project`, `Projected` - THE projection: where a model point lands on screen and how deep it lies
+- `Camera::lens`, `Lens`, `Lens::project`, `Lens::facing_triangle`, `Lens::depth_ndc`, `Lens::forward` - the camera worked out once for projecting many points (a mesh, the overlays): the same projection, depth number and back-face rule
 - `Camera::ray`, `Ray`, `Ray::at`, `Camera::on_ray_at_depth` - the ray of sight under a screen point, and the point at a depth along it
 - `Camera::facing_triangle`, `Facing` - THE back-face rule the pick, the CPU raster and the graphics card all follow
 - `Camera::depth_ndc`, `Camera::near`, `Camera::eye`, `Camera::inv_d_eye` - the reversed depth number, the near plane, where the eye stands and its inverse distance

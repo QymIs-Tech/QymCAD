@@ -52,6 +52,14 @@ pub enum WorkKind {
     PoseComposed,
     /// A row of the tree of the document read: the tree and the cards of the properties read them.
     RowRead,
+    /// A vertex of a mesh placed in the world to bound it.
+    VertexPlaced,
+    /// A mark of the overlays of the view laid on the screen: a line, a fill of a triangle, a disc, a caption.
+    MarkLaid,
+    /// A triangle of a mesh placed into the block the scene draws and picks it by.
+    TrianglePlaced,
+    /// A vertex written into the pieces the graphics card draws.
+    VertexWritten,
 }
 
 impl WorkKind {
@@ -76,6 +84,10 @@ impl WorkKind {
         WorkKind::FaceColoursLaid,
         WorkKind::PoseComposed,
         WorkKind::RowRead,
+        WorkKind::VertexPlaced,
+        WorkKind::MarkLaid,
+        WorkKind::TrianglePlaced,
+        WorkKind::VertexWritten,
     ];
 
     fn place(self) -> usize {
@@ -99,12 +111,16 @@ impl WorkKind {
             WorkKind::FaceColoursLaid => 16,
             WorkKind::PoseComposed => 17,
             WorkKind::RowRead => 18,
+            WorkKind::VertexPlaced => 19,
+            WorkKind::MarkLaid => 20,
+            WorkKind::TrianglePlaced => 21,
+            WorkKind::VertexWritten => 22,
         }
     }
 }
 
 /// How many kinds of work are counted.
-const KINDS: usize = 19;
+const KINDS: usize = 23;
 
 /// The work of every kind done on a thread so far, or between two readings ([`WorkDone::since`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

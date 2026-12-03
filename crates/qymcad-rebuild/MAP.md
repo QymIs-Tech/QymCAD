@@ -423,6 +423,20 @@ THE PASS: the derived data of one revision from the revision, the previous deriv
 - `fn say_otherwise(nodes: &mut BTreeMap<Id<qymcad_doc::Node>, NodeDerived>, bodies: &BTreeMap<BodyKey, crate::BodyDerived>, saved: &SavedBodies)` - Every body of a node this pass built that it made otherwise than a file of an earlier schema kept it, said at its node by its slot ([`NodeNote::RebuiltOtherwise`]).
 - `fn finish(mut pass: Pass<'_>, kernel: &mut dyn KernelSession, watch: &RebuildWatch<'_>, ended: Ended) -> Derived` - The stages after the waves: consumed bodies, the body each part leaves, the session cleaned, the assembly solved, the report.
 
+## `qymcad_rebuild::derived::boxes`
+
+THE BOX OF A BODY WHERE IT STANDS IN THE WORLD, kept beside the body: the one job owned here is that box, made once
+
+- `const KEPT: usize` - How many places of a body a memo keeps a box for, the latest first: the place it stands, and the one it stood at when a gesture began (the gizmo reads the data of that moment while the frames move the body).
+- `pub(crate) struct BoxMemo` - The boxes of a body in the world, by place.
+- `struct PlacedBox` - The box of the body at one place.
+- `impl PartialEq for BoxMemo`
+  - `fn eq(&self, _other: &BoxMemo) -> bool`
+- `impl core::fmt::Debug for BoxMemo`
+  - `fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result`
+- `impl BodyDerived`
+  - `pub fn world_box(&self, world: Placement) -> Box3` - THE BOX OF THIS BODY STANDING AT `world`: every vertex of its mesh placed, once for a place; [`Box3::Empty`] for a mesh of no vertex.
+
 ## `qymcad_rebuild::derived::lighter`
 
 The mesh a node made of a mesh body reads: the body's mesh made lighter within the simplification the node asks

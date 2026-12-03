@@ -558,9 +558,22 @@ pub fn faces_lit(scene: &Scene, item: ItemRef, names: &[qymcad_doc::NameId], rol
     Lit { scene, role, sag: tol::SAG_MAX }.faces_named(item, names)
 }
 
+/// THE PICKS THE SCENE PAINTS ITSELF: a whole body, and a part or a subassembly by every body it holds, each asked
+/// hot of the look of the scene ([`qymcad_scene::LookAsk::Hot`]), as the released view drew a body or a component
+/// selected (`highlight_mesh_set`). Laid as overlays instead, every triangle of what was picked was placed and drawn
+/// over again on every frame: the sample frame taken whole, 1 968 057 marks over a turn of the view against 4 305
+/// for a block. Reported behaviour: a part selected in the view was not lit whole.
+#[must_use]
+pub fn painted_whole(picked: &[Picked]) -> Vec<qymcad_scene::ItemLook> {
+    picked
+        .iter()
+        .filter(|one| one.sub.is_none() && matches!(one.item, ItemRef::Body(_) | ItemRef::Record(AnyId::Component(_))))
+        .map(|one| qymcad_scene::ItemLook { item: one.item, ask: qymcad_scene::LookAsk::Hot })
+        .collect()
+}
+
 /// THE OVERLAYS OF THE SELECTION: what is selected and is not painted as selected by the scene's own look (a face, an
-/// edge or a vertex of a body, a datum, a thing of a sketch, a whole sketch, a whole body, every body of a component),
-/// in the colour of the selection.
+/// edge or a vertex of a body, a datum, a thing of a sketch, a whole sketch), in the colour of the selection.
 #[must_use]
 pub fn picked_overlays(scene: &Scene, picked: &[Picked], sag: qymcad_math::Length) -> OverlayList {
     let light = Lit { scene, role: OverlayRole::Selected, sag };
@@ -572,15 +585,9 @@ pub fn picked_overlays(scene: &Scene, picked: &[Picked], sag: qymcad_math::Lengt
                 TopoKind::Edge => list.items.extend(light.edge(item, sub)),
                 TopoKind::Vertex => list.items.extend(light.vertex(item, sub)),
             },
-            // a whole body selected lit over all its faces, as the released view drew the body selected hot
-            (item @ ItemRef::Body(_), None) => list.items.extend(light.body(item)),
-            // a part or a subassembly selected lights every body it holds, as the released view lit a component
-            // selected (`highlight_mesh_set`). Reported behaviour: a part selected in the view was not lit whole.
-            (item @ ItemRef::Record(AnyId::Component(_)), None) => {
-                for shown in scene.items().iter().filter(|shown| shown.named_by(item)) {
-                    list.items.extend(light.body(shown.item()));
-                }
-            }
+            // a whole body, and a part or a subassembly by every body it holds, the scene paints hot itself
+            // ([`painted_whole`])
+            (ItemRef::Body(_) | ItemRef::Record(AnyId::Component(_)), None) => {}
             // a sketch selected (its row of the tree, or taken by a tool) lit over every curve it shows
             (ItemRef::Record(AnyId::Sketch(sketch)), None) => list.items.extend(light.sketch_whole(sketch)),
             (ItemRef::Record(id), None) => {

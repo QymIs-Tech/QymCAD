@@ -29,7 +29,7 @@ mod sheet;
 mod standard;
 mod state;
 
-pub use camera::{Basis, Camera, Facing, Orbit, Projected, Projection, Ray, SceneExtent, scene_extent};
+pub use camera::{Basis, Camera, Facing, Lens, Orbit, Projected, Projection, Ray, SceneExtent, scene_extent};
 pub use cube::{Caption, CubeLayout, ViewCubeZone, ZoneKind, viewcube_zone_at, viewcube_zones};
 pub use gesture::{
     Began, Drag, GestureState, GestureZoom, Over, PointerInput, nav_action, sheet_action, sheet_rows, zoom_steps,

@@ -214,19 +214,29 @@ impl Camera {
         (inv > 0.0).then(|| self.target - self.basis().forward.get() * (1.0 / inv))
     }
 
-    /// THE projection: where a model point lands on screen and how deep it lies.
+    /// THE projection: where a model point lands on screen and how deep it lies ([`Lens::project`]).
     #[must_use]
     pub fn project(&self, p: Point3) -> Projected {
+        self.lens().project(p)
+    }
+
+    /// THE CAMERA READY TO PROJECT MANY POINTS: its directions and its numbers worked out once. A loop over the
+    /// points of a mesh or of the overlays projects through it: worked out for each point, the directions of the
+    /// orbit cost two sines and two cosines a point, near half of a frame of a drag on the sample frame.
+    #[must_use]
+    pub fn lens(&self) -> Lens {
         let basis = self.basis();
-        let rel = p - self.target;
-        let side = rel.dot(basis.right.get());
-        let height = rel.dot(basis.up.get());
-        let depth = rel.dot(basis.forward.get());
-        let shrink = 1.0 / (1.0 + depth * self.inv_d_eye()).max(PERSPECTIVE_FLOOR);
-        let centre = self.viewport.centre();
-        let k = shrink * self.scale.px_per_mm;
-        let screen = ScreenPoint { x: centre.x + side * k, y: centre.y - height * k };
-        Projected { screen, depth: Depth { mm: depth } }
+        let inv_d_eye = self.inv_d_eye();
+        let eye = (inv_d_eye > 0.0).then(|| self.target - basis.forward.get() * (1.0 / inv_d_eye));
+        Lens {
+            basis,
+            target: self.target,
+            inv_d_eye,
+            centre: self.viewport.centre(),
+            px_per_mm: self.scale.px_per_mm,
+            eye,
+            depth_half: self.depth_half_along(basis.forward),
+        }
     }
 
     /// The ray of sight under a screen point: from the eye through it in perspective, along the line of sight from the
@@ -272,17 +282,7 @@ impl Camera {
     /// by all three, keeps what is drawn and what is picked the same.
     #[must_use]
     pub fn facing_triangle(&self, triangle: Triangle3) -> Facing {
-        let [first, _, _] = triangle.corners;
-        let sight = match self.eye() {
-            Some(eye) => first - eye,
-            None => self.basis().forward.get(),
-        };
-        let area = triangle.area_vector();
-        // Seen edge on, the product is nought but for rounding: a wall square to a parallel view at yaw -45 deg and
-        // pitch 35.26 deg came to -2e-17 of the lengths' product and was taken for a front face. A face turned
-        // towards the eye by less than tol::PARALLEL (1e-9 rad) of its plane is edge on.
-        let edge_on = tol::PARALLEL.to_radians() * area.length() * sight.length();
-        if area.dot(sight) < -edge_on { Facing::Front } else { Facing::Back }
+        self.lens().facing_triangle(triangle)
     }
 
     /// The number the depth buffer holds for `depth`, REVERSED (nearer is larger, the buffer cleared to 0 and compared
@@ -291,28 +291,23 @@ impl Camera {
     /// range round the centre. The graphics card computes the same from [`Camera::uniforms`].
     #[must_use]
     pub fn depth_ndc(&self, depth: Depth) -> f32 {
-        qymcad_math::single(self.depth_ndc_f64(depth))
-    }
-
-    pub(crate) fn depth_ndc_f64(&self, depth: Depth) -> f64 {
-        let inv = self.inv_d_eye();
-        if inv > 0.0 {
-            let near = NEAR_SHARE / inv;
-            near / (depth.mm + 1.0 / inv).max(near)
-        } else {
-            0.5 - depth.mm / (2.0 * self.depth_half())
-        }
+        self.lens().depth_ndc(depth)
     }
 
     /// Half the orthographic depth range round the centre, millimetres: fifty half-screens and a metre, and at least
     /// the scene round the centre.
     pub(crate) fn depth_half(&self) -> f64 {
+        self.depth_half_along(self.basis().forward)
+    }
+
+    /// [`Camera::depth_half`] with the direction into the screen already worked out.
+    fn depth_half_along(&self, forward: Unit3) -> f64 {
         let half = self.viewport.width().max(self.viewport.height()) * 0.5;
         let screens = (half / self.scale.px_per_mm.max(tol::DIRECTION)) * ORTHO_SCREENS + ORTHO_REACH_MM;
         match self.scene {
             SceneExtent::Unmeasured => screens,
             SceneExtent::Sphere { centre, radius } => {
-                let along = (centre - self.target).dot(self.basis().forward.get());
+                let along = (centre - self.target).dot(forward.get());
                 screens.max((along.abs() + radius) * ORTHO_SCENE_SLACK)
             }
         }
@@ -343,5 +338,68 @@ pub fn scene_extent(bounds: Box3) -> SceneExtent {
     match bounds.centre() {
         Some(centre) => SceneExtent::Sphere { centre, radius: bounds.diagonal() * 0.5 },
         None => SceneExtent::Unmeasured,
+    }
+}
+
+/// The camera worked out for projecting many points ([`Camera::lens`]): what [`Camera::project`] and
+/// [`Camera::facing_triangle`] read, read once.
+#[derive(Clone, Copy, Debug)]
+pub struct Lens {
+    basis: Basis,
+    target: Point3,
+    inv_d_eye: f64,
+    centre: ScreenPoint,
+    px_per_mm: f64,
+    eye: Option<Point3>,
+    depth_half: f64,
+}
+
+impl Lens {
+    /// Into the screen, from the eye to the centre.
+    #[must_use]
+    pub fn forward(&self) -> Unit3 {
+        self.basis.forward
+    }
+
+    /// The number the depth buffer holds for `depth`: [`Camera::depth_ndc`].
+    #[must_use]
+    pub fn depth_ndc(&self, depth: Depth) -> f32 {
+        let inv = self.inv_d_eye;
+        let ndc = if inv > 0.0 {
+            let near = NEAR_SHARE / inv;
+            near / (depth.mm + 1.0 / inv).max(near)
+        } else {
+            0.5 - depth.mm / (2.0 * self.depth_half)
+        };
+        qymcad_math::single(ndc)
+    }
+
+    /// Where a model point lands on screen and how deep it lies: the projection of [`Camera::project`].
+    #[must_use]
+    pub fn project(&self, p: Point3) -> Projected {
+        let rel = p - self.target;
+        let side = rel.dot(self.basis.right.get());
+        let height = rel.dot(self.basis.up.get());
+        let depth = rel.dot(self.basis.forward.get());
+        let shrink = 1.0 / (1.0 + depth * self.inv_d_eye).max(PERSPECTIVE_FLOOR);
+        let k = shrink * self.px_per_mm;
+        let screen = ScreenPoint { x: self.centre.x + side * k, y: self.centre.y - height * k };
+        Projected { screen, depth: Depth { mm: depth } }
+    }
+
+    /// The back-face rule of [`Camera::facing_triangle`].
+    #[must_use]
+    pub fn facing_triangle(&self, triangle: Triangle3) -> Facing {
+        let [first, _, _] = triangle.corners;
+        let sight = match self.eye {
+            Some(eye) => first - eye,
+            None => self.basis.forward.get(),
+        };
+        let area = triangle.area_vector();
+        // Seen edge on, the product is nought but for rounding: a wall square to a parallel view at yaw -45 deg and
+        // pitch 35.26 deg came to -2e-17 of the lengths' product and was taken for a front face. A face turned
+        // towards the eye by less than tol::PARALLEL (1e-9 rad) of its plane is edge on.
+        let edge_on = tol::PARALLEL.to_radians() * area.length() * sight.length();
+        if area.dot(sight) < -edge_on { Facing::Front } else { Facing::Back }
     }
 }

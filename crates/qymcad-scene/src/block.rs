@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use qymcad_doc::{ItemRef, NameId};
 use qymcad_kernel_port::{BodyVertex, EdgeLine};
+use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{Placement, Point3, Span3};
 use qymcad_mesh::{Built, Triangle3, TriangleIndex};
 
@@ -96,6 +97,7 @@ pub(crate) fn build_block(source: &BlockSource<'_>) -> BodyBlock {
             }
         }
     }
+    did(WorkKind::TrianglePlaced, mesh.triangles().len());
     let placed: Vec<Point3> = mesh.vertices().iter().map(|p| source.world.point(*p)).collect();
     let whole = span_of(placed.iter().copied());
     let mut triangles: Vec<BlockTriangle> = Vec::with_capacity(mesh.triangles().len());

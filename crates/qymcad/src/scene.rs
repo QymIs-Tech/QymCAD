@@ -127,6 +127,9 @@ pub(crate) struct HeldAsk {
     pub(crate) faces: qymcad_pick::space::FacesSeen,
     /// The bodies the tool draws carried past where they stand: the body its gizmo drags.
     pub(crate) carried: Vec<qymcad_scene::CarriedBody>,
+    /// The whole bodies and components selected and held by the tool, painted hot ([`qymcad_viewport::painted_whole`]);
+    /// none for a picture of the model alone (a part saved into the library).
+    pub(crate) whole: Vec<ItemLook>,
 }
 
 /// WHAT THE TOOL IN HAND ASKS OF THE SCENE: the base planes beside the bodies while it takes a plane, so a base plane
@@ -144,7 +147,10 @@ pub(crate) fn held_ask(program: &crate::program::Program) -> HeldAsk {
         .held()
         .and_then(|held| if let qymcad_tool::Editing::Node(node) = held.state.editing { Some(node) } else { None });
     let carried = program.hand.tools.held().map(|held| held.derived.carried.clone()).unwrap_or_default();
-    HeldAsk { planes, sketches, records, node, faces: qymcad_pick::space::FacesSeen::Front, carried }
+    // a whole body and a component selected or held by the tool, painted hot by the scene
+    let mut whole = qymcad_viewport::painted_whole(read.selection().items());
+    whole.extend(program.hand.tools.held().map(|held| qymcad_viewport::held_painted(&held)).unwrap_or_default());
+    HeldAsk { planes, sketches, records, node, faces: qymcad_pick::space::FacesSeen::Front, carried, whole }
 }
 
 /// THE SCENE SHOWN NOW, the looks the tool in hand asks for laid on it and those the workbenches ask where the person
@@ -174,6 +180,7 @@ pub(crate) fn scene_cut(
         let bodies = world.session.read().derived().bodies().keys().map(|key| qymcad_doc::BodyRef::from(*key));
         all.extend(bodies.map(|body| ItemLook { item: ItemRef::Body(body), ask: LookAsk::Ghost }));
     }
+    all.extend(hand.whole.iter().copied());
     let looks = all.as_slice();
     let outlines = world.with_bench(&hand.records, |view| world.registry.outlines(view));
     let read = world.session.read();

@@ -40,7 +40,11 @@ impl Size {
             | WorkKind::BlendFaceRead
             | WorkKind::FaceColoursLaid
             | WorkKind::PoseComposed
-            | WorkKind::RowRead => 0,
+            | WorkKind::RowRead
+            | WorkKind::VertexPlaced
+            | WorkKind::MarkLaid
+            | WorkKind::TrianglePlaced
+            | WorkKind::VertexWritten => 0,
         }
     }
 }

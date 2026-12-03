@@ -2032,6 +2032,7 @@ Doors:
   middle and direction, vertex); the plane of a flat face
 - `Derived::anchor_frame` - the frame in the world an anchor of a connector gives on the bodies as built
 - `Derived::edges_in_sketch` - the edges a projection takes of the bodies, laid into the plane of a sketch
+- `BodyDerived::world_box` - the box of a body standing at a place in the world, laid once for a place and kept beside the body
 - `BodyDerived::lighter` - THE mesh a node made of a mesh body reads (a recognition and its count before Enter, a mesh
   made solid): the body's mesh made lighter within a distance, simplified once per distance and kept beside the body
 - `BodyDerived::placed_by` - the component whose world placement places a body; `Derived::body_owner` - the component a
@@ -2093,6 +2094,7 @@ Must not:
 | `qymcad_rebuild::ctx` | What a translation reads: the revision, its evaluated values, the bodies of the timeline as the document states |  |  |
 | `qymcad_rebuild::datum` | Where the datums of a part stand: planes, points and axes placed from their definitions at every rebuild, so a |  |  |
 | `qymcad_rebuild::derive` | THE PASS: the derived data of one revision from the revision, the previous derived data and the document's kernel | `EmbeddedFiles`, `RebuildWatch` | `derive` |
+| `qymcad_rebuild::derived::boxes` | THE BOX OF A BODY WHERE IT STANDS IN THE WORLD, kept beside the body: the one job owned here is that box, made once |  | `world_box` |
 | `qymcad_rebuild::derived::lighter` | The mesh a node made of a mesh body reads: the body's mesh made lighter within the simplification the node asks |  | `lighter` |
 | `qymcad_rebuild::derived::settled` | What a pass knows of a sketch as its constraints place it: not looked at, standing where they place it, or a copy | `SettledCopy`, `SketchSettled` |  |
 | `qymcad_rebuild::derived::solved` | What the assembly solve derived: the placement of every component, what every joint slot reads, the anchors of | `AssemblyDerived`, `AssemblyFault`, `SlotOf`, `SurfacePlace`, `TangentPlaces` |  |
@@ -2945,6 +2947,7 @@ Doors:
 - `Camera::seat_in` - the camera seated in the frame of another level: a part stepped into is seen as at its zero
 - `Camera::in_level` - the camera read in the frame of its level, the same picture: the floor of the view is drawn through it
 - `Camera::project`, `Projected` - THE projection: where a model point lands on screen and how deep it lies
+- `Camera::lens`, `Lens`, `Lens::project`, `Lens::facing_triangle`, `Lens::depth_ndc`, `Lens::forward` - the camera worked out once for projecting many points (a mesh, the overlays): the same projection, depth number and back-face rule
 - `Camera::ray`, `Ray`, `Ray::at`, `Camera::on_ray_at_depth` - the ray of sight under a screen point, and the point at a depth along it
 - `Camera::facing_triangle`, `Facing` - THE back-face rule the pick, the CPU raster and the graphics card all follow
 - `Camera::depth_ndc`, `Camera::near`, `Camera::eye`, `Camera::inv_d_eye` - the reversed depth number, the near plane, where the eye stands and its inverse distance
@@ -2988,7 +2991,7 @@ Must not:
 
 | Module | Holds | Types | Functions |
 |---|---|---|---|
-| `qymcad_view::camera` | THE camera of the 3D view and all of its projection math: where a model point lands on screen, the ray under a | `Basis`, `Camera`, `Facing`, `Orbit`, `Projected`, `Projection`, `Ray`, `SceneExtent` | `at`, `basis`, `depth_ndc`, `eye`, `facing_triangle`, `in_level`, `inv_d_eye`, `near`, `on_ray_at_depth`, `project`, `ray`, `scene_extent`, `seat_in`, `towards_eye` |
+| `qymcad_view::camera` | THE camera of the 3D view and all of its projection math: where a model point lands on screen, the ray under a | `Basis`, `Camera`, `Facing`, `Lens`, `Orbit`, `Projected`, `Projection`, `Ray`, `SceneExtent` | `at`, `basis`, `depth_ndc`, `eye`, `facing_triangle`, `forward`, `in_level`, `inv_d_eye`, `lens`, `near`, `on_ray_at_depth`, `project`, `ray`, `scene_extent`, `seat_in`, `towards_eye` |
 | `qymcad_view::cube` | The view cube: 26 zones - 6 faces, 12 edges, 8 corners - of one truncated cube, each mapped to its standard view. | `Caption`, `CubeLayout`, `ViewCubeZone`, `ZoneKind` | `bounds`, `depth`, `faces_eye`, `home_button`, `middle`, `of`, `project`, `viewcube_zone_at`, `viewcube_zones` |
 | `qymcad_view::gesture` | The pointer as navigation reads it, the matching of a frame's pointer against a layout's table, and the typed state | `Began`, `Drag`, `GestureState`, `GestureZoom`, `Over`, `PointerInput` | `action`, `grip_or`, `nav_action`, `pivot_or`, `sheet_action`, `sheet_rows`, `zoom_steps` |
 | `qymcad_view::gpu` | The numbers the graphics card projects with, made from the same camera math as [`Camera::project`] and | `CameraUniforms`, `GpuDepth`, `GpuLens`, `GpuVec4` | `uniforms` |
@@ -4169,6 +4172,7 @@ Doors:
 - `point_under` - the point of the model a turn turns about, a pan grabs, a zoom holds and a middle click looks at
 - `FrameCanvas`, `PictureCanvas`, `PictureCanvas::new`, `PictureCanvas::renderer_mut`, `OverlaysDrawn`, `Painted` - the frame drawn through the `Renderer` contract and shown as a texture; who draws the overlays of a frame
 - `scene_overlays`, `MarksAsk`, `MarksView`, `BasePlanes`, `PointsJudged`, `Argue` - datums, base planes and shown sketches as overlays, the points of the sketch open alone (`MarksAsk::open`; a closed sketch shows its curves and texts) coloured by how defined they are and drawn at rest as the settings of the sketch ask (a lit curve dots its points)
+- `painted_whole`, `held_painted` - the whole bodies and components among picks (and among those the tool in hand holds lit), asked hot of the scene's look instead of filled as overlays
 - `picked_overlays`, `middle_marks`, `HitLight`, `edges_lit`, `faces_lit` - what is selected, in the colour of the selection, where the scene's own look does not paint it, a line picked at its middle marked there; how a thing under the pointer lights, its curves at the sag of the view; edges and faces of a body lit by their names in a meaning given
 - `tool_overlays`, `held_picks_overlays`, `held_picks`, `items_of`, `ToolHandles`, `ToolHandles::lay`, `ToolHandles::moved`, `ToolHandles::handle`, `ToolHandles::clicked`, `ToolHandles::foot`, `TOOL_HANDLES` - the picks it holds lit as the selection is, the edges the refusal it stands at names lit in the colour of a refusal instead, and the faces too narrow for a radius it refused tinted so, what it takes beyond its picks (`Derived::taken`) in its own colour, the inputs, ghost, preview and handles of the tool in hand, and the ghost of a rounding the kernel refused - the ribbon of its radius along its edges - in the colour of a refusal; the handles laid once by the camera of the frame - the arrows of the first legs of a chamfer where its preview or its refusal lays each leg - a drag of one read as millimetres along an arrow or degrees about a ring, a click of one with what it stands for, the foot an arrow is drawn from (what a zoom about the box holds)
 - `sheet_sketch`, `BodyEdges` - the sketch a sheet shows, as its pick and snap read it; the edges of the bodies laid on it only where `BodyEdges::Offered` (a tool in hand that takes an edge)
@@ -4195,14 +4199,14 @@ Must not:
 | `qymcad_viewport` | The 3D area of the window: the only place a pointer and its keys over the view become typed events, and the place |  |  |
 | `qymcad_viewport::marks::lit` | The marks lit over the scene: what the pointer is over and what is picked, drawn in the colours of their lighting. |  |  |
 | `qymcad_viewport::marks::snap` | The mark of where the cursor snapped on the sheet of a sketch, by the kind of the snap. |  | `snap_overlays` |
-| `qymcad_viewport::marks` | THE PRODUCER of the overlays of the scene: what the 3D view draws over the bodies from the scene itself, and what | `Argue`, `BasePlanes`, `HitLight`, `MarksAsk`, `MarksView`, `PointsJudged` | `edges_lit`, `faces_lit`, `hit_overlays`, `middle_marks`, `picked_overlays`, `scene_overlays` |
+| `qymcad_viewport::marks` | THE PRODUCER of the overlays of the scene: what the 3D view draws over the bodies from the scene itself, and what | `Argue`, `BasePlanes`, `HitLight`, `MarksAsk`, `MarksView`, `PointsJudged` | `edges_lit`, `faces_lit`, `hit_overlays`, `middle_marks`, `painted_whole`, `picked_overlays`, `scene_overlays` |
 | `qymcad_viewport::navigate` | The movements of the view a frame's pointer makes. The one job owned here: a navigation of the layout's table, the |  |  |
 | `qymcad_viewport::other` | "SELECT OTHER" IN THE 3D VIEW, as the professional systems offer it: over a point where faces lie one behind | `OtherAsked`, `OtherStep` |  |
 | `qymcad_viewport::paint` | The window's painting over the picture of the view. The one job owned here: the marks of the overlays the |  |  |
 | `qymcad_viewport::read` | The toolkit's pointer read into the view's own values. The one job owned here: egui's buttons and modifiers as the |  |  |
 | `qymcad_viewport::sheet_grid` | THE GRID OF A SHEET: the flat view of an open sketch lies on a grid of its own plane, not on the floor of the 3D |  | `drawn_step` |
 | `qymcad_viewport::sheet_pick` | WHAT THE SHEET OF THE OPEN SKETCH IS TO ITS PICK: the sketch the scene shows, as the pick and the snap of the flat | `BodyEdges` | `sheet_sketch` |
-| `qymcad_viewport::tool` | The overlays of the tool in hand. The one job owned here: what the tool's own state shows over the view - the inputs |  | `held_picks`, `held_picks_overlays`, `items_of`, `tool_overlays` |
+| `qymcad_viewport::tool` | The overlays of the tool in hand. The one job owned here: what the tool's own state shows over the view - the inputs |  | `held_painted`, `held_picks`, `held_picks_overlays`, `items_of`, `tool_overlays` |
 | `qymcad_viewport::under` | What is under the pointer. The one job owned here: the one question the click, the hover, the menu and the box ask | `Picker`, `SheetSnap` | `face_at`, `hit`, `in_box`, `point_under` |
 | `qymcad_viewport::view` | What one frame of the 3D area is drawn and read from. The one job owned here: name every input of the area as one | `Grips`, `MovingPicture`, `ViewLook`, `ViewportView` | `take` |
 
