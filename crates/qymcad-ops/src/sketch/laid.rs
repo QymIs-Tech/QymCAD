@@ -315,7 +315,7 @@ fn stitch(edit: &mut Edit<'_>, op: Stitch, probe: &dyn TrialProbe) -> Result<App
     let welded = weld_within(&mut work, op.within, &numbers, probe);
     work.close()?;
     if welded.gone.is_empty() {
-        return Err(said(Phrase::new(key!("sk-no-coincident-points")), RefusalPlace::Whole));
+        return Err(nothing_to_stitch());
     }
     let mut applied = Applied::in_place();
     applied.removed.extend(welded.gone.iter().map(|p| AnyId::SketchPoint(*p)));
@@ -350,12 +350,21 @@ pub(super) fn check_tangent(view: DocView<'_>, op: &NodeTangent) -> Result<(), R
     tangent_refusal(sketch_in(view, op.sketch)?, op)
 }
 
-/// The check of a stitch: the sketch is there and the reach is a distance. Whether any points stand within it is the
-/// write's to find ([`stitch`] refuses a stitch of nothing, and the run drops its draft): a scratch run of the write
-/// here would weld and solve the whole sketch twice more.
-pub(super) fn check_stitch(at: super::check::Checked<'_>, op: Stitch) -> Result<(), Refusal> {
-    sketch_in(at.view, op.sketch)?;
-    reach_refusal(op).map_or(Ok(()), Err)
+/// The check of a stitch: the sketch is there, the reach is a distance, and some point stands within it to be made
+/// one - the weld of [`stitch`] made on a copy of the sketch ([`super::merge::stitched_points`]), with no scratch
+/// history: a commit of a scratch, keyed and audited, would come on top of the weld and its solve.
+pub(super) fn check_stitch(at: super::check::Checked<'_>, op: Stitch, probe: &dyn TrialProbe) -> Result<(), Refusal> {
+    let sketch = sketch_in(at.view, op.sketch)?;
+    reach_refusal(op).map_or(Ok(()), Err)?;
+    if super::merge::stitched_points(sketch, op.within, at.values, probe) == 0 {
+        return Err(nothing_to_stitch());
+    }
+    Ok(())
+}
+
+/// The refusal of a stitch that finds no points within its reach.
+fn nothing_to_stitch() -> Refusal {
+    said(Phrase::new(key!("sk-no-coincident-points")), RefusalPlace::Whole)
 }
 
 /// The refusal of a stitch whose reach is no distance.

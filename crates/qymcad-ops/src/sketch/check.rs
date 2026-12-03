@@ -203,7 +203,7 @@ fn whole(op: &SketchOp, view: Checked<'_>, probe: &dyn TrialProbe) -> Result<(),
         SketchOp::SwitchDimension(change) => super::laid::check_switch(view.view, change),
         SketchOp::MoveNote(note) => super::laid::check_move_note(view.view, note),
         SketchOp::SetNodeTangent(tangent) => super::laid::check_tangent(view.view, tangent),
-        SketchOp::Stitch(stitch) => super::laid::check_stitch(view, *stitch),
+        SketchOp::Stitch(stitch) => super::laid::check_stitch(view, *stitch, probe),
         SketchOp::MoveToComponent(moved) => super::laid::check_move_sketch(view.view, *moved),
     }
 }

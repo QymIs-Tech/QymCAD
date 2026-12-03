@@ -2043,6 +2043,22 @@ The doors that check and write a value, a name or a parameter. Nothing else writ
 - `fn write(edit: &mut Edit<'_>, key: &ValueKey, input: &ValueInput) -> Result<(), Refusal>` - Writes `input` under `key`, the check already done.
 - `fn write_sketch_item(sketch: &mut SketchRec, at: &SketchItemValue, input: &ValueInput) -> Written` - Writes `input` into a number of a sketch item.
 
+## `qymcad_doc::world::poses`
+
+THE WORLD PLACEMENT OF EVERY COMPONENT, kept: each composed once from the world placement of its parent, and,
+
+- `pub struct WorldPoses` - The world placement of every component of a revision under one set of placements, and the store of components it was composed over.
+- `pub struct WorldAsk` - What the poses are composed for: the revision and the placements of its components.
+- `impl PartialEq for WorldPoses`
+  - `fn eq(&self, other: &WorldPoses) -> bool` - Two keepings are alike when they hold the same placements, whichever store they were composed over.
+- `impl WorldPoses`
+  - `pub fn caught_up(before: &WorldPoses, ask: WorldAsk<'_>) -> WorldPoses` - THE WORLD PLACEMENTS OF `ask.view`, caught up from `before`: where the log of the components reaches back to the store `before` was composed over, only the components written since and those of `ask.moved`, with all they hold, are composed again; else every component.
+  - `pub fn of(ask: WorldAsk<'_>) -> WorldPoses` - The world placements of every component of `ask.view`, each composed once.
+  - `pub fn world(&self, view: &DocView<'_>, component: Id<ComponentRec>) -> Option<Placement>` - The world placement of `component` as composed, for `view` only where it holds the very components the poses were composed over; `None` otherwise, or for a component not placed.
+  - `pub fn all(&self) -> &BTreeMap<Id<ComponentRec>, Placement>` - Every world placement composed, by component.
+- `fn holding(view: DocView<'_>, roots: &BTreeSet<Id<ComponentRec>>) -> BTreeSet<Id<ComponentRec>>` - The components of `view` in `roots` or holding one of them among their parents.
+- `fn fill(worlds: &mut BTreeMap<Id<ComponentRec>, Placement>, ask: WorldAsk<'_>, component: Id<ComponentRec>)` - `component`'s world placement put into `worlds`, with those of its parents not there yet: the chain walked up to the first parent placed (or the top), then composed down, one placement each.
+
 ## `qymcad_doc::world`
 
 Where an item of the document stands in the world: the one door every reader of a world placement goes through

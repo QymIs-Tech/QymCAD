@@ -2409,7 +2409,8 @@ The touch-ups of what a sketch has laid already: a reference point made on a cur
 - `pub(super) fn check_switch(view: DocView<'_>, op: &SwitchDimension) -> Result<(), Refusal>` - The check of a dimension switched.
 - `pub(super) fn check_move_note(view: DocView<'_>, op: &MoveNote) -> Result<(), Refusal>` - The check of a note moved.
 - `pub(super) fn check_tangent(view: DocView<'_>, op: &NodeTangent) -> Result<(), Refusal>` - The check of the tangent of a node set.
-- `pub(super) fn check_stitch(at: super::check::Checked<'_>, op: Stitch) -> Result<(), Refusal>` - The check of a stitch: the sketch is there and the reach is a distance.
+- `pub(super) fn check_stitch(at: super::check::Checked<'_>, op: Stitch, probe: &dyn TrialProbe) -> Result<(), Refusal>` - The check of a stitch: the sketch is there, the reach is a distance, and some point stands within it to be made one - the weld of [`stitch`] made on a copy of the sketch ([`super::merge::stitched_points`]), with no scratch history: a commit of a scratch, keyed and audited, would come on top of the weld and its solve.
+- `fn nothing_to_stitch() -> Refusal` - The refusal of a stitch that finds no points within its reach.
 - `fn reach_refusal(op: Stitch) -> Option<Refusal>` - The refusal of a stitch whose reach is no distance.
 - `pub(super) fn apply_reference(edit: &mut Edit<'_>, op: &ReferencePoint) -> Result<Applied, Refusal>` - Writes a reference point.
 - `pub(super) fn apply_switch(edit: &mut Edit<'_>, op: &SwitchDimension) -> Result<Applied, Refusal>` - Writes a dimension switched.
