@@ -27,6 +27,7 @@ reader. Nothing derived lives here.
 - `Timeline::build_order`, `BuildOrder`, `BuildOrder::of`, `BuildOrder::holds`, `BodyPlace` - the order of building of the bodies: the node that makes a body, then its slot (the tree's rows, the name a body carries on, the earliest body a node consumed)
 - `ComponentTree`, `ComponentTree::root`, `ComponentTree::get`, `ComponentTree::children`, `ComponentTree::ancestry`, `ComponentTree::depth`, `ComponentTree::within`, `Nest` - the components, the root assembly, the components standing in an assembly, a component's chain up to the root and how deep it stands, whether a component stands inside another
 - `Store`, `Store::get`, `Store::contains`, `Store::iter`, `Store::ids`, `Store::len`, `Store::shares` - records of one kind by id
+- `Store::last_id` - the greatest id a store holds, read off its end without a walk
 - `Store::written_since`, `Written` - what was written into a store since a store it was copied from: nothing, the ids, or not known (built afresh, written with no id, or copied from another)
 - `Names`, `Names::key_of`, `Names::name_of`, `Names::all`, `Names::given` - the names given to values other than parameters
 - `DocSettings`, `DocSettings::FACTORY`, `Units`, `DocMeta`, `CreatedAt` - the units and the properties the person writes

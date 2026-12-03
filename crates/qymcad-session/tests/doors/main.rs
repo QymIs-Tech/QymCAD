@@ -63,6 +63,7 @@ mod seat_held;
 mod selection_on_step;
 mod settled_sketch;
 mod sketch_cost;
+mod sketch_kept;
 mod sketch_scale;
 mod splines;
 mod stale_rebuild;

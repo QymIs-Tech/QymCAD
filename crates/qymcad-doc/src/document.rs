@@ -723,7 +723,7 @@ impl Document {
 
 /// The greatest id of a store (ids are ordered, so it is the last).
 fn top<T>(store: &Store<T>) -> Option<u64> {
-    store.ids().last().map(Id::raw)
+    store.last_id().map(Id::raw)
 }
 
 /// The order of building of a timeline, for its bodies.

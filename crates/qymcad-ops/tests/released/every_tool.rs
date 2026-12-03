@@ -617,13 +617,16 @@ fn tie_work(tool: Tie, ground: &Ground<'_>) -> Work {
     }
 }
 
-/// The work of one settle of `sketch`: a point drawn far from everything, undone, the last of two.
+/// The work of one settle of the whole of `sketch`: a circle drawn far from everything, undone, the last of two. A
+/// circle and not a point: a point made after every point the problem holds is patched into the problem kept, a step
+/// of a few records, and a curve but a line builds the problem whole, the settle this measures by.
 fn settle_of(bench: &mut Bench, sketch: Id<SketchRec>) -> WorkDone {
     let far = Point2 { x: -5_000.0, y: -5_000.0 };
+    let rim = Point2 { x: -4_990.0, y: -5_000.0 };
     let mut last = WorkDone::default();
     for _ in 0..2 {
         last = crate::bench::work_of(|| {
-            let _point = bench.draw(sketch, Shape::Point(Spot::At(far)));
+            let _circle = bench.draw(sketch, Shape::Circle(CircleBy::Centre { centre: Spot::At(far), rim }));
         });
         bench.undo_steps(1);
     }

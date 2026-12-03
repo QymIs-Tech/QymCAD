@@ -110,6 +110,12 @@ impl<T> Store<T> {
         self.items.values()
     }
 
+    /// The greatest id held, read off the end of the ordered records without a walk; `None` for an empty store.
+    #[must_use]
+    pub fn last_id(&self) -> Option<Id<T>> {
+        self.items.keys().next_back().copied()
+    }
+
     /// All ids, in order.
     pub fn ids(&self) -> impl Iterator<Item = Id<T>> + '_ {
         self.items.keys().copied()

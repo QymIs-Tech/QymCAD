@@ -2957,11 +2957,12 @@ Two curves of a sketch made to touch ([`tangency`]): the constraint chosen by th
 
 ## `qymcad_ops::sketch::translate::kept`
 
-THE PROBLEM A SKETCH PUTS TO THE SOLVER, PATCHED FROM THE ONE BEFORE: where only points moved, constraints were
+THE PROBLEM A SKETCH PUTS TO THE SOLVER, PATCHED FROM THE ONE BEFORE: where only points moved or were made,
 
 - `pub(crate) struct KeptProblem` - The problem of the last sketch asked, with what it was built from.
 - `pub(crate) struct Given` - A problem given out, told by its mark, and what changed in it since the problem it was patched from.
 - `pub(crate) struct Change` - What a patch changed in the problem given out under the mark `from`.
+- `const PATCHED_SHARE: usize` - The share of the records of a sketch a step may write and still be patched, as its inverse: at most half.
 - `const PROBLEMS_KEPT: usize` - How many problems are kept: a step undone and done again starts from the revision a step before made, so the problem of that revision is still among them.
 - `struct Kept` - A problem and what it was built from.
 - `struct ArcAt` - An arc and the place of its radius among the radii of the problem.
@@ -2971,6 +2972,7 @@ THE PROBLEM A SKETCH PUTS TO THE SOLVER, PATCHED FROM THE ONE BEFORE: where only
   - `fn keep(&mut self, made: Kept) -> SketchProblem` - `made` kept as the latest, the oldest let go past [`PROBLEMS_KEPT`]: its problem.
 - `fn patchable(sketch: &SketchRec) -> bool` - Whether the problem of `sketch` may be patched at all: nothing in it holds points or rows by another record.
 - `fn typed(sketch: &SketchRec) -> bool` - Whether `sketch` holds a number typed on a curve or a figure that a row reads beside the dimensions: the size or the turn of an ellipse, the turn of a regular polygon (whose row reads the first line of the polygon too).
+- `fn turned(shape: &FigureShape) -> bool` - Whether a figure is a regular polygon of a turn typed: its row reads a number beside the dimensions.
 - `fn reads_more(kind: &ConstraintKind) -> bool` - Whether a constraint of `kind` reads more of the sketch than its own record and the points it names: a pin fixes its point, a touching holds the rows of the arcs it meets, a held radius reads the circle about its centre.
 - `fn number_of(sketch: &SketchRec, evaluation: &Evaluation, constraint: &ConstraintRec) -> Option<u64>` - The number the problem reads of the dimension of `constraint`, by its bits; `None` without a dimension or a number.
 - `struct Patch` - A problem patched, and what the patch changed.
@@ -2978,8 +2980,12 @@ THE PROBLEM A SKETCH PUTS TO THE SOLVER, PATCHED FROM THE ONE BEFORE: where only
 - `impl Kept`
   - `fn of(sketch: &SketchRec, evaluation: &Evaluation, built: Built) -> Kept`
   - `fn patched(&self, sketch: &SketchRec, evaluation: &Evaluation, mark: u64) -> Option<Patch>` - The problem kept patched to `sketch`, as a copy given out under `mark`, with what the patch touched; `None` where it cannot be, the problem then to be built whole.
+  - `fn only_appended_or_kept(&self, sketch: &SketchRec, written: &Writes<'_>) -> bool` - WHETHER WHAT WAS WRITTEN LANDS WHERE A WHOLE BUILD PUTS IT WITHOUT MOVING A ROW: each line written a line before and now, or made after every curve the problem was built from; each point written held before, or made after every point the problem holds; each figure written made anew, of no turn typed.
+  - `fn append_points(&mut self, sketch: &SketchRec, written: &BTreeSet<Id<SketchPointRec>>)` - The points of `written` the problem does not hold yet, made after every point it holds, at its end: free, as a whole build lays a point no pin, frame or layer holds.
   - `fn move_points(&mut self, sketch: &SketchRec, moved: &BTreeSet<Id<SketchPointRec>>)` - The points `moved` at their places, and the radii of the arcs they stand at the centre or the start of.
   - `fn lay_rows(&mut self, sketch: &SketchRec, evaluation: &Evaluation, laid: &BTreeSet<Id<ConstraintRec>>)` - The rows of the constraints `laid` laid again at the places a whole build puts them: the rows of the person first, by the id of their constraint.
+- `struct Writes` - The ids written into the points, the curves and the figures since the problem kept.
+- `struct Past` - The greatest raw id of a point the problem holds and the greatest id of a curve of the sketch it was built from: a record past both is new, laid at the end.
 - `struct Since` - A store as it stands and as the problem kept was built from it.
 - `impl<T> Clone for Since<'_, T>`
   - `fn clone(&self) -> Self`

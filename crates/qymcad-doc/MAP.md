@@ -1920,6 +1920,7 @@ A store of records of one kind, ordered by id. Readable by everyone through `&St
   - `pub fn get(&self, id: Id<T>) -> Option<&T>` - The record with this id, if it exists.
   - `pub fn contains(&self, id: Id<T>) -> bool` - Whether a record with this id exists.
   - `pub fn iter(&self) -> impl Iterator<Item = &T>` - All records, in id order.
+  - `pub fn last_id(&self) -> Option<Id<T>>` - The greatest id held, read off the end of the ordered records without a walk; `None` for an empty store.
   - `pub fn ids(&self) -> impl Iterator<Item = Id<T>> + '_` - All ids, in order.
   - `pub fn len(&self) -> usize` - The number of records.
   - `pub fn is_empty(&self) -> bool` - Whether the store is empty.
