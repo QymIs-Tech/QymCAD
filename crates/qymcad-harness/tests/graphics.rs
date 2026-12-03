@@ -10,6 +10,10 @@ use qymcad::harness::{Harness, HarnessStart, ThisCopy};
 use qymcad_harness::{CheckHome, Driver, Machine, MachineGraphics, SCREEN};
 use qymcad_phrase::key;
 
+#[expect(dead_code, reason = "the samples are shared whole with the probes of the session, compat and ops")]
+#[path = "../../qymcad-session/tests/common/samples.rs"]
+mod private_samples;
+
 /// The variable naming the home of the start before, in the child process.
 const CHILD_HOME: &str = "QYMCAD_GRAPHICS_CHILD_HOME";
 
@@ -197,4 +201,65 @@ fn a_block_is_drawn_by_the_card_with_antialiasing_off() {
     let edges = differing(qymcad_harness::Against { want: &off, got: &on });
     assert!(edges * 20 < block, "with antialiasing off and on the block differs in {edges} of its {block} pixels");
     driver.quit();
+}
+
+/// The graphics card of the machine, one sample a pixel: what the raster's picture is compared with.
+fn card() -> Option<Box<dyn qymcad_raster::Renderer>> {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapters = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::all()));
+    let ask = qymcad_gpu::ChoiceAsk {
+        wanted: qymcad_settings::AdapterChoice::Automatic,
+        step: qymcad_settings::GraphicsStep::AsChosen,
+        avoid: None,
+        asked: qymcad_settings::Samples::Off,
+    };
+    let renderer = qymcad_gpu::choose_graphics(&adapters, None, &ask).renderer().ok()?;
+    Some(Box::new(renderer))
+}
+
+/// The share of the pixels of the view the card and the raster may paint apart: the edges of faces and of lines,
+/// rounded each its own way.
+const APART_SHARE: f64 = 0.03;
+
+/// THE CARD DRAWS THE PARTS OF AN ASSEMBLY AND THEIR EDGES WHERE THE RASTER DRAWS THEM: the mesh of a body and its
+/// edges stand in the frame of the body and the card carries them by where the body stands, the raster by the same
+/// placement on the processor. Two blocks in an assembly, the second moved 60 along X, and the sample frame
+/// (`Rama.stp`, parts turned every way) when it is here: the picture of the card, one sample a pixel, and the
+/// picture of the raster differ in no more than [`APART_SHARE`] of the pixels. Passed over on a machine with no card.
+#[test]
+fn the_card_draws_the_parts_of_an_assembly_and_their_edges_where_the_raster_draws_them() {
+    let Some(mut card) = card() else {
+        println!("PASSED OVER: no graphics card to draw with");
+        return;
+    };
+    let size = qymcad_raster::PixelSize { width: 400, height: 300 };
+    let mut driver = Driver::start(Machine::of(
+        CheckHome::under(Path::new(env!("CARGO_TARGET_TMPDIR")), "card-against-raster").expect("a home of the check"),
+    ))
+    .expect("the program starts");
+    let mut faults = Vec::new();
+    let mut compare = |driver: &mut Driver, what: &str| {
+        let raster = driver.picture(size).expect("the raster draws the view");
+        let drawn = driver.picture_by(card.as_mut(), size).expect("the card draws the view");
+        let apart = differing(qymcad_harness::Against { want: &raster, got: &drawn });
+        let share = f64::from(u32::try_from(apart).unwrap_or(u32::MAX)) / f64::from(size.width * size.height);
+        if share > APART_SHARE {
+            faults.push(format!("{what}: the card and the raster paint {share:.3} of the pixels apart"));
+        }
+    };
+    qymcad_harness::Fixture::TwoBlocksInAssembly.build(&mut driver).expect("two blocks in an assembly");
+    compare(&mut driver, "two blocks, the second moved");
+    if let Some(path) = private_samples::sample("Rama.stp") {
+        driver.new_document(qymcad_harness::NewDoc::Assembly).expect("a new assembly");
+        driver.import(&path).expect("the frame comes in");
+        if driver.harness().read(|read| read.pending().is_some() || !read.dialogs().is_empty()).unwrap_or(false) {
+            driver.enter().expect("the import answered");
+        }
+        driver.settle().expect("the program comes to rest");
+        compare(&mut driver, "the sample frame");
+    } else {
+        println!("PASSED OVER: Rama.stp is not among the private samples");
+    }
+    driver.quit();
+    assert!(faults.is_empty(), "{faults:#?}");
 }
