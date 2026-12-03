@@ -40,6 +40,11 @@ pub fn placed_toward(
     let rotation = Rotation3::from_turns(goal.turns);
     let shift = match goal.origin {
         GoalOrigin::At { point } => point.to_vec(),
+        GoalOrigin::AtTurnedAbout { point, about } => {
+            // the point of the turn in the component's own frame: it goes where the move carries it and holds still
+            let own = local.inverse().point(parent.inverse().point(about)).to_vec();
+            point.to_vec() + local.rotation.apply(own) - rotation.apply(own)
+        }
         GoalOrigin::TurnedAbout { about } => {
             let about = parent.inverse().point(about).to_vec();
             let turn = rotation.after(local.rotation.inverse());

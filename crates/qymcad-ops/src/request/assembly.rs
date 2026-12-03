@@ -199,6 +199,15 @@ pub enum GoalOrigin {
         /// The point of the world that holds still.
         about: Point3,
     },
+    /// Moved to this point of the parent as the component stands turned now, and the turn asked laid about a point
+    /// of the world carried by that move: a part dragged by an arrow, then turned by a ring about the middle of it the
+    /// arrow carried.
+    AtTurnedAbout {
+        /// The point the origin is moved to, in the parent's axes, as the component stands turned now.
+        point: Point3,
+        /// The point of the world, where the component stands now, that the turn is laid about after the move.
+        about: Point3,
+    },
 }
 
 /// A component fixed or freed.

@@ -345,8 +345,10 @@ impl Gizmo {
         Ok(Asked { goal: PlacementGoal { component, turns, origin }, now })
     }
 
-    /// Where the origin of the component goes: at the coordinates when one of them was given, else carried by the turn
-    /// about the point the gizmo stands at.
+    /// Where the origin of the component goes: at the coordinates when one of them was typed; moved by the arrows
+    /// dragged and turned about the point of the gizmo they carried; else carried by the turn about that point.
+    /// Reported behaviour: dragged by an arrow and then by a ring, the part turned about its origin, its gizmo swinging
+    /// round with it, so the ring lost the pointer and the turn fell back to nothing.
     fn origin_asked(
         &self,
         component: Id<ComponentRec>,
@@ -354,20 +356,25 @@ impl Gizmo {
         number: &dyn Fn(PlacementField) -> Result<f64, Wanted>,
         read: &ToolRead<'_>,
     ) -> Result<GoalOrigin, Wanted> {
-        let given = Axis3::ALL.map(PlacementField::Shift).iter().any(|shift| {
-            self.numbers
-                .field(*shift)
-                .is_some_and(|field| inputs.origin(field).is_some_and(|origin| origin != FieldOrigin::Default))
-        });
-        if given {
-            let point = Point3 {
+        let origin_of = |shift: PlacementField| self.numbers.field(shift).and_then(|field| inputs.origin(field));
+        let shifts: Vec<Option<FieldOrigin>> =
+            Axis3::ALL.map(PlacementField::Shift).into_iter().map(origin_of).collect();
+        let point = || -> Result<Point3, Wanted> {
+            Ok(Point3 {
                 x: number(PlacementField::Shift(Axis3::X))?,
                 y: number(PlacementField::Shift(Axis3::Y))?,
                 z: number(PlacementField::Shift(Axis3::Z))?,
-            };
-            return Ok(GoalOrigin::At { point });
+            })
+        };
+        // a coordinate typed is where the origin goes, as typed
+        if shifts.contains(&Some(FieldOrigin::Typed)) {
+            return Ok(GoalOrigin::At { point: point()? });
         }
         let about = Gizmo::about(component, read).ok_or_else(|| Wanted::Slot(self.body.clone()))?;
+        // dragged by an arrow: moved there, and a turn laid about the middle the arrow carried
+        if shifts.iter().any(|origin| origin.is_some_and(|origin| origin != FieldOrigin::Default)) {
+            return Ok(GoalOrigin::AtTurnedAbout { point: point()?, about });
+        }
         Ok(GoalOrigin::TurnedAbout { about })
     }
 
