@@ -1,7 +1,7 @@
 # Primitives
 
 A body without a sketch, from its sizes alone: a box, a cylinder, a sphere, a cone, a torus, a prism. The buttons are
-in the "Primitives" group.
+in the "Prim." group.
 
 ![A box and a cylinder — ready bodies, no sketch needed for them.](img/part-primitives.png)
 
@@ -10,8 +10,10 @@ in the "Primitives" group.
 1. Press the button of a primitive: **Box** (key **B**), **Cylinder** (**Y**), **Sphere**, **Cone**, **Torus**,
    **Prism**.
 2. Type the sizes into the fields at the geometry (which ones — below).
-3. Where to put it — click a vertex, a datum point, a plane or a face: the primitive stands there on its base.
-   Without a click it stands at the origin of the part.
+3. Where to put it - click a plane or a face: the primitive stands on it, its height along the normal; a vertex, a
+   datum point or a click on empty space moves it to that point. Without a click it stands at the origin of the part.
+   **Position X**, **Position Y** and **Position Z** at the geometry move it further from there; they start at 0 on
+   every take.
 4. **Enter** applies, **Esc** cancels.
 
 The fields of the sizes:

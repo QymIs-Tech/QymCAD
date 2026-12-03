@@ -24,10 +24,8 @@ body before**: copying a face only repeats what exists, while a patch closes an 
   taken: what should continue is the surface that defines the shape, not a narrow rim strip.
 - **The body stays as it was.** The patch lives beside it as a separate surface. To make it part of
   the part, use **Replace face**.
-- **The boundary is stored as a description.** If the edges were chosen through "expand selection"
-  (right-click), the patch remembers the rule rather than the numbers, and rebuilds when the base
-  changes.
-- **Edges need not close into a loop.** An open chain works too: a piece of a dome over three edges is
-  an everyday case.
-- **If it will not span, you get an honest refusal.** The node turns red and says so; no surface is
-  invented.
+- **The edges picked follow the base**: the patch rebuilds on them when the base changes.
+- **The edges must close.** Enter is refused while they do not: "The edges do not close: pick edges that run all the
+  way round the opening, or one ring".
+- **If it will not span, you get an honest refusal**: "No surface could be spanned across these edges". The node
+  turns red and says so; no surface is invented. A double click on the row reopens it.

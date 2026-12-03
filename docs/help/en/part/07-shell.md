@@ -22,17 +22,22 @@ rounded rim of a box with its top.
 A shell goes **after** the main shape but **before** small fillets: then the fillets land on both the outer and the
 inner edges.
 
-**A wall thicker than a fillet or a chamfer.** Where the wall is thicker than a fillet's radius on the side the wall
-goes, the wall cannot follow the fillet: the edge meets sharp on that side and keeps its fillet on the other. A chamfer
-of 45° vanishes on that side once its leg is under some 0.6 of the wall. A chamfer vanishing this way on a body that
-has curved faces too may still be refused. Thinner walls follow fillets and chamfers on both sides.
+**A wall and the fillets already on the body.** A wall at least as thick as the smallest rounding it goes into is
+refused: the offset eats that rounding whole. A thinner wall follows the rounding outside; inside, the rounding is
+built by what is left of the radius, and where that cannot be built, the inner edge stays sharp and a warning on the
+node says how many edges did.
 
 ## If it did not work
 
 - The thickness is not taken — in a narrow place such a wall does not exist: no material is left. Make the thickness
   smaller; the reason is written at the field.
-- **A wall thicker than the rounding** names the radius of the rounding the wall goes into - a convex fillet for a wall
-  inward, a concave one outward. Make the wall thinner than that radius, or make the rounding larger.
+- "A wall of ... is not thinner than the smallest rounding of the body" names the radius of that rounding. Use a wall
+  thinner than that radius, or make the rounding larger.
+- The node warns that inner edges stay sharp - the wall is thinner than a rounding it takes in, and the rest of the
+  radius could not be built inside. Make the wall thicker than the rounding, or round those edges yourself.
+- "A body made of ... shells cannot be shelled whole" - the body is already hollow or gathered from copies. Make
+  the shell earlier, before a pattern, a mirror or another shell.
+- A surface is refused: a shell is made of a solid body only.
 - **The shell could not be built** says what the program could not do and, where it can tell, why: a face with a
   crease inside it, two faces meeting partly smoothly and partly at an angle along one edge, what is left after the
   openings not hanging together. Make the wall thinner, or make the shell earlier in the timeline, before the fillets.

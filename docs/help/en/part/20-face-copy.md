@@ -1,4 +1,4 @@
-# Copy face
+# Face copy
 
 Takes a face off a body as a **separate surface**. The body itself stays put: a copy is a copy, not
 "cut a piece off the part".
@@ -13,15 +13,16 @@ down the timeline keeps rebuilding as usual.
 
 ## How
 
-1. Press **Copy face**.
-2. Click faces of the body — you can pick several.
-3. **Enter** — the surface appears in the tree as its own body; **Esc** — cancel.
+1. Press **Face copy**.
+2. Click faces of the body - you can pick several; a second click lets a face go. The faces are of one body: a
+   face of another body is refused.
+3. **Enter** - the surface is made, and the timeline gets its row; **Esc** - cancel. A double click on the row
+   reopens it.
 
 ## Worth knowing
 
-- **Faces are stored as a description.** If you said "all faces of this feature" or "all parallel to
-  this one" beforehand (right-click on a face), the copy remembers exactly that and follows the base
-  when it changes. Otherwise the picked list is stored.
-- **A surface has no volume.** It takes no part in mass properties and never goes to machining: it is
-  a sheet, not a solid. The document knows the difference.
+- **Many faces at once**: right-click a face -> **Expand the selection** -> **All faces of this operation** - the
+  faces of the boss or the pocket go into the tool in hand. The faces picked follow the base when it changes.
+- **A surface has no volume**: it is a sheet, not a solid. It is not listed among the bodies of the part; the row of
+  the operation stands for it.
 - **The source body does not disappear**: the copy stands beside it, the part stays as it was.

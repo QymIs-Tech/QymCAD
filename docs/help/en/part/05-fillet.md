@@ -15,8 +15,8 @@ Key **F**.
 The box at the geometry appears once an edge is picked; the seldom options stand folded under **More options** in it -
 press the title to open them.
 
-**A different radius at the ends**: with the tool in hand, click a corner (a vertex) on a picked edge — a radius field
-of its own appears at the corner, and an arrow out of the corner of the edge there: drag it to change that radius. The
+**A different radius at the ends**: with the tool in hand, click a corner (a vertex) on a picked edge — a field **R at vertex**
+appears at the corner, and an arrow out of the corner of the edge there: drag it to change that radius. The
 radius varies along the edge from corner to corner.
 
 **A radius at a point along an edge**: press **Add a point** in the bar above and click an edge where the point goes —
@@ -44,7 +44,10 @@ its set on every edge of it. While **Radius per edge** is ticked, no corner is o
 
 **A point at a corner**: type 0 at a corner, and the fillet runs down to nothing there.
 
-**By chord** in the bar above: instead of the radius, type the **Chord** — the width of the fillet across the edge,
+**Mode** in the bar above: **By radius** (at the first take) rounds as described so far; **By chord**,
+**Two legs** and **Full round** follow.
+
+**By chord**: instead of the radius, type the **Chord** — the width of the fillet across the edge,
 from where it touches one face to where it touches the other. Where the angle between the faces changes along the
 edge, the radius changes with it and the width stays the same. A different radius at the ends is not offered by chord.
 
@@ -52,13 +55,13 @@ To lay the chord unevenly, turn it: drag the ring that stands about the edge, or
 keeps its width; its end runs farther onto one face and nearer the edge on the other. An arrow at each edge points into
 the face whose leg the tilt lengthens: click it to turn that edge the other way. A tilt of 0 is the even chord.
 
-**Two legs** in the same list: the fillet touches the two faces of the edge at different distances from it. Type
+**Two legs**: the fillet touches the two faces of the edge at different distances from it. Type
 **Leg 1** — how far it runs onto the first face — and **Leg 2** — how far onto the other; on a right-angled edge the
 section is a quarter of an ellipse. An arrow stands at the middle of each edge, pointing into the face its first leg lies on: click it to swap
 the legs of that edge, click it again to swap them back. A double-click on the node opens it with its legs and the
 edges swapped.
 
-**Full round** in the same list: click the top face of a rib - a flat face between two flat sides running the same way.
+**Full round**: click the top face of a rib - a flat face between two flat sides running the same way.
 The fillet replaces that face by a rounding touching it and both sides; its radius is found from the faces (half the
 width between parallel sides), so there is no radius field. Refused in words when the face clicked has no such two
 sides.
@@ -89,8 +92,8 @@ edges you picked: the fillet ends where the next edge goes on smoothly.
 
 **Set corners back** under **More options** in the box at the geometry: where three or more edges you round meet at a
 corner, each fillet stops the **Corner setback** away from the corner and a smooth patch fills between them. Unticked,
-the fillets meet as they roll there — a ball where the radii are equal. A setback shorter than the radius is refused:
-make it longer.
+the fillets meet as they roll there — a ball where the radii are equal. A setback the corners cannot take is refused
+in words: set it longer than the largest radius or leg and shorter than the edges, or untick **Set corners back**.
 
 A fillet holds on to the edge, not to its number: change the extrusion height or move a wall — the fillet stays on
 the same edge.
@@ -99,8 +102,8 @@ the same edge.
 (a lip narrower than the fillet, a step it runs over), unticked the whole fillet rolls along such edges if it builds so,
 and keeps to the surface of its face if it does not; ticked it keeps to the surface of its face and is cut by the face
 it runs into, which it cuts in turn; where it comes back onto its face further on, it goes on along it, and where the
-lip steps deeper, the end of the deeper part is cut by the fillet too. If it runs off its face and back more than once,
-it is refused in words: untick **Keep surface**.
+lip steps deeper, the end of the deeper part is cut by the fillet too. Where, rolled along its edges with the tick off, the rounding
+cannot close its end, it keeps to the surface there, and a warning on the node says so: tick **Keep surface**.
 
 **Which end a share counts from**: an edge with a point along it, or every edge under **Span of the edge**, shows an
 arrow at the end its shares count from, standing out of that end in line with the edge. Click it to count from the other
@@ -116,7 +119,7 @@ radius changes along the whole edge as they set it, and the span takes the part 
 the span still shapes the radius inside it.
 
 Sets given the same radius are kept as one set. Reopened, the fillet shows one set for each radius, in the order the
-radii first come; **Radius of the edge** in the bar is the radius of the first set.
+radii first come; **Radius** in the bar is the radius of the first set.
 
 ## If it did not work
 
@@ -128,10 +131,12 @@ radii first come; **Radius of the edge** in the bar is the radius of the first s
   says how many. Open the node with a double-click and pick other edges or another radius.
 - **By chord, refused: the faces meet smoothly** — somewhere along the edge its faces go on into each other, and no
   fillet there is that wide. Round that edge by the radius, or leave it out.
-- **Refused: a fillet whose edges have radii of their own takes no chord and no radii at vertices** — untick **Radius
-  per edge**, or round by the radius and remove the radii at vertices.
-- **Refused: a rounding of two legs lays each leg at one size along every edge** — two legs or a chord turned take no
-  radii at vertices, at points or of edges, and no span of an edge: remove them, or round by the radius.
+- **The node warns: the fillet runs out to nothing over a part of the end edge** — it could not end at its radius
+  there. Check the result; a smaller radius usually ends cleanly.
+- **Refused: edges take no radius, as their ends run into the smooth joint of an earlier fillet** - remove these
+  edges from the selection, or round their neighbours first.
+- **Refused: the span of each edge of the fillet ends where it starts or before it** - set the end past the start.
+- **The edge belongs to another part** - step into the context of that part to round it.
 - **Refused: the chord is turned further than the faces of an edge leave room for** — one of its legs would lie on
   nothing: lower the tilt.
 - **Refused: one edge of the fillet is given a radius of its own twice** — a face and one of its edges are both picked:

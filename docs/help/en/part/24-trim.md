@@ -14,7 +14,7 @@ in place: easier than fitting the sections beforehand, which means guessing.
 
 1. Press **Trim**.
 2. Click the surface — exactly the part of it that should stay: the same click also picks the sheet.
-3. Click the tool body.
+3. Click the tool body - any other body, a solid too. A second click on the sheet or on the tool lets it go.
 4. **Enter** to apply, **Esc** to cancel.
 
 ## Worth knowing
@@ -24,4 +24,6 @@ in place: easier than fitting the sections beforehand, which means guessing.
 - **The tool must reach past the edge.** Once it stops cutting all the way through, the piece beyond
   the end of the cut is connected to the rest and stays with it. That is not a bug, but it looks like
   "trim stopped working": check that the tool is still wider than the surface.
-- **Nothing cut off — the node turns red with the reason**: the tool does not cross the surface.
+- **Nothing cut off - the node turns red with the reason**: the tool does not cross the surface.
+- "No piece lies on the side to keep" - the point clicked is off the sheet's pieces: click the sheet again on the part
+  that should stay.

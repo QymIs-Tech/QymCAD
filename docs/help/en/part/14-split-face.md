@@ -15,8 +15,10 @@ falls off.
 
 ## What cuts it
 
-A plane, a datum or another face. The cut line stays tied to whatever cut it: move the datum and the
-line follows.
+A plane, a datum or another flat face; a curved face is refused. With a base or a datum plane, also click the body.
+A face of the body itself divides nothing at offset 0: type an offset. A plane that crosses none of the faces is
+refused: "This plane does not divide the faces — offset it or pick another". The cut line stays tied to whatever cut
+it: move the datum and the line follows.
 
 ## Do not confuse it with “split body”
 

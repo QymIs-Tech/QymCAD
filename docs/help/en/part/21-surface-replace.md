@@ -15,7 +15,7 @@ layer on top of the model, so anything can be built below it: fillets, holes, a 
 
 1. Press **Replace face**.
 2. Click the body faces you are replacing.
-3. Click the surface — it is a separate sheet body, hard to confuse with anything.
+3. The bar then asks: "Now click the surface". Click it - a sheet, hard to confuse with anything.
 4. **Enter** to apply, **Esc** to cancel.
 
 ## Worth knowing
@@ -32,8 +32,8 @@ layer on top of the model, so anything can be built below it: fillets, holes, a 
   not a face replacement.
 - **The surface must close the opening.** If a gap is left after the faces are removed, the node turns
   red and says how many edges are left unpaired, and the part stays as it was.
-- **Faces are stored as a description.** Say "all faces of this feature" and the node keeps replacing
-  exactly those after the base changes, not yesterday's numbers.
+- **The faces picked follow the base**: after an edit higher up, the node replaces the same faces, not yesterday's
+  numbers. **Expand the selection** -> **All faces of this operation** picks the faces of a whole feature.
 - **Both inputs are absorbed.** One part is left on screen, not a part plus a surface over it.
 - **The faces are gone after an edit of the base** — the node turns red with the reason; pick the faces
   again by a double click on the row.

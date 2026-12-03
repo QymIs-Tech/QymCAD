@@ -11,11 +11,15 @@ Key **O**.
 2. At the geometry — **Diameter** and **Depth**, and **Shift 1** and **Shift 2 from the face centre** if the position
    is to be given in numbers.
 3. **Kind** in the bar above: **Simple**, **Counterbore** or **Countersink**; a counterbore and a countersink add
-   **Recess Ø** and **Recess depth**. The preview shows the walls of the hole before it is applied.
+   **Recess Ø** and **Recess depth** in the section **Recess** of the box. The preview shows the walls of the hole before it is applied.
 4. **Enter** applies, **Esc** cancels.
 
-**Placement -> By a sketch**: click a sketch on the face with isolated points — a hole goes into each. Their positions
-are then edited by the sketch's dimensions.
+**Placement** in the bar: **By a face** (at the first take) as above, or **By a sketch**: click a sketch with isolated
+points - the bar reads **Sketch: name - points: N** - then click the part to drill and press **Enter**: a hole goes
+into each point. Their positions are then edited by the sketch's dimensions. **Flip** turns the side the holes go
+into from the sketch.
+
+The arrows at the hole drag its shift and its depth.
 
 ## Why not a cut with a circle
 
@@ -27,7 +31,9 @@ A through hole is a depth well past the thickness. A thread in a finished hole i
 ## If it did not work
 
 - The diameter is not taken — the hole is wider than the face; the reason is written at the field.
-- **By a sketch** places nothing — the sketch has no isolated points: add them with the **Point** tool.
+- **By a sketch** places nothing - the sketch has no isolated points: add them with the **Point** tool.
+- "Pick the body to drill (click the part), then Enter" - with **By a sketch** the body is not taken from the sketch:
+  click the part.
 
 ## See also
 

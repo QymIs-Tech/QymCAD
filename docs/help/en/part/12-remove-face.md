@@ -8,7 +8,8 @@ meet each other.
 ## How to do it
 
 1. Press **Remove face** and click the faces of the feature — all of them: for a hole the cylinder (and the bottom if it
-   is blind), for a boss its side and top. Faces selected before the command are taken at once.
+   is blind), for a boss its side and top. Faces selected before the command are taken at once;
+   the bar counts them, **Faces: N**.
 2. **Enter** applies, **Esc** cancels.
 
 ## What it is for
@@ -22,7 +23,8 @@ a previous revision.
 
 ## If it did not work
 
-If the neighbouring faces cannot be stretched to meet — deleting a face where half the part
-converges, say — the command refuses: there is nothing to close such a gap with.
-
-Then remove one face at a time, starting with the smallest.
+- "After removing the faces the body could not be closed" - the neighbouring faces do not extend to meet. Remove a
+  whole feature at once (a hole with its bottom, a boss with its top), or fewer faces.
+- "No face was removed" - the body came back with as many faces as before. Select the faces again.
+- The faces are held to one body: a face of another body starts nothing. Remove the faces of each body in an operation
+  of its own.

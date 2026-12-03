@@ -8,11 +8,13 @@ Key **C**.
 
 1. Select edges — a click on an edge; a click on a face takes all its edges. What is selected before the command is
    taken at once.
-2. The way is in the bar above: **Symmetric** (one **Leg**), **Two distances** (two legs), **Leg and angle**. For the
+2. The way is in the bar above: **Symmetric** (one **Leg**), **Two distances** (**Leg** and **Leg 2**), **Leg and angle**. For the
    asymmetric ways **Reference face** says from which face the first leg is measured.
 3. The values go into the fields at the geometry; the preview shows the cut before it is applied. With **Symmetric**,
    drag the arrow standing out of the corner at the middle of the first edge to change the **Leg**. **Enter** applies,
    **Esc** cancels.
+
+The first take opens with a leg of 1.5 mm and an angle of 45°; after that, with the sizes last applied.
 
 The box at the geometry appears once an edge is picked; **Keep surface** stands folded under **More options** in it -
 press the title to open it.
@@ -34,7 +36,7 @@ rule, the sizes and the ticks it was last applied with. A size per edge is offer
 are cut with it; unticked, only the picked edges, the chamfer ending square at their ends.
 
 **A size per sets of edges**: tick **Size per edge** in the bar above — the box at the geometry shows a row **Leg of the
-edge: set 1** with its leg (and in the asymmetric ways its second leg or its angle), holding the edges picked. Press
+edge: set 1** with the number of its edges, its leg (and in the asymmetric ways its second leg or its angle), holding the edges picked. Press
 **Add a set** under the rows to open a new set: the edges picked from then on go into it, with a size of their own;
 press the caption of a set to pick into it again. Edges the chamfer takes along a tangent chain go on at the size of the
 picked edge they go on from. A picked face takes the size of its set on every edge of it.
@@ -43,8 +45,9 @@ picked edge they go on from. A picked face takes the size of its set on every ed
 edge (a lip narrower than the chamfer, a step it runs over), unticked the whole chamfer rolls along such edges if it
 builds so, and keeps to the surface of its face if it does not; ticked it keeps to the surface of its face and is cut by
 the face it runs into, which it cuts in turn; where it comes back onto its face further on, it goes on along it, and
-where the lip steps deeper, the end of the deeper part is cut by the chamfer too. If it runs off its face and back more
-than once, it is refused in words: untick **Keep surface**.
+where the lip steps deeper, the end of the deeper part is cut by the chamfer too. Where, rolled along its edges with the tick
+off, the chamfer cannot close its end, it keeps to the surface there, and a warning on the node says so: tick **Keep
+surface**.
 
 ## How it differs from a fillet
 
@@ -60,7 +63,7 @@ a fillet lowers stress concentration. On a hole a chamfer is a countersink; if t
   other, the third keeps its length and the others end on its bevel; this holds when only two of them are chamfered,
   as at the foot of an inside corner.
 - **Blend** — where three bevels meet, each stops **Corner setback** from the corner, and a smooth patch joins them.
-  Set the setback longer than the legs - with a leg and an angle, longer than the leg the angle makes on the other face
+  The setback is 3 mm at first. Set it longer than the legs - with a leg and an angle, longer than the leg the angle makes on the other face
   too - and shorter than the edges at the corner.
 
 ## If it did not work
@@ -75,6 +78,9 @@ a fillet lowers stress concentration. On a hole a chamfer is a countersink; if t
   than the one shown.
 - **Refused: one edge of the chamfer is flipped twice** — flip it once: open the chamfer and click the arrow of that
   edge until it lies as you want.
+- **Refused: one edge of the chamfer is in two sets of a size of their own** - keep it in one set.
+- **Refused: an edge given a size of its own is not among the edges of the chamfer** - pick it for the chamfer, or take
+  its size away.
 - The reference face is refused — it does not border the chamfered edges. Pick a face beside an edge, or clear the
   reference face.
 - A mitre is refused — at that corner an edge is neither straight nor an arc round the axis of its faces, a

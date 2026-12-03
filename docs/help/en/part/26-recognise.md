@@ -8,14 +8,17 @@ face. Click the mesh, choose what to get, **Enter**.
 ## How
 
 1. Press **Recognise** in the Part bar.
-2. Click the mesh in the viewport. A second click lets it go.
-3. In the top bar choose what to get: **Exact surfaces** or **As it is (a polyhedron)**.
-4. **Tolerance** - at the mesh, as a number or a formula. 1 suits a mesh exported from a CAD; a coarser
-   mesh (a scan, a remeshed one) needs more - 10 or 100.
-5. **Simplify, mm** - how far the mesh may move from itself to become lighter. A large mesh (from 50 000
+2. Click the mesh in the view. A double click on a "Mesh from a file" row opens the tool on it too.
+3. Under **Operation** in the bar choose what to get: **Exact surfaces** or **As it is (a polyhedron)**. It is chosen
+   once: a recognition reopened keeps its way.
+4. For **Exact surfaces**: **Tolerance** - at the mesh, as a number or a formula. 1 suits a mesh exported from a CAD; a coarser
+   mesh (a scan, a remeshed one) needs more - 10 or 100. **Sharp edge** - the angle between neighbouring triangles
+   above which their edge is a real edge of the body, 30° at first.
+5. **Simplify** - in mm, how far the mesh may move from itself to become lighter. A large mesh (from 50 000
    triangles) gets the field filled by itself - a ten-thousandth of its size - and the bar warns that the
    body would be heavy without it. 0 leaves the mesh as it is.
-6. **Enter** applies; **Esc** cancels.
+6. Before **Enter** the bar counts what was found: planes, cylinders, cones, spheres, tori, helical and free
+   forms, and what was not recognised. **Enter** applies; **Esc** cancels.
 
 ## What comes out
 
@@ -24,13 +27,15 @@ face. Click the mesh, choose what to get, **Enter**.
 
 ## Good to know
 
-- **The mesh is consumed.** The tree keeps a "Recognised body" node and the mesh leaves the screen.
+- **The mesh is consumed.** The tree keeps a "Recognised body" node (with **As it is**, "Solid from a mesh") and the
+  mesh leaves the screen.
   Undo brings it back in one step.
 - **A click on anything but a mesh** picks nothing and says so at once.
 - **What fits no surface stays as pieces of mesh inside the body.** If there are many, raise the
   tolerance or take **As it is**.
 - **The body is slow and takes long to rebuild** - the mesh is too fine: every triangle became a face.
-  Undo the recognition and recognise again with **Simplify, mm** set - 0.01, say: there will be several
+  Undo the recognition and recognise again with **Simplify** set - 0.01, say: there will be several
   times fewer triangles, and the shape moves no further than that.
-- **Only a shell came out, not a body** - the mesh has holes or flipped triangles. Try a larger
+- **Only a shell came out, not a body** - "Recognised shell - it did not close", the borders of the holes marked red:
+  the mesh has holes or flipped triangles. Try a larger
   tolerance; if that does not help, **As it is** gives a polyhedron.

@@ -18,8 +18,9 @@ the split and the body comes back whole, because the recipe is intact.
 
 ## The offset
 
-The offset moves the cutting plane away from the picked support, so you can cut not only along the
-face itself but “five millimetres from it” — and that stays parametric.
+The **Offset** moves the cutting plane away from the picked support, so you can cut not only along a plane but "five
+millimetres from it" - and that stays parametric. A face of the body itself cuts nothing at offset 0 - it is the
+body's own boundary: type an offset, and the split waits for it.
 
 ## Why split a finished body
 
@@ -31,12 +32,17 @@ face itself but “five millimetres from it” — and that stays parametric.
 
 Both pieces stay in the document as **independent bodies** of one part — rows of the **Bodies** list in the part's
 tree. They can be hidden one at a time, exported separately, each given its own continuation in the timeline, and
-moved into a part of its own with the right button -> **Make a part**. The original body becomes
-consumed — it is no longer shown and does not go into exports.
+moved into a part of its own with the right button -> **Make a part**: a box asks the **Name of the new part**
+(offered as the name of the part and "piece"), and the new part stands beside this one in the assembly. Only a piece a
+split or a cut left can become a part: the only body of a part is refused. The original body becomes consumed - it
+is no longer shown and does not go into exports.
+
+A piece deleted after the split stays deleted when the split is edited.
 
 ## The cutting plane
 
-A base plane, a datum or a face. The offset is a number and takes a formula — so the parting line can
+A base plane, a datum or a flat face of the body; a curved face is refused ("The face is not flat"). With a base or a
+datum plane, also click the body to split ("Pick a part first"). The offset is a number and takes a formula — so the parting line can
 follow a dimension of the part instead of staying put.
 
 ## Do not confuse it with “split faces”

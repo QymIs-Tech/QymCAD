@@ -25,8 +25,9 @@ A double click on the timeline row opens the command again — with the same fac
 
 - **The sheet follows the body.** Change the part higher up the timeline and the sheet rebuilds at the same distance
   from the same faces.
-- **Faces are stored as a description**, as for [Copy face](part/20-face-copy): "all faces of this feature" stay those
-  after the base changes.
+- **The faces picked follow the base**, as for a [Face copy](part/20-face-copy). The faces are of one body: a face of
+  another body is refused.
+- The **Distance** is 5 mm at first.
 - **A sheet has no volume.** The source body does not disappear: the sheet stands beside it.
 
 ## If it does not work

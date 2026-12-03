@@ -1,14 +1,16 @@
 # Move a body
 
-**Move** in the bar of the body moves a body of the part: a piece of a split or of a cut through the body.
+**Move** in the bar of the body moves a body of the part - any body: a piece of a split, of a cut through the body, or
+the body itself.
 
 ![A body of the part where its move put it.](img/part-move-body.png)
 
 ## How to do it
 
-1. Click the body, or press **Move** and click it. Arrows and rings stand at the point you clicked.
-2. Type the shift along **X**, **Y**, **Z** and the turn about each axis into the fields at the gizmo. Click an arrow
-   or a ring to type its one number: it is added to the move the body already has.
+1. Click the body, or press **Move** and click it. Arrows and rings stand at the middle of the body.
+2. Drag an arrow or a ring - the body moves or turns with it, snapped to the steps of the path bar while **Snap** is on.
+   Or type the shift along **X**, **Y**, **Z** and the turn about each axis into the fields at the gizmo. Click an
+   arrow or a ring to type its one number: it is added to the move the body already has. Zero in it is refused.
 3. The body goes with the gizmo as you type. **Enter** keeps it, **Esc** (until the gizmo goes) puts it back. A move
    with every number at zero changes nothing and adds no node.
 

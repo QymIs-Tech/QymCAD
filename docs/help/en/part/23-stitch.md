@@ -13,7 +13,7 @@ would take each piece on its own and give a stack of plates instead of a lid.
 ## How
 
 1. Press **Stitch**.
-2. Click the sheets that will become one surface. Clicking again removes a sheet from the set.
+2. Click the sheets that will become one surface - at least two. Clicking again removes a sheet from the set.
 3. **Enter** to apply, **Esc** to cancel.
 
 ## Worth knowing
@@ -25,5 +25,7 @@ would take each piece on its own and give a stack of plates instead of a lid.
 - **The pieces are absorbed.** One surface is left on screen, not the surface plus its parts.
 - **Nothing joined — the node turns red with the reason.** Sheets that do not touch are not stitched: move them
   edge to edge or raise the tolerance.
-- **Tolerance** is how far apart edges may lie and still count as shared. Start from the default and
-  raise it only when you know the seam is imprecise.
+- **Tolerance** is how far apart edges may lie and still count as shared: 0.01 mm at first, at most 10 mm. Raise it
+  only when you know the seam is imprecise.
+- **A part with no solid** works too: a design of surfaces alone is stitched the same.
+- "Stitching needs at least two surfaces" - pick another one. "The same body is picked twice" - pick a different one.

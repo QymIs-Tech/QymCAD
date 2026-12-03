@@ -1,6 +1,8 @@
 # Push face
 
-Click a **planar** face and set the offset at the geometry: plus is outwards, minus is inwards. Enter.
+Click a face and set the **Offset** at the geometry, or drag its arrow: plus is outwards, minus is inwards. Enter.
+A flat face moves; a curved face moves too while its neighbours are flat (the side of a cylinder of 10 pushed 2 is a
+cylinder of 12).
 
 ![Offsets of 0, 6 and 12 mm: the face moves and the neighbouring ones stretch after it.](img/part-push-face/)
 
@@ -31,9 +33,13 @@ where anyone looks for it.
 
 ## What happens to the neighbours
 
-The faces adjoining the moved one stretch after it. If they cannot be stretched, the command refuses
-and says why, and the part stays as it was.
+The faces adjoining the moved one stretch or trim after it. Where they cannot - a neighbour that would run off, a face
+beside a fillet or a chamfer - the face is not refused: a slab is raised from it to the new place, or cut into the
+body, and the face stands there.
 
-That usually happens when the face **borders a fillet or a chamfer**: stretching it would mean
-stretching those too, and they are already built. The way out is to put the push earlier in the
-timeline, **before** the fillet: drag it up the tree, and the fillet will land on the moved face.
+## If it did not work
+
+- "The value must be above zero" - an offset of 0 moves nothing.
+- "A curved face moves only between flat neighbours" - select a flat face, or a curved face between flat ones.
+- "The face could not be moved" names the step that failed: use a smaller distance. A push inwards through the whole
+  body is refused too.

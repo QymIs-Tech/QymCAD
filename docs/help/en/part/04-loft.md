@@ -6,10 +6,13 @@ The body passes through sections in order: an adapter from a circle to a square,
 
 ## How to do it
 
-1. Select the first section sketch and press **Loft**.
-2. Click the next sections in the tree in order — at least two; the bar above shows **sections: N**.
-3. In the bar choose the faces — **Smooth** or **Ruled** (straight transitions between sections) — and the result:
-   **Add**, **Cut**, **Union**, **Intersection** with the body of the part, or **Surface**.
+1. Select the first section and press **Loft**. A section is a sketch, a contour of it, or a flat face of a body (of
+   another part too, seen in context).
+2. Click the next sections in order - at least two. Each stands on the bar as a row, "1:Sketch 2", with a cross that
+   takes it out; a sketch of several contours shows its contour, "c2/3", and a click on it lays the sketch flat to pick
+   another. The bar counts them: **sections: N -> Enter**.
+3. In the bar choose **Faces** - **Smooth** or **Ruled** (straight transitions between sections) - and the
+   **Result**: **Add**, **Cut**, **Intersect** with the active body, or **Surface**.
 4. **Enter** applies, **Esc** cancels.
 
 ## The order of sections is the shape
@@ -41,8 +44,19 @@ a transition between two outlines are made. It becomes a body later — by [thic
 
 ## If it did not work
 
-- **A loft needs at least 2 sections** — you picked one. Click another section in the tree.
-- The body is twisted — the sections were picked out of order. Open the loft with a double-click and pick again.
+- "A loft needs at least 2 sections" - you picked one. Click another section.
+- "Two sections lie in one sketch" - each section comes from a sketch of its own. Draw the second outline in another
+  sketch, on its own plane.
+- "Click the contour of ... on its sheet: it holds several" - that sketch has several contours: pick the one that is
+  the section.
+- The bar says "no active body!" - **Add**, **Cut** and **Intersect** work with the active body of the part, and there
+  is none yet: choose **Surface**, or build a body first.
+- The body is twisted - the sections were picked out of order. Open the loft with a double click and pick again.
 - A hole closes where you did not want it - give the next section a hole of its own for it to run to.
 - The closer the sections are in their number of corners, the smoother the transition: a circle and a square join
-  well, a circle and a star — as it happens.
+  well, a circle and a star - as it happens.
+
+## See also
+
+- [Sweep](part/03-sweep) - one section along a path.
+- [Thicken](part/15-thicken) - a surface into a body.
