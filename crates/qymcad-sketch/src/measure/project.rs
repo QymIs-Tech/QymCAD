@@ -109,7 +109,9 @@ impl ProjectTool {
                     rows: Vec::new(),
                     takes: Takes::Many { max: None },
                     need: Need::Required,
-                    before: TakesBefore::FromSelection,
+                    // inside a sketch the edges of a body are picked only with a tool in hand that takes an edge, and
+                    // entering a sketch lets a selected edge go, so the selection never holds one when it is taken
+                    before: TakesBefore::Never,
                     reset: Reset::Offered,
                     shown: shown_in(&edge),
                     picks: Shown::Always,
