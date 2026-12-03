@@ -824,6 +824,7 @@ THE PERSON'S STEPS THE FIXTURES ARE MADE OF: a sketch opened on a plane or a fac
 - `pub(super) fn named_parameter(driver: &mut Driver) -> Result<(), DriverError>` - THE NAMED VALUE: a sketch on XZ holding [`PARAMETER_LINE`], its length given [`PARAMETER_VALUE`] by a dimension named [`PARAMETER`] in its name row, finished.
 - `pub(crate) fn part_with_sketch_on(driver: &mut Driver, setup: Setup, place: Aim) -> Result<(), DriverError>` - A NEW PART with a sketch opened on `place` (a plane's row, a face).
 - `pub(crate) fn sketch_on(driver: &mut Driver, place: Aim) -> Result<(), DriverError>` - OPEN A NEW SKETCH on `place`: the sketch tool of the part, its click; applied by Enter if the click left it waiting.
+- `pub(crate) fn in_context(driver: &mut Driver) -> Result<(), DriverError>` - THE SWITCH "IN CONTEXT" OF THE PATH BAR PRESSED: on, the other parts are shown to be designed against; pressed again, they are ghosts again.
 - `pub(crate) fn rectangle(driver: &mut Driver, corners: Corners) -> Result<(), DriverError>` - DRAW A RECTANGLE on the open sketch by two opposite corners.
 - `pub(crate) fn circle(driver: &mut Driver, centre: Point2, radius: f64) -> Result<(), DriverError>` - DRAW A CIRCLE on the open sketch by its centre and a point of its rim.
 - `pub(crate) fn lines(driver: &mut Driver, points: &[Point2]) -> Result<(), DriverError>` - DRAW A CHAIN OF LINES on the open sketch through `points`, ended by Esc.
@@ -1053,6 +1054,7 @@ THE SKETCHES OF THE CHAIN OF REAL USE: a sized rectangle as a person makes it; a
 
 - `pub(super) struct RectangleSketch` - A sketch of a sized rectangle as a person makes it, each move a step of its own.
 - `pub(super) fn rectangle_sketch(driver: &mut Driver, watch: &mut Watch, sketch: &RectangleSketch<'_>)` - A SKETCH OF A SIZED RECTANGLE, each move checked as a step: the sketch opened, the rectangle drawn, its width and its height dimensioned, the sketch finished.
+- `pub(super) fn rectangle_drawn(driver: &mut Driver, watch: &mut Watch, sketch: &RectangleSketch<'_>)` - THE SIZED RECTANGLE OF A SKETCH OPEN, each move checked as a step: drawn, its width and its height dimensioned, the sketch finished.
 - `const LINE_FROM: Point2` - Where the line the row runs along starts: off to the side of every body of the chain.
 - `const LINE_TO: Point2` - Where it ends: 45 deg up from its start.
 - `const HOLE_AT: Point2` - The circle repeated: R2 below the line.

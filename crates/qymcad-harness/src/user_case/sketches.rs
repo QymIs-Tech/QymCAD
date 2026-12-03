@@ -27,10 +27,18 @@ pub(super) struct RectangleSketch<'a> {
 /// A SKETCH OF A SIZED RECTANGLE, each move checked as a step: the sketch opened, the rectangle drawn, its width and
 /// its height dimensioned, the sketch finished.
 pub(super) fn rectangle_sketch(driver: &mut Driver, watch: &mut Watch, sketch: &RectangleSketch<'_>) {
-    let RectangleSketch { name, place, corners } = sketch;
-    let Corners { from, to } = *corners;
-    let opened = sketch_on(driver, place.clone()).map(|()| StepKind::Edit);
+    let name = sketch.name;
+    let opened = sketch_on(driver, sketch.place.clone()).map(|()| StepKind::Edit);
     watch.step(driver, &format!("{name}: opened"), opened);
+    rectangle_drawn(driver, watch, sketch);
+}
+
+/// THE SIZED RECTANGLE OF A SKETCH OPEN, each move checked as a step: drawn, its width and its height dimensioned,
+/// the sketch finished.
+pub(super) fn rectangle_drawn(driver: &mut Driver, watch: &mut Watch, sketch: &RectangleSketch<'_>) {
+    let name = sketch.name;
+    let corners = &sketch.corners;
+    let Corners { from, to } = *corners;
     let drawn = rectangle(driver, *corners).map(|()| StepKind::Edit);
     watch.step(driver, &format!("{name}: a rectangle drawn"), drawn);
     let width = width_dimension(driver, *corners, (to.x - from.x).abs()).map(|()| StepKind::Edit);

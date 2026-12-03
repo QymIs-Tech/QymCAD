@@ -213,6 +213,14 @@ pub(crate) fn sketch_on(driver: &mut Driver, place: Aim) -> Result<(), DriverErr
     driver.put_down()
 }
 
+/// THE SWITCH "IN CONTEXT" OF THE PATH BAR PRESSED: on, the other parts are shown to be designed against; pressed
+/// again, they are ghosts again.
+pub(crate) fn in_context(driver: &mut Driver) -> Result<(), DriverError> {
+    let switch = driver.say(qymcad_phrase::key!("wb-in-context"));
+    driver.press_words(&switch)?;
+    driver.settle()
+}
+
 /// DRAW A RECTANGLE on the open sketch by two opposite corners.
 pub(crate) fn rectangle(driver: &mut Driver, corners: Corners) -> Result<(), DriverError> {
     let tool = driver.tool(SKETCH, code!("rect"))?;

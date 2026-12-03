@@ -185,9 +185,7 @@ pub(super) fn sketch_of_a_neighbour_extruded(driver: &mut Driver, setup: Setup) 
     // the second part, "In context" on so that the first and its sketch stand beside it as ghosts; the extrusion taken
     // with nothing selected, the region of the first part's rectangle clicked in the view, the length typed
     part_in_assembly(driver, |driver| {
-        let switch = driver.say(key!("wb-in-context"));
-        driver.press_words(&switch)?;
-        driver.settle()?;
+        super::steps::in_context(driver)?;
         let tool = driver.tool(PART, code!("extrude"))?;
         driver.use_tool(&ToolUse::of(
             tool,

@@ -29,7 +29,7 @@ use crate::check::{StepFault, StepKind, Watch};
 use crate::driver::Driver;
 use crate::error::DriverError;
 use crate::fixture::Fixture;
-use crate::fixture::steps::{ASSEMBLY, Corners, HoleSize, PART, extrude, hole, plane_xy};
+use crate::fixture::steps::{ASSEMBLY, Corners, HoleSize, PART, extrude, hole, in_context, plane_xy, sketch_on};
 use crate::person::{End, NewDoc, ToolUse, Typed};
 
 mod cap;
@@ -384,11 +384,16 @@ fn lid(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError> {
     // The sheet's axes on a face of the side are the kernel's; a rectangle within 5 .. 25 on both stands on the face
     // of 40 x 30 whichever axis runs along which side.
     let corners = Corners { from: Point2 { x: 10.0, y: 5.0 }, to: Point2 { x: 25.0, y: 20.0 } };
-    rectangle_sketch(
-        driver,
-        watch,
-        &RectangleSketch { name: "the lid's sketch on the housing's side", place: side, corners },
-    );
+    // the housing is not drawn in the lid worked in: "In context" shows it to be designed against, as a person
+    // switches it on to lay a sketch on the face of another part, and off once the sketch stands on it
+    let shown = in_context(driver).map(|()| StepKind::Look);
+    watch.step(driver, "the housing shown in context of the lid", shown);
+    let lid_sketch = RectangleSketch { name: "the lid's sketch on the housing's side", place: side, corners };
+    let opened = sketch_on(driver, lid_sketch.place.clone()).map(|()| StepKind::Edit);
+    watch.step(driver, "the lid's sketch on the housing's side: opened", opened);
+    let hidden = in_context(driver).map(|()| StepKind::Look);
+    watch.step(driver, "the housing out of context again", hidden);
+    sketches::rectangle_drawn(driver, watch, &lid_sketch);
     let extruded = driver
         .last_node(Some(FeatureCode::Sketch))
         .and_then(|sketch| driver.select_row(sketch))
