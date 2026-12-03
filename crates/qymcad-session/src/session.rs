@@ -147,6 +147,9 @@ pub struct Session {
     pub(crate) runs: Arc<dyn RunsSeen>,
     /// The unit last chosen for each format whose files name none: it survives documents.
     pub(crate) import_units: crate::import::ImportUnits,
+    /// How many times the document was replaced by another, opened or made new: what a reader of the session tells a
+    /// document from the one before by.
+    pub(crate) replaced: u64,
 }
 
 /// The undo cap of the settings: at least one step, at most the largest the history counts.
@@ -353,6 +356,7 @@ impl Session {
             clipboard: None,
             runs,
             import_units: crate::import::ImportUnits::default(),
+            replaced: 0,
         })
     }
 
@@ -376,6 +380,7 @@ impl Session {
         let _stopped = self.host.rebuilder.stop(&mut self.jobs);
         let host = DocHost::new(made, &self.env());
         self.host = host;
+        self.replaced = self.replaced.wrapping_add(1);
         self.faults = Mutex::new(FaultCache::default());
         self.journal.note(&JournalEvent::Document { path: self.host.file.path.clone(), autosave: None });
     }

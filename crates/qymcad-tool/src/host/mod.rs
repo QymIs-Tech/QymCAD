@@ -341,7 +341,8 @@ pub enum PutDownWhy {
     Replaced,
     /// The button or the key of the tool in hand pressed again.
     PressedAgain,
-    /// The person left the workbench the tool belongs to, or the component it was taken in.
+    /// The person left the workbench the tool belongs to, the component it was taken in, or the document: another
+    /// opened or made new.
     WorkbenchLeft,
     /// The plugin that owns the tool faulted.
     PluginFaulted,

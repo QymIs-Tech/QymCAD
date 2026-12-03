@@ -334,6 +334,7 @@ THE BARS OF THE WINDOW: the bar of the path (where the person stands, the way ou
 - `pub(crate) fn search_id() -> egui::Id` - The id of the search of the commands, which the key of the general action `search` gives the keyboard to.
 - `pub(crate) struct CommandBar` - THE BAR OF THE COMMAND IN HAND: the frame of the tool in hand.
 - `impl Panel<Ask> for CommandBar`
+  - `fn live(&self, view: &dyn PanelView) -> Live` - Absent where the settings put the options of the tool in hand into its popup: the bar is hidden and the view takes its place.
   - `fn fill(&mut self, ui: &mut egui::Ui, view: &dyn PanelView) -> Vec<Ask>`
 - `const OUTLINE: f32` - What the outlined Apply and Cancel of the bar of a command stand past a plain button, points: their strokes are laid outside them.
 - `pub(crate) struct BenchBar` - THE BAR OF THE TOOLS of the workbench worked in.
@@ -345,7 +346,7 @@ THE BARS OF THE WINDOW: the bar of the path (where the person stands, the way ou
 - `fn placed_button(ui: &mut egui::Ui, rect: egui::Rect, button: impl FnOnce(&mut egui::Ui) -> Option<Ask>) -> Option<Ask>` - Lays a button exactly into `rect` of the bar's plan: the frame of the button fills the rect, its icon the middle.
 - `pub(crate) fn command_button(ui: &mut egui::Ui, program: &Program, command: &CommandId, size: f32) -> Option<Ask>` - A BUTTON OF A COMMAND: its icon, its name as the name the accessibility tree reads, what it does on hover (the command's hint, the longer words the released bar showed), lit while its tool is in hand.
 - `pub(crate) fn bar_tally(world: &World) -> Tally` - What the bar of the workbench worked in tells beside the tool: the count of the selection, or nothing.
-- `pub(crate) fn bar_in_box(world: &World) -> bool` - Whether the settings lay the bar of the tool in hand inside its box rather than on top of the view.
+- `pub(crate) fn bar_in_box(world: &World) -> bool` - Whether the settings lay the options of the tool in hand inside its popup, the command bar hidden, rather than on the command bar over the view.
 
 ## `qymcad::panels::bench`
 
@@ -1550,6 +1551,7 @@ THE ONE PLACE A REQUEST OF THE WINDOW IS ANSWERED: every [`Ask`] of a frame, in 
   - `fn mesh_detail(&mut self, choice: ExportChoice)` - The detail a mesh file is written at asked before its file.
   - `fn save_part(&mut self, component: qymcad_doc::Id<qymcad_doc::ComponentRec>)` - A COMPONENT ASKED TO BE SAVED AS A PART: its picture drawn, the window of the saving opened, what to type said.
   - `fn left_component(&mut self, worked_in: &qymcad_ops::ContextPath)` - THE COMPONENT WORKED IN CHANGED FROM `worked_in` - a step into or out of one, an undo or a redo taking back the one worked in: the tool in hand, taken for the component left, is put down, of this workbench or another; a step that stayed in it leaves the tool in hand.
+  - `pub(super) fn left_document(&mut self)` - THE DOCUMENT WAS REPLACED by another, opened or made new: the tool in hand, taken in the document gone, is put down.
   - `fn left_bench(&mut self)` - The person left the workbench worked in: its tool is put down.
   - `pub(super) fn sketch_scope(&mut self, change: SketchScopeChange)` - A SKETCH OPENED OR LEFT through the session's door; the program keeps which one is open.
   - `pub(crate) fn file(&mut self, request: FileRequest)` - A REQUEST OF THE FILES DOOR, and what its answer asks of the window.

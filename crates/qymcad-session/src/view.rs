@@ -40,6 +40,13 @@ impl<'s> SessionView<'s> {
         self.session.host.history.shown()
     }
 
+    /// HOW MANY TIMES THE DOCUMENT WAS REPLACED by another since the session started, opened or made new: a reader keeps
+    /// it and tells by it that the document it worked in is gone.
+    #[must_use]
+    pub fn replaced(&self) -> u64 {
+        self.session.replaced
+    }
+
     /// The committed head: what a save writes and dirty is measured on.
     #[must_use]
     pub fn head(&self) -> &'s DocState {

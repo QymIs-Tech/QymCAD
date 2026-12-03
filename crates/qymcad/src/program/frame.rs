@@ -95,6 +95,7 @@ impl FrameHost<Ask> for Program {
             let worked_out = self.with_host(qymcad_tool::ToolHost::landed);
             self.carry_out(worked_out);
         }
+        self.left_document();
         self.world.updates.frame(&mut self.world.store);
         self.keep_title(ctx);
         self.remember_file();

@@ -431,12 +431,12 @@ impl Driver {
     }
 
     /// OPEN THE DOCUMENT AT `path`: File, Open, work left unsaved let go when the program asks about it (before the
-    /// chooser, as released), the chooser answered.
+    /// chooser, as released), the chooser answered. A tool in hand is left as it is, as a person leaves it: the program
+    /// puts it down with the document it was taken in.
     ///
     /// # Errors
     /// [`DriverError::NothingAsked`] when no chooser came up.
     pub fn open(&mut self, path: &Path) -> Result<(), DriverError> {
-        self.put_down()?;
         self.menu(&[key!("menu-file"), key!("file-open")])?;
         self.let_unsaved_go()?;
         self.answer_file(path)

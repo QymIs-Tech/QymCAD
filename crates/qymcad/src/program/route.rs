@@ -184,6 +184,21 @@ impl Program {
         }
     }
 
+    /// THE DOCUMENT WAS REPLACED by another, opened or made new: the tool in hand, taken in the document gone, is put
+    /// down. Reported behaviour: a fillet taken in a part of one project stood in hand at the root of the assembly of
+    /// the project opened after it, its picks gone.
+    pub(super) fn left_document(&mut self) {
+        let now = self.world.session.read().replaced();
+        if now == self.hand.document {
+            return;
+        }
+        self.hand.document = now;
+        if self.hand.tools.held_tool().is_some() {
+            let effects = self.hand.tools.put_down(qymcad_tool::PutDownWhy::WorkbenchLeft);
+            self.carry_out(effects);
+        }
+    }
+
     /// The person left the workbench worked in: its tool is put down.
     fn left_bench(&mut self) {
         let active = self.world.active_bench();

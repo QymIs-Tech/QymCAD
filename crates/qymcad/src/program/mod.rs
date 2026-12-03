@@ -120,6 +120,9 @@ pub(crate) struct Hand {
     pub(crate) shell_asks: Vec<ShellRequest>,
     /// The title of the window as last sent.
     pub(crate) title: Option<String>,
+    /// The count of replacements of the document last seen ([`qymcad_session::SessionView::replaced`]): a count
+    /// moved on since puts the tool in hand down.
+    pub(crate) document: u64,
     /// The frames drawn, for the journal.
     pub(crate) meter: FrameMeter,
     /// Whether the program is ending, and how.
@@ -275,6 +278,7 @@ impl Hand {
             choosing: None,
             shell_asks: Vec::new(),
             title: None,
+            document: 0,
             meter: FrameMeter::default(),
             closing: frame::Closing::Open,
             told_head: None,

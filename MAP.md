@@ -810,6 +810,7 @@ Doors:
 - `Timeline::build_order`, `BuildOrder`, `BuildOrder::of`, `BuildOrder::holds`, `BodyPlace` - the order of building of the bodies: the node that makes a body, then its slot (the tree's rows, the name a body carries on, the earliest body a node consumed)
 - `ComponentTree`, `ComponentTree::root`, `ComponentTree::get`, `ComponentTree::children`, `ComponentTree::ancestry`, `ComponentTree::depth`, `ComponentTree::within`, `Nest` - the components, the root assembly, the components standing in an assembly, a component's chain up to the root and how deep it stands, whether a component stands inside another
 - `Store`, `Store::get`, `Store::contains`, `Store::iter`, `Store::ids`, `Store::len`, `Store::shares` - records of one kind by id
+- `Store::last_id` - the greatest id a store holds, read off its end without a walk
 - `Store::written_since`, `Written` - what was written into a store since a store it was copied from: nothing, the ids, or not known (built afresh, written with no id, or copied from another)
 - `Names`, `Names::key_of`, `Names::name_of`, `Names::all`, `Names::given` - the names given to values other than parameters
 - `DocSettings`, `DocSettings::FACTORY`, `Units`, `DocMeta`, `CreatedAt` - the units and the properties the person writes
@@ -992,7 +993,7 @@ Must not:
 | `qymcad_doc::refusal` | The one refusal type of every operation of the program. | `InputSlot`, `NameHolder`, `Refusal`, `RefusalCode`, `RefusalPlace`, `StructureRefusal`, `ValueRefusal` | `at`, `gone`, `gone_whole`, `hint`, `informed`, `of_dimension`, `of_key`, `of_name`, `placed`, `said`, `structure`, `whole` |
 | `qymcad_doc::scope` | Where a joint and a mate of an assembly live, and which assembly context shows them. The one job owned here: the | `AssemblyRule` | `id`, `joint_acts_in`, `joint_home`, `joint_parts`, `made_at`, `mate_acts_in`, `mate_home`, `mate_parts`, `rules_in` |
 | `qymcad_doc::sections` | The sections of the document an add-on keeps: one per add-on code, bytes the document never reads. The one job owned | `Sections` | `codes`, `get`, `map`, `of`, `put`, `remove` |
-| `qymcad_doc::store` | A store of records of one kind, ordered by id. Readable by everyone through `&Store<T>`; writable only inside an | `Store`, `Written` | `contains`, `get`, `ids`, `is_empty`, `iter`, `len`, `shares`, `written_since` |
+| `qymcad_doc::store` | A store of records of one kind, ordered by id. Readable by everyone through `&Store<T>`; writable only inside an | `Store`, `Written` | `contains`, `get`, `ids`, `is_empty`, `iter`, `last_id`, `len`, `shares`, `written_since` |
 | `qymcad_doc::value` | Every number a person can type: stored as a [`Value`] in exactly one record field, addressed by one [`ValueKey`]. | `ArrayDirection`, `ArrayStep`, `Axis2`, `Axis3`, `CompPatternField`, `CompPatternValue`, `ConnectorField`, `ConnectorValue`, `DatumNumber`, `DatumValue`, `DimensionValue`, `EdgeSlot`, `FeatureField`, `FeatureValue`, `JointSlot`, `JointValue`, `PatternField`, `PatternNumber`, `PointSlot`, `SketchItem`, `SketchItemKind`, `SketchItemValue`, `SlotRole`, `Value`, `ValueInput`, `ValueKey`, `VertexSlot` | `along`, `at`, `formula`, `input`, `is_plain_number`, `judged`, `kind`, `literal`, `number`, `number_for`, `of`, `of_shown_text`, `of_text`, `place`, `plain_number`, `plus`, `record`, `typed`, `unit`, `units_fit`, `with`, `word` |
 | `qymcad_doc::value_doors::rewrite` | THE FORMULAS THAT READ A NAME, REWRITTEN WHEN THE NAME MOVES ([`super::rename`]): every record holding a formula |  |  |
 | `qymcad_doc::value_doors` | The doors that check and write a value, a name or a parameter. Nothing else writes a [`Value`] or a name. | `NameValue`, `Renamed`, `ValueChange`, `ValueSet` | `add_param`, `check_add_param`, `check_clear`, `check_free_name`, `check_name`, `check_rename`, `check_unname`, `check_value`, `check_values`, `clear_value`, `name_value`, `reads_geometry`, `remove_param`, `rename`, `set_value`, `unname` |
@@ -1962,7 +1963,7 @@ Must not:
 | `qymcad_ops::sketch::standings` | The standing of every constraint of a sketch, as the badges show it: holding, arguing with the others, or held by | `AsReference`, `ConstraintStanding`, `ConstraintStandings`, `FreedomAnswer`, `SketchFreedom`, `SketchStandings`, `StandingOf` | `as_reference`, `iter`, `of`, `sketch_freedom`, `sketch_standings` |
 | `qymcad_ops::sketch::ties` | The ties a drawing suggests for what it lands on and lines up with, when it asks for them ([`crate::Ties::Auto`]): |  |  |
 | `qymcad_ops::sketch::touch` | Two curves of a sketch made to touch ([`tangency`]): the constraint chosen by the kinds of the two in one place, | `Tangency`, `TouchPair` | `tangency` |
-| `qymcad_ops::sketch::translate::kept` | THE PROBLEM A SKETCH PUTS TO THE SOLVER, PATCHED FROM THE ONE BEFORE: where only points moved, constraints were |  |  |
+| `qymcad_ops::sketch::translate::kept` | THE PROBLEM A SKETCH PUTS TO THE SOLVER, PATCHED FROM THE ONE BEFORE: where only points moved or were made, |  |  |
 | `qymcad_ops::sketch::translate::rows` | The rows of the solver a constraint of a sketch becomes: a constraint and a dimension as the solver takes them, a |  |  |
 | `qymcad_ops::sketch::translate` | THE TRANSLATOR of a sketch into the sketch solver's problem ([`sketch_problem`]): the one place a sketch record |  | `dimension_measure`, `held_points`, `sketch_problem` |
 | `qymcad_ops::sketch::work` | The working copy of one sketch inside an edit: the sketch record taken out of the draft, written point by point, |  |  |
@@ -2261,7 +2262,7 @@ Doors:
   setting of the program and not of the document
 - `SnappingSettings`, `GridStep`, `TurnStep`, `SnapInference` - what the cursor and the handles snap to
 - `ViewportSettings`, `ViewcubeSize`, `GizmoSize`, `MouseNav`, `ZoomAt`, `OrbitAbout`, `PickPrecision`, `Projection` - the view and the mouse
-- `LayoutSettings`, `WorkbenchCode`, `PanelKey`, `BarSet`, `BarLook`, `ToolBarPlace`, `PanelOpacity` - the places of the panels, the bars of tools, where the bar of the tool in hand stands (on top or in its box) and the opacity of the panels over the view
+- `LayoutSettings`, `WorkbenchCode`, `PanelKey`, `BarSet`, `BarLook`, `ToolBarPlace`, `PanelOpacity` - the places of the panels, the bars of tools, where the options of the tool in hand stand (on the command bar, or in the tool's popup with the command bar hidden) and the opacity of the panels over the view
 - `carried_from_released`, `released_action` - the settings and the keys an earlier version's `app.ron` holds
 - `HotkeySettings::bind`, `HotkeySettings::settle`, `HotkeySettings::reset`, `HotkeySettings::reset_area` - rebind an
   action, settle a clash, put actions back to their factory keys
@@ -3058,6 +3059,7 @@ Doors:
 - `beside`, `SessionView::autosave_file` - where the autosave of a document is written
 - `AutosaveManifest::of_text`, `RecoveryOffer::file`, `RunsSeen`, `NoRunsSeen` - the work another run left in its autosave and which runs are alive
 - `SavedMark`, `Dirty`, `DocFile`, `SessionView::dirty`, `SessionView::file` - whether the document differs from the revision last written, loaded or created; its file and the build that wrote it last (`DocFile::saved_by`)
+- `SessionView::replaced` - how many times the document was replaced by another, opened or made new: a reader tells by it that the document it worked in is gone
 - `SessionView::title`, `DocTitle`, `DocName` - what the window is titled by
 - `SessionView::chooser_start`, `ChooserFor`, `ChooserStart` - the folder and file name a chooser opens with
 - `SessionView::slate`, `Slate` - whether the document is still a blank slate
@@ -3115,7 +3117,7 @@ Must not:
 | `qymcad_session::tick` | The tick of the session, once per frame: the jobs that ended land, the rebuild follows the head, a trial whose |  | `tick` |
 | `qymcad_session::trouble` | Why a job of the files service did not do what it was asked: a file that does not read, a kernel that could not |  |  |
 | `qymcad_session::undo` | UNDO AND REDO of the session: the step taken back or brought back, and what the selection, the context and the |  | `redo`, `undo` |
-| `qymcad_session::view` | What the window, the tools and the harness read of the session: the document shown and its derived data, the | `SessionView` | `autosave_file`, `board`, `clipboard`, `context`, `derived`, `dialogs`, `dirty`, `doc`, `drawing_curves`, `facts`, `faults`, `file`, `general`, `hand_shown`, `head`, `home`, `import_units`, `names`, `pending`, `read`, `run`, `running`, `save_waited_for`, `selection`, `sketch_as_made`, `sketch_readings_anew`, `sketch_scope`, `state`, `trials`, `view` |
+| `qymcad_session::view` | What the window, the tools and the harness read of the session: the document shown and its derived data, the | `SessionView` | `autosave_file`, `board`, `clipboard`, `context`, `derived`, `dialogs`, `dirty`, `doc`, `drawing_curves`, `facts`, `faults`, `file`, `general`, `hand_shown`, `head`, `home`, `import_units`, `names`, `pending`, `read`, `replaced`, `run`, `running`, `save_waited_for`, `selection`, `sketch_as_made`, `sketch_readings_anew`, `sketch_scope`, `state`, `trials`, `view` |
 
 ## qymcad-tree
 
@@ -4064,7 +4066,7 @@ Doors:
 - `FolderAsk`, `FolderTool`, `FolderNote`, `PackageAsk` - what a theme's author asked of a folder theme, and what the cleaning or the packing came to
 - `draw_bar`, `BarLook`, `Tally` - the bar of the tool in hand, answering `ToolEvent`s, with the count it tells beside Apply and Cancel
 - `draw_rest_bar`, `RestChip` - the bar of a workbench with nothing in hand (`RestBar`), with the switches of the workbench it holds (construction of the sketch), answering the switch set
-- `draw_box`, `BoxLook`, `BoxPlacing`, `Spot`, `SlotSpot`, `HandleOnScreen`, `ToolFrameState`, `ToolFrameState::new`, `ToolFrameState::box_spot` - the box of the tool in hand at the geometry, laid beside what it stands by and clear of the handles, holding the bar of the tool over its values where `BoxLook` carries one; the point a zoom holds still while it stands
+- `draw_box`, `BoxLook`, `BoxPlacing`, `Spot`, `SlotSpot`, `HandleOnScreen`, `ToolFrameState`, `ToolFrameState::new`, `ToolFrameState::box_spot` - the box of the tool in hand at the geometry, laid beside what it stands by and clear of the handles, holding the options of the tool, each on a line of its own, over its values where `BoxLook` carries them; the point a zoom holds still while it stands
 - `shape_spot` - what a box by a drawn shape stands by: a handle of the tool, the caption of a dimension laid over the view
 - `draw_plate`, `PlateLook` - the plate of the tool's words in the lower left corner of the view
 - `tool_keys` - Enter and Esc of the tool in hand while no widget holds the keyboard (the focus of the frame, given by the caller)

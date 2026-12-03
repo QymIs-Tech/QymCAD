@@ -757,6 +757,7 @@ What the window, the tools and the harness read of the session: the document sho
 - `pub struct SessionView` - A read of the session.
 - `impl<'s> SessionView<'s>`
   - `pub fn state(&self) -> &'s DocState` - The revision shown: the pending revision of an open gesture, else the head.
+  - `pub fn replaced(&self) -> u64` - HOW MANY TIMES THE DOCUMENT WAS REPLACED by another since the session started, opened or made new: a reader keeps it and tells by it that the document it worked in is gone.
   - `pub fn head(&self) -> &'s DocState` - The committed head: what a save writes and dirty is measured on.
   - `pub fn doc(&self) -> DocView<'s>` - The document shown.
   - `pub fn derived(&self) -> &'s Derived` - The latest derived data installed: of the head, or of an older revision while the rebuild of the head runs.

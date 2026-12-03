@@ -731,3 +731,27 @@ fn a_tool_in_hand_is_put_down_when_a_subassembly_is_stepped_into() {
     assert_eq!(worked_in, Some(sub), "GUARD: the subassembly worked in");
     assert_eq!(held, None, "the tool in hand once the subassembly is stepped into");
 }
+
+/// A TOOL IN HAND IS PUT DOWN WHEN ANOTHER PROJECT IS OPENED: a block, the fillet taken, an example project opened by
+/// File, Open with the fillet still in hand - the project is open and no tool is in hand. Reported behaviour: a fillet
+/// taken in a part of one project stood in hand at the root of the assembly of the project opened after it, saying its
+/// picks were gone.
+#[test]
+fn a_tool_in_hand_is_put_down_when_another_project_is_opened() {
+    let mut driver = start("tool-down-on-open");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
+    driver.take(&fillet).expect("the fillet taken");
+    driver.settle().expect("settled");
+    let held_before = driver.tool_in_hand();
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/cooler.qcad");
+    driver.open(&example).expect("the example opened");
+    driver.settle().expect("settled");
+    let held_after = driver.tool_in_hand();
+    let opened = driver.harness().read(|read| read.file().path.clone()).flatten();
+    driver.quit();
+    assert!(
+        held_before.is_some() && held_after.is_none() && opened.is_some(),
+        "in hand before {held_before:?}, after {held_after:?}, the file open {opened:?}"
+    );
+}
