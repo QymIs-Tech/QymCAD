@@ -122,6 +122,9 @@ pub(super) fn refresh(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEffec
     held.state.origin = held.origin.clone();
     let derived = tool.derive(&held.state, &view.read());
     usual::put_derived_defaults(spec, &mut held.state, &derived);
+    // every number a tool put in a field reads in the decimals of the settings. Reported behaviour: the fields a tool
+    // filled read three and four decimals and more, past the setting of the decimals
+    super::shown::numbers_as_shown(held, view);
     let mut effects = borrowed(held, derived.borrows);
     effects.extend(said_first(held, &derived));
     // A CHOICE IN FORCE THAT BECAME DIMMED falls back to its group's default: the extent of an extrusion stayed through

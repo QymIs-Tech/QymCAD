@@ -672,3 +672,33 @@ struct Apart {
     number: f64,
     ends: [Point2; 2],
 }
+
+/// A NUMBER A TOOL PUTS IN A FIELD READS IN THE DECIMALS OF THE SETTINGS: a line from (0, 10) to (10, 20), 14.142...
+/// long, the dimension taken and the line clicked - its field reads the length in the two decimals the settings show a
+/// length in, "14.14", as a number typed is shown, while the number it holds stays whole. Reported behaviour: the
+/// fields a tool filled read three and four decimals and more, past the setting of the decimals.
+#[test]
+fn a_number_a_tool_puts_in_a_field_reads_in_the_decimals_of_the_settings() {
+    let mut driver = start("dim-decimals");
+    Fixture::LineInSketch.build(&mut driver).expect("a line in a sketch");
+    super::chain(&mut driver, &[Point2 { x: 0.0, y: 10.0 }, Point2 { x: 10.0, y: 20.0 }]);
+    let tool = driver.tool("sketch", code!("dim")).expect("the dimension tool");
+    driver.take(&tool).expect("taken");
+    driver.click_aim(&Aim::Sheet(Point2 { x: 5.0, y: 15.0 })).expect("the sloping line clicked");
+    driver.settle().expect("settled");
+    let key = qymcad_tool::FieldKey::new("value").expect("a key");
+    let text = driver.harness().held(|tool| tool.state.entry(&key).map(|entry| entry.text.clone())).flatten();
+    let number = driver
+        .harness()
+        .held(|tool| match tool.state.entry(&key).and_then(|entry| entry.input.value()) {
+            Some(ValueInput::Literal(number)) => Some(*number),
+            Some(ValueInput::Formula(_)) | None => None,
+        })
+        .flatten();
+    driver.quit();
+    let whole = std::f64::consts::SQRT_2 * 10.0;
+    assert!(
+        text.as_deref() == Some("14.14") && number.is_some_and(|number| (number - whole).abs() < 1e-9),
+        "the field reads {text:?} holding {number:?}"
+    );
+}

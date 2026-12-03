@@ -56,7 +56,7 @@ impl FrameHooks for Chamfer {
         }
         let entries: Vec<&FieldEntry> = LEADING.iter().filter_map(|field| state.entry(field)).collect();
         // with every entry alike, the first stands for them all
-        let apart = entries.iter().find(|entry| entries.iter().filter(|other| other.text == entry.text).count() == 1);
+        let apart = entries.iter().find(|entry| entries.iter().filter(|other| other.input == entry.input).count() == 1);
         let entry = (**apart.or(entries.first())?).clone();
         let mut next = state.clone();
         for field in &LEADING {

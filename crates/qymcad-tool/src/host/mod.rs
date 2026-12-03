@@ -21,6 +21,7 @@ mod handle;
 mod items;
 mod refresh;
 mod request;
+mod shown;
 mod step;
 mod table;
 pub(crate) mod take;

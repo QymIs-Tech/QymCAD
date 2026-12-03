@@ -688,6 +688,13 @@ A REQUEST TO TAKE A TOOL: the tool, its preset, how it starts and where the pers
 - `impl Origin`
   - `pub fn taken_by_click(&self) -> bool` - Whether a click on a thing of the view with nothing in hand took the tool ([`crate::BodyGrab`]): such a tool - the gizmo - stands on the selection, and the view treats the person as having nothing in hand.
 
+## `qymcad_tool::host::shown`
+
+THE NUMBERS THE FIELDS OF THE TOOL IN HAND SHOW, in the decimals the settings show their quantity in: a number a
+
+- `pub(super) fn numbers_as_shown(held: &mut HeldTool, view: &HostView<'_>)` - Every number a tool put in a field of `held`, its own and the ones given per item, written in the decimals of the settings.
+- `fn as_shown(entry: &mut FieldEntry, numbers: NumberStyle, quantity: Quantity)` - The text of `entry` a number of `quantity` in the decimals of `numbers`, in the unit the field is shown in; a field typed or kept from the last use (the person's own), or holding a formula or nothing, as it is.
+
 ## `qymcad_tool::host::step::click`
 
 A click, a press or a release of the tool in hand: the pick taken, the keyboard owed to the box, then the draft
