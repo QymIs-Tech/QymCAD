@@ -35,7 +35,7 @@ fn the_problem_kept_from_step_to_step_is_the_one_built_whole_whatever_was_drawn(
         bench.settle();
         let drawn = asked(&bench, sketch, &mut readings);
         faults.extend(drawn.fault(&format!("rectangle {k}")));
-        if !drawn.patched {
+        if !drawn.patched() {
             faults.push(format!("rectangle {k}: the memory walked as much as a whole build, no patch taken"));
         }
         if k % 7 == 0 {
@@ -49,16 +49,32 @@ fn the_problem_kept_from_step_to_step_is_the_one_built_whole_whatever_was_drawn(
 
 /// What the memory answered of a sketch against a whole build.
 struct Asked {
-    /// The problem kept is the one built whole, bit for bit.
-    same: bool,
-    /// The memory walked fewer records than the whole build: it patched.
-    patched: bool,
+    /// Whether the problem kept is the one built whole, bit for bit.
+    kept: Kept,
+    /// The records the memory walked for the problem.
+    patched: u64,
+    /// The records the whole build walked.
+    built: u64,
+}
+
+/// Whether the problem kept is the one built whole.
+#[derive(PartialEq, Eq)]
+enum Kept {
+    /// The same, bit for bit.
+    Same,
+    /// Another.
+    Differs,
 }
 
 impl Asked {
     /// The fault of a step, where the two problems differ.
     fn fault(&self, step: &str) -> Option<String> {
-        (!self.same).then(|| format!("{step}: the problem kept differs from the problem built whole"))
+        (self.kept == Kept::Differs).then(|| format!("{step}: the problem kept differs from the problem built whole"))
+    }
+
+    /// Whether the memory patched: it walked fewer records than the whole build.
+    fn patched(&self) -> bool {
+        self.patched < self.built
     }
 }
 
@@ -70,5 +86,5 @@ fn asked(bench: &Bench, sketch: qymcad_doc::Id<qymcad_doc::SketchRec>, readings:
     let patched = work_of(|| kept = Some(readings.problem(&held, &evaluation))).of(WorkKind::RecordWalked);
     let mut whole = None;
     let built = work_of(|| whole = Some(qymcad_ops::sketch_problem(&held, &evaluation))).of(WorkKind::RecordWalked);
-    Asked { same: kept == whole, patched: patched < built }
+    Asked { kept: if kept == whole { Kept::Same } else { Kept::Differs }, patched, built }
 }
