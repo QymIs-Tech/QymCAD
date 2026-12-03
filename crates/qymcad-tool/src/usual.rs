@@ -709,8 +709,8 @@ pub fn put_derived_defaults(spec: &ToolSpec, state: &mut ToolState, derived: &cr
 }
 
 /// The words `name`, told apart from the names the components of the document are shown by: as they are when no
-/// component other than a repeat ([`qymcad_doc::apart::component_repeats`]: a part holding an instance node or a
-/// copy of a pattern, which keeps the name of what it repeats) is shown so, else numbered from 2
+/// component other than a repeat ([`qymcad_doc::apart::component_repeats`]: a part holding an instance node, which
+/// keeps the name of what it repeats) is shown so, else numbered from 2
 /// by the catalogue's `name-numbered` ("Block piece (2)"), the first number no component is shown by. Each name is
 /// read as the person reads it ([`crate::ToolRead::words`]), so a name the program made and one the person typed
 /// that read alike are one name. What a name offered for a part made from a piece stands as.

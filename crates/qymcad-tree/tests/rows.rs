@@ -11,13 +11,13 @@ use std::collections::BTreeMap;
 
 use qymcad_doc::{
     AnyId, AutoName, BarAt, BasePlane, BodyBooleanFeature, BodyOp, BodyRef, BodySlot, Cardinality, Combine,
-    ComponentKind, ComponentRec, Document, Edit, FeatureKind, FeaturePlane, FrameShift, Grounding, History, Id,
-    IdAlloc, ItemRef, Name, NameKind, Node, NodePlace, NodeState, OffsetBase, PieceFeature, PlaneDef, PlaneOffset,
-    PlaneRec, PlaneTilt, PrimitiveFeature, PrimitiveShape, Refusal, ShellFeature, ShellSide, SketchFrame, SketchPlane,
-    SketchPointRec, SketchRec, SplitBodyFeature, Store, StoreEdit, Target, ThickenFeature, ThickenJoin, TopoQuery,
-    TopoRef, UndoCap, Value, Visibility,
+    CompPatternAxis, CompPatternLayout, CompPatternRec, ComponentKind, ComponentRec, CopiesMade, Document, Edit,
+    FeatureKind, FeaturePlane, FrameShift, Grounding, History, Id, IdAlloc, ItemRef, Name, NameKind, Node, NodePlace,
+    NodeState, OffsetBase, PieceFeature, PlaneDef, PlaneOffset, PlaneRec, PlaneTilt, PrimitiveFeature, PrimitiveShape,
+    Refusal, ShellFeature, ShellSide, SketchFrame, SketchPlane, SketchPointRec, SketchRec, SplitBodyFeature, Store,
+    StoreEdit, Target, ThickenFeature, ThickenJoin, TopoQuery, TopoRef, UndoCap, Value, Visibility,
 };
-use qymcad_math::{Placement, Point2};
+use qymcad_math::{Placement, Point2, Point3, Unit3};
 use qymcad_phrase::{Arg, DisplayName, MessageKey, Phrase, key};
 use qymcad_select::Picked;
 use qymcad_tree::{
@@ -278,6 +278,51 @@ fn an_assembly_lists_its_components() {
     assert!(tree.rows.iter().all(|row| row.group == Group::Components && row.depth == 1));
     let words: Vec<String> = tree.looks.iter().map(said).collect();
     assert_eq!(words, ["name-auto-part ordinal=1", "given Lid"]);
+}
+
+/// A PATTERN OF COMPONENTS HOLDS ITS SOURCE AND ITS COPIES: the part repeated by a pattern of two about Z in the
+/// assembly, its copy beside it - the tree of the assembly lays the pattern's row, then the source one level in with
+/// the glyph of a source, then the copy as deep with the glyph of a part; the lid, repeated by nothing, stands alone.
+#[test]
+fn a_pattern_of_components_holds_its_source_and_its_copies() {
+    let mut start = start();
+    let root = start.root;
+    let source = start.part;
+    let made = run(&mut start.history, &mut |edit| {
+        let copy = component(edit, root, auto(NameKind::Part))?;
+        let record = CompPatternRec {
+            id: edit.new_id(),
+            name: auto(NameKind::CompPattern),
+            parent: root,
+            source,
+            layout: CompPatternLayout::Circular {
+                axis: CompPatternAxis::Fixed { origin: Point3::ORIGIN, direction: Unit3::Z },
+                angle: Value::literal(360.0),
+                count: Value::literal(2.0),
+            },
+            copies: vec![copy],
+            made: CopiesMade::Clones,
+        };
+        let pattern = edit.comp_patterns().insert(record)?;
+        let node = held(edit, root, FeatureKind::CompPattern(pattern))?;
+        Ok(PatternMade { node, copy })
+    });
+    let tree = drawn(&start, &Facts::default(), root);
+    let ids: Vec<AnyId> = tree.rows.iter().map(|row| row.id).collect();
+    let depths: Vec<u16> = tree.rows.iter().map(|row| row.depth).collect();
+    let glyphs: Vec<Glyph> = tree.looks.iter().map(|look| look.glyph).collect();
+    assert_eq!(
+        ids,
+        [AnyId::Node(made.node), AnyId::Component(source), AnyId::Component(made.copy), AnyId::Component(start.lid)]
+    );
+    assert_eq!(depths, [1, 2, 2, 1], "the source and the copy one level under the pattern");
+    assert_eq!(glyphs[1..], [Glyph::PatternSource, Glyph::Cube, Glyph::Cube], "the source told from its copy");
+}
+
+/// A pattern laid in a tree: its node and its copy.
+struct PatternMade {
+    node: Id<Node>,
+    copy: Id<ComponentRec>,
 }
 
 /// A NODE THAT DOES NOT BUILD SAYS WHY: switched off by the person, or below the rollback bar - and the bar stands

@@ -102,7 +102,7 @@ What a row of the tree says: its glyph, its words, red or yellow with the rebuil
   - `fn plain(glyph: Glyph, words: DisplayName) -> RowLook`
 - `pub fn look(input: &TreeInput<'_>, row: &TreeRow) -> RowLook` - WHAT ROW `row` OF THE TREE SAYS.
 - `fn scattered_mark(input: &TreeInput<'_>, part: Id<ComponentRec>) -> Option<Mark>` - The yellow mark of a part whose bodies stand apart ([`crate::Facts::scattered`]): on its row, and on the rows of its bodies inside it, where it has no row of its own.
-- `fn component_look(doc: DocView<'_>, component: Id<ComponentRec>) -> RowLook` - A component: an assembly, a part, or a clone of another part saying so.
+- `fn component_look(input: &TreeInput<'_>, component: Id<ComponentRec>) -> RowLook` - A component of the context: an assembly, a part, the source of a pattern of the context, or a clone of another part saying so.
 - `fn node_look(input: &TreeInput<'_>, node: &Node, group: Group) -> RowLook` - A node of the timeline: a sketch, a datum, a pattern of components or an operation.
 - `pub(crate) fn record_words(doc: DocView<'_>, node: &Node) -> DisplayName` - The words of the row of a datum or of a pattern of components, for a card that names one.
 - `fn datum(name: Option<&Name>, glyph: Glyph, word: qymcad_phrase::Key) -> RowLook` - A datum's row: the name typed, else its made name with its number ("Plane 2"), so two datums of one kind are told apart in the tree as on their cards; a plane frozen where a face or a deleted plane stood, by its own made words ("Plane from a face (frozen)").
@@ -162,7 +162,7 @@ Which rows the tree of a context holds, group by group, in the order they are dr
 - `fn group_of(node: &Node) -> Option<Group>` - The group a node of the timeline stands in; none for a pattern of components, which stands among the components.
 - `fn picked_of(node: &Node) -> Picked` - What the row of a node picks: a sketch's row the sketch, a datum's row the datum, any other the node.
 - `struct PatternRow` - A pattern of components of the context: the node that lays it, its source and its copies.
-- `fn component_rows(doc: DocView<'_>, context: Id<ComponentRec>, rows: &mut Vec<TreeRow>)` - The components of the context: each child, and a pattern of components as one row right under its source with its copies under it, one level deeper - one operation whose copies are its product.
+- `fn component_rows(doc: DocView<'_>, context: Id<ComponentRec>, rows: &mut Vec<TreeRow>)` - The components of the context: each child, and a pattern of components as one row where its source stands, the source and the copies under it one level deeper - one operation, what it repeats and what it made.
 - `pub fn built_above_bar(input: &TreeInput<'_>, rows: &[TreeRow]) -> usize` - WHERE THE ROLLBACK BAR STANDS among the rows of the operations: the number of them it leaves built above it.
 - `pub struct RowsInOrder` - THE ORDER OF THE ROWS for a range picked with Shift: what each row picks, top to bottom.
 - `impl RowsInOrder`

@@ -157,6 +157,7 @@ pub(crate) fn icon_of(glyph: Glyph) -> &'static str {
     match glyph {
         Glyph::Cube => ph::CUBE,
         Glyph::CubeTransparent => ph::CUBE_TRANSPARENT,
+        Glyph::PatternSource => ph::CUBE_FOCUS,
         Glyph::Stack => ph::STACK,
         Glyph::Sketch => ph::POLYGON,
         Glyph::Plane => ph::SELECTION_ALL,

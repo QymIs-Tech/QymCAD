@@ -171,6 +171,7 @@ Patterns of components: one record and one node of the timeline that lay copies 
 - `pub(super) fn materialise(edit: &mut Edit<'_>, evaluation: &Evaluation, names: &NameTable) -> Result<(), Refusal>` - Lays the copies of every pattern of components to their evaluated counts.
 - `fn shrink(edit: &mut Edit<'_>, record: &CompPatternRec, wanted: usize) -> Result<(), Refusal>` - Takes the copies past `wanted` off the end, by the one delete policy: the pattern lets go of them first, so the delete takes them and what stands on them (their nodes, the joints on them), not the pattern.
 - `struct Grown` - How far a pattern grows, and the names of the source's faces its copies of their own carry.
+- `fn copy_name(view: DocView<'_>, source: &ComponentRec) -> Name` - THE NAME OF A COPY OF A PATTERN: a source the person named gives its copies its name numbered from 2 - "Fender 2", "Fender 3" - each the first number no component of the document reads; a source of the program's own name gives its copies the program's next name of their kind.
 - `fn grow(edit: &mut Edit<'_>, record: &CompPatternRec, grown: Grown<'_>) -> Result<(), Refusal>` - Adds copies at the end up to `wanted`: parts in the pattern's assembly, made where the source stands - empty parts whose body the pattern builds, or copies of the source with its own sketches and features.
 
 ## `qymcad_ops::assembly::refs::read`

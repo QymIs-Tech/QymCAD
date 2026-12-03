@@ -306,8 +306,9 @@ struct PatternRow<'d> {
     copies: &'d [Id<ComponentRec>],
 }
 
-/// The components of the context: each child, and a pattern of components as one row right under its source with its
-/// copies under it, one level deeper - one operation whose copies are its product.
+/// The components of the context: each child, and a pattern of components as one row where its source stands, the
+/// source and the copies under it one level deeper - one operation, what it repeats and what it made. A source of two
+/// patterns stands under the first; the second holds its copies alone.
 fn component_rows(doc: DocView<'_>, context: Id<ComponentRec>, rows: &mut Vec<TreeRow>) {
     let patterns: Vec<PatternRow<'_>> = doc
         .timeline()
@@ -330,9 +331,15 @@ fn component_rows(doc: DocView<'_>, context: Id<ComponentRec>, rows: &mut Vec<Tr
         if patterns.iter().any(|pattern| pattern.copies.contains(child)) {
             continue;
         }
-        rows.push(row(AnyId::Component(*child), 1));
-        for pattern in patterns.iter().filter(|pattern| pattern.source == *child) {
+        let seeds: Vec<&PatternRow<'_>> = patterns.iter().filter(|pattern| pattern.source == *child).collect();
+        if seeds.is_empty() {
+            rows.push(row(AnyId::Component(*child), 1));
+        }
+        for pattern in &seeds {
             rows.push(row(AnyId::Node(pattern.node), 1));
+            if seeds.first().is_some_and(|first| first.node == pattern.node) {
+                rows.push(row(AnyId::Component(*child), 2));
+            }
             for copy in children.iter().filter(|copy| pattern.copies.contains(copy)) {
                 rows.push(row(AnyId::Component(*copy), 2));
             }

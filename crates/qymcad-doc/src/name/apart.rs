@@ -1,9 +1,10 @@
 //! The names of the components that come in: the one job of telling a component brought in from a file, or a copy
 //! pasted beside its original, apart from every component already here that reads the same.
 //!
-//! A typed name already taken is numbered, `"Bolt (2)"`, `"Bolt (3)"`, the first number free. A repeat of a part (a
-//! part holding an [`InstanceFeature`] node, or a copy of a pattern of components) keeps the name of what it repeats,
-//! because being a repeat is what tells it apart; it is neither renamed nor counted against. Reported behaviour:
+//! A typed name already taken is numbered, `"Bolt (2)"`, `"Bolt (3)"`, the first number free. A clone of a part (a part
+//! holding an [`InstanceFeature`] node) keeps the name of what it repeats, because being a clone is what tells it
+//! apart; it is neither renamed nor counted against. A copy of a pattern of components has a name of its own, its
+//! source's numbered, `"Fender 2"`, counted against as any other. Reported behaviour:
 //! bringing a part in from a file gave a second "Part 1" in the tree, two rows with nothing to tell them apart.
 
 use std::collections::BTreeSet;
@@ -46,9 +47,10 @@ pub fn apart(wanted: &str, taken: &mut BTreeSet<String>) -> String {
     name
 }
 
-/// The components that repeat another: the parts holding an instance node, and the copies of the patterns of
-/// components. A repeat keeps the name of what it repeats, so it is left out wherever a name is told apart from the
-/// names already here: the names a landing gives and the name a tool offers (`qymcad_tool::usual::name_apart`).
+/// The components that repeat another under its name: the parts holding an instance node. A clone keeps the name of
+/// what it repeats, so it is left out wherever a name is told apart from the names already here: the names a landing
+/// gives and the name a tool offers (`qymcad_tool::usual::name_apart`). A copy of a pattern of components, named on
+/// its own, is no such repeat.
 #[must_use]
 pub fn component_repeats(view: DocView<'_>) -> BTreeSet<Id<ComponentRec>> {
     let instances = view
@@ -57,8 +59,7 @@ pub fn component_repeats(view: DocView<'_>) -> BTreeSet<Id<ComponentRec>> {
         .iter()
         .filter(|n| matches!(n.kind, FeatureKind::Instance(InstanceFeature { .. })))
         .map(|n| n.part);
-    let copies = view.comp_patterns().iter().flat_map(|p| p.copies.iter().copied());
-    instances.chain(copies).collect()
+    instances.collect()
 }
 
 /// THE RECORDS STANDING BESIDE `of` IN ITS SCOPE, whose names it may not share: for a component the other components of

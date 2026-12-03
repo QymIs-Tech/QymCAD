@@ -3,7 +3,7 @@
 //!
 //! - [`rows`]: the rows of a context, group by group ([`Group`]) in the order they are drawn: in a part the bodies it
 //!   shows, then the sketches, the datums and the operations of the context in the order of building, then its
-//!   components with a pattern of components right under its source and the copies under the pattern.
+//!   components with a pattern of components where its source stands, the source and the copies under the pattern.
 //! - [`look`]: what a row says ([`RowLook`]): its [`Glyph`], its words (a name typed, else the made words of the
 //!   operation with its main numbers), what follows them, red or yellow with the rebuild's words ([`Mark`]), whether
 //!   its node builds ([`Building`]), and the part a clone repeats.

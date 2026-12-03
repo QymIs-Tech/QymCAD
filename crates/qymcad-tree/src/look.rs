@@ -16,6 +16,8 @@ pub enum Glyph {
     Cube,
     /// A part repeated from another: a clone, an instance.
     CubeTransparent,
+    /// The source a pattern of components repeats, standing under the pattern.
+    PatternSource,
     /// An assembly, a loft.
     Stack,
     /// A sketch.
@@ -140,7 +142,7 @@ pub fn look(input: &TreeInput<'_>, row: &TreeRow) -> RowLook {
         return RowLook { mark: scattered_mark(input, input.context), ..look };
     }
     if let AnyId::Component(component) = row.id {
-        return RowLook { mark: scattered_mark(input, component), ..component_look(doc, component) };
+        return RowLook { mark: scattered_mark(input, component), ..component_look(input, component) };
     }
     if let AnyId::Node(node) = row.id
         && let Some(record) = doc.node(node)
@@ -158,10 +160,17 @@ fn scattered_mark(input: &TreeInput<'_>, part: Id<ComponentRec>) -> Option<Mark>
     })
 }
 
-/// A component: an assembly, a part, or a clone of another part saying so.
-fn component_look(doc: DocView<'_>, component: Id<ComponentRec>) -> RowLook {
+/// A component of the context: an assembly, a part, the source of a pattern of the context, or a clone of another part
+/// saying so.
+fn component_look(input: &TreeInput<'_>, component: Id<ComponentRec>) -> RowLook {
+    let doc = input.doc;
+    let context = input.context;
     let words = display_name(&doc, AnyId::Component(component));
     let assembly = doc.component(component).is_some_and(|record| record.kind == qymcad_doc::ComponentKind::Assembly);
+    // the source of a pattern of the context stands under the pattern, told from its copies by a glyph of its own
+    if doc.comp_patterns().iter().any(|pattern| pattern.source == component && pattern.parent == context) {
+        return RowLook::plain(Glyph::PatternSource, words);
+    }
     if assembly {
         return RowLook::plain(Glyph::Stack, words);
     }

@@ -1,6 +1,7 @@
 //! The copies of a part an assembly makes - a linear and a circular pattern of components, a mirrored part - drawn and
 //! picked where they stand: the view's picture changes at the place of each copy, and a click there takes the copy.
 
+use qymcad_doc::{AnyId, FeatureKind};
 use qymcad_harness::{Driver, Fixture, ToolUse, Typed};
 use qymcad_math::Point3;
 use qymcad_raster::{PixelAt, Rgba8};
@@ -148,7 +149,7 @@ fn the_bar_of_a_pattern_of_components_names_its_source() {
     let name = driver.harness().read(|read| {
         let doc = read.doc();
         let part = doc.components().store().iter().find(|component| component.parent.is_some()).map(|c| c.id)?;
-        Some(qymcad_doc::display_name(&doc, qymcad_doc::AnyId::Component(part)))
+        Some(qymcad_doc::display_name(&doc, AnyId::Component(part)))
     });
     let block = match name.flatten().expect("the block's part") {
         qymcad_phrase::DisplayName::Given(text) => text,
@@ -188,7 +189,7 @@ fn the_mirror_of_a_part_names_the_part_it_copies() {
         .read(|read| read.doc().components().store().iter().find(|c| c.parent.is_some()).map(|c| c.id))
         .flatten()
         .expect("the block's part");
-    let name = qymcad_phrase::Arg::Text(driver.row_words(qymcad_doc::AnyId::Component(part)).expect("its row"));
+    let name = qymcad_phrase::Arg::Text(driver.row_words(AnyId::Component(part)).expect("its row"));
     let say = |driver: &Driver, key| driver.harness().say(&qymcad_phrase::Phrase::new(key).with("name", name.clone()));
     let ask = say(&driver, qymcad_phrase::key!("mp-pick"));
     let taken = say(&driver, qymcad_phrase::key!("mp-plane-taken-of"));
@@ -403,4 +404,76 @@ fn every_number_of_a_pattern_of_components_has_its_ref() {
     let pitch = line_of(qymcad_phrase::key!("f-pitch"));
     driver.quit();
     assert!(copies && pitch, "\"ref.\" on the line of the copies {copies}, of the pitch {pitch}");
+}
+
+/// THE COPIES OF A PATTERN ARE NAMED AFTER ITS SOURCE AND THE SOURCE STANDS UNDER THE PATTERN: the part of the block
+/// renamed "Fender" by F2 on its row, a linear pattern of three laid - the copies read "Fender 2" and "Fender 3", and
+/// the tree lays the row of the pattern first, the source under it one level in, then the copies. Reported
+/// behaviour: the copies were named "Part 2", "Part 3", and the source stood beside the pattern, not in it.
+#[test]
+fn the_copies_of_a_pattern_are_named_after_its_source_and_the_source_stands_under_the_pattern() {
+    let mut driver = start("asm-pattern-names");
+    Fixture::BlockInAssembly.build(&mut driver).expect("the block");
+    let _root = driver.finish_open();
+    let part = driver
+        .harness()
+        .read(|read| read.doc().components().children(read.doc().root()).next().map(|part| part.id))
+        .flatten()
+        .expect("the part of the block");
+    driver.click(crate::row_rect(&driver, AnyId::Component(part)).center()).expect("the part's row");
+    driver.key(egui::Key::F2).expect("F2");
+    driver.replace_text("Fender").expect("the name typed");
+    driver.enter().expect("Enter");
+    driver.settle().expect("renamed");
+    let using = linear(&driver);
+    driver.use_tool(&using).expect("the pattern laid");
+    driver.settle().expect("settled");
+    let made = driver
+        .harness()
+        .read(|read| {
+            let doc = read.doc();
+            let pattern = doc.comp_patterns().iter().next()?;
+            let node = doc.timeline().in_order().find(|node| node.kind == FeatureKind::CompPattern(pattern.id))?.id;
+            let names = pattern
+                .copies
+                .iter()
+                .map(|copy| match doc.component(*copy).map(|record| &record.name) {
+                    Some(qymcad_doc::Name::Given(text)) => text.clone(),
+                    Some(qymcad_doc::Name::Auto(auto)) => format!("{auto:?}"),
+                    None => String::new(),
+                })
+                .collect::<Vec<String>>();
+            Some(Made { node, copies: pattern.copies.clone(), names })
+        })
+        .flatten()
+        .expect("the pattern made");
+    let top = |driver: &Driver, id: AnyId| driver.tree_row_of(id).ok().map(|rect| rect.top());
+    let left = |driver: &Driver, id: AnyId| driver.tree_row_of(id).ok().map(|rect| rect.left());
+    let pattern_at = top(&driver, AnyId::Node(made.node));
+    let source_at = top(&driver, AnyId::Component(part));
+    let copies_at: Vec<Option<f32>> = made.copies.iter().map(|copy| top(&driver, AnyId::Component(*copy))).collect();
+    // the source stands one level in, as deep as the copies
+    let source_left = left(&driver, AnyId::Component(part));
+    let copy_left = made.copies.first().and_then(|copy| left(&driver, AnyId::Component(*copy)));
+    driver.quit();
+    let mut faults = Vec::new();
+    if made.names != ["Fender 2", "Fender 3"] {
+        faults.push(format!("the copies are named {:?}", made.names));
+    }
+    let ordered = pattern_at.is_some_and(|pattern| source_at.is_some_and(|source| source > pattern))
+        && copies_at.iter().all(|copy| copy.is_some_and(|copy| source_at.is_some_and(|source| copy > source)));
+    if !ordered {
+        faults.push(format!("the rows stand at: pattern {pattern_at:?}, source {source_at:?}, copies {copies_at:?}"));
+    }
+    if !source_left.is_some_and(|source| copy_left.is_some_and(|copy| (source - copy).abs() < 0.5)) {
+        faults.push(format!("the source stands at {source_left:?}, not as deep as the copies at {copy_left:?}"));
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A pattern made: its node, its copies and the names they read.
+struct Made {
+    node: qymcad_doc::Id<qymcad_doc::Node>,
+    copies: Vec<qymcad_doc::Id<qymcad_doc::ComponentRec>>,
+    names: Vec<String>,
 }

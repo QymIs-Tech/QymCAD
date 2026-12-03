@@ -913,7 +913,7 @@ The names of the components that come in: the one job of telling a component bro
 - `pub fn taken(view: DocView<'_>) -> BTreeSet<String>` - The typed names of the components of the document a new component is told apart from: every one but the repeats.
 - `pub fn apart_by(wanted: &str, taken: &dyn Fn(&str) -> bool, numbered: &dyn Fn(u32) -> String) -> String` - THE ONE RULE OF A NAME TOLD APART: `wanted` when `taken` holds no name that reads the same, else `wanted` numbered by `numbered` with the first number from 2 no name reads.
 - `pub fn apart(wanted: &str, taken: &mut BTreeSet<String>) -> String` - [`apart_by`] for a name a document files, numbered `"Bolt (2)"`; the name given is filed in `taken`, so the next component of the same landing is told apart from it too.
-- `pub fn component_repeats(view: DocView<'_>) -> BTreeSet<Id<ComponentRec>>` - The components that repeat another: the parts holding an instance node, and the copies of the patterns of components.
+- `pub fn component_repeats(view: DocView<'_>) -> BTreeSet<Id<ComponentRec>>` - The components that repeat another under its name: the parts holding an instance node.
 - `pub fn beside(view: DocView<'_>, of: AnyId) -> Vec<AnyId>` - THE RECORDS STANDING BESIDE `of` IN ITS SCOPE, whose names it may not share: for a component the other components of its assembly, for a sketch the other sketches of its part.
 
 ## `qymcad_doc::name`

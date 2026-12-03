@@ -499,11 +499,11 @@ fn row_top(driver: &Driver, id: AnyId) -> f32 {
     driver.tree_row_of(id).ok().filter(|rect| rect.left() < crate::TREE_RIGHT).map_or(f32::INFINITY, |rect| rect.top())
 }
 
-/// A PATTERN OF COMPONENTS HAS ONE ROW, RIGHT UNDER ITS SOURCE, ITS COPIES UNDER IT, AND A DOUBLE CLICK ON THE ROW
-/// REOPENS THE PATTERN, as the released tree drew a pattern and opened it for editing: the block picked, the pattern
-/// taken and applied as it stands (three along X), the rows of the tree read top to bottom.
+/// A PATTERN OF COMPONENTS HAS ONE ROW, ITS SOURCE AND ITS COPIES UNDER IT, AND A DOUBLE CLICK ON THE ROW REOPENS THE
+/// PATTERN: the block picked, the pattern taken and applied as it stands (three along X), the rows of the tree read
+/// top to bottom - the pattern, then the source it repeats.
 #[test]
-fn a_pattern_of_components_has_a_row_under_its_source_and_a_double_click_reopens_it() {
+fn a_pattern_of_components_has_a_row_over_its_source_and_a_double_click_reopens_it() {
     let mut driver = start("tree-pattern-row");
     Fixture::BlockInAssemblyPicked.build(&mut driver).expect("the block picked");
     let pattern = driver.tool("assembly", qymcad_tool::code!("comp-pattern")).expect("the pattern of components");
@@ -516,7 +516,7 @@ fn a_pattern_of_components_has_a_row_under_its_source_and_a_double_click_reopens
     let pattern_top = row_top(&driver, node);
     assert!(pattern_top.is_finite(), "the pattern has no row in the tree");
     let source_top = parts.first().map_or(f32::INFINITY, |source| row_top(&driver, AnyId::Component(*source)));
-    assert!(source_top < pattern_top, "the pattern's row stands under its source: {pattern_top} for {source_top}");
+    assert!(pattern_top < source_top, "the source stands under the pattern's row: {source_top} for {pattern_top}");
     driver.open_row(node).expect("the row of the pattern double-clicked");
     driver.settle().expect("the program settles");
     assert_eq!(driver.tool_in_hand(), Some(pattern), "the double click on the pattern's row reopens it");
