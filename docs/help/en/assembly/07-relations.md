@@ -10,11 +10,12 @@ runs along it; drive one axis and the second one covers half the distance.
 
 ## How to add one
 
-Press **Relation** among the assembly tools on the left, click the joints in the mate list and press **Enter**.
+Press **Relation** on the assembly bar, click the joints by their rows in the list of the **Joints** panel and press
+**Enter**. The bar counts them: **Mates picked: n of 2** (a screw needs one).
 
 You pick finished joints, not geometry: a relation works on top of what is already there. If the
-joint you picked has no suitable degree, the program says so at once — “this joint has no free
-rotation” or “no free travel”.
+joint you picked has no suitable degree, the program says so at once - "This mate has no free
+rotation" or "This mate has no free travel".
 
 ## Kinds
 
@@ -29,24 +30,24 @@ The screw relation stands apart: it lives inside a single cylindrical joint and 
 thread — rotation and travel stop being independent.
 
 For rack and pinion the order of the sides is fixed: rotation first, travel second. That is why the
-value is called **“travel per turn, mm”** — how many millimetres the rack covers per full turn of
+value is called **Distance per revolution, mm** — how many millimetres the rack covers per full turn of
 the pinion.
 
 ## Value and direction
 
 - **Ratio** — the factor for gear and linear: 2 means “the second one runs twice as fast”.
-- **Travel per turn, mm** — for rack and pinion and for screw: the thread pitch or the gear module.
+- **Distance per revolution, mm** - for rack and pinion and for screw: the thread pitch or the gear module.
 - **Reverse** — flips the direction of the second degree: gears in external mesh turn towards each
   other, in internal mesh the same way.
 
 ## When a relation does not act
 
-The relation row in the mate list shows its state:
-
-- **“Joint lost — the relation does not act”** — one of the tied joints was deleted. The relation
-  has nothing to hold on to; add the joint back or delete the relation.
-- **“Degree of the wrong kind: this relation expects another”** — a gear was handed a slider that
-  has no rotation at all, for instance. Change the kind of the relation or pick another joint.
+- "A relation names a joint that is not solved, or a motion that the joint does not have" - one of the tied joints
+  was deleted or cannot be solved, or a gear was handed a slider that has no rotation; the relation is left out. Mend
+  or re-add the joint, change the kind of the relation, or delete it.
+- When it is made, the relation refuses in words: "Both sides of the relation are the same motion", "This relation
+  ties the motions of two joints", "This relation ties two motions of one joint", "A rigid joint has no motion to
+  tie", "This motion is not a turn", "This motion is not a travel" - pick what the words ask for.
 
 ## See also
 

@@ -8,8 +8,8 @@ not, read it straight through: no steps are skipped here.
 
 ## 1. A sketch — the flat drawing everything starts from
 
-Press **K** or the “Sketch” button and pick the XY plane. The program switches to the Sketch
-workbench: the view goes flat and the drawing tools appear on the left.
+Press **K** or the **New sketch** button and pick the XY plane. The program switches to the Sketch
+workbench: the view goes flat and the drawing tools appear on the bar.
 
 Press **R** (rectangle) and click twice — one corner and the opposite one. Precision does not matter
 yet: dimensions will be given as numbers, not by mouse. That is the main habit of parametric CAD —
@@ -62,14 +62,14 @@ loses its footing when the shape changes. Shape first, then holes, then fillets.
 
 ## 6. And now the important part: change a dimension
 
-Find the sketch in the tree on the left, open it with a double click, double-click the `40`
+Find the sketch in the tree, open it with a double click, double-click the `40`
 dimension, type `60` and leave the sketch (**Ctrl+Enter**).
 
 The part rebuilt as a whole: the plate got longer, the hole stayed on its face, the fillets on their
 edges. You redrew nothing.
 
 That is what a parametric model is for: it stores not a shape but a **recipe** for a shape. The
-timeline on the left is that recipe, and it can be edited anywhere.
+timeline in the tree is that recipe, and it can be edited anywhere.
 
 ## What next
 

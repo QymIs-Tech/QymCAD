@@ -6,18 +6,23 @@ A row of identical parts is placed by a pattern, not by copying.
 
 ## Linear pattern of components
 
-1. Select a part and press **Linear pattern of components** — or press the button and click the part.
-2. In the bar above: **Copies** and **Direction** — X, Y or Z. For a grid tick **2nd dir.** (and on top of it
-   **3rd dir.**) — each with its own count of copies and axis.
-3. The **Pitch** of each direction goes into the fields at the geometry. **Enter** applies, **Esc** cancels.
+1. Select a part and press **Linear pattern of components** - or press the button and click the part.
+2. The box by the picks holds the section **Direction 1**: **Axis** - X, Y or Z, **Copies** and **Pitch**. For a grid
+   press the title **Direction 2** (and on top of it **Direction 3**) - each with its own axis, copies and
+   pitch. Every number has a **ref.** tick.
+3. **Enter** applies, **Esc** cancels.
 
 ## Circular pattern of components
 
 1. Select a part and press **Circular pattern of components**.
-2. In the bar: **Copies** and **Axis**. By default the axis is the assembly's Z; with the axis button pick a datum
-   axis, a straight edge, a cylindrical face or two points in turn. An axis taken from a part follows it on an edit.
-3. **Full circle** spreads the copies round the whole circle; without the tick the angle of a sector appears at the
-   geometry. **Enter** applies.
+2. The axis is the Z of the assembly at first, with **X**, **Y** and **Z** on the bar while no axis is picked; click a
+   straight body edge, a cylindrical face or a datum axis to take it instead. An axis taken from a part follows it on
+   an edit.
+3. The box holds **Copies** and **Angle** (360 at first): the copies are spread evenly over the angle. **Enter**
+   applies.
+
+**Create clones** (ticked at first) on both patterns: every copy follows each change of the source part. Unticked,
+every copy is a part of its own.
 
 ## One row instead of a handful of copies
 
@@ -27,10 +32,10 @@ its place, it does not live on its own. Editing the source part changes all the 
 
 ## Mirrored copy
 
-Press **Mirrored copy**, pick a part or a subassembly and point at a plane — XY, XZ, YZ, a datum plane or a face. A
+Press **Mirrored copy of a part**, pick a part or a subassembly and point at a plane — XY, XZ, YZ, a datum plane or a face. A
 mirrored copy appears: a left hand out of a right one. It can be moved by its gizmo; its shape follows the source —
 editing the original carries over to the reflection.
 
-The **Create clones** tick on the bar: untick it and the reflection becomes a part of its own — its own sketches and
+The **Create clones** tick on the bar of a new mirror: untick it and the reflection becomes a part of its own — its own sketches and
 features copied from the original, and at the end of its timeline a datum plane and a mirror of the body through it.
 Such a part is edited apart: an edit of the original does not reach it. A subassembly is always reflected linked.

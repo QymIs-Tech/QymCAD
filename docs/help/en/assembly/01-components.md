@@ -6,10 +6,10 @@ An assembly is made of components: parts and sub-assemblies.
 
 - **New part** (key **N**) — creates an empty part and **goes inside** it: from there you draw as
   usual and the result ends up in the assembly.
-- **New sub-assembly** (key **U**) — the same, but a container for other components: a unit of
+- **New subassembly** (key **U**) — the same, but a container for other components: a unit of
   several parts is convenient to build separately and insert as a whole.
-- **Insert component** (key **I**) — import a STEP, IGES or STL as a part: bought items, fasteners,
-  someone else's models.
+- **Insert a component** (key **I**) - bring a file in as a part: STEP, IGES, STL, OBJ, PLY, glTF, 3MF or AMF - bought
+  items, fasteners, someone else's models. A file holding one product many times becomes one part and copies of it.
 
 ## Going in and out
 
@@ -22,13 +22,34 @@ it inside the part, not in the assembly.
 
 ## Position
 
-The selected part is moved with the gizmo: an arrow carries it along an axis, a ring turns it. While you drag, a
-number stands at the gizmo — the shift in millimetres or the angle; with **Snap** on they go by the grid step and
-the rotation step. Without the gizmo a part is taken with **Shift and the left button**, begun on it (under the
-QymCAD mouse layout). A part held by joints goes only where they let it.
+A click on a body takes its component - at the level of the assembly you are working in: a click inside a
+subassembly takes the subassembly as a whole. The gizmo **Move** stands on it:
 
-## Visibility and isolation
+- **A component nothing holds** gets three arrows and three rings, and six numbers in its box: where it stands in its
+  parent - the shift along X, Y, Z and the turns. Drag an arrow or a ring, or type the numbers; **Enter** moves it,
+  **Esc** lets it go.
+- **A component a joint places** gets a handle only for the freedoms of that joint - a ring for a turn, an arrow for a
+  travel. Dragging it drives that joint, within its limits.
+- **A grounded component** gets no handles; the plate says why.
 
-The checkbox next to a component hides it entirely. Bodies of other parts do not get in the way
-inside a part's context: they are shown as ghosts by the “In context” button so that you can refer to
-their geometry.
+With **Snap** on in the path bar the handles go by the grid step and the rotation step.
+
+**Shift and a left drag** begun on a part pulls it - or the mechanism holding it - toward the pointer, and lays it
+where it stands when the button is let go: one undo step. A part a joint places drives that joint: the first move of
+the pointer picks the freedom whose axis runs most along it.
+
+The card of the component in the properties holds **Placement in the assembly** - the shift and the **Rotation**
+typed by hand - **Reset the placement**, the tick **Grounded (fixed)**, **Step inside (make it active)**, **Go one level
+up** and **Remove the part from the assembly**.
+
+## Visibility and context
+
+The checkbox next to a component hides it entirely. Inside a part, the bodies of the other parts do not get in the
+way: **In context** in the path bar shows them as ghosts, so that you can refer to their geometry.
+
+## If it did not work
+
+- "This part does not move: it is grounded, or it lies outside the assembly being edited" - release the grounding, or
+  step into its assembly.
+- "The joint placing this part does not follow the drag" - its motion is set by a formula, or the pointer has not
+  moved yet: drag farther, or change the values of the joint.

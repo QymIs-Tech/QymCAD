@@ -24,16 +24,20 @@ Position is set by **joints**, rules between parts, rather than by coordinates:
 - **Parallel** — holds the direction only; where the part sits is its own business.
 
 A joint's anchor is **inferred under the cursor**: the middle of a face gives its centre, an edge its
-midpoint, a circular rim the hole centre, an edge end a vertex. You do not declare in advance what
+midpoint, a circular rim the hole centre, a cylindrical face a point on its axis, an edge end a vertex. You do not declare in advance what
 you are about to pick.
 
-The parts are placed so that all joints hold at once. The properties of a joint show how many degrees of freedom the
-driven part has left, and if the joints ask something incompatible, the program says that they conflict.
+The parts are placed so that all joints hold at once. The **Joints** panel shows how many degrees of freedom each
+driven part has left, and if the joints ask something incompatible, it says that they conflict. The first joint of an
+assembly grounds the part of its first end. Besides joints there are **Group**, **Width** and **Tangent**, and
+**Relation** ties the motions of joints - [more](assembly/02-joints).
+
+The bar of the assembly also holds the datums, **Measure** and **View section** - the same tools as in a part.
 
 ## Patterns, mirrors and clones
 
 A row of bolts is placed by a [component pattern](assembly/04-arrays) — one row of the assembly timeline. The left
-bracket from the right one is a **Mirrored copy** of the part. **Make a clone** (the right button on the part in the
+bracket from the right one is a **Mirrored copy of a part**. **Make a clone** (the right button on the part in the
 tree) places the same part once more: editing the original changes the clone too, while it stands and mates on its
 own.
 
@@ -50,8 +54,8 @@ it. The reference shows in the properties of the part and can be broken — [mor
 
 ## The buttons of the bar
 
-Which buttons stand on the bar of this workbench and in what order is set in **Windows -> Settings -> Assembly**: press the
-heading **Buttons of the bar**, drag a row up or down to move its button, press **In "More"** to take it off the bar.
+Which buttons stand on the bar of this workbench and in what order is set in **Windows -> Settings -> Panels**, under
+**Buttons of the toolbar**: open the fold of the Assembly, drag a row up or down to move its button, press **In "More"** to take it off the bar.
 **Restore the standard buttons** brings the usual set back. More in [The layout of the panels](general/15-layout).
 
 ![The buttons of the bar of the assembly in its section of the settings.](img/bar-buttons-assembly.png)

@@ -19,13 +19,14 @@ hole. Click **Assembly** in the path above to step back out.
 
 Press **N** again and build a second one — a 20×20×50 post, for instance.
 
-The other way is **I** ("Insert a component") — it takes a finished part from a STEP or STL file. That is how bought
+The other way is **I** ("Insert a component") — it takes a finished part from a file: STEP, IGES, STL, OBJ, PLY, glTF, 3MF or AMF. That is how bought
 parts arrive: bearings, fasteners, extrusion. Finished products also come from the [library](general/12-library).
 
 ## A joint is a rule, not a move
 
-Press **J**, click a face on one part, then a face on the other. The parts snap together. The kind of joint is chosen
-in the bar above, or later in the properties.
+Press **J**, click a face on one part, then a face on the other. The parts snap together with a rigid joint, and the
+joint stays in hand: choose its **Kind** in the bar above, then **Enter**. Later a double click on its glyph reopens
+it.
 
 The difference from simply moving: a joint is a **rule** that keeps holding. Change the thickness of the plate and the
 post stays standing on it instead of hanging in the air. While the rule exists, the part cannot be dragged where the
@@ -48,10 +49,11 @@ More in [Joints](assembly/02-joints).
 
 ## Degrees of freedom here too
 
-Select a joint: its properties show how many degrees of freedom the driven part has left. Zero — the part is fixed.
+The **Joints** panel shows, for each joint, how many degrees of freedom the driven part has left. Zero - the part is
+fixed.
 More than zero — something can still move, and that is normal: a mechanism is supposed to move. What is not normal is
-a part being free when you thought you had pinned it. If the joints ask different things of the part, a red line
-"the mate is not satisfied" appears there too.
+a part being free when you thought you had pinned it. If the joints ask different things of the part, its row reads
+**This mate is not satisfied**.
 
 A part with freedom left can be led with the mouse: in our layout — **Shift** and the left button, begun on the part;
 it goes the way the joints allow.

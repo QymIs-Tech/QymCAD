@@ -11,8 +11,8 @@ from it. Retyping those sizes by hand means keeping a second copy of one value a
 ## How to make one
 
 1. Step into the part you are building (double-click it in the tree).
-2. Turn on **In context** in the bar above: the neighbouring parts show as ghosts.
-3. Press **Sketch** (the pencil, key K) and click a face of the neighbouring part — as you would your own.
+2. Turn on **In context** in the path bar: the neighbouring parts show as ghosts.
+3. Press **New sketch** (key K) and click a face of the neighbouring part — as you would your own.
 
 The sketch stands on that face, and the reference is recorded by itself. Everything built on the sketch follows the
 neighbour: move or edit the housing, and the bracket rebuilds.
@@ -23,8 +23,8 @@ body follows the sketch.
 
 ## How to see and break it
 
-Select the part in the tree: the properties on the right list, under **External references**, the faces, edges and
-sketches of the neighbours it reads. The button with a cross beside a row is **Break the link**: the geometry freezes
+Select the part in the tree: the properties on the right list, under **External references**, the faces, edges,
+vertices, bodies and sketches of the neighbours it reads. The button with a cross beside a row is **Break the link**: the geometry freezes
 in place as a snapshot and stops following the neighbour. A sketch of a neighbour is copied into the part, where it
 stood, and what was built from it is built from the copy. Do this when the part goes into production and must no
 longer change after the housing.
