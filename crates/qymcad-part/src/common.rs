@@ -777,3 +777,8 @@ pub(crate) fn element_value(body: BodyRef, kind: TopoKind, name: qymcad_doc::Nam
 pub(crate) fn put_body(state: &mut qymcad_tool::ToolState, slot: &SlotKey, body: BodyRef) {
     put(state, slot, body_value(body));
 }
+
+/// `count` bodies of `each` mm^3 of the contracts: a body copied and its copies, each a body of its own.
+pub(crate) fn copies(count: u32, each: f64) -> Outcome {
+    Outcome::Bodies(qymcad_tool::BodiesOutcome { count, volume: f64::from(count) * each, largest: each })
+}

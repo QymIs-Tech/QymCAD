@@ -15,8 +15,8 @@ use qymcad_math::{Point3, tol};
 use qymcad_phrase::Key;
 use qymcad_phrase::key;
 use qymcad_tool::{
-    BodiesOutcome, Condition, FieldAnchor, FieldDefault, FieldKey, FieldSpec, FieldValue, Lit, NameReach, Naming,
-    OpField, Outcome, PiecesOutcome, Shown, SwitchKey, SwitchSpec,
+    Condition, FieldAnchor, FieldDefault, FieldKey, FieldSpec, FieldValue, Lit, NameReach, Naming, OpField, Outcome,
+    PiecesOutcome, Shown, SwitchKey, SwitchSpec,
 };
 
 pub(super) use circular::circular;
@@ -24,6 +24,7 @@ pub(super) use linear::linear;
 
 use super::{block, from_origin};
 use crate::common::builtin;
+use crate::common::copies;
 
 /// `shown` and `more` together.
 fn and(shown: &Shown, more: Condition) -> Shown {
@@ -101,9 +102,4 @@ fn apart_of(keeps: ArrayKeeps) -> Lit {
         ArrayKeeps::Apart => Lit::On,
         ArrayKeeps::United => Lit::Off,
     }
-}
-
-/// `count` bodies of `each` mm^3 of the contracts: the body copied and its copies, each a body of its own.
-fn copies(count: u32, each: f64) -> Outcome {
-    Outcome::Bodies(BodiesOutcome { count, volume: f64::from(count) * each, largest: each })
 }

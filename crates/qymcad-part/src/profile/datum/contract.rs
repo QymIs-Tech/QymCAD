@@ -7,12 +7,12 @@ use qymcad_math::{Box3, Point3};
 use qymcad_phrase::key;
 use qymcad_tool::{
     Aim, BodyOutcome, ContractPoint, Dependency, Downstream, FieldCase, FieldKey, ModeCase, ModeIs, ModeOutcome,
-    Outcome, PiecesOutcome, RefusalKind, Skip, SkipWhy, ToolContract, TypedNumber, Upstream, UpstreamChange, WrongAim,
+    Outcome, RefusalKind, Skip, SkipWhy, ToolContract, TypedNumber, Upstream, UpstreamChange, WrongAim,
 };
 
 use super::super::frame::{BUDGET, Framed, NOWHERE, RECTANGLE, Rise, WIDER, block, fixture, slab};
 use super::{Datum, Hooked, OFFSET};
-use crate::common::{BLOCK, PartFault, bench, builtin, tool_id};
+use crate::common::{BLOCK, PartFault, bench, builtin, copies, tool_id};
 
 /// What a datum's contract clicks, which modes it checks, what it types on the datum reopened, and what it skips.
 struct Cases {
@@ -109,16 +109,14 @@ fn follows(datum: Datum) -> FeatureCode {
 
 /// What the part makes once the datum changed, the node downstream laid: a sketch on the plane leaves the block as it
 /// is; the axis on its edge is reopened with no number to type, so the pattern about it stays the block and its copy,
-/// two pieces of 12 000 each. A box of 20 x 20 x 20 about the point (its base on the point) is added to the block where
-/// it was placed: a primitive keeps its placement, not the point it was placed at, so it stands where the point stood
+/// each a body of its own of 12 000 (the pattern lays its copies as new bodies unless told otherwise). A box of
+/// 20 x 20 x 20 about the point (its base on the point) is added to the block where it was placed: a primitive keeps its placement, not the point it was placed at, so it stands where the point stood
 /// when it was laid (its middle at the origin) whatever the point is changed to - 12 000 + 8 000 less the 10 x 10 x 10
 /// they share, x from -10 to 40, y from -10 to 30, z from 0 to 20.
 fn after_change(datum: Datum) -> Outcome {
     match datum {
         Datum::Plane => block(),
-        Datum::Axis => {
-            Outcome::Pieces(PiecesOutcome { pieces: AXIS_COPIES, volume: f64::from(AXIS_COPIES) * BLOCK.volume() })
-        }
+        Datum::Axis => copies(AXIS_COPIES, BLOCK.volume()),
         Datum::Point => Outcome::Body(BodyOutcome {
             volume: 19_000.0,
             faces: None,

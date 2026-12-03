@@ -87,7 +87,6 @@ The patterns of a body. The linear one (`linear`): copies along up to three dire
 - `fn apart_switch(key: SwitchKey) -> SwitchSpec` - THE SWITCH OF NEW BODIES of a pattern: on, every copy a body of its own beside the body copied, as a pro-CAD patterns a body into new ones; off, the copies united with it.
 - `fn keeps_of(apart: Lit) -> ArrayKeeps` - What the copies make, as the switch of new bodies says.
 - `fn apart_of(keeps: ArrayKeeps) -> Lit` - The switch of new bodies of a pattern reopened.
-- `fn copies(count: u32, each: f64) -> Outcome` - `count` bodies of `each` mm^3 of the contracts: the body copied and its copies, each a body of its own.
 
 ## `qymcad_part::body::boolean`
 
@@ -390,6 +389,7 @@ What the tool groups of the Part and its declarations share: the workbench's cod
 - `pub(crate) fn put_query(state: &mut qymcad_tool::ToolState, slot: &SlotKey, body: BodyRef, query: &TopoQuery, kind: TopoKind)` - The elements a query picks put back into a slot.
 - `pub(crate) fn element_value(body: BodyRef, kind: TopoKind, name: qymcad_doc::NameId) -> SlotValue` - The value of a slot naming the element `name` of `kind` on `body`, as a click on it puts it.
 - `pub(crate) fn put_body(state: &mut qymcad_tool::ToolState, slot: &SlotKey, body: BodyRef)` - A body put back into a slot, whole.
+- `pub(crate) fn copies(count: u32, each: f64) -> Outcome` - `count` bodies of `each` mm^3 of the contracts: a body copied and its copies, each a body of its own.
 
 ## `qymcad_part::declared`
 
@@ -1446,7 +1446,7 @@ The contracts of the datum tools on the block of the fixtures (the rectangle 40 
 - `fn over_part(datum: Datum) -> qymcad_tool::DatumOutcome` - THE DATUM MADE AT AN ASSEMBLY over the part of the fixture: the assembly's own, standing where the ordinary use puts it - the plane the offset over the top of the block, the axis along its top front edge, the point at its corner.
 - `fn laid_after(datum: Datum) -> Result<Downstream, PartFault>` - How the node downstream of a datum is laid, and its kind: on the plane, a new sketch clicked at its middle (a click on the plane in space, as no face is there); about the axis, a circular pattern of the block turned about the datum axis (the datum axis tool itself refuses a datum axis as the edge it is laid along); at the point, a box of its first sizes placed at the point.
 - `fn follows(datum: Datum) -> FeatureCode` - The kind of the node downstream of a datum ([`laid_after`]).
-- `fn after_change(datum: Datum) -> Outcome` - What the part makes once the datum changed, the node downstream laid: a sketch on the plane leaves the block as it is; the axis on its edge is reopened with no number to type, so the pattern about it stays the block and its copy, two pieces of 12 000 each.
+- `fn after_change(datum: Datum) -> Outcome` - What the part makes once the datum changed, the node downstream laid: a sketch on the plane leaves the block as it is; the axis on its edge is reopened with no number to type, so the pattern about it stays the block and its copy, each a body of its own of 12 000 (the pattern lays its copies as new bodies unless told otherwise).
 - `pub(super) fn contract(made: &Framed<Hooked>) -> Result<ToolContract, PartFault>` - The contract of a datum tool.
 
 ## `qymcad_part::profile::datum::drawn`
