@@ -38,6 +38,7 @@ The list of the faults of a document with their notices: what the faults window 
   - `fn of_audit(fault: &Fault) -> FaultRow`
 - `struct Asked` - What a remembered list was worked out for.
 - `pub struct FaultCache` - The fault list of the document last asked, by the key of its authored content and the revision of its derived data.
+- `struct Audited` - The rows of the check of one document.
 - `pub fn faults(state: &DocState, derived: &Derived, opened: &[Notice], cache: &mut FaultCache) -> Arc<Vec<FaultRow>>` - Every fault of the document `state` holds and of the rebuild `derived` made of it, with its notice, heaviest first and otherwise in the order: what opening the file left out (`opened`, the notices of the session's opening), the check of the document, the values, the nodes in the order of their ids, the assembly.
 - `pub fn grounded_inside_moving(view: DocView<'_>) -> Vec<Id<ComponentRec>>` - THE COMPONENTS GROUNDED INSIDE A MOVING SUB-ASSEMBLY: a grounded component with a free ancestor (below the root) that a joint moves in its parent - one living in that parent and joining a component inside the ancestor.
 - `struct Movers` - The components a joint joins and the assembly it lives in.

@@ -80,6 +80,17 @@ pub struct FaultCache {
     asked: Option<Asked>,
     /// Its rows.
     rows: Arc<Vec<FaultRow>>,
+    /// The rows of the check of the document last asked, by the key of its authored content: the check walks every
+    /// record (the bytes of a file an import embeds among them), and derived data solved anew on every frame of a
+    /// drag asks the list again for a document whose content is the same.
+    audited: Option<Audited>,
+}
+
+/// The rows of the check of one document.
+#[derive(Clone, Debug)]
+struct Audited {
+    key: DocKey,
+    rows: Vec<FaultRow>,
 }
 
 /// Every fault of the document `state` holds and of the rebuild `derived` made of it, with its notice, heaviest first
@@ -97,7 +108,12 @@ pub fn faults(state: &DocState, derived: &Derived, opened: &[Notice], cache: &mu
     let view = state.view();
     let mut rows: Vec<FaultRow> =
         opened.iter().map(|notice| FaultRow { notice: notice.clone(), source: FaultSource::Opened }).collect();
-    rows.extend(view.doc().audit().iter().map(FaultRow::of_audit));
+    let audit = match cache.audited.take().filter(|kept| kept.key == state.key) {
+        Some(kept) => kept,
+        None => Audited { key: state.key, rows: view.doc().audit().iter().map(FaultRow::of_audit).collect() },
+    };
+    rows.extend(audit.rows.iter().cloned());
+    cache.audited = Some(audit);
     for (key, fault) in state.evaluation.faults() {
         rows.push(FaultRow { notice: Notice::of(fault), source: FaultSource::Value { key: key.clone() } });
     }

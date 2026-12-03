@@ -660,6 +660,7 @@ THE SESSION: the one owner of the open document and the doors that change it.
 - `pub(crate) fn start_with(history: &mut History, request: &OpRequest, cap: UndoCap, settle: &OpsSettle, threads: &ThreadBudget) -> Result<Applied, Refusal>` - Runs `request` through the edit door on a document that is being started, then starts `history` again from the result, so the new document holds the change but has no undo step and opens clean: the one way a new part gets its first part and a document started from a template loses the template's date.
 - `pub(crate) fn step_at_start(history: &mut History, request: &OpRequest, settle: &OpsSettle, threads: &ThreadBudget) -> Result<Applied, Refusal>` - Runs `request` through the edit door on a document being started, with the edit door's own probe ([`Asking::Only`]) on `threads`: its sketch solves run as any edit's, and its trials read a desk that has tried nothing, as nothing of a document being started is built yet.
 - `pub(crate) fn restart(history: &mut History, cap: UndoCap, settle: &OpsSettle)` - Starts `history` again from its head: the steps of a document being started are not the person's to undo.
+- `pub(crate) struct KeptGesture` - A gesture open whose frames change nothing the rows of the document or its faults read, and where it began.
 - `impl Session`
   - `pub fn new(start: SessionStart) -> Result<Session, Refusal>` - A session holding a new part document.
   - `pub(crate) fn env(&self) -> HostEnv<'_>` - What a host of this session is made with.
@@ -684,6 +685,7 @@ THE SESSION: the one owner of the open document and the doors that change it.
   - `pub fn new_event(&mut self)` - Starts a new action of the person on the board: what the previous one said leaves the status line.
   - `pub fn say(&mut self, notice: Notice, source: Source)` - Tells the person something on behalf of a part of the program outside the document (a window, the program).
   - `pub fn faults(&self) -> Arc<Vec<FaultRow>>` - Every fault of the document shown and of its rebuild, with its notice, and what opening its file left out (a formula reading a name no parameter holds among it); remembered while the document's content and the derived data are the same.
+  - `pub(crate) fn kept_gesture(&self) -> Option<KeptGesture<'_>>` - The gesture open whose frames change nothing the rows of the document or its faults read ([`qymcad_ops::RowsDuring::Kept`]: a placement dragged), with the revision and the derived data it began on.
   - `pub fn ask_kernel(&mut self, ask: &BodyAsk) -> AskAnswer` - A question about bodies, asked without waiting: a body only in the bundle the document was opened from is loaded into the session by the next rebuild first, and meanwhile the answer is [`qymcad_rebuild::AskAnswer::NotReady`]; a rebuild holding the kernel answers [`qymcad_rebuild::AskAnswer::Busy`].
   - `pub fn drag_lead(&self, owner: Id<ComponentRec>) -> DragLead` - What a drag of a body of `owner` leads in the active context.
   - `pub fn joint_acts_here(&self, joint: &JointRec) -> bool` - Whether `joint` is shown and driven in the active context.

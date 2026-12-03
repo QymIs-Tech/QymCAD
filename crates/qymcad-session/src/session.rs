@@ -301,6 +301,14 @@ pub(crate) fn restart(history: &mut History, cap: UndoCap, settle: &OpsSettle) {
     *history = History::from_loaded(history.head().doc.as_ref().clone(), next, cap, settle);
 }
 
+/// A gesture open whose frames change nothing the rows of the document or its faults read, and where it began.
+pub(crate) struct KeptGesture<'s> {
+    /// The revision it began on.
+    pub(crate) before: &'s DocState,
+    /// The derived data when it began.
+    pub(crate) began: &'s Arc<Derived>,
+}
+
 impl Session {
     /// A session holding a new part document.
     ///
@@ -703,15 +711,20 @@ impl Session {
         // the memory is behind a lock so a read of the session reads it: a frame at rest takes the kept list
         let mut cache = self.faults.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let host = &self.host;
-        // A GESTURE THAT CHANGES NOTHING A FAULT READS (a placement dragged, `RowsDuring::Kept`) is answered with the
-        // faults of where it began, as the rows of the tree are: read for every frame, the check of the document
-        // walked the bytes of the file an import embeds - a quarter of a frame of a drag of the sample frame.
-        if let Some(open) = host.gesture.as_ref().filter(|open| open.rows == qymcad_ops::RowsDuring::Kept)
-            && let Some(gesture) = host.history.gesture()
-        {
-            return faults(&gesture.before, &open.began, &host.opened, &mut cache);
-        }
-        faults(host.history.shown(), &host.derived, &host.opened, &mut cache)
+        // A PLACEMENT DRAGGED (`RowsDuring::Kept`) changes nothing of the document a fault reads: its faults are read
+        // of the document it began on, whose check is remembered - read of every frame, the check of the document
+        // walked the bytes of the file an import embeds, a quarter of a frame of a drag of the sample frame. The
+        // derived data stay those of the frame: a joint that stops holding is said at once.
+        let state = self.kept_gesture().map_or(host.history.shown(), |kept| kept.before);
+        faults(state, &host.derived, &host.opened, &mut cache)
+    }
+
+    /// The gesture open whose frames change nothing the rows of the document or its faults read
+    /// ([`qymcad_ops::RowsDuring::Kept`]: a placement dragged), with the revision and the derived data it began on.
+    pub(crate) fn kept_gesture(&self) -> Option<KeptGesture<'_>> {
+        let open = self.host.gesture.as_ref().filter(|open| open.rows == qymcad_ops::RowsDuring::Kept)?;
+        let gesture = self.host.history.gesture()?;
+        Some(KeptGesture { before: &gesture.before, began: &open.began })
     }
 
     /// A question about bodies, asked without waiting: a body only in the bundle the document was opened from is

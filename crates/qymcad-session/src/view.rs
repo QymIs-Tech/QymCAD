@@ -62,13 +62,10 @@ impl<'s> SessionView<'s> {
     /// of the card of its component again for every frame.
     #[must_use]
     pub fn rows_key(&self) -> RowsKey {
-        let host = &self.session.host;
-        if let Some(open) = host.gesture.as_ref().filter(|open| open.rows == qymcad_ops::RowsDuring::Kept)
-            && let Some(gesture) = host.history.gesture()
-        {
-            return RowsKey { doc: gesture.before.key, derived: open.began.rev() };
+        if let Some(kept) = self.session.kept_gesture() {
+            return RowsKey { doc: kept.before.key, derived: kept.began.rev() };
         }
-        RowsKey { doc: self.state().key, derived: host.derived.rev() }
+        RowsKey { doc: self.state().key, derived: self.session.host.derived.rev() }
     }
 
     /// The committed head: what a save writes and dirty is measured on.
