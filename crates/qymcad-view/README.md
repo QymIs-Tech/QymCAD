@@ -44,7 +44,7 @@ unprojects, moves the camera or reads the mouse as navigation comes here.
 - `StandardView`, `StandardView::FACES`, `StandardView::HOME_IS`, `StandardView::direction`, `StandardView::key`, `CubeEdge`, `CubeEdge::ALL`, `Octant`, `Octant::ALL` - the named table of standard views, their directions and the catalogue key of their names
 - `orbit_of`, `orbit_towards` - the angles of a standard view, and of an eye on any direction
 - `viewcube_zones`, `ViewCubeZone`, `ZoneKind`, `Caption` - the 26 zones of the view cube, each mapped to its standard view, with the captions of its faces
-- `CubeLayout::of`, `CubeLayout`, `CubeLayout::project`, `CubeLayout::home_button`, `ViewCubeZone::depth`, `ViewCubeZone::faces_eye` - where the cube stands and how it is turned, its home button, the drawing order and which zones face the eye
+- `CubeLayout::of`, `CubeLayout`, `CubeLayout::project`, `CubeLayout::home_button`, `ViewCubeZone::depth`, `ViewCubeZone::middle`, `ViewCubeZone::faces_eye` - where the cube stands and how it is turned, its home button, the drawing order, where a click on a zone lands and which zones face the eye
 - `viewcube_zone_at` - the front zone of the cube under the pointer
 - `nav_table`, `NavTable`, `NavRow`, `NavAction`, `Gesture`, `Press`, `Start`, `Wheel`, `Sideways`, `MiddleClick`, `BareClick`, `Latch` - THE table of mouse layouts: which gesture does what to the view
 - `Button`, `ButtonSet`, `ButtonSet::of`, `ButtonSet::has`, `ButtonSet::is_empty`, `ButtonSet::len`, `ButtonSet::NONE`, `Modifier`, `ModSet`, `ModSet::of`, `ModSet::has`, `ModSet::NONE` - the buttons and modifiers a gesture is matched by, exactly

@@ -500,7 +500,7 @@ fn a_connector_made_on_its_own_is_listed_and_kept_while_a_joint_stands_on_it() {
     driver.take(&joint_tool).expect("the joint is taken");
     let words = driver.row_words(AnyId::Connector(own)).expect("its name");
     driver.click_aim(&Aim::Named(words)).expect("the connector picked as an end");
-    driver.click_aim(&Aim::Face(Point3 { x: 60.0, y: 15.0, z: 5.0 })).expect("the second end");
+    driver.click_aim(&Aim::Face(Point3 { x: 80.0, y: 0.0, z: 5.0 })).expect("the second end");
     driver.enter().expect("Enter");
     driver.settle().expect("the program settles");
     driver.put_down().expect("put down");

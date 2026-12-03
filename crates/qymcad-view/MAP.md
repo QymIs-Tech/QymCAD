@@ -62,6 +62,7 @@ The view cube: 26 zones - 6 faces, 12 edges, 8 corners - of one truncated cube, 
 - `pub fn viewcube_zone_at(cube: &CubeLayout, s: ScreenPoint) -> Option<&'static ViewCubeZone>` - The front zone under `s`, the nearest when two overlap; none over the far side or off the cube.
 - `impl ViewCubeZone`
   - `pub fn depth(&self, cube: &CubeLayout) -> f64` - The mean depth of the zone's corners as the cube is turned: the order zones are drawn in, far first.
+  - `pub fn middle(&self, cube: &CubeLayout) -> ScreenPoint` - The middle of the zone as the cube lays it on the screen: the mean of its corners, where a click on the zone lands.
   - `pub fn faces_eye(&self, cube: &CubeLayout) -> bool` - Whether the zone faces the eye and is drawn and clicked.
 - `impl CubeLayout`
   - `pub fn of(viewport: ScreenRect, basis: Basis, size: ViewcubeSize) -> CubeLayout` - The cube in the top-right corner of `viewport`, turned by `basis`, of the size the settings chose.

@@ -184,7 +184,7 @@ fn a_face_off_the_plane_of_the_profile_is_refused_at_the_click() {
     driver.settle().expect("settled");
     driver.click_aim(&Aim::Face(Point3 { x: 20.0, y: 15.0, z: 10.0 })).expect("the top clicked");
     driver.settle().expect("settled");
-    let _ = driver.click_aim(&Aim::Face(Point3 { x: 40.0, y: 15.0, z: 5.0 }));
+    driver.click_aim(&Aim::Face(Point3 { x: 40.0, y: 15.0, z: 5.0 })).expect("the side clicked");
     driver.settle().expect("settled");
     let held = driver.harness().held(|tool| tool.state.values(&qymcad_tool::SlotKey::of(code!("profiles"))).len());
     let said = refusals(&driver);
@@ -333,7 +333,7 @@ fn contours_of_two_sketches_in_one_plane_are_one_profile_and_one_off_it_is_refus
         driver.click_aim(&aim).expect("a circle clicked");
         driver.settle().expect("settled");
     }
-    let _ = driver.click_aim(&Aim::Face(Point3 { x: 1.0, y: 0.0, z: 1.0 }));
+    driver.click_aim(&Aim::Face(Point3 { x: 1.0, y: 0.0, z: 1.0 })).expect("the front clicked");
     driver.settle().expect("settled");
     let held = driver.harness().held(|tool| tool.state.values(&qymcad_tool::SlotKey::of(code!("profiles"))).len());
     let said = refusals(&driver);

@@ -119,14 +119,10 @@ fn a_click_on_a_face_of_the_view_cube_turns_the_view_to_it_and_home_turns_it_bac
     driver.settle().expect("settled");
     let seen = driver.view().expect("the 3D view");
     let opened = seen.camera;
-    let size = qymcad_settings::ViewcubeSize::default();
-    cube_face_clicked(&mut driver, qymcad_view::StandardView::Top);
-    let seen = driver.view().expect("the 3D view");
-    let turned = seen.camera;
+    driver.look_from(qymcad_view::StandardView::Top).expect("the top of the cube clicked");
+    let turned = driver.view().expect("the 3D view").camera;
     let down = turned.basis().forward.get().z;
-    let home = qymcad_view::CubeLayout::of(seen.clear, turned.basis(), size).home_button();
-    let home = qymcad_ui::pos_of(home.centre());
-    driver.click(home).expect("home clicked");
+    driver.look_from(qymcad_view::StandardView::Home).expect("home clicked");
     let back = driver.view().expect("the 3D view").camera;
     driver.quit();
     assert!(
@@ -135,22 +131,6 @@ fn a_click_on_a_face_of_the_view_cube_turns_the_view_to_it_and_home_turns_it_bac
     );
     let off = back.basis().forward.get() - opened.basis().forward.get();
     assert!(off.length() < STRAIGHT_DOWN, "home turned the view {off:?} off the view it opened at");
-}
-
-/// A FACE OF THE VIEW CUBE CLICKED through a real frame, at the middle of the face as the cube lays it, and the turn
-/// waited for: the view then looks from that side.
-pub(crate) fn cube_face_clicked(driver: &mut Driver, view: qymcad_view::StandardView) {
-    let seen = driver.view().expect("the 3D view");
-    let cube = qymcad_view::CubeLayout::of(seen.clear, seen.camera.basis(), qymcad_settings::ViewcubeSize::default());
-    let face = qymcad_view::viewcube_zones().iter().find(|zone| zone.view == view).expect("the face of the cube");
-    // the middle of the face as the cube lays it: the mean of its corners on the screen
-    let corners: Vec<qymcad_view::ScreenPoint> = face.polygon.iter().map(|p| cube.project(*p).screen).collect();
-    let middle = qymcad_view::ScreenPoint {
-        x: corners.iter().map(|c| c.x).sum::<f64>() / f64::from(qymcad_value::count32(corners.len())),
-        y: corners.iter().map(|c| c.y).sum::<f64>() / f64::from(qymcad_value::count32(corners.len())),
-    };
-    // a click settles, and settling waits for the turn to arrive
-    driver.click(qymcad_ui::pos_of(middle)).expect("the face of the cube clicked");
 }
 
 /// The words of the readout of the place at the right end of the line of messages: the one beginning with "X ".
@@ -192,9 +172,11 @@ fn the_line_of_messages_reads_the_place_under_the_pointer_in_3d_and_the_scale_of
     let zoomed_out = place_readout(&driver);
     driver.quit();
     let cell = |words: Option<&str>| {
-        words.and_then(|words| words.rsplit(' ').next()).and_then(|size| size.parse::<f64>().ok())
+        words.and_then(|words| words.split_whitespace().last()).and_then(|size| size.parse::<f64>().ok())
     };
-    let space_ok = in_space.as_deref().is_some_and(|words| words.contains(" Z 10"));
+    // the words of the readout, the padding of its columns let go
+    let spoken = |words: &str| words.split_whitespace().collect::<Vec<_>>().join(" ");
+    let space_ok = in_space.as_deref().is_some_and(|words| spoken(words).contains(" Z 10"));
     let sheet_ok = on_sheet.as_deref().is_some_and(|words| words.contains(&cell_word));
     let grows = cell(on_sheet.as_deref()).is_some_and(|near| cell(zoomed_out.as_deref()).is_some_and(|far| far > near));
     assert!(

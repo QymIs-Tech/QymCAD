@@ -5,7 +5,7 @@
 //! screens.
 
 use qymcad_doc::{AnyId, ComponentKind, ComponentRec, Grounding, Id, ItemRef};
-use qymcad_harness::{Button, DragPath, Driver, Fixture, SCREEN, ToolUse};
+use qymcad_harness::{Button, DragPath, Driver, End, Fixture, SCREEN, ToolUse};
 use qymcad_math::Point3;
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_tool::{Aim, ChoiceKey, Code, Lit, ModeIs, ModeKey, SwitchIs, SwitchKey, code};
@@ -328,6 +328,9 @@ struct JointCase {
     on: &'static [Code],
     /// Whether the parts stand where they stood after it.
     stays: Stays,
+    /// The side the view looks from as the second face is clicked, the first clicked from the home view: a face
+    /// turned away from it is clicked from a side that shows it, as a person turns the view to it between the clicks.
+    second_from: qymcad_view::StandardView,
 }
 
 /// Whether a joint leaves the parts where they stood.
@@ -357,6 +360,7 @@ fn a_joint_is_made_by_hand_in_every_way_its_bar_offers() {
             second: SECOND_LEFT,
             on: &[],
             stays: Stays::Maybe,
+            second_from: qymcad_view::StandardView::Corner(qymcad_view::Octant::FrontLeftTop),
         },
         JointCase {
             name: "a rigid joint held as it stands",
@@ -365,6 +369,7 @@ fn a_joint_is_made_by_hand_in_every_way_its_bar_offers() {
             second: SECOND_TOP,
             on: AS_BUILT,
             stays: Stays::Yes,
+            second_from: qymcad_view::StandardView::Home,
         },
         JointCase {
             name: "a revolute joint by the origins of the parts",
@@ -373,6 +378,7 @@ fn a_joint_is_made_by_hand_in_every_way_its_bar_offers() {
             second: SECOND_TOP,
             on: BY_ORIGIN,
             stays: Stays::Maybe,
+            second_from: qymcad_view::StandardView::Home,
         },
     ];
     let mut faults: Vec<String> = Vec::new();
@@ -391,9 +397,15 @@ fn a_joint_is_made_by_hand_in_every_way_its_bar_offers() {
         let using = ToolUse {
             modes: vec![ModeIs { group: ModeKey::of(code!("kind")), choice: ChoiceKey::of(case.kind.clone()) }],
             switches: case.on.iter().map(|on| SwitchIs { key: SwitchKey::of(on.clone()), is: Lit::On }).collect(),
-            ..ToolUse::of(tool, vec![Aim::Face(case.first), Aim::Face(case.second)], Vec::new())
+            end: End::InHand,
+            ..ToolUse::of(tool, vec![Aim::Face(case.first)], Vec::new())
         };
-        if let Err(error) = driver.use_tool(&using) {
+        let second = driver
+            .use_tool(&using)
+            .and_then(|()| driver.look_from(case.second_from))
+            .and_then(|()| driver.click_aim(&Aim::Face(case.second)))
+            .and_then(|()| driver.enter());
+        if let Err(error) = second {
             faults.push(format!("{}: {error}", case.name));
             driver.quit();
             continue;

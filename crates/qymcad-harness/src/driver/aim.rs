@@ -5,6 +5,7 @@
 use egui::Pos2;
 use qymcad_math::{Point2, Point3};
 use qymcad_phrase::key;
+use qymcad_pick::space::{FacesSeen, SpaceScene};
 use qymcad_tool::Aim;
 
 use super::Driver;
@@ -20,12 +21,14 @@ impl Driver {
     /// [`DriverError::NoPress`] for a button the tool in hand does not have.
     pub fn aim(&mut self, aim: &Aim) -> Result<Pos2, DriverError> {
         match aim {
-            Aim::Face(at)
-            | Aim::Edge(at)
-            | Aim::Vertex(at)
-            | Aim::Space(at)
-            | Aim::DatumAxis(at)
-            | Aim::DatumPoint(at) => self.in_space(*at, aim),
+            // a face, an edge or a corner is clicked where the view shows it, as a person clicks what they see
+            Aim::Face(at) | Aim::Edge(at) | Aim::Vertex(at) => {
+                let on = self.in_space(*at, aim)?;
+                self.seen_at(*at, aim)?;
+                Ok(on)
+            }
+            // a point of space, a datum drawn over the bodies: no face hides them
+            Aim::Space(at) | Aim::DatumAxis(at) | Aim::DatumPoint(at) => self.in_space(*at, aim),
             Aim::Sheet(at) => self.on_sheet(*at, aim),
             Aim::OnCurve(near) => {
                 let on = self.on_curve(*near)?;
@@ -73,6 +76,24 @@ impl Driver {
             }
         }
         best.ok_or_else(not_in_view)
+    }
+
+    /// Whether the point `at` of the model is the one the view shows where it projects: the face the one picker takes
+    /// at that point of the screen stands no nearer the eye than it, within [`hidden_depth`]. The face is the nearest
+    /// seen from its front: with the bodies drawn see-through a click takes the face behind, which this check calls
+    /// hidden.
+    fn seen_at(&mut self, at: Point3, aim: &Aim) -> Result<(), DriverError> {
+        let view = self.view()?;
+        let camera = view.camera;
+        let faces = FacesSeen::Front;
+        let space = SpaceScene { scene: &view.scene, camera: &camera, layouts: &[], sketch: None, faces };
+        let target = camera.project(at);
+        // nothing under the point - an edge on the outline, a place a click is meant to miss - hides nothing
+        let Some(seen) = qymcad_viewport::face_at(&space, target.screen) else { return Ok(()) };
+        if camera.project(seen).depth.mm < target.depth.mm - hidden_depth(&view.scene, seen) {
+            return Err(DriverError::Hidden { aim: aim.clone(), seen });
+        }
+        Ok(())
     }
 
     /// Where the point `at` of the model stands in the window; a person who cannot see what to click frames the whole
@@ -135,6 +156,73 @@ impl Driver {
         }
         let at = self.aim(aim)?;
         self.click(at)
+    }
+
+    /// THE VIEW TURNED TO LOOK FROM A SIDE, as a person turns it: the place of the view cube of that side clicked at
+    /// its middle as the cube lays it, home by the button beside the cube, the turn waited for. A place the cube hides
+    /// (the back seen from the front) is reached as a person reaches it: through the place shown nearest it, turned to
+    /// first.
+    ///
+    /// # Errors
+    /// [`DriverError::NotRunning`] with no 3D view; [`DriverError::NoCubeFace`] for a side the cube has no place of, or
+    /// one not reached in [`CUBE_TURNS`] clicks; [`DriverError::StillBusy`] when a turn does not come to rest.
+    pub fn look_from(&mut self, side: qymcad_view::StandardView) -> Result<(), DriverError> {
+        let cube_size = self.harness().settings().map(|settings| settings.viewport.viewcube).unwrap_or_default();
+        let zones = qymcad_view::viewcube_zones();
+        let Some(wanted) = zones.iter().find(|zone| zone.view == side) else {
+            if side == qymcad_view::StandardView::Home {
+                // home is the button beside the cube, not a place of it
+                let seen = self.view()?;
+                let cube = qymcad_view::CubeLayout::of(seen.clear, seen.camera.basis(), cube_size);
+                return self.click(qymcad_ui::pos_of(cube.home_button().centre()));
+            }
+            return Err(DriverError::NoCubeFace { side });
+        };
+        for _ in 0..CUBE_TURNS {
+            let seen = self.view()?;
+            let cube = qymcad_view::CubeLayout::of(seen.clear, seen.camera.basis(), cube_size);
+            // a place clicked where the cube shows it: its own middle lands on it, not on the home button under the
+            // cube, which the corner below the home view reaches
+            let home = cube.home_button();
+            let shown = |zone: &qymcad_view::ViewCubeZone| {
+                let middle = zone.middle(&cube);
+                !home.contains(middle)
+                    && qymcad_view::viewcube_zone_at(&cube, middle).is_some_and(|under| under.view == zone.view)
+            };
+            if shown(wanted) {
+                // a click settles, and settling waits for the turn to arrive
+                return self.click(qymcad_ui::pos_of(wanted.middle(&cube)));
+            }
+            let toward = wanted.dir.get();
+            let mut best: Option<&qymcad_view::ViewCubeZone> = None;
+            // a zone the view already looks straight at turns nothing: it is not clicked again
+            let ahead = seen.camera.basis().forward.get();
+            for zone in zones.iter().filter(|zone| shown(zone) && zone.dir.get().dot(ahead) > -STRAIGHT_ON) {
+                if best.is_none_or(|was| zone.dir.get().dot(toward) > was.dir.get().dot(toward)) {
+                    best = Some(zone);
+                }
+            }
+            let Some(through) = best else { break };
+            self.click(qymcad_ui::pos_of(through.middle(&cube)))?;
+        }
+        Err(DriverError::NoCubeFace { side })
+    }
+
+    /// A STEP DONE WITH THE VIEW TURNED TO `side`, as a person turns the view to what the home view hides, and turned
+    /// home after it.
+    ///
+    /// # Errors
+    /// The step's own error first; else what [`Driver::look_from`] answers turning the view there or home.
+    pub fn looking_from<T>(
+        &mut self,
+        side: qymcad_view::StandardView,
+        step: impl FnOnce(&mut Driver) -> Result<T, DriverError>,
+    ) -> Result<T, DriverError> {
+        self.look_from(side)?;
+        let done = step(self);
+        let home = self.look_from(qymcad_view::StandardView::Home);
+        let answer = done?;
+        home.map(|()| answer)
     }
 
     /// Where a point of the model stands in the window, by the camera of the view shown; `None` outside the view.
@@ -218,3 +306,42 @@ fn clicked_in_view(clear: qymcad_view::ScreenRect, screen: qymcad_view::ScreenPo
 
 /// The most turns of the wheel a point of the sheet out of view is looked for with.
 const SHEET_ZOOMS: u32 = 12;
+
+/// How much nearer the eye than the point clicked the face the view shows there may stand before the point is hidden,
+/// mm: the faces are picked on their triangles, which stand off a hollow face toward the eye by the deflection of the
+/// drawing, that over the cosine of a glancing look. The coarsest deflection of the largest body shown
+/// ([`qymcad_kernel_port::GeomQuality::deflection`]) times [`GLANCING`], so no density of the drawing hides a point
+/// that is seen; a face hidden behind a wall stands the wall's thickness nearer, far past it.
+fn hidden_depth(scene: &qymcad_scene::Scene, seen: Point3) -> f64 {
+    // the smallest body whose box holds the point seen: the one the face belongs to, a thin wall of a small part not
+    // judged by the deflection of the largest body of an assembly
+    let holds = |span: &qymcad_math::Span3| {
+        let inside = |low: f64, at: f64, high: f64| low - BOX_SLACK_MM <= at && at <= high + BOX_SLACK_MM;
+        inside(span.min.x, seen.x, span.max.x)
+            && inside(span.min.y, seen.y, span.max.y)
+            && inside(span.min.z, seen.z, span.max.z)
+    };
+    let diagonal = scene
+        .items()
+        .iter()
+        .filter_map(qymcad_scene::SceneItem::bounds)
+        .filter(holds)
+        .map(|span| span.max.distance(span.min))
+        .fold(f64::INFINITY, f64::min);
+    let diagonal = if diagonal.is_finite() { diagonal } else { 0.0 };
+    qymcad_kernel_port::GeomQuality::Draft.deflection(qymcad_math::Length::mm(diagonal)).mm * GLANCING
+}
+
+/// How far outside its box a point of a body may stand and still be its, mm: the box is of the triangles drawn.
+const BOX_SLACK_MM: f64 = 0.01;
+
+/// How many times the deflection a face looked at glancingly stands off along the ray: 1 / cos 75 deg, about 3.9.
+const GLANCING: f64 = 4.0;
+
+/// The most clicks on the view cube a side it hides is reached in: the back seen from the front is reached through
+/// the edge between them and the top, two clicks.
+const CUBE_TURNS: u32 = 4;
+
+/// How near the direction of a zone of the cube may stand to the way back to the eye before the view is taken to look
+/// straight at it already: the cosine of half a degree.
+const STRAIGHT_ON: f64 = 0.999_96;

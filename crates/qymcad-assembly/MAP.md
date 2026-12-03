@@ -737,7 +737,7 @@ The width mate: a part midway between two walls. The walls are two faces facing 
 
 - `pub(crate) const TOOL: &str` - The width mate.
 - `const FIRST_WALL: Point3` - The inner face of the first upright of the fixture (two uprights 10 mm thick and 40 mm high standing 40 mm apart along X, a tab 20 x 30 x 10 between them).
-- `const SECOND_WALL: Point3` - The inner face of the second upright, facing the first.
+- `const SECOND_WALL: Point3` - The outer face of the second upright, facing away from the first: its inner face faces away from the eye of the home view and is hidden by the upright itself, so a person clicks the face the view shows.
 - `const TAB_TOP: Point3` - The top of the tab.
 - `struct Width` - The width tool.
 - `impl Width`

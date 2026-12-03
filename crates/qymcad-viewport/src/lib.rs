@@ -11,6 +11,7 @@
 //!   through the one picker ([`qymcad_pick::space::pick_space`], [`qymcad_pick::pick_sheet`]) with the tool's wish; a
 //!   click on nothing gives [`Hit::Place`] when the wish takes a place of that kind; on a sheet that snaps
 //!   ([`SheetSnap`]) a drawing tool takes the place the cursor snapped to ([`qymcad_pick::snap_sheet`]).
+//! - [`face_at`]: the point of the face the view shows under a point of the screen, none off the faces.
 //! - [`point_under`]: the point of the model a turn turns about, a pan grabs, a zoom holds and a middle click looks at.
 //! - [`FrameCanvas`], [`PictureCanvas`]: the frame drawn through the renderer contract ([`qymcad_raster::Renderer`],
 //!   the processor's raster or the graphics card) and shown as a texture of the toolkit; what of the overlays the
@@ -57,5 +58,5 @@ pub use other::{OtherAsked, OtherStep};
 pub use sheet_grid::drawn_step;
 pub use sheet_pick::{BodyEdges, sheet_sketch};
 pub use tool::{held_picks, held_picks_overlays, items_of, tool_overlays};
-pub use under::{Picker, SheetSnap, point_under};
+pub use under::{Picker, SheetSnap, face_at, point_under};
 pub use view::{Grips, MovingPicture, ViewLook, ViewportView};

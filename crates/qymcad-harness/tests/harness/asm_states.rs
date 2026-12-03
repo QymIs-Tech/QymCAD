@@ -381,7 +381,10 @@ fn a_part_let_go_of_its_drive_stays_where_it_stood() {
         }
         joint(&mut driver, case.kind.clone(), [FIRST_TOP, SECOND_TOP], &[]);
         if case.chain == Chain::ThirdCarried {
-            joint(&mut driver, code!("revolute"), [SECOND_FRONT, THIRD_FRONT], &[code!("as-built")]);
+            // the second block stands where the first joint put it: its front is clicked where it stands now
+            let second = *crate::assembly::parts(&driver).get(1).expect("the second block");
+            let front = crate::asm_rules::solved(&driver, second).expect("the second block placed").point(SECOND_FRONT);
+            joint(&mut driver, code!("revolute"), [front, THIRD_FRONT], &[code!("as-built")]);
         }
         let parts = crate::assembly::parts(&driver);
         let places = |driver: &Driver| -> Vec<Option<qymcad_math::Point3>> {

@@ -276,7 +276,7 @@ fn a_seam_from_the_menu_in_a_second_set_keeps_the_first_sets_radius() {
     let own = SwitchIs { key: SwitchKey::of(code!("radius-per-edge")), is: Lit::On };
     driver.set_switch(&own).expect("Radius per edge ticked");
     driver.new_set().expect("a new set");
-    seam_from_the_menu(&mut driver, BACK);
+    seam_from_the_menu(&mut driver, BACK_SEEN);
     let held = driver.held_count("edges");
     let radius = FieldKey::of(code!("edge-radius"));
     driver.type_item(&ItemField { field: radius.clone(), item: 0 }, "3").expect("the front's radius");
@@ -296,15 +296,31 @@ const BACK: Point3 = Point3 { x: 20.0, y: 30.0, z: 5.0 };
 /// The middle of the right face of the block.
 const RIGHT: Point3 = Point3 { x: 40.0, y: 15.0, z: 5.0 };
 
-/// The seam of the top and the face through `other` taken from the menu of the view over the top into the set picked
-/// into.
-fn seam_from_the_menu(driver: &mut Driver, other: Point3) {
+/// A face of the block and the side the view shows it from: the back is turned to, the right seen from home.
+#[derive(Clone, Copy)]
+struct SeenFace {
+    at: Point3,
+    from: qymcad_view::StandardView,
+}
+
+/// The back face of the block, seen from the corner behind it on the right.
+const BACK_SEEN: SeenFace =
+    SeenFace { at: BACK, from: qymcad_view::StandardView::Corner(qymcad_view::Octant::BackRightTop) };
+
+/// The right face of the block, seen from home.
+const RIGHT_SEEN: SeenFace = SeenFace { at: RIGHT, from: qymcad_view::StandardView::Home };
+
+/// The seam of the top and the face `other` taken from the menu of the view over the top into the set picked into, the
+/// view turned to the other face first where home does not show it, as a person turns it.
+fn seam_from_the_menu(driver: &mut Driver, other: SeenFace) {
     let top = driver.aim(&Aim::Face(TOP)).expect("the top on the screen");
     driver.click_with(top, qymcad_harness::Button::Secondary).expect("the menu of the view");
     driver.settle().expect("settled");
     let words = driver.say(qymcad_tool::Expansion::Between.words());
     driver.press_words(&words).expect("the edges between two faces");
-    driver.click_aim(&Aim::Face(other)).expect("the other face clicked");
+    driver
+        .looking_from(other.from, |driver| driver.click_aim(&Aim::Face(other.at)))
+        .expect("the other face clicked, the view turned to it");
     driver.settle().expect("settled");
 }
 
@@ -325,9 +341,9 @@ fn a_second_set_filled_from_the_menu_again_keeps_its_own_radius() {
     let radius = FieldKey::of(code!("edge-radius"));
     driver.type_item(&ItemField { field: radius.clone(), item: 0 }, "3").expect("the front's radius");
     driver.new_set().expect("a new set");
-    seam_from_the_menu(&mut driver, BACK);
+    seam_from_the_menu(&mut driver, BACK_SEEN);
     driver.type_item(&ItemField { field: radius.clone(), item: 1 }, "2").expect("the back's radius");
-    seam_from_the_menu(&mut driver, RIGHT);
+    seam_from_the_menu(&mut driver, RIGHT_SEEN);
     let held = driver.held_count("edges");
     driver.enter().expect("Enter");
     driver.settle().expect("settled");
@@ -356,7 +372,7 @@ fn a_set_filled_from_the_menu_is_recorded_by_its_description_and_reopens_with_it
     let radius = FieldKey::of(code!("edge-radius"));
     driver.type_item(&ItemField { field: radius.clone(), item: 0 }, "3").expect("the front's radius");
     driver.new_set().expect("a new set");
-    seam_from_the_menu(&mut driver, RIGHT);
+    seam_from_the_menu(&mut driver, RIGHT_SEEN);
     driver.type_item(&ItemField { field: radius, item: 1 }, "2").expect("the seam's radius");
     driver.enter().expect("Enter");
     driver.settle().expect("settled");

@@ -47,7 +47,7 @@ fn the_group_and_the_width_count_their_picks_on_the_bar() {
             fixture: Fixture::TwoWallsAndATab,
             clicks: vec![
                 Point3 { x: 10.0, y: 15.0, z: 20.0 },
-                Point3 { x: 50.0, y: 15.0, z: 20.0 },
+                Point3 { x: 60.0, y: 15.0, z: 20.0 },
                 Point3 { x: 30.0, y: 15.0, z: 10.0 },
             ],
             head: key!("j-width-made"),

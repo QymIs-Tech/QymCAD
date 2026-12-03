@@ -200,8 +200,10 @@ fn snapped(scene: &SheetScene<'_>, snap: &SheetSnap<'_>, at: PointerAt, wants: &
     }
 }
 
-/// The face of a body under `at`, by the one picker, through the face alone: no layout, no edge, no point.
-fn face_at(scene: &SpaceScene<'_>, at: ScreenPoint) -> Option<Point3> {
+/// THE POINT OF THE FACE OF A BODY THE VIEW SHOWS under `at`, by the one picker, through the face alone: no layout, no
+/// edge, no point; `None` where no face is under it.
+#[must_use]
+pub fn face_at(scene: &SpaceScene<'_>, at: ScreenPoint) -> Option<Point3> {
     let faces = Wants { kinds: vec![WantKind::Face], scope: PickScope::AnyVisible };
     let bare = SpaceScene { scene: scene.scene, camera: scene.camera, layouts: &[], sketch: None, faces: scene.faces };
     let reach = ReachTable { precision: PickPrecision::Normal };

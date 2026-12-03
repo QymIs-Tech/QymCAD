@@ -1044,6 +1044,7 @@ THE LINE OF MESSAGES at the bottom of the window: what the board says now in its
 - `fn pointer_readout(ctx: &egui::Context, view: &View, place: &Placed<'_>) -> String` - THE PLACE UNDER THE POINTER as the line shows it at its right end, through the one display of a length (millimetres, the person's decimals), each axis by its word: on the sheet of an open sketch its X and Y, and the size of a cell of the grid drawn - the scale a person reads a drawing by; in the 3D view the X, Y and Z of the point the view holds under the pointer ([`qymcad_viewport::point_under`], laid by the view each frame); dashes for a coordinate with no point under the pointer.
 - `struct Placed` - What the readout of the place reads by: the words of the person's language and the step of the snap grid, mm.
 - `const NONE: &str` - A coordinate with no point under the pointer.
+- `const VALUE_CHARS: usize` - The characters a value of the readout is padded to: "-99999.99", a point a hundred metres off at two decimals.
 
 ## `qymcad::panels::tree::drag`
 

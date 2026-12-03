@@ -60,7 +60,11 @@ fn a_click_on_a_face_in_front_of_an_edge_takes_the_face() {
     // the bottom back edge, y 30 and z 0, stands behind the block from the view of a new document, which looks at it
     // from the front, above and to the right
     let behind = Point3 { x: 20.0, y: 30.0, z: 0.0 };
-    click_through(&mut driver, behind);
+    // clicked where it lands on the screen, as a person clicks the face there: the edge is no aim the view shows
+    driver.escape().expect("the selection let go");
+    let at = driver.on_screen(behind).expect("the edge behind lands in the view");
+    driver.click(at).expect("the click");
+    driver.settle().expect("the program comes to rest");
     let picked = taken(&driver);
     driver.quit();
     assert!(!picked.is_empty(), "GUARD: the click through the bottom back edge took nothing in front of it");
@@ -475,4 +479,85 @@ fn a_neighbour_seen_in_context_takes_no_gizmo_and_the_own_body_does() {
     let on_own = driver.tool_in_hand();
     driver.quit();
     assert!(on_ghost.is_none() && on_own.is_some(), "on the ghost {on_ghost:?}, on the own body {on_own:?}");
+}
+
+/// A side of the block of the fixture: the middle of its face, and whether the home view (front-right-top) shows it.
+struct SideOfBlock {
+    side: qymcad_view::StandardView,
+    middle: Point3,
+    from_home: FromHome,
+}
+
+/// Whether the home view shows a side of the block.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FromHome {
+    /// The corner of the home view looks at it.
+    Shown,
+    /// It faces away from the eye.
+    Hidden,
+}
+
+/// A CLICK ON A FACE THE VIEW HIDES IS REFUSED, NOT LANDED ON WHAT HIDES IT: on the block of 40 x 30 x 10 from the
+/// home view, each of its six faces clicked at its middle - the three the corner shows are clicked, the three behind
+/// them are refused as hidden; with the view turned to look from that side by the cube, every face is clicked.
+/// Reported behaviour: a click of a check on the back of the housing landed on the front face before it, and the check
+/// went on as if the back were taken.
+#[test]
+fn a_click_on_a_face_the_view_hides_is_refused_and_lands_once_the_view_is_turned_to_it() {
+    use qymcad_harness::DriverError;
+    use qymcad_view::StandardView;
+    let sides = [
+        SideOfBlock {
+            side: StandardView::Front,
+            middle: Point3 { x: 20.0, y: 0.0, z: 5.0 },
+            from_home: FromHome::Shown,
+        },
+        SideOfBlock {
+            side: StandardView::Right,
+            middle: Point3 { x: 40.0, y: 15.0, z: 5.0 },
+            from_home: FromHome::Shown,
+        },
+        SideOfBlock {
+            side: StandardView::Top,
+            middle: Point3 { x: 20.0, y: 15.0, z: 10.0 },
+            from_home: FromHome::Shown,
+        },
+        SideOfBlock {
+            side: StandardView::Back,
+            middle: Point3 { x: 20.0, y: 30.0, z: 5.0 },
+            from_home: FromHome::Hidden,
+        },
+        SideOfBlock {
+            side: StandardView::Left,
+            middle: Point3 { x: 0.0, y: 15.0, z: 5.0 },
+            from_home: FromHome::Hidden,
+        },
+        SideOfBlock {
+            side: StandardView::Bottom,
+            middle: Point3 { x: 20.0, y: 15.0, z: 0.0 },
+            from_home: FromHome::Hidden,
+        },
+    ];
+    let mut driver = crate::start("hidden-face-refused");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let mut faults = Vec::new();
+    for one in &sides {
+        driver.look_from(StandardView::Home).expect("the home view");
+        driver.escape().expect("the selection let go");
+        let from_home = driver.click_aim(&Aim::Face(one.middle));
+        let right = match (&from_home, one.from_home) {
+            (Ok(()), FromHome::Shown) | (Err(DriverError::Hidden { .. }), FromHome::Hidden) => true,
+            (Ok(()) | Err(_), FromHome::Shown | FromHome::Hidden) => false,
+        };
+        if !right {
+            faults.push(format!("{:?} from home: {from_home:?}", one.side));
+        }
+        driver.look_from(one.side).expect("the view turned");
+        driver.escape().expect("the selection let go");
+        if let Err(refused) = driver.click_aim(&Aim::Face(one.middle)) {
+            faults.push(format!("{:?} looked at: {refused:?}", one.side));
+        }
+    }
+    driver.quit();
+    assert!(faults.is_empty(), "{faults:#?}");
 }

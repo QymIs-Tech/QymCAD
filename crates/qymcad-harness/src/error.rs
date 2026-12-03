@@ -92,6 +92,19 @@ pub enum DriverError {
         /// The click.
         aim: Aim,
     },
+    /// A click of a contract on a face, an edge or a corner lands where a face of the model stands before it: the
+    /// view does not show the place, and a person could not click it from where the camera stands.
+    Hidden {
+        /// The click.
+        aim: Aim,
+        /// The point of the face the view shows there, nearer the eye.
+        seen: qymcad_math::Point3,
+    },
+    /// The view cube has no face, edge or corner turning the view to this side.
+    NoCubeFace {
+        /// The side asked.
+        side: qymcad_view::StandardView,
+    },
     /// A point of the sheet was aimed at with no sketch open.
     NoOpenSketch,
     /// No tree row shows the record of this kind the check looked for.
@@ -169,6 +182,10 @@ impl fmt::Display for DriverError {
             DriverError::NoField { field } => write!(f, "the tool in hand shows no field {field:?}"),
             DriverError::NoPress { press } => write!(f, "the tool in hand has no button {press:?}"),
             DriverError::NotInView { aim } => write!(f, "the click {aim:?} lands outside the view"),
+            DriverError::Hidden { aim, seen } => {
+                write!(f, "the click {aim:?} lands behind the face the view shows at {seen:?}")
+            }
+            DriverError::NoCubeFace { side } => write!(f, "the view cube has no place turning the view to {side:?}"),
             DriverError::NoOpenSketch => write!(f, "a point of the sheet was aimed at with no sketch open"),
             DriverError::NoSuchNode { kind } => write!(f, "no row of the tree shows a node {kind:?}"),
             DriverError::NothingAsked => write!(f, "the program has no chooser waiting"),

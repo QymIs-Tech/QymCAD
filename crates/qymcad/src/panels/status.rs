@@ -89,8 +89,11 @@ impl Panel<Ask> for StatusLine {
 /// centimetre.
 fn pointer_readout(ctx: &egui::Context, view: &View, place: &Placed<'_>) -> String {
     let digits = |mm: f64| place.words.digits(qymcad_value::Quantity::Length, mm);
+    // every value in a column of its own width, the readout drawn monospace: the line keeps its length as the pointer
+    // goes over the view and off it, and the badges laid left of it stand still under the pointer
     let axis = |axis: qymcad_doc::Axis3, value: Option<String>| {
-        format!("{} {}", place.words.say(&Phrase::new(axis.word())), value.unwrap_or_else(|| NONE.to_owned()))
+        let value = value.unwrap_or_else(|| NONE.to_owned());
+        format!("{} {value:>VALUE_CHARS$}", place.words.say(&Phrase::new(axis.word())))
     };
     let at = ctx.pointer_hover_pos().map(qymcad_ui::screen_of);
     match view {
@@ -99,7 +102,8 @@ fn pointer_readout(ctx: &egui::Context, view: &View, place: &Placed<'_>) -> Stri
             let x = axis(qymcad_doc::Axis3::X, on.map(|on| digits(on.x)));
             let y = axis(qymcad_doc::Axis3::Y, on.map(|on| digits(on.y)));
             let cell = qymcad_viewport::drawn_step(sheet, place.grid_mm);
-            let cell = place.words.say(&Phrase::new(key!("status-cell")).with("size", Arg::Text(digits(cell))));
+            let size = format!("{:<VALUE_CHARS$}", digits(cell));
+            let cell = place.words.say(&Phrase::new(key!("status-cell")).with("size", Arg::Text(size)));
             format!("{x}  {y}  {cell}")
         }
         View::Space(_) => {
@@ -120,3 +124,8 @@ struct Placed<'a> {
 
 /// A coordinate with no point under the pointer.
 const NONE: &str = "\u{2014}";
+
+/// The characters a value of the readout is padded to: "-99999.99", a point a hundred metres off at two decimals.
+/// Reported behaviour: the readout shrank to dashes as the pointer left the view for the line, the badges of the
+/// faults laid left of it moved right, and a click aimed at a badge landed beside it.
+const VALUE_CHARS: usize = 9;

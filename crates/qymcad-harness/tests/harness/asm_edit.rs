@@ -132,7 +132,7 @@ fn made_cases() -> Vec<MadeCase> {
             fixture: Fixture::TwoWallsAndATab,
             picks: vec![
                 face(Point3 { x: 10.0, y: 15.0, z: 20.0 }),
-                face(Point3 { x: 50.0, y: 15.0, z: 20.0 }),
+                face(Point3 { x: 60.0, y: 15.0, z: 20.0 }),
                 face(Point3 { x: 30.0, y: 15.0, z: 10.0 }),
             ],
             said: Phrase::new(key!("j-width-made-ok")),
@@ -366,7 +366,7 @@ fn the_width_refuses_fewer_than_three_picks_and_a_fourth_face_starts_it_again() 
     let words = driver.say(key!("j-width-need-three"));
     let refused = driver.harness().told().into_iter().any(|t| t.tone == Tone::Refusal && t.words == words);
     let kept = driver.tool_in_hand().as_ref() == Some(&tool);
-    click(&mut driver, Point3 { x: 50.0, y: 15.0, z: 20.0 });
+    click(&mut driver, Point3 { x: 60.0, y: 15.0, z: 20.0 });
     click(&mut driver, Point3 { x: 30.0, y: 15.0, z: 10.0 });
     let three = (driver.held_count("walls"), driver.held_count("tab"));
     click(&mut driver, Point3 { x: 30.0, y: 0.0, z: 5.0 });

@@ -120,6 +120,18 @@ impl ViewCubeZone {
         self.polygon.iter().map(|p| cube.project(*p).depth.mm).sum::<f64>() / count
     }
 
+    /// The middle of the zone as the cube lays it on the screen: the mean of its corners, where a click on the zone
+    /// lands.
+    #[must_use]
+    pub fn middle(&self, cube: &CubeLayout) -> ScreenPoint {
+        let count = qymcad_value::real(self.polygon.len().max(1));
+        let corners: Vec<ScreenPoint> = self.polygon.iter().map(|p| cube.project(*p).screen).collect();
+        ScreenPoint {
+            x: corners.iter().map(|c| c.x).sum::<f64>() / count,
+            y: corners.iter().map(|c| c.y).sum::<f64>() / count,
+        }
+    }
+
     /// Whether the zone faces the eye and is drawn and clicked.
     #[must_use]
     pub fn faces_eye(&self, cube: &CubeLayout) -> bool {

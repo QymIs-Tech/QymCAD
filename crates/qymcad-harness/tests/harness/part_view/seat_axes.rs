@@ -74,7 +74,7 @@ fn a_sketch_on_any_face_of_a_block_stands_upright_with_x_to_the_right_as_the_fac
         Fixture::Block.build(&mut driver).expect("the block");
         driver.put_down().expect("nothing in hand");
         for view in face.from {
-            crate::view_cube::cube_face_clicked(&mut driver, *view);
+            driver.look_from(*view).expect("the face of the cube clicked");
         }
         let axes = axes_of_new_sketch(&mut driver, face.at);
         driver.quit();

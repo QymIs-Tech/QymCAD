@@ -23,6 +23,7 @@ use qymcad_doc::{AnyId, FeatureCode};
 use qymcad_math::{Point2, Point3, Span3};
 use qymcad_scene::Standing;
 use qymcad_tool::{Aim, code};
+use qymcad_view::StandardView;
 
 use crate::check::{StepFault, StepKind, Watch};
 use crate::driver::Driver;
@@ -165,29 +166,32 @@ fn housing(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>
     let back = driver.undo().map(|()| StepKind::Undo);
     watch.step(driver, "the move of the housing undone", back);
     let corner = |x: f64, y: f64, z: f64| Aim::Edge(Point3 { x, y, z });
-    let mitred = part_tool_switched(
-        driver,
-        code!("chamfer"),
-        Switched {
-            // the bottom left edge flipped: its first leg on the left side, the others' on the bottom
-            picks: vec![
-                corner(HOUSING_WIDTH / 2.0, HOUSING_DEPTH, 0.0),
-                corner(0.0, HOUSING_DEPTH / 2.0, 0.0),
-                corner(0.0, HOUSING_DEPTH, HOUSING_HEIGHT / 2.0),
-                // the arrow of its first leg clicked: the edge flipped
-                Aim::Handle {
-                    handle: qymcad_tool::HandleKey::of(code!("first-leg")),
-                    near: Point3 { x: 0.0, y: HOUSING_DEPTH / 2.0, z: 0.0 },
-                },
-            ],
-            values: vec![Typed::number(code!("leg"), 1.0), Typed::number(code!("leg2"), 2.0)],
-            switches: Vec::new(),
-            modes: vec![
-                mode_of(qymcad_tool::ModeKey::of(code!("size")), code!("two-distances")),
-                mode_of(qymcad_tool::ModeKey::of(code!("corner")), code!("mitre")),
-            ],
-        },
-    );
+    // the corner behind, below and to the left is turned to first, as a person turns the view to a corner it hides
+    let mitred = driver.looking_from(StandardView::Corner(qymcad_view::Octant::BackLeftBottom), |driver| {
+        part_tool_switched(
+            driver,
+            code!("chamfer"),
+            Switched {
+                // the bottom left edge flipped: its first leg on the left side, the others' on the bottom
+                picks: vec![
+                    corner(HOUSING_WIDTH / 2.0, HOUSING_DEPTH, 0.0),
+                    corner(0.0, HOUSING_DEPTH / 2.0, 0.0),
+                    corner(0.0, HOUSING_DEPTH, HOUSING_HEIGHT / 2.0),
+                    // the arrow of its first leg clicked: the edge flipped
+                    Aim::Handle {
+                        handle: qymcad_tool::HandleKey::of(code!("first-leg")),
+                        near: Point3 { x: 0.0, y: HOUSING_DEPTH / 2.0, z: 0.0 },
+                    },
+                ],
+                values: vec![Typed::number(code!("leg"), 1.0), Typed::number(code!("leg2"), 2.0)],
+                switches: Vec::new(),
+                modes: vec![
+                    mode_of(qymcad_tool::ModeKey::of(code!("size")), code!("two-distances")),
+                    mode_of(qymcad_tool::ModeKey::of(code!("corner")), code!("mitre")),
+                ],
+            },
+        )
+    });
     watch.step(driver, "the three edges at the bottom back left corner of the housing bevelled 1 and 2, mitred, the bottom left flipped", mitred);
     let top = Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH / 2.0, z: HOUSING_HEIGHT });
     let shelled = part_tool(driver, code!("shell"), vec![top], vec![Typed::number(code!("thickness"), 2.0)]);
@@ -206,9 +210,11 @@ fn housing(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>
     let rims = rims_rounded(driver);
     watch.step(driver, "the rims of the two holes rounded 0.5 and 0.8 in two sets made by Add a set", rims);
     // Off the back, not the side the lid's sketch stands on: a plane standing before that side would take the click
-    // meant for the face.
+    // meant for the face. The back is turned to first, as a person turns the view to click a face it hides.
     let back = Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH, z: HOUSING_HEIGHT / 2.0 });
-    let datum = part_tool(driver, code!("datum-plane"), vec![back], vec![Typed::number(code!("offset"), 10.0)]);
+    let datum = driver.looking_from(StandardView::Back, |driver| {
+        part_tool(driver, code!("datum-plane"), vec![back], vec![Typed::number(code!("offset"), 10.0)])
+    });
     watch.step(driver, "a datum plane 10 off the back of the housing", datum);
     let left = driver.finish_open().map(|()| StepKind::Look);
     watch.step(driver, "the housing left", left);
@@ -428,7 +434,8 @@ fn lid_corner(driver: &mut Driver, part: AnyId) -> Result<StepKind, DriverError>
 /// edges" chosen, "On the faces picked" ticked, the floor inside the housing clicked - the four edges where the floor
 /// meets the walls are rounded, the upright inner edges are not.
 fn floor_rounded(driver: &mut Driver) -> Result<StepKind, DriverError> {
-    let floor = Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH / 2.0, z: 2.0 });
+    // a place of the floor the home view sees through the open top, by the back wall: the front wall hides the rest
+    let floor = Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0 - 10.0, y: HOUSING_DEPTH - 5.0, z: 2.0 });
     part_tool_switched(
         driver,
         code!("fillet"),
@@ -537,12 +544,16 @@ fn join(driver: &mut Driver, pair: Pair) -> Result<StepKind, DriverError> {
     Ok(StepKind::Edit)
 }
 
-/// A DATUM PLANE OF THE ASSEMBLY ON A FACE OF A PART: the datum plane taken in the assembly, the left side of the
-/// housing clicked where the scene shows it, 10 off it; the plane stands in the assembly and follows the housing.
+/// A DATUM PLANE OF THE ASSEMBLY ON A FACE OF A PART: the datum plane taken in the assembly, the view turned to the
+/// left, the left side of the housing clicked where the scene shows it, 10 off it; the plane stands in the assembly and
+/// follows the housing.
 fn assembly_datum(driver: &mut Driver, housing: AnyId) -> Result<StepKind, DriverError> {
     let at = body_box(driver, housing).ok_or(DriverError::NotRunning)?;
     let left = Point3 { x: at.min.x, y: f64::midpoint(at.min.y, at.max.y), z: f64::midpoint(at.min.z, at.max.z) };
-    part_tool(driver, code!("datum-plane"), vec![Aim::Face(left)], vec![Typed::number(code!("offset"), 10.0)])
+    // the left side, which the home view hides, turned to first, and the view turned home after
+    driver.looking_from(StandardView::Left, |driver| {
+        part_tool(driver, code!("datum-plane"), vec![Aim::Face(left)], vec![Typed::number(code!("offset"), 10.0)])
+    })
 }
 
 /// THE JOINT MADE A SLIDER SLIDING ALONG X: the joint of the lid, still in hand after its second click, made a slider

@@ -88,7 +88,9 @@ fn back_edge_projected(driver: &mut Driver) -> Result<StepKind, DriverError> {
     let tool = driver.tool(SKETCH, code!("project"))?;
     driver.take(&tool)?;
     driver.set_switch(&switch(code!("pick-in-space"), qymcad_tool::Lit::On))?;
-    driver.click_aim(&Aim::Edge(Point3 { x: CAP_FROM + CAP_WIDTH / 2.0, y: CAP_DEPTH, z: 0.0 }))?;
+    // the space shown once "Pick in 3D" is ticked turned to look from behind, where the back bottom edge is seen
+    let edge = Aim::Edge(Point3 { x: CAP_FROM + CAP_WIDTH / 2.0, y: CAP_DEPTH, z: 0.0 });
+    driver.looking_from(qymcad_view::StandardView::Back, |driver| driver.click_aim(&edge))?;
     driver.enter()?;
     driver.settle()?;
     Ok(StepKind::Edit)

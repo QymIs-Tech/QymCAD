@@ -31,6 +31,7 @@ qymcad-settings.workspace = true
 qymcad-home.workspace = true
 qymcad-mesh.workspace = true
 qymcad-rebuild.workspace = true
+qymcad-kernel-port.workspace = true
 qymcad-value.workspace = true
 qymcad-notice.workspace = true
 egui.workspace = true
@@ -44,7 +45,6 @@ workspace = true
 
 [dev-dependencies]
 egui-phosphor.workspace = true
-qymcad-kernel-port.workspace = true
 qymcad-icons.workspace = true
 qymcad-scheme.workspace = true
 qymcad-diag.workspace = true

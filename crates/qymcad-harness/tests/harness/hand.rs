@@ -370,9 +370,9 @@ fn every_tool_of_the_part_and_the_assembly_holds_its_hint_on_its_plate_not_on_th
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
-/// A tool holding more picks than the six Esc a tool was given: the fillet on the block with seven of its edges
-/// clicked is put down by `put_down` - an Esc for each pick and the tool - or told still in hand, never answered done
-/// with the tool up. Red: one pick and the tool were left in hand, and `put_down` answered done.
+/// A tool holding more picks than the six Esc a tool was given: the fillet on the block with seven of its edges the
+/// home view shows clicked is put down by `put_down` - an Esc for each pick and the tool - or told still in hand, never
+/// answered done with the tool up. Red: one pick and the tool were left in hand, and `put_down` answered done.
 #[test]
 fn a_tool_holding_more_picks_than_six_is_put_down_by_put_down_or_told() {
     let mut driver = start("put-down-seven-picks");
@@ -386,8 +386,8 @@ fn a_tool_holding_more_picks_than_six_is_put_down_by_put_down_or_told() {
         at(0.0, 15.0, 10.0),
         at(40.0, 15.0, 10.0),
         at(20.0, 0.0, 0.0),
-        at(20.0, 30.0, 0.0),
-        at(0.0, 15.0, 0.0),
+        at(40.0, 0.0, 5.0),
+        at(0.0, 0.0, 5.0),
     ];
     for edge in seven {
         driver.click_aim(&qymcad_tool::Aim::Edge(edge)).expect("an edge clicked");
