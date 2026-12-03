@@ -14,7 +14,7 @@ use qymcad_phrase::{Key, MessageKey, key};
 
 use crate::{
     CodeError, Drives, FieldAnchor, FieldDefault, FieldKey, FieldSpec, FieldValue, HandleKey, HandleKind, HandleLook,
-    HandlePlace, HandleSnap, HandleSpec, Naming, Shown,
+    HandlePlace, HandleSnap, HandleSpec, Naming, Shown, TurnFields,
 };
 
 /// A number of the gizmo with its field and its handle.
@@ -136,12 +136,24 @@ impl MoveGizmo {
             .map(|one| HandleSpec {
                 key: one.handle.clone(),
                 kind: handle_kind(one.number),
-                drives: Drives::Field(one.field.clone()),
+                drives: self.drives(one),
                 snap: HandleSnap::Stepped,
                 look: HandleLook::Axis(axis_of(one.number)),
                 held: crate::HandleHeld::Follows,
             })
             .collect()
+    }
+
+    /// What the handle of `one` drives: a ring of a gizmo of all three turns turns the whole rotation about its axis
+    /// ([`Drives::Turn`]); an arrow, or the ring of a gizmo of one turn, its own field.
+    fn drives(&self, one: &GizmoNumber) -> Drives {
+        let PlacementField::Turn(about) = one.number else { return Drives::Field(one.field.clone()) };
+        let turn = |axis: Axis3| self.field(PlacementField::Turn(axis)).cloned();
+        let own = || Drives::Field(one.field.clone());
+        let Some(x) = turn(Axis3::X) else { return own() };
+        let Some(y) = turn(Axis3::Y) else { return own() };
+        let Some(z) = turn(Axis3::Z) else { return own() };
+        Drives::Turn(TurnFields { x, y, z, about })
     }
 
     /// The handles where they stand: at the frame's origin, along and about its axes.

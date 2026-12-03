@@ -400,6 +400,7 @@ THE MOVE GIZMO: three arrows and three rings at a frame, one per number of a mov
   - `pub fn field(&self, number: PlacementField) -> Option<&FieldKey>` - The field of one number.
   - `pub fn fields(&self, moves: &GizmoMoves) -> Vec<FieldSpec>` - The fields of the numbers, each typed at its handle and starting at zero.
   - `pub fn handles(&self) -> Vec<HandleSpec>` - The handles of the numbers, each driving its field, snapped to the steps of the workbench and drawn in the colour of its axis; they follow what they move as it is dragged.
+  - `fn drives(&self, one: &GizmoNumber) -> Drives` - What the handle of `one` drives: a ring of a gizmo of all three turns turns the whole rotation about its axis ([`Drives::Turn`]); an arrow, or the ring of a gizmo of one turn, its own field.
   - `pub fn placed(&self, frame: GizmoFrame) -> Vec<HandlePlace>` - The handles where they stand: at the frame's origin, along and about its axes.
 - `pub fn gizmo_typical(number: PlacementField) -> f64` - The typical step of a number: 10 mm of a shift, a quarter turn.
 - `fn axis_of(number: PlacementField) -> Axis3` - The axis a number goes along or turns about.
@@ -429,6 +430,9 @@ A handle at the geometry and what it drives. The one job owned here: say which f
 - `pub enum HandleSnap` - Whether a drag of a handle snaps.
 - `pub enum Drives` - What a drag of a handle moves.
 - `pub struct SidedField` - The field of a length and the switch of its side ([`Drives::Sided`]).
+- `pub struct TurnFields` - The fields that hold the three turns of a placement and the axis the ring dragged stands about ([`Drives::Turn`]).
+- `impl TurnFields`
+  - `pub fn about_field(&self) -> FieldKey` - The field of the turn about the ring's own axis: what a drag of it lays and is told to go on by.
 - `pub struct DirectionFields` - The fields that hold the three numbers of a direction.
 - `impl Drives`
   - `pub fn fields(&self) -> Vec<&FieldKey>` - Every field the drag moves, in order.
@@ -554,6 +558,9 @@ A handle dragged: the fields it drives moved by the drag, by the law its spec na
 - `fn other(side: Lit) -> Lit` - The other side.
 - `fn plus(input: &ValueInput, by: f64, shown: Shown) -> Option<ValueInput>` - An input moved by `by`, rounded as the field shows it: a number by addition, a formula by a term added to it ([`qymcad_value::Formula::plus_literal`]), so the names it reads stay.
 - `fn turned(held: &mut HeldTool, moved: &HandleMove, direction: &DirectionFields, view: &HostView<'_>) -> Dragged` - The direction three fields hold turned about the ring's axis, where the tool laid the ring, by the angle dragged (deg); the turned numbers written back, the names kept.
+- `struct TurnDrag` - A ring of the three turns of a placement dragged: the move, the fields and the law of the angle.
+- `fn turned_about(held: &mut HeldTool, drag: TurnDrag<'_>, view: &HostView<'_>) -> Dragged` - THE THREE TURNS OF A PLACEMENT TURNED ABOUT THE RING'S AXIS: the rotation they held when the ring was taken, turned about that axis of the frame the rings stand in by the angle dragged since, snapped by the law; its three turns written back rounded as the fields show them, the names kept.
+- `fn three_numbers(held: &HeldTool, fields: [&FieldKey; 3], view: &HostView<'_>) -> Result<Vec3, Dragged>` - THE THREE NUMBERS THREE FIELDS HOLD, read as numbers (a formula evaluated over the document's names), as a vector: the numbers of a direction, the turns of a placement.
 
 ## `qymcad_tool::host::items`
 

@@ -13,14 +13,14 @@ use std::num::FpCategory;
 use std::sync::Arc;
 
 use qymcad_doc::{RelationMotion, ValueInput};
-use qymcad_math::{Angle, Rotation3, Vec3};
+use qymcad_math::{Angle, Rotation3, Vec3, XyzTurns};
 use qymcad_ops::DragSnap;
 
 use super::step::unknown;
 use super::{HandleMove, HeldTool, HostEffect, HostView, ToolHost, refresh};
 use crate::{
     DirectionFields, Drives, FieldEntry, FieldInput, FieldKey, FieldOrigin, FieldValue, HandleItem, HandleKey,
-    HandleKind, HandleSnap, ItemField, Lit, NameEntry, SidedField, SwitchKey,
+    HandleKind, HandleSnap, ItemField, Lit, NameEntry, SidedField, SwitchKey, TurnFields,
 };
 
 /// A drag of a handle that drives one field, while the handle is held: where the field stood when it was taken, the
@@ -42,6 +42,8 @@ pub(super) struct HandleDrag {
     /// Where the side switch of a sided length stood when the handle was taken ([`Drives::Sided`]); off for a field
     /// with no side.
     side: Lit,
+    /// The rotation the three turns held when a ring of them was taken ([`Drives::Turn`]); none for any other drag.
+    turn: Option<Rotation3>,
 }
 
 impl HandleDrag {
@@ -134,6 +136,10 @@ pub(super) fn moved(host: &mut ToolHost, moved: &HandleMove, view: &HostView<'_>
             each_item(held, field, moved, law)
         }
         Drives::Direction(direction) => turned(held, moved, direction, view),
+        Drives::Turn(turn) => {
+            let law = Law { snap, motion, shown: shown_as(&turn.about_field()) };
+            turned_about(held, TurnDrag { moved, turn, law }, view)
+        }
         Drives::Sided(sided) => {
             let shown = shown_as(&sided.field);
             sided_by(held, sided, Sliding { moved, shown }, view)
@@ -193,6 +199,7 @@ fn entry_by_amount(dragging: &mut Option<HandleDrag>, entry: &mut FieldEntry, mo
         raw: 0.0,
         laid: entry.input.clone(),
         side: Lit::Off,
+        turn: None,
     });
     drag.raw += moved.by;
     let by = law.snap.amount(drag.raw, law.motion);
@@ -234,6 +241,7 @@ fn sided_by(held: &mut HeldTool, sided: &SidedField, sliding: Sliding<'_>, view:
             raw: 0.0,
             laid: FieldInput::Empty,
             side: now,
+            turn: None,
         },
     };
     let read = view.read();
@@ -301,21 +309,11 @@ fn turned(held: &mut HeldTool, moved: &HandleMove, direction: &DirectionFields, 
     else {
         return Dragged::Still;
     };
-    let read = view.read();
-    let mut numbers = Vec::new();
-    for field in [&direction.x, &direction.y, &direction.z] {
-        let Some(entry) = held.state.entry(field) else {
-            return Dragged::Unknown(field.clone());
-        };
-        match entry.input.value().map(|input| read.number(input)) {
-            Some(Ok(number)) => numbers.push(number),
-            Some(Err(_)) | None => return Dragged::Still,
-        }
-    }
-    let [x, y, z] = numbers[..] else {
-        return Dragged::Still;
+    let numbers = match three_numbers(held, [&direction.x, &direction.y, &direction.z], view) {
+        Ok(numbers) => numbers,
+        Err(not) => return not,
     };
-    let turn = Rotation3::about(axis, Angle::degrees(moved.by)).apply(Vec3 { x, y, z });
+    let turn = Rotation3::about(axis, Angle::degrees(moved.by)).apply(numbers);
     let mut write = |field: &FieldKey, number: f64| {
         let name = held.state.entry(field).map_or(NameEntry::None, |e| e.name.clone());
         let entry = FieldEntry::of_input(&ValueInput::Literal(number), FieldOrigin::Dragged).named(name);
@@ -332,6 +330,78 @@ fn turned(held: &mut HeldTool, moved: &HandleMove, direction: &DirectionFields, 
         raw: 0.0,
         laid: FieldInput::Empty,
         side: Lit::Off,
+        turn: None,
     });
     Dragged::Moved
+}
+
+/// A ring of the three turns of a placement dragged: the move, the fields and the law of the angle.
+#[derive(Clone, Copy)]
+struct TurnDrag<'a> {
+    moved: &'a HandleMove,
+    turn: &'a TurnFields,
+    law: Law,
+}
+
+/// THE THREE TURNS OF A PLACEMENT TURNED ABOUT THE RING'S AXIS: the rotation they held when the ring was taken, turned
+/// about that axis of the frame the rings stand in by the angle dragged since, snapped by the law; its three turns
+/// written back rounded as the fields show them, the names kept. Each frame starts from the rotation of the take, so
+/// rounding never drifts. Nothing moves while a field does not read as a number.
+fn turned_about(held: &mut HeldTool, drag: TurnDrag<'_>, view: &HostView<'_>) -> Dragged {
+    let TurnDrag { moved, turn, law } = drag;
+    let degrees = match three_numbers(held, [&turn.x, &turn.y, &turn.z], view) {
+        Ok(degrees) => degrees,
+        Err(not) => return not,
+    };
+    let about = turn.about_field();
+    let laid = held.state.entry(&about).map_or(FieldInput::Empty, |entry| entry.input.clone());
+    let mut taken = held.dragging.take().filter(|taken| taken.goes_on(moved, &laid)).unwrap_or_else(|| HandleDrag {
+        handle: moved.handle.clone(),
+        item: moved.item,
+        start: laid.clone(),
+        raw: 0.0,
+        laid: laid.clone(),
+        side: Lit::Off,
+        turn: None,
+    });
+    let start = *taken.turn.get_or_insert_with(|| {
+        let at = |deg: f64| Angle::degrees(deg);
+        Rotation3::from_turns(XyzTurns { x: at(degrees.x), y: at(degrees.y), z: at(degrees.z) })
+    });
+    taken.raw += moved.by;
+    let angle = law.snap.amount(taken.raw, law.motion);
+    let now = Rotation3::about(turn.about.unit(), Angle::degrees(angle)).after(start).turns();
+    let mut write = |field: &FieldKey, number: Angle| {
+        let name = held.state.entry(field).map_or(NameEntry::None, |e| e.name.clone());
+        let input = ValueInput::Literal(law.shown.of(number.to_degrees()));
+        let entry = FieldEntry::of_input_shown(&input, FieldOrigin::Dragged, law.shown.quantity()).named(name);
+        held.state.fields.insert(field.clone(), entry);
+    };
+    write(&turn.x, now.x);
+    write(&turn.y, now.y);
+    write(&turn.z, now.z);
+    taken.laid = held.state.entry(&about).map_or(FieldInput::Empty, |entry| entry.input.clone());
+    held.dragging = Some(taken);
+    Dragged::Moved
+}
+
+/// THE THREE NUMBERS THREE FIELDS HOLD, read as numbers (a formula evaluated over the document's names), as a vector:
+/// the numbers of a direction, the turns of a placement. `Err` with what the drag then did: a field the spec does not
+/// declare, or nothing moved while a field does not read as a number.
+fn three_numbers(held: &HeldTool, fields: [&FieldKey; 3], view: &HostView<'_>) -> Result<Vec3, Dragged> {
+    let read = view.read();
+    let mut numbers = Vec::new();
+    for field in fields {
+        let Some(entry) = held.state.entry(field) else {
+            return Err(Dragged::Unknown(field.clone()));
+        };
+        match entry.input.value().map(|input| read.number(input)) {
+            Some(Ok(number)) => numbers.push(number),
+            Some(Err(_)) | None => return Err(Dragged::Still),
+        }
+    }
+    let [x, y, z] = numbers[..] else {
+        return Err(Dragged::Still);
+    };
+    Ok(Vec3 { x, y, z })
 }

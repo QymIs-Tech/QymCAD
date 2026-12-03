@@ -553,3 +553,36 @@ fn esc_after_a_step_of_the_panel_takes_back_no_other_step() {
     assert_eq!(by_row, Some(true), "the row of the panel grounded the second block");
     assert_eq!(after, Some(true), "Esc took back the grounding the panel made");
 }
+
+/// A RING OF THE GIZMO TURNS ABOUT ITS OWN AXIS AFTER ANOTHER TURN: the second block clicked, its ring about Y dragged,
+/// then its ring about X - the second turn is a turn about the X axis of the assembly, the axis that ring stands
+/// about: the turn it added, the placement after it over the placement before it, leaves the X axis where it was, and
+/// it turned at all. Reported behaviour: after a turn by the gizmo, the ring about X dragged turned the part about Z.
+#[test]
+fn a_ring_of_the_gizmo_turns_about_its_own_axis_after_another_turn() {
+    use qymcad_math::Unit3;
+    let mut driver = start("asm-ring-after-turn");
+    Fixture::TwoBlocksInAssembly.build(&mut driver).expect("two blocks");
+    driver.click_aim(&Aim::Face(SECOND_TOP)).expect("the second block clicked");
+    driver.settle().expect("settled");
+    let second = *crate::assembly::parts(&driver).get(1).expect("the second block");
+    let about_y = crate::round_drag(&mut driver, "turn-y-handle").expect("GUARD: the ring about Y is laid");
+    driver.drag(&about_y).expect("the ring about Y dragged");
+    driver.settle().expect("settled");
+    let before = crate::asm_rules::solved(&driver, second).expect("GUARD: the block placed").rotation;
+    let about_x = crate::round_drag(&mut driver, "turn-x-handle").expect("GUARD: the ring about X is laid");
+    driver.drag(&about_x).expect("the ring about X dragged");
+    driver.settle().expect("settled");
+    let after = crate::asm_rules::solved(&driver, second).expect("the block placed").rotation;
+    driver.quit();
+    let added = after.after(before.inverse());
+    let x_kept = (added.apply_unit(Unit3::X).get() - Unit3::X.get()).length();
+    let turned = (added.apply_unit(Unit3::Y).get() - Unit3::Y.get()).length();
+    // the fields hold the turns rounded to the decimals they show: a hundredth of a degree leaves X off by 1.2e-4 at
+    // most here, against 0.54 for a turn about the axis of the part turned
+    assert!(
+        !before.is_identity() && turned > 0.01 && x_kept < 1e-3,
+        "turned about Y first {}, then the turn added moves X by {x_kept} and Y by {turned}",
+        !before.is_identity()
+    );
+}

@@ -9,7 +9,7 @@ use qymcad_math::{Angle, Point3, Rotation3, Unit3};
 use qymcad_ops::PlacementField;
 use qymcad_tool::{
     Drives, FieldAnchor, FieldDefault, FieldValue, GizmoFrame, GizmoMoves, HandleKind, HandleSnap, MoveGizmo, Naming,
-    Shown, gizmo_typical,
+    Shown, TurnFields, gizmo_typical,
 };
 
 /// How far a direction of a handle may stand from the wanted one, per coordinate: a turn of a quarter is worked out
@@ -30,7 +30,7 @@ fn order() -> [PlacementField; 6] {
 }
 
 #[test]
-fn the_gizmo_has_an_arrow_for_each_shift_and_a_ring_for_each_turn_each_driving_its_field() {
+fn the_gizmo_has_an_arrow_for_each_shift_driving_its_field_and_a_ring_for_each_turn_turning_about_its_axis() {
     let gizmo = MoveGizmo::new().expect("the gizmo's keys");
     let numbers: Vec<PlacementField> = gizmo.numbers().iter().map(|one| one.number).collect();
     assert_eq!(numbers, order(), "the numbers stand otherwise in the box");
@@ -46,7 +46,15 @@ fn the_gizmo_has_an_arrow_for_each_shift_and_a_ring_for_each_turn_each_driving_i
         if handle.kind != kind {
             faults.push(format!("{:?}: drawn as {:?}", one.number, handle.kind));
         }
-        if handle.drives != Drives::Field(one.field.clone()) {
+        // an arrow moves its own field; a ring turns the three turns together about its own axis
+        let field = |axis| gizmo.field(PlacementField::Turn(axis)).cloned().expect("a turn's field");
+        let wanted = match one.number {
+            PlacementField::Shift(_) => Drives::Field(one.field.clone()),
+            PlacementField::Turn(about) => {
+                Drives::Turn(TurnFields { x: field(Axis3::X), y: field(Axis3::Y), z: field(Axis3::Z), about })
+            }
+        };
+        if handle.drives != wanted {
             faults.push(format!("{:?}: drives {:?}", one.number, handle.drives));
         }
         if handle.snap != HandleSnap::Stepped {
@@ -54,6 +62,13 @@ fn the_gizmo_has_an_arrow_for_each_shift_and_a_ring_for_each_turn_each_driving_i
         }
     }
     assert_eq!(handles.len(), 6, "a handle per number");
+    // the gizmo within a plane holds one turn: its ring moves its own field
+    let flat = MoveGizmo::in_plane().expect("the gizmo within a plane");
+    for (one, handle) in flat.numbers().iter().zip(&flat.handles()) {
+        if handle.drives != Drives::Field(one.field.clone()) {
+            faults.push(format!("within a plane, {:?}: drives {:?}", one.number, handle.drives));
+        }
+    }
     let moves = GizmoMoves { value: |_| FieldValue::Words, naming: Naming::Plain, shown: Shown::Always };
     for field in gizmo.fields(&moves) {
         if field.anchor != FieldAnchor::InBox || field.default != FieldDefault::Number(0.0) {

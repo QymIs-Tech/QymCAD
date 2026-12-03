@@ -163,7 +163,8 @@ impl ToolSpec {
             {
                 faults.push(SpecFault::ItemsOfOneField { field: field.clone() });
             }
-            if matches!(handle.drives, Drives::Direction(_)) && handle.kind == HandleKind::Arrow {
+            // a direction or the turns of a placement turn about the axis of a ring; an arrow has none
+            if matches!(handle.drives, Drives::Direction(_) | Drives::Turn(_)) && handle.kind == HandleKind::Arrow {
                 faults.push(SpecFault::DirectionOnArrow { handle: handle.key.clone() });
             }
         }

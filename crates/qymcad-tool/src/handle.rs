@@ -97,6 +97,11 @@ pub enum Drives {
     /// written back as the numbers of the turned direction, its length kept; a turn of a direction has no term to
     /// add to a formula.
     Direction(DirectionFields),
+    /// The three turns of a placement, about X, then Y, then Z, turned together about the ring's own axis by the angle
+    /// dragged: the rotation the fields held when the ring was taken, turned about that axis of the frame the rings
+    /// stand in, written back as its three turns. A turn added to one field alone would turn about the axis of the
+    /// part turned by the turns after it, not the ring's.
+    Turn(TurnFields),
     /// The value of one item of a field given per item of its slot ([`crate::FieldValue::PerItem`]), by the amount
     /// dragged: each point along an edge, dragged along the edge by its own arrow - the item the arrow stands for
     /// ([`crate::HandleItem`]); the first item, the field itself.
@@ -124,6 +129,31 @@ pub struct SidedField {
     pub side: SwitchKey,
 }
 
+/// The fields that hold the three turns of a placement and the axis the ring dragged stands about ([`Drives::Turn`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TurnFields {
+    /// The turn about X, applied first, degrees.
+    pub x: FieldKey,
+    /// The turn about Y, applied second.
+    pub y: FieldKey,
+    /// The turn about Z, applied last.
+    pub z: FieldKey,
+    /// The axis of the frame the ring stands about.
+    pub about: Axis3,
+}
+
+impl TurnFields {
+    /// The field of the turn about the ring's own axis: what a drag of it lays and is told to go on by.
+    #[must_use]
+    pub fn about_field(&self) -> FieldKey {
+        match self.about {
+            Axis3::X => self.x.clone(),
+            Axis3::Y => self.y.clone(),
+            Axis3::Z => self.z.clone(),
+        }
+    }
+}
+
 /// The fields that hold the three numbers of a direction.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DirectionFields {
@@ -142,6 +172,7 @@ impl Drives {
         match self {
             Drives::Field(field) | Drives::EachItem(field) => vec![field],
             Drives::Direction(direction) => vec![&direction.x, &direction.y, &direction.z],
+            Drives::Turn(turn) => vec![&turn.x, &turn.y, &turn.z],
             Drives::Sided(sided) => vec![&sided.field],
             Drives::FlipsLeg | Drives::Clicked => Vec::new(),
         }
