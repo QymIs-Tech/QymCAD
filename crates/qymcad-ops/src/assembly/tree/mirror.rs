@@ -11,7 +11,8 @@ use super::{
     ConnectorAnchor, ConnectorFacing, ConnectorRec, DerivedFacts, DocView, Edit, FeatureKind, Frame3, Grounding, Id,
     JointRec, MateKind, MateRec, MirrorPartFeature, MirrorPartSpec, NameKind, Nest, Node, NodePlace, NodeState, Phrase,
     Placement, Plane, Point3, Refusal, SecondaryAxis, TangentMate, TangentSurface, Unit3, Value, ValueInput, Vec3,
-    Visibility, WidthMate, XyzValues, assembly, at_record, auto_name, key, movable, next_order, seen_world, tol, whole,
+    Visibility, WidthMate, XyzValues, assembly, at_record, auto_name, copy_name, key, movable, next_order, seen_world,
+    tol, whole,
 };
 use crate::feature::make_datum;
 use crate::{DatumAt, DatumShape, FaceAxis, NewDatum};
@@ -109,7 +110,8 @@ pub(in crate::assembly) fn mirror(
     let source = seen_world(view, ctx.facts, AnyId::Component(mirror.source))?;
     let frame = seen_world(view, ctx.facts, AnyId::Component(mirror.into))?;
     let image = mirror_image(source, mirror.plane);
-    let name = auto_name(view, NameKind::Assembly);
+    let name =
+        view.component(mirror.source).map_or_else(|| auto_name(view, NameKind::Assembly), |s| copy_name(view, s));
     let order = next_order(view, mirror.into);
     let assembly = ComponentRec {
         id: edit.new_id(),
@@ -745,7 +747,7 @@ fn mirror_part(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, mirror: MirroredPart) ->
         let own = apart::Apart { source: mirror.source, into: mirror.into, normal: image.normal, placement, order };
         return apart::part_of_its_own(edit, ctx, own);
     }
-    let name = auto_name(view, NameKind::Part);
+    let name = view.component(mirror.source).map_or_else(|| auto_name(view, NameKind::Part), |s| copy_name(view, s));
     let node_name = auto_name(view, NameKind::Operation);
     let part = ComponentRec {
         id: edit.new_id(),

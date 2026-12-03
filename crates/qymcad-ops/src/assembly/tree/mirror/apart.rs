@@ -9,7 +9,7 @@ use qymcad_doc::{
 use qymcad_math::{Placement, Point3, Unit3};
 use qymcad_phrase::{Phrase, key};
 
-use super::super::{CopyAt, part_copied};
+use super::super::{CopyAt, copy_name, part_copied};
 use super::{Applied, ApplyCtx, Refusal, at_record, auto_name, make_datum};
 use crate::{DatumShape, NewDatum, PlaneShape};
 
@@ -50,7 +50,8 @@ pub(in crate::assembly) fn part_of_its_own(
         return Err(refused(Phrase::new(key!("mirror-apart-one-body"))));
     }
     let body = ctx.facts.part_body(apart.source).ok_or_else(no_body)?;
-    let name = auto_name(edit.view().as_view(), NameKind::Part);
+    let view = edit.view().as_view();
+    let name = view.component(apart.source).map_or_else(|| auto_name(view, NameKind::Part), |s| copy_name(view, s));
     let at = CopyAt { source: apart.source, into: apart.into, name, order: apart.order, placement: apart.placement };
     let grafted = part_copied(edit, ctx.facts.names(), at)?;
     let part = grafted.root;

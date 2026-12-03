@@ -7,18 +7,15 @@
 //! and making every copy anew would tear those joints off on every change of the count. Where each copy stands is
 //! derived by the rebuild from the layout and the source; a copy is made where the source stands.
 
-use std::collections::BTreeSet;
-
 use qymcad_doc::{
     AnyId, ArrayDirection, CompPatternAxis, CompPatternField, CompPatternLayout, CompPatternRec, CompPatternValue,
     CompRow, CompRows, ComponentKind, ComponentRec, CopiesMade, DocView, Edit, Evaluation, FeatureKind, Grounding, Id,
-    Name, NameKind, NameTable, Node, NodePlace, NodeState, Refusal, RefusalPlace, Value, ValueKey, ValueRefusal,
-    apart::apart_by,
+    NameKind, NameTable, Node, NodePlace, NodeState, Refusal, RefusalPlace, Value, ValueKey, ValueRefusal,
 };
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_value::{CountRange, Limits, count_of};
 
-use super::tree::{CopyAt, movable, part_copied};
+use super::tree::{CopyAt, copy_name, movable, part_copied};
 use super::{at_record, whole};
 use crate::naming::auto_name;
 use crate::remove::{deletion, remove_all};
@@ -263,28 +260,6 @@ struct Grown<'a> {
     wanted: usize,
     /// The names of the last rebuild, which a copy of the source's features carries as the copy of a component does.
     names: &'a NameTable,
-}
-
-/// THE NAME OF A COPY OF A PATTERN: a source the person named gives its copies its name numbered from 2 - "Fender 2",
-/// "Fender 3" - each the first number no component of the document reads; a source of the program's own name gives
-/// its copies the program's next name of their kind.
-fn copy_name(view: DocView<'_>, source: &ComponentRec) -> Name {
-    let Name::Given(text) = &source.name else {
-        return auto_name(
-            view,
-            if source.kind == ComponentKind::Assembly { NameKind::Assembly } else { NameKind::Part },
-        );
-    };
-    let taken: BTreeSet<&str> = view
-        .components()
-        .store()
-        .iter()
-        .filter_map(|component| match &component.name {
-            Name::Given(given) => Some(given.as_str()),
-            Name::Auto(_) => None,
-        })
-        .collect();
-    Name::Given(apart_by(text, &|name| taken.contains(name), &|k| format!("{text} {k}")))
 }
 
 /// Adds copies at the end up to `wanted`: parts in the pattern's assembly, made where the source stands - empty parts

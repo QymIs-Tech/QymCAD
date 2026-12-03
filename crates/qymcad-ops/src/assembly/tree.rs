@@ -7,6 +7,7 @@
 //! its original, clear of other bodies.
 
 use qymcad_doc::Nest;
+use qymcad_doc::apart::apart_by;
 use std::collections::{BTreeMap, BTreeSet};
 
 use qymcad_doc::{
@@ -62,6 +63,29 @@ pub(in crate::assembly) fn part_copied(edit: &mut Edit<'_>, names: &NameTable, a
     components.set_order(grafted.root, at.order)?;
     components.set_placement(grafted.root, at.placement)?;
     Ok(grafted)
+}
+
+/// THE NAME OF A COPY OF A COMPONENT - of a pattern, of a mirror: a source the person named gives its copies its name
+/// numbered from 2 - "Fender 2",
+/// "Fender 3" - each the first number no component of the document reads; a source of the program's own name gives
+/// its copies the program's next name of their kind.
+pub(in crate::assembly) fn copy_name(view: DocView<'_>, source: &ComponentRec) -> Name {
+    let Name::Given(text) = &source.name else {
+        return auto_name(
+            view,
+            if source.kind == ComponentKind::Assembly { NameKind::Assembly } else { NameKind::Part },
+        );
+    };
+    let taken: BTreeSet<&str> = view
+        .components()
+        .store()
+        .iter()
+        .filter_map(|component| match &component.name {
+            Name::Given(given) => Some(given.as_str()),
+            Name::Auto(_) => None,
+        })
+        .collect();
+    Name::Given(apart_by(text, &|name| taken.contains(name), &|k| format!("{text} {k}")))
 }
 
 /// The component, or the refusal that it is gone.

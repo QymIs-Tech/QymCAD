@@ -623,3 +623,43 @@ struct Image {
     built: bool,
     reach: Option<qymcad_math::Box3>,
 }
+
+/// THE IMAGE OF A MIRROR IS NAMED AFTER ITS PART, as the copies of a pattern are: the part of the block renamed
+/// "Fender" by F2 on its row, mirrored in its front face with "Create clones" on and off - the image reads "Fender 2"
+/// either way. Reported behaviour: the mirror of "Fender" was named "Part 1".
+#[test]
+fn the_image_of_a_mirror_is_named_after_its_part() {
+    let mut faults = Vec::new();
+    for clones in [qymcad_tool::Lit::On, qymcad_tool::Lit::Off] {
+        let mut driver = start(&format!("asm-mirror-name-{clones:?}"));
+        Fixture::BlockInAssembly.build(&mut driver).expect("the block");
+        let _root = driver.finish_open();
+        let source = driver
+            .harness()
+            .read(|read| read.doc().components().children(read.doc().root()).next().map(|part| part.id))
+            .flatten()
+            .expect("the part of the block");
+        driver.click(crate::row_rect(&driver, AnyId::Component(source)).center()).expect("the part's row");
+        driver.key(egui::Key::F2).expect("F2");
+        driver.replace_text("Fender").expect("the name typed");
+        driver.enter().expect("Enter");
+        driver.settle().expect("renamed");
+        let tick = qymcad_tool::SwitchIs { key: qymcad_tool::SwitchKey::new("clones").expect("a key"), is: clones };
+        let using = ToolUse { switches: vec![tick], ..mirrored(&driver) };
+        driver.use_tool(&using).expect("the part mirrored");
+        driver.settle().expect("settled");
+        let name = driver
+            .harness()
+            .read(|read| {
+                let doc = read.doc();
+                let image = doc.components().children(doc.root()).find(|part| part.id != source)?;
+                Some(format!("{:?}", image.name))
+            })
+            .flatten();
+        driver.quit();
+        if name.as_deref() != Some("Given(\"Fender 2\")") {
+            faults.push(format!("clones {clones:?}: the image is named {name:?}"));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}

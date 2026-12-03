@@ -171,7 +171,6 @@ Patterns of components: one record and one node of the timeline that lay copies 
 - `pub(super) fn materialise(edit: &mut Edit<'_>, evaluation: &Evaluation, names: &NameTable) -> Result<(), Refusal>` - Lays the copies of every pattern of components to their evaluated counts.
 - `fn shrink(edit: &mut Edit<'_>, record: &CompPatternRec, wanted: usize) -> Result<(), Refusal>` - Takes the copies past `wanted` off the end, by the one delete policy: the pattern lets go of them first, so the delete takes them and what stands on them (their nodes, the joints on them), not the pattern.
 - `struct Grown` - How far a pattern grows, and the names of the source's faces its copies of their own carry.
-- `fn copy_name(view: DocView<'_>, source: &ComponentRec) -> Name` - THE NAME OF A COPY OF A PATTERN: a source the person named gives its copies its name numbered from 2 - "Fender 2", "Fender 3" - each the first number no component of the document reads; a source of the program's own name gives its copies the program's next name of their kind.
 - `fn grow(edit: &mut Edit<'_>, record: &CompPatternRec, grown: Grown<'_>) -> Result<(), Refusal>` - Adds copies at the end up to `wanted`: parts in the pattern's assembly, made where the source stands - empty parts whose body the pattern builds, or copies of the source with its own sketches and features.
 
 ## `qymcad_ops::assembly::refs::read`
@@ -341,6 +340,7 @@ The component tree: new parts and assemblies, clones, moves into another assembl
 
 - `pub(in crate::assembly) struct CopyAt` - Where a copy of a component goes: what it copies, the assembly it stands in, its name, its place among the assembly's children and where it stands there.
 - `pub(in crate::assembly) fn part_copied(edit: &mut Edit<'_>, names: &NameTable, at: CopyAt) -> Result<Grafted, Refusal>` - THE COPY OF A COMPONENT OF ITS OWN: its subtree copied with its sketches and features ([`clone_subtree`]) into `at.into`, named, ordered and placed - what a pattern of parts of their own lays, and a mirror of a part of its own copies before reflecting it.
+- `pub(in crate::assembly) fn copy_name(view: DocView<'_>, source: &ComponentRec) -> Name` - THE NAME OF A COPY OF A COMPONENT - of a pattern, of a mirror: a source the person named gives its copies its name numbered from 2 - "Fender 2", "Fender 3" - each the first number no component of the document reads; a source of the program's own name gives its copies the program's next name of their kind.
 - `pub(super) fn component(view: DocView<'_>, id: Id<ComponentRec>) -> Result<&ComponentRec, Refusal>` - The component, or the refusal that it is gone.
 - `pub(super) fn movable(view: DocView<'_>, id: Id<ComponentRec>) -> Result<&ComponentRec, Refusal>` - The component, unless it is gone or the root: the root is not moved, deleted, grouped or reparented.
 - `pub(super) fn assembly(view: DocView<'_>, id: Id<ComponentRec>) -> Result<&ComponentRec, Refusal>` - The component, unless it is gone or a part: components stand only in assemblies.
