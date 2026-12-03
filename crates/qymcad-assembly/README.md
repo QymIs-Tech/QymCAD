@@ -9,7 +9,7 @@ chosen on the path bar, offered on the path bar in an assembly otherwise, not of
 command rows in the order of the bar (the datum plane, point and axis and the measure, which take the Part's tools by
 their codes, the measure reading between parts;
 a new part and a new subassembly, each entered at once as one undo step; a component inserted from a file chosen by the
-program's chooser; the linear and the circular pattern of components (every number with its "ref."); the mirrored part; the section of the view; the
+program's chooser; the linear and the circular pattern of components (every number with its "ref."); the mirrored part, following its part or a part of its own; the section of the view; the
 joint and the rigid joint on the key J; the grounding; the group, width and tangent mates; the relation), its tools
 with their contracts (each contract also run in a subassembly), the press of the view on a body that takes the drag of
 a part and the click on a body that takes the gizmo of its component, the panel of joints (the start of a joint, the

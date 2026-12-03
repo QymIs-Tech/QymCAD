@@ -30,3 +30,7 @@ its place, it does not live on its own. Editing the source part changes all the 
 Press **Mirrored copy**, pick a part or a subassembly and point at a plane — XY, XZ, YZ, a datum plane or a face. A
 mirrored copy appears: a left hand out of a right one. It can be moved by its gizmo; its shape follows the source —
 editing the original carries over to the reflection.
+
+The **Create clones** tick on the bar: untick it and the reflection becomes a part of its own — its own sketches and
+features copied from the original, and at the end of its timeline a datum plane and a mirror of the body through it.
+Such a part is edited apart: an edit of the original does not reach it. A subassembly is always reflected linked.

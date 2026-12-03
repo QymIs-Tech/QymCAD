@@ -12,9 +12,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use qymcad_doc::{
     AnyId, AxisOnBody, BodyRef, BodySlot, CompPatternAxis, CompPatternLayout, CompPatternRec, CompRow, CompRows,
     ComponentKind, ComponentMove, ComponentRec, ConnectorAnchor, ConnectorFacing, ConnectorRec, ContextVisibility,
-    DocView, Edit, FeatureKind, Grounding, Id, InstanceFeature, JointRec, MateKind, MateRec, MirrorPartFeature, Name,
-    NameKind, Node, NodePlace, NodeState, Refusal, RefusalPlace, SecondaryAxis, StructureRefusal, TangentMate,
-    TangentSurface, Value, ValueInput, Visibility, WidthMate, XyzValues,
+    DocView, Edit, FeatureKind, Grafted, Grounding, Id, InstanceFeature, JointRec, MateKind, MateRec,
+    MirrorPartFeature, Name, NameKind, NameTable, Node, NodePlace, NodeState, Origin, Refusal, RefusalPlace,
+    SecondaryAxis, StructureRefusal, TangentMate, TangentSurface, Value, ValueInput, Visibility, WidthMate, XyzValues,
+    clone_subtree, graft,
 };
 use qymcad_math::{Angle, Frame3, Placement, Plane, Point3, Unit3, Vec3, tol};
 use qymcad_phrase::{Arg, Phrase, key};
@@ -30,6 +31,38 @@ use crate::{
 mod mirror;
 pub use mirror::{MirrorImage, mirror_image};
 pub(super) use mirror::{check_mirror, mirror, parts_with_body};
+
+/// Where a copy of a component goes: what it copies, the assembly it stands in, its name, its place among the
+/// assembly's children and where it stands there.
+pub(in crate::assembly) struct CopyAt {
+    /// The component copied.
+    pub(in crate::assembly) source: Id<ComponentRec>,
+    /// The assembly the copy stands in.
+    pub(in crate::assembly) into: Id<ComponentRec>,
+    /// Its name.
+    pub(in crate::assembly) name: Name,
+    /// Its place among the children of `into`.
+    pub(in crate::assembly) order: u32,
+    /// Where it stands in `into`.
+    pub(in crate::assembly) placement: Placement,
+}
+
+/// THE COPY OF A COMPONENT OF ITS OWN: its subtree copied with its sketches and features ([`clone_subtree`]) into
+/// `at.into`, named, ordered and placed - what a pattern of parts of their own lays, and a mirror of a part of its
+/// own copies before reflecting it. `names` are the names of the last rebuild the copy's references carry.
+///
+/// # Errors
+///
+/// The refusals of the copy and of its graft.
+pub(in crate::assembly) fn part_copied(edit: &mut Edit<'_>, names: &NameTable, at: CopyAt) -> Result<Grafted, Refusal> {
+    let piece = clone_subtree(&edit.view().as_view(), at.source, names)?;
+    let grafted = graft(edit, piece, at.into, Origin::ThisDocument)?;
+    let mut components = edit.components();
+    components.set_name(grafted.root, at.name)?;
+    components.set_order(grafted.root, at.order)?;
+    components.set_placement(grafted.root, at.placement)?;
+    Ok(grafted)
+}
 
 /// The component, or the refusal that it is gone.
 pub(super) fn component(view: DocView<'_>, id: Id<ComponentRec>) -> Result<&ComponentRec, Refusal> {

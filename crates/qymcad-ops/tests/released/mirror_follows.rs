@@ -3,7 +3,7 @@
 //! mirrored from a block stands after the block in the order of building, holds the block's volume, and once the
 //! source grows by a second box it holds the grown volume and still stands after every node of the source.
 
-use qymcad_doc::{AnyId, BodyRef, BodySlot, Combine, FeatureKind, Id, Node, Target};
+use qymcad_doc::{AnyId, BodyRef, BodySlot, Combine, CopiesMade, FeatureKind, Id, Node, Target};
 use qymcad_math::{Length, Placement, Plane, Point3, Unit3, Vec3};
 use qymcad_ops::{AssemblyOp, MirrorPartSpec, OpRequest};
 
@@ -57,7 +57,12 @@ fn a_mirrored_part_follows_its_source_and_stands_after_it() {
     let root = bench.root();
     bench.in_root();
     let plane = Plane { origin: Point3 { x: 50.0, y: 0.0, z: 0.0 }, normal: Unit3::X };
-    let made = bench.run(&OpRequest::Assembly(AssemblyOp::MirrorPart(MirrorPartSpec { source, plane, into: root })));
+    let made = bench.run(&OpRequest::Assembly(AssemblyOp::MirrorPart(MirrorPartSpec {
+        source,
+        plane,
+        into: root,
+        made: CopiesMade::Clones,
+    })));
     let mirrored = made
         .iter()
         .find_map(|id| if let AnyId::Component(c) = id { Some(*c) } else { None })

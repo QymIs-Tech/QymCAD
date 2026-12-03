@@ -453,6 +453,10 @@ pub struct MirrorPartSpec {
     pub plane: Plane,
     /// The assembly the new part stands in.
     pub into: Id<ComponentRec>,
+    /// What the image is: a part following the source ([`CopiesMade::Clones`]), or a part of its own with the
+    /// source's features copied and reflected at its end ([`CopiesMade::Parts`]). The parts of a sub-assembly are
+    /// mirrored following their sources either way.
+    pub made: CopiesMade,
 }
 
 /// A reference into another component's geometry.

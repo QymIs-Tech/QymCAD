@@ -12,13 +12,13 @@ use std::collections::BTreeSet;
 use qymcad_doc::{
     AnyId, ArrayDirection, CompPatternAxis, CompPatternField, CompPatternLayout, CompPatternRec, CompPatternValue,
     CompRow, CompRows, ComponentKind, ComponentRec, CopiesMade, DocView, Edit, Evaluation, FeatureKind, Grounding, Id,
-    Name, NameKind, NameTable, Node, NodePlace, NodeState, Origin, Refusal, RefusalPlace, Value, ValueKey,
-    ValueRefusal, apart::apart_by, clone_subtree, graft,
+    Name, NameKind, NameTable, Node, NodePlace, NodeState, Refusal, RefusalPlace, Value, ValueKey, ValueRefusal,
+    apart::apart_by,
 };
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_value::{CountRange, Limits, count_of};
 
-use super::tree::movable;
+use super::tree::{CopyAt, movable, part_copied};
 use super::{at_record, whole};
 use crate::naming::auto_name;
 use crate::remove::{deletion, remove_all};
@@ -311,13 +311,9 @@ fn grow(edit: &mut Edit<'_>, record: &CompPatternRec, grown: Grown<'_>) -> Resul
                 edit.components().insert(copy)?
             }
             CopiesMade::Parts => {
-                let piece = clone_subtree(&view, record.source, grown.names)?;
-                let copy = graft(edit, piece, record.parent, Origin::ThisDocument)?.root;
-                let mut components = edit.components();
-                components.set_name(copy, name)?;
-                components.set_order(copy, order)?;
-                components.set_placement(copy, source.placement)?;
-                copy
+                let at =
+                    CopyAt { source: record.source, into: record.parent, name, order, placement: source.placement };
+                part_copied(edit, grown.names, at)?.root
             }
         };
         let mut patterns = edit.comp_patterns();

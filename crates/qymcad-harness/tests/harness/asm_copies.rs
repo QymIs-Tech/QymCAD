@@ -534,3 +534,92 @@ struct Mirrored {
     node: qymcad_doc::Id<qymcad_doc::Node>,
     image: qymcad_doc::Id<qymcad_doc::ComponentRec>,
 }
+
+/// A mirror asked with its clones on or off, and what its image holds.
+struct MirrorMade {
+    what: &'static str,
+    clones: qymcad_tool::Lit,
+    holds: &'static [qymcad_doc::FeatureCode],
+}
+
+/// THE MIRROR OF A PART MAKES A PART OF ITS OWN WITH ITS CLONES OFF: the block in the assembly mirrored in its front
+/// face, "Create clones" on and off - on, the image holds one node that follows the block; off, the image holds the
+/// block's own sketch and extrusion copied and a datum plane and a mirror of its body at their end, its own features
+/// to edit. Either way every node of the image builds and a click on the top of the image, across the front face,
+/// takes the image, and the image of its own stands where the following one does, its box the same.
+#[test]
+fn the_mirror_of_a_part_makes_a_part_of_its_own_with_its_clones_off() {
+    use qymcad_doc::FeatureCode;
+    let rows = [
+        MirrorMade { what: "clones on", clones: qymcad_tool::Lit::On, holds: &[FeatureCode::MirrorPart] },
+        MirrorMade {
+            what: "clones off",
+            clones: qymcad_tool::Lit::Off,
+            holds: &[FeatureCode::Sketch, FeatureCode::Prism, FeatureCode::Plane, FeatureCode::Mirror],
+        },
+    ];
+    let mut faults = Vec::new();
+    let mut reaches = Vec::new();
+    for row in rows {
+        let mut driver = start(&format!("asm-mirror-{}", row.what.replace(' ', "-")));
+        Fixture::BlockInAssembly.build(&mut driver).expect("the block");
+        let _root = driver.finish_open();
+        let source = driver
+            .harness()
+            .read(|read| read.doc().components().children(read.doc().root()).next().map(|part| part.id))
+            .flatten()
+            .expect("the part of the block");
+        let clones =
+            qymcad_tool::SwitchIs { key: qymcad_tool::SwitchKey::new("clones").expect("a key"), is: row.clones };
+        let using = ToolUse { switches: vec![clones], ..mirrored(&driver) };
+        driver.use_tool(&using).expect("the part mirrored");
+        driver.settle().expect("settled");
+        let image = driver
+            .harness()
+            .read(|read| {
+                let doc = read.doc();
+                let image = doc.components().children(doc.root()).map(|part| part.id).find(|part| *part != source)?;
+                let nodes: Vec<qymcad_doc::Id<qymcad_doc::Node>> =
+                    doc.timeline().in_order().filter(|node| node.part == image).map(|node| node.id).collect();
+                let codes = nodes.iter().filter_map(|id| doc.node(*id)).map(|node| node.kind.code()).collect();
+                let built = nodes.iter().all(|id| {
+                    read.derived().node(*id).is_some_and(|node| node.outcome == qymcad_rebuild::NodeOutcome::Built)
+                });
+                let reach = qymcad_ops::DerivedFacts::part_box(&read.facts(), image);
+                Some(Image { part: image, codes, built, reach })
+            })
+            .flatten();
+        let taken = taken_at(&mut driver, Point3 { x: 20.0, y: -15.0, z: 10.0 });
+        driver.quit();
+        let Some(image) = image else {
+            faults.push(format!("{}: no image made", row.what));
+            continue;
+        };
+        let picked = taken == format!("Record(Component({:?}))", image.part);
+        reaches.push(image.reach);
+        if image.codes != row.holds || !image.built || !picked {
+            faults.push(format!(
+                "{}: the image holds {:?}, built {}, a click on its top takes {taken:?}",
+                row.what, image.codes, image.built
+            ));
+        }
+    }
+    // the image of its own stands where the following one does, as large
+    if let [Some(qymcad_math::Box3::Spanned(linked)), Some(qymcad_math::Box3::Spanned(own))] = reaches.as_slice()
+        && (linked.max - own.max).length() + (linked.min - own.min).length() > 1e-6
+    {
+        faults.push(format!("the images stand apart: following {linked:?}, of its own {own:?}"));
+    }
+    if !reaches.iter().all(|reach| matches!(reach, Some(qymcad_math::Box3::Spanned(_)))) {
+        faults.push(format!("an image has no box: {reaches:?}"));
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// The image of a mirror: its part, the kinds of its nodes in their order, whether all build, and its box.
+struct Image {
+    part: qymcad_doc::Id<qymcad_doc::ComponentRec>,
+    codes: Vec<qymcad_doc::FeatureCode>,
+    built: bool,
+    reach: Option<qymcad_math::Box3>,
+}

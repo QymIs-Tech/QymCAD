@@ -276,6 +276,13 @@ How far the drive of a joint's slot is swept when its motion is played, so the m
 - `pub fn drive_sweep(ask: SweepAsk<'_>) -> Option<DriveSweep>` - THE RANGE A DRIVE IS SWEPT OVER when the motion of a slot is played (see the module documentation).
 - `fn travel_span(ask: SweepAsk<'_>, second: Id<ConnectorRec>, axis: SlotAxis) -> Option<f64>` - The length of the part a joint drives along the travel of a slot: its box seen along the axis the travel runs along in the world, so "the length of the part" and "where it moves" are read along one axis.
 
+## `qymcad_ops::assembly::tree::mirror::apart`
+
+THE MIRROR OF A PART AS A PART OF ITS OWN: the source's sketches and features copied into a new part, then its body
+
+- `pub(in crate::assembly) struct Apart` - A part to mirror as a part of its own: the source, the assembly the part stands in, the normal of the plane in the source's frame, where the part stands in that assembly and its place among its siblings.
+- `pub(in crate::assembly) fn part_of_its_own(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, apart: Apart) -> Result<Applied, Refusal>` - MAKES THE MIRRORED PART OF ITS OWN: the source copied into `into` ([`part_copied`], as a pattern of parts of their own copies), placed where the image stands; a datum plane through the part's origin across the normal, and a mirror of the copy of the source's body through it keeping the image alone ([`MirrorKeeps::Image`]), both at the end of the part's timeline.
+
 ## `qymcad_ops::assembly::tree::mirror`
 
 The mirror of a component: the check, the image of a part or of a sub-assembly laid across a plane, and the joints,
@@ -332,6 +339,8 @@ The mirror of a component: the check, the image of a part or of a sub-assembly l
 
 The component tree: new parts and assemblies, clones, moves into another assembly, the order among siblings,
 
+- `pub(in crate::assembly) struct CopyAt` - Where a copy of a component goes: what it copies, the assembly it stands in, its name, its place among the assembly's children and where it stands there.
+- `pub(in crate::assembly) fn part_copied(edit: &mut Edit<'_>, names: &NameTable, at: CopyAt) -> Result<Grafted, Refusal>` - THE COPY OF A COMPONENT OF ITS OWN: its subtree copied with its sketches and features ([`clone_subtree`]) into `at.into`, named, ordered and placed - what a pattern of parts of their own lays, and a mirror of a part of its own copies before reflecting it.
 - `pub(super) fn component(view: DocView<'_>, id: Id<ComponentRec>) -> Result<&ComponentRec, Refusal>` - The component, or the refusal that it is gone.
 - `pub(super) fn movable(view: DocView<'_>, id: Id<ComponentRec>) -> Result<&ComponentRec, Refusal>` - The component, unless it is gone or the root: the root is not moved, deleted, grouped or reparented.
 - `pub(super) fn assembly(view: DocView<'_>, id: Id<ComponentRec>) -> Result<&ComponentRec, Refusal>` - The component, unless it is gone or a part: components stand only in assemblies.

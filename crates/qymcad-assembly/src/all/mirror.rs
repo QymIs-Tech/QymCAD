@@ -5,7 +5,8 @@
 //! one job owned here: the mirror tool, its spec, hooks and contract.
 
 use qymcad_doc::{
-    AnyId, BasePlane, ComponentRec, FeatureCode, FeatureKind, Id, MirrorPartFeature, Node, NodePlace, Refusal,
+    AnyId, BasePlane, ComponentRec, CopiesMade, FeatureCode, FeatureKind, Id, MirrorPartFeature, Node, NodePlace,
+    Refusal,
 };
 use qymcad_math::{Plane, Unit3, tol};
 use qymcad_ops::{AssemblyOp, MirrorPartSpec, OpRequest, PlaceComponent, mirror_image, seen_world};
@@ -13,17 +14,17 @@ use qymcad_phrase::{Phrase, key};
 use qymcad_pick::{PlaneRef, WantKind};
 use qymcad_tool::kit::WIDER;
 use qymcad_tool::{
-    After, AfterApply, Aim, BoxLayout, BoxPlace, Dependency, Derived, Editing, Ends, Flow, HitAnswer, IconId, Made,
-    Need, OpKind, Pick, PressAnswer, PressKey, PreviewKind, Product, ProductKind, ProductSet, Remember, ReopenTarget,
-    Reopens, RowKind, Shown, SlotFill, SlotKey, SlotValue, ToolRead, ToolSpec, ToolState, Upstream, UpstreamChange,
-    Wanted, slot_plane, usual,
+    After, AfterApply, Aim, BoxLayout, BoxPlace, Dependency, Derived, Editing, Ends, Flow, HitAnswer, IconId, Lit,
+    Made, Need, OpKind, Pick, PressAnswer, PressKey, PreviewKind, Product, ProductKind, ProductSet, Remember,
+    ReopenTarget, Reopens, RowKind, Shown, SlotFill, SlotKey, SlotValue, SwitchKey, SwitchSpec, ToolRead, ToolSpec,
+    ToolState, Upstream, UpstreamChange, Wanted, slot_plane, usual,
 };
 
 use super::kit::{
     Basis, Built, Counts, FIRST_FRONT, Follows, Held, ONE, Recipe, SlotDraft, Steps, component_of, contract, head,
     no_press, nothing_derived, one_tool, parts, planes_known, put_down, row_value, sketched_after, slot, values_only,
 };
-use crate::common::{KitFault, ToolGroup, assembly_worked_in, bench, tool_id};
+use crate::common::{KitFault, ToolGroup, assembly_worked_in, bench, builtin, tool_id};
 
 /// The mirrored copy of a part.
 pub(crate) const TOOL: &str = "mirror-part";
@@ -44,6 +45,7 @@ struct Mirror {
     spec: ToolSpec,
     part: SlotKey,
     plane: SlotKey,
+    clones: SwitchKey,
 }
 
 impl Mirror {
@@ -51,12 +53,23 @@ impl Mirror {
         let bench = bench()?;
         let part = SlotKey::new("part")?;
         let plane = SlotKey::new("plane")?;
+        let clones = SwitchKey::new("clones")?;
         let spec = ToolSpec {
             id: tool_id(&bench, TOOL)?,
             head: head(key!("mp-title"), IconId::AssemblyMirror, "assembly/04-arrays")?,
             flow: Flow::Command,
             modes: Vec::new(),
-            switches: Vec::new(),
+            // on, the image follows the part it mirrors; off, a part of its own, the part's sketches and features
+            // copied and its body reflected at their end, an edit of one reaching no other - as the pattern's own
+            switches: vec![SwitchSpec {
+                look: qymcad_tool::SwitchLook::Tick,
+                key: clones.clone(),
+                word: builtin(key!("comp-create-clones")),
+                default: Lit::On,
+                // a mirror reopened stays what it was made: following its part
+                shown: Shown::When(qymcad_tool::Condition::Editing(qymcad_tool::EditingKind::New)),
+                hint: Some(builtin(key!("comp-create-clones-hint"))),
+            }],
             presses: Vec::new(),
             slots: vec![
                 slot(SlotDraft {
@@ -94,7 +107,7 @@ impl Mirror {
             preview: PreviewKind::Gesture,
             layout: BoxLayout::default(),
         };
-        Ok(Mirror { spec, part, plane })
+        Ok(Mirror { spec, part, plane, clones })
     }
 }
 
@@ -176,7 +189,13 @@ impl Recipe for Mirror {
             | Editing::CompPattern(_)
             | Editing::Connector(_)
             | Editing::Param(_)
-            | Editing::Mate(_) => OpRequest::Assembly(AssemblyOp::MirrorPart(MirrorPartSpec { source, plane, into })),
+            | Editing::Mate(_) => {
+                let made = match inputs.lit(&self.clones) {
+                    Lit::On => CopiesMade::Clones,
+                    Lit::Off => CopiesMade::Parts,
+                };
+                OpRequest::Assembly(AssemblyOp::MirrorPart(MirrorPartSpec { source, plane, into, made }))
+            }
         };
         Ok(Product::Operation(Box::new(request)))
     }

@@ -15,6 +15,9 @@ use super::{
 };
 use crate::feature::make_datum;
 use crate::{DatumAt, DatumShape, FaceAxis, NewDatum};
+use qymcad_doc::CopiesMade;
+
+mod apart;
 
 /// Why a part or a sub-assembly may not be mirrored: the source is gone or the root, a sub-assembly holds no part with
 /// a body, or the target is gone or a part.
@@ -88,7 +91,8 @@ pub(in crate::assembly) fn mirror(
     let view = edit.view().as_view();
     let kind = view.component(mirror.source).map(|c| c.kind);
     if kind != Some(ComponentKind::Assembly) {
-        let alone = MirroredPart { source: mirror.source, into: mirror.into, plane: mirror.plane, of: None };
+        let alone =
+            MirroredPart { source: mirror.source, into: mirror.into, plane: mirror.plane, of: None, made: mirror.made };
         return mirror_part(edit, ctx, alone);
     }
     // a pattern of components inside the sub-assembly is mirrored as a pattern over the image of its source, its copies
@@ -123,7 +127,9 @@ pub(in crate::assembly) fn mirror(
     let mut images = Vec::new();
     for part in parts {
         let of = Some(mirror.source);
-        let one = mirror_part(edit, ctx, MirroredPart { source: part, into: assembly, plane: mirror.plane, of })?;
+        // the parts of a sub-assembly are mirrored linked, one mirror reopened and changed together
+        let member = MirroredPart { source: part, into: assembly, plane: mirror.plane, of, made: CopiesMade::Clones };
+        let one = mirror_part(edit, ctx, member)?;
         if let [AnyId::Component(image), AnyId::Node(node)] = one.made[..] {
             images.push(Image { source: part, part: image, node });
         }
@@ -721,10 +727,13 @@ struct MirroredPart {
     into: Id<ComponentRec>,
     plane: Plane,
     of: Option<Id<ComponentRec>>,
+    made: CopiesMade,
 }
 
 /// Makes a new part in `into` whose body is the source's reflected through the plane ([`FeatureKind::MirrorPart`]),
-/// standing where the plane puts the image ([`mirror_image`]); the part's own placement is free to move after.
+/// standing where the plane puts the image ([`mirror_image`]); the part's own placement is free to move after. Asked
+/// for parts of their own ([`CopiesMade::Parts`]), the part is a copy of the source's features reflected at its end
+/// ([`apart::part_of_its_own`]).
 fn mirror_part(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, mirror: MirroredPart) -> Result<Applied, Refusal> {
     let view = edit.view().as_view();
     let source = seen_world(view, ctx.facts, AnyId::Component(mirror.source))?;
@@ -732,6 +741,10 @@ fn mirror_part(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, mirror: MirroredPart) ->
     let image = mirror_image(source, mirror.plane);
     let placement = image.world.then(frame.inverse());
     let order = next_order(view, mirror.into);
+    if mirror.made == CopiesMade::Parts {
+        let own = apart::Apart { source: mirror.source, into: mirror.into, normal: image.normal, placement, order };
+        return apart::part_of_its_own(edit, ctx, own);
+    }
     let name = auto_name(view, NameKind::Part);
     let node_name = auto_name(view, NameKind::Operation);
     let part = ComponentRec {

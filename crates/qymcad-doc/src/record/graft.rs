@@ -356,7 +356,7 @@ pub fn graft(
         }
     }
     put(edit, piece, &renamed.map)?;
-    Ok(Grafted { root, names: renamed.names })
+    Ok(Grafted { root, names: renamed.names, moved: map })
 }
 
 /// A graft put into a document.
@@ -366,6 +366,9 @@ pub struct Grafted {
     pub root: Id<ComponentRec>,
     /// The topological names the copied records read, as the copy's own rebuild gives them.
     pub names: NameTable,
+    /// The id each record copied took: what a record of the source stands for in the copy. A record left out of the
+    /// copy keeps its own id here, so an answer is checked to belong to the copy.
+    pub moved: IdMap,
 }
 
 /// A subtree saved as a document of its own: the document, and the topological names its records read, as its own
