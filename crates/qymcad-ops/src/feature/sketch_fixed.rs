@@ -7,8 +7,8 @@
 //! for the write alike.
 
 use qymcad_doc::{
-    AnyId, ComponentRec, DocView, Edit, FeatureKind, Id, Node, NodePlace, ProjectionSource, Refusal, SketchRec,
-    check_reorder, node_holding,
+    AnyId, ComponentRec, DocView, Edit, FeatureKind, Id, Node, NodeDraft, NodePlace, ProjectionSource, Refusal,
+    SketchRec, check_insert, check_reorder, node_holding,
 };
 use qymcad_math::Frame3;
 
@@ -27,14 +27,15 @@ pub(super) struct ToFix {
     pub(super) frame: Frame3,
 }
 
-/// THE SKETCHES `spec`, PUT IN AT `place` IN `part`, READS FROM BELOW THAT ARE FIXED WHERE THEY STAND: each read
-/// sketch whose node stands below the place and that the timeline cannot move up to it as it lies (it lies on a face or
-/// a datum plane made below the place). A sketch that cannot be fixed - never laid, or projecting a body made below the place, which
-/// it would still read - answers the refusal of the move ([`check_reorder`]).
+/// THE SKETCHES `spec`, PUT IN AT `place` IN `part`, READS FROM BELOW THAT ARE FIXED WHERE THEY STAND: none when the
+/// timeline puts the operation in as it is ([`check_insert`]); else each read sketch whose node stands below the place
+/// and that the timeline cannot move up to it as it lies (it lies on a face or a datum plane made below the place). A
+/// sketch that cannot be fixed - never laid, or projecting a body made below the place, which it would still read -
+/// answers the refusal of the move ([`check_reorder`]); with none to fix, the refusal of the insert.
 ///
 /// # Errors
 ///
-/// The refusal of the move of a sketch that cannot be fixed.
+/// The refusal of the move of a sketch that cannot be fixed; the refusal of the insert when no sketch is to be fixed.
 pub(super) fn to_fix(
     view: DocView<'_>,
     facts: &dyn DerivedFacts,
@@ -42,6 +43,11 @@ pub(super) fn to_fix(
     part: Id<ComponentRec>,
     place: NodePlace,
 ) -> Result<Vec<ToFix>, Refusal> {
+    // the operation put in as it is, on a copy, by the timeline's own insert: every sketch it reads directly comes up
+    // to it, or none needs fixing - the check and the write answer alike
+    let Err(trial) = check_insert(&view, NodeDraft { kind: spec, part, place, loose: &[] }) else {
+        return Ok(Vec::new());
+    };
     let above: Vec<Id<Node>> =
         super::nodes_above(view, part, super::Above::Place(place)).iter().map(|n| n.id).collect();
     let mut sketches: Vec<Id<SketchRec>> = Vec::new();
@@ -75,6 +81,14 @@ pub(super) fn to_fix(
         let Some(frame) = stands_in_part(facts, sketch, world) else { return Err(refusal) };
         fixed.push(ToFix { sketch, part: holder.part, frame });
     }
+    // the insert refused and no sketch can be fixed: the run would answer the insert's refusal
+    if fixed.is_empty() {
+        return Err(trial);
+    }
+    // the insert tried again with the sketches fixed, which then read nothing below: what else it reads from below
+    // (a body past the bar) the run refuses alike
+    let loose: Vec<Id<SketchRec>> = fixed.iter().map(|one| one.sketch).collect();
+    check_insert(&view, NodeDraft { kind: spec, part, place, loose: &loose })?;
     Ok(fixed)
 }
 

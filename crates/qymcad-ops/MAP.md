@@ -870,7 +870,7 @@ The behaviour of the kinds that make a solid from a profile or from nothing: pri
 A SKETCH AN OPERATION READS FROM BELOW WHERE THE OPERATION IS PUT IN: a sketch does not depend on the history, so an
 
 - `pub(super) struct ToFix` - A sketch an operation put in at a place reads that cannot come up to it as it lies, and where it stands in its part.
-- `pub(super) fn to_fix(view: DocView<'_>, facts: &dyn DerivedFacts, spec: &FeatureKind, part: Id<ComponentRec>, place: NodePlace) -> Result<Vec<ToFix>, Refusal>` - THE SKETCHES `spec`, PUT IN AT `place` IN `part`, READS FROM BELOW THAT ARE FIXED WHERE THEY STAND: each read sketch whose node stands below the place and that the timeline cannot move up to it as it lies (it lies on a face or a datum plane made below the place).
+- `pub(super) fn to_fix(view: DocView<'_>, facts: &dyn DerivedFacts, spec: &FeatureKind, part: Id<ComponentRec>, place: NodePlace) -> Result<Vec<ToFix>, Refusal>` - THE SKETCHES `spec`, PUT IN AT `place` IN `part`, READS FROM BELOW THAT ARE FIXED WHERE THEY STAND: none when the timeline puts the operation in as it is ([`check_insert`]); else each read sketch whose node stands below the place and that the timeline cannot move up to it as it lies (it lies on a face or a datum plane made below the place).
 - `pub(super) fn fix(edit: &mut Edit<'_>, sketches: &[ToFix], place: NodePlace) -> Result<Fixed, Refusal>` - Fixes each sketch of `sketches` on a datum plane of its own laid where it stands, each plane's node put in at `place`, the external references the sketches leave unread taken away.
 - `pub(super) struct Fixed` - What fixing the sketches an operation reads did.
 

@@ -270,6 +270,9 @@ The write guard of the timeline: nodes put in at the rollback bar or after a nod
   - `pub fn reorder(&mut self, node: Id<Node>, to: NodePlace) -> Result<(), Refusal>` - Moves a node to `to`.
   - `pub fn set_bar(&mut self, at: BarAt) -> Result<(), Refusal>` - Moves a rollback bar: the bar of one part, or of every part at once ([`BarAt`]); the bars of the other parts stay where they stand.
   - `fn node_mut(&mut self, node: Id<Node>) -> Result<&mut Node, Refusal>`
+- `pub struct NodeDraft` - A node to be put in, before it has an id of its own: what [`check_insert`] tries.
+- `pub fn check_insert(view: &DocView<'_>, draft: NodeDraft<'_>) -> Result<(), Refusal>` - Whether a node of `draft` may be put in, with the refusal [`TimelineEdit::insert`] would answer: the insert run on a copy of the document, the sketches it reads from below lifted up to it and the order of building checked, so an operation answers before Enter what Apply would answer.
+- `fn insert_into(doc: &mut Document, node: Node, place: NodePlace) -> Result<Id<Node>, Refusal>` - THE ONE PLACE A NODE IS PUT IN, for the write ([`TimelineEdit::insert`]) and for the check ([`check_insert`]).
 - `pub fn check_reorder(view: &DocView<'_>, node: Id<Node>, to: NodePlace) -> Result<(), Refusal>` - Whether `node` may move to `to`, with the refusal [`TimelineEdit::reorder`] would answer: the move tried on a copy of the timeline, chains and all, and the order of building checked on it, so an operation answers before Enter what Apply would answer.
 - `fn reordered(doc: &Document, node: Id<Node>, to: NodePlace) -> Result<Option<Timeline>, Refusal>` - The timeline of `doc` with `node` moved to `to`, or why the move is refused; `None` when the move changes nothing.
 - `fn own(node: Id<Node>) -> BodyRef` - The own body of a node.

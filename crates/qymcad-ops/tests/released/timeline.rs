@@ -384,3 +384,109 @@ fn a_sketch_on_a_rolled_back_face_is_fixed_at_any_bar_and_one_following_a_body_b
     });
     let _refusal = bench.refused(&bench.create(spec));
 }
+
+/// A sketch of the bored block an extrusion is made of, put in where the bar stands.
+#[derive(Clone, Copy, Debug)]
+enum Drawn {
+    /// A square on XY beside the block.
+    Beside,
+    /// A square on the top of the hole, a face the hole makes.
+    OnTheTop,
+    /// A sketch on XY projecting the outline of the top of the hole as it follows it.
+    Following,
+}
+
+/// What the extrusion makes of its sketch.
+#[derive(Clone, Copy, Debug)]
+enum Makes {
+    /// A body of its own.
+    NewBody,
+    /// A cut of the body the hole leaves, which stands past the bar.
+    CutOfTheHole,
+}
+
+/// Where the bar of the bored block stands when the extrusion is put in.
+#[derive(Clone, Copy, Debug)]
+enum BarStands {
+    /// Before every node.
+    AtStart,
+    /// After the block, the hole past it.
+    AfterBlock,
+}
+
+/// THE CHECK OF AN OPERATION PUT IN AT THE BAR ANSWERS WHAT ITS RUN ANSWERS, WHATEVER SKETCH IT READS FROM BELOW: for
+/// each sketch of the bored block drawn after the hole (a square beside, a square on the top of the hole, a sketch
+/// following the top of the hole), each place of the bar (before everything, after the block) and each thing it makes
+/// (a body of its own, a cut of the body of the hole past the bar), its extrusion at the bar is checked and then run - the check lets through what the run makes and refuses what the run refuses, with the
+/// same refusal. The check and the run put the node in by one door, on a copy for the check.
+#[test]
+fn the_check_of_an_operation_at_the_bar_answers_what_its_run_answers_whatever_sketch_it_reads_from_below() {
+    let mut faults = Vec::new();
+    for drawn in [Drawn::Beside, Drawn::OnTheTop, Drawn::Following] {
+        for bar in [BarStands::AtStart, BarStands::AfterBlock] {
+            for makes in [Makes::NewBody, Makes::CutOfTheHole] {
+                let Bored { mut bench, block, hole } = bored(&format!("timeline-check-{drawn:?}-{bar:?}-{makes:?}"));
+                let up = bench.face_towards(hole, Vec3 { x: 0.0, y: 0.0, z: 1.0 });
+                let sketch = match drawn {
+                    Drawn::Beside => {
+                        let beside = bench.sketch();
+                        bench.rect(beside, Rect { centre: Point2 { x: 40.0, y: 0.0 }, half: Vec2 { x: 5.0, y: 5.0 } });
+                        beside
+                    }
+                    Drawn::OnTheTop => {
+                        let on_top = bench.sketch_on(SketchSeat::Face(bench.face_ref(hole, up)));
+                        bench.square(on_top, 2.0);
+                        on_top
+                    }
+                    Drawn::Following => {
+                        let follows = bench.sketch();
+                        let top = bench.face_ref(hole, up);
+                        bench.run(&OpRequest::Sketch(SketchOp::Project(ProjectInto {
+                            sketch: follows,
+                            source: ProjSource::FaceOutline(top),
+                            follow: ProjectionFollow::Associative,
+                            usage: EntityUse::Geometry,
+                        })));
+                        follows
+                    }
+                };
+                bench.settle();
+                let at = match bar {
+                    BarStands::AtStart => BarAt::StartOfEvery,
+                    BarStands::AfterBlock => BarAt::After(block),
+                };
+                bench.run(&timeline(TimelineOp::SetBar(at)));
+                bench.settle();
+                let profiles =
+                    bench.doc(|doc| doc.sketch(sketch).map(|s| s.contours.ids().collect()).unwrap_or_default());
+                let request = bench.create(FeatureKind::Prism(qymcad_doc::PrismFeature {
+                    faces: Vec::new(),
+                    profiles,
+                    extent: Extent::Length { value: Value::literal(3.0) },
+                    combine: match makes {
+                        Makes::NewBody => Combine::NewBody,
+                        Makes::CutOfTheHole => Combine::Cut(Target::Piece(BodyRef { node: hole, slot: BodySlot::OWN })),
+                    },
+                }));
+                let checked = qymcad_ops::OpDoor::check(&bench.session, &request);
+                let ran = bench.session.run(&request);
+                let agrees = match (&checked, &ran) {
+                    (None, qymcad_session::OpOutcome::Done { .. }) => true,
+                    (Some(said), qymcad_session::OpOutcome::Refused(refusal)) => said == refusal,
+                    (
+                        None | Some(_),
+                        qymcad_session::OpOutcome::Done { .. }
+                        | qymcad_session::OpOutcome::Refused(_)
+                        | qymcad_session::OpOutcome::Unchanged
+                        | qymcad_session::OpOutcome::Pending
+                        | qymcad_session::OpOutcome::Busy,
+                    ) => false,
+                };
+                if !agrees {
+                    faults.push(format!("{drawn:?} {makes:?} with the bar {bar:?}: checked {checked:?}, ran {ran:?}"));
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}

@@ -17,7 +17,10 @@ use super::{Arc, Document, Id, IdTaken, Mark, Node, Refusal};
 
 use crate::document::bar_place;
 use crate::record::{BodyChange, bodies_read, repoint};
-use crate::records::{BarAt, BodyRef, BodySlot, ComponentRec, FeatureKind, NodeState, PartBar, RollbackBar};
+use crate::records::{
+    BarAt, BasePlane, BodyRef, BodySlot, ComponentRec, FeatureKind, NodeState, PartBar, RollbackBar, SketchPlane,
+    SketchRec,
+};
 use crate::{AnyId, DependencyIndex, DocView, Name, NameLinks, StructureRefusal, Timeline, held_by};
 
 /// Where a node is put in the timeline.
@@ -69,61 +72,8 @@ impl<'e> TimelineEdit<'e> {
     /// to put it after does not exist; [`StructureRefusal::OrderBreaksInputs`] when the node reads a node that would
     /// stand after it. The timeline is left as it was.
     pub fn insert(&mut self, node: Node, place: NodePlace) -> Result<Id<Node>, Refusal> {
-        let id = node.id;
-        let view = self.doc.view();
-        let timeline = view.timeline();
-        if timeline.nodes().contains(id) {
-            return Err(IdTaken { raw: id.raw() }.into());
-        }
-        let part = node.part;
-        let before_bar = timeline.bar(part);
-        let len = timeline.len();
-        let asked = match place {
-            NodePlace::AtBar => timeline.bar_position(part),
-            NodePlace::AtStart => 0,
-            NodePlace::After(anchor) => {
-                timeline.position(anchor).ok_or_else(|| Refusal::gone(AnyId::Node(anchor)))?.saturating_add(1)
-            }
-        };
-        // a node of a part stands before every node that reads the part whole (its mirrored part, a clone of it), the
-        // reader taking the part as all its nodes leave it - unless it reads a body made after that reader, where it
-        // stands as asked. Reported behaviour: a part mirrored, then grown by a box, and the mirror stayed the part as
-        // it was.
-        let reads_after = |reader: usize| {
-            bodies_read(&node).iter().any(|body| timeline.position(body.node).is_some_and(|place| place >= reader))
-        };
-        let at = first_reader_of(timeline, node.part)
-            .filter(|reader| *reader < asked && !reads_after(*reader))
-            .unwrap_or(asked);
-        let bar = if at < asked {
-            before_bar
-        } else {
-            match place {
-                NodePlace::AtBar if before_bar == RollbackBar::AtEnd => before_bar,
-                NodePlace::AtBar => RollbackBar::After(id),
-                NodePlace::After(anchor) if before_bar == RollbackBar::After(anchor) => RollbackBar::After(id),
-                NodePlace::AtStart | NodePlace::After(_) => before_bar,
-            }
-        };
-        let saved = timeline.clone();
-        let reads = bodies_read(&node);
-        let timeline = self.timeline();
-        Arc::make_mut(&mut timeline.order).insert(at, id);
-        timeline.nodes.map_mut().insert(id, node);
-        keep_bar(timeline, part, bar);
-        if at < len {
-            for body in reads {
-                if let Some(next) = next_consumer(timeline, at, body) {
-                    repoint_in(timeline, next, BodyChange { from: body, to: own(id) });
-                }
-            }
-            lift_sketches_read(self.doc, id);
-            if !order_holds(self.doc) {
-                *self.doc.fields_mut().timeline = saved;
-                return Err(order_breaks(id));
-            }
-        }
-        Ok(id)
+        self.mark.hit();
+        insert_into(self.doc, node, place)
     }
 
     /// Replaces the operation of a node, keeping its id, name, part and state: the edit path of a node uses the same
@@ -284,6 +234,107 @@ impl<'e> TimelineEdit<'e> {
         }
         self.timeline().nodes.map_mut().get_mut(&node).ok_or_else(|| Refusal::gone(AnyId::Node(node)))
     }
+}
+
+/// A node to be put in, before it has an id of its own: what [`check_insert`] tries.
+#[derive(Clone, Copy, Debug)]
+pub struct NodeDraft<'a> {
+    /// The operation and its values.
+    pub kind: &'a FeatureKind,
+    /// The part it belongs to.
+    pub part: Id<ComponentRec>,
+    /// Where it is put in.
+    pub place: NodePlace,
+    /// The sketches the write fixes where they stand before it puts the node in, each on a datum plane of its own
+    /// laid at the place: on the copy they lie on a base plane, reading nothing of the history.
+    pub loose: &'a [Id<SketchRec>],
+}
+
+/// Whether a node of `draft` may be put in, with the refusal [`TimelineEdit::insert`] would answer: the insert run on a
+/// copy of the document, the sketches it reads from below lifted up to it and the order of building checked, so an
+/// operation answers before Enter what Apply would answer.
+///
+/// # Errors
+///
+/// As [`TimelineEdit::insert`]: [`StructureRefusal::Gone`] when the node to put it after does not exist;
+/// [`StructureRefusal::OrderBreaksInputs`] when the node reads a node that would stand after it.
+pub fn check_insert(view: &DocView<'_>, draft: NodeDraft<'_>) -> Result<(), Refusal> {
+    let doc = view.doc();
+    // an id no record holds: past the greatest of the document, as its allocator hands them out
+    let raw = doc.greatest_id().map_or(1, |most| most.saturating_add(1));
+    let node = Node {
+        id: Id::from_raw(raw),
+        name: Name::Given(String::new()),
+        kind: draft.kind.clone(),
+        part: draft.part,
+        state: NodeState::Active,
+    };
+    let mut trial = Document::clone(doc);
+    let sketches = trial.fields_mut().sketches.map_mut();
+    for sketch in draft.loose {
+        if let Some(record) = sketches.get_mut(sketch) {
+            record.plane = SketchPlane::World(BasePlane::Xy);
+        }
+    }
+    insert_into(&mut trial, node, draft.place).map(drop)
+}
+
+/// THE ONE PLACE A NODE IS PUT IN, for the write ([`TimelineEdit::insert`]) and for the check ([`check_insert`]).
+fn insert_into(doc: &mut Document, node: Node, place: NodePlace) -> Result<Id<Node>, Refusal> {
+    let id = node.id;
+    let view = doc.view();
+    let timeline = view.timeline();
+    if timeline.nodes().contains(id) {
+        return Err(IdTaken { raw: id.raw() }.into());
+    }
+    let part = node.part;
+    let before_bar = timeline.bar(part);
+    let len = timeline.len();
+    let asked = match place {
+        NodePlace::AtBar => timeline.bar_position(part),
+        NodePlace::AtStart => 0,
+        NodePlace::After(anchor) => {
+            timeline.position(anchor).ok_or_else(|| Refusal::gone(AnyId::Node(anchor)))?.saturating_add(1)
+        }
+    };
+    // a node of a part stands before every node that reads the part whole (its mirrored part, a clone of it), the
+    // reader taking the part as all its nodes leave it - unless it reads a body made after that reader, where it
+    // stands as asked. Reported behaviour: a part mirrored, then grown by a box, and the mirror stayed the part as
+    // it was.
+    let reads_after = |reader: usize| {
+        bodies_read(&node).iter().any(|body| timeline.position(body.node).is_some_and(|place| place >= reader))
+    };
+    let at =
+        first_reader_of(timeline, node.part).filter(|reader| *reader < asked && !reads_after(*reader)).unwrap_or(asked);
+    let bar = if at < asked {
+        before_bar
+    } else {
+        match place {
+            NodePlace::AtBar if before_bar == RollbackBar::AtEnd => before_bar,
+            NodePlace::AtBar => RollbackBar::After(id),
+            NodePlace::After(anchor) if before_bar == RollbackBar::After(anchor) => RollbackBar::After(id),
+            NodePlace::AtStart | NodePlace::After(_) => before_bar,
+        }
+    };
+    let saved = timeline.clone();
+    let reads = bodies_read(&node);
+    let timeline = doc.fields_mut().timeline;
+    Arc::make_mut(&mut timeline.order).insert(at, id);
+    timeline.nodes.map_mut().insert(id, node);
+    keep_bar(timeline, part, bar);
+    if at < len {
+        for body in reads {
+            if let Some(next) = next_consumer(timeline, at, body) {
+                repoint_in(timeline, next, BodyChange { from: body, to: own(id) });
+            }
+        }
+        lift_sketches_read(doc, id);
+        if !order_holds(doc) {
+            *doc.fields_mut().timeline = saved;
+            return Err(order_breaks(id));
+        }
+    }
+    Ok(id)
 }
 
 /// Whether `node` may move to `to`, with the refusal [`TimelineEdit::reorder`] would answer: the move tried on a copy
