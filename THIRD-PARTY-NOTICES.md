@@ -8,11 +8,12 @@ packages (the Windows zip and the Linux AppImage) as well as the repository.
 
 The geometric kernel — exact B-rep, the boolean operations, the fillets, STEP.
 
-- Version 7.9.3
-- Copyright (c) Open CASCADE SAS
+- Version 8.0.1 with the patches of QymCAD: the fork at the tag `V8_0_1-qymcad-1`
+- Copyright (c) Open CASCADE SAS; the patches (c) the QymCAD authors, under the same licence
 - Licence: **LGPL-2.1 with an additional exception** (the "Open CASCADE Exception"), quoted at
   <https://dev.opencascade.org/resources/licensing>
-- Sources: <https://github.com/Open-Cascade-SAS/OCCT>
+- Sources: <https://github.com/QymIs-Tech/OCCT> (the fork, branch `qymcad`), based on
+  <https://github.com/Open-Cascade-SAS/OCCT>
 
 QymCAD links OCCT **dynamically**: the `TK*` shared libraries lie next to the executable in the
 Windows package and inside the AppImage, and are not compiled into it. LGPL-2.1 §6 is thereby

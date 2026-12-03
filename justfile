@@ -18,7 +18,7 @@ test:
 i18n lang="":
     python3 tools/i18n.py {{lang}}
 
-# --- Linux AppImage (locally, through Docker; OCCT 7.9.3 from source, glibc 2.35) ---
+# --- Linux AppImage (locally, through Docker; our OCCT fork from source, glibc 2.35) ---
 IMG := "qymcad-appimage-builder"
 
 # once (and after every edit of the Dockerfile): build the builder image

@@ -5,7 +5,7 @@
 # own checks with the driver of the window, split over two machines, and the probes of time alone. A step added to the
 # gate is run here by itself; a list of commands written out in this file would drift away from it.
 #
-# Linux only. The kernel is the same OCCT 7.9.3 the release builds, compiled from source once and taken from
+# Linux only. The kernel is the same OCCT fork the release builds, compiled from source once and taken from
 # the cache afterwards; the other two systems are built by `release.yml`, by the button.
 name: checks
 
@@ -69,7 +69,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: /home/runner/occt
-          key: occt-7.9.3-ubuntu-24.04-v2
+          key: occt-V8_0_1-qymcad-1-ubuntu-24.04
           lookup-only: true
       - name: Build the kernel when the cache missed
         if: steps.occt.outputs.cache-hit != 'true'

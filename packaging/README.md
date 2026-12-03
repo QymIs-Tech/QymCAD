@@ -2,17 +2,18 @@
 
 The dev workflow is untouched: `cargo run` / `cargo test` as always. Packages are a separate `--release` path.
 
-The one thing that governs all of this: the application links against **OCCT 7.9.3**, so a package carries
-OCCT inside itself rather than "depending on the system libocct".
+The one thing that governs all of this: the application links against **our fork of OCCT 8.0.1**
+([QymIs-Tech/OCCT](https://github.com/QymIs-Tech/OCCT), tag `V8_0_1-qymcad-1`: OCCT 8.0.1 with our patches), so a
+package carries OCCT inside itself rather than "depending on the system libocct".
 
 ## The kernel
 
-Every build we make compiles OCCT 7.9.3 from source, the same way on every system:
+Every build we make compiles the fork from source, the same way on every system:
 
 ```bash
-curl -sSL -o occt.tar.gz https://github.com/Open-Cascade-SAS/OCCT/archive/refs/tags/V7_9_3.tar.gz
+curl -sSL -o occt.tar.gz https://github.com/QymIs-Tech/OCCT/archive/refs/tags/V8_0_1-qymcad-1.tar.gz
 tar xf occt.tar.gz
-cmake -S OCCT-7_9_3 -B occt-build \
+cmake -S OCCT-8_0_1-qymcad-1 -B occt-build \
   -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release -DBUILD_LIBRARY_TYPE=Shared \
   -DINSTALL_DIR=/opt/occt -DINSTALL_DIR_LAYOUT=Unix \
   -DBUILD_RELEASE_DISABLE_EXCEPTIONS=OFF \
@@ -27,9 +28,10 @@ Then `OCCT_INCLUDE_DIR=/opt/occt/include/opencascade OCCT_LIB_DIR=/opt/occt/lib 
 Three things in it are not a matter of taste. A package of OCCT from a system may differ in any of them, and the
 program built against it is then not the one we test:
 
-- **The version, 7.9.3.** The bridge to the kernel (`crates/qymcad-kernel/src/occt_*.cpp`) stands on how this version
-  behaves; OCCT has changed behaviour between versions under the same calls. A build against another version prints a
-  warning (`crates/qymcad-kernel/build.rs`) and goes on, at the builder's own risk.
+- **The version, the fork at its tag.** The bridge to the kernel (`crates/qymcad-occt/cpp/`) stands on how this version
+  behaves, our patches included; OCCT has changed behaviour between versions under the same calls. A build against
+  another version prints a warning (`crates/qymcad-occt/build/link.rs`, `OCCT_VERSION`) and goes on, at the builder's
+  own risk - and a plain OCCT 8.0.1 lacks our patches, which the warning cannot tell.
 - **Exceptions on** (`BUILD_RELEASE_DISABLE_EXCEPTIONS` set to `OFF`). With OCCT's default (`ON`) a Release build
   compiles its own checks out: a degenerate input is not refused but runs on into the algorithm, and the bridge has
   nothing to catch.
@@ -49,7 +51,7 @@ just pkg-linux            # builds the image (slow the first time: OCCT is compi
 
 Why Ubuntu 22.04 (glibc 2.35) as the base: an AppImage runs on a glibc **no older** than the one it was built
 against. Building on a fresh distribution is therefore not an option - the binary would not start on someone
-else's 24.04 LTS. OCCT 7.9.3 is compiled from source in the same image (apt on 22.04 carries only 7.5). All of
+else's 24.04 LTS. The OCCT fork is compiled from source in the same image (apt on 22.04 carries only OCCT 7.5). All of
 it lives in `packaging/linux/Dockerfile`.
 
 Requirements on the host: `docker`. Rust and OCCT need not be installed - they are in the image.
@@ -65,13 +67,13 @@ The `.exe` with every DLL it needs beside it; unpack and run (Win10/11 x64).
 The build runs under MSVC - the mainstream Rust target on Windows, and the compiler the kernel is built
 with. The C++ ABI does not mix, so the bridge and OCCT must come from the same toolchain.
 
-OCCT is built from source, the same 7.9.3 with the same flags as on Linux (see "The kernel"). In a
+OCCT is built from source, the same fork with the same flags as on Linux (see "The kernel"). In a
 Developer PowerShell for VS 2022:
 
 ```powershell
-curl.exe -sSL -o occt.tar.gz https://github.com/Open-Cascade-SAS/OCCT/archive/refs/tags/V7_9_3.tar.gz
+curl.exe -sSL -o occt.tar.gz https://github.com/QymIs-Tech/OCCT/archive/refs/tags/V8_0_1-qymcad-1.tar.gz
 tar xf occt.tar.gz
-cmake -S OCCT-7_9_3 -B occt-build -A x64 `
+cmake -S OCCT-8_0_1-qymcad-1 -B occt-build -A x64 `
   "-DCMAKE_POLICY_VERSION_MINIMUM=3.5" `
   -DBUILD_LIBRARY_TYPE=Shared -DINSTALL_DIR=C:/occt -DINSTALL_DIR_LAYOUT=Unix `
   -DBUILD_RELEASE_DISABLE_EXCEPTIONS=OFF `

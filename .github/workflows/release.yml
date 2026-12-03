@@ -27,8 +27,8 @@
 # own, MSYS2 updated libmingwex.a, and the halves drifted apart.
 #
 # Linux: the very same Docker image a local build uses (`just pkg-linux`), so what CI produces and
-# what is built by hand are the same artifact. The image compiles OCCT 7.9.3 FROM SOURCE - apt on Ubuntu
-# 22.04 carries only 7.5, while build.rs needs the merged modules of 7.8+ - and that is slow, so the layers are
+# what is built by hand are the same artifact. The image compiles our OCCT fork FROM SOURCE - apt on Ubuntu
+# 22.04 carries only OCCT 7.5 - and that is slow, so the layers are
 # cached in the Actions cache. The first run pays for the compilation; the rest reuse it.
 name: release
 
@@ -70,7 +70,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # THE KERNEL IS BUILT FROM SOURCE, exactly as it is for Linux: the same 7.9.3, the same modules
+      # THE KERNEL IS BUILT FROM SOURCE, exactly as it is for Linux: the same fork, the same modules
       # switched off. The alternatives were binaries from Open Cascade (a download behind a registration,
       # which no automated build can walk through) and vcpkg (whose port decides the version and the module
       # set for us). One kernel for all three systems beats three different ones.
@@ -83,20 +83,21 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: C:\occt
-          key: occt-7.9.3-msvc-x64-v2
+          key: occt-V8_0_1-qymcad-1-msvc-x64
 
-      # THE KERNEL IS OCCT 7.9.3 EXACTLY, built so on purpose (packaging/README.md, "The kernel"):
-      # - 7.9.3: the bridge is written and tested against this version and no other;
+      # THE KERNEL IS OUR FORK OF OCCT 8.0.1, built so on purpose (packaging/README.md, "The kernel"):
+      # - QymIs-Tech/OCCT at the tag V8_0_1-qymcad-1 (OCCT 8.0.1 with our patches): the bridge is written and
+      #   tested against it and no other;
       # - exceptions on (BUILD_RELEASE_DISABLE_EXCEPTIONS off): the checks of OCCT that throw stay in, the bridge refuses on them;
       # - signals converted (OCC_CONVERT_SIGNALS, the default of OCCT off MSVC): a fault inside OCCT comes back as a refusal.
-      - name: Build OCCT 7.9.3 (only when the cache missed)
+      - name: Build the OCCT fork (only when the cache missed)
         if: steps.occt.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
-          curl.exe -sSL -o occt.tar.gz https://github.com/Open-Cascade-SAS/OCCT/archive/refs/tags/V7_9_3.tar.gz
+          curl.exe -sSL -o occt.tar.gz https://github.com/QymIs-Tech/OCCT/archive/refs/tags/V8_0_1-qymcad-1.tar.gz
           tar xf occt.tar.gz
           # THE NAME OF THE UNPACKED DIRECTORY IS NOT OURS TO ASSUME. GitHub strips the leading `V` from a
-          # tag when it names the folder inside an archive, so `V7_9_3` arrives as `OCCT-7_9_3`. The Linux
+          # tag when it names the folder inside an archive, so `V8_0_1-qymcad-1` arrives as `OCCT-8_0_1-qymcad-1`. The Linux
           # build always matched it by pattern; this one spelled it out and failed on the first run.
           $src = (Get-ChildItem -Directory -Filter 'OCCT-*' | Select-Object -First 1).FullName
           if (-not $src) { throw "the archive unpacked into nothing that looks like OCCT-*" }
@@ -130,7 +131,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: C:\occt
-          key: occt-7.9.3-msvc-x64-v2
+          key: occt-V8_0_1-qymcad-1-msvc-x64
 
       # THE TAG IS STAMPED INTO THE BINARY HERE, at the step that compiles it - not at the one that packs
       # it. `build.rs` reads `QYMCAD_VERSION`, so a build step without it produces a program that cannot
@@ -214,11 +215,12 @@ jobs:
 
       # The build record this action uploads by itself is a 30 KB artifact nobody opens, sitting next to the
       # 35 MB one that people came for. Off: the list of artifacts is read by a person looking for a package.
-      # THE KERNEL IS OCCT 7.9.3 EXACTLY, built so on purpose (packaging/README.md, "The kernel"):
-      # - 7.9.3: the bridge is written and tested against this version and no other;
+      # THE KERNEL IS OUR FORK OF OCCT 8.0.1, built so on purpose (packaging/README.md, "The kernel"):
+      # - QymIs-Tech/OCCT at the tag V8_0_1-qymcad-1 (OCCT 8.0.1 with our patches): the bridge is written and
+      #   tested against it and no other;
       # - exceptions on (BUILD_RELEASE_DISABLE_EXCEPTIONS off): the checks of OCCT that throw stay in, the bridge refuses on them;
       # - signals converted (OCC_CONVERT_SIGNALS, the default of OCCT off MSVC): a fault inside OCCT comes back as a refusal.
-      - name: Builder image (OCCT 7.9.3 from source, Ubuntu 22.04 base)
+      - name: Builder image (the OCCT fork from source, Ubuntu 22.04 base)
         uses: docker/build-push-action@v7
         env:
           DOCKER_BUILD_RECORD_UPLOAD: false
@@ -258,7 +260,7 @@ jobs:
   # with it - or turns into a cross-build on the arm64 runner (`CMAKE_OSX_ARCHITECTURES=x86_64` for the
   # kernel, `--target x86_64-apple-darwin` for cargo).
   #
-  # The kernel is built from source here as well: one OCCT 7.9.3 with one set of modules for all three
+  # The kernel is built from source here as well: one OCCT, our fork, with one set of modules for all three
   # systems beats three different ones. The cache is per architecture - a kernel built for one processor
   # is of no use to the other.
   macos:
@@ -283,16 +285,17 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: /Users/runner/occt
-          key: occt-7.9.3-macos-${{ matrix.arch }}-v2
+          key: occt-V8_0_1-qymcad-1-macos-${{ matrix.arch }}
 
-      # THE KERNEL IS OCCT 7.9.3 EXACTLY, built so on purpose (packaging/README.md, "The kernel"):
-      # - 7.9.3: the bridge is written and tested against this version and no other;
+      # THE KERNEL IS OUR FORK OF OCCT 8.0.1, built so on purpose (packaging/README.md, "The kernel"):
+      # - QymIs-Tech/OCCT at the tag V8_0_1-qymcad-1 (OCCT 8.0.1 with our patches): the bridge is written and
+      #   tested against it and no other;
       # - exceptions on (BUILD_RELEASE_DISABLE_EXCEPTIONS off): the checks of OCCT that throw stay in, the bridge refuses on them;
       # - signals converted (OCC_CONVERT_SIGNALS, the default of OCCT off MSVC): a fault inside OCCT comes back as a refusal.
-      - name: Build OCCT 7.9.3 (only when the cache missed)
+      - name: Build the OCCT fork (only when the cache missed)
         if: steps.occt.outputs.cache-hit != 'true'
         run: |
-          curl -sSL -o occt.tar.gz https://github.com/Open-Cascade-SAS/OCCT/archive/refs/tags/V7_9_3.tar.gz
+          curl -sSL -o occt.tar.gz https://github.com/QymIs-Tech/OCCT/archive/refs/tags/V8_0_1-qymcad-1.tar.gz
           tar xf occt.tar.gz
           src=$(ls -d OCCT-* | head -1)
           echo ">>> sources at $src"
@@ -316,7 +319,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: /Users/runner/occt
-          key: occt-7.9.3-macos-${{ matrix.arch }}-v2
+          key: occt-V8_0_1-qymcad-1-macos-${{ matrix.arch }}
 
       # The tag is stamped at the compiling step - see the same step in the Windows job.
       - name: Build (release)

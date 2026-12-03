@@ -4,8 +4,8 @@
 # not an option: glibc would come out newer than the one on a friend's 24.04 LTS and the binary would not
 # start at all.
 #
-# OCCT 7.9.3 is built FROM SOURCE - the version the program is developed and tested against: apt on Ubuntu
-# 22.04 carries only 7.5, while build.rs needs the merged modules of 7.8+ (TKDESTEP and the like). Only the modelling modules (Draw and Visualization are off - the
+# The kernel is OUR FORK OF OCCT 8.0.1, built FROM SOURCE - the one the program is developed and tested against
+# (QymIs-Tech/OCCT, tag V8_0_1-qymcad-1): apt on Ubuntu 22.04 carries only OCCT 7.5. Only the modelling modules (Draw and Visualization are off - the
 # drawing here is our own, in egui/wgpu).
 FROM ubuntu:22.04
 
@@ -18,13 +18,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libssl-dev pkg-config \
     && rm -rf /var/lib/apt/lists/*
 
-# --- OCCT 7.9.3 from source -> /opt/occt (only the modules that are needed) ---
-# THE KERNEL IS OCCT 7.9.3 EXACTLY, built so on purpose (packaging/README.md, "The kernel"):
-# - 7.9.3: the bridge is written and tested against this version and no other;
+# --- the OCCT fork from source -> /opt/occt (only the modules that are needed) ---
+# THE KERNEL IS OUR FORK OF OCCT 8.0.1, built so on purpose (packaging/README.md, "The kernel"):
+# - QymIs-Tech/OCCT at the tag below (OCCT 8.0.1 with our patches): the bridge is written and tested against it;
 # - exceptions on (BUILD_RELEASE_DISABLE_EXCEPTIONS off): the checks of OCCT that throw stay in, the bridge refuses on them;
 # - signals converted (OCC_CONVERT_SIGNALS, the default of OCCT off MSVC): a fault inside OCCT comes back as a refusal.
-ARG OCCT_TAG=V7_9_3
-RUN wget -q "https://github.com/Open-Cascade-SAS/OCCT/archive/refs/tags/${OCCT_TAG}.tar.gz" -O /tmp/occt.tar.gz \
+ARG OCCT_TAG=V8_0_1-qymcad-1
+RUN wget -q "https://github.com/QymIs-Tech/OCCT/archive/refs/tags/${OCCT_TAG}.tar.gz" -O /tmp/occt.tar.gz \
     && tar xf /tmp/occt.tar.gz -C /tmp \
     && cmake -S /tmp/OCCT-* -B /tmp/occt-build \
         -DCMAKE_BUILD_TYPE=Release \
@@ -56,7 +56,7 @@ RUN wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/continu
     && chmod +x /usr/local/bin/linuxdeploy /usr/local/bin/appimagetool
 ENV APPIMAGE_EXTRACT_AND_RUN=1
 
-# the OCCT paths for the build.rs of qymcad-kernel, plus the runtime linking during the build
+# the OCCT paths for the build.rs of qymcad-occt, plus the runtime linking during the build
 ENV OCCT_INCLUDE_DIR=/opt/occt/include/opencascade \
     OCCT_LIB_DIR=/opt/occt/lib \
     LD_LIBRARY_PATH=/opt/occt/lib
