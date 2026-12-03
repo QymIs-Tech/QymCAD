@@ -7,7 +7,7 @@ use qymcad_doc::{
 use qymcad_phrase::{Arg, DisplayName, Phrase, key};
 
 use crate::words::{Numbers, Worded, operation_words};
-use crate::{Group, Mark, Shows, TreeInput, TreeRow};
+use crate::{Group, Mark, Repeated, Shows, TreeInput, TreeRow};
 
 /// THE GLYPH OF A ROW: what kind of thing it stands for, drawn by the window as the icon of that kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -16,8 +16,8 @@ pub enum Glyph {
     Cube,
     /// A part repeated from another: a clone, an instance.
     CubeTransparent,
-    /// The source a pattern of components repeats, standing under the pattern.
-    PatternSource,
+    /// The source a pattern of components or a mirror repeats, standing under it.
+    Source,
     /// An assembly, a loft.
     Stack,
     /// A sketch.
@@ -142,7 +142,7 @@ pub fn look(input: &TreeInput<'_>, row: &TreeRow) -> RowLook {
         return RowLook { mark: scattered_mark(input, input.context), ..look };
     }
     if let AnyId::Component(component) = row.id {
-        return RowLook { mark: scattered_mark(input, component), ..component_look(input, component) };
+        return RowLook { mark: scattered_mark(input, component), ..component_look(input, component, row.repeated) };
     }
     if let AnyId::Node(node) = row.id
         && let Some(record) = doc.node(node)
@@ -160,16 +160,15 @@ fn scattered_mark(input: &TreeInput<'_>, part: Id<ComponentRec>) -> Option<Mark>
     })
 }
 
-/// A component of the context: an assembly, a part, the source of a pattern of the context, or a clone of another part
-/// saying so.
-fn component_look(input: &TreeInput<'_>, component: Id<ComponentRec>) -> RowLook {
+/// A component of the context: an assembly, a part, the source of a pattern or a mirror of the context standing under
+/// its row (`repeated`), or a clone of another part saying so.
+fn component_look(input: &TreeInput<'_>, component: Id<ComponentRec>, repeated: Repeated) -> RowLook {
     let doc = input.doc;
-    let context = input.context;
     let words = display_name(&doc, AnyId::Component(component));
     let assembly = doc.component(component).is_some_and(|record| record.kind == qymcad_doc::ComponentKind::Assembly);
-    // the source of a pattern of the context stands under the pattern, told from its copies by a glyph of its own
-    if doc.comp_patterns().iter().any(|pattern| pattern.source == component && pattern.parent == context) {
-        return RowLook::plain(Glyph::PatternSource, words);
+    // the source of a pattern or a mirror of the context stands under it, told from what it made by a glyph of its own
+    if repeated == Repeated::Source {
+        return RowLook::plain(Glyph::Source, words);
     }
     if assembly {
         return RowLook::plain(Glyph::Stack, words);
@@ -188,7 +187,7 @@ fn component_look(input: &TreeInput<'_>, component: Id<ComponentRec>) -> RowLook
     RowLook { clone_of, ..RowLook::plain(glyph, words) }
 }
 
-/// A node of the timeline: a sketch, a datum, a pattern of components or an operation.
+/// A node of the timeline: a sketch, a datum, a pattern of components, a mirror of a part or an operation.
 fn node_look(input: &TreeInput<'_>, node: &Node, group: Group) -> RowLook {
     let doc = input.doc;
     let mark = input.facts.marks.get(&node.id).cloned();
@@ -206,11 +205,13 @@ fn node_look(input: &TreeInput<'_>, node: &Node, group: Group) -> RowLook {
     } else {
         operation_look(input, node, &node.kind)
     };
-    // a datum's and a pattern's row say nothing of the rebuild, as the released rows of those did not
-    let said = matches!(group, Group::Construction | Group::Sketches);
+    // a datum's and a pattern's row say nothing of the rebuild, as the released rows of those did not; a mirror among
+    // the components says it as an operation does
+    let mirror = matches!(node.kind, FeatureKind::MirrorPart(_));
+    let said = mirror || matches!(group, Group::Construction | Group::Sketches);
     RowLook {
         mark: mark.filter(|_| said),
-        building: if group == Group::Construction { building } else { Building::Built },
+        building: if mirror || group == Group::Construction { building } else { Building::Built },
         ..base
     }
 }

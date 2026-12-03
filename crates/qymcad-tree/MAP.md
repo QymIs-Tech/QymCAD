@@ -102,8 +102,8 @@ What a row of the tree says: its glyph, its words, red or yellow with the rebuil
   - `fn plain(glyph: Glyph, words: DisplayName) -> RowLook`
 - `pub fn look(input: &TreeInput<'_>, row: &TreeRow) -> RowLook` - WHAT ROW `row` OF THE TREE SAYS.
 - `fn scattered_mark(input: &TreeInput<'_>, part: Id<ComponentRec>) -> Option<Mark>` - The yellow mark of a part whose bodies stand apart ([`crate::Facts::scattered`]): on its row, and on the rows of its bodies inside it, where it has no row of its own.
-- `fn component_look(input: &TreeInput<'_>, component: Id<ComponentRec>) -> RowLook` - A component of the context: an assembly, a part, the source of a pattern of the context, or a clone of another part saying so.
-- `fn node_look(input: &TreeInput<'_>, node: &Node, group: Group) -> RowLook` - A node of the timeline: a sketch, a datum, a pattern of components or an operation.
+- `fn component_look(input: &TreeInput<'_>, component: Id<ComponentRec>, repeated: Repeated) -> RowLook` - A component of the context: an assembly, a part, the source of a pattern or a mirror of the context standing under its row (`repeated`), or a clone of another part saying so.
+- `fn node_look(input: &TreeInput<'_>, node: &Node, group: Group) -> RowLook` - A node of the timeline: a sketch, a datum, a pattern of components, a mirror of a part or an operation.
 - `pub(crate) fn record_words(doc: DocView<'_>, node: &Node) -> DisplayName` - The words of the row of a datum or of a pattern of components, for a card that names one.
 - `fn datum(name: Option<&Name>, glyph: Glyph, word: qymcad_phrase::Key) -> RowLook` - A datum's row: the name typed, else its made name with its number ("Plane 2"), so two datums of one kind are told apart in the tree as on their cards; a plane frozen where a face or a deleted plane stood, by its own made words ("Plane from a face (frozen)").
 - `fn pattern_look(doc: DocView<'_>, pattern: Id<qymcad_doc::CompPatternRec>) -> RowLook` - A pattern of components: its name and how many instances it lays, the source among them.
@@ -144,6 +144,7 @@ Which rows the tree of a context holds, group by group, in the order they are dr
 - `pub enum Group` - A GROUP OF ROWS under its own heading, in the order the tree lays the groups out.
 - `pub enum Shows` - What a row stands for besides its record.
 - `pub struct TreeRow` - ONE ROW OF THE TREE.
+- `pub enum Repeated` - Whether a row stands for the source a pattern of components or a mirror repeats.
 - `impl TreeRow`
   - `pub fn stands(&self) -> qymcad_scene::Standing` - HOW WHAT THE ROW SHOWS STANDS in the view: a component around the part worked in context - a row under "In context" ([`context_rows`]) - is a neighbour, a ghost no gizmo of the part stands on, as the scene draws the components around a part; every other row shows what is the context's own.
 - `pub enum Mark` - What a rebuild said of a node, in red or in yellow beside its row.
@@ -156,13 +157,14 @@ Which rows the tree of a context holds, group by group, in the order they are dr
 - `fn scattered_parts(derived: &Derived) -> BTreeSet<Id<ComponentRec>>` - THE PARTS WHOSE BODIES STAND APART: the standing solid bodies of each part, joined where their boxes meet; a part whose bodies make more than one such group holds bodies apart.
 - `pub(crate) fn mark_of(state: &qymcad_rebuild::NodeDerived) -> Option<Mark>` - The mark of a node by its last rebuild: red with the refusal, yellow with the first note of a node built.
 - `pub struct TreeInput` - WHAT THE TREE IS DRAWN FROM: a revision of the document, its numbers, what the rebuild says of it, and the context the person works in.
-- `pub fn rows(input: &TreeInput<'_>) -> Vec<TreeRow>` - THE ROWS OF THE TREE of the context, top to bottom: in a part its bodies, then (in a part and in an assembly) its sketches, its datums and its operations, each group in the order of building, and the components of the context with a pattern of components right under its source and its copies under it; last, in a part worked in context, the components around it ([`Group::Context`]).
+- `pub fn rows(input: &TreeInput<'_>) -> Vec<TreeRow>` - THE ROWS OF THE TREE of the context, top to bottom: in a part its bodies, then (in a part and in an assembly) its sketches, its datums and its operations, each group in the order of building, and the components of the context with a pattern of components or a mirror of a part where its source stands, the source and what it made under it; last, in a part worked in context, the components around it ([`Group::Context`]).
 - `fn context_rows(input: &TreeInput<'_>, rows: &mut Vec<TreeRow>)` - THE COMPONENTS AROUND A PART WORKED IN CONTEXT: with "In context" on, the components of the assembly the part stands in but the part itself, each a row whose tick says whether the part shows it around itself; none in an assembly or with "In context" off.
 - `fn body_rows(input: &TreeInput<'_>, rows: &mut Vec<TreeRow>)` - The bodies the part of the context shows, in the order the nodes that made them are built.
-- `fn group_of(node: &Node) -> Option<Group>` - The group a node of the timeline stands in; none for a pattern of components, which stands among the components.
+- `fn group_of(node: &Node) -> Option<Group>` - The group a node of the timeline stands in; none for a pattern of components, which stands among the components (a mirror stands in the part of its image, and among the components of the assembly holding it).
 - `fn picked_of(node: &Node) -> Picked` - What the row of a node picks: a sketch's row the sketch, a datum's row the datum, any other the node.
-- `struct PatternRow` - A pattern of components of the context: the node that lays it, its source and its copies.
-- `fn component_rows(doc: DocView<'_>, context: Id<ComponentRec>, rows: &mut Vec<TreeRow>)` - The components of the context: each child, and a pattern of components as one row where its source stands, the source and the copies under it one level deeper - one operation, what it repeats and what it made.
+- `struct CopyGroup` - A node of the context that repeats a component of it: a pattern of components or the mirror of a part - the node, the component it repeats and the components it made.
+- `fn copy_groups(doc: DocView<'_>, context: Id<ComponentRec>) -> Vec<CopyGroup>` - THE PATTERNS AND THE MIRRORS OF `context`, in the order of building: a pattern of components laid in it, and a part mirrored alone whose source and image both stand in it.
+- `fn component_rows(doc: DocView<'_>, context: Id<ComponentRec>, rows: &mut Vec<TreeRow>)` - The components of the context: each child, and a pattern of components or the mirror of a part as one row where its source stands, the source and what it made under it one level deeper - one operation, what it repeats and what it made.
 - `pub fn built_above_bar(input: &TreeInput<'_>, rows: &[TreeRow]) -> usize` - WHERE THE ROLLBACK BAR STANDS among the rows of the operations: the number of them it leaves built above it.
 - `pub struct RowsInOrder` - THE ORDER OF THE ROWS for a range picked with Shift: what each row picks, top to bottom.
 - `impl RowsInOrder`

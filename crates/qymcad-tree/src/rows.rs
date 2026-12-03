@@ -56,6 +56,17 @@ pub struct TreeRow {
     pub group: Group,
     /// A body, or the record itself.
     pub shows: Shows,
+    /// Whether it stands for the source a pattern or a mirror of the context repeats, under that one's row.
+    pub repeated: Repeated,
+}
+
+/// Whether a row stands for the source a pattern of components or a mirror repeats.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Repeated {
+    /// Any other row.
+    Not,
+    /// The component a pattern or a mirror of the context repeats, standing under its row.
+    Source,
 }
 
 impl TreeRow {
@@ -204,7 +215,8 @@ pub struct TreeInput<'d> {
 
 /// THE ROWS OF THE TREE of the context, top to bottom: in a part its bodies, then (in a part and in an assembly) its
 /// sketches, its datums and its operations, each group in the order of building, and the components of the context
-/// with a pattern of components right under its source and its copies under it; last, in a part worked in context,
+/// with a pattern of components or a mirror of a part where its source stands, the source and what it made under it;
+/// last, in a part worked in context,
 /// the components around it ([`Group::Context`]).
 #[must_use]
 pub fn rows(input: &TreeInput<'_>) -> Vec<TreeRow> {
@@ -222,6 +234,7 @@ pub fn rows(input: &TreeInput<'_>) -> Vec<TreeRow> {
                 picked: picked_of(node),
                 group,
                 shows: Shows::Record,
+                repeated: Repeated::Not,
             });
         }
     }
@@ -248,6 +261,7 @@ fn context_rows(input: &TreeInput<'_>, rows: &mut Vec<TreeRow>) {
             picked: Picked::whole(ItemRef::Record(AnyId::Component(component.id))),
             group: Group::Context,
             shows: Shows::Around { part: input.context },
+            repeated: Repeated::Not,
         });
     }
 }
@@ -265,11 +279,13 @@ fn body_rows(input: &TreeInput<'_>, rows: &mut Vec<TreeRow>) {
             picked: Picked::whole(ItemRef::Body(body)),
             group: Group::Bodies,
             shows: Shows::Body { body },
+            repeated: Repeated::Not,
         });
     }
 }
 
-/// The group a node of the timeline stands in; none for a pattern of components, which stands among the components.
+/// The group a node of the timeline stands in; none for a pattern of components, which stands among the components
+/// (a mirror stands in the part of its image, and among the components of the assembly holding it).
 fn group_of(node: &Node) -> Option<Group> {
     if let FeatureKind::Sketch(_) = node.kind {
         return Some(Group::Sketches);
@@ -299,49 +315,71 @@ fn picked_of(node: &Node) -> Picked {
     Picked::whole(ItemRef::Record(id))
 }
 
-/// A pattern of components of the context: the node that lays it, its source and its copies.
-struct PatternRow<'d> {
+/// A node of the context that repeats a component of it: a pattern of components or the mirror of a part - the
+/// node, the component it repeats and the components it made.
+struct CopyGroup {
+    /// The node: its row stands for the pattern or the mirror.
     node: Id<Node>,
+    /// The component repeated.
     source: Id<ComponentRec>,
-    copies: &'d [Id<ComponentRec>],
+    /// The components made: the copies of a pattern, the image of a mirror.
+    made: Vec<Id<ComponentRec>>,
 }
 
-/// The components of the context: each child, and a pattern of components as one row where its source stands, the
-/// source and the copies under it one level deeper - one operation, what it repeats and what it made. A source of two
-/// patterns stands under the first; the second holds its copies alone.
-fn component_rows(doc: DocView<'_>, context: Id<ComponentRec>, rows: &mut Vec<TreeRow>) {
-    let patterns: Vec<PatternRow<'_>> = doc
-        .timeline()
+/// THE PATTERNS AND THE MIRRORS OF `context`, in the order of building: a pattern of components laid in it, and a part
+/// mirrored alone whose source and image both stand in it. The one reading of what repeats what among the components
+/// of a context: its rows, and the source's row marked [`Repeated::Source`] for its glyph. A part mirrored as a member
+/// of a sub-assembly stands in the image of the sub-assembly and is no group of the context.
+fn copy_groups(doc: DocView<'_>, context: Id<ComponentRec>) -> Vec<CopyGroup> {
+    let source_in_context = |source: Id<ComponentRec>| doc.component(source).and_then(|c| c.parent) == Some(context);
+    doc.timeline()
         .in_order()
         .filter_map(|node| {
-            let FeatureKind::CompPattern(pattern) = node.kind else { return None };
-            let record = doc.comp_pattern(pattern).filter(|record| record.parent == context)?;
-            Some(PatternRow { node: node.id, source: record.source, copies: record.copies.as_slice() })
+            if let FeatureKind::CompPattern(pattern) = &node.kind {
+                let record = doc.comp_pattern(*pattern).filter(|record| record.parent == context)?;
+                return Some(CopyGroup { node: node.id, source: record.source, made: record.copies.clone() });
+            }
+            if let FeatureKind::MirrorPart(mirror) = &node.kind
+                && mirror.of.is_none()
+                && source_in_context(mirror.source)
+                && qymcad_doc::changed_from(doc, node.id) == Some(context)
+            {
+                return Some(CopyGroup { node: node.id, source: mirror.source, made: vec![node.part] });
+            }
+            None
         })
-        .collect();
+        .collect()
+}
+
+/// The components of the context: each child, and a pattern of components or the mirror of a part as one row where
+/// its source stands, the source and what it made under it one level deeper - one operation, what it repeats and what
+/// it made. A source of two such rows stands under the first; the next holds what it made alone.
+fn component_rows(doc: DocView<'_>, context: Id<ComponentRec>, rows: &mut Vec<TreeRow>) {
+    let groups = copy_groups(doc, context);
     let row = |id: AnyId, depth: u16| TreeRow {
         depth,
         id,
         picked: Picked::whole(ItemRef::Record(id)),
         group: Group::Components,
         shows: Shows::Record,
+        repeated: Repeated::Not,
     };
     let children: Vec<Id<ComponentRec>> = doc.components().children(context).map(|child| child.id).collect();
     for child in &children {
-        if patterns.iter().any(|pattern| pattern.copies.contains(child)) {
+        if groups.iter().any(|group| group.made.contains(child)) {
             continue;
         }
-        let seeds: Vec<&PatternRow<'_>> = patterns.iter().filter(|pattern| pattern.source == *child).collect();
+        let seeds: Vec<&CopyGroup> = groups.iter().filter(|group| group.source == *child).collect();
         if seeds.is_empty() {
             rows.push(row(AnyId::Component(*child), 1));
         }
-        for pattern in &seeds {
-            rows.push(row(AnyId::Node(pattern.node), 1));
-            if seeds.first().is_some_and(|first| first.node == pattern.node) {
-                rows.push(row(AnyId::Component(*child), 2));
+        for group in &seeds {
+            rows.push(row(AnyId::Node(group.node), 1));
+            if seeds.first().is_some_and(|first| first.node == group.node) {
+                rows.push(TreeRow { repeated: Repeated::Source, ..row(AnyId::Component(*child), 2) });
             }
-            for copy in children.iter().filter(|copy| pattern.copies.contains(copy)) {
-                rows.push(row(AnyId::Component(*copy), 2));
+            for made in children.iter().filter(|made| group.made.contains(made)) {
+                rows.push(row(AnyId::Component(*made), 2));
             }
         }
     }

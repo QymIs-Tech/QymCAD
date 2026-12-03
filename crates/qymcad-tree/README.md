@@ -6,10 +6,10 @@ Layer: 6 session
 What the tree of a document and the property cards beside it say, read from one revision and its derived data, as
 phrases and kinds the window draws. The rows: which rows the tree of the context worked in holds, in which group and
 order (a part shows its bodies that are built, not consumed and solid, then its sketches, datums and operations; an
-assembly its sketches, datums and operations, then its components, a pattern of components where its source stands
-with the source, told by a glyph of its own, and the copies under it), what each row says (glyph, words, red or yellow with the rebuild's words, switched off or past the
-rollback bar, the part a clone repeats), the rows under the Origin and the kept files of the imports, where the
-rollback bar stands, and the order a Shift range runs in. An operation reads as what it does with its main numbers
+assembly its sketches, datums and operations, then its components, a pattern of components or the mirror of a part
+where its source stands, with the source, told by a glyph of its own, and the copies or the image under it), what each
+row says (glyph, words, red or yellow with the rebuild's words, switched off or past the rollback bar, the part a
+clone repeats), the rows under the Origin and the kept files of the imports, where the rollback bar stands, and the order a Shift range runs in. An operation reads as what it does with its main numbers
 ("Extrude h=8"), the numbers the revision's evaluation worked out, passed as number arguments for the words crate to
 write; a body reads the name the document keeps for it, else the one it gets when first built. The requests a row
 makes: the entries of an operation's menu (rollback bar, switch off and on, move up and down), a new sketch on a base

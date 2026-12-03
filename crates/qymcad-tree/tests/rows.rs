@@ -12,10 +12,11 @@ use std::collections::BTreeMap;
 use qymcad_doc::{
     AnyId, AutoName, BarAt, BasePlane, BodyBooleanFeature, BodyOp, BodyRef, BodySlot, Cardinality, Combine,
     CompPatternAxis, CompPatternLayout, CompPatternRec, ComponentKind, ComponentRec, CopiesMade, Document, Edit,
-    FeatureKind, FeaturePlane, FrameShift, Grounding, History, Id, IdAlloc, ItemRef, Name, NameKind, Node, NodePlace,
-    NodeState, OffsetBase, PieceFeature, PlaneDef, PlaneOffset, PlaneRec, PlaneTilt, PrimitiveFeature, PrimitiveShape,
-    Refusal, ShellFeature, ShellSide, SketchFrame, SketchPlane, SketchPointRec, SketchRec, SplitBodyFeature, Store,
-    StoreEdit, Target, ThickenFeature, ThickenJoin, TopoQuery, TopoRef, UndoCap, Value, Visibility,
+    FeatureKind, FeaturePlane, FrameShift, Grounding, History, Id, IdAlloc, ItemRef, MirrorPartFeature, Name, NameKind,
+    Node, NodePlace, NodeState, OffsetBase, PieceFeature, PlaneDef, PlaneOffset, PlaneRec, PlaneTilt, PrimitiveFeature,
+    PrimitiveShape, Refusal, ShellFeature, ShellSide, SketchFrame, SketchPlane, SketchPointRec, SketchRec,
+    SplitBodyFeature, Store, StoreEdit, Target, ThickenFeature, ThickenJoin, TopoQuery, TopoRef, UndoCap, Value,
+    Visibility,
 };
 use qymcad_math::{Placement, Point2, Point3, Unit3};
 use qymcad_phrase::{Arg, DisplayName, MessageKey, Phrase, key};
@@ -316,10 +317,72 @@ fn a_pattern_of_components_holds_its_source_and_its_copies() {
         [AnyId::Node(made.node), AnyId::Component(source), AnyId::Component(made.copy), AnyId::Component(start.lid)]
     );
     assert_eq!(depths, [1, 2, 2, 1], "the source and the copy one level under the pattern");
-    assert_eq!(glyphs[1..], [Glyph::PatternSource, Glyph::Cube, Glyph::Cube], "the source told from its copy");
+    assert_eq!(glyphs[1..], [Glyph::Source, Glyph::Cube, Glyph::Cube], "the source told from its copy");
 }
 
-/// A pattern laid in a tree: its node and its copy.
+/// Where the image of a mirror stands, and what it was mirrored as.
+#[derive(Clone, Copy, Debug)]
+enum ImageAt {
+    /// Beside its source in the assembly, the part mirrored alone.
+    Beside,
+    /// Beside its source, but mirrored as a member of a sub-assembly.
+    AsMember,
+    /// In a sub-assembly of its own, the source standing in the root.
+    Apart,
+}
+
+/// THE MIRROR OF A PART HOLDS THE PART AND ITS IMAGE when both stand in the assembly worked in, the part mirrored
+/// alone: its row where the part stood, the part one level in with the glyph of a source, its image as deep; a part
+/// mirrored as a member of a sub-assembly, or an image standing in another assembly, makes no such row.
+#[test]
+fn the_mirror_of_a_part_holds_the_part_and_its_image_when_both_stand_in_the_assembly() {
+    for at in [ImageAt::Beside, ImageAt::AsMember, ImageAt::Apart] {
+        let mut start = start();
+        let root = start.root;
+        let source = start.part;
+        let made = run(&mut start.history, &mut |edit| {
+            let holder = match at {
+                ImageAt::Beside | ImageAt::AsMember => root,
+                ImageAt::Apart => {
+                    let id = component(edit, root, auto(NameKind::Assembly))?;
+                    edit.components().set_kind(id, ComponentKind::Assembly)?;
+                    id
+                }
+            };
+            let image = component(edit, holder, auto(NameKind::Part))?;
+            let of = match at {
+                ImageAt::AsMember => Some(root),
+                ImageAt::Beside | ImageAt::Apart => None,
+            };
+            let kind = FeatureKind::MirrorPart(MirrorPartFeature { source, normal: Unit3::X, of });
+            let node = held(edit, image, kind)?;
+            Ok(PatternMade { node, copy: image })
+        });
+        let tree = drawn(&start, &Facts::default(), root);
+        let ids: Vec<AnyId> = tree.rows.iter().map(|row| row.id).collect();
+        let grouped = ids.first() == Some(&AnyId::Node(made.node));
+        match at {
+            ImageAt::Beside => {
+                assert_eq!(
+                    ids,
+                    [
+                        AnyId::Node(made.node),
+                        AnyId::Component(source),
+                        AnyId::Component(made.copy),
+                        AnyId::Component(start.lid)
+                    ],
+                    "{at:?}"
+                );
+                let depths: Vec<u16> = tree.rows.iter().map(|row| row.depth).collect();
+                assert_eq!(depths, [1, 2, 2, 1], "{at:?}");
+                assert_eq!(tree.looks.get(1).map(|look| look.glyph), Some(Glyph::Source), "{at:?}");
+            }
+            ImageAt::AsMember | ImageAt::Apart => assert!(!grouped, "{at:?}: no row of the mirror, {ids:?}"),
+        }
+    }
+}
+
+/// A pattern or a mirror laid in a tree: its node and its copy or image.
 struct PatternMade {
     node: Id<Node>,
     copy: Id<ComponentRec>,

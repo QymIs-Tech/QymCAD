@@ -477,3 +477,60 @@ struct Made {
     copies: Vec<qymcad_doc::Id<qymcad_doc::ComponentRec>>,
     names: Vec<String>,
 }
+
+/// THE MIRROR OF A PART HOLDS THE PART AND ITS IMAGE UNDER ITS ROW, as a pattern holds its source and its copies: the
+/// block in the assembly mirrored in its front face - the tree lays the row of the mirror first, then the part
+/// mirrored and its image one level in, as deep as each other. Reported behaviour: the image stood as a part of its
+/// own, nothing in the tree joining it to the part it mirrors.
+#[test]
+fn the_mirror_of_a_part_holds_the_part_and_its_image_under_its_row() {
+    let mut driver = start("asm-mirror-rows");
+    Fixture::BlockInAssembly.build(&mut driver).expect("the block");
+    let _root = driver.finish_open();
+    let source = driver
+        .harness()
+        .read(|read| read.doc().components().children(read.doc().root()).next().map(|part| part.id))
+        .flatten()
+        .expect("the part of the block");
+    let using = mirrored(&driver);
+    driver.use_tool(&using).expect("the part mirrored");
+    driver.settle().expect("settled");
+    let mirror = driver
+        .harness()
+        .read(|read| {
+            read.doc()
+                .timeline()
+                .in_order()
+                .find(|node| matches!(node.kind, FeatureKind::MirrorPart(_)))
+                .map(|node| Mirrored { node: node.id, image: node.part })
+        })
+        .flatten()
+        .expect("the mirror made");
+    // a row of the tree: its words may stand elsewhere too (a list of the view), right of the tree
+    let in_tree =
+        |driver: &Driver, id: AnyId| driver.tree_row_of(id).ok().filter(|rect| rect.left() < crate::TREE_RIGHT);
+    let top = |driver: &Driver, id: AnyId| in_tree(driver, id).map(|rect| rect.top());
+    let left = |driver: &Driver, id: AnyId| in_tree(driver, id).map(|rect| rect.left());
+    let mirror_at = top(&driver, AnyId::Node(mirror.node));
+    let mirror_left = left(&driver, AnyId::Node(mirror.node));
+    let source_at = top(&driver, AnyId::Component(source));
+    let image_at = top(&driver, AnyId::Component(mirror.image));
+    let source_left = left(&driver, AnyId::Component(source));
+    let image_left = left(&driver, AnyId::Component(mirror.image));
+    driver.quit();
+    let under = |row: Option<f32>| row.is_some_and(|row| mirror_at.is_some_and(|mirror| row > mirror));
+    let level = source_left.is_some_and(|source| image_left.is_some_and(|image| (source - image).abs() < 0.5))
+        && source_left.is_some_and(|source| mirror_left.is_some_and(|mirror| source > mirror));
+    assert!(
+        under(source_at) && under(image_at) && level,
+        "the mirror at {mirror_at:?} {mirror_left:?}, the part at {source_at:?} {source_left:?}, \
+         its image at {image_at:?} \
+         {image_left:?}"
+    );
+}
+
+/// A mirror made: its node and the part of its image.
+struct Mirrored {
+    node: qymcad_doc::Id<qymcad_doc::Node>,
+    image: qymcad_doc::Id<qymcad_doc::ComponentRec>,
+}
