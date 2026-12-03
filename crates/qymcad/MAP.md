@@ -1504,7 +1504,7 @@ The answers of the table of `route.rs` whose work is more than a call: an event 
 - `impl Program`
   - `pub(super) fn bench_event(&mut self, BenchEvent { bench, event }: BenchEvent)` - An event of a workbench's own panel, handed to its registry with the tools held, and what it asks carried out.
   - `pub(super) fn select(&mut self, change: SelectionChange)` - A change of the selection, read against the rows of the tree in their order.
-  - `pub(super) fn navigate(&mut self, change: ContextChange)` - A step into or out of a component: the tool of a workbench left is put down, a refusal said.
+  - `pub(super) fn navigate(&mut self, change: ContextChange)` - A step into or out of a component: the tool in hand is put down - it was taken for the component left, of this workbench or another - a refusal said.
   - `pub(super) fn history(&mut self, step: HistoryMove)` - Undo or Redo: a step taken back or brought back puts back the component it was worked in with, and a tool of the workbench left is put down, as a step into a component puts it down.
   - `pub(super) fn focus_search(&self)` - The search field of the commands given the keyboard on the next frame.
   - `pub(super) fn crashes_seen(&mut self)` - Every crash report waiting marked seen; a mark that fails is said.
@@ -1540,6 +1540,7 @@ THE ONE PLACE A REQUEST OF THE WINDOW IS ANSWERED: every [`Ask`] of a frame, in 
   - `pub(crate) fn operation_answered(&mut self, request: &OpRequest) -> OpOutcome` - An operation run as [`Program::operation`] runs it, what the door did handed back: a door that says what the step came to says it only once the step is made.
   - `fn mesh_detail(&mut self, choice: ExportChoice)` - The detail a mesh file is written at asked before its file.
   - `fn save_part(&mut self, component: qymcad_doc::Id<qymcad_doc::ComponentRec>)` - A COMPONENT ASKED TO BE SAVED AS A PART: its picture drawn, the window of the saving opened, what to type said.
+  - `fn left_component(&mut self, worked_in: &qymcad_ops::ContextPath)` - THE COMPONENT WORKED IN CHANGED FROM `worked_in` - a step into or out of one, an undo or a redo taking back the one worked in: the tool in hand, taken for the component left, is put down, of this workbench or another; a step that stayed in it leaves the tool in hand.
   - `fn left_bench(&mut self)` - The person left the workbench worked in: its tool is put down.
   - `pub(super) fn sketch_scope(&mut self, change: SketchScopeChange)` - A SKETCH OPENED OR LEFT through the session's door; the program keeps which one is open.
   - `pub(crate) fn file(&mut self, request: FileRequest)` - A REQUEST OF THE FILES DOOR, and what its answer asks of the window.

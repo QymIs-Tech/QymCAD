@@ -705,3 +705,31 @@ fn a_name_taken_given_to_a_value_of_a_joint_is_refused_at_its_row_and_keeps_the_
     assert_eq!(lacks, None, "the name taken does not stand refused on its row");
     assert!(kept && !written, "Enter on the taken name: in hand {kept}, step written {written}");
 }
+
+/// A TOOL IN HAND IS PUT DOWN WHEN A SUBASSEMBLY IS STEPPED INTO: the two blocks in a subassembly, the root worked in,
+/// the mirror taken from the bar of the assembly, the subassembly's row double-clicked - the subassembly is worked in
+/// and nothing is in hand. Reported behaviour: the mirror taken, the subassembly stepped into by a double click, the
+/// mirror stayed in hand.
+#[test]
+fn a_tool_in_hand_is_put_down_when_a_subassembly_is_stepped_into() {
+    let mut driver = start("tool-down-on-subassembly");
+    let setup =
+        qymcad_harness::Setup { place: qymcad_harness::Place::Subassembly, parameter: qymcad_harness::Parameter::None };
+    Fixture::TwoBlocksInAssembly.build_in(&mut driver, setup).expect("two blocks in a subassembly");
+    let sub = driver.harness().read(|read| read.context().active()).flatten().expect("the subassembly is worked in");
+    driver.finish_open().expect("the root worked in again");
+    let mirror = driver.tool("assembly", code!("mirror-part")).expect("the mirror");
+    driver.take(&mirror).expect("the mirror taken");
+    driver.settle().expect("settled");
+    let held_before = driver.tool_in_hand();
+    // a double click of the person on the row, the mirror still in hand (the driver's door to a row puts it down)
+    let row = crate::row_rect(&driver, AnyId::Component(sub)).center();
+    driver.double_click(row).expect("the subassembly row double-clicked");
+    driver.settle().expect("settled");
+    let worked_in = driver.harness().read(|read| read.context().active()).flatten();
+    let held = driver.tool_in_hand();
+    driver.quit();
+    assert_eq!(held_before, Some(mirror), "GUARD: the mirror in hand before the double click");
+    assert_eq!(worked_in, Some(sub), "GUARD: the subassembly worked in");
+    assert_eq!(held, None, "the tool in hand once the subassembly is stepped into");
+}

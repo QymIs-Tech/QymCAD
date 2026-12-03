@@ -174,6 +174,16 @@ impl Program {
         self.hand.shell_asks.push(ShellRequest::Open(DialogId::new(dialogs::SAVE_PART)));
     }
 
+    /// THE COMPONENT WORKED IN CHANGED FROM `worked_in` - a step into or out of one, an undo or a redo taking back the
+    /// one worked in: the tool in hand, taken for the component left, is put down, of this workbench or another; a step
+    /// that stayed in it leaves the tool in hand.
+    fn left_component(&mut self, worked_in: &qymcad_ops::ContextPath) {
+        if self.world.session.read().context() != worked_in && self.hand.tools.held_tool().is_some() {
+            let effects = self.hand.tools.put_down(qymcad_tool::PutDownWhy::WorkbenchLeft);
+            self.carry_out(effects);
+        }
+    }
+
     /// The person left the workbench worked in: its tool is put down.
     fn left_bench(&mut self) {
         let active = self.world.active_bench();

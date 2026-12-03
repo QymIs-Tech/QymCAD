@@ -24,10 +24,14 @@ impl Program {
         self.world.session.select(change, &rows);
     }
 
-    /// A step into or out of a component: the tool of a workbench left is put down, a refusal said.
+    /// A step into or out of a component: the tool in hand is put down - it was taken for the component left, of this
+    /// workbench or another - a refusal said. Reported behaviour: the mirror taken in an assembly stayed in hand once a
+    /// subassembly was stepped into by a double click on its row.
     pub(super) fn navigate(&mut self, change: ContextChange) {
+        let worked_in = self.world.session.read().context().clone();
         match self.world.session.navigate(change) {
-            Navigated::Moved => self.left_bench(),
+            // a step to the component worked in already (its own crumb clicked) leaves the tool in hand
+            Navigated::Moved => self.left_component(&worked_in),
             Navigated::Stayed(refused) => self.say(Notice::of(&refused), Source::Window),
         }
     }
@@ -40,9 +44,7 @@ impl Program {
             HistoryMove::Undo => self.undo_past_box(),
             HistoryMove::Redo => self.world.session.redo(),
         };
-        if *self.world.session.read().context() != worked_in {
-            self.left_bench();
-        }
+        self.left_component(&worked_in);
     }
 
     /// The search field of the commands given the keyboard on the next frame.
