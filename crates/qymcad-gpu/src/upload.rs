@@ -1,7 +1,9 @@
 //! WHAT THE CARD HOLDS BETWEEN FRAMES: the buffers of the scene's blocks, the look table, the light table, the rows of
 //! every piece and the frame's uniform block. The one job owned here: put on the card what changed and nothing else.
 //!
-//! The geometry is uploaded again only when its identity changes ([`GeometryKey`]); a change of look (a highlight, a
+//! The geometry is uploaded again only when its identity changes ([`GeometryKey`]), and then, while the pieces lie
+//! where they lay, only the pieces made anew ([`qymcad_scene::HeldPieces`]): a part of a board dragged sends its own
+//! piece, not the board. A change of look (a highlight, a
 //! ghost, a colour) rewrites the look table alone, bytes and not megabytes. Reported behaviour: with the highlight
 //! baked into every vertex, the pointer over a part sent an engine of 23 million vertices (739 MB) to the card again,
 //! and the window froze.
@@ -40,6 +42,8 @@ pub(crate) struct Chunk {
 pub(crate) struct SceneBuffers {
     chunks: Vec<Chunk>,
     geometry: Option<GeometryKey>,
+    /// The pieces the chunks hold, where each lies and what it was made under.
+    held: qymcad_scene::HeldPieces,
 }
 
 /// How much one chunk holds.
@@ -54,6 +58,21 @@ impl SceneBuffers {
     pub(crate) fn upload(&mut self, gpu: &GpuDevice, blocks: &GpuBlocks) -> Uploaded {
         if self.geometry == Some(blocks.geometry) {
             return Uploaded::Kept;
+        }
+        // the pieces laid as the chunks hold them: only those made anew (a part dragged) are written, over their own
+        // place; a board of hundreds of parts sends one part a step of a drag, not the whole board
+        if let qymcad_scene::Sending::Pieces(changed) = self.held.sending(blocks)
+            && !self.chunks.is_empty()
+        {
+            let now = qymcad_scene::HeldPieces::of(blocks);
+            for at in changed {
+                if let Some(piece) = blocks.pieces.get(at) {
+                    self.write_piece(gpu, piece);
+                }
+            }
+            self.geometry = Some(blocks.geometry);
+            self.held = now;
+            return Uploaded::Pieces;
         }
         let mut filled: Vec<Filled> = Vec::new();
         for piece in &blocks.pieces {
@@ -94,35 +113,42 @@ impl SceneBuffers {
         // Every piece goes straight from the blocks into the chunk that holds it, whole: its vertices at one offset,
         // its indices at another, the indices local to the piece and its first vertex the base vertex of the draw.
         for piece in &blocks.pieces {
-            let Some(chunk) = usize::try_from(piece.place.chunk).ok().and_then(|c| self.chunks.get(c)) else {
-                continue;
-            };
-            let mut vertices = Bytes::with_capacity(piece.vertices.len().saturating_mul(20));
-            for v in piece.vertices.iter() {
-                vertices.f32(v.at.x);
-                vertices.f32(v.at.y);
-                vertices.f32(v.at.z);
-                vertices.u32(v.slot);
-                vertices.u32(v.normal.bits);
-            }
-            let mut indices = Bytes::with_capacity(piece.indices.len().saturating_mul(4));
-            for i in piece.indices.iter() {
-                indices.u32(*i);
-            }
-            let queue = gpu.queue();
-            let vertex_at = u64::from(piece.place.first_vertex) * qymcad_scene::VERTEX_BYTES;
-            let index_at = u64::from(piece.place.first_index) * qymcad_scene::INDEX_BYTES;
-            let vertices = vertices.done();
-            let indices = indices.done();
-            if !vertices.is_empty() {
-                queue.write_buffer(&chunk.vertices, vertex_at, &vertices);
-            }
-            if !indices.is_empty() {
-                queue.write_buffer(&chunk.indices, index_at, &indices);
-            }
+            self.write_piece(gpu, piece);
         }
         self.geometry = Some(blocks.geometry);
+        self.held = qymcad_scene::HeldPieces::of(blocks);
         Uploaded::Sent
+    }
+
+    /// Writes one piece into the chunk that holds it, whole: its vertices at one offset, its indices at another, the
+    /// indices local to the piece and its first vertex the base vertex of the draw.
+    fn write_piece(&self, gpu: &GpuDevice, piece: &qymcad_scene::GpuPiece) {
+        let Some(chunk) = usize::try_from(piece.place.chunk).ok().and_then(|c| self.chunks.get(c)) else {
+            return;
+        };
+        let mut vertices = Bytes::with_capacity(piece.vertices.len().saturating_mul(20));
+        for v in piece.vertices.iter() {
+            vertices.f32(v.at.x);
+            vertices.f32(v.at.y);
+            vertices.f32(v.at.z);
+            vertices.u32(v.slot);
+            vertices.u32(v.normal.bits);
+        }
+        let mut indices = Bytes::with_capacity(piece.indices.len().saturating_mul(4));
+        for i in piece.indices.iter() {
+            indices.u32(*i);
+        }
+        let queue = gpu.queue();
+        let vertex_at = u64::from(piece.place.first_vertex) * qymcad_scene::VERTEX_BYTES;
+        let index_at = u64::from(piece.place.first_index) * qymcad_scene::INDEX_BYTES;
+        let vertices = vertices.done();
+        let indices = indices.done();
+        if !vertices.is_empty() {
+            queue.write_buffer(&chunk.vertices, vertex_at, &vertices);
+        }
+        if !indices.is_empty() {
+            queue.write_buffer(&chunk.indices, index_at, &indices);
+        }
     }
 
     /// The chunk `chunk`.
@@ -134,8 +160,10 @@ impl SceneBuffers {
 /// Whether a frame sent the geometry to the card.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Uploaded {
-    /// It did.
+    /// It did, every piece into buffers made anew.
     Sent,
+    /// Only the pieces made anew, each over its own place.
+    Pieces,
     /// The card held it already.
     Kept,
 }

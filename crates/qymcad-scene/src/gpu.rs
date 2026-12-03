@@ -117,6 +117,19 @@ pub struct GpuPiece {
     pub rows: u32,
     /// Where it lies among the buffers.
     pub place: ChunkPlace,
+    /// What its vertices and indices were made under: the same, the same contents, so a piece the card holds under it
+    /// is not sent again ([`crate::HeldPieces`]).
+    pub made: PieceMade,
+}
+
+/// What the contents of a piece were made under: the number of the block entry made, and which of its parts the piece
+/// is - a body past the room of a buffer is laid in several parts of one entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct PieceMade {
+    /// The number of the entry made.
+    pub entry: u64,
+    /// The part of the entry, from 0.
+    pub part: u32,
 }
 
 /// What a call of [`gpu_blocks`] did with the blocks of the items.
@@ -148,7 +161,8 @@ pub struct GpuBlocks {
     pub looks: Vec<LookRow>,
     /// What was made again.
     pub stats: BlockStats,
-    /// The identity of the geometry.
+    /// The identity of the geometry: the same, nothing to send; another, the pieces made anew are sent
+    /// ([`crate::HeldPieces`]).
     pub geometry: GeometryKey,
 }
 
@@ -227,7 +241,7 @@ pub fn gpu_blocks(scene: &Scene, ask: BlockAsk, cache: &mut BlockCache) -> GpuBl
             None => fresh(item, &mut making),
         };
         entry.made.hash(&mut digest);
-        for part in &entry.parts {
+        for (at, part) in entry.parts.iter().enumerate() {
             pieces.push(GpuPiece {
                 of: PieceOf::Item(item.item()),
                 vertices: Arc::clone(&part.vertices),
@@ -235,6 +249,7 @@ pub fn gpu_blocks(scene: &Scene, ask: BlockAsk, cache: &mut BlockCache) -> GpuBl
                 first_row,
                 rows,
                 place: ChunkPlace { chunk: 0, first_vertex: 0, first_index: 0 },
+                made: PieceMade { entry: entry.made, part: qymcad_value::count32(at) },
             });
         }
         live.insert(item.item(), entry);
@@ -242,13 +257,11 @@ pub fn gpu_blocks(scene: &Scene, ask: BlockAsk, cache: &mut BlockCache) -> GpuBl
     cache.entries = live;
     cache.made = making.made;
     if let Some(section) = scene.section() {
-        let caps = caps_part(scene, section, cache);
+        let MadePart { part: caps, made: caps_made } = caps_part(scene, section, cache);
         let cap = scene.cap_look();
         let first_row = qymcad_value::count32(looks.len());
         looks.push(LookRow { tint: cap.tint, paint: Paint::Plain, pass: Pass::Solid, fill: Fill::Flat });
-        if let Some(entry) = &cache.caps {
-            entry.made.hash(&mut digest);
-        }
+        caps_made.hash(&mut digest);
         if !caps.indices.is_empty() {
             pieces.push(GpuPiece {
                 of: PieceOf::Caps,
@@ -257,6 +270,7 @@ pub fn gpu_blocks(scene: &Scene, ask: BlockAsk, cache: &mut BlockCache) -> GpuBl
                 first_row,
                 rows: 1,
                 place: ChunkPlace { chunk: 0, first_vertex: 0, first_index: 0 },
+                made: PieceMade { entry: caps_made, part: 0 },
             });
         }
     } else {
@@ -518,7 +532,7 @@ fn close(filling: &mut Filling) -> Part {
 
 /// The caps of the section as one part: every triangle of a cap wound both ways, so the cut is seen from either side,
 /// not indexed (a cap shares nothing). Taken ready-made while the blocks, the passes and the plane are the same.
-fn caps_part(scene: &Scene, section: SectionPlane, cache: &mut BlockCache) -> Part {
+fn caps_part(scene: &Scene, section: SectionPlane, cache: &mut BlockCache) -> MadePart {
     let blocks: Vec<Arc<BodyBlock>> = scene.items().iter().map(|i| Arc::clone(i.shared_block())).collect();
     let passes: Vec<Pass> = scene.items().iter().map(|i| i.look().pass).collect();
     if let Some(entry) = &cache.caps
@@ -527,7 +541,7 @@ fn caps_part(scene: &Scene, section: SectionPlane, cache: &mut BlockCache) -> Pa
         && entry.blocks.len() == blocks.len()
         && entry.blocks.iter().zip(&blocks).all(|(a, b)| Arc::ptr_eq(a, b))
     {
-        return entry.part.clone();
+        return MadePart { part: entry.part.clone(), made: entry.made };
     }
     let mut vertices: Vec<GpuVertex> = Vec::new();
     for cap in section_caps(scene, &section) {
@@ -542,5 +556,11 @@ fn caps_part(scene: &Scene, section: SectionPlane, cache: &mut BlockCache) -> Pa
     let part = Part { vertices: vertices.into(), indices: indices.into() };
     cache.made = cache.made.saturating_add(1);
     cache.caps = Some(CapsEntry { blocks, passes, section, part: part.clone(), made: cache.made });
-    part
+    MadePart { part, made: cache.made }
+}
+
+/// A part and the number it was made under.
+struct MadePart {
+    part: Part,
+    made: u64,
 }

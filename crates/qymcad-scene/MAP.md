@@ -144,6 +144,7 @@ The blocks the graphics card takes, as plain data: indexed vertices per item, th
 - `pub struct ChunkPlace` - Where a piece lies among the card's buffers: which one, and from which vertex and index.
 - `pub enum PieceOf` - What a piece draws.
 - `pub struct GpuPiece` - One piece of the scene for the card.
+- `pub struct PieceMade` - What the contents of a piece were made under: the number of the block entry made, and which of its parts the piece is - a body past the room of a buffer is laid in several parts of one entry.
 - `pub struct BlockStats` - What a call of [`gpu_blocks`] did with the blocks of the items.
 - `pub struct GeometryKey` - The identity of the geometry the pieces hold: the card uploads again exactly when it changes.
 - `pub struct GpuBlocks` - The scene as the card takes it.
@@ -169,7 +170,8 @@ The blocks the graphics card takes, as plain data: indexed vertices per item, th
 - `fn parts_of(item: &SceneItem, shading: FaceShading, room: Room) -> Vec<Part>` - The parts of one item: its triangles, a vertex of the mesh written once and shared by every whole triangle of one row and one normal; the pieces of cut triangles bring vertices of their own.
 - `fn blended(triangle: &Triangle3, p: Point3, normal_at: &dyn Fn(usize) -> Option<Unit3>) -> Option<Unit3>` - The normal at a point of a triangle from the normals of its corners, weighed by the point's barycentric weights.
 - `fn close(filling: &mut Filling) -> Part` - The part filled so far, and a new one begun: its vertices are its own.
-- `fn caps_part(scene: &Scene, section: SectionPlane, cache: &mut BlockCache) -> Part` - The caps of the section as one part: every triangle of a cap wound both ways, so the cut is seen from either side, not indexed (a cap shares nothing).
+- `fn caps_part(scene: &Scene, section: SectionPlane, cache: &mut BlockCache) -> MadePart` - The caps of the section as one part: every triangle of a cap wound both ways, so the cut is seen from either side, not indexed (a cap shares nothing).
+- `struct MadePart` - A part and the number it was made under.
 
 ## `qymcad_scene::input`
 
@@ -296,6 +298,17 @@ The section view: triangles and edge segments cut by the plane, and the caps tha
 - `const CAP_NUDGE_FLOOR_MM: f64` - The least size the nudge is taken of, in mm: a cap of a body smaller than a millimetre is still moved off.
 - `pub fn section_caps(scene: &Scene, plane: &SectionPlane) -> Vec<CapMesh>` - THE CAPS OF A SECTION: the slice `plane` cuts through every solid item of `scene` the plane crosses, from its mesh, in the world.
 - `pub(crate) fn crosses(plane: Plane, span: &Span3) -> bool` - Whether a plane crosses a box: the distance of the box's centre from the plane is within the reach of its half sides along the normal.
+
+## `qymcad_scene::sent`
+
+WHAT THE CARD HOLDS OF THE GEOMETRY, piece by piece, and what of a new frame's blocks it must be sent: the one job
+
+- `pub struct HeldPieces` - What the card holds: each piece where it lies, how long it is and the number it was made under, in the order of the blocks sent.
+- `struct HeldPiece` - One piece the card holds.
+- `pub enum Sending` - What of a frame's blocks goes to the card.
+- `impl HeldPieces`
+  - `pub fn of(blocks: &GpuBlocks) -> HeldPieces` - What the card holds once `blocks` were sent.
+  - `pub fn sending(&self, blocks: &GpuBlocks) -> Sending` - WHAT OF `blocks` THE CARD MUST BE SENT: every piece where the buffers it holds no longer fit them, else only the pieces made under another number, each written over its own place.
 
 ## `qymcad_scene::shown`
 

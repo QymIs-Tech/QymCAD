@@ -52,6 +52,7 @@ limit of a buffer, smooth shading normals). `SceneCache` and `BlockCache` are ow
 - `edge_budget`, `SegmentBudget`, `SegmentBudget::FRAME`, `EdgeDraw`, `DrawnEdge`, `Emphasis` - the edges a frame draws: every picked one first, the rest within the budget of segments
 - `Look`, `Paint`, `Pass`, `Fill`, `LookRow` - how an item looks, which pass draws it, and a row of the look table the card and the raster read
 - `gpu_blocks`, `BlockCache`, `BlockAsk`, `BufferLimits`, `GpuBlocks` - THE blocks of the scene for the graphics card, as plain data, each item's block reused, shifted or made again
+- `HeldPieces`, `HeldPieces::of`, `HeldPieces::sending`, `Sending`, `PieceMade` - what the card holds of the pieces and what of a frame's blocks it must be sent: only the pieces made anew while they lie as before
 - `GpuPiece`, `PieceOf`, `ChunkPlace`, `GpuVertex`, `GpuPoint`, `VERTEX_BYTES`, `INDEX_BYTES`, `GeometryKey`, `BlockStats` - the pieces of the card's buffers and where they lie, a vertex as the card takes it, the key the card uploads again on, and what was made again
 - `SceneCache::stats`, `SceneStats`, `Answer`, `SceneKey`, `SceneKey::of`, `ViewDigest` - what the last `scene_of` did, and the key a scene is made under: the revisions of the document and the derived data, the view and the palette
 

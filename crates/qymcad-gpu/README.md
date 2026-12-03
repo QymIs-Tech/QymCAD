@@ -7,8 +7,9 @@ The picture of the 3D view on the graphics card, and the choice of the card it i
 renderer behind the `qymcad_raster::Renderer` contract: it takes the same `FrameInput` the processor draws from and
 draws it in the raster's order (the solid bodies, the floor, the edges within their budget with the picked ones first,
 the overlay marks a body may hide as laid by `lay_overlays`, the ghosts as one pane) into an offscreen picture, which
-is read back for the window to show. The blocks of the scene are uploaded as the scene hands them over and again only
-when their geometry changes; the look table is rewritten every frame. `choose_graphics` takes the adapters the toolkit
+is read back for the window to show. The blocks of the scene are uploaded as the scene hands them over; when their
+geometry changes and the pieces lie as before only the pieces made anew are written (a part dragged), else all; the
+look table is rewritten every frame. `choose_graphics` takes the adapters the toolkit
 enumerated, probes each for the sample counts its colour and depth formats take, draws a small square on each in the
 order the plan ranks them until one draws, and returns the one plan of the run (adapter, backend, samples, step) with
 the events the run journal takes; `GraphicsChoice::among` plans the same way over offers a machine already described.

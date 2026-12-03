@@ -323,6 +323,7 @@ fn square_blocks() -> GpuBlocks {
         first_row: 0,
         rows: 1,
         place: ChunkPlace { chunk: 0, first_vertex: 0, first_index: 0 },
+        made: qymcad_scene::PieceMade { entry: 1, part: 0 },
     };
     let grey = Rgb { r: SQUARE_GREY, g: SQUARE_GREY, b: SQUARE_GREY };
     GpuBlocks {

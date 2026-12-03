@@ -225,6 +225,7 @@ WHAT THE CARD HOLDS BETWEEN FRAMES: the buffers of the scene's blocks, the look 
 - `struct Filled` - How much one chunk holds.
 - `impl SceneBuffers`
   - `pub(crate) fn upload(&mut self, gpu: &GpuDevice, blocks: &GpuBlocks) -> Uploaded` - Uploads the geometry of `blocks` when it is not what the card holds.
+  - `fn write_piece(&self, gpu: &GpuDevice, piece: &qymcad_scene::GpuPiece)` - Writes one piece into the chunk that holds it, whole: its vertices at one offset, its indices at another, the indices local to the piece and its first vertex the base vertex of the draw.
   - `pub(crate) fn chunk(&self, chunk: u32) -> Option<&Chunk>` - The chunk `chunk`.
 - `pub(crate) enum Uploaded` - Whether a frame sent the geometry to the card.
 - `fn len(n: usize) -> u64` - A count of elements as a `u64`.

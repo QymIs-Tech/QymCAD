@@ -177,3 +177,65 @@ fn a_moved_part_shifts_its_block_and_a_turned_one_makes_it_again() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// A STEP OF A DRAG SENDS THE CARD THE MOVED PART ALONE, WHATEVER THE NUMBER OF PARTS: an assembly of 1, 8 and 40
+/// blocks in a row, the last led 5 mm along X and then turned by 10 deg - the card holding the blocks before is sent
+/// exactly the moved part's piece each time, never every piece; a part added lays the pieces anew and every piece is
+/// sent. Reported behaviour: a board of hundreds of parts dragged by one part slowed to a crawl while orbiting stayed
+/// smooth: each step sent the whole board to the card.
+#[test]
+fn a_step_of_a_drag_sends_the_card_the_moved_part_alone_whatever_the_number_of_parts() {
+    use qymcad_scene::{HeldPieces, Sending};
+    let mut failures = Vec::new();
+    for parts in [1_u32, 8, 40] {
+        let mut bench = Bench::new(&format!("keys-sent-{parts}"));
+        let root = bench.root();
+        let mut laid = Vec::new();
+        for at in 0..parts {
+            let shift = Vec3 { x: 40.0 * f64::from(at), y: 0.0, z: 0.0 };
+            let part = bench.component(Kind::Part, root, Placement::shift(shift));
+            bench.enter_through(&[part]);
+            let _block = bench.block(BLOCK);
+            laid.push(part);
+        }
+        let Some(last) = laid.last().copied() else { continue };
+        let at_root = ViewAsk { context: Some(ContextPath::root()), ..ViewAsk::default() };
+        let ask = BlockAsk { limits: CARD, shading: FaceShading::Smooth };
+        let mut scenes = SceneCache::default();
+        let mut cards = BlockCache::default();
+        let mut before = gpu_blocks(&bench.scene(&at_root, &mut scenes), ask, &mut cards);
+        let mut held = HeldPieces::of(&before);
+        let far = 40.0 * f64::from(parts.saturating_sub(1));
+        let placements = [
+            Stand { turn_deg: 0.0, along_x: far + 5.0 }.placement(),
+            Stand { turn_deg: 10.0, along_x: far + 5.0 }.placement(),
+        ];
+        for placement in placements {
+            bench.place(last, placement);
+            let blocks = gpu_blocks(&bench.scene(&at_root, &mut scenes), ask, &mut cards);
+            // the pieces whose vertices now stand elsewhere: the moved part's, read off the geometry itself
+            let moved: Vec<usize> = (0..blocks.pieces.len())
+                .filter(|at| {
+                    let now = blocks.pieces.get(*at).map(|piece| &*piece.vertices);
+                    let was = before.pieces.get(*at).map(|piece| &*piece.vertices);
+                    now != was
+                })
+                .collect();
+            let sent = held.sending(&blocks);
+            if moved.len() != 1 || sent != Sending::Pieces(moved.clone()) {
+                failures.push(format!("{parts} parts: the moved pieces {moved:?}, sent {sent:?}"));
+            }
+            held = HeldPieces::of(&blocks);
+            before = blocks;
+        }
+        let added = bench.component(Kind::Part, root, Placement::shift(Vec3 { x: -40.0, y: 0.0, z: 0.0 }));
+        bench.enter_through(&[added]);
+        let _block = bench.block(BLOCK);
+        let blocks = gpu_blocks(&bench.scene(&at_root, &mut scenes), ask, &mut cards);
+        let sent = held.sending(&blocks);
+        if sent != Sending::All {
+            failures.push(format!("{parts} parts and one added: sent {sent:?}, not every piece"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

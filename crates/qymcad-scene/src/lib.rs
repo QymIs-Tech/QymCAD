@@ -26,6 +26,8 @@
 //! - [`edge_budget`]: the edges a frame draws, every picked one first.
 //! - [`gpu_blocks`]: the scene as the graphics card takes it, as plain data: indexed vertices per item, the look table
 //!   beside them, the pieces laid within the card's limit of a buffer, and what was made again ([`BlockStats`]).
+//! - [`HeldPieces`]: what the card holds of the pieces, and what of a frame's blocks it must be sent ([`Sending`]): a
+//!   part dragged sends its own piece, not the whole board.
 //! - [`SceneCache`], [`BlockCache`]: owned by the viewport and passed by `&mut`; keyed by the revision of the
 //!   document, the revision of the derived data, the state of the view and the palette's fingerprint ([`SceneKey`]).
 //!
@@ -43,6 +45,7 @@ mod input;
 mod look;
 mod scene;
 mod section;
+mod sent;
 mod shown;
 mod sketch;
 mod vertex;
@@ -55,7 +58,7 @@ pub use edges::{DrawnEdge, EdgeClosure, EdgeDraw, EdgeKey, Emphasis, SceneEdge, 
 pub use free::SceneFreeContour;
 pub use gpu::{
     BlockAsk, BlockCache, BlockStats, BufferLimits, ChunkPlace, GeometryKey, GpuBlocks, GpuPiece, GpuPoint, GpuVertex,
-    INDEX_BYTES, PieceOf, VERTEX_BYTES, gpu_blocks,
+    INDEX_BYTES, PieceMade, PieceOf, VERTEX_BYTES, gpu_blocks,
 };
 pub use input::{
     BasePlaneRule, CarriedBody, DocCurves, Editing, HandShown, HelperOutlines, ItemLook, LookAsk, Neighbours, NoCurves,
@@ -64,6 +67,7 @@ pub use input::{
 pub use look::{FaceColours, Fill, Look, LookRow, Paint, Pass};
 pub use scene::{BoundsOf, Scene, SceneDatum, SceneItem, part_scene, scene_bounds, scene_of};
 pub use section::{CapMesh, section_caps};
+pub use sent::{HeldPieces, Sending};
 pub use shown::{HiddenBecause, Shown, SketchTicks, Standing, shown};
 pub use sketch::{
     AxisGuides, ContourEdge, PointStands, SceneContour, SceneCurve, ScenePoint, SceneSketch, SceneText, SketchPointRole,
