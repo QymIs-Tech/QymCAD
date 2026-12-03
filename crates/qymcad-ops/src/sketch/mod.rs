@@ -37,6 +37,7 @@ mod ghost;
 mod glyphs;
 pub use glyphs::{text_lines, text_place};
 mod held;
+mod index;
 mod items;
 mod laid;
 mod lay;

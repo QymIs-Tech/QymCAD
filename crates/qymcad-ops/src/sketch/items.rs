@@ -360,13 +360,10 @@ pub(super) fn drag_solving(
         }
     }
     let mut held: Vec<Id<SketchPointRec>> = others.to_vec();
-    held.extend(super::rect::held_for_size(
-        &work.sketch,
-        before.as_ref(),
-        Some(lead),
-        &super::rect::naming(&work.sketch),
-    ));
-    super::touch::touchings_follow(&mut work.sketch);
+    let mut index = None;
+    let named = super::index::ConstraintIndex::caught_up(&mut index, &work.sketch).named();
+    held.extend(super::rect::held_for_size(&work.sketch, before.as_ref(), Some(lead), named));
+    super::touch::touchings_follow(&mut work.sketch, &mut index);
     let problem = problem_of(&work.sketch, evaluation);
     if !problem.constraints.is_empty() {
         let keys: BTreeSet<_> = held.iter().filter(|p| **p != lead).map(|p| super::translate::pk(*p)).collect();
@@ -413,7 +410,7 @@ pub(super) fn place(edit: &mut Edit<'_>, op: &PlacePoints, probe: &dyn crate::Tr
     if flat {
         return Err(super::refusals::no_size());
     }
-    super::touch::touchings_follow(&mut work.sketch);
+    super::touch::touchings_follow(&mut work.sketch, &mut None);
     let problem = probe.sketch_problem(&work.sketch, &evaluation);
     if !problem.constraints.is_empty() {
         let keys: BTreeSet<_> = op.places.iter().map(|place| super::translate::pk(place.point)).collect();

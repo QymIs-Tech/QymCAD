@@ -13,6 +13,7 @@ use qymcad_math::{Length, tol};
 use qymcad_solver::sketch::{CurvePair, SketchProblem, TouchPlaces as SolverPlaces, touching_places};
 
 use super::geometry::ends_of;
+use super::index::ConstraintIndex;
 use super::translate::{curve_var, sketch_problem};
 
 /// How far a place on a curve may stand past its end, as a share of the curve, and still be read as on it: the share
@@ -262,12 +263,12 @@ fn past_an_end(sketch: &SketchRec, sides: Sides<'_>, at: TouchPlaces) -> Option<
     Some(EndHeld { end: past.end, held })
 }
 
-/// The touchings of `sketch` not held at an end, by constraint, with their curves and the places they were read at.
-fn followed(sketch: &SketchRec) -> Vec<Followed> {
-    qymcad_math::work::did(qymcad_math::work::WorkKind::RecordWalked, sketch.constraints.len());
-    sketch
-        .constraints
-        .iter()
+/// The touchings of `sketch` not held at an end, by constraint, with their curves and the places they were read at:
+/// read off the index of its constraints, caught up to it ([`ConstraintIndex`]).
+fn followed(sketch: &SketchRec, index: &ConstraintIndex) -> Vec<Followed> {
+    index
+        .touchings()
+        .filter_map(|id| sketch.constraints.get(id))
         .filter_map(|c| {
             let ConstraintKind::TangentCurves { first, second, near, at_end: None } = &c.kind else { return None };
             Some(Followed {
@@ -301,8 +302,8 @@ fn touching_now(sketch: &SketchRec, problem: &SketchProblem, followed: &Followed
 /// touching nearest it, so two curves that could touch at more places than one keep touching where they did. A
 /// touching held at an end is read at that end, and left. Read once at the place a touching was laid, a circle made to
 /// touch an ellipse came away 10 deg off.
-pub(super) fn touchings_follow(sketch: &mut SketchRec) {
-    let follow = followed(sketch);
+pub(super) fn touchings_follow(sketch: &mut SketchRec, kept: &mut Option<ConstraintIndex>) {
+    let follow = followed(sketch, ConstraintIndex::caught_up(kept, sketch));
     if follow.is_empty() {
         return;
     }
@@ -332,9 +333,10 @@ struct Moved {
 /// laid at an end takes its id of `ids`: the document's for a settle, the copy's own for a check.
 pub(super) fn held_past_ends(
     sketch: &mut SketchRec,
+    kept: &mut Option<ConstraintIndex>,
     ids: &mut dyn FnMut() -> Id<ConstraintRec>,
 ) -> Result<bool, Refusal> {
-    let follow = followed(sketch);
+    let follow = followed(sketch, ConstraintIndex::caught_up(kept, sketch));
     if follow.is_empty() {
         return Ok(false);
     }

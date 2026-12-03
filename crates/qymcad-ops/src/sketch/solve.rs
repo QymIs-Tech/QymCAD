@@ -25,6 +25,7 @@ use qymcad_solver::sketch::{
 use qymcad_threads::ThreadBudget;
 
 use super::contours::{ContourPass, KeptCurves, Refound};
+use super::index::ConstraintIndex;
 use super::translate::{KeptProblem, RowKey, sketch_problem};
 use super::{follow, relaid};
 use crate::{DerivedFacts, ReadAnswer, SolveAnswer, TrialProbe, solve_sketch_on};
@@ -65,17 +66,17 @@ pub(crate) fn solve_touched(edit: &mut Edit<'_>, settling: Settling<'_>, kept: &
 /// not answered judges nothing - it is taken as solving.
 pub(super) fn solves(sketch: &SketchRec, evaluation: &Evaluation, probe: &dyn TrialProbe) -> bool {
     let mut copy = sketch.clone();
-    prepared(&mut copy);
+    prepared(&mut copy, &mut None);
     solve_said(&copy, evaluation, Solver::Probe(probe)) != SolveSaid::Fails
 }
 
 /// `sketch` PREPARED FOR A SOLVE, by a settle and a check alike: the centres of its rectangles in their middles, its
-/// touchings followed. Answers the rectangles named, which a settle holds for a size.
-fn prepared(sketch: &mut SketchRec) -> super::rect::Named {
-    let named = super::rect::naming(sketch);
-    super::rect::centres_to_middle(sketch, &named);
-    super::touch::touchings_follow(sketch);
-    named
+/// touchings followed, the index of its constraints caught up in `kept` ([`ConstraintIndex`]), which names the points
+/// a settle holds for a size.
+fn prepared(sketch: &mut SketchRec, kept: &mut Option<ConstraintIndex>) {
+    let index = ConstraintIndex::caught_up(kept, sketch);
+    super::rect::centres_to_middle(sketch, index.named());
+    super::touch::touchings_follow(sketch, kept);
 }
 
 /// Who solves the sketch a check or a settle asks about.
@@ -166,7 +167,8 @@ pub(crate) fn values_reached(ran: &crate::scratch::Scratched, probe: &dyn TrialP
         let (Some(was), Some(now)) = (before.sketch(id), view.sketch(id)) else { continue };
         // prepared as the settle prepares it, so the check meets the touchings the run holds past an end
         let mut copy = now.clone();
-        prepared(&mut copy);
+        let mut index = None;
+        prepared(&mut copy, &mut index);
         let held = || solve_said(was, &base.evaluation, Solver::Probe(probe)) == SolveSaid::Solves;
         let problem = probe.sketch_problem(&copy, evaluation);
         if problem.constraints.is_empty() {
@@ -176,7 +178,7 @@ pub(crate) fn values_reached(ran: &crate::scratch::Scratched, probe: &dyn TrialP
         reached_into(&mut copy, Solved { problem: &problem, solution: &solution }, held)?;
         // the second solve of the settle, after a touching held past an end, is checked as the run does it
         let mut ids = IdAlloc::past(1, copy.constraints.iter().map(|c| c.id.raw()).max());
-        if super::touch::held_past_ends(&mut copy, &mut || ids.fresh())? {
+        if super::touch::held_past_ends(&mut copy, &mut index, &mut || ids.fresh())? {
             let problem = probe.sketch_problem(&copy, evaluation);
             let Some(again) = solution_by(&problem, Solver::Probe(probe)) else { continue };
             reached_into(&mut copy, Solved { problem: &problem, solution: &again }, held)?;
@@ -198,6 +200,8 @@ pub(crate) struct SettleLayouts {
     still: KeptLayout,
     /// The problem of the sketch the settle before put to the solver, patched to the next ([`KeptProblem`]).
     problem: KeptProblem,
+    /// The index of the constraints of the sketch the settle before read, caught up to the next ([`ConstraintIndex`]).
+    index: Option<ConstraintIndex>,
     /// The curves the frame before found its contours from.
     curves: KeptCurves,
     /// The mark of the problem given out that `plain` solved last ([`KeptProblem::given`]); `None` where it solved
@@ -277,13 +281,16 @@ pub(super) fn settle_sketch(
         return Ok(());
     };
     // a dimension typed anew or laid: what it sizes moves, the rest is tried still first
-    let moved = moved_dimensions(Evaluations { before: &edit.base().evaluation, now: evaluation }, &sketch);
+    let index = ConstraintIndex::caught_up(&mut layouts.index, &sketch);
+    let values = Evaluations { before: &edit.base().evaluation, now: evaluation };
+    let moved = moved_dimensions(values, &sketch, index.dimensions());
     let relaid = relaid::relaid(&sketch, facts);
     relaid::write_back(&mut sketch, &relaid);
-    let named = prepared(&mut sketch);
+    prepared(&mut sketch, &mut layouts.index);
     let given = layouts.problem.given(&sketch, evaluation);
     let problem = &given.problem;
-    let held = super::rect::held_for_size(&sketch, edit.base().view().sketch(id), None, &named);
+    let named = ConstraintIndex::caught_up(&mut layouts.index, &sketch).named();
+    let held = super::rect::held_for_size(&sketch, edit.base().view().sketch(id), None, named);
     let frame = matches!(pace, Pace::Frame(_)) || contours == ContourPass::Frame;
     let marked = Marked { mark: given.mark, since: given.since.as_ref() };
     let solving = Solving {
@@ -303,7 +310,7 @@ pub(super) fn settle_sketch(
         // a touching the solve carried past an end of a curve is held at that end, and the sketch solved again - by a
         // whole solve, as the released one held it (`solve_sketch_drag`); a frame of a gesture follows the touching
         // and leaves the hold to the release
-        if !frame && super::touch::held_past_ends(&mut written, &mut || edit.new_id())? {
+        if !frame && super::touch::held_past_ends(&mut written, &mut layouts.index, &mut || edit.new_id())? {
             let problem = sketch_problem(&written, evaluation);
             // a problem not given out: the plain split solves it whole
             let again = solve_settled(&problem, holds, Solving { given: None, ..solving }, layouts);
@@ -548,14 +555,13 @@ fn differs(values: Evaluations<'_>, key: &ValueKey) -> bool {
 }
 
 /// The dimensions of the sketch whose value has another number now.
-fn moved_dimensions(values: Evaluations<'_>, sketch: &SketchRec) -> Vec<Id<ConstraintRec>> {
-    qymcad_math::work::did(qymcad_math::work::WorkKind::RecordWalked, sketch.constraints.len());
-    sketch
-        .constraints
-        .iter()
-        .filter(|c| c.dimension.is_some())
-        .filter(|c| differs(values, &ValueKey::Dimension(DimensionValue { sketch: sketch.id, constraint: c.id })))
-        .map(|c| c.id)
+fn moved_dimensions(
+    values: Evaluations<'_>,
+    sketch: &SketchRec,
+    dimensions: impl Iterator<Item = Id<ConstraintRec>>,
+) -> Vec<Id<ConstraintRec>> {
+    dimensions
+        .filter(|id| differs(values, &ValueKey::Dimension(DimensionValue { sketch: sketch.id, constraint: *id })))
         .collect()
 }
 
@@ -603,7 +609,9 @@ fn values_moved(values: Evaluations<'_>, sketch: &SketchRec) -> bool {
         .chain(polygons)
         .chain(texts)
         .map(|item| ValueKey::SketchItem(SketchItemValue { sketch: sketch.id, item }));
-    !moved_dimensions(values, sketch).is_empty() || items.any(|key| differs(&key))
+    qymcad_math::work::did(qymcad_math::work::WorkKind::RecordWalked, sketch.constraints.len());
+    let dimensions = sketch.constraints.iter().filter(|c| c.dimension.is_some()).map(|c| c.id);
+    !moved_dimensions(values, sketch, dimensions).is_empty() || items.any(|key| differs(&key))
 }
 
 /// Whether the edit lays a driving dimension new in the sketch `id`: one the check found arguing with the others is
@@ -650,9 +658,7 @@ pub fn solved_copy(
 ) -> Option<SketchRec> {
     let mut copy = sketch.clone();
     relaid::write_back(&mut copy, projected);
-    let named = super::rect::naming(&copy);
-    super::rect::centres_to_middle(&mut copy, &named);
-    super::touch::touchings_follow(&mut copy);
+    prepared(&mut copy, &mut None);
     let problem = sketch_problem(&copy, evaluation);
     if problem.constraints.is_empty() {
         return None;

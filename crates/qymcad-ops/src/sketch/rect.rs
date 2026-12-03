@@ -5,7 +5,7 @@
 //! stands at, so a dragged corner does not turn it. The horizontal and vertical dimensions of its whole sides are laid
 //! along the sides whenever the sides may turn, or a rectangle turned 30 deg kept dimensions measuring along the axes.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use qymcad_doc::{
     ConstraintKind, ConstraintRec, DimLabel, DistanceAxis, FigureRec, FigureShape, Id, LabelStand, LinePoints,
@@ -14,6 +14,7 @@ use qymcad_doc::{
 use qymcad_math::{Angle, Length, Point2};
 
 use super::draw::{rect_free, rect_own};
+use super::index::Named;
 use super::work::Work;
 
 /// The four corners of a rectangle in order round it.
@@ -232,7 +233,7 @@ pub(super) fn centres_to_middle(sketch: &mut SketchRec, named: &Named) {
         if frame.anchor == RectAnchor::Centre {
             continue;
         }
-        let naming = named.by_point.get(&frame.centre).map_or(0, Vec::len);
+        let naming = named.count(frame.centre);
         let (Some(a), Some(c)) = (sketch.points.get(frame.corners.first), sketch.points.get(frame.corners.third))
         else {
             continue;
@@ -247,36 +248,6 @@ pub(super) fn centres_to_middle(sketch: &mut SketchRec, named: &Named) {
             p.at = to;
         }
     }
-}
-
-/// The constraints naming each point, each constraint once, read in one pass over the constraints. Asked of every
-/// constraint for every rectangle, it made a frame of a drag in a grid of 2 048 rectangles cost 1 s of its 1.7 s.
-/// Empty for a sketch with no figure, which never asks. The settle of a sketch reads it once for the centres of its
-/// rectangles and for the points held for a size: the points a constraint names are the same before and after the
-/// touchings are followed, which write only where a touching stands.
-pub(super) fn naming(sketch: &SketchRec) -> Named {
-    let mut out: BTreeMap<Id<SketchPointRec>, Vec<Id<ConstraintRec>>> = BTreeMap::new();
-    if sketch.figures.is_empty() {
-        return Named { by_point: out };
-    }
-    qymcad_math::work::did(qymcad_math::work::WorkKind::RecordWalked, sketch.constraints.len());
-    for constraint in sketch.constraints.iter() {
-        let mut points: Vec<Id<SketchPointRec>> = Vec::new();
-        constraint.kind.each_point(&mut |p| {
-            if !points.contains(&p) {
-                points.push(p);
-            }
-        });
-        for point in points {
-            out.entry(point).or_default().push(constraint.id);
-        }
-    }
-    Named { by_point: out }
-}
-
-/// The constraints naming each point of a sketch ([`naming`]).
-pub(super) struct Named {
-    by_point: BTreeMap<Id<SketchPointRec>, Vec<Id<ConstraintRec>>>,
 }
 
 /// A point and where it goes.
@@ -314,8 +285,7 @@ pub(super) fn held_for_size(
         }
         let corners = ring(frame.corners);
         let dragged: Vec<usize> = (0..4).filter(|k| moved(corners[*k])).collect();
-        let centre_held =
-            named.by_point.get(&frame.centre).is_some_and(|by| by.iter().any(|c| !figure.own.contains(c)));
+        let centre_held = named.naming(frame.centre).any(|c| !figure.own.contains(&c));
         let point = match (frame.anchor, dragged.as_slice()) {
             (RectAnchor::Centre, _) => frame.centre,
             (RectAnchor::Corner(_), [_]) if centre_held => frame.centre,

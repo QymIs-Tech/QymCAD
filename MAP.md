@@ -1935,6 +1935,7 @@ Must not:
 | `qymcad_ops::sketch::ghost` | Where a shape a drawing tool would lay, the corners a fillet or a chamfer would cut, the copies an offset would make | `MarkKind`, `SheetLine`, `SheetMark` | `break_marks`, `corner_lines`, `extend_lines`, `extend_marks`, `of_curve`, `offset_lines`, `offset_side`, `shape_lines`, `trim_lines` |
 | `qymcad_ops::sketch::glyphs` | The letters of a text as contours of its sketch. A text keeps its outlines for a height of 1 mm in its own frame |  | `text_lines`, `text_place` |
 | `qymcad_ops::sketch::held` | The copies of every held offset ([`OffsetRec`]) laid again from their source at the distance its dimension holds, |  |  |
+| `qymcad_ops::sketch::index` | THE INDEX OF THE CONSTRAINTS OF A SKETCH a settle reads: the touchings not held at an end, the dimensions, and the |  |  |
 | `qymcad_ops::sketch::items` | Items of a sketch deleted, texts and notes rewritten, the size of a rectangle or a slot set, and points dragged. |  | `carried_with`, `carries`, `follows_body` |
 | `qymcad_ops::sketch::laid` | The touch-ups of what a sketch has laid already: a reference point made on a curve ([`ReferencePoint`]), a |  | `reference_point` |
 | `qymcad_ops::sketch::lay` | An exact curve laid as a stored curve of a sketch: the pieces a trim, a break or a corner leaves, the copies of an |  |  |

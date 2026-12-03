@@ -2334,6 +2334,24 @@ The copies of every held offset ([`OffsetRec`]) laid again from their source at 
 - `fn old_point(old: &[qymcad_doc::SplineNode], place: Place) -> Option<Id<SketchPointRec>>` - The point of the copy a node of the piece is laid on: the first on the first, the last on the last, the ones between on the copy's points in order; `None` past the copy's points.
 - `fn cut_at_line(sketch: &SketchRec, pieces: &mut [Curve], cut: OffsetCut)` - Cuts the end `cut.end` names of the pieces of an offset where the copy of its line crosses it: at the crossing on the half of the end piece at that end, nearest the end.
 
+## `qymcad_ops::sketch::index`
+
+THE INDEX OF THE CONSTRAINTS OF A SKETCH a settle reads: the touchings not held at an end, the dimensions, and the
+
+- `pub(super) struct ConstraintIndex` - The index of the constraints of one store, and that store.
+- `pub(super) struct Named` - The constraints naming each point of a sketch, each constraint once.
+- `impl Named`
+  - `pub(super) fn naming(&self, point: Id<SketchPointRec>) -> impl Iterator<Item = Id<ConstraintRec>> + '_` - The constraints naming `point`; none for a point no constraint names.
+  - `pub(super) fn count(&self, point: Id<SketchPointRec>) -> usize` - How many constraints name `point`.
+- `impl ConstraintIndex`
+  - `pub(super) fn caught_up<'k>(kept: &'k mut Option<ConstraintIndex>, sketch: &SketchRec) -> &'k ConstraintIndex` - THE INDEX OF `sketch`'s CONSTRAINTS, caught up from `kept`, the index read before, where the log of the store reaches back to it, else read whole; kept in `kept` for the next.
+  - `pub(super) fn of(sketch: &SketchRec) -> ConstraintIndex` - The index of `sketch`'s constraints, read whole: one pass over them.
+  - `pub(super) fn touchings(&self) -> impl Iterator<Item = Id<ConstraintRec>> + '_` - The touchings not held at an end, in the order of their constraints.
+  - `pub(super) fn dimensions(&self) -> impl Iterator<Item = Id<ConstraintRec>> + '_` - The constraints carrying a dimension, in their order.
+  - `pub(super) fn named(&self) -> &Named` - The constraints naming each point.
+  - `fn learn(&mut self, record: &ConstraintRec)` - `record` taken into the index.
+  - `fn forget(&mut self, id: Id<ConstraintRec>)` - The constraint `id` taken out of the index, as the store it describes held it.
+
 ## `qymcad_ops::sketch::items`
 
 Items of a sketch deleted, texts and notes rewritten, the size of a rectangle or a slot set, and points dragged.
@@ -2619,8 +2637,6 @@ The turn of a rectangle. A rectangle holds its own turn ([`super::draw::rect_own
 - `const ALONG: f64` - The share of its length a side may run across the axis of its dimension and still lie along it.
 - `pub(super) fn lay_along(sketch: &mut SketchRec, dims: &[Id<ConstraintRec>], by: Angle)` - THE DIMENSIONS `dims` TURNED BY `by` WITH THEIR SIDES, LAID ALONG THEM: a horizontal or vertical dimension of a side becomes one along the side, on the side of it it stood, as far from it - its offset turned with the side and read across the side as it stands now.
 - `pub(super) fn centres_to_middle(sketch: &mut SketchRec, named: &Named)` - THE CENTRE OF A RECTANGLE DRAWN BY ITS CORNERS FOLLOWS THE CORNERS: put on the middle of the diagonal before a solve, where nothing but the rectangle names it.
-- `pub(super) fn naming(sketch: &SketchRec) -> Named` - The constraints naming each point, each constraint once, read in one pass over the constraints.
-- `pub(super) struct Named` - The constraints naming each point of a sketch ([`naming`]).
 - `pub(super) struct PointMove` - A point and where it goes.
 - `pub(super) fn held_for_size(sketch: &SketchRec, before: Option<&SketchRec>, led: Option<Id<SketchPointRec>>, named: &Named) -> Vec<Id<SketchPointRec>>` - A RECTANGLE CHANGES ITS SIZE FROM WHERE IT WAS DRAWN: the points a solve holds still, where the sketch solves with them held - the centre of a rectangle drawn from its centre, the first corner of one drawn by its corners.
 
@@ -2824,7 +2840,7 @@ The solve of a sketch: the one caller of [`qymcad_solver::sketch::solve`] and [`
 
 - `pub(crate) fn solve_touched(edit: &mut Edit<'_>, settling: Settling<'_>, kept: &KeptSettles) -> Result<(), Refusal>` - Solves every sketch the edit changed, and every sketch a value read by it changed for, against the revision the edit started from, writes the solved points back and lays the driven copies again from their sources.
 - `pub(super) fn solves(sketch: &SketchRec, evaluation: &Evaluation, probe: &dyn TrialProbe) -> bool` - WHETHER `sketch` SOLVES with the numbers of `evaluation`, asked of `probe`, prepared as a settle prepares it (the centres of rectangles in their middles, the touchings followed): a sketch with nothing to solve solves, and a solve not answered judges nothing - it is taken as solving.
-- `fn prepared(sketch: &mut SketchRec) -> super::rect::Named` - `sketch` PREPARED FOR A SOLVE, by a settle and a check alike: the centres of its rectangles in their middles, its touchings followed.
+- `fn prepared(sketch: &mut SketchRec, kept: &mut Option<ConstraintIndex>)` - `sketch` PREPARED FOR A SOLVE, by a settle and a check alike: the centres of its rectangles in their middles, its touchings followed, the index of its constraints caught up in `kept` ([`ConstraintIndex`]), which names the points a settle holds for a size.
 - `pub(crate) enum Solver` - Who solves the sketch a check or a settle asks about.
 - `enum SolveSaid` - What a solve said of a sketch.
 - `pub(super) fn reading_by(problem: &SketchProblem, solver: Solver<'_>) -> Option<std::sync::Arc<crate::SketchReading>>` - THE READING OF `problem` by `solver`: its solve and the rank of its rows at the solution; `None` when the solver was busy.
@@ -2859,7 +2875,7 @@ The solve of a sketch: the one caller of [`qymcad_solver::sketch::solve`] and [`
 - `fn touched(base: &DocState, view: DocView<'_>, evaluation: &Evaluation) -> Vec<Id<SketchRec>>` - The sketches to solve: new ones, changed ones, and those whose typed values came out otherwise than in the revision the edit started from (a parameter they read was changed).
 - `struct Evaluations` - The values of the revision an edit started from and of its draft.
 - `fn differs(values: Evaluations<'_>, key: &ValueKey) -> bool` - Whether the value `key` has another number now than before.
-- `fn moved_dimensions(values: Evaluations<'_>, sketch: &SketchRec) -> Vec<Id<ConstraintRec>>` - The dimensions of the sketch whose value has another number now.
+- `fn moved_dimensions(values: Evaluations<'_>, sketch: &SketchRec, dimensions: impl Iterator<Item = Id<ConstraintRec>>) -> Vec<Id<ConstraintRec>>` - The dimensions of the sketch whose value has another number now.
 - `fn still_for_values(sketch: &SketchRec, moved: &[Id<ConstraintRec>]) -> Vec<Id<SketchPointRec>>` - THE POINTS A CHANGE OF THE DIMENSIONS `moved` LEAVES ALONE: every point of the sketch but those the dimensions tie, the points of the curves about a centre they size (an arc's ends and centre for its radius) and the points those stand on.
 - `fn values_moved(values: Evaluations<'_>, sketch: &SketchRec) -> bool` - Whether a typed value of the sketch has another number now.
 - `fn lays_dimension(edit: &Edit<'_>, id: Id<SketchRec>) -> bool` - Whether the edit lays a driving dimension new in the sketch `id`: one the check found arguing with the others is laid all the same ([`super::check::standing`]), so the settle writes what the solve reached.
@@ -2925,12 +2941,12 @@ Two curves of a sketch made to touch ([`tangency`]): the constraint chosen by th
 - `fn curves_touching(sketch: &SketchRec, sides: Sides<'_>) -> Tangency` - Two curves of any kind touching where they run the same way: at the end they share, the ways of the two held alike there; else at the places the solver reads them touching, the end of the first of them that place lies past held on the other (one end held is the whole of a touching at an end; both held would be one more than the two meet).
 - `struct EndHeld` - An end a touching lies past, and the constraint that holds it on the other curve.
 - `fn past_an_end(sketch: &SketchRec, sides: Sides<'_>, at: TouchPlaces) -> Option<EndHeld>` - THE END A TOUCHING AT THE PLACES `at` LIES PAST: the end of the first curve the place lies past, else of the second, with the constraint that holds it on the other curve.
-- `fn followed(sketch: &SketchRec) -> Vec<Followed>` - The touchings of `sketch` not held at an end, by constraint, with their curves and the places they were read at.
+- `fn followed(sketch: &SketchRec, index: &ConstraintIndex) -> Vec<Followed>` - The touchings of `sketch` not held at an end, by constraint, with their curves and the places they were read at: read off the index of its constraints, caught up to it ([`ConstraintIndex`]).
 - `struct Followed` - A touching of the sketch, its curves and the places it was read at.
 - `fn touching_now(sketch: &SketchRec, problem: &SketchProblem, followed: &Followed) -> Option<TouchPlaces>` - Where the curves of `followed` touch as the sketch stands, nearest the places they were read at.
-- `pub(super) fn touchings_follow(sketch: &mut SketchRec)` - WHERE CURVES MADE TO TOUCH TOUCH NOW, written into their constraints before a solve: the solve takes the place of touching nearest it, so two curves that could touch at more places than one keep touching where they did.
+- `pub(super) fn touchings_follow(sketch: &mut SketchRec, kept: &mut Option<ConstraintIndex>)` - WHERE CURVES MADE TO TOUCH TOUCH NOW, written into their constraints before a solve: the solve takes the place of touching nearest it, so two curves that could touch at more places than one keep touching where they did.
 - `struct Moved` - A touching and the places it touches at now.
-- `pub(super) fn held_past_ends(sketch: &mut SketchRec, ids: &mut dyn FnMut() -> Id<ConstraintRec>) -> Result<bool, Refusal>` - EVERY TOUCHING A SOLVE CARRIED PAST AN END of a curve that has ends, held at that end: the end put on the other curve (unless it is a point of that curve already or of the sheet's frame) and the touching read at it, by the rule a touching is laid by.
+- `pub(super) fn held_past_ends(sketch: &mut SketchRec, kept: &mut Option<ConstraintIndex>, ids: &mut dyn FnMut() -> Id<ConstraintRec>) -> Result<bool, Refusal>` - EVERY TOUCHING A SOLVE CARRIED PAST AN END of a curve that has ends, held at that end: the end put on the other curve (unless it is a point of that curve already or of the sheet's frame) and the touching read at it, by the rule a touching is laid by.
 - `struct PastHeld` - A touching carried past an end, and that end.
 - `struct Sides` - The two curves of a pair, read off the sketch, in the order of the pair.
 - `struct SharedEnd` - An end two curves share, and its places along each as drawn.
