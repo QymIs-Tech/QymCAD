@@ -551,6 +551,20 @@ impl Driver {
         self.harness.held(|tool| tool.derived.takes_back == qymcad_tool::TakesBack::MadeStep) == Some(true)
     }
 
+    /// WHETHER ESC NOW TAKES BACK THE SKETCH OPEN: nothing in hand, nothing selected, and the sketch open is new with
+    /// nothing drawn in it - left by Esc it is taken back with the step that made it, opened by mistake. A sketch made
+    /// earlier and reopened empty is not taken back; a take-back that leaves the document as it was is read as such.
+    #[must_use]
+    pub fn esc_takes_back_sketch(&self) -> bool {
+        self.tool_in_hand().is_none()
+            && self
+                .harness
+                .read(|read| {
+                    read.selection().is_empty() && read.sketch_scope().is_some_and(|sketch| read.sketch_as_made(sketch))
+                })
+                .unwrap_or(false)
+    }
+
     /// A DRAG STILL HELD GIVEN UP by Esc: whatever the tool did with it, the button comes up; nothing without a drag.
     ///
     /// # Errors

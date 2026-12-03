@@ -292,10 +292,13 @@ impl Run<'_> {
 
     /// A key pressed and let go.
     pub(super) fn key(&mut self, key: egui::Key) -> Result<(), DriverError> {
-        // Esc on a tool holding a step it made until Enter takes that step back as it puts the tool down
-        let waits = key == egui::Key::Escape && self.driver.holds_made_step();
+        // Esc on a tool holding a step it made until Enter takes that step back as it puts the tool down; Esc in a new
+        // sketch left empty takes back the step that made it
+        let esc = key == egui::Key::Escape;
+        let waits = esc && self.driver.holds_made_step();
+        let empty_sketch = esc && self.driver.esc_takes_back_sketch();
         let done = self.driver.key(key);
-        let kind = if waits && !self.in_hand() { StepKind::TakeBack } else { StepKind::Edit };
+        let kind = if (waits && !self.in_hand()) || empty_sketch { StepKind::TakeBack } else { StepKind::Edit };
         self.watched("a key", kind, done)
     }
 

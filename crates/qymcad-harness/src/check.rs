@@ -112,8 +112,8 @@ pub enum StepKind {
     Undo,
     /// A redo: one step brought back.
     Redo,
-    /// A step the tool made taken back and forgotten as it is put down (a joint made at its second click, let go by
-    /// Esc): one step fewer to undo, none more to redo.
+    /// A step taken back and forgotten: one the tool made, as it is put down (a joint made at its second click, let
+    /// go by Esc), or a new sketch left empty, left by Esc: one step fewer to undo, none more to redo.
     TakeBack,
     /// An action of the view or the selection: the document stays as it was.
     Look,

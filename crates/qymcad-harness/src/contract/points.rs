@@ -365,10 +365,10 @@ impl Run<'_> {
         let before = self.applied()?;
         self.down()?;
         // an Apply that opened the sketch it made is finished first, as a person finishes it: undo inside the sketch
-        // stops at its floor, the step that made it, which one undo takes back once the sketch is finished
-        if Snapshot::of(self.driver)?.scope != before.scope && self.driver.view()?.sketch.is_some() {
-            let finished = self.driver.finish_open();
-            self.watched("the sketch finished", StepKind::Edit, finished)?;
+        // stops at its floor, the step that made it, which one undo takes back once the sketch is finished; a line
+        // drawn in it so it is not taken back empty folds into that one step
+        if Snapshot::of(self.driver)?.scope != before.scope {
+            self.finish_open_sketch()?;
         }
         let names = self.driver.harness().read(|read| read.names()).ok_or(DriverError::NotRunning)?;
         let made = self.driver.undo_steps()?.saturating_sub(before.undo);
@@ -566,6 +566,11 @@ impl Run<'_> {
     /// the next ones put it down.
     fn esc_steps(&mut self) -> Result<Done, DriverError> {
         let before = self.ordinary_kept()?;
+        // a tool its own clicks put down into a new sketch left empty (a sketch laid on the face clicked) has no Esc of
+        // its own left: an Esc then is the sketch's, which takes the sketch back
+        if !self.in_hand() && self.driver.esc_takes_back_sketch() {
+            return Ok(Done::Gap(Gap::PutDownByUse));
+        }
         let mut faults = Vec::new();
         // the one Esc ladder: list, field, a step back, the tool - a field holding the keyboard gives it up first and
         // the tool stays, but for a record the first Esc lets go (`ToolView::lets_go_at_esc`), field and all

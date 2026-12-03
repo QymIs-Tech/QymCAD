@@ -165,13 +165,15 @@ fn a_sketch_left_as_it_was_gives_the_document_its_redo_back() {
 
 /// A SKETCH MADE AND ENTERED AT ONCE IS ONE STEP WITH ITS LINES: a sketch made and stepped into straight away, as the
 /// sketch command does, a line drawn: an undo at the floor of the sketch is refused and leaves the sketch; left, the
-/// making and the line are one step of the document, and one undo takes the sketch away whole.
+/// making and the line are one step of the document, named as the making was, and one undo takes the sketch away
+/// whole.
 #[test]
 fn a_sketch_made_and_entered_at_once_is_one_step_with_its_lines() {
     let mut bench = Bench::new("ported-sketch-made-folds");
     let listed = bench.session.read().names().undo.len();
     let before = head(&bench);
     let sketch = bench.sketch();
+    let making = bench.session.read().names().undo.first().map(|name| name.phrase.key.clone());
     assert_eq!(bench.session.sketch_scope(SketchScopeChange::Enter(sketch)), SketchScoped::Entered);
     draw_line(&mut bench, sketch, Line { from: Point2::ORIGIN, to: Point2 { x: 20.0, y: 10.0 } });
     let _line_back = bench.session.undo();
@@ -185,6 +187,10 @@ fn a_sketch_made_and_entered_at_once_is_one_step_with_its_lines() {
     let now = bench.session.read().names().undo.len();
     if now != listed + 1 {
         faults.push(format!("the making and the line are {} steps, not one", now - listed));
+    }
+    let folded = bench.session.read().names().undo.first().map(|name| name.phrase.key.clone());
+    if folded != making {
+        faults.push(format!("the one step is named {folded:?}, not as the making {making:?}"));
     }
     let _undone = bench.session.undo();
     if head(&bench) != before {

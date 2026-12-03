@@ -721,7 +721,7 @@ The history: revisions of the document, the one commit pipeline, undo and redo, 
   - `pub fn take_back(&mut self) -> UndoOutcome` - TAKES BACK AND FORGETS the last step the scope reaches: the head is the revision before it and no redo brings it back.
   - `pub fn last_step(&self) -> Option<&Step>` - The last step undo reaches in the scope, if any: what it changed from and to, read before it is taken back.
   - `pub fn enter_sketch(&mut self, sketch: Id<SketchRec>) -> SketchEntered` - Opens the scope of a sketch: undo now stops at the step on top, and the document's redo steps wait aside.
-  - `pub fn leave_sketch(&mut self, folded: OpName) -> Committed` - Leaves the sketch scope: the sketch's steps fold into one step named `folded`, so one undo takes the whole session back and one redo brings it whole.
+  - `pub fn leave_sketch(&mut self, folded: OpName) -> Committed` - Leaves the sketch scope: the sketch's steps fold into one step named `folded` - or, folded with the step that made the sketch, named as that step - so one undo takes the whole session back and one redo brings it whole.
   - `fn finish_open(&mut self)` - Finishes an open gesture before anything else moves the history.
   - `fn reaches(&self, step: &Step) -> bool` - Whether undo in the current scope may take `step`: inside a sketch its own steps only.
   - `fn commit(&mut self, base: &DocState, drafted: Drafted, settle: &dyn Settle) -> Result<Option<DocState>, Refusal>` - Turns a draft into a revision: `None` when it holds what `base` holds.

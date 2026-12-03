@@ -50,11 +50,25 @@ impl Run<'_> {
     /// A tool whose click opens a sketch (a sketch laid on a face) has applied: the sketch is finished, as a person
     /// finishes it, before the bar and the view are read again.
     fn finish_opened(&mut self, rest_sketch: Option<qymcad_doc::Id<qymcad_doc::SketchRec>>) -> Result<(), DriverError> {
-        if self.driver.view()?.sketch.is_some() && rest_sketch.is_none() {
-            let finished = self.driver.finish_open();
-            self.watched("the sketch finished", StepKind::Edit, finished)?;
+        if rest_sketch.is_none() {
+            self.finish_open_sketch()?;
         }
         Ok(())
+    }
+
+    /// THE SKETCH OPEN FINISHED, as a person finishes it: a new sketch left empty is taken back by its finish (opened
+    /// by mistake, by the program's own rule [`qymcad_session::SessionView::sketch_as_made`]), so a line is drawn in
+    /// such a one first, as a person draws in the sketch they meant; nothing with no sketch open.
+    pub(super) fn finish_open_sketch(&mut self) -> Result<(), DriverError> {
+        let Some(sketch) = self.driver.view()?.sketch else { return Ok(()) };
+        let as_made = self.driver.harness().read(|read| read.sketch_as_made(sketch)).unwrap_or(false);
+        if as_made {
+            let ends = [qymcad_math::Point2 { x: 1.0, y: 1.0 }, qymcad_math::Point2 { x: 4.0, y: 2.0 }];
+            let drawn = crate::fixture::steps::lines(self.driver, &ends);
+            self.watched("a line drawn in the sketch", StepKind::Edit, drawn)?;
+        }
+        let finished = self.driver.finish_open();
+        self.watched("the sketch finished", StepKind::Edit, finished)
     }
 
     /// Whether the view moved: its rectangle with the tool in hand against at rest, or after the tool against with it.

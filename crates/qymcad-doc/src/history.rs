@@ -578,7 +578,8 @@ impl History {
         SketchEntered::Entered
     }
 
-    /// Leaves the sketch scope: the sketch's steps fold into one step named `folded`, so one undo takes the whole
+    /// Leaves the sketch scope: the sketch's steps fold into one step named `folded` - or, folded with the step that
+    /// made the sketch, named as that step - so one undo takes the whole
     /// session back and one redo brings it whole. A session that left the document as it found it makes no step and
     /// gives the document its redo steps back. An open gesture is finished first.
     pub fn leave_sketch(&mut self, folded: OpName) -> Committed {
@@ -602,10 +603,13 @@ impl History {
                 && s.before.view().sketch(scope.sketch).is_none()
                 && s.after.view().sketch(scope.sketch).is_some()
         });
-        let entry = if made { self.undo.pop_back().map_or(scope.entry, |step| step.before) } else { scope.entry };
+        // folded with its making, the step is named as the making was: the sketch is new, not edited
+        let making = if made { self.undo.pop_back() } else { None };
+        let name = making.as_ref().map_or(folded, |step| step.name.clone());
+        let entry = making.map_or(scope.entry, |step| step.before);
         let state = self.head.clone();
-        self.push_step(Change { name: folded.clone(), before: entry, after: state.clone() });
-        Committed::Step { name: folded, state }
+        self.push_step(Change { name: name.clone(), before: entry, after: state.clone() });
+        Committed::Step { name, state }
     }
 
     /// Finishes an open gesture before anything else moves the history.
