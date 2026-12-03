@@ -82,7 +82,8 @@ fn a_shaft_threaded_only_near_its_top_keeps_its_plain_length_below() {
     driver.enter().expect("Enter");
     driver.settle().expect("the shaft built");
     let before = volume(&mut driver);
-    let side = Point3 { x: 8.0 * std::f64::consts::FRAC_1_SQRT_2, y: 8.0 * std::f64::consts::FRAC_1_SQRT_2, z: 55.0 };
+    // the side the view shows: the camera stays where it stood as the shaft was made, looking from the front right
+    let side = Point3 { x: 8.0 * std::f64::consts::FRAC_1_SQRT_2, y: -8.0 * std::f64::consts::FRAC_1_SQRT_2, z: 55.0 };
     thread_at(&mut driver, side, &[Typed { field: "length", value: "20" }]);
     framed(&mut driver, "thread-shaft-top");
     let taken = before - volume(&mut driver);
