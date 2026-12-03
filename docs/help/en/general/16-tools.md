@@ -5,8 +5,11 @@ works on all of them.
 
 ## Taking a tool
 
-* Press its button on the left, its key, or find it with **Ctrl+K**. The bar of the tool appears at the top: its name,
-  its modes and switches, and on the right **Apply (Enter)** and **Cancel (Esc)**.
+* Press its button on the bar of tools, its key, or find it with **Ctrl+K**. The **Command bar** appears at the top:
+  its name, its modes and switches, and on the right **Apply (Enter)** and **Cancel (Esc)**. **Settings -> Panels ->
+  Command bar** can put these into the popup of the tool instead.
+* A click on a body with nothing in hand takes the **Move** gizmo of the body (in an assembly, of its part): arrows
+  move it, rings turn it; the size of the handles is set in **Settings -> 3D view**.
 * **What you selected before is taken at once.** Select the edges first and then press the fillet — the fillet takes
   those edges and opens its value. With nothing selected, the tool waits: the bar and the status line say what to
   point at.

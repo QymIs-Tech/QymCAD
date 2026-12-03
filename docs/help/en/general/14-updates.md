@@ -33,7 +33,7 @@ package and tells you about new versions itself.
 
 ## How often to ask
 
-**Settings -> General -> Check for updates**: at every start, once a day (the default), once a week, once
+**Settings -> System -> Check for updates**: at every start, once a day (the default), once a week, once
 a month, or never. The menu item works whichever is chosen, including "never".
 
 ## What goes over the network

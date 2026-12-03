@@ -4,14 +4,19 @@
 
 ## At the top — the menu, the path and the bar of the command
 
-* **The menu**: File, Edit, View, Windows, Help. **Help -> Support the author** (also a button in **Help -> About**)
+* **The menu**: File, Edit, View, the menus of the workbench, Windows, Help; the name of the document stands at its
+  right end. **Edit** holds Undo and Redo named by their step, Copy, Cut, Insert and **Rebuild everything**. **Help ->
+  Support the author** (also a button in **Help -> About**)
   opens the ways to support the program, each a link with its QR code: press a link to open it in the browser, or,
   if the browser does not open, point a phone camera at its code.
 * Below it — **the path through the document**: `Assembly -> Part -> Sketch`. It shows where you are, and a click on a
-  link takes you back up. Beside it — **Finish** (leave the sketch or the part), **ƒx Parameters**, **Snap** with the
-  grid and rotation steps, **In context**.
-* With a tool in hand, its **bar** appears below: modes and switches — "Add / Cut", "To a length / Symmetric" — and
-  the buttons **Apply (Enter)** and **Cancel (Esc)**.
+  link takes you back up. Beside it - **Finish** (leave the sketch or the part), **ƒx Parameters**, **Turn view** while
+  a sketch is open, the switches of the workbench (in a sketch **Auto constraints** and what is shown; in an assembly
+  **Interference check**, **Sketch contours**, **Datums**, **Show joints**), **Snap** with the grid step and, outside a
+  sketch, the rotation step, and **In context** inside a component.
+* With a tool in hand, the **Command bar** appears below: modes and switches - "Add / Cut", "To a length / Symmetric" -
+  and the buttons **Apply (Enter)** and **Cancel (Esc)**. **Settings -> Panels -> Command bar** can put them into the
+  popup of the tool instead; then the Command bar is not shown.
 
 ## On the left — the tools and the tree
 

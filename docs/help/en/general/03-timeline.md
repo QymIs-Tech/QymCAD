@@ -26,21 +26,23 @@ at the bar, it is fixed on a datum plane of its own where it stands.
 ## Suppression
 
 A suppressed feature is skipped but stays in the timeline: the right button on the row -> **Suppress**,
-and **Enable** to bring it back. A modifier does **not break the chain**
+and **Enable (clear the suppression)** to bring it back. A modifier does **not break the chain**
 that way: suppress a fillet and the features below build on the body as it was before it. That is
 handy for variants and for finding the culprit when something fails.
 
 ## When a feature fails
 
-Its row turns red and the reason is said in words: “the source body
-was not built”, “the cutting plane was deleted”, “the radius is too large for these edges”. Fix the
-named reason instead of rebuilding everything.
+Its row turns red and the reason is said in words - for instance "A body this operation reads is not built
+(operation ...). Mend that operation first." Fix the named reason instead of rebuilding everything.
+
+**Edit -> Rebuild everything** recomputes the whole timeline with the program as it is now. It is needed after updating the
+program: the file stores finished geometry, and it does not refresh itself.
 
 ## When a feature turns yellow: found by position
 
 A feature holds its faces and edges by name. When a change above leaves a name nowhere, the feature
 looks for the face or edge standing exactly where it stood. Then its row turns yellow, and its
-properties say “a reference of this step was found by its position, not by its name”. Look at the
+properties say "A reference of this operation was not found by its name and was taken by its place". Look at the
 result: if the right face or edge is taken, press **Accept** in the properties and the mark goes; if
 not, open the feature with a double-click and pick it again. The mark stays in the file until one
 or the other is done. Changed your mind after Accept — Ctrl+Z brings the mark back.
@@ -49,15 +51,14 @@ or the other is done. Changed your mind after Accept — Ctrl+Z brings the mark 
 
 A fillet or chamfer whose size eats a face whole — a radius as high as the step it rounds — is built
 exactly where its edges are straight between flat faces. Elsewhere it is built a hair short of the
-size, by no more than 0.001%, and its row turns yellow with the words “built a hair short of its
-size”. The part is usable as it is. If the exact size matters, make it slightly smaller
+size, and its row turns yellow with the words "The size could not be built exactly, so the body is built a hair short
+of it (by one part in ...)". The part is usable as it is. If the exact size matters, make it slightly smaller
 than the face it eats, and the mark goes.
 
 ## Deleting a line
 
 Select the line and press Delete. The window shows what is built on it. Only the line itself goes:
-what is built on it stays in the timeline, red, with the reason “what it was built on is deleted”,
-to be repaired or deleted. To remove it all at once, tick “Delete what is built on it too”. Changed
+what is built on it stays in the timeline, marked with the error, to be repaired or deleted. To remove it all at once, tick “Delete what is built on it too”. Changed
 your mind — Ctrl+Z brings everything back.
 
 ## See also

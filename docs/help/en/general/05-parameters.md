@@ -29,12 +29,17 @@ A sketch dimension can be **named** and then becomes available as a parameter. T
 is built: the main sketch sets the overall sizes, and the parts take their dimensions from its named
 ones.
 
+The window lists them too, under the document's own parameters: the named values of sketches, operations and joints.
+Each has a mark **where this dimension lives - click to go there** and **Clear the driver name**. A name two dimensions
+share is marked: the bare name is ambiguous in formulas. The field **search by name or path** above the table keeps
+the rows that match.
+
 ## If it did not work
 
 - A formula does not count — its row has no value, and below the table it says what is wrong: an unknown name, an
   extra bracket. Circular references (`a = b + 1`, `b = a + 1`) do not count either, and the table says so.
 - A name is not taken — it is already in use or cannot stand in a formula; the table says why.
-- A parameter deleted with the bin button in its row while something used it — those operations turn red with the
+- A parameter deleted with **Delete the parameter** in its row while something used it — those operations turn red with the
   reason "unknown name: … — there is no such parameter", and the body stays as it was. **Ctrl+Z** brings the
   parameter back.
 

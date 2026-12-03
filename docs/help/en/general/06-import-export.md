@@ -6,8 +6,9 @@
 the file's extension decides what it becomes: a solid, a mesh or a sketch. If the program does not
 read the format, the status line names the file and lists what can be opened.
 
-**Insert component** in an assembly opens the same chooser, but only with what can become a part:
-STEP, IGES and STL. A flat drawing cannot become a part - open it from the File menu instead.
+**Insert a component** in an assembly opens the same chooser. What it brings in becomes a part; a flat drawing cannot
+become one - open it from the File menu instead. The file brought in is kept in the document: the tree lists it under
+**Import sources (N)**, and **Bring this file in again** reads it anew after it changed.
 
 ## What can be read
 
@@ -34,12 +35,12 @@ STEP, IGES and STL. A flat drawing cannot become a part - open it from the File 
   its colour; an object of named parts comes in as a group of those parts, to any depth.
 - **AMF** — the predecessor of 3MF, a mesh for printing with the unit inside too; it is sometimes zipped,
   and that is read as well. A constellation becomes a subassembly, and its objects parts in their places.
-- **DXF** and **SVG** — flat outlines, they land in a sketch.
+- **DXF** and **SVG** (`.svgz` too) - flat outlines, they land in a sketch.
 
 ## Units and scale
 
-STL, OBJ and PLY carry no unit, and a file that names one can name it wrong. So once a file is read, a question
-comes up at the bottom of the window, **Units and scale**: what the file is drawn in (for a file without units) and
+STL, OBJ and PLY carry no unit, and a file that names one can name it wrong. So once a file is read, the window
+**Units and scale** opens beside the view: what the file is drawn in (for a file without units) and
 by what factor to take it. The model in the view changes with the answer at once. **Enter** or **Import** keeps it
 so as one step of undo; **Esc** cancels the import altogether. A file with units is asked about only when the model
 comes out under 1 mm or over 10 m - or always, when the settings say "Ask for units and scale on every import".
@@ -53,25 +54,27 @@ says the bodies are still loading from the file, try again when loading is done.
 
 ## What can be written
 
-Everything goes through **File -> Export project**: a submenu of every format, the exact ones on top, the
+Everything goes through **File -> Export project**: a submenu of every format - **STEP…**, **IGES…**, **STL…** and so on - the exact ones on top, the
 meshes below the line. On a component in the tree the same submenu is called **Export** and writes only the
 visible bodies of that component.
 
-- **Export to STEP** — exact geometry as the assembly tree, with names and colours. This is what goes to a
+- **STEP…** — exact geometry as the assembly tree, with names and colours. This is what goes to a
   customer and to a machine.
-- **Export to IGES** — exact geometry written as faces. For programs that do not read STEP - most
+- **IGES…** — exact geometry written as faces. For programs that do not read STEP - most
   often older machine-shop ones.
-- **Export to STL** — triangles, for printing. How finely the surface is divided is chosen in the export
-  window; round faces follow the **body mesh density** of the settings (**Fine** gives the smoothest).
-- **Export to OBJ** — the same mesh at the same choice of quality, one object per body: for rendering
+- **STL…** — triangles, for printing. How finely the surface is divided is asked first, in the window
+  **Export to STL - quality**: **Draft — fast (0.2 mm)**, **Standard (0.05 mm)**, **High — 3D printing (0.02 mm)** or
+  **Maximum (0.005 mm)** - how far the triangles may stand off the true surface. The density of the view does not
+  matter here.
+- **OBJ…** — the same mesh at the same choice of quality, one object per body: for rendering
   programs.
-- **Export to PLY** — the same mesh as a binary file with exact coordinates: for programs that work with
+- **PLY…** — the same mesh as a binary file with exact coordinates: for programs that work with
   scans.
-- **Export to glTF** — the same mesh as one `.glb` file, one node per body, in metres with Y up, as
+- **glTF…** — the same mesh as one `.glb` file, one node per body, in metres with Y up, as
   browsers and rendering programs expect.
-- **Export to 3MF** — the same mesh for printing, with the millimetres stated in the file itself: at the
+- **3MF…** — the same mesh for printing, with the millimetres stated in the file itself: at the
   printer it will not arrive in inches.
-- **Export to AMF** — the same mesh for printing programs that expect AMF, in millimetres.
+- **AMF…** — the same mesh for printing programs that expect AMF, in millimetres.
 
 ## Things to remember
 

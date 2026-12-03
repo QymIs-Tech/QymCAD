@@ -31,8 +31,8 @@ The default layout is **QymCAD**:
 
 ## Layouts of other programs
 
-In the settings, in the **Mouse navigation** row, you can pick the layout of the program you are used to:
-CAD, Blender, Gesture, Maya, OpenCascade, OpenInventor, OpenSCAD, Revit, TinkerCAD or Touchpad. Each
+In **Settings -> Mouse and selection**, in the **Mouse navigation** row, you can pick the layout of the program you are used to:
+CAD, Blender, Den, Gesture, Maya, OpenCascade, OpenInventor, OpenSCAD, Revit, TinkerCAD or Touchpad. Each
 works as it does in its own program — under the name it says what its buttons do. How they differ:
 
 * **A middle click** in CAD, Blender, Revit, OpenInventor, Maya and Gesture looks at the point under the
@@ -49,11 +49,16 @@ works as it does in its own program — under the name it says what its buttons 
 
 ## Selecting
 
-* **A click** takes a face, an edge, a vertex or an outline; **a double click** takes the whole body; a
-  click on empty space clears the selection. What will be taken is highlighted before the click.
+* **A click** takes a face, an edge, a vertex or an outline; with nothing in hand a click on a body also stands its
+  move gizmo (in an assembly, the gizmo of the part). **A double click** takes the whole body, and on a thing made by
+  a tool reopens that tool; a click on empty space clears the selection. What will be taken is highlighted before the
+  click.
+* **W** held lets you see through the near faces while a tool waits for a face; **V** and **Shift+V** (or **Alt** with
+  the wheel) select the face behind or before the one under the pointer.
 * **A frame** takes the bodies (in an assembly, the parts) that fall wholly inside it.
-* **The right button** on what is under the cursor offers "extend the selection" while a command that
-  takes such a description is open.
+* **The right button** on what is under the cursor offers **Expand the selection** - all faces of this operation and
+  the like - for the tool in hand.
+* **View -> Fit the view** shows the whole model, **View -> Isometric view** turns the camera to the isometry.
 
 ## In a sketch
 
@@ -93,7 +98,7 @@ while its window opens - all of these come from the graphics card and its driver
 * If a start closes while the window is opening or in its first seconds, the next start draws more safely, one step
   at a time: without antialiasing, then through another graphics interface of the card, then on the processor. The
   status line says which, and a report of the start that closed is offered when the program opens.
-* **Settings -> Viewport**, at the end of the section: **Drawing with** names the adapter in use. In
+* **Settings -> System**: **Drawing with** names the adapter in use. In
   **Graphics adapter** you can pick another one; it takes effect at the next start. After a safe start the button
   **Draw as usual from the next start** brings the usual drawing back.
 

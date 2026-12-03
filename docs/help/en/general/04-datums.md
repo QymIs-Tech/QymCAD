@@ -18,13 +18,13 @@ offset puts it.
 
 ## Datum axis
 
-Press **Datum axis** and choose how to set it in the bar above:
+Press **Datum axis** and choose the **Method** in the bar above:
 
-- click a **straight edge** — the axis runs along it;
-- click a **cylindrical face** — the axis runs along the axis of the cylinder;
-- **2 points** — click two vertices, the axis passes through them;
-- **By hand** — type the origin (O.x, O.y, O.z) and the direction (Dir.x, Dir.y, Dir.z); the origin can also be dragged
-  by its three arrows along X, Y and Z, and the direction turned by its three rings about X, Y and Z.
+- **By an edge or face** - click a straight edge (the axis runs along it) or a cylindrical face (the axis runs along
+  the axis of the cylinder);
+- **2 points** - click two vertices or datum points, the axis passes through them;
+- **By hand** - type the **Origin** (X, Y, Z) and the **Direction** (**Dx**, **Dy**, **Dz**); the origin can also be
+  dragged by its three arrows along X, Y and Z, and the direction turned by its three rings about X, Y and Z.
 
 **Enter** makes the axis.
 

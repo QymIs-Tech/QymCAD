@@ -4,12 +4,15 @@
 
 On the first start the **Cube** sample opens — a part with a sketch and an extrusion: a double-click on it in the tree
 shows how it is built. After that the program opens with the start screen: **New part**, **New assembly**,
-**Open…** and the recent files. **New part** makes a document with a part and takes you into it. **New assembly** and
-**File -> New project** make an empty assembly: a part is added to it with the **New part** button (key **N**).
+**Open…**, the recent files, **First lesson**, **Help**, **Help on the website**, **Keyboard shortcuts** and the **Parts
+library**. **New part** makes a document with a part and takes you into it. **New assembly** makes an empty assembly:
+a part is added to it with the **New part** button (key **N**). The start screen is also in **Windows -> Start
+screen**; whether it shows at the start, and whether the last project reopens, is set in **Settings -> Files and
+work**.
 
 ## Saving and opening
 
-**File -> Save** (Ctrl+S), **Save as…**, **Open project…**. The file keeps both the building steps and the finished
+**File -> Save** (Ctrl+S), **Save as…** (Ctrl+Shift+S), **Open project…**. The file keeps both the building steps and the finished
 geometry: a large project opens at once, with no recomputing. If the document has unsaved edits, the program asks
 whether to save them before opening another one or making a new one.
 
@@ -21,21 +24,30 @@ so: choose that file by its full name to write over it, or type another name.
 
 ![Document properties: they travel with the file.](img/doc-props.png)
 
-**File -> Document properties…**: the name, author, version and comment travel with the file — whoever opens it sees
-whose it is. The creation date is set once, on the first save. How finely bodies are drawn is chosen in the settings
+**File -> Document properties…**: the **Title**, **Author**, **Version** and **Comment** travel with the file — whoever opens it sees
+whose it is. The creation date is set once, on the first save. The window also shows how many components and bodies the
+document holds, the path of the file and the build of the program that saved it. How finely bodies are drawn is chosen in the settings
 (**Body mesh density**), not in the document.
 
 ## Templates
 
 **File -> Save as a template** turns the current document into a blank: properties, datums, prepared
-sketches. **File -> New from a template** makes a new document from it. The new document does not remember the
+sketches. It asks the **Template name** and keeps the template in the settings folder. **File -> New from a template** makes a new document from it. The new document does not remember the
 template's path: the first "Save" asks where to put it, and the template is left untouched.
 
 ## Autosave
 
-Every so often the program quietly writes a copy next to the project; an ordinary "Save" deletes it. If on opening the
-copy turns out newer than the file — the previous work broke off after edits — the status line says where the copy
-is: open it with **File -> Open**. The interval is set in the settings (**Autosave every**); zero turns it off.
+Every so often the program quietly writes a copy - beside the project as `<name>.autosave.qcad`, or in the autosave
+folder of the settings for a document never saved; an ordinary "Save" deletes it. If the program ended unexpectedly,
+the next start shows the window **Unsaved work found** with where the work is: **Open** goes on with it, **Discard**
+throws it away. The same window comes up when a file is opened whose copy is newer than the file. The interval is set
+in the settings (**Autosave every**); zero turns it off.
+
+## Files of an older version
+
+A project saved by an earlier version of the program opens and is brought to the present file format; the program
+says so, and what of the old file could not come over. Saving writes it in the new format. A file made by a newer
+version is refused in words, with the format it has and the formats this version reads: open it in that version.
 
 ## Recent files
 

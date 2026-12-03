@@ -4,23 +4,32 @@ The settings window is split into sections; above them is a search that finds a 
 
 ![The settings window: sections on the left, search above them, “Reset this section” at the bottom.](img/settings.png)
 
-- **General** — language of the program and of the help, how to open the help, the start screen and
-  the last project, units on import, autosave, undo depth, how many processors to give to computing, how finely bodies
-  are drawn, update checks, recent files, the settings profile.
-- **Appearance** — colour scheme, interface scale.
-- **Viewport** — engine, projection, shading, view cube, size of the handles, mouse navigation, wheel zoom, pointing
-  precision, ghost transparency, field of view, antialiasing.
-- **Sketch** — snapping, grid step, rotation step, auto constraints; what a dimension label says (name, formula), how its text lies
-  and its size — with the Smaller and Larger buttons; the buttons of the bar of the sketch.
-- **Part** — the default extrusion height and offset; the buttons of the bar of the part.
-- **Assembly** — showing sketch outlines, joint glyphs and the interference check; the buttons of the bar of the assembly.
-- **Layout** — the diagram of the window: where the panels stand and which are hidden; where the options of the tool in hand stand - on the command bar over the view, or in the tool's popup (the command bar then hidden); the size, lines and opacity of the workbench tools.
+- **General** - the language of the program and of the help, how to open the help, the decimals of a length and of
+  an angle.
+- **Appearance** - the interface scale, the colour scheme, the icon theme.
+- **3D view** - projection, field of view, shading, the edges of the model, the view cube, the size of the handles,
+  ghost transparency.
+- **Mouse and selection** - mouse navigation, zooming with the wheel, what the mouse does while a command is open,
+  what the view turns about, pointing precision, and **Keys**.
+- **Sketch** - snapping, grid and rotation steps, auto constraints while drawing; what is shown (point numbers, points
+  on the geometry, constraints); what a dimension label says and how it lies; the offset distance; whether the
+  constraint tool stays in hand.
+- **Part** - the extrusion height; hiding a sketch after its first operation; seeing through while picking a face.
+- **Assembly** - sketch contours, datums, joint glyphs and the interference check in an assembly.
+- **Panels** - the diagram of the window, where the options of the tool in hand stand (the **Command bar** over the
+  view or the popup of the tool), the opacity of the panels, the workbench tools group, and **Buttons of the toolbar** -
+  one fold per workbench.
+- **Files and work** - reopening the last project, the start screen, recent files, autosave, undo steps, asking for
+  units and scale on every import.
+- **System** - the viewport engine, the graphics adapter, antialiasing, the body mesh density, how many processors to
+  give to computing, update checks, the settings profile.
+- **Add-ons** and **Plugins**.
 
-**Body mesh density** — Draft, Normal or Fine: how finely bodies are drawn. Press **Fine** if round faces and
+**Body mesh density** (System) - Draft, Normal or Fine: how finely bodies are drawn. Press **Fine** if round faces and
 the edges of cylinders look angular; the bodies are drawn again at once, and a large project then takes longer to
 rebuild. **Draft** helps a heavy assembly move faster.
 
-Every section has **“Reset section”**: it restores the factory values in that section only, leaving
+Every section has **Reset this section**: it restores the factory values in that section only, leaving
 the rest alone.
 
 ## Colour schemes
@@ -62,15 +71,15 @@ missing is taken from the factory values.
 
 ## What applies at once and what does not
 
-Almost everything applies at once. The single exception is named in the window itself: **GPU
-antialiasing** takes effect the next time the program starts.
+Almost everything applies at once. The exceptions are named in the window itself: the viewport engine, the graphics
+adapter and **Antialiasing (GPU)** take effect the next time the program starts.
 
 ## The panel layout
 
-The **Layout** section shows a diagram of the window: drag a panel to an edge or onto another panel, press the eye on
+The **Panels** section shows a diagram of the window: drag a panel to an edge or onto another panel, press the eye on
 a panel to hide it, and the window changes at once. There too are the size of the buttons of the bar of tools, its
-lines, where its buttons stand and its opacity. The buttons of each workbench's bar are arranged in its own section:
-**Sketch**, **Part**, **Assembly**. More in [The layout of the panels](general/15-layout).
+lines, where its buttons stand and its opacity. The buttons of each workbench's bar are arranged
+under **Buttons of the toolbar**, one fold per workbench. More in [The layout of the panels](general/15-layout).
 
 Only what you moved is remembered; everything else is taken as it comes, so a panel added in a later
 version turns up in its own place instead of going missing.

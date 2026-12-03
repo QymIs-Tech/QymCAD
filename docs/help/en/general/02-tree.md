@@ -12,9 +12,15 @@ The tree on the left is the document. Everything is in it: parts and subassembli
 - **Open an operation for editing** — a double-click on its timeline row: the same tool opens with the same fields,
   **Enter** applies the edit, **Esc** leaves things as they were.
 - **Hide** — the tick box of a row: the body or the sketch goes out without being deleted.
-- **Right button** on an operation: **Rename**, **Edit**, **Up** / **Down**, **Suppress** (the operation is skipped, the
-  timeline goes on from the body as it was before it), **Roll back to here**, **Delete**. On a sketch also **Place** it
-  on another plane, **Move** it along its own plane (arrows and a ring), **Copy**, **Cut** and export to SVG or DXF.
+- **Right button** on an operation: **Edit**, **Rename**, **Suppress** (the operation is skipped, the timeline goes on
+  from the body as it was before it) or **Enable (clear the suppression)**, **Roll back to here** and **Clear the
+  rollback**, **Up** / **Down**, **Delete the feature**. On a sketch also **Place (change the plane)**, **Move (on its
+  plane)** (arrows and a ring), **Copy**, **Cut** and export to SVG or DXF. On a component: **Edit the pattern**, Copy,
+  Cut, **Paste here (Ctrl+V)**, **Make a clone** (the same part once more: an edit of the original changes it too),
+  **Export**, **Save as a part…** and **Delete (with everything in it)**.
+- **Drag a row**: hold the button and move. Dropped on the top or the bottom quarter of a row, it lands before or after
+  it; on the middle of an assembly, into it; on the middle of a part, the two are gathered into a new subassembly.
+  **Esc** gives the carry up.
 - **Copy an operation**: select its row, **Ctrl+C**, then **Ctrl+V** — its tool opens with the same values, a click
   places the copy, **Enter** applies it.
 
@@ -34,6 +40,11 @@ says how much is built on what you delete. By default only
 the row itself goes: whatever stood on it stays in the timeline in red with the reason — to be repaired or deleted.
 The tick box **Delete what is built on it too** removes it all at once. A mistake — **Ctrl+Z**: one press brings back
 everything deleted together.
+
+## Import sources
+
+A file brought in is kept in the document: the list **Import sources (N)** shows it, and its right button offers
+**Bring this file in again** (after the file changed) and **Delete the kept file**.
 
 ## Search
 

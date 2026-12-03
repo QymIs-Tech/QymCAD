@@ -4,10 +4,12 @@ The tool is there in a sketch, in 3D and in an assembly.
 
 ![The wall of the hole is clicked and the program answers with a diameter: it works out what you asked.](img/measure.png)
 
-- **In a sketch** — the **Measure a distance** button, two clicks: the distance between points.
-- **In 3D** — the **Measure in 3D** button (the ruler): click **vertices, edges and faces**, two elements at a time.
-  **Esc** leaves.
-- **In an assembly** — the same **Measure** button on the bar of the assembly: click elements of different parts,
+The button is **Measure** in every workbench (in a part, key **I**).
+
+- **In a sketch** - two clicks: the distance between points.
+- **In 3D** - click **vertices, edges and faces**, two elements at a time; one element clicked reads its own size.
+  The answer also gives the run along X, Y and Z (Δ). **Esc** leaves.
+- **In an assembly** - the same **Measure** button on the bar of the assembly: click elements of different parts,
   and the distance is worked out between the parts as they stand in the assembly.
 
 ## What the program works out
@@ -21,8 +23,8 @@ The answer depends on WHAT you clicked — there is no separate switch:
 | a circle or a cylinder | diameter |
 | two faces or two edges | the distance if they are parallel, otherwise the angle |
 
-If a pair has no meaningful distance — the faces are not parallel — the program says so rather than
-handing you a number that means nothing.
+If a pair has no number - a curved edge, for example, has no single distance - the program says so: "There is no
+number for this pair". Pick vertices, straight edges or flat faces.
 
 ## Measuring changes nothing
 
