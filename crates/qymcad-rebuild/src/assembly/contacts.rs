@@ -2,10 +2,10 @@
 //! lies on, the pull of a part dragged, and the places refused.
 
 use super::{
-    AnyId, AsmProblem, AsmRefusal, AsmRequest, AsmResult, AssemblyDerived, AssemblyFault, BTreeMap, ComponentRec,
-    Contact, Derived, DocView, Evaluation, HOLD_STEP, Id, LaidOn, Length, MateRec, PlacedComponent, Placement, Point3,
-    Problem, Side, SlotOf, SolverPull, TangentPlaces, ThreadBudget, Unit3, Written, joint_key, joint_slot, problem,
-    reading_of, relation_key, solve_written, solver_body, tol,
+    AnyId, AsmProblem, AsmRefusal, AsmRequest, AsmResult, AssemblyDerived, AssemblyFault, BTreeMap, BTreeSet,
+    ComponentRec, Contact, Derived, DocView, Evaluation, HOLD_STEP, Id, LaidOn, Length, MateRec, PlacedComponent,
+    Placement, Point3, Problem, Side, SlotOf, SolverPull, Solving, TangentPlaces, ThreadBudget, Unit3, WorldAsk,
+    WorldPoses, Written, joint_key, joint_slot, problem, reading_of, relation_key, solve_written, solver_body, tol,
 };
 
 /// Which surface of a tangent mate the solver takes first: the plane of a round surface laid on a plane (its Z the
@@ -125,7 +125,7 @@ fn over(on: OnPlane, radius: Length) -> Length {
 #[must_use]
 pub fn asm_problem(view: &DocView<'_>, evaluation: &Evaluation, derived: &Derived) -> AsmProblem {
     let solved = derived.assembly();
-    let on = LaidOn { datums: derived.datums(), bodies: derived.bodies(), names: derived.names() };
+    let on = LaidOn { datums: derived.datums(), bodies: derived.bodies(), names: derived.names(), solved };
     problem(*view, evaluation, &solved.anchors, &solved.tangents, &on).asm
 }
 
@@ -163,7 +163,8 @@ pub fn pull_poses(on: PullOn<'_>, pull: PullOf) -> Option<Vec<PlacedComponent>> 
     let world = qymcad_doc::component_world(&on.view, pull.component, on.derived.assembly()).ok()?;
     let asm = asm_problem(&on.view, on.evaluation, on.derived);
     let request = SolverPull { body: solver_body(pull.component), grip: world.inverse().point(pull.grip), to: pull.to };
-    let written = solve_written(on.view, asm, &AsmRequest { pull: Some(request), threads: on.threads });
+    let solving = Solving { view: on.view, authored: &on.derived.assembly().authored };
+    let written = solve_written(solving, asm, &AsmRequest { pull: Some(request), threads: on.threads });
     let before = &on.derived.assembly().poses;
     let moved = written
         .local
@@ -224,7 +225,8 @@ pub(crate) fn solve_assembly(
     on: &LaidOn<'_>,
     threads: &ThreadBudget,
 ) -> AssemblyDerived {
-    let Problem { asm, mut faults, joints } = problem(view, evaluation, &placed.anchors, &placed.tangents, on);
+    let Problem { asm, mut faults, joints, authored } =
+        problem(view, evaluation, &placed.anchors, &placed.tangents, on);
     faults.extend(placed.faults);
     // the side each joint is laid on, an undecided one as the nearest taken here: what a tool shows as in effect
     let sides = asm
@@ -232,7 +234,8 @@ pub(crate) fn solve_assembly(
         .iter()
         .filter_map(|mate| Some((*joints.get(&mate.key)?, qymcad_ops::side_choice(mate.side))))
         .collect();
-    let Written { local, solution } = solve_written(view, asm, &AsmRequest { pull: None, threads });
+    let solving = Solving { view, authored: &authored };
+    let Written { local, solution } = solve_written(solving, asm, &AsmRequest { pull: None, threads });
     // WHAT THE SOLVER COULD NOT TAKE IS SAID beside its record, as the rebuild says what it could not translate: a
     // joint on one component, a value of a slot its kind does not have, a relation to a slot no joint solves. Left
     // unsaid, such a joint stood as holding while the solver had left it out.
@@ -251,7 +254,7 @@ pub(crate) fn solve_assembly(
                 .map(|joint| (SlotOf { joint: *joint, slot: joint_slot(r.slot.slot) }, reading_of(r.value)))
         })
         .collect();
-    AssemblyDerived {
+    let mut solved = AssemblyDerived {
         poses: local,
         readings,
         groups: solution.groups().to_vec(),
@@ -259,5 +262,21 @@ pub(crate) fn solve_assembly(
         tangents: placed.tangents,
         sides,
         faults,
+        authored,
+        worlds: WorldPoses::default(),
+    };
+    solved.worlds = solved.worlds_from(view, on.solved);
+    solved
+}
+
+impl AssemblyDerived {
+    /// THE WORLD PLACEMENTS THIS SOLVE PUTS THE COMPONENTS AT in `view`, caught up from those of `before`, the
+    /// assembly last solved: the components this solve placed otherwise than `before` did are composed again with
+    /// everything they hold.
+    fn worlds_from(&self, view: DocView<'_>, before: &AssemblyDerived) -> WorldPoses {
+        let differs = |id: &Id<ComponentRec>| self.poses.get(id) != before.poses.get(id);
+        let moved: BTreeSet<Id<ComponentRec>> =
+            self.poses.keys().chain(before.poses.keys()).filter(|id| differs(id)).copied().collect();
+        WorldPoses::caught_up(&before.worlds, WorldAsk { view, placements: self, moved: &moved })
     }
 }

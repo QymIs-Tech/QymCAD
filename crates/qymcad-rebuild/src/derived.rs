@@ -61,14 +61,16 @@ pub struct Derived {
     rev: DerivedRev,
     for_doc: Option<DocRev>,
     for_key: Option<DocKey>,
-    nodes: BTreeMap<Id<Node>, NodeDerived>,
-    bodies: BTreeMap<BodyKey, BodyDerived>,
-    sketches: BTreeMap<Id<SketchRec>, SketchDerived>,
-    datums: BTreeMap<AnyId, DatumPlace>,
-    part_bodies: BTreeMap<Id<ComponentRec>, BodyKey>,
+    // The maps are shared by the derived data of the frames of a gesture, which take them from their memo as they
+    // stand: a frame of a drag on the sample frame (57 solids) would otherwise copy every entry of the six.
+    nodes: Arc<BTreeMap<Id<Node>, NodeDerived>>,
+    bodies: Arc<BTreeMap<BodyKey, BodyDerived>>,
+    sketches: Arc<BTreeMap<Id<SketchRec>, SketchDerived>>,
+    datums: Arc<BTreeMap<AnyId, DatumPlace>>,
+    part_bodies: Arc<BTreeMap<Id<ComponentRec>, BodyKey>>,
     assembly: AssemblyDerived,
     names: Arc<NameTable>,
-    sources: BTreeMap<Id<SourceRec>, SourceDigest>,
+    sources: Arc<BTreeMap<Id<SourceRec>, SourceDigest>>,
     report: RebuildReport,
     settle: Settle,
     witnesses: Arc<Witnesses>,
@@ -451,11 +453,6 @@ impl Derived {
         &self.witnesses
     }
 
-    /// The witnesses, shared.
-    pub(crate) fn witnesses_shared(&self) -> Arc<Witnesses> {
-        Arc::clone(&self.witnesses)
-    }
-
     /// The pools of `body` (`derived`), worked out once for this derived data.
     pub(crate) fn pools_of(&self, body: BodyKey, derived: &BodyDerived) -> Arc<BodyPools> {
         let mut kept = self.pools.kept.lock().unwrap_or_else(PoisonError::into_inner);
@@ -575,7 +572,7 @@ impl Derived {
     #[must_use]
     pub fn as_opened(&self) -> Derived {
         let mut out = self.clone();
-        for body in out.bodies.values_mut() {
+        for body in Arc::make_mut(&mut out.bodies).values_mut() {
             if body.shape == ShapeHeld::InKernel {
                 body.shape = ShapeHeld::BlobOnly;
             }
@@ -633,19 +630,42 @@ impl Derived {
             rev,
             for_doc,
             for_key,
-            nodes,
-            bodies,
-            sketches,
-            datums,
-            part_bodies,
+            nodes: Arc::new(nodes),
+            bodies: Arc::new(bodies),
+            sketches: Arc::new(sketches),
+            datums: Arc::new(datums),
+            part_bodies: Arc::new(part_bodies),
             assembly,
             names,
-            sources,
+            sources: Arc::new(sources),
             report,
             settle,
             witnesses,
             pools: PoolMemo::default(),
             meshed_at,
+        }
+    }
+
+    /// THE DERIVED DATA OF A FRAME OF A GESTURE: `state` with its assembly `assembly`, solved over the bodies of this
+    /// memo, whose maps it shares as they stand - the next revision, settled as `settle` says.
+    pub(crate) fn framed(&self, state: &DocState, assembly: AssemblyDerived, settle: Settle) -> Derived {
+        Derived {
+            rev: self.rev.next(),
+            for_doc: Some(state.rev),
+            for_key: Some(state.key),
+            nodes: Arc::clone(&self.nodes),
+            bodies: Arc::clone(&self.bodies),
+            sketches: Arc::clone(&self.sketches),
+            datums: Arc::clone(&self.datums),
+            part_bodies: Arc::clone(&self.part_bodies),
+            assembly,
+            names: Arc::clone(&self.names),
+            sources: Arc::clone(&self.sources),
+            report: self.report.clone(),
+            settle,
+            witnesses: Arc::clone(&self.witnesses),
+            pools: PoolMemo::default(),
+            meshed_at: self.meshed_at,
         }
     }
 
@@ -675,7 +695,7 @@ impl Derived {
     /// did not load are built again.
     pub(crate) fn with_shapes(&self, shapes: &ShapesNow) -> Derived {
         let mut out = self.clone();
-        for (key, body) in &mut out.bodies {
+        for (key, body) in Arc::make_mut(&mut out.bodies) {
             if shapes.held.contains(key) {
                 body.shape = ShapeHeld::InKernel;
             } else if shapes.lost.contains(key) {

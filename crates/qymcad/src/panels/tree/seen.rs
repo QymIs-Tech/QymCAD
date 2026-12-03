@@ -37,8 +37,7 @@ pub(crate) struct Seen {
 /// drawn from what was kept: their rows, words and the names of the bodies are read over the whole timeline.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct SeenKey {
-    doc: qymcad_doc::DocKey,
-    derived: qymcad_rebuild::DerivedRev,
+    rows: qymcad_session::RowsKey,
     context: Option<qymcad_doc::Id<qymcad_doc::ComponentRec>>,
     /// Whether the components around are shown: the tree lists them in a part worked in context.
     around: qymcad_scene::Neighbours,
@@ -48,12 +47,7 @@ impl SeenKey {
     /// The key of what the session of `world` holds now, and of whether the components around are shown.
     pub(crate) fn of(world: &World) -> SeenKey {
         let read = world.session.read();
-        SeenKey {
-            doc: read.state().key,
-            derived: read.derived().rev(),
-            context: read.context().active(),
-            around: crate::scene::neighbours(world),
-        }
+        SeenKey { rows: read.rows_key(), context: read.context().active(), around: crate::scene::neighbours(world) }
     }
 }
 

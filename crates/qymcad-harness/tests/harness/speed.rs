@@ -9,6 +9,7 @@
 
 use std::time::{Duration, Instant};
 
+use qymcad_doc::AnyId;
 use qymcad_harness::{Button, DragPath, Driver, Fixture};
 use qymcad_math::{Point2, Point3};
 use qymcad_tool::code;
@@ -194,7 +195,7 @@ fn a_frame_at_rest_on_the_sketch_of_the_report_keeps_within_its_work() {
         .read(|read| read.doc().sketches().iter().max_by_key(|s| s.entities.len()).map(|s| s.id))
         .flatten()
         .expect("the sample holds its sketch");
-    driver.open_row(qymcad_doc::AnyId::Sketch(sketch)).expect("the sketch opens from its row");
+    driver.open_row(AnyId::Sketch(sketch)).expect("the sketch opens from its row");
     driver.settle().expect("the program comes to rest");
     driver.calm_frames();
     driver.frames_seen(REPORT_REST_FRAMES, |_| {});
@@ -219,13 +220,15 @@ enum Assembled {
 /// What the frames of a drag of a part did, from the press to the release.
 #[derive(Debug)]
 struct DragWork {
-    face_tables: u64,
+    done: qymcad_math::work::WorkDone,
 }
 
 /// Why a drag could not be counted.
 enum NotCounted {
     /// The private sample is not here.
     NoSample,
+    /// The sample came in with no component under the root.
+    NoProduct,
     /// A step of the driver failed.
     Driver { error: qymcad_harness::DriverError },
     /// No part clicked in the view took a gizmo with its arrow along X laid.
@@ -243,6 +246,7 @@ impl NotCounted {
     fn said(&self) -> String {
         match self {
             NotCounted::NoSample => String::from("no sample"),
+            NotCounted::NoProduct => String::from("no product under the root"),
             NotCounted::Driver { error } => format!("the driver: {error}"),
             NotCounted::NoGizmo { parts } => format!("no gizmo on any of {parts} bodies clicked"),
         }
@@ -262,6 +266,18 @@ fn drag_work(of: Assembled) -> Result<DragWork, NotCounted> {
             if driver.harness().read(|read| read.pending().is_some() || !read.dialogs().is_empty()).unwrap_or(false) {
                 driver.enter()?;
             }
+            driver.settle()?;
+            // the frame comes in as one product under the root: a click picks the product whole, so its row is
+            // double-clicked to step into it, and a click then picks one part of it
+            let product = driver
+                .harness()
+                .read(|read| {
+                    let doc = read.doc();
+                    doc.components().children(doc.root()).map(|child| child.id).next()
+                })
+                .flatten()
+                .ok_or(NotCounted::NoProduct)?;
+            driver.open_row(AnyId::Component(product))?;
             driver.settle()?;
         }
     }
@@ -290,9 +306,9 @@ fn drag_work(of: Assembled) -> Result<DragWork, NotCounted> {
     let path = crate::along_arrow(arrow, 40.0);
     let before = qymcad_math::work::done_here();
     driver.drag(&path)?;
-    let did = qymcad_math::work::done_here().since(before);
+    let done = qymcad_math::work::done_here().since(before);
     driver.quit();
-    Ok(DragWork { face_tables: did.of(qymcad_math::work::WorkKind::FaceColoursLaid) })
+    Ok(DragWork { done })
 }
 
 /// How many times the work of a step of a drag of the frame may be the work of the one part: a step remakes what the
@@ -301,9 +317,10 @@ const DRAG_GROWTH: u64 = 3;
 
 /// A STEP OF A DRAG IN A LARGE ASSEMBLY WORKS AS IN A SMALL ONE: the arrow along X of the gizmo of a part clicked in
 /// the view dragged 40 points in eight steps, on a block in an assembly and on the sample frame (`Rama.stp`, 57
-/// solids) - the tables of the colours of faces laid over the drag grow by no more than [`DRAG_GROWTH`] times: a step
-/// lays the moved part's, not every part's. Reported behaviour: a board of hundreds of parts turned smoothly, but a
-/// part of it dragged crawled. A private sample: passed over where it is not here.
+/// solids, one product under the root stepped into, so a click picks one part of it) - no kind of work counted over
+/// the drag grows past [`DRAG_GROWTH`] times: a step lays the colours of the moved part's faces, composes the poses of
+/// what moved and reads no row of the tree again, not every part's. Reported behaviour: a board of hundreds of parts
+/// turned smoothly, but a part of it dragged crawled. A private sample: passed over where it is not here.
 #[test]
 fn a_step_of_a_drag_in_a_large_assembly_works_as_in_a_small_one() {
     let small = match drag_work(Assembled::OnePart) {
@@ -318,9 +335,6 @@ fn a_step_of_a_drag_in_a_large_assembly_works_as_in_a_small_one() {
         }
         Err(why) => panic!("the drag of the frame was not counted: {}", why.said()),
     };
-    eprintln!("{small:?}\n{large:?}");
-    assert!(
-        large.face_tables <= small.face_tables.max(1).saturating_mul(DRAG_GROWTH),
-        "the drag of the frame worked past {DRAG_GROWTH} times the drag of one part: {small:?} against {large:?}"
-    );
+    let grown = large.done.grown_past(small.done, DRAG_GROWTH);
+    assert!(grown.is_empty(), "the drag of the frame worked past {DRAG_GROWTH} times the drag of one part: {grown:?}");
 }

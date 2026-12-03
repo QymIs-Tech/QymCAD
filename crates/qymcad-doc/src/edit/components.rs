@@ -215,6 +215,6 @@ impl<'e> ComponentEdit<'e> {
             return Err(Refusal::gone(AnyId::Component(id)));
         }
         self.mark.hit();
-        self.tree.store.map_mut().get_mut(&id).ok_or_else(|| Refusal::gone(AnyId::Component(id)))
+        self.tree.store.map_mut_at(id).get_mut(&id).ok_or_else(|| Refusal::gone(AnyId::Component(id)))
     }
 }

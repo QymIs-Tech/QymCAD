@@ -238,6 +238,10 @@ impl DerivedFacts for Facts {
         self.derived.assembly().poses.get(&component).copied()
     }
 
+    fn solved_world(&self, view: &DocView<'_>, component: Id<ComponentRec>) -> Option<Placement> {
+        qymcad_doc::Placements::world_of(self.derived.assembly(), view, component)
+    }
+
     fn slot_reading(&self, slot: RelationSlot) -> Option<f64> {
         self.derived.assembly().readings.get(&SlotOf { joint: slot.joint, slot: slot.slot }).copied()
     }

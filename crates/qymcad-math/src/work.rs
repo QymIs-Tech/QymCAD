@@ -48,6 +48,10 @@ pub enum WorkKind {
     BlendFaceRead,
     /// A table of the colours of the faces of a body drawn laid: a slot for every triangle of its mesh.
     FaceColoursLaid,
+    /// A placement composed into the world pose of an item: one for each step up the chain of its parents.
+    PoseComposed,
+    /// A row of the tree of the document read: the tree and the cards of the properties read them.
+    RowRead,
 }
 
 impl WorkKind {
@@ -70,6 +74,8 @@ impl WorkKind {
         WorkKind::BlendCurveWalked,
         WorkKind::BlendFaceRead,
         WorkKind::FaceColoursLaid,
+        WorkKind::PoseComposed,
+        WorkKind::RowRead,
     ];
 
     fn place(self) -> usize {
@@ -91,12 +97,14 @@ impl WorkKind {
             WorkKind::BlendCurveWalked => 14,
             WorkKind::BlendFaceRead => 15,
             WorkKind::FaceColoursLaid => 16,
+            WorkKind::PoseComposed => 17,
+            WorkKind::RowRead => 18,
         }
     }
 }
 
 /// How many kinds of work are counted.
-const KINDS: usize = 17;
+const KINDS: usize = 19;
 
 /// The work of every kind done on a thread so far, or between two readings ([`WorkDone::since`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

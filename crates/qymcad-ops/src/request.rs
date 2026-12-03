@@ -85,6 +85,9 @@ impl OpRequest {
     /// gesture's. Reported behaviour: the frame of a drag of a sketch of 18 curves took 10.7 ms, 94 % of it the solve
     /// of the part dragged starting from where the gesture began (27-29 steps).
     ///
+    /// A placement dragged follows as well: it writes the whole place of its component, written on the frame before
+    /// as on the revision the gesture began on, and writes no value.
+    ///
     /// Only where `last`, the revision of the frame before, still holds every point dragged: the settle of a frame may
     /// lay the point dragged anew under another id (the point the speed bench drags on the private sample
     /// `spline_geometry_extrude`: every frame after the first was refused, the point gone), and such a frame is applied
@@ -95,6 +98,7 @@ impl OpRequest {
             OpRequest::Sketch(SketchOp::DragPoints(drag)) => {
                 last.sketch(drag.sketch).is_some_and(|sketch| drag.grip.iter().all(|p| sketch.points.contains(*p)))
             }
+            OpRequest::Assembly(AssemblyOp::Place(place)) => last.component(place.component).is_some(),
             OpRequest::Doc(_)
             | OpRequest::Value(_)
             | OpRequest::Sketch(_)
@@ -107,6 +111,17 @@ impl OpRequest {
             | OpRequest::Batch(_) => false,
         }
     }
+}
+
+/// Whether the rows of the document (the tree, the cards of the properties) read anything the frames of a gesture of
+/// a request change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum RowsDuring {
+    /// They read nothing it changes: a placement dragged writes where one component stands, which no row reads (the
+    /// card of a component reads its place live), and the rows read when it began are kept while it is open.
+    Kept,
+    /// They may read what it changes, and are read again for each frame.
+    ReadAgain,
 }
 
 /// What shows a gesture of a request on each of its frames: the solve of the assembly alone, or a run of the rebuild.
@@ -122,6 +137,24 @@ pub enum SolveOf {
 }
 
 impl OpRequest {
+    /// Whether the rows of the document read what the frames of a gesture of this request change ([`RowsDuring`]).
+    #[must_use]
+    pub fn rows_during(&self) -> RowsDuring {
+        match self {
+            OpRequest::Assembly(AssemblyOp::Place(_) | AssemblyOp::Pull(_)) => RowsDuring::Kept,
+            OpRequest::Doc(_)
+            | OpRequest::Value(_)
+            | OpRequest::Sketch(_)
+            | OpRequest::Feature(_)
+            | OpRequest::Timeline(_)
+            | OpRequest::Assembly(_)
+            | OpRequest::Land(_)
+            | OpRequest::Paste(_)
+            | OpRequest::Named(_)
+            | OpRequest::Batch(_) => RowsDuring::ReadAgain,
+        }
+    }
+
     /// What shows a gesture of this request on each frame ([`SolveOf`]): a batch only when every step is solved in
     /// the frame.
     #[must_use]

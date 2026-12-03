@@ -38,7 +38,9 @@ impl Size {
             | WorkKind::BlendPairMet
             | WorkKind::BlendCurveWalked
             | WorkKind::BlendFaceRead
-            | WorkKind::FaceColoursLaid => 0,
+            | WorkKind::FaceColoursLaid
+            | WorkKind::PoseComposed
+            | WorkKind::RowRead => 0,
         }
     }
 }

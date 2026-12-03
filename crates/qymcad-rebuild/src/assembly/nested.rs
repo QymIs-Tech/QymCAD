@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use qymcad_doc::{ComponentRec, DocView, Id};
+use qymcad_doc::{ComponentRec, DocView, Id, WorldPoses};
 use qymcad_math::{Placement, tol};
 use qymcad_solver::assembly::{AsmProblem, AsmRequest, AsmResult, AsmSolution, BodyKey as SolverBody, solve};
 
@@ -62,15 +62,24 @@ pub(super) struct Written {
     pub(super) solution: AsmSolution,
 }
 
+/// The revision an assembly is solved in, and the world placements where the person put its components, kept
+/// ([`WorldPoses`]): a parent's place is read from them, not walked again.
+#[derive(Clone, Copy)]
+pub(super) struct Solving<'a> {
+    pub(super) view: DocView<'a>,
+    pub(super) authored: &'a WorldPoses,
+}
+
 /// THE ASSEMBLY SOLVED AND WRITTEN parents before children ([`place`]), solved again from where the components a joint
 /// holds were carried by their parents while any was, at most [`NESTED_PASSES`] times.
-pub(super) fn solve_written(view: DocView<'_>, mut asm: AsmProblem, request: &AsmRequest<'_>) -> Written {
+pub(super) fn solve_written(solving: Solving<'_>, mut asm: AsmProblem, request: &AsmRequest<'_>) -> Written {
+    let view = solving.view;
     let ids: BTreeMap<SolverBody, Id<ComponentRec>> =
         view.components().store().iter().map(|c| (solver_body(c.id), c.id)).collect();
     let mut pass = 1;
     loop {
         let solution = solve(&asm, request);
-        let placed = place(view, &ids, &asm, &solution);
+        let placed = place(solving, &ids, &asm, &solution);
         if placed.held == HeldStand::AsSolved || pass >= NESTED_PASSES {
             return Written { local: placed.local, solution };
         }
@@ -87,7 +96,7 @@ pub(super) fn solve_written(view: DocView<'_>, mut asm: AsmProblem, request: &As
 /// [`tol::SAME_POINT`] at the world place it was given, in its parent as the parent now stands; one it did not move at
 /// its place in its parent before the solve, so it goes where its parent goes.
 fn place(
-    view: DocView<'_>,
+    solving: Solving<'_>,
     ids: &BTreeMap<SolverBody, Id<ComponentRec>>,
     asm: &AsmProblem,
     solution: &AsmSolution,
@@ -104,7 +113,10 @@ fn place(
     let held: BTreeSet<SolverBody> = solution.groups().iter().flat_map(|g| g.bodies.iter().copied()).collect();
     // a parent's world place reads unless the document's chain of parents is broken, which its audit says; a component
     // whose parent's place does not read is not written and keeps its place in its parent as the document holds it
-    let authored = |id: Id<ComponentRec>| qymcad_doc::component_world(&view, id, &qymcad_doc::Authored).ok();
+    let view = solving.view;
+    let authored = |id: Id<ComponentRec>| {
+        solving.authored.world(&view, id).or_else(|| qymcad_doc::component_world(&view, id, &qymcad_doc::Authored).ok())
+    };
     let mut order: Vec<ByDepth> =
         stands.keys().map(|id| ByDepth { depth: view.components().depth(*id), id: *id }).collect();
     order.sort_unstable();

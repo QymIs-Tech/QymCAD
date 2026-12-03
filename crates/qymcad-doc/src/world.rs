@@ -7,11 +7,16 @@
 //! stood before the move, while its body was drawn where it stood after.
 
 use qymcad_math::Placement;
+use qymcad_math::work::{WorkKind, did};
 use qymcad_phrase::{Phrase, Said, Tone, key};
 use serde::{Deserialize, Serialize};
 
 use crate::records::{BodyRef, ComponentRec, Node};
 use crate::{AnyId, DocView, Id};
+
+mod poses;
+
+pub use poses::{WorldAsk, WorldPoses};
 
 /// An item of the document that is drawn, picked, selected or exported: what a selection and a pick hold, never an
 /// index. A record by its id ([`AnyId`] names every kind of record, from a component to a constraint of a sketch), or
@@ -61,6 +66,12 @@ impl Said for Unplaced {
 pub trait Placements {
     /// The placement of `component` in its parent.
     fn placement_of(&self, component: &ComponentRec) -> Placement;
+
+    /// The world placement of `component` in `view` where these placements keep it composed ([`WorldPoses`]); `None`
+    /// where they keep none, and the chain is walked.
+    fn world_of(&self, _view: &DocView<'_>, _component: Id<ComponentRec>) -> Option<Placement> {
+        None
+    }
 }
 
 /// The placements the person gave: [`ComponentRec::placement`].
@@ -91,6 +102,9 @@ pub fn world_of(view: &DocView<'_>, item: ItemRef) -> Result<Placement, Unplaced
 /// loops.
 pub fn world_by(view: &DocView<'_>, item: ItemRef, placements: &dyn Placements) -> Result<Placement, Unplaced> {
     let owner = item_owner(*view, item)?;
+    if let Some(world) = placements.world_of(view, owner) {
+        return Ok(world);
+    }
     let components = view.components();
     let mut world = Placement::IDENTITY;
     let mut at = Some(owner);
@@ -99,6 +113,7 @@ pub fn world_by(view: &DocView<'_>, item: ItemRef, placements: &dyn Placements) 
     while let Some(id) = at {
         let component = components.get(id).ok_or(Unplaced::Gone)?;
         world = world.then(placements.placement_of(component));
+        did(WorkKind::PoseComposed, 1);
         at = component.parent;
         steps = steps.checked_sub(1).ok_or(Unplaced::Loop)?;
     }

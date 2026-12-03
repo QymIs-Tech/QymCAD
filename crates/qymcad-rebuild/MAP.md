@@ -43,6 +43,8 @@ The contacts of the mates of an assembly and the problem of its poses: the surfa
 - `pub(super) fn refused(at: AnyId, refusal: AsmRefusal) -> AssemblyFault` - The fault of `at`, which the solver could not take for `refusal`, in the solver's own words.
 - `fn refused_record(view: DocView<'_>, refusal: AsmRefusal) -> Option<AnyId>` - The record the solver could not take: the joint, the relation or the mate a key of the problem stands for (a mate by any of its holds, [`hold_key`]), or the component of a body.
 - `pub(crate) fn solve_assembly(view: DocView<'_>, evaluation: &Evaluation, placed: Placed, on: &LaidOn<'_>, threads: &ThreadBudget) -> AssemblyDerived` - Solves the assembly of a revision: the placement of every component in its parent and the reading of every slot.
+- `impl AssemblyDerived`
+  - `fn worlds_from(&self, view: DocView<'_>, before: &AssemblyDerived) -> WorldPoses` - THE WORLD PLACEMENTS THIS SOLVE PUTS THE COMPONENTS AT in `view`, caught up from those of `before`, the assembly last solved: the components this solve placed otherwise than `before` did are composed again with everything they hold.
 
 ## `qymcad_rebuild::assembly::nested`
 
@@ -55,8 +57,9 @@ THE PLACES A SOLVE WRITES, parents before children: a component the solve moved 
 - `struct ByDepth` - A component and how many parents stand above it: the order a solve is written in, parents first.
 - `struct Stood` - Where a component stands after a solve: in its parent and in the world.
 - `pub(super) struct Written` - What a solve of an assembly comes to: the place of every component of the problem in its parent, and the last solution.
-- `pub(super) fn solve_written(view: DocView<'_>, mut asm: AsmProblem, request: &AsmRequest<'_>) -> Written` - THE ASSEMBLY SOLVED AND WRITTEN parents before children ([`place`]), solved again from where the components a joint holds were carried by their parents while any was, at most [`NESTED_PASSES`] times.
-- `fn place(view: DocView<'_>, ids: &BTreeMap<SolverBody, Id<ComponentRec>>, asm: &AsmProblem, solution: &AsmSolution) -> Placed` - The new place of every component of `asm` after `solution`: one the solve moved by more than [`tol::SAME_POINT`] at the world place it was given, in its parent as the parent now stands; one it did not move at its place in its parent before the solve, so it goes where its parent goes.
+- `pub(super) struct Solving` - The revision an assembly is solved in, and the world placements where the person put its components, kept ([`WorldPoses`]): a parent's place is read from them, not walked again.
+- `pub(super) fn solve_written(solving: Solving<'_>, mut asm: AsmProblem, request: &AsmRequest<'_>) -> Written` - THE ASSEMBLY SOLVED AND WRITTEN parents before children ([`place`]), solved again from where the components a joint holds were carried by their parents while any was, at most [`NESTED_PASSES`] times.
+- `fn place(solving: Solving<'_>, ids: &BTreeMap<SolverBody, Id<ComponentRec>>, asm: &AsmProblem, solution: &AsmSolution) -> Placed` - The new place of every component of `asm` after `solution`: one the solve moved by more than [`tol::SAME_POINT`] at the world place it was given, in its parent as the parent now stands; one it did not move at its place in its parent before the solve, so it goes where its parent goes.
 
 ## `qymcad_rebuild::assembly`
 
@@ -460,6 +463,7 @@ What the assembly solve derived: the placement of every component, what every jo
 - `pub struct AssemblyFault` - A record of the assembly the rebuild could not translate or solve.
 - `impl Placements for AssemblyDerived`
   - `fn placement_of(&self, component: &ComponentRec) -> Placement`
+  - `fn world_of(&self, view: &DocView<'_>, component: Id<ComponentRec>) -> Option<Placement>`
 
 ## `qymcad_rebuild::derived::witness`
 
@@ -520,7 +524,6 @@ What a rebuild derives from one revision of the document: the state of every nod
   - `pub(crate) fn names_only(&self) -> Derived` - Nothing derived but the table of names of this one: what a run that builds everything starts from.
   - `pub fn meshed_at(&self) -> GeomQuality` - The quality the meshes of its bodies were laid at.
   - `pub(crate) fn witnesses(&self) -> &Witnesses` - Where the faces references name stood when they were last found by name ([`Witnesses`]).
-  - `pub(crate) fn witnesses_shared(&self) -> Arc<Witnesses>` - The witnesses, shared.
   - `pub(crate) fn pools_of(&self, body: BodyKey, derived: &BodyDerived) -> Arc<BodyPools>` - The pools of `body` (`derived`), worked out once for this derived data.
   - `pub fn rev(&self) -> DerivedRev` - The number of this derived revision.
   - `pub fn for_doc(&self) -> Option<DocRev>` - The revision of the document it was derived from; `None` for [`Derived::empty`].
@@ -542,6 +545,7 @@ What a rebuild derives from one revision of the document: the state of every nod
 - `pub(crate) struct DerivedParts` - The parts of a [`Derived`] as the pass fills them.
 - `impl Derived`
   - `pub(crate) fn from_parts(parts: DerivedParts) -> Derived`
+  - `pub(crate) fn framed(&self, state: &DocState, assembly: AssemblyDerived, settle: Settle) -> Derived` - THE DERIVED DATA OF A FRAME OF A GESTURE: `state` with its assembly `assembly`, solved over the bodies of this memo, whose maps it shares as they stand - the next revision, settled as `settle` says.
   - `pub(crate) fn settle(&self) -> Settle`
   - `pub fn whole(&self) -> bool` - Whether every node was built for the revision: false for a revision built with the nodes an open sketch does not stand on held at the memo ([`Settle::Held`]), whose bodies are of before the change.
   - `pub(crate) fn bound_to(&self, state: &DocState) -> Derived` - The same derived data bound to the revision `state` of the document: what the scheduler takes a document opened from its bundle with (of the key it was derived from), so opening does not rebuild, and what stands for a head moved in what no node reads ([`crate::Rebuilder::moved`], [`crate::Moved::Unread`]).

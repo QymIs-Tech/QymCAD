@@ -27,6 +27,15 @@ use crate::import::{ImportUnits, PendingLanding};
 use crate::probe::{Asking, Probe, Trials};
 use crate::session::Session;
 
+/// What the rows of the document are read for ([`SessionView::rows_key`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RowsKey {
+    /// The key of the revision.
+    pub doc: qymcad_doc::DocKey,
+    /// The revision of its derived data.
+    pub derived: qymcad_rebuild::DerivedRev,
+}
+
 /// A read of the session.
 #[derive(Clone, Copy)]
 pub struct SessionView<'s> {
@@ -45,6 +54,21 @@ impl<'s> SessionView<'s> {
     #[must_use]
     pub fn replaced(&self) -> u64 {
         self.session.replaced
+    }
+
+    /// THE KEY THE ROWS OF THE DOCUMENT ARE READ FOR (the tree, the cards of the properties): the revision shown and
+    /// its derived data, or, while a gesture whose frames change nothing a row reads is open
+    /// ([`qymcad_ops::RowsDuring::Kept`]), those it began on - a placement dragged in a large assembly read the rows
+    /// of the card of its component again for every frame.
+    #[must_use]
+    pub fn rows_key(&self) -> RowsKey {
+        let host = &self.session.host;
+        if let Some(open) = host.gesture.as_ref().filter(|open| open.rows == qymcad_ops::RowsDuring::Kept)
+            && let Some(gesture) = host.history.gesture()
+        {
+            return RowsKey { doc: gesture.before.key, derived: open.began.rev() };
+        }
+        RowsKey { doc: self.state().key, derived: host.derived.rev() }
     }
 
     /// The committed head: what a save writes and dirty is measured on.

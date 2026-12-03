@@ -99,6 +99,8 @@ pub(crate) struct OpenGesture {
     pub(crate) solve: qymcad_ops::SolveOf,
     /// The derived data when it began: the facts a tool reads while its frames are solved in the frame.
     pub(crate) began: Arc<Derived>,
+    /// Whether the rows of the document are read again for its frames ([`qymcad_ops::RowsDuring`]).
+    pub(crate) rows: qymcad_ops::RowsDuring,
 }
 
 /// Which revision the frames of a gesture apply its request to.

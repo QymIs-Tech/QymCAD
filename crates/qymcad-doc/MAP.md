@@ -2056,7 +2056,7 @@ THE WORLD PLACEMENT OF EVERY COMPONENT, kept: each composed once from the world 
   - `pub fn of(ask: WorldAsk<'_>) -> WorldPoses` - The world placements of every component of `ask.view`, each composed once.
   - `pub fn world(&self, view: &DocView<'_>, component: Id<ComponentRec>) -> Option<Placement>` - The world placement of `component` as composed, for `view` only where it holds the very components the poses were composed over; `None` otherwise, or for a component not placed.
   - `pub fn all(&self) -> &BTreeMap<Id<ComponentRec>, Placement>` - Every world placement composed, by component.
-- `fn holding(view: DocView<'_>, roots: &BTreeSet<Id<ComponentRec>>) -> BTreeSet<Id<ComponentRec>>` - The components of `view` in `roots` or holding one of them among their parents.
+- `fn holding(view: DocView<'_>, roots: &BTreeSet<Id<ComponentRec>>) -> BTreeSet<Id<ComponentRec>>` - The components of `view` in `roots` or standing in one of them, at any depth ([`crate::ComponentTree::ancestry`]).
 - `fn fill(worlds: &mut BTreeMap<Id<ComponentRec>, Placement>, ask: WorldAsk<'_>, component: Id<ComponentRec>)` - `component`'s world placement put into `worlds`, with those of its parents not there yet: the chain walked up to the first parent placed (or the top), then composed down, one placement each.
 
 ## `qymcad_doc::world`

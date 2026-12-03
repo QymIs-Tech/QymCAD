@@ -1,13 +1,18 @@
 //! Generated trees of components with rigid placements of any size, then a component moved into another assembly:
 //! the world placement of every component carries a point where the test's own walk up its parents carries it, its
 //! ancestry is the walk up its parents, its children are the components naming it as parent in their order, and a
-//! move into itself or into a part is refused and changes nothing.
+//! move into itself or into a part is refused and changes nothing. The world placements kept for every component
+//! ([`qymcad_doc::WorldPoses`]), caught up after a placement written and after a move, stand where the walk puts
+//! them, and a placement written composes again only the component written and what it holds.
 
 use proptest::prelude::*;
 use qymcad_doc::Nest;
 use qymcad_doc::{ComponentKind, ComponentMove, ComponentRec, DocView, Grounding, History, Id, Name, Visibility};
 
-use crate::strategies::{Branch, PROBES, carried, change, config, empty_history, tree};
+use qymcad_doc::{Authored, WorldAsk, WorldPoses};
+use qymcad_math::work::{WorkKind, done_here};
+
+use crate::strategies::{Branch, PROBES, carried, change, config, empty_history, placement, tree};
 
 /// The most a placement may carry a point away from the test's walk: twelve levels of turns and shifts of a
 /// thousand millimetres keep their rounding far under it.
@@ -52,7 +57,7 @@ fn grown(tree: &[Branch]) -> Grown {
 pub(crate) fn tree_holds(view: DocView<'_>) -> Result<(), TestCaseError> {
     let components = view.components();
     for component in components.store().iter() {
-        let world = qymcad_doc::component_world(&view, component.id, &qymcad_doc::Authored);
+        let world = qymcad_doc::component_world(&view, component.id, &Authored);
         prop_assert!(world.is_ok(), "{:?}", world);
         let world = world.unwrap();
         for probe in PROBES {
@@ -75,8 +80,52 @@ pub(crate) fn tree_holds(view: DocView<'_>) -> Result<(), TestCaseError> {
     Ok(())
 }
 
+/// Every component of `view` kept by `poses` where the test's own walk up its parents carries a point.
+fn kept_where_walked(poses: &WorldPoses, view: DocView<'_>) -> Result<(), TestCaseError> {
+    for component in view.components().store().iter() {
+        let world = poses.world(&view, component.id);
+        prop_assert!(world.is_some(), "{:?} not kept", component.id);
+        let world = world.unwrap();
+        for probe in PROBES {
+            let off = (world.point(probe).to_vec() - carried(view, component.id, probe).to_vec()).length();
+            prop_assert!(off <= NEAR, "{:?} kept a point {} off the walk", component.id, off);
+        }
+    }
+    Ok(())
+}
+
 proptest! {
     #![proptest_config(config(128))]
+
+    #[test]
+    fn the_world_poses_kept_and_caught_up_stand_where_the_walk_puts_them_and_compose_only_what_moved(
+        tree in tree(),
+        which in any::<prop::sample::Index>(),
+        into in any::<prop::sample::Index>(),
+        to in placement(1000.0),
+    ) {
+        let Grown { mut history, ids } = grown(&tree);
+        let none = std::collections::BTreeSet::new();
+        let first = WorldPoses::of(WorldAsk { view: history.head().view(), placements: &Authored, moved: &none });
+        kept_where_walked(&first, history.head().view())?;
+        let component = ids[which.index(ids.len())];
+        change(&mut history, |edit| edit.components().set_placement(component, to)).unwrap();
+        let view = history.head().view();
+        let before = done_here();
+        let placed = WorldPoses::caught_up(&first, WorldAsk { view, placements: &Authored, moved: &none });
+        let composed = done_here().since(before).of(WorkKind::PoseComposed);
+        kept_where_walked(&placed, view)?;
+        let held = view.components().store().iter().filter(|c| {
+            view.components().within(Nest { inner: c.id, outer: component })
+        }).count();
+        prop_assert_eq!(composed, u64::try_from(held).unwrap(), "composed again past the component written");
+        let target = into.index(ids.len() + 1);
+        let into = if target == 0 { view.root() } else { ids[target - 1] };
+        let _moved = change(&mut history, |edit| edit.components().reparent(ComponentMove { component, into }));
+        let view = history.head().view();
+        let moved = WorldPoses::caught_up(&placed, WorldAsk { view, placements: &Authored, moved: &none });
+        kept_where_walked(&moved, view)?;
+    }
 
     #[test]
     fn every_component_stands_where_the_walk_up_its_parents_puts_it(tree in tree()) {

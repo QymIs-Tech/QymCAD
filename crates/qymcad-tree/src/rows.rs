@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use qymcad_doc::{AnyId, BodyRef, ComponentKind, ComponentRec, DocView, Evaluation, FeatureKind, Id, ItemRef, Node};
+use qymcad_math::work::{WorkKind, did};
 use qymcad_phrase::{Phrase, Said};
 use qymcad_rebuild::{Derived, MadeBody, NodeOutcome, Sheetness, made_bodies};
 use qymcad_select::{Picked, RowOrder};
@@ -240,6 +241,7 @@ pub fn rows(input: &TreeInput<'_>) -> Vec<TreeRow> {
     }
     component_rows(doc, input.context, &mut rows);
     context_rows(input, &mut rows);
+    did(WorkKind::RowRead, rows.len());
     rows
 }
 

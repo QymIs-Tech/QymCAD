@@ -477,6 +477,7 @@ The facts of the derived data a check or an apply may read: what the rebuild and
 - `pub struct NothingDerived` - Derived facts of a document nothing was derived for yet: every question answers `None`, a copy stands where its original stands, and the table of names is empty.
 - `impl DerivedFacts for NothingDerived`
   - `fn solved_placement(&self, _component: Id<ComponentRec>) -> Option<Placement>`
+  - `fn solved_world(&self, _view: &DocView<'_>, _component: Id<ComponentRec>) -> Option<Placement>`
   - `fn slot_reading(&self, _slot: RelationSlot) -> Option<f64>`
   - `fn part_body(&self, _part: Id<ComponentRec>) -> Option<BodyRef>`
   - `fn part_body_after(&self, _part: Id<ComponentRec>, _node: Id<Node>) -> Option<BodyRef>`
@@ -1589,8 +1590,10 @@ The request enum: every operation of every workbench, as typed data with named f
 - `impl OpRequest`
   - `pub fn unnamed(&self) -> &OpRequest` - The request without the names given with its values: itself, or the request a [`OpRequest::Named`] carries.
   - `pub fn follows_last_frame(&self, last: qymcad_doc::DocView<'_>) -> bool` - Whether a frame of a gesture of this request applies it to the frame before rather than to where the gesture began ([`crate::DragHold`]): a drag of the points of a sketch says where they end up, so either gives the same document, and the solve of the frame then starts a frame's move away instead of the whole gesture's.
+- `pub enum RowsDuring` - Whether the rows of the document (the tree, the cards of the properties) read anything the frames of a gesture of a request change.
 - `pub enum SolveOf` - What shows a gesture of a request on each of its frames: the solve of the assembly alone, or a run of the rebuild.
 - `impl OpRequest`
+  - `pub fn rows_during(&self) -> RowsDuring` - Whether the rows of the document read what the frames of a gesture of this request change ([`RowsDuring`]).
   - `pub fn solve_of(&self) -> SolveOf` - What shows a gesture of this request on each frame ([`SolveOf`]): a batch only when every step is solved in the frame.
 - `pub enum DocOp` - A change of the document's own properties.
 - `pub struct SectionWrite` - The bytes of an add-on's section, as its operation made them, and the name of the step.
@@ -1656,6 +1659,7 @@ Where a record that stands in a component is seen in the world: the one door eve
 - `struct Seen` - The placement of each component as it is seen: solved, else typed.
 - `impl Placements for Seen<'_>`
   - `fn placement_of(&self, component: &ComponentRec) -> Placement`
+  - `fn world_of(&self, view: &DocView<'_>, component: Id<ComponentRec>) -> Option<Placement>` - The world placement the last solve composed: it composed by these very placements.
 - `pub fn seen_world(view: DocView<'_>, facts: &dyn DerivedFacts, item: AnyId) -> Result<Placement, Refusal>` - The world placement of a record that stands in a component (the component itself, a connector), as it is seen.
 - `pub(crate) fn seen_carry(view: DocView<'_>, facts: &dyn DerivedFacts, carry: Carry) -> Result<Placement, Refusal>` - Where the frame of `carry.from` is seen in the frame of `carry.into` ([`qymcad_doc::component_carry`] by the placements as they are seen).
 - `pub fn seen_pick(view: DocView<'_>, facts: &dyn DerivedFacts, body: BodyRef, name: NameId) -> Picked` - A PICKED ELEMENT AS A REFERENCE KEEPS IT: its name and where it stands in the frame of its body, the element `name` of `body`.

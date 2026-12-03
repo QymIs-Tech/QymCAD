@@ -12,7 +12,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use qymcad_doc::{
     AnyId, ArrayDirection, AxisOnBody, CompPatternAxis, CompPatternField, CompPatternLayout, CompPatternRec,
     CompPatternValue, ComponentRec, DocView, Evaluation, Grounding, Id, ItemRef, JointRec, JointSide, JointValue,
-    MateKind, MateRec, NameTable, Nest, RelationRec, RelationSense, SideFacing, SideRoll, SlotRole, ValueKey, world_by,
+    MateKind, MateRec, NameTable, Nest, RelationRec, RelationSense, SideFacing, SideRoll, SlotRole, ValueKey, WorldAsk,
+    WorldPoses, world_by,
 };
 use qymcad_math::{Angle, AxisLine, Length, Placement, Point3, Unit3, Vec3, tol};
 use qymcad_ops::{PlacedComponent, joint_slot, slot_index, slot_takes, solver_kind};
@@ -33,7 +34,7 @@ mod nested;
 #[cfg(test)]
 mod tests;
 
-use nested::{Written, solve_written};
+use nested::{Solving, Written, solve_written};
 
 mod contacts;
 use contacts::{Order, SurfacesNow, contact_of, refused};
@@ -103,18 +104,19 @@ fn reading_of(amount: Amount) -> f64 {
 
 /// The world placements of the components, and what could not be placed.
 struct Poses {
-    poses: BTreeMap<Id<ComponentRec>, Placement>,
+    /// The world placement of each component, the copies of patterns where their patterns put them.
+    placed: BTreeMap<Id<ComponentRec>, Placement>,
     faults: Vec<AssemblyFault>,
+    /// The world placements where the person put the components, before the patterns place their copies.
+    authored: WorldPoses,
 }
 
 /// The world placement of every component, the copies of patterns placed by their patterns.
 fn world_poses(view: DocView<'_>, evaluation: &Evaluation, on: &LaidOn<'_>) -> Poses {
-    let mut poses = BTreeMap::new();
-    for component in view.components().store().iter() {
-        if let Ok(world) = qymcad_doc::component_world(&view, component.id, &qymcad_doc::Authored) {
-            poses.insert(component.id, world);
-        }
-    }
+    let none_moved = BTreeSet::new();
+    let ask = WorldAsk { view, placements: &qymcad_doc::Authored, moved: &none_moved };
+    let authored = WorldPoses::caught_up(&on.solved.authored, ask);
+    let mut poses = authored.all().clone();
     let mut faults = Vec::new();
     for pattern in view.comp_patterns().iter() {
         let Some(source) = poses.get(&pattern.source).copied() else { continue };
@@ -150,7 +152,7 @@ fn world_poses(view: DocView<'_>, evaluation: &Evaluation, on: &LaidOn<'_>) -> P
             poses.insert(component.id, world);
         }
     }
-    Poses { poses, faults }
+    Poses { placed: poses, faults, authored }
 }
 
 /// The places in their parents a pattern of components gave its copies; every other component where it was put.
@@ -301,6 +303,8 @@ pub(crate) struct LaidOn<'a> {
     pub(crate) datums: &'a BTreeMap<AnyId, DatumPlace>,
     pub(crate) bodies: &'a BTreeMap<BodyKey, BodyDerived>,
     pub(crate) names: &'a NameTable,
+    /// The assembly as last solved: the world placements it composed are caught up, not composed again.
+    pub(crate) solved: &'a AssemblyDerived,
 }
 
 /// The world line of a circular pattern's axis taken off a body: read on the body as built by the one reading of a
@@ -332,6 +336,8 @@ pub(crate) struct Problem {
     pub(crate) asm: AsmProblem,
     pub(crate) faults: Vec<AssemblyFault>,
     joints: BTreeMap<MateKey, Id<JointRec>>,
+    /// The world placements where the person put the components, as the problem read them.
+    authored: WorldPoses,
 }
 
 /// Whether `component` is grounded inside a sub-assembly: fixed in its parent, not in the world, as the released
@@ -349,7 +355,7 @@ fn problem(
     tangents: &BTreeMap<Id<MateRec>, TangentPlaces>,
     on: &LaidOn<'_>,
 ) -> Problem {
-    let Poses { poses, faults: placed_faults } = world_poses(view, evaluation, on);
+    let Poses { placed: poses, faults: placed_faults, authored } = world_poses(view, evaluation, on);
     let copies: Vec<Id<ComponentRec>> = view.comp_patterns().iter().flat_map(|p| p.copies.iter().copied()).collect();
     let bodies = solver_bodies(view, &poses, &copies);
     let mut laid = Laid { mates: Vec::new(), widths: Vec::new(), faults: placed_faults, joints: BTreeMap::new() };
@@ -359,7 +365,7 @@ fn problem(
     hold_grounded_in_sub(view, &poses, &mut laid);
     let relations = relations(view, evaluation, &mut laid.faults);
     let Laid { mates, widths, faults, joints } = laid;
-    Problem { asm: AsmProblem { bodies, mates, widths, relations }, faults, joints }
+    Problem { asm: AsmProblem { bodies, mates, widths, relations }, faults, joints, authored }
 }
 
 /// What the joints and the mates of the assembly lay for the solver, and the faults met on the way.

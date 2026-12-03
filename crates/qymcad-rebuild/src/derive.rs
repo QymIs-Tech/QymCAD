@@ -214,7 +214,7 @@ fn solved(pass: &Pass<'_>, watch: &RebuildWatch<'_>, held: Held) -> Solved {
         on: OnBodies { view, bodies: &pass.bodies, names: &pass.names, solved: pass.memo.assembly() },
         evaluation: &pass.state.evaluation,
     });
-    let laid = LaidOn { datums: &pass.datums, bodies: &pass.bodies, names: &pass.names };
+    let laid = LaidOn { datums: &pass.datums, bodies: &pass.bodies, names: &pass.names, solved: pass.memo.assembly() };
     let assembly = solve_assembly(view, &pass.state.evaluation, anchors, &laid, watch.threads);
     let moved = pass.graph.seats.iter().any(|(id, seat)| {
         let now = view.node(*id).and_then(|node| foreign_seat(view, node, &assembly));

@@ -33,6 +33,11 @@ pub trait DerivedFacts {
     /// Where the last assembly solve put a component, in the frame of its parent.
     fn solved_placement(&self, component: Id<ComponentRec>) -> Option<Placement>;
 
+    /// Where the last assembly solve put a component in the world, as it composed it, for `view` only where it holds
+    /// the components that solve composed over; `None` otherwise, and the chain is walked
+    /// ([`qymcad_doc::WorldPoses::world`]).
+    fn solved_world(&self, view: &DocView<'_>, component: Id<ComponentRec>) -> Option<Placement>;
+
     /// The reading of a joint slot as the last assembly solve left it (radians for a turn, mm for a travel).
     fn slot_reading(&self, slot: RelationSlot) -> Option<f64>;
 
@@ -469,6 +474,10 @@ pub struct NothingDerived;
 
 impl DerivedFacts for NothingDerived {
     fn solved_placement(&self, _component: Id<ComponentRec>) -> Option<Placement> {
+        None
+    }
+
+    fn solved_world(&self, _view: &DocView<'_>, _component: Id<ComponentRec>) -> Option<Placement> {
         None
     }
 

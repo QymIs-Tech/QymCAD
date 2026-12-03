@@ -169,6 +169,7 @@ The facts of the latest derived data, as the checks and the writes of the operat
 - `impl DerivedFacts for Facts`
   - `fn revision(&self) -> Option<&DocState>`
   - `fn solved_placement(&self, component: Id<ComponentRec>) -> Option<Placement>`
+  - `fn solved_world(&self, view: &DocView<'_>, component: Id<ComponentRec>) -> Option<Placement>`
   - `fn slot_reading(&self, slot: RelationSlot) -> Option<f64>`
   - `fn part_body(&self, part: Id<ComponentRec>) -> Option<BodyRef>` - The body the last rebuild built for the part, else the one the document's chain names, so a pick on the part's body comes back with nothing built.
   - `fn part_body_after(&self, part: Id<ComponentRec>, node: Id<Node>) -> Option<BodyRef>` - The body the document's chain names after `node`: what a node put in after it works on, built or not.
@@ -754,10 +755,12 @@ UNDO AND REDO of the session: the step taken back or brought back, and what the 
 
 What the window, the tools and the harness read of the session: the document shown and its derived data, the
 
+- `pub struct RowsKey` - What the rows of the document are read for ([`SessionView::rows_key`]).
 - `pub struct SessionView` - A read of the session.
 - `impl<'s> SessionView<'s>`
   - `pub fn state(&self) -> &'s DocState` - The revision shown: the pending revision of an open gesture, else the head.
   - `pub fn replaced(&self) -> u64` - HOW MANY TIMES THE DOCUMENT WAS REPLACED by another since the session started, opened or made new: a reader keeps it and tells by it that the document it worked in is gone.
+  - `pub fn rows_key(&self) -> RowsKey` - THE KEY THE ROWS OF THE DOCUMENT ARE READ FOR (the tree, the cards of the properties): the revision shown and its derived data, or, while a gesture whose frames change nothing a row reads is open ([`qymcad_ops::RowsDuring::Kept`]), those it began on - a placement dragged in a large assembly read the rows of the card of its component again for every frame.
   - `pub fn head(&self) -> &'s DocState` - The committed head: what a save writes and dirty is measured on.
   - `pub fn doc(&self) -> DocView<'s>` - The document shown.
   - `pub fn derived(&self) -> &'s Derived` - The latest derived data installed: of the head, or of an older revision while the rebuild of the head runs.

@@ -291,3 +291,53 @@ fn a_joint_held_as_it_stands_keeps_brings_back_and_declared_again_moves_nothing(
     expect_stood(&bench, "the hold declared again");
     assert!(faults.is_empty(), "{faults:#?}");
 }
+
+/// A PLACEMENT DRAGGED FRAME BY FRAME ENDS AS THE SAME PLACE RUN ONCE: two parts, the second, free, dragged through one
+/// gesture to 60, 65, ..., 85 along X, each frame its place written on the frame before. After each frame the derived
+/// data is of the revision shown and stands the part where it was dragged; the finish takes one step of undo, and the
+/// document it leaves has the key of the document the last place run once makes from where the gesture began.
+#[test]
+fn a_placement_dragged_frame_by_frame_ends_as_the_same_place_run_once() {
+    use qymcad_session::GestureStep;
+    let mut bench = Bench::new("placement-dragged");
+    let _first = bench.part();
+    let root = bench.session.read().doc().root();
+    let second = made(
+        &mut bench,
+        &OpRequest::Assembly(AssemblyOp::NewPart(NewComponent { parent: root, placement: Placement::IDENTITY })),
+    );
+    bench.settle();
+    let along = |x: f64| Placement::shift(qymcad_math::Vec3 { x, y: 0.0, z: 0.0 });
+    let place = |x: f64| {
+        OpRequest::Assembly(AssemblyOp::Place(qymcad_ops::PlaceComponent { component: second, placement: along(x) }))
+    };
+    let steps = bench.session.read().names().undo.len();
+    let mut faults = Vec::new();
+    for frame in 0..6_u32 {
+        let x = 60.0 + 5.0 * f64::from(frame);
+        let step = if frame == 0 { GestureStep::Begin(place(x)) } else { GestureStep::Update(place(x)) };
+        let _pending = bench.session.gesture(step);
+        let read = bench.session.read();
+        if read.derived().for_doc() != Some(read.state().rev) {
+            faults.push(format!("frame {frame}: the derived data is not of the revision shown"));
+        }
+        let stands = read.derived().assembly().poses.get(&second).map(|p| p.point(qymcad_math::Point3::ORIGIN).x);
+        if stands.is_none_or(|stands| (stands - x).abs() > 1e-9) {
+            faults.push(format!("frame {frame}: dragged to {x}, the part stands at {stands:?}"));
+        }
+    }
+    let _done = bench.session.gesture(GestureStep::Finish);
+    bench.settle();
+    let taken = bench.session.read().names().undo.len() - steps;
+    if taken != 1 {
+        faults.push(format!("the gesture took {taken} steps of undo"));
+    }
+    let dragged = bench.session.read().state().key;
+    let _undone = bench.session.undo();
+    let _placed = bench.run(&place(85.0));
+    bench.settle();
+    if bench.session.read().state().key != dragged {
+        faults.push(String::from("the document the drag left is not the one the place run once makes"));
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}

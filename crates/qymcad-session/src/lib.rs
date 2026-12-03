@@ -78,4 +78,4 @@ pub use outcome::{ContextChange, GestureStep, NavRefused, Navigated, OpOutcome, 
 pub use pool::PoolMove;
 pub use probe::{DEBOUNCE, Trials};
 pub use session::{NewKind, Session, SessionStart, SketchScoped};
-pub use view::SessionView;
+pub use view::{RowsKey, SessionView};

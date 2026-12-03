@@ -13,7 +13,7 @@ use qymcad_threads::ThreadBudget;
 use crate::Derived;
 use crate::anchors::{AnchorCtx, OnBodies, place_anchors};
 use crate::assembly::{LaidOn, solve_assembly};
-use crate::derived::{DerivedParts, Settle};
+use crate::derived::Settle;
 
 /// Which frame of a gesture is solved.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,27 +31,11 @@ pub(crate) fn solved_frame(memo: &Derived, state: &DocState, threads: &ThreadBud
     let view = state.view();
     let on = OnBodies { view, bodies: memo.bodies(), names: memo.names(), solved: memo.assembly() };
     let anchors = place_anchors(&AnchorCtx { on, evaluation: &state.evaluation });
-    let laid = LaidOn { datums: memo.datums(), bodies: memo.bodies(), names: memo.names() };
+    let laid = LaidOn { datums: memo.datums(), bodies: memo.bodies(), names: memo.names(), solved: memo.assembly() };
     let assembly = solve_assembly(view, &state.evaluation, anchors, &laid, threads);
     let settle = match frame {
         FrameOf::Going => Settle::Settled,
         FrameOf::Finished => Settle::Again,
     };
-    Derived::from_parts(DerivedParts {
-        rev: memo.rev().next(),
-        for_doc: Some(state.rev),
-        for_key: Some(state.key),
-        nodes: memo.nodes().clone(),
-        bodies: memo.bodies().clone(),
-        sketches: memo.sketches().clone(),
-        datums: memo.datums().clone(),
-        part_bodies: memo.part_bodies().clone(),
-        assembly,
-        names: memo.names_shared(),
-        sources: memo.sources().clone(),
-        report: memo.report().clone(),
-        settle,
-        witnesses: memo.witnesses_shared(),
-        meshed_at: memo.meshed_at(),
-    })
+    memo.framed(state, assembly, settle)
 }

@@ -184,6 +184,8 @@ impl CachedAssembly {
                 .collect::<BTreeMap<_, _>>(),
             sides: self.sides.into_iter().map(|s| (s.joint, s.side)).collect(),
             faults: Vec::new(),
+            authored: qymcad_doc::WorldPoses::default(),
+            worlds: qymcad_doc::WorldPoses::default(),
         }
     }
 }

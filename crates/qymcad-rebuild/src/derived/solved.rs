@@ -4,7 +4,8 @@
 use std::collections::BTreeMap;
 
 use qymcad_doc::{
-    AnyId, ComponentRec, ConnectorRec, Id, JointRec, JointSlot, MateRec, Placements, Refusal, SideChoice,
+    AnyId, ComponentRec, ConnectorRec, DocView, Id, JointRec, JointSlot, MateRec, Placements, Refusal, SideChoice,
+    WorldPoses,
 };
 use qymcad_kernel_port::SurfaceKind;
 use qymcad_math::{Length, Placement};
@@ -27,6 +28,12 @@ pub struct AssemblyDerived {
     pub sides: BTreeMap<Id<JointRec>, SideChoice>,
     /// What the assembly could not translate or solve, each with its reason.
     pub faults: Vec<AssemblyFault>,
+    /// The world placement of every component where the person put it, as the problem of this solve read it: the
+    /// next solve composes again only what was written since.
+    pub(crate) authored: WorldPoses,
+    /// The world placement of every component where this solve put it ([`Placements::world_of`]): the next solve
+    /// composes again only what it moved or what was written since. Empty for a solve read back from a cache.
+    pub(crate) worlds: WorldPoses,
 }
 
 /// A slot of a joint.
@@ -70,5 +77,9 @@ pub struct AssemblyFault {
 impl Placements for AssemblyDerived {
     fn placement_of(&self, component: &ComponentRec) -> Placement {
         self.poses.get(&component.id).copied().unwrap_or(component.placement)
+    }
+
+    fn world_of(&self, view: &DocView<'_>, component: Id<ComponentRec>) -> Option<Placement> {
+        self.worlds.world(view, component)
     }
 }

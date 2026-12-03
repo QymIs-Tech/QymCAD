@@ -10,7 +10,7 @@
 //! frame of its body, read off what was last built, else the place the document already keeps for it.
 
 use qymcad_doc::{
-    AnyId, BodyRef, Carry, ComponentRec, DocView, ItemRef, NameId, Picked, Placements, Refusal, RefusalCode,
+    AnyId, BodyRef, Carry, ComponentRec, DocView, Id, ItemRef, NameId, Picked, Placements, Refusal, RefusalCode,
     RefusalPlace, TopoRef, component_carry, seen_at, world_by,
 };
 use qymcad_math::Placement;
@@ -26,6 +26,11 @@ struct Seen<'f> {
 impl Placements for Seen<'_> {
     fn placement_of(&self, component: &ComponentRec) -> Placement {
         self.facts.solved_placement(component.id).unwrap_or(component.placement)
+    }
+
+    /// The world placement the last solve composed: it composed by these very placements.
+    fn world_of(&self, view: &DocView<'_>, component: Id<ComponentRec>) -> Option<Placement> {
+        self.facts.solved_world(view, component)
     }
 }
 

@@ -16,8 +16,9 @@ use std::time::Instant;
 
 use qymcad_diag::{JournalEvent, OperationName};
 use qymcad_doc::{
-    AnyId, AutoName, Committed, ComponentKind, ComponentRec, DocState, Document, Grounding, History, Id, IdAlloc,
-    ItemRef, JointRec, Name, NameKind, OpName, Producer, Refusal, SketchEntered, SketchRec, UndoCap, Visibility,
+    AnyId, AutoName, Committed, ComponentKind, ComponentRec, DocState, Document, Grounding, HeldFrame, History, Id,
+    IdAlloc, ItemRef, JointRec, Name, NameKind, OpName, Producer, Refusal, SketchEntered, SketchRec, UndoCap,
+    Visibility,
 };
 use qymcad_home::{Folder, Home, RunId};
 use qymcad_jobs::{JobId, JobRunner, RunMode};
@@ -499,6 +500,7 @@ impl Session {
                     hold: None,
                     solve: request.solve_of(),
                     began: Arc::clone(&self.host.derived),
+                    rows: request.rows_during(),
                 });
                 self.gesture_update(&request)
             }
@@ -576,13 +578,25 @@ impl Session {
             && let OpRequest::Sketch(SketchOp::DragPoints(drag)) = request
             && let Some(open) = host.gesture.as_mut()
         {
-            // A DRAG OF SKETCH POINTS IS HELD BY ITS GESTURE, the one request whose frames follow the frame before: its
+            // A DRAG OF SKETCH POINTS IS HELD BY ITS GESTURE, its frames following the frame before: its
             // frames keep the split of their solves and their values, and no frame is settled whole or keyed
             // (`qymcad_ops::DragHold`); they write what the request run on the frame before and settled whole wrote
             // (`tests/doors/held.rs`). Reported behaviour: a frame of a drag of a sketch of 95 curves took 0.6 ms.
             let hold = open.hold.get_or_insert_with(|| DragHold::begin(drag));
             let frame = FrameCtx { apply: &ctx, settle: &self.settle };
             host.history.gesture_hold(id, &mut |edit| hold.frame(edit, drag, frame))
+        } else if follows
+            && let OpRequest::Assembly(AssemblyOp::Place(_)) = request
+            && let Some(last) = host.history.gesture()
+        {
+            // A PLACEMENT DRAGGED IS HELD AS WELL: it writes where one component stands and no value, so its frame
+            // keeps the values of the frame before, and is not settled whole, keyed over every component or worked
+            // out again; the finish keys what the frames left, once (`Frames::Following`: a placement writes nothing
+            // a settle lays), and the solve of the assembly in this frame moves the parts it carries.
+            let values = Arc::clone(&last.pending.evaluation);
+            host.history.gesture_hold(id, &mut |edit| {
+                run(request, edit, &ctx).map(|applied| HeldFrame { applied, values: Arc::clone(&values) })
+            })
         } else {
             let settle = self.settle.reading(&facts);
             host.history.gesture_update(id, &settle, &mut |edit| run(request, edit, &ctx))
