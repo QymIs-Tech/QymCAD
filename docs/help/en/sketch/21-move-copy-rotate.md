@@ -8,6 +8,16 @@ Three buttons of one kind: select the entities, then say where.
 - **Copy** — the same, but the original stays.
 - **Rotate** — click the centre, then type the angle in the field at the geometry.
 
+**Rotate** has one field, the **Angle** at the centre; it takes a formula. All three put the tool down after they
+apply. If the shape stays where it was, "The shape is held by its constraints" - remove or change them.
+
+## Through the clipboard
+
+- **Copy to the clipboard** (Ctrl+C) and **Cut** (Ctrl+X): pick the curves, then click the base point.
+- **Insert** (Ctrl+V): the geometry follows the pointer by its base point; a click places it - "Pasted (Ctrl+V pastes
+  again)". A cut removes the originals only when the insert lands. With an empty clipboard the program says "There is
+  nothing to paste: copy sketch geometry first".
+
 ## This edits the sketch, it does not build
 
 None of the three creates constraints or leaves a node in the timeline: they move what is already

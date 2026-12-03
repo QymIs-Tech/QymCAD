@@ -1,4 +1,4 @@
-# Corner fillet and chamfer
+# Fillet and corner chamfer
 
 ![A sharp corner and the same one rounded: the radius becomes a dimension, the tangencies become constraints.](img/sketch-corner/)
 
@@ -8,7 +8,7 @@
   the corner, **Enter**.
 - **Fillet by its chord or arc length**: in the list on the bar above choose **Chord** (the straight distance between
   the two ends of the arc) or **Arc length** instead of **Radius**, then click the corner, type the value, **Enter**.
-- **Chamfer**: click the corner of two lines, type the size into the field at the corner, **Enter**. The size is the
+- **Corner chamfer**: click the corner of two lines, type the **Chamfer size** at the corner, **Enter**. The size is the
   length of the cut itself; its dimension stands on the two ends of the cut, and the cut stands back from the corner
   equally along both lines.
 - **Chamfer by two values**: in the list on the bar above choose **Two distances** (**Leg 1** and **Leg 2**) or **Leg
@@ -29,6 +29,8 @@
   lines back; so does **Esc** before **Enter**.
 - **A corner at a point of several shapes**: where the corners of several shapes meet at one point, the same - click the
   point, the preview follows the pointer, click on the side of the corner you want.
+
+A double click on a fillet arc later reopens it; a corner chamfer is not reopened, it is edited by its dimension.
 
 ## How corners are named
 

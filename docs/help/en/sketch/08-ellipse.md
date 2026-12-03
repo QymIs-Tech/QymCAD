@@ -3,7 +3,8 @@
 Key **E**. Three clicks: the first is the centre, the second the end of the major semi-axis (its length and
 direction, so the ellipse can lie at an angle), the third the minor semi-axis: its length is the distance from the
 click to the major axis. Until the third click the ellipse is only a picture; after it the ellipse enters the
-sketch and opens the width and height fields - Enter takes them, Esc leaves it as drawn.
+sketch and opens a box with **Width**, **Height** and **Angle** - Enter takes them, Esc leaves it as drawn. A double
+click on the ellipse later reopens the box.
 
 ![An ellipse with 26 and 14 mm semi-axes.](img/sketch-ellipse.png)
 

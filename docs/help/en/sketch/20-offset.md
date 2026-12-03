@@ -13,10 +13,11 @@ A contour or a chain standing off the selected one at a given distance.
    beside the copy. The pointer can now go to the box - the copy stays where it is.
 4. Type the distance - the preview follows the number. **Enter** or the tick makes the copy.
 
-**Enter** without a click makes the copy at once, on the side of the pointer, with the distance of the bar above.
+**Enter** without a click makes the copy at once, on the side of the pointer, with the distance used last (3 mm the
+first time).
 
-After a copy the tool stays in hand: choose the next curves and go on. **Esc** in the box frees the side - the copy
-follows the pointer again; one more **Esc** puts the tool down.
+After a copy the tool stays in hand: choose the next curves and go on. **Esc** lets the curves and the side go together;
+one more **Esc** puts the tool down. Ellipses and splines are offset too.
 
 A negative distance lays the copy on the side away from the pointer.
 
@@ -46,8 +47,10 @@ For an even wall over a whole body, **Shell** in the part is better: it works on
   Make the distance smaller.
 - The copy did not follow the source — where the offset dropped or merged segments (a narrow ledge inside), the copy
   lies free. Make the distance smaller or split the contour into parts.
-- The status says "Offset takes lines, arcs and circles" — nothing chosen is a curve (points only, or construction
-  lines). Choose a contour, a chain or a circle.
-- The copy went to the wrong side — press **Esc** to free the side, and click nearer the one you want.
+- The status says "Offset takes curves: choose a curve, a chain or a contour" - nothing chosen is a curve (points
+  only). Choose a contour, a chain or a circle.
+- "The offset reaches the radius ..." or "Nothing is left of the offset" - the distance overruns the curve on that
+  side: make it smaller.
+- The copy went to the wrong side - press **Ctrl+Z**, pick the curves again and click nearer the side you want.
 - The click added a curve instead of fixing the side — it landed on a line. Click on an empty place beside the copy;
   take the extra curve off with another click on it.

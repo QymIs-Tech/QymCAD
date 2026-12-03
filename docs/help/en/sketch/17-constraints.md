@@ -2,7 +2,8 @@
 
 ![A rectangle and a circle with constraint glyphs: the green squares are horizontals and verticals added automatically.](img/sketch-constraints.png)
 
-The constraint buttons stand on the left, in the "Constraints" group. A constraint is a rule between elements of the
+The constraint buttons stand on the bar of tools, in the "Constr" group; the bar of the tool also lists all twelve
+constraints to switch between. A constraint is a rule between elements of the
 sketch: a line is horizontal, two circles are equal, an arc touches a spline. A dimension sets a number, a constraint a
 position; together they define the sketch.
 
@@ -15,8 +16,10 @@ Two ways, one result:
 - **Button first.** Press the button with nothing selected - the status line asks for the elements. Click them on the
   canvas; the constraint is added as soon as it has what it needs. Esc cancels.
 
-If the selection is not what the constraint takes (two points for parallel, two curves for a coincidence), the program
-says what it needs and starts picking afresh.
+A click on something the constraint does not take is refused - "What is picked does not take this constraint" - and
+the picks already made stay. A selection made beforehand that does not fit is let go, and the tool waits. The tool is
+put down after the constraint is added; **Keep the constraint tool in hand** in **Windows -> Settings -> Sketch**, group **Tools**,
+keeps it.
 
 ## What there is
 
@@ -44,6 +47,6 @@ is left to define.
 ## If a constraint is not added
 
 - **It argues with others.** The program lights the conflict red: remove the extra constraint or dimension.
-- **It is redundant.** If the same is already set by other constraints, the new one changes nothing - the sketch is
-  defined already.
+- **It is redundant.** If the same is already set by other constraints, the program says "The constraint already
+  holds — nothing is added".
 - **The wrong things are selected.** Read the status line: it names what this constraint takes.

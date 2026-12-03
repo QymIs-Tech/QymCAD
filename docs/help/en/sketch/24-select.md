@@ -25,6 +25,11 @@ A rectangle drawn against another lays its side over the neighbour's: two lines 
 one of them. To take the one you mean, right-click it and open **Curves lying here** - it lists every line of that
 place with its number, the rectangle it is a side of, and its length. A click on a row selects it.
 
+The same right-button menu holds **Delete**, **Construction / normal (X)**, **Select all (Ctrl+A)**, the
+**Constraint** submenu, **Edit mirror** or **Edit pattern** on a reflection or a copy, **Arc length dimension** and **Tangent dimension (edge to
+edge)**, and **Make ordinary geometry** on a projected curve.
+Dragging with the arrow also moves texts, notes, the tangent handles of a spline and the labels of dimensions.
+
 ## If it does not select
 
 - **The neighbour is hit.** Zoom in with the mouse wheel.

@@ -5,13 +5,17 @@
 ## How to place one
 
 - **Dimension** (key **D**): a click on a line gives its length, or pick two points. Where you pull the label with the
-  pointer decides the dimension — along the points, horizontal or vertical.
-- **Angular dimension**: two lines (the angle between them) or three points — A, the vertex, C. The angle is 1 to
-  179°: the opening between the lines.
-- **Radius or diameter**: a click on a circle or an arc.
+  pointer decides the dimension - along the points, horizontal or vertical. What a click takes decides the rest: a
+  circle gives its Ø, an arc its R, an ellipse its major semi-axis; a point and a line, two parallel lines, a line and
+  an axis give their distance. A grey edge of a body clicked is projected into the sketch as linked construction; its own
+  size is laid as a reference, a distance from it to the sketch drives. The bar also offers **Arc length dimension** and **Tangent dimension (edge to edge)**.
+- **Angular dimension**: **by 2 lines** (the angle between them, more than 0 and less than 180°) or **by 3 points** -
+  A, the vertex, C (less than 360°).
+- **Radius / diameter**: a click on a circle or an arc; the R/Ø sign switches between them. A curve already sized gets
+  its value edited, not a second dimension.
 
-A placed dimension opens its field: type a number or a formula — `50`, `w/2` — and press **Enter**. A double-click on
-the label opens the field again.
+A placed dimension opens its box: type a number or a formula - `50`, `w/2` - and press **Enter**; the **ref.** tick
+makes it a reference. A double click on the label opens the box again in the Dimension tool.
 
 ## Where the label stands
 
@@ -31,12 +35,14 @@ freedom, and why they are not added "for looks".
 ## A formula and a name
 
 The field takes an expression: `40/2`, `w*2`, `len+5`. Names come from the document's parameters
-(**ƒx Parameters**). A dimension can get a name of its own in the **driver:** field — it then becomes a parameter
+(**Parameters (names and formulas)** in the panel of the sketch). A dimension can get a name of its own in the
+**Driver** field — it then becomes a parameter
 itself, and other dimensions and parts can refer to it in a formula.
 
 ## What a label says
 
-By default a label is the value alone. The **Sketch** section of the settings has two switches: **Show the name of a dimension** — a
+By default a label is the value alone. The **Dimensions** group of the **Sketch** page of the settings has two
+switches: **Show the name of a dimension** — a
 named dimension reads `w = 110`; **Show the formula of a dimension** — a dimension set by a formula reads
 `2*w+10 = 110`; both together give `w = 2*w+10 = 110`. The Smaller and Larger buttons there change the size of the labels.
 
@@ -48,9 +54,13 @@ past an arrow onto a shelf; a radius or a diameter has its text on a shelf after
 ## Reference dimensions
 
 If a dimension would be redundant (the same is already set by other constraints), the program makes it a
-**reference**: it shows the measured value but holds nothing. If a dimension **conflicts** with the existing ones, the
-conflicting constraints turn red in the list of constraints on the right; the dimension has a ruler button there,
-**Make it a reference** — or remove another constraint of the conflicting set.
+**reference**: it shows the measured value but holds nothing. The panel then counts them: "(i) redundant dimensions: N
+(the values agree - these are references, not an error)". If a dimension **conflicts** with the existing ones -
+"Dimension conflict: the value contradicts the geometry" - the conflicting constraints turn red in the list
+**Constraints and dimensions** of the panel; a conflicting dimension has a ruler button there whose hint begins
+**Make it a reference** - or remove another constraint of the conflicting set. A dimension that defines the geometry
+cannot become a reference, and says so. A value the constraints cannot take at all is rolled back: "The dimension
+does not fit".
 
 ## See also
 

@@ -6,8 +6,11 @@ Key **L**. Draws a segment or a polyline.
 
 ## How
 
-Click the start, click the end — the segment is there, and the next one already follows from its
+Click the start, click the end - the segment is there, and the next one already follows from its
 end. A **double click** or **Esc** ends the polyline; the tool stays in hand for the next one.
+
+The mode on the bar: **Chain** (at first) draws a polyline as above; **Segment** draws one segment at a time, and each
+opens its **Length** in a box at the geometry. A double click on a line later reopens its length.
 
 ## What is added for you
 
@@ -19,8 +22,8 @@ over-define the sketch are added.
 
 Every drawing tool ties the points it puts down to what they land on: on a point or the origin —
 **Coincident**, on a line or the X or Y axis — **Point on a line**, on a circle or an arc — **Point on a
-circle**. The badge at the pointer shows the constraint the click will add. A point on a spline between its
-knots, or on an ellipse, is not held.
+circle**. The badge at the pointer shows the constraint the click will add. A point on a spline or on an ellipse is held
+on it, and a point on the middle of a line at the middle.
 
 If the wrong constraint appears, remove it from the constraint list: the geometry does not change, it
 only becomes freer. If auto constraints get in the way, switch them off.

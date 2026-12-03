@@ -2,13 +2,17 @@
 
 ![The dashed line between the circles is construction: it holds the intent but does not go into the body.](img/sketch-construction.png)
 
-The "Construction" button or the **X** key. It turns the selected lines, arcs and circles into construction geometry:
+The **Construction geometry** button or the **X** key. It turns the selected lines, arcs and circles into construction geometry:
 drawn dashed, and left out of the contour a body is made from.
 
 ## How to use it
 
-Select elements with the arrow and press the button (or X). Pressed again on elements already construction, it turns
-them back into ordinary geometry. With nothing selected the button asks what to turn.
+Select elements with the arrow and press the button (or X). The whole selection turns one way: into construction if
+any of it is ordinary geometry, back into ordinary geometry when all of it is construction already. With nothing
+selected the button (or X) switches the drawing mode instead - the **Constr.** tick of the drawing tools.
+
+**Turn curves into construction** (in the **Edit** menu and the command search) waits for clicks: click the curves,
+then **Enter**.
 
 ## Drawing it as construction
 

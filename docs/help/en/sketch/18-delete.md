@@ -1,13 +1,16 @@
 # Delete the selection
 
-Key **Del**.
+**Delete** or **Backspace** deletes the selection anywhere in the window; the **Delete** button on the bar does the
+same and, with nothing selected, waits for a click.
 
 ![Before and after: the circle goes with its constraints, and the degrees of freedom go up.](img/sketch-delete/)
 
 ## How to delete
 
 Select lines, arcs, points in the sketch — or one constraint in the list of constraints, a text, a note — and press
-**Del**. The deletion is one step of undo: **Ctrl+Z** brings everything back at once.
+**Delete**. Or press the **Delete** button with nothing selected and click what to delete - a text, a note, a
+constraint or a line; the tool is put down after it. The deletion is one step of undo: **Ctrl+Z** brings everything
+back at once. The origin and the axes of the sketch cannot be deleted.
 
 ## What goes with them
 
@@ -22,7 +25,7 @@ building on it further.
 ## If a body already stands on the sketch
 
 An operation that took the deleted contour — an extrusion, a revolve — turns **red** in the timeline after you leave
-the sketch, with the reason "The sketch profile was not found"; the body stays as it was. Restore the contour in the
+the sketch, with the reason on its row; the body stays as it was. Restore the contour in the
 sketch and open the operation again to pick it — or **Ctrl+Z**.
 
 ## A common mistake

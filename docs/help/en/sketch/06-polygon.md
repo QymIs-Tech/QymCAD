@@ -6,7 +6,8 @@ Key **G**. A regular polygon.
 
 ## How to draw it
 
-1. Press **Polygon** and set in the bar above the **Sides** — 3 to 12 — and the way (below).
+1. Press **Polygon** and choose the way in the bar above (below); the **Sides** - 3 to 64, 6 at first, the last used
+   remembered - stand in the box at the geometry.
 2. Click the centre (or the first end of a side), then the second point.
 
 The ways:

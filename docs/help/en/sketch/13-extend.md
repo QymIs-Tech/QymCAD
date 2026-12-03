@@ -20,7 +20,7 @@ short.
   neighbour is too short. Extend the one you are reaching for first, or point at the other end.
 - The joint came apart after editing dimensions — extend stretches once and does not hold the joint. To hold it, add
   the **Point on a line** or **Coincident** constraint.
-- The line did not extend and the status says its end is joined — that end is shared with another line or an arc, or
-  the **Fix** constraint or a dimension holds it. It is not moved, so as not to pull the neighbours along. Draw a new line from
+- "This end is joined to another curve: extending it would tear the joint" - that end is shared with another line or
+  an arc, or the **Fix** constraint or a dimension holds it. It is not moved, so as not to pull the neighbours along. Draw a new line from
   that end. An end that only stands on a line, an axis, a circle or the origin is extended, and that constraint is
-  removed.
+  removed. A spline is the exception: past a joined end it grows a new node, and the joint stays.

@@ -10,7 +10,7 @@ Press **Circle** and choose the way in the bar above:
 
 - **centre + radius** — a click at the centre, a second click sets the radius;
 - **by 2 points** — two clicks set the ends of a diameter;
-- **tangent** — a circle of a given radius touching two curves: type the radius in the field of the bar, click the
+- **tangent** — a circle of a given radius touching two curves: type the **Radius** in the box at the geometry, click the
   first curve, then the second (a line, an arc, a circle, an ellipse, a spline), lead the pointer to where the circle
   should stand — it follows the pointer — and click;
 - **by 3 points** — three clicks on the points the circle passes through.
@@ -29,7 +29,7 @@ is handier: it stands on a face and follows it.
 ## If it did not work
 
 **tangent** draws nothing — there is nothing to touch: draw the two curves the circle should touch first. If no
-circle follows the pointer once two curves are picked, no circle of that radius touches both — change the radius in
-the bar.
+circle follows the pointer once two curves are picked, no circle of that radius touches both - change the radius in
+the box.
 
 **by 3 points** draws nothing when the three points lie on one straight line: no circle passes through them.

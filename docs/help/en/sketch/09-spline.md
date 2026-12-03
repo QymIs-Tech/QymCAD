@@ -6,8 +6,9 @@ Key **N**. A smooth curve through points.
 
 ## How to draw it
 
-Press **Spline** and click the knots in order; a **double-click** places the last one and ends the curve. A click on
-the first knot closes the curve into a loop. A knot clicked on a point, a line, a circle or an axis is tied to it.
+Press **Spline** and click the knots in order; a **double-click** places the last one and ends the curve. **Esc** with two
+knots or more lays the spline as it stands; with fewer it steps back. A click on the first knot closes the curve into a
+loop (three knots at least). A knot clicked on a point, a line, a circle or an axis is tied to it.
 
 Click the curve to select it: its tangent handles appear, and the handle under the pointer lights up. Drag a handle to
 bend the curve at its knot; drag a knot to move it — the curve follows. A spline together with lines or arcs, or

@@ -20,8 +20,8 @@ centreline stays out of the body's profile.
 
 ## What you get
 
-The reflection is a **copy**: it is not tied to the original. Edited the half — mirror it again, or add **Symmetric**
-constraints between pairs of points yourself.
+The reflection is held to the original by **Symmetric** constraints (about a point, by **Midpoint**): edit the half and the reflection follows. A double
+click on the reflection, or **Edit mirror** in its right-button menu, reopens the mirror.
 
 ## If it did not work
 

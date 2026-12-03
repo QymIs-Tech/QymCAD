@@ -1,7 +1,10 @@
-# Array in a sketch
+# Pattern in a sketch
 
-Select the entities, press **Linear** or **Circular array**, set the parameters in the top bar. While
-you set them the copies are shown as a preview; **Enter** applies, **Esc** cancels.
+Select the entities, press **Linear pattern**, **Circular pattern** or **Pattern along a path**, and set the numbers
+in the box by the picks: **Copies** (the source counts), **Pitch**, **Angle** (360 for a circular one), each with a
+**ref.** tick. While you set them the copies are shown as a preview; **Enter** applies, **Esc** cancels, and the tool
+is put down either way. The centre of a circular pattern is a click on a point, on empty sheet, or a point selected
+beforehand.
 
 ![Two, four, six copies — one number changes, not the drawing.](img/sketch-array/)
 
@@ -13,10 +16,13 @@ you set them the copies are shown as a preview; **Enter** applies, **Esc** cance
 
 Each direction has an **Axis** to measure from — **X**, **Y** or **Along a line** — and an **Angle** from it,
 counter-clockwise. With **Along a line** chosen, click a line of the sketch: the row runs from its start to its end,
-and when the line turns later, the row turns with it. **Flip** runs the row the other way. The second direction
-opens square to the X axis (90°); tick **Second direction** for a grid.
+and when the line turns later, the row turns with it. **Flip** runs the row the other way. The box holds the section
+**Direction 1**; for a grid press the title **Direction 2**: it opens square to the X axis (90°).
 
-If the row does not appear: with **Along a line**, the line is not picked yet — click a straight line of the sketch.
+If the row does not appear: with **Along a line**, the line is not picked yet - click a straight line of the sketch.
+"The picked item gives no direction for the pattern row" - pick a straight line. "Select the entities for the pattern
+first" - the button was pressed with nothing selected. "A pattern of ... instances is more than the program lays" -
+lower the counts.
 
 ## An array along a path
 
@@ -34,7 +40,7 @@ click adds to what is copied. If Enter refuses, the curves picked as the path ar
 
 The copies of an array are **one thing, not a set of separate ones**. An edit of the source entity goes
 through all of them: to change the step or the number of copies you redraw nothing. A double click on
-any copy opens the array parameters for editing.
+any copy, or **Edit pattern** in its right-button menu, opens the pattern for editing.
 
 Hence the rule for choosing: a one-off repetition is **Copy**; a repetition that is part of the intent
 (“six fastener circles around a bolt circle”) is an array.

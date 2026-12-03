@@ -17,5 +17,7 @@ corner to corner.
 
 ## About constraints
 
-Trimming removes geometry and with it the constraints that were held on it. So after a trim the
-degrees of freedom go up: the outline became freer and needs defining again.
+The piece that stays keeps its constraints. A new end at a crossing is held on the curve that cut it, the constraints
+of the cut-away end move to the new end, and the two pieces of a line cut in the middle stay on one straight line. A
+curve with no crossing is deleted whole; trimming a side of a rectangle or another figure breaks the figure into
+separate curves. The status line counts what went: "Segments trimmed: N".

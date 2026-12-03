@@ -1,8 +1,9 @@
 # Projection
 
-Click the edges of a body and they appear in the sketch as entities. “Face outline”, chosen in the list above, takes the
-whole outline of a face at once instead of edge by edge: the face clicked, or, with a click beside every face, the face
-the sketch stands on. The body may be this part's own or another part of the assembly.
+The mode on the bar: **Edge** - click the edges of a body one after another; they gather in a set (a second click
+drops an edge), the bar counts them, and **Enter** lays them into the sketch and puts the tool down; **Esc** lets them
+go. **Face outline** takes the whole outline of a face at once, its holes too, with one click: the face clicked, or,
+with a click beside every face, the face the sketch stands on. The body may be this part's own or another part of the assembly.
 
 - **As construction, linked** (ticked at first): the curves come in as construction and follow the body. Untick it for
   plain geometry, laid once where the edge stands and tied to nothing.
@@ -41,7 +42,7 @@ construction to measure it.
 
 ## Making it ordinary or construction
 
-- **Construction**: pick a projected line and press **X**, or right-click it and press **Construction / normal**. It is
+- **Construction**: pick a projected line and press **X**, or right-click it and press **Construction / normal (X)**. It is
   drawn pink, dashed and thin, and still follows the body.
 - **Ordinary geometry**: pick it, right-click and press **Make ordinary geometry**. The curves stay where they are, are
   dragged and dimensioned as any line, and the body no longer moves them.
