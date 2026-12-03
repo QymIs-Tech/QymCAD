@@ -60,6 +60,8 @@ pub enum WorkKind {
     TrianglePlaced,
     /// A vertex written into the pieces the graphics card draws.
     VertexWritten,
+    /// A record walked by the check of the whole document.
+    RecordAudited,
 }
 
 impl WorkKind {
@@ -88,6 +90,7 @@ impl WorkKind {
         WorkKind::MarkLaid,
         WorkKind::TrianglePlaced,
         WorkKind::VertexWritten,
+        WorkKind::RecordAudited,
     ];
 
     fn place(self) -> usize {
@@ -115,12 +118,13 @@ impl WorkKind {
             WorkKind::MarkLaid => 20,
             WorkKind::TrianglePlaced => 21,
             WorkKind::VertexWritten => 22,
+            WorkKind::RecordAudited => 23,
         }
     }
 }
 
 /// How many kinds of work are counted.
-const KINDS: usize = 23;
+const KINDS: usize = 24;
 
 /// The work of every kind done on a thread so far, or between two readings ([`WorkDone::since`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

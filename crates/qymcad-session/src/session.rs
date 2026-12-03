@@ -702,7 +702,16 @@ impl Session {
     pub fn faults(&self) -> Arc<Vec<FaultRow>> {
         // the memory is behind a lock so a read of the session reads it: a frame at rest takes the kept list
         let mut cache = self.faults.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        faults(self.host.history.shown(), &self.host.derived, &self.host.opened, &mut cache)
+        let host = &self.host;
+        // A GESTURE THAT CHANGES NOTHING A FAULT READS (a placement dragged, `RowsDuring::Kept`) is answered with the
+        // faults of where it began, as the rows of the tree are: read for every frame, the check of the document
+        // walked the bytes of the file an import embeds - a quarter of a frame of a drag of the sample frame.
+        if let Some(open) = host.gesture.as_ref().filter(|open| open.rows == qymcad_ops::RowsDuring::Kept)
+            && let Some(gesture) = host.history.gesture()
+        {
+            return faults(&gesture.before, &open.began, &host.opened, &mut cache);
+        }
+        faults(host.history.shown(), &host.derived, &host.opened, &mut cache)
     }
 
     /// A question about bodies, asked without waiting: a body only in the bundle the document was opened from is

@@ -298,6 +298,7 @@ impl Document {
         let view = self.view();
         let mut entries = Vec::new();
         each_record(view, &mut |entry| entries.push(entry));
+        qymcad_math::work::did(qymcad_math::work::WorkKind::RecordAudited, entries.len());
         let census = Census::of(view, &entries);
         let mut faults = Faults::default();
         ids::check(view, &entries, &census, &mut faults);
