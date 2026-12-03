@@ -335,7 +335,7 @@ struct Shaded<'a> {
 fn fill_faces(work: &Work<'_>, shaded: Shaded<'_>, marks: &mut Vec<LaidMark>) {
     let Shaded { item, faces, fill } = shaded;
     if let Some(shown) = work.ask.scene.item(item) {
-        for t in shown.triangles().iter().filter(|t| t.face.is_some_and(|f| faces.contains(&f))) {
+        for t in shown.triangles().filter(|t| t.face.is_some_and(|f| faces.contains(&f))) {
             fill_one(work, t.corners, fill, marks);
         }
     }

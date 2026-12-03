@@ -37,7 +37,7 @@ fn on_x(x: f64) -> Point3 {
 
 /// The corners of every triangle the scene draws, the caps aside.
 fn kept_corners(scene: &Scene) -> Vec<Point3> {
-    scene.items().iter().flat_map(|i| i.triangles().iter().flat_map(|t| t.corners.corners)).collect()
+    scene.items().iter().flat_map(|i| i.triangles().flat_map(|t| t.corners.corners)).collect()
 }
 
 /// The area of the caps of `scene` cut by `plane`, mm^2.
@@ -70,7 +70,7 @@ fn a_section_hides_half_flips_shifts_and_gives_the_model_back() {
     let block = bench.block(BLOCK);
     let mut cache = SceneCache::default();
     let whole = bench.scene(&ViewAsk::default(), &mut cache);
-    let whole_triangles: usize = whole.items().iter().map(|i| i.triangles().len()).sum();
+    let whole_triangles: usize = whole.items().iter().map(|i| i.triangles().count()).sum();
     let rev = bench.session.read().state().rev;
     let rows = [
         Row {
@@ -131,7 +131,7 @@ fn a_section_hides_half_flips_shifts_and_gives_the_model_back() {
         }
     }
     let back = bench.scene(&ViewAsk::default(), &mut cache);
-    let back_triangles: usize = back.items().iter().map(|i| i.triangles().len()).sum();
+    let back_triangles: usize = back.items().iter().map(|i| i.triangles().count()).sum();
     if back_triangles != whole_triangles || back.section().is_some() {
         failures.push(format!("off: {back_triangles} triangles drawn against {whole_triangles} before the section"));
     }

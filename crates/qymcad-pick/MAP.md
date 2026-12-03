@@ -419,7 +419,7 @@ The places of a point in the 3D view: the vertices of bodies, the datum points, 
 - `impl Vertices`
   - `pub(crate) fn of(probe: &Probe<'_>) -> Vertices` - What the tool's wish takes.
   - `fn takes(self, kind: VertexKind) -> bool` - Whether a vertex of `kind` is taken.
-- `pub(crate) fn vertices_of(item: &SceneItem, which: Vertices) -> impl Iterator<Item = &SceneVertex>` - The vertices of `item` the rule `which` offers, as the scene laid them.
+- `pub(crate) fn vertices_of(item: &SceneItem, which: Vertices) -> impl Iterator<Item = SceneVertex> + '_` - The vertices of `item` the rule `which` offers, as the scene laid them.
 - `fn corners(probe: &Probe<'_>, within: f64, out: &mut Vec<Candidate<Hit>>)` - The vertices of the bodies within reach: of the items an edge near the pointer belongs to.
 - `fn datum_points(probe: &Probe<'_>, within: f64, out: &mut Vec<Candidate<Hit>>)` - The datum points within reach.
 - `fn sketch_places(probe: &Probe<'_>, within: f64, out: &mut Vec<Candidate<Hit>>)` - The points, the middles of lines and the quadrants of round curves of the sketches shown, within reach.

@@ -1,6 +1,6 @@
 //! The key of the scene moves exactly with what is drawn: the same inputs give the last scene back, a change of the
-//! model, of what is edited, of the selection, of the section or of the scheme makes it again; a part moved without
-//! turning has its block shifted, a part turned has it made again, and the noise of a solve is no turn.
+//! model, of what is edited, of the selection, of the section or of the scheme makes it again; a part moved or turned
+//! keeps its block and stands by its placement, and a drag sends the card no vertex.
 
 use std::sync::Arc;
 
@@ -107,20 +107,10 @@ fn the_scene_is_made_again_exactly_when_an_input_changes() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// One move of the second part and what the card's blocks must do.
+/// One move of the second part.
 struct Move {
     name: &'static str,
     placement: Placement,
-    want: Made,
-}
-
-/// What the blocks of the moved part must be.
-#[derive(Clone, Copy, Debug)]
-enum Made {
-    /// Shifted, nothing made again.
-    Shifted,
-    /// Made again.
-    Rebuilt,
 }
 
 /// Where the second part stands: turned about Z through the origin, then shifted along X.
@@ -138,8 +128,12 @@ impl Stand {
     }
 }
 
+/// A PART MOVED OR TURNED KEEPS ITS BLOCK AND STANDS BY ITS PLACEMENT: two blocks at the root, the second led 5 mm
+/// along X, turned by the noise of a solve and turned by 10 deg - each time both blocks of the card are taken
+/// ready-made, no vertex is written, and the piece of the second stands where the part stands. Reported behaviour: the
+/// sample frame dragged whole placed every triangle of it again on every frame.
 #[test]
-fn a_moved_part_shifts_its_block_and_a_turned_one_makes_it_again() {
+fn a_part_moved_or_turned_keeps_its_block_and_stands_by_its_placement() {
     let mut bench = Bench::new("keys-moved");
     let root = bench.root();
     let first = bench.component(Kind::Part, root, Placement::IDENTITY);
@@ -152,39 +146,35 @@ fn a_moved_part_shifts_its_block_and_a_turned_one_makes_it_again() {
     let ask = BlockAsk { limits: CARD, shading: FaceShading::Smooth };
     let mut scenes = SceneCache::default();
     let mut cards = BlockCache::default();
-    let _start = gpu_blocks(&bench.scene(&at_root, &mut scenes), ask, &mut cards);
+    let start = gpu_blocks(&bench.scene(&at_root, &mut scenes), ask, &mut cards);
     let stand = |turn_deg: f64| Stand { turn_deg, along_x: 50.0 }.placement();
     let moves = [
-        Move {
-            name: "led 5 mm along X",
-            placement: Stand { turn_deg: 0.0, along_x: 45.0 }.placement(),
-            want: Made::Shifted,
-        },
-        Move { name: "turned by the noise of a solve", placement: stand(2.9e-8), want: Made::Shifted },
-        Move { name: "turned by 10 deg", placement: stand(10.0), want: Made::Rebuilt },
+        Move { name: "led 5 mm along X", placement: Stand { turn_deg: 0.0, along_x: 45.0 }.placement() },
+        Move { name: "turned by the noise of a solve", placement: stand(2.9e-8) },
+        Move { name: "turned by 10 deg", placement: stand(10.0) },
     ];
+    let vertices = |b: &qymcad_scene::GpuBlocks| b.pieces.iter().map(|p| p.vertices.to_vec()).collect::<Vec<_>>();
     let mut failures = Vec::new();
     for step in &moves {
         bench.place(second, step.placement);
-        let stats = gpu_blocks(&bench.scene(&at_root, &mut scenes), ask, &mut cards).stats;
-        let fits = match step.want {
-            Made::Shifted => stats == BlockStats { rebuilt: 0, shifted: 1, reused: 1 },
-            Made::Rebuilt => stats.rebuilt == 1 && stats.reused == 1,
-        };
-        if !fits {
-            failures.push(format!("{}: wanted {:?}, the blocks were {stats:?}", step.name, step.want));
+        let blocks = gpu_blocks(&bench.scene(&at_root, &mut scenes), ask, &mut cards);
+        if blocks.stats != (BlockStats { rebuilt: 0, reused: 2 }) || vertices(&blocks) != vertices(&start) {
+            failures.push(format!("{}: the blocks were {:?}, or their vertices changed", step.name, blocks.stats));
+        }
+        if !blocks.pieces.iter().any(|piece| piece.world == step.placement) {
+            failures.push(format!("{}: no piece stands where the part stands", step.name));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// A STEP OF A DRAG SENDS THE CARD THE MOVED PART ALONE, WHATEVER THE NUMBER OF PARTS: an assembly of 1, 8 and 40
-/// blocks in a row, the last led 5 mm along X and then turned by 10 deg - the card holding the blocks before is sent
-/// exactly the moved part's piece each time, never every piece; a part added lays the pieces anew and every piece is
-/// sent. Reported behaviour: a board of hundreds of parts dragged by one part slowed to a crawl while orbiting stayed
-/// smooth: each step sent the whole board to the card.
+/// A STEP OF A DRAG SENDS THE CARD NO VERTEX, WHATEVER THE NUMBER OF PARTS: an assembly of 1, 8 and 40 blocks in a
+/// row, the last led 5 mm along X and then turned by 10 deg - the card holding the blocks before is sent no piece, and
+/// the moved part's piece alone stands elsewhere, by its placement; a part added lays the pieces anew and every piece
+/// is sent. Reported behaviour: a board of hundreds of parts dragged by one part slowed to a crawl while orbiting
+/// stayed smooth: each step sent the whole board to the card.
 #[test]
-fn a_step_of_a_drag_sends_the_card_the_moved_part_alone_whatever_the_number_of_parts() {
+fn a_step_of_a_drag_sends_the_card_no_vertex_whatever_the_number_of_parts() {
     use qymcad_scene::{HeldPieces, Sending};
     let mut failures = Vec::new();
     for parts in [1_u32, 8, 40] {
@@ -213,16 +203,16 @@ fn a_step_of_a_drag_sends_the_card_the_moved_part_alone_whatever_the_number_of_p
         for placement in placements {
             bench.place(last, placement);
             let blocks = gpu_blocks(&bench.scene(&at_root, &mut scenes), ask, &mut cards);
-            // the pieces whose vertices now stand elsewhere: the moved part's, read off the geometry itself
+            // the pieces that now stand elsewhere: the moved part's, read off their placements
             let moved: Vec<usize> = (0..blocks.pieces.len())
                 .filter(|at| {
-                    let now = blocks.pieces.get(*at).map(|piece| &*piece.vertices);
-                    let was = before.pieces.get(*at).map(|piece| &*piece.vertices);
+                    let now = blocks.pieces.get(*at).map(|piece| piece.world);
+                    let was = before.pieces.get(*at).map(|piece| piece.world);
                     now != was
                 })
                 .collect();
             let sent = held.sending(&blocks);
-            if moved.len() != 1 || sent != Sending::Pieces(moved.clone()) {
+            if moved.len() != 1 || sent != Sending::Pieces(Vec::new()) {
                 failures.push(format!("{parts} parts: the moved pieces {moved:?}, sent {sent:?}"));
             }
             held = HeldPieces::of(&blocks);

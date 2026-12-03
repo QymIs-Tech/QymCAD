@@ -89,7 +89,7 @@ fn references(shown: &SceneSketch, items: &[SceneItem]) -> Vec<SheetReference> {
         // the part whose face the sketch lies on is the only ghost shown under a sketch open
         .filter(|item| item.owner() == shown.owner || item.standing() == qymcad_scene::Standing::Neighbour)
         .flat_map(|item| {
-            item.edges().iter().map(move |edge| SheetReference {
+            item.edges().map(move |edge| SheetReference {
                 item: item.item(),
                 edge: SubRef::edge(item.body(), edge.key().name),
                 points: edge

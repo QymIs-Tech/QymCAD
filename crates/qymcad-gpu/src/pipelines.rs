@@ -20,8 +20,9 @@ pub(crate) const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth3
 const MESH_STRIDE: u64 = qymcad_scene::VERTEX_BYTES;
 /// The bytes of one segment of an edge: both ends, the width in points, the colour.
 pub(crate) const EDGE_STRIDE: u64 = 32;
-/// The bytes of the rows a piece reads.
-pub(crate) const PIECE_BYTES: u64 = 16;
+/// The bytes of what a piece reads: its rows (four numbers) and its placement (the three columns of its turn and its
+/// shift, a vec4 each).
+pub(crate) const PIECE_BYTES: u64 = 80;
 
 /// The pipelines and the layouts of the card.
 #[derive(Debug)]
@@ -156,7 +157,8 @@ impl Pipelines {
             },
         );
         let floor = floor_pipeline(&common, &alone);
-        let edges = edge_pipeline(&common, &alone);
+        // the edges are laid in the frames of their bodies and read where each body stands, as a piece does
+        let edges = edge_pipeline(&common, &bodies);
         let mark_lines = mark_line_pipeline(&common, &alone);
         let mark_fills = mark_fill_pipeline(&common, &alone);
         Pipelines { frame_layout, piece_layout, solid, ghost_depth, ghost_colour, floor, edges, mark_lines, mark_fills }

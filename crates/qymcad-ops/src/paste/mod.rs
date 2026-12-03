@@ -243,7 +243,7 @@ fn pasted_place(
         ClipHow::Copy => {
             let beside = facts.free_place_beside(original, placed);
             if let Some(own) = facts.part_box(original) {
-                placed.push(moved_box(own, beside));
+                placed.push(own.placed(beside));
             }
             was.then(beside)
         }
@@ -251,12 +251,6 @@ fn pasted_place(
     };
     let frame = world(pasted.into)?;
     Ok(Some(stands.then(frame.inverse())))
-}
-
-/// The world box `own` takes once moved by `by`: the box of its eight corners moved.
-fn moved_box(own: Box3, by: Placement) -> Box3 {
-    let Box3::Spanned(span) = own else { return Box3::Empty };
-    Box3::of_points(span.corners().into_iter().map(|corner| by.point(corner)))
 }
 
 /// The create of the node a pasted spec becomes on the face, when its kind stands on a face: a hole on a face, a face

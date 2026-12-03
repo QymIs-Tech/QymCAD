@@ -157,7 +157,7 @@ fn item_hits(probe: &Probe<'_>, judge: &Judge, item: &SceneItem, taken: &mut Vec
     if wants.takes(WantKind::Edge) {
         let mut edges: BTreeMap<NameId, Vec<Vec<Point3>>> = BTreeMap::new();
         let sharp_only = wants.sharp_edges_only();
-        for edge in item.edges().iter().filter(|e| !sharp_only || e.junction().is_sharp()) {
+        for edge in item.edges().filter(|e| !sharp_only || e.junction().is_sharp()) {
             edges.entry(edge.key().name).or_default().push(edge.points().to_vec());
         }
         for (name, pieces) in edges {
@@ -202,7 +202,7 @@ fn body_taken(probe: &Probe<'_>, judge: &Judge, item: &SceneItem) -> bool {
         }
     }
     let points: Vec<Option<ScreenPoint>> =
-        item.triangles().iter().flat_map(|t| t.corners.corners).map(|p| probe.screen_of(p)).collect();
+        item.triangles().flat_map(|t| t.corners.corners).map(|p| probe.screen_of(p)).collect();
     judge.takes(&points, Joined::Triangles)
 }
 

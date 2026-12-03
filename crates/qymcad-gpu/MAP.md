@@ -67,6 +67,7 @@ THE EDGES OF A FRAME ON THE CARD: the scene's edges within the budget ([`edge_bu
 - `struct EdgesOf` - What the instances were made from.
 - `pub(crate) struct EdgeCount` - The edges a frame drew and left out.
 - `pub(crate) struct EdgeBuffer` - The instances of the edges on the card.
+- `pub(crate) struct EdgeRun` - The instances of the edges of one body, one after another: the first, how many, and the body.
 - `pub(crate) struct EdgeAsk` - What the edges of a frame are made from.
 - `struct Ends` - The two ends of a straight piece of an edge.
 - `fn segment(out: &mut Bytes, ends: Ends, pen: Pen)` - One straight piece of an edge, written as an instance.
@@ -75,6 +76,8 @@ THE EDGES OF A FRAME ON THE CARD: the scene's edges within the budget ([`edge_bu
 - `impl EdgeBuffer`
   - `pub(crate) fn write(&mut self, gpu: &GpuDevice, ask: &EdgeAsk<'_>) -> EdgeCount` - The instances of a frame on the card: kept when they were made from the same, made and written otherwise.
   - `pub(crate) fn instances(&self) -> Option<&wgpu::Buffer>` - The instances, when there are any.
+  - `pub(crate) fn runs(&self) -> &[EdgeRun]` - The runs of the instances, one body each.
+  - `pub(crate) fn worlds(&self, scene: &Scene) -> Vec<Placement>` - Where the body of each run stands in `scene`, in the order of the runs: what the card carries each run by.
 
 ## `qymcad_gpu::mirror`
 
@@ -149,7 +152,7 @@ THE PIPELINES OF THE CARD: the shader, the layouts of what it reads, and the sev
 - `pub(crate) const DEPTH_FORMAT: wgpu::TextureFormat` - The format of the depth: the camera's REVERSED depth number, a float, cleared to 0 and compared greater, which keeps the same relative precision at every distance.
 - `const MESH_STRIDE: u64` - The bytes of one vertex of a body: the point, the row, the packed normal ([`qymcad_scene::VERTEX_BYTES`]).
 - `pub(crate) const EDGE_STRIDE: u64` - The bytes of one segment of an edge: both ends, the width in points, the colour.
-- `pub(crate) const PIECE_BYTES: u64` - The bytes of the rows a piece reads.
+- `pub(crate) const PIECE_BYTES: u64` - The bytes of what a piece reads: its rows (four numbers) and its placement (the three columns of its turn and its shift, a vec4 each).
 - `pub(crate) struct Pipelines` - The pipelines and the layouts of the card.
 - `enum DepthWrite` - Whether a pass writes the depth it draws at.
 - `struct BodyPass` - How a pipeline of bodies treats depth and colour.
@@ -238,6 +241,9 @@ WHAT THE CARD HOLDS BETWEEN FRAMES: the buffers of the scene's blocks, the look 
   - `pub(crate) fn frame_group(&self) -> &wgpu::BindGroup` - The bind group of the frame: the uniform block, the look table, the light table.
   - `pub(crate) fn piece_group(&self) -> &wgpu::BindGroup` - The bind group of the pieces, read at [`Tables::piece_offset`].
   - `pub(crate) fn piece_offset(&self, index: usize) -> Option<u32>` - The dynamic offset of piece `index` in the bind group of the pieces.
+- `struct PieceRow` - What one piece of the card reads beside its vertices: its rows of the look table and where it stands.
+- `fn piece_row(out: &mut Bytes, row: PieceRow)` - The [`PIECE_BYTES`] of `row`: its first row and how many, two words of nothing, then where it stands - the columns of its turn and its shift, each a vec4 of the card.
+- `fn pad_to(out: &mut Bytes, stride: u64)` - Words of nothing after the [`PIECE_BYTES`] of a piece, up to the stride of the pieces.
 - `fn look_texture(device: &wgpu::Device, rows: u32) -> LookTexture` - A look table of `rows` rows.
 - `fn look_texel(row: LookRow, out: &mut Bytes)` - A row of the look table as the shader reads it: the colour a byte a channel, and the bits of its look.
 - `fn write_looks(queue: &wgpu::Queue, table: &LookTexture, looks: &[LookRow])` - Writes the look table whole, its last row filled out.

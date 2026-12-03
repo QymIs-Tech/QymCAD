@@ -6,7 +6,7 @@
 use qymcad_curve2::Curve;
 use qymcad_doc::{AnyId, EntityUse, ItemRef};
 use qymcad_math::{Best, Point2, Point3};
-use qymcad_scene::{DatumShape, DrawnPiece, EdgesNear, SceneEdge, SceneSketch};
+use qymcad_scene::{DatumShape, DrawnPiece, EdgesNear, SceneSketch};
 use qymcad_select::SubRef;
 use qymcad_view::ScreenPoint;
 
@@ -42,7 +42,7 @@ fn edges(probe: &Probe<'_>, within: f64, out: &mut Vec<Candidate<Hit>>) {
     let near: EdgesNear = probe.scene.edges_near(probe.edge_probe(Reach::Curve));
     for segment in &near.segments {
         let Some(item) = probe.item(segment.edge.item).filter(|i| probe.takes_item(i)) else { continue };
-        let junction = || item.edges().iter().find(|e| e.key() == segment.edge).map(SceneEdge::junction);
+        let junction = || probe.scene.edge(segment.edge).map(|e| e.junction());
         if as_edge && probe.wants.sharp_edges_only() && junction().is_some_and(|j| !j.is_sharp()) {
             continue;
         }
@@ -52,7 +52,7 @@ fn edges(probe: &Probe<'_>, within: f64, out: &mut Vec<Candidate<Hit>>) {
             continue;
         }
         let sub = SubRef::edge(item.body(), segment.edge.name);
-        let straight = || item.edges().iter().filter(|e| e.key() == segment.edge).all(SceneEdge::is_straight);
+        let straight = || probe.scene.edge(segment.edge).is_none_or(|e| e.is_straight());
         let hit = if as_edge {
             Hit::Edge { item: item.item(), edge: sub, at }
         } else if straight() {

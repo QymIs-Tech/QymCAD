@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use qymcad_doc::{ItemRef, NameId};
 use qymcad_kernel_port::{BodyVertex, EdgeEnds, EdgeLine, Junction};
-use qymcad_math::{Angle, ArcSteps, Point3, tol};
+use qymcad_math::{Angle, ArcSteps, Placement, Point3, tol};
 use qymcad_mesh::{EdgeShape, MeshEdge};
 use qymcad_value::{CellSide, grid_cell};
 
@@ -33,7 +33,8 @@ pub enum EdgeClosure {
     Closed,
 }
 
-/// One edge of an item, laid out in the world; cut by the section into the pieces it leaves, each its own
+/// One edge of an item, laid out in the frame of its body in the block and in the world as [`crate::SceneItem::edges`]
+/// reads it; cut by the section into the pieces it leaves, each its own
 /// [`SceneEdge`] under the same key.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SceneEdge {
@@ -55,6 +56,18 @@ impl SceneEdge {
     #[must_use]
     pub fn points(&self) -> &[Point3] {
         &self.points
+    }
+
+    /// The edge carried by `world`: of a block, in the frame of its body, the edge as it stands in the world.
+    #[must_use]
+    pub fn placed(&self, world: Placement) -> SceneEdge {
+        SceneEdge {
+            key: self.key,
+            points: self.points.iter().map(|p| world.point(*p)).collect(),
+            closure: self.closure,
+            junction: self.junction,
+            shape: self.shape,
+        }
     }
 
     /// Whether it closes.
@@ -200,19 +213,21 @@ pub enum Emphasis {
 }
 
 /// One edge a frame draws.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct DrawnEdge<'s> {
-    /// The edge.
-    pub edge: &'s SceneEdge,
+#[derive(Clone, Debug, PartialEq)]
+pub struct DrawnEdge {
+    /// The edge, in the frame of its body.
+    pub edge: SceneEdge,
+    /// Where its body stands: the edge carried by it stands in the world ([`SceneEdge::placed`]).
+    pub world: Placement,
     /// How it is drawn.
     pub emphasis: Emphasis,
 }
 
 /// The edges a frame draws.
 #[derive(Clone, Debug, PartialEq)]
-pub struct EdgeDraw<'s> {
+pub struct EdgeDraw {
     /// The edges, every picked one first, then the others in the order of the scene.
-    pub edges: Vec<DrawnEdge<'s>>,
+    pub edges: Vec<DrawnEdge>,
     /// The segments drawn.
     pub segments: u32,
     /// The edges left out by the budget.
@@ -224,27 +239,43 @@ pub struct EdgeDraw<'s> {
 /// its plane are drawn besides, as the released sketch drew only the outline of the face it lay on. Reported behaviour:
 /// in a sketch, edges and faces not on its plane were shown.
 #[must_use]
-pub fn edge_budget<'s>(scene: &'s Scene, picked: &[EdgeKey], budget: SegmentBudget) -> EdgeDraw<'s> {
+pub fn edge_budget(scene: &Scene, picked: &[EdgeKey], budget: SegmentBudget) -> EdgeDraw {
     let size = |e: &SceneEdge| qymcad_value::count32(e.segments());
-    let mut edges: Vec<DrawnEdge<'s>> = Vec::new();
+    let mut edges: Vec<DrawnEdge> = Vec::new();
     let mut segments = 0_u32;
-    for edge in scene.edges().filter(|e| picked.contains(&e.key)) {
-        segments = segments.saturating_add(size(edge));
-        edges.push(DrawnEdge { edge, emphasis: Emphasis::Picked });
+    for kept in kept_where(scene, &|key| picked.contains(&key)) {
+        segments = segments.saturating_add(size(kept.edge));
+        edges.push(DrawnEdge { edge: kept.edge.clone(), world: kept.world, emphasis: Emphasis::Picked });
     }
     let mut left_out = 0_u32;
     let mut full = false;
-    let on_sheet = |e: &SceneEdge| {
-        scene.sheet.is_none_or(|plane| e.points().iter().all(|p| plane.depth(*p).abs() <= tol::SKETCH_WELD.mm))
+    let on_sheet = |e: &SceneEdge, world: Placement| {
+        scene
+            .sheet
+            .is_none_or(|plane| e.points().iter().all(|p| plane.depth(world.point(*p)).abs() <= tol::SKETCH_WELD.mm))
     };
-    for edge in scene.edges().filter(|e| !picked.contains(&e.key) && on_sheet(e)) {
-        if full || segments.saturating_add(size(edge)) > budget.segments {
+    for kept in kept_where(scene, &|key| !picked.contains(&key)).filter(|kept| on_sheet(kept.edge, kept.world)) {
+        if full || segments.saturating_add(size(kept.edge)) > budget.segments {
             full = true;
             left_out = left_out.saturating_add(1);
             continue;
         }
-        segments = segments.saturating_add(size(edge));
-        edges.push(DrawnEdge { edge, emphasis: Emphasis::Idle });
+        segments = segments.saturating_add(size(kept.edge));
+        edges.push(DrawnEdge { edge: kept.edge.clone(), world: kept.world, emphasis: Emphasis::Idle });
     }
     EdgeDraw { edges, segments, left_out }
+}
+
+/// An edge of a block, in the frame of its body, and where its body stands.
+struct KeptEdge<'s> {
+    edge: &'s SceneEdge,
+    world: Placement,
+}
+
+/// The edges of `scene` whose key `keep` takes, in the frames of their bodies.
+fn kept_where<'s>(scene: &'s Scene, keep: &'s dyn Fn(EdgeKey) -> bool) -> impl Iterator<Item = KeptEdge<'s>> + 's {
+    scene.items().iter().flat_map(move |item| {
+        let world = item.world();
+        item.block().edges.iter().filter(move |edge| keep(edge.key)).map(move |edge| KeptEdge { edge, world })
+    })
 }

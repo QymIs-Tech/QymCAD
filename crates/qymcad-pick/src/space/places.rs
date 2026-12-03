@@ -55,8 +55,8 @@ impl Vertices {
 }
 
 /// The vertices of `item` the rule `which` offers, as the scene laid them.
-pub(crate) fn vertices_of(item: &SceneItem, which: Vertices) -> impl Iterator<Item = &SceneVertex> {
-    item.vertices().iter().filter(move |v| which.takes(v.kind))
+pub(crate) fn vertices_of(item: &SceneItem, which: Vertices) -> impl Iterator<Item = SceneVertex> + '_ {
+    item.vertices().filter(move |v| which.takes(v.kind))
 }
 
 /// The vertices of the bodies within reach: of the items an edge near the pointer belongs to.

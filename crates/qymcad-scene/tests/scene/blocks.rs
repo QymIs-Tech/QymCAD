@@ -81,7 +81,7 @@ fn pieces_pack_without_crossing_a_seam_and_give_back_the_triangles_of_the_scene(
                         p.indices.as_chunks::<3>().0.iter().map(move |t| [corner(t[0]), corner(t[1]), corner(t[2])])
                     })
                     .collect();
-                let wanted = item.triangles();
+                let wanted = item.own_triangles();
                 let equal = out_triangles.len() == wanted.len()
                     && out_triangles
                         .iter()
@@ -134,7 +134,7 @@ fn a_highlight_changes_the_look_and_not_the_geometry() {
     if before.pieces.is_empty() || before.looks.first().map(|l| l.paint) != Some(Paint::Plain) {
         failures.push("setup: no piece, or a body painted hot with nothing selected".to_owned());
     }
-    if after.geometry != before.geometry || after.stats.rebuilt != 0 || after.stats.shifted != 0 {
+    if after.geometry != before.geometry || after.stats.rebuilt != 0 {
         failures.push(format!("the geometry moved on a highlight: {:?}", after.stats));
     }
     let vertices = |b: &GpuBlocks| b.pieces.iter().map(|p| p.vertices.to_vec()).collect::<Vec<_>>();

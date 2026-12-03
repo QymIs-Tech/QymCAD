@@ -8,6 +8,7 @@
 //! baked into every vertex, the pointer over a part sent an engine of 23 million vertices (739 MB) to the card again,
 //! and the window froze.
 
+use qymcad_math::Placement;
 use qymcad_scene::{Fill, GeometryKey, GpuBlocks, LookRow, Paint, Pass};
 use qymcad_scheme::Palette;
 use qymcad_view::Camera;
@@ -205,6 +206,8 @@ pub(crate) struct TableAsk<'a> {
     pub(crate) palette: &'a Palette,
     /// The frame's uniform block.
     pub(crate) frame: &'a [u8],
+    /// Where the body of each run of edges stands, written after the pieces ([`crate::edges::EdgeRun`]).
+    pub(crate) edge_worlds: &'a [Placement],
 }
 
 impl Tables {
@@ -228,7 +231,10 @@ impl Tables {
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        let stride = u64::from(device.limits().min_uniform_buffer_offset_alignment).max(PIECE_BYTES);
+        // a dynamic offset is a multiple of the device's alignment (32, 64 or 256): the rows and the placement of a
+        // piece take 80 bytes, so the stride is the next multiple of the alignment past them
+        let alignment = u64::from(device.limits().min_uniform_buffer_offset_alignment).max(1);
+        let stride = PIECE_BYTES.next_multiple_of(alignment);
         let pieces = piece_buffer(device, stride);
         let frame_group =
             frame_group(device, pipes, &FrameParts { frame: &frame, looks: &looks.texture, lights: &lights });
@@ -249,7 +255,7 @@ impl Tables {
             self.looks = look_texture(device, rows);
             regroup = true;
         }
-        let pieces = len(ask.blocks.pieces.len()).max(1);
+        let pieces = len(ask.blocks.pieces.len().saturating_add(ask.edge_worlds.len())).max(1);
         if pieces > self.piece_room {
             self.pieces = piece_buffer_of(device, PieceRows { stride: self.stride, pieces });
             self.piece_room = pieces;
@@ -266,13 +272,13 @@ impl Tables {
         write_looks(queue, &self.looks, &ask.blocks.looks);
         let mut rows_of = Bytes::with_capacity(usize::try_from(self.stride * pieces).unwrap_or(0));
         for piece in &ask.blocks.pieces {
-            rows_of.u32(piece.first_row);
-            rows_of.u32(piece.rows);
-            let mut written = 8_u64;
-            while written < self.stride {
-                rows_of.u32(0);
-                written += 4;
-            }
+            piece_row(&mut rows_of, PieceRow { first_row: piece.first_row, rows: piece.rows, world: piece.world });
+            pad_to(&mut rows_of, self.stride);
+        }
+        // the runs of the edges after the pieces: a place each, no row of looks
+        for world in ask.edge_worlds {
+            piece_row(&mut rows_of, PieceRow { first_row: 0, rows: 0, world: *world });
+            pad_to(&mut rows_of, self.stride);
         }
         let rows_of = rows_of.done();
         if !rows_of.is_empty() {
@@ -316,6 +322,45 @@ impl Tables {
     /// The dynamic offset of piece `index` in the bind group of the pieces.
     pub(crate) fn piece_offset(&self, index: usize) -> Option<u32> {
         u32::try_from(len(index).checked_mul(self.stride)?).ok()
+    }
+}
+
+/// What one piece of the card reads beside its vertices: its rows of the look table and where it stands.
+#[derive(Clone, Copy)]
+struct PieceRow {
+    first_row: u32,
+    rows: u32,
+    world: Placement,
+}
+
+/// The [`PIECE_BYTES`] of `row`: its first row and how many, two words of nothing, then where it stands - the columns
+/// of its turn and its shift, each a vec4 of the card.
+fn piece_row(out: &mut Bytes, row: PieceRow) {
+    out.u32(row.first_row);
+    out.u32(row.rows);
+    out.u32(0);
+    out.u32(0);
+    let turn = row.world.rotation;
+    let columns = [
+        turn.apply_unit(qymcad_math::Unit3::X).get(),
+        turn.apply_unit(qymcad_math::Unit3::Y).get(),
+        turn.apply_unit(qymcad_math::Unit3::Z).get(),
+        row.world.shift,
+    ];
+    for column in columns {
+        out.f32(qymcad_math::single(column.x));
+        out.f32(qymcad_math::single(column.y));
+        out.f32(qymcad_math::single(column.z));
+        out.f32(0.0);
+    }
+}
+
+/// Words of nothing after the [`PIECE_BYTES`] of a piece, up to the stride of the pieces.
+fn pad_to(out: &mut Bytes, stride: u64) {
+    let mut written = PIECE_BYTES;
+    while written < stride {
+        out.u32(0);
+        written += 4;
     }
 }
 

@@ -65,7 +65,7 @@ pub use input::{
     Outlines, SceneInput, SectionPlane, ShowRules, SketchBodies, SketchCurves, UsedSketches, clash_looks,
 };
 pub use look::{FaceColours, Fill, Look, LookRow, Paint, Pass};
-pub use scene::{BoundsOf, Scene, SceneDatum, SceneItem, part_scene, scene_bounds, scene_of};
+pub use scene::{BoundsOf, EdgeSource, Scene, SceneDatum, SceneItem, part_scene, scene_bounds, scene_of};
 pub use section::{CapMesh, section_caps};
 pub use sent::{HeldPieces, Sending};
 pub use shown::{HiddenBecause, Shown, SketchTicks, Standing, shown};

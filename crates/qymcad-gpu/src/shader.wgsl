@@ -73,13 +73,23 @@ struct Frame {
 // the one light rule of the view and read here between its four nearest entries.
 @group(0) @binding(2) var lights: texture_2d<f32>;
 
-// Which rows of the look table a piece reads.
+// Which rows of the look table a piece reads, and where it stands: its vertices are in the frame of its body, carried
+// into the world by the columns of its turn and its shift (the caps of a section stand in the world, turned by none).
 struct Piece {
     first_row: u32,
     rows: u32,
     unused_a: u32,
     unused_b: u32,
+    turn_x: vec4<f32>,
+    turn_y: vec4<f32>,
+    turn_z: vec4<f32>,
+    shift: vec4<f32>,
 };
+
+// A direction of the frame of the piece, turned into the world.
+fn turned(v: vec3<f32>) -> vec3<f32> {
+    return piece.turn_x.xyz * v.x + piece.turn_y.xyz * v.y + piece.turn_z.xyz * v.z;
+}
 @group(1) @binding(0) var<uniform> piece: Piece;
 
 // The bits of a look.
@@ -182,9 +192,10 @@ struct MeshOut {
 @vertex
 fn vs_mesh(@location(0) at: vec3<f32>, @location(1) slot: u32, @location(2) packed: u32) -> MeshOut {
     var out: MeshOut;
-    out.position = clip_of(at);
-    out.world = at;
-    out.normal = unpacked(packed);
+    let world = turned(at) + piece.shift.xyz;
+    out.position = clip_of(world);
+    out.world = world;
+    out.normal = turned(unpacked(packed));
     out.row = piece.first_row + min(slot, max(piece.rows, 1u) - 1u);
     return out;
 }
@@ -463,12 +474,15 @@ fn lifted_depth(p: vec3<f32>) -> f32 {
 @vertex
 fn vs_edge(
     @builtin(vertex_index) index: u32,
-    @location(0) a: vec3<f32>,
-    @location(1) b: vec3<f32>,
+    @location(0) a_own: vec3<f32>,
+    @location(1) b_own: vec3<f32>,
     @location(2) points: f32,
     @location(3) colour: u32,
 ) -> EdgeOut {
     var out: EdgeOut;
+    // the ends stand in the frame of the body, carried into the world by where the body stands (`piece`)
+    let a = turned(a_own) + piece.shift.xyz;
+    let b = turned(b_own) + piece.shift.xyz;
     var p = a;
     var q = b;
     if (frame.camera.lens.y > 0.0) {

@@ -382,3 +382,20 @@ fn the_view_turned_with_the_gizmo_of_a_whole_large_assembly_in_hand_works_as_wit
         "the turn with the frame worked past {DRAG_GROWTH} times the turn with one part: {grown:?}"
     );
 }
+
+/// A DRAG OF A WHOLE LARGE ASSEMBLY WORKS AS A DRAG OF ONE PART: the sample frame taken whole by its gizmo (a body
+/// clicked from the root picks its one product) and its arrow along X dragged 40 points in eight steps, against the
+/// same drag of a block in an assembly - no kind of work counted grows past [`DRAG_GROWTH`] times but the poses
+/// composed again, one for each component the drag carries: a body moved is placed by its matrix, its mesh, its
+/// edges and the box of the gizmo laid once in its own frame. Reported behaviour: the whole frame dragged slowly, no
+/// joint inside it. A private sample: passed over where it is not here.
+#[test]
+fn a_drag_of_a_whole_large_assembly_works_as_a_drag_of_one_part() {
+    let Some(grown) = grown_against_one_part(Assembled::FrameWhole, Dragged::Arrow) else {
+        eprintln!("PASSED OVER: Rama.stp is not among the private samples");
+        return;
+    };
+    let grown: Vec<_> =
+        grown.into_iter().filter(|grown| grown.work != qymcad_math::work::WorkKind::PoseComposed).collect();
+    assert!(grown.is_empty(), "the drag of the frame worked past {DRAG_GROWTH} times the drag of one part: {grown:?}");
+}

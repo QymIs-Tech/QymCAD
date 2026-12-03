@@ -1,10 +1,11 @@
-//! The block of one shown item: its triangles in the world as the section leaves them, each with the face it belongs
-//! to, its edges laid out and cut alike, its vertices, and a bounding volume hierarchy of the triangles and the edges,
-//! built together. The one job owned
-//! here is "the geometry of one item as it is drawn and as it is picked", so the two cannot differ.
+//! The block of one shown item, in the frame of its body: its triangles as the section leaves them, each with the face
+//! it belongs to, its edges laid out and cut alike, its vertices, and a bounding volume hierarchy of the triangles and
+//! the edges, built together. The one job owned here is "the geometry of one item as it is drawn and as it is picked", so
+//! the two cannot differ; the item carries it into the world by where it stands ([`crate::SceneItem::world`]).
 //!
-//! A block depends on the shape of the body, where it stands and the section, and on nothing else: the look of the item
-//! is not in it, so a highlight or a step into a subassembly builds no block.
+//! A block depends on the shape of the body and the section read in the frame of the body, and on nothing else: where
+//! the body stands and the look of the item are not in it, so a body moved, a highlight or a step into a subassembly
+//! builds no block.
 
 use std::sync::Arc;
 
@@ -23,13 +24,13 @@ use crate::vertex::{SceneVertex, vertices_of};
 /// What the section did to a triangle of a block.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Clipped {
-    /// It stands whole: its corners are the mesh's vertices, placed.
+    /// It stands whole: its corners are the mesh's vertices.
     Whole,
     /// It is a piece of a triangle the section cut: a corner may lie on the plane, in no vertex of the mesh.
     Cut,
 }
 
-/// One triangle of a block, in the world.
+/// One triangle of a block, in the frame of its body; read through [`crate::SceneItem::triangles`], in the world.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BlockTriangle {
     /// Its corners, counter-clockwise seen from outside the body.
@@ -63,9 +64,9 @@ pub(crate) struct BodyBlock {
     pub(crate) edge_tree: Bvh,
     /// The vertices of the body the section leaves.
     pub(crate) vertices: Vec<SceneVertex>,
-    /// The world box of what the section leaves.
+    /// The box of what the section leaves, in the frame of the body.
     pub(crate) kept: Option<Span3>,
-    /// The world box of the whole body, the section aside.
+    /// The box of the whole body, the section aside, in the frame of the body.
     pub(crate) whole: Option<Span3>,
 }
 

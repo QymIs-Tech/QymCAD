@@ -3,17 +3,19 @@
 //! takes it, made again only where it changed"; uploading it is the graphics crate's.
 //!
 //! Measured on an assembly of 138 bodies and 463 878 vertices (a release build): rebuilding every block took 30-48 ms,
-//! once a frame while a part was dragged. A drag moves one body, so one block is made again: a block whose item, body,
-//! place and section are the same is taken ready-made, and one that only moved without turning is shifted.
+//! once a frame while a part was dragged. The vertices of a piece stand in the frame of its body, carried on the card
+//! by the placement of the piece ([`GpuPiece::world`]): a block whose mesh and section in the frame of the body are
+//! the same is taken ready-made wherever the body now stands, and a drag of a whole assembly sends the card no
+//! vertex.
 
 use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
-use qymcad_doc::{ItemRef, NameId};
+use qymcad_doc::ItemRef;
 use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{Angle, PackedDirection, Placement, Point3, Unit3, Vec3, pack_direction};
-use qymcad_mesh::{Built, Triangle3};
+use qymcad_mesh::Triangle3;
 use qymcad_rebuild::Sheetness;
 use qymcad_settings::FaceShading;
 
@@ -32,8 +34,8 @@ pub struct GpuPoint {
     pub z: f32,
 }
 
-/// One vertex as the card takes it: where it stands in the world, which row of its item's looks it reads, and its
-/// normal for smooth shading.
+/// One vertex as the card takes it: where it stands in the frame of its piece ([`GpuPiece::world`]), which row of its
+/// item's looks it reads, and its normal for smooth shading.
 ///
 /// The row is local to the item (0 its own colour, `k` the colour `k - 1` of its faces); the piece gives the card the
 /// item's first row. Reported behaviour: a block kept under its old row number sent the card to another body's row
@@ -41,12 +43,12 @@ pub struct GpuPoint {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[repr(C)]
 pub struct GpuVertex {
-    /// The position in the world.
+    /// The position in the frame of its piece.
     pub at: GpuPoint,
     /// The row of the item's looks, from its first.
     pub slot: u32,
-    /// The normal at the vertex for smooth shading; none in flat shading, where the fragment takes the face's own
-    /// normal from the derivatives of the position.
+    /// The normal at the vertex for smooth shading, in the frame of its piece; none in flat shading, where the fragment
+    /// takes the face's own normal from the derivatives of the position.
     pub normal: PackedDirection,
 }
 
@@ -118,6 +120,10 @@ pub struct GpuPiece {
     pub rows: u32,
     /// Where it lies among the buffers.
     pub place: ChunkPlace,
+    /// Where its vertices stand in the world: an item's are in the frame of its body, carried by this placement on
+    /// the card; the caps' are in the world. Not part of what the piece was made under, so a body moved sends the
+    /// card no vertex.
+    pub world: Placement,
     /// What its vertices and indices were made under: the same, the same contents, so a piece the card holds under it
     /// is not sent again ([`crate::HeldPieces`]).
     pub made: PieceMade,
@@ -138,9 +144,7 @@ pub struct PieceMade {
 pub struct BlockStats {
     /// Made again.
     pub rebuilt: u32,
-    /// Moved without turning: the vertices shifted.
-    pub shifted: u32,
-    /// Taken ready-made.
+    /// Taken ready-made, moved or not.
     pub reused: u32,
 }
 
@@ -179,9 +183,6 @@ pub struct BlockCache {
 #[derive(Debug)]
 struct Entry {
     block: Arc<BodyBlock>,
-    built: Arc<Built<NameId>>,
-    world: Placement,
-    sectioned: Sectioned,
     slots: Arc<[u8]>,
     shading: FaceShading,
     parts: Vec<Part>,
@@ -192,19 +193,12 @@ struct Entry {
 #[derive(Debug)]
 struct CapsEntry {
     blocks: Vec<Arc<BodyBlock>>,
+    /// Where each item stands: its block stays as the body moves, the caps of the section go with it.
+    worlds: Vec<Placement>,
     passes: Vec<Pass>,
     section: SectionPlane,
     part: Part,
     made: u64,
-}
-
-/// Whether a block was cut by a section.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Sectioned {
-    /// It was: a shift would move the cut with the body.
-    Cut,
-    /// It was not.
-    Uncut,
 }
 
 /// One part of a block.
@@ -219,8 +213,8 @@ fn gpu_point(p: Point3) -> GpuPoint {
     GpuPoint { x: qymcad_math::single(p.x), y: qymcad_math::single(p.y), z: qymcad_math::single(p.z) }
 }
 
-/// THE BLOCKS OF THE SCENE for the card: every item's block taken ready-made, shifted or made again, the caps of the
-/// section, the look table, and each piece placed among buffers within the card's limit.
+/// THE BLOCKS OF THE SCENE for the card: every item's block taken ready-made wherever it stands, or made again, the
+/// caps of the section, the look table, and each piece placed among buffers within the card's limit.
 #[must_use]
 pub fn gpu_blocks(scene: &Scene, ask: BlockAsk, cache: &mut BlockCache) -> GpuBlocks {
     let room = Room::of(ask.limits);
@@ -250,6 +244,7 @@ pub fn gpu_blocks(scene: &Scene, ask: BlockAsk, cache: &mut BlockCache) -> GpuBl
                 first_row,
                 rows,
                 place: ChunkPlace { chunk: 0, first_vertex: 0, first_index: 0 },
+                world: item.world(),
                 made: PieceMade { entry: entry.made, part: qymcad_value::count32(at) },
             });
         }
@@ -271,6 +266,7 @@ pub fn gpu_blocks(scene: &Scene, ask: BlockAsk, cache: &mut BlockCache) -> GpuBl
                 first_row,
                 rows: 1,
                 place: ChunkPlace { chunk: 0, first_vertex: 0, first_index: 0 },
+                world: Placement::IDENTITY,
                 made: PieceMade { entry: caps_made, part: 0 },
             });
         }
@@ -341,51 +337,15 @@ fn pack(pieces: &mut [GpuPiece], room: Room) {
     }
 }
 
-/// The entry of an item seen before: taken as it is, shifted, or made again.
+/// The entry of an item seen before: taken as it is while its block and the look of its faces are the same, wherever
+/// the body now stands, else made again.
 fn reuse(old: Entry, item: &SceneItem, making: &mut Making) -> Entry {
     // the table of the colours of faces taken from the memory of the scene is the same table: told by its address
     let slots = item.colours().shared_slots();
     let same_slots = Arc::ptr_eq(&old.slots, slots) || *old.slots == **slots;
-    let same_look_of_faces = same_slots && old.shading == making.shading;
-    if Arc::ptr_eq(&old.block, item.shared_block()) && same_look_of_faces {
+    if Arc::ptr_eq(&old.block, item.shared_block()) && same_slots && old.shading == making.shading {
         making.stats.reused = making.stats.reused.saturating_add(1);
         return old;
-    }
-    let turned = old.world.rotation.inverse().after(item.world().rotation);
-    let uncut = old.sectioned == Sectioned::Uncut && item.triangles().iter().all(|t| t.clip == Clipped::Whole);
-    // The vertices are `f32` and each step of a drag is added to vertices shifted before: on a metre that is about
-    // 1e-4 mm a step, and it is gone at the next block made anew (a change of shape, section or shading).
-    if Arc::ptr_eq(&old.built, item.built()) && same_look_of_faces && uncut && turned.is_identity() {
-        making.stats.shifted = making.stats.shifted.saturating_add(1);
-        let by = item.world().shift - old.world.shift;
-        let shift =
-            GpuPoint { x: qymcad_math::single(by.x), y: qymcad_math::single(by.y), z: qymcad_math::single(by.z) };
-        let parts: Vec<Part> = old
-            .parts
-            .iter()
-            .map(|part| Part {
-                vertices: part
-                    .vertices
-                    .iter()
-                    .map(|v| GpuVertex {
-                        at: GpuPoint { x: v.at.x + shift.x, y: v.at.y + shift.y, z: v.at.z + shift.z },
-                        ..*v
-                    })
-                    .collect(),
-                indices: Arc::clone(&part.indices),
-            })
-            .collect();
-        did(WorkKind::VertexWritten, parts.iter().map(|part| part.vertices.len()).sum());
-        return Entry {
-            block: Arc::clone(item.shared_block()),
-            built: Arc::clone(item.built()),
-            world: item.world(),
-            sectioned: Sectioned::Uncut,
-            slots: old.slots,
-            shading: old.shading,
-            parts,
-            made: making.next(),
-        };
     }
     fresh(item, making)
 }
@@ -393,13 +353,8 @@ fn reuse(old: Entry, item: &SceneItem, making: &mut Making) -> Entry {
 /// The entry of an item made anew.
 fn fresh(item: &SceneItem, making: &mut Making) -> Entry {
     making.stats.rebuilt = making.stats.rebuilt.saturating_add(1);
-    let sectioned =
-        if item.triangles().iter().any(|t| t.clip == Clipped::Cut) { Sectioned::Cut } else { Sectioned::Uncut };
     Entry {
         block: Arc::clone(item.shared_block()),
-        built: Arc::clone(item.built()),
-        world: item.world(),
-        sectioned,
         slots: Arc::clone(item.colours().shared_slots()),
         shading: making.shading,
         parts: written(parts_of(item, making.shading, making.room)),
@@ -454,11 +409,9 @@ struct Written {
 fn parts_of(item: &SceneItem, shading: FaceShading, room: Room) -> Vec<Part> {
     let normals = corner_normals(item, shading);
     let mesh = item.built().mesh();
-    let back = item.world().inverse();
-    let turn = item.world().rotation;
     let mut parts: Vec<Part> = Vec::new();
     let mut filling = Filling { vertices: Vec::new(), indices: Vec::new(), written: vec![None; mesh.vertices().len()] };
-    for triangle in item.triangles() {
+    for triangle in item.own_triangles() {
         if qymcad_value::count32(filling.vertices.len()).saturating_add(3) > room.vertices
             || qymcad_value::count32(filling.indices.len()).saturating_add(3) > room.indices
         {
@@ -472,7 +425,7 @@ fn parts_of(item: &SceneItem, shading: FaceShading, room: Room) -> Vec<Part> {
             Clipped::Whole => {
                 let Some(source) = mesh.triangles().get(index) else { continue };
                 for (k, corner) in source.corners.iter().enumerate() {
-                    let packed = pack_direction(normal_at(k).map(|n| turn.apply_unit(n)));
+                    let packed = pack_direction(normal_at(k));
                     let vertex = usize::try_from(corner.get()).unwrap_or(usize::MAX);
                     let at = match filling.written.get(vertex).copied().flatten() {
                         Some(w) if w.slot == slot && w.normal == packed => w.at,
@@ -495,13 +448,9 @@ fn parts_of(item: &SceneItem, shading: FaceShading, room: Room) -> Vec<Part> {
             Clipped::Cut => {
                 let local = mesh.placed(triangle.from);
                 for p in triangle.corners.corners {
-                    let n = local.and_then(|t| blended(&t, back.point(p), &normal_at));
+                    let n = local.and_then(|t| blended(&t, p, &normal_at));
                     let at = qymcad_value::count32(filling.vertices.len());
-                    filling.vertices.push(GpuVertex {
-                        at: gpu_point(p),
-                        slot,
-                        normal: pack_direction(n.map(|n| turn.apply_unit(n))),
-                    });
+                    filling.vertices.push(GpuVertex { at: gpu_point(p), slot, normal: pack_direction(n) });
                     filling.indices.push(at);
                 }
             }
@@ -546,9 +495,11 @@ fn close(filling: &mut Filling) -> Part {
 fn caps_part(scene: &Scene, section: SectionPlane, cache: &mut BlockCache) -> MadePart {
     let blocks: Vec<Arc<BodyBlock>> = scene.items().iter().map(|i| Arc::clone(i.shared_block())).collect();
     let passes: Vec<Pass> = scene.items().iter().map(|i| i.look().pass).collect();
+    let worlds: Vec<Placement> = scene.items().iter().map(SceneItem::world).collect();
     if let Some(entry) = &cache.caps
         && entry.section == section
         && entry.passes == passes
+        && entry.worlds == worlds
         && entry.blocks.len() == blocks.len()
         && entry.blocks.iter().zip(&blocks).all(|(a, b)| Arc::ptr_eq(a, b))
     {
@@ -566,7 +517,7 @@ fn caps_part(scene: &Scene, section: SectionPlane, cache: &mut BlockCache) -> Ma
     let indices: Vec<u32> = (0..qymcad_value::count32(vertices.len())).collect();
     let part = Part { vertices: vertices.into(), indices: indices.into() };
     cache.made = cache.made.saturating_add(1);
-    cache.caps = Some(CapsEntry { blocks, passes, section, part: part.clone(), made: cache.made });
+    cache.caps = Some(CapsEntry { blocks, worlds, passes, section, part: part.clone(), made: cache.made });
     MadePart { part, made: cache.made }
 }
 

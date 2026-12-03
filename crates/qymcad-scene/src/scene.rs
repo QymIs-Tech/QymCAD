@@ -12,8 +12,8 @@ use std::sync::Arc;
 
 use qymcad_doc::{AnyId, BasePlane, BodyRef, ComponentRec, Id, ItemRef, NameId, SketchRec, world_by};
 use qymcad_kernel_port::SurfaceKind;
-use qymcad_math::{Frame3, Length, Placement, Span3, tol};
-use qymcad_mesh::Built;
+use qymcad_math::{Box3, Frame3, Length, Placement, Span3, tol};
+use qymcad_mesh::{Built, Triangle3};
 use qymcad_rebuild::{DatumPlace, Sheetness};
 use qymcad_scheme::Role;
 
@@ -71,7 +71,22 @@ pub struct SceneItem {
     built: Arc<Built<NameId>>,
     surfaces: Arc<BTreeMap<NameId, SurfaceKind>>,
     colours: Arc<FaceColours>,
+    /// The block, in the frame of the body: where it stands is [`SceneItem::world`].
     block: Arc<BodyBlock>,
+    /// The world box of what the section leaves of it: the box of the block carried by `world`.
+    kept: Option<Span3>,
+    /// The world box of the whole of it, the section aside.
+    whole: Option<Span3>,
+}
+
+/// The box of `local` carried by `world` ([`Box3::placed`]): as tight as `local` for a body moved along, a little
+/// wider for one turned - the box the pick, the cull and the view framed read; laid exactly, it would place every
+/// vertex of a body on every frame it moves.
+fn placed_span(local: Option<Span3>, world: Placement) -> Option<Span3> {
+    match Box3::Spanned(local?).placed(world) {
+        Box3::Spanned(span) => Some(span),
+        Box3::Empty => None,
+    }
 }
 
 impl SceneItem {
@@ -137,33 +152,40 @@ impl SceneItem {
     }
 
     /// Its vertices in the world, as the section leaves them, each under the name the kernel gives it.
-    #[must_use]
-    pub fn vertices(&self) -> &[SceneVertex] {
-        &self.block.vertices
+    pub fn vertices(&self) -> impl Iterator<Item = SceneVertex> + '_ {
+        self.block.vertices.iter().map(|v| SceneVertex { at: self.world.point(v.at), ..*v })
     }
 
     /// Its triangles in the world, as the section leaves them: what is drawn and what is picked.
+    pub fn triangles(&self) -> impl Iterator<Item = BlockTriangle> + '_ {
+        self.block.triangles.iter().map(|t| BlockTriangle {
+            corners: Triangle3 { corners: t.corners.corners.map(|p| self.world.point(p)) },
+            ..*t
+        })
+    }
+
+    /// Its triangles in the frame of its body, as the section leaves them: what is drawn, carried by
+    /// [`SceneItem::world`].
     #[must_use]
-    pub fn triangles(&self) -> &[BlockTriangle] {
+    pub fn own_triangles(&self) -> &[BlockTriangle] {
         &self.block.triangles
     }
 
     /// Its edges in the world, cut by the section.
-    #[must_use]
-    pub fn edges(&self) -> &[SceneEdge] {
-        &self.block.edges
+    pub fn edges(&self) -> impl Iterator<Item = SceneEdge> + '_ {
+        self.block.edges.iter().map(|edge| edge.placed(self.world))
     }
 
     /// The world box of what the section leaves of it.
     #[must_use]
     pub fn bounds(&self) -> Option<Span3> {
-        self.block.kept
+        self.kept
     }
 
     /// The world box of the whole of it, the section aside.
     #[must_use]
     pub fn full_bounds(&self) -> Option<Span3> {
-        self.block.whole
+        self.whole
     }
 
     /// The block.
@@ -180,6 +202,24 @@ impl SceneItem {
     #[must_use]
     pub fn named_by(&self, item: ItemRef) -> bool {
         covers_body(item, BodyOf { item: self.item, body: self.body, above: &self.above })
+    }
+}
+
+/// What the edges of a scene are laid from ([`Scene::edge_source`]): two are the same when they hold the very blocks in
+/// the same order, the same sheet, and the same places of the bodies under a sheet.
+#[derive(Clone, Debug)]
+pub struct EdgeSource {
+    blocks: Vec<Arc<BodyBlock>>,
+    sheet: Option<Frame3>,
+    worlds: Vec<Placement>,
+}
+
+impl PartialEq for EdgeSource {
+    fn eq(&self, other: &EdgeSource) -> bool {
+        self.blocks.len() == other.blocks.len()
+            && self.blocks.iter().zip(&other.blocks).all(|(mine, theirs)| Arc::ptr_eq(mine, theirs))
+            && self.sheet == other.sheet
+            && self.worlds == other.worlds
     }
 }
 
@@ -268,16 +308,34 @@ impl Scene {
         self.cap
     }
 
-    /// Every edge of every item, in the order of the items.
-    pub fn edges(&self) -> impl Iterator<Item = &SceneEdge> {
-        self.items.iter().flat_map(|i| i.edges().iter())
+    /// WHAT THE EDGES OF THE SCENE ARE LAID FROM ([`crate::edge_budget`]): the blocks shown in their order and the
+    /// sheet of a sketch open, with where the bodies stand while a sketch is open (only the edges lying on its sheet
+    /// are drawn). The same, the edges drawn are the same in the frames of their bodies, wherever the bodies now
+    /// stand.
+    #[must_use]
+    pub fn edge_source(&self) -> EdgeSource {
+        let worlds = match self.sheet {
+            Some(_) => self.items.iter().map(SceneItem::world).collect(),
+            None => Vec::new(),
+        };
+        EdgeSource {
+            blocks: self.items.iter().map(|item| Arc::clone(&item.block)).collect(),
+            sheet: self.sheet,
+            worlds,
+        }
+    }
+
+    /// Every edge of every item in the world, in the order of the items.
+    pub fn edges(&self) -> impl Iterator<Item = SceneEdge> + '_ {
+        self.items.iter().flat_map(SceneItem::edges)
     }
 
     /// The edge `key`, when shown: looked for among the edges of its own item, not of every item, as the lights of a
     /// tool ask it for every edge it holds at every frame.
     #[must_use]
-    pub fn edge(&self, key: EdgeKey) -> Option<&SceneEdge> {
-        self.item(key.item)?.edges().iter().find(|e| e.key() == key)
+    pub fn edge(&self, key: EdgeKey) -> Option<SceneEdge> {
+        let item = self.item(key.item)?;
+        item.block.edges.iter().find(|e| e.key() == key).map(|edge| edge.placed(item.world))
     }
 }
 
@@ -413,6 +471,8 @@ fn scene_item(rules: &Rules<'_>, item: ItemRef, standing: Standing, cache: &mut 
         built: Arc::clone(&drawn.derived.built),
         surfaces: Arc::clone(&drawn.derived.surfaces),
         colours: Arc::new(faces),
+        kept: placed_span(block.kept, drawn.world),
+        whole: placed_span(block.whole, drawn.world),
         block,
     })
 }

@@ -46,6 +46,7 @@ Axis-aligned boxes in the plane and in space. An empty box is a state of its own
   - `pub fn size(self) -> Vec2` - The size along each axis; zero for an empty box.
   - `pub fn meets(self, other: Box2) -> bool` - True when the two boxes share at least one point.
 - `impl Box3`
+  - `pub fn placed(self, by: Placement) -> Box3` - THE BOX THIS ONE TAKES ONCE CARRIED BY `by`: the box of its eight corners carried - as tight as this one for a placement that only moves along, a little wider for one that turns.
   - `pub fn of_points(points: impl IntoIterator<Item = Point3>) -> Box3` - The smallest box holding every point; `Empty` for no points.
   - `pub fn with(self, p: Point3) -> Box3` - The box grown to hold `p`.
   - `pub fn meets(self, other: Box3, within: Length) -> bool` - True when the two boxes share at least one point, `within` of each other; an empty box meets nothing.

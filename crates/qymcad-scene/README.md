@@ -9,8 +9,10 @@ edited, the section, the looks a tool asks, the switches of the view, the items 
 door to the curves of sketches) `scene_of` makes the `Scene`, or hands back the last one when nothing changed. Every
 body shown, the bodies of the copies of component patterns among them, is a `SceneItem` with its world placement from
 the document's one door, its `Look` (colour, the colours a file gave its faces, selected or not, solid or see-through,
-the colour of a clash), the kind of surface of each face, and its block: triangles, edges and vertices in the world,
-cut by the section, with a bounding volume hierarchy built with it. The scene also holds the sketches shown on their
+the colour of a clash), the kind of surface of each face, and its block: triangles, edges and vertices in the frame
+of the body, read in the world through its placement, cut by the section, with a bounding volume hierarchy built with
+it; its world boxes are the boxes of the block carried, as tight for a body moved along, a little wider for one
+turned. The scene also holds the sketches shown on their
 planes in the world (curves, points, closed contours, texts), the free contours, the datums with the shape each is
 drawn as, and the three base planes of the component worked in. `shown` is the one visibility rule, with the reason
 an item is hidden (gone, consumed, suppressed, past the bar, outside the context, hidden around the part worked in context, hidden by hand, cut away and so on),
@@ -34,10 +36,10 @@ from stands) and `BlockCache` are owned by the viewport and passed by `&mut`. A 
 - `Scene::items`, `Scene::item`, `Scene::item_drawn_for`, `Scene::key` - the bodies shown in a stable order, one of them by its item (or the body drawn in its place while the feature that makes it is reopened), and the key the scene was made under
 - `SceneItem`, `SceneItem::item`, `SceneItem::body`, `SceneItem::owner`, `SceneItem::world`, `SceneItem::standing`, `SceneItem::look`, `SceneItem::sheet` - one body shown: what it is, the part it stands in, its world placement, how it stands and looks, solid, sheet or bare mesh
 - `SceneItem::built`, `SceneItem::colours`, `SceneItem::surface`, `FaceColours`, `FaceColours::colours`, `FaceColours::slots`, `FaceColours::slot`, `FaceColours::rows` - its mesh with faces and edges, the colours a file gave its faces, the kind of surface of a face
-- `SceneItem::triangles`, `BlockTriangle`, `Clipped`, `SceneItem::vertices`, `SceneVertex`, `VertexKind`, `SceneItem::edges` - its triangles, vertices and edges in the world as the section leaves them
+- `SceneItem::triangles`, `BlockTriangle`, `Clipped`, `SceneItem::vertices`, `SceneVertex`, `VertexKind`, `SceneItem::edges` - its triangles, vertices and edges in the world as the section leaves them, placed as they are read; `SceneItem::own_triangles` - the triangles in the frame of the body, as the card draws them
 - `SceneItem::bounds`, `SceneItem::full_bounds` - the world box of what the section leaves of it, and of the whole of it
 - `SceneItem::named_by` - whether a looked-at or selected item names this one: itself, its body, its node or a component it stands in
-- `Scene::edges`, `Scene::edge`, `SceneEdge`, `SceneEdge::key`, `SceneEdge::points`, `SceneEdge::closure`, `SceneEdge::junction`, `SceneEdge::is_straight`, `SceneEdge::segments`, `EdgeKey`, `EdgeClosure` - the edges of the bodies shown as polylines in the world, by item and topological name, each a line or not by the kind of its curve
+- `Scene::edges`, `Scene::edge`, `SceneEdge`, `SceneEdge::key`, `SceneEdge::points`, `SceneEdge::closure`, `SceneEdge::junction`, `SceneEdge::is_straight`, `SceneEdge::segments`, `SceneEdge::placed`, `EdgeKey`, `EdgeClosure` - the edges of the bodies shown as polylines in the world, by item and topological name, each a line or not by the kind of its curve
 - `Scene::sketches`, `Scene::sketch`, `SceneSketch`, `SceneSketch::lift`, `SceneSketch::meet` - the sketches shown on their planes in the world, a sketch point lifted into space, where a line meets a sketch's plane
 - `SceneCurve`, `ScenePoint`, `SketchPointRole`, `PointStands`, `SceneContour`, `ContourEdge`, `SceneText` - the curves (with the points each stands on), points (standing alone or on a curve), closed contours and texts of a sketch shown
 - `AxisGuides`, `AxisGuides::of` - the guide points the axes of a sketch's sheet run through, held as the selection of an axis
@@ -49,11 +51,12 @@ from stands) and `BlockCache` are owned by the viewport and passed by `&mut`. A 
 - `Visited` - how much a ray query looked at: nodes walked, triangles or segments tested
 - `scene_bounds`, `BoundsOf` - THE box of what is shown or of the shown part of a selection, for the fit and the framing
 - `Scene::section`, `section_caps`, `CapMesh`, `Scene::cap_look` - the section the scene is cut by, the caps that close the cut from the meshes, and how they look
-- `edge_budget`, `SegmentBudget`, `SegmentBudget::FRAME`, `EdgeDraw`, `DrawnEdge`, `Emphasis` - the edges a frame draws: every picked one first, the rest within the budget of segments
+- `Scene::edge_source`, `EdgeSource` - what the edges of a scene are laid from: the blocks shown, the sheet of a sketch open; the same, the edges in the frames of their bodies are the same wherever the bodies stand
+- `edge_budget`, `SegmentBudget`, `SegmentBudget::FRAME`, `EdgeDraw`, `DrawnEdge` (each edge in the frame of its body with where the body stands), `Emphasis` - the edges a frame draws: every picked one first, the rest within the budget of segments
 - `Look`, `Paint`, `Pass`, `Fill`, `LookRow` - how an item looks, which pass draws it, and a row of the look table the card and the raster read
-- `gpu_blocks`, `BlockCache`, `BlockAsk`, `BufferLimits`, `GpuBlocks` - THE blocks of the scene for the graphics card, as plain data, each item's block reused, shifted or made again
+- `gpu_blocks`, `BlockCache`, `BlockAsk`, `BufferLimits`, `GpuBlocks` - THE blocks of the scene for the graphics card, as plain data, each item's block in the frame of its body, reused wherever the body stands or made again
 - `HeldPieces`, `HeldPieces::of`, `HeldPieces::sending`, `Sending`, `PieceMade` - what the card holds of the pieces and what of a frame's blocks it must be sent: only the pieces made anew while they lie as before
-- `GpuPiece`, `PieceOf`, `ChunkPlace`, `GpuVertex`, `GpuPoint`, `VERTEX_BYTES`, `INDEX_BYTES`, `GeometryKey`, `BlockStats` - the pieces of the card's buffers and where they lie, a vertex as the card takes it, the key the card uploads again on, and what was made again
+- `GpuPiece`, `GpuPiece::world`, `PieceOf`, `ChunkPlace`, `GpuVertex`, `GpuPoint`, `VERTEX_BYTES`, `INDEX_BYTES`, `GeometryKey`, `BlockStats` - the pieces of the card's buffers and where they lie, a vertex as the card takes it, the key the card uploads again on, and what was made again
 - `SceneCache::stats`, `SceneStats`, `Answer`, `SceneKey`, `SceneKey::of`, `ViewDigest` - what the last `scene_of` did, and the key a scene is made under: the revisions of the document and the derived data, the view and the palette
 
 ## Must not

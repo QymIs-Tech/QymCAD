@@ -34,7 +34,8 @@ pub enum VertexKind {
     Smooth,
 }
 
-/// One vertex of a shown item, in the world.
+/// One vertex of a shown item: in the frame of its body in the block, in the world as [`crate::SceneItem::vertices`]
+/// reads it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SceneVertex {
     /// Its name, as the kernel names a vertex.

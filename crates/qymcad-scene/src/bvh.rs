@@ -7,7 +7,7 @@
 //! A ray walks the nearer child first and skips every box that starts past the nearest hit found, so a click on a
 //! scene of 138 bodies and half a million triangles tests tens of boxes and a handful of triangles, not every one.
 
-use qymcad_math::{Box3, Point3, Span3, Vec3, tol};
+use qymcad_math::{Box3, Placement, Point3, Span3, Vec3, tol};
 
 use crate::Visited;
 
@@ -48,6 +48,14 @@ pub(crate) struct Line {
     /// The least `t` taken: minus infinity for a whole line (an orthographic view, whose ray starts in the plane of
     /// the centre and reaches parts in front of it), the near plane for a ray from an eye.
     pub(crate) from: f64,
+}
+
+impl Line {
+    /// The line carried by `by`: a rigid placement keeps the length of its direction, so a point at `t` along it is
+    /// the point at `t` along the line carried.
+    pub(crate) fn moved(self, by: Placement) -> Line {
+        Line { origin: by.point(self.origin), dir: by.rotation.apply(self.dir), from: self.from }
+    }
 }
 
 /// One axis of a box against a line.

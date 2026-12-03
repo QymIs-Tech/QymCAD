@@ -68,6 +68,8 @@ pub(crate) struct Work<'a> {
     pub(crate) ghost: GhostAlpha,
     /// The pixels of the frame.
     pub(crate) pixels: PixelSize,
+    /// Where the body of each run of edges stands.
+    pub(crate) edge_worlds: &'a [qymcad_math::Placement],
     /// How they lie over the camera's viewport.
     pub(crate) pixel_grid: PixelGrid,
     /// The straight pieces of the edges written for this frame.
@@ -195,7 +197,13 @@ impl GpuRenderer {
         self.tables.write(
             &self.gpu,
             &self.pipes,
-            &TableAsk { blocks: work.blocks, camera: work.camera, palette: work.palette, frame: &frame },
+            &TableAsk {
+                blocks: work.blocks,
+                camera: work.camera,
+                palette: work.palette,
+                frame: &frame,
+                edge_worlds: work.edge_worlds,
+            },
         );
         if self.targets.as_ref().is_none_or(|t| t.size != work.pixels) {
             self.targets = Some(Targets::new(&device, work.pixels, self.samples));
@@ -258,9 +266,16 @@ impl GpuRenderer {
         if let Some(instances) = self.edges.instances()
             && work.segments > 0
         {
+            // a run of the edges of one body each, carried by where the body stands: its place after the pieces'
             pass.set_pipeline(&self.pipes.edges);
             pass.set_vertex_buffer(0, instances.slice(..u64::from(work.segments) * EDGE_STRIDE));
-            pass.draw(0..6, 0..work.segments);
+            for (at, run) in self.edges.runs().iter().enumerate() {
+                let Some(offset) = self.tables.piece_offset(work.blocks.pieces.len().saturating_add(at)) else {
+                    continue;
+                };
+                pass.set_bind_group(1, self.tables.piece_group(), &[offset]);
+                pass.draw(0..6, run.first..run.first.saturating_add(run.count));
+            }
         }
         if let Some(fills) = self.marks.fills()
             && work.marks.corners > 0
@@ -406,6 +421,7 @@ impl Renderer for GpuRenderer {
         let blocks = gpu_blocks(input.scene, ask, &mut self.blocks);
         let edges =
             self.edges.write(&self.gpu, &EdgeAsk { scene: input.scene, look: input.edges, palette: input.palette });
+        let edge_worlds = self.edges.worlds(input.scene);
         let laid = lay_overlays(&LayAsk {
             overlays: input.overlays,
             scene: input.scene,
@@ -425,6 +441,7 @@ impl Renderer for GpuRenderer {
             pixel_grid: grid,
             segments: edges.segments,
             marks,
+            edge_worlds: &edge_worlds,
         };
         match self.draw_work(&work) {
             Ok(stats) => DrawResult::Drawn(DrawStats {

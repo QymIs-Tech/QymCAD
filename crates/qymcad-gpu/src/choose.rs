@@ -286,6 +286,7 @@ fn square_covered(adapter: &wgpu::Adapter, offer: &AdapterOffer, samples: Sample
         pixel_grid: PixelGrid::of(&camera, side)?,
         segments: 0,
         marks: MarkCount::default(),
+        edge_worlds: &[],
     };
     renderer.draw_work(&work).ok()?;
     if !renderer.take_faults().is_empty() {
@@ -323,6 +324,7 @@ fn square_blocks() -> GpuBlocks {
         first_row: 0,
         rows: 1,
         place: ChunkPlace { chunk: 0, first_vertex: 0, first_index: 0 },
+        world: qymcad_math::Placement::IDENTITY,
         made: qymcad_scene::PieceMade { entry: 1, part: 0 },
     };
     let grey = Rgb { r: SQUARE_GREY, g: SQUARE_GREY, b: SQUARE_GREY };

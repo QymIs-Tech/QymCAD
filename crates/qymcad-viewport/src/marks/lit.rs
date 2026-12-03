@@ -52,7 +52,7 @@ impl Lit<'_> {
 
     pub(super) fn vertex(&self, item: ItemRef, vertex: SubRef) -> Option<Overlay> {
         let shown = self.scene.item(item)?;
-        let at = shown.vertices().iter().find(|v| v.name == vertex.name())?.at;
+        let at = shown.vertices().find(|v| v.name == vertex.name())?.at;
         Some(dot(at, self.role, LIT_DOT))
     }
 

@@ -186,7 +186,8 @@ fn piece_tris(piece: &GpuPiece, work: &PieceWork<'_>) -> SceneTris {
     for [i0, i1, i2] in triangles {
         let vertex = |i: &u32| usize::try_from(*i).ok().and_then(|i| piece.vertices.get(i));
         let (Some(a), Some(b), Some(c)) = (vertex(i0), vertex(i1), vertex(i2)) else { continue };
-        let at = [point(a.at), point(b.at), point(c.at)];
+        // the vertices of a piece stand in the frame of its body, carried into the world by the piece's placement
+        let at = [point(a.at), point(b.at), point(c.at)].map(|p| piece.world.point(p));
         let Some(face) = (at[1] - at[0]).cross(at[2] - at[0]).unit() else { continue };
         if !caps && work.projector.lens.facing_triangle(Triangle3 { corners: at }) == Facing::Back {
             continue;
@@ -200,7 +201,9 @@ fn piece_tris(piece: &GpuPiece, work: &PieceWork<'_>) -> SceneTris {
         let ink_of = |v: &qymcad_scene::GpuVertex| {
             let normal = match work.shading {
                 FaceShading::Flat => face,
-                FaceShading::Smooth => turned_to(unpack_direction(v.normal), face),
+                FaceShading::Smooth => {
+                    turned_to(unpack_direction(v.normal).map(|n| piece.world.rotation.apply_unit(n)), face)
+                }
             };
             let look = row(v.slot).unwrap_or(look);
             shade(look, lights.on(normal), &work.frame)
@@ -292,7 +295,9 @@ pub(crate) fn edge_lines(input: &FrameInput<'_>, projector: Projector<'_>, stats
         let width = pen.points * projector.grid.mean();
         for pair in drawn.edge.points().windows(2) {
             let (Some(from), Some(to)) = (pair.first(), pair.get(1)) else { continue };
-            let Some(kept) = projector.clip_segment(DrawnPiece { from: *from, to: *to }) else { continue };
+            // the edge stands in the frame of its body: its ends carried into the world by where the body stands
+            let piece = DrawnPiece { from: drawn.world.point(*from), to: drawn.world.point(*to) };
+            let Some(kept) = projector.clip_segment(piece) else { continue };
             out.push(LineMark {
                 from: projector.line_point(kept.from),
                 to: projector.line_point(kept.to),

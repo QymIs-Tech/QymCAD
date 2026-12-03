@@ -35,10 +35,10 @@ enum Picks {
 }
 
 /// The keys `picks` names among `edges`.
-fn picked(edges: &[&SceneEdge], picks: Picks) -> Vec<EdgeKey> {
-    let first = edges.first().map(|e| e.key());
-    let last = edges.last().map(|e| e.key());
-    let longest = edges.iter().max_by_key(|e| e.segments()).map(|e| e.key());
+fn picked(edges: &[SceneEdge], picks: Picks) -> Vec<EdgeKey> {
+    let first = edges.first().map(SceneEdge::key);
+    let last = edges.last().map(SceneEdge::key);
+    let longest = edges.iter().max_by_key(|e| e.segments()).map(SceneEdge::key);
     match picks {
         Picks::None => Vec::new(),
         Picks::First => first.into_iter().collect(),
@@ -55,8 +55,8 @@ fn the_edges_drawn_stay_within_the_budget_and_every_picked_one_is_drawn() {
     let mut bench = Bench::new("edge-budget");
     block_and_shaft(&mut bench);
     let scene = bench.scene(&ViewAsk::default(), &mut SceneCache::default());
-    let edges: Vec<&SceneEdge> = scene.edges().collect();
-    let total: usize = edges.iter().map(|e| e.segments()).sum();
+    let edges: Vec<SceneEdge> = scene.edges().collect();
+    let total: usize = edges.iter().map(SceneEdge::segments).sum();
     let mut failures = Vec::new();
     // the 12 of the block, the shaft's rim on the top of the block and its top; its foot merged into the bottom and
     // its seam is no edge
@@ -85,7 +85,7 @@ fn the_edges_drawn_stay_within_the_budget_and_every_picked_one_is_drawn() {
             if !idle.is_empty() && draw.segments > budget {
                 failures.push(format!("{at}: {} segments drawn over the budget", draw.segments));
             }
-            let rest: Vec<EdgeKey> = edges.iter().map(|e| e.key()).filter(|k| !keys.contains(k)).collect();
+            let rest: Vec<EdgeKey> = edges.iter().map(SceneEdge::key).filter(|k| !keys.contains(k)).collect();
             if rest.get(..idle.len()) != Some(idle.as_slice()) {
                 failures.push(format!("{at}: the edges not picked are not drawn in the order of the scene"));
             }

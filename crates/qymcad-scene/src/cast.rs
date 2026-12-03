@@ -198,16 +198,23 @@ impl Scene {
         self.tree.walk_near(&near, &mut out.visited, &mut |slot| items.push(slot));
         for slot in items {
             let Some(item) = usize::try_from(slot).ok().and_then(|i| self.items.get(i)) else { continue };
+            // the block stands in the frame of its body: the line is carried into it, the reach of a cone round a line
+            // is kept by a rigid placement, and what is found is carried back into the world
             let block = item.block();
+            let world = item.world();
+            let local = line.moved(world.inverse());
+            let near_here = |span: &Span3| box_near(span, &local, probe.reach);
             let mut found: Vec<u32> = Vec::new();
-            block.edge_tree.walk_near(&near, &mut out.visited, &mut |segment| found.push(segment));
+            block.edge_tree.walk_near(&near_here, &mut out.visited, &mut |segment| found.push(segment));
             for segment in found {
                 let Some(s) = usize::try_from(segment).ok().and_then(|i| block.segments.get(i)) else { continue };
                 out.visited.tests = out.visited.tests.saturating_add(1);
                 let Some(edge) = usize::try_from(s.edge).ok().and_then(|i| block.edges.get(i)) else { continue };
                 let span = crate::bvh::span_of([s.from, s.to]);
-                if span.is_some_and(|b| near(&b)) {
-                    out.segments.push(EdgeNear { edge: edge.key(), from: s.from, to: s.to, pass: item.look().pass });
+                if span.is_some_and(|b| near_here(&b)) {
+                    let from = world.point(s.from);
+                    let to = world.point(s.to);
+                    out.segments.push(EdgeNear { edge: edge.key(), from, to, pass: item.look().pass });
                 }
             }
         }
@@ -223,16 +230,21 @@ fn cast_item(
     visited: &mut Visited,
     keep: &dyn Fn(&SurfaceHit) -> bool,
 ) -> Option<SurfaceHit> {
+    // the block stands in the frame of its body: the line is carried into it, and `t` along it is `t` along the line
+    // of the world, a rigid placement keeping lengths; the triangle met is carried back into the world
     let block = item.block();
+    let world = item.world();
+    let local = line.moved(world.inverse());
     let mut best: Option<SurfaceHit> = None;
-    block.tree.walk_ray(line, visited, &mut |slot, inner, visited| {
+    block.tree.walk_ray(&local, visited, &mut |slot, inner, visited| {
         visited.tests = visited.tests.saturating_add(1);
         let triangle = block.triangles.get(usize::try_from(slot).ok()?)?;
-        let t = meet_triangle(line, &triangle.corners)?;
+        let t = meet_triangle(&local, &triangle.corners)?;
         if t > inner.min(limit) {
             return None;
         }
-        let [a, b, c] = triangle.corners.corners;
+        let corners = Triangle3 { corners: triangle.corners.corners.map(|p| world.point(p)) };
+        let [a, b, c] = corners.corners;
         let found = SurfaceHit {
             item: item.item(),
             body: item.body(),
@@ -240,7 +252,7 @@ fn cast_item(
             triangle: triangle.from,
             t,
             at: line.origin + line.dir * t,
-            corners: triangle.corners,
+            corners,
             normal: (b - a).cross(c - a).unit(),
             pass: item.look().pass,
         };

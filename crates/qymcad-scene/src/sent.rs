@@ -1,6 +1,6 @@
 //! WHAT THE CARD HOLDS OF THE GEOMETRY, piece by piece, and what of a new frame's blocks it must be sent: the one job
-//! owned here. A drag moves one part of a board of hundreds; its block is shifted under a new number and every other
-//! piece stays where it lay, so only the moved piece goes to the card, not the whole board.
+//! owned here. A drag moves one part of a board of hundreds, or the whole board: a block stays in the frame of its
+//! body and the card carries it by the placement of its piece, so a drag sends the card no piece at all.
 
 use crate::{ChunkPlace, GpuBlocks, PieceMade, PieceOf};
 

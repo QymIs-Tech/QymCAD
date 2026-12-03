@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Length, Point2, Point3, Vec2, Vec3};
+use crate::{Length, Placement, Point2, Point3, Vec2, Vec3};
 
 /// An axis-aligned box in the plane, or nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -128,6 +128,14 @@ impl Box2 {
 }
 
 impl Box3 {
+    /// THE BOX THIS ONE TAKES ONCE CARRIED BY `by`: the box of its eight corners carried - as tight as this one for a
+    /// placement that only moves along, a little wider for one that turns.
+    #[must_use]
+    pub fn placed(self, by: Placement) -> Box3 {
+        let Box3::Spanned(span) = self else { return Box3::Empty };
+        Box3::of_points(span.corners().into_iter().map(|corner| by.point(corner)))
+    }
+
     /// The smallest box holding every point; `Empty` for no points. Non-finite points are skipped.
     #[must_use]
     pub fn of_points(points: impl IntoIterator<Item = Point3>) -> Box3 {

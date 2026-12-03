@@ -1,11 +1,14 @@
 //! THE EDGES OF A FRAME ON THE CARD: the scene's edges within the budget ([`edge_budget`]), every picked one first and
-//! thicker (the widths of [`VIEW_NUMBERS`]), as one instance per straight piece. The one job owned here: the
-//! instances, made again only when the scene, the picked edges, the budget or the palette change - the camera moves
-//! none of them, the shader projects.
+//! thicker (the widths of [`VIEW_NUMBERS`]), as one instance per straight piece, in the frame of its body. The one job
+//! owned here: the instances, made again only when the blocks shown, the picked edges, the budget or the palette
+//! change, and laid in runs of one body each, carried by where the body stands on the card - the camera moves none of
+//! them, a body dragged moves only the placement of its run, the shader projects.
 
-use qymcad_math::Point3;
+use std::collections::BTreeMap;
+
+use qymcad_math::{Placement, Point3};
 use qymcad_raster::{EdgeLook, VIEW_NUMBERS};
-use qymcad_scene::{EdgeKey, Emphasis, Scene, SceneKey, SegmentBudget, edge_budget};
+use qymcad_scene::{EdgeKey, EdgeSource, Emphasis, Scene, SegmentBudget, edge_budget};
 use qymcad_scheme::{Palette, Role};
 
 use crate::GpuDevice;
@@ -16,7 +19,7 @@ use crate::pipelines::EDGE_STRIDE;
 /// What the instances were made from.
 #[derive(Clone, Debug, PartialEq)]
 struct EdgesOf {
-    scene: SceneKey,
+    source: EdgeSource,
     picked: Vec<EdgeKey>,
     budget: SegmentBudget,
     palette: u64,
@@ -40,6 +43,18 @@ pub(crate) struct EdgeBuffer {
     room: u64,
     made: Option<EdgesOf>,
     count: EdgeCount,
+    runs: Vec<EdgeRun>,
+}
+
+/// The instances of the edges of one body, one after another: the first, how many, and the body.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct EdgeRun {
+    /// The first instance.
+    pub(crate) first: u32,
+    /// How many.
+    pub(crate) count: u32,
+    /// The first edge of the run: the item whose body they are drawn on is its item.
+    first_edge: EdgeKey,
 }
 
 /// What the edges of a frame are made from.
@@ -89,17 +104,28 @@ impl EdgeBuffer {
         let EdgeLook::On { picked, budget } = ask.look else {
             self.made = None;
             self.count = EdgeCount::default();
+            self.runs.clear();
             return self.count;
         };
-        let of =
-            EdgesOf { scene: ask.scene.key(), picked: picked.to_vec(), budget, palette: ask.palette.fingerprint() };
+        let of = EdgesOf {
+            source: ask.scene.edge_source(),
+            picked: picked.to_vec(),
+            budget,
+            palette: ask.palette.fingerprint(),
+        };
         if self.made.as_ref() == Some(&of) {
             return self.count;
         }
         let draw = edge_budget(ask.scene, picked, budget);
         let mut out = Bytes::default();
         let mut segments = 0_u32;
+        self.runs.clear();
         for drawn in &draw.edges {
+            let key = drawn.edge.key();
+            match self.runs.last_mut() {
+                Some(run) if run.first_edge.item == key.item => {}
+                Some(_) | None => self.runs.push(EdgeRun { first: segments, count: 0, first_edge: key }),
+            }
             let pen = match drawn.emphasis {
                 Emphasis::Picked => {
                     pen(ask.palette, Role::Selected, qymcad_math::single(VIEW_NUMBERS.lines.picked_edge_points))
@@ -110,6 +136,9 @@ impl EdgeBuffer {
                 let (Some(from), Some(to)) = (pair.first(), pair.get(1)) else { continue };
                 segment(&mut out, Ends { from: *from, to: *to }, pen);
                 segments = segments.saturating_add(1);
+                if let Some(run) = self.runs.last_mut() {
+                    run.count = run.count.saturating_add(1);
+                }
             }
         }
         let bytes = out.done();
@@ -137,5 +166,16 @@ impl EdgeBuffer {
     /// The instances, when there are any.
     pub(crate) fn instances(&self) -> Option<&wgpu::Buffer> {
         self.buffer.as_ref().filter(|_| self.count.segments > 0)
+    }
+
+    /// The runs of the instances, one body each.
+    pub(crate) fn runs(&self) -> &[EdgeRun] {
+        &self.runs
+    }
+
+    /// Where the body of each run stands in `scene`, in the order of the runs: what the card carries each run by.
+    pub(crate) fn worlds(&self, scene: &Scene) -> Vec<Placement> {
+        let stands: BTreeMap<_, Placement> = scene.items().iter().map(|item| (item.item(), item.world())).collect();
+        self.runs.iter().map(|run| stands.get(&run.first_edge.item).copied().unwrap_or(Placement::IDENTITY)).collect()
     }
 }

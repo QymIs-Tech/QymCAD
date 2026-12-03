@@ -122,8 +122,7 @@ pub fn section_caps(scene: &Scene, plane: &SectionPlane) -> Vec<CapMesh> {
         }
         let world = item.world();
         let back = world.inverse();
-        let local =
-            Plane { origin: back.point(plane.plane.origin), normal: back.rotation.apply_unit(plane.plane.normal) };
+        let local = plane.plane.moved(back);
         let cut = item.built().mesh().section(local);
         if cut.triangles.is_empty() {
             continue;
