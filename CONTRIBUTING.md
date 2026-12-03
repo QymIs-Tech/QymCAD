@@ -167,6 +167,8 @@ A pull request made with an agent is checked by the same gate and the same check
 author answers for it the same way.
 
 Building from source and packaging are described in [`packaging/README.md`](packaging/README.md). The kernel is
-OCCT 7.9.3 built from source with the `cmake` line given there ("The kernel"): the version the program is tested
-against, with `BUILD_RELEASE_DISABLE_EXCEPTIONS=OFF` so that OCCT's checks stay in, and with signals converted so that a
-fault inside OCCT becomes a refusal. Another version builds with a warning.
+our fork of OCCT 8.0.1 ([QymIs-Tech/OCCT](https://github.com/QymIs-Tech/OCCT), the tag named in "The kernel" there)
+built from source with the `cmake` line given there: the kernel the program is tested against, our patches included,
+with `BUILD_RELEASE_DISABLE_EXCEPTIONS=OFF` so that OCCT's checks stay in, and with signals converted so that a fault
+inside OCCT becomes a refusal. Another version builds with a warning; a plain OCCT 8.0.1 builds without one, but lacks
+our patches.

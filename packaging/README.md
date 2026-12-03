@@ -60,9 +60,9 @@ Requirements on the host: `docker`. Rust and OCCT need not be installed - they a
 
 The `.exe` with every DLL it needs beside it; unpack and run (Win10/11 x64).
 
-- **Push a tag**: `git tag v0.1.0 && git push origin v0.1.0` -> CI builds it and attaches `qymcad-win64.zip`
-  to the Release.
-- **By hand**: GitHub -> Actions -> `release` -> Run workflow -> download the `qymcad-win64` artifact.
+- **Push a tag**: `git tag v0.2.0 && git push origin v0.2.0` -> CI builds it and attaches `qymcad-<tag>-win64.zip`
+  and `qymcad-<tag>-x64.msi` to the Release.
+- **By hand**: GitHub -> Actions -> `release` -> Run workflow -> download the `.zip` and `.msi` artifacts.
 
 The build runs under MSVC - the mainstream Rust target on Windows, and the compiler the kernel is built
 with. The C++ ABI does not mix, so the bridge and OCCT must come from the same toolchain.
