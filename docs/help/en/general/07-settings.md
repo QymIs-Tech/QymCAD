@@ -14,7 +14,7 @@ The settings window is split into sections; above them is a search that finds a 
   and its size — with the Smaller and Larger buttons; the buttons of the bar of the sketch.
 - **Part** — the default extrusion height and offset; the buttons of the bar of the part.
 - **Assembly** — showing sketch outlines, joint glyphs and the interference check; the buttons of the bar of the assembly.
-- **Layout** — the diagram of the window: where the panels stand and which are hidden; the size, lines and opacity of the bar of tools.
+- **Layout** — the diagram of the window: where the panels stand and which are hidden; the size, lines and opacity of the bar of tools; where the bar of the tool in hand stands - on top, or in its box over its values.
 
 **Body mesh density** — Draft, Normal or Fine: how finely bodies are drawn. Press **Fine** if round faces and
 the edges of cylinders look angular; the bodies are drawn again at once, and a large project then takes longer to

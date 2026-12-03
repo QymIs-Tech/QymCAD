@@ -66,24 +66,32 @@ pub fn draw_bar(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>) -> Vec<Too
         ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
             events.extend(bar_ends(ui, view, look));
             let _rest = ui.with_layout(Layout::left_to_right(Align::Min).with_main_wrap(true), |ui| {
-                head(ui, view, look);
-                let options = OptionLook {
-                    words: look.words,
-                    palette: look.palette,
-                    tips: look.tips,
-                    caption: GroupCaption::Said,
-                    among: Among::Bar,
-                };
-                events.extend(bar_options(ui, view, &options));
-                events.extend(bar_slots(ui, view, look));
-                // what the tool reads of the document or found, of no option, after the slots
-                for said in &view.derived.bar_says {
-                    ui.separator();
-                    weak_words(ui, look.words.say(said));
-                }
+                events.extend(bar_body(ui, view, look));
             });
         });
     });
+    events
+}
+
+/// THE BODY OF THE BAR OF THE TOOL IN HAND - its head, its options, its slots and what the tool reads - laid into the
+/// row `ui` wraps in, without the ends: the bar on top of the view lays its ends beside it, the box of the tool its
+/// own under its values when the settings put the bar in the box.
+pub(super) fn bar_body(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>) -> Vec<ToolEvent> {
+    head(ui, view, look);
+    let options = OptionLook {
+        words: look.words,
+        palette: look.palette,
+        tips: look.tips,
+        caption: GroupCaption::Said,
+        among: Among::Bar,
+    };
+    let mut events = bar_options(ui, view, &options);
+    events.extend(bar_slots(ui, view, look));
+    // what the tool reads of the document or found, of no option, after the slots
+    for said in &view.derived.bar_says {
+        ui.separator();
+        weak_words(ui, look.words.say(said));
+    }
     events
 }
 
@@ -252,7 +260,7 @@ pub fn draw_rest_bar(ui: &mut Ui, rest: &RestBar, chips: &[RestChip], look: &Bar
 /// The count of a tool's bar, where the bar tells one: what the tool in hand holds in its slots - a tool takes the
 /// selection into them and the selection is then empty, a slot the bar does not show left out - else, for a tool with
 /// no slot shown, what is selected. Reported behaviour: the bar of every tool said "selected: 0" whatever was picked.
-fn tool_tally(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>) {
+pub(super) fn tool_tally(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>) {
     if let Tally::Selected(selected) = look.tally {
         // a slot the bar does not show (the edges of the projection once its source is the outline of the face) keeps
         // its picks for its way back, and they are not what the tool holds now; with no slot shown (a dimension

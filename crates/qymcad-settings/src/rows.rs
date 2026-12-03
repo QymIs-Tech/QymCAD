@@ -12,7 +12,7 @@ use qymcad_value::{NumberKind, Quantity, Range, ValueSpec, ZeroRule};
 use crate::choice::{ChoiceItem, items_of};
 use crate::field::{FieldId, SectionId};
 use crate::general::{HelpOpens, MeshDensity};
-use crate::layout::{BarAlign, BarLines, WorkbenchCode};
+use crate::layout::{BarAlign, BarLines, ToolBarPlace, WorkbenchCode};
 use crate::look::{Engine, FaceShading, MouseNav, OrbitAbout, PickPrecision, Projection, Samples, UpdateEvery};
 use crate::look::{GizmoSize, ViewcubeSize, ZoomAt, ZoomWhileEditing};
 use crate::page::{PageId, RowPlace};
@@ -170,7 +170,7 @@ const COUNT: NumberDecl = NumberDecl {
 };
 
 /// The program's own rows, in the order of the window.
-const OWN_ROWS: [Decl; 45] = [
+const OWN_ROWS: [Decl; 46] = [
     Decl {
         field: FieldId::Language,
         section: SectionId::General,
@@ -458,6 +458,15 @@ const OWN_ROWS: [Decl; 45] = [
         label: key!("settings-bar-align"),
         hint: None,
         shape: Shape::Choice(items_of::<BarAlign>),
+        element: Element::OfKind,
+    },
+    Decl {
+        field: FieldId::ToolBar,
+        section: SectionId::Layout,
+        place: RowPlace::in_group(PageId::Panels, key!("settings-group-toolbar")),
+        label: key!("settings-tool-bar"),
+        hint: Some(key!("settings-tool-bar-hint")),
+        shape: Shape::Choice(items_of::<ToolBarPlace>),
         element: Element::OfKind,
     },
     Decl {

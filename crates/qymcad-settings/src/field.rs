@@ -87,6 +87,7 @@ pub enum FieldId {
     BarSize,
     BarLines,
     BarAlign,
+    ToolBar,
     BarOpacity,
     PanelOpacity,
     BarCaptions,

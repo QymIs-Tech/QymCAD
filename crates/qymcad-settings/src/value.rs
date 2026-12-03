@@ -16,7 +16,9 @@ use crate::general::{
     StartWith, UndoCap,
 };
 use crate::hotkeys::HotkeySettings;
-use crate::layout::{BarAlign, BarLines, BarOpacity, BarSet, BarSize, Captions, PanelKey, PanelOpacity, WorkbenchCode};
+use crate::layout::{
+    BarAlign, BarLines, BarOpacity, BarSet, BarSize, Captions, PanelKey, PanelOpacity, ToolBarPlace, WorkbenchCode,
+};
 use crate::look::{
     Engine, FaceShading, FieldOfView, GhostAlpha, GizmoSize, IconChoice, MouseNav, OrbitAbout, PickPrecision,
     Projection, Samples, UiScale, UpdateEvery, ViewcubeSize, ZoomAt, ZoomWhileEditing,
@@ -202,6 +204,7 @@ pub(crate) fn read(settings: &Settings, machine: &MachineState, field: &FieldId)
         FieldId::BarSize => SettingValue::Number(bar.size.0),
         FieldId::BarLines => choice(bar.lines),
         FieldId::BarAlign => choice(bar.align),
+        FieldId::ToolBar => choice(bar.tool_bar),
         FieldId::BarOpacity => SettingValue::Number(f64::from(bar.opacity.0)),
         FieldId::PanelOpacity => SettingValue::Number(f64::from(settings.layout.panel_opacity.0)),
         FieldId::BarCaptions => SettingValue::Switch(bar.captions.switched()),
@@ -340,6 +343,7 @@ pub(crate) fn write(held: &mut Held<'_>, row: &SettingRow, value: SettingValue) 
         FieldId::BarSize => settings.layout.bar.size = BarSize(judged(row, &value)?),
         FieldId::BarLines => settings.layout.bar.lines = chosen::<BarLines>(value)?,
         FieldId::BarAlign => settings.layout.bar.align = chosen::<BarAlign>(value)?,
+        FieldId::ToolBar => settings.layout.bar.tool_bar = chosen::<ToolBarPlace>(value)?,
         FieldId::BarOpacity => settings.layout.bar.opacity = BarOpacity(judged_whole(row, &value)?),
         FieldId::PanelOpacity => settings.layout.panel_opacity = PanelOpacity(judged_whole(row, &value)?),
         FieldId::BarCaptions => settings.layout.bar.captions = switched::<Captions>(&value)?,
@@ -423,6 +427,7 @@ pub fn effects_of(field: &FieldId) -> Vec<Effect> {
         | FieldId::BarSize
         | FieldId::BarLines
         | FieldId::BarAlign
+        | FieldId::ToolBar
         | FieldId::BarOpacity
         | FieldId::PanelOpacity
         | FieldId::BarCaptions

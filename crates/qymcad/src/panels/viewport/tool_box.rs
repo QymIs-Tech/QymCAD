@@ -115,13 +115,23 @@ fn tool_frame(
     let placing =
         BoxPlacing { view: spots.area, slots: &held_at, sheet, handles: &on_screen, kept: &[], avoid: &avoid, model };
     let rows = crate::panels::named::named_values(world);
+    let tips = PressKeys { world, focus: focus_now(ui.ctx()) };
+    // the bar of the tool in its box, where the settings put it there: its options over a line, its values under it
+    let bar = crate::panels::bars::bar_in_box(world).then(|| qymcad_ui::BarLook {
+        words: &world.words,
+        palette: &world.looks.palette,
+        icons: &world.looks,
+        tally: crate::panels::bars::bar_tally(world),
+        tips: &tips,
+    });
     let look = BoxLook {
         words: &world.words,
         palette: &world.looks.palette,
         doc,
         scope: read.state().evaluation.as_ref(),
         completion: Completion::Offered(Drivers { rows: &rows, view: doc }),
-        tips: &PressKeys { world, focus: focus_now(ui.ctx()) },
+        tips: &tips,
+        bar,
     };
     let mut events = draw_box(ui, tool, &placing, &look, state);
     let hint = crate::program::tool::plate_hint(program, &tool.spec.id.bench);

@@ -28,6 +28,7 @@ use qymcad_words::Words;
 
 use crate::field::Refused;
 
+use super::bar::BarLook;
 use super::place::{ByKind, Laying, Side, Spot, StandBy, Stood, place_box, shape_spot, spot_of};
 use super::rows::{BoxRows, Whole, fields};
 use super::words::{WordsLook, offers_said, words_field};
@@ -55,6 +56,9 @@ pub struct BoxLook<'a> {
     pub completion: Completion<'a>,
     /// The keys that press the buttons the box lays now.
     pub tips: &'a dyn PressTips,
+    /// The bar of the tool laid inside the box, over its values, where the settings put it there; none for a bar on
+    /// top of the view.
+    pub bar: Option<BarLook<'a>>,
 }
 
 /// The fields drawn at one place of the geometry (a slot, a handle), and where it stands.
@@ -130,7 +134,7 @@ pub fn draw_box(
             .at
         });
         // the next box is laid clear of this one: the rings of a gizmo turn about one origin, and their boxes, laid
-        // by one rule from spots a few pixels apart, stood one over the other: one turn field shown, two hidden under it
+        // by one rule from spots a few pixels apart, stood one over the other: one turn field shown, two under it
         kept.push(Rect::from_min_size(corner, size));
         let shown =
             Area::new(id).current_pos(corner).movable(true).fade_in(false).order(Order::Middle).show(&ctx, |ui| {
@@ -152,7 +156,8 @@ pub fn draw_box(
         }
         events.extend(shown.inner);
     }
-    if in_box.is_empty() {
+    // a box with no value of its own still stands where the bar is laid in it: the options and the ends are there
+    if in_box.is_empty() && look.bar.is_none() {
         state.stood = None;
     } else {
         events.extend(main_box(&ctx, &Main { view, placing, look, kept: &kept, stand }, &in_box, state));
@@ -210,7 +215,10 @@ fn main_box(
     state: &mut ToolFrameState,
 ) -> Vec<ToolEvent> {
     let id = state.id.with("box");
-    let stand = main.stand.unwrap_or_else(|| spot_of(&main.view.spec.box_place, main.placing));
+    // a box of the bar alone, no value of its own yet, stands in the corner of the view as the bar stood over it: by
+    // the geometry it stood over the place the next click of the tool lands on
+    let place = if in_box.is_empty() { &BoxPlace::ViewCorner } else { &main.view.spec.box_place };
+    let stand = main.stand.unwrap_or_else(|| spot_of(place, main.placing));
     let frame = ctx.cumulative_frame_nr();
     // A box not drawn the frame before is a box opened anew: where it was put goes with the tool put down.
     let stood = state.stood.filter(|stood| stood.frame + 1 >= frame);
@@ -236,20 +244,22 @@ fn main_box(
             view: main.placing.view,
             kept: main.kept,
             avoid: main.placing.avoid,
-            model: main.placing.model.filter(|_| keeps_off_model(&main.view.spec.box_place)),
+            model: main.placing.model.filter(|_| keeps_off_model(place)),
             was,
         });
         side = laid.side;
         laid.at
     };
     let gate = main.view.gate();
-    // A box of values always ends with Apply and Cancel, whatever the tool's bar ends with: a size typed into the box of
-    // a rectangle is applied or dropped there, with the mouse as with Enter and Esc. Reported behaviour: the box of a
-    // sketch tool had fields and no button, so a value typed could not be applied without the keyboard. A view left on
-    // after Enter ends in "Close (Esc)" alone, as the released box of a section standing on.
-    let box_ends = match main.view.held_as {
-        qymcad_tool::HeldAs::InHand => Ends::ApplyCancel,
-        qymcad_tool::HeldAs::LeftOn => Ends::Close,
+    // A box of values always ends with Apply and Cancel, whatever the tool's bar ends with: a size typed into the box
+    // of a rectangle is applied or dropped there, with the mouse as with Enter and Esc. Reported behaviour: the box of
+    // a sketch tool had fields and no button, so a value typed could not be applied without the keyboard. A view left
+    // on after Enter ends in "Close (Esc)" alone, as the released box of a section standing on.
+    // A box of the bar alone, no value in it, ends as the bar it stands for: a tool ended by its own clicks or by Esc
+    // shows no Apply it never had.
+    let box_ends = match (main.view.held_as, in_box.is_empty()) {
+        (qymcad_tool::HeldAs::InHand, true) | (qymcad_tool::HeldAs::LeftOn, _) => main.view.ends(),
+        (qymcad_tool::HeldAs::InHand, false) => Ends::ApplyCancel,
     };
     let ends = EndsLook { ends: box_ends, gate: &gate, words: main.look.words, palette: main.look.palette };
     // Not constrained by the toolkit: a box near the right edge had its rows squeezed to what was left there, the rule
@@ -264,13 +274,21 @@ fn main_box(
                 captions_only(ui);
                 Frame::popup(ui.style())
                     .show(ui, |ui| {
-                        let mut events = fields(
+                        let mut events = Vec::new();
+                        if let Some(bar) = &main.look.bar {
+                            ui.horizontal_wrapped(|ui| {
+                                events.extend(super::bar::bar_body(ui, main.view, bar));
+                                super::bar::tool_tally(ui, main.view, bar);
+                            });
+                            ui.separator();
+                        }
+                        events.extend(fields(
                             ui,
                             main.view,
                             &BoxRows { shown: in_box, layout: &main.view.spec.layout, whole: Whole::Tool },
                             main.look,
                             state,
-                        );
+                        ));
                         events.extend(centred_ends(ui, &ends, id));
                         events
                     })
@@ -604,8 +622,9 @@ fn told(event: &FieldEvent, before: &FieldState, key: &FieldKey, stored: &str, v
         FieldEvent::Escaped => {
             events.push(ToolEvent::LeftField(key.clone()));
             // a record opened for editing is let go by the same Esc that leaves its field, as the released box of a
-            // dimension closed at the first Esc; a field left for another (a click, Tab) leaves the tool in hand. Reported behaviour: after a dimension was opened by a double click,
-            // Esc had to be pressed twice, the first only leaving the field.
+            // dimension closed at the first Esc; a field left for another (a click, Tab) leaves the tool in hand.
+            // Reported behaviour: after a dimension was opened by a double click, Esc had to be pressed twice, the
+            // first only leaving the field.
             if view.lets_go_at_esc() {
                 events.push(ToolEvent::Esc);
             }

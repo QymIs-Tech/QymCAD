@@ -76,6 +76,7 @@ fn own_fields() -> Vec<FieldId> {
         FieldId::BarSize,
         FieldId::BarLines,
         FieldId::BarAlign,
+        FieldId::ToolBar,
         FieldId::BarOpacity,
         FieldId::PanelOpacity,
         FieldId::BarCaptions,
@@ -124,6 +125,7 @@ fn own_fields() -> Vec<FieldId> {
             | FieldId::BarSize
             | FieldId::BarLines
             | FieldId::BarAlign
+            | FieldId::ToolBar
             | FieldId::BarOpacity
             | FieldId::PanelOpacity
             | FieldId::BarCaptions
@@ -260,6 +262,7 @@ fn changes() -> Vec<Change> {
         Change { field: FieldId::BarSize, value: number(40.0), effects: vec![Effect::Layout] },
         Change { field: FieldId::BarLines, value: choice("one"), effects: vec![Effect::Layout] },
         Change { field: FieldId::BarAlign, value: choice("end"), effects: vec![Effect::Layout] },
+        Change { field: FieldId::ToolBar, value: choice("in-box"), effects: vec![Effect::Layout] },
         Change { field: FieldId::BarOpacity, value: number(50.0), effects: vec![Effect::Layout] },
         Change { field: FieldId::PanelOpacity, value: number(70.0), effects: vec![Effect::Layout] },
         Change {

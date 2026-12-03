@@ -89,6 +89,36 @@ impl Choice for BarLines {
     }
 }
 
+/// WHERE THE BAR OF THE TOOL IN HAND STANDS: on top of the view, as it stood first, or inside the tool's box, its
+/// options over a line and the values under it - the top of the window then free of it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ToolBarPlace {
+    /// On top of the view.
+    #[default]
+    OnTop,
+    /// Inside the box of the tool.
+    InBox,
+}
+
+impl Choice for ToolBarPlace {
+    const ALL: &'static [ToolBarPlace] = &[ToolBarPlace::OnTop, ToolBarPlace::InBox];
+
+    fn code(self) -> &'static str {
+        match self {
+            ToolBarPlace::OnTop => "on-top",
+            ToolBarPlace::InBox => "in-box",
+        }
+    }
+
+    fn label(self) -> Key {
+        match self {
+            ToolBarPlace::OnTop => key!("settings-tool-bar-on-top"),
+            ToolBarPlace::InBox => key!("settings-tool-bar-in-box"),
+        }
+    }
+}
+
 /// Where the buttons stand along a bar.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -191,6 +221,8 @@ pub struct BarLook {
     pub opacity: BarOpacity,
     /// Whether group names are written.
     pub captions: Captions,
+    /// Where the bar of the tool in hand stands.
+    pub tool_bar: ToolBarPlace,
 }
 
 /// The buttons of one workbench's bar as the person set them, by the codes of the commands.

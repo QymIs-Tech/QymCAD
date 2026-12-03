@@ -167,6 +167,7 @@ THE BAR OF THE TOOL IN HAND: its head (icon and name), its options as the spec d
 - `pub struct BarLook` - What the bar is drawn with.
 - `pub enum Tally` - The count a bar tells at its end, beside Apply and Cancel: how many things are selected, where the workbench worked in says its bars tell it (every tool of the Sketch did), or nothing.
 - `pub fn draw_bar(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>) -> Vec<ToolEvent>` - Draws the bar of the tool in hand into the row `ui` is bounded by, and answers what the person did on it.
+- `pub(super) fn bar_body(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>) -> Vec<ToolEvent>` - THE BODY OF THE BAR OF THE TOOL IN HAND - its head, its options, its slots and what the tool reads - laid into the row `ui` wraps in, without the ends: the bar on top of the view lays its ends beside it, the box of the tool its own under its values when the settings put the bar in the box.
 - `fn placed(view: &ToolView<'_>, option: &BoxOption) -> bool` - Whether the box lays the option out: it stands in the box then, not on the bar.
 - `fn leads(group: &ModeGroup) -> bool` - Whether a mode group stands first, by the head: a group of many choices (the kind of a joint) or one placed first (the kind of a relation) names what the tool makes; any other keeps its place in the row.
 - `fn bar_options(ui: &mut Ui, view: &ToolView<'_>, options: &OptionLook<'_>) -> Vec<ToolEvent>` - The options of the bar in the released order, each after a separator: the leading groups, the switches, the other mode groups (the way a circle is drawn), the presses.
@@ -178,7 +179,7 @@ THE BAR OF THE TOOL IN HAND: its head (icon and name), its options as the spec d
 - `enum Readouts` - Which slots a bar reads out.
 - `pub struct RestChip` - A switch of the workbench on the bar with nothing in hand: its key, its word and its state.
 - `pub fn draw_rest_bar(ui: &mut Ui, rest: &RestBar, chips: &[RestChip], look: &BarLook<'_>) -> Vec<SwitchIs>` - Draws the bar of a workbench with nothing in hand ([`RestBar`]): its head, the switches of the workbench it holds (construction of the sketch, as the released bar at rest held it), what a click does, the count it tells; answers the switch set.
-- `fn tool_tally(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>)` - The count of a tool's bar, where the bar tells one: what the tool in hand holds in its slots - a tool takes the selection into them and the selection is then empty, a slot the bar does not show left out - else, for a tool with no slot shown, what is selected.
+- `pub(super) fn tool_tally(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>)` - The count of a tool's bar, where the bar tells one: what the tool in hand holds in its slots - a tool takes the selection into them and the selection is then empty, a slot the bar does not show left out - else, for a tool with no slot shown, what is selected.
 - `fn tally(ui: &mut Ui, look: &BarLook<'_>, count: Arg)` - The count at the end of a bar.
 - `struct Head` - The head of a bar as it is drawn: an icon and a name.
 - `fn head(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>)` - The head of the bar: the tool's icon and its name.

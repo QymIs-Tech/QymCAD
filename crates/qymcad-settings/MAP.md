@@ -244,6 +244,11 @@ Where the panels stand and how the bars of tools look, and the code that names a
   - `const ALL: &'static [BarLines]`
   - `fn code(self) -> &'static str`
   - `fn label(self) -> Key`
+- `pub enum ToolBarPlace` - WHERE THE BAR OF THE TOOL IN HAND STANDS: on top of the view, as it stood first, or inside the tool's box, its options over a line and the values under it - the top of the window then free of it.
+- `impl Choice for ToolBarPlace`
+  - `const ALL: &'static [ToolBarPlace]`
+  - `fn code(self) -> &'static str`
+  - `fn label(self) -> Key`
 - `pub enum BarAlign` - Where the buttons stand along a bar.
 - `impl Choice for BarAlign`
   - `const ALL: &'static [BarAlign]`
@@ -492,7 +497,7 @@ The table of rows: one row per setting, read by the settings window (which draws
 - `enum Shape` - How a declared row is drawn.
 - `struct Decl` - A row as declared.
 - `const COUNT: NumberDecl` - A whole number with a step of one; each row sets its own ends.
-- `const OWN_ROWS: [Decl; 45]` - The program's own rows, in the order of the window.
+- `const OWN_ROWS: [Decl; 46]` - The program's own rows, in the order of the window.
 - `pub fn own_row(field: &FieldId) -> Option<SettingRow>` - The program's own row of `field`: a workbench that shows one of the program's own settings on its page registers this row again with its place changed ([`crate::SettingsStore::register`] keeps one row per field).
 - `pub fn own_rows() -> Vec<SettingRow>` - The program's own rows, in the order of the window.
 - `impl NumberDecl`

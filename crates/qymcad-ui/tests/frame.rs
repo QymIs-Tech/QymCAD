@@ -394,6 +394,7 @@ impl Bench {
                 scope: &scope,
                 completion: Completion::Not,
                 tips: &NoPressTips,
+                bar: None,
             };
             answered.extend(draw_box(ui, &view, &placing, &look, &mut self.frame));
         });

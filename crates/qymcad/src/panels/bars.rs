@@ -26,7 +26,7 @@ use qymcad_value::Quantity;
 use qymcad_words::{Query, Words};
 
 use crate::ask::{Ask, CommandAsk, Opening, SwitchAsk, ToolAsk};
-use crate::program::{Program, keys};
+use crate::program::{Program, World, keys};
 
 /// THE BAR OF THE PATH.
 #[derive(Default)]
@@ -452,17 +452,16 @@ impl Panel<Ask> for CommandBar {
         let words = ui.text_style_height(&egui::TextStyle::Button) + 2.0 * spacing.button_padding.y;
         ui.set_min_height(spacing.interact_size.y.max(words) + OUTLINE);
         let bench = world.active_bench();
-        let tally = match bench.as_ref().map(|bench| world.registry.bar_tells(bench)) {
-            Some(BarTells::Selection) => {
-                Tally::Selected(qymcad_value::count32(world.session.read().selection().items().len()))
-            }
-            Some(BarTells::Nothing) | None => Tally::Nothing,
-        };
+        let tally = bar_tally(world);
         let tips = PressKeys { world, focus: focus_now(ui.ctx()) };
         let look =
             BarLook { words: &world.words, palette: &world.looks.palette, icons: &world.looks, tally, tips: &tips };
         // the tool in hand, else the view Enter left on (a section) with its Flip and its Close
         if let Some(held) = program.hand.tools.held().or_else(|| program.hand.tools.standing()) {
+            // the bar of the tool laid in its box by the settings stands there, the top left free
+            if bar_in_box(world) {
+                return Vec::new();
+            }
             return draw_bar(ui, &held, &look).into_iter().map(|event| Ask::Tool(ToolAsk::Event(event))).collect();
         }
         // with nothing in hand the bar says what the workbench worked in rests on, or stands empty
@@ -643,4 +642,19 @@ pub(crate) fn command_button(ui: &mut egui::Ui, program: &Program, command: &Com
     let pressed = state == ButtonState::Selected;
     response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, pressed, &name));
     response.clicked().then(|| Ask::Command(CommandAsk { command: command.clone(), origin: Origin::Button }))
+}
+
+/// What the bar of the workbench worked in tells beside the tool: the count of the selection, or nothing.
+pub(crate) fn bar_tally(world: &World) -> Tally {
+    match world.active_bench().map(|bench| world.registry.bar_tells(&bench)) {
+        Some(BarTells::Selection) => {
+            Tally::Selected(qymcad_value::count32(world.session.read().selection().items().len()))
+        }
+        Some(BarTells::Nothing) | None => Tally::Nothing,
+    }
+}
+
+/// Whether the settings lay the bar of the tool in hand inside its box rather than on top of the view.
+pub(crate) fn bar_in_box(world: &World) -> bool {
+    world.store.settings().layout.bar.tool_bar == qymcad_settings::ToolBarPlace::InBox
 }

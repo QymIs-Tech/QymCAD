@@ -202,3 +202,43 @@ fn the_line_of_messages_reads_the_place_under_the_pointer_in_3d_and_the_scale_of
         "in 3D {in_space:?}; on the sheet {on_sheet:?}, zoomed out {zoomed_out:?}, a cell called {cell_word:?}"
     );
 }
+
+/// A place of the bar of a tool asked of the settings, and whether its head stands on top of the view.
+struct BarPlaced {
+    place: qymcad_settings::ToolBarPlace,
+    on_top: bool,
+}
+
+/// THE BAR OF A TOOL STANDS WHERE THE SETTINGS PUT IT: the program started with the bar of a tool on top and with it in
+/// its box, the extrusion taken on the sketch of a rectangle - on top, the head of the tool stands on the bar at the
+/// top of the window; in its box, it stands only inside the box over its values, the bar on top free of it.
+/// Reported behaviour: the options of a tool stood only on the bar at the top, far from the values at the geometry.
+#[test]
+fn the_bar_of_a_tool_stands_where_the_settings_put_it() {
+    use qymcad_settings::ToolBarPlace;
+    let rows = [
+        BarPlaced { place: ToolBarPlace::OnTop, on_top: true },
+        BarPlaced { place: ToolBarPlace::InBox, on_top: false },
+    ];
+    let mut faults = Vec::new();
+    for row in rows {
+        let place = row.place;
+        let mut driver = crate::start_with_settings(&format!("tool-bar-{place:?}"), |settings| {
+            settings.layout.bar.tool_bar = place;
+        });
+        Fixture::RectangleSketch.build(&mut driver).expect("the sketch of a rectangle");
+        let extrude = driver.tool("part", qymcad_tool::code!("extrude")).expect("the extrusion");
+        driver.take(&extrude).expect("the extrusion taken");
+        driver.settle().expect("settled");
+        let head = driver.harness().held(|tool| tool.spec.head.name.clone()).expect("a tool in hand");
+        let words = driver.say_message(&head);
+        let on_top = driver.command_bar_shows(&words);
+        let shown = !driver.widgets(&words).is_empty();
+        driver.quit();
+        let right = if row.on_top { on_top } else { !on_top && shown };
+        if !right {
+            faults.push(format!("{place:?}: the head {words:?} on the bar on top: {on_top}, shown: {shown}"));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}

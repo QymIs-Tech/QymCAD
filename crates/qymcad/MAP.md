@@ -344,6 +344,8 @@ THE BARS OF THE WINDOW: the bar of the path (where the person stands, the way ou
 - `const ICON_SHARE: f32` - The share of the side of a button of the bar of tools its icon takes; the rest is the button's frame.
 - `fn placed_button(ui: &mut egui::Ui, rect: egui::Rect, button: impl FnOnce(&mut egui::Ui) -> Option<Ask>) -> Option<Ask>` - Lays a button exactly into `rect` of the bar's plan: the frame of the button fills the rect, its icon the middle.
 - `pub(crate) fn command_button(ui: &mut egui::Ui, program: &Program, command: &CommandId, size: f32) -> Option<Ask>` - A BUTTON OF A COMMAND: its icon, its name as the name the accessibility tree reads, what it does on hover (the command's hint, the longer words the released bar showed), lit while its tool is in hand.
+- `pub(crate) fn bar_tally(world: &World) -> Tally` - What the bar of the workbench worked in tells beside the tool: the count of the selection, or nothing.
+- `pub(crate) fn bar_in_box(world: &World) -> bool` - Whether the settings lay the bar of the tool in hand inside its box rather than on top of the view.
 
 ## `qymcad::panels::bench`
 

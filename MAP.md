@@ -2259,7 +2259,7 @@ Doors:
   setting of the program and not of the document
 - `SnappingSettings`, `GridStep`, `TurnStep`, `SnapInference` - what the cursor and the handles snap to
 - `ViewportSettings`, `ViewcubeSize`, `GizmoSize`, `MouseNav`, `ZoomAt`, `OrbitAbout`, `PickPrecision`, `Projection` - the view and the mouse
-- `LayoutSettings`, `WorkbenchCode`, `PanelKey`, `BarSet`, `BarLook`, `PanelOpacity` - the places of the panels, the bars of tools and the opacity of the panels over the view
+- `LayoutSettings`, `WorkbenchCode`, `PanelKey`, `BarSet`, `BarLook`, `ToolBarPlace`, `PanelOpacity` - the places of the panels, the bars of tools, where the bar of the tool in hand stands (on top or in its box) and the opacity of the panels over the view
 - `carried_from_released`, `released_action` - the settings and the keys an earlier version's `app.ron` holds
 - `HotkeySettings::bind`, `HotkeySettings::settle`, `HotkeySettings::reset`, `HotkeySettings::reset_area` - rebind an
   action, settle a clash, put actions back to their factory keys
@@ -2292,7 +2292,7 @@ Must not:
 | `qymcad_settings::hotkeys` | The keys: which action a press runs, and how a person rebinds one. | `BindOutcome`, `BindRequest`, `Clash`, `ClashChoice`, `HotkeySettings`, `KeyPress`, `ResetOutcome` | `action_for`, `bind`, `binding`, `changed`, `follow`, `reset`, `reset_area`, `settle` |
 | `qymcad_settings::hotkeys::platform` | The combinations each system keeps: one table per system, holding every combination a binding is refused on that | `ControlKey`, `Held`, `Kept`, `PlatformKeys` | `covers`, `of`, `refusal`, `rows` |
 | `qymcad_settings::hotkeys::table` | The names of actions, the rows that bind them, the general rows, and the rule by which a press becomes a chord. | `ActionId`, `ActionSpelling`, `AltKey`, `AreaId`, `Code`, `Focus`, `Followed`, `HotkeyRow`, `KeyTrail`, `NotAnAction`, `Press`, `Rebind` | `acts_in`, `as_str`, `chord_of`, `chords`, `clear`, `general`, `general_rows`, `meets`, `new`, `parse` |
-| `qymcad_settings::layout` | Where the panels stand and how the bars of tools look, and the code that names a workbench in the settings. | `BarAlign`, `BarLines`, `BarLook`, `BarOpacity`, `BarSet`, `BarSize`, `Captions`, `LayoutSettings`, `NotACode`, `PanelKey`, `PanelOpacity`, `WorkbenchCode` | `as_str`, `new` |
+| `qymcad_settings::layout` | Where the panels stand and how the bars of tools look, and the code that names a workbench in the settings. | `BarAlign`, `BarLines`, `BarLook`, `BarOpacity`, `BarSet`, `BarSize`, `Captions`, `LayoutSettings`, `NotACode`, `PanelKey`, `PanelOpacity`, `ToolBarPlace`, `WorkbenchCode` | `as_str`, `new` |
 | `qymcad_settings` | What a person sets, what the machine remembers, and the keys. | `Settings` |  |
 | `qymcad_settings::look` | The sections of how the program looks and moves: appearance, the viewport, graphics, the update check. | `AppearanceSettings`, `DevWatch`, `Engine`, `FaceShading`, `FieldOfView`, `GhostAlpha`, `GizmoSize`, `GraphicsSettings`, `IconChoice`, `ModelEdges`, `MouseNav`, `OrbitAbout`, `PickPrecision`, `Projection`, `Samples`, `UiScale`, `UpdateEvery`, `UpdateSettings`, `ViewcubeSize`, `ViewportSettings`, `ZoomAt`, `ZoomWhileEditing` | `count`, `of_count`, `share` |
 | `qymcad_settings::machine` | What the program remembers of this machine, apart from what the person prefers: the graphics adapter and the | `AdapterChoice`, `AdapterPick`, `Backend`, `GraphicsStep`, `LastAsked`, `MachineState`, `RecentFiles`, `RecentGone`, `RecentOpen` | `clear`, `down`, `files`, `forget`, `key`, `limit`, `opened` |
@@ -4059,7 +4059,7 @@ Doors:
 - `FolderAsk`, `FolderTool`, `FolderNote`, `PackageAsk` - what a theme's author asked of a folder theme, and what the cleaning or the packing came to
 - `draw_bar`, `BarLook`, `Tally` - the bar of the tool in hand, answering `ToolEvent`s, with the count it tells beside Apply and Cancel
 - `draw_rest_bar`, `RestChip` - the bar of a workbench with nothing in hand (`RestBar`), with the switches of the workbench it holds (construction of the sketch), answering the switch set
-- `draw_box`, `BoxLook`, `BoxPlacing`, `Spot`, `SlotSpot`, `HandleOnScreen`, `ToolFrameState`, `ToolFrameState::new`, `ToolFrameState::box_spot` - the box of the tool in hand at the geometry, laid beside what it stands by and clear of the handles; the point a zoom holds still while it stands
+- `draw_box`, `BoxLook`, `BoxPlacing`, `Spot`, `SlotSpot`, `HandleOnScreen`, `ToolFrameState`, `ToolFrameState::new`, `ToolFrameState::box_spot` - the box of the tool in hand at the geometry, laid beside what it stands by and clear of the handles, holding the bar of the tool over its values where `BoxLook` carries one; the point a zoom holds still while it stands
 - `shape_spot` - what a box by a drawn shape stands by: a handle of the tool, the caption of a dimension laid over the view
 - `draw_plate`, `PlateLook` - the plate of the tool's words in the lower left corner of the view
 - `tool_keys` - Enter and Esc of the tool in hand while no widget holds the keyboard (the focus of the frame, given by the caller)

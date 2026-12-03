@@ -42,7 +42,7 @@ pub use general::{
 pub use hotkeys::HotkeySettings;
 pub use layout::{
     BarAlign, BarLines, BarLook, BarOpacity, BarSet, BarSize, Captions, LayoutSettings, NotACode, PanelKey,
-    PanelOpacity, WorkbenchCode,
+    PanelOpacity, ToolBarPlace, WorkbenchCode,
 };
 pub use look::{
     AppearanceSettings, DevWatch, Engine, FaceShading, FieldOfView, GhostAlpha, GizmoSize, GraphicsSettings,
