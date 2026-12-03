@@ -580,3 +580,31 @@ fn kinds_built(driver: &Driver, made: qymcad_doc::AnyId) -> Vec<qymcad_phrase::P
     })
     .collect()
 }
+
+/// A KEPT FILE OF A LONG NAME KEEPS ITS BUTTONS IN THE TREE: a cube brought in from a file of a name longer than the
+/// tree is wide, the list of the kept files opened - both buttons of its row, bring in again and delete, stand inside
+/// the tree, the name cut short before them. Reported behaviour: a long name neither wrapped nor was cut, and the
+/// buttons of its row stood past the edge of the panel, out of reach until the panel was made wider.
+#[test]
+fn a_kept_file_of_a_long_name_keeps_its_buttons_in_the_tree() {
+    let mut driver = start("import-long-name");
+    let name = format!("{}.stl", "a_cube_brought_in_from_a_file_whose_name_runs_on_and_on".repeat(3));
+    brought_in(&mut driver, qymcad_harness::NewDoc::Part, &name, cube_stl(10.0).as_bytes());
+    let heading = driver
+        .harness()
+        .say(&qymcad_phrase::Phrase::new(key!("tree-import-sources")).with("n", qymcad_phrase::Arg::count(1)));
+    let header = driver.widgets(&heading).into_iter().find_map(|node| node.bounds).expect("the heading of the files");
+    driver.click(header.center()).expect("the list of the kept files opened");
+    driver.settle().expect("settled");
+    let inside = |glyph: &str| {
+        driver
+            .widgets(glyph)
+            .into_iter()
+            .filter_map(|node| node.bounds)
+            .any(|rect| rect.left() >= 0.0 && rect.right() <= crate::TREE_RIGHT && rect.top() > header.top())
+    };
+    let again = inside(egui_phosphor::regular::ARROW_CLOCKWISE);
+    let delete = inside(egui_phosphor::regular::TRASH);
+    driver.quit();
+    assert!(again && delete, "the buttons of the row inside the tree: again {again}, delete {delete}");
+}

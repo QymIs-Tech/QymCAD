@@ -470,9 +470,16 @@ fn sources(ui: &mut egui::Ui, drawing: &mut Drawing<'_>) {
         for source in &kept.rows {
             let mut asked = false;
             let mut dropped = false;
-            let _row = ui.horizontal(|ui| {
-                let row = ui.add(egui::Label::new(words.say(&source.words)).sense(egui::Sense::click()));
-                let _menu = row.context_menu(|ui| {
+            let _row = ui.scope(|ui| {
+                // the row ends at the visible edge of the panel: the tree scrolls, so its room runs on past it; the
+                // buttons take their room first and the name what they leave, cut short and said whole on hovering
+                let edge = ui.clip_rect().right().min(ui.max_rect().right());
+                ui.set_max_width((edge - ui.cursor().min.x).max(0.0));
+                let line = qymcad_shell::status_line(ui, words.say(&source.words).into(), |ui| {
+                    dropped |= ui.small_button(ph::TRASH).on_hover_text(delete.as_str()).clicked();
+                    asked |= ui.small_button(ph::ARROW_CLOCKWISE).on_hover_text(again.as_str()).clicked();
+                });
+                let _menu = line.message.context_menu(|ui| {
                     if ui.button(format!("{} {again}", ph::ARROW_CLOCKWISE)).clicked() {
                         asked = true;
                         ui.close();
@@ -482,8 +489,6 @@ fn sources(ui: &mut egui::Ui, drawing: &mut Drawing<'_>) {
                         ui.close();
                     }
                 });
-                asked |= ui.small_button(ph::ARROW_CLOCKWISE).on_hover_text(again.as_str()).clicked();
-                dropped |= ui.small_button(ph::TRASH).on_hover_text(delete.as_str()).clicked();
             });
             if asked {
                 let names = qymcad_session::ShownNames::of(&drawing.doc, &|name| words.name(name));
