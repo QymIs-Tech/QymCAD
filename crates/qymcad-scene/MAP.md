@@ -46,11 +46,14 @@ The cache of the scene: the last scene made and the block of every item shown. O
 - `pub struct SceneStats` - What the last call of [`crate::scene_of`] did.
 - `pub enum Answer` - Whether a scene was made.
 - `pub struct SceneCache` - The cache of the scene.
+- `struct CachedFaces` - The colours of the faces of an item and what they were laid from: the body's mesh, the colours the rebuild carried onto its faces and the palette that lifted them.
+- `pub(crate) struct FacesSource` - What the colours of the faces of an item are laid from.
 - `struct CachedBlock` - A block and what it was built from.
 - `impl SceneCache`
   - `pub fn stats(&self) -> SceneStats` - What the last call of [`crate::scene_of`] did.
   - `pub(crate) fn block(&mut self, source: &BlockSource<'_>) -> Arc<BodyBlock>` - The block of `source.item` for this body, place and section: the one built before when all three are the same.
-  - `pub(crate) fn keep_only(&mut self, live: &BTreeSet<ItemRef>)` - Lets go of the blocks of items no longer shown: a body hidden holds no memory.
+  - `pub(crate) fn face_colours(&mut self, source: &FacesSource<'_>) -> FaceColours` - THE COLOURS OF THE FACES of `source.item`: the table laid before while the mesh, the colours of its faces and the palette are the same, else laid now.
+  - `pub(crate) fn keep_only(&mut self, live: &BTreeSet<ItemRef>)` - Lets go of the blocks and the colours of items no longer shown: a body hidden holds no memory.
 
 ## `qymcad_scene::cast`
 
@@ -221,6 +224,7 @@ How a shown item looks: its colour, whether it is painted as selected, which pas
 - `impl FaceColours`
   - `pub fn colours(&self) -> &[Rgb]` - The distinct colours, the body's own not among them.
   - `pub fn slots(&self) -> &[u8]` - The slot of every triangle, in the order of the mesh; empty when no face has a colour of its own, which is nearly every body.
+  - `pub(crate) fn shared_slots(&self) -> &Arc<[u8]>` - The slots shared: a table taken from the memory of the scene is the same table, told apart by its address without reading it.
   - `pub fn slot(&self, index: usize) -> u8` - The slot of triangle `index`: 0 for the body's own colour.
   - `pub fn rows(&self) -> u32` - How many rows of the look table the body takes: its own and one per colour.
 - `pub(crate) struct FileColours` - The colours a file gave a body's faces or triangles.

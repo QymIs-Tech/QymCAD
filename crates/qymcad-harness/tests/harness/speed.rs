@@ -206,3 +206,121 @@ fn a_frame_at_rest_on_the_sketch_of_the_report_keeps_within_its_work() {
         "a frame at rest worked {work:?}, past {REPORT_REST_WORK:?}"
     );
 }
+
+/// An assembly a step of a drag is counted on.
+#[derive(Clone, Copy, Debug)]
+enum Assembled {
+    /// A block in an assembly: one part.
+    OnePart,
+    /// The sample frame (`Rama.stp`): 66 products, 57 solids.
+    Frame,
+}
+
+/// What the frames of a drag of a part did, from the press to the release.
+#[derive(Debug)]
+struct DragWork {
+    face_tables: u64,
+}
+
+/// Why a drag could not be counted.
+enum NotCounted {
+    /// The private sample is not here.
+    NoSample,
+    /// A step of the driver failed.
+    Driver { error: qymcad_harness::DriverError },
+    /// No part clicked in the view took a gizmo with its arrow along X laid.
+    NoGizmo { parts: usize },
+}
+
+impl From<qymcad_harness::DriverError> for NotCounted {
+    fn from(error: qymcad_harness::DriverError) -> NotCounted {
+        NotCounted::Driver { error }
+    }
+}
+
+impl NotCounted {
+    /// The words of why.
+    fn said(&self) -> String {
+        match self {
+            NotCounted::NoSample => String::from("no sample"),
+            NotCounted::Driver { error } => format!("the driver: {error}"),
+            NotCounted::NoGizmo { parts } => format!("no gizmo on any of {parts} bodies clicked"),
+        }
+    }
+}
+
+/// The work of a drag of the arrow along X of the gizmo of a part clicked in the view, counted from the press to the
+/// release.
+fn drag_work(of: Assembled) -> Result<DragWork, NotCounted> {
+    let mut driver = start(&format!("drag-work-{of:?}"));
+    match of {
+        Assembled::OnePart => Fixture::BlockInAssembly.build(&mut driver)?,
+        Assembled::Frame => {
+            let path = crate::private_samples::sample("Rama.stp").ok_or(NotCounted::NoSample)?;
+            driver.new_document(qymcad_harness::NewDoc::Assembly)?;
+            driver.import(&path)?;
+            if driver.harness().read(|read| read.pending().is_some() || !read.dialogs().is_empty()).unwrap_or(false) {
+                driver.enter()?;
+            }
+            driver.settle()?;
+        }
+    }
+    // a part clicked in the view where its body stands, as a person picks a part of a frame: one that takes a gizmo
+    // with its arrow along X (a grounded part shows none)
+    let middles: Vec<Point3> = driver
+        .view()?
+        .scene
+        .items()
+        .iter()
+        .filter_map(qymcad_scene::SceneItem::bounds)
+        .map(|span| span.min.lerp(span.max, 0.5))
+        .collect();
+    let mut arrow = None;
+    for middle in &middles {
+        driver.escape()?;
+        let Some(at) = driver.on_screen(*middle) else { continue };
+        driver.click(at)?;
+        driver.settle()?;
+        arrow = crate::laid_handles(&mut driver).and_then(|handles| crate::arrow_on_screen(&handles, "move-x-handle"));
+        if arrow.is_some() {
+            break;
+        }
+    }
+    let Some(arrow) = arrow else { return Err(NotCounted::NoGizmo { parts: middles.len() }) };
+    let path = crate::along_arrow(arrow, 40.0);
+    let before = qymcad_math::work::done_here();
+    driver.drag(&path)?;
+    let did = qymcad_math::work::done_here().since(before);
+    driver.quit();
+    Ok(DragWork { face_tables: did.of(qymcad_math::work::WorkKind::FaceColoursLaid) })
+}
+
+/// How many times the work of a step of a drag of the frame may be the work of the one part: a step remakes what the
+/// moved part shows, not every part of the assembly.
+const DRAG_GROWTH: u64 = 3;
+
+/// A STEP OF A DRAG IN A LARGE ASSEMBLY WORKS AS IN A SMALL ONE: the arrow along X of the gizmo of a part clicked in
+/// the view dragged 40 points in eight steps, on a block in an assembly and on the sample frame (`Rama.stp`, 57
+/// solids) - the tables of the colours of faces laid over the drag grow by no more than [`DRAG_GROWTH`] times: a step
+/// lays the moved part's, not every part's. Reported behaviour: a board of hundreds of parts turned smoothly, but a
+/// part of it dragged crawled. A private sample: passed over where it is not here.
+#[test]
+fn a_step_of_a_drag_in_a_large_assembly_works_as_in_a_small_one() {
+    let small = match drag_work(Assembled::OnePart) {
+        Ok(work) => work,
+        Err(why) => panic!("the drag of one part was not counted: {}", why.said()),
+    };
+    let large = match drag_work(Assembled::Frame) {
+        Ok(work) => work,
+        Err(NotCounted::NoSample) => {
+            eprintln!("PASSED OVER: Rama.stp is not among the private samples");
+            return;
+        }
+        Err(why) => panic!("the drag of the frame was not counted: {}", why.said()),
+    };
+    eprintln!("{small:?}\n{large:?}");
+    assert!(
+        large.face_tables <= small.face_tables.max(1).saturating_mul(DRAG_GROWTH),
+        "the drag of the frame worked past {DRAG_GROWTH} times the drag of one part: {small:?} against {large:?}"
+    );
+}

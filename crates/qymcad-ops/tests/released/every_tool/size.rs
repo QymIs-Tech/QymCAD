@@ -37,7 +37,8 @@ impl Size {
             | WorkKind::BodyCopied
             | WorkKind::BlendPairMet
             | WorkKind::BlendCurveWalked
-            | WorkKind::BlendFaceRead => 0,
+            | WorkKind::BlendFaceRead
+            | WorkKind::FaceColoursLaid => 0,
         }
     }
 }

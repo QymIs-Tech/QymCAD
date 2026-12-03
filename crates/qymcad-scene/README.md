@@ -18,8 +18,8 @@ so what is pickable is what is drawn. On a scene the crate answers the nearest s
 segment within reach of a ray, the box of what is shown or of a selection, the caps that close a section, the edges a
 frame draws within its budget (picked ones first), the looks that paint the clashes of an assembly, and the blocks
 the graphics card takes as plain data (indexed vertices per item, the look table, pieces packed within the card's
-limit of a buffer, smooth shading normals). `SceneCache` and `BlockCache` are owned by the viewport and passed by
-`&mut`. A function that asks what is shown, where it stands in the world or what a ray meets in the view comes here.
+limit of a buffer, smooth shading normals). `SceneCache` (the blocks and the tables of the colours of faces of the items shown, kept while what they were made
+from stands) and `BlockCache` are owned by the viewport and passed by `&mut`. A function that asks what is shown, where it stands in the world or what a ray meets in the view comes here.
 
 ## Doors
 - `scene_of`, `Scene`, `SceneCache` - THE ONLY PRODUCER of what is shown: the scene of an input, the last one when every input is the same

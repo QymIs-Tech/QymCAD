@@ -19,9 +19,10 @@ use qymcad_scheme::Role;
 
 use crate::block::{BlockSource, BlockTriangle, BodyBlock};
 use crate::bvh::{Bvh, span_of};
+use crate::cache::FacesSource;
 use crate::datum::{DATUM_PLANE_HALF, DatumShape, DrawnSquare, SceneBasePlane, plane_half, shape_of};
 use crate::free::{SceneFreeContour, free_contours_of};
-use crate::look::{BodyOf, FaceColours, FileColours, asked, clash_tint, covers_body, face_colours, lifted, look_of};
+use crate::look::{BodyOf, FaceColours, FileColours, asked, clash_tint, covers_body, lifted, look_of};
 use crate::shown::Rules;
 use crate::sketch::{SceneSketch, SketchPointRole, sketches_of};
 use crate::vertex::SceneVertex;
@@ -392,7 +393,13 @@ fn scene_item(rules: &Rules<'_>, item: ItemRef, standing: Standing, cache: &mut 
     let given = FileColours { faces: &drawn.derived.face_colours, triangles: colours.triangles.get(&source_part) };
     let faces = match clash {
         Some(_) => FaceColours::default(),
-        None => face_colours(&drawn.derived.built, &given, input.palette),
+        None => cache.face_colours(&FacesSource {
+            item,
+            built: &drawn.derived.built,
+            faces: &drawn.derived.face_colours,
+            given: &given,
+            palette: input.palette,
+        }),
     };
     Some(SceneItem {
         item,

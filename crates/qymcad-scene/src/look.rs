@@ -7,6 +7,7 @@
 //! to the card again, and the window froze.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use qymcad_doc::{AnyId, ComponentRec, Id, ItemRef, NameId, TriangleColours};
 use qymcad_math::Rgb;
@@ -76,7 +77,7 @@ pub struct LookRow {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct FaceColours {
     colours: Vec<Rgb>,
-    slots: Vec<u8>,
+    slots: Arc<[u8]>,
 }
 
 impl FaceColours {
@@ -90,6 +91,13 @@ impl FaceColours {
     /// nearly every body.
     #[must_use]
     pub fn slots(&self) -> &[u8] {
+        &self.slots
+    }
+
+    /// The slots shared: a table taken from the memory of the scene is the same table, told apart by its address
+    /// without reading it.
+    #[must_use]
+    pub(crate) fn shared_slots(&self) -> &Arc<[u8]> {
         &self.slots
     }
 
@@ -118,6 +126,7 @@ pub(crate) struct FileColours<'a> {
 /// The colours of the faces of a part's body, from what a file gave (a triangle palette when it covers the mesh, the
 /// colours of named faces otherwise), lifted by the scheme as the body's own colour is.
 pub(crate) fn face_colours(built: &Built<NameId>, given: &FileColours<'_>, palette: &Palette) -> FaceColours {
+    qymcad_math::work::did(qymcad_math::work::WorkKind::FaceColoursLaid, 1);
     let raw = file_colours(built, given);
     FaceColours { colours: raw.colours.iter().map(|c| lifted(*c, palette)).collect(), slots: raw.slots }
 }
@@ -131,7 +140,7 @@ fn file_colours(built: &Built<NameId>, given: &FileColours<'_>) -> FaceColours {
     {
         return FaceColours {
             colours: colours.palette().to_vec(),
-            slots: colours.places().iter().map(|p| p.saturating_add(1)).collect(),
+            slots: colours.places().iter().map(|p| p.saturating_add(1)).collect::<Vec<u8>>().into(),
         };
     }
     if faces.is_empty() {
@@ -160,7 +169,7 @@ fn file_colours(built: &Built<NameId>, given: &FileColours<'_>) -> FaceColours {
     if colours.is_empty() {
         slots.clear();
     }
-    FaceColours { colours, slots }
+    FaceColours { colours, slots: slots.into() }
 }
 
 /// A colour lifted by the scheme before shading.

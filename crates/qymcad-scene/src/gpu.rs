@@ -181,7 +181,7 @@ struct Entry {
     built: Arc<Built<NameId>>,
     world: Placement,
     sectioned: Sectioned,
-    slots: Vec<u8>,
+    slots: Arc<[u8]>,
     shading: FaceShading,
     parts: Vec<Part>,
     made: u64,
@@ -342,7 +342,10 @@ fn pack(pieces: &mut [GpuPiece], room: Room) {
 
 /// The entry of an item seen before: taken as it is, shifted, or made again.
 fn reuse(old: Entry, item: &SceneItem, making: &mut Making) -> Entry {
-    let same_look_of_faces = old.slots == item.colours().slots() && old.shading == making.shading;
+    // the table of the colours of faces taken from the memory of the scene is the same table: told by its address
+    let slots = item.colours().shared_slots();
+    let same_slots = Arc::ptr_eq(&old.slots, slots) || *old.slots == **slots;
+    let same_look_of_faces = same_slots && old.shading == making.shading;
     if Arc::ptr_eq(&old.block, item.shared_block()) && same_look_of_faces {
         making.stats.reused = making.stats.reused.saturating_add(1);
         return old;
@@ -395,7 +398,7 @@ fn fresh(item: &SceneItem, making: &mut Making) -> Entry {
         built: Arc::clone(item.built()),
         world: item.world(),
         sectioned,
-        slots: item.colours().slots().to_vec(),
+        slots: Arc::clone(item.colours().shared_slots()),
         shading: making.shading,
         parts: parts_of(item, making.shading, making.room),
         made: making.next(),

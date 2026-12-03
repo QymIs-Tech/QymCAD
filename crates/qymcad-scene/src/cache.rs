@@ -7,11 +7,14 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 use qymcad_doc::{DocKey, DocRev, ItemRef, NameId};
-use qymcad_math::Placement;
+use qymcad_math::{Placement, Rgb};
 use qymcad_mesh::Built;
 use qymcad_rebuild::DerivedRev;
 
+use qymcad_scheme::Palette;
+
 use crate::block::{BlockSource, BodyBlock, build_block};
+use crate::look::{FaceColours, FileColours, face_colours};
 use crate::{Scene, SceneInput, SectionPlane};
 
 /// What a scene is made from, as four numbers: the revision of the document, the revision of the derived data, a
@@ -110,7 +113,33 @@ pub enum Answer {
 pub struct SceneCache {
     pub(crate) last: Option<Arc<Scene>>,
     blocks: BTreeMap<ItemRef, CachedBlock>,
+    /// The colours of the faces of each item, by what they were laid from.
+    faces: BTreeMap<ItemRef, CachedFaces>,
     pub(crate) stats: SceneStats,
+}
+
+/// The colours of the faces of an item and what they were laid from: the body's mesh, the colours the rebuild
+/// carried onto its faces and the palette that lifted them.
+#[derive(Debug)]
+struct CachedFaces {
+    built: Arc<Built<NameId>>,
+    given: Arc<BTreeMap<NameId, Rgb>>,
+    palette: u64,
+    colours: FaceColours,
+}
+
+/// What the colours of the faces of an item are laid from.
+pub(crate) struct FacesSource<'a> {
+    /// The item.
+    pub(crate) item: ItemRef,
+    /// The body's mesh.
+    pub(crate) built: &'a Arc<Built<NameId>>,
+    /// The colours of named faces, as the rebuild carried them onto the body.
+    pub(crate) faces: &'a Arc<BTreeMap<NameId, Rgb>>,
+    /// Everything the file gave.
+    pub(crate) given: &'a FileColours<'a>,
+    /// The palette.
+    pub(crate) palette: &'a Palette,
 }
 
 /// A block and what it was built from.
@@ -150,8 +179,36 @@ impl SceneCache {
         block
     }
 
-    /// Lets go of the blocks of items no longer shown: a body hidden holds no memory.
+    /// THE COLOURS OF THE FACES of `source.item`: the table laid before while the mesh, the colours of its faces and
+    /// the palette are the same, else laid now. A mesh coloured by its triangles (a mesh brought from a file) is laid
+    /// every time: its colours are held by value in the document. Reported behaviour: a part of a board of hundreds of
+    /// coloured parts dragged laid the table of every part, a slot a triangle, at every step.
+    pub(crate) fn face_colours(&mut self, source: &FacesSource<'_>) -> FaceColours {
+        let palette = source.palette.fingerprint();
+        if source.given.triangles.is_none()
+            && let Some(cached) = self.faces.get(&source.item)
+            && Arc::ptr_eq(&cached.built, source.built)
+            && Arc::ptr_eq(&cached.given, source.faces)
+            && cached.palette == palette
+        {
+            return cached.colours.clone();
+        }
+        let colours = face_colours(source.built, source.given, source.palette);
+        if source.given.triangles.is_none() {
+            let kept = CachedFaces {
+                built: Arc::clone(source.built),
+                given: Arc::clone(source.faces),
+                palette,
+                colours: colours.clone(),
+            };
+            self.faces.insert(source.item, kept);
+        }
+        colours
+    }
+
+    /// Lets go of the blocks and the colours of items no longer shown: a body hidden holds no memory.
     pub(crate) fn keep_only(&mut self, live: &BTreeSet<ItemRef>) {
         self.blocks.retain(|item, _| live.contains(item));
+        self.faces.retain(|item, _| live.contains(item));
     }
 }

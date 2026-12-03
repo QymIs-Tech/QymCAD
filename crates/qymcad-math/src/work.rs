@@ -46,6 +46,8 @@ pub enum WorkKind {
     BlendCurveWalked,
     /// A face whose bounds or classifier a blend of the kernel made.
     BlendFaceRead,
+    /// A table of the colours of the faces of a body drawn laid: a slot for every triangle of its mesh.
+    FaceColoursLaid,
 }
 
 impl WorkKind {
@@ -67,6 +69,7 @@ impl WorkKind {
         WorkKind::BlendPairMet,
         WorkKind::BlendCurveWalked,
         WorkKind::BlendFaceRead,
+        WorkKind::FaceColoursLaid,
     ];
 
     fn place(self) -> usize {
@@ -87,12 +90,13 @@ impl WorkKind {
             WorkKind::BlendPairMet => 13,
             WorkKind::BlendCurveWalked => 14,
             WorkKind::BlendFaceRead => 15,
+            WorkKind::FaceColoursLaid => 16,
         }
     }
 }
 
 /// How many kinds of work are counted.
-const KINDS: usize = 16;
+const KINDS: usize = 17;
 
 /// The work of every kind done on a thread so far, or between two readings ([`WorkDone::since`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
