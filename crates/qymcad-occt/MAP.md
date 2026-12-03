@@ -474,6 +474,11 @@ THE EXACT FILES: a STEP or IGES file read from its bytes into its tree, each sol
 - `fn exchange_error(sink: &DiagnosticSink, op: OpKind, refused: &Refused, failed: ExchangeError) -> ExchangeError` - The exchange error of a refusal of the bridge, its words noted in `sink` under `op`: a file fault as it says, any other refusal (a fault of the kernel while reading or writing) as the failure of the direction asked.
 - `fn format_of(error: &ExchangeError) -> ExactFormat` - The format an exchange error names; the errors decided before a format is put to the bridge name STEP.
 - `pub(crate) fn read(ex: &Exchanging<'_>, file: &ExchangeSource, format: ExactFormat) -> Result<ExactTree, ExchangeError>` - THE IMPORT DOOR: `file` read as `format` into its tree, each solid as shape bytes and a display mesh named by its faces' places.
+- `struct SolidsLanded` - The solids of a file read, and the place each shape of the file took among them: none for a shape left out.
+- `enum Kept` - What became of one shape of a file read.
+- `fn solids_of(cx: &Context, shapes: &[Shape], quality: GeomQuality) -> Result<SolidsLanded, Refused>` - THE SOLIDS OF THE SHAPES OF A FILE, each as shape bytes and a display mesh: a shape that gives no face, or none that meshes, is no solid of a model and is left out, the others read.
+- `struct Renumbered` - The nodes of a tree read with their solids renumbered, and the nodes left with none.
+- `fn renumbered(mut nodes: Vec<ImportNode>, kept: &[Kept]) -> Renumbered` - THE NODES WITH THEIR SOLIDS RENUMBERED after shapes were left out: a node of a shape left out carries none and is named skipped, as is a repeat of it; a place the file does not hold stays as it is, for the landing to refuse.
 - `pub(crate) fn write(ex: &Exchanging<'_>, shapes: &HashMap<BodyKey, Shape>, writing: Writing<'_>) -> Result<Vec<u8>, ExchangeError>` - THE EXACT EXPORT DOOR: the held bodies of a tree written as the bytes of a file.
 - `pub(crate) fn spelled(text: &str) -> String` - A name as ISO 10303-21 holds it: ASCII as it is, a run of characters of the Basic Multilingual Plane as `\X2\` and four hex digits each, a run past it as `\X4\` and eight, each run ended by `\X0\`.
 

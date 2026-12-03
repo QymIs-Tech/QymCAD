@@ -512,7 +512,12 @@ impl Session {
     pub(crate) fn landed_import(&mut self, read: ImportRead) {
         self.keep_pending();
         let question = match &read.content {
-            ImportContent::Model { unit, size, .. } => {
+            ImportContent::Model { imported, unit, size } => {
+                if let Imported::Exact(tree) = imported
+                    && let Some(notice) = crate::left_out::skipped_notice(tree)
+                {
+                    self.board.say(notice, Source::File);
+                }
                 let Some(why) = ask_why(self.general.import_ask, *unit, *size) else {
                     let _landed = self.land(read, PendingAnswer::Scale(ImportScale::AsFile));
                     return;

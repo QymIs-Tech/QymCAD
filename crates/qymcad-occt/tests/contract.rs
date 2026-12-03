@@ -3,6 +3,10 @@
 //! one, the blob and exchange round trips, the check of the build. One binary, so the fixture is shared and OCCT is set
 //! up once.
 
+#[expect(dead_code, reason = "the samples are shared whole with the probes of the session, compat and ops")]
+#[path = "../../qymcad-session/tests/common/samples.rs"]
+mod private_samples;
+
 mod contract {
     /// The build door (`KernelSession::apply`): a blend answers alike wherever the seam of a round face stands, a
     /// result lands sound or is refused, an operation leaves the bodies it was handed as they were.

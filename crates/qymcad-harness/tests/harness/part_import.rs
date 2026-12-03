@@ -608,3 +608,41 @@ fn a_kept_file_of_a_long_name_keeps_its_buttons_in_the_tree() {
     driver.quit();
     assert!(again && delete, "the buttons of the row inside the tree: again {again}, delete {delete}");
 }
+
+/// THE STEP OF A FRAME COMES IN: `Rama.stp` (AP242, millimetres, 66 products, 57 solids), brought into a new
+/// assembly through File, Import - the program does not refuse it, the assembly holds parts with bodies built, and the
+/// one product that gives no face is named as not read.
+/// Reported behaviour: STEP files that 0.1.1 imported, this one among them, were refused. A private sample: passed over
+/// where it is not here.
+#[test]
+fn the_owners_step_of_a_frame_comes_in() {
+    let Some(path) = crate::private_samples::sample("Rama.stp") else { return };
+    let mut driver = start("import-rama");
+    driver.new_document(qymcad_harness::NewDoc::Assembly).expect("a new assembly");
+    driver.import(&path).expect("the file chosen");
+    let asked = driver.harness().read(|read| read.pending().is_some() || !read.dialogs().is_empty()).unwrap_or(false);
+    if asked {
+        driver.enter().expect("the landing is taken");
+        driver.settle().expect("the file lands");
+    }
+    let said = crate::part_profile::refusals(&driver);
+    let parts = driver
+        .harness()
+        .read(|read| {
+            let doc = read.doc();
+            doc.components().store().iter().filter(|c| c.kind == qymcad_doc::ComponentKind::Part).count()
+        })
+        .unwrap_or(0);
+    let bodies = driver.harness().read(|read| read.derived().bodies().len()).unwrap_or(0);
+    // the product of the file that gave no face is named, not lost without a word
+    let not_read = driver.harness().say(
+        &qymcad_phrase::Phrase::new(key!("import-not-read")).with("list", qymcad_phrase::Arg::Text(String::new())),
+    );
+    let told: Vec<String> = driver.harness().told().into_iter().map(|told| told.words).collect();
+    let named = told.iter().any(|words| words.starts_with(not_read.trim_end()));
+    driver.quit();
+    assert!(
+        parts > 0 && bodies > 0 && named,
+        "Rama.stp: {parts} parts, {bodies} bodies built, the empty product named {named}; said {said:?}, told {told:?}"
+    );
+}

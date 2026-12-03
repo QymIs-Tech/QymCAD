@@ -1,7 +1,8 @@
 //! WHAT A DRAWING DID NOT BRING IN, SAID BY KIND: every entity that did not come in as its file has it is named once,
 //! under what happened to it, as the released program said it (`import_door.rs`: "Not read: TEXT 3, HATCH 1"; the
 //! types of an IGES drawing under `io-iges-skipped` and `import-invalid`, `file_doors.rs` `drawing_note`). A text or a
-//! hatch lost without a word is found missing only later, by the person, on the drawing.
+//! hatch lost without a word is found missing only later, by the person, on the drawing. A product of a model file
+//! that gave no face is named the same way, the rest of the file brought in.
 
 use qymcad_io::{EntityName, FormatId, LeftOutCount, LeftOutWhy};
 use qymcad_notice::Notice;
@@ -29,6 +30,21 @@ pub(crate) fn left_out_notices(format: FormatId, left_out: &[LeftOutCount]) -> V
         notices.push(Notice { tone: Tone::Warning, phrase });
     }
     notices
+}
+
+/// THE PRODUCTS OF A MODEL FILE THAT CAME IN EMPTY, said once as not read: the nodes whose shape gave no face, by the
+/// name the file gives each, its number in the file where it gives none. `None` when every product came in.
+pub(crate) fn skipped_notice(tree: &qymcad_kernel_port::ExactTree) -> Option<Notice> {
+    if tree.skipped.is_empty() {
+        return None;
+    }
+    let named = |at: &qymcad_kernel_port::NodeIndex| {
+        let node = usize::try_from(at.index).ok().and_then(|index| tree.nodes.get(index));
+        let name = node.and_then(|node| node.name.clone()).filter(|name| !name.trim().is_empty());
+        name.unwrap_or_else(|| format!("#{}", at.index))
+    };
+    let list = Arg::Text(tree.skipped.iter().map(named).collect::<Vec<_>>().join(", "));
+    Some(Notice { tone: Tone::Warning, phrase: Phrase::new(key!("import-not-read")).with("list", list) })
 }
 
 /// One kind and how many of it, as the released words listed them: "TEXT 3" for a kind a DXF or an SVG names,

@@ -433,6 +433,7 @@ The projections laid after a rebuild: a projection made where nothing was derive
 WHAT A DRAWING DID NOT BRING IN, SAID BY KIND: every entity that did not come in as its file has it is named once,
 
 - `pub(crate) fn left_out_notices(format: FormatId, left_out: &[LeftOutCount]) -> Vec<Notice>` - The warnings of what a drawing of `format` did not bring in, one for each reason any entity has, in the released order: drawn another way, left out for its numbers, not read.
+- `pub(crate) fn skipped_notice(tree: &qymcad_kernel_port::ExactTree) -> Option<Notice>` - THE PRODUCTS OF A MODEL FILE THAT CAME IN EMPTY, said once as not read: the nodes whose shape gave no face, by the name the file gives each, its number in the file where it gives none.
 - `fn listed(count: &LeftOutCount, format: FormatId) -> String` - One kind and how many of it, as the released words listed them: "TEXT 3" for a kind a DXF or an SVG names, "406 x3" for an IGES type.
 
 ## `qymcad_session::levels`

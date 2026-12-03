@@ -5,7 +5,7 @@
 //! sound body within the ceiling of a blend's result, 2e-2 mm. The bodies are not distributed: read from the private
 //! samples, passed over without them. A wall of the first, as read, is built sound or refused for its tolerance.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use qymcad_kernel_port::{
@@ -23,10 +23,9 @@ const OUT: u64 = 2;
 /// The ceiling of the result of a blend, mm: `QYM_BLEND_RESULT_CEILING` of the bridge.
 const CEILING: f64 = 2e-2;
 
-/// The folder of the private samples: `QYMCAD_SAMPLES` where it is set, else `private/samples` of the tree.
+/// The folder of the private samples ([`crate::private_samples::samples_folder`]).
 fn samples() -> PathBuf {
-    std::env::var_os("QYMCAD_SAMPLES")
-        .map_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../private/samples"), PathBuf::from)
+    crate::private_samples::samples_folder()
 }
 
 /// A body of a reported fault, the middles of the edges rounded together, and the radii they are rounded at in turn.

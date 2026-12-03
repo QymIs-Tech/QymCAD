@@ -17,7 +17,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use qymcad_kernel_port::{
     BodyKey, DiagnosticSink, ExactFormat, ExactTree, ExchangeError, ExchangeSource, ExportTree, GeomQuality,
-    LengthUnit, OpKind, ReadSolid, RefusalReason, ShapeBytes,
+    ImportNode, LengthUnit, NodeIndex, OpKind, ReadSolid, RefusalReason, ShapeBytes, SolidOfFile,
 };
 
 use crate::bridge::{self, Context, ExportRow, FileBytes, FileFault, Refused, Shape, Why};
@@ -156,23 +156,87 @@ pub(crate) fn read(
         };
     let read = bridge::read_file(cx, format, FileBytes { bytes, path }).map_err(refuse)?;
     drop(held);
-    let solids = read
-        .solids
-        .iter()
-        .map(|shape| {
-            let step = land::step(cx, shape, quality)?;
-            let built = land::indexed(&land::display(cx, shape, step)?)?;
-            // a shape of a file with no face is no solid of a model: an IGES of curves and subfigures is read as a
-            // drawing by the caller, which a stored body of loose edges, drawn by its lines, is not
-            if built.faces().is_empty() {
-                return Err(Refused::of(RefusalReason::NotTessellated, "exchange/read/mesh"));
+    let landed = solids_of(cx, &read.solids, quality).map_err(refuse)?;
+    // a file of no solid with a face is refused, so an IGES of curves and subfigures is read as a drawing by the
+    // caller, which a stored body of loose edges, drawn by its lines, is not
+    if landed.solids.is_empty() && !read.solids.is_empty() {
+        return Err(refuse(Refused::of(RefusalReason::NotTessellated, "exchange/read/mesh")));
+    }
+    let renumbered = renumbered(read.nodes, &landed.kept);
+    Ok(ExactTree { nodes: renumbered.nodes, solids: landed.solids, skipped: renumbered.skipped })
+}
+
+/// The solids of a file read, and the place each shape of the file took among them: none for a shape left out.
+struct SolidsLanded {
+    solids: Vec<ReadSolid>,
+    kept: Vec<Kept>,
+}
+
+/// What became of one shape of a file read.
+#[derive(Clone, Copy)]
+enum Kept {
+    /// A solid, at this place among the solids.
+    At(u32),
+    /// Left out: it gives no face, or none that meshes.
+    LeftOut,
+}
+
+/// THE SOLIDS OF THE SHAPES OF A FILE, each as shape bytes and a display mesh: a shape that gives no face, or none
+/// that meshes, is no solid of a model and is left out, the others read. Reported behaviour: a STEP of 57 solids and
+/// one empty product was refused whole as not STEP.
+fn solids_of(cx: &Context, shapes: &[Shape], quality: GeomQuality) -> Result<SolidsLanded, Refused> {
+    let mut solids = Vec::new();
+    let mut kept = Vec::new();
+    for shape in shapes {
+        let step = land::step(cx, shape, quality)?;
+        let built = match land::display(cx, shape, step).and_then(|display| land::indexed(&display)) {
+            Ok(built) if !built.faces().is_empty() => built,
+            Ok(_) => {
+                kept.push(Kept::LeftOut);
+                continue;
             }
-            let blob = bridge::write_blob(cx, shape)?;
-            Ok(ReadSolid { shape: ShapeBytes::new(blob), built })
-        })
-        .collect::<Result<Vec<_>, Refused>>()
-        .map_err(refuse)?;
-    Ok(ExactTree { nodes: read.nodes, solids })
+            Err(refused) if refused.reason() == RefusalReason::NotTessellated => {
+                kept.push(Kept::LeftOut);
+                continue;
+            }
+            Err(refused) => return Err(refused),
+        };
+        let blob = bridge::write_blob(cx, shape)?;
+        kept.push(u32::try_from(solids.len()).map_or(Kept::LeftOut, Kept::At));
+        solids.push(ReadSolid { shape: ShapeBytes::new(blob), built });
+    }
+    Ok(SolidsLanded { solids, kept })
+}
+
+/// The nodes of a tree read with their solids renumbered, and the nodes left with none.
+struct Renumbered {
+    nodes: Vec<ImportNode>,
+    skipped: Vec<NodeIndex>,
+}
+
+/// THE NODES WITH THEIR SOLIDS RENUMBERED after shapes were left out: a node of a shape left out carries none and is
+/// named skipped, as is a repeat of it; a place the file does not hold stays as it is, for the landing to refuse.
+fn renumbered(mut nodes: Vec<ImportNode>, kept: &[Kept]) -> Renumbered {
+    let mut skipped = Vec::new();
+    for (at, node) in nodes.iter_mut().enumerate() {
+        let Some(solid) = node.solid else { continue };
+        match usize::try_from(solid.index).ok().and_then(|index| kept.get(index)) {
+            Some(Kept::At(index)) => node.solid = Some(SolidOfFile { index: *index }),
+            Some(Kept::LeftOut) => {
+                node.solid = None;
+                skipped.extend(u32::try_from(at).ok().map(|index| NodeIndex { index }));
+            }
+            None => {}
+        }
+    }
+    // a repeat of a product left out names itself too: each occurrence is a part the person misses
+    let left: Vec<NodeIndex> = skipped.clone();
+    for (at, node) in nodes.iter().enumerate() {
+        if node.repeat_of.is_some_and(|of| left.contains(&of)) {
+            skipped.extend(u32::try_from(at).ok().map(|index| NodeIndex { index }));
+        }
+    }
+    Renumbered { nodes, skipped }
 }
 
 /// THE EXACT EXPORT DOOR: the held bodies of a tree written as the bytes of a file.

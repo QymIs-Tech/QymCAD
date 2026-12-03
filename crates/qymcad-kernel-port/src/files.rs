@@ -165,6 +165,9 @@ pub struct ExactTree {
     pub nodes: Vec<ImportNode>,
     /// The solids, in the order [`ImportNode::solid`] counts them.
     pub solids: Vec<ReadSolid>,
+    /// The nodes whose shape gave no face, left with no solid: an empty product of a file read beside its solids,
+    /// said to the person rather than refusing the whole file.
+    pub skipped: Vec<NodeIndex>,
 }
 
 /// A colour of one face of a body written out, by the face's name.

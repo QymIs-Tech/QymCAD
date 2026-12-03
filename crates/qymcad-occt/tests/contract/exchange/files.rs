@@ -423,3 +423,17 @@ fn the_shipped_step_example_reads_into_solids_with_faces() {
     let bare = tree.solids.iter().filter(|s| s.built.faces().is_empty()).count();
     assert_eq!(bare, 0, "{bare} solids of the example came with no faces");
 }
+
+/// THE STEP OF A FRAME READS: `Rama.stp` (AP242 of a converter, millimetres, 66 products, 57 solids) read
+/// whole - its tree and its solids, none refused. What the kernel noted is said when it is refused. Reported
+/// behaviour: STEP files that 0.1.1 imported, this one among them, were refused as not STEP. A private sample: passed
+/// over where it is not here.
+#[test]
+fn the_owners_step_of_a_frame_reads() {
+    let Some(path) = crate::private_samples::sample("Rama.stp") else { return };
+    let mut k = Kernel::new();
+    let read = k.session().read(&ExchangeSource::File { path }, ExactFormat::Step);
+    let notes = k.notes();
+    let solids = read.as_ref().map(|tree| tree.solids.len());
+    assert!(matches!(solids, Ok(n) if n > 0), "Rama.stp read as {solids:?}; the kernel noted {notes:#?}");
+}
