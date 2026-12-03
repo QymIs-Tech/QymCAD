@@ -461,3 +461,50 @@ enum Stop {
     AfterBlock,
     AfterPocket,
 }
+
+/// AN EDIT OF ONE PART BUILDS NOTHING OF ANOTHER, WHATEVER THE OTHER HOLDS: two parts, the second holding a rounding of
+/// R6 on every edge of its block, past half its least side, which the kernel refuses - the height of the first part's block edited builds that block alone,
+/// not the refused rounding again; the bar of the first part moved above its pocket and back builds nothing of the
+/// second. Reported behaviour: an edit in one part, or its timeline moved, and every part was built again.
+#[test]
+fn an_edit_of_one_part_builds_nothing_of_another_whatever_the_other_holds() {
+    let mut failures = Vec::new();
+    // a refused node of the other part
+    let mut bench = Bench::new("reach-refused-beside");
+    let first = bench.part();
+    let first_block = bench.block(BLOCK);
+    let second = bench.new_part(Placement::shift(Vec3 { x: 60.0, y: 0.0, z: 0.0 }));
+    let second_block = bench.block_in(second, BLOCK);
+    // every edge of the block R6, past half its least side: refused
+    let refused = crate::export_policy::every_edge(&mut bench, second_block, Length::mm(6.0));
+    if !matches!(bench.state(refused), Some(NodeOutcome::Failed { .. })) {
+        failures.push(format!("GUARD: the rounding of R50 stands {:?}, refused wanted", bench.state(refused)));
+    }
+    bench.enter(first);
+    bench.height(first_block, 12.0);
+    if built(&bench) != 1 {
+        failures.push(format!("beside a refused node, the edit built {} nodes, the one prism wanted", built(&bench)));
+    }
+    // the bar of the first part moved and back
+    let mut bench = Bench::new("reach-bar-beside");
+    let first = bench.part();
+    let block = bench.block(BLOCK);
+    let pocket = bench.pocket(block, Pocket { half: 3.0, depth: Length::mm(3.0) });
+    let second = bench.new_part(Placement::shift(Vec3 { x: 60.0, y: 0.0, z: 0.0 }));
+    let other = bench.block_in(second, BLOCK);
+    let other_recipe = recipe(&bench, other);
+    bench.enter(first);
+    let bar = |at| OpRequest::Timeline(TimelineOp::SetBar(at));
+    let _up = bench.run(&bar(BarAt::After(block)));
+    if built(&bench) != 0 {
+        failures.push(format!("the bar moved above the pocket built {} nodes, none wanted", built(&bench)));
+    }
+    let _down = bench.run(&bar(BarAt::EndOf(first)));
+    if built(&bench) != 1 {
+        failures.push(format!("the bar back at the end built {} nodes, the pocket alone wanted", built(&bench)));
+    }
+    if recipe(&bench, other) != other_recipe || bench.state(pocket) != Some(NodeOutcome::Built) {
+        failures.push("the other part's block changed, or the pocket did not build".to_owned());
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

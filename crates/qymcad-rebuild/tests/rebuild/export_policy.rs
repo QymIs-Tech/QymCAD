@@ -31,7 +31,7 @@ struct Parts {
 
 /// A fillet of `radius` on the first edge of the own body of `node`.
 /// Every edge of the body of `node` rounded `radius`, rolled on its edges.
-fn every_edge(bench: &mut Bench, node: Id<qymcad_doc::Node>, radius: Length) -> Id<qymcad_doc::Node> {
+pub(crate) fn every_edge(bench: &mut Bench, node: Id<qymcad_doc::Node>, radius: Length) -> Id<qymcad_doc::Node> {
     let edges: Vec<_> = bench.body(node).lines.iter().map(|l| l.name).collect();
     let picks = edges.into_iter().map(|edge| bench.pick(node, edge)).collect();
     bench.feature(FeatureKind::Fillet(FilletFeature {
