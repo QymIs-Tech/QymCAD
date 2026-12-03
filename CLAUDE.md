@@ -126,7 +126,10 @@ chain of real use (`crates/qymcad-harness/src/user_case.rs`).
   seeded generated inputs over the whole range (`proptest`). A reported fault adds the missing dimension to one of
   these, never a test of the one input. A test that passes with the function body replaced by a constant is no test.
 - No fake anywhere: no fake kernel, session, tool, stub or mock. A test runs the real crates; one that needs a higher
-  crate lives where that crate is reachable (the tests of a higher crate, or `qymcad-harness`).
+  crate lives where that crate is reachable (the tests of a higher crate, or `qymcad-harness`). The one exception:
+  the checks of the packaging (`crates/qymcad/tests/packaging/`) stand in for programs this machine lacks or must
+  not touch - `otool`, `install_name_tool`, `codesign`, `rcodesign`, `dmgbuild`, the clipboard, a refused `openssl`
+  export - by scripts on `PATH`, and run the real packaging scripts with them.
 - The program is driven only through `qymcad::harness` by `qymcad_harness::Driver`, with real frames: the pointer
   moves, rests, presses and lets go in frames of their own; a handler called directly skips the frame and lies. What
   the view shows is looked at as a picture (`Driver::picture`, `qymcad_raster::picture_of_view`).
