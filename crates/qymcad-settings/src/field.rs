@@ -67,6 +67,7 @@ pub enum FieldId {
     Shading,
     ModelEdges,
     Viewcube,
+    GizmoSize,
     Mouse,
     ZoomAt,
     ZoomEditing,

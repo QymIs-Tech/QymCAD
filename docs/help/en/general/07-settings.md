@@ -8,7 +8,7 @@ The settings window is split into sections; above them is a search that finds a 
   the last project, units on import, autosave, undo depth, how many processors to give to computing, how finely bodies
   are drawn, update checks, recent files, the settings profile.
 - **Appearance** — colour scheme, interface scale.
-- **Viewport** — engine, projection, shading, view cube, mouse navigation, wheel zoom, pointing
+- **Viewport** — engine, projection, shading, view cube, size of the handles, mouse navigation, wheel zoom, pointing
   precision, ghost transparency, field of view, antialiasing.
 - **Sketch** — snapping, grid step, rotation step, auto constraints; what a dimension label says (name, formula), how its text lies
   and its size — with the Smaller and Larger buttons; the buttons of the bar of the sketch.

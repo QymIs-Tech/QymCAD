@@ -162,11 +162,13 @@ THE ONE DOOR A CHECK DRIVES THE PROGRAM THROUGH: the program started on a home t
   - `pub fn spec(&self, tool: &ToolId) -> Option<ToolSpec>` - The spec of a tool of the registry.
   - `pub fn read<R>(&self, read: impl FnOnce(SessionView<'_>) -> R) -> Option<R>` - A READ OF THE SESSION: the document shown and its derived data, the history's names, the selection, the board.
   - `pub fn held<R>(&self, read: impl FnOnce(&ToolView<'_>) -> R) -> Option<R>` - A READ OF THE TOOL IN HAND: its spec, state, stage, the field holding the keyboard, what it told; `None` with nothing in hand.
+  - `pub fn tool_handles(&self, camera: &Camera) -> Option<qymcad_viewport::ToolHandles>` - THE HANDLES OF THE TOOL IN HAND laid for `camera` as the view lays them, at the size of the handles of the settings: what it draws and what a press hits.
   - `pub fn view(&mut self) -> Option<ViewSeen>` - THE 3D VIEW as the last frame laid it: the scene made by the scene's one door from what the program holds, the camera of the view shown and the sketch open.
   - `pub fn laid_over(&self) -> Vec<qymcad_pick::LayoutElement>` - THE ELEMENTS THE WORKBENCHES LAY OVER THE VIEW as the window lays them now (the badges of the constraints of the open sketch), the pointer over nothing: what each stands for and whether it is drawn.
   - `pub fn bench(&self) -> Option<WorkbenchId>` - The workbench worked in now.
   - `pub fn setting_rows(&self) -> Vec<SettingShown>` - THE ROWS OF THE SETTINGS WINDOW, each with the value the window shows: the program's own and every row a workbench registered, in the order of the store.
   - `pub fn icon_svg(&self, id: qymcad_icons::IconId) -> Option<Vec<u8>>` - THE PICTURE OF THE ICON `id` the window draws now: the SVG the cascade of the themes turned on gave, painted in the scheme.
+  - `pub fn palette(&self) -> Option<&qymcad_scheme::Palette>` - The colours of the scheme the program draws with.
   - `pub fn settings(&self) -> Option<&Settings>` - The settings the program runs with.
   - `pub fn say(&self, phrase: &Phrase) -> String` - The words of `phrase` in the language of the program.
   - `pub fn is_catalogue_words(&self, text: &str) -> bool` - WHETHER `text` IS WORDS OF THE CATALOGUE, as an entry of the language spoken writes them: a check that takes kebab-case on screen for a key the catalogue lacks asks this first, so a word written that way in the catalogue (the way an arc is drawn, "centre-start-end") is not taken for a key.

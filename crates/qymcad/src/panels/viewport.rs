@@ -106,7 +106,8 @@ impl Panel<Ask> for ViewPanel {
         let shown = &read.view().view;
         let camera = camera_of(shown, &scene);
         let held = program.hand.tools.held();
-        let handles = held.as_ref().map(|tool| Arc::new(ToolHandles::lay(tool, &camera)));
+        let settings = &world.store.settings().viewport;
+        let handles = held.as_ref().map(|tool| Arc::new(ToolHandles::lay(tool, &camera, settings.gizmo)));
         let mut overlays = scene_overlays(&scene, marks_of(shown, world.sketch(), open_freedom(world).as_ref()));
         let picked = crate::scene::selection_lit_beside(world.session.read(), &scene, held.as_ref()).items;
         let open = self.open_borders.of(&scene, read.derived()).iter().cloned();
@@ -124,7 +125,6 @@ impl Panel<Ask> for ViewPanel {
             .chain(laid_over.iter().map(|laid| -> &dyn HitLayout { laid.as_ref() }))
             .collect();
         let wants = program.hand.tools.wants().unwrap_or_else(|| rest_wants(program));
-        let settings = &world.store.settings().viewport;
         // the points the tool in hand moves are no targets of the snap: a point dragged does not snap to itself
         let moving = program.hand.tools.held().map(|tool| tool.derived.moving.clone()).unwrap_or_default();
         let snap = super::sheet_snap::sheet_snap(program, &moving);

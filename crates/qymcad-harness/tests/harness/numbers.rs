@@ -3,12 +3,9 @@
 //! message of an angle and in a size, every place by [`format_value`] and nothing of its own; a length in millimetres
 //! in every style, as the released program showed it.
 
-use std::path::Path;
-
 use qymcad_doc::FeatureCode;
-use qymcad_harness::{CheckHome, Driver, Fixture, Machine, SettingsWritten};
+use qymcad_harness::{Driver, Fixture};
 use qymcad_phrase::{Arg, Phrase, key};
-use qymcad_settings::{FieldId, SettingValue, SettingsChange};
 use qymcad_value::{Decimals, NumberStyle, Quantity, format_value};
 
 /// `count` decimals.
@@ -18,17 +15,7 @@ fn decimals(count: u8) -> Decimals {
 
 /// The program started on a fresh home whose settings show numbers in `numbers`.
 fn start_with(name: &str, numbers: NumberStyle) -> Driver {
-    let home = CheckHome::under(Path::new(env!("CARGO_TARGET_TMPDIR")), name).expect("a home of the check");
-    let written = home.change_settings(|opened| {
-        let mut settings = opened.clone();
-        settings.general.numbers = numbers;
-        SettingsChange { field: FieldId::Profile, value: SettingValue::Profile(Box::new(settings)) }
-    });
-    assert_eq!(written.ok(), Some(SettingsWritten::Changed), "the settings are written");
-    match Driver::start(Machine::of(home)) {
-        Ok(driver) => driver,
-        Err(error) => panic!("the program starts: {error}"),
-    }
+    crate::start_with_settings(name, |settings| settings.general.numbers = numbers)
 }
 
 /// The digits the one display gives `value` of `quantity` in `numbers`.

@@ -63,6 +63,11 @@ settings-viewcube = Navigation cube
 settings-viewcube-small = Small
 settings-viewcube-medium = Medium
 settings-viewcube-large = Large
+settings-gizmo = Size of the handles
+settings-gizmo-hint = The arrows and rings of a tool at the geometry: larger is easier to hit
+settings-gizmo-small = Small
+settings-gizmo-medium = Medium
+settings-gizmo-large = Large
 settings-scheme = Colour scheme
 
 scheme-dark = Dark

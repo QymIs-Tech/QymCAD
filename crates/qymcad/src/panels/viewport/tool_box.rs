@@ -49,7 +49,7 @@ impl ShownTool<'_, '_> {
             state.let_go();
             return Vec::new();
         };
-        let laid = ToolHandles::lay(&left, at.camera);
+        let laid = ToolHandles::lay(&left, at.camera, program.world.store.settings().viewport.gizmo);
         let spots = FrameSpots {
             area: at.area,
             camera: at.camera,

@@ -14,7 +14,7 @@ use crate::field::{FieldId, SectionId};
 use crate::general::{HelpOpens, MeshDensity};
 use crate::layout::{BarAlign, BarLines, WorkbenchCode};
 use crate::look::{Engine, FaceShading, MouseNav, OrbitAbout, PickPrecision, Projection, Samples, UpdateEvery};
-use crate::look::{ViewcubeSize, ZoomAt, ZoomWhileEditing};
+use crate::look::{GizmoSize, ViewcubeSize, ZoomAt, ZoomWhileEditing};
 use crate::page::{PageId, RowPlace};
 use crate::value::{ChangeRefused, SettingValue, workbench_stored};
 
@@ -170,7 +170,7 @@ const COUNT: NumberDecl = NumberDecl {
 };
 
 /// The program's own rows, in the order of the window.
-const OWN_ROWS: [Decl; 44] = [
+const OWN_ROWS: [Decl; 45] = [
     Decl {
         field: FieldId::Language,
         section: SectionId::General,
@@ -284,6 +284,15 @@ const OWN_ROWS: [Decl; 44] = [
         label: key!("settings-viewcube"),
         hint: None,
         shape: Shape::Choice(items_of::<ViewcubeSize>),
+        element: Element::Stacked,
+    },
+    Decl {
+        field: FieldId::GizmoSize,
+        section: SectionId::Viewport,
+        place: RowPlace::on(PageId::View),
+        label: key!("settings-gizmo"),
+        hint: Some(key!("settings-gizmo-hint")),
+        shape: Shape::Choice(items_of::<GizmoSize>),
         element: Element::Stacked,
     },
     Decl {

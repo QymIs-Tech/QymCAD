@@ -15,13 +15,13 @@
 //! arrow 2.5, ball 5, the one dragged ring 2.8, arrow 4, ball 7.5; a freedom of a joint its ring in the colour of what
 //! is active, 1.8 points, 3.2 dragged, its arrow in the colour of a preview, 2.5 and ball 5, 4 and 7.5 dragged.
 
-use qymcad_doc::Axis3;
 use qymcad_math::{Point3, Unit3};
 use qymcad_pick::{
     ElementId, ElementRole, HitLayout, HitShape, LayoutElement, LayoutId, Reach, ScreenSegment, Showing,
 };
 use qymcad_raster::{Anchor, DrawLayout, GlyphPiece, GlyphShape, Overlay, OverlayRole, Stroke};
 use qymcad_select::Modifiers;
+use qymcad_settings::GizmoSize;
 use qymcad_tool::{HandleClick, HandleItem, HandleKey, HandleKind, HandleLook, HandleMove, HandleRate, ToolView};
 use qymcad_view::{Camera, ScreenPoint, ScreenVec};
 
@@ -114,9 +114,7 @@ impl Laid {
         let (widths, role) = match self.look {
             HandleLook::Command if self.held == Held::Dragged => (COMMAND, OverlayRole::Highlight),
             HandleLook::Command => (COMMAND, OverlayRole::HandleFace),
-            HandleLook::Axis(Axis3::X) => (GIZMO, OverlayRole::AxisX),
-            HandleLook::Axis(Axis3::Y) => (GIZMO, OverlayRole::AxisY),
-            HandleLook::Axis(Axis3::Z) => (GIZMO, OverlayRole::AxisZ),
+            HandleLook::Axis(axis) => (GIZMO, OverlayRole::of_axis(axis)),
             HandleLook::Freedom if ring => (FREEDOM, OverlayRole::Active),
             HandleLook::Freedom => (FREEDOM, OverlayRole::Preview),
         };
@@ -157,7 +155,7 @@ pub struct ToolHandles {
 /// THE ARROWS OF THE FIRST LEGS a handle of `view` flips ([`qymcad_tool::Drives::FlipsLeg`]): one at the middle of each
 /// edge of the chamfer previewed - built or refused by the kernel - into the face its first leg lies on, as the kernel
 /// lays it, laid in the frame of the part, placed where the part stands, each standing for its edge.
-fn first_legs(view: &ToolView<'_>, camera: &Camera) -> Vec<Laid> {
+fn first_legs(view: &ToolView<'_>, camera: &Camera, scale: f64) -> Vec<Laid> {
     let Some(body) = view.legs else { return Vec::new() };
     let mut laid = Vec::new();
     for spec in view.spec.handles.iter().filter(|spec| matches!(spec.drives, qymcad_tool::Drives::FlipsLeg)) {
@@ -165,7 +163,7 @@ fn first_legs(view: &ToolView<'_>, camera: &Camera) -> Vec<Laid> {
             let at = body.world.point(leg.at);
             let dir = body.world.rotation.apply_unit(leg.into);
             let item = HandleItem::Edge { edge: leg.edge };
-            let Some(shape) = arrow(camera, at, dir) else { continue };
+            let Some(shape) = arrow(camera, Along { at, dir, scale }) else { continue };
             laid.push(Laid {
                 handle: spec.key.clone(),
                 shape,
@@ -233,11 +231,12 @@ fn element_of(number: usize, one: &Laid) -> LayoutElement {
 }
 
 impl ToolHandles {
-    /// The handles of `view` as `camera` lays them: one element per handle the tool derived whose field the box shows
-    /// (or that is only clicked), in the tool's order, the element's number its place among those laid. An arrow
-    /// pointing at the eye is not laid.
+    /// The handles of `view` as `camera` lays them, at the size of the settings: one element per handle the tool
+    /// derived whose field the box shows (or that is only clicked), in the tool's order, the element's number its
+    /// place among those laid. An arrow pointing at the eye is not laid.
     #[must_use]
-    pub fn lay(view: &ToolView<'_>, camera: &Camera) -> ToolHandles {
+    pub fn lay(view: &ToolView<'_>, camera: &Camera, size: GizmoSize) -> ToolHandles {
+        let scale = scale_of(size);
         let shown = view.shown_fields();
         let mut laid = Vec::new();
         for place in &view.derived.handles {
@@ -250,8 +249,8 @@ impl ToolHandles {
                 continue;
             }
             let shape = match spec.kind {
-                HandleKind::Arrow => arrow(camera, place.at, place.dir),
-                HandleKind::Ring => Some(ring(camera, place.at, place.dir)),
+                HandleKind::Arrow => arrow(camera, Along { at: place.at, dir: place.dir, scale }),
+                HandleKind::Ring => Some(ring(camera, Along { at: place.at, dir: place.dir, scale })),
             };
             if let Some(shape) = shape {
                 laid.push(Laid {
@@ -265,7 +264,7 @@ impl ToolHandles {
                 });
             }
         }
-        laid.extend(first_legs(view, camera));
+        laid.extend(first_legs(view, camera, scale));
         let elements = laid.iter().enumerate().map(|(number, one)| element_of(number, one)).collect();
         ToolHandles { laid, elements }
     }
@@ -338,23 +337,45 @@ fn points_per_mm(camera: &Camera, at: Point3) -> f64 {
     camera.project(at + right).screen.distance(camera.project(at).screen).max(NO_LENGTH)
 }
 
-/// An arrow at `at` along `dir`: as long as 60 points of the sight across, foreshortened as `dir` turns to the eye;
-/// `None` when it points at the eye.
-fn arrow(camera: &Camera, at: Point3, dir: Unit3) -> Option<Shape> {
+/// Where a handle stands and how large it is laid: at `at`, along or about `dir`, its size times `scale`.
+#[derive(Clone, Copy)]
+struct Along {
+    at: Point3,
+    dir: Unit3,
+    scale: f64,
+}
+
+/// How much larger than the small handles the size `size` lays them: medium by two fifths, large by four fifths -
+/// arrows of 60, 84 and 108 points, rings of 42, 59 and 76 points in radius. Each step grows the part of an arrow that
+/// is hit, past its gap of 16 points off the foot, from 44 to 68 and 92 points: half again and twice the small one, so
+/// a pointer that missed the small one lands on the next.
+fn scale_of(size: GizmoSize) -> f64 {
+    match size {
+        GizmoSize::Small => 1.0,
+        GizmoSize::Medium => 1.4,
+        GizmoSize::Large => 1.8,
+    }
+}
+
+/// An arrow at `at` along `dir`: as long as 60 points of the sight across times the scale, foreshortened as `dir`
+/// turns to the eye; `None` when it points at the eye.
+fn arrow(camera: &Camera, handle: Along) -> Option<Shape> {
+    let Along { at, dir, scale } = handle;
     let from = camera.project(at).screen;
     let per_mm = camera.project(at + dir.get()).screen.since(from);
     let across = points_per_mm(camera, at);
     if per_mm.length() < END_ON_SHARE * across {
         return None;
     }
-    let reach = ARROW_LENGTH / across;
+    let reach = ARROW_LENGTH * scale / across;
     let tip = from.moved(ScreenVec { x: per_mm.x * reach, y: per_mm.y * reach });
     Some(Shape::Arrow { from, tip, per_mm })
 }
 
-/// A ring at `at` about `dir`.
-fn ring(camera: &Camera, at: Point3, dir: Unit3) -> Shape {
-    let radius = RING_RADIUS / points_per_mm(camera, at);
+/// A ring at `at` about `dir`, its radius times the scale.
+fn ring(camera: &Camera, handle: Along) -> Shape {
+    let Along { at, dir, scale } = handle;
+    let radius = RING_RADIUS * scale / points_per_mm(camera, at);
     let u = dir.any_perpendicular().get();
     let v = dir.get().cross(u);
     let step = std::f64::consts::TAU / f64::from(RING_CHORDS);

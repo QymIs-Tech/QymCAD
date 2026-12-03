@@ -1220,6 +1220,7 @@ A tool as data: its head, its flow, its modes, switches and presses, its pick sl
   - `pub fn switch(&self, key: &SwitchKey) -> Option<&SwitchSpec>` - The switch `key`.
   - `pub fn press(&self, key: &PressKey) -> Option<&PressSpec>` - The press `key`.
   - `pub fn handle(&self, key: &HandleKey) -> Option<&HandleSpec>` - The handle `key`.
+  - `pub fn axis_of_field(&self, field: &FieldKey) -> Option<qymcad_doc::Axis3>` - THE AXIS A FIELD GOES ALONG OR TURNS ABOUT: the axis of the handle of the gizmo that drives it as its own - an arrow or a ring drawn in the colour of that axis - so the field is shown in that colour too, and a person sees which way the number typed goes.
   - `pub fn words(&self) -> Vec<&MessageKey>` - Every catalogue key the tool shows: its name, the captions and words of its modes, switches and presses, the asks and readouts of its slots and the captions of its fields.
 
 ## `qymcad_tool::state::fill`

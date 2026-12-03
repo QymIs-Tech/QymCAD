@@ -18,8 +18,8 @@ use crate::general::{
 use crate::hotkeys::HotkeySettings;
 use crate::layout::{BarAlign, BarLines, BarOpacity, BarSet, BarSize, Captions, PanelKey, PanelOpacity, WorkbenchCode};
 use crate::look::{
-    Engine, FaceShading, FieldOfView, GhostAlpha, IconChoice, MouseNav, OrbitAbout, PickPrecision, Projection, Samples,
-    UiScale, UpdateEvery, ViewcubeSize, ZoomAt, ZoomWhileEditing,
+    Engine, FaceShading, FieldOfView, GhostAlpha, GizmoSize, IconChoice, MouseNav, OrbitAbout, PickPrecision,
+    Projection, Samples, UiScale, UpdateEvery, ViewcubeSize, ZoomAt, ZoomWhileEditing,
 };
 use crate::machine::{AdapterChoice, MachineState};
 use crate::rows::{RowKind, SettingRow};
@@ -183,6 +183,7 @@ pub(crate) fn read(settings: &Settings, machine: &MachineState, field: &FieldId)
         FieldId::Shading => choice(viewport.shading),
         FieldId::ModelEdges => SettingValue::Switch(viewport.edges.switched()),
         FieldId::Viewcube => choice(viewport.viewcube),
+        FieldId::GizmoSize => choice(viewport.gizmo),
         FieldId::Mouse => choice(viewport.mouse),
         FieldId::ZoomAt => choice(viewport.zoom_at),
         FieldId::ZoomEditing => choice(viewport.zoom_editing),
@@ -314,6 +315,7 @@ pub(crate) fn write(held: &mut Held<'_>, row: &SettingRow, value: SettingValue) 
         FieldId::Shading => settings.viewport.shading = chosen::<FaceShading>(value)?,
         FieldId::ModelEdges => settings.viewport.edges = switched::<ModelEdges>(&value)?,
         FieldId::Viewcube => settings.viewport.viewcube = chosen::<ViewcubeSize>(value)?,
+        FieldId::GizmoSize => settings.viewport.gizmo = chosen::<GizmoSize>(value)?,
         FieldId::Mouse => settings.viewport.mouse = chosen::<MouseNav>(value)?,
         FieldId::ZoomAt => settings.viewport.zoom_at = chosen::<ZoomAt>(value)?,
         FieldId::ZoomEditing => settings.viewport.zoom_editing = chosen::<ZoomWhileEditing>(value)?,
@@ -432,6 +434,7 @@ pub fn effects_of(field: &FieldId) -> Vec<Effect> {
         | FieldId::StartScreen
         | FieldId::ImportAsk
         | FieldId::Viewcube
+        | FieldId::GizmoSize
         | FieldId::Mouse
         | FieldId::ZoomAt
         | FieldId::ZoomEditing

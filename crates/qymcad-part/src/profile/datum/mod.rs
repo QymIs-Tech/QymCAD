@@ -20,9 +20,9 @@ use qymcad_phrase::{Key, key};
 use qymcad_pick::{PickScope, WantKind};
 use qymcad_tool::{
     BoxLayout, BoxRow, BoxSection, ChoiceKey, Condition, Derived, DirectionFields, Draft, Drives, FieldKey, FieldSpec,
-    HandleKey, HandleKind, HandleSpec, HitAnswer, IconId, IconRef, ModeKey, Need, OpField, OpKind, Pick, ProductKind,
-    ReopenTarget, Reopens, RowKind, Shown, SlotKey, SlotSpec, Tag, Takes, TakesBefore, ToolHead, ToolRead, ToolSpec,
-    ToolStart, ToolState, usual,
+    HandleKey, HandleKind, HandleLook, HandleSpec, HitAnswer, IconId, IconRef, ModeKey, Need, OpField, OpKind, Pick,
+    ProductKind, ReopenTarget, Reopens, RowKind, Shown, SlotKey, SlotSpec, Tag, Takes, TakesBefore, ToolHead, ToolRead,
+    ToolSpec, ToolStart, ToolState, usual,
 };
 
 use super::frame::{Framed, Hooks, SlotWords, choice, command_spec, field, mode_is, modes, slot};
@@ -265,7 +265,10 @@ pub(in crate::profile) fn arrows(numbers: &Xyz) -> Vec<HandleSpec> {
     Axis3::ALL
         .into_iter()
         .map(|axis| {
-            HandleSpec::of_command(numbers.arrow(axis), HandleKind::Arrow, Drives::Field(numbers.of(axis).clone()))
+            // in the colour of its axis, as a gizmo's arrow, its number captioned so
+            let arrow =
+                HandleSpec::of_command(numbers.arrow(axis), HandleKind::Arrow, Drives::Field(numbers.of(axis).clone()));
+            HandleSpec { look: HandleLook::Axis(axis), ..arrow }
         })
         .collect()
 }
@@ -276,7 +279,12 @@ fn rings(direction: &Xyz) -> Vec<HandleSpec> {
     Axis3::ALL
         .into_iter()
         .map(|axis| {
-            HandleSpec::of_command(direction.ring(axis), HandleKind::Ring, Drives::Direction(direction.direction()))
+            let ring = HandleSpec::of_command(
+                direction.ring(axis),
+                HandleKind::Ring,
+                Drives::Direction(direction.direction()),
+            );
+            HandleSpec { look: HandleLook::Axis(axis), ..ring }
         })
         .collect()
 }

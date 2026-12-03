@@ -575,6 +575,14 @@ impl Harness {
         program.hand.tools.held().map(|view| read(&view))
     }
 
+    /// THE HANDLES OF THE TOOL IN HAND laid for `camera` as the view lays them, at the size of the handles of the
+    /// settings: what it draws and what a press hits. `None` with no tool in hand.
+    #[must_use]
+    pub fn tool_handles(&self, camera: &Camera) -> Option<qymcad_viewport::ToolHandles> {
+        let size = self.settings()?.viewport.gizmo;
+        self.held(|tool| qymcad_viewport::ToolHandles::lay(tool, camera, size))
+    }
+
     /// THE 3D VIEW as the last frame laid it: the scene made by the scene's one door from what the program holds, the
     /// camera of the view shown and the sketch open.
     pub fn view(&mut self) -> Option<ViewSeen> {
@@ -621,6 +629,12 @@ impl Harness {
             qymcad_ui::ButtonIcon::Theme(theme) => Some(theme.icon.svg.to_vec()),
             qymcad_ui::ButtonIcon::Glyph(_) => None,
         }
+    }
+
+    /// The colours of the scheme the program draws with.
+    #[must_use]
+    pub fn palette(&self) -> Option<&qymcad_scheme::Palette> {
+        self.frontend.program().map(|program| &program.world.looks.palette)
     }
 
     /// The settings the program runs with.

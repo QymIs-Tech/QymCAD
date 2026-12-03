@@ -502,6 +502,19 @@ pub enum OverlayRole {
     OtherSet,
 }
 
+impl OverlayRole {
+    /// THE ROLE OF AN AXIS: the colour of everything drawn along or about it - an arrow or a ring of a gizmo, the
+    /// caption of its number in the box.
+    #[must_use]
+    pub fn of_axis(axis: qymcad_doc::Axis3) -> OverlayRole {
+        match axis {
+            qymcad_doc::Axis3::X => OverlayRole::AxisX,
+            qymcad_doc::Axis3::Y => OverlayRole::AxisY,
+            qymcad_doc::Axis3::Z => OverlayRole::AxisZ,
+        }
+    }
+}
+
 /// A small drawing in logical points about its anchor, x to the right and y down: the same pieces on every painter.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct GlyphShape {

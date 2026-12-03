@@ -50,7 +50,7 @@ impl Driver {
         use qymcad_pick::HitLayout as _;
         let at = self.in_space(near, aim)?;
         let camera = self.view()?.camera;
-        let laid = self.harness().held(|tool| qymcad_viewport::ToolHandles::lay(tool, &camera));
+        let laid = self.harness().tool_handles(&camera);
         let not_in_view = || DriverError::NotInView { aim: aim.clone() };
         let handles = laid.ok_or_else(not_in_view)?;
         let mut best: Option<Pos2> = None;

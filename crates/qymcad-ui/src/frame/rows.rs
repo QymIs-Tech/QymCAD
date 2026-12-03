@@ -365,8 +365,21 @@ fn caption_cell(ui: &mut Ui, laying: &Laying<'_, '_>, line: &Line<'_>, fields: &
             .map(|caption| look.words.say(&caption)),
         Caption::Tag(tag) => tag.map(|tag| tag_words(tag, look)),
     };
-    let _caption = ui.label(caption.unwrap_or_default());
+    let _caption = ui.label(tinted(laying, fields, RichText::new(caption.unwrap_or_default())));
     Vec::new()
+}
+
+/// The words of a caption, in the colour of the axis of its field where a handle of the gizmo drives it along or about
+/// one, as its arrow or ring is drawn ([`qymcad_tool::ToolSpec::axis_of_field`]).
+fn tinted(laying: &Laying<'_, '_>, fields: &[Placed<'_>], words: RichText) -> RichText {
+    let axis = fields.first().and_then(|field| laying.view.spec.axis_of_field(&field.spec.key));
+    match axis {
+        Some(axis) => {
+            let rgb = qymcad_raster::role_colour(qymcad_raster::OverlayRole::of_axis(axis), laying.look.palette);
+            words.color(crate::look::colour(rgb))
+        }
+        None => words,
+    }
 }
 
 /// A line of the box and the fields of it this box shows.

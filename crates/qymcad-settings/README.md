@@ -39,7 +39,7 @@ the combinations each system keeps for itself, rebinding with clashes, and follo
 - `GeneralSettings`, `MeshDensity` - the general section; how finely bodies are drawn is chosen there, a drawing
   setting of the program and not of the document
 - `SnappingSettings`, `GridStep`, `TurnStep`, `SnapInference` - what the cursor and the handles snap to
-- `ViewportSettings`, `MouseNav`, `ZoomAt`, `OrbitAbout`, `PickPrecision`, `Projection` - the view and the mouse
+- `ViewportSettings`, `ViewcubeSize`, `GizmoSize`, `MouseNav`, `ZoomAt`, `OrbitAbout`, `PickPrecision`, `Projection` - the view and the mouse
 - `LayoutSettings`, `WorkbenchCode`, `PanelKey`, `BarSet`, `BarLook`, `PanelOpacity` - the places of the panels, the bars of tools and the opacity of the panels over the view
 - `carried_from_released`, `released_action` - the settings and the keys an earlier version's `app.ron` holds
 - `HotkeySettings::bind`, `HotkeySettings::settle`, `HotkeySettings::reset`, `HotkeySettings::reset_area` - rebind an

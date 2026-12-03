@@ -302,6 +302,11 @@ The sections of how the program looks and moves: appearance, the viewport, graph
   - `const ALL: &'static [ViewcubeSize]`
   - `fn code(self) -> &'static str`
   - `fn label(self) -> Key`
+- `pub enum GizmoSize` - THE SIZE OF THE HANDLES OF A TOOL - the arrows and the rings of a gizmo, the arrows of a length: small, as they stood first, or larger, as a pointer hard to hold still on a small handle needs.
+- `impl Choice for GizmoSize`
+  - `const ALL: &'static [GizmoSize]`
+  - `fn code(self) -> &'static str`
+  - `fn label(self) -> Key`
 - `pub enum MouseNav` - How the mouse moves the view: the program's own layout, or a faithful copy of the program a layout is named after.
 - `impl Choice for MouseNav`
   - `const ALL: &'static [MouseNav]`
@@ -487,7 +492,7 @@ The table of rows: one row per setting, read by the settings window (which draws
 - `enum Shape` - How a declared row is drawn.
 - `struct Decl` - A row as declared.
 - `const COUNT: NumberDecl` - A whole number with a step of one; each row sets its own ends.
-- `const OWN_ROWS: [Decl; 44]` - The program's own rows, in the order of the window.
+- `const OWN_ROWS: [Decl; 45]` - The program's own rows, in the order of the window.
 - `pub fn own_row(field: &FieldId) -> Option<SettingRow>` - The program's own row of `field`: a workbench that shows one of the program's own settings on its page registers this row again with its place changed ([`crate::SettingsStore::register`] keeps one row per field).
 - `pub fn own_rows() -> Vec<SettingRow>` - The program's own rows, in the order of the window.
 - `impl NumberDecl`

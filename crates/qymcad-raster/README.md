@@ -60,7 +60,7 @@ The display list over the view:
 - `Cover::share` - the share of a pixel a fill of that cover covers, 0..1: what a check that reads a tinted fill off
   a picture mixes to
 - `both_ways` - triangles laid both ways round, for a sheet with no inside read from either side
-- `OverlayRole`, `role_colour` - what an overlay means, and the one map from that meaning to a palette colour
+- `OverlayRole`, `OverlayRole::of_axis`, `role_colour` - what an overlay means (the role of an axis among them), and the one map from that meaning to a palette colour
 - `GlyphShape`, `GlyphPiece`, `GlyphShape::cross`, `CrossLook` - a small drawing in logical points about its anchor, the same pieces on every painter; a cross with a ring about its crossing (a datum point, the base point of a copy)
 - `DrawLayout` - a layout (handles, glyphs, dimension lines and their captions) drawn over the view and hit by the
   pick from the same value

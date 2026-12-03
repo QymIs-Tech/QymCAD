@@ -163,21 +163,23 @@ The handles of the tool in hand, laid out once on the screen and both drawn and 
 - `enum Shape` - How a handle is laid.
 - `enum Turn` - Which way a turn about a ring's axis goes on the screen.
 - `pub struct ToolHandles` - THE HANDLES OF THE TOOL IN HAND, laid on the screen by the camera of the frame: the value the pick hits ([`HitLayout`]) and the painters draw ([`DrawLayout`]).
-- `fn first_legs(view: &ToolView<'_>, camera: &Camera) -> Vec<Laid>` - THE ARROWS OF THE FIRST LEGS a handle of `view` flips ([`qymcad_tool::Drives::FlipsLeg`]): one at the middle of each edge of the chamfer previewed - built or refused by the kernel - into the face its first leg lies on, as the kernel lays it, laid in the frame of the part, placed where the part stands, each standing for its edge.
+- `fn first_legs(view: &ToolView<'_>, camera: &Camera, scale: f64) -> Vec<Laid>` - THE ARROWS OF THE FIRST LEGS a handle of `view` flips ([`qymcad_tool::Drives::FlipsLeg`]): one at the middle of each edge of the chamfer previewed - built or refused by the kernel - into the face its first leg lies on, as the kernel lays it, laid in the frame of the part, placed where the part stands, each standing for its edge.
 - `fn held_of(view: &ToolView<'_>, handle: &HandleKey, item: HandleItem) -> Held` - How the handle `handle` standing for `item` is drawn: hot while the pointer drags it - that handle at that value - else at rest.
 - `const FOOT_GAP: f64` - How far off its foot an arrow is hit, points: past the reach of a handle (13 points), so a click on what the foot stands on - the middle of an edge, the middle of a face - takes that and not the arrow.
 - `fn off_the_foot(arrow: ScreenSegment) -> ScreenPoint` - Where the part of the arrow `arrow` that is hit starts: [`FOOT_GAP`] along it from its foot, at most half its length.
 - `fn element_of(number: usize, one: &Laid) -> LayoutElement` - The element of the layout a handle laid `number`-th is hit by: its arrow's segment or its ring's rim.
 - `impl ToolHandles`
-  - `pub fn lay(view: &ToolView<'_>, camera: &Camera) -> ToolHandles` - The handles of `view` as `camera` lays them: one element per handle the tool derived whose field the box shows (or that is only clicked), in the tool's order, the element's number its place among those laid.
+  - `pub fn lay(view: &ToolView<'_>, camera: &Camera, size: GizmoSize) -> ToolHandles` - The handles of `view` as `camera` lays them, at the size of the settings: one element per handle the tool derived whose field the box shows (or that is only clicked), in the tool's order, the element's number its place among those laid.
   - `pub fn clicked(&self, element: ElementId) -> Option<HandleClick>` - The handle of the element `element` clicked, and what it stands for.
   - `pub fn foot(&self, element: ElementId) -> Option<ScreenPoint>` - Where the arrow of the element `element` is drawn from: its foot on the screen, the point of the model it stands at.
   - `pub fn handle(&self, element: ElementId) -> Option<&HandleKey>` - The handle of the element `element`.
   - `pub fn moved(&self, element: ElementId, moved: ScreenMove, held: Modifiers) -> Option<HandleMove>` - How far a drag of `element` by `moved` drives its field: millimetres along an arrow, the screen movement read along the arrow's own direction on the screen; degrees about a ring's axis by the right hand, positive counter-clockwise looking from the axis' tip (seen on the screen: counter-clockwise when the axis points at the eye, clockwise when it points away).
   - `fn laid_at(&self, element: ElementId) -> Option<&Laid>`
 - `fn points_per_mm(camera: &Camera, at: Point3) -> f64` - The points of the screen a millimetre across the sight at `at` spans: the camera's scale at the depth of `at`.
-- `fn arrow(camera: &Camera, at: Point3, dir: Unit3) -> Option<Shape>` - An arrow at `at` along `dir`: as long as 60 points of the sight across, foreshortened as `dir` turns to the eye; `None` when it points at the eye.
-- `fn ring(camera: &Camera, at: Point3, dir: Unit3) -> Shape` - A ring at `at` about `dir`.
+- `struct Along` - Where a handle stands and how large it is laid: at `at`, along or about `dir`, its size times `scale`.
+- `fn scale_of(size: GizmoSize) -> f64` - How much larger than the small handles the size `size` lays them: medium by two fifths, large by four fifths - arrows of 60, 84 and 108 points, rings of 42, 59 and 76 points in radius.
+- `fn arrow(camera: &Camera, handle: Along) -> Option<Shape>` - An arrow at `at` along `dir`: as long as 60 points of the sight across times the scale, foreshortened as `dir` turns to the eye; `None` when it points at the eye.
+- `fn ring(camera: &Camera, handle: Along) -> Shape` - A ring at `at` about `dir`, its radius times the scale.
 - `impl HitLayout for ToolHandles`
   - `fn id(&self) -> LayoutId`
   - `fn elements(&self) -> &[LayoutElement]`

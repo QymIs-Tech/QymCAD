@@ -45,9 +45,9 @@ pub use layout::{
     PanelOpacity, WorkbenchCode,
 };
 pub use look::{
-    AppearanceSettings, DevWatch, Engine, FaceShading, FieldOfView, GhostAlpha, GraphicsSettings, IconChoice,
-    ModelEdges, MouseNav, OrbitAbout, PickPrecision, Projection, Samples, UiScale, UpdateEvery, UpdateSettings,
-    ViewcubeSize, ViewportSettings, ZoomAt, ZoomWhileEditing,
+    AppearanceSettings, DevWatch, Engine, FaceShading, FieldOfView, GhostAlpha, GizmoSize, GraphicsSettings,
+    IconChoice, ModelEdges, MouseNav, OrbitAbout, PickPrecision, Projection, Samples, UiScale, UpdateEvery,
+    UpdateSettings, ViewcubeSize, ViewportSettings, ZoomAt, ZoomWhileEditing,
 };
 pub use machine::{
     AdapterChoice, AdapterPick, Backend, GraphicsStep, LastAsked, MachineState, RecentFiles, RecentGone, RecentOpen,

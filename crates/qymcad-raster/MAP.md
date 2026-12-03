@@ -287,6 +287,8 @@ THE OVERLAYS: what a tool, a workbench or the window draws over the scene, as a 
   - `pub fn share(self) -> f32` - How much of what lies beneath a fill of this cover it covers, 0..1: the colour of a pixel under it is the fill's at this share over what it covers.
 - `pub enum RegionFill` - What the fill of a region of a sketch means: each its colour and its share of a pixel, in one place.
 - `pub enum OverlayRole` - What an overlay means: the palette gives each meaning its colour, in one place ([`crate::role_colour`]).
+- `impl OverlayRole`
+  - `pub fn of_axis(axis: qymcad_doc::Axis3) -> OverlayRole` - THE ROLE OF AN AXIS: the colour of everything drawn along or about it - an arrow or a ring of a gizmo, the caption of its number in the box.
 - `pub struct GlyphShape` - A small drawing in logical points about its anchor, x to the right and y down: the same pieces on every painter.
 - `pub struct CrossLook` - The look of a cross with a ring about its crossing, logical points: the half length of an arm and its stroke, the radius of the ring and its stroke.
 - `impl GlyphShape`

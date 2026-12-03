@@ -71,10 +71,8 @@ fn a_press_where_an_arrow_and_a_ring_both_reach_drags_the_arrow() {
     let mut dragged: Vec<Drawn> = Vec::new();
     driver
         .drag_seen(&path, egui::Modifiers::NONE, |driver| {
-            let lines = driver
-                .harness()
-                .held(|tool| handle_lines(&qymcad_viewport::ToolHandles::lay(tool, &camera)))
-                .unwrap_or_default();
+            let lines =
+                driver.harness().tool_handles(&camera).map(|handles| handle_lines(&handles)).unwrap_or_default();
             let rest = |line: &Drawn| if line.arrow { 2.5 } else { 1.3 };
             dragged.extend(lines.into_iter().filter(|line| (line.width - rest(line)).abs() > 1e-9));
         })
@@ -463,4 +461,142 @@ fn a_part_deleted_puts_its_gizmo_down_and_no_box_of_it_stays() {
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// THE HANDLES OF THE GIZMO STAND AS LARGE AS THE SETTINGS ASK: the program started with the handles of each size of
+/// the settings, the second block clicked - its arrow along X stands as long, 1.4 and 1.8 times as long on the screen.
+/// Reported behaviour: the handles were hard to hit, and their size was nowhere to set.
+#[test]
+fn the_handles_of_the_gizmo_stand_as_large_as_the_settings_ask() {
+    use qymcad_settings::{Choice as _, GizmoSize};
+    let mut measured = Vec::new();
+    for size in GizmoSize::ALL.iter().copied() {
+        let mut driver = crate::start_with_settings(&format!("gizmo-size-{size:?}"), |settings| {
+            settings.viewport.gizmo = size;
+        });
+        Fixture::TwoBlocksInAssembly.build(&mut driver).expect("two blocks");
+        driver.click_aim(&Aim::Face(SECOND_TOP)).expect("the second block clicked");
+        driver.settle().expect("settled");
+        // the whole arrow, its foot to its tip: the part that is hit starts past a gap off its foot
+        let handles = crate::laid_handles(&mut driver);
+        let foot = handles.as_ref().and_then(|handles| crate::foot_on_screen(handles, "move-x-handle"));
+        let tip = handles.as_ref().and_then(|handles| crate::arrow_on_screen(handles, "move-x-handle")).map(|a| a.to);
+        measured.push(Measured { size, length: foot.and_then(|foot| tip.map(|tip| foot.distance(tip))) });
+        driver.quit();
+    }
+    let small = measured.iter().find(|one| one.size == GizmoSize::Small).and_then(|one| one.length);
+    let Some(small) = small else { panic!("GUARD: the arrow along X laid small") };
+    // each size against the small one: as long, two fifths longer, four fifths longer
+    let off: Vec<String> = measured
+        .iter()
+        .filter(|one| {
+            let wanted = match one.size {
+                GizmoSize::Small => 1.0,
+                GizmoSize::Medium => 1.4,
+                GizmoSize::Large => 1.8,
+            };
+            one.length.is_none_or(|length| (length / small - wanted).abs() > 0.02)
+        })
+        .map(|one| format!("{:?}: {:?} points", one.size, one.length))
+        .collect();
+    assert!(off.is_empty(), "the arrow along X, small {small} points: {off:?}");
+}
+
+/// The arrow along X measured at one size of the handles.
+struct Measured {
+    size: qymcad_settings::GizmoSize,
+    length: Option<f64>,
+}
+
+/// THE NUMBERS OF THE GIZMO ARE CAPTIONED IN THE COLOURS OF THEIR AXES: the second block clicked, its gizmo's box shows
+/// the moves and the turns along and about X, Y and Z - the caption of each is drawn in the colour the scheme gives
+/// its axis, as its arrow and its ring are: pixels of the caption stand within a step of that colour. Reported
+/// behaviour: the captions of the box were all one grey, nothing telling which way the number typed went.
+#[test]
+fn the_numbers_of_the_gizmo_are_captioned_in_the_colours_of_their_axes() {
+    use qymcad_doc::Axis3;
+    let mut driver = start("asm-gizmo-captions");
+    Fixture::TwoBlocksInAssembly.build(&mut driver).expect("two blocks");
+    driver.click_aim(&Aim::Face(SECOND_TOP)).expect("the second block clicked");
+    driver.settle().expect("settled");
+    let shot = driver.harness().window_picture().expect("a picture of the window").picture;
+    let fields = [
+        AxisField { field: "move-x", axis: Axis3::X },
+        AxisField { field: "move-y", axis: Axis3::Y },
+        AxisField { field: "move-z", axis: Axis3::Z },
+        AxisField { field: "turn-x", axis: Axis3::X },
+        AxisField { field: "turn-y", axis: Axis3::Y },
+        AxisField { field: "turn-z", axis: Axis3::Z },
+    ];
+    let mut faults = Vec::new();
+    for AxisField { field, axis } in fields {
+        let Some(want) = driver
+            .harness()
+            .palette()
+            .map(|palette| qymcad_raster::role_colour(qymcad_raster::OverlayRole::of_axis(axis), palette))
+        else {
+            faults.push("no palette".to_owned());
+            break;
+        };
+        let key = qymcad_tool::FieldKey::new(field).expect("a key");
+        let phrase = driver
+            .harness()
+            .held(|tool| tool.shown_fields().iter().find(|f| f.key == key).map(|f| tool.derived.field_words(f)))
+            .flatten();
+        let Some(phrase) = phrase else {
+            faults.push(format!("{field}: not shown"));
+            continue;
+        };
+        let words = driver.harness().say(&phrase);
+        let Some(rect) = driver.widgets(&words).into_iter().find_map(|node| node.bounds) else {
+            faults.push(format!("{field}: no caption {words:?} on the screen"));
+            continue;
+        };
+        let Some(cells) = PixelSpan::of(rect) else {
+            faults.push(format!("{field}: its caption stands off the picture at {rect:?}"));
+            continue;
+        };
+        let mut tinted = 0u32;
+        for row in cells.top..cells.bottom {
+            for column in cells.left..cells.right {
+                let Some(pixel) = shot.at(qymcad_raster::PixelAt { column, row }) else { continue };
+                let near = |got: u8, wanted: u8| (i32::from(got) - i32::from(wanted)).abs() <= 40;
+                tinted += u32::from(near(pixel.r, want.r) && near(pixel.g, want.g) && near(pixel.b, want.b));
+            }
+        }
+        if tinted < 5 {
+            faults.push(format!("{field} ({words}): {tinted} pixels near {want:?}"));
+        }
+    }
+    driver.quit();
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A number of the gizmo and the axis it goes along or turns about.
+struct AxisField {
+    field: &'static str,
+    axis: qymcad_doc::Axis3,
+}
+
+/// The pixels a rectangle of the screen covers, edge to edge.
+struct PixelSpan {
+    top: u32,
+    bottom: u32,
+    left: u32,
+    right: u32,
+}
+
+impl PixelSpan {
+    /// The pixels `rect` covers; `None` where an edge stands off the picture.
+    fn of(rect: egui::Rect) -> Option<PixelSpan> {
+        let edge = |v: f32| {
+            qymcad_value::grid_cell(f64::from(v), qymcad_value::CellSide::UNIT).and_then(|n| u32::try_from(n).ok())
+        };
+        Some(PixelSpan {
+            top: edge(rect.top())?,
+            bottom: edge(rect.bottom())?,
+            left: edge(rect.left())?,
+            right: edge(rect.right())?,
+        })
+    }
 }

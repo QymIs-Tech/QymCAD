@@ -93,23 +93,39 @@ use std::path::Path;
 
 use qymcad_harness::{CheckHome, Driver, Machine};
 
+/// THE PROGRAM STARTED ON A FRESH HOME WHOSE SETTINGS `change` CHANGED, as a person changes them and starts again.
+pub(crate) fn start_with_settings(name: &str, change: impl FnOnce(&mut qymcad_settings::Settings)) -> Driver {
+    let home = CheckHome::under(Path::new(env!("CARGO_TARGET_TMPDIR")), name).expect("a home of the check");
+    let written = home.change_settings(|opened| {
+        let mut settings = opened.clone();
+        change(&mut settings);
+        qymcad_settings::SettingsChange {
+            field: qymcad_settings::FieldId::Profile,
+            value: qymcad_settings::SettingValue::Profile(Box::new(settings)),
+        }
+    });
+    assert_eq!(written.ok(), Some(qymcad_harness::SettingsWritten::Changed), "the settings are written");
+    match Driver::start(Machine::of(home)) {
+        Ok(driver) => driver,
+        Err(error) => panic!("the program starts: {error}"),
+    }
+}
+
 /// THE HANDLES OF THE TOOL IN HAND as the window lays them for the camera of the view shown: what it draws and what a
 /// press hits. `None` with no tool in hand.
 pub(crate) fn laid_handles(driver: &mut Driver) -> Option<qymcad_viewport::ToolHandles> {
     let camera = driver.view().ok()?.camera;
-    driver.harness().held(|tool| qymcad_viewport::ToolHandles::lay(tool, &camera))
+    driver.harness().tool_handles(&camera)
 }
 
 /// THE OVERLAYS OF THE TOOL IN HAND as the window lays them for the view shown: the picks it holds lit, its inputs,
 /// its ghost, its preview and its handles. Empty with no tool in hand.
 pub(crate) fn held_overlays(driver: &mut Driver) -> Vec<qymcad_raster::Overlay> {
     let Ok(seen) = driver.view() else { return Vec::new() };
+    let Some(handles) = driver.harness().tool_handles(&seen.camera).map(std::sync::Arc::new) else { return Vec::new() };
     driver
         .harness()
-        .held(|tool| {
-            let handles = std::sync::Arc::new(qymcad_viewport::ToolHandles::lay(tool, &seen.camera));
-            qymcad_viewport::tool_overlays(&seen.scene, tool, &handles, qymcad_math::tol::SAG_MAX).items
-        })
+        .held(|tool| qymcad_viewport::tool_overlays(&seen.scene, tool, &handles, qymcad_math::tol::SAG_MAX).items)
         .unwrap_or_default()
 }
 

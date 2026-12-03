@@ -57,6 +57,7 @@ fn own_fields() -> Vec<FieldId> {
         FieldId::Shading,
         FieldId::ModelEdges,
         FieldId::Viewcube,
+        FieldId::GizmoSize,
         FieldId::Mouse,
         FieldId::ZoomAt,
         FieldId::ZoomEditing,
@@ -104,6 +105,7 @@ fn own_fields() -> Vec<FieldId> {
             | FieldId::Shading
             | FieldId::ModelEdges
             | FieldId::Viewcube
+            | FieldId::GizmoSize
             | FieldId::Mouse
             | FieldId::ZoomAt
             | FieldId::ZoomEditing
@@ -232,6 +234,7 @@ fn changes() -> Vec<Change> {
             effects: vec![Effect::RenderCache],
         },
         Change { field: FieldId::Viewcube, value: choice("large"), effects: vec![] },
+        Change { field: FieldId::GizmoSize, value: choice("large"), effects: vec![] },
         Change { field: FieldId::Mouse, value: choice("blender"), effects: vec![] },
         Change { field: FieldId::ZoomAt, value: choice("view-centre"), effects: vec![] },
         Change { field: FieldId::ZoomEditing, value: choice("as-usual"), effects: vec![] },

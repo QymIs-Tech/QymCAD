@@ -754,6 +754,26 @@ impl ToolSpec {
         self.handles.iter().find(|h| h.key == *key)
     }
 
+    /// THE AXIS A FIELD GOES ALONG OR TURNS ABOUT: the axis of the handle of the gizmo that drives it as its own - an
+    /// arrow or a ring drawn in the colour of that axis - so the field is shown in that colour too, and a person sees
+    /// which way the number typed goes. `None` for a field no handle of an axis drives as its own.
+    #[must_use]
+    pub fn axis_of_field(&self, field: &FieldKey) -> Option<qymcad_doc::Axis3> {
+        self.handles.iter().find_map(|handle| {
+            let crate::HandleLook::Axis(axis) = handle.look else { return None };
+            let own = match &handle.drives {
+                crate::Drives::Field(driven) => driven == field,
+                crate::Drives::Turn(turn) => turn.about_field() == *field,
+                crate::Drives::Direction(_)
+                | crate::Drives::EachItem(_)
+                | crate::Drives::Sided(_)
+                | crate::Drives::FlipsLeg
+                | crate::Drives::Clicked => false,
+            };
+            own.then_some(axis)
+        })
+    }
+
     /// Every catalogue key the tool shows: its name, the captions and words of its modes, switches and presses, the
     /// asks and readouts of its slots and the captions of its fields. What the registry looks up in the catalogue, so
     /// a tool cannot show a key that has no words.

@@ -63,6 +63,11 @@ settings-viewcube = Куб навигации
 settings-viewcube-small = Маленький
 settings-viewcube-medium = Средний
 settings-viewcube-large = Крупный
+settings-gizmo = Размер ручек
+settings-gizmo-hint = Стрелки и кольца инструмента у геометрии: крупнее — легче попасть
+settings-gizmo-small = Маленький
+settings-gizmo-medium = Средний
+settings-gizmo-large = Крупный
 settings-scheme = Цветовая схема
 
 scheme-dark = Тёмная

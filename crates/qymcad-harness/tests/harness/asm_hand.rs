@@ -226,10 +226,8 @@ fn the_gizmo_of_a_part_is_drawn_in_the_colours_of_its_axes_and_the_arrow_dragged
     let mut widest: f64 = 0.0;
     driver
         .drag_seen(&crate::along_arrow(x, 40.0), egui::Modifiers::NONE, |driver| {
-            let lines = driver
-                .harness()
-                .held(|tool| handle_lines(&qymcad_viewport::ToolHandles::lay(tool, &camera)))
-                .unwrap_or_default();
+            let lines =
+                driver.harness().tool_handles(&camera).map(|handles| handle_lines(&handles)).unwrap_or_default();
             for line in lines.iter().filter(|line| line.role == OverlayRole::AxisX && line.arrow) {
                 widest = widest.max(line.width);
             }

@@ -164,6 +164,40 @@ impl Choice for ViewcubeSize {
     }
 }
 
+/// THE SIZE OF THE HANDLES OF A TOOL - the arrows and the rings of a gizmo, the arrows of a length: small, as they stood
+/// first, or larger, as a pointer hard to hold still on a small handle needs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum GizmoSize {
+    /// Small: arrows 60 points long, rings 42 points in radius.
+    #[default]
+    Small,
+    /// Medium.
+    Medium,
+    /// Large.
+    Large,
+}
+
+impl Choice for GizmoSize {
+    const ALL: &'static [GizmoSize] = &[GizmoSize::Small, GizmoSize::Medium, GizmoSize::Large];
+
+    fn code(self) -> &'static str {
+        match self {
+            GizmoSize::Small => "small",
+            GizmoSize::Medium => "medium",
+            GizmoSize::Large => "large",
+        }
+    }
+
+    fn label(self) -> Key {
+        match self {
+            GizmoSize::Small => key!("settings-gizmo-small"),
+            GizmoSize::Medium => key!("settings-gizmo-medium"),
+            GizmoSize::Large => key!("settings-gizmo-large"),
+        }
+    }
+}
+
 /// How the mouse moves the view: the program's own layout, or a faithful copy of the program a layout is named after.
 /// The gestures of each layout are the view crate's table; this is only the choice.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -428,6 +462,8 @@ pub struct ViewportSettings {
     pub shading: FaceShading,
     /// The size of the navigation cube.
     pub viewcube: ViewcubeSize,
+    /// The size of the handles of a tool.
+    pub gizmo: GizmoSize,
     /// The mouse layout.
     pub mouse: MouseNav,
     /// Where the wheel zooms from.
