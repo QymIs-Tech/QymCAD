@@ -30,6 +30,7 @@ impl Session {
     /// the two documents alike. A move of the pool gives the settle that keeps them again.
     pub fn settle_from_nothing(&mut self) {
         self.settle = OpsSettle::forgetting(self.threads.clone());
+        self.host.rebuilder.read_marks(self.settle.solved_marks());
     }
 
     /// How many threads the sketch solves of the session spread over: the cores of the setting the pool was made with.
@@ -55,6 +56,7 @@ impl Session {
         self.host.blobs = Arc::new(blobs);
         self.threads = threads.clone();
         self.settle = OpsSettle::new(threads.clone());
+        self.host.rebuilder.read_marks(self.settle.solved_marks());
         self.host.kernel = self.env().kernel();
         if matches!(self.jobs.mode(), RunMode::Threads { .. }) {
             self.jobs.run_on(RunMode::Threads { budget: threads });

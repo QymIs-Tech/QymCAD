@@ -203,6 +203,8 @@ pub(crate) struct HostEnv<'a> {
     pub(crate) density: MeshDensity,
     /// Now.
     pub(crate) now: Instant,
+    /// The sketches the session's settle leaves standing solved, read by the rebuild's copies.
+    pub(crate) marks: qymcad_ops::SolvedMarks,
 }
 
 impl HostEnv<'_> {
@@ -326,6 +328,7 @@ impl DocHost {
         let saved = (stands == CacheStands::UntilRebuilt).then(|| qymcad_rebuild::SavedBodies::of(&memo));
         let mut rebuilder = Rebuilder::new(env.threads.clone(), Arc::new(FilePieces::default()), memo);
         rebuilder.keep_blobs(blobs.clone());
+        rebuilder.read_marks(env.marks.clone());
         // the bodies a file of an earlier schema kept are shown, never built on: its first run starts from nothing, as a
         // file opened with nothing to show did. Run from them, a node that failed kept a kept body as its last good one
         // and its dependents failed otherwise (the private sample of a propeller: 412 and 569 red where a rebuild

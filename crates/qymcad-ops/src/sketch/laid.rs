@@ -6,7 +6,7 @@
 
 use qymcad_doc::{
     AnyId, ArriveTangent, ConstraintKind, DimensionValue, DocView, EdgeSide, Edit, EntityKind, Id, LeaveTangent,
-    LinePoints, OpName, Refusal, RefusalPlace, RoundSize, SketchPointRec, SketchRec, StoreEdit, ValueInput, ValueKey,
+    LinePoints, Refusal, RefusalPlace, RoundSize, SketchPointRec, SketchRec, StoreEdit, ValueInput, ValueKey,
     set_value,
 };
 use qymcad_math::{Point2, Vec2, tol};
@@ -19,7 +19,6 @@ use super::work::Work;
 use crate::assembly::{HoldAfter, hold_edge_refs};
 use crate::operation::said;
 use crate::remove::{deletion, remove_all};
-use crate::scratch::on_scratch;
 use crate::{
     Applied, Cascade, DimSwitch, MoveNote, MoveSketch, NodeTangent, QuadrantSide, Reference, ReferencePoint, Specs,
     Stitch, SwitchDimension, TangentGiven, TrialProbe,
@@ -310,9 +309,7 @@ fn set_tangent(edit: &mut Edit<'_>, op: &NodeTangent) -> Result<Applied, Refusal
 /// still solves with it made one (`probe`), or every pair of a sketch that did not solve before; refused when none
 /// stand within the reach, or the reach is no distance.
 fn stitch(edit: &mut Edit<'_>, op: Stitch, probe: &dyn TrialProbe) -> Result<Applied, Refusal> {
-    if !(op.within.mm.is_finite() && op.within.mm > 0.0) {
-        return Err(r::no_size());
-    }
+    reach_refusal(op).map_or(Ok(()), Err)?;
     let numbers = super::work::numbers(edit);
     let mut work = Work::open(edit, op.sketch)?;
     let welded = weld_within(&mut work, op.within, &numbers, probe);
@@ -353,11 +350,17 @@ pub(super) fn check_tangent(view: DocView<'_>, op: &NodeTangent) -> Result<(), R
     tangent_refusal(sketch_in(view, op.sketch)?, op)
 }
 
-/// The check of a stitch: its write run on a scratch copy, since what it stitches is what a weld of the points finds.
-pub(super) fn check_stitch(at: super::check::Checked<'_>, op: Stitch, probe: &dyn TrialProbe) -> Result<(), Refusal> {
+/// The check of a stitch: the sketch is there and the reach is a distance. Whether any points stand within it is the
+/// write's to find ([`stitch`] refuses a stitch of nothing, and the run drops its draft): a scratch run of the write
+/// here would weld and solve the whole sketch twice more.
+pub(super) fn check_stitch(at: super::check::Checked<'_>, op: Stitch) -> Result<(), Refusal> {
     sketch_in(at.view, op.sketch)?;
-    let name = OpName::new(Phrase::new(key!("op-sketch-stitch")));
-    on_scratch(at, name, &mut |edit| stitch(edit, op, probe).map(drop)).map_or(Ok(()), Err)
+    reach_refusal(op).map_or(Ok(()), Err)
+}
+
+/// The refusal of a stitch whose reach is no distance.
+fn reach_refusal(op: Stitch) -> Option<Refusal> {
+    (!(op.within.mm.is_finite() && op.within.mm > 0.0)).then(r::no_size)
 }
 
 /// Writes a reference point.

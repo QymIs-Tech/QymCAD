@@ -170,6 +170,8 @@ pub struct Rebuilder {
     /// The volumes of the bodies a file of an earlier schema kept: the next run that lands compares the bodies it
     /// makes with them ([`Rebuilder::compare_with`]).
     saved: Arc<SavedBodies>,
+    /// The sketches the settles of the session left standing solved ([`qymcad_ops::SolvedMarks`]).
+    marks: qymcad_ops::SolvedMarks,
 }
 
 impl core::fmt::Debug for Rebuilder {
@@ -210,7 +212,14 @@ impl Rebuilder {
             settled_for: None,
             hold: None,
             saved: Arc::new(SavedBodies::default()),
+            marks: qymcad_ops::SolvedMarks::default(),
         }
+    }
+
+    /// The sketches the settles of the session leave standing solved, read by the copies of the passes from now on:
+    /// the session's settle hands them in, and again when it is made anew.
+    pub fn read_marks(&mut self, marks: qymcad_ops::SolvedMarks) {
+        self.marks = marks;
     }
 
     /// THE SKETCH OPEN FOR EDITING, said once a frame: while one is, a run builds only the nodes it stands on and
@@ -416,6 +425,7 @@ impl Rebuilder {
             blobs: Arc::clone(&self.blobs),
             hold: self.hold,
             saved: Arc::clone(&self.saved),
+            marks: self.marks.clone(),
         };
         let job = move |watch: &JobWatch<'_>| JobEnd::Finished(T::from(Rebuilt { derived: given.run(watch) }));
         let spec =
@@ -593,6 +603,7 @@ struct RunGiven {
     blobs: Arc<BTreeMap<KernelKey, BodyBlob>>,
     hold: Option<Id<qymcad_doc::SketchRec>>,
     saved: Arc<SavedBodies>,
+    marks: qymcad_ops::SolvedMarks,
 }
 
 impl RunGiven {
@@ -605,6 +616,7 @@ impl RunGiven {
             files: self.files.as_ref(),
             imports: self.imports.as_ref(),
             saved: self.saved.as_ref(),
+            marks: &self.marks,
         };
         let given = Given { blobs: &self.blobs, hold: self.hold };
         self.kernel.with(|session| {

@@ -53,6 +53,17 @@ pub(crate) struct Pass<'a> {
     pub(crate) witnessed: RefCell<Vec<Witness>>,
     /// The threads a sketch is solved on before the nodes reading it are built.
     pub(crate) threads: &'a qymcad_threads::ThreadBudget,
+    /// The sketches the settles left standing solved ([`qymcad_ops::SolvedMarks`]).
+    pub(crate) marks: &'a qymcad_ops::SolvedMarks,
+}
+
+/// What the sketches of a pass are solved with: the threads, and the sketches the settles left standing solved.
+#[derive(Clone, Copy)]
+pub(crate) struct PassSolve<'a> {
+    /// The threads a sketch is solved on before the nodes reading it are built.
+    pub(crate) threads: &'a qymcad_threads::ThreadBudget,
+    /// The sketches the settles left standing solved.
+    pub(crate) marks: &'a qymcad_ops::SolvedMarks,
 }
 
 /// What preparing a node gave: a job for the kernel, or the node already derived.
@@ -68,7 +79,7 @@ impl<'a> Pass<'a> {
         memo: &'a Derived,
         graph: &'a Graph,
         work: &std::collections::BTreeSet<Id<Node>>,
-        threads: &'a qymcad_threads::ThreadBudget,
+        solve: PassSolve<'a>,
     ) -> Pass<'a> {
         let mut pass = Pass {
             state,
@@ -84,7 +95,8 @@ impl<'a> Pass<'a> {
             said_ahead: BTreeMap::new(),
             report: RebuildReport::default(),
             witnessed: RefCell::new(Vec::new()),
-            threads,
+            threads: solve.threads,
+            marks: solve.marks,
         };
         for id in graph.order.iter().filter(|id| !work.contains(id)) {
             pass.keep(*id);
@@ -129,8 +141,12 @@ impl<'a> Pass<'a> {
                     if derived.settled == SketchSettled::Unchecked
                         && let Some(held) = self.view().sketch(*sketch)
                     {
-                        let solved =
-                            qymcad_ops::solved_copy(held, &derived.projected, &self.state.evaluation, self.threads);
+                        let read = qymcad_ops::CopyRead {
+                            projected: &derived.projected,
+                            evaluation: &self.state.evaluation,
+                            marks: self.marks,
+                        };
+                        let solved = qymcad_ops::solved_copy(held, read, self.threads);
                         derived.settled = SketchSettled::of(held, solved);
                     }
                     self.sketches.insert(*sketch, derived);
@@ -448,6 +464,7 @@ impl<'a> Pass<'a> {
             foreign: self.graph.seats.get(&id),
             memo: self.memo,
             threads: self.threads,
+            marks: self.marks,
             kept: self.kept_plane(node),
         };
         let placed = place_held(&ctx, node, &seat);
@@ -579,6 +596,8 @@ struct Seat<'s> {
     memo: &'s Derived,
     /// The threads the sketch is solved on before the nodes reading it are built.
     threads: &'s qymcad_threads::ThreadBudget,
+    /// The sketches the settles left standing solved.
+    marks: &'s qymcad_ops::SolvedMarks,
     /// The plane a sketch keeps while the bar puts aside what it lies on ([`Pass::kept_plane`]).
     kept: Option<Frame3>,
 }
@@ -596,8 +615,9 @@ fn place_held(ctx: &Ctx<'_>, node: &Node, seat: &Seat<'_>) -> Option<Result<Plac
             };
             let onto = Onto { frame: placed.frame, part: node.part, placements: seat.memo.assembly() };
             let laid = lay_projections(ctx, s, &onto);
-            let settled =
-                SketchSettled::of(s, qymcad_ops::solved_copy(s, &laid.projected, ctx.evaluation, seat.threads));
+            let read =
+                qymcad_ops::CopyRead { projected: &laid.projected, evaluation: ctx.evaluation, marks: seat.marks };
+            let settled = SketchSettled::of(s, qymcad_ops::solved_copy(s, read, seat.threads));
             Ok(Placed::Sketch { sketch: *sketch, frame: placed.frame, found: placed.found, laid, settled })
         })),
         FeatureKind::Plane(plane) => {

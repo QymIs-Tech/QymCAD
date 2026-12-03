@@ -49,6 +49,8 @@ pub struct RebuildWatch<'a> {
     pub progress: &'a dyn Progress,
     /// THE thread budget the waves map their parcels through.
     pub threads: &'a ThreadBudget,
+    /// The sketches the settles left standing solved: their copies answer at once ([`qymcad_ops::solved_copy`]).
+    pub marks: &'a qymcad_ops::SolvedMarks,
     /// The files the document embeds.
     pub files: &'a dyn EmbeddedFiles,
     /// The reads of the document's embedded exact files kept from the passes before.
@@ -100,7 +102,8 @@ pub(crate) fn derive_from(
     // a sketch open builds only what it stands on; the rest of the work waits for it to close at its memo
     let reach = given.hold.map(|sketch| reach_of(&graph, state, sketch));
     let mut held = Held::Nothing;
-    let mut pass = Pass::start(state, memo, &graph, &work, watch.threads);
+    let solve = crate::pass::PassSolve { threads: watch.threads, marks: watch.marks };
+    let mut pass = Pass::start(state, memo, &graph, &work, solve);
     let total = qymcad_value::count32(plan.nodes.len());
     let mut done = 0_u32;
     let mut stopped = false;

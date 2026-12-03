@@ -1669,6 +1669,7 @@ What the commit does after every edit, before the key is taken: the values evalu
 - `impl OpsSettle`
   - `pub fn new(budget: ThreadBudget) -> OpsSettle` - The settle that solves on `budget`: the program's thread budget, the one the rebuild and the solvers share.
   - `pub fn forgetting(budget: ThreadBudget) -> OpsSettle` - THE SETTLE THAT KEEPS NOTHING FROM RUN TO RUN: every sketch solved, its problem built and its contours found from nothing, the whole path the kept memories of [`OpsSettle::new`] answer as, bit for bit - what a check compares them with.
+  - `pub fn solved_marks(&self) -> crate::SolvedMarks` - THE SKETCHES THE SETTLES OF THIS SETTLE LEFT STANDING SOLVED, for the rebuild's copy of a sketch to answer at once ([`crate::solved_copy`]); shared by its clones, empty for one that keeps nothing.
   - `pub(crate) fn budget(&self) -> &ThreadBudget` - The thread budget the sketch solves run on.
   - `pub fn solve_threads(&self) -> qymcad_threads::ThreadCount` - How many threads the sketch solves of this settle spread over: the cores of the setting, handed in at the start of the session and again when its pool moves.
   - `pub fn reading<'f>(&'f self, facts: &'f dyn DerivedFacts) -> SettleReading<'f>` - The settle of one run that reads `facts`, the derived data of the latest rebuild: what the edit door hands [`qymcad_doc::History::run`] and the release of a gesture, with the same facts its [`crate::ApplyCtx`] carries.
@@ -2408,7 +2409,8 @@ The touch-ups of what a sketch has laid already: a reference point made on a cur
 - `pub(super) fn check_switch(view: DocView<'_>, op: &SwitchDimension) -> Result<(), Refusal>` - The check of a dimension switched.
 - `pub(super) fn check_move_note(view: DocView<'_>, op: &MoveNote) -> Result<(), Refusal>` - The check of a note moved.
 - `pub(super) fn check_tangent(view: DocView<'_>, op: &NodeTangent) -> Result<(), Refusal>` - The check of the tangent of a node set.
-- `pub(super) fn check_stitch(at: super::check::Checked<'_>, op: Stitch, probe: &dyn TrialProbe) -> Result<(), Refusal>` - The check of a stitch: its write run on a scratch copy, since what it stitches is what a weld of the points finds.
+- `pub(super) fn check_stitch(at: super::check::Checked<'_>, op: Stitch) -> Result<(), Refusal>` - The check of a stitch: the sketch is there and the reach is a distance.
+- `fn reach_refusal(op: Stitch) -> Option<Refusal>` - The refusal of a stitch whose reach is no distance.
 - `pub(super) fn apply_reference(edit: &mut Edit<'_>, op: &ReferencePoint) -> Result<Applied, Refusal>` - Writes a reference point.
 - `pub(super) fn apply_switch(edit: &mut Edit<'_>, op: &SwitchDimension) -> Result<Applied, Refusal>` - Writes a dimension switched.
 - `pub(super) fn apply_move_note(edit: &mut Edit<'_>, op: &MoveNote) -> Result<Applied, Refusal>` - Writes a note moved.
@@ -2475,7 +2477,6 @@ Two points of a sketch made one: what a coincidence of two ends of curves asked 
 - `enum Takes` - Which pairs within reach a weld makes one.
 - `fn merged(sketch: &SketchRec, merge: Merge) -> SketchRec` - A sketch as it stands once the points `merge` makes one are one and the constraints the merge left tying a point to itself are gone, as a stitch leaves it.
 - `fn without(sketch: &mut SketchRec, dropped: &[AnyId])` - `sketch` without the constraints of `dropped`.
-- `fn weld_in(sketch: &mut SketchRec, apart: &[Id<SketchPointRec>], reach: Reach<'_>) -> Welded` - [`weld_close`] and [`weld_within`] on a sketch record.
 - `fn weld_pass(sketch: &mut SketchRec, apart: &[Id<SketchPointRec>], reach: Reach<'_>) -> Welded` - One pass of a weld over the points of curves: first the points of curves with each other, then, when the origin is joined, the ends of curves left within reach of it with the origin.
 - `fn to_the_origin(sketch: &mut SketchRec, kept: &[Id<SketchPointRec>], reach: Reach<'_>, welded: &mut Welded)` - The ends of curves among `kept` within reach of the origin made one with it, each by `reach.takes`: an end not held (pinned, laid by a projection or an offset) and not on the origin already.
 - `fn take(sketch: &mut SketchRec, meet: Meet, takes: Takes<'_>, welded: &mut Welded) -> Option<Id<SketchPointRec>>` - The two points of `meet` made one where [`merge_of`] lets them be one and `takes` takes the pair: the point kept, the point gone and the constraints left tying a point to itself written into `welded`.
@@ -2831,8 +2832,28 @@ What the solves of each sketch keep from run to run, shared by the clones of the
   - `fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result`
 - `impl KeptSettles`
   - `pub(crate) fn nothing() -> KeptSettles` - Solves that keep nothing from run to run.
+  - `pub(crate) fn marks(&self) -> Option<&super::SolvedMarks>` - The sketches the settles left standing solved, shared with the rebuild; none marked for solves that keep nothing, as a whole path answers.
+  - `pub(crate) fn shared_marks(&self) -> super::SolvedMarks` - The marks shared with the rebuild, empty for solves that keep nothing.
   - `pub(super) fn take(&self, sketch: Id<SketchRec>) -> SettleLayouts` - What the solves of `sketch` kept, taken out while it is solved; nothing kept is a fresh start.
   - `pub(super) fn put(&self, sketch: Id<SketchRec>, layouts: SettleLayouts)` - What the solves of `sketch` keep now, the latest; the one solved longest ago let go past [`SETTLES_KEPT`].
+
+## `qymcad_ops::sketch::solve::marks`
+
+THE SKETCHES A SETTLE LEFT STANDING SOLVED, for the rebuild to read: a mark holds the stores of the sketch as the
+
+- `pub struct SolvedMarks` - The marks of the sketches last settled, shared by the clones of the settle that left them and by the rebuild.
+- `impl std::fmt::Debug for SolvedMarks`
+  - `fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result`
+- `pub(crate) struct Read` - What the check of a sketch reads beside the sketch: the curves of its projections laid and the numbers.
+- `struct SolvedMark` - A sketch left standing solved: what it was, by the stores the settle wrote (held, so no later write can take their place), and what was read beside it.
+- `struct NumberRead` - A number the problem of a sketch reads, by its bits; `None` for a value of no number (a fault).
+- `const MARKS_KEPT: usize` - How many sketches are marked: those a step and the steps beside it settle, as many as the settle keeps the solves of (`SETTLES_KEPT`), so a sketch whose solve is kept has its mark kept too.
+- `impl SolvedMarks`
+  - `pub(crate) fn put(&self, sketch: &SketchRec, read: Read<'_>)` - `sketch` marked as standing solved with what was read beside it, the latest; the oldest let go past [`MARKS_KEPT`], an earlier mark of the same sketch replaced.
+  - `pub(crate) fn stands(&self, sketch: &SketchRec, read: Read<'_>) -> bool` - WHETHER `sketch` IS MARKED STANDING SOLVED as it is, with what is read beside it: the very stores the settle wrote, the same frame, curves laid and numbers.
+- `impl SolvedMark`
+  - `fn is(&self, sketch: &SketchRec, read: Read<'_>) -> bool` - Whether the mark is of `sketch` as it is, with what is read beside it: the very stores the settle wrote, the same frame, curves laid and numbers.
+- `fn numbers_read(sketch: Id<SketchRec>, evaluation: &Evaluation) -> Vec<NumberRead>` - The numbers the problem of `sketch` reads: its dimensions and the numbers typed on its items, each with its key.
 
 ## `qymcad_ops::sketch::solve`
 
@@ -2854,7 +2875,8 @@ The solve of a sketch: the one caller of [`qymcad_solver::sketch::solve`] and [`
 - `impl SettleLayouts`
   - `pub(super) fn found_for(&self, sketch: &SketchRec, relaid: &BTreeMap<Id<EntityRec>, qymcad_curve2::Curve>) -> Option<&[super::contours::Found]>` - What the whole pass of the contours finds in `sketch`, where the last frame found it ([`KeptCurves`]).
   - `fn solve(&mut self, problem: &SketchProblem, posed: Posed<'_>, solving: Solving<'_>) -> SketchSolution` - The solve of `problem`, posed as `posed`, asked by `request`: answered by the split of that problem kept.
-- `pub(super) fn settle_sketch(edit: &mut Edit<'_>, id: Id<SketchRec>, settling: Settling<'_>, layouts: &mut SettleLayouts) -> Result<(), Refusal>` - The settle of the sketch `id`, one the edit changed: the curves of its projections written where the last rebuild laid them, the sketch solved and written back, its driven copies laid, its contours found again.
+- `pub(super) fn settle_sketch(edit: &mut Edit<'_>, id: Id<SketchRec>, settling: Settling<'_>, layouts: &mut SettleLayouts, marks: Option<&SolvedMarks>) -> Result<(), Refusal>` - The settle of the sketch `id`, one the edit changed: the curves of its projections written where the last rebuild laid them, the sketch solved and written back, its driven copies laid, its contours found again.
+- `fn mark_if_standing(stored: &SketchRec, read: marks::Read<'_>, layouts: &mut SettleLayouts, marks: &SolvedMarks)` - `stored`, the sketch as a settle leaves it, marked in `marks` where it stands solved by the one rule of the copy ([`standing`]), its problem read from the problem the settle kept without a mark ([`KeptProblem::peeked`]) and its constraints by the index the settle kept: what the rebuild's copy would find of it, found once here.
 - `struct Solved` - A solve of a settle and the problem it solved.
 - `struct Judge` - What a solve of the settle of the sketch `id` is read by: how far the solves go, the threads.
 - `impl Judge<'_>`
@@ -2881,7 +2903,12 @@ The solve of a sketch: the one caller of [`qymcad_solver::sketch::solve`] and [`
 - `fn lays_dimension(edit: &Edit<'_>, id: Id<SketchRec>) -> bool` - Whether the edit lays a driving dimension new in the sketch `id`: one the check found arguing with the others is laid all the same ([`super::check::standing`]), so the settle writes what the solve reached.
 - `fn held_before(edit: &Edit<'_>, id: Id<SketchRec>, threads: &ThreadBudget) -> bool` - Whether the sketch solved in the revision the edit started from (a sketch new in the edit counts as solved).
 - `const STANDS_SOLVED: f64` - How far a constraint of a sketch may stand off where it holds and the sketch still be taken as solved, mm: the rounding of a solve that settled it (its points written to 1e-12) and far under the 0.3 um a file of the report held its points off by.
-- `pub fn solved_copy(sketch: &SketchRec, projected: &BTreeMap<Id<EntityRec>, qymcad_curve2::Curve>, evaluation: &Evaluation, threads: &ThreadBudget) -> Option<SketchRec>` - THE SKETCH AS ITS CONSTRAINTS PLACE IT, for building, the record itself untouched: a copy of `sketch` with the curves of its projections written where `projected` lays them and made ready as an edit makes it (the centres of rectangles in their middles, the touchings followed), solved whole on `threads` with the values of `evaluation`; no solve is asked of a sketch standing within [`STANDS_SOLVED`] of every constraint.
+- `pub fn solved_copy(sketch: &SketchRec, read: CopyRead<'_>, threads: &ThreadBudget) -> Option<SketchRec>` - THE SKETCH AS ITS CONSTRAINTS PLACE IT, for building, the record itself untouched: `None` at once for a sketch its settle left standing solved, as it is, with what is read beside it ([`SolvedMarks`]); else a copy of `sketch` with the curves of its projections written where `read.projected` lays them and made ready as an edit makes it (the centres of rectangles in their middles, the touchings followed), solved whole on `threads` with the values of `read.evaluation`; no solve is asked of a sketch standing within [`STANDS_SOLVED`] of every constraint.
+- `pub struct CopyRead` - What [`solved_copy`] reads of a sketch besides the sketch: the curves its projections were laid at, the numbers, and the sketches a settle left standing solved.
+- `enum Standing` - Whether a sketch stands where its constraints place it, read as the copy of the rebuild reads it.
+- `struct StandingRead` - What [`standing`] reads a sketch by: the index of its constraints kept, and how its problem is put.
+- `struct Moving` - The copy of a sketch prepared and its problem, to solve.
+- `fn standing(sketch: &SketchRec, read: marks::Read<'_>, by: StandingRead<'_>) -> Standing` - WHETHER `sketch` STANDS SOLVED with what is read beside it: copied, its projections' curves written, prepared as a settle prepares it, its problem put by `problem_of` - it stands where the problem holds nothing, or where the preparing moved nothing and every row stands within rounding.
 
 ## `qymcad_ops::sketch::standings`
 
@@ -2969,6 +2996,7 @@ THE PROBLEM A SKETCH PUTS TO THE SOLVER, PATCHED FROM THE ONE BEFORE: where only
 - `impl KeptProblem`
   - `pub(crate) fn problem(&mut self, sketch: &SketchRec, evaluation: &Evaluation) -> SketchProblem` - THE PROBLEM `sketch` PUTS TO THE SOLVER with the numbers of `evaluation`, as [`sketch_problem`] builds it: patched from the problem kept where the sketch allows, else built whole and kept.
   - `pub(crate) fn given(&mut self, sketch: &SketchRec, evaluation: &Evaluation) -> Given` - [`KeptProblem::problem`], told by a mark of its own and by what changed since the problem it was patched from.
+  - `pub(crate) fn peeked(&self, sketch: &SketchRec, evaluation: &Evaluation) -> SketchProblem` - THE PROBLEM `sketch` PUTS TO THE SOLVER, read without a mark: patched from the problem kept where the sketch allows, else built whole, and nothing kept or given out - the marks the solver tells what changed by stand as they stood.
   - `fn keep(&mut self, made: Kept) -> SketchProblem` - `made` kept as the latest, the oldest let go past [`PROBLEMS_KEPT`]: its problem.
 - `fn patchable(sketch: &SketchRec) -> bool` - Whether the problem of `sketch` may be patched at all: nothing in it holds points or rows by another record.
 - `fn typed(sketch: &SketchRec) -> bool` - Whether `sketch` holds a number typed on a curve or a figure that a row reads beside the dimensions: the size or the turn of an ellipse, the turn of a regular polygon (whose row reads the first line of the polygon too).

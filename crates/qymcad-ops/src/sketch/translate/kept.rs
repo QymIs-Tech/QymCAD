@@ -99,6 +99,14 @@ impl KeptProblem {
         Given { problem: self.keep(Kept::of(sketch, evaluation, Built { problem, mark })), mark, since: None }
     }
 
+    /// THE PROBLEM `sketch` PUTS TO THE SOLVER, read without a mark: patched from the problem kept where the sketch
+    /// allows, else built whole, and nothing kept or given out - the marks the solver tells what changed by stand as
+    /// they stood. What a settle reads of the sketch it wrote, to mark it standing solved.
+    pub(crate) fn peeked(&self, sketch: &SketchRec, evaluation: &Evaluation) -> SketchProblem {
+        let patched = self.kept.iter().rev().find_map(|kept| kept.patched(sketch, evaluation, self.next));
+        patched.map_or_else(|| sketch_problem(sketch, evaluation), |patch| patch.kept.problem)
+    }
+
     /// `made` kept as the latest, the oldest let go past [`PROBLEMS_KEPT`]: its problem.
     fn keep(&mut self, made: Kept) -> SketchProblem {
         let problem = made.problem.clone();

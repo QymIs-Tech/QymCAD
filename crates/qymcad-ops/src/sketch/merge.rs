@@ -160,7 +160,7 @@ pub(super) struct Welded {
 /// [`merge`]: the pairs it keeps two stay two. The frame is left out (geometry is glued to the origin only by a
 /// coincidence the person asks for, or a stitch), and so are the points of `apart` (the sharp point a rounding keeps).
 pub(super) fn weld_close(work: &mut Work<'_, '_>, apart: &[Id<SketchPointRec>]) -> Welded {
-    weld_in(&mut work.sketch, apart, Reach { within: tol::WELD, takes: Takes::Every, origin: Origin::Apart })
+    weld_pass(&mut work.sketch, apart, Reach { within: tol::WELD, takes: Takes::Every, origin: Origin::Apart })
 }
 
 /// A STITCH: the points of curves standing within `within` of each other made one, the ends of curves by the origin
@@ -187,11 +187,24 @@ pub fn stitched_points(sketch: &SketchRec, within: Length, evaluation: &Evaluati
     stitch_in(&mut copy, within, evaluation, probe).gone.len()
 }
 
-/// [`weld_within`] on a sketch record.
+/// [`weld_within`] on a sketch record. Every pair is tried at once first, one solve: where the sketch solves with all
+/// of them one, that is the stitch whether the sketch solved before or not (one that did not takes every pair), and
+/// the sketch as it stands is not solved at all - a solve of the whole sketch less for the count of the panel and
+/// for the step alike. Only where that does not solve is the sketch as it stands asked: one that solved goes pair by
+/// pair, a solve each (a curve holds itself by rows no constraint names, an arc its ends on its circle, so no pair is
+/// taken unasked); one that did not takes every pair.
 fn stitch_in(sketch: &mut SketchRec, within: Length, evaluation: &Evaluation, probe: &dyn TrialProbe) -> Welded {
     let solves = |s: &SketchRec| super::solve::solves(s, evaluation, probe);
-    let takes = if solves(sketch) { Takes::Solving(&solves) } else { Takes::Every };
-    weld_in(sketch, &[], Reach { within, takes, origin: Origin::Joined })
+    let reach = Reach { within, takes: Takes::Every, origin: Origin::Joined };
+    let mut all = sketch.clone();
+    let welded = weld_pass(&mut all, &[], reach);
+    let mut tried = all.clone();
+    without(&mut tried, &welded.dropped);
+    if solves(&tried) || !solves(sketch) {
+        *sketch = all;
+        return welded;
+    }
+    weld_pass(sketch, &[], Reach { takes: Takes::Solving(&solves), ..reach })
 }
 
 /// How far a weld reaches, which of the pairs within it it takes, and whether the origin is one of the points.
@@ -219,8 +232,8 @@ enum Origin {
 enum Takes<'s> {
     /// Every pair [`merge_of`] lets be one.
     Every,
-    /// Only pairs after which the sketch still solves, by the check given: all at once when the sketch solves with
-    /// all of them one, else pair by pair.
+    /// Only pairs after which the sketch still solves, by the check given, pair by pair (a stitch tries them all at
+    /// once before, [`stitch_in`]).
     Solving(&'s dyn Fn(&SketchRec) -> bool),
 }
 
@@ -241,23 +254,6 @@ fn without(sketch: &mut SketchRec, dropped: &[AnyId]) {
             let _gone = constraints.remove(*c);
         }
     }
-}
-
-/// [`weld_close`] and [`weld_within`] on a sketch record. A weld that takes only pairs after which the sketch solves
-/// tries them all first, one solve; only if that does not solve, it goes pair by pair, a solve each: a curve holds
-/// itself by rows no constraint names (an arc its ends on its circle), so no pair is taken unasked.
-fn weld_in(sketch: &mut SketchRec, apart: &[Id<SketchPointRec>], reach: Reach<'_>) -> Welded {
-    if let Takes::Solving(solves) = reach.takes {
-        let mut all = sketch.clone();
-        let welded = weld_pass(&mut all, apart, Reach { takes: Takes::Every, ..reach });
-        let mut tried = all.clone();
-        without(&mut tried, &welded.dropped);
-        if solves(&tried) {
-            *sketch = all;
-            return welded;
-        }
-    }
-    weld_pass(sketch, apart, reach)
 }
 
 /// One pass of a weld over the points of curves: first the points of curves with each other, then, when the origin is

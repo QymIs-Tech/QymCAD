@@ -332,6 +332,7 @@ impl Session {
             autosave: general.autosave,
             density: general.mesh_density,
             now,
+            marks: settle.solved_marks(),
         };
         let host = DocHost::new(made, &env);
         Ok(Session {
@@ -371,6 +372,7 @@ impl Session {
             autosave: self.general.autosave,
             density: self.general.mesh_density,
             now: self.clock,
+            marks: self.settle.solved_marks(),
         }
     }
 

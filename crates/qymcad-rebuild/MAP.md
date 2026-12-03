@@ -777,9 +777,10 @@ WHAT A FILE OF AN EARLIER SCHEMA SHOWS THE MOMENT IT OPENS: the meshes and faces
 The state of one rebuild pass while it runs: the derived data filled node by node, wave by wave. The one job owned
 
 - `pub(crate) struct Pass` - One pass, as it fills the derived data.
+- `pub(crate) struct PassSolve` - What the sketches of a pass are solved with: the threads, and the sketches the settles left standing solved.
 - `enum Ready` - What preparing a node gave: a job for the kernel, or the node already derived.
 - `impl<'a> Pass<'a>`
-  - `pub(crate) fn start(state: &'a DocState, memo: &'a Derived, graph: &'a Graph, work: &std::collections::BTreeSet<Id<Node>>, threads: &'a qymcad_threads::ThreadBudget) -> Pass<'a>` - A pass over `graph`, every node outside `work` taken from `memo` as it stands.
+  - `pub(crate) fn start(state: &'a DocState, memo: &'a Derived, graph: &'a Graph, work: &std::collections::BTreeSet<Id<Node>>, solve: PassSolve<'a>) -> Pass<'a>` - A pass over `graph`, every node outside `work` taken from `memo` as it stands.
   - `pub(crate) fn view(&self) -> DocView<'a>`
   - `pub(crate) fn stop(&mut self, id: Id<Node>)` - A node a stopped run did not finish, not reached or stopped in the kernel: it keeps what the memo holds of it, or stands unbuilt, so the next run builds it.
   - `pub(crate) fn keep(&mut self, id: Id<Node>)` - Takes a node's derived data from the memo as it stands: its state, its bodies, its sketch plane or datum.
@@ -900,6 +901,7 @@ THE SCHEDULER of the rebuild. The one job owned here is "keep the derived data f
 - `pub enum Moved` - What moved in the head since the derived data, which part of the derived data reads it ([`Rebuilder::moved`]).
 - `impl Rebuilder`
   - `pub fn new(threads: ThreadBudget, files: Arc<dyn EmbeddedFiles + Send>, memo: Derived) -> Rebuilder` - A scheduler running its passes on `threads`, reading the embedded files through `files`, starting from `memo` (the derived data a document was opened with, or [`Derived::empty`]).
+  - `pub fn read_marks(&mut self, marks: qymcad_ops::SolvedMarks)` - The sketches the settles of the session leave standing solved, read by the copies of the passes from now on: the session's settle hands them in, and again when it is made anew.
   - `pub fn hold(&mut self, sketch: Option<Id<qymcad_doc::SketchRec>>)` - THE SKETCH OPEN FOR EDITING, said once a frame: while one is, a run builds only the nodes it stands on and holds the rest at their memo, the assembly not solved again; closed, the revision is built whole.
   - `pub fn compare_with(&mut self, saved: SavedBodies)` - THE BODIES A FILE OF AN EARLIER SCHEMA KEPT, each compared with what the first run that builds its node makes of it: a body whose volume stands off, a body gone and a body added are said at their node ([`crate::NodeNote::RebuiltOtherwise`]).
   - `pub fn kernel_moved(&mut self, threads: ThreadBudget, saved: BodyBlobs) -> Result<(), RunHolds>` - THE KERNEL MOVED TO ANOTHER POOL: the program's pool was started again with another size, and the document's kernel session is a new one on `threads`, holding no shape.

@@ -1805,7 +1805,8 @@ Doors:
 - `offset_plane`, `OffsetFrom`, `OffsetBy`, `OffsetLaid` - where a datum plane offset and tilted from a base stands
 - `datum_base_refusal`, `DatumBase`, `DatumOn` - whether picked body geometry can carry a datum
 - `sketch_problem`, `dimension_measure`, `held_points` - the one translation of a sketch into its solver problem, what a dimension of a kind measures, and the points no solve moves (its frame, what a projection or an offset lays, a fixed point)
-- `solved_copy` - a sketch as its constraints place it, the record untouched: what the rebuild builds the nodes reading a sketch from
+- `solved_copy`, `CopyRead` - a sketch as its constraints place it, the record untouched: what the rebuild builds the nodes reading a sketch from; nothing at once for a sketch its settle left standing solved
+- `SolvedMarks`, `OpsSettle::solved_marks` - the sketches the settles left standing solved, shared with the rebuild
 - `sketch_standings`, `SketchStandings`, `ConstraintStandings`, `ConstraintStandings::of`, `ConstraintStanding`, `sketch_freedom`, `SketchFreedom`, `FreedomAnswer`, `as_reference`, `AsReference` - the standing of every constraint, the freedom of a sketch, whether a dimension can be made a reference
 - `repeated_pins`, `RepeatedPins` - the points of a sketch pinned more than once
 - `shape_refusal`, `tie_held`, `dimension_laid_as`, `dimension_standing`, `dimension_misfit`, `edge_dimension_laid_as` - what a sketch tool asks before Apply: may this shape be drawn, does the sketch hold this tie already, how a new dimension would be laid
@@ -1903,7 +1904,7 @@ Must not:
 | `qymcad_ops::run` | The body of every run of the edit door: the check of the request against the draft, then the write of its family. |  | `run` |
 | `qymcad_ops::scratch` | The check of a request whose later part reads what an earlier part writes: the writes run on a scratch history made |  |  |
 | `qymcad_ops::seen` | Where a record that stands in a component is seen in the world: the one door every operation reads when it keeps a |  | `seen_face`, `seen_pick`, `seen_world` |
-| `qymcad_ops::settle` | What the commit does after every edit, before the key is taken: the values evaluated, what counts drive laid, the | `OpsSettle`, `SettleReading` | `following`, `forgetting`, `frame_reading`, `new`, `reading`, `solve_threads` |
+| `qymcad_ops::settle` | What the commit does after every edit, before the key is taken: the values evaluated, what counts drive laid, the | `OpsSettle`, `SettleReading` | `following`, `forgetting`, `frame_reading`, `new`, `reading`, `solve_threads`, `solved_marks` |
 | `qymcad_ops::sketch::along_path` | THE INSTANCES OF A PATTERN ALONG A PATH: where each copy stands on the chain of curves its path names, from the |  |  |
 | `qymcad_ops::sketch::apart` | Where a distance to a curve of a sketch is measured. The one job owned here: the two places a curve distance | `ApartSide`, `SketchApart` | `curve_distance_places`, `least_distance` |
 | `qymcad_ops::sketch::badges` | The ties a drawing would lay, before the click: what a drawing tool shows as badges while the pointer moves. The one | `TieKind`, `TieMark` | `draw_ties` |
@@ -1959,7 +1960,8 @@ Must not:
 | `qymcad_ops::sketch::solve::back` | The answer of a solve written back into the sketch - its points, radii and the values its dimensions read - and the |  |  |
 | `qymcad_ops::sketch::solve::judge` | The judge of a constraint against the sketch it is put in: solved with it, the rank of the rows at the solution | `RepeatedPins` | `excess`, `repeated_pins` |
 | `qymcad_ops::sketch::solve::kept` | What the solves of each sketch keep from run to run, shared by the clones of the settle that holds them. |  |  |
-| `qymcad_ops::sketch::solve` | The solve of a sketch: the one caller of [`qymcad_solver::sketch::solve`] and [`qymcad_solver::sketch::diagnose`]. |  | `solved_copy` |
+| `qymcad_ops::sketch::solve::marks` | THE SKETCHES A SETTLE LEFT STANDING SOLVED, for the rebuild to read: a mark holds the stores of the sketch as the | `SolvedMarks` |  |
+| `qymcad_ops::sketch::solve` | The solve of a sketch: the one caller of [`qymcad_solver::sketch::solve`] and [`qymcad_solver::sketch::diagnose`]. | `CopyRead` | `solved_copy` |
 | `qymcad_ops::sketch::standings` | The standing of every constraint of a sketch, as the badges show it: holding, arguing with the others, or held by | `AsReference`, `ConstraintStanding`, `ConstraintStandings`, `FreedomAnswer`, `SketchFreedom`, `SketchStandings`, `StandingOf` | `as_reference`, `iter`, `of`, `sketch_freedom`, `sketch_standings` |
 | `qymcad_ops::sketch::ties` | The ties a drawing suggests for what it lands on and lines up with, when it asks for them ([`crate::Ties::Auto`]): |  |  |
 | `qymcad_ops::sketch::touch` | Two curves of a sketch made to touch ([`tangency`]): the constraint chosen by the kinds of the two in one place, | `Tangency`, `TouchPair` | `tangency` |
@@ -2013,6 +2015,7 @@ Doors:
   and built once the sketch is closed
 - `Derived::whole` - whether every node was built for the revision, none held for a sketch open: what an export and a plugin's snapshot wait for
 - `Rebuilder::kernel_moved` - the kernel session moved onto another thread pool; its shapes are loaded again when wanted
+- `Rebuilder::read_marks` - the sketches the session's settle leaves standing solved, read by the copies of the passes
 - `KernelHost` - the kernel session of a document behind its lock, and the mesh `quality` it was opened with: `with` for jobs, `trial_if_free` and `ask_if_free`
   for the window's thread, which never waits
 - `derive`, `RebuildWatch`, `EmbeddedFiles` - the pass alone: revision, memo and kernel session in, `Derived` out
@@ -2115,7 +2118,7 @@ Must not:
 | `qymcad_rebuild::pieces` | THE SOURCE OF EVERY PIECE OF A CURVE a profile runs along: the sketch curve, and - a curve cut by its neighbours |  |  |
 | `qymcad_rebuild::plan` | The plan of a rebuild: which nodes a revision needs built against the previous derived data, in which waves, and | `RebuildPlan`, `Wave` | `plan` |
 | `qymcad_rebuild::project` | Body geometry projected into a sketch, as derived data: the edges a projection takes, laid into the plane of its |  | `edges_in_sketch`, `projection_refusal` |
-| `qymcad_rebuild::rebuilder` | THE SCHEDULER of the rebuild. The one job owned here is "keep the derived data following the head revision": there | `BodyAsk`, `Moved`, `RebuildLanding`, `Rebuilder`, `Rebuilt`, `RunHolds`, `StopOutcome`, `Wanted` | `ask`, `compare_with`, `derived`, `everything`, `follow`, `held_in_kernel`, `hold`, `keep_blobs`, `kernel_moved`, `land`, `moved`, `new`, `stop`, `tick`, `want`, `want_all`, `want_blobs` |
+| `qymcad_rebuild::rebuilder` | THE SCHEDULER of the rebuild. The one job owned here is "keep the derived data following the head revision": there | `BodyAsk`, `Moved`, `RebuildLanding`, `Rebuilder`, `Rebuilt`, `RunHolds`, `StopOutcome`, `Wanted` | `ask`, `compare_with`, `derived`, `everything`, `follow`, `held_in_kernel`, `hold`, `keep_blobs`, `kernel_moved`, `land`, `moved`, `new`, `read_marks`, `stop`, `tick`, `want`, `want_all`, `want_blobs` |
 | `qymcad_rebuild::refusal` | Why the rebuild could not build a node, place a datum or translate a mate, as a typed reason with words. The one | `RebuildRefusal` | `at`, `of_node` |
 | `qymcad_rebuild::report` | The one report of one rebuild run: what it built, what it could not, the references it carried onto another name | `NodeFailure`, `Rebound`, `RebuildEnd`, `RebuildReport` |  |
 | `qymcad_rebuild::resolve::neighbours` | A FACE FOUND BY ITS NEIGHBOURS: the faces a face shares an edge with, kept by a witness each time the face is found |  |  |

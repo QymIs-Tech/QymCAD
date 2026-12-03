@@ -33,10 +33,12 @@ use crate::{DerivedFacts, ReadAnswer, SolveAnswer, TrialProbe, solve_sketch_on};
 mod back;
 mod judge;
 mod kept;
+mod marks;
 
 pub(super) use back::write_back;
 use back::{read_back, unreached};
 pub(crate) use kept::KeptSettles;
+pub use marks::SolvedMarks;
 
 pub(super) use judge::{
     Independence, Judging, Pin, candidate_holds, candidate_misfit, independence, pin_holding, reference_rows, refused,
@@ -54,7 +56,7 @@ pub(crate) fn solve_touched(edit: &mut Edit<'_>, settling: Settling<'_>, kept: &
     let touched = touched(edit.base(), edit.view().as_view(), settling.evaluation);
     for id in touched {
         let mut layouts = kept.take(id);
-        let settled = settle_sketch(edit, id, settling, &mut layouts);
+        let settled = settle_sketch(edit, id, settling, &mut layouts, kept.marks());
         kept.put(id, layouts);
         settled?;
     }
@@ -275,6 +277,7 @@ pub(super) fn settle_sketch(
     id: Id<SketchRec>,
     settling: Settling<'_>,
     layouts: &mut SettleLayouts,
+    marks: Option<&SolvedMarks>,
 ) -> Result<(), Refusal> {
     let Settling { evaluation, threads, facts, pace, contours } = settling;
     let Some(mut sketch) = edit.view().sketch(id).cloned() else {
@@ -323,7 +326,27 @@ pub(super) fn settle_sketch(
     }
     follow::copies(edit, id, evaluation)?;
     let refound = Refound { sketch: id, evaluation, relaid: &relaid, pass: contours };
-    super::contours::refresh(edit, &refound, &mut layouts.curves)
+    super::contours::refresh(edit, &refound, &mut layouts.curves)?;
+    // the sketch as the settle leaves it, marked where it stands solved: the rebuild's copy answers at once ([`marks`])
+    if let Some(marks) = marks
+        && !frame
+        && let Some(stored) = edit.view().sketch(id)
+    {
+        mark_if_standing(stored, marks::Read { projected: &relaid, evaluation }, layouts, marks);
+    }
+    Ok(())
+}
+
+/// `stored`, the sketch as a settle leaves it, marked in `marks` where it stands solved by the one rule of the copy
+/// ([`standing`]), its problem read from the problem the settle kept without a mark ([`KeptProblem::peeked`]) and its
+/// constraints by the index the settle kept: what the rebuild's copy would find of it, found once here.
+fn mark_if_standing(stored: &SketchRec, read: marks::Read<'_>, layouts: &mut SettleLayouts, marks: &SolvedMarks) {
+    let problems = &layouts.problem;
+    let mut patched = |copy: &SketchRec| problems.peeked(copy, read.evaluation);
+    let by = StandingRead { index: &mut layouts.index, problem_of: &mut patched };
+    if matches!(standing(stored, read, by), Standing::Stands) {
+        marks.put(stored, read);
+    }
 }
 
 /// A solve of a settle and the problem it solved.
@@ -641,38 +664,87 @@ fn held_before(edit: &Edit<'_>, id: Id<SketchRec>, threads: &ThreadBudget) -> bo
 /// its points off by.
 const STANDS_SOLVED: f64 = 1e-9;
 
-/// THE SKETCH AS ITS CONSTRAINTS PLACE IT, for building, the record itself untouched: a copy of `sketch` with the
-/// curves of its projections written where `projected` lays them and made ready as an edit makes it (the centres of
-/// rectangles in their middles, the touchings followed), solved whole on `threads` with the values of `evaluation`; no
+/// THE SKETCH AS ITS CONSTRAINTS PLACE IT, for building, the record itself untouched: `None` at once for a sketch its
+/// settle left standing solved, as it is, with what is read beside it ([`SolvedMarks`]); else a copy of `sketch` with
+/// the curves of its projections written where `read.projected` lays them and made ready as an edit makes it (the centres of
+/// rectangles in their middles, the touchings followed), solved whole on `threads` with the values of `read.evaluation`; no
 /// solve is asked of a sketch standing within [`STANDS_SOLVED`] of every constraint. `None` when there is nothing to
 /// solve, when the solve does not reach a solution, or when the solution stands where the points stand already. A file
 /// whose points stood 0.3 um off their constraints built a film a fraction of a micron thick in a wall where a slot was
 /// drawn to its face; the body is built from the solved copy, and the document read back as it was saved stays
 /// unedited.
 #[must_use]
-pub fn solved_copy(
-    sketch: &SketchRec,
-    projected: &BTreeMap<Id<EntityRec>, qymcad_curve2::Curve>,
-    evaluation: &Evaluation,
-    threads: &ThreadBudget,
-) -> Option<SketchRec> {
-    let mut copy = sketch.clone();
-    relaid::write_back(&mut copy, projected);
-    prepared(&mut copy, &mut None);
-    let problem = sketch_problem(&copy, evaluation);
-    if problem.constraints.is_empty() {
+pub fn solved_copy(sketch: &SketchRec, read: CopyRead<'_>, threads: &ThreadBudget) -> Option<SketchRec> {
+    let CopyRead { projected, evaluation, marks } = read;
+    // a sketch its settle left standing solved, as it is, with what is read beside it: the check would find the same
+    if marks.stands(sketch, marks::Read { projected, evaluation }) {
         return None;
     }
-    // a sketch an edit settled stands within rounding of its constraints: no solve is asked of it
-    let standing = qymcad_solver::sketch::residuals_standing(&problem);
-    let unmoved = copy.points == sketch.points && copy.entities == sketch.entities;
-    if unmoved && standing.iter().all(|r| r.residual < STANDS_SOLVED) {
+    let mut whole = |copy: &SketchRec| sketch_problem(copy, evaluation);
+    let by = StandingRead { index: &mut None, problem_of: &mut whole };
+    let Standing::Moves(moving) = standing(sketch, marks::Read { projected, evaluation }, by) else {
         return None;
-    }
+    };
+    let Moving { mut copy, problem } = *moving;
     let solution = solve_sketch_on(&problem, threads);
     let SketchResult::Solved { geometry } = solution.result() else { return None };
     write_back(&mut copy, &problem, geometry);
     read_back(&mut copy, &problem, geometry);
     let moved = copy.points != sketch.points || copy.entities != sketch.entities;
     moved.then_some(copy)
+}
+
+/// What [`solved_copy`] reads of a sketch besides the sketch: the curves its projections were laid at, the numbers,
+/// and the sketches a settle left standing solved.
+#[derive(Clone, Copy)]
+pub struct CopyRead<'r> {
+    /// The curves of the projections, laid where the bodies stand.
+    pub projected: &'r BTreeMap<Id<EntityRec>, qymcad_curve2::Curve>,
+    /// The numbers of the document.
+    pub evaluation: &'r Evaluation,
+    /// The sketches the settle left standing solved ([`SolvedMarks`]).
+    pub marks: &'r SolvedMarks,
+}
+
+/// Whether a sketch stands where its constraints place it, read as the copy of the rebuild reads it.
+enum Standing {
+    /// It stands: nothing to solve, or within rounding of every constraint, prepared as it is.
+    Stands,
+    /// It does not: the copy prepared and its problem, to solve.
+    Moves(Box<Moving>),
+}
+
+/// What [`standing`] reads a sketch by: the index of its constraints kept, and how its problem is put.
+struct StandingRead<'k> {
+    index: &'k mut Option<ConstraintIndex>,
+    problem_of: &'k mut dyn FnMut(&SketchRec) -> SketchProblem,
+}
+
+/// The copy of a sketch prepared and its problem, to solve.
+struct Moving {
+    copy: SketchRec,
+    problem: SketchProblem,
+}
+
+/// WHETHER `sketch` STANDS SOLVED with what is read beside it: copied, its projections' curves written, prepared as a
+/// settle prepares it, its problem put by `problem_of` - it stands where the problem holds nothing, or where the
+/// preparing moved nothing and every row stands within rounding. The one rule the copy of the rebuild and the mark of a
+/// settle answer by. The two answer alike because the problem patched is the problem built whole, bit for bit
+/// ([`KeptProblem`]), and the index caught up the index read whole ([`ConstraintIndex`]).
+fn standing(sketch: &SketchRec, read: marks::Read<'_>, by: StandingRead<'_>) -> Standing {
+    let StandingRead { index, problem_of } = by;
+    let mut copy = sketch.clone();
+    relaid::write_back(&mut copy, read.projected);
+    prepared(&mut copy, index);
+    let problem = problem_of(&copy);
+    if problem.constraints.is_empty() {
+        return Standing::Stands;
+    }
+    // a sketch an edit settled stands within rounding of its constraints: no solve is asked of it
+    let standing = qymcad_solver::sketch::residuals_standing(&problem);
+    let unmoved = copy.points == sketch.points && copy.entities == sketch.entities;
+    if unmoved && standing.iter().all(|r| r.residual < STANDS_SOLVED) {
+        return Standing::Stands;
+    }
+    Standing::Moves(Box::new(Moving { copy, problem }))
 }

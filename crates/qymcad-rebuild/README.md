@@ -38,6 +38,7 @@ before its first rebuild lands.
   and built once the sketch is closed
 - `Derived::whole` - whether every node was built for the revision, none held for a sketch open: what an export and a plugin's snapshot wait for
 - `Rebuilder::kernel_moved` - the kernel session moved onto another thread pool; its shapes are loaded again when wanted
+- `Rebuilder::read_marks` - the sketches the session's settle leaves standing solved, read by the copies of the passes
 - `KernelHost` - the kernel session of a document behind its lock, and the mesh `quality` it was opened with: `with` for jobs, `trial_if_free` and `ask_if_free`
   for the window's thread, which never waits
 - `derive`, `RebuildWatch`, `EmbeddedFiles` - the pass alone: revision, memo and kernel session in, `Derived` out

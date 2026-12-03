@@ -99,7 +99,7 @@ impl DragHold {
                 pace: Pace::Whole,
                 contours: ContourPass::Frame,
             };
-            settle_sketch(edit, op.sketch, settling, &mut self.settle)?;
+            settle_sketch(edit, op.sketch, settling, &mut self.settle, None)?;
         }
         // a reference dimension reads where its points stand: the frame shows what it measures now, as the run does
         // (a reference held 23.324 in the frame and 24.698 after the run)

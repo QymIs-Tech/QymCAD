@@ -70,7 +70,8 @@ derived geometry only through the `DerivedFacts` trait and asks the kernel and t
 - `offset_plane`, `OffsetFrom`, `OffsetBy`, `OffsetLaid` - where a datum plane offset and tilted from a base stands
 - `datum_base_refusal`, `DatumBase`, `DatumOn` - whether picked body geometry can carry a datum
 - `sketch_problem`, `dimension_measure`, `held_points` - the one translation of a sketch into its solver problem, what a dimension of a kind measures, and the points no solve moves (its frame, what a projection or an offset lays, a fixed point)
-- `solved_copy` - a sketch as its constraints place it, the record untouched: what the rebuild builds the nodes reading a sketch from
+- `solved_copy`, `CopyRead` - a sketch as its constraints place it, the record untouched: what the rebuild builds the nodes reading a sketch from; nothing at once for a sketch its settle left standing solved
+- `SolvedMarks`, `OpsSettle::solved_marks` - the sketches the settles left standing solved, shared with the rebuild
 - `sketch_standings`, `SketchStandings`, `ConstraintStandings`, `ConstraintStandings::of`, `ConstraintStanding`, `sketch_freedom`, `SketchFreedom`, `FreedomAnswer`, `as_reference`, `AsReference` - the standing of every constraint, the freedom of a sketch, whether a dimension can be made a reference
 - `repeated_pins`, `RepeatedPins` - the points of a sketch pinned more than once
 - `shape_refusal`, `tie_held`, `dimension_laid_as`, `dimension_standing`, `dimension_misfit`, `edge_dimension_laid_as` - what a sketch tool asks before Apply: may this shape be drawn, does the sketch hold this tie already, how a new dimension would be laid

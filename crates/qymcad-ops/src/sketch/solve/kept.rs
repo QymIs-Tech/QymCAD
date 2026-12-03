@@ -14,6 +14,8 @@ use super::SettleLayouts;
 pub(crate) struct KeptSettles {
     by_sketch: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<KeptSettle>>>,
     remembering: Remembering,
+    /// The sketches the settles left standing solved, for the rebuild ([`super::SolvedMarks`]).
+    marks: super::SolvedMarks,
 }
 
 /// Whether the solves keep anything from run to run.
@@ -47,6 +49,17 @@ impl KeptSettles {
     /// Solves that keep nothing from run to run.
     pub(crate) fn nothing() -> KeptSettles {
         KeptSettles { remembering: Remembering::Nothing, ..KeptSettles::default() }
+    }
+
+    /// The sketches the settles left standing solved, shared with the rebuild; none marked for solves that keep
+    /// nothing, as a whole path answers.
+    pub(crate) fn marks(&self) -> Option<&super::SolvedMarks> {
+        (self.remembering == Remembering::Kept).then_some(&self.marks)
+    }
+
+    /// The marks shared with the rebuild, empty for solves that keep nothing.
+    pub(crate) fn shared_marks(&self) -> super::SolvedMarks {
+        self.marks.clone()
     }
 
     /// What the solves of `sketch` kept, taken out while it is solved; nothing kept is a fresh start.

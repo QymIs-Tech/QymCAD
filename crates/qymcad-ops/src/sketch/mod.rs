@@ -90,7 +90,7 @@ pub use names::deleted_said;
 pub use pairs::{CornerPair, CornerPairs, corner_pairs};
 pub(crate) use seat::{drop_refs, left_unread};
 pub(crate) use sizes::{size_key, size_keys};
-pub use solve::solved_copy;
+pub use solve::{CopyRead, SolvedMarks, solved_copy};
 pub(crate) use solve::{KeptSettles, Pace, Settling, solve_touched, values_reached};
 pub use solve::{RepeatedPins, repeated_pins};
 pub use standings::{

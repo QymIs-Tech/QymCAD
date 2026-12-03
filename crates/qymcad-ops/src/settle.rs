@@ -47,6 +47,13 @@ impl OpsSettle {
         OpsSettle { budget, kept: crate::sketch::KeptSettles::nothing() }
     }
 
+    /// THE SKETCHES THE SETTLES OF THIS SETTLE LEFT STANDING SOLVED, for the rebuild's copy of a sketch to answer at
+    /// once ([`crate::solved_copy`]); shared by its clones, empty for one that keeps nothing.
+    #[must_use]
+    pub fn solved_marks(&self) -> crate::SolvedMarks {
+        self.kept.shared_marks()
+    }
+
     /// The thread budget the sketch solves run on.
     pub(crate) fn budget(&self) -> &ThreadBudget {
         &self.budget
