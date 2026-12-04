@@ -11,8 +11,8 @@ use egui::{Align2, Color32, FontId, Painter, Pos2, Shape, Stroke as EguiStroke};
 use qymcad_math::Rgb;
 use qymcad_pick::{BoxRule, ScreenBox};
 use qymcad_raster::{
-    DiscShape, LaidMark, LaidOverlays, LayAsk, Lettered, MarkDash, MarkLine, MarkText, OverDepth, OverlayList,
-    lay_overlays,
+    DiscShape, LaidMark, LaidOverlays, LayAsk, Lettered, MarkDash, MarkFill, MarkLine, MarkText, OverDepth,
+    OverlayList, lay_overlays,
 };
 use qymcad_scene::Scene;
 use qymcad_scheme::{Palette, Role};
@@ -89,12 +89,17 @@ pub(crate) fn paint_overlays(ask: &PaintAsk<'_>, list: &OverlayList) {
 }
 
 /// Paints the marks of `laid` the picture does not hold: a run of solid pieces of one line end to start as one path,
-/// so its corners join; a dashed piece by its dashes; a fill as a mesh; a disc or a ring; a caption in the person's
-/// words.
+/// so its corners join; a dashed piece by its dashes; a run of fills as one mesh; a disc or a ring; a caption in the
+/// person's words. Reported behaviour: the rounding of a grid reopened, the window stood still - its faces lit were
+/// 97 836 fills a frame, each a mesh of its own, each a draw of the graphics card.
 fn paint_marks(ask: &PaintAsk<'_>, laid: &LaidOverlays) {
     let mut run: Vec<Pos2> = Vec::new();
     let mut pen: Option<Pen> = None;
+    let mut fills = FillRun::default();
     for mark in laid.marks.iter().filter(|m| ask.which.paints(m)) {
+        if !matches!(mark, LaidMark::Fill(_)) {
+            fills.paint(ask.painter);
+        }
         if let LaidMark::Line(line) = mark
             && line.dash == MarkDash::Solid
         {
@@ -114,15 +119,7 @@ fn paint_marks(ask: &PaintAsk<'_>, laid: &LaidOverlays) {
         pen = None;
         match mark {
             LaidMark::Line(line) => dashed(ask.painter, line),
-            LaidMark::Fill(fill) => {
-                let tint = colour(fill.colour).gamma_multiply(fill.cover.clamp(0.0, 1.0));
-                let mut mesh = Mesh::default();
-                for corner in fill.corners {
-                    mesh.vertices.push(Vertex::untextured(qymcad_ui::pos_of(corner.at), tint));
-                }
-                mesh.indices.extend([0, 1, 2]);
-                ask.painter.add(Shape::mesh(mesh));
-            }
+            LaidMark::Fill(fill) => fills.add(fill),
             LaidMark::Disc(disc) => {
                 let at = qymcad_ui::pos_of(disc.centre);
                 let radius = qymcad_math::single(disc.radius);
@@ -140,6 +137,33 @@ fn paint_marks(ask: &PaintAsk<'_>, laid: &LaidOverlays) {
         }
     }
     path(ask.painter, &run, pen);
+    fills.paint(ask.painter);
+}
+
+/// A RUN OF FILLS laid one after another, painted as one mesh where a mark of another kind comes, so the order of the
+/// marks stays.
+#[derive(Default)]
+struct FillRun {
+    mesh: Mesh,
+}
+
+impl FillRun {
+    /// `fill` laid at the end of the run, tinted by its cover.
+    fn add(&mut self, fill: &MarkFill) {
+        let tint = colour(fill.colour).gamma_multiply(fill.cover.clamp(0.0, 1.0));
+        let first = qymcad_value::count32(self.mesh.vertices.len());
+        for corner in fill.corners {
+            self.mesh.vertices.push(Vertex::untextured(qymcad_ui::pos_of(corner.at), tint));
+        }
+        self.mesh.indices.extend([first, first.saturating_add(1), first.saturating_add(2)]);
+    }
+
+    /// The run painted, and begun afresh.
+    fn paint(&mut self, painter: &Painter) {
+        if !self.mesh.is_empty() {
+            painter.add(Shape::mesh(std::mem::take(&mut self.mesh)));
+        }
+    }
 }
 
 /// Paints a caption centred on its point, turned about its middle by its turn: a level caption by its centre, a turned

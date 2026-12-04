@@ -338,7 +338,11 @@ The window's painting over the picture of the view. The one job owned here: the 
   - `fn paints(self, mark: &LaidMark) -> bool` - Whether the window paints `mark`.
 - `pub(crate) struct PaintAsk` - What the painting of the overlays reads.
 - `pub(crate) fn paint_overlays(ask: &PaintAsk<'_>, list: &OverlayList)` - Paints the marks of `list` the picture does not hold, in their order.
-- `fn paint_marks(ask: &PaintAsk<'_>, laid: &LaidOverlays)` - Paints the marks of `laid` the picture does not hold: a run of solid pieces of one line end to start as one path, so its corners join; a dashed piece by its dashes; a fill as a mesh; a disc or a ring; a caption in the person's words.
+- `fn paint_marks(ask: &PaintAsk<'_>, laid: &LaidOverlays)` - Paints the marks of `laid` the picture does not hold: a run of solid pieces of one line end to start as one path, so its corners join; a dashed piece by its dashes; a run of fills as one mesh; a disc or a ring; a caption in the person's words.
+- `struct FillRun` - A RUN OF FILLS laid one after another, painted as one mesh where a mark of another kind comes, so the order of the marks stays.
+- `impl FillRun`
+  - `fn add(&mut self, fill: &MarkFill)` - `fill` laid at the end of the run, tinted by its cover.
+  - `fn paint(&mut self, painter: &Painter)` - The run painted, and begun afresh.
 - `fn caption(painter: &Painter, text: &MarkText, words: &Words)` - Paints a caption centred on its point, turned about its middle by its turn: a level caption by its centre, a turned one by the corner the text turns about, put where the turned middle lands on its point.
 - `struct Pen` - The colour and width of a run of solid pieces.
 - `fn joined(last: Pos2, line: &MarkLine) -> bool` - Whether `line` starts where the run ends.
