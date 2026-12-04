@@ -3,6 +3,7 @@
 //! a hole drilled, a face copied out, a part made in an assembly and stepped into. Each is a tool of the registry used
 //! through the driver.
 
+use qymcad_doc::AnyId;
 use qymcad_math::{Point2, Point3};
 use qymcad_tool::{Aim, ChoiceKey, Code, FieldKey, Lit, ModeIs, ModeKey, SwitchIs, SwitchKey, code};
 
@@ -23,37 +24,40 @@ const DIMENSION_CLEAR: f64 = 8.0;
 
 /// The base plane XY, clicked in the view where its square stands in front of the other two: at (15, -15) on it, on
 /// the side of the camera's eye, so the ray of sight meets no other square first.
-pub(crate) fn plane_xy() -> Aim {
+#[must_use]
+pub fn plane_xy() -> Aim {
     Aim::Space(Point3 { x: 15.0, y: -15.0, z: 0.0 })
 }
 
 /// The base plane YZ, the side plane, clicked in the view at (0, -15, 15) on it, clear of a block standing from the
 /// origin.
-pub(crate) fn plane_yz() -> Aim {
+#[must_use]
+pub fn plane_yz() -> Aim {
     Aim::Space(Point3 { x: 0.0, y: -15.0, z: 15.0 })
 }
 
 /// The base plane XZ, the front plane, clicked in the view at (15, 15) on it, on the side of the camera's eye.
-pub(crate) fn plane_xz() -> Aim {
+#[must_use]
+pub fn plane_xz() -> Aim {
     Aim::Space(Point3 { x: 15.0, y: 0.0, z: 15.0 })
 }
 
 /// Two opposite corners of a rectangle on the sheet.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Corners {
+pub struct Corners {
     /// The first corner clicked.
-    pub(crate) from: Point2,
+    pub from: Point2,
     /// The corner across from it.
-    pub(crate) to: Point2,
+    pub to: Point2,
 }
 
 /// A circle on the sheet.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Round {
+pub struct Round {
     /// Its centre.
-    pub(crate) centre: Point2,
+    pub centre: Point2,
     /// Its radius, mm.
-    pub(crate) radius: f64,
+    pub radius: f64,
 }
 
 /// The size of a hole.
@@ -200,7 +204,10 @@ pub(crate) fn part_with_sketch_on(driver: &mut Driver, setup: Setup, place: Aim)
 }
 
 /// OPEN A NEW SKETCH on `place`: the sketch tool of the part, its click; applied by Enter if the click left it waiting.
-pub(crate) fn sketch_on(driver: &mut Driver, place: Aim) -> Result<(), DriverError> {
+///
+/// # Errors
+/// What the driver answers a step it could not take.
+pub fn sketch_on(driver: &mut Driver, place: Aim) -> Result<(), DriverError> {
     let tool = driver.tool(PART, code!("sketch"))?;
     // a plane picked opens the sketch at once and puts the tool down: no tool stays in hand to be told the end
     match driver.use_tool(&ToolUse { end: End::InHand, ..ToolUse::of(tool, vec![place], Vec::new()) }) {
@@ -222,20 +229,29 @@ pub(crate) fn in_context(driver: &mut Driver) -> Result<(), DriverError> {
 }
 
 /// DRAW A RECTANGLE on the open sketch by two opposite corners.
-pub(crate) fn rectangle(driver: &mut Driver, corners: Corners) -> Result<(), DriverError> {
+///
+/// # Errors
+/// What the driver answers a step it could not take.
+pub fn rectangle(driver: &mut Driver, corners: Corners) -> Result<(), DriverError> {
     let tool = driver.tool(SKETCH, code!("rect"))?;
     driver.use_tool(&ToolUse::drawn(tool, vec![Aim::Sheet(corners.from), Aim::Sheet(corners.to)]))
 }
 
 /// DRAW A CIRCLE on the open sketch by its centre and a point of its rim.
-pub(crate) fn circle(driver: &mut Driver, centre: Point2, radius: f64) -> Result<(), DriverError> {
+///
+/// # Errors
+/// What the driver answers a step it could not take.
+pub fn circle(driver: &mut Driver, centre: Point2, radius: f64) -> Result<(), DriverError> {
     let tool = driver.tool(SKETCH, code!("circle"))?;
     let rim = Point2 { x: centre.x + radius, y: centre.y };
     driver.use_tool(&ToolUse::drawn(tool, vec![Aim::Sheet(centre), Aim::Sheet(rim)]))
 }
 
 /// DRAW A CHAIN OF LINES on the open sketch through `points`, ended by Esc.
-pub(crate) fn lines(driver: &mut Driver, points: &[Point2]) -> Result<(), DriverError> {
+///
+/// # Errors
+/// What the driver answers a step it could not take.
+pub fn lines(driver: &mut Driver, points: &[Point2]) -> Result<(), DriverError> {
     let tool = driver.tool(SKETCH, code!("line"))?;
     driver.use_tool(&ToolUse::drawn(tool, points.iter().copied().map(Aim::Sheet).collect()))
 }
@@ -297,7 +313,10 @@ pub(crate) fn height_dimension(driver: &mut Driver, corners: Corners, height: f6
 
 /// EXTRUDE the last sketch made by `length`: its row selected in the tree, the extrusion taken (a sketch of one closed
 /// contour selected before the take gives it at once; of several, none is taken), the length typed.
-pub(crate) fn extrude(driver: &mut Driver, length: f64) -> Result<(), DriverError> {
+///
+/// # Errors
+/// What the driver answers a step it could not take.
+pub fn extrude(driver: &mut Driver, length: f64) -> Result<(), DriverError> {
     let sketch = driver.last_node(Some(qymcad_doc::FeatureCode::Sketch))?;
     driver.select_row(sketch)?;
     let tool = driver.tool(PART, code!("extrude"))?;
@@ -306,7 +325,10 @@ pub(crate) fn extrude(driver: &mut Driver, length: f64) -> Result<(), DriverErro
 
 /// A BLOCK of the part worked in: a sketch on XY of the sized rectangle between `corners`, finished, its region
 /// extruded `height`.
-pub(crate) fn block(driver: &mut Driver, corners: Corners, height: f64) -> Result<(), DriverError> {
+///
+/// # Errors
+/// What the driver answers a step it could not take.
+pub fn block(driver: &mut Driver, corners: Corners, height: f64) -> Result<(), DriverError> {
     sketch_on(driver, plane_xy())?;
     sized_rectangle(driver, corners)?;
     driver.finish_open()?;
@@ -314,7 +336,10 @@ pub(crate) fn block(driver: &mut Driver, corners: Corners, height: f64) -> Resul
 }
 
 /// A CYLINDER of the part worked in: a circle on XY, finished, extruded `height`.
-pub(crate) fn cylinder(driver: &mut Driver, round: Round, height: f64) -> Result<(), DriverError> {
+///
+/// # Errors
+/// What the driver answers a step it could not take.
+pub fn cylinder(driver: &mut Driver, round: Round, height: f64) -> Result<(), DriverError> {
     sketch_on(driver, plane_xy())?;
     let Round { centre, radius } = round;
     circle(driver, centre, radius)?;
@@ -379,4 +404,22 @@ pub(crate) fn written(driver: &Driver, name: &str, bytes: &[u8]) -> Result<std::
     }
     std::fs::write(&path, bytes).map_err(|error| DriverError::Folder { path: path.clone(), kind: error.kind() })?;
     Ok(path)
+}
+
+/// SELECT TREE ROWS: the first alone, each next with Shift held.
+///
+/// # Errors
+/// What the driver answers a step it could not take.
+pub fn select_rows(driver: &mut Driver, rows: &[AnyId]) -> Result<(), DriverError> {
+    driver.put_down()?;
+    for (place, row) in rows.iter().enumerate() {
+        let words = driver.row_words(*row)?;
+        let at = driver.place_of(&words)?;
+        if place == 0 {
+            driver.click(at)?;
+        } else {
+            driver.click_holding(at, egui::Modifiers::SHIFT)?;
+        }
+    }
+    Ok(())
 }

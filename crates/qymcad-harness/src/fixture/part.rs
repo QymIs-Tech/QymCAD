@@ -8,7 +8,7 @@ use qymcad_tool::{Aim, code};
 
 use super::steps::{
     Corners, HoleSize, PART, Round, SKETCH, Setup, Side, block, circle, cylinder, dimension, extrude, face_copy, hole,
-    new_part, plane_xy, plane_xz, plane_yz, rectangle, sized_rectangle, sketch_on, width_dimension,
+    new_part, plane_xy, plane_xz, plane_yz, rectangle, select_rows, sized_rectangle, sketch_on, width_dimension,
 };
 use crate::driver::Driver;
 use crate::error::DriverError;
@@ -304,21 +304,6 @@ pub(super) fn overlapping_pieces_upper_picked(driver: &mut Driver, setup: Setup)
     driver.put_down()?;
     let upper = driver.aim(&Aim::Face(Point3 { x: 5.0, y: 15.0, z: 10.0 }))?;
     driver.double_click(upper)
-}
-
-/// SELECT TREE ROWS: the first alone, each next with Shift held.
-fn select_rows(driver: &mut Driver, rows: &[AnyId]) -> Result<(), DriverError> {
-    driver.put_down()?;
-    for (place, row) in rows.iter().enumerate() {
-        let words = driver.row_words(*row)?;
-        let at = driver.place_of(&words)?;
-        if place == 0 {
-            driver.click(at)?;
-        } else {
-            driver.click_holding(at, egui::Modifiers::SHIFT)?;
-        }
-    }
-    Ok(())
 }
 
 /// The block 40 x 30 x 10 from the origin as an ASCII STL file: twelve triangles, each wound counter-clockwise seen

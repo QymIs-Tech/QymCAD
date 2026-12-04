@@ -15,7 +15,10 @@ pub(crate) mod steps;
 
 use qymcad_tool::{CurveKind, FixtureRef, ToolContract};
 
-pub use steps::{PARAMETER, PARAMETER_VALUE, Parameter, Place, Setup};
+pub use steps::{
+    Corners, PARAMETER, PARAMETER_VALUE, Parameter, Place, Round, Setup, block, circle, cylinder, extrude, lines,
+    plane_xy, plane_xz, plane_yz, rectangle, select_rows, sketch_on,
+};
 
 use crate::driver::Driver;
 use crate::error::DriverError;

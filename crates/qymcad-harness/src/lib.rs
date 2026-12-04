@@ -47,7 +47,10 @@ pub use driver::{
     Wanted, words_of,
 };
 pub use error::{DriverError, StillRuns};
-pub use fixture::{Fixture, PARAMETER, PARAMETER_VALUE, Parameter, Place, Setup};
+pub use fixture::{
+    Corners, Fixture, PARAMETER, PARAMETER_VALUE, Parameter, Place, Round, Setup, block, circle, cylinder, extrude,
+    lines, plane_xy, plane_xz, plane_yz, rectangle, select_rows, sketch_on,
+};
 pub use machine::{CheckHome, Greeting, KernelWorkers, Machine, SCREEN, SettingsWritten, Tier};
 pub use measure::{Against, DerivedSeen, Measured, Mismatch, derived_differ, derived_now, measure_like, outcome_holds};
 pub use person::{End, ListChoice, NewDoc, Reached, ToolUse, Typed};

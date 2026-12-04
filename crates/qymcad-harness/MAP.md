@@ -767,7 +767,6 @@ THE FIXTURES OF THE PART'S CONTRACTS: the block and what is done to it (a hole, 
 - `pub(super) fn block_off_axis(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - A 40 x 20 x 10 block from (200, -10) to (240, 10).
 - `const OFF_AXIS: Corners` - The corners of the block off the axis.
 - `pub(super) fn overlapping_pieces_upper_picked(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - The block split 5 below its top, the upper piece selected.
-- `fn select_rows(driver: &mut Driver, rows: &[AnyId]) -> Result<(), DriverError>` - SELECT TREE ROWS: the first alone, each next with Shift held.
 - `fn block_stl() -> String` - The block 40 x 30 x 10 from the origin as an ASCII STL file: twelve triangles, each wound counter-clockwise seen from outside.
 
 ## `qymcad_harness::fixture::sketch`
@@ -802,11 +801,11 @@ THE PERSON'S STEPS THE FIXTURES ARE MADE OF: a sketch opened on a plane or a fac
 - `pub(crate) const PART: &str` - The workbench of parts.
 - `pub(crate) const ASSEMBLY: &str` - The workbench of assemblies.
 - `const DIMENSION_CLEAR: f64` - How far beside a curve a dimension is laid, mm: clear of the curve by more than the reach of a pick at the zoom a fixture is drawn at, so the click that places it takes no curve.
-- `pub(crate) fn plane_xy() -> Aim` - The base plane XY, clicked in the view where its square stands in front of the other two: at (15, -15) on it, on the side of the camera's eye, so the ray of sight meets no other square first.
-- `pub(crate) fn plane_yz() -> Aim` - The base plane YZ, the side plane, clicked in the view at (0, -15, 15) on it, clear of a block standing from the origin.
-- `pub(crate) fn plane_xz() -> Aim` - The base plane XZ, the front plane, clicked in the view at (15, 15) on it, on the side of the camera's eye.
-- `pub(crate) struct Corners` - Two opposite corners of a rectangle on the sheet.
-- `pub(crate) struct Round` - A circle on the sheet.
+- `pub fn plane_xy() -> Aim` - The base plane XY, clicked in the view where its square stands in front of the other two: at (15, -15) on it, on the side of the camera's eye, so the ray of sight meets no other square first.
+- `pub fn plane_yz() -> Aim` - The base plane YZ, the side plane, clicked in the view at (0, -15, 15) on it, clear of a block standing from the origin.
+- `pub fn plane_xz() -> Aim` - The base plane XZ, the front plane, clicked in the view at (15, 15) on it, on the side of the camera's eye.
+- `pub struct Corners` - Two opposite corners of a rectangle on the sheet.
+- `pub struct Round` - A circle on the sheet.
 - `pub(crate) struct HoleSize` - The size of a hole.
 - `pub(crate) struct Faces` - The two faces a joint stands on, by points seen through them.
 - `pub(crate) enum Side` - The side of a curve a dimension is laid on.
@@ -823,11 +822,11 @@ THE PERSON'S STEPS THE FIXTURES ARE MADE OF: a sketch opened on a plane or a fac
 - `fn enter_new_part(driver: &mut Driver) -> Result<(), DriverError>` - A new part of the assembly worked in, entered by the command as it makes it.
 - `pub(super) fn named_parameter(driver: &mut Driver) -> Result<(), DriverError>` - THE NAMED VALUE: a sketch on XZ holding [`PARAMETER_LINE`], its length given [`PARAMETER_VALUE`] by a dimension named [`PARAMETER`] in its name row, finished.
 - `pub(crate) fn part_with_sketch_on(driver: &mut Driver, setup: Setup, place: Aim) -> Result<(), DriverError>` - A NEW PART with a sketch opened on `place` (a plane's row, a face).
-- `pub(crate) fn sketch_on(driver: &mut Driver, place: Aim) -> Result<(), DriverError>` - OPEN A NEW SKETCH on `place`: the sketch tool of the part, its click; applied by Enter if the click left it waiting.
+- `pub fn sketch_on(driver: &mut Driver, place: Aim) -> Result<(), DriverError>` - OPEN A NEW SKETCH on `place`: the sketch tool of the part, its click; applied by Enter if the click left it waiting.
 - `pub(crate) fn in_context(driver: &mut Driver) -> Result<(), DriverError>` - THE SWITCH "IN CONTEXT" OF THE PATH BAR PRESSED: on, the other parts are shown to be designed against; pressed again, they are ghosts again.
-- `pub(crate) fn rectangle(driver: &mut Driver, corners: Corners) -> Result<(), DriverError>` - DRAW A RECTANGLE on the open sketch by two opposite corners.
-- `pub(crate) fn circle(driver: &mut Driver, centre: Point2, radius: f64) -> Result<(), DriverError>` - DRAW A CIRCLE on the open sketch by its centre and a point of its rim.
-- `pub(crate) fn lines(driver: &mut Driver, points: &[Point2]) -> Result<(), DriverError>` - DRAW A CHAIN OF LINES on the open sketch through `points`, ended by Esc.
+- `pub fn rectangle(driver: &mut Driver, corners: Corners) -> Result<(), DriverError>` - DRAW A RECTANGLE on the open sketch by two opposite corners.
+- `pub fn circle(driver: &mut Driver, centre: Point2, radius: f64) -> Result<(), DriverError>` - DRAW A CIRCLE on the open sketch by its centre and a point of its rim.
+- `pub fn lines(driver: &mut Driver, points: &[Point2]) -> Result<(), DriverError>` - DRAW A CHAIN OF LINES on the open sketch through `points`, ended by Esc.
 - `pub(crate) fn dimension(driver: &mut Driver, on: Point2, side: Side, value: f64) -> Result<(), DriverError>` - A DIMENSION of the curve through `on`, laid beside it on `side`, given `value`.
 - `pub(crate) fn sized_rectangle(driver: &mut Driver, corners: Corners) -> Result<(), DriverError>` - THE SIZED RECTANGLE of the fixtures: two opposite corners, its width along X its first dimension, its height the second.
 - `pub(crate) fn width_dimension(driver: &mut Driver, corners: Corners, width: f64) -> Result<(), DriverError>` - THE WIDTH of the rectangle drawn between `corners` given `width` by a dimension laid below its bottom side.
@@ -835,15 +834,16 @@ THE PERSON'S STEPS THE FIXTURES ARE MADE OF: a sketch opened on a plane or a fac
 - `struct Span` - The ends of a side along one axis.
 - `const ON_AN_AXIS: f64` - How near an axis of the sheet the middle of a side stands on it, in mm: the reach of a guide, 6 points, is under a millimetre at the scale a fixture's sketch opens at.
 - `pub(crate) fn height_dimension(driver: &mut Driver, corners: Corners, height: f64) -> Result<(), DriverError>` - THE HEIGHT of the rectangle drawn between `corners` given `height` by a dimension laid right of its right side.
-- `pub(crate) fn extrude(driver: &mut Driver, length: f64) -> Result<(), DriverError>` - EXTRUDE the last sketch made by `length`: its row selected in the tree, the extrusion taken (a sketch of one closed contour selected before the take gives it at once; of several, none is taken), the length typed.
-- `pub(crate) fn block(driver: &mut Driver, corners: Corners, height: f64) -> Result<(), DriverError>` - A BLOCK of the part worked in: a sketch on XY of the sized rectangle between `corners`, finished, its region extruded `height`.
-- `pub(crate) fn cylinder(driver: &mut Driver, round: Round, height: f64) -> Result<(), DriverError>` - A CYLINDER of the part worked in: a circle on XY, finished, extruded `height`.
+- `pub fn extrude(driver: &mut Driver, length: f64) -> Result<(), DriverError>` - EXTRUDE the last sketch made by `length`: its row selected in the tree, the extrusion taken (a sketch of one closed contour selected before the take gives it at once; of several, none is taken), the length typed.
+- `pub fn block(driver: &mut Driver, corners: Corners, height: f64) -> Result<(), DriverError>` - A BLOCK of the part worked in: a sketch on XY of the sized rectangle between `corners`, finished, its region extruded `height`.
+- `pub fn cylinder(driver: &mut Driver, round: Round, height: f64) -> Result<(), DriverError>` - A CYLINDER of the part worked in: a circle on XY, finished, extruded `height`.
 - `pub(crate) fn hole(driver: &mut Driver, at: Point3, size: HoleSize) -> Result<(), DriverError>` - DRILL A HOLE of `size` into the face seen through `at`.
 - `pub(crate) fn face_copy(driver: &mut Driver, at: Point3) -> Result<(), DriverError>` - COPY OUT THE FACE seen through `at` as a sheet.
 - `pub(crate) fn part_in_assembly(driver: &mut Driver, build: impl FnOnce(&mut Driver) -> Result<(), DriverError>) -> Result<(), DriverError>` - A NEW PART of the assembly worked in, stepped into, built by `build`, and left.
 - `pub(crate) fn block_part(driver: &mut Driver, along: f64) -> Result<(), DriverError>` - A BLOCK 40 x 30 x 10 as a new part of the assembly worked in, standing `along` mm along X.
 - `pub(crate) fn joint(driver: &mut Driver, kind: Code, faces: Faces) -> Result<(), DriverError>` - A JOINT of `kind` between two faces, held as the parts stand.
 - `pub(crate) fn written(driver: &Driver, name: &str, bytes: &[u8]) -> Result<std::path::PathBuf, DriverError>` - A file of `bytes` written as `name` in the home of the program run, its folder made first.
+- `pub fn select_rows(driver: &mut Driver, rows: &[AnyId]) -> Result<(), DriverError>` - SELECT TREE ROWS: the first alone, each next with Shift held.
 
 ## `qymcad_harness::machine`
 

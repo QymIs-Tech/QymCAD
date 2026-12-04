@@ -10,11 +10,14 @@ use std::io::Write as _;
 use std::path::Path;
 
 use qymcad_doc::AnyId;
+use qymcad_doc::FeatureCode;
 use qymcad_harness::{
-    CheckHome, Driver, End, Fixture, Machine, Only, PointAnswer, Tier, ToolUse, Typed, WindowDensity, run_contract_only,
+    CheckHome, Corners, Driver, End, Fixture, Machine, NewDoc, Only, PointAnswer, Tier, ToolUse, Typed, WindowDensity,
+    circle, extrude, lines, plane_xy, plane_xz, rectangle, run_contract_only, select_rows, sketch_on,
 };
-use qymcad_math::Point3;
+use qymcad_math::{Point2, Point3, Span3};
 use qymcad_raster::{Factor, Picture, PixelAt, PixelSize};
+use qymcad_scene::{BoundsOf, scene_bounds};
 use qymcad_tool::{
     Aim, ChoiceKey, Code, ContractPoint, FieldKey, Lit, ModeIs, ModeKey, SwitchIs, SwitchKey, ToolContract, code,
 };
@@ -33,11 +36,19 @@ enum Take {
     Reached(fn(&mut Driver) -> Result<(), String>),
     /// One picture of the tool's ordinary use applied.
     Used(ToolOf),
-    /// Frames of the tool in hand on its fixture and picks, the first value of its contract grown over the frames: half,
-    /// whole and one and a half of the typical value.
-    Grown(ToolOf),
+    /// Frames of the tool applied on its contract's fixture and picks at each value of the growth, one camera for all.
+    Grown(Growth),
     /// Two frames: the fixture of the tool's contract, then its ordinary use applied.
     BeforeAfter(ToolOf),
+}
+
+/// A value of a tool grown over the frames of an animation.
+struct Growth {
+    tool: ToolOf,
+    field: Code,
+    values: [f64; 3],
+    /// The clicks the tool takes; none: the picks of its contract.
+    picks: &'static [Aim],
 }
 
 /// One picture: its name in the help and how its state is reached from a fresh program.
@@ -56,12 +67,13 @@ const DENSITY: WindowDensity = WindowDensity::Double;
 /// The pixels a point of [`DENSITY`].
 const DRAWN_AT: f64 = 2.0;
 
-/// The lines of the wheel that bring a fitted model closer for the help: measured on the hinges, whose fit left the
-/// model a third of the view across.
-const CLOSER: f32 = 4.0;
+/// The share of the view the model is brought to take, the larger of across and down: close enough to read a fillet,
+/// with room left for its box.
+const CLOSE_SHARE: f64 = 0.7;
 
-/// The shares of the typical value a grown animation shows, frame by frame.
-const GROWTH: [f64; 3] = [0.5, 1.0, 1.5];
+/// The most lines of the wheel a picture is brought closer by: a model the fit left a third across reaches the share
+/// in about ten.
+const MOST_LINES: u32 = 30;
 
 /// The top of the first block of an assembly of blocks ([`Fixture::TwoBlocksInAssembly`],
 /// [`Fixture::BlockAndShaftInAssembly`]), at its middle.
@@ -77,36 +89,65 @@ const fn used(bench: &'static str, tool: Code) -> Take {
 
 const SHOTS: &[Shot] = &[
     Shot { picture: "assembly-external-refs", take: Take::Reached(neighbours_top_extruded) },
-    Shot {
-        picture: "assembly-components",
-        take: Take::Reached(|d| Fixture::TwoBlocksInAssembly.build(d).map_err(said)),
-    },
+    Shot { picture: "assembly-components", take: Take::Reached(post_on_plate) },
     Shot { picture: "assembly-joint", take: Take::Reached(post_on_plate) },
     Shot { picture: "assembly-array", take: used("assembly", code!("comp-pattern")) },
     Shot { picture: "datum-plane", take: used("part", code!("datum-plane")) },
     Shot { picture: "measure", take: used("part", code!("measure")) },
-    Shot { picture: "part-array-circular", take: used("part", code!("array-circular")) },
+    Shot { picture: "part-array-circular", take: Take::Reached(eight_about_z) },
     Shot { picture: "part-array-linear", take: Take::Reached(block_in_a_grid) },
     Shot { picture: "part-chamfer", take: used("part", code!("chamfer")) },
     Shot { picture: "part-hole", take: used("part", code!("hole")) },
-    Shot { picture: "part-loft", take: used("part", code!("loft")) },
+    Shot { picture: "part-loft", take: Take::Reached(square_to_circle) },
     Shot { picture: "part-mirror", take: Take::Reached(plate_mirrored) },
-    Shot { picture: "part-move-body", take: used("part", code!("gizmo-step")) },
+    Shot { picture: "part-move-body", take: Take::Reached(block_with_its_gizmo) },
     Shot { picture: "part-offset-surface", take: used("part", code!("offset-surface")) },
-    Shot { picture: "part-primitives", take: used("part", code!("box")) },
+    Shot { picture: "part-primitives", take: Take::Reached(box_and_cylinder) },
     Shot { picture: "part-recognise", take: used("part", code!("recognise")) },
-    Shot { picture: "part-revolve", take: used("part", code!("revolve")) },
+    Shot { picture: "part-revolve", take: Take::Reached(ring_turned) },
     Shot { picture: "part-shell", take: used("part", code!("shell")) },
     Shot { picture: "part-split-body", take: used("part", code!("split-body")) },
     Shot { picture: "part-split-face", take: used("part", code!("split-face")) },
-    Shot { picture: "part-sweep", take: used("part", code!("sweep")) },
-    Shot { picture: "part-thicken", take: used("part", code!("thicken")) },
+    Shot { picture: "part-sweep", take: Take::Reached(round_along_a_bend) },
+    Shot { picture: "part-thicken", take: Take::Reached(surface_thickened) },
     Shot { picture: "part-thread", take: used("part", code!("thread")) },
     Shot { picture: "part-trim", take: used("part", code!("trim")) },
-    Shot { picture: "part-extrude", take: Take::Grown(of("part", code!("extrude"))) },
-    Shot { picture: "part-fillet", take: Take::Grown(of("part", code!("fillet"))) },
-    Shot { picture: "part-draft", take: Take::Grown(of("part", code!("draft"))) },
-    Shot { picture: "part-push-face", take: Take::Grown(of("part", code!("push-face"))) },
+    Shot {
+        picture: "part-extrude",
+        take: Take::Grown(Growth {
+            tool: of("part", code!("extrude")),
+            field: code!("length"),
+            values: [1.5, 6.0, 12.0],
+            picks: &[],
+        }),
+    },
+    Shot {
+        picture: "part-fillet",
+        take: Take::Grown(Growth {
+            tool: of("part", code!("fillet")),
+            field: code!("radius"),
+            values: [0.8, 2.5, 5.0],
+            picks: &[Aim::Face(FIRST_TOP)],
+        }),
+    },
+    Shot {
+        picture: "part-draft",
+        take: Take::Grown(Growth {
+            tool: of("part", code!("draft")),
+            field: code!("angle"),
+            values: [2.0, 8.0, 16.0],
+            picks: &[],
+        }),
+    },
+    Shot {
+        picture: "part-push-face",
+        take: Take::Grown(Growth {
+            tool: of("part", code!("push-face")),
+            field: code!("value"),
+            values: [2.0, 6.0, 12.0],
+            picks: &[],
+        }),
+    },
     Shot { picture: "part-remove-face", take: Take::BeforeAfter(of("part", code!("remove-face"))) },
     Shot { picture: "part-boolean", take: Take::BeforeAfter(of("part", code!("boolean"))) },
     Shot { picture: "sketch-arc", take: used("sketch", code!("arc")) },
@@ -124,7 +165,15 @@ const SHOTS: &[Shot] = &[
     Shot { picture: "sketch-spline", take: used("sketch", code!("spline")) },
     Shot { picture: "sketch-text", take: used("sketch", code!("text")) },
     Shot { picture: "sketch-select", take: Take::Reached(|d| Fixture::RectangleSidePicked.build(d).map_err(said)) },
-    Shot { picture: "sketch-array", take: Take::Grown(of("sketch", code!("pattern-linear"))) },
+    Shot {
+        picture: "sketch-array",
+        take: Take::Grown(Growth {
+            tool: of("sketch", code!("pattern-linear")),
+            field: code!("count"),
+            values: [2.0, 4.0, 6.0],
+            picks: &[],
+        }),
+    },
     Shot { picture: "sketch-break", take: Take::BeforeAfter(of("sketch", code!("break"))) },
     Shot { picture: "sketch-copy", take: Take::BeforeAfter(of("sketch", code!("copy"))) },
     Shot { picture: "sketch-corner", take: Take::BeforeAfter(of("sketch", code!("corner"))) },
@@ -144,19 +193,31 @@ fn main() -> Result<(), String> {
     let only: Vec<String> = std::env::args().skip(1).collect();
     // what is written goes to the standard output as the report of the run
     let mut stdout = std::io::stdout().lock();
+    // one program draws every picture, as a person goes from one document to the next; a scene that fails leaves the
+    // program in a state of its own, and the next scene starts a fresh one
+    let start = || {
+        let home = CheckHome::under(&homes, "pictures").map_err(said)?;
+        // drawn at twice the pixels and halved: smooth edges and sharp text
+        Driver::start(Machine { density: DENSITY, ..Machine::of(home) }).map_err(said)
+    };
+    let mut driver = start()?;
     for shot in SHOTS {
         if !only.is_empty() && !only.iter().any(|name| name == shot.picture) {
             continue;
         }
-        let home = CheckHome::under(&homes, shot.picture).map_err(said)?;
-        // drawn at twice the pixels and halved: smooth edges and sharp text
-        let mut driver = Driver::start(Machine { density: DENSITY, ..Machine::of(home) }).map_err(said)?;
+        let began = std::time::Instant::now();
         match drawn(&mut driver, shot, &out) {
-            Ok(frames) => drop(writeln!(stdout, "{}: {frames} picture(s)", shot.picture)),
-            Err(why) => drop(writeln!(stdout, "{}: not drawn: {why}", shot.picture)),
+            Ok(frames) => {
+                drop(writeln!(stdout, "{}: {frames} picture(s), {:.0?}", shot.picture, began.elapsed()));
+            }
+            Err(why) => {
+                drop(writeln!(stdout, "{}: not drawn: {why}", shot.picture));
+                driver.quit();
+                driver = start()?;
+            }
         }
-        driver.quit();
     }
+    driver.quit();
     Ok(())
 }
 
@@ -180,13 +241,33 @@ fn drawn(driver: &mut Driver, shot: &Shot, out: &Path) -> Result<usize, String> 
         Take::BeforeAfter(tool) => {
             let contract = contract_of(driver, tool)?;
             Fixture::build_named(&contract.fixture, driver).map_err(said)?;
-            driver.settle().map_err(said)?;
+            driver.clear_selection().map_err(said)?;
+            fitted(driver)?;
             write_view(driver, &frames, "00")?;
-            ordinary_use(driver, tool)?;
+            reselected(driver, &contract)?;
+            let typed = contract
+                .typical
+                .iter()
+                .map(|case| Typed { field: case.field.clone(), text: format!("{}", case.typical) })
+                .collect();
+            let using =
+                ToolUse { end: End::Enter, ..ToolUse::of(contract.tool.clone(), contract.picks.clone(), typed) };
+            driver.use_tool(&using).map_err(said)?;
+            driver.clear_selection().map_err(said)?;
             write_view(driver, &frames, "01")?;
             Ok(2)
         }
     }
+}
+
+/// What the fixture of `contract` selected for the tool, selected again after a picture let it go: a tool with no picks
+/// of its own takes the sketch its fixture made, the last sketch of the part.
+fn reselected(driver: &mut Driver, contract: &ToolContract) -> Result<(), String> {
+    if contract.picks.is_empty() {
+        let sketch = driver.last_node(Some(FeatureCode::Sketch)).map_err(said)?;
+        driver.select_row(sketch).map_err(said)?;
+    }
+    Ok(())
 }
 
 /// The contract of `tool`.
@@ -199,29 +280,28 @@ fn contract_of(driver: &mut Driver, tool: &ToolOf) -> Result<ToolContract, Strin
     ))
 }
 
-/// The tool in hand on its contract's fixture and picks, the first typical value of its contract typed at each share of
-/// [`GROWTH`] and the preview drawn as a frame; the tool let go after the last.
-fn grown(driver: &mut Driver, tool: &ToolOf, frames: &Path) -> Result<usize, String> {
-    let contract = contract_of(driver, tool)?;
-    let grown = contract.typical.first().ok_or("the contract types no value")?;
+/// The tool applied on its contract's fixture and picks at each value of `growth`, the largest first: the view fitted on
+/// it and held for the rest, so the frames show the part grow rather than three pictures of one size; each frame undone
+/// before the next.
+fn grown(driver: &mut Driver, growth: &Growth, frames: &Path) -> Result<usize, String> {
+    let contract = contract_of(driver, &growth.tool)?;
     Fixture::build_named(&contract.fixture, driver).map_err(said)?;
-    let using = ToolUse {
-        tool: contract.tool.clone(),
-        modes: Vec::new(),
-        switches: Vec::new(),
-        picks: contract.picks.clone(),
-        values: Vec::new(),
-        end: End::InHand,
-    };
-    driver.use_tool(&using).map_err(said)?;
-    for (frame, share) in GROWTH.iter().enumerate() {
-        let typed = Typed { field: grown.field.clone(), text: format!("{}", grown.typical * share) };
-        driver.type_field(&typed.field, &typed.text).map_err(said)?;
-        driver.settle().map_err(said)?;
+    let mut order: Vec<usize> = (0..growth.values.len()).collect();
+    order.sort_by(|a, b| growth.values[*b].total_cmp(&growth.values[*a]));
+    for (place, frame) in order.into_iter().enumerate() {
+        reselected(driver, &contract)?;
+        let typed = vec![Typed::number(growth.field.clone(), growth.values[frame])];
+        let picks = if growth.picks.is_empty() { contract.picks.clone() } else { growth.picks.to_vec() };
+        let using = ToolUse { end: End::Enter, ..ToolUse::of(contract.tool.clone(), picks, typed) };
+        driver.use_tool(&using).map_err(said)?;
+        driver.clear_selection().map_err(said)?;
+        if place == 0 {
+            fitted(driver)?;
+        }
         write_view(driver, frames, &format!("{frame:02}"))?;
+        driver.undo().map_err(said)?;
     }
-    driver.escape().map_err(said)?;
-    Ok(GROWTH.len())
+    Ok(growth.values.len())
 }
 
 /// The tool `tool` driven by its contract's ordinary use.
@@ -308,20 +388,159 @@ fn plate_mirrored(driver: &mut Driver) -> Result<(), String> {
     fitted(driver)
 }
 
-/// The block patterned three along X, 60 apart, and two along Y, 45 apart, every copy a body of its own: a grid of 3 x 2.
+/// The block patterned three along X, 55 apart, and two along Y, 45 apart, every copy a body of its own: a grid of 3 x 2.
 fn block_in_a_grid(driver: &mut Driver) -> Result<(), String> {
     Fixture::Block.build(driver).map_err(said)?;
     let tool = driver.tool("part", code!("array-linear")).map_err(said)?;
     let second = SwitchIs { key: SwitchKey::of(code!("second")), is: Lit::On };
     let values = vec![
         Typed::number(code!("copies"), 3.0),
-        Typed::number(code!("step-x"), 60.0),
+        Typed::number(code!("step-x"), 55.0),
         Typed::number(code!("copies-2"), 2.0),
         Typed::number(code!("step-2-y"), 45.0),
     ];
     let using =
         ToolUse { switches: vec![second], end: End::Enter, ..ToolUse::of(tool, vec![Aim::Face(FIRST_TOP)], values) };
     driver.use_tool(&using).map_err(said)?;
+    driver.clear_selection().map_err(said)?;
+    fitted(driver)
+}
+
+/// A rectangle 18 x 13 on XZ standing 7 above the X axis, turned 270° about X: a ring with a quarter left open,
+/// as the article shows a profile away from the axis.
+fn ring_turned(driver: &mut Driver) -> Result<(), String> {
+    driver.new_document(NewDoc::Part).map_err(said)?;
+    sketch_on(driver, plane_xz()).map_err(said)?;
+    rectangle(driver, Corners { from: Point2 { x: -9.0, y: 7.0 }, to: Point2 { x: 9.0, y: 20.0 } }).map_err(said)?;
+    driver.finish_open().map_err(said)?;
+    let sketch = driver.last_node(Some(FeatureCode::Sketch)).map_err(said)?;
+    driver.select_row(sketch).map_err(said)?;
+    let tool = driver.tool("part", code!("revolve")).map_err(said)?;
+    // the first axis of the sheet of XZ lies along the world's X, which the profile stands off
+    let about_x = ModeIs { group: ModeKey::of(code!("sheet-axis")), choice: ChoiceKey::of(code!("first-axis")) };
+    let using = ToolUse {
+        modes: vec![about_x],
+        end: End::Enter,
+        ..ToolUse::of(tool, Vec::new(), vec![Typed::number(code!("angle"), 270.0)])
+    };
+    driver.use_tool(&using).map_err(said)?;
+    driver.clear_selection().map_err(said)?;
+    fitted(driver)
+}
+
+/// A square 30 across on XY and a circle R11 on a datum plane 34 above it, lofted: the transition from a square
+/// at the bottom to a circle at the top in one operation.
+fn square_to_circle(driver: &mut Driver) -> Result<(), String> {
+    lofted(driver, Vec::new())?;
+    driver.clear_selection().map_err(said)?;
+    fitted(driver)
+}
+
+/// The square and the circle of [`square_to_circle`] lofted with the modes `modes` of the loft.
+fn lofted(driver: &mut Driver, modes: Vec<ModeIs>) -> Result<(), String> {
+    driver.new_document(NewDoc::Part).map_err(said)?;
+    sketch_on(driver, plane_xy()).map_err(said)?;
+    rectangle(driver, Corners { from: Point2 { x: -15.0, y: -15.0 }, to: Point2 { x: 15.0, y: 15.0 } })
+        .map_err(said)?;
+    driver.finish_open().map_err(said)?;
+    let lower = driver.last_node(Some(FeatureCode::Sketch)).map_err(said)?;
+    let datum = driver.tool("part", code!("datum-plane")).map_err(said)?;
+    driver.use_tool(&ToolUse::of(datum, vec![plane_xy()], vec![Typed::number(code!("offset"), 34.0)])).map_err(said)?;
+    let plane = driver.last_node(None).map_err(said)?;
+    let words = driver.row_words(plane).map_err(said)?;
+    sketch_on(driver, Aim::Named(words)).map_err(said)?;
+    circle(driver, Point2 { x: 0.0, y: 0.0 }, 11.0).map_err(said)?;
+    driver.finish_open().map_err(said)?;
+    let upper = driver.last_node(Some(FeatureCode::Sketch)).map_err(said)?;
+    select_rows(driver, &[lower, upper]).map_err(said)?;
+    let tool = driver.tool("part", code!("loft")).map_err(said)?;
+    driver.use_tool(&ToolUse { modes, end: End::Enter, ..ToolUse::of(tool, Vec::new(), Vec::new()) }).map_err(said)
+}
+
+/// A point of the side of the loft of [`square_to_circle`], halfway up its side facing +X.
+const LOFT_SIDE: Point3 = Point3 { x: 13.0, y: 0.0, z: 17.0 };
+
+/// The loft of [`square_to_circle`] made a surface, then thickened 2 outwards: a wall grown from a surface, the plate
+/// standing alone, as the part has no solid to weld it to.
+fn surface_thickened(driver: &mut Driver) -> Result<(), String> {
+    let surface = ModeIs { group: ModeKey::of(code!("combine")), choice: ChoiceKey::of(code!("surface")) };
+    lofted(driver, vec![surface])?;
+    let tool = driver.tool("part", code!("thicken")).map_err(said)?;
+    let using = ToolUse {
+        end: End::Enter,
+        ..ToolUse::of(tool, vec![Aim::Face(LOFT_SIDE)], vec![Typed::number(code!("value"), 2.0)])
+    };
+    driver.use_tool(&using).map_err(said)?;
+    driver.clear_selection().map_err(said)?;
+    fitted(driver)
+}
+
+/// The block with the gizmo of its move in hand: its arrows and rings stand at the middle of the body.
+fn block_with_its_gizmo(driver: &mut Driver) -> Result<(), String> {
+    Fixture::Block.build(driver).map_err(said)?;
+    fitted(driver)?;
+    let tool = driver.tool("part", code!("gizmo-step")).map_err(said)?;
+    let using = ToolUse { end: End::InHand, ..ToolUse::of(tool, vec![Aim::Face(FIRST_TOP)], Vec::new()) };
+    driver.use_tool(&using).map_err(said)?;
+    // the click that took the gizmo left the pointer on the block: it is taken off again
+    let clear = driver.view().map_err(said)?.clear;
+    driver.move_to(qymcad_ui::pos_of(ScreenPoint { x: clear.min.x + OFF_MODEL, y: clear.max.y - OFF_MODEL }));
+    driver.settle().map_err(said)
+}
+
+/// A circle 10 across on XY swept along a path on XZ that rises 30 and bends off 26 across and 14 up: a round section run along a
+/// path with a bend.
+fn round_along_a_bend(driver: &mut Driver) -> Result<(), String> {
+    driver.new_document(NewDoc::Part).map_err(said)?;
+    sketch_on(driver, plane_xy()).map_err(said)?;
+    circle(driver, Point2 { x: 0.0, y: 0.0 }, 5.0).map_err(said)?;
+    driver.finish_open().map_err(said)?;
+    let profile = driver.last_node(Some(FeatureCode::Sketch)).map_err(said)?;
+    sketch_on(driver, plane_xz()).map_err(said)?;
+    let bend = [Point2 { x: 0.0, y: 0.0 }, Point2 { x: 0.0, y: 30.0 }, Point2 { x: 26.0, y: 44.0 }];
+    lines(driver, &bend).map_err(said)?;
+    driver.finish_open().map_err(said)?;
+    let path = driver.last_node(Some(FeatureCode::Sketch)).map_err(said)?;
+    select_rows(driver, &[profile, path]).map_err(said)?;
+    let tool = driver.tool("part", code!("sweep")).map_err(said)?;
+    driver.use_tool(&ToolUse { end: End::Enter, ..ToolUse::of(tool, Vec::new(), Vec::new()) }).map_err(said)?;
+    driver.clear_selection().map_err(said)?;
+    fitted(driver)
+}
+
+/// A block 14 x 10 x 6 standing 26 to 40 off the Z axis, patterned eight times about the Z axis of the part.
+fn eight_about_z(driver: &mut Driver) -> Result<(), String> {
+    driver.new_document(NewDoc::Part).map_err(said)?;
+    sketch_on(driver, plane_xy()).map_err(said)?;
+    rectangle(driver, Corners { from: Point2 { x: 26.0, y: -5.0 }, to: Point2 { x: 40.0, y: 5.0 } }).map_err(said)?;
+    driver.finish_open().map_err(said)?;
+    extrude(driver, 6.0).map_err(said)?;
+    let tool = driver.tool("part", code!("array-circular")).map_err(said)?;
+    let values = vec![Typed::number(code!("copies"), 8.0), Typed::number(code!("angle"), 360.0)];
+    let top = Point3 { x: 33.0, y: 0.0, z: 6.0 };
+    driver.use_tool(&ToolUse { end: End::Enter, ..ToolUse::of(tool, vec![Aim::Face(top)], values) }).map_err(said)?;
+    driver.clear_selection().map_err(said)?;
+    fitted(driver)
+}
+
+/// A box 30 x 30 x 20 and beside it a cylinder R12, 26 high: two of the six primitives, a body each from sizes alone.
+fn box_and_cylinder(driver: &mut Driver) -> Result<(), String> {
+    driver.new_document(NewDoc::Part).map_err(said)?;
+    let cube = driver.tool("part", code!("box")).map_err(said)?;
+    let sizes = vec![
+        Typed::number(code!("width"), 30.0),
+        Typed::number(code!("depth"), 30.0),
+        Typed::number(code!("height"), 20.0),
+    ];
+    driver.use_tool(&ToolUse { end: End::Enter, ..ToolUse::of(cube, Vec::new(), sizes) }).map_err(said)?;
+    let cylinder = driver.tool("part", code!("cylinder")).map_err(said)?;
+    let sizes = vec![
+        Typed::number(code!("radius"), 12.0),
+        Typed::number(code!("height"), 26.0),
+        Typed::number(code!("shift-x"), 55.0),
+        Typed::number(code!("shift-y"), 15.0),
+    ];
+    driver.use_tool(&ToolUse { end: End::Enter, ..ToolUse::of(cylinder, Vec::new(), sizes) }).map_err(said)?;
     driver.clear_selection().map_err(said)?;
     fitted(driver)
 }
@@ -346,21 +565,46 @@ fn post_on_plate(driver: &mut Driver) -> Result<(), String> {
     fitted(driver)
 }
 
-/// The view fitted to what is shown, as **View -> Fit the view** fits it, and brought closer.
+/// The view fitted to what is shown, as **View -> Fit the view** fits it, then brought closer a line of the wheel at a
+/// time until the model takes [`CLOSE_SHARE`] of the view clear of the panels - the fit frames it in the whole window
+/// with the margin of the view, a third of the view across - and the pointer taken off the model.
 fn fitted(driver: &mut Driver) -> Result<(), String> {
     let view = driver.say(qymcad_phrase::key!("menu-view"));
     let fit = driver.say(qymcad_phrase::key!("menu-fit-view"));
     driver.menu_words(&[view, fit]).map_err(said)?;
     driver.settle().map_err(said)?;
-    // the fit frames the model in the whole window with the margin of the view; the help shows it closer, a few lines
-    // of the wheel at the middle of the view clear of the panels
     let clear = driver.view().map_err(said)?.clear;
     let middle = ScreenPoint { x: clear.min.x.midpoint(clear.max.x), y: clear.min.y.midpoint(clear.max.y) };
-    driver.wheel(qymcad_ui::pos_of(middle), CLOSER).map_err(said)?;
+    for _line in 0..MOST_LINES {
+        if share_of_view(driver)? >= CLOSE_SHARE {
+            break;
+        }
+        driver.wheel(qymcad_ui::pos_of(middle), 1.0).map_err(said)?;
+    }
     // the pointer left resting on the model lights what is under it: it is taken off to a corner of the view
     let corner = ScreenPoint { x: clear.min.x + OFF_MODEL, y: clear.max.y - OFF_MODEL };
     driver.move_to(qymcad_ui::pos_of(corner));
     driver.settle().map_err(said)
+}
+
+/// How much of the view clear of the panels the box of what is shown takes on screen: the larger of its shares across
+/// and down.
+fn share_of_view(driver: &mut Driver) -> Result<f64, String> {
+    let view = driver.view().map_err(said)?;
+    // a scene with nothing to frame is as close as it gets
+    let Some(Span3 { min, max }) = scene_bounds(&view.scene, BoundsOf::All) else { return Ok(CLOSE_SHARE) };
+    let corners = [min.x, max.x].into_iter().flat_map(|x| {
+        [min.y, max.y].into_iter().flat_map(move |y| [min.z, max.z].into_iter().map(move |z| Point3 { x, y, z }))
+    });
+    let seen: Vec<ScreenPoint> = corners.map(|corner| view.camera.project(corner).screen).collect();
+    let spread = |of: fn(&ScreenPoint) -> f64| {
+        let low = seen.iter().map(of).fold(f64::INFINITY, f64::min);
+        let high = seen.iter().map(of).fold(f64::NEG_INFINITY, f64::max);
+        high - low
+    };
+    let across = spread(|point| point.x) / (view.clear.max.x - view.clear.min.x);
+    let down = spread(|point| point.y) / (view.clear.max.y - view.clear.min.y);
+    Ok(across.max(down))
 }
 
 fn said(error: impl std::fmt::Debug) -> String {
