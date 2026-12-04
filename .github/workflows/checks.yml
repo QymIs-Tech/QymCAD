@@ -114,12 +114,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
-      # THE TIMES OF THE CHECKS OF THE RUN BEFORE: without them every check runs as a process of its own and the
-      # slowest do not start first (`gate.py`, `CHECK_TIMES`); the newest saved is taken back.
+      # THE TIMES AND THE MEMORY OF THE CHECKS OF THE RUN BEFORE: without the times every check runs as a process of
+      # its own and the slowest do not start first (`gate.py`, `CHECK_TIMES`); without the peaks of memory every check
+      # is reckoned alike (`CHECK_MEMORY`); the newest saved is taken back.
       - name: The times of the checks of the run before
         uses: actions/cache@v6
         with:
-          path: target/gate-check-times.tsv
+          path: |
+            target/gate-check-times.tsv
+            target/gate-check-memory.tsv
           key: check-times-${{ matrix.share }}-${{ github.run_id }}
           restore-keys: |
             check-times-${{ matrix.share }}-

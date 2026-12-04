@@ -281,7 +281,12 @@ THE SKETCH TOOLS ON A SKETCH OF ONE CURVE OF EACH KIND: what every tool whose sl
 - `struct Row` - The clicks of a row of the table and what they make.
 - `fn case_of(tool: SketchTool, contract: &ToolContract, sketch: CurveSketch) -> CurveCase` - The case of one tool on the sketch of one curve.
 - `fn kept_on_line(kind: CurveKind) -> Makes` - What a tool that changes a straight curve and refuses the others makes.
-- `fn round_kept(kind: CurveKind) -> Makes` - What a tool that sizes a round curve and refuses the others makes.
+- `fn round_kept(kind: CurveKind) -> Makes` - What a tool that sizes a round curve and refuses the others in words makes: an ellipse sized by its major half axis, a curve of no radius refused with the ask to click nearer a circle.
+- `fn said(key: qymcad_phrase::Key) -> Makes` - A refusal in the words of `key`.
+- `fn mirrored(kind: CurveKind) -> Makes` - What a mirror about the Y axis makes: every curve twice, a point on the axis its own image - the centres at the origin, the end (0, 20) of the arc, the end (0, 10) of the minor radius of the ellipse - shared, not laid again.
+- `fn offset(kind: CurveKind) -> Makes` - What an offset makes: a line, an arc and a circle laid again beside themselves; an ellipse and a spline, whose true offsets are neither, beside a B-spline fitted within `tol::OFFSET` - 15 nodes beside the ellipse, 17 beside the spline, counts the fit gives and a change of the tolerance moves.
+- `fn cornered(kind: CurveKind) -> Makes` - What a corner of one curve makes: no corner, refused in words - a curve with ends at the end clicked, a closed one with the ask for a corner, having none.
+- `fn angled(kind: CurveKind) -> Makes` - What an angle between two lines makes of one curve: a line taken and the second asked for; a curve that is not straight not taken.
 - `fn drawn(contract: &ToolContract, sketch: CurveSketch) -> CurveCase` - A DRAWING STARTED ON THE CURVE: the tool's ordinary clicks moved so their first lands on the curve, the others kept where they stand from it; it lays on the curve's sketch what it lays on the rectangle's.
 - `fn added_to_rectangle(laid: &SketchOutcome) -> Counted` - What a drawing laid on the rectangle's sketch, the rectangle taken away.
 
@@ -353,7 +358,7 @@ The geometry of the open sketch dragged with nothing in hand: a press on a point
   - `fn target(self) -> Point2` - Where the first point goes.
 - `fn movable(sketch: &SketchRec, point: Id<SketchPointRec>) -> bool` - Whether a point of `sketch` goes where a drag leads it: a point the sketch holds where it stands does not.
 - `fn draggable_alone(sketch: &SketchRec, point: Id<SketchPointRec>) -> bool` - Whether a point pressed by itself is dragged: not an end of an arc, which a drag would tear from its circle, nor a point a midpoint holds at the middle of a line.
-- `fn curve_points(sketch: &SketchRec, curve: Id<EntityRec>) -> Vec<Id<SketchPointRec>>` - The points of a curve.
+- `pub(crate) fn curve_points(sketch: &SketchRec, curve: Id<EntityRec>) -> Vec<Id<SketchPointRec>>` - The points of a curve: the door the tools read the points a picked curve stands on by.
 - `fn value_points(sketch: &SketchRec, value: &SlotValue) -> Vec<Id<SketchPointRec>>` - The points a value of the grip slot stands for: a point selected, or every point of a curve selected.
 - `fn selected(values: &[SlotValue], curve: Id<EntityRec>) -> bool` - Whether the selection the tool was taken with holds `curve`.
 - `fn pressed_points(sketch: &SketchRec, hit: SketchHit, selection: &[SlotValue]) -> Option<Grip>` - The points a press on `hit` drags, before the held ones are left out, and where the press took them: a point by itself; a curve selected, with everything selected.
@@ -1481,6 +1486,10 @@ The constraint tool: one tool for the twelve constraints of the bar, the constra
   - `fn back(&self, state: &ToolState) -> Back`
   - `fn after(&self, _state: &ToolState, _applied: &Made, _read: &ToolRead<'_>) -> After`
   - `fn reopen(&self, target: &ReopenTarget, _read: &ToolRead<'_>) -> Result<ToolState, Refusal>`
+- `enum Standing` - What the picks of a constraint tool make of it.
+- `impl ConstrainTool`
+  - `fn standing(&self, state: &ToolState, read: &ToolRead<'_>) -> Standing` - What the picks of `state` make of the constraint.
+- `fn without_own_points(sheet: Sheet<'_>, values: &[SlotValue]) -> Vec<SlotValue>` - The picks with the points the picked curves stand on left out ([`crate::drag::curve_points`]): what a box round the curves takes besides them.
 - `fn all_held(sheet: Sheet<'_>, laid: &Ties, read: &ToolRead<'_>) -> bool` - Whether the sketch holds already every constraint the picks make: nothing is laid then, and the tool says so in words of information and lets the selection go.
 - `fn one_step(sheet: Sheet<'_>, laid: Ties) -> OpRequest` - The request of one Apply: a constraint alone as itself; several, or one with what goes with it, as one batch whose first step is the first constraint (or the size made a reference before it), so the step takes its name.
 - `struct OnItsOwn` - One kind of constraint on the document it takes, and what it makes there: the clicks of the released contract of that constraint, its counts after it.

@@ -219,7 +219,8 @@ impl Driver {
     ///
     /// # Errors
     /// [`DriverError::StillBusy`] when the program does not come to rest within `SETTLE_FOR`;
-    /// [`DriverError::FrameStalled`] when a frame took past `FRAME_STALL`, this one or one before.
+    /// [`DriverError::FrameStalled`] when a frame took past `FRAME_STALL`, this one or one since the last
+    /// [`Driver::calm_frames`].
     pub fn settle(&mut self) -> Result<(), DriverError> {
         if self.worst > FRAME_STALL {
             return Err(DriverError::FrameStalled { took: self.worst });

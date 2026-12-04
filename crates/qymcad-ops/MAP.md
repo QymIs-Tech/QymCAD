@@ -2755,6 +2755,7 @@ Where a drawn shape stands, worked out from what the tool placed: the corners of
 
 The sizes of corner requests judged and changed, and the dimension each size of a sketch request is kept as.
 
+- `pub(super) fn offset_laying(values: &dyn qymcad_value::Scope, offset: &crate::OffsetItems) -> Result<super::offset::Laying, Refusal>` - The distance of an offset judged by its spec at its input, and the offset as it is laid by it ([`super::offset::laying`]): one door for the check and the write.
 - `pub(super) fn corner_size(values: &dyn qymcad_value::Scope, tool: &CornerTool) -> Result<Size, Refusal>` - The sizes of a corner tool, each judged by its spec at the input it was typed at.
 - `pub(super) struct Measures` - A dimension held and one asked, compared.
 - `pub(super) fn same_measure(pair: Measures<'_>) -> bool` - Whether two constraints measure the same: a distance between the same two points (either way round) along the same axis, the size of the same circle, or the length of the same arc.

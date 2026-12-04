@@ -11,20 +11,24 @@
     tools/gate.py L --step NAME     only the step of the level whose name begins with NAME (and no mark)
     tools/gate.py L --except NAME   every step of the level but that one (and no mark)
     tools/gate.py L --shard K/N     the checks of every crate split in N shares, only the K-th run (and no mark)
-    tools/gate.py --self-test       the gate's own reckoning checked on cases: the threads it picks, the times it reads
+    tools/gate.py --self-test       the gate's own reckoning checked on cases: the threads it picks, the times it reads,
+                                    the memory it reckons a check, and a process run, measured and stopped
 
 EVERY RED STOPS THE GATE: a red probe is a trouble to mend before the commit, not a row to keep beside it.
 
-Each step runs under a memory cap without swap - the checks of every crate are a process a check, as many at a time as
-the machine holds (`pick_threads`; QYMCAD_TEST_THREADS sets it by hand). The report names what passed, what is red, how
+Each step runs under a memory cap without swap - the checks of every crate are a process a check, at most as many at a
+time as the machine has threads for (`pick_threads`; QYMCAD_TEST_THREADS sets it by hand), and fewer when the peaks of
+their memory in the run before (`target/gate-check-memory.tsv`) do not fit it. The report names what passed, what is red, how
 long each step took, and the slowest checks.
 """
 import argparse
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
+import threading
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -58,7 +62,8 @@ PICKED = "--test-threads=PICKED"
 
 # THE CHECKS OF EVERY CRATE IN ONE POOL. `cargo test` runs the test programs of the workspace one after another, each
 # with its own threads, the slowest programs holding the run with most threads idle. The pool (`--pool`) builds them,
-# lists their checks and runs each check as a process of its own, as many side by side as the machine holds, the
+# lists their checks and runs each check as a process of its own, as many side by side as the threads and the memory by
+# the peaks of the run before hold, the
 # slowest of the run before first and a check never timed before them all - so a slow one starts at once rather than
 # last. The rules have a step of their own; the driver of the window, its checks seconds of frames each, is the full
 # level's.
@@ -68,6 +73,15 @@ EVERY_CRATE = ("every crate's own checks", ["python3", "tools/gate.py", "--pool"
 LIGHT_CRATES = ("every crate's own checks but the window's", ["python3", "tools/gate.py", "--pool", PICKED, "--light"], {})
 # the time of each check of the pool, `seconds<TAB>key` a line, read to order the next run
 CHECK_TIMES = os.path.join(ROOT, "target", "gate-check-times.tsv")
+# THE MEMORY EACH CHECK OF THE POOL TOOK, the peak of its process in megabytes, `mb<TAB>key` a line: the next run starts
+# a check only when the peaks of those running and its own fit the memory. Reckoned at `PROBE_MB` each, 18 checks side
+# by side on 20 threads reach the cap of 16 GB, the heavy ones of the samples taking gigabytes: the system takes the
+# pages of the programs' code back, a frame of the window takes 460 s, a job of the session does not land in 120 s, the
+# killer of the kernel stops a process, and every share of the contracts is red that is green alone.
+CHECK_MEMORY = os.path.join(ROOT, "target", "gate-check-memory.tsv")
+# The part of the memory the checks side by side may hold by their peaks: the rest is left to the code of their
+# programs and the files they read, which the system takes back first when the memory runs short.
+MEMORY_SHARE = 0.8
 # A CHECK STILL RUNNING AFTER THIS is stopped and red: once a check of a parallel run hung 44 min with no CPU.
 CHECK_TIMEOUT_S = 1200
 # A SHARE OF THE CONTRACTS OF THE TOOLS runs 7 to 8 tools of 5 to 9 min each under a full pool: every one of the 12
@@ -199,7 +213,8 @@ def check_env(prog):
 
 
 def read_times(text):
-    """The times of the run before, `seconds<TAB>key` a line, as {key: seconds}; a line not of that shape is passed over."""
+    """The numbers of the run before, `number<TAB>key` a line (the seconds of `CHECK_TIMES`, the megabytes of
+    `CHECK_MEMORY`), as {key: number}; a line not of that shape is passed over."""
     times = {}
     for line in text.splitlines():
         seconds, _, key = line.partition("\t")
@@ -237,24 +252,82 @@ def jobs_of(checks, times):
     return sorted(jobs, key=lambda j: (j.expected is not None, -(j.expected or 0.0), j.checks[0].key))
 
 
+class Ran:
+    """A PROCESS RUN TO ITS END: what it said, whether it ended well, and the peak of its memory in megabytes."""
+
+    def __init__(self, said, ended_well, peak_mb):
+        self.said, self.ended_well, self.peak_mb = said, ended_well, peak_mb
+
+
+def run_process(cmd, cwd, env, ceiling):
+    """RUN `cmd` to its end, stopped after `ceiling` seconds with every process it started; its peak memory read from the
+    system's count of the process (`wait4`, kilobytes on Linux, the one system the gate runs on), which
+    `subprocess.run` throws away. The command leads a group of its own: a program it started holds the pipes open,
+    and stopping the command alone would leave the readers waiting on them for ever."""
+    proc = subprocess.Popen(
+        cmd, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace",
+        start_new_session=True,
+    )
+    out = {}
+    readers = [
+        threading.Thread(target=lambda name, stream: out.__setitem__(name, stream.read()), args=(name, stream))
+        for name, stream in (("out", proc.stdout), ("err", proc.stderr))
+    ]
+    for reader in readers:
+        reader.start()
+    stopped = threading.Event()
+
+    def stop():
+        stopped.set()
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+    timer = threading.Timer(ceiling, stop)
+    timer.start()
+    _, status, usage = os.wait4(proc.pid, 0)
+    timer.cancel()
+    proc.returncode = os.waitstatus_to_exitcode(status)
+    if stopped.is_set():
+        # the programs the command started go with it, so the pipes close
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    for reader in readers:
+        reader.join()
+    said = out.get("out", "") + out.get("err", "")
+    if stopped.is_set() and proc.returncode == -signal.SIGKILL:
+        return Ran(f"{said}\nstopped: still running after {ceiling} s", False, usage.ru_maxrss // 1024)
+    return Ran(said, proc.returncode == 0, usage.ru_maxrss // 1024)
+
+
 def run_job(job):
-    """Run the checks of `job` as one process; answer [(key, name, seconds, state, the words said)] a check, the time of
-    the process shared among them. A check libtest lists as failed is "FAILED", and
-    so is every check of a process that ended badly with no list of its failures."""
+    """Run the checks of `job` as one process; answer the peak of its memory and [(key, name, seconds, state, the words
+    said)] a check, the time of the process shared among them. A check libtest lists as failed is "FAILED", and so is
+    every check of a process that ended badly with no list of its failures."""
     prog = job.checks[0].prog
     began = time.time()
-    ceiling = timeout_of([c.name for c in job.checks])
-    try:
-        out = subprocess.run(
-            [prog.exe, "--exact"] + [c.name for c in job.checks] + ["--test-threads=1"],
-            cwd=prog.crate_dir, capture_output=True, text=True, env=check_env(prog), timeout=ceiling,
-        )
-        said, ended_well = out.stdout + out.stderr, out.returncode == 0
-    except subprocess.TimeoutExpired as e:
-        said, ended_well = f"{e.stdout or ''}{e.stderr or ''}\nstopped: still running after {ceiling} s", False
+    ran = run_process(
+        [prog.exe, "--exact"] + [c.name for c in job.checks] + ["--test-threads=1"],
+        prog.crate_dir, check_env(prog), timeout_of([c.name for c in job.checks]),
+    )
     share = (time.time() - began) / len(job.checks)
-    states = states_of([c.name for c in job.checks], said, ended_well)
-    return [(c.key, c.name, share, states[c.name], said) for c in job.checks]
+    states = states_of([c.name for c in job.checks], ran.said, ran.ended_well)
+    return ran.peak_mb, [(c.key, c.name, share, states[c.name], ran.said) for c in job.checks]
+
+
+def reckoned_mb(job, peaks):
+    """THE MEMORY `job` IS RECKONED TO TAKE: the greatest peak its checks took in the run before (`peaks`, megabytes by
+    key), `PROBE_MB` for a check never measured."""
+    return max(peaks.get(c.key, PROBE_MB) for c in job.checks)
+
+
+def admits(held_mb, running, job_mb, budget_mb, threads):
+    """WHETHER A JOB OF `job_mb` STARTS beside `running` jobs holding `held_mb`: a thread free and the memory fitting
+    `budget_mb` - or nothing running, so a job past the budget runs alone rather than never."""
+    return running == 0 or (running < threads and held_mb + job_mb <= budget_mb)
 
 
 def states_of(names, said, ended_well):
@@ -271,7 +344,7 @@ def pool(threads, share=(1, 1), light=False):
     out, `LIGHT_CRATES`). Speaks as `cargo test` does - the build's diagnostics, then `test NAME ... ok|FAILED|ignored`
     a check - so the gate reads it the same way; the words of a red check follow its line. Answers the code to exit
     with."""
-    from concurrent.futures import ThreadPoolExecutor, as_completed
+    from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
     crates = CRATES + (["--exclude", WINDOW] if light else [])
     build = subprocess.run(crates + ["--no-run", "--message-format=json-render-diagnostics"], cwd=ROOT, capture_output=True, text=True)
@@ -299,21 +372,40 @@ def pool(threads, share=(1, 1), light=False):
             before = read_times(f.read())
     except OSError:
         before = {}
+    try:
+        with open(CHECK_MEMORY, encoding="utf-8") as f:
+            peaks_before = read_times(f.read())
+    except OSError:
+        peaks_before = {}
     jobs = jobs_of(checks, before)
-    print(f"{len(checks)} checks of {len(progs)} programs in {len(jobs)} processes, {threads} side by side", flush=True)
-    took, red = {}, 0
+    budget = int(this_machine().memory_mb * MEMORY_SHARE)
+    print(f"{len(checks)} checks of {len(progs)} programs in {len(jobs)} processes, at most {threads} side by side "
+          f"within {budget} MB by the peaks of the run before", flush=True)
+    took, peaks, red = {}, {}, 0
+    pending, running = list(jobs), {}
     with ThreadPoolExecutor(max_workers=threads) as ex:
-        for done in as_completed([ex.submit(run_job, j) for j in jobs]):
-            for key, name, seconds, state, said in done.result():
-                took[key] = seconds
-                print(f"test {name} ... {state}", flush=True)
-                if state == "FAILED":
-                    red += 1
-                    print(f"---- {key} ----\n{said}", flush=True)
-    # the times of this run over those of the run before: a share times its own checks and keeps the others' as they were
+        while pending or running:
+            # in the order of the jobs, the slowest first: the next waits for room rather than be passed by smaller ones
+            while pending and admits(sum(running.values()), len(running), reckoned_mb(pending[0], peaks_before), budget, threads):
+                job = pending.pop(0)
+                running[ex.submit(run_job, job)] = reckoned_mb(job, peaks_before)
+            done, _ = wait(running, return_when=FIRST_COMPLETED)
+            for future in done:
+                running.pop(future)
+                peak, results = future.result()
+                for key, name, seconds, state, said in results:
+                    took[key], peaks[key] = seconds, peak
+                    print(f"test {name} ... {state}", flush=True)
+                    if state == "FAILED":
+                        red += 1
+                        print(f"---- {key} ----\n{said}", flush=True)
+    # the times and the peaks of this run over those of the run before: a share measures its own checks and keeps the
+    # others' as they were
     os.makedirs(os.path.dirname(CHECK_TIMES), exist_ok=True)
     with open(CHECK_TIMES, "w", encoding="utf-8") as f:
         f.writelines(f"{t:.2f}\t{key}\n" for key, t in sorted({**before, **took}.items(), key=lambda kv: -kv[1]))
+    with open(CHECK_MEMORY, "w", encoding="utf-8") as f:
+        f.writelines(f"{mb}\t{key}\n" for key, mb in sorted({**peaks_before, **peaks}.items(), key=lambda kv: -kv[1]))
     if k != 1:
         return 1 if red else 0
     # THE EXAMPLES IN THE DOCUMENTATION, run by `cargo test` after the programs (by the first share): none today, and a
@@ -339,7 +431,7 @@ class Pick:
 
 
 def pick_threads(machine, asked):
-    """THE NUMBER OF PROBES SIDE BY SIDE on `machine`: what `asked` (the value of QYMCAD_TEST_THREADS, or None) says,
+    """THE MOST PROBES SIDE BY SIDE on `machine` (the memory their peaks take may let fewer run): what `asked` (the value of QYMCAD_TEST_THREADS, or None) says,
     else the fewer of the threads - less a tenth on a desktop - and the memory over the memory of one probe; at least
     one. A value asked for that is not a whole number above zero is refused: ValueError with the words."""
     if asked is not None and asked.strip():
@@ -372,7 +464,6 @@ class LoadWatch:
     its peak."""
 
     def __init__(self):
-        import threading
 
         self.seen = []
         self.done = threading.Event()
@@ -498,6 +589,23 @@ def self_test():
     expect("a runner of the CI, 4 threads, 15 GB", pick_threads(Machine(4, 15 * gb, False), None).threads, 4)
     expect("a laptop, 4 threads, 2 GB available", pick_threads(Machine(4, 2 * gb, True), None).threads, 2)
     expect("one thread on a desktop", pick_threads(Machine(1, 16 * gb, True), None).threads, 1)
+    heavy = Job([Check(TestProgram("x", ".", "c", "c/t"), "samples")], 60.0)
+    light = Job([Check(TestProgram("x", ".", "c", "c/t"), "a"), Check(TestProgram("x", ".", "c", "c/t"), "b")], 3.0)
+    expect("a check never measured reckoned at a probe", reckoned_mb(heavy, {}), PROBE_MB)
+    expect("a check measured reckoned at its peak", reckoned_mb(heavy, {"c/t::samples": 5200}), 5200)
+    expect("a batch reckoned at the greatest of its checks", reckoned_mb(light, {"c/t::a": 300, "c/t::b": 900}), 900)
+    expect("a job that fits the memory starts", admits(8000, 5, 4000, 13000, 18), True)
+    expect("a job past the memory left waits", admits(10000, 5, 4000, 13000, 18), False)
+    expect("no thread free, the job waits", admits(1000, 18, 100, 13000, 18), False)
+    expect("a job past the whole budget runs alone", admits(0, 0, 20000, 13000, 18), True)
+    peak = run_process([sys.executable, "-c", "b = bytearray(200 * 1024 * 1024); print('held')"], ROOT, os.environ, 60)
+    expect("the peak of a process that held 200 MB", (peak.ended_well, peak.peak_mb >= 200), (True, True))
+    stopped = run_process([sys.executable, "-c", "import time; time.sleep(30)"], ROOT, os.environ, 1)
+    expect("a process past its ceiling stopped and red", (stopped.ended_well, "still running after 1 s" in stopped.said), (False, True))
+    # a program the command started holds the pipes: it goes with the command, and the run ends
+    began = time.time()
+    held = run_process(["sh", "-c", "sleep 60 & sleep 60"], ROOT, os.environ, 1)
+    expect("a command whose child holds its pipes stopped within its ceiling", (held.ended_well, time.time() - began < 10), (False, True))
     expect("no memory to speak of", pick_threads(Machine(8, 100, False), None).threads, 1)
     expect("asked by hand", pick_threads(Machine(20, 16 * gb, True), "6").threads, 6)
     expect("asked empty is not asked", pick_threads(Machine(20, 16 * gb, True), " ").threads, 18)

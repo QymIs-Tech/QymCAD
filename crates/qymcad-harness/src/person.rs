@@ -18,6 +18,7 @@ pub use modes::{ListChoice, Reached};
 
 use crate::driver::{Driver, Entry};
 use crate::error::DriverError;
+use qymcad::harness::SeenNode;
 
 /// The role the accessibility tree gives a field of text.
 const TEXT_INPUT: &str = "TextInput";
@@ -195,23 +196,12 @@ impl Driver {
     /// [`DriverError::NoField`] when the tool in hand shows no such field.
     pub fn type_field(&mut self, field: &FieldKey, text: &str) -> Result<(), DriverError> {
         let missing = || DriverError::NoField { field: field.clone() };
-        let caption = self
-            .harness()
-            .held(|tool| {
-                tool.shown_fields().iter().find(|spec| spec.key == *field).map(|spec| tool.derived.field_words(spec))
-            })
-            .flatten()
-            .ok_or_else(missing)?;
+        let caption = self.caption_of(field).ok_or_else(missing)?;
         if self.keyboard_in(field) {
             return self.replace_text(text);
         }
-        self.open_section_of(field)?;
-        let words = self.harness().say(&caption);
-        if let Some(at) = self.field_at_geometry(&words).and_then(|node| node.bounds) {
-            self.click(at.center())?;
-            if self.keyboard_in(field) {
-                return self.replace_text(text);
-            }
+        if self.found_field(field, &caption)?.is_some() {
+            return self.replace_text(text);
         }
         let fields = self.harness().held(|tool| tool.shown_fields().len()).unwrap_or(0);
         for _ in 0..=fields {
@@ -223,21 +213,65 @@ impl Driver {
         Err(missing())
     }
 
+    /// THE FIELD `field` OF THE TOOL IN HAND as it stands with the keyboard in it, read after the click that gave it
+    /// the keyboard: the field after its caption first, then every other field of the view, the fields of the panels
+    /// last, each clicked until the keyboard stands in `field` - a box writes a caption of its own on a row ("Copies"
+    /// for the count of the second direction), two directions share one ("Pitch"), a row led by a choice writes none,
+    /// so the caption alone may name another field or none, and the click is not trusted.
+    ///
+    /// # Errors
+    /// [`DriverError::NoField`] when the tool in hand shows no such field or no click reaches it.
+    pub fn field_node(&mut self, field: &FieldKey) -> Result<SeenNode, DriverError> {
+        let missing = || DriverError::NoField { field: field.clone() };
+        let caption = self.caption_of(field).ok_or_else(missing)?;
+        self.found_field(field, &caption)?.ok_or_else(missing)
+    }
+
+    /// The words the tool in hand writes for its field `field`; `None` when it shows no such field.
+    fn caption_of(&self, field: &FieldKey) -> Option<Phrase> {
+        self.harness()
+            .held(|tool| {
+                tool.shown_fields().iter().find(|spec| spec.key == *field).map(|spec| tool.derived.field_words(spec))
+            })
+            .flatten()
+    }
+
+    /// The field `field` found by clicks, its caption `caption`, read after the click; `None` when no click gives it
+    /// the keyboard.
+    fn found_field(&mut self, field: &FieldKey, caption: &Phrase) -> Result<Option<SeenNode>, DriverError> {
+        self.open_section_of(field)?;
+        let words = self.harness().say(caption);
+        let mut candidates: Vec<egui::Rect> =
+            self.fields_at_geometry(&words).into_iter().filter_map(|node| node.bounds).collect();
+        let view = self.view().map(|view| view.clear).ok();
+        let in_view = |rect: &egui::Rect| view.is_some_and(|view| view.contains(qymcad_ui::screen_of(rect.center())));
+        let mut others: Vec<egui::Rect> = self.text_fields().filter(|rect| !candidates.contains(rect)).collect();
+        others.sort_by_key(|rect| !in_view(rect));
+        candidates.extend(others);
+        for at in candidates {
+            self.click(at.center())?;
+            if self.keyboard_in(field) {
+                let node = self
+                    .harness()
+                    .seen()
+                    .nodes
+                    .iter()
+                    .filter(|node| node.role == TEXT_INPUT)
+                    .find(|node| node.bounds.is_some_and(|bounds| bounds.contains(at.center())))
+                    .cloned();
+                return Ok(node);
+            }
+        }
+        Ok(None)
+    }
+
     /// GIVE THE VALUE OF A FIELD A NAME: `name` typed into the name standing beside the field of the tool in hand.
     ///
     /// # Errors
     /// [`DriverError::NoField`] when the tool in hand shows no such field or no name beside it.
     pub fn name_field(&mut self, field: &FieldKey, name: &str) -> Result<(), DriverError> {
         let missing = || DriverError::NoField { field: field.clone() };
-        let caption = self
-            .harness()
-            .held(|tool| {
-                tool.shown_fields().iter().find(|spec| spec.key == *field).map(|spec| tool.derived.field_words(spec))
-            })
-            .flatten()
-            .ok_or_else(missing)?;
-        let words = self.harness().say(&caption);
-        let value = self.field_at_geometry(&words).and_then(|node| node.bounds).ok_or_else(missing)?;
+        let value = self.field_node(field)?.bounds.ok_or_else(missing)?;
         let row = self.name_beside(value).ok_or_else(missing)?;
         self.click(row.center())?;
         self.replace_text(name)

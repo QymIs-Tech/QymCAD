@@ -19,6 +19,9 @@ struct Seen {
     /// What the window lights of the tool: the picks it holds lit as the selection is, and the inputs it draws over
     /// the view (the plane taken).
     lit: qymcad_raster::OverlayList,
+    /// The whole bodies and components the scene paints hot as held: a whole body taken is lit by its own look, not
+    /// by an overlay.
+    painted: Vec<qymcad_scene::ItemLook>,
     /// How many joints the slots hold: a joint taken is lit by its row in the list of the rules.
     joints: usize,
 }
@@ -83,7 +86,7 @@ impl Run<'_> {
         }
         // a joint this click took (by the relation) is lit by its row in the list of the rules, as the released row of a
         // joint held stood lit, not in the view this light is read from
-        if taken.lit == untaken.lit && taken.joints == untaken.joints {
+        if taken.lit == untaken.lit && taken.painted == untaken.painted && taken.joints == untaken.joints {
             faults.push(PointFault::PickNotLit);
         }
         if self.first_slot_takes_many() && next != Some(aim) {
@@ -110,6 +113,7 @@ impl Run<'_> {
         let seen = self.driver.harness().held(|tool| {
             let mut lit = qymcad_viewport::held_picks_overlays(&scene, tool, sag);
             lit.items.extend(tool.derived.inputs.items.iter().cloned());
+            let painted = qymcad_viewport::held_painted(tool);
             let joints = tool
                 .state
                 .slots
@@ -129,6 +133,7 @@ impl Run<'_> {
                     .collect(),
                 bar: Vec::new(),
                 lit,
+                painted,
             }
         })?;
         Some(Seen { bar: self.bar_words(), ..seen })

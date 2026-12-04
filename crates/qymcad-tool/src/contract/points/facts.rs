@@ -166,6 +166,7 @@ impl<'s> Facts<'s> {
             SkipWhy::TolerancesOnly => Some(ContractPoint::Preview),
             SkipWhy::ListWidensPanel => Some(ContractPoint::BarStays),
             SkipWhy::NeedsClipboard => Some(ContractPoint::CurveKinds),
+            SkipWhy::PlacementStep => Some(ContractPoint::FormulaKept),
             SkipWhy::NoSlots
             | SkipWhy::NoKey
             | SkipWhy::NoButton
@@ -201,6 +202,7 @@ impl<'s> Facts<'s> {
             SkipWhy::NothingTakenBefore => !self.taken_before(),
             SkipWhy::HiddenByDefault => self.hides_by_default(),
             SkipWhy::Words => self.spec.fields.iter().any(|field| field.value == FieldValue::Words),
+            SkipWhy::PlacementStep => self.spec.fields.iter().any(|field| super::is_placement_step(&field.value)),
             SkipWhy::RefusedUntilValue => self.slots() && self.fields(),
             SkipWhy::TolerancesOnly => self.fields() && self.previews(),
             SkipWhy::ListWidensPanel => self.operates(),

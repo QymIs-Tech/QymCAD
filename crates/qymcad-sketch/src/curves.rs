@@ -11,6 +11,8 @@
 //! kernel's.
 
 use qymcad_math::Point2;
+use qymcad_phrase::key;
+use qymcad_tool::kit::builtin;
 use qymcad_tool::{
     Aim, ContractPoint, CurveCase, CurveKind, ModeOutcome, Outcome, RefusalKind, SketchOutcome, Skip, SkipWhy,
     ToolContract,
@@ -89,6 +91,11 @@ enum Makes {
     Unchanged,
     /// Refused with this cause.
     Refused(RefusalKind),
+    /// The sketch counted so: a copy that shares the points it leaves in place, or is laid of another kind.
+    Exactly(Counted),
+    /// The curve broken in two at the click, a curve with ends there alone and a closed one there and half way round:
+    /// one new point or two, the two pieces of a circle arcs.
+    Broken,
 }
 
 impl Makes {
@@ -111,6 +118,21 @@ impl Makes {
             Makes::Gone => ModeOutcome::Builds(times(0).outcome()),
             Makes::Unchanged => ModeOutcome::Builds(Outcome::Unchanged),
             Makes::Refused(cause) => ModeOutcome::Refuses(cause),
+            Makes::Exactly(counted) => ModeOutcome::Builds(counted.outcome()),
+            Makes::Broken => {
+                let added = match sketch.kind {
+                    CurveKind::Circle | CurveKind::Ellipse => 2,
+                    CurveKind::Line | CurveKind::Arc | CurveKind::Spline => 1,
+                };
+                let pieces = times(2);
+                let broken = Counted {
+                    points: sketch.held.points + added,
+                    arcs: pieces.arcs + pieces.circles,
+                    circles: 0,
+                    ..pieces
+                };
+                ModeOutcome::Builds(broken.outcome())
+            }
         }
     }
 }
@@ -189,7 +211,6 @@ fn case_of(tool: SketchTool, contract: &ToolContract, sketch: CurveSketch) -> Cu
     let on = Aim::OnCurve(sketch.near);
     let clear = Aim::Sheet(CLEAR);
     let row = |picks: Vec<Aim>, makes: Makes| Row { picks, makes };
-    let refused = || Makes::Refused(RefusalKind::Structure);
     let made = match tool {
         SketchTool::Point
         | SketchTool::Line
@@ -203,18 +224,20 @@ fn case_of(tool: SketchTool, contract: &ToolContract, sketch: CurveSketch) -> Cu
         | SketchTool::Text
         | SketchTool::Construction => return drawn(contract, sketch),
         SketchTool::Delete | SketchTool::Trim => row(vec![on], Makes::Gone),
-        SketchTool::Mirror => row(vec![on, Aim::Sheet(Y_AXIS_BELOW)], Makes::Doubled),
+        SketchTool::Mirror => row(vec![on, Aim::Sheet(Y_AXIS_BELOW)], mirrored(sketch.kind)),
         SketchTool::PatternLinear => row(vec![on], Makes::Tripled),
         SketchTool::PatternCircular => row(vec![on, clear], Makes::Tripled),
         // the curve copied along itself: the path is the curve clicked again
         SketchTool::PatternPath => row(vec![on.clone(), on], Makes::Tripled),
-        SketchTool::Offset => row(vec![on, clear], Makes::Doubled),
+        SketchTool::Offset => row(vec![on, clear], offset(sketch.kind)),
         SketchTool::Copy => row(vec![on, clear, Aim::Sheet(CLEAR_TARGET)], Makes::Doubled),
         SketchTool::Move => row(vec![on, clear, Aim::Sheet(CLEAR_TARGET)], Makes::Kept),
         SketchTool::Rotate | SketchTool::Dim => row(vec![on, clear], Makes::Kept),
-        SketchTool::Corner | SketchTool::CornerChamfer | SketchTool::DimAngle => row(vec![on], refused()),
+        SketchTool::Corner | SketchTool::CornerChamfer => row(vec![on], cornered(sketch.kind)),
+        SketchTool::DimAngle => row(vec![on], angled(sketch.kind)),
         SketchTool::Extend => row(vec![on, clear], kept_on_line(sketch.kind)),
-        SketchTool::Break => row(vec![on], kept_on_line(sketch.kind)),
+        // a break cuts every kind of curve in two at the click
+        SketchTool::Break => row(vec![on], Makes::Broken),
         SketchTool::DimRadius => row(vec![on, clear], round_kept(sketch.kind)),
         SketchTool::Measure | SketchTool::ClipCopy | SketchTool::ClipCut => row(vec![on, clear], Makes::Unchanged),
         // a curve is the first pick of a coincidence, a point to land on it awaited: nothing is laid, nothing refused
@@ -235,11 +258,61 @@ fn kept_on_line(kind: CurveKind) -> Makes {
     }
 }
 
-/// What a tool that sizes a round curve and refuses the others makes.
+/// What a tool that sizes a round curve and refuses the others in words makes: an ellipse sized by its major half
+/// axis, a curve of no radius refused with the ask to click nearer a circle.
 fn round_kept(kind: CurveKind) -> Makes {
     match kind {
-        CurveKind::Arc | CurveKind::Circle => Makes::Kept,
-        CurveKind::Line | CurveKind::Ellipse | CurveKind::Spline => Makes::Refused(RefusalKind::Structure),
+        CurveKind::Arc | CurveKind::Circle | CurveKind::Ellipse => Makes::Kept,
+        CurveKind::Line | CurveKind::Spline => said(key!("sk-click-nearer-circle")),
+    }
+}
+
+/// A refusal in the words of `key`.
+fn said(key: qymcad_phrase::Key) -> Makes {
+    Makes::Refused(RefusalKind::Said(builtin(key)))
+}
+
+/// What a mirror about the Y axis makes: every curve twice, a point on the axis its own image - the centres at the
+/// origin, the end (0, 20) of the arc, the end (0, 10) of the minor radius of the ellipse - shared, not laid again.
+fn mirrored(kind: CurveKind) -> Makes {
+    let one = Counted::default();
+    match kind {
+        CurveKind::Line | CurveKind::Spline => Makes::Doubled,
+        CurveKind::Arc => Makes::Exactly(Counted { points: 4, arcs: 2, ..one }),
+        CurveKind::Circle => Makes::Exactly(Counted { points: 1, circles: 2, ..one }),
+        CurveKind::Ellipse => Makes::Exactly(Counted { points: 4, ellipses: 2, ..one }),
+    }
+}
+
+/// What an offset makes: a line, an arc and a circle laid again beside themselves; an ellipse and a spline, whose true
+/// offsets are neither, beside a B-spline fitted within `tol::OFFSET` - 15 nodes beside the ellipse, 17 beside the
+/// spline, counts the fit gives and a change of the tolerance moves.
+fn offset(kind: CurveKind) -> Makes {
+    let one = Counted::default();
+    match kind {
+        CurveKind::Line | CurveKind::Arc | CurveKind::Circle => Makes::Doubled,
+        CurveKind::Ellipse => Makes::Exactly(Counted { points: 19, ellipses: 1, splines: 1, ..one }),
+        CurveKind::Spline => Makes::Exactly(Counted { points: 21, splines: 2, ..one }),
+    }
+}
+
+/// What a corner of one curve makes: no corner, refused in words - a curve with ends at the end clicked, a closed one
+/// with the ask for a corner, having none.
+fn cornered(kind: CurveKind) -> Makes {
+    match kind {
+        CurveKind::Line | CurveKind::Arc | CurveKind::Spline => said(key!("sketch-corner-not-two-curves")),
+        CurveKind::Circle | CurveKind::Ellipse => said(key!("sk-click-corner")),
+    }
+}
+
+/// What an angle between two lines makes of one curve: a line taken and the second asked for; a curve that is not
+/// straight not taken.
+fn angled(kind: CurveKind) -> Makes {
+    match kind {
+        CurveKind::Line => said(key!("sk-line1-picked")),
+        CurveKind::Arc | CurveKind::Circle | CurveKind::Ellipse | CurveKind::Spline => {
+            Makes::Refused(RefusalKind::pick_not_taken())
+        }
     }
 }
 

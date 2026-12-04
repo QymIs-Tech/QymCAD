@@ -199,14 +199,15 @@ impl Run<'_> {
         if faults.is_empty() { self.nothing() } else { Ok(Done::of(faults)) }
     }
 
-    /// EVERY BAD TEXT IS REFUSED AT THE FIELD: typed into it after the ordinary clicks, it stands refused at that field
-    /// (an empty field waits for its value), and Enter keeps the tool in hand and the document as it was. The words of
-    /// every refusal are held by the checks after every step: a refusal said with no words is a fault of the step.
+    /// EVERY BAD TEXT IS REFUSED AT THE FIELD: typed into it after the ordinary clicks (a field shown only in a mode
+    /// after the clicks of the case of that mode), it stands refused at that field (an empty field waits for its
+    /// value), and Enter keeps the tool in hand and the document as it was. The words of every refusal are held by the
+    /// checks after every step: a refusal said with no words is a fault of the step.
     pub(super) fn invalid_values(&mut self, about: &About) -> Result<Done, DriverError> {
         let Some(field) = field_of(about) else { return self.nothing() };
         let typical = self.contract.typical.iter().find(|case| case.field == field).map_or(1.0, |case| case.typical);
         let naming = self.spec.field(&field).map(|spec| spec.naming);
-        let before = self.ordinary()?;
+        let before = self.ordinary_for(&field)?;
         let spec = self.field_spec(&field);
         let texts = naming.map(|naming| bad_texts(spec.as_ref(), naming, typical)).unwrap_or_default();
         let mut faults = Vec::new();
@@ -298,14 +299,16 @@ impl Run<'_> {
         Ok(Done::of(faults))
     }
 
-    /// A formula typed into the field stays a formula on the reopened record.
+    /// A formula typed into the field stays a formula on the reopened record: the field typed after the clicks of the
+    /// case that shows it, and shown again on the reopened tool as a person shows it (a rounding reopens by its radius,
+    /// its chord shown by choosing the chord).
     pub(super) fn formula_kept(&mut self, about: &About) -> Result<Done, DriverError> {
         let Some(field) = field_of(about) else { return self.nothing() };
         let Some(typical) = self.contract.typical.iter().find(|case| case.field == field).map(|case| case.typical)
         else {
             return self.nothing();
         };
-        let before = self.ordinary()?;
+        let before = self.ordinary_for(&field)?;
         let formula = format!("{typical} + 0");
         self.type_text(&field, &formula)?;
         self.apply(&before)?;
@@ -314,15 +317,8 @@ impl Run<'_> {
             return Ok(Done::of(Vec::new()));
         }
         self.reopen()?;
-        let caption = self
-            .driver
-            .harness()
-            .held(|tool| {
-                tool.shown_fields().iter().find(|spec| spec.key == field).map(|spec| tool.derived.field_words(spec))
-            })
-            .flatten();
-        let words = caption.map(|caption| self.driver.harness().say(&caption));
-        let text = words.and_then(|words| self.driver.field_at_geometry(&words)).and_then(|node| node.value);
+        self.reveal(&field)?;
+        let text = self.driver.field_node(&field).ok().and_then(|node| node.value);
         self.down()?;
         Ok(Done::of(unless((!text.is_some_and(|text| text.contains('+'))).then_some(PointFault::FormulaLost))))
     }

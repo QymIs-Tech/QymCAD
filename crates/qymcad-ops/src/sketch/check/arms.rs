@@ -157,8 +157,7 @@ pub(super) fn corner_size_check(view: Checked<'_>, size: &crate::CornerSize) -> 
 pub(super) fn offset_check(view: Checked<'_>, offset: &crate::OffsetItems) -> Result<(), Refusal> {
     let s = sketch(view, offset.sketch)?;
     entities(view, offset.sketch, &offset.entities)?;
-    let distance = judged(view.values, &offset.distance, sketch_size_spec(SketchSize::OffsetDistance), "distance")?;
-    let laid = super::super::offset::laying(offset, distance);
+    let laid = super::super::sizes::offset_laying(view.values, offset)?;
     super::super::offset::plan(s, &laid.op, laid.distance).map(|_| ()).map_err(r::offset)
 }
 

@@ -217,11 +217,19 @@ fn field_points(gathered: &mut Gathered<'_>, spec: &ToolSpec, facts: Facts<'_>) 
         let words = (field.value == FieldValue::Words).then_some(SkipWhy::Words);
         let hidden = facts.hidden_skip(field);
         gathered.add(ContractPoint::ValidValues, About::Field(field.key.clone()), hidden);
+        let step = is_placement_step(&field.value).then_some(SkipWhy::PlacementStep);
         // a field hidden on a fresh take is typed into only where a case shows it: its values are checked there
-        for point in [ContractPoint::InvalidValues, ContractPoint::FormulaKept, ContractPoint::ByParameter] {
+        for point in [ContractPoint::InvalidValues, ContractPoint::ByParameter] {
             gathered.add(point, About::Field(field.key.clone()), words.or(hidden));
         }
+        gathered.add(ContractPoint::FormulaKept, About::Field(field.key.clone()), words.or(step).or(hidden));
     }
+}
+
+/// Whether a field is a step of a placement: a number the tool writes into the placement of what it makes, stored as
+/// a number and reopened at zero.
+fn is_placement_step(value: &FieldValue) -> bool {
+    matches!(value, FieldValue::Op(crate::OpField::Placement(_)))
 }
 
 /// The points of applying, the preview, reopening, what stands upstream and the kernel.

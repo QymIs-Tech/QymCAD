@@ -126,8 +126,8 @@ fn draggable_alone(sketch: &SketchRec, point: Id<SketchPointRec>) -> bool {
     !arc_end && (!middle || qymcad_ops::carries(sketch, point))
 }
 
-/// The points of a curve.
-fn curve_points(sketch: &SketchRec, curve: Id<EntityRec>) -> Vec<Id<SketchPointRec>> {
+/// The points of a curve: the door the tools read the points a picked curve stands on by.
+pub(crate) fn curve_points(sketch: &SketchRec, curve: Id<EntityRec>) -> Vec<Id<SketchPointRec>> {
     sketch.entities.get(curve).map(|entity| entity.kind.points()).unwrap_or_default()
 }
 

@@ -363,13 +363,26 @@ impl Tool for AngleTool {
 /// The angle tool and its contract: the two lines of the fixture from the origin (along X and at 45 deg) clicked, the
 /// label put between them, 45 typed: the lines stay, the angle is one more constraint. Laid as a reference it is one
 /// more constraint too. By three points the clicks on the middles of the lines take no point and are refused; the
-/// field of the three-point angle shows in that mode only.
+/// field of the three-point angle shows in that mode only, and is typed where three points are clicked.
 pub(super) fn dim_angle() -> Result<super::Built, KitFault> {
     let tool = AngleTool::new()?;
     let angle = Counted { points: 3, lines: 2, constraints: Some(4), ..Counted::default() }.outcome();
     let contract = ToolContract {
         taken: qymcad_tool::TakenBy::Command,
-        fixtures: Vec::new(),
+        // by three points the end of the line along X, the origin and the end of the line at 45 deg are clicked, the
+        // label put between them: the field of the turn shows there and its values are typed there
+        fixtures: vec![qymcad_tool::FixtureCase {
+            fixture: fixture("two-lines-in-sketch")?,
+            picks: vec![
+                Aim::Sheet(Point2 { x: 30.0, y: 0.0 }),
+                Aim::Sheet(Point2 { x: 0.0, y: 0.0 }),
+                Aim::Sheet(Point2 { x: 14.14, y: 14.14 }),
+                Aim::Sheet(Point2 { x: 12.0, y: 5.0 }),
+            ],
+            outcome: ModeOutcome::Builds(angle.clone()),
+            mode: Some(tool.names.mode(&tool.names.points)),
+            setup: qymcad_tool::FixtureSetup { sweeps: vec![tool.names.turn.clone()], ..Default::default() },
+        }],
         items: Vec::new(),
         sequences: Vec::new(),
         reopened: Vec::new(),

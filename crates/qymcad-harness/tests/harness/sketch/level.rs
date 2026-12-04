@@ -103,13 +103,15 @@ fn two_points(name: &str) -> qymcad_harness::Driver {
 
 /// How many constraints the open sketch holds, and the steps undo reaches.
 #[derive(Debug, PartialEq, Eq)]
-struct Held {
-    constraints: usize,
-    steps: usize,
+pub(super) struct Held {
+    /// The constraints of the open sketch.
+    pub(super) constraints: usize,
+    /// The steps undo reaches.
+    pub(super) steps: usize,
 }
 
 /// The constraints of the open sketch counted, and the steps of undo.
-fn held(driver: &mut qymcad_harness::Driver) -> Held {
+pub(super) fn held(driver: &mut qymcad_harness::Driver) -> Held {
     let sketch = super::open_sketch(driver);
     driver
         .harness()

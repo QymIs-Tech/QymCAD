@@ -18,7 +18,8 @@ use super::{
 use crate::said::{self, HostSaid};
 use crate::{
     Back, Borrows, BoxKeyboard, Draft, FieldInput, FieldSpec, FieldValue, Flow, InputRef, NameEntry, NameReach, Naming,
-    OpKind, PreviewKind, Previews, Product, ProductKind, SlotValue, ToolSpec, ToolState, ViewRequest, Wanted, usual,
+    OpField, OpKind, PreviewKind, Previews, Product, ProductKind, SlotValue, ToolSpec, ToolState, ViewRequest, Wanted,
+    usual,
 };
 
 impl ToolHost {
@@ -551,8 +552,10 @@ fn fits(spec: &ToolSpec, product: &Product) -> bool {
 }
 
 /// A refusal the tool's own fields give before the operation is asked: a name that does not read as a name, a number
-/// of a field of the tool's own outside its spec. The fields the operation stores, and the names given with them
-/// (taken, closing a circle), are judged by the operation alone: the names travel inside its request.
+/// of a field of the tool's own outside its spec, a step of a placement that does not read as a number (the tool turns
+/// it into a number of the placement, so its text never reaches the request). The fields the operation stores, and
+/// the names given with them (taken, closing a circle), are judged by the operation alone: the names travel inside its
+/// request.
 fn own_refusal(spec: &ToolSpec, state: &ToolState, view: &HostView<'_>) -> Option<Stage> {
     for field in spec.fields.iter().filter(|f| f.shown.holds(state)) {
         let Some(entry) = state.entry(&field.key) else { continue };
@@ -563,8 +566,10 @@ fn own_refusal(spec: &ToolSpec, state: &ToolState, view: &HostView<'_>) -> Optio
             let refusal = ValueRefusal::BadName(error).whole();
             return Some(Stage::Refused { refusal, at: at() });
         }
-        if let (FieldValue::Own(own), FieldInput::Parsed(input)) = (&field.value, &entry.input)
-            && let Err(refusal) = judge_own(own, input, view)
+        let judged_here = matches!(field.value, FieldValue::Own(_) | FieldValue::Op(OpField::Placement(_)));
+        let own = judged_here.then(|| usual::field_value_spec(field, None, &state.editing, &view.doc)).flatten();
+        if let (Some(own), FieldInput::Parsed(input)) = (own, &entry.input)
+            && let Err(refusal) = judge_own(&own, input, view)
         {
             return Some(Stage::Refused { refusal, at: at() });
         }

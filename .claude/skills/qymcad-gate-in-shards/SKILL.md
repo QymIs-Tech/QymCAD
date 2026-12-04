@@ -33,11 +33,13 @@ a step at a time rather than whole, and read each step's result before the next.
 
 ## The pool in shares
 
-The step of every crate's checks runs each check as a process of its own, as many side by side as the machine holds
-(`QYMCAD_TEST_THREADS` sets the number by hand). Split it in shares with `--shard K/N`:
+The step of every crate's checks runs each check as a process of its own, at most as many side by side as the machine
+has threads for (`QYMCAD_TEST_THREADS` sets that number by hand), and fewer when the peaks of their memory in the run
+before do not fit it. Split it in shares with `--shard K/N`:
 `python3 tools/gate.py full --step "every crate" --shard 1/4`, then 2/4, 3/4 and 4/4. Every check is in exactly one
 share; add the passed and the red of the shares up. The times of the checks of a run are kept in
-`target/gate-check-times.tsv` and order the next run, the slowest first.
+`target/gate-check-times.tsv` and order the next run, the slowest first; the peaks of their memory in
+`target/gate-check-memory.tsv` decide how many run side by side.
 
 ## What a run leaves
 

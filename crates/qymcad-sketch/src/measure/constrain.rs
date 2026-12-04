@@ -233,19 +233,35 @@ impl Tool for ConstrainTool {
                 }
             }
         }
+        let mut standing = self.standing(&state, read);
+        // a box drawn round curves takes their ends and centres with them: when the whole of it makes no constraint,
+        // the points the picked curves stand on are left out, and the curves alone are taken when they lay it, as a
+        // box round two circles makes them equal
+        if standing == Standing::Never
+            && let Some(sheet) = Sheet::open(read)
+        {
+            let curves = without_own_points(sheet, state.values(&self.picks));
+            if curves.len() < state.values(&self.picks).len() && !curves.is_empty() {
+                let mut tried = state.clone();
+                tried.slots.insert(self.picks.clone(), SlotFill::of(curves));
+                if self.standing(&tried, read) == Standing::Lays {
+                    state = tried;
+                    standing = Standing::Lays;
+                }
+            }
+        }
         // what was picked before the button stays when the constraint can still be made of it with the picks that
         // follow (one line picked for parallel waits for the second); only what can never make it is let go and said,
         // so nothing stuck in the slot ties the wrong things together, and the person reads why
-        let picked = !state.values(&self.picks).is_empty();
-        let lays = matches!(self.request(&state, read), Draft::Ready(_) | Draft::Settled(_));
-        let can_still = Sheet::open(read)
-            .and_then(|sheet| sheet.all_held(state.values(&self.picks)))
-            .is_some_and(|held| could_take(self.choice(&state), &held));
-        if picked && !lays && !can_still {
-            state.slots.remove(&self.picks);
-            state.memo = Memo::of(vec![LET_GO]);
-        } else if picked && !lays {
-            state.memo = Memo::of(vec![KEPT]);
+        if !state.values(&self.picks).is_empty() {
+            match standing {
+                Standing::Never => {
+                    state.slots.remove(&self.picks);
+                    state.memo = Memo::of(vec![LET_GO]);
+                }
+                Standing::Could => state.memo = Memo::of(vec![KEPT]),
+                Standing::Lays => {}
+            }
         }
         Ok(state)
     }
@@ -336,6 +352,49 @@ impl Tool for ConstrainTool {
         // a constraint has no value to open again: the spec reopens nothing
         reopens_no_record(target)
     }
+}
+
+/// What the picks of a constraint tool make of it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Standing {
+    /// They lay the constraint.
+    Lays,
+    /// They can still make it with the picks that follow.
+    Could,
+    /// They can never make it.
+    Never,
+}
+
+impl ConstrainTool {
+    /// What the picks of `state` make of the constraint.
+    fn standing(&self, state: &ToolState, read: &ToolRead<'_>) -> Standing {
+        if matches!(self.request(state, read), Draft::Ready(_) | Draft::Settled(_)) {
+            return Standing::Lays;
+        }
+        let could = Sheet::open(read)
+            .and_then(|sheet| sheet.all_held(state.values(&self.picks)))
+            .is_some_and(|held| could_take(self.choice(state), &held));
+        if could { Standing::Could } else { Standing::Never }
+    }
+}
+
+/// The picks with the points the picked curves stand on left out ([`crate::drag::curve_points`]): what a box round
+/// the curves takes besides them.
+fn without_own_points(sheet: Sheet<'_>, values: &[SlotValue]) -> Vec<SlotValue> {
+    let entity = |value: &SlotValue| match value.stands_on().map(|picked| picked.item) {
+        Some(ItemRef::Record(AnyId::Entity(id))) => Some(id),
+        _ => None,
+    };
+    let own: Vec<_> =
+        values.iter().filter_map(entity).flat_map(|id| crate::drag::curve_points(sheet.rec(), id)).collect();
+    values
+        .iter()
+        .filter(|value| {
+            !matches!(value.stands_on().map(|picked| picked.item),
+                Some(ItemRef::Record(AnyId::SketchPoint(point))) if own.contains(&point))
+        })
+        .copied()
+        .collect()
 }
 
 /// Whether the sketch holds already every constraint the picks make: nothing is laid then, and the tool says so in

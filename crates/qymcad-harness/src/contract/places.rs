@@ -109,12 +109,18 @@ impl Run<'_> {
 
     /// ANOTHER TOOL OF THE WORKBENCH USED FIRST and let go: taken by its command, given this contract's ordinary clicks
     /// (each taken or refused by it), and put down by Esc. The other tool is one that applies only by Enter, so its
-    /// clicks change nothing; with no such tool, the first other tool of the workbench is taken and put down.
+    /// clicks change nothing - unless it came into hand holding the selection, when a click may finish it (an extension
+    /// of the line selected): then it is only put down. With no such tool, the first other tool of the workbench is
+    /// taken and put down. Only a tool a command takes is used: a tool reached by reopening its node alone (the insert
+    /// of an assembly) has no button to take it by.
     fn other_tool_first(&mut self) -> Result<(), DriverError> {
         let bench = self.contract.tool.bench.clone();
         let contracts = self.driver.harness().contracts();
-        let others: Vec<_> =
-            contracts.iter().map(|contract| contract.tool.clone()).filter(|tool| *tool != self.contract.tool).collect();
+        let others: Vec<_> = contracts
+            .iter()
+            .map(|contract| contract.tool.clone())
+            .filter(|tool| *tool != self.contract.tool && self.driver.commands_take(tool))
+            .collect();
         let by_enter = others.iter().find(|tool| {
             tool.bench == bench && self.driver.harness().spec(tool).is_some_and(|spec| spec.flow == Flow::Command)
         });
@@ -122,13 +128,23 @@ impl Run<'_> {
             return Ok(());
         };
         self.take_other(&other)?;
-        if by_enter.is_some() {
+        let holds_selection = self
+            .driver
+            .harness()
+            .spec(&other)
+            .is_some_and(|spec| spec.slots.iter().any(|slot| self.driver.held_count(slot.key.as_str()) > 0));
+        if by_enter.is_some() && !holds_selection {
             // the clicks on the model, not the presses of a button: a button of this tool (the "Add point" of a
             // rounding) stands on the bar of this tool alone, not on the other's
             let clicks: Vec<Aim> =
                 self.contract.picks.iter().filter(|aim| !matches!(aim, Aim::Press(_))).cloned().collect();
             for aim in &clicks {
-                self.click(aim)?;
+                // what the other tool draws (the copies a pattern previews) may stand before a later click: a person
+                // stops there too, and the other tool is put down as it stands
+                match self.click(aim) {
+                    Err(DriverError::Hidden { .. }) => break,
+                    clicked => clicked?,
+                }
             }
         }
         self.down()

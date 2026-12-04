@@ -519,6 +519,9 @@ pub enum SkipWhy {
     HiddenByDefault,
     /// The field holds words, not a number: its texts are checked by the contract's words cases.
     Words,
+    /// Given at [`ContractPoint::FormulaKept`]: the field is a step of a placement, written into it as a number and
+    /// reopened at zero, so no formula of it is kept to read back.
+    PlacementStep,
     /// Given at [`ContractPoint::CurveKinds`]: the tool lays what the clipboard holds and is taken only while it holds
     /// something, which no sketch of one curve does.
     NeedsClipboard,

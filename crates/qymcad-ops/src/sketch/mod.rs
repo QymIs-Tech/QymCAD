@@ -439,9 +439,8 @@ pub(crate) fn apply_sketch(op: &SketchOp, edit: &mut Edit<'_>, ctx: &ApplyCtx<'_
         }
         SketchOp::SetCornerSize(size) => sizes::resize(edit, size),
         SketchOp::Offset(offset) => {
-            let distance =
-                check::number(work::numbers(edit).as_ref(), &offset.distance).ok_or_else(refusals::no_size)?;
-            let laid = offset::laying(offset, distance);
+            // judged as the check judges it, so a distance that does not read is refused at its input
+            let laid = sizes::offset_laying(work::numbers(edit).as_ref(), offset)?;
             offset::offset(edit, &laid.op, laid.distance)
         }
         SketchOp::Mirror(mirror) => copy::mirror(edit, mirror),

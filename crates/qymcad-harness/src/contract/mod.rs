@@ -366,7 +366,11 @@ pub fn run_contract_only(driver: &mut Driver, contract: &ToolContract, only: &On
             Check::Run if !reaches(tier, &about) || !(only.points.is_empty() || only.points.contains(&point)) => {
                 PointAnswer::PassedOver
             }
-            Check::Run => flow::Run::new(driver, contract, &spec).point(point, &about),
+            Check::Run => {
+                // a frame stalled in a point before is that point's fault: this one is measured from its own start
+                driver.calm_frames();
+                flow::Run::new(driver, contract, &spec).point(point, &about)
+            }
         };
         reports.push(PointReport { point, about, answer });
     }

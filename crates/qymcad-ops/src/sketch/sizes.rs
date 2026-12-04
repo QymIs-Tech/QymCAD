@@ -31,6 +31,16 @@ use super::geometry::whole_line;
 use super::work::Work;
 use crate::{Applied, CornerSize, CornerTool, SketchSize, Specs, sketch_size_spec};
 
+/// The distance of an offset judged by its spec at its input, and the offset as it is laid by it
+/// ([`super::offset::laying`]): one door for the check and the write.
+pub(super) fn offset_laying(
+    values: &dyn qymcad_value::Scope,
+    offset: &crate::OffsetItems,
+) -> Result<super::offset::Laying, Refusal> {
+    let distance = judged(values, &offset.distance, sketch_size_spec(SketchSize::OffsetDistance), "distance")?;
+    Ok(super::offset::laying(offset, distance))
+}
+
 /// The sizes of a corner tool, each judged by its spec at the input it was typed at.
 pub(super) fn corner_size(values: &dyn qymcad_value::Scope, tool: &CornerTool) -> Result<Size, Refusal> {
     let spec = sketch_size_spec;

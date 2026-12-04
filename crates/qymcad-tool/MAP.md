@@ -262,6 +262,7 @@ The points a tool's contract is checked at, generated from its spec and its cont
   - `fn add(&mut self, point: ContractPoint, about: About, reason: Option<SkipWhy>)` - One point: run, or skipped by `reason`, else by the contract's own skip of the whole point.
 - `fn pick_points(gathered: &mut Gathered<'_>, facts: Facts<'_>)` - The points every tool has, and those of picking, refusing, stepping back and Enter.
 - `fn field_points(gathered: &mut Gathered<'_>, spec: &ToolSpec, facts: Facts<'_>)` - The points of the fields.
+- `fn is_placement_step(value: &FieldValue) -> bool` - Whether a field is a step of a placement: a number the tool writes into the placement of what it makes, stored as a number and reopened at zero.
 - `fn result_points(gathered: &mut Gathered<'_>, facts: Facts<'_>)` - The points of applying, the preview, reopening, what stands upstream and the kernel.
 - `fn case_points(gathered: &mut Gathered<'_>)` - The points of the cases the contract lists: modes, switches, items, sequences, fixtures and kinds of curve.
 - `fn numbers(count: usize) -> impl Iterator<Item = CaseNumber>` - The places of `count` cases of a list, first at zero.
@@ -671,7 +672,7 @@ The stage of the tool in hand worked out again after its state changed: the tool
 - `fn ask_preview(held: &mut HeldTool, spec: &ToolSpec, shown: OpRequest, asked: &mut Asked<'_>) -> Stage` - The preview of `shown` asked, a gesture for a draft laid in the document; the stage kept when it is the one shown already.
 - `fn view_stage(held: &mut HeldTool, request: ViewRequest, asked: &mut Asked<'_>) -> Stage` - The stage of the draft of a view: the view shown, once.
 - `fn fits(spec: &ToolSpec, product: &Product) -> bool` - Whether a draft makes what the tool's spec says it makes, one of its kinds for a spec of several; a draft that does not is a fault of the tool, refused rather than applied.
-- `fn own_refusal(spec: &ToolSpec, state: &ToolState, view: &HostView<'_>) -> Option<Stage>` - A refusal the tool's own fields give before the operation is asked: a name that does not read as a name, a number of a field of the tool's own outside its spec.
+- `fn own_refusal(spec: &ToolSpec, state: &ToolState, view: &HostView<'_>) -> Option<Stage>` - A refusal the tool's own fields give before the operation is asked: a name that does not read as a name, a number of a field of the tool's own outside its spec, a step of a placement that does not read as a number (the tool turns it into a number of the placement, so its text never reaches the request).
 - `fn with_names(product: Product, spec: &ToolSpec, state: &ToolState, view: &HostView<'_>) -> Product` - The draft with the names typed with the values of its fields: a request of the document carries them ([`OpRequest::Named`]), so the operation checks them with its own check and gives them in its own edit, one undo step with the values.
 - `fn judge_own(spec: &ValueSpec, input: &ValueInput, view: &HostView<'_>) -> Result<f64, Refusal>` - A number of a field of the tool's own judged by its spec over the document's names ([`ValueInput::judged`]).
 - `pub(super) fn apply(held: &mut HeldTool, counter: &Numbers) -> Vec<HostEffect>` - Hands the draft of the tool in hand to the session: one request, one undo step.
