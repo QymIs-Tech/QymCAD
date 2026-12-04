@@ -335,7 +335,9 @@ impl Scene {
     #[must_use]
     pub fn edge(&self, key: EdgeKey) -> Option<SceneEdge> {
         let item = self.item(key.item)?;
-        item.block.edges.iter().find(|e| e.key() == key).map(|edge| edge.placed(item.world))
+        qymcad_math::work::did(qymcad_math::work::WorkKind::EdgeSought, 1);
+        let at = item.block.edge_at.get(&key.name)?;
+        item.block.edges.get(*at).filter(|e| e.key() == key).map(|edge| edge.placed(item.world))
     }
 }
 

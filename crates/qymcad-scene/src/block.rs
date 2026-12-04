@@ -60,6 +60,10 @@ pub(crate) struct BodyBlock {
     pub(crate) triangles: Vec<BlockTriangle>,
     pub(crate) tree: Bvh,
     pub(crate) edges: Vec<SceneEdge>,
+    /// The place of the first edge of each name among `edges`: a tool holding the thousands of edges of a rounded
+    /// grid lights each of them every frame, and a walk over every edge of the body for each would be thousands of
+    /// walks a frame.
+    pub(crate) edge_at: std::collections::BTreeMap<NameId, usize>,
     pub(crate) segments: Vec<EdgeSegment>,
     pub(crate) edge_tree: Bvh,
     /// The vertices of the body the section leaves.
@@ -141,5 +145,9 @@ pub(crate) fn build_block(source: &BlockSource<'_>) -> BodyBlock {
         (None, None) => None,
     };
     let vertices = vertices_of(source);
-    BodyBlock { triangles, tree, edges, segments, edge_tree, vertices, kept, whole }
+    let mut edge_at = std::collections::BTreeMap::new();
+    for (at, edge) in edges.iter().enumerate() {
+        let _first = edge_at.entry(edge.key().name).or_insert(at);
+    }
+    BodyBlock { triangles, tree, edges, edge_at, segments, edge_tree, vertices, kept, whole }
 }

@@ -335,6 +335,10 @@ struct Shaded<'a> {
 fn fill_faces(work: &Work<'_>, shaded: Shaded<'_>, marks: &mut Vec<LaidMark>) {
     let Shaded { item, faces, fill } = shaded;
     if let Some(shown) = work.ask.scene.item(item) {
+        // the names asked by a set: a rounding of a grid lights thousands of faces at once, and each triangle of the
+        // body is read against them
+        let faces: std::collections::BTreeSet<qymcad_doc::NameId> = faces.iter().copied().collect();
+        qymcad_math::work::did(qymcad_math::work::WorkKind::TriangleSought, shown.own_triangles().len());
         for t in shown.triangles().filter(|t| t.face.is_some_and(|f| faces.contains(&f))) {
             fill_one(work, t.corners, fill, marks);
         }

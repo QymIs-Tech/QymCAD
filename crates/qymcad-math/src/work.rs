@@ -64,6 +64,10 @@ pub enum WorkKind {
     RecordAudited,
     /// A face of a body the kernel laid display triangles on anew: a face the operation left as it was keeps its own.
     FaceMeshed,
+    /// A triangle of a body shown read for whether it is of the faces a selection or a tool lights.
+    TriangleSought,
+    /// An edge of a body shown read for whether it is the edge a selection or a tool lights.
+    EdgeSought,
 }
 
 impl WorkKind {
@@ -94,6 +98,8 @@ impl WorkKind {
         WorkKind::VertexWritten,
         WorkKind::RecordAudited,
         WorkKind::FaceMeshed,
+        WorkKind::TriangleSought,
+        WorkKind::EdgeSought,
     ];
 
     fn place(self) -> usize {
@@ -123,12 +129,14 @@ impl WorkKind {
             WorkKind::VertexWritten => 22,
             WorkKind::RecordAudited => 23,
             WorkKind::FaceMeshed => 24,
+            WorkKind::TriangleSought => 25,
+            WorkKind::EdgeSought => 26,
         }
     }
 }
 
 /// How many kinds of work are counted.
-const KINDS: usize = 25;
+const KINDS: usize = 27;
 
 /// The work of every kind done on a thread so far, or between two readings ([`WorkDone::since`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

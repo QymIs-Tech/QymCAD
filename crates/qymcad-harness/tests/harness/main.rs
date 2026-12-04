@@ -30,6 +30,7 @@ mod hand;
 mod help_language;
 mod helpers;
 mod icon_found;
+mod lit_rounding;
 mod menu_items;
 mod menus;
 mod numbers;

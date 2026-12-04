@@ -578,10 +578,13 @@ pub fn painted_whole(picked: &[Picked]) -> Vec<qymcad_scene::ItemLook> {
 pub fn picked_overlays(scene: &Scene, picked: &[Picked], sag: qymcad_math::Length) -> OverlayList {
     let light = Lit { scene, role: OverlayRole::Selected, sag };
     let mut list = OverlayList::new();
+    // the faces of one item lit as one overlay: a rounding of a grid selected lights thousands of faces of one body,
+    // and an overlay a face reads every triangle of the body once for each of them
+    let mut faces: std::collections::BTreeMap<ItemRef, Vec<qymcad_doc::NameId>> = std::collections::BTreeMap::new();
     for one in picked {
         match (one.item, one.sub) {
             (item, Some(sub)) => match sub.kind() {
-                TopoKind::Face => list.items.extend(light.faces(item, sub)),
+                TopoKind::Face => faces.entry(item).or_default().push(sub.name()),
                 TopoKind::Edge => list.items.extend(light.edge(item, sub)),
                 TopoKind::Vertex => list.items.extend(light.vertex(item, sub)),
             },
@@ -599,6 +602,9 @@ pub fn picked_overlays(scene: &Scene, picked: &[Picked], sag: qymcad_math::Lengt
                 }
             }
         }
+    }
+    for (item, names) in faces {
+        list.items.extend(light.faces_named(item, &names));
     }
     list
 }
