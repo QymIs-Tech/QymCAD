@@ -42,6 +42,9 @@ enum Take {
     BeforeAfter(ToolOf),
     /// Two frames of one sketch, one camera: as drawn, then with a tool applied to it.
     Sketched(Steps),
+    /// One picture of the whole window - the menus, the bars, the panels and a window opened over them - in a state
+    /// reached by the function.
+    Window(fn(&mut Driver) -> Result<(), String>),
     /// Frames a function draws and writes itself into the folder it is given, answering how many.
     Film(fn(&mut Driver, &Path) -> Result<usize, String>),
 }
@@ -50,6 +53,8 @@ enum Take {
 struct Steps {
     drawn: fn(&mut Driver) -> Result<(), String>,
     applied: fn(&mut Driver) -> Result<(), String>,
+    /// How many steps of undo the tool applied made: the drawing as it was is that many steps back.
+    undos: u32,
 }
 
 /// A value of a tool grown over the frames of an animation.
@@ -79,7 +84,7 @@ const DRAWN_AT: f64 = 2.0;
 
 /// The share of the view the model is brought to take, the larger of across and down: close enough to read a fillet,
 /// with room left for its box.
-const CLOSE_SHARE: f64 = 0.7;
+const CLOSE_SHARE: f64 = 0.6;
 
 /// The most lines of the wheel a picture is brought closer by: a model the fit left a third across reaches the share
 /// in about ten.
@@ -98,6 +103,36 @@ const fn used(bench: &'static str, tool: Code) -> Take {
 }
 
 const SHOTS: &[Shot] = &[
+    Shot { picture: "window", take: Take::Window(part_in_the_window) },
+    Shot { picture: "tree", take: Take::Window(part_of_three_steps) },
+    Shot { picture: "viewport", take: Take::Reached(part_in_the_window) },
+    Shot {
+        picture: "settings",
+        take: Take::Window(|d| {
+            part_with(d, &[qymcad_phrase::key!("menu-windows"), qymcad_phrase::key!("win-settings")])
+        }),
+    },
+    Shot {
+        picture: "hotkeys",
+        take: Take::Window(|d| part_with(d, &[qymcad_phrase::key!("menu-help"), qymcad_phrase::key!("help-hotkeys")])),
+    },
+    Shot {
+        picture: "doc-props",
+        take: Take::Window(|d| {
+            part_with(d, &[qymcad_phrase::key!("menu-file"), qymcad_phrase::key!("file-doc-props")])
+        }),
+    },
+    Shot {
+        picture: "library",
+        take: Take::Window(|d| {
+            part_with(d, &[qymcad_phrase::key!("menu-windows"), qymcad_phrase::key!("win-parts-library")])
+        }),
+    },
+    Shot {
+        picture: "help-window",
+        take: Take::Window(|d| part_with(d, &[qymcad_phrase::key!("menu-help"), qymcad_phrase::key!("help-title")])),
+    },
+    Shot { picture: "params", take: Take::Window(parameters_open) },
     Shot { picture: "assembly-external-refs", take: Take::Reached(neighbours_top_extruded) },
     Shot { picture: "assembly-components", take: Take::Reached(post_on_plate) },
     Shot { picture: "assembly-joint", take: Take::Reached(post_on_plate) },
@@ -173,29 +208,41 @@ const SHOTS: &[Shot] = &[
     Shot { picture: "sketch-rect", take: Take::Reached(|d| sketched(d, rectangle_alone)) },
     Shot { picture: "sketch-slot", take: Take::Reached(|d| sketched(d, slot_alone)) },
     Shot { picture: "sketch-spline", take: Take::Reached(|d| sketched(d, spline_alone)) },
-    Shot { picture: "sketch-text", take: used("sketch", code!("text")) },
+    Shot { picture: "sketch-text", take: Take::Reached(|d| sketched(d, lettering)) },
     Shot { picture: "sketch-select", take: Take::Reached(|d| Fixture::RectangleSidePicked.build(d).map_err(said)) },
     Shot { picture: "sketch-array", take: Take::Film(circles_two_four_six) },
     Shot {
         picture: "sketch-break",
-        take: Take::Sketched(Steps { drawn: crossing_lines, applied: broken_at_the_crossing }),
+        take: Take::Sketched(Steps { drawn: crossing_lines, applied: broken_at_the_crossing, undos: 1 }),
     },
-    Shot { picture: "sketch-copy", take: Take::BeforeAfter(of("sketch", code!("copy"))) },
+    Shot {
+        picture: "sketch-copy",
+        take: Take::Sketched(Steps { drawn: small_rectangle, applied: copied_aside, undos: 1 }),
+    },
     Shot {
         picture: "sketch-corner",
-        take: Take::Sketched(Steps { drawn: corner_rectangle, applied: corners_rounded }),
+        take: Take::Sketched(Steps { drawn: corner_rectangle, applied: corners_rounded, undos: 1 }),
     },
     Shot {
         picture: "sketch-delete",
-        take: Take::Sketched(Steps { drawn: rectangle_and_circle_drawn, applied: circle_deleted }),
+        take: Take::Sketched(Steps { drawn: rectangle_and_circle_drawn, applied: circle_deleted, undos: 1 }),
     },
     Shot {
         picture: "sketch-dimensions",
-        take: Take::Sketched(Steps { drawn: rectangle_to_dimension, applied: dimensioned }),
+        take: Take::Sketched(Steps { drawn: rectangle_to_dimension, applied: dimensioned, undos: 2 }),
     },
-    Shot { picture: "sketch-extend", take: Take::Sketched(Steps { drawn: short_of_its_neighbour, applied: extended }) },
-    Shot { picture: "sketch-offset", take: Take::Sketched(Steps { drawn: offset_rectangle, applied: offset_inwards }) },
-    Shot { picture: "sketch-trim", take: Take::Sketched(Steps { drawn: crossing_lines, applied: tail_trimmed }) },
+    Shot {
+        picture: "sketch-extend",
+        take: Take::Sketched(Steps { drawn: short_of_its_neighbour, applied: extended, undos: 1 }),
+    },
+    Shot {
+        picture: "sketch-offset",
+        take: Take::Sketched(Steps { drawn: offset_rectangle, applied: offset_inwards, undos: 1 }),
+    },
+    Shot {
+        picture: "sketch-trim",
+        take: Take::Sketched(Steps { drawn: crossing_lines, applied: tail_trimmed, undos: 1 }),
+    },
 ];
 
 fn main() -> Result<(), String> {
@@ -223,6 +270,11 @@ fn main() -> Result<(), String> {
         match drawn(&mut driver, shot, &out) {
             Ok(frames) => {
                 drop(writeln!(stdout, "{}: {frames} picture(s), {:.0?}", shot.picture, began.elapsed()));
+                // a window opened for a picture stays open over the next scene: the program is started afresh
+                if matches!(shot.take, Take::Window(_)) {
+                    driver.quit();
+                    driver = start()?;
+                }
             }
             Err(why) => {
                 drop(writeln!(stdout, "{}: not drawn: {why}", shot.picture));
@@ -253,14 +305,25 @@ fn drawn(driver: &mut Driver, shot: &Shot, out: &Path) -> Result<usize, String> 
         }
         Take::Grown(tool) => grown(driver, tool, &frames),
         Take::Film(film) => film(driver, &frames),
+        Take::Window(reach) => {
+            reach(driver)?;
+            write_window(driver, out, shot.picture)?;
+            Ok(1)
+        }
         Take::Sketched(steps) => {
+            // the view is fitted on what the tool made - a copy lands beside the drawing - and held for the drawing as
+            // it was, the tool undone
             sketch_open(driver)?;
             (steps.drawn)(driver)?;
-            fitted(driver)?;
-            write_view(driver, &frames, "00")?;
             (steps.applied)(driver)?;
             driver.clear_selection().map_err(said)?;
+            fitted(driver)?;
             write_view(driver, &frames, "01")?;
+            for _step in 0..steps.undos {
+                driver.undo().map_err(said)?;
+            }
+            driver.clear_selection().map_err(said)?;
+            write_view(driver, &frames, "00")?;
             Ok(2)
         }
         Take::BeforeAfter(tool) => {
@@ -580,6 +643,7 @@ fn sketch_open(driver: &mut Driver) -> Result<(), String> {
 fn sketched(driver: &mut Driver, draw: fn(&mut Driver) -> Result<(), String>) -> Result<(), String> {
     sketch_open(driver)?;
     draw(driver)?;
+    driver.clear_selection().map_err(said)?;
     fitted(driver)
 }
 
@@ -693,6 +757,39 @@ fn points_for_holes(driver: &mut Driver) -> Result<(), String> {
     Ok(())
 }
 
+/// "QYM CAD" 22 high placed at the left of the sheet: real outlines of the letters, closed curves of the sketch.
+fn lettering(driver: &mut Driver) -> Result<(), String> {
+    let id = driver.tool("sketch", code!("text")).map_err(said)?;
+    driver.take(&id).map_err(said)?;
+    driver.type_field(&FieldKey::of(code!("words")), "QYM CAD").map_err(said)?;
+    driver.type_field(&FieldKey::of(code!("height")), "22").map_err(said)?;
+    driver.click_aim(&at(-34.0, -8.0)).map_err(said)?;
+    driver.settle().map_err(said)
+}
+
+/// The curves through `on` selected together, the first alone and each next with Shift, as a person selects them.
+fn selected_curves(driver: &mut Driver, on: &[Point2]) -> Result<(), String> {
+    for (place, point) in on.iter().enumerate() {
+        let at = driver.aim(&Aim::OnCurve(*point)).map_err(said)?;
+        if place == 0 {
+            driver.click(at).map_err(said)?;
+        } else {
+            driver.click_holding(at, egui::Modifiers::SHIFT).map_err(said)?;
+        }
+    }
+    Ok(())
+}
+
+fn small_rectangle(driver: &mut Driver) -> Result<(), String> {
+    rect(driver, p(-30.0, -6.0), p(-14.0, 6.0))
+}
+
+/// The four sides of the small rectangle selected and copied from its lower left corner 30 to the right.
+fn copied_aside(driver: &mut Driver) -> Result<(), String> {
+    selected_curves(driver, &[p(-22.0, -6.0), p(-14.0, 0.0), p(-22.0, 6.0), p(-30.0, 0.0)])?;
+    drawn_by(driver, code!("copy"), vec![at(-30.0, -6.0), at(0.0, -6.0)])
+}
+
 fn crossing_lines(driver: &mut Driver) -> Result<(), String> {
     lines(driver, &[p(-30.0, 0.0), p(30.0, 0.0)]).map_err(said)?;
     lines(driver, &[p(10.0, -20.0), p(10.0, 20.0)]).map_err(said)
@@ -707,13 +804,12 @@ fn broken_at_the_crossing(driver: &mut Driver) -> Result<(), String> {
 }
 
 fn offset_rectangle(driver: &mut Driver) -> Result<(), String> {
-    rect(driver, p(-24.0, -15.0), p(24.0, 15.0))
+    circle(driver, p(0.0, 0.0), 15.0).map_err(said)
 }
 
 fn offset_inwards(driver: &mut Driver) -> Result<(), String> {
-    // the whole contour is what is offset: it is selected first, as a person selects it
-    driver.key_with(egui::Key::A, egui::Modifiers::CTRL).map_err(said)?;
-    let picks = vec![at(0.0, 0.0)];
+    // the contour clicked on its line, then the side the copy goes to: inside
+    let picks = vec![at(15.0, 0.0), at(5.0, 0.0)];
     applied_by(driver, code!("offset"), picks, vec![Typed::number(code!("distance"), 6.0)])
 }
 
@@ -781,6 +877,50 @@ fn circles_two_four_six(driver: &mut Driver, frames: &Path) -> Result<usize, Str
 fn circles_in_a_row(driver: &mut Driver, copies: f64) -> Result<(), String> {
     let values = vec![Typed::number(code!("count"), copies), Typed::number(code!("spacing"), 10.0)];
     applied_by(driver, code!("pattern-linear"), vec![Aim::OnCurve(p(-21.0, 0.0))], values)
+}
+
+/// The block drilled through, the view fitted: the window as a person sees it with a part open.
+fn part_in_the_window(driver: &mut Driver) -> Result<(), String> {
+    Fixture::BlockWithHole.build(driver).map_err(said)?;
+    driver.clear_selection().map_err(said)?;
+    fitted(driver)
+}
+
+/// The block with a boss and a bore down it: a sketch, an extrusion and the operations on it in the tree.
+fn part_of_three_steps(driver: &mut Driver) -> Result<(), String> {
+    Fixture::BlockWithBossAndBore.build(driver).map_err(said)?;
+    driver.clear_selection().map_err(said)?;
+    fitted(driver)
+}
+
+/// The part of [`part_in_the_window`] with a window opened by the menus `way` - the title of the bar, then each item -
+/// named by their catalogue keys.
+fn part_with(driver: &mut Driver, way: &[qymcad_phrase::Key]) -> Result<(), String> {
+    part_in_the_window(driver)?;
+    driver.menu(way).map_err(said)?;
+    driver.settle().map_err(said)
+}
+
+/// The part of [`part_in_the_window`] with the window of the parameters opened from the path bar.
+fn parameters_open(driver: &mut Driver) -> Result<(), String> {
+    part_in_the_window(driver)?;
+    let words = driver.say(qymcad_phrase::key!("wb-params"));
+    driver.press_words(&words).map_err(said)?;
+    driver.settle().map_err(said)
+}
+
+/// THE WHOLE WINDOW as the last frame laid it out, drawn at the density of the pictures and halved, written as
+/// `<name>.png` into `folder`.
+fn write_window(driver: &mut Driver, folder: &Path, name: &str) -> Result<(), String> {
+    driver.settle().map_err(said)?;
+    let shot = driver.harness().window_picture().map_err(said)?;
+    if shot.left_out > 0 {
+        return Err(format!("{} meshes of the window are painted by the graphics card and left out", shot.left_out));
+    }
+    let halved = Factor::new(2).ok_or("no factor of two")?;
+    let png = shot.picture.downscale(halved).png().map_err(said)?;
+    std::fs::create_dir_all(folder).map_err(said)?;
+    std::fs::write(folder.join(format!("{name}.png")), png).map_err(said)
 }
 
 /// A point of the lower rim of the shaft of [`Fixture::BlockAndShaftInAssembly`], on the side the home view sees.
