@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use qymcad_doc::{
     ConstraintKind, ConstraintRec, DimensionValue, DocState, DocView, Edit, EntityKind, EntityRec, Evaluation, Id,
-    IdAlloc, Refusal, SketchItem, SketchItemValue, SketchPointRec, SketchRec, ValueKey,
+    IdAlloc, Refusal, SketchItem, SketchPointRec, SketchRec, ValueKey,
 };
 use qymcad_math::tol;
 use qymcad_solver::sketch::{
@@ -41,8 +41,8 @@ pub(crate) use kept::KeptSettles;
 pub use marks::SolvedMarks;
 
 pub(super) use judge::{
-    Independence, Judging, Pin, candidate_holds, candidate_misfit, independence, pin_holding, reference_rows, refused,
-    standing_of,
+    Independence, Judged, Judging, Pin, candidate_holds, candidate_misfit, independence, pin_holding, reference_rows,
+    refused, standing_of,
 };
 pub use judge::{RepeatedPins, repeated_pins};
 
@@ -548,14 +548,63 @@ pub(crate) struct Settling<'s> {
 /// revision the edit started from (a parameter they read was changed).
 fn touched(base: &DocState, view: DocView<'_>, evaluation: &Evaluation) -> Vec<Id<SketchRec>> {
     let before = base.view();
+    let moved = MovedValues::between(Evaluations { before: &base.evaluation, now: evaluation });
     view.sketches()
         .iter()
         .filter(|s| match before.sketch(s.id) {
             None => !s.entities.is_empty() || !s.constraints.is_empty(),
-            Some(was) => *was != **s || values_moved(Evaluations { before: &base.evaluation, now: evaluation }, s),
+            Some(was) => *was != **s || moved.reach(s),
         })
         .map(|s| s.id)
         .collect()
+}
+
+/// THE VALUES WHOSE NUMBER MOVED between the revision an edit started from and its draft ([`differs`]), found once for
+/// every sketch of the document: read sketch by sketch, every typed value of every sketch is looked up twice on every
+/// step.
+struct MovedValues {
+    keys: BTreeSet<ValueKey>,
+}
+
+impl MovedValues {
+    /// The values that moved between `values.before` and `values.now`: a key with a number on neither side moved not.
+    fn between(values: Evaluations<'_>) -> MovedValues {
+        let Evaluations { before, now } = values;
+        let keys =
+            before.values().keys().chain(now.values().keys()).filter(|key| differs(values, key)).cloned().collect();
+        MovedValues { keys }
+    }
+
+    /// Whether a typed value of `sketch` moved: a dimension of it, the size or the turn of an ellipse, the turn of a
+    /// figure, the height of a text.
+    fn reach(&self, sketch: &SketchRec) -> bool {
+        self.keys.iter().any(|key| match key {
+            ValueKey::Dimension(at) => {
+                at.sketch == sketch.id && sketch.constraints.get(at.constraint).is_some_and(|c| c.dimension.is_some())
+            }
+            ValueKey::SketchItem(at) => at.sketch == sketch.id && typed_item(sketch, at.item),
+            ValueKey::Param(_)
+            | ValueKey::Feature(_)
+            | ValueKey::Datum(_)
+            | ValueKey::Joint(_)
+            | ValueKey::Connector(_)
+            | ValueKey::Relation(_)
+            | ValueKey::CompPattern(_) => false,
+        })
+    }
+}
+
+/// Whether `item` is a typed value of `sketch` a solve reads: the size or the turn of an ellipse of it, the turn of a
+/// figure of it, the height of a text of it.
+fn typed_item(sketch: &SketchRec, item: SketchItem) -> bool {
+    match item {
+        SketchItem::EllipseWidth(curve) | SketchItem::EllipseHeight(curve) | SketchItem::EllipseTurn(curve) => {
+            sketch.entities.get(curve).is_some_and(|e| matches!(e.kind, EntityKind::Ellipse { .. }))
+        }
+        SketchItem::PolygonTurn(figure) => sketch.figures.contains(figure),
+        SketchItem::TextHeight(text) => sketch.texts.contains(text),
+        SketchItem::Pattern(_) | SketchItem::PolygonSides(_) => false,
+    }
 }
 
 /// The values of the revision an edit started from and of its draft.
@@ -615,26 +664,6 @@ fn still_for_values(sketch: &SketchRec, moved: &[Id<ConstraintRec>]) -> Vec<Id<S
         }
     }
     sketch.points.iter().map(|point| point.id).filter(|point| !touched.contains(point)).collect()
-}
-
-/// Whether a typed value of the sketch has another number now.
-fn values_moved(values: Evaluations<'_>, sketch: &SketchRec) -> bool {
-    let differs = |key: &ValueKey| differs(values, key);
-    let items = sketch.entities.iter().flat_map(|e| match &e.kind {
-        EntityKind::Ellipse { .. } => {
-            vec![SketchItem::EllipseWidth(e.id), SketchItem::EllipseHeight(e.id), SketchItem::EllipseTurn(e.id)]
-        }
-        EntityKind::Line(_) | EntityKind::Arc(_) | EntityKind::Circle { .. } | EntityKind::Spline { .. } => Vec::new(),
-    });
-    let polygons = sketch.figures.iter().map(|f| SketchItem::PolygonTurn(f.id));
-    let texts = sketch.texts.iter().map(|t| SketchItem::TextHeight(t.id));
-    let mut items = items
-        .chain(polygons)
-        .chain(texts)
-        .map(|item| ValueKey::SketchItem(SketchItemValue { sketch: sketch.id, item }));
-    qymcad_math::work::did(qymcad_math::work::WorkKind::RecordWalked, sketch.constraints.len());
-    let dimensions = sketch.constraints.iter().filter(|c| c.dimension.is_some()).map(|c| c.id);
-    !moved_dimensions(values, sketch, dimensions).is_empty() || items.any(|key| differs(&key))
 }
 
 /// Whether the edit lays a driving dimension new in the sketch `id`: one the check found arguing with the others is

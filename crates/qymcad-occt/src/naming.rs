@@ -24,7 +24,7 @@ mod order;
 mod pieces;
 mod roles;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use qymcad_kernel_port::{
     Absorbed, EdgeName, FaceIndex, FaceName, MeetingEdge, NameId, NameLookup, NamedAfter, NewName, PiecesTaken,
@@ -138,9 +138,11 @@ impl FaceNames {
         self.live.iter().copied().filter(|f| self.name(*f).is_none()).collect()
     }
 
-    /// Whether a live face holds `name`.
-    pub(crate) fn worn(&self, name: NameId) -> bool {
-        self.live.iter().any(|f| self.name(*f) == Some(name))
+    /// The names the live faces hold now, each once: what a rule giving names face by face asks whether a name is taken
+    /// in, keeping it up to date as it gives them. Asked of every live face for each name given, a rule naming the
+    /// faces of a large blend walks the body once a name, quadratic in its faces.
+    pub(crate) fn worn_names(&self) -> HashSet<NameId> {
+        self.live.iter().filter_map(|face| self.name(*face)).collect()
     }
 
     /// `face` given `name`.

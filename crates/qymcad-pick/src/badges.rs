@@ -10,8 +10,9 @@
 use std::collections::BTreeSet;
 
 use qymcad_curve2::Segment2;
+use qymcad_curve2::weld::Grid;
 use qymcad_doc::{ConstraintRec, Id};
-use qymcad_math::Point2;
+use qymcad_math::{Length, Point2};
 use qymcad_value::{CellSide, grid_cell};
 use qymcad_view::{ScreenPoint, ScreenRect, ScreenVec, Sheet, SheetTurn};
 
@@ -212,6 +213,9 @@ impl ConstraintBadges<'_> {
     pub fn lay(&self, sheet: &Sheet) -> BadgeLayout {
         let mut seen: BTreeSet<PlaceKey> = BTreeSet::new();
         let mut badges: Vec<PlacedBadge> = Vec::new();
+        // the badges placed, by the grid of the one weld of points: a place is judged against the badges of its cell
+        // and the eight about it, not against every badge placed
+        let mut placed = Grid::new(Length::mm(BADGE_GAP));
         let mut elements = Vec::new();
         for row in self.rows {
             let place = match row.anchor {
@@ -230,7 +234,9 @@ impl ConstraintBadges<'_> {
             let base = place.moved(ScreenVec { x: 0.0, y: -LIFT });
             let mut centre = base;
             for k in 1..BADGE_TRIES {
-                if !badges.iter().any(|b| b.centre.distance(centre) < BADGE_GAP) {
+                let before = placed.points().len();
+                let took = placed.weld(Point2 { x: centre.x, y: centre.y }).is_ok_and(|slot| slot.index() >= before);
+                if took {
                     break;
                 }
                 centre = base.moved(ScreenVec { x: BADGE_STEP * f64::from(k % 3), y: -BADGE_STEP * f64::from(k / 3) });

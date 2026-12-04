@@ -397,30 +397,6 @@ QymBodyKind qym_kind_of(const TopoDS_Shape& s) {
     return QymBodyKind::Empty;
 }
 
-double qym_largest_tolerance(const TopoDS_Shape& s) {
-    ShapeAnalysis_ShapeTolerance measure;
-    return measure.Tolerance(s, 1, TopAbs_SHAPE);
-}
-
-double qym_largest_curve_off_face(const TopoDS_Face& face) {
-    double farthest = 0.0;
-    for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
-        const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
-        if (BRep_Tool::Degenerated(edge)) continue;
-        double off = 0.0;
-        double at = 0.0;
-        if (BOPTools_AlgoTools::ComputeTolerance(face, edge, off, at)) farthest = std::max(farthest, off);
-    }
-    return farthest;
-}
-
-double qym_largest_curve_off(const TopoDS_Shape& s) {
-    double farthest = 0.0;
-    for (TopExp_Explorer f(s, TopAbs_FACE); f.More(); f.Next())
-        farthest = std::max(farthest, qym_largest_curve_off_face(TopoDS::Face(f.Current())));
-    return farthest;
-}
-
 extern "C" {
 
 QymStatus qym_ask_kind(const QymContext* cx, const QymShape* shape, QymKindOut* out) noexcept {
@@ -470,7 +446,7 @@ QymStatus qym_ask_tolerance(const QymContext* cx, const QymShape* shape, QymTole
         // the tolerances, and how far a curve of an edge stands off its face where that is farther: a blend left a
         // curve 3e-4 mm off its face under a tolerance within the ceiling
         const TopoDS_Shape& s = shape->shape;
-        out->largest = s.IsNull() ? 0.0 : std::max(qym_largest_tolerance(s), qym_largest_curve_off(s));
+        out->largest = s.IsNull() ? 0.0 : std::max(qym_largest_tolerance(s), qym_largest_curve_off(s, cx->parallel));
         return qym_ok();
     });
 }

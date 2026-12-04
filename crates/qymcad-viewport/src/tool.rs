@@ -6,10 +6,9 @@
 //! the outline of every face of the body the kernel's trial would land: the sides of a face's triangles that no other
 //! triangle of the same face shares, which are the face's edges.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use qymcad_mesh::{Built, Triangle, Triangle3, VertexIndex};
+use qymcad_mesh::Triangle3;
 use qymcad_ops::Preview;
 use qymcad_raster::{Cover, Dash, DrawLayout, OverDepth, Overlay, OverlayList, OverlayRole, Space, Stroke};
 use qymcad_tool::ToolView;
@@ -38,7 +37,7 @@ pub fn tool_overlays(
             // laid in the frame of the part, placed where the part stands
             let space = Space::Sheet(qymcad_math::Frame3::WORLD.moved(body.world));
             list.items.extend(fresh_fill(&body.fresh, space));
-            list.items.extend(outline(&body.trial.built, space));
+            list.items.extend(outline(&body.outline, space));
         }
         Some(Preview::Refused(_) | Preview::Pending | Preview::Shown | Preview::Nothing) | None => {}
     }
@@ -261,46 +260,9 @@ fn fresh_fill(fresh: &Arc<[Triangle3]>, space: Space) -> Option<Overlay> {
     })
 }
 
-/// One side of a triangle, by its two corners in order of their places.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct Side {
-    low: VertexIndex,
-    high: VertexIndex,
-}
-
-impl Side {
-    /// The three sides of `triangle`.
-    fn of_triangle(triangle: &Triangle) -> [Side; 3] {
-        let [a, b, c] = triangle.corners;
-        let side = |p: VertexIndex, q: VertexIndex| Side { low: p.min(q), high: p.max(q) };
-        [side(a, b), side(b, c), side(c, a)]
-    }
-}
-
-/// The outline of every face of `built`: each side of a face's triangles that the face's other triangles do not share.
-fn outline<T>(built: &Built<T>, space: Space) -> Vec<Overlay> {
-    let mesh = built.mesh();
-    let vertices = mesh.vertices();
-    let triangles = mesh.triangles();
+/// The outline of every face of a previewed body, from the borders its trial chained once
+/// ([`qymcad_ops::PreviewBody::outline`]): one line a run of a border.
+fn outline(runs: &[qymcad_mesh::BorderRun], space: Space) -> impl Iterator<Item = Overlay> + '_ {
     let stroke = Stroke { width: PREVIEW_LINE, dash: Dash::Solid, depth: OverDepth::Hidden };
-    let mut lines = Vec::new();
-    for face in built.faces() {
-        let mut sides: BTreeMap<Side, u32> = BTreeMap::new();
-        for index in face.face.triangles() {
-            let Some(triangle) = usize::try_from(index.get()).ok().and_then(|at| triangles.get(at)) else { continue };
-            for side in Side::of_triangle(triangle) {
-                *sides.entry(side).or_insert(0) += 1;
-            }
-        }
-        for (side, count) in sides {
-            if count != 1 {
-                continue;
-            }
-            let at = |v: VertexIndex| usize::try_from(v.get()).ok().and_then(|slot| vertices.get(slot)).copied();
-            if let (Some(from), Some(to)) = (at(side.low), at(side.high)) {
-                lines.push(Overlay::Lines { space, points: vec![from, to], role: OverlayRole::Preview, stroke });
-            }
-        }
-    }
-    lines
+    runs.iter().map(move |run| Overlay::Lines { space, points: run.points.clone(), role: OverlayRole::Preview, stroke })
 }

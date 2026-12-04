@@ -587,7 +587,11 @@ std::optional<StationRoom> room_by_stations(const TopoDS_Edge& edge, const QymSh
         for (int k = 0; k < 2; ++k) {
             const TopoDS_Face& face = k == 0 ? first : second;
             gp_Vec into;
-            if (!qym_into_face(face, gp_Vec(k == 0 ? n1 : n2), gp_Dir(d1), at, length, into)) continue;
+            const gp_Vec out(k == 0 ? n1 : n2);
+            if (const std::optional<gp_Vec> by_wire = qym_into_by_wire(face, edge, out, gp_Dir(d1)))
+                into = *by_wire;
+            else if (!qym_into_face(face, out, gp_Dir(d1), at, length, into))
+                continue;
             const std::optional<double> width = width_along(face, edge, at, into, reach, tol);
             if (!width) continue;
             const double room = *width / touch;

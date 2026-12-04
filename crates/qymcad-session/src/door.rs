@@ -75,7 +75,7 @@ impl OpDoor for Session {
                 .filter(|done| matches!(&done.answer, TrialAnswer::Refused(tried) if tried.cause == refusal.cause));
             let ghost = done.as_ref().and_then(|done| done.ghost.clone());
             let legs = done.and_then(|done| done.legs);
-            return Preview::Refused(RefusedPreview { refusal, ghost, legs });
+            return Preview::Refused(Box::new(RefusedPreview { refusal, ghost, legs }));
         }
         if host.history.gesture().is_some() {
             return Preview::Shown;
@@ -89,7 +89,7 @@ impl OpDoor for Session {
             Some(done) => match done.answer {
                 TrialAnswer::Fits => done.outcome.map_or(Preview::Nothing, Preview::Body),
                 TrialAnswer::Refused(refusal) => {
-                    Preview::Refused(RefusedPreview { refusal, ghost: done.ghost, legs: done.legs })
+                    Preview::Refused(Box::new(RefusedPreview { refusal, ghost: done.ghost, legs: done.legs }))
                 }
                 TrialAnswer::Busy | TrialAnswer::NotReady => Preview::Pending,
             },

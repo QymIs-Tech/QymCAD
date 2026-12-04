@@ -323,7 +323,7 @@ What is under the pointer on the sheet of a sketch. The one job owned here: [`pi
   - `fn point(&self) -> Option<SketchHit>` - A point, the middle of a line, a quadrant or a crossing of two curves within the reach of a point.
   - `fn crossings(&self, within: f64) -> Vec<Place>` - The places two curves passing within `within` of the pointer cross, where no point of the sketch stands: a point standing there is the thing the pointer takes, the ends two lines share among them.
   - `fn stands(&self, at: Point2) -> bool` - Whether a point of the sketch stands at `at`: the place is that point, and only the point is offered there.
-  - `fn places_of(&self, item: &SheetCurve) -> Vec<Place>` - The middles and quadrants of a curve the tool takes; where a point of the sketch stands, the point is offered instead to a tool that takes points.
+  - `fn places_of(&self, item: &SheetCurve, within: f64) -> Vec<Place>` - The middles and quadrants of a curve the tool takes within `within` of the pointer; where a point of the sketch stands, the point is offered instead to a tool that takes points.
   - `fn curve(&self) -> Option<SketchHit>` - The nearest curve within the reach of a curve, a construction curve yielding to geometry.
   - `fn reference(&self) -> Option<Hit>` - The nearest edge of a reference body within the reach of a curve, as the edge of the body it is.
   - `fn text(&self) -> Option<SketchHit>` - The nearest text whose drawn box the pointer is on or within the reach of a label of.

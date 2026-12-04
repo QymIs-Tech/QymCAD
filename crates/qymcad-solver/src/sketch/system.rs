@@ -369,7 +369,8 @@ impl Residuals for System<'_> {
     }
 }
 
-/// The slopes of one row put into the columns of the layout; the slopes by a fixed point are dropped.
+/// The slopes of one row put into the columns of the layout; the slopes by a fixed point are dropped, the slope by a
+/// copy read through its source carried onto the columns of the source by the map of its instance.
 pub(crate) fn place(row: usize, slopes: &[Slope], layout: &Layout, out: &mut SparseRows) {
     for slope in slopes {
         match *slope {
@@ -377,6 +378,11 @@ pub(crate) fn place(row: usize, slopes: &[Slope], layout: &Layout, out: &mut Spa
                 if let Some(columns) = layout.columns(key) {
                     out.push(Entry { row, column: columns.x, value: by.x });
                     out.push(Entry { row, column: columns.y, value: by.y });
+                } else if let Some(read) = layout.read_through(key) {
+                    let along_x = by.x * read.along_x.x + by.y * read.along_x.y;
+                    let along_y = by.x * read.along_y.x + by.y * read.along_y.y;
+                    out.push(Entry { row, column: read.columns.x, value: along_x });
+                    out.push(Entry { row, column: read.columns.y, value: along_y });
                 }
             }
             Slope::Radius { centre, by } => {

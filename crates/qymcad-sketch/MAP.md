@@ -53,6 +53,9 @@ The Sketch workbench as the program lists it. The one job owned here: say what t
 - `const HELP_ORDER: u16` - The place of its section in the contents of the help: after the lessons and the groundwork, before the part.
 - `const SETTINGS_TABLE: &str` - What a fault of the table of the Sketch's settings rows is named by when the workbench is refused.
 - `pub struct SketchBench` - The Sketch workbench.
+- `struct LaidFrom` - WHAT THE LAYOUTS OVER THE SHEET OF THE OPEN SKETCH ARE LAID FROM: everything [`SketchBench::layouts`] reads.
+- `enum Judged` - Whether the reading of a sketch was found for the layouts.
+- `struct KeptLayouts` - The layouts of the last frame and what they were laid from.
 - `impl SketchBench`
   - `pub fn new() -> Result<SketchBench, KitFault>` - The workbench, its names checked.
 - `fn path_switches(id: &WorkbenchId) -> Result<Vec<PathSwitchSpec>, KitFault>` - The switches of the path bar and of the panel the Sketch declares: the snap, the ties laid while drawing, construction, "In context", the bodies and the other sketches shown, and the badges of the constraints.

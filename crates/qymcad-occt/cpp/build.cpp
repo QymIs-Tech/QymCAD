@@ -492,6 +492,9 @@ QymStatus islands_of(const QymContext& cx, const gp_Ax3& plane, const QymSlice<Q
         BRepBuilderAPI_MakeFace mk(gp_Pln(plane), built.outer.wire, true);
         for (const QymBuiltLoop& hole : built.holes) mk.Add(hole.wire);
         if (!mk.IsDone()) return qym_fault("profile/face", "the loops of a region did not make a face");
+        // the edges of the profile are its own, built just now: their curves on the plane stored once, which the prism,
+        // its caps and every later work on them read (a cap of a plate of 400 holes has 1 604 edges)
+        qym_store_plane_curves(mk.Face());
         const auto tag_loop = [&](const QymBuiltLoop& loop) {
             for (const QymBuiltEdge& e : loop.edges) tag_into(tags, e.edge, EdgeTag{e.label, region, {}});
         };

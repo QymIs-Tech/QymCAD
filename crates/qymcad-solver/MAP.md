@@ -451,9 +451,10 @@ THE DIAGNOSTICS DOOR: the freedom left in a sketch, its free points, its redunda
 - `pub fn residuals(problem: &SketchProblem, at: &SketchSolution) -> Vec<ConstraintResidual>` - The residual of each constraint the solve took, at the geometry of `at`, in the order of the problem.
 - `pub fn residuals_standing(problem: &SketchProblem) -> Vec<ConstraintResidual>` - The residual of each constraint the solve takes, with the points and radii where `problem` puts them, in the order of the problem.
 - `pub fn freedom_taken(problem: &SketchProblem, key: ConstraintKey) -> u32` - THE FREEDOM THE CONSTRAINT `key` TAKES, with the points and radii where `problem` puts them: the freedom of its part without it less the freedom with it - 0 for a constraint that follows from the others, or a reference.
+- `enum Kept` - Which row of a part a count keeps as a row of its own, never read through its source.
 - `struct Holding` - A part and the place among its constraints of the one asked about.
 - `struct Counted` - The rows a rank of a part is counted over - its holding constraints differenced, its fixed points pinned - and the columns: every point a column, as [`answer_of`] counts them.
-- `fn counted(data: &PartData) -> Counted`
+- `fn counted(data: &PartData, kept: Kept) -> Counted`
 - `fn moved(problem: &SketchProblem, at: &SketchSolution) -> SketchProblem` - The problem with its points and radii where the solution puts them.
 - `fn data_of(part: &Part, accepted: &Accepted<'_>) -> PartData`
 - `struct Differenced` - The rows of the holding constraints of a part differenced over its unknowns, each row scaled to unit length, and the constraint of each row by its place in the part.
@@ -536,19 +537,26 @@ THE SPLIT OF A PROBLEM KEPT FOR THE NEXT SOLVE of a problem of the same shape: w
 THE ONE VARIABLE LAYOUT of a sketch solve: where each point and each radius of a part stands among the unknowns,
 
 - `enum Place` - Where a point stands among the unknowns.
+- `pub(crate) struct ImageTie` - A copy a part may read through its source: the image row of a pattern that holds it.
+- `pub(crate) struct ReadThrough` - The columns of the source a copy read through it stands on, and how the copy moves with each.
+- `pub(crate) fn image_ties<'k>(constraints: impl IntoIterator<Item = &'k KeyedConstraint>, led: Option<PointKey>) -> Vec<ImageTie>` - THE IMAGE ROWS OF `constraints` A LAYOUT MAY READ THROUGH THEIR SOURCE: every holding image row but the one of the point the pointer leads (`led`), which a drag pulls by its own columns.
 - `pub(crate) struct Columns` - The two columns of a free point.
 - `pub(crate) struct Layout` - The unknowns of a part: the columns of its points and radii.
 - `pub(crate) struct LaidOut` - A layout and the unknowns where the part stands.
 - `impl Layout`
   - `pub(crate) fn of(points: &[PointVar], radii: &[RadiusVar]) -> LaidOut` - The layout of `points` and `radii`, both free of repeated keys, and the vector of unknowns where they stand.
+  - `pub(crate) fn condensed(points: &[PointVar], radii: &[RadiusVar], ties: &[ImageTie]) -> LaidOut` - THE LAYOUT WITH THE COPIES OF `ties` READ THROUGH THEIR SOURCE: a free copy whose source is free and read through nothing takes no columns and stands where its map takes the source; a free copy of a fixed source stands fixed where its map takes it; every other point is laid as [`Layout::of`] lays it, in its order.
   - `pub(crate) fn unknowns(&self) -> usize` - The number of unknowns.
   - `pub(crate) fn has(&self, key: PointKey) -> bool` - Whether the part has the point.
   - `pub(crate) fn has_radius(&self, centre: PointKey) -> bool` - Whether the part has a radius for the centre.
-  - `pub(crate) fn columns(&self, key: PointKey) -> Option<Columns>` - The columns of a free point; `None` for a fixed one or one the part does not have.
+  - `pub(crate) fn columns(&self, key: PointKey) -> Option<Columns>` - The columns of a free point; `None` for a fixed one, a copy read through its source, or one the part does not have.
+  - `pub(crate) fn read_through(&self, key: PointKey) -> Option<ReadThrough>` - The columns of the source of a copy read through it, and how the copy moves with them; `None` for any other.
+  - `pub(crate) fn reads(&self, constraint: &SolverConstraint) -> bool` - Whether `constraint` is an image row this layout reads its copy through: it holds by construction, and is no row of the solve or of the rank.
+  - `pub(crate) fn reads_none(&self) -> bool` - Whether the layout reads no copy through its source.
   - `pub(crate) fn fixed_squares(&self) -> f64` - The sum of the squares of the coordinates of the fixed points: what a fixed point adds to the length of the point a run stands at.
   - `pub(crate) fn radius_columns(&self) -> impl Iterator<Item = usize> + '_` - The columns of every radius of the part.
   - `pub(crate) fn radius_column(&self, centre: PointKey) -> Option<usize>` - The column of the radius of a centre.
-  - `pub(crate) fn column_list(&self, key: PointKey) -> Vec<usize>` - The column of each coordinate of the point as the unknowns list it, `x` first: what a point carries into the freedom of the points.
+  - `pub(crate) fn column_list(&self, key: PointKey) -> Vec<usize>` - The column of each coordinate of the point as the unknowns list it, `x` first: what a point carries into the freedom of the points; a copy read through its source carries the columns of its source.
 - `pub(crate) struct Now` - The points and radii of a part at a vector of unknowns.
 - `impl Now<'_>`
   - `pub(crate) fn point(&self, key: PointKey) -> Option<Point2>` - Where the point stands.
@@ -797,7 +805,7 @@ THE LEAST SQUARES OF ONE RUN over a part: the rows of its constraints, and the s
   - `fn residuals(&self, at: &[f64], out: &mut [f64])`
   - `fn jacobian(&self, at: &[f64], out: &mut SparseRows)`
   - `fn advance(&self, stride: Stride<'_>, out: &mut [f64])`
-- `pub(crate) fn place(row: usize, slopes: &[Slope], layout: &Layout, out: &mut SparseRows)` - The slopes of one row put into the columns of the layout; the slopes by a fixed point are dropped.
+- `pub(crate) fn place(row: usize, slopes: &[Slope], layout: &Layout, out: &mut SparseRows)` - The slopes of one row put into the columns of the layout; the slopes by a fixed point are dropped, the slope by a copy read through its source carried onto the columns of the source by the map of its instance.
 - `pub(crate) struct Reading` - Where [`constraint_values`] reads a part: the point `at`, the run having started at `start`.
 - `pub(crate) fn constraint_values(ctx: &PartCtx<'_>, reading: Reading<'_>) -> Vec<f64>` - The rows of the constraints of a part at `at`, the run having started at `start`.
 

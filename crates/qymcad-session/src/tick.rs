@@ -235,7 +235,9 @@ impl Session {
             // a count that ended on its own meanwhile has nothing to stop
             let _stopped = self.jobs.stop(stale);
         }
-        if !kinds.wants_any() {
+        // a count waits for the rebuild going: a job holding a permit beside it leaves the kernel's own pool off for
+        // every call of the rebuild (`ThreadBudget::whole_within`)
+        if !kinds.wants_any() || !self.host.jobs.rebuilds.is_empty() {
             return;
         }
         let kernel =
@@ -244,10 +246,11 @@ impl Session {
         kinds.start_wanted(&kernel, &mut |job| jobs.spawn(count_spec(), job));
     }
 
-    /// Writes the autosave when it is due and no save or autosave of the document runs.
+    /// Writes the autosave when it is due and no save, autosave or rebuild of the document runs: its job holds a permit,
+    /// which leaves the kernel's own pool off for the rebuild, and it waits on the kernel the rebuild holds.
     fn autosave_tick(&mut self, now: Instant) {
         let host = &mut self.host;
-        if !host.jobs.saves.is_empty() || !host.jobs.autosaves.is_empty() {
+        if !host.jobs.saves.is_empty() || !host.jobs.autosaves.is_empty() || !host.jobs.rebuilds.is_empty() {
             return;
         }
         let head = host.history.head().clone();

@@ -190,7 +190,7 @@ Doors:
 - `ThreadPool::start`, `ThreadPool::budget`, `ThreadPool::close` - the pool made once, its handle handed down, the end of the program closing it
 - `ThreadBudget::map` - THE scoped parallel map: `work(item)` for every item, the answers in the order of the items, an unwound item answering `ItemFailed::Panicked`
 - `ThreadBudget::map_lending` - the map of items that call the kernel: the permits its items leave free lent to the kernel's own pool while it runs
-- `ThreadBudget::occt_share`, `ThreadBudget::try_whole`, `Whole`, `WholeLease` - the size of the kernel's own pool and the lease of the whole budget its parallel algorithms run under
+- `ThreadBudget::occt_share`, `ThreadBudget::try_whole`, `ThreadBudget::whole_within`, `Whole`, `WholeLease` - the size of the kernel's own pool and the lease of the whole budget its parallel algorithms run under, taken now or waited for a while (a build waits a frame of the view for it)
 - `ThreadBudget::run` - one task on a worker of the pool, in the order tasks were started, answered by a `Ticket`
 - `ThreadBudget::threads`, `ThreadBudget::usage` - the budget and how much of it is held and queued now
 - `Ticket::try_take`, `Ticket::wait`, `Ticket::abandon`, `Ticket::is_late`, `Taken` - the asker's end of a call: polled without waiting, waited for with a bound, or dropped as stale
@@ -223,7 +223,7 @@ Must not:
 | `qymcad_threads::service` | THE door for a long-lived service thread: the resource watcher, the update check, the signal listener. The one job | `Paused`, `ServiceEnd`, `ServiceHandle`, `ServiceName`, `ServiceStop` | `asked`, `ended`, `get`, `name`, `new`, `pause`, `service`, `stop_and_join` |
 | `qymcad_threads::stack` | The stack every thread of the program gets. |  |  |
 | `qymcad_threads::ticket` | The answer of one call: written once by the thread that works it out, taken once by whoever asked. The one job | `Call`, `Delivered`, `IfLate`, `Reply`, `Taken`, `Ticket` | `abandon`, `abandoned`, `call`, `deliver`, `is_late`, `pending`, `try_take`, `wait`, `went_late` |
-| `qymcad_threads::whole` | The lease of the whole budget: what the kernel holds while its own pool computes. The one job owned here: let the | `Whole`, `WholeLease` | `try_whole` |
+| `qymcad_threads::whole` | The lease of the whole budget: what the kernel holds while its own pool computes. The one job owned here: let the | `Whole`, `WholeLease` | `try_whole`, `whole_within` |
 
 ## qymcad-curve2
 
@@ -344,7 +344,7 @@ Doors:
 - `Mesh::section`, `SectionCap`, `CapRegion` - the cap of a plane section from the mesh alone: outlines with their holes, and the triangles that fill them; a plane through a face with the body on both sides of it, which leaves the slice open, is taken a hair aside
 - `Mesh::simplified` - the mesh made lighter: corners welded, then sides collapsed while every corner stays within a deviation
 - `cylinders::analyse`, `cylinders::Around`, `cylinders::CylinderReading` - what a cylindrical face or a rim with nothing selected says: radius, roundness, hole or shaft, the way it runs and how far
-- `Built::new`, `Built::mesh`, `Built::faces`, `Built::edges`, `Built::into_parts`, `FaceTriangles`, `NamedFace` - a body's mesh with its named faces and edges
+- `Built::new`, `Built::mesh`, `Built::faces`, `Built::edges`, `Built::into_parts`, `Built::face_borders`, `BorderRun`, `FaceTriangles`, `NamedFace` - a body's mesh with its named faces and edges, and the borders of its faces chained into runs once (what a preview is outlined by)
 - `MeshEdge::axis`, `MeshEdge::is_circular`, `MeshEdge::is_straight`, `EdgeShape`, `EdgeCircle` - an edge of a body, a line, a circle or another curve, and the axis it gives a connector
 - `triangulate`, `Triangle2`, `Corner2`, `RingCorner`, `Ring` - the one triangulation of a polygon with holes, each corner traced back to its ring and place
 - `flatten` - a polygon in space laid onto its own plane (Newell's normal), before it is triangulated
@@ -362,6 +362,7 @@ Must not:
 
 | Module | Holds | Types | Functions |
 |---|---|---|---|
+| `qymcad_mesh::borders` | THE BORDERS OF THE FACES OF A BODY, chained once: what a preview is outlined by. The one job owned here: the sides | `BorderRun` | `face_borders` |
 | `qymcad_mesh::built` | What the kernel hands back for a body: its mesh, its faces as groups of triangles and its edges, each carrying a | `Built`, `BuiltParts`, `EdgeCircle`, `EdgeShape`, `FaceTriangles`, `MeshEdge`, `NamedFace` | `axis`, `edges`, `faces`, `into_parts`, `is_circular`, `is_straight`, `mesh`, `new`, `transformed` |
 | `qymcad_mesh::cylinders` | What a cylindrical face of a mesh, or a rim with nothing selected, says about the cylinder: its radius and how | `Around`, `CylinderReading`, `CylinderRefusal`, `CylinderSide` | `analyse` |
 | `qymcad_mesh::faces` | Faces of a mesh: groups of triangles with their area-weighted normal, centroid and area, found by angle or given | `MeshFace`, `Outline` | `area`, `centroid`, `face_of`, `face_outline`, `faces_by_angle`, `normal`, `triangles` |
@@ -1774,7 +1775,7 @@ Doors:
 - `Operation`, `Operation::refusal`, `Operation::apply`, `OpEffect`, `Cost`, `OpIntent` - the contract of a family of requests: may it run, its write (which asks the check first), its effect, cost and intent
 - `run`, `Applied`, `Applied::in_place`, `Applied::made`, `Applied::absorb` - the check and the write of a request inside an open edit, and the records it made and removed, a later step of the same apply added to them
 - `CheckCtx`, `CheckCtx::evaluation`, `CheckCtx::revision`, `ApplyCtx`, `ApplyCtx::check_on`, `ContextPath`, `ContextPath::to_component` - what a check and a write read besides the records: the context worked in (and the path that steps into a component anywhere), the facts, the trials
-- `OpDoor`, `OpDoor::check`, `OpDoor::preview`, `Preview`, `PreviewBody` (the trial's body, the faces the node adds, where the part it lands in stands, and the first legs of a chamfer), `RefusedPreview`, `RefusedPreview::of`, `Ghost`, `Ribbon`, `RibbonSection`, `LegArrows` (a refusal, the ghost of a rounding the kernel refused - the ribbon of its radius along each edge named - and the arrows of the first legs of a chamfer it refused, where the part stands), `ClipDoor`, `NothingHeld` - what a tool asks of the session without holding it: the check, the preview, the clipboard
+- `OpDoor`, `OpDoor::check`, `OpDoor::preview`, `Preview`, `PreviewBody` (the trial's body, the faces the node adds, where the part it lands in stands, the first legs of a chamfer, and the borders of its faces chained once; shared by the check and every frame), `RefusedPreview`, `RefusedPreview::of`, `Ghost`, `Ribbon`, `RibbonSection`, `LegArrows` (a refusal, the ghost of a rounding the kernel refused - the ribbon of its radius along each edge named - and the arrows of the first legs of a chamfer it refused, where the part stands), `ClipDoor`, `NothingHeld` - what a tool asks of the session without holding it: the check, the preview, the clipboard
 - `DerivedFacts`, `NothingDerived`, `BodyFacts`, `FaceFacts`, `EdgeFacts`, `FacePlace`, `EdgeAt` (a point of an edge at a share of its length, `DerivedFacts::edge_at`), `DerivedFacts::edge_out` (the way out of the corner of an edge's two faces at a share of it), `DerivedFacts::edge_vertices`, `EdgeVertices` (the vertices at the ends of an edge as its body walks it), `DerivedFacts::solved_world` (the world placement the last solve composed), `DatumAt`, `ProjectedEdge`, `ClashFacts`, `BlendChainAsk`, `ChainFacts`, `RuleState`, `PullAsk`, `PullFacts` - the facts of the derived geometry an operation or a tool reads (the edges a blend takes along its chain among them)
 - `TrialProbe`, `TrialAnswer`, `SolveAnswer`, `ReadAnswer` - the trials a check may ask: would a body operation or a node land, the solve and the reading of a sketch problem, the problem of a sketch (`TrialProbe::sketch_problem`)
 - `solve_sketch_on`, `drag_sketch_on`, `read_sketch_on`, `drag_request`, `SketchReadings`, `SketchReadings::read`, `SketchReadings::solve`, `SketchReadings::read_anew`, `SketchReadings::problem`, `SketchReading` - a sketch problem solved, dragged or read on the thread budget, readings remembered by problem and counted when read anew, the problem of a sketch patched from the one built last
@@ -4302,6 +4303,7 @@ Must not:
 | `qymcad::panels::font_window` | THE WINDOW OF THE FONTS of the machine, opened by the font button of the text tool, as the released program opened |  |  |
 | `qymcad::panels::help` | THE HELP WINDOW: the contents on the left with the search over them, the article on the right with the way back, |  |  |
 | `qymcad::panels::hotkeys` | THE PAGE OF THE KEYS in the settings ("Mouse and selection -> Keys"): every action the program answers, area by area, with its key as this system writes it |  |  |
+| `qymcad::panels::laid_sheet` | THE SHEET OF THE OPEN SKETCH LAID FOR ITS PICK in the flat view, kept from the frame that laid it while the scene, |  |  |
 | `qymcad::panels::landing` | THE UNITS AND THE SCALE OF A FILE BROUGHT IN, answered before it lands: a model whose file names no unit (STL, OBJ, |  |  |
 | `qymcad::panels::layout_diagram` | THE DIAGRAM OF THE WINDOW on the page of the panels: the menu band above, the view in the middle, and at each edge |  |  |
 | `qymcad::panels::library` | THE PARTS LIBRARY WINDOW: the categories of each tier on the left, the parts of the one picked or found on the |  |  |

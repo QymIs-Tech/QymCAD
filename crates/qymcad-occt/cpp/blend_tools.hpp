@@ -138,6 +138,15 @@ bool qym_strips_cross(const QymStrip& a, const QymStrip& b, double tol);
 bool qym_into_face(const TopoDS_Face& face, const gp_Vec& out, const gp_Dir& along, const gp_Pnt& at, double length,
                    gp_Vec& into);
 
+/// THE DIRECTION INTO A FACE ACROSS ITS EDGE BY THE WAY THE EDGE RUNS IN IT: the material of a face lies on the left of
+/// each of its edges, run as its wire runs them and looked at along the face's outward normal `out`, so the way into it
+/// is `out` across the edge run that way - exact, and with no probe classified against the face. `along` is the
+/// direction of the edge's own curve. None where the edge runs both ways in the face (a seam) or neither (an inner
+/// edge): the probe answers there. A probe classified walks every edge of the face twice over: on the cap of a plate
+/// of 400 holes, 1 604 edges asked twice for each of its 1 604 edges, half the time of its rebuild.
+std::optional<gp_Vec> qym_into_by_wire(const TopoDS_Face& face, const TopoDS_Edge& edge, const gp_Vec& out,
+                                       const gp_Dir& along);
+
 /// THE FACE THE FIRST LEG OF AN EDGE LIES ON, from `base` - the face the side asked names: the face in `reference`
 /// where it is one of the two faces of the edge, then the other of the two where `turn` turns it. The one choice of
 /// the chamfer, its exact limit, its mitre and the question of its legs.

@@ -214,7 +214,8 @@ impl Look<'_, '_> {
                 slot.offer(off, SketchHit::Point(point.id));
             }
         }
-        let mut places: Vec<Place> = self.scene.sketch.curves.iter().flat_map(|item| self.places_of(item)).collect();
+        let mut places: Vec<Place> =
+            self.scene.sketch.curves.iter().flat_map(|item| self.places_of(item, within)).collect();
         if self.wants.takes_sketch(SketchKind::Crossing) {
             places.extend(self.crossings(within));
         }
@@ -248,9 +249,11 @@ impl Look<'_, '_> {
         self.scene.sketch.points.iter().any(|p| p.at.distance(at) <= tol::SAME_POINT.mm)
     }
 
-    /// The middles and quadrants of a curve the tool takes; where a point of the sketch stands, the point is offered
-    /// instead to a tool that takes points.
-    fn places_of(&self, item: &SheetCurve) -> Vec<Place> {
+    /// The middles and quadrants of a curve the tool takes within `within` of the pointer; where a point of the sketch
+    /// stands, the point is offered instead to a tool that takes points. A place out of reach is dropped before the
+    /// points are walked for it: walked for the middle of every line of the sheet, a frame over a grid of 2 400 lines
+    /// measures five million distances.
+    fn places_of(&self, item: &SheetCurve, within: f64) -> Vec<Place> {
         let mut places = Vec::new();
         if self.wants.takes_sketch(SketchKind::Midpoint) && matches!(item.curve, Curve::Line(_)) {
             let at = item.curve.half_way().point;
@@ -264,6 +267,7 @@ impl Look<'_, '_> {
                 }
             }
         }
+        places.retain(|place| self.off(place.at) <= within);
         if self.wants.takes_sketch(SketchKind::Point) {
             places.retain(|place| !self.stands(place.at));
         }

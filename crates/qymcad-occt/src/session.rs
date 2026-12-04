@@ -11,6 +11,7 @@ mod parcels;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use qymcad_kernel_port::{
     Answer, BodyBlob, BodyBlobs, BodyKey, BodyOperation, DiagnosticSink, ExactFormat, ExactTree, ExchangeError,
@@ -26,11 +27,40 @@ use crate::door::{self, Bodies, Run, land};
 use crate::exchange;
 use crate::memo::SharedMemo;
 
-/// What a session holds behind its lock: the shapes.
+/// What a session holds behind its lock: the shapes, how many times they changed, and the last trial's result.
 #[derive(Default)]
 pub(crate) struct Held {
     /// The shapes, by body.
     pub(crate) shapes: HashMap<BodyKey, Shape>,
+    /// How many times a shape was put, taken or dropped: a trial kept stands only while this does.
+    changes: u64,
+    /// THE LAST TRIAL'S RESULT, WHOLE: Enter on a preview lands the body the preview built, not a second build of it -
+    /// on a plate of 400 holes rounded on its top, 0.08 s against 12.4 s built again.
+    tried: Option<KeptTrial>,
+}
+
+/// A trial's result kept for the apply of the same operation on the same held shapes.
+struct KeptTrial {
+    /// The operation tried.
+    op: BodyOperation,
+    /// [`Held::changes`] when it was tried.
+    changes: u64,
+    /// What the door gave.
+    finished: door::Finished,
+}
+
+impl Held {
+    /// One change of the held shapes: a kept trial no longer stands.
+    fn changed(&mut self) {
+        self.changes = self.changes.wrapping_add(1);
+        self.tried = None;
+    }
+
+    /// The kept trial of `op`, taken, if nothing held changed since it was tried.
+    fn take_tried(&mut self, op: &BodyOperation) -> Option<door::Finished> {
+        let kept = self.tried.take()?;
+        (kept.changes == self.changes && kept.op == *op).then_some(kept.finished)
+    }
 }
 
 /// What a session is opened with: the settings it works by, the shapes it holds, the factory's memory of blends.
@@ -38,6 +68,8 @@ struct Holding {
     settings: KernelSettings,
     held: Held,
     memo: SharedMemo,
+    /// How long a build waits for the whole budget.
+    patience: Duration,
 }
 
 /// The context of one call and the lease that lets OCCT's pool run for it.
@@ -64,7 +96,14 @@ pub(crate) struct OcctSession {
     memo: SharedMemo,
     /// The holdings of the parcels out on a wave, taken back by [`KernelSession::join`].
     out: Vec<Arc<Mutex<Held>>>,
+    /// How long a build waits for the whole budget: a frame for the document's own session, nothing for a parcel of a
+    /// wave, whose siblings hold permits for as long as the wave runs.
+    patience: Duration,
 }
+
+/// How long a build waits for the program's permits before it runs on its own thread: one frame of the view at 60 Hz,
+/// the time the raster holds them for.
+const BUILD_PATIENCE: Duration = Duration::from_millis(17);
 
 /// The holding behind `held`, whatever an earlier call that unwound left in it: the shapes themselves are whole.
 fn lock(held: &Mutex<Held>) -> MutexGuard<'_, Held> {
@@ -74,12 +113,12 @@ fn lock(held: &Mutex<Held>) -> MutexGuard<'_, Held> {
 impl OcctSession {
     /// A session holding nothing, working by `settings`, keeping its blends in `memo`.
     pub(crate) fn new(settings: KernelSettings, memo: SharedMemo) -> OcctSession {
-        OcctSession::holding(Holding { settings, held: Held::default(), memo })
+        OcctSession::holding(Holding { settings, held: Held::default(), memo, patience: BUILD_PATIENCE })
     }
 
     /// A session of `holding`: what it works by, what it holds, where it keeps its blends.
     fn holding(holding: Holding) -> OcctSession {
-        let Holding { settings, held, memo } = holding;
+        let Holding { settings, held, memo, patience } = holding;
         OcctSession {
             quality: settings.quality,
             budget: settings.threads.clone(),
@@ -88,17 +127,23 @@ impl OcctSession {
             held: Arc::new(Mutex::new(held)),
             memo,
             out: Vec::new(),
+            patience,
         }
     }
 
     /// The context of one call: OCCT's pool on only when the budget is more than one thread and the whole of it is
     /// free or lent to the parcels of a wave (`ThreadBudget::map_lending`), the pool sized to that budget; held for the
-    /// call.
+    /// call. A question never waits for the budget: it may be asked on the window's thread.
     fn call(&self) -> Call {
+        self.call_within(Duration::ZERO)
+    }
+
+    /// The context of one call as [`OcctSession::call`] gives it, waiting at most `patience` for the whole budget.
+    fn call_within(&self, patience: Duration) -> Call {
         if self.budget.occt_share() == ThreadCount::ONE {
             return Call { cx: Context::new(Lanes::OneThread), _lease: Whole::Busy };
         }
-        match self.budget.try_whole() {
+        match self.budget.whole_within(patience) {
             Whole::Granted(lease) => {
                 // a pool that cannot be sized now computes at the size it has: the call is the same on any number
                 let _sized = bridge::fit_pool(qymcad_value::count32(self.budget.occt_share().get()));
@@ -127,11 +172,11 @@ impl OcctSession {
     /// whether it landed or was refused.
     fn built_heard(
         &self,
+        call: &Call,
         shapes: &mut HashMap<BodyKey, Shape>,
         op: &BodyOperation,
         stop: &dyn Stop,
     ) -> Result<door::Finished, KernelRefusal> {
-        let call = self.call();
         let hearing = bridge::Hearing { stop, tally: crate::ffi::QymWorkTally::default() };
         let heard = call.cx.hearing(&hearing);
         let built = door::build(self.run(heard.cx(), stop), Bodies { shapes, memo: &self.memo }, op);
@@ -152,10 +197,19 @@ impl KernelSession for OcctSession {
     }
 
     fn apply(&mut self, op: &BodyOperation, stop: &dyn Stop) -> Result<Landed, KernelRefusal> {
+        let kept = lock(&self.held).take_tried(op);
+        let finished = if let Some(finished) = kept {
+            finished
+        } else {
+            // a build waits for the permits a frame of the view holds before it takes the shapes, so no question of
+            // the window waits on the shapes meanwhile
+            let call = self.call_within(self.patience);
+            let mut held = lock(&self.held);
+            self.built_heard(&call, &mut held.shapes, op, stop)?
+        };
         let mut held = lock(&self.held);
-        let Held { shapes } = &mut *held;
-        let finished = self.built_heard(shapes, op, stop)?;
-        shapes.insert(op.body, finished.shape);
+        held.shapes.insert(op.body, finished.shape);
+        held.changed();
         Ok(Landed {
             body: op.body,
             built: finished.built,
@@ -168,10 +222,13 @@ impl KernelSession for OcctSession {
     }
 
     fn trial(&self, op: &BodyOperation, stop: &dyn Stop) -> Result<TrialOutcome, KernelRefusal> {
+        let call = self.call_within(self.patience);
         let mut held = lock(&self.held);
-        let Held { shapes } = &mut *held;
-        let finished = self.built_heard(shapes, op, stop)?;
-        Ok(TrialOutcome { built: finished.built, notes: finished.notes })
+        let finished = self.built_heard(&call, &mut held.shapes, op, stop)?;
+        let outcome = TrialOutcome { built: finished.built.clone(), notes: finished.notes.clone() };
+        let changes = held.changes;
+        held.tried = Some(KeptTrial { op: op.clone(), changes, finished });
+        Ok(outcome)
     }
 
     fn ask(&self, question: &Question) -> Result<Answer, KernelRefusal> {
@@ -198,7 +255,9 @@ impl KernelSession for OcctSession {
     }
 
     fn drop_body(&mut self, body: BodyKey) {
-        lock(&self.held).shapes.remove(&body);
+        let mut held = lock(&self.held);
+        held.shapes.remove(&body);
+        held.changed();
     }
 
     fn split(&mut self, plan: &ParcelPlan) -> Vec<Parcel> {
@@ -214,9 +273,14 @@ impl KernelSession for OcctSession {
                         taken.shapes.insert(*body, shape);
                     }
                 }
+                held.changed();
             }
-            let session =
-                OcctSession::holding(Holding { settings: self.settings.clone(), held: taken, memo: self.memo.clone() });
+            let session = OcctSession::holding(Holding {
+                settings: self.settings.clone(),
+                held: taken,
+                memo: self.memo.clone(),
+                patience: Duration::ZERO,
+            });
             self.out.push(Arc::clone(&session.held));
             out.push(Parcel::new(Box::new(session), group));
         }
@@ -232,7 +296,9 @@ impl KernelSession for OcctSession {
             match Arc::try_unwrap(holding) {
                 Ok(back) => {
                     let back = back.into_inner().unwrap_or_else(PoisonError::into_inner);
-                    lock(&self.held).shapes.extend(back.shapes);
+                    let mut held = lock(&self.held);
+                    held.shapes.extend(back.shapes);
+                    held.changed();
                 }
                 Err(shared) => still_out.push(shared),
             }
@@ -270,6 +336,7 @@ impl KernelSession for OcctSession {
         for (blob, shape) in blobs.blobs.iter().zip(read) {
             held.shapes.insert(blob.body, shape);
         }
+        held.changed();
         Ok(())
     }
 

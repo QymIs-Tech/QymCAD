@@ -8,6 +8,7 @@
 // face while its triangles are written.
 
 #include "common.hpp"
+
 #include "blend_tools.hpp"
 
 #include <BRepAdaptor_Curve.hxx>
@@ -364,9 +365,14 @@ QymStatus qym_mesh_tessellate(const QymContext* cx, const QymTessellateAsk* ask,
         // THE TRIANGLES BEFORE ARE DROPPED: the mesher does not coarsen a mesh that is already finer, and an export may
         // tessellate the same body more coarsely than it is drawn - except a flat face bounded by straight edges, whose
         // triangles are the same at any deflection: a body made of a mesh comes with its own, and a face an operation
-        // did not touch keeps them after it
-        for (int i = 1; i <= faces.Extent(); ++i)
-            if (!qym_keeps_its_triangles(TopoDS::Face(faces(i)))) BRepTools::Clean(faces(i));
+        // did not touch keeps them after it. The faces laid anew are counted.
+        std::size_t laid = 0;
+        for (int i = 1; i <= faces.Extent(); ++i) {
+            const TopoDS_Face& face = TopoDS::Face(faces(i));
+            if (!qym_keeps_its_triangles(face)) BRepTools::Clean(face);
+            if (!qym_has_triangles(face)) ++laid;
+        }
+        if (cx->tally != nullptr) cx->tally->faces_meshed.fetch_add(laid, std::memory_order_relaxed);
         BRepMesh_IncrementalMesh mesher(s.shape, ask->deflection, false, ask->angle, true);
         mesher.Perform();
         for (int i = 1; i <= faces.Extent(); ++i)

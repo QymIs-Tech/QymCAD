@@ -1019,7 +1019,7 @@ THE NAMING ENGINE: every face and edge of a result named, by one rule for every 
 - `impl FaceNames`
   - `pub(crate) fn name(&self, face: Label) -> Option<NameId>` - The name `face` holds now: its own when it is Named, the one a rule gave it otherwise.
   - `pub(crate) fn orphans(&self) -> Vec<Label>` - The live faces holding no name yet.
-  - `pub(crate) fn worn(&self, name: NameId) -> bool` - Whether a live face holds `name`.
+  - `pub(crate) fn worn_names(&self) -> HashSet<NameId>` - The names the live faces hold now, each once: what a rule giving names face by face asks whether a name is taken in, keeping it up to date as it gives them.
   - `pub(crate) fn give(&mut self, face: Label, name: NameId)` - `face` given `name`.
 - `pub(crate) struct Naming` - What a naming gives back: the naming facts the document interns, and the name every Positional face landed as.
 - `fn positional(told: &NamingFacts, faces: &FaceNames) -> Vec<ReadFaceName>` - The name every face labelled Positional before the naming took, by its place.
@@ -1285,19 +1285,25 @@ The division of the held bodies into parcels for a parallel wave: the groups the
 
 The session of one document: the shapes it holds by [`BodyKey`] behind its one lock, the memory of its blends, and
 
-- `pub(crate) struct Held` - What a session holds behind its lock: the shapes.
+- `pub(crate) struct Held` - What a session holds behind its lock: the shapes, how many times they changed, and the last trial's result.
+- `struct KeptTrial` - A trial's result kept for the apply of the same operation on the same held shapes.
+- `impl Held`
+  - `fn changed(&mut self)` - One change of the held shapes: a kept trial no longer stands.
+  - `fn take_tried(&mut self, op: &BodyOperation) -> Option<door::Finished>` - The kept trial of `op`, taken, if nothing held changed since it was tried.
 - `struct Holding` - What a session is opened with: the settings it works by, the shapes it holds, the factory's memory of blends.
 - `struct Call` - The context of one call and the lease that lets OCCT's pool run for it.
 - `pub(crate) struct OcctSession` - The one implementation of [`KernelSession`].
+- `const BUILD_PATIENCE: Duration` - How long a build waits for the program's permits before it runs on its own thread: one frame of the view at 60 Hz, the time the raster holds them for.
 - `fn lock(held: &Mutex<Held>) -> MutexGuard<'_, Held>` - The holding behind `held`, whatever an earlier call that unwound left in it: the shapes themselves are whole.
 - `impl OcctSession`
   - `pub(crate) fn new(settings: KernelSettings, memo: SharedMemo) -> OcctSession` - A session holding nothing, working by `settings`, keeping its blends in `memo`.
   - `fn holding(holding: Holding) -> OcctSession` - A session of `holding`: what it works by, what it holds, where it keeps its blends.
   - `fn call(&self) -> Call` - The context of one call: OCCT's pool on only when the budget is more than one thread and the whole of it is free or lent to the parcels of a wave (`ThreadBudget::map_lending`), the pool sized to that budget; held for the call.
+  - `fn call_within(&self, patience: Duration) -> Call` - The context of one call as [`OcctSession::call`] gives it, waiting at most `patience` for the whole budget.
   - `fn run<'a>(&'a self, cx: &'a Context, stop: &'a dyn Stop) -> Run<'a>` - The door's run for one call, on `cx` - the context of the call hearing its stop.
   - `fn exchanging<'a>(&'a self, call: &'a Call) -> exchange::Exchanging<'a>` - What an exchange of one call works with.
   - `fn refusal(&self, op: OpKind, refused: &Refused) -> KernelRefusal` - The refusal of `op`, its detail noted.
-  - `fn built_heard(&self, shapes: &mut HashMap<BodyKey, Shape>, op: &BodyOperation, stop: &dyn Stop) -> Result<door::Finished, KernelRefusal>` - `op` built through the door on a context of its own call hearing `stop`, the copies of bodies it made counted whether it landed or was refused.
+  - `fn built_heard(&self, call: &Call, shapes: &mut HashMap<BodyKey, Shape>, op: &BodyOperation, stop: &dyn Stop) -> Result<door::Finished, KernelRefusal>` - `op` built through the door on a context of its own call hearing `stop`, the copies of bodies it made counted whether it landed or was refused.
   - `fn display(&self, cx: &Context, shape: &Shape) -> Result<Built<NameId>, Refused>` - The display mesh of `shape` at the session's quality.
 - `impl KernelSession for OcctSession`
   - `fn quality(&self) -> GeomQuality`

@@ -619,6 +619,15 @@ THE PAGE OF THE KEYS in the settings ("Mouse and selection -> Keys"): every acti
 - `fn columns(ui: &egui::Ui, shown: &Shown<'_>) -> Columns` - THE WIDTHS OF THE COLUMNS, measured as the released window measured them (`columns`): the key column as wide as its widest words (a chord, "press a key", "no key") on a button, the tools as two small buttons, the words of what a row does the rest, the gaps of the grid counted.
 - `fn row_tools(ui: &mut egui::Ui, shown: &Shown<'_>, row: &HotkeyRow, changed: &[ActionId], wide: f32) -> Vec<Ask>` - The tools of a row: back to the factory key once changed, and without a key once bound.
 
+## `qymcad::panels::laid_sheet`
+
+THE SHEET OF THE OPEN SKETCH LAID FOR ITS PICK in the flat view, kept from the frame that laid it while the scene,
+
+- `pub(super) struct KeptSheet` - THE SHEET OF THE OPEN SKETCH KEPT FOR ITS PICK from the frame that laid it: laid again only for another scene (one is made for every revision of the document and of the view), another sketch, or another offer of the edges of the bodies.
+- `struct SheetKept` - One sheet laid and what it was laid from.
+- `pub(super) struct LaidSheet` - The sheet of the open sketch laid for its pick in one frame: what it shows and how it is laid on the screen.
+- `pub(super) fn laid_sheet(world: &crate::program::World, shown: &View, scene: &Arc<Scene>, edges: qymcad_viewport::BodyEdges, kept: &mut KeptSheet) -> Option<LaidSheet>` - THE SHEET OF THE OPEN SKETCH laid for its pick in the flat view: picked and snapped by its own picker, as the released sheet was; taken from `kept` while the scene, the sketch and the edges offered stand.
+
 ## `qymcad::panels::landing`
 
 THE UNITS AND THE SCALE OF A FILE BROUGHT IN, answered before it lands: a model whose file names no unit (STL, OBJ,
@@ -1277,9 +1286,7 @@ THE 3D VIEW: the scene of the frame drawn by the renderer of the run through the
 - `pub(crate) fn faces_seen(program: &Program, ctx: &egui::Context) -> qymcad_pick::space::FacesSeen` - HOW A FACE IS TAKEN in this frame: through the near faces while a tool waits for a face and the workbench's setting asks it (the key of seeing through held, where the setting waits for it), else the nearest face seen.
 - `fn rest_wants(program: &Program) -> Wants` - What a click takes with nothing in hand: the plane of a drawing waiting for one, the face of a work plane waiting for one, else the arrow's things.
 - `fn arrow(open: Option<Id<SketchRec>>) -> Wants` - What a nothing-in-hand click takes: anything the person can see and pick - the things of a sketch only while a sketch is open.
-- `struct LaidSheet` - The sheet of the open sketch laid for its pick in one frame: what it shows and how it is laid on the screen.
 - `fn body_edges(program: &Program, wants: &Wants) -> qymcad_viewport::BodyEdges` - WHETHER THE EDGES OF THE BODIES STAND ON THE SHEET: only for a tool in hand that takes an edge (the projection, a dimension to an edge); with nothing in hand, or a drawing tool, they are neither picked nor snapped to until the person projects them.
-- `fn laid_sheet(world: &crate::program::World, shown: &View, scene: &Scene, edges: qymcad_viewport::BodyEdges) -> Option<LaidSheet>` - THE SHEET OF THE OPEN SKETCH laid for its pick in the flat view: picked and snapped by its own picker, as the released sheet was.
 - `struct Reading` - What the routing of an event of the area reads.
 - `impl Reading<'_>`
   - `fn stands(&self, hit: &Hit) -> qymcad_scene::Standing` - Where the thing a press landed on stands in the scene: a neighbour drawn as a ghost around the context, or of the context itself (what is no item of the scene - a place, a handle - stands in it).

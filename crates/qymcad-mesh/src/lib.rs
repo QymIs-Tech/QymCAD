@@ -17,6 +17,7 @@
 //! - [`Weld`], [`weld_distance`]: the one weld of points in space within a distance.
 //! - [`subdiv`]: the subdivision cage and its Bezier patches, which the kernel builds smooth shells from.
 
+mod borders;
 mod built;
 mod faces;
 mod mesh;
@@ -32,6 +33,7 @@ mod weld;
 pub mod cylinders;
 pub mod subdiv;
 
+pub use borders::BorderRun;
 pub use built::{Built, BuiltParts, EdgeCircle, EdgeShape, FaceTriangles, MeshEdge, NamedFace};
 pub use faces::{MeshFace, Outline};
 pub use mesh::{Facet, Mesh, MeshRefusal, Triangle, Triangle3, TriangleIndex, VertexIndex};

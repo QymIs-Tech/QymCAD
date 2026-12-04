@@ -5,7 +5,7 @@
 //!
 //! Every name is checked once, when the workbench is made, so the trait's methods answer without a fault to report.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use qymcad_doc::{AnyId, ItemRef, SketchRec};
 use qymcad_help::{SectionId, WorkbenchHelp};
@@ -63,6 +63,54 @@ pub struct SketchBench {
     reading: SketchMemory<Reading>,
     /// The last lines of what the node of a sketch is built on and what is built on it.
     lineage: SketchMemory<Vec<qymcad_tool::UiRow>>,
+    /// The layouts over the sheet of the last frame, kept while nothing they are laid from changes.
+    laid: Mutex<Option<KeptLayouts>>,
+}
+
+/// WHAT THE LAYOUTS OVER THE SHEET OF THE OPEN SKETCH ARE LAID FROM: everything [`SketchBench::layouts`] reads. Two
+/// frames that read the same lay the same, so the second takes the layouts of the first: a grid of 400 squares holds
+/// 2 800 badges and 800 dimensions to measure, word and spread.
+#[derive(Clone, Debug, PartialEq)]
+struct LaidFrom {
+    /// The document as read: the values, the names and the standings follow it.
+    key: qymcad_doc::DocKey,
+    /// The head of the history: a draft is read by the reading of the head while that one is kept, by its own after.
+    head: qymcad_doc::DocKey,
+    /// The sketch open.
+    sketch: qymcad_doc::Id<SketchRec>,
+    /// Whether the reading of the sketch was found: a frame before its first solve lays every badge holding.
+    judged: Judged,
+    /// The sheet as it stands on the screen.
+    sheet: qymcad_view::Sheet,
+    /// What the pointer is over.
+    hover: qymcad_pick::Hover,
+    /// The row of the list the pointer is over.
+    listed: Option<AnyId>,
+    /// The request the tool in hand drafts.
+    drafted: Option<qymcad_ops::OpRequest>,
+    /// What is selected.
+    picked: Vec<qymcad_select::Picked>,
+    /// The switches of the view.
+    switches: qymcad_tool::PathSwitches,
+    /// How numbers are written.
+    numbers: qymcad_value::NumberStyle,
+    /// The settings of the sketch.
+    prefs: SketchPrefs,
+}
+
+/// Whether the reading of a sketch was found for the layouts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Judged {
+    /// Found.
+    Read,
+    /// Not found yet.
+    Unread,
+}
+
+/// The layouts of the last frame and what they were laid from.
+struct KeptLayouts {
+    from: LaidFrom,
+    laid: Vec<Arc<dyn ViewLayout>>,
 }
 
 impl SketchBench {
@@ -110,6 +158,7 @@ impl SketchBench {
             menu,
             settings,
             reading: SketchMemory::default(),
+            laid: Mutex::new(None),
             lineage: SketchMemory::default(),
         })
     }
@@ -396,6 +445,25 @@ impl Workbench for SketchBench {
         // the standings and the rows of the badges as the one reading of the sketch keeps them, not copied each frame
         let reading = self.read(view, sketch);
         let prefs = SketchPrefs::of(view.settings, &self.id);
+        let from = LaidFrom {
+            key: view.key,
+            head: view.head,
+            sketch: sketch.id,
+            judged: if reading.is_some() { Judged::Read } else { Judged::Unread },
+            sheet: *sheet,
+            hover: *over.hover,
+            listed: over.listed,
+            drafted: over.drafted.cloned(),
+            picked: view.selection.items().to_vec(),
+            switches: view.switches.clone(),
+            numbers: view.numbers,
+            prefs,
+        };
+        let kept = self.laid.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(kept) = kept.as_ref().filter(|kept| kept.from == from) {
+            return kept.laid.clone();
+        }
+        drop(kept);
         let unread = Standings::default();
         let standings = reading.as_deref().map_or(&unread, |r| &r.standings);
         let rows = reading.as_deref().map_or(&[][..], |r| r.badges.as_slice());
@@ -429,6 +497,7 @@ impl Workbench for SketchBench {
         if prefs.point_numbers == Switched::On {
             laid.push(Arc::new(SketchPointNumbers::lay(sketch, sheet)));
         }
+        *self.laid.lock().unwrap_or_else(PoisonError::into_inner) = Some(KeptLayouts { from, laid: laid.clone() });
         laid
     }
 }

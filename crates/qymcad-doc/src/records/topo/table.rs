@@ -11,7 +11,7 @@
 
 use super::{EdgeName, NameId, TopoName, TopoRole, VertexName};
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -281,7 +281,8 @@ impl NameTable {
         for new in &named.new_names {
             self.intern(new)?;
         }
-        self.forget_absorbed(live);
+        let live: BTreeSet<NameId> = live.iter().copied().collect();
+        self.forget_absorbed(&live);
         for merge in &named.absorbed {
             self.absorb(*merge);
         }
@@ -308,8 +309,9 @@ impl NameTable {
         }
     }
 
-    /// Drops the absorptions whose name is alive again.
-    fn forget_absorbed(&mut self, live: &[NameId]) {
+    /// Drops the absorptions whose name is alive again. `live` is a set: a slice walked for every record costs the records
+    /// times the faces and edges of the body landed.
+    fn forget_absorbed(&mut self, live: &BTreeSet<NameId>) {
         self.absorbed.retain(|loser, _| !live.contains(loser));
     }
 

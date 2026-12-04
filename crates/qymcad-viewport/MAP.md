@@ -403,10 +403,7 @@ The overlays of the tool in hand. The one job owned here: what the tool's own st
 - `fn held_lit(view: &ToolView<'_>, refused: &RefusedEdges, others: &[qymcad_select::Picked]) -> Vec<qymcad_select::Picked>` - The picks the tool holds lit as held: neither refused nor in another set of a slot.
 - `pub fn items_of(values: &[qymcad_tool::SlotValue]) -> Vec<qymcad_select::Picked>` - The things of the model among the values of a slot: a thing picked, and the thing a place in space was taken on (a corner a measure stands on); a plane, an axis, a free place in space or a place on the sheet is no pick the selection lights.
 - `fn fresh_fill(fresh: &Arc<[Triangle3]>, space: Space) -> Option<Overlay>` - The fill of the faces a node adds ([`qymcad_ops::PreviewBody::fresh`]): their triangles in the green of what is added, 110 of 255, over everything, as the released preview filled a command's new faces with no test of depth - the faces a fillet, a shell or a hole adds lie inside the body they change, where the model would hide them; nothing when it adds none.
-- `struct Side` - One side of a triangle, by its two corners in order of their places.
-- `impl Side`
-  - `fn of_triangle(triangle: &Triangle) -> [Side; 3]` - The three sides of `triangle`.
-- `fn outline<T>(built: &Built<T>, space: Space) -> Vec<Overlay>` - The outline of every face of `built`: each side of a face's triangles that the face's other triangles do not share.
+- `fn outline(runs: &[qymcad_mesh::BorderRun], space: Space) -> impl Iterator<Item = Overlay> + '_` - The outline of every face of a previewed body, from the borders its trial chained once ([`qymcad_ops::PreviewBody::outline`]): one line a run of a border.
 
 ## `qymcad_viewport::under`
 

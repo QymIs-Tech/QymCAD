@@ -3,12 +3,12 @@
 //! rows at the solution, by the rule the check of a new constraint judges by ([`super::solve::standing_of`]), so a
 //! badge stands red or yellow exactly where a new constraint of that kind would be refused.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use qymcad_doc::{ConstraintKind, ConstraintRec, Evaluation, Id, SketchPointRec, SketchRec};
 use qymcad_solver::sketch::{ConstraintKey, freedom_taken};
 
-use super::solve::{Independence, Judging, Pin, pin_holding, standing_of};
+use super::solve::{Independence, Judged, Judging, Pin, pin_holding, standing_of};
 use super::translate::{pk, sketch_problem};
 use crate::TrialProbe;
 
@@ -80,12 +80,11 @@ pub fn sketch_standings(sketch: &SketchRec, evaluation: &Evaluation, probe: &dyn
             None => return SketchStandings::Unjudged,
         }
     };
-    let judging = reading.as_ref().map(|read| Judging {
-        problem: &problem,
-        solution: &read.solution,
-        diagnosis: &read.diagnosis,
-    });
-    let rowed: Vec<ConstraintKey> = problem.constraints.iter().map(|row| row.key).collect();
+    // what the solve says of every row worked out once, not once a constraint
+    let judged = reading
+        .as_ref()
+        .map(|read| Judged::of(&Judging { problem: &problem, solution: &read.solution, diagnosis: &read.diagnosis }));
+    let rowed: BTreeSet<ConstraintKey> = problem.constraints.iter().map(|row| row.key).collect();
     let by_constraint = sketch
         .constraints
         .iter()
@@ -94,7 +93,7 @@ pub fn sketch_standings(sketch: &SketchRec, evaluation: &Evaluation, probe: &dyn
             let judged = if let ConstraintKind::Fixed { point } = constraint.kind {
                 pin_holding(sketch, point, Pin::Laid(constraint.id))
             } else {
-                judging.as_ref().filter(|_| rowed.contains(&key)).map(|judging| standing_of(judging, key))?
+                judged.as_ref().filter(|_| rowed.contains(&key)).map(|judged| standing_of(judged, key))?
             };
             Some((constraint.id, standing(judged)))
         })
@@ -123,7 +122,7 @@ pub struct SketchFreedom {
     /// The sets of constraints that cannot hold together, and each constraint the solve refused to take.
     pub conflicts: u32,
     /// The points some motion the constraints allow still moves.
-    pub free_points: std::collections::BTreeSet<Id<SketchPointRec>>,
+    pub free_points: BTreeSet<Id<SketchPointRec>>,
     /// The parts of the sketch (sets of points no constraint ties to another set) the solve left unsolved: their
     /// constraints do not all hold, or they have no answer.
     pub unsolved: u32,

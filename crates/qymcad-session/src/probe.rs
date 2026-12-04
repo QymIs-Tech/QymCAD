@@ -160,7 +160,7 @@ pub(crate) struct TrialDone {
     /// Whether it lands.
     pub(crate) answer: TrialAnswer,
     /// What it would land, when it builds a body.
-    pub(crate) outcome: Option<PreviewBody>,
+    pub(crate) outcome: Option<Arc<PreviewBody>>,
     /// The ghost of a rounding the kernel refused.
     pub(crate) ghost: Option<Ghost>,
     /// The arrows of the first legs of a chamfer the kernel refused.
@@ -204,6 +204,9 @@ struct Desk {
     running: Vec<Running>,
     /// The asks looked at last, oldest first, at most [`ASKS`]: a trial running for one of them is still wanted.
     current: VecDeque<Looked>,
+    /// The ask of the request the edit door applied last: its trial running is let finish when the tool is put down,
+    /// and the rebuild of that request lands the body it built ([`TrialDesk::let_go`]).
+    applied: Option<TrialAsk>,
 }
 
 /// An ask looked at, and for which revisions.
@@ -321,13 +324,20 @@ impl TrialDesk {
         self.desk().running.retain(|r| r.id != id);
     }
 
-    /// Every ask waiting and current let go; the trials running, to be stopped. The answers kept stay: a tool taken
-    /// again on the same request reads them at once.
+    /// Every ask waiting and current let go; the trials running, to be stopped - but the trial of the request just
+    /// applied, which the rebuild of that request takes its body from (stopped, the rebuild built the whole body again
+    /// from nothing). The answers kept stay: a tool taken again on the same request reads them at once.
     pub(crate) fn let_go(&self) -> Vec<JobId> {
         let mut desk = self.desk();
         desk.waiting.clear();
         desk.current.clear();
-        desk.running.iter().map(|r| r.id).collect()
+        let applied = desk.applied.take();
+        desk.running.iter().filter(|running| applied.as_ref() != Some(&running.ask)).map(|running| running.id).collect()
+    }
+
+    /// The request applied, asked as its preview asked it: a trial of it running is not stopped by the put down.
+    pub(crate) fn applying(&self, ask: TrialAsk) {
+        self.desk().applied = Some(ask);
     }
 }
 
@@ -513,7 +523,7 @@ pub(crate) fn trial_job(work: TrialWork) -> Box<dyn Job<JobOut>> {
 /// What a trial found.
 struct Found {
     answer: TrialAnswer,
-    outcome: Option<PreviewBody>,
+    outcome: Option<Arc<PreviewBody>>,
     ghost: Option<Ghost>,
     legs: Option<LegArrows>,
 }
@@ -535,7 +545,8 @@ fn kernel_trial(work: &TrialWork, op: &BodyOperation, watch: &JobWatch<'_>) -> F
             let fresh = fresh_faces(&work.derived, op, &trial);
             let world = part_world(work);
             let legs = first_legs(work, op);
-            let outcome = Some(PreviewBody { trial, fresh, world, legs });
+            let outline: Arc<[qymcad_mesh::BorderRun]> = trial.built.face_borders().into();
+            let outcome = Some(Arc::new(PreviewBody { trial, fresh, world, legs, outline }));
             Found { answer: TrialAnswer::Fits, outcome, ghost: None, legs: None }
         }
         TrialTry::Tried(Err(kernel)) => {

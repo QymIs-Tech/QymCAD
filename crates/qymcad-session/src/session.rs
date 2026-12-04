@@ -416,11 +416,14 @@ impl Session {
         let probe = Probe { desk: &host.trials, at, now: self.clock, asking: Asking::Only, threads: &self.threads };
         let ctx = ApplyCtx { context: &host.context, facts: &facts, probe: &probe };
         let settle = self.settle.reading(&facts);
+        // the request asked as its preview asked it, before the history moves: its trial running is let finish
+        let applied = crate::probe::TrialAsk::of_request(host.history.head().view(), request);
         let ran = host.history.run(name, &settle, &mut |edit| run(request, edit, &ctx));
         host.gesture = None;
         match ran {
             Ok(done) => match done.committed {
                 Committed::Step { name, state: _ } => {
+                    self.host.trials.applying(applied);
                     self.changed(request.effect());
                     self.board.say(done_notice(&name), Source::Document);
                     OpOutcome::Done { name, made: done.applied.made }

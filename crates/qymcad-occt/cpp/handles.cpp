@@ -29,6 +29,7 @@ void qym_carry_to_copy(const TopoDS_Shape& s, TopAbs_ShapeEnum type, BRepBuilder
     }
 }
 
+
 }  // namespace
 
 // A body of the cache shares its edges and vertices with the bodies before it and beside it, and an algorithm of OCCT
@@ -50,6 +51,8 @@ QymShape qym_own_copy(const QymContext& cx, const QymShape& s) {
     qym_carry_to_copy(s.shape, TopAbs_EDGE, copier, s.beside, out.beside);
     return out;
 }
+
+
 
 extern "C" {
 

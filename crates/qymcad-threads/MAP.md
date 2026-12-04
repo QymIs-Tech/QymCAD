@@ -203,4 +203,5 @@ The lease of the whole budget: what the kernel holds while its own pool computes
 - `impl Drop for WholeLease`
   - `fn drop(&mut self)`
 - `impl ThreadBudget`
-  - `pub fn try_whole(&self) -> Whole` - The whole budget for the kernel's own pool, if it is free now; never waits.
+  - `pub fn try_whole(&self) -> Whole` - The whole budget for the kernel's own pool, if it is free now; never waits ([`ThreadBudget::whole_within`] with no patience).
+  - `pub fn whole_within(&self, patience: Duration) -> Whole` - THE WHOLE BUDGET as [`ThreadBudget::try_whole`] grants it, waiting at most `patience` for the permits others hold to come back: a frame of the view holds them for some milliseconds, and a kernel build that started inside one runs on its one thread for its whole length - a rounding of 1 600 edges on one of 24 threads.

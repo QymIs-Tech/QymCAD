@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::curve_rows::{Frozen, frozen};
 use super::echelon::{self, AugmentedRow, Reduced, Value};
-use super::layout::{LaidOut, Layout, Now, points_of};
+use super::layout::{LaidOut, Layout, Now, image_ties, points_of};
 use super::measure::rows_of;
 use super::parts::{Accepted, Part, accept, parts};
 use super::rows::{Eval, Row, Slope, Want, rows};
@@ -241,10 +241,20 @@ pub fn freedom_taken(problem: &SketchProblem, key: ConstraintKey) -> u32 {
     if data.constraints.get(at).is_none_or(|k| k.role == Role::Reference) {
         return 0;
     }
-    let counted = counted(&data);
+    // the row asked about is counted as a row: read through its source, an image row would leave no row to take out
+    let counted = counted(&data, Kept::Row(at));
     let with = rank_count(&sparse(&counted.rows.rows, counted.columns), CUTS);
     let without = rank_without(&counted.rows, Leaving { without: at, columns: counted.columns });
     count32(with.saturating_sub(without))
+}
+
+/// Which row of a part a count keeps as a row of its own, never read through its source.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kept {
+    /// None: every image row the layout may read is read.
+    None,
+    /// The row at this place among the constraints.
+    Row(usize),
 }
 
 /// A part and the place among its constraints of the one asked about.
@@ -262,12 +272,17 @@ struct Counted {
     open: LaidOut,
 }
 
-fn counted(data: &PartData) -> Counted {
-    let holding: Vec<usize> = (0..data.constraints.len())
-        .filter(|c| data.constraints.get(*c).is_some_and(|k| k.role != Role::Reference))
-        .collect();
+fn counted(data: &PartData, kept: Kept) -> Counted {
+    // the copies of a pattern counted through their source: an image row and the two columns of its copy take nothing
+    // from the freedom, and a copy moves where its source moves
     let loose: Vec<PointVar> = data.points.iter().map(|p| PointVar { fixed: Fixedness::Free, ..*p }).collect();
-    let open = Layout::of(&loose, &data.radii);
+    let rows = data.constraints.iter().enumerate().filter(|(place, _)| kept != Kept::Row(*place)).map(|(_, k)| k);
+    let open = Layout::condensed(&loose, &data.radii, &image_ties(rows, None));
+    let holding: Vec<usize> = (0..data.constraints.len())
+        .filter(|c| {
+            data.constraints.get(*c).is_some_and(|k| k.role != Role::Reference && !open.layout.reads(&k.constraint))
+        })
+        .collect();
     let mut rows = differenced(data, &open.layout, &open.start, &holding);
     pins(&data.points, &open.layout, &mut rows);
     Counted { rows, columns: open.layout.unknowns(), open }
@@ -454,7 +469,7 @@ fn pins(points: &[PointVar], layout: &Layout, rows: &mut Differenced) {
 /// again without each such constraint: that row's dependency holds it alone, its partners not told.
 fn holds_of(data: &PartData) -> PartHolds {
     // The freedom with every point a column, the fixed ones held by rows of their own.
-    let Counted { rows: all, columns, open } = counted(data);
+    let Counted { rows: all, columns, open } = counted(data, Kept::None);
     let found = rank_with(&sparse(&all.rows, columns), CUTS);
     let rank = found.rank;
     let free = columns.saturating_sub(rank);
@@ -563,9 +578,11 @@ impl LeftNull {
 
 /// The rows of `[J | r]` of a part reduced, their constraints by key.
 fn reduced_of(data: &PartData) -> Vec<ReducedRow> {
-    let laid = Layout::of(&data.points, &data.radii);
+    let laid = Layout::condensed(&data.points, &data.radii, &image_ties(data.constraints.iter(), None));
     let holding: Vec<usize> = (0..data.constraints.len())
-        .filter(|c| data.constraints.get(*c).is_some_and(|k| k.role != Role::Reference))
+        .filter(|c| {
+            data.constraints.get(*c).is_some_and(|k| k.role != Role::Reference && !laid.layout.reads(&k.constraint))
+        })
         .collect();
     let driving = |c: &usize| data.constraints.get(*c).filter(|k| k.role == Role::Driving).map(|k| k.key);
     echelon::reduce(augmented(data, &laid.layout, &laid.start, &holding), laid.layout.unknowns())

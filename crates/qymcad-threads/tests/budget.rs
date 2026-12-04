@@ -225,3 +225,31 @@ fn a_thread_count_of_zero_is_one() {
     assert_eq!(ThreadCount::new(4).get(), 4);
     assert!(ThreadCount::all_but_one().get() >= 1);
 }
+
+/// THE WHOLE BUDGET WAITED FOR: while two jobs compute, a lease asked with a patience is granted once one of them is
+/// done within it, and refused when none is done before the patience runs out - a build that starts while a frame of
+/// the view holds the permits waits that frame and runs on the kernel's pool, not on its own thread.
+#[test]
+fn the_kernel_lease_waited_for_is_granted_once_the_permits_come_back() {
+    let pool = ThreadPool::start(ThreadCount::new(3)).unwrap();
+    let budget = pool.budget();
+    // the first job ends on its own a while after the lease is first asked for, the second when it is told
+    let mut one = budget.run(|| {
+        std::thread::sleep(Duration::from_millis(200));
+        true
+    });
+    let mut two = blocking_job(&budget);
+    held_at_least(&budget, 2);
+    assert!(
+        matches!(budget.whole_within(Duration::from_millis(30)), Whole::Busy),
+        "two jobs computing all along, yet the lease waited for was granted"
+    );
+    let Whole::Granted(lease) = budget.whole_within(PATIENCE) else {
+        panic!("a job done within the patience, yet the lease was refused")
+    };
+    drop(lease);
+    two.release.send(()).unwrap();
+    assert!(matches!(one.wait(PATIENCE), Taken::Done(true)));
+    assert!(matches!(two.ticket.wait(PATIENCE), Taken::Done(true)));
+    assert_eq!(pool.close(PATIENCE), Closed::AllJoined);
+}

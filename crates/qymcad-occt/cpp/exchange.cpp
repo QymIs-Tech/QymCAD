@@ -325,11 +325,7 @@ std::unique_ptr<QymImport> qym_import_of(QymTree& tree) {
         // the curves of the edges on the planes they bound stored once: a STEP file keeps none, and every boolean on
         // the body made them again (the non-destructive boolean on STEP bodies +22..+43 % of time without them,
         // -4..-17 % with them stored)
-        for (TopExp_Explorer f(s, TopAbs_FACE); f.More(); f.Next()) {
-            NCollection_List<TopoDS_Shape> edges;
-            for (TopExp_Explorer e(f.Current(), TopAbs_EDGE); e.More(); e.Next()) edges.Append(e.Current());
-            BRepLib::BuildPCurveForEdgesOnPlane(edges, TopoDS::Face(f.Current()));
-        }
+        qym_store_plane_curves(s);
         std::unique_ptr<QymShape> solid = qym_born(s);
         if (!solid) throw Standard_Failure("a solid read is empty");
         made->solids.push_back(solid.get());

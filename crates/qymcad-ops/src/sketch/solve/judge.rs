@@ -29,7 +29,7 @@ pub(in crate::sketch) fn independence(
     probe: &dyn TrialProbe,
 ) -> Independence {
     let Some(reading) = super::reading_by(problem, super::Solver::Probe(probe)) else { return Independence::Unjudged };
-    standing_of(&Judging { problem, solution: &reading.solution, diagnosis: &reading.diagnosis }, key)
+    standing_of(&Judged::of(&Judging { problem, solution: &reading.solution, diagnosis: &reading.diagnosis }), key)
 }
 
 /// A solve of a sketch problem and what the rank of its rows says at the solution: what [`standing_of`] reads.
@@ -43,20 +43,45 @@ pub(in crate::sketch) struct Judging<'j> {
     pub(in crate::sketch) diagnosis: &'j Diagnosis,
 }
 
+/// WHAT [`standing_of`] READS OF A [`Judging`], worked out once for every row judged: the rows of the sets that argue,
+/// the rows left off at the solution, the rows the solve refused, and the rank's redundant rows. Worked out row by row,
+/// the standings of a sketch walk the whole problem once for each of its constraints - 2 800 passes over the rows of
+/// a grid of 400 squares after every edit.
+pub(in crate::sketch) struct Judged<'j> {
+    /// The rank of the rows at the solution.
+    diagnosis: &'j Diagnosis,
+    /// The rows whose residual at the solution is past the tolerance of a sketch.
+    missed: BTreeSet<ConstraintKey>,
+    /// The rows the solve refused to take ([`refused`]).
+    refused: BTreeSet<ConstraintKey>,
+    /// The rows of every set of rows that contradict each other.
+    arguing: BTreeSet<ConstraintKey>,
+}
+
+impl<'j> Judged<'j> {
+    /// What `judging` says of every row, worked out once.
+    pub(in crate::sketch) fn of(judging: &Judging<'j>) -> Judged<'j> {
+        let Judging { problem, solution, diagnosis } = *judging;
+        let missed = residuals(problem, solution)
+            .iter()
+            .filter(|row| row.residual > tol::SKETCH_RESIDUAL.mm)
+            .map(|row| row.key)
+            .collect();
+        let arguing = diagnosis.conflicts.iter().flat_map(|set| set.constraints.iter().copied()).collect();
+        Judged { diagnosis, missed, refused: refused(solution), arguing }
+    }
+}
+
 /// THE STANDING of the row `key` by the rank of the rows at the solution: in a set of rows that contradict each other,
 /// left off at the solution, or refused by the solve (a centre with no radius, a point the sketch does not have, a
 /// spline it cannot read), it argues; among the rows the others hold already, it repeats; else it holds. The one rule
 /// the check of a new constraint and the standings of a sketch's constraints both judge by. A refused constraint holds
 /// nothing, and green it would look as if it held its points: the released checks put one with nothing to measure
 /// against among the conflicts ("a silent rejection is no better than a silent no-op").
-pub(in crate::sketch) fn standing_of(judging: &Judging<'_>, key: ConstraintKey) -> Independence {
-    let Judging { problem, solution, diagnosis } = *judging;
-    if diagnosis.conflicts.iter().any(|set| set.constraints.contains(&key))
-        || missed(problem, solution, key)
-        || refused(solution).contains(&key)
-    {
+pub(in crate::sketch) fn standing_of(judged: &Judged<'_>, key: ConstraintKey) -> Independence {
+    if judged.arguing.contains(&key) || judged.missed.contains(&key) || judged.refused.contains(&key) {
         Independence::Conflicts
-    } else if diagnosis.redundant.contains(&key) {
+    } else if judged.diagnosis.redundant.contains(&key) {
         Independence::Redundant
     } else {
         Independence::Holds
@@ -155,8 +180,8 @@ pub(in crate::sketch) fn candidate_holds(
     let key = RowKey::Candidate.key(0);
     problem.constraints.push(KeyedConstraint { key, constraint: row, role: qymcad_solver::sketch::Role::Driving });
     let Some(reading) = super::reading_by(&problem, solver) else { return Independence::Unjudged };
-    let found =
-        standing_of(&Judging { problem: &problem, solution: &reading.solution, diagnosis: &reading.diagnosis }, key);
+    let judging = Judging { problem: &problem, solution: &reading.solution, diagnosis: &reading.diagnosis };
+    let found = standing_of(&Judged::of(&judging), key);
     if found == Independence::Holds
         && drops_another(&Dropped { before: &before, with: &problem, solved: &reading.solution }, solver)
     {
@@ -240,9 +265,4 @@ pub(in crate::sketch) fn refused(solution: &SketchSolution) -> BTreeSet<Constrai
             | SketchRefusal::PointNotFinite { .. } => None,
         })
         .collect()
-}
-
-/// Whether the row `key` is left off at the solution.
-fn missed(problem: &SketchProblem, solution: &SketchSolution, key: ConstraintKey) -> bool {
-    residuals(problem, solution).iter().any(|r| r.key == key && r.residual > tol::SKETCH_RESIDUAL.mm)
 }

@@ -62,6 +62,8 @@ pub enum WorkKind {
     VertexWritten,
     /// A record walked by the check of the whole document.
     RecordAudited,
+    /// A face of a body the kernel laid display triangles on anew: a face the operation left as it was keeps its own.
+    FaceMeshed,
 }
 
 impl WorkKind {
@@ -91,6 +93,7 @@ impl WorkKind {
         WorkKind::TrianglePlaced,
         WorkKind::VertexWritten,
         WorkKind::RecordAudited,
+        WorkKind::FaceMeshed,
     ];
 
     fn place(self) -> usize {
@@ -119,12 +122,13 @@ impl WorkKind {
             WorkKind::TrianglePlaced => 21,
             WorkKind::VertexWritten => 22,
             WorkKind::RecordAudited => 23,
+            WorkKind::FaceMeshed => 24,
         }
     }
 }
 
 /// How many kinds of work are counted.
-const KINDS: usize = 24;
+const KINDS: usize = 25;
 
 /// The work of every kind done on a thread so far, or between two readings ([`WorkDone::since`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

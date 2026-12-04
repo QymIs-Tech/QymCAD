@@ -505,6 +505,11 @@ inline void qym_forget_memos(QymShape& s) noexcept {
 /// before the copy. Every copy is counted in the tally of the call `cx` (`QymWorkTally`), where one is kept. Defined in
 /// `handles.cpp`.
 QymShape qym_own_copy(const QymContext& cx, const QymShape& s);
+/// THE CURVES OF THE EDGES ON THE PLANES THEY BOUND, stored once on `s`: OCCT keeps none for an edge on a plane and
+/// projects the edge again at every ask of its curve on the face - every boolean, classifier and check of a body does.
+/// Only on a shape of the caller's own (read from a file, built anew, a copy of its own): the edges are written. Defined
+/// in `heal.cpp`.
+void qym_store_plane_curves(const TopoDS_Shape& s);
 
 /// The work a blend of the kernel did (`ChFi3d_WorkDone`: pairs of stripes, curves hatched, faces read) counted in the
 /// tally of the call `cx`, where one is kept.
@@ -1154,9 +1159,9 @@ double qym_largest_tolerance(const TopoDS_Shape& s);
 /// leaves the tolerance a lie. Defined in `questions.cpp`.
 double qym_largest_curve_off_face(const TopoDS_Face& face);
 
-/// The farthest any curve of an edge stands off a face of `s` it bounds ([`qym_largest_curve_off_face`]), mm. Defined
-/// in `questions.cpp`.
-double qym_largest_curve_off(const TopoDS_Shape& s);
+/// The farthest any curve of an edge stands off a face of `s` it bounds ([`qym_largest_curve_off_face`]), mm, the faces
+/// measured side by side on the pool's threads where `lanes` gives them. Defined in `questions.cpp`.
+double qym_largest_curve_off(const TopoDS_Shape& s, QymParallel lanes);
 
 /// Whether face `f` is a crack: under 1e-3 mm^2 of area (or a thousand widths) and narrower than `width` - twice its
 /// area over the length of its border. Defined in `heal.cpp`.

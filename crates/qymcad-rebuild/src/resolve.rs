@@ -412,35 +412,35 @@ fn query(q: &TopoQuery, live: &Live<'_>, trail: &mut Trail) -> Vec<NameId> {
         }
         TopoQuery::Union { first, second } => {
             let mut out = query(first, live, trail);
+            let mut taken: BTreeSet<NameId> = out.iter().copied().collect();
             for name in query(second, live, trail) {
-                push_new(&mut out, name);
+                if taken.insert(name) {
+                    out.push(name);
+                }
             }
             out
         }
         TopoQuery::Minus { from, take } => {
-            let drop = query(take, live, trail);
+            let drop: BTreeSet<NameId> = query(take, live, trail).into_iter().collect();
             query(from, live, trail).into_iter().filter(|n| !drop.contains(n)).collect()
         }
         TopoQuery::Filter { from, keep } => {
-            let keep = query(keep, live, trail);
+            let keep: BTreeSet<NameId> = query(keep, live, trail).into_iter().collect();
             query(from, live, trail).into_iter().filter(|n| keep.contains(n)).collect()
         }
     }
 }
 
-/// `name` added to `out` unless it stands there already.
-fn push_new(out: &mut Vec<NameId>, name: NameId) {
-    if !out.contains(&name) {
-        out.push(name);
-    }
-}
-
-/// The picks found, each once, in their order.
+/// The picks found, each once, in their order: the ones found told by a set, not by a walk of the list, which makes a
+/// list of a thousand edges picked one by one a million comparisons.
 fn picks(many: &[Picked], live: &Live<'_>, trail: &mut Trail) -> Vec<NameId> {
     let mut out = Vec::new();
+    let mut taken: BTreeSet<NameId> = BTreeSet::new();
     for one in many {
-        if let Some(name) = trail.pick(*one, live) {
-            push_new(&mut out, name);
+        if let Some(name) = trail.pick(*one, live)
+            && taken.insert(name)
+        {
+            out.push(name);
         }
     }
     out
@@ -507,10 +507,13 @@ fn adjacent(faces: &[NameId], live: &Live<'_>) -> Vec<NameId> {
 /// The edges of `edges` that go `lean`, as the kernel told each edge it drew: a smooth edge, a seam and a sharp one
 /// whose way was not told are kept by neither lean.
 fn leaning(edges: Vec<NameId>, live: &Live<'_>, lean: Lean) -> Vec<NameId> {
-    edges
-        .into_iter()
-        .filter(|e| live.lines.iter().any(|l| l.name == *e && l.junction == Junction::Sharp { lean: Some(lean) }))
-        .collect()
+    let leaning: BTreeSet<NameId> = live
+        .lines
+        .iter()
+        .filter(|line| line.junction == Junction::Sharp { lean: Some(lean) })
+        .map(|line| line.name)
+        .collect();
+    edges.into_iter().filter(|edge| leaning.contains(edge)).collect()
 }
 
 /// The faces on the two sides of an edge looked for.
@@ -571,11 +574,12 @@ fn shared_end(edges: [&MeshEdge<NameId>; 2]) -> Option<Point3> {
 /// The edges continuing `seed` smoothly, grown as a wave across shared vertices, judged at the vertex.
 fn tangent_chain(seed: Vec<NameId>, live: &Live<'_>, cos: f64) -> Vec<NameId> {
     let mut out = seed.clone();
+    let mut taken: BTreeSet<NameId> = seed.iter().copied().collect();
     let mut queue = seed;
     while let Some(name) = queue.pop() {
         let Some(current) = live.edge(name) else { continue };
         for other in live.built.edges() {
-            if out.contains(&other.name) {
+            if taken.contains(&other.name) {
                 continue;
             }
             let Some(at) = shared_end([current, other]) else { continue };
@@ -584,6 +588,7 @@ fn tangent_chain(seed: Vec<NameId>, live: &Live<'_>, cos: f64) -> Vec<NameId> {
                 (None, _) | (_, None) => false,
             };
             if smooth {
+                taken.insert(other.name);
                 out.push(other.name);
                 queue.push(other.name);
             }

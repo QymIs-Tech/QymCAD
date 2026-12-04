@@ -336,8 +336,19 @@ pub(crate) struct QymWorkTally {
     pub(crate) blend_curves: core::sync::atomic::AtomicU64,
     /// The faces whose bounds or classifier a blend made.
     pub(crate) blend_faces: core::sync::atomic::AtomicU64,
+    /// The faces the display mesh laid anew: a face holding the triangles of the step asked is not counted.
+    pub(crate) faces_meshed: core::sync::atomic::AtomicU64,
 }
-layout!(QymWorkTally, size 32, align 8, copies @ 0, blend_pairs @ 8, blend_curves @ 16, blend_faces @ 24);
+layout!(
+    QymWorkTally,
+    size 40,
+    align 8,
+    copies @ 0,
+    blend_pairs @ 8,
+    blend_curves @ 16,
+    blend_faces @ 24,
+    faces_meshed @ 32
+);
 
 /// Whether the person asked the work of a call to stop: `asked(data)` answers 1, from any thread of OCCT's pool; no
 /// hook where nobody can stop the call.

@@ -562,7 +562,8 @@ The trials a check and a preview ask the kernel for, off the window's thread, an
   - `pub(crate) fn owns(&self, id: JobId) -> bool` - Whether job `id` is a trial of this desk.
   - `pub(crate) fn landed(&self, id: JobId, done: TrialDone, now: Instant)` - The trial `id` landed with `done`: kept, the oldest answer going past [`KEPT`].
   - `pub(crate) fn dropped(&self, id: JobId)` - The trial `id` ended without an answer (stopped, or unwound).
-  - `pub(crate) fn let_go(&self) -> Vec<JobId>` - Every ask waiting and current let go; the trials running, to be stopped.
+  - `pub(crate) fn let_go(&self) -> Vec<JobId>` - Every ask waiting and current let go; the trials running, to be stopped - but the trial of the request just applied, which the rebuild of that request takes its body from (stopped, the rebuild built the whole body again from nothing).
+  - `pub(crate) fn applying(&self, ask: TrialAsk)` - The request applied, asked as its preview asked it: a trial of it running is not stopped by the put down.
 - `pub(crate) struct Probe` - The trials a check reads: the desk's answers at the revisions checked against, and sketch solves on the program's thread budget.
 - `impl TrialProbe for Probe<'_>`
   - `fn trial_body(&self, op: &BodyOperation) -> TrialAnswer` - The answer kept for the operation at the revisions checked; none kept, it waits on the desk for a trial.
@@ -723,7 +724,7 @@ The tick of the session, once per frame: the jobs that ended land, the rebuild f
   - `fn install(&mut self, derived: Option<Arc<Derived>>, ran_for: DocRev)` - Installs derived data of the head and says how its rebuild, run for `ran_for`, ended; an edit whose rebuild the person stopped or that unwound is taken back ([`crate::rollback`]); an export that waited for it starts, and the projections it found unlaid are laid.
   - `fn trial_tick(&mut self, now: Instant)` - Starts the trial whose pause has passed, stopping the trials of older asks.
   - `fn kinds_tick(&mut self)` - Starts the counts of surfaces the tools asked since the last tick ([`crate::kinds`]).
-  - `fn autosave_tick(&mut self, now: Instant)` - Writes the autosave when it is due and no save or autosave of the document runs.
+  - `fn autosave_tick(&mut self, now: Instant)` - Writes the autosave when it is due and no save, autosave or rebuild of the document runs: its job holds a permit, which leaves the kernel's own pool off for the rebuild, and it waits on the kernel the rebuild holds.
 
 ## `qymcad_session::trouble`
 

@@ -45,7 +45,8 @@ impl Size {
             | WorkKind::MarkLaid
             | WorkKind::TrianglePlaced
             | WorkKind::VertexWritten
-            | WorkKind::RecordAudited => 0,
+            | WorkKind::RecordAudited
+            | WorkKind::FaceMeshed => 0,
         }
     }
 }

@@ -284,3 +284,30 @@ fn a_mesh_is_moved_only_by_a_map_that_moves_it() {
     let first = moved.vertices().first().copied();
     assert_eq!(first, Some(Point3 { x: 10.0, y: 2.0, z: 3.0 }), "a shift of 10 along X did not move the vertex by 10");
 }
+
+/// THE BORDERS OF THE FACES OF A BODY ARE THEIR LOOPS: a square of two triangles is one loop through its four corners
+/// back to the first, the side the two triangles share inside no loop; a face of two triangles apart is two loops of
+/// three corners each.
+#[test]
+fn the_borders_of_the_faces_of_a_body_are_their_loops() {
+    let p = |x: f64, y: f64| Point3 { x, y, z: 0.0 };
+    let square = Mesh::new(
+        vec![p(0.0, 0.0), p(1.0, 0.0), p(1.0, 1.0), p(0.0, 1.0), p(5.0, 0.0), p(6.0, 0.0), p(5.0, 1.0)],
+        vec![Triangle::from([0, 1, 2]), Triangle::from([0, 2, 3]), Triangle::from([4, 5, 6])],
+    )
+    .expect("two faces");
+    let faces = vec![
+        qymcad_mesh::FaceTriangles { name: 1_u32, triangles: vec![TriangleIndex::new(0), TriangleIndex::new(1)] },
+        qymcad_mesh::FaceTriangles { name: 2_u32, triangles: vec![TriangleIndex::new(2)] },
+    ];
+    let body = qymcad_mesh::Built::new(square, faces, Vec::new()).expect("a body of two faces");
+    let runs = body.face_borders();
+    let sizes: Vec<usize> = runs.iter().map(|run| run.points.len()).collect();
+    assert_eq!(sizes, vec![5, 4], "the loops of a square and of a triangle, each back to its start");
+    let closed = runs.iter().all(|run| run.points.first() == run.points.last());
+    assert!(closed, "a loop that does not end where it starts: {runs:?}");
+    let inside = runs.iter().flat_map(|run| run.points.windows(2)).any(|pair| {
+        matches!(pair, [a, b] if (*a == p(0.0, 0.0) && *b == p(1.0, 1.0)) || (*a == p(1.0, 1.0) && *b == p(0.0, 0.0)))
+    });
+    assert!(!inside, "the side two triangles of a face share is in its border");
+}

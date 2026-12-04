@@ -1022,8 +1022,7 @@ THE TOPOLOGY RESOLVER: a stored reference ([`TopoRef`]) evaluated afresh against
 - `impl Trail`
   - `fn pick(&mut self, one: Picked, live: &Live<'_>) -> Option<NameId>` - One pick looked for ([`pick`]); an edge found nowhere is noted lost, once, wherever in the query it stands, and so is a name the table never held (the number of an old kernel no recipe named: what it was cannot be told, and its loss is said rather than passed over).
 - `fn query(q: &TopoQuery, live: &Live<'_>, trail: &mut Trail) -> Vec<NameId>` - The names a query finds, without judging their count.
-- `fn push_new(out: &mut Vec<NameId>, name: NameId)` - `name` added to `out` unless it stands there already.
-- `fn picks(many: &[Picked], live: &Live<'_>, trail: &mut Trail) -> Vec<NameId>` - The picks found, each once, in their order.
+- `fn picks(many: &[Picked], live: &Live<'_>, trail: &mut Trail) -> Vec<NameId>` - The picks found, each once, in their order: the ones found told by a set, not by a walk of the list, which makes a list of a thousand edges picked one by one a million comparisons.
 - `fn of_node(live: &Live<'_>, node: Id<Node>, roles: RoleFilter) -> Vec<NameId>` - The faces a node made, of every role or of one.
 - `fn from_source(live: &Live<'_>, source: &TopoSource) -> Vec<NameId>` - The faces made from one source: a curve, a point or a name.
 - `fn oriented(live: &Live<'_>, direction: Unit3, within: Angle) -> Vec<NameId>` - The faces whose normal lies within `within` of `direction`.

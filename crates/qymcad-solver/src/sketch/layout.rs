@@ -3,13 +3,20 @@
 //! read through it, so they cannot lay the unknowns out differently.
 //!
 //! A fixed point has no column: it reads its own coordinates, and a derivative by it is dropped. A free point takes
-//! two columns, `x` then `y`; the radii follow the points.
+//! two columns, `x` then `y`; the radii follow the points. A copy of a pattern held to its source by an image row may
+//! be read through its source ([`Layout::condensed`]): it takes no column, stands where the map of its instance takes
+//! the source, and a derivative by it lands on the columns of the source - an array of copies is solved as its source
+//! is.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use qymcad_math::Point2;
+use qymcad_curve2::Map2;
+use qymcad_math::{Point2, Vec2};
 
-use super::{CurveVar, EllipseSpan, Fixedness, PointKey, PointVar, RadiusVar, RimSide, SolverConstraint, SplineVar};
+use super::{
+    CurveVar, EllipseSpan, Fixedness, KeyedConstraint, PointKey, PointVar, RadiusVar, RimSide, Role, SolverConstraint,
+    SplineVar,
+};
 
 /// Where a point stands among the unknowns.
 #[derive(Clone, Copy, Debug)]
@@ -18,6 +25,50 @@ enum Place {
     Free { column: usize },
     /// It is no unknown and stands here.
     Fixed { at: Point2 },
+    /// It is no unknown: it stands where `map` takes the free point `source`, whose `x` is the unknown at `column` - a
+    /// copy of a pattern held to its source by an image row, read through the source instead of solved for.
+    Image { column: usize, source: PointKey, map: Map2 },
+    /// It is no unknown and stands at `at`, where `map` takes the fixed point `source`: a copy of a fixed point of a
+    /// source, held where its image row puts it.
+    Held { at: Point2, source: PointKey, map: Map2 },
+}
+
+/// A copy a part may read through its source: the image row of a pattern that holds it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ImageTie {
+    /// The point of the source.
+    pub(crate) source: PointKey,
+    /// The point of the copy.
+    pub(crate) image: PointKey,
+    /// The rigid map of the instance.
+    pub(crate) map: Map2,
+}
+
+/// The columns of the source a copy read through it stands on, and how the copy moves with each.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ReadThrough {
+    /// The columns of the source.
+    pub(crate) columns: Columns,
+    /// How the copy moves as the source moves along `x`.
+    pub(crate) along_x: Vec2,
+    /// How the copy moves as the source moves along `y`.
+    pub(crate) along_y: Vec2,
+}
+
+/// THE IMAGE ROWS OF `constraints` A LAYOUT MAY READ THROUGH THEIR SOURCE: every holding image row but the one of the
+/// point the pointer leads (`led`), which a drag pulls by its own columns.
+pub(crate) fn image_ties<'k>(
+    constraints: impl IntoIterator<Item = &'k KeyedConstraint>,
+    led: Option<PointKey>,
+) -> Vec<ImageTie> {
+    constraints
+        .into_iter()
+        .filter(|keyed| keyed.role != Role::Reference)
+        .filter_map(|keyed| {
+            let SolverConstraint::Image { source, image, map } = keyed.constraint else { return None };
+            (Some(image) != led && source != image).then_some(ImageTie { source, image, map })
+        })
+        .collect()
 }
 
 /// The two columns of a free point.
@@ -46,9 +97,31 @@ pub(crate) struct LaidOut {
 impl Layout {
     /// The layout of `points` and `radii`, both free of repeated keys, and the vector of unknowns where they stand.
     pub(crate) fn of(points: &[PointVar], radii: &[RadiusVar]) -> LaidOut {
+        Layout::condensed(points, radii, &[])
+    }
+
+    /// THE LAYOUT WITH THE COPIES OF `ties` READ THROUGH THEIR SOURCE: a free copy whose source is free and read through
+    /// nothing takes no columns and stands where its map takes the source; a free copy of a fixed source stands fixed
+    /// where its map takes it; every other point is laid as [`Layout::of`] lays it, in its order. A copy that is the
+    /// source of another copy read is solved for (no chain of images is read); a copy held by two rows keeps the first.
+    /// With no ties, the layout of [`Layout::of`], column for column.
+    pub(crate) fn condensed(points: &[PointVar], radii: &[RadiusVar], ties: &[ImageTie]) -> LaidOut {
+        let free: BTreeSet<PointKey> =
+            points.iter().filter(|point| point.fixed == Fixedness::Free).map(|point| point.key).collect();
+        let fixed: BTreeMap<PointKey, Point2> =
+            points.iter().filter(|point| point.fixed == Fixedness::Fixed).map(|point| (point.key, point.at)).collect();
+        let mut through: BTreeMap<PointKey, ImageTie> = BTreeMap::new();
+        let read = |tie: &&ImageTie| {
+            free.contains(&tie.image) && (free.contains(&tie.source) || fixed.contains_key(&tie.source))
+        };
+        for tie in ties.iter().filter(read) {
+            let _first = through.entry(tie.image).or_insert(*tie);
+        }
+        let sources: BTreeSet<PointKey> = through.values().map(|tie| tie.source).collect();
+        through.retain(|image, _| !sources.contains(image));
         let mut places = BTreeMap::new();
         let mut start = Vec::with_capacity(points.len() * 2 + radii.len());
-        for point in points {
+        for point in points.iter().filter(|point| !through.contains_key(&point.key)) {
             let place = match point.fixed {
                 Fixedness::Fixed => Place::Fixed { at: point.at },
                 Fixedness::Free => {
@@ -59,6 +132,18 @@ impl Layout {
                 }
             };
             places.insert(point.key, place);
+        }
+        for (image, tie) in &through {
+            // a source read through nothing is laid above: its columns are the copy's, or its place the copy's map takes
+            match places.get(&tie.source).copied() {
+                Some(Place::Free { column }) => {
+                    places.insert(*image, Place::Image { column, source: tie.source, map: tie.map });
+                }
+                Some(Place::Fixed { at }) => {
+                    places.insert(*image, Place::Held { at: tie.map.point(at), source: tie.source, map: tie.map });
+                }
+                Some(Place::Image { .. } | Place::Held { .. }) | None => {}
+            }
         }
         let mut columns = BTreeMap::new();
         for radius in radii {
@@ -84,12 +169,39 @@ impl Layout {
         self.radii.contains_key(&centre)
     }
 
-    /// The columns of a free point; `None` for a fixed one or one the part does not have.
+    /// The columns of a free point; `None` for a fixed one, a copy read through its source, or one the part does not
+    /// have.
     pub(crate) fn columns(&self, key: PointKey) -> Option<Columns> {
         match self.places.get(&key)? {
             Place::Free { column } => Some(Columns { x: *column, y: column + 1 }),
-            Place::Fixed { .. } => None,
+            Place::Fixed { .. } | Place::Image { .. } | Place::Held { .. } => None,
         }
+    }
+
+    /// The columns of the source of a copy read through it, and how the copy moves with them; `None` for any other.
+    pub(crate) fn read_through(&self, key: PointKey) -> Option<ReadThrough> {
+        match self.places.get(&key)? {
+            Place::Image { column, map, .. } => Some(ReadThrough {
+                columns: Columns { x: *column, y: column + 1 },
+                along_x: map.vector(Vec2 { x: 1.0, y: 0.0 }),
+                along_y: map.vector(Vec2 { x: 0.0, y: 1.0 }),
+            }),
+            Place::Free { .. } | Place::Fixed { .. } | Place::Held { .. } => None,
+        }
+    }
+
+    /// Whether `constraint` is an image row this layout reads its copy through: it holds by construction, and is no
+    /// row of the solve or of the rank.
+    pub(crate) fn reads(&self, constraint: &SolverConstraint) -> bool {
+        let SolverConstraint::Image { source, image, map } = constraint else { return false };
+        matches!(self.places.get(image),
+            Some(Place::Image { source: from, map: by, .. } | Place::Held { source: from, map: by, .. })
+                if from == source && by == map)
+    }
+
+    /// Whether the layout reads no copy through its source.
+    pub(crate) fn reads_none(&self) -> bool {
+        !self.places.values().any(|place| matches!(place, Place::Image { .. } | Place::Held { .. }))
     }
 
     /// The sum of the squares of the coordinates of the fixed points: what a fixed point adds to the length of the
@@ -98,8 +210,8 @@ impl Layout {
         self.places
             .values()
             .map(|place| match place {
-                Place::Fixed { at } => at.x * at.x + at.y * at.y,
-                Place::Free { .. } => 0.0,
+                Place::Fixed { at } | Place::Held { at, .. } => at.x * at.x + at.y * at.y,
+                Place::Free { .. } | Place::Image { .. } => 0.0,
             })
             .sum()
     }
@@ -115,9 +227,12 @@ impl Layout {
     }
 
     /// The column of each coordinate of the point as the unknowns list it, `x` first: what a point carries into the
-    /// freedom of the points.
+    /// freedom of the points; a copy read through its source carries the columns of its source.
     pub(crate) fn column_list(&self, key: PointKey) -> Vec<usize> {
-        self.columns(key).map(|c| vec![c.x, c.y]).unwrap_or_default()
+        match self.places.get(&key) {
+            Some(Place::Free { column } | Place::Image { column, .. }) => vec![*column, column + 1],
+            Some(Place::Fixed { .. } | Place::Held { .. }) | None => Vec::new(),
+        }
     }
 }
 
@@ -133,7 +248,10 @@ impl Now<'_> {
     pub(crate) fn point(&self, key: PointKey) -> Option<Point2> {
         match self.layout.places.get(&key)? {
             Place::Free { column } => Some(Point2 { x: *self.x.get(*column)?, y: *self.x.get(column + 1)? }),
-            Place::Fixed { at } => Some(*at),
+            Place::Fixed { at } | Place::Held { at, .. } => Some(*at),
+            Place::Image { column, map, .. } => {
+                Some(map.point(Point2 { x: *self.x.get(*column)?, y: *self.x.get(column + 1)? }))
+            }
         }
     }
 

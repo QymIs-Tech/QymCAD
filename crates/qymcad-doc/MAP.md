@@ -1813,7 +1813,7 @@ The table of topological names: name id to name, for faces, edges and vertices, 
   - `fn refuse_other_kind(&self, id: NameId, kind: TopoKind) -> Result<(), NameClash>` - Refuses an id already filed as a name of another kind.
   - `pub fn land(&mut self, named: &NamedAfter, live: &[NameId]) -> Result<(), NameClash>` - Takes in the naming facts of one landed body: files every new name, forgets the absorptions whose name is alive again, and records the merges of this landing.
   - `fn absorb(&mut self, merge: Absorbed)` - Records that `merge.loser` gave its element to `merge.winner`.
-  - `fn forget_absorbed(&mut self, live: &[NameId])` - Drops the absorptions whose name is alive again.
+  - `fn forget_absorbed(&mut self, live: &BTreeSet<NameId>)` - Drops the absorptions whose name is alive again.
   - `fn whole_of_piece(&self, id: NameId) -> Option<NameId>` - The whole a piece was cut from, when the table holds that whole.
   - `pub fn absorbed_face(&self, id: NameId) -> Option<NameId>` - The name a face gave way to, if it gave way at all.
   - `pub fn absorbed_target(&self, id: NameId) -> Option<NameId>` - Where a former name leads, for faces and edges alike.

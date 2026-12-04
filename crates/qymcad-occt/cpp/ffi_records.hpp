@@ -215,8 +215,9 @@ struct QymWorkTally {
     std::atomic<uint64_t> blend_pairs;   ///< pairs of stripes a blend looked at
     std::atomic<uint64_t> blend_curves;  ///< curves of faces a blend hatched
     std::atomic<uint64_t> blend_faces;   ///< faces whose bounds or classifier a blend made
+    std::atomic<uint64_t> faces_meshed;  ///< faces the display mesh laid anew
 };
-QYM_LAYOUT(QymWorkTally, 32, 8);
+QYM_LAYOUT(QymWorkTally, 40, 8);
 
 /// What every working entry is called with: how its booleans run, the tolerances it compares by, whether to stop, and
 /// where its work is counted (none where nobody counts it).

@@ -390,7 +390,8 @@ Tried finish(Maker& mk, size_t added, const QymShape& body, const BlendJob& job,
     const double ceiling = std::max(qym_tolerance_ceiling(*job.cx, body.shape), QYM_BLEND_RESULT_CEILING);
     // what the tolerances say and how far a curve of an edge stands off its face, whichever is the larger: a curve 3e4
     // off its face hid under a tolerance within the ceiling
-    const double left = std::max(qym_largest_tolerance(made->shape), qym_largest_curve_off(made->shape));
+    const double left =
+        std::max(qym_largest_tolerance(made->shape), qym_largest_curve_off(made->shape, job.cx->parallel));
     // refused as a blend not built past the ceiling, its edges named by the faces past it
     if (left > ceiling) {
         std::vector<QymEdgeFault> faults =
@@ -529,6 +530,9 @@ QymStatus blend_once(const QymContext& cx, const QymShape& handed, BlendJob& job
     const QymOnSeam seam = qym_along_a_seam(handed, edges_of(found));
     const bool on_seam = seam != QymOnSeam::None;
     const QymShape own = qym_own_copy(cx, handed);
+    // the copy is the blend's own: its edges on planes given their curves once, which the blend, its checks and the
+    // classifier read edge by edge
+    qym_store_plane_curves(own.shape);
     Tried moved_try{qym_ok(), nullptr};
     bool moved_tried = false;
     if (on_seam) {

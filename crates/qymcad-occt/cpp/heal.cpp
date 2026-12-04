@@ -649,6 +649,14 @@ std::string qym_broken_words(const BRepCheck_Analyzer& check, const TopoDS_Shape
 
 void qym_face_out(TopoDS_Solid& solid) { BRepLib::OrientClosedSolid(solid); }
 
+void qym_store_plane_curves(const TopoDS_Shape& s) {
+    for (TopExp_Explorer f(s, TopAbs_FACE); f.More(); f.Next()) {
+        NCollection_List<TopoDS_Shape> edges;
+        for (TopExp_Explorer e(f.Current(), TopAbs_EDGE); e.More(); e.Next()) edges.Append(e.Current());
+        BRepLib::BuildPCurveForEdgesOnPlane(edges, TopoDS::Face(f.Current()));
+    }
+}
+
 QymHealed qym_healed(const QymContext& cx, const QymShape& made, const QymHealAsk& ask) {
     QymHealed healed;
     const QymShape own = qym_own_copy(cx, made);

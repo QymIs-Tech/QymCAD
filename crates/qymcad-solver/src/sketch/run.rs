@@ -359,8 +359,13 @@ fn answer(accepted: &Accepted<'_>, task: &Task<'_>, request: &SolveRequest<'_>, 
 
 /// The context of a part: its layout, the constraints that hold, the drag.
 fn context<'p>(own: &'p Own<'p>, layout: &'p Layout, drag: Option<Drag>, sizes: SizeHold) -> PartCtx<'p> {
-    let constraints =
-        own.constraints.iter().filter(|k| k.role != Role::Reference).map(|k| &k.constraint).collect::<Vec<_>>();
+    // an image row the layout reads its copy through holds by construction: no row of the solve
+    let constraints = own
+        .constraints
+        .iter()
+        .filter(|k| k.role != Role::Reference && !layout.reads(&k.constraint))
+        .map(|k| &k.constraint)
+        .collect::<Vec<_>>();
     let drag =
         drag.and_then(|led| layout.columns(led.point).map(|columns| DragAt { point: led.point, columns, to: led.to }));
     PartCtx { layout, constraints, drag, sizes }
@@ -375,9 +380,12 @@ fn left(own: &Own<'_>, outcome: PartOutcome) -> PartAnswer {
 }
 
 fn solve_own(own: &Own<'_>, drag: Option<Drag>, request: &SolveRequest<'_>, scale: Scale) -> PartAnswer {
-    let laid = Layout::of(&own.points, &own.radii);
+    // the copies of a pattern read through their source: an array of copies is solved as its source is, a grid of 400
+    // squares by the columns of one square and not by 4 000 of its own
+    let ties = super::layout::image_ties(own.constraints.iter().copied(), drag.map(|led| led.point));
+    let laid = Layout::condensed(&own.points, &own.radii, &ties);
     let ctx = context(own, &laid.layout, drag, request.sizes);
-    if ctx.constraints.is_empty() && ctx.drag.is_none() {
+    if ctx.constraints.is_empty() && ctx.drag.is_none() && laid.layout.reads_none() {
         return left(own, PartOutcome::Solved);
     }
     let stages = Stages { ctx: &ctx, budget: request.budget, scale };
@@ -395,16 +403,9 @@ fn solve_own(own: &Own<'_>, drag: Option<Drag>, request: &SolveRequest<'_>, scal
     if radii.iter().any(|r| *r <= 0.0) {
         return left(own, PartOutcome::Failed { failure: PartFailure::RadiusNotPositive });
     }
-    let points = own
-        .points
-        .iter()
-        .map(|p| match laid.layout.columns(p.key) {
-            Some(c) => {
-                Point2 { x: ran.x.get(c.x).copied().unwrap_or(p.at.x), y: ran.x.get(c.y).copied().unwrap_or(p.at.y) }
-            }
-            None => p.at,
-        })
-        .collect();
+    // read through the layout: a free point at its columns, a copy where its map takes its source, a fixed one as it is
+    let now = super::layout::Now { layout: &laid.layout, x: &ran.x };
+    let points = own.points.iter().map(|p| now.point(p.key).unwrap_or(p.at)).collect();
     let outcome = if ran.cut {
         PartOutcome::Cut
     } else if ran.residual <= scale.holds_below() {

@@ -17,6 +17,7 @@ pub(crate) mod file_menu;
 pub(crate) mod font_window;
 pub(crate) mod help;
 pub(crate) mod hotkeys;
+mod laid_sheet;
 pub(crate) mod landing;
 pub(crate) mod layout_diagram;
 pub(crate) mod library;

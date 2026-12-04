@@ -49,6 +49,9 @@ pub struct PreviewBody {
     /// arrow at the middle of each edge into that face. None for any other work, a chamfer of one leg, or a kernel a
     /// job held between the trial and the question.
     pub legs: Vec<qymcad_kernel_port::FirstLeg>,
+    /// The border of every face of the trial's body, chained once when the trial landed
+    /// ([`qymcad_mesh::Built::face_borders`]): what the view outlines the preview by on every frame.
+    pub outline: std::sync::Arc<[qymcad_mesh::BorderRun]>,
 }
 
 /// THE ARROWS OF THE FIRST LEGS OF A CHAMFER: the face the first leg of each edge lies on, as the kernel builds it, in
@@ -108,11 +111,11 @@ impl RefusedPreview {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Preview {
     /// The request may not run: why, and the ghost of a rounding the kernel refused.
-    Refused(RefusedPreview),
+    Refused(Box<RefusedPreview>),
     /// The trial is running, or what it reads is not built yet; a later frame asks again.
     Pending,
     /// The body the kernel trial would land, with its notes and the faces the node adds.
-    Body(PreviewBody),
+    Body(std::sync::Arc<PreviewBody>),
     /// The change is shown as the pending revision of a gesture (a sketch edit, a value tried, a placement): the view
     /// draws the document the history shows.
     Shown,

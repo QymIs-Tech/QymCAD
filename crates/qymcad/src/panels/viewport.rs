@@ -5,6 +5,7 @@
 //! click or a drag to the tool in hand - else to the selection, or to the tool the workbench takes for a press on a
 //! body - and a menu of the commands placed on what is under the pointer.
 
+use super::laid_sheet::{KeptSheet, laid_sheet};
 use std::sync::Arc;
 
 use qymcad_doc::{AnyId, Id, ItemRef, SketchRec};
@@ -26,7 +27,7 @@ use qymcad_view::{Camera, ScreenPoint, View};
 use qymcad_viewport::{
     ClickAt, ClickCount, DragAt, DragPhase, FrameCanvas, Grips, MenuAt, MovingPicture, OverlaysDrawn, PictureCanvas,
     TOOL_HANDLES, ToolHandles, ViewLook, ViewportEvent, ViewportHand, ViewportMemory, ViewportView, picked_overlays,
-    point_under, scene_overlays, sheet_sketch, tool_overlays, viewport_frame,
+    point_under, scene_overlays, tool_overlays, viewport_frame,
 };
 
 mod tool_box;
@@ -59,6 +60,8 @@ pub(crate) struct ViewPanel {
     menu: Option<MenuAt>,
     refused: bool,
     open_borders: super::open_borders::OpenBorders,
+    /// The sheet of the open sketch laid for its pick by the frame before.
+    sheet: KeptSheet,
 }
 
 /// A click as the path of nothing in hand reads it: what it landed on, the click, the pick made of it, the change of
@@ -91,6 +94,7 @@ impl ViewPanel {
             menu: None,
             refused: false,
             open_borders: super::open_borders::OpenBorders::default(),
+            sheet: KeptSheet::default(),
         }
     }
 }
@@ -128,7 +132,7 @@ impl Panel<Ask> for ViewPanel {
         // the points the tool in hand moves are no targets of the snap: a point dragged does not snap to itself
         let moving = program.hand.tools.held().map(|tool| tool.derived.moving.clone()).unwrap_or_default();
         let snap = super::sheet_snap::sheet_snap(program, &moving);
-        let laid_sheet = laid_sheet(world, shown, &scene, body_edges(program, &wants));
+        let laid_sheet = laid_sheet(world, shown, &scene, body_edges(program, &wants), &mut self.sheet);
         let sheet_scene = laid_sheet.as_ref().map(|laid| qymcad_pick::SheetScene {
             sketch: &laid.sketch,
             sheet: &laid.sheet,
@@ -295,12 +299,6 @@ fn arrow(open: Option<Id<SketchRec>>) -> Wants {
     Wants { kinds, scope: PickScope::AnyVisible }
 }
 
-/// The sheet of the open sketch laid for its pick in one frame: what it shows and how it is laid on the screen.
-struct LaidSheet {
-    sketch: qymcad_pick::SheetSketch,
-    sheet: qymcad_view::Sheet,
-}
-
 /// WHETHER THE EDGES OF THE BODIES STAND ON THE SHEET: only for a tool in hand that takes an edge (the projection, a
 /// dimension to an edge); with nothing in hand, or a drawing tool, they are neither picked nor snapped to until the
 /// person projects them. Reported behaviour: with "In context" or the bodies shown, the edges of the bodies were
@@ -311,21 +309,6 @@ fn body_edges(program: &Program, wants: &Wants) -> qymcad_viewport::BodyEdges {
     } else {
         qymcad_viewport::BodyEdges::Withheld
     }
-}
-
-/// THE SHEET OF THE OPEN SKETCH laid for its pick in the flat view: picked and snapped by its own picker, as the
-/// released sheet was. None in the 3D view.
-fn laid_sheet(
-    world: &crate::program::World,
-    shown: &View,
-    scene: &Scene,
-    edges: qymcad_viewport::BodyEdges,
-) -> Option<LaidSheet> {
-    let View::Flat(sheet) = shown else { return None };
-    let id = world.sketch()?;
-    let read = world.session.read();
-    let sketch = sheet_sketch(scene.sketch(id)?, read.doc().sketch(id)?, scene.items(), edges);
-    Some(LaidSheet { sketch, sheet: *sheet })
 }
 
 /// What the routing of an event of the area reads.

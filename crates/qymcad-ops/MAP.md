@@ -2809,7 +2809,10 @@ The judge of a constraint against the sketch it is put in: solved with it, the r
 - `pub(in crate::sketch) enum Independence` - What the check of a new constraint found.
 - `pub(in crate::sketch) fn independence(problem: &SketchProblem, key: ConstraintKey, probe: &dyn TrialProbe) -> Independence` - Whether the row `key` of `problem` adds a hold: solved with it, the rank of the rows at the solution says whether it repeats what the others hold or argues with them.
 - `pub(in crate::sketch) struct Judging` - A solve of a sketch problem and what the rank of its rows says at the solution: what [`standing_of`] reads.
-- `pub(in crate::sketch) fn standing_of(judging: &Judging<'_>, key: ConstraintKey) -> Independence` - THE STANDING of the row `key` by the rank of the rows at the solution: in a set of rows that contradict each other, left off at the solution, or refused by the solve (a centre with no radius, a point the sketch does not have, a spline it cannot read), it argues; among the rows the others hold already, it repeats; else it holds.
+- `pub(in crate::sketch) struct Judged` - WHAT [`standing_of`] READS OF A [`Judging`], worked out once for every row judged: the rows of the sets that argue, the rows left off at the solution, the rows the solve refused, and the rank's redundant rows.
+- `impl<'j> Judged<'j>`
+  - `pub(in crate::sketch) fn of(judging: &Judging<'j>) -> Judged<'j>` - What `judging` says of every row, worked out once.
+- `pub(in crate::sketch) fn standing_of(judged: &Judged<'_>, key: ConstraintKey) -> Independence` - THE STANDING of the row `key` by the rank of the rows at the solution: in a set of rows that contradict each other, left off at the solution, or refused by the solve (a centre with no radius, a point the sketch does not have, a spline it cannot read), it argues; among the rows the others hold already, it repeats; else it holds.
 - `pub(in crate::sketch) enum Pin` - Which pin [`pin_holding`] judges.
 - `pub(in crate::sketch) fn pin_holding(sketch: &SketchRec, point: Id<SketchPointRec>, pin: Pin) -> Independence` - Whether a pin of `point` holds anything.
 - `pub struct RepeatedPins` - The pins of the points of a sketch pinned more than once.
@@ -2823,7 +2826,6 @@ The judge of a constraint against the sketch it is put in: solved with it, the r
 - `pub(in crate::sketch) fn reference_rows(problem: &SketchProblem) -> BTreeSet<ConstraintKey>` - The rows of the reference dimensions of `problem`: they measure and hold nothing.
 - `pub(in crate::sketch) fn candidate_misfit(sketch: &SketchRec, evaluation: &Evaluation, row: qymcad_solver::sketch::SolverConstraint, probe: &dyn TrialProbe) -> Option<f64>` - THE MISFIT a constraint not yet in the sketch leaves: the sketch's problem solved with the row put in, the root of the sum of the squares of the residuals of its rows at the solution - the number the released dimension tool said when it rolled a value back (`solve_or_roll_back`, `sk-dim-incompatible`).
 - `pub(in crate::sketch) fn refused(solution: &SketchSolution) -> BTreeSet<ConstraintKey>` - The constraints the solve of `solution` refused to take: those naming a point the problem does not have, a centre with no radius, a spline it cannot read.
-- `fn missed(problem: &SketchProblem, solution: &SketchSolution, key: ConstraintKey) -> bool` - Whether the row `key` is left off at the solution.
 
 ## `qymcad_ops::sketch::solve::kept`
 
@@ -2900,11 +2902,15 @@ The solve of a sketch: the one caller of [`qymcad_solver::sketch::solve`] and [`
 - `pub(crate) enum Pace` - How far a settle's solves go.
 - `pub(crate) struct Settling` - What the settle solves the touched sketches with.
 - `fn touched(base: &DocState, view: DocView<'_>, evaluation: &Evaluation) -> Vec<Id<SketchRec>>` - The sketches to solve: new ones, changed ones, and those whose typed values came out otherwise than in the revision the edit started from (a parameter they read was changed).
+- `struct MovedValues` - THE VALUES WHOSE NUMBER MOVED between the revision an edit started from and its draft ([`differs`]), found once for every sketch of the document: read sketch by sketch, every typed value of every sketch is looked up twice on every step.
+- `impl MovedValues`
+  - `fn between(values: Evaluations<'_>) -> MovedValues` - The values that moved between `values.before` and `values.now`: a key with a number on neither side moved not.
+  - `fn reach(&self, sketch: &SketchRec) -> bool` - Whether a typed value of `sketch` moved: a dimension of it, the size or the turn of an ellipse, the turn of a figure, the height of a text.
+- `fn typed_item(sketch: &SketchRec, item: SketchItem) -> bool` - Whether `item` is a typed value of `sketch` a solve reads: the size or the turn of an ellipse of it, the turn of a figure of it, the height of a text of it.
 - `struct Evaluations` - The values of the revision an edit started from and of its draft.
 - `fn differs(values: Evaluations<'_>, key: &ValueKey) -> bool` - Whether the value `key` has another number now than before.
 - `fn moved_dimensions(values: Evaluations<'_>, sketch: &SketchRec, dimensions: impl Iterator<Item = Id<ConstraintRec>>) -> Vec<Id<ConstraintRec>>` - The dimensions of the sketch whose value has another number now.
 - `fn still_for_values(sketch: &SketchRec, moved: &[Id<ConstraintRec>]) -> Vec<Id<SketchPointRec>>` - THE POINTS A CHANGE OF THE DIMENSIONS `moved` LEAVES ALONE: every point of the sketch but those the dimensions tie, the points of the curves about a centre they size (an arc's ends and centre for its radius) and the points those stand on.
-- `fn values_moved(values: Evaluations<'_>, sketch: &SketchRec) -> bool` - Whether a typed value of the sketch has another number now.
 - `fn lays_dimension(edit: &Edit<'_>, id: Id<SketchRec>) -> bool` - Whether the edit lays a driving dimension new in the sketch `id`: one the check found arguing with the others is laid all the same ([`super::check::standing`]), so the settle writes what the solve reached.
 - `fn held_before(edit: &Edit<'_>, id: Id<SketchRec>, threads: &ThreadBudget) -> bool` - Whether the sketch solved in the revision the edit started from (a sketch new in the edit counts as solved).
 - `const STANDS_SOLVED: f64` - How far a constraint of a sketch may stand off where it holds and the sketch still be taken as solved, mm: the rounding of a solve that settled it (its points written to 1e-12) and far under the 0.3 um a file of the report held its points off by.

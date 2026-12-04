@@ -1,7 +1,7 @@
 //! The faces the history was silent about: named after a named neighbour in waves (a seam), and, the last rule, what
 //! has no named neighbour by where it lies (a face of a body brought in from a file or made of a mesh).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use qymcad_kernel_port::{FaceName, FaceRole, NameId, NameSource, NodeKey};
 use qymcad_value::{CellSide, grid_cell};
@@ -9,6 +9,7 @@ use qymcad_value::{CellSide, grid_cell};
 use super::order::{Orders, Ranked};
 use super::pieces::neighbours;
 use super::{Book, FaceNames, Grain, rounded};
+use crate::bridge::naming::FacePlace;
 use crate::bridge::{Label, NamingFacts};
 
 /// In waves: a face in a corner has orphans for neighbours, and the faces the first wave names anchor the second.
@@ -24,6 +25,8 @@ const PLACE_KEY: Grain = Grain { per_unit: 1e3 };
 /// operations both making "a seam at face N" met in one body would lead a reference to two places at once.
 pub(super) fn seams(node: NodeKey, told: &NamingFacts, faces: &mut FaceNames, book: &mut Book<'_>) {
     let nb = neighbours(told);
+    // the names worn, taken once and kept up to date as this rule gives them: no other rule writes a name meanwhile
+    let mut worn = faces.worn_names();
     for _ in 0..SEAM_WAVES {
         let orphans = faces.orphans();
         if orphans.is_empty() {
@@ -64,9 +67,10 @@ pub(super) fn seams(node: NodeKey, told: &NamingFacts, faces: &mut FaceNames, bo
                     piece,
                     cut: None,
                 };
-                if !faces.worn(NameId::of_face(&name)) {
+                if !worn.contains(&NameId::of_face(&name)) {
                     let id = book.face_id(name);
                     faces.give(*face, id);
+                    worn.insert(id);
                     gave = true;
                 }
             }
@@ -125,9 +129,14 @@ pub(super) fn placed(ask: PlacedAsk<'_>, faces: &mut FaceNames, book: &mut Book<
         return;
     }
     let scale = if ask.scale.is_finite() && ask.scale > 0.0 { ask.scale } else { 1.0 };
+    // the place of every face by its label, the first the facts list for a label as a walk of them found it
+    let mut places: HashMap<Label, &FacePlace> = HashMap::new();
+    for place in &ask.facts.face_places {
+        places.entry(place.face).or_insert(place);
+    }
     let mut by_key: BTreeMap<u64, Vec<Label>> = BTreeMap::new();
     for face in orphans {
-        let Some(place) = ask.facts.face_places.iter().find(|p| p.face == face) else { continue };
+        let Some(place) = places.get(&face) else { continue };
         let mut key = PlaceKey { state: qymcad_math::Fnv64::new() };
         key.mix(place.at.x / scale);
         key.mix(place.at.y / scale);
@@ -137,6 +146,7 @@ pub(super) fn placed(ask: PlacedAsk<'_>, faces: &mut FaceNames, book: &mut Book<
         key.mix(place.normal.z);
         by_key.entry(key.state.value()).or_default().push(face);
     }
+    let mut worn = faces.worn_names();
     for (key, mut members) in by_key {
         members.sort_unstable();
         let mut piece: u16 = 0;
@@ -150,12 +160,13 @@ pub(super) fn placed(ask: PlacedAsk<'_>, faces: &mut FaceNames, book: &mut Book<
                     cut: None,
                 };
                 piece = piece.saturating_add(1);
-                if !faces.worn(NameId::of_face(&name)) || piece == u16::MAX {
+                if !worn.contains(&NameId::of_face(&name)) || piece == u16::MAX {
                     break name;
                 }
             };
             let id = book.face_id(name);
             faces.give(face, id);
+            worn.insert(id);
         }
     }
 }

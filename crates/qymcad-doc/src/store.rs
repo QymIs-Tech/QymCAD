@@ -88,7 +88,9 @@ where
     T: PartialEq,
 {
     fn eq(&self, other: &Store<T>) -> bool {
-        self.items == other.items
+        // one shared value is the same records: none is compared (a sketch of 8 000 points a step leaves alone is one
+        // shared value)
+        Arc::ptr_eq(&self.items, &other.items) || self.items == other.items
     }
 }
 

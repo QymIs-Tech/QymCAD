@@ -73,6 +73,23 @@ bool qym_into_face(const TopoDS_Face& face, const gp_Vec& out, const gp_Dir& alo
     return false;
 }
 
+std::optional<gp_Vec> qym_into_by_wire(const TopoDS_Face& face, const TopoDS_Edge& edge, const gp_Vec& out,
+                                       const gp_Dir& along) {
+    std::optional<TopAbs_Orientation> runs;
+    for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+        if (!e.Current().IsSame(edge)) continue;
+        const TopAbs_Orientation o = e.Current().Orientation();
+        if (runs || (o != TopAbs_FORWARD && o != TopAbs_REVERSED)) return std::nullopt;
+        runs = o;
+    }
+    if (!runs) return std::nullopt;
+    const gp_Vec way = *runs == TopAbs_FORWARD ? gp_Vec(along) : -gp_Vec(along);
+    gp_Vec into = out.Crossed(way);
+    if (into.Magnitude() < gp::Resolution()) return std::nullopt;
+    into.Normalize();
+    return into;
+}
+
 bool qym_all_on_face(const TopoDS_Face& face, std::initializer_list<gp_Pnt> points, double same_point) {
     for (const gp_Pnt& p : points) {
         BRepClass_FaceClassifier cls(face, p, same_point);
@@ -115,6 +132,10 @@ std::optional<QymLean> qym_lean_of_edge(const TopoDS_Edge& edge, const QymShapeA
         gp_Dir n;
         if (!qym_normal_at(edge, face, t, mid, n)) return std::nullopt;
         Beside b{gp_Vec(n), gp_Vec()};
+        if (const std::optional<gp_Vec> by_wire = qym_into_by_wire(face, edge, b.out, gp_Dir(d1))) {
+            b.into = *by_wire;
+            return b;
+        }
         if (!qym_into_face(face, b.out, gp_Dir(d1), mid, length, b.into)) return std::nullopt;
         return b;
     };
