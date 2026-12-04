@@ -15,6 +15,12 @@ sk-angle-pick-end = Төбе таңдалды — C нүктесін шерті�
 sk-paste-nothing-held = Кірістіретін ештеңе жоқ: алдымен эскиз геометриясын көшіріңіз
 # Linear pattern: the switch that adds a second row direction.
 sk-pattern-second-direction = Екінші бағыт
+sk-pattern-along-line = Түзу бойымен
+sk-pattern-pick-line = Бағыт үшін түзуді таңдаңыз
+sk-path-pick = Жолды шертіңіз: қисықты және оған жалғасқан әр қисықты
+sk-path-fill-whole = Бүкіл жол
+sk-path-fill-spacing = Қадам
+sk-path-turn = Жол бойымен бұру
 # The caption of a dimension drawn on the sheet: a length, a radius, a diameter, an angle, a gap between the edges of
 # two circles; a reference dimension shows its caption in brackets.
 sk-dim-caption-length = { $value }
@@ -41,6 +47,7 @@ part-along-edge = Қыр
 part-array-pick-edge = Қадам бойымен жүретін қырды таңдаңыз
 # Extrude: the extent that ends at a face, and its ask.
 cmd-to-face = Бетке дейін
+cmd-along-face = Бет бойымен
 part-pick-face-up-to = Созу жететін бетті шертіңіз
 # Thread: switches that replace the standard values with own ones.
 # Measure: two items that give no distance and no angle.
@@ -53,6 +60,7 @@ m3-delta = Δ { $dx } / { $dy } / { $dz }
 part-sketch-needs-in-context = Бұл бет басқа бөлшекке тиесілі. Онда эскиз салу үшін навигация жолағында «Контекстте» ауыстырғышын қосыңыз
 part-axis-needs-in-context = Бұл қыр басқа бөлшекке тиесілі. Оны ось ретінде алу үшін навигация жолағында «Контекстте» ауыстырғышын қосыңыз
 part-face-needs-in-context = Бұл бет басқа бөлшекке тиесілі. Оны алу үшін навигация жолағында «Контекстте» ауыстырғышын қосыңыз
+part-body-needs-in-context = Бұл дене басқа бөлшекке тиесілі. Оны алу үшін навигация жолағында «Контекстте» қосыңыз
 # The title of a properties card the Part does not know.
 part-card-unknown = Белгісіз қасиеттер карточкасы
 # Faults of the program in what the Part workbench declares, shown when the workbench list is built.

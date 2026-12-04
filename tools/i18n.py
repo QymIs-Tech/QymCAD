@@ -10,11 +10,15 @@ Usage:
     tools/i18n.py --stub <lang>    Append missing translation stubs to i18n/<lang>/*.ftl
     tools/i18n.py --export <lang>  Print missing translation stubs to stdout
     tools/i18n.py --check [lang]   Exit with code 1 if any keys are missing or extra (for CI/hooks)
+    tools/i18n.py --stale <lang>   List keys whose English lines were changed after their translation's lines
+    tools/i18n.py --self-test      Check the reading of messages and of blame
 """
 import argparse
+import datetime
 import os
 import re
 import signal
+import subprocess
 import sys
 from pathlib import Path
 
@@ -130,6 +134,121 @@ def parse_ftl(path: Path) -> dict:
         }
 
     return entries
+
+
+def entry_lines(path: Path) -> dict:
+    """The lines of each message of a Fluent file: key -> the numbers of its first line and of its continuations."""
+    spans = {}
+    key = None
+    with open(path, "r", encoding="utf-8") as f:
+        for line_no, raw_line in enumerate(f, 1):
+            line = raw_line.rstrip("\r\n")
+            m = MESSAGE_RE.match(line)
+            if m and not line.startswith((" ", "\t")):
+                key = m.group(1)
+                spans[key] = [line_no]
+            elif key is not None and line.startswith((" ", "\t", "}")):
+                spans[key].append(line_no)
+            else:
+                key = None
+    return spans
+
+
+def blamed_times(path: Path) -> dict:
+    """When each line of a file was last changed, by `git blame`: line number -> the committer time, seconds."""
+    out = subprocess.run(
+        ["git", "blame", "--line-porcelain", "--", str(path.relative_to(ROOT))],
+        cwd=ROOT, capture_output=True, text=True, check=True,
+    ).stdout
+    return porcelain_times(out)
+
+
+def porcelain_times(out: str) -> dict:
+    """The committer time of each line of a `git blame --line-porcelain` output: line number -> seconds."""
+    times = {}
+    commit_time = {}
+    sha = None
+    line_no = None
+    for row in out.split("\n"):
+        head = re.match(r"^([0-9a-f]{40}) \d+ (\d+)", row)
+        if head:
+            sha, line_no = head.group(1), int(head.group(2))
+        elif row.startswith("committer-time "):
+            commit_time[sha] = int(row.split()[1])
+        elif row.startswith("\t") and line_no is not None:
+            times[line_no] = commit_time.get(sha, 0)
+    return times
+
+
+def key_times(path: Path) -> dict:
+    """When each message of a file was last changed: key -> the latest time of its lines."""
+    return latest_of(entry_lines(path), blamed_times(path))
+
+
+def latest_of(spans: dict, times: dict) -> dict:
+    """The latest time of the lines of each message: key -> seconds."""
+    return {key: max(times.get(n, 0) for n in lines) for key, lines in spans.items()}
+
+
+def self_test() -> int:
+    """The lines of a message, a message of several lines among them, and the times blame gives them, read as meant."""
+    import tempfile
+    bad = []
+    ftl = "# a comment\none = One\nmany = { $n ->\n    [one] a thing\n   *[other] things\n}\n\nlast = Last\n"
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "t.ftl"
+        path.write_text(ftl, encoding="utf-8")
+        spans = entry_lines(path)
+    if spans != {"one": [2], "many": [3, 4, 5, 6], "last": [8]}:
+        bad.append(f"the lines of the messages: {spans}")
+    sha_a, sha_b = "a" * 40, "b" * 40
+    porcelain = "\n".join([
+        f"{sha_a} 1 1 1", "committer-time 100", "\tone = One",
+        f"{sha_b} 2 2 1", "committer-time 300", "\tmany = { $n ->",
+        f"{sha_a} 3 3 1", "\t    [one] a thing",
+    ])
+    times = porcelain_times(porcelain)
+    if times != {1: 100, 2: 300, 3: 100}:
+        bad.append(f"the times of the lines: {times}")
+    latest = latest_of({"one": [1], "many": [2, 3]}, times)
+    if latest != {"one": 100, "many": 300}:
+        bad.append(f"the latest time of a message of several lines: {latest}")
+    for line in bad:
+        print(red(line))
+    print("self-test: " + ("ok" if not bad else f"{len(bad)} wrong"))
+    return 1 if bad else 0
+
+
+def stale_keys(lang: str) -> list:
+    """The keys of `lang` whose English lines were changed after the lines of the translation: (file, key, English
+    time, translation time), by file and key."""
+    stale = []
+    for en_path in sorted((I18N_DIR / REFERENCE_LANG).glob("*.ftl")):
+        own = I18N_DIR / lang / en_path.name
+        if not own.is_file():
+            continue
+        english = key_times(en_path)
+        translated = key_times(own)
+        for key in sorted(english):
+            if key in translated and english[key] > translated[key]:
+                stale.append((en_path.name, key, english[key], translated[key]))
+    return stale
+
+
+def day_of(seconds: int) -> str:
+    """The day of a time in seconds, as YYYY-MM-DD."""
+    return datetime.date.fromtimestamp(seconds).isoformat()
+
+
+def print_stale(ref_files: dict, lang: str) -> int:
+    """Print the stale keys of `lang` with their English values; how many."""
+    stale = stale_keys(lang)
+    for name, key, en_time, own_time in stale:
+        value = ref_files.get(name, {}).get(key, {}).get("value", "")
+        print(f"[{name}] {bold(key)}  en {day_of(en_time)} > {lang} {day_of(own_time)}")
+        print(f"    en: {dim(value)}")
+    print(f"{len(stale)} stale in {lang}")
+    return len(stale)
 
 
 def load_language(lang_code: str) -> dict:
@@ -330,6 +449,8 @@ def main():
         parser.add_argument("--stub", metavar="LANG", help="Append missing translation stubs to i18n/<lang>/*.ftl")
         parser.add_argument("--export", metavar="LANG", help="Print missing translation stubs for <lang> to stdout")
         parser.add_argument("--check", nargs="?", const="ALL", default=None, help="Check that language(s) are 100%% complete")
+        parser.add_argument("--stale", metavar="LANG", help="List keys whose English changed after their translation")
+        parser.add_argument("--self-test", action="store_true", help="Check the reading of messages and of blame")
 
         args = parser.parse_args()
 
@@ -337,6 +458,15 @@ def main():
         if not ref_files:
             print(red(f"Error: reference language '{REFERENCE_LANG}' not found in {I18N_DIR}"), file=sys.stderr)
             sys.exit(1)
+
+        if args.self_test:
+            sys.exit(self_test())
+
+        # 0. Stale translations
+        if args.stale:
+            validate_lang_code(args.stale)
+            print_stale(ref_files, args.stale)
+            sys.exit(0)
 
         # 1. Stub generation mode
         if args.stub:

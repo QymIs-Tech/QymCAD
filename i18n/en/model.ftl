@@ -656,7 +656,7 @@ scene-hidden-no-place = It has no place in space to be shown.
 
 select-dropped-gone = A selected item is no longer in the model and has left the selection.
 select-dropped-not-built = A selected item is not built (its operation is switched off or below the rollback bar) and has left the selection.
-select-dropped-split = A selected item was split into pieces and has left the selection. Select the piece you need.
+select-dropped-split = A selected item was split into pieces and has left the selection. Select the piece needed.
 select-dropped-merged = A selected face merged into a neighbour and has left the selection.
 select-dropped-rejoined = A selected piece of a cut face is whole again and has left the selection.
 select-dropped-unnamed = A selected item can no longer be found in the model and has left the selection.
@@ -1448,7 +1448,7 @@ kernel-torus-through-itself = The tube is not thinner than the ring, so the toru
 # A trim refusal: the tool does not divide the body.
 kernel-trim-divides-nothing = The tool does not divide the body: there is nothing to trim away. Move the tool so that it cuts through the body.
 # A trim refusal: no piece lies on the side to keep.
-kernel-trim-keeps-nothing = No piece lies on the side to keep. Flip the side to keep.
+kernel-trim-keeps-nothing = No piece of the sheet lies where it was clicked. Reopen the trim and click the part of the sheet that should stay.
 # A fault: the profile came in a layout of another version.
 kernel-wire-version = The profile came in a layout of version { $got }, which this program does not read. Save the project and report the problem.
 # An export fault: a body to write is not built.
