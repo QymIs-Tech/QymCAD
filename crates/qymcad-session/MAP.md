@@ -547,7 +547,7 @@ The trials a check and a preview ask the kernel for, off the window's thread, an
 - `struct Running` - A trial running as a job.
 - `pub(crate) enum Asking` - Whether a look at the desk leaves the ask waiting for a trial.
 - `struct Desk`
-- `struct Looked` - An ask looked at, and for which revisions.
+- `struct Looked` - An ask looked at, for which revisions, and when last.
 - `impl Desk`
   - `fn note(&mut self, looked: Looked)` - `looked` made the newest of the current asks.
   - `fn wait(&mut self, ask: Waiting)` - `ask` waiting from `since`, unless it waits already; the oldest pushed out past [`ASKS`].
@@ -557,7 +557,7 @@ The trials a check and a preview ask the kernel for, off the window's thread, an
   - `fn desk(&self) -> MutexGuard<'_, Desk>`
   - `pub(crate) fn look(&self, ask: &TrialAsk, at: Stamp, now: Instant, asking: Asking) -> Option<TrialDone>` - The answer kept for `ask` at `at`; none kept, the ask waits for a trial when `asking` remembers it.
   - `pub(crate) fn due(&self, now: Instant, current: Stamp) -> Option<Waiting>` - The ask whose pause has passed at `now`, taken off the desk; an ask for revisions other than `current` is dropped, as its answer would hold for nothing shown.
-  - `pub(crate) fn older_than(&self, ask: &Waiting) -> Vec<JobId>` - The trials running for an ask no longer current and other than `ask`: the ones newer asks stop.
+  - `pub(crate) fn older_than(&self, ask: &Waiting) -> Vec<JobId>` - THE TRIALS RUNNING FOR AN ASK NO LONGER LOOKED AT, other than `ask`: the ones a newer ask stops.
   - `pub(crate) fn started(&self, id: JobId, ask: Waiting)` - A trial of `ask` started as job `id`.
   - `pub(crate) fn owns(&self, id: JobId) -> bool` - Whether job `id` is a trial of this desk.
   - `pub(crate) fn landed(&self, id: JobId, done: TrialDone, now: Instant)` - The trial `id` landed with `done`: kept, the oldest answer going past [`KEPT`].

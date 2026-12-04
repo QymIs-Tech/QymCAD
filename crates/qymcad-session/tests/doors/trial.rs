@@ -218,6 +218,77 @@ fn a_rounding_the_kernel_refuses_carries_its_ghost_however_often_its_preview_is_
     assert!(without.is_empty(), "{} of {} answers with no ghost: {without:#?}", without.len(), seen.len());
 }
 
+/// `spec` with its size - the radius of a rounding, the wall of a shell, the diameter of a hole - typed as `size`.
+fn sized(mut spec: FeatureKind, size: f64) -> FeatureKind {
+    if let FeatureKind::Fillet(fillet) = &mut spec {
+        fillet.radius = Value::literal(size);
+    }
+    if let FeatureKind::Shell(shell) = &mut spec {
+        shell.thickness = Value::literal(size);
+    }
+    if let FeatureKind::Hole(hole) = &mut spec {
+        hole.diameter = Value::literal(size);
+    }
+    spec
+}
+
+/// The sizes a person types over, one after another, the last kept.
+const TYPED_OVER: [f64; 3] = [1.0, 1.5, 2.0];
+
+/// THE TRIALS OF A VALUE TYPED OVER ARE STOPPED, for every command that makes a node: its size typed 1, 1.5 and 2 one
+/// after another while the workers are busy elsewhere, the preview of each asked and its trial started past the pause:
+/// the trials of 1 and 1.5 are stopped when the next starts and land no answer, the preview of 2 shows a body.
+/// Reported behaviour: 2, 3 and 4 typed into the radius of a rounding of a grid, the trial of 2 ran its 15 s, holding
+/// the kernel, and the preview of 4 came after it and the trial of 3.
+#[test]
+fn the_trials_of_a_value_typed_over_are_stopped_and_answer_nothing() {
+    let mut wrong = Vec::new();
+    for command in COMMANDS {
+        let mut bench = Bench::with_jobs(&format!("trial-typed-over-{command:?}"), Jobs::OnWorkers);
+        let block = bench.block(Vec3 { x: 20.0, y: 20.0, z: 10.0 });
+        let part = bench.part();
+        let typed = |size: f64| {
+            OpRequest::Feature(FeatureOp::Create(Box::new(NewFeature {
+                spec: sized(spec(&bench, BodyKey::own(block), command), size),
+                part,
+                place: NodePlace::AtBar,
+            })))
+        };
+        let requests: Vec<OpRequest> = TYPED_OVER.iter().map(|size| typed(*size)).collect();
+        let mut later = Instant::now();
+        {
+            let _hold = bench.hold_workers();
+            for request in &requests {
+                let _asked = bench.session.preview(request);
+                later += DEBOUNCE + DEBOUNCE;
+                let _started = bench.session.tick(later);
+            }
+        }
+        bench.settle();
+        let (last, over) = requests.split_last().expect("values typed");
+        for (request, size) in over.iter().zip(TYPED_OVER) {
+            let answer = bench.session.preview(request);
+            if !matches!(answer, Preview::Pending) {
+                wrong.push(format!("{command:?}: the trial of {size} typed over answered: {answer:?}"));
+            }
+        }
+        let mut answer = bench.session.preview(last);
+        for _ in 0..TICKS {
+            if !matches!(answer, Preview::Pending) {
+                break;
+            }
+            later += DEBOUNCE + DEBOUNCE;
+            let _landed = bench.session.tick(later);
+            bench.settle();
+            answer = bench.session.preview(last);
+        }
+        if !matches!(answer, Preview::Body(_)) {
+            wrong.push(format!("{command:?}: the value kept shows {answer:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 /// THE TRIALS OF A TOOL PUT DOWN ARE STOPPED AND ANSWER NOTHING, for every command that makes a node: its preview asked
 /// on the block, its trial started while the workers are busy elsewhere, the tool put down (`let_trials_go`) - the
 /// workers let go, the trial lands no answer, and the preview asked again at the same revisions waits for a trial of

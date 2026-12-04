@@ -202,24 +202,26 @@ struct Desk {
     /// The asks waiting for their pause, oldest first, at most [`ASKS`].
     waiting: VecDeque<Waiting>,
     running: Vec<Running>,
-    /// The asks looked at last, oldest first, at most [`ASKS`]: a trial running for one of them is still wanted.
+    /// The asks looked at last, oldest first, at most [`ASKS`]: a trial running for one of them is still wanted, while
+    /// it is looked at in the round of the ask that starts ([`TrialDesk::older_than`]).
     current: VecDeque<Looked>,
     /// The ask of the request the edit door applied last: its trial running is let finish when the tool is put down,
     /// and the rebuild of that request lands the body it built ([`TrialDesk::let_go`]).
     applied: Option<TrialAsk>,
 }
 
-/// An ask looked at, and for which revisions.
+/// An ask looked at, for which revisions, and when last.
 #[derive(Clone, Debug, PartialEq)]
 struct Looked {
     ask: TrialAsk,
     at: Stamp,
+    seen: Instant,
 }
 
 impl Desk {
     /// `looked` made the newest of the current asks.
     fn note(&mut self, looked: Looked) {
-        self.current.retain(|one| *one != looked);
+        self.current.retain(|one| one.ask != looked.ask || one.at != looked.at);
         self.current.push_back(looked);
         while self.current.len() > ASKS {
             let _oldest = self.current.pop_front();
@@ -267,7 +269,7 @@ impl TrialDesk {
         if asking == Asking::Only {
             return None;
         }
-        desk.note(Looked { ask: ask.clone(), at });
+        desk.note(Looked { ask: ask.clone(), at, seen: now });
         let running = desk.running.iter().any(|r| r.at == at && r.ask == *ask);
         if !running {
             desk.wait(Waiting { ask: ask.clone(), at, since: now });
@@ -284,12 +286,16 @@ impl TrialDesk {
         desk.waiting.remove(ready)
     }
 
-    /// The trials running for an ask no longer current and other than `ask`: the ones newer asks stop.
+    /// THE TRIALS RUNNING FOR AN ASK NO LONGER LOOKED AT, other than `ask`: the ones a newer ask stops. An ask the
+    /// tool still looks at since `ask` began to wait - the check of the value whose preview starts - is wanted; an ask
+    /// of a value typed over is looked at no more. Reported behaviour: 2, 3 and 4 typed into the radius of a rounding
+    /// of a grid, the trial of 2 - still among the asks looked at last - ran its 15 s, holding the kernel, and the
+    /// preview of 4 came after it and the trial of 3.
     pub(crate) fn older_than(&self, ask: &Waiting) -> Vec<JobId> {
         let desk = self.desk();
-        let wanted = |r: &Running| {
-            (r.ask == ask.ask && r.at == ask.at) || desk.current.iter().any(|one| one.ask == r.ask && one.at == r.at)
-        };
+        let looked_since =
+            |r: &Running| desk.current.iter().any(|one| one.ask == r.ask && one.at == r.at && one.seen >= ask.since);
+        let wanted = |r: &Running| (r.ask == ask.ask && r.at == ask.at) || looked_since(r);
         desk.running.iter().filter(|r| !wanted(r)).map(|r| r.id).collect()
     }
 
