@@ -2348,7 +2348,7 @@ THE INDEX OF THE CONSTRAINTS OF A SKETCH a settle reads: the touchings not held 
   - `pub(super) fn naming(&self, point: Id<SketchPointRec>) -> impl Iterator<Item = Id<ConstraintRec>> + '_` - The constraints naming `point`; none for a point no constraint names.
   - `pub(super) fn count(&self, point: Id<SketchPointRec>) -> usize` - How many constraints name `point`.
 - `impl ConstraintIndex`
-  - `pub(super) fn caught_up<'k>(kept: &'k mut Option<ConstraintIndex>, sketch: &SketchRec) -> &'k ConstraintIndex` - THE INDEX OF `sketch`'s CONSTRAINTS, caught up from `kept`, the index read before, where the log of the store reaches back to it, else read whole; kept in `kept` for the next.
+  - `pub(super) fn caught_up<'k>(kept: &'k mut Option<ConstraintIndex>, sketch: &SketchRec) -> &'k ConstraintIndex` - THE INDEX OF `sketch`'s CONSTRAINTS, caught up from `kept`, the index read before, where the logs of the two stores reach back to one store ([`qymcad_doc::Store::written_between`]: the store read before, or a store it and the sketch were both copied from - a check settles a copy beside the run), else read whole; kept in `kept` for the next.
   - `pub(super) fn of(sketch: &SketchRec) -> ConstraintIndex` - The index of `sketch`'s constraints, read whole: one pass over them.
   - `pub(super) fn touchings(&self) -> impl Iterator<Item = Id<ConstraintRec>> + '_` - The touchings not held at an end, in the order of their constraints.
   - `pub(super) fn dimensions(&self) -> impl Iterator<Item = Id<ConstraintRec>> + '_` - The constraints carrying a dimension, in their order.

@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use qymcad_doc::{ConstraintKind, ConstraintRec, Id, SketchPointRec, SketchRec, Store, Written};
+use qymcad_doc::{ConstraintKind, ConstraintRec, Id, SketchPointRec, SketchRec, Store};
 use qymcad_math::work::{WorkKind, did};
 
 /// The index of the constraints of one store, and that store.
@@ -43,26 +43,24 @@ impl Named {
 }
 
 impl ConstraintIndex {
-    /// THE INDEX OF `sketch`'s CONSTRAINTS, caught up from `kept`, the index read before, where the log of the store
-    /// reaches back to it, else read whole; kept in `kept` for the next.
+    /// THE INDEX OF `sketch`'s CONSTRAINTS, caught up from `kept`, the index read before, where the logs of the two
+    /// stores reach back to one store ([`qymcad_doc::Store::written_between`]: the store read before, or a store it
+    /// and the sketch were both copied from - a check settles a copy beside the run), else read whole; kept in `kept`
+    /// for the next. Caught up through the log of the sketch alone, an index read for a check's copy is read whole
+    /// again for the run: 20 480 records a step among 4 096 rectangles.
     pub(super) fn caught_up<'k>(kept: &'k mut Option<ConstraintIndex>, sketch: &SketchRec) -> &'k ConstraintIndex {
         let now = &sketch.constraints;
         let Some(mut index) = kept.take() else { return kept.insert(Self::of(sketch)) };
-        match now.written_since(&index.store) {
-            Written::Nothing => kept.insert(index),
-            Written::Ids(ids) => {
-                did(WorkKind::RecordWalked, ids.len());
-                for id in &ids {
-                    index.forget(*id);
-                    if let Some(record) = now.get(*id) {
-                        index.learn(record);
-                    }
-                }
-                index.store = now.clone();
-                kept.insert(index)
+        let Some(ids) = now.written_between(&index.store).known() else { return kept.insert(Self::of(sketch)) };
+        did(WorkKind::RecordWalked, ids.len());
+        for id in &ids {
+            index.forget(*id);
+            if let Some(record) = now.get(*id) {
+                index.learn(record);
             }
-            Written::Unknown => kept.insert(Self::of(sketch)),
         }
+        index.store = now.clone();
+        kept.insert(index)
     }
 
     /// The index of `sketch`'s constraints, read whole: one pass over them.
