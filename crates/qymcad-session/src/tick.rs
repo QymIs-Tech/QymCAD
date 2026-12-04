@@ -175,9 +175,9 @@ impl Session {
         }
     }
 
-    /// Installs derived data of the head and says how its rebuild, run for `ran_for`, ended; an edit whose rebuild the
-    /// person stopped or that unwound is taken back ([`crate::rollback`]); an export that waited for it starts, and the
-    /// projections it found unlaid are laid.
+    /// Installs derived data of the head and says how its rebuild, run for `ran_for`, ended; an edit whose rebuild
+    /// unwound is taken back ([`crate::rollback`]), one the person stopped was taken back at the press; an export that
+    /// waited for it starts, and the projections it found unlaid are laid.
     fn install(&mut self, derived: Option<Arc<Derived>>, ran_for: DocRev) {
         let Some(derived) = derived else { return };
         self.board.rebuild_ended(derived.report());

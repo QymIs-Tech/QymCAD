@@ -299,7 +299,6 @@ The host of one open document: everything that belongs to it and to nothing else
   - `pub(crate) fn kernel(&self) -> KernelHost` - A kernel session at the program's mesh density for one document.
   - `pub(crate) fn kernel_settings(&self) -> KernelSettings` - What every kernel session of the program is opened with: the quality of the mesh density, the threads, where the kernel's developer detail goes, the cache folder.
 - `pub(crate) struct DocHost` - The host of one open document.
-- `pub(crate) enum StopAsked` - Whether the person asked the running rebuild to stop: a stop the scheduler asks itself (a run of an older revision, a run from the memo when everything is to be built again) takes nothing back.
 - `pub(crate) struct QueuedSave` - A save waiting for the save before it.
 - `fn kernel_quality(density: MeshDensity) -> GeomQuality` - The kernel's quality of the program's mesh density.
 - `impl DocHost`
@@ -563,6 +562,7 @@ The trials a check and a preview ask the kernel for, off the window's thread, an
   - `pub(crate) fn landed(&self, id: JobId, done: TrialDone, now: Instant)` - The trial `id` landed with `done`: kept, the oldest answer going past [`KEPT`].
   - `pub(crate) fn dropped(&self, id: JobId)` - The trial `id` ended without an answer (stopped, or unwound).
   - `pub(crate) fn let_go(&self) -> Vec<JobId>` - Every ask waiting and current let go; the trials running, to be stopped - but the trial of the request just applied, which the rebuild of that request takes its body from (stopped, the rebuild built the whole body again from nothing).
+  - `pub(crate) fn every_running(&self) -> Vec<JobId>` - Every trial running, the trial of the request just applied among them: what a stop of the rebuild stops, so the lock of the kernel a trial holds is let go and the stopped run takes it at once.
   - `pub(crate) fn applying(&self, ask: TrialAsk)` - The request applied, asked as its preview asked it: a trial of it running is not stopped by the put down.
 - `pub(crate) struct Probe` - The trials a check reads: the desk's answers at the revisions checked against, and sketch solves on the program's thread budget.
 - `impl TrialProbe for Probe<'_>`
@@ -614,9 +614,9 @@ STEPS TAKEN BACK WITHOUT A REDO, AND THE EDIT A REBUILD COULD NOT FINISH.
 - `impl Session`
   - `pub fn take_back(&mut self) -> UndoOutcome` - TAKES BACK THE LAST STEP AND FORGETS IT: the document as it was before the step, and no step to redo.
   - `pub fn take_back_made(&mut self, made: &[AnyId]) -> Option<UndoOutcome>` - TAKES BACK THE STEP THAT MADE `made` AND FORGETS IT, only when that step is the last one undo reaches: a step undone since, or laid on top of it, is not the step the take made, and nothing is taken back.
-  - `pub(crate) fn after_rebuild(&mut self, ended: &RebuildEnd, ran_for: DocRev)` - After derived data of a run for `ran_for` was installed: a run derived to its end marks the revision derived; a run the person stopped, or one that unwound, takes back the edit it was deriving.
-  - `fn take_back_unbuilt(&mut self, ran_for: DocRev, why: Unbuilt)` - Takes back the edit on top when the rebuild of `ran_for` derived it and the revision under it was derived.
-- `enum Unbuilt` - Why a rebuild did not derive the edit it ran for.
+  - `pub(crate) fn after_rebuild(&mut self, ended: &RebuildEnd, ran_for: DocRev)` - After derived data of a run for `ran_for` was installed: a run derived to its end marks the revision derived; a run that unwound takes back the edit it was deriving; a run the person stopped took it back when they asked ([`Session::stop_rebuild`]).
+  - `pub(crate) fn take_back_unbuilt(&mut self, ran_for: DocRev, why: Unbuilt) -> bool` - Takes back the edit on top when the rebuild of `ran_for` derived it and the revision under it was derived; whether it was taken back.
+- `pub(crate) enum Unbuilt` - Why a rebuild did not derive the edit it ran for.
 
 ## `qymcad_session::sample`
 
@@ -680,7 +680,7 @@ THE SESSION: the one owner of the open document and the doors that change it.
   - `pub fn hand_show(&mut self, tick: qymcad_scene::HandShown)` - Shows or hides an item by its tick in the tree: the one door, never a step, not saved; the tick of the same item before it is replaced.
   - `pub fn view(&mut self, change: CameraChange) -> qymcad_view::Applied` - Changes the view of the document: never a step.
   - `pub fn settings_changed(&mut self, general: GeneralSettings)` - Takes changed general settings: the undo cap and the autosave period follow at once; a new mesh density opens a kernel session of it and every body is built again into it.
-  - `pub fn stop_rebuild(&mut self) -> StopOutcome` - Asks the running rebuild to stop; it lands with what it derived so far, and the edit it was deriving is taken back when the revision under it was derived to its end; that edit goes to redo and the board says so.
+  - `pub fn stop_rebuild(&mut self) -> StopOutcome` - ASKS THE RUNNING REBUILD TO STOP, once, and lets the window go on at once: the edit it was deriving is taken back now - when the revision under it was derived to its end; it goes to redo and the board says so - not when the run lands, as the run may be inside a step of the kernel heard only at its end.
   - `pub fn let_trials_go(&mut self)` - THE TRIALS OF A TOOL PUT DOWN LET GO: the asks waiting and current leave the desk and every trial running is asked to stop, so the kernel it holds is free for the next tool's preview.
   - `pub fn rebuild_everything(&mut self)` - The next rebuild starts from nothing: every node is built again.
   - `pub fn new_event(&mut self)` - Starts a new action of the person on the board: what the previous one said leaves the status line.
@@ -721,7 +721,7 @@ The tick of the session, once per frame: the jobs that ended land, the rebuild f
   - `fn route_part_saved(&mut self, id: JobId, saved: &crate::library::SavedPart)` - A part saved to the library, where this session waits for it.
   - `fn route_part_read(&mut self, id: JobId, read: crate::library::PartRead)` - A part of the library read, where this session waits for it.
   - `fn route_unfinished(&mut self, id: JobId, unfinished: Unfinished)` - Hands a job that ended without an output to what started it.
-  - `fn install(&mut self, derived: Option<Arc<Derived>>, ran_for: DocRev)` - Installs derived data of the head and says how its rebuild, run for `ran_for`, ended; an edit whose rebuild the person stopped or that unwound is taken back ([`crate::rollback`]); an export that waited for it starts, and the projections it found unlaid are laid.
+  - `fn install(&mut self, derived: Option<Arc<Derived>>, ran_for: DocRev)` - Installs derived data of the head and says how its rebuild, run for `ran_for`, ended; an edit whose rebuild unwound is taken back ([`crate::rollback`]), one the person stopped was taken back at the press; an export that waited for it starts, and the projections it found unlaid are laid.
   - `fn trial_tick(&mut self, now: Instant)` - Starts the trial whose pause has passed, stopping the trials of older asks.
   - `fn kinds_tick(&mut self)` - Starts the counts of surfaces the tools asked since the last tick ([`crate::kinds`]).
   - `fn autosave_tick(&mut self, now: Instant)` - Writes the autosave when it is due and no save, autosave or rebuild of the document runs: its job holds a permit, which leaves the kernel's own pool off for the rebuild, and it waits on the kernel the rebuild holds.

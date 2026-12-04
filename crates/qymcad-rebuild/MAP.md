@@ -940,7 +940,7 @@ THE SCHEDULER of the rebuild. The one job owned here is "keep the derived data f
   - `fn memo_from(&self, from: Start) -> Arc<Derived>` - The memo the next run starts from: the memo, or only its table of names.
   - `fn owed(&self, from: Start, loads: &Loads, rev: DocRev, kernel: &KernelHost) -> Owed` - What the head `rev` is owed when the next run starts `from` with `loads` to load.
   - `pub fn land(&mut self, id: JobId, landing: RebuildLanding) -> Option<Arc<Derived>>` - Takes the landing of job `id`.
-  - `pub fn stop<T>(&mut self, jobs: &mut JobRunner<T>) -> StopOutcome where T: Send + 'static` - Asks the running rebuild to stop.
+  - `pub fn stop<T>(&mut self, jobs: &mut JobRunner<T>) -> StopOutcome where T: Send + 'static` - Asks the running rebuild to stop, once: a run asked before answers [`StopOutcome::AskedBefore`].
   - `fn forget_held(&mut self)` - Forgets the wants that are met and the blobs that are loaded or whose bodies are gone.
 - `fn loaded(memo: &Derived, session: &mut dyn KernelSession, loads: &Loads) -> Derived` - The memo of a run with the blobs of the bodies wanted loaded into the session, each on its own so one damaged blob does not keep the others out; a body whose blob does not load, or that has none, has its node built again.
 - `struct RebuildLook` - How a rebuild shows while it runs, and what it says.

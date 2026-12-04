@@ -274,20 +274,8 @@ pub(crate) struct DocHost {
     /// The key of the last revision a rebuild derived to its end: an edit on top of it whose rebuild is stopped by the
     /// person, or unwinds, is taken back ([`crate::rollback`]).
     pub(crate) computed: Option<DocKey>,
-    /// Whether the person asked the running rebuild to stop.
-    pub(crate) stop: StopAsked,
     /// What opening the file said it left out: listed among the faults while this document is open.
     pub(crate) opened: Vec<qymcad_notice::Notice>,
-}
-
-/// Whether the person asked the running rebuild to stop: a stop the scheduler asks itself (a run of an older revision,
-/// a run from the memo when everything is to be built again) takes nothing back.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum StopAsked {
-    /// Nobody did.
-    No,
-    /// The person did.
-    ByPerson,
 }
 
 /// A save waiting for the save before it.
@@ -375,7 +363,6 @@ impl DocHost {
             waiting_export: None,
             sheet_wanted: None,
             computed,
-            stop: StopAsked::No,
             opened: Vec::new(),
         }
     }

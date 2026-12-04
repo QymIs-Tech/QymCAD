@@ -22,6 +22,7 @@
 #include <GeomAPI_ProjectPointOnSurf.hxx>
 #include <GeomLProp_SLProps.hxx>
 #include <Geom2d_Curve.hxx>
+#include <IMeshData_Status.hxx>
 #include <IMeshTools_Parameters.hxx>
 #include <Poly_Triangulation.hxx>
 #include <TopExp.hxx>
@@ -373,15 +374,29 @@ QymStatus qym_mesh_tessellate(const QymContext* cx, const QymTessellateAsk* ask,
             if (!qym_has_triangles(face)) ++laid;
         }
         if (cx->tally != nullptr) cx->tally->faces_meshed.fetch_add(laid, std::memory_order_relaxed);
-        BRepMesh_IncrementalMesh mesher(s.shape, ask->deflection, false, ask->angle, true);
-        mesher.Perform();
-        for (int i = 1; i <= faces.Extent(); ++i)
+        // the mesher hears the stop of the call between its steps: a rounding of a grid of thousands of faces is
+        // meshed for a second after its blend, and a stop asked meanwhile is heard at the next face
+        IMeshTools_Parameters asked;
+        asked.Deflection = ask->deflection;
+        asked.Angle = ask->angle;
+        asked.Relative = false;
+        asked.InParallel = true;
+        const occ::handle<QymProgress> heard = new QymProgress(cx->stop);
+        BRepMesh_IncrementalMesh mesher(s.shape, asked, heard->Start());
+        if ((mesher.GetStatusFlags() & IMeshData_UserBreak) != 0) throw QymStopped();
+        mesher.Perform(heard->Start());
+        if ((mesher.GetStatusFlags() & IMeshData_UserBreak) != 0) throw QymStopped();
+        for (int i = 1; i <= faces.Extent(); ++i) {
+            qym_hear(*cx);
             if (!qym_has_triangles(faces(i))) qym_mesh_again(faces(i), ask->deflection, ask->angle);
+        }
         // a face left without triangles at a fine angle is tried at the coarser fallback: at 0.15 rad the rounded
         // boss of the frame sample was left a face without triangles, at 0.3 it meshed
-        for (int i = 1; i <= faces.Extent(); ++i)
+        for (int i = 1; i <= faces.Extent(); ++i) {
+            qym_hear(*cx);
             if (!qym_has_triangles(faces(i)) && ask->angle < ask->fallback)
                 qym_mesh_again(faces(i), ask->deflection, ask->fallback);
+        }
         auto mesh = std::make_unique<QymMesh>();
         for (int i = 1; i <= faces.Extent(); ++i) {
             const QymLabel* label = s.faces.Seek(faces(i));

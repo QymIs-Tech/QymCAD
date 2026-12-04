@@ -60,7 +60,12 @@ pub enum RebuildLanding {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StopOutcome {
     /// The run was asked to stop; it lands with what it derived so far.
-    Asked,
+    Asked {
+        /// The revision the run derives.
+        ran_for: DocRev,
+    },
+    /// The run was asked to stop before: nothing more is asked of it.
+    AskedBefore,
     /// No run is going.
     NothingRunning,
     /// The runner refused.
@@ -505,16 +510,19 @@ impl Rebuilder {
         }
     }
 
-    /// Asks the running rebuild to stop.
+    /// Asks the running rebuild to stop, once: a run asked before answers [`StopOutcome::AskedBefore`].
     pub fn stop<T>(&mut self, jobs: &mut JobRunner<T>) -> StopOutcome
     where
         T: Send + 'static,
     {
         let Some(running) = &mut self.running else { return StopOutcome::NothingRunning };
+        if running.asked == Asked::Yes {
+            return StopOutcome::AskedBefore;
+        }
         match jobs.stop(running.id) {
             Ok(()) => {
                 running.asked = Asked::Yes;
-                StopOutcome::Asked
+                StopOutcome::Asked { ran_for: running.rev }
             }
             Err(refused) => StopOutcome::Refused(refused),
         }

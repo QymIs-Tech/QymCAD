@@ -184,3 +184,24 @@ fn a_rounding_of_one_stripe_asks_the_stop_along_its_walk() {
     let walked = asks_of(Long::VariedRounding);
     assert!(walked > laid + 10, "the walked stripe asked the stop {walked} times, the laid one {laid}");
 }
+
+/// The faces of a block.
+const BLOCK_FACES: usize = 6;
+
+/// THE DISPLAY MESH OF A BODY ASKS THE STOP AT EVERY FACE: a block built asks the stop at least twice for each of its
+/// faces - once in each pass over the faces the mesher left without triangles - besides what the mesher and the door
+/// ask, so a stop asked while a body of thousands of faces is meshed is heard at its next face. Reported behaviour:
+/// Cancel of a rebuild could be pressed again and again, and the window stood for minutes, the rounding of a grid
+/// meshed whole after its stop.
+#[test]
+fn the_display_mesh_of_a_body_asks_the_stop_at_every_face() {
+    let mut k = Kernel::new();
+    let counted = Counting::from(usize::MAX);
+    k.apply_hearing(Ask::new_body(UNION + 1, block_work(10.0, Point3::ORIGIN, Combine::NewBody)), &counted)
+        .expect("a block built");
+    assert!(
+        counted.asks() >= 2 * BLOCK_FACES,
+        "a block of {BLOCK_FACES} faces asked the stop {} times while built and meshed",
+        counted.asks()
+    );
+}

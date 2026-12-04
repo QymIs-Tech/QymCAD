@@ -170,17 +170,31 @@ struct QymStopped : std::exception {
     const char* what() const noexcept override { return "stopped"; }
 };
 
+/// Whether the stop `hook` stands for was asked: a hook with no function never stops. The one reading of a hook.
+inline bool qym_hook_asked(const QymStopHook& hook) noexcept {
+    return hook.asked != nullptr && hook.asked(hook.data) != 0;
+}
+
 /// HOW AN ALGORITHM OF OCCT HEARS A STOP: its range of progress asks the hook of the call at every step OCCT takes
 /// (`UserBreak`, from any thread of the pool), and shows nothing.
 class QymProgress : public Message_ProgressIndicator {
 public:
     explicit QymProgress(const QymStopHook& hook) : myHook(hook) {}
-    bool UserBreak() override { return myHook.asked != nullptr && myHook.asked(myHook.data) != 0; }
+    bool UserBreak() override { return qym_hook_asked(myHook); }
     void Show(const Message_ProgressScope&, const bool) override {}
 
 private:
     QymStopHook myHook;
 };
+
+/// WHETHER THE STOP OF THE CALL `cx` WAS ASKED, read between the steps of a work that has no range of progress of its
+/// own (a loop of faces meshed one by one). A context with no hook never stops.
+inline bool qym_stop_asked(const QymContext& cx) noexcept { return qym_hook_asked(cx.stop); }
+
+/// The work of the call `cx` ends where its stop was asked: thrown, caught by the guard of the entry, said `Stopped`.
+inline void qym_hear(const QymContext& cx) {
+    if (qym_stop_asked(cx)) throw QymStopped();
+}
 
 /// THE GUARD OF EVERY ENTRY: `work` run with OCCT's signals turned into exceptions on this thread and a jump point set
 /// (`OCC_CATCH_SIGNALS`), every exception caught and written as `KernelFault` with its words. `where` names the

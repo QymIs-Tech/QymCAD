@@ -8,7 +8,7 @@
 use qymcad_ui::glyph_words;
 use std::time::{Duration, Instant};
 
-use qymcad_jobs::{JobKind, Presence, RunningView, Stoppable};
+use qymcad_jobs::{JobKind, Presence, RunningView, StopState, Stoppable};
 use qymcad_phrase::key;
 
 use crate::ask::{Ask, WorkAsk};
@@ -72,14 +72,17 @@ pub(crate) fn answer(world: &mut crate::program::World, ask: WorkAsk) {
 /// of the view, paint and nothing held. A loud one (a thread in it, or half the timeline): from its first frame the
 /// panels round the view take no input - the view stays live, to look about while it runs - and once the sign is up
 /// they are dimmed and a card at the bottom of the view says what runs, how far it has come, and holds the way to
-/// stop it. A sign once up stays [`qymcad_ui::SIGN_HOLDS`] and through the next rebuild of a run of edits.
+/// stop it. A sign once up stays [`qymcad_ui::SIGN_HOLDS`] and through the next rebuild of a run of edits. A rebuild
+/// asked to stop holds nothing and offers no stop again: its edit was taken back at the press, and the kernel ends its
+/// step behind the quiet veil. Reported behaviour: Cancel of a rebuild could be pressed again and again, and the window
+/// stood for minutes.
 pub(crate) fn over_view(ui: &mut egui::Ui, program: &Program, view: egui::Rect) -> Vec<Ask> {
     let words = &program.world.words;
     let running = program.world.session.read().running();
     let job = running.iter().find(|job| job.kind == JobKind::Rebuild && job.presence != Presence::Unseen);
     let in_flight = job.map(|job| qymcad_ui::RebuildRunning { started: job.started, look: look_of(words, job) });
     let ctx = ui.ctx().clone();
-    if job.is_some_and(|job| job.presence == Presence::Loud) {
+    if job.is_some_and(loud) {
         held_round(&ctx, view);
     }
     let Some(sign) = qymcad_ui::rebuild_sign_now(&ctx, in_flight.as_ref()) else { return Vec::new() };
@@ -112,7 +115,7 @@ pub(crate) fn over_view(ui: &mut egui::Ui, program: &Program, view: egui::Rect) 
 
 /// How a rebuild running looks to its sign: quiet, or loud with its words and how far it has come.
 fn look_of(words: &qymcad_words::Words, job: &RunningView) -> qymcad_ui::SignLook {
-    if job.presence != Presence::Loud {
+    if !loud(job) {
         return qymcad_ui::SignLook::Quiet;
     }
     // from the first frame, "0 of 0" before the first node is reported, as the released card read
@@ -120,6 +123,11 @@ fn look_of(words: &qymcad_words::Words, job: &RunningView) -> qymcad_ui::SignLoo
         .with("done", qymcad_phrase::Arg::count(job.progress.done))
         .with("total", qymcad_phrase::Arg::count(job.progress.total));
     qymcad_ui::SignLook::Loud { title: words.say(&job.label), progress: words.say(&phrase) }
+}
+
+/// Whether a rebuild running holds the panels round the view and shows its card: loud, and not asked to stop.
+fn loud(job: &RunningView) -> bool {
+    job.presence == Presence::Loud && job.stop == StopState::NotAsked
 }
 
 /// A side of the view a strip of the window stands at.

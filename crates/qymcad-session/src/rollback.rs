@@ -17,7 +17,6 @@ use qymcad_notice::{Notice, Source};
 use qymcad_phrase::{Arg, Phrase, Tone, key};
 use qymcad_rebuild::RebuildEnd;
 
-use crate::host::StopAsked;
 use crate::session::Session;
 
 impl Session {
@@ -47,9 +46,9 @@ impl Session {
     }
 
     /// After derived data of a run for `ran_for` was installed: a run derived to its end marks the revision derived; a
-    /// run the person stopped, or one that unwound, takes back the edit it was deriving. See the module documentation.
+    /// run that unwound takes back the edit it was deriving; a run the person stopped took it back when they asked
+    /// ([`Session::stop_rebuild`]). See the module documentation.
     pub(crate) fn after_rebuild(&mut self, ended: &RebuildEnd, ran_for: DocRev) {
-        let asked = std::mem::replace(&mut self.host.stop, StopAsked::No);
         match ended {
             RebuildEnd::Done => {
                 // a run with nodes held for a sketch open is no run to its end: the revision is derived once closed
@@ -57,29 +56,27 @@ impl Session {
                     self.host.computed = Some(self.host.history.head().key);
                 }
             }
-            RebuildEnd::Stopped => {
-                if asked == StopAsked::ByPerson {
-                    self.take_back_unbuilt(ran_for, Unbuilt::Stopped);
-                }
+            RebuildEnd::Panicked => {
+                let _taken = self.take_back_unbuilt(ran_for, Unbuilt::Unwound);
             }
-            RebuildEnd::Panicked => self.take_back_unbuilt(ran_for, Unbuilt::Unwound),
-            RebuildEnd::Failed { .. } => {}
+            RebuildEnd::Stopped | RebuildEnd::Failed { .. } => {}
         }
     }
 
-    /// Takes back the edit on top when the rebuild of `ran_for` derived it and the revision under it was derived.
-    fn take_back_unbuilt(&mut self, ran_for: DocRev, why: Unbuilt) {
+    /// Takes back the edit on top when the rebuild of `ran_for` derived it and the revision under it was derived;
+    /// whether it was taken back.
+    pub(crate) fn take_back_unbuilt(&mut self, ran_for: DocRev, why: Unbuilt) -> bool {
         let history = &self.host.history;
         let head = history.head();
         if history.gesture().is_some() || ran_for != head.rev {
-            return;
+            return false;
         }
-        let Some(step) = history.last_step() else { return };
+        let Some(step) = history.last_step() else { return false };
         if step.after.key != head.key || Some(step.before.key) != self.host.computed {
-            return;
+            return false;
         }
         let outcome = self.undo();
-        let UndoOutcome::Undone { name } = outcome else { return };
+        let UndoOutcome::Undone { name } = outcome else { return false };
         let what = Arg::Phrase(Box::new(name.phrase));
         let notice = match why {
             Unbuilt::Stopped => Notice {
@@ -92,12 +89,13 @@ impl Session {
             },
         };
         self.board.say(notice, Source::Rebuild);
+        true
     }
 }
 
 /// Why a rebuild did not derive the edit it ran for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Unbuilt {
+pub(crate) enum Unbuilt {
     /// The person stopped it.
     Stopped,
     /// The job unwound.

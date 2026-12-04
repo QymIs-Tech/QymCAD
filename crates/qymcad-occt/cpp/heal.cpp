@@ -661,7 +661,10 @@ QymHealed qym_healed(const QymContext& cx, const QymShape& made, const QymHealAs
     QymHealed healed;
     const QymShape own = qym_own_copy(cx, made);
     ShapeFix_Shape heal(own.shape);
-    heal.Perform();
+    // the fix ends at its next sub-shape when the stop of the call is asked: what it left is no repair
+    const occ::handle<QymProgress> heard = new QymProgress(cx.stop);
+    heal.Perform(heard->Start());
+    qym_hear(cx);
     const TopoDS_Shape res = heal.Shape();
     if (res.IsNull() || qym_kind_of(res) == QymBodyKind::Empty) {
         healed.fault = QymHealFault::Empty;

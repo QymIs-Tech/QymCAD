@@ -1385,6 +1385,7 @@ THE SIGN OF WORK IN THE BACKGROUND, as the released program painted it. A file o
 - `pub(crate) fn answer(world: &mut crate::program::World, ask: WorkAsk)` - What the card asked, done through the session's doors.
 - `pub(crate) fn over_view(ui: &mut egui::Ui, program: &Program, view: egui::Rect) -> Vec<Ask>` - THE SIGN OF A REBUILD over the view `view`, drawn by the panel of the view, as the released program showed it.
 - `fn look_of(words: &qymcad_words::Words, job: &RunningView) -> qymcad_ui::SignLook` - How a rebuild running looks to its sign: quiet, or loud with its words and how far it has come.
+- `fn loud(job: &RunningView) -> bool` - Whether a rebuild running holds the panels round the view and shows its card: loud, and not asked to stop.
 - `enum Side` - A side of the view a strip of the window stands at.
 - `struct Strip` - A strip of the window beside the view: the side it stands at and where it lies.
 - `fn strips_round(ctx: &egui::Context, hole: egui::Rect) -> Vec<Strip>` - The four strips of the window round `hole`: above, below, left and right of it; a strip of no area left out.

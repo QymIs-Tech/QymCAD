@@ -34,7 +34,7 @@ read.
 - `Session::view` - change the camera of the document (never an undo step)
 - `Session::lend_view`, `ViewLoan`, `Lent` - put the 3D view aside and show the flat sheet of a sketch for a tool, and give it back (`ViewLoan::GiveBack`) or let it go as the tool is put down (`ViewLoan::LetGo`: the camera the person moved kept where the tool showed the same kind of view; a loan under a sketch entered handed to the sketch)
 - `Session::tick`, `Tick` - once per frame: jobs land, the rebuild follows the head, waiting trials start, the autosave is written, a turn of the view moves on (`Tick::view` says what the window owes it)
-- `Session::stop_rebuild`, `Session::rebuild_everything` - stop the running rebuild (the edit it was deriving is taken back); build every node again from nothing
+- `Session::stop_rebuild`, `Session::rebuild_everything` - stop the running rebuild once (the edit it was deriving taken back at the press, the trials holding the kernel stopped); build every node again from nothing
 - `Session::let_trials_go` - the trials of a tool put down stopped and its asks let go, the kernel free for the next tool
 - `Session::ask_kernel` - a question about bodies to the kernel, answered without waiting (not ready, busy, or the answer)
 - `Session::threads_changed`, `PoolMove` - move the session onto a pool of another size without building anything again; `Session::solve_threads` - the cores its sketch solves spread over

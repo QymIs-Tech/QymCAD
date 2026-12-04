@@ -668,15 +668,24 @@ impl Session {
         }
     }
 
-    /// Asks the running rebuild to stop; it lands with what it derived so far, and the edit it was deriving is taken
-    /// back when the revision under it was derived to its end; that edit goes to redo and the board says so.
+    /// ASKS THE RUNNING REBUILD TO STOP, once, and lets the window go on at once: the edit it was deriving is taken
+    /// back now - when the revision under it was derived to its end; it goes to redo and the board says so - not when
+    /// the run lands, as the run may be inside a step of the kernel heard only at its end. Every trial running is
+    /// stopped too, the trial of the request just applied among them: the run waits on the lock of the kernel a trial
+    /// holds. The run lands later as a run of a revision no longer shown. Reported behaviour: Cancel of a rebuild could
+    /// be pressed again and again, and the window stood for minutes.
     pub fn stop_rebuild(&mut self) -> StopOutcome {
         let outcome = self.host.rebuilder.stop(&mut self.jobs);
-        if outcome == StopOutcome::Asked {
-            self.host.stop = crate::host::StopAsked::ByPerson;
-            // as the released Cancel said on the status line while the rebuild was let go
-            let stopping = Notice { tone: Tone::Info, phrase: Phrase::new(key!("io-rebuild-cancelling")) };
-            self.board.say(stopping, Source::Rebuild);
+        if let StopOutcome::Asked { ran_for } = outcome {
+            for running in self.host.trials.every_running() {
+                // a trial that ended meanwhile has nothing to stop; its landing is dropped by the desk
+                let _not_running = self.jobs.stop(running);
+            }
+            if !self.take_back_unbuilt(ran_for, crate::rollback::Unbuilt::Stopped) {
+                // nothing to take back: the run lands with what it derived, and the board says it is being let go
+                let stopping = Notice { tone: Tone::Info, phrase: Phrase::new(key!("io-rebuild-cancelling")) };
+                self.board.say(stopping, Source::Rebuild);
+            }
         }
         outcome
     }

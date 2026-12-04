@@ -88,7 +88,10 @@ fn deleted_while_recognised(deleted: Deleted) -> AtRest {
             let gone = bench.outcome(&request);
             assert!(matches!(gone, OpOutcome::Done { .. }), "{deleted:?} deleted while recognised: {gone:?}");
         } else {
-            assert_eq!(bench.session.stop_rebuild(), qymcad_rebuild::StopOutcome::Asked, "the stop is not asked");
+            assert!(
+                matches!(bench.session.stop_rebuild(), qymcad_rebuild::StopOutcome::Asked { .. }),
+                "the stop is not asked"
+            );
         }
         recognised.expect("the node of the recognition")
     };

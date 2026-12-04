@@ -120,11 +120,19 @@ fn a_formula_left_out_on_opening_stays_among_the_faults() {
 }
 
 /// The examples the released program shipped, and the private samples where they are ([`every_sample`]): files of
-/// schema 2.
+/// schema 2. A sample saved by this program (a bundle of schema 3, a report of a person working with it) is no
+/// released file and is left out.
 pub(crate) fn released_files() -> Vec<PathBuf> {
     let mut files = documents_under(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../qymcad-compat/tests/fixtures"));
-    files.extend(every_sample().unwrap_or_default());
+    files.extend(every_sample().unwrap_or_default().into_iter().filter(|path| released(path)));
     files
+}
+
+/// Whether the bundle at `path` is a file of the released program: its archive holds the `meta.ron` of schema 2, not
+/// the `bundle.ron` of schema 3.
+fn released(path: &Path) -> bool {
+    let Ok(file) = fs::File::open(path) else { return false };
+    ZipArchive::new(file).is_ok_and(|mut zip| zip.by_name("meta.ron").is_ok())
 }
 
 /// The bytes of the document a bundle at `path` holds.

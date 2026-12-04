@@ -219,6 +219,11 @@ impl<'a> Pass<'a> {
     pub(crate) fn wave(&mut self, ids: &[Id<Node>], kernel: &mut dyn KernelSession, watch: &RebuildWatch<'_>) {
         let mut jobs = Vec::new();
         for id in ids {
+            // a stop asked while the wave is prepared: the nodes not prepared yet keep what the memo holds
+            if watch.stop.asked() {
+                self.stop(*id);
+                continue;
+            }
             let Some(node) = self.view().node(*id) else { continue };
             match self.graph.chain.stand(*id) {
                 Stand::PastBar => self.settle(*id, NodeOutcome::PastBar, Vec::new()),

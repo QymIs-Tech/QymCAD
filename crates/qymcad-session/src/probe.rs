@@ -341,6 +341,12 @@ impl TrialDesk {
         desk.running.iter().filter(|running| applied.as_ref() != Some(&running.ask)).map(|running| running.id).collect()
     }
 
+    /// Every trial running, the trial of the request just applied among them: what a stop of the rebuild stops, so the
+    /// lock of the kernel a trial holds is let go and the stopped run takes it at once.
+    pub(crate) fn every_running(&self) -> Vec<JobId> {
+        self.desk().running.iter().map(|running| running.id).collect()
+    }
+
     /// The request applied, asked as its preview asked it: a trial of it running is not stopped by the put down.
     pub(crate) fn applying(&self, ask: TrialAsk) {
         self.desk().applied = Some(ask);
