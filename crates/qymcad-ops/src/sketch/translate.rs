@@ -218,7 +218,8 @@ pub fn sketch_problem(sketch: &SketchRec, evaluation: &Evaluation) -> SketchProb
 /// which stand as references: shown, never holding, so they repeat no image and count as nothing redundant. A tie of
 /// the radius of a round copy to its source, which no image holds, stays holding. A copy cut, or a pattern whose
 /// numbers do not read, holds itself by its own rows as any curve.
-struct HeldByPattern {
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct HeldByPattern {
     /// The image of each point held, by the point: the point of the source and the map of its instance.
     images: BTreeMap<Id<SketchPointRec>, Imaged>,
     /// The ids of the curves and figures held, as the keys of their rows carry them.
@@ -228,7 +229,7 @@ struct HeldByPattern {
 }
 
 /// A point of a copy as the image of a point of the source by the map of its instance.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Imaged {
     /// The point of the source.
     source: Id<SketchPointRec>,
@@ -237,7 +238,7 @@ struct Imaged {
 }
 
 impl HeldByPattern {
-    fn of(sketch: &SketchRec, evaluation: &Evaluation) -> HeldByPattern {
+    pub(super) fn of(sketch: &SketchRec, evaluation: &Evaluation) -> HeldByPattern {
         let mut images = BTreeMap::new();
         let mut copies = Vec::new();
         let mut ties = Vec::new();
@@ -332,6 +333,15 @@ pub(super) fn laid_by_layer(sketch: &SketchRec) -> BTreeSet<Id<SketchPointRec>> 
         }
     }
     laid
+}
+
+/// The curves a projection that follows its body or an offset lays: their records hold the points [`laid_by_layer`]
+/// pins and, for a projected circle, the radius its row reads.
+pub(super) fn layer_curves(sketch: &SketchRec) -> BTreeSet<Id<EntityRec>> {
+    let projected =
+        sketch.projections.iter().filter(|p| super::project::drives(p)).flat_map(|p| p.curves.iter().map(|c| c.entity));
+    let offset = sketch.offsets.iter().flat_map(|o| o.copies.iter().copied());
+    projected.chain(offset).collect()
 }
 
 /// The points no solve moves: the frame of the sketch, what a projection or an offset lays, a point held fixed. A drag of

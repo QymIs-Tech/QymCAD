@@ -3003,13 +3003,17 @@ THE PROBLEM A SKETCH PUTS TO THE SOLVER, PATCHED FROM THE ONE BEFORE: where only
 - `const PATCHED_SHARE: usize` - The share of the records of a sketch a step may write and still be patched, as its inverse: at most half.
 - `const PROBLEMS_KEPT: usize` - How many problems are kept: a step undone and done again starts from the revision a step before made, so the problem of that revision is still among them.
 - `struct Kept` - A problem and what it was built from.
+- `struct Layers` - WHAT THE LAYERS OF A SKETCH HOLD as a whole build reads them: the points the projections and offsets pin, their curves, the distances of the held offsets, what the patterns hold by their images.
+- `impl Layers`
+  - `fn of(sketch: &SketchRec, evaluation: &Evaluation) -> Layers`
+  - `fn stand(&self, kept: &SketchRec, sketch: &SketchRec, evaluation: &Evaluation) -> bool` - WHETHER THE LAYERS OF `sketch` STAND AS THEY STOOD IN `kept`: the stores of the patterns, the offsets and the projections the same, and what the patterns hold by their images - read with the numbers of `evaluation` - read anew alike.
+- `fn same_store<T>(stores: Since<'_, T>) -> bool` - Whether a store stands as it stood: one shared value, or empty both times.
 - `struct ArcAt` - An arc and the place of its radius among the radii of the problem.
 - `impl KeptProblem`
   - `pub(crate) fn problem(&mut self, sketch: &SketchRec, evaluation: &Evaluation) -> SketchProblem` - THE PROBLEM `sketch` PUTS TO THE SOLVER with the numbers of `evaluation`, as [`sketch_problem`] builds it: patched from the problem kept where the sketch allows, else built whole and kept.
   - `pub(crate) fn given(&mut self, sketch: &SketchRec, evaluation: &Evaluation) -> Given` - [`KeptProblem::problem`], told by a mark of its own and by what changed since the problem it was patched from.
   - `pub(crate) fn peeked(&self, sketch: &SketchRec, evaluation: &Evaluation) -> SketchProblem` - THE PROBLEM `sketch` PUTS TO THE SOLVER, read without a mark: patched from the problem kept where the sketch allows, else built whole, and nothing kept or given out - the marks the solver tells what changed by stand as they stood.
   - `fn keep(&mut self, made: Kept) -> SketchProblem` - `made` kept as the latest, the oldest let go past [`PROBLEMS_KEPT`]: its problem.
-- `fn patchable(sketch: &SketchRec) -> bool` - Whether the problem of `sketch` may be patched at all: nothing in it holds points or rows by another record.
 - `fn typed(sketch: &SketchRec) -> bool` - Whether `sketch` holds a number typed on a curve or a figure that a row reads beside the dimensions: the size or the turn of an ellipse, the turn of a regular polygon (whose row reads the first line of the polygon too).
 - `fn turned(shape: &FigureShape) -> bool` - Whether a figure is a regular polygon of a turn typed: its row reads a number beside the dimensions.
 - `fn reads_more(kind: &ConstraintKind) -> bool` - Whether a constraint of `kind` reads more of the sketch than its own record and the points it names: a pin fixes its point, a touching holds the rows of the arcs it meets, a held radius reads the circle about its centre.
@@ -3057,14 +3061,15 @@ THE TRANSLATOR of a sketch into the sketch solver's problem ([`sketch_problem`])
 - `fn ak(arc: ArcPoints) -> ArcKeys` - The keys of an arc.
 - `fn ek(frame: EllipseFrame) -> EllipseKeys` - The keys of an ellipse.
 - `pub fn sketch_problem(sketch: &SketchRec, evaluation: &Evaluation) -> SketchProblem` - THE PROBLEM A SKETCH PUTS TO THE SOLVER, every value evaluated: every point (the frame, the points of projections that follow their body, of offset copies and the pinned points fixed), the radius of every circle and arc by its centre, every constraint of the person whose values have numbers, and the rows every curve holds itself by.
-- `struct HeldByPattern` - WHAT THE PATTERNS OF A SKETCH HOLD BY THE IMAGES OF THEIR SOURCE: the points of the copies that stand as images of a pattern whose numbers read, the curves every point of which is such an image and the figures made of them - which lay no rows of their own - and the ties the patterns laid or those figures hold whose every point is held so, which stand as references: shown, never holding, so they repeat no image and count as nothing redundant.
+- `pub(super) struct HeldByPattern` - WHAT THE PATTERNS OF A SKETCH HOLD BY THE IMAGES OF THEIR SOURCE: the points of the copies that stand as images of a pattern whose numbers read, the curves every point of which is such an image and the figures made of them - which lay no rows of their own - and the ties the patterns laid or those figures hold whose every point is held so, which stand as references: shown, never holding, so they repeat no image and count as nothing redundant.
 - `struct Imaged` - A point of a copy as the image of a point of the source by the map of its instance.
 - `impl HeldByPattern`
-  - `fn of(sketch: &SketchRec, evaluation: &Evaluation) -> HeldByPattern`
+  - `pub(super) fn of(sketch: &SketchRec, evaluation: &Evaluation) -> HeldByPattern`
 - `fn image_rows(held: &HeldByPattern, problem: &mut SketchProblem)` - THE ROWS A PATTERN HOLDS ITS COPIES BY: every point held ([`HeldByPattern`]) where the map of its instance takes the point of the source, so the copies follow an edit of the source and a size given to a copy sizes the source.
 - `pub(super) fn held_by_layer(sketch: &SketchRec, point: Id<SketchPointRec>) -> bool` - Whether a point is laid by the frame, a projection that follows its body or an offset.
 - `pub(super) fn holds_still(sketch: &SketchRec, point: Id<SketchPointRec>) -> bool` - Whether no solve moves `point`: the frame or what a projection or an offset lays holds it, or a pin.
 - `pub(super) fn laid_by_layer(sketch: &SketchRec) -> BTreeSet<Id<SketchPointRec>>` - The points a projection that follows its body or an offset lays: each is pinned by what lays it.
+- `pub(super) fn layer_curves(sketch: &SketchRec) -> BTreeSet<Id<EntityRec>>` - The curves a projection that follows its body or an offset lays: their records hold the points [`laid_by_layer`] pins and, for a projected circle, the radius its row reads.
 - `pub fn held_points(sketch: &SketchRec) -> BTreeSet<Id<SketchPointRec>>` - The points no solve moves: the frame of the sketch, what a projection or an offset lays, a point held fixed.
 - `fn laid_points(sketch: &SketchRec, entity: Id<EntityRec>) -> Vec<Id<SketchPointRec>>` - The points a curve stands on.
 - `fn intrinsic(key: ConstraintKey, constraint: SolverConstraint) -> KeyedConstraint` - A row a curve or a figure holds itself by.

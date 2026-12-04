@@ -4,10 +4,11 @@
 //! of those points, the points made at its end (made after every point it holds, where a whole build lays them), the
 //! radii of the arcs they stand at the centre or the start of, and the rows of those constraints and of the figures'
 //! own, at the places a whole build puts them; every other row stands as it was. The problem is what
-//! [`super::sketch_problem`] builds, bit for bit. A sketch with patterns, offsets or projections, or numbers typed on
-//! its curves or figures, a figure changed or taken away, a point taken away or made before another the problem holds,
-//! a pin, a touching or a held radius written, a curve other than a line written, or a store that does not tell what
-//! changed is built whole.
+//! [`super::sketch_problem`] builds, bit for bit. The patterns, offsets and projections must stand as they stood (their
+//! stores shared, what the patterns hold by their images read anew alike, no curve or point they lay written). A
+//! sketch with numbers typed on its curves or figures, a figure changed or taken away, a point taken away or made before
+//! another the problem holds, a pin, a touching or a held radius written, a curve other than a line written, or a store
+//! that does not tell what changed is built whole.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -17,7 +18,7 @@ use qymcad_doc::{
 };
 use qymcad_solver::sketch::{ConstraintKey, Fixedness, PointVar, SketchProblem, Touched};
 
-use super::{HeldByPattern, Keying, Owner, keyed, owner_of, radius_var, sketch_problem};
+use super::{HeldByPattern, Keying, Owner, keyed, laid_by_layer, layer_curves, owner_of, radius_var, sketch_problem};
 
 /// The problem of the last sketch asked, with what it was built from.
 #[derive(Clone, Debug, Default)]
@@ -66,6 +67,50 @@ struct Kept {
     numbers: BTreeMap<Id<ConstraintRec>, Option<u64>>,
     /// The arcs whose centre or start each point is, with the places of their radii.
     arcs_at: BTreeMap<Id<SketchPointRec>, Vec<ArcAt>>,
+    /// What the projections, the offsets and the patterns lay, as the problem read it.
+    layers: Layers,
+}
+
+/// WHAT THE LAYERS OF A SKETCH HOLD as a whole build reads them: the points the projections and offsets pin, their
+/// curves, the distances of the held offsets, what the patterns hold by their images. A patch stands on them only while
+/// they stand as they stood ([`Layers::stand`]).
+#[derive(Clone, Debug)]
+struct Layers {
+    /// The points a projection that follows its body or an offset lays ([`laid_by_layer`]).
+    laid: BTreeSet<Id<SketchPointRec>>,
+    /// The curves of those projections and offsets ([`layer_curves`]).
+    curves: BTreeSet<Id<EntityRec>>,
+    /// The distances of the held offsets, which lay no row.
+    offset_sizes: BTreeSet<Id<ConstraintRec>>,
+    /// What the patterns hold by the images of their source.
+    held: HeldByPattern,
+}
+
+impl Layers {
+    fn of(sketch: &SketchRec, evaluation: &Evaluation) -> Layers {
+        Layers {
+            laid: laid_by_layer(sketch),
+            curves: layer_curves(sketch),
+            offset_sizes: sketch.offsets.iter().filter_map(|o| o.dimension).collect(),
+            held: HeldByPattern::of(sketch, evaluation),
+        }
+    }
+
+    /// WHETHER THE LAYERS OF `sketch` STAND AS THEY STOOD IN `kept`: the stores of the patterns, the offsets and the
+    /// projections the same, and what the patterns hold by their images - read with the numbers of `evaluation` -
+    /// read anew alike. The curves and points of the layers written are told by [`Kept::patched`].
+    fn stand(&self, kept: &SketchRec, sketch: &SketchRec, evaluation: &Evaluation) -> bool {
+        let shared = same_store(Since { now: &sketch.patterns, before: &kept.patterns })
+            && same_store(Since { now: &sketch.offsets, before: &kept.offsets })
+            && same_store(Since { now: &sketch.projections, before: &kept.projections });
+        shared && (sketch.patterns.is_empty() || HeldByPattern::of(sketch, evaluation) == self.held)
+    }
+}
+
+/// Whether a store stands as it stood: one shared value, or empty both times.
+fn same_store<T>(stores: Since<'_, T>) -> bool {
+    let Since { now, before } = stores;
+    now.shares(before) || (now.is_empty() && before.is_empty())
 }
 
 /// An arc and the place of its radius among the radii of the problem.
@@ -92,7 +137,7 @@ impl KeptProblem {
             return Given { problem: self.keep(kept), mark, since: change };
         }
         let problem = sketch_problem(sketch, evaluation);
-        if !patchable(sketch) || typed(sketch) {
+        if typed(sketch) {
             self.kept.clear();
             return Given { problem, mark, since: None };
         }
@@ -116,11 +161,6 @@ impl KeptProblem {
         }
         problem
     }
-}
-
-/// Whether the problem of `sketch` may be patched at all: nothing in it holds points or rows by another record.
-fn patchable(sketch: &SketchRec) -> bool {
-    sketch.patterns.is_empty() && sketch.offsets.is_empty() && sketch.projections.is_empty()
 }
 
 /// Whether `sketch` holds a number typed on a curve or a figure that a row reads beside the dimensions: the size or
@@ -190,13 +230,13 @@ impl Kept {
             }
             place += 1;
         }
-        Kept { sketch: sketch.clone(), problem, mark, numbers, arcs_at }
+        Kept { sketch: sketch.clone(), problem, mark, numbers, arcs_at, layers: Layers::of(sketch, evaluation) }
     }
 
     /// The problem kept patched to `sketch`, as a copy given out under `mark`, with what the patch touched; `None`
     /// where it cannot be, the problem then to be built whole.
     fn patched(&self, sketch: &SketchRec, evaluation: &Evaluation, mark: u64) -> Option<Patch> {
-        if !patchable(sketch) || sketch.frame != self.sketch.frame {
+        if sketch.frame != self.sketch.frame || !self.layers.stand(&self.sketch, sketch, evaluation) {
             return None;
         }
         let points = ids(Since { now: &sketch.points, before: &self.sketch.points })?;
@@ -209,6 +249,12 @@ impl Kept {
         let writes = points.len() + lines.len() + constraints.len();
         let records = sketch.points.len() + sketch.entities.len() + sketch.constraints.len();
         if writes.saturating_mul(PATCHED_SHARE) > records || !self.only_appended_or_kept(sketch, &written) {
+            return None;
+        }
+        // a curve or a point a layer lays written: what it pins or reads is laid by the layer, built whole
+        let layer_written = lines.iter().any(|id| self.layers.curves.contains(id))
+            || points.iter().any(|id| self.layers.laid.contains(id));
+        if layer_written {
             return None;
         }
         for figure in figures.iter().filter_map(|id| sketch.figures.get(*id)) {
@@ -311,11 +357,12 @@ impl Kept {
     /// The rows of the constraints `laid` laid again at the places a whole build puts them: the rows of the person
     /// first, by the id of their constraint.
     fn lay_rows(&mut self, sketch: &SketchRec, evaluation: &Evaluation, laid: &BTreeSet<Id<ConstraintRec>>) {
+        // keyed with what the layers hold as the problem kept read them: they stand as they stood
         let read = Keying {
             evaluation,
             own: sketch.figures.iter().flat_map(|f| f.own.iter().copied()).collect(),
-            offset_sizes: BTreeSet::new(),
-            held: HeldByPattern::of(sketch, evaluation),
+            offset_sizes: self.layers.offset_sizes.clone(),
+            held: self.layers.held.clone(),
         };
         for id in laid {
             let raw = id.raw();
