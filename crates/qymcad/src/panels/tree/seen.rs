@@ -30,6 +30,8 @@ pub(crate) struct Seen {
     pub(crate) above_bar: usize,
     /// A part or an assembly.
     pub(crate) context: ComponentKind,
+    /// The operations made of each sketch, which the ticks of the sketches read.
+    pub(crate) made_of: qymcad_scene::SketchesMadeOf,
 }
 
 /// WHAT A READING OF THE DOCUMENT IS KEPT BY: the document's key, the revision of its derived data and the context
@@ -41,13 +43,20 @@ pub(crate) struct SeenKey {
     context: Option<qymcad_doc::Id<qymcad_doc::ComponentRec>>,
     /// Whether the components around are shown: the tree lists them in a part worked in context.
     around: qymcad_scene::Neighbours,
+    /// Whether a sketch an operation is made of is hidden: the ticks of the sketches read it.
+    used: qymcad_scene::UsedSketches,
 }
 
 impl SeenKey {
     /// The key of what the session of `world` holds now, and of whether the components around are shown.
     pub(crate) fn of(world: &World) -> SeenKey {
         let read = world.session.read();
-        SeenKey { rows: read.rows_key(), context: read.context().active(), around: crate::scene::neighbours(world) }
+        SeenKey {
+            rows: read.rows_key(),
+            context: read.context().active(),
+            around: crate::scene::neighbours(world),
+            used: crate::scene::used_sketches(world),
+        }
     }
 }
 
@@ -106,7 +115,8 @@ fn seen(world: &World) -> Seen {
         let above_bar = qymcad_tree::built_above_bar(input, &rows);
         let context = input.doc.component(input.context).map_or(ComponentKind::Assembly, |record| record.kind);
         let rows = rows.into_iter().map(|row| SeenRow { look: qymcad_tree::look(input, &row), row }).collect();
-        Seen { rows, above_bar, context }
+        let made_of = qymcad_scene::SketchesMadeOf::of(input.doc, crate::scene::used_sketches(world));
+        Seen { rows, above_bar, context, made_of }
     })
 }
 

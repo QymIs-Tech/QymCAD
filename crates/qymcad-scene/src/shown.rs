@@ -8,6 +8,7 @@
 
 use qymcad_doc::Nest;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use qymcad_doc::{
     AnyId, BodyRef, ComponentRec, DocView, FeatureKind, Id, ItemRef, Node, SketchRec, Visibility, world_by,
@@ -726,15 +727,31 @@ impl Ticks<'_> {
 /// while and leave the tick as it is.
 pub struct SketchTicks<'a> {
     ticks: Ticks<'a>,
-    made_of: BTreeMap<Id<SketchRec>, BTreeSet<Id<Node>>>,
+    made_of: SketchesMadeOf,
+}
+
+/// THE OPERATIONS MADE OF EVERY SKETCH of a document while the view hides such a sketch, gathered by the index of its
+/// dependents: what the ticks of the sketches read ([`SketchTicks`]). A reader that asks every frame keeps it for its
+/// revision: the index of the dependents of the whole document costs a tenth of a frame of a rounding of a grid
+/// reopened.
+#[derive(Clone, Debug, Default)]
+pub struct SketchesMadeOf {
+    made_of: Arc<BTreeMap<Id<SketchRec>, BTreeSet<Id<Node>>>>,
+}
+
+impl SketchesMadeOf {
+    /// The operations made of every sketch of `view` while `used` hides such a sketch; none while it does not.
+    #[must_use]
+    pub fn of(view: DocView<'_>, used: UsedSketches) -> SketchesMadeOf {
+        SketchesMadeOf { made_of: Arc::new(made_of_when(view, &holders_of(view), used)) }
+    }
 }
 
 impl<'a> SketchTicks<'a> {
-    /// The ticks of the sketches of `view`, the person's `hand` and whether the view hides a sketch an operation is
-    /// made of (`used`).
+    /// The ticks with the operations made of each sketch gathered before ([`SketchesMadeOf::of`] of the same view and
+    /// `used`), the person's `hand`.
     #[must_use]
-    pub fn of(view: DocView<'_>, hand: &'a [HandShown], used: UsedSketches) -> SketchTicks<'a> {
-        let made_of = made_of_when(view, &holders_of(view), used);
+    pub fn with(made_of: SketchesMadeOf, hand: &'a [HandShown], used: UsedSketches) -> SketchTicks<'a> {
         SketchTicks { ticks: Ticks { hand, used }, made_of }
     }
 
@@ -742,7 +759,7 @@ impl<'a> SketchTicks<'a> {
     #[must_use]
     pub fn ticked(&self, sketch: Id<SketchRec>) -> Visibility {
         static NONE: BTreeSet<Id<Node>> = BTreeSet::new();
-        let made = self.made_of.get(&sketch).unwrap_or(&NONE);
+        let made = self.made_of.made_of.get(&sketch).unwrap_or(&NONE);
         if self.ticks.hidden(sketch, made).is_some() { Visibility::Hidden } else { Visibility::Shown }
     }
 

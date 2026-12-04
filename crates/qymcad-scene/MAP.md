@@ -375,8 +375,11 @@ THE VISIBILITY RULE: whether an item of the document is shown in the view, and i
 - `impl Ticks<'_>`
   - `fn hidden(self, sketch: Id<SketchRec>, made: &BTreeSet<Id<Node>>) -> Option<HiddenBecause>` - THE ONE RULE OF A SKETCH'S TICK: hidden by the person's tick, else, while not ticked and `used` hides such a sketch, by the operations `made` of it; `None` while it is shown.
 - `pub struct SketchTicks` - THE TICKS OF THE SKETCHES IN THE TREE, gathered once for a drawing of the tree: a sketch is ticked shown unless [`Ticks::hidden`] hides it - the rule of the scene without the open sketch and the tool in hand, which show it for a while and leave the tick as it is.
+- `pub struct SketchesMadeOf` - THE OPERATIONS MADE OF EVERY SKETCH of a document while the view hides such a sketch, gathered by the index of its dependents: what the ticks of the sketches read ([`SketchTicks`]).
+- `impl SketchesMadeOf`
+  - `pub fn of(view: DocView<'_>, used: UsedSketches) -> SketchesMadeOf` - The operations made of every sketch of `view` while `used` hides such a sketch; none while it does not.
 - `impl<'a> SketchTicks<'a>`
-  - `pub fn of(view: DocView<'_>, hand: &'a [HandShown], used: UsedSketches) -> SketchTicks<'a>` - The ticks of the sketches of `view`, the person's `hand` and whether the view hides a sketch an operation is made of (`used`).
+  - `pub fn with(made_of: SketchesMadeOf, hand: &'a [HandShown], used: UsedSketches) -> SketchTicks<'a>` - The ticks with the operations made of each sketch gathered before ([`SketchesMadeOf::of`] of the same view and `used`), the person's `hand`.
   - `pub fn ticked(&self, sketch: Id<SketchRec>) -> Visibility` - The tick of `sketch`.
   - `static NONE: BTreeSet<Id<Node>>`
   - `pub fn datum_ticked(&self, datum: AnyId) -> Visibility` - The tick of a datum's row: hidden only by the person's tick, as the scene hides it (`hand_hidden`).
