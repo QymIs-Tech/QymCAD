@@ -50,6 +50,7 @@ pub(crate) fn start_on(home: &CheckHome) -> HarnessStart {
         graphics: MachineGraphics::NotAsked,
         copy: ThisCopy::unreleased(),
         splash: qymcad::harness::StartSplash::PassedOver,
+        density: qymcad::harness::WindowDensity::Plain,
     }
 }
 

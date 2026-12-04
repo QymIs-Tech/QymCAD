@@ -113,12 +113,12 @@ impl Driver {
     /// # Errors
     /// [`DriverError::Start`] when the program cannot start; [`DriverError::StillBusy`] when it does not come to rest.
     pub fn start(machine: Machine) -> Result<Driver, DriverError> {
-        let Machine { screen, locale, home, greeting, graphics, copy, splash, kernel } = machine;
+        let Machine { screen, locale, home, greeting, graphics, copy, splash, kernel, density } = machine;
         match kernel {
             crate::KernelWorkers::Few => few_kernel_threads(&home)?,
             crate::KernelWorkers::AsFactory => {}
         }
-        let start = HarnessStart { home: home.path().to_path_buf(), locale, screen, graphics, copy, splash };
+        let start = HarnessStart { home: home.path().to_path_buf(), locale, screen, graphics, copy, splash, density };
         if greeting == Greeting::RunBefore {
             Harness::start(start.clone()).map_err(|failure| DriverError::Start { failure })?.quit();
         }

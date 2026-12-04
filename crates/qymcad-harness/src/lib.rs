@@ -52,5 +52,5 @@ pub use machine::{CheckHome, Greeting, KernelWorkers, Machine, SCREEN, SettingsW
 pub use measure::{Against, DerivedSeen, Measured, Mismatch, derived_differ, derived_now, measure_like, outcome_holds};
 pub use person::{End, ListChoice, NewDoc, Reached, ToolUse, Typed};
 pub use picture::{CHECK_PICTURE, blank};
-pub use qymcad::harness::{MachineGraphics, StartSplash, ThisCopy, WorkersHeld};
+pub use qymcad::harness::{MachineGraphics, StartSplash, ThisCopy, WindowDensity, WorkersHeld};
 pub use user_case::{CaseReport, TourPart, TourReport, user_case, user_tour};

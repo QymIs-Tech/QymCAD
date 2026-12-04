@@ -121,9 +121,6 @@ WHAT THE TOOLS KEEP between their takes, read and forgotten for a check: the one
 THE ONE DOOR A CHECK DRIVES THE PROGRAM THROUGH: the program started on a home the check gives, the system's file
 
 - `const FRAME_SECONDS: f64` - The time between two frames a check runs, seconds: a 60 Hz display.
-- `pub struct HarnessStart` - WHAT A CHECK STARTS THE PROGRAM WITH.
-- `pub enum StartSplash` - Whether the window of a check opens under the splash of the start.
-- `pub enum MachineGraphics` - THE GRAPHICS ADAPTERS OF A MACHINE A CHECK STARTS THE PROGRAM ON. The processor draws the check's pictures either way; what differs is what the program planned and says.
 - `pub struct WindowShot` - A picture of the whole window and the meshes it could not draw.
 - `pub struct ScreenSize` - The size of the window, points.
 - `pub struct SeenNode` - ONE WIDGET OF A FRAME as the accessibility tree reads it.
@@ -187,6 +184,17 @@ THE ONE DOOR A CHECK DRIVES THE PROGRAM THROUGH: the program started on a home t
 - `fn drawing_of(graphics: MachineGraphics, started: &qymcad_diag::Started, store: &SettingsStore) -> Drawing` - What draws a run on a machine with `graphics`, planned after the journal of the run before `started`.
 - `fn toolkit_rect(rect: &egui::accesskit::Rect) -> egui::Rect` - A rectangle of the accessibility tree as the toolkit's: the tree keeps the toolkit's f32 points as f64.
 - `fn picture_of(frontend: &Frontend, cache: &mut SceneCache, renderer: &mut dyn qymcad_raster::Renderer, size: PixelSize) -> Result<Picture, PictureRefused>` - A picture of the 3D view of the program `frontend` runs, `size` pixels, drawn by `renderer`; refused as empty when no program runs.
+
+## `qymcad::harness::start`
+
+What a check starts the program with: its home, language, window, graphics, copy, splash and the pixels a point of
+
+- `pub struct HarnessStart` - WHAT A CHECK STARTS THE PROGRAM WITH.
+- `pub enum WindowDensity` - HOW DENSE THE WINDOW OF A CHECK IS DRAWN, as a screen tells the window its pixels a point: the whole window - the panels, the text and the picture of the 3D view, which the view draws at the window's density - follows it.
+- `impl WindowDensity`
+  - `pub(super) fn pixels_per_point(self) -> f32` - The pixels a point of this density.
+- `pub enum StartSplash` - Whether the window of a check opens under the splash of the start.
+- `pub enum MachineGraphics` - THE GRAPHICS ADAPTERS OF A MACHINE A CHECK STARTS THE PROGRAM ON. The processor draws the check's pictures either way; what differs is what the program planned and says.
 
 ## `qymcad::harness::words`
 

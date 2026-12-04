@@ -60,6 +60,7 @@ fn a_start_whose_window_would_not_open() {
         graphics: MachineGraphics::Offered(offers()),
         copy: ThisCopy::unreleased(),
         splash: qymcad::harness::StartSplash::PassedOver,
+        density: qymcad::harness::WindowDensity::Plain,
     });
 }
 

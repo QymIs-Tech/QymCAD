@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use qymcad::harness::{MachineGraphics, ScreenSize, StartSplash, ThisCopy};
+use qymcad::harness::{MachineGraphics, ScreenSize, StartSplash, ThisCopy, WindowDensity};
 
 use crate::error::DriverError;
 
@@ -128,6 +128,8 @@ pub struct Machine {
     pub splash: StartSplash,
     /// How many workers the program's kernel runs.
     pub kernel: KernelWorkers,
+    /// How many pixels a point of the window is drawn with.
+    pub density: WindowDensity,
 }
 
 /// HOW MANY WORKERS THE KERNEL OF A PROGRAM UNDER A CHECK RUNS. A check runs beside others, one a core (the gate runs
@@ -157,6 +159,7 @@ impl Machine {
             copy: ThisCopy::unreleased(),
             splash: StartSplash::PassedOver,
             kernel: KernelWorkers::Few,
+            density: WindowDensity::Plain,
         }
     }
 }

@@ -36,49 +36,14 @@ pub use crate::panels::updates::ThisCopy;
 use crate::program::Program;
 use crate::start::{Canvas, Drawing, FailedStart, PluginLoad, StartAsk, StartFailure};
 use crate::window::Frontend;
+pub use start::{HarnessStart, MachineGraphics, StartSplash, WindowDensity};
 pub use words::{KeyRowSeen, SettingShown};
 
+mod start;
 mod words;
 
 /// The time between two frames a check runs, seconds: a 60 Hz display.
 const FRAME_SECONDS: f64 = 1.0 / 60.0;
-
-/// WHAT A CHECK STARTS THE PROGRAM WITH.
-#[derive(Clone)]
-pub struct HarnessStart {
-    /// The folder the program takes for the person's home: settings, autosaves, journals are read and written there.
-    pub home: PathBuf,
-    /// The language tag the system is taken to speak (`en`, `ru-RU`).
-    pub locale: String,
-    /// The size of the window, points.
-    pub screen: ScreenSize,
-    /// The graphics adapters of the machine.
-    pub graphics: MachineGraphics,
-    /// What copy of the program it is: a release or not, how it is installed.
-    pub copy: ThisCopy,
-    /// Whether the window opens under the splash of the start or the check passes it over.
-    pub splash: StartSplash,
-}
-
-/// Whether the window of a check opens under the splash of the start.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StartSplash {
-    /// Passed over, as the released `Hand` passed it: the check starts at the program.
-    PassedOver,
-    /// Shown, as a person sees it: the check of the splash itself.
-    Shown,
-}
-
-/// THE GRAPHICS ADAPTERS OF A MACHINE A CHECK STARTS THE PROGRAM ON. The processor draws the check's pictures either
-/// way; what differs is what the program planned and says.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum MachineGraphics {
-    /// The adapters were not asked: a run without a window.
-    NotAsked,
-    /// The system offered these adapters, probed as listed: the run plans among them as a window's run does, after
-    /// the journal of the run before.
-    Offered(Vec<qymcad_diag::AdapterOffer>),
-}
 
 /// A picture of the whole window and the meshes it could not draw.
 #[derive(Debug)]
@@ -213,6 +178,8 @@ pub struct Harness {
     textures: crate::window_picture::WindowTextures,
     /// Pixels per point of the last frame.
     pixels_per_point: f32,
+    /// The pixels a point the screen tells the window.
+    density: WindowDensity,
     /// Whether the program told the window to close and the next frame brings the request.
     close: CloseAsked,
 }
@@ -291,7 +258,8 @@ impl Harness {
             copied: Vec::new(),
             close: CloseAsked::No,
             textures: crate::window_picture::WindowTextures::default(),
-            pixels_per_point: 1.0,
+            pixels_per_point: start.density.pixels_per_point(),
+            density: start.density,
         };
         let _first = harness.frame(egui::RawInput::default());
         Ok(harness)
@@ -308,8 +276,10 @@ impl Harness {
         if input.time.is_none() {
             input.time = Some(self.time);
         }
+        let root = input.viewports.entry(egui::ViewportId::ROOT).or_default();
+        let _density = root.native_pixels_per_point.get_or_insert(self.density.pixels_per_point());
         if self.close == CloseAsked::Asked {
-            input.viewports.entry(egui::ViewportId::ROOT).or_default().events.push(egui::ViewportEvent::Close);
+            root.events.push(egui::ViewportEvent::Close);
             self.close = CloseAsked::No;
         }
         let frontend = &mut self.frontend;
