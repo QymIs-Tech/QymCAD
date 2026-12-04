@@ -56,7 +56,7 @@ What does not fit on the bar goes into **More** at its end; press it and pick th
 
 ## The buttons of a workbench
 
-In **Settings -> Panels**, under **Buttons of the toolbar**, open the fold of a workbench: every button of that
+In **Settings -> Panels**, under **Buttons of the bar**, open the fold of a workbench: every button of that
 workbench opens under it, in its order.
 
 ![The buttons of the sketch: the list folded under its heading, opened, and the spline put into "More".](img/bar-buttons/)

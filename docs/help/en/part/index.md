@@ -50,7 +50,7 @@ apply — it rebuilds, and so does everything that depends on it.
 ## The buttons of the bar
 
 Which buttons stand on the bar of this workbench and in what order is set in **Windows -> Settings -> Panels**, under
-**Buttons of the toolbar**: open the fold of the Part, drag a row up or down to move its button, press **In "More"** to take it off the bar.
+**Buttons of the bar**: open the fold of the Part, drag a row up or down to move its button, press **In "More"** to take it off the bar.
 **Restore the standard buttons** brings the usual set back. More in [The layout of the panels](general/15-layout).
 
 ![The buttons of the bar of the part in its section of the settings.](img/bar-buttons-part.png)

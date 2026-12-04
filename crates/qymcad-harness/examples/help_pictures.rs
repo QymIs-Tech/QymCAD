@@ -133,6 +133,14 @@ const SHOTS: &[Shot] = &[
         take: Take::Window(|d| part_with(d, &[qymcad_phrase::key!("menu-help"), qymcad_phrase::key!("help-title")])),
     },
     Shot { picture: "params", take: Take::Window(parameters_open) },
+    Shot { picture: "bar-buttons-sketch", take: Take::Window(|d| buttons_of(d, qymcad_phrase::key!("wb-sketch"))) },
+    Shot { picture: "bar-buttons-part", take: Take::Window(|d| buttons_of(d, qymcad_phrase::key!("wb-part"))) },
+    Shot { picture: "bar-buttons-assembly", take: Take::Window(|d| buttons_of(d, qymcad_phrase::key!("wb-assembly"))) },
+    Shot { picture: "tool-box-part", take: Take::Reached(extrusion_reopened) },
+    Shot { picture: "tool-box-sketch", take: Take::Reached(rectangle_in_hand) },
+    Shot { picture: "tool-box-assembly", take: Take::Reached(pattern_in_hand) },
+    Shot { picture: "scheme-dracula", take: Take::Window(|d| painted(d, qymcad_phrase::key!("scheme-dracula"))) },
+    Shot { picture: "scheme-alucard", take: Take::Window(|d| painted(d, qymcad_phrase::key!("scheme-alucard"))) },
     Shot { picture: "assembly-external-refs", take: Take::Reached(neighbours_top_extruded) },
     Shot { picture: "assembly-components", take: Take::Reached(post_on_plate) },
     Shot { picture: "assembly-joint", take: Take::Reached(post_on_plate) },
@@ -906,6 +914,77 @@ fn parameters_open(driver: &mut Driver) -> Result<(), String> {
     part_in_the_window(driver)?;
     let words = driver.say(qymcad_phrase::key!("wb-params"));
     driver.press_words(&words).map_err(said)?;
+    driver.settle().map_err(said)
+}
+
+/// The block, its extrusion reopened by a double click on its row: the box of the extrusion at the tip of its arrow.
+fn extrusion_reopened(driver: &mut Driver) -> Result<(), String> {
+    Fixture::Block.build(driver).map_err(said)?;
+    driver.clear_selection().map_err(said)?;
+    fitted(driver)?;
+    let extrusion = driver.last_node(Some(FeatureCode::Prism)).map_err(said)?;
+    driver.open_row(extrusion).map_err(said)?;
+    driver.settle().map_err(said)
+}
+
+/// A rectangle just drawn, the tool still in hand: its box with the width and the height.
+fn rectangle_in_hand(driver: &mut Driver) -> Result<(), String> {
+    sketch_open(driver)?;
+    let id = driver.tool("sketch", code!("rect")).map_err(said)?;
+    let using = ToolUse { end: End::InHand, ..ToolUse::of(id, vec![at(-25.0, -15.0), at(25.0, 15.0)], Vec::new()) };
+    driver.use_tool(&using).map_err(said)?;
+    fitted(driver)
+}
+
+/// The block with its linear pattern in hand: the box of the pattern by the picks, Direction 1 open, Direction 2
+/// folded.
+fn pattern_in_hand(driver: &mut Driver) -> Result<(), String> {
+    Fixture::Block.build(driver).map_err(said)?;
+    driver.clear_selection().map_err(said)?;
+    fitted(driver)?;
+    let id = driver.tool("part", code!("array-linear")).map_err(said)?;
+    let using = ToolUse { end: End::InHand, ..ToolUse::of(id, vec![Aim::Face(FIRST_TOP)], Vec::new()) };
+    driver.use_tool(&using).map_err(said)?;
+    driver.settle().map_err(said)
+}
+
+/// How far right of its name in the list of pages the page of the panels is scrolled over, points.
+const PAGE_RIGHT: f32 = 300.0;
+
+/// The lines of the wheel that bring the buttons of the bar into the page of the panels.
+const PAGE_LINES: f32 = 20.0;
+
+/// The settings at the page of the panels, the buttons of the bar of the workbench named by `bench` unfolded: its fold
+/// is the one of that name in the page, right of the list of the pages, which names a page of the workbench too.
+fn buttons_of(driver: &mut Driver, bench: qymcad_phrase::Key) -> Result<(), String> {
+    part_with(driver, &[qymcad_phrase::key!("menu-windows"), qymcad_phrase::key!("win-settings")])?;
+    driver.press(qymcad_phrase::key!("settings-sec-panels")).map_err(said)?;
+    // the buttons of the bar stand below the fold of the page: it is scrolled down to them by the wheel over the page
+    let page = driver.place_of(&driver.say(qymcad_phrase::key!("settings-sec-panels"))).map_err(said)?;
+    let over = egui::pos2(page.x + PAGE_RIGHT, page.y);
+    driver.wheel(over, -PAGE_LINES).map_err(said)?;
+    let name = driver.say(bench);
+    let fold = driver
+        .widgets(&name)
+        .into_iter()
+        .filter_map(|node| node.bounds)
+        .max_by(|a, b| a.center().x.total_cmp(&b.center().x))
+        .ok_or("the fold of the workbench is not on the page")?;
+    driver.click(fold.center()).map_err(said)?;
+    // the list unfolded runs on below the page: scrolled on to show it
+    driver.wheel(over, -PAGE_LINES).map_err(said)?;
+    driver.settle().map_err(said)
+}
+
+/// The part of [`part_in_the_window`] in the scheme named `scheme`, chosen on the page of the appearance and the
+/// settings closed: a scheme that paints the whole program.
+fn painted(driver: &mut Driver, scheme: qymcad_phrase::Key) -> Result<(), String> {
+    part_with(driver, &[qymcad_phrase::key!("menu-windows"), qymcad_phrase::key!("win-settings")])?;
+    let page = driver.say(qymcad_phrase::key!("settings-sec-appearance"));
+    driver.press_words(&page).map_err(said)?;
+    let name = driver.say(scheme);
+    driver.press_words(&name).map_err(said)?;
+    driver.escape().map_err(said)?;
     driver.settle().map_err(said)
 }
 
