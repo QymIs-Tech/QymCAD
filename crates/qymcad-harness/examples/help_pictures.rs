@@ -15,7 +15,9 @@ use qymcad_harness::{
 };
 use qymcad_math::Point3;
 use qymcad_raster::{Factor, Picture, PixelAt, PixelSize};
-use qymcad_tool::{Aim, ChoiceKey, Code, ContractPoint, FieldKey, ModeIs, ModeKey, ToolContract, code};
+use qymcad_tool::{
+    Aim, ChoiceKey, Code, ContractPoint, FieldKey, Lit, ModeIs, ModeKey, SwitchIs, SwitchKey, ToolContract, code,
+};
 use qymcad_value::{CellSide, grid_cell};
 use qymcad_view::ScreenPoint;
 
@@ -43,6 +45,10 @@ struct Shot {
     picture: &'static str,
     take: Take,
 }
+
+/// How far in from the lower left corner of the view the pointer is left, points: off the model of every scene, which
+/// the fit centres.
+const OFF_MODEL: f64 = 8.0;
 
 /// The pixels a point the window of the pictures is drawn with, [`DRAWN_AT`] of them, the picture halved after.
 const DENSITY: WindowDensity = WindowDensity::Double;
@@ -80,11 +86,11 @@ const SHOTS: &[Shot] = &[
     Shot { picture: "datum-plane", take: used("part", code!("datum-plane")) },
     Shot { picture: "measure", take: used("part", code!("measure")) },
     Shot { picture: "part-array-circular", take: used("part", code!("array-circular")) },
-    Shot { picture: "part-array-linear", take: used("part", code!("array-linear")) },
+    Shot { picture: "part-array-linear", take: Take::Reached(block_in_a_grid) },
     Shot { picture: "part-chamfer", take: used("part", code!("chamfer")) },
     Shot { picture: "part-hole", take: used("part", code!("hole")) },
     Shot { picture: "part-loft", take: used("part", code!("loft")) },
-    Shot { picture: "part-mirror", take: used("part", code!("mirror")) },
+    Shot { picture: "part-mirror", take: Take::Reached(plate_mirrored) },
     Shot { picture: "part-move-body", take: used("part", code!("gizmo-step")) },
     Shot { picture: "part-offset-surface", take: used("part", code!("offset-surface")) },
     Shot { picture: "part-primitives", take: used("part", code!("box")) },
@@ -165,6 +171,8 @@ fn drawn(driver: &mut Driver, shot: &Shot, out: &Path) -> Result<usize, String> 
         }
         Take::Used(tool) => {
             ordinary_use(driver, tool)?;
+            driver.clear_selection().map_err(said)?;
+            fitted(driver)?;
             write_view(driver, out, shot.picture)?;
             Ok(1)
         }
@@ -280,6 +288,44 @@ fn write_view(driver: &mut Driver, folder: &Path, name: &str) -> Result<(), Stri
     std::fs::write(folder.join(format!("{name}.png")), png).map_err(said)
 }
 
+/// A point of the top of [`Fixture::Block`] off the hole of [`Fixture::BlockWithHole`].
+const PLATE_TOP: Point3 = Point3 { x: 8.0, y: 6.0, z: 10.0 };
+
+/// The middle of the right face of [`Fixture::Block`], the face x = 40.
+const PLATE_RIGHT: Point3 = Point3 { x: 40.0, y: 15.0, z: 5.0 };
+
+/// The block drilled through, mirrored about its right face as a new body: the plate with its hole and its reflection,
+/// one feature.
+fn plate_mirrored(driver: &mut Driver) -> Result<(), String> {
+    Fixture::BlockWithHole.build(driver).map_err(said)?;
+    let tool = driver.tool("part", code!("mirror")).map_err(said)?;
+    let using = ToolUse {
+        end: End::Enter,
+        ..ToolUse::of(tool, vec![Aim::Face(PLATE_TOP), Aim::Face(PLATE_RIGHT)], Vec::new())
+    };
+    driver.use_tool(&using).map_err(said)?;
+    driver.clear_selection().map_err(said)?;
+    fitted(driver)
+}
+
+/// The block patterned three along X, 60 apart, and two along Y, 45 apart, every copy a body of its own: a grid of 3 x 2.
+fn block_in_a_grid(driver: &mut Driver) -> Result<(), String> {
+    Fixture::Block.build(driver).map_err(said)?;
+    let tool = driver.tool("part", code!("array-linear")).map_err(said)?;
+    let second = SwitchIs { key: SwitchKey::of(code!("second")), is: Lit::On };
+    let values = vec![
+        Typed::number(code!("copies"), 3.0),
+        Typed::number(code!("step-x"), 60.0),
+        Typed::number(code!("copies-2"), 2.0),
+        Typed::number(code!("step-2-y"), 45.0),
+    ];
+    let using =
+        ToolUse { switches: vec![second], end: End::Enter, ..ToolUse::of(tool, vec![Aim::Face(FIRST_TOP)], values) };
+    driver.use_tool(&using).map_err(said)?;
+    driver.clear_selection().map_err(said)?;
+    fitted(driver)
+}
+
 /// A point of the lower rim of the shaft of [`Fixture::BlockAndShaftInAssembly`], on the side the home view sees.
 const SHAFT_FOOT: Point3 = Point3 { x: 70.0, y: 10.0, z: 0.0 };
 
@@ -311,6 +357,9 @@ fn fitted(driver: &mut Driver) -> Result<(), String> {
     let clear = driver.view().map_err(said)?.clear;
     let middle = ScreenPoint { x: clear.min.x.midpoint(clear.max.x), y: clear.min.y.midpoint(clear.max.y) };
     driver.wheel(qymcad_ui::pos_of(middle), CLOSER).map_err(said)?;
+    // the pointer left resting on the model lights what is under it: it is taken off to a corner of the view
+    let corner = ScreenPoint { x: clear.min.x + OFF_MODEL, y: clear.max.y - OFF_MODEL };
+    driver.move_to(qymcad_ui::pos_of(corner));
     driver.settle().map_err(said)
 }
 
