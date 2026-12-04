@@ -1,16 +1,18 @@
 //! WHAT THE SETTLE KEEPS FROM RUN TO RUN ANSWERS AS THE SETTLE FROM NOTHING: one chain of steps a person makes on a
 //! sketch of rectangles, lines, circles and arcs - constraints and dimensions laid, a curve moved and one deleted, a
-//! point dragged frame by frame - run on a session whose settle keeps the solved parts, the problems and the regions
-//! of its sketches, and on one that settles every edit from nothing ([`qymcad_session::Session::settle_from_nothing`]):
-//! after every step the sketches of the two documents are alike in every record, every number by its value.
+//! circle resized about its centre, a rectangle, a circle and an arc drawn, a rectangle deleted, a point dragged frame
+//! by frame - run on a session whose settle keeps the solved parts, the problems and the regions of its sketches, and
+//! on one that settles every edit from nothing ([`qymcad_session::Session::settle_from_nothing`]): after every step
+//! the sketches of the two documents are alike in every record, every number by its value.
 
 use qymcad_doc::{
-    ConstraintKind, DimLabel, DimMode, DistanceAxis, Id, LabelAlong, LabelStand, SketchPointRec, SketchRec, ValueInput,
+    ConstraintKind, DimLabel, DimMode, DistanceAxis, EntityUse, Id, LabelAlong, LabelStand, SketchPointRec, SketchRec,
+    ValueInput,
 };
 use qymcad_math::{Point2, Vec2};
 use qymcad_ops::{
-    AddConstraint, AddDimension, ArcBy, CircleBy, DeleteItems, DragPoints, HeldSize, HeldTie, ItemTransform, LineBy,
-    OpRequest, Shape, SketchItems, SketchOp, Spot, TransformItems,
+    AddConstraint, AddDimension, ArcBy, CircleBy, DeleteItems, DragPoints, DrawShape, HeldSize, HeldTie, ItemTransform,
+    LineBy, OpRequest, RectBy, Shape, SketchItems, SketchOp, Spot, Ties, TransformItems,
 };
 use qymcad_session::GestureStep;
 
@@ -86,6 +88,20 @@ fn steps(drawn: &Drawn) -> Vec<Step> {
     let points = own_points(drawn);
     let held = drawn.bench.sketch_held(sketch);
     let curves: Vec<_> = held.entities.ids().collect();
+    let rectangle = Shape::Rect(RectBy::Corners {
+        first: Spot::At(Point2 { x: 11.0, y: 12.0 }),
+        opposite: Point2 { x: 19.0, y: 18.0 },
+    });
+    let circle = Shape::Circle(CircleBy::Centre {
+        centre: Spot::At(Point2 { x: 15.0, y: 45.0 }),
+        rim: Point2 { x: 18.0, y: 45.0 },
+    });
+    let arc = Shape::Arc(ArcBy::Centre {
+        centre: Spot::At(Point2 { x: 45.0, y: 15.0 }),
+        start: Spot::At(Point2 { x: 49.0, y: 15.0 }),
+        end: Point2 { x: 45.0, y: 19.0 },
+        turning: qymcad_doc::Turning::CounterClockwise,
+    });
     let tie = |first: usize, second: usize| ConstraintKind::Vertical { first: points[first], second: points[second] };
     let dimension = AddDimension {
         sketch,
@@ -131,7 +147,56 @@ fn steps(drawn: &Drawn) -> Vec<Step> {
                 if_held: HeldTie::Refused,
             })),
         },
+        Step {
+            name: CIRCLE_RESIZED,
+            request: OpRequest::Sketch(SketchOp::Transform(TransformItems {
+                sketch,
+                entities: vec![curves[72]],
+                texts: Vec::new(),
+                points: Vec::new(),
+                how: ItemTransform::Scale { about: Point2 { x: 150.0, y: 0.0 }, factor: 1.5 },
+            })),
+        },
+        Step { name: RECTANGLE_DRAWN, request: drawing(sketch, rectangle) },
+        Step { name: CIRCLE_DRAWN, request: drawing(sketch, circle) },
+        Step { name: ARC_DRAWN, request: drawing(sketch, arc) },
+        Step {
+            name: RECTANGLE_DELETED,
+            request: OpRequest::Sketch(SketchOp::DeleteItems(DeleteItems {
+                sketch,
+                items: SketchItems { entities: curves[28..32].to_vec(), ..SketchItems::default() },
+            })),
+        },
     ]
+}
+
+/// The step that scales the first circle about its centre: its record written, its centre where it stood.
+const CIRCLE_RESIZED: &str = "a circle resized about its centre";
+
+/// The step that draws a rectangle among the others.
+const RECTANGLE_DRAWN: &str = "a rectangle drawn";
+
+/// The step that draws a circle among the others.
+const CIRCLE_DRAWN: &str = "a circle drawn";
+
+/// The step that draws an arc among the others.
+const ARC_DRAWN: &str = "an arc drawn";
+
+/// The step that deletes a rectangle none of the ties names.
+const RECTANGLE_DELETED: &str = "a rectangle deleted";
+
+/// The steps whose problem the kept settle patches rather than builds whole: each walks a share of the records the
+/// settle from nothing walks ([`PATCHED_SHARE`]).
+const PATCHED: [&str; 5] = [CIRCLE_RESIZED, RECTANGLE_DRAWN, CIRCLE_DRAWN, ARC_DRAWN, RECTANGLE_DELETED];
+
+/// The share of the records the settle from nothing walks that a patched step walks at most, as its inverse. Measured
+/// on this chain: patched, a circle drawn walked 152 records and a rectangle deleted 165, against 1 000 and 961 from
+/// nothing; built whole, 443 and 434.
+const PATCHED_SHARE: u64 = 4;
+
+/// The request that draws `shape` into `sketch` with nothing tied.
+fn drawing(sketch: Id<SketchRec>, shape: Shape) -> OpRequest {
+    OpRequest::Sketch(SketchOp::Draw(DrawShape { sketch, shape, usage: EntityUse::Geometry, ties: Ties::None }))
 }
 
 /// The frames of a drag of `point` 1, 2 and 3 mm up and right, and its release.
@@ -177,7 +242,9 @@ fn what_the_settle_keeps_answers_as_the_settle_from_nothing() {
         differs(Twins { kept: &kept, afresh: &afresh }, "the sketch drawn").into_iter().collect();
     let mut walked = Walked::default();
     let mut posed = Walked::default();
+    let mut drawn_alone = Vec::new();
     for Step { name, request } in steps(&kept) {
+        let before = Walked { kept: walked.kept, afresh: walked.afresh };
         let mut made = Vec::new();
         let done = work_of(|| made = kept.bench.run(&request));
         walked.kept += done.of(WorkKind::RecordWalked);
@@ -186,6 +253,9 @@ fn what_the_settle_keeps_answers_as_the_settle_from_nothing() {
         let done = work_of(|| again = afresh.bench.run(&request));
         walked.afresh += done.of(WorkKind::RecordWalked);
         posed.afresh += done.of(WorkKind::PointPosed);
+        if PATCHED.contains(&name) {
+            drawn_alone.push(Counted { name, kept: walked.kept - before.kept, afresh: walked.afresh - before.afresh });
+        }
         if made != again {
             wrong.push(format!("{name}: made {made:?} kept, {again:?} from nothing"));
         }
@@ -210,5 +280,18 @@ fn what_the_settle_keeps_answers_as_the_settle_from_nothing() {
     if posed.kept >= posed.afresh {
         wrong.push(format!("the kept settle posed {} points, as many as from nothing ({})", posed.kept, posed.afresh));
     }
+    // a curve drawn or deleted is patched into the problem kept, not built from the whole sketch
+    for Counted { name, kept, afresh } in drawn_alone {
+        if kept.saturating_mul(PATCHED_SHARE) >= afresh {
+            wrong.push(format!("{name}: the kept settle walked {kept} records, from nothing {afresh}"));
+        }
+    }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// The records one step walked through each settle.
+struct Counted {
+    name: &'static str,
+    kept: u64,
+    afresh: u64,
 }

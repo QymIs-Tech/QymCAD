@@ -103,8 +103,9 @@ impl Part {
     }
 }
 
-/// The parts of an accepted problem, in the order of their first free point, then of their first radius, then of their
-/// first constraint.
+/// The parts of an accepted problem, in the order of their first free point, then of their first radius, then of the
+/// key of their first constraint: a key stays when a constraint before it is laid or taken out, so a solve of what a
+/// step touched keeps the parts of neither in their order without walking the rows.
 pub(crate) fn parts(accepted: &Accepted<'_>) -> Vec<Part> {
     let point_count = accepted.points.len();
     // A point is a node of the union at its place, fixed or free.
@@ -157,6 +158,7 @@ pub(crate) fn parts(accepted: &Accepted<'_>) -> Vec<Part> {
             push_to(&mut out, k, PartList::Points, i);
         }
     }
+    let of_neither = out.len();
     for (c, first) in first_node.iter().enumerate() {
         let k = if let Some(node) = first {
             part_at(&mut union, *node, &mut out)
@@ -176,6 +178,9 @@ pub(crate) fn parts(accepted: &Accepted<'_>) -> Vec<Part> {
     for part in &mut out {
         part.points.sort_unstable();
         part.points.dedup();
+    }
+    if let Some(tail) = out.get_mut(of_neither..) {
+        tail.sort_by_key(|part| part.constraints.first().and_then(|c| accepted.constraints.get(*c)).map(|k| k.key));
     }
     out
 }

@@ -1963,12 +1963,13 @@ Must not:
 | `qymcad_ops::sketch::solve::back` | The answer of a solve written back into the sketch - its points, radii and the values its dimensions read - and the |  |  |
 | `qymcad_ops::sketch::solve::judge` | The judge of a constraint against the sketch it is put in: solved with it, the rank of the rows at the solution | `RepeatedPins` | `excess`, `repeated_pins` |
 | `qymcad_ops::sketch::solve::kept` | What the solves of each sketch keep from run to run, shared by the clones of the settle that holds them. |  |  |
+| `qymcad_ops::sketch::solve::layouts` | What a settle keeps of the solves of one sketch from frame to frame: the splits of its three problems (every point |  |  |
 | `qymcad_ops::sketch::solve::marks` | THE SKETCHES A SETTLE LEFT STANDING SOLVED, for the rebuild to read: a mark holds the stores of the sketch as the | `SolvedMarks` |  |
 | `qymcad_ops::sketch::solve` | The solve of a sketch: the one caller of [`qymcad_solver::sketch::solve`] and [`qymcad_solver::sketch::diagnose`]. | `CopyRead` | `solved_copy` |
 | `qymcad_ops::sketch::standings` | The standing of every constraint of a sketch, as the badges show it: holding, arguing with the others, or held by | `AsReference`, `ConstraintStanding`, `ConstraintStandings`, `FreedomAnswer`, `SketchFreedom`, `SketchStandings`, `StandingOf` | `as_reference`, `iter`, `of`, `sketch_freedom`, `sketch_standings` |
 | `qymcad_ops::sketch::ties` | The ties a drawing suggests for what it lands on and lines up with, when it asks for them ([`crate::Ties::Auto`]): |  |  |
 | `qymcad_ops::sketch::touch` | Two curves of a sketch made to touch ([`tangency`]): the constraint chosen by the kinds of the two in one place, | `Tangency`, `TouchPair` | `tangency` |
-| `qymcad_ops::sketch::translate::kept` | THE PROBLEM A SKETCH PUTS TO THE SOLVER, PATCHED FROM THE ONE BEFORE: where only points moved or were made, |  |  |
+| `qymcad_ops::sketch::translate::kept` | THE PROBLEM A SKETCH PUTS TO THE SOLVER, PATCHED FROM THE ONE BEFORE: where points moved, were made or taken out, |  |  |
 | `qymcad_ops::sketch::translate::rows` | The rows of the solver a constraint of a sketch becomes: a constraint and a dimension as the solver takes them, a |  |  |
 | `qymcad_ops::sketch::translate` | THE TRANSLATOR of a sketch into the sketch solver's problem ([`sketch_problem`]): the one place a sketch record |  | `dimension_measure`, `held_points`, `sketch_problem` |
 | `qymcad_ops::sketch::work` | The working copy of one sketch inside an edit: the sketch record taken out of the draft, written point by point, |  |  |

@@ -178,6 +178,43 @@ fn ek(frame: EllipseFrame) -> EllipseKeys {
 /// `samples/sketch_line_test.qcad` 3.3e-5 mm off.
 #[must_use]
 pub fn sketch_problem(sketch: &SketchRec, evaluation: &Evaluation) -> SketchProblem {
+    laid_whole(sketch, evaluation).problem
+}
+
+/// THE CENTRES THE CONSTRAINTS OF A SKETCH READ A CIRCLE OR AN ARC ABOUT beside the points they name: a held radius
+/// reads the circle about its centre, a touching holds an end of an arc about its centre ([`on_the_arc`]). A circle or
+/// an arc made or resized about one of them changes the row of that constraint.
+#[derive(Clone, Debug, Default)]
+pub(super) struct RoundReaders {
+    /// The centres a held radius names.
+    pub(super) held_radii: BTreeSet<Id<SketchPointRec>>,
+    /// The centres a touching names.
+    pub(super) touched_centres: BTreeSet<Id<SketchPointRec>>,
+}
+
+impl RoundReaders {
+    /// `kind` read into the centres, where it is a held radius or a touching.
+    fn read(&mut self, kind: &ConstraintKind) {
+        if let ConstraintKind::FixedRadius { centre } = kind {
+            let _new = self.held_radii.insert(*centre);
+        }
+        if let ConstraintKind::Tangent { centre, .. } = kind {
+            let _new = self.touched_centres.insert(*centre);
+        }
+    }
+}
+
+/// A problem built whole ([`sketch_problem`]) and the centres its constraints read rounds about, gathered in the same
+/// pass over the constraints.
+pub(super) struct Laid {
+    /// The problem.
+    pub(super) problem: SketchProblem,
+    /// The centres its constraints read rounds about.
+    pub(super) rounds: RoundReaders,
+}
+
+/// [`sketch_problem`], with the centres its constraints read rounds about.
+pub(super) fn laid_whole(sketch: &SketchRec, evaluation: &Evaluation) -> Laid {
     let walked = sketch.points.len() + sketch.constraints.len() + sketch.entities.len() + sketch.figures.len();
     qymcad_math::work::did(qymcad_math::work::WorkKind::RecordWalked, walked);
     let fixed = held_points(sketch);
@@ -191,13 +228,17 @@ pub fn sketch_problem(sketch: &SketchRec, evaluation: &Evaluation) -> SketchProb
         })
         .collect();
     let mut problem = SketchProblem { points, radii: Vec::new(), constraints: Vec::new() };
+    let offset_sizes = sketch.offsets.iter().filter_map(|o| o.dimension).collect();
+    let held = HeldByPattern::of(sketch, evaluation);
     let read = Keying {
         evaluation,
         own: sketch.figures.iter().flat_map(|f| f.own.iter().copied()).collect(),
-        offset_sizes: sketch.offsets.iter().filter_map(|o| o.dimension).collect(),
-        held: HeldByPattern::of(sketch, evaluation),
+        offset_sizes: &offset_sizes,
+        held: &held,
     };
+    let mut rounds = RoundReaders::default();
     for constraint in sketch.constraints.iter() {
+        rounds.read(&constraint.kind);
         if let Some(row) = keyed(sketch, &read, constraint) {
             problem.constraints.push(row);
         }
@@ -208,8 +249,8 @@ pub fn sketch_problem(sketch: &SketchRec, evaluation: &Evaluation) -> SketchProb
         Owner::Row { row, raw } => row == RowKey::Candidate || !read.held.items.contains(&raw),
         Owner::Constraint(_) => true,
     });
-    image_rows(&read.held, &mut problem);
-    problem
+    image_rows(&held, &mut problem);
+    Laid { problem, rounds }
 }
 
 /// WHAT THE PATTERNS OF A SKETCH HOLD BY THE IMAGES OF THEIR SOURCE: the points of the copies that stand as images
@@ -364,7 +405,7 @@ fn laid_points(sketch: &SketchRec, entity: Id<EntityRec>) -> Vec<Id<SketchPointR
 }
 
 /// A row a curve or a figure holds itself by.
-fn intrinsic(key: ConstraintKey, constraint: SolverConstraint) -> KeyedConstraint {
+pub(super) fn intrinsic(key: ConstraintKey, constraint: SolverConstraint) -> KeyedConstraint {
     KeyedConstraint { key, constraint, role: Role::Intrinsic }
 }
 
@@ -501,9 +542,11 @@ pub(super) fn dimension_value(kind: &ConstraintKind, read: ReadValue) -> f64 {
 
 /// An end of an arc and its centre.
 #[derive(Clone, Copy)]
-struct Arm {
-    centre: Id<SketchPointRec>,
-    end: Id<SketchPointRec>,
+pub(super) struct Arm {
+    /// The centre of the arc.
+    pub(super) centre: Id<SketchPointRec>,
+    /// The end held on its circle.
+    pub(super) end: Id<SketchPointRec>,
 }
 
 /// THE ROW THAT HOLDS AN END OF AN ARC ON ITS CIRCLE. Where a line touches the arc ([`ConstraintKind::Tangent`]) and
@@ -512,7 +555,7 @@ struct Arm {
 /// the rank took one of the two for redundant - every rounded corner showed one redundant constraint and one freedom
 /// too many. The radius square to the line puts the centre at the distance r from the line, its foot on the line at the
 /// end: the end is on the circle all the same, and the two rows look across and along the line.
-fn on_the_arc(sketch: &SketchRec, arm: Arm) -> SolverConstraint {
+pub(super) fn on_the_arc(sketch: &SketchRec, arm: Arm) -> SolverConstraint {
     let Arm { centre, end } = arm;
     let touched = sketch.constraints.iter().find_map(|c| {
         if let ConstraintKind::Tangent { line, centre: at, .. } = c.kind
@@ -588,9 +631,9 @@ struct Keying<'e> {
     /// The constraints a figure holds itself by.
     own: BTreeSet<Id<ConstraintRec>>,
     /// The distances of the held offsets.
-    offset_sizes: BTreeSet<Id<ConstraintRec>>,
+    offset_sizes: &'e BTreeSet<Id<ConstraintRec>>,
     /// What the patterns hold by their images.
-    held: HeldByPattern,
+    held: &'e HeldByPattern,
 }
 
 /// A constraint of the sketch as a keyed row of the solver; `None` for a pin (held as a fixed point), for the distance

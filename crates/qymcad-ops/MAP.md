@@ -2844,6 +2844,18 @@ What the solves of each sketch keep from run to run, shared by the clones of the
   - `pub(super) fn take(&self, sketch: Id<SketchRec>) -> SettleLayouts` - What the solves of `sketch` kept, taken out while it is solved; nothing kept is a fresh start.
   - `pub(super) fn put(&self, sketch: Id<SketchRec>, layouts: SettleLayouts)` - What the solves of `sketch` keep now, the latest; the one solved longest ago let go past [`SETTLES_KEPT`].
 
+## `qymcad_ops::sketch::solve::layouts`
+
+What a settle keeps of the solves of one sketch from frame to frame: the splits of its three problems (every point
+
+- `pub(crate) struct SettleLayouts` - What a settle keeps from frame to frame: the splits of the problem with the points held for a size and of the problem as it stands, and the curves its contours were found from.
+- `pub(super) enum Posed` - Which of the problems of a settle is solved.
+- `struct HeldMark` - The problem given out that a split of a problem holding points solved last, and the points it held.
+- `impl SettleLayouts`
+  - `pub(crate) fn found_for(&self, sketch: &SketchRec, relaid: &BTreeMap<Id<EntityRec>, qymcad_curve2::Curve>) -> Option<&[crate::sketch::contours::Found]>` - What the whole pass of the contours finds in `sketch`, where the last frame found it ([`KeptCurves`]).
+  - `pub(super) fn solve(&mut self, problem: &SketchProblem, posed: Posed<'_>, solving: Solving<'_>) -> SketchSolution` - The solve of `problem`, posed as `posed`, asked by `request`: answered by the split of that problem kept.
+- `fn held_touched(given: Option<Marked<'_>>, was: Option<&HeldMark>, keys: &BTreeSet<qymcad_solver::sketch::PointKey>) -> Option<qymcad_solver::sketch::Touched>` - WHAT A STEP TOUCHED in a problem holding the points `keys`, against the problem holding the points of `was` a split solved last: what the patch of the problem touched, and every point held now and not before or before and not now; `None` where the problem is not given out, was built whole, or the split solved another problem last.
+
 ## `qymcad_ops::sketch::solve::marks`
 
 THE SKETCHES A SETTLE LEFT STANDING SOLVED, for the rebuild to read: a mark holds the stores of the sketch as the
@@ -2876,12 +2888,6 @@ The solve of a sketch: the one caller of [`qymcad_solver::sketch::solve`] and [`
 - `pub(super) fn problem_by(sketch: &SketchRec, evaluation: &Evaluation, solver: Solver<'_>) -> SketchProblem` - THE PROBLEM `sketch` PUTS TO THE SOLVER with the numbers of `evaluation`, bit for bit what [`sketch_problem`] builds: the probe's patched from the problem it built last ([`TrialProbe::sketch_problem`]), else built whole.
 - `pub(super) fn solution_by(problem: &SketchProblem, solver: Solver<'_>) -> Option<SketchSolution>` - THE SOLVE OF `problem` by `solver`, the solve an edit lands; `None` when the solver was busy.
 - `pub(crate) fn values_reached(ran: &crate::scratch::Scratched, probe: &dyn TrialProbe) -> Result<(), Refusal>` - THE CHECK OF A CHANGE OF VALUES AGAINST THE SKETCHES THAT READ THEM: every sketch whose typed values come out otherwise in the revision `after` than in `base` (a parameter it reads set anew), solved by `probe` with the numbers the commit of `after` worked out, refuses the change where it held before and holds no more - the refusal the settle of the run meets ([`unreached`]), so the check of a value answers what its run will do.
-- `pub(crate) struct SettleLayouts` - What a settle keeps from frame to frame: the splits of the problem with the points held for a size and of the problem as it stands, and the curves its contours were found from.
-- `enum Posed` - Which of the two problems of a settle is solved.
-- `struct HeldMark` - The problem given out that the split of the points held for a size solved last, and the points it held.
-- `impl SettleLayouts`
-  - `pub(super) fn found_for(&self, sketch: &SketchRec, relaid: &BTreeMap<Id<EntityRec>, qymcad_curve2::Curve>) -> Option<&[super::contours::Found]>` - What the whole pass of the contours finds in `sketch`, where the last frame found it ([`KeptCurves`]).
-  - `fn solve(&mut self, problem: &SketchProblem, posed: Posed<'_>, solving: Solving<'_>) -> SketchSolution` - The solve of `problem`, posed as `posed`, asked by `request`: answered by the split of that problem kept.
 - `pub(super) fn settle_sketch(edit: &mut Edit<'_>, id: Id<SketchRec>, settling: Settling<'_>, layouts: &mut SettleLayouts, marks: Option<&SolvedMarks>) -> Result<(), Refusal>` - The settle of the sketch `id`, one the edit changed: the curves of its projections written where the last rebuild laid them, the sketch solved and written back, its driven copies laid, its contours found again.
 - `fn mark_if_standing(stored: &SketchRec, read: marks::Read<'_>, layouts: &mut SettleLayouts, marks: &SolvedMarks)` - `stored`, the sketch as a settle leaves it, marked in `marks` where it stands solved by the one rule of the copy ([`standing`]), its problem read from the problem the settle kept without a mark ([`KeptProblem::peeked`]) and its constraints by the index the settle kept: what the rebuild's copy would find of it, found once here.
 - `struct Solved` - A solve of a settle and the problem it solved.
@@ -2995,7 +3001,7 @@ Two curves of a sketch made to touch ([`tangency`]): the constraint chosen by th
 
 ## `qymcad_ops::sketch::translate::kept`
 
-THE PROBLEM A SKETCH PUTS TO THE SOLVER, PATCHED FROM THE ONE BEFORE: where only points moved or were made,
+THE PROBLEM A SKETCH PUTS TO THE SOLVER, PATCHED FROM THE ONE BEFORE: where points moved, were made or taken out,
 
 - `pub(crate) struct KeptProblem` - The problem of the last sketch asked, with what it was built from.
 - `pub(crate) struct Given` - A problem given out, told by its mark, and what changed in it since the problem it was patched from.
@@ -3017,17 +3023,23 @@ THE PROBLEM A SKETCH PUTS TO THE SOLVER, PATCHED FROM THE ONE BEFORE: where only
 - `fn turned(shape: &FigureShape) -> bool` - Whether a figure is a regular polygon of a turn typed: its row reads a number beside the dimensions.
 - `fn reads_more(kind: &ConstraintKind) -> bool` - Whether a constraint of `kind` reads more of the sketch than its own record and the points it names: a pin fixes its point, a touching holds the rows of the arcs it meets, a held radius reads the circle about its centre.
 - `fn number_of(sketch: &SketchRec, evaluation: &Evaluation, constraint: &ConstraintRec) -> Option<u64>` - The number the problem reads of the dimension of `constraint`, by its bits; `None` without a dimension or a number.
-- `struct Patch` - A problem patched, and what the patch changed.
-- `struct Built` - A problem built whole and the mark it is given out under.
+- `struct Patch` - A problem patched, and what the patch changed: what it touched, told from the problem it was patched from.
+- `struct Built` - A problem built whole, with the centres its constraints read rounds about, and the mark it is given out under.
 - `impl Kept`
   - `fn layers_stand(&self, sketch: &SketchRec, evaluation: &Evaluation) -> bool` - WHETHER THE LAYERS OF `sketch` STAND AS THEY STOOD IN THE SKETCH KEPT: the stores of the patterns, the offsets and the projections the same, and what the patterns hold by their images - read with the numbers of `evaluation` - read anew alike.
   - `fn of(sketch: &SketchRec, evaluation: &Evaluation, built: Built) -> Kept`
   - `fn patched(&self, sketch: &SketchRec, evaluation: &Evaluation, mark: u64) -> Option<Patch>` - The problem kept patched to `sketch`, as a copy given out under `mark`, with what the patch touched; `None` where it cannot be, the problem then to be built whole.
-  - `fn only_appended_or_kept(&self, sketch: &SketchRec, written: &Writes<'_>) -> bool` - WHETHER WHAT WAS WRITTEN LANDS WHERE A WHOLE BUILD PUTS IT WITHOUT MOVING A ROW: each line written a line before and now, or made after every curve the problem was built from; each point written held before, or made after every point the problem holds; each figure written made anew, of no turn typed.
+  - `fn landing(&self, sketch: &SketchRec, written: &Writes<'_>) -> Option<Landing>` - WHERE WHAT WAS WRITTEN LANDS IN A WHOLE BUILD, `None` where it moves a row the patch does not lay: the curves ([`Kept::curves_landing`]), the points ([`Kept::points_landing`]), and each figure written of no turn typed, before or now.
+  - `fn curves_landing(&self, sketch: &SketchRec, written: &BTreeSet<Id<EntityRec>>, past: Past, landing: &mut Landing) -> Option<()>` - Where the curves `written` land, put in `landing`; `None` where one moves a row the patch does not lay: each written a line before and now, made a line, or taken out a line; a circle made after every curve the problem was built from (`past`) about a centre no held radius names, an arc made so about a centre no touching names; a circle written about the same centre, which no held radius names; no curve of a layer.
+  - `fn points_landing(&self, sketch: &SketchRec, written: &BTreeSet<Id<SketchPointRec>>, past: Past) -> Option<Vec<Id<SketchPointRec>>>` - The points of `written` taken out; `None` where a point written lands where the patch lays none: each held before or made after every point the problem holds (`past`), or taken out where no arc stands on it and no frame or layer pins it.
+  - `fn take_points(&mut self, gone: &[Id<SketchPointRec>])` - The points `gone` taken out of the problem: a whole build lays no point the sketch does not hold.
+  - `fn resize_circles(&mut self, sketch: &SketchRec, resized: &[Id<EntityRec>]) -> Option<Vec<PointKey>>` - The circles `resized` with their radius at its place; answers their centres, whose parts the solve poses again.
+  - `fn append_curves(&mut self, sketch: &SketchRec, made: &[Id<EntityRec>]) -> Vec<ConstraintKey>` - THE CIRCLES AND ARCS `made` LAID AT THE END, where a whole build lays a curve made after every other: the radius after every radius, an arc's two rows after every row of the curves and before the rows of the images of patterns, which a whole build lays last.
   - `fn append_points(&mut self, sketch: &SketchRec, written: &BTreeSet<Id<SketchPointRec>>)` - The points of `written` the problem does not hold yet, made after every point it holds, at its end: free, as a whole build lays a point no pin, frame or layer holds.
   - `fn move_points(&mut self, sketch: &SketchRec, moved: &BTreeSet<Id<SketchPointRec>>)` - The points `moved` at their places, and the radii of the arcs they stand at the centre or the start of.
   - `fn lay_rows(&mut self, sketch: &SketchRec, evaluation: &Evaluation, laid: &BTreeSet<Id<ConstraintRec>>)` - The rows of the constraints `laid` laid again at the places a whole build puts them: the rows of the person first, by the id of their constraint.
 - `struct Writes` - The ids written into the points, the curves and the figures since the problem kept.
+- `struct Landing` - What a step wrote into the curves and the points, read where it lands in a whole build.
 - `struct Past` - The greatest raw id of a point the problem holds and the greatest id of a curve of the sketch it was built from: a record past both is new, laid at the end.
 - `struct Since` - A store as it stands and as the problem kept was built from it.
 - `impl<T> Clone for Since<'_, T>`
@@ -3061,6 +3073,11 @@ THE TRANSLATOR of a sketch into the sketch solver's problem ([`sketch_problem`])
 - `fn ak(arc: ArcPoints) -> ArcKeys` - The keys of an arc.
 - `fn ek(frame: EllipseFrame) -> EllipseKeys` - The keys of an ellipse.
 - `pub fn sketch_problem(sketch: &SketchRec, evaluation: &Evaluation) -> SketchProblem` - THE PROBLEM A SKETCH PUTS TO THE SOLVER, every value evaluated: every point (the frame, the points of projections that follow their body, of offset copies and the pinned points fixed), the radius of every circle and arc by its centre, every constraint of the person whose values have numbers, and the rows every curve holds itself by.
+- `pub(super) struct RoundReaders` - THE CENTRES THE CONSTRAINTS OF A SKETCH READ A CIRCLE OR AN ARC ABOUT beside the points they name: a held radius reads the circle about its centre, a touching holds an end of an arc about its centre ([`on_the_arc`]).
+- `impl RoundReaders`
+  - `fn read(&mut self, kind: &ConstraintKind)` - `kind` read into the centres, where it is a held radius or a touching.
+- `pub(super) struct Laid` - A problem built whole ([`sketch_problem`]) and the centres its constraints read rounds about, gathered in the same pass over the constraints.
+- `pub(super) fn laid_whole(sketch: &SketchRec, evaluation: &Evaluation) -> Laid` - [`sketch_problem`], with the centres its constraints read rounds about.
 - `pub(super) struct HeldByPattern` - WHAT THE PATTERNS OF A SKETCH HOLD BY THE IMAGES OF THEIR SOURCE: the points of the copies that stand as images of a pattern whose numbers read, the curves every point of which is such an image and the figures made of them - which lay no rows of their own - and the ties the patterns laid or those figures hold whose every point is held so, which stand as references: shown, never holding, so they repeat no image and count as nothing redundant.
 - `struct Imaged` - A point of a copy as the image of a point of the source by the map of its instance.
 - `impl HeldByPattern`
@@ -3072,14 +3089,14 @@ THE TRANSLATOR of a sketch into the sketch solver's problem ([`sketch_problem`])
 - `pub(super) fn layer_curves(sketch: &SketchRec) -> BTreeSet<Id<EntityRec>>` - The curves a projection that follows its body or an offset lays: their records hold the points [`laid_by_layer`] pins and, for a projected circle, the radius its row reads.
 - `pub fn held_points(sketch: &SketchRec) -> BTreeSet<Id<SketchPointRec>>` - The points no solve moves: the frame of the sketch, what a projection or an offset lays, a point held fixed.
 - `fn laid_points(sketch: &SketchRec, entity: Id<EntityRec>) -> Vec<Id<SketchPointRec>>` - The points a curve stands on.
-- `fn intrinsic(key: ConstraintKey, constraint: SolverConstraint) -> KeyedConstraint` - A row a curve or a figure holds itself by.
+- `pub(super) fn intrinsic(key: ConstraintKey, constraint: SolverConstraint) -> KeyedConstraint` - A row a curve or a figure holds itself by.
 - `fn curve_rows(sketch: &SketchRec, evaluation: &Evaluation, problem: &mut SketchProblem)` - The radii and the rows the curves and figures hold themselves by.
 - `const SMALLEST_RADIUS: f64` - The radius an arc's unknown never goes under, mm.
 - `fn radius_var(sketch: &SketchRec, entity: &EntityRec) -> Option<RadiusVar>` - The radius unknown of a circle or an arc as the sketch stands: a circle's own; an arc's the distance from its centre to its start by `hypot`, as the drag reads it, and never under a thousandth of a millimetre.
 - `pub fn dimension_measure(sketch: &SketchRec, made: &[SketchPointRec], kind: &ConstraintKind) -> Option<f64>` - THE NUMBER A DIMENSION OF `kind` MEASURES in `sketch` as its points stand, `made` (points a step will make) read as points of it: what its row of the solver reads ([`qymcad_solver::sketch::measure`]), in the units the dimension holds (`dimension_value`).
 - `pub(super) fn dimension_value(kind: &ConstraintKind, read: ReadValue) -> f64` - THE VALUE A DIMENSION OF `kind` HOLDS for what its row reads: a length in millimetres - a diameter twice the radius its row reads, a distance from a line its length (the side stays in the sign the translation reads) - or an angle in degrees.
-- `struct Arm` - An end of an arc and its centre.
-- `fn on_the_arc(sketch: &SketchRec, arm: Arm) -> SolverConstraint` - THE ROW THAT HOLDS AN END OF AN ARC ON ITS CIRCLE. Where a line touches the arc ([`ConstraintKind::Tangent`]) and ends at that end - the end of a fillet - the end is held by the radius to it standing square to the line: on the circle, the row of that end measures the radius along the normal of the line, as the row of the touching does, and the rank took one of the two for redundant - every rounded corner showed one redundant constraint and one freedom too many.
+- `pub(super) struct Arm` - An end of an arc and its centre.
+- `pub(super) fn on_the_arc(sketch: &SketchRec, arm: Arm) -> SolverConstraint` - THE ROW THAT HOLDS AN END OF AN ARC ON ITS CIRCLE. Where a line touches the arc ([`ConstraintKind::Tangent`]) and ends at that end - the end of a fillet - the end is held by the radius to it standing square to the line: on the circle, the row of that end measures the radius along the normal of the line, as the row of the touching does, and the rank took one of the two for redundant - every rounded corner showed one redundant constraint and one freedom too many.
 - `fn driving(key: ConstraintKey, constraint: SolverConstraint) -> KeyedConstraint` - A row of a number the person typed.
 - `struct Typed` - The typed numbers of the items of a sketch, read from the evaluation.
 - `impl Typed<'_>`

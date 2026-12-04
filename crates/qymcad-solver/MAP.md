@@ -482,26 +482,27 @@ THE DIAGNOSTICS DOOR: the freedom left in a sketch, its free points, its redunda
 THE SOLVE OF WHAT A STEP TOUCHED: a problem told by its caller which points moved and which rows were laid, changed
 
 - `pub struct Touched` - WHAT A STEP TOUCHED in a problem since the problem solved last through a layout: the points that stand elsewhere, and the rows laid, changed or taken out.
-- `enum Order` - Where a part stands among the parts of a whole split: parts with a free point first, by the place of their first free point in the problem, then parts of a radius alone, by the place of their first radius.
+- `enum Order` - Where a part stands among the parts of a whole split: parts with a free point first, by the key of their first free point (the points of a problem a layout keeps stand in the order of their keys, so the key orders them as their place does and stays when a point before them is made or taken out), then parts of a radius, by the place of their first radius, then parts of neither, by the key of their first row.
 - `struct KeptPart` - A part of the last solve: its report and what it holds.
 - `pub(super) struct Last` - THE LAST SOLVE OF A LAYOUT, by part: what a solve of what a step touched starts from.
 - `pub(super) struct Solved` - A solve and what it ran on: the parts of what was accepted, the size of the whole sketch, the request.
-- `struct Places` - The places of what a part holds read as places in the problem: points and radii by `accepted`, then by `whole`, the places of the problem a part was taken out of in the problem it stands in.
+- `struct Places` - The places of the radii of a problem a part was taken out of, in the problem it stands in.
 - `struct PointPlaces` - The places of the points of a problem taken out of another, in that other.
 - `struct RadiusPlaces` - The places of the radii of a problem taken out of another, in that other.
 - `impl Places<'_>`
-  - `fn point(self, place: usize) -> Option<usize>`
   - `fn radius(self, place: usize) -> Option<usize>`
-- `fn order_of(part: &Part, accepted: &Accepted<'_>, whole: Places<'_>) -> Option<Order>` - Where `part` stands among the parts of a whole split, its places in the accepted lists read as places in the whole problem by `whole`; `None` for a part of no free point and no radius.
+- `fn order_of(part: &Part, accepted: &Accepted<'_>, whole: Places<'_>) -> Option<Order>` - Where `part` stands among the parts of a whole split, its radii read as places in the whole problem by `whole`; `None` for a part of nothing.
 - `struct Ordered` - A part of a solve and where it stands among the parts of a whole split.
-- `fn kept_parts(solved: Solved<'_>, whole: Places<'_>) -> Option<Vec<Ordered>>` - The parts of a solve with their reports, each where it stands among the parts of a whole split; `None` where a part has no free point and no radius, or the clock cut or did not begin one.
+- `fn kept_parts(solved: Solved<'_>, whole: Places<'_>) -> Option<Vec<Ordered>>` - The parts of a solve with their reports, each where it stands among the parts of a whole split; `None` where a part holds nothing, or the clock cut or did not begin one.
 - `fn own_places(count: usize) -> Vec<usize>` - The places of a problem in itself: `count` places, each its own.
 - `impl Last`
-  - `pub(super) fn of(solved: Solved<'_>) -> Option<Last>` - The last solve of a whole problem, by part; `None` where a solve of what a step touched could not start from it: a drag, a refusal, a part of no free point and no radius, a part the clock cut or did not begin.
+  - `pub(super) fn of(solved: Solved<'_>) -> Option<Last>` - The last solve of a whole problem, by part; `None` where a solve of what a step touched could not start from it: a drag, a refusal, points out of the order of their keys, a part the clock cut or did not begin.
   - `fn lay(&mut self, order: Order, part: KeptPart)` - `part` laid at `order`, its points and rows told to it.
   - `fn take(&mut self, order: Order)` - The part at `order` taken out, with what tells its points and rows to it.
   - `fn asks_alike(&self, request: &SolveRequest<'_>) -> bool` - Whether a solve of what a step touched may start from this for `request`.
   - `pub(super) fn solve(&mut self, asked: Asked<'_>, memory: &mut PartMemory) -> Option<SketchSolution>` - THE SOLVE OF `problem`, the problem solved last through the layout with `touched` touched: the parts it touches solved by themselves through `memory`, the others answered as the last solve answered them.
+  - `fn based(&self, problem: &SketchProblem, touched: &Touched) -> Option<SolvedGeometry>` - THE LAST GEOMETRY LAID ON THE PLACES OF `problem`: the points by their keys, a point made at the place of the problem; the radii as they were, a radius made after them at its value.
+  - `fn points_on(&self, problem: &SketchProblem, touched: &Touched) -> Option<Vec<Point2>>` - The last places of the points laid on the points of `problem`, walked side by side by their keys: a point the last solve held at its last place, a point made where the problem has it; `None` where the keys are out of order or a point made or taken out is not in `touched`.
   - `fn reach(&self, touched: &Touched, laid: &[&KeyedConstraint]) -> Reach` - The parts `touched` and the rows `laid` reach, and the points they name that no part holds.
   - `fn merged(&mut self, merging: Merging<'_>) -> SketchSolution` - The answer of the parts posed put together with the last answer of the others, and kept as the last solve.
 - `pub(super) struct Asked` - A problem asked of a solve of what a step touched: the problem, what touched it, the request.
@@ -625,7 +626,7 @@ A SKETCH SPLIT INTO PARTS no constraint ties together, and the check of what a p
 - `pub(crate) struct Own` - The points, radii and constraints of one part, copied out of the accepted lists.
 - `impl Part`
   - `pub(crate) fn own<'p>(&self, accepted: &Accepted<'p>) -> Own<'p>`
-- `pub(crate) fn parts(accepted: &Accepted<'_>) -> Vec<Part>` - The parts of an accepted problem, in the order of their first free point, then of their first radius, then of their first constraint.
+- `pub(crate) fn parts(accepted: &Accepted<'_>) -> Vec<Part>` - The parts of an accepted problem, in the order of their first free point, then of their first radius, then of the key of their first constraint: a key stays when a constraint before it is laid or taken out, so a solve of what a step touched keeps the parts of neither in their order without walking the rows.
 - `enum PartList` - Which list of a part an entry goes to.
 - `fn push_to(parts: &mut [Part], part: usize, list: PartList, entry: usize)`
 

@@ -29,8 +29,10 @@ use crate::by_steps::{Compared, same, seen};
 use crate::kit::{Leg, corner_cut, ends, lit, row_by_step, transformed};
 use crate::ties::{constrain, dimension};
 
+mod settle;
 mod size;
 
+use settle::{Measured, settle_of};
 use size::{SETTLES, Size, WHOLE};
 
 /// A big sketch of the probe.
@@ -617,22 +619,6 @@ fn tie_work(tool: Tie, ground: &Ground<'_>) -> Work {
     }
 }
 
-/// The work of one settle of the whole of `sketch`: a circle drawn far from everything, undone, the last of two. A
-/// circle and not a point: a point made after every point the problem holds is patched into the problem kept, a step
-/// of a few records, and a curve but a line builds the problem whole, the settle this measures by.
-fn settle_of(bench: &mut Bench, sketch: Id<SketchRec>) -> WorkDone {
-    let far = Point2 { x: -5_000.0, y: -5_000.0 };
-    let rim = Point2 { x: -4_990.0, y: -5_000.0 };
-    let mut last = WorkDone::default();
-    for _ in 0..2 {
-        last = crate::bench::work_of(|| {
-            let _circle = bench.draw(sketch, Shape::Circle(CircleBy::Centre { centre: Spot::At(far), rim }));
-        });
-        bench.undo_steps(1);
-    }
-    last
-}
-
 /// The steps [`afresh`] makes: the new sketch and the paste.
 const AFRESH_STEPS: usize = 2;
 
@@ -664,7 +650,7 @@ fn tools_on(bench: &mut Bench, sketch: Id<SketchRec>, on: &Sketched<'_>) -> Vec<
     let Sketched { label: on, stitches } = *on;
     let mut failures = Vec::new();
     let laid_out = targets(bench, sketch);
-    let settle = settle_of(bench, sketch);
+    let mut measured = Vec::new();
     for tool in tools() {
         let ground = Ground { sketch, held: bench.sketch_held(sketch), targets: &laid_out };
         let label = format!("{on}, {tool:?}");
@@ -732,15 +718,7 @@ fn tools_on(bench: &mut Bench, sketch: Id<SketchRec>, on: &Sketched<'_>) -> Vec<
             steps += 1;
             pasted
         };
-        let size = Size::of_sketch(&ground.held);
-        let grown: Vec<_> = did
-            .grown_past(settle, SETTLES)
-            .into_iter()
-            .filter(|g| WHOLE.contains(&g.work) && g.larger > SETTLES.saturating_mul(g.smaller.max(size.of(g.work))))
-            .collect();
-        if !grown.is_empty() {
-            failures.push(format!("{label}: past {SETTLES} settles of the sketch: {grown:?}"));
-        }
+        measured.push(Measured { label: label.clone(), did, size: Size::of_sketch(&ground.held) });
         let made = seen(bench, sketch);
         match afresh(bench, sketch) {
             Some(fresh) => {
@@ -756,6 +734,19 @@ fn tools_on(bench: &mut Bench, sketch: Id<SketchRec>, on: &Sketched<'_>) -> Vec<
             None => failures.push(format!("{label}: the curves could not be pasted afresh")),
         }
         bench.undo_steps(steps);
+    }
+    // the settle every tool is held to is measured last, from nothing: the settle that keeps patches a circle drawn
+    bench.session.settle_from_nothing();
+    let settle = settle_of(bench, sketch);
+    for Measured { label, did, size } in measured {
+        let grown: Vec<_> = did
+            .grown_past(settle, SETTLES)
+            .into_iter()
+            .filter(|g| WHOLE.contains(&g.work) && g.larger > SETTLES.saturating_mul(g.smaller.max(size.of(g.work))))
+            .collect();
+        if !grown.is_empty() {
+            failures.push(format!("{label}: past {SETTLES} settles of the sketch: {grown:?}"));
+        }
     }
     failures
 }

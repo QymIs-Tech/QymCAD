@@ -19,25 +19,28 @@ use qymcad_doc::{
 };
 use qymcad_math::tol;
 use qymcad_solver::sketch::{
-    ConstraintKey, Diagnosis, KeptLayout, KeyedConstraint, SketchProblem, SketchRefusal, SketchResult, SketchSolution,
+    ConstraintKey, Diagnosis, KeyedConstraint, SketchProblem, SketchRefusal, SketchResult, SketchSolution,
     SolveRequest, residuals,
 };
 use qymcad_threads::ThreadBudget;
 
-use super::contours::{ContourPass, KeptCurves, Refound};
+use super::contours::{ContourPass, Refound};
 use super::index::ConstraintIndex;
-use super::translate::{KeptProblem, RowKey, sketch_problem};
+use super::translate::{RowKey, sketch_problem};
 use super::{follow, relaid};
 use crate::{DerivedFacts, ReadAnswer, SolveAnswer, TrialProbe, solve_sketch_on};
 
 mod back;
 mod judge;
 mod kept;
+mod layouts;
 mod marks;
 
 pub(super) use back::write_back;
 use back::{read_back, unreached};
 pub(crate) use kept::KeptSettles;
+use layouts::Posed;
+pub(crate) use layouts::SettleLayouts;
 pub use marks::SolvedMarks;
 
 pub(super) use judge::{
@@ -189,86 +192,6 @@ pub(crate) fn values_reached(ran: &crate::scratch::Scratched, probe: &dyn TrialP
     Ok(())
 }
 
-/// What a settle keeps from frame to frame: the splits of the problem with the points held for a size and of the
-/// problem as it stands, and the curves its contours were found from.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct SettleLayouts {
-    /// The split of the problem with the points held for a size.
-    held: KeptLayout,
-    /// The split of the problem as it stands.
-    plain: KeptLayout,
-    /// The split of the problem with every point held but those a value typed anew sizes ([`still_for_values`]):
-    /// fixed otherwise than the other two, so kept apart from them.
-    still: KeptLayout,
-    /// The problem of the sketch the settle before put to the solver, patched to the next ([`KeptProblem`]).
-    problem: KeptProblem,
-    /// The index of the constraints of the sketch the settle before read, caught up to the next ([`ConstraintIndex`]).
-    index: Option<ConstraintIndex>,
-    /// The curves the frame before found its contours from.
-    curves: KeptCurves,
-    /// The mark of the problem given out that `plain` solved last ([`KeptProblem::given`]); `None` where it solved
-    /// another problem last.
-    plain_mark: Option<u64>,
-    /// The problem given out that `held` solved last, and the points it held; `None` where it solved another last.
-    held_mark: Option<HeldMark>,
-}
-
-/// Which of the two problems of a settle is solved.
-#[derive(Clone, Copy)]
-enum Posed<'k> {
-    /// With the points `keys` held for a size held still.
-    Held(&'k BTreeSet<qymcad_solver::sketch::PointKey>),
-    /// As it stands.
-    Plain,
-}
-
-/// The problem given out that the split of the points held for a size solved last, and the points it held.
-#[derive(Clone, Debug)]
-struct HeldMark {
-    mark: u64,
-    keys: BTreeSet<qymcad_solver::sketch::PointKey>,
-}
-
-impl SettleLayouts {
-    /// What the whole pass of the contours finds in `sketch`, where the last frame found it ([`KeptCurves`]).
-    pub(super) fn found_for(
-        &self,
-        sketch: &SketchRec,
-        relaid: &BTreeMap<Id<EntityRec>, qymcad_curve2::Curve>,
-    ) -> Option<&[super::contours::Found]> {
-        self.curves.found_for(sketch, relaid)
-    }
-}
-
-impl SettleLayouts {
-    /// The solve of `problem`, posed as `posed`, asked by `request`: answered by the split of that problem kept.
-    /// The problem as it stands, given out under a mark, is posed as what changed in it since the problem solved last
-    /// through `plain` where that was the one it was patched from ([`qymcad_solver::sketch::Touched`]).
-    fn solve(&mut self, problem: &SketchProblem, posed: Posed<'_>, solving: Solving<'_>) -> SketchSolution {
-        let request = request_of(solving);
-        match posed {
-            Posed::Held(keys) => {
-                // what the step touched, and every point held now and not before or before and not now
-                let touched = solving.given.and_then(|given| given.since).and_then(|change| {
-                    let was = self.held_mark.as_ref().filter(|was| was.mark == change.from)?;
-                    let mut touched = change.touched.clone();
-                    touched.points.extend(was.keys.symmetric_difference(keys).copied());
-                    Some(touched)
-                });
-                let solution = self.held.solve_touched(problem, touched.as_ref(), &request);
-                self.held_mark = solving.given.map(|given| HeldMark { mark: given.mark, keys: keys.clone() });
-                solution
-            }
-            Posed::Plain => {
-                let since = solving.given.and_then(|given| given.since).filter(|c| Some(c.from) == self.plain_mark);
-                let solution = self.plain.solve_touched(problem, since.map(|c| &c.touched), &request);
-                self.plain_mark = solving.given.map(|given| given.mark);
-                solution
-            }
-        }
-    }
-}
-
 /// The settle of the sketch `id`, one the edit changed: the curves of its projections written where the last rebuild
 /// laid them, the sketch solved and written back, its driven copies laid, its contours found again. A sketch whose
 /// constraints do not all hold refuses the run, unless it did not hold before the edit either.
@@ -314,11 +237,13 @@ pub(super) fn settle_sketch(
         // whole solve, as the released one held it (`solve_sketch_drag`); a frame of a gesture follows the touching
         // and leaves the hold to the release
         if !frame && super::touch::held_past_ends(&mut written, &mut layouts.index, &mut || edit.new_id())? {
-            let problem = sketch_problem(&written, evaluation);
-            // a problem not given out: the plain split solves it whole
-            let again = solve_settled(&problem, holds, Solving { given: None, ..solving }, layouts);
+            // the problem patched from the one just solved: the splits solve what the hold touched
+            let again = layouts.problem.given(&written, evaluation);
+            let marked = Marked { mark: again.mark, since: again.since.as_ref() };
+            let solution = solve_settled(&again.problem, holds, Solving { given: Some(marked), ..solving }, layouts);
             // the second solve is read as the first: one that does not reach refuses the run alike
-            reached_into(&mut written, Solved { problem: &problem, solution: &again }, || judge.refuses(edit))?;
+            let solved = Solved { problem: &again.problem, solution: &solution };
+            reached_into(&mut written, solved, || judge.refuses(edit))?;
         }
     }
     if let Some(slot) = edit.sketches().get_mut(id) {
@@ -415,7 +340,8 @@ fn solve_settled(
     if !holds.still.is_empty() {
         let keys: BTreeSet<_> = holds.still.iter().chain(holds.size).map(|p| super::translate::pk(*p)).collect();
         // solved through a split of its own: the points held here are not those a frame holds
-        let solution = layouts.still.solve(&super::translate::held_still(problem, &keys), &request_of(solving));
+        let still = super::translate::held_still(problem, &keys);
+        let solution = layouts.solve(&still, Posed::Still(&keys), solving);
         if own_residual(problem, &solution) <= HELD_SOLVED && radii_kept(problem, &solution, &keys) {
             return solution;
         }

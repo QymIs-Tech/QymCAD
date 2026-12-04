@@ -318,3 +318,103 @@ fn a_constraint_laid_among_many_rectangles_poses_the_part_it_ties() {
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }
+
+/// A key of a point or a row no other in `problem` has, past every one of them.
+fn fresh(problem: &SketchProblem, past: u64) -> u64 {
+    let points = problem.points.iter().map(|p| p.key.raw);
+    let rows = problem.constraints.iter().map(|k| k.key.raw);
+    points.chain(rows).max().unwrap_or(0) + past
+}
+
+/// THE SHAPE OF A PROBLEM CHANGED UNDER A KEPT SPLIT, each step told, answers as the solve door, bit for bit, at every
+/// place: a point made at the end and a row tying it to a free point; that point taken out with its row; a circle
+/// made (its centre and its radius after the last ones); every point fixed, so that the parts stand by their first
+/// rows, then a row laid before all of them, which moves their places.
+#[test]
+fn a_kept_split_told_of_points_made_and_taken_out_answers_as_the_solve_door() {
+    use qymcad_solver::sketch::{KeyedConstraint, LineKeys, PointKey, PointVar, RadiusVar, Role};
+    let mut faults = Vec::new();
+    for place in PLACES {
+        let mut layout = KeptLayout::default();
+        let start = every_case(place);
+        let _first = layout.solve_touched(&start, None, &whole(1));
+        let first_free = start.points.iter().find(|p| p.fixed == Fixedness::Free).expect("a free point");
+        let made = PointKey { raw: fresh(&start, 1) };
+        let row = ConstraintKey { raw: fresh(&start, 2) };
+        let mut more = start.clone();
+        let at = Point2 { x: first_free.at.x + 3.0 * place.scale, y: first_free.at.y + 0.5 * place.scale };
+        more.points.push(PointVar { key: made, at, fixed: Fixedness::Free });
+        let level = SolverConstraint::Horizontal(LineKeys { from: first_free.key, to: made });
+        more.constraints.push(KeyedConstraint { key: row, constraint: level, role: Role::Driving });
+        let touched = Touched { points: std::iter::once(made).collect(), rows: std::iter::once(row).collect() };
+        let what = format!("{}: a point made and tied", place.name);
+        alike_touched(Touching { layout: &mut layout, problem: &more, touched: &touched, what: &what }, &mut faults);
+        let what = format!("{}: the point taken out with its row", place.name);
+        alike_touched(Touching { layout: &mut layout, problem: &start, touched: &touched, what: &what }, &mut faults);
+        let centre = PointKey { raw: fresh(&start, 3) };
+        let mut circled = start.clone();
+        let at = Point2 { x: first_free.at.x - 5.0 * place.scale, y: first_free.at.y };
+        circled.points.push(PointVar { key: centre, at, fixed: Fixedness::Free });
+        circled.radii.push(RadiusVar { centre, value: place.length(2.0) });
+        let touched = Touched { points: std::iter::once(centre).collect(), ..Touched::default() };
+        let what = format!("{}: a circle made", place.name);
+        alike_touched(Touching { layout: &mut layout, problem: &circled, touched: &touched, what: &what }, &mut faults);
+        let mut held = start.clone();
+        held.radii.clear();
+        for point in &mut held.points {
+            point.fixed = Fixedness::Fixed;
+        }
+        let mut layout = KeptLayout::default();
+        let _first = layout.solve_touched(&held, None, &whole(1));
+        let mut before = held.clone();
+        let laid = ConstraintKey { raw: fresh(&held, 4) };
+        let between = LineKeys { from: held.points[0].key, to: held.points[1].key };
+        let first = KeyedConstraint { key: laid, constraint: SolverConstraint::Vertical(between), role: Role::Driving };
+        before.constraints.insert(0, first);
+        let touched = rows_touched(&[laid]);
+        let what = format!("{}: a row laid before parts of no free point", place.name);
+        alike_touched(Touching { layout: &mut layout, problem: &before, touched: &touched, what: &what }, &mut faults);
+        let what = format!("{}: that row taken out", place.name);
+        alike_touched(Touching { layout: &mut layout, problem: &held, touched: &touched, what: &what }, &mut faults);
+    }
+    assert!(faults.is_empty(), "the kept split told of points made or taken out answered otherwise: {faults:#?}");
+}
+
+/// A RECTANGLE DRAWN AMONG 2 000 RECTANGLES POSES THE POINTS IT MADE: four corners made after every point of the
+/// sketch, in the empty cell after the last rectangle (within the size of the sketch), and five rows tying them, told
+/// to the layout, pose the rectangle alone - at most 16 points, not the 8 000 of the sketch - and answer what the
+/// solve door answers, bit for bit.
+#[test]
+fn a_rectangle_drawn_among_many_rectangles_poses_the_points_it_made() {
+    use qymcad_math::work::WorkKind;
+    use qymcad_solver::sketch::{DistanceAxis, LineKeys};
+    let mut sketch = crate::kinds_of_sketches::build(crate::kinds_of_sketches::Kind::Rectangles, 2_000);
+    let mut layout = KeptLayout::default();
+    let _first = layout.solve_touched(&sketch.problem, None, &whole(1));
+    let corners = [
+        sketch.free(Point2 { x: 400.0, y: 880.0 }),
+        sketch.free(Point2 { x: 409.0, y: 880.5 }),
+        sketch.free(Point2 { x: 409.5, y: 886.0 }),
+        sketch.free(Point2 { x: 399.8, y: 886.5 }),
+    ];
+    let side = |from: usize, to: usize| LineKeys { from: corners[from], to: corners[to] };
+    let value = sketch.length(10.0);
+    let rows = [
+        sketch.hold(SolverConstraint::Horizontal(side(0, 1))),
+        sketch.hold(SolverConstraint::Vertical(side(1, 2))),
+        sketch.hold(SolverConstraint::Horizontal(side(2, 3))),
+        sketch.hold(SolverConstraint::Vertical(side(3, 0))),
+        sketch.hold(SolverConstraint::Distance { between: side(0, 1), along: DistanceAxis::Direct, value }),
+    ];
+    let touched = Touched { points: corners.iter().copied().collect(), rows: rows.iter().copied().collect() };
+    let counted = qymcad_math::work::counted(|| layout.solve_touched(&sketch.problem, Some(&touched), &whole(1)));
+    let mut faults = Vec::new();
+    let posed = counted.work.of(WorkKind::PointPosed);
+    if posed > 16 {
+        faults.push(format!("a rectangle drawn among 2 000 posed {posed} points"));
+    }
+    if format!("{:?}", counted.answer) != format!("{:?}", solve(&sketch.problem, &whole(1))) {
+        faults.push("the rectangle drawn: answered otherwise than the solve door".to_owned());
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
