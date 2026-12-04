@@ -238,3 +238,75 @@ pub(crate) fn features(bench: &mut Bench) {
         }
     }
 }
+
+/// THE RADIUS OF THE LAST ROUNDING TYPED OVER, as a person types 2, 3 and 4 in its field a pause apart: the preview
+/// asked for each value through the door the tool calls, the clock skipped past the pause for each, the next value
+/// asked 300 ms after the one before; the time until the preview of the last lands, beside the time of that preview
+/// asked alone.
+pub(crate) fn retype(bench: &mut Bench) {
+    let rounding = {
+        let read = bench.session.read();
+        let doc = read.doc();
+        doc.timeline().order().iter().rev().find_map(|node| {
+            let FeatureKind::Fillet(fillet) = &doc.node(*node)?.kind else { return None };
+            Some(Rounding { node: *node, fillet: fillet.clone() })
+        })
+    };
+    let Some(Rounding { node, fillet }) = rounding else {
+        row(Area::Trial, "no rounding", "-");
+        return;
+    };
+    let asked = |radius: f64| {
+        let mut spec = fillet.clone();
+        spec.radius = Value::literal(radius);
+        OpRequest::Feature(FeatureOp::Change(Box::new(qymcad_ops::ChangeFeature {
+            node,
+            spec: FeatureKind::Fillet(spec),
+        })))
+    };
+    let landed = |bench: &mut Bench, request: &OpRequest, began: Instant| {
+        let mut answer = preview(bench, request);
+        while matches!(answer, Preview::Pending) {
+            let _tick = bench.tick();
+            answer = preview(bench, request);
+            if matches!(answer, Preview::Pending) {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            assert!(began.elapsed() < std::time::Duration::from_secs(900), "the trial did not answer");
+        }
+        answer
+    };
+    let began = Instant::now();
+    for radius in [2.5, 3.0] {
+        let request = asked(radius);
+        let _asked = preview(bench, &request);
+        bench.skip_pause();
+        let until = Instant::now() + std::time::Duration::from_millis(300);
+        while Instant::now() < until {
+            let _tick = bench.tick();
+            let _asked = preview(bench, &request);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+    let last = asked(4.0);
+    let _asked = preview(bench, &last);
+    bench.skip_pause();
+    let answer = landed(bench, &last, began);
+    row(
+        Area::Trial,
+        "retyped 2.5, 3, 4: the preview of 4 landed after, ms",
+        format!("{} ({})", began.elapsed().as_millis(), said(&answer)),
+    );
+    let began = Instant::now();
+    let alone = asked(3.5);
+    let _asked = preview(bench, &alone);
+    bench.skip_pause();
+    let answer = landed(bench, &alone, began);
+    row(Area::Trial, "the preview of 3.5 alone, ms", format!("{} ({})", began.elapsed().as_millis(), said(&answer)));
+}
+
+/// The last rounding of the document: its node and its operation.
+struct Rounding {
+    node: qymcad_doc::Id<qymcad_doc::Node>,
+    fillet: FilletFeature,
+}

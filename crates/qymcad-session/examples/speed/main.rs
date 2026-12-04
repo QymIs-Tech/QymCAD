@@ -61,6 +61,10 @@ enum Mode {
     ReleaseOnly,
     /// Open, then the drags of the two largest sketches only: the rows of the sketch, paired between two builds.
     DragRows,
+    /// Open, then the last node of the timeline deleted alone, as the tree deletes it, and undone.
+    DeleteLast,
+    /// Open, then the radius of the last rounding typed 2, 3 and 4 a pause apart, as a person retypes it.
+    Retype,
 }
 
 /// What a line of output is about.
@@ -287,6 +291,8 @@ fn main() {
         Some("open-loop") => Mode::OpenLoop,
         Some("drag-rows") => Mode::DragRows,
         Some("release-only") => Mode::ReleaseOnly,
+        Some("delete-last") => Mode::DeleteLast,
+        Some("retype") => Mode::Retype,
         Some("all") | None => Mode::All,
         Some(other) => panic!("unknown mode {other}"),
     };
@@ -322,6 +328,14 @@ fn main() {
     mem_row("after open");
     if mode == Mode::DragOnly {
         sketch::drag_only(&mut bench);
+        return;
+    }
+    if mode == Mode::DeleteLast {
+        delete_last(&mut bench);
+        return;
+    }
+    if mode == Mode::Retype {
+        trial::retype(&mut bench);
         return;
     }
     if mode == Mode::ReleaseOnly {
@@ -368,6 +382,21 @@ fn main() {
     }
     mem_row("end");
     let _gone = fs::remove_dir_all(&home);
+}
+
+/// The last node of the timeline deleted alone, through the door the tree calls, until its rebuild lands; then undone.
+fn delete_last(bench: &mut Bench) {
+    let last = bench.session.read().doc().timeline().order().last().copied().expect("a node");
+    let request = qymcad_ops::OpRequest::Timeline(qymcad_ops::TimelineOp::Delete(qymcad_ops::DeleteNode {
+        node: last,
+        dependents: qymcad_ops::Cascade::Alone,
+    }));
+    let meter = Meter::start();
+    let outcome = bench.session.run(&request);
+    cost_row(Area::Apply, &format!("delete the last node: run ({outcome:?})"), meter.cost());
+    bench.settle();
+    cost_row(Area::Apply, "delete the last node: run and rebuild landed", meter.cost());
+    derived_rows(bench, Area::Apply, Volumes::Left);
 }
 
 /// The trial door is the one the window's tools call.
