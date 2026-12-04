@@ -40,6 +40,16 @@ enum Take {
     Grown(Growth),
     /// Two frames: the fixture of the tool's contract, then its ordinary use applied.
     BeforeAfter(ToolOf),
+    /// Two frames of one sketch, one camera: as drawn, then with a tool applied to it.
+    Sketched(Steps),
+    /// Frames a function draws and writes itself into the folder it is given, answering how many.
+    Film(fn(&mut Driver, &Path) -> Result<usize, String>),
+}
+
+/// What a sketch of two frames draws, and the tool applied to it between them.
+struct Steps {
+    drawn: fn(&mut Driver) -> Result<(), String>,
+    applied: fn(&mut Driver) -> Result<(), String>,
 }
 
 /// A value of a tool grown over the frames of an animation.
@@ -150,38 +160,42 @@ const SHOTS: &[Shot] = &[
     },
     Shot { picture: "part-remove-face", take: Take::BeforeAfter(of("part", code!("remove-face"))) },
     Shot { picture: "part-boolean", take: Take::BeforeAfter(of("part", code!("boolean"))) },
-    Shot { picture: "sketch-arc", take: used("sketch", code!("arc")) },
-    Shot { picture: "sketch-circle", take: used("sketch", code!("circle")) },
-    Shot { picture: "sketch-constraints", take: used("sketch", code!("constrain")) },
-    Shot { picture: "sketch-construction", take: used("sketch", code!("construction")) },
-    Shot { picture: "sketch-ellipse", take: used("sketch", code!("ellipse")) },
-    Shot { picture: "sketch-line", take: used("sketch", code!("line")) },
-    Shot { picture: "sketch-mirror", take: used("sketch", code!("mirror")) },
-    Shot { picture: "sketch-point", take: used("sketch", code!("point")) },
-    Shot { picture: "sketch-polygon", take: used("sketch", code!("polygon")) },
+    Shot { picture: "sketch-arc", take: Take::Reached(|d| sketched(d, arc_down)) },
+    Shot { picture: "sketch-circle", take: Take::Reached(|d| sketched(d, circle_alone)) },
+    Shot { picture: "sketch-constraints", take: Take::Reached(|d| sketched(d, rectangle_and_circle)) },
+    Shot { picture: "sketch-construction", take: Take::Reached(|d| sketched(d, circles_on_a_centre_line)) },
+    Shot { picture: "sketch-ellipse", take: Take::Reached(|d| sketched(d, ellipse_alone)) },
+    Shot { picture: "sketch-line", take: Take::Reached(|d| sketched(d, polyline)) },
+    Shot { picture: "sketch-mirror", take: Take::Reached(|d| sketched(d, mirrored_halves)) },
+    Shot { picture: "sketch-point", take: Take::Reached(|d| sketched(d, points_for_holes)) },
+    Shot { picture: "sketch-polygon", take: Take::Reached(|d| sketched(d, hexagon)) },
     Shot { picture: "sketch-project", take: used("sketch", code!("project")) },
-    Shot { picture: "sketch-rect", take: used("sketch", code!("rect")) },
-    Shot { picture: "sketch-slot", take: used("sketch", code!("slot")) },
-    Shot { picture: "sketch-spline", take: used("sketch", code!("spline")) },
+    Shot { picture: "sketch-rect", take: Take::Reached(|d| sketched(d, rectangle_alone)) },
+    Shot { picture: "sketch-slot", take: Take::Reached(|d| sketched(d, slot_alone)) },
+    Shot { picture: "sketch-spline", take: Take::Reached(|d| sketched(d, spline_alone)) },
     Shot { picture: "sketch-text", take: used("sketch", code!("text")) },
     Shot { picture: "sketch-select", take: Take::Reached(|d| Fixture::RectangleSidePicked.build(d).map_err(said)) },
+    Shot { picture: "sketch-array", take: Take::Film(circles_two_four_six) },
     Shot {
-        picture: "sketch-array",
-        take: Take::Grown(Growth {
-            tool: of("sketch", code!("pattern-linear")),
-            field: code!("count"),
-            values: [2.0, 4.0, 6.0],
-            picks: &[],
-        }),
+        picture: "sketch-break",
+        take: Take::Sketched(Steps { drawn: crossing_lines, applied: broken_at_the_crossing }),
     },
-    Shot { picture: "sketch-break", take: Take::BeforeAfter(of("sketch", code!("break"))) },
     Shot { picture: "sketch-copy", take: Take::BeforeAfter(of("sketch", code!("copy"))) },
-    Shot { picture: "sketch-corner", take: Take::BeforeAfter(of("sketch", code!("corner"))) },
-    Shot { picture: "sketch-delete", take: Take::BeforeAfter(of("sketch", code!("delete"))) },
-    Shot { picture: "sketch-dimensions", take: Take::BeforeAfter(of("sketch", code!("dim"))) },
-    Shot { picture: "sketch-extend", take: Take::BeforeAfter(of("sketch", code!("extend"))) },
-    Shot { picture: "sketch-offset", take: Take::BeforeAfter(of("sketch", code!("offset"))) },
-    Shot { picture: "sketch-trim", take: Take::BeforeAfter(of("sketch", code!("trim"))) },
+    Shot {
+        picture: "sketch-corner",
+        take: Take::Sketched(Steps { drawn: corner_rectangle, applied: corners_rounded }),
+    },
+    Shot {
+        picture: "sketch-delete",
+        take: Take::Sketched(Steps { drawn: rectangle_and_circle_drawn, applied: circle_deleted }),
+    },
+    Shot {
+        picture: "sketch-dimensions",
+        take: Take::Sketched(Steps { drawn: rectangle_to_dimension, applied: dimensioned }),
+    },
+    Shot { picture: "sketch-extend", take: Take::Sketched(Steps { drawn: short_of_its_neighbour, applied: extended }) },
+    Shot { picture: "sketch-offset", take: Take::Sketched(Steps { drawn: offset_rectangle, applied: offset_inwards }) },
+    Shot { picture: "sketch-trim", take: Take::Sketched(Steps { drawn: crossing_lines, applied: tail_trimmed }) },
 ];
 
 fn main() -> Result<(), String> {
@@ -238,6 +252,17 @@ fn drawn(driver: &mut Driver, shot: &Shot, out: &Path) -> Result<usize, String> 
             Ok(1)
         }
         Take::Grown(tool) => grown(driver, tool, &frames),
+        Take::Film(film) => film(driver, &frames),
+        Take::Sketched(steps) => {
+            sketch_open(driver)?;
+            (steps.drawn)(driver)?;
+            fitted(driver)?;
+            write_view(driver, &frames, "00")?;
+            (steps.applied)(driver)?;
+            driver.clear_selection().map_err(said)?;
+            write_view(driver, &frames, "01")?;
+            Ok(2)
+        }
         Take::BeforeAfter(tool) => {
             let contract = contract_of(driver, tool)?;
             Fixture::build_named(&contract.fixture, driver).map_err(said)?;
@@ -543,6 +568,219 @@ fn box_and_cylinder(driver: &mut Driver) -> Result<(), String> {
     driver.use_tool(&ToolUse { end: End::Enter, ..ToolUse::of(cylinder, Vec::new(), sizes) }).map_err(said)?;
     driver.clear_selection().map_err(said)?;
     fitted(driver)
+}
+
+/// A new part with a sketch open on XY, nothing drawn.
+fn sketch_open(driver: &mut Driver) -> Result<(), String> {
+    driver.new_document(NewDoc::Part).map_err(said)?;
+    sketch_on(driver, plane_xy()).map_err(said)
+}
+
+/// A sketch open on XY with `draw` drawn on it, the view fitted: a still of a sketch.
+fn sketched(driver: &mut Driver, draw: fn(&mut Driver) -> Result<(), String>) -> Result<(), String> {
+    sketch_open(driver)?;
+    draw(driver)?;
+    fitted(driver)
+}
+
+/// How far the scenes of a sketch stand off the origin of the sheet: a curve laid along an axis of the sheet hides
+/// under it, and a click there takes the axis.
+const OFF_AXES: Point2 = Point2 { x: 45.0, y: 40.0 };
+
+/// A point of a sketch scene, off the axes by [`OFF_AXES`].
+const fn p(x: f64, y: f64) -> Point2 {
+    Point2 { x: x + OFF_AXES.x, y: y + OFF_AXES.y }
+}
+
+/// A place of the sheet of a sketch scene.
+const fn at(x: f64, y: f64) -> Aim {
+    Aim::Sheet(p(x, y))
+}
+
+/// The sketch tool `tool` laid by `picks` and put down.
+fn drawn_by(driver: &mut Driver, tool: Code, picks: Vec<Aim>) -> Result<(), String> {
+    let id = driver.tool("sketch", tool).map_err(said)?;
+    driver.use_tool(&ToolUse::drawn(id, picks)).map_err(said)
+}
+
+/// The sketch tool `tool` taken on `picks` with `values`, applied by Enter.
+fn applied_by(driver: &mut Driver, tool: Code, picks: Vec<Aim>, values: Vec<Typed>) -> Result<(), String> {
+    let id = driver.tool("sketch", tool).map_err(said)?;
+    driver.use_tool(&ToolUse { end: End::Enter, ..ToolUse::of(id, picks, values) }).map_err(said)
+}
+
+/// A rectangle of the sheet between two corners.
+fn rect(driver: &mut Driver, from: Point2, to: Point2) -> Result<(), String> {
+    rectangle(driver, Corners { from, to }).map_err(said)
+}
+
+fn polyline(driver: &mut Driver) -> Result<(), String> {
+    let points = [p(-30.0, -14.0), p(-6.0, 16.0), p(16.0, -6.0), p(32.0, 12.0)];
+    lines(driver, &points).map_err(said)
+}
+
+fn rectangle_alone(driver: &mut Driver) -> Result<(), String> {
+    rect(driver, p(-28.0, -18.0), p(28.0, 18.0))
+}
+
+fn circle_alone(driver: &mut Driver) -> Result<(), String> {
+    circle(driver, p(0.0, 0.0), 20.0).map_err(said)
+}
+
+fn arc_down(driver: &mut Driver) -> Result<(), String> {
+    drawn_by(driver, code!("arc"), vec![at(0.0, -8.0), at(-22.0, -8.0), at(22.0, -8.0)])
+}
+
+fn spline_alone(driver: &mut Driver) -> Result<(), String> {
+    drawn_by(driver, code!("spline"), vec![at(-30.0, -6.0), at(-12.0, 16.0), at(8.0, -14.0), at(30.0, 8.0)])
+}
+
+fn hexagon(driver: &mut Driver) -> Result<(), String> {
+    drawn_by(driver, code!("polygon"), vec![at(0.0, 0.0), at(22.0, 0.0)])
+}
+
+fn slot_alone(driver: &mut Driver) -> Result<(), String> {
+    drawn_by(driver, code!("slot"), vec![at(-16.0, 0.0), at(16.0, 0.0), at(16.0, 9.0)])
+}
+
+fn ellipse_alone(driver: &mut Driver) -> Result<(), String> {
+    drawn_by(driver, code!("ellipse"), vec![at(0.0, 0.0), at(26.0, 0.0), at(0.0, 14.0)])
+}
+
+fn rectangle_and_circle(driver: &mut Driver) -> Result<(), String> {
+    // drawn as a closed chain of lines, the auto constraints lay a level or an upright on each side with its glyph -
+    // the sides of the rectangle tool hold their own constraints and show none
+    let corners = [p(-26.0, -18.0), p(26.0, -18.0), p(26.0, 18.0), p(-26.0, 18.0), p(-26.0, -18.0)];
+    lines(driver, &corners).map_err(said)?;
+    circle(driver, p(0.0, 0.0), 9.0).map_err(said)
+}
+
+/// A line of the sheet drawn as construction, by the tick of the drawing tool.
+fn construction_line(driver: &mut Driver, from: Point2, to: Point2) -> Result<(), String> {
+    let id = driver.tool("sketch", code!("line")).map_err(said)?;
+    let tick = SwitchIs { key: SwitchKey::of(code!("construction")), is: Lit::On };
+    let using = ToolUse { switches: vec![tick], ..ToolUse::drawn(id.clone(), vec![Aim::Sheet(from), Aim::Sheet(to)]) };
+    driver.use_tool(&using).map_err(said)?;
+    // the tick is remembered for the next drawing: it is let go, or every sketch after this one is drawn dashed
+    let off = SwitchIs { key: SwitchKey::of(code!("construction")), is: Lit::Off };
+    driver
+        .use_tool(&ToolUse { switches: vec![off], end: End::InHand, ..ToolUse::of(id, Vec::new(), Vec::new()) })
+        .map_err(said)?;
+    driver.escape().map_err(said)
+}
+
+fn circles_on_a_centre_line(driver: &mut Driver) -> Result<(), String> {
+    circle(driver, p(-18.0, 0.0), 8.0).map_err(said)?;
+    circle(driver, p(18.0, 0.0), 8.0).map_err(said)?;
+    construction_line(driver, p(-18.0, 0.0), p(18.0, 0.0))
+}
+
+fn mirrored_halves(driver: &mut Driver) -> Result<(), String> {
+    for side in [-1.0, 1.0] {
+        let points = [p(side * 8.0, -16.0), p(side * 8.0, 6.0), p(side * 26.0, 16.0)];
+        lines(driver, &points).map_err(said)?;
+    }
+    construction_line(driver, p(0.0, -22.0), p(0.0, 22.0))
+}
+
+fn points_for_holes(driver: &mut Driver) -> Result<(), String> {
+    rect(driver, p(-28.0, -18.0), p(28.0, 18.0))?;
+    let corners = [at(-18.0, -10.0), at(18.0, -10.0), at(18.0, 10.0), at(-18.0, 10.0)];
+    drawn_by(driver, code!("point"), corners.to_vec())?;
+    for centre in [p(-18.0, -10.0), p(18.0, -10.0), p(18.0, 10.0), p(-18.0, 10.0)] {
+        circle(driver, centre, 3.0).map_err(said)?;
+    }
+    Ok(())
+}
+
+fn crossing_lines(driver: &mut Driver) -> Result<(), String> {
+    lines(driver, &[p(-30.0, 0.0), p(30.0, 0.0)]).map_err(said)?;
+    lines(driver, &[p(10.0, -20.0), p(10.0, 20.0)]).map_err(said)
+}
+
+fn tail_trimmed(driver: &mut Driver) -> Result<(), String> {
+    drawn_by(driver, code!("trim"), vec![Aim::OnCurve(p(25.0, 0.0))])
+}
+
+fn broken_at_the_crossing(driver: &mut Driver) -> Result<(), String> {
+    drawn_by(driver, code!("break"), vec![Aim::OnCurve(p(10.0, 0.0))])
+}
+
+fn offset_rectangle(driver: &mut Driver) -> Result<(), String> {
+    rect(driver, p(-24.0, -15.0), p(24.0, 15.0))
+}
+
+fn offset_inwards(driver: &mut Driver) -> Result<(), String> {
+    // the whole contour is what is offset: it is selected first, as a person selects it
+    driver.key_with(egui::Key::A, egui::Modifiers::CTRL).map_err(said)?;
+    let picks = vec![at(0.0, 0.0)];
+    applied_by(driver, code!("offset"), picks, vec![Typed::number(code!("distance"), 6.0)])
+}
+
+fn short_of_its_neighbour(driver: &mut Driver) -> Result<(), String> {
+    lines(driver, &[p(-6.0, -20.0), p(-6.0, 20.0)]).map_err(said)?;
+    lines(driver, &[p(-30.0, 0.0), p(-16.0, 0.0)]).map_err(said)
+}
+
+fn extended(driver: &mut Driver) -> Result<(), String> {
+    // the first click takes the line by its end, the second applies
+    let end = Aim::OnCurve(p(-17.0, 0.0));
+    drawn_by(driver, code!("extend"), vec![end.clone(), end])
+}
+
+fn corner_rectangle(driver: &mut Driver) -> Result<(), String> {
+    rect(driver, p(-26.0, -17.0), p(26.0, 17.0))
+}
+
+fn corners_rounded(driver: &mut Driver) -> Result<(), String> {
+    let id = driver.tool("sketch", code!("corner")).map_err(said)?;
+    let all = SwitchIs { key: SwitchKey::of(code!("all-corners")), is: Lit::On };
+    let using = ToolUse {
+        switches: vec![all],
+        end: End::Enter,
+        ..ToolUse::of(id, vec![at(-26.0, -17.0)], vec![Typed::number(code!("radius"), 8.0)])
+    };
+    driver.use_tool(&using).map_err(said)
+}
+
+fn rectangle_and_circle_drawn(driver: &mut Driver) -> Result<(), String> {
+    rect(driver, p(-26.0, -17.0), p(26.0, 17.0))?;
+    circle(driver, p(0.0, 0.0), 9.0).map_err(said)
+}
+
+fn circle_deleted(driver: &mut Driver) -> Result<(), String> {
+    drawn_by(driver, code!("delete"), vec![Aim::OnCurve(p(9.0, 0.0))])
+}
+
+fn rectangle_to_dimension(driver: &mut Driver) -> Result<(), String> {
+    rect(driver, p(-25.0, -18.0), p(25.0, 18.0))
+}
+
+fn dimensioned(driver: &mut Driver) -> Result<(), String> {
+    applied_by(driver, code!("dim"), vec![Aim::OnCurve(p(0.0, -18.0)), at(0.0, -26.0)], Vec::new())?;
+    applied_by(driver, code!("dim"), vec![Aim::OnCurve(p(-25.0, 0.0)), at(-33.0, 0.0)], Vec::new())
+}
+
+/// Two, four and six circles in a row in one sketch, the six laid first and the view fitted on them and held, each
+/// undone before the next: one number changes, not the drawing.
+fn circles_two_four_six(driver: &mut Driver, frames: &Path) -> Result<usize, String> {
+    sketch_open(driver)?;
+    circle(driver, p(-25.0, 0.0), 4.0).map_err(said)?;
+    for (place, (frame, copies)) in [(2, 6.0), (1, 4.0), (0, 2.0)].into_iter().enumerate() {
+        circles_in_a_row(driver, copies)?;
+        if place == 0 {
+            fitted(driver)?;
+        }
+        write_view(driver, frames, &format!("{frame:02}"))?;
+        driver.undo().map_err(said)?;
+    }
+    Ok(3)
+}
+
+/// The circle R4 of the row patterned along X ten apart, `copies` of it.
+fn circles_in_a_row(driver: &mut Driver, copies: f64) -> Result<(), String> {
+    let values = vec![Typed::number(code!("count"), copies), Typed::number(code!("spacing"), 10.0)];
+    applied_by(driver, code!("pattern-linear"), vec![Aim::OnCurve(p(-21.0, 0.0))], values)
 }
 
 /// A point of the lower rim of the shaft of [`Fixture::BlockAndShaftInAssembly`], on the side the home view sees.
