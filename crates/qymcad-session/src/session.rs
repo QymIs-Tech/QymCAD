@@ -677,10 +677,8 @@ impl Session {
     pub fn stop_rebuild(&mut self) -> StopOutcome {
         let outcome = self.host.rebuilder.stop(&mut self.jobs);
         if let StopOutcome::Asked { ran_for } = outcome {
-            for running in self.host.trials.every_running() {
-                // a trial that ended meanwhile has nothing to stop; its landing is dropped by the desk
-                let _not_running = self.jobs.stop(running);
-            }
+            let running = self.host.trials.every_running();
+            self.stop_trials(running);
             if !self.take_back_unbuilt(ran_for, crate::rollback::Unbuilt::Stopped) {
                 // nothing to take back: the run lands with what it derived, and the board says it is being let go
                 let stopping = Notice { tone: Tone::Info, phrase: Phrase::new(key!("io-rebuild-cancelling")) };
@@ -695,9 +693,15 @@ impl Session {
     /// left with Esc kept trying and held the kernel; every preview after it, of any tool, found the kernel busy and
     /// stood "working out" until that rounding ended on its own.
     pub fn let_trials_go(&mut self) {
-        for running in self.host.trials.let_go() {
-            // a trial that ended meanwhile has nothing to stop; its landing is dropped by the desk
-            let _not_running = self.jobs.stop(running);
+        let running = self.host.trials.let_go();
+        self.stop_trials(running);
+    }
+
+    /// The trials `running` asked to stop: a trial that ended meanwhile has nothing to stop, and the desk keeps or
+    /// drops its landing as it would.
+    pub(crate) fn stop_trials(&mut self, running: Vec<JobId>) {
+        for id in running {
+            let _not_running = self.jobs.stop(id);
         }
     }
 

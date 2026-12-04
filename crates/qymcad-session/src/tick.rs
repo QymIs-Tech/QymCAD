@@ -203,10 +203,9 @@ impl Session {
         if host.rebuilder.want_blobs() == Wanted::Coming {
             return;
         }
-        for older in host.trials.older_than(&waiting) {
-            // A trial that already ended is not running: there is nothing to stop, and its landing is kept.
-            let _not_running = self.jobs.stop(older);
-        }
+        let older = host.trials.older_than(&waiting);
+        self.stop_trials(older);
+        let host = &self.host;
         let work = TrialWork {
             ask: waiting.clone(),
             head: host.history.shown().clone(),
