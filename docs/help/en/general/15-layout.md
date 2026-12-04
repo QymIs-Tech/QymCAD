@@ -50,7 +50,7 @@ In **Settings -> Panels**:
 * **Names of the groups on the bar** — the name of each group of buttons is written on the bar: at a side before the
   group, at the top or the bottom above it. The name of a button is always in its hint.
 
-![The bar of tools at the left in two columns; carried to the top, in two rows in the middle; seen through, with the names of the groups, the model under it.](img/layout-bar/)
+![The bar of tools at the left in two columns; carried to the top, in two rows in the middle, with the names of the groups; laid over the view and seen through.](img/layout-bar/)
 
 What does not fit on the bar goes into **More** at its end; press it and pick the command from the list.
 

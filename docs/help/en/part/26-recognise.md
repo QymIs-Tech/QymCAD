@@ -3,7 +3,7 @@
 Turns an imported mesh (STL, OBJ, 3MF and others) into a body you can work on: cut, drill, sketch on a
 face. Click the mesh, choose what to get, **Enter**.
 
-![The mesh of a block recognised into a body you can cut, drill and sketch on.](img/part-recognise.png)
+![The mesh of a block clicked with Recognise in hand: the bar counts the planes Enter builds, the box at the geometry holds the tolerance.](img/part-recognise.png)
 
 ## How
 

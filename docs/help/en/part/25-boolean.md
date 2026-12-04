@@ -4,7 +4,7 @@ Select body A, press **Body boolean**, click body B. The action - **Cut A-B**, *
 under **Operation** in the bar; the bar reads which body is A and which is B. After **Enter** the result stays
 selected.
 
-![A plate and a cylinder overlapped, then the cut: the hole came from a BODY, not from a sketch.](img/part-boolean/)
+![Two pieces of a block, the upper one moved into the lower, then the cut: the lower piece lost what the upper one took up - the shape came from a body, not from a sketch.](img/part-boolean/)
 
 ## Why it exists separately
 

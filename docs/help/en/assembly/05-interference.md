@@ -2,7 +2,7 @@
 
 Shows where the parts of an assembly **go into each other** — take up the same volume.
 
-![The check in the Joints panel: an overlap inside the parts cannot be seen, while the line about it is red.](img/interference.png)
+![A post sunk into a plate with the check on: the parts that go into each other are red, and the Joints panel counts them in a red line.](img/interference.png)
 
 ## How to turn it on
 

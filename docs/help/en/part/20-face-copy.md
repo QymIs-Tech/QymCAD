@@ -3,7 +3,7 @@
 Takes a face off a body as a **separate surface**. The body itself stays put: a copy is a copy, not
 "cut a piece off the part".
 
-![The part, a copy of its face taken off (moved aside so you can see it) and the same face handed back.](img/part-face-copy/)
+![The block; its top copied off and the block moved down from the copy, so it shows as a surface of its own; the copy handed back in place of the top, the block grown up to it.](img/part-face-copy/)
 
 ## Why
 

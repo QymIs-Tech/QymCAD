@@ -3,7 +3,7 @@
 Click a plane, a datum or the cutting face, set the offset at the geometry, press Enter. The body
 **falls apart into separate bodies**.
 
-![A plate cut in two by a plane; one half was moved aside so that the cut is visible.](img/part-split-body.png)
+![A block cut in two by a plane 5 below its top: two bodies, the seam running round the block.](img/part-split-body.png)
 
 ## When you need it
 
