@@ -147,7 +147,7 @@ const ROWS: &[RowDecl] = &[
         code: "move-sketch",
         name: key!("act-move-sketch"),
         hint: key!("tree-sketch-move-hint"),
-        icon: IconRef::Glyph(ItemGlyph::Move),
+        icon: IconRef::Glyph(ItemGlyph::Place),
         help: "sketch/index",
         key: "",
         tool: profile::SKETCH_SEAT,

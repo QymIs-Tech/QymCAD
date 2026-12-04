@@ -34,7 +34,7 @@ pub(super) struct Keys {
 fn spec(keys: &Keys) -> Result<ToolSpec, PartFault> {
     let head = ToolHead {
         name: builtin(key!("act-move-sketch")),
-        icon: IconRef::Glyph(qymcad_tool::ItemGlyph::Move),
+        icon: IconRef::Glyph(qymcad_tool::ItemGlyph::Place),
         help: article("sketch/index")?,
     };
     let mut sketch = slot(

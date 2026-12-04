@@ -430,8 +430,10 @@ pub enum ItemGlyph {
     Polygon,
     /// A cube: a face of a body to pick.
     Cube,
-    /// Four arrows outwards: a thing moved to another place (a sketch onto another plane).
+    /// Four arrows outwards: a thing moved where it stands (a sketch along its plane).
     Move,
+    /// A square with an arrow out of it: a thing set onto another base (a sketch onto another plane).
+    Place,
     /// An arrow round clockwise: a turn by a step (a quarter turn of an axis).
     Turn,
     /// A crosshair: the next click aims at something (the axis of an end of a joint).

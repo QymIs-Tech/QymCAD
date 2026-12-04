@@ -40,7 +40,7 @@ const LEGS: FilletRadius =
     FilletRadius::TwoLegs { first: Length::mm(1.0), second: Length::mm(3.0), from: ReferenceFace::FirstSide };
 
 /// A chord 4 wide turned by `deg`, the first side by the axes.
-fn tilted(deg: f64) -> FilletRadius {
+pub(crate) fn tilted(deg: f64) -> FilletRadius {
     FilletRadius::TiltedChord { width: Length::mm(4.0), tilt: Angle::degrees(deg), from: ReferenceFace::FirstSide }
 }
 
@@ -64,7 +64,7 @@ fn middles(k: &Kernel, body: u64) -> Option<Point3> {
 }
 
 /// The rounding of the top front edge at `radius`, `turned` the edges turned.
-fn rounding(front: NameId, radius: FilletRadius, turned: Vec<NameId>) -> Work {
+pub(crate) fn rounding(front: NameId, radius: FilletRadius, turned: Vec<NameId>) -> Work {
     Work::Fillet(FilletAsk {
         edges: EdgeChoice::Named { edges: vec![front] },
         radius,

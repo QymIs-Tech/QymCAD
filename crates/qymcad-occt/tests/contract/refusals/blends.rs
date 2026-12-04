@@ -1,8 +1,10 @@
 //! The rows of the table of refusals that a blend reaches: a rounding past what its faces hold, a corner set back
 //! nearer than its radius, a bevel too big, two radii or two sizes along one chain, a chord across faces meeting
-//! smoothly, a mitre not built, a reference face apart, an angle past the faces, a blend not built.
+//! smoothly, a chord turned past its faces, a mitre not built, a reference face apart, an angle past the faces, a
+//! blend not built.
 
 use super::*;
+use crate::contract::body::a_rounding_of_two_legs_lays_its_first_leg_on_the_face_asked as two_legs;
 
 /// Two edges going on tangent from one another: the top front line of a block of 10 and the arc of the rounding R3 of
 /// its upright edge beside it.
@@ -61,6 +63,7 @@ fn leaning_slot(k: &mut Kernel) -> NameId {
 pub(super) fn rows() -> Vec<Row> {
     let mut rows = roundings();
     rows.extend(full_rounds());
+    rows.extend(chords());
     rows.extend(bevels());
     rows
 }
@@ -164,6 +167,24 @@ fn roundings() -> Vec<Row> {
             },
         },
         Row {
+            reason: "BlendNotBuilt",
+            run: |k| {
+                // round faces are not measured before the build: the kernel tells
+                k.cylinder(BLOCK);
+                k.apply(Ask::on(
+                    Lands { body: OUT, from: BLOCK },
+                    fillet(EdgeChoice::Every, 20.0),
+                    Intent::ChangesFaces,
+                ))
+            },
+        },
+    ]
+}
+
+/// The rows of a rounding by a chord: across faces meeting smoothly, turned past its faces.
+fn chords() -> Vec<Row> {
+    vec![
+        Row {
             reason: "ChordFacesTangent",
             run: |k| {
                 // where two cylinders of one radius cross, their faces meet tangent at the ends of each edge
@@ -185,15 +206,14 @@ fn roundings() -> Vec<Row> {
             },
         },
         Row {
-            reason: "BlendNotBuilt",
+            reason: "ChordTiltPastFaces",
             run: |k| {
-                // round faces are not measured before the build: the kernel tells
-                k.cylinder(BLOCK);
-                k.apply(Ask::on(
-                    Lands { body: OUT, from: BLOCK },
-                    fillet(EdgeChoice::Every, 20.0),
-                    Intent::ChangesFaces,
-                ))
+                // a chord across the right angle of the top front edge turned 50 deg from its middle: the front
+                // would take 4 sin(45 deg - 50 deg) < 0, no leg on it
+                k.block(BLOCK, 10.0, Point3::ORIGIN);
+                let edge = k.edge(BLOCK, Point3 { x: 5.0, y: 0.0, z: 10.0 });
+                let work = two_legs::rounding(edge, two_legs::tilted(50.0), Vec::new());
+                k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::ChangesFaces))
             },
         },
     ]

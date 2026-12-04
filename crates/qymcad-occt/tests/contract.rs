@@ -48,7 +48,7 @@ mod contract {
         mod a_rounded_body_splits_across_its_rounding;
         mod a_rounding_by_a_chord_keeps_its_width_across_its_edge;
         mod a_rounding_kept_on_its_surface_and_a_span_of_an_edge_land_as_drawn;
-        mod a_rounding_of_two_legs_lays_its_first_leg_on_the_face_asked;
+        pub(crate) mod a_rounding_of_two_legs_lays_its_first_leg_on_the_face_asked;
         mod a_rounding_refused_counts_the_smooth_junctions_it_was_named;
         mod a_rounding_takes_the_profile_asked;
         mod a_rounding_that_cannot_end_at_its_radius_runs_out_to_nothing;

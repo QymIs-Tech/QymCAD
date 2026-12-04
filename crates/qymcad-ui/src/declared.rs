@@ -408,6 +408,7 @@ pub fn glyph_of(glyph: ItemGlyph) -> &'static str {
         ItemGlyph::Polygon => ph::POLYGON,
         ItemGlyph::Cube => ph::CUBE,
         ItemGlyph::Move => ph::ARROWS_OUT_CARDINAL,
+        ItemGlyph::Place => ph::ARROW_SQUARE_OUT,
         ItemGlyph::Turn => ph::ARROW_CLOCKWISE,
         ItemGlyph::Aim => ph::CROSSHAIR,
         ItemGlyph::Play => ph::PLAY,
