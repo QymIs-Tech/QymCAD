@@ -3044,7 +3044,6 @@ THE PROBLEM A SKETCH PUTS TO THE SOLVER, PATCHED FROM THE ONE BEFORE: where poin
 - `struct Since` - A store as it stands and as the problem kept was built from it.
 - `impl<T> Clone for Since<'_, T>`
   - `fn clone(&self) -> Self`
-- `fn ids<T>(stores: Since<'_, T>) -> Option<BTreeSet<Id<T>>>` - The ids written into the store since the problem kept, empty where it is the same store; `None` where it is not known.
 
 ## `qymcad_ops::sketch::translate::rows`
 

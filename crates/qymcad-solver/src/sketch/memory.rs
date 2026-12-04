@@ -176,7 +176,7 @@ impl PartInput {
                 .points
                 .iter()
                 .zip(&self.points)
-                .all(|(i, was)| accepted.points.get(*i).is_some_and(|p| same_point(Pair { was: *was, now: p.at })));
+                .all(|(i, was)| accepted.points.get(*i).is_some_and(|p| was.same_bits(p.at)));
         let radii = part.radii.len() == self.radii.len()
             && part
                 .radii
@@ -201,7 +201,7 @@ impl Asked {
             (Asked::Solve(was), Asked::Solve(now)) => {
                 let led = match (was.led, now.led) {
                     (None, None) => true,
-                    (Some(a), Some(b)) => a.point == b.point && same_point(Pair { was: a.to, now: b.to }),
+                    (Some(a), Some(b)) => a.point == b.point && a.to.same_bits(b.to),
                     (Some(_), None) | (None, Some(_)) => false,
                 };
                 led && was.steps == now.steps
@@ -212,17 +212,4 @@ impl Asked {
             (Asked::Leave, Asked::Solve(_)) | (Asked::Solve(_), Asked::Leave) => false,
         }
     }
-}
-
-/// A point an answer was worked out from and the point that stands there now.
-#[derive(Clone, Copy)]
-struct Pair {
-    was: Point2,
-    now: Point2,
-}
-
-/// Whether the two points of `pair` are one, by the bits of their coordinates.
-fn same_point(pair: Pair) -> bool {
-    let Pair { was, now } = pair;
-    was.x.to_bits() == now.x.to_bits() && was.y.to_bits() == now.y.to_bits()
 }

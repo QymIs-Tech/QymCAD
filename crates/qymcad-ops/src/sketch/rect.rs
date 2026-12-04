@@ -238,8 +238,12 @@ pub(super) fn centres_to_middle(sketch: &mut SketchRec, named: &Named) {
         else {
             continue;
         };
-        if naming == 1 {
-            moves.push(PointMove { point: frame.centre, to: a.at.lerp(c.at, 0.5) });
+        let to = a.at.lerp(c.at, 0.5);
+        // a centre in its middle to the bit is not written: written, it names the point in the log of the store, and
+        // a step among 4 096 rectangles read every centre as written - 8 192 records patched for one tie
+        let standing = sketch.points.get(frame.centre).is_some_and(|p| p.at.same_bits(to));
+        if naming == 1 && !standing {
+            moves.push(PointMove { point: frame.centre, to });
         }
     }
     let mut points = StoreEdit::over(&mut sketch.points);

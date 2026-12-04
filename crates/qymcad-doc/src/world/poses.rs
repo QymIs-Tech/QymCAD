@@ -12,7 +12,7 @@ use qymcad_math::work::{WorkKind, did};
 
 use super::Placements;
 use crate::records::ComponentRec;
-use crate::{DocView, Id, Store, Written};
+use crate::{DocView, Id, Store};
 
 /// The world placement of every component of a revision under one set of placements, and the store of components it
 /// was composed over. Empty where nothing was composed: a reader then walks the chain itself.
@@ -50,15 +50,9 @@ impl WorldPoses {
     #[must_use]
     pub fn caught_up(before: &WorldPoses, ask: WorldAsk<'_>) -> WorldPoses {
         let now = ask.view.components().store();
-        let written = match &before.store {
-            Some(base) => now.written_since(base),
-            None => Written::Unknown,
-        };
-        let again = match written {
-            Written::Nothing => ask.moved.clone(),
-            Written::Ids(ids) => ids.union(ask.moved).copied().collect(),
-            Written::Unknown => return WorldPoses::of(ask),
-        };
+        let written = before.store.as_ref().and_then(|base| now.written_since(base).known());
+        let Some(written) = written else { return WorldPoses::of(ask) };
+        let again: BTreeSet<_> = written.union(ask.moved).copied().collect();
         let mut worlds = before.worlds.clone();
         let held = holding(ask.view, &again);
         for id in &held {

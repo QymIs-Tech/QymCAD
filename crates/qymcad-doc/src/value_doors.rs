@@ -257,9 +257,11 @@ fn empty(place: &mut Option<Value>) -> Written {
 fn empty_item(sketch: &mut SketchRec, at: &SketchItemValue) -> Written {
     let item = at.item;
     let place = match item {
-        SketchItem::PolygonTurn(figure) => sketch.figures.map_mut().get_mut(&figure).and_then(walk::polygon_turn_mut),
+        SketchItem::PolygonTurn(figure) => {
+            sketch.figures.map_mut_at(figure).get_mut(&figure).and_then(walk::polygon_turn_mut)
+        }
         SketchItem::EllipseWidth(entity) | SketchItem::EllipseHeight(entity) | SketchItem::EllipseTurn(entity) => {
-            sketch.entities.map_mut().get_mut(&entity).and_then(|entity| walk::ellipse_mut(entity, item))
+            sketch.entities.map_mut_at(entity).get_mut(&entity).and_then(|entity| walk::ellipse_mut(entity, item))
         }
         SketchItem::Pattern(_) | SketchItem::TextHeight(_) | SketchItem::PolygonSides(_) => None,
     };
@@ -566,7 +568,12 @@ fn write(edit: &mut Edit<'_>, key: &ValueKey, input: &ValueInput) -> Result<(), 
         },
         ValueKey::Dimension(at) => match edit.sketches().get_mut(at.sketch) {
             Some(sketch) => {
-                match sketch.constraints.map_mut().get_mut(&at.constraint).and_then(|c| c.dimension.as_mut()) {
+                match sketch
+                    .constraints
+                    .map_mut_at(at.constraint)
+                    .get_mut(&at.constraint)
+                    .and_then(|c| c.dimension.as_mut())
+                {
                     Some(dimension) => {
                         dimension.value.set(input.clone());
                         Written::Yes
@@ -635,26 +642,27 @@ fn write(edit: &mut Edit<'_>, key: &ValueKey, input: &ValueInput) -> Result<(), 
 fn write_sketch_item(sketch: &mut SketchRec, at: &SketchItemValue, input: &ValueInput) -> Written {
     let item = at.item;
     match item {
-        SketchItem::Pattern(number) => match sketch.patterns.map_mut().get_mut(&number.pattern) {
+        SketchItem::Pattern(number) => match sketch.patterns.map_mut_at(number.pattern).get_mut(&number.pattern) {
             Some(pattern) => set_in(item, input, |f| by_mut::pattern_values(pattern, f)),
             None => Written::No,
         },
-        SketchItem::TextHeight(text) => match sketch.texts.map_mut().get_mut(&text) {
+        SketchItem::TextHeight(text) => match sketch.texts.map_mut_at(text).get_mut(&text) {
             Some(text) => set_in(item, input, |f| by_mut::text_values(text, f)),
             None => Written::No,
         },
-        SketchItem::PolygonSides(figure) => match sketch.figures.map_mut().get_mut(&figure) {
+        SketchItem::PolygonSides(figure) => match sketch.figures.map_mut_at(figure).get_mut(&figure) {
             Some(figure) => set_in(item, input, |f| by_mut::figure_values(figure, f)),
             None => Written::No,
         },
         SketchItem::PolygonTurn(figure) => {
-            match sketch.figures.map_mut().get_mut(&figure).and_then(walk::polygon_turn_mut) {
+            match sketch.figures.map_mut_at(figure).get_mut(&figure).and_then(walk::polygon_turn_mut) {
                 Some(turn) => fill(turn, input),
                 None => Written::No,
             }
         }
         SketchItem::EllipseWidth(entity) | SketchItem::EllipseHeight(entity) | SketchItem::EllipseTurn(entity) => {
-            match sketch.entities.map_mut().get_mut(&entity).and_then(|entity| walk::ellipse_mut(entity, item)) {
+            match sketch.entities.map_mut_at(entity).get_mut(&entity).and_then(|entity| walk::ellipse_mut(entity, item))
+            {
                 Some(size) => fill(size, input),
                 None => Written::No,
             }

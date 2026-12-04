@@ -1,7 +1,7 @@
 //! THE PROBLEM A SKETCH PUTS TO THE SOLVER, PATCHED FROM THE ONE BEFORE: where points moved, were made or taken out,
 //! constraints were laid, changed or taken out, lines were written, made or taken out, circles and arcs were made at
 //! the end, a circle was resized about its centre, and figures of no typed turn were made, changed or taken out since
-//! the problem kept - read through the logs of the stores ([`qymcad_doc::Store::written_since`]) - the problem kept
+//! the problem kept - read through the logs of the stores ([`qymcad_doc::Store::written_between`]) - the problem kept
 //! takes those changes at the places a whole build puts them; every other row stands as it was. The patterns,
 //! offsets and projections must stand as they stood (their stores shared, what the patterns hold by their images read
 //! anew alike, no curve or point they lay written). The problem is what [`super::sketch_problem`] builds, bit for bit.
@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use qymcad_doc::{
     ConstraintKind, ConstraintRec, DimensionValue, EntityKind, EntityRec, Evaluation, FigureRec, FigureShape, Id,
-    SketchPointRec, SketchRec, Store, ValueKey, Written,
+    SketchPointRec, SketchRec, Store, ValueKey,
 };
 use qymcad_solver::sketch::{ConstraintKey, Fixedness, PointKey, PointVar, SketchProblem, Touched};
 
@@ -248,10 +248,10 @@ impl Kept {
         if sketch.frame != self.sketch.frame || !self.layers_stand(sketch, evaluation) {
             return None;
         }
-        let points = ids(Since { now: &sketch.points, before: &self.sketch.points })?;
-        let curves = ids(Since { now: &sketch.entities, before: &self.sketch.entities })?;
-        let mut constraints = ids(Since { now: &sketch.constraints, before: &self.sketch.constraints })?;
-        let figures = ids(Since { now: &sketch.figures, before: &self.sketch.figures })?;
+        let points = sketch.points.written_between(&self.sketch.points).known()?;
+        let curves = sketch.entities.written_between(&self.sketch.entities).known()?;
+        let mut constraints = sketch.constraints.written_between(&self.sketch.constraints).known()?;
+        let figures = sketch.figures.written_between(&self.sketch.figures).known()?;
         // a step that wrote more than a share of the sketch (a pattern laying its copies) is built whole: patched, it
         // walks what it wrote once for every problem kept, past what one whole build walks
         let writes = points.len() + curves.len() + constraints.len();
@@ -550,14 +550,3 @@ impl<T> Clone for Since<'_, T> {
 }
 
 impl<T> Copy for Since<'_, T> {}
-
-/// The ids written into the store since the problem kept, empty where it is the same store; `None` where it is not
-/// known.
-fn ids<T>(stores: Since<'_, T>) -> Option<BTreeSet<Id<T>>> {
-    let Since { now, before } = stores;
-    match now.written_since(before) {
-        Written::Nothing => Some(BTreeSet::new()),
-        Written::Ids(ids) => Some(ids),
-        Written::Unknown => None,
-    }
-}

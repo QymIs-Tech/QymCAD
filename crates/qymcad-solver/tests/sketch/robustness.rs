@@ -13,17 +13,11 @@ use qymcad_solver::sketch::{
     SolveRequest, SolveVerdict, SolverConstraint, Touch, diagnose_standing, solve,
 };
 
-use crate::fixtures::{Both, PLACES, Place, Sketch, moved_to, whole};
+use crate::fixtures::{PLACES, Place, Sketch, moved_to, whole};
 use crate::focus::points_of;
 
 fn direct(between: LineKeys, mm: f64) -> SolverConstraint {
     SolverConstraint::Distance { between, along: DistanceAxis::Direct, value: Length::mm(mm) }
-}
-
-/// Whether two points are one, by the bits of their coordinates.
-fn same(both: Both<Point2>) -> bool {
-    let Both { one, other } = both;
-    one.x.to_bits() == other.x.to_bits() && one.y.to_bits() == other.y.to_bits()
 }
 
 /// How many times the work of a solve of 300 shapes may be the work of the same sketch of 30: three times ten, work
@@ -46,7 +40,7 @@ fn a_point_at_no_number_is_refused_and_every_other_point_stays_finite() {
             failures.push(format!("{bad}: not refused, {:?}", solution.refusals()));
         }
         let points = points_of(&solution);
-        if !points[0].is_finite() || !same(Both { one: points[2], other: Point2 { x: 10.0, y: 0.0 } }) {
+        if !points[0].is_finite() || !points[2].same_bits(Point2 { x: 10.0, y: 0.0 }) {
             failures.push(format!("{bad}: the other points came to {:?} and {:?}", points[0], points[2]));
         }
     }
@@ -227,11 +221,7 @@ fn the_parts_a_clock_out_left_stand_as_they_stood_are_counted_and_solved_next() 
     assert_eq!(cut.verdict(), SolveVerdict::OutOfTime { parts_left: 1_000 }, "a solve with no time left every part");
     assert_eq!(cut.unsolved_parts(), 1_000);
     assert!(cut.parts().iter().all(|p| p.outcome == PartOutcome::NotBegun), "a part was begun");
-    let moved = points_of(&cut)
-        .iter()
-        .zip(&s.problem.points)
-        .filter(|(got, was)| !same(Both { one: **got, other: was.at }))
-        .count();
+    let moved = points_of(&cut).iter().zip(&s.problem.points).filter(|(got, was)| !(**got).same_bits(was.at)).count();
     assert_eq!(moved, 0, "a part the clock ran out before was moved");
     let next = solve(&s.problem, &whole(1));
     assert_eq!(next.verdict(), SolveVerdict::Solved, "the next solve, with its time, did not solve them");

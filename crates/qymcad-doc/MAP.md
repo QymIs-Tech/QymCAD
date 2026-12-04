@@ -1910,6 +1910,8 @@ A store of records of one kind, ordered by id. Readable by everyone through `&St
 - `impl<T> Log<T>`
   - `fn unknown() -> Log<T>` - The log of a store read from a file or built afresh: nothing is known of what changed.
 - `pub enum Written` - What was written into a store since another ([`Store::written_since`]).
+- `impl<T> Written<T>`
+  - `pub fn known(self) -> Option<BTreeSet<Id<T>>>` - THE IDS WRITTEN, empty where nothing was; `None` where what was written is not known: what a reader that reads the records written - or every record, where it cannot tell - asks of the log.
 - `impl<T> Clone for Store<T>`
   - `fn clone(&self) -> Store<T>`
 - `impl<T> Default for Store<T>`
@@ -1926,6 +1928,8 @@ A store of records of one kind, ordered by id. Readable by everyone through `&St
   - `pub fn is_empty(&self) -> bool` - Whether the store is empty.
   - `pub fn shares(&self, other: &Store<T>) -> bool` - Whether two stores are the same shared value (no edit touched either since they were cloned).
   - `pub fn written_since(&self, base: &Store<T>) -> Written<T>` - WHAT WAS WRITTEN INTO THIS STORE SINCE `base`, a store it was copied from: nothing where the two are one shared value, the ids written where the store's log reaches back to `base`, else not known.
+  - `pub fn written_between(&self, other: &Store<T>) -> Written<T>` - WHERE THIS STORE AND `other` MAY HOLD OTHER RECORDS: nothing where they are one shared value; the ids written since the one where the log of the other reaches back to it; else, where both logs reach back to one store they were both copied from, the ids written into either since that store - two copies of one draft, a check's and the run's, differ only there; else not known.
+- `struct Common` - The places in two logs of the stretches opened from one store.
 - `impl<T: Clone> Store<T>`
   - `pub(crate) fn map_mut(&mut self) -> &mut BTreeMap<Id<T>, T>` - The records, to change with no id told: the log of writes knows nothing of what changed after it.
   - `pub(crate) fn map_mut_at(&mut self, id: Id<T>) -> &mut BTreeMap<Id<T>, T>` - The records, to change the one of `id` (add, change or take out): the id goes into the log of writes, a new stretch opened where the records are shared and are copied now.

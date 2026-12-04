@@ -116,10 +116,3 @@ pub(crate) fn moved_to(problem: &SketchProblem, points: &[Point2], radii: &[Leng
     }
     out
 }
-
-/// Two things of one kind a check compares, either way round.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Both<T> {
-    pub(crate) one: T,
-    pub(crate) other: T,
-}

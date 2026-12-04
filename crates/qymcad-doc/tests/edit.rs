@@ -468,6 +468,75 @@ fn a_store_knows_what_was_written_since_the_store_it_was_copied_from() {
     assert_eq!(afresh.written_since(&built), Written::Unknown, "a store built afresh");
 }
 
+/// A write a chain of copies of a store takes: a point moved, moved back to where it stood, made, or taken out.
+#[derive(Clone, Copy, Debug)]
+enum StoreWrite {
+    Moved { at: usize, y: i8 },
+    Made,
+    TakenOut { at: usize },
+}
+
+fn store_write() -> impl proptest::strategy::Strategy<Value = StoreWrite> {
+    use proptest::prelude::*;
+    prop_oneof![
+        (0..16_usize, -2..3_i8).prop_map(|(at, y)| StoreWrite::Moved { at, y }),
+        Just(StoreWrite::Made),
+        (0..16_usize).prop_map(|at| StoreWrite::TakenOut { at }),
+    ]
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(200))]
+
+    /// TWO STORES ARE EQUAL AS THEIR RECORDS ARE, read through the log or not: a tree of copies of a store of points,
+    /// each copied from one made before it - its parent, or a sibling's - and written by a few writes: a point moved,
+    /// moved back where it stood, made, taken out. Every two copies, the store built afresh from one of them besides,
+    /// are compared by `==` and record by record. The logs name what each copy wrote since a store both were copied
+    /// from, so `==` reads those records alone; a point moved back is named and equal.
+    #[test]
+    fn two_copies_of_a_store_are_equal_as_their_records_are_whether_read_through_the_logs_or_whole(
+        tree in proptest::collection::vec((0..8_usize, proptest::collection::vec(store_write(), 0..4)), 1..8),
+    ) {
+        use qymcad_doc::{SketchPointRec, Store, StoreEdit};
+        let mut ids = IdAlloc::past(1_000, None);
+        let first: Store<SketchPointRec> = (0..8)
+            .map(|k| SketchPointRec::drawn(ids.fresh(), qymcad_math::Point2 { x: f64::from(k), y: 0.0 }))
+            .collect();
+        let mut copies = vec![first];
+        for (from, writes) in tree {
+            let mut next = copies.get(from % copies.len()).cloned().unwrap_or_default();
+            for write in writes {
+                let held: Vec<_> = next.ids().collect();
+                let mut edit = StoreEdit::over(&mut next);
+                match write {
+                    StoreWrite::Moved { at, y } => {
+                        if let Some(point) = held.get(at % held.len().max(1)).and_then(|id| edit.get_mut(*id)) {
+                            point.at.y = f64::from(y);
+                        }
+                    }
+                    StoreWrite::Made => {
+                        let _made = edit.insert(SketchPointRec::drawn(ids.fresh(), qymcad_math::Point2::ORIGIN));
+                    }
+                    StoreWrite::TakenOut { at } => {
+                        if let Some(id) = held.get(at % held.len().max(1)) {
+                            let _gone = edit.remove(*id);
+                        }
+                    }
+                }
+            }
+            copies.push(next);
+        }
+        let afresh: Store<SketchPointRec> = copies.last().map(|s| s.iter().copied().collect()).unwrap_or_default();
+        copies.push(afresh);
+        for one in &copies {
+            for other in &copies {
+                let records = one.iter().eq(other.iter());
+                proptest::prop_assert_eq!(one == other, records);
+            }
+        }
+    }
+}
+
 /// The four boxes of two parts, in their order: A, B, A, B.
 struct TwoParts {
     a: Id<ComponentRec>,

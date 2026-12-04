@@ -173,6 +173,14 @@ impl Point2 {
         Vec2 { x: self.x, y: self.y }
     }
 
+    /// WHETHER TWO POINTS ARE ONE TO THE BIT, each coordinate by its bits: `-0.0` and `0.0` told apart, a number
+    /// read again from where it was written the same. What tells a place the same as the one remembered, where a
+    /// tolerance would let a small move pass unseen.
+    #[must_use]
+    pub fn same_bits(self, other: Point2) -> bool {
+        self.x.to_bits() == other.x.to_bits() && self.y.to_bits() == other.y.to_bits()
+    }
+
     /// The distance to another point.
     #[must_use]
     pub fn distance(self, other: Point2) -> f64 {

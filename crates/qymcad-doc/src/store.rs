@@ -71,6 +71,19 @@ pub enum Written<T> {
     Unknown,
 }
 
+impl<T> Written<T> {
+    /// THE IDS WRITTEN, empty where nothing was; `None` where what was written is not known: what a reader that reads
+    /// the records written - or every record, where it cannot tell - asks of the log.
+    #[must_use]
+    pub fn known(self) -> Option<BTreeSet<Id<T>>> {
+        match self {
+            Written::Nothing => Some(BTreeSet::new()),
+            Written::Ids(ids) => Some(ids),
+            Written::Unknown => None,
+        }
+    }
+}
+
 impl<T> Clone for Store<T> {
     fn clone(&self) -> Store<T> {
         Store { items: Arc::clone(&self.items), log: self.log.clone() }
@@ -89,8 +102,17 @@ where
 {
     fn eq(&self, other: &Store<T>) -> bool {
         // one shared value is the same records: none is compared (a sketch of 8 000 points a step leaves alone is one
-        // shared value)
-        Arc::ptr_eq(&self.items, &other.items) || self.items == other.items
+        // shared value); two copies of one store hold the same records but those their logs name, so those alone are
+        // compared (a step that wrote one point of 8 000 reads one)
+        if self.shares(other) {
+            return true;
+        }
+        match self.written_between(other).known() {
+            Some(ids) => {
+                self.items.len() == other.items.len() && ids.iter().all(|id| self.items.get(id) == other.items.get(id))
+            }
+            None => self.items == other.items,
+        }
     }
 }
 
@@ -155,6 +177,40 @@ impl<T> Store<T> {
         };
         Written::Ids(stretches[start..].iter().flat_map(|s| s.ids.iter().copied()).collect())
     }
+}
+
+impl<T> Store<T> {
+    /// WHERE THIS STORE AND `other` MAY HOLD OTHER RECORDS: nothing where they are one shared value; the ids written
+    /// since the one where the log of the other reaches back to it; else, where both logs reach back to one store
+    /// they were both copied from, the ids written into either since that store - two copies of one draft, a check's
+    /// and the run's, differ only there; else not known. What [`Store::written_since`] answers for a store and its
+    /// copy, answered for two copies too.
+    #[must_use]
+    pub fn written_between(&self, other: &Store<T>) -> Written<T> {
+        match self.written_since(other) {
+            Written::Unknown => {}
+            known @ (Written::Nothing | Written::Ids(_)) => return known,
+        }
+        if let ids @ Written::Ids(_) = other.written_since(self) {
+            return ids;
+        }
+        let (Log::Since(mine), Log::Since(theirs)) = (&self.log, &other.log) else { return Written::Unknown };
+        // the latest store both were copied from: the fewest ids written since it
+        let common = mine.iter().enumerate().rev().find_map(|(at, stretch)| {
+            let from = stretch.from.as_ptr();
+            theirs.iter().position(|s| std::ptr::eq(s.from.as_ptr(), from)).map(|there| Common { at, there })
+        });
+        let Some(Common { at, there }) = common else { return Written::Unknown };
+        let mine = mine.get(at..).unwrap_or_default().iter();
+        let theirs = theirs.get(there..).unwrap_or_default().iter();
+        Written::Ids(mine.chain(theirs).flat_map(|s| s.ids.iter().copied()).collect())
+    }
+}
+
+/// The places in two logs of the stretches opened from one store.
+struct Common {
+    at: usize,
+    there: usize,
 }
 
 impl<T: Clone> Store<T> {

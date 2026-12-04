@@ -609,6 +609,7 @@ Points, displacements and unit directions in 2D and 3D, with the operators that 
 - `impl Point2`
   - `pub const ORIGIN: Point2` - The origin of the plane.
   - `pub fn to_vec(self) -> Vec2` - The displacement from the origin to this point.
+  - `pub fn same_bits(self, other: Point2) -> bool` - WHETHER TWO POINTS ARE ONE TO THE BIT, each coordinate by its bits: `-0.0` and `0.0` told apart, a number read again from where it was written the same.
   - `pub fn distance(self, other: Point2) -> f64` - The distance to another point.
   - `pub fn lerp(self, other: Point2, t: f64) -> Point2` - The point a share `t` of the way to `other` (0 = here, 1 = there).
   - `pub fn is_finite(self) -> bool` - True when both coordinates are finite.

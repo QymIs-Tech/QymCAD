@@ -29,6 +29,7 @@ reader. Nothing derived lives here.
 - `Store`, `Store::get`, `Store::contains`, `Store::iter`, `Store::ids`, `Store::len`, `Store::shares` - records of one kind by id
 - `Store::last_id` - the greatest id a store holds, read off its end without a walk
 - `Store::written_since`, `Written` - what was written into a store since a store it was copied from: nothing, the ids, or not known (built afresh, written with no id, or copied from another)
+- `Store::written_between`, `Written::known` - where two copies of one store may hold other records: the ids written into either since a store both were copied from (a check's copy and the run's); the ids as a set, or not known; `==` of two stores reads those records alone
 - `Names`, `Names::key_of`, `Names::name_of`, `Names::all`, `Names::given` - the names given to values other than parameters
 - `DocSettings`, `DocSettings::FACTORY`, `Units`, `DocMeta`, `CreatedAt` - the units and the properties the person writes
 - `Sections`, `Sections::of`, `Sections::get`, `Sections::codes`, `Sections::put`, `Sections::remove` - the sections add-ons keep, bytes the document never reads

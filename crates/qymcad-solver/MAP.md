@@ -613,8 +613,6 @@ THE ANSWERS OF THE PARTS OF A KEPT LAYOUT, each by the part and with everything 
   - `fn holds(&self, asking: PartAsked<'_>) -> bool` - Whether the part and the solve hold now what this was worked out from: numbers by their bits.
 - `impl Asked`
   - `fn is(self, now: Asked) -> bool` - Whether `now` asks what this asked, numbers by their bits.
-- `struct Pair` - A point an answer was worked out from and the point that stands there now.
-- `fn same_point(pair: Pair) -> bool` - Whether the two points of `pair` are one, by the bits of their coordinates.
 
 ## `qymcad_solver::sketch::parts`
 
