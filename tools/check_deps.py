@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Обновить список выпущенных версий прямых зависимостей.
+"""Refresh the list of the released versions of the direct dependencies.
 
-СЕТЬ ЖИВЁТ ЗДЕСЬ, А НЕ В ПРОГОНЕ. Тест, ходящий в сеть, краснеет в поезде и в самолёте, и его глушат
-первым же. Поэтому спрашивает crates.io этот скрипт — по команде, — а сторож
-(`crates/qymcad/src/dependency_ratchet.rs`) сверяется с тем, что тут записано.
+THE NETWORK LIVES HERE, NOT IN THE RUN. A test that goes to the network turns red on a train and on a plane,
+and it is the first to be silenced. So this script asks crates.io - on command - and the guard
+(`crates/qymcad/src/dependency_ratchet.rs`) checks against what is written here.
 
-    python3 tools/check_deps.py            # показать разрыв
-    python3 tools/check_deps.py --refresh  # сходить на crates.io и переписать tools/deps.toml
+    python3 tools/check_deps.py            # show the gap
+    python3 tools/check_deps.py --refresh  # ask crates.io and write tools/deps.toml again
 
-Заметку «чем занят в программе» пишет человек: она нужна не машине, а тому, кто будет решать,
-поднимать версию или нет. Новая зависимость без заметки роняет сторож — намеренно.
+The note "what it does in the program" is written by a person: it is for whoever decides whether to raise a
+version. A new dependency with no note fails the guard - on purpose.
 """
 
 import json
@@ -23,13 +23,13 @@ DEPS = ROOT / "tools" / "deps.toml"
 
 
 def declared() -> dict[str, str]:
-    """Прямые зависимости из всех манифестов: имя -> объявленная версия."""
+    """The direct dependencies of every manifest: name -> the version declared."""
     out: dict[str, str] = {}
     for manifest in [ROOT / "Cargo.toml", *sorted((ROOT / "crates").glob("*/Cargo.toml"))]:
         text = manifest.read_text(encoding="utf-8")
-        # ЛЮБОЙ раздел, чьё имя кончается на `dependencies]`, — включая привязанные к системе
-        # (`[target.'cfg(windows)'.build-dependencies]`). Первая редакция знала только три имени и
-        # пропустила winresource, которым под Windows вшивается значок в .exe; нашёл это сторож в прогоне.
+        # ANY section whose name ends in `dependencies]` - those tied to a system included
+        # (`[target.'cfg(windows)'.build-dependencies]`): three names alone miss winresource, which embeds the
+        # icon in the .exe on Windows.
         for block in re.findall(r"^\[[^\]]*dependencies\]\n(.*?)(?=^\[|\Z)", text, re.S | re.M):
             for line in block.splitlines():
                 line = line.split("#")[0].strip()
@@ -38,7 +38,7 @@ def declared() -> dict[str, str]:
                     continue
                 name, rhs = m.group(1), m.group(2)
                 if "path =" in rhs or "workspace = true" in rhs or "workspace.dependencies" in rhs:
-                    continue  # свои крейты и наследование — не наша забота
+                    continue  # our own crates and inherited versions are not for this list
                 v = re.search(r'version\s*=\s*"([^"]+)"', rhs) or re.match(r'^"([^"]+)"', rhs)
                 if v:
                     out[name] = v.group(1)
@@ -46,7 +46,7 @@ def declared() -> dict[str, str]:
 
 
 def read_notes() -> dict[str, dict]:
-    """Разбор tools/deps.toml без внешних библиотек: он нарочно простой."""
+    """tools/deps.toml read with no outside library: it is simple on purpose."""
     if not DEPS.exists():
         return {}
     notes, cur = {}, None
@@ -69,16 +69,16 @@ def latest(name: str) -> str | None:
     try:
         with urllib.request.urlopen(req, timeout=20) as r:
             return json.load(r)["crate"]["max_stable_version"]
-    except Exception as e:  # сеть не обязана работать
+    except Exception as e:  # the network need not work
         print(f"  !! {name}: {e}", file=sys.stderr)
         return None
 
 
 def gap(declared_v: str, latest_v: str) -> int:
-    """На сколько выпусков отстали.
+    """How many releases behind.
 
-    У версий `0.x` выпуском считается ВТОРОЕ число: 0.29 -> 0.36 это семь выпусков, а не ноль. Так
-    договорилось само сообщество Rust, и считать иначе значит не увидеть самого крупного отставания.
+    For `0.x` versions a release is the SECOND number: 0.29 -> 0.36 is seven releases, not zero. That is how
+    the Rust community counts, and counting otherwise hides the largest gaps.
     """
     d = [int(x) for x in re.findall(r"\d+", declared_v)[:2]] or [0]
     l = [int(x) for x in re.findall(r"\d+", latest_v)[:2]] or [0]
@@ -94,16 +94,16 @@ def main() -> int:
     have, notes = declared(), read_notes()
 
     if refresh:
-        print(">>> спрашиваю crates.io")
+        print(">>> asking crates.io")
         lines = [
-            "# ЧТО ВЫПУЩЕНО НА СВЕТЕ — снимок, обновляемый по команде `python3 tools/check_deps.py --refresh`.",
+            "# WHAT IS RELEASED OUT THERE - a snapshot refreshed by `python3 tools/check_deps.py --refresh`.",
             "#",
-            "# Сторож `dependency_ratchet` сверяется с этим файлом, а не с сетью: тест, ходящий в сеть, краснеет",
-            "# в поезде и в самолёте, и его глушат первым же.",
+            "# The guard `dependency_ratchet` checks against this file, not the network: a test that goes to the network turns red",
+            "# on a train and on a plane, and it is the first to be silenced.",
             "#",
-            "# `what` пишет ЧЕЛОВЕК и обновление его не трогает. Заметка нужна не машине, а тому, кто решает,",
-            "# поднимать версию или нет: разрыв в семь выпусков у отрисовщика и у разбора имён шрифтов - это",
-            "# разные разговоры.",
+            "# `what` is written by a PERSON and the refresh leaves it alone. The note is for whoever decides",
+            "# whether to raise a version: a gap of seven releases in the renderer and in the parser of font names are",
+            "# different conversations.",
             "",
         ]
         for name in sorted(have):
@@ -114,7 +114,7 @@ def main() -> int:
             lines.append(f'what = "{what}"')
             lines.append("")
         DEPS.write_text("\n".join(lines), encoding="utf-8")
-        print(f">>> записано в {DEPS.relative_to(ROOT)}")
+        print(f">>> written to {DEPS.relative_to(ROOT)}")
         notes = read_notes()
 
     rows, total = [], 0
@@ -126,11 +126,11 @@ def main() -> int:
         rows.append((g, name, have[name], lv, note.get("what", "")))
     rows.sort(reverse=True)
 
-    print(f"\n{'разрыв':>7}  {'пакет':<22} {'у нас':<10} {'вышло':<10} чем занят")
+    print(f"\n{'gap':>7}  {'package':<22} {'ours':<10} {'out':<10} what it does")
     for g, name, d, l, what in rows:
         mark = f"{g}" if g else "."
         print(f"{mark:>7}  {name:<22} {d:<10} {l:<10} {what}")
-    print(f"\nвсего выпусков отставания: {total}")
+    print(f"\nreleases behind in all: {total}")
     return 0
 
 

@@ -1,192 +1,192 @@
-# ЧТО ВЫПУЩЕНО НА СВЕТЕ — снимок, обновляемый по команде `python3 tools/check_deps.py --refresh`.
+# WHAT IS RELEASED OUT THERE - a snapshot refreshed by `python3 tools/check_deps.py --refresh`.
 #
-# Сторож `dependency_ratchet` сверяется с этим файлом, а не с сетью: тест, ходящий в сеть, краснеет
-# в поезде и в самолёте, и его глушат первым же.
+# The guard `dependency_ratchet` checks against this file, not the network: a test that goes to the network turns red
+# on a train and on a plane, and it is the first to be silenced.
 #
-# `what` пишет ЧЕЛОВЕК и обновление его не трогает. Заметка нужна не машине, а тому, кто решает,
-# поднимать версию или нет: разрыв в семь выпусков у отрисовщика и у разбора имён шрифтов - это
-# разные разговоры.
+# `what` is written by a PERSON and the refresh leaves it alone. The note is for whoever decides
+# whether to raise a version: a gap of seven releases in the renderer and in the parser of font names are
+# different conversations.
 
 [ab_glyph]
 latest = "0.2.32"
-what = "разбор шрифтов для подписей ViewCube, осей и размеров"
+what = "font parsing for the labels of the ViewCube, the axes and the dimensions"
 
 [bytemuck]
 latest = "1.25.2"
-what = "перевод вершин в байты для GPU-буферов вьюпорта"
+what = "vertices turned into bytes for the GPU buffers of the viewport"
 
 [bytes]
 latest = "1.12.2"
-what = "поток вывода и ошибок плагина для WASI; в сборке уже через wasmtime-wasi"
+what = "the output and error streams of a plugin for WASI; already in the build through wasmtime-wasi"
 
 [cavalier_contours]
 latest = "0.9.0"
-what = "смещение контуров эскиза — оболочка, утолщение, траектории"
+what = "offset of the contours of a sketch - shell, thicken, paths"
 
 [cc]
 latest = "1.11.2"
-what = "сборка моста occt_bridge.cpp к ядру OCCT"
+what = "the build of the bridge to the OCCT kernel"
 
 [chrono]
 latest = "0.4.45"
-what = "местное время в строке автосохранения; часовой пояс берётся из базы зон, а не из UTC"
+what = "local time in the line of the autosave; the time zone comes from the zone database, not from UTC"
 
 [directories]
 latest = "6.0.0"
-what = "где лежат настройки, библиотека деталей, отчёты о сбоях"
+what = "where the settings, the parts library and the crash reports live"
 
 [dxf]
 latest = "0.6.2"
-what = "импорт и вывод чертежей DXF"
+what = "import and export of DXF drawings"
 
 [eframe]
 latest = "0.37.0"
-what = "окно, цикл кадров, выбор отрисовщика — ОСНОВА ВСЕГО ИНТЕРФЕЙСА"
+what = "the window, the frame loop, the choice of renderer - THE BASE OF THE WHOLE INTERFACE"
 
 [egui]
 latest = "0.37.0"
-what = "весь интерфейс: панели, дерево, вьюпорт, разбор ввода"
+what = "the whole interface: panels, tree, viewport, reading of input"
 
 [egui-phosphor]
 latest = "0.14.0"
-what = "значки интерфейса; привязан к версии egui"
+what = "the icons of the interface; tied to the version of egui"
 
 [egui_dock]
 latest = "0.21.1"
-what = "раскладка оболочки: вкладки, прикрепление к краю, плавающие окна поверх egui 0.35; закреплён, подъём - отдельное решение"
+what = "the layout of the shell: tabs, docking to an edge, floating windows over egui 0.35; pinned, raising it is a decision of its own"
 
 [egui_extras]
 latest = "0.37.0"
-what = "загрузчик векторных изображений SVG для тем значков"
+what = "the loader of SVG vector images for the icon themes"
 
 [faer]
 latest = "0.24.4"
-what = "разреженный Холецкий решателя эскиза для большой связной части (массив фигур)"
+what = "the sparse Cholesky of the sketch solver for a large connected part (a pattern of shapes)"
 
 [fluent-bundle]
 latest = "0.16.0"
-what = "подстановка значений в строки каталога i18n"
+what = "values put into the strings of the i18n catalogue"
 
 [fluent-syntax]
 latest = "0.12.0"
-what = "разбор файлов каталога i18n"
+what = "reading of the files of the i18n catalogue"
 
 [image]
 latest = "0.25.10"
-what = "чтение PNG: значок окна, заставка, снимки для отчёта"
+what = "PNG reading: the window icon, the splash, the pictures of a report"
 
 [include_dir]
 latest = "0.7.4"
-what = "вшивание библиотеки деталей, каталогов языка и справки в двоичный файл"
+what = "the parts library, the language catalogues and the help embedded in the binary"
 
 [nalgebra]
 latest = "0.35.0"
-what = "линейная алгебра решателя: SVD, ранг, кватернионы"
+what = "the linear algebra of the solver: SVD, rank, quaternions"
 
 [num-dual]
 latest = "0.16.0"
-what = "производные решателя автоматическим дифференцированием"
+what = "the derivatives of the solver by automatic differentiation"
 
 [petgraph]
 latest = "0.8.3"
-what = "граф сопряжений: связные части, обход от закреплённых тел"
+what = "the graph of joints: connected parts, the walk from the grounded bodies"
 
 [pollster]
 latest = "1.0.3"
-what = "ожидание ответа файлового диалога на рабочем потоке; версия задана деревом (wgpu и rfd тянут 0.4)"
+what = "waiting for the answer of a file dialog on a worker thread; the version is set by the tree (wgpu and rfd pull 0.4)"
 
 [proc-macro2]
 latest = "1.0.107"
-what = "правила исходников: строка и место токена (span-locations), чтобы нарушение называлось файл:строка"
+what = "the rules of the sources: the line and place of a token (span-locations), so a breach is named file:line"
 
 [proptest]
 latest = "1.12.0"
-what = "пробы по свойствам со сжатием: порождённые входы по всему диапазону двери"
+what = "property probes with shrinking: generated inputs over the whole range of a door"
 
 [quick-xml]
 latest = "0.42.0"
-what = "разбор и очистка SVG для гигиены тем значков"
+what = "SVG reading and cleaning for the hygiene of the icon themes"
 
 [quote]
 latest = "1.0.47"
-what = "правила исходников: текст типа для сравнения соседних параметров и для слов нарушения"
+what = "the rules of the sources: the text of a type, to compare neighbouring parameters and to word a breach"
 
 [rfd]
 latest = "0.18.0"
-what = "системные диалоги открытия и сохранения файлов"
+what = "the system dialogs to open and save files"
 
 [ron]
 latest = "0.12.3"
-what = "ФОРМАТ ДОКУМЕНТА — на нём пишется и читается document.ron"
+what = "THE DOCUMENT FORMAT - document.ron is written and read in it"
 
 [rustc-hash]
 latest = "2.1.3"
-what = "быстрый хешер карт в горячих циклах эскиза (сварка точек, сетки рамок); обычный был 5-16 % кадра перетаскивания"
+what = "a fast hasher of maps in the hot loops of a sketch (welding points, grids of frames); the standard one took 5-16 % of a frame of a drag"
 
 [serde]
 latest = "1.0.229"
-what = "сериализация всей модели"
+what = "the serialisation of the whole model"
 
 [serde_json]
 latest = "1.0.154"
-what = "разбор ответа о новой версии; в документах формат RON, не JSON"
+what = "reading the answer about a new version; documents are RON, not JSON"
 
 [sha2]
 latest = "0.11.1"
-what = "контрольные суммы SHA-256 для проверки целостности наборов значков .qicons"
+what = "SHA-256 checksums for the integrity of .qicons icon sets"
 
 [signal-hook]
 latest = "0.4.6"
-what = "SIGTERM без unsafe: выключение системы закрывает программу с сохранением, а не убивает её"
+what = "SIGTERM with no unsafe: a system shutdown closes the program with a save instead of killing it"
 
 [syn]
 latest = "3.0.10"
-what = "правила исходников: каждый .rs под crates/ разбирается в дерево, правила читают синтаксис, не текст"
+what = "the rules of the sources: every .rs under crates/ is parsed into a tree, the rules read syntax, not text"
 
 [sys-locale]
 latest = "0.3.2"
-what = "язык системы при первом запуске"
+what = "the language of the system at the first start"
 
 [time]
 latest = "0.3.55"
-what = "календарь для отметки времени в документе и в отчёте о сбое — високосные годы и правило столетий"
+what = "the calendar for the time stamp in a document and in a crash report - leap years and the rule of centuries"
 
 [tokio]
 latest = "1.54.1"
-what = "часы плагина: сон плагина - сон tokio, обрывается с концом его вызова; в сборке уже через wasmtime-wasi"
+what = "the clock of a plugin: its sleep is a tokio sleep, cut when its call ends; already in the build through wasmtime-wasi"
 
 [ttf-parser]
 latest = "0.25.1"
-what = "измерение текста в эскизе"
+what = "measuring text in a sketch"
 
 [unic-langid]
 latest = "0.9.6"
-what = "коды языков для каталога i18n"
+what = "the language codes of the i18n catalogue"
 
 [ureq]
 latest = "3.5.2"
-what = "единственный сетевой клиент — проверка новой версии на cad.qymis.tech"
+what = "the one network client - the check for a new version at cad.qymis.tech"
 
 [usvg]
 latest = "0.50.0"
-what = "импорт SVG в эскиз. Перед подъёмом версии (и roxmltree, который он тянет) сверить сканер глубины `svg_import.rs` (`SVG_MAX_DEPTH`, `Depth`): он повторяет, как usvg 0.48 и roxmltree 0.21 считают вложенность и раскрывают сущности; разойдётся - глубокий SVG снова уронит программу"
+what = "SVG import into a sketch. Before the version is raised (and roxmltree it pulls), check the depth scanner of `svg_import.rs` (`SVG_MAX_DEPTH`, `Depth`): it repeats how usvg 0.48 and roxmltree 0.21 count nesting and expand entities; if they part, a deep SVG crashes the program again"
 
 [wasmtime]
 latest = "50.0.3"
-what = "исполнение плагинов: компонент WASM пакета qymcad:plugin в песочнице, единственный путь чужого кода в программу"
+what = "running plugins: a WASM component of the package qymcad:plugin in a sandbox, the one way foreign code enters the program"
 
 [wasmtime-wasi]
 latest = "50.0.3"
-what = "WASI для плагинов: что плагину видно из системы (вывод, часы), всё остальное отказано"
+what = "WASI for plugins: what a plugin sees of the system (output, clock), everything else refused"
 
 [wgpu]
 latest = "30.0.2"
-what = "отрисовка 3D-вида на видеокарте; версия та, что берёт eframe 0.35 (egui-wgpu тянет wgpu 29), выбор карты в qymcad-gpu"
+what = "drawing the 3D view on the graphics card; the version eframe 0.35 takes (egui-wgpu pulls wgpu 29), the choice of card in qymcad-gpu"
 
 [wit-bindgen]
 latest = "0.63.0"
-what = "SDK плагина: привязки к пакету qymcad:plugin для wasm32-wasip2 из той же папки wit, что у хоста"
+what = "the plugin SDK: bindings to the package qymcad:plugin for wasm32-wasip2 from the same wit folder as the host's"
 
 [zip]
 latest = "9.7.3"
-what = "СВЁРТКА ДОКУМЕНТА .qcad и деталей .qpart"
+what = "THE PACKING OF THE .qcad DOCUMENT and of .qpart parts"

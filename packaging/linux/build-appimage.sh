@@ -129,21 +129,21 @@ linuxdeploy \
     --icon-filename qymcad \
     --output appimage
 
-# КАК ЗОВЁТСЯ ПАКЕТ.
+# WHAT THE PACKAGE IS CALLED.
 #
-# Тег называет себя сам: собрали v0.1.0-dev.20260826 — файл так и зовётся. Всё остальное зовётся
-# номером из манифеста плюс коммит. Без этого две сборки, разошедшиеся на три дня, получали бы одно имя,
-# и три файла в папке загрузок опять стали бы тремя неизвестными.
+# A tag names itself: v0.1.0-dev.20260826 built is the name of the file. Anything else is named by the
+# version of the manifest and the commit: two builds three days apart get two names, and three files in a
+# folder of downloads are told apart.
 #
-# QYMCAD_VERSION ставит процесс сборки, когда собирает тег; ведущее `v` отбрасывается.
+# QYMCAD_VERSION is set by the build when it builds a tag; the leading `v` is dropped.
 package_name() {
     if [ -n "${QYMCAD_VERSION:-}" ]; then
         printf "qymcad-%s" "${QYMCAD_VERSION#v}"
         return
     fi
     ver=$(grep -m1 '^version' Cargo.toml | sed 's/[^0-9.]//g')
-    # Репозиторий, примонтированный в контейнер, принадлежит другому пользователю, и git отказывается
-    # его читать, пока ему не сказать, что каталог свой. Без этой строки суффикс молча выходил бы пустым.
+    # The repository mounted into the container belongs to another user, and git refuses to read it until it
+    # is told the folder is safe; without this line the suffix would come out empty with no word.
     git config --global --add safe.directory "$PWD" 2>/dev/null || true
     sha=$(git rev-parse --short=9 HEAD 2>/dev/null || true)
     if [ -n "$sha" ]; then
