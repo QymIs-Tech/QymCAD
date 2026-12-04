@@ -370,6 +370,42 @@ fn every_picture_of_the_help_is_drawn() {
     driver.quit();
 }
 
+/// The articles of the workbenches that tell of a matter no single command opens: the drives and limits of joints set
+/// in the box of a joint, the check of interferences switched on the path bar, the references to a neighbour taken in
+/// context.
+const CONCEPTS: [&str; 3] = ["assembly/03-limits-drives", "assembly/05-interference", "assembly/06-external-refs"];
+
+/// EVERY ARTICLE OF A WORKBENCH IS OPENED BY A COMMAND OF THE REGISTRY, OR IS ITS OVERVIEW OR A MATTER OF [`CONCEPTS`]:
+/// an article of a tool the program no longer has is caught here, as the registry catches a tool with no article. The
+/// sections of the workbenches - sketch, part, assembly - in English, against the article of every command the program
+/// registers.
+#[test]
+fn every_article_of_a_workbench_is_opened_by_a_command_or_is_its_overview_or_a_concept() {
+    let driver = crate::start("help-articles-of-commands");
+    let opened: Vec<qymcad_help::ArticleId> = driver
+        .harness()
+        .commands()
+        .into_iter()
+        .filter_map(|command| match command.help {
+            qymcad_tool::ArticleRef::Builtin(id) => Some(id),
+            qymcad_tool::ArticleRef::Plugin(_) => None,
+        })
+        .collect();
+    driver.quit();
+    let help = qymcad_help::HelpIndex::embedded();
+    let english = help.language(&[qymcad_phrase::LanguageCode::english()]);
+    let benches = ["sketch", "part", "assembly"];
+    let stray: Vec<String> = help
+        .every_article(&english)
+        .into_iter()
+        .map(|entry| entry.id)
+        .filter(|id| id.section().is_some_and(|section| benches.contains(&section.as_str())))
+        .filter(|id| !id.is_overview() && !CONCEPTS.contains(&id.as_str()) && !opened.contains(id))
+        .map(|id| id.as_str().to_owned())
+        .collect();
+    assert!(stray.is_empty(), "articles of the workbenches no command opens: {stray:?}");
+}
+
 /// F1 WITH A TOOL IN HAND OPENS THE ARTICLE OF THAT TOOL, whichever workbench's button put it there, as the released
 /// F1 answered about the button pressed (`help_for_context`): the help opens on the heading of the tool's own article,
 /// not on its first page.
