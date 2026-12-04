@@ -3006,7 +3006,6 @@ THE PROBLEM A SKETCH PUTS TO THE SOLVER, PATCHED FROM THE ONE BEFORE: where only
 - `struct Layers` - WHAT THE LAYERS OF A SKETCH HOLD as a whole build reads them: the points the projections and offsets pin, their curves, the distances of the held offsets, what the patterns hold by their images.
 - `impl Layers`
   - `fn of(sketch: &SketchRec, evaluation: &Evaluation) -> Layers`
-  - `fn stand(&self, kept: &SketchRec, sketch: &SketchRec, evaluation: &Evaluation) -> bool` - WHETHER THE LAYERS OF `sketch` STAND AS THEY STOOD IN `kept`: the stores of the patterns, the offsets and the projections the same, and what the patterns hold by their images - read with the numbers of `evaluation` - read anew alike.
 - `fn same_store<T>(stores: Since<'_, T>) -> bool` - Whether a store stands as it stood: one shared value, or empty both times.
 - `struct ArcAt` - An arc and the place of its radius among the radii of the problem.
 - `impl KeptProblem`
@@ -3021,6 +3020,7 @@ THE PROBLEM A SKETCH PUTS TO THE SOLVER, PATCHED FROM THE ONE BEFORE: where only
 - `struct Patch` - A problem patched, and what the patch changed.
 - `struct Built` - A problem built whole and the mark it is given out under.
 - `impl Kept`
+  - `fn layers_stand(&self, sketch: &SketchRec, evaluation: &Evaluation) -> bool` - WHETHER THE LAYERS OF `sketch` STAND AS THEY STOOD IN THE SKETCH KEPT: the stores of the patterns, the offsets and the projections the same, and what the patterns hold by their images - read with the numbers of `evaluation` - read anew alike.
   - `fn of(sketch: &SketchRec, evaluation: &Evaluation, built: Built) -> Kept`
   - `fn patched(&self, sketch: &SketchRec, evaluation: &Evaluation, mark: u64) -> Option<Patch>` - The problem kept patched to `sketch`, as a copy given out under `mark`, with what the patch touched; `None` where it cannot be, the problem then to be built whole.
   - `fn only_appended_or_kept(&self, sketch: &SketchRec, written: &Writes<'_>) -> bool` - WHETHER WHAT WAS WRITTEN LANDS WHERE A WHOLE BUILD PUTS IT WITHOUT MOVING A ROW: each line written a line before and now, or made after every curve the problem was built from; each point written held before, or made after every point the problem holds; each figure written made anew, of no turn typed.

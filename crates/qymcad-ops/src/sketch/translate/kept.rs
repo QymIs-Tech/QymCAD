@@ -73,7 +73,7 @@ struct Kept {
 
 /// WHAT THE LAYERS OF A SKETCH HOLD as a whole build reads them: the points the projections and offsets pin, their
 /// curves, the distances of the held offsets, what the patterns hold by their images. A patch stands on them only while
-/// they stand as they stood ([`Layers::stand`]).
+/// they stand as they stood ([`Kept::layers_stand`]).
 #[derive(Clone, Debug)]
 struct Layers {
     /// The points a projection that follows its body or an offset lays ([`laid_by_layer`]).
@@ -94,16 +94,6 @@ impl Layers {
             offset_sizes: sketch.offsets.iter().filter_map(|o| o.dimension).collect(),
             held: HeldByPattern::of(sketch, evaluation),
         }
-    }
-
-    /// WHETHER THE LAYERS OF `sketch` STAND AS THEY STOOD IN `kept`: the stores of the patterns, the offsets and the
-    /// projections the same, and what the patterns hold by their images - read with the numbers of `evaluation` -
-    /// read anew alike. The curves and points of the layers written are told by [`Kept::patched`].
-    fn stand(&self, kept: &SketchRec, sketch: &SketchRec, evaluation: &Evaluation) -> bool {
-        let shared = same_store(Since { now: &sketch.patterns, before: &kept.patterns })
-            && same_store(Since { now: &sketch.offsets, before: &kept.offsets })
-            && same_store(Since { now: &sketch.projections, before: &kept.projections });
-        shared && (sketch.patterns.is_empty() || HeldByPattern::of(sketch, evaluation) == self.held)
     }
 }
 
@@ -209,6 +199,17 @@ struct Built {
 }
 
 impl Kept {
+    /// WHETHER THE LAYERS OF `sketch` STAND AS THEY STOOD IN THE SKETCH KEPT: the stores of the patterns, the offsets
+    /// and the projections the same, and what the patterns hold by their images - read with the numbers of
+    /// `evaluation` - read anew alike. The curves and points of the layers written are told by [`Kept::patched`].
+    fn layers_stand(&self, sketch: &SketchRec, evaluation: &Evaluation) -> bool {
+        let kept = &self.sketch;
+        let shared = same_store(Since { now: &sketch.patterns, before: &kept.patterns })
+            && same_store(Since { now: &sketch.offsets, before: &kept.offsets })
+            && same_store(Since { now: &sketch.projections, before: &kept.projections });
+        shared && (sketch.patterns.is_empty() || HeldByPattern::of(sketch, evaluation) == self.layers.held)
+    }
+
     fn of(sketch: &SketchRec, evaluation: &Evaluation, built: Built) -> Kept {
         let Built { problem, mark } = built;
         let numbers = sketch
@@ -236,7 +237,7 @@ impl Kept {
     /// The problem kept patched to `sketch`, as a copy given out under `mark`, with what the patch touched; `None`
     /// where it cannot be, the problem then to be built whole.
     fn patched(&self, sketch: &SketchRec, evaluation: &Evaluation, mark: u64) -> Option<Patch> {
-        if sketch.frame != self.sketch.frame || !self.layers.stand(&self.sketch, sketch, evaluation) {
+        if sketch.frame != self.sketch.frame || !self.layers_stand(sketch, evaluation) {
             return None;
         }
         let points = ids(Since { now: &sketch.points, before: &self.sketch.points })?;
