@@ -26,7 +26,7 @@ mod chosen;
 use alone::{Suspects, one_by_one};
 pub(super) use chamfer::chamfer;
 pub(crate) use chamfer::chamfer_legs;
-use chosen::{Chosen, Meeting, choose, chosen_edges};
+use chosen::{Chosen, Leaning, Meeting, choose, chosen_edges};
 
 /// The shares of the end edge a rounding the kernel did not build is tried run out over, the shorter first: on a cone
 /// rounded into its apex a run-out over a quarter of the edge was not built, over half and over the whole of it was.

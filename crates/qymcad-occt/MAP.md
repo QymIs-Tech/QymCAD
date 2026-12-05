@@ -1086,6 +1086,8 @@ A CHAMFER of the edges asked: one leg, two legs, or a leg and an angle, alone, i
 WHICH EDGES A BLEND TAKES: the sharp ones of those asked, in the order of their picks, the smooth junctions passed
 
 - `pub(super) struct Chosen` - The edges a blend takes and what it passed over.
+- `pub(super) enum Leaning` - Which way the edges of a blend go: every one concave - its blend lays material on - or not.
+- `fn leaning_of(listing: &bridge::EdgeList, edges: &[NameId]) -> Leaning` - Which way `edges` of `listing` go, each told by its junction at its middle.
 - `pub(super) enum Meeting` - Whether the edges of a blend share a vertex: a corner its bevels can be mitred at, of two edges - where a flat corner and a mitre are one bevel - or of three or more.
 - `fn meeting_of(listing: &bridge::EdgeList, edges: &[NameId]) -> Meeting` - HOW `edges` MEET AT THE VERTICES OF `listing`.
 - `fn smooth_ended(listing: &bridge::EdgeList, edges: &[NameId]) -> Vec<NameId>` - The edges of `edges` that end at a vertex a smooth junction of the body ends at.

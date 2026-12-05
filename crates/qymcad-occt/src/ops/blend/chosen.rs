@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 
 use qymcad_kernel_port::{
-    EdgeChoice, EdgeScope, Junction, LandingNote, NameId, Named, PickedBy, RefusalReason, RoleSources,
+    EdgeChoice, EdgeScope, Junction, LandingNote, Lean, NameId, Named, PickedBy, RefusalReason, RoleSources,
 };
 
 use super::{Made, OpCx};
@@ -29,6 +29,24 @@ pub(super) struct Chosen {
     pub(super) scope: EdgeScope,
     /// Whether two of the edges share a vertex.
     pub(super) meeting: Meeting,
+    /// Which way the edges go.
+    pub(super) leaning: Leaning,
+}
+
+/// Which way the edges of a blend go: every one concave - its blend lays material on - or not.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Leaning {
+    /// Every edge is concave.
+    AllConcave,
+    /// One edge or more is convex, or not told.
+    Other,
+}
+
+/// Which way `edges` of `listing` go, each told by its junction at its middle.
+fn leaning_of(listing: &bridge::EdgeList, edges: &[NameId]) -> Leaning {
+    let concave = |row: &bridge::EdgeRow| row.junction == Junction::Sharp { lean: Some(Lean::Concave) };
+    let asked = listing.edges.iter().filter(|row| row.label.name().is_some_and(|n| edges.contains(&n)));
+    if asked.clone().all(concave) && asked.count() > 0 { Leaning::AllConcave } else { Leaning::Other }
 }
 
 /// Whether the edges of a blend share a vertex: a corner its bevels can be mitred at, of two edges - where a flat
@@ -142,6 +160,7 @@ pub(super) fn chosen_edges(cx: &Context, source: &Shape, choice: &EdgeChoice) ->
             }
             let asked = sharp.len();
             let meeting = meeting_of(&listing, &sharp);
+            let leaning = leaning_of(&listing, &sharp);
             let smooth_ended = smooth_ended(&listing, &sharp);
             Ok(Chosen {
                 smooth_ended,
@@ -151,6 +170,7 @@ pub(super) fn chosen_edges(cx: &Context, source: &Shape, choice: &EdgeChoice) ->
                 smooth: qymcad_value::count32(smooth.len()),
                 scope: EdgeScope::EveryEdge,
                 meeting,
+                leaning,
             })
         }
         EdgeChoice::Named { edges } => named_edges(&listing, edges, &smooth),
@@ -182,6 +202,7 @@ fn named_edges(listing: &bridge::EdgeList, edges: &[NameId], smooth: &HashSet<Na
     // the smooth junctions left out are those named, each once - not every smooth edge of the body
     let skipped: HashSet<NameId> = edges.iter().copied().filter(|e| smooth.contains(e)).collect();
     let meeting = meeting_of(listing, &kept);
+    let leaning = leaning_of(listing, &kept);
     let smooth_ended = smooth_ended(listing, &kept);
     Ok(Chosen {
         smooth_ended,
@@ -191,6 +212,7 @@ fn named_edges(listing: &bridge::EdgeList, edges: &[NameId], smooth: &HashSet<Na
         smooth: qymcad_value::count32(skipped.len()),
         scope: EdgeScope::TheseEdges,
         meeting,
+        leaning,
     })
 }
 

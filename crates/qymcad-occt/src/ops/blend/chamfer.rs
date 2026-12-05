@@ -3,9 +3,9 @@
 
 use super::{
     Asked, Attempted, BlendSize, Blended, ChamferAsk, ChamferCorner, ChamferLegs, ChamferSize, Chosen, Context,
-    EdgeChamfer, EdgeLegs, Legs, Length, LimitCorners, Made, Meeting, MemoKey, OpCx, ReferenceFace, RefusalReason,
-    Refused, SETBACK_ASKED, Shape, Sized, attempt, blended_corner, bridge, choose, chosen_edges, overflow_asked,
-    reach_asked, remembered, with_largest_share,
+    EdgeChamfer, EdgeLegs, Leaning, Legs, Length, LimitCorners, Made, Meeting, MemoKey, OpCx, ReferenceFace,
+    RefusalReason, Refused, SETBACK_ASKED, Shape, Sized, attempt, blended_corner, bridge, choose, chosen_edges,
+    overflow_asked, reach_asked, remembered, with_largest_share,
 };
 
 /// A CHAMFER: one leg, two legs, or a leg and an angle; both legs step back, an angle is no length and stays as
@@ -164,6 +164,17 @@ fn chamfer_work(cx: &Context, blended: Blended<'_>, chosen: &Chosen, bevel: Beve
     // edges is their mitre - which the kernel's flat corner of a convex and a concave edge left at 0.024 to 0.109
     let corners = if chosen.meeting == Meeting::AtCorner { LimitCorners::Mitred } else { LimitCorners::Apart };
     let exact = || bridge::limit(cx, blended, limit_size, corners, &[]);
+    // CONCAVE EDGES APART: the bevels of the mitre first, each the fill of its edge ended flat where the face of its
+    // second leg runs on or a flat face closes it; the kernel where they are refused. The kernel ends the bevel of an
+    // edge under an overhang in corner patches of degree 8, or refuses it, once a far side of the face of its second
+    // leg is the tangent edge of a rounding. Reported behaviour: a chamfer of the inner edge under a ridge rounded its
+    // ends, and failed at most sizes once the upright edges of the plate were rounded.
+    if chosen.leaning == Leaning::AllConcave
+        && chosen.meeting == Meeting::Apart
+        && let Ok(shape) = bridge::limit(cx, blended, limit_size, LimitCorners::Mitred, &[])
+    {
+        return Ok(chosen.made(Attempted::as_asked(shape)));
+    }
     attempt(&Sized { size: Length::mm(largest), work: &work, limit: exact_kept(blended, &exact), held: None })
         .map(|attempted| chosen.made(attempted))
         .map_err(|refused| chosen.scoped(with_largest_share(refused, &work, chosen.edges.len())))
