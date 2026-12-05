@@ -34,7 +34,9 @@ use crate::journal::{EndedBy, Journal, JournalEvent, OverRun};
 use crate::report::{CrashCause, CrashReport, DocumentPaths, HomeMask, ReportFacts, Trail};
 use crate::stamp::BuildStamp;
 
-/// The exit code of a process ended by a second signal: 128 + 15, as a shell reports a process ended by SIGTERM.
+/// The exit code of a process ended by a second signal: 128 + 15, as a shell reports a process ended by SIGTERM. Only
+/// the systems whose signals are heard end so.
+#[cfg(unix)]
 const SECOND_SIGNAL_EXIT: i32 = 143;
 
 /// Whether the journal of the run is still written into.
