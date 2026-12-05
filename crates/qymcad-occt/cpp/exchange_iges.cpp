@@ -260,14 +260,14 @@ void qym_iges_walk(IGESControl_Reader& reader, const occ::handle<IGESBasic_Singu
         qym_iges_face_colours(reader, own[0].entity, own[0].solid, here);
         return;
     }
-    for (size_t k = 0; k < own.size(); ++k) {
+    for (size_t one = 0; one < own.size(); ++one) {
         QymTreeNode piece;
         piece.parent = qym_index(at);
-        piece.name = node.name + " " + std::to_string(k + 1);
-        tree.solids.push_back(own[k].solid);
+        piece.name = node.name + " " + std::to_string(one + 1);
+        tree.solids.push_back(own[one].solid);
         piece.solid = qym_index(tree.solids.size() - 1);
-        piece.colour = qym_solid_colour(own[k].entity);
-        qym_iges_face_colours(reader, own[k].entity, own[k].solid, piece);
+        piece.colour = qym_solid_colour(own[one].entity);
+        qym_iges_face_colours(reader, own[one].entity, own[one].solid, piece);
         tree.nodes.push_back(piece);
     }
 }

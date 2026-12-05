@@ -271,8 +271,8 @@ static std::unique_ptr<QymShape> replace_by_reaching(const QymContext& cx, const
         QymShapeIndex standing;
         TopExp::MapShapes(result, TopAbs_FACE, standing);
         for (QymShapeList::Iterator it(now); it.More(); it.Next()) {
-            const int at = standing.FindIndex(it.Value());
-            if (at >= 1 && !q.faces.IsBound(standing(at))) q.faces.Bind(standing(at), *sheet_label);
+            const int index = standing.FindIndex(it.Value());
+            if (index >= 1 && !q.faces.IsBound(standing(index))) q.faces.Bind(standing(index), *sheet_label);
         }
     };
     return qym_result(history, result, spec);

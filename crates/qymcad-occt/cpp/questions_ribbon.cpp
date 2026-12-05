@@ -57,7 +57,7 @@ QymStatus qym_ask_blend_ribbon(const QymContext* cx, const QymBlendRibbonAsk* as
                 continue;
             const std::optional<QymBallSection> ball = qym_ball_section(out_first, out_second, ask->radius, *lean);
             if (!ball) continue;
-            const auto off = [&](const gp_Vec& by) { return qym_point_of(at.Translated(by)); };
+            const auto off = [&](const gp_Vec& step) { return qym_point_of(at.Translated(step)); };
             out.push_back(QymRibbonRow{qym_point_of(at), off(ball->centre), off(ball->on_first), off(ball->on_second)});
         }
         return qym_hand_out(qym_rows_of(std::move(out)), rows, "ask/blend-ribbon");

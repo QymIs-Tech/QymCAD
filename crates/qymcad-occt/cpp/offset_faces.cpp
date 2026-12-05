@@ -175,7 +175,7 @@ extern "C" QymStatus qym_build_offset_faces(const QymContext* cx, const QymOffse
             if (qym_sound(together->result, cx->parallel) &&
                 label_moved(together_made, together->result, taken, dist, faces)) {
                 result = together->result;
-                for (SimpleOffset*& by : moved_by) by = together.get();
+                for (SimpleOffset*& mover : moved_by) mover = together.get();
             } else {
                 faces.Clear();
                 TopoDS_Compound apart;

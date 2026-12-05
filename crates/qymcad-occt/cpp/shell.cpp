@@ -453,11 +453,11 @@ static WallTry by_hand(const QymContext& cx, const Walls& walls, const QymShapeL
         QymShapeList off;
         for (QymShapeList::Iterator it(rounds); it.More(); it.Next())
             if (plain.images(it.Value()).IsEmpty()) off.Append(it.Value());
-        InnerRounded inner = qym_inner_rounded(cx, InnerAsk{walls, off, *walled, spec});
-        if (inner.made && walled_the_way(*inner.made, walls)) return wall_made(std::move(inner.made));
+        InnerRounded rounded = qym_inner_rounded(cx, InnerAsk{walls, off, *walled, spec});
+        if (rounded.made && walled_the_way(*rounded.made, walls)) return wall_made(std::move(rounded.made));
         // the wall stands with its inner edges sharp where their rounding was not built: said beside the body
         WallTry sharp = wall_made(std::move(walled));
-        sharp.inner_sharp = inner.asked;
+        sharp.inner_sharp = rounded.asked;
         return sharp;
     }
     return wall_made(std::move(walled));
