@@ -93,14 +93,21 @@ getting in the way. The transparency is set in the settings.
 The edges of a part are drawn and its faces are not, the picture breaks up, or the program closes without a word
 while its window opens - all of these come from the graphics card and its driver.
 
-* Before the window opens, the program asks each graphics adapter to draw a test picture and takes the first one
-  that draws. If an adapter draws only without antialiasing, the antialiasing is switched off for that start.
+* Opening its window, the program takes only a graphics adapter that draws into that window, and asks it to draw a
+  test picture. Vulkan comes first, then DirectX 12, then OpenGL. If an adapter draws only without antialiasing, the
+  antialiasing is switched off for that start.
+* If the window does not open on an adapter, the program opens it on the next one in the same start and says which
+  one it did not open on. The adapter the window drew its first frame with is tried first at the next start.
 * If a start closes while the window is opening or in its first seconds, the next start draws more safely, one step
   at a time: without antialiasing, then through another graphics interface of the card, then on the processor. The
   status line says which, and a report of the start that closed is offered when the program opens.
 * **Settings -> System**: **Drawing with** names the adapter in use. In
-  **Graphics adapter** you can pick another one; it takes effect at the next start. After a safe start the button
-  **Draw as usual from the next start** brings the usual drawing back.
+  **Graphics adapter** you can pick another one; it takes effect at the next start. **Antialiasing (GPU)** offers only
+  what this card takes. After a safe start the button **Draw as usual from the next start** brings the usual drawing
+  back.
+* If the program does not open at all, start it with a variable of the environment: `WGPU_BACKEND=vulkan` (or `dx12`,
+  `gl`) keeps only that interface, `WGPU_ADAPTER_NAME=nvidia` (a part of the card's name) puts that card first. The
+  variable works for that start only.
 
 If nothing helps, update the driver of the graphics card, and send the report with the problem (see
 [Report a problem](general/13-report)).
