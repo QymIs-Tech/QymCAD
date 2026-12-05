@@ -27,7 +27,7 @@ runs:
       uses: actions/cache/restore@v6
       with:
         path: /home/runner/occt
-        key: occt-V8_0_1-qymcad-1-ubuntu-24.04
+        key: occt-V8_0_1-qymcad-1-eacb156-ubuntu-24.04
 
     # THE KERNEL IS OUR FORK OF OCCT 8.0.1, built so on purpose (packaging/README.md, "The kernel"):
     # - QymIs-Tech/OCCT at the tag V8_0_1-qymcad-1 (OCCT 8.0.1 with our patches): the bridge is written and tested
@@ -64,7 +64,7 @@ runs:
       uses: actions/cache/save@v6
       with:
         path: /home/runner/occt
-        key: occt-V8_0_1-qymcad-1-ubuntu-24.04
+        key: occt-V8_0_1-qymcad-1-eacb156-ubuntu-24.04
 
     # ONE CARGO CACHE FOR ALL THE JOBS, SAVED BY ONE OF THEM FROM `main`. The jobs compile the same workspace, and
     # the cache of a repository is limited with the oldest entries evicted first: a cache a job, or a cache a pull

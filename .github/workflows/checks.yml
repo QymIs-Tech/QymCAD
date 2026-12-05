@@ -69,7 +69,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: /home/runner/occt
-          key: occt-V8_0_1-qymcad-1-ubuntu-24.04
+          key: occt-V8_0_1-qymcad-1-eacb156-ubuntu-24.04
           lookup-only: true
       - name: Build the kernel when the cache missed
         if: steps.occt.outputs.cache-hit != 'true'

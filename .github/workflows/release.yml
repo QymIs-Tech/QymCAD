@@ -83,7 +83,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: C:\occt
-          key: occt-V8_0_1-qymcad-1-msvc-x64
+          key: occt-V8_0_1-qymcad-1-eacb156-msvc-x64
 
       # THE KERNEL IS OUR FORK OF OCCT 8.0.1, built so on purpose (packaging/README.md, "The kernel"):
       # - QymIs-Tech/OCCT at the tag V8_0_1-qymcad-1 (OCCT 8.0.1 with our patches): the bridge is written and
@@ -131,7 +131,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: C:\occt
-          key: occt-V8_0_1-qymcad-1-msvc-x64
+          key: occt-V8_0_1-qymcad-1-eacb156-msvc-x64
 
       # THE TAG IS STAMPED INTO THE BINARY HERE, at the step that compiles it - not at the one that packs
       # it. `build.rs` reads `QYMCAD_VERSION`, so a build step without it produces a program that cannot
@@ -285,7 +285,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: /Users/runner/occt
-          key: occt-V8_0_1-qymcad-1-macos-${{ matrix.arch }}
+          key: occt-V8_0_1-qymcad-1-eacb156-macos-${{ matrix.arch }}
 
       # THE KERNEL IS OUR FORK OF OCCT 8.0.1, built so on purpose (packaging/README.md, "The kernel"):
       # - QymIs-Tech/OCCT at the tag V8_0_1-qymcad-1 (OCCT 8.0.1 with our patches): the bridge is written and
@@ -319,7 +319,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: /Users/runner/occt
-          key: occt-V8_0_1-qymcad-1-macos-${{ matrix.arch }}
+          key: occt-V8_0_1-qymcad-1-eacb156-macos-${{ matrix.arch }}
 
       # The tag is stamped at the compiling step - see the same step in the Windows job.
       - name: Build (release)
