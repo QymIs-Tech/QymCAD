@@ -23,7 +23,7 @@ IMG := "qymcad-appimage-builder"
 
 # once (and after every edit of the Dockerfile): build the builder image
 pkg-linux-image:
-    docker build -t {{IMG}} packaging/linux
+    . packaging/occt.env && docker build -t {{IMG}} --build-arg OCCT_REPO="$OCCT_REPO" --build-arg OCCT_COMMIT="$OCCT_COMMIT" packaging/linux
 
 # build the AppImage -> dist/qymcad-<ver>-x86_64.AppImage
 pkg-linux: pkg-linux-image

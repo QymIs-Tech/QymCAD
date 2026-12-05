@@ -22,15 +22,20 @@ runs:
           libgl1-mesa-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libxkbcommon-dev libwayland-dev pkg-config \
           fonts-dejavu-core
 
+    - name: The kernel this build compiles (packaging/occt.env)
+      id: kernel
+      shell: bash
+      run: grep -E '^OCCT_[A-Z]+=' packaging/occt.env >> "$GITHUB_OUTPUT"
+
     - name: Restore the kernel build
       id: occt
       uses: actions/cache/restore@v6
       with:
         path: /home/runner/occt
-        key: occt-V8_0_1-qymcad-1-eacb156-ubuntu-24.04
+        key: occt-${{ steps.kernel.outputs.OCCT_COMMIT }}-ubuntu-24.04
 
     # THE KERNEL IS OUR FORK OF OCCT 8.0.1, built so on purpose (packaging/README.md, "The kernel"):
-    # - QymIs-Tech/OCCT at the tag V8_0_1-qymcad-1 (OCCT 8.0.1 with our patches): the bridge is written and tested
+    # - QymIs-Tech/OCCT at the commit packaging/occt.env names (OCCT 8.0.1 with our patches): the bridge is written and tested
     #   against it and no other;
     # - exceptions on (BUILD_RELEASE_DISABLE_EXCEPTIONS off): the checks of OCCT that throw stay in, the bridge refuses on them;
     # - signals converted (OCC_CONVERT_SIGNALS, the default of OCCT off MSVC): a fault inside OCCT comes back as a refusal.
@@ -39,7 +44,7 @@ runs:
       if: steps.occt.outputs.cache-hit != 'true'
       shell: bash
       run: |
-        curl -sSL -o occt.tar.gz https://github.com/QymIs-Tech/OCCT/archive/refs/tags/V8_0_1-qymcad-1.tar.gz
+        curl -sSL -o occt.tar.gz https://github.com/${{ steps.kernel.outputs.OCCT_REPO }}/archive/${{ steps.kernel.outputs.OCCT_COMMIT }}.tar.gz
         tar xf occt.tar.gz
         src=$(ls -d OCCT-* | head -1)
         echo ">>> sources at $src"
@@ -64,7 +69,7 @@ runs:
       uses: actions/cache/save@v6
       with:
         path: /home/runner/occt
-        key: occt-V8_0_1-qymcad-1-eacb156-ubuntu-24.04
+        key: occt-${{ steps.kernel.outputs.OCCT_COMMIT }}-ubuntu-24.04
 
     # ONE CARGO CACHE FOR ALL THE JOBS, SAVED BY ONE OF THEM FROM `main`. The jobs compile the same workspace, and
     # the cache of a repository is limited with the oldest entries evicted first: a cache a job, or a cache a pull

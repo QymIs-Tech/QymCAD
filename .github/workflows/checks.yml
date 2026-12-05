@@ -64,12 +64,16 @@ jobs:
           fi
           echo "commits: $range"
           python3 tools/frisk.py --commits "$range"
+      - name: The kernel this build compiles (packaging/occt.env)
+        id: kernel
+        shell: bash
+        run: grep -E '^OCCT_[A-Z]+=' packaging/occt.env >> "$GITHUB_OUTPUT"
       - name: Restore the kernel build
         id: occt
         uses: actions/cache/restore@v6
         with:
           path: /home/runner/occt
-          key: occt-V8_0_1-qymcad-1-eacb156-ubuntu-24.04
+          key: occt-${{ steps.kernel.outputs.OCCT_COMMIT }}-ubuntu-24.04
           lookup-only: true
       - name: Build the kernel when the cache missed
         if: steps.occt.outputs.cache-hit != 'true'

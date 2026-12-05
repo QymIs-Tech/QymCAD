@@ -12,8 +12,9 @@
 //!
 //! The version: the bridge stands on behaviour of OCCT measured on one kernel - our fork of OCCT at one tag, its version
 //! written in `crates/qymcad-occt/build/link.rs` (`OCCT_VERSION`). An instruction that builds another one builds a
-//! kernel nobody has tested the program on, and nothing says so. A fork adds the tag: every build fetches the archive
-//! of the same tag.
+//! kernel nobody has tested the program on, and nothing says so. A fork adds its commit: `packaging/occt.env` names it
+//! once, and every build reads it there and fetches the archive of that commit - a tag moved under an unchanged name
+//! left a cache keyed by the name holding the kernel of the commit before.
 //!
 //! Flatpak is not published; its manifest is not checked.
 
@@ -48,13 +49,27 @@ fn version() -> String {
     rest[..rest.find('"').expect("the version closes")].to_string()
 }
 
-/// The tag of the fork the Linux image builds, as its Dockerfile writes it: the one every build fetches.
-fn tag() -> String {
-    let docker = read("packaging/linux/Dockerfile");
-    let at = docker.find("ARG OCCT_TAG=").expect("the Linux image names the tag of the kernel");
-    let rest = &docker[at + "ARG OCCT_TAG=".len()..];
-    rest[..rest.find('\n').unwrap_or(rest.len())].trim().to_string()
+/// The one place the kernel is named.
+const KERNEL: &str = "packaging/occt.env";
+
+/// The value of `name` in the one place the kernel is named.
+fn kernel(name: &str) -> String {
+    let text = read(KERNEL);
+    let line = text
+        .lines()
+        .find_map(|line| line.strip_prefix(&format!("{name}=")))
+        .unwrap_or_else(|| panic!("{KERNEL} names {name}"));
+    line.trim().to_string()
 }
+
+/// How a build fetches the archive of the commit it reads from the one place: a workflow by the outputs of the step
+/// that reads the file, the Linux image by its build arguments, the instructions by the shell variables of bash and
+/// of PowerShell.
+const FETCHES: [&str; 3] = [
+    "https://github.com/${{ steps.kernel.outputs.OCCT_REPO }}/archive/${{ steps.kernel.outputs.OCCT_COMMIT }}.tar.gz",
+    "https://github.com/${OCCT_REPO}/archive/${OCCT_COMMIT}.tar.gz",
+    "https://github.com/$env:OCCT_REPO/archive/$env:OCCT_COMMIT.tar.gz",
+];
 
 /// Every tracked file that is no check, with its text: the files a build or an instruction can be in.
 struct Text {
@@ -116,34 +131,32 @@ fn every_build_of_the_kernel_is_of_the_one_version() {
     assert!(bad.is_empty(), "a build or an instruction of the kernel is not of OCCT {want}:\n  {}", bad.join("\n  "));
 }
 
-/// Every tracked file that configures a build of the kernel fetches the archive of the one tag of the fork, as many
-/// times as it builds one.
+/// EVERY BUILD OF THE KERNEL FETCHES THE ONE COMMIT `packaging/occt.env` NAMES: every tracked file that configures a
+/// build of the kernel fetches the archive of the commit read from there, as many times as it builds one, and names
+/// neither the tag nor the commit itself - a second place to write them is a place left behind when they move.
 #[test]
-fn every_build_of_the_kernel_fetches_the_one_tag_of_the_fork() {
-    let want = tag();
+fn every_build_of_the_kernel_fetches_the_one_commit_the_kernel_file_names() {
+    let tag = kernel("OCCT_TAG");
+    let commit = kernel("OCCT_COMMIT");
+    let short = commit.get(..10).unwrap_or(&commit).to_string();
     let mut bad = Vec::new();
     for Text { path, text } in texts() {
         let configured = text.matches(BUILDS).count();
         if configured == 0 {
             continue;
         }
-        if path == "packaging/linux/Dockerfile" {
-            // the Dockerfile names the tag once, in its argument, and fetches the archive of that argument
-            if !text.contains("QymIs-Tech/OCCT/archive/refs/tags/${OCCT_TAG}.tar.gz") {
-                bad.push(format!("{path}: does not fetch the fork at its OCCT_TAG"));
-            }
-            continue;
-        }
-        let fetched = text.matches(&format!("QymIs-Tech/OCCT/archive/refs/tags/{want}.tar.gz")).count();
+        let fetched: usize = FETCHES.iter().map(|fetch| text.matches(fetch).count()).sum();
         if fetched < configured {
-            bad.push(format!("{path}: {configured} build(s) of the kernel, {fetched} fetching the tag {want}"));
+            bad.push(format!("{path}: {configured} build(s) of the kernel, {fetched} fetching the commit of {KERNEL}"));
+        }
+        for own in [&tag, &short] {
+            if text.contains(own.as_str()) {
+                bad.push(format!("{path}: names {own} itself, not through {KERNEL}"));
+            }
         }
     }
-    assert!(
-        bad.is_empty(),
-        "a build of the kernel fetches another kernel than the fork at {want}:\n  {}",
-        bad.join("\n  ")
-    );
+    assert!(commit.len() == 40, "GUARD: {KERNEL} names the whole commit, not {commit}");
+    assert!(bad.is_empty(), "a build of the kernel takes it from another place than {KERNEL}:\n  {}", bad.join("\n  "));
 }
 
 /// THE NOTE BESIDE A BUILD OF THE KERNEL: the kernel, the flag and the signals, each with its reason, and where the

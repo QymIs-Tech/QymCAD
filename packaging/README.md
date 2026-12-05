@@ -3,7 +3,8 @@
 The dev workflow is untouched: `cargo run` / `cargo test` as always. Packages are a separate `--release` path.
 
 The one thing that governs all of this: the application links against **our fork of OCCT 8.0.1**
-([QymIs-Tech/OCCT](https://github.com/QymIs-Tech/OCCT), tag `V8_0_1-qymcad-1`: OCCT 8.0.1 with our patches), so a
+([QymIs-Tech/OCCT](https://github.com/QymIs-Tech/OCCT): OCCT 8.0.1 with our patches, at the commit and tag
+`packaging/occt.env` names - the one place every build reads them from), so a
 package carries OCCT inside itself rather than "depending on the system libocct".
 
 ## The kernel
@@ -11,9 +12,10 @@ package carries OCCT inside itself rather than "depending on the system libocct"
 Every build we make compiles the fork from source, the same way on every system:
 
 ```bash
-curl -sSL -o occt.tar.gz https://github.com/QymIs-Tech/OCCT/archive/refs/tags/V8_0_1-qymcad-1.tar.gz
+. packaging/occt.env
+curl -sSL -o occt.tar.gz https://github.com/${OCCT_REPO}/archive/${OCCT_COMMIT}.tar.gz
 tar xf occt.tar.gz
-cmake -S OCCT-8_0_1-qymcad-1 -B occt-build \
+cmake -S OCCT-${OCCT_COMMIT} -B occt-build \
   -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release -DBUILD_LIBRARY_TYPE=Shared \
   -DINSTALL_DIR=/opt/occt -DINSTALL_DIR_LAYOUT=Unix \
   -DBUILD_RELEASE_DISABLE_EXCEPTIONS=OFF \
@@ -71,9 +73,11 @@ OCCT is built from source, the same fork with the same flags as on Linux (see "T
 Developer PowerShell for VS 2022:
 
 ```powershell
-curl.exe -sSL -o occt.tar.gz https://github.com/QymIs-Tech/OCCT/archive/refs/tags/V8_0_1-qymcad-1.tar.gz
+Get-Content packaging/occt.env | Where-Object { $_ -match '^OCCT_' } | ForEach-Object {
+  $k, $v = $_ -split '=', 2; Set-Item "env:$k" $v }
+curl.exe -sSL -o occt.tar.gz "https://github.com/$env:OCCT_REPO/archive/$env:OCCT_COMMIT.tar.gz"
 tar xf occt.tar.gz
-cmake -S OCCT-8_0_1-qymcad-1 -B occt-build -A x64 `
+cmake -S "OCCT-$env:OCCT_COMMIT" -B occt-build -A x64 `
   "-DCMAKE_POLICY_VERSION_MINIMUM=3.5" `
   -DBUILD_LIBRARY_TYPE=Shared -DINSTALL_DIR=C:/occt -DINSTALL_DIR_LAYOUT=Unix `
   -DBUILD_RELEASE_DISABLE_EXCEPTIONS=OFF `

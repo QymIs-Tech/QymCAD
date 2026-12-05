@@ -46,6 +46,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # THE TAG OF THE FORK STANDS ON THE COMMIT THE BUILD COMPILES. The build takes the archive of the commit
+      # packaging/occt.env names; the tag is what people read the fork by. A fork pushed without its tag moved,
+      # or a tag moved without the line, would give packages on one kernel and a fork saying another.
+      - name: The tag of the fork stands on the commit packaging/occt.env names
+        run: |
+          . packaging/occt.env
+          AT=$(git ls-remote "https://github.com/$OCCT_REPO.git" "refs/tags/$OCCT_TAG^{}" | cut -f1)
+          [ -n "$AT" ] || AT=$(git ls-remote "https://github.com/$OCCT_REPO.git" "refs/tags/$OCCT_TAG" | cut -f1)
+          echo "the tag $OCCT_TAG of $OCCT_REPO stands on $AT; the build compiles $OCCT_COMMIT"
+          if [ "$AT" != "$OCCT_COMMIT" ]; then
+            echo "!!! the tag and packaging/occt.env disagree: push the fork, move the tag, or mend the line"
+            exit 1
+          fi
       - name: The tag and the manifest must agree
         run: |
           VER=$(grep -m1 '^version' Cargo.toml | sed 's/[^0-9.]//g')
@@ -70,6 +83,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: The kernel this build compiles (packaging/occt.env)
+        id: kernel
+        shell: bash
+        run: grep -E '^OCCT_[A-Z]+=' packaging/occt.env >> "$GITHUB_OUTPUT"
+
       # THE KERNEL IS BUILT FROM SOURCE, exactly as it is for Linux: the same fork, the same modules
       # switched off. The alternatives were binaries from Open Cascade (a download behind a registration,
       # which no automated build can walk through) and vcpkg (whose port decides the version and the module
@@ -83,10 +101,10 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: C:\occt
-          key: occt-V8_0_1-qymcad-1-eacb156-msvc-x64
+          key: occt-${{ steps.kernel.outputs.OCCT_COMMIT }}-msvc-x64
 
       # THE KERNEL IS OUR FORK OF OCCT 8.0.1, built so on purpose (packaging/README.md, "The kernel"):
-      # - QymIs-Tech/OCCT at the tag V8_0_1-qymcad-1 (OCCT 8.0.1 with our patches): the bridge is written and
+      # - QymIs-Tech/OCCT at the commit packaging/occt.env names (OCCT 8.0.1 with our patches): the bridge is written and
       #   tested against it and no other;
       # - exceptions on (BUILD_RELEASE_DISABLE_EXCEPTIONS off): the checks of OCCT that throw stay in, the bridge refuses on them;
       # - signals converted (OCC_CONVERT_SIGNALS, the default of OCCT off MSVC): a fault inside OCCT comes back as a refusal.
@@ -94,11 +112,10 @@ jobs:
         if: steps.occt.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
-          curl.exe -sSL -o occt.tar.gz https://github.com/QymIs-Tech/OCCT/archive/refs/tags/V8_0_1-qymcad-1.tar.gz
+          curl.exe -sSL -o occt.tar.gz https://github.com/${{ steps.kernel.outputs.OCCT_REPO }}/archive/${{ steps.kernel.outputs.OCCT_COMMIT }}.tar.gz
           tar xf occt.tar.gz
-          # THE NAME OF THE UNPACKED DIRECTORY IS NOT OURS TO ASSUME. GitHub strips the leading `V` from a
-          # tag when it names the folder inside an archive, so `V8_0_1-qymcad-1` arrives as `OCCT-8_0_1-qymcad-1`. The Linux
-          # build always matched it by pattern; this one spelled it out and failed on the first run.
+          # THE NAME OF THE UNPACKED DIRECTORY IS NOT OURS TO ASSUME: GitHub names it after the repository and the ref
+          # (`OCCT-<commit>`, and strips the leading `V` of a tag). Matched by pattern, as the Linux build does.
           $src = (Get-ChildItem -Directory -Filter 'OCCT-*' | Select-Object -First 1).FullName
           if (-not $src) { throw "the archive unpacked into nothing that looks like OCCT-*" }
           Write-Host ">>> sources at $src"
@@ -131,7 +148,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: C:\occt
-          key: occt-V8_0_1-qymcad-1-eacb156-msvc-x64
+          key: occt-${{ steps.kernel.outputs.OCCT_COMMIT }}-msvc-x64
 
       # THE TAG IS STAMPED INTO THE BINARY HERE, at the step that compiles it - not at the one that packs
       # it. `build.rs` reads `QYMCAD_VERSION`, so a build step without it produces a program that cannot
@@ -216,10 +233,15 @@ jobs:
       # The build record this action uploads by itself is a 30 KB artifact nobody opens, sitting next to the
       # 35 MB one that people came for. Off: the list of artifacts is read by a person looking for a package.
       # THE KERNEL IS OUR FORK OF OCCT 8.0.1, built so on purpose (packaging/README.md, "The kernel"):
-      # - QymIs-Tech/OCCT at the tag V8_0_1-qymcad-1 (OCCT 8.0.1 with our patches): the bridge is written and
+      # - QymIs-Tech/OCCT at the commit packaging/occt.env names (OCCT 8.0.1 with our patches): the bridge is written and
       #   tested against it and no other;
       # - exceptions on (BUILD_RELEASE_DISABLE_EXCEPTIONS off): the checks of OCCT that throw stay in, the bridge refuses on them;
       # - signals converted (OCC_CONVERT_SIGNALS, the default of OCCT off MSVC): a fault inside OCCT comes back as a refusal.
+      - name: The kernel this build compiles (packaging/occt.env)
+        id: kernel
+        shell: bash
+        run: grep -E '^OCCT_[A-Z]+=' packaging/occt.env >> "$GITHUB_OUTPUT"
+
       - name: Builder image (the OCCT fork from source, Ubuntu 22.04 base)
         uses: docker/build-push-action@v7
         env:
@@ -227,6 +249,9 @@ jobs:
           DOCKER_BUILD_SUMMARY: false
         with:
           context: packaging/linux
+          build-args: |
+            OCCT_REPO=${{ steps.kernel.outputs.OCCT_REPO }}
+            OCCT_COMMIT=${{ steps.kernel.outputs.OCCT_COMMIT }}
           tags: qymcad-appimage-builder:latest
           load: true
           cache-from: type=gha
@@ -280,22 +305,27 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: The kernel this build compiles (packaging/occt.env)
+        id: kernel
+        shell: bash
+        run: grep -E '^OCCT_[A-Z]+=' packaging/occt.env >> "$GITHUB_OUTPUT"
+
       - name: Restore the kernel build
         id: occt
         uses: actions/cache/restore@v6
         with:
           path: /Users/runner/occt
-          key: occt-V8_0_1-qymcad-1-eacb156-macos-${{ matrix.arch }}
+          key: occt-${{ steps.kernel.outputs.OCCT_COMMIT }}-macos-${{ matrix.arch }}
 
       # THE KERNEL IS OUR FORK OF OCCT 8.0.1, built so on purpose (packaging/README.md, "The kernel"):
-      # - QymIs-Tech/OCCT at the tag V8_0_1-qymcad-1 (OCCT 8.0.1 with our patches): the bridge is written and
+      # - QymIs-Tech/OCCT at the commit packaging/occt.env names (OCCT 8.0.1 with our patches): the bridge is written and
       #   tested against it and no other;
       # - exceptions on (BUILD_RELEASE_DISABLE_EXCEPTIONS off): the checks of OCCT that throw stay in, the bridge refuses on them;
       # - signals converted (OCC_CONVERT_SIGNALS, the default of OCCT off MSVC): a fault inside OCCT comes back as a refusal.
       - name: Build the OCCT fork (only when the cache missed)
         if: steps.occt.outputs.cache-hit != 'true'
         run: |
-          curl -sSL -o occt.tar.gz https://github.com/QymIs-Tech/OCCT/archive/refs/tags/V8_0_1-qymcad-1.tar.gz
+          curl -sSL -o occt.tar.gz https://github.com/${{ steps.kernel.outputs.OCCT_REPO }}/archive/${{ steps.kernel.outputs.OCCT_COMMIT }}.tar.gz
           tar xf occt.tar.gz
           src=$(ls -d OCCT-* | head -1)
           echo ">>> sources at $src"
@@ -319,7 +349,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: /Users/runner/occt
-          key: occt-V8_0_1-qymcad-1-eacb156-macos-${{ matrix.arch }}
+          key: occt-${{ steps.kernel.outputs.OCCT_COMMIT }}-macos-${{ matrix.arch }}
 
       # The tag is stamped at the compiling step - see the same step in the Windows job.
       - name: Build (release)

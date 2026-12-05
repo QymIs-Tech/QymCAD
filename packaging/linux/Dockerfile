@@ -5,7 +5,7 @@
 # start at all.
 #
 # The kernel is OUR FORK OF OCCT 8.0.1, built FROM SOURCE - the one the program is developed and tested against
-# (QymIs-Tech/OCCT, tag V8_0_1-qymcad-1): apt on Ubuntu 22.04 carries only OCCT 7.5. Only the modelling modules (Draw and Visualization are off - the
+# (QymIs-Tech/OCCT, the commit packaging/occt.env names): apt on Ubuntu 22.04 carries only OCCT 7.5. Only the modelling modules (Draw and Visualization are off - the
 # drawing here is our own, in egui/wgpu).
 FROM ubuntu:22.04
 
@@ -23,12 +23,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # - QymIs-Tech/OCCT at the tag below (OCCT 8.0.1 with our patches): the bridge is written and tested against it;
 # - exceptions on (BUILD_RELEASE_DISABLE_EXCEPTIONS off): the checks of OCCT that throw stay in, the bridge refuses on them;
 # - signals converted (OCC_CONVERT_SIGNALS, the default of OCCT off MSVC): a fault inside OCCT comes back as a refusal.
-ARG OCCT_TAG=V8_0_1-qymcad-1
-# the commit of the fork the tag stands on: the cache of the layers is keyed by the text of this step, and the tag's
-# name alone does not change when the tag moves to a new commit of the fork
-ARG OCCT_COMMIT=eacb156ee9
-RUN echo "OCCT ${OCCT_TAG} at ${OCCT_COMMIT}" \
-    && wget -q "https://github.com/QymIs-Tech/OCCT/archive/refs/tags/${OCCT_TAG}.tar.gz" -O /tmp/occt.tar.gz \
+# the repository and the commit come from packaging/occt.env, as build arguments (release.yml, `just pkg-linux`);
+# the archive is taken by the commit, so the cache of this layer is keyed by it
+ARG OCCT_REPO
+ARG OCCT_COMMIT
+RUN test -n "${OCCT_REPO}" -a -n "${OCCT_COMMIT}" \
+    && wget -q "https://github.com/${OCCT_REPO}/archive/${OCCT_COMMIT}.tar.gz" -O /tmp/occt.tar.gz \
     && tar xf /tmp/occt.tar.gz -C /tmp \
     && cmake -S /tmp/OCCT-* -B /tmp/occt-build \
         -DCMAKE_BUILD_TYPE=Release \
