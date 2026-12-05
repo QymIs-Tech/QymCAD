@@ -24,7 +24,9 @@ pub struct FlatEndMillSize {
 /// A flat end mill: diameter and flute length above zero, at least one flute. Made only by [`FlatEndMill::new`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FlatEndMill {
-    size: FlatEndMillSize,
+    diameter: ToolDiameter,
+    flutes: u32,
+    flute_length: Length,
 }
 
 impl FlatEndMill {
@@ -35,40 +37,66 @@ impl FlatEndMill {
     /// [`InputRefusal::DiameterNotPositive`], [`InputRefusal::NoFlutes`] and [`InputRefusal::FluteLengthNotPositive`]
     /// for the size that breaks its rule.
     pub fn new(size: FlatEndMillSize) -> Result<FlatEndMill, InputRefusal> {
-        if !positive(size.diameter.mm) {
-            return Err(InputRefusal::DiameterNotPositive { diameter: size.diameter });
-        }
+        let diameter = ToolDiameter::new(size.diameter)?;
         if size.flutes == 0 {
             return Err(InputRefusal::NoFlutes);
         }
         if !positive(size.flute_length.mm) {
             return Err(InputRefusal::FluteLengthNotPositive { flute_length: size.flute_length });
         }
-        Ok(FlatEndMill { size })
+        Ok(FlatEndMill { diameter, flutes: size.flutes, flute_length: size.flute_length })
     }
 
     /// The cutting diameter.
     #[must_use]
-    pub fn diameter(self) -> Length {
-        self.size.diameter
+    pub fn diameter(self) -> ToolDiameter {
+        self.diameter
     }
 
     /// Half the cutting diameter: how far the centre of the cutter stands from the wall it cuts.
     #[must_use]
     pub fn radius(self) -> Length {
-        Length::mm(0.5 * self.size.diameter.mm)
+        Length::mm(0.5 * self.diameter.length().mm)
     }
 
     /// How many flutes cut.
     #[must_use]
     pub fn flutes(self) -> u32 {
-        self.size.flutes
+        self.flutes
     }
 
     /// How long the flutes run up from the tip.
     #[must_use]
     pub fn flute_length(self) -> Length {
-        self.size.flute_length
+        self.flute_length
+    }
+}
+
+/// The cutting diameter of a tool of any tip: finite and above zero. Made only by [`ToolDiameter::new`]; a program
+/// carries it with each tool change, for a post that writes it (a comment, a table of tools).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ToolDiameter {
+    diameter: Length,
+}
+
+impl ToolDiameter {
+    /// The diameter `diameter`.
+    ///
+    /// # Errors
+    ///
+    /// [`InputRefusal::DiameterNotPositive`] for a diameter not finite or not above zero.
+    pub fn new(diameter: Length) -> Result<ToolDiameter, InputRefusal> {
+        if positive(diameter.mm) {
+            Ok(ToolDiameter { diameter })
+        } else {
+            Err(InputRefusal::DiameterNotPositive { diameter })
+        }
+    }
+
+    /// The diameter.
+    #[must_use]
+    pub fn length(self) -> Length {
+        self.diameter
     }
 }
 

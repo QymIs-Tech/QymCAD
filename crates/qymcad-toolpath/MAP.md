@@ -224,10 +224,14 @@ The cutter a 2D strategy works with, and the number a controller knows a tool by
 - `pub struct FlatEndMill` - A flat end mill: diameter and flute length above zero, at least one flute.
 - `impl FlatEndMill`
   - `pub fn new(size: FlatEndMillSize) -> Result<FlatEndMill, InputRefusal>` - The end mill of `size`.
-  - `pub fn diameter(self) -> Length` - The cutting diameter.
+  - `pub fn diameter(self) -> ToolDiameter` - The cutting diameter.
   - `pub fn radius(self) -> Length` - Half the cutting diameter: how far the centre of the cutter stands from the wall it cuts.
   - `pub fn flutes(self) -> u32` - How many flutes cut.
   - `pub fn flute_length(self) -> Length` - How long the flutes run up from the tip.
+- `pub struct ToolDiameter` - The cutting diameter of a tool of any tip: finite and above zero.
+- `impl ToolDiameter`
+  - `pub fn new(diameter: Length) -> Result<ToolDiameter, InputRefusal>` - The diameter `diameter`.
+  - `pub fn length(self) -> Length` - The diameter.
 - `pub struct ToolNumber` - The number a controller knows a tool by (`T1`): one or more.
 - `impl ToolNumber`
   - `pub fn new(number: u32) -> Result<ToolNumber, InputRefusal>` - The tool number `number`.

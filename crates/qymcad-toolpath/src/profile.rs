@@ -228,7 +228,7 @@ impl<T: Copy> ProfileJob<'_, T> {
                 .offset_joined(Offset { distance: Length::mm(keep), side }, LineJoints::Rounded)
                 .map_err(|cause| match cause {
                     OffsetRefusal::PastRadius { .. } | OffsetRefusal::CollapsesToNothing => {
-                        ProfileRefusal::ToolTooBig { chain: index, diameter: self.tool.diameter() }
+                        ProfileRefusal::ToolTooBig { chain: index, diameter: self.tool.diameter().length() }
                     }
                     OffsetRefusal::NotFinite => ProfileRefusal::Offset { chain: index, cause },
                 })?,

@@ -15,7 +15,7 @@ use qymcad_phrase::DisplayName;
 use qymcad_toolpath::{
     Coolant, CycleReturn, Direction, DrillCycle, DrillSpec, Dwell, Feed, FeedRef, FeedTable, FlatEndMill,
     FlatEndMillSize, Heights, HeightsSpec, Lead, LeadSize, Leads, Peck, ProfileJob, Program, ProgramWriter, Side,
-    Spindle, SpindleSpeed, SpindleTurn, StepDown, ToolChange, ToolNumber, Toolpath,
+    Spindle, SpindleSpeed, SpindleTurn, StepDown, ToolChange, ToolDiameter, ToolNumber, Toolpath,
 };
 
 /// The centre of the hole.
@@ -111,7 +111,11 @@ pub(crate) fn reference_program() -> Program {
     let mut program = ProgramWriter::new();
     program.note(given("Reference plate 40 x 30 R5, hole 10"));
 
-    program.tool_change(ToolChange { number: ToolNumber::new(2).expect("T2"), about: given("Drill 5 mm") });
+    program.tool_change(ToolChange {
+        number: ToolNumber::new(2).expect("T2"),
+        about: given("Drill 5 mm"),
+        diameter: ToolDiameter::new(Length::mm(5.0)).expect("5 mm"),
+    });
     program.spindle(Spindle::On { speed: speed(3000.0), turn: SpindleTurn::Clockwise }).expect("a tool is in");
     program.coolant(Coolant::Flood);
     program.dwell(Dwell::new(Duration::from_millis(1500)).expect("a dwell"));
@@ -119,7 +123,11 @@ pub(crate) fn reference_program() -> Program {
     program.drill(pilot(), drill_feeds).expect("the drill turns");
     program.coolant(Coolant::Off);
 
-    program.tool_change(ToolChange { number: ToolNumber::new(1).expect("T1"), about: given("Flat end mill 6 mm") });
+    program.tool_change(ToolChange {
+        number: ToolNumber::new(1).expect("T1"),
+        about: given("Flat end mill 6 mm"),
+        diameter: end_mill().diameter(),
+    });
     program.spindle(Spindle::On { speed: speed(12_000.0), turn: SpindleTurn::Clockwise }).expect("a tool is in");
     program.coolant(Coolant::Mist);
     program.note(given("Hole"));

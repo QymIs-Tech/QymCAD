@@ -804,7 +804,7 @@ Doors:
 - `ProgramWriter::new`, `ProgramWriter::note`, `ProgramWriter::tool_change`, `ProgramWriter::spindle`, `ProgramWriter::coolant`, `ProgramWriter::dwell`, `ProgramWriter::toolpath`, `ProgramWriter::drill`, `ProgramWriter::finish`, `Program`, `Program::steps`, `Step` - the steps of one file, written with the state of the machine held
 - `ToolChange`, `Spindle`, `SpindleTurn`, `Coolant`, `Dwell`, `Dwell::new`, `Dwell::time`, `DrillCycle::new`, `DrillCycle::spec`, `DrillSpec`, `Peck`, `CycleReturn` - the steps of a program besides the moves
 - `Feed::new`, `Feed::mm_per_min`, `SpindleSpeed::new`, `SpindleSpeed::rpm` - the rates a program names, above zero
-- `FlatEndMill::new`, `FlatEndMillSize`, `FlatEndMill::diameter`, `FlatEndMill::radius`, `FlatEndMill::flutes`, `FlatEndMill::flute_length`, `ToolNumber::new`, `ToolNumber::get` - the cutter of a 2D strategy and the number a controller knows a tool by
+- `FlatEndMill::new`, `FlatEndMillSize`, `FlatEndMill::diameter`, `FlatEndMill::radius`, `FlatEndMill::flutes`, `FlatEndMill::flute_length`, `ToolDiameter::new`, `ToolDiameter::length`, `ToolNumber::new`, `ToolNumber::get` - the cutter of a 2D strategy, the diameter a tool change carries and the number a controller knows a tool by
 - `Heights::new`, `HeightsSpec`, `Heights::clearance`, `Heights::retract`, `Heights::top`, `Heights::bottom`, `Heights::depth`, `Heights::levels` - the four heights of an operation and THE division of its depth into passes
 - `StepDown::new`, `StepDown::length`, `LeadSize::new`, `LeadSize::length`, `Lead`, `Leads` - the step down and the leads of a pass
 - `ProfileJob`, `ProfileJob::toolpath`, `Side`, `Direction` - THE 2D profile of chains of plane curves
@@ -829,7 +829,7 @@ Must not:
 | `qymcad_toolpath::program` | The program a post writes into one file: the toolpaths of the operations and the steps around them - notes, tool | `Coolant`, `CycleReturn`, `DrillCycle`, `DrillSpec`, `Dwell`, `Peck`, `Program`, `ProgramRefusal`, `ProgramWriter`, `Spindle`, `SpindleTurn`, `Step`, `ToolChange` | `coolant`, `drill`, `dwell`, `finish`, `new`, `note`, `spec`, `spindle`, `steps`, `time`, `tool_change`, `toolpath` |
 | `qymcad_toolpath::rate` | The rates a program names: how fast the cutter goes along its path and how fast the spindle turns. | `Feed`, `SpindleSpeed` | `mm_per_min`, `new`, `rpm` |
 | `qymcad_toolpath::said` | How the refusals of the toolpath are told to the person: a catalogue key per variant, its arguments and its tone, |  |  |
-| `qymcad_toolpath::tool` | The cutter a 2D strategy works with, and the number a controller knows a tool by. | `FlatEndMill`, `FlatEndMillSize`, `ToolNumber` | `diameter`, `flute_length`, `flutes`, `get`, `new`, `radius` |
+| `qymcad_toolpath::tool` | The cutter a 2D strategy works with, and the number a controller knows a tool by. | `FlatEndMill`, `FlatEndMillSize`, `ToolDiameter`, `ToolNumber` | `diameter`, `flute_length`, `flutes`, `get`, `length`, `new`, `radius` |
 
 ## qymcad-doc
 

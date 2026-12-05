@@ -12,7 +12,7 @@ use qymcad_math::{Length, Point2};
 use qymcad_phrase::DisplayName;
 
 use crate::input::{Cut, passes, positive};
-use crate::{FeedRef, FeedTable, InputRefusal, Move, SpindleSpeed, ToolNumber, Toolpath};
+use crate::{FeedRef, FeedTable, InputRefusal, Move, SpindleSpeed, ToolDiameter, ToolNumber, Toolpath};
 
 /// A tool put into the spindle.
 #[derive(Clone, Debug, PartialEq)]
@@ -21,6 +21,8 @@ pub struct ToolChange {
     pub number: ToolNumber,
     /// What the machinist reads about it: the person's name of the tool, or one the program made from its sizes.
     pub about: DisplayName,
+    /// Its cutting diameter.
+    pub diameter: ToolDiameter,
 }
 
 /// The way the spindle turns, seen from above the tool looking down its axis.

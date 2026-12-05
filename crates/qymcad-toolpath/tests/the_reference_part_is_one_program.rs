@@ -20,6 +20,20 @@ fn the_reference_program_holds_every_step_of_the_language() {
     let count = |wanted: fn(&Step) -> bool| steps.iter().filter(|step| wanted(step)).count();
     assert!(matches!(steps.first(), Some(Step::Note(_))), "the program opens with its note");
     assert_eq!(count(|step| matches!(step, Step::ToolChange(_))), 2, "the drill, then the end mill");
+    let diameters: Vec<f64> = steps
+        .iter()
+        .filter_map(|step| match step {
+            Step::ToolChange(change) => Some(change.diameter.length().mm),
+            Step::Note(_)
+            | Step::Spindle(_)
+            | Step::Coolant(_)
+            | Step::Feeds(_)
+            | Step::Dwell(_)
+            | Step::Move(_)
+            | Step::Drill(_) => None,
+        })
+        .collect();
+    assert_eq!(diameters, vec![5.0, 6.0], "each tool change carries the diameter of its tool");
     assert_eq!(count(|step| matches!(step, Step::Drill(_))), 1);
     assert_eq!(count(|step| matches!(step, Step::Dwell(_))), 1);
     assert_eq!(count(|step| matches!(step, Step::Feeds(_))), 3, "the drill's feeds and one table per profile");

@@ -37,4 +37,4 @@ pub use program::{
     SpindleTurn, Step, ToolChange,
 };
 pub use rate::{Feed, SpindleSpeed};
-pub use tool::{FlatEndMill, FlatEndMillSize, ToolNumber};
+pub use tool::{FlatEndMill, FlatEndMillSize, ToolDiameter, ToolNumber};

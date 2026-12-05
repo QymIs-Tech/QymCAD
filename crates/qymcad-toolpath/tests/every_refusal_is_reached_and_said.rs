@@ -11,8 +11,8 @@ use qymcad_phrase::{DisplayName, Said, Tone};
 use qymcad_toolpath::{
     ArcTo, CycleReturn, Direction, DrillCycle, DrillSpec, Dwell, Feed, FeedRef, FlatEndMill, FlatEndMillSize, Heights,
     HeightsSpec, InputRefusal, Lead, LeadSize, Leads, Motion, Move, MoveKind, MoveRefusal, Peck, ProfileRefusal,
-    ProgramRefusal, ProgramWriter, Side, Spindle, SpindleSpeed, SpindleTurn, StepDown, ToolChange, ToolNumber,
-    ToolpathWriter,
+    ProgramRefusal, ProgramWriter, Side, Spindle, SpindleSpeed, SpindleTurn, StepDown, ToolChange, ToolDiameter,
+    ToolNumber, ToolpathWriter,
 };
 
 #[expect(dead_code, reason = "each probe of the toolpath takes what it needs of the shared kit")]
@@ -176,6 +176,7 @@ fn program_cases() -> Vec<Reached> {
         writer.tool_change(ToolChange {
             number: ToolNumber::new(1).expect("a number"),
             about: DisplayName::Given("6 mm end mill".into()),
+            diameter: ToolDiameter::new(Length::mm(6.0)).expect("6 mm"),
         });
         writer.drill(DrillCycle::new(one_hole()).expect("a cycle"), feeds())
     };
@@ -279,4 +280,15 @@ fn a_profile_refusal_is_the_one_asked_not_merely_some_refusal() {
         ProgramWriter::new().drill(DrillCycle::new(one_hole()).expect("a cycle"), feeds()),
         Err(ProgramRefusal::NoTool)
     );
+}
+
+#[test]
+fn a_tool_diameter_is_taken_above_zero_and_refused_otherwise() {
+    for bad in [0.0, -1.0, -0.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let refused = ToolDiameter::new(Length::mm(bad));
+        assert!(matches!(refused, Err(InputRefusal::DiameterNotPositive { .. })), "{bad} is refused");
+    }
+    for good in [1e-6, 0.5, 6.0, 1000.0] {
+        assert_eq!(ToolDiameter::new(Length::mm(good)).map(|d| d.length().mm), Ok(good), "{good} is kept as given");
+    }
 }
