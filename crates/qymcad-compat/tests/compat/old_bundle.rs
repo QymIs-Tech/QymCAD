@@ -35,6 +35,20 @@ fn entry(zip: &mut ZipArchive<Cursor<Vec<u8>>>, name: &str) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
+/// The bundles of schema 2 among `paths`: a bundle the program writes now holds `bundle.ron`, one of schema 2 does
+/// not. The private samples hold both - a person's reported file of schema 3 among them is no file to bring up.
+pub(crate) fn of_schema_two(paths: Vec<PathBuf>) -> Vec<PathBuf> {
+    paths
+        .into_iter()
+        .filter(|path| {
+            fs::read(path)
+                .ok()
+                .and_then(|bytes| ZipArchive::new(Cursor::new(bytes)).ok())
+                .is_some_and(|zip| zip.file_names().all(|name| name != "bundle.ron"))
+        })
+        .collect()
+}
+
 /// The schema-2 bundle at `path`.
 pub(crate) fn open(path: &Path) -> OldBundle {
     let bytes = fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));

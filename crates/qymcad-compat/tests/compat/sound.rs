@@ -6,7 +6,7 @@ use qymcad_doc::from_file;
 use qymcad_ops::OpsSettle;
 use qymcad_threads::{ThreadCount, ThreadPool};
 
-use crate::old_bundle::{fixtures, library_parts, name, open};
+use crate::old_bundle::{fixtures, library_parts, name, of_schema_two, open};
 use crate::private_samples::every_sample;
 
 #[test]
@@ -14,7 +14,7 @@ fn every_file_of_schema_two_at_hand_is_brought_up_into_a_sound_document() {
     let pool = ThreadPool::start(ThreadCount::new(2)).expect("a pool");
     let settle = OpsSettle::new(pool.budget());
     let mut failures = Vec::new();
-    let private = every_sample().unwrap_or_default();
+    let private = of_schema_two(every_sample().unwrap_or_default());
     for path in fixtures().into_iter().chain(library_parts()).chain(private) {
         let began = std::time::Instant::now();
         let old = open(&path);

@@ -27,7 +27,7 @@ use qymcad_session::{FileOutcome, FileRequest, NoJournal, NoRunsSeen, Session, S
 use qymcad_settings::GeneralSettings;
 use qymcad_threads::{ThreadCount, ThreadPool};
 
-use crate::old_bundle::{OldBundle, fixtures, name, open};
+use crate::old_bundle::{OldBundle, fixtures, name, of_schema_two, open};
 use crate::private_samples::every_sample;
 
 /// The share of a body's diagonal its display mesh may stand off its exact surface at the normal quality: the sag of
@@ -375,7 +375,7 @@ fn every_shipped_example_of_schema_two_rebuilds_into_the_bodies_its_bundle_kept(
 #[test]
 fn every_private_sample_of_schema_two_rebuilds_into_the_bodies_its_bundle_kept() {
     let Some(files) = every_sample() else { return };
-    let found = check_all(&files);
+    let found = check_all(&of_schema_two(files));
     for line in &found.lines {
         println!("{line}");
     }
