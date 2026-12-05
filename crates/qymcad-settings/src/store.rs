@@ -157,6 +157,15 @@ impl SettingsStore {
             .collect()
     }
 
+    /// Take back the rows of the workbench `bench` (an add-on switched off) - its section and the ticks of its panels:
+    /// its page leaves the window, its records stay in the file, so switching it on again finds what the person set.
+    pub fn withdraw(&mut self, bench: &crate::WorkbenchCode) {
+        self.rows.retain(|row| {
+            row.section != crate::SectionId::Workbench(bench.clone())
+                && row.field != FieldId::AddOnPlaces(bench.clone())
+        });
+    }
+
     /// Add a workbench's rows (a row of a field already registered replaces it). A stored value out of a new row's
     /// range is dropped, so the workbench reads its factory value; the notes say which.
     pub fn register(&mut self, rows: Vec<SettingRow>) -> Vec<Phrase> {

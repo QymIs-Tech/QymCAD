@@ -189,6 +189,11 @@ pub fn settings_window(
     host: &mut dyn SettingsHost,
 ) -> Vec<SettingsAsk> {
     let mut changes = Vec::new();
+    let settled = settled_page(&state.page, view.rows);
+    if settled != state.page {
+        state.page = settled;
+        state.group = None;
+    }
     search_box(ui, view, state);
     ui.separator();
     if let Some(query) = Query::new(&state.search) {
@@ -377,6 +382,20 @@ fn strip(ui: &mut Ui, view: &SettingsView<'_>, state: &mut SettingsWindowState, 
     });
 }
 
+/// THE PAGE THE WINDOW SHOWS: `page` while the list holds it; a page whose rows left (an add-on switched off while its
+/// page was shown, a plugin taken away) gives way to the page it hung under - the add-ons' for an add-on's, the
+/// general page for any other.
+#[must_use]
+pub fn settled_page(page: &PageId, rows: &[SettingRow]) -> PageId {
+    if pages(rows).contains(page) {
+        return page.clone();
+    }
+    match page.shelf() {
+        Shelf::AddOns => PageId::AddOns,
+        Shelf::Top | Shelf::Plugins => PageId::General,
+    }
+}
+
 /// The mark of a page in the list and in the folded strip.
 fn page_mark(page: &PageId) -> &'static str {
     match page {
@@ -388,7 +407,7 @@ fn page_mark(page: &PageId) -> &'static str {
         PageId::Panels => ph::SIDEBAR,
         PageId::FilesAndWork => ph::FOLDER,
         PageId::System => ph::CPU,
-        PageId::AddOn(_) => ph::PUZZLE_PIECE,
+        PageId::AddOns | PageId::AddOn(_) => ph::PUZZLE_PIECE,
         PageId::Plugin(_) => ph::PLUG,
     }
 }

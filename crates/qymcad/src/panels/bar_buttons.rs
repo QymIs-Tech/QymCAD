@@ -19,7 +19,7 @@ use qymcad_ui::{ButtonIcon, CarryNews, Drops, LaidRow, RowCarry, ToolIcons, icon
 use crate::program::Program;
 
 /// The side of the icon of a row, points: the released list's.
-const ROW_ICON: f32 = 18.0;
+pub(super) const ROW_ICON: f32 = 18.0;
 
 /// What the person did to one workbench's list.
 enum ListChange {

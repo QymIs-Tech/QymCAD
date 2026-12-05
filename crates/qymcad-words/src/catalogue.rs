@@ -216,6 +216,12 @@ impl Catalogue {
         self.languages.get(code).map_or(&[][..], |language| language.entries.as_slice())
     }
 
+    /// Whether the English catalogue, the one every language falls back to, holds the words of `key`.
+    #[must_use]
+    pub fn holds_english(&self, key: &qymcad_phrase::Key) -> bool {
+        self.entries(&LanguageCode::english()).iter().any(|entry| entry.key == key.as_str())
+    }
+
     /// Every fault met while reading, the plugins' included.
     #[must_use]
     pub fn problems(&self) -> &[CatalogueProblem] {

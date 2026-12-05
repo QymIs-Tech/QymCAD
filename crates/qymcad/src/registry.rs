@@ -10,21 +10,24 @@ use std::sync::Arc;
 
 use qymcad_assembly::AssemblyBench;
 use qymcad_help::HelpIndex;
+use qymcad_machining::MachiningBench;
 use qymcad_notice::Notice;
 use qymcad_part::PartBench;
-use qymcad_phrase::{LanguageCode, MessageKey};
+use qymcad_phrase::{MessageKey, Tone};
 use qymcad_plugin_host::PluginHost;
-use qymcad_settings::SettingsStore;
+use qymcad_settings::{AddOnStates, SettingsStore};
 use qymcad_sketch::SketchBench;
 use qymcad_tool::{
-    AddOnSwitches, ArticleRef, ArticleShelf, Code, Registry, SettingRef, Shelves, ToolSettings, WordShelf, Workbench,
+    ArticleRef, ArticleShelf, BuiltinHelp, Code, Lit, Registry, SettingRef, Shelves, ToolSettings, WordsOf, Workbench,
+    WorkbenchId,
 };
 use qymcad_words::{Catalogue, FtlFile, LanguageSource, Words};
 
 use crate::start::StartFailure;
 
 /// THE BUILT-IN WORKBENCHES, in the order the registry asks them which is worked in: an open sketch is the Sketch's
-/// before the kind of the component decides between the Part and the Assembly.
+/// before the kind of the component decides between the Part and the Assembly; the Machining, an add-on, is worked in
+/// only when chosen.
 ///
 /// # Errors
 /// The first workbench that refused to be made; a sound build never meets one.
@@ -32,35 +35,38 @@ pub(crate) fn built_in() -> Result<Vec<Arc<dyn Workbench>>, StartFailure> {
     let sketch = SketchBench::new().map_err(|fault| StartFailure::Workbench(Notice::of(&fault)))?;
     let part = PartBench::new().map_err(|fault| StartFailure::Workbench(Notice::of(&fault)))?;
     let assembly = AssemblyBench::new().map_err(|fault| StartFailure::Workbench(Notice::of(&fault)))?;
-    Ok(vec![Arc::new(sketch), Arc::new(part), Arc::new(assembly)])
+    let machining = MachiningBench::new().map_err(|fault| StartFailure::Workbench(Notice::of(&fault)))?;
+    Ok(vec![Arc::new(sketch), Arc::new(part), Arc::new(assembly), Arc::new(machining)])
 }
 
-/// THE REGISTRY of the built-in workbenches and the plugins'. What could not be registered is added to `said`.
+/// THE REGISTRY of the built-in workbenches and the plugins', the add-ons as `switches` hold them. What could not be
+/// registered is added to `said`.
 ///
 /// # Errors
 /// What the built-in workbenches alone could not register: a fault of the build, said in words.
 pub(crate) fn build(
     plugins: Option<&PluginHost>,
+    switches: &AddOnStates,
     words: &Words,
     help: &HelpIndex,
     said: &mut Vec<Notice>,
 ) -> Result<Registry, StartFailure> {
     let own = built_in()?;
     let articles = Articles { help, plugins };
-    let shelf = WordsShelf { words };
+    let holds = |key: &qymcad_phrase::Key| words.catalogue().holds_english(key);
+    let shelf = WordsOf { holds: &holds };
     let shelves = Shelves { articles: &articles, words: &shelf };
-    let switches = AddOnSwitches::default();
     let mut all = own.clone();
     if let Some(host) = plugins {
         all.extend(host.benches());
     }
     if all.len() > own.len() {
-        match Registry::build(&all, &switches, &shelves) {
+        match Registry::build(&all, switches, &shelves) {
             Ok(registry) => return Ok(registry),
             Err(errors) => said.extend(errors.iter().map(|error| Notice::of(error))),
         }
     }
-    Registry::build(&own, &switches, &shelves).map_err(|errors| StartFailure::Registry { errors })
+    Registry::build(&own, switches, &shelves).map_err(|errors| StartFailure::Registry { errors })
 }
 
 /// The name a plugin's catalogue of one language is read under.
@@ -79,6 +85,38 @@ pub(crate) fn catalogue_with_plugins(registry: &Registry) -> Catalogue {
             .collect();
         catalogue.with_plugin(source.plugin.clone(), sources)
     })
+}
+
+/// THE ADD-ONS WHOSE PANELS STAND APART: built into the program, on, and declaring panels. Their panels are ticked and
+/// kept on their own page; a plugin's panels stay with the program's. One rule for the row of the panels, the keeping
+/// of the layout and the list of the menu of the panels.
+pub(crate) fn with_own_places(registry: &Registry) -> Vec<WorkbenchId> {
+    registry
+        .add_ons()
+        .iter()
+        .filter(|row| row.lit == Lit::On && matches!(row.head.name, MessageKey::Builtin(_)))
+        .filter(|row| registry.panels().iter().any(|panel| panel.bench == row.id))
+        .map(|row| row.id.clone())
+        .collect()
+}
+
+/// THE SETTINGS ROWS OF THE WORKBENCHES THAT ARE ON registered with the store - their sections, and the ticks of the
+/// panels of each add-on on its page - the rows of an add-on switched off taken back: one door for the start and for
+/// an add-on switched. A stored value a new row refuses is said.
+pub(crate) fn settings_rows(store: &mut SettingsStore, registry: &Registry) -> Vec<Notice> {
+    for row in registry.add_ons().iter().filter(|row| row.lit == Lit::Off) {
+        store.withdraw(row.id.settings_code());
+    }
+    let mut said = Vec::new();
+    for add_on in with_own_places(registry) {
+        let places = qymcad_settings::add_on_places_row(add_on.settings_code().clone());
+        said.extend(store.register(vec![places]).into_iter().map(|phrase| Notice { tone: Tone::Warning, phrase }));
+    }
+    for section in registry.settings() {
+        let notes = store.register(section.item.rows.clone());
+        said.extend(notes.into_iter().map(|phrase| Notice { tone: Tone::Warning, phrase }));
+    }
+    said
 }
 
 /// The values the workbenches' settings rows hold, as the tools and the workbenches read them.
@@ -106,28 +144,8 @@ struct Articles<'a> {
 impl ArticleShelf for Articles<'_> {
     fn has(&self, article: &ArticleRef) -> bool {
         match article {
-            ArticleRef::Builtin(id) => {
-                let english = self.help.language(&[LanguageCode::english()]);
-                self.help.every_article(&english).iter().any(|entry| entry.id == *id)
-            }
+            ArticleRef::Builtin(_) => BuiltinHelp { help: self.help }.has(article),
             ArticleRef::Plugin(_) => self.plugins.is_some_and(|host| host.has(article)),
-        }
-    }
-}
-
-/// The words the registry checks a key against: the English catalogue of the program. A plugin's words are its own
-/// catalogue, registered with it and merged after the registry is built; its keys are taken here as it gives them.
-struct WordsShelf<'a> {
-    words: &'a Words,
-}
-
-impl WordShelf for WordsShelf<'_> {
-    fn has(&self, key: &MessageKey) -> bool {
-        match key {
-            MessageKey::Builtin(key) => {
-                self.words.catalogue().entries(&LanguageCode::english()).iter().any(|entry| entry.key == key.as_str())
-            }
-            MessageKey::Plugin(_) => true,
         }
     }
 }

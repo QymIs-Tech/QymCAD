@@ -714,3 +714,56 @@ fn said_on_the_page_alone(driver: &Driver, words: &str) -> egui::Rect {
     );
     at
 }
+
+/// The entry of the page of the add-on named `name` in the list of pages on the left, if it is listed.
+fn add_on_page_entry(driver: &Driver, name: &str) -> Option<egui::Rect> {
+    let settings = settings_rect(driver);
+    let entry = qymcad_ui::glyph_words(egui_phosphor::regular::PUZZLE_PIECE, name);
+    settings_buttons(driver, &entry).into_iter().find(|rect| rect.center().x < settings.min.x + PAGES_LIST)
+}
+
+/// Whether the list of pages on the left holds the page of the add-on named `name`.
+fn add_on_page_listed(driver: &Driver, name: &str) -> bool {
+    add_on_page_entry(driver, name).is_some()
+}
+
+/// THE TICK OF AN ADD-ON BRINGS ITS PAGE AND TAKES IT AWAY AGAIN, in the running program: on the page of the add-ons
+/// the Machining stands unticked and has no page; ticked, the switch is kept and its page hangs under the add-ons with
+/// its row; unticked, the page leaves and the switch is kept off.
+#[test]
+fn the_tick_of_an_add_on_brings_its_page_and_takes_it_away_again_with_no_restart() {
+    let mut driver = crate::start("settings-add-on-switch");
+    driver.settings_page(key!("settings-sec-addons")).expect("the page of the add-ons");
+    let name = driver.say(key!("wb-machining"));
+    let code = qymcad_settings::WorkbenchCode::new("machining").expect("a code");
+    let switch = |driver: &Driver| driver.harness().settings().and_then(|settings| settings.add_ons.of(&code));
+    assert!(!add_on_page_listed(&driver, &name), "GUARD: off by default, the Machining has no page");
+    let tick = page_button(&mut driver, &name);
+    driver.click(tick.center()).expect("the Machining is ticked");
+    driver.settle().expect("the program comes to rest");
+    assert_eq!(switch(&driver), Some(Switched::On), "the switch is kept on");
+    assert!(add_on_page_listed(&driver, &name), "its page hangs under the add-ons");
+    // on its page the tick of its panel: unticked, the panel is hidden and its place kept as the add-on's alone
+    let entry = add_on_page_entry(&driver, &name).expect("its page is listed");
+    driver.click(entry.center()).expect("its page is opened");
+    driver.settle().expect("the program comes to rest");
+    let plan = driver.say(key!("cam-plan-title"));
+    let panel = page_button(&mut driver, &plan);
+    driver.click(panel.center()).expect("the panel of the plan is unticked");
+    driver.settle().expect("the program comes to rest");
+    let layout = driver.harness().settings().map(|settings| settings.layout.clone()).expect("the settings");
+    let key = qymcad_settings::PanelKey("machining.plan".to_owned());
+    assert!(
+        layout.add_on_places.get(&code).is_some_and(|places| places.contains_key(&key)),
+        "the place of its panel is kept as the add-on's: {:?}",
+        layout.add_on_places
+    );
+    assert!(!layout.places.contains_key(&key), "and not among the program's places");
+    driver.settings_page(key!("settings-sec-addons")).expect("the page of the add-ons again");
+    let tick = page_button(&mut driver, &name);
+    driver.click(tick.center()).expect("the Machining is unticked");
+    driver.settle().expect("the program comes to rest");
+    assert_eq!(switch(&driver), Some(Switched::Off), "the switch is kept off");
+    assert!(!add_on_page_listed(&driver, &name), "its page left with it");
+    driver.quit();
+}

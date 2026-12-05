@@ -258,3 +258,31 @@ fn the_antialiasing_offers_only_the_counts_the_card_planned_takes_and_says_when_
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }
+
+/// A page the window stood on and the page it settles on.
+struct Settles {
+    page: PageId,
+    want: PageId,
+}
+
+/// THE PAGE OF THE WINDOW SETTLES where its rows are: a page the list holds stays, an add-on's page whose rows left gives
+/// way to the page of the add-ons, any other page whose rows left to the general page.
+#[test]
+fn a_page_whose_rows_left_gives_way_to_the_page_it_hung_under() {
+    let on = WorkbenchCode::new("machining").expect("a code");
+    let gone = WorkbenchCode::new("nesting").expect("a code");
+    let mut rows = qymcad_settings::own_rows();
+    rows.push(qymcad_settings::add_on_places_row(on.clone()));
+    let cases = [
+        Settles { page: PageId::General, want: PageId::General },
+        Settles { page: PageId::Panels, want: PageId::Panels },
+        Settles { page: PageId::AddOns, want: PageId::AddOns },
+        Settles { page: PageId::AddOn(on.clone()), want: PageId::AddOn(on) },
+        Settles { page: PageId::AddOn(gone.clone()), want: PageId::AddOns },
+        Settles { page: PageId::Plugin(gone.clone()), want: PageId::General },
+        Settles { page: PageId::Workbench(gone), want: PageId::General },
+    ];
+    for case in cases {
+        assert_eq!(qymcad_ui::settled_page(&case.page, &rows), case.want, "{:?}", case.page);
+    }
+}

@@ -1,0 +1,22 @@
+[package]
+name = "qymcad-machining"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE MACHINING WORKBENCH: an add-on, off until the person ticks it on the page of the add-ons. It sees only the
+# crates a workbench may see: no other workbench, no session, no shell, no egui.
+[dependencies]
+qymcad-tool.workspace = true
+qymcad-phrase.workspace = true
+qymcad-help.workspace = true
+
+[dev-dependencies]
+# the real catalogue the registry checks words against (tests/registry)
+qymcad-words.workspace = true
+qymcad-settings.workspace = true
+qymcad-sketch.workspace = true
+
+[lints]
+workspace = true

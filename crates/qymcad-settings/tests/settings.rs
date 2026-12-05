@@ -84,60 +84,67 @@ fn own_fields() -> Vec<FieldId> {
         FieldId::BarCaptions,
         FieldId::BarSets,
         FieldId::Hotkeys,
+        FieldId::AddOns,
         FieldId::Profile,
     ];
     for field in &all {
-        match field {
-            FieldId::Language
-            | FieldId::HelpLanguage
-            | FieldId::HelpOpens
-            | FieldId::StartWith
-            | FieldId::StartScreen
-            | FieldId::ImportAsk
-            | FieldId::Autosave
-            | FieldId::KernelThreads
-            | FieldId::MeshDensity
-            | FieldId::UndoCap
-            | FieldId::RecentLimit
-            | FieldId::LengthDecimals
-            | FieldId::AngleDecimals
-            | FieldId::Scheme
-            | FieldId::UiScale
-            | FieldId::Icons
-            | FieldId::Projection
-            | FieldId::Shading
-            | FieldId::ModelEdges
-            | FieldId::Viewcube
-            | FieldId::GizmoSize
-            | FieldId::Mouse
-            | FieldId::ZoomAt
-            | FieldId::ZoomEditing
-            | FieldId::OrbitAbout
-            | FieldId::Pick
-            | FieldId::Ghost
-            | FieldId::FieldOfView
-            | FieldId::SnapInference
-            | FieldId::GridStep
-            | FieldId::TurnStep
-            | FieldId::Engine
-            | FieldId::Antialiasing
-            | FieldId::Adapter
-            | FieldId::UpdateEvery
-            | FieldId::Places
-            | FieldId::BarSize
-            | FieldId::BarLines
-            | FieldId::BarAlign
-            | FieldId::ToolBar
-            | FieldId::BarOpacity
-            | FieldId::PanelOpacity
-            | FieldId::BarCaptions
-            | FieldId::BarSets
-            | FieldId::Hotkeys
-            | FieldId::Profile => {}
-            FieldId::Workbench { .. } => panic!("not an own field"),
-        }
+        own(field);
     }
     all
+}
+
+/// The guard of the list of the own fields: a field added to the settings fails to compile here until it is listed.
+fn own(field: &FieldId) {
+    match field {
+        FieldId::Language
+        | FieldId::HelpLanguage
+        | FieldId::HelpOpens
+        | FieldId::StartWith
+        | FieldId::StartScreen
+        | FieldId::ImportAsk
+        | FieldId::Autosave
+        | FieldId::KernelThreads
+        | FieldId::MeshDensity
+        | FieldId::UndoCap
+        | FieldId::RecentLimit
+        | FieldId::LengthDecimals
+        | FieldId::AngleDecimals
+        | FieldId::Scheme
+        | FieldId::UiScale
+        | FieldId::Icons
+        | FieldId::Projection
+        | FieldId::Shading
+        | FieldId::ModelEdges
+        | FieldId::Viewcube
+        | FieldId::GizmoSize
+        | FieldId::Mouse
+        | FieldId::ZoomAt
+        | FieldId::ZoomEditing
+        | FieldId::OrbitAbout
+        | FieldId::Pick
+        | FieldId::Ghost
+        | FieldId::FieldOfView
+        | FieldId::SnapInference
+        | FieldId::GridStep
+        | FieldId::TurnStep
+        | FieldId::Engine
+        | FieldId::Antialiasing
+        | FieldId::Adapter
+        | FieldId::UpdateEvery
+        | FieldId::Places
+        | FieldId::BarSize
+        | FieldId::BarLines
+        | FieldId::BarAlign
+        | FieldId::ToolBar
+        | FieldId::BarOpacity
+        | FieldId::PanelOpacity
+        | FieldId::BarCaptions
+        | FieldId::BarSets
+        | FieldId::Hotkeys
+        | FieldId::AddOns
+        | FieldId::Profile => {}
+        FieldId::AddOnPlaces(_) | FieldId::Workbench { .. } => panic!("not an own field"),
+    }
 }
 
 #[test]
@@ -171,6 +178,13 @@ fn places() -> BTreeMap<PanelKey, ron::Value> {
     let mut places = BTreeMap::new();
     places.insert(PanelKey("tree".into()), ron::Value::Unit);
     places
+}
+
+/// One add-on switched on, another off.
+fn add_ons() -> qymcad_settings::AddOnStates {
+    qymcad_settings::AddOnStates::default()
+        .with(WorkbenchCode::new("machining").expect("a code"), Switched::On)
+        .with(WorkbenchCode::new("nesting").expect("a code"), Switched::Off)
 }
 
 /// The part bar reordered.
@@ -273,6 +287,7 @@ fn changes() -> Vec<Change> {
             effects: vec![Effect::Layout],
         },
         Change { field: FieldId::BarSets, value: SettingValue::BarSets(bar_sets()), effects: vec![Effect::Layout] },
+        Change { field: FieldId::AddOns, value: SettingValue::AddOns(add_ons()), effects: vec![Effect::AddOns] },
         Change { field: FieldId::Hotkeys, value: SettingValue::Hotkeys(keys), effects: vec![Effect::Hotkeys] },
     ]
 }

@@ -8,6 +8,7 @@
 //! the tool in hand and what the frame keeps between frames. A tool's host is handed a read view of the world while it
 //! is changed itself, and the two halves let that be one borrow of each.
 
+pub(crate) mod benches;
 pub(crate) mod expand;
 pub(crate) mod files;
 pub(crate) mod frame;
@@ -111,6 +112,8 @@ pub(crate) struct World {
 pub(crate) struct Hand {
     /// The one place a tool is held.
     pub(crate) tools: ToolHost,
+    /// Whether the workbenches were built again since the window last registered their panels.
+    pub(crate) benches: benches::BenchesNews,
     /// The previews the session answered "not yet": asked again every frame until answered.
     pub(crate) previews: Vec<PreviewJob>,
     /// The file chooser open now, and what its path is for.
@@ -273,6 +276,7 @@ impl Hand {
     pub(crate) fn new(tools: ToolHost) -> Hand {
         Hand {
             tools,
+            benches: benches::BenchesNews::Kept,
             previews: Vec::new(),
             choosing: None,
             shell_asks: Vec::new(),

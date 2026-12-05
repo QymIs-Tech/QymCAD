@@ -167,7 +167,7 @@ const COUNT: NumberDecl = NumberDecl {
 };
 
 /// The program's own rows, in the order of the window.
-const OWN_ROWS: [Decl; 46] = [
+const OWN_ROWS: [Decl; 47] = [
     Decl {
         field: FieldId::Language,
         section: SectionId::General,
@@ -388,6 +388,15 @@ const OWN_ROWS: [Decl; 46] = [
         hint: None,
         shape: Shape::Choice(items_of::<PickPrecision>),
         element: Element::Stacked,
+    },
+    Decl {
+        field: FieldId::AddOns,
+        section: SectionId::AddOns,
+        place: RowPlace::on(PageId::AddOns),
+        label: key!("settings-addons-switches"),
+        hint: Some(key!("settings-addons-switches-hint")),
+        shape: Shape::Panel,
+        element: Element::OfKind,
     },
     Decl {
         field: FieldId::Hotkeys,
@@ -741,6 +750,22 @@ pub fn workbench_row(row: WorkbenchRow) -> Result<SettingRow, ChangeRefused> {
     };
     workbench_stored(&made, row.factory.clone())?;
     Ok(SettingRow { factory: Some(row.factory), ..made })
+}
+
+/// THE ROW OF THE PANELS OF AN ADD-ON, on its page: a tick for each of its panels, shown or hidden in the window, and
+/// their places kept apart from the program's. Registered by the program while the add-on is on and has panels.
+#[must_use]
+pub fn add_on_places_row(add_on: WorkbenchCode) -> SettingRow {
+    SettingRow {
+        field: FieldId::AddOnPlaces(add_on.clone()),
+        section: SectionId::Layout,
+        place: RowPlace::on(PageId::AddOn(add_on)),
+        label: key!("settings-addon-panels"),
+        hint: Some(key!("settings-addon-panels-hint")),
+        kind: RowKind::Panel,
+        element: Element::OfKind,
+        factory: None,
+    }
 }
 
 /// A field of a workbench's record.

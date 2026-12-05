@@ -38,6 +38,7 @@ const SECTIONS: &[Registered] = &[
     Registered { folder: "sketch", title: key!("help-section-sketch") },
     Registered { folder: "part", title: key!("help-section-part") },
     Registered { folder: "assembly", title: key!("help-section-assembly") },
+    Registered { folder: "machining", title: key!("help-section-machining") },
 ];
 
 /// The shipped sections, registered.

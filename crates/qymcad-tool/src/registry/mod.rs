@@ -6,6 +6,7 @@
 
 mod build;
 mod check;
+mod shelves;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -17,6 +18,7 @@ use qymcad_phrase::{MessageKey, Notice, Phrase, Said, Tone};
 use qymcad_settings::hotkeys::ActionId;
 
 pub use check::{KeyKind, SpecFault};
+pub use shelves::{BuiltinHelp, WordsOf};
 
 use crate::said::{self, HostSaid};
 use crate::{
@@ -162,14 +164,6 @@ impl Registrar {
             BenchKind::Cad => self.found.errors.push(RegistryError::SectionOnCad { bench: self.bench.clone() }),
         }
     }
-}
-
-/// The switches of the add-ons, as the settings hold them. A CAD workbench has no switch: an id of one here switches
-/// nothing.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct AddOnSwitches {
-    /// The state of each add-on the person set.
-    pub set: BTreeMap<WorkbenchId, Lit>,
 }
 
 /// An add-on as its switch shows it in the settings: the one place an add-on switched off is seen.
@@ -401,7 +395,7 @@ impl Registry {
     /// Every [`RegistryError`] found, all at once.
     pub fn build(
         benches: &[Arc<dyn Workbench>],
-        switches: &AddOnSwitches,
+        switches: &qymcad_settings::AddOnStates,
         shelves: &Shelves<'_>,
     ) -> Result<Registry, Vec<RegistryError>> {
         build::build(benches, switches, shelves)

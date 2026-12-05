@@ -303,11 +303,17 @@ The binary: the program, run until its window closes. A release build on Windows
 
 - `fn main() -> std::process::ExitCode`
 
+## `qymcad::panels::add_ons`
+
+THE SWITCHES OF THE ADD-ONS on their page of the settings: every add-on the registry knows, on or off, with its
+
+- `pub(crate) fn switches(ui: &mut egui::Ui, program: &Program, states: &AddOnStates) -> Option<SettingValue>` - THE TICKS OF THE ADD-ONS: the record with one add-on switched when the person ticked or unticked it, `None` else.
+
 ## `qymcad::panels::bar_buttons`
 
 THE BUTTONS OF THE BAR OF EACH WORKBENCH on the page of the panels: under a fold of its own per workbench, every
 
-- `const ROW_ICON: f32` - The side of the icon of a row, points: the released list's.
+- `pub(super) const ROW_ICON: f32` - The side of the icon of a row, points: the released list's.
 - `enum ListChange` - What the person did to one workbench's list.
 - `struct Dropped` - A row dropped: from its place to the place before which it lands.
 - `pub(crate) fn bar_buttons(ui: &mut egui::Ui, program: &Program, sets: &BTreeMap<WorkbenchCode, BarSet>) -> Option<SettingValue>` - THE FOLDS OF EVERY WORKBENCH'S BAR: the changed record of the buttons of the bars when a row was moved, put into "More" or back on the bar, or a workbench's set was put back.
@@ -371,6 +377,8 @@ THE REGISTRY -> CONTRIBUTION ADAPTER: what the workbenches declared - panels in 
 - `pub(crate) struct BenchPanels` - WHAT THE WORKBENCHES DECLARED, as the shell registers it.
 - `impl BenchPanels`
   - `pub(crate) fn of(registry: &Registry) -> BenchPanels` - The declared panels and cards of every workbench of `registry`, the cards in their declared order.
+- `pub(crate) fn panel_key(bench: &WorkbenchId, code: &PanelCode) -> PanelKey` - THE KEY OF A DECLARED PANEL in the layout: its workbench and its code (`machining.plan`), the one spelling.
+- `pub(crate) fn declared_by(key: &PanelKey, bench: &WorkbenchId) -> bool` - Whether the panel `key` of the layout is one the workbench `bench` declared.
 - `impl Contribution<Ask> for BenchPanels`
   - `fn id(&self) -> ContributionId`
   - `fn panels(&self) -> Vec<PanelSpec<Ask>>`
@@ -542,7 +550,9 @@ THE MENUS OF FILES AND WINDOWS: the File menu (new, from a template, open, the r
 - `enum Whole` - What an export writes: the whole document, or one component.
 - `struct ExportHints` - The hints of a format exported: of the File menu, and of the menu of a component's row.
 - `const EXPORT_HINTS: [ExportHints; 8]` - The hints of every format written, as the released export menus said them.
-- `pub(crate) fn panels_menu(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>)` - THE PANELS THE PERSON MAY HIDE, each with its tick: every movable place of the layout whose hiding is allowed.
+- `pub(crate) fn panels_menu(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>)` - THE PANELS THE PERSON MAY HIDE in the menu: the program's, the CAD workbenches' and the plugins', each with its tick; the panels of an add-on of the program are ticked on its own page of the settings.
+- `pub(crate) enum Ticked` - Whose panels a list of ticks holds.
+- `pub(crate) fn panel_ticks(ui: &mut egui::Ui, program: &Program, whose: &Ticked, asks: &mut Vec<Ask>)` - THE TICKS OF THE PANELS of `whose`: every movable place of the layout whose hiding is allowed, shown or hidden in the window by its tick.
 - `pub(crate) fn layout_editing(ui: &mut egui::Ui, program: &Program) -> Vec<Ask>` - "EDIT THE LAYOUT" AND "RESTORE THE DEFAULT LAYOUT", in the menu of the panels and on the page of the panels alike: the tick opens the layout to be changed by hand in the window and fixes it again; the button puts back the places and the look of the bars, as the released button did.
 - `pub(crate) fn panel_name(program: &Program, key: &PanelKey) -> String` - The words of a panel: the program's own by its key, a workbench's by the title it declared.
 - `pub(crate) fn windows_menu(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>)` - THE WINDOWS OF THE PROGRAM.
@@ -1424,6 +1434,16 @@ THE SIGN OF WORK IN THE BACKGROUND, as the released program painted it. A file o
 - `pub(crate) fn window_held(ctx: &egui::Context, tick: &qymcad_session::Tick, session: &qymcad_session::Session) -> ModalChange` - WHETHER THE WHOLE WINDOW IS HELD UNDER THE CARD this frame: while the splash of the start stands, while a job of the barrier kind runs (a document read, a file brought in or written), and while the card of the save a leaving waits for stands ([`qymcad_ui::SAVE_WAIT`]).
 - `pub(crate) fn splash(ui: &mut egui::Ui, program: &Program) -> Vec<Ask>` - THE CARD OF WORK THE PERSON WAITS FOR, drawn on the shell's hold of the window (`ModalWait::Work`), as the released splash of a load or an import (`draw_import_card`): the cover of the window, then the card in its middle - the logo, the name, a spinner, the words of each job held, how long a file read has gone, and the way out of an import; with no job held, the words of the start or of the save a leaving waits for.
 
+## `qymcad::program::benches`
+
+THE WORKBENCHES BUILT AGAIN while the program runs, after an add-on was switched on the page of the add-ons: the
+
+- `pub(crate) fn saved_layout(settings: &Settings) -> SavedLayout` - THE LAYOUT THE PERSON KEPT: the places of the program's and the CAD's panels with those of every add-on, as one saved layout for the shell.
+- `pub(crate) enum BenchesNews` - Whether the workbenches were built again since the window last registered their panels.
+- `impl Program`
+  - `pub(crate) fn keep_layout(&mut self, saved: &SavedLayout)` - KEEP THE LAYOUT the person changed, in the settings: the places of each add-on whose panels stand apart under its own field ([`crate::registry::with_own_places`]), the rest under the places of the program's panels.
+  - `pub(crate) fn rebuild_benches(&mut self)` - THE WORKBENCHES BUILT AGAIN from the switches the settings hold: the tool in hand put down when the new registry has no such tool, the settings rows of the workbenches now on, the values the tools read, the words of the plugins when the plugins on changed.
+
 ## `qymcad::program::expand`
 
 THE EXPANSION OF A PICK, wired: an item of the menu of the view ([`qymcad_tool::expansions`]) built into its
@@ -1618,11 +1638,10 @@ THE ONE PLACE A REQUEST OF THE WINDOW IS ANSWERED: every [`Ask`] of a frame, in 
   - `fn open_chooser(&mut self, ask: qymcad_home::FileAsk, purpose: ChosenFor)`
   - `pub(crate) fn poll_chooser(&mut self)` - WHAT THE FILE CHOOSER ANSWERED, once it has: the path goes where it was asked for.
   - `fn set_switch(&mut self, asked: SwitchAsk)` - A SWITCH OF THE PATH BAR OR OF A PANEL SET: one a settings row holds through the settings, so the row shows what the chip set; one the bar holds kept for the while the program runs.
-  - `fn settings(&mut self, asked: SettingsAsk)` - A SETTING CHANGED through the store's one door, and the effects it names carried out.
+  - `pub(crate) fn settings(&mut self, asked: SettingsAsk)` - A SETTING CHANGED through the store's one door, and the effects it names carried out.
   - `fn settings_applied(&mut self, applied: qymcad_settings::Applied)` - What a changed record answered carried out: its notes said, its effects performed by their owners.
   - `fn scheme(&mut self, edit: qymcad_ui::SchemeEdit)` - AN EDIT OF THE COLOUR SCHEMES carried out by the look; a scheme it made or left is chosen through the setting, and what it says is said.
-  - `fn effect_of_setting(&mut self, effect: &Effect)` - One effect of a changed setting, carried out by its owner.
-  - `pub(crate) fn keep_layout(&mut self, saved: &qymcad_shell::SavedLayout)` - KEEP THE LAYOUT the person changed, in the settings.
+  - `pub(crate) fn effect_of_setting(&mut self, effect: &Effect)` - One effect of a changed setting, carried out by its owner.
   - `pub(crate) fn clip(&mut self, request: ClipRequest)` - A COPY OR A CUT through the session's clipboard door; a refusal is said.
   - `pub(crate) fn clip_ask(world: &World, how: ClipHow, origin: Origin) -> Option<Ask>` - WHAT A COPY OR A CUT ASKS of what is picked.
   - `pub(crate) fn paste(&mut self, origin: Origin)` - THE PASTE DOOR: what the clipboard holds, pasted through the session's clipboard into what is open - sketch geometry at the pointer into the open sketch, components into the assembly worked in - as one request of the edit door.
@@ -1702,17 +1721,16 @@ THE QUESTION BEFORE A TIED COMPONENT IS MOVED BY HAND: a part whose sketch stand
 
 THE WORKBENCHES OF THE PROGRAM: the list of the built-in ones - the only place the workbench crates are named -
 
-- `pub(crate) fn built_in() -> Result<Vec<Arc<dyn Workbench>>, StartFailure>` - THE BUILT-IN WORKBENCHES, in the order the registry asks them which is worked in: an open sketch is the Sketch's before the kind of the component decides between the Part and the Assembly.
-- `pub(crate) fn build(plugins: Option<&PluginHost>, words: &Words, help: &HelpIndex, said: &mut Vec<Notice>) -> Result<Registry, StartFailure>` - THE REGISTRY of the built-in workbenches and the plugins'. What could not be registered is added to `said`.
+- `pub(crate) fn built_in() -> Result<Vec<Arc<dyn Workbench>>, StartFailure>` - THE BUILT-IN WORKBENCHES, in the order the registry asks them which is worked in: an open sketch is the Sketch's before the kind of the component decides between the Part and the Assembly; the Machining, an add-on, is worked in only when chosen.
+- `pub(crate) fn build(plugins: Option<&PluginHost>, switches: &AddOnStates, words: &Words, help: &HelpIndex, said: &mut Vec<Notice>) -> Result<Registry, StartFailure>` - THE REGISTRY of the built-in workbenches and the plugins', the add-ons as `switches` hold them.
 - `const PLUGIN_WORDS_FILE: &str` - The name a plugin's catalogue of one language is read under.
 - `pub(crate) fn catalogue_with_plugins(registry: &Registry) -> Catalogue` - THE CATALOGUE of the program with the words every plugin registered, each under its plugin.
+- `pub(crate) fn with_own_places(registry: &Registry) -> Vec<WorkbenchId>` - THE ADD-ONS WHOSE PANELS STAND APART: built into the program, on, and declaring panels.
+- `pub(crate) fn settings_rows(store: &mut SettingsStore, registry: &Registry) -> Vec<Notice>` - THE SETTINGS ROWS OF THE WORKBENCHES THAT ARE ON registered with the store - their sections, and the ticks of the panels of each add-on on its page - the rows of an add-on switched off taken back: one door for the start and for an add-on switched.
 - `pub(crate) fn tool_defaults(store: &SettingsStore, registry: &Registry) -> ToolSettings` - The values the workbenches' settings rows hold, as the tools and the workbenches read them.
 - `struct Articles` - The articles the registry checks a command's help against: the program's own and the plugins'.
 - `impl ArticleShelf for Articles<'_>`
   - `fn has(&self, article: &ArticleRef) -> bool`
-- `struct WordsShelf` - The words the registry checks a key against: the English catalogue of the program.
-- `impl WordShelf for WordsShelf<'_>`
-  - `fn has(&self, key: &MessageKey) -> bool`
 
 ## `qymcad::said`
 
@@ -1803,6 +1821,7 @@ THE START OF THE PROGRAM: every owner made once, in the order their inputs need 
 
 THE WINDOW: the program and the shell it is drawn through, run as one frame of the toolkit at a time - by the
 
+- `fn register_benches(shell: &mut Shell<Ask>, registry: &qymcad_tool::Registry, settings: &Settings) -> Vec<Notice>` - THE DECLARED PANELS AND CARDS of the workbenches that are on, registered with the shell in place of the ones it held, the places the person kept restored over them: one door for the start and for an add-on switched.
 - `pub(crate) struct Frontend` - THE PROGRAM AND ITS SHELL: what one frame of the toolkit runs.
 - `impl Frontend`
   - `pub(crate) fn new(program: Program, canvas: Canvas, ctx: &egui::Context) -> Frontend` - The shell registered with the program's own places, cards and dialogs and with what the workbenches declared, the layout the person kept restored over it; the fonts and the look installed in `ctx`.

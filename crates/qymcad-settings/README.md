@@ -21,13 +21,14 @@ the combinations each system keeps for itself, rebinding with clashes, and follo
   setting: the request, its answer with the effects the program must perform, and its refusal
 - `SettingsStore::value`, `SettingValue`, `SettingsStore::settings`, `SettingsStore::rows` - a setting as the window
   shows it, the whole record, every row
-- `SettingsStore::register` - add a workbench's rows
+- `SettingsStore::register`, `SettingsStore::withdraw` - add a workbench's rows; take back the rows of an add-on switched off, its record kept
 - `SettingsStore::workbench_values`, `WorkbenchValue` - the values of the workbenches' settings rows, read by their tools and their drawing
 - `SettingsStore::reset_page` - put the rows of a page back to their factory values
 - `SettingsStore::export_profile`, `SettingsStore::import_profile` - the settings, without the machine state, to and
   from a profile file
 - `SettingsStore::remember`, `SettingsStore::remember_opened`, `SettingsStore::open_recent`, `RecentOpen` - change
   what the machine remembers; the recent files kept and asked for
+- `add_on_places_row` - the row of the panels of an add-on on its page: their ticks, their places kept apart (`FieldId::AddOnPlaces`, `LayoutSettings::add_on_places`)
 - `SettingRow`, `own_rows`, `own_row`, `FieldId`, `SectionId`, `RowKind`, `Element` - the rows of the settings window
   and how each is drawn
 - `workbench_row`, `WorkbenchRow`, `WorkbenchField` - a workbench declares a field of its own with its factory value, named by a code a tool refers to it by (`ChangeRefused::NotACode` otherwise)
@@ -42,6 +43,7 @@ the combinations each system keeps for itself, rebinding with clashes, and follo
   setting of the program and not of the document
 - `SnappingSettings`, `GridStep`, `TurnStep`, `SnapInference` - what the cursor and the handles snap to
 - `ViewportSettings`, `ViewcubeSize`, `GizmoSize`, `MouseNav`, `ZoomAt`, `OrbitAbout`, `PickPrecision`, `Projection` - the view and the mouse
+- `AddOnStates`, `AddOnStates::of`, `AddOnStates::with` - the switches of the add-ons as the person set them, read by the registry of the workbenches
 - `LayoutSettings`, `WorkbenchCode`, `PanelKey`, `BarSet`, `BarLook`, `ToolBarPlace`, `PanelOpacity` - the places of the panels, the bars of tools, where the options of the tool in hand stand (on the command bar, or in the tool's popup with the command bar hidden) and the opacity of the panels over the view
 - `carried_from_released`, `released_action` - the settings and the keys an earlier version's `app.ron` holds
 - `HotkeySettings::bind`, `HotkeySettings::settle`, `HotkeySettings::reset`, `HotkeySettings::reset_area` - rebind an

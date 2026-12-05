@@ -273,11 +273,16 @@ struct SectionNames<'a> {
 impl SettingsHost for SectionNames<'_> {
     fn section_name(&self, bench: &WorkbenchCode) -> Phrase {
         let registry = &self.program.world.registry;
+        let titled = registry.settings().iter().find(|owned| owned.bench.settings_code() == bench);
+        if let Some(owned) = titled {
+            return Phrase::of_key(owned.item.title.clone());
+        }
+        // a workbench that declares no section of its own (an add-on whose page holds only the ticks of its panels)
+        // is named by its head
         registry
-            .settings()
-            .iter()
-            .find(|owned| owned.bench.settings_code() == bench)
-            .map_or_else(|| Phrase::new(key!("menu-settings")), |owned| Phrase::of_key(owned.item.title.clone()))
+            .benches()
+            .find(|owned| owned.id().settings_code() == bench)
+            .map_or_else(|| Phrase::new(key!("menu-settings")), |owned| Phrase::of_key(owned.head().name))
     }
 
     fn fill(&mut self, ui: &mut egui::Ui, row: &SettingRow, value: &SettingValue) -> Option<SettingValue> {
@@ -332,6 +337,16 @@ impl SettingsHost for SectionNames<'_> {
                 None
             }
             (FieldId::BarSets, SettingValue::BarSets(sets)) => super::bar_buttons::bar_buttons(ui, self.program, sets),
+            (FieldId::AddOns, SettingValue::AddOns(states)) => super::add_ons::switches(ui, self.program, states),
+            (FieldId::AddOnPlaces(add_on), _) => {
+                let program = self.program;
+                if let Some(row) = program.world.registry.add_ons().iter().find(|row| row.id.settings_code() == add_on)
+                {
+                    let whose = super::file_menu::Ticked::AddOn(row.id.clone());
+                    super::file_menu::panel_ticks(ui, program, &whose, &mut self.asks);
+                }
+                None
+            }
             (FieldId::Adapter, SettingValue::Adapter(current)) => self.adapter(ui, current),
             (FieldId::Hotkeys, _) => {
                 let asks = self.keys.page(ui, &self.program.world);

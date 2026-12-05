@@ -214,7 +214,7 @@ fn assemble(lifecycle: Arc<Lifecycle>, rest: Rest) -> Result<Program, StartFailu
         PluginLoad::PersonsFolder => load_plugins(&rest.home, &mailbox, &plugin_words, &mut said),
         PluginLoad::Nothing => None,
     };
-    let registry = registry::build(plugins.as_ref(), &words, &help, &mut said)?;
+    let registry = registry::build(plugins.as_ref(), &store.settings().add_ons, &words, &help, &mut said)?;
     let plugins_speak = !registry.words().is_empty();
     let catalogue = if plugins_speak { Arc::new(registry::catalogue_with_plugins(&registry)) } else { catalogue };
     let words = if plugins_speak {
@@ -225,10 +225,7 @@ fn assemble(lifecycle: Arc<Lifecycle>, rest: Rest) -> Result<Program, StartFailu
     } else {
         words
     };
-    for section in registry.settings() {
-        let notes = store.register(section.item.rows.clone());
-        said.extend(notes.into_iter().map(|phrase| Notice { tone: Tone::Warning, phrase }));
-    }
+    said.extend(registry::settings_rows(&mut store, &registry));
     let tool_settings = registry::tool_defaults(&store, &registry);
     let tools = ToolHost::new(registry.tools());
     let looks = Looks::of(&rest.home, store.settings());

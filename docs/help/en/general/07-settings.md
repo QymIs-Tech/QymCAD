@@ -23,7 +23,9 @@ The settings window is split into sections; above them is a search that finds a 
   units and scale on every import.
 - **System** - the viewport engine, the graphics adapter, antialiasing, the body mesh density, how many processors to
   give to computing, update checks, the settings profile.
-- **Add-ons** and **Plugins**.
+- **Add-ons** - a tick for each add-on (the Machining): ticked, it is on at once, with no restart, and its own page
+  hangs under this one; unticked, its page leaves and what you set on it is kept for next time.
+- **Plugins**.
 
 **Body mesh density** (System) - Draft, Normal or Fine: how finely bodies are drawn. Press **Fine** if round faces and
 the edges of cylinders look angular; the bodies are drawn again at once, and a large project then takes longer to

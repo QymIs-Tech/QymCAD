@@ -61,7 +61,7 @@ const fn resource(name: &'static str, within: Within) -> CrateRow {
 }
 
 /// The layer table of the workspace.
-pub const LAYER_TABLE: [CrateRow; 49] = [
+pub const LAYER_TABLE: [CrateRow; 50] = [
     row("qymcad-math", 0, Kind::Module),
     row("qymcad-threads", 0, Kind::Module),
     row("qymcad-phrase", 0, Kind::Module),
@@ -104,6 +104,7 @@ pub const LAYER_TABLE: [CrateRow; 49] = [
     row("qymcad-sketch", 8, Kind::Workbench),
     row("qymcad-part", 8, Kind::Workbench),
     row("qymcad-assembly", 8, Kind::Workbench),
+    row("qymcad-machining", 8, Kind::Workbench),
     row("qymcad-gpu", 9, Kind::Interface),
     row("qymcad-shell", 9, Kind::Interface),
     row("qymcad-ui", 9, Kind::Interface),

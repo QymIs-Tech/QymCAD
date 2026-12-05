@@ -23,13 +23,15 @@ pub enum SectionId {
     Layout,
     /// The keys.
     Hotkeys,
+    /// The switches of the add-ons.
+    AddOns,
     /// A workbench's own section.
     Workbench(WorkbenchCode),
 }
 
 impl SectionId {
     /// Every section of the program's own, in order.
-    pub const OWN: [SectionId; 8] = [
+    pub const OWN: [SectionId; 9] = [
         SectionId::General,
         SectionId::Appearance,
         SectionId::Viewport,
@@ -38,6 +40,7 @@ impl SectionId {
         SectionId::Update,
         SectionId::Layout,
         SectionId::Hotkeys,
+        SectionId::AddOns,
     ];
 }
 
@@ -93,6 +96,11 @@ pub enum FieldId {
     BarCaptions,
     BarSets,
     Hotkeys,
+    /// The switches of every add-on: one panel row on the page of the add-ons.
+    AddOns,
+    /// The places of the panels of one add-on, kept apart from the places of the program's and the CAD's panels: a
+    /// panel row of ticks on the add-on's page.
+    AddOnPlaces(WorkbenchCode),
     /// The whole record as a file: exported, or imported all at once.
     Profile,
     /// A field of a workbench's own record, by the name the workbench gives it.

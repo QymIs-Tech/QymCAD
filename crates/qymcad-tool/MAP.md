@@ -1000,7 +1000,7 @@ What a tool reads besides the document that the program keeps outside it - the f
 The build of the registry: each workbench that is on registers, then every contribution is checked against the
 
 - `struct Gathered` - What every workbench that is on registered, gathered.
-- `pub(super) fn build(benches: &[Arc<dyn Workbench>], switches: &AddOnSwitches, shelves: &Shelves<'_>) -> Result<Registry, Vec<RegistryError>>`
+- `pub(super) fn build(benches: &[Arc<dyn Workbench>], switches: &qymcad_settings::AddOnStates, shelves: &Shelves<'_>) -> Result<Registry, Vec<RegistryError>>`
 - `fn gather(gathered: &mut Gathered, bench: &Arc<dyn Workbench>, kind: BenchKind, shelves: &Shelves<'_>)` - One workbench registers; what it registered is gathered under its id.
 - `fn owned<T>(bench: &crate::WorkbenchId, item: T) -> Owned<T>` - A contribution of `bench`.
 - `fn word(gathered: &mut Gathered, shelves: &Shelves<'_>, key: &MessageKey)` - A key shown that has no English words.
@@ -1064,7 +1064,6 @@ The registry: what every workbench that is on contributes, gathered once and che
   - `pub fn grab(&mut self, grab: BodyGrab)` - The tool a click or a drag on a thing of the view takes in this workbench with nothing in hand.
   - `pub fn contract(&mut self, contract: ToolContract)` - The contract of one of its tools.
   - `pub fn section_op(&mut self, op: Arc<dyn SectionOp>)` - An operation on the add-on's own section; refused for a CAD workbench, which keeps no section.
-- `pub struct AddOnSwitches` - The switches of the add-ons, as the settings hold them.
 - `pub struct AddOnRow` - An add-on as its switch shows it in the settings: the one place an add-on switched off is seen.
 - `pub trait ArticleShelf` - Whether the help holds an article.
 - `pub trait WordShelf` - Whether the catalogue holds the words of a key.
@@ -1077,7 +1076,7 @@ The registry: what every workbench that is on contributes, gathered once and che
 - `impl fmt::Debug for Registry`
   - `fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result`
 - `impl Registry`
-  - `pub fn build(benches: &[Arc<dyn Workbench>], switches: &AddOnSwitches, shelves: &Shelves<'_>) -> Result<Registry, Vec<RegistryError>>` - The registry of `benches`, in the order given (the order decides which workbench is active when several claim a context): every CAD workbench and every add-on whose switch is on registers; the contributions are checked against each other, against the help and against the catalogue.
+  - `pub fn build(benches: &[Arc<dyn Workbench>], switches: &qymcad_settings::AddOnStates, shelves: &Shelves<'_>) -> Result<Registry, Vec<RegistryError>>` - The registry of `benches`, in the order given (the order decides which workbench is active when several claim a context): every CAD workbench and every add-on whose switch is on registers; the contributions are checked against each other, against the help and against the catalogue.
   - `pub fn benches(&self) -> impl Iterator<Item = &Arc<dyn Workbench>>` - The workbenches that are on, in the program's order.
   - `pub fn add_ons(&self) -> &[AddOnRow]` - Every add-on, on or off, as its switch shows it.
   - `pub fn active(&self, view: &BenchView<'_>) -> Option<WorkbenchId>` - The workbench worked in: the first, in the program's order, that claims the context; `None` when none does.
@@ -1123,6 +1122,17 @@ The registry: what every workbench that is on contributes, gathered once and che
 - `fn off() -> ActOutcome` - What an ask of a workbench that is not on answers.
 - `impl ActDoor for Registry`
   - `fn act(&self, bench: &WorkbenchId, action: &ActionCode, view: &BenchView<'_>, origin: &Origin) -> ActOutcome`
+
+## `qymcad_tool::registry::shelves`
+
+The program's own shelves a registry checks names against: the articles of the help it ships and the words of its
+
+- `pub struct BuiltinHelp` - THE HELP THE PROGRAM SHIPS, in English, as a shelf of articles; a plugin's article is not on it.
+- `impl ArticleShelf for BuiltinHelp<'_>`
+  - `fn has(&self, article: &ArticleRef) -> bool`
+- `pub struct WordsOf` - THE WORDS OF THE PROGRAM as a shelf: a key of the program's own is asked of `holds` (the English catalogue, `qymcad_words::Catalogue::holds_english`); a plugin's words are its own catalogue, registered with it and merged after the registry is built, so its keys are taken as it gives them.
+- `impl WordShelf for WordsOf<'_>`
+  - `fn has(&self, key: &MessageKey) -> bool`
 
 ## `qymcad_tool::said`
 

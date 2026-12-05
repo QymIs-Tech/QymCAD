@@ -6,6 +6,7 @@
 //! Every panel reads the program through the shell's read view and answers requests of the program's type; none
 //! changes anything itself.
 
+mod add_ons;
 mod bar_buttons;
 pub(crate) mod bars;
 pub(crate) mod bench;

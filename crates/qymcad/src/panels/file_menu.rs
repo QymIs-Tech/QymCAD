@@ -240,27 +240,48 @@ const EXPORT_HINTS: [ExportHints; 8] = [
     },
 ];
 
-/// THE PANELS THE PERSON MAY HIDE, each with its tick: every movable place of the layout whose hiding is allowed.
+/// THE PANELS THE PERSON MAY HIDE in the menu: the program's, the CAD workbenches' and the plugins', each with its
+/// tick; the panels of an add-on of the program are ticked on its own page of the settings.
 pub(crate) fn panels_menu(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>) {
     let words = &program.world.words;
-    let layout = &program.hand.layout;
     let _panels = ui.menu_button(glyph_words(ph::SIDEBAR, &words.say_key(key!("menu-panels"))), |ui| {
-        for key in layout.movable() {
-            if layout.registered(key).is_none_or(|place| place.hiding() == Hiding::Refused) {
-                continue;
-            }
-            // a panel folded into its button is shown, folded
-            let shown = layout.place_of(key).is_some_and(|place| place.seen != Seen::Hidden);
-            let mut ticked = shown;
-            let name = panel_name(program, key);
-            if ui.checkbox(&mut ticked, name).changed() {
-                let seen = if ticked { Seen::Shown } else { Seen::Hidden };
-                asks.push(Ask::Shell(ShellRequest::Layout(ShellChange::Seen { key: key.clone(), seen })));
-            }
-        }
+        panel_ticks(ui, program, &Ticked::Program, asks);
         ui.separator();
         asks.extend(layout_editing(ui, program));
     });
+}
+
+/// Whose panels a list of ticks holds.
+pub(crate) enum Ticked {
+    /// The program's, the CAD workbenches' and the plugins'.
+    Program,
+    /// One add-on's.
+    AddOn(qymcad_tool::WorkbenchId),
+}
+
+/// THE TICKS OF THE PANELS of `whose`: every movable place of the layout whose hiding is allowed, shown or hidden in
+/// the window by its tick. The one list of the menu of the panels and of the page of an add-on.
+pub(crate) fn panel_ticks(ui: &mut egui::Ui, program: &Program, whose: &Ticked, asks: &mut Vec<Ask>) {
+    let layout = &program.hand.layout;
+    let add_ons = crate::registry::with_own_places(&program.world.registry);
+    for key in layout.movable() {
+        if layout.registered(key).is_none_or(|place| place.hiding() == Hiding::Refused) {
+            continue;
+        }
+        let listed = match whose {
+            Ticked::Program => !add_ons.iter().any(|add_on| super::bench::declared_by(key, add_on)),
+            Ticked::AddOn(add_on) => super::bench::declared_by(key, add_on),
+        };
+        if !listed {
+            continue;
+        }
+        // a panel folded into its button is shown, folded
+        let mut ticked = layout.place_of(key).is_some_and(|place| place.seen != Seen::Hidden);
+        if ui.checkbox(&mut ticked, panel_name(program, key)).changed() {
+            let seen = if ticked { Seen::Shown } else { Seen::Hidden };
+            asks.push(Ask::Shell(ShellRequest::Layout(ShellChange::Seen { key: key.clone(), seen })));
+        }
+    }
 }
 
 /// "EDIT THE LAYOUT" AND "RESTORE THE DEFAULT LAYOUT", in the menu of the panels and on the page of the panels alike:
@@ -306,7 +327,7 @@ pub(crate) fn panel_name(program: &Program, key: &PanelKey) -> String {
         .registry
         .panels()
         .iter()
-        .find(|owned| format!("{}.{}", owned.bench, owned.item.key.as_str()) == key.0)
+        .find(|owned| super::bench::panel_key(&owned.bench, &owned.item.key) == *key)
         .map_or_else(|| key.0.clone(), |owned| words.say(&Phrase::of_key(owned.item.title.clone())))
 }
 

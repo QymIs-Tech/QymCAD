@@ -30,6 +30,8 @@ pub enum PageId {
     FilesAndWork,
     /// What draws the view, the cores, the update check, the profile, the settings file.
     System,
+    /// The switches of every add-on: the node the pages of the add-ons hang under.
+    AddOns,
     /// An add-on's page: listed under "Add-ons", and only while the add-on is on.
     AddOn(WorkbenchCode),
     /// A plugin's page: listed under "Plugins".
@@ -48,12 +50,12 @@ pub enum Shelf {
 }
 
 impl Shelf {
-    /// The catalogue key of the node a shelf hangs its pages under; none at the top level.
+    /// The catalogue key of the node a shelf hangs its pages under; none at the top level, and none for the add-ons,
+    /// whose node is a page of its own ([`PageId::AddOns`]).
     #[must_use]
     pub fn label(self) -> Option<Key> {
         match self {
-            Shelf::Top => None,
-            Shelf::AddOns => Some(key!("settings-sec-addons")),
+            Shelf::Top | Shelf::AddOns => None,
             Shelf::Plugins => Some(key!("settings-sec-plugins")),
         }
     }
@@ -63,7 +65,7 @@ impl PageId {
     /// The program's own pages listed before the workbenches' pages.
     const BEFORE_BENCHES: [PageId; 4] = [PageId::General, PageId::Appearance, PageId::View, PageId::MouseAndPick];
     /// The program's own pages listed after the workbenches' pages.
-    const AFTER_BENCHES: [PageId; 3] = [PageId::Panels, PageId::FilesAndWork, PageId::System];
+    const AFTER_BENCHES: [PageId; 4] = [PageId::Panels, PageId::FilesAndWork, PageId::System, PageId::AddOns];
 
     /// The catalogue key of an own page's name; a workbench, an add-on and a plugin name their page themselves.
     #[must_use]
@@ -76,6 +78,7 @@ impl PageId {
             PageId::Panels => Some(key!("settings-sec-panels")),
             PageId::FilesAndWork => Some(key!("settings-sec-files")),
             PageId::System => Some(key!("settings-sec-system")),
+            PageId::AddOns => Some(key!("settings-sec-addons")),
             PageId::Workbench(_) | PageId::AddOn(_) | PageId::Plugin(_) => None,
         }
     }
@@ -91,7 +94,8 @@ impl PageId {
             | PageId::MouseAndPick
             | PageId::Panels
             | PageId::FilesAndWork
-            | PageId::System => None,
+            | PageId::System
+            | PageId::AddOns => None,
         }
     }
 
@@ -108,7 +112,8 @@ impl PageId {
             | PageId::Workbench(_)
             | PageId::Panels
             | PageId::FilesAndWork
-            | PageId::System => Shelf::Top,
+            | PageId::System
+            | PageId::AddOns => Shelf::Top,
         }
     }
 }
@@ -138,8 +143,9 @@ impl RowPlace {
 }
 
 /// The pages of the list, in order: the program's general, appearance, view and mouse pages, the workbenches' pages
-/// in the order their rows came, the panels, files and system pages, then the add-ons' and the plugins' pages. An own
-/// page is listed even with no row: its rows may be drawn by the window (the folder of the settings file).
+/// in the order their rows came, the panels, files and system pages, the page of the add-ons with their pages under it,
+/// and the plugins' pages. An own page is listed even with no row: its rows may be drawn by the window (the folder of
+/// the settings file).
 #[must_use]
 pub fn pages(rows: &[SettingRow]) -> Vec<PageId> {
     let mut listed: Vec<PageId> = PageId::BEFORE_BENCHES.to_vec();

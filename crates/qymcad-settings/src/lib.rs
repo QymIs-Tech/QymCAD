@@ -15,6 +15,7 @@
 //!   setting ([`SettingsStore::apply`]), answering with the [`Effect`]s the program must perform.
 //! - [`hotkeys`]: chords, key sequences, the general rows, the refusal table of each system, rebinding with clashes.
 
+mod add_ons;
 mod choice;
 mod field;
 mod general;
@@ -33,6 +34,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+pub use add_ons::AddOnStates;
 pub use choice::{Choice, ChoiceItem, Switched, Toggle, items_of};
 pub use field::{FieldId, SectionId};
 pub use general::{
@@ -56,8 +58,8 @@ pub use machine::{
 pub use page::{PageId, RowPlace, Shelf, groups, named_apart, pages};
 pub use released::{Carried, carried_from_released, released_action};
 pub use rows::{
-    Element, RowKind, RowRange, SettingRow, Special, StepWords, WorkbenchField, WorkbenchRow, own_row, own_rows,
-    workbench_row,
+    Element, RowKind, RowRange, SettingRow, Special, StepWords, WorkbenchField, WorkbenchRow, add_on_places_row,
+    own_row, own_rows, workbench_row,
 };
 pub use snap::{GridStep, SnapInference, SnappingSettings, TurnStep};
 pub use store::{Applied, Opened, Saved, SettingsChange, SettingsStore, WorkbenchValue};
@@ -84,6 +86,8 @@ pub struct Settings {
     pub layout: LayoutSettings,
     /// The keys the person changed.
     pub hotkeys: HotkeySettings,
+    /// The switches of the add-ons.
+    pub add_ons: AddOnStates,
     /// Each workbench's own record, by its code, as the workbench serialises it.
     pub workbenches: BTreeMap<WorkbenchCode, ron::Value>,
 }

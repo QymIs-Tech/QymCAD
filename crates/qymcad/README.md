@@ -9,7 +9,8 @@ the home, the look and the lifecycle. Written here is the wiring of the window: 
 settings, words, help, colour scheme and icon themes, fonts, kernel and its self-test, graphics chosen before the window
 opens, plugins, registry) and the end on every way out; the request type of the window (`Ask`) and the one place every
 request is answered; the frame run in the shell's fixed phases, with the keys the settings bind; the adapter that turns
-the registry into the shell's panels and cards; and the program's own places and windows - the menu bar, the path bar
+the registry into the shell's panels and cards, built again while the program runs when an add-on is switched on its
+page of the settings; and the program's own places and windows - the menu bar, the path bar
 with the search of the commands, the bar of tools, the tree (rename in place, drag, search, row menus), the cards of a
 body, of a component (its name, the way in or up, what it holds, its place typed and turned, fixed or free, the
 references it reads, its removal), of a datum plane, axis and point (how it is placed with its numbers, where it

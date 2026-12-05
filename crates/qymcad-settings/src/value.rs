@@ -9,6 +9,7 @@ use qymcad_home::ResourceId;
 use qymcad_phrase::{Arg, Key, LanguageChoice, Phrase, Said, Tone, key};
 use qymcad_value::{CountRange, LimitError, count_of};
 
+use crate::AddOnStates;
 use crate::choice::{Choice, Switched, Toggle};
 use crate::field::FieldId;
 use crate::general::{
@@ -51,6 +52,8 @@ pub enum SettingValue {
     BarSets(BTreeMap<WorkbenchCode, BarSet>),
     /// The keys.
     Hotkeys(HotkeySettings),
+    /// The switches of the add-ons.
+    AddOns(AddOnStates),
     /// The graphics adapter.
     Adapter(AdapterChoice),
     /// A whole settings record (a profile imported).
@@ -94,6 +97,9 @@ pub enum Effect {
     Restart,
     /// A workbench's record changed; the workbench reads it again.
     Workbench(WorkbenchCode),
+    /// An add-on switched on or off: the registry of the workbenches is built again, its tools, panels, cards,
+    /// settings pages and words with it, with no restart.
+    AddOns,
 }
 
 /// Why a value was not taken.
@@ -201,6 +207,9 @@ pub(crate) fn read(settings: &Settings, machine: &MachineState, field: &FieldId)
         FieldId::Adapter => SettingValue::Adapter(machine.adapter.clone()),
         FieldId::UpdateEvery => choice(settings.update.every),
         FieldId::Places => SettingValue::Places(settings.layout.places.clone()),
+        FieldId::AddOnPlaces(add_on) => {
+            SettingValue::Places(settings.layout.add_on_places.get(add_on).cloned().unwrap_or_default())
+        }
         FieldId::BarSize => SettingValue::Number(bar.size.0),
         FieldId::BarLines => choice(bar.lines),
         FieldId::BarAlign => choice(bar.align),
@@ -209,6 +218,7 @@ pub(crate) fn read(settings: &Settings, machine: &MachineState, field: &FieldId)
         FieldId::PanelOpacity => SettingValue::Number(f64::from(settings.layout.panel_opacity.0)),
         FieldId::BarCaptions => SettingValue::Switch(bar.captions.switched()),
         FieldId::BarSets => SettingValue::BarSets(settings.layout.bar_sets.clone()),
+        FieldId::AddOns => SettingValue::AddOns(settings.add_ons.clone()),
         FieldId::Hotkeys => SettingValue::Hotkeys(settings.hotkeys.clone()),
         FieldId::Profile => SettingValue::Profile(Box::new(settings.clone())),
         FieldId::Workbench { bench, name } => match workbench_field(settings, bench, name) {
@@ -238,6 +248,7 @@ fn chosen<T: Choice>(value: SettingValue) -> Result<T, ChangeRefused> {
         | SettingValue::Icons(_)
         | SettingValue::Places(_)
         | SettingValue::BarSets(_)
+        | SettingValue::AddOns(_)
         | SettingValue::Hotkeys(_)
         | SettingValue::Adapter(_)
         | SettingValue::Profile(_)
@@ -257,6 +268,7 @@ fn switched<T: Toggle>(value: &SettingValue) -> Result<T, ChangeRefused> {
         | SettingValue::Icons(_)
         | SettingValue::Places(_)
         | SettingValue::BarSets(_)
+        | SettingValue::AddOns(_)
         | SettingValue::Hotkeys(_)
         | SettingValue::Adapter(_)
         | SettingValue::Profile(_)
@@ -340,6 +352,14 @@ pub(crate) fn write(held: &mut Held<'_>, row: &SettingRow, value: SettingValue) 
             let SettingValue::Places(places) = value else { return Err(ChangeRefused::WrongKind) };
             settings.layout.places = places;
         }
+        FieldId::AddOnPlaces(add_on) => {
+            let SettingValue::Places(places) = value else { return Err(ChangeRefused::WrongKind) };
+            if places.is_empty() {
+                let _was = settings.layout.add_on_places.remove(add_on);
+            } else {
+                let _was = settings.layout.add_on_places.insert(add_on.clone(), places);
+            }
+        }
         FieldId::BarSize => settings.layout.bar.size = BarSize(judged(row, &value)?),
         FieldId::BarLines => settings.layout.bar.lines = chosen::<BarLines>(value)?,
         FieldId::BarAlign => settings.layout.bar.align = chosen::<BarAlign>(value)?,
@@ -350,6 +370,10 @@ pub(crate) fn write(held: &mut Held<'_>, row: &SettingRow, value: SettingValue) 
         FieldId::BarSets => {
             let SettingValue::BarSets(sets) = value else { return Err(ChangeRefused::WrongKind) };
             settings.layout.bar_sets = sets;
+        }
+        FieldId::AddOns => {
+            let SettingValue::AddOns(states) = value else { return Err(ChangeRefused::WrongKind) };
+            settings.add_ons = states;
         }
         FieldId::Hotkeys => {
             let SettingValue::Hotkeys(hotkeys) = value else { return Err(ChangeRefused::WrongKind) };
@@ -424,6 +448,7 @@ pub fn effects_of(field: &FieldId) -> Vec<Effect> {
         // the engine is chosen when the window starts, as the antialiasing and the adapter are
         FieldId::Antialiasing | FieldId::Adapter | FieldId::Engine => vec![Effect::Restart],
         FieldId::Places
+        | FieldId::AddOnPlaces(_)
         | FieldId::BarSize
         | FieldId::BarLines
         | FieldId::BarAlign
@@ -433,6 +458,7 @@ pub fn effects_of(field: &FieldId) -> Vec<Effect> {
         | FieldId::BarCaptions
         | FieldId::BarSets => vec![Effect::Layout],
         FieldId::Hotkeys => vec![Effect::Hotkeys],
+        FieldId::AddOns => vec![Effect::AddOns],
         FieldId::Workbench { bench, .. } => vec![Effect::Workbench(bench.clone())],
         FieldId::HelpOpens
         | FieldId::StartWith

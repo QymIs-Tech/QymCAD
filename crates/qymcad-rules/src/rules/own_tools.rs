@@ -22,11 +22,12 @@ struct Owned {
 /// What each workbench owns of the catalogue. Read from the tree: `sk-` 242 keys and `con-` 73 in the sketch and none
 /// in the part or the assembly; `j-` 177, `jp-` 30, `jt-` 20 in the assembly and none in the sketch or the part. The
 /// part owns its name only: its `part-` words are asked by the assembly too (`part-pick-body`, a body picked in an
-/// assembly), so that prefix is shared.
-const OWNED: [Owned; 3] = [
+/// assembly), so that prefix is shared. The machining owns `cam-` and its name.
+const OWNED: [Owned; 4] = [
     Owned { bench: "sketch", prefixes: &["sk-", "con-", "wb-sketch"] },
     Owned { bench: "part", prefixes: &["wb-part"] },
     Owned { bench: "assembly", prefixes: &["j-", "jp-", "jt-", "wb-assembly"] },
+    Owned { bench: "machining", prefixes: &["cam-", "wb-machining"] },
 ];
 
 /// The name of the const a workbench builds its ids from.

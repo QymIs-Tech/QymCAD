@@ -249,4 +249,7 @@ pub struct LayoutSettings {
     pub panel_opacity: PanelOpacity,
     /// The buttons of each workbench's bar the person changed.
     pub bar_sets: BTreeMap<WorkbenchCode, BarSet>,
+    /// Where each panel of an add-on stands, by the add-on: kept apart, so it is set and reset on the add-on's page
+    /// and kept while the add-on is off.
+    pub add_on_places: BTreeMap<WorkbenchCode, BTreeMap<PanelKey, ron::Value>>,
 }

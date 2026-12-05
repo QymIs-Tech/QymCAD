@@ -101,7 +101,8 @@ fn no_article_links_to_the_web_unencrypted() {
 fn the_contents_run_the_sections_in_their_registered_order() {
     let help = HelpIndex::embedded();
     let english = help.language(&[LanguageCode::english()]);
-    let wanted: Vec<String> = ["start", "general", "sketch", "part", "assembly"].map(str::to_owned).to_vec();
+    let wanted: Vec<String> =
+        ["start", "general", "sketch", "part", "assembly", "machining"].map(str::to_owned).to_vec();
     let forward = sections();
     let mut backward = sections();
     backward.reverse();

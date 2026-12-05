@@ -7,7 +7,7 @@ use std::sync::Arc;
 use qymcad_help::WorkbenchHelp;
 use qymcad_phrase::{Arg, MessageKey, Phrase, Said, Tone, key};
 
-use super::{AddOnRow, AddOnSwitches, ArticleUser, CodeKind, Owned, Registrar, Registry, RegistryError, Shelves};
+use super::{AddOnRow, ArticleUser, CodeKind, Owned, Registrar, Registry, RegistryError, Shelves};
 use crate::{
     BenchKind, BodyGrab, CommandRow, Commands, Flow, GrabBy, Lit, Reopens, Runs, SectionUse, SpecFault, ToolContract,
     ToolId, ToolTable, Workbench, contract_points,
@@ -36,7 +36,7 @@ struct Gathered {
 
 pub(super) fn build(
     benches: &[Arc<dyn Workbench>],
-    switches: &AddOnSwitches,
+    switches: &qymcad_settings::AddOnStates,
     shelves: &Shelves<'_>,
 ) -> Result<Registry, Vec<RegistryError>> {
     let mut gathered = Gathered::default();
@@ -50,7 +50,7 @@ pub(super) fn build(
         ids.push(id.clone());
         let kind = bench.kind();
         if let BenchKind::AddOn(switch) = kind {
-            let lit = switches.set.get(&id).copied().unwrap_or(switch.default);
+            let lit = switches.of(id.settings_code()).map_or(switch.default, Lit::from);
             gathered.add_ons.push(AddOnRow { id: id.clone(), head: bench.head(), lit });
             if lit == Lit::Off {
                 continue;

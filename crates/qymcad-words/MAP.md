@@ -27,6 +27,7 @@ The catalogue: every language of the repository's `i18n/` folder, parsed once in
   - `pub fn languages(&self) -> Vec<LanguageEntry>` - The languages of the program's catalogue, by code.
   - `pub fn has(&self, code: &LanguageCode) -> bool` - True when the program's catalogue holds the language.
   - `pub fn entries(&self, code: &LanguageCode) -> &[CatalogueEntry]` - Every message of a language of the program's catalogue, in file order; empty for a language it lacks.
+  - `pub fn holds_english(&self, key: &qymcad_phrase::Key) -> bool` - Whether the English catalogue, the one every language falls back to, holds the words of `key`.
   - `pub fn problems(&self) -> &[CatalogueProblem]` - Every fault met while reading, the plugins' included.
   - `pub fn resolve(&self, choice: &LanguageChoice, system: &SystemLocale) -> LanguageCode` - The language the words speak for a choice on a machine: the chosen language when the catalogue holds it; for "follow the system", the machine's exact tag, else its base language (`ru` for `ru-RU`); English otherwise.
   - `pub(crate) fn language(&self, key: &MessageKey, code: &LanguageCode) -> Option<&Language>` - The language that holds the words of `key` in `code`, the program's or a plugin's.

@@ -234,7 +234,6 @@ WHAT A CONTRACT LEAVES BEHIND: the state of the window a contract must leave as 
 - `impl Between<'_>`
   - `fn sections(&self) -> Vec<SectionId>` - The sections the settings left hold otherwise than the ones found, each workbench's by its code.
   - `fn same(&self, section: &SectionId) -> bool` - Whether the section `section` stands alike in both.
-- `const OWN_SECTIONS: [SectionId; 8]` - The program's own sections of the settings, a workbench's aside.
 
 ## `qymcad_harness::contract`
 

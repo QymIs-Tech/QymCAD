@@ -479,7 +479,7 @@ impl Program {
     }
 
     /// A SETTING CHANGED through the store's one door, and the effects it names carried out.
-    fn settings(&mut self, asked: SettingsAsk) {
+    pub(crate) fn settings(&mut self, asked: SettingsAsk) {
         let applied = match asked {
             SettingsAsk::Change(change) => match self.world.store.apply(change) {
                 Ok(applied) => applied,
@@ -533,7 +533,7 @@ impl Program {
     }
 
     /// One effect of a changed setting, carried out by its owner.
-    fn effect_of_setting(&mut self, effect: &Effect) {
+    pub(crate) fn effect_of_setting(&mut self, effect: &Effect) {
         let settings = self.world.store.settings().clone();
         match effect {
             Effect::Language | Effect::HelpLanguage => {
@@ -564,23 +564,15 @@ impl Program {
                 self.world.session.settings_changed(settings.general.clone());
             }
             Effect::Layout => {
-                let saved = qymcad_shell::SavedLayout::from_settings(&settings.layout.places);
+                let saved = super::benches::saved_layout(&settings);
                 self.hand.shell_asks.push(ShellRequest::Layout(qymcad_shell::ShellChange::Restore(saved)));
             }
             Effect::Workbench(_) => {
                 self.world.tool_settings.values =
                     crate::registry::tool_defaults(&self.world.store, &self.world.registry).values;
             }
+            Effect::AddOns => self.rebuild_benches(),
         }
-    }
-
-    /// KEEP THE LAYOUT the person changed, in the settings.
-    pub(crate) fn keep_layout(&mut self, saved: &qymcad_shell::SavedLayout) {
-        let change = SettingsChange {
-            field: qymcad_settings::FieldId::Places,
-            value: qymcad_settings::SettingValue::Places(saved.to_settings()),
-        };
-        self.settings(SettingsAsk::Change(change));
     }
 
     /// A COPY OR A CUT through the session's clipboard door; a refusal is said.

@@ -441,6 +441,7 @@ fn language_row(ui: &mut Ui, value: &SettingValue, view: &SettingsView<'_>) -> O
         | SettingValue::Icons(_)
         | SettingValue::Places(_)
         | SettingValue::BarSets(_)
+        | SettingValue::AddOns(_)
         | SettingValue::Hotkeys(_)
         | SettingValue::Adapter(_)
         | SettingValue::Profile(_)

@@ -1,46 +1,24 @@
-//! The Sketch registered alone, against the help on disk: every command takes a registered tool or runs an action of
-//! the workbench and opens an article that exists, every tool carries a contract without a gap against its spec, every
-//! tool is taken by a row or by a press of the view (the drags), and a tool taken by a row with no preset shows that row's name, icon and article.
-//! The words are not checked here: the catalogue stage adds the keys this crate introduces.
+//! The Sketch registered alone, against the help and the words the program ships: every command takes a registered
+//! tool or runs an action of the workbench and opens an article that exists, every tool carries a contract without a
+//! gap against its spec, every tool is taken by a row or by a press of the view (the drags), and a tool taken by a row
+//! with no preset shows that row's name, icon and article.
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
-use qymcad_phrase::MessageKey;
 use qymcad_pick::WantKind;
 use qymcad_sketch::{SketchBench, SketchTool};
-use qymcad_tool::{
-    AddOnSwitches, ArticleRef, ArticleShelf, Registry, Runs, Shelves, ToolId, ToolRun, WordShelf, Workbench,
-};
+use qymcad_tool::{BuiltinHelp, Registry, Runs, Shelves, ToolId, ToolRun, WordsOf, Workbench};
 
-/// The program's help in English, as the files of the tree hold it.
-struct HelpOnDisk {
-    root: PathBuf,
-}
-
-impl ArticleShelf for HelpOnDisk {
-    fn has(&self, article: &ArticleRef) -> bool {
-        match article {
-            ArticleRef::Builtin(id) => self.root.join(format!("{}.md", id.as_str())).is_file(),
-            ArticleRef::Plugin(_) => false,
-        }
-    }
-}
-
-/// A catalogue that holds every key.
-struct EveryWord;
-
-impl WordShelf for EveryWord {
-    fn has(&self, _key: &MessageKey) -> bool {
-        true
-    }
-}
-
+/// The Sketch, registered alone.
 fn registry() -> Registry {
     let bench: Arc<dyn Workbench> = Arc::new(SketchBench::new().expect("the Sketch's own data is sound"));
-    let help = HelpOnDisk { root: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/help/en") };
-    let shelves = Shelves { articles: &help, words: &EveryWord };
-    match Registry::build(&[bench], &AddOnSwitches::default(), &shelves) {
+    let help = qymcad_help::HelpIndex::embedded();
+    let catalogue = qymcad_words::Catalogue::embedded();
+    let articles = BuiltinHelp { help: &help };
+    let holds = |key: &qymcad_phrase::Key| catalogue.holds_english(key);
+    let words = WordsOf { holds: &holds };
+    let shelves = Shelves { articles: &articles, words: &words };
+    match Registry::build(&[bench], &qymcad_settings::AddOnStates::default(), &shelves) {
         Ok(registry) => registry,
         Err(errors) => panic!("the Sketch does not register: {errors:#?}"),
     }

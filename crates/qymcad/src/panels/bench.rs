@@ -47,6 +47,16 @@ impl BenchPanels {
     }
 }
 
+/// THE KEY OF A DECLARED PANEL in the layout: its workbench and its code (`machining.plan`), the one spelling.
+pub(crate) fn panel_key(bench: &WorkbenchId, code: &PanelCode) -> PanelKey {
+    PanelKey(format!("{bench}.{}", code.as_str()))
+}
+
+/// Whether the panel `key` of the layout is one the workbench `bench` declared.
+pub(crate) fn declared_by(key: &PanelKey, bench: &WorkbenchId) -> bool {
+    key.0.strip_prefix(bench.as_str()).is_some_and(|rest| rest.starts_with('.'))
+}
+
 impl Contribution<Ask> for BenchPanels {
     fn id(&self) -> ContributionId {
         ContributionId::new("workbenches")
@@ -56,7 +66,7 @@ impl Contribution<Ask> for BenchPanels {
         self.panels
             .iter()
             .filter_map(|owned| {
-                let key = format!("{}.{}", owned.bench, owned.item.key.as_str());
+                let key = panel_key(&owned.bench, &owned.item.key).0;
                 let slot = match owned.item.slot {
                     PanelSlot::Left => Slot::Left,
                     PanelSlot::Right => Slot::Right,
@@ -93,7 +103,7 @@ impl Contribution<Ask> for BenchPanels {
                 CardSpec { key: CardKey::new(&key), card }
             })
             .chain(self.panels.iter().filter(|owned| owned.item.slot == PanelSlot::Cards).map(|owned| {
-                let key = format!("{}.{}", owned.bench, owned.item.key.as_str());
+                let key = panel_key(&owned.bench, &owned.item.key).0;
                 let host = DeclaredPanelHost {
                     bench: owned.bench.clone(),
                     code: owned.item.key.clone(),

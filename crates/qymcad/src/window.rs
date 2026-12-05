@@ -13,7 +13,7 @@ use qymcad_home::{Home, Os};
 use qymcad_notice::Notice;
 use qymcad_phrase::{Said, Tone};
 use qymcad_settings::{Settings, SettingsStore};
-use qymcad_shell::{LayoutNews, SavedLayout, Shell, ShellChange, ShellRequest};
+use qymcad_shell::{LayoutNews, Shell, ShellChange, ShellRequest};
 use qymcad_words::{Catalogue, KeyStyle, SystemLocale, Words};
 
 use crate::ask::Ask;
@@ -21,8 +21,25 @@ use crate::doors::os::SystemOs;
 use crate::panels::ProgramPanels;
 use crate::panels::bench::BenchPanels;
 use crate::program::Program;
+use crate::program::benches::BenchesNews;
 use crate::start::graphics::Windowing;
 use crate::start::{Canvas, FailedStart, PluginLoad, START_WINDOW, StartAsk, StartFailure};
+
+/// THE DECLARED PANELS AND CARDS of the workbenches that are on, registered with the shell in place of the ones it
+/// held, the places the person kept restored over them: one door for the start and for an add-on switched.
+fn register_benches(shell: &mut Shell<Ask>, registry: &qymcad_tool::Registry, settings: &Settings) -> Vec<Notice> {
+    let benches = BenchPanels::of(registry);
+    shell.withdraw(&qymcad_shell::Contribution::id(&benches));
+    let mut refused = Vec::new();
+    if let Err(refusal) = shell.register(&benches) {
+        refused.push(Notice::of(&refusal));
+    }
+    let saved = crate::program::benches::saved_layout(settings);
+    if let Err(refusal) = shell.request(ShellRequest::Layout(ShellChange::Restore(saved))) {
+        refused.push(Notice::of(&refusal));
+    }
+    refused
+}
 
 /// THE PROGRAM AND ITS SHELL: what one frame of the toolkit runs.
 pub(crate) struct Frontend {
@@ -37,18 +54,11 @@ impl Frontend {
         let mut shell: Shell<Ask> = Shell::new();
         let settings: &Settings = program.world.store.settings();
         let own = ProgramPanels::new(canvas, program.world.pool.budget());
-        let benches = BenchPanels::of(&program.world.registry);
         let mut refused = Vec::new();
         if let Err(refusal) = shell.register(&own) {
             refused.push(Notice::of(&refusal));
         }
-        if let Err(refusal) = shell.register(&benches) {
-            refused.push(Notice::of(&refusal));
-        }
-        let saved = SavedLayout::from_settings(&settings.layout.places);
-        if let Err(refusal) = shell.request(ShellRequest::Layout(ShellChange::Restore(saved))) {
-            refused.push(Notice::of(&refusal));
-        }
+        refused.extend(register_benches(&mut shell, &program.world.registry, settings));
         crate::look::install_fonts(ctx);
         program.world.fonts.drawn_by(ctx);
         let mut program = program;
@@ -62,6 +72,12 @@ impl Frontend {
     /// program asked the shell, and the layout kept when the person changed it.
     pub(crate) fn frame(&mut self, ui: &mut egui::Ui) {
         let Some(program) = self.program.as_mut() else { return };
+        if program.hand.benches == BenchesNews::Changed {
+            program.hand.benches = BenchesNews::Kept;
+            for notice in register_benches(&mut self.shell, &program.world.registry, program.world.store.settings()) {
+                program.say(notice, qymcad_notice::Source::Window);
+            }
+        }
         let bar = crate::panels::panels_as_set(&program.world.store.settings().layout);
         for request in bar.into_iter().chain(std::mem::take(&mut program.hand.shell_asks)) {
             if let Err(refusal) = self.shell.request(request) {

@@ -100,11 +100,12 @@ impl Between<'_> {
             update: _,
             layout: _,
             hotkeys: _,
+            add_ons: _,
             workbenches,
         } = self.found;
         let codes: std::collections::BTreeSet<_> = workbenches.keys().chain(self.after.workbenches.keys()).collect();
         let benches = codes.into_iter().map(|code| SectionId::Workbench(code.clone()));
-        OWN_SECTIONS.iter().cloned().chain(benches).filter(|section| !self.same(section)).collect()
+        SectionId::OWN.iter().cloned().chain(benches).filter(|section| !self.same(section)).collect()
     }
 
     /// Whether the section `section` stands alike in both.
@@ -119,19 +120,8 @@ impl Between<'_> {
             SectionId::Update => found.update == after.update,
             SectionId::Layout => found.layout == after.layout,
             SectionId::Hotkeys => found.hotkeys == after.hotkeys,
+            SectionId::AddOns => found.add_ons == after.add_ons,
             SectionId::Workbench(code) => found.workbenches.get(code) == after.workbenches.get(code),
         }
     }
 }
-
-/// The program's own sections of the settings, a workbench's aside.
-const OWN_SECTIONS: [SectionId; 8] = [
-    SectionId::General,
-    SectionId::Appearance,
-    SectionId::Viewport,
-    SectionId::Snap,
-    SectionId::Graphics,
-    SectionId::Update,
-    SectionId::Layout,
-    SectionId::Hotkeys,
-];

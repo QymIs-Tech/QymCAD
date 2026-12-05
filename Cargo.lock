@@ -4073,6 +4073,7 @@ dependencies = [
  "qymcad-jobs",
  "qymcad-kernel-port",
  "qymcad-library",
+ "qymcad-machining",
  "qymcad-math",
  "qymcad-meshfit",
  "qymcad-notice",
@@ -4378,6 +4379,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "qymcad-machining"
+version = "0.2.0"
+dependencies = [
+ "qymcad-help",
+ "qymcad-phrase",
+ "qymcad-settings",
+ "qymcad-sketch",
+ "qymcad-tool",
+ "qymcad-words",
+]
+
+[[package]]
 name = "qymcad-math"
 version = "0.2.0"
 dependencies = [
@@ -4485,6 +4498,7 @@ dependencies = [
  "qymcad-tool",
  "qymcad-value",
  "qymcad-view",
+ "qymcad-words",
 ]
 
 [[package]]
@@ -4783,6 +4797,7 @@ dependencies = [
  "qymcad-tool",
  "qymcad-value",
  "qymcad-view",
+ "qymcad-words",
 ]
 
 [[package]]
