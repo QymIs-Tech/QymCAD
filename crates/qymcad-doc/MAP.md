@@ -1695,6 +1695,8 @@ The records of a sketch: the sketch itself, its points, curves, constraints and 
   - `pub fn of(at: Point2, turn: Angle) -> FrameShift` - THE SHIFT `at` AND THE TURN `turn` AS THE PLAINEST SHIFT THAT SAYS THEM: none at all at the plane's own origin unturned, a shift alone unturned.
   - `pub fn at(self) -> Point2` - Where the origin stands along the plane's axes.
   - `pub fn turn(self) -> Angle` - The turn of the axes about the normal.
+  - `pub fn laid_on(self, plane: Frame3) -> Frame3` - THE FRAME OF A SKETCH SHIFTED SO ON `plane`: the origin moved along the plane's axes by [`FrameShift::at`] and the axes turned about the normal there by [`FrameShift::turn`].
+  - `pub fn plane_of(self, frame: Frame3) -> Frame3` - The plane a frame laid by this shift stands on ([`FrameShift::laid_on`] undone): the axes turned back by the turn, the origin stepped back along them by the shift.
 - `pub struct SketchPointRec` - A point of a sketch.
 - `impl SketchPointRec`
   - `pub fn drawn(id: Id<SketchPointRec>, at: Point2) -> SketchPointRec` - A point the person drew, or one laid as drawn: `id` standing at `at`.

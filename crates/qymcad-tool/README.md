@@ -30,7 +30,7 @@ here for the harness to drive. No egui and no words: the frame is drawn by the i
 - `ToolView::lit`, `ToolView::chosen`, `ToolView::choice_word`, `ToolView::ends`, `ToolView::gate`, `ToolView::shown_fields`, `ToolView::readout`, `ToolView::ask`, `ToolView::refusal_at`, `ToolView::steps_back` (whether Esc steps the tool back), `ToolView::lets_go_at_esc` (whether the first Esc lets a record opened for editing go, a field holding the keyboard or not), `ToolView::ghost` (the ghost of a rounding the kernel refused, while the refusal stands), `DraggedHandle` (the handle dragged and the value it stands for, `ToolView::dragged`), `Gate`, `Stage` - what the bar, the box and the plate of the tool in hand show
 - `usual::Referable`, `usual::Referable::of`, `usual::lock_switched`, `usual::value_mode`, `usual::stored_key`, `usual::mode_of`, `usual::lit_of`, `usual::when_existing` - a number a record keeps and its "ref.": shown, read on reopen, locked at the number it stands at while on
 - `usual::fill_slot` - a pick put into the slot named, whatever the wishes of the other slots say
-- `Derived::carried` - the bodies the tool in hand draws carried past where they stand (a body dragged by its gizmo)
+- `Derived::carried` - the bodies or sketches the tool in hand draws carried past where they stand (a body or a sketch dragged by its gizmo)
 - `usual::value_words`, `usual::slot_said`, `usual::slot_asks`, `usual::slot_words`, `usual::slot_readout`, `usual::named_readout`, `usual::SlotNaming`, `OptionOf::Slot` - what a slot holds
   named on the bar (or at the foot of the box, `BoxOption::Readout`): a base plane, a datum, a record, a face of a part, in the words of the tool's readout, built by one door
   (`ToolView::readout` reads them first, else counts)

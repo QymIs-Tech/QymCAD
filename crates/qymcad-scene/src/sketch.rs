@@ -170,6 +170,10 @@ pub(crate) fn sketches_of(rules: &Rules<'_>) -> Vec<SceneSketch> {
         let item = ItemRef::Record(AnyId::Sketch(sketch.id));
         let Some(plane) = input.derived.sketch(sketch.id) else { continue };
         let Ok(world) = world_by(&view, item, input.derived.assembly()) else { continue };
+        // a sketch a gizmo drags stands carried on its plane before the move is applied, as a body does
+        // ([`crate::Carried`]); what is built on it stands where the document has it until then
+        let world =
+            input.carried.iter().find(|carried| carried.item == item).map_or(world, |carried| carried.by.then(world));
         let Some(owner) = rules.holder(AnyId::Sketch(sketch.id)).and_then(|n| view.node(n)).map(|n| n.part) else {
             continue;
         };

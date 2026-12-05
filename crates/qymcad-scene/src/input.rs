@@ -40,15 +40,17 @@ pub struct SceneInput<'a> {
     pub palette: &'a Palette,
     /// The door that reads the stored curves and contours of a sketch as exact curves.
     pub curves: &'a dyn SketchCurves,
-    /// The bodies drawn carried past where they stand: the body a gizmo drags, moved as the drag goes with no rebuild.
-    pub carried: &'a [CarriedBody],
+    /// The items drawn carried past where they stand: the body or the sketch a gizmo drags, moved as the drag goes with
+    /// no rebuild.
+    pub carried: &'a [Carried],
 }
 
-/// A BODY DRAWN CARRIED by a placement on top of where it stands, in the frame of its part: the body the gizmo of a part
-/// drags, moved rigidly as the hand moves, as a part dragged in an assembly is drawn by its placement - no rebuild runs
-/// until the move is applied.
+/// A BODY OR A SKETCH DRAWN CARRIED by a placement on top of where it stands, in the frame of its part: the body the
+/// gizmo of a part drags, the sketch moved on its plane, moved rigidly as the hand moves, as a part dragged in an
+/// assembly is drawn by its placement - no rebuild runs until the move is applied, and what is built on a sketch carried
+/// stands where it was.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct CarriedBody {
+pub struct Carried {
     /// The body.
     pub item: ItemRef,
     /// The placement it is carried by, in the frame of its part.

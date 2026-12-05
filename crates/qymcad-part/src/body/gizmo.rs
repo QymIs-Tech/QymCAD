@@ -20,7 +20,7 @@ use qymcad_tool::{
     PressAnswer, PressKey, PreviewKind, ProductKind, ReopenTarget, Reopens, Shown, SlotFill, SlotKey, Tool,
     ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, Upstream, UpstreamChange, Wanted, gizmo_typical, usual,
 };
-use qymcad_tool::{Condition, DraftRefusal, FactKey, FieldEntry, FieldOrigin, FieldSpec, InputRef};
+use qymcad_tool::{Condition, DraftRefusal, FactKey, FieldDefault, FieldEntry, FieldOrigin, FieldSpec, InputRef};
 
 use super::{BUDGET, Built, Fixture, GIZMO_STEP, block, body_of, body_slot, command_spec, id, start_with_body};
 use crate::common::{PartFault, WIDER, follows_unchanged, refused, sketch_on};
@@ -123,6 +123,7 @@ impl GizmoTool {
                 value: node_value,
                 naming: Naming::Nameable(NameReach::Number),
                 shown: Shown::Always,
+                default: FieldDefault::Number(0.0),
             })
             .into_iter()
             .map(|field| {
@@ -352,7 +353,7 @@ impl Tool for GizmoTool {
         };
         let source = moved.map_or(body, |moved| moved.source);
         let by = Placement::of_turns_and_shift(turns, shift);
-        let carried = vec![qymcad_scene::CarriedBody { item: qymcad_doc::ItemRef::Body(source), by }];
+        let carried = vec![qymcad_scene::Carried { item: qymcad_doc::ItemRef::Body(source), by }];
         Derived { handles: self.gizmo.placed(frame), carried, ..Derived::default() }
     }
 

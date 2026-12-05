@@ -28,8 +28,8 @@ pub struct GizmoNumber {
     pub handle: HandleKey,
 }
 
-/// What the numbers of a tool's gizmo move: the value each field gives the request, whether a field takes a name, and
-/// when the fields stand.
+/// What the numbers of a tool's gizmo move: the value each field gives the request, whether a field takes a name,
+/// when the fields stand and what a field holds before anything is typed.
 #[derive(Clone, Debug)]
 pub struct GizmoMoves {
     /// The value a number's field gives.
@@ -38,6 +38,9 @@ pub struct GizmoMoves {
     pub naming: Naming,
     /// When the fields stand.
     pub shown: Shown,
+    /// What a field holds before a number is given: zero for a move counted from where the thing stands, or
+    /// [`FieldDefault::Derived`] for the numbers read where it stands - what is typed is where it goes.
+    pub default: FieldDefault,
 }
 
 /// Where the gizmo stands: its origin and the axes its numbers go along and turn about.
@@ -107,7 +110,7 @@ impl MoveGizmo {
         self.numbers.iter().find(|one| one.number == number).map(|one| &one.field)
     }
 
-    /// The fields of the numbers, each typed at its handle and starting at zero.
+    /// The fields of the numbers, each typed at its handle and holding `moves.default` before anything is typed.
     #[must_use]
     pub fn fields(&self, moves: &GizmoMoves) -> Vec<FieldSpec> {
         self.numbers
@@ -116,7 +119,7 @@ impl MoveGizmo {
                 key: one.field.clone(),
                 caption: MessageKey::Builtin(caption(one.number)),
                 value: (moves.value)(one.number),
-                default: FieldDefault::Number(0.0),
+                default: moves.default.clone(),
                 // every number in the one box of the gizmo: a field at each arrow and ring stood as six windows over the
                 // view. Reported behaviour: moving a part in an assembly opened six boxes scattered over the view.
                 anchor: FieldAnchor::InBox,

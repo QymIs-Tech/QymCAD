@@ -1,18 +1,20 @@
-//! A sketch moved within its plane, never off it: the sketch (its row in the tree, or selected before), then its shift
-//! along its two axes and its turn about the normal at the geometry - the arrows and the ring of the gizmo of a move
-//! within a plane ([`MoveGizmo::in_plane`]) at the sketch's origin, or the three numbers typed. The sketch and what is
-//! built on it go with the gizmo before Enter; Enter keeps the move in one step and Esc takes it back. The one job
-//! owned here: the tool that moves a sketch on its plane, its spec and its contract.
+//! A sketch moved within its plane, never off it: the sketch (its row in the tree, or selected before), then where its
+//! origin stands along the plane's two axes and how its axes are turned about the normal - the arrows and the ring of
+//! the gizmo of a move within a plane ([`MoveGizmo::in_plane`]) at the sketch's origin, along the plane's own axes, or
+//! the three numbers typed. The numbers read where the sketch stands when it is taken, as the gizmo of a part reads
+//! where the part stands; what is typed or dragged is where it goes. Before Enter only the sketch goes with the gizmo,
+//! drawn carried on its plane, and nothing is rebuilt; Enter keeps the move in one step and rebuilds what is built on
+//! it, Esc lets it go. The one job owned here: the tool that moves a sketch on its plane, its spec and its contract.
 
-use qymcad_doc::{Axis3, Refusal, SketchRec};
-use qymcad_math::{Angle, Point2, Rotation3, Vec2};
-use qymcad_ops::{OpRequest, PlacementField, SketchOp, SketchOrigin};
+use qymcad_doc::{AnyId, Axis3, FrameShift, ItemRef, Refusal, SketchRec, ValueInput};
+use qymcad_math::{Angle, Point2};
+use qymcad_ops::{OpRequest, PlacementField, SketchOp, SketchOrigin, seen_world};
 use qymcad_phrase::key;
 use qymcad_tool::{
-    Aim, BoxPlace, Derived, Draft, FieldCase, FieldValue, GizmoFrame, GizmoMoves, HitAnswer, IconRef, Memo, MoveGizmo,
-    NameReach, Naming, OpField, OpKind, Outcome, Pick, PreviewKind, Product, ProductKind, RefusalKind, ReopenTarget,
-    RowKind, Shown, SlotFill, SlotKey, ToolContract, ToolHead, ToolRead, ToolSpec, ToolStart, ToolState, Wanted,
-    WrongAim, gizmo_typical, usual,
+    Aim, BoxPlace, Derived, Draft, FieldCase, FieldDefault, FieldSet, FieldValue, GizmoFrame, GizmoMoves, HitAnswer,
+    IconRef, MoveGizmo, NameReach, Naming, OpField, OpKind, Outcome, Pick, PreviewKind, Product, ProductKind,
+    RefusalKind, ReopenTarget, RowKind, Shown, SlotKey, ToolContract, ToolHead, ToolRead, ToolSpec, ToolStart,
+    ToolState, Wanted, WrongAim, gizmo_typical, usual,
 };
 
 use super::SKETCH_SHIFT;
@@ -28,8 +30,8 @@ pub(super) struct Keys {
     gizmo: MoveGizmo,
 }
 
-/// The spec: the sketch, then the shift along its X and Y and the turn about its normal, each a field with its handle;
-/// the sketch goes with them as they change.
+/// The spec: the sketch, then where its origin stands along its plane's X and Y and the turn of its axes, each a field
+/// with its handle, read where the sketch stands; only the sketch goes with them before Enter.
 fn spec(keys: &Keys) -> Result<ToolSpec, PartFault> {
     let head = ToolHead {
         name: builtin(key!("act-shift-sketch")),
@@ -42,10 +44,14 @@ fn spec(keys: &Keys) -> Result<ToolSpec, PartFault> {
         Vec::new(),
     );
     sketch.rows = vec![RowKind::Sketch];
+    // the numbers read where the sketch stands when it is taken ([`Keys::standing`]), as the gizmo of a part in an
+    // assembly reads where the part stands; what is typed or dragged is where it goes. Reported behaviour: the numbers
+    // of the move came back at zero at every take, and a number typed again moved the sketch past where it stood.
     let moves = GizmoMoves {
         value: |number| FieldValue::Op(OpField::Placement(number)),
         naming: Naming::Nameable(NameReach::Number),
         shown: Shown::Always,
+        default: FieldDefault::Derived,
     };
     let first = keys.gizmo.numbers().first().map(|one| one.handle.clone());
     let kinds = qymcad_tool::ProductSet::of(vec![ProductKind::Operation(OpKind::Sketch), ProductKind::Nothing])
@@ -58,32 +64,12 @@ fn spec(keys: &Keys) -> Result<ToolSpec, PartFault> {
         fields: keys.gizmo.fields(&moves),
         handles: keys.gizmo.handles(),
         box_place: first.map_or(BoxPlace::ViewCorner, BoxPlace::ByHandle),
-        preview: PreviewKind::Gesture,
+        // only the sketch goes with the gizmo before Enter, drawn carried on its plane ([`Derived::carried`]); the
+        // document and what is built on the sketch stay as they are until Enter, which rebuilds them once. Reported
+        // behaviour: while the sketch was dragged, the operations built on it rebuilt at every frame.
+        preview: PreviewKind::InputsOnly,
         ..command_spec(tool_id(&bench()?, SKETCH_SHIFT)?, head, ProductKind::Operation(OpKind::Sketch))
     })
-}
-
-/// Where a sketch stood in its plane when the tool took it: its shift and its turn, kept in the tool's own record so
-/// a move laid in the document as the person goes adds to where it started, not to where it stands meanwhile.
-#[derive(Clone, Copy)]
-struct Started {
-    at: Point2,
-    turn: Angle,
-}
-
-impl Started {
-    /// What the record keeps: three numbers.
-    fn memo(self) -> Memo {
-        Memo::of_numbers(&[self.at.x, self.at.y, self.turn.to_radians()])
-    }
-
-    /// What `memo` keeps; where the plane's own origin stands, unturned, when it keeps nothing.
-    fn of(memo: &Memo) -> Started {
-        match memo.numbers().as_slice() {
-            [x, y, turn] => Started { at: Point2 { x: *x, y: *y }, turn: Angle::radians(*turn) },
-            _ => Started { at: Point2::ORIGIN, turn: Angle::ZERO },
-        }
-    }
 }
 
 impl Keys {
@@ -92,59 +78,74 @@ impl Keys {
         state.values(&self.sketch).first().and_then(sketch_of)
     }
 
-    /// The state with where the sketch held stands now kept as its start.
-    fn started(&self, mut state: ToolState, read: &ToolRead<'_>) -> ToolState {
-        if let Some(shift) = self.held(&state).and_then(|sketch| read.doc.sketch(sketch)).map(|s| s.frame.shift) {
-            state.memo = Started { at: shift.at(), turn: shift.turn() }.memo();
+    /// The number `which` reads in `shift`: the origin along the plane's X or Y, mm, or the turn, deg.
+    fn number_of(shift: FrameShift, which: PlacementField) -> f64 {
+        match which {
+            PlacementField::Shift(Axis3::X) => shift.at().x,
+            PlacementField::Shift(Axis3::Y) => shift.at().y,
+            PlacementField::Shift(Axis3::Z) | PlacementField::Turn(Axis3::X | Axis3::Y) => 0.0,
+            PlacementField::Turn(Axis3::Z) => shift.turn().to_degrees(),
         }
-        state
     }
 
-    /// The number of `which` as the state holds it: what was typed or dragged, zero while nothing was.
-    fn number(&self, state: &ToolState, which: PlacementField, read: &ToolRead<'_>) -> f64 {
+    /// The three numbers of where the sketch stands on its plane, put into the fields nobody typed or dragged.
+    fn standing(&self, shift: FrameShift) -> Vec<FieldSet> {
         self.gizmo
-            .field(which)
-            .and_then(|key| state.input(key))
-            .and_then(|input| read.number(input).ok())
-            .unwrap_or(0.0)
+            .numbers()
+            .iter()
+            .map(|one| FieldSet {
+                field: one.field.clone(),
+                input: ValueInput::Literal(Keys::number_of(shift, one.number)),
+            })
+            .collect()
+    }
+
+    /// WHERE THE NUMBERS ASK THE SKETCH TO STAND on its plane: each number as typed or dragged, or where the sketch
+    /// stands for a number holding nothing or not read.
+    fn asked(&self, state: &ToolState, standing: FrameShift, read: &ToolRead<'_>) -> FrameShift {
+        let number = |which: PlacementField| {
+            self.gizmo
+                .field(which)
+                .and_then(|key| state.input(key))
+                .and_then(|input| read.number(input).ok())
+                .unwrap_or_else(|| Keys::number_of(standing, which))
+        };
+        FrameShift::of(
+            Point2 { x: number(PlacementField::Shift(Axis3::X)), y: number(PlacementField::Shift(Axis3::Y)) },
+            Angle::degrees(number(PlacementField::Turn(Axis3::Z))),
+        )
     }
 }
 
 impl Hooks for Keys {
-    fn start(&self, spec: &ToolSpec, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        Ok(self.started(usual::start_from_selection(spec, start), read))
+    fn start(&self, spec: &ToolSpec, start: &ToolStart, _read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
+        Ok(usual::start_from_selection(spec, start))
     }
 
-    /// A sketch's row given starts the move from where it stands.
-    fn hit(&self, spec: &ToolSpec, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer {
-        let answer = usual::fill_by_wants(spec, state, pick);
-        let HitAnswer::Fill(put) = &answer else { return answer };
-        if put.slot != self.sketch {
-            return answer;
-        }
-        let mut next = state.clone();
-        next.slots.insert(self.sketch.clone(), SlotFill::of(vec![put.value]));
-        HitAnswer::Replace(Box::new(self.started(next, read)))
+    /// A sketch's row given fills the slot; its numbers come from where it stands ([`Keys::standing`]).
+    fn hit(&self, spec: &ToolSpec, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer {
+        usual::fill_by_wants(spec, state, pick)
     }
 
-    /// The origin moved by the shift typed along the sketch's axes as they stood when it was taken - its plane's
-    /// turned by the turn it stood at - and the axes turned by the turn typed from where they stood.
+    /// The sketch where the numbers put it on its plane; numbers where it already stands move nothing and make no
+    /// step, as a move of a body of nothing.
     fn request(&self, spec: &ToolSpec, state: &ToolState, read: &ToolRead<'_>) -> Draft {
         if let Err(wanted) = usual::inputs(spec, state) {
             return Draft::Waiting(wanted);
         }
         let Some(sketch) = self.held(state) else { return Draft::Waiting(Wanted::Slot(self.sketch.clone())) };
-        let number = |which| self.number(state, which, read);
-        // a move of nothing changes nothing and makes no step, as a move of a body of nothing
-        let none_given = self.gizmo.numbers().iter().all(|one| number(one.number).abs() < qymcad_math::tol::VALUE);
-        if none_given {
+        let Some(standing) = read.doc.sketch(sketch).map(|record| record.frame.shift) else {
+            return Draft::Waiting(Wanted::Slot(self.sketch.clone()));
+        };
+        let asked = self.asked(state, standing, read);
+        let still = self.gizmo.numbers().iter().all(|one| {
+            (Keys::number_of(asked, one.number) - Keys::number_of(standing, one.number)).abs() < qymcad_math::tol::VALUE
+        });
+        if still {
             return usual::makes_nothing(spec, state);
         }
-        let started = Started::of(&state.memo);
-        let along = Vec2 { x: number(PlacementField::Shift(Axis3::X)), y: number(PlacementField::Shift(Axis3::Y)) };
-        let at = started.at + qymcad_curve2::Map2::turn(Point2::ORIGIN, started.turn).vector(along);
-        let turn = Angle::degrees(started.turn.to_degrees() + number(PlacementField::Turn(Axis3::Z)));
-        let request = OpRequest::Sketch(SketchOp::SetOrigin(SketchOrigin { sketch, at, turn }));
+        let request =
+            OpRequest::Sketch(SketchOp::SetOrigin(SketchOrigin { sketch, at: asked.at(), turn: asked.turn() }));
         Draft::Ready(Product::Operation(Box::new(request)))
     }
 
@@ -153,16 +154,28 @@ impl Hooks for Keys {
         usual::reopens_no_record(target)
     }
 
-    /// The gizmo at the sketch's origin as the view shows it, its arrows along the sketch's axes as they stood when it
-    /// was taken: the frame shown turned back by the turn typed, both of the one revision the view shows.
+    /// The numbers of where the sketch stands; the sketch drawn carried to where the numbers put it, alone, with no
+    /// rebuild ([`qymcad_scene::Carried`]); the gizmo there, its arrows along the plane's own axes the numbers are
+    /// counted along, so a drag of the arrow X changes X alone.
     fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
         let Some(sketch) = self.held(state) else { return Derived::default() };
-        let Some(frame) = read.facts.sketch_plane(sketch) else { return Derived::default() };
-        let typed = self.number(state, PlacementField::Turn(Axis3::Z), read);
-        let back = Rotation3::about(frame.normal(), Angle::degrees(-typed));
-        let axes = back.after(frame.placement().rotation);
+        let Some(standing) = read.doc.sketch(sketch).map(|record| record.frame.shift) else {
+            return Derived::default();
+        };
+        let Some(now) = read.facts.sketch_plane(sketch) else { return Derived::default() };
+        let plane = standing.plane_of(now);
+        let goes = self.asked(state, standing, read).laid_on(plane);
+        // the move of the frame in the world, carried into the frame of the part the scene draws the sketch in
+        let in_world = now.placement().inverse().then(goes.placement());
+        let item = ItemRef::Record(AnyId::Sketch(sketch));
+        let carried = seen_world(read.doc, read.facts, AnyId::Sketch(sketch))
+            .map(|world| qymcad_scene::Carried { item, by: world.then(in_world).then(world.inverse()) })
+            .into_iter()
+            .collect();
         Derived {
-            handles: self.gizmo.placed(GizmoFrame { at: frame.origin, axes }),
+            defaults: self.standing(standing),
+            handles: self.gizmo.placed(GizmoFrame { at: goes.origin, axes: plane.placement().rotation }),
+            carried,
             // a command of the Part: its Cancel puts it down, as any command of the Part, though it changes a sketch
             box_cancel: qymcad_tool::BoxCancel::Cancelled,
             ..Derived::default()

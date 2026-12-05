@@ -445,6 +445,31 @@ impl FrameShift {
             FrameShift::Turned { turn, .. } => turn,
         }
     }
+
+    /// THE FRAME OF A SKETCH SHIFTED SO ON `plane`: the origin moved along the plane's axes by [`FrameShift::at`] and
+    /// the axes turned about the normal there by [`FrameShift::turn`]. The one rule of where a sketch stands on its
+    /// plane, for the rebuild that seats it and the tool that shows where a move puts it alike.
+    #[must_use]
+    pub fn laid_on(self, plane: Frame3) -> Frame3 {
+        match self {
+            FrameShift::Projected => plane,
+            FrameShift::Shifted(by) => Frame3 { origin: plane.lift(by), ..plane },
+            FrameShift::Turned { at, turn } => {
+                let about = qymcad_math::Rotation3::about(plane.normal(), turn);
+                Frame3 { origin: plane.lift(at), x: about.apply_unit(plane.x), y: about.apply_unit(plane.y) }
+            }
+        }
+    }
+
+    /// The plane a frame laid by this shift stands on ([`FrameShift::laid_on`] undone): the axes turned back by the
+    /// turn, the origin stepped back along them by the shift.
+    #[must_use]
+    pub fn plane_of(self, frame: Frame3) -> Frame3 {
+        let back = qymcad_math::Rotation3::about(frame.normal(), Angle::radians(-self.turn().to_radians()));
+        let axes = Frame3 { origin: frame.origin, x: back.apply_unit(frame.x), y: back.apply_unit(frame.y) };
+        let at = self.at();
+        Frame3 { origin: axes.lift(Point2 { x: -at.x, y: -at.y }), ..axes }
+    }
 }
 
 /// A point of a sketch.

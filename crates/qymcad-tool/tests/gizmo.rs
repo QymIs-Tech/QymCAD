@@ -69,10 +69,19 @@ fn the_gizmo_has_an_arrow_for_each_shift_driving_its_field_and_a_ring_for_each_t
             faults.push(format!("within a plane, {:?}: drives {:?}", one.number, handle.drives));
         }
     }
-    let moves = GizmoMoves { value: |_| FieldValue::Words, naming: Naming::Plain, shown: Shown::Always };
-    for field in gizmo.fields(&moves) {
-        if field.anchor != FieldAnchor::InBox || field.default != FieldDefault::Number(0.0) {
-            faults.push(format!("{}: stands {:?} from {:?}", field.key.as_str(), field.anchor, field.default));
+    // every field in the box, holding what the gizmo is told it holds before a number is given: zero for a move
+    // counted from where the thing stands, the number read where it stands otherwise
+    for default in [FieldDefault::Number(0.0), FieldDefault::Derived] {
+        let moves = GizmoMoves {
+            value: |_| FieldValue::Words,
+            naming: Naming::Plain,
+            shown: Shown::Always,
+            default: default.clone(),
+        };
+        for field in gizmo.fields(&moves) {
+            if field.anchor != FieldAnchor::InBox || field.default != default {
+                faults.push(format!("{}: stands {:?} from {:?}", field.key.as_str(), field.anchor, field.default));
+            }
         }
     }
     let typical: Vec<f64> = order().into_iter().map(gizmo_typical).collect();

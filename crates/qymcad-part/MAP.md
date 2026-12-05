@@ -1824,24 +1824,21 @@ A sketch moved onto another plane: the sketch (its row in the tree, or selected 
 
 ## `qymcad_part::profile::shift`
 
-A sketch moved within its plane, never off it: the sketch (its row in the tree, or selected before), then its shift
+A sketch moved within its plane, never off it: the sketch (its row in the tree, or selected before), then where its
 
 - `pub(super) struct Keys` - The keys of the tool's spec.
-- `fn spec(keys: &Keys) -> Result<ToolSpec, PartFault>` - The spec: the sketch, then the shift along its X and Y and the turn about its normal, each a field with its handle; the sketch goes with them as they change.
-- `struct Started` - Where a sketch stood in its plane when the tool took it: its shift and its turn, kept in the tool's own record so a move laid in the document as the person goes adds to where it started, not to where it stands meanwhile.
-- `impl Started`
-  - `fn memo(self) -> Memo` - What the record keeps: three numbers.
-  - `fn of(memo: &Memo) -> Started` - What `memo` keeps; where the plane's own origin stands, unturned, when it keeps nothing.
+- `fn spec(keys: &Keys) -> Result<ToolSpec, PartFault>` - The spec: the sketch, then where its origin stands along its plane's X and Y and the turn of its axes, each a field with its handle, read where the sketch stands; only the sketch goes with them before Enter.
 - `impl Keys`
   - `fn held(&self, state: &ToolState) -> Option<qymcad_doc::Id<SketchRec>>` - The sketch held.
-  - `fn started(&self, mut state: ToolState, read: &ToolRead<'_>) -> ToolState` - The state with where the sketch held stands now kept as its start.
-  - `fn number(&self, state: &ToolState, which: PlacementField, read: &ToolRead<'_>) -> f64` - The number of `which` as the state holds it: what was typed or dragged, zero while nothing was.
+  - `fn number_of(shift: FrameShift, which: PlacementField) -> f64` - The number `which` reads in `shift`: the origin along the plane's X or Y, mm, or the turn, deg.
+  - `fn standing(&self, shift: FrameShift) -> Vec<FieldSet>` - The three numbers of where the sketch stands on its plane, put into the fields nobody typed or dragged.
+  - `fn asked(&self, state: &ToolState, standing: FrameShift, read: &ToolRead<'_>) -> FrameShift` - WHERE THE NUMBERS ASK THE SKETCH TO STAND on its plane: each number as typed or dragged, or where the sketch stands for a number holding nothing or not read.
 - `impl Hooks for Keys`
-  - `fn start(&self, spec: &ToolSpec, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal>`
-  - `fn hit(&self, spec: &ToolSpec, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer` - A sketch's row given starts the move from where it stands.
-  - `fn request(&self, spec: &ToolSpec, state: &ToolState, read: &ToolRead<'_>) -> Draft` - The origin moved by the shift typed along the sketch's axes as they stood when it was taken - its plane's turned by the turn it stood at - and the axes turned by the turn typed from where they stood.
+  - `fn start(&self, spec: &ToolSpec, start: &ToolStart, _read: &ToolRead<'_>) -> Result<ToolState, Refusal>`
+  - `fn hit(&self, spec: &ToolSpec, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer` - A sketch's row given fills the slot; its numbers come from where it stands ([`Keys::standing`]).
+  - `fn request(&self, spec: &ToolSpec, state: &ToolState, read: &ToolRead<'_>) -> Draft` - The sketch where the numbers put it on its plane; numbers where it already stands move nothing and make no step, as a move of a body of nothing.
   - `fn reopen(&self, _spec: &ToolSpec, target: &ReopenTarget, _read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - A sketch is entered, not reopened: the tool reopens nothing, and a target handed to it is refused.
-  - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The gizmo at the sketch's origin as the view shows it, its arrows along the sketch's axes as they stood when it was taken: the frame shown turned back by the turn typed, both of the one revision the view shows.
+  - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The numbers of where the sketch stands; the sketch drawn carried to where the numbers put it, alone, with no rebuild ([`qymcad_scene::Carried`]); the gizmo there, its arrows along the plane's own axes the numbers are counted along, so a drag of the arrow X changes X alone.
 - `fn block_at(corner: Point2, plan: Plan) -> Outcome` - The block 40 x 30 x 10 of the fixture with its least corner on the table at `corner`, moved with its sketch.
 - `fn moved(number: PlacementField) -> Outcome` - What a number of the gizmo at its typical step makes of the block: 10 along X or Y moves it so; a quarter turn about the sketch's origin, the block's corner, lays 40 x 30 as 30 x 40 on the other side of Y.
 - `fn contract(keys: &Keys) -> Result<ToolContract, PartFault>` - The contract: the sketch of the block (40 x 30 on XY, extruded 10) clicked in the tree - the block stands where it was until a number is given - and each number of the gizmo at its typical step moves the block with its sketch.

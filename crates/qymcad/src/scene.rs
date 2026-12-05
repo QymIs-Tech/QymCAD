@@ -126,7 +126,7 @@ pub(crate) struct HeldAsk {
     /// How a face is taken: through the near faces, the bodies are drawn see-through so the back wall is seen.
     pub(crate) faces: qymcad_pick::space::FacesSeen,
     /// The bodies the tool draws carried past where they stand: the body its gizmo drags.
-    pub(crate) carried: Vec<qymcad_scene::CarriedBody>,
+    pub(crate) carried: Vec<qymcad_scene::Carried>,
     /// The whole bodies and components selected and held by the tool, painted hot ([`qymcad_viewport::painted_whole`]);
     /// none for a picture of the model alone (a part saved into the library).
     pub(crate) whole: Vec<ItemLook>,

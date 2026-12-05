@@ -186,7 +186,7 @@ The blocks the graphics card takes, as plain data: indexed vertices per item, th
 What a scene is made from: the revision of the document and its derived data, and the state of the view that
 
 - `pub struct SceneInput` - Everything a scene is made from.
-- `pub struct CarriedBody` - A BODY DRAWN CARRIED by a placement on top of where it stands, in the frame of its part: the body the gizmo of a part drags, moved rigidly as the hand moves, as a part dragged in an assembly is drawn by its placement - no rebuild runs until the move is applied.
+- `pub struct Carried` - A BODY OR A SKETCH DRAWN CARRIED by a placement on top of where it stands, in the frame of its part: the body the gizmo of a part drags, the sketch moved on its plane, moved rigidly as the hand moves, as a part dragged in an assembly is drawn by its placement - no rebuild runs until the move is applied, and what is built on a sketch carried stands where it was.
 - `pub enum Editing` - What is being edited.
 - `pub struct SectionPlane` - The plane a section view cuts along.
 - `impl SectionPlane`

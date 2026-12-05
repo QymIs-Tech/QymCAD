@@ -682,7 +682,7 @@ THE SESSION: the one owner of the open document and the doors that change it.
   - `pub fn settings_changed(&mut self, general: GeneralSettings)` - Takes changed general settings: the undo cap and the autosave period follow at once; a new mesh density opens a kernel session of it and every body is built again into it.
   - `pub fn stop_rebuild(&mut self) -> StopOutcome` - ASKS THE RUNNING REBUILD TO STOP, once, and lets the window go on at once: the edit it was deriving is taken back now - when the revision under it was derived to its end; it goes to redo and the board says so - not when the run lands, as the run may be inside a step of the kernel heard only at its end.
   - `pub fn let_trials_go(&mut self)` - THE TRIALS OF A TOOL PUT DOWN LET GO: the asks waiting and current leave the desk and every trial running is asked to stop, so the kernel it holds is free for the next tool's preview.
-  - `pub(crate) fn stop_trials(&mut self, running: Vec<qymcad_jobs::JobId>)` - The trials `running` asked to stop: a trial that ended meanwhile has nothing to stop, and the desk keeps or drops its landing as it would.
+  - `pub(crate) fn stop_trials(&mut self, running: Vec<JobId>)` - The trials `running` asked to stop: a trial that ended meanwhile has nothing to stop, and the desk keeps or drops its landing as it would.
   - `pub fn rebuild_everything(&mut self)` - The next rebuild starts from nothing: every node is built again.
   - `pub fn new_event(&mut self)` - Starts a new action of the person on the board: what the previous one said leaves the status line.
   - `pub fn say(&mut self, notice: Notice, source: Source)` - Tells the person something on behalf of a part of the program outside the document (a window, the program).

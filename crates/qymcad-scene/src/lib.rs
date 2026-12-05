@@ -61,7 +61,7 @@ pub use gpu::{
     INDEX_BYTES, PieceMade, PieceOf, VERTEX_BYTES, gpu_blocks,
 };
 pub use input::{
-    BasePlaneRule, CarriedBody, DocCurves, Editing, HandShown, HelperOutlines, ItemLook, LookAsk, Neighbours, NoCurves,
+    BasePlaneRule, Carried, DocCurves, Editing, HandShown, HelperOutlines, ItemLook, LookAsk, Neighbours, NoCurves,
     Outlines, SceneInput, SectionPlane, ShowRules, SketchBodies, SketchCurves, UsedSketches, clash_looks,
 };
 pub use look::{FaceColours, Fill, Look, LookRow, Paint, Pass};

@@ -26,7 +26,7 @@ use crate::graph::Graph;
 use crate::imports::ImportFile;
 use crate::land::{Loss, Refused};
 use crate::project::{Laid, Onto, lay_projections};
-use crate::sketch::{ForeignSeat, shifted, sketch_frame};
+use crate::sketch::{ForeignSeat, sketch_frame};
 use crate::translate::translate;
 use crate::wave::run_wave;
 use crate::{
@@ -617,7 +617,7 @@ fn place_held(ctx: &Ctx<'_>, node: &Node, seat: &Seat<'_>) -> Option<Result<Plac
     match &node.kind {
         FeatureKind::Sketch(sketch) => Some(ctx.sketch(*sketch).and_then(|s| {
             let placed = match seat.kept {
-                Some(plane) => crate::sketch::Placed { frame: shifted(plane, s.frame.shift), found: Vec::new() },
+                Some(plane) => crate::sketch::Placed { frame: s.frame.shift.laid_on(plane), found: Vec::new() },
                 None => sketch_frame(ctx, s, seat.foreign)?,
             };
             let onto = Onto { frame: placed.frame, part: node.part, placements: seat.memo.assembly() };

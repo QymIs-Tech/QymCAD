@@ -13,8 +13,8 @@ use qymcad_curve2::wire::{EdgeRole, ProfileWire, encode, encode_curves};
 use qymcad_curve2::{Contour, Curve, Segment2, TaggedEdge};
 use qymcad_doc::{
     AnyId, ArrayAxis, AxisOnBody, BodyAxis, BodyRef, ComponentRec, ContourRec, DocView, EntityKind, EntityRec,
-    ExternalSource, FaceRef, FeatureKind, FrameShift, Id, LaidCurves, Node, Placements, Refusal, RefusalPlace,
-    RevolveAxis, SketchPlane, SketchRec, TopoRef,
+    ExternalSource, FaceRef, FeatureKind, Id, LaidCurves, Node, Placements, Refusal, RefusalPlace, RevolveAxis,
+    SketchPlane, SketchRec, TopoRef,
 };
 use qymcad_kernel_port::{NameId, ProfileFrom, SideSource};
 use qymcad_math::{Angle, Frame3, Placement, Plane, SeatRule, tol};
@@ -348,20 +348,7 @@ pub(crate) fn sketch_frame(ctx: &Ctx<'_>, sketch: &SketchRec, seat: Option<&Fore
             }
         }
     };
-    Ok(Placed { frame: shifted(plane, sketch.frame.shift), found })
-}
-
-/// The frame of a sketch on `plane` - its origin the foot of the part's origin - with its origin moved and its axes
-/// turned about the normal there as `shift` says.
-pub(crate) fn shifted(plane: Frame3, shift: FrameShift) -> Frame3 {
-    match shift {
-        FrameShift::Projected => plane,
-        FrameShift::Shifted(by) => Frame3 { origin: plane.lift(by), ..plane },
-        FrameShift::Turned { at, turn } => {
-            let about = qymcad_math::Rotation3::about(plane.normal(), turn);
-            Frame3 { origin: plane.lift(at), x: about.apply_unit(plane.x), y: about.apply_unit(plane.y) }
-        }
-    }
+    Ok(Placed { frame: sketch.frame.shift.laid_on(plane), found })
 }
 
 /// The curves of `sketch` this rebuild laid from a body ([`crate::SketchDerived::projected`]): read in place of the

@@ -79,15 +79,6 @@ fn number_of(placement: Placement, number: PlacementField) -> f64 {
     }
 }
 
-/// The six numbers of `gizmo` among `fields` read where the component stands in its parent when it is taken: what is
-/// typed is where it goes. Reported behaviour: the gizmo opened on zeros in every field, and no one could tell where a
-/// part stood.
-fn read_where_it_stands(fields: &mut [FieldSpec], gizmo: &MoveGizmo) {
-    for field in fields.iter_mut().filter(|field| gizmo.numbers().iter().any(|one| one.field == field.key)) {
-        field.default = FieldDefault::Derived;
-    }
-}
-
 /// The gizmo of a component.
 pub(crate) const TOOL: &str = "gizmo";
 
@@ -181,8 +172,14 @@ impl Gizmo {
             }
         }
         let free = Shown::When(Condition::Not(Box::new(Condition::Fact(unstepped.clone()))));
-        let mut fields = gizmo.fields(&GizmoMoves { value: placement_value, naming: Naming::Plain, shown: free });
-        read_where_it_stands(&mut fields, &gizmo);
+        // the six numbers read where the component stands in its parent when it is taken: what is typed is where it
+        // goes. Reported behaviour: the gizmo opened on zeros in every field, and no one could tell where a part stood.
+        let mut fields = gizmo.fields(&GizmoMoves {
+            value: placement_value,
+            naming: Naming::Plain,
+            shown: free,
+            default: FieldDefault::Derived,
+        });
         fields.extend(freedoms.iter().map(|one| FieldSpec {
             key: one.field.clone(),
             caption: builtin(slot_words(one.slot).drive),

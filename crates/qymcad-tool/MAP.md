@@ -390,7 +390,7 @@ The hooks of a tool the frame asks with an answer by default: a choice that writ
 THE MOVE GIZMO: three arrows and three rings at a frame, one per number of a move - a shift along an axis of the
 
 - `pub struct GizmoNumber` - A number of the gizmo with its field and its handle.
-- `pub struct GizmoMoves` - What the numbers of a tool's gizmo move: the value each field gives the request, whether a field takes a name, and when the fields stand.
+- `pub struct GizmoMoves` - What the numbers of a tool's gizmo move: the value each field gives the request, whether a field takes a name, when the fields stand and what a field holds before anything is typed.
 - `pub struct GizmoFrame` - Where the gizmo stands: its origin and the axes its numbers go along and turn about.
 - `pub struct MoveGizmo` - The six numbers of a move, with their fields and handles, in the order of the box: the shifts, then the turns.
 - `impl MoveGizmo`
@@ -399,7 +399,7 @@ THE MOVE GIZMO: three arrows and three rings at a frame, one per number of a mov
   - `fn of(chosen: impl IntoIterator<Item = PlacementField>) -> Result<MoveGizmo, CodeError>` - The gizmo of `numbers`, each with the keys of its code.
   - `pub fn numbers(&self) -> &[GizmoNumber]` - Every number, in the order of the box.
   - `pub fn field(&self, number: PlacementField) -> Option<&FieldKey>` - The field of one number.
-  - `pub fn fields(&self, moves: &GizmoMoves) -> Vec<FieldSpec>` - The fields of the numbers, each typed at its handle and starting at zero.
+  - `pub fn fields(&self, moves: &GizmoMoves) -> Vec<FieldSpec>` - The fields of the numbers, each typed at its handle and holding `moves.default` before anything is typed.
   - `pub fn handles(&self) -> Vec<HandleSpec>` - The handles of the numbers, each driving its field, snapped to the steps of the workbench and drawn in the colour of its axis; they follow what they move as it is dragged.
   - `fn drives(&self, one: &GizmoNumber) -> Drives` - What the handle of `one` drives: a ring of a gizmo of all three turns turns the whole rotation about its axis ([`Drives::Turn`]); an arrow, or the ring of a gizmo of one turn, its own field.
   - `pub fn placed(&self, frame: GizmoFrame) -> Vec<HandlePlace>` - The handles where they stand: at the frame's origin, along and about its axes.

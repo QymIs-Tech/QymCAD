@@ -134,7 +134,6 @@ The gizmo of a component: the handles of the component a body of which was click
 - `impl Asked`
   - `fn still(self, read: &ToolRead<'_>) -> bool` - Whether the component already stands where it is asked to.
 - `fn number_of(placement: Placement, number: PlacementField) -> f64` - The number of a placement a field of the gizmo reads: a coordinate of its origin, mm, or a turn, deg.
-- `fn read_where_it_stands(fields: &mut [FieldSpec], gizmo: &MoveGizmo)` - The six numbers of `gizmo` among `fields` read where the component stands in its parent when it is taken: what is typed is where it goes.
 - `pub(crate) const TOOL: &str` - The gizmo of a component.
 - `const MOTIONS: [RelationMotion; 2]` - The two motions a freedom of a joint moves by, in the order of the box: a turn, then a travel.
 - `struct Freedom` - A freedom of the joint that places the component, by its slot and its motion: its field (the drive of the slot), its handle and the fact that shows them.

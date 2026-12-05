@@ -230,18 +230,34 @@ fn a_body_goes_with_its_gizmo_before_enter_as_a_part_in_an_assembly_does() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
-/// A SKETCH MOVES ON ITS PLANE FROM THE MENU OF ITS ROW, AND THE BLOCK ON IT FOLLOWS: on the block, "Move (on its
-/// plane)" chosen from the menu of the row of its sketch, 10 typed along X - the block stands 10 along X before Enter,
-/// and stays there in one step after it; taken again, 90 typed as the turn, the block turns about the sketch's origin in
-/// its plane: 40 x 30 becomes 30 x 40, still on the table. Reported behaviour: a sketch could only be moved onto another
-/// plane, never along its own.
+/// A SKETCH MOVES ON ITS PLANE FROM THE MENU OF ITS ROW, THE BLOCK ON IT FOLLOWING AT ENTER, AND ITS NUMBERS READ
+/// WHERE IT STANDS: on the block, "Move (on its plane)" chosen from the menu of the row of its sketch, 10 typed along X -
+/// before Enter the document stands at its revision, the block where it was and the origin of the sketch drawn 10 along
+/// X; after Enter the block stands 10 along X in one step. Taken again, Move X reads 10; 15 typed and Enter - the block
+/// stands 15 along X, not 25; taken again, 90 typed as the turn, the block turns about the sketch's origin in its plane:
+/// 40 x 30 becomes 30 x 40, still on the table. Reported behaviour: while the sketch was dragged the operations built
+/// on it rebuilt at every frame; the numbers of the move came back at zero at every take, and a number typed again
+/// moved the sketch past where it stood.
 #[test]
-fn a_sketch_moves_on_its_plane_from_the_menu_of_its_row_and_the_block_on_it_follows() {
+fn a_sketch_moves_on_its_plane_from_the_menu_of_its_row_its_block_following_at_enter_its_numbers_where_it_stands() {
     let mut driver = start("sketch-shift");
     Fixture::Block.build(&mut driver).expect("the block");
     let was = middle_now(&mut driver).expect("the middle of the block");
     let steps = crate::undo_steps(&driver);
     let tool = driver.tool("part", code!("sketch-shift")).expect("the move on its plane");
+    let rev = |driver: &Driver| driver.harness().read(|read| read.state().rev);
+    let sketch_x = |driver: &mut Driver| {
+        let id = driver.harness().read(|read| read.doc().sketches().iter().next().map(|s| s.id)).flatten()?;
+        let view = driver.view().ok()?;
+        view.scene.sketches().iter().find(|s| s.sketch == id).map(|s| s.frame.origin.x)
+    };
+    let move_x = |driver: &Driver| {
+        driver
+            .harness()
+            .held(|tool| tool.state.input(&FieldKey::of(code!("move-x"))).cloned())
+            .flatten()
+            .and_then(|input| if let qymcad_doc::ValueInput::Literal(x) = input { Some(x) } else { None })
+    };
     let mut faults = Vec::new();
     let taken = driver.take_by(&tool, qymcad_tool::EntryDoor::RowMenu).expect("taken from the menu of the row");
     driver.settle().expect("settled");
@@ -249,11 +265,23 @@ fn a_sketch_moves_on_its_plane_from_the_menu_of_its_row_and_the_block_on_it_foll
     if taken != qymcad_harness::DoorTaken::Taken || handles != 3 {
         faults.push(format!("the menu of the row: {taken:?}, {handles} handles"));
     }
+    let rev_before = rev(&driver);
+    let origin_before = sketch_x(&mut driver);
     driver.type_field(&FieldKey::of(code!("move-x")), "10").expect("the shift typed");
     driver.settle().expect("settled");
     let live = middle_now(&mut driver);
-    if live.is_none_or(|at| (at.x - was.x - 10.0).abs() > WITHIN) {
-        faults.push(format!("before Enter the block stands at {live:?}, not 10 along X from {was:?}"));
+    if live.is_none_or(|at| (at.x - was.x).abs() > WITHIN) || rev(&driver) != rev_before {
+        faults.push(format!(
+            "before Enter the block stands at {live:?}, not where it was at {was:?}, or a step was laid"
+        ));
+    }
+    let origin_live = sketch_x(&mut driver);
+    let carried =
+        origin_before.is_some_and(|before| origin_live.is_some_and(|live| (live - before - 10.0).abs() < WITHIN));
+    if !carried {
+        faults.push(format!(
+            "before Enter the origin of the sketch is drawn at {origin_live:?}, not 10 from {origin_before:?}"
+        ));
     }
     driver.enter().expect("Enter");
     driver.put_down().expect("put down");
@@ -263,6 +291,19 @@ fn a_sketch_moves_on_its_plane_from_the_menu_of_its_row_and_the_block_on_it_foll
         faults.push(format!("after Enter the block stands at {kept:?}, {} steps", crate::undo_steps(&driver) - steps));
     }
     let _again = driver.take_by(&tool, qymcad_tool::EntryDoor::RowMenu).expect("taken again");
+    driver.settle().expect("settled");
+    if move_x(&driver).is_none_or(|x| (x - 10.0).abs() > WITHIN) {
+        faults.push(format!("taken again, Move X reads {:?}, not 10", move_x(&driver)));
+    }
+    driver.type_field(&FieldKey::of(code!("move-x")), "15").expect("the shift typed again");
+    driver.enter().expect("Enter");
+    driver.put_down().expect("put down");
+    driver.settle().expect("settled");
+    let retyped = middle_now(&mut driver);
+    if retyped.is_none_or(|at| (at.x - was.x - 15.0).abs() > WITHIN) {
+        faults.push(format!("15 typed again, the block stands at {retyped:?}, not 15 along X from {was:?}"));
+    }
+    let _turn = driver.take_by(&tool, qymcad_tool::EntryDoor::RowMenu).expect("taken again");
     driver.settle().expect("settled");
     driver.type_field(&FieldKey::of(code!("turn-z")), "90").expect("the turn typed");
     driver.settle().expect("settled");
