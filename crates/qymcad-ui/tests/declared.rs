@@ -13,13 +13,14 @@ use egui::epaint::Shape;
 use egui::{Context, Event, Id, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, vec2};
 use qymcad_doc::{IdAlloc, ValueInput, ValueKey};
 use qymcad_notice::Notice;
+use qymcad_ops::DropZone;
 use qymcad_phrase::{Phrase, key};
 use qymcad_scheme::{Palette, dark};
 use qymcad_tool::kit::builtin;
 use qymcad_tool::{
     ButtonDoes, ButtonRow, ChoiceKey, ChoiceMade, ChoiceRow, Code, CommandId, DeclaredCard, Fold, GroupRow, IconId,
-    IconRef, ItemDelete, ItemExtras, ItemLit, ListItem, ListPicked, ListRow, Lit, ModeChoice, RowCode, ToggleRow,
-    Toggled, UiEvent, UiRow, ValueRow, WorkbenchId, value_request,
+    IconRef, ItemDelete, ItemExtras, ItemLit, ListCarried, ListCarry, ListItem, ListPicked, ListRow, Lit, ModeChoice,
+    RowCode, ToggleRow, Toggled, UiEvent, UiRow, ValueRow, WorkbenchId, value_request,
 };
 use qymcad_ui::{
     ButtonIcon, Completion, DeclaredEvent, DeclaredLook, DeclaredState, DeclaredValues, Judged, ToolIcons,
@@ -139,6 +140,7 @@ fn card() -> DeclaredCard {
                     },
                 ],
                 picks: Vec::new(),
+                carry: ListCarry::Fixed,
             }),
         ],
     }
@@ -199,6 +201,31 @@ struct Bench {
     texts: Vec<Painted>,
 }
 
+/// Where a drag starts and ends.
+#[derive(Clone, Copy)]
+struct Way {
+    from: Pos2,
+    to: Pos2,
+}
+
+/// Whether Esc is pressed while a row is carried.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Esc {
+    Pressed,
+    NotPressed,
+}
+
+/// The card of the checks with its list carried as `carry` says.
+fn carried_card(carry: ListCarry) -> DeclaredCard {
+    let mut card = card();
+    for row in &mut card.rows {
+        if let UiRow::List(list) = row {
+            list.carry = carry;
+        }
+    }
+    card
+}
+
 struct Painted {
     text: String,
     rect: Rect,
@@ -248,6 +275,37 @@ impl Bench {
         let mut events = self.frame(vec![Event::PointerMoved(at)]);
         events.extend(self.frame(vec![button(true)]));
         events.extend(self.frame(vec![button(false)]));
+        events
+    }
+
+    /// The button pressed at `way.from`, the pointer carried to `way.to` in steps of frames of their own, and let go;
+    /// Esc pressed before the release where `esc` says so.
+    fn drag(&mut self, way: Way, esc: Esc) -> Vec<DeclaredEvent> {
+        let Way { from, to } = way;
+        let button = |at, pressed| Event::PointerButton {
+            pos: at,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        let mut events = self.frame(vec![Event::PointerMoved(from)]);
+        events.extend(self.frame(vec![button(from, true)]));
+        for step in 1..=8_u8 {
+            let at = from + (to - from) * (f32::from(step) / 8.0);
+            events.extend(self.frame(vec![Event::PointerMoved(at)]));
+        }
+        if esc == Esc::Pressed {
+            let key = |pressed| Event::Key {
+                key: Key::Escape,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            };
+            events.extend(self.frame(vec![key(true)]));
+            events.extend(self.frame(vec![key(false)]));
+        }
+        events.extend(self.frame(vec![button(to, false)]));
         events
     }
 
@@ -412,4 +470,77 @@ fn an_items_note_and_state_are_drawn_after_its_words_apart_from_them() {
         }
         other => panic!("the item's words, its note and its state drawn apart: {other:?}"),
     }
+}
+
+/// AN ITEM OF A CARRIED LIST let go on the lower half of another answers it carried after that one; the same drag on a
+/// list whose items are not carried answers no carry; Esc during the carry gives it up in words and moves nothing.
+#[test]
+fn an_item_of_a_carried_list_let_go_on_another_answers_list_carried_and_a_fixed_list_never() {
+    let carried = DeclaredEvent::Row(UiEvent::ListCarried(ListCarried {
+        row: row("items"),
+        item: row("first"),
+        onto: row("second"),
+        zone: DropZone::After,
+    }));
+    let is_carry = |event: &DeclaredEvent| matches!(event, DeclaredEvent::Row(UiEvent::ListCarried(_)));
+    for carry in [ListCarry::Between, ListCarry::BetweenAndInto] {
+        let mut bench = Bench::new();
+        bench.card = carried_card(carry);
+        let from = bench.at("First item").expect("the first item");
+        let second = bench.at("Second item").expect("the second item");
+        let to = second + vec2(0.0, 6.0);
+        let events = bench.drag(Way { from, to }, Esc::NotPressed);
+        assert!(events.contains(&carried), "{carry:?}: the first item carried after the second: {events:?}");
+        let mut bench = Bench::new();
+        bench.card = carried_card(carry);
+        let events = bench.drag(Way { from, to }, Esc::Pressed);
+        assert!(!events.iter().any(is_carry), "{carry:?}: Esc moves nothing: {events:?}");
+        assert!(events.iter().any(|event| matches!(event, DeclaredEvent::Said(_))), "{carry:?}: Esc is said");
+    }
+    let mut bench = Bench::new();
+    let from = bench.at("First item").expect("the first item");
+    let to = bench.at("Second item").expect("the second item") + vec2(0.0, 6.0);
+    let events = bench.drag(Way { from, to }, Esc::NotPressed);
+    assert!(!events.iter().any(is_carry), "a fixed list carries nothing: {events:?}");
+}
+
+/// A CARRY LET GO WHERE IT LANDS NOWHERE moves nothing: let go beside the list at the height of an item, or let go in
+/// a frame the list was not drawn in, after which a click on an item is a pick and no carry.
+#[test]
+fn a_carry_let_go_beside_the_list_or_while_it_was_not_drawn_moves_nothing() {
+    let is_carry = |event: &DeclaredEvent| matches!(event, DeclaredEvent::Row(UiEvent::ListCarried(_)));
+    let mut bench = Bench::new();
+    bench.card = carried_card(ListCarry::Between);
+    let from = bench.at("First item").expect("the first item");
+    let second = bench.at("Second item").expect("the second item");
+    let beside = egui::pos2(SCREEN.x + 40.0, second.y + 6.0);
+    let events = bench.drag(Way { from, to: beside }, Esc::NotPressed);
+    assert!(!events.iter().any(is_carry), "let go beside the list: {events:?}");
+
+    let mut bench = Bench::new();
+    bench.card = carried_card(ListCarry::Between);
+    let to = second + vec2(0.0, 6.0);
+    let press = |at, pressed| Event::PointerButton {
+        pos: at,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    let _moved = bench.frame(vec![Event::PointerMoved(from)]);
+    let _pressed = bench.frame(vec![press(from, true)]);
+    for step in 1..=8_u8 {
+        let _carried = bench.frame(vec![Event::PointerMoved(from + (to - from) * (f32::from(step) / 8.0))]);
+    }
+    // the release in a frame of an empty card: the list is not drawn
+    let empty = DeclaredCard { rows: Vec::new(), ..bench.card.clone() };
+    let card = std::mem::replace(&mut bench.card, empty);
+    let _let_go = bench.frame(vec![press(to, false)]);
+    bench.card = card;
+    let events = bench.click(to);
+    assert!(!events.iter().any(is_carry), "a carry let go unseen ends with nothing: {events:?}");
+    assert!(
+        events
+            .contains(&DeclaredEvent::Row(UiEvent::ListPicked(ListPicked { row: row("items"), item: row("second") }))),
+        "the click after it is a pick: {events:?}"
+    );
 }

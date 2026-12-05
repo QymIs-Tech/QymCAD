@@ -21,10 +21,12 @@ beside what it stands by and clear of the handles (`place_box`), the plate of it
 view (`plate_words`), its keys Enter and Esc, a field of words searched in a list (`rows_matching`); and the declared
 panels and cards of the workbenches drawn row by row, with the glyph of a declared item; and the one edge between
 the toolkit and the view: a point and a rectangle of the screen both ways, the keys held as a selection reads them
-(Ctrl or the command key adds), and a key pressed as a chord of the settings and back.
+(Ctrl or the command key adds), and a key pressed as a chord of the settings and back; and the one carry of a row
+of a list by dragging (`RowCarry`).
 
 ## Doors
 - `pos_of`, `screen_of`, `rect_of`, `screen_rect_of` - the one edge between the toolkit's `f32` points and the view's `f64`: a point or a rectangle crosses here, narrowed once
+- `RowCarry`, `RowCarry::take`, `RowCarry::follow`, `Drops`, `LaidRow`, `Aim`, `Landed`, `CarryNews`, `zone_at` - the one carry of a row of a list by dragging: taken past the toolkit's threshold, its aim drawn, the list scrolled at its edges, the drop answered once, Esc giving it up; the tree and the buttons of a bar
 - `selection_modifiers` - the modifiers a selection reads from the toolkit's: Shift, and Ctrl or the command key of a Mac, alike in the view and in the tree
 - `Pressed`, `pressed_chord`, `press_of` - a key with its modifiers as a chord of the settings and back, the Mac's Control as itself, through one table of the keys both ways
 - `expr_field`, `FieldState`, `FieldState::typed`, `FieldContext`, `FieldEvent` (Escape told apart from a field left, `FieldEvent::Escaped`), `Focus`, `Completion`, `Drivers` - the one value field: a number or a formula, with completion of value names, Esc, Enter, Tab and a refusal said under it
@@ -53,7 +55,7 @@ the toolkit and the view: a point and a rectangle of the screen both ways, the k
 - `ToolIcons` - the icons of the tools as the icon themes resolved them, for the head of a bar
 - `PressTips`, `NoPressTips` - the key that presses a button of a tool now ("U", "Alt+U" while a field holds the
   keyboard), named at the end of the button's hint; the program answers it from the bindings
-- `declared_panel`, `declared_card`, `DeclaredLook`, `DeclaredState`, `DeclaredValues`, `DeclaredEvent` - a workbench's declared rows drawn, answering `DeclaredEvent`s; an item of a list standing for the record a glyph of the view under the pointer stands for (`DeclaredLook::pointed`) is drawn lit
+- `declared_panel`, `declared_card`, `DeclaredLook`, `DeclaredState`, `DeclaredValues`, `DeclaredEvent` - a workbench's declared rows drawn, answering `DeclaredEvent`s; an item of a list standing for the record a glyph of the view under the pointer stands for (`DeclaredLook::pointed`) is drawn lit; a list whose items are carried answers where an item was let go, and Esc during a carry is said (`DeclaredEvent::Said`)
 - `stored_field`, `StoredField` - the one field of a value the document stores: the text it holds, judged by its own check, names offered, a commit of another text answered as the input to set (a declared row, the parameters window, a card's number)
 - `stored_number` - the `stored_field` of a number, led by the mark `ƒ=` of a formula (a declared row, a card's number;
   the table of parameters draws its formulas without it)

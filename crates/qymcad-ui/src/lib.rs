@@ -25,6 +25,7 @@
 //! Every word on screen comes from the catalogue through [`qymcad_words::Words`]; every glyph is a glyph of the
 //! toolkit's icon font or a tool icon an icon theme resolved.
 
+mod carry;
 mod choice;
 mod declared;
 mod edge;
@@ -43,6 +44,7 @@ mod spinner;
 mod start_splash;
 mod voice;
 
+pub use carry::{Aim, CarryNews, Drops, LaidRow, Landed, RowCarry, zone_at};
 pub use choice::{ChoiceList, Labelled, choice, choices_of};
 pub use declared::{
     DeclaredEvent, DeclaredLook, DeclaredState, DeclaredValues, StoredField, TypedName, declared_card, declared_panel,

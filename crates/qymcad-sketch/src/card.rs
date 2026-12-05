@@ -324,7 +324,8 @@ pub(crate) fn event(event: &UiEvent, view: &BenchView<'_>, codes: &CardCodes) ->
         | UiEvent::Toggled(_)
         | UiEvent::ListOpened(_)
         | UiEvent::ListChosen(_)
-        | UiEvent::Renamed(_) => Vec::new(),
+        | UiEvent::Renamed(_)
+        | UiEvent::ListCarried(_) => Vec::new(),
     };
     ActOutcome { asks }
 }
@@ -488,7 +489,7 @@ fn listed(sketch: &SketchRec, standings: &Standings, codes: &CardCodes, in_box: 
         return Vec::new();
     }
     let picks = vec![WantKind::Sketch(SketchKind::Badge)];
-    vec![UiRow::List(ListRow { id: codes.list.clone(), items, picks })]
+    vec![UiRow::List(ListRow { id: codes.list.clone(), items, picks, carry: qymcad_tool::ListCarry::Fixed })]
 }
 
 /// What the list reads of the tool in hand: the record it reopened, and the numbers of the document.

@@ -29,8 +29,8 @@ use qymcad_phrase::{Arg, Key, Measure, Phrase, Precision, Said, Tone, key};
 use qymcad_pick::WantKind;
 use qymcad_scheme::Role;
 use qymcad_tool::{
-    BenchAsk, BenchView, IconId, IconRef, ItemButton, ItemChoice, ItemDelete, ItemGlyph, ItemLit, ItemSaid, ListItem,
-    ListPicked, ListRow, Lit, PathSwitchRef, ReopenTarget, RowCode, SwitchKey, TintedRow, ToolRequest, UiRow,
+    BenchAsk, BenchView, IconId, IconRef, ItemButton, ItemChoice, ItemDelete, ItemGlyph, ItemLit, ItemSaid, ListCarry,
+    ListItem, ListPicked, ListRow, Lit, PathSwitchRef, ReopenTarget, RowCode, SwitchKey, TintedRow, ToolRequest, UiRow,
 };
 
 use crate::common::{KitFault, Solved, assembly_worked_in, at_stop, bench, slot_number, slot_of_number, slot_reading};
@@ -245,7 +245,12 @@ pub(crate) fn rows(view: &BenchView<'_>, names: &PanelRows, at: Id<ComponentRec>
             })
         })
         .collect();
-    rows.push(UiRow::List(ListRow { id: names.grounding.clone(), items, picks: vec![WantKind::Body] }));
+    rows.push(UiRow::List(ListRow {
+        id: names.grounding.clone(),
+        items,
+        picks: vec![WantKind::Body],
+        carry: ListCarry::Fixed,
+    }));
     // a grounding that does not hold is said under the list, as released: a part grounded inside a sub-assembly a
     // joint moves travels with it (measured on a machine: a frame part grounded in the X beam went 100 mm with it)
     let lying = qymcad_notice::grounded_inside_moving(doc);
@@ -281,9 +286,9 @@ pub(crate) fn rows(view: &BenchView<'_>, names: &PanelRows, at: Id<ComponentRec>
             })
         })
         .collect();
-    rows.push(UiRow::List(ListRow { id: names.connectors.clone(), items, picks: Vec::new() }));
+    rows.push(UiRow::List(ListRow { id: names.connectors.clone(), items, picks: Vec::new(), carry: ListCarry::Fixed }));
     let items = rule_items(view, &all);
-    rows.push(UiRow::List(ListRow { id: names.rules.clone(), items, picks: Vec::new() }));
+    rows.push(UiRow::List(ListRow { id: names.rules.clone(), items, picks: Vec::new(), carry: ListCarry::Fixed }));
     for rule in &all {
         rows.extend(states(view, *rule));
     }

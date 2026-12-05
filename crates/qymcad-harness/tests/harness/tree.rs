@@ -363,7 +363,7 @@ fn a_carry_given_up_by_esc_changes_nothing_and_says_so() {
     let path =
         carry(&mut driver, &Carried { from: AnyId::Component(all[2]), to: AnyId::Component(all[0]), share: 0.05 });
     driver.drag_given_up(&path).expect("the drag is given up");
-    let cancelled = driver.say(key!("tree-drag-cancelled"));
+    let cancelled = driver.say(key!("row-carry-given-up"));
     let told = driver.harness().told().iter().any(|told| told.words == cancelled);
     let unchanged = arrangement(&driver) == before && undo_steps(&driver) == steps_before;
     driver.quit();

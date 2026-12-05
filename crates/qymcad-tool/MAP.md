@@ -328,6 +328,7 @@ What a workbench puts on screen besides its tools, as data: its cards of the pro
 - `pub struct ButtonRow` - A button.
 - `pub enum ButtonDoes` - What a button does.
 - `pub struct ListRow` - A list.
+- `pub enum ListCarry` - Whether the items of a list are carried by dragging.
 - `pub struct ListItem` - One item of a list.
 - `pub struct ItemExtras` - What an item of a list may carry besides its words: none by default.
 - `pub struct ItemSaid` - A state an item of a list says on its line: the words in their tone, and what they say further under the pointer.
@@ -340,6 +341,7 @@ What a workbench puts on screen besides its tools, as data: its cards of the pro
 - `pub struct GroupRow` - A titled group of rows.
 - `pub enum Fold` - Whether a group, or a section of the box of a tool, is folded.
 - `pub enum UiEvent` - What the person did in a declared row.
+- `pub struct ListCarried` - An item of a list carried and let go.
 - `pub struct Renamed` - A name given in a name row.
 - `pub struct ChoiceMade` - A choice made in a row.
 - `pub struct Toggled` - A toggle switched.

@@ -272,7 +272,11 @@ pub(crate) fn ui_event(event: &UiEvent, view: &BenchView<'_>, names: &Rows) -> A
         UiEvent::ListOpened(picked) => panel::opened(view, &names.lists, picked),
         UiEvent::ListDeleted(picked) => panel::deleted(view, &names.lists, picked),
         UiEvent::Toggled(toggled) => crate::joint_card::toggled(view, toggled),
-        UiEvent::Button(_) | UiEvent::ChoiceMade(_) | UiEvent::ListPressed(_) | UiEvent::Renamed(_) => None,
+        UiEvent::Button(_)
+        | UiEvent::ChoiceMade(_)
+        | UiEvent::ListPressed(_)
+        | UiEvent::Renamed(_)
+        | UiEvent::ListCarried(_) => None,
     };
     ActOutcome { asks: ask.into_iter().collect() }
 }

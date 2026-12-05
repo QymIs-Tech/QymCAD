@@ -12,17 +12,19 @@ use std::collections::BTreeMap;
 use egui::{Button, Id, RichText, ScrollArea, Ui};
 use egui_phosphor::regular as ph;
 use qymcad_doc::{AnyId, ValueInput, ValueKey};
+use qymcad_notice::Notice;
 use qymcad_ops::{GiveName, OpRequest, ValueOp};
-use qymcad_phrase::{DisplayName, Phrase, key};
+use qymcad_phrase::{DisplayName, Phrase, Tone, key};
 use qymcad_scheme::Palette;
 use qymcad_tool::{
     ButtonDoes, ButtonRow, ChoiceMade, CommandId, DeclaredCard, DeclaredPanel, Fold, ItemButton, ItemChosen,
-    ItemDelete, ItemGlyph, ItemLit, ListPicked, ListRow, Lit, NameRow, Renamed, RowCode, ToggleRow, Toggled, UiEvent,
-    UiRow, ValueRow, value_request,
+    ItemDelete, ItemGlyph, ItemLit, ListCarried, ListCarry, ListPicked, ListRow, Lit, NameRow, Renamed, RowCode,
+    ToggleRow, Toggled, UiEvent, UiRow, ValueRow, value_request,
 };
 use qymcad_value::{Ident, Quantity};
 use qymcad_words::Words;
 
+use crate::carry::{CarryNews, Drops, LaidRow, RowCarry};
 use crate::choice::{ChoiceList, Labelled, choice};
 use crate::field::{Completion, FieldContext, FieldEvent, FieldState, Focus, Judged, expr_field};
 use crate::frame::ToolIcons;
@@ -47,6 +49,8 @@ pub enum DeclaredEvent {
     Operation(Box<OpRequest>),
     /// The record an item of a list stands for, under the pointer: lit in the view.
     Hovered(AnyId),
+    /// Something to tell the person: a carry of an item given up.
+    Said(Notice),
 }
 
 /// What only the caller knows about the values of the rows: what the document holds and how a text is judged, by the
@@ -92,13 +96,21 @@ pub struct DeclaredState {
     folds: BTreeMap<RowCode, Fold>,
     /// The names being typed into name rows, by row.
     names: BTreeMap<RowCode, String>,
+    /// The carry of each list whose items are carried, by row.
+    carries: BTreeMap<RowCode, RowCarry<RowCode>>,
 }
 
 impl DeclaredState {
     /// The state of rows not drawn yet; `id` names the panel or card, its fields are told apart under it.
     #[must_use]
     pub fn new(id: Id) -> DeclaredState {
-        DeclaredState { id, values: BTreeMap::new(), folds: BTreeMap::new(), names: BTreeMap::new() }
+        DeclaredState {
+            id,
+            values: BTreeMap::new(),
+            folds: BTreeMap::new(),
+            names: BTreeMap::new(),
+            carries: BTreeMap::new(),
+        }
     }
 
     /// The fold of group `group`, as a person left it; `None` while it stands as declared.
@@ -287,6 +299,7 @@ fn list_row(ui: &mut Ui, list: &ListRow, look: &DeclaredLook<'_>, state: &mut De
         height,
         list.items.len(),
         |ui, in_sight| {
+            let mut laid: Vec<LaidRow<RowCode>> = Vec::new();
             for item in list.items.get(in_sight).unwrap_or_default() {
                 let icon = item.icon.as_ref().and_then(|icon| look.icons.icon(icon));
                 let named = || ListPicked { row: list.id.clone(), item: item.id.clone() };
@@ -298,7 +311,9 @@ fn list_row(ui: &mut Ui, list: &ListRow, look: &DeclaredLook<'_>, state: &mut De
                         let _shown = icon_widget(ui, icon, ROW_ICON);
                     }
                     let pointed = item.about.is_some() && item.about == look.pointed;
-                    let mut label = ui.selectable_label(item.lit == ItemLit::Lit || pointed, words.say(&item.text));
+                    let text = words.say(&item.text);
+                    let mut label = ui.selectable_label(item.lit == ItemLit::Lit || pointed, &text);
+                    label = carry_item(label, Carried { list, item: &item.id, text: &text }, state);
                     if let Some(hint) = &item.extras.hint {
                         label = label.on_hover_text(words.say(hint));
                     }
@@ -348,6 +363,7 @@ fn list_row(ui: &mut Ui, list: &ListRow, look: &DeclaredLook<'_>, state: &mut De
                         events.push(DeclaredEvent::Row(UiEvent::ListDeleted(named())));
                     }
                 });
+                laid.push(LaidRow { key: item.id.clone(), rect: row.response.rect });
                 // the whole row under the pointer lights what it stands for, as the released list lit the constraint of
                 // the row the pointer was over
                 if ui.rect_contains_pointer(row.response.rect)
@@ -356,9 +372,61 @@ fn list_row(ui: &mut Ui, list: &ListRow, look: &DeclaredLook<'_>, state: &mut De
                     events.push(DeclaredEvent::Hovered(about));
                 }
             }
+            if let Some(drops) = drops_of(list.carry)
+                && let Some(carry) = state.carries.get_mut(&list.id)
+            {
+                events.extend(carried(list, carry.follow(ui, &laid, drops)));
+            }
         },
     );
     events
+}
+
+/// An item of a list as its carry takes it: the list, the item, its words.
+#[derive(Clone, Copy)]
+struct Carried<'a> {
+    list: &'a ListRow,
+    item: &'a RowCode,
+    text: &'a str,
+}
+
+/// The label of an item of a carried list, sensing drags too (a selectable label senses clicks only), taken by the
+/// list's carry when its drag begins; the label as it was for a list whose items are not carried.
+fn carry_item(label: egui::Response, item: Carried<'_>, state: &mut DeclaredState) -> egui::Response {
+    if drops_of(item.list.carry).is_none() {
+        return label;
+    }
+    let label = label.interact(egui::Sense::click_and_drag());
+    state.carries.entry(item.list.id.clone()).or_default().take(&label, item.item.clone(), item.text);
+    label
+}
+
+/// How a list takes a carried item; `None` for a list whose items are not carried.
+fn drops_of(carry: ListCarry) -> Option<Drops> {
+    match carry {
+        ListCarry::Fixed => None,
+        ListCarry::Between => Some(Drops::Between),
+        ListCarry::BetweenAndInto => Some(Drops::BetweenAndInto),
+    }
+}
+
+/// The event of what the carry of an item of `list` answered: the item let go on another, or the carry given up in
+/// words. An item let go on itself moves nowhere.
+fn carried(list: &ListRow, news: CarryNews<RowCode>) -> Option<DeclaredEvent> {
+    match news {
+        CarryNews::Landed(landed) if landed.taken != landed.aim.target => {
+            Some(DeclaredEvent::Row(UiEvent::ListCarried(ListCarried {
+                row: list.id.clone(),
+                item: landed.taken,
+                onto: landed.aim.target,
+                zone: landed.aim.zone,
+            })))
+        }
+        CarryNews::GivenUp => {
+            Some(DeclaredEvent::Said(Notice { tone: Tone::Info, phrase: Phrase::new(key!("row-carry-given-up")) }))
+        }
+        CarryNews::Landed(_) | CarryNews::Nothing => None,
+    }
 }
 
 /// The button of its own of an item: a press, or a menu of its entries, the entry picked closing it.

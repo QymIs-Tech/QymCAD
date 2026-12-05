@@ -233,6 +233,7 @@ pub(super) fn asks_of(bench: &WorkbenchId, events: Vec<DeclaredEvent>) -> Vec<As
             }
             DeclaredEvent::Operation(request) => Ask::Operation(*request),
             DeclaredEvent::Hovered(record) => Ask::Listed(record),
+            DeclaredEvent::Said(notice) => Ask::Say(notice),
         })
         .collect()
 }

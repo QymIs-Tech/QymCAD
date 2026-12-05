@@ -308,11 +308,16 @@ The binary: the program, run until its window closes. A release build on Windows
 THE BUTTONS OF THE BAR OF EACH WORKBENCH on the page of the panels: under a fold of its own per workbench, every
 
 - `const ROW_ICON: f32` - The side of the icon of a row, points: the released list's.
-- `struct CarriedButton` - A row carried from one place of a workbench's list to another, by its place in the list.
 - `enum ListChange` - What the person did to one workbench's list.
 - `struct Dropped` - A row dropped: from its place to the place before which it lands.
 - `pub(crate) fn bar_buttons(ui: &mut egui::Ui, program: &Program, sets: &BTreeMap<WorkbenchCode, BarSet>) -> Option<SettingValue>` - THE FOLDS OF EVERY WORKBENCH'S BAR: the changed record of the buttons of the bars when a row was moved, put into "More" or back on the bar, or a workbench's set was put back.
 - `fn bench_list(ui: &mut egui::Ui, program: &Program, bench: &WorkbenchId, set: &BarSet) -> Option<ListChange>` - The list of one workbench's bar, and what the person did to it; `None` when nothing.
+- `fn bar_order(program: &Program, bench: &WorkbenchId, set: &BarSet) -> Vec<CommandId>` - The commands of a workbench's bar in the order the bar shows them, with nothing put into "More".
+- `struct DrawnRow` - What one row of the list is drawn with.
+- `enum Changed` - Whether a row's buttons changed what is in "More".
+- `struct Row` - A row drawn: where it stands and whether its buttons changed "More".
+- `fn button_row(ui: &mut egui::Ui, drawn: &mut DrawnRow<'_>) -> Option<Row>` - ONE ROW: its grip, icon and name carried by the list's carry, its buttons "On the bar" and "In More"; `None` for a command the registry does not know.
+- `fn dropped_of(news: CarryNews<usize>) -> Option<Dropped>` - The row moved by what the carry answered: from its place to the place before which it lands.
 
 ## `qymcad::panels::bars`
 
@@ -1094,20 +1099,13 @@ THE FIELD THAT BRINGS A COMPONENT INTO THE CONTEXT: under the heading "In contex
 
 ## `qymcad::panels::tree::drag`
 
-A ROW OF THE TREE CARRIED AND DROPPED.
+A ROW OF THE TREE CARRIED AND DROPPED, on the one carry of a row ([`qymcad_ui::RowCarry`]).
 
-- `const EDGE_SHARE: f32` - The share of a row's height at its top and at its bottom that stands before and after it.
-- `const SCROLL_EDGE: f32` - How near the top or the bottom of the list the pointer stands for the list to scroll, points: 24, as released.
-- `const SCROLL_STEP: f32` - How far the list scrolls in a frame while the pointer stands at its edge, points.
-- `const LINE_WIDTH: f32` - The thickness of the line a drop between rows is shown by, points.
-- `pub(super) struct Laid` - A row drawn this frame, where it stands and what it says.
-- `pub(super) struct Carry` - THE CARRY: the row taken, and where it would land now.
-- `struct Let` - The rows let go on a row, kept until the panel asks for the drop.
-- `struct Aim` - Where a carried row would land.
-- `fn zone_at(rect: egui::Rect, y: f32) -> DropZone` - The zone of a drop at `y` on a row standing in `rect`.
+- `pub(super) struct Carry` - THE CARRY of the tree, and the drop let go, kept until the panel asks for it.
+- `struct Let` - The rows let go on a row.
 - `impl Carry`
-  - `pub(super) fn started(&mut self, response: &egui::Response, id: AnyId)` - A row whose drag began is taken; only a component, a node of the timeline and a sketch are carried.
-  - `pub(super) fn follow(&mut self, ui: &mut egui::Ui, laid: &[Laid], selection: &Selection, asks: &mut Vec<Ask>)` - THE CARRY FOLLOWED, inside the list: the aim under the pointer drawn, the list scrolled at its edges, the row drawn under the pointer; let go, the drop is kept for [`Carry::dropped`]; Esc gives it up.
+  - `pub(super) fn started(&mut self, response: &egui::Response, id: AnyId, name: &str)` - A row whose drag began is taken, its words `name` following the pointer; only a component, a node of the timeline and a sketch are carried.
+  - `pub(super) fn follow(&mut self, ui: &mut egui::Ui, laid: &[LaidRow<AnyId>], selection: &Selection, asks: &mut Vec<Ask>)` - THE CARRY FOLLOWED over the rows `laid` this frame: let go, the drop is kept for [`Carry::dropped`]; given up, the person is told.
   - `pub(super) fn dropped(&mut self, doc: DocView<'_>, words: &qymcad_words::Words) -> Option<Ask>` - The request of the drop made this frame, once.
 
 ## `qymcad::panels::tree::menus`

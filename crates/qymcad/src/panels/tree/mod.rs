@@ -212,8 +212,8 @@ impl Panel<Ask> for TreePanel {
                     }
                     if row.row.shows == Shows::Record {
                         // a row stands under what a drag of it carries: a sketch's row under the sketch
-                        let id = carried_by_drag(&row.row).unwrap_or(row.row.id);
-                        laid.push(drag::Laid { id, rect, name: world.words.name(&row.look.words) });
+                        let key = carried_by_drag(&row.row).unwrap_or(row.row.id);
+                        laid.push(qymcad_ui::LaidRow { key, rect });
                     }
                 }
                 if bar && seen.above_bar >= rows.len() {
@@ -323,7 +323,7 @@ impl TreePanel {
         if row.row.shows == Shows::Record
             && let Some(carried) = carried_by_drag(&row.row)
         {
-            self.drag.started(&response, carried);
+            self.drag.started(&response, carried, &program.world.words.name(&row.look.words));
         }
         if response.double_clicked() {
             if row.row.shows == Shows::Record {

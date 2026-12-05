@@ -320,6 +320,19 @@ pub struct ListRow {
     pub items: Vec<ListItem>,
     /// The kinds an item picked lights in the view.
     pub picks: Vec<WantKind>,
+    /// Whether the person may carry its items to another place ([`UiEvent::ListCarried`]).
+    pub carry: ListCarry,
+}
+
+/// Whether the items of a list are carried by dragging.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ListCarry {
+    /// Not carried: picked only.
+    Fixed,
+    /// Carried between items: a new order.
+    Between,
+    /// Carried between items and into one: a regrouping (an operation into a setup).
+    BetweenAndInto,
 }
 
 /// One item of a list.
@@ -510,6 +523,22 @@ pub enum UiEvent {
     ListChosen(ItemChosen),
     /// A name given in a name row.
     Renamed(Renamed),
+    /// An item of a list carried and let go on another ([`ListRow::carry`]): the workbench turns it into its one
+    /// operation, or refuses it in words.
+    ListCarried(ListCarried),
+}
+
+/// An item of a list carried and let go.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListCarried {
+    /// The row.
+    pub row: RowCode,
+    /// The item carried.
+    pub item: RowCode,
+    /// The item it was let go on.
+    pub onto: RowCode,
+    /// The zone of that item: before it, after it, into it.
+    pub zone: qymcad_ops::DropZone,
 }
 
 /// A name given in a name row.
