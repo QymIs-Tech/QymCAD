@@ -24,7 +24,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # - exceptions on (BUILD_RELEASE_DISABLE_EXCEPTIONS off): the checks of OCCT that throw stay in, the bridge refuses on them;
 # - signals converted (OCC_CONVERT_SIGNALS, the default of OCCT off MSVC): a fault inside OCCT comes back as a refusal.
 ARG OCCT_TAG=V8_0_1-qymcad-1
-RUN wget -q "https://github.com/QymIs-Tech/OCCT/archive/refs/tags/${OCCT_TAG}.tar.gz" -O /tmp/occt.tar.gz \
+# the commit of the fork the tag stands on: the cache of the layers is keyed by the text of this step, and the tag's
+# name alone does not change when the tag moves to a new commit of the fork
+ARG OCCT_COMMIT=eacb156ee9
+RUN echo "OCCT ${OCCT_TAG} at ${OCCT_COMMIT}" \
+    && wget -q "https://github.com/QymIs-Tech/OCCT/archive/refs/tags/${OCCT_TAG}.tar.gz" -O /tmp/occt.tar.gz \
     && tar xf /tmp/occt.tar.gz -C /tmp \
     && cmake -S /tmp/OCCT-* -B /tmp/occt-build \
         -DCMAKE_BUILD_TYPE=Release \
