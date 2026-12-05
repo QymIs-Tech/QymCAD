@@ -1,0 +1,174 @@
+//! The pieces a profile pass runs along: the lines and arcs a controller moves by, laid from the exact curves of a
+//! chain, and the course the cutter runs round one offset loop or along one offset chain.
+//!
+//! A line and an arc of a circle are kept exact. A whole circle is laid as two halves, since a move never turns a
+//! whole turn. An ellipse and a spline, which no controller moves along, are laid as straight pieces within
+//! [`tol::SAG_MIN`]; their offsets already stand within [`tol::OFFSET`] of the true offset, so a pass along them
+//! stands within the sum of the two.
+
+use qymcad_curve2::{Arc2, Closure, Contour, Curve, Segment2, Span, Sweep, Winding};
+use qymcad_math::{Point2, Unit2, tol};
+
+/// A line or an arc of less than a whole turn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Piece {
+    /// A straight piece.
+    Line(Segment2),
+    /// An arc; its sweep is [`Sweep::Part`].
+    Arc(Arc2),
+}
+
+/// A piece cut in two at the middle of its length.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Halves {
+    /// From the start to the middle.
+    pub(super) first: Piece,
+    /// From the middle to the end.
+    pub(super) second: Piece,
+}
+
+impl Piece {
+    /// The piece as the exact plane curve it is.
+    pub(super) fn curve(self) -> Curve {
+        match self {
+            Piece::Line(line) => Curve::Line(line),
+            Piece::Arc(arc) => Curve::Round(arc),
+        }
+    }
+
+    /// Where it starts.
+    pub(super) fn start(self) -> Point2 {
+        self.curve().at(0.0)
+    }
+
+    /// Where it ends.
+    pub(super) fn end(self) -> Point2 {
+        self.curve().at(1.0)
+    }
+
+    /// The length.
+    pub(super) fn length(self) -> f64 {
+        self.curve().length()
+    }
+
+    /// The way it runs at its start; `None` for a piece of no length.
+    pub(super) fn way_at_start(self) -> Option<Unit2> {
+        self.curve().velocity(0.0).unit()
+    }
+
+    /// The way it runs at its end; `None` for a piece of no length.
+    pub(super) fn way_at_end(self) -> Option<Unit2> {
+        self.curve().velocity(1.0).unit()
+    }
+
+    /// The same piece run the other way ([`Curve::reversed`]); `None` never for a line or an arc.
+    pub(super) fn reversed(self) -> Option<Piece> {
+        Piece::of(&self.curve().reversed())
+    }
+
+    /// The piece cut at the middle of its length ([`Curve::piece`] over each half of its parameter, which runs
+    /// evenly along a line and an arc); `None` never for a line or an arc.
+    pub(super) fn halves(self) -> Option<Halves> {
+        let curve = self.curve();
+        Some(Halves { first: halved(&curve, Half::First)?, second: halved(&curve, Half::Second)? })
+    }
+
+    /// The piece a curve is: a line, or an arc of less than a whole turn; `None` for any other curve.
+    fn of(curve: &Curve) -> Option<Piece> {
+        match curve {
+            Curve::Line(line) => Some(Piece::Line(*line)),
+            Curve::Round(arc) => match arc.sweep {
+                Sweep::Part(_) => Some(Piece::Arc(*arc)),
+                Sweep::Whole => None,
+            },
+            Curve::Oval(_) | Curve::Spline(_) => None,
+        }
+    }
+}
+
+/// A half of the parameter of a curve.
+#[derive(Clone, Copy, Debug)]
+enum Half {
+    /// From the start to the middle.
+    First,
+    /// From the middle to the end.
+    Second,
+}
+
+/// The piece of `curve` over `half` of its parameter: a whole circle gives its two half circles from its start angle
+/// counter-clockwise.
+fn halved(curve: &Curve, half: Half) -> Option<Piece> {
+    let range = curve.range();
+    let middle = f64::midpoint(range.from, range.to);
+    let span = match half {
+        Half::First => Span { from: range.from, to: middle },
+        Half::Second => Span { from: middle, to: range.to },
+    };
+    Piece::of(&curve.piece(span))
+}
+
+/// The way an arc turns seen from +Z, by the sign of its sweep.
+pub(super) fn turn_of(arc: Arc2) -> Winding {
+    if arc.sweep.radians() > 0.0 { Winding::CounterClockwise } else { Winding::Clockwise }
+}
+
+/// The pieces of a contour in its running order: lines and arcs as they are, a whole circle as two halves from its
+/// start angle counter-clockwise (the way [`Sweep::Whole`] runs), an ellipse or a spline as straight pieces within
+/// [`tol::SAG_MIN`]. Pieces shorter than [`tol::SAME_POINT`] are left out. `None` never for the curves of a contour.
+pub(super) fn pieces_of<T: Copy>(contour: &Contour<T>) -> Option<Vec<Piece>> {
+    let mut out: Vec<Piece> = Vec::new();
+    for edge in contour.edges() {
+        match &edge.curve {
+            Curve::Line(line) => out.push(Piece::Line(*line)),
+            Curve::Round(arc) => match arc.sweep {
+                Sweep::Part(_) => out.push(Piece::Arc(*arc)),
+                Sweep::Whole => {
+                    out.push(halved(&edge.curve, Half::First)?);
+                    out.push(halved(&edge.curve, Half::Second)?);
+                }
+            },
+            Curve::Oval(_) | Curve::Spline(_) => {
+                let laid = edge.curve.polyline(tol::SAG_MIN);
+                out.extend(laid.windows(2).filter_map(|pair| match pair {
+                    [from, to] => Some(Piece::Line(Segment2 { from: *from, to: *to })),
+                    _ => None,
+                }));
+            }
+        }
+    }
+    out.retain(|piece| piece.length() > tol::SAME_POINT.mm);
+    Some(out)
+}
+
+/// The pieces run the other way: their order reversed, each run backwards.
+pub(super) fn reversed(pieces: &[Piece]) -> Option<Vec<Piece>> {
+    pieces.iter().rev().map(|piece| piece.reversed()).collect()
+}
+
+/// A closed loop of pieces begun at the middle of its longest piece (the first of the longest where several are as
+/// long): a lead there meets the wall along a whole piece, away from the corners, and the place is the same for one
+/// loop every time it is laid. An open run, or an empty one, is returned as it is. `None` never for a line or an arc.
+pub(super) fn begun_mid_longest(pieces: Vec<Piece>, closure: Closure) -> Option<Vec<Piece>> {
+    if closure == Closure::Open {
+        return Some(pieces);
+    }
+    let mut longest: Option<usize> = None;
+    let mut most = 0.0;
+    for (index, piece) in pieces.iter().enumerate() {
+        let length = piece.length();
+        if length > most {
+            most = length;
+            longest = Some(index);
+        }
+    }
+    let Some(index) = longest else {
+        return Some(pieces);
+    };
+    let halves = pieces.get(index)?.halves()?;
+    let mut out = Vec::with_capacity(pieces.len() + 1);
+    out.push(halves.second);
+    out.extend(pieces.iter().skip(index + 1).copied());
+    out.extend(pieces.iter().take(index).copied());
+    out.push(halves.first);
+    Some(out)
+}

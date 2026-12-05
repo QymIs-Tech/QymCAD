@@ -1,0 +1,282 @@
+//! Every refusal of the toolpath: a table of the inputs that reach each variant, the key it says itself by and its
+//! tone. A refusal no input reaches, or one said with another key, fails here. The faults of the strategy
+//! ([`ProfileRefusal::Move`], [`ProfileRefusal::Offset`], [`ProfileRefusal::PieceNotLaid`]) no input reaches by
+//! construction; the first two say the words of their cause, whose variants are reached here one by one.
+
+use std::time::Duration;
+
+use qymcad_curve2::{Contour, Winding};
+use qymcad_math::{Length, Point2, Point3};
+use qymcad_phrase::{DisplayName, Said, Tone};
+use qymcad_toolpath::{
+    ArcTo, CycleReturn, Direction, DrillCycle, DrillSpec, Dwell, Feed, FeedRef, FlatEndMill, FlatEndMillSize, Heights,
+    HeightsSpec, InputRefusal, Lead, LeadSize, Leads, Motion, Move, MoveKind, MoveRefusal, Peck, ProfileRefusal,
+    ProgramRefusal, ProgramWriter, Side, Spindle, SpindleSpeed, SpindleTurn, StepDown, ToolChange, ToolNumber,
+    ToolpathWriter,
+};
+
+#[expect(dead_code, reason = "each probe of the toolpath takes what it needs of the shared kit")]
+#[path = "common/kit.rs"]
+mod kit;
+use kit::{circle, direct, feeds, job, open_ell, square};
+
+/// A refusal reached, the key it must say itself by and its tone.
+struct Reached {
+    said: Box<dyn Said>,
+    key: &'static str,
+    tone: Tone,
+}
+
+/// The refusal a result holds.
+fn refused<T: core::fmt::Debug, E: Said + 'static>(result: Result<T, E>) -> Box<dyn Said> {
+    match result {
+        Ok(made) => panic!("taken: {made:?}"),
+        Err(refusal) => Box::new(refusal),
+    }
+}
+
+/// A sound drilling cycle at one hole: start 10, retract 3, bottom -5, in one stroke; a case changes one value of it.
+fn one_hole() -> DrillSpec {
+    DrillSpec {
+        holes: vec![Point2 { x: 0.0, y: 0.0 }],
+        start: 10.0,
+        retract: 3.0,
+        bottom: -5.0,
+        peck: Peck::Whole,
+        back: CycleReturn::Start,
+        feed: FeedRef::Plunge,
+    }
+}
+
+/// The input refusals, one input each.
+fn input_cases() -> Vec<Reached> {
+    let mill = |diameter: f64, flutes: u32, flute_length: f64| {
+        FlatEndMill::new(FlatEndMillSize {
+            diameter: Length::mm(diameter),
+            flutes,
+            flute_length: Length::mm(flute_length),
+        })
+    };
+    let step = |mm: f64| StepDown::new(Length::mm(mm));
+    let deep = Heights::new(HeightsSpec { clearance: 10.0, retract: 3.0, top: 0.0, bottom: -200.0 }).expect("heights");
+    vec![
+        Reached {
+            said: refused(Heights::new(HeightsSpec { clearance: f64::NAN, retract: 3.0, top: 0.0, bottom: -1.0 })),
+            key: "toolpath-not-finite",
+            tone: Tone::Refusal,
+        },
+        Reached { said: refused(Feed::new(0.0)), key: "toolpath-feed-not-positive", tone: Tone::Refusal },
+        Reached { said: refused(SpindleSpeed::new(-1.0)), key: "toolpath-speed-not-positive", tone: Tone::Refusal },
+        Reached { said: refused(mill(0.0, 2, 10.0)), key: "toolpath-diameter-not-positive", tone: Tone::Refusal },
+        Reached { said: refused(mill(6.0, 0, 10.0)), key: "toolpath-no-flutes", tone: Tone::Refusal },
+        Reached { said: refused(mill(6.0, 2, 0.0)), key: "toolpath-flute-length-not-positive", tone: Tone::Refusal },
+        Reached { said: refused(ToolNumber::new(0)), key: "toolpath-tool-number-zero", tone: Tone::Refusal },
+        Reached { said: refused(step(0.0)), key: "toolpath-step-down-not-positive", tone: Tone::Refusal },
+        Reached {
+            said: refused(LeadSize::new(Length::mm(2000.0))),
+            key: "toolpath-lead-out-of-range",
+            tone: Tone::Refusal,
+        },
+        Reached { said: refused(Dwell::new(Duration::ZERO)), key: "toolpath-dwell-zero", tone: Tone::Refusal },
+        Reached {
+            said: refused(Heights::new(HeightsSpec { clearance: 2.0, retract: 3.0, top: 0.0, bottom: -1.0 })),
+            key: "toolpath-clearance-below-retract",
+            tone: Tone::Refusal,
+        },
+        Reached {
+            said: refused(Heights::new(HeightsSpec { clearance: 10.0, retract: 0.0, top: 0.0, bottom: -1.0 })),
+            key: "toolpath-retract-not-above-top",
+            tone: Tone::Refusal,
+        },
+        Reached {
+            said: refused(Heights::new(HeightsSpec { clearance: 10.0, retract: 3.0, top: 0.0, bottom: 0.0 })),
+            key: "toolpath-bottom-not-below-top",
+            tone: Tone::Refusal,
+        },
+        Reached {
+            said: refused(deep.levels(step(0.001).expect("a step"))),
+            key: "toolpath-too-many-passes",
+            tone: Tone::Refusal,
+        },
+        Reached {
+            said: refused(DrillCycle::new(DrillSpec { holes: Vec::new(), ..one_hole() })),
+            key: "toolpath-no-holes",
+            tone: Tone::Refusal,
+        },
+        Reached {
+            said: refused(DrillCycle::new(DrillSpec { retract: -5.0, ..one_hole() })),
+            key: "toolpath-drill-retract-not-above-bottom",
+            tone: Tone::Refusal,
+        },
+        Reached {
+            said: refused(DrillCycle::new(DrillSpec { start: 1.0, ..one_hole() })),
+            key: "toolpath-drill-start-below-retract",
+            tone: Tone::Refusal,
+        },
+        Reached {
+            said: refused(DrillCycle::new(DrillSpec { peck: Peck::Steps { step: Length::mm(0.0) }, ..one_hole() })),
+            key: "toolpath-peck-not-positive",
+            tone: Tone::Refusal,
+        },
+        Reached {
+            said: refused(DrillCycle::new(DrillSpec { peck: Peck::Steps { step: Length::mm(1e-4) }, ..one_hole() })),
+            key: "toolpath-too-many-passes",
+            tone: Tone::Refusal,
+        },
+    ]
+}
+
+/// The move refusals, one input each.
+fn move_cases() -> Vec<Reached> {
+    let at = |x: f64, y: f64| Point3 { x, y, z: 0.0 };
+    let arc_to = |to: Point3, centre: Point2| Motion::Arc {
+        arc: ArcTo { to, centre, turn: Winding::CounterClockwise },
+        feed: FeedRef::Cut,
+    };
+    let fed_from_nowhere = {
+        let mut writer = ToolpathWriter::new(feeds());
+        writer.push(Move::new(MoveKind::Cut, Motion::Line { to: at(1.0, 0.0), feed: FeedRef::Cut }).expect("a move"))
+    };
+    let from_origin = |motion: Motion| {
+        let mut writer = ToolpathWriter::new(feeds());
+        writer.push(Move::new(MoveKind::Rapid, Motion::Rapid { to: at(1.0, 0.0) }).expect("a move")).expect("taken");
+        writer.push(Move::new(MoveKind::Cut, motion).expect("a move"))
+    };
+    vec![
+        Reached {
+            said: refused(Move::new(MoveKind::Rapid, Motion::Rapid { to: at(f64::INFINITY, 0.0) })),
+            key: "toolpath-move-not-finite",
+            tone: Tone::Error,
+        },
+        Reached {
+            said: refused(Move::new(MoveKind::Plunge, arc_to(at(0.0, 1.0), Point2 { x: 0.0, y: 0.0 }))),
+            key: "toolpath-move-kind-and-motion",
+            tone: Tone::Error,
+        },
+        Reached { said: refused(fed_from_nowhere), key: "toolpath-move-fed-from-nowhere", tone: Tone::Error },
+        Reached {
+            said: refused(from_origin(arc_to(at(1.0, 0.0), Point2 { x: 0.0, y: 0.0 }))),
+            key: "toolpath-move-whole-turn",
+            tone: Tone::Error,
+        },
+        Reached {
+            said: refused(from_origin(arc_to(at(0.0, 2.0), Point2 { x: 0.0, y: 0.0 }))),
+            key: "toolpath-move-arc-off-circle",
+            tone: Tone::Error,
+        },
+    ]
+}
+
+/// The program refusals, one input each.
+fn program_cases() -> Vec<Reached> {
+    let spindle_on = Spindle::On { speed: SpindleSpeed::new(12_000.0).expect("a speed"), turn: SpindleTurn::Clockwise };
+    let no_tool = ProgramWriter::new().spindle(spindle_on);
+    let spindle_off = {
+        let mut writer = ProgramWriter::new();
+        writer.tool_change(ToolChange {
+            number: ToolNumber::new(1).expect("a number"),
+            about: DisplayName::Given("6 mm end mill".into()),
+        });
+        writer.drill(DrillCycle::new(one_hole()).expect("a cycle"), feeds())
+    };
+    vec![
+        Reached { said: refused(no_tool), key: "toolpath-program-no-tool", tone: Tone::Refusal },
+        Reached { said: refused(spindle_off), key: "toolpath-program-spindle-off", tone: Tone::Refusal },
+    ]
+}
+
+/// The profile refusals, one input each.
+fn profile_cases() -> Vec<Reached> {
+    let none: [Contour<usize>; 0] = [];
+    let small = [circle(Point2 { x: 0.0, y: 0.0 }, 2.0)];
+    let open = [open_ell()];
+    let block = [square(30.0)];
+    let arc = Lead::Arc(LeadSize::new(Length::mm(1.0)).expect("a lead"));
+    let long = Lead::Straight(LeadSize::new(Length::mm(25.0)).expect("a lead"));
+    let shallow_tool =
+        FlatEndMill::new(FlatEndMillSize { diameter: Length::mm(6.0), flutes: 2, flute_length: Length::mm(5.0) })
+            .expect("a mill");
+    let with =
+        |chains: &[Contour<usize>], side: Side, leads: Leads| job(chains, side, Direction::Climb, leads).toolpath();
+    let mut stocked_on = job(&block, Side::On, Direction::Climb, direct());
+    stocked_on.stock_to_leave = Length::mm(0.5);
+    let mut eaten = job(&block, Side::Outside, Direction::Climb, direct());
+    eaten.stock_to_leave = Length::mm(-3.0);
+    let mut unknown = job(&block, Side::Outside, Direction::Climb, direct());
+    unknown.stock_to_leave = Length::mm(f64::NAN);
+    let mut shallow = job(&block, Side::Outside, Direction::Climb, direct());
+    shallow.tool = shallow_tool;
+    let mut fine = job(&block, Side::Outside, Direction::Climb, direct());
+    fine.heights =
+        Heights::new(HeightsSpec { clearance: 10.0, retract: 3.0, top: 0.0, bottom: -19.0 }).expect("heights");
+    fine.step_down = StepDown::new(Length::mm(0.001)).expect("a step");
+    vec![
+        Reached {
+            said: refused(with(&none, Side::Outside, direct())),
+            key: "toolpath-profile-no-chains",
+            tone: Tone::Refusal,
+        },
+        Reached {
+            said: refused(with(&open, Side::Inside, direct())),
+            key: "toolpath-profile-side-of-open-chain",
+            tone: Tone::Refusal,
+        },
+        Reached {
+            said: refused(with(&small, Side::Inside, direct())),
+            key: "toolpath-profile-tool-too-big",
+            tone: Tone::Refusal,
+        },
+        Reached {
+            said: refused(stocked_on.toolpath()),
+            key: "toolpath-profile-stock-on-centreline",
+            tone: Tone::Refusal,
+        },
+        Reached { said: refused(eaten.toolpath()), key: "toolpath-profile-stock-past-tool", tone: Tone::Refusal },
+        Reached { said: refused(unknown.toolpath()), key: "toolpath-not-finite", tone: Tone::Refusal },
+        Reached { said: refused(shallow.toolpath()), key: "toolpath-profile-deeper-than-flutes", tone: Tone::Refusal },
+        Reached {
+            said: refused(with(&block, Side::On, Leads { lead_in: arc, lead_out: Lead::Direct })),
+            key: "toolpath-profile-lead-on-centreline",
+            tone: Tone::Refusal,
+        },
+        Reached {
+            said: refused(with(&block, Side::Inside, Leads { lead_in: long, lead_out: Lead::Direct })),
+            key: "toolpath-profile-lead-hits-part",
+            tone: Tone::Refusal,
+        },
+        Reached { said: refused(fine.toolpath()), key: "toolpath-too-many-passes", tone: Tone::Refusal },
+    ]
+}
+
+#[test]
+fn every_refusal_is_reached_by_an_input_and_says_its_own_key() {
+    let cases: Vec<Reached> =
+        [input_cases(), move_cases(), program_cases(), profile_cases()].into_iter().flatten().collect();
+    for case in cases {
+        let phrase = case.said.phrase();
+        assert_eq!(phrase.key.text(), case.key, "the key of {phrase:?}");
+        assert_eq!(case.said.tone(), case.tone, "the tone of {}", case.key);
+    }
+}
+
+#[test]
+fn a_profile_refusal_is_the_one_asked_not_merely_some_refusal() {
+    let small = [circle(Point2 { x: 0.0, y: 0.0 }, 2.0)];
+    let refused = job(&small, Side::Inside, Direction::Climb, direct()).toolpath();
+    assert_eq!(refused, Err(ProfileRefusal::ToolTooBig { chain: 0, diameter: Length::mm(6.0) }));
+    let block = [square(30.0)];
+    let long = Lead::Straight(LeadSize::new(Length::mm(25.0)).expect("a lead"));
+    let refused =
+        job(&block, Side::Inside, Direction::Climb, Leads { lead_in: long, lead_out: Lead::Direct }).toolpath();
+    assert_eq!(refused, Err(ProfileRefusal::LeadHitsPart { chain: 0 }));
+    let mut unknown = job(&block, Side::Outside, Direction::Climb, direct());
+    unknown.stock_to_leave = Length::mm(f64::NAN);
+    assert_eq!(unknown.toolpath(), Err(ProfileRefusal::Input(InputRefusal::NotFinite)));
+    let fed = ToolpathWriter::new(feeds())
+        .push(Move::new(MoveKind::LeadIn, Motion::Line { to: Point3::ORIGIN, feed: FeedRef::Cut }).expect("a move"));
+    assert_eq!(fed, Err(MoveRefusal::FedFromNowhere { kind: MoveKind::LeadIn }));
+    assert_eq!(
+        ProgramWriter::new().drill(DrillCycle::new(one_hole()).expect("a cycle"), feeds()),
+        Err(ProgramRefusal::NoTool)
+    );
+}

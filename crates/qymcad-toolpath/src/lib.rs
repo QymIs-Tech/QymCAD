@@ -1,0 +1,40 @@
+//! The language of a toolpath and the strategies that write it: what a cutter does, in the frame of its setup, before
+//! any controller is told.
+//!
+//! - [`Move`] is one move of the cutter: a rapid, a straight feed or an arc in the XY plane (a helix where Z changes
+//!   along it), with its [`MoveKind`] (rapid, cut, plunge, ramp, lead-in, lead-out, retract) and the [`FeedRef`] it
+//!   runs at. G0, G1, G2 and G3 are the words of the post, never of this crate.
+//! - [`Toolpath`] is the moves of one operation and the [`FeedTable`] their references read; it is made only by a
+//!   [`ToolpathWriter`], which refuses a fed move from an unknown place, an arc whose ends are off one circle and a
+//!   whole turn in one move.
+//! - [`Program`] is the steps a post writes into one file: notes, tool changes, the spindle, the coolant, the feeds,
+//!   dwells, moves and drilling cycles; made only by a [`ProgramWriter`], which refuses a cut with no tool or with the
+//!   spindle stopped.
+//! - [`FlatEndMill`] is the cutter of a 2D strategy; [`Heights`] the four Z levels of an operation and
+//!   [`Heights::levels`] the one division of a depth into passes.
+//! - [`ProfileJob::toolpath`] is the 2D profile: chains of exact plane curves offset by the one offset of the program
+//!   ([`qymcad_curve2::Contour::offset_joined`]), cut level by level, entered and left by leads, climb or
+//!   conventional.
+//!
+//! Coordinates are absolute millimetres in the frame of the setup. Nothing here holds words: every refusal says
+//! itself through [`qymcad_phrase::Said`].
+
+mod input;
+mod moves;
+mod profile;
+mod program;
+mod rate;
+mod said;
+mod tool;
+
+pub use input::{Heights, HeightsSpec, InputRefusal, Lead, LeadSize, Leads, StepDown};
+pub use moves::{
+    ArcTo, FeedRef, FeedTable, Leg, Motion, MotionShape, Move, MoveKind, MoveRefusal, Start, Toolpath, ToolpathWriter,
+};
+pub use profile::{Direction, ProfileJob, ProfileRefusal, Side};
+pub use program::{
+    Coolant, CycleReturn, DrillCycle, DrillSpec, Dwell, Peck, Program, ProgramRefusal, ProgramWriter, Spindle,
+    SpindleTurn, Step, ToolChange,
+};
+pub use rate::{Feed, SpindleSpeed};
+pub use tool::{FlatEndMill, FlatEndMillSize, ToolNumber};

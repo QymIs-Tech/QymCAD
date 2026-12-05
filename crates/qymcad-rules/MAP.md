@@ -13,7 +13,7 @@ The layer table of the workspace as data: every crate, its layer, its order insi
 - `pub struct CrateRow` - One row of the layer table.
 - `const fn row(name: &'static str, layer: u8, kind: Kind) -> CrateRow`
 - `const fn resource(name: &'static str, within: Within) -> CrateRow`
-- `pub const LAYER_TABLE: [CrateRow; 47]` - The layer table of the workspace.
+- `pub const LAYER_TABLE: [CrateRow; 48]` - The layer table of the workspace.
 - `pub struct SameLayerSight` - The crates one crate may depend on inside its own layer, besides the resources order of [`Within`].
 - `pub const SAME_LAYER_SIGHT: [SameLayerSight; 12]` - The allowed dependencies inside one layer: the math refuses in phrases, curves and meshes read values, the mesh fit answers in kernel types, the rebuild translates the operations and runs on the job runner, the bundle reader brings an older document to the current schema through the compatibility steps, icons are coloured by the scheme, the plugin host adapts plugins to the tool contract.
 - `pub fn sight_in_layer(name: &str) -> &'static [&'static str]` - The crates of its own layer a crate may depend on by [`SAME_LAYER_SIGHT`]; none for a crate the list does not name.

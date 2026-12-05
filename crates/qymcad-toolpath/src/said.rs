@@ -1,0 +1,205 @@
+//! How the refusals of the toolpath are told to the person: a catalogue key per variant, its arguments and its tone,
+//! every match exhaustive, so a new variant without words does not build.
+//!
+//! A refusal of what the person asked (a height, a size, a side) is a refusal; a move the strategy laid against the
+//! language is an error, since the person did not cause it.
+
+use qymcad_phrase::{Arg, Measure, Phrase, Precision, Said, Tone, key};
+
+use crate::{InputRefusal, MotionShape, MoveKind, MoveRefusal, ProfileRefusal, ProgramRefusal};
+
+impl Said for InputRefusal {
+    fn phrase(&self) -> Phrase {
+        match *self {
+            InputRefusal::NotFinite => Phrase::new(key!("toolpath-not-finite")),
+            InputRefusal::FeedNotPositive { mm_per_min } => Phrase::new(key!("toolpath-feed-not-positive"))
+                .with("feed", Arg::Number(Measure { value: mm_per_min, precision: Precision::Whole })),
+            InputRefusal::SpeedNotPositive { rpm } => Phrase::new(key!("toolpath-speed-not-positive"))
+                .with("speed", Arg::Number(Measure { value: rpm, precision: Precision::Whole })),
+            InputRefusal::DiameterNotPositive { diameter } => {
+                Phrase::new(key!("toolpath-diameter-not-positive")).with("diameter", Arg::length(diameter.mm))
+            }
+            InputRefusal::NoFlutes => Phrase::new(key!("toolpath-no-flutes")),
+            InputRefusal::FluteLengthNotPositive { flute_length } => {
+                Phrase::new(key!("toolpath-flute-length-not-positive")).with("length", Arg::length(flute_length.mm))
+            }
+            InputRefusal::ToolNumberZero => Phrase::new(key!("toolpath-tool-number-zero")),
+            InputRefusal::StepDownNotPositive { step } => {
+                Phrase::new(key!("toolpath-step-down-not-positive")).with("step", Arg::length(step.mm))
+            }
+            InputRefusal::LeadOutOfRange { size, most } => Phrase::new(key!("toolpath-lead-out-of-range"))
+                .with("size", Arg::length(size.mm))
+                .with("most", Arg::length(most.mm)),
+            InputRefusal::DwellZero => Phrase::new(key!("toolpath-dwell-zero")),
+            InputRefusal::ClearanceBelowRetract { clearance, retract } => {
+                Phrase::new(key!("toolpath-clearance-below-retract"))
+                    .with("clearance", Arg::length(clearance))
+                    .with("retract", Arg::length(retract))
+            }
+            InputRefusal::RetractNotAboveTop { retract, top } => Phrase::new(key!("toolpath-retract-not-above-top"))
+                .with("retract", Arg::length(retract))
+                .with("top", Arg::length(top)),
+            InputRefusal::BottomNotBelowTop { top, bottom } => Phrase::new(key!("toolpath-bottom-not-below-top"))
+                .with("top", Arg::length(top))
+                .with("bottom", Arg::length(bottom)),
+            InputRefusal::TooManyPasses { depth, step } => Phrase::new(key!("toolpath-too-many-passes"))
+                .with("depth", Arg::length(depth.mm))
+                .with("step", Arg::length(step.mm)),
+            InputRefusal::NoHoles => Phrase::new(key!("toolpath-no-holes")),
+            InputRefusal::RetractNotAboveBottom { retract, bottom } => {
+                Phrase::new(key!("toolpath-drill-retract-not-above-bottom"))
+                    .with("retract", Arg::length(retract))
+                    .with("bottom", Arg::length(bottom))
+            }
+            InputRefusal::StartBelowRetract { start, retract } => {
+                Phrase::new(key!("toolpath-drill-start-below-retract"))
+                    .with("start", Arg::length(start))
+                    .with("retract", Arg::length(retract))
+            }
+            InputRefusal::PeckNotPositive { peck } => {
+                Phrase::new(key!("toolpath-peck-not-positive")).with("peck", Arg::length(peck.mm))
+            }
+        }
+    }
+
+    fn tone(&self) -> Tone {
+        match self {
+            InputRefusal::NotFinite
+            | InputRefusal::FeedNotPositive { .. }
+            | InputRefusal::SpeedNotPositive { .. }
+            | InputRefusal::DiameterNotPositive { .. }
+            | InputRefusal::NoFlutes
+            | InputRefusal::FluteLengthNotPositive { .. }
+            | InputRefusal::ToolNumberZero
+            | InputRefusal::StepDownNotPositive { .. }
+            | InputRefusal::LeadOutOfRange { .. }
+            | InputRefusal::DwellZero
+            | InputRefusal::ClearanceBelowRetract { .. }
+            | InputRefusal::RetractNotAboveTop { .. }
+            | InputRefusal::BottomNotBelowTop { .. }
+            | InputRefusal::TooManyPasses { .. }
+            | InputRefusal::NoHoles
+            | InputRefusal::RetractNotAboveBottom { .. }
+            | InputRefusal::StartBelowRetract { .. }
+            | InputRefusal::PeckNotPositive { .. } => Tone::Refusal,
+        }
+    }
+}
+
+/// The name of a kind of move, as a phrase to nest in a message.
+fn kind_phrase(kind: MoveKind) -> Arg {
+    let phrase = match kind {
+        MoveKind::Rapid => Phrase::new(key!("toolpath-kind-rapid")),
+        MoveKind::Cut => Phrase::new(key!("toolpath-kind-cut")),
+        MoveKind::Plunge => Phrase::new(key!("toolpath-kind-plunge")),
+        MoveKind::Ramp => Phrase::new(key!("toolpath-kind-ramp")),
+        MoveKind::LeadIn => Phrase::new(key!("toolpath-kind-lead-in")),
+        MoveKind::LeadOut => Phrase::new(key!("toolpath-kind-lead-out")),
+        MoveKind::Retract => Phrase::new(key!("toolpath-kind-retract")),
+    };
+    Arg::Phrase(Box::new(phrase))
+}
+
+/// The name of a shape of motion, as a phrase to nest in a message.
+fn motion_phrase(motion: MotionShape) -> Arg {
+    let phrase = match motion {
+        MotionShape::Rapid => Phrase::new(key!("toolpath-motion-rapid")),
+        MotionShape::Line => Phrase::new(key!("toolpath-motion-line")),
+        MotionShape::Arc => Phrase::new(key!("toolpath-motion-arc")),
+    };
+    Arg::Phrase(Box::new(phrase))
+}
+
+impl Said for MoveRefusal {
+    fn phrase(&self) -> Phrase {
+        match *self {
+            MoveRefusal::NotFinite => Phrase::new(key!("toolpath-move-not-finite")),
+            MoveRefusal::KindAndMotion { kind, motion } => Phrase::new(key!("toolpath-move-kind-and-motion"))
+                .with("kind", kind_phrase(kind))
+                .with("motion", motion_phrase(motion)),
+            MoveRefusal::FedFromNowhere { kind } => {
+                Phrase::new(key!("toolpath-move-fed-from-nowhere")).with("kind", kind_phrase(kind))
+            }
+            MoveRefusal::WholeTurn => Phrase::new(key!("toolpath-move-whole-turn")),
+            MoveRefusal::ArcEndsOffCircle { start, end } => Phrase::new(key!("toolpath-move-arc-off-circle"))
+                .with("start", Arg::length(start.mm))
+                .with("end", Arg::length(end.mm)),
+        }
+    }
+
+    fn tone(&self) -> Tone {
+        match self {
+            MoveRefusal::NotFinite
+            | MoveRefusal::KindAndMotion { .. }
+            | MoveRefusal::FedFromNowhere { .. }
+            | MoveRefusal::WholeTurn
+            | MoveRefusal::ArcEndsOffCircle { .. } => Tone::Error,
+        }
+    }
+}
+
+impl Said for ProgramRefusal {
+    fn phrase(&self) -> Phrase {
+        match self {
+            ProgramRefusal::NoTool => Phrase::new(key!("toolpath-program-no-tool")),
+            ProgramRefusal::SpindleOff => Phrase::new(key!("toolpath-program-spindle-off")),
+        }
+    }
+
+    fn tone(&self) -> Tone {
+        match self {
+            ProgramRefusal::NoTool | ProgramRefusal::SpindleOff => Tone::Refusal,
+        }
+    }
+}
+
+impl Said for ProfileRefusal {
+    fn phrase(&self) -> Phrase {
+        match *self {
+            ProfileRefusal::NoChains => Phrase::new(key!("toolpath-profile-no-chains")),
+            ProfileRefusal::SideOfOpenChain { chain } => {
+                Phrase::new(key!("toolpath-profile-side-of-open-chain")).with("chain", Arg::place(chain))
+            }
+            ProfileRefusal::ToolTooBig { chain, diameter } => Phrase::new(key!("toolpath-profile-tool-too-big"))
+                .with("chain", Arg::place(chain))
+                .with("diameter", Arg::length(diameter.mm)),
+            ProfileRefusal::Offset { cause, .. } => cause.phrase(),
+            ProfileRefusal::StockOnCentreline { stock } => {
+                Phrase::new(key!("toolpath-profile-stock-on-centreline")).with("stock", Arg::length(stock.mm))
+            }
+            ProfileRefusal::StockPastTool { stock, radius } => Phrase::new(key!("toolpath-profile-stock-past-tool"))
+                .with("stock", Arg::length(stock.mm))
+                .with("radius", Arg::length(radius.mm)),
+            ProfileRefusal::DeeperThanFlutes { depth, flute_length } => {
+                Phrase::new(key!("toolpath-profile-deeper-than-flutes"))
+                    .with("depth", Arg::length(depth.mm))
+                    .with("length", Arg::length(flute_length.mm))
+            }
+            ProfileRefusal::LeadOnCentreline => Phrase::new(key!("toolpath-profile-lead-on-centreline")),
+            ProfileRefusal::LeadHitsPart { chain } => {
+                Phrase::new(key!("toolpath-profile-lead-hits-part")).with("chain", Arg::place(chain))
+            }
+            ProfileRefusal::PieceNotLaid { chain } => {
+                Phrase::new(key!("toolpath-profile-piece-not-laid")).with("chain", Arg::place(chain))
+            }
+            ProfileRefusal::Input(cause) => cause.phrase(),
+            ProfileRefusal::Move(cause) => cause.phrase(),
+        }
+    }
+
+    fn tone(&self) -> Tone {
+        match self {
+            ProfileRefusal::NoChains
+            | ProfileRefusal::SideOfOpenChain { .. }
+            | ProfileRefusal::ToolTooBig { .. }
+            | ProfileRefusal::StockOnCentreline { .. }
+            | ProfileRefusal::StockPastTool { .. }
+            | ProfileRefusal::DeeperThanFlutes { .. }
+            | ProfileRefusal::LeadOnCentreline
+            | ProfileRefusal::LeadHitsPart { .. } => Tone::Refusal,
+            ProfileRefusal::PieceNotLaid { .. } | ProfileRefusal::Offset { .. } => Tone::Error,
+            ProfileRefusal::Input(cause) => cause.tone(),
+            ProfileRefusal::Move(cause) => cause.tone(),
+        }
+    }
+}

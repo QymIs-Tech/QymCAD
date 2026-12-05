@@ -338,6 +338,14 @@ impl<T: Copy> Contour<T> {
         best
     }
 
+    /// HOW FAR `p` STANDS FROM THE CONTOUR: the distance to its nearest place ([`Curve::nearest`] on every edge), with
+    /// none of the work of [`Contour::nearest_station`] on where along it that place stands; `None` for a contour of
+    /// no edge.
+    #[must_use]
+    pub fn distance_to(&self, p: Point2) -> Option<f64> {
+        self.edges.iter().map(|tagged| tagged.curve.nearest(p).point.distance(p)).reduce(f64::min)
+    }
+
     /// The circle a closed contour is: one whole circle, or arcs of one circle (centres and radii within `tol::WELD`)
     /// that run round it once. `None` for any other contour. The answer is a whole circle starting at angle zero.
     #[must_use]

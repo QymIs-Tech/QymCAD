@@ -1,0 +1,22 @@
+[package]
+name = "qymcad-toolpath"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE LANGUAGE OF A TOOLPATH AND THE STRATEGIES THAT WRITE IT. The moves of a cutter in the frame of its setup, each
+# with the kind of work it does and the feed it runs at, and the program steps around them (tool change, spindle,
+# coolant, dwell, drilling cycle); the cutter shape; the 2D profile strategy over the chains of `qymcad-curve2`. It
+# knows no document, no kernel and no interface: a chain comes in as a `Contour`, a toolpath goes out to the post.
+[dependencies]
+qymcad-math.workspace = true
+qymcad-phrase.workspace = true
+qymcad-value.workspace = true
+qymcad-curve2.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

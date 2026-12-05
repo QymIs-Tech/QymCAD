@@ -1,0 +1,286 @@
+//! What the probes of the toolpath share: the shapes a profile is run round, the cutter and the settings of a plain
+//! job, and the readings of a toolpath the invariants are checked by.
+
+use qymcad_curve2::{Arc2, Bulge, Closure, Contour, Curve, EllipseArc2, Segment2, Sweep, TaggedEdge};
+use qymcad_math::{Angle, Length, Point2, Point3, Vec2, ring_area, tol};
+use qymcad_toolpath::{
+    Direction, Feed, FeedTable, FlatEndMill, FlatEndMillSize, Heights, HeightsSpec, Lead, LeadSize, Leads, Motion,
+    MoveKind, ProfileJob, Side, SpindleTurn, Start, StepDown, Toolpath,
+};
+
+/// A shape a profile is run round, by name.
+pub(crate) struct Shape {
+    /// What the shape is, for the message of a failed probe.
+    pub(crate) name: &'static str,
+    /// The chain.
+    pub(crate) chain: Contour<usize>,
+}
+
+/// The square of `side` about the origin, counter-clockwise.
+pub(crate) fn square(side: f64) -> Contour<usize> {
+    let h = 0.5 * side;
+    let corners = [Point2 { x: -h, y: -h }, Point2 { x: h, y: -h }, Point2 { x: h, y: h }, Point2 { x: -h, y: h }];
+    let vertices: Vec<Bulge> = corners.iter().map(|&at| Bulge { at, bulge: 0.0 }).collect();
+    Contour::of_bulges(&vertices, Closure::Closed).expect("the sides of a square meet")
+}
+
+/// The whole circle of `radius` about `centre`.
+pub(crate) fn circle(centre: Point2, radius: f64) -> Contour<usize> {
+    let curve = Curve::Round(Arc2 { centre, radius, start: Angle::ZERO, sweep: Sweep::Whole });
+    Contour::new(vec![TaggedEdge { curve, tag: 0 }]).expect("a circle is a contour")
+}
+
+/// The rectangle `size` (width along X, height along Y) about the origin with corners rounded by `r`,
+/// counter-clockwise.
+pub(crate) fn rounded_rectangle(size: Vec2, r: f64) -> Contour<usize> {
+    let w = 0.5 * size.x;
+    let h = 0.5 * size.y;
+    let quarter = (core::f64::consts::PI / 8.0).tan();
+    let vertices = [
+        Bulge { at: Point2 { x: -w + r, y: -h }, bulge: 0.0 },
+        Bulge { at: Point2 { x: w - r, y: -h }, bulge: quarter },
+        Bulge { at: Point2 { x: w, y: -h + r }, bulge: 0.0 },
+        Bulge { at: Point2 { x: w, y: h - r }, bulge: quarter },
+        Bulge { at: Point2 { x: w - r, y: h }, bulge: 0.0 },
+        Bulge { at: Point2 { x: -w + r, y: h }, bulge: quarter },
+        Bulge { at: Point2 { x: -w, y: h - r }, bulge: 0.0 },
+        Bulge { at: Point2 { x: -w, y: -h + r }, bulge: quarter },
+    ];
+    Contour::of_bulges(&vertices, Closure::Closed).expect("a rounded rectangle is a contour")
+}
+
+/// The slot `size` (length along X, width along Y) about the origin: two lines and two half circles,
+/// counter-clockwise.
+pub(crate) fn slot(size: Vec2) -> Contour<usize> {
+    let r = 0.5 * size.y;
+    let straight = 0.5 * size.x - r;
+    let vertices = [
+        Bulge { at: Point2 { x: -straight, y: -r }, bulge: 0.0 },
+        Bulge { at: Point2 { x: straight, y: -r }, bulge: 1.0 },
+        Bulge { at: Point2 { x: straight, y: r }, bulge: 0.0 },
+        Bulge { at: Point2 { x: -straight, y: r }, bulge: 1.0 },
+    ];
+    Contour::of_bulges(&vertices, Closure::Closed).expect("a slot is a contour")
+}
+
+/// An open chain: a line, a quarter arc and a line, an L with a rounded corner.
+pub(crate) fn open_ell() -> Contour<usize> {
+    let quarter = (core::f64::consts::PI / 8.0).tan();
+    let vertices = [
+        Bulge { at: Point2 { x: -20.0, y: -10.0 }, bulge: 0.0 },
+        Bulge { at: Point2 { x: 10.0, y: -10.0 }, bulge: quarter },
+        Bulge { at: Point2 { x: 20.0, y: 0.0 }, bulge: 0.0 },
+        Bulge { at: Point2 { x: 20.0, y: 20.0 }, bulge: 0.0 },
+    ];
+    Contour::of_bulges(&vertices, Closure::Open).expect("an open L is a contour")
+}
+
+/// A C of 42 x 40, counter-clockwise, its cavity of 20 x 16 opening to +X by a mouth 4 mm wide between lips 8 mm
+/// thick: the outside of the 6 mm cutter closes the mouth and leaves the cavity a hole of its own, run the other way
+/// round; inside, each lip leaves the cutter's centre a strip 2 mm wide.
+pub(crate) fn c_shape() -> Contour<usize> {
+    let corners = [
+        Point2 { x: -20.0, y: -20.0 },
+        Point2 { x: 22.0, y: -20.0 },
+        Point2 { x: 22.0, y: -2.0 },
+        Point2 { x: 14.0, y: -2.0 },
+        Point2 { x: 14.0, y: -8.0 },
+        Point2 { x: -6.0, y: -8.0 },
+        Point2 { x: -6.0, y: 8.0 },
+        Point2 { x: 14.0, y: 8.0 },
+        Point2 { x: 14.0, y: 2.0 },
+        Point2 { x: 22.0, y: 2.0 },
+        Point2 { x: 22.0, y: 20.0 },
+        Point2 { x: -20.0, y: 20.0 },
+    ];
+    let vertices: Vec<Bulge> = corners.iter().map(|&at| Bulge { at, bulge: 0.0 }).collect();
+    Contour::of_bulges(&vertices, Closure::Closed).expect("the sides of a C meet")
+}
+
+/// The whole ellipse 30 x 20 about the origin, counter-clockwise: its tightest bend, 100 / 15 = 6.7 mm at the ends
+/// of its long axis, is wider than the 3 mm the 6 mm cutter keeps inside.
+pub(crate) fn ellipse() -> Contour<usize> {
+    let curve = Curve::Oval(EllipseArc2 {
+        centre: Point2 { x: 0.0, y: 0.0 },
+        major: Vec2 { x: 15.0, y: 0.0 },
+        minor: Vec2 { x: 0.0, y: 10.0 },
+        start: Angle::ZERO,
+        sweep: Sweep::Whole,
+    });
+    Contour::new(vec![TaggedEdge { curve, tag: 0 }]).expect("an ellipse is a contour")
+}
+
+/// The four closed shapes every side and direction is run round, each wide enough inside for the 6 mm cutter.
+pub(crate) fn shapes() -> Vec<Shape> {
+    vec![
+        Shape { name: "square 30", chain: square(30.0) },
+        Shape { name: "circle r12", chain: circle(Point2 { x: 0.0, y: 0.0 }, 12.0) },
+        Shape { name: "rounded rectangle 40 x 30 r5", chain: rounded_rectangle(Vec2 { x: 40.0, y: 30.0 }, 5.0) },
+        Shape { name: "slot 40 x 16", chain: slot(Vec2 { x: 40.0, y: 16.0 }) },
+    ]
+}
+
+/// A flat end mill of 6 mm, two flutes, 20 mm of flute.
+pub(crate) fn mill_6() -> FlatEndMill {
+    FlatEndMill::new(FlatEndMillSize { diameter: Length::mm(6.0), flutes: 2, flute_length: Length::mm(20.0) })
+        .expect("a 6 mm end mill")
+}
+
+/// Clearance 10, retract 3, top 0, bottom -7.
+pub(crate) fn heights() -> Heights {
+    Heights::new(HeightsSpec { clearance: 10.0, retract: 3.0, top: 0.0, bottom: -7.0 }).expect("heights in order")
+}
+
+/// A step down of 2 mm: four passes over 7 mm, the last of 1 mm.
+pub(crate) fn step_2() -> StepDown {
+    StepDown::new(Length::mm(2.0)).expect("a step down")
+}
+
+/// 800 mm/min along the cut, 200 down.
+pub(crate) fn feeds() -> FeedTable {
+    FeedTable { cut: Feed::new(800.0).expect("a feed"), plunge: Feed::new(200.0).expect("a feed") }
+}
+
+/// The leads a probe is run with, by name.
+pub(crate) struct NamedLeads {
+    /// What the leads are, for the message of a failed probe.
+    pub(crate) name: &'static str,
+    /// The leads.
+    pub(crate) leads: Leads,
+}
+
+/// No lead, straight leads of 2 mm and arc leads of 1.5 mm.
+pub(crate) fn every_lead() -> Vec<NamedLeads> {
+    let straight = Lead::Straight(LeadSize::new(Length::mm(2.0)).expect("a lead"));
+    let arc = Lead::Arc(LeadSize::new(Length::mm(1.5)).expect("a lead"));
+    vec![
+        NamedLeads { name: "direct", leads: Leads { lead_in: Lead::Direct, lead_out: Lead::Direct } },
+        NamedLeads { name: "straight 2", leads: Leads { lead_in: straight, lead_out: straight } },
+        NamedLeads { name: "arc 1.5", leads: Leads { lead_in: arc, lead_out: arc } },
+    ]
+}
+
+/// The leads of a cutter run on its chain: none.
+pub(crate) fn direct() -> Leads {
+    Leads { lead_in: Lead::Direct, lead_out: Lead::Direct }
+}
+
+/// The plain job over `chains`: the 6 mm cutter, the heights above, 2 mm a pass, no stock, the spindle clockwise; a
+/// probe of the other spindle sets it on the job.
+pub(crate) fn job(chains: &[Contour<usize>], side: Side, direction: Direction, leads: Leads) -> ProfileJob<'_, usize> {
+    ProfileJob {
+        chains,
+        side,
+        tool: mill_6(),
+        heights: heights(),
+        step_down: step_2(),
+        stock_to_leave: Length::mm(0.0),
+        feeds: feeds(),
+        leads,
+        direction,
+        spindle: SpindleTurn::Clockwise,
+    }
+}
+
+/// The points along every move of `kinds`: a straight move at nine even places, an arc at its laid points within
+/// [`tol::SAG_MIN`], each with the Z it stands at.
+pub(crate) fn samples(path: &Toolpath, kinds: &[MoveKind]) -> Vec<Point3> {
+    let mut out = Vec::new();
+    for leg in path.legs() {
+        let Start::At(from) = leg.start else { continue };
+        if !kinds.contains(&leg.step.kind()) {
+            continue;
+        }
+        match leg.step.motion() {
+            Motion::Rapid { to } | Motion::Line { to, .. } => {
+                out.extend((0..=8).map(|k| from.lerp(*to, f64::from(k) / 8.0)));
+            }
+            Motion::Arc { arc, .. } => {
+                let curve = Curve::Round(arc.curve(from).expect("an arc move is an arc"));
+                let laid = curve.polyline(tol::SAG_MIN);
+                let count = laid.len().max(2) - 1;
+                out.extend(laid.iter().enumerate().map(|(k, q)| {
+                    let share = f64::from(u32::try_from(k).expect("few points"))
+                        / f64::from(u32::try_from(count).expect("few points"));
+                    Point3::at(*q, from.z + (arc.to.z - from.z) * share)
+                }));
+            }
+        }
+    }
+    out
+}
+
+/// Every kind of fed move.
+pub(crate) const FED: [MoveKind; 6] =
+    [MoveKind::Cut, MoveKind::Plunge, MoveKind::Ramp, MoveKind::LeadIn, MoveKind::LeadOut, MoveKind::Retract];
+
+/// How far `p` stands from the nearest of `chains`, seen from above.
+pub(crate) fn gap(chains: &[Contour<usize>], p: Point3) -> f64 {
+    gap_2(chains, Point2 { x: p.x, y: p.y })
+}
+
+/// How far `q` stands from the nearest of `chains`.
+fn gap_2(chains: &[Contour<usize>], q: Point2) -> f64 {
+    chains.iter().filter_map(|chain| chain.distance_to(q)).fold(f64::INFINITY, f64::min)
+}
+
+/// A hand of a cut: the side of its motion the wall stands on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Hand {
+    /// The wall on the left of the motion.
+    Left,
+    /// The wall on the right of the motion.
+    Right,
+}
+
+/// The hand of every cut of `path`: a probe 0.01 mm to the left of the middle of the cut stands nearer the chains
+/// than the cut where the wall is on the left.
+pub(crate) fn hands(path: &Toolpath, chains: &[Contour<usize>]) -> Vec<Hand> {
+    let mut out = Vec::new();
+    for leg in path.legs() {
+        let Start::At(from) = leg.start else { continue };
+        if leg.step.kind() != MoveKind::Cut {
+            continue;
+        }
+        let start = Point2 { x: from.x, y: from.y };
+        let curve = match leg.step.motion() {
+            Motion::Rapid { to } | Motion::Line { to, .. } => {
+                Curve::Line(Segment2 { from: start, to: Point2 { x: to.x, y: to.y } })
+            }
+            Motion::Arc { arc, .. } => Curve::Round(arc.curve(from).expect("an arc move is an arc")),
+        };
+        let Some(way) = curve.tangent(0.5) else { continue };
+        let middle = curve.at(0.5);
+        let probe = middle + way.left().get() * 0.01;
+        out.push(if gap_2(chains, probe) < gap_2(chains, middle) { Hand::Left } else { Hand::Right });
+    }
+    out
+}
+
+/// How many plunges the toolpath makes.
+pub(crate) fn plunges(path: &Toolpath) -> usize {
+    path.moves().iter().filter(|step| step.kind() == MoveKind::Plunge).count()
+}
+
+/// The signed area of the first pass of cuts, seen from above: positive when the cutter ran it counter-clockwise.
+pub(crate) fn first_pass_area(path: &Toolpath) -> f64 {
+    let mut ring: Vec<Point2> = Vec::new();
+    let mut began = false;
+    for leg in path.legs() {
+        match leg.step.kind() {
+            MoveKind::Plunge if began => break,
+            MoveKind::Plunge => began = true,
+            MoveKind::Cut => {
+                let Start::At(from) = leg.start else { continue };
+                ring.push(Point2 { x: from.x, y: from.y });
+                if let Motion::Arc { arc, .. } = leg.step.motion() {
+                    let curve = Curve::Round(arc.curve(from).expect("an arc move is an arc"));
+                    ring.extend(curve.polyline(tol::SAG_MIN).into_iter().skip(1));
+                    ring.pop();
+                }
+            }
+            MoveKind::Rapid | MoveKind::Ramp | MoveKind::LeadIn | MoveKind::LeadOut | MoveKind::Retract => {}
+        }
+    }
+    ring_area(&ring)
+}

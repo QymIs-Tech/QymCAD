@@ -1,0 +1,303 @@
+//! What an operation is asked with, each checked once where it is made: the four heights, the step down, the leads,
+//! and why one of them (or a rate, a cutter, a dwell, a drilling cycle) was not taken.
+//!
+//! Heights are absolute Z in the frame of the setup. The levels of the passes come from one door,
+//! [`Heights::levels`], so the profile, the pocket and the face divide a depth alike.
+
+use qymcad_math::{Length, tol};
+use qymcad_value::{CountRange, count_of};
+
+/// The most passes or pecks one depth is divided into: 10 000 is 100 mm taken 0.01 mm at a time, past any depth a
+/// 2.5D strategy cuts or a drill reaches; a step that asks more is a typing slip, and the program it would make is
+/// millions of lines.
+const MOST_PASSES: u32 = 10_000;
+
+/// The longest a lead may be: 1000 mm, the reach of a large router table; a lead is a few millimetres.
+const MOST_LEAD: Length = Length::mm(1000.0);
+
+/// The four heights an operation is asked with, absolute Z in the frame of the setup.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HeightsSpec {
+    /// Where the cutter travels between chains and arrives from: clear of the part, the stock and the clamps.
+    pub clearance: f64,
+    /// Where the cutter rises to between passes, and plunges from: above the top of the material.
+    pub retract: f64,
+    /// The top of the material the operation cuts.
+    pub top: f64,
+    /// The deepest the cutter goes.
+    pub bottom: f64,
+}
+
+/// The four heights of an operation: `clearance >= retract > top > bottom`, all finite. Made only by [`Heights::new`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Heights {
+    spec: HeightsSpec,
+}
+
+impl Heights {
+    /// The heights of `spec`.
+    ///
+    /// # Errors
+    ///
+    /// [`InputRefusal::NotFinite`] for a height that is not a finite number, [`InputRefusal::ClearanceBelowRetract`],
+    /// [`InputRefusal::RetractNotAboveTop`] and [`InputRefusal::BottomNotBelowTop`] for heights out of their order.
+    pub fn new(spec: HeightsSpec) -> Result<Heights, InputRefusal> {
+        let HeightsSpec { clearance, retract, top, bottom } = spec;
+        if !(clearance.is_finite() && retract.is_finite() && top.is_finite() && bottom.is_finite()) {
+            return Err(InputRefusal::NotFinite);
+        }
+        if clearance < retract {
+            return Err(InputRefusal::ClearanceBelowRetract { clearance, retract });
+        }
+        if retract <= top {
+            return Err(InputRefusal::RetractNotAboveTop { retract, top });
+        }
+        if bottom >= top {
+            return Err(InputRefusal::BottomNotBelowTop { top, bottom });
+        }
+        Ok(Heights { spec })
+    }
+
+    /// The clearance height.
+    #[must_use]
+    pub fn clearance(self) -> f64 {
+        self.spec.clearance
+    }
+
+    /// The retract height.
+    #[must_use]
+    pub fn retract(self) -> f64 {
+        self.spec.retract
+    }
+
+    /// The top of the material.
+    #[must_use]
+    pub fn top(self) -> f64 {
+        self.spec.top
+    }
+
+    /// The bottom of the cut.
+    #[must_use]
+    pub fn bottom(self) -> f64 {
+        self.spec.bottom
+    }
+
+    /// How deep the operation cuts: from the top to the bottom.
+    #[must_use]
+    pub fn depth(self) -> Length {
+        Length::mm(self.spec.top - self.spec.bottom)
+    }
+
+    /// THE Z OF EVERY PASS, from the top down: `ceil(depth / step)` passes, each a full step below the one before,
+    /// the last one exactly at the bottom. A depth that is a whole number of steps to within [`tol::VALUE`] of the
+    /// ratio takes that number: 6 mm at 2 mm is three passes, not four with the last of 1e-15 mm.
+    ///
+    /// # Errors
+    ///
+    /// [`InputRefusal::TooManyPasses`] for more passes than a 2.5D strategy cuts.
+    pub fn levels(self, step: StepDown) -> Result<Vec<f64>, InputRefusal> {
+        let passes = passes(Cut { depth: self.depth(), step: step.length() })?;
+        Ok((1..=passes)
+            .map(
+                |pass| {
+                    if pass == passes { self.spec.bottom } else { self.spec.top - f64::from(pass) * step.length().mm }
+                },
+            )
+            .collect())
+    }
+}
+
+/// How deep one pass cuts below the one before: finite and above zero. Made only by [`StepDown::new`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StepDown {
+    step: Length,
+}
+
+impl StepDown {
+    /// The step down of `step`.
+    ///
+    /// # Errors
+    ///
+    /// [`InputRefusal::StepDownNotPositive`] for a step that is not finite or not above zero.
+    pub fn new(step: Length) -> Result<StepDown, InputRefusal> {
+        if positive(step.mm) { Ok(StepDown { step }) } else { Err(InputRefusal::StepDownNotPositive { step }) }
+    }
+
+    /// The step.
+    #[must_use]
+    pub fn length(self) -> Length {
+        self.step
+    }
+}
+
+/// The size of a lead: its length if straight, its radius if an arc; longer than [`tol::SAME_POINT`] (an arc of a
+/// shorter radius has no centre to turn about) and at most 1000 mm. Made only by
+/// [`LeadSize::new`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LeadSize {
+    size: Length,
+}
+
+impl LeadSize {
+    /// The lead size `size`.
+    ///
+    /// # Errors
+    ///
+    /// [`InputRefusal::LeadOutOfRange`] for a size that is not finite, not above zero or past 1000 mm.
+    pub fn new(size: Length) -> Result<LeadSize, InputRefusal> {
+        if size.mm.is_finite() && size.mm > tol::SAME_POINT.mm && size.mm <= MOST_LEAD.mm {
+            Ok(LeadSize { size })
+        } else {
+            Err(InputRefusal::LeadOutOfRange { size, most: MOST_LEAD })
+        }
+    }
+
+    /// The size.
+    #[must_use]
+    pub fn length(self) -> Length {
+        self.size
+    }
+}
+
+/// How the cutter enters or leaves a pass at its level. A lead lies on the side of the path away from the material,
+/// so the cutter meets the wall moving along it, not into it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Lead {
+    /// No lead: the cutter plunges onto the path and rises from it.
+    Direct,
+    /// A straight line square to the path, of the given length, from (or to) the side away from the material.
+    Straight(LeadSize),
+    /// A quarter of a circle of the given radius, tangent to the path where it meets it, on the side away from the
+    /// material.
+    Arc(LeadSize),
+}
+
+/// The lead into every pass and the lead out of it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Leads {
+    /// How the cutter enters a pass.
+    pub lead_in: Lead,
+    /// How the cutter leaves a pass.
+    pub lead_out: Lead,
+}
+
+/// Why a value an operation or a program is asked with was not taken.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum InputRefusal {
+    /// A value of the job (a height, a coordinate, the stock) is not a finite number.
+    NotFinite,
+    /// A feed is not above zero.
+    FeedNotPositive {
+        /// The feed asked, mm/min.
+        mm_per_min: f64,
+    },
+    /// A spindle speed is not above zero.
+    SpeedNotPositive {
+        /// The speed asked, turns per minute.
+        rpm: f64,
+    },
+    /// A cutter diameter is not above zero.
+    DiameterNotPositive {
+        /// The diameter asked.
+        diameter: Length,
+    },
+    /// A cutter has no flutes.
+    NoFlutes,
+    /// A flute length is not above zero.
+    FluteLengthNotPositive {
+        /// The flute length asked.
+        flute_length: Length,
+    },
+    /// A tool number of zero.
+    ToolNumberZero,
+    /// A step down is not above zero.
+    StepDownNotPositive {
+        /// The step asked.
+        step: Length,
+    },
+    /// A lead is not above zero or longer than the longest taken.
+    LeadOutOfRange {
+        /// The size asked.
+        size: Length,
+        /// The longest taken.
+        most: Length,
+    },
+    /// A dwell of no time.
+    DwellZero,
+    /// The clearance height stands below the retract height.
+    ClearanceBelowRetract {
+        /// The clearance Z.
+        clearance: f64,
+        /// The retract Z.
+        retract: f64,
+    },
+    /// The retract height does not stand above the top of the material.
+    RetractNotAboveTop {
+        /// The retract Z.
+        retract: f64,
+        /// The top Z.
+        top: f64,
+    },
+    /// The bottom does not stand below the top.
+    BottomNotBelowTop {
+        /// The top Z.
+        top: f64,
+        /// The bottom Z.
+        bottom: f64,
+    },
+    /// The step down divides the depth into more passes than a strategy cuts.
+    TooManyPasses {
+        /// The depth.
+        depth: Length,
+        /// The step down.
+        step: Length,
+    },
+    /// A drilling cycle with no hole.
+    NoHoles,
+    /// The retract plane of a drilling cycle does not stand above its bottom.
+    RetractNotAboveBottom {
+        /// The retract Z.
+        retract: f64,
+        /// The bottom Z.
+        bottom: f64,
+    },
+    /// The start level of a drilling cycle stands below its retract plane.
+    StartBelowRetract {
+        /// The start Z.
+        start: f64,
+        /// The retract Z.
+        retract: f64,
+    },
+    /// A peck of a drilling cycle is not above zero.
+    PeckNotPositive {
+        /// The peck asked.
+        peck: Length,
+    },
+}
+
+/// Whether a number of the job is a size at all: finite and above zero. A NaN fails the comparison and an infinity
+/// the finite test, so neither passes as a size.
+pub(crate) fn positive(value: f64) -> bool {
+    value.is_finite() && value > 0.0
+}
+
+/// A depth taken a step at a time: the passes of a profile, the pecks of a drill.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Cut {
+    /// How deep it goes in all.
+    pub(crate) depth: Length,
+    /// How deep each pass or peck goes, above zero.
+    pub(crate) step: Length,
+}
+
+/// How many passes `cut` takes: `ceil(depth / step)`, a whole number of steps to within [`tol::VALUE`] of the ratio
+/// taking that number, at least one.
+///
+/// # Errors
+///
+/// [`InputRefusal::TooManyPasses`] past [`MOST_PASSES`]: a step that asks more is a typing slip.
+pub(crate) fn passes(cut: Cut) -> Result<u32, InputRefusal> {
+    let wanted = (cut.depth.mm / cut.step.mm - tol::VALUE).ceil().max(1.0);
+    count_of(wanted, CountRange { min: 1, max: MOST_PASSES })
+        .ok_or(InputRefusal::TooManyPasses { depth: cut.depth, step: cut.step })
+}

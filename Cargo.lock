@@ -4815,6 +4815,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "qymcad-toolpath"
+version = "0.2.0"
+dependencies = [
+ "proptest",
+ "qymcad-curve2",
+ "qymcad-math",
+ "qymcad-phrase",
+ "qymcad-value",
+]
+
+[[package]]
 name = "qymcad-tree"
 version = "0.2.0"
 dependencies = [

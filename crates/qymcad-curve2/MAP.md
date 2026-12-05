@@ -467,6 +467,7 @@ A chain of exact plane curves with a tag per edge: the one form a profile, a reg
   - `pub fn length(&self) -> f64` - The length of the contour: the sum of the lengths of its edges.
   - `pub fn at_length(&self, along: f64) -> Option<Station>` - THE PLACE `along` FROM THE START OF THE CONTOUR BY ITS LENGTH, edge after edge ([`Curve::at_length`]): the edge it lies on, the place on that edge, and the way the contour runs there.
   - `pub fn nearest_station(&self, p: Point2) -> Option<Station>` - THE PLACE OF THE CONTOUR NEAREST `p` ([`Curve::nearest`] on every edge), with how far along the contour it stands; `None` for a contour of no edge.
+  - `pub fn distance_to(&self, p: Point2) -> Option<f64>` - HOW FAR `p` STANDS FROM THE CONTOUR: the distance to its nearest place ([`Curve::nearest`] on every edge), with none of the work of [`Contour::nearest_station`] on where along it that place stands; `None` for a contour of no edge.
   - `pub fn as_circle(&self) -> Option<Arc2>` - The circle a closed contour is: one whole circle, or arcs of one circle (centres and radii within `tol::WELD`) that run round it once.
   - `pub fn centroid(&self) -> Option<Point2>` - The centre of the area of a closed contour, from its laid points; `None` for an open contour or one of no area (an area under `tol::WELD` times its length: thinner than the weld distance everywhere).
   - `fn laid(&self) -> &[Point2]` - The points of the contour with each edge laid at the sag of its own size, laid the first time.
