@@ -21,7 +21,7 @@ use crate::doors::os::SystemOs;
 use crate::panels::ProgramPanels;
 use crate::panels::bench::BenchPanels;
 use crate::program::Program;
-use crate::start::graphics::choose;
+use crate::start::graphics::Windowing;
 use crate::start::{Canvas, FailedStart, PluginLoad, START_WINDOW, StartAsk, StartFailure};
 
 /// THE PROGRAM AND ITS SHELL: what one frame of the toolkit runs.
@@ -139,20 +139,8 @@ pub(crate) fn run() -> ExitCode {
         )
         .with_numbers(opened.store.settings().general.numbers),
     );
-    let chosen = choose(&started.previous.events, &opened.store, &started.lifecycle);
-    let mut options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size([qymcad_math::single(START_WINDOW.x), qymcad_math::single(START_WINDOW.y)]),
-        renderer: eframe::Renderer::Wgpu,
-        persist_window: false,
-        persistence_path: None,
-        ..eframe::NativeOptions::default()
-    };
-    if let Some(setup) = chosen.setup {
-        options.wgpu_options.wgpu_setup = setup;
-    }
+    let windowing = Rc::new(Windowing::of(&started.previous.events, &opened.store, &started.lifecycle));
     let failed: Rc<RefCell<Option<FailedStart>>> = Rc::new(RefCell::new(None));
-    let failed_in = Rc::clone(&failed);
     let os: Arc<dyn Os> = Arc::<SystemOs>::clone(&system);
     let pending = Rc::new(RefCell::new(Some(StartAsk {
         home,
@@ -161,32 +149,11 @@ pub(crate) fn run() -> ExitCode {
         os,
         system: Some(Arc::clone(&system)),
         locale,
-        drawing: chosen.drawing,
+        drawing: crate::start::Drawing::processor(),
         plugins: PluginLoad::PersonsFolder,
         copy: crate::panels::updates::ThisCopy::of_this_process(),
     })));
-    let pending_in = Rc::clone(&pending);
-    let canvas = RefCell::new(Some(chosen.canvas));
-    let ran = eframe::run_native(
-        qymcad_home::APP_ID,
-        options,
-        Box::new(move |creation| {
-            let Some(ask) = pending_in.borrow_mut().take() else {
-                return Err(Box::new(StartRefused { words: String::new() }));
-            };
-            match Program::start(ask) {
-                Ok(program) => {
-                    let canvas = canvas.borrow_mut().take().unwrap_or(Canvas::Processor);
-                    Ok(Box::new(Frontend::new(program, canvas, &creation.egui_ctx)))
-                }
-                Err(failure) => {
-                    let words = format!("{:?}", failure.failure.phrase());
-                    *failed_in.borrow_mut() = Some(*failure);
-                    Err(Box::new(StartRefused { words }))
-                }
-            }
-        }),
-    );
+    let ran = open_window(&windowing, &pending, &failed);
     if let Some(FailedStart { failure, lifecycle }) = failed.borrow_mut().take() {
         let message = Notice { tone: failure.tone(), phrase: failure.phrase() };
         system.tell_until(&message, &|| signalled(lifecycle.as_ref()));
@@ -206,6 +173,59 @@ pub(crate) fn run() -> ExitCode {
     match ran {
         Ok(()) => ExitCode::SUCCESS,
         Err(_) => ExitCode::FAILURE,
+    }
+}
+
+/// THE WINDOW OPENED, as many times as it takes: a window that did not open on the adapter planned is opened again on
+/// the next one in the same run - the toolkit keeps its loop of events between two windows - each turn leaving one
+/// adapter out, so the turns end. The start asked of `pending` is taken by the window that opens; a start the program
+/// refused lands in `failed`.
+fn open_window(
+    windowing: &Rc<Windowing>,
+    pending: &Rc<RefCell<Option<StartAsk>>>,
+    failed: &Rc<RefCell<Option<FailedStart>>>,
+) -> eframe::Result {
+    loop {
+        let mut options = eframe::NativeOptions {
+            viewport: egui::ViewportBuilder::default()
+                .with_inner_size([qymcad_math::single(START_WINDOW.x), qymcad_math::single(START_WINDOW.y)]),
+            renderer: eframe::Renderer::Wgpu,
+            persist_window: false,
+            persistence_path: None,
+            ..eframe::NativeOptions::default()
+        };
+        options.wgpu_options.wgpu_setup = windowing.setup();
+        let failed_in = Rc::clone(failed);
+        let pending_in = Rc::clone(pending);
+        let windowing_in = Rc::clone(windowing);
+        let ran = eframe::run_native(
+            qymcad_home::APP_ID,
+            options,
+            Box::new(move |creation| {
+                let Some(mut ask) = pending_in.borrow_mut().take() else {
+                    return Err(Box::new(StartRefused { words: String::new() }));
+                };
+                let chosen = windowing_in.canvas(creation.wgpu_render_state.as_ref(), &ask.opened.store);
+                ask.drawing = chosen.drawing;
+                match Program::start(ask) {
+                    Ok(program) => Ok(Box::new(Frontend::new(program, chosen.canvas, &creation.egui_ctx))),
+                    Err(failure) => {
+                        let words = format!("{:?}", failure.failure.phrase());
+                        *failed_in.borrow_mut() = Some(*failure);
+                        Err(Box::new(StartRefused { words }))
+                    }
+                }
+            }),
+        );
+        let not_opened = ran.is_err() && failed.borrow().is_none() && pending.borrow().is_some();
+        if !not_opened {
+            return ran;
+        }
+        let reason = ran.as_ref().err().map(ToString::to_string).unwrap_or_default();
+        let Some(event) = windowing.refuse(&reason) else { return ran };
+        if let Some(ask) = pending.borrow().as_ref() {
+            ask.started.lifecycle.note(&event);
+        }
     }
 }
 

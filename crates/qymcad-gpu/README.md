@@ -13,7 +13,8 @@ stand in the frame of its body, carried by the placement each piece reads beside
 assembly dragged writes no vertex; the edges are laid in the frames of their bodies too, in runs of one body each
 carried by a placement written after the pieces'; the look table and the placements are rewritten every frame.
 `choose_graphics` takes the adapters the toolkit
-enumerated, probes each for the sample counts its colour and depth formats take, draws a small square on each in the
+enumerated that draw into the window's surface (the adapter says so and gives the surface a format),
+probes each for the sample counts its colour and depth formats take, draws a small square on each in the
 order the plan ranks them until one draws, and returns the one plan of the run (adapter, backend, samples, step) with
 the events the run journal takes; `GraphicsChoice::among` plans the same way over offers a machine already described.
 `GpuDevice` holds the device and its queue with a watch on them: an error no scope caught is kept as a `GpuFault`, and
@@ -22,10 +23,11 @@ never a panic. The crate also holds the shader's vertex step and back-face rule 
 (`shader_clip`, `shader_facing`). No egui: the window shows the read-back picture through its own toolkit.
 
 ## Doors
-- `choose_graphics`, `ChoiceAsk`, `ChoiceAsk::after` - probe the adapters and plan the run, after the journal of the run before: the adapter the person picked, the step and the backend kept away from, the samples of the settings
+- `choose_graphics`, `ChoiceAsk`, `ChoiceAsk::after`, `ChoiceAsk::named_by` - probe the adapters and plan the run, after the journal of the run before: the adapter the person picked, the one that drew last, the system, the adapter the environment names, the step and the backend kept away from, the samples of the settings
+- `WindowChoice`, `WindowChoice::new`, `WindowChoice::select`, `WindowChoice::refuse`, `WindowChoice::choice`, `WindowChoice::refused` - the choice of the adapter of the windows of a run, asked by the toolkit with the window's surface; a window that did not open on the adapter chosen leaves it out of the next
 - `GraphicsChoice`, `GraphicsChoice::among` - the graphics of the run; planned among offers already probed, with no device of the toolkit behind them
 - `GraphicsChoice::plan`, `GraphicsChoice::adapter`, `GraphicsChoice::journal` - the plan, its adapter, and the events the run journal takes (every adapter offered, then the plan)
-- `GraphicsChoice::open`, `GpuDevice`, `GpuDevice::device`, `GpuDevice::queue` - a device on the adapter of the plan with the watch on it; its device and queue handed to the window's toolkit
+- `GraphicsChoice::open`, `GpuDevice`, `GpuDevice::descriptor`, `GpuDevice::adopt`, `GpuDevice::device`, `GpuDevice::queue` - a device on the adapter of the plan with the watch on it, asked as every device of the program is (the window's toolkit asks the same); the window's device adopted for the 3D view
 - `GraphicsChoice::renderer` - a renderer on a device of its own, for a picture drawn without a window
 - `GpuRenderer`, `GpuRenderer::new` - the renderer of the card on a device and the plan of the run; it draws through `Renderer::draw` and gives the picture through `Renderer::read_back`
 - `GpuRenderer::report_to`, `Health`, `DeviceLost`, `LostWhy` - a lost device told once to the run journal so the next start steps down

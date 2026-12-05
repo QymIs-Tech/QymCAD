@@ -550,6 +550,10 @@ The settings window, drawn from the rows of the settings ([`SettingRow`]) and ne
 - `const SECTIONS_WIDTH: f32` - The width of the list of sections, in points.
 - `pub trait SettingsHost` - What only the caller knows about the window: the name a workbench gives its own section, the rows drawn by a panel of their own (icon themes, keys, panel places, bar buttons, the adapter, the profile, a resource chosen among those on the shelf), which are changed through the same answer as every row, and the folder of the settings file shown.
 - `pub struct SettingsView` - What the window is drawn from: read only.
+- `pub struct CardSamples` - THE ANTIALIASING OF THE CARD PLANNED THIS RUN: the sample counts it takes, as probed on it, and the count it draws with.
+- `impl CardSamples`
+  - `pub fn offered(&self, items: &[ChoiceItem]) -> Vec<ChoiceItem>` - The variants of the row of the antialiasing among `items` that the card takes.
+  - `pub fn differs(&self, value: &SettingValue) -> Option<Phrase>` - What the row says when the setting `value` asks for a count other than the one drawn with: the count drawn and the count asked; nothing when they are one.
 - `pub enum Card` - Whether a graphics card was offered to draw the 3D view this run.
 - `pub struct SettingsWindowState` - The window's own state between frames: the page shown, the group of it chosen in the list, the search typed.
 - `pub enum Spread` - Whether the page shown stands beside the list of the pages or has the whole window.

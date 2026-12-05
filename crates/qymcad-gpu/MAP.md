@@ -12,7 +12,8 @@ THE CHOICE OF THE GRAPHICS ADAPTER: every adapter the system offers for the wind
 - `const SQUARE_GREY: u8` - The grey the square is filled with.
 - `pub struct ChoiceAsk` - What the choice is asked: the adapter the person picked, the step of this run and the backend it keeps away from, and the samples of the settings.
 - `impl ChoiceAsk`
-  - `pub fn after(previous: &[JournalEvent], wanted: AdapterChoice, asked: Samples) -> ChoiceAsk` - The ask of a run after the journal `previous` of the run before: its step and its avoided backend from the ladder, which reads the same journal the lifecycle took the step from.
+  - `pub fn after(previous: &[JournalEvent], machine: &MachineState, asked: Samples) -> ChoiceAsk` - The ask of a run on this system after the journal `previous` of the run before: its step and its avoided backend from the ladder, which reads the same journal the lifecycle took the step from; the adapter the person picked and the one that drew last from the machine state `machine`; the samples `asked` of the settings; no adapter named by the environment ([`ChoiceAsk::named_by`]).
+  - `pub fn named_by(self, named: Option<String>) -> ChoiceAsk` - The ask with the adapter the environment names put first, `named` a part of its name.
 - `pub struct GraphicsChoice` - THE GRAPHICS OF THE RUN: the plan (adapter, backend, samples, step), decided once at start, and the adapter of the toolkit it names.
 - `impl GraphicsChoice`
   - `pub fn among(offers: Vec<AdapterOffer>, ask: &ChoiceAsk) -> GraphicsChoice` - THE PLAN AMONG `offers` already probed, with no device of the toolkit behind them: the adapters a machine described its offers by, as the window's choice plans them.
@@ -20,12 +21,23 @@ THE CHOICE OF THE GRAPHICS ADAPTER: every adapter the system offers for the wind
   - `pub fn adapter(&self) -> Option<&wgpu::Adapter>` - The adapter of the plan; none when the system offered none.
   - `pub fn offers(&self) -> &[AdapterOffer]` - Every adapter offered, as probed and as far as it was drawn on.
   - `pub fn journal(&self) -> Vec<JournalEvent>` - The events the run journal takes: every adapter offered, then the plan the window opens with, or that no adapter was offered.
-  - `pub fn device_features(&self) -> wgpu::Features` - The features a device of the plan is opened with: the adapter's own format features when it offers them, so the samples probed on the adapter are the samples the device draws with.
   - `pub fn open(&self) -> Result<GpuDevice, GpuRefused>` - Opens a device on the adapter of the plan.
   - `pub fn renderer(&self) -> Result<GpuRenderer, GpuRefused>` - A renderer on a device of its own, drawing by the plan.
 - `pub fn choose_graphics(adapters: &[wgpu::Adapter], surface: Option<&wgpu::Surface<'_>>, ask: &ChoiceAsk) -> GraphicsChoice` - THE GRAPHICS OF THE RUN, chosen from the adapters the toolkit enumerated: the ones that draw into `surface` (every one when there is no surface, as for a picture drawn without a window), each probed for its sample counts, drawn on in the order the plan ranks them until one draws, and the plan made from what was found.
+- `pub struct WindowChoice` - THE CHOICE OF THE ADAPTER OF THE WINDOWS OF A RUN: each window the toolkit opens asks it which adapter draws into its surface ([`WindowChoice::select`]); a window that did not open on the adapter chosen leaves it out of the next ([`WindowChoice::refuse`]).
+- `struct WindowHeld` - What the choice of the windows of a run holds: the choice of the last window, and the adapters a window of the run did not open on.
+- `impl WindowChoice`
+  - `pub fn new(ask: ChoiceAsk) -> WindowChoice` - The choice of the windows of a run, as `ask` asks it.
+  - `fn held(&self) -> std::sync::MutexGuard<'_, WindowHeld>` - The held state, whatever a thread that held it did: the choice in it stays a choice.
+  - `pub fn select(&self, adapters: &[wgpu::Adapter], surface: Option<&wgpu::Surface<'_>>) -> Result<wgpu::Adapter, String>` - THE ADAPTER THAT DRAWS INTO `surface` among `adapters`, those a window of the run did not open on left out ([`choose_graphics`]); the choice is kept for [`WindowChoice::choice`].
+  - `pub fn refuse(&self, reason: &str) -> Option<JournalEvent>` - The window did not open on the adapter chosen, the toolkit said `reason`: the adapter is left out of the next window of the run.
+  - `pub fn choice(&self) -> Option<GraphicsChoice>` - The choice the last window was opened with.
+  - `pub fn refused(&self) -> Vec<AdapterOffer>` - The adapters a window of the run did not open on, in the order refused.
+- `fn names(offer: &AdapterOffer, adapter: &wgpu::Adapter) -> bool` - Whether `offer` names `adapter`: its name and its backend, as the plan names an adapter.
+- `fn draws_into(adapter: &wgpu::Adapter, surface: &wgpu::Surface<'_>) -> bool` - WHETHER `adapter` DRAWS INTO THE WINDOW'S `surface`: the adapter says it supports the surface and gives it a format to configure.
 - `fn graphics_ask(ask: &ChoiceAsk, offers: &[AdapterOffer]) -> GraphicsAsk` - What the plan is made from.
 - `pub(crate) fn device_features(adapter: &wgpu::Adapter) -> wgpu::Features` - The features a device on `adapter` is opened with.
+- `fn backend_of(backend: wgpu::Backend) -> Backend` - The graphics interface an adapter of wgpu is offered through, as the plan and the machine state name it.
 - `fn offer_of(adapter: &wgpu::Adapter) -> AdapterOffer` - One adapter as the plan reads it, not yet drawn on.
 - `fn probe_samples(adapter: &wgpu::Adapter) -> BTreeSet<Samples>` - THE SAMPLE COUNTS THE PICTURE TAKES ON AN ADAPTER: those both its colour and its depth format support, as the adapter reports them when it offers its own format features, as every device guarantees them otherwise.
 - `fn self_test(adapter: &wgpu::Adapter, offer: &AdapterOffer) -> Draws` - DOES THIS ADAPTER DRAW: with four samples when it takes them, and else or failing that with one.
@@ -51,7 +63,8 @@ THE GRAPHICS DEVICE AND ITS WATCH: the device and the queue a renderer draws wit
 - `struct Heard` - What the watch has heard.
 - `pub struct GpuDevice` - THE DEVICE A RENDERER DRAWS WITH, its queue, and the watch over both.
 - `impl GpuDevice`
-  - `pub fn open(adapter: &wgpu::Adapter) -> Result<GpuDevice, GpuRefused>` - Opens a device on `adapter` with every limit the adapter has (a device asked for the toolkit's defaults is refused on an adapter below them, which is every adapter reached through OpenGL ES) and the adapter's own format features when it offers them, so the sample counts probed on the adapter are the ones the device takes.
+  - `pub fn open(adapter: &wgpu::Adapter) -> Result<GpuDevice, GpuRefused>` - Opens a device on `adapter` as [`GpuDevice::descriptor`] asks for it.
+  - `pub fn descriptor(adapter: &wgpu::Adapter) -> wgpu::DeviceDescriptor<'static>` - THE DEVICE EVERY DEVICE OF THE PROGRAM ON `adapter` IS ASKED FOR, its own and the window's: every limit the adapter has (a device asked for the toolkit's defaults is refused on an adapter below them, which is every adapter reached through OpenGL ES) and the adapter's own format features when it offers them, so the sample counts probed on the adapter are the ones the device takes.
   - `pub fn adopt(device: wgpu::Device, queue: wgpu::Queue) -> GpuDevice` - Takes a device opened elsewhere (the window's, which the toolkit of the window opened on the adapter of the plan) and puts the watch on it.
   - `pub fn health(&self) -> Health` - Whether the device still draws.
   - `pub fn take_faults(&self) -> Vec<GpuFault>` - The faults heard since the last call, oldest first.

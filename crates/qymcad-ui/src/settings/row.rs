@@ -188,7 +188,11 @@ fn antialiasing_row(
     let engine = drawn.view.store.value(&FieldId::Engine);
     let on_card =
         drawn.view.card == Card::Offered && engine == SettingValue::Choice(qymcad_settings::Engine::Gpu.code().into());
-    let RowKind::Choice(items) = &row.kind else { return None };
+    let RowKind::Choice(all) = &row.kind else { return None };
+    // the counts the card planned takes, as probed on it; every count while no card was planned (the row is greyed)
+    let card = drawn.view.samples.as_ref();
+    let offered = card.map(|card| card.offered(all));
+    let items = offered.as_deref().unwrap_or(all);
     let id = drawn.state.id.with(&row.field);
     let changed = ui
         .add_enabled_ui(on_card, |ui| {
@@ -199,6 +203,9 @@ fn antialiasing_row(
             .inner
         })
         .inner;
+    if let Some(differs) = card.filter(|_| on_card).and_then(|card| card.differs(value)) {
+        ui.label(RichText::new(words.say(&differs)).small());
+    }
     let under =
         if on_card { row.hint.unwrap_or(key!("settings-msaa-restart")) } else { key!("settings-msaa-needs-gpu") };
     ui.label(RichText::new(words.say_key(under)).small().weak());

@@ -36,7 +36,7 @@ mod renderer;
 mod targets;
 mod upload;
 
-pub use choose::{ChoiceAsk, GraphicsChoice, choose_graphics};
+pub use choose::{ChoiceAsk, GraphicsChoice, WindowChoice, choose_graphics};
 pub use device::{DeviceLost, FaultKind, GpuDevice, GpuFault, Health, LostWhy};
 pub use mirror::{ClipPoint, shader_clip, shader_facing};
 pub use refused::GpuRefused;

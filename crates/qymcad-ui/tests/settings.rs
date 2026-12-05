@@ -13,8 +13,10 @@ use egui::{Context, Event, Id, Modifiers, PointerButton, Pos2, RawInput, Rect, U
 use qymcad_home::Home;
 use qymcad_phrase::{Phrase, key};
 use qymcad_scheme::{Palette, dark};
-use qymcad_settings::{PageId, SettingRow, SettingValue, SettingsStore, WorkbenchCode};
-use qymcad_ui::{SettingsAsk, SettingsHost, SettingsView, SettingsWindowState, settings_window};
+use qymcad_settings::{
+    FieldId, PageId, Samples, SettingRow, SettingValue, SettingsChange, SettingsStore, WorkbenchCode,
+};
+use qymcad_ui::{CardSamples, SettingsAsk, SettingsHost, SettingsView, SettingsWindowState, settings_window};
 use qymcad_words::Words;
 
 /// The words the checks read on screen.
@@ -28,6 +30,12 @@ settings-sec-mouse = Mouse and selection
 settings-sec-panels = Panels
 settings-sec-files = Files and work
 settings-sec-system = System
+settings-msaa = Antialiasing (GPU)
+settings-msaa-off = Off
+settings-msaa-two = 2x
+settings-msaa-four = 4x
+settings-msaa-eight = 8x
+settings-msaa-draws-with = Drawn with { $drawn } now: this card does not take { $asked }.
 ";
 
 /// A page of the list by its words.
@@ -89,6 +97,7 @@ struct Bench {
     words: Words,
     palette: Palette,
     texts: Vec<Painted>,
+    samples: Option<CardSamples>,
 }
 
 impl Bench {
@@ -100,6 +109,7 @@ impl Bench {
             words: words(),
             palette: dark(),
             texts: Vec::new(),
+            samples: None,
         }
     }
 
@@ -115,6 +125,7 @@ impl Bench {
                 palette: &self.palette,
                 help_languages: &[],
                 card: qymcad_ui::Card::Offered,
+                samples: self.samples.clone(),
             };
             asked.extend(settings_window(ui, &view, &mut self.state, &mut Host));
         });
@@ -179,4 +190,71 @@ fn every_own_page_is_listed_in_order_and_its_reset_answers_that_page() {
         let asked = bench.click_on("Reset this section");
         assert_eq!(asked, vec![SettingsAsk::Reset(own.page.clone())], "the reset under {}", own.name);
     }
+}
+
+/// A card planned for the run: the counts it takes and the count it draws with, and what the row must show.
+struct CardCase {
+    takes: &'static [Samples],
+    draws: Samples,
+    asked: &'static str,
+    shown: &'static [&'static str],
+    hidden: &'static [&'static str],
+    says: Option<&'static str>,
+}
+
+/// THE ANTIALIASING OFFERS ONLY THE COUNTS THE CARD PLANNED TAKES, AND SAYS WHEN IT DRAWS WITH ANOTHER: a table over
+/// cards - one that takes off and four drawing with four while the setting asks eight, one that takes every count
+/// drawing with eight as asked, one that takes off and two. Reported behaviour: the row offered eight samples on a card
+/// that takes four, and nothing said the picture was drawn with four.
+#[test]
+fn the_antialiasing_offers_only_the_counts_the_card_planned_takes_and_says_when_it_draws_with_another() {
+    let cases = [
+        CardCase {
+            takes: &[Samples::Off, Samples::Four],
+            draws: Samples::Four,
+            asked: "eight",
+            shown: &["Off", "4x"],
+            hidden: &["2x", "8x"],
+            says: Some("Drawn with 4x now: this card does not take 8x."),
+        },
+        CardCase {
+            takes: &[Samples::Off, Samples::Two, Samples::Four, Samples::Eight],
+            draws: Samples::Eight,
+            asked: "eight",
+            shown: &["Off", "2x", "4x", "8x"],
+            hidden: &[],
+            says: None,
+        },
+        CardCase {
+            takes: &[Samples::Off, Samples::Two],
+            draws: Samples::Two,
+            asked: "two",
+            shown: &["Off", "2x"],
+            hidden: &["4x", "8x"],
+            says: None,
+        },
+    ];
+    let mut faults = Vec::new();
+    for (at, case) in cases.iter().enumerate() {
+        let mut bench = Bench::new(&format!("antialiasing-{at}"));
+        let change = SettingsChange { field: FieldId::Antialiasing, value: SettingValue::Choice(case.asked.into()) };
+        bench.store.apply(change).expect("the setting taken");
+        bench.samples = Some(CardSamples { takes: case.takes.iter().copied().collect(), draws: case.draws });
+        let _page = bench.click_on("System");
+        let _settle = bench.frame(Vec::new());
+        let on = |words: &str| bench.texts.iter().any(|painted| painted.text == words);
+        for shown in case.shown.iter().filter(|words| !on(words)) {
+            faults.push(format!("case {at}: {shown} is not offered"));
+        }
+        for hidden in case.hidden.iter().filter(|words| on(words)) {
+            faults.push(format!("case {at}: {hidden} is offered, the card does not take it"));
+        }
+        let said = bench.texts.iter().any(|painted| painted.text.starts_with("Drawn with"));
+        match case.says {
+            Some(words) if !on(words) => faults.push(format!("case {at}: `{words}` is not said")),
+            None if said => faults.push(format!("case {at}: a difference is said where there is none")),
+            Some(_) | None => {}
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
 }

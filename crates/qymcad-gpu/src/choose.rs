@@ -15,18 +15,19 @@
 
 use std::collections::BTreeSet;
 use std::panic::AssertUnwindSafe;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use qymcad_diag::{
     AdapterOffer, DeviceKind, Draws, GraphicsAsk, GraphicsLadder, GraphicsPlan, JournalEvent, PlannedAdapter,
     plan_graphics, ranked,
 };
+use qymcad_home::Platform;
 use qymcad_math::{PackedDirection, Point3, Rgb};
 use qymcad_raster::{Canvas, Grid, PixelAt, PixelGrid, PixelSize};
 use qymcad_scene::{
     BlockStats, ChunkPlace, Fill, GeometryKey, GpuBlocks, GpuPiece, GpuPoint, GpuVertex, LookRow, Paint, Pass, PieceOf,
 };
-use qymcad_settings::{AdapterChoice, Backend, Choice, GhostAlpha, GraphicsStep, Samples};
+use qymcad_settings::{AdapterChoice, AdapterPick, Backend, Choice, GhostAlpha, GraphicsStep, MachineState, Samples};
 use qymcad_view::{Camera, Projection, Scale, SceneExtent, ScreenPoint, ScreenRect, StandardView, orbit_of};
 
 use crate::overlays::MarkCount;
@@ -55,14 +56,36 @@ pub struct ChoiceAsk {
     pub avoid: Option<Backend>,
     /// The samples of the settings.
     pub asked: Samples,
+    /// The adapter that drew the last run that opened its window, from the machine state.
+    pub drew: Option<AdapterPick>,
+    /// The system the program runs on.
+    pub platform: Platform,
+    /// A part of the name of the adapter the environment asks for (`WGPU_ADAPTER_NAME`).
+    pub named: Option<String>,
 }
 
 impl ChoiceAsk {
-    /// The ask of a run after the journal `previous` of the run before: its step and its avoided backend from the
-    /// ladder, which reads the same journal the lifecycle took the step from.
+    /// The ask of a run on this system after the journal `previous` of the run before: its step and its avoided
+    /// backend from the ladder, which reads the same journal the lifecycle took the step from; the adapter the person
+    /// picked and the one that drew last from the machine state `machine`; the samples `asked` of the settings; no
+    /// adapter named by the environment ([`ChoiceAsk::named_by`]).
     #[must_use]
-    pub fn after(previous: &[JournalEvent], wanted: AdapterChoice, asked: Samples) -> ChoiceAsk {
-        ChoiceAsk { wanted, step: GraphicsLadder::after(previous), avoid: GraphicsLadder::avoided(previous), asked }
+    pub fn after(previous: &[JournalEvent], machine: &MachineState, asked: Samples) -> ChoiceAsk {
+        ChoiceAsk {
+            wanted: machine.adapter.clone(),
+            step: GraphicsLadder::after(previous),
+            avoid: GraphicsLadder::avoided(previous),
+            asked,
+            drew: machine.drew.clone(),
+            platform: Platform::current(),
+            named: None,
+        }
+    }
+
+    /// The ask with the adapter the environment names put first, `named` a part of its name.
+    #[must_use]
+    pub fn named_by(self, named: Option<String>) -> ChoiceAsk {
+        ChoiceAsk { named, ..self }
     }
 }
 
@@ -115,14 +138,6 @@ impl GraphicsChoice {
         events
     }
 
-    /// The features a device of the plan is opened with: the adapter's own format features when it offers them, so
-    /// the samples probed on the adapter are the samples the device draws with. The window's toolkit is given these
-    /// when it opens the device itself.
-    #[must_use]
-    pub fn device_features(&self) -> wgpu::Features {
-        self.adapter.as_ref().map_or(wgpu::Features::empty(), device_features)
-    }
-
     /// Opens a device on the adapter of the plan.
     ///
     /// # Errors
@@ -150,7 +165,7 @@ pub fn choose_graphics(
     ask: &ChoiceAsk,
 ) -> GraphicsChoice {
     let fit: Vec<&wgpu::Adapter> =
-        adapters.iter().filter(|adapter| surface.is_none_or(|s| adapter.is_surface_supported(s))).collect();
+        adapters.iter().filter(|adapter| surface.is_none_or(|s| draws_into(adapter, s))).collect();
     let mut offers: Vec<AdapterOffer> = fit.iter().map(|adapter| offer_of(adapter)).collect();
     let mut tested: BTreeSet<usize> = BTreeSet::new();
     for next in ranked(&graphics_ask(ask, &offers)) {
@@ -174,6 +189,98 @@ pub fn choose_graphics(
     choice
 }
 
+/// THE CHOICE OF THE ADAPTER OF THE WINDOWS OF A RUN: each window the toolkit opens asks it which adapter draws into
+/// its surface ([`WindowChoice::select`]); a window that did not open on the adapter chosen leaves it out of the next
+/// ([`WindowChoice::refuse`]). Shared with the selector the toolkit runs on its own, so its state is behind a lock.
+#[derive(Debug)]
+pub struct WindowChoice {
+    ask: ChoiceAsk,
+    held: Mutex<WindowHeld>,
+}
+
+/// What the choice of the windows of a run holds: the choice of the last window, and the adapters a window of the run
+/// did not open on.
+#[derive(Debug, Default)]
+struct WindowHeld {
+    choice: Option<GraphicsChoice>,
+    refused: Vec<AdapterOffer>,
+}
+
+impl WindowChoice {
+    /// The choice of the windows of a run, as `ask` asks it.
+    #[must_use]
+    pub fn new(ask: ChoiceAsk) -> WindowChoice {
+        WindowChoice { ask, held: Mutex::new(WindowHeld::default()) }
+    }
+
+    /// The held state, whatever a thread that held it did: the choice in it stays a choice.
+    fn held(&self) -> std::sync::MutexGuard<'_, WindowHeld> {
+        self.held.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// THE ADAPTER THAT DRAWS INTO `surface` among `adapters`, those a window of the run did not open on left out
+    /// ([`choose_graphics`]); the choice is kept for [`WindowChoice::choice`].
+    ///
+    /// # Errors
+    /// The words of the refusal when no adapter is left: a `String`, as the window's toolkit takes the answer of its
+    /// selector of adapters; it goes on into the toolkit's own error, which the start journals.
+    pub fn select(
+        &self,
+        adapters: &[wgpu::Adapter],
+        surface: Option<&wgpu::Surface<'_>>,
+    ) -> Result<wgpu::Adapter, String> {
+        let mut held = self.held();
+        let left: Vec<wgpu::Adapter> = adapters
+            .iter()
+            .filter(|adapter| !held.refused.iter().any(|offer| names(offer, adapter)))
+            .cloned()
+            .collect();
+        let choice = choose_graphics(&left, surface, &self.ask);
+        let adapter = choice.adapter().cloned();
+        held.choice = Some(choice);
+        adapter.ok_or_else(|| "no adapter left draws into the window".to_owned())
+    }
+
+    /// The window did not open on the adapter chosen, the toolkit said `reason`: the adapter is left out of the next
+    /// window of the run. The event to journal; `None` when no adapter was chosen, so nothing is left to try.
+    pub fn refuse(&self, reason: &str) -> Option<JournalEvent> {
+        let mut held = self.held();
+        let offer = match held.choice.as_ref().map(|choice| &choice.plan().adapter) {
+            Some(PlannedAdapter::Offer(offer)) => offer.clone(),
+            Some(PlannedAdapter::NoneOffered) | None => return None,
+        };
+        held.refused.push(offer.clone());
+        held.choice = None;
+        Some(JournalEvent::WindowRefused { offer, reason: reason.to_owned() })
+    }
+
+    /// The choice the last window was opened with.
+    #[must_use]
+    pub fn choice(&self) -> Option<GraphicsChoice> {
+        self.held().choice.clone()
+    }
+
+    /// The adapters a window of the run did not open on, in the order refused.
+    #[must_use]
+    pub fn refused(&self) -> Vec<AdapterOffer> {
+        self.held().refused.clone()
+    }
+}
+
+/// Whether `offer` names `adapter`: its name and its backend, as the plan names an adapter.
+fn names(offer: &AdapterOffer, adapter: &wgpu::Adapter) -> bool {
+    let info = adapter.get_info();
+    offer.name == info.name && offer.backend == backend_of(info.backend)
+}
+
+/// WHETHER `adapter` DRAWS INTO THE WINDOW'S `surface`: the adapter says it supports the surface and gives it a format
+/// to configure. An adapter that says yes and gives no format makes the window's toolkit panic configuring the surface
+/// ("The surface isn't supported by this adapter"); seen on a hybrid laptop with the adapter chosen without the window
+/// (gfx-rs/wgpu#2290).
+fn draws_into(adapter: &wgpu::Adapter, surface: &wgpu::Surface<'_>) -> bool {
+    adapter.is_surface_supported(surface) && !surface.get_capabilities(adapter).formats.is_empty()
+}
+
 /// What the plan is made from.
 fn graphics_ask(ask: &ChoiceAsk, offers: &[AdapterOffer]) -> GraphicsAsk {
     GraphicsAsk {
@@ -182,12 +289,26 @@ fn graphics_ask(ask: &ChoiceAsk, offers: &[AdapterOffer]) -> GraphicsAsk {
         step: ask.step,
         avoid: ask.avoid,
         asked: ask.asked,
+        drew: ask.drew.clone(),
+        platform: ask.platform,
+        named: ask.named.clone(),
     }
 }
 
 /// The features a device on `adapter` is opened with.
 pub(crate) fn device_features(adapter: &wgpu::Adapter) -> wgpu::Features {
     adapter.features() & wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES
+}
+
+/// The graphics interface an adapter of wgpu is offered through, as the plan and the machine state name it.
+fn backend_of(backend: wgpu::Backend) -> Backend {
+    match backend {
+        wgpu::Backend::Dx12 => Backend::Dx12,
+        wgpu::Backend::Metal => Backend::Metal,
+        wgpu::Backend::Vulkan => Backend::Vulkan,
+        wgpu::Backend::Gl => Backend::Gl,
+        wgpu::Backend::Noop | wgpu::Backend::BrowserWebGpu => Backend::Other,
+    }
 }
 
 /// One adapter as the plan reads it, not yet drawn on.
@@ -202,13 +323,7 @@ fn offer_of(adapter: &wgpu::Adapter) -> AdapterOffer {
             wgpu::DeviceType::Cpu => DeviceKind::Cpu,
             wgpu::DeviceType::Other => DeviceKind::Other,
         },
-        backend: match info.backend {
-            wgpu::Backend::Dx12 => Backend::Dx12,
-            wgpu::Backend::Metal => Backend::Metal,
-            wgpu::Backend::Vulkan => Backend::Vulkan,
-            wgpu::Backend::Gl => Backend::Gl,
-            wgpu::Backend::Noop | wgpu::Backend::BrowserWebGpu => Backend::Other,
-        },
+        backend: backend_of(info.backend),
         draws: Draws::Untested,
         samples: probe_samples(adapter),
     }

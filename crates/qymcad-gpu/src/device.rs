@@ -92,22 +92,28 @@ pub struct GpuDevice {
 }
 
 impl GpuDevice {
-    /// Opens a device on `adapter` with every limit the adapter has (a device asked for the toolkit's defaults is
-    /// refused on an adapter below them, which is every adapter reached through OpenGL ES) and the adapter's own
-    /// format features when it offers them, so the sample counts probed on the adapter are the ones the device takes.
+    /// Opens a device on `adapter` as [`GpuDevice::descriptor`] asks for it.
     ///
     /// # Errors
     /// [`GpuRefused::DeviceNotOpened`] with the driver's words when the adapter gives no device.
     pub fn open(adapter: &wgpu::Adapter) -> Result<GpuDevice, GpuRefused> {
-        let descriptor = wgpu::DeviceDescriptor {
+        let (device, queue) = pollster::block_on(adapter.request_device(&GpuDevice::descriptor(adapter)))
+            .map_err(|error| GpuRefused::DeviceNotOpened { driver: error.to_string() })?;
+        Ok(GpuDevice::adopt(device, queue))
+    }
+
+    /// THE DEVICE EVERY DEVICE OF THE PROGRAM ON `adapter` IS ASKED FOR, its own and the window's: every limit the
+    /// adapter has (a device asked for the toolkit's defaults is refused on an adapter below them, which is every
+    /// adapter reached through OpenGL ES) and the adapter's own format features when it offers them, so the sample
+    /// counts probed on the adapter are the ones the device takes.
+    #[must_use]
+    pub fn descriptor(adapter: &wgpu::Adapter) -> wgpu::DeviceDescriptor<'static> {
+        wgpu::DeviceDescriptor {
             label: Some("qymcad"),
             required_features: crate::choose::device_features(adapter),
             required_limits: adapter.limits(),
             ..wgpu::DeviceDescriptor::default()
-        };
-        let (device, queue) = pollster::block_on(adapter.request_device(&descriptor))
-            .map_err(|error| GpuRefused::DeviceNotOpened { driver: error.to_string() })?;
-        Ok(GpuDevice::adopt(device, queue))
+        }
     }
 
     /// Takes a device opened elsewhere (the window's, which the toolkit of the window opened on the adapter of the

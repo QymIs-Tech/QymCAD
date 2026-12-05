@@ -27,6 +27,13 @@ pub enum AppSaid {
         /// What draws it, as the system names it.
         name: String,
     },
+    /// The window did not open on the adapter planned first, and opened on another in the same run.
+    WindowRefused {
+        /// The adapter the window did not open on.
+        refused: String,
+        /// The adapter that draws.
+        drawing: String,
+    },
     /// The graphics of this run stepped down after the last run stopped while drawing.
     GraphicsStepped {
         /// The words of the step, as the plan names them.
@@ -47,6 +54,9 @@ impl Said for AppSaid {
                 Phrase::new(key!("gpu-on-the-processor")).with("name", Arg::Text(name.clone()))
             }
             AppSaid::GraphicsStepped { step } => Phrase::new(*step),
+            AppSaid::WindowRefused { refused, drawing } => Phrase::new(key!("gpu-window-refused"))
+                .with("refused", Arg::Text(refused.clone()))
+                .with("drawing", Arg::Text(drawing.clone())),
         }
     }
 
@@ -57,7 +67,9 @@ impl Said for AppSaid {
             | AppSaid::ImportDropped
             | AppSaid::DrawingDropped
             | AppSaid::DrawingLanded { .. } => Tone::Info,
-            AppSaid::DrawnByProcessor { .. } | AppSaid::GraphicsStepped { .. } => Tone::Warning,
+            AppSaid::DrawnByProcessor { .. } | AppSaid::GraphicsStepped { .. } | AppSaid::WindowRefused { .. } => {
+                Tone::Warning
+            }
         }
     }
 }

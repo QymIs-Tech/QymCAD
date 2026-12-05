@@ -7,6 +7,8 @@
 //! answers ([`SettingsChange`]), which the caller hands to [`qymcad_settings::SettingsStore::apply`].
 
 use crate::glyph_words;
+use std::collections::BTreeSet;
+
 use egui::{Id, RichText, ScrollArea, TextEdit, Ui};
 use egui_phosphor::regular as ph;
 use qymcad_math::tol;
@@ -14,8 +16,8 @@ use qymcad_notice::Notice;
 use qymcad_phrase::{Arg, DisplayName, Key, LanguageChoice, LanguageCode, Phrase, Tone, key};
 use qymcad_scheme::Palette;
 use qymcad_settings::{
-    Choice, ChoiceItem, Element, FieldId, HelpLanguageChoice, PageId, Projection, RowKind, RowRange, SettingRow,
-    SettingValue, SettingsChange, SettingsStore, Shelf, StepWords, Switched, WorkbenchCode, pages,
+    Choice, ChoiceItem, Element, FieldId, HelpLanguageChoice, PageId, Projection, RowKind, RowRange, Samples,
+    SettingRow, SettingValue, SettingsChange, SettingsStore, Shelf, StepWords, Switched, WorkbenchCode, pages,
 };
 use qymcad_value::{Formula, NumberKind};
 use qymcad_words::{Query, Words};
@@ -58,6 +60,45 @@ pub struct SettingsView<'a> {
     pub help_languages: &'a [LanguageCode],
     /// Whether a graphics card was offered to draw the 3D view this run.
     pub card: Card,
+    /// The antialiasing of the card planned this run; none when no card was planned.
+    pub samples: Option<CardSamples>,
+}
+
+/// THE ANTIALIASING OF THE CARD PLANNED THIS RUN: the sample counts it takes, as probed on it, and the count it draws
+/// with. The row of the antialiasing offers only the counts the card takes, and says so when the setting asks for one
+/// the card does not. Reported behaviour: the row offered eight samples on a card that takes four, and nothing said the
+/// picture was drawn with four.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CardSamples {
+    /// The counts the card takes.
+    pub takes: BTreeSet<Samples>,
+    /// The count it draws with this run.
+    pub draws: Samples,
+}
+
+impl CardSamples {
+    /// The variants of the row of the antialiasing among `items` that the card takes.
+    #[must_use]
+    pub fn offered(&self, items: &[ChoiceItem]) -> Vec<ChoiceItem> {
+        items
+            .iter()
+            .filter(|item| Samples::from_code(item.code).is_some_and(|samples| self.takes.contains(&samples)))
+            .copied()
+            .collect()
+    }
+
+    /// What the row says when the setting `value` asks for a count other than the one drawn with: the count drawn and
+    /// the count asked; nothing when they are one.
+    #[must_use]
+    pub fn differs(&self, value: &SettingValue) -> Option<Phrase> {
+        let SettingValue::Choice(code) = value else { return None };
+        let asked = Samples::from_code(code)?;
+        (asked != self.draws).then(|| {
+            Phrase::new(key!("settings-msaa-draws-with"))
+                .with("drawn", Arg::Phrase(Box::new(Phrase::new(self.draws.label()))))
+                .with("asked", Arg::Phrase(Box::new(Phrase::new(asked.label()))))
+        })
+    }
 }
 
 /// Whether a graphics card was offered to draw the 3D view this run. Without one the engine is not offered as a choice

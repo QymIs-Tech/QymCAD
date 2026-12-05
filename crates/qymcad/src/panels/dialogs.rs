@@ -8,9 +8,7 @@ use qymcad_help::HelpLanguage;
 use qymcad_notice::Notice;
 use qymcad_phrase::{Arg, Phrase, Tone, key};
 use qymcad_session::{Dialog as SessionDialog, FileRequest, UnsavedAnswer};
-use qymcad_settings::{
-    AdapterChoice, AdapterPick, FieldId, HelpLanguageChoice, SettingRow, SettingValue, WorkbenchCode,
-};
+use qymcad_settings::{AdapterChoice, FieldId, HelpLanguageChoice, SettingRow, SettingValue, WorkbenchCode};
 use qymcad_shell::{Dialog, DialogId, DialogOutcome, Modality, PanelView, ShellRequest};
 use qymcad_ui::glyph_words;
 use qymcad_ui::{NoticeSize, SettingsHost, SettingsView, SettingsWindowState, settings_window};
@@ -225,6 +223,7 @@ impl Dialog<Ask> for Settings {
             palette: &world.looks.palette,
             help_languages: &help_languages,
             card: world.drawing.card(),
+            samples: world.drawing.samples(),
         };
         if let Some(page) = &program.hand.settings_page
             && page.number != self.asked
@@ -383,7 +382,7 @@ impl SectionNames<'_> {
                         picked = Some(SettingValue::Adapter(AdapterChoice::Automatic));
                     }
                     for offer in &offers {
-                        let pick = AdapterPick { name: offer.name.clone(), backend: offer.backend };
+                        let pick = offer.pick();
                         let lit = *current == AdapterChoice::Named(pick.clone());
                         if ui.selectable_label(lit, line(offer)).clicked() && !lit {
                             picked = Some(SettingValue::Adapter(AdapterChoice::Named(pick)));

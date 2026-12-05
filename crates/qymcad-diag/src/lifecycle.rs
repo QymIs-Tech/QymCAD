@@ -6,17 +6,17 @@
 //! through a list of them, which keeps the state of each - and the lock of its journal - to the end of the process, as
 //! a run is alive by its lock until its process exits. Everything else is owned by the value `main` holds.
 //!
-//! A panic is reported by the lifecycle started on the thread that panicked; one on a thread no lifecycle started on
-//! (a worker) by every lifecycle that has not written its end. A program is one lifecycle, so its report is its own either way; the checks run
-//! a program per check side by side in one process, and a check that fails panics on its own thread. Reported
-//! behaviour: the hook was chained once per start, so a failed check left a report in the home of every program
-//! started beside it, and their windows opened the window of a crash over the view.
+//! A panic is reported by the lifecycle started on the thread that panicked; one on a thread no lifecycle started on (a
+//! worker) by every lifecycle that has not written its end. A program is one lifecycle, so its report is its own either
+//! way; the checks run a program per check side by side in one process, and a check that fails panics on its own
+//! thread. Reported behaviour: the hook was chained once per start, so a failed check left a report in the home of
+//! every program started beside it, and their windows opened the window of a crash over the view.
 //!
 //! Reported behaviour: a system shutdown (SIGTERM) was reported as a crash at the next start, because `ended` was
-//! written only after the window loop returned and nothing heard the signal. The signal is now heard on a service thread
-//! of its own ([`qymcad_threads::service`]), which writes [`EndedBy::Signal`] at once and asks the window to close; a
-//! second signal ends the process there and then. The lifecycle closes the signal source and joins that thread when it
-//! ends.
+//! written only after the window loop returned and nothing heard the signal. The signal is now heard on a service
+//! thread of its own ([`qymcad_threads::service`]), which writes [`EndedBy::Signal`] at once and asks the window to
+//! close; a second signal ends the process there and then. The lifecycle closes the signal source and joins that thread
+//! when it ends.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -75,6 +75,8 @@ impl DiagState {
             JournalEvent::Started { .. }
             | JournalEvent::StepTaken { .. }
             | JournalEvent::NoAdapter
+            | JournalEvent::GraphicsAsked { .. }
+            | JournalEvent::WindowRefused { .. }
             | JournalEvent::FirstFrame
             | JournalEvent::DrewAWhile { .. }
             | JournalEvent::DeviceLost { .. }
@@ -152,6 +154,25 @@ pub struct Lifecycle {
     hearing: Option<Hearing>,
 }
 
+/// A WRITER OF THE JOURNAL OF A RUN, handed to whatever writes it from beside the lifecycle ([`Lifecycle::sink`]).
+#[derive(Clone)]
+pub struct JournalSink {
+    shared: Arc<Mutex<DiagState>>,
+}
+
+impl std::fmt::Debug for JournalSink {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("JournalSink")
+    }
+}
+
+impl JournalSink {
+    /// Write `event` into the journal of the run.
+    pub fn note(&self, event: &JournalEvent) {
+        lock(&self.shared).note(event);
+    }
+}
+
 /// The source of the signals and the service thread reading it. Dropped, it closes the source, which ends the reading
 /// loop at once, and joins the thread.
 #[cfg(unix)]
@@ -221,6 +242,8 @@ fn report_silent_death(
             | JournalEvent::Graphics { .. }
             | JournalEvent::StepTaken { .. }
             | JournalEvent::NoAdapter
+            | JournalEvent::GraphicsAsked { .. }
+            | JournalEvent::WindowRefused { .. }
             | JournalEvent::FirstFrame
             | JournalEvent::DrewAWhile { .. }
             | JournalEvent::DeviceLost { .. }
@@ -352,7 +375,14 @@ impl Lifecycle {
 
     /// Tell the lifecycle what the run does.
     pub fn note(&self, event: &JournalEvent) {
-        lock(&self.shared).note(event);
+        self.sink().note(event);
+    }
+
+    /// A writer of the journal of this run that another thread may hold: the selector of the window's adapter, which
+    /// the window's toolkit runs, writes what it chose before the window opens on it.
+    #[must_use]
+    pub fn sink(&self) -> JournalSink {
+        JournalSink { shared: Arc::clone(&self.shared) }
     }
 
     /// Take the step of this run, as the ladder decided it, into the journal.

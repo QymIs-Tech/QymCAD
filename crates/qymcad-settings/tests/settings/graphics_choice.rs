@@ -68,3 +68,29 @@ fn the_ladder_goes_down_to_the_processor_and_back_to_normal_is_kept() {
     let back = SettingsStore::open(Home::under(root)).store;
     assert_eq!(back.machine().graphics_step, GraphicsStep::AsChosen, "the way back to normal is not kept");
 }
+
+/// THE ADAPTER THAT DREW IS KEPT FOR THE NEXT START, AND A MACHINE FILE WRITTEN BEFORE IT OPENS: a store whose machine
+/// file holds no adapter that drew opens with none; the adapter remembered after a window opened is there at the next
+/// start, beside the adapter picked, and a profile does not carry it.
+#[test]
+fn the_adapter_that_drew_is_kept_for_the_next_start_and_an_older_machine_file_opens() {
+    let root = crate::scratch("graphics-drew");
+    let mut store = SettingsStore::open(Home::under(root.clone())).store;
+    assert_eq!(store.machine().drew, None, "out of the box nothing drew");
+    let drew = AdapterPick { name: "Intel(R) Iris(R) Xe Graphics".into(), backend: Backend::Vulkan };
+    let _kept = store.remember(|machine| machine.drew = Some(drew.clone()));
+    let again = SettingsStore::open(Home::under(root.clone())).store;
+    assert_eq!(again.machine().drew.as_ref(), Some(&drew), "the adapter that drew is not kept for the next start");
+    assert_eq!(again.machine().adapter, AdapterChoice::Automatic, "the adapter that drew became the person's pick");
+    let profile = root.join("profile.ron");
+    again.export_profile(&profile).unwrap();
+    let mut other = SettingsStore::open(Home::under(root.join("other"))).store;
+    let _applied = other.import_profile(&profile).unwrap();
+    assert_eq!(other.machine().drew, None, "a profile brought this machine's adapter that drew");
+    // a machine file of the program before the adapter that drew was kept: the adapter picked, no adapter that drew
+    let home = Home::under(root.join("older"));
+    std::fs::create_dir_all(home.machine_file().parent().unwrap()).unwrap();
+    std::fs::write(home.machine_file(), "(adapter: automatic, graphics_step: as-chosen)").unwrap();
+    let reopened = SettingsStore::open(home).store;
+    assert_eq!(reopened.machine().drew, None, "a machine file without the adapter that drew did not open as one");
+}

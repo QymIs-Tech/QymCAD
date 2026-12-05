@@ -6,7 +6,7 @@ use qymcad_diag::{
     AdapterOffer, BuildStamp, DeviceKind, Draws, EndedBy, GraphicsAsk, GraphicsLadder, GraphicsPlan, JournalEvent,
     OperationName, PlannedAdapter, ProcessMark, StepWhy, plan_graphics,
 };
-use qymcad_home::UnixSecs;
+use qymcad_home::{Platform, UnixSecs};
 use qymcad_settings::{AdapterChoice, AdapterPick, Backend, Choice, GraphicsStep, Samples};
 
 #[path = "graphics/graphics_more.rs"]
@@ -176,7 +176,16 @@ struct Pick {
 }
 
 fn ask(offers: Vec<AdapterOffer>, step: GraphicsStep, avoid: Option<Backend>) -> GraphicsAsk {
-    GraphicsAsk { offers, wanted: AdapterChoice::Automatic, step, avoid, asked: Samples::Eight }
+    GraphicsAsk {
+        offers,
+        wanted: AdapterChoice::Automatic,
+        step,
+        avoid,
+        asked: Samples::Eight,
+        drew: None,
+        platform: Platform::Windows,
+        named: None,
+    }
 }
 
 #[test]
@@ -197,14 +206,20 @@ fn the_plan_takes_the_adapter_the_step_allows_and_clamps_samples_after_probing()
     let picked = AdapterChoice::Named(AdapterPick { name: "Discrete card".to_owned(), backend: Backend::Vulkan });
     let rows = [
         Pick {
-            why: "the card before the processor, DX12 before Vulkan",
+            why: "the card before the processor, Vulkan before DX12",
             ask: ask(rx480.clone(), GraphicsStep::AsChosen, None),
-            adapter: Some(offer(DeviceKind::Discrete, Backend::Dx12)),
+            adapter: Some(offer(DeviceKind::Discrete, Backend::Vulkan)),
             samples: Samples::Eight,
         },
         Pick {
             why: "the backend changes from the third step only",
-            ask: ask(rx480.clone(), GraphicsStep::NoAntialiasing, Some(Backend::Dx12)),
+            ask: ask(rx480.clone(), GraphicsStep::NoAntialiasing, Some(Backend::Vulkan)),
+            adapter: Some(offer(DeviceKind::Discrete, Backend::Vulkan)),
+            samples: Samples::Off,
+        },
+        Pick {
+            why: "Vulkan died: DX12 of the same card",
+            ask: ask(rx480.clone(), GraphicsStep::OtherBackend, Some(Backend::Vulkan)),
             adapter: Some(offer(DeviceKind::Discrete, Backend::Dx12)),
             samples: Samples::Off,
         },
@@ -393,4 +408,100 @@ fn every_way_a_start_dies_at_every_step_and_phase_takes_the_step_its_rule_gives_
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// A hybrid machine's offers in the order its driver lists them, the system, what the plan is asked beside, and the
+/// adapter it must take.
+struct Hybrid {
+    why: &'static str,
+    platform: Platform,
+    drew: Option<AdapterPick>,
+    named: Option<&'static str>,
+    step: GraphicsStep,
+    takes: AdapterOffer,
+}
+
+/// A HYBRID MACHINE TAKES THE ADAPTER THE ENVIRONMENT NAMES, THEN WHAT DREW LAST, THEN ITS SYSTEM'S ORDER: a table over
+/// the systems and the steps, on a laptop whose driver lists the graphics of the processor first and the card of its
+/// own second, each through Vulkan and its other backend. On Linux the driver's order stands (the card the session
+/// draws on comes first); elsewhere the card of its own; the adapter that drew last comes before the kind while the
+/// steps keep it; the adapter the environment names comes first of all; both yield from the third step.
+#[test]
+fn a_hybrid_machine_takes_the_adapter_the_environment_names_then_what_drew_last_then_its_systems_order() {
+    let integrated = offer(DeviceKind::Integrated, Backend::Vulkan);
+    let discrete = offer(DeviceKind::Discrete, Backend::Vulkan);
+    let offers = vec![
+        integrated.clone(),
+        offer(DeviceKind::Integrated, Backend::Gl),
+        discrete.clone(),
+        offer(DeviceKind::Discrete, Backend::Dx12),
+    ];
+    let drew_integrated = Some(AdapterPick { name: integrated.name.clone(), backend: Backend::Vulkan });
+    let rows = [
+        Hybrid {
+            why: "Linux keeps the driver's order",
+            platform: Platform::Linux,
+            drew: None,
+            named: None,
+            step: GraphicsStep::AsChosen,
+            takes: integrated.clone(),
+        },
+        Hybrid {
+            why: "Windows takes the card of its own",
+            platform: Platform::Windows,
+            drew: None,
+            named: None,
+            step: GraphicsStep::AsChosen,
+            takes: discrete.clone(),
+        },
+        Hybrid {
+            why: "what drew last comes before the kind",
+            platform: Platform::Windows,
+            drew: drew_integrated.clone(),
+            named: None,
+            step: GraphicsStep::NoAntialiasing,
+            takes: integrated.clone(),
+        },
+        Hybrid {
+            why: "what drew last yields from the third step",
+            platform: Platform::Windows,
+            drew: drew_integrated,
+            named: None,
+            step: GraphicsStep::OtherBackend,
+            takes: discrete.clone(),
+        },
+        Hybrid {
+            why: "the environment names the card of its own on Linux",
+            platform: Platform::Linux,
+            drew: None,
+            named: Some("DISCRETE"),
+            step: GraphicsStep::AsChosen,
+            takes: discrete.clone(),
+        },
+        Hybrid {
+            why: "a name that matches nothing changes nothing",
+            platform: Platform::Linux,
+            drew: None,
+            named: Some("no such card"),
+            step: GraphicsStep::AsChosen,
+            takes: integrated,
+        },
+    ];
+    let mut faults = Vec::new();
+    for row in rows {
+        let ask = GraphicsAsk {
+            platform: row.platform,
+            drew: row.drew.clone(),
+            named: row.named.map(str::to_owned),
+            ..ask(offers.clone(), row.step, None)
+        };
+        let took = match plan_graphics(&ask).adapter {
+            PlannedAdapter::Offer(offer) => Some(offer),
+            PlannedAdapter::NoneOffered => None,
+        };
+        if took.as_ref() != Some(&row.takes) {
+            faults.push(format!("{}: took {took:?}", row.why));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
 }

@@ -178,6 +178,9 @@ fn a_block_is_drawn_by_the_card_with_antialiasing_off() {
             step: qymcad_settings::GraphicsStep::AsChosen,
             avoid: None,
             asked,
+            drew: None,
+            platform: qymcad_home::Platform::current(),
+            named: None,
         };
         qymcad_gpu::choose_graphics(&adapters, None, &ask).renderer().ok()
     };
@@ -213,6 +216,9 @@ fn card() -> Option<Box<dyn qymcad_raster::Renderer>> {
         step: qymcad_settings::GraphicsStep::AsChosen,
         avoid: None,
         asked: qymcad_settings::Samples::Off,
+        drew: None,
+        platform: qymcad_home::Platform::current(),
+        named: None,
     };
     let renderer = qymcad_gpu::choose_graphics(&adapters, None, &ask).renderer().ok()?;
     Some(Box::new(renderer))

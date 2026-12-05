@@ -176,6 +176,9 @@ impl Said for RecentGone {
 pub struct MachineState {
     /// The adapter chosen.
     pub adapter: AdapterChoice,
+    /// The adapter the last run that opened its window drew with: the start tries it first while the choice is the
+    /// program's.
+    pub drew: Option<AdapterPick>,
     /// The step of the safe-graphics ladder.
     pub graphics_step: GraphicsStep,
     /// When the update site was last asked. Kept beside nothing else: without it "once a day" would mean "at every

@@ -71,7 +71,9 @@ pub use rebuild_sign::{
     rebuild_sign, rebuild_sign_now, rebuild_sign_shown, save_wait_now, sign_since,
 };
 pub use scheme_page::{Editing, RoleColour, SchemeEdit, SchemePageState, SchemePageView, scheme_page};
-pub use settings::{Card, SettingsAsk, SettingsHost, SettingsView, SettingsWindowState, Spread, settings_window};
+pub use settings::{
+    Card, CardSamples, SettingsAsk, SettingsHost, SettingsView, SettingsWindowState, Spread, settings_window,
+};
 pub use spinner::{CARD_RING, QUIET_RING, Ring, spinner_at};
 pub use start_splash::{START_SPLASH, start_splash_passed_over, start_splash_up};
 pub use voice::{NoticeSize, notice_job, say, tone_mark};

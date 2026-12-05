@@ -17,6 +17,7 @@ qymcad-math.workspace = true
 qymcad-mesh.workspace = true
 qymcad-phrase.workspace = true
 qymcad-value.workspace = true
+qymcad-home.workspace = true
 qymcad-settings.workspace = true
 qymcad-scheme.workspace = true
 qymcad-diag.workspace = true

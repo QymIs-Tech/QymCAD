@@ -4219,6 +4219,7 @@ dependencies = [
  "qymcad-curve2",
  "qymcad-diag",
  "qymcad-doc",
+ "qymcad-home",
  "qymcad-jobs",
  "qymcad-kernel-port",
  "qymcad-math",

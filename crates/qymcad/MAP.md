@@ -1704,21 +1704,31 @@ THE SCENE OF A FRAME, made by the scene crate's one door ([`scene_of`]) from wha
 
 ## `qymcad::start::graphics`
 
-THE GRAPHICS OF THE RUN, chosen before the window opens: every adapter the system offers probed and drawn on by the
+THE GRAPHICS OF THE RUN, chosen ON THE WINDOW: the toolkit makes the window and its surface, then asks the program
 
 - `pub(crate) struct Drawing` - WHAT DRAWS THE 3D VIEW THIS RUN, as the program keeps it to say.
 - `pub(crate) enum DrawnBy` - Who draws the 3D view.
 - `impl Drawing`
   - `pub(crate) fn said(&self) -> qymcad_phrase::Phrase` - What draws, in words: the adapter of the plan for a card, the processor's raster otherwise.
   - `pub(crate) fn card(&self) -> qymcad_ui::Card` - Whether a graphics card was offered this run: a card the plan names, whether or not the person chose to draw on the processor.
+  - `pub(crate) fn drew(&self) -> Option<AdapterPick>` - The adapter that drew this run, for the machine's memory: kept once the first frame is drawn on it, so a card that opens the window and dies on its first frame is not tried first again.
+  - `pub(crate) fn keep_drew(&self, store: &mut SettingsStore) -> Option<qymcad_home::Refusal>` - KEEP THE ADAPTER THAT DREW in the machine's memory of `store`, for the next start to try first; written only when it changed.
+  - `pub(crate) fn samples(&self) -> Option<qymcad_ui::CardSamples>` - The antialiasing of the card planned this run, for the row of the settings: the counts it takes and the count drawn with; none when no card was planned, or the processor draws.
   - `pub(crate) fn processor() -> Drawing` - The processor draws, and no adapter was asked: a check, or a run without a window.
   - `pub(crate) fn told(&self) -> Vec<Notice>` - What the person should be told about the graphics of this run: the step the ladder took, and the processor drawing when a card was looked for and none draws.
 - `pub(crate) enum Canvas` - THE RENDERER the 3D view draws with.
-- `pub(crate) struct Chosen` - THE GRAPHICS CHOSEN: what the toolkit opens its window with, what draws the 3D view, and what the program says.
-- `pub(crate) fn choose(previous: &[JournalEvent], store: &SettingsStore, lifecycle: &Lifecycle) -> Chosen` - CHOOSE THE GRAPHICS of this run after the journal `previous` of the run before, as the settings and the machine's memory in `store` ask; every probe and the plan are written to the journal of `lifecycle`.
+- `const ADAPTER_NAME: &str` - The variable of the environment naming a part of the name of the adapter to draw with, as wgpu reads it.
+- `const BACKEND: &str` - The variable of the environment naming the backends to draw through, as wgpu reads it.
+- `pub(crate) struct Windowing` - THE GRAPHICS OF THE WINDOWS OF A RUN: how the toolkit makes the device of a window, and what the choice left.
+- `impl Windowing`
+  - `pub(crate) fn of(previous: &[JournalEvent], store: &SettingsStore, lifecycle: &Lifecycle) -> Windowing` - THE GRAPHICS OF A RUN after the journal `previous` of the run before, as the settings and the machine's memory in `store` and the variables of the environment ask; what the environment asked is written to the journal of `lifecycle`.
+  - `pub(crate) fn refuse(&self, reason: &str) -> Option<JournalEvent>` - The window did not open on the adapter planned, the toolkit said `reason`: the adapter is left out of the next window of the run.
+  - `pub(crate) fn setup(&self) -> WgpuSetup` - HOW THE TOOLKIT MAKES THE DEVICE OF A WINDOW: the backends the environment names (all the toolkit draws through otherwise), the adapter chosen among those that draw into the window's surface, the adapters a window of this run did not open on left out, and the device asked as every device of the program is ([`GpuDevice::descriptor`]).
+  - `pub(crate) fn canvas(&self, state: Option<&RenderState>, store: &SettingsStore) -> Chosen` - WHAT DRAWS THE 3D VIEW OF THE WINDOW OPENED, on the device of the window `state`: the renderer made on the window's device unless the person in `store` or the ladder asks for the processor.
+- `pub(crate) struct Chosen` - THE GRAPHICS CHOSEN for the window opened: what draws the 3D view, and what the program says.
 - `fn choice_ask(previous: &[JournalEvent], store: &SettingsStore) -> ChoiceAsk` - What the choice of this run is asked, after the journal `previous` of the run before and the settings and the machine's memory in `store`.
 - `fn noted(choice: &GraphicsChoice, lifecycle: &Lifecycle) -> GraphicsPlan` - The plan of `choice`, every probe and the plan written to the journal of `lifecycle` first.
-- `pub(crate) fn among_offers(previous: &[JournalEvent], store: &SettingsStore, lifecycle: &Lifecycle, offers: Vec<qymcad_diag::AdapterOffer>) -> Drawing` - THE GRAPHICS OF A RUN WHOSE ADAPTERS WERE PROBED ALREADY, as `offers` (a machine a check describes): planned as the window plans them, after the journal `previous`, and written to the journal of `lifecycle`; the processor draws the pictures, since no device opens on an offer of no adapter.
+- `pub(crate) fn among_offers(previous: &[JournalEvent], store: &SettingsStore, lifecycle: &Lifecycle, offers: Vec<AdapterOffer>) -> Drawing` - THE GRAPHICS OF A RUN WHOSE ADAPTERS WERE PROBED ALREADY, as `offers` (a machine a check describes): planned as the window plans them, after the journal `previous`, and written to the journal of `lifecycle`; the processor draws the pictures, since no device opens on an offer of no adapter.
 
 ## `qymcad::start`
 
@@ -1761,6 +1771,7 @@ THE WINDOW: the program and the shell it is drawn through, run as one frame of t
   - `fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame)`
   - `fn on_exit(&mut self)`
 - `pub(crate) fn run() -> ExitCode` - THE PROCESS from its start to its end.
+- `fn open_window(windowing: &Rc<Windowing>, pending: &Rc<RefCell<Option<StartAsk>>>, failed: &Rc<RefCell<Option<FailedStart>>>) -> eframe::Result` - THE WINDOW OPENED, as many times as it takes: a window that did not open on the adapter planned is opened again on the next one in the same run - the toolkit keeps its loop of events between two windows - each turn leaving one adapter out, so the turns end.
 - `fn signalled(lifecycle: Option<&Lifecycle>) -> bool` - Whether a signal of the system asked the run to end.
 - `pub(crate) fn check_start() -> ExitCode` - THE START WITHOUT A WINDOW, for a check of the built program: every owner made as the window's start makes them - home, run, settings, words, threads, the kernel and its self-test, the session, the plugins, the registry - then ended.
 - `fn tell(system: &SystemOs, failure: &StartFailure)` - Say why the program could not start, by the system's own message: there is no window to say it in.

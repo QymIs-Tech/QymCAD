@@ -1,15 +1,23 @@
-//! THE GRAPHICS OF THE RUN, chosen before the window opens: every adapter the system offers probed and drawn on by the
-//! graphics crate ([`choose_graphics`]) at the step of the safe-graphics ladder the last run's journal asks for, the
-//! device opened on the adapter planned with the features the picture needs, and that one device handed to the
-//! toolkit ([`WgpuSetup::Existing`]) so the window and the 3D picture draw on one card. When no card draws - none
-//! offered, the person chose the processor, the ladder stepped down to it, or the device would not open - the 3D view
-//! is drawn by the processor's raster, and the toolkit opens its window by its own choice.
+//! THE GRAPHICS OF THE RUN, chosen ON THE WINDOW: the toolkit makes the window and its surface, then asks the program
+//! which adapter draws into it ([`WgpuSetup::CreateNew`] with an adapter selector). Every adapter the system offers is
+//! kept only where it gives the surface a format, probed and drawn on by the graphics crate
+//! ([`qymcad_gpu::choose_graphics`]) at the step of the safe-graphics ladder the last run's journal asks for, and the
+//! device the window opens on the adapter planned is the one the 3D view draws with. A window that does not open on the
+//! adapter planned is opened again in the same run with that adapter left out ([`WindowChoice::refuse`]). When the
+//! person chose the processor, or the ladder stepped down to it, the 3D view is drawn by the processor's raster and the
+//! window still opens on the card the plan names.
+//!
+//! Reported behaviour: on laptops with the graphics of the processor and a card of their own the program did not start,
+//! because the adapter was chosen before the window, with no surface to ask, and the window's toolkit panicked
+//! configuring a surface the adapter could not draw into; people set `WGPU_BACKEND=vulkan` by hand to start at all.
 
-use eframe::egui_wgpu::{WgpuSetup, WgpuSetupExisting};
-use qymcad_diag::{GraphicsPlan, JournalEvent, Lifecycle, OsLine, PlannedAdapter};
-use qymcad_gpu::{ChoiceAsk, GpuRenderer, GraphicsChoice, choose_graphics};
+use std::sync::Arc;
+
+use eframe::egui_wgpu::{RenderState, WgpuSetup, WgpuSetupCreateNew};
+use qymcad_diag::{AdapterOffer, GraphicsPlan, JournalEvent, JournalSink, Lifecycle, OsLine, PlannedAdapter};
+use qymcad_gpu::{ChoiceAsk, GpuDevice, GpuRenderer, GraphicsChoice, WindowChoice};
 use qymcad_notice::Notice;
-use qymcad_settings::{Engine, GraphicsStep, SettingsStore};
+use qymcad_settings::{AdapterPick, Engine, GraphicsStep, Saved, SettingsStore};
 
 use crate::said::AppSaid;
 
@@ -20,6 +28,8 @@ pub(crate) struct Drawing {
     pub(crate) plan: Option<GraphicsPlan>,
     /// Who draws.
     pub(crate) by: DrawnBy,
+    /// The adapters a window of this run did not open on before the one that draws.
+    pub(crate) refused: Vec<AdapterOffer>,
 }
 
 /// Who draws the 3D view.
@@ -57,9 +67,43 @@ impl Drawing {
         }
     }
 
+    /// The adapter that drew this run, for the machine's memory: kept once the first frame is drawn on it, so a card
+    /// that opens the window and dies on its first frame is not tried first again. None when the processor draws.
+    pub(crate) fn drew(&self) -> Option<AdapterPick> {
+        match (self.plan.as_ref().map(|plan| &plan.adapter), self.by) {
+            (Some(PlannedAdapter::Offer(offer)), DrawnBy::Card) => Some(offer.pick()),
+            (Some(PlannedAdapter::Offer(_) | PlannedAdapter::NoneOffered) | None, _) => None,
+        }
+    }
+
+    /// KEEP THE ADAPTER THAT DREW in the machine's memory of `store`, for the next start to try first; written only
+    /// when it changed. The refusal of a machine file that could not be written, to say.
+    pub(crate) fn keep_drew(&self, store: &mut SettingsStore) -> Option<qymcad_home::Refusal> {
+        let drew = self.drew()?;
+        if store.machine().drew.as_ref() == Some(&drew) {
+            return None;
+        }
+        match store.remember(|machine| machine.drew = Some(drew)) {
+            Saved::NotWritten(refusal) => Some(refusal),
+            Saved::Written | Saved::Unchanged => None,
+        }
+    }
+
+    /// The antialiasing of the card planned this run, for the row of the settings: the counts it takes and the count
+    /// drawn with; none when no card was planned, or the processor draws.
+    pub(crate) fn samples(&self) -> Option<qymcad_ui::CardSamples> {
+        let plan = self.plan.as_ref()?;
+        match (&plan.adapter, self.by) {
+            (PlannedAdapter::Offer(offer), DrawnBy::Card) => {
+                Some(qymcad_ui::CardSamples { takes: offer.samples.clone(), draws: plan.samples })
+            }
+            (PlannedAdapter::Offer(_) | PlannedAdapter::NoneOffered, _) => None,
+        }
+    }
+
     /// The processor draws, and no adapter was asked: a check, or a run without a window.
     pub(crate) fn processor() -> Drawing {
-        Drawing { plan: None, by: DrawnBy::Processor }
+        Drawing { plan: None, by: DrawnBy::Processor, refused: Vec::new() }
     }
 
     /// What the person should be told about the graphics of this run: the step the ladder took, and the processor
@@ -78,6 +122,14 @@ impl Drawing {
             };
             said.push(Notice::of(&AppSaid::DrawnByProcessor { name }));
         }
+        if let (Some(PlannedAdapter::Offer(drawing)), Some(first)) =
+            (self.plan.as_ref().map(|plan| &plan.adapter), self.refused.first())
+        {
+            said.push(Notice::of(&AppSaid::WindowRefused {
+                refused: first.name.clone(),
+                drawing: drawing.name.clone(),
+            }));
+        }
         said
     }
 }
@@ -90,61 +142,100 @@ pub(crate) enum Canvas {
     Processor,
 }
 
-/// THE GRAPHICS CHOSEN: what the toolkit opens its window with, what draws the 3D view, and what the program says.
+/// The variable of the environment naming a part of the name of the adapter to draw with, as wgpu reads it.
+const ADAPTER_NAME: &str = "WGPU_ADAPTER_NAME";
+/// The variable of the environment naming the backends to draw through, as wgpu reads it.
+const BACKEND: &str = "WGPU_BACKEND";
+
+/// THE GRAPHICS OF THE WINDOWS OF A RUN: how the toolkit makes the device of a window, and what the choice left.
+pub(crate) struct Windowing {
+    /// The choice of the adapter, shared with the selector of every window of the run.
+    choice: Arc<WindowChoice>,
+    /// The journal of the run, written by the selector the moment it chooses: a run that dies opening the window
+    /// leaves the adapter and the backend it died on for the ladder of the next start.
+    journal: JournalSink,
+}
+
+impl Windowing {
+    /// THE GRAPHICS OF A RUN after the journal `previous` of the run before, as the settings and the machine's memory
+    /// in `store` and the variables of the environment ask; what the environment asked is written to the journal of
+    /// `lifecycle`.
+    pub(crate) fn of(previous: &[JournalEvent], store: &SettingsStore, lifecycle: &Lifecycle) -> Windowing {
+        let named = std::env::var(ADAPTER_NAME).ok().filter(|name| !name.trim().is_empty());
+        let backends = std::env::var(BACKEND).ok().filter(|names| !names.trim().is_empty());
+        if named.is_some() || backends.is_some() {
+            lifecycle.note(&JournalEvent::GraphicsAsked { backends, adapter: named.clone() });
+        }
+        let choice = Arc::new(WindowChoice::new(choice_ask(previous, store).named_by(named)));
+        Windowing { choice, journal: lifecycle.sink() }
+    }
+
+    /// The window did not open on the adapter planned, the toolkit said `reason`: the adapter is left out of the next
+    /// window of the run. The event to journal; `None` when no adapter was planned, so nothing is left to try.
+    pub(crate) fn refuse(&self, reason: &str) -> Option<JournalEvent> {
+        self.choice.refuse(reason)
+    }
+
+    /// HOW THE TOOLKIT MAKES THE DEVICE OF A WINDOW: the backends the environment names (all the toolkit draws through
+    /// otherwise), the adapter chosen among those that draw into the window's surface, the adapters a window of this
+    /// run did not open on left out, and the device asked as every device of the program is
+    /// ([`GpuDevice::descriptor`]).
+    pub(crate) fn setup(&self) -> WgpuSetup {
+        let choice = Arc::clone(&self.choice);
+        let journal = self.journal.clone();
+        WgpuSetup::CreateNew(WgpuSetupCreateNew {
+            native_adapter_selector: Some(Arc::new(move |adapters, surface| {
+                let selected = choice.select(adapters, surface);
+                for event in choice.choice().iter().flat_map(GraphicsChoice::journal) {
+                    journal.note(&event);
+                }
+                selected
+            })),
+            device_descriptor: Arc::new(GpuDevice::descriptor),
+            ..WgpuSetupCreateNew::without_display_handle()
+        })
+    }
+
+    /// WHAT DRAWS THE 3D VIEW OF THE WINDOW OPENED, on the device of the window `state`: the renderer made on the
+    /// window's device unless the person in `store` or the ladder asks for the processor. The choice was journaled when
+    /// made.
+    pub(crate) fn canvas(&self, state: Option<&RenderState>, store: &SettingsStore) -> Chosen {
+        let Some(choice) = self.choice.choice() else {
+            return Chosen { canvas: Canvas::Processor, drawing: Drawing::processor() };
+        };
+        let refused = self.choice.refused();
+        let plan = choice.plan().clone();
+        let processor = |plan: GraphicsPlan| Chosen {
+            canvas: Canvas::Processor,
+            drawing: Drawing { plan: Some(plan), by: DrawnBy::Processor, refused: refused.clone() },
+        };
+        if store.settings().graphics.engine == Engine::Processor || plan.step == GraphicsStep::Processor {
+            return processor(plan);
+        }
+        let Some(state) = state else { return processor(plan) };
+        let device = GpuDevice::adopt(state.device.clone(), state.queue.clone());
+        match GpuRenderer::new(device, plan.clone()) {
+            Ok(renderer) => {
+                let drawing = Drawing { plan: Some(plan), by: DrawnBy::Card, refused };
+                Chosen { canvas: Canvas::Card(Box::new(renderer)), drawing }
+            }
+            Err(_) => processor(plan),
+        }
+    }
+}
+
+/// THE GRAPHICS CHOSEN for the window opened: what draws the 3D view, and what the program says.
 pub(crate) struct Chosen {
-    /// The device the toolkit is given, or its own choice.
-    pub(crate) setup: Option<WgpuSetup>,
     /// The renderer of the 3D view.
     pub(crate) canvas: Canvas,
     /// What draws, to say.
     pub(crate) drawing: Drawing,
 }
 
-/// CHOOSE THE GRAPHICS of this run after the journal `previous` of the run before, as the settings and the machine's
-/// memory in `store` ask; every probe and the plan are written to the journal of `lifecycle`.
-pub(crate) fn choose(previous: &[JournalEvent], store: &SettingsStore, lifecycle: &Lifecycle) -> Chosen {
-    let settings = store.settings();
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapters = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::all()));
-    let choice = choose_graphics(&adapters, None, &choice_ask(previous, store));
-    let plan = noted(&choice, lifecycle);
-    let processor = |plan: GraphicsPlan| Chosen {
-        setup: None,
-        canvas: Canvas::Processor,
-        drawing: Drawing { plan: Some(plan), by: DrawnBy::Processor },
-    };
-    if settings.graphics.engine == Engine::Processor || plan.step == GraphicsStep::Processor {
-        return processor(plan);
-    }
-    let Some(adapter) = choice.adapter() else { return processor(plan) };
-    // An OpenGL adapter of an instance made before the window has no display to draw into: handed to the window it
-    // answered "no valid format for the surface" and the program did not start (measured on an RX 580 that ranked its
-    // GL adapter first). The window then makes its own device as the released program let it, and the 3D view is
-    // drawn by the processor.
-    if adapter.get_info().backend == wgpu::Backend::Gl {
-        return processor(plan);
-    }
-    let Ok(device) = choice.open() else { return processor(plan) };
-    let setup = WgpuSetup::Existing(WgpuSetupExisting {
-        instance,
-        adapter: adapter.clone(),
-        device: device.device().clone(),
-        queue: device.queue().clone(),
-    });
-    match GpuRenderer::new(device, plan.clone()) {
-        Ok(renderer) => Chosen {
-            setup: Some(setup),
-            canvas: Canvas::Card(Box::new(renderer)),
-            drawing: Drawing { plan: Some(plan), by: DrawnBy::Card },
-        },
-        Err(_) => Chosen { setup: Some(setup), ..processor(plan) },
-    }
-}
-
 /// What the choice of this run is asked, after the journal `previous` of the run before and the settings and the
 /// machine's memory in `store`.
 fn choice_ask(previous: &[JournalEvent], store: &SettingsStore) -> ChoiceAsk {
-    ChoiceAsk::after(previous, store.machine().adapter.clone(), store.settings().graphics.antialiasing)
+    ChoiceAsk::after(previous, store.machine(), store.settings().graphics.antialiasing)
 }
 
 /// The plan of `choice`, every probe and the plan written to the journal of `lifecycle` first.
@@ -162,8 +253,8 @@ pub(crate) fn among_offers(
     previous: &[JournalEvent],
     store: &SettingsStore,
     lifecycle: &Lifecycle,
-    offers: Vec<qymcad_diag::AdapterOffer>,
+    offers: Vec<AdapterOffer>,
 ) -> Drawing {
     let choice = GraphicsChoice::among(offers, &choice_ask(previous, store));
-    Drawing { plan: Some(noted(&choice, lifecycle)), by: DrawnBy::Processor }
+    Drawing { plan: Some(noted(&choice, lifecycle)), by: DrawnBy::Processor, refused: Vec::new() }
 }

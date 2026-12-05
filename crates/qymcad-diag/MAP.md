@@ -25,9 +25,12 @@ The graphics decision of a start: which adapter, which backend, how many samples
 
 - `pub enum DeviceKind` - What kind of device an adapter is.
 - `impl DeviceKind`
-  - `const fn rank(self) -> u16` - How good a device kind is for drawing, highest first.
+  - `const fn rank(self, platform: Platform) -> u16` - How good a device kind is for drawing on `platform`, highest first.
 - `pub enum Draws` - What a self-test draw found an adapter able to do.
 - `pub struct AdapterOffer` - One adapter the system offered, as the GPU crate probed it.
+- `impl AdapterOffer`
+  - `pub fn pick(&self) -> AdapterPick` - The adapter as a person or the machine state names it: its name and its backend.
+  - `pub fn is(&self, pick: &AdapterPick) -> bool` - Whether `pick` names this adapter.
 - `pub enum StepWhy` - Why a run took its step.
 - `pub struct GraphicsLadder` - The step of a start, from the journal of the run before.
 - `struct Verdict` - What the ladder found in a journal.
@@ -41,8 +44,9 @@ The graphics decision of a start: which adapter, which backend, how many samples
 - `pub struct GraphicsPlan` - How this run draws: decided once at start and passed to the renderer.
 - `impl GraphicsPlan`
   - `pub fn told(&self) -> Vec<Key>` - The catalogue keys of what the person is told about this plan, all of them: the step and, apart from it, drawing on the processor.
-- `const fn trust(backend: Backend) -> u16` - How much a backend is trusted, highest first: DX12 and Metal, then Vulkan, then GL.
-- `fn rank(ask: &GraphicsAsk, offer: &AdapterOffer) -> u16` - How good an adapter is at a step, highest first: the person's pick (yields from the third step, it may be what died), then the kind of device, then the backend; from the third step the avoided backend falls below every other backend of the same card, and at the fourth the processor comes first of all.
+- `const fn trust(backend: Backend) -> u16` - How much a backend is trusted, highest first: Vulkan (Metal on a Mac, its only one), then DX12, then GL - the order of wgpu itself and of the programs that start on every card (rerun, Zed).
+- `fn rank(ask: &GraphicsAsk, offer: &AdapterOffer) -> u16` - How good an adapter is at a step, highest first: its tier ([`tier`]), then the backend; from the third step the avoided backend falls below every other backend of the same card.
+- `fn tier(ask: &GraphicsAsk, offer: &AdapterOffer) -> u16` - THE TIER OF AN ADAPTER AT A STEP, highest first: the adapter the environment names, then the person's pick, then the adapter that drew the last run (the three yield from the third step: they may be what died), then the kind of device; at the fourth step the processor comes first of all.
 - `pub fn ranked(ask: &GraphicsAsk) -> Vec<AdapterOffer>` - The offers best first, as the plan ranks them; the GPU crate self-tests them in this order and may stop at the first that draws.
 - `pub fn plan_graphics(ask: &GraphicsAsk) -> GraphicsPlan` - The plan of this run.
 
@@ -109,6 +113,11 @@ The start and the end of the process: the one owner of the journal, the panic ho
 - `pub struct PreviousRun` - What the run before left: the run that started last among the runs that are over.
 - `pub struct Started` - A started process.
 - `pub struct Lifecycle` - The owner of the start and the end of the process.
+- `pub struct JournalSink` - A WRITER OF THE JOURNAL OF A RUN, handed to whatever writes it from beside the lifecycle ([`Lifecycle::sink`]).
+- `impl std::fmt::Debug for JournalSink`
+  - `fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result`
+- `impl JournalSink`
+  - `pub fn note(&self, event: &JournalEvent)` - Write `event` into the journal of the run.
 - `struct Hearing` - The source of the signals and the service thread reading it.
 - `const LISTENER_WAIT: std::time::Duration` - How long the end of the lifecycle waits for the signal thread: closing its source wakes it at once; the wait is bounded so a thread held up in the journal's lock by a stuck disk cannot hang the end of the process.
 - `impl Drop for Hearing`
@@ -123,6 +132,7 @@ The start and the end of the process: the one owner of the journal, the panic ho
 - `impl Lifecycle`
   - `pub fn start(home: &Home, build: BuildStamp) -> Started` - Start the process: report every run that is over and stopped without a word, begin this run's journal, install the panic hook and hear the signals that end the process.
   - `pub fn note(&self, event: &JournalEvent)` - Tell the lifecycle what the run does.
+  - `pub fn sink(&self) -> JournalSink` - A writer of the journal of this run that another thread may hold: the selector of the window's adapter, which the window's toolkit runs, writes what it chose before the window opens on it.
   - `pub fn take_step(&self, previous: &[JournalEvent]) -> GraphicsStep` - Take the step of this run, as the ladder decided it, into the journal.
   - `pub fn back_to_normal(&self)` - Draw as usual from the next start: the journal is given the first step again, which the next start reads back.
   - `pub fn window(&self, size: WindowSize)` - The canvas of the current frame.

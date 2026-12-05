@@ -40,7 +40,7 @@ the toolkit and the view: a point and a rectangle of the screen both ways, the k
 - `look_of`, `tone_colour_in` - the only place a tone picks its colour and icon; the tone's colour where a colour alone is drawn
 - `visuals_of`, `colour` - the toolkit's look from a colour scheme; the only conversion of a scheme colour to a toolkit colour
 - `markdown`, `MarkdownView`, `Pictures` - the drawing of a help article from its parsed blocks, answering the link clicked
-- `settings_window`, `SettingsView`, `SettingsHost`, `SettingsWindowState`, `SettingsWindowState::show_page`, `SettingsAsk`, `Card` - the settings window drawn from the rows of the settings, opened on a page when asked, answering a change of a row or the reset of a page
+- `settings_window`, `SettingsView`, `SettingsHost`, `SettingsWindowState`, `SettingsWindowState::show_page`, `SettingsAsk`, `Card`, `CardSamples`, `CardSamples::offered`, `CardSamples::differs` - the settings window drawn from the rows of the settings, opened on a page when asked, answering a change of a row or the reset of a page
 - `scheme_page`, `SchemePageView`, `SchemePageState`, `SchemeEdit` - the page of the colour schemes and the editor of the person's scheme
 - `icon_page`, `IconPageView`, `IconPageState`, `IconPageAsk` - the page of the icon themes
 - `FolderAsk`, `FolderTool`, `FolderNote`, `PackageAsk` - what a theme's author asked of a folder theme, and what the cleaning or the packing came to

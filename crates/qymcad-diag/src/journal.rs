@@ -92,6 +92,21 @@ pub enum JournalEvent {
     },
     /// Not one adapter would draw into the window.
     NoAdapter,
+    /// What the environment asked of the graphics: the backends of `WGPU_BACKEND` and the adapter of
+    /// `WGPU_ADAPTER_NAME`, as written; written only when one is set.
+    GraphicsAsked {
+        /// `WGPU_BACKEND`.
+        backends: Option<String>,
+        /// `WGPU_ADAPTER_NAME`.
+        adapter: Option<String>,
+    },
+    /// The window did not open on an adapter, and the next one is tried in the same run.
+    WindowRefused {
+        /// The adapter.
+        offer: AdapterOffer,
+        /// What the window's toolkit said.
+        reason: String,
+    },
     /// The first frame was drawn: a death after it died drawing, before it died opening the window.
     FirstFrame,
     /// Ten seconds of frames were drawn: a fault after this is more likely the kernel's than the driver's.
@@ -205,6 +220,12 @@ impl JournalEvent {
                 format!("graphics step: {step:?} ({why:?}), avoid {avoid:?}")
             }
             JournalEvent::NoAdapter => "no adapter would draw into the window".to_owned(),
+            JournalEvent::GraphicsAsked { backends, adapter } => {
+                format!("asked by the environment: WGPU_BACKEND {backends:?}, WGPU_ADAPTER_NAME {adapter:?}")
+            }
+            JournalEvent::WindowRefused { offer, reason } => {
+                format!("the window did not open on {:?} {}: {reason}", offer.backend, offer.name)
+            }
             JournalEvent::FirstFrame => "the first frame is drawn".to_owned(),
             JournalEvent::DrewAWhile { frames } => format!("{frames} frames drawn"),
             JournalEvent::DeviceLost { reason } => format!("the graphics device was lost: {reason}"),

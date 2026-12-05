@@ -32,7 +32,7 @@ pub use graphics::{
 pub use journal::{
     DREW_A_WHILE_FRAMES, EndedBy, FrameMeter, JOURNAL_LIMIT, Journal, JournalEvent, OperationName, SurfaceTally,
 };
-pub use lifecycle::{EndAsked, Lifecycle, PreviousRun, Started};
+pub use lifecycle::{EndAsked, JournalSink, Lifecycle, PreviousRun, Started};
 pub use problem::{
     Attachment, ISSUES_NEW, IssueUrl, ProblemDraft, ReportFolder, ReportSources, UrlBudget, collect_report, issue_url,
     report_text,

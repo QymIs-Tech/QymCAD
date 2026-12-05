@@ -35,7 +35,7 @@ the combinations each system keeps for itself, rebinding with clashes, and follo
 - `effects_of` - what a change of a field asks of the program
 - `Choice`, `Toggle`, `items_of`, `ChoiceItem`, `Switched` - a setting chosen among named variants or ticked on and off
 - `MachineState`, `RecentFiles`, `GraphicsStep`, `AdapterChoice`, `LastAsked` - what this machine remembers, in its
-  own file
+  own file (the adapter picked and the one that drew last among it)
 - `GeneralSettings`, `MeshDensity` - the general section; how finely bodies are drawn is chosen there, a drawing
   setting of the program and not of the document
 - `SnappingSettings`, `GridStep`, `TurnStep`, `SnapInference` - what the cursor and the handles snap to

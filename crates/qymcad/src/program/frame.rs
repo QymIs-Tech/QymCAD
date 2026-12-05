@@ -111,6 +111,12 @@ impl FrameHost<Ask> for Program {
         self.follow_turn(ctx, tick.view);
         if let Some(event) = self.hand.meter.tick() {
             self.world.lifecycle.note(&event);
+            // the first frame drawn: the adapter that drew is the one the next start tries first
+            if event == qymcad_diag::JournalEvent::FirstFrame
+                && let Some(refusal) = self.world.drawing.keep_drew(&mut self.world.store)
+            {
+                self.say(Notice::of(&refusal), Source::Window);
+            }
         }
     }
 

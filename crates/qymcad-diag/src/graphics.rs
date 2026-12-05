@@ -15,8 +15,9 @@
 
 use std::collections::BTreeSet;
 
+use qymcad_home::Platform;
 use qymcad_phrase::{Key, key};
-use qymcad_settings::{AdapterChoice, Backend, GraphicsStep, Samples};
+use qymcad_settings::{AdapterChoice, AdapterPick, Backend, GraphicsStep, Samples};
 use serde::{Deserialize, Serialize};
 
 use crate::journal::{EndedBy, JournalEvent};
@@ -37,14 +38,17 @@ pub enum DeviceKind {
 }
 
 impl DeviceKind {
-    /// How good a device kind is for drawing, highest first.
-    const fn rank(self) -> u16 {
-        match self {
-            DeviceKind::Discrete => 5,
-            DeviceKind::Integrated => 4,
-            DeviceKind::Virtual => 3,
-            DeviceKind::Other => 2,
-            DeviceKind::Cpu => 1,
+    /// How good a device kind is for drawing on `platform`, highest first. On Linux a card of its own and the graphics
+    /// of the processor rank alike, so the order the driver lists them in stands: the driver lists first the card the
+    /// session draws on (Mesa's device-select layer, `DRI_PRIME`, `prime-run`), and a card of its own put first on a
+    /// hybrid laptop is the one that does not show in the window under Wayland (gfx-rs/wgpu#2290, zed#21245).
+    const fn rank(self, platform: Platform) -> u16 {
+        match (self, platform) {
+            (DeviceKind::Discrete, Platform::Windows | Platform::Mac) => 5,
+            (DeviceKind::Discrete | DeviceKind::Integrated, _) => 4,
+            (DeviceKind::Virtual, _) => 3,
+            (DeviceKind::Other, _) => 2,
+            (DeviceKind::Cpu, _) => 1,
         }
     }
 }
@@ -77,6 +81,20 @@ pub struct AdapterOffer {
     /// against these and nothing else: clamping against a fixed list before probing made 8 become 4 on hardware that
     /// does 8.
     pub samples: BTreeSet<Samples>,
+}
+
+impl AdapterOffer {
+    /// The adapter as a person or the machine state names it: its name and its backend.
+    #[must_use]
+    pub fn pick(&self) -> AdapterPick {
+        AdapterPick { name: self.name.clone(), backend: self.backend }
+    }
+
+    /// Whether `pick` names this adapter.
+    #[must_use]
+    pub fn is(&self, pick: &AdapterPick) -> bool {
+        pick.name == self.name && pick.backend == self.backend
+    }
 }
 
 /// Why a run took its step.
@@ -175,6 +193,14 @@ pub struct GraphicsAsk {
     pub avoid: Option<Backend>,
     /// The samples of the settings.
     pub asked: Samples,
+    /// The adapter that drew the last run that opened its window: taken first while the person leaves the choice to
+    /// the program, so a start does not try again every card before the one that works.
+    pub drew: Option<AdapterPick>,
+    /// The system the program runs on: the order of the backends and of the kinds of device is its own.
+    pub platform: Platform,
+    /// A part of the name of the adapter the environment asks for (`WGPU_ADAPTER_NAME`, matched as wgpu matches it:
+    /// any case, anywhere in the name): an adapter it names comes first of all; none named, nothing changes.
+    pub named: Option<String>,
 }
 
 /// The adapter a plan draws with.
@@ -213,33 +239,47 @@ impl GraphicsPlan {
     }
 }
 
-/// How much a backend is trusted, highest first: DX12 and Metal, then Vulkan, then GL.
+/// How much a backend is trusted, highest first: Vulkan (Metal on a Mac, its only one), then DX12, then GL - the order
+/// of wgpu itself and of the programs that start on every card (rerun, Zed). Reported behaviour: with DX12 first, cards
+/// with a broken DX12 driver drew no picture, and people set `WGPU_BACKEND=vulkan` by hand to start at all.
 const fn trust(backend: Backend) -> u16 {
     match backend {
-        Backend::Dx12 | Backend::Metal => 4,
-        Backend::Vulkan => 3,
+        Backend::Vulkan | Backend::Metal => 4,
+        Backend::Dx12 => 3,
         Backend::Gl => 2,
         Backend::Other => 1,
     }
 }
 
-/// How good an adapter is at a step, highest first: the person's pick (yields from the third step, it may be what
-/// died), then the kind of device, then the backend; from the third step the avoided backend falls below every other
-/// backend of the same card, and at the fourth the processor comes first of all.
+/// How good an adapter is at a step, highest first: its tier ([`tier`]), then the backend; from the third step the
+/// avoided backend falls below every other backend of the same card.
 fn rank(ask: &GraphicsAsk, offer: &AdapterOffer) -> u16 {
+    let avoided = ask.step >= GraphicsStep::OtherBackend && ask.avoid == Some(offer.backend);
+    tier(ask, offer) * 10 + if avoided { 0 } else { trust(offer.backend) }
+}
+
+/// THE TIER OF AN ADAPTER AT A STEP, highest first: the adapter the environment names, then the person's pick, then the
+/// adapter that drew the last run (the three yield from the third step: they may be what died), then the kind of
+/// device; at the fourth step the processor comes first of all.
+fn tier(ask: &GraphicsAsk, offer: &AdapterOffer) -> u16 {
+    let fresh = ask.step < GraphicsStep::OtherBackend;
     let wanted = match &ask.wanted {
-        AdapterChoice::Named(pick) => pick.name == offer.name && pick.backend == offer.backend,
+        AdapterChoice::Named(pick) => offer.is(pick),
         AdapterChoice::Automatic => false,
     };
-    let device = if ask.step == GraphicsStep::Processor && offer.kind == DeviceKind::Cpu {
+    let drew = ask.drew.as_ref().is_some_and(|pick| offer.is(pick));
+    let by_name = ask.named.as_ref().is_some_and(|part| offer.name.to_lowercase().contains(&part.to_lowercase()));
+    if ask.step == GraphicsStep::Processor && offer.kind == DeviceKind::Cpu {
         100
-    } else if wanted && ask.step < GraphicsStep::OtherBackend {
+    } else if by_name && fresh {
+        250
+    } else if wanted && fresh {
         200
+    } else if drew && fresh {
+        150
     } else {
-        offer.kind.rank()
-    };
-    let avoided = ask.step >= GraphicsStep::OtherBackend && ask.avoid == Some(offer.backend);
-    device * 10 + if avoided { 0 } else { trust(offer.backend) }
+        offer.kind.rank(ask.platform)
+    }
 }
 
 /// The offers best first, as the plan ranks them; the GPU crate self-tests them in this order and may stop at the
