@@ -102,6 +102,29 @@ pub fn count_of(value: f64, range: CountRange) -> Option<u32> {
     inside.then(|| whole_to_u32(nearest))
 }
 
+/// A span taken a step at a time: a depth in passes, a sweep in pieces of an arc.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stride {
+    /// How far it runs in all.
+    pub span: f64,
+    /// The widest one step may be, above zero.
+    pub step: f64,
+}
+
+/// THE FEWEST STEPS NO WIDER THAN `stride.step` THAT COVER `stride.span`: `ceil(span / step)`, at least one. A span a
+/// whole number of steps to within [`tol::VALUE`] of the ratio takes that number: 6 mm at 2 mm is three, not four with
+/// the last of 1e-15 mm.
+///
+/// None for a step not above zero, a number not finite, or more steps than `range` takes.
+#[must_use]
+pub fn steps_of(stride: Stride, range: CountRange) -> Option<u32> {
+    if stride.step.is_nan() || stride.step <= 0.0 {
+        return None;
+    }
+    let whole = (stride.span / stride.step - tol::VALUE).ceil().max(1.0);
+    count_of(whole, range)
+}
+
 /// A whole float within the range of `u32` as an integer.
 #[expect(
     clippy::as_conversions,

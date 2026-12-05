@@ -292,3 +292,17 @@ fn a_tool_diameter_is_taken_above_zero_and_refused_otherwise() {
         assert_eq!(ToolDiameter::new(Length::mm(good)).map(|d| d.length().mm), Ok(good), "{good} is kept as given");
     }
 }
+
+#[test]
+fn a_drill_goes_down_each_hole_in_the_fewest_strokes_that_reach_the_bottom() {
+    let whole = DrillCycle::new(one_hole()).expect("a cycle");
+    assert_eq!(whole.strokes(), 1, "one stroke without pecks");
+    // retract 3, bottom -5: 8 mm of pecks
+    for step in [0.7, 1.0, 2.5, 3.0, 4.0, 8.0, 10.0] {
+        let cycle =
+            DrillCycle::new(DrillSpec { peck: Peck::Steps { step: Length::mm(step) }, ..one_hole() }).expect("a cycle");
+        let strokes = f64::from(cycle.strokes());
+        assert!(strokes * step >= 8.0, "peck {step}: {strokes} strokes reach the bottom");
+        assert!((strokes - 1.0) * step < 8.0, "peck {step}: one stroke fewer would not, the count is the least");
+    }
+}

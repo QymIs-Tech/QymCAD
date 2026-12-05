@@ -25,6 +25,7 @@ What a number the person types means, and how a number is shown back. A `Formula
 - `LengthUnit`, `LengthUnit::typed`, `Decimals::new` - a unit a length may be typed with after its number (`1in`), read into millimetres, and how many decimals a shown number has
 - `grid_cell`, `CellSide` - the checked float -> integer cast of a coordinate to its cell of a grid
 - `count_of`, `CountRange` - the checked float -> integer cast of a formula's value to a count
+- `steps_of`, `Stride` - the fewest steps no wider than a step that cover a span: passes of a depth, pieces of an arc
 - `real` - a count as a float, for a mean, a share or a step: the one integer -> float conversion of a count
 - `count32` - a count or a place as a `u32`, held at `u32::MAX`: the one narrowing of a count for a record, a report or
   a buffer of the graphics card

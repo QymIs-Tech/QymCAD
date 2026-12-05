@@ -5,7 +5,7 @@
 //! [`Heights::levels`], so the profile, the pocket and the face divide a depth alike.
 
 use qymcad_math::{Length, tol};
-use qymcad_value::{CountRange, count_of};
+use qymcad_value::{CountRange, Stride, steps_of};
 
 /// The most passes or pecks one depth is divided into: 10 000 is 100 mm taken 0.01 mm at a time, past any depth a
 /// 2.5D strategy cuts or a drill reaches; a step that asks more is a typing slip, and the program it would make is
@@ -297,7 +297,6 @@ pub(crate) struct Cut {
 ///
 /// [`InputRefusal::TooManyPasses`] past [`MOST_PASSES`]: a step that asks more is a typing slip.
 pub(crate) fn passes(cut: Cut) -> Result<u32, InputRefusal> {
-    let wanted = (cut.depth.mm / cut.step.mm - tol::VALUE).ceil().max(1.0);
-    count_of(wanted, CountRange { min: 1, max: MOST_PASSES })
+    steps_of(Stride { span: cut.depth.mm, step: cut.step.mm }, CountRange { min: 1, max: MOST_PASSES })
         .ok_or(InputRefusal::TooManyPasses { depth: cut.depth, step: cut.step })
 }

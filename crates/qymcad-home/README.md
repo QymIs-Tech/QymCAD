@@ -8,7 +8,7 @@ folder of the program with typed sub-folders (`Folder`: config, data, cache, cra
 the settings and machine files inside them, the settings file an earlier version left, and the portable layout where
 the parts library lives beside the executable. `ResourceShelf` is the one engine for built-in, personal and portable
 resources of every `ResourceKind` (schemes, icon themes, templates, library parts and categories, fonts, settings
-profiles, dictionaries, post-processors, machines): each file that does not read becomes a `Rejected` with its words,
+profiles, dictionaries, controllers, machines): each file that does not read becomes a `Rejected` with its words,
 an id met twice is marked with a `Conflict`. The crate also owns the safe file name, the atomic write (with or without
 the previous file kept as a backup), the watcher of resource folders, the name of one run of the program (`RunId`),
 a moment as whole seconds and its `HH:MM` and ISO 8601 forms (`UnixSecs`), and the one door to the operating system:

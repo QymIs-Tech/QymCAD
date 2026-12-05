@@ -84,8 +84,8 @@ the layers keep, besides the order:
   comes through the door traits the session implements (`OpDoor`, `ClipDoor`, `DerivedFacts`).
 - The shell names no workbench and no tool type; a workbench contributes its panels into places (`Contribution`).
 
-There are no add-on workbenches yet (`machines/`, `posts/` are resources for a future CAM add-on); the mechanism is
-built and tested with a test add-on in the tests of `qymcad-tool`.
+There are no add-on workbenches yet: `controllers/` (read by `qymcad-post`) and `machines/` are resources of the
+machining add-on to come. The mechanism is built and tested with a test add-on in the tests of `qymcad-tool`.
 
 ## 4. One door per job
 

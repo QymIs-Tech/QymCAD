@@ -1,0 +1,32 @@
+[package]
+name = "qymcad-post"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE WRITER OF G-CODE AND THE CONTROLLERS IT WRITES FOR. A controller (a dialect of G-code: GRBL, LinuxCNC, Fanuc)
+# is a resource: a RON file of data and block templates with closed placeholders, read once at the boundary by
+# `Controller::parse`; the built-in ones are the same files baked in by `include_dir!`. One engine, `emit`, turns the
+# program of one operation (the steps of `qymcad-toolpath`) and one controller into the text of one file, or refuses
+# in words. No code runs from a controller file; what data cannot say comes later as a WebAssembly plugin.
+[dependencies]
+qymcad-math.workspace = true
+qymcad-phrase.workspace = true
+qymcad-value.workspace = true
+qymcad-home.workspace = true
+qymcad-toolpath.workspace = true
+# the way an arc of the toolpath turns (`Winding`)
+qymcad-curve2.workspace = true
+serde.workspace = true
+ron.workspace = true
+include_dir.workspace = true
+
+[dev-dependencies]
+# seeded generated values over the whole range of a number format (tests/number_format.rs)
+proptest.workspace = true
+# the real words that say a name in the checks (tests/common)
+qymcad-words.workspace = true
+
+[lints]
+workspace = true

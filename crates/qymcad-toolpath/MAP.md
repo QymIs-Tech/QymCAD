@@ -162,6 +162,7 @@ The program a post writes into one file: the toolpaths of the operations and the
 - `pub struct DrillCycle` - A drilling cycle: one or more holes, `start >= retract > bottom`, a peck above zero.
 - `impl DrillCycle`
   - `pub fn new(spec: DrillSpec) -> Result<DrillCycle, InputRefusal>` - The cycle of `spec`.
+  - `pub fn strokes(&self) -> u32` - HOW MANY STROKES THE DRILL GOES DOWN EACH HOLE IN: one in one stroke, `ceil((retract - bottom) / peck)` in pecks, at most as many as the passes of a depth ([`Heights::levels`](crate::Heights::levels)).
   - `pub fn spec(&self) -> &DrillSpec` - What the cycle was made of.
 - `pub enum Step` - One step of a program.
 - `pub struct Program` - The steps of one file, in the order the machine runs them.

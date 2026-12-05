@@ -14,7 +14,8 @@
 //! - [`Limits`]: the table of the program's size limits, each with the reason for its value.
 //! - [`format_value`]: THE display of a number by its quantity in the person's [`NumberStyle`] (unit of a length,
 //!   decimals), [`plain_digits`] for a number of no quantity; a typed number may carry a unit (`1in`); [`Formula::literal`]: the stored text of a number.
-//! - [`grid_cell`], [`count_of`]: the checked float -> integer casts, for a coordinate grid and for a count.
+//! - [`grid_cell`], [`count_of`]: the checked float -> integer casts, for a coordinate grid and for a count;
+//!   [`steps_of`]: the fewest steps of a width that cover a span.
 
 mod cells;
 mod code;
@@ -27,7 +28,7 @@ mod names;
 mod parser;
 mod shown;
 
-pub use cells::{CellSide, CountRange, count_of, count32, grid_cell, real};
+pub use cells::{CellSide, CountRange, Stride, count_of, count32, grid_cell, real, steps_of};
 pub use code::{CODE_LIMIT, Code, CodeError};
 pub use errors::ExprError;
 pub use formula::{Formula, Scope};

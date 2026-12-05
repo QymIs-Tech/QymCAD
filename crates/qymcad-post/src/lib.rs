@@ -1,0 +1,34 @@
+//! The writer of G-code and the controllers it writes for.
+//!
+//! - [`Controller`] is a dialect of G-code described as data: number formats, words,
+//!   switches over the sixteen ways controllers differ, and block templates with closed placeholders
+//!   ([`Placeholder`]). It is a resource ([`qymcad_home::Resource`]): a person brings a RON file, the built-in ones
+//!   ([`built_in_controllers`]) are the same files baked in. [`Controller::parse`] is the one reader; a file that does
+//!   not read is refused with a [`ControllerProblem`].
+//! - [`emit`] writes the program of one operation ([`Job`]: the steps of `qymcad-toolpath`, what names the program,
+//!   and the words that say a name) for one controller as the text of one file ([`GCode`]), or refuses with a
+//!   [`PostRefusal`]. One operation is one file.
+//! - [`NumberFormat`] is the written form of a number in a word.
+//!
+//! No code runs from a controller file: what data and templates cannot say (a language that is not G-code, a macro of
+//! a tool changer) is out of this crate, for a WebAssembly plugin through the plugin host. Nothing here holds words
+//! for the person: every refusal says itself through [`qymcad_phrase::Said`].
+
+mod controller;
+mod cycle;
+mod emit;
+mod job;
+mod motion;
+mod number;
+mod problem;
+mod schema;
+mod template;
+mod writer;
+
+pub use controller::{Controller, built_in_controllers};
+pub use emit::{GCode, emit};
+pub use job::{Job, NameText, ProgramInfo, ProgramUnits, WorkOffset};
+pub use number::{DecimalPoint, LeadingZero, MAX_DECIMALS, NumberFormat, NumberSpec, Places, Same, Sign, Zeros};
+pub use problem::{ControllerProblem, CoolantName, NumberRole, PostRefusal};
+pub use schema::{ArcPlane, BlockName, CycleName};
+pub use template::{Placeholder, Template, TemplateFault};

@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// GRBL 1.1: the hobby router controller (3018, Shapeoko, X-Carve, LongMill).
+// Facts checked against:
+//   [31] Grbl v1.1 Commands - G0-G3, G4 P seconds, G17-G19, G20/G21, G54-G59, G80 only, G90/G91, G93/G94,
+//        G43.1/G49, M0/M1/M2/M30, M3/M4/M5, M7/M8/M9
+//   [33] protocol.h LINE_BUFFER_SIZE 80 (one byte holds the end of the line); protocol.c strips `( )` and `;`
+//   [34] gcode.c - M6 is not parsed ("unsupported command"), T is only tracked; arcs by I J K or R
+// Written from these facts; no code or text of another post.
+Controller(
+    id: "grbl",
+    name: "GRBL 1.1",
+    // axis 15 - the extension the senders (UGS, bCNC, Candle) open
+    extension: "nc",
+    program: (
+        // axis 1 - GRBL reads no tape mark and no program number
+        tape: NoMarks,
+        number: NotWritten,
+        // axis 2 - N words are read and ignored [31]; none written
+        line_numbers: Off,
+        // axis 14 - an 80-byte line buffer, one byte for the end of the line [33]
+        max_line: Some(79),
+        spacing: Spaced,
+        line_end: Lf,
+    ),
+    // axis 12
+    numbers: (
+        axis: (decimals: 3, zeros: Keep, point: WhenFraction, leading: Keep, sign: MinusOnly),
+        feed: (decimals: 0, zeros: Trim, point: WhenFraction, leading: Keep, sign: MinusOnly),
+        spindle: (decimals: 0, zeros: Trim, point: WhenFraction, leading: Keep, sign: MinusOnly),
+        dwell: (decimals: 3, zeros: Trim, point: WhenFraction, leading: Keep, sign: MinusOnly),
+    ),
+    // axis 4 [31]
+    units: Words(metric: "G21", inch: "G20"),
+    distance: Absolute,
+    motion: (rapid: "G0", linear: "G1", clockwise: "G2", counter: "G3"),
+    // axis 13 - the motion word on every block, for a reader of the file; F and coordinates only when changed
+    modal: (motion: Every, feed: WhenChanged, axes: WhenChanged),
+    // axis 5 - I J K from the start, in all three planes [31][34]
+    arcs: (centre: Incremental, planes: [Xy, Xz, Yz], max_sweep_deg: 360.0, fallback: Refuse),
+    // axis 6 - no canned cycles, only G80 in the list [31]: every cycle is spelt out in G0/G1
+    cycles: (
+        native: [],
+        otherwise: Expand,
+        back_to: (initial: "G98", retract: "G99"),
+        cancel: "G80",
+        points: WhenChanged,
+    ),
+    // axes 7 and 8 - no M6 [34]: the tool change is a stop for the hands; the length is set at the machine (G43.1
+    // is dynamic [31])
+    tool_change: (first_move: XyThenZ, length: ByBlocks),
+    // axis 9 [31]
+    spindle: (clockwise: "M3", counter: "M4", stop: "M5", order: SpeedFirst),
+    // axis 10 [31]; M7 is an option of the build of the firmware
+    coolant: (flood: Some("M8"), mist: Some("M7"), off: "M9"),
+    // axis 9 - G4 P in seconds [31]
+    dwell: (code: "G4", letter: "P", unit: Seconds),
+    // axis 3 - `;` to the end of the line is stripped [33]
+    comments: (style: Semicolon, case: AsWritten, charset: Ascii, forbidden: "", replacement: ' '),
+    // axis 11 [31]
+    offsets: (standard: ["G54", "G55", "G56", "G57", "G58", "G59"], extended: NoMore),
+    // axes 1, 7, 16
+    blocks: (
+        start: [Comment("{program.name}")],
+        safe_start: [Code("{units} {distance} {plane} G94"), Code("{offset}")],
+        tool_change: [Code("M5"), Comment("T{tool.number} {tool.name} - change by hand"), Code("M0")],
+        end: [Code("M5"), Code("M9"), Code("M30")],
+    ),
+)

@@ -1,0 +1,88 @@
+//! Each built-in controller writes each operation of the reference part byte for byte as its golden file, written
+//! by hand from the facts of the controller, and writes it the same way twice.
+
+#[expect(dead_code, reason = "each probe of the post takes what it needs of the shared reference part")]
+mod common;
+
+use common::{CatalogueNames, Operation, controller};
+use qymcad_home::ResourceId;
+use qymcad_post::{Job, built_in_controllers, emit};
+
+/// One golden file.
+struct Golden {
+    /// The built-in controller.
+    controller: &'static str,
+    /// The operation of the reference part.
+    operation: Operation,
+    /// The file as the controller must receive it.
+    text: &'static str,
+    /// Its extension.
+    extension: &'static str,
+}
+
+/// Every controller x every operation of the reference part.
+const GOLDEN: &[Golden] = &[
+    Golden {
+        controller: "grbl",
+        operation: Operation::Contour,
+        text: include_str!("golden/grbl-contour.nc"),
+        extension: "nc",
+    },
+    Golden {
+        controller: "grbl",
+        operation: Operation::Drill,
+        text: include_str!("golden/grbl-drill.nc"),
+        extension: "nc",
+    },
+    Golden {
+        controller: "linuxcnc",
+        operation: Operation::Contour,
+        text: include_str!("golden/linuxcnc-contour.ngc"),
+        extension: "ngc",
+    },
+    Golden {
+        controller: "linuxcnc",
+        operation: Operation::Drill,
+        text: include_str!("golden/linuxcnc-drill.ngc"),
+        extension: "ngc",
+    },
+    Golden {
+        controller: "fanuc-0i",
+        operation: Operation::Contour,
+        text: include_str!("golden/fanuc-0i-contour.nc"),
+        extension: "nc",
+    },
+    Golden {
+        controller: "fanuc-0i",
+        operation: Operation::Drill,
+        text: include_str!("golden/fanuc-0i-drill.nc"),
+        extension: "nc",
+    },
+];
+
+#[test]
+fn every_controller_writes_every_reference_operation_as_its_golden_file_byte_for_byte() {
+    let names = CatalogueNames::english();
+    for golden in GOLDEN {
+        let controller = controller(golden.controller);
+        let program = golden.operation.program();
+        let info = golden.operation.info();
+        let job = Job { program: &program, info: &info, names: &names };
+        let first = emit(job, &controller).expect("the reference is written");
+        assert_eq!(first.text(), golden.text, "{} / {:?}", golden.controller, golden.operation);
+        assert_eq!(first.extension(), golden.extension, "{}", golden.controller);
+        let second = emit(job, &controller).expect("the reference is written again");
+        assert_eq!(first, second, "{} / {:?} writes the same twice", golden.controller, golden.operation);
+    }
+}
+
+#[test]
+fn every_built_in_controller_reads_and_is_known_by_its_file_name() {
+    let built_in = built_in_controllers();
+    assert_eq!(built_in.len(), 3, "GRBL, LinuxCNC and Fanuc 0i are built in");
+    for file in built_in {
+        let controller = controller(file.name.as_str());
+        assert_eq!(controller.id().as_str(), file.name.as_str());
+        assert_eq!(ResourceId::new(controller.id().as_str()).as_ref(), Some(controller.id()));
+    }
+}

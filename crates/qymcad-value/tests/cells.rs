@@ -1,7 +1,8 @@
 //! The checked float -> integer casts, by tables of edges: what has a cell or a count gets it, what has none is
 //! refused.
 
-use qymcad_value::{CellSide, CountRange, count_of, grid_cell};
+use proptest::prelude::{ProptestConfig, prop_assert, proptest};
+use qymcad_value::{CellSide, CountRange, Stride, count_of, grid_cell, steps_of};
 
 /// A coordinate, a cell size, and the cell index.
 struct Row {
@@ -87,5 +88,31 @@ const COUNTS: &[Count] = &[
 fn every_row_of_the_count_table_gives_its_count_or_none() {
     for row in COUNTS {
         assert_eq!(count_of(row.value, row.range), row.want, "{} in {:?}", row.value, row.range);
+    }
+}
+
+#[test]
+fn the_steps_of_a_span_are_refused_for_a_step_not_above_zero_or_too_many() {
+    let range = CountRange { min: 1, max: 100 };
+    for step in [0.0, -1.0, f64::NAN] {
+        assert_eq!(steps_of(Stride { span: 6.0, step }, range), None, "step {step}");
+    }
+    assert_eq!(steps_of(Stride { span: f64::INFINITY, step: 1.0 }, range), None, "a span not finite");
+    assert_eq!(steps_of(Stride { span: 101.0, step: 1.0 }, range), None, "more steps than the range takes");
+    assert_eq!(steps_of(Stride { span: 6.0, step: 2.0 }, range), Some(3), "a whole number of steps is that number");
+    assert_eq!(steps_of(Stride { span: 0.0, step: 2.0 }, range), Some(1), "at least one step");
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(512))]
+
+    #[test]
+    fn the_steps_of_a_span_are_the_fewest_that_cover_it(span in 0.001_f64..1000.0, step in 0.01_f64..100.0) {
+        let count = steps_of(Stride { span, step }, CountRange { min: 1, max: 1_000_000 });
+        prop_assert!(count.is_some());
+        let steps = count.unwrap_or(0);
+        let width = f64::from(steps);
+        prop_assert!(width * step >= span * (1.0 - 1e-9), "{steps} steps of {step} cover {span}");
+        prop_assert!(steps == 1 || (width - 1.0) * step < span, "one step fewer would not");
     }
 }

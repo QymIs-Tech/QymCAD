@@ -127,6 +127,7 @@ pub struct DrillSpec {
 #[derive(Clone, Debug, PartialEq)]
 pub struct DrillCycle {
     spec: DrillSpec,
+    strokes: u32,
 }
 
 impl DrillCycle {
@@ -154,16 +155,24 @@ impl DrillCycle {
         if spec.retract <= spec.bottom {
             return Err(InputRefusal::RetractNotAboveBottom { retract: spec.retract, bottom: spec.bottom });
         }
-        match spec.peck {
-            Peck::Whole => {}
+        let strokes = match spec.peck {
+            Peck::Whole => 1,
             Peck::Steps { step } => {
                 if !positive(step.mm) {
                     return Err(InputRefusal::PeckNotPositive { peck: step });
                 }
-                passes(Cut { depth: Length::mm(spec.retract - spec.bottom), step })?;
+                passes(Cut { depth: Length::mm(spec.retract - spec.bottom), step })?
             }
-        }
-        Ok(DrillCycle { spec })
+        };
+        Ok(DrillCycle { spec, strokes })
+    }
+
+    /// HOW MANY STROKES THE DRILL GOES DOWN EACH HOLE IN: one in one stroke, `ceil((retract - bottom) / peck)` in
+    /// pecks, at most as many as the passes of a depth ([`Heights::levels`](crate::Heights::levels)). A post that
+    /// spells the pecks out writes this many.
+    #[must_use]
+    pub fn strokes(&self) -> u32 {
+        self.strokes
     }
 
     /// What the cycle was made of.

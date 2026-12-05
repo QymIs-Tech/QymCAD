@@ -25,8 +25,9 @@ pub enum ResourceKind {
     SettingsProfile,
     /// A dictionary of the interface: a folder per language.
     Dictionary,
-    /// A post-processor script of a machining add-on (`.rhai`).
-    PostProcessor,
+    /// The description of a controller a machining add-on writes G-code for (`.ron`): its dialect as data and block
+    /// templates, read by `qymcad-post`.
+    Controller,
     /// A machine profile of a machining add-on (`.ron`).
     Machine,
 }
@@ -76,7 +77,7 @@ impl ResourceKind {
         ResourceKind::Font,
         ResourceKind::SettingsProfile,
         ResourceKind::Dictionary,
-        ResourceKind::PostProcessor,
+        ResourceKind::Controller,
         ResourceKind::Machine,
     ];
 
@@ -92,7 +93,7 @@ impl ResourceKind {
             ResourceKind::Font => "fonts",
             ResourceKind::SettingsProfile => "profiles",
             ResourceKind::Dictionary => "dictionaries",
-            ResourceKind::PostProcessor => "posts",
+            ResourceKind::Controller => "controllers",
             ResourceKind::Machine => "machines",
         }
     }
@@ -101,7 +102,7 @@ impl ResourceKind {
     #[must_use]
     pub const fn entries(self) -> EntryRule {
         match self {
-            ResourceKind::Scheme | ResourceKind::SettingsProfile | ResourceKind::Machine => {
+            ResourceKind::Scheme | ResourceKind::SettingsProfile | ResourceKind::Controller | ResourceKind::Machine => {
                 EntryRule::Files { extensions: &["ron"] }
             }
             ResourceKind::IconTheme => EntryRule::FilesOrFolders { extensions: &["qicons"], mistaken: &["zip"] },
@@ -110,7 +111,6 @@ impl ResourceKind {
             ResourceKind::LibraryCategory => EntryRule::Named { name: "category.ron" },
             ResourceKind::Font => EntryRule::Files { extensions: &["ttf", "otf", "ttc"] },
             ResourceKind::Dictionary => EntryRule::Folders,
-            ResourceKind::PostProcessor => EntryRule::Files { extensions: &["rhai"] },
         }
     }
 
@@ -126,7 +126,7 @@ impl ResourceKind {
             | ResourceKind::Font
             | ResourceKind::SettingsProfile
             | ResourceKind::Dictionary
-            | ResourceKind::PostProcessor
+            | ResourceKind::Controller
             | ResourceKind::Machine => Depth::Flat,
         }
     }

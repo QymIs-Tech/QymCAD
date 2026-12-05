@@ -1,0 +1,38 @@
+# qymcad-post
+
+Layer: 4 resources
+
+## Owns
+The writing of G-code and the controllers it writes for. A `Controller` is a dialect of G-code described as data in a
+RON file: the number formats of the words, the words of the motions, units, spindle, coolant, dwell and offsets, and
+a switch for each way controllers differ - tape marks and the O-word, line numbers, comments, arcs (centre by I J K
+from the start or as a place, or R; the planes; the widest arc of one block; arcs spelt out in lines), drilling
+cycles (the controller's own or spelt out in rapids and feeds), the first rapid after a tool change, the tool length
+word, modal words, spacing, line end and line length - and the block templates of the start, the known state, the
+tool change and the end, with closed placeholders (`{program.name}`, `{tool.number}`, `{tool.diameter}`, `{spindle.rpm}`, ...). A
+controller is a resource: the built-in ones (GRBL, LinuxCNC, Fanuc 0i) are the same files baked in. `emit` writes the
+program of one operation (the steps of `qymcad-toolpath`) for one controller as the text of one file, or refuses it
+whole. The written form of a number in a word (`NumberFormat`) is the crate's.
+
+## Doors
+- `Controller::parse`, `Controller::id`, `Controller::name`, `Controller::extension` - the one reader of a controller
+  file, checked whole at the boundary, and what a list shows of it
+- `built_in_controllers` - the built-in controllers as the resource engine takes them
+- `emit`, `Job`, `NameText`, `GCode`, `GCode::text`, `GCode::extension` - one operation written for one controller,
+  the names said by the caller's words
+- `ProgramInfo`, `ProgramUnits`, `WorkOffset::new`, `WorkOffset::FIRST`, `WorkOffset::index` - what names a program
+  and how it is measured
+- `NumberFormat::new`, `NumberFormat::write`, `NumberFormat::rounded`, `NumberFormat::same_digits`,
+  `NumberFormat::spec`, `NumberSpec`, `Places`, `Zeros`, `DecimalPoint`, `LeadingZero`, `Sign`, `Same`, `MAX_DECIMALS` - the
+  written form of a number in a word
+- `Template::parse`, `Template::mentions`, `Placeholder`, `Placeholder::ALL`, `Placeholder::name`, `TemplateFault` -
+  the grammar of a block template and its closed placeholders
+- `ControllerProblem`, `PostRefusal`, `NumberRole`, `CoolantName`, `ArcPlane`, `CycleName`, `BlockName` - why a file
+  was not read and why a program was not written; each says itself through `Said`
+
+## Must not
+- run code from a controller file: what data and templates cannot say is a WebAssembly plugin's
+- know a document, a session, a screen or the words of the catalogue: a name is said by the caller's `NameText`
+- depend on egui, eframe, wgpu, `qymcad-words` or a crate of a higher layer
+- write part of a file: a refusal means no text
+- hold a fact of one controller in code: every word, format and switch is in the controller's file

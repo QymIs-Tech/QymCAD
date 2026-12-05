@@ -4576,6 +4576,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "qymcad-post"
+version = "0.2.0"
+dependencies = [
+ "include_dir",
+ "proptest",
+ "qymcad-curve2",
+ "qymcad-home",
+ "qymcad-math",
+ "qymcad-phrase",
+ "qymcad-toolpath",
+ "qymcad-value",
+ "qymcad-words",
+ "ron",
+ "serde",
+]
+
+[[package]]
 name = "qymcad-raster"
 version = "0.2.0"
 dependencies = [

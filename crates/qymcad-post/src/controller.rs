@@ -1,0 +1,308 @@
+//! A controller description read and checked: the one reader of a controller file, the resource kind it is, and the
+//! built-in controllers baked into the program.
+//!
+//! One job: bytes -> [`Controller`] or a [`ControllerProblem`]. The same reader runs for a built-in file, for a
+//! person's file, before a save and in the checks, so a built-in that does not read is refused the way a person's is.
+//! Everything the engine trusts later (a number format, a template, an angle, a replacement character) is checked
+//! here, once.
+
+use include_dir::{Dir, include_dir};
+use qymcad_home::{BuiltIn, Limits, Refusal, Resource, ResourceBytes, ResourceId, ResourceKind};
+use qymcad_phrase::Said;
+
+use crate::number::{NumberFormat, NumberSpec};
+use crate::problem::{ControllerProblem, NumberRole};
+use crate::schema::{
+    ArcCentre, ArcFallbackFile, ArcPlane, BlockName, Charset, CommentCase, CommentStyle, CommentsFile, ControllerFile,
+    CoolantWords, Cycles, Distance, DwellWord, LineFile, LineNumbersFile, Modal, MotionWords, Offsets, ProgramNumber,
+    ProgramShape, SpindleWords, ToolChangeRule, UnitWords,
+};
+use crate::template::Template;
+
+/// The largest controller file read. The built-in ones weigh 3 to 5 KiB; sixty-four leaves room for a long hand-made
+/// header and refuses a stray archive unread.
+const MAX_CONTROLLER_BYTES: u64 = 64 * 1024;
+
+/// The longest program number padding taken: ten digits hold every `u32`.
+const MAX_NUMBER_DIGITS: u8 = 10;
+
+/// The built-in controllers, embedded at build time from `controllers` beside this crate's manifest. Read only.
+static BUILT_IN: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/controllers");
+
+/// The built-in controllers as the resource engine takes them.
+#[must_use]
+pub fn built_in_controllers() -> Vec<BuiltIn> {
+    BuiltIn::all_in(&BUILT_IN, ResourceKind::Controller)
+}
+
+/// The number formats, checked.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Formats {
+    /// Coordinates, arc centres and radii, cycle levels, tool diameters.
+    pub(crate) axis: NumberFormat,
+    /// Feeds.
+    pub(crate) feed: NumberFormat,
+    /// Spindle speeds.
+    pub(crate) spindle: NumberFormat,
+    /// Dwell times.
+    pub(crate) dwell: NumberFormat,
+}
+
+/// How arcs are written, checked.
+#[derive(Clone, Debug)]
+pub(crate) struct Arcs {
+    /// How the centre is given.
+    pub(crate) centre: ArcCentre,
+    /// The planes arcs turn in.
+    pub(crate) planes: Vec<ArcPlane>,
+    /// The widest arc one block turns, in radians, above 0 and at most a whole turn.
+    pub(crate) max_sweep: f64,
+    /// What happens to an arc the controller cannot write; a `Lines` sag is above zero.
+    pub(crate) fallback: ArcFallbackFile,
+}
+
+/// One line of a block template, parsed.
+#[derive(Clone, Debug)]
+pub(crate) enum TemplateLine {
+    /// Words.
+    Code(Template),
+    /// A comment line.
+    Comment(Template),
+    /// Words and a comment on one line.
+    CodeComment {
+        /// The words.
+        code: Template,
+        /// The comment.
+        comment: Template,
+    },
+}
+
+/// The block templates, parsed.
+#[derive(Clone, Debug)]
+pub(crate) struct Blocks {
+    /// The header.
+    pub(crate) start: Vec<TemplateLine>,
+    /// The known state.
+    pub(crate) safe_start: Vec<TemplateLine>,
+    /// The tool change.
+    pub(crate) tool_change: Vec<TemplateLine>,
+    /// The end.
+    pub(crate) end: Vec<TemplateLine>,
+}
+
+impl Blocks {
+    /// The list named `name`.
+    pub(crate) fn list(&self, name: BlockName) -> &[TemplateLine] {
+        match name {
+            BlockName::Start => &self.start,
+            BlockName::SafeStart => &self.safe_start,
+            BlockName::ToolChange => &self.tool_change,
+            BlockName::End => &self.end,
+        }
+    }
+}
+
+/// A controller description, every part of it checked. Made only by [`Controller::parse`] (or [`Resource::read`],
+/// which calls it).
+#[derive(Clone, Debug)]
+pub struct Controller {
+    pub(crate) id: ResourceId,
+    pub(crate) name: String,
+    pub(crate) extension: String,
+    pub(crate) program: ProgramShape,
+    pub(crate) numbers: Formats,
+    pub(crate) units: UnitWords,
+    pub(crate) distance: Distance,
+    pub(crate) motion: MotionWords,
+    pub(crate) modal: Modal,
+    pub(crate) arcs: Arcs,
+    pub(crate) cycles: Cycles,
+    pub(crate) tool_change: ToolChangeRule,
+    pub(crate) spindle: SpindleWords,
+    pub(crate) coolant: CoolantWords,
+    pub(crate) dwell: DwellWord,
+    pub(crate) comments: CommentsFile,
+    pub(crate) offsets: Offsets,
+    pub(crate) blocks: Blocks,
+}
+
+impl Controller {
+    /// The controller described by the RON text in `bytes`.
+    ///
+    /// # Errors
+    ///
+    /// The [`ControllerProblem`] of the first part that does not read or does not hold.
+    pub fn parse(bytes: &[u8]) -> Result<Controller, ControllerProblem> {
+        if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > MAX_CONTROLLER_BYTES {
+            return Err(ControllerProblem::TooBig { limit: MAX_CONTROLLER_BYTES });
+        }
+        let text = std::str::from_utf8(bytes).map_err(|_| ControllerProblem::NotText)?;
+        let options = ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
+        let file: ControllerFile = options
+            .from_str(text)
+            .map_err(|error| ControllerProblem::NotRon { line: error.span.start.line, column: error.span.start.col })?;
+        let id = ResourceId::new(&file.id).ok_or(ControllerProblem::BadId)?;
+        let extension_fits =
+            !file.extension.is_empty() && file.extension.chars().all(|character| character.is_ascii_alphanumeric());
+        if !extension_fits {
+            return Err(ControllerProblem::BadExtension);
+        }
+        check_frame(&file.program)?;
+        check_comments(&file.comments)?;
+        Ok(Controller {
+            id,
+            name: file.name,
+            extension: file.extension,
+            program: file.program,
+            numbers: Formats {
+                axis: format_of(file.numbers.axis, NumberRole::Axis)?,
+                feed: format_of(file.numbers.feed, NumberRole::Feed)?,
+                spindle: format_of(file.numbers.spindle, NumberRole::Spindle)?,
+                dwell: format_of(file.numbers.dwell, NumberRole::Dwell)?,
+            },
+            units: file.units,
+            distance: file.distance,
+            motion: file.motion,
+            modal: file.modal,
+            arcs: arcs_of(file.arcs)?,
+            cycles: file.cycles,
+            tool_change: file.tool_change,
+            spindle: file.spindle,
+            coolant: file.coolant,
+            dwell: file.dwell,
+            comments: file.comments,
+            offsets: file.offsets,
+            blocks: Blocks {
+                start: lines_of(&file.blocks.start, BlockName::Start)?,
+                safe_start: lines_of(&file.blocks.safe_start, BlockName::SafeStart)?,
+                tool_change: lines_of(&file.blocks.tool_change, BlockName::ToolChange)?,
+                end: lines_of(&file.blocks.end, BlockName::End)?,
+            },
+        })
+    }
+
+    /// The stable id a machine names the controller by.
+    #[must_use]
+    pub fn id(&self) -> &ResourceId {
+        &self.id
+    }
+
+    /// The name shown in lists.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The extension of a written file, without the dot.
+    #[must_use]
+    pub fn extension(&self) -> &str {
+        &self.extension
+    }
+
+    /// The comment `text` as the controller writes it, marks included; none where the controller writes no
+    /// comments. A refused character becomes the replacement; the case is the controller's.
+    pub(crate) fn comment(&self, text: &str) -> Option<String> {
+        let rule = &self.comments;
+        let cleaned: String = text
+            .chars()
+            .map(|character| {
+                let outside = match rule.charset {
+                    Charset::Ascii => !character.is_ascii() || character.is_ascii_control(),
+                    Charset::Any => character.is_control(),
+                };
+                if outside || rule.forbidden.contains(character) { rule.replacement } else { character }
+            })
+            .collect();
+        let cased = match rule.case {
+            CommentCase::AsWritten => cleaned,
+            CommentCase::Upper => cleaned.to_uppercase(),
+        };
+        match rule.style {
+            CommentStyle::Parens => Some(format!("({cased})")),
+            CommentStyle::Semicolon => Some(format!("; {cased}")),
+            CommentStyle::Omitted => None,
+        }
+    }
+}
+
+/// The checked number format of `spec`.
+fn format_of(spec: NumberSpec, role: NumberRole) -> Result<NumberFormat, ControllerProblem> {
+    NumberFormat::new(spec).ok_or(ControllerProblem::BadNumberFormat { role })
+}
+
+/// The program number and the line numbers hold.
+fn check_frame(program: &ProgramShape) -> Result<(), ControllerProblem> {
+    if let ProgramNumber::Word { digits, max, .. } = &program.number
+        && (*digits > MAX_NUMBER_DIGITS || *max == 0)
+    {
+        return Err(ControllerProblem::BadProgramNumber);
+    }
+    if let LineNumbersFile::On { start, step, max, .. } = &program.line_numbers
+        && (*step == 0 || start > max)
+    {
+        return Err(ControllerProblem::BadLineNumbers);
+    }
+    Ok(())
+}
+
+/// The replacement of a refused comment character is printable ASCII and not itself refused.
+fn check_comments(comments: &CommentsFile) -> Result<(), ControllerProblem> {
+    let replacement = comments.replacement;
+    let printable = replacement.is_ascii() && !replacement.is_ascii_control();
+    if printable && !comments.forbidden.contains(replacement) { Ok(()) } else { Err(ControllerProblem::BadReplacement) }
+}
+
+/// The arcs of the file, the sweep in radians and the sag checked.
+fn arcs_of(file: crate::schema::ArcsFile) -> Result<Arcs, ControllerProblem> {
+    let sweep_fits = file.max_sweep_deg.is_finite() && file.max_sweep_deg > 0.0 && file.max_sweep_deg <= 360.0;
+    if !sweep_fits {
+        return Err(ControllerProblem::SweepOutOfRange);
+    }
+    if let ArcFallbackFile::Lines { sag_mm } = file.fallback
+        && !(sag_mm.is_finite() && sag_mm > 0.0)
+    {
+        return Err(ControllerProblem::SagNotPositive);
+    }
+    Ok(Arcs {
+        centre: file.centre,
+        planes: file.planes,
+        max_sweep: file.max_sweep_deg.to_radians(),
+        fallback: file.fallback,
+    })
+}
+
+/// The parsed lines of one block list.
+fn lines_of(lines: &[LineFile], block: BlockName) -> Result<Vec<TemplateLine>, ControllerProblem> {
+    lines
+        .iter()
+        .enumerate()
+        .map(|(line, written)| {
+            let parse = |text: &str| {
+                Template::parse(text).map_err(|fault| ControllerProblem::BadTemplate { block, line, fault })
+            };
+            Ok(match written {
+                LineFile::Code(code) => TemplateLine::Code(parse(code)?),
+                LineFile::Comment(comment) => TemplateLine::Comment(parse(comment)?),
+                LineFile::CodeComment { code, comment } => {
+                    TemplateLine::CodeComment { code: parse(code)?, comment: parse(comment)? }
+                }
+            })
+        })
+        .collect()
+}
+
+impl Resource for Controller {
+    const KIND: ResourceKind = ResourceKind::Controller;
+    const LIMITS: Limits = Limits { max_bytes: MAX_CONTROLLER_BYTES, max_entries: 1 };
+
+    fn read(bytes: ResourceBytes) -> Result<Controller, Refusal> {
+        match bytes {
+            ResourceBytes::File(data) => Controller::parse(&data).map_err(|problem| Refusal::new(problem.phrase())),
+            ResourceBytes::Folder(_) => Err(Refusal::new(ControllerProblem::NotAFile.phrase())),
+        }
+    }
+
+    fn id(&self) -> ResourceId {
+        self.id.clone()
+    }
+}

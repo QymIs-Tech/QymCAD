@@ -18,6 +18,8 @@ The checked float -> integer casts of the program: a cell of a coordinate grid (
 - `pub fn count32<T>(count: T) -> u32 where u32: TryFrom<T>` - A count or a place as a `u32`, held at `u32::MAX` past it: THE one narrowing of a count for a record, a report or a buffer of the graphics card, whose counts are `u32`.
 - `pub struct CountRange` - The counts a field takes, both ends included: pattern copies, polygon sides, thread starts.
 - `pub fn count_of(value: f64, range: CountRange) -> Option<u32>` - The count a formula's value stands for: the nearest whole number, halves away from zero.
+- `pub struct Stride` - A span taken a step at a time: a depth in passes, a sweep in pieces of an arc.
+- `pub fn steps_of(stride: Stride, range: CountRange) -> Option<u32>` - THE FEWEST STEPS NO WIDER THAN `stride.step` THAT COVER `stride.span`: `ceil(span / step)`, at least one.
 - `fn whole_to_u32(whole: f64) -> u32`
 
 ## `qymcad_value::code`
