@@ -5,9 +5,9 @@
 //! the sketch keeps its frame, its origin and both its axes. A sketch beside the part extruded into it is held by a
 //! reference of its own: broken, the body builds from a copy in its part where it stood; removed, the body is red.
 
-use qymcad_doc::{Combine, Extent, Target, TopoRef, Value};
+use qymcad_doc::{Combine, CopiesMade, Extent, Target, TopoRef, Value};
 use qymcad_math::{Box3, Length, Placement, Point2, Vec3};
-use qymcad_ops::{AssemblyOp, OpRequest, PlaceComponent, SketchSeat};
+use qymcad_ops::{AssemblyOp, MirrorPartSpec, OpRequest, PlaceComponent, SketchSeat};
 use qymcad_rebuild::NodeOutcome;
 
 use crate::bench::{Bench, Circle, Pocket, UP};
@@ -627,4 +627,75 @@ fn a_curved_face_of_another_part_is_run_up_to_or_followed_as_itself() {
         failures.extend(missed.into_iter().map(|miss| format!("{}: {miss}", row.what)));
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// A SKETCH STANDS ON A FACE OF A PART MADE AFTER A MIRROR OF ITS OWN PART: a block in the first part, the part
+/// mirrored, a second part with a block of its own made after the mirror; in the first part a sketch laid on the top of
+/// the second's block, a circle extruded from it 5 - the sketch is laid, the boss built on the top at 10. A sketch is
+/// no step of the history: no order refuses it. Reported behaviour: in a part mirrored into another, a sketch on a face
+/// of a part seen in context was refused as "the operation would stand before what it reads".
+#[test]
+fn a_sketch_on_a_face_of_a_part_made_after_a_mirror_of_its_own_part_is_laid_and_extruded() {
+    let mut bench = Bench::new("sketch-after-mirror");
+    let source = bench.part();
+    let _block = bench.block(BLOCK);
+    let root = bench.root();
+    bench.in_root();
+    let plane =
+        qymcad_math::Plane { origin: qymcad_math::Point3 { x: 50.0, y: 0.0, z: 0.0 }, normal: qymcad_math::Unit3::X };
+    let _mirrored = bench.run(&OpRequest::Assembly(AssemblyOp::MirrorPart(MirrorPartSpec {
+        source,
+        plane,
+        into: root,
+        made: CopiesMade::Clones,
+    })));
+    let other = bench.new_part(Placement::shift(Vec3 { x: 0.0, y: 40.0, z: 0.0 }));
+    bench.enter(other);
+    let neighbour = bench.block(BLOCK);
+    bench.enter(source);
+    let top = bench.face_towards(neighbour, UP);
+    let face = bench.face_ref(neighbour, top);
+    let sketch = bench.sketch_on(SketchSeat::ForeignFace(face));
+    bench.circle(sketch, Circle { centre: Point2::ORIGIN, radius: 3.0 });
+    let boss = bench.prism(sketch, Extent::Length { value: Value::literal(5.0) }, Combine::Add(Target::PartBody));
+    let built = bench.state(boss);
+    let span = bench.body(boss).built.mesh().bounds();
+    assert!(
+        built == Some(NodeOutcome::Built) && matches!(span, Box3::Spanned(s) if (s.max.z - 15.0).abs() < 1e-6),
+        "the boss on the neighbour's top stands {built:?}, spanning {span:?}"
+    );
+}
+
+/// A SKETCH AND ITS BOSS IN A MIRRORED PART ARE MIRRORED: a block in a part, the part mirrored; then in the part a
+/// sketch on XY, a circle R3 in it extruded 5 onto the block - the mirror holds the grown part, block and boss, as a
+/// sketch on a plane of the part stands above the mirror like any node of the part.
+#[test]
+fn a_sketch_and_its_boss_in_a_mirrored_part_are_mirrored() {
+    let mut bench = Bench::new("sketch-in-mirrored-part");
+    let source = bench.part();
+    let _block = bench.block(BLOCK);
+    let root = bench.root();
+    bench.in_root();
+    let plane =
+        qymcad_math::Plane { origin: qymcad_math::Point3 { x: 50.0, y: 0.0, z: 0.0 }, normal: qymcad_math::Unit3::X };
+    let made = bench.run(&OpRequest::Assembly(AssemblyOp::MirrorPart(MirrorPartSpec {
+        source,
+        plane,
+        into: root,
+        made: CopiesMade::Clones,
+    })));
+    let mirrored = made
+        .iter()
+        .find_map(|id| if let qymcad_doc::AnyId::Component(c) = id { Some(*c) } else { None })
+        .expect("the mirrored part");
+    bench.enter(source);
+    let sketch = bench.sketch();
+    bench.circle(sketch, Circle { centre: Point2 { x: 10.0, y: 10.0 }, radius: 3.0 });
+    let _boss = bench.prism(sketch, Extent::Length { value: Value::literal(15.0) }, Combine::Add(Target::PartBody));
+    let grown = bench.part_volume(source);
+    let held = bench.part_volume(mirrored);
+    assert!(
+        grown > 4000.0 + 1.0 && (held - grown).abs() < 1e-6 * grown,
+        "the part grown to {grown} by its boss, the mirror holds {held}"
+    );
 }

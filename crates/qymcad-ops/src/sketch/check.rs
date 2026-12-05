@@ -493,11 +493,8 @@ fn seat(
             if holder.is_some_and(|holder| holder != part) {
                 return Err(r::seat_plane_of_other_part());
             }
-            let reads_later = match of {
-                Some(sketch) => super::seat::datum_after(view.view, sketch, *plane),
-                None => qymcad_doc::node_holding(view.view, AnyId::Plane(*plane))
-                    .is_some_and(|node| view.view.timeline().past_bar(node.id)),
-            };
+            // a new sketch stands past what it reads (the insert of the timeline): no order refuses it
+            let reads_later = of.is_some_and(|sketch| super::seat::datum_after(view.view, sketch, *plane));
             if reads_later { Err(r::reads_later()) } else { Ok(()) }
         }
         SketchSeat::Face(face) | SketchSeat::ForeignFace(face) => {
@@ -508,16 +505,14 @@ fn seat(
                 (false, false) => Err(r::seat_owner(Foreign::NotAsked)),
                 (true, false) | (false, true) => {
                     let timeline = view.timeline();
-                    let reads_later = match of {
-                        Some(sketch) => {
-                            let own = qymcad_doc::node_holding(view.view, AnyId::Sketch(sketch));
-                            match (own.and_then(|n| timeline.position(n.id)), timeline.position(node.id)) {
-                                (Some(own), Some(body)) => body > own,
-                                (Some(_) | None, _) => false,
-                            }
+                    // a new sketch stands past what it reads (the insert of the timeline): no order refuses it
+                    let reads_later = of.is_some_and(|sketch| {
+                        let own = qymcad_doc::node_holding(view.view, AnyId::Sketch(sketch));
+                        match (own.and_then(|n| timeline.position(n.id)), timeline.position(node.id)) {
+                            (Some(own), Some(body)) => body > own,
+                            (Some(_) | None, _) => false,
                         }
-                        None => view.view.timeline().past_bar(node.id),
-                    };
+                    });
                     if reads_later { Err(r::reads_later()) } else { Ok(()) }
                 }
             }

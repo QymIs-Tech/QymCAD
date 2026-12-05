@@ -75,6 +75,7 @@ mod settings_rows;
 mod settings_search;
 mod sheet_box;
 mod sketch;
+mod sketch_anywhere;
 mod speed;
 mod start_with;
 mod switch_hints;

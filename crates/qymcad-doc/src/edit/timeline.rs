@@ -16,10 +16,10 @@ use std::collections::BTreeMap;
 use super::{Arc, Document, Id, IdTaken, Mark, Node, Refusal};
 
 use crate::document::bar_place;
-use crate::record::{BodyChange, bodies_read, repoint};
+use crate::record::{BodyChange, Record, RefSet, bodies_read, repoint};
 use crate::records::{
-    BarAt, BasePlane, BodyRef, BodySlot, ComponentRec, FeatureKind, NodeState, PartBar, RollbackBar, SketchPlane,
-    SketchRec,
+    BarAt, BasePlane, BodyRef, BodySlot, ComponentRec, FeatureKind, NodeState, PartBar, ProjectionSource, RollbackBar,
+    SketchPlane, SketchRec,
 };
 use crate::{AnyId, DependencyIndex, DocView, Name, NameLinks, StructureRefusal, Timeline, held_by};
 
@@ -297,24 +297,16 @@ fn insert_into(doc: &mut Document, node: Node, place: NodePlace) -> Result<Id<No
             timeline.position(anchor).ok_or_else(|| Refusal::gone(AnyId::Node(anchor)))?.saturating_add(1)
         }
     };
-    // a node of a part stands before every node that reads the part whole (its mirrored part, a clone of it), the
-    // reader taking the part as all its nodes leave it - unless it reads a body made after that reader, where it
-    // stands as asked. Reported behaviour: a part mirrored, then grown by a box, and the mirror stayed the part as
-    // it was.
-    let reads_after = |reader: usize| {
-        bodies_read(&node).iter().any(|body| timeline.position(body.node).is_some_and(|place| place >= reader))
-    };
-    let at =
-        first_reader_of(timeline, node.part).filter(|reader| *reader < asked && !reads_after(*reader)).unwrap_or(asked);
-    let bar = if at < asked {
-        before_bar
-    } else {
+    let at = place_of(PlaceAsked { view, node: &node, asked });
+    let bar = if at == asked {
         match place {
             NodePlace::AtBar if before_bar == RollbackBar::AtEnd => before_bar,
             NodePlace::AtBar => RollbackBar::After(id),
             NodePlace::After(anchor) if before_bar == RollbackBar::After(anchor) => RollbackBar::After(id),
             NodePlace::AtStart | NodePlace::After(_) => before_bar,
         }
+    } else {
+        before_bar
     };
     let saved = timeline.clone();
     let reads = bodies_read(&node);
@@ -486,6 +478,63 @@ fn lift_sketches_read(doc: &mut Document, reader: Id<Node>) {
         order.retain(|id| *id != sketch);
         let before = order.iter().position(|id| *id == reader).unwrap_or(order.len());
         order.insert(before, sketch);
+    }
+}
+
+/// THE PLACE RIGHT PAST WHAT THE SKETCH `sketch` READS, at least `from`: past the lowest node holding the plane or the
+/// body of its seat or a body it projects; its own records (the points of its frame) are no read. Reported behaviour:
+/// a sketch on a face of a part mirrored into another, the face made after the mirror, was refused as standing before
+/// what it reads.
+fn past_its_reads(view: DocView<'_>, sketch: Id<SketchRec>, from: usize) -> usize {
+    let Some(record) = view.sketch(sketch) else { return from };
+    let mut refs = RefSet::new();
+    record.refs(&mut refs);
+    let own = crate::node_holding(view, AnyId::Sketch(sketch)).map(|node| node.id);
+    let projected = record.projections.iter().map(|projection| match &projection.source {
+        ProjectionSource::Edge { body, .. } | ProjectionSource::Face { body, .. } => body.node,
+    });
+    let timeline = view.timeline();
+    refs.ids()
+        .filter_map(|read| reader_node(view, read))
+        .chain(projected)
+        .filter(|node| Some(*node) != own)
+        .filter_map(|node| timeline.position(node))
+        .map(|at| at.saturating_add(1))
+        .fold(from, usize::max)
+}
+
+/// Where a node is asked to go in: the document, the node, the place asked.
+#[derive(Clone, Copy)]
+struct PlaceAsked<'v> {
+    view: DocView<'v>,
+    node: &'v Node,
+    asked: usize,
+}
+
+/// WHERE A NODE GOES IN: before every node that reads its part whole (its mirrored part, a clone of it), the reader
+/// taking the part as all its nodes leave it - unless it reads, itself or through a sketch, what stands at or after
+/// that reader, where it stands as asked; a sketch stands past what it reads besides, a sketch being no step of the
+/// history that an order refuses. Reported behaviour: a part mirrored, then grown by a box, and the mirror stayed the
+/// part as it was.
+fn place_of(ask: PlaceAsked<'_>) -> usize {
+    let PlaceAsked { view, node, asked } = ask;
+    let timeline = view.timeline();
+    let own_sketch = if let Some(AnyId::Sketch(sketch)) = held_by(&node.kind) { Some(sketch) } else { None };
+    // what the node reads through a sketch counts as read by it, and a sketch's own reads count for itself
+    let through = crate::record::sketches_read(view, node, crate::record::SketchReads::Any)
+        .into_iter()
+        .chain(own_sketch)
+        .map(|sketch| past_its_reads(view, sketch, 0))
+        .max();
+    let reads_after = |reader: usize| {
+        bodies_read(node).iter().any(|body| timeline.position(body.node).is_some_and(|place| place >= reader))
+            || through.is_some_and(|past| past > reader)
+    };
+    let at =
+        first_reader_of(timeline, node.part).filter(|reader| *reader < asked && !reads_after(*reader)).unwrap_or(asked);
+    match own_sketch {
+        Some(sketch) => past_its_reads(view, sketch, at),
+        None => at,
     }
 }
 

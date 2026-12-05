@@ -98,12 +98,31 @@ pub fn node_holding(view: crate::DocView<'_>, record: AnyId) -> Option<&Node> {
 /// reference to a sketch is held for, and what the rebuild reads a sketch beside the part by.
 #[must_use]
 pub fn foreign_sketches(view: crate::DocView<'_>, node: &Node) -> Vec<Id<SketchRec>> {
+    let foreign = |sketch: &Id<SketchRec>| {
+        node_holding(view, AnyId::Sketch(*sketch)).is_some_and(|holder| holder.part != node.part)
+    };
+    sketches_read(view, node, SketchReads::Contours).into_iter().filter(foreign).collect()
+}
+
+/// Which records of a sketch name it as read by a node.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SketchReads {
+    /// Its contours only: what a feature builds from.
+    Contours,
+    /// The sketch named whole or any record of it: a contour, a curve, a point.
+    Any,
+}
+
+/// THE SKETCHES `node` READS, each once in the order its inputs name them, through the records `reads` says.
+pub(crate) fn sketches_read(view: crate::DocView<'_>, node: &Node, reads: SketchReads) -> Vec<Id<SketchRec>> {
     let mut sketches = Vec::new();
     for id in node.kind.refs().ids() {
-        let AnyId::Contour(contour) = id else { continue };
-        let Some(sketch) = view.sketch_of(AnyId::Contour(contour)) else { continue };
-        let foreign = node_holding(view, AnyId::Sketch(sketch)).is_some_and(|holder| holder.part != node.part);
-        if foreign && !sketches.contains(&sketch) {
+        let sketch = match (id, reads) {
+            (AnyId::Sketch(sketch), SketchReads::Any) => Some(sketch),
+            (AnyId::Contour(_), SketchReads::Contours) | (_, SketchReads::Any) => view.sketch_of(id),
+            (_, SketchReads::Contours) => None,
+        };
+        if let Some(sketch) = sketch.filter(|sketch| !sketches.contains(sketch)) {
             sketches.push(sketch);
         }
     }
