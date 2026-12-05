@@ -6,6 +6,8 @@ mod aur;
 mod common;
 mod licence;
 mod linux;
+// the probes of the macOS packaging set the modes of files and make symbolic links through `std::os::unix`
+#[cfg(unix)]
 mod macos;
 mod occt;
 mod release;
