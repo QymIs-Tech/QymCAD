@@ -39,7 +39,7 @@ pub(super) fn step(op: &SketchOp, view: DocView<'_>) -> Phrase {
         SketchOp::DeleteSketch(_) => Phrase::new(key!("status-delete-sketch")),
         SketchOp::Draw(d) => Phrase::new(shape_key(&d.shape)),
         SketchOp::Constrain(_) => Phrase::new(key!("sk-constraint")),
-        SketchOp::Dimension(_) | SketchOp::DimensionOnEdge(_) => Phrase::new(key!("sk-dim")),
+        SketchOp::Dimension(_) => Phrase::new(key!("sk-dim")),
         SketchOp::SetDriven(c) => Phrase::new(match c.mode {
             DimMode::Driving => key!("op-sketch-make-driving"),
             DimMode::Driven => key!("op-sketch-make-driven"),

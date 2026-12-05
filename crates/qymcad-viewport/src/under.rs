@@ -68,17 +68,14 @@ impl Picker<'_> {
     /// What the pointer at `at` takes by `wants`: the thing the one picker finds, else the place under the pointer
     /// when the wish takes a place of this view's kind, else `None`. On a sheet that snaps, a wish that takes a place
     /// of the sheet takes what the cursor snapped to (a handle or a glyph laid over the sheet still comes first, and
-    /// so does a text of the sketch when the wish takes one - the text tool answers a click on a label standing there -
-    /// and an edge of a body when the wish takes edges - a dimension placed from one edge of the body under the sketch
-    /// takes a second one as what it measures to, not as the place of its label): the snapped thing when the wish
-    /// takes its kind, else the place of the sheet it snapped to. Reported behaviour: the far edge of a block clicked
-    /// after the near one moved the label onto it, and the distance between the two was never laid.
+    /// so does a text of the sketch when the wish takes one - the text tool answers a click on a label standing there):
+    /// the snapped thing when the wish takes its kind, else the place of the sheet it snapped to.
     #[must_use]
     pub fn hit(&self, at: PointerAt, wants: &Wants, reach: &ReachTable) -> Option<Hit> {
         let found = self.thing(at, wants, *reach);
         if let Picker::Sheet { scene, snap: Some(snap) } = self
             && wants.takes(WantKind::Place(PlaceKind::Sheet))
-            && !found.as_ref().is_some_and(|hit| laid_over(hit) || a_text(hit) || a_body_edge(hit))
+            && !found.as_ref().is_some_and(|hit| laid_over(hit) || a_text(hit))
         {
             return Some(snapped(scene, snap, at, wants, *reach));
         }
@@ -175,11 +172,6 @@ impl Picker<'_> {
 /// Whether `hit` is a text of a sketch: found only when the wish takes texts.
 fn a_text(hit: &Hit) -> bool {
     matches!(hit, Hit::Sketch { hit: SketchHit::Text(_), .. })
-}
-
-/// Whether `hit` is an edge of a body: found under the pointer by a wish that takes edges, it is taken before the snap.
-fn a_body_edge(hit: &Hit) -> bool {
-    matches!(hit, Hit::Edge { .. })
 }
 
 /// Whether `hit` is an element of a layout drawn over the view (a handle of the tool, a glyph): it is taken where it is

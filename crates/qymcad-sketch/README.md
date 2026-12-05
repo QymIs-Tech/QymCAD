@@ -25,7 +25,7 @@ polygon, slot, ellipse, spline, text and note, construction, with the snap they 
 shape laid or reopened; an arc's box sets its centre and the angles of its ends too), `edit` (trim by click or fence,
 extend, break, corner fillet and chamfer (a corner at a time, or every corner of a shape with "All corners" ticked), offset, mirror, delete, move, copy, rotate, the linear
 and the circular pattern, the pattern along a path, copy and cut to the clipboard by a base point, insert) and `measure` (the dimension with its
-arc-length and edge-distance modes and a body edge measured through its projection, the radius or diameter, the angle,
+arc-length and edge-distance modes, the radius or diameter, the angle,
 the twelve constraints, the projection of body edges or the face outline, the measure on the sheet). Every value an item
 keeps has its "ref." in the box of the item reopened (the turn and the sides of a polygon, the sizes and the turn of an
 ellipse, the height of a text, the numbers of a pattern): on, the value is locked and its name reads what the item

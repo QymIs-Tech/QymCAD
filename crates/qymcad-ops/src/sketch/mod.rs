@@ -27,7 +27,6 @@ mod counts;
 mod crossing;
 mod cut;
 mod draw;
-mod edge_dim;
 mod follow;
 pub(crate) use copy::rows_let_go;
 pub(crate) use follow::led_size;
@@ -68,7 +67,7 @@ use qymcad_doc::{DocView, Edit, OpName, Refusal};
 use crate::operation::refused_first;
 use crate::{Applied, ApplyCtx, CheckCtx, Cost, OpEffect, OpIntent, Operation, SketchOp};
 
-pub use apart::{ApartSide, SketchApart, curve_distance_places, least_distance};
+pub use apart::{SketchApart, curve_distance_places, least_distance};
 pub use badges::{TieKind, TieMark, draw_ties};
 pub(crate) use contours::ContourPass;
 pub use contours::after_frames;
@@ -169,20 +168,6 @@ pub fn dimension_misfit(view: DocView<'_>, add: &crate::AddDimension, probe: &dy
     check::over(view, |at| check::misfit(at, add, probe))
 }
 
-/// The mode a new dimension on a body edge `on` would be laid in, judged by the run its write makes on a scratch copy
-/// (the edge projected, the dimension checked against the sketch with the curve in it): a reference where the body
-/// holds what a driving one measures (the size of the curve, the distance between two edges that both follow their
-/// body) and it asks to be laid as one ([`crate::DimensionOnEdge::if_held`]). What the dimension tool says before
-/// Apply for an edge picked, as [`dimension_laid_as`] for the sketch's own geometry: the edge's curve is not in the
-/// document before the request runs, so the judgement needs the projection the write makes.
-///
-/// # Errors
-///
-/// The refusal of the request.
-pub fn edge_dimension_laid_as(ctx: &CheckCtx<'_>, on: &crate::DimensionOnEdge) -> Result<qymcad_doc::DimMode, Refusal> {
-    edge_dim::laid_mode(ctx, on)
-}
-
 /// The curve `entity` of `sketch` as a constraint refers to it whole: what a step of a batch puts a curve an earlier
 /// step made in by, and a tie between two curves of a sketch in work names them by. `None` when the curve is gone.
 pub(crate) fn curve_ref_of(
@@ -220,7 +205,6 @@ impl Operation for SketchOp {
             | SketchOp::Draw(_)
             | SketchOp::Constrain(_)
             | SketchOp::Dimension(_)
-            | SketchOp::DimensionOnEdge(_)
             | SketchOp::DeleteItems(_)
             | SketchOp::Trim(_)
             | SketchOp::Extend(_)
@@ -268,7 +252,6 @@ impl Operation for SketchOp {
             | SketchOp::Draw(_)
             | SketchOp::Constrain(_)
             | SketchOp::Dimension(_)
-            | SketchOp::DimensionOnEdge(_)
             | SketchOp::SetDriven(_)
             | SketchOp::SetConstruction(_)
             | SketchOp::DeleteItems(_)
@@ -306,7 +289,6 @@ impl Operation for SketchOp {
             SketchOp::Draw(_)
             | SketchOp::Constrain(_)
             | SketchOp::Dimension(_)
-            | SketchOp::DimensionOnEdge(_)
             | SketchOp::SetDriven(_)
             | SketchOp::DeleteItems(_)
             | SketchOp::Trim(_)
@@ -350,7 +332,6 @@ impl Operation for SketchOp {
     fn refusal(&self, ctx: &CheckCtx<'_>) -> Option<Refusal> {
         check::refusal(self, ctx).or_else(|| match self {
             SketchOp::LayProjections(lay) => project::nothing_to_lay(ctx.view, *lay, ctx.facts),
-            SketchOp::DimensionOnEdge(dimension) => edge_dim::refusal(ctx, dimension),
             SketchOp::Create(_)
             | SketchOp::ReplaceSeat(_)
             | SketchOp::SetOrigin(_)
@@ -423,7 +404,6 @@ pub(crate) fn apply_sketch(op: &SketchOp, edit: &mut Edit<'_>, ctx: &ApplyCtx<'_
             let mode = check::over(edit.view().as_view(), |at| check::laid_mode(at, add, ctx.probe))?;
             constrain::dimension(edit, add, mode)
         }
-        SketchOp::DimensionOnEdge(dimension) => edge_dim::dimension_on_edge(edit, dimension, ctx),
         SketchOp::SetDriven(change) => constrain::set_driven(edit, *change),
         SketchOp::MoveLabel(label) => constrain::move_label(edit, *label),
         SketchOp::SetConstruction(change) => constrain::set_use(edit, change),

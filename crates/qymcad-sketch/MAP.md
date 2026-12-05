@@ -174,8 +174,7 @@ What the three tool groups of the workbench share. The one job owned here: a hel
 - `pub(crate) fn start_in_sketch(spec: &ToolSpec, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - THE START OF A SKETCH TOOL that takes what was selected and asks nothing more: refused outside an open sketch ([`open_sketch`]), else in hand with the selection ([`qymcad_tool::usual::start_from_selection`]).
 - `pub(crate) enum EmptySheet` - Whether a slot takes a click on empty sheet as a place.
 - `pub(crate) fn sheet_wants(kinds: &[SketchKind], place: EmptySheet) -> Wants` - The wish of a slot over the sheet of the open sketch: these kinds of what is drawn, and a click on empty sheet as a place when `place` says so.
-- `pub(crate) fn edge_ref(sub: SubRef) -> EdgeRef` - The body edge `sub` names, as an operation takes it: the edge a projection lays, a dimension on an edge measures.
-- `pub(crate) fn sheet_point(pick: &Pick, sketch: &SketchRec) -> Option<SheetPoint>` - The point of the open sketch's sheet a click stands at, snapped to what the picker found under it, and what it stood on: a point of the sketch where the point stands; a place on a curve, the middle of a line, a quadrant, a crossing of two curves, a node of the grid or a place on an edge of a reference body where the picker put it; the pointer itself over an axis or a size caption; a click on empty sheet at its place.
+- `pub(crate) fn sheet_point(pick: &Pick, sketch: &SketchRec) -> Option<SheetPoint>` - The point of the open sketch's sheet a click stands at, snapped to what the picker found under it, and what it stood on: a point of the sketch where the point stands; a place on a curve, the middle of a line, a quadrant, a crossing of two curves or a node of the grid where the picker put it; the pointer itself over an axis or a size caption; a click on empty sheet at its place.
 - `pub(crate) fn curve_of(value: &SlotValue) -> Option<Id<EntityRec>>` - The curve a held value names: a curve selected, or clicked at a place on it or on its size caption.
 - `pub(crate) fn whole_figures(values: &[SlotValue], sketch: &SketchRec) -> Vec<Id<EntityRec>>` - THE CURVES A TOOL THAT CARRIES GEOMETRY TAKES: the curves `values` name, and every curve of a rectangle, a polygon or a slot one of them belongs to: a click on one side of a rectangle carried that side alone, and a turn of it was a turn of one line out of a shape held square.
 - `pub(crate) fn curves(values: &[SlotValue]) -> Vec<Id<EntityRec>>` - The curves the values of a slot name, in the order picked, each once.
@@ -200,7 +199,7 @@ What the three tool groups of the workbench share. The one job owned here: a hel
 - `fn kind_key(kind: &EntityKind) -> Key` - The word of a curve's kind.
 - `pub(crate) fn steps_draft(mut steps: Vec<BatchStep>, first: &FieldKey) -> Draft` - The draft of the steps a box makes: waiting for a value at `first` while nothing was changed, the one request of a single step, a batch of more - one undo step either way.
 - `pub(crate) fn path_switch(code: &str) -> Result<qymcad_tool::PathSwitchRef, KitFault>` - THE SWITCH `code` OF THE PATH BAR OF THE SKETCH, as a ref: what a row sets and what a button shows the light of.
-- `pub(crate) fn point_wants() -> Wants` - What a point slot of a drawing tool takes: a point, a curve, the middle of a line, a quadrant, a crossing of two curves, a node of the grid, a place on an edge of a reference body, an axis of the sheet, and the empty sheet - the places the shared snap finds.
+- `pub(crate) fn point_wants() -> Wants` - What a point slot of a drawing tool takes: a point, a curve, the middle of a line, a quadrant, a crossing of two curves, a node of the grid, an axis of the sheet, and the empty sheet - the places the shared snap finds.
 
 ## `qymcad_sketch::constraint_badges`
 
@@ -588,7 +587,7 @@ The tool of the group that lays no shape of clicks: the construction switch. The
 
 ## `qymcad_sketch::draw`
 
-The drawing tools of a sketch: point, line (a chain, laying ties as it goes), rectangle (two corners,
+The drawing tools of a sketch: point, line (a chain, laying ties as it goes), rectangle (two corners, centre, three
 
 - `pub(crate) fn tools() -> Result<ToolGroup, KitFault>` - The drawing tools and their contracts.
 
@@ -1504,7 +1503,7 @@ The constraint tool: one tool for the twelve constraints of the bar, the constra
 The dimension tool in hand: what a pick suits, the place of a point, the answers of the tool to the clicks and keys
 
 - `pub(super) enum Suits` - Whether a pick suits the dimension being laid.
-- `pub(super) fn point_place(sheet: Sheet<'_>, pick: &DimPick) -> Option<Point2>` - Where a pick that is a point of the sheet stands: a point of the sketch, or a place that is none; `None` for a curve, an axis, an edge or a quadrant.
+- `pub(super) fn point_place(sheet: Sheet<'_>, pick: &DimPick) -> Option<Point2>` - Where a pick that is a point of the sheet stands: a point of the sketch, or a place that is none; `None` for a curve, an axis or a quadrant.
 - `impl Tool for DimTool`
   - `fn hooks(&self) -> Option<&dyn FrameHooks>`
   - `fn keyboard_at_box(&self) -> BoxKeyboard`
@@ -1532,17 +1531,17 @@ The dimension tool: a length on a line, a distance between two points, from a po
 - `impl Names`
   - `fn new() -> Result<Names, KitFault>`
 - `pub(super) enum Measures` - What the dimension tool measures, by its mode.
-- `enum DimPick` - A pick of the dimension tool: something of the sketch, a quadrant of a circle or an arc or the middle of a line where a point is made, or a grey edge of a body.
+- `enum DimPick` - A pick of the dimension tool: something of the sketch, or a quadrant of a circle or an arc or the middle of a line where a point is made.
 - `fn middle_pick(sheet: Sheet<'_>, value: &SlotValue) -> Option<DimPick>` - The middle of a line picked: the point the sketch holds there already ([`super::middles::middle_point`]), else a point made there in the dimension's step.
 - `fn dim_pick(sheet: Sheet<'_>, value: &SlotValue) -> Option<DimPick>` - What a value of a slot is to the dimension tool.
 - `impl DimPick`
   - `fn whole(self, sheet: Sheet<'_>) -> Option<DimPick>` - The pick with a point to be made taken as its curve: a quadrant as its circle or arc, a middle as its line.
   - `fn drawn_line(&self) -> bool` - Whether the pick is a drawn line.
-- `fn settled(sheet: Sheet<'_>, measures: Measures, picks: [Option<DimPick>; 2]) -> [Option<DimPick>; 2]` - THE PICKS AS THE RELEASED TOOL READ THEM: a quadrant is a point made there only for a distance of the sketch's own geometry (`resolve_dim_ref`, the quadrant before the curve); for the arc length, the edge distance, with a body edge, and as the second pick of a line - which the released tool switched only on a point, an axis or a curve (`dim_click_inner`) - it is the circle or the arc itself.
-- `fn held_in(made: &mut MadePoints, pick: &DimPick) -> Option<Held>` - What a pick of the sketch is to the dimension: a quadrant or a middle the point made there, read by its stand-in in `made`; `None` for an edge.
-- `enum Laying` - A dimension the picks make: on the sketch's own geometry, on points made for it at quadrants and middles, or on a body edge.
+- `fn settled(sheet: Sheet<'_>, measures: Measures, picks: [Option<DimPick>; 2]) -> [Option<DimPick>; 2]` - THE PICKS AS THE RELEASED TOOL READ THEM: a quadrant is a point made there only for a distance of the sketch's own geometry (`resolve_dim_ref`, the quadrant before the curve); for the arc length, the edge distance, and as the second pick of a line - which the released tool switched only on a point, an axis or a curve (`dim_click_inner`) - it is the circle or the arc itself.
+- `fn held_in(made: &mut MadePoints, pick: &DimPick) -> Held` - What a pick is to the dimension: a point, a curve or an axis of the sketch itself, a quadrant or a middle the point made there, read by its stand-in in `made`.
+- `enum Laying` - A dimension the picks make: on the sketch's own geometry, or on points made for it at quadrants and middles.
 - `pub(super) struct DimTool` - The dimension tool.
-- `fn pick_wants() -> Wants` - What a pick slot of the dimension tool takes: a point, a curve or an axis of the sketch, or an edge of a body.
+- `fn pick_wants() -> Wants` - What a pick slot of the dimension tool takes: a point, a curve, the middle of a line, a quadrant or an axis of the sketch.
 - `fn with_edges(mut layout: BoxLayout, edges: &SwitchKey) -> BoxLayout` - The box of a dimension with the switch of the edges of a gap after its value, in the row of the value, as the released row laid "edge <->" after the unit.
 - `impl DimTool`
   - `pub(super) fn new() -> Result<DimTool, KitFault>` - The tool and its contract.
@@ -1554,29 +1553,10 @@ The dimension tool: a length on a line, a distance between two points, from a po
   - `fn keys(&self, state: &ToolState) -> ValueKeys<'_>` - The keys a draft is made by: the size the sign of a round dimension reopened shows among them.
   - `fn laid(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Laying, Wanted>` - The dimension the picks make, or what it still waits for.
   - `fn suits(&self, state: &ToolState, read: &ToolRead<'_>, answer: &HitAnswer) -> Suits` - Whether a pick for a slot of the picks can make a dimension of the mode, with the other pick held.
-- `fn first_suits(read: &ToolRead<'_>, sheet: Sheet<'_>, measures: Measures, value: &SlotValue) -> Suits` - Whether the first pick can make a dimension of the mode alone.
+- `fn first_suits(sheet: Sheet<'_>, measures: Measures, value: &SlotValue) -> Suits` - Whether the first pick can make a dimension of the mode alone.
 - `fn picks_its_curve(first: Option<&SlotValue>, value: &SlotValue) -> bool` - Whether the second pick is the curve the first picked, or a quadrant of it.
 - `fn same_point(sheet: Sheet<'_>, first: Option<&DimPick>, value: &SlotValue) -> bool` - Whether the second pick is a point standing where the first point stands.
-- `fn pair_suits(read: &ToolRead<'_>, sheet: Sheet<'_>, measures: Measures, first: DimPick, value: &SlotValue) -> Suits` - Whether the second pick makes a dimension of the mode with the first.
-
-## `qymcad_sketch::measure::edge`
-
-The dimension on a body edge: a grey edge of a body clicked with the dimension tool is projected into the sketch as
-
-- `const STAND_IN_MM: f64` - The value a distance is judged with where the curves alone do not tell what it measures (the gap between an axis and an ellipse): whether the bodies hold a distance is a judgement of rank, which no value changes, and a value the geometry cannot take is refused by the check, which is the answer "not held" too.
-- `pub(super) struct OnEdge` - A dimension on a body edge the picks make: the edge, what is measured of the curve it lays, where its label is put.
-- `pub(super) fn laid_curve(read: &ToolRead<'_>, sheet: Sheet<'_>, edge: &EdgeRef) -> Option<Curve>` - The curve the edge lays in the open sketch, as the derived data has it; `None` before the body is built.
-- `pub(super) fn alone(curve: Option<&Curve>, measures: Measures, place: Option<Point2>) -> Option<EdgeMeasure>` - What an edge picked alone measures by the mode: its size (a line's length the way the label's place says), its arc length; `None` for a mode that needs a second pick, or a curve that has no such measure.
-- `pub(super) fn with(other: Held, curve: Option<&Curve>, measures: Measures) -> Option<EdgeMeasure>` - What an edge picked with `other`, a pick of the sketch, measures by the mode: the distance from `other` to it, or the gap from its near edge to `other` (a point or the edge of a circle) for a round edge.
-- `fn mode(state: &ToolState, keys: &ValueKeys<'_>, measure: &EdgeMeasure) -> DimMode` - Whether the measure is laid driving: the size and the arc length of a curve its body holds are references; a distance or a gap to the sketch's own geometry drives it, unless the switch lays it as a reference.
-- `pub(crate) fn gap_at_once(sketch: &SketchRec, picked: &[ItemRef]) -> Option<OpRequest>` - THE EDGE DISTANCE OF WHAT IS SELECTED, LAID AT ONCE, as the released menu laid it (`sketch_context_menu`: the gap measured as the sketch stands, driving, its label at its own place, `finish_dim`): two ends in the order picked, a point at itself and a circle or an arc at its edge nearer the other end, at least one of them round.
-- `struct Asked` - The value and the mode a dimension on a body edge is asked with.
-- `fn request_of(read: &ToolRead<'_>, sheet: Sheet<'_>, on: &OnEdge, asked: Asked) -> DimensionOnEdge` - The request of the dimension on a body edge `on` asked as `asked`: a driving one the bodies hold already laid as a reference showing what it measures, as the dimension tool lays one on the sketch's own geometry.
-- `pub(super) fn draft(state: &ToolState, read: &ToolRead<'_>, keys: &ValueKeys<'_>, on: &OnEdge) -> Draft` - The request of a dimension on a body edge, or what it still waits for.
-- `fn held(read: &ToolRead<'_>, sheet: Sheet<'_>, on: &OnEdge, number: f64) -> bool` - Whether a driving dimension of `number` on the edge would be laid as a reference: the judgement of the write, run on a scratch copy with the edge projected ([`edge_dimension_laid_as`]); `false` where the check refuses it (the field says that refusal).
-- `pub(super) fn between_edges(edges: TwoEdges<'_>, measures: Measures) -> Option<EdgeMeasure>` - What two edges picked measure by the mode: the distance between the curves they lay; `None` for the same edge twice, which measures nothing, or a mode that does not measure between two curves.
-- `pub(super) struct TwoEdges` - Two body edges picked, in the order picked.
-- `pub(super) fn measured_default(read: &ToolRead<'_>, keys: &ValueKeys<'_>, on: &OnEdge) -> Derived` - What the field offers for a dimension on a body edge: what the curve the edge lays measures, and the distance to the curve a second edge lays; and on the plate, before Apply, that it is laid as a reference where the bodies hold what it measures (the size of the curve, the distance between two edges), by the judgement its write lays it by.
+- `fn pair_suits(sheet: Sheet<'_>, measures: Measures, first: DimPick, value: &SlotValue) -> Suits` - Whether the second pick makes a dimension of the mode with the first.
 
 ## `qymcad_sketch::measure::gap`
 
@@ -1592,6 +1572,7 @@ The switch of the edges of a gap between circles, in the row of the value of a d
   - `pub(super) fn step(&self, state: &ToolState, held: DimensionValue, field: &FieldKey, read: &ToolRead<'_>) -> Option<BatchStep>` - The step that turns the edges of `held` at Enter, when the switch is lit; made for `field`.
 - `fn held_gap(held: DimensionValue, read: &ToolRead<'_>) -> Option<GapSides>` - Where each end of the gap `held` measures is taken, when it measures one.
 - `fn other(side: EdgeSide) -> EdgeSide` - The other edge of a circle: near for far and far for near; a centre stays a centre.
+- `pub(crate) fn gap_at_once(sketch: &SketchRec, picked: &[ItemRef]) -> Option<OpRequest>` - THE EDGE DISTANCE OF WHAT IS SELECTED, LAID AT ONCE, as the released menu laid it (`sketch_context_menu`: the gap measured as the sketch stands, driving, its label at its own place, `finish_dim`): two ends in the order picked, a point at itself and a circle or an arc at its edge nearer the other end, at least one of them round.
 
 ## `qymcad_sketch::measure::geometry`
 
@@ -1616,17 +1597,7 @@ The numbers a dimension is laid with, read off the sketch as it stands: the valu
 - `fn stand_off(between: Ends, axis: DistanceAxis, place: Point2) -> Option<f64>` - How far the line of a distance between `between` measured along `axis` stands off to reach `place`.
 - `fn leader_stand(sheet: Sheet<'_>, point: Id<SketchPointRec>, line: LinePoints, place: Point2) -> Option<f64>` - How far along its line the leader of a distance from `point` to `line` runs to reach `place`.
 - `fn least(sheet: Sheet<'_>, sides: SketchApart<'_>) -> Option<f64>` - The least distance between two points or curves of the sheet, as the solver holds it.
-- `fn edge_share(side: EdgeSide) -> f64` - The signed share of a radius an end of an edge distance adds: -1 at the near edge, 0 at the centre, +1 at the far edge, the rule the dimension holds by.
-- `fn edge_add(sheet: Sheet<'_>, end: EdgeEnd) -> f64` - What an end of an edge distance adds to the distance of the centres.
 - `pub(super) fn measured(sheet: Sheet<'_>, kind: &ConstraintKind) -> Option<f64>` - What a dimension of `kind` measures on the sketch as it stands, points the step will make read as its points; `None` where the sketch alone does not tell.
-- `pub(super) fn edge_line(curve: &Curve) -> Option<Ends>` - The ends of the line a body edge lays in the sketch; `None` for an edge that lays no line.
-- `pub(super) fn edge_sized(curve: &Curve) -> bool` - Whether the curve a body edge lays has a size: every curve but a spline.
-- `pub(super) fn edge_round(curve: &Curve) -> bool` - Whether the curve a body edge lays is round: a circle or an arc.
-- `pub(super) fn edge_arc(curve: &Curve) -> bool` - Whether the curve a body edge lays is an arc of a circle.
-- `pub(super) fn edge_measured(sheet: Sheet<'_>, curve: &Curve, measure: &EdgeMeasure) -> Option<f64>` - What a dimension on a body edge measures, read off `curve`, the curve the edge lays in the sketch, as the dimension of the same measure on a curve of the sketch would; `None` where the curve alone does not tell (a spline, an ellipse to another curve).
-- `pub(super) fn edges_gap(sheet: Sheet<'_>, edges: LaidEdges<'_>) -> Option<f64>` - What the distance between the curves two body edges lay measures, as the same distance between two curves of the sketch would; `None` for an edge laying a spline.
-- `pub(super) struct LaidEdges` - The curves two body edges lay in the sketch.
-- `pub(super) fn edge_label(curve: Option<&Curve>, measure: &EdgeMeasure, place: Option<Point2>) -> DimLabel` - Where the label of a dimension on a body edge stands when it is put at `place`: the line of the length of a line shifted square to it, as on a line of the sketch; the place the view chooses for anything else.
 - `pub(super) struct TwoStraights` - Two straights picked, in the order picked.
 - `pub(super) fn point_from_line(sheet: Sheet<'_>, point: Id<SketchPointRec>, line: LinePoints) -> Option<ConstraintKind>` - A DIMENSION OF `point` FROM THE LINE `line`, on the side of the line the point stands on the sheet now ([`CurveSide::of`]): what a point and a line picked, two parallel lines and a line and an axis lay.
 - `pub(super) fn straights(sheet: Sheet<'_>, pair: TwoStraights) -> Option<ConstraintKind>` - The distance two straights make: from a line to an axis, the end of the line farther from the axis measured so the value is never a degenerate zero; between two parallel lines, from the first end of the first to the second; nothing between two lines that cross or two axes.
@@ -1721,7 +1692,7 @@ THE MIDDLE OF A LINE PICKED AT ITS MIDDLE, as each constraint reads it: a coinci
 
 ## `qymcad_sketch::measure`
 
-The tools of a sketch that measure and hold: the dimension (with the arc length and the edge distance as its
+The tools of a sketch that measure and hold: the dimension (with the arc length and the edge distance as its modes,
 
 - `pub(super) struct Built` - A tool built with its contract.
 - `impl Built`
@@ -1860,7 +1831,6 @@ What the measuring and constraining tools share: the reading of a pick as what a
   - `pub(super) fn pinned(self, point: Id<SketchPointRec>) -> bool` - Whether a point is held where it stands by something of its own: a point of the sketch's frame, or a point pinned by a fix.
   - `pub(super) fn holds_kind(self, kind: &ConstraintKind) -> bool` - Whether the sketch holds a constraint of exactly this kind already.
   - `pub(super) fn ellipse_points(self, frame: EllipseFrame) -> Vec<Id<SketchPointRec>>` - The points of the ellipse whose frame is `frame`: its centre, the ends of its axes, the ends of its span.
-- `pub(super) fn edge_of(value: &SlotValue) -> Option<EdgeRef>` - The body edge a value of a slot names, as a projection or a dimension on an edge takes it; `None` for anything else.
 - `pub(super) fn face_of(value: &SlotValue) -> Option<FaceRef>` - The body face a value of a slot names, as a projection of its outline takes it; `None` for anything else.
 - `pub(super) fn at_middle(value: &SlotValue) -> bool` - Whether a value of a slot is a line picked at its middle.
 

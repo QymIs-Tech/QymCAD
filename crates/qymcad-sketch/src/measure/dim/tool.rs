@@ -6,8 +6,8 @@ use super::{
     FieldCase, FixtureCase, Follow, FrameHooks, Held, HitAnswer, KitFault, Laying, Lit, Made, Measuring, ModeCase,
     ModeIs, ModeOutcome, Moved, OverlayList, Phrase, Pick, Point2, Point3, PressAnswer, PressKey, Refusal, RefusalKind,
     ReopenTarget, Sheet, SketchReopen, Standing, SwitchCase, SwitchIs, Tool, ToolContract, ToolRead, ToolSpec,
-    ToolStart, ToolState, WrongAim, as_a_dimension, builtin, dimension_draft, edge, edited, fixture, geometry,
-    held_round, key, made, measured_default, offered, pick_not_taken, put_into, read_reference, reopened_dimension,
+    ToolStart, ToolState, WrongAim, as_a_dimension, builtin, dimension_draft, edited, fixture, geometry, held_round,
+    key, made, measured_default, offered, pick_not_taken, put_into, read_reference, reopened_dimension,
     start_in_sketch, steps, usual,
 };
 
@@ -25,13 +25,12 @@ pub(super) enum Suits {
 }
 
 /// Where a pick that is a point of the sheet stands: a point of the sketch, or a place that is none; `None` for a
-/// curve, an axis, an edge or a quadrant.
+/// curve, an axis or a quadrant.
 pub(super) fn point_place(sheet: Sheet<'_>, pick: &DimPick) -> Option<Point2> {
     match *pick {
         DimPick::Sheet(Held::Point(point)) => sheet.at(point),
         DimPick::Sheet(Held::Spot(at)) => Some(at),
         DimPick::Sheet(Held::Straight(_) | Held::Round(_) | Held::Oval(_) | Held::Spline(_) | Held::Middle(_))
-        | DimPick::Edge(_)
         | DimPick::Made(_) => None,
     }
 }
@@ -118,7 +117,6 @@ impl Tool for DimTool {
                 let number = Sheet::open(read).and_then(|sheet| geometry::measured(on.made.on(sheet), &on.laid.kind));
                 offered(&self.names.value, number, Vec::new())
             }
-            Ok(Laying::Edge(on)) => edge::measured_default(read, &self.keys(state), &on),
             Err(_) => measured_default(read, state, measuring(None)),
         };
         let step = self.step_words(state, read, Standing::of(&derived)).map(Phrase::new);
@@ -133,7 +131,6 @@ impl Tool for DimTool {
         match self.laid(state, read) {
             Ok(Laying::Sheet(laid)) => dimension_draft(state, read, &self.keys(state), Ok(laid)),
             Ok(Laying::Made(on)) => made::draft(state, read, &self.keys(state), &on),
-            Ok(Laying::Edge(on)) => edge::draft(state, read, &self.keys(state), &on),
             Err(wanted) => Draft::Waiting(wanted),
         }
     }
@@ -203,36 +200,26 @@ impl FrameHooks for DimTool {
 /// The dimension tool and its contract: the bottom side of the 40 x 30 rectangle clicked, the label put below it, 40
 /// typed; the rectangle takes the width typed. Reopened, the dimension takes 50 and the rectangle widens with it; laid
 /// as a reference it holds nothing and the rectangle keeps its 40. The arc length and the edge distance refuse a line.
+/// On the sketch seated on the top of a block, an edge of the block is not the dimension's to take: it comes in by the
+/// projection alone, so a click on it takes nothing.
 pub(in crate::measure) fn dim() -> Result<super::super::Built, KitFault> {
     let tool = DimTool::new()?;
     // the four turns of its sides, its centre on the middle, the dimension
     let width = Counted { points: 5, lines: 4, constraints: Some(7), ..Counted::default() }.outcome();
     let refused = || ModeOutcome::Refuses(RefusalKind::pick_not_taken());
     let mode = |choice: &ChoiceKey| ModeIs { group: tool.names.measures.clone(), choice: choice.clone() };
-    // on the sketch seated on the top of the 40 x 30 x 10 block: the near edge of the top alone, projected as a line
-    // that follows the body with its length laid on it as a reference; and the near and the far edge, both projected
-    // in the one step, with the distance between them
-    let block = fixture("sketch-on-block-top")?;
-    let near = Aim::Edge(Point3 { x: 20.0, y: 0.0, z: 10.0 });
+    // the far edge of the top of the 40 x 30 x 10 block, 30 off the X axis of the sheet (the near edge lies on that
+    // axis, which the dimension takes as an axis of the sheet)
     let far = Aim::Edge(Point3 { x: 20.0, y: 30.0, z: 10.0 });
     let contract = ToolContract {
         taken: qymcad_tool::TakenBy::Command,
-        fixtures: vec![
-            FixtureCase {
-                fixture: block.clone(),
-                picks: vec![near.clone(), Aim::Sheet(Point2 { x: 20.0, y: -10.0 })],
-                outcome: ModeOutcome::Builds(Counted { points: 2, lines: 1, ..Counted::default() }.outcome()),
-                mode: None,
-                setup: qymcad_tool::FixtureSetup::default(),
-            },
-            FixtureCase {
-                fixture: block,
-                picks: vec![near, far, Aim::Sheet(Point2 { x: -10.0, y: 15.0 })],
-                outcome: ModeOutcome::Builds(Counted { points: 4, lines: 2, ..Counted::default() }.outcome()),
-                mode: None,
-                setup: qymcad_tool::FixtureSetup::default(),
-            },
-        ],
+        fixtures: vec![FixtureCase {
+            fixture: fixture("sketch-on-block-top")?,
+            picks: vec![far],
+            outcome: ModeOutcome::Refuses(RefusalKind::Missed),
+            mode: None,
+            setup: qymcad_tool::FixtureSetup::default(),
+        }],
         items: Vec::new(),
         sequences: Vec::new(),
         reopened: vec![FieldCase { field: tool.names.value.clone(), typical: 50.0, outcome: width.clone() }],

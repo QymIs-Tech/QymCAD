@@ -1,16 +1,14 @@
 //! The numbers a dimension is laid with, read off the sketch as it stands: the value it measures (what the field
 //! offers before anything is typed), which way a distance measures by where its label is put, how far its line stands
-//! off, and the angle between two lines taken as their opening; the same of a dimension on a body edge, read off the
-//! curve the edge lays in the sketch. The one job owned here: a dimension laid untouched holds what the sketch already
-//! measures, so laying it moves nothing.
+//! off, and the angle between two lines taken as their opening. The one job owned here: a dimension laid untouched
+//! holds what the sketch already measures, so laying it moves nothing.
 
-use qymcad_curve2::{Arc2, Curve, Segment2, Sweep};
+use qymcad_curve2::Segment2;
 use qymcad_doc::{
-    ConstraintKind, CurveSide, DimLabel, DistanceAxis, EdgeEnd, EdgeSide, Id, LabelAlong, LabelStand, LinePoints,
-    SketchPointRec,
+    ConstraintKind, CurveSide, DimLabel, DistanceAxis, Id, LabelAlong, LabelStand, LinePoints, SketchPointRec,
 };
 use qymcad_math::{Angle, Length, Point2, tol};
-use qymcad_ops::{ApartSide, EdgeGap, EdgeMeasure, LineFrom, SketchApart, farther_end, least_distance};
+use qymcad_ops::{LineFrom, SketchApart, farther_end, least_distance};
 
 use super::shared::{Sheet, Straight, StraightOf};
 
@@ -227,133 +225,14 @@ fn least(sheet: Sheet<'_>, sides: SketchApart<'_>) -> Option<f64> {
     least_distance(sheet.rec(), &sheet.made(), sides)
 }
 
-/// The signed share of a radius an end of an edge distance adds: -1 at the near edge, 0 at the centre, +1 at the far
-/// edge, the rule the dimension holds by.
-fn edge_share(side: EdgeSide) -> f64 {
-    match side {
-        EdgeSide::Centre => 0.0,
-        EdgeSide::Near => -1.0,
-        EdgeSide::Far => 1.0,
-    }
-}
-
-/// What an end of an edge distance adds to the distance of the centres.
-fn edge_add(sheet: Sheet<'_>, end: EdgeEnd) -> f64 {
-    match end.side {
-        EdgeSide::Centre => 0.0,
-        EdgeSide::Near | EdgeSide::Far => {
-            edge_share(end.side) * sheet.rec().radius_about(end.centre).map_or(0.0, |r| r.mm)
-        }
-    }
-}
-
 /// What a dimension of `kind` measures on the sketch as it stands, points the step will make read as its points; `None`
 /// where the sketch alone does not tell. The one measure of a dimension ([`qymcad_ops::dimension_measure`], its row of
 /// the solver); a distance between curves is the least distance the solver holds ([`least_distance`]).
 pub(super) fn measured(sheet: Sheet<'_>, kind: &ConstraintKind) -> Option<f64> {
     if let ConstraintKind::CurveDistance { from, to } = kind {
-        return least(sheet, SketchApart { from: ApartSide::Sketch(from), to: ApartSide::Sketch(to) });
+        return least(sheet, SketchApart { from, to });
     }
     qymcad_ops::dimension_measure(sheet.rec(), &sheet.made(), kind)
-}
-
-/// The ends of the line a body edge lays in the sketch; `None` for an edge that lays no line.
-pub(super) fn edge_line(curve: &Curve) -> Option<Ends> {
-    match curve {
-        Curve::Line(Segment2 { from, to }) => Some(Ends { start: *from, end: *to }),
-        Curve::Round(_) | Curve::Oval(_) | Curve::Spline(_) => None,
-    }
-}
-
-/// Whether the curve a body edge lays has a size: every curve but a spline.
-pub(super) fn edge_sized(curve: &Curve) -> bool {
-    match curve {
-        Curve::Line(_) | Curve::Round(_) | Curve::Oval(_) => true,
-        Curve::Spline(_) => false,
-    }
-}
-
-/// Whether the curve a body edge lays is round: a circle or an arc.
-pub(super) fn edge_round(curve: &Curve) -> bool {
-    match curve {
-        Curve::Round(_) => true,
-        Curve::Line(_) | Curve::Oval(_) | Curve::Spline(_) => false,
-    }
-}
-
-/// Whether the curve a body edge lays is an arc of a circle.
-pub(super) fn edge_arc(curve: &Curve) -> bool {
-    match curve {
-        Curve::Round(Arc2 { sweep, .. }) => match sweep {
-            Sweep::Part(_) => true,
-            Sweep::Whole => false,
-        },
-        Curve::Line(_) | Curve::Oval(_) | Curve::Spline(_) => false,
-    }
-}
-
-/// What a dimension on a body edge measures, read off `curve`, the curve the edge lays in the sketch, as the dimension
-/// of the same measure on a curve of the sketch would; `None` where the curve alone does not tell (a spline, an
-/// ellipse to another curve).
-pub(super) fn edge_measured(sheet: Sheet<'_>, curve: &Curve, measure: &EdgeMeasure) -> Option<f64> {
-    match measure {
-        EdgeMeasure::Size(axis) => match curve {
-            Curve::Line(_) => edge_line(curve).map(|line| along(line, *axis)),
-            Curve::Round(arc) => Some(match arc.sweep {
-                Sweep::Whole => 2.0 * arc.radius,
-                Sweep::Part(_) => arc.radius,
-            }),
-            Curve::Oval(oval) => Some(oval.major.length()),
-            Curve::Spline(_) => None,
-        },
-        EdgeMeasure::ArcLength => edge_arc(curve).then(|| curve.length()),
-        EdgeMeasure::From(other) => {
-            least(sheet, SketchApart { from: ApartSide::Sketch(other), to: ApartSide::Drawn(curve) })
-        }
-        // the curve the second edge lays is not in hand before the request lays it
-        EdgeMeasure::FromEdge(_) => None,
-        EdgeMeasure::Gap(EdgeGap { own, other }) => match curve {
-            Curve::Round(arc) => {
-                let centres = arc.centre.distance(sheet.at(other.centre)?);
-                Some(centres + edge_share(*own) * arc.radius + edge_add(sheet, *other))
-            }
-            Curve::Line(_) | Curve::Oval(_) | Curve::Spline(_) => None,
-        },
-    }
-}
-
-/// What the distance between the curves two body edges lay measures, as the same distance between two curves of the
-/// sketch would; `None` for an edge laying a spline.
-pub(super) fn edges_gap(sheet: Sheet<'_>, edges: LaidEdges<'_>) -> Option<f64> {
-    least(sheet, SketchApart { from: ApartSide::Drawn(edges.first), to: ApartSide::Drawn(edges.second) })
-}
-
-/// The curves two body edges lay in the sketch.
-#[derive(Clone, Copy)]
-pub(super) struct LaidEdges<'c> {
-    /// The curve of the first edge.
-    pub(super) first: &'c Curve,
-    /// The curve of the second edge.
-    pub(super) second: &'c Curve,
-}
-
-/// Where the label of a dimension on a body edge stands when it is put at `place`: the line of the length of a line
-/// shifted square to it, as on a line of the sketch; the place the view chooses for anything else.
-pub(super) fn edge_label(curve: Option<&Curve>, measure: &EdgeMeasure, place: Option<Point2>) -> DimLabel {
-    let free = DimLabel { stand: LabelStand::Default, along: LabelAlong::Default };
-    let stand = match (measure, curve.and_then(edge_line), place) {
-        (EdgeMeasure::Size(axis), Some(line), Some(place)) => stand_off(line, *axis, place),
-        (
-            EdgeMeasure::Size(_)
-            | EdgeMeasure::ArcLength
-            | EdgeMeasure::From(_)
-            | EdgeMeasure::FromEdge(_)
-            | EdgeMeasure::Gap(_),
-            _,
-            _,
-        ) => None,
-    };
-    stand.map_or(free, |off| DimLabel { stand: LabelStand::Off(Length::mm(off)), along: LabelAlong::Default })
 }
 
 /// Two straights picked, in the order picked.

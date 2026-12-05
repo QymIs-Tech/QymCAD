@@ -163,11 +163,6 @@ pub(super) fn measures() -> Refusal {
     said(Phrase::new(key!("sketch-constraint-measures")), input("constraint"))
 }
 
-/// A dimension on a body edge whose edge lays no curve, or more than one, in the sketch's plane.
-pub(super) fn edge_no_curve() -> Refusal {
-    said(Phrase::new(key!("sketch-dimension-edge-no-curve")), RefusalPlace::Whole)
-}
-
 /// A kind that measures nothing asked as a dimension.
 pub(super) fn measures_nothing() -> Refusal {
     said(Phrase::new(key!("sketch-dimension-measures-nothing")), input("constraint"))

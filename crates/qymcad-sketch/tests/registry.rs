@@ -7,7 +7,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use qymcad_phrase::MessageKey;
-use qymcad_sketch::SketchBench;
+use qymcad_pick::WantKind;
+use qymcad_sketch::{SketchBench, SketchTool};
 use qymcad_tool::{
     AddOnSwitches, ArticleRef, ArticleShelf, Registry, Runs, Shelves, ToolId, ToolRun, WordShelf, Workbench,
 };
@@ -114,4 +115,39 @@ fn the_drag_of_the_view_opens_the_article_of_the_arrow() {
         .map(|tool| tool.spec().head.help.clone())
         .expect("the drag of the view");
     assert_eq!(drag, arrow, "the drag opens another article than the arrow's");
+}
+
+/// The kinds of the view that are things of a body: a face, an edge, a vertex, a whole body, a sheet on a face, an
+/// axis (a straight edge or the axis of a round face is one).
+const OF_A_BODY: [WantKind; 8] = [
+    WantKind::Face,
+    WantKind::Edge,
+    WantKind::SharpEdge,
+    WantKind::Corner,
+    WantKind::AnyVertex,
+    WantKind::Body,
+    WantKind::SheetFirst,
+    WantKind::Axis,
+];
+
+/// ONLY THE PROJECTION OF THE SKETCH WANTS A THING OF A BODY: no slot of any other tool of the Sketch wants a face, an
+/// edge, a vertex, a body or an axis of a body, so no other tool lights one under the pointer or takes one - an edge
+/// comes into a sketch by the projection alone. Reported behaviour: the dimension tool lit the edges of the model in a
+/// sketch, took one and laid its projection as construction by itself.
+#[test]
+fn only_the_projection_of_the_sketch_wants_a_thing_of_a_body() {
+    let registry = registry();
+    let mut wanting = Vec::new();
+    for tool in registry.tools().iter() {
+        let spec = tool.spec();
+        if spec.id.tool.as_str() == SketchTool::Project.code() {
+            continue;
+        }
+        for slot in &spec.slots {
+            for kind in OF_A_BODY.iter().filter(|kind| slot.wants.takes(**kind)) {
+                wanting.push(format!("{}/{}: {kind:?}", spec.id.tool.as_str(), slot.key.as_str()));
+            }
+        }
+    }
+    assert!(wanting.is_empty(), "slots of the Sketch that want a thing of a body:\n{}", wanting.join("\n"));
 }

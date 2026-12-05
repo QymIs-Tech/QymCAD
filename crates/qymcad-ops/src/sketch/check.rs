@@ -189,7 +189,6 @@ fn whole(op: &SketchOp, view: Checked<'_>, probe: &dyn TrialProbe) -> Result<(),
         | SketchOp::Pattern(_)
         | SketchOp::DeletePattern(_)
         | SketchOp::Project(_)
-        | SketchOp::DimensionOnEdge(_)
         | SketchOp::ReleaseProjection(_)
         | SketchOp::RemoveProjection(_)
         | SketchOp::LayProjections(_)
@@ -236,7 +235,6 @@ fn whole_sketch(op: &SketchOp, view: Checked<'_>, probe: &dyn TrialProbe) -> Res
         | SketchOp::Pattern(_)
         | SketchOp::DeletePattern(_)
         | SketchOp::Project(_)
-        | SketchOp::DimensionOnEdge(_)
         | SketchOp::ReleaseProjection(_)
         | SketchOp::RemoveProjection(_)
         | SketchOp::LayProjections(_)
@@ -283,7 +281,6 @@ fn cutting(op: &SketchOp, view: Checked<'_>) -> Result<(), Refusal> {
         | SketchOp::Pattern(_)
         | SketchOp::DeletePattern(_)
         | SketchOp::Project(_)
-        | SketchOp::DimensionOnEdge(_)
         | SketchOp::ReleaseProjection(_)
         | SketchOp::RemoveProjection(_)
         | SketchOp::LayProjections(_)
@@ -338,7 +335,6 @@ fn making(op: &SketchOp, view: Checked<'_>) -> Result<(), Refusal> {
             there(sketch(view, at.sketch)?.patterns.get(at.pattern), AnyId::Pattern(at.pattern))
         }
         SketchOp::Project(project) => projection(view, project),
-        SketchOp::DimensionOnEdge(on) => projection(view, &super::edge_dim::projecting(on)),
         SketchOp::ReleaseProjection(at) | SketchOp::RemoveProjection(at) => {
             there(sketch(view, at.sketch)?.projections.get(at.projection), AnyId::Projection(at.projection))
         }

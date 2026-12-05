@@ -14,7 +14,7 @@ use qymcad_select::SubRef;
 /// WHETHER THE EDGES OF THE BODIES ARE LAID ON THE SHEET for the pick and the snap.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BodyEdges {
-    /// Laid: the tool in hand takes an edge of a body (the projection, a dimension to an edge).
+    /// Laid: the tool in hand takes an edge of a body (the projection).
     Offered,
     /// Not laid: an edge of a body is neither picked nor snapped to until the person projects it into the sketch.
     Withheld,

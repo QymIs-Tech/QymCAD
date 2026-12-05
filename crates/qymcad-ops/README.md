@@ -74,8 +74,8 @@ derived geometry only through the `DerivedFacts` trait and asks the kernel and t
 - `SolvedMarks`, `OpsSettle::solved_marks` - the sketches the settles left standing solved, shared with the rebuild
 - `sketch_standings`, `SketchStandings`, `ConstraintStandings`, `ConstraintStandings::of`, `ConstraintStanding`, `sketch_freedom`, `SketchFreedom`, `FreedomAnswer`, `as_reference`, `AsReference` - the standing of every constraint, the freedom of a sketch, whether a dimension can be made a reference
 - `repeated_pins`, `RepeatedPins` - the points of a sketch pinned more than once
-- `shape_refusal`, `tie_held`, `dimension_laid_as`, `dimension_standing`, `dimension_misfit`, `edge_dimension_laid_as` - what a sketch tool asks before Apply: may this shape be drawn, does the sketch hold this tie already, how a new dimension would be laid
-- `least_distance`, `curve_distance_places`, `SketchApart`, `ApartSide` - the least distance between two points or curves of a sketch and where it is measured
+- `shape_refusal`, `tie_held`, `dimension_laid_as`, `dimension_standing`, `dimension_misfit` - what a sketch tool asks before Apply: may this shape be drawn, does the sketch hold this tie already, how a new dimension would be laid
+- `least_distance`, `curve_distance_places`, `SketchApart` - the least distance between two points or curves of a sketch and where it is measured
 - `farther_end`, `LineFrom` - the end of a line a distance from a straight is measured at
 - `tangency`, `TouchPair`, `Tangency` - the constraints that make two curves of a sketch touch
 - `corner_pairs`, `CornerPairs`, `CornerPairs::passed_over`, `CornerPair` - the corners a set of picked curves makes, paired in pick order

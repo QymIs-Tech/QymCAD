@@ -7,9 +7,9 @@ pub use qymcad_doc::MirrorAbout;
 /// Whether a projection follows its body: the record's own switch, asked as it is stored.
 pub use qymcad_doc::ProjectionFollow;
 use qymcad_doc::{
-    BasePlane, ComponentRec, ConstraintKind, ConstraintRec, CurveRef, CurveSide, DimLabel, DimMode, DistanceAxis,
-    EdgeEnd, EdgeSide, EntityRec, EntityUse, FontRef, GlyphLoop, Id, NoteRec, PatternRec, PlaneRec, ProjectionRec,
-    SketchPointRec, SketchRec, TextRec, ValueInput,
+    BasePlane, ComponentRec, ConstraintKind, ConstraintRec, CurveSide, DimLabel, DimMode, EntityRec, EntityUse,
+    FontRef, GlyphLoop, Id, NoteRec, PatternRec, PlaneRec, ProjectionRec, SketchPointRec, SketchRec, TextRec,
+    ValueInput,
 };
 use qymcad_math::{Point2, Vec2};
 use qymcad_value::Ident;
@@ -44,8 +44,6 @@ pub enum SketchOp {
     Constrain(AddConstraint),
     /// A dimension added.
     Dimension(AddDimension),
-    /// A body edge projected into the sketch as construction and a dimension laid on the curve it gives, in one step.
-    DimensionOnEdge(DimensionOnEdge),
     /// A dimension switched between driving and driven.
     SetDriven(SetDimMode),
     /// The label of a dimension moved.
@@ -234,66 +232,6 @@ pub enum DimStanding {
     Driving,
     /// It drives and argues with the others: they cannot all hold, and the sketch shows the conflict.
     Argues,
-}
-
-/// A dimension on a body edge, or between two: the edge is projected into the sketch, its curve laid as construction
-/// that follows the body (a second edge measured from as well, [`EdgeMeasure::FromEdge`]), and the dimension laid on
-/// that curve, all in one step and one undo. A dimension from an edge of the face the
-/// sketch sits on so holds what it measures to the body. The dimension's own request ([`AddDimension`]) names the
-/// curves it measures by their points, which a curve not laid yet does not have; this one names the edge and what is
-/// measured of the curve it lays ([`EdgeMeasure`]), the way a joint names a connector made with it.
-#[derive(Clone, Debug, PartialEq)]
-pub struct DimensionOnEdge {
-    /// The sketch.
-    pub sketch: Id<SketchRec>,
-    /// The edge, one edge of a body: it lays one curve in the sketch's plane.
-    pub edge: EdgeRef,
-    /// What is measured of the curve the edge lays.
-    pub measure: EdgeMeasure,
-    /// Its value.
-    pub value: ValueInput,
-    /// Driving or driven: a driving size of a curve that follows its body holds nothing of its own.
-    pub mode: DimMode,
-    /// What becomes of a driving one the sketch holds already by the rank of its rows (a size of the curve the body
-    /// holds, a distance between two edges that both follow their body): refused, or laid as a reference showing what
-    /// it measures, as the dimension tool lays one ([`AddDimension::if_held`]).
-    pub if_held: HeldSize,
-    /// Where its label stands.
-    pub label: DimLabel,
-    /// The name formulas read it by, when one is given at once.
-    pub name: Option<Ident>,
-}
-
-/// What a dimension on a body edge measures of the curve the edge lays, the kind of dimension each curve gives as the
-/// dimension tool gives it for a curve of the sketch picked alone or with a second pick.
-#[derive(Clone, Debug, PartialEq)]
-pub enum EdgeMeasure {
-    /// Its size: the length of a line measured as `axis` says, the diameter of a circle, the radius of an arc, the
-    /// major half axis of an ellipse; a spline has no size and is refused.
-    Size(DistanceAxis),
-    /// The length of the arc it lays; any other curve is refused.
-    ArcLength,
-    /// The distance from a point or a curve of the sketch (an axis of the sheet among them, by its frame points) to
-    /// it: from a point to a line square to it; between two straights from the end of the edge's line farther from the
-    /// other straight, square to that straight, so a line on an axis never measures a degenerate zero; the least
-    /// distance otherwise.
-    From(CurveRef),
-    /// The distance from a second body edge, one edge of a body that lays one curve too, projected into the sketch in
-    /// the same step as construction that follows its body: measured between the two curves as [`EdgeMeasure::From`]
-    /// measures from a curve of the sketch. The same edge twice measures nothing and is refused. Boxed: a reference
-    /// to an edge is many times the size of the other measures.
-    FromEdge(Box<EdgeRef>),
-    /// The gap between the round curve it lays and a centre or the edge of another circle; any other curve is refused.
-    Gap(EdgeGap),
-}
-
-/// The gap between the round curve an edge lays and another end ([`EdgeMeasure::Gap`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct EdgeGap {
-    /// Where on the round curve the edge lays the gap is taken.
-    pub own: EdgeSide,
-    /// The other end, a point of the sketch or the edge of a circle of it.
-    pub other: EdgeEnd,
 }
 
 /// A dimension switched between driving and driven.

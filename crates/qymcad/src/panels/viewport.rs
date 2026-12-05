@@ -299,10 +299,10 @@ fn arrow(open: Option<Id<SketchRec>>) -> Wants {
     Wants { kinds, scope: PickScope::AnyVisible }
 }
 
-/// WHETHER THE EDGES OF THE BODIES STAND ON THE SHEET: only for a tool in hand that takes an edge (the projection, a
-/// dimension to an edge); with nothing in hand, or a drawing tool, they are neither picked nor snapped to until the
-/// person projects them. Reported behaviour: with "In context" or the bodies shown, the edges of the bodies were
-/// picked and snapped to in a sketch.
+/// WHETHER THE EDGES OF THE BODIES STAND ON THE SHEET: only for a tool in hand that takes an edge (the projection);
+/// with nothing in hand, or any other tool, they are neither picked nor snapped to until the person projects them.
+/// Reported behaviour: with "In context" or the bodies shown, the edges of the bodies were picked and snapped to in a
+/// sketch.
 fn body_edges(program: &Program, wants: &Wants) -> qymcad_viewport::BodyEdges {
     if program.hand.tools.held().is_some() && wants.takes(WantKind::Edge) {
         qymcad_viewport::BodyEdges::Offered

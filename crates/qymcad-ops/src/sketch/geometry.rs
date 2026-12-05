@@ -38,8 +38,7 @@ pub struct LineFrom {
 
 /// THE END of `pair`'s line a distance from its straight is measured at: the end farther from the straight, so the
 /// value of a distance from a line lying on the straight is never a degenerate zero; the start where the places are
-/// not known. What the dimension tool measures between a line and an axis and a dimension on a body edge measures from
-/// a straight both read.
+/// not known. What the dimension tool measures between a line and an axis reads.
 #[must_use]
 pub fn farther_end(sketch: &SketchRec, pair: LineFrom) -> Id<SketchPointRec> {
     let LineFrom { line, from } = pair;

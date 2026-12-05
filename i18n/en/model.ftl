@@ -243,7 +243,6 @@ sketch-constraint-redundant = The sketch already holds this: the constraint woul
 sk-place-held = The constraints of the sketch hold it elsewhere. Remove the constraint that holds it, or type another place.
 sketch-constraint-conflicts = The constraint contradicts the constraints and dimensions already in the sketch. Remove one of them, change a value, or make a dimension a reference.
 sketch-constraint-measures = This is a dimension, not a constraint. Add it with the dimension tool.
-sketch-dimension-edge-no-curve = The edge gives no single curve in the plane of the sketch, so there is nothing to dimension. Pick an edge that lies in, or projects onto, the plane as one curve.
 sketch-dimension-measures-nothing = This constraint measures nothing, so it cannot be a dimension.
 sketch-not-a-dimension = This constraint is not a dimension.
 sketch-reference-no-place = The curve has no such place. Pick the middle of a line or an arc, or a quadrant the curve reaches.

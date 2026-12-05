@@ -8,14 +8,14 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use qymcad_doc::{
-    AnyId, ConstraintKind, ConstraintRec, DimMode, EntityKind, EntityRec, Id, ItemRef, Picked as TopoPick, Refusal,
-    RefusalPlace, RoundSize, SketchItemValue, SketchPointRec, SketchRec, TopoRef, ValueInput, ValueKey,
+    AnyId, ConstraintKind, ConstraintRec, DimMode, EntityKind, EntityRec, Id, ItemRef, Refusal, RefusalPlace,
+    RoundSize, SketchItemValue, SketchPointRec, SketchRec, ValueInput, ValueKey,
 };
 use qymcad_math::Point2;
-use qymcad_ops::{Batch, BatchStep, EdgeRef, OpRequest, SetValue, StepDoes, ValueOp};
+use qymcad_ops::{Batch, BatchStep, OpRequest, SetValue, StepDoes, ValueOp};
 use qymcad_phrase::{Arg, Key, Phrase, Tone, key};
 use qymcad_pick::{EmptyPlace, Hit, PickScope, PlaceKind, SketchHit, SketchKind, WantKind, Wants};
-use qymcad_select::{Picked, SubRef};
+use qymcad_select::Picked;
 use qymcad_tool::{
     Aim, Budget, CodeError, Draft, FieldKey, OpKind, Outcome, Pick, Product, ProductKind, ProductSet, RefusalKind,
     SheetPoint, SketchOutcome, SlotKey, SlotValue, SwitchKey, ToolId, ToolRead, ToolSpec, ToolStart, ToolState, Wanted,
@@ -133,14 +133,9 @@ pub(crate) fn sheet_wants(kinds: &[SketchKind], place: EmptySheet) -> Wants {
     Wants { kinds: wants, scope: PickScope::InContext }
 }
 
-/// The body edge `sub` names, as an operation takes it: the edge a projection lays, a dimension on an edge measures.
-pub(crate) fn edge_ref(sub: SubRef) -> EdgeRef {
-    EdgeRef { body: sub.body(), edges: TopoRef::picks(vec![TopoPick { name: sub.name(), seen: None }]) }
-}
-
 /// The point of the open sketch's sheet a click stands at, snapped to what the picker found under it, and what it
 /// stood on: a point of the sketch where the point stands; a place on a curve, the middle of a line, a quadrant, a
-/// crossing of two curves, a node of the grid or a place on an edge of a reference body where the picker put it; the
+/// crossing of two curves or a node of the grid where the picker put it; the
 /// pointer itself over an axis or a size
 /// caption; a click on empty sheet at its place. `None` for a click on a text, a note, a dimension or a badge, on
 /// another sketch, or off the sheet.
@@ -412,8 +407,7 @@ pub(crate) fn path_switch(code: &str) -> Result<qymcad_tool::PathSwitchRef, KitF
 }
 
 /// What a point slot of a drawing tool takes: a point, a curve, the middle of a line, a quadrant, a crossing of two
-/// curves, a node of the grid, a place on an edge of a reference body, an axis of the sheet, and the empty sheet - the
-/// places the shared snap finds.
+/// curves, a node of the grid, an axis of the sheet, and the empty sheet - the places the shared snap finds.
 pub(crate) fn point_wants() -> Wants {
     let kinds = [
         SketchKind::Point,
@@ -422,7 +416,6 @@ pub(crate) fn point_wants() -> Wants {
         SketchKind::Quadrant,
         SketchKind::Crossing,
         SketchKind::GridNode,
-        SketchKind::OnEdge,
         SketchKind::Axis,
     ];
     sheet_wants(&kinds, EmptySheet::Taken)

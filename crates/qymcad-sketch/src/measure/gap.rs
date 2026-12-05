@@ -1,17 +1,23 @@
 //! The switch of the edges of a gap between circles, in the row of the value of a dimension reopened: "edge <->"
 //! turns each end taken at an edge of its circle to the other edge, near for far, as the released press of the box of
-//! a dimension did (`dim_rows`: `sk-edge-toggle`, under the pointer `sk-near-far-edge`). The one job owned here: the
-//! switch, the fact of a gap reopened that shows it, and the step that turns the edges at Enter.
+//! a dimension did (`dim_rows`: `sk-edge-toggle`, under the pointer `sk-near-far-edge`); and the gap of what is
+//! selected laid at once from the menu. The one job owned here: the switch, the fact of a gap reopened that shows it,
+//! the step that turns the edges at Enter, and the gap laid from a selection.
 
-use qymcad_doc::{ConstraintKind, DimensionValue, EdgeEnd, EdgeSide, InputSlot, ValueInput};
-use qymcad_ops::{BatchStep, DimSwitch, GapSides, OpRequest, SketchOp, StepDoes, SwitchDimension};
+use qymcad_doc::{
+    AnyId, ConstraintKind, DimMode, DimensionValue, EdgeEnd, EdgeSide, InputSlot, ItemRef, SketchRec, ValueInput,
+};
+use qymcad_ops::{
+    AddDimension, BatchStep, DimSwitch, GapSides, HeldSize, OpRequest, SketchOp, StepDoes, SwitchDimension,
+};
 use qymcad_phrase::key;
 use qymcad_tool::{
     Condition, FactKey, FieldEntry, FieldKey, Lit, Shown, SwitchIs, SwitchKey, SwitchLook, SwitchSpec, ToolRead,
     ToolState,
 };
 
-use super::shared::builtin;
+use super::geometry;
+use super::shared::{Sheet, builtin};
 use crate::common::named;
 use qymcad_tool::kit::KitFault;
 
@@ -76,7 +82,7 @@ impl GapEdges {
             Lit::Off => end,
         };
         let kind = ConstraintKind::EdgeDistance { first: turn(first), second: turn(second) };
-        let measured = super::geometry::measured(super::shared::Sheet::open(read)?, &kind)?;
+        let measured = geometry::measured(Sheet::open(read)?, &kind)?;
         let entry = state.entry(value)?;
         let mut next = state.clone();
         let mut written = FieldEntry::of_input(&ValueInput::Literal(measured), entry.origin);
@@ -122,4 +128,38 @@ fn other(side: EdgeSide) -> EdgeSide {
         EdgeSide::Near => EdgeSide::Far,
         EdgeSide::Far => EdgeSide::Near,
     }
+}
+
+/// THE EDGE DISTANCE OF WHAT IS SELECTED, LAID AT ONCE, as the released menu laid it (`sketch_context_menu`: the
+/// gap measured as the sketch stands, driving, its label at its own place, `finish_dim`): two ends in the order
+/// picked, a point at itself and a circle or an arc at its edge nearer the other end, at least one of them round.
+/// `None` for anything else, the menu's item then greyed. A gap the others hold already is laid as a reference, as the
+/// tool lays one.
+pub(crate) fn gap_at_once(sketch: &SketchRec, picked: &[ItemRef]) -> Option<OpRequest> {
+    let end = |item: &ItemRef| match item {
+        ItemRef::Record(AnyId::SketchPoint(point)) if sketch.points.contains(*point) => {
+            Some(EdgeEnd { centre: *point, side: EdgeSide::Centre })
+        }
+        ItemRef::Record(AnyId::Entity(curve)) => {
+            sketch.entities.get(*curve)?.kind.round_centre().map(|centre| EdgeEnd { centre, side: EdgeSide::Near })
+        }
+        ItemRef::Record(_) | ItemRef::Body(_) => None,
+    };
+    let [first, second] = picked else { return None };
+    let (first, second) = (end(first)?, end(second)?);
+    if first.side == EdgeSide::Centre && second.side == EdgeSide::Centre {
+        return None;
+    }
+    let sheet = Sheet::of(sketch);
+    let kind = ConstraintKind::EdgeDistance { first, second };
+    let number = geometry::measured(sheet, &kind)?;
+    Some(OpRequest::Sketch(SketchOp::Dimension(AddDimension {
+        sketch: sketch.id,
+        label: geometry::label(sheet, &kind, None),
+        kind,
+        value: ValueInput::Literal(number),
+        mode: DimMode::Driving,
+        name: None,
+        if_held: HeldSize::Reference,
+    })))
 }

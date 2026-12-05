@@ -232,13 +232,11 @@ pub(super) fn square_over_edge(driver: &mut Driver, setup: Setup) -> Result<(), 
     sketch_on(driver, plane_yz())?;
     let corners = Corners { from: Point2 { x: 0.0, y: BLOCK.height }, to: Point2 { x: 4.0, y: BLOCK.height + 4.0 } };
     rectangle(driver, corners)?;
-    // the width laid above the square: below it the edges of the block stand 2 mm off where the label goes, and the
-    // dimension takes one of them as the second thing it measures
+    // the width laid above the square, clear of the edges of the block below it, which the dimension does not take
     dimension(driver, Point2 { x: 2.0, y: BLOCK.height + 4.0 }, Side::Above, 4.0)?;
     // the height clicked at the middle of the right side, as the width is: clicked higher it takes the corner of the
     // square, a point that waits for a second thing; its label right of it and above the square, clear of the block's
-    // top edge, which a label laid at the height of the middle stands 2 mm over and the dimension takes as the second
-    // thing it measures
+    // top edge so the label reads apart from it
     let height = driver.tool(SKETCH, code!("dim"))?;
     let at = |x: f64, rise: f64| Aim::Sheet(Point2 { x, y: BLOCK.height + rise });
     let clicks = vec![at(4.0, 2.0), at(12.0, 6.0)];

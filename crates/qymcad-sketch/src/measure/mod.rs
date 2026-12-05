@@ -1,8 +1,8 @@
-//! The tools of a sketch that measure and hold: the dimension (with the arc length and the edge distance as its
-//! modes, each with a command row of its own, and a body edge measured through its projection), the radius or
-//! diameter dimension, the angle dimension by two lines or three points, the twelve constraints (picked first then the
-//! button, or the button first then the picks, several in one step), the projection of body edges or a face outline,
-//! and the measure on the sheet; and the drag of the label of a dimension, taken by a drag of it with nothing in hand.
+//! The tools of a sketch that measure and hold: the dimension (with the arc length and the edge distance as its modes,
+//! each with a command row of its own), the radius or diameter dimension, the angle dimension by two lines or three
+//! points, the twelve constraints (picked first then the button, or the button first then the picks, several in one
+//! step), the projection of body edges or a face outline, and the measure on the sheet; and the drag of the label of a
+//! dimension, taken by a drag of it with nothing in hand.
 //!
 //! The one job owned here: the tools that tie geometry by values and relations or read it, each a spec plus hooks
 //! that build a [`qymcad_ops::SketchOp`] request, the measure building none.
@@ -10,7 +10,6 @@
 mod angle;
 mod constrain;
 mod dim;
-mod edge;
 mod gap;
 mod geometry;
 mod label;
@@ -30,7 +29,7 @@ use std::sync::Arc;
 
 use qymcad_tool::{BodyGrab, Tool, ToolContract};
 
-pub(crate) use edge::gap_at_once;
+pub(crate) use gap::gap_at_once;
 pub(crate) use sign::switch_step;
 
 use crate::ToolGroup;

@@ -1286,7 +1286,7 @@ THE 3D VIEW: the scene of the frame drawn by the renderer of the run through the
 - `pub(crate) fn faces_seen(program: &Program, ctx: &egui::Context) -> qymcad_pick::space::FacesSeen` - HOW A FACE IS TAKEN in this frame: through the near faces while a tool waits for a face and the workbench's setting asks it (the key of seeing through held, where the setting waits for it), else the nearest face seen.
 - `fn rest_wants(program: &Program) -> Wants` - What a click takes with nothing in hand: the plane of a drawing waiting for one, the face of a work plane waiting for one, else the arrow's things.
 - `fn arrow(open: Option<Id<SketchRec>>) -> Wants` - What a nothing-in-hand click takes: anything the person can see and pick - the things of a sketch only while a sketch is open.
-- `fn body_edges(program: &Program, wants: &Wants) -> qymcad_viewport::BodyEdges` - WHETHER THE EDGES OF THE BODIES STAND ON THE SHEET: only for a tool in hand that takes an edge (the projection, a dimension to an edge); with nothing in hand, or a drawing tool, they are neither picked nor snapped to until the person projects them.
+- `fn body_edges(program: &Program, wants: &Wants) -> qymcad_viewport::BodyEdges` - WHETHER THE EDGES OF THE BODIES STAND ON THE SHEET: only for a tool in hand that takes an edge (the projection); with nothing in hand, or any other tool, they are neither picked nor snapped to until the person projects them.
 - `struct Reading` - What the routing of an event of the area reads.
 - `impl Reading<'_>`
   - `fn stands(&self, hit: &Hit) -> qymcad_scene::Standing` - Where the thing a press landed on stands in the scene: a neighbour drawn as a ghost around the context, or of the context itself (what is no item of the scene - a place, a handle - stands in it).

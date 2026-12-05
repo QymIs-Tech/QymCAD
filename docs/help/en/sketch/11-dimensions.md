@@ -7,8 +7,8 @@
 - **Dimension** (key **D**): a click on a line gives its length, or pick two points. Where you pull the label with the
   pointer decides the dimension - along the points, horizontal or vertical. What a click takes decides the rest: a
   circle gives its Ø, an arc its R, an ellipse its major semi-axis; a point and a line, two parallel lines, a line and
-  an axis give their distance. A grey edge of a body clicked is projected into the sketch as linked construction; its own
-  size is laid as a reference, a distance from it to the sketch drives. The bar also offers **Arc length dimension** and **Tangent dimension (edge to edge)**.
+  an axis give their distance. An edge of a body is not dimensioned directly: project it first with **Projection**,
+  then dimension the line it lays - its own size is laid as a reference, a distance from it to the sketch drives. The bar also offers **Arc length dimension** and **Tangent dimension (edge to edge)**.
 - **Angular dimension**: **by 2 lines** (the angle between them, more than 0 and less than 180°) or **by 3 points** -
   A, the vertex, C (less than 360°).
 - **Radius / diameter**: a click on a circle or an arc; the R/Ø sign switches between them. A curve already sized gets

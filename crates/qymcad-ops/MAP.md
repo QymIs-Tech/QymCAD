@@ -1545,9 +1545,6 @@ The requests of the Sketch workbench: making and placing sketches, drawing, cons
 - `pub struct AddDimension` - A dimension added.
 - `pub enum HeldSize` - What a driving dimension asked does when the others hold what it measures already: its row adds nothing to the rank of the rows of the sketch at the solution, not only when it repeats a dimension of the same points.
 - `pub enum DimStanding` - What a new dimension stands as against the sketch it is laid in, by the rank of the rows of the sketch with it at the solution: what a dimension tool says before Apply ([`crate::dimension_standing`]).
-- `pub struct DimensionOnEdge` - A dimension on a body edge, or between two: the edge is projected into the sketch, its curve laid as construction that follows the body (a second edge measured from as well, [`EdgeMeasure::FromEdge`]), and the dimension laid on that curve, all in one step and one undo.
-- `pub enum EdgeMeasure` - What a dimension on a body edge measures of the curve the edge lays, the kind of dimension each curve gives as the dimension tool gives it for a curve of the sketch picked alone or with a second pick.
-- `pub struct EdgeGap` - The gap between the round curve an edge lays and another end ([`EdgeMeasure::Gap`]).
 - `pub struct SetDimMode` - A dimension switched between driving and driven.
 - `pub struct MoveDimLabel` - The label of a dimension moved.
 - `pub struct SetUse` - Curves switched between geometry and construction.
@@ -1712,7 +1709,6 @@ THE INSTANCES OF A PATTERN ALONG A PATH: where each copy stands on the chain of 
 Where a distance to a curve of a sketch is measured. The one job owned here: the two places a curve distance
 
 - `pub fn curve_distance_places(sketch: &SketchRec, evaluation: &Evaluation, kind: &ConstraintKind) -> Option<Segment2>` - THE PLACES A CURVE DISTANCE IS MEASURED BETWEEN in `sketch` as its points stand, the first on what it is measured from: the nearest places, or where two curves run the same way.
-- `pub enum ApartSide` - What a least distance in a sketch is measured from or to.
 - `pub struct SketchApart` - The two sides a least distance in a sketch is measured between.
 - `pub fn least_distance(sketch: &SketchRec, made: &[SketchPointRec], sides: SketchApart<'_>) -> Option<f64>` - THE LEAST DISTANCE IN A SKETCH between two points or curves as they stand, as the solver holds a curve distance: what the dimension tool offers before anything is typed, so laying the dimension untouched moves nothing.
 
@@ -2221,21 +2217,6 @@ Drawing: every shape of [`Shape`] laid into a sketch as points, curves and the c
 - `fn slot(work: &mut Work<'_, '_>, by: &SlotBy, use_: EntityUse) -> Result<(), Refusal>` - A slot: two straight sides touching two end arcs of one radius.
 - `fn ellipse(work: &mut Work<'_, '_>, centre: Spot, curve: &Curve, use_: EntityUse) -> Result<(), Refusal>` - An ellipse or an arc of one, its centre on the spot.
 
-## `qymcad_ops::sketch::edge_dim`
-
-A dimension on a body edge ([`DimensionOnEdge`]): the edge projected into the sketch as construction that follows
-
-- `pub(super) fn projecting(on: &DimensionOnEdge) -> ProjectInto` - The projection a dimension on a body edge makes, as the check of a projection reads it: the records it reads are there, and the body is built before the sketch.
-- `pub(super) fn refusal(ctx: &CheckCtx<'_>, on: &DimensionOnEdge) -> Option<Refusal>` - The check of a dimension on a body edge past its records: the request run on a scratch history, its refusal the request's (see the module documentation).
-- `pub(super) fn laid_mode(ctx: &CheckCtx<'_>, on: &DimensionOnEdge) -> Result<DimMode, Refusal>` - The mode the dimension on a body edge would be laid in: the request run on a scratch history, the mode its dimension landed in read off the run (a reference where a driving one is held and asked to be laid as one).
-- `pub(super) fn dimension_on_edge(edit: &mut Edit<'_>, on: &DimensionOnEdge, ctx: &ApplyCtx<'_>) -> Result<Applied, Refusal>` - Projects the edge as construction and lays the dimension on the curve it gives, the dimension checked against the sketch with that curve in it.
-- `struct LaidOnEdge` - What a dimension on a body edge laid: the records written, and the mode its dimension landed in.
-- `fn lay(edit: &mut Edit<'_>, on: &DimensionOnEdge, ctx: &ApplyCtx<'_>) -> Result<LaidOnEdge, Refusal>` - Projects the edge and lays the dimension (see [`dimension_on_edge`]); answers the mode it landed in with what it wrote.
-- `fn measured(sketch: &SketchRec, curve: Id<EntityRec>, measure: &EdgeMeasure) -> Result<ConstraintKind, Refusal>` - The kind of dimension `measure` is of the curve `curve` an edge laid.
-- `fn size(kind: &EntityKind, axis: DistanceAxis) -> Option<ConstraintKind>` - The size of a curve: a line's length along `axis`, a circle's diameter, an arc's radius, an ellipse's major half axis (along its axis, whatever `axis` says); a spline has none.
-- `fn from(sketch: &SketchRec, kind: &EntityKind, curve: Id<EntityRec>, other: &CurveRef) -> ConstraintKind` - The distance from `other` to the curve: square from a point to a line; between two straights from the end of the curve's line farther from the other straight; the least distance otherwise.
-- `fn gap_of(kind: &EntityKind, gap: EdgeGap) -> Option<ConstraintKind>` - The gap between the round curve and the other end of `gap`; `None` for a curve that is not round, or a gap taken at two centres.
-
 ## `qymcad_ops::sketch::follow`
 
 The driven copies of a sketch laid where their source puts them: the copies of a held offset at the distance its
@@ -2495,7 +2476,6 @@ The behaviour of the requests of the Sketch workbench ([`SketchOp`]), the transl
 - `pub fn dimension_laid_as(view: DocView<'_>, add: &crate::AddDimension, probe: &dyn crate::TrialProbe) -> Result<qymcad_doc::DimMode, Refusal>` - The mode a new dimension `add` would be laid in, judged by the check its write runs: as asked, or as a reference where a driving one adds nothing to the rank of the rows of the sketch at the solution and asks to be laid as one ([`crate::HeldSize::Reference`]).
 - `pub fn dimension_standing(view: DocView<'_>, add: &crate::AddDimension, probe: &dyn crate::TrialProbe) -> Result<crate::DimStanding, Refusal>` - What a new dimension `add` would stand as against its sketch, judged by the check its write runs: a reference, a driving one, or a driving one that argues with the others - laid, the sketch showing the conflict, as the released dimension tool laid it saying so (`sk-length-conflict`, `sk-dim-conflict`, `sk-angle-conflict`).
 - `pub fn dimension_misfit(view: DocView<'_>, add: &crate::AddDimension, probe: &dyn crate::TrialProbe) -> Option<f64>` - The misfit a new driving dimension `add` leaves in its sketch at its value: the root of the sum of the squares of the residuals of the rows, solved by `probe` with it laid - the number said when a value past what the sketch reaches is rolled back to what it measures (`sk-dim-incompatible`).
-- `pub fn edge_dimension_laid_as(ctx: &CheckCtx<'_>, on: &crate::DimensionOnEdge) -> Result<qymcad_doc::DimMode, Refusal>` - The mode a new dimension on a body edge `on` would be laid in, judged by the run its write makes on a scratch copy (the edge projected, the dimension checked against the sketch with the curve in it): a reference where the body holds what a driving one measures (the size of the curve, the distance between two edges that both follow their body) and it asks to be laid as one ([`crate::DimensionOnEdge::if_held`]).
 - `pub(crate) fn curve_ref_of(sketch: &qymcad_doc::SketchRec, entity: qymcad_doc::Id<qymcad_doc::EntityRec>) -> Option<qymcad_doc::CurveRef>` - The curve `entity` of `sketch` as a constraint refers to it whole: what a step of a batch puts a curve an earlier step made in by, and a tie between two curves of a sketch in work names them by.
 - `pub(crate) fn may_be_left_out(request: &crate::OpRequest) -> bool` - Whether `request` is a constraint asked to be left out where the sketch holds it already ([`crate::HeldTie::LeftOut`]): what a batch counts to refuse a step whose every constraint was left out.
 - `pub(crate) fn all_held() -> Refusal` - The refusal of a step whose every constraint the sketch holds already: it would lay nothing, so it is refused as one such constraint asked alone is.
@@ -2616,7 +2596,6 @@ Body geometry projected into a sketch: a projection record per edge reference or
 - `pub(super) fn nothing_to_lay(view: DocView<'_>, lay: LayProjections, facts: &dyn DerivedFacts) -> Option<Refusal>` - The refusal of a lay of the projections of a sketch where there is nothing to lay: every edge the derived data gives is held by a curve already, or nothing is built for them.
 - `pub(super) fn lay_projections(edit: &mut Edit<'_>, lay: LayProjections, facts: &dyn DerivedFacts) -> Result<Applied, Refusal>` - Lays the edges of the projections of a sketch that no curve of theirs holds, from the edges `facts` puts into the sketch: each projection gains the curves and their points, the new curves sharing their ends with the curves it held.
 - `fn usage_of(sketch: &SketchRec, projection: &ProjectionRec) -> EntityUse` - What the curves of a projection are laid as: what its first curve is now (the person may have switched it), and for a projection that holds none, what it was made as - a construction projection made before its body was built lays its edges as construction when they come.
-- `pub(super) fn project_edge(work: &mut Work<'_, '_>, edge: &EdgeRef, facts: &dyn DerivedFacts) -> Result<Id<EntityRec>, Refusal>` - The one curve a body edge lays in a sketch, as a projection of its own that follows its body, its curve laid as construction: what a dimension on a body edge measures.
 - `fn shared(ends: &[HeldEnd], at: Point2) -> Option<Id<SketchPointRec>>` - The end of a curve laid before that stands at `at` now, which a curve laid after shares.
 - `struct Parted` - The ends of the curves a projection holds, where their edges stand now, and the points made where a shared end came apart.
 - `fn held_ends(work: &mut Work<'_, '_>, held: &ProjectionRec, now: &BTreeMap<Id<EntityRec>, Curve>) -> Result<Parted, Refusal>` - The ends of the curves of the projection `held` where their edges stand now (`now`, the curves the rebuild laid again; a curve not laid again stands on its stored points).
@@ -2675,7 +2654,6 @@ The refusals of the sketch family, one function each: a catalogue key, its argum
 - `pub(super) fn placed_against_ties() -> Refusal` - Points placed where the ties of the sketch do not let them stand: a centre a tie holds on an axis, an end a tie holds on a line.
 - `pub(super) fn shrinks() -> Refusal` - A constraint met only by shrinking a curve to nothing.
 - `pub(super) fn measures() -> Refusal` - A dimension kind asked as a constraint.
-- `pub(super) fn edge_no_curve() -> Refusal` - A dimension on a body edge whose edge lays no curve, or more than one, in the sketch's plane.
 - `pub(super) fn measures_nothing() -> Refusal` - A kind that measures nothing asked as a dimension.
 - `pub(super) fn not_a_dimension(constraint: Id<qymcad_doc::ConstraintRec>) -> Refusal` - A constraint that is no dimension, where a dimension is asked.
 - `pub(super) fn same_point() -> Refusal` - A constraint that ties a point to itself.

@@ -1,8 +1,8 @@
 //! The dimension tool: a length on a line, a distance between two points, from a point to a line, between two
 //! parallel lines or from a line to an axis, the size of a circle, an arc or an ellipse picked alone, the least
-//! distance to a curve; and, by its mode, the length of an arc or the gap between the edges of two circles. A grey
-//! edge of a body takes the same measures, projected in the same step, and two grey edges the distance between them,
-//! both projected in that step ([`super::edge`]). A click on empty sheet puts
+//! distance to a curve; and, by its mode, the length of an arc or the gap between the edges of two circles. It takes
+//! only what the sketch holds: an edge of a body is measured once the person projects it (the projection tool), as
+//! any curve of the sketch. A click on empty sheet puts
 //! the label, and by where it is put a distance measures level, upright or along the line. The value offered is what
 //! the sketch measures, so Enter with nothing typed lays the dimension as it stands; a dimension that repeats one held
 //! is laid as a reference. A double click on any dimension reopens this tool on it, whatever tool laid it, and sets
@@ -10,9 +10,8 @@
 
 use qymcad_doc::{DimensionKind, EntityKind, Refusal};
 use qymcad_math::{Point2, Point3, tol};
-use qymcad_ops::EdgeRef;
 use qymcad_phrase::{Key, Phrase, key};
-use qymcad_pick::{EmptyPlace, Hit, SheetAxis, SketchHit, SketchKind, WantKind, Wants};
+use qymcad_pick::{EmptyPlace, Hit, SheetAxis, SketchHit, SketchKind, Wants};
 use qymcad_raster::OverlayList;
 use qymcad_tool::GroupPlace;
 use qymcad_tool::{
@@ -24,12 +23,11 @@ use qymcad_tool::{
     ToolSpec, ToolStart, ToolState, Wanted, WrongAim, usual,
 };
 
-use super::edge::{self, OnEdge};
 use super::gap::GapEdges;
 use super::geometry;
 use super::made::{self, MadePick, MadePoints, OnMadePoints};
 use super::picked::{TwoPicks, alone, arc_length, between, edge_distance, edge_end};
-use super::shared::{Held, Sheet, Straight, StraightOf, builtin, edge_of};
+use super::shared::{Held, Sheet, Straight, StraightOf, builtin};
 use super::sign::{RoundSign, held_round, reopened_dimension};
 use super::steps::{self, Standing};
 use super::value::{
@@ -96,14 +94,12 @@ pub(super) enum Measures {
     EdgeDistance,
 }
 
-/// A pick of the dimension tool: something of the sketch, a quadrant of a circle or an arc or the middle of a line
-/// where a point is made, or a grey edge of a body.
+/// A pick of the dimension tool: something of the sketch, or a quadrant of a circle or an arc or the middle of a line
+/// where a point is made.
 #[derive(Clone)]
 enum DimPick {
     /// A point, a curve or an axis of the sketch.
     Sheet(Held),
-    /// An edge of a body.
-    Edge(EdgeRef),
     /// A quadrant of a circle or an arc, or the middle of a line: a point made there in the step that lays the
     /// dimension.
     Made(MadePick),
@@ -125,9 +121,6 @@ fn middle_pick(sheet: Sheet<'_>, value: &SlotValue) -> Option<DimPick> {
 /// is: the dimension stands on the middle, not on the foot of the line; a line clicked at its middle alone is still
 /// its length ([`DimPick::whole`]).
 fn dim_pick(sheet: Sheet<'_>, value: &SlotValue) -> Option<DimPick> {
-    if let Some(edge) = edge_of(value) {
-        return Some(DimPick::Edge(edge));
-    }
     if let Some(quadrant) = made::round_quadrant(sheet, value) {
         return Some(DimPick::Made(quadrant));
     }
@@ -145,7 +138,7 @@ impl DimPick {
     fn whole(self, sheet: Sheet<'_>) -> Option<DimPick> {
         match self {
             DimPick::Made(pick) => sheet.curve(pick.curve()).map(DimPick::Sheet),
-            other @ (DimPick::Sheet(_) | DimPick::Edge(_)) => Some(other),
+            other @ DimPick::Sheet(_) => Some(other),
         }
     }
 
@@ -156,16 +149,15 @@ impl DimPick {
 }
 
 /// THE PICKS AS THE RELEASED TOOL READ THEM: a quadrant is a point made there only for a distance of the sketch's own
-/// geometry (`resolve_dim_ref`, the quadrant before the curve); for the arc length, the edge distance, with a body edge,
-/// and as the second pick of a line - which the released tool switched only on a point, an axis or a curve
-/// (`dim_click_inner`) - it is the circle or the arc itself.
+/// geometry (`resolve_dim_ref`, the quadrant before the curve); for the arc length, the edge distance, and as the
+/// second pick of a line - which the released tool switched only on a point, an axis or a curve (`dim_click_inner`) -
+/// it is the circle or the arc itself.
 fn settled(sheet: Sheet<'_>, measures: Measures, picks: [Option<DimPick>; 2]) -> [Option<DimPick>; 2] {
     let [first, second] = picks;
-    let edge = matches!(first, Some(DimPick::Edge(_))) || matches!(second, Some(DimPick::Edge(_)));
     let after_line = first.as_ref().is_some_and(DimPick::drawn_line);
     // a line picked at its middle alone is its length: the point at its middle is made for a distance from it only
     let middle_alone = second.is_none() && matches!(&first, Some(DimPick::Made(pick)) if pick.is_middle());
-    let whole_first = measures != Measures::Distance || edge || middle_alone;
+    let whole_first = measures != Measures::Distance || middle_alone;
     let whole_second = whole_first || after_line;
     [
         first.and_then(|pick| if whole_first { pick.whole(sheet) } else { Some(pick) }),
@@ -173,26 +165,21 @@ fn settled(sheet: Sheet<'_>, measures: Measures, picks: [Option<DimPick>; 2]) ->
     ]
 }
 
-/// What a pick of the sketch is to the dimension: a quadrant or a middle the point made there, read by its stand-in in
-/// `made`;
-/// `None` for an edge.
-fn held_in(made: &mut MadePoints, pick: &DimPick) -> Option<Held> {
+/// What a pick is to the dimension: a point, a curve or an axis of the sketch itself, a quadrant or a middle the point
+/// made there, read by its stand-in in `made`.
+fn held_in(made: &mut MadePoints, pick: &DimPick) -> Held {
     match pick {
-        DimPick::Sheet(held) => Some(*held),
-        DimPick::Made(pick) => Some(made.point(*pick)),
-        DimPick::Edge(_) => None,
+        DimPick::Sheet(held) => *held,
+        DimPick::Made(pick) => made.point(*pick),
     }
 }
 
-/// A dimension the picks make: on the sketch's own geometry, on points made for it at quadrants and middles, or on a
-/// body edge.
+/// A dimension the picks make: on the sketch's own geometry, or on points made for it at quadrants and middles.
 enum Laying {
     /// On the sketch's own geometry.
     Sheet(Laid),
     /// On points the same step makes at quadrants of circles or arcs and middles of lines, and the sketch's own geometry.
     Made(OnMadePoints),
-    /// On a body edge.
-    Edge(OnEdge),
 }
 
 /// The dimension tool.
@@ -203,14 +190,15 @@ pub(super) struct DimTool {
     gap: GapEdges,
 }
 
-/// What a pick slot of the dimension tool takes: a point, a curve or an axis of the sketch, or an edge of a body.
+/// What a pick slot of the dimension tool takes: a point, a curve, the middle of a line, a quadrant or an axis of the
+/// sketch. An edge of a body is none of them: it comes into the sketch by the projection alone, and the curve it lays
+/// there is measured as any curve of the sketch. Reported behaviour: the dimension tool lit the edges of the model in a
+/// sketch, took one and laid its projection as construction by itself.
 fn pick_wants() -> Wants {
     // the middle of a line wanted, so a click there names its line ([`made::middle_line`]): unwanted, the snap to it
     // gave a bare place of the sheet, and the label of the first line was put there
     let kinds = [SketchKind::Point, SketchKind::Quadrant, SketchKind::Curve, SketchKind::Midpoint, SketchKind::Axis];
-    let mut wants = sheet_wants(&kinds, EmptySheet::Refused);
-    wants.kinds.push(WantKind::Edge);
-    wants
+    sheet_wants(&kinds, EmptySheet::Refused)
 }
 
 /// The box of a dimension with the switch of the edges of a gap after its value, in the row of the value, as the
@@ -364,7 +352,7 @@ impl DimTool {
         }
         match dim_pick(Sheet::open(read)?, state.values(&self.names.first).first()?)? {
             DimPick::Sheet(held) => Some(held.first_pick_words()),
-            DimPick::Edge(_) | DimPick::Made(_) => None,
+            DimPick::Made(_) => None,
         }
     }
 
@@ -420,47 +408,22 @@ impl DimTool {
         let [first, second] = settled(sheet, measures, [pick(&self.names.first), pick(&self.names.second)]);
         let first = first.ok_or_else(waits_first)?;
         let place = place_in(state, &self.names.place);
-        let on_edge = |edge: EdgeRef, measure: Option<_>| {
-            measure.map(|measure| Laying::Edge(OnEdge { edge, measure, place })).ok_or_else(waits_second)
+        let mut made = MadePoints::default();
+        let first = held_in(&mut made, &first);
+        let second = second.map(|pick| held_in(&mut made, &pick));
+        let sheet = made.on(sheet);
+        let kind = match measures {
+            Measures::ArcLength => arc_length(first).ok_or_else(waits_first)?,
+            Measures::EdgeDistance => {
+                edge_distance(TwoPicks { first, second: second.ok_or_else(waits_second)? }).ok_or_else(waits_second)?
+            }
+            Measures::Distance => match second {
+                Some(second) => between(sheet, TwoPicks { first, second }, place).ok_or_else(waits_second)?,
+                None => alone(sheet, first, place).ok_or_else(waits_second)?,
+            },
         };
-        let curve = |edge: &EdgeRef| edge::laid_curve(read, sheet, edge);
-        match (first, second) {
-            (DimPick::Edge(edge), None) => {
-                let measure = edge::alone(curve(&edge).as_ref(), measures, place);
-                on_edge(edge, measure)
-            }
-            (DimPick::Edge(edge), Some(DimPick::Sheet(other))) | (DimPick::Sheet(other), Some(DimPick::Edge(edge))) => {
-                let measure = edge::with(other, curve(&edge).as_ref(), measures);
-                on_edge(edge, measure)
-            }
-            (DimPick::Edge(edge), Some(DimPick::Edge(second))) => {
-                let measure = edge::between_edges(edge::TwoEdges { first: &edge, second: &second }, measures);
-                on_edge(edge, measure)
-            }
-            // a point made with an edge is its curve ([`settled`])
-            (DimPick::Edge(_), Some(DimPick::Made(_))) | (DimPick::Made(_), Some(DimPick::Edge(_))) => {
-                Err(waits_second())
-            }
-            (first @ (DimPick::Sheet(_) | DimPick::Made(_)), second) => {
-                let mut made = MadePoints::default();
-                let first = held_in(&mut made, &first).ok_or_else(waits_first)?;
-                let second = second.and_then(|pick| held_in(&mut made, &pick));
-                let sheet = made.on(sheet);
-                let kind = match measures {
-                    Measures::ArcLength => arc_length(first).ok_or_else(waits_first)?,
-                    Measures::EdgeDistance => {
-                        edge_distance(TwoPicks { first, second: second.ok_or_else(waits_second)? })
-                            .ok_or_else(waits_second)?
-                    }
-                    Measures::Distance => match second {
-                        Some(second) => between(sheet, TwoPicks { first, second }, place).ok_or_else(waits_second)?,
-                        None => alone(sheet, first, place).ok_or_else(waits_second)?,
-                    },
-                };
-                let laid = Laid { kind, place };
-                Ok(if made.is_empty() { Laying::Sheet(laid) } else { Laying::Made(OnMadePoints { laid, made }) })
-            }
-        }
+        let laid = Laid { kind, place };
+        Ok(if made.is_empty() { Laying::Sheet(laid) } else { Laying::Made(OnMadePoints { laid, made }) })
     }
 
     /// Whether a pick for a slot of the picks can make a dimension of the mode, with the other pick held.
@@ -468,7 +431,7 @@ impl DimTool {
         let Some(sheet) = Sheet::open(read) else { return Suits::Yes };
         let measures = self.measures(state);
         if let Some(value) = put_into(answer, &self.names.first) {
-            return first_suits(read, sheet, measures, value);
+            return first_suits(sheet, measures, value);
         }
         let Some(value) = put_into(answer, &self.names.second) else { return Suits::Yes };
         let first = state.values(&self.names.first).first();
@@ -486,19 +449,14 @@ impl DimTool {
             return Suits::Nothing;
         }
         let Some(held_first) = held_first else { return Suits::Yes };
-        pair_suits(read, sheet, measures, held_first, value)
+        pair_suits(sheet, measures, held_first, value)
     }
 }
 
 /// Whether the first pick can make a dimension of the mode alone.
-fn first_suits(read: &ToolRead<'_>, sheet: Sheet<'_>, measures: Measures, value: &SlotValue) -> Suits {
+fn first_suits(sheet: Sheet<'_>, measures: Measures, value: &SlotValue) -> Suits {
     let [first, _] = settled(sheet, measures, [dim_pick(sheet, value), None]);
     let fits = match first {
-        Some(DimPick::Edge(edge)) => match measures {
-            Measures::Distance => true,
-            Measures::ArcLength => edge::alone(edge::laid_curve(read, sheet, &edge).as_ref(), measures, None).is_some(),
-            Measures::EdgeDistance => edge::laid_curve(read, sheet, &edge).as_ref().is_none_or(geometry::edge_round),
-        },
         Some(DimPick::Sheet(first)) => match measures {
             Measures::ArcLength => arc_length(first).is_some(),
             Measures::EdgeDistance => edge_end(first).is_some(),
@@ -524,39 +482,19 @@ fn same_point(sheet: Sheet<'_>, first: Option<&DimPick>, value: &SlotValue) -> b
 }
 
 /// Whether the second pick makes a dimension of the mode with the first.
-fn pair_suits(read: &ToolRead<'_>, sheet: Sheet<'_>, measures: Measures, first: DimPick, value: &SlotValue) -> Suits {
+fn pair_suits(sheet: Sheet<'_>, measures: Measures, first: DimPick, value: &SlotValue) -> Suits {
     let [Some(first), Some(second)] = settled(sheet, measures, [Some(first), dim_pick(sheet, value)]) else {
         return Suits::No;
     };
-    match (first, second) {
-        // two edges are measured between, both projected in the one step; the same edge twice is not
-        (DimPick::Edge(first), DimPick::Edge(second)) => {
-            let two = edge::TwoEdges { first: &first, second: &second };
-            if edge::between_edges(two, measures).is_some() { Suits::Yes } else { Suits::No }
-        }
-        (DimPick::Edge(edge), DimPick::Sheet(other)) | (DimPick::Sheet(other), DimPick::Edge(edge)) => {
-            if edge::with(other, edge::laid_curve(read, sheet, &edge).as_ref(), measures).is_some() {
-                Suits::Yes
-            } else {
-                Suits::No
-            }
-        }
-        // a point made with an edge is its curve ([`settled`])
-        (DimPick::Edge(_), DimPick::Made(_)) | (DimPick::Made(_), DimPick::Edge(_)) => Suits::No,
-        (first @ (DimPick::Sheet(_) | DimPick::Made(_)), second @ (DimPick::Sheet(_) | DimPick::Made(_))) => {
-            let mut made = MadePoints::default();
-            let (Some(first), Some(second)) = (held_in(&mut made, &first), held_in(&mut made, &second)) else {
-                return Suits::No;
-            };
-            let sheet = made.on(sheet);
-            match measures {
-                Measures::EdgeDistance if edge_distance(TwoPicks { first, second }).is_none() => Suits::No,
-                // a second line that is not parallel to the first does not turn the length into a distance:
-                // the click is taken for nothing, as placing the label near the edge of a shape must not
-                // switch it
-                Measures::Distance if between(sheet, TwoPicks { first, second }, None).is_none() => Suits::Ignored,
-                Measures::Distance | Measures::EdgeDistance | Measures::ArcLength => Suits::Yes,
-            }
-        }
+    let mut made = MadePoints::default();
+    let first = held_in(&mut made, &first);
+    let second = held_in(&mut made, &second);
+    let sheet = made.on(sheet);
+    match measures {
+        Measures::EdgeDistance if edge_distance(TwoPicks { first, second }).is_none() => Suits::No,
+        // a second line that is not parallel to the first does not turn the length into a distance: the click is
+        // taken for nothing, as placing the label near the edge of a shape must not switch it
+        Measures::Distance if between(sheet, TwoPicks { first, second }, None).is_none() => Suits::Ignored,
+        Measures::Distance | Measures::EdgeDistance | Measures::ArcLength => Suits::Yes,
     }
 }

@@ -1,9 +1,8 @@
-//! The drawing tools of a sketch: point, line (a chain, laying ties as it goes), rectangle (two corners,
-//! centre, three points), circle (centre and radius, two points, three points, tangent to two curves), arc
-//! (centre-start-end, three points, tangent from an end), polygon (inscribed, circumscribed, by a side), slot,
-//! ellipse, spline, text and note, the construction switch, the snaps every drawing tool shares (endpoint, on a
-//! curve, centre, axes, origin, midpoint, grid, crossings, quadrants, tangent touch, the grey edges of a face
-//! projected on the fly), and the box of the sizes of a shape laid or reopened.
+//! The drawing tools of a sketch: point, line (a chain, laying ties as it goes), rectangle (two corners, centre, three
+//! points), circle (centre and radius, two points, three points, tangent to two curves), arc (centre-start-end, three
+//! points, tangent from an end), polygon (inscribed, circumscribed, by a side), slot, ellipse, spline, text and note,
+//! the construction switch, the snaps every drawing tool shares (endpoint, on a curve, centre, axes, origin, midpoint,
+//! grid, crossings, quadrants, tangent touch), and the box of the sizes of a shape laid or reopened.
 //!
 //! The one job owned here: the tools that lay new geometry and edit its sizes, each a spec plus hooks that build a
 //! [`qymcad_ops::SketchOp`] request, or a value set on what the shape keeps.

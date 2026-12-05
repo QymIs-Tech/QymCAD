@@ -1,20 +1,19 @@
 //! What the measuring and constraining tools share: the reading of a pick as what a dimension or a constraint ties (a
-//! point, a straight, a round curve, an ellipse, a spline, the middle of a line, a bare spot of the sheet, a body
-//! edge), what the sketch holds of them (a size driving, a point pinned, a constraint held already), and the notes the
-//! tools say on the plate. The one job owned here: a pick of the sheet is read once, the same way by every tool of
-//! the group.
+//! point, a straight, a round curve, an ellipse, a spline, the middle of a line, a bare spot of the sheet), what the
+//! sketch holds of them (a size driving, a point pinned, a constraint held already), and the notes the tools say on the
+//! plate. The one job owned here: a pick of the sheet is read once, the same way by every tool of the group.
 
 use qymcad_doc::{
     AnyId, ArcPoints, ConstraintKind, ConstraintRec, CurveRef, DimMode, EllipseFrame, EllipseSpan, EntityKind,
     EntityRec, Id, IdAlloc, ItemRef, LinePoints, SketchPointRec, SketchRec, TopoKind,
 };
 use qymcad_math::Point2;
-use qymcad_ops::{EdgeRef, FaceRef};
+use qymcad_ops::FaceRef;
 use qymcad_phrase::{Key, key};
 use qymcad_pick::{SheetAxis, SketchHit};
 use qymcad_tool::{SheetPoint, SlotValue, ToolRead};
 
-use crate::common::{edge_ref, round_dimensions};
+use crate::common::round_dimensions;
 
 pub(super) use qymcad_tool::kit::builtin;
 
@@ -295,13 +294,6 @@ impl<'a> Sheet<'a> {
             .map(|e| e.kind.points())
             .unwrap_or_default()
     }
-}
-
-/// The body edge a value of a slot names, as a projection or a dimension on an edge takes it; `None` for anything
-/// else.
-pub(super) fn edge_of(value: &SlotValue) -> Option<EdgeRef> {
-    let SlotValue::Item(item) = value else { return None };
-    item.sub.filter(|sub| sub.kind() == TopoKind::Edge).map(edge_ref)
 }
 
 /// The body face a value of a slot names, as a projection of its outline takes it; `None` for anything else.

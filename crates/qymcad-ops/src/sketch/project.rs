@@ -233,37 +233,6 @@ fn usage_of(sketch: &SketchRec, projection: &ProjectionRec) -> EntityUse {
     projection.curves.first().and_then(|c| sketch.entities.get(c.entity)).map_or(projection.usage, |e| e.usage)
 }
 
-/// The one curve a body edge lays in a sketch, as a projection of its own that follows its body, its curve laid as
-/// construction: what a dimension on a body edge measures. Refused when the derived data puts no curve of some length,
-/// or more than one, into the sketch for the edge (nothing built yet, an edge seen end on, a reference to several).
-pub(super) fn project_edge(
-    work: &mut Work<'_, '_>,
-    edge: &EdgeRef,
-    facts: &dyn DerivedFacts,
-) -> Result<Id<EntityRec>, Refusal> {
-    let source = ProjSource::Edges(vec![edge.clone()]);
-    let edges: Vec<ProjectedEdge> =
-        facts.edges_in_sketch(work.sketch.id, &source).unwrap_or_default().into_iter().filter(has_length).collect();
-    let [_] = edges.as_slice() else {
-        return Err(refusals::edge_no_curve());
-    };
-    let laid = lay_edges(work, &edges, Vec::new(), EntityUse::Construction)?;
-    let Some(curve) = laid.curves.first().map(|c| c.entity) else {
-        return Err(refusals::edge_no_curve());
-    };
-    let id = work.edit.new_id();
-    StoreEdit::over(&mut work.sketch.projections).insert(ProjectionRec {
-        id,
-        source: ProjectionSource::Edge { body: edge.body, edge: edge.edges.clone() },
-        follow: ProjectionFollow::Associative,
-        points: laid.points,
-        curves: laid.curves,
-        usage: EntityUse::Construction,
-    })?;
-    work.made(AnyId::Projection(id));
-    Ok(curve)
-}
-
 /// The end of a curve laid before that stands at `at` now, which a curve laid after shares.
 fn shared(ends: &[HeldEnd], at: Point2) -> Option<Id<SketchPointRec>> {
     ends.iter().find(|e| e.at.distance(at) <= tol::SAME_POINT.mm).map(|e| e.point)

@@ -37,8 +37,8 @@ same way. A fillet or a chamfer put on the body higher up the history comes into
 and what was tied to the sides stays on them.
 
 A line, a rectangle or a circle drawn on a thin grey edge of a body under the sketch stands there and takes nothing in:
-an edge comes into the sketch by the projection alone. A dimension clicked on a grey edge takes that edge in as
-construction to measure it.
+an edge comes into the sketch by the projection alone. No other tool takes an edge in, the dimension included: to
+measure from an edge, project it first.
 
 ## Making it ordinary or construction
 
