@@ -141,10 +141,7 @@ fn sketch_hit_out(hit: &SketchHit) -> Option<wit_uit::SketchHit> {
         SketchHit::SizeCaption(curve) => wit_uit::SketchHit::SizeCaption(wit::EntityId { raw: curve.raw() }),
         SketchHit::Axis(SheetAxis::X) => wit_uit::SketchHit::Axis(wit::Axis2::X),
         SketchHit::Axis(SheetAxis::Y) => wit_uit::SketchHit::Axis(wit::Axis2::Y),
-        SketchHit::Crossing { .. }
-        | SketchHit::GridNode { .. }
-        | SketchHit::OnEdge { .. }
-        | SketchHit::Handle { .. } => return None,
+        SketchHit::Crossing { .. } | SketchHit::GridNode { .. } | SketchHit::Handle { .. } => return None,
     })
 }
 

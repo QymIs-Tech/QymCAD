@@ -417,6 +417,10 @@ pub enum OverlayRole {
     SketchLine,
     /// Construction geometry of a sketch.
     SketchConstruction,
+    /// A curve of a sketch a projection that follows its body lays, as geometry.
+    SketchFollowsBody,
+    /// A curve of a sketch a projection that follows its body lays, as construction.
+    SketchFollowsBodyConstruction,
     /// A line of a sketch at rest in the flat view of its sheet, where its lines are its contours.
     ContourIdle,
     /// A closed contour of a sketch under the pointer.

@@ -85,7 +85,7 @@ derived geometry only through the `DerivedFacts` trait and asks the kernel and t
 - `stitched_points` - how many points a stitch within a distance would make one, the ends of curves by the origin made one with it, counted with the numbers and the solver given as the stitch takes its pairs: only those after which a sketch that solved still solves
 - `trail_crosses` - whether a fence trail crosses a curve of a sketch
 - `step_cuts` - how many curves a step of a fence trail crosses (the step given as a segment): the pieces it cuts there, told as "Segments trimmed: n"
-- `follows_body`, `carries`, `carried_with` - whether a sketch point follows its body, whether a drag of it carries a shape, and the points it carries
+- `follows_body`, `curve_follows_body`, `carries`, `carried_with` - whether a sketch point or curve follows its body, whether a drag of it carries a shape, and the points it carries
 - `deleted_said` - the phrase said once a delete of sketch items is done
 - `shape_lines`, `corner_lines`, `offset_lines`, `offset_side`, `trim_lines`, `extend_lines`, `SheetLine`, `SheetLine::of_curve`, `text_place`, `text_lines` - the ghost lines a sketch tool draws before the click, laid by the write's own geometry; where a text is written and its outlines laid there (the one read of a text's place, for the scene, the contours of letters and the ghosts)
 - `break_marks`, `extend_marks`, `SheetMark`, `MarkKind` - the marks of where a break cuts and where an extension pulls and lands

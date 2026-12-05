@@ -244,7 +244,6 @@ impl<'a> Sheet<'a> {
                     | SketchHit::Quadrant { .. }
                     | SketchHit::Crossing { .. }
                     | SketchHit::GridNode { .. }
-                    | SketchHit::OnEdge { .. }
                     | SketchHit::Text(_)
                     | SketchHit::Note(_)
                     | SketchHit::Dimension(_)

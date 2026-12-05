@@ -41,7 +41,7 @@ from stands) and `BlockCache` are owned by the viewport and passed by `&mut`. A 
 - `SceneItem::named_by` - whether a looked-at or selected item names this one: itself, its body, its node or a component it stands in
 - `Scene::edges`, `Scene::edge`, `SceneEdge`, `SceneEdge::key`, `SceneEdge::points`, `SceneEdge::closure`, `SceneEdge::junction`, `SceneEdge::is_straight`, `SceneEdge::segments`, `SceneEdge::placed`, `EdgeKey`, `EdgeClosure` - the edges of the bodies shown as polylines in the world, by item and topological name, each a line or not by the kind of its curve
 - `Scene::sketches`, `Scene::sketch`, `SceneSketch`, `SceneSketch::lift`, `SceneSketch::meet` - the sketches shown on their planes in the world, a sketch point lifted into space, where a line meets a sketch's plane
-- `SceneCurve`, `ScenePoint`, `SketchPointRole`, `PointStands`, `SceneContour`, `ContourEdge`, `SceneText` - the curves (with the points each stands on), points (standing alone or on a curve), closed contours and texts of a sketch shown
+- `SceneCurve`, `CurveSource`, `ScenePoint`, `SketchPointRole`, `PointStands`, `SceneContour`, `ContourEdge`, `SceneText` - the curves (with the points each stands on, drawn by the person or laid by a projection that follows its body), points (standing alone or on a curve), closed contours and texts of a sketch shown
 - `AxisGuides`, `AxisGuides::of` - the guide points the axes of a sketch's sheet run through, held as the selection of an axis
 - `Scene::free_contours`, `SceneFreeContour` - the free contours shown, on the XY plane of the world
 - `Scene::datums`, `SceneDatum`, `DatumShape`, `Scene::base_planes`, `SceneBasePlane` - the datums shown with the shape each is drawn as, and the base planes of the component worked in

@@ -396,6 +396,7 @@ The sketches shown in the 3D view, each on its plane in the world, with what of 
   - `pub fn lift(&self, p: Point2) -> Point3` - A point of the sketch in the world.
   - `pub fn meet(&self, line: AxisLine) -> Option<PlaneMet>` - Where `line` meets the plane of the sketch; `None` when it runs along it.
 - `pub struct SceneCurve` - One curve of a sketch shown.
+- `pub enum CurveSource` - Where a curve of a sketch comes from, as its colour tells.
 - `pub enum SketchPointRole` - What a point of a sketch is to a person.
 - `pub struct ScenePoint` - One point of a sketch shown.
 - `pub enum PointStands` - Whether a curve of the sketch stands on a point.

@@ -81,7 +81,7 @@ pub use ghost::{
     shape_lines, trim_lines,
 };
 pub(crate) use items::delete_items;
-pub use items::{carried_with, carries, follows_body};
+pub use items::{carried_with, carries, curve_follows_body, follows_body};
 pub use laid::reference_point;
 pub use limit::{CornerLimit, corner_limit};
 pub use merge::stitched_points;

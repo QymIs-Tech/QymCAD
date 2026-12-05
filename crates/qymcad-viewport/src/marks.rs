@@ -17,7 +17,9 @@ use qymcad_raster::{
     Anchor, Cover, Dash, GlyphPiece, GlyphShape, OverDepth, Overlay, OverlayList, OverlayRole, PlaneSheetLook,
     RegionFill, Space, Stroke, VIEW_NUMBERS, plane_sheet,
 };
-use qymcad_scene::{DatumShape, DrawnSquare, EdgeKey, Paint, PointStands, Scene, SceneSketch, SketchPointRole};
+use qymcad_scene::{
+    CurveSource, DatumShape, DrawnSquare, EdgeKey, Paint, PointStands, Scene, SceneSketch, SketchPointRole,
+};
 use qymcad_select::{Picked, SubRef};
 use qymcad_tool::PointsShown;
 use qymcad_view::{ScreenPoint, ScreenVec};
@@ -371,8 +373,19 @@ fn sketch_marks(sketch: &SceneSketch, marking: &Marking<'_>, list: &mut OverlayL
     let at_rest = RestOf::view(view);
     for curve in &sketch.curves {
         let mut look = sketch_line(curve.usage, paint, at_rest.curves);
-        if let (EntityUse::Geometry, Paint::Plain, Some(judged)) = (curve.usage, paint, marking.points) {
-            look.role = line_state(curve, judged);
+        match (curve.source, curve.usage, paint, marking.points) {
+            // a curve the body lays, in the colours of the scheme for a projection that follows: it is held by the body
+            (CurveSource::FollowsBody, EntityUse::Construction, Paint::Plain, _) => {
+                look.role = OverlayRole::SketchFollowsBodyConstruction;
+            }
+            (CurveSource::FollowsBody, EntityUse::Geometry, Paint::Plain, _) => {
+                look.role = OverlayRole::SketchFollowsBody;
+            }
+            (CurveSource::Own, EntityUse::Geometry, Paint::Plain, Some(judged)) => {
+                look.role = line_state(curve, judged);
+            }
+            (CurveSource::Own, EntityUse::Geometry | EntityUse::Construction, _, _)
+            | (CurveSource::FollowsBody, EntityUse::Geometry | EntityUse::Construction, Paint::Hot, _) => {}
         }
         list.items.push(on_sheet(sketch, &curve.curve.polyline(marking.sag), look.role, look.stroke));
     }

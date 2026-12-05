@@ -37,9 +37,19 @@ fn roots(items: &SketchItems) -> Vec<AnyId> {
 /// dragged nor deleted by itself.
 #[must_use]
 pub fn follows_body(sketch: &SketchRec, point: Id<SketchPointRec>) -> bool {
-    sketch.projections.iter().any(|projection| {
-        projection.follow == qymcad_doc::ProjectionFollow::Associative && projection.points.contains(&point)
-    })
+    following(sketch).any(|projection| projection.points.contains(&point))
+}
+
+/// Whether `curve` is a curve of a projection that follows its body: laid again from the body at every rebuild, drawn
+/// in the colours of a projection that follows.
+#[must_use]
+pub fn curve_follows_body(sketch: &SketchRec, curve: Id<qymcad_doc::EntityRec>) -> bool {
+    following(sketch).any(|projection| projection.curves.iter().any(|laid| laid.entity == curve))
+}
+
+/// The projections of `sketch` that follow their body.
+fn following(sketch: &SketchRec) -> impl Iterator<Item = &qymcad_doc::ProjectionRec> {
+    sketch.projections.iter().filter(|projection| projection.follow == qymcad_doc::ProjectionFollow::Associative)
 }
 
 /// Deletes items of a sketch. A point of a projection that follows its body, named by itself, is left out: the body

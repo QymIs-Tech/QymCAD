@@ -47,28 +47,6 @@ impl SheetReference {
         self.points.windows(2).map(|pair| ReferencePiece { from: pair[0], to: pair[1] })
     }
 
-    /// Whether the edge closes on itself: a closed edge has no end a point may snap to.
-    pub(crate) fn is_closed(&self) -> bool {
-        match (self.points.first(), self.points.last()) {
-            (Some(first), Some(last)) => {
-                self.points.len() > 2 && first.on_sheet.distance(last.on_sheet) <= tol::WELD.mm
-            }
-            (None, _) | (_, None) => false,
-        }
-    }
-
-    /// The ends of an open edge on the sheet; none for a closed one.
-    pub(crate) fn ends(&self) -> Vec<Point2> {
-        if self.is_closed() {
-            return Vec::new();
-        }
-        let mut out: Vec<Point2> = self.points.first().map(|p| p.on_sheet).into_iter().collect();
-        if self.points.len() > 1 {
-            out.extend(self.points.last().map(|p| p.on_sheet));
-        }
-        out
-    }
-
     /// The place of the edge nearest `here`, a point of the sheet; `None` for an edge with no piece. The sheet is seen
     /// square on, so the place nearest on the sheet is the place nearest on the screen.
     pub(crate) fn nearest(&self, here: Point2) -> Option<ReferenceNear> {

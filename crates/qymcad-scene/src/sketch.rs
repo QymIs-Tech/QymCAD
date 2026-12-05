@@ -85,10 +85,21 @@ pub struct SceneCurve {
     pub entity: Id<EntityRec>,
     /// Geometry or a construction aid (drawn dashed).
     pub usage: EntityUse,
+    /// Drawn by the person, or laid by a projection that follows its body.
+    pub source: CurveSource,
     /// The exact curve.
     pub curve: Curve,
     /// The points it stands on (its ends, its centre, its middle): drawn with it while it is lit.
     pub points: Vec<Id<SketchPointRec>>,
+}
+
+/// Where a curve of a sketch comes from, as its colour tells.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CurveSource {
+    /// Drawn, or laid by a projection laid once: the person's own.
+    Own,
+    /// Laid by a projection that follows its body: the body sets it at every rebuild.
+    FollowsBody,
 }
 
 /// What a point of a sketch is to a person.
@@ -188,6 +199,11 @@ pub(crate) fn sketches_of(rules: &Rules<'_>) -> Vec<SceneSketch> {
                 input.curves.curve(sketch, e).map(|curve| SceneCurve {
                     entity: e.id,
                     usage: e.usage,
+                    source: if qymcad_ops::curve_follows_body(sketch, e.id) {
+                        CurveSource::FollowsBody
+                    } else {
+                        CurveSource::Own
+                    },
                     curve,
                     points: e.kind.points(),
                 })

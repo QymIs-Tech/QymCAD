@@ -147,6 +147,8 @@ pub fn role_colour(role: OverlayRole, palette: &Palette) -> Rgb {
         OverlayRole::AxisZ => Role::AxisZ,
         OverlayRole::SketchLine => Role::SketchEdge3d,
         OverlayRole::SketchConstruction => Role::SketchConstruction,
+        OverlayRole::SketchFollowsBody => Role::SketchDriven,
+        OverlayRole::SketchFollowsBodyConstruction => Role::SketchDrivenConstruction,
         OverlayRole::ContourIdle => Role::ContourIdle,
         OverlayRole::ContourHover => Role::ContourHover,
         OverlayRole::ContourProfile => Role::ContourProfile,

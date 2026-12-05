@@ -171,7 +171,6 @@ fn pressed_points(sketch: &SketchRec, hit: SketchHit, selection: &[SlotValue]) -
         | SketchHit::Quadrant { .. }
         | SketchHit::Crossing { .. }
         | SketchHit::GridNode { .. }
-        | SketchHit::OnEdge { .. }
         | SketchHit::Text(_)
         | SketchHit::Note(_)
         | SketchHit::Dimension(_)
@@ -198,7 +197,6 @@ pub fn takes_press(sketch: &SketchRec, hit: SketchHit, selected: &[Picked]) -> b
         SketchHit::Quadrant { .. }
         | SketchHit::Crossing { .. }
         | SketchHit::GridNode { .. }
-        | SketchHit::OnEdge { .. }
         | SketchHit::Text(_)
         | SketchHit::Note(_)
         | SketchHit::Dimension(_)

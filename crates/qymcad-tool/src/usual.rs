@@ -329,8 +329,7 @@ pub fn sheet_point_at(
         | SketchHit::Midpoint { line: _, at }
         | SketchHit::Quadrant { curve: _, side: _, at }
         | SketchHit::Crossing { curve: _, with: _, at }
-        | SketchHit::GridNode { at }
-        | SketchHit::OnEdge { edge: _, at } => Some(at),
+        | SketchHit::GridNode { at } => Some(at),
         SketchHit::Axis(_) | SketchHit::SizeCaption(_) => pointer_on_sheet(at),
         SketchHit::Text(_)
         | SketchHit::Note(_)

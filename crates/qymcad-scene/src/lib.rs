@@ -70,7 +70,8 @@ pub use section::{CapMesh, section_caps};
 pub use sent::{HeldPieces, Sending};
 pub use shown::{HiddenBecause, Shown, SketchTicks, SketchesMadeOf, Standing, shown};
 pub use sketch::{
-    AxisGuides, ContourEdge, PointStands, SceneContour, SceneCurve, ScenePoint, SceneSketch, SceneText, SketchPointRole,
+    AxisGuides, ContourEdge, CurveSource, PointStands, SceneContour, SceneCurve, ScenePoint, SceneSketch, SceneText,
+    SketchPointRole,
 };
 pub use vertex::{SceneVertex, VertexKind};
 

@@ -198,7 +198,7 @@ What a pick found, as data. The one job owned here: name a hit so that a tool, t
   - `pub fn kind(&self) -> PlaceKind` - The kind of place, as a tool wishes for it.
 - `impl SketchHit`
   - `pub fn kind(&self) -> SketchKind` - The kind a tool wishes for to take this hit.
-  - `pub fn record(&self) -> Option<AnyId>` - The record of the sketch the hit names, or `None` for a place that is no record (a middle, a quadrant, a crossing, a node of the grid, a place on an edge of a reference body, the handle of a spline, an axis of the sheet).
+  - `pub fn record(&self) -> Option<AnyId>` - The record of the sketch the hit names, or `None` for a place that is no record (a middle, a quadrant, a crossing, a node of the grid, the handle of a spline, an axis of the sheet).
 - `impl Hit`
   - `pub fn kind(&self) -> WantKind` - The kind a tool wishes for to take this hit.
   - `pub fn picked(&self) -> Option<Picked>` - The hit as a thing of the selection, or `None` for a hit that names no record: a base plane, the axis of a face or an edge, a quadrant, a crossing, a node of the grid or an axis of a sheet, a handle, an empty place.
@@ -283,8 +283,6 @@ The edges of a reference body as a sheet shows them. The one job owned here: rea
 - `pub(crate) struct ReferenceNear` - The place of a reference edge nearest a point of the sheet.
 - `impl SheetReference`
   - `pub(crate) fn pieces(&self) -> impl Iterator<Item = ReferencePiece> + '_` - The pieces of the edge on the sheet, each as a line with the two world points it runs between.
-  - `pub(crate) fn is_closed(&self) -> bool` - Whether the edge closes on itself: a closed edge has no end a point may snap to.
-  - `pub(crate) fn ends(&self) -> Vec<Point2>` - The ends of an open edge on the sheet; none for a closed one.
   - `pub(crate) fn nearest(&self, here: Point2) -> Option<ReferenceNear>` - The place of the edge nearest `here`, a point of the sheet; `None` for an edge with no piece.
 - `pub(crate) struct ReferencePiece` - One piece of a reference edge.
 - `impl ReferencePiece`
@@ -347,7 +345,7 @@ Where the cursor snaps on the sheet while drawing. The one job owned here: [`sna
 - `pub enum Inference` - Whether the snaps beyond the points are on: middles, crossings, quadrants, places on curves, the axes, the grid.
 - `pub struct SnapSettings` - The person's snapping choices.
 - `pub struct SnapAsk` - What a snap is asked.
-- `pub enum CrossedWith` - What a curve or an edge of a reference body is crossed with.
+- `pub enum CrossedWith` - What a curve is crossed with.
 - `pub enum SnapKind` - The kind of place the cursor snapped to: what the tool ties the point it lays there to.
 - `pub struct Snapped` - Where the cursor snapped, and to what.
 - `impl Snapped`
@@ -362,13 +360,12 @@ Where the cursor snaps on the sheet while drawing. The one job owned here: [`sna
   - `fn new(scene: &'s SheetScene<'a>, ask: &'s SnapAsk, reach: ReachTable) -> Snapper<'s, 'a>`
   - `fn off(&self, p: Point2) -> f64` - How far the sheet point `p` lands from the pointer.
   - `fn moves(&self, p: Point2) -> bool` - Whether `p` stands where a moving point stands.
-  - `fn vertex(&self) -> Best<f64, Snapped>` - The nearest point of the sketch, joint of two curves on a closed contour or end of a reference edge within reach.
+  - `fn vertex(&self) -> Best<f64, Snapped>` - The nearest point of the sketch or joint of two curves on a closed contour within reach.
   - `fn touch(&self, from: Point2) -> Best<f64, Snapped>` - The nearest place within reach where the line drawn from `from` touches a curve near the pointer.
   - `fn inferred(&self) -> Option<Snapped>` - The best inferred place within reach: the place of the best rank, the nearest of that rank.
   - `fn offer(&self, offers: &mut Vec<Offer>, rank: Rank, snapped: Snapped)` - `snapped` offered at `rank` when it stands within reach of the pointer.
   - `fn axes(&self) -> [Axis; 2]` - The two axes of the sheet as pieces of line across the pointer, as far as a crossing is looked for.
   - `fn on_curve(&self, item: &SheetCurve, axes: &[Axis], offers: &mut Vec<Offer>)` - The places a curve near the pointer offers: its middle or half way, the grid on a line, its crossings with the axes, the centre lines and the reference edges, its quadrants, and the place on it nearest the pointer.
-  - `fn on_references(&self, axes: &[Axis], offers: &mut Vec<Offer>)` - The places the reference edges near the pointer offer: their crossings with the axes, the grid on them, and the place on them nearest the pointer.
   - `fn on_centre_lines(&self, offers: &mut Vec<Offer>)` - The place on a centre line nearest the pointer, between its ends.
   - `fn grid_on(&self, line: &Curve) -> Vec<Point2>` - The places where the grid lines nearest the pointer's place on `line` cross it: across it the point sticks to the line, along it to the nearest grid line, so the crossing of a line and the grid can be hit exactly.
   - `fn to_grid(&self, v: f64) -> f64` - The nearest grid coordinate.
@@ -507,7 +504,7 @@ What the tool in hand takes. The one job owned here: the declared wish of a tool
 
 - `pub enum SketchKind` - What of a sketch a tool takes.
 - `impl SketchKind`
-  - `pub const ALL: [SketchKind; 13]` - Every kind, for the tables that must cover them all.
+  - `pub const ALL: [SketchKind; 12]` - Every kind, for the tables that must cover them all.
 - `pub enum WantKind` - One kind of thing a tool takes.
 - `pub enum PlaceKind` - A kind of place a tool takes a click on empty ground as.
 - `pub enum PickScope` - Where a tool looks for what it takes.

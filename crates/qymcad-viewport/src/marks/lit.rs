@@ -164,10 +164,9 @@ impl Lit<'_> {
                 Some(on_sheet(sketch, &shown.curve.polyline(self.sag), self.role, lit_line))
             }
             SketchHit::Midpoint { at, .. } => Some(snap::middle_mark(sketch.lift(at))),
-            SketchHit::Quadrant { at, .. }
-            | SketchHit::Crossing { at, .. }
-            | SketchHit::GridNode { at }
-            | SketchHit::OnEdge { edge: _, at } => Some(dot(sketch.lift(at), self.role, LIT_DOT)),
+            SketchHit::Quadrant { at, .. } | SketchHit::Crossing { at, .. } | SketchHit::GridNode { at } => {
+                Some(dot(sketch.lift(at), self.role, LIT_DOT))
+            }
             SketchHit::Text(id) => {
                 let text = sketch.texts.iter().find(|t| t.id == id)?;
                 let b = text.bounds;
@@ -224,7 +223,6 @@ impl Lit<'_> {
                     | SketchHit::Quadrant { .. }
                     | SketchHit::Crossing { .. }
                     | SketchHit::GridNode { .. }
-                    | SketchHit::OnEdge { .. }
                     | SketchHit::Note(_)
                     | SketchHit::Dimension(_)
                     | SketchHit::Badge(_)

@@ -525,7 +525,6 @@ fn near_marked(ask: &BadgesAsk<'_>) -> BTreeSet<Id<ConstraintRec>> {
             SketchHit::Midpoint { line, .. } => points.extend(of_entity(line)),
             SketchHit::Crossing { .. }
             | SketchHit::GridNode { .. }
-            | SketchHit::OnEdge { .. }
             | SketchHit::Text(_)
             | SketchHit::Note(_)
             | SketchHit::Dimension(_)

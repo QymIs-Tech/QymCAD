@@ -233,7 +233,7 @@ fn no_tool_but_the_projection_takes_an_edge_of_the_body_under_the_sketch() {
 /// AN EDGE OF THE BODY IS MEASURED ONCE THE PERSON PROJECTS IT: on the sketch seated on the top of the block, the far
 /// edge of the top projected with the projection, then its line clicked with the dimension tool and the label put
 /// above it - the sketch holds the one projection the person made and the length 40 laid on its line as a reference
-/// (the body holds it).
+/// (the body holds it), and the line is drawn in the colours of the scheme for a projection that follows its body.
 #[test]
 fn an_edge_of_the_body_is_measured_once_the_person_projects_it() {
     let mut driver = on_block_top("edge-measured-after-projection");
@@ -242,6 +242,13 @@ fn an_edge_of_the_body_is_measured_once_the_person_projects_it() {
     driver.click_aim(&Aim::Edge(Point3 { x: 20.0, y: 30.0, z: 10.0 })).expect("the far edge");
     driver.enter().expect("Enter");
     driver.put_down().expect("put down");
+    let scene = driver.view().expect("the program runs").scene;
+    let follows = scene
+        .sketches()
+        .iter()
+        .flat_map(|sketch| sketch.curves.iter())
+        .filter(|curve| curve.source == qymcad_scene::CurveSource::FollowsBody)
+        .count();
     // what the projection laid stays selected, and a tool takes what is selected: cleared, the dimension takes the
     // clicks alone
     driver.clear_selection().expect("the selection cleared");
@@ -260,24 +267,38 @@ fn an_edge_of_the_body_is_measured_once_the_person_projects_it() {
             && matches!(found.references.as_slice(), [length] if (length - 40.0).abs() < 1e-6),
         "the far edge projected, then dimensioned: {found:?}"
     );
+    assert_eq!(follows, 1, "the line the linked projection laid is drawn as one the body holds");
 }
 
-/// AN EDGE OF THE BODY UNDER THE SKETCH IS NOT PICKED WITH NOTHING IN HAND: on the sketch seated on the top of the
-/// block, nothing in hand, a click on the middle of the far edge of the top (20, 30) selects nothing of the body - the
-/// edge is not part of the sketch until the person projects it. Reported behaviour: with "In context" or the bodies
-/// shown, the Select tool picked the edges and faces of the bodies in a sketch.
+/// NOTHING OF THE BODY UNDER THE SKETCH IS PICKED WITH NOTHING IN HAND: on the sketch seated on the top of the block,
+/// nothing in hand, a click on the middle of the far edge of the top (20, 30) on the sheet, on the top face and on that
+/// edge aimed in the view selects nothing of the body - a thing of a body is not part of the sketch until the person projects it. Reported
+/// behaviour: with "In context" or the bodies shown, the Select tool picked the edges and faces of the bodies in a
+/// sketch.
 #[test]
-fn an_edge_of_the_body_under_the_sketch_is_not_picked_with_nothing_in_hand() {
+fn nothing_of_the_body_under_the_sketch_is_picked_with_nothing_in_hand() {
     let mut driver = on_block_top("edge-not-picked");
-    driver.click_aim(&Aim::Sheet(Point2 { x: 20.0, y: 30.0 })).expect("the far edge clicked");
-    driver.settle().expect("settled");
-    let picked: Vec<String> = driver
-        .harness()
-        .read(|read| read.selection().items().iter().map(|item| format!("{item:?}")).collect())
-        .unwrap_or_default();
+    let aims = [
+        Aim::Sheet(Point2 { x: 20.0, y: 30.0 }),
+        Aim::Face(Point3 { x: 20.0, y: 15.0, z: 10.0 }),
+        Aim::Edge(Point3 { x: 20.0, y: 30.0, z: 10.0 }),
+    ];
+    let mut picked: Vec<String> = Vec::new();
+    for aim in &aims {
+        driver.click_aim(aim).expect("clicked");
+        driver.settle().expect("settled");
+        picked.extend(
+            driver
+                .harness()
+                .read(|read| {
+                    read.selection().items().iter().map(|item| format!("{aim:?}: {item:?}")).collect::<Vec<_>>()
+                })
+                .unwrap_or_default(),
+        );
+    }
     driver.quit();
     assert!(
         !picked.iter().any(|item| item.contains("Body")),
-        "an edge of the body was picked with nothing in hand: {picked:?}"
+        "a thing of the body was picked with nothing in hand: {picked:?}"
     );
 }

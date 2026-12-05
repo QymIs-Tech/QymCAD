@@ -114,15 +114,6 @@ pub enum SketchHit {
         /// Where the node stands, in sketch units.
         at: Point2,
     },
-    /// A place on an edge of a reference body laid on the sheet - an end of it, a place along it, where it crosses an
-    /// axis or a line of the grid: a place the tool lays a point at, and nothing more; an edge comes into the sketch by
-    /// the projection alone.
-    OnEdge {
-        /// The edge.
-        edge: SubRef,
-        /// Where the place stands, in sketch units.
-        at: Point2,
-    },
     /// A text.
     Text(Id<TextRec>),
     /// A note.
@@ -282,7 +273,6 @@ impl SketchHit {
             SketchHit::Quadrant { curve: _, side: _, at: _ } => SketchKind::Quadrant,
             SketchHit::Crossing { curve: _, with: _, at: _ } => SketchKind::Crossing,
             SketchHit::GridNode { at: _ } => SketchKind::GridNode,
-            SketchHit::OnEdge { edge: _, at: _ } => SketchKind::OnEdge,
             SketchHit::Text(_) => SketchKind::Text,
             SketchHit::Note(_) => SketchKind::Note,
             SketchHit::Dimension(_) => SketchKind::Dimension,
@@ -293,8 +283,7 @@ impl SketchHit {
     }
 
     /// The record of the sketch the hit names, or `None` for a place that is no record (a middle, a quadrant, a
-    /// crossing, a node of the grid, a place on an edge of a reference body, the handle of a spline, an axis of the
-    /// sheet).
+    /// crossing, a node of the grid, the handle of a spline, an axis of the sheet).
     #[must_use]
     pub fn record(&self) -> Option<AnyId> {
         match *self {
@@ -307,7 +296,6 @@ impl SketchHit {
             | SketchHit::Quadrant { curve: _, side: _, at: _ }
             | SketchHit::Crossing { curve: _, with: _, at: _ }
             | SketchHit::GridNode { at: _ }
-            | SketchHit::OnEdge { edge: _, at: _ }
             | SketchHit::Handle { spline: _, node: _ }
             | SketchHit::Axis(_) => None,
         }

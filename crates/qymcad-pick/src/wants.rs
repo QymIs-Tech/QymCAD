@@ -22,8 +22,6 @@ pub enum SketchKind {
     Crossing,
     /// A node of the grid.
     GridNode,
-    /// A place on an edge of a reference body laid on the sheet.
-    OnEdge,
     /// A text.
     Text,
     /// A note.
@@ -40,14 +38,13 @@ pub enum SketchKind {
 
 impl SketchKind {
     /// Every kind, for the tables that must cover them all.
-    pub const ALL: [SketchKind; 13] = [
+    pub const ALL: [SketchKind; 12] = [
         SketchKind::Point,
         SketchKind::Curve,
         SketchKind::Midpoint,
         SketchKind::Quadrant,
         SketchKind::Crossing,
         SketchKind::GridNode,
-        SketchKind::OnEdge,
         SketchKind::Text,
         SketchKind::Note,
         SketchKind::Dimension,

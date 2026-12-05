@@ -4,12 +4,13 @@
 //!
 //! The order:
 //! 1. the place a line being drawn touches a curve, when it is nearer than every vertex;
-//! 2. a vertex: a point of the sketch (an end, a centre, the origin), a place two curves meet on a closed contour, or
-//!    an end of an edge of a reference body - always, since that is topology;
+//! 2. a vertex: a point of the sketch (an end, a centre, the origin) or a place two curves meet on a closed contour -
+//!    always, since that is topology;
 //! 3. with inference on, the nearest of the best rank among the middles of lines, the crossings of two curves, of
-//!    curves with the axes, with the centre lines of the circles and with the edges of the reference bodies, the crossings of those
-//!    edges with the axes, the quadrants, the middles of other open curves, the grid along a line or an edge, and the
-//!    place of a curve, an edge or a centre line nearest the pointer;
+//!    curves with the axes and with the centre lines of the circles, the quadrants, the middles of other open curves,
+//!    the grid along a line, and the place of a curve or a centre line nearest the pointer;
+//!
+//! An edge of a body is no place to snap to: it comes into the sketch by the projection alone.
 //! 4. with inference on, an axis of the sheet, the coordinate along it still pulled to the grid;
 //! 5. with inference on, a node of the grid;
 //! 6. the pointer itself.
@@ -21,13 +22,12 @@
 use qymcad_curve2::{Curve, MeetReach, Segment2};
 use qymcad_doc::{EntityRec, Id, SketchPointRec};
 use qymcad_math::{Best, Length, Point2, tol};
-use qymcad_select::SubRef;
 
 use crate::sheet::{crossings_among, quadrant_side};
 use crate::touch::{TouchAsk, touch_from};
 use crate::{
-    CentreLine, CentreWay, EmptyPlace, Hit, PointerAt, Reach, ReachTable, SheetAxis, SheetCurve, SheetReference,
-    SheetScene, SketchHit, centre_lines,
+    CentreLine, CentreWay, EmptyPlace, Hit, PointerAt, Reach, ReachTable, SheetAxis, SheetCurve, SheetScene, SketchHit,
+    centre_lines,
 };
 
 /// The least step the grid is snapped to, in millimetres: a step typed as nought or below would put a node under
@@ -58,7 +58,7 @@ pub enum Ties {
 pub enum Inference {
     /// On.
     On,
-    /// Off: only the points, the joints of two curves on a closed contour and the ends of the edges of reference bodies.
+    /// Off: only the points and the joints of two curves on a closed contour.
     Off,
 }
 
@@ -88,7 +88,7 @@ pub struct SnapAsk {
     pub moving: Vec<Id<SketchPointRec>>,
 }
 
-/// What a curve or an edge of a reference body is crossed with.
+/// What a curve is crossed with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CrossedWith {
     /// Another curve.
@@ -102,8 +102,6 @@ pub enum CrossedWith {
         /// Which of its two lines.
         way: CentreWay,
     },
-    /// An edge of a reference body laid on the sheet.
-    Reference(SubRef),
 }
 
 /// The kind of place the cursor snapped to: what the tool ties the point it lays there to.
@@ -150,28 +148,6 @@ pub enum SnapKind {
         /// The curve.
         curve: Id<EntityRec>,
     },
-    /// An end of an edge of a reference body: a corner of the outline of the part the sketch is drawn against.
-    ReferenceEnd {
-        /// The edge.
-        edge: SubRef,
-    },
-    /// A place an edge of a reference body crosses an axis of the sheet or a centre line.
-    ReferenceCrossing {
-        /// The edge.
-        edge: SubRef,
-        /// What it crosses.
-        with: CrossedWith,
-    },
-    /// A place on an edge of a reference body where a grid line crosses it.
-    GridOnReference {
-        /// The edge.
-        edge: SubRef,
-    },
-    /// The place of an edge of a reference body nearest the pointer.
-    OnReference {
-        /// The edge.
-        edge: SubRef,
-    },
     /// The place of a centre line of a circle nearest the pointer, within the line: its ends, a quarter of the radius
     /// past the rim, are no places to snap to.
     OnCentreLine {
@@ -203,10 +179,7 @@ impl Snapped {
     /// sketch (an end, a centre, the origin) is that point; the middle of a line and a quadrant are themselves; two
     /// curves crossing are [`SketchHit::Crossing`]; a node of the grid is [`SketchHit::GridNode`]; the touch of a line
     /// being drawn, a crossing with an axis or a centre line, the middle of another curve, the grid along a line and
-    /// the nearest place of a curve are a place on that curve. An end of an edge of a reference body, a place along
-    /// it, where it crosses an axis, a centre line or the grid are [`SketchHit::OnEdge`]: a place only, the edge
-    /// taken into the sketch by the projection alone. An axis of the sheet, a
-    /// place on a centre line and the pointer itself are a place of the sheet where the snap put it: the hit of an axis
+    /// the nearest place of a curve are a place on that curve. An axis of the sheet, a place on a centre line and the pointer itself are a place of the sheet where the snap put it: the hit of an axis
     /// names no place, so a point laid from it stood at the pointer, up to the 9 px reach of a snap off the axis. The
     /// ties of a point laid there are read off the geometry by the operation, so a snap that names one curve of two
     /// still lands where both pass.
@@ -232,17 +205,13 @@ impl Snapped {
             }
             SnapKind::Crossing {
                 curve,
-                with: CrossedWith::Axis(_) | CrossedWith::CentreLine { circle: _, way: _ } | CrossedWith::Reference(_),
+                with: CrossedWith::Axis(_) | CrossedWith::CentreLine { circle: _, way: _ },
             }
             | SnapKind::Touch { curve }
             | SnapKind::HalfWay { curve }
             | SnapKind::GridOnLine { line: curve }
             | SnapKind::OnCurve { curve } => on_curve(curve),
             SnapKind::Grid => on_sketch(SketchHit::GridNode { at }),
-            SnapKind::ReferenceEnd { edge }
-            | SnapKind::ReferenceCrossing { edge, with: _ }
-            | SnapKind::GridOnReference { edge }
-            | SnapKind::OnReference { edge } => on_sketch(SketchHit::OnEdge { edge, at }),
             SnapKind::Closing | SnapKind::Axis(_) | SnapKind::OnCentreLine { circle: _ } | SnapKind::Free => place,
         }
     }
@@ -280,10 +249,10 @@ pub fn snap_sheet(scene: &SheetScene<'_>, ask: &SnapAsk, reach: &ReachTable) -> 
 enum Rank {
     /// The middle of a line.
     Middle,
-    /// A crossing of two curves, a crossing with an axis, a centre line or an edge of a reference body, a quadrant, the
-    /// middle of another curve, the grid along a line or an edge.
+    /// A crossing of two curves, a crossing with an axis or a centre line, a quadrant, the middle of another curve, the
+    /// grid along a line.
     Marked,
-    /// The place of a curve, an edge or a centre line nearest the pointer.
+    /// The place of a curve or a centre line nearest the pointer.
     OnCurve,
 }
 
@@ -328,8 +297,6 @@ struct Snapper<'s, 'a> {
     moving_at: Vec<Point2>,
     /// The curves near the pointer that the drag leaves where they are.
     near: Vec<&'s SheetCurve>,
-    /// The edges of the reference bodies passing near the pointer.
-    near_references: Vec<&'s SheetReference>,
     /// The centre lines passing near the pointer.
     near_centre_lines: Vec<CentreLine>,
 }
@@ -349,12 +316,6 @@ impl<'s, 'a> Snapper<'s, 'a> {
             .filter(|c| !c.stands_on.iter().any(|id| ask.moving.contains(id)))
             .filter(|c| c.curve.nearest(here).point.distance(here) <= reach_mm)
             .collect();
-        let near_references = scene
-            .sketch
-            .references
-            .iter()
-            .filter(|r| r.nearest(here).is_some_and(|n| n.on_sheet.distance(here) <= reach_mm))
-            .collect();
         let near_centre_lines = centre_lines(scene.sketch)
             .into_iter()
             .filter(|line| Curve::Line(line.piece).nearest(here).point.distance(here) <= reach_mm)
@@ -370,7 +331,6 @@ impl<'s, 'a> Snapper<'s, 'a> {
             moving: &ask.moving,
             moving_at,
             near,
-            near_references,
             near_centre_lines,
         }
     }
@@ -385,7 +345,7 @@ impl<'s, 'a> Snapper<'s, 'a> {
         self.moving_at.iter().any(|q| q.distance(p) <= tol::SAME_POINT.mm)
     }
 
-    /// The nearest point of the sketch, joint of two curves on a closed contour or end of a reference edge within reach.
+    /// The nearest point of the sketch or joint of two curves on a closed contour within reach.
     fn vertex(&self) -> Best<f64, Snapped> {
         let mut best: Best<f64, Snapped> = Best::least();
         // the first node of a spline being drawn, before the points: the preview of the spline lays a point of its own
@@ -426,14 +386,6 @@ impl<'s, 'a> Snapper<'s, 'a> {
                 }
             }
         }
-        for reference in &self.near_references {
-            for end in reference.ends() {
-                let off = self.off(end);
-                if off <= self.within {
-                    best.offer(off, Snapped { point: end, kind: SnapKind::ReferenceEnd { edge: reference.edge } });
-                }
-            }
-        }
         best
     }
 
@@ -461,7 +413,6 @@ impl<'s, 'a> Snapper<'s, 'a> {
             let kind = SnapKind::Crossing { curve: found.first.id, with: CrossedWith::Curve(found.second.id) };
             self.offer(&mut offers, Rank::Marked, Snapped { point: found.meeting.at, kind });
         }
-        self.on_references(&axes, &mut offers);
         self.on_centre_lines(&mut offers);
         offers
             .into_iter()
@@ -540,45 +491,6 @@ impl<'s, 'a> Snapper<'s, 'a> {
                     offers,
                     Rank::Marked,
                     Snapped { point: meeting.at, kind: SnapKind::Crossing { curve: id, with } },
-                );
-            }
-        }
-        for reference in &self.near_references {
-            for piece in reference.pieces() {
-                for meeting in curve.meet(&piece.line(), MeetReach::Stitch) {
-                    let with = CrossedWith::Reference(reference.edge);
-                    self.offer(
-                        offers,
-                        Rank::Marked,
-                        Snapped { point: meeting.at, kind: SnapKind::Crossing { curve: id, with } },
-                    );
-                }
-            }
-        }
-    }
-
-    /// The places the reference edges near the pointer offer: their crossings with the axes, the grid on them, and
-    /// the place on them nearest the pointer.
-    fn on_references(&self, axes: &[Axis], offers: &mut Vec<Offer>) {
-        for reference in &self.near_references {
-            let edge = reference.edge;
-            for piece in reference.pieces() {
-                let line = piece.line();
-                for axis in axes {
-                    for meeting in line.meet(&Curve::Line(axis.piece), MeetReach::Stitch) {
-                        let kind = SnapKind::ReferenceCrossing { edge, with: CrossedWith::Axis(axis.axis) };
-                        self.offer(offers, Rank::Marked, Snapped { point: meeting.at, kind });
-                    }
-                }
-                for at in self.grid_on(&line) {
-                    self.offer(offers, Rank::Marked, Snapped { point: at, kind: SnapKind::GridOnReference { edge } });
-                }
-            }
-            if let Some(near) = reference.nearest(self.here) {
-                self.offer(
-                    offers,
-                    Rank::OnCurve,
-                    Snapped { point: near.on_sheet, kind: SnapKind::OnReference { edge } },
                 );
             }
         }

@@ -2343,6 +2343,8 @@ Items of a sketch deleted, texts and notes rewritten, the size of a rectangle or
 
 - `fn roots(items: &SketchItems) -> Vec<AnyId>` - The roots a choice of items names.
 - `pub fn follows_body(sketch: &SketchRec, point: Id<SketchPointRec>) -> bool` - Whether `point` is a point of a projection that follows its body: the body sets where it stands, so it is neither dragged nor deleted by itself.
+- `pub fn curve_follows_body(sketch: &SketchRec, curve: Id<qymcad_doc::EntityRec>) -> bool` - Whether `curve` is a curve of a projection that follows its body: laid again from the body at every rebuild, drawn in the colours of a projection that follows.
+- `fn following(sketch: &SketchRec) -> impl Iterator<Item = &qymcad_doc::ProjectionRec>` - The projections of `sketch` that follow their body.
 - `pub(crate) fn delete_items(edit: &mut Edit<'_>, op: &DeleteItems) -> Result<Applied, Refusal>` - Deletes items of a sketch.
 - `struct KeptSides` - The sides a broken rectangle keeps, in order round it, each `None` where it was deleted.
 - `fn kept_sides(sketch: &SketchRec, doomed: &BTreeSet<AnyId>) -> Vec<KeptSides>` - The sides of every rectangle the delete breaks but does not take whole.

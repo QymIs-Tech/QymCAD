@@ -94,11 +94,11 @@ pub use sketch::{
     EndIds, FrameCtx, FreedomAnswer, LineFrom, MarkKind, RepeatedPins, SheetLine, SheetMark, SketchApart,
     SketchFreedom, SketchStandings, SolvedMarks, StandingOf, Tangency, TieKind, TieMark, TouchPair, after_frames,
     as_reference, break_marks, carried_with, carries, corner_limit, corner_lines, corner_pairs, curve_distance_places,
-    curves_ending_at, deleted_said, dimension_laid_as, dimension_measure, dimension_misfit, dimension_standing,
-    draw_ties, ends_of, extend_lines, extend_marks, farther_end, follows_body, held_points, least_distance,
-    offset_lines, offset_side, reference_point, repeated_pins, shape_lines, shape_refusal, sketch_freedom,
-    sketch_problem, sketch_standings, solved_copy, step_cuts, stitched_points, tangency, text_lines, text_place,
-    tie_held, trail_crosses, trim_lines,
+    curve_follows_body, curves_ending_at, deleted_said, dimension_laid_as, dimension_measure, dimension_misfit,
+    dimension_standing, draw_ties, ends_of, extend_lines, extend_marks, farther_end, follows_body, held_points,
+    least_distance, offset_lines, offset_side, reference_point, repeated_pins, shape_lines, shape_refusal,
+    sketch_freedom, sketch_problem, sketch_standings, solved_copy, step_cuts, stitched_points, tangency, text_lines,
+    text_place, tie_held, trail_crosses, trim_lines,
 };
 pub use tree_doors::{
     DropZone, ShownName, SketchLanding, TreeDrop, built_on, delete_request, drop_request, rename_item_request,

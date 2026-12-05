@@ -9,7 +9,7 @@ crossing, a node of the grid, an axis of the sheet, a plane, a glyph, a handle, 
 a tool turns into a point inside its own edit, since picking has no way to write the document; the only pick radii of
 the program (`ReachTable`, by the role of the thing and the person's pick precision); the wish of the tool in hand
 (`Wants`: what kinds it takes and where it looks), which also answers whether a selection made before the tool fits it;
-the snap of the cursor while drawing (points, middles, quadrants, crossings, places on curves and on reference edges,
+the snap of the cursor while drawing (points, middles, quadrants, crossings, places on curves,
 the touch of a line drawn from a point, the axes, the grid) and the tie a drawing tool makes to it; what a box drawn on
 the sheet or in space takes, as a window or a crossing box; the centre lines of whole circles; and the layouts drawn
 over the view that the pointer takes (linear, radial, angle and arc-length dimensions with their arrows and captions,

@@ -181,8 +181,7 @@ pub(crate) fn lands(hit: &Hit) -> Lands {
             | SketchHit::Crossing { curve, with: _, at: _ }
             | SketchHit::Midpoint { line: curve, at: _ } => Lands::OnCurve(curve),
             SketchHit::GridNode { at: _ } => Lands::Sheet,
-            SketchHit::OnEdge { .. }
-            | SketchHit::Text(_)
+            SketchHit::Text(_)
             | SketchHit::Note(_)
             | SketchHit::Dimension(_)
             | SketchHit::Badge(_)

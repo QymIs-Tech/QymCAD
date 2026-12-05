@@ -26,18 +26,14 @@ pub fn snap_overlays(scene: &Scene, sketch: Id<SketchRec>, snapped: &Snapped) ->
             Some(if centre { SnapMark::Centre } else { SnapMark::End })
         }
         SnapKind::Centre(_) => Some(SnapMark::Centre),
-        SnapKind::ReferenceEnd { edge: _ } | SnapKind::Closing => Some(SnapMark::End),
+        SnapKind::Closing => Some(SnapMark::End),
         SnapKind::Middle { line: _ } => Some(SnapMark::Middle),
-        SnapKind::Crossing { curve: _, with: _ } | SnapKind::ReferenceCrossing { edge: _, with: _ } => {
-            Some(SnapMark::Crossing)
-        }
+        SnapKind::Crossing { curve: _, with: _ } => Some(SnapMark::Crossing),
         SnapKind::Quadrant { curve: _ }
         | SnapKind::Touch { curve: _ }
         | SnapKind::HalfWay { curve: _ }
         | SnapKind::GridOnLine { line: _ }
         | SnapKind::OnCurve { curve: _ }
-        | SnapKind::GridOnReference { edge: _ }
-        | SnapKind::OnReference { edge: _ }
         | SnapKind::OnCentreLine { circle: _ } => Some(SnapMark::OnCurve),
         SnapKind::Axis(_) => Some(SnapMark::Axis),
         SnapKind::Grid => Some(SnapMark::Grid),
