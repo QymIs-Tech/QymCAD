@@ -126,7 +126,7 @@ The commands: the one catalogue the bars, the "More" list, the menus, the search
   - `pub fn of(rows: Vec<CommandRow>) -> Commands` - The commands of these rows, in their order; a row whose id is taken already is left out (the registry refuses such a registration before it gets here).
   - `pub fn row(&self, id: &CommandId) -> Option<&CommandRow>` - The row `id`.
   - `pub fn rows(&self) -> impl Iterator<Item = &CommandRow>` - Every row, in the order registered.
-  - `pub fn run(&self, id: &CommandId, origin: Origin, host: &mut ToolHost, view: &RunView<'_>) -> Ran` - Runs a command, whatever door it came through: a lit row puts its tool down, another row takes its tool (the tool in hand put down first) or runs its action.
+  - `pub fn run(&self, id: &CommandId, origin: Origin, host: &mut ToolHost, view: &RunView<'_>) -> Ran` - Runs a command, whatever door it came through: a lit row puts its tool down (or, for a drawing tool as the settings choose, keeps it in hand, its key taking its next way of drawing), another row takes its tool (the tool in hand put down first) or runs its action.
   - `pub fn presser(&self, tool: &ToolId, press: &PressKey) -> Option<&CommandRow>` - The row that presses the button `press` of the tool `tool`, when one does: what the bar shows the button's key by.
   - `pub fn lit(&self, id: &CommandId, host: &ToolHost, switches: &crate::PathSwitches) -> Lit` - Whether the row is lit: its tool is in hand with its preset, or the switch it shows the light of is on.
   - `pub fn bar(&self, bench: &WorkbenchId, set: &BarSet) -> Arranged` - The bar of a workbench as the person arranged it: their order first, a row they did not place standing after the row the registry puts before it, rows they put into "More" there; a caption before each change of group.
@@ -468,6 +468,9 @@ The Cancel button of a tool: a box at the geometry closed with the tool kept, or
 
 What the person sets in the box of the tool in hand besides its values: a mode chosen, a switch set, a one-shot
 
+- `pub(super) fn next_way(held: &HeldTool) -> Option<ModeIs>` - The way after the one in force in the tool's group of ways, skipping those it cannot take now, round to the first; none for a tool with no ways, with one it can take, or whose ways the bar does not show now (a rectangle reopened keeps the way it was drawn in).
+- `pub(super) fn way_in_force(held: &HeldTool, group: &ModeKey) -> Option<ModeIs>` - The way of `group` in force, as the bar shows it.
+- `pub(super) fn way_said(held: &HeldTool, group: &ModeKey) -> Option<Notice>` - The words the status line names the way of `group` in force with: the tool, then the way, as its bar shows them.
 - `pub(super) fn chose(host: &mut ToolHost, mode: &ModeIs, view: &HostView<'_>) -> Vec<HostEffect>` - A mode chosen.
 - `pub(super) fn switched(host: &mut ToolHost, switch: &SwitchIs, view: &HostView<'_>) -> Vec<HostEffect>` - A switch set.
 - `pub(super) fn pressed(host: &mut ToolHost, press: &PressKey, view: &HostView<'_>) -> Vec<HostEffect>` - A one-shot button pressed.
@@ -630,6 +633,8 @@ The tool in hand: the one place that holds it, and the one stage machine that dr
   - `pub fn held_tool(&self) -> Option<&ToolId>` - The id of the tool in hand.
   - `pub fn held_origin(&self) -> Option<&Origin>` - Where the tool in hand was taken; its state keeps the same ([`ToolState::origin`]).
   - `pub fn holds(&self, tool: &ToolId, preset: Option<&Preset>) -> bool` - Whether `tool` is in hand with `preset`: what lights a command row, and what makes its second press put the tool down.
+  - `pub fn next_way(&mut self, view: &HostView<'_>) -> Option<Vec<HostEffect>>` - THE NEXT WAY OF DRAWING of the tool in hand, chosen through the bar's own door ([`ToolEvent::Chose`]) and named on the status line: what the key of the tool pressed again does when the settings say so.
+  - `pub fn draws(&self) -> bool` - Whether the tool in hand draws shapes ([`crate::Flow::Drawing`]): under "Cycles through its modes" pressing it again never puts it down.
   - `pub fn take(&mut self, request: TakeRequest, view: &HostView<'_>) -> TakeAnswer` - Takes a tool: the one in hand is put down first; the selection made before is taken by the slots that want it; the stage is worked out at once.
   - `pub fn step(&mut self, event: ToolEvent, view: &HostView<'_>) -> Vec<HostEffect>` - One event of the tool in hand.
   - `fn said_on_the_line(&mut self) -> Vec<HostEffect>` - THE REFUSALS AND ERRORS AN EVENT WAS ANSWERED WITH, taken off the plate and said on the status line, once: the plate tells what the tool is doing, the line what came of what the person did, so the same words never stand in both places.
@@ -789,15 +794,17 @@ The table of the tools the registry holds, by id: the one job owned here is that
 Taking a tool and putting it down: the one door each, whatever the origin (a button, a key, the search, a menu, a
 
 - `fn owed_at_box(keyboard: crate::BoxKeyboard, origin: &Origin) -> super::KeyboardOwed` - Whether the box of a tool owes the keyboard to its first field once, as `keyboard` says.
+- `struct Taking` - A tool as it is taken: what the hand holds before anything is worked out for it.
+- `fn newly_held(taking: Taking) -> HeldTool` - The tool held as taken: its state started, its stage ready, nothing previewed, the keyboard free and owed to its first field as the tool says.
 - `pub(super) fn take(host: &mut ToolHost, request: TakeRequest, view: &HostView<'_>) -> TakeAnswer` - Takes a tool.
 - `pub(super) fn kept_fields(spec: &ToolSpec) -> Vec<FieldKey>` - The fields of a tool whose values it keeps.
 - `pub(super) fn put_down(host: &mut ToolHost, why: PutDownWhy) -> Vec<HostEffect>` - Puts the tool in hand down.
 - `pub(super) fn park(host: &mut ToolHost) -> Vec<HostEffect>` - The view a tool of the view made, applied by Enter, left on: the tool goes out of hand and stands, its bar and box shown while nothing is in hand, as the released section stayed on after Enter with its Flip, its numbers and its Close (`PlaneTools::put_down`, `plane_tool_described`); it says what the step came to ([`crate::Derived::said_done`]: "The section is on", `vp-section-on`).
 - `pub(super) fn fresh_again(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEffect>` - The tool starts again, empty, with the modes it was taken with and what it keeps: after an Apply of a tool that starts fresh, and at the end of a drawing chain.
-- `pub(super) fn restart(host: &mut ToolHost, state: crate::ToolState, view: &HostView<'_>) -> Vec<HostEffect>` - The tool goes on in `state` after an Apply: its last request and preview forgotten, its stage worked out again.
+- `pub(super) fn restart(host: &mut ToolHost, state: ToolState, view: &HostView<'_>) -> Vec<HostEffect>` - The tool goes on in `state` after an Apply: its last request and preview forgotten, its stage worked out again.
 - `impl ToolHost`
   - `pub(crate) fn makes_view(&self, tool: &crate::ToolId) -> bool` - Whether `tool` changes only the view (a section): what its command pressed again puts away even when the tool is no longer in hand, its view standing.
-- `fn again(mut state: crate::ToolState, target: crate::ReopenTarget, read: &crate::ToolRead<'_>) -> crate::ToolState` - A STATE REOPENED MADE A NEW OPERATION, on the part worked in: nothing edited; the body it works on, and its faces, edges, vertices and the axes on them, taken again on the body that part ends in now, an element by its name where that body holds it; one it does not hold is let go and the tool waits for a click there, as the released paste found the face again on the current body or waited (`paste_feature`, `current_body`).
+- `fn again(mut state: ToolState, target: crate::ReopenTarget, read: &crate::ToolRead<'_>) -> ToolState` - A STATE REOPENED MADE A NEW OPERATION, on the part worked in: nothing edited; the body it works on, and its faces, edges, vertices and the axes on them, taken again on the body that part ends in now, an element by its name where that body holds it; one it does not hold is let go and the tool waits for a click there, as the released paste found the face again on the current body or waited (`paste_feature`, `current_body`).
 - `pub struct GrabStart` - The start of a tool taken by a press of the view.
 
 ## `qymcad_tool::host::view`

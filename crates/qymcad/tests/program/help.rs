@@ -100,16 +100,20 @@ fn shown_node(harness: &Harness, words: &str) -> Option<qymcad::harness::SeenNod
         .cloned()
 }
 
-/// Open the reference of the keys from the menu of the help, as a person does.
+/// Open the reference of the keys as a person does: Windows -> Settings, then the page of the keyboard.
 fn open_reference(harness: &mut Harness) {
-    let help = harness.say(&Phrase::new(key!("menu-help")));
-    let menu = harness.seen().labelled(&help).cloned().expect("the menu of the help is on screen");
+    let windows = harness.say(&Phrase::new(key!("menu-windows")));
+    let menu = harness.seen().labelled(&windows).cloned().expect("the menu of the windows is on screen");
     click_at(harness, middle(&menu));
-    let item_words = harness.say(&Phrase::new(key!("help-hotkeys")));
-    let item = ending_with(harness, &item_words).expect("the menu of the help has the reference of the keys");
+    let item_words = harness.say(&Phrase::new(key!("win-settings")));
+    let item = ending_with(harness, &item_words).expect("the menu of the windows has the settings");
     click_at(harness, middle(&item));
     frames(harness, 4);
     assert!(harness.dialog_open("settings"), "the item opened the settings");
+    let page_words = harness.say(&Phrase::new(key!("settings-sec-keyboard")));
+    let page = ending_with(harness, &page_words).expect("the settings list the page of the keyboard");
+    click_at(harness, middle(&page));
+    frames(harness, 4);
     let hint = harness.say(&Phrase::new(key!("hotkeys-filter-hint")));
     assert!(harness.seen().labelled(&hint).is_some(), "the settings opened on the page of the keys");
 }

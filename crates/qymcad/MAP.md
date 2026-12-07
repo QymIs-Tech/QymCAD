@@ -597,7 +597,7 @@ THE HELP WINDOW: the contents on the left with the search over them, the article
 
 ## `qymcad::panels::hotkeys`
 
-THE PAGE OF THE KEYS in the settings ("Mouse and selection -> Keys"): every action the program answers, area by area, with its key as this system writes it
+THE PAGE OF THE KEYS in the settings ("Keyboard"): every action the program answers, area by area, with its key as
 
 - `const KEYS_GRID: &str` - What the grid of an area is told apart by.
 - `const KEY_WIDTH: f32` - The narrowest key button, points: a single letter still gets a target worth aiming at.

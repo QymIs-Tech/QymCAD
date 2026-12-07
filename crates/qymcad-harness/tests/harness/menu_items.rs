@@ -41,8 +41,6 @@ fn an_item_that_opens_a_window_opens_it() {
         OpensWindow { way: [key!("menu-help"), key!("help-about")], title: key!("win-about") },
         OpensWindow { way: [key!("menu-help"), key!("help-support")], title: key!("win-support") },
         OpensWindow { way: [key!("menu-windows"), key!("win-start")], title: key!("start-title") },
-        // the keys are a page of the one window of the settings, Mouse and pick -> Keys, as decided for the new window
-        OpensWindow { way: [key!("menu-help"), key!("help-hotkeys")], title: key!("win-settings") },
     ];
     let mut faults = Vec::new();
     for item in &items {

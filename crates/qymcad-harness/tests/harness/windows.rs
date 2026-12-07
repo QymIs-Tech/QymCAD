@@ -499,13 +499,13 @@ fn the_opacity_of_the_bar_of_tools_takes_hold_at_once() {
     assert!(changed > 0, "the bar at 30 percent looks as it did opaque");
 }
 
-/// THE SETTINGS WINDOW KEEPS ITS WIDTH on the page of the mouse, which holds the table of the keys: sixty frames
+/// THE SETTINGS WINDOW KEEPS ITS WIDTH on the page of the keyboard, which holds the table of the keys: sixty frames
 /// later it stands as wide as it opened. Reported behaviour: the window crept to the right on its own, frame after
 /// frame.
 #[test]
-fn the_settings_window_keeps_its_width_on_the_page_of_the_mouse() {
+fn the_settings_window_keeps_its_width_on_the_page_of_the_keyboard() {
     let mut driver = crate::start("settings-width");
-    driver.settings_page(key!("settings-sec-mouse")).expect("the page of the mouse");
+    driver.settings_page(key!("settings-sec-keyboard")).expect("the page of the keyboard");
     let opened = driver.settings_window().expect("the settings window").width();
     let mut widest = opened;
     driver.frames_seen(60, |driver| {

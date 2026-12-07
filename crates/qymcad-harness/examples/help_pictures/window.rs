@@ -83,6 +83,13 @@ pub(super) fn painted(driver: &mut Driver, scheme: qymcad_phrase::Key) -> Result
     driver.settle().map_err(said)
 }
 
+/// The settings opened over the part of [`part_in_the_window`] at the page of the keyboard.
+pub(super) fn keyboard_page(driver: &mut Driver) -> Result<(), String> {
+    part_in_the_window(driver)?;
+    driver.settings_page(qymcad_phrase::key!("settings-sec-keyboard")).map_err(said)?;
+    driver.settle().map_err(said)
+}
+
 /// The settings opened over the part of [`part_in_the_window`] at the page of the panels.
 pub(super) fn panels_page(driver: &mut Driver) -> Result<(), String> {
     part_in_the_window(driver)?;

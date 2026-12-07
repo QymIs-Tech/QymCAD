@@ -6,11 +6,13 @@ The settings window is split into sections; above them is a search that finds a 
 
 - **General** - the language of the program and of the help, how to open the help, the decimals of a length and of
   an angle.
+- **Keyboard** - the keys of every command and how to reassign them, and what the key of the tool in hand does
+  pressed again.
 - **Appearance** - the interface scale, the colour scheme, the icon theme.
 - **3D view** - projection, field of view, shading, the edges of the model, the view cube, the size of the handles,
   ghost transparency.
 - **Mouse and selection** - mouse navigation, zooming with the wheel, what the mouse does while a command is open,
-  what the view turns about, pointing precision, and **Keys**.
+  what the view turns about, pointing precision.
 - **Sketch** - snapping, grid and rotation steps, auto constraints while drawing; what is shown (point numbers, points
   on the geometry, constraints); what a dimension label says and how it lies; the offset distance; whether the
   constraint tool stays in hand.

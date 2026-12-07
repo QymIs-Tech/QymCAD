@@ -40,7 +40,6 @@ file-quit = Выход
 
 ## Меню «Справка»
 
-help-hotkeys = Горячие клавиши…
 help-about = О программе…
 help-support = Поддержать автора…
 
@@ -287,6 +286,10 @@ scheme-color-icon-datum-secondary = базы: дополнительный ак�
 
 # --- ГОРЯЧИЕ КЛАВИШИ ---
 hotkeys-title = Горячие клавиши
+settings-again = Повторное нажатие клавиши инструмента
+settings-again-puts-down = Снимает инструмент
+settings-again-next-way = Перебирает способы по кругу
+settings-again-next-way-hint = Окружность, прямоугольник, дуга и многоугольник берут свои способы по очереди: окружность по двум точкам, затем касательная к двум кривым, затем по трём точкам и снова по центру и радиусу. Инструмент черчения с одним способом остаётся в руке; Esc снимает его.
 help-title = Справка
 help-search = Поиск по справке
 help-back = Назад
@@ -725,6 +728,7 @@ tool-rotate = Поворот
 opt-rect-rotated = Повёрнутый: 2 точки — сторона, 3-я — высота
 opt-text-as-note = Поставить как текст-заметку (не геометрия)
 opt-rect-mode = Прямоуг.:
+opt-way-in-force = { $tool }: { $way }
 tool-rect = Прямоугольник
 opt-radius = Радиус
 opt-fillet-chord = Хорда
@@ -2159,6 +2163,7 @@ mesh-size = Габариты: { $v }
 settings-search = Поиск по настройкам
 settings-search-empty = Ничего не нашлось — попробуйте другое слово
 settings-sec-general = Общие
+settings-sec-keyboard = Клавиатура
 settings-sec-appearance = Внешний вид
 settings-reset-section = Сбросить раздел
 settings-expand = Развернуть
@@ -2173,7 +2178,6 @@ settings-sec-addons = Дополнения
 settings-sec-plugins = Плагины
 settings-group-theme = Тема
 settings-group-icons = Значки
-settings-group-keys = Клавиши
 settings-group-tools = Инструменты
 settings-group-snap = Привязка
 settings-group-display = Отображение

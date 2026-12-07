@@ -722,9 +722,8 @@ impl Program {
             }
             Opening::Hotkeys => {
                 let number = self.hand.settings_page.as_ref().map_or(1, |asked| asked.number.wrapping_add(1));
-                let page = qymcad_settings::PageId::MouseAndPick;
-                let group = Some(qymcad_phrase::key!("settings-group-keys"));
-                self.hand.settings_page = Some(crate::program::SettingsAsked { page, group, number });
+                let page = qymcad_settings::PageId::Keyboard;
+                self.hand.settings_page = Some(crate::program::SettingsAsked { page, group: None, number });
                 dialogs::SETTINGS
             }
             Opening::Support => dialogs::SUPPORT,

@@ -1,5 +1,6 @@
-//! THE PAGE OF THE KEYS in the settings ("Mouse and selection -> Keys"): every action the program answers, area by area, with its key as this system writes it
-//! and what it does - the general rows first, then each workbench's commands - and the way to change a key.
+//! THE PAGE OF THE KEYS in the settings ("Keyboard"): every action the program answers, area by area, with its key as
+//! this system writes it and what it does - the general rows first, then each workbench's commands - and the way to
+//! change a key.
 //!
 //! Laid out for the question a person brings to it, "what is the key for X": a filter on top (by the words of any
 //! language through the one search rule, or by the key), the areas below. A key of a workbench is a button: pressed,

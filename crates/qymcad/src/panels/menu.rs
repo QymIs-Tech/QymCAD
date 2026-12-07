@@ -77,12 +77,6 @@ impl Panel<Ask> for MenuBar {
                     &mut asks,
                 );
                 ui.separator();
-                item(
-                    ui,
-                    glyph_words(ph::KEYBOARD, &words.say_key(key!("help-hotkeys"))),
-                    Ask::Open(Opening::Hotkeys),
-                    &mut asks,
-                );
                 // CHECK FOR UPDATES: by hand it asks always, even with the check at start switched off - pressing it
                 // is the asking. Absent where it cannot work: inside a Flatpak, and in a build with no release tag.
                 if program.world.updates.offered() {

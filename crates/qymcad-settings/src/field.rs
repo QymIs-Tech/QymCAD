@@ -92,6 +92,8 @@ pub enum FieldId {
     PanelOpacity,
     BarCaptions,
     BarSets,
+    /// What the key of the tool in hand does pressed again.
+    KeyAgain,
     Hotkeys,
     /// The whole record as a file: exported, or imported all at once.
     Profile,

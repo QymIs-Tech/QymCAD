@@ -83,61 +83,68 @@ fn own_fields() -> Vec<FieldId> {
         FieldId::PanelOpacity,
         FieldId::BarCaptions,
         FieldId::BarSets,
+        FieldId::KeyAgain,
         FieldId::Hotkeys,
         FieldId::Profile,
     ];
     for field in &all {
-        match field {
-            FieldId::Language
-            | FieldId::HelpLanguage
-            | FieldId::HelpOpens
-            | FieldId::StartWith
-            | FieldId::StartScreen
-            | FieldId::ImportAsk
-            | FieldId::Autosave
-            | FieldId::KernelThreads
-            | FieldId::MeshDensity
-            | FieldId::UndoCap
-            | FieldId::RecentLimit
-            | FieldId::LengthDecimals
-            | FieldId::AngleDecimals
-            | FieldId::Scheme
-            | FieldId::UiScale
-            | FieldId::Icons
-            | FieldId::Projection
-            | FieldId::Shading
-            | FieldId::ModelEdges
-            | FieldId::Viewcube
-            | FieldId::GizmoSize
-            | FieldId::Mouse
-            | FieldId::ZoomAt
-            | FieldId::ZoomEditing
-            | FieldId::OrbitAbout
-            | FieldId::Pick
-            | FieldId::Ghost
-            | FieldId::FieldOfView
-            | FieldId::SnapInference
-            | FieldId::GridStep
-            | FieldId::TurnStep
-            | FieldId::Engine
-            | FieldId::Antialiasing
-            | FieldId::Adapter
-            | FieldId::UpdateEvery
-            | FieldId::Places
-            | FieldId::BarSize
-            | FieldId::BarLines
-            | FieldId::BarAlign
-            | FieldId::ToolBar
-            | FieldId::BarOpacity
-            | FieldId::PanelOpacity
-            | FieldId::BarCaptions
-            | FieldId::BarSets
-            | FieldId::Hotkeys
-            | FieldId::Profile => {}
-            FieldId::Workbench { .. } => panic!("not an own field"),
-        }
+        listed(field);
     }
     all
+}
+
+/// Whether `field` is an own field, by a match with no wildcard: a field added to [`FieldId`] does not compile here.
+fn listed(field: &FieldId) {
+    match field {
+        FieldId::Language
+        | FieldId::HelpLanguage
+        | FieldId::HelpOpens
+        | FieldId::StartWith
+        | FieldId::StartScreen
+        | FieldId::ImportAsk
+        | FieldId::Autosave
+        | FieldId::KernelThreads
+        | FieldId::MeshDensity
+        | FieldId::UndoCap
+        | FieldId::RecentLimit
+        | FieldId::LengthDecimals
+        | FieldId::AngleDecimals
+        | FieldId::Scheme
+        | FieldId::UiScale
+        | FieldId::Icons
+        | FieldId::Projection
+        | FieldId::Shading
+        | FieldId::ModelEdges
+        | FieldId::Viewcube
+        | FieldId::GizmoSize
+        | FieldId::Mouse
+        | FieldId::ZoomAt
+        | FieldId::ZoomEditing
+        | FieldId::OrbitAbout
+        | FieldId::Pick
+        | FieldId::Ghost
+        | FieldId::FieldOfView
+        | FieldId::SnapInference
+        | FieldId::GridStep
+        | FieldId::TurnStep
+        | FieldId::Engine
+        | FieldId::Antialiasing
+        | FieldId::Adapter
+        | FieldId::UpdateEvery
+        | FieldId::Places
+        | FieldId::BarSize
+        | FieldId::BarLines
+        | FieldId::BarAlign
+        | FieldId::ToolBar
+        | FieldId::BarOpacity
+        | FieldId::PanelOpacity
+        | FieldId::BarCaptions
+        | FieldId::BarSets
+        | FieldId::KeyAgain
+        | FieldId::Hotkeys
+        | FieldId::Profile => {}
+        FieldId::Workbench { .. } => panic!("not an own field"),
+    }
 }
 
 #[test]
@@ -273,6 +280,7 @@ fn changes() -> Vec<Change> {
             effects: vec![Effect::Layout],
         },
         Change { field: FieldId::BarSets, value: SettingValue::BarSets(bar_sets()), effects: vec![Effect::Layout] },
+        Change { field: FieldId::KeyAgain, value: choice("next-way"), effects: vec![] },
         Change { field: FieldId::Hotkeys, value: SettingValue::Hotkeys(keys), effects: vec![Effect::Hotkeys] },
     ]
 }

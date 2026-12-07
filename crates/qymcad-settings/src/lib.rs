@@ -84,6 +84,8 @@ pub struct Settings {
     pub layout: LayoutSettings,
     /// The keys the person changed.
     pub hotkeys: HotkeySettings,
+    /// How the keyboard behaves, apart from which key runs what.
+    pub keyboard: hotkeys::KeyboardSettings,
     /// Each workbench's own record, by its code, as the workbench serialises it.
     pub workbenches: BTreeMap<WorkbenchCode, ron::Value>,
 }

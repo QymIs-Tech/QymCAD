@@ -537,6 +537,9 @@ struct HeldTool {
     own_step: refresh::OwnStep,
     /// The picks and the choices the handles were last laid for ([`refresh::LaidFor`]).
     laid_for: refresh::LaidFor,
+    /// The way of drawing the bar left in force while the key of the tool walks its ways ([`ToolHost::next_way`]):
+    /// what the next take is given, as a way taken by the key is a look through the ways, not a choice of the bar.
+    bar_way: Option<crate::ModeIs>,
 }
 
 /// A view the tool in hand changed, and why.
@@ -661,6 +664,30 @@ impl ToolHost {
                     None => held.preset.as_ref().is_none_or(|taken| !stands(taken)),
                 }
         })
+    }
+
+    /// THE NEXT WAY OF DRAWING of the tool in hand, chosen through the bar's own door ([`ToolEvent::Chose`]) and named
+    /// on the status line: what the key of the tool pressed again does when the settings say so. The way after the one
+    /// in force that the tool can take now, round to the first. `None` when the tool has no ways ([`Derived::ways`])
+    /// or only one. The way the bar left in force is what the next take is given, not the way the key took.
+    pub fn next_way(&mut self, view: &HostView<'_>) -> Option<Vec<HostEffect>> {
+        let held = self.held.as_ref()?;
+        let next = choice::next_way(held)?;
+        let bar_way = held.bar_way.clone().or_else(|| choice::way_in_force(held, &next.group));
+        let group = next.group.clone();
+        let mut effects = self.step(ToolEvent::Chose(next), view);
+        if let Some(held) = self.held.as_mut() {
+            held.bar_way = bar_way;
+        }
+        effects.extend(self.held.as_ref().and_then(|held| choice::way_said(held, &group)).map(HostEffect::Say));
+        Some(effects)
+    }
+
+    /// Whether the tool in hand draws shapes ([`crate::Flow::Drawing`]): under "Cycles through its modes" pressing it
+    /// again never puts it down.
+    #[must_use]
+    pub fn draws(&self) -> bool {
+        self.held.as_ref().is_some_and(|held| matches!(held.tool.spec().flow, crate::Flow::Drawing(_)))
     }
 
     /// Takes a tool: the one in hand is put down first; the selection made before is taken by the slots that want
