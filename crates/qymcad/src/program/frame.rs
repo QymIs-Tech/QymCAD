@@ -124,6 +124,7 @@ impl FrameHost<Ask> for Program {
         match keys {
             KeysTo::TopModal(_) => Vec::new(),
             KeysTo::Program(last) => {
+                crate::panels::hotkeys::esc_taken(ctx);
                 let mut asks = crate::panels::font_window::esc_taken(ctx, self);
                 let focus = keys::focus_of_frame(ctx, *last);
                 if let Some(view) = self.hand.tools.held() {

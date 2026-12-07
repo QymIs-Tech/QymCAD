@@ -606,6 +606,11 @@ THE PAGE OF THE KEYS in the settings ("Keyboard"): every action the program answ
 - `pub(crate) struct Hotkeys` - THE PAGE OF THE KEYS and what it waits for.
 - `impl Hotkeys`
   - `pub(crate) fn page(&mut self, ui: &mut egui::Ui, world: &crate::program::World) -> Vec<Ask>` - THE PAGE OF THE KEYS in the settings window: the press waited for, the filter and the way back to the factory keys, the areas and their rows, the notes under them.
+- `struct ClashAsked` - The question of a clash standing on the page, marked with the pass of the frame that drew it: what tells the frame that reads the keys before the window is drawn that Esc is the question's.
+- `struct KeepAsked` - Esc taken for the question of a clash: the page answers "Keep as it was" when it is next drawn.
+- `fn asked_id() -> egui::Id` - Where the page marks the question standing.
+- `fn keep_id() -> egui::Id` - Where Esc taken for the question waits for the page.
+- `pub(crate) fn esc_taken(ctx: &egui::Context)` - ESC WHILE THE QUESTION OF A CLASH STANDS is the question's: taken from the frame before the tool in hand reads the keys, it answers "Keep as it was" and the tool behind the settings keeps its stage.
 - `struct Shown` - What the window reads of the program this frame.
 - `impl Shown<'_>`
   - `fn label(&self, action: &ActionId) -> String` - The key of `action` as this system writes it; empty when it has none.

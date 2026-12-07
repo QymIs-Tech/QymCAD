@@ -62,6 +62,14 @@ impl Hotkeys {
     /// keys, the areas and their rows, the notes under them. The settings page scrolls; the table has no scroll of
     /// its own.
     pub(crate) fn page(&mut self, ui: &mut egui::Ui, world: &crate::program::World) -> Vec<Ask> {
+        let kept = ui.ctx().data_mut(|data| {
+            let asked = data.get_temp::<KeepAsked>(keep_id());
+            data.remove::<KeepAsked>(keep_id());
+            asked
+        });
+        if kept.is_some() {
+            self.clash = None;
+        }
         let shown = Shown {
             words: &world.words,
             keys: &world.store.settings().hotkeys,
@@ -93,7 +101,49 @@ impl Hotkeys {
         for note in [key!("hotkeys-note"), key!("hotkeys-alt-note"), key!("hotkeys-rebind-note")] {
             ui.add(egui::Label::new(egui::RichText::new(shown.words.say_key(note)).weak().small()).wrap());
         }
+        let pass = ui.ctx().cumulative_pass_nr();
+        ui.ctx().data_mut(|data| {
+            if self.clash.is_some() {
+                data.insert_temp(asked_id(), ClashAsked { pass });
+            } else {
+                data.remove::<ClashAsked>(asked_id());
+            }
+        });
         asks
+    }
+}
+
+/// The question of a clash standing on the page, marked with the pass of the frame that drew it: what tells the frame
+/// that reads the keys before the window is drawn that Esc is the question's.
+#[derive(Clone, Copy)]
+struct ClashAsked {
+    pass: u64,
+}
+
+/// Esc taken for the question of a clash: the page answers "Keep as it was" when it is next drawn.
+#[derive(Clone, Copy)]
+struct KeepAsked;
+
+/// Where the page marks the question standing.
+fn asked_id() -> egui::Id {
+    egui::Id::new("settings-keys-clash-asked")
+}
+
+/// Where Esc taken for the question waits for the page.
+fn keep_id() -> egui::Id {
+    egui::Id::new("settings-keys-clash-keep")
+}
+
+/// ESC WHILE THE QUESTION OF A CLASH STANDS is the question's: taken from the frame before the tool in hand reads the
+/// keys, it answers "Keep as it was" and the tool behind the settings keeps its stage. The question counts as standing
+/// when the page drew it in the last frame or this one, so a window closed since takes no Esc. Reported behaviour: Esc
+/// at the question left it standing and put down the tool behind the settings.
+pub(crate) fn esc_taken(ctx: &egui::Context) {
+    let pass = ctx.cumulative_pass_nr();
+    let asked = ctx.data(|data| data.get_temp::<ClashAsked>(asked_id()));
+    let stands = asked.is_some_and(|asked| asked.pass.saturating_add(1) >= pass);
+    if stands && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+        ctx.data_mut(|data| data.insert_temp(keep_id(), KeepAsked));
     }
 }
 

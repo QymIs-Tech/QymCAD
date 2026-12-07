@@ -73,6 +73,7 @@ mod private_samples;
 mod props;
 mod rules;
 mod seat_lost;
+mod settings_keys;
 mod settings_pages;
 mod settings_rows;
 mod settings_search;
