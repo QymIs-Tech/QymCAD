@@ -8,9 +8,7 @@
 
 use std::sync::Arc;
 
-use qymcad_kernel_port::{
-    Answer, BodyKey, Combine, Intent, MeshAsk, PrimitiveAsk, PrimitiveShape, Question, Validity, Work,
-};
+use qymcad_kernel_port::{Answer, BodyKey, Combine, Intent, MeshAsk, PrimitiveAsk, PrimitiveShape, Question, Work};
 use qymcad_math::{Length, Placement, Point3, Vec3};
 use qymcad_mesh::{Mesh, Triangle, Triangle3, VertexIndex};
 
@@ -77,11 +75,6 @@ fn a_triangle_of_no_area_makes_no_face() {
     assert!(made.is_err(), "a mesh of nothing became a body: {made:?}");
 }
 
-/// Whether `body` of `k` is sound by the kernel's check.
-fn sound(k: &Kernel, body: u64) -> bool {
-    !matches!(k.ask(&Question::Validity { body: BodyKey::from_bits(body) }), Answer::Validity(Validity::Broken))
-}
-
 #[test]
 fn a_body_of_a_mesh_is_shown_by_its_own_triangles() {
     // a ball of 0.2 in 40 x 20 bands is drawn by the 1 520 triangles it came as, at 0.1 and at 0.001; so is a flat
@@ -125,7 +118,7 @@ fn a_body_of_a_mesh_is_sound_as_it_is_made_wound_either_way() {
         if volume <= 0.0 {
             faults.push(format!("wound {}: the body holds {volume}, inside out", wound.way));
         }
-        if !sound(&k, 1) {
+        if !k.sound(1) {
             faults.push(format!("wound {}: the kernel's check refuses a body of a closed clean mesh", wound.way));
         }
     }
@@ -171,7 +164,7 @@ fn a_large_body_of_a_mesh_with_a_face_flat_to_its_precision_is_sound() {
     let faces = k.faces(1).len();
     let volume = k.volume(1);
     assert!(faces == 6 && volume > 0.0, "the cube came as {faces} faces of {volume} mm^3, not six of a cube");
-    assert!(sound(&k, 1), "the kernel's check refuses a body whose flat face holds its corners to a file's precision");
+    assert!(k.sound(1), "the kernel's check refuses a body whose flat face holds its corners to a file's precision");
 }
 
 /// The mesh `k` draws `body` as at `deflection`.
@@ -193,7 +186,7 @@ fn a_plate_with_a_hole_comes_back_the_same_plate() {
     let faces = back.faces(1).len();
     let volume = back.volume(1);
     let solids = back.ask(&Question::SolidCount { body: BodyKey::from_bits(1) });
-    assert!(sound(&back, 1), "the plate of its mesh is broken");
+    assert!(back.sound(1), "the plate of its mesh is broken");
     assert!(matches!(solids, Answer::SolidCount(1)), "the plate of its mesh is {solids:?}");
     assert!((volume - want).abs() < 1e-6, "the plate of its mesh holds {volume}, not {want}");
     assert_eq!(faces, 10, "top and bottom with their hole, four sides out and four in: {faces} faces");
@@ -216,7 +209,7 @@ fn a_cylinder_of_its_mesh_keeps_its_caps_whole() {
     let back = taken(mesh.clone());
     let faces = back.faces(1).len();
     let volume = back.volume(1);
-    assert!(sound(&back, 1), "the cylinder of its mesh is broken");
+    assert!(back.sound(1), "the cylinder of its mesh is broken");
     assert!((volume - held).abs() < 1e-6 * held, "the cylinder of its mesh holds {volume}, the mesh {held}");
     assert_eq!(faces, walls / 2 + 2, "the caps are not one face each, or the strips not merged: {faces} faces");
 }
@@ -238,7 +231,7 @@ fn a_fine_mesh_of_a_ball_becomes_a_sound_body_of_its_volume() {
         let count = mesh.triangles().len();
         let back = taken(mesh);
         let volume = back.volume(1);
-        if !sound(&back, 1) || (volume - held).abs() > 1e-6 * held {
+        if !back.sound(1) || (volume - held).abs() > 1e-6 * held {
             faults.push(format!("{count} triangles at {deflection}: {volume} mm^3 against the mesh's {held}"));
         }
     }

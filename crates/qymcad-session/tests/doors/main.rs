@@ -62,6 +62,7 @@ mod rebuild;
 mod recognise_deleted;
 mod redrawn_profile;
 mod remembered;
+mod reported_roundings;
 mod sample;
 mod save_honest;
 mod saving;

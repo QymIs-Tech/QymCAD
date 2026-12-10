@@ -12,7 +12,7 @@ use qymcad_kernel_port::{
     Answer, BlockSize, BodyKey, BodyOperation, Combine, Diagnostic, DiagnosticSink, Diagnostics, EdgeInfo, EdgeName,
     FaceInfo, FaceName, GeomQuality, Intent, Junction, KernelFactory, KernelRefusal, KernelSession, KernelSettings,
     Landed, NameBook, NameId, NameLookup, NeverStop, NewName, NodeKey, PrimitiveAsk, PrimitiveShape, Profiles,
-    Question, RoleRecipe, RoleSources, Stop, TrialOutcome, Work,
+    Question, RoleRecipe, RoleSources, Stop, TrialOutcome, Validity, Work,
 };
 use qymcad_math::{Frame3, Length, Placement, Plane, Point2, Point3, Span2, Unit3, Vec3};
 use qymcad_occt::OcctFactory;
@@ -218,6 +218,11 @@ impl Kernel {
     /// The answer of `question`.
     pub(crate) fn ask(&self, question: &Question) -> Answer {
         self.session.ask(question).expect("the question is answered")
+    }
+
+    /// Whether `body` is a sound shape by the kernel's check.
+    pub(crate) fn sound(&self, body: u64) -> bool {
+        matches!(self.ask(&Question::Validity { body: BodyKey::from_bits(body) }), Answer::Validity(Validity::Sound))
     }
 
     /// The exact volume of `body`.

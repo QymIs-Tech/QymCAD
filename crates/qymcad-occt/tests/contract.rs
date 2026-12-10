@@ -100,6 +100,7 @@ mod contract {
     mod merges;
     mod naming;
     mod normals;
+    mod pocket_blends;
     mod profiles;
     mod questions;
     mod reasons;

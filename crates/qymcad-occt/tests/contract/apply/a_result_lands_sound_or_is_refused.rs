@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use qymcad_curve2::{BSpline, Closure, Curve, Offset, OffsetSide, SplineThrough};
 use qymcad_kernel_port::{
     Answer, BodyKey, BodyKind, BooleanAsk, Combine, EdgeChoice, FaceSet, FilletAsk, FilletRadius, Intent, Joining,
-    NameId, PushAsk, Question, RefusalReason, ShellAsk, ShellSide, StitchAsk, Validity, Work,
+    NameId, PushAsk, Question, RefusalReason, ShellAsk, ShellSide, StitchAsk, Work,
 };
 use qymcad_math::{Length, Point2, Point3, Vec3};
 
@@ -30,11 +30,6 @@ const OUT: u64 = 3;
 const TOOL: u64 = 4;
 /// The shell with its rim rounded.
 const ROUNDED: u64 = 5;
-
-/// Whether `body` is a sound shape.
-fn sound(k: &Kernel, body: u64) -> bool {
-    matches!(k.ask(&Question::Validity { body: BodyKey::from_bits(body) }), Answer::Validity(Validity::Sound))
-}
 
 /// A block of 40 x 30 x 20 shelled inward 2, open at the top and the bottom, landed as `STEP`: 5280 mm^3.
 fn through_shell(k: &mut Kernel) {
@@ -62,7 +57,7 @@ fn a_sound_push_still_goes_through() {
     let volume = k.volume(OUT);
     let want = Within { expected: 7080.0, tolerance: 1.0 };
     assert!(near(volume, want), "{volume:.1} instead of 7080: the wall went the wrong way");
-    assert!(sound(&k, OUT), "the pushed shell is not sound");
+    assert!(k.sound(OUT), "the pushed shell is not sound");
 }
 
 /// A RIM EATEN TO TWO STRIPS IS PUSHED SOUND, OR THE PUSH IS REFUSED AND THE PART IS LEFT ALONE: a rounding R1 of the
@@ -106,7 +101,7 @@ fn a_push_of_a_rim_eaten_to_strips_lands_sound_or_leaves_the_part_alone() {
     if let Err(refusal) = k.apply(Ask::on(Lands { body: OUT, from: ROUNDED }, push, Intent::AddsVolume)) {
         faults.extend(held.changed(&mut k));
         faults.extend(landed_nothing(&mut k, OUT));
-        if !sound(&k, ROUNDED) {
+        if !k.sound(ROUNDED) {
             faults.push(format!("refused {:?}, and the source is no longer sound", refusal.reason));
         }
         let after = k.volume(ROUNDED);
@@ -115,7 +110,7 @@ fn a_push_of_a_rim_eaten_to_strips_lands_sound_or_leaves_the_part_alone() {
         }
     } else {
         faults.extend(held.changed(&mut k));
-        if !sound(&k, OUT) {
+        if !k.sound(OUT) {
             faults.push(String::from("the pushed body is not sound"));
         }
         let grown = k.volume(OUT) - before;
@@ -313,10 +308,10 @@ fn an_oversize_rounding_is_refused_and_a_small_one_lands_sound() {
         let landed = k.apply(Ask::on(Lands { body: OUT, from: STEP }, rounding, Intent::ChangesFaces));
         let what = format!("{}, R{}", row.name, row.radius);
         match (row.expected, landed) {
-            (Expected::Sound, Ok(_)) if sound(&k, OUT) => {}
+            (Expected::Sound, Ok(_)) if k.sound(OUT) => {}
             (Expected::Sound, Ok(_)) => faults.push(format!("{what}: landed broken")),
             (Expected::Sound, Err(r)) => faults.push(format!("{what}: refused {:?}", r.reason)),
-            (Expected::Refused, Ok(_)) => faults.push(format!("{what}: landed, sound: {}", sound(&k, OUT))),
+            (Expected::Refused, Ok(_)) => faults.push(format!("{what}: landed, sound: {}", k.sound(OUT))),
             (Expected::Refused, Err(r)) if matches!(r.reason, RefusalReason::KernelFault) => {
                 faults.push(format!("{what}: refused as a fault of the kernel"));
             }
@@ -409,7 +404,7 @@ fn a_body_read_back_is_checked_sound_once() {
     fresh.session().load_bodies(&blobs).expect("setup: the rounded ring read back");
     let timed = |k: &Kernel| {
         let start = Instant::now();
-        let is_sound = sound(k, OUT);
+        let is_sound = k.sound(OUT);
         TimedAnswer { sound: is_sound, took: start.elapsed() }
     };
     let first = timed(&fresh);
