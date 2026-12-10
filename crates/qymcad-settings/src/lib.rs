@@ -50,7 +50,8 @@ pub use look::{
     UpdateSettings, ViewcubeSize, ViewportSettings, ZoomAt, ZoomWhileEditing,
 };
 pub use machine::{
-    AdapterChoice, AdapterPick, Backend, GraphicsStep, LastAsked, MachineState, RecentFiles, RecentGone, RecentOpen,
+    AdapterChoice, AdapterPick, Backend, BuildRun, GraphicsStep, LastAsked, MachineState, RanAs, RecentFiles,
+    RecentGone, RecentOpen,
 };
 pub use page::{PageId, RowPlace, Shelf, groups, named_apart, pages};
 pub use released::{Carried, carried_from_released, released_action};

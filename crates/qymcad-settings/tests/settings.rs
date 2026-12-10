@@ -17,6 +17,8 @@ use qymcad_settings::{
 use qymcad_settings::{BarSet, PanelKey};
 use qymcad_settings::{Element, PageId, RowPlace, pages};
 
+#[path = "settings/build_run.rs"]
+mod build_run;
 #[path = "settings/every_row_kept.rs"]
 mod every_row_kept;
 #[path = "settings/graphics_choice.rs"]

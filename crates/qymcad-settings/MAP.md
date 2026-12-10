@@ -398,6 +398,10 @@ What the program remembers of this machine, apart from what the person prefers: 
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 - `pub struct MachineState` - What the program remembers of this machine.
+- `pub enum RanAs` - THE BUILD THE LAST START RAN AS: what tells the first start of another version, which opens no project by itself - a project the version before left can hang the start of this one.
+- `pub enum BuildRun` - Whether a start runs the build the last start ran as, or another.
+- `impl MachineState`
+  - `pub fn build_run(&self, build: &str) -> BuildRun` - WHETHER `build` IS THE BUILD THE LAST START RAN AS ([`RanAs`]): the one rule of the first start of a version.
 
 ## `qymcad_settings::page`
 

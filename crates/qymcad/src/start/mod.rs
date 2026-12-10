@@ -23,10 +23,10 @@ use qymcad_kernel_port::{DiagnosticSink, KernelFactory};
 use qymcad_math::Point3;
 use qymcad_notice::{Notice, Source};
 use qymcad_occt::{OcctFactory, StartRefusal};
-use qymcad_phrase::{Phrase, Said, Tone};
+use qymcad_phrase::{Arg, Phrase, Said, Tone};
 use qymcad_plugin_host::{Doors, Grants, LoadAsk, NoNet, PluginHost, PluginLimits, plugin_folder};
 use qymcad_session::{FileRequest, Session, SessionStart};
-use qymcad_settings::{KernelThreads, Opened, Settings, StartScreen, StartWith};
+use qymcad_settings::{BuildRun, KernelThreads, Opened, RanAs, Settings, StartScreen, StartWith};
 use qymcad_shell::{DialogId, ShellRequest};
 use qymcad_threads::{StartRefused, ThreadCount, ThreadPool};
 use qymcad_tool::{RegistryError, ToolHost};
@@ -309,17 +309,29 @@ fn load_plugins(
 
 impl Program {
     /// THE FIRST DOCUMENT: an autosave of a run that died is offered back; the last project is opened when the
-    /// settings ask for it and it is still there; the start screen comes up when the settings ask for it.
+    /// settings ask for it and it is still there - but not by the first start of another build, which says so and
+    /// starts empty, the project left in the recent files: a project the version before left can hang the start of
+    /// this one. The build this start runs as is remembered on the machine; the start screen comes up when the
+    /// settings ask for it.
     fn open_what_the_settings_name(&mut self, settings: &Settings) {
         self.tell_of_crashes();
+        let build = BuildStamp::of_this_build().line();
+        let run = self.world.store.machine().build_run(&build);
         let session = &mut self.world.session;
         let _looked = session.file(FileRequest::LookForRecovery);
         if settings.general.start_with == StartWith::LastProject
             && let Some(last) = self.world.store.machine().recent.files().first()
             && last.is_file()
         {
-            let _opening = session.file(FileRequest::Open(last.clone()));
+            if run == BuildRun::Same {
+                let _opening = session.file(FileRequest::Open(last.clone()));
+            } else {
+                let name = last.file_name().map_or_else(|| last.display().to_string(), |n| n.to_string_lossy().into());
+                let phrase = Phrase::new(qymcad_phrase::key!("start-new-version-empty")).with("name", Arg::Text(name));
+                session.say(Notice { tone: Tone::Info, phrase }, Source::Program);
+            }
         }
+        let _saved = self.world.store.remember(|machine| machine.ran_as = RanAs::Build { line: build });
         // The start screen greets a blank slate; a project opening above makes it go by itself once it lands.
         if settings.general.start_screen == StartScreen::Shown {
             self.hand.start = crate::program::StartScreenState::ByItself;

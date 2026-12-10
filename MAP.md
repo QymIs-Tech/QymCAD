@@ -2306,6 +2306,8 @@ Doors:
 - `pages`, `groups`, `named_apart`, `PageId`, `RowPlace` - the list of pages and the groups of a page, read from the rows; whether a group is headed and listed (two rows or more, or one opening a page of its own)
 - `effects_of` - what a change of a field asks of the program
 - `Choice`, `Toggle`, `items_of`, `ChoiceItem`, `Switched` - a setting chosen among named variants or ticked on and off
+- `MachineState::build_run`, `RanAs`, `BuildRun` - the build the last start on this machine ran as, and whether a start
+  is of the same build or the first of another (which opens no project by itself)
 - `MachineState`, `RecentFiles`, `GraphicsStep`, `AdapterChoice`, `LastAsked` - what this machine remembers, in its
   own file (the adapter picked and the one that drew last among it)
 - `GeneralSettings`, `MeshDensity` - the general section; how finely bodies are drawn is chosen there, a drawing
@@ -2348,7 +2350,7 @@ Must not:
 | `qymcad_settings::layout` | Where the panels stand and how the bars of tools look, and the code that names a workbench in the settings. | `BarAlign`, `BarLines`, `BarLook`, `BarOpacity`, `BarSet`, `BarSize`, `Captions`, `LayoutSettings`, `NotACode`, `PanelKey`, `PanelOpacity`, `ToolBarPlace`, `WorkbenchCode` | `as_str`, `new` |
 | `qymcad_settings` | What a person sets, what the machine remembers, and the keys. | `Settings` |  |
 | `qymcad_settings::look` | The sections of how the program looks and moves: appearance, the viewport, graphics, the update check. | `AppearanceSettings`, `DevWatch`, `Engine`, `FaceShading`, `FieldOfView`, `GhostAlpha`, `GizmoSize`, `GraphicsSettings`, `IconChoice`, `ModelEdges`, `MouseNav`, `OrbitAbout`, `PickPrecision`, `Projection`, `Samples`, `UiScale`, `UpdateEvery`, `UpdateSettings`, `ViewcubeSize`, `ViewportSettings`, `ZoomAt`, `ZoomWhileEditing` | `count`, `of_count`, `share` |
-| `qymcad_settings::machine` | What the program remembers of this machine, apart from what the person prefers: the graphics adapter and the | `AdapterChoice`, `AdapterPick`, `Backend`, `GraphicsStep`, `LastAsked`, `MachineState`, `RecentFiles`, `RecentGone`, `RecentOpen` | `clear`, `down`, `files`, `forget`, `key`, `limit`, `opened` |
+| `qymcad_settings::machine` | What the program remembers of this machine, apart from what the person prefers: the graphics adapter and the | `AdapterChoice`, `AdapterPick`, `Backend`, `BuildRun`, `GraphicsStep`, `LastAsked`, `MachineState`, `RanAs`, `RecentFiles`, `RecentGone`, `RecentOpen` | `build_run`, `clear`, `down`, `files`, `forget`, `key`, `limit`, `opened` |
 | `qymcad_settings::page` | Where a row stands in the settings window: its page and the group on the page. The one job owned here: the order | `PageId`, `RowPlace`, `Shelf` | `groups`, `in_group`, `label`, `named_apart`, `on`, `owner`, `pages`, `shelf` |
 | `qymcad_settings::released` | THE SETTINGS OF THE RELEASED PROGRAM, read once: the first start with no `settings.ron` reads the released | `Carried` | `carried_from_released`, `released_action` |
 | `qymcad_settings::rows` | The table of rows: one row per setting, read by the settings window (which draws rows, never a field by hand), by | `Element`, `RowKind`, `RowRange`, `SettingRow`, `Special`, `StepWords`, `WorkbenchField`, `WorkbenchRow` | `own_row`, `own_rows`, `workbench_row` |

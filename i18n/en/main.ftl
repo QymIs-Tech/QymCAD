@@ -2527,3 +2527,4 @@ faults-row-hint = Click to go there
 faults-none = There are no errors or warnings in the document.
 fault-said = { $where }: { $what }
 status-cell = cell { $size }
+start-new-version-empty = This version starts for the first time: "{ $name }" was not opened by itself, as a project the version before left can hang the start. Open it from the recent files.

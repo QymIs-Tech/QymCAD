@@ -67,3 +67,59 @@ fn a_last_project_gone_starts_on_an_empty_document() {
     assert_eq!(opened, None, "a file that is gone is held as the document");
     assert_eq!(nodes, 0, "the program started on a document of {nodes} nodes, not an empty one");
 }
+
+/// The build a machine says its last start ran as, before the start the probe looks at.
+#[derive(Clone, Copy, Debug)]
+enum RanBefore {
+    /// Another build: a version installed over the one that ran here.
+    Other,
+    /// None: a machine the version before this one ran on, which kept no build.
+    Never,
+}
+
+/// THE FIRST START OF ANOTHER BUILD OPENS NO PROJECT BY ITSELF, AND SAYS SO: the block saved in a run before, the
+/// settings asking for the last project, the machine saying its last start ran another build, or none - the start
+/// opens an empty document, keeps the block first in the recent files and says why on the line of messages; the start
+/// after it, of the same build, opens the block by itself. Reported behaviour: a project the version before left hung
+/// the first start of the new one on its splash.
+#[test]
+fn the_first_start_of_another_build_opens_no_project_by_itself_and_says_so() {
+    let mut faults = Vec::new();
+    for before in [RanBefore::Other, RanBefore::Never] {
+        let RunBefore { home, saved } = block_saved_in_a_run_before(&format!("start-new-build-{before:?}"));
+        let ran_as = match before {
+            RanBefore::Other => qymcad_settings::RanAs::Build { line: "v0.0.0-dev.20200101 (000000000)".to_owned() },
+            RanBefore::Never => qymcad_settings::RanAs::Never,
+        };
+        let store = qymcad_settings::SettingsStore::open(qymcad_home::Home::under(home.path().to_path_buf())).store;
+        let mut store = store;
+        let _saved = store.remember(|machine| machine.ran_as = ran_as.clone());
+        // started once, with no start before it on the home: a start before it would be the first of this build
+        let machine = Machine { greeting: Greeting::FirstRun, ..Machine::of(home) };
+        let mut driver = Driver::start(machine).unwrap_or_else(|error| panic!("the program starts: {error}"));
+        driver.settle().expect("the program comes to rest");
+        let opened = file_of(&driver);
+        let nodes = driver.harness().read(|read| read.doc().timeline().order().len()).unwrap_or_default();
+        let name = saved.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let said = driver.harness().say(
+            &qymcad_phrase::Phrase::new(qymcad_phrase::key!("start-new-version-empty"))
+                .with("name", qymcad_phrase::Arg::Text(name)),
+        );
+        let told = driver.harness().told().iter().any(|told| told.words == said);
+        let home = driver.quit_keeping_home();
+        if opened.is_some() || nodes != 0 {
+            faults.push(format!("{before:?}: the first start opened {opened:?}, {nodes} nodes"));
+        }
+        if !told {
+            faults.push(format!("{before:?}: the line of messages does not say {said:?}"));
+        }
+        let mut driver = again_on(home);
+        driver.settle().expect("the program comes to rest");
+        let reopened = file_of(&driver);
+        driver.quit();
+        if reopened.as_ref() != Some(&saved) {
+            faults.push(format!("{before:?}: the start after it opened {reopened:?}, not the block"));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}

@@ -188,4 +188,41 @@ pub struct MachineState {
     pub recent: RecentFiles,
     /// The unit last chosen for a format without units, by the format's code: the next file of it comes in the same.
     pub import_units: BTreeMap<String, String>,
+    /// The build of the program the last start on this machine ran as.
+    pub ran_as: RanAs,
+}
+
+/// THE BUILD THE LAST START RAN AS: what tells the first start of another version, which opens no project by itself
+/// - a project the version before left can hang the start of this one.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RanAs {
+    /// No start of this program has run here yet, or one of a version that kept no build: a machine the version before
+    /// ran on.
+    #[default]
+    Never,
+    /// The build, as its stamp says it (the release tag, or the version and the commit of a build of no release).
+    Build {
+        /// The line of the build.
+        line: String,
+    },
+}
+
+/// Whether a start runs the build the last start ran as, or another.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BuildRun {
+    /// The same build.
+    Same,
+    /// Another build, or the first start this program records.
+    New,
+}
+
+impl MachineState {
+    /// WHETHER `build` IS THE BUILD THE LAST START RAN AS ([`RanAs`]): the one rule of the first start of a version.
+    #[must_use]
+    pub fn build_run(&self, build: &str) -> BuildRun {
+        match &self.ran_as {
+            RanAs::Build { line } if line == build => BuildRun::Same,
+            RanAs::Build { .. } | RanAs::Never => BuildRun::New,
+        }
+    }
 }

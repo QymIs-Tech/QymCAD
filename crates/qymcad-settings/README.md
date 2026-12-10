@@ -34,6 +34,8 @@ the combinations each system keeps for itself, rebinding with clashes, and follo
 - `pages`, `groups`, `named_apart`, `PageId`, `RowPlace` - the list of pages and the groups of a page, read from the rows; whether a group is headed and listed (two rows or more, or one opening a page of its own)
 - `effects_of` - what a change of a field asks of the program
 - `Choice`, `Toggle`, `items_of`, `ChoiceItem`, `Switched` - a setting chosen among named variants or ticked on and off
+- `MachineState::build_run`, `RanAs`, `BuildRun` - the build the last start on this machine ran as, and whether a start
+  is of the same build or the first of another (which opens no project by itself)
 - `MachineState`, `RecentFiles`, `GraphicsStep`, `AdapterChoice`, `LastAsked` - what this machine remembers, in its
   own file (the adapter picked and the one that drew last among it)
 - `GeneralSettings`, `MeshDensity` - the general section; how finely bodies are drawn is chosen there, a drawing

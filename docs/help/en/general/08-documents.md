@@ -8,7 +8,8 @@ shows how it is built. After that the program opens with the start screen: **New
 library**. **New part** makes a document with a part and takes you into it. **New assembly** makes an empty assembly:
 a part is added to it with the **New part** button (key **N**). The start screen is also in **Windows -> Start
 screen**; whether it shows at the start, and whether the last project reopens, is set in **Settings -> Files and
-work**.
+work**. The first start of a new version opens no project by itself and says so: open the last one from the recent
+files.
 
 ## Saving and opening
 
