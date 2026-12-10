@@ -17,8 +17,8 @@
 //! - [`clash_looks`]: the bodies of an assembly that go into each other, as the looks that paint them in the colour of
 //!   a clash.
 //! - [`shown`]: THE VISIBILITY RULE, `Shown::Yes(Standing)` or `Shown::No(HiddenBecause)`, for every kind of item. The
-//!   scene is made from it, so what is pickable is what is drawn: the body of a refused node is its last good body,
-//!   drawn and picked alike.
+//!   scene is made from it, so what is pickable is what is drawn: the body a refused node passes through is drawn
+//!   and picked alike.
 //! - [`Scene::cast`], [`Scene::edges_near`]: the questions of the pick, one ray query each (under 2 ms on a document of
 //!   138 bodies; [`Visited`] counts the walk).
 //! - [`scene_bounds`]: the box of what is shown or of a selection, for the fit and the framing of the view.

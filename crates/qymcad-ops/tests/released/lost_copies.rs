@@ -80,7 +80,7 @@ fn ringed(name: &str, ring: Ring) -> Ringed {
             source: Bench::body_ref(source),
             count: Value::literal(ring.count),
             angle: Value::literal(ring.angle),
-            axis: ArrayAxis::PartZ,
+            axis: ArrayAxis::Part(qymcad_doc::Axis3::Z),
         }),
     );
     Ringed { came, source_faces }

@@ -93,11 +93,20 @@ struct Bench {
     built: Built<NameId>,
     /// The lines the edges are drawn as; none where only the edges' own places matter.
     lines: Vec<EdgeLine>,
+    /// The axes of the round faces; none here.
+    axes: BTreeMap<NameId, AxisLine>,
 }
 
 impl Bench {
     fn live(&self) -> Live<'_> {
-        Live { built: &self.built, lines: &self.lines, names: &self.names, witnessing: None, pools: None }
+        Live {
+            built: &self.built,
+            lines: &self.lines,
+            axes: &self.axes,
+            names: &self.names,
+            witnessing: None,
+            pools: None,
+        }
     }
 
     /// `picked` looked for with what a pick saw, and how it was found.
@@ -190,7 +199,7 @@ fn the_one_edge_of_a_pair_is_found_whatever_its_ends() {
     let other_end = face(&mut names, face_name(FaceRole::Wall, 6, 0));
     let live = edge(&mut names, EdgeOf { faces: [p.wall, p.base_piece], ends: [p.end_a, other_end], index: 0 });
     let built = Built::new(Mesh::default(), Vec::new(), vec![straight(live, 0.0)]).expect("a body of one edge");
-    let bench = Bench { names, built, lines: Vec::new() };
+    let bench = Bench { names, built, lines: Vec::new(), axes: BTreeMap::new() };
     let found = Picking { now: Some(live), by: vec![FoundBy::CanonicalEdge] };
     assert_eq!(bench.pick(Picked { name: picked, seen: None }), found);
 }
@@ -207,7 +216,7 @@ fn twins_of_a_pair_are_told_by_place_never_by_their_number() {
     let second = edge(&mut names, EdgeOf { faces: [p.wall, p.base_piece], ends: [p.end_a, p.end_b], index: 1 });
     let edges = vec![straight(first, 0.0), straight(second, 5.0)];
     let built = Built::new(Mesh::default(), Vec::new(), edges).expect("a body of two edges");
-    let bench = Bench { names, built, lines: Vec::new() };
+    let bench = Bench { names, built, lines: Vec::new(), axes: BTreeMap::new() };
     let seen = PlaceHint { at: Point3 { x: 5.0, y: 0.0, z: 0.0 }, way: Some(Unit3::X) };
     let by_place = Picking { now: Some(first), by: vec![FoundBy::Place] };
     assert_eq!(bench.pick(Picked { name: picked, seen: Some(seen) }), by_place);
@@ -230,7 +239,7 @@ fn a_pick_the_table_never_held_found_nowhere_is_said_lost() {
     let p = pair(&mut names);
     let kept = edge(&mut names, EdgeOf { faces: [p.wall, p.base_piece], ends: [p.end_a, p.end_b], index: 0 });
     let built = Built::new(Mesh::default(), Vec::new(), vec![straight(kept, 0.0)]).expect("a body of one edge");
-    let bench = Bench { names, built, lines: Vec::new() };
+    let bench = Bench { names, built, lines: Vec::new(), axes: BTreeMap::new() };
     let never = NameId::of_face(&face_name(FaceRole::Placed, 99, 0));
     let picks = TopoRef {
         query: TopoQuery::Picks(vec![Picked { name: kept, seen: None }, Picked { name: never, seen: None }]),
@@ -254,7 +263,7 @@ fn the_only_face_of_a_body_is_found() {
     let mesh = Mesh::new(corners, vec![triangle]).expect("a mesh of one triangle");
     let faces = vec![FaceTriangles { name: only, triangles: vec![TriangleIndex::new(0)] }];
     let built = Built::new(mesh, faces, Vec::new()).expect("a body of one face");
-    let bench = Bench { names, built, lines: Vec::new() };
+    let bench = Bench { names, built, lines: Vec::new(), axes: BTreeMap::new() };
     let found = Picking { now: Some(only), by: vec![FoundBy::OnlyFace] };
     assert_eq!(bench.pick(Picked { name: picked, seen: None }), found);
 }
@@ -278,7 +287,7 @@ fn a_face_pick_with_a_place_is_not_carried_onto_the_other_piece_elsewhere() {
         FaceTriangles { name: other, triangles: vec![TriangleIndex::new(1)] },
     ];
     let built = Built::new(mesh, faces, Vec::new()).expect("a body of two faces");
-    let bench = Bench { names, built, lines: Vec::new() };
+    let bench = Bench { names, built, lines: Vec::new(), axes: BTreeMap::new() };
     let far = PlaceHint { at: Point3 { x: 100.0, y: 100.0, z: 100.0 }, way: Some(Unit3::Z) };
     let lost = Picking { now: None, by: Vec::new() };
     assert_eq!(bench.pick(Picked { name: picked, seen: Some(far) }), lost, "a place seen");
@@ -318,7 +327,7 @@ fn an_edge_found_as_the_other_piece_marks_its_step() {
     let of_piece = edge(&mut names, EdgeOf { faces: [tube, new_piece], ends, index: 0 });
     let edges = vec![straight(of_whole, -21.0), straight(of_piece, 21.0)];
     let built = Built::new(Mesh::default(), Vec::new(), edges).expect("a body of two edges");
-    let bench = Bench { names, built, lines: Vec::new() };
+    let bench = Bench { names, built, lines: Vec::new(), axes: BTreeMap::new() };
     let carried = Picking { now: Some(of_piece), by: vec![FoundBy::OtherPiece] };
     assert_eq!(bench.pick(Picked { name: picked, seen: None }), carried, "the edge on the other piece");
     let mut report = crate::RebuildReport::default();
@@ -368,12 +377,17 @@ fn grown(centre: Point3, shares: &[Share]) -> Grown {
     // the mesh edges stand anywhere: the place steps read the lines the edges are drawn as
     let edges = live.iter().chain([&beside]).map(|n| straight(*n, 100.0)).collect();
     let built = Built::new(Mesh::default(), Vec::new(), edges).expect("a body of the shares and one edge beside");
-    let drawn = |name: NameId, points: Vec<Point3>| EdgeLine { name, points, junction: Junction::Sharp { lean: None } };
+    let drawn = |name: NameId, points: Vec<Point3>| EdgeLine {
+        name,
+        points,
+        junction: Junction::Sharp { lean: None },
+        faces: Vec::new(),
+    };
     let mut lines: Vec<EdgeLine> =
         live.iter().zip(shares).map(|(name, share)| drawn(*name, arc_share(centre, *share, 41))).collect();
     let away = |x: f64| Point3 { x: centre.x + x, y: centre.y + 10.0, z: centre.z };
     lines.push(drawn(beside, vec![away(0.0), away(10.0)]));
-    Grown { picked, bench: Bench { names, built, lines }, live }
+    Grown { picked, bench: Bench { names, built, lines, axes: BTreeMap::new() }, live }
 }
 
 /// Where a pick saw the share of the arc about `centre`: the middle of it drawn with 33 chords.

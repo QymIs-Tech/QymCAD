@@ -32,6 +32,7 @@ What the kernel hands back for a body: its mesh, its faces as groups of triangle
   - `pub fn mesh(&self) -> &Mesh` - The mesh.
   - `pub fn faces(&self) -> &[NamedFace<T>]` - The faces.
   - `pub fn edges(&self) -> &[MeshEdge<T>]` - The edges.
+  - `pub fn face_corners<'a>(&'a self, name: &'a T) -> impl Iterator<Item = Point3> + 'a where T: PartialEq` - THE CORNERS OF THE TRIANGLES OF THE FACES NAMED `name`, as built: the one walk the box, the span along an axis, the fitted sphere and the points in the world of a named face are read off.
   - `pub fn into_parts(self) -> BuiltParts<T>` - The body taken apart: mesh, faces, edges.
 - `pub struct BuiltParts` - The parts of a [`Built`] body, taken apart by [`Built::into_parts`].
 - `impl<T: Clone> Built<T>`
@@ -103,6 +104,7 @@ The triangle mesh and its one job: hold vertices and triangles whose every index
   - `pub fn area_vector(self) -> Vec3` - The cross product of the two sides from the first corner: square to the triangle, along its normal, twice its area long.
   - `pub fn centroid(self) -> Point3` - The mean of the corners.
   - `pub fn area(self) -> f64` - The area.
+  - `pub fn holds(self, p: Point3, within: f64) -> bool` - Whether `p` lies on the triangle: no farther than `within` from its plane, and inside its three sides once laid on that plane (on a side counts as inside).
   - `pub fn facet(self) -> Facet` - The normal, area and centroid.
 - `pub enum MeshRefusal` - Why a mesh, a face of it or a move of it was not made.
 - `impl MeshRefusal`

@@ -42,9 +42,9 @@ pub struct Operands<'a, T: Copy> {
     pub second: &'a [Contour<T>],
 }
 
-/// The combination of the closed contours of `operands.first` with those of `operands.second`. Each closed contour is a region of its own,
-/// whatever its winding; open contours are left out. The answer's outer loops run counter-clockwise and its holes
-/// clockwise; every edge is a piece of an input curve and carries that curve's tag.
+/// The combination of the closed contours of `operands.first` with those of `operands.second`. Each closed contour is a
+/// region of its own, whatever its winding; open contours are left out. The answer's outer loops run counter-clockwise
+/// and its holes clockwise; every edge is a piece of an input curve and carries that curve's tag.
 ///
 /// Several contours on a side are taken one by one: a union merges each into the answer so far, a subtraction cuts
 /// each of `b` out of every piece of `a`, an intersection keeps the common part of every pair, and the exclusive
@@ -624,7 +624,7 @@ fn reswept(arc: &Arc2, ends: Ends2) -> Option<Arc2> {
     let middle = ends.start.lerp(ends.end, 0.5);
     let across = (ends.end - ends.start).left().unit()?.get();
     let centre = middle + across * across.dot(arc.centre - middle);
-    let winding = if sweep.to_radians() > 0.0 { Winding::CounterClockwise } else { Winding::Clockwise };
+    let winding = Winding::of_signed(sweep.to_radians());
     let closed = Arc2::from_ends(centre, ends, winding)?;
     let Sweep::Part(turned) = closed.sweep else { return None };
     let turn = (turned.to_radians() - sweep.to_radians()).abs();

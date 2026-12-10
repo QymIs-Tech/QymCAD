@@ -4,7 +4,9 @@
 //! brought in again. What a row says is a phrase of the catalogue and what it asks is the request it carries; the
 //! window draws the one and sends the other.
 
-use qymcad_doc::{BasePlane, ComponentRec, DocView, Id, SourceRec};
+use std::collections::BTreeSet;
+
+use qymcad_doc::{AnyId, BasePlane, ComponentRec, DependencyIndex, DocView, Id, NameLinks, SourceRec};
 use qymcad_math::Point2;
 use qymcad_ops::{NewSketch, OpRequest, SketchOp, SketchSeat};
 use qymcad_phrase::{Arg, Measure, Phrase, Precision, key};
@@ -84,10 +86,27 @@ pub struct SourceRow {
 /// A kilobyte in bytes, as the released tree counted the size of a kept file.
 const KILO_PER_BYTE: f64 = 1.0 / 1024.0;
 
-/// THE KEPT FILES OF `doc`; none when it keeps none.
+/// THE KEPT FILES OF `doc` THE LEVEL `worked` SHOWS; none when it shows none. The root shows every kept file - a file
+/// no import reads any more is reached there alone; an assembly or a part shows the files read by an import, a piece
+/// of a mesh or a drawing of a sketch of itself or of a component inside it, so a part modelled here shows none.
+/// Reported behaviour: the list of the sources of imports stood in every part.
 #[must_use]
-pub fn source_rows(doc: DocView<'_>) -> Option<SourceRows> {
-    let kept = doc.sources();
+pub fn source_rows(doc: DocView<'_>, worked: Id<ComponentRec>) -> Option<SourceRows> {
+    let inside = |part: Id<ComponentRec>| doc.components().within(qymcad_doc::Nest { inner: part, outer: worked });
+    let read: BTreeSet<Id<SourceRec>> = if worked == doc.root() {
+        doc.sources().iter().map(|source| source.id).collect()
+    } else {
+        // who reads a kept file is the one index of dependents: an import, a piece of a mesh, a drawing of a sketch
+        let index = DependencyIndex::of(doc, NameLinks::IdsOnly);
+        let read_inside = |source: Id<SourceRec>| {
+            index
+                .dependents_of(AnyId::Source(source))
+                .into_iter()
+                .any(|reader| qymcad_doc::item_owner(doc, qymcad_doc::ItemRef::Record(reader)).is_ok_and(inside))
+        };
+        doc.sources().iter().map(|source| source.id).filter(|source| read_inside(*source)).collect()
+    };
+    let kept: Vec<&SourceRec> = doc.sources().iter().filter(|source| read.contains(&source.id)).collect();
     if kept.is_empty() {
         return None;
     }

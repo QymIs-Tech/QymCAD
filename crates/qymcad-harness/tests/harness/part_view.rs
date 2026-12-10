@@ -353,6 +353,8 @@ enum AxisBy {
     Edge,
     /// Two vertices, one after the other.
     TwoVertices,
+    /// "Pick an axis" chosen in the list of the axis, then a straight edge.
+    Listed,
 }
 
 /// The top of the block of the fixtures (40 x 30 x 10 from the origin).
@@ -364,35 +366,46 @@ const BLOCK_FOOT: Point3 = Point3 { x: 40.0, y: 0.0, z: 0.0 };
 /// The head of that edge.
 const BLOCK_HEAD: Point3 = Point3 { x: 40.0, y: 0.0, z: 10.0 };
 
-/// THE AXIS OF A CIRCULAR PATTERN IS PICKED IN THE VIEW: a straight edge, or two vertices one after the other, give an
-/// axis read on the body (followed through every rebuild), never the part's Z axis, and the pattern builds about it.
+/// THE AXIS OF A CIRCULAR PATTERN IS PICKED IN THE VIEW: a straight edge, two vertices one after the other, or "Pick an
+/// axis" chosen in the list of the axis and an edge then, give an axis read on the body (followed through every
+/// rebuild), never the part's Z axis, and the pattern builds about it.
 #[test]
 fn the_axis_of_a_circular_pattern_is_picked_in_the_view() {
     let mut faults = Vec::new();
-    for by in [AxisBy::Edge, AxisBy::TwoVertices] {
+    for by in [AxisBy::Edge, AxisBy::TwoVertices, AxisBy::Listed] {
         let mut driver = start(&format!("part-array-axis-{by:?}"));
         Fixture::Block.build(&mut driver).expect("the block is built");
         let tool = driver.tool("part", code!("array-circular")).expect("the circular pattern");
         let axis = match by {
-            AxisBy::Edge => vec![Aim::Edge(BLOCK_UPRIGHT)],
+            AxisBy::Edge | AxisBy::Listed => vec![Aim::Edge(BLOCK_UPRIGHT)],
             AxisBy::TwoVertices => vec![Aim::Vertex(BLOCK_FOOT), Aim::Vertex(BLOCK_HEAD)],
         };
         let mut picks = vec![Aim::Face(BLOCK_TOP)];
         picks.extend(axis);
-        let applied = driver.use_tool(&ToolUse::of(tool, picks, Vec::new()));
+        let pick = qymcad_tool::ModeIs {
+            group: qymcad_tool::ModeKey::of(code!("about")),
+            choice: qymcad_tool::ChoiceKey::of(code!("pick")),
+        };
+        let modes = if by == AxisBy::Listed { vec![pick] } else { Vec::new() };
+        let applied = driver.use_tool(&ToolUse { modes, ..ToolUse::of(tool, picks, Vec::new()) });
         let node = driver.last_node(Some(FeatureCode::CircularArray));
         let read = match node {
             Ok(AnyId::Node(node)) => driver
                 .harness()
                 .read(|read| match read.doc().node(node).map(|node| &node.kind) {
                     Some(qymcad_doc::FeatureKind::CircularArray(array)) => Some(match (&array.axis, by) {
-                        (qymcad_doc::ArrayAxis::Body(on), AxisBy::Edge) => {
+                        (qymcad_doc::ArrayAxis::Body(on), AxisBy::Edge | AxisBy::Listed) => {
                             matches!(on.axis, qymcad_doc::BodyAxis::Edge(_))
                         }
                         (qymcad_doc::ArrayAxis::Body(on), AxisBy::TwoVertices) => {
                             matches!(on.axis, qymcad_doc::BodyAxis::Vertices(_))
                         }
-                        (qymcad_doc::ArrayAxis::PartZ | qymcad_doc::ArrayAxis::Datum(_), _) => false,
+                        (
+                            qymcad_doc::ArrayAxis::Part(_)
+                            | qymcad_doc::ArrayAxis::Datum(_)
+                            | qymcad_doc::ArrayAxis::Line(_),
+                            _,
+                        ) => false,
                     }),
                     _ => None,
                 })

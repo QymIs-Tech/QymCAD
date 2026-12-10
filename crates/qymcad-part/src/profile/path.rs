@@ -2,7 +2,10 @@
 //! of one contour gives it, a sketch of several asks which), or a chain of edges of a body clicked in the view. The one
 //! job owned here: what a path slot holds as a path, and the values a reopened node puts back into it.
 
-use qymcad_doc::{AnyId, ContourRec, DocView, EdgePath, Id, ItemRef, SketchRec, SweepPath, TopoKind, TopoRef};
+use qymcad_doc::{
+    AnyId, ContourAsked, ContourRec, ContourUse, DocView, EdgePath, Id, ItemRef, SketchRec, SweepPath, TopoKind,
+    TopoRef,
+};
 use qymcad_pick::Hit;
 use qymcad_select::{Picked, SubRef};
 use qymcad_tool::{HitAnswer, SlotKey, SlotValue, ToolRead, ToolState};
@@ -43,10 +46,15 @@ pub(super) fn path_held(slot: &SlotKey, state: &ToolState, read: &ToolRead<'_>) 
     PathHeld::Path(SweepPath::Edges(EdgePath { body, edges: TopoRef::picks(picks) }))
 }
 
-/// The values a path slot holds for `path`, put back when its node is reopened: its contour, or its edges.
-pub(super) fn path_values(path: &SweepPath) -> Vec<SlotValue> {
+/// The values a path slot holds for `path`, put back when its node is reopened: its contour while it is still a run
+/// ([`qymcad_doc::DocView::contour_use`]) - one lost since is left out, as the profile's are, and the path is picked
+/// again - or its edges.
+pub(super) fn path_values(path: &SweepPath, doc: DocView<'_>) -> Vec<SlotValue> {
     match path {
-        SweepPath::Contour(contour) => vec![contour_item(*contour)],
+        SweepPath::Contour(contour) if doc.contour_use(*contour, ContourAsked::Run) == ContourUse::Usable => {
+            vec![contour_item(*contour)]
+        }
+        SweepPath::Contour(_) => Vec::new(),
         SweepPath::Edges(edges) => picked_names(&edges.edges)
             .into_iter()
             .map(|name| {
@@ -56,17 +64,23 @@ pub(super) fn path_values(path: &SweepPath) -> Vec<SlotValue> {
     }
 }
 
-/// The contour of its sketch a curve clicked lies in: the run of curves end to end it bounds; `None` for any other
-/// value.
+/// The contour of its sketch a curve clicked lies in: the run of curves end to end it bounds, still a run
+/// ([`qymcad_doc::SketchRec::contour_use`]); `None` for any other value.
 pub(super) fn curve_contour(doc: DocView<'_>, value: &SlotValue) -> Option<Id<ContourRec>> {
     let SlotValue::Item(Picked { item: ItemRef::Record(AnyId::Entity(curve)), sub: _ }) = value else { return None };
     let sketch = doc.sketch(doc.sketch_of(AnyId::Entity(*curve))?)?;
-    sketch.contours.iter().find(|contour| contour.boundary.contains(curve)).map(|contour| contour.id)
+    sketch
+        .contours
+        .iter()
+        .filter(|contour| contour.boundary.contains(curve))
+        .find(|contour| sketch.contour_use(contour.id, ContourAsked::Run) == ContourUse::Usable)
+        .map(|contour| contour.id)
 }
 
-/// Every contour of a sketch, open or closed: a path is a run of curves end to end.
+/// Every contour of a sketch a path can run along, open or closed: a run of curves end to end still drawn
+/// ([`qymcad_doc::SketchRec::contour_use`]); a contour waiting for its region or lost is no candidate.
 pub(super) fn contours(doc: DocView<'_>, sketch: Id<SketchRec>) -> Vec<Id<ContourRec>> {
-    doc.sketch(sketch).map_or_else(Vec::new, |s| s.contours.iter().map(|c| c.id).collect())
+    doc.sketch(sketch).map_or_else(Vec::new, |s| s.usable_contours(ContourAsked::Run).map(|c| c.id).collect())
 }
 
 /// THE CLOSED CONTOUR A CURVE PUT INTO A PATH SLOT STANDS FOR, as the hit of that contour: what the sweep takes as its

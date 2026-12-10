@@ -220,6 +220,12 @@ fn path_switches(id: &WorkbenchId) -> Result<Vec<PathSwitchSpec>, KitFault> {
             held: row_of(PrefField::ShowConstraints),
             shown: SwitchShown::Panel,
         },
+        PathSwitchSpec {
+            key: switch(crate::common::SHOW_DIMENSIONS)?,
+            word: MessageKey::Builtin(key!("sk-show-dimensions")),
+            held: row_of(PrefField::ShowDimensions),
+            shown: SwitchShown::Panel,
+        },
     ])
 }
 
@@ -483,6 +489,7 @@ impl Workbench for SketchBench {
             numbers: view.numbers,
             names: view.doc.names(),
             prefs: &prefs,
+            shown: crate::dimension_marks::shown_dimensions(view.switches),
         };
         let mut laid: Vec<Arc<dyn ViewLayout>> = vec![
             Arc::new(SketchBadges::lay(&ask, sheet)),

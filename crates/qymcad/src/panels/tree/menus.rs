@@ -196,6 +196,23 @@ pub(super) fn row_menu(
         (Shows::Record, Group::Components, ItemRef::Record(AnyId::Component(component))) => {
             component_menu(ui, &mut menu, component);
         }
+        // a component of another assembly brought into the context is taken out of it again here
+        (Shows::Around { part }, _, ItemRef::Record(AnyId::Component(other)))
+            if program
+                .world
+                .session
+                .read()
+                .doc()
+                .components()
+                .around(part)
+                .iter()
+                .any(|around| around.listed == other && around.how == qymcad_doc::AroundHow::BroughtIn) =>
+        {
+            if menu.entry(ui, ph::MINUS_CIRCLE, key!("tree-context-remove")) {
+                let member = qymcad_doc::ContextMember { part, other, membership: qymcad_doc::Membership::Removed };
+                menu.asks.push(Ask::Operation(OpRequest::Assembly(AssemblyOp::ContextMember(member))));
+            }
+        }
         // a component around the part worked in context is that part's choice to show, no record to change here
         (Shows::Record | Shows::Around { .. }, _, _) => {}
     }

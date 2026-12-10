@@ -360,7 +360,7 @@ impl Hooks for Hooked {
         if let ReopenTarget::Node(node) = target
             && let Some(FeatureKind::Primitive(primitive)) = read.doc.node(*node).map(|n| &n.kind)
         {
-            let mut state = usual::reopen_from_values(spec, target, &read.doc)?;
+            let mut state = usual::reopen_from_values(spec, target, read)?;
             // the place kept in the frame of the part, given back where the part stands, as a click holds it
             let world = read.worked_world();
             let turn = primitive.placement.rotation;
@@ -377,7 +377,7 @@ impl Hooks for Hooked {
                 .insert(self.at.clone(), SlotFill::of(vec![SlotValue::Space(SpacePoint { at, on: None, frame })]));
             return Ok(state);
         }
-        usual::reopen_from_values(spec, target, &read.doc)
+        usual::reopen_from_values(spec, target, read)
     }
 }
 
@@ -466,8 +466,9 @@ const CHANGED: f64 = 30.0;
 
 /// The contract of a primitive: made of its first sizes in an empty part, about the origin; each size typed at its
 /// first value makes the same; a point of the sheet with no sketch open refused (the tool takes points of space). The
-/// torus refuses a ring of 3 under its tube of 4; each number of the place typed at 0 makes the same. The first size typed as 30 on the node reopened, or read from a
-/// parameter set to 30, makes the shape of that first size; a sketch laid on its top follows the reopened change.
+/// torus refuses a ring of 3 under its tube of 4; each number of the place typed at 0 makes the same. The first size
+/// typed as 30 on the node reopened, or read from a parameter set to 30, makes the shape of that first size; a sketch
+/// laid on its top follows the reopened change.
 fn contract(made: &Framed<Hooked>) -> Result<ToolContract, PartFault> {
     let shape = made.hooks.shape;
     let result = first_body(shape);

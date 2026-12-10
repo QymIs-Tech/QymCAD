@@ -13,6 +13,7 @@ The one table from held modifier keys to a change of the selection, per kind of 
 - `pub enum Command` - Whether the command key is held: Ctrl on Linux and Windows, Cmd on a Mac.
 - `pub struct Modifiers` - The modifier keys held during a click, as far as the selection reads them.
 - `impl Modifiers`
+  - `pub fn adds(self) -> bool` - WHETHER SHIFT IS HELD SO A CLICK ADDS: to a set, or takes out of it; a click without it replaces the set.
   - `pub const NONE: Modifiers` - No key held.
   - `pub const SHIFT: Modifiers` - Shift alone.
   - `pub const COMMAND: Modifiers` - The command key alone.

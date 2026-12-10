@@ -1,9 +1,9 @@
-//! A ROUNDING KEPT ON ITS SURFACE AND A SPAN OF AN EDGE LAND AS DRAWN. Kept on its surface: a plate with a lip 5
-//! deep for x < 10 and 2 deep past it, its step square across apart from the edge the rounding runs off at, is cut by
-//! the back of the shallow lip and cuts the end of the deep one, and rolled along the edge it is built too; a lip
-//! bitten by a round runs off its top and comes back onto it, the volume by the section integrated. A span: the top front edge of a block 20 x 10 x 10 rounded R1 from 0.25 to
-//! 0.75 of its length takes off the section 1 - pi/4 along 10, and the two ends are cut square by faces whose normals
-//! run along the edge, at x = 5 and x = 15.
+//! A ROUNDING KEPT ON ITS SURFACE AND A SPAN OF AN EDGE LAND AS DRAWN. Kept on its surface: a plate with a lip 5 deep
+//! for x < 10 and 2 deep past it, its step square across apart from the edge the rounding runs off at, is cut by the
+//! back of the shallow lip and cuts the end of the deep one, and rolled along the edge it is built too; a lip bitten by
+//! a round runs off its top and comes back onto it, the volume by the section integrated. A span: the top front edge of
+//! a block 20 x 10 x 10 rounded R1 from 0.25 to 0.75 of its length takes off the section 1 - pi/4 along 10, and the two
+//! ends are cut square by faces whose normals run along the edge, at x = 5 and x = 15.
 
 use qymcad_kernel_port::{
     Answer, BlendOverflow, BodyKey, ChainReach, Combine, EdgeChoice, EdgeSpan, FilletAsk, FilletCorner, FilletPartial,
@@ -196,6 +196,93 @@ fn an_edge_given_a_span_of_its_own_is_rounded_over_it_not_over_the_fillets() {
         matches!(sound, Answer::Validity(Validity::Sound)) && (left - want).abs() < WITHIN && squared,
         "{sound:?}, {left} left, not {want}; ends at {ends:?}"
     );
+}
+
+/// How a span of an edge is worked: rounded R1 or bevelled 1.
+#[derive(Clone, Copy, Debug)]
+enum Worked {
+    Rounded,
+    Bevelled,
+}
+
+/// A span of the edge: where it starts and ends, shares of its length.
+#[derive(Clone, Copy, Debug)]
+struct SpanOn {
+    start: f64,
+    end: f64,
+}
+
+/// A SPAN RUNNING TO A VERTEX LEAVES NO PIECE OF THE EDGE THERE, ROUNDED OR BEVELLED: the top front edge of a block 20 x
+/// 10 x 10 rounded R1 or bevelled 1 from its start to its middle, from its middle to its end, and over its middle half,
+/// each after the same blend of the whole edge was built on the same body: the section is taken off along the span
+/// (1 - pi/4 a rounding, 0.5 a bevel), the body is sound, and an end is cut square where the span ends inside the edge
+/// (x = 10; x = 5 and 15), none at a vertex. The whole edge built first shows a span remembered as the whole edge.
+#[test]
+fn a_span_running_to_a_vertex_leaves_no_piece_of_the_edge_there_rounded_or_bevelled() {
+    let mut wrong = Vec::new();
+    for worked in [Worked::Rounded, Worked::Bevelled] {
+        for span in
+            [SpanOn { start: 0.0, end: 0.5 }, SpanOn { start: 0.5, end: 1.0 }, SpanOn { start: 0.25, end: 0.75 }]
+        {
+            let mut k = Kernel::new();
+            k.apply(Ask::new_body(
+                PLATE,
+                block_at(Vec3 { x: 20.0, y: 10.0, z: 10.0 }, Point3::ORIGIN, Combine::NewBody),
+            ))
+            .expect("the block");
+            let front = k.edge(PLATE, Point3 { x: 10.0, y: 0.0, z: 10.0 });
+            let partial = FilletPartial::Span { start: Relative::of(span.start), end: Relative::of(span.end) };
+            // the blend of the edge over `partial`
+            let make = |partial: FilletPartial| match worked {
+                Worked::Rounded => rounding(front, 1.0, BlendOverflow::KeepEdge, partial),
+                Worked::Bevelled => Work::Chamfer(qymcad_kernel_port::ChamferAsk {
+                    overflow: BlendOverflow::KeepEdge,
+                    edges: EdgeChoice::Named { edges: vec![front] },
+                    size: qymcad_kernel_port::ChamferSize::Equal { leg: Length::mm(1.0) },
+                    sets: Vec::new(),
+                    turned: Vec::new(),
+                    chain: ChainReach::Tangent,
+                    corner: qymcad_kernel_port::ChamferCorner::Flat,
+                    partial,
+                    spans: Vec::new(),
+                }),
+            };
+            let section = match worked {
+                Worked::Rounded => 1.0 - std::f64::consts::FRAC_PI_4,
+                Worked::Bevelled => 0.5,
+            };
+            // the same blend of the whole edge first, on the same body: a span is another body
+            k.apply(Ask::on(Lands { body: STEPPED, from: PLATE }, make(FilletPartial::Whole), Intent::ChangesFaces))
+                .expect("the whole edge");
+            if let Err(refused) =
+                k.apply(Ask::on(Lands { body: OUT, from: PLATE }, make(partial), Intent::ChangesFaces))
+            {
+                wrong.push(format!("{worked:?} {span:?}: refused {refused:?}"));
+                continue;
+            }
+            let sound = k.ask(&Question::Validity { body: BodyKey::from_bits(OUT) });
+            let want = 2000.0 - 20.0 * (span.end - span.start) * section;
+            let left = k.volume(OUT);
+            let ends: Vec<f64> = k
+                .faces(OUT)
+                .into_iter()
+                .filter(|f| f.normal.get().x.abs() > 1.0 - 1e-9 && f.at.y < 1.0 && f.at.z > 9.0)
+                .map(|f| f.at.x)
+                .collect();
+            // a cap where the span ends inside the edge, none at a vertex
+            let inside: Vec<f64> =
+                [span.start, span.end].into_iter().filter(|s| *s > 0.0 && *s < 1.0).map(|s| 20.0 * s).collect();
+            let capped =
+                ends.len() == inside.len() && inside.iter().all(|x| ends.iter().any(|at| (at - x).abs() < 1e-6));
+            let faces = k.faces(OUT).len();
+            if !matches!(sound, Answer::Validity(Validity::Sound)) || (left - want).abs() >= WITHIN || !capped {
+                wrong.push(format!(
+                    "{worked:?} {span:?}: {sound:?}, {left} left, not {want}; ends at {ends:?}, {faces} faces"
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// A body a rounding left to choose is tried on: how it is made, the point of its edge rounded, the radius.
@@ -510,5 +597,37 @@ fn a_span_of_an_edge_between_a_plane_and_a_cylinder_is_rounded_between_two_flat_
         matches!(sound, Some(Answer::Validity(Validity::Sound))) && (left - want).abs() < 1e-4 && flat,
         "{:?}, {sound:?}, {left} left, not {want}; ends at {ends:?}",
         landed.err()
+    );
+}
+
+/// A BEVEL OF A SPAN OF EDGES MEETING AT A MITRED CORNER BEVELS THE SPANS ALONE: the top front edge (20 long) and the
+/// top right edge (10 long) of a block 20 x 10 x 10, meeting at the corner (20, 0, 10), bevelled 1 with their corner
+/// mitred over the middle half of each - the triangle 0.5 taken along 10 and 5, 7.5 in all, the body sound: the mitre's
+/// exact construction lays whole edges and is not taken for a span.
+#[test]
+fn a_bevel_of_a_span_of_edges_meeting_at_a_mitred_corner_bevels_the_spans_alone() {
+    let mut k = Kernel::new();
+    k.apply(Ask::new_body(PLATE, block_at(Vec3 { x: 20.0, y: 10.0, z: 10.0 }, Point3::ORIGIN, Combine::NewBody)))
+        .expect("the block");
+    let front = k.edge(PLATE, Point3 { x: 10.0, y: 0.0, z: 10.0 });
+    let right = k.edge(PLATE, Point3 { x: 20.0, y: 5.0, z: 10.0 });
+    let work = Work::Chamfer(qymcad_kernel_port::ChamferAsk {
+        overflow: BlendOverflow::KeepEdge,
+        edges: EdgeChoice::Named { edges: vec![front, right] },
+        size: qymcad_kernel_port::ChamferSize::Equal { leg: Length::mm(1.0) },
+        sets: Vec::new(),
+        turned: Vec::new(),
+        chain: ChainReach::Asked,
+        corner: qymcad_kernel_port::ChamferCorner::Mitre,
+        partial: FilletPartial::Span { start: Relative::of(0.25), end: Relative::of(0.75) },
+        spans: Vec::new(),
+    });
+    k.apply(Ask::on(Lands { body: OUT, from: PLATE }, work, Intent::ChangesFaces)).expect("the spans bevelled");
+    let sound = k.ask(&Question::Validity { body: BodyKey::from_bits(OUT) });
+    let left = k.volume(OUT);
+    let want = 2000.0 - 7.5;
+    assert!(
+        matches!(sound, Answer::Validity(Validity::Sound)) && (left - want).abs() < WITHIN,
+        "{sound:?}, {left} left, not {want}"
     );
 }

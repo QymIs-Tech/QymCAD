@@ -260,7 +260,8 @@ fn part(edit: &mut Edit<'_>, parent: Id<ComponentRec>) -> Id<ComponentRec> {
 
 pub(crate) fn node(edit: &mut Edit<'_>, kind: FeatureKind, owner: Id<ComponentRec>) {
     let id = edit.new_id();
-    let made = Node { id, name: auto(NameKind::Operation), kind, part: owner, state: NodeState::Active };
+    let made =
+        Node { id, name: auto(NameKind::Operation), kind, part: owner, state: NodeState::Active, dropped: Vec::new() };
     edit.timeline().insert(made, NodePlace::AtBar).expect("a node at the bar");
 }
 

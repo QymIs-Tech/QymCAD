@@ -12,7 +12,8 @@
 //! 3. the lines, the nearest within the reach of a curve that is seen: an edge of a body (a straight one also
 //!    as an axis), a datum axis along the piece it is drawn as, a curve of a sketch shown, a construction curve
 //!    yielding to geometry;
-//! 4. the texts of the sketches shown, by the box of their letters, and their closed contours, by a rim within reach
+//! 4. the texts of the sketches shown, by the box of their letters, and their closed contours, by a rim within reach -
+//!    inside any contour of a sketch, only the rims of those the pointer stands inside ([`crate::rims::rims_taken`]) -
 //!    or the smallest one around the pointer, on the sketch's plane where the ray of sight meets it;
 //! 5. the face under the pointer, the nearest surface seen from its front, as the face, its body, or the axis of a
 //!    round face (a cylinder or a cone, by the kind of surface the scene carries for each face);
@@ -103,9 +104,14 @@ pub fn pick_space(scene: &SpaceScene<'_>, at: PointerAt, wants: &Wants, reach: &
 }
 
 /// EVERY FACE UNDER THE POINTER at `at`, nearest first, each once, of what `wants` looks at: the faces "Select other"
-/// steps through, the one stepped to lit and taken by the click as the hit under the pointer would be.
+/// steps through, the one stepped to lit and taken by the click as the hit under the pointer would be. None when
+/// `wants` takes no face: what the pointer may not take, "Select other" does not offer either (the faces of a body
+/// behind an open sketch).
 #[must_use]
 pub fn faces_under(scene: &SpaceScene<'_>, at: PointerAt, wants: &Wants, reach: &ReachTable) -> Vec<Hit> {
+    if !wants.takes(WantKind::Face) {
+        return Vec::new();
+    }
     let probe = probe::Probe::new(scene, at.screen, wants, reach);
     probe
         .faces_along()

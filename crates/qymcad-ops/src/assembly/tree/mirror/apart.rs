@@ -10,7 +10,7 @@ use qymcad_math::{Placement, Point3, Unit3};
 use qymcad_phrase::{Phrase, key};
 
 use super::super::{CopyAt, copy_name, part_copied};
-use super::{Applied, ApplyCtx, Refusal, at_record, auto_name, make_datum};
+use super::{ApplyCtx, Refusal, at_record, auto_name, make_datum};
 use crate::{DatumShape, NewDatum, PlaneShape};
 
 /// A part to mirror as a part of its own: the source, the assembly the part stands in, the normal of the plane in the
@@ -43,7 +43,7 @@ pub(in crate::assembly) fn part_of_its_own(
     edit: &mut Edit<'_>,
     ctx: &ApplyCtx<'_>,
     apart: Apart,
-) -> Result<Applied, Refusal> {
+) -> Result<super::MadePart, Refusal> {
     let refused = |words: Phrase| at_record(words, AnyId::Component(apart.source));
     let no_body = || refused(Phrase::new(key!("mirror-source-no-body")));
     if ctx.facts.bodies_shown(apart.source) > 1 {
@@ -64,7 +64,7 @@ pub(in crate::assembly) fn part_of_its_own(
         def: PlaneDef::Manual { origin: Point3::ORIGIN, normal: apart.normal },
         turn: Value::literal(0.0),
     });
-    let datum = make_datum(edit, &NewDatum { shape, part, place: NodePlace::AtBar })?;
+    let datum = make_datum(edit, &NewDatum { shape, part, place: NodePlace::AtBar }, ctx.facts)?;
     let plane = datum.made.iter().find_map(|id| if let AnyId::Plane(plane) = id { Some(*plane) } else { None });
     let plane = plane.ok_or_else(no_body)?;
     let reflected = MirrorFeature {
@@ -74,10 +74,19 @@ pub(in crate::assembly) fn part_of_its_own(
         keeps: MirrorKeeps::Image,
     };
     let name = auto_name(edit.view().as_view(), NameKind::Operation);
-    let node = Node { id: edit.new_id(), name, kind: FeatureKind::Mirror(reflected), part, state: NodeState::Active };
+    let node = Node {
+        id: edit.new_id(),
+        name,
+        kind: FeatureKind::Mirror(reflected),
+        part,
+        state: NodeState::Active,
+        dropped: Vec::new(),
+    };
     let mirror = edit.timeline().insert(node, NodePlace::AtBar)?;
     let mut made = vec![AnyId::Component(part)];
     made.extend(datum.made);
     made.push(AnyId::Node(mirror));
-    Ok(Applied { made, removed: Vec::new() })
+    // the node making the copy's body is the mirror of its body, not the datum plane laid for it
+    let image = super::Image { source: apart.source, part, node: mirror };
+    Ok(super::MadePart { image, made })
 }

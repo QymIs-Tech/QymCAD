@@ -7,8 +7,8 @@
 //! for the write alike.
 
 use qymcad_doc::{
-    AnyId, ComponentRec, DocView, Edit, FeatureKind, Id, Node, NodeDraft, NodePlace, ProjectionSource, Refusal,
-    SketchRec, check_insert, check_reorder, node_holding,
+    AnyId, ComponentRec, DocView, Edit, FeatureKind, Id, Node, NodeDraft, NodePlace, Refusal, SketchRec, check_insert,
+    node_holding, read_last,
 };
 use qymcad_math::Frame3;
 
@@ -27,15 +27,15 @@ pub(super) struct ToFix {
     pub(super) frame: Frame3,
 }
 
-/// THE SKETCHES `spec`, PUT IN AT `place` IN `part`, READS FROM BELOW THAT ARE FIXED WHERE THEY STAND: none when the
-/// timeline puts the operation in as it is ([`check_insert`]); else each read sketch whose node stands below the place
-/// and that the timeline cannot move up to it as it lies (it lies on a face or a datum plane made below the place). A
-/// sketch that cannot be fixed - never laid, or projecting a body made below the place, which it would still read -
-/// answers the refusal of the move ([`check_reorder`]); with none to fix, the refusal of the insert.
+/// THE SKETCHES `spec`, PUT IN AT `place` IN `part`, READS THAT READ FROM BELOW THE PLACE, FIXED WHERE THEY STAND: each
+/// read sketch whose lowest read - the face or the datum plane it stands on, a body it projects, by id or by name - the
+/// timeline finds below the place ([`read_last`]). A sketch that cannot be fixed - never laid, or still reading from
+/// below once fixed (a body it projects) - answers the refusal of the insert; with none to fix, the insert as it is
+/// ([`check_insert`]).
 ///
 /// # Errors
 ///
-/// The refusal of the move of a sketch that cannot be fixed; the refusal of the insert when no sketch is to be fixed.
+/// The refusal of the insert, as it is or with the sketches fixed.
 pub(super) fn to_fix(
     view: DocView<'_>,
     facts: &dyn DerivedFacts,
@@ -43,50 +43,33 @@ pub(super) fn to_fix(
     part: Id<ComponentRec>,
     place: NodePlace,
 ) -> Result<Vec<ToFix>, Refusal> {
-    // the operation put in as it is, on a copy, by the timeline's own insert: every sketch it reads directly comes up
-    // to it, or none needs fixing - the check and the write answer alike
-    let Err(trial) = check_insert(&view, NodeDraft { kind: spec, part, place, loose: &[] }) else {
-        return Ok(Vec::new());
-    };
+    // the operation put in as it is, on a copy, by the timeline's own insert; a sketch it reads that reads, by id or by
+    // name, what stands below the place is fixed where it stands even when the insert passes - a datum reading a face
+    // by name the order alone does not see
+    let trial = check_insert(&view, NodeDraft { kind: spec, part, place, loose: &[] }).err();
     let above: Vec<Id<Node>> =
         super::nodes_above(view, part, super::Above::Place(place)).iter().map(|n| n.id).collect();
-    let mut sketches: Vec<Id<SketchRec>> = Vec::new();
-    for id in spec.refs().ids() {
-        let sketch = if let AnyId::Sketch(sketch) = id { Some(sketch) } else { view.sketch_of(id) };
-        if let Some(sketch) = sketch
-            && !sketches.contains(&sketch)
-        {
-            sketches.push(sketch);
-        }
-    }
+    let named = super::named_reads(view, facts);
+    let sketches = qymcad_doc::sketches_read(view, spec, qymcad_doc::SketchReads::Any);
+    let as_it_is = || trial.clone().map_or(Ok(Vec::new()), Err);
     let mut fixed = Vec::new();
     for sketch in sketches {
         let Some(holder) = node_holding(view, AnyId::Sketch(sketch)) else { continue };
-        if above.contains(&holder.id) {
+        // the timeline says what the sketch reads lowest, through the plane it stands on too ([`read_last`])
+        let below = read_last(view, AnyId::Sketch(sketch), &named).is_some_and(|last| !above.contains(&last));
+        if !below {
             continue;
         }
-        let Err(refusal) = check_reorder(&view, holder.id, place) else { continue };
-        let projects_below = view.sketch(sketch).is_some_and(|rec| {
-            rec.projections.iter().any(|projection| {
-                let body = match &projection.source {
-                    ProjectionSource::Edge { body, .. } | ProjectionSource::Face { body, .. } => body,
-                };
-                !above.contains(&body.node)
-            })
-        });
-        if projects_below {
-            return Err(refusal);
-        }
-        let Ok(world) = seen_world(view, facts, AnyId::Component(holder.part)) else { return Err(refusal) };
-        let Some(frame) = stands_in_part(facts, sketch, world) else { return Err(refusal) };
+        let Ok(world) = seen_world(view, facts, AnyId::Component(holder.part)) else { return as_it_is() };
+        let Some(frame) = stands_in_part(facts, sketch, world) else { return as_it_is() };
         fixed.push(ToFix { sketch, part: holder.part, frame });
     }
-    // the insert refused and no sketch can be fixed: the run would answer the insert's refusal
+    // no sketch to fix: the insert as it is
     if fixed.is_empty() {
-        return Err(trial);
+        return as_it_is();
     }
-    // the insert tried again with the sketches fixed, which then read nothing below: what else it reads from below
-    // (a body past the bar) the run refuses alike
+    // the insert tried again with the sketches fixed, which then read nothing below by their seat: what else they read
+    // from below (a body they project) and what the operation reads besides (a body past the bar) the run refuses alike
     let loose: Vec<Id<SketchRec>> = fixed.iter().map(|one| one.sketch).collect();
     check_insert(&view, NodeDraft { kind: spec, part, place, loose: &loose })?;
     Ok(fixed)
@@ -131,4 +114,27 @@ pub(super) struct Fixed {
     pub(super) made: Vec<AnyId>,
     /// The external references taken away.
     pub(super) removed: Vec<AnyId>,
+}
+
+/// ONE SKETCH FIXED ON A DATUM PLANE OF ITS OWN WHERE IT STANDS NOW ([`fix`]): the plane where its support last held it,
+/// its X and its origin kept - the answer to a sketch whose support is gone that keeps it where it is. The plane reads
+/// nothing, so its node stands first in the part: the rollback bar never hides it and nothing is moved for it. What was
+/// made and taken away.
+///
+/// # Errors
+///
+/// The sketch gone or never laid; the refusal of a write.
+pub(crate) fn fixed_where_it_stands(
+    edit: &mut Edit<'_>,
+    facts: &dyn DerivedFacts,
+    sketch: Id<SketchRec>,
+) -> Result<crate::Applied, Refusal> {
+    let view = edit.view().as_view();
+    let gone = || Refusal::gone(AnyId::Sketch(sketch));
+    let holder = node_holding(view, AnyId::Sketch(sketch)).ok_or_else(gone)?;
+    let part = holder.part;
+    let world = seen_world(view, facts, AnyId::Component(part))?;
+    let frame = stands_in_part(facts, sketch, world).ok_or_else(gone)?;
+    let fixed = fix(edit, &[ToFix { sketch, part, frame }], NodePlace::AtStart)?;
+    Ok(crate::Applied { made: fixed.made, removed: fixed.removed })
 }

@@ -3,11 +3,12 @@
 //! a file or a mesh, and of the nodes that only hold a place in the order of building (a sketch, a datum, a pattern of
 //! components).
 //!
-//! Spans kept from the tool rows: 1 to 512 instances along one direction of an array, the product of the directions up
-//! to [`Limits::MAX_PATTERN_INSTANCES`]; a step up to [`LONGEST`] each way; a circular array filling 1 to 360 deg; a
-//! move up to [`LONGEST`] each way and a whole turn each way; a mesh made lighter within 0 to 10 mm; a recognition
-//! tolerance factor of 0.1 to 1000 and a sharp edge of 5 to 90 deg. A file read at a scale from 1e-4 to 1e4: a file
-//! written in metres is taken at 1000, one in micrometres at 0.001.
+//! Spans kept from the documents: 1 to [`Limits::MAX_PATTERN_INSTANCES`] instances along one direction of an array and
+//! the product of the directions up to it (a count typed into a field stops sooner, at [`Limits::MAX_PATTERN_ALONG`]);
+//! a step up to [`LONGEST`] each way; a circular array filling 1 to 360 deg; a move up to [`LONGEST`] each way and a
+//! whole turn each way; a mesh made lighter within 0 to 10 mm; a recognition tolerance factor of 0.1 to 1000 and a
+//! sharp edge of 5 to 90 deg. A file read at a scale from 1e-4 to 1e4: a file written in metres is taken at 1000, one
+//! in micrometres at 0.001.
 
 use qymcad_doc::{
     AnyId, ArrayDirection, ArrayRow, ArrayStep, Axis3, AxisRec, BodyBooleanFeature, BodyOp, CircularArrayFeature,
@@ -22,13 +23,15 @@ use qymcad_phrase::{Arg, Key, Measure, Phrase, Precision, key};
 use qymcad_value::{Limits, ZeroRule};
 
 use super::FeatureBehaviour;
-use super::table::{
-    Declared, LONGEST, MOST_ALONG, Number, Read, Span, Takes, angle, count, declared, factor, listed, offset,
-};
+use super::table::{Declared, LONGEST, Number, Read, Span, Takes, angle, count, declared, factor, listed, offset};
 use crate::{Cost, DerivedFacts};
 
-/// The instances along one direction of an array, the source counted.
-const ALONG: Span = Span { min: 1.0, max: MOST_ALONG };
+/// The most instances a document holds along one direction of a pattern of bodies: the bound of a pattern of a
+/// sketch and of components alike ([`Limits::MAX_PATTERN_INSTANCES`]), the product of the directions bounded by it on
+/// top; a count typed into a field stops sooner ([`Limits::MAX_PATTERN_ALONG`]).
+fn along() -> Span {
+    Span { min: 1.0, max: f64::from(Limits::MAX_PATTERN_INSTANCES) }
+}
 
 /// The angle a circular array fills.
 const FILL: Span = Span { min: 1.0, max: 360.0 };
@@ -52,7 +55,7 @@ const SHARP: Span = Span { min: 5.0, max: 90.0 };
 /// a length along an edge.
 pub(super) fn linear_array_takes(field: FeatureField) -> Option<Takes> {
     if matches!(field, FeatureField::Count(_)) {
-        Some(count(ALONG))
+        Some(count(along()))
     } else {
         matches!(field, FeatureField::Step(_) | FeatureField::StepAlong(_)).then_some(offset(Span::both_ways(LONGEST)))
     }
@@ -61,7 +64,7 @@ pub(super) fn linear_array_takes(field: FeatureField) -> Option<Takes> {
 /// What a field of a circular array takes: its one count and the angle it fills.
 pub(super) fn circular_array_takes(field: FeatureField) -> Option<Takes> {
     if field == FeatureField::Count(ArrayDirection::First) {
-        Some(count(ALONG))
+        Some(count(along()))
     } else {
         (field == FeatureField::Angle).then_some(angle(FILL, ZeroRule::Refused))
     }

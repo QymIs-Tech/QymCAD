@@ -287,3 +287,47 @@ fn normals_follow_the_crease_and_the_kernel() {
         assert!(normal.unwrap().get().dot(Unit3::Z.get()) > 1.0 - 1e-6, "the kernel's own normal wins");
     }
 }
+
+/// Whether a point lies on the triangle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum On {
+    Held,
+    Off,
+}
+
+/// A point and whether the triangle (0,0,0) (10,0,0) (0,10,0) holds it within 1e-6.
+struct Case {
+    what: &'static str,
+    p: Point3,
+    on: On,
+}
+
+#[test]
+fn a_triangle_holds_the_points_on_it_and_no_other() {
+    let triangle = Triangle3 {
+        corners: [
+            Point3 { x: 0.0, y: 0.0, z: 0.0 },
+            Point3 { x: 10.0, y: 0.0, z: 0.0 },
+            Point3 { x: 0.0, y: 10.0, z: 0.0 },
+        ],
+    };
+    let at = |x: f64, y: f64, z: f64| Point3 { x, y, z };
+    let cases = [
+        Case { what: "inside", p: at(2.0, 3.0, 0.0), on: On::Held },
+        Case { what: "a corner", p: at(10.0, 0.0, 0.0), on: On::Held },
+        Case { what: "on the long side", p: at(5.0, 5.0, 0.0), on: On::Held },
+        Case { what: "a hair above", p: at(2.0, 3.0, 1e-7), on: On::Held },
+        Case { what: "above", p: at(2.0, 3.0, 0.01), on: On::Off },
+        Case { what: "past the long side", p: at(6.0, 6.0, 0.0), on: On::Off },
+        Case { what: "beside the first side", p: at(5.0, -0.5, 0.0), on: On::Off },
+        Case { what: "a hair beside the first side", p: at(5.0, -5e-7, 0.0), on: On::Held },
+        Case { what: "just past the hair beside it", p: at(5.0, -2e-6, 0.0), on: On::Off },
+        Case { what: "on its line past the corner", p: at(12.0, 0.0, 0.0), on: On::Off },
+    ];
+    for case in cases {
+        let on = if triangle.holds(case.p, 1e-6) { On::Held } else { On::Off };
+        assert_eq!(on, case.on, "{}", case.what);
+    }
+    let flat = Triangle3 { corners: [at(0.0, 0.0, 0.0), at(1.0, 0.0, 0.0), at(2.0, 0.0, 0.0)] };
+    assert!(!flat.holds(at(1.0, 0.0, 0.0), 1e-6), "a triangle of no area holds nothing");
+}

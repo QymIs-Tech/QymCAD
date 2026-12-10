@@ -2,7 +2,7 @@
 //! components) and the part it belongs to are its structure; everything it builds from (contours, bodies, faces,
 //! datums, other parts, embedded files) is an input.
 
-use super::{AnyId, ContourRec, Id, Node, RefSet, Walk, Walker, walk_body, walk_input, walk_own, walk_part};
+use super::{AnyId, ContourRec, Id, Node, Record, RefSet, Walk, Walker, walk_body, walk_input, walk_own, walk_part};
 
 use super::topo::topo;
 use crate::records::{
@@ -19,7 +19,7 @@ use crate::records::{
 
 impl Walk for Node {
     fn walk(&mut self, w: &mut dyn Walker) {
-        let Node { id, name: _, kind, part: owner, state: _ } = self;
+        let Node { id, name: _, kind, part: owner, state: _, dropped: _ } = self;
         walk_own(w, id);
         walk_part(w, owner);
         walk_kind(w, kind);
@@ -36,6 +36,54 @@ impl FeatureKind {
         let mut copy = self.clone();
         walk_kind(&mut refs, &mut copy);
         refs
+    }
+
+    /// The kept file the operation reads, when it is an import of a solid or a piece of a mesh: THE one read of the file
+    /// a node reads, for the readers of an import brought in again, the digest of the rebuild and the rescale.
+    #[must_use]
+    pub fn source(&self) -> Option<Id<crate::SourceRec>> {
+        match self {
+            FeatureKind::Import(import) => Some(import.source),
+            FeatureKind::MeshPiece(piece) => Some(piece.source),
+            FeatureKind::Sketch(_)
+            | FeatureKind::Plane(_)
+            | FeatureKind::Point(_)
+            | FeatureKind::Axis(_)
+            | FeatureKind::CompPattern(_)
+            | FeatureKind::Prism(_)
+            | FeatureKind::Revolve(_)
+            | FeatureKind::Sweep(_)
+            | FeatureKind::Loft(_)
+            | FeatureKind::Primitive(_)
+            | FeatureKind::Fillet(_)
+            | FeatureKind::Chamfer(_)
+            | FeatureKind::Shell(_)
+            | FeatureKind::Draft(_)
+            | FeatureKind::Hole(_)
+            | FeatureKind::Thread(_)
+            | FeatureKind::Auger(_)
+            | FeatureKind::PushFace(_)
+            | FeatureKind::RemoveFace(_)
+            | FeatureKind::Thicken(_)
+            | FeatureKind::FaceCopy(_)
+            | FeatureKind::OffsetSurface(_)
+            | FeatureKind::SurfaceReplace(_)
+            | FeatureKind::Patch(_)
+            | FeatureKind::Stitch(_)
+            | FeatureKind::Trim(_)
+            | FeatureKind::SplitFace(_)
+            | FeatureKind::SplitBody(_)
+            | FeatureKind::Mirror(_)
+            | FeatureKind::LinearArray(_)
+            | FeatureKind::CircularArray(_)
+            | FeatureKind::BodyBoolean(_)
+            | FeatureKind::Move(_)
+            | FeatureKind::Piece(_)
+            | FeatureKind::MirrorPart(_)
+            | FeatureKind::Instance(_)
+            | FeatureKind::MeshSolid(_)
+            | FeatureKind::MeshRecognised(_) => None,
+        }
     }
 }
 
@@ -101,22 +149,23 @@ pub fn foreign_sketches(view: crate::DocView<'_>, node: &Node) -> Vec<Id<SketchR
     let foreign = |sketch: &Id<SketchRec>| {
         node_holding(view, AnyId::Sketch(*sketch)).is_some_and(|holder| holder.part != node.part)
     };
-    sketches_read(view, node, SketchReads::Contours).into_iter().filter(foreign).collect()
+    sketches_read(view, &node.kind, SketchReads::Contours).into_iter().filter(foreign).collect()
 }
 
 /// Which records of a sketch name it as read by a node.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum SketchReads {
+pub enum SketchReads {
     /// Its contours only: what a feature builds from.
     Contours,
     /// The sketch named whole or any record of it: a contour, a curve, a point.
     Any,
 }
 
-/// THE SKETCHES `node` READS, each once in the order its inputs name them, through the records `reads` says.
-pub(crate) fn sketches_read(view: crate::DocView<'_>, node: &Node, reads: SketchReads) -> Vec<Id<SketchRec>> {
+/// THE SKETCHES A NODE OF `kind` READS, each once in the order its inputs name them, through the records `reads` says.
+#[must_use]
+pub fn sketches_read(view: crate::DocView<'_>, kind: &FeatureKind, reads: SketchReads) -> Vec<Id<SketchRec>> {
     let mut sketches = Vec::new();
-    for id in node.kind.refs().ids() {
+    for id in kind.refs().ids() {
         let sketch = match (id, reads) {
             (AnyId::Sketch(sketch), SketchReads::Any) => Some(sketch),
             (AnyId::Contour(_), SketchReads::Contours) | (_, SketchReads::Any) => view.sketch_of(id),
@@ -127,6 +176,41 @@ pub(crate) fn sketches_read(view: crate::DocView<'_>, node: &Node, reads: Sketch
         }
     }
     sketches
+}
+
+/// THE REFERENCES OF THE RECORD `held` A NODE HOLDS ITS PLACE FOR - a sketch, a datum plane, axis or point: what it
+/// stands on, by id and by name. Empty for any other record, and one gone.
+#[must_use]
+pub fn held_refs(view: crate::DocView<'_>, held: AnyId) -> RefSet {
+    let mut refs = RefSet::new();
+    match held {
+        AnyId::Sketch(sketch) => view.sketch(sketch).iter().for_each(|record| record.refs(&mut refs)),
+        AnyId::Plane(plane) => view.plane(plane).iter().for_each(|record| record.refs(&mut refs)),
+        AnyId::Axis(axis) => view.axis(axis).iter().for_each(|record| record.refs(&mut refs)),
+        AnyId::Point(point) => view.point(point).iter().for_each(|record| record.refs(&mut refs)),
+        AnyId::Param(_)
+        | AnyId::SketchPoint(_)
+        | AnyId::Entity(_)
+        | AnyId::Constraint(_)
+        | AnyId::Figure(_)
+        | AnyId::Pattern(_)
+        | AnyId::Text(_)
+        | AnyId::Note(_)
+        | AnyId::Projection(_)
+        | AnyId::Offset(_)
+        | AnyId::Contour(_)
+        | AnyId::Node(_)
+        | AnyId::Component(_)
+        | AnyId::Connector(_)
+        | AnyId::Joint(_)
+        | AnyId::Mate(_)
+        | AnyId::Relation(_)
+        | AnyId::CompPattern(_)
+        | AnyId::ExternalRef(_)
+        | AnyId::Source(_)
+        | AnyId::FreeContour(_) => {}
+    }
+    refs
 }
 
 /// The record a node holds its place in the timeline for (a sketch, a datum, a pattern of components), if any: the
@@ -320,12 +404,33 @@ fn fillet_refs(w: &mut dyn Walker, fillet: &mut FilletFeature) {
 
 /// Walks a chamfer: its body, its edges, the edges of its sets, its reference face and the edges it turns.
 fn chamfer_refs(w: &mut dyn Walker, chamfer: &mut ChamferFeature) {
-    let ChamferFeature { source, edges, size: _, reference, reach: _, corner: _, edge_sizes, overflow: _ } = chamfer;
+    let ChamferFeature {
+        source,
+        edges,
+        size: _,
+        reference,
+        reach: _,
+        corner: _,
+        edge_sizes,
+        overflow: _,
+        partial: _,
+        edge_spans,
+        counted_from,
+    } = chamfer;
     walk_body(w, source);
     topo(w, edges);
     for own in edge_sizes {
         let EdgeOwnChamfer { edge, size: _ } = own;
         topo(w, edge);
+    }
+    for own in edge_spans {
+        let EdgeOwnSpan { edge, start: _, end: _ } = own;
+        topo(w, edge);
+    }
+    for counted in counted_from {
+        let CountedFrom { edge, vertex } = counted;
+        topo(w, edge);
+        topo(w, vertex);
     }
     reference_refs(w, reference);
 }
@@ -431,7 +536,7 @@ fn surfaces(w: &mut dyn Walker, kind: &mut FeatureKind) {
             walk_body(w, tool);
         }
         FeatureKind::SplitFace(SplitFaceFeature { source, plane, offset: _ })
-        | FeatureKind::SplitBody(SplitBodyFeature { source, plane, offset: _, pieces: _, dropped: _ }) => {
+        | FeatureKind::SplitBody(SplitBodyFeature { source, plane, offset: _, pieces: _ }) => {
             walk_body(w, source);
             feature_plane(w, plane);
         }
@@ -514,8 +619,9 @@ fn copies(w: &mut dyn Walker, kind: &mut FeatureKind) {
                 walk_input(w, node);
             }
             match axis {
-                ArrayAxis::PartZ => {}
+                ArrayAxis::Part(_) => {}
                 ArrayAxis::Datum(datum) => walk_input(w, datum),
+                ArrayAxis::Line(line) => walk_input(w, line),
                 ArrayAxis::Body(on) => axis_on_body(w, on),
             }
         }

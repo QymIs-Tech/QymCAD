@@ -630,3 +630,82 @@ fn an_arc_leaving_the_end_of_a_spline_leaves_it_along_its_tangent() {
     let along = out.zip(arrives).map(|(out, arrives)| out.dot(arrives));
     assert!(along.is_some_and(|d| d > 1.0 - 1e-9), "the arc leaves the spline turned: cosine {along:?}");
 }
+
+/// A LINE STARTED ON A CENTRE LINE OF A CIRCLE IS TIED TO NOTHING BUT WHAT IT TOUCHES: a circle R10 about (20, 20),
+/// a line drawn out from each of its four quadrants and from two places on its dashed centre lines past the rim (the
+/// upright one above, the level one to the right), tied as the line tool ties - no tie of the line's start is level or
+/// upright with the centre: the centre lines are drawn to aim by, not geometry of the sketch. Reported behaviour: a
+/// line from the top of a circle was held upright with its centre ("Vertical" on the centre line).
+#[test]
+fn a_line_started_on_a_centre_line_of_a_circle_is_tied_to_nothing_but_what_it_touches() {
+    let starts = [
+        Point2 { x: 30.0, y: 20.0 },
+        Point2 { x: 20.0, y: 30.0 },
+        Point2 { x: 10.0, y: 20.0 },
+        Point2 { x: 20.0, y: 10.0 },
+        Point2 { x: 20.0, y: 32.0 },
+        Point2 { x: 32.0, y: 20.0 },
+    ];
+    let mut faults = Vec::new();
+    for from in starts {
+        let mut bench = Bench::new(&format!("centre-line-ties-{}-{}", from.x, from.y));
+        let sketch = bench.sketch();
+        let circle = Shape::Circle(CircleBy::Centre {
+            centre: Spot::At(Point2 { x: 20.0, y: 20.0 }),
+            rim: Point2 { x: 30.0, y: 20.0 },
+        });
+        let _circle = bench.draw(sketch, circle);
+        let ends = tied_line(&mut bench, sketch, Leg { from, to: Point2 { x: from.x + 15.0, y: from.y + 9.0 } });
+        let s = bench.sketch_held(sketch);
+        let aligned: Vec<&ConstraintKind> = s
+            .constraints
+            .iter()
+            .map(|c| &c.kind)
+            .filter(|kind| {
+                matches!(kind, ConstraintKind::Horizontal { first, second } | ConstraintKind::Vertical { first, second }
+                    if ends.contains(first) || ends.contains(second))
+            })
+            .collect();
+        if !aligned.is_empty() {
+            faults.push(format!("from {from:?}: {aligned:?}"));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A CIRCLE HELD AT THE ORIGIN IS NOT DEFINED UNTIL ITS RADIUS IS: a circle R10 drawn with its centre on the origin of
+/// the sheet, tied to it - one freedom left, and its centre among the circles whose radius is free; its radius given
+/// 10 - none left, and no radius free. Reported behaviour: the circle at the origin with no radius was drawn as
+/// defined.
+#[test]
+fn a_circle_held_at_the_origin_is_not_defined_until_its_radius_is() {
+    let mut bench = Bench::new("circle-at-origin-radius-free");
+    let sketch = bench.sketch();
+    let origin = bench.doc(|doc| doc.sketch(sketch).map(|s| s.frame.origin).expect("the sketch"));
+    let draw = DrawShape {
+        sketch,
+        shape: Shape::Circle(CircleBy::Centre { centre: Spot::On(origin), rim: Point2 { x: 10.0, y: 0.0 } }),
+        usage: EntityUse::Geometry,
+        ties: Ties::Auto,
+    };
+    let made = bench.run(&OpRequest::Sketch(SketchOp::Draw(draw)));
+    let s = bench.sketch_held(sketch);
+    let centre = s.entities.iter().find_map(|e| match e.kind {
+        EntityKind::Circle { centre, .. } => Some(centre),
+        EntityKind::Line(_) | EntityKind::Arc(_) | EntityKind::Ellipse { .. } | EntityKind::Spline { .. } => None,
+    });
+    let centre = centre.expect("GUARD: a circle drawn");
+    assert!(!made.is_empty(), "GUARD: the circle is drawn");
+    let loose = freedom(&bench, sketch);
+    bench.run(&dimension(
+        sketch,
+        ConstraintKind::Diameter { centre, size: RoundSize::Radius },
+        10.0,
+        HeldSize::Refused,
+    ));
+    let sized = freedom(&bench, sketch);
+    assert!(
+        loose.free == 1 && loose.free_radii.contains(&centre) && sized.free == 0 && sized.free_radii.is_empty(),
+        "at the origin: {loose:?}; its radius given: {sized:?}"
+    );
+}

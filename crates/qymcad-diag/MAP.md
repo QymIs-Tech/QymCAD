@@ -102,7 +102,7 @@ The run journal: what the run has done so far, on disk, one typed event a line.
 
 The start and the end of the process: the one owner of the journal, the panic hook and the signals.
 
-- `const SECOND_SIGNAL_EXIT: i32` - The exit code of a process ended by a second signal: 128 + 15, as a shell reports a process ended by SIGTERM.
+- `const SECOND_SIGNAL_EXIT: i32` - The exit code of a process ended by a second signal: 128 + 15, as a shell reports a process ended by SIGTERM. Only the systems whose signals are heard end so.
 - `enum Writes` - Whether the journal of the run is still written into.
 - `struct DiagState` - What the lifecycle keeps between start and end.
 - `impl DiagState`

@@ -2,11 +2,13 @@
 //! real operations, the real session. A check builds its document as a person's tools build it and reads the derived
 //! data the rebuild leaves.
 
+mod aside_seat;
 mod assembly_datums;
 mod assembly_motion;
 #[expect(dead_code, reason = "the bench is shared whole with the probes of the session, the scene and the operations")]
 #[path = "../../../qymcad-session/tests/common/bench.rs"]
 mod bench;
+mod clones;
 mod edges;
 mod export_policy;
 mod face_names;
@@ -19,9 +21,11 @@ mod incremental;
 mod interference;
 mod loft_holes;
 mod lost_reference;
+mod open_contour;
 mod own_sets;
 mod part_bars;
 mod quality;
+mod renamed_face;
 mod same_result;
 mod saved_bodies;
 mod up_to;

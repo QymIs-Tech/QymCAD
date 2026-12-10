@@ -229,11 +229,11 @@ fn a_hole_is_mirrored_picked_as_its_row() {
     );
 }
 
-/// A PART HOLDS SEVERAL BODIES, AND THE TOOLS OF BODIES WORK THEM: on the block 40 x 30 x 10, a
-/// datum plane 60 off YZ, the mirror taken on the body and the plane clicked - Enter leaves the block and its image
-/// apart at x 80 .. 120, two bodies standing, the part marked in the tree as of bodies apart; the boolean taken, the block and the image clicked, union chosen and Enter
-/// leaves one body of the two pieces, 24000 mm^3. Reported behaviour: a part was held to one body, and the mirror, the
-/// patterns and the boolean could not work bodies.
+/// A PART HOLDS SEVERAL BODIES, AND THE TOOLS OF BODIES WORK THEM: on the block 40 x 30 x 10, a datum plane 60 off YZ,
+/// the mirror taken on the body and the plane clicked - Enter leaves the block and its image apart at x 80 .. 120, two
+/// bodies standing, the part marked in the tree as of bodies apart; the boolean taken, the block and the image clicked,
+/// union chosen and Enter leaves one body of the two pieces, 24000 mm^3. Reported behaviour: a part was held to one
+/// body, and the mirror, the patterns and the boolean could not work bodies.
 #[test]
 fn a_part_holds_several_bodies_and_the_tools_of_bodies_work_them() {
     let mut driver = start("several-bodies");
@@ -352,4 +352,58 @@ fn a_pattern_of_a_body_makes_every_copy_a_body_of_its_own() {
         "linear: made {row_made}, {row} bodies; united {united}, {after_united} bodies, {united_volume:?} mm^3; \
          circular: made {ring_made}, {ring} bodies"
     );
+}
+
+/// The axis groups of a row of `tool` of the workbench `bench`: each group holding the choice "Edge", as its choices
+/// say it - the code and the words of each, in the order of the bar.
+fn row_axes(driver: &qymcad_harness::Driver, bench: &'static str, tool: qymcad_tool::Code) -> Vec<Vec<String>> {
+    let id = driver.tool(bench, tool).expect("the tool");
+    let spec = driver.harness().spec(&id).expect("its spec");
+    spec.modes
+        .iter()
+        .filter(|group| group.choices.iter().any(|one| one.key.as_str() == qymcad_tool::kit::AXIS_ALONG_EDGE.as_str()))
+        .map(|group| group.choices.iter().map(|one| format!("{} {:?}", one.key.as_str(), one.word)).collect())
+        .collect()
+}
+
+/// THE AXIS OF A ROW IS OFFERED ALIKE BY THE PATTERN OF BODIES AND THE PATTERN OF COMPONENTS: every group of the axis
+/// of a row of both bars holds X, Y, Z and "Edge", the same codes in the same words in the same order - one list
+/// ([`qymcad_tool::kit::row_axis_choices`]). Reported behaviour: each bar wrote the list of its own.
+#[test]
+fn the_axis_of_a_row_is_offered_alike_by_the_pattern_of_bodies_and_the_pattern_of_components() {
+    let driver = start("row-axes-alike");
+    let bodies = row_axes(&driver, "part", code!("array-linear"));
+    let components = row_axes(&driver, "assembly", code!("comp-pattern"));
+    driver.quit();
+    let one = bodies.first().cloned().unwrap_or_default();
+    assert!(
+        !bodies.is_empty()
+            && !components.is_empty()
+            && one.len() == 4
+            && bodies.iter().chain(&components).all(|group| *group == one),
+        "the pattern of bodies offers {bodies:?}, the pattern of components {components:?}"
+    );
+}
+
+/// AN ARC SELECTED BEFORE THE REVOLUTION IS NO AXIS: a quarter arc of an open sketch selected, the sketch left, the
+/// revolution taken - its axis slot holds no arc, as a click on the arc in hand is refused ("axis-not-a-line"): what
+/// the selection hands a tool goes through the one door of the axis ([`qymcad_tool::usual::axis_start`]).
+#[test]
+fn an_arc_selected_before_the_revolution_is_no_axis() {
+    let mut driver = start("arc-before-revolution");
+    Fixture::ArcInSketch.build(&mut driver).expect("an arc in a sketch");
+    let on = 20.0 * std::f64::consts::FRAC_1_SQRT_2;
+    driver.select(&[Aim::OnCurve(qymcad_math::Point2 { x: on, y: on })]).expect("the arc selected");
+    driver.finish_open().expect("the sketch left");
+    driver.settle().expect("settled");
+    let revolve = driver.tool("part", code!("revolve")).expect("the revolution");
+    driver.take(&revolve).expect("taken");
+    driver.settle().expect("settled");
+    let axis = qymcad_tool::SlotKey::of(code!("axis"));
+    let arc_held = driver
+        .harness()
+        .held(|held| held.state.values(&axis).iter().any(|value| value.sketch_curve().is_some()))
+        .unwrap_or(false);
+    driver.quit();
+    assert!(!arc_held, "the arc selected before stands in the axis slot");
 }

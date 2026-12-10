@@ -10,10 +10,10 @@
 //! runs of one binary, and one document saved twice gave two files 6,608 lines apart with nothing edited between.
 //!
 //! Reading has two halves. [`from_ron`] reads the text into a [`DocumentFile`] under one recursion limit
-//! ([`Limits::MAX_FILE_DEPTH`]); [`from_file`] checks the file and builds the document: every number finite, nothing nested
-//! past the limit, every literal value inside its declared spec, and [`Document::audit`] clean. A file that fails is
-//! refused with a [`LoadError`] naming the place; nothing is repaired or guessed. Old shapes of the file are not read:
-//! there is no migration code, and a field added later reads through a serde default.
+//! ([`Limits::MAX_FILE_DEPTH`]); [`from_file`] checks the file and builds the document: every number finite, nothing
+//! nested past the limit, every literal value inside its declared spec, and [`Document::audit`] clean. A file that
+//! fails is refused with a [`LoadError`] naming the place; nothing is repaired or guessed. Old shapes of the file are
+//! not read: there is no migration code, and a field added later reads through a serde default.
 //!
 //! The embedded originals of imports ([`SourceEntry::bytes`]) are not in the text: the bundle (`qymcad-io`) writes
 //! them as files of their own beside the document text and puts them back into the [`DocumentFile`] it read before it
@@ -144,7 +144,8 @@ fn bar_is_at_end(bar: &RollbackBar) -> bool {
 /// below it, of every part, so each part with a node below it is rolled back to its last node above it, to its start
 /// when none is above; at the start, every part that holds a node is. A bar after a node the file does not hold puts
 /// nothing aside, as the older program built it. The bars of the file come after it, a bar at the end or of a part of
-/// no node not kept.
+/// no node not kept, and a bar after a sketch or a datum stood among the operations
+/// ([`crate::document::among_operations`]).
 fn bars_read(timeline: &TimelineFile) -> BTreeMap<Id<ComponentRec>, RollbackBar> {
     let part_of = |id: &Id<Node>| timeline.nodes.get(id).map(|node| node.part);
     let parts: BTreeSet<Id<ComponentRec>> = timeline.nodes.values().map(|node| node.part).collect();
@@ -172,7 +173,20 @@ fn bars_read(timeline: &TimelineFile) -> BTreeMap<Id<ComponentRec>, RollbackBar>
             bars.insert(*part, *bar);
         }
     }
+    stood_among_operations(timeline, &mut bars);
     bars
+}
+
+/// Each bar of `bars` a file holds after a sketch or a datum stood after the operation above it, as every write of a
+/// bar stands it ([`crate::document::among_operations`]).
+fn stood_among_operations(timeline: &TimelineFile, bars: &mut BTreeMap<Id<ComponentRec>, RollbackBar>) {
+    let parts: Vec<Id<ComponentRec>> = bars.keys().copied().collect();
+    for part in parts {
+        if let Some(bar) = bars.get_mut(&part) {
+            let asked = PartBar { part, bar: *bar };
+            *bar = crate::document::among_operations(&timeline.order, |id| timeline.nodes.get(&id), asked);
+        }
+    }
 }
 
 /// The component tree as the file holds it.
@@ -310,10 +324,10 @@ pub fn to_file(doc: &Document, producer: &Producer, ids: &IdAlloc) -> DocumentFi
 /// The document a file holds, checked.
 ///
 /// The checks run in a fixed order, so one file gets one answer: every number finite and nothing nested past
-/// [`Limits::MAX_FILE_DEPTH`] (the first place met, in the order of the file); then [`Document::audit`]; then every value
-/// stored as a plain number against the spec `specs` declares for it, as the field and Apply judge it. A value stored
-/// as a formula over names is not judged here: what it comes to depends on other values, and the evaluation reports
-/// it as a fault of that value, which the person can mend in the open document.
+/// [`Limits::MAX_FILE_DEPTH`] (the first place met, in the order of the file); then [`Document::audit`]; then every
+/// value stored as a plain number against the spec `specs` declares for it, as the field and Apply judge it. A value
+/// stored as a formula over names is not judged here: what it comes to depends on other values, and the evaluation
+/// reports it as a fault of that value, which the person can mend in the open document.
 ///
 /// # Errors
 ///
@@ -391,9 +405,10 @@ pub fn from_file(file: DocumentFile, specs: &dyn SpecSource) -> Result<Loaded, L
 
 /// The text of a file, as the document file stores it.
 ///
-/// The writer refuses what the reader would refuse: a number that is not finite or nesting past [`Limits::MAX_FILE_DEPTH`] is
-/// found before writing, and the text written is read back once before it is handed out. Reported behaviour: a
-/// selection of 52 edges was written as 51 levels of nesting, the file saved, and it never opened again.
+/// The writer refuses what the reader would refuse: a number that is not finite or nesting past
+/// [`Limits::MAX_FILE_DEPTH`] is found before writing, and the text written is read back once before it is handed out.
+/// Reported behaviour: a selection of 52 edges was written as 51 levels of nesting, the file saved, and it never opened
+/// again.
 ///
 /// # Errors
 ///

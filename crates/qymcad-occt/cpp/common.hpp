@@ -49,6 +49,7 @@
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <exception>
@@ -849,6 +850,49 @@ inline bool qym_boolean(Algo& algo, const QymContext& cx, const TopoDS_Shape& ba
     args.Append(base);
     tools.Append(tool);
     return qym_boolean_many(algo, cx, args, tools, gaps);
+}
+
+/// How a cutter is handed to a splitter.
+enum class QymCutterAs {
+    /// Each face of it a tool of its own: a compound of faces that need not meet (a plane's section, the faces a run
+    /// goes up to).
+    Faces,
+    /// The shape whole: a sheet or a tool body whose own pieces the caller reads back by it.
+    Whole,
+};
+
+/// `body` SPLIT BY `cutter` (`BRepAlgoAPI_Splitter`, the exact boolean), the cutter handed as `as`: the one setup of a
+/// splitter, for a body split by a plane, a tool ended by the faces it runs to, a body trimmed by a tool and a body
+/// grown to a sheet. True when the splitter gave a result with no error.
+template <class Splitter>
+inline bool qym_split_by(Splitter& algo, const QymContext& cx, const TopoDS_Shape& body, const TopoDS_Shape& cutter,
+                         QymCutterAs as) {
+    QymShapeList args;
+    QymShapeList tools;
+    args.Append(body);
+    if (as == QymCutterAs::Whole) {
+        tools.Append(cutter);
+    } else {
+        for (TopExp_Explorer ex(cutter, TopAbs_FACE); ex.More(); ex.Next()) tools.Append(ex.Current());
+    }
+    return qym_boolean_many(algo, cx, args, tools, QymGaps::Kept) && !algo.HasErrors();
+}
+
+/// Corner `k` (0..8) of the box from `lo` to `hi`: the bits of `k` pick the high side along X, Y and Z.
+inline gp_Pnt qym_box_corner(const gp_Pnt& lo, const gp_Pnt& hi, int k) {
+    return gp_Pnt((k & 1) != 0 ? hi.X() : lo.X(), (k & 2) != 0 ? hi.Y() : lo.Y(), (k & 4) != 0 ? hi.Z() : lo.Z());
+}
+
+/// How far a tool runs past a far end it must reach - the far side of a body a cut goes through, the face a run goes up
+/// to, the far side of a body a through hole goes through: 1 % of the span it runs, at least 0.05 mm. A cut exactly as
+/// deep as the wall then cuts through, while an honest pocket keeps its depth, and the bottom of a drill never stands
+/// on a face of the body.
+constexpr double QYM_PAST_SHARE = 0.01;
+constexpr double QYM_PAST_LEAST = 0.05;
+
+/// THE MARGIN PAST A FAR END for a run of `span` (see [`QYM_PAST_SHARE`]).
+inline double qym_past(double span) {
+    return std::max(span * QYM_PAST_SHARE, QYM_PAST_LEAST);
 }
 
 /// WHAT OCCT KEEPS FOR THE WHOLE PROCESS, so one thread at a time may work it; each is locked apart.

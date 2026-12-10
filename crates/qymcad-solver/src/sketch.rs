@@ -8,11 +8,11 @@
 //! the freedom count, the free points, the redundant constraints and the conflicts alike.
 //!
 //! [`solve`] is THE solve door: the sketch is split into parts no constraint ties together, each part is solved alone
-//! by Levenberg-Marquardt with plain damping, whose elimination refuses a pivot under 1e-12, in stages - a settle pulled softly towards where the sketch
-//! stands, a retry without the soft holds where they fought a dimension, a polish, and a flip of an axis dimension to
-//! its other side - and the answers come back in the order of the parts. [`diagnose`] is THE diagnostics door: the
-//! freedom left, the free points, the redundant and the contradictory constraints, from the rank of that Jacobian at a
-//! solution, remembered part by part.
+//! by Levenberg-Marquardt with plain damping, whose elimination refuses a pivot under 1e-12, in stages - a settle
+//! pulled softly towards where the sketch stands, a retry without the soft holds where they fought a dimension, a
+//! polish, and a flip of an axis dimension to its other side - and the answers come back in the order of the parts.
+//! [`diagnose`] is THE diagnostics door: the freedom left, the free points, the redundant and the contradictory
+//! constraints, from the rank of that Jacobian at a solution, remembered part by part.
 
 mod answers;
 mod curve_rows;
@@ -319,6 +319,11 @@ pub enum SolverConstraint {
         /// The angle.
         value: Angle,
     },
+    /// `to` stands where `from` stands turned about `centre` by `turn`, counter-clockwise: the next corner of a regular
+    /// polygon from one, `turn` 360 deg / n. Linear in the points. The count of corners is the person's alone: a polygon
+    /// held by equal sides on its circle alone could fold its corners back on one another, and a corner dragged through
+    /// the centre folded it. Reported behaviour: a polygon dragged by a corner fell apart.
+    Turned(Turning),
     /// `point` is the middle of the line `of`.
     Midpoint {
         /// The point held.
@@ -774,4 +779,17 @@ pub enum SketchRefusal {
         /// The point.
         point: PointKey,
     },
+}
+
+/// A corner turned about a centre into the next ([`SolverConstraint::Turned`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Turning {
+    /// The centre.
+    pub centre: PointKey,
+    /// The corner turned.
+    pub from: PointKey,
+    /// The corner it gives.
+    pub to: PointKey,
+    /// The turn, counter-clockwise.
+    pub turn: Angle,
 }

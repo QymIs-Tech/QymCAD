@@ -54,7 +54,8 @@ pub(crate) struct Translated {
     pub(crate) found: Vec<Found>,
     /// Whether its result parts into slots.
     pub(crate) parting: Parting,
-    /// The slots of its pieces the person deleted: the result parts as before, these slots are not made.
+    /// The slots of its pieces the person deleted ([`qymcad_doc::Node::dropped`]): the result parts as before, these
+    /// slots are not made.
     pub(crate) dropped: Vec<BodySlot>,
     /// What the node says before the kernel answers: the picks of a list that were gone.
     pub(crate) notes: Vec<NodeNote>,
@@ -67,7 +68,6 @@ pub(crate) struct Asked {
     pub(crate) sources: RoleSources,
     pub(crate) found: Vec<Found>,
     pub(crate) parting: Parting,
-    pub(crate) dropped: Vec<BodySlot>,
     pub(crate) notes: Vec<NodeNote>,
 }
 
@@ -80,7 +80,6 @@ impl Asked {
             sources: RoleSources::NodeOnly,
             found: Vec::new(),
             parting: Parting::Whole,
-            dropped: Vec::new(),
             notes: Vec::new(),
         }
     }
@@ -96,9 +95,9 @@ impl Asked {
         self
     }
 
-    /// The same, the pieces of `slots` not made.
-    pub(crate) fn dropping(mut self, slots: &[BodySlot]) -> Asked {
-        self.dropped = slots.to_vec();
+    /// The same, with the notes said before the kernel answers (contours of a profile left out).
+    pub(crate) fn noted(mut self, notes: Vec<NodeNote>) -> Asked {
+        self.notes.extend(notes);
         self
     }
 
@@ -233,7 +232,13 @@ pub(crate) fn translate(ctx: &Ctx<'_>, node: &Node, seat: Option<&ForeignSeat>) 
     let book = NameBook::new(lookup);
     let roles = RoleRecipe { node: id.key(), book, sources: asked.sources };
     let op = BodyOperation { body, source: asked.source, work: asked.work, roles, intent: intent_of(node) };
-    Ok(Some(Translated { op, found: asked.found, parting: asked.parting, dropped: asked.dropped, notes: asked.notes }))
+    Ok(Some(Translated {
+        op,
+        found: asked.found,
+        parting: asked.parting,
+        dropped: node.dropped.clone(),
+        notes: asked.notes,
+    }))
 }
 
 /// THE BUILD REQUEST of node `node` of the revision `state`, read against the derived data `derived` (bodies, datum
@@ -264,6 +269,7 @@ pub fn body_operation(state: &DocState, derived: &Derived, node: Id<Node>) -> Re
         imports: &imports,
         witnesses: WitnessDesk { before: derived.witnesses(), seen: None },
         read: None,
+        standing: derived.standing(node),
     };
     let seat = crate::sketch::foreign_seat(view, record, derived.assembly());
     Ok(translate(&ctx, record, seat.as_ref())?.map(|t| t.op))
@@ -294,6 +300,7 @@ pub fn values_read(state: &DocState, derived: &Derived, node: Id<Node>) -> Resul
         imports: &imports,
         witnesses: WitnessDesk { before: derived.witnesses(), seen: None },
         read: Some(&read),
+        standing: derived.standing(node),
     };
     let seat = crate::sketch::foreign_seat(view, record, derived.assembly());
     let _translated = translate(&ctx, record, seat.as_ref())?;

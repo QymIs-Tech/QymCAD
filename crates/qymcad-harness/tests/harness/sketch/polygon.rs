@@ -276,8 +276,8 @@ fn the_size_of_a_polygon_is_led_by_its_sign_first_and_the_sign_switches_it_to_a_
 }
 
 /// A POLYGON DRAWN BY ITS SIDE TAKES THE LENGTH OF ITS SIDE TYPED AT THE GEOMETRY: "by edge" chosen, the two ends of a
-/// side clicked at (0, 40) and (10, 40), the box at the geometry offers the length of the side; 30 typed and Enter, every
-/// side of the hexagon is 30 long. The released box opened with the length first and the shape followed it
+/// side clicked at (0, 40) and (10, 40), the box at the geometry offers the length of the side; 30 typed and Enter,
+/// every side of the hexagon is 30 long. The released box opened with the length first and the shape followed it
 /// (`set_polygon_side`). Reported behaviour: in "by edge" there was no place to type the length of the side, and what
 /// was typed in the box did not change the shape.
 #[test]
@@ -446,4 +446,52 @@ fn a_polygon_built_by_its_side_reopens_by_its_side() {
     let fit = driver.harness().held(|held| held.state.choice(&ModeKey::of(code!("fit"))).cloned()).flatten();
     driver.quit();
     assert_eq!(fit, Some(ChoiceKey::new("edge").expect("a way")), "the way the polygon reopens with");
+}
+
+/// A POLYGON DRAGGED BY A CORNER THROUGH ITS CENTRE STAYS REGULAR: a hexagon drawn about the origin by two clicks, its
+/// radius dimension deleted by its button in the list, a corner dragged from (15, 0) through the centre to (-15, 2) in
+/// ten frames - every frame shows six corners equally far from the centre with six equal sides, and let go it stands
+/// 15 round on the other side. Reported behaviour: a polygon dragged by a corner through its centre fell apart, its
+/// corners folded on one another.
+#[test]
+fn a_polygon_dragged_by_a_corner_through_its_centre_stays_regular_frame_after_frame() {
+    let mut driver = start("polygon-corner-through-centre");
+    Fixture::LineInSketch.build(&mut driver).expect("a sketch");
+    let tool = driver.tool("sketch", code!("polygon")).expect("the polygon tool");
+    driver.take(&tool).expect("taken");
+    driver.click_aim(&Aim::Sheet(Point2 { x: 0.0, y: 0.0 })).expect("the centre");
+    driver.click_aim(&Aim::Sheet(Point2 { x: 15.0, y: 0.0 })).expect("the second click");
+    driver.put_down().expect("put down");
+    driver.settle().expect("settled");
+    // the button of the radius in the list of constraints and dimensions, its fourth row
+    driver.click(egui::pos2(1110.0, 546.0)).expect("the radius deleted");
+    driver.settle().expect("settled");
+    let regular = |now: &Stands| -> bool {
+        let n = now.corners_at.len();
+        let sides: Vec<f64> =
+            (0..n).filter_map(|k| Some(now.corners_at.get(k)?.distance(*now.corners_at.get((k + 1) % n)?))).collect();
+        let spread =
+            |v: &[f64]| v.iter().copied().fold(f64::MIN, f64::max) - v.iter().copied().fold(f64::MAX, f64::min);
+        n == 6 && sides.len() == 6 && spread(&sides) < 1e-6 && spread(&now.corners) < 1e-6
+    };
+    let from = driver.aim(&Aim::Sheet(Point2 { x: 15.0, y: 0.0 })).expect("on screen");
+    let to = driver.aim(&Aim::Sheet(Point2 { x: -15.0, y: 2.0 })).expect("on screen");
+    let mut wrong = Vec::new();
+    let mut frame = 0;
+    driver
+        .drag_seen(&DragPath { from, to, button: Button::Primary, steps: Some(10) }, egui::Modifiers::NONE, |driver| {
+            frame += 1;
+            match stands(driver) {
+                Some(now) if regular(&now) => {}
+                now => wrong.push(format!("frame {frame}: {:?}", now.map(|now| now.corners_at))),
+            }
+        })
+        .expect("the drag");
+    driver.settle().expect("settled");
+    let after = stands(&driver);
+    driver.quit();
+    if !after.as_ref().is_some_and(|now| regular(now) && (now.radius - 15.0).abs() < 0.5) {
+        wrong.push(format!("let go: {:?}", after.map(|now| (now.radius, now.corners_at))));
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }

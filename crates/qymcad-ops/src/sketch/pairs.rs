@@ -9,7 +9,7 @@
 //! picked beside it. A pair that leaves its point along one straight (a joint of 180 deg) makes no corner: it is passed
 //! over and named, so the person sees which joint was left sharp and why.
 
-use qymcad_doc::{EntityRec, EntityUse, Id, SketchPointRec, SketchRec};
+use qymcad_doc::{EntityRec, Id, SketchPointRec, SketchRec};
 use qymcad_phrase::{Arg, Phrase, key};
 
 use super::corner::{Corner, turned};
@@ -51,7 +51,7 @@ impl CornerPairs {
 pub fn corner_pairs(sketch: &SketchRec, picked: &[Id<EntityRec>]) -> CornerPairs {
     let mut set: Vec<Id<EntityRec>> = Vec::new();
     for curve in picked {
-        let drawn = sketch.entities.get(*curve).is_some_and(|e| e.usage == EntityUse::Geometry);
+        let drawn = sketch.draws(*curve);
         if drawn && !set.contains(curve) {
             set.push(*curve);
         }

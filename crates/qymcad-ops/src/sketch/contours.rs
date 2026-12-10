@@ -150,7 +150,7 @@ fn whole(edit: &mut Edit<'_>, sketch: &SketchRec, asked: Whole<'_, '_>) -> Resul
 /// node reads emptied to wait, the rest removed by the delete policy.
 fn settle_left(edit: &mut Edit<'_>, mut written: SketchRec, left: &[Id<ContourRec>]) -> Result<(), Refusal> {
     let Leftover { waits, gone } = left_behind(edit, left);
-    empty_waiting(&mut written, &waits)?;
+    empty_waiting(&mut written, &waits);
     if let Some(slot) = edit.sketches().get_mut(written.id) {
         *slot = written;
     }
@@ -169,10 +169,10 @@ struct Leftover {
     gone: Vec<AnyId>,
 }
 
-/// WHAT BECOMES OF THE CONTOURS `left` WITHOUT A REGION: one a node still reads waits for its region, so the node stays
-/// red meanwhile and the region drawn again in its place takes its id ([`match_ids`]); one nothing reads goes. A
-/// contour nested in another names it as its parent and reads nothing of it. The readers are looked up over the whole
-/// document only when a contour is left: most passes keep every id.
+/// WHAT BECOMES OF THE CONTOURS `left` WITHOUT A REGION: one a node still reads waits for its region - the node builds
+/// of its other contours meanwhile, red when none is left - and the region drawn again in its place takes its id
+/// ([`match_ids`]); one nothing reads goes. A contour nested in another names it as its parent and reads nothing of it.
+/// The readers are looked up over the whole document only when a contour is left: most passes keep every id.
 fn left_behind(edit: &Edit<'_>, left: &[Id<ContourRec>]) -> Leftover {
     if left.is_empty() {
         return Leftover { waits: Vec::new(), gone: Vec::new() };
@@ -187,16 +187,15 @@ fn left_behind(edit: &Edit<'_>, left: &[Id<ContourRec>]) -> Leftover {
     }
 }
 
-/// The contours `waits` of `sketch` emptied to wait for their region: no boundary, no parent.
-fn empty_waiting(sketch: &mut SketchRec, waits: &[Id<ContourRec>]) -> Result<(), Refusal> {
+/// THE CONTOURS `waits` OF `sketch` MADE TO WAIT for their region ([`ContourRec::waiting`]): the one place the
+/// operations of a sketch make a contour wait - the pass of the contours, and the removal of a curve or a text.
+pub(crate) fn empty_waiting(sketch: &mut SketchRec, waits: &[Id<ContourRec>]) {
     let mut contours = StoreEdit::over(&mut sketch.contours);
     for id in waits {
-        if let Some(was) = contours.get(*id).cloned() {
-            drop(contours.remove(*id));
-            contours.insert(ContourRec { boundary: Vec::new(), parent: None, ..was })?;
+        if let Some(contour) = contours.get_mut(*id) {
+            *contour = contour.clone().waiting();
         }
     }
-    Ok(())
 }
 
 /// How the whole pass is asked: what it finds again, the contours a held gesture found already, and the regions of the

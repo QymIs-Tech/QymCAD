@@ -11,8 +11,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use qymcad_doc::{
-    BodyBooleanFeature, BodyRef, Combine, ComponentRec, DocView, FeatureKind, Id, LoftResult, MoveKeeps, Node,
-    NodeState, RollbackBar, SurfaceReplaceFeature, Target, ThickenJoin, TrimFeature,
+    BarsAt, BodyBooleanFeature, BodyRef, Combine, ComponentRec, DocView, FeatureKind, Id, LoftResult, MoveKeeps, Node,
+    NodeState, SurfaceReplaceFeature, Target, ThickenJoin, TrimFeature,
 };
 
 use crate::BodyKey;
@@ -34,8 +34,10 @@ pub(crate) struct Link {
     /// The body a tool of the node meets, for a combine with the part body or a piece; the body of the part a
     /// datum's face, edge or vertex lies on.
     pub(crate) target: Option<BodyKey>,
-    /// The body of another part the node repeats or mirrors, or the copies of a pattern of components repeat.
-    pub(crate) other: Option<BodyKey>,
+    /// The bodies of another part the node repeats or mirrors, or the copies of a pattern of components repeat, in
+    /// the order they were made, sheets left out. Reported behaviour: a clone of a part of several bodies copied the
+    /// last alone.
+    pub(crate) other: Vec<BodyKey>,
     /// The bodies the node consumes.
     pub(crate) consumes: Vec<BodyKey>,
     /// Whether the node makes a body.
@@ -96,10 +98,11 @@ fn combine_target(combine: Combine) -> Option<Target> {
     }
 }
 
-/// WHAT A BOOLEAN OF TWO BODIES IN `part` CONSUMES: each of its bodies made in that part. A body of another part taken in
-/// context - its tool - stays in its part: it is read where that part stands, never taken away from it. Only the boolean
-/// reads across parts so: a piece of another part made a part of its own (`Piece`) is taken away from the part it came
-/// from. [`qymcad_doc::ToolMet`] keeps where the tool was met, not whose it is: the parts of the makers say that.
+/// WHAT A BOOLEAN OF TWO BODIES IN `part` CONSUMES: each of its bodies made in that part. A body of another part taken
+/// in context - its tool - stays in its part: it is read where that part stands, never taken away from it. Only the
+/// boolean reads across parts so: a piece of another part made a part of its own (`Piece`) is taken away from the part
+/// it came from. [`qymcad_doc::ToolMet`] keeps where the tool was met, not whose it is: the parts of the makers say
+/// that.
 fn boolean_consumes(view: DocView<'_>, f: &BodyBooleanFeature, part: Id<ComponentRec>) -> Vec<BodyRef> {
     [f.base, f.tool].into_iter().filter(|body| view.node(body.node).is_some_and(|maker| maker.part == part)).collect()
 }
@@ -113,9 +116,9 @@ enum CopiesStand {
     Joined,
 }
 
-/// WHAT A MIRROR OR A PATTERN OF A BODY CONSUMES: `source`, the body it copies, unless its copies of the whole body stand apart
-/// as new bodies beside it - an image made a new body, copies made new bodies - which leave that body standing. Copies
-/// of features are laid on the body and consume it whatever the record says.
+/// WHAT A MIRROR OR A PATTERN OF A BODY CONSUMES: `source`, the body it copies, unless its copies of the whole body
+/// stand apart as new bodies beside it - an image made a new body, copies made new bodies - which leave that body
+/// standing. Copies of features are laid on the body and consume it whatever the record says.
 fn copied_consumes(source: BodyRef, stand: CopiesStand, features: &[Id<Node>]) -> Vec<BodyRef> {
     if stand == CopiesStand::Apart && features.is_empty() { Vec::new() } else { vec![source] }
 }
@@ -279,17 +282,6 @@ fn makes_sheet(kind: &FeatureKind) -> bool {
     }
 }
 
-/// How a walk of the chain reads the rollback bars.
-#[derive(Clone, Copy)]
-enum BarsRead {
-    /// As the document sets them: the bar of each part over its own nodes.
-    AsSet,
-    /// Every bar at the end: every node walked as built.
-    AtEnd,
-    /// One bar right below this node over every part: what a node put in after it reads.
-    After(Id<Node>),
-}
-
 /// The source body a switched-off node passes through: its first consumed body.
 pub(crate) fn pass_through(link: &Link) -> Option<BodyKey> {
     link.consumes.first().copied()
@@ -298,27 +290,19 @@ pub(crate) fn pass_through(link: &Link) -> Option<BodyKey> {
 impl Chain {
     /// The chain of the document `view` shows.
     pub(crate) fn of(view: DocView<'_>) -> Chain {
-        Chain::walked(view, BarsRead::AsSet)
+        Chain::walked(view, BarsAt::AsSet)
     }
 
     /// The chain of the document walked with the rollback bars read as `bars`.
-    fn walked(view: DocView<'_>, bars: BarsRead) -> Chain {
+    fn walked(view: DocView<'_>, bars: BarsAt) -> Chain {
         let timeline = view.timeline();
         let mut chain = Chain::default();
         let mut live: BTreeMap<Id<ComponentRec>, Vec<BodyKey>> = BTreeMap::new();
-        // the parts whose bar is passed: a part's bar puts aside its own nodes alone - the rule of
-        // `Timeline::past_bar`, walked here in one pass rather than a search of the order for every node
-        let mut past_parts: BTreeSet<Id<ComponentRec>> = match bars {
-            BarsRead::AsSet => {
-                timeline.bars().filter(|bar| bar.bar == RollbackBar::AtStart).map(|bar| bar.part).collect()
-            }
-            BarsRead::AtEnd | BarsRead::After(_) => BTreeSet::new(),
-        };
-        let mut past_every = false;
+        // the nodes the bars put aside, in one walk ([`qymcad_doc::Timeline::put_aside_by`])
+        let aside = timeline.put_aside_by(bars);
         for node in timeline.in_order() {
-            let past_bar = past_every || past_parts.contains(&node.part);
-            // the bar puts aside what builds; a sketch past it is laid as before it
-            let stand = if past_bar && node.kind.code().put_aside_by_bar() {
+            // the bar puts aside what builds; a sketch or a datum past it is laid as before it
+            let stand = if aside.contains(&node.id) {
                 Stand::PastBar
             } else {
                 match node.state {
@@ -327,13 +311,6 @@ impl Chain {
                 }
             };
             chain.stands.insert(node.id, stand);
-            match bars {
-                BarsRead::AsSet if timeline.bar(node.part) == RollbackBar::After(node.id) => {
-                    past_parts.insert(node.part);
-                }
-                BarsRead::After(held) if held == node.id => past_every = true,
-                BarsRead::AsSet | BarsRead::After(_) | BarsRead::AtEnd => {}
-            }
             if stand == Stand::PastBar {
                 chain.links.insert(node.id, Link::default());
                 continue;
@@ -360,7 +337,15 @@ impl Chain {
             None if bodies.on_part_body == OnPartBody::Reads => part_body,
             None => None,
         };
-        let other = bodies.other.and_then(|part| live.get(&part).and_then(|l| l.last().copied()));
+        // every solid body of the part; a part of sheets alone repeats its last sheet, as it always did
+        let other: Vec<BodyKey> = bodies
+            .other
+            .and_then(|part| live.get(&part))
+            .map(|l| {
+                let solids: Vec<BodyKey> = l.iter().filter(|body| !self.sheets.contains(body)).copied().collect();
+                if solids.is_empty() { l.last().copied().into_iter().collect() } else { solids }
+            })
+            .unwrap_or_default();
         let mut consumes: Vec<BodyKey> = bodies.consumes.into_iter().map(BodyKey::from).collect();
         if bodies.target.is_some()
             && let Some(target) = target
@@ -445,7 +430,7 @@ pub fn part_body_of(view: DocView<'_>, part: Id<ComponentRec>) -> Option<BodyKey
 /// faces left beside its source.
 #[must_use]
 pub fn passed_on(view: DocView<'_>, node: Id<Node>) -> Option<BodyKey> {
-    Chain::walked(view, BarsRead::AtEnd).link_of(node).and_then(pass_through)
+    Chain::walked(view, BarsAt::AtEnd).link_of(node).and_then(pass_through)
 }
 
 /// THE BODY A PART LEAVES AFTER THE NODE `node`, by the document alone, as [`part_body_of`] reads it at the bar: what a
@@ -453,5 +438,5 @@ pub fn passed_on(view: DocView<'_>, node: Id<Node>) -> Option<BodyKey> {
 /// to `node` make no body; for a `node` the timeline does not hold, the body the part leaves at its end.
 #[must_use]
 pub fn part_body_after(view: DocView<'_>, part: Id<ComponentRec>, node: Id<Node>) -> Option<BodyKey> {
-    Chain::walked(view, BarsRead::After(node)).part_bodies.get(&part).copied()
+    Chain::walked(view, BarsAt::After(node)).part_bodies.get(&part).copied()
 }

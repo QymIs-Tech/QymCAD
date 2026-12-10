@@ -22,5 +22,6 @@ An axis taken from the part follows it: the pattern stays coaxial after any edit
 - "The points coincide — an axis cannot be built" - click two different points.
 - "This edge belongs to another part" - turn on **In context** in the path bar to take it as the axis.
 - "A pattern of one instance is the body alone" - set two or more copies.
-- "A pattern of ... instances is past the limit of ..." (10 000) - lower the count.
+- "A pattern of ... instances is past the limit of ..." (10 000 in all) - lower the count.
 - The copies went to the wrong place - the wrong axis is taken: look at what the bar says, and pick again.
+- A count takes at most 150 copies along one direction; past that the field refuses it.

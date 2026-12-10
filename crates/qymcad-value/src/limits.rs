@@ -44,6 +44,12 @@ impl Limits {
     /// memory an ordinary machine has.
     pub const MAX_PATTERN_INSTANCES: u32 = 10_000;
 
+    /// The most instances one count field of a pattern takes - along one direction, about one axis, along one path -
+    /// in a sketch, a part and an assembly alike, the source counted. A pattern of a part or a sketch holds tens of
+    /// copies; a count typed past 150 is a slip of the keys whose rebuild takes half a minute. Reported
+    /// behaviour: no pattern had a most count; it should be 100 or 150.
+    pub const MAX_PATTERN_ALONG: u32 = 150;
+
     /// The most starts (separate helices) a thread or an auger has. A multi-start thread has a handful; every start
     /// is a groove whose faces are named before anything is built, and a thread of a billion starts was still being
     /// named after five minutes (measured).

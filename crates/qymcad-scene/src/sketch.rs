@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use qymcad_curve2::text::{TextPlace, placed_loop};
 use qymcad_curve2::{Closure, Contour, Curve, TaggedEdge};
 use qymcad_doc::{
-    AnyId, ComponentRec, ContourClosure, ContourRec, EntityKind, EntityRec, EntityUse, Id, ItemRef, SketchPointRec,
+    AnyId, ComponentRec, ContourAsked, ContourRec, EntityKind, EntityRec, EntityUse, Id, ItemRef, SketchPointRec,
     SketchRec, TextRec, world_by,
 };
 use qymcad_math::{AxisLine, Box2, Frame3, Point2, Point3, Span2, tol};
@@ -282,10 +282,11 @@ fn texts_of(sketch: &SketchRec, places: &BTreeMap<Id<TextRec>, TextPlace>) -> Ve
         .collect()
 }
 
-/// The closed contours of `sketch`: a contour of curves as the door of stored curves lays it, a contour of a letter
-/// as the one text door lays its loop where its text stands. A contour whose outline no longer closes is not shown.
+/// The closed contours of `sketch` a region can still be made of ([`SketchRec::contour_use`]): a contour of curves as
+/// the door of stored curves lays it, a contour of a letter as the one text door lays its loop where its text stands.
+/// A contour waiting for its region, lost, or whose outline does not close is not shown.
 fn contours_of(rules: &Rules<'_>, sketch: &SketchRec, places: &BTreeMap<Id<TextRec>, TextPlace>) -> Vec<SceneContour> {
-    let closed: Vec<&ContourRec> = sketch.contours.iter().filter(|c| c.closure == ContourClosure::Closed).collect();
+    let closed: Vec<&ContourRec> = sketch.usable_contours(ContourAsked::Region).collect();
     let of_curves: Vec<&ContourRec> = closed.iter().copied().filter(|c| c.glyph.is_none()).collect();
     let mut outlines = rules.input.curves.outlines(sketch, &of_curves).into_iter();
     closed

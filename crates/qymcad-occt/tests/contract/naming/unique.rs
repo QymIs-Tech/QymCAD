@@ -487,6 +487,7 @@ fn two_copies_named_alike_come_out_of_a_union_named_apart() {
     let moved = Work::Move(MoveAsk {
         by: Placement::shift(Vec3 { x: 20.0, y: 0.0, z: 0.0 }),
         names: qymcad_kernel_port::MovedNames::Kept,
+        with: Vec::new(),
     });
     let copy = n.on(original, Step::plain(moved, Intent::Places)).expect("the copy");
     let names_of = |n: &Named, body: u64| n.k.faces(body).iter().map(|f| f.name).collect::<BTreeSet<NameId>>();

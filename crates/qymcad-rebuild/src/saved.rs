@@ -114,12 +114,7 @@ impl SavedBodies {
     /// compared with the file later, when an edit of the person's builds it.
     #[must_use]
     pub(crate) fn past(&self, derived: &Derived) -> SavedBodies {
-        let settled = |node: &Id<Node>| {
-            derived
-                .nodes()
-                .get(node)
-                .is_some_and(|n| !matches!(n.outcome, NodeOutcome::Unbuilt { cause: crate::UnbuiltCause::Stopped }))
-        };
+        let settled = |node: &Id<Node>| derived.nodes().get(node).is_some_and(|n| n.outcome.reached());
         let mut volumes = self.volumes.clone();
         volumes.retain(|key, _| !settled(&key.node));
         SavedBodies { volumes }

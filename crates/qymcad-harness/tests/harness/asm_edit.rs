@@ -26,7 +26,8 @@ enum Change {
     Flip,
 }
 
-/// What is wrong with the joint after `change` (the joint before it wanted, after it got), `None` when the change reached it as the released edit did.
+/// What is wrong with the joint after `change` (the joint before it wanted, after it got), `None` when the change
+/// reached it as the released edit did.
 fn judged(change: Change, joint: Against<&JointRec>) -> Option<String> {
     let Against { want: before, got: after } = joint;
     match change {
@@ -239,10 +240,10 @@ fn missing_words(driver: &Driver, keys: &[Key]) -> Vec<String> {
         .collect()
 }
 
-/// A CONNECTOR REOPENED OFFERS THE RELEASED HANDLES: where on its anchor it stands (middle, start, end: an anchor with a
-/// length along its axis), the quarter turn ("90°"), the turn, the shift along X, Y, Z on one row, as the released
-/// handles of one connector (`one_connector_controls`), laid as an end of a joint lays them; the switch back to the derived axis only once an axis
-/// is picked, as the released "Auto" was shown only for a connector with an axis picked.
+/// A CONNECTOR REOPENED OFFERS THE RELEASED HANDLES: where on its anchor it stands (middle, start, end: an anchor with
+/// a length along its axis), the quarter turn ("90°"), the turn, the shift along X, Y, Z on one row, as the released
+/// handles of one connector (`one_connector_controls`), laid as an end of a joint lays them; the switch back to the
+/// derived axis only once an axis is picked, as the released "Auto" was shown only for a connector with an axis picked.
 #[test]
 fn a_connector_reopened_offers_the_released_handles() {
     let mut driver = start("asm-connector-handles");
@@ -298,9 +299,9 @@ fn a_pattern_of_components_opens_at_the_released_counts_and_refuses_one_instance
     let kept = driver.tool_in_hand().as_ref() == Some(&tool);
     driver.put_down().expect("put down");
     let parts = components(&driver);
-    driver.take(&tool).expect("taken again");
-    let circular = ModeIs { group: ModeKey::of(code!("layout")), choice: ChoiceKey::of(code!("circular")) };
-    driver.set_mode(&circular).expect("the circular layout");
+    let circular = crate::command_coded(&driver, &crate::CIRCULAR_PATTERN);
+    driver.run_command(&circular).expect("the circular pattern pressed");
+    driver.settle().expect("settled");
     let turn = driver.field_text("round-count");
     let said: Vec<String> = driver.harness().told().into_iter().rev().take(2).map(|t| t.words).collect();
     driver.quit();
@@ -320,9 +321,9 @@ fn command_of(driver: &Driver, tool: &qymcad_tool::ToolId) -> qymcad_tool::Comma
         .command
 }
 
-/// THE MIRROR OF A PART TAKEN WITH NOTHING PICKED WAITS FOR A PART, THEN ITS PLANE, AND ITS COMMAND PRESSED AGAIN PUTS IT
-/// DOWN, as the released door of the mirror (`mirror_part_door`): pressed again it put the tool down; with no part it
-/// waited for a click on a part, then for the plane.
+/// THE MIRROR OF A PART TAKEN WITH NOTHING PICKED WAITS FOR A PART, THEN ITS PLANE, AND ITS COMMAND PRESSED AGAIN PUTS
+/// IT DOWN, as the released door of the mirror (`mirror_part_door`): pressed again it put the tool down; with no part
+/// it waited for a click on a part, then for the plane.
 #[test]
 fn the_mirror_of_a_part_waits_for_a_part_then_its_plane_and_is_put_down_by_its_command_again() {
     let mut driver = start("asm-mirror-door");

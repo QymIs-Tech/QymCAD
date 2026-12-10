@@ -12,7 +12,8 @@ rebuild after each change and once per frame (`Session::tick`), stops it or star
 questions to the kernel without waiting, and runs the kernel trials and sketch solves a tool previews and checks with,
 so a tool's check before Apply reads the same facts as the run. The files service makes a new document (a part, an
 assembly, the first-start sample, a template), opens, saves and saves as, writes the autosave and offers recovery of
-another run's work, asks about unsaved work before leaving or quitting, imports every format by its extension (asking
+another run's work, asks about unsaved work before leaving or quitting, asks once what to do with sketches a step left
+without their support, imports every format by its extension (asking
 for the units or the plane when the file does not say, and showing the model landed while the person chooses),
 exports bodies to an exact or a mesh file and a sketch's curves to a drawing, and saves a component into the library
 or puts a library part into an assembly. It also says what the window is titled by, where a file chooser opens and
@@ -44,6 +45,7 @@ read.
 - `Session::file`, `FileRequest`, `FileOutcome`, `Choice`, `ChosenFile`, `Leaving` - the files door: new, open, save, save as, templates, recovery, import, export, library parts
 - `Session::take_chooser` - the file chooser a cleared leaving wants, handed to the window once
 - `Session::unsaved`, `UnsavedAnswer`, `UnsavedQuestion`, `Dialog` - the question about unsaved work and the person's answer
+- `SeatLostQuestion`, `Session::seats_answered` - the question raised once when a step the person made takes away the support of sketches and datums (`Dialog::SeatLost`; an undo, a redo and an opening raise none), and its answer dropping it
 - `Session::close`, `CloseIntent`, `CloseOutcome` - end the program: ask about unsaved work on a quit, then wait for every job within a bound
 - `SessionView::rows_key`, `RowsKey` - the key the rows of the document (the tree, the cards) are read for: the revision shown and its derived data, or those a gesture that writes only where components stand began on
 - `SessionView::save_waited_for` - the save a leaving (quit, a new document, another file) waits for, what the window shows its card of saving for
@@ -63,7 +65,7 @@ read.
 - `SavedMark`, `Dirty`, `DocFile`, `SessionView::dirty`, `SessionView::file` - whether the document differs from the revision last written, loaded or created; its file and the build that wrote it last (`DocFile::saved_by`)
 - `SessionView::replaced` - how many times the document was replaced by another, opened or made new: a reader tells by it that the document it worked in is gone
 - `SessionView::title`, `DocTitle`, `DocName` - what the window is titled by
-- `SessionView::chooser_start`, `ChooserFor`, `ChooserStart` - the folder and file name a chooser opens with
+- `SessionView::chooser_start`, `ChooserFor`, `ChooserStart` - the folder and file name a chooser opens with; an export of one component or sketch under the name of its path the interface gives
 - `SessionView::slate`, `Slate` - whether the document is still a blank slate
 - `Session::read`, `SessionView` - a read of the open document
 - `SessionView::state`, `SessionView::head`, `SessionView::doc`, `SessionView::derived` - the revision shown, the committed head, the document shown, the derived data installed

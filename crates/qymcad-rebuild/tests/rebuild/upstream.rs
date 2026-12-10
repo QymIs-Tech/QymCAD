@@ -5,12 +5,12 @@
 //! the sketch keeps its frame, its origin and both its axes. A sketch beside the part extruded into it is held by a
 //! reference of its own: broken, the body builds from a copy in its part where it stood; removed, the body is red.
 
-use qymcad_doc::{Combine, CopiesMade, Extent, Target, TopoRef, Value};
+use qymcad_doc::{Combine, CopiesMade, Extent, Target, Value};
 use qymcad_math::{Box3, Length, Placement, Point2, Vec3};
 use qymcad_ops::{AssemblyOp, MirrorPartSpec, OpRequest, PlaceComponent, SketchSeat};
 use qymcad_rebuild::NodeOutcome;
 
-use crate::bench::{Bench, Circle, Pocket, UP};
+use crate::bench::{Bench, Circle, Pocket, UP, rounding_of};
 
 /// The block of every check: 20 x 20 x 10 mm.
 const BLOCK: Vec3 = Vec3 { x: 20.0, y: 20.0, z: 10.0 };
@@ -96,26 +96,7 @@ fn a_fillet_on_a_top_edge_follows_it_by_name_through_edits_above() {
     let mut bench = Bench::new("upstream-fillet-name");
     let block = bench.block(BLOCK);
     let edge = bench.edges_at(block, BLOCK.z).first().copied().expect("an edge of the top");
-    let spec = qymcad_doc::FilletFeature {
-        legs: qymcad_doc::FilletLegs::Equal,
-        counted_from: Vec::new(),
-        edge_spans: Vec::new(),
-        partial: qymcad_doc::FilletPartial::Whole,
-        source: Bench::body_ref(block),
-        edges: TopoRef::picks(vec![bench.pick(block, edge)]),
-        radius: Value::literal(0.5),
-        at_vertices: Vec::new(),
-        edge_radii: Vec::new(),
-        along: Vec::new(),
-        transition: qymcad_doc::FilletTransition::Smooth,
-        reach: qymcad_doc::EdgeReach::TangentChain,
-        corner: qymcad_doc::FilletCorner::Ball,
-        by: qymcad_doc::FilletBy::Radius,
-        section: qymcad_doc::FilletSection::Circular,
-        tangency: Value::literal(1.0),
-        overflow: qymcad_doc::BlendOverflow::KeepEdge,
-    };
-    let fillet = bench.feature(qymcad_doc::FeatureKind::Fillet(spec));
+    let fillet = bench.feature(rounding_of(block, vec![bench.pick(block, edge)]));
     let part = bench.part();
     let mut failures = Vec::new();
     for height in [15.0, 8.0, 10.0] {
@@ -213,19 +194,34 @@ fn reference_of(
         .expect("the reference")
 }
 
+/// A SKETCH ON A FACE OF ANOTHER PART WITH ITS REFERENCE REMOVED STANDS WHERE IT STOOD, MARKED: the boss on the
+/// face read through a reference of the assembly; the reference removed, the sketch has no seat - it stands on the
+/// plane it stood on, built with the note of its seat lost, and the boss of it builds. A sketch does not depend on the
+/// history. Reported behaviour: a sketch whose plane was not found left everything built of it unbuilt.
 #[test]
-fn a_sketch_on_a_face_of_another_part_with_its_reference_removed_goes_red() {
-    let InContext { mut bench, consumer, boss, .. } = in_context("upstream-reference-removed");
+fn a_sketch_on_a_face_of_another_part_with_its_reference_removed_stands_where_it_stood_marked() {
+    let InContext { mut bench, consumer, boss, sketch, .. } = in_context("upstream-reference-removed");
     assert_eq!(
         bench.state(boss),
         Some(NodeOutcome::Built),
         "GUARD: the boss on the face read through a reference is built"
     );
+    let before = bench.session.read().derived().sketch(sketch).map(|s| s.frame);
     let reference = reference_of(&bench, consumer);
     let _removed = bench.run(&OpRequest::Assembly(AssemblyOp::RemoveExternalRef(reference)));
     bench.settle();
-    let red = matches!(bench.state(boss), Some(NodeOutcome::Failed { .. } | NodeOutcome::Unbuilt { .. }));
-    assert!(red, "the reference removed, the boss on the face of another part stands {:?}", bench.state(boss));
+    let after = bench.session.read().derived().sketch(sketch).map(|s| s.frame);
+    let node = qymcad_doc::node_holding(bench.session.read().doc(), qymcad_doc::AnyId::Sketch(sketch)).map(|n| n.id);
+    let marked = node.is_some_and(|node| {
+        bench.session.read().derived().node(node).is_some_and(|n| n.notes.contains(&qymcad_rebuild::NodeNote::SeatLost))
+    });
+    assert!(marked, "the reference removed, the sketch is not marked as standing where it stood");
+    assert_eq!(after, before, "the reference removed, the sketch moved off where it stood");
+    assert_eq!(
+        bench.state(boss),
+        Some(NodeOutcome::Built),
+        "the reference removed, the boss of the sketch is not built"
+    );
 }
 
 #[test]

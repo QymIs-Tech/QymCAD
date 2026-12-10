@@ -98,7 +98,8 @@ pub(super) fn component(edit: &mut Edit<'_>, parent: Id<ComponentRec>, kind: Com
 
 pub(super) fn node(edit: &mut Edit<'_>, part: Id<ComponentRec>, kind: FeatureKind) -> Id<Node> {
     let id = edit.new_id();
-    let made = Node { id, name: Name::Given("node".to_owned()), kind, part, state: NodeState::Active };
+    let made =
+        Node { id, name: Name::Given("node".to_owned()), kind, part, state: NodeState::Active, dropped: Vec::new() };
     edit.timeline().insert(made, NodePlace::AtBar).expect("the node reads only what stands before it")
 }
 
@@ -231,7 +232,7 @@ pub(super) fn x_axis() -> Unit3 {
 }
 
 pub(super) fn row(count: f64) -> CompRow {
-    CompRow { direction: x_axis(), step: lit(10.0), count: lit(count) }
+    CompRow { direction: x_axis(), step: lit(10.0), count: lit(count), along: None }
 }
 
 /// Builds the sound document in one step and answers its ids.

@@ -8,7 +8,7 @@
 //! of the sketch within [`READ_TOLERANCE`], or, where no fit is found, laid as a run of segments whose corners lie on
 //! the curve.
 
-use qymcad_curve2::{Approximation, Arc2, BSpline, Closure, Curve, EllipseArc2, Segment2, Span, Sweep};
+use qymcad_curve2::{Approximation, Arc2, BSpline, Closure, Conjugate, Curve, EllipseArc2, Segment2, Span, Sweep};
 use qymcad_math::{Affine3, Angle, Length, Point2, Point3, Vec2};
 
 use crate::drawing::Pen;
@@ -91,36 +91,9 @@ pub(crate) fn round(place: Affine3, arc: Arc2, pen: &mut Pen) -> Result<(), File
         along: along(place, radius(Vec2 { x: 1.0, y: 0.0 })),
         across: along(place, radius(Vec2 { x: 0.0, y: 1.0 })),
     };
-    match diameters.ellipse(arc.start, arc.sweep) {
+    match EllipseArc2::of_conjugate(diameters, arc.start, arc.sweep) {
         Some(e) => pen.push(Curve::Oval(e)),
         None => fitted(place, &Curve::Round(arc), pen),
-    }
-}
-
-/// An ellipse by two conjugate semi-diameters: its points `centre + along cos t + across sin t`, what a place that
-/// stretches unevenly makes of a circle or of an ellipse (an affine map takes an ellipse to an ellipse).
-struct Conjugate {
-    centre: Point2,
-    along: Vec2,
-    across: Vec2,
-}
-
-impl Conjugate {
-    /// The same ellipse by its square axes, the longer first, its eccentric angles run from `start` through `sweep` of
-    /// the conjugate parameter; `None` when the two semi-diameters lie along one line and make no ellipse. Turned by
-    /// `t0` with `tan 2 t0 = 2 p.q / (p.p - q.q)`, the axes are `p cos t0 + q sin t0` and `q cos t0 - p sin t0`, and a
-    /// point at `t` of the conjugate pair stands at `t - t0` of the axes. So a circle of a block inserted 2 x 1 comes
-    /// in as the ellipse it is, one curve, not a run of segments or a spline fitted to it.
-    fn ellipse(&self, start: Angle, sweep: Sweep) -> Option<EllipseArc2> {
-        let (p, q) = (self.along, self.across);
-        if p.cross(q).abs() <= UNIFORM * p.length() * q.length() {
-            return None;
-        }
-        let t0 = 0.5 * (2.0 * p.dot(q)).atan2(p.dot(p) - q.dot(q));
-        let (sin, cos) = t0.sin_cos();
-        let major = p * cos + q * sin;
-        let minor = q * cos - p * sin;
-        Some(EllipseArc2 { centre: self.centre, major, minor, start: Angle::radians(start.to_radians() - t0), sweep })
     }
 }
 
@@ -135,8 +108,9 @@ pub(crate) fn oval(place: Affine3, e: EllipseArc2, pen: &mut Pen) -> Result<(), 
             ..e
         }));
     }
+    // so a circle of a block inserted 2 x 1 comes in as the ellipse it is, one curve, not a run of segments
     let diameters = Conjugate { centre, along: along(place, e.major), across: along(place, e.minor) };
-    match diameters.ellipse(e.start, e.sweep) {
+    match EllipseArc2::of_conjugate(diameters, e.start, e.sweep) {
         Some(stretched) => pen.push(Curve::Oval(stretched)),
         None => fitted(place, &Curve::Oval(e), pen),
     }

@@ -7,7 +7,7 @@
 use qymcad_curve2::arrange::regions;
 use qymcad_curve2::wire::{EdgeRole, encode};
 use qymcad_curve2::{Contour, Frames, Map2, TaggedEdge};
-use qymcad_doc::{AnyId, ContourRec, Id, RefusalPlace, SketchRec, node_holding};
+use qymcad_doc::{AnyId, ContourAsked, ContourRec, Id, RefusalPlace, SketchRec, node_holding};
 use qymcad_kernel_port::{EntityKey, ProfileFrom, SideSource};
 use qymcad_math::{Frame3, tol};
 
@@ -45,6 +45,8 @@ pub(crate) fn profile(ctx: &Ctx<'_>, contours: &[Id<ContourRec>]) -> Result<Prof
     let plane = ctx.sketch_frame(first)?;
     let mut sketches: Vec<Id<SketchRec>> = Vec::new();
     for contour in contours {
+        // a contour lost is refused by why, as a path or a section is
+        super::usable(ctx, *contour, ContourAsked::Region)?;
         let sketch = ctx.view.sketch_of(AnyId::Contour(*contour)).ok_or_else(|| gone(AnyId::Contour(*contour)))?;
         if !sketches.contains(&sketch) {
             sketches.push(sketch);

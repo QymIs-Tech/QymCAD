@@ -215,10 +215,9 @@ pub struct TreeInput<'d> {
 }
 
 /// THE ROWS OF THE TREE of the context, top to bottom: in a part its bodies, then (in a part and in an assembly) its
-/// sketches, its datums and its operations, each group in the order of building, and the components of the context
-/// with a pattern of components or a mirror of a part where its source stands, the source and what it made under it;
-/// last, in a part worked in context,
-/// the components around it ([`Group::Context`]).
+/// sketches and its datums in the order they were made and its operations in the order of building, and the components
+/// of the context with a pattern of components or a mirror of a part where its source stands, the source and what it
+/// made under it; last, in a part worked in context, the components around it ([`Group::Context`]).
 #[must_use]
 pub fn rows(input: &TreeInput<'_>) -> Vec<TreeRow> {
     let doc = input.doc;
@@ -228,7 +227,13 @@ pub fn rows(input: &TreeInput<'_>) -> Vec<TreeRow> {
         body_rows(input, &mut rows);
     }
     for group in [Group::Sketches, Group::Datums, Group::Construction] {
-        for node in nodes.iter().filter(|node| group_of(node) == Some(group)) {
+        let mut members: Vec<&&Node> = nodes.iter().filter(|node| group_of(node) == Some(group)).collect();
+        // sketches and datums are out of the history: they stand in the order they were made, so a row never jumps
+        // when the rebuild's order moves its node; the operations stand in the order of building
+        if matches!(group, Group::Sketches | Group::Datums) {
+            members.sort_by_key(|node| node.id.raw());
+        }
+        for node in members {
             rows.push(TreeRow {
                 depth: 1,
                 id: AnyId::Node(node.id),
@@ -245,22 +250,21 @@ pub fn rows(input: &TreeInput<'_>) -> Vec<TreeRow> {
     rows
 }
 
-/// THE COMPONENTS AROUND A PART WORKED IN CONTEXT: with "In context" on, the components of the assembly the part stands
-/// in but the part itself, each a row whose tick says whether the part shows it around itself; none in an assembly or
-/// with "In context" off.
+/// THE COMPONENTS AROUND A PART WORKED IN CONTEXT: with "In context" on, the components of other assemblies the part
+/// brought in first, then the components of the assembly the part stands in but the part itself, each a row whose tick
+/// says whether the part shows it around itself; none in an assembly or with "In context" off.
 fn context_rows(input: &TreeInput<'_>, rows: &mut Vec<TreeRow>) {
     let doc = input.doc;
-    let Some(part) = doc.component(input.context).filter(|record| record.kind == ComponentKind::Part) else { return };
     if input.around == qymcad_scene::Neighbours::Hidden {
         return;
     }
-    let Some(parent) = part.parent else { return };
-    // the children come in the order of the parent, as its own rows list them
-    for component in doc.components().children(parent).filter(|component| component.id != input.context) {
+    // the components of other assemblies the part brought into its context first, under the field that brings them
+    // in; then the children of its own assembly in the order of the parent ([`qymcad_doc::ComponentTree::around`])
+    for component in doc.components().around(input.context).into_iter().map(|around| around.listed) {
         rows.push(TreeRow {
             depth: 1,
-            id: AnyId::Component(component.id),
-            picked: Picked::whole(ItemRef::Record(AnyId::Component(component.id))),
+            id: AnyId::Component(component),
+            picked: Picked::whole(ItemRef::Record(AnyId::Component(component))),
             group: Group::Context,
             shows: Shows::Around { part: input.context },
             repeated: Repeated::Not,
@@ -328,15 +332,29 @@ struct CopyGroup {
     made: Vec<Id<ComponentRec>>,
 }
 
-/// THE PATTERNS AND THE MIRRORS OF `context`, in the order of building: a pattern of components laid in it, and a part
-/// mirrored alone whose source and image both stand in it. The one reading of what repeats what among the components
-/// of a context: its rows, and the source's row marked [`Repeated::Source`] for its glyph. A part mirrored as a member
-/// of a sub-assembly stands in the image of the sub-assembly and is no group of the context.
+/// THE PATTERNS AND THE MIRRORS OF `context`, in the order of building: a pattern of components laid in it, a part
+/// mirrored alone whose source and image both stand in it, and a sub-assembly mirrored whose source and image stand in
+/// it - one group by the node of its first member, the image the assembly its members stand in. The one reading of
+/// what repeats what among the components of a context: its rows, and the source's row marked [`Repeated::Source`] for
+/// its glyph. Reported behaviour: a mirrored sub-assembly stood apart from its source, not under it as a mirrored part.
 fn copy_groups(doc: DocView<'_>, context: Id<ComponentRec>) -> Vec<CopyGroup> {
     let source_in_context = |source: Id<ComponentRec>| doc.component(source).and_then(|c| c.parent) == Some(context);
+    let mut mirrored_assemblies = BTreeSet::new();
     doc.timeline()
         .in_order()
         .filter_map(|node| {
+            if let FeatureKind::MirrorPart(mirror) = &node.kind
+                && let Some(assembly) = mirror.of
+                && source_in_context(assembly)
+                && let Some(image) = doc.component(node.part).and_then(|part| part.parent)
+                && doc.component(image).and_then(|c| c.parent) == Some(context)
+            {
+                return mirrored_assemblies.insert(assembly).then(|| CopyGroup {
+                    node: node.id,
+                    source: assembly,
+                    made: vec![image],
+                });
+            }
             if let FeatureKind::CompPattern(pattern) = &node.kind {
                 let record = doc.comp_pattern(*pattern).filter(|record| record.parent == context)?;
                 return Some(CopyGroup { node: node.id, source: record.source, made: record.copies.clone() });

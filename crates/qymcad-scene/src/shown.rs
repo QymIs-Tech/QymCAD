@@ -17,8 +17,6 @@ use qymcad_math::Placement;
 use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_rebuild::{BodyKey, NodeOutcome};
 
-use qymcad_doc::{DependencyIndex, NameLinks};
-
 use crate::{Editing, HandShown, LookAsk, Neighbours, Outlines, SceneInput, UsedSketches};
 
 /// Whether an item is shown.
@@ -153,7 +151,7 @@ impl Said for HiddenBecause {
 /// reopened feature excepted; a suppressed node's body is the source it passes on, and is shown), is not given way to a
 /// reopened feature, is not hidden by hand, every component above it up to the context is shown, it belongs to the
 /// context (or to the assembly around it with the neighbours shown, as a ghost), and the section leaves some of it. The
-/// body of a refused node is its last good body, and it is shown and picked like any other. A component, a node and the
+/// body a refused node passes through is shown and picked like any other. A component, a node and the
 /// copies of a pattern answer by their bodies; a sketch by its plane, its component and the outline switch; a datum by
 /// its place and its component.
 #[must_use]
@@ -192,8 +190,8 @@ pub(crate) struct Rules<'a> {
     pub(crate) view: DocView<'a>,
     /// The component worked in.
     pub(crate) context: Id<ComponentRec>,
-    /// The node that holds each sketch and datum.
-    holders: BTreeMap<AnyId, Id<Node>>,
+    /// The node every record stands for ([`qymcad_doc::RecordNodes`]).
+    holders: qymcad_doc::RecordNodes<'a>,
     /// The copies of patterns of components.
     copies: BTreeSet<Id<ComponentRec>>,
     /// The operations made of each sketch, when the rule hides such a sketch: the nodes reading anything inside it
@@ -210,7 +208,7 @@ impl<'a> Rules<'a> {
     pub(crate) fn of(input: &'a SceneInput<'a>) -> Rules<'a> {
         let view = input.doc.view();
         let context = qymcad_ops::component_worked_in(view, input.context);
-        let holders = holders_of(view);
+        let holders = qymcad_doc::RecordNodes::of(view);
         let copies = view.comp_patterns().iter().flat_map(|pattern| pattern.copies.iter().copied()).collect();
         let made_of = made_of_when(view, &holders, input.show.used_sketches);
         let mut rules = Rules {
@@ -279,7 +277,7 @@ impl<'a> Rules<'a> {
 
     /// The node holding a sketch or a datum.
     pub(crate) fn holder(&self, held: AnyId) -> Option<Id<Node>> {
-        self.holders.get(&held).copied()
+        self.holders.node_of(held)
     }
 
     /// The rule for any item, the section aside.
@@ -509,7 +507,8 @@ impl<'a> Rules<'a> {
         if !self.input.derived.datums().contains_key(&id) {
             return Shown::No(HiddenBecause::NotBuilt);
         }
-        if self.hand_hidden(ItemRef::Record(id)) {
+        // hidden by its tick unless it is asked shown in hand (selected whole in the tree)
+        if self.hand_hidden(ItemRef::Record(id)) && !self.asked_in_hand(ItemRef::Record(id)) {
             return Shown::No(HiddenBecause::HandHidden);
         }
         let Some(owner) = self.view.node(node).map(|n| n.part) else { return Shown::No(HiddenBecause::Gone) };
@@ -576,7 +575,6 @@ impl<'a> Rules<'a> {
         if self.view.components().within(nest) {
             return self.chain(nest, Standing::Own);
         }
-        let around = self.view.component(worked).and_then(|c| c.parent);
         let ghosted = self.input.show.neighbours == Neighbours::Ghosted;
         // the part the sketch open lies on a face of stands shown, whatever the part worked in hides around it
         if ghosted
@@ -585,12 +583,15 @@ impl<'a> Rules<'a> {
         {
             return Shown::Yes(Standing::Neighbour);
         }
+        // a component listed around the part - beside it or brought in - stands as a neighbour, with what it holds
+        // ([`qymcad_doc::ComponentTree::holding`]), unless the part hides it there
+        let components = self.view.components();
         if ghosted
-            && let Some(parent) = around
-            && self.view.components().within(Nest { inner: owner, outer: parent })
-            && !self.hidden_in_context(worked, Nest { inner: owner, outer: parent })
+            && let Some(listed) = components.holding(&components.around(worked), owner)
+            && let Some(outer) = components.get(listed.listed).and_then(|record| record.parent)
+            && !self.hidden_in_context(worked, Nest { inner: owner, outer })
         {
-            return self.chain(Nest { inner: owner, outer: parent }, Standing::Neighbour);
+            return self.chain(Nest { inner: owner, outer }, Standing::Neighbour);
         }
         Shown::No(HiddenBecause::OutsideContext { context: worked })
     }
@@ -652,48 +653,28 @@ fn hand_tick(hand: &[HandShown], item: ItemRef) -> Option<Visibility> {
     hand.iter().rev().find(|tick| tick.item == item).map(|tick| tick.visibility)
 }
 
-/// The operations made of every sketch of `view`: the nodes that read anything inside a sketch, the node holding it
-/// left out ([`DependencyIndex::dependents_of`]), and those the rollback bar puts aside
+/// The operations made of every sketch of `view`: the operations reading its node - anything inside it - by the one
+/// graph of reads ([`qymcad_doc::NodeReads`]), and those the rollback bar puts aside
 /// ([`qymcad_doc::Timeline::put_aside`]): a sketch whose operation the bar put aside stands to be worked again.
-fn made_of(view: DocView<'_>, holders: &BTreeMap<AnyId, Id<Node>>) -> BTreeMap<Id<SketchRec>, BTreeSet<Id<Node>>> {
-    let index = DependencyIndex::of(view, NameLinks::IdsOnly);
-    view.sketches()
-        .iter()
-        .map(|sketch| {
-            let own = holders.get(&AnyId::Sketch(sketch.id)).copied();
-            let nodes = index
-                .dependents_of(AnyId::Sketch(sketch.id))
-                .into_iter()
-                .filter_map(|on| {
-                    if let AnyId::Node(node) = on
-                        && Some(node) != own
-                        && !view.timeline().put_aside(node)
-                    {
-                        Some(node)
-                    } else {
-                        None
-                    }
-                })
-                .collect();
-            (sketch.id, nodes)
-        })
-        .collect()
-}
-
-/// The node that holds each sketch and datum: the record a node holds its place for (a pattern of components is held
-/// too, and no scene rule asks for it).
-fn holders_of(view: DocView<'_>) -> BTreeMap<AnyId, Id<Node>> {
-    view.timeline()
-        .nodes()
-        .iter()
-        .filter_map(|node| qymcad_doc::held_by(&node.kind).map(|held| (held, node.id)))
-        .collect()
+fn made_of(view: DocView<'_>, holders: &qymcad_doc::RecordNodes<'_>) -> BTreeMap<Id<SketchRec>, BTreeSet<Id<Node>>> {
+    let reads = qymcad_doc::NodeReads::of(view, holders);
+    let timeline = view.timeline();
+    let mut made = BTreeMap::new();
+    for sketch in view.sketches().iter() {
+        let Some(own) = holders.node_of(AnyId::Sketch(sketch.id)) else { continue };
+        let nodes: BTreeSet<Id<Node>> = reads
+            .readers_of(own)
+            .filter(|node| !timeline.out_of_history(*node) && !timeline.put_aside(*node))
+            .collect();
+        made.insert(sketch.id, nodes);
+    }
+    made
 }
 
 /// The operations made of every sketch of `view` while `used` hides such a sketch; none gathered while it does not.
 fn made_of_when(
     view: DocView<'_>,
-    holders: &BTreeMap<AnyId, Id<Node>>,
+    holders: &qymcad_doc::RecordNodes<'_>,
     used: UsedSketches,
 ) -> BTreeMap<Id<SketchRec>, BTreeSet<Id<Node>>> {
     match used {
@@ -743,7 +724,7 @@ impl SketchesMadeOf {
     /// The operations made of every sketch of `view` while `used` hides such a sketch; none while it does not.
     #[must_use]
     pub fn of(view: DocView<'_>, used: UsedSketches) -> SketchesMadeOf {
-        SketchesMadeOf { made_of: Arc::new(made_of_when(view, &holders_of(view), used)) }
+        SketchesMadeOf { made_of: Arc::new(made_of_when(view, &qymcad_doc::RecordNodes::of(view), used)) }
     }
 }
 

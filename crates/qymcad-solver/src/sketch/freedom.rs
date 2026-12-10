@@ -3,10 +3,11 @@
 //!
 //! The freedom, the free points and the redundant constraints come from the rank of the rows of the holding constraints
 //! differenced over the unknowns, each row scaled to unit length so the rank does not depend on the scale of the sketch
-//! or on the weights of the rows ([`qymcad_math::linalg::rank_with`]). A constraint that a dependency among the rows holds is a
-//! candidate, and it is redundant where the count without it frees nothing. The contradictory constraints come from the
-//! rows with their residuals reduced to row echelon form ([`echelon::reduce`]): a row whose values cancelled while its
-//! residual stayed above a millionth of the largest residual of the sketch names constraints that disagree together.
+//! or on the weights of the rows ([`qymcad_math::linalg::rank_with`]). A constraint that a dependency among the rows
+//! holds is a candidate, and it is redundant where the count without it frees nothing. The contradictory constraints
+//! come from the rows with their residuals reduced to row echelon form ([`echelon::reduce`]): a row whose values
+//! cancelled while its residual stayed above a millionth of the largest residual of the sketch names constraints that
+//! disagree together.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -63,12 +64,14 @@ struct PartAnswer {
     reduced: Option<Vec<ReducedRow>>,
 }
 
-/// What the rank of a part says: its freedom, its rows in excess, its free points and its redundant constraints.
+/// What the rank of a part says: its freedom, its rows in excess, its free points and radii and its redundant
+/// constraints.
 #[derive(Clone, Debug, Default)]
 struct PartHolds {
     free: u32,
     redundant_rows: u32,
     free_points: Vec<PointKey>,
+    free_radii: Vec<PointKey>,
     redundant: Vec<ConstraintKey>,
 }
 
@@ -176,6 +179,7 @@ fn diagnosed(problem: &SketchProblem, memo: &mut DiagnosisMemo, asked: Asked) ->
     let mut kept: HashMap<u64, Vec<MemoEntry>> = HashMap::new();
     let mut diagnosis = Diagnosis::default();
     let mut free_points = BTreeSet::new();
+    let mut free_radii = BTreeSet::new();
     let mut reduced: Vec<ReducedRow> = Vec::new();
     for part in parts(&accepted) {
         let data = data_of(&part, &accepted);
@@ -186,6 +190,7 @@ fn diagnosed(problem: &SketchProblem, memo: &mut DiagnosisMemo, asked: Asked) ->
             diagnosis.freedom.free = diagnosis.freedom.free.saturating_add(holds.free);
             diagnosis.freedom.redundant = diagnosis.freedom.redundant.saturating_add(holds.redundant_rows);
             free_points.extend(holds.free_points.iter().copied());
+            free_radii.extend(holds.free_radii.iter().copied());
             diagnosis.redundant.extend(holds.redundant.iter().copied());
         }
         if asked.conflicts() {
@@ -195,6 +200,7 @@ fn diagnosed(problem: &SketchProblem, memo: &mut DiagnosisMemo, asked: Asked) ->
     }
     memo.parts = kept;
     diagnosis.free_points = accepted.points.iter().map(|p| p.key).filter(|k| free_points.contains(k)).collect();
+    diagnosis.free_radii = accepted.radii.iter().map(|r| r.centre).filter(|k| free_radii.contains(k)).collect();
     diagnosis.redundant.sort_unstable();
     diagnosis.redundant.dedup();
     // The rows of every part judged together, against the largest residual of the sketch.
@@ -477,6 +483,12 @@ fn holds_of(data: &PartData) -> PartHolds {
     let moves = |c: &usize| found.column_freedom.get(*c) == Some(&ColumnFreedom::Moves);
     let free_points =
         data.points.iter().filter(|p| open.layout.column_list(p.key).iter().any(moves)).map(|p| p.key).collect();
+    let free_radii = data
+        .radii
+        .iter()
+        .filter(|r| open.layout.radius_column(r.centre).as_ref().is_some_and(moves))
+        .map(|r| r.centre)
+        .collect();
     let mut redundant = Vec::new();
     if excess > 0 {
         let held: BTreeSet<usize> = found
@@ -506,7 +518,7 @@ fn holds_of(data: &PartData) -> PartHolds {
             }
         }
     }
-    PartHolds { free: count32(free), redundant_rows: count32(excess), free_points, redundant }
+    PartHolds { free: count32(free), redundant_rows: count32(excess), free_points, free_radii, redundant }
 }
 
 /// THE LEFT NULL SPACE OF THE ROWS OF A PART, by row: each dependency of the elimination is a sum of rows that comes to

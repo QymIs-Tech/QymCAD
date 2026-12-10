@@ -5,10 +5,12 @@
 //! A pick is held as a reference or a point, never as a change of the document: an axis taken from an edge, a point
 //! at the middle of a line, a quadrant of a circle are described here and made by the operation at Apply.
 
+mod field;
 mod fill;
 mod items;
 mod sets;
 
+pub use field::{FieldEntry, FieldInput, FieldOrigin, NameEntry};
 pub use fill::{SetDescription, SlotFill};
 pub use sets::SlotSets;
 use std::collections::{BTreeMap, BTreeSet};
@@ -20,7 +22,6 @@ use qymcad_doc::{
 use qymcad_math::{Frame3, Point2, Point3};
 use qymcad_pick::{AxisRef, PlaneRef, SketchHit};
 use qymcad_select::Picked;
-use qymcad_value::{ExprError, Formula, Ident, Quantity, shown_per_stored};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -57,7 +58,8 @@ pub struct ToolState {
     #[serde(default)]
     pub facts: BTreeSet<FactKey>,
     /// The sections of the box a person folded or opened by their titles, by their place in the layout
-    /// ([`crate::BoxLayout`]); a section not here stands as its spec opens it. A state handed back by a plugin holds none.
+    /// ([`crate::BoxLayout`]); a section not here stands as its spec opens it. A state handed back by a plugin holds
+    /// none.
     #[serde(default)]
     pub folds: BTreeMap<u32, crate::Fold>,
     /// The sets of the values of each slot whose fields take a number per set ([`crate::Grouping::BySet`]); a slot not
@@ -189,11 +191,18 @@ impl ToolState {
     }
 
     /// THE SKETCHES THE TOOL WORKS ON: every sketch a slot holds, whole or by a thing inside it (a region picked),
-    /// each once, in the order of the slots. The view shows them while the tool is in hand, whatever hides them
-    /// otherwise (a sketch an operation was made of, reopened with that operation).
+    /// each once, in the order of the slots, then every sketch the record reopened names - a contour or a line of it
+    /// lost since and left out of the slots is picked again where its sketch is drawn. The view shows them while the
+    /// tool is in hand, whatever hides them otherwise (a sketch an operation was made of, reopened with that
+    /// operation).
     #[must_use]
     pub fn sketches_held(&self, doc: DocView<'_>) -> Vec<Id<SketchRec>> {
         let mut held = Vec::new();
+        let mut keep = |sketch: Id<SketchRec>| {
+            if !held.contains(&sketch) {
+                held.push(sketch);
+            }
+        };
         for value in self.slots.values().flat_map(SlotFill::values) {
             let inside = || match value {
                 SlotValue::Item(Picked { item: ItemRef::Record(record), sub: _ }) => doc.sketch_of(*record),
@@ -203,10 +212,34 @@ impl ToolState {
                 | SlotValue::Space(_)
                 | SlotValue::Sheet(_) => None,
             };
-            if let Some(sketch) = value.sketch().or_else(inside)
-                && !held.contains(&sketch)
-            {
-                held.push(sketch);
+            if let Some(sketch) = value.sketch().or_else(inside) {
+                keep(sketch);
+            }
+        }
+        let mut refs = qymcad_doc::RefSet::new();
+        match self.editing {
+            Editing::Node(node) => {
+                if let Some(record) = doc.node(node) {
+                    qymcad_doc::Record::refs(record, &mut refs);
+                }
+            }
+            Editing::CompPattern(pattern) => {
+                if let Some(record) = doc.comp_pattern(pattern) {
+                    qymcad_doc::Record::refs(record, &mut refs);
+                }
+            }
+            Editing::New
+            | Editing::Joint(_)
+            | Editing::Relation(_)
+            | Editing::SketchItem(_)
+            | Editing::Connector(_)
+            | Editing::Param(_)
+            | Editing::Mate(_) => {}
+        }
+        for id in refs.ids() {
+            let sketch = if let AnyId::Sketch(sketch) = id { Some(sketch) } else { doc.sketch_of(id) };
+            if let Some(sketch) = sketch {
+                keep(sketch);
             }
         }
         held
@@ -242,16 +275,18 @@ impl ToolState {
     }
 
     /// Whether the field holds no more than a default: nothing, the spec's default or one the tool derived - what a
-    /// derived default replaces ([`crate::usual::put_derived_defaults`]), so a value it holds is not one the person gave.
+    /// derived default replaces ([`crate::usual::put_derived_defaults`]), so a value it holds is not one the person
+    /// gave.
     #[must_use]
     pub fn untouched(&self, field: &FieldKey) -> bool {
-        self.entry(field).is_none_or(|entry| entry.origin == FieldOrigin::Default)
+        self.entry(field).is_none_or(|entry| entry.origin.is_default())
     }
 
-    /// The value the person gave the field - typed, dragged, reopened or kept from the tool's last use; `None` for a
-    /// field that holds a default only ([`ToolState::untouched`]).
+    /// The value the field is set to past its default - typed, dragged, read back from the record reopened or kept
+    /// from the tool's last use; `None` for a field that holds a default only ([`ToolState::untouched`]). Whether the
+    /// person gave it is [`FieldOrigin::given_by_person`].
     #[must_use]
-    pub fn given(&self, field: &FieldKey) -> Option<&ValueInput> {
+    pub fn past_default(&self, field: &FieldKey) -> Option<&ValueInput> {
         if self.untouched(field) { None } else { self.input(field) }
     }
 
@@ -260,7 +295,7 @@ impl ToolState {
     /// change.
     #[must_use]
     pub fn has_input(&self) -> bool {
-        self.fields.values().any(|entry| matches!(entry.origin, FieldOrigin::Typed | FieldOrigin::Dragged))
+        self.fields.values().any(|entry| entry.origin.given_by_person())
     }
 
     /// The text of a field of words, when it holds some.
@@ -326,6 +361,39 @@ impl SlotValue {
         }
     }
 
+    /// THE DATUM AXIS THE VALUE NAMES, however it was taken: the axis clicked in the view, or its row picked in the tree
+    /// (an item of the record). Reported behaviour: a datum axis picked from the tree for a circular pattern was read as
+    /// the world's Z.
+    #[must_use]
+    pub fn datum_axis(&self) -> Option<Id<qymcad_doc::AxisRec>> {
+        match self {
+            SlotValue::Axis(AxisRef::Datum(axis))
+            | SlotValue::Item(Picked { item: ItemRef::Record(AnyId::Axis(axis)), sub: _ }) => Some(*axis),
+            SlotValue::Item(_)
+            | SlotValue::Axis(AxisRef::Edge(_) | AxisRef::FaceAxis(_))
+            | SlotValue::Plane(_)
+            | SlotValue::Space(_)
+            | SlotValue::Sheet(_) => None,
+        }
+    }
+
+    /// THE CURVE OF A SKETCH THE VALUE NAMES, however it was taken: clicked in the view (with the place on it the click
+    /// stood at), or selected before as the curve's record - the line an axis is read off.
+    #[must_use]
+    pub fn sketch_curve(&self) -> Option<Id<qymcad_doc::EntityRec>> {
+        match self {
+            SlotValue::Item(Picked { item: ItemRef::Record(AnyId::Entity(curve)), sub: _ })
+            | SlotValue::Sheet(SheetPoint { sketch: _, at: _, on: Some(SketchHit::Curve { curve, at: _ }) }) => {
+                Some(*curve)
+            }
+            SlotValue::Item(_)
+            | SlotValue::Axis(_)
+            | SlotValue::Plane(_)
+            | SlotValue::Space(_)
+            | SlotValue::Sheet(_) => None,
+        }
+    }
+
     /// The sketch the value names whole: a sketch picked as itself (its row of the tree, a click that took the sketch).
     #[must_use]
     pub fn sketch(&self) -> Option<Id<SketchRec>> {
@@ -362,162 +430,6 @@ pub struct SheetPoint {
     pub at: Point2,
     /// What of the sketch it stood on.
     pub on: Option<SketchHit>,
-}
-
-/// One field as it stands.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct FieldEntry {
-    /// The text as typed; kept while it does not read, so the person mends it rather than typing it again.
-    pub text: String,
-    /// What the text reads as.
-    pub input: FieldInput,
-    /// The name given with the value.
-    pub name: NameEntry,
-    /// Where the text came from.
-    pub origin: FieldOrigin,
-}
-
-/// What the text of a field reads as.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub enum FieldInput {
-    /// Nothing is typed: the field waits.
-    Empty,
-    /// A plain number or a formula.
-    Parsed(ValueInput),
-    /// The text is no formula.
-    Unreadable(ExprError),
-    /// The text of a field of words ([`crate::FieldValue::Words`]), taken as it is typed: never read as a formula.
-    Words,
-}
-
-impl FieldInput {
-    /// The value it reads as, when it reads as one.
-    #[must_use]
-    pub fn value(&self) -> Option<&ValueInput> {
-        match self {
-            FieldInput::Parsed(input) => Some(input),
-            FieldInput::Empty | FieldInput::Unreadable(_) | FieldInput::Words => None,
-        }
-    }
-}
-
-/// The name given with a value.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum NameEntry {
-    /// None.
-    None,
-    /// Typed in the name row; checked when the draft is checked.
-    Typed {
-        /// The text as typed.
-        text: String,
-    },
-    /// The name the value holds in the document (a reopened field).
-    Kept {
-        /// The name.
-        name: Ident,
-    },
-    /// The name the value holds in the document, emptied in the name row: the step takes it away.
-    Cleared {
-        /// The name taken away.
-        name: Ident,
-    },
-}
-
-/// Where the text of a field came from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum FieldOrigin {
-    /// The default of the spec, or one the tool derived.
-    Default,
-    /// Typed by the person.
-    Typed,
-    /// Dragged by a handle.
-    Dragged,
-    /// Read from the record the tool reopened.
-    Reopened,
-    /// Kept from the tool's last use.
-    Kept,
-}
-
-impl FieldEntry {
-    /// A field holding `text` as typed, read once: a plain number is a literal, anything else a formula
-    /// ([`Formula::as_literal`] tells), empty text is a field that waits. A formula with a unit of another quantity
-    /// than `quantity`, the quantity of the field where its spec says it, does not read: `1in` typed for an angle
-    /// stands refused at the field, and nothing that reads the field (a handle, a preview) moves by 25.4 deg. A plain
-    /// number is in the unit the field is shown in ([`shown_per_stored`]): `50` typed for a share is half of it, as
-    /// `50%` is.
-    #[must_use]
-    pub fn typed(text: &str, origin: FieldOrigin, quantity: Option<Quantity>) -> FieldEntry {
-        let input = match quantity {
-            Some(quantity) => match read_shown(text, quantity) {
-                FieldInput::Parsed(input) => match input.units_fit(quantity) {
-                    Ok(()) => FieldInput::Parsed(input),
-                    Err(error) => FieldInput::Unreadable(error),
-                },
-                read @ (FieldInput::Empty | FieldInput::Unreadable(_) | FieldInput::Words) => read,
-            },
-            None => read(text),
-        };
-        FieldEntry { text: text.to_owned(), input, name: NameEntry::None, origin }
-    }
-
-    /// A field holding `input`, with the text the input is written as: a formula as typed, a number in its canonical
-    /// text ([`Formula::literal`]). A number that is not finite has no text and leaves the field waiting.
-    #[must_use]
-    pub fn of_input(input: &ValueInput, origin: FieldOrigin) -> FieldEntry {
-        FieldEntry::of_input_shown(input, origin, None)
-    }
-
-    /// [`FieldEntry::of_input`] for a field of `quantity`: a number is written in the unit the field is shown in
-    /// ([`shown_per_stored`]), so the share 0.5 reads `50` and typing that text back gives 0.5 again
-    /// ([`FieldEntry::typed`]). `None` writes the number as it is stored.
-    #[must_use]
-    pub fn of_input_shown(input: &ValueInput, origin: FieldOrigin, quantity: Option<Quantity>) -> FieldEntry {
-        let per = quantity.map_or(1.0, shown_per_stored);
-        let text = match input {
-            ValueInput::Literal(number) => Formula::literal(*number * per).map(|f| f.text().to_owned()),
-            ValueInput::Formula(formula) => Some(formula.text().to_owned()),
-        };
-        match text {
-            Some(text) => FieldEntry { text, input: FieldInput::Parsed(input.clone()), name: NameEntry::None, origin },
-            None => FieldEntry { text: String::new(), input: FieldInput::Empty, name: NameEntry::None, origin },
-        }
-    }
-
-    /// A field of words holding `text` as typed; empty text is a field that waits.
-    #[must_use]
-    pub fn words(text: &str, origin: FieldOrigin) -> FieldEntry {
-        let input = if text.trim().is_empty() { FieldInput::Empty } else { FieldInput::Words };
-        FieldEntry { text: text.to_owned(), input, name: NameEntry::None, origin }
-    }
-
-    /// The same field with a name.
-    #[must_use]
-    pub fn named(mut self, name: NameEntry) -> FieldEntry {
-        self.name = name;
-        self
-    }
-}
-
-/// What `text` reads as.
-fn read(text: &str) -> FieldInput {
-    if text.trim().is_empty() {
-        return FieldInput::Empty;
-    }
-    match ValueInput::of_text(text) {
-        Ok(input) => FieldInput::Parsed(input),
-        Err(error) => FieldInput::Unreadable(error),
-    }
-}
-
-/// What `text` reads as in a field of `quantity` ([`ValueInput::of_shown_text`]).
-fn read_shown(text: &str, quantity: Quantity) -> FieldInput {
-    if text.trim().is_empty() {
-        return FieldInput::Empty;
-    }
-    match ValueInput::of_shown_text(text, quantity) {
-        Ok(input) => FieldInput::Parsed(input),
-        Err(error) => FieldInput::Unreadable(error),
-    }
 }
 
 /// What a tool in hand edits.
@@ -720,6 +632,17 @@ impl Shown {
         match self {
             Shown::Always => true,
             Shown::When(condition) => condition.holds(state),
+            Shown::ByCommand => false,
+        }
+    }
+
+    /// Shown as this says and only while `more` holds too; a part the command sets stays the command's.
+    #[must_use]
+    pub fn and(self, more: Condition) -> Shown {
+        match self {
+            Shown::Always => Shown::When(more),
+            Shown::When(condition) => Shown::When(Condition::All(vec![condition, more])),
+            Shown::ByCommand => Shown::ByCommand,
         }
     }
 }

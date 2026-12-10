@@ -5,8 +5,9 @@
 use egui_phosphor::regular as ph;
 use qymcad_diag::{BuildStamp, DiagnosticBlock, OsLine};
 use qymcad_help::HelpLanguage;
+use qymcad_home::ResourceKind;
 use qymcad_notice::Notice;
-use qymcad_phrase::{Arg, Phrase, Tone, key};
+use qymcad_phrase::{Arg, Key, Phrase, Tone, key};
 use qymcad_session::{Dialog as SessionDialog, FileRequest, UnsavedAnswer};
 use qymcad_settings::{AdapterChoice, FieldId, HelpLanguageChoice, SettingRow, SettingValue, WorkbenchCode};
 use qymcad_shell::{Dialog, DialogId, DialogOutcome, Modality, PanelView, ShellRequest};
@@ -55,6 +56,8 @@ pub(crate) const REPORT: &str = "report";
 pub(crate) const UPDATES: &str = "updates";
 /// The question before a tied component is moved by hand.
 pub(crate) const UNLINK: &str = "unlink";
+/// The question when a step took away the support of a sketch.
+pub(crate) const SEAT_LOST: &str = "seat-lost";
 
 /// Every dialog of the program.
 pub(crate) fn all() -> Vec<Box<dyn Dialog<Ask>>> {
@@ -73,6 +76,7 @@ pub(crate) fn all() -> Vec<Box<dyn Dialog<Ask>>> {
         Box::new(About),
         Box::new(super::delete::DeleteQuestion::default()),
         Box::new(super::unlink::UnlinkQuestion),
+        Box::new(super::seat_lost::SeatLostWindow),
         Box::new(super::landing::ImportScaleWindow::default()),
         Box::new(super::params::Parameters::default()),
         Box::new(super::faults::FaultsWindow),
@@ -152,7 +156,7 @@ impl Dialog<Ask> for Recovery {
         let read = program.world.session.read();
         let offer = read.dialogs().iter().find_map(|dialog| match dialog {
             SessionDialog::Recovery(offer) => Some(offer.clone()),
-            SessionDialog::Unsaved(_) => None,
+            SessionDialog::Unsaved(_) | SessionDialog::SeatLost(_) => None,
         });
         let Some(offer) = offer else { return DialogOutcome::Closed(Vec::new()) };
         let path = offer.manifest.document.as_ref().map_or_else(|| offer.file(), Clone::clone);
@@ -280,6 +284,10 @@ impl SettingsHost for SectionNames<'_> {
         let words = &self.program.world.words;
         match (&row.field, value) {
             (FieldId::Scheme, SettingValue::Resource(_)) => {
+                self.folder_button(
+                    ui,
+                    ResourceFolder { kind: ResourceKind::Scheme, words: key!("settings-open-schemes") },
+                );
                 let looks = &self.program.world.looks;
                 let schemes = looks.schemes();
                 let note = looks.scheme_note.as_ref();
@@ -293,7 +301,11 @@ impl SettingsHost for SectionNames<'_> {
                 let note = looks.icon_note.as_ref();
                 let view =
                     qymcad_ui::IconPageView { themes: looks.themes(), choice, palette: &looks.palette, words, note };
-                match qymcad_ui::icon_page(ui, &view, self.icons)? {
+                let asked = qymcad_ui::icon_page(ui, &view, self.icons);
+                // under the page: over it the button moved the rows of the theme inspected
+                let folder = ResourceFolder { kind: ResourceKind::IconTheme, words: key!("settings-open-icon-themes") };
+                self.folder_button(ui, folder);
+                match asked? {
                     qymcad_ui::IconPageAsk::Choice(choice) => Some(SettingValue::Icons(choice)),
                     qymcad_ui::IconPageAsk::Reload => {
                         self.asks.push(Ask::Look(LookAsk::Icons(crate::ask::IconsAsk::Reload)));
@@ -351,7 +363,23 @@ impl SettingsHost for SectionNames<'_> {
     }
 }
 
+/// A button that shows the person's folder of a kind of resource: the kind and the words of the button.
+#[derive(Clone, Copy)]
+struct ResourceFolder {
+    kind: ResourceKind,
+    words: Key,
+}
+
 impl SectionNames<'_> {
+    /// The button beside a page of resources that shows the person's folder of them, where a scheme or a theme of their
+    /// own is put; pressed, the folder is made where it is missing and the system shows it.
+    fn folder_button(&mut self, ui: &mut egui::Ui, folder: ResourceFolder) {
+        let words = self.program.world.words.say_key(folder.words);
+        if ui.button(glyph_words(ph::FOLDER_OPEN, &words)).clicked() {
+            self.asks.push(Ask::Open(Opening::Resources(folder.kind)));
+        }
+    }
+
     /// WHAT DRAWS AND WHAT TO DRAW WITH: who draws the 3D view this run; the adapter for the starts to come, chosen by
     /// the program or named among those the machine offered, with the word that it takes effect at the next start;
     /// after a start that died drawing, the step the program took down and the way back to drawing as usual.

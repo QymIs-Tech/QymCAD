@@ -238,6 +238,8 @@ pub(crate) fn chamfer(edges: EdgeChoice, leg: f64) -> Work {
         turned: Vec::new(),
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: qymcad_kernel_port::ChamferCorner::Flat,
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        spans: Vec::new(),
     })
 }
 
@@ -500,7 +502,11 @@ fn placing_rows() -> Vec<Probe> {
             sizes: Sizes::Ranged,
             plan: |_, f, size| {
                 let plane = Plane { origin: Point3 { x: f.span.min.x - size.length, ..f.span.min }, normal: Unit3::X };
-                let work = Work::Mirror(MirrorAsk { plane, of: MirrorOf::Body { keeps: MirrorKeeps::Image } });
+                let work = Work::Mirror(MirrorAsk {
+                    plane,
+                    of: MirrorOf::Body { keeps: MirrorKeeps::Image },
+                    with: Vec::new(),
+                });
                 Some(Plan::on(work, Intent::Places, Expect::about(f.volume)))
             },
         },
@@ -510,7 +516,11 @@ fn placing_rows() -> Vec<Probe> {
             sizes: Sizes::Once,
             plan: |_, f, _| {
                 let plane = Plane { origin: f.span.max, normal: Unit3::X };
-                let work = Work::Mirror(MirrorAsk { plane, of: MirrorOf::Body { keeps: MirrorKeeps::Both } });
+                let work = Work::Mirror(MirrorAsk {
+                    plane,
+                    of: MirrorOf::Body { keeps: MirrorKeeps::Both },
+                    with: Vec::new(),
+                });
                 Some(Plan::on(work, Intent::Places, Expect::about(2.0 * f.volume)))
             },
         },
@@ -523,7 +533,7 @@ fn placing_rows() -> Vec<Probe> {
                 let about = Placement::about_line(AxisLine { origin: f.centre(), direction: Unit3::Z }, turn);
                 let by = about.then(Placement::shift(Vec3 { x: size.length, y: -size.length, z: 2.0 * size.length }));
                 Some(Plan::on(
-                    Work::Move(MoveAsk { by, names: qymcad_kernel_port::MovedNames::Kept }),
+                    Work::Move(MoveAsk { by, names: qymcad_kernel_port::MovedNames::Kept, with: Vec::new() }),
                     Intent::Places,
                     Expect::about(f.volume),
                 ))

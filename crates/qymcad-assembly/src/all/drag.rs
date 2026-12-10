@@ -27,7 +27,7 @@ use qymcad_tool::{
 
 use super::kit::{
     Basis, Built, Counts, Follows, Held, Plate, Recipe, SECOND_TOP, any_body, assembly_and_values, component_of,
-    contract, grabbed_tool, head, no_press, nothing_derived, parts, saying, values_only,
+    contract, grabbed_tool, head, no_press, nothing_derived, parts, saying,
 };
 use crate::common::{KitFault, ToolGroup, assembly_worked_in, bench, builtin, memo_number, memo_slot, tool_id};
 
@@ -265,7 +265,7 @@ impl Recipe for Drag {
     }
 
     fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        values_only(&self.spec, target, read)
+        usual::reopen_from_values(&self.spec, target, read)
     }
 
     fn after(&self, _state: &ToolState, _made: &Made, _read: &ToolRead<'_>) -> After {

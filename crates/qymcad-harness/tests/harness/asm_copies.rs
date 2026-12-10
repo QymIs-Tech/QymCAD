@@ -2,13 +2,15 @@
 //! picked where they stand: the view's picture changes at the place of each copy, and a click there takes the copy.
 
 use qymcad_doc::{AnyId, FeatureKind};
-use qymcad_harness::{Driver, Fixture, ToolUse, Typed};
+use qymcad_harness::{Driver, DriverError, Fixture, ToolUse, Typed};
 use qymcad_math::Point3;
 use qymcad_raster::{PixelAt, Rgba8};
-use qymcad_tool::{Aim, ChoiceKey, ModeIs, ModeKey, code};
+use qymcad_tool::{Aim, ModeIs, code};
 
 use crate::start;
 
+mod axis;
+mod rows;
 mod subassemblies;
 
 /// The middle of the top of the block of the fixture (40 x 30 x 10 from the origin).
@@ -17,7 +19,7 @@ const TOP: Point3 = Point3 { x: 20.0, y: 15.0, z: 10.0 };
 /// One way an assembly copies the block, and the middles of the tops of the copies it makes.
 struct Copying {
     name: &'static str,
-    using: fn(&Driver) -> ToolUse,
+    using: fn(&mut Driver) -> Result<(), DriverError>,
     tops: Vec<Point3>,
 }
 
@@ -31,26 +33,49 @@ fn colour_at(driver: &mut Driver, look: &crate::Look, at: Point3) -> Option<Rgba
     driver.picture(look.size).ok()?.at(PixelAt { column, row })
 }
 
-/// The pattern of components on the block, in the layout `layout` (none: the linear one it opens with).
-fn pattern(driver: &Driver, layout: Option<&str>, values: Vec<Typed>) -> ToolUse {
-    let tool = driver.tool("assembly", code!("comp-pattern")).expect("the pattern of components");
-    let modes = layout.map(|layout| ModeIs {
-        group: ModeKey::new("layout").expect("a key"),
-        choice: ChoiceKey::new(layout).expect("a key"),
-    });
-    ToolUse { modes: modes.into_iter().collect(), ..ToolUse::of(tool, vec![Aim::Face(TOP)], values) }
-}
-
+/// The pattern of components on the block, linear as its tool opens: three 45 mm apart.
 fn linear(driver: &Driver) -> ToolUse {
-    pattern(driver, None, vec![Typed::number(code!("count"), 3.0), Typed::number(code!("pitch"), 45.0)])
+    let tool = driver.tool("assembly", code!("comp-pattern")).expect("the pattern of components");
+    let values = vec![Typed::number(code!("count"), 3.0), Typed::number(code!("pitch"), 45.0)];
+    ToolUse::of(tool, vec![Aim::Face(TOP)], values)
 }
 
-fn circular(driver: &Driver) -> ToolUse {
-    pattern(
-        driver,
-        Some("circular"),
-        vec![Typed::number(code!("round-count"), 4.0), Typed::number(code!("angle"), 360.0)],
-    )
+/// THE PATTERN OF COMPONENTS USED AS A PERSON USES IT: the command `code` pressed (the linear or the circular pattern),
+/// the bar set to `modes`, `picks` clicked, `values` typed and Enter.
+fn pattern_by(driver: &mut Driver, code: &'static str, use_of: &PatternUse<'_>) -> Result<(), DriverError> {
+    let command = crate::command_coded(driver, &crate::Named { bench: "assembly", code });
+    driver.run_command(&command)?;
+    driver.settle()?;
+    for mode in use_of.modes {
+        driver.set_mode(mode)?;
+    }
+    for pick in use_of.picks {
+        driver.click_aim(pick)?;
+        driver.settle()?;
+    }
+    for typed in use_of.values {
+        driver.type_field(&typed.field, &typed.text)?;
+    }
+    driver.enter()?;
+    driver.settle()
+}
+
+/// What a pattern of components is used with: the modes set, the clicks, the values typed.
+struct PatternUse<'a> {
+    modes: &'a [ModeIs],
+    picks: &'a [Aim],
+    values: &'a [Typed],
+}
+
+/// The circular pattern of components used with `use_of`, by its own command.
+fn circular_with(driver: &mut Driver, use_of: &PatternUse<'_>) -> Result<(), DriverError> {
+    pattern_by(driver, "pattern-circular", use_of)
+}
+
+/// The circular pattern of components on the block: four about Z.
+fn circular(driver: &mut Driver) -> Result<(), DriverError> {
+    let values = [Typed::number(code!("round-count"), 4.0), Typed::number(code!("angle"), 360.0)];
+    circular_with(driver, &PatternUse { modes: &[], picks: &[Aim::Face(TOP)], values: &values })
 }
 
 fn mirrored(driver: &Driver) -> ToolUse {
@@ -81,7 +106,14 @@ fn taken_at(driver: &mut Driver, at: Point3) -> String {
 #[test]
 fn the_copies_of_a_part_are_drawn_and_picked_where_they_stand() {
     let rows = [
-        Copying { name: "linear", using: linear, tops: vec![Point3 { x: 65.0, ..TOP }, Point3 { x: 110.0, ..TOP }] },
+        Copying {
+            name: "linear",
+            using: |driver| {
+                let using = linear(driver);
+                driver.use_tool(&using)
+            },
+            tops: vec![Point3 { x: 65.0, ..TOP }, Point3 { x: 110.0, ..TOP }],
+        },
         Copying {
             name: "circular",
             using: circular,
@@ -91,7 +123,14 @@ fn the_copies_of_a_part_are_drawn_and_picked_where_they_stand() {
                 Point3 { x: 15.0, y: -20.0, z: 10.0 },
             ],
         },
-        Copying { name: "mirror", using: mirrored, tops: vec![Point3 { x: 20.0, y: -15.0, z: 10.0 }] },
+        Copying {
+            name: "mirror",
+            using: |driver| {
+                let using = mirrored(driver);
+                driver.use_tool(&using)
+            },
+            tops: vec![Point3 { x: 20.0, y: -15.0, z: 10.0 }],
+        },
     ];
     let mut faults = Vec::new();
     for row in rows {
@@ -101,8 +140,7 @@ fn the_copies_of_a_part_are_drawn_and_picked_where_they_stand() {
         driver.wheel(origin, -3.0).expect("zoomed out");
         let look = crate::look(&mut driver);
         let before: Vec<Option<Rgba8>> = row.tops.iter().map(|top| colour_at(&mut driver, &look, *top)).collect();
-        let using = (row.using)(&driver);
-        if let Err(error) = driver.use_tool(&using) {
+        if let Err(error) = (row.using)(&mut driver) {
             faults.push(format!("{}: {error}", row.name));
             driver.quit();
             continue;
@@ -217,8 +255,8 @@ fn the_mirror_of_a_part_names_the_part_it_copies() {
 
 /// A field of a pattern of components typed as a formula, and the layout it stands in.
 struct PatternTyped {
-    /// The layout (none: the linear one).
-    layout: Option<&'static str>,
+    /// The command of the layout.
+    command: &'static str,
     /// The fields typed, each a formula.
     typed: Vec<Typed>,
 }
@@ -231,21 +269,25 @@ struct PatternTyped {
 fn the_numbers_of_a_pattern_of_components_typed_as_formulas_come_back_typed() {
     let typed = |field, text: &str| Typed { field: qymcad_tool::FieldKey::of(field), text: text.to_owned() };
     let cases = [
-        PatternTyped { layout: None, typed: vec![typed(code!("count"), "1+2"), typed(code!("pitch"), "40+5")] },
         PatternTyped {
-            layout: Some("circular"),
+            command: "pattern-linear",
+            typed: vec![typed(code!("count"), "1+2"), typed(code!("pitch"), "40+5")],
+        },
+        PatternTyped {
+            command: "pattern-circular",
             typed: vec![typed(code!("round-count"), "2*2"), typed(code!("angle"), "180*2")],
         },
     ];
     let mut faults = Vec::new();
     for case in cases {
-        let mut driver = start(&format!("asm-pattern-formulas-{}", case.layout.unwrap_or("linear")));
+        let mut driver = start(&format!("asm-pattern-formulas-{}", case.command));
         Fixture::BlockInAssembly.build(&mut driver).expect("the block");
-        let using = pattern(&driver, case.layout, case.typed.clone());
-        driver.use_tool(&using).expect("the pattern laid");
+        let use_of = PatternUse { modes: &[], picks: &[Aim::Face(TOP)], values: &case.typed };
+        pattern_by(&mut driver, case.command, &use_of).expect("the pattern laid");
+        driver.put_down().expect("put down");
         driver.settle().expect("settled");
         let Ok(node) = driver.last_node(Some(qymcad_doc::FeatureCode::CompPattern)) else {
-            faults.push(format!("{:?}: no node of the pattern", case.layout));
+            faults.push(format!("{}: no node of the pattern", case.command));
             driver.quit();
             continue;
         };
@@ -261,7 +303,7 @@ fn the_numbers_of_a_pattern_of_components_typed_as_formulas_come_back_typed() {
                 .unwrap_or_default();
             let shown = driver.field_at_geometry(&caption).and_then(|field| field.value);
             if shown.as_deref() != Some(one.text.as_str()) {
-                faults.push(format!("{:?}: {:?} reads {shown:?}, typed {:?}", case.layout, one.field, one.text));
+                faults.push(format!("{}: {:?} reads {shown:?}, typed {:?}", case.command, one.field, one.text));
             }
         }
         driver.quit();
@@ -272,8 +314,8 @@ fn the_numbers_of_a_pattern_of_components_typed_as_formulas_come_back_typed() {
 /// THE BOX OF A PATTERN OF COMPONENTS STANDS BY THE PART IT COPIES, A FIELD A ROW ABOUT A CIRCLE, as the released box of
 /// a pattern stood at the source and laid a circular pattern by the plain layout, a field on each row
 /// (`comp_array_layout`: no sections but the directions of a linear one): the pattern taken on the block, its top
-/// clicked - the field of the count stands by the part, over the place clicked; turned to the circular layout, the
-/// field of its count stands on a row of its own above the field of its angle (measured y 121 and 146).
+/// clicked - the field of the count stands by the part, over the place clicked; the circular pattern pressed and the
+/// top clicked, the field of its count stands on a row of its own above the field of its angle (measured y 121 and 146).
 #[test]
 fn the_box_of_a_pattern_of_components_stands_by_the_part_it_copies() {
     let mut driver = start("asm-pattern-box");
@@ -294,12 +336,11 @@ fn the_box_of_a_pattern_of_components_stands_by_the_part_it_copies() {
         driver.field_at_geometry(&caption).and_then(|node| node.bounds)
     };
     let count = field_of(&mut driver, "count");
-    driver
-        .set_mode(&ModeIs {
-            group: ModeKey::new("layout").expect("a key"),
-            choice: ChoiceKey::new("circular").expect("a key"),
-        })
-        .expect("the circular layout");
+    driver.put_down().expect("put down");
+    let circular = crate::command_coded(&driver, &crate::CIRCULAR_PATTERN);
+    driver.run_command(&circular).expect("the circular pattern pressed");
+    driver.settle().expect("settled");
+    driver.click_aim(&Aim::Face(TOP)).expect("the top clicked");
     driver.settle().expect("settled");
     let round = field_of(&mut driver, "round-count");
     let angle = field_of(&mut driver, "angle");

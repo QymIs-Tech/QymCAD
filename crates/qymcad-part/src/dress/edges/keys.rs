@@ -8,16 +8,11 @@ use super::{Fillet, count_end, point_click};
 impl Fillet {
     /// The keys the ends the shares count from read and write ([`count_end`]).
     pub(super) fn end_keys(&self, state: &ToolState) -> count_end::EndKeys<'_> {
-        count_end::EndKeys {
-            edges: &self.edges,
-            point_slot: &self.points,
-            points: if self.points_offered(state) { count_end::Offered::Yes } else { count_end::Offered::No },
-            share: &self.at_point.share,
-            span: &self.span.switch,
-            span_per_edge: &self.span.per_edge,
-            own_start: &self.span.own_start,
-            own_end: &self.span.own_end,
-        }
+        let offered = if self.points_offered(state) { count_end::Offered::Yes } else { count_end::Offered::No };
+        self.span.end_keys(
+            &self.edges,
+            Some(count_end::PointKeys { slot: &self.points, share: &self.at_point.share, offered }),
+        )
     }
 
     /// Whether the clicks on edges put points: "Add a point" pressed, and its button still offered - the fillet by the

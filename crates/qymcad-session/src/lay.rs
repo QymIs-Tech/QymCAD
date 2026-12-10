@@ -1,5 +1,6 @@
 //! The projections laid after a rebuild: a projection made where nothing was derived, or one whose face gained edges,
-//! holds edges no curve of it holds yet ([`qymcad_rebuild::SketchDerived::to_lay`]). Once the rebuild of the head
+//! holds edges no curve of it holds yet ([`qymcad_rebuild::SketchDerived::to_lay`]); a projection whose body was
+//! rebuilt elsewhere has its curves follow it, and what is tied or dimensioned to them. Once the rebuild of the head
 //! lands, each sketch with such edges gets them through [`SketchOp::LayProjections`], one undo step per sketch, run
 //! through the edit door after the operation's own check (a refusal is nothing to lay).
 //!
@@ -21,11 +22,14 @@ impl Session {
         if !for_head || host.history.gesture().is_some() || self.opening() {
             return;
         }
-        let sketches: Vec<Id<SketchRec>> = head
-            .view()
+        // every sketch with a projection is asked: edges new to lay, or curves its rebuilt body moved to follow; the
+        // check of the lay answers which have nothing
+        let view = head.view();
+        let sketches: Vec<Id<SketchRec>> = view
             .sketches()
-            .ids()
-            .filter(|sketch| host.derived.sketch(*sketch).is_some_and(|derived| !derived.to_lay.is_empty()))
+            .iter()
+            .filter(|sketch| !sketch.projections.is_empty() && host.derived.sketch(sketch.id).is_some())
+            .map(|sketch| sketch.id)
             .collect();
         for sketch in sketches {
             let request = OpRequest::Sketch(SketchOp::LayProjections(LayProjections { sketch }));

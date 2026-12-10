@@ -3,6 +3,7 @@
 //! the one producer makes of it.
 
 mod blocks;
+mod context;
 mod edge_budget;
 mod keys;
 mod kit;

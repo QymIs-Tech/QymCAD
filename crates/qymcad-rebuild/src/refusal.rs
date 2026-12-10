@@ -105,6 +105,15 @@ pub enum RebuildRefusal {
         /// The contour.
         contour: Id<ContourRec>,
     },
+    /// A contour used as a path or a section is lost: its sketch still holds it, but its curves, or its text, were
+    /// deleted, turned into construction aids or changed so it no longer is what the feature asks
+    /// ([`qymcad_doc::ContourUse::Lost`]).
+    ContourLost {
+        /// The contour.
+        contour: Id<ContourRec>,
+        /// Why it is lost.
+        why: qymcad_doc::LostWhy,
+    },
     /// The curves of a contour used as a path or a section do not run end to end.
     ContourNotChain {
         /// The contour.
@@ -224,12 +233,6 @@ pub enum RebuildRefusal {
         /// The node of the axis.
         node: Id<Node>,
     },
-    /// The face a sketch stands on is gone: the node that made its body was deleted. Reported behaviour: a sketch on a
-    /// face of another part whose node was deleted said only that an input was not built.
-    FaceGone {
-        /// The sketch.
-        sketch: Id<SketchRec>,
-    },
 }
 
 /// A record id as an argument of a phrase.
@@ -287,6 +290,7 @@ impl Said for RebuildRefusal {
             RebuildRefusal::ContourNotRegion { contour } => {
                 Phrase::new(key!("rebuild-contour-not-region")).with("contour", id_arg(AnyId::Contour(*contour)))
             }
+            RebuildRefusal::ContourLost { contour: _, why } => why.phrase(),
             RebuildRefusal::ContourNotChain { contour } => {
                 Phrase::new(key!("rebuild-contour-not-chain")).with("contour", id_arg(AnyId::Contour(*contour)))
             }
@@ -325,9 +329,6 @@ impl Said for RebuildRefusal {
             }
             RebuildRefusal::ForeignFaceUnheld { sketch } => {
                 Phrase::new(key!("rebuild-foreign-face-unheld")).with("sketch", id_arg(AnyId::Sketch(*sketch)))
-            }
-            RebuildRefusal::FaceGone { sketch } => {
-                Phrase::new(key!("rebuild-sketch-face-gone")).with("sketch", id_arg(AnyId::Sketch(*sketch)))
             }
             RebuildRefusal::ForeignEdgeUnheld { node } => {
                 Phrase::new(key!("rebuild-foreign-edge-unheld")).with("node", id_arg(AnyId::Node(*node)))
@@ -389,6 +390,7 @@ impl Said for RebuildRefusal {
             | RebuildRefusal::FaceNotRound
             | RebuildRefusal::AxisPointsMeet
             | RebuildRefusal::ContourNotRegion { .. }
+            | RebuildRefusal::ContourLost { .. }
             | RebuildRefusal::ContourNotChain { .. }
             | RebuildRefusal::CurveUnreadable { .. }
             | RebuildRefusal::NoLonePoints
@@ -409,8 +411,7 @@ impl Said for RebuildRefusal {
             | RebuildRefusal::ForeignBodyUnplaced { .. }
             | RebuildRefusal::ForeignSketchUnheld { .. }
             | RebuildRefusal::ForeignSketchUnplaced { .. }
-            | RebuildRefusal::ForeignEdgeUnplaced { .. }
-            | RebuildRefusal::FaceGone { .. } => Tone::Refusal,
+            | RebuildRefusal::ForeignEdgeUnplaced { .. } => Tone::Refusal,
         }
     }
 }

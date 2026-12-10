@@ -58,7 +58,9 @@ around an open sketch; **Constr.** stands on the command bar while no tool is in
 - **Show sketches** (off at first) — every other sketch, of this part and of the parts around, as their own ticks in
   the tree say. Off, only the open sketch stands.
 
-**Show constraints** in the panel of the sketch shows or hides the glyphs of the constraints.
+**Show constraints** in the panel of the sketch shows or hides the glyphs of the constraints; **Show dimensions** shows
+or hides the dimensions. Hidden, a glyph or a dimension still shows at the geometry under the pointer or selected, and
+in a conflict.
 
 If a face or another part is not seen: turn on **In context** for another part, **Show bodies** for this one; the tick
 of a part in the tree hides it whatever the switches say.

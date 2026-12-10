@@ -126,9 +126,9 @@ struct Levels {
 }
 
 /// WHAT THE MEASURE READS OFF A HOLE, A BOSS AND A ROUNDING, AND THAT IT CHANGES NOTHING: the cube of 20 stands about Z
-/// from the table to 20; a hole d10 10 deep in the middle of its top reads 10 from its floor to the top; a boss d12 standing 5 on the top reads its wall 12 and 5 from
-/// its top to the top of the cube; a rounding R2 of an upright edge reads its face 4 across; the document is the same
-/// after every reading.
+/// from the table to 20; a hole d10 10 deep in the middle of its top reads 10 from its floor to the top; a boss d12
+/// standing 5 on the top reads its wall 12 and 5 from its top to the top of the cube; a rounding R2 of an upright edge
+/// reads its face 4 across; the document is the same after every reading.
 #[test]
 fn a_hole_a_boss_and_a_rounding_read_their_sizes_and_the_measure_changes_nothing() {
     let mut failures = Vec::new();
@@ -236,6 +236,9 @@ fn a_chamfer_stands_at_45_to_the_top_and_two_faces_of_a_block_at_90() {
         corner: qymcad_doc::ChamferCorner::Flat,
         overflow: qymcad_doc::BlendOverflow::KeepEdge,
         edge_sizes: Vec::new(),
+        edge_spans: Vec::new(),
+        partial: qymcad_doc::FilletPartial::Whole,
+        counted_from: Vec::new(),
     }));
     let slant = Vec3 { x: 0.0, y: -1.0, z: 1.0 } * (1.0 / 2f64.sqrt());
     let opening = between(

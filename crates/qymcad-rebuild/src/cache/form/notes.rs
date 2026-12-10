@@ -19,6 +19,9 @@ pub(super) enum CachedNote {
     InnerRoundingSharp { edges: u32 },
     RebuiltOtherwise { slot: u32, change: CachedChange },
     KeptOnSurface { contours: u32 },
+    ContoursLost { asked: u32, lost: u32 },
+    SeatLost,
+    SeatAside,
 }
 
 /// How a body stands off the one a file kept, as the cache keeps it.
@@ -54,6 +57,9 @@ impl CachedNote {
                 CachedNote::KeptOnSurface { contours: *contours }
             }
             NodeNote::FoundByPlace { was, now } => CachedNote::FoundByPlace { was: *was, now: *now },
+            NodeNote::ContoursLost { asked, lost } => CachedNote::ContoursLost { asked: *asked, lost: *lost },
+            NodeNote::SeatLost => CachedNote::SeatLost,
+            NodeNote::SeatAside => CachedNote::SeatAside,
             NodeNote::RebuiltOtherwise { slot, change } => {
                 let change = match *change {
                     BodyChange::Volume { saved, now } => CachedChange::Volume { saved: saved.mm3, now: now.mm3 },
@@ -77,6 +83,9 @@ impl CachedNote {
             }
             CachedNote::RanOut { share } => NodeNote::Landing(LandingNote::RanOut { over: Relative { share } }),
             CachedNote::FoundByPlace { was, now } => NodeNote::FoundByPlace { was, now },
+            CachedNote::ContoursLost { asked, lost } => NodeNote::ContoursLost { asked, lost },
+            CachedNote::SeatLost => NodeNote::SeatLost,
+            CachedNote::SeatAside => NodeNote::SeatAside,
             CachedNote::RebuiltOtherwise { slot, change } => NodeNote::RebuiltOtherwise {
                 slot: BodySlot { index: slot },
                 change: match change {

@@ -122,12 +122,12 @@ pub fn section_plane(base: Plane, by: SectionBy) -> Plane {
     Plane { origin: base.origin + shift, normal }
 }
 
-/// THE PLANE A SLOT VALUE STANDS FOR, in the world, for every tool that reads one (the section of the view, the mirror of
-/// a part), as the released program took a picked plane into the context (`plane_in_context`): a base plane of the
-/// component worked in, where it stands, facing its frame's normal (for XZ that is X x Z = -Y, which the released section's 60 measured rows
-/// confirm, `tests/data/released/section_eff.txt`), a datum plane where the last rebuild placed it, picked as a plane
-/// or as its record, a flat face at its centre facing out. A mirror reflects the same through either side. `None` for
-/// a datum not placed, a face not flat or not built, a value that is no plane.
+/// THE PLANE A SLOT VALUE STANDS FOR, in the world, for every tool that reads one (the section of the view, the mirror
+/// of a part), as the released program took a picked plane into the context (`plane_in_context`): a base plane of the
+/// component worked in, where it stands, facing its frame's normal (for XZ that is X x Z = -Y, which the released
+/// section's 60 measured rows confirm, `tests/data/released/section_eff.txt`), a datum plane where the last rebuild
+/// placed it, picked as a plane or as its record, a flat face at its centre facing out. A mirror reflects the same
+/// through either side. `None` for a datum not placed, a face not flat or not built, a value that is no plane.
 #[must_use]
 pub fn slot_plane(value: &SlotValue, read: &ToolRead<'_>) -> Option<Plane> {
     let datum = |plane| match read.facts.datum_at(AnyId::Plane(plane))? {
@@ -362,7 +362,7 @@ impl Tool for ViewSection {
     }
 
     fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        usual::reopen_from_values(&self.spec, target, &read.doc)
+        usual::reopen_from_values(&self.spec, target, read)
     }
 }
 

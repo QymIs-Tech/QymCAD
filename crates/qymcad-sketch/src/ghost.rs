@@ -114,6 +114,12 @@ const MEASURE_WIDTH: f64 = 1.5;
 const MEASURE_DOT: f64 = 3.5;
 
 impl Dot {
+    /// The dot at a point clicked for a shape laid at its finish (a node of a spline being drawn), drawn as a free
+    /// point of the sketch is.
+    pub(crate) fn laid() -> Dot {
+        Dot { role: OverlayRole::SketchPointFree, radius: BASE_DOT }
+    }
+
     /// The dot at an end of a measure, in the colour of a measure.
     pub(crate) fn measured() -> Dot {
         Dot { role: OverlayRole::Measure, radius: MEASURE_DOT }

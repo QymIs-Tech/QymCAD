@@ -16,7 +16,7 @@ use qymcad_tool::{
 use super::kit::{
     Asked, Basis, Built, Counts, Done, FIRST_TOP, Follows, Held, Plate, Recipe, Records, SECOND_TOP, SlotDraft,
     contract, counted, elsewhere, head, level_of, mate_request, missed_said, no_press, one_tool, put_down, refused,
-    row_value, said_asked, said_done, saying, slot, values_only,
+    row_value, said_asked, said_done, saying, slot,
 };
 use crate::common::{KitFault, ToolGroup, bench, tool_id};
 use qymcad_tool::FrameHooks;
@@ -121,7 +121,7 @@ impl Recipe for Group {
 
     /// The parts the group holds into the slot, each by its row.
     fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        let mut state = values_only(&self.spec, target, read)?;
+        let mut state = usual::reopen_from_values(&self.spec, target, read)?;
         let ReopenTarget::Mate(mate) = *target else { return Ok(state) };
         let Some(MateKind::Group { members }) = read.doc.mate(mate).map(|m| &m.kind) else { return Ok(state) };
         let values = members.iter().map(|member| row_value(AnyId::Component(*member))).collect();

@@ -83,6 +83,29 @@ fn a_sound_document_has_no_fault() {
     assert!(faults.is_empty(), "{faults:?}");
 }
 
+/// A SKETCH AND A DATUM PLANE ON A FACE MADE AFTER THEM AUDIT CLEAN: written so in a file, the datum plane of the sound
+/// document offset from the cap of the extrusion that stands after its node, and the sketch seated on that plane
+/// seated on the same cap - neither is a step of the history, so reading what stands after them is no fault. Reported
+/// behaviour: the check refused a sketch and a datum on something made after them as an order broken.
+#[test]
+fn a_sketch_and_a_datum_on_a_face_made_after_them_audit_clean() {
+    let act = |file: &mut DocumentFile, ids: &Ids| {
+        let body = BodyRef { node: ids.prism, slot: BodySlot::OWN };
+        let cap = fixture::picked(NameId::of_face(&fixture::cap_of(ids.prism)));
+        let plane = file.planes.get_mut(&ids.plane).expect("GUARD: the datum plane");
+        plane.def = PlaneDef::Offset(Box::new(PlaneOffset {
+            from: OffsetBase::Face(cap.clone()),
+            offset: Value::literal(2.0),
+            tilt: PlaneTilt { about_x: Value::literal(0.0), about_y: Value::literal(0.0) },
+            body: DatumBody::Of(body),
+        }));
+        let sketch = file.sketches.get_mut(&ids.second.sketch).expect("GUARD: the sketch on the plane");
+        sketch.plane = SketchPlane::Face { body, face: cap };
+    };
+    let found = codes_of(Act::File(act));
+    assert!(found.is_empty(), "the faults found: {found:?}");
+}
+
 #[test]
 fn a_document_holding_only_its_root_has_no_fault() {
     let history = bare();

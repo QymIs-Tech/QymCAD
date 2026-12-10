@@ -1,6 +1,7 @@
-//! THE SPAN OF EACH EDGE A FILLET ROUNDS, in its box: the switch "Span of the edge" and its two fields, where the
-//! span starts and ends as shares of the edge's length, and the switch "Span per edge" with a start and an end at each
-//! edge picked. The one job owned here: these switches, their fields and the record of the spans they make.
+//! THE SPAN OF EACH EDGE A BLEND WORKS, a fillet's or a chamfer's, in its box: the switch "Span of the edge" and its
+//! two fields, where the span starts and ends in per cent of the edge's length, and the switch "Span per edge" with a
+//! start and an end at each edge picked. The one job owned here: these switches, their fields and the record of the
+//! spans they make, for every tool of edges that works a span.
 
 use qymcad_doc::{
     Cardinality, EdgeOwnSpan, EdgeSlot, FeatureCode, FeatureField, FilletPartial, Picked, TopoKind, TopoQuery, TopoRef,
@@ -19,29 +20,45 @@ use super::super::per_item::{
 use crate::common::PartFault;
 
 /// Where the span opens: a quarter of the edge in from each end.
-pub(super) const SPAN_START: f64 = 0.25;
+pub(in crate::dress) const SPAN_START: f64 = 0.25;
 /// Where the span ends as it opens.
-pub(super) const SPAN_END: f64 = 0.75;
+pub(in crate::dress) const SPAN_END: f64 = 0.75;
+
+/// Where a span of an edge runs in the contracts, shares of its length from its start.
+#[derive(Clone, Copy, Debug)]
+pub(in crate::dress) struct SpanShares {
+    pub(in crate::dress) start: f64,
+    pub(in crate::dress) end: f64,
+}
+
+/// Where the edge's own span starts and ends in the contracts: other than the blend's span, so a span of the edge that
+/// does not reach the kernel shows.
+pub(in crate::dress) const EDGE_SPAN_START: f64 = 0.1;
+/// Where the edge's own span ends in the contracts.
+pub(in crate::dress) const EDGE_SPAN_END: f64 = 0.4;
 
 /// The keys of the span: the switch that asks for it and its two fields, and the span of each edge.
-pub(super) struct Span {
-    pub(super) switch: SwitchKey,
-    pub(super) start: FieldKey,
-    pub(super) end: FieldKey,
+pub(in crate::dress) struct Span {
+    /// The kind of node the spans are numbers of.
+    kind: FeatureCode,
+    pub(in crate::dress) switch: SwitchKey,
+    pub(in crate::dress) start: FieldKey,
+    pub(in crate::dress) end: FieldKey,
     /// The switch "Span per edge".
-    pub(super) per_edge: SwitchKey,
-    pub(super) own_start: FieldKey,
-    pub(super) own_end: FieldKey,
+    pub(in crate::dress) per_edge: SwitchKey,
+    pub(in crate::dress) own_start: FieldKey,
+    pub(in crate::dress) own_end: FieldKey,
     /// The arrows at the start and the end of the span.
     arrows: super::span_arrow::SpanArrows,
     /// The ends the span and the points along each edge count from.
-    pub(super) ends: super::count_end::CountEnds,
+    pub(in crate::dress) ends: super::count_end::CountEnds,
 }
 
 impl Span {
-    /// The keys of a fresh take.
-    pub(super) fn new() -> Result<Span, PartFault> {
+    /// The keys of a fresh take of a tool making nodes of `kind`.
+    pub(in crate::dress) fn new(kind: FeatureCode) -> Result<Span, PartFault> {
         Ok(Span {
+            kind,
             switch: SwitchKey::new("span")?,
             start: FieldKey::new("span-start")?,
             end: FieldKey::new("span-end")?,
@@ -53,7 +70,7 @@ impl Span {
         })
     }
 
-    /// The switches "Span of the edge", unticked as a fresh take opens - ticked, each edge is rounded from the start
+    /// The switches "Span of the edge", unticked as a fresh take opens - ticked, each edge is worked from the start
     /// to the end of its span only, the rest left sharp and each end cut square - and, under it, "Span per edge".
     pub(super) fn switches(&self) -> [qymcad_tool::SwitchSpec; 2] {
         let mut span = kit::switch(&self.switch, key!("cmd-fillet-span"));
@@ -73,7 +90,7 @@ impl Span {
             kit::field(FieldDraft {
                 key: key.clone(),
                 caption,
-                kind: FeatureCode::Fillet,
+                kind: self.kind,
                 field,
                 default,
                 at: edges.clone(),
@@ -85,7 +102,7 @@ impl Span {
             per_item_field(PerItemDraft {
                 grouping: qymcad_tool::Grouping::Each,
                 key: key.clone(),
-                kind: FeatureCode::Fillet,
+                kind: self.kind,
                 caption,
                 first,
                 slot: edges.clone(),
@@ -102,7 +119,7 @@ impl Span {
     }
 
     /// The numbers each edge's own span opens at: the span of every edge as it stands.
-    pub(super) fn defaults(&self, state: &ToolState) -> [FieldSet; 2] {
+    pub(in crate::dress) fn defaults(&self, state: &ToolState) -> [FieldSet; 2] {
         let input = |key: &FieldKey, fallback| state.input(key).cloned().unwrap_or(ValueInput::Literal(fallback));
         [
             FieldSet { field: self.own_start.clone(), input: input(&self.start, SPAN_START) },
@@ -110,8 +127,8 @@ impl Span {
         ]
     }
 
-    /// How much of each edge the fillet rounds, as the bar stands.
-    pub(super) fn partial(&self, inputs: usual::Inputs<'_>) -> Result<FilletPartial, Wanted> {
+    /// How much of each edge the blend works, as the bar stands.
+    pub(in crate::dress) fn partial(&self, inputs: usual::Inputs<'_>) -> Result<FilletPartial, Wanted> {
         Ok(match inputs.lit(&self.switch) {
             Lit::Off => FilletPartial::Whole,
             Lit::On => {
@@ -121,7 +138,7 @@ impl Span {
     }
 
     /// The edges picked given a span of their own, in the order of the slot, while both switches are ticked.
-    pub(super) fn edge_spans(
+    pub(in crate::dress) fn edge_spans(
         &self,
         inputs: usual::Inputs<'_>,
         read: &ToolRead<'_>,
@@ -162,25 +179,35 @@ impl Span {
         Ok(sets_of_equal(spans, |a, b| a.start == b.start && a.end == b.end, |set| &mut set.edge))
     }
 
-    /// The fields and the switches of the spans laid on the fillet's `spec` at the slot `edges`, with the handle of
-    /// `arrow` (one at every point along an edge).
-    pub(super) fn lay(
-        &self,
-        spec: &mut qymcad_tool::ToolSpec,
-        edges: &SlotKey,
-        arrow: super::point_arrow::PointArrow,
-    ) -> super::point_arrow::PointArrow {
+    /// The fields, the switches and the arrows of the spans laid on the `spec` of a blend at the slot `edges`, with the
+    /// arrow of the end each edge counts from and its two slots.
+    pub(in crate::dress) fn lay(&self, spec: &mut qymcad_tool::ToolSpec, edges: &SlotKey) {
         spec.fields.extend(self.fields(edges));
         spec.switches.extend(self.switches());
-        spec.handles.push(arrow.spec());
         spec.handles.extend(self.arrows.specs(self));
         spec.handles.push(self.ends.spec());
         spec.slots.extend(self.ends.slots());
-        arrow
+    }
+
+    /// The keys the ends the shares count from read and write ([`super::count_end`]): the edges at `edges`, the
+    /// points along them where the blend has any, and the switches and fields of this span.
+    pub(in crate::dress) fn end_keys<'a>(
+        &'a self,
+        edges: &'a SlotKey,
+        points: Option<super::count_end::PointKeys<'a>>,
+    ) -> super::count_end::EndKeys<'a> {
+        super::count_end::EndKeys {
+            edges,
+            points,
+            span: &self.switch,
+            span_per_edge: &self.per_edge,
+            own_start: &self.own_start,
+            own_end: &self.own_end,
+        }
     }
 
     /// Where the arrows of the span stand on the edges of `edges` ([`super::span_arrow::SpanArrows::places`]).
-    pub(super) fn arrows(
+    pub(in crate::dress) fn arrows(
         &self,
         edges: &SlotKey,
         state: &ToolState,
@@ -189,8 +216,8 @@ impl Span {
         self.arrows.places(self, edges, super::span_arrow::Read { state, read })
     }
 
-    /// The switches and the spans of each edge of a fillet reopened.
-    pub(super) fn read_back(
+    /// The switches and the spans of each edge of a fillet or a chamfer reopened.
+    pub(in crate::dress) fn read_back(
         &self,
         partial: &FilletPartial,
         own: &[EdgeOwnSpan],
@@ -225,7 +252,47 @@ impl Span {
 
 /// Where the spans of each edge are read: the slot of the edges and the body they are picked on.
 #[derive(Clone, Copy)]
-pub(super) struct SpanOn<'a> {
-    pub(super) edges: &'a SlotKey,
-    pub(super) source: qymcad_doc::BodyRef,
+pub(in crate::dress) struct SpanOn<'a> {
+    pub(in crate::dress) edges: &'a SlotKey,
+    pub(in crate::dress) source: qymcad_doc::BodyRef,
+}
+
+/// The cases of the span of an edge in the contract of a tool of edges: its switch, its typical numbers and the items
+/// of each edge's own span ([`cases`]).
+pub(in crate::dress) struct SpanCases {
+    pub(in crate::dress) switch: qymcad_tool::SwitchCase,
+    pub(in crate::dress) typical: Vec<qymcad_tool::FieldCase>,
+    pub(in crate::dress) items: Vec<qymcad_tool::ItemCase>,
+}
+
+/// THE CASES OF THE SPAN OF AN EDGE A ROUNDING AND A CHAMFER ALIKE ARE HELD TO: the span switched on builds the
+/// middle half; each number of the span and of the edge's own span opens where it is typed; each edge's own span by
+/// its item - `by` the body a span of the edge builds.
+pub(in crate::dress) fn cases(span: &Span, by: fn(SpanShares) -> qymcad_tool::Outcome) -> SpanCases {
+    use qymcad_tool::{FieldCase, ItemCase, ItemField, Lit, ModeOutcome, SwitchCase, SwitchIs};
+    let middle = by(SpanShares { start: SPAN_START, end: SPAN_END });
+    let own_start = by(SpanShares { start: EDGE_SPAN_START, end: SPAN_END });
+    let own_end = by(SpanShares { start: SPAN_START, end: EDGE_SPAN_END });
+    let per_edge = Some(SwitchIs { key: span.per_edge.clone(), is: Lit::On });
+    let item = |field: &FieldKey, typical, outcome| ItemCase {
+        mode: None,
+        switch: per_edge.clone(),
+        at: ItemField { field: field.clone(), item: 0 },
+        typical,
+        outcome,
+    };
+    SpanCases {
+        switch: SwitchCase {
+            mode: None,
+            switch: SwitchIs { key: span.switch.clone(), is: Lit::On },
+            outcome: ModeOutcome::Builds(middle.clone()),
+        },
+        typical: vec![
+            FieldCase { field: span.start.clone(), typical: SPAN_START, outcome: middle.clone() },
+            FieldCase { field: span.end.clone(), typical: SPAN_END, outcome: middle },
+            FieldCase { field: span.own_start.clone(), typical: EDGE_SPAN_START, outcome: own_start.clone() },
+            FieldCase { field: span.own_end.clone(), typical: EDGE_SPAN_END, outcome: own_end.clone() },
+        ],
+        items: vec![item(&span.own_start, EDGE_SPAN_START, own_start), item(&span.own_end, EDGE_SPAN_END, own_end)],
+    }
 }

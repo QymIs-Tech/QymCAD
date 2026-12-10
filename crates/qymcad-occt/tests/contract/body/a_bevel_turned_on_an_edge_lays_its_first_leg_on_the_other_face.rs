@@ -107,6 +107,8 @@ fn a_bevel_turned_on_an_edge_lays_its_first_leg_on_the_other_face_whatever_build
             },
             chain: ChainReach::Tangent,
             corner: if matches!(case.built, Built::Mitred) { ChamferCorner::Mitre } else { ChamferCorner::Flat },
+            partial: qymcad_kernel_port::FilletPartial::Whole,
+            spans: Vec::new(),
         });
         match k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::ChangesFaces)) {
             Err(refused) => faults.push(format!("{}: refused {:?}", case.what, refused.reason)),
@@ -150,6 +152,8 @@ fn a_bevel_turned_after_the_same_bevel_as_asked_is_built_again_and_leans_the_oth
             turned,
             chain: ChainReach::Tangent,
             corner: ChamferCorner::Flat,
+            partial: qymcad_kernel_port::FilletPartial::Whole,
+            spans: Vec::new(),
         });
         match k.apply(Ask::on(Lands { body, from: BLOCK }, work, Intent::ChangesFaces)) {
             Err(refused) => faults.push(format!("body {body}: refused {:?}", refused.reason)),
@@ -219,6 +223,8 @@ fn the_kernel_says_the_face_of_the_first_leg_of_each_edge_as_its_build_lays_it()
             turned,
             chain: ChainReach::Tangent,
             corner: ChamferCorner::Flat,
+            partial: qymcad_kernel_port::FilletPartial::Whole,
+            spans: Vec::new(),
         };
         let question = Question::ChamferLegs { body: BodyKey::from_bits(BLOCK), ask };
         let Answer::ChamferLegs(rows) = k.ask(&question) else {

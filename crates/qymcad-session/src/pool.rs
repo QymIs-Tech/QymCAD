@@ -45,8 +45,12 @@ impl Session {
             return PoolMove::Busy;
         }
         let held = self.host.rebuilder.held_in_kernel();
-        // a shape that does not save is built again by the next run, as a body whose blob would not load
-        let saved = self.host.kernel.with(|kernel| kernel.save_bodies(&held)).unwrap_or_default();
+        // a shape that does not save is built again by the next run, as a body whose blob would not load; a kernel a
+        // job still holds (a cancelled run whose step does not hear the stop) is not waited on
+        let saved = match self.host.kernel.save_bodies_if_free(&held) {
+            qymcad_rebuild::SaveTry::Saved(saved) => saved.unwrap_or_default(),
+            qymcad_rebuild::SaveTry::Busy => return PoolMove::Busy,
+        };
         if self.host.rebuilder.kernel_moved(threads.clone(), saved.clone()).is_err() {
             return PoolMove::Busy;
         }

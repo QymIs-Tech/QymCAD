@@ -47,7 +47,6 @@ use qymcad_tool::{
 use super::kit::{
     Basis, Built, Counts, Follows, Held, Plate, Recipe, SECOND_TOP, Steps, Typed, any_body, assembly_and_values,
     contract, grabbed_tool, head, hidden_skipped, level_of, no_press, nothing_derived, parts, refused, saying,
-    values_only,
 };
 use crate::common::{KitFault, ToolGroup, assembly_worked_in, bench, builtin, slot_number, slot_words, tool_id};
 
@@ -369,7 +368,7 @@ impl Gizmo {
         }
         let about = Gizmo::about(component, read).ok_or_else(|| Wanted::Slot(self.body.clone()))?;
         // dragged by an arrow: moved there, and a turn laid about the middle the arrow carried
-        if shifts.iter().any(|origin| origin.is_some_and(|origin| origin != FieldOrigin::Default)) {
+        if shifts.iter().any(|origin| origin.is_some_and(|origin| !origin.is_default())) {
             return Ok(GoalOrigin::AtTurnedAbout { point: point()?, about });
         }
         Ok(GoalOrigin::TurnedAbout { about })
@@ -385,12 +384,10 @@ impl Gizmo {
             .collect()
     }
 
-    /// Whether a person gave a number (typed or dragged), not only the numbers read where the component stands.
+    /// Whether a number stands past its default (typed, dragged, or kept), not only the numbers read where the
+    /// component stands ([`FieldOrigin::is_default`]).
     fn given(&self, inputs: usual::Inputs<'_>) -> bool {
-        self.numbers
-            .numbers()
-            .iter()
-            .any(|one| inputs.origin(&one.field).is_some_and(|origin| origin != FieldOrigin::Default))
+        self.numbers.numbers().iter().any(|one| inputs.origin(&one.field).is_some_and(|origin| !origin.is_default()))
     }
 
     /// The component where the numbers typed or dragged put it in its parent. Nothing given waits for a number, as a
@@ -550,7 +547,7 @@ impl Recipe for Gizmo {
     }
 
     fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        values_only(&self.spec, target, read)
+        usual::reopen_from_values(&self.spec, target, read)
     }
 
     /// THE GIZMO STAYS ON THE PART IT MOVED, its numbers where the part now stands, as the released gizmo stood while

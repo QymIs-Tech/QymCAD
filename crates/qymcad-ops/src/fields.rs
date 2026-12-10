@@ -9,7 +9,7 @@
 //! The limits kept from the measured behaviour: a sketch length up to [`Limits::MAX_SKETCH_LENGTH`] and above zero; the
 //! opening between two lines above 0 and below 180 deg (0.01 and 179.99, the ends the fields took), an angle by three
 //! points below a whole turn; a polygon of 3 to 64 sides; a pattern of at most [`Limits::MAX_PATTERN_INSTANCES`]
-//! instances.
+//! instances, as a document holds it (a count typed into a field of a tool stops at [`Limits::MAX_PATTERN_ALONG`]).
 
 use qymcad_doc::{
     Axis3, CompPatternField, ConnectorField, DatumNumber, DatumValue, DimensionKind, DocView, FeatureCode,

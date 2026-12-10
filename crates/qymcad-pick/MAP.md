@@ -164,6 +164,7 @@ The centre lines of the circles of a sketch: the level and the upright line thro
 - `pub enum CentreWay` - Which of the two centre lines of a circle.
 - `pub struct CentreLine` - One centre line of a whole circle.
 - `pub fn centre_lines(sketch: &SheetSketch) -> Vec<CentreLine>` - THE CENTRE LINES of the whole circles `sketch` shows, two per circle, in the order of its curves.
+- `pub fn centre_lines_of(circle: Id<EntityRec>, curve: &Curve) -> Vec<CentreLine>` - THE TWO CENTRE LINES OF ONE CURVE `curve`, the curve `circle` of its sketch: the level and the upright line through its centre when it is a whole circle, none otherwise.
 
 ## `qymcad_pick::handles`
 
@@ -288,6 +289,15 @@ The edges of a reference body as a sheet shows them. The one job owned here: rea
 - `impl ReferencePiece`
   - `pub(crate) fn line(self) -> Curve` - The piece on the sheet as a line.
 
+## `qymcad_pick::rims`
+
+The rims of contours a click may take: the one rule the pick on the sheet of an open sketch and the pick in space
+
+- `pub(crate) struct ContourNear` - A contour of one sketch near the pointer: what it is, how far its rim runs from the pointer when within reach, and whether the pointer stands inside it.
+- `pub(crate) enum Inside` - Whether the pointer stands inside a contour.
+- `pub(crate) struct RimTaken` - A rim a click may take: how far it runs from the pointer, and what it takes.
+- `pub(crate) fn rims_taken<T: Copy>(near: &[ContourNear<T>]) -> Vec<RimTaken<T>>` - THE RIMS A CLICK MAY TAKE among the contours `near` of one sketch: inside any of them, only the rims of those the pointer stands inside - a click inside a ring near its hole takes the ring, not the hole - else every rim within reach.
+
 ## `qymcad_pick::screen`
 
 Distances on the screen. The one job owned here: how far the pointer is from a drawn shape, in logical points.
@@ -325,7 +335,7 @@ What is under the pointer on the sheet of a sketch. The one job owned here: [`pi
   - `fn curve(&self) -> Option<SketchHit>` - The nearest curve within the reach of a curve, a construction curve yielding to geometry.
   - `fn reference(&self) -> Option<Hit>` - The nearest edge of a reference body within the reach of a curve, as the edge of the body it is.
   - `fn text(&self) -> Option<SketchHit>` - The nearest text whose drawn box the pointer is on or within the reach of a label of.
-  - `fn contour(&self) -> Option<Id<ContourRec>>` - The contour whose rim runs nearest within the reach of a curve, else the smallest one around the pointer.
+  - `fn contour(&self) -> Option<Id<ContourRec>>` - The contour whose rim runs nearest within the reach of a curve, of the rims a click may take ([`crate::rims::rims_taken`]), else the smallest one around the pointer.
   - `fn axis(&self) -> Option<SketchHit>` - The nearest axis of the sheet within the reach of a guide, when the axes are drawn.
 - `pub(crate) struct CurveCrossing` - A place two curves of the sheet cross.
 - `pub(crate) fn crossings_among<'c>(near: &[&'c SheetCurve]) -> Vec<CurveCrossing<'c>>` - Every place two of the curves `near` cross by the sketch's stitch, as trim and the corners find them, each pair once, in the order of the list ([`meetings_among`]).
@@ -460,7 +470,7 @@ The regions of the sketches shown in the 3D view a pick takes: their texts, by t
 - `fn on_plane(probe: &Probe<'_>, sketch: &SceneSketch) -> Option<OnPlane>` - Where the ray of sight under the pointer meets the plane of `sketch`, when it does ahead of where the ray starts.
 - `pub(crate) fn text(probe: &Probe<'_>) -> Option<Hit>` - The nearest text whose box the pointer is on, or within the reach of a label of, measured on the screen; taken over a face that hides it, as its letters are drawn.
 - `struct Around` - A closed contour around the pointer: how far along the ray of sight its sketch's plane is met, its area, the hit.
-- `pub(crate) fn contour(probe: &Probe<'_>) -> Option<Hit>` - The closed contour whose rim runs nearest within the reach of a curve (taken over a face that hides it, as the rim is drawn), else, of the sketches around the pointer where no face hides their plane, the one met first along the ray of sight and its smallest contour there: a ring on a plane above a circle of the same size below, seen from above, is the ring, and of nested contours of one plane the inner one is taken.
+- `pub(crate) fn contour(probe: &Probe<'_>) -> Option<Hit>` - The closed contour whose rim runs nearest within the reach of a curve (taken over a face that hides it, as the rim is drawn) - of the contours around the pointer only, when it is inside any - else, of the sketches around the pointer where no face hides their plane, the one met first along the ray of sight and its smallest contour there: a ring on a plane above a circle of the same size below, seen from above, is the ring, and of nested contours of one plane the inner one is taken.
 - `fn nearest_plane_smallest(around: &[Around]) -> Option<Hit>` - Of the contours around the pointer, those of the plane met first along the ray (planes within [`tol::SKETCH_WELD`] of it one plane), the smallest.
 - `fn nearest_in(bounds: Span2, p: Point2) -> Point2` - The point of the box `bounds` nearest `p`: `p` itself inside it.
 

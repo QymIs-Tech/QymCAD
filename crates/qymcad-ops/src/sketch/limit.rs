@@ -110,6 +110,7 @@ fn leading(tool: &CornerTool, size: ValueInput) -> CornerTool {
         CornerTool::FilletArc { .. } => CornerTool::FilletArc { length: size },
         CornerTool::ChamferEqual { .. } => CornerTool::ChamferEqual { cut: size },
         CornerTool::Chamfer { second, .. } => CornerTool::Chamfer { first: size, second: second.clone() },
+        CornerTool::FilletTwo { second, .. } => CornerTool::FilletTwo { first: size, second: second.clone() },
         CornerTool::ChamferAngle { angle, .. } => CornerTool::ChamferAngle { leg: size, angle: angle.clone() },
     }
 }

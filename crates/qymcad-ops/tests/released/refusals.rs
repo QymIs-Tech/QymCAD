@@ -109,7 +109,7 @@ fn a_linear_or_a_circular_pattern_of_one_copy_is_refused_in_words() {
             source: Bench::body_ref(source),
             count: Value::literal(1.0),
             angle: Value::literal(360.0),
-            axis: ArrayAxis::PartZ,
+            axis: ArrayAxis::Part(qymcad_doc::Axis3::Z),
         }),
     );
     assert!(matches!(circular, Came::Refused(_)), "a circular pattern of one: {circular:?}");

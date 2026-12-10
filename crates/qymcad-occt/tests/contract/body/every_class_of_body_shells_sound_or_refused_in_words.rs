@@ -54,6 +54,8 @@ fn dressing(class: Class) -> Work {
             turned: Vec::new(),
             chain: ChainReach::Tangent,
             corner: ChamferCorner::Flat,
+            partial: qymcad_kernel_port::FilletPartial::Whole,
+            spans: Vec::new(),
         })
     };
     match class {

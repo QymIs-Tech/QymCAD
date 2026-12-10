@@ -2,9 +2,9 @@
 //! ([`set_value`], [`add_param`], [`remove_param`], [`rename`], [`name_value`], [`unname`], [`clear_value`]).
 //!
 //! The check of each variant is the check door of the document beside the writing door it runs ([`check_value`],
-//! [`check_add_param`], [`check_rename`], [`check_name`], [`check_unname`], [`check_clear`]), against the document as it stands, with
-//! the specs its owners declare ([`Specs`]): the same checks the writing door runs first, answering the same typed
-//! refusal, so the field before Enter and Apply cannot disagree, a circle a name would close included.
+//! [`check_add_param`], [`check_rename`], [`check_name`], [`check_unname`], [`check_clear`]), against the document as
+//! it stands, with the specs its owners declare ([`Specs`]): the same checks the writing door runs first, answering the
+//! same typed refusal, so the field before Enter and Apply cannot disagree, a circle a name would close included.
 
 use qymcad_doc::{
     AnyId, CompPatternField, DimensionValue, DocView, Edit, JointValue, OpName, PatternField, Refusal, SketchItem,
@@ -164,7 +164,7 @@ fn led(view: DocView<'_>, key: &ValueKey) -> ValueKey {
 fn reached(op: &ValueOp, ctx: &CheckCtx<'_>) -> Result<(), Refusal> {
     let ValueOp::SetValue(SetValue { key, input }) = op else { return Ok(()) };
     let key = &led(ctx.view, key);
-    let names = ctx.facts.names();
+    let facts = ctx.facts;
     let ran = scratch_run(ctx, op.name(&ctx.view), &mut |edit| {
         let _set = set_value(edit, key.clone(), input, &Specs)?;
         // a count lays the copies the commit's audit counts: laid here as the settle of the run lays them. Left to a
@@ -172,7 +172,7 @@ fn reached(op: &ValueOp, ctx: &CheckCtx<'_>) -> Result<(), Refusal> {
         if !lays_records(key) {
             return Ok(());
         }
-        crate::settle::lay_counts(edit, names)
+        crate::settle::lay_counts(edit, facts)
     })?;
     crate::sketch::values_reached(&ran, ctx.probe)
 }

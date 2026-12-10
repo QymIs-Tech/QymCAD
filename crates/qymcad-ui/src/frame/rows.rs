@@ -439,6 +439,25 @@ fn value_cell(ui: &mut Ui, laying: &Laying<'_, '_>, cells: &Cells<'_>, state: &m
 /// columns after it, as the released box did: in the column of the field the words wrapped a word a line.
 fn said_under_the_row(ui: &mut Ui, laying: &Laying<'_, '_>, fields: &[Placed<'_>], state: &ToolFrameState) {
     let look = laying.look;
+    // the results of formulas first, small and weak, in the value's column: the row stays one line high
+    let results: Vec<String> = fields
+        .iter()
+        .filter_map(|field| {
+            let id = state.field_id(&field.spec.key).with(super::boxed::SAID).with(crate::field::COMES_TO);
+            ui.data_mut(|data| {
+                let kept = data.get_temp::<crate::field::ComesTo>(id);
+                data.remove::<crate::field::ComesTo>(id);
+                kept
+            })
+        })
+        .map(|kept| kept.said)
+        .collect();
+    for said in results {
+        let _line = ui.horizontal(|ui| {
+            ui.add_space(laying.value_at());
+            let _said = ui.label(RichText::new(said).small().weak());
+        });
+    }
     let values = fields.iter().filter_map(|field| {
         let id = state.field_id(&field.spec.key).with(super::boxed::SAID);
         ui.data_mut(|data| {

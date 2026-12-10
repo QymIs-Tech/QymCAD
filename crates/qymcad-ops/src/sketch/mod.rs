@@ -69,8 +69,8 @@ use crate::{Applied, ApplyCtx, CheckCtx, Cost, OpEffect, OpIntent, Operation, Sk
 
 pub use apart::{SketchApart, curve_distance_places, least_distance};
 pub use badges::{TieKind, TieMark, draw_ties};
-pub(crate) use contours::ContourPass;
 pub use contours::after_frames;
+pub(crate) use contours::{ContourPass, empty_waiting};
 pub use corner::curves_ending_at;
 pub(crate) use counts::materialise_counts;
 pub use cut::{step_cuts, trail_crosses};
@@ -98,6 +98,7 @@ pub use standings::{
 };
 pub use touch::{Tangency, TouchPair, tangency};
 pub(crate) use translate::KeptProblem;
+pub use translate::holds_still;
 pub use translate::{dimension_measure, held_points, sketch_problem};
 
 /// Why the check of a drawing refuses `shape` drawn in `sketch`, by the same check its request runs; `None` when it
@@ -228,6 +229,7 @@ impl Operation for SketchOp {
             | SketchOp::MoveToComponent(_) => OpEffect::Topology,
             SketchOp::DragPoints(_) | SketchOp::PlacePoints(_) | SketchOp::SetNodeTangent(_) => OpEffect::Values,
             SketchOp::ReplaceSeat(_)
+            | SketchOp::PlaneWhereItStands(_)
             | SketchOp::SetOrigin(_)
             | SketchOp::Rename(_)
             | SketchOp::SetDriven(_)
@@ -247,6 +249,7 @@ impl Operation for SketchOp {
             SketchOp::Rename(_) | SketchOp::MoveLabel(_) | SketchOp::SetNote(_) | SketchOp::MoveNote(_) => Cost::Light,
             SketchOp::Create(_)
             | SketchOp::ReplaceSeat(_)
+            | SketchOp::PlaneWhereItStands(_)
             | SketchOp::SetOrigin(_)
             | SketchOp::DeleteSketch(_)
             | SketchOp::Draw(_)
@@ -311,6 +314,7 @@ impl Operation for SketchOp {
             | SketchOp::Stitch(_) => OpIntent::Solves,
             SketchOp::Create(_)
             | SketchOp::ReplaceSeat(_)
+            | SketchOp::PlaneWhereItStands(_)
             | SketchOp::SetOrigin(_)
             | SketchOp::Rename(_)
             | SketchOp::DeleteSketch(_)
@@ -334,6 +338,7 @@ impl Operation for SketchOp {
             SketchOp::LayProjections(lay) => project::nothing_to_lay(ctx.view, *lay, ctx.facts),
             SketchOp::Create(_)
             | SketchOp::ReplaceSeat(_)
+            | SketchOp::PlaneWhereItStands(_)
             | SketchOp::SetOrigin(_)
             | SketchOp::Rename(_)
             | SketchOp::DeleteSketch(_)
@@ -390,6 +395,7 @@ pub(crate) fn apply_sketch(op: &SketchOp, edit: &mut Edit<'_>, ctx: &ApplyCtx<'_
     match op {
         SketchOp::Create(new) => seat::create(edit, ctx, new),
         SketchOp::ReplaceSeat(change) => seat::replace_seat(edit, ctx, change),
+        SketchOp::PlaneWhereItStands(sketch) => seat::plane_where_it_stands(edit, ctx, *sketch),
         SketchOp::SetOrigin(origin) => seat::set_origin(edit, *origin),
         SketchOp::Rename(rename) => seat::rename(edit, rename),
         SketchOp::DeleteSketch(delete) => seat::delete(edit, *delete),

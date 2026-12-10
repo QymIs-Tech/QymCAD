@@ -10,9 +10,9 @@ use qymcad_doc::{
     RevolveAxis, RevolveFeature, Sides, SweepFeature, SweepPath as DocSweepPath, Way as DocWay,
 };
 use qymcad_kernel_port::{
-    BlockSize, Crossing, FaceOn, LoftAsk, LoftResult, LoftWalls, PlacedWire, PrimitiveAsk, PrimitiveShape, PrismAsk,
-    PrismReach, Profiles, RevolveAsk, RevolveTurn, RoleSources, SideSource, SweepAsk, SweepPath, ToolEnds, ToolSpan,
-    UpToWay, Way, Work,
+    BlockSize, Crossing, FaceOn, FacesOn, LoftAsk, LoftResult, LoftWalls, PlacedWire, PrimitiveAsk, PrimitiveShape,
+    PrismAsk, PrismReach, Profiles, RevolveAsk, RevolveTurn, RoleSources, SideSource, SweepAsk, SweepPath, ToolEnds,
+    ToolSpan, UpToWay, Way, Work,
 };
 use qymcad_math::{Angle, AxisLine, Frame3, Length, Placement, Point2, Vec3};
 use qymcad_phrase::key;
@@ -21,7 +21,7 @@ use super::{Asked, meets};
 use crate::axis::node_axis;
 use crate::ctx::{Ctx, carried, what};
 use crate::sketch::{
-    ForeignSeat, ProfileFound, carried_profile, chain, line_ends, named_section, profile_with_faces, sketch_carry,
+    ForeignSeat, ProfileFound, carried_profile, chain, named_section, profile_with_faces, sketch_carry,
     sketch_of_contours,
 };
 use crate::{BodyKey, Found, RebuildRefusal};
@@ -52,7 +52,7 @@ pub(super) fn prism(
     seat: Option<&ForeignSeat>,
 ) -> Result<Asked, Refusal> {
     let node = record.id;
-    let ProfileFound { profile, mut found } = profile_with_faces(ctx, record, &f.profiles, &f.faces, seat)?;
+    let ProfileFound { profile, mut found, notes } = profile_with_faces(ctx, record, &f.profiles, &f.faces, seat)?;
     let meets = meets(ctx, node, f.combine)?;
     let one_sided_cut = meets.combine == qymcad_kernel_port::Combine::Cut && matches!(f.extent, Extent::Length { .. });
     let ends = if one_sided_cut { ToolEnds::OneSidedCut } else { ToolEnds::Kept };
@@ -65,6 +65,7 @@ pub(super) fn prism(
     Ok(Asked::on(meets.source, work)
         .named(RoleSources::Profile { sides: profile.sides, regions: profile.regions })
         .found(found)
+        .noted(notes)
         .parting_by(&meets))
 }
 
@@ -128,18 +129,40 @@ fn reach(on: &PrismOn<'_, '_>, extent: &Extent, ends: ToolEnds, found: &mut Vec<
 /// The reach up to a face, met where [`face_met`] says.
 fn up_to_face(on: &PrismOn<'_, '_>, to: UpToFace<'_>, found: &mut Vec<Found>) -> Result<PrismReach, Refusal> {
     let UpToFace { body, face, side, crossing } = to;
-    let met = face_met(on, body, face, found)?;
+    let met = faces_met(on, body, face, found)?;
     let crossing = match crossing {
         DocCrossing::First => Crossing::First,
         DocCrossing::Last => Crossing::Last,
     };
     Ok(PrismReach::UpToFace {
         start: Length::mm(0.0),
-        face: met.face,
+        faces: met.faces,
         carry: met.carry,
         way: up_to_way(side),
         crossing,
     })
+}
+
+/// The faces a prism ends on, of one body, held, and where their body stands in the prism's part.
+struct FacesMet {
+    faces: FacesOn,
+    carry: Placement,
+}
+
+/// THE FACES A PRISM ENDS ON, AS THE KERNEL MEETS THEM: every face the reference names on its body, carried as
+/// [`face_met`] carries one - each region of the prism ends on the one its run meets.
+fn faces_met(
+    on: &PrismOn<'_, '_>,
+    body: qymcad_doc::BodyRef,
+    face: &qymcad_doc::TopoRef,
+    found: &mut Vec<Found>,
+) -> Result<FacesMet, Refusal> {
+    let PrismOn { ctx, record, seat } = *on;
+    let carry = crate::sketch::face_carry(ctx, record, seat, &FaceRef { body, face: face.clone() })?;
+    let body = BodyKey::from(body);
+    let read = ctx.resolve(face, body, what(key!("rebuild-what-up-to-face")))?;
+    found.extend(carried(&read));
+    Ok(FacesMet { faces: FacesOn { body: ctx.held(body)?, faces: read.names }, carry })
 }
 
 /// A face a prism ends on or follows, held, and where its body stands in the prism's part.
@@ -157,12 +180,12 @@ fn face_met(
     face: &qymcad_doc::TopoRef,
     found: &mut Vec<Found>,
 ) -> Result<FaceMet, Refusal> {
-    let PrismOn { ctx, record, seat } = *on;
-    let carry = crate::sketch::face_carry(ctx, record, seat, &FaceRef { body, face: face.clone() })?;
-    let body = BodyKey::from(body);
-    let one = ctx.resolve_one(face, body, what(key!("rebuild-what-up-to-face")))?;
-    found.extend(carried(&one.resolved));
-    Ok(FaceMet { face: FaceOn { body: ctx.held(body)?, face: one.name }, carry })
+    // the faces met ([`faces_met`]), the reference asking for one face, as [`crate::resolve::resolve_one`] asks
+    let one = qymcad_doc::TopoRef { query: face.query.clone(), expect: qymcad_doc::Cardinality::One };
+    let FacesMet { faces, carry } = faces_met(on, body, &one, found)?;
+    let name = crate::resolve::the_one(&faces.faces, what(key!("rebuild-what-up-to-face")))
+        .map_err(|fault| crate::ctx::ref_refusal(fault, body.node))?;
+    Ok(FaceMet { face: FaceOn { body: faces.body, face: name }, carry })
 }
 
 /// The turn of a revolve as the kernel reads it: to one side the way the sign of the angle says, or half each way.
@@ -183,7 +206,7 @@ pub(super) fn revolve(
     seat: Option<&ForeignSeat>,
 ) -> Result<Asked, Refusal> {
     let record = ctx.view.node(node).ok_or_else(|| crate::ctx::gone(qymcad_doc::AnyId::Node(node)))?;
-    let ProfileFound { profile, mut found } = profile_with_faces(ctx, record, &f.profiles, &f.faces, seat)?;
+    let ProfileFound { profile, mut found, notes } = profile_with_faces(ctx, record, &f.profiles, &f.faces, seat)?;
     let meets = meets(ctx, node, f.combine)?;
     let plane = profile.plane;
     let axis = match &f.axis {
@@ -196,12 +219,7 @@ pub(super) fn revolve(
             let first = sketch_of_contours(ctx, &f.profiles)?;
             let own = ctx.view.sketch_of(qymcad_doc::AnyId::Entity(line)).unwrap_or(first);
             let frame = if own == first { plane } else { ctx.sketch_frame(own)? };
-            let ends: Segment2 = line_ends(ctx.sketch(own)?, line)?;
-            let from = frame.lift(ends.from);
-            let direction = (frame.lift(ends.to) - from)
-                .unit()
-                .ok_or_else(|| RebuildRefusal::CurveUnreadable { entity: line }.of_node(node))?;
-            AxisLine { origin: from, direction }
+            crate::sketch::line_axis(ctx.sketch(own)?, frame, line, qymcad_doc::AnyId::Node(node))?
         }
         RevolveAxis::Datum(axis) => ctx.axis(*axis)?,
         RevolveAxis::Body(on) => {
@@ -220,7 +238,8 @@ pub(super) fn revolve(
     Ok(Asked::on(meets.source, work)
         .named(RoleSources::Profile { sides: profile.sides, regions: profile.regions })
         .parting_by(&meets)
-        .found(found))
+        .found(found)
+        .noted(notes))
 }
 
 /// A sweep: the regions carried along a path of a sketch or of edges; a face of another part read in context (`seat`)
@@ -232,7 +251,7 @@ pub(super) fn sweep(
     seat: Option<&ForeignSeat>,
 ) -> Result<Asked, Refusal> {
     let node = record.id;
-    let ProfileFound { profile, mut found } = profile_with_faces(ctx, record, &f.profiles, &f.faces, seat)?;
+    let ProfileFound { profile, mut found, notes } = profile_with_faces(ctx, record, &f.profiles, &f.faces, seat)?;
     let meets = meets(ctx, node, f.combine)?;
     let path = path_read(ctx, record, seat, &f.path, &mut found)?;
     let work = Work::Sweep(SweepAsk {
@@ -243,6 +262,7 @@ pub(super) fn sweep(
     Ok(Asked::on(meets.source, work)
         .named(RoleSources::Profile { sides: profile.sides, regions: profile.regions })
         .found(found)
+        .noted(notes)
         .parting_by(&meets))
 }
 

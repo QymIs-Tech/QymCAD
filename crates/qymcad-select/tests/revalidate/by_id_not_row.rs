@@ -66,7 +66,7 @@ fn a_reorder_keeps_the_selection_and_a_range_after_it_follows_the_new_rows() {
     click(&mut selection, &before, third, Modifiers::NONE);
     click(&mut selection, &before, first, Modifiers::COMMAND);
     // the third node dragged to the top of the timeline: rows third, first, second
-    fixture::run(&mut doc.history, "reorder", &mut |edit| edit.timeline().reorder(third, NodePlace::AtStart));
+    fixture::run(&mut doc.history, "reorder", &mut |edit| edit.timeline().reorder(third, NodePlace::AtStart, &[]));
     let said = selection.revalidate(&doc.history.head().doc.view(), &NameTable::default());
     assert_eq!(said, Vec::new());
     assert_eq!(selection.items(), [row(third), row(first)].as_slice());

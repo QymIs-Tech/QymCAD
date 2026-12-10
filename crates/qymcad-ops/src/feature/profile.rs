@@ -1,10 +1,11 @@
 //! The behaviour of the kinds that make a solid from a profile or from nothing: prism, revolve, sweep, loft and the
 //! primitives.
 //!
-//! Spans kept from the tool rows: a prism side up to [`LONGEST`] either way, its sign its side; a revolve up to 360
-//! deg either way, its sign its way; a box side, a height and the radii of a ring 0.1 mm up, a cylinder or a sphere
-//! 0.05 mm up, the base of a cone 0.01 mm up, its top from 0 (a point); a regular prism of 3 to 64 sides. A primitive of a zero size reached the kernel and came back as a
-//! broken body or as "the operation failed" (measured on all six primitives), where the cause is the size typed.
+//! Spans kept from the tool rows: a prism side up to [`LONGEST`] either way, its sign its side; a revolve up to 360 deg
+//! either way, its sign its way; a box side, a height and the radii of a ring 0.1 mm up, a cylinder or a sphere 0.05 mm
+//! up, the base of a cone 0.01 mm up, its top from 0 (a point); a regular prism of 3 to 64 sides. A primitive of a zero
+//! size reached the kernel and came back as a broken body or as "the operation failed" (measured on all six
+//! primitives), where the cause is the size typed.
 
 use std::collections::BTreeSet;
 
@@ -166,10 +167,17 @@ impl FeatureBehaviour for LoftFeature {
     }
 
     /// A loft runs through two sections at least, each contour of its own sketch: one section alone makes no loft, and
-    /// two sections of one sketch lie on one plane. A face of a body is a section of its own.
+    /// two sections of one sketch lie on one plane. A face of a body is a section of its own; a section gone is
+    /// refused as gone or lost, not taken for two sections sharing a sketch.
     fn relation(&self, read: &Read<'_>) -> Option<Refusal> {
         if self.sections.len() + self.face_sections.len() < 2 {
             return Some(read.refuse(Phrase::new(key!("loft-needs-two-sections"))));
+        }
+        let asked = self.section_asked();
+        if let Some(refused) =
+            self.sections.iter().find_map(|c| crate::operation::contour_refusal(read.view, *c, asked))
+        {
+            return Some(refused);
         }
         let sketches: BTreeSet<Id<SketchRec>> =
             self.sections.iter().filter_map(|c| read.view.sketch_of(AnyId::Contour(*c))).collect();

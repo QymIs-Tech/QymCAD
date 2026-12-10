@@ -1,0 +1,57 @@
+//! A projection into a sketch of an edge of a body built later from that very sketch reads the edge where it was made:
+//! the block, a sketch on its top whose rectangle is extruded into the same body, a fillet on that extrusion - an
+//! upright edge of the block clicked on the rounded body projects into the sketch, read on the block's body. The
+//! sketch is out of the history: nothing built on it later stands in its way.
+
+use qymcad_doc::{Combine, EntityUse, Extent, ProjectionFollow, ProjectionSource, Target, TopoRef, Value};
+use qymcad_math::{Point2, Vec2, Vec3};
+use qymcad_ops::{EdgeRef, OpRequest, ProjSource, ProjectInto, SketchOp, SketchSeat};
+use qymcad_session::OpOutcome;
+
+use crate::bench::{Bench, Rect, UP, rounding_of};
+
+/// AN EDGE OF A BODY BUILT FROM THE SKETCH LATER IS PROJECTED INTO IT, READ WHERE IT WAS MADE: the block 40 x 30 x 10,
+/// a sketch on its top with a rectangle 10 x 30 extruded 5 into the same body, a fillet R0.5 on a top edge of that
+/// extrusion; an upright edge of the block clicked on the rounded body - the projection is made, reading the edge on
+/// the block's body. Reported behaviour: the projection was refused as "the sketch cannot read what is built from
+/// itself", and taken once the bar was rolled back above the fillet.
+#[test]
+fn an_edge_of_a_body_built_from_the_sketch_later_is_projected_into_it_read_where_it_was_made() {
+    let mut bench = Bench::new("projection-of-a-body-built-from-the-sketch");
+    let block = bench.block(Vec3 { x: 40.0, y: 30.0, z: 10.0 });
+    let top = bench.face_towards(block, UP);
+    let face = bench.face_ref(block, top);
+    let sketch = bench.sketch_on(SketchSeat::Face(face));
+    bench.rect(sketch, Rect { centre: Point2::ORIGIN, half: Vec2 { x: 5.0, y: 15.0 } });
+    let strip = bench.prism(sketch, Extent::Length { value: Value::literal(5.0) }, Combine::Add(Target::PartBody));
+    bench.settle();
+    let ridge = bench.edges_at(strip, 15.0).first().copied().expect("GUARD: a top edge of the strip");
+    let rounding = bench.feature(rounding_of(strip, vec![bench.pick(strip, ridge)]));
+    bench.settle();
+    let upright = bench
+        .body(rounding)
+        .built
+        .edges()
+        .iter()
+        .find(|e| (e.start.z - e.end.z).abs() > 5.0 && e.start.z.max(e.end.z) <= 10.0 + 1e-6)
+        .map(|e| e.name)
+        .expect("GUARD: an upright edge of the block on the rounded body");
+    let edge = EdgeRef { body: Bench::body_ref(rounding), edges: TopoRef::picks(vec![bench.pick(rounding, upright)]) };
+    let outcome = bench.session.run(&OpRequest::Sketch(SketchOp::Project(ProjectInto {
+        sketch,
+        source: ProjSource::Edges(vec![edge]),
+        follow: ProjectionFollow::Associative,
+        usage: EntityUse::Construction,
+    })));
+    bench.settle();
+    let read: Vec<_> = bench
+        .sketch_held(sketch)
+        .projections
+        .iter()
+        .map(|p| match &p.source {
+            ProjectionSource::Edge { body, .. } | ProjectionSource::Face { body, .. } => body.node,
+        })
+        .collect();
+    assert!(matches!(outcome, OpOutcome::Done { .. }), "the projection: {outcome:?}");
+    assert_eq!(read, vec![block], "the projection reads the edge on the block's body");
+}

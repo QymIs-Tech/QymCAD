@@ -1,7 +1,7 @@
 //! The requests and answers of the entries that tessellate, name and exchange: the views of the result objects (mesh,
-//! edges, naming facts, import), the rows they hold, the export request, and how a list answer reads its rows (the
-//! asks and answers of the questions are `questions`). An answer is written by the C++ side, so every choice in it is a [`super::Code`] and every
-//! optional value carries its own [`super::QymHas`] state.
+//! edges, naming facts, import), the rows they hold, the export request, and how a list answer reads its rows (the asks
+//! and answers of the questions are `questions`). An answer is written by the C++ side, so every choice in it is a
+//! [`super::Code`] and every optional value carries its own [`super::QymHas`] state.
 
 use core::marker::PhantomData;
 
@@ -87,10 +87,15 @@ pub(crate) struct QymEdgeRow {
     pub(crate) points_first: u32,
     /// How many polyline points.
     pub(crate) points_count: u32,
+    /// The face on its first side as the shape holds it now; a label of no kind for none.
+    pub(crate) first_face: QymLabel,
+    /// The face on its second side; a label of no kind for none, and for a seam.
+    pub(crate) second_face: QymLabel,
 }
 layout!(
-    QymEdgeRow, size 256, align 8, label @ 0, start @ 32, end @ 56, middle @ 80, tangent @ 104, circle @ 128,
+    QymEdgeRow, size 320, align 8, label @ 0, start @ 32, end @ 56, middle @ 80, tangent @ 104, circle @ 128,
     face_normal @ 192, junction @ 224, start_vertex @ 228, end_vertex @ 236, points_first @ 244, points_count @ 248,
+    first_face @ 256, second_face @ 288,
 );
 
 /// What a `QymEdges` holds, valid until it is freed.

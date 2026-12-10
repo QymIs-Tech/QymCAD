@@ -37,6 +37,7 @@ pub(crate) mod report;
 pub(crate) mod rescale;
 pub(crate) mod save_part;
 pub(crate) mod seat;
+pub(crate) mod seat_lost;
 pub(crate) mod sheet_snap;
 pub(crate) mod sheet_spot;
 pub(crate) mod status;

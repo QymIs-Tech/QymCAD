@@ -36,24 +36,30 @@ pub struct CentreLine {
 /// its centre lines would cross nothing a person drew.
 #[must_use]
 pub fn centre_lines(sketch: &SheetSketch) -> Vec<CentreLine> {
-    let mut out = Vec::new();
-    for item in &sketch.curves {
-        let Curve::Round(arc) = &item.curve else { continue };
-        if !matches!(arc.sweep, Sweep::Whole) {
-            continue;
-        }
-        let reach = arc.radius * CENTRE_LINE_REACH;
-        let c = arc.centre;
-        out.push(CentreLine {
-            circle: item.id,
+    sketch.curves.iter().flat_map(|item| centre_lines_of(item.id, &item.curve)).collect()
+}
+
+/// THE TWO CENTRE LINES OF ONE CURVE `curve`, the curve `circle` of its sketch: the level and the upright line through
+/// its centre when it is a whole circle, none otherwise. The one formula of a centre line, for the snap and for the
+/// drawing of the open sketch.
+#[must_use]
+pub fn centre_lines_of(circle: Id<EntityRec>, curve: &Curve) -> Vec<CentreLine> {
+    let Curve::Round(arc) = curve else { return Vec::new() };
+    if !matches!(arc.sweep, Sweep::Whole) {
+        return Vec::new();
+    }
+    let reach = arc.radius * CENTRE_LINE_REACH;
+    let c = arc.centre;
+    vec![
+        CentreLine {
+            circle,
             way: CentreWay::Level,
             piece: Segment2 { from: Point2 { x: c.x - reach, y: c.y }, to: Point2 { x: c.x + reach, y: c.y } },
-        });
-        out.push(CentreLine {
-            circle: item.id,
+        },
+        CentreLine {
+            circle,
             way: CentreWay::Upright,
             piece: Segment2 { from: Point2 { x: c.x, y: c.y - reach }, to: Point2 { x: c.x, y: c.y + reach } },
-        });
-    }
-    out
+        },
+    ]
 }

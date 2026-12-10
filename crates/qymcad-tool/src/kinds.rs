@@ -135,10 +135,10 @@ pub enum SketchReopen {
 }
 
 impl SketchReopen {
-    /// The kind of sketch item `item` is, as its reopening tool is found: a curve of a figure is that figure, and so
-    /// is the dimension of the circle of a polygon ([`qymcad_doc::SketchRec::figure_of`]); a copy a pattern laid is
-    /// that pattern, a curve of its source its own figure or curve. `None` for an id that is no item of a sketch or an item no tool reopens
-    /// (a point no pattern laid or copies, a constraint that is no dimension).
+    /// The kind of sketch item `item` is, as its reopening tool is found: a curve of a figure is that figure, and so is
+    /// the dimension of the circle of a polygon ([`qymcad_doc::SketchRec::figure_of`]); a copy a pattern laid is that
+    /// pattern, a curve of its source its own figure or curve. `None` for an id that is no item of a sketch or an item
+    /// no tool reopens (a point no pattern laid or copies, a constraint that is no dimension).
     #[must_use]
     pub fn of(item: AnyId, doc: &DocView<'_>) -> Option<SketchReopen> {
         let sketch = doc.sketch(doc.sketch_of(item)?)?;
@@ -156,15 +156,14 @@ impl SketchReopen {
                 }
                 sketch.entities.get(id).map(|entity| match entity.kind {
                     EntityKind::Line(_) => SketchReopen::Line,
-                    // THE ARC OF A ROUNDED CORNER, each end an end of a line, is reopened by the rounding: its size typed
-                    // sizes the rounding
-                    EntityKind::Arc(arc)
-                        if [arc.start, arc.end].iter().all(|end| {
-                            sketch.entities.iter().any(|other| {
-                                other.id != id
-                                    && matches!(other.kind, EntityKind::Line(line) if line.start == *end || line.end == *end)
-                            })
-                        }) =>
+                    // THE ARC OF A ROUNDED CORNER, each end an end of a line, is reopened by the rounding: its size
+                    // typed sizes the rounding
+                    EntityKind::Arc(arc) if rounds_a_corner(sketch, id, &[arc.start, arc.end]) => {
+                        SketchReopen::Rounding
+                    }
+                    // the arc of an ellipse between two lines is a rounding of two distances, sized by the fillet
+                    EntityKind::Ellipse { span: Some(span), .. }
+                        if rounds_a_corner(sketch, id, &[span.from, span.to]) =>
                     {
                         SketchReopen::Rounding
                     }
@@ -328,4 +327,18 @@ impl Reopens {
             Vec::new()
         }
     }
+}
+
+/// Whether the curve `curve` of `sketch` rounds a corner: each of its `ends` is an end of a line of the sketch - the
+/// arc of a rounding, or the arc of an ellipse of a rounding of two distances, reopened by the rounding.
+fn rounds_a_corner(
+    sketch: &qymcad_doc::SketchRec,
+    curve: qymcad_doc::Id<qymcad_doc::EntityRec>,
+    ends: &[qymcad_doc::Id<qymcad_doc::SketchPointRec>],
+) -> bool {
+    ends.iter().all(|end| {
+        sketch.entities.iter().any(|other| {
+            other.id != curve && matches!(other.kind, EntityKind::Line(line) if line.start == *end || line.end == *end)
+        })
+    })
 }

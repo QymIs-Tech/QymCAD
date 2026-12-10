@@ -168,7 +168,7 @@ impl Tool for MirrorTool {
     }
 
     fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        let mut state = usual::reopen_from_values(&self.spec, target, &read.doc)?;
+        let mut state = usual::reopen_from_values(&self.spec, target, read)?;
         if let ReopenTarget::Node(node) = target
             && let Some(node) = read.doc.node(*node)
             && let FeatureKind::Mirror(mirror) = &node.kind

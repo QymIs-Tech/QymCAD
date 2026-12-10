@@ -8,7 +8,8 @@
 //!    from its top, a hole drilled in its front, a datum plane off its back;
 //! 2. a lid: a second part whose sketch stands on the side of the housing (a face of another part), extruded; a cap
 //!    beside them, its top front edge rounded and shelled from its top with the faces tangent to it opened;
-//! 3. the lid joined to the housing, and the joint still in hand made a slider sliding along X of the front; a datum
+//! 3. the cap copied by a linear pattern of components along the top front edge of the housing; the lid joined to the
+//!    housing, and the joint still in hand made a slider sliding along X of the front; a datum
 //!    plane of the assembly off the left side of the housing;
 //! 4. the extrusion of the housing reopened in the middle of the history and made 35 tall, everything after it
 //!    following;
@@ -33,6 +34,7 @@ use crate::fixture::steps::{ASSEMBLY, Corners, HoleSize, PART, extrude, hole, in
 use crate::person::{End, NewDoc, ToolUse, Typed};
 
 mod cap;
+mod patterns;
 mod sketches;
 use sketches::{RectangleSketch, rectangle_sketch};
 
@@ -68,7 +70,13 @@ pub fn user_case(driver: &mut Driver) -> Result<CaseReport, DriverError> {
     watch.step(driver, "a new assembly", new);
     let housing = housing(driver, &mut watch);
     let lid = lid(driver, &mut watch);
-    let _cap = cap::cap(driver, &mut watch);
+    let cap = cap::cap(driver, &mut watch);
+    if let Ok(housing) = housing
+        && let Ok(cap) = cap
+    {
+        let copied = patterns::cap_along_the_housing(driver, patterns::AlongEdge { copied: cap, edge_of: housing });
+        watch.step(driver, "the cap copied by a pattern along the top front edge of the housing", copied);
+    }
     if let Ok(housing) = housing
         && let Ok(lid) = lid
     {

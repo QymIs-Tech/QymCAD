@@ -1,14 +1,15 @@
-//! The ties a drawing suggests for what it lands on and lines up with, when it asks for them ([`crate::Ties::Auto`]):
-//! a new point on the middle of a line is held there, on any other place of a curve (the middle of an arc too) it is held on the
-//! curve, on an axis of the sheet it is held on the axis (a point on the line through the frame's anchor and the
-//! guide of that axis, so it stays there when the origin moves); a new line square to a line it shares an end with is held square to it, one lying along a line drawn before
-//! is held parallel to the nearest such line, one as long as a line drawn before is held equal to the nearest such
-//! line. A place is met to the rounding of the numbers (the tool snaps the point onto it); a direction and a length
-//! within the lean a hand leaves, as the released line tool took them (`infer_on_segment`): a segment leaning off an
-//! axis by up to 0.06 of its run is level or upright, one within a cosine of 0.06 of square to the segment before is
-//! square to it, one within a sine of 0.06 of a slanted line of its shape is parallel to the nearest such, and one
-//! within 2 % of the length of a line it joins is equal to it; the solve then sets it so. A tie is only suggested, and
-//! the drawing keeps it only where it holds something the sketch does not hold already ([`super::draw`]).
+//! The ties a drawing suggests for what it lands on and lines up with, when it asks for them ([`crate::Ties::Auto`]): a
+//! new point on the middle of a line is held there, on any other place of a curve (the middle of an arc too) it is held
+//! on the curve, on an axis of the sheet it is held on the axis (a point on the line through the frame's anchor and the
+//! guide of that axis, so it stays there when the origin moves); a new line square to a line it shares an end with is
+//! held square to it, one lying along a line drawn before is held parallel to the nearest such line, one as long as a
+//! line drawn before is held equal to the nearest such line. A place is met to the rounding of the numbers (the tool
+//! snaps the point onto it); a direction and a length within the lean a hand leaves, as the released line tool took
+//! them (`infer_on_segment`): a segment leaning off an axis by up to 0.06 of its run is level or upright, one within a
+//! cosine of 0.06 of square to the segment before is square to it, one within a sine of 0.06 of a slanted line of its
+//! shape is parallel to the nearest such, and one within 2 % of the length of a line it joins is equal to it; the solve
+//! then sets it so. A tie is only suggested, and the drawing keeps it only where it holds something the sketch does not
+//! hold already ([`super::draw`]).
 
 use std::collections::BTreeSet;
 
@@ -78,23 +79,9 @@ pub(super) fn on_curves(
             | EntityKind::Spline { .. } => point_on(&entity.kind, entity.id, point),
         });
     }
-    // A POINT ON A CENTRE LINE OF A CIRCLE is held on it as on a line: level with the centre on the level one, upright
-    // of it on the upright one, where the centre line runs (a quarter of the radius past the rim). Snapped there and
-    // held by nothing, the start of a line on a quadrant, held to the rim alone, slid along it.
-    for entity in work.sketch.entities.iter().filter(|e| before.contains(&e.id)) {
-        let EntityKind::Circle { centre, radius } = entity.kind else { continue };
-        let Some(c) = work.at(centre) else { continue };
-        let runs = radius.mm * CENTRE_LINE_RUNS;
-        if c.distance(at) <= tol::SAME_POINT.mm {
-            continue;
-        }
-        if (at.y - c.y).abs() <= tol::SAME_POINT.mm && (at.x - c.x).abs() <= runs {
-            found.push(ConstraintKind::Horizontal { first: centre, second: point });
-        }
-        if (at.x - c.x).abs() <= tol::SAME_POINT.mm && (at.y - c.y).abs() <= runs {
-            found.push(ConstraintKind::Vertical { first: centre, second: point });
-        }
-    }
+    // the centre lines of a circle are drawn to aim by, not geometry of the sketch: a point snapped onto one is held
+    // by what it touches alone. Reported behaviour: a line started on the top of a
+    // circle was held upright with its centre
     for axis in axes(&work.sketch) {
         if off_line(&work.sketch, at, axis).is_some_and(|off| off <= tol::SAME_POINT.mm) {
             found.push(ConstraintKind::PointOnLine { point, line: axis });
@@ -103,9 +90,6 @@ pub(super) fn on_curves(
     // two at most: a point on a crossing of two curves is held on both, and nothing more holds it
     ties.extend(found.into_iter().take(2));
 }
-
-/// How far a centre line of a circle runs from its centre, as a share of the radius.
-const CENTRE_LINE_RUNS: f64 = 1.25;
 
 /// A line of the sketch with its ends where they stand.
 #[derive(Clone, Copy)]

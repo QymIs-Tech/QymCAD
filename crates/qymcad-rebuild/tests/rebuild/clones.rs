@@ -1,0 +1,86 @@
+//! A clone of a part and its mirror repeat every body of the part, not its last alone, and follow each as it changes.
+
+use qymcad_doc::{AnyId, Combine, ComponentRec, CopiesMade, FeatureField, FeatureValue, Id, ValueInput, ValueKey};
+use qymcad_math::Vec3;
+use qymcad_ops::{AssemblyOp, CloneComponent, MirrorPartSpec, OpRequest};
+
+use crate::bench::{Bench, Block};
+
+/// The volume of every body `part` owns, each to the mm^3, in the order of their keys.
+fn volumes_of(bench: &Bench, part: Id<ComponentRec>) -> Vec<i64> {
+    let mut volumes: Vec<i64> = bench
+        .derived()
+        .bodies()
+        .values()
+        .filter(|body| body.owner == part && body.consumed_by.is_none())
+        .map(|body| {
+            qymcad_value::grid_cell(body.built.mesh().volume() + 0.5, qymcad_value::CellSide::UNIT).unwrap_or(-1)
+        })
+        .collect();
+    volumes.sort_unstable();
+    volumes
+}
+
+/// The component `made` holds.
+fn component_of(made: &[AnyId]) -> Option<Id<ComponentRec>> {
+    made.iter().find_map(|id| if let AnyId::Component(c) = id { Some(*c) } else { None })
+}
+
+/// A CLONE OF A PART AND ITS MIRROR HOLD EVERY BODY OF IT: a part of two blocks apart, 10 x 10 x 10 and 10 x 10 x 5,
+/// cloned and mirrored as a clone - each holds two bodies, 500 and 1000 mm^3; the first block made 20 high, each
+/// holds 500 and 2000. Reported behaviour: a mirror of a part with "Create clones" copied the last body of the part
+/// alone.
+#[test]
+fn a_clone_and_a_mirror_of_a_part_of_two_bodies_hold_both_and_follow_them() {
+    let mut bench = Bench::new("clones-of-two-bodies");
+    let source = bench.part();
+    let first = bench.box_primitive(Block {
+        size: Vec3 { x: 10.0, y: 10.0, z: 10.0 },
+        at: Vec3::ZERO,
+        combine: Combine::NewBody,
+    });
+    let _second = bench.box_primitive(Block {
+        size: Vec3 { x: 10.0, y: 10.0, z: 5.0 },
+        at: Vec3 { x: 30.0, y: 0.0, z: 0.0 },
+        combine: Combine::NewBody,
+    });
+    bench.settle();
+    let root = bench.root();
+    bench.in_root();
+    let cloned =
+        component_of(&bench.run(&OpRequest::Assembly(AssemblyOp::Clone(CloneComponent { source, into: root }))));
+    let plane =
+        qymcad_math::Plane { origin: qymcad_math::Point3 { x: 80.0, y: 0.0, z: 0.0 }, normal: qymcad_math::Unit3::X };
+    let mirrored = component_of(&bench.run(&OpRequest::Assembly(AssemblyOp::MirrorPart(MirrorPartSpec {
+        source,
+        plane,
+        into: root,
+        made: CopiesMade::Clones,
+    }))));
+    bench.settle();
+    let copies = [Copy { name: "clone", part: cloned }, Copy { name: "mirror", part: mirrored }];
+    let mut faults = Vec::new();
+    for copy in &copies {
+        let held = copy.part.map(|part| volumes_of(&bench, part));
+        if held.as_deref() != Some(&[500, 1000][..]) {
+            faults.push(format!("the {} holds {held:?}, not [500, 1000]", copy.name));
+        }
+    }
+    bench.enter(source);
+    let height = ValueKey::Feature(FeatureValue { node: first, field: FeatureField::Height });
+    let _taller = bench.set(height, ValueInput::Literal(20.0));
+    bench.settle();
+    for copy in &copies {
+        let held = copy.part.map(|part| volumes_of(&bench, part));
+        if held.as_deref() != Some(&[500, 2000][..]) {
+            faults.push(format!("the first block 20 high, the {} holds {held:?}, not [500, 2000]", copy.name));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A copy of the part and what it is called in a fault.
+struct Copy {
+    name: &'static str,
+    part: Option<Id<ComponentRec>>,
+}

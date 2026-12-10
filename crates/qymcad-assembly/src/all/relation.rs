@@ -23,7 +23,7 @@ use qymcad_tool::{ContractPoint, GroupPlace, Skip, SkipWhy};
 use super::kit::{
     Asked, Basis, Built, Chosen, Counts, Done, Follows, Held, ONE, Recipe, Records, SlotDraft, Steps, Typed,
     assembly_and_values, choices, chosen, contract, counted, fixture, head, joint_anchors, joint_of, key_of, name_kept,
-    no_press, nothing_derived, one_tool, put_down, refused, row_value, said, said_asked, said_done, slot, values_only,
+    no_press, nothing_derived, one_tool, put_down, refused, row_value, said, said_asked, said_done, slot,
 };
 use crate::common::{KitFault, ToolGroup, bench, builtin, tool_id};
 
@@ -139,7 +139,7 @@ impl Relation {
     /// The relation reopened: what it ties into the slots, its kind into the mode, its sense into the switch; its
     /// ratio is read back by its key.
     fn reopened(&self, id: Id<RelationRec>, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        let mut state = values_only(&self.spec, &ReopenTarget::Relation(id), read)?;
+        let mut state = usual::reopen_from_values(&self.spec, &ReopenTarget::Relation(id), read)?;
         let Some(record) = read.doc.relation(id) else { return Ok(state) };
         if let Ok(kind) = key_of(record.kind) {
             state.modes.insert(self.kind.clone(), kind);
@@ -288,7 +288,7 @@ impl Recipe for Relation {
             | ReopenTarget::SketchItem(_)
             | ReopenTarget::CompPattern(_)
             | ReopenTarget::Connector(_)
-            | ReopenTarget::Mate(_) => values_only(&self.spec, target, read),
+            | ReopenTarget::Mate(_) => usual::reopen_from_values(&self.spec, target, read),
         }
     }
 

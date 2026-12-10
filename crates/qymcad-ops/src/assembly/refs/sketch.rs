@@ -3,14 +3,14 @@
 //! copy's contours, so the bodies they build stay where they stood and nothing of the part reads the other component.
 
 use qymcad_doc::{
-    AnyId, ComponentRec, DocView, Edit, FeatureKind, FrameShift, Id, NameKind, Node, NodePlace, NodeState, PlaneDef,
-    PlaneRec, ProjectionFollow, ProjectionRec, Record, Refusal, SketchPlane, SketchRec, StoreEdit, Value, node_holding,
+    AnyId, ComponentRec, DatumRec, DocView, Edit, FrameShift, Id, Node, NodePlace, PlaneDef, ProjectionFollow,
+    ProjectionRec, Record, Refusal, SketchPlane, SketchRec, StoreEdit, Value, node_holding,
 };
 use qymcad_math::{Angle, Frame3, Placement, Plane, Point3, SeatRule, Unit3};
 
-use super::{Frozen, Reader, datum_node};
-use crate::naming::auto_name;
+use super::{Frozen, Reader};
 use crate::{ApplyCtx, DerivedFacts, PasteSketch, SketchSeat};
+use crate::{DatumShape, NewDatum, PlaneShape};
 
 /// A copy of a sketch of another component in one part: the first of the part's nodes building from the sketch in the
 /// order of building (the datum plane and the copy stand right above it), every such node of the part, the sketch, and
@@ -54,15 +54,15 @@ pub(super) fn freeze_sketch(
     let rule = SeatRule::FromOutside;
     let turn = Frame3::seated(plane, Angle::ZERO, rule).x.get().turn_about(frame.x.get(), normal);
     let seat = Frame3::seated(plane, turn, rule);
-    let name = auto_name(edit.view().as_view(), NameKind::Plane);
-    let record = PlaneRec {
-        id: edit.new_id(),
-        name,
-        def: PlaneDef::Manual { origin: frame.origin, normal },
-        turn: Value::literal(turn.to_degrees()),
+    let shape =
+        PlaneShape { def: PlaneDef::Manual { origin: frame.origin, normal }, turn: Value::literal(turn.to_degrees()) };
+    let new = NewDatum {
+        shape: DatumShape::Plane(shape),
+        part: frozen.first.part,
+        place: super::datum_place(edit.view().as_view(), frozen.first),
     };
-    let datum = edit.planes().insert(record)?;
-    let datum_at = datum_node(edit, frozen.first, FeatureKind::Plane(datum))?;
+    let crate::feature::Laid { record, node: datum_at } = crate::feature::lay(edit, &new)?;
+    let DatumRec::Plane(datum) = record else { return Err(gone(record.id())) };
     let mut clip = original;
     clip.frame.shift = FrameShift::Shifted(seat.project(frame.origin));
     // a projection that follows a body of another component would keep the copy reading it: released, as the person
@@ -77,7 +77,8 @@ pub(super) fn freeze_sketch(
     let holder = node_holding(edit.view().as_view(), AnyId::Sketch(pasted.sketch))
         .map(|node| node.id)
         .ok_or_else(|| gone(AnyId::Sketch(pasted.sketch)))?;
-    edit.timeline().reorder(holder, NodePlace::After(datum_at))?;
+    let named = crate::feature::named_reads(edit.base().view(), ctx.facts);
+    edit.timeline().reorder(holder, NodePlace::After(datum_at), &named)?;
     for id in &frozen.nodes {
         let mut node = edit.timeline().get(*id).cloned().ok_or_else(|| gone(AnyId::Node(*id)))?;
         node.remap(&pasted.map);
@@ -157,18 +158,11 @@ pub(crate) struct DatumSeat<'a> {
 ///
 /// The refusal of a write: a sketch gone, an id taken, the node's place gone.
 pub(crate) fn seat_on_datum(edit: &mut Edit<'_>, seat: &DatumSeat<'_>) -> Result<Vec<AnyId>, Refusal> {
-    let name = auto_name(edit.view().as_view(), NameKind::Plane);
-    let plane = PlaneRec {
-        id: edit.new_id(),
-        name,
-        def: PlaneDef::Manual { origin: seat.origin, normal: seat.normal },
-        turn: Value::literal(0.0),
-    };
-    let plane = edit.planes().insert(plane)?;
-    let name = auto_name(edit.view().as_view(), NameKind::Operation);
-    let node =
-        Node { id: edit.new_id(), name, kind: FeatureKind::Plane(plane), part: seat.part, state: NodeState::Active };
-    let node = edit.timeline().insert(node, seat.place)?;
+    let shape =
+        PlaneShape { def: PlaneDef::Manual { origin: seat.origin, normal: seat.normal }, turn: Value::literal(0.0) };
+    let new = NewDatum { shape: DatumShape::Plane(shape), part: seat.part, place: seat.place };
+    let crate::feature::Laid { record, node } = crate::feature::lay(edit, &new)?;
+    let DatumRec::Plane(plane) = record else { return Err(Refusal::gone(record.id())) };
     let mut sketches = edit.sketches();
     for id in seat.sketches {
         let sketch = sketches.get_mut(*id).ok_or_else(|| Refusal::gone(AnyId::Sketch(*id)))?;

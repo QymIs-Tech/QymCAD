@@ -42,6 +42,7 @@ mod layout;
 mod radial;
 mod reach;
 mod reference;
+mod rims;
 mod screen;
 mod sheet;
 mod snap;
@@ -60,7 +61,7 @@ pub use dimension::{
     CaptionSize, CurveDistanceDimension, DimensionLayout, EdgeDistanceDimension, EdgeEndAt, LinearDimension,
     PointLineDimension, TextTurn,
 };
-pub use guides::{CentreLine, CentreWay, centre_lines};
+pub use guides::{CentreLine, CentreWay, centre_lines, centre_lines_of};
 pub use handles::{HandleLayout, SplineHandle, SplineHandles};
 pub use hit::{AxisRef, EmptyPlace, Hit, Hover, PlaneRef, PointerAt, QuadrantSide, SheetAxis, SketchHit};
 pub use layout::{

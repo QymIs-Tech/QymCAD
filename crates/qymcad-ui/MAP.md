@@ -129,6 +129,8 @@ THE value field of the program: one text field for a number or a formula, used b
 - `pub enum FieldEvent` - What the person did to a field in a frame.
 - `pub enum Focus` - Whether a field takes the keyboard when it is drawn.
 - `pub enum Judged` - What the judge says about a text: the caller's answer through the document's own check, the same check Apply runs.
+- `pub(crate) struct ComesTo` - THE RESULT OF A FORMULA a field of a box row comes to, kept for the row to say under itself.
+- `pub(crate) const COMES_TO: &str` - The id the result of a formula is kept under, beside the refusal of the same field.
 - `pub struct Refused` - Why a text is not taken: the words said under its field, and what they say under the pointer past themselves.
 - `impl Judged`
   - `pub fn of_check(check: Result<f64, Refusal>) -> Judged` - The judgement of the check of a value written ([`qymcad_ops::value_checked`]): its number, or its refusal in words.

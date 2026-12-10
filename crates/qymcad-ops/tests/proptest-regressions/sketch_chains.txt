@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 305ec71e23098cac81f9473dae8d84226e1e431fa70a94547ed5dc33577092f0 # shrinks to steps = [DeletePoint { which: Index(5270498306830692908) }, Square { spot: 2 }, Undo, DeleteCurve { which: Index(12509084523213558339) }]

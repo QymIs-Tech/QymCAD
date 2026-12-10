@@ -9,10 +9,11 @@
 //! the settle of the sketch dragged - its solve, its driven copies, the contours round the curves that moved. What it
 //! leaves out is what a drag cannot change. The values: a drag moves points and radii, which no value reads, so they
 //! are the values of the frame before. The counts a value drives ([`super::counts`]): the sides of a polygon are laid
-//! again when their number differs from its count, the copies of a pattern when its record or the maps its values
-//! give differ from the revision before - all of it records and values, none of which a drag writes. The other
-//! sketches: the drag writes only the sketch dragged, and with the values unchanged no other sketch is touched. Reported behaviour: a frame of a drag of a sketch of 95 curves took
-//! 0.6 ms against 0.1 ms in the released program, which held a drag the same way.
+//! again when their number differs from its count, the copies of a pattern when its record or the maps its values give
+//! differ from the revision before - all of it records and values, none of which a drag writes. The other sketches: the
+//! drag writes only the sketch dragged, and with the values unchanged no other sketch is touched. Reported behaviour: a
+//! frame of a drag of a sketch of 95 curves took 0.6 ms against 0.1 ms in the released program, which held a drag the
+//! same way.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -37,6 +38,8 @@ pub struct DragHold {
     settle: SettleLayouts,
     /// The problem the drag of the frame before put to the solver, patched to the next.
     problem: KeptProblem,
+    /// The radius of every circle and arc of the sketch as the gesture began: what a frame holds a round to.
+    radii: BTreeMap<Id<EntityRec>, f64>,
 }
 
 /// What a frame reads besides the hold: the context of the run and the settle of every run, for its thread budget.
@@ -57,6 +60,7 @@ impl DragHold {
             drag: KeptLayout::default(),
             settle: SettleLayouts::default(),
             problem: KeptProblem::default(),
+            radii: BTreeMap::new(),
         }
     }
 
@@ -81,6 +85,9 @@ impl DragHold {
             return Err(refusal);
         }
         let values = Arc::clone(&edit.base().evaluation);
+        if self.radii.is_empty() {
+            self.radii = edit.base().view().sketch(op.sketch).map(super::items::round_radii).unwrap_or_default();
+        }
         let threads = ctx.settle.budget();
         let drag = &mut self.drag;
         let kept = &mut self.problem;
@@ -89,6 +96,7 @@ impl DragHold {
                 SolveAnswer::Solved(drag.solve(problem, &crate::probe::drag_request(threads, led)))
             },
             problem: &mut |sketch, evaluation| kept.problem(sketch, evaluation),
+            floor: &self.radii,
         };
         let applied = super::items::drag_solving(edit, op, &values, doors)?;
         if changed(edit, op.sketch) {

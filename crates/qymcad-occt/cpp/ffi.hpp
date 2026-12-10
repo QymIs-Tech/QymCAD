@@ -121,6 +121,7 @@ QymStatus qym_build_boolean(const QymContext* cx, const QymBooleanAsk* ask, QymS
 QymStatus qym_build_pattern(const QymContext* cx, const QymPatternAsk* ask, QymShape** out) noexcept;
 QymStatus qym_build_mirror(const QymContext* cx, const QymMirrorAsk* ask, QymShape** out) noexcept;
 QymStatus qym_build_move(const QymContext* cx, const QymMoveAsk* ask, QymShape** out) noexcept;
+QymStatus qym_build_gather(const QymContext* cx, const QymGatherAsk* ask, QymShape** out) noexcept;
 QymStatus qym_build_scale(const QymContext* cx, const QymScaleAsk* ask, QymShape** out) noexcept;
 QymStatus qym_build_split_body(const QymContext* cx, const QymPlaneAsk* ask, QymShape** out) noexcept;
 QymStatus qym_build_take_solid(const QymContext* cx, const QymTakeSolidAsk* ask, QymShape** out) noexcept;

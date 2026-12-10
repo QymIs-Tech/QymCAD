@@ -12,7 +12,8 @@
 //! sizes, and so does a shape reopened: it has been told its regions already, and the picker stays one press away.
 
 use qymcad_doc::{
-    AnyId, ContourClosure, ContourRec, DocView, FaceRef, Id, ItemRef, Refusal, RefusalPlace, SketchRec, TopoKind,
+    AnyId, ContourAsked, ContourRec, ContourUse, DocView, FaceRef, Id, ItemRef, Refusal, RefusalPlace, SketchRec,
+    TopoKind,
 };
 use qymcad_phrase::{Arg, Key, Phrase, key};
 use qymcad_pick::WantKind;
@@ -218,7 +219,7 @@ impl Regions {
     /// Whether the region `value` - a flat face, or a contour of a sketch - lies off the plane the regions held stand
     /// on: the plane of the sketch held, else of the first face held. A region already held is never off it - clicked
     /// again, it is let go.
-    fn off_profile(&self, state: &ToolState, value: &SlotValue, read: &ToolRead<'_>) -> bool {
+    pub(super) fn off_profile(&self, state: &ToolState, value: &SlotValue, read: &ToolRead<'_>) -> bool {
         let faces = self.held_faces(state);
         if faces.contains(value) || state.values(&self.profiles).contains(value) {
             return false;
@@ -349,12 +350,20 @@ impl Regions {
         HitAnswer::Replace(Box::new(settled))
     }
 
-    /// The profile of a record reopened put back into its slots: the contours, then the faces of bodies.
+    /// The profile of a record reopened put back into its slots: the contours a profile can still be made of
+    /// ([`qymcad_doc::DocView::contour_use`]), then the faces of bodies. A contour lost since - its curves deleted,
+    /// turned into construction or moved so it opens - is left out, as the rebuild leaves it out: it could neither be
+    /// built nor clicked off. Reported behaviour: such a feature reopened said a contour did not close and gave no
+    /// Apply.
     pub(super) fn put_back(&self, state: &mut ToolState, profile: Held<'_>, doc: DocView<'_>) {
         let Held { contours, faces } = profile;
+        // the sketch stays in hand even when every contour of the record is lost: the person picks again on its sheet
         if let Some(sketch) = contours.first().and_then(|c| doc.sketch_of(AnyId::Contour(*c))) {
             state.slots.insert(self.sketch.clone(), SlotFill::of(vec![sketch_item(sketch)]));
         }
+        let still = |contour: &Id<ContourRec>| doc.contour_use(*contour, ContourAsked::Region) == ContourUse::Usable;
+        let contours: Vec<Id<ContourRec>> = contours.iter().copied().filter(still).collect();
+        let contours = contours.as_slice();
         let values = contours.iter().copied().map(contour_item).collect();
         state.slots.insert(self.profiles.clone(), SlotFill::of(values));
         for held in faces {
@@ -385,11 +394,10 @@ pub(super) fn open_sketch(value: &SlotValue, doc: DocView<'_>) -> bool {
     value.sketch().is_some_and(|sketch| closed_contours(doc, sketch).is_empty())
 }
 
-/// The closed contours of a sketch, in the order the sketch holds them.
+/// The closed contours of a sketch a profile can be made of ([`qymcad_doc::SketchRec::contour_use`]), in the order
+/// the sketch holds them: a contour waiting for its region is no candidate.
 pub(super) fn closed_contours(doc: DocView<'_>, sketch: Id<SketchRec>) -> Vec<Id<ContourRec>> {
-    doc.sketch(sketch).map_or_else(Vec::new, |s| {
-        s.contours.iter().filter(|c| c.closure == ContourClosure::Closed).map(|c| c.id).collect()
-    })
+    doc.sketch(sketch).map_or_else(Vec::new, |s| s.usable_contours(ContourAsked::Region).map(|c| c.id).collect())
 }
 
 /// THE WORDS OF THE PICK OF A CONTOUR among `candidates`, `words` with the place of `held` among them and their count,

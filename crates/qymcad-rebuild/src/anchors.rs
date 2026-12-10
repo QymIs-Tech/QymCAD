@@ -98,9 +98,7 @@ fn anchor_frame(ctx: &OnBodies<'_>, anchor: &ConnectorAnchor, point: AttachPoint
 /// released program placed a connector on the wall of a shaft or a hole. `None` for a face with no axis.
 fn on_the_axis(derived: &BodyDerived, name: qymcad_doc::NameId, point: AttachPoint) -> Option<Plane> {
     let axis = *derived.axes.get(&name)?;
-    let face = derived.built.faces().iter().find(|f| f.name == name)?;
-    let mesh = derived.built.mesh();
-    let span = axis.span_of(face.face.triangles().iter().filter_map(|t| mesh.placed(*t)).flat_map(|t| t.corners))?;
+    let span = axis.span_of(derived.built.face_corners(&name))?;
     let origin = match point {
         AttachPoint::Middle => span.from + (span.to - span.from) * 0.5,
         AttachPoint::Start => span.from,
@@ -128,7 +126,14 @@ fn resolved<'b>(
     reference: &qymcad_doc::TopoRef,
 ) -> Result<OnBody<'b>, AnchorLost> {
     let derived = ctx.bodies.get(&BodyKey::from(body)).ok_or(AnchorLost::NoFrame)?;
-    let live = Live { built: &derived.built, lines: &derived.lines, names: ctx.names, witnessing: None, pools: None };
+    let live = Live {
+        built: &derived.built,
+        lines: &derived.lines,
+        axes: &derived.axes,
+        names: ctx.names,
+        witnessing: None,
+        pools: None,
+    };
     let one = resolve_one(reference, &live, what(key!("rebuild-what-anchor"))).map_err(AnchorLost::Reference)?;
     Ok(OnBody { derived, name: one.name })
 }
@@ -194,8 +199,7 @@ fn surface_place(ctx: &AnchorCtx<'_>, owner: Id<ComponentRec>, anchor: &Connecto
     let ConnectorAnchor::FaceCentre { body, face } = anchor else { return None };
     let OnBody { derived, name } = resolved(&ctx.on, *body, face).ok()?;
     let kind = derived.surfaces.get(&name).copied()?;
-    let named = derived.built.faces().iter().find(|f| f.name == name)?;
-    let corner = named.face.triangles().first().and_then(|t| derived.built.mesh().placed(*t)).map(|t| t.corners[0]);
+    let corner = derived.built.face_corners(&name).next();
     let frame = match kind {
         SurfaceKind::Plane => Frame3::from_normal(derived.face_plane(name)?, Angle::ZERO),
         SurfaceKind::Cylinder => {
@@ -224,16 +228,7 @@ fn surface_place(ctx: &AnchorCtx<'_>, owner: Id<ComponentRec>, anchor: &Connecto
 /// on a ball stands at and the centre and the radius a tangent mate on it reads. The middle of the triangles stood 1e-4
 /// off the centre of a ball.
 fn sphere_of(derived: &BodyDerived, name: qymcad_doc::NameId) -> Option<qymcad_math::fit::SphereFit> {
-    let mesh = derived.built.mesh();
-    let corners: Vec<Point3> = derived
-        .built
-        .faces()
-        .iter()
-        .filter(|f| f.name == name)
-        .flat_map(|f| f.face.triangles().iter())
-        .filter_map(|t| mesh.placed(*t))
-        .flat_map(|t| t.corners)
-        .collect();
+    let corners: Vec<Point3> = derived.built.face_corners(&name).collect();
     qymcad_math::fit::sphere(&corners)
 }
 

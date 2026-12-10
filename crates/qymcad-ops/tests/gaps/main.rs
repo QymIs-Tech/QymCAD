@@ -16,6 +16,7 @@ mod nesting;
 mod part;
 mod pins;
 mod polygon;
+mod polygon_drag;
 mod reference;
 mod reference_reads;
 mod refused;

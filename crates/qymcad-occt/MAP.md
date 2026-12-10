@@ -13,6 +13,9 @@ Fillets and chamfers of named edges, and the exact construction of a blend refus
 - `pub(crate) enum BlendSize` - The blend a limiting construction builds.
 - `pub(crate) enum LimitCorners` - How the bevels of the exact construction meet where edges asked share a vertex.
 - `pub(crate) struct Blended` - Which edges a blend is asked of, by name, in the order of the pick: edge `k` labels its surface `Blend` `index = k`.
+- `struct SpanRecords` - The span of each edge a blend works, as the kernel reads it: its kind, its start and end shares (the whole edge for [`FilletPartial::Whole`]), and the rows of the edges given a span of their own, held for the call.
+- `impl SpanRecords`
+  - `fn of(blended: &Blended<'_>) -> SpanRecords` - The span of `blended`.
 - `fn overflow_record(overflow: BlendOverflow) -> Code<QymOverflow>` - The code of what a blend does where its contact runs off its face.
 - `pub(super) fn chain_record(chain: ChainReach) -> Code<QymChainReach>` - The code of how far a blend reaches along tangent edges.
 - `fn section_record(section: FilletSection) -> Code<QymFilletSection>` - The code of the curve across a rounding.
@@ -70,6 +73,7 @@ Whole shapes combined, copied, placed and split: the boolean, the pattern, the m
 - `pub(crate) fn mirror(cx: &Context, source: &Shape, mirrored: Mirrored) -> Result<Shape, Refused>` - A mirror of `source`.
 - `pub(crate) enum MovedLabels` - The labels a moved body carries: its own, or those of a copy of a pattern.
 - `pub(crate) fn moved(cx: &Context, source: &Shape, by: Placement, labels: MovedLabels) -> Result<Shape, Refused>` - `source` moved rigidly, with the labels asked.
+- `pub(crate) fn gather(cx: &Context, bodies: &[&Shape]) -> Result<Shape, Refused>` - THE BODIES SET SIDE BY SIDE in one compound, not united, every label kept: the bodies of a part a clone of it repeats, moved or mirrored as one and parted into a body each.
 - `pub(crate) fn scaled(cx: &Context, source: &Shape, factor: f64) -> Result<Shape, Refused>` - `source` scaled about the origin by `factor`, labels kept.
 - `pub(crate) fn split_body(cx: &Context, source: &Shape, plane: Plane) -> Result<Shape, Refused>` - `source` split by `plane` into one shape of several solids, back to front along the normal; the sections `CutSection`.
 - `pub(crate) fn take_solid(cx: &Context, source: &Shape, solid: SolidIndex) -> Result<Shape, Refused>` - One solid of `source` as a shape of its own, labels kept.
@@ -565,6 +569,7 @@ The requests of the entries that work on held shapes: booleans and copies, blend
 - `pub(crate) struct QymBooleanAsk` - `qym_build_boolean`: a boolean of two shapes, faces that a union leaves split along its seam merged.
 - `pub(crate) struct QymPatternAsk` - `qym_build_pattern`: copies placed and united by one fuse.
 - `pub(crate) struct QymMirrorAsk` - `qym_build_mirror`: a mirror about a plane.
+- `pub(crate) struct QymGatherAsk` - `qym_build_gather`: held bodies set side by side in one compound, every label kept.
 - `pub(crate) struct QymMoveAsk` - `qym_build_move`: a rigid move, its labels kept or turned into those of a copy of a pattern.
 - `pub(crate) struct QymScaleAsk` - `qym_build_scale`: a shape scaled about the origin (an import brought in at another unit), labels kept.
 - `pub(crate) struct QymPlaneAsk` - A shape and a plane: `qym_build_split_body`, `qym_build_split_faces` (input [`super::QymInput::Source`]), `qym_ask_split_pieces`, `qym_ask_splits_faces` (input [`super::QymInput::Asked`]).
@@ -1078,7 +1083,8 @@ A CHAMFER of the edges asked: one leg, two legs, or a leg and an angle, alone, i
 - `fn limit_size_of(size: ChamferSize) -> BlendSize` - The size of a chamfer as the exact construction takes it: one leg on both faces from the first side, two legs or a leg and an angle from the side asked.
 - `struct Limited` - What the exact construction is asked: the blend's size and the sets of edges of a size of their own.
 - `fn chamfer_work(cx: &Context, blended: Blended<'_>, chosen: &Chosen, bevel: Bevel<'_>) -> Result<Made, Refused>` - The chamfer of the chosen edges: mitred where two of them meet at a corner, the exact construction of the bevels carried past it, built at the size asked and refused in words where it is not built; else - flat, or no corner to mitre - the kernel's, stepped back at its limit.
-- `fn exact_kept<'l>(blended: Blended<'_>, exact: &'l dyn Fn() -> Result<Shape, Refused>) -> Option<&'l dyn Fn() -> Result<Shape, Refused>>` - The exact construction of the limiting case of a bevel, where the bevel rolls along an edge it runs off at, or is left to choose (the construction is the rolled bevel): a bevel kept on its surface past an edge has no limit of its own built.
+- `fn whole(blended: Blended<'_>) -> bool` - Whether a chamfer bevels its edges whole: the exact constructions of its limit, its mitre and its concave edges lay the whole edge and know no span, so a bevel of a span of each edge is the kernel's alone (`blend_span` of the bridge, which cuts the edges at the ends of the span).
+- `fn exact_kept<'l>(blended: Blended<'_>, exact: &'l dyn Fn() -> Result<Shape, Refused>) -> Option<&'l dyn Fn() -> Result<Shape, Refused>>` - The exact construction of the limiting case of a bevel, where the bevel rolls along an edge it runs off at, or is left to choose (the construction is the rolled bevel): a bevel kept on its surface past an edge, or of a span of each edge, has no limit of its own built.
 - `fn mitred(cx: &Context, blended: Blended<'_>, chosen: &Chosen, limited: Limited<'_>) -> Result<Made, Refused>` - THE BEVELS OF EDGES MEETING AT A CORNER MITRED, by the exact construction at the size asked; where it stopped - said as a blend not built - is the corner it lays, said as a mitre not built.
 
 ## `qymcad_occt::ops::blend::chosen`
@@ -1116,7 +1122,7 @@ FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order o
 - `pub(super) fn turned_asked(asked: Asked, turned: &[NameId]) -> Asked` - The key of the edges whose first leg lies on the other face of their pair, each by name: a blend turned on one edge is another body.
 - `fn section_asked(asked: Asked, section: FilletSection) -> Asked` - The key of a rounding whose section is not the arc of its radius, told apart by the curve and its shoulder; the arc adds nothing to its key.
 - `pub(super) fn overflow_asked(asked: Asked, overflow: BlendOverflow) -> Asked` - The key of a blend kept on its surface past an edge, or left to choose, told apart from one rolling along the edge; rolling along it adds nothing to its key.
-- `fn partial_asked(asked: Asked, partial: FilletPartial, spans: &[EdgeSpan]) -> Asked` - The key of a rounding of a span of each edge, told apart by the shares the span runs between; the whole edge adds nothing to its key.
+- `pub(super) fn partial_asked(asked: Asked, partial: FilletPartial, spans: &[EdgeSpan]) -> Asked` - The key of a rounding of a span of each edge, told apart by the shares the span runs between; the whole edge adds nothing to its key.
 - `const PARTIAL_ASKED: u8` - The tag of a rounding of a span of each edge, in the key of its node.
 - `const OVERFLOW_ASKED: u8` - The tag of a blend kept on its surface past an edge, in the key of its node.
 - `const OVERFLOW_AUTO: u8` - The tag of a blend left to choose - rolled along its edges if that builds, else kept to the surface - in the key of its node.
@@ -1165,6 +1171,7 @@ The operations that copy, place, split, combine or bring in whole bodies: split 
 - `pub(super) fn mirror(ocx: &mut OpCx<'_>, ask: &MirrorAsk) -> Result<Made, Refused>` - The body mirrored; the image named as the recipe says, else as its source where it replaces it and as the second instance where it stands beside it.
 - `fn laid_images(ocx: &OpCx<'_>, mirrored: Mirrored, changes: &[Met]) -> Result<Shape, Refused>` - The changes of features reflected as `mirrored` says, each image alone, and laid on the source in turn.
 - `pub(super) fn moved(ocx: &mut OpCx<'_>, ask: &MoveAsk) -> Result<Made, Refused>` - The body moved: its faces named as they were, or - a copy standing beside the body it copies - named as the first instance of a pattern of the same placement names them, apart from the original's.
+- `fn gathered(ocx: &OpCx<'_>, with: &[BodyKey]) -> Result<Option<Shape>, Refused>` - The source with the held bodies `with` set beside it in one compound ([`bridge::gather`]): what a clone of a part of several bodies moves or mirrors; `None` when `with` is empty, the source worked on as it is.
 - `pub(super) fn boolean(ocx: &mut OpCx<'_>, ask: &BooleanAsk) -> Result<Made, Refused>` - A boolean of the body with a held tool, the tool measured for the intent.
 - `pub(super) fn take_solid(ocx: &mut OpCx<'_>, ask: TakeSolidAsk) -> Result<Made, Refused>` - One solid of several as a body of its own.
 - `pub(super) fn from_mesh(ocx: &mut OpCx<'_>, ask: &MeshAsk) -> Result<Made, Refused>` - A mesh made a body of its flat faces.

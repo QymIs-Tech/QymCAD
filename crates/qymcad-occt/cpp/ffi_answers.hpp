@@ -170,9 +170,12 @@ QYM_AT(QymLegRow, face, 80);
 struct QymSolidRow {
     QymPoint3 centre;
     double volume;
+    /// Its face of the least name; a label of no kind where no face of it is named.
+    QymLabel mark;
 };
-QYM_LAYOUT(QymSolidRow, 32, 8);
+QYM_LAYOUT(QymSolidRow, 64, 8);
 QYM_AT(QymSolidRow, volume, 24);
+QYM_AT(QymSolidRow, mark, 32);
 
 /// The axis of a round face.
 struct QymFaceAxisOut {
@@ -348,8 +351,12 @@ struct QymEdgeRow {
     QymOptIndex end_vertex;
     uint32_t points_first;
     uint32_t points_count;
+    /// The faces on its two sides as the shape holds them now, each its label; a seam has its one face first, and a
+    /// side with no face, or a face with no label, is zeroed (a label of no kind).
+    QymLabel first_face;
+    QymLabel second_face;
 };
-QYM_LAYOUT(QymEdgeRow, 256, 8);
+QYM_LAYOUT(QymEdgeRow, 320, 8);
 QYM_AT(QymEdgeRow, start, 32);
 QYM_AT(QymEdgeRow, end, 56);
 QYM_AT(QymEdgeRow, middle, 80);
@@ -361,6 +368,8 @@ QYM_AT(QymEdgeRow, start_vertex, 228);
 QYM_AT(QymEdgeRow, end_vertex, 236);
 QYM_AT(QymEdgeRow, points_first, 244);
 QYM_AT(QymEdgeRow, points_count, 248);
+QYM_AT(QymEdgeRow, first_face, 256);
+QYM_AT(QymEdgeRow, second_face, 288);
 
 /// What a `QymEdges` holds.
 struct QymEdgesView {

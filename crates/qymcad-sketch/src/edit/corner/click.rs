@@ -5,7 +5,7 @@ use qymcad_math::tol;
 
 use super::{
     AnyId, CORNERS, CornerSet, EntityRec, FactKey, Hit, HitAnswer, Id, ItemRef, Mark, ON_A_POINT, Pick, Picked, Point2,
-    SheetPoint, Sides, SketchHit, SketchPointRec, SketchRec, SlotFill, SlotValue, ToolSpec, ToolState, Zoned, adds,
+    SheetPoint, Sides, SketchHit, SketchPointRec, SketchRec, SlotFill, SlotValue, ToolSpec, ToolState, Zoned,
     arm_count, code, common, corner_pairs, corner_set, crossing_starts, curve_at, curve_of, curve_under, has_sides,
     made_by_lines, makes_a_corner, mark_of, marked, point_at, point_rec_of, pointer_on_sheet, points_follow_lines,
     straight_joint, straight_joint_in_the_way, two_arms_at, unmarked, usual, zoned,
@@ -164,7 +164,7 @@ enum Click {
 
 impl Click {
     fn of(state: &ToolState, pick: &Pick) -> Self {
-        if adds(pick) || !state.facts.contains(&CLICKED) { Self::Grows } else { Self::Single }
+        if pick.modifiers.adds() || !state.facts.contains(&CLICKED) { Self::Grows } else { Self::Single }
     }
 }
 
@@ -305,7 +305,7 @@ fn crossing_clicked(state: &ToolState, pick: &Pick, crossing: CrossingNamed) -> 
     let place = pointer_on_sheet(pick.at)?;
     let CrossingNamed { sketch, curve, with, at } = crossing;
     let mut next = unmarked(state);
-    let mut values = if adds(pick) { next.values(&CORNERS).to_vec() } else { Vec::new() };
+    let mut values = if pick.modifiers.adds() { next.values(&CORNERS).to_vec() } else { Vec::new() };
     // Shift at a crossing the set holds takes it out, as Shift at a chosen point does
     if let Some(start) = crossing_held(&values, CurvePair { one: curve, other: with, at }) {
         values.drain(start..start + 2);

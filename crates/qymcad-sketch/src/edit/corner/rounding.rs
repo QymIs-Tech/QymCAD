@@ -1,11 +1,13 @@
 //! The arc of a rounded corner reopened: a double click on it opens the fillet with the box of its size at the arc,
 //! and the size typed sizes the rounding.
 
+use super::fillet::Fillet;
 use super::{
     ARC, AnyId, BY_RADIUS, CHORD, CORNERS, CornerSize, Draft, EntityKind, EntityRec, FILLET_BY, FieldEntry,
-    FieldOrigin, Fillet, Id, ItemRef, Picked, Product, RADIUS, Refusal, ReopenTarget, SketchOp, SketchRec, SlotFill,
-    SlotValue, ToolRead, ToolSpec, ToolState, ValueInput, sketch_draft, usual,
+    FieldOrigin, Id, ItemRef, Picked, Product, RADIUS, Refusal, ReopenTarget, SketchOp, SketchRec, SlotFill, SlotValue,
+    ToolRead, ToolSpec, ToolState, ValueInput, sketch_draft, usual,
 };
+use super::{BY_TWO, FIRST, SECOND};
 
 /// The rounding a reopened fillet edits: its sketch and its arc.
 #[derive(Clone, Copy)]
@@ -18,9 +20,9 @@ pub(super) struct CornerAt {
 
 /// The size typed sizes the rounding; Enter with nothing typed leaves it as it stands.
 pub(super) fn resized(state: &ToolState, at: CornerAt) -> Draft {
-    let typed = [RADIUS, CHORD, ARC].iter().any(|field| {
-        state.entry(field).is_some_and(|entry| matches!(entry.origin, FieldOrigin::Typed | FieldOrigin::Dragged))
-    });
+    let typed = [RADIUS, CHORD, ARC, FIRST, SECOND]
+        .iter()
+        .any(|field| state.entry(field).is_some_and(|entry| entry.origin.given_by_person()));
     if !typed {
         return Draft::Ready(Product::Nothing);
     }
@@ -35,9 +37,17 @@ pub(super) fn resized(state: &ToolState, at: CornerAt) -> Draft {
 pub(super) fn reopened(spec: &ToolSpec, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
     let record = target.record();
     let gone = || Refusal::gone(record);
-    let mut state = usual::reopen_from_values(spec, target, &read.doc)?;
+    let mut state = usual::reopen_from_values(spec, target, read)?;
     let sketch = read.doc.sketch_of(record).and_then(|id| read.doc.sketch(id)).ok_or_else(gone)?;
     let AnyId::Entity(arc) = record else { return Err(gone()) };
+    // a rounding of two distances: the way of two distances, each distance read back from its dimension as the values
+    // of the record are ([`usual::reopen_from_values`]): its number, its name or its formula
+    if let Some(EntityKind::Ellipse { span: Some(_), .. }) = sketch.entities.get(arc).map(|entity| &entity.kind) {
+        state.modes.insert(FILLET_BY, BY_TWO);
+        state.slots.insert(CORNERS, SlotFill::of(vec![SlotValue::Item(Picked::whole(ItemRef::Record(record)))]));
+        state.facts.insert(super::CLICKED);
+        return Ok(state);
+    }
     let Some(EntityKind::Arc(round)) = sketch.entities.get(arc).map(|entity| &entity.kind) else {
         return Err(gone());
     };

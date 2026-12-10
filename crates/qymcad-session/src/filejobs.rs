@@ -30,7 +30,9 @@ use qymcad_jobs::{Job, JobEnd, JobWatch};
 use qymcad_kernel_port::{BodyBlobs, BodyKey as KernelKey};
 use qymcad_mesh::FaceTriangles;
 use qymcad_ops::OpsSettle;
-use qymcad_rebuild::{CacheRefusal, Derived, KeptShape, KernelHost, ShapeHeld, Sheetness, ShownBody, shown_body};
+use qymcad_rebuild::{
+    CacheRefusal, Derived, KeptShape, KernelHost, SaveTry, ShapeHeld, Sheetness, ShownBody, shown_body,
+};
 use qymcad_threads::ThreadBudget;
 
 use crate::autosave::{AutosaveManifest, RecoveryOffer, RunsSeen, manifest_in, newer_than, scan};
@@ -245,9 +247,13 @@ fn cache_of(state: &DocState, work: &CacheWork) -> Option<BundleCache> {
         .filter(|(_, b)| exact(b.sheet) && b.shape == ShapeHeld::BlobOnly)
         .filter_map(|(key, _)| key.kernel().ok())
         .collect();
-    // A kernel that cannot save the shapes leaves them out of the cache: the cache says the bodies are in the bundle,
-    // the open finds no blob for them, and their nodes are built again, which is slower and never wrong.
-    let mut blobs = kernel.with(|session| session.save_bodies(&held)).unwrap_or_default();
+    // A kernel that cannot save the shapes, or is held by a job (a cancelled run whose kernel step does not hear the
+    // stop), leaves them out of the cache: the cache says the bodies are in the bundle, the open finds no blob for
+    // them, and their nodes are built again, which is slower and never wrong. A save never waits on the kernel.
+    let mut blobs = match kernel.save_bodies_if_free(&held) {
+        SaveTry::Saved(saved) => saved.unwrap_or_default(),
+        SaveTry::Busy => BodyBlobs::default(),
+    };
     blobs.blobs.extend(opened.blobs.iter().filter(|b| waiting.contains(&b.body)).cloned());
     Some(BundleCache { derived: CacheBytes { bytes }, blobs })
 }

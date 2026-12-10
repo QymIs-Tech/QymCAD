@@ -67,17 +67,18 @@ pub use value_ops::value_checked;
 pub use assembly::{
     DragDriveAsk, DragLead, DriveSweep, DrivenSlot, GROUP_FEWEST, Grab, HandAsk, HandSlot, LevelAsk, LimitEnd,
     LimitReached, MirrorImage, Reanchored, SideSeen, SweepAsk, as_built_hold, assembly_at, assembly_worked_in,
-    component_worked_in, drag_lead, drag_slot, dragged_drive, drive_sweep, drive_within, faces_read, frozen_by_break,
-    hand_slots, level_in, limits_reached, mirror_image, on_still_geometry, owner_at_level, part_under, placed_toward,
-    reading_in_units, seen_in_parent, side_between, side_choice, side_in_effect, side_reanchored, stay_where_solved,
-    ties_of,
+    component_worked_in, context_candidates, drag_lead, drag_slot, dragged_drive, drive_sweep, drive_within,
+    faces_read, frozen_by_break, hand_slots, level_in, limits_reached, mirror_image, on_still_geometry, owner_at_level,
+    part_under, placed_toward, reading_in_units, seen_in_parent, side_between, side_choice, side_in_effect,
+    side_reanchored, stay_where_solved, ties_of,
 };
 pub use clip::clip_refusal;
 pub use door::*;
 pub use drag_snap::{DragSnap, DragSteps};
 pub use facts::*;
 pub use feature::{
-    DatumBase, DatumOn, OffsetBy, OffsetFrom, OffsetLaid, datum_base_refusal, offset_plane, trial_place_of,
+    DatumBase, DatumOn, OffsetBy, OffsetFrom, OffsetLaid, datum_base_refusal, datum_where_it_stands, manual_shape,
+    offset_plane, trial_place_of,
 };
 pub use fields::*;
 pub use named::value_key_of;
@@ -87,7 +88,7 @@ pub use probe::*;
 pub use qymcad_solver::assembly::WorldFrames;
 pub use request::*;
 pub use run::*;
-pub use seen::{seen_face, seen_pick, seen_world};
+pub use seen::{seen_body_axis, seen_face, seen_line, seen_pattern_line, seen_pick, seen_world};
 pub use settle::*;
 pub use sketch::{
     AsReference, ConstraintStanding, ConstraintStandings, CopyRead, CornerLimit, CornerPair, CornerPairs, DragHold,
@@ -96,7 +97,7 @@ pub use sketch::{
     as_reference, break_marks, carried_with, carries, corner_limit, corner_lines, corner_pairs, curve_distance_places,
     curve_follows_body, curves_ending_at, deleted_said, dimension_laid_as, dimension_measure, dimension_misfit,
     dimension_standing, draw_ties, ends_of, extend_lines, extend_marks, farther_end, follows_body, held_points,
-    least_distance, offset_lines, offset_side, reference_point, repeated_pins, shape_lines, shape_refusal,
+    holds_still, least_distance, offset_lines, offset_side, reference_point, repeated_pins, shape_lines, shape_refusal,
     sketch_freedom, sketch_problem, sketch_standings, solved_copy, step_cuts, stitched_points, tangency, text_lines,
     text_place, tie_held, trail_crosses, trim_lines,
 };

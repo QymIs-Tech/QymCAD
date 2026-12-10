@@ -9,8 +9,8 @@
 
 use qymcad_doc::{
     AnyId, ArrayDirection, CompPatternAxis, CompPatternField, CompPatternLayout, CompPatternRec, CompPatternValue,
-    CompRow, CompRows, ComponentKind, ComponentRec, CopiesMade, DocView, Edit, Evaluation, FeatureKind, Grounding, Id,
-    NameKind, NameTable, Node, NodePlace, NodeState, Refusal, RefusalPlace, Value, ValueKey, ValueRefusal,
+    ComponentKind, ComponentRec, CopiesMade, DocView, Edit, Evaluation, FeatureKind, Grounding, Id, NameKind, Node,
+    NodePlace, NodeState, Refusal, RefusalPlace, Value, ValueKey, ValueRefusal,
 };
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_value::{CountRange, Limits, count_of};
@@ -19,7 +19,7 @@ use super::tree::{CopyAt, copy_name, movable, part_copied};
 use super::{at_record, whole};
 use crate::naming::auto_name;
 use crate::remove::{deletion, remove_all};
-use crate::{Applied, Cascade, CheckCtx, CompPatternSpec, comp_pattern_spec};
+use crate::{Applied, Cascade, CheckCtx, CompPatternSpec, DerivedFacts, comp_pattern_spec};
 
 /// The pattern of components, or the refusal that it is gone.
 pub(super) fn pattern(view: DocView<'_>, id: Id<CompPatternRec>) -> Result<&CompPatternRec, Refusal> {
@@ -34,24 +34,11 @@ struct LayoutValue<'a> {
     value: &'a Value,
 }
 
-/// One row of a linear layout and the direction it is.
-struct DirectionRow<'a> {
-    /// Which direction.
-    direction: ArrayDirection,
-    /// The row.
-    row: &'a CompRow,
-}
-
 /// The typed numbers of a layout, counts first.
 fn layout_values(layout: &CompPatternLayout) -> Vec<LayoutValue<'_>> {
     match layout {
         CompPatternLayout::Linear(rows) => {
-            let CompRows { first, second, third } = rows.as_ref();
-            let rows = [
-                DirectionRow { direction: ArrayDirection::First, row: first },
-                DirectionRow { direction: ArrayDirection::Second, row: second },
-                DirectionRow { direction: ArrayDirection::Third, row: third },
-            ];
+            let rows = rows.by_direction();
             let counts =
                 rows.iter().map(|r| LayoutValue { field: CompPatternField::Count(r.direction), value: &r.row.count });
             let steps =
@@ -89,16 +76,7 @@ pub(super) fn check(ctx: &CheckCtx<'_>, spec: &CompPatternSpec) -> Result<(), Re
     if !bodied {
         return Err(at_record(Phrase::new(key!("msg-array-no-body")), AnyId::Component(spec.source)));
     }
-    if let CompPatternLayout::Circular { axis: CompPatternAxis::Datum(axis), .. } = &spec.layout
-        && view.axis(*axis).is_none()
-    {
-        return Err(Refusal::gone(AnyId::Axis(*axis)));
-    }
-    if let CompPatternLayout::Circular { axis: CompPatternAxis::Body(on), .. } = &spec.layout
-        && view.node(on.body.node).is_none()
-    {
-        return Err(Refusal::gone(AnyId::Node(on.body.node)));
-    }
+    spec.layout.lines().into_iter().try_for_each(|line| line_held(view, line))?;
     let evaluation = ctx.evaluation();
     let mut total: u64 = 1;
     for LayoutValue { field, value } in layout_values(&spec.layout) {
@@ -115,6 +93,18 @@ pub(super) fn check(ctx: &CheckCtx<'_>, spec: &CompPatternSpec) -> Result<(), Re
         }
     }
     too_many_or_one(total).map_or(Ok(()), |phrase| Err(whole(phrase)))
+}
+
+/// Whether the record a line of a layout reads is in the document: a datum axis or the node of a body gone is refused.
+fn line_held(view: DocView<'_>, line: &CompPatternAxis) -> Result<(), Refusal> {
+    match line {
+        CompPatternAxis::Datum(axis) if view.axis(*axis).is_none() => Err(Refusal::gone(AnyId::Axis(*axis))),
+        CompPatternAxis::Body(on) if view.node(on.body.node).is_none() => Err(Refusal::gone(AnyId::Node(on.body.node))),
+        CompPatternAxis::Fixed { .. }
+        | CompPatternAxis::Datum(_)
+        | CompPatternAxis::Body(_)
+        | CompPatternAxis::Line(_) => Ok(()),
+    }
 }
 
 /// A refusal of a value at `at`.
@@ -137,18 +127,11 @@ fn too_many_or_one(total: u64) -> Option<Phrase> {
     }
 }
 
-/// What the copies of the pattern `spec` are: as asked for a part; copies of its own parts for a sub-assembly, whatever
-/// was asked - a clone builds the body of one part, and an assembly has none.
-fn made_of(view: DocView<'_>, spec: &CompPatternSpec) -> CopiesMade {
-    let assembly = view.component(spec.source).is_some_and(|c| c.kind == ComponentKind::Assembly);
-    if assembly { CopiesMade::Parts } else { spec.made }
-}
-
 /// Makes a pattern (its record and its node, in the assembly the source stands in) or changes the layout of one. The
 /// copies are laid by the settle of the same run, from the evaluated counts. A pattern switched between clones and
 /// parts of their own lets every copy go: the settle makes them anew of the other kind.
 pub(super) fn apply(edit: &mut Edit<'_>, spec: &CompPatternSpec) -> Result<Applied, Refusal> {
-    let made = made_of(edit.view().as_view(), spec);
+    let made = spec.made;
     if let Some(id) = spec.pattern {
         let switched = {
             let mut patterns = edit.comp_patterns();
@@ -183,6 +166,7 @@ pub(super) fn apply(edit: &mut Edit<'_>, spec: &CompPatternSpec) -> Result<Appli
         kind: FeatureKind::CompPattern(id),
         part: parent,
         state: NodeState::Active,
+        dropped: Vec::new(),
     };
     let node = edit.timeline().insert(node, NodePlace::AtBar)?;
     Ok(Applied { made: vec![AnyId::CompPattern(id), AnyId::Node(node)], removed: Vec::new() })
@@ -212,14 +196,32 @@ fn evaluated_total(record: &CompPatternRec, evaluation: &Evaluation) -> Total {
     Total::Instances(total)
 }
 
-/// Lays the copies of every pattern of components to their evaluated counts.
+/// Lays the copies of every pattern of components to their evaluated counts; answers whether the laying made patterns
+/// (those the clones of a sub-assembly carry), whose counts the next evaluation reads.
 ///
 /// # Errors
 ///
 /// A pattern whose counts make one instance only or more than the pattern limit: the run that made them is refused.
-pub(super) fn materialise(edit: &mut Edit<'_>, evaluation: &Evaluation, names: &NameTable) -> Result<(), Refusal> {
-    let patterns: Vec<Id<CompPatternRec>> = edit.view().comp_patterns().ids().collect();
-    for id in patterns {
+pub(super) fn materialise(
+    edit: &mut Edit<'_>,
+    evaluation: &Evaluation,
+    facts: &dyn DerivedFacts,
+) -> Result<bool, Refusal> {
+    let before: Vec<Id<CompPatternRec>> = edit.view().comp_patterns().ids().collect();
+    lay_each(edit, evaluation, facts, &before)?;
+    // a copy of a sub-assembly made as clones carries the patterns inside it: their counts are read by the next
+    // evaluation, so they are laid by the next pass
+    Ok(edit.view().comp_patterns().ids().any(|id| !before.contains(&id)))
+}
+
+/// The copies of each pattern of `patterns` laid to its evaluated count ([`materialise`]).
+fn lay_each(
+    edit: &mut Edit<'_>,
+    evaluation: &Evaluation,
+    facts: &dyn DerivedFacts,
+    patterns: &[Id<CompPatternRec>],
+) -> Result<(), Refusal> {
+    for &id in patterns {
         let Some(record) = edit.view().comp_pattern(id).cloned() else {
             continue;
         };
@@ -234,7 +236,17 @@ pub(super) fn materialise(edit: &mut Edit<'_>, evaluation: &Evaluation, names: &
         if record.copies.len() > wanted {
             shrink(edit, &record, wanted)?;
         } else if record.copies.len() < wanted {
-            grow(edit, &record, Grown { wanted, names })?;
+            grow(edit, &record, Grown { wanted, facts })?;
+        }
+        // the copies of a sub-assembly made as clones follow their source: what was added to it, taken from it or
+        // changed in it since reaches every copy ([`super::tree::match_source`]); a copy matching writes nothing
+        let of_assembly = edit.view().component(record.source).is_some_and(|c| c.kind == ComponentKind::Assembly);
+        if record.made == CopiesMade::Clones && of_assembly {
+            let copies = edit.view().comp_pattern(id).map(|p| p.copies.clone()).unwrap_or_default();
+            for copy in copies {
+                let pair = super::tree::Pair { source: record.source, copy };
+                let _matched = super::tree::match_source(edit, pair, facts)?;
+            }
         }
     }
     Ok(())
@@ -258,8 +270,9 @@ fn shrink(edit: &mut Edit<'_>, record: &CompPatternRec, wanted: usize) -> Result
 struct Grown<'a> {
     /// The copies wanted.
     wanted: usize,
-    /// The names of the last rebuild, which a copy of the source's features carries as the copy of a component does.
-    names: &'a NameTable,
+    /// The derived data of the last rebuild: its names, which a copy of the source's features carries as the copy of
+    /// a component does, and where the lines of the patterns inside a sub-assembly cloned stand.
+    facts: &'a dyn DerivedFacts,
 }
 
 /// Adds copies at the end up to `wanted`: parts in the pattern's assembly, made where the source stands - empty parts
@@ -271,6 +284,11 @@ fn grow(edit: &mut Edit<'_>, record: &CompPatternRec, grown: Grown<'_>) -> Resul
         let name = copy_name(view, &source);
         let order = view.components().children(record.parent).map(|c| c.order).max().map_or(0, |o| o.saturating_add(1));
         let copy = match record.made {
+            CopiesMade::Clones if source.kind == ComponentKind::Assembly => {
+                let at =
+                    CopyAt { source: record.source, into: record.parent, name, order, placement: source.placement };
+                super::tree::assembly_cloned(edit, at, grown.facts)?
+            }
             CopiesMade::Clones => {
                 let copy = ComponentRec {
                     id: edit.new_id(),
@@ -288,7 +306,7 @@ fn grow(edit: &mut Edit<'_>, record: &CompPatternRec, grown: Grown<'_>) -> Resul
             CopiesMade::Parts => {
                 let at =
                     CopyAt { source: record.source, into: record.parent, name, order, placement: source.placement };
-                part_copied(edit, grown.names, at)?.root
+                part_copied(edit, grown.facts.names(), at)?.root
             }
         };
         let mut patterns = edit.comp_patterns();

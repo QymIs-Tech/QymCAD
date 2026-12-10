@@ -53,6 +53,11 @@ impl Board {
         Board { ids, sketch, sheet }
     }
 
+    /// A fresh id of the sheet's own allocator: a record laid on the sheet by hand (a contour).
+    pub(crate) fn fresh<T>(&mut self) -> Id<T> {
+        self.ids.fresh()
+    }
+
     /// The origin of the sketch at its zero, as every sketch shows it.
     pub(crate) fn origin(&mut self) -> Id<SketchPointRec> {
         let id = self.ids.fresh();

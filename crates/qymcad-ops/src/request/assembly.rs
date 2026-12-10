@@ -34,6 +34,8 @@ pub enum AssemblyOp {
     Ground(SetGrounding),
     /// Components shown or hidden.
     Visibility(SetVisibility),
+    /// A component of another assembly brought into the context of a part, or taken out again.
+    ContextMember(qymcad_doc::ContextMember),
     /// A component renamed.
     Rename(RenameRec<ComponentRec>),
     /// A joint added.
@@ -463,8 +465,7 @@ pub struct MirrorPartSpec {
     /// The assembly the new part stands in.
     pub into: Id<ComponentRec>,
     /// What the image is: a part following the source ([`CopiesMade::Clones`]), or a part of its own with the
-    /// source's features copied and reflected at its end ([`CopiesMade::Parts`]). The parts of a sub-assembly are
-    /// mirrored following their sources either way.
+    /// source's features copied and reflected at its end ([`CopiesMade::Parts`]); so is each part of a sub-assembly.
     pub made: CopiesMade,
 }
 

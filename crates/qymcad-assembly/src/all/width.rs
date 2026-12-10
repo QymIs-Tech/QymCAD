@@ -20,7 +20,7 @@ use super::connector::new_connector;
 use super::kit::{
     Asked, Basis, Built, Counts, Done, Follows, Held, ONE, Recipe, Records, SlotDraft, anchor_of, connector_of,
     contract, counted, facing_of, head, mate_request, missed_said, no_press, nothing_derived, one_tool, put_down,
-    refused, row_value, said, said_asked, said_done, slot, values_only,
+    refused, row_value, said, said_asked, said_done, slot,
 };
 use crate::common::{KitFault, ToolGroup, bench, tool_id};
 use qymcad_tool::FrameHooks;
@@ -204,7 +204,7 @@ impl Recipe for Width {
     /// The walls and the tab into their slots, each its connector by its row: a pick puts a face in its place, and the
     /// change takes the mate's own connectors again.
     fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        let mut state = values_only(&self.spec, target, read)?;
+        let mut state = usual::reopen_from_values(&self.spec, target, read)?;
         let ReopenTarget::Mate(mate) = *target else { return Ok(state) };
         let Some(MateKind::Width(width)) = read.doc.mate(mate).map(|m| &m.kind) else { return Ok(state) };
         let row = |connector| row_value(AnyId::Connector(connector));

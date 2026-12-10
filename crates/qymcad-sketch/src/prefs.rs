@@ -46,6 +46,9 @@ pub struct SketchPrefs {
     /// Whether the badges of the constraints are shown on the sheet; off, a badge shows only at the geometry under the
     /// pointer or selected. Factory on.
     pub show_constraints: Switched,
+    /// Whether the dimensions are shown on the sheet; off, a dimension shows only at the geometry under the pointer
+    /// or selected, selected itself, or in a conflict - as the badges of the constraints hide. Factory on.
+    pub show_dimensions: Switched,
     /// Whether the label of a named dimension leads with its name (`w = 110`). Factory off.
     pub dim_name: Switched,
     /// Whether the label of a dimension set by a formula shows the formula (`2*w+10 = 110`). Factory off.
@@ -68,6 +71,7 @@ impl Default for SketchPrefs {
             point_numbers: Switched::Off,
             geometry_points: Switched::Off,
             show_constraints: Switched::On,
+            show_dimensions: Switched::On,
             dim_name: Switched::Off,
             dim_formula: Switched::Off,
             dim_font: DIM_FONT_FACTORY,
@@ -95,6 +99,7 @@ impl SketchPrefs {
             point_numbers: switch(PrefField::PointNumbers, factory.point_numbers),
             geometry_points: switch(PrefField::GeometryPoints, factory.geometry_points),
             show_constraints: switch(PrefField::ShowConstraints, factory.show_constraints),
+            show_dimensions: switch(PrefField::ShowDimensions, factory.show_dimensions),
             dim_name: switch(PrefField::DimName, factory.dim_name),
             dim_formula: switch(PrefField::DimFormula, factory.dim_formula),
             dim_font: number(PrefField::DimFont, factory.dim_font),
@@ -116,6 +121,8 @@ pub enum PrefField {
     GeometryPoints,
     /// [`SketchPrefs::show_constraints`].
     ShowConstraints,
+    /// [`SketchPrefs::show_dimensions`].
+    ShowDimensions,
     /// [`SketchPrefs::dim_name`].
     DimName,
     /// [`SketchPrefs::dim_formula`].
@@ -132,11 +139,12 @@ pub enum PrefField {
 
 impl PrefField {
     /// Every field, in the order of the settings window.
-    pub const ALL: [PrefField; 10] = [
+    pub const ALL: [PrefField; 11] = [
         PrefField::AutoConstraints,
         PrefField::PointNumbers,
         PrefField::GeometryPoints,
         PrefField::ShowConstraints,
+        PrefField::ShowDimensions,
         PrefField::DimName,
         PrefField::DimFormula,
         PrefField::DimFont,
@@ -153,6 +161,7 @@ impl PrefField {
             PrefField::PointNumbers => "point-numbers",
             PrefField::GeometryPoints => "geometry-points",
             PrefField::ShowConstraints => "show-constraints",
+            PrefField::ShowDimensions => "show-dimensions",
             PrefField::DimName => "dim-name",
             PrefField::DimFormula => "dim-formula",
             PrefField::DimFont => "dim-font",
@@ -283,6 +292,15 @@ fn switch_rows(factory: &SketchPrefs) -> Vec<PrefRow> {
             kind: RowKind::Switch,
             element: Element::OfKind,
             factory: switch(factory.show_constraints),
+        },
+        PrefRow {
+            field: PrefField::ShowDimensions,
+            group: key!("settings-group-display"),
+            label: key!("sk-show-dimensions"),
+            hint: Some(key!("sk-show-dimensions-hint")),
+            kind: RowKind::Switch,
+            element: Element::OfKind,
+            factory: switch(factory.show_dimensions),
         },
         PrefRow {
             field: PrefField::DimName,

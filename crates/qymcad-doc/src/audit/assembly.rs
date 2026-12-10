@@ -12,8 +12,7 @@ use qymcad_value::{CountRange, Limits, count_of};
 
 use crate::Value;
 use crate::records::{
-    CompPatternLayout, CompPatternRec, CompRow, CompRows, ComponentKind, ComponentRec, ConnectorLife, MateKind,
-    RelationJoints, WidthMate,
+    CompPatternLayout, CompPatternRec, ComponentKind, ComponentRec, ConnectorLife, MateKind, RelationJoints, WidthMate,
 };
 
 /// Runs the checks of the assembly.
@@ -167,19 +166,16 @@ fn relations(view: DocView<'_>, faults: &mut Faults) {
     }
 }
 
-/// A pattern's source is a part other than the root - or a sub-assembly repeated as copies of its parts - standing in
-/// the pattern's assembly; its copies are distinct,
+/// A pattern's source is a component other than the root - a part, or a sub-assembly repeated as copies or clones of
+/// its parts - standing in the pattern's assembly; its copies are distinct,
 /// exclude the source, stand in the same assembly, and number the total less one (the total judged when every count
 /// is a plain number; a count given by a formula is judged with the evaluation).
 fn comp_pattern(view: DocView<'_>, pattern: &CompPatternRec, faults: &mut Faults) {
     let at = AnyId::CompPattern(pattern.id);
     let components = view.components();
     match components.get(pattern.source) {
-        // a sub-assembly is repeated as copies of its own parts; a clone builds the body of a part
-        Some(source)
-            if source.parent.is_some()
-                && (source.kind == ComponentKind::Part || pattern.made == crate::CopiesMade::Parts) =>
-        {
+        // a sub-assembly is repeated as copies of its own parts, or as assemblies of clones of them
+        Some(source) if source.parent.is_some() => {
             if source.parent != Some(pattern.parent) {
                 faults.say(
                     FaultCode::PatternParent,
@@ -227,11 +223,9 @@ fn total(layout: &CompPatternLayout) -> Option<u64> {
         |value: &Value| value.input().plain_number().filter(|n| whole(*n)).and_then(|number| count_of(number, range));
     match layout {
         CompPatternLayout::Linear(rows) => {
-            let CompRows { first, second, third } = rows.as_ref();
-            let rows: [&CompRow; 3] = [first, second, third];
             let mut product: u64 = 1;
-            for row in rows {
-                product = product.saturating_mul(u64::from(count(&row.count)?));
+            for one in rows.by_direction() {
+                product = product.saturating_mul(u64::from(count(&one.row.count)?));
             }
             Some(product)
         }

@@ -58,11 +58,10 @@ fn home_of(entry: &RecordEntry<'_>) -> Option<Id<SketchRec>> {
     }
 }
 
-/// The references of one record: structural ones resolve, in the same sketch for sketch items; inputs stand earlier
-/// in the timeline than the reader.
+/// The references of one record: structural ones resolve, in the same sketch for sketch items. The order of the inputs
+/// is judged once for the whole timeline (`timeline::reads_in_turn`).
 fn references(entry: &RecordEntry<'_>, census: &Census, faults: &mut Faults) {
     let holder = entry.id();
-    let reader = census.position(holder);
     for reference in entry.refs().refs() {
         let target = reference.id;
         match reference.role {
@@ -77,14 +76,8 @@ fn references(entry: &RecordEntry<'_>, census: &Census, faults: &mut Faults) {
                 ),
                 Some(_) => {}
             },
-            RefRole::Input => {
-                if let Some(at) = reader
-                    && let Some(read) = census.position(target)
-                    && read > at
-                {
-                    faults.say(FaultCode::ReadsLater, FaultPlace::Record(holder), FaultFacts::Reference { to: target });
-                }
-            }
+            // the order of the inputs is judged once for the whole timeline, by the judge of an edit
+            RefRole::Input => {}
         }
     }
 }

@@ -21,7 +21,8 @@ use qymcad_phrase::{Arg, Measure, Phrase, Precision, key};
 use qymcad_value::{Limits, ZeroRule};
 
 use super::table::{
-    Declared, LONGEST, Number, Read, Span, Takes, angle, count, declared, listed, number, offset, point_or, ratio, size,
+    Declared, LONGEST, Number, Read, Span, Takes, angle, count, declared, listed, number, offset, point_or, ratio,
+    share, size,
 };
 use super::{FeatureBehaviour, Trial};
 
@@ -36,6 +37,11 @@ const AT_VERTEX: Span = Span { min: 0.05, max: 1000.0 };
 /// Where a radius set along an edge of a fillet stands, a share of the edge's length from its start: strictly inside
 /// the edge, a hundredth off either end - nearer, the point is the vertex, which takes a radius of its own.
 const ALONG: Span = Span { min: 0.01, max: 0.99 };
+
+/// Where a span of an edge a fillet rounds or a chamfer bevels starts and ends, a share of the edge's length from its
+/// start: from the very start of the edge to its very end, so a span may run to a vertex and leave no piece of the edge
+/// beside it.
+const EDGE_SPAN: Span = Span { min: 0.0, max: 1.0 };
 
 /// The shoulder of a conic section of a fillet: a share of the line from the middle of its chord to the meeting of the
 /// tangents, strictly inside it - nought is the chord, one the corner; a hundredth off either end keeps the conic's
@@ -132,22 +138,45 @@ pub(super) fn fillet_takes(field: FeatureField) -> Option<Takes> {
         Some(ratio(RHO))
     } else if field == FeatureField::TangencyWeight {
         Some(ratio(TANGENCY_WEIGHT))
-    } else if matches!(
-        field,
-        FeatureField::PartStart | FeatureField::PartEnd | FeatureField::OwnPartStart(_) | FeatureField::OwnPartEnd(_)
-    ) {
-        // a span of an edge stands inside it as a point along it does; the start before the end is checked where the
-        // record enters the kernel (the rebuild's translation)
-        Some(ratio(ALONG))
+    } else if let Some(span) = span_takes(field) {
+        Some(span)
     } else if matches!(field, FeatureField::OwnRadius(_) | FeatureField::PointRadius(_)) {
         // a radius along an edge is above zero: a rounding brought to a point in the middle of its edge is refused, as
         // the bar refuses it
         Some(size(FILLET))
     } else if matches!(field, FeatureField::PointShare(_)) {
-        Some(ratio(ALONG))
+        Some(share(ALONG, ZeroRule::Refused))
     } else {
         matches!(field, FeatureField::VertexRadius(_)).then_some(point_or(AT_VERTEX))
     }
+}
+
+/// The numbers of the span of each edge a blend works, a fillet's or a chamfer's: where it starts and ends, and the
+/// start and the end of each edge given a span of its own; none for whole edges.
+fn span_numbers<'a>(partial: &'a FilletPartial, own: &'a [qymcad_doc::EdgeOwnSpan]) -> Vec<Number<'a>> {
+    let FilletPartial::Span { start, end } = partial else { return Vec::new() };
+    let mut numbers = vec![
+        listed(span_takes, FeatureField::PartStart, key!("f-part-start"), start),
+        listed(span_takes, FeatureField::PartEnd, key!("f-part-end"), end),
+    ];
+    for (index, one) in (0_u32..).zip(own) {
+        let slot = EdgeSlot { index };
+        numbers.push(listed(span_takes, FeatureField::OwnPartStart(slot), key!("f-part-start-of-edge"), &one.start));
+        numbers.push(listed(span_takes, FeatureField::OwnPartEnd(slot), key!("f-part-end-of-edge"), &one.end));
+    }
+    numbers
+}
+
+/// What a field of the span of an edge a blend rounds or bevels takes, the same for a fillet and a chamfer: a span runs
+/// from anywhere on its edge to anywhere after, its very ends among them, in per cent as its field shows it; the start
+/// before the end is checked where the record enters the kernel (the rebuild's translation). `None` for any other
+/// field.
+fn span_takes(field: FeatureField) -> Option<Takes> {
+    matches!(
+        field,
+        FeatureField::PartStart | FeatureField::PartEnd | FeatureField::OwnPartStart(_) | FeatureField::OwnPartEnd(_)
+    )
+    .then_some(share(EDGE_SPAN, ZeroRule::Takes))
 }
 
 /// What a field of a chamfer takes whatever its size is given by. The second number has no spec of the kind alone: it
@@ -155,6 +184,8 @@ pub(super) fn fillet_takes(field: FeatureField) -> Option<Takes> {
 pub(super) fn chamfer_takes(field: FeatureField) -> Option<Takes> {
     if field == FeatureField::Distance {
         Some(size(CORNER_SETBACK))
+    } else if let Some(span) = span_takes(field) {
+        Some(span)
     } else {
         matches!(field, FeatureField::ChamferDistance | FeatureField::OwnChamferDistance(_)).then_some(size(SETBACK))
     }
@@ -267,25 +298,7 @@ impl FeatureBehaviour for FilletFeature {
         if let FilletSection::CurvatureContinuous = &self.section {
             numbers.push(listed(fillet_takes, FeatureField::TangencyWeight, key!("f-tangency-weight"), &self.tangency));
         }
-        if let FilletPartial::Span { start, end } = &self.partial {
-            numbers.push(listed(fillet_takes, FeatureField::PartStart, key!("f-part-start"), start));
-            numbers.push(listed(fillet_takes, FeatureField::PartEnd, key!("f-part-end"), end));
-            for (index, own) in (0_u32..).zip(&self.edge_spans) {
-                let slot = EdgeSlot { index };
-                numbers.push(listed(
-                    fillet_takes,
-                    FeatureField::OwnPartStart(slot),
-                    key!("f-part-start-of-edge"),
-                    &own.start,
-                ));
-                numbers.push(listed(
-                    fillet_takes,
-                    FeatureField::OwnPartEnd(slot),
-                    key!("f-part-end-of-edge"),
-                    &own.end,
-                ));
-            }
-        }
+        numbers.extend(span_numbers(&self.partial, &self.edge_spans));
         for (index, own) in (0_u32..).zip(&self.edge_radii) {
             numbers.push(listed(
                 fillet_takes,
@@ -354,6 +367,7 @@ impl FeatureBehaviour for ChamferFeature {
                 }
             }
         }
+        numbers.extend(span_numbers(&self.partial, &self.edge_spans));
         numbers
     }
 

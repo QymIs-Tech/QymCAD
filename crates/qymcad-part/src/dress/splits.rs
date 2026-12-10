@@ -12,9 +12,9 @@ use qymcad_ops::OffsetBy;
 use qymcad_phrase::key;
 use qymcad_pick::WantKind;
 use qymcad_tool::{
-    Aim, BodiesOutcome, ContractPoint, Derived, Drives, Editing, FieldCase, FieldKey, HandleKey, HandleKind,
-    HandlePlace, HandleSpec, HitAnswer, IconId, Need, Outcome, Pick, Shown, Skip, SkipWhy, SlotKey, Takes, ToolRead,
-    ToolSpec, ToolState, Wanted, WorkbenchId, usual,
+    Aim, BodiesOutcome, ContractPoint, Derived, Drives, FieldCase, FieldKey, HandleKey, HandleKind, HandlePlace,
+    HandleSpec, HitAnswer, IconId, Need, Outcome, Pick, Shown, Skip, SkipWhy, SlotKey, Takes, ToolRead, ToolSpec,
+    ToolState, Wanted, WorkbenchId, usual,
 };
 
 use super::kit::{
@@ -149,8 +149,8 @@ impl Recipe for Splitter {
     }
 
     /// The body is the one picked, else the body of the face the plane is taken from. The count of pieces is the
-    /// operation's to fill from its trial of the split, so the request leaves it at its default; a split being edited
-    /// keeps the pieces deleted from it.
+    /// operation's to fill from its trial of the split, so the request leaves it at its default; the pieces deleted
+    /// from a split being edited are its node's ([`qymcad_doc::Node::dropped`]) and stay.
     fn build(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<FeatureKind, Wanted> {
         let plane = self.split_plane(inputs, read)?;
         let source = match kit::body_in(inputs, &self.body) {
@@ -161,15 +161,12 @@ impl Recipe for Splitter {
         if self.splits == Splits::Faces {
             return Ok(FeatureKind::SplitFace(SplitFaceFeature { source, plane: plane.plane, offset }));
         }
-        let mut split =
-            SplitBodyFeature { source, plane: plane.plane, offset, pieces: PieceCount::default(), dropped: Vec::new() };
-        if let Editing::Node(node) = inputs.editing()
-            && let Some(node) = read.doc.node(node)
-            && let FeatureKind::SplitBody(was) = &node.kind
-        {
-            split.dropped.clone_from(&was.dropped);
-        }
-        Ok(FeatureKind::SplitBody(split))
+        Ok(FeatureKind::SplitBody(SplitBodyFeature {
+            source,
+            plane: plane.plane,
+            offset,
+            pieces: PieceCount::default(),
+        }))
     }
 
     fn read_back(&self, kind: &FeatureKind, state: &mut ToolState) {

@@ -144,7 +144,7 @@ fn node_case(what: &str, kind: impl FnOnce(&mut Make) -> FeatureKind) -> Case {
         let part = m.r();
         let kind = kind(m);
         held = Some(kind.clone());
-        Node { id, name: named(), kind, part, state: NodeState::Active }
+        Node { id, name: named(), kind, part, state: NodeState::Active, dropped: Vec::new() }
     });
     made.code = held.as_ref().map(FeatureKind::code);
     made.kind = held;

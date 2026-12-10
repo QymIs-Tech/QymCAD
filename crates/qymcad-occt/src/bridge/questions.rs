@@ -80,6 +80,8 @@ pub(crate) struct SolidRow {
     pub(crate) centre: Point3,
     /// Its volume.
     pub(crate) volume: Volume,
+    /// The name of its face of the least name, none where no face of it is named.
+    pub(crate) mark: Option<NameId>,
 }
 
 /// A face of a shape as `qym_ask_faces` lists it: [`qymcad_kernel_port::FaceInfo`] with its label, which the
@@ -269,7 +271,14 @@ pub(crate) fn solids(cx: &Context, shape: &Shape) -> Result<Vec<SolidRow>, Refus
         // SAFETY: the context and the shape live for the call; `out` points at a local the entry writes once.
         unsafe { qym_ask_solids(cx.record(), shape.ptr(), out) }
     })?;
-    Ok(rows.into_iter().map(|r| SolidRow { centre: point_of(r.centre), volume: Volume::mm3(r.volume) }).collect())
+    Ok(rows
+        .into_iter()
+        .map(|r| SolidRow {
+            centre: point_of(r.centre),
+            volume: Volume::mm3(r.volume),
+            mark: Label::of(r.mark).and_then(Label::name),
+        })
+        .collect())
 }
 
 /// The faces, in the order of the shape.

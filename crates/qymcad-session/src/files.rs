@@ -157,6 +157,8 @@ pub enum Dialog {
     Unsaved(UnsavedQuestion),
     /// An autosave holds work a run did not end cleanly with.
     Recovery(RecoveryOffer),
+    /// A step the person made took away the support of sketches ([`crate::SeatLostQuestion`]).
+    SeatLost(crate::SeatLostQuestion),
 }
 
 /// How the program is ending.
@@ -415,6 +417,10 @@ impl Session {
             LoadPurpose::Open | LoadPurpose::Recover(_) => Choice::Open,
         };
         let id = self.jobs.spawn(spec, load_job(work));
+        // the file asked last is the one open: a load asked before it (the project the program started with, a file
+        // opened a moment before) is no longer awaited, and lands as nothing whenever it ends. Reported behaviour: a
+        // copy of a project opened under another name saved into the file it was copied from.
+        self.loads.clear();
         self.loads.insert(id, opening);
         FileOutcome::Started(id)
     }

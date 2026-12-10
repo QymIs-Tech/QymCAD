@@ -122,8 +122,8 @@ pub(super) fn pick_owner(
 /// never solved: the released program measured 60 mm of drift per solve, without end, and refused the click of a
 /// joint's end at once, before the geometry was read. A mate's or a standalone connector's pick is not refused, as
 /// released. The same verdict is given to a joint the document already holds when its parts are solved
-/// (`qymcad_rebuild`'s assembly problem): an end whose part a slider laid later moves is left out of the solve and named.
-/// What moves is read off every joint of the document, as the lead of a drag reads it.
+/// (`qymcad_rebuild`'s assembly problem): an end whose part a slider laid later moves is left out of the solve and
+/// named. What moves is read off every joint of the document, as the lead of a drag reads it.
 ///
 /// # Errors
 ///
@@ -237,6 +237,7 @@ pub(super) fn check_add(view: DocView<'_>, context: &ContextPath, joint: &NewJoi
     if first == second {
         return Err(at_record(Phrase::new(key!("joint-same-part")), AnyId::Component(first)));
     }
+    super::tree::not_inside_one_copy(view, &[first, second])?;
     let tree = view.components();
     if tree.within(Nest { inner: first, outer: second }) || tree.within(Nest { inner: second, outer: first }) {
         return Err(at_record(Phrase::new(key!("joint-owner-inside-other")), AnyId::Component(second)));

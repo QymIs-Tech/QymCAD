@@ -164,7 +164,7 @@ fn the_dimension_of_the_circle_of_a_polygon_double_clicked_opens_the_box_of_the_
 }
 
 /// The number of dimensions of the open sketch.
-fn dimensions(driver: &mut qymcad_harness::Driver) -> usize {
+pub(super) fn dimensions(driver: &mut qymcad_harness::Driver) -> usize {
     let sketch = super::open_sketch(driver);
     driver
         .harness()
@@ -275,4 +275,83 @@ fn a_reference_dimension_reopened_and_entered_unchanged_is_let_go() {
     driver.quit();
     assert!(opened, "the double click on {:?} opened no box", label.words);
     assert_eq!(left, None, "the tool in hand after Enter on the reference left as it stood");
+}
+
+/// Where a dimension is laid: the line clicked at `on`, the label put at `label`.
+struct LaidAt {
+    on: Point2,
+    label: Point2,
+}
+
+/// A dimension laid with the dimension tool as `at` says, its value typed `value` and named `name` when one is given.
+fn dimensioned(driver: &mut qymcad_harness::Driver, at: &LaidAt, value: &str, name: Option<&str>) {
+    let LaidAt { on, label } = *at;
+    let tool = driver.tool("sketch", code!("dim")).expect("the dimension tool");
+    driver.take(&tool).expect("taken");
+    driver.click_aim(&Aim::Sheet(on)).expect("the line clicked");
+    for step in 1..=8 {
+        let toward = Point2 { x: on.x, y: on.y + (label.y - on.y) * f64::from(step) / 8.0 };
+        let pos = driver.aim(&Aim::Sheet(toward)).expect("on screen");
+        driver.move_to(pos);
+    }
+    driver.click_aim(&Aim::Sheet(label)).expect("the place clicked");
+    let field = driver.harness().held(|held| held.shown_fields().first().map(|field| field.key.clone())).flatten();
+    let field = field.expect("the box of the value");
+    driver.type_field(&field, value).expect("the value typed");
+    if let Some(name) = name {
+        driver.name_field(&field, name).expect("the name typed");
+    }
+    driver.enter().expect("Enter");
+    driver.put_down().expect("put down");
+}
+
+/// A DIMENSION WHOSE FORMULA READS A DRIVER TAKES A DRIVER OF ITS OWN: the line's dimension 30 named w, a second line's
+/// dimension typed w*2; the second reopened by a double click on its label, named h and Enter - the document holds h,
+/// the second dimension's name. Reported behaviour: a dimension whose value was a formula of another driver could not
+/// be given a driver.
+#[test]
+fn a_dimension_whose_formula_reads_a_driver_takes_a_driver_of_its_own() {
+    let mut driver = start("dim-driver-of-a-formula");
+    Fixture::LineInSketch.build(&mut driver).expect("a line in a sketch");
+    let line = driver.tool("sketch", code!("line")).expect("the line tool");
+    let ends = vec![Aim::Sheet(Point2 { x: 0.0, y: 20.0 }), Aim::Sheet(Point2 { x: 30.0, y: 20.0 })];
+    driver.use_tool(&qymcad_harness::ToolUse::drawn(line, ends)).expect("a second line");
+    dimensioned(
+        &mut driver,
+        &LaidAt { on: Point2 { x: 10.0, y: 0.0 }, label: Point2 { x: 10.0, y: 8.0 } },
+        "30",
+        Some("w"),
+    );
+    dimensioned(
+        &mut driver,
+        &LaidAt { on: Point2 { x: 15.0, y: 20.0 }, label: Point2 { x: 15.0, y: 28.0 } },
+        "w*2",
+        None,
+    );
+    let names = |driver: &qymcad_harness::Driver| {
+        driver
+            .harness()
+            .read(|read| read.doc().names().all().map(|given| given.name.as_str().to_owned()).collect::<Vec<_>>())
+            .unwrap_or_default()
+    };
+    let before = names(&driver);
+    let label = painted_on_sheet(&mut driver).into_iter().find(|run| run.words.ends_with("= 60"));
+    let Some(label) = label else {
+        let drawn: Vec<String> = painted_on_sheet(&mut driver).into_iter().map(|run| run.words).collect();
+        driver.quit();
+        panic!("GUARD: the second dimension reads 60: {drawn:?}, names {before:?}");
+    };
+    driver.double_click(egui::pos2(label.left + 4.0, label.bottom - 4.0)).expect("the label double-clicked");
+    driver.settle().expect("settled");
+    let field = driver.harness().held(|held| held.shown_fields().first().map(|field| field.key.clone())).flatten();
+    let typed_h = field.map(|field| driver.name_field(&field, "h"));
+    let entered = driver.enter();
+    driver.settle().expect("settled");
+    let after = names(&driver);
+    let told = driver.harness().told().into_iter().map(|told| told.words).collect::<Vec<_>>();
+    driver.quit();
+    assert!(
+        after.iter().any(|name| name == "h"),
+        "named {typed_h:?}, Enter {entered:?}: names {before:?} -> {after:?}, said {told:?}"
+    );
 }

@@ -21,8 +21,8 @@ use qymcad_tool::{
 };
 
 use super::kit::{
-    Basis, Built, Counts, FIRST_FRONT, Follows, Held, ONE, Recipe, SlotDraft, Steps, component_of, contract, head,
-    no_press, nothing_derived, one_tool, parts, planes_known, put_down, row_value, sketched_after, slot, values_only,
+    Basis, Built, Counts, FIRST_FRONT, Follows, Held, ONE, Recipe, SlotDraft, Steps, contract, copied_component, head,
+    no_press, nothing_derived, one_tool, parts, planes_known, put_down, row_value, sketched_after, slot,
 };
 use crate::common::{KitFault, ToolGroup, assembly_worked_in, bench, builtin, tool_id};
 
@@ -141,7 +141,7 @@ impl Recipe for Mirror {
     /// The part taken named on the bar, as the released bar named it: the plane asked for it ("the copy of name
     /// appears mirrored in it", `mp-pick`) while no plane is taken, then the plane taken for it (`mp-plane-taken-of`).
     fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
-        let part = state.values(&self.part).first().and_then(|value| component_of(value, read.doc));
+        let part = state.values(&self.part).first().and_then(|value| copied_component(value, read));
         let Some(part) = part else { return nothing_derived() };
         let name = qymcad_doc::display_name_arg(&read.doc, AnyId::Component(part));
         let asks = usual::slot_asks(state, &self.plane, Phrase::new(key!("mp-pick")).with("name", name.clone()));
@@ -155,7 +155,7 @@ impl Recipe for Mirror {
     /// the world inside every assembly above it), and its copy moved to the reflection of the part, in one step.
     fn build(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<Product, Wanted> {
         let wants_part = || Wanted::Slot(self.part.clone());
-        let source = inputs.items(&self.part).first().and_then(|v| component_of(v, read.doc)).ok_or_else(wants_part)?;
+        let source = inputs.items(&self.part).first().and_then(|v| copied_component(v, read)).ok_or_else(wants_part)?;
         let into = assembly_worked_in(read.doc, read.path).ok_or_else(wants_part)?;
         let wants_plane = || Wanted::Slot(self.plane.clone());
         let plane =
@@ -203,7 +203,7 @@ impl Recipe for Mirror {
     /// The source into its slot; the plane into its slot when the node's normal, seen in the world through the
     /// source's placement, runs along a base plane's; otherwise the plane waits to be picked again.
     fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        let mut state = values_only(&self.spec, target, read)?;
+        let mut state = usual::reopen_from_values(&self.spec, target, read)?;
         let ReopenTarget::Node(node) = *target else { return Ok(state) };
         let Some(FeatureKind::MirrorPart(mirror)) = read.doc.node(node).map(|n| &n.kind) else { return Ok(state) };
         state.slots.insert(self.part.clone(), SlotFill::of(vec![row_value(AnyId::Component(mirror.source))]));

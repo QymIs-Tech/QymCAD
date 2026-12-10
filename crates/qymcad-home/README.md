@@ -33,6 +33,7 @@ open a file or a page, show a folder, choose a file, put up a message box.
 - `safe_file_stem`, `safe_file_stem_or`, `EmptyStem`, `FileStem` - a typed title turned into a file name that cannot leave its folder; an empty one named `untitled`, or `part` for a part of the library
 - `write_atomically`, `write_folder_atomically` - the one write of a person's file or folder: whole new or the old one
 - `write_keeping_previous`, `Kept` - the same write, the file it replaces kept as a backup
+- `made_folder` - a folder of the person's made where it is missing, so the system can show it
 - `Watcher::start`, `Watcher::start_waking`, `Wake`, `Watcher::drain`, `Watcher::stop`, `Survey`, `ResourceEvent` - the one watcher of resource
   folders on a service thread; a change is decided by content, not by a clock
 - `Os`, `OsTarget`, `FileAsk`, `FileFilter`, `Chosen` - open, reveal, browse, choose a file, a message box; the

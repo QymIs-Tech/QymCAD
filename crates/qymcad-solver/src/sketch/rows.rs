@@ -20,10 +20,10 @@
 //! a part past the dense step (`lm.rs`), whose sparse factor has an order of its own.
 
 use super::plain::PlainProducts;
-use qymcad_math::Vec2;
+use qymcad_math::{Angle, Vec2};
 
 use super::layout::Now;
-use super::{ArcKeys, DistanceAxis, EllipseKeys, LineKeys, PointKey, Rim, RimSide, SolverConstraint, Touch};
+use super::{ArcKeys, DistanceAxis, EllipseKeys, LineKeys, PointKey, Rim, RimSide, SolverConstraint, Touch, Turning};
 
 /// The shortest length the slope of a distance divides by: two points at one place have no way between them.
 const SHORTEST: f64 = 1e-12;
@@ -111,6 +111,7 @@ pub(crate) fn row_count(constraint: &SolverConstraint) -> usize {
         | SolverConstraint::Concentric { .. }
         | SolverConstraint::Collinear { .. }
         | SolverConstraint::Midpoint { .. }
+        | SolverConstraint::Turned(_)
         | SolverConstraint::MidpointOnArc { .. }
         | SolverConstraint::Symmetric { .. }
         | SolverConstraint::Image { .. } => 2,
@@ -228,6 +229,7 @@ fn made(constraint: &SolverConstraint, at: &Eval<'_>, want: Want) -> Option<Vec<
             Some(vec![row])
         }
         SolverConstraint::Midpoint { point, of } => midpoint(now, *point, *of),
+        SolverConstraint::Turned(turning) => turned(now, *turning),
         SolverConstraint::MidpointOnArc { point, of } => midpoint_on_arc(now, *point, *of),
         SolverConstraint::TangentLine { line, centre } => {
             let row = on_line(now, *centre, *line, Asked { signed: Signed::Unsigned, want })?;
@@ -489,6 +491,25 @@ fn midpoint(now: &Now<'_>, point: PointKey, of: LineKeys) -> Option<Vec<Row>> {
     ])
 }
 
+/// The two rows of `to - centre = R(turn) (from - centre)`: linear, their slopes the constants of the turn.
+fn turned(now: &Now<'_>, at: Turning) -> Option<Vec<Row>> {
+    let Turning { centre, from, to, turn } = at;
+    let c = now.point(centre)?;
+    let d = now.point(from)? - c;
+    let e = now.point(to)? - c;
+    let (sin, cos) = turn.to_radians().sin_cos();
+    Some(vec![
+        Row::of(e.x - (cos * d.x - sin * d.y))
+            .point(to, Vec2 { x: 1.0, y: 0.0 })
+            .point(from, Vec2 { x: -cos, y: sin })
+            .point(centre, Vec2 { x: cos - 1.0, y: -sin }),
+        Row::of(e.y - (sin * d.x + cos * d.y))
+            .point(to, Vec2 { x: 0.0, y: 1.0 })
+            .point(from, Vec2 { x: -sin, y: -cos })
+            .point(centre, Vec2 { x: sin, y: cos - 1.0 }),
+    ])
+}
+
 /// A point and its image under a rigid map, as an image tie holds them.
 #[derive(Clone, Copy)]
 struct Imaging {
@@ -640,10 +661,7 @@ fn arc_length(now: &Now<'_>, arc: ArcKeys, value: f64) -> Option<Vec<Row>> {
     let radius = length(to_start);
     let start_angle = to_start.heading().to_radians();
     let end_angle = to_end.heading().to_radians();
-    let run = qymcad_curve2::ArcRun {
-        from: qymcad_math::Angle::radians(start_angle),
-        to: qymcad_math::Angle::radians(end_angle),
-    };
+    let run = qymcad_curve2::ArcRun { from: Angle::radians(start_angle), to: Angle::radians(end_angle) };
     let signed = qymcad_curve2::Sweep::between(run, arc.winding).radians();
     let (sweep, way) = (signed.abs(), signed.signum());
     let start2 = to_start.plain_dot(to_start).max(NO_ARMS);

@@ -21,8 +21,8 @@ use std::collections::BTreeMap;
 
 use qymcad_curve2::Curve;
 use qymcad_doc::{
-    AnyId, DocView, Edit, EntityRec, EntityUse, Id, IdMap, IdMove, ProjectedCurve, ProjectionFollow, ProjectionRec,
-    ProjectionSource, Record, Refusal, SketchPointRec, SketchRec, StoreEdit,
+    AnyId, BodyRef, BodySlot, DocView, Edit, EntityRec, EntityUse, Id, IdMap, IdMove, ProjectedCurve, ProjectionFollow,
+    ProjectionRec, ProjectionSource, Record, Refusal, SketchPointRec, SketchRec, StoreEdit, TopoRef,
 };
 use qymcad_math::{Point2, tol};
 
@@ -31,6 +31,7 @@ use super::lay::{Anchors, lay};
 use super::refusals;
 use super::relaid::{places, relaid};
 use super::work::Work;
+use crate::feature::{PastReads, past_its_reads};
 use crate::remove::{deletion, remove_all};
 use crate::{
     Applied, Cascade, DerivedFacts, EdgeRef, FaceRef, LayProjections, ProjSource, ProjectInto, ProjectedEdge,
@@ -62,10 +63,71 @@ fn asked(source: &ProjSource) -> Vec<Asked> {
     }
 }
 
+/// THE BODY A PROJECTION INTO `sketch` READS ITS EDGES ON: the body clicked, unless that body is built on the sketch
+/// itself (an extrusion of it, a fillet of that extrusion). A sketch is out of the history, so the elements are read
+/// then where they were made - the latest node of the part that made a face of the elements `names` name
+/// ([`qymcad_doc::nodes_of_name`]), standing no later than the node clicked and not built on the sketch. Reported
+/// behaviour: an edge of a body a fillet rounded after the sketch's own extrusion could not be projected into the sketch
+/// ("the sketch cannot read what is built from itself"), and was taken once the bar was rolled back above the fillet.
+/// `clicked` when no such maker is known: what is truly built from the sketch is still refused.
+fn read_where_made(view: DocView<'_>, facts: &dyn DerivedFacts, sketch: Id<SketchRec>, picked: AskedOn<'_>) -> BodyRef {
+    let AskedOn { clicked, names } = picked;
+    let built = crate::built_on(view, &[AnyId::Sketch(sketch)]);
+    if !built.contains(&AnyId::Node(clicked.node)) {
+        return clicked;
+    }
+    let timeline = view.timeline();
+    let Some(part) = timeline.node(clicked.node).map(|node| node.part) else { return clicked };
+    let Some(until) = timeline.position(clicked.node) else { return clicked };
+    let maker = names
+        .query
+        .picked()
+        .iter()
+        .flat_map(|pick| qymcad_doc::nodes_of_name(facts.names(), pick.name))
+        .filter(|node| !built.contains(&AnyId::Node(*node)))
+        .filter(|node| timeline.node(*node).is_some_and(|held| held.part == part))
+        .filter_map(|node| timeline.position(node).filter(|at| *at <= until).map(|at| PlacedNode { node, at }))
+        .max_by_key(|placed| placed.at);
+    maker.map_or(clicked, |placed| BodyRef { node: placed.node, slot: BodySlot::OWN })
+}
+
+/// The body a projection was asked on, and the elements on it.
+#[derive(Clone, Copy)]
+struct AskedOn<'a> {
+    clicked: BodyRef,
+    names: &'a TopoRef,
+}
+
+/// A node and its place in the order of building.
+#[derive(Clone, Copy)]
+struct PlacedNode {
+    node: Id<qymcad_doc::Node>,
+    at: usize,
+}
+
+/// The records the request `op` makes, each reading its edges on a body not built on its sketch
+/// ([`read_where_made`]).
+fn asked_where_made(view: DocView<'_>, facts: &dyn DerivedFacts, op: &ProjectInto) -> Vec<Asked> {
+    let read = |clicked: BodyRef, names: &TopoRef| read_where_made(view, facts, op.sketch, AskedOn { clicked, names });
+    let source = match &op.source {
+        ProjSource::Edges(edges) => ProjSource::Edges(
+            edges
+                .iter()
+                .map(|edge| EdgeRef { body: read(edge.body, &edge.edges), edges: edge.edges.clone() })
+                .collect(),
+        ),
+        ProjSource::FaceOutline(FaceRef { body, face }) => {
+            ProjSource::FaceOutline(FaceRef { body: read(*body, face), face: face.clone() })
+        }
+    };
+    asked(&source)
+}
+
 /// Makes the projections of body geometry into a sketch, their curves laid from the edges `facts` puts into it.
 pub(super) fn project(edit: &mut Edit<'_>, op: &ProjectInto, facts: &dyn DerivedFacts) -> Result<Applied, Refusal> {
+    let wanted = asked_where_made(edit.view().as_view(), facts, op);
     let mut work = Work::open(edit, op.sketch)?;
-    for one in asked(&op.source) {
+    for one in wanted {
         // a source the rebuild cannot lay is refused in its words: a part placed nowhere, an edge that does not
         // resolve - never laid as an empty projection said nothing of
         if let Some(refusal) = facts.projection_refusal(op.sketch, &one.source) {
@@ -84,7 +146,10 @@ pub(super) fn project(edit: &mut Edit<'_>, op: &ProjectInto, facts: &dyn Derived
         })?;
         work.made(AnyId::Projection(id));
     }
-    work.close()
+    let applied = work.close()?;
+    let cycle = refusals::seat_built_on_it(op.sketch);
+    past_its_reads(edit, PastReads { held: AnyId::Sketch(op.sketch), facts, cycle })?;
+    Ok(applied)
 }
 
 /// What the edges of one projection were laid as.
@@ -188,11 +253,14 @@ fn to_lay(sketch: &SketchRec, facts: &dyn DerivedFacts) -> Vec<Fresh> {
 }
 
 /// The refusal of a lay of the projections of a sketch where there is nothing to lay: every edge the derived data
-/// gives is held by a curve already, or nothing is built for them. `None` when there is something to lay or the sketch
-/// is not there (the check of the records refuses that).
+/// gives is held by a curve already, and every curve stands where its body lays it now, or nothing is built for them.
+/// `None` when there is something to lay - an edge new, or a curve its rebuilt body moved, which the settle of the
+/// sketch the lay touches writes back ([`super::relaid::write_back`]) - or the sketch is not there (the check of the
+/// records refuses that).
 pub(super) fn nothing_to_lay(view: DocView<'_>, lay: LayProjections, facts: &dyn DerivedFacts) -> Option<Refusal> {
     let sketch = view.sketch(lay.sketch)?;
-    to_lay(sketch, facts).is_empty().then(|| refusals::nothing_to_lay(lay.sketch))
+    let still = to_lay(sketch, facts).is_empty() && !super::relaid::relaid_moved(sketch, facts);
+    still.then(|| refusals::nothing_to_lay(lay.sketch))
 }
 
 /// Lays the edges of the projections of a sketch that no curve of theirs holds, from the edges `facts` puts into the
@@ -223,6 +291,10 @@ pub(super) fn lay_projections(
             record.curves.extend(laid.curves);
         }
     }
+    // the curves its rebuilt body moved stand where the body lays them now; the settle of the sketch this touches
+    // solves what is tied or dimensioned to them
+    let moved = relaid(&work.sketch, facts);
+    super::relaid::write_back(&mut work.sketch, &moved);
     work.close()
 }
 

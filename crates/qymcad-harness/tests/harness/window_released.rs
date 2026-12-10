@@ -305,6 +305,83 @@ fn the_menu_of_a_component_counts_the_selected_pastes_here_and_exports_it() {
     assert!(written.contains("ISO-10303-21"), "the part was not exported");
 }
 
+/// The name the chooser of the last file asked was offered with.
+fn offered_name(driver: &Driver) -> Option<String> {
+    driver.harness().os().asked().last().and_then(|asked| asked.file_name.clone())
+}
+
+/// A row exported and the name its file is to be offered under.
+struct Offer {
+    row: AnyId,
+    wanted: String,
+}
+
+/// AN EXPORT FROM THE MENU OF A ROW IS OFFERED UNDER THE PATH OF THE ROW: in an assembly, a sub-assembly made with U and
+/// a part made in it with N; from the sub-assembly, the part's row exports STEP and the chooser offers the names of
+/// the sub-assembly and the part joined by `_`; from the root, the sub-assembly's row offers its own name. Reported
+/// behaviour: a part exported from the menu of its row was offered under the name of the project, wanted as
+/// `Torso_Head_Ear` for the part Ear in the sub-assembly Head of Torso.
+#[test]
+fn an_export_from_the_menu_of_a_row_is_offered_under_the_path_of_the_row() {
+    let mut driver = start("export-under-the-path");
+    Fixture::EmptyAssembly.build(&mut driver).expect("an assembly");
+    driver.key(egui::Key::U).expect("a sub-assembly made and stepped into");
+    driver.key(egui::Key::N).expect("a part made in it and stepped into");
+    driver.settle().expect("settled");
+    let part = driver
+        .harness()
+        .read(|read| {
+            let doc = read.doc();
+            doc.components().store().iter().filter(|c| c.kind == qymcad_doc::ComponentKind::Part).last().map(|c| c.id)
+        })
+        .flatten()
+        .expect("a part in a sub-assembly");
+    let sub = driver
+        .harness()
+        .read(|read| read.doc().component(part).and_then(|c| c.parent))
+        .flatten()
+        .map(AnyId::Component)
+        .expect("the sub-assembly holding it");
+    let part = AnyId::Component(part);
+    // up to the sub-assembly, whose tree shows the part
+    driver.key_with(egui::Key::Enter, egui::Modifiers::COMMAND).expect("one level up");
+    driver.settle().expect("settled");
+    let mut faults = Vec::new();
+    let step = driver.harness().say(
+        &qymcad_phrase::Phrase::new(key!("file-export-as")).with("format", qymcad_phrase::Arg::Text("STEP".to_owned())),
+    );
+    let offers = [
+        Offer {
+            row: part,
+            wanted: format!(
+                "{}_{}.step",
+                driver.row_words(sub).expect("the name of the sub-assembly"),
+                driver.row_words(part).expect("the name of the part")
+            ),
+        },
+        Offer { row: sub, wanted: format!("{}.step", driver.row_words(sub).expect("the name of the sub-assembly")) },
+    ];
+    for Offer { row, wanted } in offers {
+        let at = row_rect(&driver, row).center();
+        driver.click_with(at, Button::Secondary).expect("the menu of the row");
+        driver.press(key!("act-export")).expect("the submenu of the export");
+        driver.press_words(&step).expect("STEP in the submenu");
+        driver.settle().expect("settled");
+        let offered = offered_name(&driver);
+        if offered.as_deref() != Some(wanted.as_str()) {
+            faults.push(format!("{row:?}: offered {offered:?}, wanted {wanted:?}"));
+        }
+        // the chooser closed without a file, as the person closes it
+        let _closed = driver.harness().os().answer(qymcad_home::Chosen::Nothing);
+        driver.settle().expect("settled");
+        // up to the root, whose tree shows the sub-assembly
+        driver.key_with(egui::Key::Enter, egui::Modifiers::COMMAND).expect("one level up");
+        driver.settle().expect("settled");
+    }
+    driver.quit();
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
 /// Every file named `name` under `folder`, at any depth.
 fn files_named(folder: &std::path::Path, name: &str) -> Vec<std::path::PathBuf> {
     let Ok(entries) = std::fs::read_dir(folder) else { return Vec::new() };

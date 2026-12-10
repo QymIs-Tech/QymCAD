@@ -272,9 +272,9 @@ fn an_edge_of_the_body_is_measured_once_the_person_projects_it() {
 
 /// NOTHING OF THE BODY UNDER THE SKETCH IS PICKED WITH NOTHING IN HAND: on the sketch seated on the top of the block,
 /// nothing in hand, a click on the middle of the far edge of the top (20, 30) on the sheet, on the top face and on that
-/// edge aimed in the view selects nothing of the body - a thing of a body is not part of the sketch until the person projects it. Reported
-/// behaviour: with "In context" or the bodies shown, the Select tool picked the edges and faces of the bodies in a
-/// sketch.
+/// edge aimed in the view selects nothing of the body - a thing of a body is not part of the sketch until the person
+/// projects it. Reported behaviour: with "In context" or the bodies shown, the Select tool picked the edges and faces
+/// of the bodies in a sketch.
 #[test]
 fn nothing_of_the_body_under_the_sketch_is_picked_with_nothing_in_hand() {
     let mut driver = on_block_top("edge-not-picked");
@@ -301,4 +301,41 @@ fn nothing_of_the_body_under_the_sketch_is_picked_with_nothing_in_hand() {
         !picked.iter().any(|item| item.contains("Body")),
         "a thing of the body was picked with nothing in hand: {picked:?}"
     );
+}
+
+/// A DIMENSION REOPENED LIGHTS NO EDGE OF THE BODY UNDER THE SKETCH: on the sketch seated on the top of the block, a
+/// line from (5, 5) to (15, 5) dimensioned and its label double-clicked - the dimension's box open, a tool in hand
+/// with no slot to click into - the pointer resting on the far edge of the top lights nothing along it. Reported
+/// behaviour: editing a dimension, the pointer lit the edges of the part behind the sketch.
+#[test]
+fn a_dimension_reopened_lights_no_edge_of_the_body_under_the_sketch() {
+    let mut driver = on_block_top("dim-reopened-lights-no-edge");
+    let line = driver.tool("sketch", code!("line")).expect("the line tool");
+    let ends = vec![Aim::Sheet(Point2 { x: 5.0, y: 5.0 }), Aim::Sheet(Point2 { x: 15.0, y: 5.0 })];
+    driver.use_tool(&qymcad_harness::ToolUse::drawn(line, ends)).expect("the line drawn");
+    let dim = driver.tool("sketch", code!("dim")).expect("the dimension tool");
+    driver.take(&dim).expect("taken");
+    driver.click_aim(&Aim::Sheet(Point2 { x: 10.0, y: 5.0 })).expect("the line clicked");
+    for step in 6..=12 {
+        let pos = driver.aim(&Aim::Sheet(Point2 { x: 10.0, y: f64::from(step) })).expect("on screen");
+        driver.move_to(pos);
+    }
+    driver.click_aim(&Aim::Sheet(Point2 { x: 10.0, y: 12.0 })).expect("the place clicked");
+    driver.enter().expect("Enter");
+    driver.put_down().expect("put down");
+    let label = super::painted_on_sheet(&mut driver).into_iter().find(|run| run.words == "10").expect("the label 10");
+    driver.double_click(egui::pos2(label.left + 4.0, label.bottom - 4.0)).expect("the label double-clicked");
+    driver.settle().expect("settled");
+    let reopened = driver.tool_in_hand().is_some();
+    let sheet =
+        |driver: &mut Driver, at: Point2| driver.sheet_on_screen(at).expect("the sketch open").expect("on screen");
+    let face = sheet(&mut driver, Point2 { x: 20.0, y: 15.0 });
+    let edge = sheet(&mut driver, Point2 { x: 20.0, y: 30.0 });
+    let along = sheet(&mut driver, Point2 { x: 6.0, y: 30.0 });
+    let away = super::resting_at(&mut driver, face);
+    let near = super::resting_at(&mut driver, edge);
+    let lit = super::changed_near(&super::Shots { before: &away, after: &near }, along, 2.0);
+    driver.quit();
+    assert!(reopened, "GUARD: the label double-clicked reopens the dimension");
+    assert_eq!(lit, 0, "the edge of the body lit with the dimension reopened");
 }

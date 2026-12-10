@@ -232,6 +232,17 @@ pub enum LoftSection {
 }
 
 impl LoftFeature {
+    /// WHAT THE LOFT ASKS OF A CONTOUR SECTION: a solid runs through regions, so its section must close; a surface
+    /// runs through runs of curves, open or closed - what the reopen and the check ask; the rebuild reads a solid's
+    /// sections as regions and a surface's as runs by its two ways of building them.
+    #[must_use]
+    pub fn section_asked(&self) -> crate::ContourAsked {
+        match self.result {
+            LoftResult::Solid(_) => crate::ContourAsked::Region,
+            LoftResult::Surface => crate::ContourAsked::Run,
+        }
+    }
+
     /// THE LOFT THROUGH `ordered`, its sections in order: the contours kept in their order, each face held at its
     /// place among them all; along `path` where one is given.
     #[must_use]

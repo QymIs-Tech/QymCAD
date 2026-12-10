@@ -43,11 +43,11 @@ pub struct Deletion {
 ///
 /// A body goes as the released program deleted it: the own body of a node goes by the earliest node of the chain that
 /// made it, walked from its maker to the maker of the body it worked on (a boolean its base, a stitch its first sheet,
-/// a replaced surface its body, any other node the body it consumed) while that body is the own body of its maker. So a body a fillet and a shell changed goes with the extrude that first made it, and
-/// the fillet and the shell are what is built on it. A further piece of a cut goes as itself and the operations refuse
-/// it in words; the walk stops at one, so a body made of it goes with the nodes after the cut, never with the whole
-/// part. A copy of a pattern of components goes with its pattern, as the released delete of a component of the
-/// pattern took it.
+/// a replaced surface its body, any other node the body it consumed) while that body is the own body of its maker. So a
+/// body a fillet and a shell changed goes with the extrude that first made it, and the fillet and the shell are what is
+/// built on it. A further piece of a cut goes as itself, its node writing it among the bodies it leaves out; the walk
+/// stops at one, so a body made of it goes with the nodes after the cut, never with the whole part. A copy of a pattern
+/// of components goes with its pattern.
 ///
 /// Five released outcomes are mended: every piece of a split goes alone, the split keeping the others (the released
 /// delete took the first piece with the whole chain and the others alone); the walk stops at a split, so a body made
@@ -85,11 +85,11 @@ pub fn deletion(input: &TreeInput<'_>, items: &[ItemRef]) -> Deletion {
         doomed.iter().filter_map(|item| if let ItemRef::Record(id) = item { Some(*id) } else { None }).collect();
     Deletion { doomed, question: DeleteQuestion { what, built_on: built_names(input.doc, &records) } }
 }
-
-/// What deleting `body` takes, by the node that makes it: every piece of a split goes as itself, the split keeping the
+///  What deleting `body` takes, by the node that makes it: every piece of a split goes as itself, the split keeping the
 /// others; a copy of a pattern of components takes the whole pattern; a further piece of a cut (or of an intersection)
-/// goes as itself - no record takes one piece away and keeps the others, so the operations refuse it in words, never
-/// taking the whole part; the own body of a node goes by the earliest node of its chain.
+/// goes as itself, its node leaving it out ([`qymcad_doc::Node::dropped`]), never taking the whole part; the own body
+/// of
+/// a node goes by the earliest node of its chain.
 fn body_goes(input: &TreeInput<'_>, body: BodyRef) -> ItemRef {
     let chain = || ItemRef::Record(AnyId::Node(chain_start(input, body)));
     match input.doc.node(body.node).map(|node| &node.kind) {

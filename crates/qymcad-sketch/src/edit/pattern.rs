@@ -27,7 +27,7 @@ use qymcad_tool::{
 };
 
 use super::kit::{
-    Built, EditHooks, FieldPlace, Reopened, SlotShape, adds, base_contract, base_spec, built, curve_at, edited_pattern,
+    Built, EditHooks, FieldPlace, Reopened, SlotShape, base_contract, base_spec, built, curve_at, edited_pattern,
     field, kept, lone_held, lone_point_at, named, place_of, reopened_pattern, sketch_draft, slot, source_values, value,
 };
 use crate::common::{
@@ -209,14 +209,14 @@ impl EditHooks for Pattern {
             return answer;
         }
         if self.layout == Layout::Linear
-            && !adds(pick)
+            && !pick.modifiers.adds()
             && !state.values(&SOURCE).is_empty()
             && let Some(row) = [&FIRST_ROW, &SECOND_ROW].into_iter().find(|row| waits_for_line(row, state, sketch))
             && let Some(value) = curve_at(pick, sketch).filter(|value| line_of(value, sketch).is_some())
         {
             return HitAnswer::Fill(SlotPut { slot: row.line.clone(), value });
         }
-        let copying = state.values(&SOURCE).is_empty() || adds(pick) || self.layout != Layout::Circular;
+        let copying = state.values(&SOURCE).is_empty() || pick.modifiers.adds() || self.layout != Layout::Circular;
         if copying && let Some(value) = curve_at(pick, sketch).or_else(|| lone_point_at(pick, sketch)) {
             return HitAnswer::Toggle(SlotPut { slot: SOURCE, value });
         }
@@ -290,7 +290,7 @@ impl EditHooks for Pattern {
         let gone = || Refusal::gone(target.record());
         let Reopened { sketch, pattern: found } = reopened_pattern(target, read)?;
         let mut state =
-            usual::reopen_from_values(&self.spec, &ReopenTarget::SketchItem(AnyId::Pattern(found.id)), &read.doc)?;
+            usual::reopen_from_values(&self.spec, &ReopenTarget::SketchItem(AnyId::Pattern(found.id)), read)?;
         state.slots.insert(SOURCE, SlotFill::of(source_values(found, sketch)));
         for number in self.numbers() {
             let _mode = number.read_item(&self.spec, read, &mut state);
@@ -466,17 +466,11 @@ fn row_controls(row: &RowKeys, used: &Shown, spec: &mut ToolSpec) {
         default: FROM_X,
         shown: used.clone(),
     });
-    let by_line = Condition::Mode(ModeIs { group: row.from.clone(), choice: FROM_LINE });
-    let by_line = match used {
-        Shown::When(on) => Condition::All(vec![on.clone(), by_line]),
-        Shown::Always => by_line,
-    };
+    let by_line = used.clone().and(Condition::Mode(ModeIs { group: row.from.clone(), choice: FROM_LINE }));
     let line_wants = sheet_wants(&[SketchKind::Curve], EmptySheet::Refused);
     let shape = SlotShape { takes: Takes::One, need: Need::Required, before: TakesBefore::Never };
-    spec.slots.push(SlotSpec {
-        shown: Shown::When(by_line),
-        ..slot(row.line.clone(), key!("sk-pattern-pick-line"), line_wants, shape)
-    });
+    spec.slots
+        .push(SlotSpec { shown: by_line, ..slot(row.line.clone(), key!("sk-pattern-pick-line"), line_wants, shape) });
     spec.switches.push(SwitchSpec {
         look: qymcad_tool::SwitchLook::Tick,
         key: row.flip.clone(),

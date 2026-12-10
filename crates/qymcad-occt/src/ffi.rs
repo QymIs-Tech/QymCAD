@@ -110,9 +110,9 @@ pub(crate) use ask_calls::{
 pub(crate) use asks::{
     QymAloneAsk, QymAloneTry, QymBlendLimit, QymBlendLimitAsk, QymBooleanAsk, QymBytesAsk, QymChamferAsk,
     QymChamferSize, QymDraftAsk, QymEdgeChamferRow, QymEdgeRadii, QymEdgeRadiusRow, QymEdgeSpanRow, QymFaceSetAsk,
-    QymFilletAsk, QymFilletRadius, QymFromMeshAsk, QymHelicalAsk, QymHelixPitch, QymHelixRun, QymLegAndAngle,
-    QymMirrorAsk, QymMoveAsk, QymOffsetAsk, QymPatchAsk, QymPatternAsk, QymPlaneAsk, QymPlateJoin, QymPushAsk,
-    QymRadiusAlong, QymRadiusAt, QymReferenceFace, QymReplaceAsk, QymScaleAsk, QymShellAsk, QymShellNotes,
+    QymFilletAsk, QymFilletRadius, QymFromMeshAsk, QymGatherAsk, QymHelicalAsk, QymHelixPitch, QymHelixRun,
+    QymLegAndAngle, QymMirrorAsk, QymMoveAsk, QymOffsetAsk, QymPatchAsk, QymPatternAsk, QymPlaneAsk, QymPlateJoin,
+    QymPushAsk, QymRadiusAlong, QymRadiusAt, QymReferenceFace, QymReplaceAsk, QymScaleAsk, QymShellAsk, QymShellNotes,
     QymSliverAsk, QymStitchAsk, QymTakeSolidAsk, QymTessellateAsk, QymThickenAsk, QymTiltedChord, QymTrimAsk,
     QymTwoLegs, QymVertexRadii,
 };
@@ -397,6 +397,13 @@ unsafe extern "C" {
 
     /// A rigid move.
     pub(crate) fn qym_build_move(cx: *const QymContext, ask: *const QymMoveAsk, out: *mut *mut QymShape) -> QymStatus;
+
+    /// Held bodies set side by side in one compound.
+    pub(crate) fn qym_build_gather(
+        cx: *const QymContext,
+        ask: *const QymGatherAsk,
+        out: *mut *mut QymShape,
+    ) -> QymStatus;
 
     /// A scale about the origin.
     pub(crate) fn qym_build_scale(cx: *const QymContext, ask: *const QymScaleAsk, out: *mut *mut QymShape)

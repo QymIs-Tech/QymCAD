@@ -18,7 +18,7 @@ use crate::records::{
     AxisRec, BasePlane, CompPatternRec, ComponentRec, ContourRec, EntityRec, PlaneRec, PointRec, SketchRec, SourceRec,
     TopoRef, XyzValues,
 };
-use crate::{Axis2, Id, Name, Value};
+use crate::{AnyId, Axis2, Id, Name, Value};
 
 mod copies;
 mod finish;
@@ -45,6 +45,13 @@ pub struct Node {
     pub part: Id<ComponentRec>,
     /// Whether it is built.
     pub state: NodeState,
+    /// The bodies the node makes that the person deleted, by slot: a piece of a split, a piece a cut leaves beside
+    /// the body cut. The node still makes them (a split's intent is checked against all its pieces) and the rebuild
+    /// leaves these slots out of what it keeps. A piece is no node of its own, so deleting one is written here;
+    /// deleting the node would take every piece with it. Reported behaviour: a body a cut parted off could not be
+    /// deleted.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dropped: Vec<BodySlot>,
 }
 
 /// Whether a node is built. Separate from the rollback bar: the bar leaves the tail of the timeline unbuilt, this
@@ -360,24 +367,54 @@ pub enum FeatureCode {
 }
 
 impl FeatureCode {
-    /// WHETHER THE ROLLBACK BAR PUTS A NODE OF THIS KIND ASIDE when it stands past the bar: every kind but a sketch.
-    /// A sketch is no step of building - it is laid, shown and read by an operation wherever the bar stands.
+    /// WHETHER A NODE OF THIS KIND STANDS OUT OF THE HISTORY: a sketch and a datum hold a place and make no body; the
+    /// order of building never refuses them, the bar never stands on one nor puts it aside - each is laid, shown and
+    /// read by an operation wherever the bar stands - and an operation reading one takes it along when it moves. The
+    /// one door of the rule, for the timeline, the bar, the rebuild, the tree, the view and the operations. Reported
+    /// behaviour: a datum past the bar was hidden and not built, as if it were a step of the history.
     #[must_use]
-    pub fn put_aside_by_bar(self) -> bool {
-        self != FeatureCode::Sketch
+    pub fn out_of_history(self) -> bool {
+        matches!(self, FeatureCode::Sketch | FeatureCode::Plane | FeatureCode::Point | FeatureCode::Axis)
     }
 
-    /// Whether a node of this kind makes a body: a sketch, a datum and a pattern of components only hold a place.
+    /// Whether a node of this kind makes a body: a sketch and a datum ([`FeatureCode::out_of_history`]) and a pattern
+    /// of components only hold a place.
     #[must_use]
     pub fn makes_body(self) -> bool {
-        !matches!(
-            self,
-            FeatureCode::Sketch
-                | FeatureCode::Plane
-                | FeatureCode::Point
-                | FeatureCode::Axis
-                | FeatureCode::CompPattern
-        )
+        !self.out_of_history() && self != FeatureCode::CompPattern
+    }
+
+    /// THE KIND OF THE NODE HOLDING THE RECORD `id` its place in the timeline ([`crate::held_by`]): a sketch, a datum
+    /// plane, axis or point, a pattern of components; `None` for a record no node holds its place for.
+    #[must_use]
+    pub fn holding(id: AnyId) -> Option<FeatureCode> {
+        match id {
+            AnyId::Sketch(_) => Some(FeatureCode::Sketch),
+            AnyId::Plane(_) => Some(FeatureCode::Plane),
+            AnyId::Point(_) => Some(FeatureCode::Point),
+            AnyId::Axis(_) => Some(FeatureCode::Axis),
+            AnyId::CompPattern(_) => Some(FeatureCode::CompPattern),
+            AnyId::Param(_)
+            | AnyId::Node(_)
+            | AnyId::SketchPoint(_)
+            | AnyId::Entity(_)
+            | AnyId::Constraint(_)
+            | AnyId::Figure(_)
+            | AnyId::Pattern(_)
+            | AnyId::Text(_)
+            | AnyId::Note(_)
+            | AnyId::Projection(_)
+            | AnyId::Offset(_)
+            | AnyId::Contour(_)
+            | AnyId::Component(_)
+            | AnyId::Connector(_)
+            | AnyId::Joint(_)
+            | AnyId::Mate(_)
+            | AnyId::Relation(_)
+            | AnyId::ExternalRef(_)
+            | AnyId::Source(_)
+            | AnyId::FreeContour(_) => None,
+        }
     }
 }
 

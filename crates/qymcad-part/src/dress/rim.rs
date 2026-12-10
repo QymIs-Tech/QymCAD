@@ -77,16 +77,11 @@ fn round_edge(read: &ToolRead<'_>, body: BodyRef, edge: NameId) -> Option<Round>
     Some(Round { edge, centre: axis.origin, radius: axis.distance(facts.middle) })
 }
 
-/// The circular edges of `body` running along the face `face`: the rims of a cylinder (its seam is straight). An edge
-/// is named by the pair of faces it runs between, so the rims are the round edges whose pair holds the face; a rim
-/// that runs along the cylinder has the cylinder's radius, a chamfer's outer rim does not touch it.
+/// The circular edges of `body` running along the face `face`: the rims of a cylinder (its seam is straight) - the
+/// round edges the kernel lists on the face now ([`qymcad_ops::DerivedFacts::edges_on_face`]); a rim that runs along
+/// the cylinder has the cylinder's radius, a chamfer's outer rim does not touch it.
 fn rims_of(read: &ToolRead<'_>, body: BodyRef, face: NameId) -> Vec<Round> {
-    let names = read.facts.names();
-    names
-        .edge_ids()
-        .filter(|id| names.edge_name(*id).is_some_and(|name| name.faces.holds(face)))
-        .filter_map(|id| round_edge(read, body, id))
-        .collect()
+    read.facts.edges_on_face(body, face).into_iter().filter_map(|id| round_edge(read, body, id)).collect()
 }
 
 /// The rim of the cylinder face `face` nearest to `near`.
@@ -129,7 +124,9 @@ pub(super) fn of_value(read: &ToolRead<'_>, value: &SlotValue) -> Option<Rim> {
     }
 }
 
-/// The cylinder face a rim edge bounds: the one of its two faces that is a cylinder.
+/// The cylinder face a rim edge bounds: the one of the two faces its name was made between that is a cylinder. The
+/// wall of a hole is the face the rim was born on, whatever later split the flat face round it; the flat side is read
+/// as the body stands ([`qymcad_ops::DerivedFacts::edges_on_face`]).
 fn cylinder_beside(read: &ToolRead<'_>, body: BodyRef, edge: NameId) -> Option<RoundFace> {
     let pair = read.facts.names().edge_name(edge)?.faces;
     [pair.low(), pair.high()].into_iter().find_map(|face| cylinder(read, body, face).ok())

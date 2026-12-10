@@ -38,6 +38,9 @@ fn an_edge_given_a_size_of_its_own_off_the_edges_of_the_chamfer_is_refused_in_wo
             edge: TopoRef::one(bench.pick(block, second.name)),
             size: ChamferSize::Symmetric { distance: Value::literal(2.0) },
         }],
+        edge_spans: Vec::new(),
+        partial: qymcad_doc::FilletPartial::Whole,
+        counted_from: Vec::new(),
     };
     let node = bench.feature(FeatureKind::Chamfer(spec));
     bench.settle();
@@ -246,20 +249,31 @@ enum Given {
     Own,
 }
 
-/// A span of the first edge of the block rounded R1: its two shares, how it is given and the end it counts from.
+/// The blend laid over a span of an edge.
+#[derive(Clone, Copy, Debug)]
+enum Blend {
+    /// A fillet R1.
+    Fillet,
+    /// A chamfer of 1.
+    Chamfer,
+}
+
+/// A span of the first edge of the block rounded R1 or bevelled 1: the blend, its two shares, how it is given and the
+/// end it counts from.
 #[derive(Clone, Copy, Debug)]
 struct SpanAsked {
+    blend: Blend,
     start: f64,
     end: f64,
     given: Given,
     count: Count,
 }
 
-/// The middle of the round face a fillet R1 of the first edge of the block lays over the span `asked`: where along
-/// the edge the span stands.
+/// The middle of the face the blend of the first edge of the block lays over the span `asked` - the round face of a
+/// fillet, the slanted face of a chamfer: where along the edge the span stands.
 fn span_middle(asked: SpanAsked) -> qymcad_math::Point3 {
-    let SpanAsked { start, end, given, count } = asked;
-    let mut bench = Bench::new(&format!("fillet-span-counted-{start}-{given:?}-{count:?}"));
+    let SpanAsked { blend, start, end, given, count } = asked;
+    let mut bench = Bench::new(&format!("{blend:?}-span-counted-{start}-{given:?}-{count:?}"));
     let block = bench.block(BLOCK);
     let body = bench.body(block).clone();
     let first = body.lines.first().cloned().expect("the block has edges");
@@ -280,49 +294,82 @@ fn span_middle(asked: SpanAsked) -> qymcad_math::Point3 {
         Given::Whole => Vec::new(),
         Given::Own => vec![qymcad_doc::EdgeOwnSpan { edge, start: Value::literal(start), end: Value::literal(end) }],
     };
-    let spec = FilletFeature {
-        legs: qymcad_doc::FilletLegs::Equal,
-        counted_from,
-        edge_spans,
-        partial,
-        source: Bench::body_ref(block),
-        edges: TopoRef::picks(vec![bench.pick(block, first.name)]),
-        radius: Value::literal(1.0),
-        at_vertices: Vec::new(),
-        edge_radii: Vec::new(),
-        along: Vec::new(),
-        transition: qymcad_doc::FilletTransition::Smooth,
-        reach: qymcad_doc::EdgeReach::PickedOnly,
-        corner: qymcad_doc::FilletCorner::Ball,
-        by: FilletBy::Radius,
-        section: qymcad_doc::FilletSection::Circular,
-        tangency: Value::literal(1.0),
-        overflow: qymcad_doc::BlendOverflow::KeepEdge,
+    let kind = match blend {
+        Blend::Fillet => FeatureKind::Fillet(FilletFeature {
+            legs: qymcad_doc::FilletLegs::Equal,
+            counted_from,
+            edge_spans,
+            partial,
+            source: Bench::body_ref(block),
+            edges: TopoRef::picks(vec![bench.pick(block, first.name)]),
+            radius: Value::literal(1.0),
+            at_vertices: Vec::new(),
+            edge_radii: Vec::new(),
+            along: Vec::new(),
+            transition: qymcad_doc::FilletTransition::Smooth,
+            reach: qymcad_doc::EdgeReach::PickedOnly,
+            corner: qymcad_doc::FilletCorner::Ball,
+            by: FilletBy::Radius,
+            section: qymcad_doc::FilletSection::Circular,
+            tangency: Value::literal(1.0),
+            overflow: qymcad_doc::BlendOverflow::KeepEdge,
+        }),
+        Blend::Chamfer => FeatureKind::Chamfer(ChamferFeature {
+            source: Bench::body_ref(block),
+            edges: TopoRef::picks(vec![bench.pick(block, first.name)]),
+            size: ChamferSize::Symmetric { distance: Value::literal(1.0) },
+            reference: qymcad_doc::ChamferReference {
+                face: None,
+                otherwise: qymcad_doc::FaceOfPair::First,
+                order: qymcad_doc::LegOrder::Axes,
+                turned: Vec::new(),
+            },
+            reach: qymcad_doc::EdgeReach::PickedOnly,
+            corner: qymcad_doc::ChamferCorner::Flat,
+            overflow: qymcad_doc::BlendOverflow::KeepEdge,
+            edge_sizes: Vec::new(),
+            partial,
+            edge_spans,
+            counted_from,
+        }),
     };
-    let node = bench.feature(FeatureKind::Fillet(spec));
+    let node = bench.feature(kind);
     bench.settle();
-    let rounded = bench.body(node).clone();
-    let round = rounded
+    let worked = bench.body(node).clone();
+    // the round face of a fillet; the face of a chamfer, the one plane slanted to every axis of the block
+    let slanted = |normal: Option<qymcad_math::Unit3>| {
+        normal.map(qymcad_math::Unit3::get).is_some_and(|n| n.x.abs().max(n.y.abs()).max(n.z.abs()) < 1.0 - 1e-6)
+    };
+    let face = worked
         .built
         .faces()
         .iter()
-        .find(|face| rounded.surfaces.get(&face.name) == Some(&qymcad_kernel_port::SurfaceKind::Cylinder))
-        .expect("the span is rounded by a cylinder");
-    round.face.centroid()
+        .find(|face| match blend {
+            Blend::Fillet => worked.surfaces.get(&face.name) == Some(&qymcad_kernel_port::SurfaceKind::Cylinder),
+            Blend::Chamfer => {
+                worked.surfaces.get(&face.name) == Some(&qymcad_kernel_port::SurfaceKind::Plane)
+                    && slanted(face.face.normal())
+            }
+        })
+        .expect("the span is worked by a face of its own");
+    face.face.centroid()
 }
 
-/// A SPAN COUNTED FROM THE END OF ITS EDGE STANDS WHERE THE SHARES FROM THE OTHER END PUT IT, given to every edge or
-/// as the edge's own: 0.1 to 0.3 counted from the end rounds the piece 0.7 to 0.9 counted from the start rounds, and
-/// not the piece 0.1 to 0.3 from the start.
+/// A SPAN COUNTED FROM THE END OF ITS EDGE STANDS WHERE THE SHARES FROM THE OTHER END PUT IT, of a fillet and of a
+/// chamfer, given to every edge or as the edge's own: 0.1 to 0.3 counted from the end works the piece 0.7 to 0.9
+/// counted from the start works, and not the piece 0.1 to 0.3 from the start.
 #[test]
 fn a_span_counted_from_the_end_of_its_edge_stands_where_the_shares_from_the_other_end_put_it() {
     let mut faults = Vec::new();
-    for given in [Given::Whole, Given::Own] {
-        let from_end = span_middle(SpanAsked { start: 0.1, end: 0.3, given, count: Count::FromEnd });
-        let far = span_middle(SpanAsked { start: 0.7, end: 0.9, given, count: Count::FromStart });
-        let near = span_middle(SpanAsked { start: 0.1, end: 0.3, given, count: Count::FromStart });
-        if from_end.distance(far) > 1e-3 || from_end.distance(near) < 1.0 {
-            faults.push(format!("{given:?}: from the end {from_end:?}, 0.7-0.9 {far:?}, 0.1-0.3 {near:?}"));
+    for blend in [Blend::Fillet, Blend::Chamfer] {
+        for given in [Given::Whole, Given::Own] {
+            let from_end = span_middle(SpanAsked { blend, start: 0.1, end: 0.3, given, count: Count::FromEnd });
+            let far = span_middle(SpanAsked { blend, start: 0.7, end: 0.9, given, count: Count::FromStart });
+            let near = span_middle(SpanAsked { blend, start: 0.1, end: 0.3, given, count: Count::FromStart });
+            if from_end.distance(far) > 1e-3 || from_end.distance(near) < 1.0 {
+                faults
+                    .push(format!("{blend:?} {given:?}: from the end {from_end:?}, 0.7-0.9 {far:?}, 0.1-0.3 {near:?}"));
+            }
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");

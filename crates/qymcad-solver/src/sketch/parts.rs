@@ -1,9 +1,10 @@
 //! A SKETCH SPLIT INTO PARTS no constraint ties together, and the check of what a problem may be solved from.
 //!
-//! The unknowns of a part are its free points and its radii; a radius belongs to the part of its centre. Every point a
-//! constraint names ties that constraint to the others naming it, a fixed point too: two lines held to the fixed
-//! origin are one part, solved as one system, so a run settles them together and a contradiction in one keeps the
-//! other unpolished, as a sketch has always been solved. 300 separate lines are 300 systems of 4 unknowns, not one of
+//! The unknowns of a part are its free points and its radii; a radius belongs to the part of its centre. Every free
+//! point and radius a constraint names ties that constraint to the others naming it; a fixed point ties nothing, as it
+//! adds no unknown: two lines held to the fixed origin are two parts, each solved alone, the origin read by both.
+//! Reported behaviour: after a mirror, whose every tie names the two fixed ends of its axis, dragging any point solved
+//! every mirrored pair as one system on every frame. 300 separate lines are 300 systems of 4 unknowns, not one of
 //! 1 200: the work of a step grows faster than its unknowns.
 
 use qymcad_math::{Groups, Joined};
@@ -94,6 +95,11 @@ pub(crate) struct Own<'p> {
 }
 
 impl Part {
+    /// THE FIRST FREE POINT OF THE PART, what names it: a fixed point it reads may be read by other parts too.
+    pub(crate) fn first_free(&self, accepted: &Accepted<'_>) -> Option<PointKey> {
+        self.points.iter().filter_map(|i| accepted.points.get(*i)).find(|p| p.fixed == Fixedness::Free).map(|p| p.key)
+    }
+
     pub(crate) fn own<'p>(&self, accepted: &Accepted<'p>) -> Own<'p> {
         Own {
             points: self.points.iter().filter_map(|i| accepted.points.get(*i).copied()).collect(),
@@ -108,7 +114,7 @@ impl Part {
 /// step touched keeps the parts of neither in their order without walking the rows.
 pub(crate) fn parts(accepted: &Accepted<'_>) -> Vec<Part> {
     let point_count = accepted.points.len();
-    // A point is a node of the union at its place, fixed or free.
+    // A point is a node of the union at its place; only a free one joins the constraints naming it.
     let place_of_point: BTreeMap<PointKey, usize> =
         accepted.points.iter().enumerate().map(|(i, point)| (point.key, i)).collect();
     let node_of_radius: BTreeMap<PointKey, usize> =
@@ -121,8 +127,11 @@ pub(crate) fn parts(accepted: &Accepted<'_>) -> Vec<Part> {
     }
     let nodes_of = |keyed: &KeyedConstraint| -> Vec<usize> {
         let constraint = &keyed.constraint;
-        let mut nodes: Vec<usize> =
-            points_of(constraint).iter().filter_map(|p| place_of_point.get(p).copied()).collect();
+        let mut nodes: Vec<usize> = points_of(constraint)
+            .iter()
+            .filter_map(|p| place_of_point.get(p).copied())
+            .filter(|i| accepted.points.get(*i).is_some_and(|point| point.fixed == Fixedness::Free))
+            .collect();
         nodes.extend(radii_needed(constraint).iter().filter_map(|c| node_of_radius.get(c).copied()));
         nodes
     };

@@ -170,7 +170,7 @@ fn after_a_fall_the_autosave_newer_than_the_file_is_offered_and_taken_back() {
     let Saved { bench: mut next, path } = fell_after_an_edit("autosave-offered");
     let offer = next.session.read().dialogs().iter().find_map(|d| match d {
         Dialog::Recovery(offer) => Some(offer.clone()),
-        Dialog::Unsaved(_) => None,
+        Dialog::Unsaved(_) | Dialog::SeatLost(_) => None,
     });
     let Some(offer) = offer else { panic!("no offer of the autosave: {:?}", next.session.read().dialogs()) };
     assert_eq!(
@@ -199,7 +199,7 @@ fn an_autosave_discarded_is_not_offered_again() {
     let Saved { bench: mut next, path } = fell_after_an_edit("autosave-discarded");
     let offer = next.session.read().dialogs().iter().find_map(|d| match d {
         Dialog::Recovery(offer) => Some(offer.clone()),
-        Dialog::Unsaved(_) => None,
+        Dialog::Unsaved(_) | Dialog::SeatLost(_) => None,
     });
     let Some(offer) = offer else { panic!("no offer of the autosave") };
     let _gone = next.session.file(FileRequest::DiscardRecovery(offer));

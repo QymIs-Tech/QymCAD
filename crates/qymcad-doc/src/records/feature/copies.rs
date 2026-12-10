@@ -117,16 +117,44 @@ pub struct CircularArrayFeature {
     pub axis: ArrayAxis,
 }
 
-/// What a circular array turns about.
+/// What a circular array turns about. A file of an earlier build holding the Z of the part as `PartZ` reads it as
+/// `Part(Z)` ([`ArrayAxisFile`]): one form of one axis.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(from = "ArrayAxisFile")]
 pub enum ArrayAxis {
-    /// The Z axis of the part.
-    PartZ,
     /// A datum axis, read at every rebuild.
     Datum(Id<AxisRec>),
     /// An edge, a round face or two vertices of the body the array copies or of another body of the same part,
     /// followed through every rebuild.
     Body(AxisOnBody),
+    /// An axis of the part through its origin, X, Y or Z, as a pattern is turned about a world axis. Reported
+    /// behaviour: a circular pattern of a part could not be turned about the X or the Y of the world.
+    Part(crate::Axis3),
+    /// A line of a sketch, laid by the plane of its sketch at every rebuild. Reported behaviour: a line of a sketch
+    /// could not be the axis of a circular pattern of a part.
+    Line(Id<crate::EntityRec>),
+}
+
+/// [`ArrayAxis`] as a file holds it: the Z of the part written `PartZ` by an earlier build besides `Part(Z)`.
+#[derive(Deserialize)]
+enum ArrayAxisFile {
+    PartZ,
+    Datum(Id<AxisRec>),
+    Body(AxisOnBody),
+    Part(crate::Axis3),
+    Line(Id<crate::EntityRec>),
+}
+
+impl From<ArrayAxisFile> for ArrayAxis {
+    fn from(read: ArrayAxisFile) -> ArrayAxis {
+        match read {
+            ArrayAxisFile::PartZ => ArrayAxis::Part(crate::Axis3::Z),
+            ArrayAxisFile::Datum(axis) => ArrayAxis::Datum(axis),
+            ArrayAxisFile::Body(on) => ArrayAxis::Body(on),
+            ArrayAxisFile::Part(axis) => ArrayAxis::Part(axis),
+            ArrayAxisFile::Line(line) => ArrayAxis::Line(line),
+        }
+    }
 }
 
 /// A boolean of two bodies (pieces of a split or a cut). Both inputs of the part are consumed; a tool of another part,

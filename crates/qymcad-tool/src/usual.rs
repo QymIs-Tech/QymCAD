@@ -10,9 +10,9 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use qymcad_doc::{
-    AnyId, AxisOnBody, BasePlane, BodyAxis, ComponentRec, DatumNumber, DatumValue, DocView, FeatureKind, Id, InputSlot,
-    ItemRef, MoveFeature, NameId, Node, NodePlace, Refusal, RefusalPlace, SketchPointRec, SpecSource, TopoKind,
-    TopoRef, Value, ValueInput, ValueKey, display_name, stored_value,
+    AnyId, BasePlane, ComponentRec, DatumNumber, DatumValue, DocView, FeatureKind, Id, InputSlot, ItemRef, MoveFeature,
+    Node, NodePlace, Refusal, RefusalPlace, SketchPointRec, SpecSource, TopoKind, Value, ValueInput, ValueKey,
+    display_name, stored_value,
 };
 use qymcad_math::Point2;
 use qymcad_ops::{
@@ -22,19 +22,23 @@ use qymcad_ops::{
 };
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_pick::{AxisRef, EmptyPlace, Hit, PlaneRef, SketchHit, WantKind};
-use qymcad_select::{Accepts, Picked, SubRef, ToolStart as Handed};
+use qymcad_select::{Accepts, Picked, ToolStart as Handed};
 use qymcad_value::{Ident, ValueSpec};
 
 use crate::{
     Back, ChoiceKey, Draft, Editing, FieldDefault, FieldEntry, FieldInput, FieldKey, FieldOrigin, FieldSpec,
     FieldValue, HitAnswer, InputRef, Lit, ModeKey, NameEntry, OpField, Origin, PerItemField, Pick, PointerPlace,
-    Product, RowKind, SheetPoint, SlotFill, SlotKey, SlotPut, SlotSpec, SlotValue, SpacePoint, SwitchKey, Takes,
-    TakesBefore, ToolSpec, ToolStart, ToolState, Wanted, said,
+    Product, Remember, Remembered, RowKind, SettingNumber, SheetPoint, SlotFill, SlotKey, SlotPut, SlotSpec, SlotValue,
+    SpacePoint, SwitchKey, Takes, TakesBefore, ToolSpec, ToolStart, ToolState, Wanted, said,
 };
 
+mod axis;
 mod inputs;
 mod readout;
 mod reference;
+pub use axis::{
+    AxisRead, PickedAxis, axis_hit, axis_start, axis_value_refused, axis_values, body_axis, line_value, picked_axis,
+};
 pub use inputs::{Inputs, inputs};
 pub use readout::{SlotNaming, named_readout, slot_asks, slot_readout, slot_said, slot_words, value_words};
 pub use reference::{Referable, lit_of, lock_switched, mode_of, stored_key, value_mode, when_existing};
@@ -133,6 +137,48 @@ impl ToolStart {
             origin,
         }
     }
+}
+
+/// THE START OF A TOOL REOPENED ON A RECORD: nothing selected, taken by a double click, its modes at their defaults
+/// (the record says the ones it holds), and the person's settings and the values the tool keeps standing for the
+/// fields the record stores no number for (the length of an extrusion through all, to a face or to a plane) - a field
+/// starts as a fresh take starts it, so a mode that needs no value is not asked for one. The one start every reopen
+/// builds its state from. Reported behaviour: a cut through all reopened refused Enter for a value it has no use for.
+#[must_use]
+pub fn reopen_start(spec: &ToolSpec, settings: &crate::ToolSettings) -> ToolStart {
+    let fields = kept_of(spec, settings).map(|kept| Remembered { modes: Vec::new(), switches: Vec::new(), ..kept });
+    ToolStart { kept: fields, settings: settings_of(spec, settings), ..ToolStart::nothing(Origin::DoubleClick) }
+}
+
+/// THE STATE A REOPEN STARTS FROM: the fresh state of [`reopen_start`], before the record is read back into it.
+#[must_use]
+pub fn reopen_state(spec: &ToolSpec, settings: &crate::ToolSettings) -> ToolState {
+    start_from_selection(spec, &reopen_start(spec, settings))
+}
+
+/// What the tool keeps of its last use, as the person's settings hold it: its modes and fields, or its modes alone for
+/// a tool that remembers nothing else.
+pub(crate) fn kept_of(spec: &ToolSpec, settings: &crate::ToolSettings) -> Option<Remembered> {
+    let kept = settings.kept.get(&spec.id)?;
+    match spec.remembers {
+        Remember::ModesAndFields => Some(kept.clone()),
+        Remember::Nothing => {
+            Some(Remembered { modes: kept.modes.clone(), switches: Vec::new(), fields: Vec::new(), ..kept.clone() })
+        }
+    }
+}
+
+/// The numbers of the settings the defaults of the tool's fields read.
+pub(crate) fn settings_of(spec: &ToolSpec, settings: &crate::ToolSettings) -> Vec<SettingNumber> {
+    spec.fields
+        .iter()
+        .filter_map(|field| match &field.default {
+            FieldDefault::Setting(setting) => {
+                settings.setting_number(setting).map(|number| SettingNumber { setting: setting.clone(), number })
+            }
+            FieldDefault::Number(_) | FieldDefault::Derived | FieldDefault::Kept { .. } => None,
+        })
+        .collect()
 }
 
 /// The state of a fresh take: each mode at its default, then as kept, then as the command presets it; each switch the
@@ -357,7 +403,7 @@ pub fn release_every_pick(spec: &ToolSpec, state: &ToolState) -> Back {
     Back::Replace(Box::new(next))
 }
 
-/// The state of a tool reopened on a record: a fresh state with nothing selected, editing the record, every field the
+/// The state of a tool reopened on a record: a fresh state of [`reopen_start`], editing the record, every field the
 /// operation stores read back from the record as it stands - its formula as typed, its number in canonical text, the
 /// name it holds. The tool adds what only it knows how to read back (references into slots, choices into modes).
 ///
@@ -367,13 +413,14 @@ pub fn release_every_pick(spec: &ToolSpec, state: &ToolState) -> Back {
 pub fn reopen_from_values(
     spec: &ToolSpec,
     target: &crate::ReopenTarget,
-    doc: &DocView<'_>,
+    read: &crate::ToolRead<'_>,
 ) -> Result<ToolState, Refusal> {
+    let doc = &read.doc;
     let record = target.record();
     if !doc.holds(record) {
         return Err(Refusal::gone(record));
     }
-    let mut state = start_from_selection(spec, &ToolStart::nothing(Origin::DoubleClick));
+    let mut state = reopen_state(spec, read.settings);
     state.editing = target.editing();
     for field in &spec.fields {
         let Some(op) = field.value.op() else { continue };
@@ -394,29 +441,6 @@ pub fn reopened_field(doc: &DocView<'_>, key: &ValueKey) -> Option<FieldEntry> {
     let name = doc.names().name_of(key).map_or(NameEntry::None, |name| NameEntry::Kept { name: name.clone() });
     let shown = Specs.spec(*doc, key).quantity;
     Some(FieldEntry::of_input_shown(&input, FieldOrigin::Reopened, Some(shown)).named(name))
-}
-
-/// The values of an axis slot that give back an axis read off a body as a record holds it ([`AxisOnBody`]): an edge or
-/// a round face as the axis it gives, two vertices in their order, each on the body the record names, so a reopened
-/// pick comes back on that body with nothing built. A reference by description holds no picked name and gives nothing
-/// to put back; the slot then waits for a new pick.
-#[must_use]
-pub fn axis_values(on: &AxisOnBody) -> Vec<SlotValue> {
-    let body = on.body;
-    let names = |reference: &TopoRef| -> Vec<NameId> { reference.query.picked().iter().map(|p| p.name).collect() };
-    match &on.axis {
-        BodyAxis::Edge(edge) => {
-            names(edge).into_iter().map(|name| SlotValue::Axis(AxisRef::Edge(SubRef::edge(body, name)))).collect()
-        }
-        BodyAxis::Face(face) => {
-            names(face).into_iter().map(|name| SlotValue::Axis(AxisRef::FaceAxis(SubRef::face(body, name)))).collect()
-        }
-        BodyAxis::Vertices(pair) => names(&pair.from)
-            .into_iter()
-            .chain(names(&pair.to))
-            .map(|name| SlotValue::Item(Picked { item: ItemRef::Body(body), sub: Some(SubRef::vertex(body, name)) }))
-            .collect(),
-    }
 }
 
 /// What is stored under a key.
@@ -442,13 +466,24 @@ pub fn field_value_spec(
     editing: &Editing,
     doc: &DocView<'_>,
 ) -> Option<ValueSpec> {
+    stored_field_spec(field, draft, editing, *doc).map(typed_count)
+}
+
+/// The spec a field's value is stored by, from the one place it is declared ([`field_value_spec`] less the bound of
+/// typing).
+fn stored_field_spec(
+    field: &FieldSpec,
+    draft: Option<&OpRequest>,
+    editing: &Editing,
+    doc: DocView<'_>,
+) -> Option<ValueSpec> {
     let op = match &field.value {
         FieldValue::Own(spec) => return Some(*spec),
         FieldValue::Words => return None,
         FieldValue::Op(op) | FieldValue::PerItem(PerItemField { slot: _, value: op, grouping: _ }) => op,
     };
-    if let Some(key) = value_key(op, editing, doc) {
-        return Some(Specs.spec(*doc, &key));
+    if let Some(key) = value_key(op, editing, &doc) {
+        return Some(Specs.spec(doc, &key));
     }
     match *op {
         OpField::Feature { kind, field } => drafted_kind(draft)
@@ -467,6 +502,17 @@ pub fn field_value_spec(
         | OpField::Joint { slot: _, role: _ }
         | OpField::Relation => declared_op_spec(*op),
     }
+}
+
+/// THE BOUND OF A COUNT TYPED: a count field of a tool takes at most [`qymcad_value::Limits::MAX_PATTERN_ALONG`]
+/// copies, whatever more a document holds and opens with (a file of the released program, a pattern made before).
+/// Reported behaviour: no pattern had a most count of elements; it should be 100 or 150.
+fn typed_count(spec: ValueSpec) -> ValueSpec {
+    let most = f64::from(qymcad_value::Limits::MAX_PATTERN_ALONG);
+    let capped = (spec.quantity == qymcad_value::Quantity::Count && spec.range.max() > most)
+        .then(|| qymcad_value::Range::new(spec.range.min()..=most))
+        .flatten();
+    capped.map_or(spec, |range| ValueSpec { range, ..spec })
 }
 
 /// The quantity a field is shown in by its declaration alone, with no document and no draft: the tool's own spec,
@@ -536,6 +582,7 @@ fn drafted_kind(draft: Option<&OpRequest>) -> Option<Cow<'_, FeatureKind>> {
         }))),
         FeatureOp::NewDatum(_)
         | FeatureOp::ChangeDatum(_)
+        | FeatureOp::DatumWhereItStands(_)
         | FeatureOp::PieceToPart(_)
         | FeatureOp::DeleteBody(_)
         | FeatureOp::AcceptFoundByPlace(_)

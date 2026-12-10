@@ -9,10 +9,10 @@ use core::f64::consts::{FRAC_1_SQRT_2, PI};
 
 use qymcad_curve2::{Curve, Ends2, Segment2};
 use qymcad_doc::{
-    ArcPoints, ArriveTangent, AutoName, BasePlane, ContourClosure, ContourRec, EllipseFrame, EllipseSpan,
-    EllipseValues, EntityKind, EntityRec, EntityUse, FrameShift, Id, IdAlloc, LaidCurves, LeaveTangent, LinePoints,
-    Name, NameKind, RegionMark, SketchFrame, SketchPlane, SketchPointRec, SketchRec, SplineEnds, SplineNode, Store,
-    StoreEdit, Turning,
+    ArcPoints, ArriveTangent, AutoName, BasePlane, ContourAsked, ContourClosure, ContourRec, ContourUse, EllipseFrame,
+    EllipseSpan, EllipseValues, EntityKind, EntityRec, EntityUse, FrameShift, GlyphLoop, GlyphOf, Id, IdAlloc,
+    LaidCurves, LeaveTangent, LinePoints, LostWhy, Name, NameKind, RegionMark, SketchFrame, SketchPlane,
+    SketchPointRec, SketchRec, SplineEnds, SplineNode, Store, StoreEdit, TextRec, Turning,
 };
 use qymcad_math::{Length, Point2, Point3, Unit3, Vec2};
 
@@ -618,6 +618,170 @@ fn every_kind_of_stored_curve_names_each_point_it_stands_on_once_in_order() {
         let got = standing.kind.points();
         if got != standing.points {
             faults.push(format!("{}: {got:?}, want {:?}", row.what, standing.points));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// One case of [`SketchRec::contour_use`]: a sketch made from [`crossed`] and changed, the contour asked of, and what
+/// it must answer asked for a region and for a run.
+struct UseRow {
+    what: &'static str,
+    change: fn(&mut Crossed) -> Id<ContourRec>,
+    region: ContourUse,
+    run: ContourUse,
+}
+
+/// The contour of the four sides of [`crossed`].
+fn bare(made: &mut Crossed) -> Id<ContourRec> {
+    made.contours().bare_square.id
+}
+
+/// A text of one loop, used as `usage`, written into the sketch of `made` with a contour of its loop number `outline`.
+fn letter(made: &mut Crossed, usage: EntityUse, outline: u32) -> Id<ContourRec> {
+    let mut ids = IdAlloc::past(20_000, None);
+    let text = TextRec {
+        id: ids.fresh(),
+        at: Point2::ORIGIN,
+        height: qymcad_doc::Value::literal(5.0),
+        turn: qymcad_math::Angle::ZERO,
+        text: "I".to_owned(),
+        usage,
+        outlines: vec![GlyphLoop { character: 0, curves: Vec::new() }],
+        font: None,
+    };
+    let glyph = GlyphOf { text: text.id, outline };
+    StoreEdit::over(&mut made.sketch.texts).insert(text).expect("a text");
+    let contour = ContourRec {
+        place: None,
+        id: ids.fresh(),
+        boundary: Vec::new(),
+        parent: None,
+        closure: ContourClosure::Closed,
+        glyph: Some(glyph),
+        mark: None,
+    };
+    let id = contour.id;
+    StoreEdit::over(&mut made.sketch.contours).insert(contour).expect("a contour");
+    id
+}
+
+/// A side of the bare square of `made` changed by `change`.
+fn side_changed(made: &mut Crossed, change: fn(&mut StoreEdit<'_, EntityRec>, Id<EntityRec>)) -> Id<ContourRec> {
+    let side = made.sides[1];
+    change(&mut StoreEdit::over(&mut made.sketch.entities), side);
+    bare(made)
+}
+
+const USABLE: ContourUse = ContourUse::Usable;
+
+const fn lost(why: LostWhy) -> ContourUse {
+    ContourUse::Lost { why }
+}
+
+fn use_rows() -> Vec<UseRow> {
+    vec![
+        UseRow { what: "a closed contour of curves", change: bare, region: USABLE, run: USABLE },
+        UseRow {
+            what: "an open contour",
+            change: |made| made.contours().apart.id,
+            region: lost(LostWhy::Opens),
+            run: USABLE,
+        },
+        UseRow {
+            what: "a contour waiting for its region",
+            change: |made| {
+                let id = bare(made);
+                let mut contours = StoreEdit::over(&mut made.sketch.contours);
+                let was = contours.get(id).cloned().expect("the square");
+                *contours.get_mut(id).expect("the square") = was.waiting();
+                id
+            },
+            region: lost(LostWhy::Waits),
+            run: lost(LostWhy::Waits),
+        },
+        UseRow {
+            what: "a side turned into a construction aid",
+            change: |made| {
+                side_changed(made, |entities, side| {
+                    entities.get_mut(side).expect("a side").usage = EntityUse::Construction;
+                })
+            },
+            region: lost(LostWhy::NotDrawn),
+            run: lost(LostWhy::NotDrawn),
+        },
+        UseRow {
+            what: "a side deleted",
+            change: |made| side_changed(made, |entities, side| drop(entities.remove(side))),
+            region: lost(LostWhy::NotDrawn),
+            run: lost(LostWhy::NotDrawn),
+        },
+        UseRow {
+            what: "the contour deleted",
+            change: |made| {
+                let id = bare(made);
+                drop(StoreEdit::over(&mut made.sketch.contours).remove(id));
+                id
+            },
+            region: ContourUse::Gone,
+            run: ContourUse::Gone,
+        },
+        UseRow {
+            what: "a letter of a text of geometry",
+            change: |made| letter(made, EntityUse::Geometry, 0),
+            region: USABLE,
+            run: USABLE,
+        },
+        UseRow {
+            what: "a letter of a text turned into a construction aid",
+            change: |made| letter(made, EntityUse::Construction, 0),
+            region: lost(LostWhy::Letter),
+            run: lost(LostWhy::Letter),
+        },
+        UseRow {
+            what: "a letter its text holds no loop for",
+            change: |made| letter(made, EntityUse::Geometry, 3),
+            region: lost(LostWhy::Letter),
+            run: lost(LostWhy::Letter),
+        },
+        UseRow {
+            what: "a letter whose text is gone",
+            change: |made| {
+                let id = letter(made, EntityUse::Geometry, 0);
+                let texts: Vec<Id<TextRec>> = made.sketch.texts.iter().map(|t| t.id).collect();
+                for text in texts {
+                    drop(StoreEdit::over(&mut made.sketch.texts).remove(text));
+                }
+                id
+            },
+            region: lost(LostWhy::Letter),
+            run: lost(LostWhy::Letter),
+        },
+    ]
+}
+
+/// WHAT BECAME OF A CONTOUR, over every kind of contour and every change of its sketch, asked for a region and for a
+/// run: the one rule the rebuild, the tools, the checks and the view read ([`SketchRec::contour_use`]); and the
+/// contours a tool offers are those it calls usable ([`SketchRec::usable_contours`]).
+#[test]
+fn what_became_of_a_contour_is_said_for_every_change_of_its_sketch_asked_for_a_region_and_for_a_run() {
+    let mut faults = Vec::new();
+    for row in use_rows() {
+        let mut made = crossed();
+        let id = (row.change)(&mut made);
+        for asked in [ContourAsked::Region, ContourAsked::Run] {
+            let want = match asked {
+                ContourAsked::Region => row.region,
+                ContourAsked::Run => row.run,
+            };
+            let got = made.sketch.contour_use(id, asked);
+            if got != want {
+                faults.push(format!("{} asked {asked:?}: {got:?}, wanted {want:?}", row.what));
+            }
+            let offered = made.sketch.usable_contours(asked).any(|c| c.id == id);
+            if offered != (want == ContourUse::Usable) {
+                faults.push(format!("{} asked {asked:?}: offered {offered}", row.what));
+            }
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");

@@ -87,7 +87,14 @@ fn put_holder(
     let reader = order.iter().position(|n| nodes.get(n).is_some_and(|node| reads_record(node, holds)));
     let part = reader.and_then(|at| order.get(at)).and_then(|n| nodes.get(n)).map_or(root, |n| n.part);
     let node_id: Id<Node> = cx.fresh()?;
-    let made = Node { id: node_id, name: name_of("", name_kind_of(&kind), 1), kind, part, state: NodeState::Active };
+    let made = Node {
+        id: node_id,
+        name: name_of("", name_kind_of(&kind), 1),
+        kind,
+        part,
+        state: NodeState::Active,
+        dropped: Vec::new(),
+    };
     nodes.insert(node_id, made);
     match reader {
         Some(at) => order.insert(at, node_id),

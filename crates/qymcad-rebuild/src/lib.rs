@@ -73,14 +73,14 @@ pub use chain::{part_body_after, part_body_of, passed_on};
 pub use derive::{EmbeddedFiles, RebuildWatch, derive};
 pub use derived::{
     AssemblyDerived, AssemblyFault, BodyDerived, DatumPlace, Derived, DerivedRev, Found, FoundBy, Kept, NodeDerived,
-    NodeOutcome, PieceAt, PieceMemo, SettledCopy, ShapeHeld, Sheetness, SketchDerived, SketchSettled, SlotOf,
+    NodeOutcome, PieceAt, PieceMemo, SettledCopy, ShapeHeld, Sheetness, SketchDerived, SketchSettled, SlotOf, Standing,
     SurfacePlace, TangentPlaces, ToLay, UnbuiltCause,
 };
 pub use export::{ExportItem, ExportSet, ExportShape, ExportTarget, export_set};
 pub use first_names::{MadeBody, earliest_consumed, first_names, made_bodies};
 pub use frame::FrameOf;
 pub use holding::{FreedomAsk, FreedomMemo, component_freedom, rule_state};
-pub use host::{AskAnswer, KernelHost, TrialTry};
+pub use host::{AskAnswer, KernelHost, SaveTry, TrialTry};
 pub use imports::ImportReads;
 pub use interference::{
     Interference, InterferenceAnswer, InterferenceAsk, InterferenceMemo, Interferences, interference,

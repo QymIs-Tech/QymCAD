@@ -1,6 +1,6 @@
 //! Every record of a document in one walk ([`each_record`]), and the graph of who refers to whom built from it
-//! ([`DependencyIndex`]), and its writing twin ([`walk_every_record`]). The one job owned here is "visit every record once", so the audit, the dependency graph, the
-//! delete cascade and the greatest id cannot each forget a store.
+//! ([`DependencyIndex`]), and its writing twin ([`walk_every_record`]). The one job owned here is "visit every record
+//! once", so the audit, the dependency graph, the delete cascade and the greatest id cannot each forget a store.
 
 use super::{
     AnyId, AxisRec, BTreeSet, CompPatternRec, ComponentRec, ConnectorRec, ConstraintRec, ContourRec, EntityRec,
@@ -400,15 +400,26 @@ impl DependencyIndex {
     }
 
     /// The records that read the node `node` or the record it holds ([`crate::held_by`]: a sketch and what it holds, a
-    /// datum), each once, `node` itself left out: what is built on a node, as a card lists it and as the order of the
-    /// timeline must keep below it.
-    #[must_use]
-    pub fn readers_of_node(&self, node: &Node) -> BTreeSet<AnyId> {
+    /// datum), each once, `node` itself left out: what is built on a node, as a card lists it - by id, and by name where
+    /// the index holds the reads by name.
+    fn readers_of_node(&self, node: &Node) -> BTreeSet<AnyId> {
         let mut readers = self.dependents_of(AnyId::Node(node.id));
         if let Some(record) = crate::held_by(&node.kind) {
             readers.extend(self.dependents_of(record));
         }
-        readers.remove(&AnyId::Node(node.id));
+        readers
+    }
+
+    /// THE NODES BUILT ON THE NODE `node`, BY ID AND BY NAME: each record reading it or the record it holds, as the
+    /// node it stands for in `nodes` - a sketch or a datum standing on a face of `node` by its own node - each once,
+    /// `node` left out: what the card of a node and the card of a sketch list as built on it. By id alone the one
+    /// graph of reads answers it ([`crate::NodeReads::readers_of`]); this door adds the reads through a topological
+    /// name the index holds ([`NameLinks::Table`]) - the records alone do not hold the makers of names.
+    #[must_use]
+    pub fn reader_nodes(&self, node: &Node, nodes: &crate::RecordNodes<'_>) -> BTreeSet<Id<Node>> {
+        let mut readers: BTreeSet<Id<Node>> =
+            self.readers_of_node(node).into_iter().filter_map(|read| nodes.node_of(read)).collect();
+        readers.remove(&node.id);
         readers
     }
 }

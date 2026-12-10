@@ -124,11 +124,6 @@ fn kept_point(
     }
 }
 
-/// The turning of a signed sweep.
-pub(super) fn turning_of(sweep: f64) -> Turning {
-    if sweep < 0.0 { Turning::Clockwise } else { Turning::CounterClockwise }
-}
-
 /// The stored shape of `curve`.
 fn kind_for(
     work: &mut Work<'_, '_>,
@@ -150,7 +145,12 @@ fn kind_for(
                 Sweep::Part(angle) => {
                     let start = end_point(work, anchors.start, curve.at(0.0))?;
                     let end = end_point(work, anchors.end, curve.at(1.0))?;
-                    Ok(EntityKind::Arc(ArcPoints { centre, start, end, turning: turning_of(angle.to_radians()) }))
+                    Ok(EntityKind::Arc(ArcPoints {
+                        centre,
+                        start,
+                        end,
+                        turning: Turning::of_signed(angle.to_radians()),
+                    }))
                 }
             }
         }
@@ -172,7 +172,7 @@ fn kind_for(
                 Sweep::Part(angle) => Some(EllipseSpan {
                     from: end_point(work, anchors.start, curve.at(0.0))?,
                     to: end_point(work, anchors.end, curve.at(1.0))?,
-                    turning: turning_of(angle.to_radians()),
+                    turning: Turning::of_signed(angle.to_radians()),
                 }),
             };
             Ok(EntityKind::Ellipse { frame, span, values: Box::new(values) })
@@ -258,6 +258,11 @@ pub(super) fn lay_about(
     };
     let start = end_point(work, about.anchors.start, curve.at(0.0))?;
     let end = end_point(work, about.anchors.end, curve.at(1.0))?;
-    let kind = EntityKind::Arc(ArcPoints { centre: about.centre, start, end, turning: turning_of(angle.to_radians()) });
+    let kind = EntityKind::Arc(ArcPoints {
+        centre: about.centre,
+        start,
+        end,
+        turning: Turning::of_signed(angle.to_radians()),
+    });
     work.entity(kind, usage)
 }

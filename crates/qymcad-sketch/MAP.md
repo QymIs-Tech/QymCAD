@@ -104,14 +104,14 @@ The panel of the sketch open, as the Sketch workbench declares it: a section of 
 - `pub(crate) fn content(view: &BenchView<'_>, codes: &CardCodes, known: impl Fn(&SketchRec) -> Known) -> DeclaredPanel` - The rows of the panel of the sketch open, as the released panel of a sketch in editing read (`sketch_props`): its name typed in place, the plane it lies on, its contours, the file it was read from; the counts, the line of its freedom and what argues; the switch of the badges, the parameters, the stitch; then every constraint and dimension in the order laid, each marked where it argues or repeats, a distance and an angle with their values, deleted from its own row.
 - `pub(crate) fn head(view: &BenchView<'_>, sketch: &SketchRec, name: &RowCode, lineage: &[UiRow]) -> Vec<UiRow>` - THE HEAD OF THE PANEL OF A SKETCH, open or not: its name typed in place (row `name`), what it is built on and what is built on it, the plane it lies on, how many contours it closes, and the file it was read from with its size (`sk-source`).
 - `pub(crate) fn lineage(view: &BenchView<'_>, sketch: &SketchRec) -> Vec<UiRow>` - What the node of `sketch` is built on (nodes and sketches) and what nodes are built on it, each under its caption, one a line.
-- `fn shown_lit(switches: &qymcad_tool::PathSwitches) -> Lit` - The state of the switch of the badges of the constraints, as the person set it.
+- `fn shown_lit(shown: ShowConstraints) -> Lit` - The state of a switch of the marks shown (the badges of the constraints, the dimensions), as the person set it.
 - `fn freedom_rows(freedom: &SketchFreedom) -> Vec<UiRow>` - The line of the degrees of freedom in the colour of where the sketch stands, and what it means under it: how many constraints argue (an error) and what to do about it, how many dimensions repeat the others while nothing argues (the colour of a note), how many sizes are short, how many parts of the sketch the solve left unsolved (the colour of a note), as the released panel drew them.
 - `pub(crate) fn freedom_line(freedom: &SketchFreedom) -> TintedRow` - The line of the degrees of freedom in the colour of where the sketch stands, small, with no mark: the colour of a sketch free to move while points can, of a sketch held when nothing can (softer while dimensions repeat the others), of an error while constraints argue.
 - `fn plane_words(view: &BenchView<'_>, sketch: &SketchRec) -> Arg` - The words of the plane a sketch lies on.
 - `pub(crate) fn event(event: &UiEvent, view: &BenchView<'_>, codes: &CardCodes) -> ActOutcome` - What a row of the panel asks: the button of the parameters opens their window; the name typed renames the sketch as the tree renames it; the switch of the badges sets the switch the view reads; the stitch makes one the points of curves standing 10 points of the screen apart, at most 1 mm, and says how many; a row of the list picked selects its constraint, its trash deletes it at once, one step, its ruler makes the dimension a reference when the others hold what it holds, else refuses in words.
 - `fn stitch(sketch: &SketchRec, view: &BenchView<'_>) -> Vec<BenchAsk>` - The stitch of the points of curves of `sketch` standing within 10 points of the screen at the zoom of `view`, at most 1 mm, counted with the numbers and the solver of `view` as the stitch takes its pairs: the step and how many points it made one with another, or that it found none, asking no step.
 - `pub(crate) fn rename(view: &BenchView<'_>, sketch: &SketchRec, text: &str) -> Vec<BenchAsk>` - The name typed for `sketch`: renamed as the tree renames it, its node with it; a name left as it is asks nothing.
-- `fn show_switch(lit: Lit) -> Vec<BenchAsk>` - The switch of the badges set from the panel.
+- `fn show_switch(code: &str, lit: Lit) -> Vec<BenchAsk>` - The switch of the marks shown, `code` (the badges, the dimensions), set from the panel.
 - `fn to_reference(sketch: &SketchRec, evaluation: &Evaluation, constraint: Id<ConstraintRec>) -> Vec<BenchAsk>` - The dimension `constraint` made a reference, and so said.
 - `fn item_code(constraint: &ConstraintRec) -> Option<RowCode>` - The code of the item of a constraint in the list.
 - `fn with_parts(names: &CurveNames, kind: &ConstraintKind, word: Key) -> Phrase` - THE WORD OF A CONSTRAINT WITH WHAT IT STANDS ON: "Horizontal: Line 3" - the curves whose points it ties, each by its name once; four rows of "Horizontal" told nothing apart.
@@ -160,6 +160,7 @@ What the three tool groups of the workbench share. The one job owned here: a hel
 - `pub(crate) const AUTO_CONSTRAINTS: &str` - The code of the auto-constraints switch of the workbench's path bar: the bench declares it, every drawing tool reads it before it lays the ties of what it draws.
 - `pub(crate) const CONSTRUCTION: &str` - The code of construction: what a drawing tool draws is a construction aid, one mode of the sketch.
 - `pub(crate) const SHOW_CONSTRAINTS: &str` - The code of the "show constraints" switch of the workbench's path bar: the bench declares it, the badges of the open sketch read it once when they are laid ([`crate::SketchBadges::lay`]).
+- `pub(crate) const SHOW_DIMENSIONS: &str` - The code of the "show dimensions" switch of the sketch: the bench declares it, the dimensions of the open sketch read it once when they are laid ([`crate::SketchDims::lay`]).
 - `pub(crate) const SHOW_BODIES: &str` - The switch of the sketch that puts the bodies behind it aside.
 - `pub(crate) const SHOW_SKETCHES: &str` - The path switch that shows the other sketches of the part while a sketch is open; off, only the open one stands.
 - `pub(crate) fn named<T>(text: &'static str, make: impl Fn(&str) -> Result<T, CodeError>) -> Result<T, KitFault>` - A name of the workbench checked: a literal that is no code is a fault of the program, said when it is listed.
@@ -243,7 +244,7 @@ The badges of the constraints of the open sketch, laid once on the sheet and bot
 - `const LIT_RING_WIDTH: f64` - The width of that ring, logical points.
 - `const LIT_LINE_WIDTH: f64` - The width of a line of that constraint, logical points.
 - `fn listed_lit(ask: &BadgesAsk<'_>) -> ListedLit` - THE POINTS AND LINES OF THE CONSTRAINT WHOSE ROW OF THE LIST IS UNDER THE POINTER, lit as the released sketch lit them (`draw_sketch_constraints` with `hover.constraint`): a ring about every point it ties, and every line whose both ends it ties drawn over; nothing with no row under the pointer.
-- `fn near_marked(ask: &BadgesAsk<'_>) -> BTreeSet<Id<ConstraintRec>>` - THE CONSTRAINTS OF THE GEOMETRY THE PERSON WORKS ON: those that tie a point of a curve or a point selected or under the pointer.
+- `pub(crate) fn near_marked(sketch: &SketchRec, marked: &Marked<'_>) -> BTreeSet<Id<ConstraintRec>>` - THE CONSTRAINTS OF THE GEOMETRY THE PERSON WORKS ON in `sketch`: those that tie a point of a curve or a point selected or under the pointer (`marked`).
 - `fn tone_of(ask: &BadgesAsk<'_>, constraint: Id<ConstraintRec>) -> BadgeTone` - The tone of the badge of `constraint`: selected, else under the pointer, else by its standing.
 - `impl HitLayout for SketchBadges`
   - `fn id(&self) -> LayoutId`
@@ -308,6 +309,7 @@ The dimensions of the open sketch, laid once on its sheet and both drawn and hit
 - `const ANGLE_ARROW: ArrowShape` - The arrow of an angle: its strokes run 5 points back along the arc and 5 along the radius, to either side.
 - `struct ArrowShape` - How far the strokes of an arrow run back from its tip and out to each side, in logical points.
 - `pub struct DimsAsk` - What the dimensions of the open sketch are laid from.
+- `pub(crate) fn shown_dimensions(switches: &qymcad_tool::PathSwitches) -> ShowConstraints` - THE SWITCH OF THE DIMENSIONS SHOWN, read from the switches of the path bar as the person set it: on, every dimension stands; off, only a dimension selected, under the pointer, in a conflict, or of the geometry the person works on - as the switch of the badges does for constraints.
 - `pub struct SketchDims` - THE DIMENSIONS of the open sketch, laid on its sheet: the value the pick hits ([`HitLayout`]) and the painters draw ([`DrawLayout`]).
 - `impl SketchDims`
   - `pub fn lay(ask: &DimsAsk<'_>, sheet: &Sheet) -> SketchDims` - Every dimension of `ask.sketch` laid on `sheet`, in the order the sketch holds them, then the draft of the tool in hand.
@@ -329,7 +331,8 @@ The dimensions of the open sketch, laid once on its sheet and both drawn and hit
 - `fn led_through_the_arc(sketch: &SketchRec, centre: Id<SketchPointRec>, label: DimLabel) -> DimLabel` - THE LEADER OF A RADIUS WHOSE LABEL THE VIEW PLACES, on an arc, through the middle of the arc as it runs: left to the view's own way, to the right of the centre, the leader of an arc lying below its centre ran past the arc.
 - `struct LedLabel` - The label a drag of the tool in hand leads, and whose it is.
 - `fn led_label(ask: &DimsAsk<'_>) -> Option<LedLabel>` - The label of a dimension of the open sketch the tool in hand would move now, where it would leave it.
-- `fn lead_of(ask: &DimsAsk<'_>, key: &ValueKey, input: &ValueInput) -> Vec<String>` - What a caption leads its value with, as the settings ask: the name of the value, then the formula it was typed as (a bare number typed says nothing the value does not, so it leads with none), as the released label (`dim_caption`).
+- `fn lead_of(ask: &DimsAsk<'_>, key: &ValueKey, input: &ValueInput) -> Vec<String>` - What a caption leads its value with, as the settings ask: the name of the value, then the formula it was typed as, or the mark of one ([`FORMULA_MARK`]) while the formula is not shown; a bare number typed says nothing the value does not, so it leads with none (`dim_caption`).
+- `const FORMULA_MARK: &str` - The mark a caption leads with where a formula sets the value and the formula is not shown (`fx = 30`): ASCII, as a sign of the interface must be.
 - `fn caption(kind: &ConstraintKind, value: Option<f64>, mode: DimMode, lead: &[String], look: CaptionLook) -> Caption` - THE CAPTION OF A DIMENSION: its value as the sheet shows it, through the one display of a number (a length in the millimetres, an angle with the degree sign, both with the person's decimals), a radius led by R and a diameter by the diameter sign, a gap between edges by T; led by each of `lead` and an equals sign (`w = 2*15 = 30`); a reference in brackets.
 - `struct CaptionLook` - How a caption is lettered: the digits its number is shown with, and the size of its letters, points.
 - `fn caption_look(ask: &DimsAsk<'_>) -> CaptionLook` - How the captions of `ask` are lettered: the person's digits and the size the settings give the labels.
@@ -359,12 +362,18 @@ The geometry of the open sketch dragged with nothing in hand: a press on a point
   - `fn memo(self) -> Memo` - The record that keeps the hold.
   - `fn target(self) -> Point2` - Where the first point goes.
 - `fn movable(sketch: &SketchRec, point: Id<SketchPointRec>) -> bool` - Whether a point of `sketch` goes where a drag leads it: a point the sketch holds where it stands does not.
-- `fn draggable_alone(sketch: &SketchRec, point: Id<SketchPointRec>) -> bool` - Whether a point pressed by itself is dragged: not an end of an arc, which a drag would tear from its circle, nor a point a midpoint holds at the middle of a line.
+- `fn draggable_alone(sketch: &SketchRec, point: Id<SketchPointRec>) -> bool` - Whether a point pressed by itself is dragged: not a point a midpoint holds at the middle of a line.
 - `pub(crate) fn curve_points(sketch: &SketchRec, curve: Id<EntityRec>) -> Vec<Id<SketchPointRec>>` - The points of a curve: the door the tools read the points a picked curve stands on by.
 - `fn value_points(sketch: &SketchRec, value: &SlotValue) -> Vec<Id<SketchPointRec>>` - The points a value of the grip slot stands for: a point selected, or every point of a curve selected.
 - `fn selected(values: &[SlotValue], curve: Id<EntityRec>) -> bool` - Whether the selection the tool was taken with holds `curve`.
 - `fn pressed_points(sketch: &SketchRec, hit: SketchHit, selection: &[SlotValue]) -> Option<Grip>` - The points a press on `hit` drags, before the held ones are left out, and where the press took them: a point by itself; a curve selected, with everything selected.
 - `pub fn takes_press(sketch: &SketchRec, hit: SketchHit, selected: &[Picked]) -> bool` - WHETHER A BARE PRESS ON `hit` OF `sketch` IS TAKEN BY THE DRAG with nothing in hand, `selected` selected: a point dragged by itself, a curve selected; a point a drag does not lead (an end of an arc, a point held at a middle, a pinned point, a point of a projection that follows its body) and a curve not selected are not, and their press moves the sheet as a press on nothing would have it (released: `sketch_drag_start` took none of them, and `sketch_drag_update` panned the sheet on a left drag that took nothing).
+- `struct Rim` - An arc a press on its curve sizes.
+- `enum RimWay` - How a drag of an arc's curve sizes it.
+- `fn rim_of(sketch: &SketchRec, curve: Id<EntityRec>) -> Option<Rim>` - The rim of `curve` when it is an arc a drag may size: by its centre when that is free, else by its ends.
+- `fn centre_held(sketch: &SketchRec, centre: Id<SketchPointRec>) -> bool` - Whether the centre of an arc is bound: held still itself ([`qymcad_ops::holds_still`]), or tied by a constraint (made one with the origin, laid on an axis, sized from another point).
+- `fn grip_rim(state: &ToolState, sketch: &SketchRec) -> Option<Rim>` - The arc the tool sizes, once a drag of its curve has begun: the grip holds the arc alone, no point.
+- `fn rim_places(sketch: &SketchRec, rim: Rim, to: Point2) -> Option<Vec<qymcad_ops::PointPlace>>` - The places of `rim` sized by the pointer at `to` ([`RimWay`]).
 - `struct Grip` - What a press takes: the points it drags and where it took them.
 - `fn point_value(point: Id<SketchPointRec>) -> SlotValue` - The value of the grip slot that names a point.
 - `fn grip_points(state: &ToolState) -> Vec<Id<SketchPointRec>>` - The points the tool holds, once a drag of points has begun; none while it holds a handle.
@@ -548,6 +557,7 @@ What every drawing tool of the group shares: its names checked once, its head, t
   - `fn boxed(&self, base: ToolState, item: AnyId, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - The box opened on `item` over `base`: editing the record the rule edits for it, its sizes as the geometry stands, then every size the record keeps as a value read back with its formula and name.
   - `fn leave(&self, state: &ToolState) -> ToolState` - The state once the person leaves the box to go on drawing: making something new again, what the rule keeps of the box kept, the box marked as left.
   - `fn ghost(&self, state: &ToolState, at: &Pick, read: &ToolRead<'_>) -> Option<OverlayList>` - The shape a click at the pointer would lay, drawn over the view: the shape the draft of the next click makes once it holds every input a click lays it with, as the drawing lays it ([`shape_lines`]), and the badges of the ties the click would lay with it, as the drawing judges them ([`draw_ties`] over the read's trials); the lines a way of drawing shows of its own for the click awaited ([`ShapeRule::pending_lines`]); while the clicks make no shape yet, the line through the clicks given and the pointer.
+- `fn clicked_points(spec: &ToolSpec, state: &ToolState) -> Vec<Point2>` - The places the shown slots of a drawing hold, in the order of the clicks.
 - `fn clicked_line(spec: &ToolSpec, state: &ToolState, at: &Pick) -> SheetLine` - The line through the places the shown slots of a drawing hold, in the order of the clicks, and the pointer: what follows the pointer while the clicks make no shape yet (the first side of a slot, the axis of an ellipse).
 - `impl<R: ShapeRule> Tool for Drawer<R>`
   - `fn spec(&self) -> &ToolSpec`
@@ -713,7 +723,7 @@ The box of the sizes of a shape: the fields a drawing tool shows at a shape it h
 - `pub(super) fn left_box(spec: &ToolSpec, state: &ToolState) -> ToolState` - What the tool holds once the person leaves the box to go on drawing: it makes something new again, its slots as they stand (a chain of lines goes on from its end), each field whose default the tool derives waiting for the clicks that give it, so a size read off the shape edited is not taken for the next one.
 - `pub(super) enum PutHow` - How a pick goes into a slot.
 - `pub(super) fn with_put(spec: &ToolSpec, mut state: ToolState, put: SlotPut, how: PutHow) -> ToolState` - The state with a pick taken as the host takes one: a slot of one value replaced, a slot of more added to, a value held taken out by a toggle.
-- `pub(super) fn touched(state: &ToolState, field: &FieldKey) -> bool` - Whether the person changed a field of the box: typed it or dragged it.
+- `pub(super) fn touched(state: &ToolState, field: &FieldKey) -> bool` - Whether the person changed a field of the box: typed it, dragged it, or named it - a name typed or taken away lays the size as it stands with its name.
 - `pub(super) fn step(field: &FieldKey, request: OpRequest) -> BatchStep` - One step of a change of sizes, made for `field`: a refusal of it lights that field.
 - `pub(super) fn set_step(spec: &ToolSpec, state: &ToolState, read: &ToolRead<'_>, field: &FieldKey) -> Option<BatchStep>` - The step that sets the value a field changed holds in the record edited, when the record keeps that value: the one rule of the operations from a record and a field to the key of its value.
 - `pub(super) fn new_dimension(sketch: Id<SketchRec>, kind: ConstraintKind, value: ValueInput, mode: DimMode) -> OpRequest` - A new dimension of `kind` in `mode` in the sketch at the value typed, its label where the view puts it.
@@ -880,6 +890,30 @@ THE CLICK OF A CORNER TOOL: what a click on a curve, a point or a crossing does 
 - `const ON_THE_POINT: f64` - The share of the reach of a pick within which a click stands right on a corner's point rather than beside it, on a side: a third of the reach, as the released program judged it (its corner zone over three).
 - `fn quarter_kept(state: &ToolState, place: Point2) -> ToolState` - The state with the quarter `place` a click fixes kept in the corner that followed the pointer, where that corner is a crossing: its two sides, the last values of the set, stand at the place from now on, so the corner keeps its quarter when a later click names another corner and the pointer no longer steers it.
 
+## `qymcad_sketch::edit::corner::fillet`
+
+THE CORNER FILLET of the sketch: a rounding by its radius, its chord, the length of its arc, or two distances - the
+
+- `pub(super) struct Fillet` - The corner fillet.
+- `impl Fillet`
+  - `pub(super) fn rounding(state: &ToolState) -> Result<CornerTool, Wanted>` - The rounding the mode and its field give.
+- `impl EditHooks for Fillet`
+  - `fn spec(&self) -> &ToolSpec`
+  - `fn keyboard_at_box(&self) -> BoxKeyboard`
+  - `fn box_anew_on(&self) -> Vec<ModeKey>`
+  - `fn back(&self, state: &ToolState) -> Back`
+  - `fn cancelled(&self) -> Option<Notice>` - Esc and Close take the set of lines with the tool, said once.
+  - `fn done(&self, state: &ToolState, sketch: &SketchRec, read: &ToolRead<'_>) -> Option<Notice>`
+  - `fn hit(&self, state: &ToolState, pick: &Pick, sketch: &SketchRec) -> HitAnswer`
+  - `fn request(&self, state: &ToolState, sketch: &SketchRec, _read: &ToolRead<'_>) -> Draft`
+  - `fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - The arc of a rounded corner reopened by a double click on it ([`rounding::reopened`]).
+  - `fn says(&self, state: &ToolState, sketch: &SketchRec) -> Vec<Notice>`
+  - `fn readouts(&self, state: &ToolState, sketch: &SketchRec) -> Vec<OptionWords>`
+  - `fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal>`
+  - `fn pointer(&self, state: &ToolState, at: &Pick, sketch: &SketchRec, read: &ToolRead<'_>) -> Follow`
+  - `fn inputs(&self, state: &ToolState, sketch: &SketchRec, read: &ToolRead<'_>) -> OverlayList`
+- `pub(super) fn fillet() -> Result<Built, KitFault>` - The corner fillet: one radius, chord, arc length or two distances for the set of corners picked.
+
 ## `qymcad_sketch::edit::corner::pair`
 
 The pair of curves a corner stands between: the end they share, where the corner of two curves that do not meet is
@@ -923,6 +957,7 @@ The corners of a sketch: rounded (corner fillet) and bevelled (corner chamfer), 
 - `const BY_RADIUS: ChoiceKey` - By its radius.
 - `const BY_CHORD: ChoiceKey` - By its chord.
 - `const BY_ARC: ChoiceKey` - By the length of its arc.
+- `const BY_TWO: ChoiceKey` - By two distances from the corner, one along each side: the arc of an ellipse.
 - `const SIZE: FieldKey` - Both legs of a symmetric bevel.
 - `const FIRST: FieldKey` - The leg of a bevel along the first curve.
 - `const SECOND: FieldKey` - The leg of a bevel along the second curve.
@@ -966,26 +1001,7 @@ The corners of a sketch: rounded (corner fillet) and bevelled (corner chamfer), 
 - `fn corner_cut_count(corners: &CornerSet, values: &[SlotValue], sketch: &SketchRec) -> Option<usize>` - HOW MANY CORNERS ONE ENTER CUTS, as the plate and the box say it; `None` while the lines picked make no corner yet: one line alone, or lines that meet nowhere, where the plate asks to click.
 - `fn corner_readout(state: &ToolState, sketch: &SketchRec, count: Key) -> Vec<OptionWords>` - THE COUNT OF THE SET at the foot of the box of a corner tool, in the words `count` of this tool; none while the set cuts no corner ([`corner_cut_count`]).
 - `fn corner_says(state: &ToolState, sketch: &SketchRec, count: Key) -> Vec<Notice>` - The words on the plate of a corner tool: what the last click at a point did to the corner there ([`POINT_NAMED`]), how many corners the set holds (`count` says it for this tool), or what to click while the lines picked make none ([`corner_cut_count`]), and, as a warning, the joints of 180 deg the curves picked pass over ([`qymcad_ops::CornerPairs::passed_over`]).
-- `struct Fillet` - The corner fillet.
-- `impl Fillet`
-  - `fn rounding(state: &ToolState) -> Result<CornerTool, Wanted>` - The rounding the mode and its field give.
 - `fn corner_back(spec: &ToolSpec, state: &ToolState) -> Back` - THE STEP BACK OF A CORNER TOOL: the whole set and the mark of a corner following the pointer let go, the tool kept for the next corner, as the released corner box did ("the set goes and the corner tool stays for the next corner; the next Esc puts it down").
-- `impl EditHooks for Fillet`
-  - `fn spec(&self) -> &ToolSpec`
-  - `fn keyboard_at_box(&self) -> BoxKeyboard`
-  - `fn box_anew_on(&self) -> Vec<ModeKey>`
-  - `fn back(&self, state: &ToolState) -> Back`
-  - `fn cancelled(&self) -> Option<Notice>` - Esc and Close take the set of lines with the tool, said once.
-  - `fn done(&self, state: &ToolState, sketch: &SketchRec, read: &ToolRead<'_>) -> Option<Notice>`
-  - `fn hit(&self, state: &ToolState, pick: &Pick, sketch: &SketchRec) -> HitAnswer`
-  - `fn request(&self, state: &ToolState, sketch: &SketchRec, _read: &ToolRead<'_>) -> Draft`
-  - `fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - The arc of a rounded corner reopened by a double click on it ([`rounding::reopened`]).
-  - `fn says(&self, state: &ToolState, sketch: &SketchRec) -> Vec<Notice>`
-  - `fn readouts(&self, state: &ToolState, sketch: &SketchRec) -> Vec<OptionWords>`
-  - `fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal>`
-  - `fn pointer(&self, state: &ToolState, at: &Pick, sketch: &SketchRec, read: &ToolRead<'_>) -> Follow`
-  - `fn inputs(&self, state: &ToolState, sketch: &SketchRec, read: &ToolRead<'_>) -> OverlayList`
-- `fn fillet() -> Result<Built, KitFault>` - The corner fillet: one radius, chord or arc length for the set of corners picked.
 - `fn corner_contract(spec: &ToolSpec, undo: Key, outcome: &Outcome) -> Result<qymcad_tool::ToolContract, KitFault>` - The contract both corner tools start from: the corner of the fixture named by a click on its side, no click refused, the size fields hidden until a corner is held (their values checked in the mode cases that show them).
 - `pub(super) fn tools() -> Vec<Result<Built, KitFault>>` - The two tools of the module.
 
@@ -1093,7 +1109,6 @@ What the editing tools of a sketch share: the frame every one of them is held in
 - `pub(super) fn curve_at(pick: &Pick, sketch: &SketchRec) -> Option<SlotValue>` - What a click gives a slot of curves: the curve and the place on it under the pointer, so a tool that cuts, breaks or extends at a place knows where; the point of the sheet [`sheet_point`] finds for a click on a curve or on its size caption, `None` for a click on anything else.
 - `pub(super) fn value(state: &ToolState, field: &FieldKey) -> Result<ValueInput, Wanted>` - The value typed in a field, or the field the draft waits for.
 - `pub(super) fn point_at(pick: &Pick, sketch: Id<SketchRec>) -> Option<SlotValue>` - What a click on a point of the open sketch gives a slot that takes points: the point itself.
-- `pub(super) fn adds(pick: &Pick) -> bool` - Whether Shift is held: a click with it adds to a set or takes out of it, a click without it replaces the set.
 - `pub(super) fn point_rec_of(value: &SlotValue) -> Option<Id<SketchPointRec>>` - The point of the sketch a held value names: a point selected, or clicked.
 - `pub(super) fn place_of(value: &SlotValue, sketch: &SketchRec) -> Option<Point2>` - The place of the sheet a held value stands at, reading a selected point of the sketch where it stands.
 - `pub(super) fn ends_of(sketch: &SketchRec, curve: Id<EntityRec>) -> Option<EndIds>` - The two ends of a curve of the sketch by the rule of the operations ([`qymcad_ops::ends_of`]): a line, an arc, an ellipse with a span and an open spline have them; a circle, a whole ellipse and a closed spline have none.
@@ -1379,6 +1394,7 @@ What the tools of a sketch draw over the view while the pointer moves: the shape
 - `const MEASURE_WIDTH: f64` - The width of the line of a measure, logical points: 1.5, as the released measure drew it.
 - `const MEASURE_DOT: f64` - The radius of the dot at each end of a measure, logical points: 3.5, as the released measure drew them.
 - `impl Dot`
+  - `pub(crate) fn laid() -> Dot` - The dot at a point clicked for a shape laid at its finish (a node of a spline being drawn), drawn as a free point of the sketch is.
   - `pub(crate) fn measured() -> Dot` - The dot at an end of a measure, in the colour of a measure.
 - `const STRETCH_DASH: f64` - The length of a dash of a curve an extension would leave, logical points: 6, the dash the released extension was drawn with (6 on, 4 off).
 - `pub(crate) enum Ghost` - What a ghost is: the meaning it is drawn in and its stroke.
@@ -2042,7 +2058,7 @@ The Sketch workbench's own record of the settings: what the settings keep for it
   - `pub fn of(settings: &ToolSettings, bench: &WorkbenchId) -> SketchPrefs` - THE RECORD AS THE SETTINGS HOLD IT NOW for the workbench `bench`: each field as its row stands, its factory value where no row holds one of its kind.
 - `pub enum PrefField` - A field of [`SketchPrefs`], by the name the settings keep it under.
 - `impl PrefField`
-  - `pub const ALL: [PrefField; 10]` - Every field, in the order of the settings window.
+  - `pub const ALL: [PrefField; 11]` - Every field, in the order of the settings window.
   - `pub fn name(self) -> &'static str` - The name the settings keep the field under: the name of the field of the record.
   - `pub fn setting(self, bench: &WorkbenchCode) -> FieldId` - The setting the field is in the record of the workbench `bench`: what a switch of the path bar held by the field names.
 - `pub fn settings_rows(bench: &WorkbenchCode) -> Result<Vec<SettingRow>, ChangeRefused>` - The rows of the Sketch's page of the settings window: the snapping of the program's own record and the ties laid while drawing in the group "Snap" of this page, the numbers of the points, the points of the curves and the badges of the constraints in "Display", the labels of the dimensions in "Dimensions". Each field of [`SketchPrefs`] has its row here with its factory value; the snap, the ties and the badges are the same values the switches of the path bar and of the panel set.

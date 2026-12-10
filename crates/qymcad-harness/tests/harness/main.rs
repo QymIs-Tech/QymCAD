@@ -38,6 +38,7 @@ mod outside_sketch;
 mod params;
 mod part_bar;
 mod part_bosses;
+mod part_chord;
 mod part_datums;
 mod part_dress;
 mod part_extent;
@@ -56,6 +57,7 @@ mod part_refused;
 mod part_reopen;
 mod part_rule;
 mod part_seam;
+mod part_seat;
 mod part_sets;
 mod part_thread;
 mod part_three_sides;
@@ -70,6 +72,7 @@ mod pieces;
 mod private_samples;
 mod props;
 mod rules;
+mod seat_lost;
 mod settings_pages;
 mod settings_rows;
 mod settings_search;
@@ -111,6 +114,33 @@ pub(crate) fn start_with_settings(name: &str, change: impl FnOnce(&mut qymcad_se
         Ok(driver) => driver,
         Err(error) => panic!("the program starts: {error}"),
     }
+}
+
+/// A command of the registry by the code of its workbench and its own.
+pub(crate) struct Named {
+    /// The code of the workbench.
+    pub(crate) bench: &'static str,
+    /// The code of the command.
+    pub(crate) code: &'static str,
+}
+
+/// The circular pattern of components: the command that takes the tool of patterns of components set circular.
+pub(crate) const CIRCULAR_PATTERN: Named = Named { bench: "assembly", code: "pattern-circular" };
+
+/// The command `named`, as the registry lists it: what a person presses to take a tool with the preset that command
+/// sets (the circular pattern of components of the one tool of patterns).
+pub(crate) fn command_seen(driver: &Driver, named: &Named) -> qymcad::harness::CommandSeen {
+    driver
+        .harness()
+        .commands()
+        .into_iter()
+        .find(|row| row.bench.as_str() == named.bench && row.command.command.as_str() == named.code)
+        .unwrap_or_else(|| panic!("the registry holds the command {}:{}", named.bench, named.code))
+}
+
+/// The id of the command `named` ([`command_seen`]).
+pub(crate) fn command_coded(driver: &Driver, named: &Named) -> qymcad_tool::CommandId {
+    command_seen(driver, named).command
 }
 
 /// THE HANDLES OF THE TOOL IN HAND as the window lays them for the camera of the view shown: what it draws and what a

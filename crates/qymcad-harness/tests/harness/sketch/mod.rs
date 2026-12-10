@@ -14,6 +14,7 @@ mod constrain;
 mod constraints_selected;
 mod corner_box;
 mod corner_esc;
+mod corner_two;
 mod corners;
 mod dim_box;
 mod dim_clear;
@@ -60,6 +61,18 @@ mod words;
 use qymcad_doc::{ConstraintKind, EntityKind, Id, RoundSize, SketchRec, ValueInput};
 use qymcad_harness::Driver;
 use qymcad_math::Point2;
+
+/// A text of `words` laid at `at` of the sheet by the text tool, the tool put down by its own placing.
+pub(crate) fn lay_text(driver: &mut Driver, words: &str, at: Point2) {
+    let tool = driver.tool("sketch", qymcad_tool::code!("text")).expect("the text tool");
+    driver.take(&tool).expect("taken");
+    driver.type_field(&qymcad_tool::FieldKey::of(qymcad_tool::code!("words")), words).expect("the words typed");
+    driver.click_aim(&qymcad_tool::Aim::Sheet(at)).expect("the words placed");
+    driver.settle().expect("settled");
+    if driver.tool_in_hand().is_some() {
+        driver.put_down().expect("put down");
+    }
+}
 
 /// The switch "Note" of the text tool turned on: the words laid are a note, not geometry.
 pub(crate) fn note_on() -> qymcad_tool::SwitchIs {

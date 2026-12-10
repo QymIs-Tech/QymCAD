@@ -4,8 +4,8 @@
 //! what a stored curve is.
 //!
 //! A curve of a projection that follows its body is laid again from the body by every rebuild and may stand elsewhere
-//! than its points say until the points are written back; a reader holding those laid curves passes them as [`LaidCurves`],
-//! and they are read in place of the stored points.
+//! than its points say until the points are written back; a reader holding those laid curves passes them as
+//! [`LaidCurves`], and they are read in place of the stored points.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -21,8 +21,9 @@ use qymcad_math::{Angle, Point2, tol};
 use crate::StoreEdit;
 
 use super::{
-    ArcPoints, ArriveTangent, ContourClosure, ContourRec, EllipseFrame, EllipseSpan, EntityKind, EntityRec, EntityUse,
-    Id, LeaveTangent, LinePoints, RegionMark, SketchPointRec, SketchRec, SplineEnds, SplineNode, Turning, curves_of,
+    ArcPoints, ArriveTangent, ContourAsked, ContourClosure, ContourRec, ContourUse, EllipseFrame, EllipseSpan,
+    EntityKind, EntityRec, EntityUse, Id, LeaveTangent, LinePoints, LostWhy, RegionMark, SketchPointRec, SketchRec,
+    SplineEnds, SplineNode, Turning, curves_of,
 };
 
 /// The curves of a sketch laid over its stored points: the curves of its projections that follow their body, as the
@@ -80,6 +81,59 @@ impl SketchRec {
         let from = self.point_at(line.start)?;
         let to = self.point_at(line.end)?;
         (from.distance(to) > tol::SAME_POINT.mm).then_some(Segment2 { from, to })
+    }
+
+    /// THE AXIS A LINE OF THE SKETCH STANDS ON, laid by `frame` (the plane the sketch stands on): from the line's start
+    /// toward its end. THE one reading of a line of a sketch as an axis, for the rebuild (a revolve, a circular array,
+    /// a pattern of components) and for the tools that pick one. `None` for a curve no line, one gone, and a line of no
+    /// size.
+    #[must_use]
+    pub fn line_axis(&self, line: Id<EntityRec>, frame: qymcad_math::Frame3) -> Option<qymcad_math::AxisLine> {
+        let EntityKind::Line(points) = self.entities.get(line)?.kind else { return None };
+        let ends = self.segment(points)?;
+        let origin = frame.lift(ends.from);
+        let direction = (frame.lift(ends.to) - origin).unit()?;
+        Some(qymcad_math::AxisLine { origin, direction })
+    }
+
+    /// WHAT BECAME OF THE CONTOUR `contour` this sketch holds, for a record asking `asked` of it: the one rule of a
+    /// contour still usable, for the rebuild that builds from the contours still usable, the tools that offer them,
+    /// put them back on a record reopened and leave out the lost, and the operations that check them. A contour is
+    /// lost when it waits for its region ([`ContourRec::waits`]), a curve of its boundary is gone or a construction
+    /// aid, a region is asked and it does not close, or it is the loop of a letter whose text is a construction aid
+    /// or holds the loop no more. Whether its curves still bound a region where they now stand is the arrangement's
+    /// to say ([`ContourRec::region_in`]). Reported behaviour: a feature whose sketch lost contours, reopened, kept
+    /// them taken, said a contour did not close and offered no Apply.
+    #[must_use]
+    pub fn contour_use(&self, contour: Id<ContourRec>, asked: ContourAsked) -> ContourUse {
+        let Some(record) = self.contours.get(contour) else { return ContourUse::Gone };
+        let why = if record.waits() {
+            Some(LostWhy::Waits)
+        } else if asked == ContourAsked::Region && record.closure == ContourClosure::Open {
+            Some(LostWhy::Opens)
+        } else if let Some(glyph) = record.glyph {
+            let text = self.texts.get(glyph.text).filter(|text| text.usage == EntityUse::Geometry);
+            let held = usize::try_from(glyph.outline).ok().and_then(|at| text?.outlines.get(at)).is_some();
+            (!held).then_some(LostWhy::Letter)
+        } else if record.boundary.iter().all(|curve| self.draws(*curve)) {
+            None
+        } else {
+            Some(LostWhy::NotDrawn)
+        };
+        why.map_or(ContourUse::Usable, |why| ContourUse::Lost { why })
+    }
+
+    /// THE CONTOURS OF THE SKETCH STILL USABLE as `asked` ([`SketchRec::contour_use`]), in the order the sketch holds
+    /// them: what a tool offers to pick, what the view shows as regions, what the card of the sketch counts.
+    pub fn usable_contours(&self, asked: ContourAsked) -> impl Iterator<Item = &ContourRec> + '_ {
+        self.contours.iter().filter(move |c| self.contour_use(c.id, asked) == ContourUse::Usable)
+    }
+
+    /// Whether the sketch holds the curve `curve` as geometry: there, and no construction aid - a curve a contour, a
+    /// profile or a corner can be made of.
+    #[must_use]
+    pub fn draws(&self, curve: Id<EntityRec>) -> bool {
+        self.entities.get(curve).is_some_and(|e| e.usage == EntityUse::Geometry)
     }
 
     /// Every geometry curve of the sketch (construction aids left out), tagged by its id, each read through
@@ -208,6 +262,15 @@ impl ContourRec {
         self.boundary.is_empty() && self.glyph.is_none()
     }
 
+    /// THE CONTOUR WAITING FOR ITS REGION, the one way a contour comes to wait: no curve, no parent, no letter left in
+    /// it - only what tells a region drawn again in its place (whether it closed, where it stood, its mark). A contour
+    /// a node still reads whose curves, or whose text, are gone. Reported behaviour: the contour of a letter deleted
+    /// kept its text, and the project saved did not open again.
+    #[must_use]
+    pub fn waiting(self) -> ContourRec {
+        ContourRec { boundary: Vec::new(), parent: None, glyph: None, ..self }
+    }
+
     /// The region among `list` whose outer loop is cut from exactly the curves of this contour's boundary: the rule
     /// the contours of a sketch are kept by, so a profile and the outline drawn are the same region. Where several
     /// regions are cut from those curves (the two pieces a chord cuts off a circle), the one whose mark stands nearest
@@ -299,6 +362,16 @@ impl SplineNode {
 }
 
 impl Turning {
+    /// THE WAY AN ARC TURNS BY A SIGNED TURN - a sweep, the cross product of its spokes or of its chords - read as
+    /// [`Winding::of_signed`] reads it: counter-clockwise for zero or more, clockwise below.
+    #[must_use]
+    pub fn of_signed(turn: f64) -> Turning {
+        match Winding::of_signed(turn) {
+            Winding::CounterClockwise => Turning::CounterClockwise,
+            Winding::Clockwise => Turning::Clockwise,
+        }
+    }
+
     /// The way of the plane an arc turning so runs.
     #[must_use]
     pub fn winding(self) -> Winding {

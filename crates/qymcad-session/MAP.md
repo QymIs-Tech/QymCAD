@@ -174,6 +174,7 @@ The facts of the latest derived data, as the checks and the writes of the operat
   - `fn part_body(&self, part: Id<ComponentRec>) -> Option<BodyRef>` - The body the last rebuild built for the part, else the one the document's chain names, so a pick on the part's body comes back with nothing built.
   - `fn part_body_after(&self, part: Id<ComponentRec>, node: Id<Node>) -> Option<BodyRef>` - The body the document's chain names after `node`: what a node put in after it works on, built or not.
   - `fn passed_on(&self, view: DocView<'_>, node: Id<Node>) -> Option<BodyRef>`
+  - `fn stands_in(&self, node: Id<Node>, asked: BodyRef) -> BodyRef`
   - `fn bodies_shown(&self, part: Id<ComponentRec>) -> usize`
   - `fn part_box(&self, component: Id<ComponentRec>) -> Option<Box3>`
   - `fn free_place_beside(&self, component: Id<ComponentRec>, clear_of: &[Box3]) -> Placement` - Reported behaviour: a copy stood exactly where its original stood, and a click on it took the original.
@@ -190,6 +191,8 @@ The facts of the latest derived data, as the checks and the writes of the operat
   - `fn body_facts(&self, body: BodyRef) -> Option<BodyFacts>`
   - `fn face_facts(&self, body: BodyRef, face: &TopoRef) -> Option<FaceFacts>` - The span and the radius are read off the face's mesh against the axis the kernel read off the exact surface when the body landed ([`BodyDerived::axes`]): the stretch of the axis the points of the face fall on, and their mean distance from it.
   - `fn edge_facts(&self, body: BodyRef, edge: &TopoRef) -> Option<EdgeFacts>` - The length is the edge's curve as the kernel laid it ([`BodyDerived::lines`]), its pieces added up; a closed edge (a whole circle) closes its last piece.
+  - `fn edges_on_face(&self, body: BodyRef, face: NameId) -> Vec<NameId>`
+  - `fn vertex_at(&self, body: BodyRef, vertex: &TopoRef) -> Option<Point3>`
   - `fn seen_place(&self, body: BodyRef, name: NameId) -> Option<PlaceHint>`
   - `fn names_now(&self, body: BodyRef, reference: &TopoRef) -> Option<Vec<NameId>>`
   - `fn blend_chain(&self, ask: BlendChainAsk<'_>) -> ChainFacts`
@@ -628,6 +631,19 @@ THE SAMPLE A FIRST START OPENS WITH: a person meets a cube to step into and see 
 - `fn first<T>(made: &[AnyId], pick: fn(&AnyId) -> Option<T>) -> Result<T, Refusal>` - The first record of `made` a pick finds.
 - `pub(crate) fn lay_sample(history: &mut History, root: Id<ComponentRec>, part_name: &str, settle: &OpsSettle, threads: &ThreadBudget) -> Result<(), Refusal>` - Lays the sample into the document `history` holds under `root`: the part named `part_name`, its sketch and its extrusion, each a step the caller then forgets by starting the history again.
 
+## `qymcad_session::seats`
+
+THE QUESTION WHEN AN OPERATION LEAVES A SKETCH OR A DATUM WITHOUT ITS SUPPORT: the face or the plane a sketch stood
+
+- `pub struct SeatLostQuestion` - THE QUESTION ABOUT SKETCHES AND DATUMS WHOSE SUPPORT A STEP TOOK AWAY.
+- `pub(crate) struct SeatWatch` - What an operation left to compare once its rebuild lands.
+- `fn lost_seats(view: DocView<'_>, derived: &Derived) -> BTreeSet<Id<Node>>` - The nodes of the sketches and datums `derived` marks as standing without their support ([`NodeNote::SeatLost`]).
+- `impl Session`
+  - `pub(crate) fn watch_seats(&mut self, before: DocView<'_>, rev: DocRev)` - Notes, for the step that made `rev`, which sketches stood without support before it; a step made while an earlier one waits for its rebuild keeps the earlier list, so a support lost by either is asked about.
+  - `pub(crate) fn ask_seats(&mut self)` - After the rebuild of a step landed: the sketches that lost their support by it are asked about.
+  - `pub fn seat_lost(&self) -> Option<SeatLostQuestion>` - THE QUESTION ABOUT SKETCHES AND DATUMS WITHOUT SUPPORT waiting for the person, if any: what the window shows and answers.
+  - `pub fn seats_answered(&mut self)` - THE QUESTION ABOUT SKETCHES AND DATUMS WITHOUT SUPPORT ANSWERED: it is dropped.
+
 ## `qymcad_session::session::context`
 
 The context a session works in: the scope of the sketch open, the face sheet of a sketch on a face, the way into
@@ -637,7 +653,7 @@ The context a session works in: the scope of the sketch open, the face sheet of 
   - `fn withdrawn(&mut self, sketch: Id<SketchRec>) -> SketchScoped` - A NEW SKETCH LEFT WITH NOTHING DRAWN IS TAKEN BACK with the step that made it ([`Session::take_back_made`]): no sketch was asked for.
   - `pub(crate) fn face_sheet(&mut self, sketch: Id<SketchRec>)` - A sketch opened is worked on its own sheet, flat, as the released program drew it: the 3D view is put aside and comes back when the sketch is left ([`crate::loan`]).
   - `pub fn navigate(&mut self, change: ContextChange) -> Navigated` - Moves the active context, the 3D view seated in the frame of the level it comes to.
-  - `fn select_within_worked_in(&mut self)` - THE SELECTION KEPT TO WHAT STANDS IN THE COMPONENT WORKED IN after a step: a part, a body, a sketch or a datum of another component goes, so the properties show what is worked in and nothing beside it.
+  - `fn select_within_worked_in(&mut self)` - THE SELECTION KEPT TO WHAT THE COMPONENT WORKED IN SHOWS AS ITS OWN after a step: a component, a body or a connector inside it stays - what its view and its panel pick; a node, a sketch or a datum stays only of the component itself - what its tree lists; anything of another component goes, so the properties show what is worked in and nothing beside it.
   - `fn select_within_sketch(&mut self, sketch: Id<SketchRec>)` - THE SELECTION KEPT TO THE SKETCH ENTERED: a body, a part, a datum or an item of another sketch goes, so the properties show the sketch and nothing of the part around it; an item of no place (a parameter, a joint) stays, as on a step into a component.
   - `fn select_outside_sketches(&mut self)` - THE SELECTION LET GO OF WHAT STANDS INSIDE A SKETCH as the sketch is left: its curves, points and ties are no picks of the part worked in; the sketch itself stays selected, for the next tool of the part to take it, unless it is gone.
   - `fn keep_selected(&mut self, keep: impl Fn(qymcad_doc::DocView<'_>, ItemRef) -> bool)` - The selection kept to the items `keep` answers yes for, read on the document shown; unchanged when all stay.

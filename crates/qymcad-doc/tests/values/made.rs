@@ -164,7 +164,8 @@ fn build_sketch(edit: &mut Edit<'_>, part: Id<ComponentRec>) -> Result<Vec<Repre
 /// Puts a node of `kind` in `part` at the rollback bar.
 fn place(edit: &mut Edit<'_>, kind: FeatureKind, part: Id<ComponentRec>) -> Result<Id<Node>, Refusal> {
     let id = edit.new_id::<Node>();
-    let node = Node { id, name: Name::Given("Step".to_owned()), kind, part, state: NodeState::Active };
+    let node =
+        Node { id, name: Name::Given("Step".to_owned()), kind, part, state: NodeState::Active, dropped: Vec::new() };
     edit.timeline().insert(node, NodePlace::AtBar)
 }
 
@@ -262,7 +263,7 @@ fn build_assembly(edit: &mut Edit<'_>, parts: Parts) -> Result<Vec<Representativ
         phase: 0.0,
     };
     let relation = edit.relations().insert(relation)?;
-    let row = |direction, count| CompRow { direction, step: literal(30.0), count: literal(count) };
+    let row = |direction, count| CompRow { direction, step: literal(30.0), count: literal(count), along: None };
     let pattern = CompPatternRec {
         id: edit.new_id(),
         name: Name::Given("Row".to_owned()),

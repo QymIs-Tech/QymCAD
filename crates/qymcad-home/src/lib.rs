@@ -24,8 +24,8 @@ mod time;
 mod watch;
 
 pub use file::{
-    EmptyStem, FileStem, Kept, safe_file_stem, safe_file_stem_or, write_atomically, write_folder_atomically,
-    write_keeping_previous,
+    EmptyStem, FileStem, Kept, made_folder, safe_file_stem, safe_file_stem_or, write_atomically,
+    write_folder_atomically, write_keeping_previous,
 };
 pub use home::{APP_ID, Folder, Home, Portability, RunId};
 pub use kind::{Depth, EntryRule, ResourceKind};

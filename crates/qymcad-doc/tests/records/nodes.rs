@@ -138,6 +138,9 @@ pub(super) fn node_cases() -> Vec<Case> {
                 corner: ChamferCorner::Flat,
                 overflow: BlendOverflow::KeepEdge,
                 edge_sizes: Vec::new(),
+                partial: FilletPartial::Whole,
+                edge_spans: Vec::new(),
+                counted_from: Vec::new(),
             })
         }),
         node_case("shell", |m| {
@@ -260,7 +263,6 @@ pub(super) fn copy_node_cases() -> Vec<Case> {
                 plane,
                 offset: v(),
                 pieces: qymcad_kernel_port::PieceCount::of(2),
-                dropped: Vec::new(),
             })
         }),
         node_case("mirror in a world plane", |m| {

@@ -21,14 +21,19 @@ use qymcad_ops::ProjectedEdge;
 
 mod boxes;
 mod lighter;
+mod on_face;
+pub(crate) use on_face::faces_beside;
 mod settled;
 mod solved;
+mod standing;
 mod witness;
 
 pub(crate) use boxes::BoxMemo;
 pub(crate) use lighter::LighterMemo;
 pub use settled::{SettledCopy, SketchSettled};
 pub use solved::{AssemblyDerived, AssemblyFault, SlotOf, SurfacePlace, TangentPlaces};
+pub use standing::Standing;
+pub(crate) use standing::stands_in;
 pub(crate) use witness::{SeenAt, Witness, Witnesses};
 
 use crate::resolve::{BodyPools, Live};
@@ -131,6 +136,8 @@ pub struct NodeDerived {
     pub resolved: Vec<Found>,
     /// Where each piece of a cut or a split stood, so the next build keeps every slot on its piece.
     pub pieces: PieceMemo,
+    /// The pieces it reads that are gone, each with the body it stands in now ([`Standing`]).
+    pub standing: Vec<Standing>,
 }
 
 /// The state of a node after a rebuild.
@@ -142,7 +149,7 @@ pub enum NodeOutcome {
     Failed {
         /// The reason.
         refusal: Refusal,
-        /// Whether the body of its last good build still stands for its dependents.
+        /// What stands for it for its dependents: the body it works on passed through, or nothing.
         kept: Kept,
     },
     /// Not built because what it reads is not.
@@ -159,9 +166,7 @@ pub enum NodeOutcome {
 /// Whether a failed node still has a body standing for its dependents.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kept {
-    /// The body of its last good build stands; its dependents build on it.
-    LastGood,
-    /// It never built; its dependents are unbuilt.
+    /// Nothing stands for it, whether or not it built before; its dependents are unbuilt.
     Nothing,
     /// Its bodies were lost with the thread that built them; it is built again by the next run.
     Lost,
@@ -187,7 +192,35 @@ pub enum UnbuiltCause {
     Stopped,
 }
 
+/// How a node stands aside ([`NodeOutcome::aside`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Aside {
+    /// Past the rollback bar.
+    PastBar,
+    /// Switched off, refused, or not built for what it reads.
+    NotBuilt,
+}
+
 impl NodeOutcome {
+    /// HOW A NODE OF THIS OUTCOME STANDS ASIDE for what reads it: past the bar, or not built (switched off, refused,
+    /// held back by what it reads); `None` for one built, or not reached because the run stopped.
+    pub(crate) fn aside(&self) -> Option<Aside> {
+        match self {
+            NodeOutcome::PastBar => Some(Aside::PastBar),
+            NodeOutcome::Suppressed
+            | NodeOutcome::Failed { .. }
+            | NodeOutcome::Unbuilt {
+                cause: UnbuiltCause::InputNotBuilt { .. } | UnbuiltCause::InputSuppressed { .. },
+            } => Some(Aside::NotBuilt),
+            NodeOutcome::Built | NodeOutcome::Unbuilt { cause: UnbuiltCause::Stopped } => None,
+        }
+    }
+
+    /// Whether the run reached the node: every outcome but one the run stopped before it came to.
+    pub(crate) fn reached(&self) -> bool {
+        !matches!(self, NodeOutcome::Unbuilt { cause: UnbuiltCause::Stopped })
+    }
+
     /// Whether the outcome stands for its recipe: a node the run did not reach, or whose bodies were lost with a
     /// thread, is built again whatever its key.
     pub(crate) fn stands(&self) -> Stands {
@@ -251,13 +284,16 @@ pub struct PieceMemo {
     pub pieces: Vec<PieceAt>,
 }
 
-/// One piece and where its centre of mass stood.
+/// One piece, its mark and where its centre of mass stood.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PieceAt {
     /// The slot it holds.
     pub slot: BodySlot,
     /// Its centre of mass, in the part.
     pub at: Point3,
+    /// The name of its face of the least name ([`qymcad_kernel_port::SolidInfo::mark`]): the piece takes its slot
+    /// again by it, wherever it moved. None where no face of it was named.
+    pub mark: Option<NameId>,
 }
 
 /// One derived body.
@@ -324,8 +360,8 @@ impl BodyDerived {
         Some(qymcad_ops::EdgeAt { at: on.at, along, length })
     }
 
-    /// The vertices at the two ends of the edge `edge`, as the body walks it ([`BodyDerived::vertices`], each listing the
-    /// ends of the edges meeting there). `None` for an edge no vertex lists, or one closing on itself.
+    /// The vertices at the two ends of the edge `edge`, as the body walks it ([`BodyDerived::vertices`], each listing
+    /// the ends of the edges meeting there). `None` for an edge no vertex lists, or one closing on itself.
     #[must_use]
     pub fn edge_vertices(&self, edge: NameId) -> Option<qymcad_ops::EdgeVertices> {
         let at = |wanted: qymcad_kernel_port::EdgeEnds| {
@@ -396,6 +432,9 @@ pub enum DatumPlace {
 pub struct SketchDerived {
     /// The plane of the sketch, in the frame of its part, its X and Y the sketch's axes.
     pub frame: Frame3,
+    /// The plane its seat gave, before the sketch's own shift is laid on it: where a sketch whose seat is lost, or put
+    /// aside by the bar, stands next, its shift laid again.
+    pub seat: Frame3,
     /// The curves of the projections that follow their body, laid again from the body as this rebuild built it: each
     /// driven curve by the edge it was projected from. A curve whose edge is gone keeps its stored points.
     pub projected: BTreeMap<Id<EntityRec>, Curve>,
@@ -463,8 +502,14 @@ impl Derived {
         if let Some(pools) = kept.get(&body) {
             return Arc::clone(pools);
         }
-        let live =
-            Live { built: &derived.built, lines: &derived.lines, names: &self.names, witnessing: None, pools: None };
+        let live = Live {
+            built: &derived.built,
+            lines: &derived.lines,
+            axes: &derived.axes,
+            names: &self.names,
+            witnessing: None,
+            pools: None,
+        };
         let pools = Arc::new(BodyPools::of(&live));
         kept.insert(body, Arc::clone(&pools));
         pools
@@ -528,8 +573,15 @@ impl Derived {
     #[must_use]
     pub fn seen_place(&self, body: BodyKey, name: NameId) -> Option<PlaceHint> {
         let derived = self.bodies.get(&body)?;
-        Live { built: &derived.built, lines: &derived.lines, names: &self.names, witnessing: None, pools: None }
-            .place(name)
+        Live {
+            built: &derived.built,
+            lines: &derived.lines,
+            axes: &derived.axes,
+            names: &self.names,
+            witnessing: None,
+            pools: None,
+        }
+        .place(name)
     }
 
     /// The derived data of a sketch.

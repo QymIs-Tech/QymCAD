@@ -203,11 +203,11 @@ impl Hooks for Keys {
 
     /// The profile, the path - the contour it runs along, or its edges - and the combine mode read back.
     fn reopen(&self, spec: &ToolSpec, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        let mut state = usual::reopen_from_values(spec, target, &read.doc)?;
+        let mut state = usual::reopen_from_values(spec, target, read)?;
         let ReopenTarget::Node(node) = target else { return Ok(state) };
         let Some(FeatureKind::Sweep(sweep)) = read.doc.node(*node).map(|n| &n.kind) else { return Ok(state) };
         self.regions.put_back(&mut state, Held { contours: &sweep.profiles, faces: &sweep.faces }, read.doc);
-        let path = path_values(&sweep.path);
+        let path = path_values(&sweep.path, read.doc);
         state.slots.insert(self.path.clone(), SlotFill::of(path));
         state.modes.insert(self.combines.group.clone(), self.combines.choice(sweep.combine).clone());
         Ok(state)

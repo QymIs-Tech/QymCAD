@@ -167,3 +167,170 @@ fn the_walls_a_loft_raises_from_a_face_keep_their_names_when_the_outline_of_the_
     assert_ne!(walked_after, walked_before, "GUARD: the top of the block lists its edges from another side");
     assert_eq!(after, before, "the names of the walls over the sides the redraw left alone");
 }
+
+/// How the second piece of a joined body is made.
+#[derive(Clone, Copy, Debug)]
+enum Second {
+    /// A box primitive 10 x 10 x 10 on the block's top.
+    Box,
+    /// A square 10 x 10 drawn on a sketch seated on the block's top, extruded 10.
+    Extrusion,
+}
+
+/// The part, its block and the piece added on its top, in one body.
+struct Joined {
+    part: Id<qymcad_doc::ComponentRec>,
+    block: Id<Node>,
+    piece: Id<Node>,
+}
+
+/// The block 40 x 30 x 10 about the origin and a 10 x 10 x 10 piece made on its top as `second` says, one body, built.
+fn joined(bench: &mut Bench, second: Second) -> Joined {
+    let part = bench.part();
+    let block = bench.block(qymcad_math::Vec3 { x: 40.0, y: 30.0, z: 10.0 });
+    let piece = match second {
+        Second::Box => bench.box_primitive(crate::bench::Block {
+            size: qymcad_math::Vec3 { x: 10.0, y: 10.0, z: 10.0 },
+            at: qymcad_math::Vec3 { x: 0.0, y: 0.0, z: 10.0 },
+            combine: Combine::Add(Target::PartBody),
+        }),
+        Second::Extrusion => {
+            let top = bench.face_towards(block, UP);
+            let face = bench.face_ref(block, top);
+            let sketch = bench.sketch_on(SketchSeat::Face(face));
+            bench.square(sketch, 5.0);
+            bench.prism(sketch, Extent::Length { value: Value::literal(10.0) }, Combine::Add(Target::PartBody))
+        }
+    };
+    bench.settle();
+    Joined { part, block, piece }
+}
+
+/// AN AXIS ON AN EDGE OF A JOINED BODY IS FOUND BY ITS NAME: the block and a piece on its top in one body (a box, or a
+/// square extruded from a sketch on the top), a datum axis laid on an upright edge of the piece - it builds, and says
+/// nothing of having been found by its place. Reported behaviour: an axis on an edge of a joined body said in yellow
+/// that it was found by its place.
+#[test]
+fn an_axis_on_an_edge_of_a_joined_body_is_found_by_its_name() {
+    let mut faults = Vec::new();
+    for second in [Second::Box, Second::Extrusion] {
+        let mut bench = Bench::new(&format!("axis-on-a-joined-body-{second:?}"));
+        let Joined { part, block: _, piece } = joined(&mut bench, second);
+        let upright = bench.part_body(part).and_then(|body| {
+            body.built
+                .edges()
+                .iter()
+                .find(|e| (e.start.z - e.end.z).abs() > 5.0 && e.start.z.min(e.end.z) >= 10.0 - 1e-6)
+                .map(|e| e.name)
+        });
+        let Some(edge) = upright else {
+            faults.push(format!("{second:?}: GUARD: no upright edge of the piece"));
+            continue;
+        };
+        let pick = bench.pick(piece, edge);
+        let shape = qymcad_ops::DatumShape::Axis(qymcad_doc::AxisDef::FromEdge {
+            edge: qymcad_doc::TopoRef::picks(vec![pick]),
+            body: qymcad_doc::DatumBody::OfPart,
+        });
+        let new = qymcad_ops::NewDatum { shape, part, place: qymcad_doc::NodePlace::AtBar };
+        let made = bench.run(&OpRequest::Feature(FeatureOp::NewDatum(Box::new(new))));
+        bench.settle();
+        let node = qymcad_doc::first_node(&made);
+        let built = node.and_then(|node| bench.derived().node(node).cloned());
+        let fine = built.as_ref().is_some_and(|b| {
+            b.outcome == NodeOutcome::Built
+                && !b.notes.iter().any(|n| matches!(n, qymcad_rebuild::NodeNote::FoundByPlace { .. }))
+        });
+        if !fine {
+            let outcome = built.as_ref().map(|b| b.outcome.clone());
+            let notes = built.map(|b| b.notes);
+            faults.push(format!("{second:?}: the axis {outcome:?}, said {notes:?}"));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// EVERY FACE OF A BODY TWO EXTRUSIONS MADE TOGETHER IS IN THE TABLE OF NAMES, BY THE NODE THAT MADE IT: the block
+/// 40 x 30 x 10 and a 10 x 10 x 10 piece on its top added to the same body - a box, or a square extruded from a
+/// sketch on the top - each face of the body the rebuild built is a face the derived table of names holds, and the
+/// faces the piece made lead back to its node ([`qymcad_doc::nodes_of_name`]). Reported behaviour: the table held the
+/// faces of the first body alone, so a door reading it was blind to the rest.
+#[test]
+fn every_face_of_a_body_two_extrusions_made_together_is_in_the_table_of_names() {
+    let mut faults = Vec::new();
+    for second in [Second::Box, Second::Extrusion] {
+        let mut bench = Bench::new(&format!("names-of-a-joined-body-{second:?}"));
+        let Joined { part, block, piece } = joined(&mut bench, second);
+        let faces: Vec<NameId> = bench
+            .part_body(part)
+            .map(|body| body.built.faces().iter().map(|face| face.name).collect())
+            .unwrap_or_default();
+        let table = bench.derived().names();
+        let held: Vec<NameId> = table.face_ids().collect();
+        let missing = faces.iter().filter(|face| !held.contains(face)).count();
+        let made_by =
+            |node| faces.iter().filter(|face| qymcad_doc::nodes_of_name(table, **face).contains(&node)).count();
+        let of_piece = made_by(piece);
+        let of_block = made_by(block);
+        if faces.len() <= 6 || missing > 0 || of_piece < 5 || of_block < 5 {
+            faults.push(format!(
+                "{second:?}: {} faces, {missing} not in the table; by the piece {of_piece}, by the block {of_block}",
+                faces.len()
+            ));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// Where a bar across the top of the block stands: its middle along X.
+#[derive(Clone, Copy, Debug)]
+struct BarAt {
+    x: f64,
+}
+
+/// EVERY FLAT FACE ON THE TOP OF A BLOCK SPLIT BY A BAR IS EXTRUDED: the block 40 x 30 x 10 about the origin and a bar
+/// 10 x 30 x 10 across its whole depth added on its top - flush with its left end, in its middle, flush with its right
+/// end - each face of the body looking up at the height of the block's top (one strip, or the two strips the bar
+/// leaves) extruded 5 as a body of its own builds. Reported behaviour: a narrow strip of a face beside a wall was
+/// refused "The outline of the face does not close into a region", though it is a closed rectangle.
+#[test]
+fn every_flat_face_on_the_top_of_a_block_split_by_a_bar_is_extruded() {
+    let mut faults = Vec::new();
+    for at in [BarAt { x: -15.0 }, BarAt { x: 0.0 }, BarAt { x: 15.0 }] {
+        let mut bench = Bench::new(&format!("strips-beside-a-bar-{}", at.x));
+        let _part = bench.part();
+        let _block = bench.block(qymcad_math::Vec3 { x: 40.0, y: 30.0, z: 10.0 });
+        let bar = bench.box_primitive(crate::bench::Block {
+            size: qymcad_math::Vec3 { x: 10.0, y: 30.0, z: 10.0 },
+            at: qymcad_math::Vec3 { x: at.x, y: 0.0, z: 10.0 },
+            combine: Combine::Add(Target::PartBody),
+        });
+        bench.settle();
+        let key = BodyKey::own(bar);
+        let strips: Vec<NameId> = bench
+            .body(bar)
+            .built
+            .faces()
+            .iter()
+            .filter(|face| {
+                bench.derived().seen_place(key, face.name).is_some_and(|seen| {
+                    (seen.at.z - 10.0).abs() < 1e-6 && seen.way.is_some_and(|way| way.get().z > 0.999)
+                })
+            })
+            .map(|face| face.name)
+            .collect();
+        if strips.is_empty() {
+            faults.push(format!("{at:?}: GUARD: no face looks up at the top of the block"));
+        }
+        for strip in strips {
+            let face = bench.face_ref(bar, strip);
+            let node = bench.feature(prism_of(Vec::new(), &face));
+            bench.settle();
+            let outcome = bench.derived().node(node).map(|built| built.outcome.clone());
+            if outcome != Some(NodeOutcome::Built) {
+                faults.push(format!("{at:?}: the strip {strip:?} extruded: {outcome:?}"));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}

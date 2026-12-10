@@ -3,8 +3,9 @@
 //! arc length dimension), what its caption says, and in what colour it is drawn by what the person does with it; the
 //! drawing paints exactly what the layouts lay, so a dimension is taken where it is seen.
 //!
-//! Dimensions are always shown: the "show constraints" switch of the path bar hides badges, never a dimension. The
-//! dimension the tool in hand would lay is laid too, where it will stand, as a draft the pick does not hit; a dimension
+//! The "show dimensions" switch of the sketch hides a dimension as the "show constraints" switch hides a badge: off,
+//! only one selected, under the pointer, in a conflict or of the geometry worked on stands. The dimension the tool in
+//! hand would lay is laid too, where it will stand, as a draft the pick does not hit; a dimension
 //! whose label a drag is leading stands where the drag leaves it.
 
 use qymcad_curve2::Segment2;
@@ -18,7 +19,7 @@ use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_pick::{
     AngleDimension, AngleLines, AngleRays, AngleSides, ArcLengthDimension, ArrowHead, BadgeStanding, CaptionSize,
     CurveDistanceDimension, DimensionOf, EdgeDistanceDimension, EdgeEndAt, Hit, HitLayout, LabelBox, LayoutElement,
-    LayoutId, LinearDimension, PointLineDimension, RadialDimension, ScreenSegment, Showing, SketchHit,
+    LayoutId, LinearDimension, PointLineDimension, RadialDimension, ScreenSegment, ShowConstraints, Showing, SketchHit,
 };
 use qymcad_raster::{Anchor, Dash, DrawLayout, OverDepth, Overlay, OverlayRole, Stroke};
 use qymcad_settings::Switched;
@@ -85,6 +86,22 @@ pub struct DimsAsk<'a> {
     pub names: &'a Names,
     /// The settings of the sketch: whether a caption leads with the name and the formula of its value.
     pub prefs: &'a SketchPrefs,
+    /// Whether every dimension stands, or only those the person works on and those in a conflict
+    /// ([`shown_dimensions`]).
+    pub shown: ShowConstraints,
+}
+
+/// THE SWITCH OF THE DIMENSIONS SHOWN, read from the switches of the path bar as the person set it: on, every
+/// dimension stands; off, only a dimension selected, under the pointer, in a conflict, or of the geometry the person
+/// works on - as the switch of the badges does for constraints. Reported behaviour: the badges of the constraints could
+/// be hidden from the sketch's properties, the dimensions not.
+#[must_use]
+pub(crate) fn shown_dimensions(switches: &qymcad_tool::PathSwitches) -> ShowConstraints {
+    let lit = crate::common::path_switch(crate::common::SHOW_DIMENSIONS).ok().and_then(|switch| switches.lit(&switch));
+    match lit {
+        Some(qymcad_tool::Lit::Off) => ShowConstraints::ConflictsOnly,
+        Some(qymcad_tool::Lit::On) | None => ShowConstraints::All,
+    }
 }
 
 /// THE DIMENSIONS of the open sketch, laid on its sheet: the value the pick hits ([`HitLayout`]) and the painters
@@ -102,8 +119,17 @@ impl SketchDims {
     pub fn lay(ask: &DimsAsk<'_>, sheet: &Sheet) -> SketchDims {
         let mut laid = SketchDims { elements: Vec::new(), marks: Vec::new() };
         let led = led_label(ask);
+        let near = match ask.shown {
+            ShowConstraints::All => std::collections::BTreeSet::new(),
+            ShowConstraints::ConflictsOnly => crate::constraint_badges::near_marked(ask.sketch, &ask.marked),
+        };
         for constraint in ask.sketch.constraints.iter() {
             let Some(dimension) = constraint.dimension() else { continue };
+            let role = role_of(ask, constraint.id, dimension.mode);
+            let plain = matches!(role, OverlayRole::Dimension | OverlayRole::DimensionDriven);
+            if ask.shown == ShowConstraints::ConflictsOnly && plain && !near.contains(&constraint.id) {
+                continue;
+            }
             let label = led.filter(|led| led.constraint == constraint.id).map_or(dimension.label, |led| led.label);
             let key = ValueKey::Dimension(DimensionValue { sketch: ask.sketch.id, constraint: constraint.id });
             let value =
@@ -114,7 +140,7 @@ impl SketchDims {
                 kind: &constraint.kind,
                 label,
                 caption: caption(&constraint.kind, value, dimension.mode, &leads, caption_look(ask)),
-                role: role_of(ask, constraint.id, dimension.mode),
+                role,
             };
             laid.add(ask, sheet, &one);
         }
@@ -452,9 +478,9 @@ fn led_label(ask: &DimsAsk<'_>) -> Option<LedLabel> {
     }
 }
 
-/// What a caption leads its value with, as the settings ask: the name of the value, then the formula it was typed as
-/// (a bare number typed says nothing the value does not, so it leads with none), as the released label
-/// (`dim_caption`).
+/// What a caption leads its value with, as the settings ask: the name of the value, then the formula it was typed as,
+/// or the mark of one ([`FORMULA_MARK`]) while the formula is not shown; a bare number typed says nothing the value
+/// does not, so it leads with none (`dim_caption`).
 fn lead_of(ask: &DimsAsk<'_>, key: &ValueKey, input: &ValueInput) -> Vec<String> {
     let mut lead = Vec::new();
     if ask.prefs.dim_name == Switched::On
@@ -462,14 +488,22 @@ fn lead_of(ask: &DimsAsk<'_>, key: &ValueKey, input: &ValueInput) -> Vec<String>
     {
         lead.push(name.as_str().to_owned());
     }
-    if ask.prefs.dim_formula == Switched::On
-        && let ValueInput::Formula(formula) = input
+    if let ValueInput::Formula(formula) = input
         && !input.is_plain_number()
     {
-        lead.push(formula.text().trim().to_owned());
+        match ask.prefs.dim_formula {
+            Switched::On => lead.push(formula.text().trim().to_owned()),
+            // the formula not shown, its mark is: a dimension a formula or a driver sets reads apart from one typed
+            Switched::Off => lead.push(FORMULA_MARK.to_owned()),
+        }
     }
     lead
 }
+
+/// The mark a caption leads with where a formula sets the value and the formula is not shown (`fx = 30`): ASCII, as a
+/// sign of the interface must be. Reported behaviour: a
+/// dimension a driver set looked no different from one typed.
+const FORMULA_MARK: &str = "fx";
 
 /// THE CAPTION OF A DIMENSION: its value as the sheet shows it, through the one display of a number (a length in the
 /// millimetres, an angle with the degree sign, both with the person's decimals), a radius led by R and a diameter by

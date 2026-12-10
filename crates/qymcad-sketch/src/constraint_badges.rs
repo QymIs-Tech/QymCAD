@@ -245,7 +245,14 @@ fn first_point(sketch: &SketchRec, curve: &CurveRef) -> Option<Id<SketchPointRec
 pub fn badge_rows(sketch: &SketchRec, standings: &Standings) -> Vec<BadgeRow> {
     let point = |id: Id<SketchPointRec>| sketch.point_at(id);
     let mut rows = Vec::new();
-    let drawn: BTreeSet<Id<SketchPointRec>> = sketch.entities.iter().flat_map(|e| e.kind.points()).collect();
+    // the points curves stand on, and the centre a rectangle holds: points of the drawing, never the sharp of a cut
+    // corner. Reported behaviour: the centre of a rectangle drawn from its centre tied on a line showed no badge.
+    let centres = sketch.figures.iter().filter_map(|figure| match &figure.shape {
+        qymcad_doc::FigureShape::Rectangle(frame) => Some(frame.centre),
+        qymcad_doc::FigureShape::Polygon(_) | qymcad_doc::FigureShape::Slot => None,
+    });
+    let drawn: BTreeSet<Id<SketchPointRec>> =
+        sketch.entities.iter().flat_map(|e| e.kind.points()).chain(centres).collect();
     let shown = |c: &&ConstraintRec| is_listed(sketch, c) && !holds_a_corner(sketch, &drawn, &c.kind);
     for constraint in sketch.constraints.iter().filter(shown) {
         for Shows { glyph, at } in badges_of(sketch, &constraint.kind) {
@@ -270,8 +277,8 @@ pub fn badge_rows(sketch: &SketchRec, standings: &Standings) -> Vec<BadgeRow> {
 
 /// WHETHER A CONSTRAINT IS ONE A CUT CORNER HOLDS ITSELF BY, drawn as no badge: the sharp of the corner - a point no
 /// curve stands on any more - held on a side past the side's end, or on the round side it was cut from; the arc of a
-/// rounding touching a side it ends on. Reported behaviour: two "=" and a point-on-line badge stood out in the air beside
-/// the cut of a chamfer, and a fillet carried a tangency badge on each line.
+/// rounding touching a side it ends on. Reported behaviour: two "=" and a point-on-line badge stood out in the air
+/// beside the cut of a chamfer, and a fillet carried a tangency badge on each line.
 fn holds_a_corner(sketch: &SketchRec, drawn: &BTreeSet<Id<SketchPointRec>>, kind: &ConstraintKind) -> bool {
     let at = |id: Id<SketchPointRec>| sketch.point_at(id);
     match kind {
@@ -434,7 +441,7 @@ impl SketchBadges {
     #[must_use]
     pub fn lay(ask: &BadgesAsk<'_>, sheet: &Sheet) -> SketchBadges {
         let show = shown_constraints(ask.switches);
-        let near = near_marked(ask);
+        let near = near_marked(ask.sketch, &ask.marked);
         let layout = ConstraintBadges { layout: CONSTRAINT_BADGES, rows: ask.rows, show, near: &near }.lay(sheet);
         let tones = layout.badges().iter().map(|placed| tone_of(ask, placed.constraint)).collect();
         let lit = listed_lit(ask);
@@ -497,15 +504,15 @@ fn listed_lit(ask: &BadgesAsk<'_>) -> ListedLit {
     ListedLit { sketch: Some(sketch.id), points, lines }
 }
 
-/// THE CONSTRAINTS OF THE GEOMETRY THE PERSON WORKS ON: those that tie a point of a curve or a point selected or under
-/// the pointer. With the switch on "only conflicts" their badges stand still, as the setting of the badges says.
-fn near_marked(ask: &BadgesAsk<'_>) -> BTreeSet<Id<ConstraintRec>> {
-    let sketch = ask.sketch;
+/// THE CONSTRAINTS OF THE GEOMETRY THE PERSON WORKS ON in `sketch`: those that tie a point of a curve or a point
+/// selected or under the pointer (`marked`). With a switch on "only conflicts" their badges and their dimensions stand
+/// still, as the settings of the badges and of the dimensions say.
+pub(crate) fn near_marked(sketch: &SketchRec, marked: &Marked<'_>) -> BTreeSet<Id<ConstraintRec>> {
     let mut points = BTreeSet::new();
     let of_entity = |entity: Id<qymcad_doc::EntityRec>| {
         sketch.entities.get(entity).map(|record| record.kind.points()).unwrap_or_default()
     };
-    for picked in ask.marked.picked {
+    for picked in marked.picked {
         match picked.item {
             ItemRef::Record(AnyId::Entity(entity)) => points.extend(of_entity(entity)),
             ItemRef::Record(AnyId::SketchPoint(point)) => {
@@ -514,7 +521,7 @@ fn near_marked(ask: &BadgesAsk<'_>) -> BTreeSet<Id<ConstraintRec>> {
             ItemRef::Record(_) | ItemRef::Body(_) => {}
         }
     }
-    if let Some(Hit::Sketch { sketch: under, hit }) = ask.marked.hover.hit
+    if let Some(Hit::Sketch { sketch: under, hit }) = marked.hover.hit
         && under == sketch.id
     {
         match hit {

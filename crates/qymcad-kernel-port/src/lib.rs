@@ -3,7 +3,8 @@
 //! against it, and nothing above sees it.
 //!
 //! - [`KernelFactory`] opens a [`KernelSession`] per document with [`KernelSettings`] ([`GeomQuality`],
-//!   [`qymcad_threads::ThreadBudget`], [`DiagnosticSink`]). The session owns its shapes; parallel waves move them into [`Parcel`]s.
+//!   [`qymcad_threads::ThreadBudget`], [`DiagnosticSink`]). The session owns its shapes; parallel waves move them into
+//!   [`Parcel`]s.
 //! - [`KernelSession::apply`] is THE build door: a [`BodyOperation`] (target [`BodyKey`], source, [`Work`] with a
 //!   named ask record, [`RoleRecipe`], [`Intent`]) lands as [`Landed`] (`body`, `built`, `names`, `notes`, `lines`,
 //!   `vertices`: the kernel's own list of [`BodyVertex`]) or is refused with a [`KernelRefusal`] (`op`: [`OpKind`],
@@ -44,14 +45,14 @@ pub use naming::{
 };
 pub use ops::{
     BlendOverflow, BlockSize, BodyOperation, BooleanAsk, ChainReach, ChamferAsk, ChamferCorner, ChamferSize, Combine,
-    Continuity, Crossing, DraftAsk, EdgeChamfer, EdgeChoice, EdgeRadius, EdgeSpan, FaceOn, FaceSet, FeatureCopy,
-    FeaturePatternAsk, FilletAsk, FilletCorner, FilletPartial, FilletRadius, FilletSection, Hand, HelicalAsk,
-    HelixKind, HelixPitch, HelixRun, HoleAsk, HoleDepth, HoleSite, HoleTool, ImportAsk, Joining, LoftAsk, LoftResult,
-    LoftWalls, MeshAsk, MirrorAsk, MirrorKeeps, MirrorOf, MoveAsk, MovedNames, OffsetAsk, OpKind, PatchAsk, PatternAsk,
-    PatternJoins, PiecesTaken, PlacedWire, PlateJoin, PrimitiveAsk, PrimitiveShape, PrismAsk, PrismReach, Profiles,
-    PushAsk, RadiusAlong, RadiusAt, RadiusTransition, Recess, RecogniseAsk, ReferenceFace, ReplaceAsk, RevolveAsk,
-    RevolveTurn, ShellAsk, ShellSide, SiteName, SourceUse, SplitAsk, SplitFacesAsk, StitchAsk, SweepAsk, SweepPath,
-    TakeSolidAsk, ThickenAsk, ToolEnds, ToolSpan, TrimAsk, UpToWay, Way, Work,
+    Continuity, Crossing, DraftAsk, EdgeChamfer, EdgeChoice, EdgeRadius, EdgeSpan, FaceOn, FaceSet, FacesOn,
+    FeatureCopy, FeaturePatternAsk, FilletAsk, FilletCorner, FilletPartial, FilletRadius, FilletSection, Hand,
+    HelicalAsk, HelixKind, HelixPitch, HelixRun, HoleAsk, HoleDepth, HoleSite, HoleTool, ImportAsk, Joining, LoftAsk,
+    LoftResult, LoftWalls, MeshAsk, MirrorAsk, MirrorKeeps, MirrorOf, MoveAsk, MovedNames, OffsetAsk, OpKind, PatchAsk,
+    PatternAsk, PatternJoins, PiecesTaken, PlacedWire, PlateJoin, PrimitiveAsk, PrimitiveShape, PrismAsk, PrismReach,
+    Profiles, PushAsk, RadiusAlong, RadiusAt, RadiusTransition, Recess, RecogniseAsk, ReferenceFace, ReplaceAsk,
+    RevolveAsk, RevolveTurn, ShellAsk, ShellSide, SiteName, SourceUse, SplitAsk, SplitFacesAsk, StitchAsk, SweepAsk,
+    SweepPath, TakeSolidAsk, ThickenAsk, ToolEnds, ToolSpan, TrimAsk, UpToWay, Way, Work,
 };
 pub use port::{
     Diagnostic, DiagnosticSink, Diagnostics, GeomQuality, KernelFactory, KernelSession, KernelSettings, MeshStep,

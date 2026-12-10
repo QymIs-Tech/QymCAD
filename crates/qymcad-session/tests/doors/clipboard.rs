@@ -205,13 +205,15 @@ fn a_sketch_on_a_datum_plane_of_its_part_copied_into_another_lands_on_xy() {
     );
 }
 
-/// A SKETCH PASTED ONTO A FACE STANDS AFTER WHAT MAKES THE FACE: the block's sketch copied with its top face picked
-/// as the plane to land on is refused in words while the rollback bar stands above the block's extrusion - a new
-/// sketch lands at the bar and would read a face built below it - and lands on the top once the bar is at the end. A
+/// A SKETCH PASTED ONTO A FACE STANDS ON IT, BUILT, WHEREVER THE BAR STANDS: the block's sketch copied with its top
+/// face picked as the plane to land on lands on the top and is built while the rollback bar stands above it - a sketch
+/// is no step of the history, it is built after what it reads wherever it stands - and again once the bar is at the
+/// end. A
 /// sketch on XY made after the block, cut and pasted onto the top, moves there in one step: the part keeps as many
-/// sketches, that one on the face. Reported behaviour: a copy landed before the face it read, and a cut pasted onto a plane was refused.
+/// sketches, that one on the face. Reported behaviour: a copy landed before the face it read, a cut pasted onto a
+/// plane was refused, and a copy onto a face below the bar was refused by the order.
 #[test]
-fn a_sketch_pasted_onto_a_face_stands_after_what_makes_the_face() {
+fn a_sketch_pasted_onto_a_face_stands_on_it_built_wherever_the_bar_stands() {
     use qymcad_doc::{BarAt, BodyRef, SketchPlane};
     use qymcad_ops::{OpRequest, SketchLanding, TimelineOp};
     let mut bench = Bench::new("clipboard-sketch-onto-face");
@@ -232,18 +234,22 @@ fn a_sketch_pasted_onto_a_face_stands_after_what_makes_the_face() {
         qymcad_ops::sketch_paste_request(read.doc(), &held, how, &landing).expect("a paste request")
     };
     let mut faults = Vec::new();
-    bench.run(&OpRequest::Timeline(TimelineOp::SetBar(BarAt::StartOfEvery)));
-    let refused = bench.outcome(&paste(&bench, sketch, ClipHow::Copy));
-    if !matches!(refused, qymcad_session::OpOutcome::Refused(_)) {
-        faults.push(format!("a copy onto the top above the bar: {refused:?}"));
-    }
-    bench.run(&OpRequest::Timeline(TimelineOp::SetBar(BarAt::EndOfEvery)));
-    let made = bench.run(&paste(&bench, sketch, ClipHow::Copy));
     let on_face = |bench: &Bench, id: Id<SketchRec>| {
         bench.session.read().doc().sketch(id).is_some_and(|s| matches!(s.plane, SketchPlane::Face { .. }))
     };
-    if !sketch_made(&made).is_some_and(|id| on_face(&bench, id)) {
-        faults.push(format!("the copy onto the top made {made:?}, not a sketch on the face"));
+    let built = |bench: &mut Bench, id: Id<SketchRec>| {
+        bench.settle();
+        let node = bench.doc(|doc| qymcad_doc::node_holding(doc, qymcad_doc::AnyId::Sketch(id)).map(|node| node.id));
+        node.is_some_and(|node| bench.state(node) == Some(qymcad_rebuild::NodeOutcome::Built))
+            && bench.derived().sketch(id).is_some()
+    };
+    for bar in [BarAt::StartOfEvery, BarAt::EndOfEvery] {
+        bench.run(&OpRequest::Timeline(TimelineOp::SetBar(bar)));
+        let made = bench.run(&paste(&bench, sketch, ClipHow::Copy));
+        let laid = sketch_made(&made).is_some_and(|id| on_face(&bench, id) && built(&mut bench, id));
+        if !laid {
+            faults.push(format!("the copy onto the top, bar {bar:?}, made {made:?}, not a sketch built on the face"));
+        }
     }
     let loose = bench.sketch();
     let before = bench.session.read().doc().sketches().len();

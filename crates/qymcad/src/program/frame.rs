@@ -368,6 +368,7 @@ impl Program {
             .map(|dialog| match dialog {
                 Dialog::Unsaved(_) => dialogs::UNSAVED,
                 Dialog::Recovery(_) => dialogs::RECOVERY,
+                Dialog::SeatLost(_) => dialogs::SEAT_LOST,
             })
             .collect();
         let mut wanted = wanted;

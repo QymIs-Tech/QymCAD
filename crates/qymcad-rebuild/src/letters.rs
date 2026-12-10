@@ -10,8 +10,8 @@
 use qymcad_curve2::text::{TextPlace, placed_loop};
 use qymcad_curve2::{Contour, TaggedEdge, Winding};
 use qymcad_doc::{
-    AnyId, ContourRec, EntityUse, GlyphOf, Id, Refusal, RefusalPlace, SketchItem, SketchItemValue, SketchRec, TextRec,
-    ValueKey,
+    AnyId, ContourAsked, ContourRec, GlyphOf, Id, Refusal, RefusalPlace, SketchItem, SketchItemValue, SketchRec,
+    TextRec, ValueKey,
 };
 use qymcad_kernel_port::EntityKey;
 use qymcad_math::Length;
@@ -45,9 +45,6 @@ pub(crate) fn letter_loop(
 ) -> Result<Contour<LetterEdge>, Refusal> {
     let refused = || RebuildRefusal::ContourNotRegion { contour }.at(RefusalPlace::Record(AnyId::Contour(contour)));
     let text = sketch.texts.get(glyph.text).ok_or_else(refused)?;
-    if text.usage != EntityUse::Geometry {
-        return Err(refused());
-    }
     let key = ValueKey::SketchItem(SketchItemValue { sketch: sketch.id, item: SketchItem::TextHeight(text.id) });
     let height = ctx.value(&key)?;
     let at = usize::try_from(glyph.outline).map_err(|_| refused())?;
@@ -70,12 +67,11 @@ pub(crate) fn letter_loop(
 }
 
 /// The letter contours lying directly inside `contour`: the inner loops of a letter (the hole of an `O`), or the
-/// letters written inside a contour of curves. Each is left out of the region of `contour`, as a circle inside a
-/// square is.
+/// letters written inside a contour of curves, while still usable ([`SketchRec::usable_contours`]): a letter whose text
+/// is a construction aid is no hole. Each is left out of the region of `contour`, as a circle inside a square is.
 pub(crate) fn letters_inside(sketch: &SketchRec, contour: Id<ContourRec>) -> Vec<LetterChild> {
     sketch
-        .contours
-        .iter()
+        .usable_contours(ContourAsked::Region)
         .filter(|c| c.parent == Some(contour))
         .filter_map(|c| c.glyph.map(|glyph| LetterChild { contour: c.id, glyph }))
         .collect()

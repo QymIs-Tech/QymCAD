@@ -1,7 +1,13 @@
 //! The doors of the session, each checked on the real crates: the real kernel, the real operations, the real
 //! rebuild. A check drives the session as the window does and reads what it shows.
 
+mod a_datum_stands_on_what_is_made_after_it;
 mod a_plate_with_bosses_rounds_and_bevels_at_their_roots;
+mod a_projection_follows_its_rebuilt_body;
+mod a_refusal_after_an_edit_stands_as_the_opening_finds_it;
+mod a_saved_project_opens_as_it_ran;
+mod a_sketch_stands_on_what_is_made_after_it;
+mod an_extrusion_builds_from_the_contours_it_still_finds;
 mod assembly;
 mod autosave;
 #[expect(dead_code, reason = "the bench is shared whole with the probes of the rebuild, the scene and the operations")]
@@ -60,6 +66,7 @@ mod sample;
 mod save_honest;
 mod saving;
 mod seat_held;
+mod seat_lost;
 mod selection_on_step;
 mod settled_sketch;
 mod sketch_cost;
@@ -70,6 +77,7 @@ mod stale_rebuild;
 mod taken;
 mod tangent;
 mod templates;
+mod the_file_opened_last_stays_open;
 mod transaction_boundary;
 mod tree;
 mod trial;

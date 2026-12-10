@@ -143,8 +143,8 @@ pub struct Carry {
 }
 
 /// THE CARRY OF GEOMETRY OF ONE COMPONENT INTO THE FRAME OF ANOTHER, each component placed by `placements`: where the
-/// frame of `carry.from` stands in the frame of `carry.into`. The one door a face, an edge, a sketch or a body of another
-/// part read in context is carried by, whichever placements - solved or seen - the reader goes by.
+/// frame of `carry.from` stands in the frame of `carry.into`. The one door a face, an edge, a sketch or a body of
+/// another part read in context is carried by, whichever placements - solved or seen - the reader goes by.
 ///
 /// # Errors
 ///
@@ -171,13 +171,11 @@ pub fn item_owner(view: DocView<'_>, item: ItemRef) -> Result<Id<ComponentRec>, 
         AnyId::Component(component) => view.components().get(component).map(|c| c.id).ok_or(Unplaced::Gone),
         AnyId::Node(node) => part_of(view, node),
         AnyId::Connector(connector) => view.connectors().get(connector).map(|c| c.owner).ok_or(Unplaced::Gone),
-        AnyId::Sketch(_) | AnyId::Plane(_) | AnyId::Point(_) | AnyId::Axis(_) => {
-            if !view.holds(id) {
-                return Err(Unplaced::Gone);
-            }
-            holder(view, id)
-        }
-        AnyId::SketchPoint(_)
+        AnyId::Sketch(_)
+        | AnyId::Plane(_)
+        | AnyId::Point(_)
+        | AnyId::Axis(_)
+        | AnyId::SketchPoint(_)
         | AnyId::Entity(_)
         | AnyId::Constraint(_)
         | AnyId::Figure(_)
@@ -187,8 +185,12 @@ pub fn item_owner(view: DocView<'_>, item: ItemRef) -> Result<Id<ComponentRec>, 
         | AnyId::Projection(_)
         | AnyId::Offset(_)
         | AnyId::Contour(_) => {
-            let sketch = view.sketch_of(id).ok_or(Unplaced::Gone)?;
-            holder(view, AnyId::Sketch(sketch))
+            if !view.holds(id) {
+                return Err(Unplaced::Gone);
+            }
+            // the part of the node the record stands for ([`crate::node_of`])
+            let node = crate::node_of(view, id).ok_or(Unplaced::NoOwner)?;
+            part_of(view, node)
         }
         AnyId::Param(_)
         | AnyId::Joint(_)
@@ -210,9 +212,4 @@ pub fn part_of_body(view: DocView<'_>, body: BodyRef) -> Option<Id<ComponentRec>
 /// The part of a node of the timeline.
 fn part_of(view: DocView<'_>, node: Id<Node>) -> Result<Id<ComponentRec>, Unplaced> {
     view.timeline().node(node).map(|n| n.part).ok_or(Unplaced::Gone)
-}
-
-/// The part of the node that holds a sketch or a datum in the timeline.
-fn holder(view: DocView<'_>, held: AnyId) -> Result<Id<ComponentRec>, Unplaced> {
-    crate::node_holding(view, held).map(|n| n.part).ok_or(Unplaced::NoOwner)
 }

@@ -17,7 +17,7 @@
 
 use std::borrow::Cow;
 use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use qymcad_doc::{
     Axis3, Cardinality, ExtremeEnd, Id, NameId, NameTable, Node, Picked, PlaceHint, RefFault, RoleFilter, TopoKind,
@@ -25,7 +25,7 @@ use qymcad_doc::{
 };
 use qymcad_kernel_port::{EdgeLine, Junction, Lean, NameSource, VertexEnd};
 use qymcad_math::measure::Segment3;
-use qymcad_math::{Angle, Point3, Unit3, tol};
+use qymcad_math::{Angle, AxisLine, Point3, Unit3, tol};
 use qymcad_mesh::{Built, EdgeShape, MeshEdge};
 use qymcad_phrase::{Phrase, key};
 
@@ -33,8 +33,10 @@ use crate::ctx::{ref_refusal, what};
 use crate::derived::{SeenAt, Witness, Witnesses};
 use crate::{BodyKey, Derived, Found, FoundBy, RebuildRefusal};
 use neighbours::{by_neighbours, neighbours_of};
+use place::{Bend, OnFace, Sense, Sighting, Standing, reach, same_place, turned_within};
 
 mod neighbours;
+mod place;
 #[cfg(test)]
 mod tests;
 
@@ -55,6 +57,9 @@ pub(crate) struct Live<'a> {
     pub(crate) built: &'a Built<NameId>,
     /// The lines its edges are drawn as: where an edge stands for a reference ([`Live::place`]).
     pub(crate) lines: &'a [EdgeLine],
+    /// The axis of each round face ([`crate::BodyDerived::axes`]): what a round face grown along it is found by
+    /// ([`Live::face_holds`]).
+    pub(crate) axes: &'a BTreeMap<NameId, AxisLine>,
     pub(crate) names: &'a NameTable,
     /// Where the faces references name stood when last found by name, and where a face found by name now is
     /// written; `None` where no witness is kept (a check of an element that is no reference of a node).
@@ -134,17 +139,63 @@ impl Live<'_> {
         self.built.edges().iter().find(|e| e.name == name)
     }
 
-    /// Where an element stands and which way it faces: the centre and normal of a face, the middle of the line an
-    /// edge is drawn as and the direction of that line there ([`line_middle`]), the point of a vertex.
+    /// Where an element stands and which way it faces: the point and normal of a face ([`Live::face_point`]), the
+    /// middle of the line an edge is drawn as and the direction of that line there ([`line_middle`]), the point of a
+    /// vertex.
     pub(crate) fn place(&self, name: NameId) -> Option<PlaceHint> {
         self.standing(name).map(|standing| standing.hint)
+    }
+
+    /// The one face of `pool` that holds the place `seen` ([`Live::face_holds`]); `None` when none or several do.
+    fn face_holding(&self, pool: &[NameId], seen: PlaceHint) -> Option<NameId> {
+        let on: Vec<NameId> = pool.iter().copied().filter(|n| self.face_holds(*n, seen)).collect();
+        if let [now] = on.as_slice() { Some(*now) } else { None }
+    }
+
+    /// WHETHER THE FACE `name` HOLDS THE PLACE `seen`. A flat face: the point lies on one of its triangles, and the
+    /// face faces the way seen, as [`same_place`] judges a way ([`turned_within`]). A round face, seen as a curved
+    /// face is - its centre, with no way: the face grown or shrunk along its axis, its centre moved along that axis
+    /// alone ([`Live::round_face_holds`]). A curved face with no axis (a spline's): the point lies on it, within the
+    /// sag a mesh of a curved face may differ by ([`Live::on_face`]). A flat face holds no place seen with no way.
+    fn face_holds(&self, name: NameId, seen: PlaceHint) -> bool {
+        let Some(face) = self.built.faces().iter().find(|f| f.name == name) else { return false };
+        match (face.face.normal(), seen.way) {
+            (Some(now), Some(was)) => {
+                turned_within(now.get().dot(was.get()), Bend::NONE) && self.on_face(face, OnFace::Flat(seen.at))
+            }
+            (None, None) if self.axes.contains_key(&name) => self.round_face_holds(name, seen.at),
+            (None, None) => self.on_face(face, OnFace::Curved(seen.at)),
+            (Some(_), None) | (None, Some(_)) => false,
+        }
+    }
+
+    /// WHETHER THE ROUND FACE `name` IS THE FACE WHOSE CENTRE STOOD AT `was` before it grew or shrank along its axis:
+    /// the centre moved along the axis alone - off it no farther than the sag a mesh of a curved face may differ by
+    /// ([`tol::SAG_MAX`]) - and the place it stood at falls within the stretch of the axis the face covers now. A face
+    /// of part of a turn (a rounding) keeps its radius and its side of the axis so; a whole turn centres on its axis
+    /// whatever its radius, so two whole round faces on one axis over one stretch (the walls of a tube) both hold the
+    /// place, and [`Live::face_holding`] takes neither. Reported behaviour: a face renamed after its base was edited
+    /// was lost, its centre moved; a round face was lost the same way.
+    fn round_face_holds(&self, name: NameId, was: Point3) -> bool {
+        let Some(axis) = self.axes.get(&name) else { return false };
+        let Some(face) = self.built.faces().iter().find(|f| f.name == name) else { return false };
+        let way = axis.direction.get();
+        let moved = was - face.face.centroid();
+        let across = moved - way * moved.dot(way);
+        if across.length() > tol::SAG_MAX.mm {
+            return false;
+        }
+        let Some(span) = axis.span_of(self.built.face_corners(&name)) else { return false };
+        let along = |p: Point3| (p - axis.origin).dot(way);
+        let reach = reach(was);
+        along(was) >= along(span.from) - reach && along(was) <= along(span.to) + reach
     }
 
     /// Where an element stands, and how far a place seen of it on another drawing of its line may stand off that: no
     /// way at all for a face and a vertex, the bend of its line at the middle for an edge ([`line_middle`]).
     fn standing(&self, name: NameId) -> Option<Standing> {
         if let Some(face) = self.built.faces().iter().find(|f| f.name == name) {
-            let hint = PlaceHint { at: face.face.centroid(), way: face.face.normal() };
+            let hint = PlaceHint { at: self.face_point(name, face), way: face.face.normal() };
             return Some(Standing { hint, bend: Bend::NONE, sense: Sense::Facing });
         }
         if let Some(edge) = self.edge(name) {
@@ -215,45 +266,6 @@ impl Live<'_> {
                 .all(|e| e.start.distance(*p) <= tol::SHARED_VERTEX.mm || e.end.distance(*p) <= tol::SHARED_VERTEX.mm)
         })
     }
-}
-
-/// Where an element stands for a reference, the bend of the line it is drawn as there, and whether its direction has
-/// a sense.
-#[derive(Clone, Copy)]
-struct Standing {
-    hint: PlaceHint,
-    bend: Bend,
-    sense: Sense,
-}
-
-/// Whether the direction of an element has a sense: a face faces one way, and the face turned over at the same centre
-/// is another face; an edge is drawn either way along it.
-#[derive(Clone, Copy)]
-enum Sense {
-    Facing,
-    EitherWay,
-}
-
-/// HOW FAR ANOTHER DRAWING OF ONE CURVE MAY PUT ITS MIDDLE: a line drawn of a curve is a run of chords, and a
-/// drawing with other points - the released kernel drew the edges of a body by the faces beside them, and this build
-/// merges faces it split - has its middle on another chord. The middle of either stands off the curve by at most the
-/// sag of a chord there, `off`; the direction of either chord lies within the turn of the line from the chord holding
-/// the middle to its neighbours, `turn` (one less the cosine). Nothing for a straight line, whose every chord is the
-/// line. Measured on the private propeller sample: 18 of the 66 edges of rounding 412 stood 0.03 to 1.4 um and
-/// 2e-5 to 8e-5 of a turn off where the released program kept their picks, on edges drawn with 33 and 41 points
-/// whose chords at the middle sag 1.1 to 4.5 um and turn 8e-5 to 1.3e-3 to their neighbours; the next edge stood
-/// 2 mm away. Exact, the 18 were lost and the rounding was refused for the 48 left.
-#[derive(Clone, Copy, PartialEq)]
-struct Bend {
-    /// The sag of the chord holding the middle, mm.
-    off: f64,
-    /// The turn of the line from that chord to its neighbours, one less the cosine.
-    turn: f64,
-}
-
-impl Bend {
-    /// A place with no drawing behind it: exact.
-    const NONE: Bend = Bend { off: 0.0, turn: 0.0 };
 }
 
 /// WHERE AN EDGE STANDS FOR A REFERENCE, as the released program kept it beside a pick: the middle by length of the
@@ -339,8 +351,14 @@ impl Derived {
             self.body(body).ok_or_else(|| RebuildRefusal::InputNotBuilt { maker: body.node }.of_node(body.node))?;
         let witnessing = Some(Witnessing { body, before: self.witnesses(), seen: None });
         let pools = self.pools_of(body, derived);
-        let live =
-            Live { built: &derived.built, lines: &derived.lines, names: self.names(), witnessing, pools: Some(&pools) };
+        let live = Live {
+            built: &derived.built,
+            lines: &derived.lines,
+            axes: &derived.axes,
+            names: self.names(),
+            witnessing,
+            pools: Some(&pools),
+        };
         resolve(reference, &live, what(key!("rebuild-what-reference")))
             .map(|resolved| resolved.names)
             .map_err(|fault| ref_refusal(fault, body.node))
@@ -360,10 +378,14 @@ pub(crate) struct One {
 pub(crate) fn resolve_one(reference: &TopoRef, live: &Live<'_>, what: Phrase) -> Result<One, RefFault> {
     let one = TopoRef { query: reference.query.clone(), expect: Cardinality::One };
     let resolved = resolve(&one, live, what.clone())?;
-    match resolved.names.first() {
-        Some(name) => Ok(One { name: *name, resolved }),
-        None => Err(RefFault::Lost { what, was: None }),
-    }
+    let name = the_one(&resolved.names, what)?;
+    Ok(One { name, resolved })
+}
+
+/// THE ONE ELEMENT a reference asking for one resolved to: the first of `names`, or the reference lost as `what`. The
+/// one rule of "exactly one", for [`resolve_one`] and a reader that resolved the reference on its own way.
+pub(crate) fn the_one(names: &[NameId], what: Phrase) -> Result<NameId, RefFault> {
+    names.first().copied().ok_or(RefFault::Lost { what, was: None })
 }
 
 /// What resolving a query leaves beside the names: the names carried onto others, and the picks found nowhere.
@@ -494,7 +516,9 @@ fn largest(live: &Live<'_>) -> Vec<NameId> {
         .collect()
 }
 
-/// The edges bounding any of `faces`.
+/// The edges bounding any of `faces`, by the faces each edge's name was made between: a query reads the identity of an
+/// edge, which its name holds, not where it lies now ([`crate::BodyDerived::edges_on`] answers that) - a reference
+/// picked on an edge keeps that edge when a face beside it is split later.
 fn adjacent(faces: &[NameId], live: &Live<'_>) -> Vec<NameId> {
     live.edges()
         .into_iter()
@@ -523,7 +547,8 @@ struct Sides {
 }
 
 impl Sides {
-    /// The edges between a face of `first` and one of `second`.
+    /// The edges between a face of `first` and one of `second`, by the faces their names were made between, as
+    /// [`adjacent`] reads them: the identity of an edge, not where it lies now.
     fn joined_by(&self, live: &Live<'_>) -> Vec<NameId> {
         let (a, b) = (&self.first, &self.second);
         live.edges()
@@ -663,16 +688,28 @@ struct Carried {
     by: FoundBy,
 }
 
-/// THE STEPS BY THE PLACE A PICK WAS SEEN AT, in order: the one element of `pool` standing there; for a name the
-/// table does not hold, the one edge standing there, else the one whose line runs through the place; for an edge, the
-/// one edge whose line runs through the place, the way it was seen ([`Live::runs_through`]) - an edge grown or
-/// shortened since it was picked; then the other piece of a split edge. A face found nowhere so is lost.
+/// THE STEPS BY THE PLACE A PICK WAS SEEN AT, in order: the one element of `pool` standing there; for a name the table
+/// does not hold, the one edge standing there, else the one whose line runs through the place; for an edge, the one
+/// edge whose line runs through the place, the way it was seen ([`Live::runs_through`]) - an edge grown or shortened
+/// since it was picked; then the other piece of a split edge; for a face, the one flat face that holds the place and
+/// faces the way seen, the one round face grown or shrunk along its axis, or the one curved face with no axis the
+/// place lies on ([`Live::face_holds`]) - a face grown or shrunk since it was picked. A face found nowhere so is lost.
 fn seen_at(pick: Sought, pool: &[NameId], live: &Live<'_>) -> Option<Carried> {
     let Sought { name, kind, seen } = pick;
     let standing_there = |n: &NameId| live.standing(*n).is_some_and(|now| same_place(Sighting { now, seen }));
     let there: Vec<NameId> = pool.iter().copied().filter(standing_there).collect();
     if let [now] = there.as_slice() {
         return Some(Carried { now: *now, by: FoundBy::Place });
+    }
+    // A FACE GROWN OR SHRUNK: its centre moved; a flat face still holds the point it was picked at, facing the way it
+    // faced, a round face's centre moved along its axis alone. Reported behaviour: a sketch on the side of a base
+    // picked at (11.5, 0, 2.5) lost its face when the base was built 6 high instead of 5 - the side's centre stood at
+    // (11.5, 0, 3.0) - and every sketch on it went unplaced.
+    if there.is_empty()
+        && kind == Pool::Faces
+        && let Some(now) = live.face_holding(pool, seen)
+    {
+        return Some(Carried { now, by: FoundBy::Place });
     }
     // a name the table does not hold - a pick of a file that kept no names, or a name of a build before - is looked
     // for among the edges too when no face stands where it was seen and the pick saw a direction there: an edge of
@@ -727,40 +764,4 @@ fn same_edge(canonical: qymcad_kernel_port::EdgeName, pool: &[NameId], live: &Li
             .collect();
         one(&at_ends)
     })
-}
-
-/// Where an element stands now and where a pick saw it.
-#[derive(Clone, Copy)]
-struct Sighting {
-    now: Standing,
-    seen: PlaceHint,
-}
-
-/// How far a place kept in single precision may stand off the same place in double: half the step of single
-/// precision at the largest of its coordinates, in each of the three. 9.3e-4 mm 9 m out; under the cut of
-/// [`tol::PLACE_EXACT`] within 4.8 m of the origin.
-fn single_rounding(at: Point3) -> f64 {
-    let largest = at.x.abs().max(at.y.abs()).max(at.z.abs());
-    largest * f64::from(f32::EPSILON) / 2.0 * 3.0_f64.sqrt()
-}
-
-/// Whether an element stands exactly where a pick saw it: the same point, and the same direction when both have one -
-/// facing the same way for a face, either way along an edge - each within the bend of the line an edge is drawn as
-/// ([`Bend`]).
-fn same_place(sighting: Sighting) -> bool {
-    let Sighting { now: Standing { hint: now, bend, sense }, seen } = sighting;
-    if now.at.distance(seen.at) > tol::PLACE_EXACT.mm.max(single_rounding(seen.at)) + bend.off {
-        return false;
-    }
-    match (now.way, seen.way) {
-        (Some(a), Some(b)) => {
-            let cosine = a.get().dot(b.get());
-            let along = match sense {
-                Sense::Facing => cosine,
-                Sense::EitherWay => cosine.abs(),
-            };
-            along >= 1.0 - tol::SAME_WAY - bend.turn
-        }
-        (None, _) | (_, None) => true,
-    }
 }

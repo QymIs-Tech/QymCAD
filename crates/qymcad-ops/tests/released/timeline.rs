@@ -183,11 +183,9 @@ fn two_holes_of_one_face_swapped_keep_the_body_they_made() {
 }
 
 /// A DELETE LEAVES WHAT IT READ RED AND THE NEIGHBOURS GREEN: a sketch deleted alone from under its extrusion leaves
-/// the extrusion red; a datum plane deleted alone from under a sketch on it leaves the extrusion of that sketch red;
-/// a block of another part beside them stays green and whole all along.
-///
-/// The released program froze a sketch on a deleted plane on a copy of it; here the sketch keeps its reference to the
-/// plane gone and what it makes is red.
+/// the extrusion red; a datum plane deleted alone from under a sketch on it leaves that sketch standing where it stood,
+/// marked, and its extrusion built - a sketch does not depend on the history; a block of another part beside them
+/// stays green and whole all along.
 #[test]
 fn a_base_deleted_alone_leaves_what_reads_it_red_and_its_neighbours_green() {
     let mut bench = Bench::new("ported-timeline-delete-bases");
@@ -222,9 +220,10 @@ fn a_base_deleted_alone_leaves_what_reads_it_red_and_its_neighbours_green() {
     if red(&bench, boss) {
         failures.push(format!("the extrusion on the plane went red with the other sketch: {:?}", bench.state(boss)));
     }
+    // a sketch does not depend on the history: its plane deleted, it stands where it stood and its extrusion builds
     bench.run(&alone(holding(&bench, AnyId::Plane(plane)).expect("the node of the plane")));
-    if !red(&bench, boss) {
-        failures.push(format!("the extrusion of a sketch on a deleted plane stands {:?}", bench.state(boss)));
+    if red(&bench, boss) {
+        failures.push(format!("the extrusion of a sketch on a deleted plane went red: {:?}", bench.state(boss)));
     }
     if red(&bench, neighbour) || (bench.node_volume(neighbour) - 1000.0).abs() > 1e-6 {
         failures.push(format!("the block of the other part is {:?}", bench.state(neighbour)));
@@ -283,7 +282,7 @@ fn a_cut_put_in_below_a_rounding_joins_the_chain() {
 
 /// THE BAR PUTS BODIES ASIDE, NOT SKETCHES: the bored block, a sketch on XY drawn after the hole with a square 10 x 10
 /// beside the block, the bar rolled back to the block - the sketch stands past the bar and is laid on its plane all the
-/// same; a box extruded 10 from it at the bar builds, the sketch moved up right before it; the bar at the end, the part
+/// same; a box extruded 10 from it at the bar builds, the sketch standing where it stood; the bar at the end, the part
 /// holds the bored block and the box. A sketch on the top of the bored block - a face the hole makes, past the bar -
 /// stands where it stood, shown and worked on; extruded at the bar it is fixed where it stands and builds - a sketch
 /// does not depend on the history.
@@ -335,7 +334,7 @@ fn a_sketch_past_the_bar_is_laid_and_an_extrusion_of_it_at_the_bar_moves_it_up_a
     bench.settle();
     let now = order(&bench);
     let at = |node| now.iter().position(|n| *n == node);
-    assert_eq!(at(holder(&bench, beside)).map(|p| p + 1), at(boxed), "the sketch stands right before the box: {now:?}");
+    // the sketch stands where it stood, out of the history: the box at the bar reads it there
     assert!(at(boxed) < at(hole), "the box stands at the bar, above the hole: {now:?}");
     assert_eq!(bench.state(boxed), Some(qymcad_rebuild::NodeOutcome::Built), "the box of the sketch builds");
     bench.run(&timeline(TimelineOp::SetBar(BarAt::EndOfEvery)));
@@ -385,6 +384,31 @@ fn a_sketch_on_a_rolled_back_face_is_fixed_at_any_bar_and_one_following_a_body_b
     let _refusal = bench.refused(&bench.create(spec));
 }
 
+/// A SKETCH ON A DATUM PLANE STANDING ON A ROLLED BACK FACE IS FIXED WHERE IT STANDS: the bored block, a datum plane
+/// 0 from the top of the hole - a face the hole makes, read by its name - and a sketch with a square on that plane; the
+/// bar after the block, the square extruded 3 at the bar - made and built, nothing refused, the sketch fixed on a datum
+/// plane of its own standing where it stood. Reported behaviour: the insert asked only a face seat
+/// whether the sketch reads from below, and a sketch on a datum plane on such a face was not fixed - its extrusion read
+/// round and went unbuilt.
+#[test]
+fn a_sketch_on_a_datum_plane_on_a_rolled_back_face_is_fixed_where_it_stands() {
+    let Bored { mut bench, block, hole } = bored("timeline-fixed-datum-on-face");
+    let up = bench.face_towards(hole, Vec3 { x: 0.0, y: 0.0, z: 1.0 });
+    let top = qymcad_doc::TopoRef::picks(vec![bench.pick(hole, up)]);
+    let plane = plane_made(&bench.run(&datum(&bench, plane_from(OffsetBase::Face(top), 0.0)))).expect("the plane");
+    let on_plane = bench.sketch_on(SketchSeat::Datum(plane));
+    bench.square(on_plane, 2.0);
+    bench.settle();
+    bench.run(&timeline(TimelineOp::SetBar(BarAt::After(block))));
+    bench.settle();
+    let topped = bench.prism(on_plane, Extent::Length { value: Value::literal(3.0) }, Combine::NewBody);
+    bench.settle();
+    let seat = bench.doc(|doc| doc.sketch(on_plane).map(|s| s.plane.clone()));
+    let refixed = matches!(seat, Some(qymcad_doc::SketchPlane::Datum(other)) if other != plane);
+    assert_eq!(bench.state(topped), Some(qymcad_rebuild::NodeOutcome::Built), "the extrusion at the bar builds");
+    assert!(refixed, "the sketch fixed on a datum plane of its own: {seat:?}");
+}
+
 /// A sketch of the bored block an extrusion is made of, put in where the bar stands.
 #[derive(Clone, Copy, Debug)]
 enum Drawn {
@@ -417,8 +441,9 @@ enum BarStands {
 /// THE CHECK OF AN OPERATION PUT IN AT THE BAR ANSWERS WHAT ITS RUN ANSWERS, WHATEVER SKETCH IT READS FROM BELOW: for
 /// each sketch of the bored block drawn after the hole (a square beside, a square on the top of the hole, a sketch
 /// following the top of the hole), each place of the bar (before everything, after the block) and each thing it makes
-/// (a body of its own, a cut of the body of the hole past the bar), its extrusion at the bar is checked and then run - the check lets through what the run makes and refuses what the run refuses, with the
-/// same refusal. The check and the run put the node in by one door, on a copy for the check.
+/// (a body of its own, a cut of the body of the hole past the bar), its extrusion at the bar is checked and then run -
+/// the check lets through what the run makes and refuses what the run refuses, with the same refusal. The check and the
+/// run put the node in by one door, on a copy for the check.
 #[test]
 fn the_check_of_an_operation_at_the_bar_answers_what_its_run_answers_whatever_sketch_it_reads_from_below() {
     let mut faults = Vec::new();
@@ -489,4 +514,76 @@ fn the_check_of_an_operation_at_the_bar_answers_what_its_run_answers_whatever_sk
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// THE BAR PUTS NO DATUM ASIDE: the bored block, a plane 30 above XY and a plane 5 above the top of the hole - a face
+/// the hole makes - both made after the hole, the bar rolled back to the block: both planes stand built where they
+/// stood, the one on the top of the hole kept where it last stood while the hole is aside; the bar at the end, both
+/// stand as before. A datum is no step of the history. Reported behaviour: a datum past the bar was hidden and not
+/// built.
+#[test]
+fn a_datum_past_the_bar_stands_built_where_it_stood_whatever_it_lies_on() {
+    let Bored { mut bench, block, hole } = bored("timeline-datum-past-bar");
+    let up = bench.face_towards(hole, Vec3 { x: 0.0, y: 0.0, z: 1.0 });
+    let top = bench.face_ref(hole, up);
+    let above_xy = plane_made(&bench.run(&datum(&bench, plane_from(OffsetBase::World(BasePlane::Xy), 30.0))));
+    let above_top = plane_made(&bench.run(&datum(&bench, plane_from(OffsetBase::Face(top.face), 5.0))));
+    bench.settle();
+    let planes: Vec<AnyId> = [above_xy, above_top].into_iter().flatten().map(AnyId::Plane).collect();
+    assert_eq!(planes.len(), 2, "GUARD both planes made");
+    // where each plane stands, to the micrometre: a place found again may differ in its last bit
+    let stand_at = |bench: &Bench| -> Vec<String> {
+        planes.iter().map(|plane| format!("{:.6?}", bench.derived().datums().get(plane))).collect()
+    };
+    let built = |bench: &Bench| -> Vec<Option<qymcad_rebuild::NodeOutcome>> {
+        planes
+            .iter()
+            .map(|plane| {
+                bench.doc(|doc| node_holding(doc, *plane).map(|node| node.id)).and_then(|node| bench.state(node))
+            })
+            .collect()
+    };
+    let before = stand_at(&bench);
+    let mut faults = Vec::new();
+    for bar in [BarAt::After(block), BarAt::EndOfEvery] {
+        bench.run(&timeline(TimelineOp::SetBar(bar)));
+        bench.settle();
+        let states = built(&bench);
+        if states.iter().any(|state| *state != Some(qymcad_rebuild::NodeOutcome::Built)) {
+            faults.push(format!("bar {bar:?}: the planes stand {states:?}, not built"));
+        }
+        let now = stand_at(&bench);
+        if now != before {
+            faults.push(format!("bar {bar:?}: the planes stand at {now:?}, not where they stood {before:?}"));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A SKETCH ON A DATUM PLANE IS NOT RESEATED BY AN EXTRUSION AT THE BAR: the bored block, a datum plane 30 above XY
+/// made after the hole and a sketch on it with a square 10 x 10 beside the block, the bar rolled back to the block -
+/// the square extruded 10 at the bar builds, the sketch still stands on that plane and no plane of its own is made:
+/// the plane reads no operation and is built wherever the bar stands. Reported behaviour: such a sketch was put on a
+/// new datum plane of its own, silently.
+#[test]
+fn a_sketch_on_a_datum_plane_is_not_reseated_by_an_extrusion_at_the_bar() {
+    let Bored { mut bench, block, hole: _ } = bored("timeline-datum-not-reseated");
+    let plane = plane_made(&bench.run(&datum(&bench, plane_from(OffsetBase::World(BasePlane::Xy), 30.0))))
+        .expect("GUARD: the datum plane");
+    let sketch = bench.sketch_on(SketchSeat::Datum(plane));
+    bench.rect(sketch, Rect { centre: Point2 { x: 40.0, y: 0.0 }, half: Vec2 { x: 5.0, y: 5.0 } });
+    bench.run(&timeline(TimelineOp::SetBar(BarAt::After(block))));
+    bench.settle();
+    let planes = bench.doc(|doc| doc.planes().len());
+    let boxed = bench.prism(sketch, Extent::Length { value: Value::literal(10.0) }, Combine::NewBody);
+    bench.settle();
+    let seat = bench.doc(|doc| doc.sketch(sketch).map(|s| s.plane.clone()));
+    let after = bench.doc(|doc| doc.planes().len());
+    assert!(
+        bench.state(boxed) == Some(qymcad_rebuild::NodeOutcome::Built)
+            && seat == Some(qymcad_doc::SketchPlane::Datum(plane))
+            && after == planes,
+        "the box {:?}; the sketch stands on {seat:?}; planes {planes} -> {after}",
+        bench.state(boxed)
+    );
 }

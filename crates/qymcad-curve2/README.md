@@ -9,6 +9,7 @@ Plane geometry of sketches, profiles and drawings: one exact curve type and one 
 - `Curve`, `Segment2`, `Segment2::nearest_share`, `Segment2::distance`, `Segment2::line_distance`, `Arc2`, `EllipseArc2`, `BSpline`, `Sweep`, `Span`, `Ends2` - THE plane curve and its kinds; the nearest place of a segment to a point and how far the point stands from it and from its whole straight
 - `Curve::at`, `Curve::tangent`, `Curve::velocity`, `Curve::acceleration`, `Curve::range`, `Curve::ends`, `Curve::held`, `Curve::is_closed`, `Curve::is_finite` - points, tangents and derivatives along a curve
 - `Curve::length`, `Curve::polyline` - the length, and the points laid within a sag (`tol::sag_for_radius`)
+- `circle_through`, `ThreePoints`, `Circle2` - the circle through three points of the plane (an arc or a circle drawn by three points, an arc whose middle is dragged with its ends kept); `None` for points on one line
 - `Curve::piece`, `Curve::reversed`, `Curve::mapped`, `Curve::scaled` - a piece between two parameters, the curve run the other way, taken through a `Map2`, scaled about a point
 - `Curve::nearest`, `At`, `Curve::quadrants`, `Curve::half_way`, `Curve::at_length`, `Curve::lies_along`, `Curve::touching_share` - the nearest place to a point, the quadrant points, the middle by length and the place at any length along, whether one curve lies along another
 - `Curve::meet`, `Curve::meet_itself`, `meetings_among`, `MeetReach`, `Meeting`, `ListedMeeting` - the one intersection engine; regions, trim, corners, offsets and snapping all use it
@@ -18,14 +19,14 @@ Plane geometry of sketches, profiles and drawings: one exact curve type and one 
 - `chamfer`, `ChamferLegs`, `ChamferCut` - where a chamfer cuts the two arms of a corner
 - `Curve::centres_touching` - the centres of the circles of a radius touching two curves
 - `Curve::offset`, `Contour::offset`, `Contour::offset_joined`, `Offset`, `OffsetSide`, `LineJoints` - the one offset of a curve or a chain; an inward offset past the radius is a refusal
-- `Arc2::from_ends`, `Arc2::share_of`, `EllipseArc2::between_ends`, `EllipseArc2::eccentric_of`, `Sweep::between`, `Sweep::of_radians` - an arc from its centre and ends, the eccentric angle of a point on an ellipse, the sweep between two angles, the share of an arc at the direction of a point
+- `Arc2::from_ends`, `Arc2::share_of`, `EllipseArc2::between_ends`, `EllipseArc2::eccentric_of`, `EllipseArc2::of_conjugate`, `Conjugate`, `Sweep::between`, `Sweep::of_radians` - an arc from its centre and ends, the eccentric angle of a point on an ellipse, the ellipse of two conjugate semi-diameters by its square axes, the sweep between two angles, the share of an arc at the direction of a point
 - `BSpline::new`, `BSpline::through`, `BSpline::tangents_through`, `BSpline::hermite`, `SplineThrough`, `NodeTangents` - a spline of knots and poles, the spline through nodes as a sketch draws it, and back to nodes
 - `BSpline::fit`, `BSpline::approximate`, `FitSample`, `Approximation` - a spline fitted to samples by least squares, or approximating any curve within a tolerance
 - `BSpline::bezier`, `BSpline::beziers`, `BSpline::of_spans`, `CubicBezier`, `CubicSpan` - Bezier pieces and Hermite spans to a spline and back
 - `BSpline::inserted`, `BSpline::without_knot`, `BSpline::piece`, `BSpline::clamped_over`, `BSpline::over`, `BSpline::joined`, `BSpline::closed`, `BSpline::reversed`, `BSpline::mapped` - knot insertion and removal, a piece, a reparameterisation, two splines joined
 - `BSpline::knots`, `BSpline::poles`, `BSpline::inner_knots`, `BSpline::spans`, `BSpline::derivatives`, `Derivatives` - what a spline holds and its first two derivatives
 - `Map2::shift`, `Map2::turn`, `Map2::mirror`, `Map2::between`, `Frames`, `Map2::then`, `Map2::inverse`, `Map2::point`, `Map2::vector`, `Map2::handedness`, `Map2::same_as` - a rigid map of the plane; the map that lays the 2D coordinates of one plane frame on those of a coplanar one
-- `Contour::new`, `TaggedEdge`, `Closure`, `Winding`, `Contour::edges`, `Contour::closure`, `Contour::canonical`, `Contour::transformed` - a chain of exact curves with a tag per edge, turned to a winding or carried by a map
+- `Contour::new`, `TaggedEdge`, `Closure`, `Winding`, `Winding::of_signed`, `Contour::edges`, `Contour::closure`, `Contour::canonical`, `Contour::transformed` - a chain of exact curves with a tag per edge, turned to a winding or carried by a map
 - `Contour::signed_area`, `Contour::centroid`, `Contour::bounds`, `Contour::length`, `Contour::contains`, `Contour::points`, `Contour::as_circle`, `Contour::at_length`, `Contour::nearest_station`, `Station` - what is read off a contour, the place at a length along it and the place nearest a point
 - `Contour::of_bulges`, `Contour::bulges`, `Bulge` - a contour from a bulge polyline and back
 - `arrange::regions`, `arrange::regions_laid`, `arrange::walked`, `arrange::tied`, `arrange::TaggedCurve`, `arrange::Region` - THE regions a set of curves encloses, the walks round the faces, the curves tied to a group, and the curves drawn again on top of others (`Regions::covered`)
@@ -33,7 +34,7 @@ Plane geometry of sketches, profiles and drawings: one exact curve type and one 
 - `arrange::meeting_boxes`, `arrange::BoxGrid`, `arrange::reach_boxes` - which boxes may meet, without a look at every pair, and the boxes of reach of curves as the arrangement reads them (two curves that meet have boxes that meet)
 - `boolean2::apply`, `boolean2::apply_as_laid`, `boolean2::Op`, `boolean2::Operands` - union, subtraction and intersection of closed contours
 - `polygon::holds_all`, `polygon::touches`, `polygon::Loops` - whether one loop of points lies inside another, or touches its boundary
-- `polygon::RegularRing::corner` - the corners of a regular polygon
+- `polygon::RegularRing::corner`, `polygon::RegularRing::step`, `polygon::RegularRing::half_step`, `polygon::RegularRing::apothem_share` - the corners of a regular polygon, the turn between two of them, its half and the apothem over the corner radius
 - `weld::Grid::new`, `weld::Grid::square`, `weld::Grid::weld`, `weld::PointSlot` - THE weld of points of the plane within a distance
 - `weld::chains` - loose edges joined into contours by their welded ends
 - `weld::stitched` - the lines and arcs of a sketch walked into runs as the sketch stitches them

@@ -14,17 +14,15 @@
 
 use qymcad_doc::Nest;
 use qymcad_doc::{
-    AnyId, ArrayAxis, AxisDef, AxisRec, BodyAxis, BodyRef, ComponentRec, DatumRec, DocView, Edit, ExternalRefRec,
-    ExternalSource, FeatureKind, Id, NameKind, Node, NodePlace, NodeState, Refusal, RevolveAxis, SketchPlane,
-    SketchRec, Value, XyzValues, held_by,
+    AnyId, ArrayAxis, BodyAxis, BodyRef, ComponentRec, DatumRec, DocView, Edit, ExternalRefRec, ExternalSource,
+    FeatureKind, Id, Node, NodePlace, Refusal, RevolveAxis, SketchPlane, SketchRec, held_by,
 };
 use qymcad_math::{AxisLine, Frame3, Point3, Unit3};
 use qymcad_phrase::{Phrase, key};
 
 use super::tree::component;
 use super::{at_record, remove_records, seen_world};
-use crate::naming::auto_name;
-use crate::{Applied, ApplyCtx, Cascade, DerivedFacts, NewExternalRef};
+use crate::{Applied, ApplyCtx, Cascade, DerivedFacts, NewDatum, NewExternalRef};
 
 mod read;
 mod sketch;
@@ -493,59 +491,6 @@ fn laid_on(first: Reader, sketch: Id<SketchRec>, frame: Frame3) -> Frozen {
     Frozen { first, sketches: vec![sketch], origin: frame.origin, normal: frame.normal(), held: Vec::new() }
 }
 
-/// A frozen datum plane and the face it stands for.
-struct FrozenFace {
-    /// The body of the face.
-    body: BodyRef,
-    /// The face.
-    face: qymcad_doc::TopoRef,
-    /// The plane the sketches seated on the face move onto.
-    frozen: Frozen,
-}
-
-/// THE SKETCHES SEATED ON A FACE OF THE BODIES OF `node`, FROZEN WHERE THE FACE WAS LAST, as the node goes with no body
-/// under it to hand them on to: every sketch of any part on a face of a body the node made is seated on a datum plane
-/// laid where that face was last built ([`DerivedFacts::face_place`]), one plane per face and part, right above the
-/// first of them, so the sketch keeps its curves where they stood instead of hanging on a face of a body that is gone.
-/// A face whose last place is not known (never built) is left, and its sketches turn red as before. The records made.
-///
-/// # Errors
-///
-/// The refusal of a write of a plane, its node or a sketch.
-pub(crate) fn freeze_face_readers(
-    edit: &mut Edit<'_>,
-    facts: &dyn DerivedFacts,
-    node: Id<Node>,
-) -> Result<Vec<AnyId>, Refusal> {
-    let view = edit.view().as_view();
-    let mut planes: Vec<FrozenFace> = Vec::new();
-    for reader in view.timeline().in_order() {
-        let Some(AnyId::Sketch(sketch)) = held_by(&reader.kind) else { continue };
-        let Some(SketchPlane::Face { body, face }) = view.sketch(sketch).map(|s| s.plane.clone()) else { continue };
-        if body.node != node {
-            continue;
-        }
-        let part = seen_world(view, facts, AnyId::Component(reader.part))?;
-        let held = sketch::held_in_part(view, facts, sketch, part);
-        let same = |p: &&mut FrozenFace| p.body == body && p.face == face && p.frozen.first.part == reader.part;
-        if let Some(plane) = planes.iter_mut().find(same) {
-            plane.frozen.sketches.push(sketch);
-            plane.frozen.held.extend(held);
-            continue;
-        }
-        let Some(place) = facts.face_place(body, &face) else { continue };
-        let first = Reader { reads: Reads::Sketch(sketch), node: reader.id, part: reader.part };
-        let mut frozen = laid_on(first, sketch, place.frame.moved(part.inverse()));
-        frozen.held.extend(held);
-        planes.push(FrozenFace { body, face, frozen });
-    }
-    let mut made = Vec::new();
-    for plane in &planes {
-        sketch::freeze(edit, &plane.frozen, &mut made)?;
-    }
-    Ok(made)
-}
-
 /// Why a reference may not be broken: it is gone, or something of the consumer reads its geometry and the geometry's
 /// last place is not known.
 pub(super) fn check_break(view: DocView<'_>, facts: &dyn DerivedFacts, id: Id<ExternalRefRec>) -> Result<(), Refusal> {
@@ -581,16 +526,6 @@ pub(super) fn break_ref(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, id: Id<External
     Ok(Applied { made, removed: removed.removed })
 }
 
-/// THE NODE OF A FROZEN DATUM put right above the first reader in the same part (at the start of the timeline for a
-/// reader that stands first), named by the next ordinal: what a frozen plane and a frozen axis are both laid by.
-fn datum_node(edit: &mut Edit<'_>, first: Reader, kind: FeatureKind) -> Result<Id<Node>, Refusal> {
-    let view = edit.view().as_view();
-    let place = datum_place(view, first);
-    let name = auto_name(view, NameKind::Operation);
-    let node = Node { id: edit.new_id(), name, kind, part: first.part, state: NodeState::Active };
-    edit.timeline().insert(node, place)
-}
-
 /// Where a datum node a reader is moved onto goes: right above the first reader, first in the timeline when nothing
 /// stands above it.
 fn datum_place(view: DocView<'_>, first: Reader) -> NodePlace {
@@ -601,22 +536,13 @@ fn datum_place(view: DocView<'_>, first: Reader) -> NodePlace {
 /// Turns the nodes of one part along an edge onto their frozen datum axis: the axis, its node right above the first of
 /// them in the same part, and the axis of every node set to it.
 fn freeze_axis(edit: &mut Edit<'_>, frozen: &FrozenAxis, made: &mut Vec<AnyId>) -> Result<(), Refusal> {
-    let xyz = |x: f64, y: f64, z: f64| {
-        Box::new(XyzValues { x: Value::literal(x), y: Value::literal(y), z: Value::literal(z) })
+    let new = NewDatum {
+        shape: crate::feature::manual_shape(crate::DatumAt::Axis(frozen.line)),
+        part: frozen.first.part,
+        place: datum_place(edit.view().as_view(), frozen.first),
     };
-    let AxisLine { origin, direction } = frozen.line;
-    let direction = direction.get();
-    let name = auto_name(edit.view().as_view(), NameKind::Axis);
-    let axis = AxisRec {
-        id: edit.new_id(),
-        name,
-        def: AxisDef::Manual {
-            origin: xyz(origin.x, origin.y, origin.z),
-            direction: xyz(direction.x, direction.y, direction.z),
-        },
-    };
-    let axis = edit.axes().insert(axis)?;
-    let node = datum_node(edit, frozen.first, FeatureKind::Axis(axis))?;
+    let crate::feature::Laid { record, node } = crate::feature::lay(edit, &new)?;
+    let DatumRec::Axis(axis) = record else { return Err(Refusal::gone(record.id())) };
     for reader in &frozen.nodes {
         let mut kind = edit.timeline().get(*reader).ok_or_else(|| Refusal::gone(AnyId::Node(*reader)))?.kind.clone();
         // only a revolution or a circular pattern reads an axis along an edge ([`axis_on_body`])

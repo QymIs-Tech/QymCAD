@@ -145,3 +145,57 @@ fn a_point_along_an_edge_of_a_fillet_stands_strictly_inside_it() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// THE SPAN OF AN EDGE A FILLET ROUNDS RUNS FROM ITS VERY START TO ITS VERY END, IN PER CENT: the start and the end of
+/// the span of the whole set and of each edge of its own take 0, a quarter and the whole, and refuse past either end;
+/// every number of a fillet is judged in the quantity its field is shown in, the span and the points along an edge in
+/// per cent. Reported behaviour: the field of the span said 0.1 .. 0.99, refused anything typed in per cent, and the
+/// handle of the span switched it to per cent.
+#[test]
+fn the_span_of_an_edge_of_a_fillet_or_a_chamfer_runs_from_its_start_to_its_end_in_per_cent() {
+    use qymcad_doc::{EdgeSlot, FeatureCode, FeatureField, PointSlot, VertexSlot};
+    let mut spans = vec![FeatureField::PartStart, FeatureField::PartEnd];
+    spans.extend((0..4).flat_map(|index| {
+        [FeatureField::OwnPartStart(EdgeSlot { index }), FeatureField::OwnPartEnd(EdgeSlot { index })]
+    }));
+    let mut wrong = Vec::new();
+    for kind in [FeatureCode::Fillet, FeatureCode::Chamfer] {
+        for field in &spans {
+            let Some(spec) = qymcad_ops::kind_field_spec(kind, *field) else {
+                wrong.push(format!("{kind:?} {field:?}: no span"));
+                continue;
+            };
+            if spec.quantity != qymcad_ops::field_spec(*field).quantity {
+                wrong.push(format!("{kind:?} {field:?}: judged and shown apart"));
+            }
+            for taken in [0.0, 0.25, 1.0] {
+                if spec.judge(taken) != Ok(taken) {
+                    wrong.push(format!("{kind:?} {field:?}: {taken} not taken"));
+                }
+            }
+            for refused in [-0.01, 1.01] {
+                if spec.judge(refused).is_ok() {
+                    wrong.push(format!("{kind:?} {field:?}: {refused} taken"));
+                }
+            }
+        }
+    }
+    let mut every = spans;
+    every.extend([FeatureField::Radius, FeatureField::Rho, FeatureField::TangencyWeight, FeatureField::ChordTilt]);
+    every.extend((0..4).flat_map(|index| {
+        [
+            FeatureField::PointShare(PointSlot { index }),
+            FeatureField::PointRadius(PointSlot { index }),
+            FeatureField::OwnRadius(EdgeSlot { index }),
+            FeatureField::VertexRadius(VertexSlot { index }),
+        ]
+    }));
+    for field in every {
+        let kind = qymcad_ops::kind_field_spec(FeatureCode::Fillet, field).map(|spec| spec.quantity);
+        let shown = qymcad_ops::field_spec(field).quantity;
+        if kind != Some(shown) {
+            wrong.push(format!("{field:?}: judged as {kind:?}, shown as {shown:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

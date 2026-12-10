@@ -231,6 +231,22 @@ pub(crate) fn refused_first(op: &dyn Operation, edit: &Edit<'_>, ctx: &ApplyCtx<
     }
 }
 
+/// THE REFUSAL OF A CONTOUR an operation takes as `asked` ([`qymcad_doc::DocView::contour_use`]): placed at the
+/// contour and said by why it is lost, or refused as gone; `None` while it is usable. For every check of a profile,
+/// a section or a path.
+pub(crate) fn contour_refusal(
+    view: DocView<'_>,
+    contour: Id<qymcad_doc::ContourRec>,
+    asked: qymcad_doc::ContourAsked,
+) -> Option<Refusal> {
+    let at = AnyId::Contour(contour);
+    match view.contour_use(contour, asked) {
+        qymcad_doc::ContourUse::Usable => None,
+        qymcad_doc::ContourUse::Lost { why } => Some(said(qymcad_phrase::Said::phrase(&why), RefusalPlace::Record(at))),
+        qymcad_doc::ContourUse::Gone => Some(Refusal::gone(at)),
+    }
+}
+
 /// A refusal of the inputs of an operation, put as a phrase by this crate, placed at `at`.
 pub(crate) fn said(phrase: Phrase, at: RefusalPlace) -> Refusal {
     Refusal::said(phrase, at)

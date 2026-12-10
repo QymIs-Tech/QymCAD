@@ -235,6 +235,7 @@ fn cause_of(code: &RefusalCode) -> wit::RefusalCause {
             StructureRefusal::Cycle
             | StructureRefusal::PartTarget
             | StructureRefusal::Root
+            | StructureRefusal::PastTheBar
             | StructureRefusal::InUse { .. }
             | StructureRefusal::OrderBreaksInputs
             | StructureRefusal::IdTaken { .. },

@@ -6,21 +6,10 @@ use qymcad_doc::NameId;
 
 use super::Live;
 
-/// The faces of the live body sharing an edge with `face`, by name: what a witness keeps to find it once its name and
-/// its place are both lost.
+/// The faces of the live body sharing an edge with `face` as the kernel lists its edges now
+/// ([`crate::derived::faces_beside`]): what a witness keeps to find it once its name and its place are both lost.
 pub(super) fn neighbours_of(face: NameId, live: &Live<'_>) -> Vec<NameId> {
-    let mut out: Vec<NameId> = live
-        .built
-        .edges()
-        .iter()
-        .filter_map(|e| live.names.edge_name(e.name))
-        .filter(|name| name.faces.holds(face))
-        .map(|name| if name.faces.low() == face { name.faces.high() } else { name.faces.low() })
-        .filter(|other| *other != face)
-        .collect();
-    out.sort();
-    out.dedup();
-    out
+    crate::derived::faces_beside(live.lines, face)
 }
 
 /// How many of the old neighbours of a lost face the face found by them shares an edge with, at least: two, so one

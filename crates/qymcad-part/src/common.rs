@@ -9,8 +9,8 @@ use std::time::Duration;
 use crate::declared::IN_CONTEXT;
 use qymcad_curve2::thread::ThreadStandard;
 use qymcad_doc::{
-    AnyId, Axis3, AxisOnBody, BodyRef, ComponentRec, FeatureCode, FeatureKind, FeaturePlane, Id, ItemRef, NodePlace,
-    Refusal, RefusalPlace, TopoKind, TopoQuery, TopoRef,
+    AnyId, Axis3, BodyRef, ComponentRec, FeatureCode, FeatureKind, FeaturePlane, Id, ItemRef, NodePlace, Refusal,
+    RefusalPlace, TopoKind, TopoQuery, TopoRef,
 };
 use qymcad_math::{Box3, Point3};
 use qymcad_phrase::{Arg, Key, Phrase, Said, Tone, key};
@@ -257,7 +257,8 @@ pub(crate) fn node_draft(inputs: usual::Inputs<'_>, read: &ToolRead<'_>, kind: F
     Draft::Ready(Product::Operation(Box::new(usual::feature_request(&inputs.editing(), &at, kind))))
 }
 
-/// The body of a face, an edge or a vertex a slot holds.
+/// The body of a face, an edge or a vertex a slot holds as picked, or a point of space taken on one; an edge or a round
+/// face held as an axis is the line it gives, no element of its body to work on ([`element_of`] reads it as one).
 pub(crate) fn element_body(value: &SlotValue) -> Option<BodyRef> {
     match value {
         SlotValue::Item(Picked { item: _, sub: Some(sub) }) => Some(sub.body()),
@@ -372,19 +373,12 @@ pub(crate) struct Element {
 }
 
 /// The element of a body a slot value names: a face, an edge or a vertex picked, an edge or a round face picked as an
-/// axis, a point of space that lay on one.
+/// axis, a point of space that lay on one - what the value stands on ([`SlotValue::stands_on`]) when that is an
+/// element, with where a point of space was clicked.
 pub(crate) fn element_of(value: &SlotValue) -> Option<Element> {
-    match value {
-        SlotValue::Item(Picked { item: _, sub: Some(sub) })
-        | SlotValue::Axis(qymcad_pick::AxisRef::Edge(sub) | qymcad_pick::AxisRef::FaceAxis(sub)) => {
-            Some(Element { sub: *sub, at: None })
-        }
-        SlotValue::Space(point) => point.on.and_then(|on| on.sub).map(|sub| Element { sub, at: Some(point.at) }),
-        SlotValue::Item(Picked { item: _, sub: None })
-        | SlotValue::Axis(qymcad_pick::AxisRef::Datum(_))
-        | SlotValue::Plane(_)
-        | SlotValue::Sheet(_) => None,
-    }
+    let sub = value.stands_on()?.sub?;
+    let at = if let SlotValue::Space(point) = value { Some(point.at) } else { None };
+    Some(Element { sub, at })
 }
 
 /// An element picked, as a reference of the document holds it: its name and where it stood when picked, in the frame
@@ -431,66 +425,6 @@ pub(crate) fn picked_names(reference: &TopoRef) -> Vec<qymcad_doc::NameId> {
     Vec::new()
 }
 
-/// What the picks of an axis slot read as an axis taken off a body: along an edge, along a round face, or through two
-/// vertices from the first to the second; with one vertex held the axis waits for the second.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum AxisRead {
-    /// An axis of a body, with the body it was picked on.
-    Body(AxisOnBody),
-    /// One vertex held: the second is wanted.
-    Waits,
-    /// The slot holds nothing of a body.
-    Nothing,
-}
-
-/// The axis the values of an axis slot give off a body ([`AxisRead`]).
-pub(crate) fn body_axis(values: &[SlotValue], read: &ToolRead<'_>) -> AxisRead {
-    let elements: Vec<Element> = values.iter().filter_map(element_of).collect();
-    let Some(first) = elements.first() else { return AxisRead::Nothing };
-    let body = first.sub.body();
-    let axis = match first.sub.kind() {
-        TopoKind::Edge => qymcad_doc::BodyAxis::Edge(seen_ref(read, *first)),
-        TopoKind::Face => qymcad_doc::BodyAxis::Face(seen_ref(read, *first)),
-        TopoKind::Vertex => match elements.get(1) {
-            Some(second) => qymcad_doc::BodyAxis::Vertices(qymcad_doc::VertexPair {
-                from: seen_ref(read, *first),
-                to: seen_ref(read, *second),
-            }),
-            None => return AxisRead::Waits,
-        },
-    };
-    AxisRead::Body(AxisOnBody { body, axis })
-}
-
-/// A pick put into an axis slot that takes an axis off a body: a second vertex picked after one joins it, so two
-/// vertices make the axis through them, and the same vertex twice is refused (`msg-points-coincide`); any other pick
-/// stands alone in the slot. `answer` is the usual answer to the pick ([`usual::fill_by_wants`]); an answer into
-/// another slot is given back as it is.
-pub(crate) fn axis_hit(
-    state: &qymcad_tool::ToolState,
-    slot: &SlotKey,
-    answer: qymcad_tool::HitAnswer,
-) -> qymcad_tool::HitAnswer {
-    use qymcad_tool::{HitAnswer, SlotFill};
-    let (HitAnswer::Fill(put) | HitAnswer::Toggle(put)) = &answer else { return answer };
-    if put.slot != *slot {
-        return answer;
-    }
-    let vertex = |value: &SlotValue| element_of(value).filter(|e| e.sub.kind() == TopoKind::Vertex).map(|e| e.sub);
-    let values = match state.values(slot) {
-        [one] if vertex(one).is_some() && vertex(&put.value).is_some() => {
-            if vertex(one) == vertex(&put.value) {
-                return HitAnswer::Refuse(refused(key!("msg-points-coincide"), RefusalPlace::Whole));
-            }
-            vec![*one, put.value]
-        }
-        _ => vec![put.value],
-    };
-    let mut next = state.clone();
-    next.slots.insert(slot.clone(), SlotFill::of(values));
-    HitAnswer::Replace(Box::new(next))
-}
-
 /// Whether the person designs in context: the Part's switch of the path bar is on.
 pub(crate) fn in_context(read: &ToolRead<'_>) -> bool {
     let key = SwitchKey::new(IN_CONTEXT);
@@ -500,19 +434,16 @@ pub(crate) fn in_context(read: &ToolRead<'_>) -> bool {
     }
 }
 
-/// The state of a fresh take with what was selected before it and its axis slot `axis` cannot take let go: an element
-/// of another part the click on it would refuse ([`foreign_axis_pick`]), so a selection does not take in what a click
-/// refuses (an edge of another part with "In context" off). `home` is the part the axis is read for.
+/// The state of a fresh take with what was selected before it and its axis slot `axis` cannot take let go
+/// ([`qymcad_tool::usual::axis_start`]): an arc, or an element of another part the click on it would refuse
+/// ([`foreign_axis_pick`]). `home` is the part the axis is read for.
 pub(crate) fn kept_axis_picks(
-    mut state: qymcad_tool::ToolState,
+    state: qymcad_tool::ToolState,
     axis: &SlotKey,
     read: &ToolRead<'_>,
     home: Option<Id<ComponentRec>>,
 ) -> qymcad_tool::ToolState {
-    let kept: Vec<SlotValue> =
-        state.values(axis).iter().copied().filter(|value| foreign_axis_pick(value, read, home).is_none()).collect();
-    state.slots.insert(axis.clone(), qymcad_tool::SlotFill::of(kept));
-    state
+    usual::axis_start(state, axis, read, &|value| foreign_axis_pick(value, read, home))
 }
 
 /// THE ANSWER TO AN ELEMENT OF ANOTHER PART PICKED FOR AN AXIS (of a revolution, of a circular pattern) whose own

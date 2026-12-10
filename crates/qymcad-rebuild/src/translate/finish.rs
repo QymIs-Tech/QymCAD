@@ -55,10 +55,26 @@ pub(super) fn fillet(ctx: &Ctx<'_>, node: Id<Node>, f: &FilletFeature) -> Result
     let mut found = carried(&resolved);
     let laid = legs_of(ctx, Rounded { node, body, fillet: f, edges: &resolved.names }, &mut found)?;
     let roles = blend_roles(&f.edges, &resolved);
-    let ends = super::counted::TurnedOn { body, fillet: f, edges: &resolved.names };
+    let ends = super::counted::TurnedOn {
+        body,
+        counted: &f.counted_from,
+        edges: &resolved.names,
+        what: key!("rebuild-what-fillet-edges"),
+    };
     let work = Work::Fillet(super::counted::turned(ctx, ends, &mut found).laid(FilletAsk {
-        spans: own_spans(ctx, Rounded { node, body, fillet: f, edges: &resolved.names }, &mut found)?,
-        partial: partial_of(ctx, node, f)?,
+        spans: own_spans(
+            ctx,
+            SpanOf {
+                node,
+                body,
+                partial: &f.partial,
+                own: &f.edge_spans,
+                edges: &resolved.names,
+                what: key!("rebuild-what-fillet-edges"),
+            },
+            &mut found,
+        )?,
+        partial: partial_of(ctx, node, &f.partial)?,
         overflow: overflow_of(f.overflow),
         edges: EdgeChoice::Named { edges: resolved.names.clone() },
         radius: laid.radius,
@@ -203,18 +219,30 @@ fn own_radii(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<V
         .collect()
 }
 
-/// The edges of a partial fillet given a span of their own, each set with its shares; none where the fillet rounds
-/// whole edges. A span that ends where it starts or before it is refused here, as the fillet's own.
-fn own_spans(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<Vec<EdgeSpan>, Refusal> {
-    let Rounded { node, body, fillet: f, edges } = on;
-    if f.partial == qymcad_doc::FilletPartial::Whole {
+/// The span of the edges of a blend, a fillet or a chamfer: its node, the body, how much of each edge, the edges given
+/// a span of their own and the names of the edges it works.
+#[derive(Clone, Copy)]
+struct SpanOf<'a> {
+    node: Id<Node>,
+    body: BodyKey,
+    partial: &'a qymcad_doc::FilletPartial,
+    own: &'a [qymcad_doc::EdgeOwnSpan],
+    edges: &'a [NameId],
+    what: qymcad_phrase::Key,
+}
+
+/// The edges of a partial blend given a span of their own, each set with its shares; none where the blend works whole
+/// edges. A span that ends where it starts or before it is refused here, as the blend's own.
+fn own_spans(ctx: &Ctx<'_>, on: SpanOf<'_>, found: &mut Vec<Found>) -> Result<Vec<EdgeSpan>, Refusal> {
+    let SpanOf { node, body, partial, own, edges, what } = on;
+    if *partial == qymcad_doc::FilletPartial::Whole {
         return Ok(Vec::new());
     }
     let of = OwnSetsOf {
         node,
         body,
-        picks: f.edge_spans.iter().map(|own| &own.edge).collect(),
-        what: key!("rebuild-what-fillet-edges"),
+        picks: own.iter().map(|own| &own.edge).collect(),
+        what,
         twice: RebuildRefusal::EdgeSpanTwice,
         among: Some(edges),
     };
@@ -316,11 +344,11 @@ fn point_radii(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result
     Ok(along)
 }
 
-/// How much of each edge a fillet rounds, as the kernel takes it: a span ending where it starts is refused where the
-/// record enters the kernel - a file read into a rebuild reaches no check of the session. Laws of the radius run over
-/// the whole edge, the span taking the radii they have on it.
-fn partial_of(ctx: &Ctx<'_>, node: Id<Node>, f: &FilletFeature) -> Result<FilletPartial, Refusal> {
-    let qymcad_doc::FilletPartial::Span { .. } = f.partial else { return Ok(FilletPartial::Whole) };
+/// How much of each edge a blend works, as the kernel takes it: a span ending where it starts is refused where the
+/// record enters the kernel - a file read into a rebuild reaches no check of the session. Laws of the radius of a
+/// fillet run over the whole edge, the span taking the radii they have on it.
+fn partial_of(ctx: &Ctx<'_>, node: Id<Node>, partial: &qymcad_doc::FilletPartial) -> Result<FilletPartial, Refusal> {
+    let qymcad_doc::FilletPartial::Span { .. } = partial else { return Ok(FilletPartial::Whole) };
     let start = ctx.share(node, FeatureField::PartStart)?;
     let end = ctx.share(node, FeatureField::PartEnd)?;
     if end.share <= start.share {
@@ -423,6 +451,14 @@ pub(super) fn chamfer(ctx: &Ctx<'_>, node: Id<Node>, f: &ChamferFeature) -> Resu
     };
     let turned = turned_edges(ctx, &turning, &mut found)?;
     let roles = blend_roles(&f.edges, &resolved);
+    let ends = super::counted::TurnedOn {
+        body,
+        counted: &f.counted_from,
+        edges: &resolved.names,
+        what: key!("rebuild-what-chamfer-edges"),
+    };
+    let counted = super::counted::turned(ctx, ends, &mut found);
+    let partial = partial_of(ctx, node, &f.partial)?;
     let work = Work::Chamfer(ChamferAsk {
         overflow: overflow_of(f.overflow),
         edges: EdgeChoice::Named { edges: resolved.names.clone() },
@@ -431,6 +467,22 @@ pub(super) fn chamfer(ctx: &Ctx<'_>, node: Id<Node>, f: &ChamferFeature) -> Resu
         turned,
         chain: reach_of(f.reach),
         corner: bevel_corner_of(ctx, node, &f.corner)?,
+        partial,
+        spans: counted.spans(
+            partial,
+            own_spans(
+                ctx,
+                SpanOf {
+                    node,
+                    body,
+                    partial: &f.partial,
+                    own: &f.edge_spans,
+                    edges: &resolved.names,
+                    what: key!("rebuild-what-chamfer-edges"),
+                },
+                &mut found,
+            )?,
+        ),
     });
     Ok(Asked::on(Some(ctx.held(body)?), work).named(roles).found(found).lost_edges(&resolved))
 }
@@ -442,8 +494,8 @@ struct Referenced {
 }
 
 /// THE REFERENCE OF A BLEND OF TWO LEGS read on `body` - a chamfer of two distances or of a distance and an angle, a
-/// fillet of two legs: the face chosen by hand - said `face_is` when it is gone - carried into `found`, or the side of each edge's pair its order and
-/// `otherwise` name.
+/// fillet of two legs: the face chosen by hand - said `face_is` when it is gone - carried into `found`, or the side of
+/// each edge's pair its order and `otherwise` name.
 fn reference_read(
     ctx: &Ctx<'_>,
     body: BodyKey,
@@ -487,10 +539,15 @@ struct Turning<'a> {
 /// of that - an edge turned by both lies as the rule gives it. An edge flipped twice by the person is refused.
 fn turned_edges(ctx: &Ctx<'_>, on: &Turning<'_>, found: &mut Vec<Found>) -> Result<Vec<NameId>, Refusal> {
     let Turning { node, body, reference, edges, chosen_face, what } = *on;
-    let on_face = |edge: NameId, face: NameId| ctx.names.edge_name(edge).is_some_and(|n| n.faces.holds(face));
-    let mut turned: Vec<NameId> = match (chosen_face, reference.otherwise) {
-        (Some(face), FaceOfPair::Second) => edges.iter().copied().filter(|e| !on_face(*e, face)).collect(),
-        (Some(_) | None, FaceOfPair::First) | (None, FaceOfPair::Second) => Vec::new(),
+    // the edges on the face chosen as the kernel holds them now, not as their names were made
+    let derived = ctx.body(body)?;
+    let second = matches!(reference.otherwise, FaceOfPair::Second);
+    let mut turned: Vec<NameId> = match chosen_face {
+        Some(face) if second => {
+            let on: Vec<NameId> = derived.edges_on(face).collect();
+            edges.iter().copied().filter(|edge| !on.contains(edge)).collect()
+        }
+        Some(_) | None => Vec::new(),
     };
     let of = OwnSetsOf {
         node,
@@ -598,10 +655,7 @@ fn site_frame(origin: qymcad_math::Point3, outward: qymcad_math::Unit3) -> Frame
 /// it was last built. `None` for a face the body does not show.
 fn face_width(ctx: &Ctx<'_>, body: BodyKey, face: NameId, frame: Frame3) -> Option<Length> {
     let derived = ctx.body(body).ok()?;
-    let mesh = derived.built.mesh();
-    let named = derived.built.faces().iter().find(|f| f.name == face)?;
-    let corners = named.face.triangles().iter().filter_map(|t| mesh.placed(*t)).flat_map(|t| t.corners);
-    let span = Box2::of_points(corners.map(|p| frame.project(p)));
+    let span = Box2::of_points(derived.built.face_corners(&face).map(|p| frame.project(p)));
     if matches!(span, Box2::Empty) {
         return None;
     }

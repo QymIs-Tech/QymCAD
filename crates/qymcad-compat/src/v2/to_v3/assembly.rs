@@ -102,6 +102,7 @@ pub(crate) fn comp_pattern(cx: &mut Ctx<'_>, node: &FeatureNode) -> Result<Optio
                 direction: unit3(row.dir).unwrap_or(Unit3::X),
                 step: cx.value(n, keys.step, row.step),
                 count: cx.value(n, keys.count, f64::from(row.count.max(1))),
+                along: None,
             };
             CompPatternLayout::Linear(Box::new(CompRows {
                 first: row(cx, RowKeys { step: "cstep", count: "count" }, RowOf { dir, step: *step, count: *count }),

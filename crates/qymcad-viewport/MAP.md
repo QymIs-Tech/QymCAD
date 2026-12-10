@@ -278,8 +278,14 @@ THE PRODUCER of the overlays of the scene: what the 3D view draws over the bodie
 - `fn sketch_stroke(width: f64) -> Stroke` - A solid line of a sketch of `width` points, over everything.
 - `fn sketch_line(usage: EntityUse, paint: Paint, rest: Rest) -> LineLook` - The look of a line of a sketch by its use: construction dashed; geometry at rest as `rest` says; a sketch painted as selected in the colour of a sketch selected, its geometry bolder.
 - `fn letter_line(usage: EntityUse, paint: Paint, rest: Rest) -> LineLook` - The look of the letters of a text: solid whatever their use, as the sketcher drew a text, since dashes along the small loops of a letter break it apart; construction letters in the colour of construction at the width of letters at rest, letters of geometry as the lines of the sketch ([`sketch_line`]).
+- `const CENTRE_LINE: f64` - The width of the dashed centre line of a circle of the open sketch, in logical points: thinner than a construction line (0.7).
+- `const CENTRE_DASH: f64` - The length of a dash of a centre line, in logical points (7).
+- `fn centre_lines(sketch: &SceneSketch, list: &mut OverlayList)` - THE DASHED CENTRE LINES of every whole circle of the open sketch, faint, where the snap takes them: a tangent or a dimension is laid to them as to the quadrants.
 - `fn sketch_marks(sketch: &SceneSketch, marking: &Marking<'_>, list: &mut OverlayList)` - The marks of a sketch shown in `view`.
+- `fn arc_middles(sketch: &SceneSketch, marking: &Marking<'_>, list: &mut OverlayList)` - THE MIDDLE OF EVERY ARC OF THE OPEN SKETCH, a dot on the curve half way between its ends, drawn always as a centre is: an arc is led by it, its ends standing still and its curve through the pointer.
 - `fn line_state(curve: &qymcad_scene::SceneCurve, judged: PointsJudged<'_>) -> OverlayRole` - THE ROLE OF A LINE OF THE OPEN SKETCH by how defined it is, as its points are coloured: red while a constraint that argues ties a point of it, the colour of a free line while a point it runs through is free, held otherwise.
+- `enum Defined` - How defined a curve of the open sketch is, by its points.
+- `fn defined(curve: &qymcad_scene::SceneCurve, judged: PointsJudged<'_>) -> Defined` - How defined `curve` is ([`Defined`]).
 - `fn at_rest_shown(point: &qymcad_scene::ScenePoint, judged: Option<PointsJudged<'_>>) -> bool` - Whether `point` stands at rest: every point but a point of a curve of the open sketch while its settings show those only when the curve is lit and its constraints do not argue (a point in conflict is drawn always).
 - `struct Marking` - How the marks of one sketch are laid: the view, and how defined its points are where it was judged.
 - `enum PointsDrawn` - Whether the points of a sketch are drawn: those of the sketch open in the editor, and no other.
@@ -289,6 +295,7 @@ THE PRODUCER of the overlays of the scene: what the 3D view draws over the bodie
 - `pub fn edges_lit(scene: &Scene, item: ItemRef, names: &[qymcad_doc::NameId], role: OverlayRole, sag: qymcad_math::Length) -> Vec<Overlay>` - The edges `names` of `item` lit in the meaning `role`, each as a pick of it lights it; an edge the scene does not show lights nothing.
 - `pub fn faces_lit(scene: &Scene, item: ItemRef, names: &[qymcad_doc::NameId], role: OverlayRole) -> Option<Overlay>` - The faces `names` of `item` lit in the meaning `role`, tinted as a pick of a face lights it; none where the scene does not show `item`.
 - `pub fn painted_whole(picked: &[Picked]) -> Vec<qymcad_scene::ItemLook>` - THE PICKS THE SCENE PAINTS ITSELF: a whole body, and a part or a subassembly by every body it holds, each asked hot of the look of the scene ([`qymcad_scene::LookAsk::Hot`]), as the released view drew a body or a component selected (`highlight_mesh_set`).
+- `pub fn shown_selected(picked: &[Picked]) -> Vec<qymcad_scene::ItemLook>` - THE SKETCHES AND DATUMS SELECTED WHOLE, asked shown while they are - a record hidden by its tick among them: it stands in the view in the colour of the selection ([`picked_overlays`]) and is hidden again once let go.
 - `pub fn picked_overlays(scene: &Scene, picked: &[Picked], sag: qymcad_math::Length) -> OverlayList` - THE OVERLAYS OF THE SELECTION: what is selected and is not painted as selected by the scene's own look (a face, an edge or a vertex of a body, a datum, a thing of a sketch, a whole sketch), in the colour of the selection.
 
 ## `qymcad_viewport::navigate`

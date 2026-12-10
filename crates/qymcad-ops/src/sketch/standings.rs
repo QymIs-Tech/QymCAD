@@ -24,8 +24,9 @@ pub enum ConstraintStanding {
 }
 
 /// The standings of the constraints of a sketch, by constraint. A pin is judged by the rule of pins the check of a new
-/// pin judges by (a point pinned already, or a point of the frame, is held already): it has no row of the solve. Any other constraint the solve has no row of (the
-/// distance of a held offset, which lays copies after the solve) has none.
+/// pin judges by (a point pinned already, or a point of the frame, is held already): it has no row of the solve. Any
+/// other constraint the solve has no row of (the distance of a held offset, which lays copies after the solve; the
+/// equal sides and the corners on the circle of a regular polygon, which its turned corners hold) has none.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ConstraintStandings {
     by_constraint: BTreeMap<Id<ConstraintRec>, ConstraintStanding>,
@@ -64,10 +65,11 @@ pub enum SketchStandings {
 
 /// THE STANDINGS of the constraints of `sketch`, its values read from `evaluation`: the sketch solved by `probe`'s
 /// solve ([`TrialProbe::solve_sketch`], the solve an edit lands) and each constraint judged by the rank of the rows at
-/// the solution, by the rule the check of a new constraint refuses by: in a set of rows that contradict each other,
-/// or left off at the solution, it argues ([`ConstraintStanding::Conflict`]); among the driving rows the others hold already, it
-/// repeats ([`ConstraintStanding::Redundant`]); else it holds. A pin repeats where a pin laid before it, or the frame
-/// of the sketch, holds its point. A sketch with no row (no constraint, or pins alone) is judged without a solve.
+/// the solution, by the rule the check of a new constraint refuses by: in a set of rows that contradict each other, or
+/// left off at the solution, it argues ([`ConstraintStanding::Conflict`]); among the driving rows the others hold
+/// already, it repeats ([`ConstraintStanding::Redundant`]); else it holds. A pin repeats where a pin laid before it, or
+/// the frame of the sketch, holds its point. A sketch with no row (no constraint, or pins alone) is judged without a
+/// solve.
 #[must_use]
 pub fn sketch_standings(sketch: &SketchRec, evaluation: &Evaluation, probe: &dyn TrialProbe) -> SketchStandings {
     let problem = probe.sketch_problem(sketch, evaluation);
@@ -123,6 +125,9 @@ pub struct SketchFreedom {
     pub conflicts: u32,
     /// The points some motion the constraints allow still moves.
     pub free_points: BTreeSet<Id<SketchPointRec>>,
+    /// The circles whose radius some motion the constraints allow still changes, by their centres: a circle whose
+    /// centre is held but whose radius is free is not defined.
+    pub free_radii: BTreeSet<Id<SketchPointRec>>,
     /// The parts of the sketch (sets of points no constraint ties to another set) the solve left unsolved: their
     /// constraints do not all hold, or they have no answer.
     pub unsolved: u32,
@@ -149,6 +154,8 @@ pub fn sketch_freedom(sketch: &SketchRec, evaluation: &Evaluation, probe: &dyn T
     let diagnosis = &reading.diagnosis;
     let free_points =
         sketch.points.iter().map(|point| point.id).filter(|id| diagnosis.free_points.contains(&pk(*id))).collect();
+    let free_radii =
+        sketch.points.iter().map(|point| point.id).filter(|id| diagnosis.free_radii.contains(&pk(*id))).collect();
     // a constraint the solve refused is a conflict of its own, as its standing says, unless a set holds it already
     let refused = super::solve::refused(&reading.solution)
         .into_iter()
@@ -159,6 +166,7 @@ pub fn sketch_freedom(sketch: &SketchRec, evaluation: &Evaluation, probe: &dyn T
         redundant: diagnosis.freedom.redundant.saturating_add(super::solve::repeated_pins(sketch).excess()),
         conflicts: qymcad_value::count32(diagnosis.conflicts.len() + refused),
         free_points,
+        free_radii,
         unsolved: reading.solution.unsolved_parts(),
     })
 }

@@ -11,9 +11,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use qymcad_doc::{
     AnyId, ArrayDirection, AxisOnBody, CompPatternAxis, CompPatternField, CompPatternLayout, CompPatternRec,
-    CompPatternValue, ComponentRec, DocView, Evaluation, Grounding, Id, ItemRef, JointRec, JointSide, JointValue,
-    MateKind, MateRec, NameTable, Nest, RelationRec, RelationSense, SideFacing, SideRoll, SlotRole, ValueKey, WorldAsk,
-    WorldPoses, world_by,
+    CompPatternValue, ComponentRec, DocView, EntityRec, Evaluation, Grounding, Id, ItemRef, JointRec, JointSide,
+    JointValue, MateKind, MateRec, NameTable, Nest, RelationRec, RelationSense, SideFacing, SideRoll, SketchRec,
+    SlotRole, ValueKey, WorldAsk, WorldPoses, world_by,
 };
 use qymcad_math::{Angle, AxisLine, Length, Placement, Point3, Unit3, Vec3, tol};
 use qymcad_ops::{PlacedComponent, joint_slot, slot_index, slot_takes, solver_kind};
@@ -27,7 +27,8 @@ use qymcad_threads::ThreadBudget;
 use crate::axis::{AxisMiss, OnBody, read_axis};
 use crate::ctx::whole;
 use crate::{
-    AssemblyDerived, AssemblyFault, BodyDerived, BodyKey, DatumPlace, Derived, RebuildRefusal, SlotOf, TangentPlaces,
+    AssemblyDerived, AssemblyFault, BodyDerived, BodyKey, DatumPlace, Derived, RebuildRefusal, SketchDerived, SlotOf,
+    TangentPlaces,
 };
 
 mod nested;
@@ -177,9 +178,26 @@ fn pattern_steps(
 ) -> Result<Vec<Placement>, qymcad_doc::Refusal> {
     let numbers = PatternNumbers { evaluation, pattern: pattern.id };
     match &pattern.layout {
-        CompPatternLayout::Linear(rows) => linear_steps(&numbers, rows),
+        CompPatternLayout::Linear(rows) => {
+            // a row along a line runs the way that line runs now; a row of its own the way it was given; a row of one
+            // instance lays nothing, and the line it names is not read, so a line gone does not stop the others
+            let way = |row: &qymcad_doc::CompRow, direction: ArrayDirection| -> Result<Unit3, qymcad_doc::Refusal> {
+                match &row.along {
+                    Some(along) if numbers.count(direction)? > 1 => {
+                        Ok(pattern_line(view, on, pattern, along)?.direction)
+                    }
+                    Some(_) | None => Ok(row.direction),
+                }
+            };
+            let ways = Ways {
+                first: way(&rows.first, ArrayDirection::First)?,
+                second: way(&rows.second, ArrayDirection::Second)?,
+                third: way(&rows.third, ArrayDirection::Third)?,
+            };
+            linear_steps(&numbers, &ways)
+        }
         CompPatternLayout::Circular { axis, .. } => {
-            let line = circular_line(view, on, pattern, axis)?;
+            let line = pattern_line(view, on, pattern, axis)?;
             turns(&numbers, line)
         }
     }
@@ -211,18 +229,22 @@ struct Steps {
     third: Vec3,
 }
 
-/// The moves of a linear pattern: the steps of its rows, then its counts, read in that order.
-fn linear_steps(
-    numbers: &PatternNumbers<'_>,
-    rows: &qymcad_doc::CompRows,
-) -> Result<Vec<Placement>, qymcad_doc::Refusal> {
-    let along = |row: &qymcad_doc::CompRow, direction: ArrayDirection| -> Result<Vec3, qymcad_doc::Refusal> {
-        Ok(row.direction.get() * numbers.number(CompPatternField::Step(direction))?)
+/// The ways the three rows of a linear pattern run, in the world.
+struct Ways {
+    first: Unit3,
+    second: Unit3,
+    third: Unit3,
+}
+
+/// The moves of a linear pattern: the steps of its rows along `ways`, then its counts, read in that order.
+fn linear_steps(numbers: &PatternNumbers<'_>, ways: &Ways) -> Result<Vec<Placement>, qymcad_doc::Refusal> {
+    let along = |way: Unit3, direction: ArrayDirection| -> Result<Vec3, qymcad_doc::Refusal> {
+        Ok(way.get() * numbers.number(CompPatternField::Step(direction))?)
     };
     let steps = Steps {
-        first: along(&rows.first, ArrayDirection::First)?,
-        second: along(&rows.second, ArrayDirection::Second)?,
-        third: along(&rows.third, ArrayDirection::Third)?,
+        first: along(ways.first, ArrayDirection::First)?,
+        second: along(ways.second, ArrayDirection::Second)?,
+        third: along(ways.third, ArrayDirection::Third)?,
     };
     let counts = Counts {
         first: numbers.count(ArrayDirection::First)?,
@@ -250,8 +272,9 @@ fn grid(steps: &Steps, counts: &Counts) -> Vec<Placement> {
     out
 }
 
-/// The world line of the axis of a circular pattern: given, a datum axis where it stands, or an axis of a body.
-fn circular_line(
+/// The world line a pattern of components reads - the axis a circular one turns about, the line a row of a linear one
+/// runs along: given, a datum axis where it stands, an axis of a body, or a line of a sketch.
+fn pattern_line(
     view: DocView<'_>,
     on: &LaidOn<'_>,
     pattern: &CompPatternRec,
@@ -272,6 +295,7 @@ fn circular_line(
             local.moved(world)
         }
         CompPatternAxis::Body(axis) => pattern_body_axis(view, on, pattern, axis)?,
+        CompPatternAxis::Line(line) => pattern_line_axis(view, on, pattern, *line)?,
     })
 }
 
@@ -302,9 +326,32 @@ const WHOLE_TURN: f64 = 1e-3;
 pub(crate) struct LaidOn<'a> {
     pub(crate) datums: &'a BTreeMap<AnyId, DatumPlace>,
     pub(crate) bodies: &'a BTreeMap<BodyKey, BodyDerived>,
+    /// The sketches placed, each on its plane in the frame of its part: a line of one is an axis of a pattern.
+    pub(crate) sketches: &'a BTreeMap<Id<SketchRec>, SketchDerived>,
     pub(crate) names: &'a NameTable,
     /// The assembly as last solved: the world placements it composed are caught up, not composed again.
     pub(crate) solved: &'a AssemblyDerived,
+}
+
+/// The world line of a circular pattern's axis on a line of a sketch: the line laid on its sketch's plane as the
+/// sketch was solved ([`crate::sketch::line_axis`]), in the frame of the sketch's part, and carried into the world by
+/// where that part stands, so the pattern follows the line when it is dragged or the sketch is moved.
+fn pattern_line_axis(
+    view: DocView<'_>,
+    on: &LaidOn<'_>,
+    pattern: &CompPatternRec,
+    line: Id<EntityRec>,
+) -> Result<AxisLine, qymcad_doc::Refusal> {
+    let place = qymcad_doc::RefusalPlace::Record(AnyId::CompPattern(pattern.id));
+    let sketch = view.sketch_of(AnyId::Entity(line)).ok_or_else(|| crate::ctx::gone(AnyId::Entity(line)))?;
+    let held = view.sketch(sketch).ok_or_else(|| crate::ctx::gone(AnyId::Sketch(sketch)))?;
+    let derived =
+        on.sketches.get(&sketch).ok_or_else(|| RebuildRefusal::SketchNotPlaced { sketch }.at(place.clone()))?;
+    let reader = AnyId::CompPattern(pattern.id);
+    let local = crate::sketch::line_axis(derived.settled.built_from(held), derived.frame, line, reader)?;
+    let world = world_by(&view, ItemRef::Record(AnyId::Sketch(sketch)), &qymcad_doc::Authored)
+        .map_err(|_| RebuildRefusal::SketchNotPlaced { sketch }.at(place))?;
+    Ok(local.moved(world))
 }
 
 /// The world line of a circular pattern's axis taken off a body: read on the body as built by the one reading of a

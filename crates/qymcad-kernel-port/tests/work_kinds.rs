@@ -8,14 +8,14 @@ use qymcad_curve2::wire::{ProfileWire, encode_curves};
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_kernel_port::{
     BlockSize, BodyKey, BodyOperation, BooleanAsk, ChamferAsk, ChamferSize, Combine, Continuity, Crossing, DraftAsk,
-    EdgeChoice, FaceName, FaceOn, FaceRole, FaceSet, FeatureCopy, FeaturePatternAsk, FilletAsk, FilletRadius, Hand,
+    EdgeChoice, FaceName, FaceRole, FaceSet, FacesOn, FeatureCopy, FeaturePatternAsk, FilletAsk, FilletRadius, Hand,
     HelicalAsk, HelixKind, HelixPitch, HelixRun, HoleAsk, HoleDepth, HoleSite, HoleTool, ImportAsk, Intent, Joining,
-    LoftAsk, LoftResult, LoftWalls, MeshAsk, MirrorAsk, MirrorKeeps, MirrorOf, MoveAsk, NameBook, NameId, NameSource,
-    NoNames, NodeKey, OffsetAsk, OpKind, PatchAsk, PatternAsk, PiecesTaken, PlacedWire, PlateJoin, PrimitiveAsk,
-    PrimitiveShape, PrismAsk, PrismReach, Profiles, PushAsk, Recess, RecogniseAsk, RefusalReason, ReplaceAsk,
-    RevolveAsk, RevolveTurn, RoleRecipe, RoleSources, ShapeBytes, ShellAsk, ShellSide, SiteName, SolidIndex, SourceUse,
-    SplitAsk, SplitFacesAsk, StitchAsk, SweepAsk, SweepPath, TakeSolidAsk, ThickenAsk, ToolEnds, ToolSpan, TrimAsk,
-    UpToWay, Way, Work,
+    LoftAsk, LoftResult, LoftWalls, MeshAsk, MirrorAsk, MirrorKeeps, MirrorOf, MoveAsk, MovedNames, NameBook, NameId,
+    NameSource, NoNames, NodeKey, OffsetAsk, OpKind, PatchAsk, PatternAsk, PiecesTaken, PlacedWire, PlateJoin,
+    PrimitiveAsk, PrimitiveShape, PrismAsk, PrismReach, Profiles, PushAsk, Recess, RecogniseAsk, RefusalReason,
+    ReplaceAsk, RevolveAsk, RevolveTurn, RoleRecipe, RoleSources, ShapeBytes, ShellAsk, ShellSide, SiteName,
+    SolidIndex, SourceUse, SplitAsk, SplitFacesAsk, StitchAsk, SweepAsk, SweepPath, TakeSolidAsk, ThickenAsk, ToolEnds,
+    ToolSpan, TrimAsk, UpToWay, Way, Work,
 };
 use qymcad_math::{Angle, AxisLine, Frame3, Length, Placement, Plane, Point2, Point3, Relative, Unit3};
 use qymcad_mesh::Mesh;
@@ -78,6 +78,7 @@ fn a_fillet(edges: EdgeChoice) -> Work {
     })
 }
 
+#[expect(clippy::too_many_lines, reason = "one sample of every kind of work, a table read top to bottom")]
 fn samples() -> Vec<Sample> {
     let edges = EdgeChoice::Named { edges: vec![a_name(1), a_name(2)] };
     let tool = BodyKey::from_bits(90);
@@ -157,8 +158,12 @@ fn samples() -> Vec<Sample> {
             features: vec![FeatureCopy { before: Some(tool), after: tool }],
             copies: vec![Placement::IDENTITY, Placement::IDENTITY],
         })),
-        reads(Work::Mirror(MirrorAsk { plane: mid_plane(), of: MirrorOf::Body { keeps: MirrorKeeps::Both } })),
-        reads(Work::Move(MoveAsk { by: Placement::IDENTITY, names: qymcad_kernel_port::MovedNames::Kept })),
+        reads(Work::Mirror(MirrorAsk {
+            plane: mid_plane(),
+            of: MirrorOf::Body { keeps: MirrorKeeps::Both },
+            with: vec![],
+        })),
+        reads(Work::Move(MoveAsk { by: Placement::IDENTITY, names: MovedNames::Kept, with: vec![] })),
         reads(Work::Trim(TrimAsk { tool, keep: Point3::ORIGIN })),
         reads(Work::CopyFaces(FaceSet { faces: vec![a_name(8)] })),
         reads(Work::OffsetFaces(OffsetAsk { faces: vec![a_name(9)], distance: Length::mm(1.0) })),
@@ -292,10 +297,10 @@ fn a_new_body_reads_no_source_and_a_boolean_reads_one() {
         assert!(combine.joining().is_some(), "{combine:?} has no boolean");
     }
     assert_eq!(Combine::NewBody.joining(), None, "a new body has a boolean");
-    let face = FaceOn { body: BodyKey::from_bits(5), face: a_name(1) };
+    let faces = FacesOn { body: BodyKey::from_bits(5), faces: vec![a_name(1)] };
     let up_to = PrismReach::UpToFace {
         start: Length::mm(0.0),
-        face,
+        faces,
         carry: Placement::IDENTITY,
         way: UpToWay::Toward,
         crossing: Crossing::First,
@@ -314,5 +319,7 @@ fn a_chamfer(edges: EdgeChoice) -> Work {
         turned: Vec::new(),
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: qymcad_kernel_port::ChamferCorner::Flat,
+        spans: Vec::new(),
+        partial: qymcad_kernel_port::FilletPartial::Whole,
     })
 }

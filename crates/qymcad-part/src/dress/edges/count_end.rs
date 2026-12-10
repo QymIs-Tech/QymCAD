@@ -1,10 +1,10 @@
-//! THE END EACH EDGE OF A FILLET COUNTS ITS SHARES FROM: an arrow at that end of each edge with a point along it or a
+//! THE END EACH EDGE OF A BLEND COUNTS ITS SHARES FROM: an arrow at that end of each edge with a point along it or a
 //! span, standing out of the end along the line of the edge, away from it; clicked, the shares are counted from the
 //! other end, every number of a point and of the edge's own span turned so the geometry stays where it stood
 //! (`s` to `1 - s`, a span `(s, e)` to `(1 - e, 1 - s)`); the span shared by every edge moves to the other end of that
-//! edge. The fillet records the end of every such edge ([`qymcad_doc::CountedFrom`]), so a point stands where it was
-//! put whichever way the body walks the edge after a change upstream. The one job owned here: the ends the shares of
-//! a fillet count from.
+//! edge. The fillet and the chamfer record the end of every such edge ([`qymcad_doc::CountedFrom`]), so a point stands
+//! where it was put whichever way the body walks the edge after a change upstream. The one job owned here: the ends
+//! the shares of a fillet or a chamfer count from.
 
 use qymcad_doc::{
     BodyRef, CountedFrom, EdgeSlot, FeatureField, NameId, Picked, PointSlot, TopoKind, TopoQuery, TopoRef, ValueInput,
@@ -19,31 +19,38 @@ use qymcad_tool::{
 use super::super::kit::{self, MANY, SlotDraft};
 use crate::common::{PartFault, bare, body_of, element_of};
 
-/// The keys the ends read and write: the slots of the edges and the points, the field of the points' shares, the
+/// The keys the ends read and write: the slot of the edges, the points along them where the blend has any, the
 /// switches of the span and the fields of each edge's own span.
 #[derive(Clone, Copy)]
-pub(super) struct EndKeys<'a> {
+pub(in crate::dress) struct EndKeys<'a> {
     /// The edges picked.
-    pub(super) edges: &'a SlotKey,
-    /// The points along them.
-    pub(super) point_slot: &'a SlotKey,
-    /// The share of each point.
-    pub(super) share: &'a FieldKey,
+    pub(in crate::dress) edges: &'a SlotKey,
+    /// The points along them, `None` for a blend with no points (the chamfer).
+    pub(in crate::dress) points: Option<PointKeys<'a>>,
     /// "Span of the edge".
-    pub(super) span: &'a SwitchKey,
+    pub(in crate::dress) span: &'a SwitchKey,
     /// "Span per edge".
-    pub(super) span_per_edge: &'a SwitchKey,
+    pub(in crate::dress) span_per_edge: &'a SwitchKey,
     /// Where each edge's own span starts.
-    pub(super) own_start: &'a FieldKey,
+    pub(in crate::dress) own_start: &'a FieldKey,
     /// Where it ends.
-    pub(super) own_end: &'a FieldKey,
-    /// Whether the points along the edges are offered now: their shares count only then.
-    pub(super) points: Offered,
+    pub(in crate::dress) own_end: &'a FieldKey,
+}
+
+/// The points along the edges of a fillet: their slot, the field of their shares and whether they are offered now.
+#[derive(Clone, Copy)]
+pub(in crate::dress) struct PointKeys<'a> {
+    /// The points.
+    pub(in crate::dress) slot: &'a SlotKey,
+    /// The share of each point.
+    pub(in crate::dress) share: &'a FieldKey,
+    /// Whether they are offered now: their shares count only then.
+    pub(in crate::dress) offered: Offered,
 }
 
 /// Whether the points along the edges are offered: the fillet by the radius with no radius per edge.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Offered {
+pub(in crate::dress) enum Offered {
     /// Offered.
     Yes,
     /// Not offered.
@@ -71,7 +78,7 @@ impl Counting {
 
 /// The ends the shares count from: the arrow, and two slots kept in step - the edges whose end is set and, at the same
 /// place, the vertex each counts from.
-pub(super) struct CountEnds {
+pub(in crate::dress) struct CountEnds {
     handle: HandleKey,
     edges: SlotKey,
     vertices: SlotKey,
@@ -115,7 +122,12 @@ impl CountEnds {
 
     /// Where the arrows stand: at the counting end of each edge with a point along it, or of every edge picked under a
     /// span, a twentieth in, pointing the way the shares run.
-    pub(super) fn places(&self, keys: EndKeys<'_>, state: &ToolState, read: &ToolRead<'_>) -> Vec<HandlePlace> {
+    pub(in crate::dress) fn places(
+        &self,
+        keys: EndKeys<'_>,
+        state: &ToolState,
+        read: &ToolRead<'_>,
+    ) -> Vec<HandlePlace> {
         let mut places = Vec::new();
         for edge in edges_with_shares(keys, state) {
             let Some(ends) = read.facts.edge_vertices(edge.body(), &bare(edge.name())) else { continue };
@@ -137,8 +149,8 @@ impl CountEnds {
         places
     }
 
-    /// Which end the edge `edge` counts its shares from: from its end where the vertex set for it is the vertex the body
-    /// ends the edge at; from its start otherwise - nothing set, a closed edge, an edge not built.
+    /// Which end the edge `edge` counts its shares from: from its end where the vertex set for it is the vertex the
+    /// body ends the edge at; from its start otherwise - nothing set, a closed edge, an edge not built.
     pub(super) fn counting(&self, state: &ToolState, read: &ToolRead<'_>, edge: qymcad_select::SubRef) -> Counting {
         let Some(from) = self.counted_from(state, edge.name()) else { return Counting::FromStart };
         match read.facts.edge_vertices(edge.body(), &bare(edge.name())) {
@@ -158,7 +170,12 @@ impl CountEnds {
     /// written as the value's own, so no other value following the field moves. `None` for another handle, a click on
     /// an end no longer counted from, no body known, or a share along the edge given as a formula, which cannot be
     /// turned.
-    pub(super) fn clicked(&self, keys: EndKeys<'_>, state: &ToolState, click: &HandleClick) -> Option<ToolState> {
+    pub(in crate::dress) fn clicked(
+        &self,
+        keys: EndKeys<'_>,
+        state: &ToolState,
+        click: &HandleClick,
+    ) -> Option<ToolState> {
         let HandleItem::EdgeEnd { edge, from, to } = click.item else { return None };
         if click.handle != self.handle || self.counted_from(state, edge).is_some_and(|now| now != from) {
             return None;
@@ -174,9 +191,12 @@ impl CountEnds {
             items
         };
         let mut turned: Vec<Turned<'_>> = Vec::new();
-        for item in on_edge(keys.point_slot) {
-            let of = FeatureField::PointShare(PointSlot { index: 0 });
-            turned.push(Turned { field: keys.share, item, value: 1.0 - number_at(state, keys.share, item)?, of });
+        if let Some(points) = keys.points {
+            for item in on_edge(points.slot) {
+                let of = FeatureField::PointShare(PointSlot { index: 0 });
+                let value = 1.0 - number_at(state, points.share, item)?;
+                turned.push(Turned { field: points.share, item, value, of });
+            }
         }
         if state.lit(keys.span) == Lit::On && state.lit(keys.span_per_edge) == Lit::On {
             for item in on_edge(keys.edges) {
@@ -224,9 +244,10 @@ impl CountEnds {
         }
     }
 
-    /// THE ENDS THE FILLET RECORDS: every edge with a point along it or a span, counted from the end set in the tool,
-    /// else from the vertex its body starts it at now - so its shares stay where they stand after a change upstream.
-    pub(super) fn record(
+    /// THE ENDS A FILLET OR A CHAMFER RECORDS: every edge with a point along it or a span, counted from the end set in
+    /// the tool, else from the vertex its body starts it at now - so its shares stay where they stand after a change
+    /// upstream.
+    pub(in crate::dress) fn record(
         &self,
         keys: EndKeys<'_>,
         inputs: usual::Inputs<'_>,
@@ -248,9 +269,9 @@ impl CountEnds {
         out
     }
 
-    /// The ends of a fillet reopened, back into the two slots in step: each pair whose edge and vertex are each one
-    /// element picked, so the two slots keep their places together.
-    pub(super) fn read_back(&self, counted: &[CountedFrom], source: BodyRef, state: &mut ToolState) {
+    /// The ends of a fillet or a chamfer reopened, back into the two slots in step: each pair whose edge and vertex are
+    /// each one element picked, so the two slots keep their places together.
+    pub(in crate::dress) fn read_back(&self, counted: &[CountedFrom], source: BodyRef, state: &mut ToolState) {
         for one in counted {
             let TopoQuery::Pick(edge) = &one.edge.query else { continue };
             let TopoQuery::Pick(vertex) = &one.vertex.query else { continue };
@@ -273,9 +294,9 @@ struct Counted {
 /// is on; each once. The edges of a face picked are not among them: a span on them counts from their start.
 fn edges_with_shares(keys: EndKeys<'_>, state: &ToolState) -> Vec<qymcad_select::SubRef> {
     let mut out: Vec<qymcad_select::SubRef> = Vec::new();
-    let pointed = keys.points == Offered::Yes;
+    let pointed = keys.points.filter(|points| points.offered == Offered::Yes);
     let spanned = state.lit(keys.span) == Lit::On;
-    let points = state.values(keys.point_slot).iter().filter(|_| pointed);
+    let points = pointed.map(|points| state.values(points.slot)).unwrap_or_default().iter();
     let picked = state.values(keys.edges).iter().filter(|_| spanned);
     for value in points.chain(picked) {
         let Some(element) = element_of(value) else { continue };

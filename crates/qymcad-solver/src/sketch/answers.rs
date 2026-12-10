@@ -29,6 +29,9 @@ pub struct Diagnosis {
     pub freedom: Freedom,
     /// The points some motion the constraints allow moves, in the order of the problem.
     pub free_points: Vec<PointKey>,
+    /// The circles whose radius some motion the constraints allow changes, each by its centre, in the order of the
+    /// problem: a circle whose centre is held may still grow.
+    pub free_radii: Vec<PointKey>,
     /// The driving constraints whose removal frees nothing, ascending; counted only where the rows exceed the rank. A
     /// constraint of a contradiction may be among them as well: it is both.
     pub redundant: Vec<ConstraintKey>,

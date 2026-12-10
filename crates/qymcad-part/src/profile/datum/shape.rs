@@ -284,7 +284,7 @@ pub(super) fn reopen(
     target: &ReopenTarget,
     read: &ToolRead<'_>,
 ) -> Result<ToolState, Refusal> {
-    let mut state = usual::reopen_from_values(spec, target, &read.doc)?;
+    let mut state = usual::reopen_from_values(spec, target, read)?;
     let ReopenTarget::Node(node) = target else { return Ok(state) };
     let Some(record) = read.doc.node(*node) else { return Ok(state) };
     let own = read.facts.part_body(record.part);
@@ -363,14 +363,13 @@ fn body_of(read: &ToolRead<'_>, element: &Element) -> DatumBody {
     }
 }
 
-/// WHERE A VERTEX PICKED STANDS in the frame of the component worked in: read in the frame of its body, seen in the
-/// world through its part, brought back into the component - the part's own frame in a part, the assembly's in one.
+/// WHERE A VERTEX PICKED STANDS in the frame of the component worked in: seen in the world
+/// ([`qymcad_ops::DerivedFacts::vertex_at`]), brought back into the component - the part's own frame in a part, the
+/// assembly's in one.
 pub(super) fn vertex_at(read: &ToolRead<'_>, element: &Element) -> Option<Point3> {
-    let body = element.sub.body();
-    let at = read.facts.seen_place(body, element.sub.name())?.at;
-    let part = part_of(read, body)?;
-    let world = qymcad_ops::seen_world(read.doc, read.facts, AnyId::Component(part)).ok()?;
-    Some(read.worked_world().inverse().point(world.point(at)))
+    let vertex = TopoRef::one(qymcad_doc::Picked { name: element.sub.name(), seen: None });
+    let world = read.facts.vertex_at(element.sub.body(), &vertex)?;
+    Some(read.worked_world().inverse().point(world))
 }
 
 /// A slot of the state given these values.

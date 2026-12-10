@@ -91,9 +91,13 @@ pub(super) fn with_put(spec: &ToolSpec, mut state: ToolState, put: SlotPut, how:
     state
 }
 
-/// Whether the person changed a field of the box: typed it or dragged it.
+/// Whether the person changed a field of the box: typed it, dragged it, or named it - a name typed or taken away lays
+/// the size as it stands with its name. Reported behaviour: a driver given in the box of a shape laid no dimension.
 pub(super) fn touched(state: &ToolState, field: &FieldKey) -> bool {
-    state.entry(field).is_some_and(|entry| matches!(entry.origin, FieldOrigin::Typed | FieldOrigin::Dragged))
+    state.entry(field).is_some_and(|entry| {
+        entry.origin.given_by_person()
+            || matches!(entry.name, qymcad_tool::NameEntry::Typed { .. } | qymcad_tool::NameEntry::Cleared { .. })
+    })
 }
 
 /// One step of a change of sizes, made for `field`: a refusal of it lights that field.
@@ -218,7 +222,8 @@ pub(super) fn references_of(state: &ToolState, sizes: &[SizeOf<'_>]) -> Vec<Sket
 }
 
 /// The "ref." switch of each size `sizes` set as it stands, on a box opened: on for a reference - a dimension that
-/// holds it as one, or a value its item keeps standing as one ([`usual::value_mode`], [`qymcad_doc::reads_geometry`]) - off otherwise.
+/// holds it as one, or a value its item keeps standing as one ([`usual::value_mode`], [`qymcad_doc::reads_geometry`]) -
+/// off otherwise.
 pub(super) fn read_references(spec: &ToolSpec, read: &ToolRead<'_>, state: &mut ToolState, sizes: &[&Referable]) {
     for size in sizes {
         if size.read_item(spec, read, state).is_some() {

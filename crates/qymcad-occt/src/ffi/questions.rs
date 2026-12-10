@@ -222,8 +222,10 @@ pub(crate) struct QymSolidRow {
     pub(crate) centre: QymPoint3,
     /// Its volume.
     pub(crate) volume: f64,
+    /// Its face of the least name; a label of no kind where no face of it is named.
+    pub(crate) mark: QymLabel,
 }
-layout!(QymSolidRow, size 32, align 8, centre @ 0, volume @ 24);
+layout!(QymSolidRow, size 64, align 8, centre @ 0, volume @ 24, mark @ 32);
 
 /// The answer of `qym_ask_face_axis`: [`qymcad_kernel_port::FaceAxis`].
 #[repr(C)]

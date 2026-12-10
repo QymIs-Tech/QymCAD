@@ -7,7 +7,7 @@ use super::{
 };
 use qymcad_value::Code;
 
-use crate::{AnyId, BodyMarks, MateKind, Sections, WidthMate};
+use crate::{AnyId, BodyMarks, ContourAsked, ContourRec, ContourUse, MateKind, Sections, WidthMate};
 
 /// The read view of a document: `&` getters for every store and record, nothing mutable. Every reader of the program
 /// (panels, tools, picks, the scene, the rebuild, the file writer) reads through it.
@@ -70,6 +70,15 @@ impl<'a> DocView<'a> {
     #[must_use]
     pub fn sketch(&self, id: Id<SketchRec>) -> Option<&'a SketchRec> {
         self.doc.sketches.get(id)
+    }
+
+    /// WHAT BECAME OF THE CONTOUR `contour` for a record asking `asked` of it, its sketch found by its id: gone when no
+    /// sketch holds it, else as its sketch says ([`SketchRec::contour_use`]).
+    #[must_use]
+    pub fn contour_use(&self, contour: Id<ContourRec>, asked: ContourAsked) -> ContourUse {
+        self.sketch_of(AnyId::Contour(contour))
+            .and_then(|sketch| self.sketch(sketch))
+            .map_or(ContourUse::Gone, |sketch| sketch.contour_use(contour, asked))
     }
 
     /// The timeline.
@@ -319,33 +328,6 @@ impl<'a> DocView<'a> {
     /// The sketch an item of a sketch lives in; `None` for an id of another kind, or an item no sketch holds.
     #[must_use]
     pub fn sketch_of(&self, item: AnyId) -> Option<Id<SketchRec>> {
-        let holds = |s: &&SketchRec| match item {
-            AnyId::SketchPoint(id) => s.points.contains(id),
-            AnyId::Entity(id) => s.entities.contains(id),
-            AnyId::Constraint(id) => s.constraints.contains(id),
-            AnyId::Figure(id) => s.figures.contains(id),
-            AnyId::Pattern(id) => s.patterns.contains(id),
-            AnyId::Text(id) => s.texts.contains(id),
-            AnyId::Note(id) => s.notes.contains(id),
-            AnyId::Projection(id) => s.projections.contains(id),
-            AnyId::Offset(id) => s.offsets.contains(id),
-            AnyId::Contour(id) => s.contours.contains(id),
-            AnyId::Param(_)
-            | AnyId::Sketch(_)
-            | AnyId::Node(_)
-            | AnyId::Plane(_)
-            | AnyId::Point(_)
-            | AnyId::Axis(_)
-            | AnyId::Component(_)
-            | AnyId::Connector(_)
-            | AnyId::Joint(_)
-            | AnyId::Mate(_)
-            | AnyId::Relation(_)
-            | AnyId::CompPattern(_)
-            | AnyId::ExternalRef(_)
-            | AnyId::Source(_)
-            | AnyId::FreeContour(_) => false,
-        };
-        self.doc.sketches.iter().find(holds).map(|s| s.id)
+        self.doc.sketches.iter().find(|s| s.holds_item(item)).map(|s| s.id)
     }
 }

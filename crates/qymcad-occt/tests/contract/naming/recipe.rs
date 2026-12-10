@@ -314,6 +314,8 @@ fn bevel(e: NameId, size: ChamferSize) -> Work {
         turned: Vec::new(),
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: qymcad_kernel_port::ChamferCorner::Flat,
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        spans: Vec::new(),
     })
 }
 
@@ -537,7 +539,7 @@ fn up_to_the_last_crossing(regions: Vec<super::kit::Region>) -> Named {
     };
     let reach = qymcad_kernel_port::PrismReach::UpToFace {
         start: Length::mm(0.0),
-        face,
+        faces: qymcad_kernel_port::FacesOn { body: face.body, faces: vec![face.face] },
         carry: qymcad_math::Placement::IDENTITY,
         way: qymcad_kernel_port::UpToWay::Toward,
         crossing: qymcad_kernel_port::Crossing::Last,

@@ -3,19 +3,20 @@
 //! built stays unbuilt with the cause, a value with a fault fails its node, a sketch and a datum are placed on the
 //! document's session, and every other node is translated into a job for the kernel and landed after its wave.
 
+mod kept;
+mod standing;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use qymcad_doc::{
-    AnyId, DocState, DocView, FeatureKind, Id, ImportFeature, MeshPieceFeature, NameTable, Node, Refusal, SketchPlane,
-    SketchRec,
+    AnyId, DocState, DocView, FeatureKind, Id, ImportFeature, MeshPieceFeature, NameTable, Node, Refusal, SketchRec,
 };
 use qymcad_kernel_port::{
     BodyKey as KernelKey, BodyOperation, ExchangeSource, Intent, KernelSession, MoveAsk, NameBook, NameLookup,
     NeverStop, RoleRecipe, RoleSources, ShapeBytes, Work,
 };
-use qymcad_math::{Frame3, Placement, Point3};
+use qymcad_math::{Frame3, Placement};
 
 use crate::build::NodeJob;
 use crate::chain::{Stand, pass_through};
@@ -55,6 +56,8 @@ pub(crate) struct Pass<'a> {
     pub(crate) threads: &'a qymcad_threads::ThreadBudget,
     /// The sketches the settles left standing solved ([`qymcad_ops::SolvedMarks`]).
     pub(crate) marks: &'a qymcad_ops::SolvedMarks,
+    /// The pieces gone each node built in this pass reads, and where they stand now ([`Pass::stand_reads`]).
+    pub(crate) standing: BTreeMap<Id<Node>, Vec<crate::Standing>>,
 }
 
 /// What the sketches of a pass are solved with: the threads, and the sketches the settles left standing solved.
@@ -97,6 +100,7 @@ impl<'a> Pass<'a> {
             witnessed: RefCell::new(Vec::new()),
             threads: solve.threads,
             marks: solve.marks,
+            standing: BTreeMap::new(),
         };
         for id in graph.order.iter().filter(|id| !work.contains(id)) {
             pass.keep(*id);
@@ -211,7 +215,15 @@ impl<'a> Pass<'a> {
         let notes = crate::land::notes_of(&found, &mut self.report, id);
         self.nodes.insert(
             id,
-            NodeDerived { recipe, outcome, notes, outputs: Vec::new(), resolved: found, pieces: PieceMemo::default() },
+            NodeDerived {
+                recipe,
+                outcome,
+                notes,
+                outputs: Vec::new(),
+                resolved: found,
+                pieces: PieceMemo::default(),
+                standing: Vec::new(),
+            },
         );
     }
 
@@ -240,7 +252,7 @@ impl<'a> Pass<'a> {
         self.lose(&done.lost);
         let lost_nodes = done.lost_nodes;
         for built in done.built {
-            let loss = if lost_nodes.contains(&built.node) { Loss::Lost } else { Loss::Kept };
+            let loss = if lost_nodes.contains(&built.node) { Loss::Lost } else { Loss::Own };
             self.land(built, kernel, loss);
         }
     }
@@ -296,6 +308,7 @@ impl<'a> Pass<'a> {
                         outputs: vec![own],
                         resolved: Vec::new(),
                         pieces: PieceMemo::default(),
+                        standing: Vec::new(),
                     },
                 );
             }
@@ -313,50 +326,29 @@ impl<'a> Pass<'a> {
         let copy = BodyOperation {
             body: target,
             source: Some(from),
-            work: Work::Move(MoveAsk { by: Placement::IDENTITY, names: qymcad_kernel_port::MovedNames::Kept }),
+            work: Work::Move(MoveAsk {
+                by: Placement::IDENTITY,
+                names: qymcad_kernel_port::MovedNames::Kept,
+                with: Vec::new(),
+            }),
             roles: RoleRecipe { node: id.key(), book: NameBook::new(lookup), sources: RoleSources::NodeOnly },
             intent: Intent::Places,
         };
         Some(SourceCopy { source, copy })
     }
 
-    /// Why an active node cannot build: a body it reads was not built, or a node it reads stands put aside by the bar
-    /// (a sketch past the bar on a datum plane past it).
+    /// Why an active node cannot build: a body it reads was not built, or a node it reads stands put aside by the bar.
     fn unbuilt_cause(&self, id: Id<Node>) -> Option<UnbuiltCause> {
-        let aside = self.graph.reads.get(&id).and_then(|reads| {
-            reads.iter().copied().find(|read| {
-                *read != id && matches!(self.nodes.get(read).map(|n| &n.outcome), Some(NodeOutcome::PastBar))
-            })
-        });
-        if let Some(maker) = aside {
+        if let Some(maker) = self.seat_aside(id) {
             return Some(UnbuiltCause::InputNotBuilt { maker });
         }
         let read = self.graph.bodies.get(&id)?;
-        let missing = read.iter().find(|b| !self.bodies.contains_key(b) && b.node != id)?;
+        let missing = read.iter().find(|b| !self.bodies.contains_key(&self.stands_in(id, **b)) && b.node != id)?;
         let maker = missing.node;
         Some(match self.nodes.get(&maker).map(|n| &n.outcome) {
             Some(NodeOutcome::Suppressed) => UnbuiltCause::InputSuppressed { maker },
             Some(_) | None => UnbuiltCause::InputNotBuilt { maker },
         })
-    }
-
-    /// THE PLANE A SKETCH KEEPS WHILE THE BAR PUTS ASIDE WHAT IT LIES ON: its seat - the body of the face it lies on, or
-    /// its datum plane - standing past the bar, and the sketch laid before: it stays on the plane it last stood on,
-    /// shown and worked on, as a sketch does not depend on the history; the plane only, its origin the foot of the
-    /// part's origin, the sketch's own shift laid on it again. `None` for any other node, a sketch whose seat is built,
-    /// or one never laid.
-    fn kept_plane(&self, node: &Node) -> Option<Frame3> {
-        let FeatureKind::Sketch(sketch) = node.kind else { return None };
-        let seat = match &self.view().sketch(sketch)?.plane {
-            SketchPlane::Face { body, .. } => body.node,
-            SketchPlane::Datum(plane) => qymcad_doc::node_holding(self.view(), AnyId::Plane(*plane))?.id,
-            SketchPlane::World(_) => return None,
-        };
-        if !matches!(self.nodes.get(&seat).map(|n| &n.outcome), Some(NodeOutcome::PastBar)) {
-            return None;
-        }
-        let laid = self.memo.sketch(sketch)?.frame;
-        Some(Frame3 { origin: laid.plane().project(Point3::ORIGIN), ..laid })
     }
 
     /// The first value of a node with a fault, as its refusal.
@@ -365,18 +357,19 @@ impl<'a> Pass<'a> {
         keys.iter().find_map(|key| self.state.evaluation.number(key).err().map(|fault| fault.refusal().at(key.clone())))
     }
 
-    /// Settles a node that cannot build at all: a sketch on a face that is gone, a node whose input is not built, a
-    /// node with a value at fault. `None` for a node that may build.
+    /// Settles a node that cannot build at all: a node whose input is not built, a node with a value at fault. A sketch
+    /// is held back by a value at fault alone. `None` for a node that may build.
     fn held_back(&mut self, node: &Node, kernel: &mut dyn KernelSession) -> Option<Ready> {
         let id = node.id;
-        // a sketch the bar took its face or plane from stands where it last stood: it is laid on that plane below,
-        // unless a value of it is at fault
-        if self.kept_plane(node).is_some() {
-            let refusal = self.value_fault(id)?;
-            self.refuse(id, Refused { refusal, found: Vec::new() }, kernel);
+        self.stand_reads(node);
+        if self.kept_datum(node) {
             return Some(Ready::Done);
         }
-        if let Some(refusal) = crate::sketch::face_gone(self.view(), node) {
+        // a sketch is out of the history: a face or a body it stands on or projects that is gone, not built or past the
+        // bar holds it back from nothing - it is laid where it stood ([`Pass::seat_stands`]), marked when its seat is
+        // not found - unless a value of it is at fault
+        if matches!(node.kind, FeatureKind::Sketch(_)) {
+            let refusal = self.value_fault(id)?;
             self.refuse(id, Refused { refusal, found: Vec::new() }, kernel);
         } else if let Some(cause) = self.unbuilt_cause(id) {
             self.settle(id, NodeOutcome::Unbuilt { cause }, Vec::new());
@@ -388,9 +381,9 @@ impl<'a> Pass<'a> {
     }
 
     /// What a translation in this pass reads, with the table of names `names` as the pass held it: the revision, the
-    /// bodies, datums and sketches derived so far, and the witnesses of the faces references name, this pass writing
-    /// the ones it finds by name.
-    fn ctx<'c>(&'c self, names: &'c Arc<NameTable>) -> Ctx<'c> {
+    /// bodies, datums and sketches derived so far, the witnesses of the faces references name, this pass writing
+    /// the ones it finds by name, and where the pieces gone `node` reads stand.
+    pub(crate) fn ctx<'c>(&'c self, names: &'c Arc<NameTable>, node: Id<Node>) -> Ctx<'c> {
         Ctx {
             view: self.view(),
             evaluation: &self.state.evaluation,
@@ -402,6 +395,7 @@ impl<'a> Pass<'a> {
             imports: &self.imports,
             witnesses: WitnessDesk { before: self.memo.witnesses(), seen: Some(&self.witnessed) },
             read: None,
+            standing: self.standing.get(&node).map_or(&[], Vec::as_slice),
         }
     }
 
@@ -466,13 +460,14 @@ impl<'a> Pass<'a> {
             | FeatureKind::MeshRecognised(_) => {}
         }
         let names = Arc::clone(&self.names);
-        let ctx = self.ctx(&names);
+        let ctx = self.ctx(&names, id);
         let seat = Seat {
             foreign: self.graph.seats.get(&id),
             memo: self.memo,
             threads: self.threads,
             marks: self.marks,
-            kept: self.kept_plane(node),
+            stands: self.seat_stands(node),
+            last: self.last_plane(node),
         };
         let placed = place_held(&ctx, node, &seat);
         if let Some(placed) = placed {
@@ -483,7 +478,7 @@ impl<'a> Pass<'a> {
         match translated {
             Ok(Some(t)) => {
                 let read = self.graph.bodies.get(&id).into_iter().flatten();
-                let reads: Vec<KernelKey> = read.filter_map(|b| b.kernel().ok()).collect();
+                let reads: Vec<KernelKey> = read.filter_map(|b| self.stands_in(id, *b).kernel().ok()).collect();
                 let pieces = self.memo.node(id).map(|n| n.pieces.clone()).unwrap_or_default();
                 self.found.insert(id, t.found);
                 self.said_ahead.insert(id, t.notes);
@@ -507,14 +502,26 @@ impl<'a> Pass<'a> {
         }
     }
 
+    /// Marks the node `id` settled this pass with the note `note`.
+    fn mark(&mut self, id: Id<Node>, note: NodeNote) {
+        if let Some(node) = self.nodes.get_mut(&id) {
+            node.notes.push(note);
+        }
+    }
+
     /// Records a sketch or a datum placed, or its refusal.
     fn place(&mut self, id: Id<Node>, placed: Result<Placed, Refusal>) {
         match placed {
-            Ok(Placed::Sketch { sketch, frame, found, laid, settled }) => {
+            Ok(Placed::Sketch { sketch, frame, plane, found, laid, settled, seat }) => {
                 let Laid { projected, to_lay } = laid;
-                self.sketches.insert(sketch, SketchDerived { frame, projected, to_lay, settled });
+                self.sketches.insert(sketch, SketchDerived { frame, seat: plane, projected, to_lay, settled });
                 self.report.built = self.report.built.saturating_add(1);
                 self.settle(id, NodeOutcome::Built, found);
+                match seat {
+                    SeatFound::Found => {}
+                    SeatFound::Aside => self.mark(id, NodeNote::SeatAside),
+                    SeatFound::Lost => self.mark(id, NodeNote::SeatLost),
+                }
             }
             Ok(Placed::Datum { datum, place, found }) => {
                 self.datums.insert(datum, place);
@@ -583,6 +590,7 @@ impl<'a> Pass<'a> {
                         outputs: vec![own],
                         resolved: Vec::new(),
                         pieces: PieceMemo::default(),
+                        standing: Vec::new(),
                     },
                 );
             }
@@ -590,9 +598,9 @@ impl<'a> Pass<'a> {
         }
     }
 
-    /// Records a refusal, the node's last good bodies standing for its dependents when it had any.
+    /// Records a refusal: the node stands with no body ([`Pass::fail_kept`]).
     pub(crate) fn fail(&mut self, id: Id<Node>, refusal: Refusal, found: Vec<Found>) {
-        self.fail_kept(id, refusal, found, Loss::Kept);
+        self.fail_kept(id, refusal, found, Loss::Own);
     }
 }
 
@@ -605,8 +613,10 @@ struct Seat<'s> {
     threads: &'s qymcad_threads::ThreadBudget,
     /// The sketches the settles left standing solved.
     marks: &'s qymcad_ops::SolvedMarks,
-    /// The plane a sketch keeps while the bar puts aside what it lies on ([`Pass::kept_plane`]).
-    kept: Option<Frame3>,
+    /// Whether what a sketch lies on stands aside ([`Pass::seat_stands`]): it then stays where it stood last.
+    stands: SeatStands,
+    /// The plane a sketch stood on last, as the memo laid it: where it stays when its seat is not found.
+    last: Option<Frame3>,
 }
 
 /// Places a sketch or a datum held by `node`; `None` for a node that holds neither. A sketch has the curves of its
@@ -615,17 +625,22 @@ fn place_held(ctx: &Ctx<'_>, node: &Node, seat: &Seat<'_>) -> Option<Result<Plac
     let id = node.id;
     let at = DatumAt { node: id, seat: seat.foreign };
     match &node.kind {
-        FeatureKind::Sketch(sketch) => Some(ctx.sketch(*sketch).and_then(|s| {
-            let placed = match seat.kept {
-                Some(plane) => crate::sketch::Placed { frame: s.frame.shift.laid_on(plane), found: Vec::new() },
-                None => sketch_frame(ctx, s, seat.foreign)?,
-            };
+        FeatureKind::Sketch(sketch) => Some(ctx.sketch(*sketch).map(|s| {
+            let Seated { placed, plane, seat: found_seat } = seated(ctx, s, seat);
             let onto = Onto { frame: placed.frame, part: node.part, placements: seat.memo.assembly() };
             let laid = lay_projections(ctx, s, &onto);
             let read =
                 qymcad_ops::CopyRead { projected: &laid.projected, evaluation: ctx.evaluation, marks: seat.marks };
             let settled = SketchSettled::of(s, qymcad_ops::solved_copy(s, read, seat.threads));
-            Ok(Placed::Sketch { sketch: *sketch, frame: placed.frame, found: placed.found, laid, settled })
+            Placed::Sketch {
+                sketch: *sketch,
+                frame: placed.frame,
+                plane,
+                found: placed.found,
+                laid,
+                settled,
+                seat: found_seat,
+            }
         })),
         FeatureKind::Plane(plane) => {
             Some(ctx.view.plane(*plane).ok_or_else(|| crate::ctx::gone(AnyId::Plane(*plane))).and_then(|p| {
@@ -693,10 +708,67 @@ fn place_held(ctx: &Ctx<'_>, node: &Node, seat: &Seat<'_>) -> Option<Result<Plac
     }
 }
 
+/// Where a sketch stands, the plane of its seat before its shift, and whether its seat was found there.
+struct Seated {
+    placed: crate::sketch::Placed,
+    plane: Frame3,
+    seat: SeatFound,
+}
+
+/// WHERE THE SKETCH `s` STANDS: on the plane it keeps while its seat stands aside, else on its seat; a seat not
+/// found is no refusal of a sketch - it stands where it stood last, else on the plane XY of its part, marked
+/// ([`NodeNote::SeatLost`]), for the person to put it on another.
+fn seated(ctx: &Ctx<'_>, s: &SketchRec, seat: &Seat<'_>) -> Seated {
+    let on = |plane: Frame3| crate::sketch::Placed { frame: s.frame.shift.laid_on(plane), found: Vec::new() };
+    if seat.stands == SeatStands::Aside {
+        let plane = seat.last.unwrap_or(Frame3::WORLD);
+        return Seated { placed: on(plane), plane, seat: SeatFound::Aside };
+    }
+    if let Ok(placed) = sketch_frame(ctx, s, seat.foreign) {
+        Seated { plane: s.frame.shift.plane_of(placed.frame), placed, seat: SeatFound::Found }
+    } else {
+        let plane = seat.last.unwrap_or(Frame3::WORLD);
+        Seated { placed: on(plane), plane, seat: SeatFound::Lost }
+    }
+}
+
+/// Whether what a sketch lies on stands aside this pass ([`Pass::seat_stands`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SeatStands {
+    /// Past the bar, not built, or made by a node standing aside: the sketch stays where it stood last.
+    Aside,
+    /// Built, or lost: the sketch is placed on it, or where it stood last when it is not found.
+    Built,
+}
+
+/// Whether the seat of a sketch placed was found.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SeatFound {
+    /// Found: the sketch stands on it.
+    Found,
+    /// Standing aside - past the bar, switched off or refused: the sketch stands where it stood last
+    /// ([`NodeNote::SeatAside`]).
+    Aside,
+    /// Not found: the sketch stands where it stood last ([`NodeNote::SeatLost`]).
+    Lost,
+}
+
 /// A sketch or a datum placed.
 enum Placed {
-    Sketch { sketch: Id<SketchRec>, frame: Frame3, found: Vec<Found>, laid: Laid, settled: SketchSettled },
-    Datum { datum: AnyId, place: DatumPlace, found: Vec<Found> },
+    Sketch {
+        sketch: Id<SketchRec>,
+        frame: Frame3,
+        plane: Frame3,
+        found: Vec<Found>,
+        laid: Laid,
+        settled: SketchSettled,
+        seat: SeatFound,
+    },
+    Datum {
+        datum: AnyId,
+        place: DatumPlace,
+        found: Vec<Found>,
+    },
     Nothing,
 }
 

@@ -14,6 +14,7 @@ use qymcad_tool::{
 };
 
 use super::CHAMFER;
+use super::edges::span::{Span, SpanOn};
 use super::kit::{self, FieldDraft, Recipe, SlotDraft, SpecBase};
 use super::per_item::{
     InSet, ItemRead, PerItemDraft, SetsLaid, by_description, groups_apart, groups_of, item_values, lay_sets_described,
@@ -94,17 +95,26 @@ struct Chamfer {
     setback: FieldKey,
     per_edge: SwitchKey,
     own: OwnSize,
+    /// The span of each edge bevelled.
+    span: Span,
+}
+
+/// What the box of a chamfer folds away, seldom asked: the surface kept past an edge, the reference face, and the span
+/// of each edge.
+struct Folded<'a> {
+    surface: &'a SwitchKey,
+    to_reference: &'a PressKey,
+    span: &'a Span,
 }
 
 /// The handles and the box of a chamfer: the arrow of the first leg of each edge, clicked to flip it, the arrow of the
-/// leg `leg` dragged to change it (its key given back), and the surface kept past an edge, seldom asked, folded in the
-/// box, so the bar keeps to what every chamfer asks.
+/// leg `leg` dragged to change it (its key given back), and what is seldom asked folded in the box ([`Folded`]), so the
+/// bar keeps to what every chamfer asks.
 fn lay_box(
     spec: &mut ToolSpec,
     turning: &Turning,
-    surface: &SwitchKey,
-    to_reference: &PressKey,
     leg: &FieldKey,
+    folded: &Folded<'_>,
 ) -> Result<HandleKey, PartFault> {
     let leg_arrow = HandleKey::new(LEG_ARROW)?;
     spec.handles.push(turning.handle());
@@ -113,10 +123,11 @@ fn lay_box(
         qymcad_tool::HandleKind::Arrow,
         qymcad_tool::Drives::Field(leg.clone()),
     ));
-    // "Reference face" is seldom asked: folded with keeping the surface, the bar keeps to the sizes
     spec.layout = kit::folded_options(vec![
-        qymcad_tool::BoxOption::Switch(surface.clone()),
-        qymcad_tool::BoxOption::Press(to_reference.clone()),
+        qymcad_tool::BoxOption::Switch(folded.surface.clone()),
+        qymcad_tool::BoxOption::Press(folded.to_reference.clone()),
+        qymcad_tool::BoxOption::Switch(folded.span.switch.clone()),
+        qymcad_tool::BoxOption::Switch(folded.span.per_edge.clone()),
     ]);
     Ok(leg_arrow)
 }
@@ -321,24 +332,20 @@ impl Chamfer {
                 at: edges.clone(),
                 shown: kit::when_mode(&size, &angled),
             }),
-            kit::field(FieldDraft {
-                key: setback.clone(),
-                caption: key!("f-corner-setback"),
-                kind: FeatureCode::Chamfer,
-                field: FeatureField::Distance,
-                default: CORNER_SETBACK,
-                at: edges.clone(),
-                shown: kit::when_mode(&corner.group, &corner.blend),
-            }),
+            corner.setback_field(&setback, &edges, CORNER_SETBACK),
         ];
         let own = OwnSize::new()?;
         spec.fields.extend(own.fields(&edges, &rule.on_picks(kit::when_on(&per_edge)), &forms));
+        // a span of each edge, as a fillet rounds one
+        let span = Span::new(FeatureCode::Chamfer)?;
+        span.lay(&mut spec, &edges);
         let to_reference = PressKey::new("reference-face")?;
         spec.presses = vec![reference_press(&to_reference, &asymmetric)];
         kit::keeping(&mut spec, &[&leg, &leg2, &angle, &setback]);
+        let folded = Folded { surface: &surface, to_reference: &to_reference, span: &span };
         Ok(Chamfer {
             // laid before the spec moves in
-            leg_arrow: lay_box(&mut spec, &turning, &surface, &to_reference, &leg)?,
+            leg_arrow: lay_box(&mut spec, &turning, &leg, &folded)?,
             spec,
             rule,
             edges,
@@ -359,6 +366,7 @@ impl Chamfer {
             setback,
             per_edge,
             own,
+            span,
         })
     }
 
@@ -593,6 +601,9 @@ impl Recipe for Chamfer {
             corner: self.corner.corner_of(inputs, &self.setback)?,
             overflow: overflow_of(inputs.lit(&self.surface)),
             edge_sizes: self.own_sizes(inputs, read, edges.source)?,
+            partial: self.span.partial(inputs)?,
+            edge_spans: self.span.edge_spans(inputs, read, SpanOn { edges: &self.edges, source: edges.source })?,
+            counted_from: self.span.ends.record(self.span.end_keys(&self.edges, None), inputs, read, edges.source),
         }))
     }
 
@@ -618,6 +629,8 @@ impl Recipe for Chamfer {
         kit::set_switch(state, &self.surface, surface_kept(chamfer.overflow));
         kit::set_mode(state, &self.corner.group, self.corner.choice_of(&chamfer.corner));
         kit::set_switch(state, &self.per_edge, if chamfer.edge_sizes.is_empty() { Lit::Off } else { Lit::On });
+        self.span.read_back(&chamfer.partial, &chamfer.edge_spans, &self.edges, state);
+        self.span.ends.read_back(&chamfer.counted_from, chamfer.source, state);
         // the sets laid once, by the whole size of each record: one number alike does not join two sets
         let records: Vec<&TopoRef> = chamfer.edge_sizes.iter().map(|own| &own.edge).collect();
         let all: Vec<&ChamferSize> = chamfer.edge_sizes.iter().map(|own| &own.size).collect();
@@ -679,12 +692,19 @@ impl Recipe for Chamfer {
         let mut derived = Derived {
             words: self.rule.said(state, &self.edges).into_iter().collect(),
             taken: self.rule.lit(state, &self.edges, &self.tangent, read),
-            defaults: vec![
+            defaults: [
                 at(&self.leg, &self.own.leg, CHAMFER_LEG),
                 at(&self.leg2, &self.own.leg2, CHAMFER_LEG),
                 at(&self.angle, &self.own.angle, CHAMFER_ANGLE),
-            ],
-            handles: leg_arrow_place(self, state, read).into_iter().collect(),
+            ]
+            .into_iter()
+            .chain(self.span.defaults(state))
+            .collect(),
+            handles: leg_arrow_place(self, state, read)
+                .into_iter()
+                .chain(self.span.arrows(&self.edges, state, read))
+                .chain(self.span.ends.places(self.span.end_keys(&self.edges, None), state, read))
+                .collect(),
             ..Derived::default()
         };
         if state.choice(&self.size) != Some(&self.symmetric) {
@@ -710,9 +730,13 @@ impl Recipe for Chamfer {
         Some(self)
     }
 
-    /// The arrow of the first leg of an edge clicked flips that edge ([`Turning::clicked`]).
+    /// The arrow of the end an edge counts its span from clicked: the other end counted from; the arrow of the first
+    /// leg of an edge clicked flips that edge ([`Turning::clicked`]).
     fn handle_clicked(&self, state: &ToolState, click: &qymcad_tool::HandleClick) -> Option<ToolState> {
-        self.turning.clicked(state, &self.edges, click)
+        self.span
+            .ends
+            .clicked(self.span.end_keys(&self.edges, None), state, click)
+            .or_else(|| self.turning.clicked(state, &self.edges, click))
     }
 }
 

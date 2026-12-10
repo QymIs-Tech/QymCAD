@@ -1,10 +1,10 @@
-//! WHAT A PRESS OF THE ARROW DRAGS IN AN OPEN SKETCH, as the released sketch dragged it: a point by itself goes where
-//! the pointer leads it, but not an end of an arc nor a point a midpoint holds at the middle of a line. While a point
-//! is led the sketch is not read again on every frame: its freedom and the standing of its constraints stay as read
-//! before the press until the button goes up: the sketch is coloured again once the action is over.
+//! WHAT A PRESS OF THE ARROW DRAGS IN AN OPEN SKETCH: a point by itself goes where the pointer leads it, an end of an
+//! arc too (kept on its arc), but not a point a midpoint holds at the middle of a line; the curve of an arc sizes it.
+//! While a point is led the sketch is not read again on every frame: its freedom and the standing of its constraints
+//! stay as read before the press until the button goes up: the sketch is coloured again once the action is over.
 
 use qymcad_doc::{EntityKind, Id, SketchPointRec};
-use qymcad_harness::{Button, DragPath, Driver, Fixture};
+use qymcad_harness::{Button, DragPath, Driver, Fixture, ToolUse};
 use qymcad_math::Point2;
 use qymcad_tool::{Aim, code};
 
@@ -38,23 +38,126 @@ fn lead(driver: &mut Driver, way: qymcad_curve2::Segment2) {
     driver.settle().expect("settled");
 }
 
-/// AN END OF AN ARC AND A POINT HELD AT THE MIDDLE OF A LINE ARE NOT DRAGGED BY THEMSELVES: the end (20, 0) of the
-/// quarter arc led 5, 5 leaves every point where it stood; a point laid at the middle (15, 0) of the line from the
-/// origin to (30, 0) led 0, 6 leaves every point where it stood.
-/// Red before: the middle went 0.04 mm and took the line with it; the end of the arc stood
-/// before too (coverage of an equal outcome).
+/// The centre, the radius and the ends of the one arc of the open sketch.
+#[derive(Debug)]
+struct ArcNow {
+    centre: Point2,
+    start: Point2,
+    end: Point2,
+}
+
+/// The one arc of the open sketch as it stands.
+fn arc_now(driver: &mut Driver) -> Option<ArcNow> {
+    let sketch = open_sketch(driver);
+    driver
+        .harness()
+        .read(|read| {
+            let held = read.doc().sketch(sketch)?;
+            let arc =
+                held.entities.iter().find_map(|e| if let EntityKind::Arc(arc) = e.kind { Some(arc) } else { None })?;
+            Some(ArcNow {
+                centre: held.point_at(arc.centre)?,
+                start: held.point_at(arc.start)?,
+                end: held.point_at(arc.end)?,
+            })
+        })
+        .flatten()
+}
+
+/// AN ARC IS STRETCHED BY ITS END AND SIZED BY ITS MIDDLE: the quarter arc of R20 about the origin from (20, 0) to
+/// (0, 20); its end (20, 0) led to (25, 5) goes there or near, both ends standing as far from the centre; pressed at
+/// its middle and led out along its ray to 25, its centre held on the origin, it stands 25 round, each end on its own
+/// ray. An arc of R20 drawn about (50, 30) from 20 to 110 deg, its centre free, pressed at its middle and led out to 25
+/// passes through the pointer with its ends standing where they stood - an arc through three points; led on across
+/// the line of its ends, it never turns inside out: its middle stays on the side it bulged to. Reported behaviour: an
+/// arc had no points to drag at its ends and its middle - it could not be stretched by its ends nor its radius changed
+/// by its middle with its ends kept.
 #[test]
-fn an_end_of_an_arc_and_a_point_held_at_a_middle_are_not_dragged_alone() {
+fn an_arc_is_stretched_by_its_end_and_sized_by_its_middle() {
     let mut faults = Vec::new();
     let mut driver = start("drag-arc-end");
     Fixture::ArcInSketch.build(&mut driver).expect("an arc");
-    let before = standing(&mut driver);
+    let before = arc_now(&mut driver);
     lead(&mut driver, qymcad_curve2::Segment2 { from: Point2 { x: 20.0, y: 0.0 }, to: Point2 { x: 25.0, y: 5.0 } });
-    let after = standing(&mut driver);
-    driver.quit();
-    if before != after {
-        faults.push(format!("the end of the arc led: {before:?} became {after:?}"));
+    let after = arc_now(&mut driver);
+    match (&before, &after) {
+        (Some(was), Some(now)) => {
+            let went = now.start.distance(was.start).max(now.end.distance(was.end));
+            let round = (now.start.distance(now.centre) - now.end.distance(now.centre)).abs();
+            if went < 1.0 || round > 1e-6 {
+                faults.push(format!("the end led: {was:?} became {now:?}"));
+            }
+        }
+        _ => faults.push(format!("GUARD the arc: {before:?}, {after:?}")),
     }
+    driver.quit();
+    let half = core::f64::consts::FRAC_1_SQRT_2;
+    let mut driver = start("drag-arc-rim");
+    Fixture::ArcInSketch.build(&mut driver).expect("an arc");
+    lead(
+        &mut driver,
+        qymcad_curve2::Segment2 {
+            from: Point2 { x: 20.0 * half, y: 20.0 * half },
+            to: Point2 { x: 25.0 * half, y: 25.0 * half },
+        },
+    );
+    let held = arc_now(&mut driver);
+    driver.quit();
+    let on_rays = |now: &ArcNow| {
+        let r = |p: Point2| p.distance(now.centre);
+        (r(now.start) - 25.0).abs() < 0.05 && (r(now.end) - 25.0).abs() < 0.05
+    };
+    if !held.as_ref().is_some_and(on_rays) {
+        faults.push(format!("the arc about the origin led out by its middle to 25: {held:?}"));
+    }
+    let mut driver = start("drag-arc-three");
+    Fixture::LineInSketch.build(&mut driver).expect("a sketch");
+    let arc = driver.tool("sketch", code!("arc")).expect("the arc tool");
+    // off every axis and off the level and the upright of its centre, so no tie of the drawing binds its centre
+    let on_arc = |radius: f64, degrees: f64| {
+        let turn = f64::to_radians(degrees);
+        Point2 { x: 50.0 + radius * turn.cos(), y: 30.0 + radius * turn.sin() }
+    };
+    let clicks = [Point2 { x: 50.0, y: 30.0 }, on_arc(20.0, 20.0), on_arc(20.0, 110.0)];
+    driver.use_tool(&ToolUse::drawn(arc, clicks.into_iter().map(Aim::Sheet).collect())).expect("the arc drawn");
+    let drawn = arc_now(&mut driver).expect("GUARD: the arc drawn");
+    let drawn_side = (drawn.end - drawn.start).cross(on_arc(20.0, 65.0) - drawn.start).signum();
+    let pointer = on_arc(25.0, 65.0);
+    lead(&mut driver, qymcad_curve2::Segment2 { from: on_arc(20.0, 65.0), to: pointer });
+    let free = arc_now(&mut driver);
+    // across the line of its ends, past the centre: the arc keeps the side it bulges to
+    lead(&mut driver, qymcad_curve2::Segment2 { from: pointer, to: on_arc(10.0, 245.0) });
+    let crossed = arc_now(&mut driver);
+    driver.quit();
+    let side = |now: &ArcNow| {
+        let middle = qymcad_curve2::Arc2::from_ends(
+            now.centre,
+            qymcad_curve2::Ends2 { start: now.start, end: now.end },
+            qymcad_curve2::Winding::CounterClockwise,
+        )
+        .map(|arc| qymcad_curve2::Curve::Round(arc).half_way().point);
+        middle.map(|m| (now.end - now.start).cross(m - now.start).signum())
+    };
+    if crossed.as_ref().and_then(side) != Some(drawn_side) {
+        faults.push(format!("the arc led across the line of its ends turned inside out: {crossed:?}"));
+    }
+    let through = |now: &ArcNow| {
+        let r = |p: Point2| p.distance(now.centre);
+        let kept = now.start.distance(drawn.start) < 1e-6 && now.end.distance(drawn.end) < 1e-6;
+        kept && (r(pointer) - r(now.start)).abs() < 0.05 && (r(now.start) - r(now.end)).abs() < 1e-6
+    };
+    if !free.as_ref().is_some_and(through) {
+        faults.push(format!("the arc with a free centre led out by its middle to {pointer:?}: {free:?}"));
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A POINT HELD AT THE MIDDLE OF A LINE IS NOT DRAGGED BY ITSELF: a point laid at the middle (15, 0) of the line from
+/// the origin to (30, 0) led 0, 6 leaves every point where it stood. Reported behaviour: the middle went 0.04 mm and
+/// took the line with it.
+#[test]
+fn a_point_held_at_a_middle_is_not_dragged_alone() {
+    let mut faults = Vec::new();
     let mut driver = start("drag-held-middle");
     Fixture::TwoLinesInSketch.build(&mut driver).expect("two lines");
     let point = driver.tool("sketch", code!("point")).expect("the point tool");
@@ -414,4 +517,71 @@ fn a_drag_reads_the_freedom_of_its_sketch_once_and_not_on_every_frame() {
     let read = anew(&driver).saturating_sub(before);
     driver.quit();
     assert!(read < u64::from(FRAMES / 2), "a drag of {FRAMES} frames read {read} sketch problems anew");
+}
+
+/// THE MIDDLE OF AN ARC IS DRAWN, A POINT ON THE ARC: the quarter arc of R20 about the origin from (20, 0) to (0, 20),
+/// the pointer away - 2 px out from the arc along its radius, at its middle (45 deg) the colour is the colour on the
+/// arc there (the dot, wider than the curve, covers it), and at 30 deg, where the curve alone passes, it is not.
+/// Reported behaviour: an arc showed its ends and its centre but no point on itself to drag its radius by.
+#[test]
+fn the_middle_of_an_arc_is_drawn_a_point_on_the_arc() {
+    let mut driver = start("arc-middle-drawn");
+    Fixture::ArcInSketch.build(&mut driver).expect("an arc");
+    let away = driver.aim(&Aim::Sheet(Point2 { x: -40.0, y: -30.0 })).expect("on screen");
+    driver.move_to(away);
+    driver.settle().expect("settled");
+    let at = |driver: &mut Driver, radius: f64, degrees: f64| {
+        let turn = degrees.to_radians();
+        driver.aim(&Aim::Sheet(Point2 { x: radius * turn.cos(), y: radius * turn.sin() })).expect("on screen")
+    };
+    let per_mm = at(&mut driver, 20.0, 45.0).distance(at(&mut driver, 21.0, 45.0));
+    let out = 20.0 + 2.0 / f64::from(per_mm);
+    let spots = [45.0, 30.0].map(|degrees| [at(&mut driver, 20.0, degrees), at(&mut driver, out, degrees)]);
+    let shot = driver.harness().window_picture().expect("a picture").picture;
+    driver.quit();
+    let colour = |pos: egui::Pos2| shot.at(crate::pixels_about(pos, 0)[0]);
+    let covered = spots.map(|[on, off]| colour(on) == colour(off));
+    assert_eq!(covered, [true, false], "2 px out from the arc covered as on it: at its middle, at 30 deg");
+}
+
+/// What the pointer draws over a spline being drawn: the lines of its ghost, by their counts of points, and the dots.
+#[derive(Debug, Default)]
+struct SplineGhost {
+    lines: Vec<usize>,
+    dots: usize,
+}
+
+/// A SPLINE BEING DRAWN SHOWS ITS NODES AND ONE LINE TO THE POINTER: three nodes laid at (-20, 10), (0, 30) and
+/// (20, 10), the pointer resting at (40, 20) - the ghost is one line of two points, from the last node to the pointer,
+/// and a dot at each of the three nodes. Reported behaviour: a line ran from node to node over the spline drawn
+/// through them, and the nodes laid were not shown.
+#[test]
+fn a_spline_being_drawn_shows_its_nodes_and_one_line_to_the_pointer() {
+    use qymcad_raster::{Overlay, OverlayRole};
+    let mut driver = start("spline-ghost-tail");
+    Fixture::LineInSketch.build(&mut driver).expect("a sketch");
+    let tool = driver.tool("sketch", code!("spline")).expect("the spline tool");
+    driver.take(&tool).expect("taken");
+    for node in [Point2 { x: -20.0, y: 10.0 }, Point2 { x: 0.0, y: 30.0 }, Point2 { x: 20.0, y: 10.0 }] {
+        driver.click_aim(&Aim::Sheet(node)).expect("a node");
+    }
+    let over = driver.aim(&Aim::Sheet(Point2 { x: 40.0, y: 20.0 })).expect("on screen");
+    driver.rest_over(over);
+    let seen = driver
+        .harness()
+        .held(|tool| {
+            let Some(ghost) = tool.follow.ghost() else { return SplineGhost::default() };
+            let mut seen = SplineGhost::default();
+            for item in &ghost.items {
+                if let Overlay::Lines { points, .. } = item {
+                    seen.lines.push(points.len());
+                } else if matches!(item, Overlay::Glyph { role: OverlayRole::SketchPointFree, .. }) {
+                    seen.dots += 1;
+                }
+            }
+            seen
+        })
+        .unwrap_or_default();
+    driver.quit();
+    assert!(seen.lines == vec![2] && seen.dots == 3, "the ghost of the spline: {seen:?}");
 }

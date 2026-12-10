@@ -91,9 +91,18 @@ pub struct FaceOn {
     pub face: NameId,
 }
 
+/// Faces of a body, held by the kernel.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FacesOn {
+    /// The body.
+    pub body: BodyKey,
+    /// The faces, by their names, one at least.
+    pub faces: Vec<NameId>,
+}
+
 /// How far a prism reaches. Through-all is resolved by the kernel against the body it works on, up-to-face against the
 /// body the face is of, up-to-plane against the plane, so a preview and the built body measure the same extent.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum PrismReach {
     /// A fixed span along the normal.
     Span(ToolSpan),
@@ -107,8 +116,8 @@ pub enum PrismReach {
     UpToFace {
         /// Where the tool starts, along the normal from the plane.
         start: Length,
-        /// The face it ends on.
-        face: FaceOn,
+        /// The faces it ends on, of one body: each region on the one its run meets, the first where it meets none.
+        faces: FacesOn,
         /// Where the face's body stands in the frame of the prism: the identity for a body of the part built, the
         /// placement of another part in it for a face of that part, whose body stays where its own part has it.
         carry: Placement,

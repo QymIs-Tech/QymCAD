@@ -49,6 +49,15 @@ where the lip steps deeper, the end of the deeper part is cut by the chamfer too
 off, the chamfer cannot close its end, it keeps to the surface there, and a warning on the node says so: tick **Keep
 surface**.
 
+**Span of the edge** under **More options** bevels each edge over a part of it only: **Start of
+the span** and **End of the span** at the edge are per cent of its length, from 0 % (its very start) to 100 % (its very
+end); at first 25 % and 75 %, the middle half. The rest of the edge stays sharp, and each end of the bevel inside the edge
+is cut square by a flat face, an end at 0 % or 100 % running to the vertex; or drag the arrows at the start and the end
+of the span along the edge. The end must lie past the start. Tick **Span per edge** to give each edge picked a start and
+an end of its own. Each edge shows an arrow at the end its span counts from, standing out of that end in line with the
+edge: click it to count from the other end - the span shared by every edge moves to the other end of that edge, a span
+of the edge's own stays where it stands.
+
 ## How it differs from a fillet
 
 A chamfer cuts the corner with a plane, a fillet with an arc: a chamfer on an edge eases a part in and removes a burr,

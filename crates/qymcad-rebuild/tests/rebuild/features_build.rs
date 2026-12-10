@@ -448,6 +448,9 @@ fn bevelled_first_edge(size: ChamferSize, sets: &[ChamferSize]) -> Result<f64, S
         reach: qymcad_doc::EdgeReach::TangentChain,
         corner: qymcad_doc::ChamferCorner::Flat,
         edge_sizes,
+        edge_spans: Vec::new(),
+        partial: qymcad_doc::FilletPartial::Whole,
+        counted_from: Vec::new(),
     };
     let node = bench.feature(FeatureKind::Chamfer(spec));
     bench.settle();
@@ -682,6 +685,9 @@ fn turned_bevels(case: TurnCase) -> Result<Vec<Vec3>, String> {
         corner: qymcad_doc::ChamferCorner::Flat,
         overflow: qymcad_doc::BlendOverflow::KeepEdge,
         edge_sizes: Vec::new(),
+        edge_spans: Vec::new(),
+        partial: qymcad_doc::FilletPartial::Whole,
+        counted_from: Vec::new(),
     };
     let node = bench.feature(FeatureKind::Chamfer(spec));
     bench.settle();

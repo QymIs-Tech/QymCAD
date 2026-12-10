@@ -38,8 +38,6 @@ pub(crate) struct FilletForm {
     pub(crate) corner: FilletCorner,
     /// The curve across them.
     pub(crate) section: FilletSection,
-    /// How much of each edge they round.
-    pub(crate) partial: FilletPartial,
 }
 
 /// The radius of a fillet at the size it is built at.
@@ -180,8 +178,42 @@ pub(crate) struct Blended<'a> {
     pub(crate) turned: &'a [NameId],
     /// What the blend does where its contact runs off its face past an edge.
     pub(crate) overflow: BlendOverflow,
-    /// The edges of a partial rounding given a span of their own; none for a bevel.
+    /// How much of each edge the blend works: the whole edge, or a span of it.
+    pub(crate) partial: FilletPartial,
+    /// The edges of a partial blend given a span of their own.
     pub(crate) spans: &'a [EdgeSpan],
+}
+
+/// The span of each edge a blend works, as the kernel reads it: its kind, its start and end shares (the whole edge for
+/// [`FilletPartial::Whole`]), and the rows of the edges given a span of their own, held for the call.
+struct SpanRecords {
+    partial: Code<QymPartial>,
+    start: f64,
+    end: f64,
+    rows: Vec<QymEdgeSpanRow>,
+}
+
+impl SpanRecords {
+    /// The span of `blended`.
+    fn of(blended: &Blended<'_>) -> SpanRecords {
+        let rows = blended
+            .spans
+            .iter()
+            .flat_map(|set| {
+                set.edges.iter().map(|edge| QymEdgeSpanRow {
+                    edge: name_record(*edge),
+                    start: set.start.share,
+                    end: set.end.share,
+                })
+            })
+            .collect();
+        match blended.partial {
+            FilletPartial::Whole => SpanRecords { partial: Code::of(QymPartial::Whole), start: 0.0, end: 1.0, rows },
+            FilletPartial::Span { start, end } => {
+                SpanRecords { partial: Code::of(QymPartial::Span), start: start.share, end: end.share, rows }
+            }
+        }
+    }
 }
 
 /// The code of what a blend does where its contact runs off its face.
@@ -347,18 +379,7 @@ pub(crate) fn fillet(
         }),
     };
     let turned = name_records(blended.turned);
-    // each edge of a set given a span of its own, by its name
-    let span_rows: Vec<QymEdgeSpanRow> = blended
-        .spans
-        .iter()
-        .flat_map(|set| {
-            set.edges.iter().map(|edge| QymEdgeSpanRow {
-                edge: name_record(*edge),
-                start: set.start.share,
-                end: set.end.share,
-            })
-        })
-        .collect();
+    let span = SpanRecords::of(&blended);
     let ask = QymFilletAsk {
         source: blended.source.ptr(),
         edges: QymSlice::of(&names),
@@ -371,19 +392,10 @@ pub(crate) fn fillet(
         },
         rho: rho_record(form.section),
         overflow: overflow_record(blended.overflow),
-        partial: Code::of(match form.partial {
-            FilletPartial::Whole => QymPartial::Whole,
-            FilletPartial::Span { .. } => QymPartial::Span,
-        }),
-        part_start: match form.partial {
-            FilletPartial::Whole => 0.0,
-            FilletPartial::Span { start, .. } => start.share,
-        },
-        part_end: match form.partial {
-            FilletPartial::Whole => 1.0,
-            FilletPartial::Span { end, .. } => end.share,
-        },
-        own_spans: QymSlice::of(&span_rows),
+        partial: span.partial,
+        part_start: span.start,
+        part_end: span.end,
+        own_spans: QymSlice::of(&span.rows),
         turned: QymSlice::of(&turned),
     };
     let mut faults = vec![Code::of(QymEdgeFault::Clear); names.len()];
@@ -430,6 +442,7 @@ struct ChamferRecords {
     names: Vec<QymName>,
     turned: Vec<QymName>,
     own: Vec<QymEdgeChamferRow>,
+    span: SpanRecords,
 }
 
 impl ChamferRecords {
@@ -442,7 +455,12 @@ impl ChamferRecords {
                 set.edges.iter().map(move |edge| QymEdgeChamferRow { edge: name_record(*edge), size })
             })
             .collect();
-        ChamferRecords { names: name_records(blended.edges), turned: name_records(blended.turned), own }
+        ChamferRecords {
+            names: name_records(blended.edges),
+            turned: name_records(blended.turned),
+            own,
+            span: SpanRecords::of(blended),
+        }
     }
 
     /// The request of the chamfer of `blended` at `legs`, its corners standing back `setback` (zero: as they meet),
@@ -457,6 +475,10 @@ impl ChamferRecords {
             own: QymSlice::of(&self.own),
             turned: QymSlice::of(&self.turned),
             overflow: overflow_record(blended.overflow),
+            partial: self.span.partial,
+            part_start: self.span.start,
+            part_end: self.span.end,
+            own_spans: QymSlice::of(&self.span.rows),
         }
     }
 }

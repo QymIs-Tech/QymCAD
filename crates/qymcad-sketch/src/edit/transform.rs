@@ -20,7 +20,7 @@ use qymcad_tool::{
 };
 
 use super::kit::{
-    Built, EditHooks, FieldPlace, SlotShape, adds, base_contract, base_spec, built, curve_at, field, lone_held,
+    Built, EditHooks, FieldPlace, SlotShape, base_contract, base_spec, built, curve_at, field, lone_held,
     lone_point_at, place_of, point_at, sketch_draft, slot,
 };
 use crate::common::{Counted, EmptySheet, fixture, pick_not_taken, sheet_point, sheet_wants, told, whole_figures};
@@ -55,7 +55,7 @@ enum Carry {
 /// standing alone goes into what is moved; otherwise the click is the next point the tool waits for, snapped to what
 /// stands under it.
 fn point_hit(spec: &ToolSpec, state: &ToolState, pick: &Pick, sketch: &SketchRec) -> HitAnswer {
-    if state.values(&WHAT).is_empty() || adds(pick) {
+    if state.values(&WHAT).is_empty() || pick.modifiers.adds() {
         let carried = curve_at(pick, sketch).or_else(|| text_at(pick, sketch)).or_else(|| lone_point_at(pick, sketch));
         return match (carried, point_at(pick, sketch.id)) {
             (Some(value), _) => HitAnswer::Toggle(SlotPut { slot: WHAT, value }),

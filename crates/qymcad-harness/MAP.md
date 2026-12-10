@@ -1051,6 +1051,14 @@ THE CAP OF THE CHAIN OF REAL USE: a part of its own beside the housing, a block 
 - `pub(super) fn cap(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>` - THE CAP: a new part, its sketch on XY beside the housing, extruded 10; its top front edge rounded 2, the rounding tangent to the top and to the front; shelled 1 from its top with "Tangent chain" ticked - the top, the rounding and the front running on tangentially from it open, the front meeting the sides and the bottom at sharp edges where the chain stops: a scoop walled at its back, sides and bottom.
 - `fn back_edge_projected(driver: &mut Driver) -> Result<StepKind, DriverError>` - The projection taken with "Pick in 3D" ticked, the back bottom edge of the cap clicked in the space shown, Enter.
 
+## `qymcad_harness::user_case::patterns`
+
+THE PATTERN OF THE CHAIN OF REAL USE: the cap copied by a linear pattern of components whose row runs along the top
+
+- `const PITCH: f64` - The step between the cap and its copy along the edge, mm: past the cap's 30, so the two stand apart.
+- `pub(super) struct AlongEdge` - The two parts the pattern reads: the part copied and the part whose edge the row runs along.
+- `pub(super) fn cap_along_the_housing(driver: &mut Driver, parts: AlongEdge) -> Result<StepKind, DriverError>` - THE CAP COPIED ALONG AN EDGE OF THE HOUSING: the linear pattern of components by its command, "Edge" chosen for the first direction, the cap selected before it as the part to copy, the top front edge of the housing clicked as the line the row runs along, two copies 40 apart typed, Enter.
+
 ## `qymcad_harness::user_case::sketches`
 
 THE SKETCHES OF THE CHAIN OF REAL USE: a sized rectangle as a person makes it; a row of circles laid along a line of

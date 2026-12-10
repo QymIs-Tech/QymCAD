@@ -4,7 +4,7 @@
 use super::{Aim, Driver, Fixture, Point3, TOP, ToolUse, Typed, code, linear, mirrored, start};
 
 /// The block of the fixture built in a part of a sub-assembly, the program back at the root: the sub-assembly.
-fn block_in_subassembly(driver: &mut Driver) -> qymcad_doc::Id<qymcad_doc::ComponentRec> {
+pub(super) fn block_in_subassembly(driver: &mut Driver) -> qymcad_doc::Id<qymcad_doc::ComponentRec> {
     let setup =
         qymcad_harness::Setup { place: qymcad_harness::Place::Subassembly, parameter: qymcad_harness::Parameter::None };
     Fixture::Block.build_in(driver, setup).expect("the block in a sub-assembly");
@@ -25,7 +25,7 @@ fn block_in_subassembly(driver: &mut Driver) -> qymcad_doc::Id<qymcad_doc::Compo
 }
 
 /// The assemblies standing in the root and the parts inside each, in the order of the store.
-fn assemblies_at_root(driver: &Driver) -> Vec<Vec<qymcad_doc::Id<qymcad_doc::ComponentRec>>> {
+pub(super) fn assemblies_at_root(driver: &Driver) -> Vec<Vec<qymcad_doc::Id<qymcad_doc::ComponentRec>>> {
     driver
         .harness()
         .read(|read| {
@@ -430,14 +430,14 @@ fn the_mirror_of_a_subassembly_reflects_the_offset_and_turn_of_its_connectors() 
 }
 
 /// `span` to the thousandth of a millimetre, -0 written as 0.
-fn rounded(span: qymcad_math::Span3) -> qymcad_math::Span3 {
+pub(super) fn rounded(span: qymcad_math::Span3) -> qymcad_math::Span3 {
     let mm = |v: f64| (v * 1e3).round() / 1e3 + 0.0;
     let point = |p: Point3| Point3 { x: mm(p.x), y: mm(p.y), z: mm(p.z) };
     qymcad_math::Span3 { min: point(span.min), max: point(span.max) }
 }
 
 /// `spans` in the order of their lower corners, X first.
-fn in_order(mut spans: Vec<qymcad_math::Span3>) -> Vec<qymcad_math::Span3> {
+pub(super) fn in_order(mut spans: Vec<qymcad_math::Span3>) -> Vec<qymcad_math::Span3> {
     spans.sort_by(|a, b| {
         a.min.x.total_cmp(&b.min.x).then(a.min.y.total_cmp(&b.min.y)).then(a.min.z.total_cmp(&b.min.z))
     });
@@ -445,7 +445,10 @@ fn in_order(mut spans: Vec<qymcad_math::Span3>) -> Vec<qymcad_math::Span3> {
 }
 
 /// The boxes of the bodies of `parts` where they stand, rounded and in order: what two sets of blocks are compared by.
-fn boxes_of(driver: &mut Driver, parts: &[qymcad_doc::Id<qymcad_doc::ComponentRec>]) -> Vec<qymcad_math::Span3> {
+pub(super) fn boxes_of(
+    driver: &mut Driver,
+    parts: &[qymcad_doc::Id<qymcad_doc::ComponentRec>],
+) -> Vec<qymcad_math::Span3> {
     in_order(parts.iter().filter_map(|part| part_box(driver, *part)).map(rounded).collect())
 }
 
@@ -475,17 +478,13 @@ fn the_mirror_of_a_subassembly_turns_its_pattern_about_the_image_of_a_datum_axis
     driver.settle().expect("settled");
     driver.open_row(qymcad_doc::AnyId::Component(sub)).expect("the sub-assembly stepped into again");
     driver.settle().expect("settled");
-    let tool = driver.tool("assembly", code!("comp-pattern")).expect("the pattern of components");
-    let circular = qymcad_tool::ModeIs {
-        group: qymcad_tool::ModeKey::new("layout").expect("a key"),
-        choice: qymcad_tool::ChoiceKey::new("circular").expect("a key"),
-    };
-    let values = vec![Typed::number(code!("round-count"), 2.0), Typed::number(code!("angle"), 90.0)];
+    let values = [Typed::number(code!("round-count"), 2.0), Typed::number(code!("angle"), 90.0)];
     // the datum of the part is clicked above the block, where it runs alone: on the edge the edge is met first
     let above = Point3 { z: 25.0, ..edge };
-    let picks = vec![Aim::Face(TOP), Aim::DatumAxis(above)];
-    let using = ToolUse { modes: vec![circular], ..ToolUse::of(tool, picks, values) };
-    driver.use_tool(&using).expect("the pattern about the datum axis");
+    let picks = [Aim::Face(TOP), Aim::DatumAxis(above)];
+    let use_of = super::PatternUse { modes: &[], picks: &picks, values: &values };
+    super::circular_with(&mut driver, &use_of).expect("the pattern about the datum axis");
+    driver.put_down().expect("put down");
     driver.settle().expect("settled");
     while driver.finish_open().is_ok() {}
     driver.settle().expect("settled");
@@ -716,7 +715,8 @@ fn the_mirror_of_a_subassembly_reflects_connectors_on_edges_vertices_and_the_ori
 
 /// THE SWITCH "DATUMS" OF AN ASSEMBLY HIDES THE DATUMS OF ITS PARTS AND SHOWS THEM BACK, as "Contours" does their
 /// sketches: a datum axis made in the part of the block stands drawn from the sub-assembly; the switch of the path bar
-/// pressed, it is not drawn, and no step is made; pressed again, it is drawn. Red before: an assembly had no such switch.
+/// pressed, it is not drawn, and no step is made; pressed again, it is drawn. Red before: an assembly had no such
+/// switch.
 #[test]
 fn the_switch_of_the_datums_of_an_assembly_hides_the_datums_of_its_parts_and_shows_them_back() {
     let mut driver = start("asm-datums-switch");

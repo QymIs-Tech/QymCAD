@@ -790,8 +790,6 @@ Taking a tool and putting it down: the one door each, whatever the origin (a but
 
 - `fn owed_at_box(keyboard: crate::BoxKeyboard, origin: &Origin) -> super::KeyboardOwed` - Whether the box of a tool owes the keyboard to its first field once, as `keyboard` says.
 - `pub(super) fn take(host: &mut ToolHost, request: TakeRequest, view: &HostView<'_>) -> TakeAnswer` - Takes a tool.
-- `fn kept(spec: &ToolSpec, settings: &ToolSettings) -> Option<Remembered>` - What a tool kept from its last use: every tool its choices of the bar (a rectangle from its centre stays from its centre at the next take, as the released tools kept the way chosen); a tool that remembers its fields its switches and the values of its kept fields too.
-- `pub(super) fn settings_of(spec: &ToolSpec, settings: &ToolSettings) -> Vec<SettingNumber>` - The numbers of the settings the defaults of the tool's fields read.
 - `pub(super) fn kept_fields(spec: &ToolSpec) -> Vec<FieldKey>` - The fields of a tool whose values it keeps.
 - `pub(super) fn put_down(host: &mut ToolHost, why: PutDownWhy) -> Vec<HostEffect>` - Puts the tool in hand down.
 - `pub(super) fn park(host: &mut ToolHost) -> Vec<HostEffect>` - The view a tool of the view made, applied by Enter, left on: the tool goes out of hand and stands, its bar and box shown while nothing is in hand, as the released section stayed on after Enter with its Flip, its numbers and its Close (`PlaneTools::put_down`, `plane_tool_described`); it says what the step came to ([`crate::Derived::said_done`]: "The section is on", `vp-section-on`).
@@ -861,6 +859,7 @@ The kinds of records a slot, a menu over tree rows and a reopen name: one per ki
 - `impl Reopens`
   - `pub fn of(target: &ReopenTarget, doc: &DocView<'_>) -> Vec<Reopens>` - The kinds a record answers to, the most particular first: a primitive node its shape, then its kind of node; any other record its one kind.
   - `pub fn choices_of(code: FeatureCode) -> Vec<Reopens>` - The kinds that, every one reopened, cover the kind of node `code`: the shapes of a primitive, or none for a kind whose nodes have no choice of their own.
+- `fn rounds_a_corner(sketch: &qymcad_doc::SketchRec, curve: qymcad_doc::Id<qymcad_doc::EntityRec>, ends: &[qymcad_doc::Id<qymcad_doc::SketchPointRec>]) -> bool` - Whether the curve `curve` of `sketch` rounds a corner: each of its `ends` is an end of a line of the sketch - the arc of a rounding, or the arc of an ellipse of a rounding of two distances, reopened by the rounding.
 
 ## `qymcad_tool::kit`
 
@@ -886,6 +885,18 @@ The kit every workbench builds its tools, its contracts and its declarations wit
 - `pub fn fixture(code: &str) -> Result<FixtureRef, KitFault>` - A fixture of the harness by its code.
 - `pub fn head(name: Key, icon: impl Into<IconRef>, help: &'static str) -> Result<ToolHead, KitFault>` - The head of a tool: its name, which is also the name of its undo step, its icon and its help article.
 - `pub fn choice(key: &ChoiceKey, word: MessageKey) -> ModeChoice` - One choice of a mode group of a bar, with its word and no icon.
+- `pub fn axis_code(axis: qymcad_doc::Axis3) -> &'static str` - THE CODE OF A WORLD AXIS AS A CHOICE OF A MODE GROUP: the one table of it, for every workbench that offers the world's X, Y and Z on its bar (a pattern of components, a circular pattern of a part).
+- `pub fn axis_choices() -> Result<Vec<ModeChoice>, KitFault>` - The world axes as choices of a mode group, X, Y and Z, each said by its letter ([`axis_code`]).
+- `pub fn axis_chosen(choice: Option<&ChoiceKey>, fallback: qymcad_doc::Axis3) -> qymcad_doc::Axis3` - The world axis a choice of a mode group of [`axis_choices`] reads as; `fallback` for none or another choice.
+- `pub const AXIS_PICK: &str` - THE CODE OF THE CHOICE "PICK AN AXIS" of a group of [`ring_axis_choices`].
+- `pub enum RingAxis` - What a group of [`ring_axis_choices`] reads as: a world axis, or an axis the person picks in the view.
+- `pub fn ring_axis_choices() -> Result<Vec<ModeChoice>, KitFault>` - THE AXIS OF A TURN AS ITS GROUP ON THE BAR OFFERS IT: X, Y and Z ([`axis_choices`]) and "Pick an axis", whose hint says what a click takes.
+- `fn axes_and(more: ModeChoice) -> Result<Vec<ModeChoice>, KitFault>` - The world axes ([`axis_choices`]) and one choice more after them: the list of a ring and of a row.
+- `pub fn ring_axis_chosen(choice: Option<&ChoiceKey>, fallback: qymcad_doc::Axis3) -> RingAxis` - What a choice of a group of [`ring_axis_choices`] reads as; the world axis `fallback` for none.
+- `pub const AXIS_ALONG_EDGE: Code` - THE CODE OF THE CHOICE "EDGE" of a group of [`row_axis_choices`]: the row runs along a line picked in the view.
+- `pub enum RowAxis` - What a group of [`row_axis_choices`] reads as: a world axis, or a line picked in the view.
+- `pub fn row_axis_choices() -> Result<Vec<ModeChoice>, KitFault>` - THE AXIS OF A ROW AS ITS GROUP ON THE BAR OFFERS IT: X, Y and Z ([`axis_choices`]) and "Edge". The one list of a linear pattern of bodies and of components alike, so both bars offer the same.
+- `pub fn row_axis_chosen(choice: Option<&ChoiceKey>, fallback: qymcad_doc::Axis3) -> RowAxis` - What a choice of a group of [`row_axis_choices`] reads as; the world axis `fallback` for none.
 - `pub fn hinted(choice: ModeChoice, hint: MessageKey) -> ModeChoice` - The same choice with the words said when the pointer rests on it.
 - `pub fn with_contexts(mut contract: ToolContract, down: ContextKind) -> ToolContract` - THE CONTEXTS OF WORK OF A TOOL: every context the contract lists is kept, and those it misses are added - the fixture built one level down, in `down` (a part of an assembly for the work of a part or a sketch, a sub-assembly for the work of an assembly), and the ordinary use after another tool of the workbench was taken, used and put down.
 - `pub struct BlockSize` - The size of a box-shaped block standing on XY from the origin.
@@ -1224,6 +1235,29 @@ A tool as data: its head, its flow, its modes, switches and presses, its pick sl
   - `pub fn axis_of_field(&self, field: &FieldKey) -> Option<qymcad_doc::Axis3>` - THE AXIS A FIELD GOES ALONG OR TURNS ABOUT: the axis of the handle of the gizmo that drives it as its own - an arrow or a ring drawn in the colour of that axis - so the field is shown in that colour too, and a person sees which way the number typed goes.
   - `pub fn words(&self) -> Vec<&MessageKey>` - Every catalogue key the tool shows: its name, the captions and words of its modes, switches and presses, the asks and readouts of its slots and the captions of its fields.
 
+## `qymcad_tool::state::field`
+
+One field of a tool in hand as it stands: its text as typed, what the text reads as, the name given with it and
+
+- `pub struct FieldEntry` - One field as it stands.
+- `pub enum FieldInput` - What the text of a field reads as.
+- `impl FieldInput`
+  - `pub fn value(&self) -> Option<&ValueInput>` - The value it reads as, when it reads as one.
+- `pub enum NameEntry` - The name given with a value.
+- `pub enum FieldOrigin` - Where the text of a field came from.
+- `impl FieldOrigin`
+  - `pub fn given_by_person(self) -> bool` - WHETHER THE PERSON GAVE THE VALUE: typed it or dragged it by a handle.
+  - `pub fn is_default(self) -> bool` - Whether the value is no more than a default: the spec's, or one the tool derived - what a derived default replaces.
+  - `pub fn keeps_its_text(self) -> bool` - Whether the text of the field stands as the person wrote it, never rewritten in the decimals shown: typed now, or kept from the tool's last use.
+- `impl FieldEntry`
+  - `pub fn typed(text: &str, origin: FieldOrigin, quantity: Option<Quantity>) -> FieldEntry` - A field holding `text` as typed, read once: a plain number is a literal, anything else a formula ([`Formula::as_literal`] tells), empty text is a field that waits.
+  - `pub fn of_input(input: &ValueInput, origin: FieldOrigin) -> FieldEntry` - A field holding `input`, with the text the input is written as: a formula as typed, a number in its canonical text ([`Formula::literal`]).
+  - `pub fn of_input_shown(input: &ValueInput, origin: FieldOrigin, quantity: Option<Quantity>) -> FieldEntry` - [`FieldEntry::of_input`] for a field of `quantity`: a number is written in the unit the field is shown in ([`shown_per_stored`]), so the share 0.5 reads `50` and typing that text back gives 0.5 again ([`FieldEntry::typed`]).
+  - `pub fn words(text: &str, origin: FieldOrigin) -> FieldEntry` - A field of words holding `text` as typed; empty text is a field that waits.
+  - `pub fn named(mut self, name: NameEntry) -> FieldEntry` - The same field with a name.
+- `fn read(text: &str) -> FieldInput` - What `text` reads as.
+- `fn read_shown(text: &str, quantity: Quantity) -> FieldInput` - What `text` reads as in a field of `quantity` ([`ValueInput::of_shown_text`]).
+
 ## `qymcad_tool::state::fill`
 
 What one slot of a tool holds: its values in the order picked and the descriptions they were found by - of the
@@ -1288,35 +1322,23 @@ The state of a tool in hand: what its modes and switches are set to, what its sl
   - `pub fn set_at(&self, slot: &SlotKey, at: ValueAt) -> u32` - The set of the value `at` of the slot `slot`, as [`SlotSets`] numbers it: the current set where the slot holds no such value (an empty slot is filling its current set), 0 where the slot has no sets.
   - `pub fn current_set(&self, slot: &SlotKey) -> u32` - The set of the slot `slot` being filled, as [`SlotSets`] numbers it; 0 where the slot has no sets.
   - `pub fn toggle(&mut self, slot: &SlotKey, value: SlotValue)` - `value` put into the slot `slot` after what it holds, or let go when the slot holds it already: the click on a pick a tool settles itself (the host puts every other pick so).
-  - `pub fn sketches_held(&self, doc: DocView<'_>) -> Vec<Id<SketchRec>>` - THE SKETCHES THE TOOL WORKS ON: every sketch a slot holds, whole or by a thing inside it (a region picked), each once, in the order of the slots.
+  - `pub fn sketches_held(&self, doc: DocView<'_>) -> Vec<Id<SketchRec>>` - THE SKETCHES THE TOOL WORKS ON: every sketch a slot holds, whole or by a thing inside it (a region picked), each once, in the order of the slots, then every sketch the record reopened names - a contour or a line of it lost since and left out of the slots is picked again where its sketch is drawn.
   - `pub fn records_held(&self, spec: &crate::ToolSpec) -> Vec<AnyId>` - THE RECORDS THE TOOL HOLDS: every record a slot of `spec` shown now holds, whole or by a thing of it, each once, in the order of the slots.
   - `pub fn entry(&self, field: &FieldKey) -> Option<&FieldEntry>` - What a field holds.
   - `pub fn input(&self, field: &FieldKey) -> Option<&ValueInput>` - The value a field reads as, when its text reads as one.
   - `pub fn untouched(&self, field: &FieldKey) -> bool` - Whether the field holds no more than a default: nothing, the spec's default or one the tool derived - what a derived default replaces ([`crate::usual::put_derived_defaults`]), so a value it holds is not one the person gave.
-  - `pub fn given(&self, field: &FieldKey) -> Option<&ValueInput>` - The value the person gave the field - typed, dragged, reopened or kept from the tool's last use; `None` for a field that holds a default only ([`ToolState::untouched`]).
+  - `pub fn past_default(&self, field: &FieldKey) -> Option<&ValueInput>` - The value the field is set to past its default - typed, dragged, read back from the record reopened or kept from the tool's last use; `None` for a field that holds a default only ([`ToolState::untouched`]).
   - `pub fn has_input(&self) -> bool` - Whether the person typed or dragged a value into any field in this take: a change that waits for Enter, which a click elsewhere must not throw away.
   - `pub fn words(&self, field: &FieldKey) -> Option<&str>` - The text of a field of words, when it holds some.
   - `pub fn remembered(&self, tool: &ToolId, kept: &[FieldKey]) -> Remembered` - The modes, switches and fields a tool keeps for its next take.
 - `pub enum SlotValue` - One value of a slot: a thing of the document, a plane or an axis (which need not be records), or a point.
 - `impl SlotValue`
   - `pub fn stands_on(&self) -> Option<Picked>` - THE THING OF THE DOCUMENT THE VALUE STANDS ON: a thing picked; the thing a place in space was taken on (a corner a measure stands on); a datum plane or axis, its record; the axis of an edge or a round face, that element.
+  - `pub fn datum_axis(&self) -> Option<Id<qymcad_doc::AxisRec>>` - THE DATUM AXIS THE VALUE NAMES, however it was taken: the axis clicked in the view, or its row picked in the tree (an item of the record).
+  - `pub fn sketch_curve(&self) -> Option<Id<qymcad_doc::EntityRec>>` - THE CURVE OF A SKETCH THE VALUE NAMES, however it was taken: clicked in the view (with the place on it the click stood at), or selected before as the curve's record - the line an axis is read off.
   - `pub fn sketch(&self) -> Option<Id<SketchRec>>` - The sketch the value names whole: a sketch picked as itself (its row of the tree, a click that took the sketch).
 - `pub struct SpacePoint` - A point of space a tool took, and what it lay on.
 - `pub struct SheetPoint` - A point of the sheet of a sketch a tool took, and what of the sketch it stood on: the tie the operation lays at Apply (a point at the middle of a line, on a quadrant of a circle).
-- `pub struct FieldEntry` - One field as it stands.
-- `pub enum FieldInput` - What the text of a field reads as.
-- `impl FieldInput`
-  - `pub fn value(&self) -> Option<&ValueInput>` - The value it reads as, when it reads as one.
-- `pub enum NameEntry` - The name given with a value.
-- `pub enum FieldOrigin` - Where the text of a field came from.
-- `impl FieldEntry`
-  - `pub fn typed(text: &str, origin: FieldOrigin, quantity: Option<Quantity>) -> FieldEntry` - A field holding `text` as typed, read once: a plain number is a literal, anything else a formula ([`Formula::as_literal`] tells), empty text is a field that waits.
-  - `pub fn of_input(input: &ValueInput, origin: FieldOrigin) -> FieldEntry` - A field holding `input`, with the text the input is written as: a formula as typed, a number in its canonical text ([`Formula::literal`]).
-  - `pub fn of_input_shown(input: &ValueInput, origin: FieldOrigin, quantity: Option<Quantity>) -> FieldEntry` - [`FieldEntry::of_input`] for a field of `quantity`: a number is written in the unit the field is shown in ([`shown_per_stored`]), so the share 0.5 reads `50` and typing that text back gives 0.5 again ([`FieldEntry::typed`]).
-  - `pub fn words(text: &str, origin: FieldOrigin) -> FieldEntry` - A field of words holding `text` as typed; empty text is a field that waits.
-  - `pub fn named(mut self, name: NameEntry) -> FieldEntry` - The same field with a name.
-- `fn read(text: &str) -> FieldInput` - What `text` reads as.
-- `fn read_shown(text: &str, quantity: Quantity) -> FieldInput` - What `text` reads as in a field of `quantity` ([`ValueInput::of_shown_text`]).
 - `pub enum Editing` - What a tool in hand edits.
 - `impl Editing`
   - `pub fn kind(&self) -> EditingKind` - Whether it makes something new or edits what exists.
@@ -1338,6 +1360,7 @@ The state of a tool in hand: what its modes and switches are set to, what its sl
 - `pub enum InputRef` - Where in a tool a refusal lands: a field, a slot, a mode group, or the tool as a whole (its plate).
 - `impl Shown`
   - `pub fn holds(&self, state: &ToolState) -> bool` - Whether the part is shown in `state`.
+  - `pub fn and(self, more: Condition) -> Shown` - Shown as this says and only while `more` holds too; a part the command sets stays the command's.
 - `impl Condition`
   - `pub fn holds(&self, state: &ToolState) -> bool` - Whether the condition holds over `state`.
   - `pub fn reveal(&self, state: &ToolState) -> Option<Reveal>` - THE MODES AND THE SWITCHES A PERSON SETS SO THE CONDITION HOLDS over `state`: a mode or a switch it names set as it names them, the first choice of an `Any` that can be made to hold; `None` when a part of it no mode or switch sets (a slot to fill, a fact of a record, a reopen) does not hold.
@@ -1426,6 +1449,22 @@ The turn of a section of the view: "Flip" shows the other half, the plane standi
   - `pub fn other(self) -> Turned` - The other way.
 - `pub fn turned_over(state: &ToolState, offset: &FieldKey, read: &ToolRead<'_>) -> ToolState` - The state "Flip" leaves: the section turned the other way and its offset with it, so the plane stays where it stood and hides the other half, the offset field reading the number turned, its name kept.
 
+## `qymcad_tool::usual::axis`
+
+AN AXIS TAKEN OFF A BODY BY THE SLOT OF AN AXIS: an edge, a round face, or two vertices clicked one after the
+
+- `pub fn axis_values(on: &AxisOnBody) -> Vec<SlotValue>` - The values of an axis slot that give back an axis read off a body as a record holds it ([`AxisOnBody`]): an edge or a round face as the axis it gives, two vertices in their order, each on the body the record names, so a reopened pick comes back on that body with nothing built.
+- `pub enum AxisRead` - What the picks of an axis slot read as an axis taken off a body: along an edge, along a round face, or through two vertices from the first to the second; with one vertex held the axis waits for the second.
+- `pub enum PickedAxis` - WHAT THE SLOT OF AN AXIS HOLDS, read once for every tool that turns about an axis picked: a datum axis, a line of a sketch, an axis off a body ([`body_axis`]), one vertex waiting for the second, or nothing picked.
+- `pub fn picked_axis(values: &[SlotValue], read: &ToolRead<'_>) -> PickedAxis` - What the values of the slot of an axis give ([`PickedAxis`]): a datum axis first, then a line of a sketch, then an axis off a body.
+- `fn element_of(value: &SlotValue) -> Option<SubRef>` - The element of a body a slot value names: a face, an edge or a vertex picked, an edge or a round face picked as an axis, a point of space that lay on one.
+- `pub fn line_value(doc: qymcad_doc::DocView<'_>, line: qymcad_doc::Id<qymcad_doc::EntityRec>) -> Vec<SlotValue>` - THE VALUES OF THE SLOT OF AN AXIS THAT GIVE BACK A LINE OF A SKETCH a record keeps, as a reopened tool holds it: the line's record, picked whole, while its sketch still draws it as a line ([`qymcad_doc::SketchRec::line_axis`]); none for a line deleted or drawn as another curve since, so the axis is picked again.
+- `fn seen(read: &ToolRead<'_>, sub: SubRef) -> TopoRef` - The reference of one element picked, with where it stood ([`qymcad_ops::seen_face`]).
+- `pub fn body_axis(values: &[SlotValue], read: &ToolRead<'_>) -> AxisRead` - The axis the values of an axis slot give off a body ([`AxisRead`]).
+- `pub fn axis_value_refused(value: &SlotValue, read: &ToolRead<'_>) -> Option<qymcad_doc::Refusal>` - THE REFUSAL OF A VALUE FOR THE SLOT OF AN AXIS: a curve of a sketch that stands as no line ([`qymcad_ops::seen_line`]) - an arc or a circle - is no axis (`axis-not-a-line`).
+- `pub fn axis_start(mut state: ToolState, slot: &SlotKey, read: &ToolRead<'_>, also: &dyn Fn(&SlotValue) -> Option<qymcad_doc::Refusal>) -> ToolState` - THE SLOT OF AN AXIS OF A FRESH TAKE with what was selected before the tool let go where a click on it would be refused - as an axis ([`axis_value_refused`]) or by `also`, the tool's own rule (an element of another part) - so a selection never takes in what a click refuses.
+- `pub fn axis_hit(state: &ToolState, slot: &SlotKey, answer: HitAnswer, read: &ToolRead<'_>) -> HitAnswer` - A pick put into an axis slot that takes an axis off a body: a curve of a sketch is an axis only where it is a line standing somewhere ([`qymcad_ops::seen_line`]) - an arc or a circle is refused at the click (`axis-not-a-line`), for every tool with an axis; a second vertex picked after one joins it, so two vertices make the axis through them, and the same vertex twice is refused (`msg-points-coincide`); any other pick stands alone in the slot.
+
 ## `qymcad_tool::usual::inputs`
 
 The inputs of a tool once what it waits for is in: what a `request` hook builds its request from, and the first
@@ -1496,6 +1535,10 @@ What most tools do, written once: the state of a fresh take from the selection, 
 - `pub fn sort_into_slots(spec: &ToolSpec, handed: &Handed) -> Sorted` - The selection split for a tool, sorted into its slots: each thing taken goes into the first slot, in the spec's order, that takes it and has room; what finds no room is left, with what the tool did not take at all.
 - `impl ToolStart`
   - `pub fn nothing(origin: Origin) -> ToolStart` - A start with nothing: no selection, no preset, nothing kept, no settings, taken at `origin`.
+- `pub fn reopen_start(spec: &ToolSpec, settings: &crate::ToolSettings) -> ToolStart` - THE START OF A TOOL REOPENED ON A RECORD: nothing selected, taken by a double click, its modes at their defaults (the record says the ones it holds), and the person's settings and the values the tool keeps standing for the fields the record stores no number for (the length of an extrusion through all, to a face or to a plane) - a field starts as a fresh take starts it, so a mode that needs no value is not asked for one.
+- `pub fn reopen_state(spec: &ToolSpec, settings: &crate::ToolSettings) -> ToolState` - THE STATE A REOPEN STARTS FROM: the fresh state of [`reopen_start`], before the record is read back into it.
+- `pub(crate) fn kept_of(spec: &ToolSpec, settings: &crate::ToolSettings) -> Option<Remembered>` - What the tool keeps of its last use, as the person's settings hold it: its modes and fields, or its modes alone for a tool that remembers nothing else.
+- `pub(crate) fn settings_of(spec: &ToolSpec, settings: &crate::ToolSettings) -> Vec<SettingNumber>` - The numbers of the settings the defaults of the tool's fields read.
 - `pub fn start_from_selection(spec: &ToolSpec, start: &ToolStart) -> ToolState` - The state of a fresh take: each mode at its default, then as kept, then as the command presets it; each switch the same; the slots holding what the selection gave them; each field at its default (a number, a setting, what was kept; a field of words empty, for the tool's start to fill); editing nothing; taken where the start says.
 - `fn default_entry(field: &FieldSpec, start: &ToolStart) -> FieldEntry` - The entry a field starts with.
 - `pub fn let_go_again(spec: &ToolSpec, state: &ToolState, pick: &Pick, slot: &SlotKey) -> Option<HitAnswer>` - A click on what the slot `slot` holds lets it go, as the released workbenches let go a pick a second click landed on (a plane, a body, a face of a part); `None` when the click gives the slot something it does not hold, and the usual rule places it.
@@ -1506,12 +1549,13 @@ What most tools do, written once: the state of a fresh take from the selection, 
 - `pub fn pointer_on_sheet(at: PointerPlace) -> Option<Point2>` - The pointer on the sheet, when it is over the sheet.
 - `pub fn sheet_point_at(hit: SketchHit, at: PointerPlace, point_at: impl FnOnce(Id<SketchPointRec>) -> Option<Point2>) -> Option<Point2>` - THE POINT OF THE SHEET A HIT OF A SKETCH STANDS AT, the pointer standing at `at`: a point of the sketch where `point_at` says it stands; a place on a curve, the middle of a line, a quadrant, a crossing of two curves, a node of the grid or a place on an edge of a reference body where the picker put it; the pointer itself over an axis or a size caption.
 - `pub fn release_every_pick(spec: &ToolSpec, state: &ToolState) -> Back` - THE STEP BACK OF A TOOL, in every workbench: every pick let go at once, the fields as typed, so the next Esc puts the tool down; with nothing picked the tool goes at the first.
-- `pub fn reopen_from_values(spec: &ToolSpec, target: &crate::ReopenTarget, doc: &DocView<'_>) -> Result<ToolState, Refusal>` - The state of a tool reopened on a record: a fresh state with nothing selected, editing the record, every field the operation stores read back from the record as it stands - its formula as typed, its number in canonical text, the name it holds.
+- `pub fn reopen_from_values(spec: &ToolSpec, target: &crate::ReopenTarget, read: &crate::ToolRead<'_>) -> Result<ToolState, Refusal>` - The state of a tool reopened on a record: a fresh state of [`reopen_start`], editing the record, every field the operation stores read back from the record as it stands - its formula as typed, its number in canonical text, the name it holds.
 - `pub fn reopened_field(doc: &DocView<'_>, key: &ValueKey) -> Option<FieldEntry>` - A stored value as the field of a reopened tool holds it: its formula as typed, its number in canonical text in the unit its spec shows it in (per cent for a share), the name it holds.
-- `pub fn axis_values(on: &AxisOnBody) -> Vec<SlotValue>` - The values of an axis slot that give back an axis read off a body as a record holds it ([`AxisOnBody`]): an edge or a round face as the axis it gives, two vertices in their order, each on the body the record names, so a reopened pick comes back on that body with nothing built.
 - `fn stored(doc: DocView<'_>, key: &ValueKey) -> Option<ValueInput>` - What is stored under a key.
 - `pub fn value_key(field: &OpField, editing: &Editing, doc: &DocView<'_>) -> Option<ValueKey>` - The key of the stored value a field of a tool edits, when the tool edits a record that holds it: the one rule of the operations ([`value_key_of`]) over the record edited.
 - `pub fn field_value_spec(field: &FieldSpec, draft: Option<&OpRequest>, editing: &Editing, doc: &DocView<'_>) -> Option<ValueSpec>` - The spec a field is judged by, from the one place it is declared: the stored value's spec for a record being edited (routed by [`Specs`]), the kind's field table of the node the draft makes, the declaration of a kind before its record exists, or the tool's own spec.
+- `fn stored_field_spec(field: &FieldSpec, draft: Option<&OpRequest>, editing: &Editing, doc: DocView<'_>) -> Option<ValueSpec>` - The spec a field's value is stored by, from the one place it is declared ([`field_value_spec`] less the bound of typing).
+- `fn typed_count(spec: ValueSpec) -> ValueSpec` - THE BOUND OF A COUNT TYPED: a count field of a tool takes at most [`qymcad_value::Limits::MAX_PATTERN_ALONG`] copies, whatever more a document holds and opens with (a file of the released program, a pattern made before).
 - `pub fn declared_quantity(field: &FieldSpec) -> Option<qymcad_value::Quantity>` - The quantity a field is shown in by its declaration alone, with no document and no draft: the tool's own spec, or the spec its operation field declares for every record.
 - `fn declared_op_spec(op: OpField) -> Option<ValueSpec>` - The spec an operation field declares for every record of it, read from its table alone.
 - `fn heart(draft: &OpRequest) -> &OpRequest` - The change a draft asks at heart: the draft without the names given with it, and of a batch its first step, the steps after it being what that change takes along (as [`crate::OpKind::of`] reads a batch).

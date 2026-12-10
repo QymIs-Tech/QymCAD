@@ -12,8 +12,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use qymcad_curve2::wire::{EdgeRole, encode};
-use qymcad_curve2::{Arc2, Contour, Curve, Segment2, Sweep, TaggedEdge};
+use qymcad_curve2::{Arc2, Contour, Curve, Segment2, Sweep, TaggedEdge, wire::EdgeRole, wire::encode};
 use qymcad_kernel_port::{
     Answer, BodyKey, BodyKind, BooleanAsk, Combine, DraftAsk, EdgeChoice, EdgeInfo, EntityKey, FaceInfo, FaceRole,
     Hand, HelicalAsk, HelixKind, HelixPitch, HelixRun, HoleAsk, HoleDepth, HoleSite, HoleTool, Intent, Joining,
@@ -679,7 +678,8 @@ pub(crate) fn pattern(copies: Vec<Placement>) -> Step {
 
 /// The body mirrored in `plane`, kept beside its image.
 pub(crate) fn mirror(plane: Plane) -> Step {
-    Step::plain(Work::Mirror(MirrorAsk { plane, of: MirrorOf::Body { keeps: MirrorKeeps::Both } }), Intent::Places)
+    let of = MirrorOf::Body { keeps: MirrorKeeps::Both };
+    Step::plain(Work::Mirror(MirrorAsk { plane, of, with: Vec::new() }), Intent::Places)
 }
 
 /// The body split by `plane` into `pieces`.

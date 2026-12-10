@@ -71,9 +71,9 @@ fn zone_at(rect: egui::Rect, y: f32) -> DropZone {
 }
 
 impl Carry {
-    /// A row whose drag began is taken; only a component and a node of the timeline are carried.
+    /// A row whose drag began is taken; only a component, a node of the timeline and a sketch are carried.
     pub(super) fn started(&mut self, response: &egui::Response, id: AnyId) {
-        if response.drag_started() && matches!(id, AnyId::Component(_) | AnyId::Node(_)) {
+        if response.drag_started() && matches!(id, AnyId::Component(_) | AnyId::Node(_) | AnyId::Sketch(_)) {
             self.taken = Some(id);
             self.aim = None;
         }

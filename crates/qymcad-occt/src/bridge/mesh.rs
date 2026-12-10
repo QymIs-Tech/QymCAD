@@ -74,6 +74,9 @@ pub(crate) struct EdgeRow {
     pub(crate) end_vertex: Option<u32>,
     /// Its curve laid as points.
     pub(crate) polyline: Vec<Point3>,
+    /// The faces on its sides as the shape holds them now, each once: two, one for a seam, none for an edge whose
+    /// faces could not be asked.
+    pub(crate) faces: Vec<Label>,
 }
 
 /// The edges of a shape and its vertices.
@@ -254,6 +257,8 @@ fn edge_of(row: &QymEdgeRow, points: &[QymPoint3], step: &'static str) -> Result
         start_vertex: row.start_vertex.held(),
         end_vertex: row.end_vertex.held(),
         polyline,
+        // a side zeroed (a label of no kind) holds no face
+        faces: [row.first_face, row.second_face].into_iter().filter_map(Label::of).collect(),
     }))
 }
 

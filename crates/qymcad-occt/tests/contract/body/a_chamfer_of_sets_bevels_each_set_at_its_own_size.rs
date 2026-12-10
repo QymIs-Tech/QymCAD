@@ -109,6 +109,8 @@ fn outcome(k: &mut Kernel, case: &Case) -> Outcome {
         turned: Vec::new(),
         chain: ChainReach::Tangent,
         corner: case.corner,
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        spans: Vec::new(),
     });
     let before = k.volume(case.body);
     match k.apply(Ask::on(Lands { body: OUT, from: case.body }, work, Intent::ChangesFaces)) {

@@ -14,6 +14,11 @@ use crate::part_profile::{HOLE_RADIUS, block_with_circle_on_top, last_kind, refu
 use crate::{start, value_names};
 
 mod faces;
+mod letter_rewritten;
+mod lost;
+mod ring_in_space;
+mod to_face;
+mod tray_bosses;
 
 /// The block with a square 5 x 5 drawn on its top from (5, 5) of the sheet.
 fn block_with_square_on_top(name: &str) -> Driver {
@@ -26,6 +31,12 @@ fn block_with_square_on_top(name: &str) -> Driver {
         driver.use_tool(&ToolUse::drawn(rect, corners)).expect("the square");
     });
     driver
+}
+
+/// How many contours the last extrusion of the part holds as its profile.
+fn profiles(driver: &Driver) -> Option<usize> {
+    let Some(FeatureKind::Prism(prism)) = last_kind(driver, FeatureCode::Prism) else { return None };
+    Some(prism.profiles.len())
 }
 
 /// The volume of the largest solid shown, mm^3, from its display mesh.
@@ -44,8 +55,8 @@ pub(crate) fn solid_volume(driver: &mut Driver) -> Option<f64> {
 
 /// THE OPERATION CHOSEN IN A REOPEN REACHES THE NODE AND THE BODY, for every tool of a sketch with a choice of
 /// operation that a block can show both ways: a cut into the top of the block (an extrusion 5 deep of a circle; a whole
-/// turn of a square 5..10 off the X axis of the sketch on the top, a quarter of its ring inside the block), reopened by a
-/// double click on its row, switched to an addition and applied, is an addition - the node says so and the body
+/// turn of a square 5..10 off the X axis of the sketch on the top, a quarter of its ring inside the block), reopened by
+/// a double click on its row, switched to an addition and applied, is an addition - the node says so and the body
 /// changes. Reported behaviour: a reopened cut switched to "Add" and applied changed nothing.
 #[test]
 fn the_operation_chosen_in_a_reopen_reaches_the_node_and_the_body() {
@@ -104,10 +115,10 @@ fn the_operation_chosen_in_a_reopen_reaches_the_node_and_the_body() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
-/// The sweep's row: the square of 10 swept 40 up along a line of a sketch, added to a box of 20 about the origin (8 000,
-/// sharing 10 x 10 x 20 with the bar: 10 000), reopened and given Cut, is a cut (6 000): an
-/// operation switched in a reopen reaches the node, where the released program refused a sweep laid with Add along a sketch
-/// line given Cut ("This sweep was made with Add along a sketch ...", `msg-sweep-laid-as-addition`).
+/// The sweep's row: the square of 10 swept 40 up along a line of a sketch, added to a box of 20 about the origin (8
+/// 000, sharing 10 x 10 x 20 with the bar: 10 000), reopened and given Cut, is a cut (6 000): an operation switched in
+/// a reopen reaches the node, where the released program refused a sweep laid with Add along a sketch line given Cut
+/// ("This sweep was made with Add along a sketch ...", `msg-sweep-laid-as-addition`).
 fn sweep_switched_in_a_reopen() -> Vec<String> {
     let mut faults = Vec::new();
     let mut driver = start("reopen-combine-sweep");
@@ -166,9 +177,10 @@ fn preview_volume(driver: &Driver) -> Option<f64> {
         .flatten()
 }
 
-/// THE PREVIEW STANDS WHILE A NEW ONE IS WORKED OUT: a circle 10 across on the top of the block pushed up 3, previewed; a digit typed on into the length, the body of the last preview is still shown in the frame right after,
-/// before the check of the new length answers, and the new one replaces it once it does. Reported behaviour: the
-/// preview blinked out at every key typed.
+/// THE PREVIEW STANDS WHILE A NEW ONE IS WORKED OUT: a circle 10 across on the top of the block pushed up 3, previewed;
+/// a digit typed on into the length, the body of the last preview is still shown in the frame right after, before the
+/// check of the new length answers, and the new one replaces it once it does. Reported behaviour: the preview blinked
+/// out at every key typed.
 #[test]
 fn the_preview_stands_while_a_new_one_is_worked_out() {
     let mut driver = block_with_circle_on_top("preview-stands");
@@ -560,8 +572,8 @@ fn the_section_applied_stays_on_and_the_tool_is_put_down() {
 
 /// THE KEY OF SEEING THROUGH IS A LETTER IN A FIELD: the shell taken on the block, waiting for faces - W held with the
 /// keyboard free sees the bodies through; the top clicked, which draws the field of its thickness, the thickness typed
-/// so the keyboard stands in it; W held there - a click still takes the face in front. Reported behaviour: "w" typed into a name left the bodies
-/// see-through, and a click took the back wall.
+/// so the keyboard stands in it; W held there - a click still takes the face in front. Reported behaviour: "w" typed
+/// into a name left the bodies see-through, and a click took the back wall.
 #[test]
 fn the_key_of_seeing_through_is_a_letter_in_a_field() {
     let mut driver = start("see-through-in-field");
@@ -617,4 +629,73 @@ fn a_contour_picked_in_the_view_gives_the_keyboard_back_to_the_box() {
     let length = driver.field_text("length");
     driver.quit();
     assert_eq!(length.as_deref(), Some("15"), "the field of the length after 15 typed");
+}
+
+/// Whether the extent of `kind`, an extrusion, is the one the extent mode `extent` names.
+fn extent_is(kind: Option<&FeatureKind>, extent: &str) -> bool {
+    let Some(FeatureKind::Prism(prism)) = kind else { return false };
+    match prism.extent {
+        qymcad_doc::Extent::ThroughAll { .. } => extent == "through-all",
+        qymcad_doc::Extent::ThroughAllBothSides => extent == "through-both",
+        qymcad_doc::Extent::Length { .. }
+        | qymcad_doc::Extent::Symmetric { .. }
+        | qymcad_doc::Extent::TwoSides { .. }
+        | qymcad_doc::Extent::ToFace { .. }
+        | qymcad_doc::Extent::ToPlane { .. }
+        | qymcad_doc::Extent::AlongFace { .. } => false,
+    }
+}
+
+/// An extent a cut is made with, and the extent it is switched to when reopened.
+struct Switch {
+    made: &'static str,
+    then: &'static str,
+}
+
+/// A CUT WITH NO LENGTH REOPENED APPLIES WITHOUT ONE: the circle on the block cut through everything (or through both
+/// sides), applied, reopened by its row, switched to the other extent with no length and applied with Enter - the
+/// node holds the new extent, nothing is refused and the tool is put down. Reported behaviour: an extrusion in a mode
+/// that needs no value, reopened, insisted on a value and could not be applied.
+#[test]
+fn a_cut_with_no_length_reopened_by_its_row_applies_without_a_length() {
+    let mut faults = Vec::new();
+    for Switch { made, then } in
+        [Switch { made: "through-all", then: "through-both" }, Switch { made: "through-both", then: "through-all" }]
+    {
+        let mut driver = block_with_circle_on_top(&format!("reopen-no-length-{made}"));
+        let circle = *sketches(&driver).last().expect("the sketch on the top");
+        driver.select_row(circle).expect("the sketch on the top selected");
+        let extrude = driver.tool("part", code!("extrude")).expect("the extrusion");
+        driver.take(&extrude).expect("the extrusion taken");
+        driver.settle().expect("settled");
+        let mode = |group, choice: &str| qymcad_tool::ModeIs {
+            group: ModeKey::of(group),
+            choice: ChoiceKey::of(qymcad_tool::Code::new(choice).expect("a code")),
+        };
+        driver.set_mode(&mode(code!("combine"), "cut")).expect("the cut chosen");
+        driver.set_mode(&mode(code!("extent"), made)).expect("the extent chosen");
+        driver.settle().expect("settled");
+        driver.enter().expect("applied");
+        driver.settle().expect("settled");
+        if !extent_is(last_kind(&driver, FeatureCode::Prism).as_ref(), made) {
+            faults.push(format!("{made}: GUARD the cut is not made {made}"));
+            driver.quit();
+            continue;
+        }
+        let node = driver.last_node(Some(FeatureCode::Prism)).expect("the cut");
+        driver.open_row(node).expect("the cut reopened");
+        driver.settle().expect("settled");
+        driver.set_mode(&mode(code!("extent"), then)).expect("the other extent chosen");
+        driver.settle().expect("settled");
+        let before = refusals(&driver).len();
+        driver.enter().expect("Enter");
+        driver.settle().expect("settled");
+        let held = driver.harness().held(|_| ()).is_some();
+        let refused: Vec<String> = refusals(&driver).into_iter().skip(before).collect();
+        if !extent_is(last_kind(&driver, FeatureCode::Prism).as_ref(), then) || held || !refused.is_empty() {
+            faults.push(format!("{made} -> {then}: held {held}, refused {refused:?}"));
+        }
+        driver.quit();
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
 }

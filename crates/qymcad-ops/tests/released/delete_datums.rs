@@ -8,7 +8,7 @@
 //! a body is derived and never kept apart from its node, so nothing of it is left to prune. A
 //! plane from a face of a block and an axis from the round face of a cylinder go red when their body is deleted alone,
 //! rather than standing green where the face was. A sketch
-//! on a face of a body deleted alone freezes where the face was (`delete_neighbours.rs`).
+//! on a face of a body deleted alone stands where the face was, marked (`delete_neighbours.rs`).
 
 use qymcad_doc::{
     AnyId, ArrayAxis, AxisDef, BasePlane, CircularArrayFeature, Combine, DatumNumber, DatumValue, Extent, FeatureKind,
@@ -45,7 +45,7 @@ fn holds(bench: &Bench, ask: impl Fn(qymcad_doc::DocView<'_>) -> bool) -> bool {
 }
 
 #[test]
-fn a_plane_deleted_takes_its_sketch_and_body_with_its_dependents_and_alone_leaves_them_red() {
+fn a_plane_deleted_takes_its_sketch_and_body_with_its_dependents_and_alone_leaves_the_sketch_standing_marked() {
     let mut faults = Vec::new();
     let mut bench = Bench::new("ported-delete-plane-cascade");
     let built = on_plane(&mut bench);
@@ -68,13 +68,23 @@ fn a_plane_deleted_takes_its_sketch_and_body_with_its_dependents_and_alone_leave
     if !holds(&bench, |doc| doc.sketch(built.sketch).is_some()) {
         faults.push(String::from("alone, the sketch on the plane went too"));
     }
-    if !red(&bench, built.body) {
-        faults.push(String::from("alone, the body of the sketch on the plane is not red"));
+    // a sketch does not depend on the history: its plane gone, it stands where it stood, marked, and what is built of
+    // it builds
+    if red(&bench, built.body) {
+        faults.push(String::from("alone, the body of the sketch on the plane is red"));
     }
-    let gone = RebuildRefusal::InputGone { input: AnyId::Plane(built.plane) };
-    let said = refusal_of(&bench, node_of(&bench, AnyId::Sketch(built.sketch)));
-    if said != Some(gone.at(RefusalPlace::Record(AnyId::Plane(built.plane)))) {
-        faults.push(format!("alone, the sketch on the plane does not say its plane is gone: {said:?}"));
+    let sketch_node = node_of(&bench, AnyId::Sketch(built.sketch));
+    let marked = bench
+        .session
+        .read()
+        .derived()
+        .node(sketch_node)
+        .is_some_and(|node| node.notes.contains(&qymcad_rebuild::NodeNote::SeatLost));
+    if !marked {
+        faults.push(format!(
+            "alone, the sketch on the plane is not marked as standing where it stood: {:?}",
+            refusal_of(&bench, sketch_node)
+        ));
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }
@@ -228,8 +238,11 @@ fn node_of(bench: &Bench, item: AnyId) -> Id<Node> {
     bench.doc(|doc| qymcad_doc::node_holding(doc, item).map(|node| node.id)).expect("the node of the item")
 }
 
+/// A DATUM ON A BODY DELETED ALONE STANDS WHERE IT STOOD, MARKED AS A SUPPORT LOST: a plane 5 above the top of a block
+/// and an axis on the side of a cylinder, the block and the cylinder deleted alone - both datums stand built at their
+/// last places, marked ([`qymcad_rebuild::NodeNote::SeatLost`]), not refused: a datum is no step of the history.
 #[test]
-fn a_datum_on_a_body_deleted_alone_goes_red() {
+fn a_datum_on_a_body_deleted_alone_stands_where_it_stood_marked_lost() {
     let mut bench = Bench::new("ported-datum-on-deleted-body");
     let block = bench.box_primitive(crate::bench::Block {
         size: qymcad_math::Vec3 { x: 40.0, y: 30.0, z: 10.0 },
@@ -260,12 +273,74 @@ fn a_datum_on_a_body_deleted_alone_goes_red() {
     assert!(!red(&bench, plane_node) && !red(&bench, axis_node), "GUARD: a datum on its body is red before the delete");
     deleted(&mut bench, AnyId::Node(block), Cascade::Alone);
     deleted(&mut bench, AnyId::Node(tube), Cascade::Alone);
+    let stands_lost = |node: Id<Node>| {
+        bench.derived().node(node).is_some_and(|n| {
+            n.outcome == qymcad_rebuild::NodeOutcome::Built && n.notes.contains(&qymcad_rebuild::NodeNote::SeatLost)
+        })
+    };
     let mut faults = Vec::new();
-    if !red(&bench, plane_node) {
-        faults.push("the plane from the face of the deleted block stands green");
+    if !stands_lost(plane_node) {
+        faults.push("the plane from the face of the deleted block is not standing marked lost");
     }
-    if !red(&bench, axis_node) {
-        faults.push("the axis from the face of the deleted cylinder stands green");
+    if !stands_lost(axis_node) {
+        faults.push("the axis from the face of the deleted cylinder is not standing marked lost");
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A SKETCH WHOSE SUPPORT IS GONE IS GIVEN A PLANE WHERE IT STANDS: a plane 20 above XY, a sketch on it with a square
+/// pushed 5, the plane deleted alone - the sketch stands where it stood, marked; "a plane where it stands" asked - a
+/// datum plane is made, the sketch seated on it, no longer marked, standing where it stood (its frame as before), its
+/// body still built; one undo gives back the sketch marked on no plane. Reported behaviour: a sketch whose support was
+/// gone could only stand marked.
+#[test]
+fn a_sketch_whose_support_is_gone_is_given_a_plane_where_it_stands() {
+    let mut faults = Vec::new();
+    let mut bench = Bench::new("sketch-plane-where-it-stands");
+    let built = on_plane(&mut bench);
+    let frame_of = |bench: &Bench| bench.session.read().derived().sketch(built.sketch).map(|derived| derived.frame);
+    let before = frame_of(&bench);
+    deleted(&mut bench, AnyId::Plane(built.plane), Cascade::Alone);
+    let sketch_node = node_of(&bench, AnyId::Sketch(built.sketch));
+    let marked = |bench: &Bench| {
+        bench
+            .session
+            .read()
+            .derived()
+            .node(sketch_node)
+            .is_some_and(|node| node.notes.contains(&qymcad_rebuild::NodeNote::SeatLost))
+    };
+    if !marked(&bench) {
+        faults.push("GUARD the sketch whose plane went is marked".to_owned());
+    }
+    let made = bench.run(&qymcad_ops::OpRequest::Sketch(qymcad_ops::SketchOp::PlaneWhereItStands(built.sketch)));
+    bench.settle();
+    let plane = plane_made(&made);
+    let seated = holds(&bench, |doc| {
+        plane.is_some_and(|plane| {
+            doc.sketch(built.sketch).is_some_and(|s| s.plane == qymcad_doc::SketchPlane::Datum(plane))
+        })
+    });
+    if !seated {
+        faults.push(format!("no plane made and the sketch seated on it: made {made:?}"));
+    }
+    if marked(&bench) {
+        faults.push("the sketch on its own plane is still marked".to_owned());
+    }
+    let after = frame_of(&bench);
+    let same = before.is_some_and(|was| {
+        after.is_some_and(|now| was.origin.distance(now.origin) < 1e-6 && (was.x.get() - now.x.get()).length() < 1e-9)
+    });
+    if !same {
+        faults.push(format!("the sketch moved: {before:?} -> {after:?}"));
+    }
+    if red(&bench, built.body) {
+        faults.push("the body of the sketch is red".to_owned());
+    }
+    bench.undo_steps(1);
+    bench.settle();
+    if !marked(&bench) {
+        faults.push("one undo did not give back the sketch marked".to_owned());
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }

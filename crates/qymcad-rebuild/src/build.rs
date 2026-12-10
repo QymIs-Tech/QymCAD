@@ -1,12 +1,12 @@
 //! One node built on one kernel session: the build door of the port, then the parting of a result that fell into
 //! several solids into the node's slots, then what the person's tools need of every landed body (solid or sheet, the
-//! kind of each face, the axis of each round face). The one job owned here is "run a translated node on a session"; it runs on the document's
-//! session or on a parcel of a wave alike, so a node builds the same on any thread.
+//! kind of each face, the axis of each round face). The one job owned here is "run a translated node on a session"; it
+//! runs on the document's session or on a parcel of a wave alike, so a node builds the same on any thread.
 //!
 //! A part holds as many bodies as its operations leave apart: the pieces of an addition, a cut or an intersection
-//! become the node's slots. The pieces keep their slots across edits: every piece the node had takes the free solid nearest the
-//! point it stood at, the node's own slot first; a solid no piece takes gets the next slot, the biggest first; a piece
-//! with no solid left loses its slot, and what stood on it turns red.
+//! become the node's slots. The pieces keep their slots across edits: every piece the node had takes the free solid
+//! nearest the point it stood at, the node's own slot first; a solid no piece takes gets the next slot, the biggest
+//! first; a piece with no solid left loses its slot, and what stood on it turns red.
 
 use std::collections::BTreeMap;
 
@@ -97,8 +97,24 @@ fn solid_count(session: &dyn KernelSession, body: qymcad_kernel_port::BodyKey) -
 /// Builds `job` on `session`.
 pub(crate) fn build(session: &mut dyn KernelSession, job: &NodeJob, stop: &dyn Stop) -> NodeBuilt {
     let node = job.node;
+    // the most solids any body worked on holds: the source, and the bodies set beside it (a clone of a part of several
+    // bodies) - a body already of pieces is not parted further, whichever of them it is
+    let beside: &[qymcad_kernel_port::BodyKey] = if let Work::Move(ask) = &job.op.work {
+        &ask.with
+    } else if let Work::Mirror(ask) = &job.op.work {
+        &ask.with
+    } else {
+        &[]
+    };
     let source_pieces = match job.parting {
-        Parting::Parts => job.op.source.map_or(0, |source| solid_count(session, source)),
+        Parting::Parts => job
+            .op
+            .source
+            .into_iter()
+            .chain(beside.iter().copied())
+            .map(|body| solid_count(session, body))
+            .max()
+            .unwrap_or(0),
         Parting::Whole => 0,
     };
     let landed = match session.apply(&job.op, stop) {
@@ -114,9 +130,27 @@ pub(crate) fn build(session: &mut dyn KernelSession, job: &NodeJob, stop: &dyn S
     };
     if parts.len() < 2 {
         let body = described(session, own, landed);
-        return NodeBuilt { node, result: Ok(vec![body]), pieces: PieceMemo::default() };
+        let pieces = whole_piece(&body);
+        return NodeBuilt { node, result: Ok(vec![body]), pieces };
     }
     part(session, job, &parts, stop)
+}
+
+/// THE PIECE OF A NODE THAT CAME OUT WHOLE: its own slot, marked by its face of the least name, so a later build that
+/// parts it - the node now meeting a body it stands apart from, after the sketch under it was put on another face, the
+/// first node of the part now added to a post - gives the own slot to the piece it made, not to the biggest. Reported
+/// behaviour: a rounding on the extrusion of a sketch put on another face lost its edge, and the post the extrusion
+/// now stood beside was taken in its place.
+///
+/// The mark is the rule the kernel marks a solid by (`Question::Solids`): the least of the names of its faces, every
+/// face of a landed body being named. It is read off the faces landed rather than asked: the kernel's answer weighs
+/// each solid for its centre of mass, work a node that came out whole has no other use for. The place is the middle of
+/// the box of its mesh, the nearest-solid fallback a mark not found falls to; a body with no mesh records no piece.
+fn whole_piece(body: &LandedBody) -> PieceMemo {
+    let built = &body.landed.built;
+    let mark = built.faces().iter().map(|face| face.name).min_by_key(|name| name.bits());
+    let pieces = built.mesh().bounds().centre().map(|at| PieceAt { slot: BodySlot::OWN, at, mark });
+    PieceMemo { pieces: pieces.into_iter().collect() }
 }
 
 /// A landed body with what the tools read of it.
@@ -150,8 +184,8 @@ fn round_axes(faces: &[FaceInfo]) -> BTreeMap<NameId, AxisLine> {
         .collect()
 }
 
-/// The slot of every solid: the pieces the node had take the nearest free solid, the own slot first; the rest get new
-/// slots, the biggest first.
+/// The slot of every solid: each piece the node had takes the free solid bearing its mark - the nearest of them when
+/// several bear it - else the nearest free solid, the own slot first; the rest get new slots, the biggest first.
 fn slots(job: &NodeJob, parts: &[SolidInfo]) -> Vec<Slotted> {
     let mut free: Vec<usize> = (0..parts.len()).collect();
     let mut out: Vec<Slotted> = Vec::new();
@@ -172,13 +206,17 @@ fn slots(job: &NodeJob, parts: &[SolidInfo]) -> Vec<Slotted> {
         had.retain(|p| p.slot != BodySlot::OWN);
     }
     for piece in had {
-        let nearest = free.iter().copied().enumerate().min_by(|(_, a), (_, b)| {
-            let da = parts.get(*a).map_or(f64::INFINITY, |s| s.centre.distance(piece.at));
-            let db = parts.get(*b).map_or(f64::INFINITY, |s| s.centre.distance(piece.at));
-            da.total_cmp(&db)
-        });
-        if let Some((at, solid)) = nearest {
-            free.remove(at);
+        // the nearest of the solids bearing the piece's mark, else the nearest of all to where it stood
+        let off =
+            |at: usize| free.get(at).and_then(|f| parts.get(*f)).map_or(f64::INFINITY, |s| s.centre.distance(piece.at));
+        let bears = |at: &usize| {
+            let mark = free.get(*at).and_then(|f| parts.get(*f)).and_then(|s| s.mark);
+            piece.mark.is_some() && mark == piece.mark
+        };
+        let marked = (0..free.len()).filter(bears).min_by(|a, b| off(*a).total_cmp(&off(*b)));
+        let nearest = || (0..free.len()).min_by(|a, b| off(*a).total_cmp(&off(*b)));
+        if let Some(at) = marked.or_else(nearest) {
+            let solid = free.remove(at);
             out.push(Slotted { slot: piece.slot, solid });
         }
     }
@@ -262,7 +300,7 @@ fn part(session: &mut dyn KernelSession, job: &NodeJob, parts: &[SolidInfo], sto
     let pieces = PieceMemo {
         pieces: assigned
             .iter()
-            .filter_map(|s| parts.get(s.solid).map(|info| PieceAt { slot: s.slot, at: info.centre }))
+            .filter_map(|s| parts.get(s.solid).map(|info| PieceAt { slot: s.slot, at: info.centre, mark: info.mark }))
             .collect(),
     };
     let mut result: Vec<LandedBody> = own.into_iter().collect();

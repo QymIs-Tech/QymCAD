@@ -5,17 +5,17 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use qymcad_notice::Notice;
-use qymcad_phrase::Tone;
+use qymcad_phrase::{Phrase, Tone, key};
 use qymcad_select::{SelectionChange, SelectionOp, ToolStart as Handed};
 
 use super::{
     Chain, GestureJob, HeldTool, HostEffect, HostView, Keyboard, PutDownWhy, ShownBy, Stage, StartKind, TakeAnswer,
-    TakeRequest, ToolHost, ToolSettings, refresh, step,
+    TakeRequest, ToolHost, refresh, step,
 };
 use crate::said::{self, HostSaid};
 use crate::{
     EditingKind, FieldDefault, FieldKey, Flow, Follow, Gesture, GrabBy, GrabHands, ModeKey, Origin, Pick, Remember,
-    Remembered, SettingNumber, ToolSpec, ToolStart, ViewRequest, usual,
+    ToolSpec, ToolStart, ViewRequest, usual,
 };
 
 /// Whether the box of a tool owes the keyboard to its first field once, as `keyboard` says. A tool a press of the view
@@ -54,10 +54,11 @@ pub(super) fn take(host: &mut ToolHost, request: TakeRequest, view: &HostView<'_
         left,
         places,
         preset: request.preset.clone(),
-        kept: kept(spec, view.settings),
-        settings: settings_of(spec, view.settings),
+        kept: usual::kept_of(spec, view.settings),
+        settings: usual::settings_of(spec, view.settings),
         origin: request.origin.clone(),
     };
+    let blank = || fresh(BTreeMap::new(), Vec::new(), Vec::new());
     let started = match &request.start {
         StartKind::Fresh => {
             let handed = view.selection.for_tool(&usual::slots_accept(spec));
@@ -67,7 +68,7 @@ pub(super) fn take(host: &mut ToolHost, request: TakeRequest, view: &HostView<'_
             tool.start(&fresh(sorted.picks, sorted.left, handed.places), &view.read())
         }
         StartKind::Grabbed(grab) => match grab.hands {
-            GrabHands::Nothing => tool.start(&fresh(BTreeMap::new(), Vec::new(), Vec::new()), &view.read()),
+            GrabHands::Nothing => tool.start(&blank(), &view.read()),
             // what the slots do not take stays selected and is not said: the press, not the selection, took the tool
             GrabHands::Selection => {
                 let handed = view.selection.for_tool(&usual::slots_accept(spec));
@@ -77,10 +78,7 @@ pub(super) fn take(host: &mut ToolHost, request: TakeRequest, view: &HostView<'_
         },
         StartKind::Reopen(target) => tool.reopen(target, &view.read()),
         StartKind::Again(target) => {
-            told.push(Notice {
-                tone: Tone::Info,
-                phrase: qymcad_phrase::Phrase::new(qymcad_phrase::key!("g-paste-feature")),
-            });
+            told.push(Notice { tone: Tone::Info, phrase: Phrase::new(key!("g-paste-feature")) });
             tool.reopen(target, &view.read()).map(|state| again(state, *target, &view.read()))
         }
     };
@@ -144,33 +142,6 @@ pub(super) fn take(host: &mut ToolHost, request: TakeRequest, view: &HostView<'_
         effects.extend(step::picked(host, &pick, view));
     }
     TakeAnswer { effects, refused: None }
-}
-
-/// What a tool kept from its last use: every tool its choices of the bar (a rectangle from its centre stays from its
-/// centre at the next take, as the released tools kept the way chosen); a tool that remembers its fields its switches
-/// and the values of its kept fields too. Reported behaviour: no tool of the Sketch or the Part kept the choice of its
-/// bar.
-fn kept(spec: &ToolSpec, settings: &ToolSettings) -> Option<Remembered> {
-    let kept = settings.kept.get(&spec.id)?;
-    match spec.remembers {
-        Remember::ModesAndFields => Some(kept.clone()),
-        Remember::Nothing => {
-            Some(Remembered { modes: kept.modes.clone(), switches: Vec::new(), fields: Vec::new(), ..kept.clone() })
-        }
-    }
-}
-
-/// The numbers of the settings the defaults of the tool's fields read.
-pub(super) fn settings_of(spec: &ToolSpec, settings: &ToolSettings) -> Vec<SettingNumber> {
-    spec.fields
-        .iter()
-        .filter_map(|field| match &field.default {
-            FieldDefault::Setting(setting) => {
-                settings.setting_number(setting).map(|number| SettingNumber { setting: setting.clone(), number })
-            }
-            FieldDefault::Number(_) | FieldDefault::Derived | FieldDefault::Kept { .. } => None,
-        })
-        .collect()
 }
 
 /// The fields of a tool whose values it keeps.
@@ -261,7 +232,7 @@ pub(super) fn fresh_again(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostE
         places: Vec::new(),
         preset: held.preset.clone(),
         kept: Some(held.state.remembered(&spec.id, &kept_fields(spec))),
-        settings: settings_of(spec, view.settings),
+        settings: usual::settings_of(spec, view.settings),
         origin: held.origin.clone(),
     };
     match tool.start(&start, &view.read()) {

@@ -12,7 +12,7 @@ use qymcad_value::{Formula, NumberStyle, Quantity, shown_per_stored, shown_value
 
 use super::step::value_spec_of;
 use super::{HeldTool, HostView};
-use crate::{FieldEntry, FieldInput, FieldKey, FieldOrigin};
+use crate::{FieldEntry, FieldInput, FieldKey};
 
 /// Every number a tool put in a field of `held`, its own and the ones given per item, written in the decimals of the
 /// settings.
@@ -40,7 +40,7 @@ pub(super) fn numbers_as_shown(held: &mut HeldTool, view: &HostView<'_>) {
 /// decimals would show as 0 (a tolerance smaller than their step) keeps its own digits: a field reading 0 while it
 /// holds more would lie.
 fn as_shown(entry: &mut FieldEntry, numbers: NumberStyle, quantity: Quantity) {
-    if matches!(entry.origin, FieldOrigin::Typed | FieldOrigin::Kept) {
+    if entry.origin.keeps_its_text() {
         return;
     }
     let FieldInput::Parsed(ValueInput::Literal(number)) = &entry.input else { return };

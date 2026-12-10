@@ -13,8 +13,9 @@
 use std::collections::BTreeSet;
 
 use qymcad_doc::{
-    AnyId, BasePlane, ConstraintKind, ConstraintRec, DependencyIndex, DimMode, DimensionValue, EntityRec, Evaluation,
-    Id, Name, NameLinks, RoundSize, SketchPlane, SketchRec, Touch, ValueInput, ValueKey, body_part_name, display_name,
+    AnyId, BasePlane, ConstraintKind, ConstraintRec, ContourAsked, DependencyIndex, DimMode, DimensionValue, EntityRec,
+    Evaluation, Id, Name, NameLinks, RoundSize, SketchPlane, SketchRec, Touch, ValueInput, ValueKey, body_part_name,
+    display_name,
 };
 use qymcad_math::Length;
 use qymcad_notice::Notice;
@@ -64,6 +65,8 @@ pub(crate) struct CardCodes {
     stitch: RowCode,
     /// The toggle of the badges of the constraints shown.
     show: RowCode,
+    /// The toggle of the dimensions shown.
+    show_dims: RowCode,
     /// The dialog of the parameters.
     dialog: DialogKey,
 }
@@ -79,6 +82,7 @@ impl CardCodes {
             params: row("params")?,
             stitch: row("stitch")?,
             show: row(SHOW_CONSTRAINTS)?,
+            show_dims: row(crate::common::SHOW_DIMENSIONS)?,
             dialog: DialogKey::new(PARAMS_DIALOG).map_err(KitFault::from)?,
         })
     }
@@ -120,8 +124,14 @@ pub(crate) fn content(view: &BenchView<'_>, codes: &CardCodes, known: impl Fn(&S
     rows.push(UiRow::Toggle(ToggleRow {
         id: codes.show.clone(),
         word: MessageKey::Builtin(key!("sk-show-constraints")),
-        is: shown_lit(view.switches),
+        is: shown_lit(crate::constraint_badges::shown_constraints(view.switches)),
         hint: Some(MessageKey::Builtin(key!("sk-show-constraints-hint"))),
+    }));
+    rows.push(UiRow::Toggle(ToggleRow {
+        id: codes.show_dims.clone(),
+        word: MessageKey::Builtin(key!("sk-show-dimensions")),
+        is: shown_lit(crate::dimension_marks::shown_dimensions(view.switches)),
+        hint: Some(MessageKey::Builtin(key!("sk-show-dimensions-hint"))),
     }));
     rows.push(UiRow::Line);
     rows.push(UiRow::Button(ButtonRow {
@@ -159,7 +169,9 @@ pub(crate) fn head(view: &BenchView<'_>, sketch: &SketchRec, name: &RowCode, lin
     rows.extend(lineage.iter().cloned());
     rows.push(UiRow::Line);
     rows.push(UiRow::Note(Phrase::new(key!("sk-on")).with("what", plane_words(view, sketch))));
-    rows.push(UiRow::Heading(Phrase::new(key!("sk-contours-n")).with("n", Arg::count(sketch.contours.iter().count()))));
+    rows.push(UiRow::Heading(
+        Phrase::new(key!("sk-contours-n")).with("n", Arg::count(sketch.usable_contours(ContourAsked::Region).count())),
+    ));
     if let Some(source) = sketch.source.and_then(|id| view.doc.source(id)) {
         let bytes = qymcad_value::count32(source.bytes.len());
         let kb = Measure { value: f64::from(bytes) / 1024.0, precision: Precision::Tenths };
@@ -187,8 +199,9 @@ pub(crate) fn lineage(view: &BenchView<'_>, sketch: &SketchRec) -> Vec<UiRow> {
         .unwrap_or_default();
     // an extrusion reads the contours of the sketch, not its node: what is built on the sketch is what refers to
     // either
-    let mut dependents: BTreeSet<AnyId> = index.readers_of_node(node);
-    dependents.retain(|on| matches!(on, AnyId::Node(_)));
+    // each reader as the node it stands for: a sketch or a datum reading the sketch by its own node
+    let nodes = qymcad_doc::RecordNodes::of(view.doc);
+    let dependents: BTreeSet<AnyId> = index.reader_nodes(node, &nodes).into_iter().map(AnyId::Node).collect();
     let mut rows = Vec::new();
     let mut listed = |caption: Key, items: BTreeSet<AnyId>| {
         if items.is_empty() {
@@ -204,9 +217,9 @@ pub(crate) fn lineage(view: &BenchView<'_>, sketch: &SketchRec) -> Vec<UiRow> {
     rows
 }
 
-/// The state of the switch of the badges of the constraints, as the person set it.
-fn shown_lit(switches: &qymcad_tool::PathSwitches) -> Lit {
-    match crate::constraint_badges::shown_constraints(switches) {
+/// The state of a switch of the marks shown (the badges of the constraints, the dimensions), as the person set it.
+fn shown_lit(shown: ShowConstraints) -> Lit {
+    match shown {
         ShowConstraints::All => Lit::On,
         ShowConstraints::ConflictsOnly => Lit::Off,
     }
@@ -289,7 +302,10 @@ pub(crate) fn event(event: &UiEvent, view: &BenchView<'_>, codes: &CardCodes) ->
         UiEvent::Button(row) if *row == codes.params => vec![BenchAsk::Dialog(codes.dialog.clone())],
         UiEvent::Button(row) if *row == codes.stitch => stitch(sketch, view),
         UiEvent::Renamed(renamed) if renamed.row == codes.name => rename(view, sketch, &renamed.text),
-        UiEvent::Toggled(toggled) if toggled.row == codes.show => show_switch(toggled.is),
+        UiEvent::Toggled(toggled) if toggled.row == codes.show => show_switch(SHOW_CONSTRAINTS, toggled.is),
+        UiEvent::Toggled(toggled) if toggled.row == codes.show_dims => {
+            show_switch(crate::common::SHOW_DIMENSIONS, toggled.is)
+        }
         UiEvent::ListPicked(picked) => {
             constraint_of(picked).map(|c| vec![BenchAsk::Pick(AnyId::Constraint(c.id))]).unwrap_or_default()
         }
@@ -339,9 +355,9 @@ pub(crate) fn rename(view: &BenchView<'_>, sketch: &SketchRec, text: &str) -> Ve
         .collect()
 }
 
-/// The switch of the badges set from the panel.
-fn show_switch(lit: Lit) -> Vec<BenchAsk> {
-    crate::common::path_switch(SHOW_CONSTRAINTS)
+/// The switch of the marks shown, `code` (the badges, the dimensions), set from the panel.
+fn show_switch(code: &str, lit: Lit) -> Vec<BenchAsk> {
+    crate::common::path_switch(code)
         .ok()
         .map(|switch| vec![BenchAsk::Switch(SwitchSet { switch, lit })])
         .unwrap_or_default()

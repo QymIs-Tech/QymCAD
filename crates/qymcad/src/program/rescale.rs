@@ -2,7 +2,7 @@
 //! factors tried shown as one gesture of the session, kept as one step or dropped. The window is
 //! [`crate::panels::rescale`].
 
-use qymcad_doc::{FeatureField, FeatureKind, FeatureValue, Id, Node, SourceRec, ValueInput, ValueKey};
+use qymcad_doc::{FeatureField, FeatureValue, Id, Node, SourceRec, ValueInput, ValueKey};
 use qymcad_notice::{Notice, Source};
 use qymcad_ops::{ImportScale, LandOp, OpRequest, RescaleImport};
 use qymcad_session::{GestureStep, OpOutcome};
@@ -37,20 +37,9 @@ enum Tried {
     Yes,
 }
 
-/// The file `node` reads, when it is an import of a solid or a piece of a mesh.
-fn source_of(node: &Node) -> Option<Id<SourceRec>> {
-    if let FeatureKind::Import(import) = &node.kind {
-        Some(import.source)
-    } else if let FeatureKind::MeshPiece(piece) = &node.kind {
-        Some(piece.source)
-    } else {
-        None
-    }
-}
-
 /// Whether `node` is a node a double click scales again rather than reopens in a tool.
 pub(crate) fn rescaled(node: &Node) -> bool {
-    source_of(node).is_some()
+    node.kind.source().is_some()
 }
 
 /// The request of the import of `source` at `factor`.
@@ -104,7 +93,7 @@ impl Program {
         self.rescale_leave();
         let read = self.world.session.read();
         let doc = read.doc();
-        let Some(source) = doc.node(node).and_then(source_of) else { return };
+        let Some(source) = doc.node(node).and_then(|node| node.kind.source()) else { return };
         let file = doc.source(source).map(|record| record.file_name.clone()).unwrap_or_default();
         let key = ValueKey::Feature(FeatureValue { node, field: FeatureField::Scale });
         let start = read.state().evaluation.number(&key).unwrap_or(1.0);

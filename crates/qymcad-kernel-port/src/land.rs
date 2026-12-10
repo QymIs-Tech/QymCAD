@@ -27,9 +27,9 @@ pub struct Landed {
     /// Every named edge as it is drawn, in the order of [`Built::edges`]: the display mesh carries an edge as its ends,
     /// middle and circle only, which lays a long curved edge as two chords; this carries its curve.
     pub lines: Vec<EdgeLine>,
-    /// Every vertex where a named edge ends, under the name the kernel gives a vertex ([`crate::VertexName::of_meetings`]
-    /// of the edges meeting there), so every reader of the body takes the kernel's vertices and none lays the ends of
-    /// the edges out again.
+    /// Every vertex where a named edge ends, under the name the kernel gives a vertex
+    /// ([`crate::VertexName::of_meetings`] of the edges meeting there), so every reader of the body takes the kernel's
+    /// vertices and none lays the ends of the edges out again.
     pub vertices: Vec<BodyVertex>,
 }
 
@@ -44,6 +44,9 @@ pub struct EdgeLine {
     pub points: Vec<Point3>,
     /// How its faces meet.
     pub junction: Junction,
+    /// The faces on its sides as the body holds them now, each once - two, one for a seam: the outline of a face is the
+    /// edges that list it here, whatever faces the name of an edge was made between.
+    pub faces: Vec<NameId>,
 }
 
 /// A vertex of a body as the kernel lists it: its name, where it stands in the frame of the body, and the named edges

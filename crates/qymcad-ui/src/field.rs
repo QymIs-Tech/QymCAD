@@ -196,6 +196,16 @@ pub enum Judged {
     Refused(Refused),
 }
 
+/// THE RESULT OF A FORMULA a field of a box row comes to, kept for the row to say under itself.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ComesTo {
+    /// The words: "= 30.12 mm".
+    pub(crate) said: String,
+}
+
+/// The id the result of a formula is kept under, beside the refusal of the same field.
+pub(crate) const COMES_TO: &str = "comes-to";
+
 /// Why a text is not taken: the words said under its field, and what they say under the pointer past themselves.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Refused {
@@ -206,7 +216,8 @@ pub struct Refused {
 }
 
 impl Judged {
-    /// The judgement of the check of a value written ([`qymcad_ops::value_checked`]): its number, or its refusal in words.
+    /// The judgement of the check of a value written ([`qymcad_ops::value_checked`]): its number, or its refusal in
+    /// words.
     #[must_use]
     pub fn of_check(check: Result<f64, Refusal>) -> Judged {
         match check {
@@ -490,8 +501,19 @@ fn caption(ui: &mut Ui, shown: &Shown<'_>, ctx: &FieldContext<'_>) {
         Judged::Number(value) => {
             let plain = Formula::parse(text).ok().and_then(|formula| formula.as_literal()).is_some();
             if !plain {
-                let comes_to = comes_to(ctx.words, ctx.quantity, value);
-                ui.label(RichText::new(ctx.words.say(&comes_to)).small().weak());
+                let said = ctx.words.say(&comes_to(ctx.words, ctx.quantity, value));
+                match ctx.said {
+                    SaidAt::UnderField => {
+                        let _comes_to = ui.label(RichText::new(said).small().weak());
+                    }
+                    // under a row of a box the result is said on a line of its own under the row, as a refusal is: in
+                    // the field's column it made the value a line taller and the row rode it up past its name.
+                    // Reported behaviour: the result of a formula drawn grey under the input pushed the input up
+                    // while the driver stayed in place.
+                    SaidAt::UnderRow(id) => {
+                        ui.data_mut(|data| data.insert_temp(id.with(COMES_TO), ComesTo { said }));
+                    }
+                }
             }
         }
         Judged::Taken => {}

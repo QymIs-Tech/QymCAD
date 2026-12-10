@@ -55,14 +55,14 @@ pub(crate) enum PrismReach<'a> {
         /// The body.
         against: &'a Shape,
     },
-    /// Up to a face of a body.
+    /// Up to a face of a body, or to the one of several each region meets.
     UpToFace {
         /// Where it starts.
         start: Length,
         /// The body.
         body: &'a Shape,
-        /// The face.
-        face: NameId,
+        /// The faces.
+        faces: &'a [NameId],
         /// Which way.
         way: UpToWay,
         /// Which crossing of the face.
@@ -167,6 +167,11 @@ fn up_to_way_record(way: UpToWay) -> Code<QymUpToWay> {
 /// The tool of a prism: walls `Wall`, caps `CapStart` / `CapEnd`.
 pub(crate) fn prism(cx: &Context, tool: PrismTool<'_>) -> Result<Shape, Refused> {
     let profiles = ProfileStore::of(tool.profiles);
+    // the names of the faces up to which the tool goes, laid out for the call
+    let face_names: Vec<QymName> = match tool.reach {
+        PrismReach::UpToFace { faces, .. } => faces.iter().copied().map(name_record).collect(),
+        PrismReach::Span { .. } | PrismReach::ThroughAll { .. } | PrismReach::UpToPlane { .. } => Vec::new(),
+    };
     let reach = match tool.reach {
         PrismReach::Span { start, length, cut_against } => QymPrismReach::Span(QymSpanReach {
             start: start.mm,
@@ -179,10 +184,10 @@ pub(crate) fn prism(cx: &Context, tool: PrismTool<'_>) -> Result<Shape, Refused>
         PrismReach::ThroughAll { way, against } => {
             QymPrismReach::ThroughAll(QymThroughAllReach { way: way_record(way), against: against.ptr() })
         }
-        PrismReach::UpToFace { start, body, face, way, crossing } => QymPrismReach::UpToFace(QymUpToFaceReach {
+        PrismReach::UpToFace { start, body, faces: _, way, crossing } => QymPrismReach::UpToFace(QymUpToFaceReach {
             start: start.mm,
             body: body.ptr(),
-            face: name_record(face),
+            faces: QymSlice::of(&face_names),
             way: up_to_way_record(way),
             crossing: Code::of(match crossing {
                 Crossing::First => QymCrossing::First,

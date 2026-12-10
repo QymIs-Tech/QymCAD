@@ -336,6 +336,25 @@ extern "C" QymStatus qym_build_move(const QymContext* cx, const QymMoveAsk* ask,
     });
 }
 
+extern "C" QymStatus qym_build_gather(const QymContext* cx, const QymGatherAsk* ask, QymShape** out) noexcept {
+    if (out != nullptr) *out = nullptr;
+    return qym_guarded("gather", [&]() -> QymStatus {
+        const QymStatus need = qym_need("gather", {{"null context", cx}, {"null request", ask}, {"null output", out}});
+        if (!qym_is_ok(need)) return need;
+        if (!qym_slice_ok(ask->bodies)) return qym_fault("gather", "null list of bodies");
+        if (ask->bodies.len == 0) return qym_fault("gather", "no body to gather");
+        for (const QymShape* body : qym_items(ask->bodies))
+            if (!qym_alive(body)) return qym_not_held(QymInput::Source, "gather");
+        // each body copied and set beside the others, not united: a clone of a part of several bodies keeps them apart,
+        // every label of each crossing over (the bodies of one part are named apart by the nodes that made them)
+        std::vector<std::unique_ptr<QymShape>> parts;
+        parts.reserve(ask->bodies.len);
+        for (const QymShape* body : qym_items(ask->bodies))
+            parts.push_back(std::make_unique<QymShape>(qym_own_copy(*cx, *body)));
+        return qym_hand_out(qym_side_by_side(parts, QymLabelsKept::Every), out, "gather");
+    });
+}
+
 extern "C" QymStatus qym_build_scale(const QymContext* cx, const QymScaleAsk* ask, QymShape** out) noexcept {
     if (out != nullptr) *out = nullptr;
     return qym_guarded("scale", [&]() -> QymStatus {
@@ -360,15 +379,6 @@ struct Piece {
     TopoDS_Shape solid;
     double along;
 };
-
-/// `body` split by the faces of `cutter`; whether the splitter gave a result with no error.
-bool split_by(BRepAlgoAPI_Splitter& algo, const QymContext& cx, const TopoDS_Shape& body, const TopoDS_Shape& cutter) {
-    QymShapeList args;
-    QymShapeList tools;
-    args.Append(body);
-    for (TopExp_Explorer ex(cutter, TopAbs_FACE); ex.More(); ex.Next()) tools.Append(ex.Current());
-    return qym_boolean_many(algo, cx, args, tools, QymGaps::Kept) && !algo.HasErrors();
-}
 
 /// THE FACES OF `plane` BOUNDED BY THE OUTLINES the plane cuts through `body`, every wire of the section closed: the
 /// faces as OCCT lays wires on a plane (`BOPAlgo_Tools::WiresToFaces`), the outer outlines and their holes told apart
@@ -474,7 +484,7 @@ extern "C" QymStatus qym_build_split_body(const QymContext* cx, const QymPlaneAs
         TopoDS_Shape cutter =
             qym_plane_face(plane, gp_Pnt((box.CornerMin().XYZ() + box.CornerMax().XYZ()) * 0.5), diag);
         BRepAlgoAPI_Splitter wide;
-        if (!split_by(wide, *cx, own.shape, cutter))
+        if (!qym_split_by(wide, *cx, own.shape, cutter, QymCutterAs::Faces))
             return empty_result("split/build", "the body could not be split by the plane");
         BRepAlgoAPI_Splitter bounded;
         BRepAlgoAPI_Splitter* algo = &wide;
@@ -484,7 +494,8 @@ extern "C" QymStatus qym_build_split_body(const QymContext* cx, const QymPlaneAs
         // through the body gives the two pieces.
         if (qym_count(wide.Shape(), TopAbs_SOLID) < 2) {
             const TopoDS_Shape section = section_faces(*cx, own.shape, plane);
-            if (TopExp_Explorer(section, TopAbs_FACE).More() && split_by(bounded, *cx, own.shape, section) &&
+            if (TopExp_Explorer(section, TopAbs_FACE).More() &&
+                qym_split_by(bounded, *cx, own.shape, section, QymCutterAs::Faces) &&
                 qym_count(bounded.Shape(), TopAbs_SOLID) >= 2 && each_on_one_side(bounded.Shape(), plane)) {
                 cutter = section;
                 algo = &bounded;

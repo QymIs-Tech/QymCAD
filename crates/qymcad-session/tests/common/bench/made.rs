@@ -1,5 +1,5 @@
 //! The things a bench makes and reads back for the doors: a cube, points and curves of a sketch, datum planes, the
-//! samples folder, an import and the row of a feature.
+//! samples folder, an import, the row of a feature and a rounding.
 
 use super::*;
 
@@ -34,6 +34,52 @@ pub(crate) fn at(bench: &Bench, sketch: Id<SketchRec>, point: Id<SketchPointRec>
 /// not the origin standing under it.
 pub(crate) fn point_at(sketch: &SketchRec, at: Point2) -> Option<Id<SketchPointRec>> {
     sketch.points.iter().find(|p| !sketch.frame.holds(p.id) && p.at.distance(at) < 1e-6).map(|p| p.id)
+}
+
+/// A kind of curve of a sketch, as a probe asks for its curves.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum CurveKind {
+    /// Lines.
+    Line,
+    /// Circles.
+    Circle,
+}
+
+/// The geometry curves of `sketch` of the kind `kind`, construction aids left out, in the order the sketch holds them.
+pub(crate) fn curves_of(sketch: &SketchRec, kind: CurveKind) -> Vec<Id<qymcad_doc::EntityRec>> {
+    sketch
+        .entities
+        .iter()
+        .filter(|e| e.usage == EntityUse::Geometry)
+        .filter(|e| match kind {
+            CurveKind::Line => matches!(e.kind, qymcad_doc::EntityKind::Line(_)),
+            CurveKind::Circle => matches!(e.kind, qymcad_doc::EntityKind::Circle { .. }),
+        })
+        .map(|e| e.id)
+        .collect()
+}
+
+/// A rounding R0.5 of `picks` on the body of `source`, the picked edges alone.
+pub(crate) fn rounding_of(source: Id<Node>, picks: Vec<Picked>) -> FeatureKind {
+    FeatureKind::Fillet(qymcad_doc::FilletFeature {
+        legs: qymcad_doc::FilletLegs::Equal,
+        counted_from: Vec::new(),
+        edge_spans: Vec::new(),
+        partial: qymcad_doc::FilletPartial::Whole,
+        source: Bench::body_ref(source),
+        edges: TopoRef::picks(picks),
+        radius: Value::literal(0.5),
+        at_vertices: Vec::new(),
+        edge_radii: Vec::new(),
+        along: Vec::new(),
+        transition: qymcad_doc::FilletTransition::Smooth,
+        reach: qymcad_doc::EdgeReach::TangentChain,
+        corner: qymcad_doc::FilletCorner::Ball,
+        by: qymcad_doc::FilletBy::Radius,
+        section: qymcad_doc::FilletSection::Circular,
+        tangency: Value::literal(1.0),
+        overflow: qymcad_doc::BlendOverflow::KeepEdge,
+    })
 }
 
 /// The request to delete `items` of `sketch`, as the delete of the sketch does it.
@@ -99,5 +145,17 @@ pub(crate) fn row_of(feature: Id<Node>, source: BodyRef, copies: f64) -> Feature
         first: along(copies, 8.0),
         second: along(1.0, 0.0),
         third: along(1.0, 0.0),
+    })
+}
+
+/// The place in the timeline of the node `record` is, or of the node holding it (a sketch, a datum).
+pub(crate) fn order_place(bench: &Bench, record: AnyId) -> usize {
+    bench.doc(|doc| {
+        let node = if let AnyId::Node(node) = record {
+            node
+        } else {
+            qymcad_doc::node_holding(doc, record).expect("its node").id
+        };
+        doc.timeline().position(node).expect("in the timeline")
     })
 }

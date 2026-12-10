@@ -176,9 +176,10 @@ its entries needs it today), `qym_heal_pinched_faces`. Whether a work will build
 | 82 | `qym_ask_edge_curvature` | `questions_curvature.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}`, `EdgesNotFound`; rows of `QymCurvatureRow`: the normal curvature of the two faces of an edge across it at the stations asked |
 | 83 | `qym_contours_laid_on_surface` | `blend.cpp` | A | `bridge::blend` | - (how many contours of the rounding that made the shape, asked rolled along their edges, the kernel built kept to their surface: read as `LandingNote::KeptOnSurface` where the edge mode was asked) |
 | 84 | `qym_add_contours_laid_on_surface` | `blend.cpp` | A | `bridge::blend` | - (the contours of a rounding built before on the same body added: edges rounded one at a time count them all) |
+| 85 | `qym_build_gather` | `boolean.cpp` | A | `bridge::boolean` | `BodyNotHeld{Source}`, `KernelFault` (a null list, no body) (the bodies of a part set side by side, every label kept: what a clone of a part of several bodies moves or mirrors) |
 
-Split summary: half A, 37 entries (`build.cpp` 0 - the reader of profiles and the sweep of regions -,
-`build_prism.cpp` 1, `build_sweep.cpp` 3, `build_primitive.cpp` 2, `boolean.cpp` 7, `blend.cpp` 5 with
+Split summary: half A, 38 entries (`build.cpp` 0 - the reader of profiles and the sweep of regions -,
+`build_prism.cpp` 1, `build_sweep.cpp` 3, `build_primitive.cpp` 2, `boolean.cpp` 8, `blend.cpp` 5 with
 `blend_alone.cpp` 1 and `blend_overflow.cpp`, `blend_seams.cpp` 0 - the seams moved off -, `blend_limit.cpp` 2 with
 `blend_mitre.cpp` and `blend_tools.cpp`, `shell.cpp` 1 with `shell_capped.cpp` and `shell_inner.cpp`, `thicken.cpp` 1,
 `offset_faces.cpp` 1, `faces_tilt.cpp` 2, `faces_cut.cpp` 3, `faces_design.cpp` 4, `helical.cpp` 1, `heal.cpp` 3); half

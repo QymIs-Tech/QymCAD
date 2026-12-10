@@ -6,19 +6,21 @@ use qymcad_kernel_port::SurfaceKind;
 use qymcad_math::AxisLine;
 
 use super::{
-    AnchorAsk, Angle, AnyId, Applied, ApplyCtx, AxisOnBody, BTreeMap, BTreeSet, BodyRef, BodySlot, CompPatternAxis,
-    CompPatternLayout, CompPatternRec, CompPatternSpec, CompRow, CompRows, ComponentKind, ComponentRec,
-    ConnectorAnchor, ConnectorFacing, ConnectorRec, DerivedFacts, DocView, Edit, FeatureKind, Frame3, Grounding, Id,
-    JointRec, MateKind, MateRec, MirrorPartFeature, MirrorPartSpec, NameKind, Nest, Node, NodePlace, NodeState, Phrase,
-    Placement, Plane, Point3, Refusal, SecondaryAxis, TangentMate, TangentSurface, Unit3, Value, ValueInput, Vec3,
-    Visibility, WidthMate, XyzValues, assembly, at_record, auto_name, copy_name, key, movable, next_order, seen_world,
-    tol, whole,
+    AnchorAsk, Angle, AnyId, Applied, ApplyCtx, AxisOnBody, BTreeSet, BodyRef, BodySlot, CompPatternAxis,
+    CompPatternLayout, CompPatternRec, CompPatternSpec, CompRow, ComponentKind, ComponentRec, ConnectorAnchor,
+    ConnectorFacing, ConnectorRec, DerivedFacts, DocView, Edit, FeatureKind, Frame3, Grounding, Id, MateKind,
+    MirrorPartFeature, MirrorPartSpec, NameKind, Nest, Node, NodePlace, NodeState, Phrase, Placement, Plane, Point3,
+    Refusal, SecondaryAxis, TangentMate, TangentSurface, Unit3, Value, ValueInput, Vec3, Visibility, WidthMate,
+    XyzValues, assembly, at_record, auto_name, copy_name, key, movable, next_order, seen_world, tol, whole,
 };
 use crate::feature::make_datum;
-use crate::{DatumAt, DatumShape, FaceAxis, NewDatum};
+use crate::{DatumShape, NewDatum};
 use qymcad_doc::CopiesMade;
 
 mod apart;
+mod layout;
+
+use layout::reflected_layout;
 
 /// Why a part or a sub-assembly may not be mirrored: the source is gone or the root, a sub-assembly holds no part with
 /// a body, or the target is gone or a part.
@@ -94,7 +96,7 @@ pub(in crate::assembly) fn mirror(
     if kind != Some(ComponentKind::Assembly) {
         let alone =
             MirroredPart { source: mirror.source, into: mirror.into, plane: mirror.plane, of: None, made: mirror.made };
-        return mirror_part(edit, ctx, alone);
+        return mirror_part(edit, ctx, alone).map(|one| Applied { made: one.made, removed: Vec::new() });
     }
     // a pattern of components inside the sub-assembly is mirrored as a pattern over the image of its source, its copies
     // laid by it, not as parts of their own
@@ -129,15 +131,14 @@ pub(in crate::assembly) fn mirror(
     let mut images = Vec::new();
     for part in parts {
         let of = Some(mirror.source);
-        // the parts of a sub-assembly are mirrored linked, one mirror reopened and changed together
-        let member = MirroredPart { source: part, into: assembly, plane: mirror.plane, of, made: CopiesMade::Clones };
+        // the parts of a sub-assembly are mirrored as the switch asks: linked to their sources, the one mirror reopened
+        // and changed together, or parts of their own with the sources' features reflected, which follow nothing
+        let member = MirroredPart { source: part, into: assembly, plane: mirror.plane, of, made: mirror.made };
         let one = mirror_part(edit, ctx, member)?;
-        if let [AnyId::Component(image), AnyId::Node(node)] = one.made[..] {
-            images.push(Image { source: part, part: image, node });
-        }
+        images.push(one.image);
         applied.made.extend(one.made);
     }
-    applied.made.extend(carry_joints(edit, ctx.facts, &images)?);
+    applied.made.extend(super::matched::match_joints(edit, &images, Placing::Reflected(ctx.facts))?);
     for pattern in patterns {
         let Some(source_image) = image_of(&images, pattern.source) else { continue };
         let mirrored = Mirrored { plane: mirror.plane, images: &images, facts: ctx.facts };
@@ -182,123 +183,8 @@ impl Mirrored<'_> {
 }
 
 /// The image of the part `part` among `images`, `None` for a part not mirrored.
-fn image_of(images: &[Image], part: Id<ComponentRec>) -> Option<Image> {
+pub(super) fn image_of(images: &[Image], part: Id<ComponentRec>) -> Option<Image> {
     images.iter().find(|image| image.source == part).copied()
-}
-
-/// A pattern of components of a sub-assembly laid again over the image: its layout, and what was made for it (a datum
-/// axis on the image of a part).
-struct LaidAgain {
-    layout: CompPatternLayout,
-    made: Vec<AnyId>,
-}
-
-/// The axis of a circular pattern on the image, the angle it turns by there (`None` for an angle that could not be
-/// turned by sign), and the datum axis made for it.
-struct Turned {
-    axis: CompPatternAxis,
-    angle: Option<Value>,
-    made: Vec<AnyId>,
-}
-
-/// The axis and the angle of a circular pattern of the source.
-#[derive(Clone, Copy)]
-struct Turn<'p> {
-    axis: &'p CompPatternAxis,
-    angle: &'p Value,
-}
-
-/// THE LAYOUT OF A PATTERN OF COMPONENTS IN THE IMAGE OF ITS SUB-ASSEMBLY: the rebuild reads the rows and a fixed line
-/// of a pattern in the world, so the layout is the source's reflected through the mirror's world plane: a row's
-/// direction reflected, the axis of a circular one as [`turned_axis`] lays it.
-///
-/// # Errors
-///
-/// The pattern refused at its record when its axis stands nowhere (a datum not placed, an axis through two vertices of
-/// a body not mirrored), or its angle is a formula nested too deep to be turned by sign: no copy of it is dropped
-/// without a word.
-fn reflected_layout(
-    edit: &mut Edit<'_>,
-    pattern: &CompPatternRec,
-    mirrored: Mirrored<'_>,
-) -> Result<LaidAgain, Refusal> {
-    match &pattern.layout {
-        CompPatternLayout::Linear(rows) => {
-            let row = |row: &CompRow| CompRow { direction: mirrored.reflected(row.direction), ..row.clone() };
-            let layout = CompPatternLayout::Linear(Box::new(CompRows {
-                first: row(&rows.first),
-                second: row(&rows.second),
-                third: row(&rows.third),
-            }));
-            Ok(LaidAgain { layout, made: Vec::new() })
-        }
-        CompPatternLayout::Circular { axis, angle, count } => {
-            let turned = turned_axis(edit, mirrored, Turn { axis, angle })?;
-            let not_laid = || at_record(Phrase::new(key!("mirror-pattern-not-laid")), AnyId::CompPattern(pattern.id));
-            let angle = turned.angle.ok_or_else(not_laid)?;
-            let layout = CompPatternLayout::Circular { axis: turned.axis, angle, count: count.clone() };
-            Ok(LaidAgain { layout, made: turned.made })
-        }
-    }
-}
-
-/// THE AXIS OF A CIRCULAR PATTERN ON THE IMAGE: a fixed line reflected and turned round, its angle kept
-/// ([`Mirrored::turned_line`]); a datum axis on a part mirrored laid again on the image ([`datum_on_image`]) and an
-/// axis on a body of a part mirrored read on the image's body by the name it kept, each turned by the angle as the
-/// image's axis runs ([`image_angle`]). A datum axis that cannot be laid on the image (on a part not mirrored, through
-/// two datum points, given by hand along no axis of its part), or an axis on a body not mirrored, is the line where it
-/// stands now, reflected: the copies stand where the mirror puts them, though they no longer follow that axis.
-///
-/// # Errors
-///
-/// [`Refusal`] of making the datum axis; `mirror-pattern-not-laid` at the axis for an axis that stands nowhere (a
-/// datum not placed, an axis through two vertices of a body not mirrored, an element not found).
-fn turned_axis(edit: &mut Edit<'_>, mirrored: Mirrored<'_>, turn: Turn<'_>) -> Result<Turned, Refusal> {
-    let nowhere = |at: AnyId| at_record(Phrase::new(key!("mirror-pattern-not-laid")), at);
-    let kept = |axis: CompPatternAxis| Turned { axis, angle: Some(turn.angle.clone()), made: Vec::new() };
-    Ok(match turn.axis {
-        CompPatternAxis::Fixed { origin, direction } => {
-            kept(mirrored.turned_line(AxisLine { origin: *origin, direction: *direction }))
-        }
-        CompPatternAxis::Datum(datum) => {
-            if let Some(copy) = datum_on_image(edit, mirrored, *datum)? {
-                Turned {
-                    axis: CompPatternAxis::Datum(copy.axis),
-                    angle: image_angle(turn.angle, copy.run),
-                    made: copy.made,
-                }
-            } else {
-                let Some(DatumAt::Axis(line)) = mirrored.facts.datum_at(AnyId::Axis(*datum)) else {
-                    return Err(nowhere(AnyId::Axis(*datum)));
-                };
-                kept(mirrored.turned_line(line))
-            }
-        }
-        CompPatternAxis::Body(on) => {
-            let part = qymcad_doc::part_of_body(edit.view().as_view(), on.body);
-            if let Some(image) = part.and_then(|part| image_of(mirrored.images, part)) {
-                let body = BodyRef { node: image.node, slot: BodySlot::OWN };
-                let axis = CompPatternAxis::Body(Box::new(AxisOnBody { body, axis: on.axis.clone() }));
-                Turned { axis, angle: image_angle(turn.angle, axis_run(mirrored.facts, on)), made: Vec::new() }
-            } else {
-                let line = body_line(mirrored.facts, on).ok_or_else(|| nowhere(AnyId::Node(on.body.node)))?;
-                kept(mirrored.turned_line(line))
-            }
-        }
-    })
-}
-
-/// The world line of an axis on a body as the last rebuild left it: an edge's, a round face's. `None` for an axis
-/// through two vertices, or one whose element is not found.
-fn body_line(facts: &dyn DerivedFacts, on: &AxisOnBody) -> Option<AxisLine> {
-    match &on.axis {
-        BodyAxis::Edge(edge) => facts.edge_facts(on.body, edge).map(|found| found.edge.axis()),
-        BodyAxis::Face(face) => match facts.face_facts(on.body, face)?.axis {
-            FaceAxis::Round(round) => Some(round.axis),
-            FaceAxis::NoAxis => None,
-        },
-        BodyAxis::Vertices(_) => None,
-    }
 }
 
 /// How the main axis an element of a body gives runs on the image of the body. The kernel lays the image point by
@@ -320,24 +206,6 @@ fn edge_run(facts: &dyn DerivedFacts, body: BodyRef, edge: &TopoRef) -> ImageRun
         ImageRun::TurnedRound
     } else {
         ImageRun::Reflected
-    }
-}
-
-/// How the axis of a pattern on a body runs on the image ([`ImageRun`]).
-fn axis_run(facts: &dyn DerivedFacts, on: &AxisOnBody) -> ImageRun {
-    match &on.axis {
-        BodyAxis::Edge(edge) => edge_run(facts, on.body, edge),
-        BodyAxis::Face(_) | BodyAxis::Vertices(_) => ImageRun::Reflected,
-    }
-}
-
-/// The angle a pattern turns by about the image of its axis: the source's by sign turned about an axis reflected (a
-/// reflection turns the sense of a turn), the source's about one reflected and turned round. `None` for a formula
-/// nested too deep to be turned.
-fn image_angle(angle: &Value, run: ImageRun) -> Option<Value> {
-    match run {
-        ImageRun::Reflected => negated(angle),
-        ImageRun::TurnedRound => Some(angle.clone()),
     }
 }
 
@@ -367,7 +235,7 @@ fn datum_on_image(
     let on = DatumOwner { owner, image };
     let Some(laid) = reflected_def(view, mirrored.facts, &def, on) else { return Ok(None) };
     let new = NewDatum { shape: DatumShape::Axis(laid.def), part: image.part, place: NodePlace::AtBar };
-    let made = make_datum(edit, &new)?.made;
+    let made = make_datum(edit, &new, mirrored.facts)?.made;
     let axis = made.iter().find_map(|id| if let AnyId::Axis(axis) = id { Some(*axis) } else { None });
     Ok(axis.map(|axis| DatumCopy { axis, made, run: laid.run }))
 }
@@ -444,116 +312,88 @@ fn turned_from_half(value: &Value) -> Option<Value> {
     }
 }
 
-/// A part of a sub-assembly mirrored: the part it reflects, the image part and the node making its body.
+/// A part of a sub-assembly copied - mirrored or cloned: the part it copies, the copy and the node making its body.
 #[derive(Clone, Copy)]
-struct Image {
-    source: Id<ComponentRec>,
-    part: Id<ComponentRec>,
-    node: Id<Node>,
+pub(super) struct Image {
+    /// The part copied.
+    pub(super) source: Id<ComponentRec>,
+    /// Its copy.
+    pub(super) part: Id<ComponentRec>,
+    /// The node making the copy's body.
+    pub(super) node: Id<Node>,
 }
 
-/// The connectors of a sub-assembly copied onto the images of their parts, each once by its id, however many joints and
-/// mates stand on it.
-struct ConnectorCopies<'i> {
-    images: &'i [Image],
-    facts: &'i dyn DerivedFacts,
-    copied: BTreeMap<Id<ConnectorRec>, Id<ConnectorRec>>,
-    made: Vec<AnyId>,
+/// How the connectors a sub-assembly carries stand on the copies of its parts.
+#[derive(Clone, Copy)]
+pub(super) enum Placing<'f> {
+    /// Reflected through the mirror, their frames read off the derived geometry.
+    Reflected(&'f dyn DerivedFacts),
+    /// As they stand on the source: a clone lies as its source does.
+    Kept,
 }
 
-impl ConnectorCopies<'_> {
-    /// The copy of the connector `source` on the image of its part, made the first time it is asked: the face or the
-    /// edge it stood on found on the image by the name it kept. `None` for a connector gone or on a part not mirrored.
-    fn copy(&mut self, edit: &mut Edit<'_>, source: Id<ConnectorRec>) -> Result<Option<Id<ConnectorRec>>, Refusal> {
-        if let Some(copied) = self.copied.get(&source) {
-            return Ok(Some(*copied));
+/// THE CONNECTOR `record` STANDS AS ON THE IMAGE OF ITS PART, its id kept for the caller to give: on the image's
+/// part and body, the face or the edge found there by the name it kept ([`on_image`]), placed as `placing` says -
+/// reflected through a mirror, or as it stands on the source for a clone. The one rule of a connector copied onto an
+/// image, for the mirror of a sub-assembly and the copy kept matching its source ([`super::matched::match_joints`]).
+pub(super) fn connector_on_image(
+    view: DocView<'_>,
+    record: &ConnectorRec,
+    image: Image,
+    placing: Placing<'_>,
+) -> ConnectorRec {
+    let kept = || ReflectedPlace { offset: record.offset.clone(), turn: record.turn.clone(), facing: record.facing };
+    let placed = match placing {
+        Placing::Reflected(facts) => reflected_place(view, facts, record, image).unwrap_or_else(kept),
+        Placing::Kept => kept(),
+    };
+    ConnectorRec {
+        owner: image.part,
+        anchor: on_image(&record.anchor, image.node),
+        secondary: match &record.secondary {
+            SecondaryAxis::Derived => SecondaryAxis::Derived,
+            SecondaryAxis::Along(anchor) => SecondaryAxis::Along(on_image(anchor, image.node)),
+        },
+        facing: placed.facing,
+        offset: placed.offset,
+        turn: placed.turn,
+        ..record.clone()
+    }
+}
+
+/// The connectors a mate stands on: the walls and the tab of a width; none for a group or a tangency.
+pub(super) fn mate_connectors(kind: &MateKind) -> Vec<Id<ConnectorRec>> {
+    match kind {
+        MateKind::Width(width) => vec![width.first_wall, width.second_wall, width.tab],
+        MateKind::Group { .. } | MateKind::Tangent(_) => Vec::new(),
+    }
+}
+
+/// THE MATE OF `kind` LAID OVER THE IMAGES of its parts: each member on its image, each connector on its copy
+/// (`connector`), each surface of a tangency on the image of its part and its body. `None` where a part or a connector
+/// has no image. The one rule of a mate copied onto images, for the copy made once and the copy kept matching.
+pub(super) fn mate_on_images(
+    kind: &MateKind,
+    images: &[Image],
+    connector: &dyn Fn(Id<ConnectorRec>) -> Option<Id<ConnectorRec>>,
+) -> Option<MateKind> {
+    Some(match kind {
+        MateKind::Group { members } => MateKind::Group {
+            members: members.iter().filter_map(|m| image_of(images, *m).map(|image| image.part)).collect(),
+        },
+        MateKind::Width(width) => MateKind::Width(WidthMate {
+            first_wall: connector(width.first_wall)?,
+            second_wall: connector(width.second_wall)?,
+            tab: connector(width.tab)?,
+        }),
+        MateKind::Tangent(tangent) => {
+            let surface = |side: &TangentSurface| {
+                image_of(images, side.owner)
+                    .map(|image| TangentSurface { owner: image.part, surface: on_image(&side.surface, image.node) })
+            };
+            MateKind::Tangent(TangentMate { first: surface(&tangent.first)?, second: surface(&tangent.second)? })
         }
-        let Some(record) = edit.view().as_view().connector(source).cloned() else { return Ok(None) };
-        let Some(image) = image_of(self.images, record.owner) else { return Ok(None) };
-        let placed = reflected_place(edit.view().as_view(), self.facts, &record, image).unwrap_or_else(|| {
-            ReflectedPlace { offset: record.offset.clone(), turn: record.turn.clone(), facing: record.facing }
-        });
-        let copy = ConnectorRec {
-            id: edit.new_id(),
-            owner: image.part,
-            anchor: on_image(&record.anchor, image.node),
-            secondary: match &record.secondary {
-                SecondaryAxis::Derived => SecondaryAxis::Derived,
-                SecondaryAxis::Along(anchor) => SecondaryAxis::Along(on_image(anchor, image.node)),
-            },
-            facing: placed.facing,
-            offset: placed.offset,
-            turn: placed.turn,
-            ..record
-        };
-        let copy = edit.connectors().insert(copy)?;
-        self.made.push(AnyId::Connector(copy));
-        self.copied.insert(source, copy);
-        Ok(Some(copy))
-    }
-}
-
-/// THE JOINTS, MATES AND CONNECTORS OF A SUB-ASSEMBLY MIRRORED: every joint between two parts of the source that were
-/// mirrored is laid again between their images, every mate all of whose parts were mirrored is laid again over the
-/// images, and every other connector of a part mirrored stands on its image -
-/// each connector, and each surface of a tangency, on the image of its part and on its body, the face or the edge found
-/// there by the name it kept ([`FeatureKind::MirrorPart`] names its faces after the source's) - so the image moves as
-/// the source does, as the mirrored sub-assembly of a pro-CAD program keeps its mates.
-fn carry_joints(edit: &mut Edit<'_>, facts: &dyn DerivedFacts, images: &[Image]) -> Result<Vec<AnyId>, Refusal> {
-    let view = edit.view().as_view();
-    let mut copies = ConnectorCopies { images, facts, copied: BTreeMap::new(), made: Vec::new() };
-    let mirrored = |c: Id<ConnectorRec>| view.connector(c).is_some_and(|c| image_of(copies.images, c.owner).is_some());
-    let joints: Vec<JointRec> =
-        view.joints().iter().filter(|joint| mirrored(joint.first) && mirrored(joint.second)).cloned().collect();
-    let mates: Vec<MateRec> = view.mates().iter().filter(|mate| mate_mirrored(view, mate, images)).cloned().collect();
-    let mut made = Vec::new();
-    for joint in joints {
-        let (Some(first), Some(second)) = (copies.copy(edit, joint.first)?, copies.copy(edit, joint.second)?) else {
-            continue;
-        };
-        let name = auto_name(edit.view().as_view(), NameKind::Joint);
-        let copy = JointRec { id: edit.new_id(), name, first, second, ..joint };
-        made.push(AnyId::Joint(edit.joints().insert(copy)?));
-    }
-    for mate in mates {
-        let kind = match mate.kind {
-            MateKind::Group { members } => MateKind::Group {
-                members: members.iter().filter_map(|m| image_of(copies.images, *m).map(|image| image.part)).collect(),
-            },
-            MateKind::Width(width) => {
-                let first_wall = copies.copy(edit, width.first_wall)?;
-                let second_wall = copies.copy(edit, width.second_wall)?;
-                let tab = copies.copy(edit, width.tab)?;
-                let (Some(first_wall), Some(second_wall), Some(tab)) = (first_wall, second_wall, tab) else { continue };
-                MateKind::Width(WidthMate { first_wall, second_wall, tab })
-            }
-            MateKind::Tangent(tangent) => {
-                let surface = |side: TangentSurface| {
-                    image_of(copies.images, side.owner)
-                        .map(|image| TangentSurface { owner: image.part, surface: on_image(&side.surface, image.node) })
-                };
-                let (Some(first), Some(second)) = (surface(tangent.first), surface(tangent.second)) else { continue };
-                MateKind::Tangent(TangentMate { first, second })
-            }
-        };
-        let name = auto_name(edit.view().as_view(), NameKind::Mate);
-        let copy = MateRec { id: edit.new_id(), name, kind };
-        made.push(AnyId::Mate(edit.mates().insert(copy)?));
-    }
-    // a connector no joint or mate stands on is the part's too: it goes with the image, for joints made on it after
-    let standing: Vec<Id<ConnectorRec>> = edit
-        .view()
-        .as_view()
-        .connectors()
-        .iter()
-        .filter(|c| image_of(copies.images, c.owner).is_some())
-        .map(|c| c.id)
-        .collect();
-    for connector in standing {
-        let _copied = copies.copy(edit, connector)?;
-    }
-    made.append(&mut copies.made);
-    Ok(made)
+    })
 }
 
 /// Where a connector stands on the image of its part: its offset, turn and facing.
@@ -698,14 +538,15 @@ fn facing_on_image(image_anchor: Frame3, wanted: Vec3, facing: ConnectorFacing) 
     [facing, turned_over(facing)].into_iter().find(|facing| lays(*facing))
 }
 
-/// Whether every part `mate` holds was mirrored, through its connectors or its surfaces.
-fn mate_mirrored(view: DocView<'_>, mate: &MateRec, images: &[Image]) -> bool {
-    let mirrored = |part: Id<ComponentRec>| images.iter().any(|image| image.source == part);
-    let on_mirrored = |c: Id<ConnectorRec>| view.connector(c).is_some_and(|c| mirrored(c.owner));
-    match &mate.kind {
-        MateKind::Group { members } => !members.is_empty() && members.iter().all(|m| mirrored(*m)),
-        MateKind::Width(width) => [width.first_wall, width.second_wall, width.tab].into_iter().all(on_mirrored),
-        MateKind::Tangent(tangent) => mirrored(tangent.first.owner) && mirrored(tangent.second.owner),
+/// Whether a mate of `kind` stands wholly over the parts `paired` takes: every member, the part of every connector, the
+/// part of every surface of a tangency. The one rule of a mate copied with its parts, for the source of a mirror and of
+/// a clone and for the copy matched to its source.
+pub(super) fn mate_over(view: DocView<'_>, kind: &MateKind, paired: &dyn Fn(Id<ComponentRec>) -> bool) -> bool {
+    let on_paired = |c: Id<ConnectorRec>| view.connector(c).is_some_and(|c| paired(c.owner));
+    match kind {
+        MateKind::Group { members } => !members.is_empty() && members.iter().all(|m| paired(*m)),
+        MateKind::Width(width) => [width.first_wall, width.second_wall, width.tab].into_iter().all(on_paired),
+        MateKind::Tangent(tangent) => paired(tangent.first.owner) && paired(tangent.second.owner),
     }
 }
 
@@ -736,7 +577,7 @@ struct MirroredPart {
 /// standing where the plane puts the image ([`mirror_image`]); the part's own placement is free to move after. Asked
 /// for parts of their own ([`CopiesMade::Parts`]), the part is a copy of the source's features reflected at its end
 /// ([`apart::part_of_its_own`]).
-fn mirror_part(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, mirror: MirroredPart) -> Result<Applied, Refusal> {
+fn mirror_part(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, mirror: MirroredPart) -> Result<MadePart, Refusal> {
     let view = edit.view().as_view();
     let source = seen_world(view, ctx.facts, AnyId::Component(mirror.source))?;
     let frame = seen_world(view, ctx.facts, AnyId::Component(mirror.into))?;
@@ -767,7 +608,16 @@ fn mirror_part(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, mirror: MirroredPart) ->
         kind: FeatureKind::MirrorPart(MirrorPartFeature { source: mirror.source, normal: image.normal, of: mirror.of }),
         part,
         state: NodeState::Active,
+        dropped: Vec::new(),
     };
     let node = edit.timeline().insert(node, NodePlace::AtBar)?;
-    Ok(Applied { made: vec![AnyId::Component(part), AnyId::Node(node)], removed: Vec::new() })
+    let image = Image { source: mirror.source, part, node };
+    Ok(MadePart { image, made: vec![AnyId::Component(part), AnyId::Node(node)] })
+}
+
+/// A part made from another - mirrored, linked or apart: its image (the part copied, the copy and the node making the
+/// copy's body) and everything made for it, as [`super::clone_part`] answers a clone.
+struct MadePart {
+    image: Image,
+    made: Vec<AnyId>,
 }

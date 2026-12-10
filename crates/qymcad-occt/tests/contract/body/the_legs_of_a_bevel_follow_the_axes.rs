@@ -47,6 +47,8 @@ fn bevelled(picks: &[Point3], size: ChamferSize) -> Vec<f64> {
         turned: Vec::new(),
         chain: ChainReach::Tangent,
         corner: qymcad_kernel_port::ChamferCorner::Flat,
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        spans: Vec::new(),
     });
     k.apply(Ask::on(Lands { body: BEVELLED, from: BLOCK }, bevel, Intent::ChangesFaces)).expect("the bevel");
     leaning(&k, BEVELLED).iter().map(|face| face.at.z).collect()
@@ -130,6 +132,8 @@ fn long_bevelled(size: ChamferSize, choice: Choice) -> Bevelled {
         turned: Vec::new(),
         chain: ChainReach::Tangent,
         corner: qymcad_kernel_port::ChamferCorner::Flat,
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        spans: Vec::new(),
     });
     k.apply(Ask::on(Lands { body: LONG_BEVELLED, from: LONG }, bevel, Intent::ChangesFaces)).expect("the bevel");
     // the bevels of the top edges along X lean between Y and Z, their middles below the top at z = 30
@@ -207,6 +211,8 @@ fn from_face(normal: qymcad_math::Vec3, near: Point3) -> Result<Vec<f64>, String
         turned: Vec::new(),
         chain: ChainReach::Tangent,
         corner: qymcad_kernel_port::ChamferCorner::Flat,
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        spans: Vec::new(),
     });
     match k.apply(Ask::on(Lands { body: LONG_BEVELLED, from: LONG }, bevel, Intent::ChangesFaces)) {
         Ok(_) => Ok(leaning(&k, LONG_BEVELLED).iter().map(|face| face.at.z).collect()),

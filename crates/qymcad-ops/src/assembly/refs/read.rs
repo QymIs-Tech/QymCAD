@@ -148,7 +148,7 @@ pub(crate) fn axis_on_body(kind: &FeatureKind) -> Option<&AxisOnBody> {
         },
         FeatureKind::CircularArray(f) => match &f.axis {
             ArrayAxis::Body(on) => Some(on),
-            ArrayAxis::PartZ | ArrayAxis::Datum(_) => None,
+            ArrayAxis::Part(_) | ArrayAxis::Datum(_) | ArrayAxis::Line(_) => None,
         },
         FeatureKind::Sketch(_)
         | FeatureKind::Plane(_)

@@ -52,6 +52,10 @@ pub trait DerivedFacts {
     /// the second of two nodes deleted in one step hands on what the first left. `None` for a node consuming no body.
     fn passed_on(&self, view: DocView<'_>, node: Id<Node>) -> Option<BodyRef>;
 
+    /// The body the node `node` was last built on where it reads `asked`: `asked`, or the body a piece gone it reads
+    /// stands in now - a sketch put on another face moved the piece into the body of another node.
+    fn stands_in(&self, node: Id<Node>, asked: BodyRef) -> BodyRef;
+
     /// How many bodies a part shows: its bodies no later node consumed. A piece is made a part only where there are
     /// two or more.
     fn bodies_shown(&self, part: Id<ComponentRec>) -> usize;
@@ -137,6 +141,14 @@ pub trait DerivedFacts {
     /// a round edge lies on (the radius of a rim) and its length along its curve. `None` when the reference does not
     /// resolve to one edge of the body.
     fn edge_facts(&self, body: BodyRef, edge: &TopoRef) -> Option<EdgeFacts>;
+
+    /// The edges on the face `face` of a body as it was last built: those the kernel lists with the face on one of their
+    /// sides now, whatever faces their names were made between. Empty for a body not built.
+    fn edges_on_face(&self, body: BodyRef, face: NameId) -> Vec<NameId>;
+
+    /// A vertex of a body as it was last built, in world space: the point the reference finds. `None` when the
+    /// reference does not resolve to one vertex of the body.
+    fn vertex_at(&self, body: BodyRef, vertex: &TopoRef) -> Option<Point3>;
 
     /// Where an element of a body stands as a reference keeps it, in the frame of the body: the centre and normal of
     /// a face, the middle and direction of an edge, the point of a vertex, by the rule the rebuild finds a lost
@@ -497,6 +509,10 @@ impl DerivedFacts for NothingDerived {
         None
     }
 
+    fn stands_in(&self, _node: Id<Node>, asked: BodyRef) -> BodyRef {
+        asked
+    }
+
     fn bodies_shown(&self, _part: Id<ComponentRec>) -> usize {
         0
     }
@@ -559,6 +575,14 @@ impl DerivedFacts for NothingDerived {
 
     fn edge_facts(&self, _body: BodyRef, _edge: &TopoRef) -> Option<EdgeFacts> {
         None
+    }
+
+    fn vertex_at(&self, _body: BodyRef, _vertex: &TopoRef) -> Option<Point3> {
+        None
+    }
+
+    fn edges_on_face(&self, _body: BodyRef, _face: NameId) -> Vec<NameId> {
+        Vec::new()
     }
 
     fn seen_place(&self, _body: BodyRef, _name: NameId) -> Option<PlaceHint> {

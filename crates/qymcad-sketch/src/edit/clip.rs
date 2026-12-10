@@ -16,7 +16,7 @@ use qymcad_tool::{
     ToolState, Wanted, code, usual,
 };
 
-use super::kit::{Built, EditHooks, SlotShape, adds, base_contract, base_spec, built, curve_at, place_of, slot};
+use super::kit::{Built, EditHooks, SlotShape, base_contract, base_spec, built, curve_at, place_of, slot};
 use crate::common::{EmptySheet, curves, fixture, sheet_point, sheet_wants, told};
 use crate::ghost;
 use crate::names::SketchTool;
@@ -49,7 +49,7 @@ impl EditHooks for Clip {
     /// With nothing taken, or with Shift held, a curve goes into what is taken or out of it; otherwise the click is the
     /// base point, snapped to what stands under it, and it puts the geometry on the clipboard.
     fn hit(&self, state: &ToolState, pick: &Pick, sketch: &SketchRec) -> HitAnswer {
-        if state.values(&ITEMS).is_empty() || adds(pick) {
+        if state.values(&ITEMS).is_empty() || pick.modifiers.adds() {
             return match curve_at(pick, sketch) {
                 Some(value) => HitAnswer::Toggle(SlotPut { slot: ITEMS, value }),
                 None => usual::fill_by_wants(&self.spec, state, pick),

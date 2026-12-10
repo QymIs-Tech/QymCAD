@@ -26,14 +26,12 @@ use qymcad_tool::{
 use super::super::{
     ARRAY_LINEAR, BUDGET, Built, Fixture, body_of, body_slot, body_value, command_spec, id, refused, start_with_body,
 };
-use super::{
-    OpNumber, and, apart_of, apart_switch, copies, is_one, is_zero, keeps_of, pattern_field, pieces, row_body,
-};
+use super::{OpNumber, apart_of, apart_switch, copies, is_one, is_zero, keeps_of, pattern_field, pieces, row_body};
 use crate::body::copied::{Copied, CopiedSlots, body_of_features, copied, feature_hit, feature_rows, features_slot};
 use crate::common::BLOCK;
 use crate::common::{
-    Axes, NOWHERE_LOW, PartFault, SlotWords, builtin, choice, element_of, follows_unchanged, part_of, picked_names,
-    seen_ref, sketch_on, slot,
+    Axes, NOWHERE_LOW, PartFault, SlotWords, builtin, element_of, follows_unchanged, part_of, picked_names, seen_ref,
+    sketch_on, slot,
 };
 
 /// The choices of what a direction of a linear pattern goes along: an axis of the part, or an edge of the body.
@@ -44,18 +42,16 @@ struct AxisChoices {
 }
 
 impl AxisChoices {
+    /// The keys of [`qymcad_tool::kit::row_axis_choices`], the one list of the axis of a row.
     fn new() -> Result<AxisChoices, PartFault> {
-        Ok(AxisChoices { along: Axes::coded(ChoiceKey::new)?, edge: ChoiceKey::new("edge")? })
+        let key = |axis: Axis3| ChoiceKey::new(qymcad_tool::kit::axis_code(axis));
+        let along = Axes { x: key(Axis3::X)?, y: key(Axis3::Y)?, z: key(Axis3::Z)? };
+        Ok(AxisChoices { along, edge: ChoiceKey::of(qymcad_tool::kit::AXIS_ALONG_EDGE) })
     }
 
     /// The choice of an axis.
     fn of(&self, axis: Axis3) -> ChoiceKey {
         self.along.of(axis).clone()
-    }
-
-    /// The axis of a choice, when it is one of the three.
-    fn axis(&self, choice: &ChoiceKey) -> Option<Axis3> {
-        Axis3::ALL.into_iter().find(|axis| self.along.of(*axis) == choice)
     }
 }
 
@@ -252,10 +248,8 @@ impl LinearTool {
         let body = body_slot(keys.body.clone(), key!("part-pick-body"));
         spec.slots = vec![body, features_slot(keys.features.clone())];
         for direction in &keys.directions {
-            // the axis written short, as the released box wrote it: X, Y, Z
-            let mut choices: Vec<_> =
-                Axis3::ALL.into_iter().map(|axis| choice(&keys.choices.of(axis), builtin(axis.word()))).collect();
-            choices.push(choice(&keys.choices.edge, builtin(key!("part-along-edge"))));
+            // the axis written short: X, Y, Z, and "Edge"
+            let choices = qymcad_tool::kit::row_axis_choices()?;
             spec.modes.push(ModeGroup {
                 place: GroupPlace::Row,
                 key: direction.axis.clone(),
@@ -284,14 +278,14 @@ impl LinearTool {
                         kind: FeatureCode::LinearArray,
                         field: FeatureField::Step(ArrayStep { direction: direction.which, axis }),
                         default: PITCH,
-                        shown: and(&direction.used, chosen),
+                        shown: direction.used.clone().and(chosen),
                     },
                 ));
             }
-            let by_edge = and(
-                &direction.used,
-                Condition::Mode(ModeIs { group: direction.axis.clone(), choice: keys.choices.edge.clone() }),
-            );
+            let by_edge = direction
+                .used
+                .clone()
+                .and(Condition::Mode(ModeIs { group: direction.axis.clone(), choice: keys.choices.edge.clone() }));
             spec.fields.push(pattern_field(
                 direction.along.clone(),
                 direction.step_caption,
@@ -318,7 +312,7 @@ impl LinearTool {
 
     /// The row of one direction as the state holds it: unused, one instance and no step; along an edge, the edge
     /// picked with the step typed for it; along an axis, the step of that axis.
-    fn row(&self, direction: &Direction, state: &ToolState, read: &ToolRead<'_>) -> Result<ArrayRow, Wanted> {
+    fn row(direction: &Direction, state: &ToolState, read: &ToolRead<'_>) -> Result<ArrayRow, Wanted> {
         let zero = || Value::literal(0.0);
         if !direction.used.holds(state) {
             return Ok(ArrayRow {
@@ -327,19 +321,23 @@ impl LinearTool {
             });
         }
         let value = |field: &FieldKey| state.input(field).map_or_else(zero, |input| Value::typed(input.clone()));
-        let chosen = state.choice(&direction.axis);
-        if chosen == Some(&self.keys.choices.edge) {
-            let element = state
-                .values(&direction.edge)
-                .iter()
-                .find_map(element_of)
-                .ok_or_else(|| Wanted::Slot(direction.edge.clone()))?;
-            let edge =
-                EdgeStep { body: element.sub.body(), edge: seen_ref(read, element), length: value(&direction.along) };
-            return Ok(ArrayRow { count: value(&direction.count), step: RowStep::AlongEdge(edge) });
-        }
-        let axis = chosen.and_then(|c| self.keys.choices.axis(c));
-        let step = |each: Axis3| if axis == Some(each) { value(direction.steps.of(each)) } else { zero() };
+        let axis = match qymcad_tool::kit::row_axis_chosen(state.choice(&direction.axis), direction.default_axis) {
+            qymcad_tool::kit::RowAxis::World(axis) => axis,
+            qymcad_tool::kit::RowAxis::Edge => {
+                let element = state
+                    .values(&direction.edge)
+                    .iter()
+                    .find_map(element_of)
+                    .ok_or_else(|| Wanted::Slot(direction.edge.clone()))?;
+                let edge = EdgeStep {
+                    body: element.sub.body(),
+                    edge: seen_ref(read, element),
+                    length: value(&direction.along),
+                };
+                return Ok(ArrayRow { count: value(&direction.count), step: RowStep::AlongEdge(edge) });
+            }
+        };
+        let step = |each: Axis3| if axis == each { value(direction.steps.of(each)) } else { zero() };
         Ok(ArrayRow {
             count: value(&direction.count),
             step: RowStep::Vector(XyzValues { x: step(Axis3::X), y: step(Axis3::Y), z: step(Axis3::Z) }),
@@ -411,7 +409,7 @@ impl Tool for LinearTool {
             return Draft::Waiting(Wanted::Slot(self.keys.body.clone()));
         };
         let rows: Result<Vec<ArrayRow>, Wanted> =
-            self.keys.directions.iter().map(|direction| self.row(direction, state, read)).collect();
+            self.keys.directions.iter().map(|direction| Self::row(direction, state, read)).collect();
         let mut rows = match rows {
             Ok(rows) => rows.into_iter(),
             Err(wanted) => return Draft::Waiting(wanted),
@@ -440,7 +438,7 @@ impl Tool for LinearTool {
     /// The values read back, the body into its slot, each direction's axis from the step it holds or its edge from
     /// the edge it goes along, the second and the third switched on when their rows are used.
     fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        let mut state = usual::reopen_from_values(&self.spec, target, &read.doc)?;
+        let mut state = usual::reopen_from_values(&self.spec, target, read)?;
         let ReopenTarget::Node(node) = target else { return Ok(state) };
         let Some(FeatureKind::LinearArray(array)) = read.doc.node(*node).map(|node| &node.kind) else {
             return Ok(state);

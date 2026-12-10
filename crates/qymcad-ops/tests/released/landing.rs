@@ -102,6 +102,9 @@ impl Blend {
                 corner: qymcad_doc::ChamferCorner::Flat,
                 overflow: qymcad_doc::BlendOverflow::KeepEdge,
                 edge_sizes: Vec::new(),
+                edge_spans: Vec::new(),
+                partial: qymcad_doc::FilletPartial::Whole,
+                counted_from: Vec::new(),
             })
         };
         let at_vertices = match self {

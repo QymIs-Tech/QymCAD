@@ -4,7 +4,7 @@
 
 use super::*;
 
-use super::fixture::{lit, node, picked};
+use super::fixture::{cap_of, lit, node, picked};
 
 /// How a row breaks the document.
 #[derive(Clone, Copy)]
@@ -23,7 +23,7 @@ pub(super) struct Row {
     pub(super) act: Act,
 }
 
-pub(super) const ROWS: [Row; 35] = [
+pub(super) const ROWS: [Row; 37] = [
     Row { code: FaultCode::IdMismatch, act: Act::Edit(id_mismatch) },
     Row { code: FaultCode::IdTwice, act: Act::Edit(id_twice) },
     Row { code: FaultCode::Dangling, act: Act::Edit(dangling) },
@@ -36,7 +36,9 @@ pub(super) const ROWS: [Row; 35] = [
     Row { code: FaultCode::FreeContourBroken, act: Act::Edit(free_contour_broken) },
     Row { code: FaultCode::HolderNodes, act: Act::Edit(holder_nodes) },
     Row { code: FaultCode::TimelineOrder, act: Act::File(timeline_order) },
-    Row { code: FaultCode::ReadsLater, act: Act::Edit(reads_later) },
+    Row { code: FaultCode::ReadsLater, act: Act::File(reads_later) },
+    Row { code: FaultCode::ReadsLater, act: Act::File(reads_later_through_a_sketch) },
+    Row { code: FaultCode::ReadsLater, act: Act::File(reads_round) },
     Row { code: FaultCode::BodyInAssembly, act: Act::Edit(body_in_assembly) },
     Row { code: FaultCode::QueryTooDeep, act: Act::Edit(query_too_deep) },
     Row { code: FaultCode::NotFinite, act: Act::Edit(not_finite) },
@@ -200,25 +202,67 @@ fn timeline_order(file: &mut DocumentFile, ids: &Ids) {
     file.timeline.order.push(ids.prism);
 }
 
-fn reads_later(edit: &mut Edit<'_>, ids: &Ids) {
-    let later = edit.new_id();
-    let def = PlaneDef::Offset(Box::new(PlaneOffset {
-        from: OffsetBase::World(BasePlane::Yz),
-        offset: lit(1.0),
-        tilt: PlaneTilt { about_x: lit(0.0), about_y: lit(0.0) },
-        body: DatumBody::OfPart,
-    }));
-    let plane = PlaneRec { id: later, name: Name::Given("later".to_owned()), def, turn: lit(0.0) };
-    edit.planes().insert(plane).expect("a fresh plane id");
-    node(edit, ids.part_a, FeatureKind::Plane(later));
-    let mut planes = edit.planes();
-    let earlier = planes.get_mut(ids.plane).expect("the plane exists");
-    earlier.def = PlaneDef::Offset(Box::new(PlaneOffset {
-        from: OffsetBase::Plane(later),
-        offset: lit(1.0),
-        tilt: PlaneTilt { about_x: lit(0.0), about_y: lit(0.0) },
-        body: DatumBody::OfPart,
-    }));
+/// An operation that reads the body of an operation standing after it, written so in the file: the order of building
+/// broken. A sketch or a datum reading what stands after it is no fault - they stand out of the history.
+fn reads_later(file: &mut DocumentFile, ids: &Ids) {
+    let block = |combine| {
+        FeatureKind::Primitive(PrimitiveFeature {
+            shape: PrimitiveShape::Sphere { radius: lit(2.0) },
+            placement: Placement::IDENTITY,
+            combine,
+        })
+    };
+    let mut ids_of_file = IdAlloc::past(file.next_id, None);
+    let earlier: Id<Node> = ids_of_file.fresh();
+    let later: Id<Node> = ids_of_file.fresh();
+    file.next_id = ids_of_file.stored_next();
+    let piece = BodyRef { node: later, slot: BodySlot::OWN };
+    let made = |id, kind| Node {
+        id,
+        name: Name::Given("node".to_owned()),
+        kind,
+        part: ids.part_a,
+        state: NodeState::Active,
+        dropped: Vec::new(),
+    };
+    file.timeline.nodes.insert(earlier, made(earlier, block(Combine::Add(Target::Piece(piece)))));
+    file.timeline.nodes.insert(later, made(later, block(Combine::NewBody)));
+    file.timeline.order.extend([earlier, later]);
+}
+
+/// An operation that reads, through the sketch it extrudes, an operation standing after it, written so in the file: the
+/// sketch of the prism seated on a face of a sphere put after the prism. The sketch stands out of the history, the
+/// prism does not: it would read what is not built yet - the fault the judge of an edit refuses as well.
+fn reads_later_through_a_sketch(file: &mut DocumentFile, ids: &Ids) {
+    let mut ids_of_file = IdAlloc::past(file.next_id, None);
+    let later: Id<Node> = ids_of_file.fresh();
+    file.next_id = ids_of_file.stored_next();
+    let sphere = FeatureKind::Primitive(PrimitiveFeature {
+        shape: PrimitiveShape::Sphere { radius: lit(2.0) },
+        placement: Placement::IDENTITY,
+        combine: Combine::NewBody,
+    });
+    let node = Node {
+        id: later,
+        name: Name::Given("sphere".to_owned()),
+        kind: sphere,
+        part: ids.part_a,
+        state: NodeState::Active,
+        dropped: Vec::new(),
+    };
+    file.timeline.nodes.insert(later, node);
+    file.timeline.order.push(later);
+    let body = BodyRef { node: later, slot: BodySlot::OWN };
+    let sketch = file.sketches.get_mut(&ids.sketch.sketch).expect("GUARD: the sketch of the prism");
+    sketch.plane = SketchPlane::Face { body, face: picked(NameId::of_face(&cap_of(later))) };
+}
+
+/// A round, written so in the file: the sketch of the prism seated on the cap of the prism itself - the prism reads
+/// the sketch, the sketch reads the prism, and no order builds either.
+fn reads_round(file: &mut DocumentFile, ids: &Ids) {
+    let body = BodyRef { node: ids.prism, slot: BodySlot::OWN };
+    let sketch = file.sketches.get_mut(&ids.sketch.sketch).expect("GUARD: the sketch of the prism");
+    sketch.plane = SketchPlane::Face { body, face: picked(NameId::of_face(&cap_of(ids.prism))) };
 }
 
 fn body_in_assembly(edit: &mut Edit<'_>, ids: &Ids) {

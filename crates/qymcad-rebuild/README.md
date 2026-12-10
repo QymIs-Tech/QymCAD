@@ -8,7 +8,13 @@ gives: the outcome of every node (`NodeOutcome`, `NodeNote`), every body (`BodyD
 datum place, every sketch plane and the sketch as its constraints place it (`SketchDerived::settled`, `SketchSettled`,
 `SettledCopy`: what the nodes reading it are built from, the document left as saved), the solved assembly
 (`AssemblyDerived`), the table of topological names and one `RebuildReport`. A node needs work iff its `RecipeKey`
-differs from the memo's; there is no dirty flag. The `Rebuilder` follows the head revision by itself and runs the pass
+differs from the memo's; there is no dirty flag. A node refused stands with no body, after an edit as in the first
+rebuild of an opened file, so the running program and the file opened say the same; a profile builds from the contours
+that still have their curves, the others said lost (`NodeNote::ContoursLost`); a face whose name is gone is found by
+the place it was picked at - its centre there, or the point lying on it facing the same way; a sketch whose face or
+plane is not found stands where it stood last (on the plane XY of its part, never laid), marked
+(`NodeNote::SeatLost`), and what is built of it builds; a sketch or a datum whose support's maker stands aside - past
+the bar, switched off or refused - stands where it stood last, marked (`NodeNote::SeatAside`), not lost. The `Rebuilder` follows the head revision by itself and runs the pass
 as a job on the document's `KernelHost`, the per-document lock on the kernel session that tool trials and kernel
 questions go through without waiting. The crate also owns the translators from records to the kernel's build request
 (`body_operation`) and to the solver's assembly problem (`asm_problem`), the drag of a mechanism (`pull_poses`), the
@@ -40,15 +46,19 @@ before its first rebuild lands.
 - `Rebuilder::kernel_moved` - the kernel session moved onto another thread pool; its shapes are loaded again when wanted
 - `Rebuilder::read_marks` - the sketches the session's settle leaves standing solved, read by the copies of the passes
 - `KernelHost` - the kernel session of a document behind its lock, and the mesh `quality` it was opened with: `with` for jobs, `trial_if_free` and `ask_if_free`
-  for the window's thread, which never waits
+  for the window's thread, which never waits; `save_bodies_if_free` and `SaveTry` for a save, which never waits on a run
+  that does not hear its stop
 - `derive`, `RebuildWatch`, `EmbeddedFiles` - the pass alone: revision, memo and kernel session in, `Derived` out
 - `plan`, `RebuildPlan`, `Wave`, `RecipeKey` - what a run will build against a memo at a mesh quality (part of every recipe key), in waves of independent nodes
 - `Derived::empty`, `Derived::node`, `Derived::body`, `Derived::sketch`, `Derived::datums`, `Derived::part_body`,
   `Derived::assembly`, `Derived::names`, `Derived::report`, `Derived::rev` - the reads of derived data
 - `Derived::resolve` - a stored topological reference evaluated on a body as last built: the names it finds
+- `NodeDerived::stands_in`, `Standing` - the body a node reading a piece gone (`N/k`, k > 0) was built on: the body of
+  the rebuild that holds the most of what the node names, found by the pass and kept with the node and in the cache
 - `BodyDerived::edge_at` - the point of an edge at a share of its length, the way it runs there and its length
 - `BodyDerived::edge_out` - the way out of the corner an edge's two faces make at a point of it
 - `BodyDerived::edge_vertices` - the vertices at the ends of an edge as the body walks it
+- `BodyDerived::edges_on` - the edges lying on a face as the body was last built
 - `Derived::seen_place`, `BodyDerived::face_plane` - where an element of a body stands (face centre and normal, edge
   middle and direction, vertex); the plane of a flat face
 - `Derived::anchor_frame` - the frame in the world an anchor of a connector gives on the bodies as built

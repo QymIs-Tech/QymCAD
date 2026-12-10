@@ -182,20 +182,9 @@ struct Reader {
 fn readers(view: DocView<'_>, source: Id<SourceRec>) -> Vec<Reader> {
     view.timeline()
         .in_order()
-        .filter(|n| source_read(&n.kind) == Some(source))
+        .filter(|n| n.kind.source() == Some(source))
         .map(|n| Reader { node: n.id, part: n.part })
         .collect()
-}
-
-/// The file an import node reads, for the two kinds that read one.
-fn source_read(kind: &FeatureKind) -> Option<Id<SourceRec>> {
-    if let FeatureKind::Import(ImportFeature { source, .. }) = kind {
-        Some(*source)
-    } else if let FeatureKind::MeshPiece(MeshPieceFeature { source, .. }) = kind {
-        Some(*source)
-    } else {
-        None
-    }
 }
 
 /// The parts repeating a part of `ratios` ([`InstanceFeature`]): a repeat of a product of the file stands where the
@@ -647,6 +636,7 @@ fn part(edit: &mut Edit<'_>, landing: &mut Landing, piece: NewPiece) -> Result<I
         kind,
         part,
         state: NodeState::Active,
+        dropped: Vec::new(),
     };
     let node = edit.timeline().insert(node, NodePlace::AtBar)?;
     landing.made.push(AnyId::Node(node));

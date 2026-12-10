@@ -324,12 +324,12 @@ fn new_points(spot: Spot, point: Id<SketchPointRec>) -> Option<Id<SketchPointRec
     }
 }
 
-/// The centre of a new circle, arc or ellipse: every round curve owns its centre (its radius is the solver's unknown of that
-/// centre), so a spot on a point another curve stands on - a corner of a rectangle, a centre - gets a point of its own
-/// held coincident with it, and a spot on a point of the sheet's frame gets one held coincident ([`spot_point`]): a
-/// circle about the origin made the origin its centre and laid no point of its own. Reported behaviour: a circle
-/// whose centre was clicked onto a corner of a rectangle shared the corner, no tie was shown, and the circle could be
-/// neither dragged by its centre nor moved - the corner moved with it, and the rectangle pulled it back.
+/// The centre of a new circle, arc or ellipse: every round curve owns its centre (its radius is the solver's unknown of
+/// that centre), so a spot on a point another curve stands on - a corner of a rectangle, a centre - gets a point of its
+/// own held coincident with it, and a spot on a point of the sheet's frame gets one held coincident ([`spot_point`]): a
+/// circle about the origin made the origin its centre and laid no point of its own. Reported behaviour: a circle whose
+/// centre was clicked onto a corner of a rectangle shared the corner, no tie was shown, and the circle could be neither
+/// dragged by its centre nor moved - the corner moved with it, and the rectangle pulled it back.
 fn centre_point(work: &mut Work<'_, '_>, spot: Spot) -> Result<Id<SketchPointRec>, Refusal> {
     let point = match spot {
         Spot::On(point) if !work.sketch.frame.holds(point) => point,
@@ -561,14 +561,13 @@ fn polygon(work: &mut Work<'_, '_>, by: &PolygonBy) -> Result<(), Refusal> {
         PolygonFit::Edge => work.point(middle)?,
     };
     // circumscribed, the circle is the one the sides touch: its radius the apothem, the corners `r / cos(pi/n)` out
-    let half_side = std::f64::consts::PI / qymcad_value::real(sides);
     let on_circle = match by.fit {
         PolygonFit::Inscribed | PolygonFit::Edge => OnCircle::Corners,
         PolygonFit::Circumscribed => OnCircle::Sides,
     };
     let circle_radius = match on_circle {
         OnCircle::Corners => radius,
-        OnCircle::Sides => radius * half_side.cos(),
+        OnCircle::Sides => radius * qymcad_curve2::polygon::RegularRing::apothem_share(sides),
     };
     let circle =
         work.entity(EntityKind::Circle { centre, radius: Length::mm(circle_radius) }, EntityUse::Construction)?;
@@ -590,7 +589,12 @@ fn polygon(work: &mut Work<'_, '_>, by: &PolygonBy) -> Result<(), Refusal> {
     // the radius held by a driving dimension of the circle, so the polygon keeps its size while its centre stays free;
     // its leader half a side round from the first corner, into the gap between two corners, where the first corner (the
     // place the polygon was dragged to) would stand under the caption
-    let label = DimLabel { stand: LabelStand::Toward(Angle::radians(first - half_side)), along: LabelAlong::Default };
+    let label = DimLabel {
+        stand: LabelStand::Toward(Angle::radians(
+            first - qymcad_curve2::polygon::RegularRing::half_step(sides).to_radians(),
+        )),
+        along: LabelAlong::Default,
+    };
     let held = Dimension { value: Value::literal(circle_radius), mode: DimMode::Driving, label, kept: None };
     work.constraint_with(ConstraintKind::Diameter { centre, size: RoundSize::Radius }, Some(held))?;
     Ok(())

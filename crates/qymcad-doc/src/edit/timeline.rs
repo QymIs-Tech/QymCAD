@@ -11,17 +11,20 @@
 //! chains are read from [`crate::Record::refs`]; a node that reads several bodies (a boolean of two) is no link of a
 //! chain and keeps what it reads.
 
-use std::collections::BTreeMap;
+mod past;
+
+pub use past::NamedRead;
+use past::{Reads, lowest_operation, moved_past, past_reads_asked};
 
 use super::{Arc, Document, Id, IdTaken, Mark, Node, Refusal};
 
-use crate::document::bar_place;
-use crate::record::{BodyChange, Record, RefSet, bodies_read, repoint};
+use crate::document::{among_operations, bar_place};
+use crate::record::{BodyChange, bodies_read, repoint};
 use crate::records::{
-    BarAt, BasePlane, BodyRef, BodySlot, ComponentRec, FeatureKind, NodeState, PartBar, ProjectionSource, RollbackBar,
-    SketchPlane, SketchRec,
+    BarAt, BasePlane, BodyRef, BodySlot, ComponentRec, FeatureKind, NodeState, PartBar, RollbackBar, SketchPlane,
+    SketchRec,
 };
-use crate::{AnyId, DependencyIndex, DocView, Name, NameLinks, StructureRefusal, Timeline, held_by};
+use crate::{AnyId, DocView, Name, NodeReads, StructureRefusal, Timeline};
 
 /// Where a node is put in the timeline.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -61,10 +64,9 @@ impl<'e> TimelineEdit<'e> {
     /// Puts a node in at `place`. Put in above other nodes, it takes over the bodies it reads: for every body it
     /// reads, the next node below it that read that body reads the new node's body instead. A node of a part asked
     /// to stand past a node that reads the part whole (a mirror of it, a clone) stands right before that reader, the
-    /// bar left where it stood, unless it reads a body made after the reader. A sketch the node reads that stands
-    /// below it - past the bar, which puts bodies aside and not sketches - is moved up to stand right before it, so an
-    /// operation made of a sketch drawn after the place it is put in builds; one whose plane is read from below stays,
-    /// and the node is refused.
+    /// bar left where it stood, unless it reads a body made after the reader. A sketch the node reads stands where it
+    /// stands, out of the history, and is built after what it reads; the node is refused only when it reads, itself or
+    /// through a sketch, an operation that would stand after it.
     ///
     /// # Errors
     ///
@@ -104,6 +106,19 @@ impl<'e> TimelineEdit<'e> {
     /// [`StructureRefusal::Gone`] when there is no such node.
     pub fn set_state(&mut self, node: Id<Node>, state: NodeState) -> Result<(), Refusal> {
         self.node_mut(node)?.state = state;
+        Ok(())
+    }
+
+    /// Writes the bodies of `node` the person deleted ([`Node::dropped`]), in the order of their slots. Which of
+    /// them may go is the operation's to judge.
+    ///
+    /// # Errors
+    ///
+    /// [`StructureRefusal::Gone`] when there is no such node.
+    pub fn set_dropped(&mut self, node: Id<Node>, mut dropped: Vec<BodySlot>) -> Result<(), Refusal> {
+        dropped.sort();
+        dropped.dedup();
+        self.node_mut(node)?.dropped = dropped;
         Ok(())
     }
 
@@ -174,20 +189,46 @@ impl<'e> TimelineEdit<'e> {
     pub fn hand_on(&mut self, body: BodyRef, node: Id<Node>) -> Result<(), Refusal> {
         let timeline = self.timeline();
         let at = timeline.position(node).ok_or_else(|| Refusal::gone(AnyId::Node(node)))?;
-        if let Some(next) = next_consumer(timeline, at, body) {
-            repoint_in(timeline, next, BodyChange { from: body, to: own(node) });
-        }
+        handed_on(timeline, Handed { node, at, reads: vec![body] });
         Ok(())
     }
 
     /// Moves a node to `to`. The bar names a node, so it stays on the node it named. A node that carries one body on
-    /// leaves its chain at the old place and joins the chain at the new one (see the module documentation).
+    /// leaves its chain at the old place and joins the chain at the new one (see the module documentation). Every
+    /// datum of its part then goes past what it reads ([`TimelineEdit::past_its_reads`]), its reads by name `named`
+    /// as the derived data found them before the move: a datum is no step of the history and stands on what it reads
+    /// wherever that goes.
     ///
     /// # Errors
     ///
     /// The refusals of [`check_reorder`]; the order is left as it was.
-    pub fn reorder(&mut self, node: Id<Node>, to: NodePlace) -> Result<(), Refusal> {
-        if let Some(moved) = reordered(self.doc, node, to)? {
+    pub fn reorder(&mut self, node: Id<Node>, to: NodePlace, named: &[NamedRead]) -> Result<(), Refusal> {
+        if let Some(moved) = reordered(self.doc, Reordered { node, to, named })? {
+            *self.timeline() = moved;
+        }
+        Ok(())
+    }
+
+    /// THE OPERATIONS BUILT ON THE SKETCH OR DATUM `held` MOVED PAST WHAT IT READS NOW: a sketch put on a face or a
+    /// datum plane made further down, or projecting a body made there, stands where it stands, out of the history; the
+    /// operations built on it - what reads it or a node built on it, the next link of a chain on its body too, and a
+    /// node of another part reading its part whole (a mirror, a clone) - take their place past that maker, keeping
+    /// their order. A datum goes along with them: one on a face of its own part reads the body of the part as it stands
+    /// at its place. A rollback bar standing right past the maker follows them, so what was built stays built. Nothing
+    /// moves when the order holds, or the record is no sketch or datum.
+    ///
+    /// # Errors
+    ///
+    /// [`StructureRefusal::Gone`] when the record holds no node; [`StructureRefusal::OrderBreaksInputs`] when what it
+    /// reads is built on it, so no order holds; [`StructureRefusal::PastTheBar`] when a node built on it would go past
+    /// the bar of its part: it would read an operation the bar puts aside.
+    ///
+    /// `named` are the reads by a topological name of the document - a datum standing on a face, an edge or a vertex
+    /// of the body of its part - as the derived data finds them: the document alone holds the names, not their makers.
+    /// They count as reads by id do for what moves and what is built on it; the place of a sketch or a datum is never
+    /// judged.
+    pub fn past_its_reads(&mut self, held: AnyId, named: &[NamedRead]) -> Result<(), Refusal> {
+        if let Some(moved) = past_of(self.doc, held, named)? {
             *self.timeline() = moved;
         }
         Ok(())
@@ -251,7 +292,7 @@ pub struct NodeDraft<'a> {
 }
 
 /// Whether a node of `draft` may be put in, with the refusal [`TimelineEdit::insert`] would answer: the insert run on a
-/// copy of the document, the sketches it reads from below lifted up to it and the order of building checked, so an
+/// copy of the document and the order of building checked, so an
 /// operation answers before Enter what Apply would answer.
 ///
 /// # Errors
@@ -268,6 +309,7 @@ pub fn check_insert(view: &DocView<'_>, draft: NodeDraft<'_>) -> Result<(), Refu
         kind: draft.kind.clone(),
         part: draft.part,
         state: NodeState::Active,
+        dropped: Vec::new(),
     };
     let mut trial = Document::clone(doc);
     let sketches = trial.fields_mut().sketches.map_mut();
@@ -277,6 +319,15 @@ pub fn check_insert(view: &DocView<'_>, draft: NodeDraft<'_>) -> Result<(), Refu
         }
     }
     insert_into(&mut trial, node, draft.place).map(drop)
+}
+
+/// Whether `anchor` stands at the bar of `part`: past it with only sketches and datums between the bar and it, which
+/// the bar never stands on ([`among_operations`]). A node put in right after it is put in at the bar: a sketch fixed
+/// on a plane of its own at the bar, then extruded after that plane, builds there.
+fn at_the_bar(timeline: &Timeline, part: Id<ComponentRec>, anchor: Id<Node>) -> bool {
+    let Some(at) = timeline.position(anchor) else { return false };
+    let bar = timeline.bar_position(part);
+    at >= bar && timeline.order().get(bar..=at).unwrap_or_default().iter().all(|id| timeline.out_of_history(*id))
 }
 
 /// THE ONE PLACE A NODE IS PUT IN, for the write ([`TimelineEdit::insert`]) and for the check ([`check_insert`]).
@@ -298,16 +349,7 @@ fn insert_into(doc: &mut Document, node: Node, place: NodePlace) -> Result<Id<No
         }
     };
     let at = place_of(PlaceAsked { view, node: &node, asked });
-    let bar = if at == asked {
-        match place {
-            NodePlace::AtBar if before_bar == RollbackBar::AtEnd => before_bar,
-            NodePlace::AtBar => RollbackBar::After(id),
-            NodePlace::After(anchor) if before_bar == RollbackBar::After(anchor) => RollbackBar::After(id),
-            NodePlace::AtStart | NodePlace::After(_) => before_bar,
-        }
-    } else {
-        before_bar
-    };
+    let bar = if at == asked { bar_past_put(timeline, PutAt { node: id, part, place }) } else { before_bar };
     let saved = timeline.clone();
     let reads = bodies_read(&node);
     let timeline = doc.fields_mut().timeline;
@@ -315,18 +357,54 @@ fn insert_into(doc: &mut Document, node: Node, place: NodePlace) -> Result<Id<No
     timeline.nodes.map_mut().insert(id, node);
     keep_bar(timeline, part, bar);
     if at < len {
-        for body in reads {
-            if let Some(next) = next_consumer(timeline, at, body) {
-                repoint_in(timeline, next, BodyChange { from: body, to: own(id) });
-            }
-        }
-        lift_sketches_read(doc, id);
+        handed_on(timeline, Handed { node: id, at, reads });
         if !order_holds(doc) {
             *doc.fields_mut().timeline = saved;
             return Err(order_breaks(id));
         }
     }
     Ok(id)
+}
+
+/// A node put in at a place asked, of a part.
+#[derive(Clone, Copy)]
+struct PutAt {
+    node: Id<Node>,
+    part: Id<ComponentRec>,
+    place: NodePlace,
+}
+
+/// WHERE THE BAR OF THE PART STANDS ONCE `put.node` IS PUT IN WHERE ASKED: past it when it goes in at the bar - at the
+/// bar asked, right after the node the bar stands after, or right after a sketch or a datum standing at the bar
+/// ([`at_the_bar`]) - so it is built; where it stood otherwise, and at the end where the bar stands at the end.
+fn bar_past_put(timeline: &Timeline, put: PutAt) -> RollbackBar {
+    let PutAt { node, part, place } = put;
+    let before = timeline.bar(part);
+    match place {
+        NodePlace::AtBar if before == RollbackBar::AtEnd => before,
+        NodePlace::AtBar => RollbackBar::After(node),
+        NodePlace::After(anchor) if before == RollbackBar::After(anchor) => RollbackBar::After(node),
+        NodePlace::After(anchor) if at_the_bar(timeline, part, anchor) => RollbackBar::After(node),
+        NodePlace::AtStart | NodePlace::After(_) => before,
+    }
+}
+
+/// A node put in at `at` and the bodies it reads.
+struct Handed {
+    node: Id<Node>,
+    at: usize,
+    reads: Vec<BodyRef>,
+}
+
+/// THE BODIES A NODE PUT IN READS HANDED ON THROUGH IT: the next node below that took each of them takes the node's own
+/// body instead, so the chain of its part runs through it.
+fn handed_on(timeline: &mut Timeline, handed: Handed) {
+    let Handed { node, at, reads } = handed;
+    for body in reads {
+        if let Some(next) = next_consumer(timeline, at, body) {
+            repoint_in(timeline, next, BodyChange { from: body, to: own(node) });
+        }
+    }
 }
 
 /// Whether `node` may move to `to`, with the refusal [`TimelineEdit::reorder`] would answer: the move tried on a copy
@@ -337,13 +415,91 @@ fn insert_into(doc: &mut Document, node: Node, place: NodePlace) -> Result<Id<No
 ///
 /// [`StructureRefusal::Gone`] when the node or the node to put it after does not exist;
 /// [`StructureRefusal::OrderBreaksInputs`] when the new order puts a node before something it reads.
-pub fn check_reorder(view: &DocView<'_>, node: Id<Node>, to: NodePlace) -> Result<(), Refusal> {
-    reordered(view.doc(), node, to).map(drop)
+pub fn check_reorder(view: &DocView<'_>, node: Id<Node>, to: NodePlace, named: &[NamedRead]) -> Result<(), Refusal> {
+    reordered(view.doc(), Reordered { node, to, named }).map(drop)
+}
+
+/// A move of a node asked, and the reads by name of the document before it ([`TimelineEdit::reorder`]).
+#[derive(Clone, Copy)]
+struct Reordered<'n> {
+    node: Id<Node>,
+    to: NodePlace,
+    named: &'n [NamedRead],
+}
+
+/// THE TIMELINE OF `doc` WITH THE SKETCH OR DATUM `held` PAST WHAT IT READS NOW, or `None` when nothing moves: a
+/// sketch stands where it stands, and only when an operation built on it would read what is made after it do the
+/// operations move; a datum goes past what it reads - one on a face of its own part reads the body of the part as it
+/// stands at its place ([`crate::DatumBody::OfPart`]). The one move of [`TimelineEdit::past_its_reads`] and of the
+/// datums a move of an operation carries ([`TimelineEdit::reorder`]).
+fn past_of(doc: &Document, held: AnyId, named: &[NamedRead]) -> Result<Option<Timeline>, Refusal> {
+    let view = doc.view();
+    let graph = NodeReads::of(view, &crate::RecordNodes::of(view));
+    let holds = order_verdict(view, &graph).holds();
+    if crate::DatumRec::of(held).is_none() && holds {
+        return Ok(None);
+    }
+    let reads = Reads { held, named, graph: &graph };
+    let node = crate::node_holding(view, held).map(|node| node.id).ok_or_else(|| Refusal::gone(held))?;
+    let Some(asked) = past_reads_asked(view, reads)? else {
+        return if holds { Ok(None) } else { Err(order_breaks(node)) };
+    };
+    moved_past(doc, &asked).map(Some)
 }
 
 /// The timeline of `doc` with `node` moved to `to`, or why the move is refused; `None` when the move changes nothing.
-/// The one place the move is worked out, for the check and for the write.
-fn reordered(doc: &Document, node: Id<Node>, to: NodePlace) -> Result<Option<Timeline>, Refusal> {
+/// The move worked out ([`moved_to`]) and judged ([`judged`]).
+fn reordered(doc: &Document, asked: Reordered<'_>) -> Result<Option<Timeline>, Refusal> {
+    let Reordered { node, to, named } = asked;
+    let Some(moved) = moved_to(doc, node, to)? else { return Ok(None) };
+    let mut trial = Document::clone(doc);
+    *trial.fields_mut().timeline = judged(doc, moved, node)?;
+    // every datum of the part goes past what it reads, in the order they stand; a sketch stands where it stands
+    let Some(part) = trial.view().node(node).map(|moved| moved.part) else { return Ok(None) };
+    let datums: Vec<AnyId> = trial
+        .view()
+        .timeline()
+        .in_order()
+        .filter(|held| held.part == part)
+        .filter_map(|held| crate::DatumRec::held_by(&held.kind).map(crate::DatumRec::id))
+        .collect();
+    for datum in datums {
+        if let Some(followed) = past_of(&trial, datum, named).map_err(|refusal| at_move(refusal, node))? {
+            *trial.fields_mut().timeline = followed;
+        }
+    }
+    Ok(Some(trial.view().timeline().clone()))
+}
+
+/// A refusal of a datum following a move said at the node moved: what its move would break.
+fn at_move(refusal: Refusal, node: Id<Node>) -> Refusal {
+    if refusal.cause == crate::RefusalCode::Structure(StructureRefusal::OrderBreaksInputs) {
+        order_breaks(node)
+    } else if refusal.cause == crate::RefusalCode::Structure(StructureRefusal::PastTheBar) {
+        past_the_bar(node)
+    } else {
+        refusal
+    }
+}
+
+/// THE ORDER OF `moved` JUDGED on `doc`: the timeline when every node stands after what it reads, else the refusal of a
+/// move of `node`. The one place a move is judged, for the check and for the write.
+fn judged(doc: &Document, moved: Timeline, node: Id<Node>) -> Result<Timeline, Refusal> {
+    let mut trial = Document::clone(doc);
+    *trial.fields_mut().timeline = moved;
+    if order_holds(&trial) { Ok(trial.view().timeline().clone()) } else { Err(order_breaks(node)) }
+}
+
+/// Whether the node `node` is built for the rollback bar: held by the timeline and not put aside by it
+/// ([`Timeline::put_aside`]) - a sketch and a datum past the bar stand built.
+fn built(view: DocView<'_>, node: Id<Node>) -> bool {
+    let timeline = view.timeline();
+    timeline.node(node).is_some() && !timeline.put_aside(node)
+}
+
+/// The timeline of `doc` with `node` moved to `to`, its chains joined again, the order of building not judged; `None`
+/// when the move changes nothing. The one place a move is worked out.
+fn moved_to(doc: &Document, node: Id<Node>, to: NodePlace) -> Result<Option<Timeline>, Refusal> {
     if to == NodePlace::After(node) {
         return Ok(None);
     }
@@ -364,27 +520,39 @@ fn reordered(doc: &Document, node: Id<Node>, to: NodePlace) -> Result<Option<Tim
     };
     order.insert(at, node);
     let mut moved = timeline.clone();
-    if let Some(input) = input
-        && let Some(next) = next_consumer(&moved, from, own(node))
-    {
-        repoint_in(&mut moved, next, BodyChange { from: own(node), to: input });
+    match input {
+        Some(input) => rejoined(&mut moved, ChainMove { node, input, from, at, order }),
+        None => moved.order = Arc::new(order),
+    }
+    Ok(Some(moved))
+}
+
+/// A node that carries one body on, moved in the order: the body it reads, where it stood, where it stands now, and the
+/// order with it moved.
+struct ChainMove {
+    node: Id<Node>,
+    input: BodyRef,
+    from: usize,
+    at: usize,
+    order: Vec<Id<Node>>,
+}
+
+/// The chains of `moved` joined again round a node moved ([`ChainMove`]): the node below its old place reads what the
+/// node read, the node reads the last body of the chain above its new place, and the next node of that chain reads its
+/// body. The order of `moved` becomes the order of the move.
+fn rejoined(moved: &mut Timeline, change: ChainMove) {
+    let ChainMove { node, input, from, at, order } = change;
+    if let Some(next) = next_consumer(moved, from, own(node)) {
+        repoint_in(moved, next, BodyChange { from: own(node), to: input });
     }
     moved.order = Arc::new(order);
-    if let Some(input) = input {
-        let tip = chain_tip(&moved, chain_base(&moved, input, at), at);
-        if tip != input {
-            repoint_in(&mut moved, node, BodyChange { from: input, to: tip });
-        }
-        if let Some(next) = next_consumer(&moved, at, tip) {
-            repoint_in(&mut moved, next, BodyChange { from: tip, to: own(node) });
-        }
+    let tip = chain_tip(moved, chain_base(moved, input, at), at);
+    if tip != input {
+        repoint_in(moved, node, BodyChange { from: input, to: tip });
     }
-    let mut trial = Document::clone(doc);
-    *trial.fields_mut().timeline = moved;
-    if !order_holds(&trial) {
-        return Err(order_breaks(node));
+    if let Some(next) = next_consumer(moved, at, tip) {
+        repoint_in(moved, next, BodyChange { from: tip, to: own(node) });
     }
-    Ok(Some(trial.view().timeline().clone()))
 }
 
 /// The own body of a node.
@@ -446,61 +614,26 @@ fn chain_tip(timeline: &Timeline, base: BodyRef, at: usize) -> BodyRef {
     tip
 }
 
-/// Where the first node that reads `part` whole stands - a mirror of the part, a clone of it: a node whose
-/// references hold the part itself ([`FeatureKind::refs`]).
-fn first_reader_of(timeline: &Timeline, part: Id<ComponentRec>) -> Option<usize> {
-    timeline.in_order().position(|node| node.part != part && node.kind.refs().holds(AnyId::Component(part)))
+/// Where the first node that reads `part` whole stands ([`reads_part_whole`]).
+fn first_reader_of(view: DocView<'_>, part: Id<ComponentRec>) -> Option<usize> {
+    view.timeline().in_order().position(|node| reads_part_whole(view, node, part))
 }
 
-/// THE SKETCHES THE NODE `reader` READS THAT STAND BELOW IT, moved up to stand right before it in their order: a sketch
-/// holds a place and makes no body, so it reads only what stood above it and moves past no body it hands on.
-fn lift_sketches_read(doc: &mut Document, reader: Id<Node>) {
-    let view = doc.view();
-    let timeline = view.timeline();
-    let Some(at) = timeline.position(reader) else { return };
-    let index = DependencyIndex::of(view, NameLinks::IdsOnly);
-    let below = timeline.order().get(at.saturating_add(1)..).unwrap_or_default();
-    let lifted: Vec<Id<Node>> = below
-        .iter()
-        .copied()
-        .filter(|id| {
-            timeline.node(*id).is_some_and(|node| {
-                matches!(node.kind, FeatureKind::Sketch(_))
-                    && index.readers_of_node(node).into_iter().any(|read| reader_node(view, read) == Some(reader))
-            })
-        })
-        .collect();
-    if lifted.is_empty() {
-        return;
+/// WHETHER THE NODE `node` OF ANOTHER PART READS `part` WHOLE, taking the part as all its nodes leave it: a mirror of
+/// it or a clone of it - its references hold the part itself ([`FeatureKind::refs`]) - or a pattern of components
+/// whose source the part is, its copies the part repeated. THE one rule of it, for where a node of the part goes in and
+/// for what moves with a sketch or a datum. Reported behaviour: a part patterned as clones, then grown, and the copies
+/// stayed the part as it was.
+pub(super) fn reads_part_whole(view: DocView<'_>, node: &Node, part: Id<ComponentRec>) -> bool {
+    if node.part == part {
+        return false;
     }
-    let order = Arc::make_mut(&mut doc.fields_mut().timeline.order);
-    for sketch in lifted {
-        order.retain(|id| *id != sketch);
-        let before = order.iter().position(|id| *id == reader).unwrap_or(order.len());
-        order.insert(before, sketch);
-    }
-}
-
-/// THE PLACE RIGHT PAST WHAT THE SKETCH `sketch` READS, at least `from`: past the lowest node holding the plane or the
-/// body of its seat or a body it projects; its own records (the points of its frame) are no read. Reported behaviour:
-/// a sketch on a face of a part mirrored into another, the face made after the mirror, was refused as standing before
-/// what it reads.
-fn past_its_reads(view: DocView<'_>, sketch: Id<SketchRec>, from: usize) -> usize {
-    let Some(record) = view.sketch(sketch) else { return from };
-    let mut refs = RefSet::new();
-    record.refs(&mut refs);
-    let own = crate::node_holding(view, AnyId::Sketch(sketch)).map(|node| node.id);
-    let projected = record.projections.iter().map(|projection| match &projection.source {
-        ProjectionSource::Edge { body, .. } | ProjectionSource::Face { body, .. } => body.node,
-    });
-    let timeline = view.timeline();
-    refs.ids()
-        .filter_map(|read| reader_node(view, read))
-        .chain(projected)
-        .filter(|node| Some(*node) != own)
-        .filter_map(|node| timeline.position(node))
-        .map(|at| at.saturating_add(1))
-        .fold(from, usize::max)
+    let patterned = if let FeatureKind::CompPattern(pattern) = node.kind {
+        view.comp_pattern(pattern).is_some_and(|pattern| pattern.source == part)
+    } else {
+        false
+    };
+    patterned || node.kind.refs().holds(AnyId::Component(part))
 }
 
 /// Where a node is asked to go in: the document, the node, the place asked.
@@ -513,74 +646,106 @@ struct PlaceAsked<'v> {
 
 /// WHERE A NODE GOES IN: before every node that reads its part whole (its mirrored part, a clone of it), the reader
 /// taking the part as all its nodes leave it - unless it reads, itself or through a sketch, what stands at or after
-/// that reader, where it stands as asked; a sketch stands past what it reads besides, a sketch being no step of the
-/// history that an order refuses. Reported behaviour: a part mirrored, then grown by a box, and the mirror stayed the
+/// that reader, where it stands as asked; a sketch or a datum stands where it is asked, being no step of the history
+/// that an order refuses. Reported behaviour: a part mirrored, then grown by a box, and the mirror stayed the
 /// part as it was.
 fn place_of(ask: PlaceAsked<'_>) -> usize {
     let PlaceAsked { view, node, asked } = ask;
+    if node.kind.code().out_of_history() {
+        return asked;
+    }
     let timeline = view.timeline();
-    let own_sketch = if let Some(AnyId::Sketch(sketch)) = held_by(&node.kind) { Some(sketch) } else { None };
-    // what the node reads through a sketch counts as read by it, and a sketch's own reads count for itself
-    let through = crate::record::sketches_read(view, node, crate::record::SketchReads::Any)
-        .into_iter()
-        .chain(own_sketch)
-        .map(|sketch| past_its_reads(view, sketch, 0))
-        .max();
+    // what the node reads through a sketch counts as read by it
+    let sketches = crate::record::sketches_read(view, &node.kind, crate::record::SketchReads::Any);
+    let graph = (!sketches.is_empty()).then(|| NodeReads::of(view, &crate::RecordNodes::of(view)));
+    let through = graph.as_ref().and_then(|graph| {
+        sketches
+            .into_iter()
+            .filter_map(|sketch| lowest_operation(view, Reads { held: AnyId::Sketch(sketch), named: &[], graph }))
+            .filter_map(|lowest| timeline.position(lowest))
+            .map(|at| at.saturating_add(1))
+            .max()
+    });
     let reads_after = |reader: usize| {
         bodies_read(node).iter().any(|body| timeline.position(body.node).is_some_and(|place| place >= reader))
             || through.is_some_and(|past| past > reader)
     };
-    let at =
-        first_reader_of(timeline, node.part).filter(|reader| *reader < asked && !reads_after(*reader)).unwrap_or(asked);
-    match own_sketch {
-        Some(sketch) => past_its_reads(view, sketch, at),
-        None => at,
-    }
-}
-
-/// The node a reader stands for in the order: the node itself, the node holding the record (a datum, a sketch), or the
-/// node of the sketch a record lies in.
-fn reader_node(view: DocView<'_>, read: AnyId) -> Option<Id<Node>> {
-    if let AnyId::Node(node) = read {
-        return Some(node);
-    }
-    let held = |record: AnyId| crate::node_holding(view, record).map(|node| node.id);
-    held(read).or_else(|| view.sketch_of(read).and_then(|sketch| held(AnyId::Sketch(sketch))))
+    first_reader_of(view, node.part).filter(|reader| *reader < asked && !reads_after(*reader)).unwrap_or(asked)
 }
 
 fn order_breaks(node: Id<Node>) -> Refusal {
     Refusal::structure(StructureRefusal::OrderBreaksInputs, AnyId::Node(node))
 }
 
-/// Whether every node of the timeline stands after everything it reads: for each node, every record that reads the
-/// node or the record it places belongs to a node further down (or to no node at all). The dependents come from one
-/// [`DependencyIndex`] built for the whole check, so the check walks the document once, not once per node.
+/// The refusal of a move that would take an operation built on a sketch or a datum past the rollback bar of its part.
+fn past_the_bar(node: Id<Node>) -> Refusal {
+    Refusal::structure(StructureRefusal::PastTheBar, AnyId::Node(node))
+}
+
+/// THE LOWEST OPERATION THE SKETCH OR DATUM `held` READS, by id or by name (`named`, the reads by a topological name
+/// the derived data finds), through the sketches and datums it reads to the operations behind them, a datum on a body
+/// counted at its own place; `None` when it reads no operation - a sketch on a datum plane offset from a base plane.
+/// What an operation put in at a place asks of a sketch it reads - whether the sketch reads what stands below that
+/// place. Reported behaviour: a sketch on a datum plane below the bar was reseated on a plane of its own, the plane
+/// always built.
+#[must_use]
+pub fn read_last(view: DocView<'_>, held: AnyId, named: &[NamedRead]) -> Option<Id<Node>> {
+    let graph = NodeReads::of(view, &crate::RecordNodes::of(view));
+    lowest_operation(view, Reads { held, named, graph: &graph })
+}
+
+/// Whether the order of the timeline of `doc` can be built ([`order_verdict`]).
 fn order_holds(doc: &Document) -> bool {
-    let timeline = doc.view().timeline();
-    let mut placer: BTreeMap<AnyId, Id<Node>> = BTreeMap::new();
-    for node in timeline.in_order() {
-        placer.insert(AnyId::Node(node.id), node.id);
-        if let Some(record) = held_by(&node.kind) {
-            placer.insert(record, node.id);
+    let view = doc.view();
+    order_verdict(view, &NodeReads::of(view, &crate::RecordNodes::of(view))).holds()
+}
+
+/// An operation standing before an operation it reads, itself or through the sketches and datums it reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LateRead {
+    /// The operation that reads.
+    pub(crate) reader: Id<Node>,
+    /// The operation it reads, standing after it.
+    pub(crate) read: Id<Node>,
+}
+
+/// Why the order of a timeline cannot be built, if it cannot: the reads standing late, and the nodes reading round.
+pub(crate) struct OrderVerdict {
+    /// Each operation standing before an operation it reads.
+    pub(crate) late: Vec<LateRead>,
+    /// The nodes reading one another round ([`crate::BuildTurn::round`]).
+    pub(crate) round: Vec<Id<Node>>,
+}
+
+impl OrderVerdict {
+    /// Whether the order can be built: no read late, no round.
+    fn holds(&self) -> bool {
+        self.late.is_empty() && self.round.is_empty()
+    }
+}
+
+/// THE ONE JUDGE OF AN ORDER, for an edit and for a file opened: every operation stands after every operation it reads -
+/// itself, or through the sketches and datums it reads, which stand out of the history wherever they are - and nothing
+/// reads itself round, through any node ([`NodeReads::turn`]). A sketch or a datum is built after what it reads wherever
+/// it stands, so its own place is judged by nothing but a round. What each node reads is the one graph the rebuild
+/// builds by ([`NodeReads`]), `reads`, built once by the caller for `view`.
+pub(crate) fn order_verdict(view: DocView<'_>, reads: &NodeReads) -> OrderVerdict {
+    let timeline = view.timeline();
+    let round = reads.turn(timeline.order()).round;
+    let place = timeline.build_order();
+    let mut late = Vec::new();
+    let by_name = |_: Id<Node>| Vec::new();
+    for reader in timeline.order().iter().copied().filter(|id| !timeline.out_of_history(*id)) {
+        let Some(here) = place.at(reader) else { continue };
+        for id in
+            past::operations_reached(timeline, past::Reached { reads, by_name: &by_name, from: reader }).operations
+        {
+            if place.at(id).is_some_and(|there| there > here) {
+                late.push(LateRead { reader, read: id });
+            }
         }
     }
-    let node_of = |user: AnyId| {
-        placer
-            .get(&user)
-            .copied()
-            .or_else(|| doc.view().sketch_of(user).and_then(|s| placer.get(&AnyId::Sketch(s)).copied()))
-    };
-    let index = DependencyIndex::of(doc.view(), NameLinks::IdsOnly);
-    let place: BTreeMap<Id<Node>, usize> = timeline.order().iter().enumerate().map(|(at, id)| (*id, at)).collect();
-    timeline.order().iter().enumerate().all(|(here, id)| {
-        timeline.node(*id).is_none_or(|node| {
-            index
-                .readers_of_node(node)
-                .into_iter()
-                .filter_map(&node_of)
-                .all(|user| place.get(&user).is_none_or(|there| *there >= here))
-        })
-    })
+    OrderVerdict { late, round }
 }
 
 /// One part's bar moved.
@@ -589,8 +754,10 @@ struct PartMoved {
     bar: RollbackBar,
 }
 
-/// Keeps `bar` as the bar of `part`: a bar at the end, or of a part that holds no node, is not kept.
+/// Keeps `bar` as the bar of `part`, stood among the operations ([`among_operations`]): a bar at the end, or of a part
+/// that holds no node, is not kept. THE one writer of the bars of a timeline.
 fn keep_bar(timeline: &mut Timeline, part: Id<ComponentRec>, bar: RollbackBar) {
+    let bar = among_operations(&timeline.order, |id| timeline.nodes.get(id), PartBar { part, bar });
     if bar == RollbackBar::AtEnd || !timeline.in_order().any(|node| node.part == part) {
         timeline.bars.remove(&part);
     } else {

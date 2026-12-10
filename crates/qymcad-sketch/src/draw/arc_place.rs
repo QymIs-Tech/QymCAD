@@ -7,7 +7,7 @@ use qymcad_doc::{AnyId, ArcPoints, ConstraintKind, EntityKind, EntityRec, Sketch
 use qymcad_math::{Angle, Point2, Vec2};
 use qymcad_ops::{BatchStep, OpRequest, PlacePoints, PointPlace, SketchOp, SketchSize, StepDoes};
 use qymcad_phrase::key;
-use qymcad_tool::{FieldKey, FieldOrigin, FieldSpec, OpField, ToolRead, ToolState};
+use qymcad_tool::{FieldKey, FieldSpec, OpField, ToolRead, ToolState};
 
 use super::frame::named;
 use super::sizes::{reopened, size_field};
@@ -84,9 +84,7 @@ impl ArcPlace {
     /// typed angles on the circle of `radius` about it. `None` while no field of the place was typed (an untouched box
     /// lays nothing) or a field holds no number.
     pub(super) fn step(&self, state: &ToolState, read: &ToolRead<'_>, record: AnyId, radius: f64) -> Option<BatchStep> {
-        let typed = |key: &FieldKey| {
-            state.fields.get(key).is_some_and(|entry| matches!(entry.origin, FieldOrigin::Typed | FieldOrigin::Dragged))
-        };
+        let typed = |key: &FieldKey| state.fields.get(key).is_some_and(|entry| entry.origin.given_by_person());
         if !self.keys().into_iter().any(typed) {
             return None;
         }

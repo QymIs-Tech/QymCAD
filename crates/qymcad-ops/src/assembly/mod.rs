@@ -21,6 +21,7 @@ use crate::operation::{refused_first, said};
 use crate::seen::seen_world;
 use crate::{Applied, ApplyCtx, AssemblyOp, Cascade, CheckCtx, Cost, DerivedFacts, OpEffect, OpIntent, Operation};
 
+mod context;
 mod dragged;
 mod joints;
 mod lead;
@@ -34,6 +35,7 @@ mod stepped;
 mod sweep;
 mod tree;
 
+pub use context::context_candidates;
 pub use dragged::{
     DragDriveAsk, DrivenSlot, HandAsk, HandSlot, drag_slot, dragged_drive, drive_within, hand_slots, reading_in_units,
 };
@@ -45,8 +47,8 @@ pub use lead::{DragLead, Grab, drag_lead};
 pub use limits::{LimitEnd, LimitReached, limits_reached};
 pub use mates::GROUP_FEWEST;
 pub(crate) use refs::{
-    DatumSeat, HeldOn, HoldAfter, boolean_tool_body, edge_axis_body, freeze_face_readers, geometry_read, held_ref,
-    hold_edge_refs, seat_on_datum, sources_read, stands_in_part, without_faces_read,
+    DatumSeat, HeldOn, HoldAfter, boolean_tool_body, edge_axis_body, geometry_read, held_ref, hold_edge_refs,
+    seat_on_datum, sources_read, stands_in_part, without_faces_read,
 };
 pub use refs::{faces_read, frozen_by_break, ties_of};
 pub use side::{Reanchored, SideSeen, as_built_hold, side_between, side_choice, side_in_effect, side_reanchored};
@@ -85,6 +87,7 @@ impl Operation for AssemblyOp {
             AssemblyOp::Reorder(_)
             | AssemblyOp::Ground(_)
             | AssemblyOp::Visibility(_)
+            | AssemblyOp::ContextMember(_)
             | AssemblyOp::Rename(_)
             | AssemblyOp::ChangeJoint(_)
             | AssemblyOp::ChangeConnector(_)
@@ -112,6 +115,7 @@ impl Operation for AssemblyOp {
             | AssemblyOp::Place(_)
             | AssemblyOp::Ground(_)
             | AssemblyOp::Visibility(_)
+            | AssemblyOp::ContextMember(_)
             | AssemblyOp::Rename(_)
             | AssemblyOp::AddJoint(_)
             | AssemblyOp::ChangeJoint(_)
@@ -151,6 +155,7 @@ impl Operation for AssemblyOp {
             | AssemblyOp::Place(_)
             | AssemblyOp::Ground(_)
             | AssemblyOp::Visibility(_)
+            | AssemblyOp::ContextMember(_)
             | AssemblyOp::Rename(_)
             | AssemblyOp::DeleteJoint(_)
             | AssemblyOp::AddConnector(_)
@@ -168,6 +173,10 @@ impl Operation for AssemblyOp {
 
     fn refusal(&self, ctx: &CheckCtx<'_>) -> Option<Refusal> {
         let view = ctx.view;
+        // the insides of a copy of a sub-assembly are its source's
+        if let Err(refusal) = tree::copy_guard(view, self) {
+            return Some(refusal);
+        }
         let checked = match self {
             AssemblyOp::NewPart(new) | AssemblyOp::NewAssembly(new) => tree::check_new(view, new),
             AssemblyOp::Clone(clone) => tree::check_clone(view, *clone),
@@ -178,6 +187,7 @@ impl Operation for AssemblyOp {
             AssemblyOp::Place(place) => tree::check_place(view, place),
             AssemblyOp::Ground(ground) => tree::check_ground(view, *ground),
             AssemblyOp::Visibility(visibility) => tree::check_visibility(view, *visibility),
+            AssemblyOp::ContextMember(member) => context::check(view, *member),
             AssemblyOp::Rename(rename) => tree::check_rename(view, rename),
             AssemblyOp::Pull(pull) => tree::check_pull(view, pull),
             AssemblyOp::MirrorPart(mirror) => tree::check_mirror(view, *mirror),
@@ -226,6 +236,7 @@ pub(crate) fn apply_assembly(op: &AssemblyOp, edit: &mut Edit<'_>, ctx: &ApplyCt
         AssemblyOp::Place(place) => tree::place(edit, place),
         AssemblyOp::Ground(ground) => tree::ground(edit, *ground),
         AssemblyOp::Visibility(visibility) => tree::visibility(edit, *visibility),
+        AssemblyOp::ContextMember(member) => context::apply(edit, *member),
         AssemblyOp::Rename(rename) => tree::rename(edit, rename),
         AssemblyOp::Pull(pull) => tree::pull(edit, pull),
         AssemblyOp::MirrorPart(mirror) => tree::mirror(edit, ctx, *mirror),
@@ -259,7 +270,8 @@ pub(crate) fn apply_assembly(op: &AssemblyOp, edit: &mut Edit<'_>, ctx: &ApplyCt
     }
 }
 
-/// Lays what the counts of patterns of components drive. Called by the settle of every run.
+/// Lays what the counts of patterns of components drive; answers whether it made patterns whose counts are still to be
+/// read. Called by the settle of every run.
 ///
 /// # Errors
 ///
@@ -267,9 +279,9 @@ pub(crate) fn apply_assembly(op: &AssemblyOp, edit: &mut Edit<'_>, ctx: &ApplyCt
 pub(crate) fn materialise_counts(
     edit: &mut Edit<'_>,
     evaluation: &Evaluation,
-    names: &qymcad_doc::NameTable,
-) -> Result<(), Refusal> {
-    patterns::materialise(edit, evaluation, names)
+    facts: &dyn DerivedFacts,
+) -> Result<bool, Refusal> {
+    patterns::materialise(edit, evaluation, facts)
 }
 
 /// Removes `root` and what goes with it by the one delete policy, and says what went.

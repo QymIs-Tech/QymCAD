@@ -9,8 +9,8 @@
 //! so a reopened loft runs through the contours it was made through.
 
 use qymcad_doc::{
-    AnyId, ContourRec, DocView, FaceRef, FeatureCode, FeatureKind, Id, ItemRef, LoftFeature, LoftResult, LoftSection,
-    LoftWalls, Refusal, RefusalPlace, SketchRec, TopoKind,
+    AnyId, ContourRec, ContourUse, DocView, FaceRef, FeatureCode, FeatureKind, Id, ItemRef, LoftFeature, LoftResult,
+    LoftSection, LoftWalls, Refusal, RefusalPlace, SketchRec, TopoKind,
 };
 use qymcad_math::{Box3, Point2, Point3};
 use qymcad_notice::Notice;
@@ -200,11 +200,6 @@ impl Hooks for Keys {
         if let Hit::Edge { .. } = pick.on {
             return usual::fill_by_wants(&to_path, state, pick);
         }
-        if let Hit::Contour { sketch, contour } = pick.on
-            && !closed_contours(read.doc, sketch).contains(&contour)
-        {
-            return usual::fill_by_wants(&to_path, state, pick);
-        }
         // while fewer than two sections are held, a click on a path or its end that stands inside a closed contour of a
         // sketch - a section standing at an end of the path - takes that contour
         if let Hit::Sketch { .. } = pick.on
@@ -279,13 +274,19 @@ impl Hooks for Keys {
     }
 
     fn reopen(&self, spec: &ToolSpec, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        let mut state = usual::reopen_from_values(spec, target, &read.doc)?;
+        let mut state = usual::reopen_from_values(spec, target, read)?;
         let ReopenTarget::Node(node) = target else { return Ok(state) };
         let Some(FeatureKind::Loft(loft)) = read.doc.node(*node).map(|n| &n.kind) else { return Ok(state) };
         state.slots.insert(self.sections.clone(), SlotFill::default());
+        // a section lost since its sketch changed is left out, as the profile of an extrusion is, and picked again
         for section in loft.in_order() {
             match section {
-                LoftSection::Contour(contour) => crate::common::put(&mut state, &self.sections, contour_item(contour)),
+                LoftSection::Contour(contour)
+                    if read.doc.contour_use(contour, loft.section_asked()) == ContourUse::Usable =>
+                {
+                    crate::common::put(&mut state, &self.sections, contour_item(contour));
+                }
+                LoftSection::Contour(_) => {}
                 LoftSection::Face(face) => put_ref(&mut state, &self.sections, face.body, &face.face, TopoKind::Face),
             }
         }
@@ -300,7 +301,7 @@ impl Hooks for Keys {
         };
         state.modes.insert(self.walls.clone(), walls.clone());
         if let Some(path) = &loft.path {
-            state.slots.insert(self.path.clone(), SlotFill::of(path_values(path)));
+            state.slots.insert(self.path.clone(), SlotFill::of(path_values(path, read.doc)));
         }
         Ok(state)
     }

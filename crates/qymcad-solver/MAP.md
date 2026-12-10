@@ -433,7 +433,7 @@ THE DIAGNOSTICS DOOR: the freedom left in a sketch, its free points, its redunda
 - `struct MemoEntry` - What the memo remembers of one part: the part as it was diagnosed, and the answer.
 - `struct PartData` - What a part is made of, every field of it bearing on the diagnosis: the key of the memo, compared whole on a hit.
 - `struct PartAnswer` - The diagnosis of one part, as much of it as was asked so far.
-- `struct PartHolds` - What the rank of a part says: its freedom, its rows in excess, its free points and its redundant constraints.
+- `struct PartHolds` - What the rank of a part says: its freedom, its rows in excess, its free points and radii and its redundant constraints.
 - `enum Asked` - What a diagnosis is asked for.
 - `impl Asked`
   - `fn holds(self) -> bool`
@@ -594,7 +594,7 @@ WHAT EACH CONSTRAINT MEASURES at a geometry: its residual rows, and for a constr
 THE ANSWERS OF THE PARTS OF A KEPT LAYOUT, each by the part and with everything it was worked out from. A part
 
 - `pub(crate) struct PartMemory` - THE REMEMBERED ANSWER OF EACH PART, by what the part is told by - its first point, else its first constraint - not by its place in a split: a constraint laid or taken out makes a split of another shape, and every part it does not touch keeps its answer, so a constraint laid among 4 096 separate rectangles works the part it ties, not the 4 096.
-- `enum PartTold` - What a part is told by: the key of its first point, or of its first constraint for a part of none.
+- `enum PartTold` - What a part is told by: the key of its first free point ([`Part::first_free`]), or of its first constraint for a part of none.
 - `impl PartTold`
   - `fn of(part: &Part, accepted: &Accepted<'_>) -> Option<PartTold>`
 - `struct Remembered` - An answer and what it was worked out from.
@@ -623,6 +623,7 @@ A SKETCH SPLIT INTO PARTS no constraint ties together, and the check of what a p
 - `pub(crate) struct Part` - A part: its points, radii and constraints by their places in the accepted lists, each ascending.
 - `pub(crate) struct Own` - The points, radii and constraints of one part, copied out of the accepted lists.
 - `impl Part`
+  - `pub(crate) fn first_free(&self, accepted: &Accepted<'_>) -> Option<PointKey>` - THE FIRST FREE POINT OF THE PART, what names it: a fixed point it reads may be read by other parts too.
   - `pub(crate) fn own<'p>(&self, accepted: &Accepted<'p>) -> Own<'p>`
 - `pub(crate) fn parts(accepted: &Accepted<'_>) -> Vec<Part>` - The parts of an accepted problem, in the order of their first free point, then of their first radius, then of the key of their first constraint: a key stays when a constraint before it is laid or taken out, so a solve of what a step touched keeps the parts of neither in their order without walking the rows.
 - `enum PartList` - Which list of a part an entry goes to.
@@ -684,6 +685,7 @@ THE ROWS OF THE CONSTRAINTS: the residual of every constraint kind and its exact
 - `struct Turn` - The turn between two arms `u` and `w`, `atan2(\|u x w\|, u . w)` in [0, pi], and its slopes by the cross and the dot product of the arms.
 - `fn turn_of(arms: Arms) -> Turn`
 - `fn midpoint(now: &Now<'_>, point: PointKey, of: LineKeys) -> Option<Vec<Row>>`
+- `fn turned(now: &Now<'_>, at: Turning) -> Option<Vec<Row>>` - The two rows of `to - centre = R(turn) (from - centre)`: linear, their slopes the constants of the turn.
 - `struct Imaging` - A point and its image under a rigid map, as an image tie holds them.
 - `fn imaged(now: &Now<'_>, tie: Imaging) -> Option<Vec<Row>>` - A point held where a rigid map takes another: `image - map(source) = 0`, one row for each axis, the source moving with the map's turned axes.
 - `fn midpoint_on_arc(now: &Now<'_>, point: PointKey, of: ArcKeys) -> Option<Vec<Row>>` - The middle of an arc: on its circle (`\|q\| = \|u\|`) and at equal angles from its two ends (`q . (u^ - w^) = 0`), `q`, `u`, `w` the point and the ends as seen from the centre.
@@ -819,7 +821,6 @@ Where two curves of a sketch touch, and between which two points a least distanc
 - `pub fn least_apart(problem: &SketchProblem, sides: &SidesApart) -> Option<DistanceEnds>` - The two ends of the least distance between [`SidesApart::from`] and [`SidesApart::to`], the first on `from`, as [`distance_ends`] measures it: a drawn curve is laid into a copy of the points and radii of `problem` under keys of its own, so a value offered before a dimension is laid and the distance the solve then holds are one formula.
 - `fn side_var(problem: &mut SketchProblem, side: &DistanceSide) -> Option<CurveVar>` - The variable of a side, a drawn curve laid into `problem` under fresh keys.
 - `fn drawn_var(problem: &mut SketchProblem, curve: &Curve) -> Option<CurveVar>` - A drawn curve as variables of `problem`: its points fixed under keys past every key it holds.
-- `fn winding_of(turn: Angle) -> Winding` - The way a sweep runs: a positive one counter-clockwise.
 
 ## `qymcad_solver::sketch`
 
@@ -871,3 +872,4 @@ THE SKETCH SOLVER: points and circle radii placed so that the constraints of a s
   - `pub fn unsolved_parts(&self) -> u32` - How many parts the solve left unsolved: their constraints do not all hold, the clock ran out in them or before them, or they have no answer.
   - `pub fn refusals(&self) -> &[SketchRefusal]` - What of the problem the solve could not take: constraints naming points it does not have, repeated keys.
 - `pub enum SketchRefusal` - What of a sketch problem a solve could not take.
+- `pub struct Turning` - A corner turned about a centre into the next ([`SolverConstraint::Turned`]).

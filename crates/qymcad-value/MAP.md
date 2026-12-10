@@ -161,6 +161,7 @@ The table of the program's size limits, each with the reason for its value.
   - `pub const MAX_COMPONENT_DEPTH: usize` - The deepest components nest, the root counted as the first level.
   - `pub const MAX_SKETCH_LENGTH: Length` - The longest length a dimension of a sketch takes: 10 m, where the fields of the tool bars end.
   - `pub const MAX_PATTERN_INSTANCES: u32` - The most instances a body or component pattern holds, all directions multiplied together.
+  - `pub const MAX_PATTERN_ALONG: u32` - The most instances one count field of a pattern takes - along one direction, about one axis, along one path - in a sketch, a part and an assembly alike, the source counted.
   - `pub const MAX_HELIX_STARTS: u32` - The most starts (separate helices) a thread or an auger has.
   - `pub const MAX_THREAD_TURNS: u32` - The most turns a thread makes.
   - `pub const MAX_DEPTH_XML: usize` - The deepest an XML element sits, the root counting as one.

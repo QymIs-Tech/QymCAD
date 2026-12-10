@@ -241,12 +241,12 @@ impl Run<'_> {
                 let mut at = node;
                 for _ in 0..NODES_WALKED {
                     let AnyId::Node(id) = at else { return None };
-                    let refs = doc.timeline().node(id)?.kind.refs();
-                    let read =
-                        refs.ids().find_map(|id| if let AnyId::Sketch(s) = id { Some(s) } else { doc.sketch_of(id) });
+                    let kind = &doc.timeline().node(id)?.kind;
+                    let read = qymcad_doc::sketches_read(doc, kind, qymcad_doc::SketchReads::Any).first().copied();
                     if read.is_some() {
                         return read;
                     }
+                    let refs = kind.refs();
                     at = refs.ids().find(|id| matches!(id, AnyId::Node(_)) && *id != at)?;
                 }
                 None

@@ -158,6 +158,17 @@ fn write_replacing(path: &Path, bytes: &[u8], backup: Option<&Path>) -> Result<K
     })
 }
 
+/// MAKE A FOLDER OF THE PERSON'S where it is missing, with the folders above it, so the system can show it: the folder
+/// of a kind of resource is made by its first writer, and a folder shown before anything was written stands empty.
+/// A folder that stands is left as it is.
+///
+/// # Errors
+///
+/// A refusal naming the folder when it cannot be made (no right to write there, a file in its place).
+pub fn made_folder(folder: &Path) -> Result<(), Refusal> {
+    fs::create_dir_all(folder).map_err(|error| Refusal::write_failed(folder, &error))
+}
+
 /// Write a folder resource: every file of `files` (names `/`-separated, relative) under `folder`, which is replaced
 /// whole. The files are written into a temporary folder beside the target, which is then renamed into place; the old
 /// folder is removed only after the new one stands.

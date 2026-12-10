@@ -285,6 +285,9 @@ pub enum Shown {
     Always,
     /// When the condition holds over the tool's state.
     When(Condition),
+    /// Never on the bar nor in the box: the command the tool is taken by sets it by its preset, as two commands of one
+    /// tool (a linear and a circular pattern of components) name the kind the tool makes in their own names.
+    ByCommand,
 }
 
 /// A test of the tool's state.

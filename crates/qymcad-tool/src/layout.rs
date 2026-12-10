@@ -5,8 +5,8 @@
 //! its own at the top, under its own caption: a tool with no layout lays every field so, a row each.
 //!
 //! The one job owned here: where the box of a tool stands ([`BoxPlace`]), where each field and each option of a tool
-//! stands in it, and which fields a person can reach with Tab - a folded section keeps its fields out of the round. An option the layout places stands in the box
-//! and not on the bar.
+//! stands in it, and which fields a person can reach with Tab - a folded section keeps its fields out of the round. An
+//! option the layout places stands in the box and not on the bar.
 //!
 //! Reported behaviour: the box of a joint laid its nine fields one under another, then its switches and buttons wrapped
 //! in a heap after them; what belonged to part A, to part B and to the limits could not be told apart.
@@ -375,10 +375,12 @@ pub fn waits_for_its_slot(field: &FieldSpec, state: &ToolState) -> bool {
 /// THE FIELDS OF THE BOX IN THE ORDER A PERSON MEETS THEM: the shown fields no row names first, in the order of the
 /// spec, then the fields of each section in the order of its rows. Only what is drawn and takes typing is in it, so
 /// Tab goes round it and the keyboard is given only there: the fields of a folded section are left out, so is a field
-/// waiting for its slot ([`waits_for_its_slot`]) and a value standing as a reference ("ref." ticked) - a keyboard in a
-/// field the box does not draw keeps Esc from the tool. Reported behaviour: the width of an ellipse reopened as a
-/// reference holds the keyboard through every Esc; Tab in a fillet with no edge picked gives the keyboard to its radius,
-/// which is not drawn, and the tool stays in hand through every Esc.
+/// waiting for its slot ([`waits_for_its_slot`]), a field greyed in the mode chosen (the length of a cut up to a face)
+/// and a value standing as a reference ("ref." ticked) - a keyboard in a field the box does not draw, or draws to take
+/// no typing, keeps Esc from the tool. Reported behaviour: the width of an ellipse reopened as a reference holds the
+/// keyboard through every Esc; Tab in a fillet with no edge picked gives the keyboard to its radius, which is not
+/// drawn, and the tool stays in hand through every Esc; up to a face, the first Esc only took the keyboard from the
+/// greyed length.
 #[must_use]
 pub fn box_order<'s>(spec: &'s ToolSpec, state: &ToolState, derived: &Derived) -> Vec<&'s FieldSpec> {
     let standing = crate::Standing { spec, state, derived };
@@ -386,7 +388,9 @@ pub fn box_order<'s>(spec: &'s ToolSpec, state: &ToolState, derived: &Derived) -
         |field: &FieldSpec| spec.layout.field(&field.key).is_some_and(|placed| placed.stands_as_reference(standing));
     box_fields(spec, state, derived)
         .into_iter()
-        .filter(|field| !as_reference(field) && !waits_for_its_slot(field, state))
+        .filter(|field| {
+            !as_reference(field) && !waits_for_its_slot(field, state) && !derived.inactive.contains(&field.key)
+        })
         .collect()
 }
 

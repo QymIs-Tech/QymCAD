@@ -319,10 +319,9 @@ impl DocHost {
         let mut rebuilder = Rebuilder::new(env.threads.clone(), Arc::new(FilePieces::default()), memo);
         rebuilder.keep_blobs(blobs.clone());
         rebuilder.read_marks(env.marks.clone());
-        // the bodies a file of an earlier schema kept are shown, never built on: its first run starts from nothing, as a
-        // file opened with nothing to show did. Run from them, a node that failed kept a kept body as its last good one
-        // and its dependents failed otherwise (the private sample of a propeller: 412 and 569 red where a rebuild
-        // leaves 409 and 569, 15.4 s where it takes 0.5 s)
+        // the bodies a file of an earlier schema kept are shown, never built on: its first run starts from nothing, as
+        // a file opened with nothing to show did, so its faults are the faults of a rebuild from nothing (the private
+        // sample of a propeller: 412 and 569 red where a rebuild leaves 409 and 569, 15.4 s where it takes 0.5 s)
         if stands == CacheStands::UntilRebuilt {
             rebuilder.everything();
         }

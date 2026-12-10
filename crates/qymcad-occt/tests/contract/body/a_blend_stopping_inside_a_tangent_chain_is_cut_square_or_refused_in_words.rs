@@ -96,6 +96,8 @@ fn work_of(blend: Blend, edges: Vec<NameId>) -> Work {
             turned: Vec::new(),
             chain: ChainReach::Asked,
             corner: ChamferCorner::Flat,
+            partial: qymcad_kernel_port::FilletPartial::Whole,
+            spans: Vec::new(),
         }),
     }
 }

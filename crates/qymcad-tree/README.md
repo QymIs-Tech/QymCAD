@@ -26,7 +26,7 @@ frames.
 - `RowsInOrder::of` - the order a range picked with Shift runs in
 - `origin_rows`, `OriginRow` - the three base planes and the origin point under the Origin, each with the request a click makes and the base plane a tool in hand that takes a plane is given
 - `sketch_on_base_plane` - the request of a new sketch on a base plane of a part, at the plane's origin
-- `source_rows`, `SourceRows`, `SourceRow` - the kept files of the imports, their sizes in words and the file a click brings in again
+- `source_rows`, `SourceRows`, `SourceRow` - the kept files of the imports the level worked in shows (the root every one, an assembly or a part the files read inside it), their sizes in words and the file a click brings in again
 - `body_names`, `body_words` - what every body is called: the kept name, else the one it gets when first built
 - `node_menu_request`, `NodeMenu` - the request an entry of an operation's row menu makes (the rollback bar of the row's part here, above, cleared; switch off or on; move up or down)
 - `deletion`, `Deletion`, `DeleteQuestion` - what a delete of the records and bodies selected takes (the own body of

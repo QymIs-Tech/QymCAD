@@ -126,7 +126,8 @@ pub enum FaultCode {
     HolderNodes,
     /// The order of the timeline does not list every node exactly once.
     TimelineOrder,
-    /// A record reads a record that stands later in the timeline.
+    /// An operation reads an operation that stands later in the timeline, itself or through sketches and datums, or
+    /// nodes read one another round.
     ReadsLater,
     /// A node that makes or changes a body belongs to an assembly, which holds no body of its own.
     BodyInAssembly,
@@ -171,7 +172,7 @@ pub enum FaultCode {
     RelationJoints,
     /// The source or a copy of a pattern of components does not stand in the pattern's assembly.
     PatternParent,
-    /// The source of a pattern of components is not a part, or is the root.
+    /// The source of a pattern of components is the root.
     PatternSource,
     /// The copies of a pattern of components repeat, or include the source.
     PatternCopies,
@@ -299,7 +300,7 @@ impl Document {
         let mut entries = Vec::new();
         each_record(view, &mut |entry| entries.push(entry));
         qymcad_math::work::did(qymcad_math::work::WorkKind::RecordAudited, entries.len());
-        let census = Census::of(view, &entries);
+        let census = Census::of(&entries);
         let mut faults = Faults::default();
         ids::check(view, &entries, &census, &mut faults);
         sketch::check(view, &entries, &mut faults);
@@ -347,31 +348,22 @@ impl Home {
     }
 }
 
-/// Where every record lives: whether it exists, the sketch an item lives in, and its place in the timeline.
+/// Where every record lives: whether it exists, and the sketch an item lives in.
 pub(crate) struct Census {
     /// Every record's own id -> the sketch it lives in, for the items of a sketch. Asked only by id: hashed, as every
     /// reference of every record is looked up here (a sketch of 4096 rectangles audited in 0.1 s a step this way).
     homes: rustc_hash::FxHashMap<AnyId, Home>,
-    /// The place in the timeline of nodes and of the records they hold.
-    positions: rustc_hash::FxHashMap<AnyId, usize>,
 }
 
 impl Census {
     /// The census of a document.
-    pub(crate) fn of(view: DocView<'_>, entries: &[RecordEntry<'_>]) -> Census {
+    pub(crate) fn of(entries: &[RecordEntry<'_>]) -> Census {
         let mut homes = rustc_hash::FxHashMap::default();
         homes.reserve(entries.len());
         for entry in entries {
             homes.insert(entry.id(), entry.sketch().map_or(Home::Outside, Home::Sketch));
         }
-        let mut positions = rustc_hash::FxHashMap::default();
-        for (place, node) in view.timeline().order().iter().enumerate() {
-            positions.entry(AnyId::Node(*node)).or_insert(place);
-            if let Some(held) = view.timeline().node(*node).and_then(|n| held_by(&n.kind)) {
-                positions.entry(held).or_insert(place);
-            }
-        }
-        Census { homes, positions }
+        Census { homes }
     }
 
     /// Whether a record with this id exists.
@@ -382,15 +374,5 @@ impl Census {
     /// Where an existing record lives; `None` when the record does not exist.
     pub(crate) fn home(&self, id: AnyId) -> Option<Home> {
         self.homes.get(&id).copied()
-    }
-
-    /// The place in the timeline of a record: a node's own, the place of the node holding a sketch or a datum, the
-    /// place of its sketch for an item of a sketch. `None` for a record outside the timeline (a component, a joint).
-    pub(crate) fn position(&self, id: AnyId) -> Option<usize> {
-        if let Some(place) = self.positions.get(&id) {
-            return Some(*place);
-        }
-        let sketch = self.home(id).and_then(Home::sketch)?;
-        self.positions.get(&AnyId::Sketch(sketch)).copied()
     }
 }

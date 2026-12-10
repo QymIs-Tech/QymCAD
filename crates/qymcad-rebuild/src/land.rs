@@ -1,7 +1,7 @@
 //! What a pass does with the answer of a node's build: its names into the table, its bodies into the derived data,
 //! its yellow notes and its references carried onto others into the report; or, on a refusal, the node red with its
-//! reason and its last good bodies standing for its dependents. The one job owned here
-//! is "land one node".
+//! reason, the body it works on passed through where it has one source, nothing standing for it otherwise. The one
+//! job owned here is "land one node".
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -26,11 +26,11 @@ use crate::{
 /// the angle the mesh readers of the program tell the faces of a triangulated file apart by.
 const MESH_FACE_ANGLE: f64 = 8.0;
 
-/// Whether a failed node's bodies still stand.
+/// Whether a failed node's bodies were lost with the thread that built them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Loss {
-    /// Its last good bodies stand, as the memo held them.
-    Kept,
+    /// The thread that built it ran to its end: the refusal is the node's own, and it stands with no body.
+    Own,
     /// They were lost with the thread that built it.
     Lost,
 }
@@ -97,26 +97,25 @@ pub(crate) fn live_names(built: &Built<NameId>) -> Vec<NameId> {
 }
 
 impl Pass<'_> {
-    /// Records a refusal of node `id`.
+    /// Records a refusal of node `id`. A node refused stands with no body, in a run after an edit as in the first
+    /// rebuild of an opened file: the body of its last good build would let its dependents build on a shape the
+    /// document no longer makes, which the next opening of the file would not find. Bodies lost with the thread that
+    /// built them stand with no shape, to be built again by the next run.
     pub(crate) fn fail_kept(&mut self, id: Id<Node>, refusal: Refusal, found: Vec<Found>, loss: Loss) {
         let recipe = self.recipe(id);
         let memo = self.memo;
-        let had: Vec<BodyKey> = memo.node(id).map(|n| n.outputs.clone()).unwrap_or_default();
         let mut outputs = Vec::new();
-        for key in had {
-            if let Some(body) = memo.body(key) {
-                let shape = match loss {
-                    Loss::Kept => body.shape,
-                    Loss::Lost => ShapeHeld::None,
-                };
-                self.bodies.insert(key, BodyDerived { shape, ..body.clone() });
-                outputs.push(key);
+        if loss == Loss::Lost {
+            for key in memo.node(id).map(|n| n.outputs.clone()).unwrap_or_default() {
+                if let Some(body) = memo.body(key) {
+                    self.bodies.insert(key, BodyDerived { shape: ShapeHeld::None, ..body.clone() });
+                    outputs.push(key);
+                }
             }
         }
-        let kept = match (loss, outputs.is_empty()) {
-            (Loss::Lost, _) => Kept::Lost,
-            (Loss::Kept, true) => Kept::Nothing,
-            (Loss::Kept, false) => Kept::LastGood,
+        let kept = match loss {
+            Loss::Lost => Kept::Lost,
+            Loss::Own => Kept::Nothing,
         };
         self.report.failed.push(NodeFailure { node: id, refusal: refusal.clone() });
         let notes = notes_of(&found, &mut self.report, id);
@@ -130,6 +129,7 @@ impl Pass<'_> {
                 outputs,
                 resolved: found,
                 pieces,
+                standing: Vec::new(),
             },
         );
     }
@@ -147,7 +147,7 @@ impl Pass<'_> {
             }
             Err(refusal) => {
                 match loss {
-                    Loss::Kept => self.refuse(id, Refused { refusal, found }, kernel),
+                    Loss::Own => self.refuse(id, Refused { refusal, found }, kernel),
                     Loss::Lost => self.fail_kept(id, refusal, found, loss),
                 }
                 return;
@@ -203,7 +203,15 @@ impl Pass<'_> {
         let recipe = self.recipe(id);
         self.nodes.insert(
             id,
-            NodeDerived { recipe, outcome: NodeOutcome::Built, notes, outputs, resolved: found, pieces: built.pieces },
+            NodeDerived {
+                recipe,
+                outcome: NodeOutcome::Built,
+                notes,
+                outputs,
+                resolved: found,
+                pieces: built.pieces,
+                standing: Vec::new(),
+            },
         );
     }
 }
@@ -219,10 +227,11 @@ impl Pass<'_> {
     /// as its own, red with the refusal, and the nodes below build on the body as it stood before it - whether or not a
     /// body of an earlier revision stood, so a refusal lands the same after an undo as after a rebuild. A union or an
     /// intersection of two bodies has no one source (a copy of the first took the second out of the part), and a split
-    /// makes several bodies, so neither passes anything through; they keep their last good bodies. Reported behaviour:
-    /// a rounding refused again after an edit was undone kept the body it had of the edit. Measured on the private
-    /// propeller sample opened: rounding 412 refused by the kernel left nothing, and the six nodes below it were not
-    /// built, where the released program showed every one of them.
+    /// makes several bodies, so neither passes anything through: they stand with no body and the nodes reading them are
+    /// unbuilt, as after a rebuild from nothing, so the running program and the file opened say alike. Reported
+    /// behaviour: a rounding refused again after an edit was undone kept the body it had of the edit. Measured on the
+    /// private propeller sample opened: rounding 412 refused by the kernel left nothing, and the six nodes below it
+    /// were not built, where the released program showed every one of them.
     pub(crate) fn refuse(&mut self, id: Id<Node>, refused: Refused, kernel: &mut dyn KernelSession) {
         let passes = self.view().node(id).is_some_and(|n| passes_its_source(&n.kind));
         let copy = self.source_copy(id).filter(|_| passes);
@@ -285,6 +294,7 @@ impl Pass<'_> {
                 outputs: vec![own],
                 resolved: found,
                 pieces: PieceMemo::default(),
+                standing: Vec::new(),
             },
         );
     }
@@ -302,8 +312,14 @@ impl Pass<'_> {
                 }
             }
         } else {
-            let read: Vec<&BodyDerived> =
-                self.graph.bodies.get(&id).into_iter().flatten().filter_map(|key| self.bodies.get(key)).collect();
+            let read: Vec<&BodyDerived> = self
+                .graph
+                .bodies
+                .get(&id)
+                .into_iter()
+                .flatten()
+                .filter_map(|key| self.bodies.get(&self.stands_in(id, *key)))
+                .collect();
             for face in &live {
                 let from = core::iter::once(*face).chain(image_of(&self.names, *face));
                 let found = from.flat_map(|name| read.iter().filter_map(move |s| s.face_colours.get(&name))).next();

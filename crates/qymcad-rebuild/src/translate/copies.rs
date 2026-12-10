@@ -12,7 +12,7 @@ use qymcad_kernel_port::{
     BooleanAsk, FeatureCopy, FeaturePatternAsk, ImageNames, ImportAsk, Joining, MeshAsk, MirrorAsk, MirrorKeeps,
     MirrorOf, MoveAsk, PatternAsk, PatternJoins, RecogniseAsk, RoleSources, Work,
 };
-use qymcad_math::{Angle, AxisLine, Length, Placement, Plane, Point3, Unit3, Vec3, XyzTurns};
+use qymcad_math::{Angle, AxisLine, Length, Placement, Plane, Point3, Vec3, XyzTurns};
 use qymcad_value::Limits;
 
 use super::surface::feature_plane;
@@ -42,7 +42,7 @@ pub(super) fn mirror(ctx: &Ctx<'_>, node: Id<Node>, f: &MirrorFeature) -> Result
         MirrorOf::Features { features: feature_copies(ctx, node, &f.features)? }
     };
     let names = of.image_names();
-    let work = Work::Mirror(MirrorAsk { plane: read.plane, of });
+    let work = Work::Mirror(MirrorAsk { plane: read.plane, of, with: Vec::new() });
     Ok(Asked::on(Some(ctx.held(body)?), work).named(RoleSources::Image { names }).found(read.found))
 }
 
@@ -189,8 +189,21 @@ pub(super) fn circular_array(
     let angle = ctx.number(node, FeatureField::Angle)?;
     let mut found = Vec::new();
     let axis = match &f.axis {
-        ArrayAxis::PartZ => AxisLine { origin: Point3::ORIGIN, direction: Unit3::Z },
+        ArrayAxis::Part(along) => AxisLine { origin: Point3::ORIGIN, direction: along.unit() },
         ArrayAxis::Datum(axis) => ctx.axis(*axis)?,
+        ArrayAxis::Line(line) => {
+            // the line in its sketch, laid by that sketch's plane
+            let sketch = ctx
+                .view
+                .sketch_of(qymcad_doc::AnyId::Entity(*line))
+                .ok_or_else(|| crate::ctx::gone(qymcad_doc::AnyId::Entity(*line)))?;
+            crate::sketch::line_axis(
+                ctx.sketch(sketch)?,
+                ctx.sketch_frame(sketch)?,
+                *line,
+                qymcad_doc::AnyId::Node(node),
+            )?
+        }
         ArrayAxis::Body(on) => {
             let read = node_axis(ctx, on, node, seat)?;
             found = read.found;
@@ -252,7 +265,7 @@ pub(super) fn move_body(ctx: &Ctx<'_>, node: Id<Node>, f: &MoveFeature) -> Resul
         MoveKeeps::Moved => qymcad_kernel_port::MovedNames::Kept,
         MoveKeeps::Both => qymcad_kernel_port::MovedNames::Apart,
     };
-    Ok(Asked::on(Some(body), Work::Move(MoveAsk { by: move_placement(ctx, node)?, names })))
+    Ok(Asked::on(Some(body), Work::Move(MoveAsk { by: move_placement(ctx, node)?, names, with: Vec::new() })))
 }
 
 /// A piece of another part made a part of its own, in the same place.
@@ -260,32 +273,39 @@ pub(super) fn piece(ctx: &Ctx<'_>, f: &PieceFeature) -> Result<Asked, Refusal> {
     let body = ctx.held(BodyKey::from(f.source))?;
     Ok(Asked::on(
         Some(body),
-        Work::Move(MoveAsk { by: Placement::IDENTITY, names: qymcad_kernel_port::MovedNames::Kept }),
+        Work::Move(MoveAsk { by: Placement::IDENTITY, names: qymcad_kernel_port::MovedNames::Kept, with: Vec::new() }),
     )
     .named(RoleSources::Image { names: ImageNames::Instance }))
 }
 
-/// The body of the other part a node repeats.
-fn other_body(ctx: &Ctx<'_>, node: Id<Node>, part: Id<qymcad_doc::ComponentRec>) -> Result<BodyKey, Refusal> {
-    ctx.chain.link_of(node).and_then(|l| l.other).ok_or_else(|| RebuildRefusal::PartHasNoBody { part }.of_node(node))
+/// The bodies of the other part a node repeats ([`Ctx::other_bodies`]) as the kernel holds them: the first, worked on,
+/// and the others, set beside it.
+struct OtherBodies {
+    first: qymcad_kernel_port::BodyKey,
+    rest: Vec<qymcad_kernel_port::BodyKey>,
+}
+
+/// The bodies of the other part `part` that `node` repeats, held by the kernel ([`OtherBodies`]).
+fn other_bodies(ctx: &Ctx<'_>, node: Id<Node>, part: Id<qymcad_doc::ComponentRec>) -> Result<OtherBodies, Refusal> {
+    let all: Vec<qymcad_kernel_port::BodyKey> =
+        ctx.other_bodies(node)?.into_iter().map(|body| ctx.held(body)).collect::<Result<_, _>>()?;
+    let first = *all.first().ok_or_else(|| RebuildRefusal::PartHasNoBody { part }.of_node(node))?;
+    Ok(OtherBodies { first, rest: all.get(1..).map(<[_]>::to_vec).unwrap_or_default() })
 }
 
 /// The body of another part reflected through a plane through its origin.
 pub(super) fn mirror_part(ctx: &Ctx<'_>, node: Id<Node>, f: &MirrorPartFeature) -> Result<Asked, Refusal> {
-    let body = ctx.held(other_body(ctx, node, f.source)?)?;
+    let OtherBodies { first: body, rest: with } = other_bodies(ctx, node, f.source)?;
     let plane = Plane { origin: Point3::ORIGIN, normal: f.normal };
-    Ok(Asked::on(Some(body), Work::Mirror(MirrorAsk { plane, of: MirrorOf::Body { keeps: MirrorKeeps::Image } }))
-        .named(RoleSources::Image { names: ImageNames::Source }))
+    let work = Work::Mirror(MirrorAsk { plane, of: MirrorOf::Body { keeps: MirrorKeeps::Image }, with });
+    Ok(Asked::on(Some(body), work).named(RoleSources::Image { names: ImageNames::Source }).parting())
 }
 
 /// The body of another part repeated one to one.
 pub(super) fn instance(ctx: &Ctx<'_>, node: Id<Node>, f: InstanceFeature) -> Result<Asked, Refusal> {
-    let body = ctx.held(other_body(ctx, node, f.source)?)?;
-    Ok(Asked::on(
-        Some(body),
-        Work::Move(MoveAsk { by: Placement::IDENTITY, names: qymcad_kernel_port::MovedNames::Kept }),
-    )
-    .named(RoleSources::Image { names: ImageNames::Instance }))
+    let OtherBodies { first: body, rest: with } = other_bodies(ctx, node, f.source)?;
+    let work = Work::Move(MoveAsk { by: Placement::IDENTITY, names: qymcad_kernel_port::MovedNames::Kept, with });
+    Ok(Asked::on(Some(body), work).named(RoleSources::Image { names: ImageNames::Instance }).parting())
 }
 
 /// A solid of an imported exact file, at the scale the node gives.

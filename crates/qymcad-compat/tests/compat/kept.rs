@@ -15,7 +15,7 @@ use qymcad_rebuild::{BodyKey, ShapeHeld};
 use qymcad_session::{FileOutcome, FileRequest};
 
 use crate::examples::{Bench, Jobs, PATIENCE, folder, measured};
-use crate::old_bundle::{OldBundle, fixtures, name, open};
+use crate::old_bundle::{OldBundle, fixtures, name, of_schema_two, open};
 use crate::private_samples::every_sample;
 
 /// How far a body once the jobs settled may stand off the mesh the bundle kept: a body taken from its kept shape is
@@ -137,6 +137,6 @@ fn every_shipped_example_of_schema_two_shows_the_bodies_its_bundle_kept_while_it
 #[test]
 fn every_private_sample_of_schema_two_shows_the_bodies_its_bundle_kept_while_it_rebuilds() {
     let Some(files) = every_sample() else { return };
-    let wrong = shown_all(&files);
+    let wrong = shown_all(&of_schema_two(files));
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

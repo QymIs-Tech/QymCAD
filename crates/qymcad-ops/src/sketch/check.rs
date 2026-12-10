@@ -28,7 +28,9 @@ pub(super) use holds::{dimension, laid_mode, misfit, standing, tie_holding};
 use holds::constraint;
 
 use super::refusals::{self as r, Foreign, input};
-use super::shapes::{Round, Three, circumcircle, spot_at};
+use qymcad_curve2::{Circle2, ThreePoints, circle_through};
+
+use super::shapes::spot_at;
 use super::solve::Independence;
 use crate::scratch::ScratchFrom;
 use crate::{
@@ -121,14 +123,14 @@ pub(super) fn polygon_sides(values: &dyn Scope, sides: &ValueInput) -> Option<us
 }
 
 /// The circle drawn `by`.
-pub(super) fn circle_at(values: &dyn Scope, sketch: &SketchRec, by: &CircleBy) -> Option<Round> {
+pub(super) fn circle_at(values: &dyn Scope, sketch: &SketchRec, by: &CircleBy) -> Option<Circle2> {
     let round = match by {
         CircleBy::Centre { centre, rim } => {
             let c = spot_at(sketch, *centre)?;
-            Round { centre: c, radius: rim.distance(c) }
+            Circle2 { centre: c, radius: rim.distance(c) }
         }
         CircleBy::ThreePoints { first, second, third } => {
-            circumcircle(Three { first: *first, second: *second, third: *third })?
+            circle_through(ThreePoints { first: *first, second: *second, third: *third })?
         }
         CircleBy::Touching { curves, near, radius } => {
             let r = number(values, radius)?;
@@ -140,7 +142,7 @@ pub(super) fn circle_at(values: &dyn Scope, sketch: &SketchRec, by: &CircleBy) -
                 .centres_touching(&curve(b)?, qymcad_math::Length::mm(r))
                 .into_iter()
                 .min_by(|p, q| p.distance(*near).total_cmp(&q.distance(*near)))?;
-            Round { centre, radius: r }
+            Circle2 { centre, radius: r }
         }
     };
     (round.radius > qymcad_math::tol::SAME_POINT.mm).then_some(round)
@@ -166,6 +168,7 @@ fn whole(op: &SketchOp, view: Checked<'_>, probe: &dyn TrialProbe) -> Result<(),
     match op {
         SketchOp::Create(_)
         | SketchOp::ReplaceSeat(_)
+        | SketchOp::PlaneWhereItStands(_)
         | SketchOp::SetOrigin(_)
         | SketchOp::Rename(_)
         | SketchOp::DeleteSketch(_)
@@ -215,6 +218,7 @@ fn whole_sketch(op: &SketchOp, view: Checked<'_>, probe: &dyn TrialProbe) -> Res
         SketchOp::SetOrigin(origin) => origin_check(view, origin),
         SketchOp::Rename(rename) => rename_check(view, rename),
         SketchOp::DeleteSketch(delete) => sketch(view, delete.sketch).map(|_| ()),
+        SketchOp::PlaneWhereItStands(held) => sketch(view, *held).map(|_| ()),
         SketchOp::Draw(draw) => drawing(view, draw),
         SketchOp::Constrain(add) => constraint(view, add, probe),
         SketchOp::Dimension(add) => dimension(view, add, probe).map(drop),
@@ -265,6 +269,7 @@ fn cutting(op: &SketchOp, view: Checked<'_>) -> Result<(), Refusal> {
         SketchOp::SetCornerSize(size) => corner_size_check(view, size),
         SketchOp::Create(_)
         | SketchOp::ReplaceSeat(_)
+        | SketchOp::PlaneWhereItStands(_)
         | SketchOp::SetOrigin(_)
         | SketchOp::Rename(_)
         | SketchOp::DeleteSketch(_)
@@ -347,6 +352,7 @@ fn making(op: &SketchOp, view: Checked<'_>) -> Result<(), Refusal> {
         SketchOp::AcceptFoundByPlace(found) => found_check(view, found),
         SketchOp::Create(_)
         | SketchOp::ReplaceSeat(_)
+        | SketchOp::PlaneWhereItStands(_)
         | SketchOp::SetOrigin(_)
         | SketchOp::Rename(_)
         | SketchOp::DeleteSketch(_)
@@ -450,7 +456,8 @@ fn figure_size(view: Checked<'_>, figure: &crate::SetFigure) -> Result<(), Refus
     }
 }
 
-/// The check of a projection: the sketch and the bodies are there, and the bodies are built before the sketch.
+/// The check of a projection: the sketch and the bodies are there. A body built after the sketch is no refusal: the
+/// sketch is no step of the history, and the projection moves it past the body ([`qymcad_doc::TimelineEdit`]).
 fn projection(view: Checked<'_>, project: &crate::ProjectInto) -> Result<(), Refusal> {
     sketch(view, project.sketch)?;
     let bodies: Vec<_> = match &project.source {
@@ -460,12 +467,7 @@ fn projection(view: Checked<'_>, project: &crate::ProjectInto) -> Result<(), Ref
     if bodies.is_empty() {
         return Err(r::nothing_chosen());
     }
-    bodies.iter().try_for_each(|b| there(view.node(b.node), AnyId::Node(b.node)))?;
-    let timeline = view.timeline();
-    let own = qymcad_doc::node_holding(view.view, AnyId::Sketch(project.sketch)).and_then(|n| timeline.position(n.id));
-    let later =
-        bodies.iter().any(|b| matches!((own, timeline.position(b.node)), (Some(own), Some(body)) if body > own));
-    if later { Err(r::reads_later()) } else { Ok(()) }
+    bodies.iter().try_for_each(|b| there(view.node(b.node), AnyId::Node(b.node)))
 }
 
 /// Whether a constraint asked holds something of its own.
@@ -477,25 +479,16 @@ fn held_alone(found: Independence) -> Result<(), Refusal> {
     }
 }
 
-/// The seat of a sketch of the component `part`: a datum plane there (and built before the sketch), a face of the
-/// part's own body or of another component's as asked.
-fn seat(
-    view: Checked<'_>,
-    part: Id<qymcad_doc::ComponentRec>,
-    seat: &SketchSeat,
-    of: Option<Id<SketchRec>>,
-) -> Result<(), Refusal> {
+/// The seat of a sketch of the component `part`: a datum plane there, a face of the part's own body or of another
+/// component's as asked. A plane or a face made after the sketch is no refusal: the sketch is no step of the history,
+/// and it moves past what makes its seat ([`qymcad_doc::TimelineEdit`]).
+fn seat(view: Checked<'_>, part: Id<qymcad_doc::ComponentRec>, seat: &SketchSeat) -> Result<(), Refusal> {
     match seat {
         SketchSeat::World(_) => Ok(()),
         SketchSeat::Datum(plane) => {
             there(view.plane(*plane), AnyId::Plane(*plane))?;
             let holder = qymcad_doc::node_holding(view.view, AnyId::Plane(*plane)).map(|n| n.part);
-            if holder.is_some_and(|holder| holder != part) {
-                return Err(r::seat_plane_of_other_part());
-            }
-            // a new sketch stands past what it reads (the insert of the timeline): no order refuses it
-            let reads_later = of.is_some_and(|sketch| super::seat::datum_after(view.view, sketch, *plane));
-            if reads_later { Err(r::reads_later()) } else { Ok(()) }
+            if holder.is_some_and(|holder| holder != part) { Err(r::seat_plane_of_other_part()) } else { Ok(()) }
         }
         SketchSeat::Face(face) | SketchSeat::ForeignFace(face) => {
             let node = view.node(face.body.node).ok_or_else(|| Refusal::gone(AnyId::Node(face.body.node)))?;
@@ -503,18 +496,7 @@ fn seat(
             match (foreign, node.part == part) {
                 (true, true) => Err(r::seat_owner(Foreign::Asked)),
                 (false, false) => Err(r::seat_owner(Foreign::NotAsked)),
-                (true, false) | (false, true) => {
-                    let timeline = view.timeline();
-                    // a new sketch stands past what it reads (the insert of the timeline): no order refuses it
-                    let reads_later = of.is_some_and(|sketch| {
-                        let own = qymcad_doc::node_holding(view.view, AnyId::Sketch(sketch));
-                        match (own.and_then(|n| timeline.position(n.id)), timeline.position(node.id)) {
-                            (Some(own), Some(body)) => body > own,
-                            (Some(_) | None, _) => false,
-                        }
-                    });
-                    if reads_later { Err(r::reads_later()) } else { Ok(()) }
-                }
+                (true, false) | (false, true) => Ok(()),
             }
         }
     }

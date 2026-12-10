@@ -208,6 +208,24 @@ void qym_edge_faces_at(const QymShape& s, const TopoDS_Edge& ed, const QymShapeL
         row.face_normal = QymOptVec3{QymHas::Present, qym_vec_of(n)};
 }
 
+/// THE FACES ON THE TWO SIDES OF AN EDGE, each once, by label: what the outline of a face is read from, by the faces
+/// that hold the edge now and not by the faces it was made between. A seam lists its one face twice and keeps it once;
+/// a face with no label is passed over.
+void qym_edge_sides(const QymShape& s, const QymShapeList& faces, QymEdgeRow& row) {
+    const QymLabel* first = nullptr;
+    for (QymShapeList::Iterator it(faces); it.More(); it.Next()) {
+        const QymLabel* label = s.faces.Seek(TopoDS::Face(it.Value()));
+        if (label == nullptr || label == first) continue;
+        if (first == nullptr) {
+            first = label;
+            row.first_face = *label;
+        } else {
+            row.second_face = *label;
+            return;
+        }
+    }
+}
+
 /// One edge as the listing gives it; an edge whose curve throws when a point of it is asked for (an offset curve over a
 /// basis that starts degenerate) loses its line and its middle, and the rest of the body is still drawn.
 QymEdgeRow qym_edge_row(const QymShape& s, const TopoDS_Edge& ed, const QymLabel& label,
@@ -233,6 +251,15 @@ QymEdgeRow qym_edge_row(const QymShape& s, const TopoDS_Edge& ed, const QymLabel
     vertex_at(TopExp::LastVertex(ed), row.end_vertex, row.end);
     row.middle = row.start;
     if (BRep_Tool::Degenerated(ed)) return row;
+    // the faces of its sides before its curve is drawn: an edge whose curve throws is still an edge of its faces
+    const int sided = e2f.FindIndex(ed);
+    if (sided >= 1) {
+        const QymStatus sides = qym_guarded("edges/sides", [&]() -> QymStatus {
+            qym_edge_sides(s, e2f.FindFromIndex(sided), row);
+            return qym_ok();
+        });
+        (void)sides;  // an edge whose faces cannot be asked lists none, and no outline of a face takes it
+    }
     const size_t before = points.size();
     gp_Pnt mid;
     double t_mid = 0.0;

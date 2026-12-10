@@ -1,7 +1,7 @@
 //! The operations on surfaces and on the faces of a body as a surface: copy, offset, replace, patch, stitch, trim,
 //! and the splits of faces and bodies by a plane.
 
-use super::{BasePlane, BodyRef, BodySlot, Deserialize, Id, PlaneRec, Point3, Serialize, TopoRef, Value};
+use super::{BasePlane, BodyRef, Deserialize, Id, PlaneRec, Point3, Serialize, TopoRef, Value};
 
 /// Faces of a body copied out as a sheet of its own. The source is read, not consumed: the body stays while the copy
 /// lives its own life, and returns to the body through a face replacement.
@@ -104,12 +104,6 @@ pub struct SplitBodyFeature {
     /// across its arms): what the intent of the node is checked against, so a later edit above it that makes the plane
     /// miss an arm turns the node red instead of quietly leaving fewer pieces.
     pub pieces: qymcad_kernel_port::PieceCount,
-    /// The pieces the person deleted, by slot: the split still parts the body into [`SplitBodyFeature::pieces`]
-    /// pieces (its intent is checked against all of them), and the rebuild leaves these slots out of what the node
-    /// makes. A piece is no node of its own, so deleting one is written here; deleting the node would take every
-    /// piece with it and bring back the body before the split.
-    #[serde(default)]
-    pub dropped: Vec<BodySlot>,
 }
 
 /// A plane a node cuts, splits or mirrors by: read at every rebuild, so the node follows a datum or a face that moves.

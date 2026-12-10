@@ -136,8 +136,11 @@ pub struct Session {
     pub(crate) journal: Box<dyn JournalSink>,
     /// The time of the last tick.
     pub(crate) clock: Instant,
-    /// The questions waiting for the person: unsaved work, an autosave to take back.
+    /// The questions waiting for the person: unsaved work, an autosave to take back, sketches a step left without their
+    /// support.
     pub(crate) dialogs: Vec<Dialog>,
+    /// The sketches that stood without support before the last step, until its rebuild lands ([`crate::seats`]).
+    pub(crate) seat_watch: Option<crate::seats::SeatWatch>,
     /// A change of document waiting for the person's answer, or for the save the answer asked.
     pub(crate) pending: Option<Pending>,
     /// The loads in flight: while one runs, nothing changes the document about to be replaced.
@@ -199,8 +202,8 @@ pub(crate) fn context_kept(view: qymcad_doc::DocView<'_>, path: &ContextPath) ->
     ContextPath::through(kept)
 }
 
-/// A new document of `kind` (a part, an assembly or the sample; a template is read by a job), made through the edit door and
-/// started again as a history of its own, so it has no undo step and is clean; dated by the moment it is made
+/// A new document of `kind` (a part, an assembly or the sample; a template is read by a job), made through the edit
+/// door and started again as a history of its own, so it has no undo step and is clean; dated by the moment it is made
 /// ([`born_now`]), as the released program dated a document once.
 ///
 /// # Errors
@@ -361,6 +364,7 @@ impl Session {
             journal,
             clock: now,
             dialogs: Vec::new(),
+            seat_watch: None,
             pending: None,
             loads: BTreeMap::new(),
             clipboard: None,
@@ -391,6 +395,9 @@ impl Session {
         let _stopped = self.host.rebuilder.stop(&mut self.jobs);
         let host = DocHost::new(made, &self.env());
         self.host = host;
+        // the question about sketches without support was about the document gone
+        self.seat_watch = None;
+        self.seats_answered();
         self.replaced = self.replaced.wrapping_add(1);
         self.faults = Mutex::new(FaultCache::default());
         self.journal.note(&JournalEvent::Document { path: self.host.file.path.clone(), autosave: None });
@@ -423,6 +430,10 @@ impl Session {
         match ran {
             Ok(done) => match done.committed {
                 Committed::Step { name, state: _ } => {
+                    let before = self.host.history.last_step().map(|step| step.before.clone());
+                    if let Some(before) = before {
+                        self.watch_seats(before.view(), self.host.history.head().rev);
+                    }
                     self.host.trials.applying(applied);
                     self.changed(request.effect());
                     self.board.say(done_notice(&name), Source::Document);

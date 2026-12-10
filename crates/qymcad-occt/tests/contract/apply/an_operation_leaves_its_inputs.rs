@@ -76,6 +76,8 @@ fn rows_that_change_faces() -> Vec<Row> {
                     turned: Vec::new(),
                     chain: qymcad_kernel_port::ChainReach::Tangent,
                     corner: qymcad_kernel_port::ChamferCorner::Flat,
+                    partial: qymcad_kernel_port::FilletPartial::Whole,
+                    spans: Vec::new(),
                 })
             },
             intent: Intent::ChangesFaces,
@@ -186,6 +188,7 @@ fn rows_that_change_bodies() -> Vec<Row> {
                 Work::Mirror(MirrorAsk {
                     plane: Plane { origin: Point3::ORIGIN, normal: Unit3::X },
                     of: MirrorOf::Body { keeps: MirrorKeeps::Both },
+                    with: Vec::new(),
                 })
             },
             intent: Intent::Places,
@@ -208,6 +211,7 @@ fn rows_that_change_bodies() -> Vec<Row> {
                 Work::Move(MoveAsk {
                     by: Placement::shift(Vec3 { x: 5.0, y: 0.0, z: 0.0 }),
                     names: qymcad_kernel_port::MovedNames::Kept,
+                    with: Vec::new(),
                 })
             },
             intent: Intent::Places,
@@ -270,6 +274,8 @@ fn held_bodies(k: &mut Kernel) {
         turned: Vec::new(),
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: qymcad_kernel_port::ChamferCorner::Flat,
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        spans: Vec::new(),
     });
     k.apply(Ask::on(Lands { body: BEVELLED, from: BLOCK }, bevel, Intent::ChangesFaces)).expect("setup: the bevel");
     k.block(TOOL, 10.0, Point3 { x: 15.0, y: 15.0, z: 15.0 });

@@ -376,7 +376,7 @@ pub(super) fn dim_angle() -> Result<super::Built, KitFault> {
             picks: vec![
                 Aim::Sheet(Point2 { x: 30.0, y: 0.0 }),
                 Aim::Sheet(Point2 { x: 0.0, y: 0.0 }),
-                Aim::Sheet(Point2 { x: 14.14, y: 14.14 }),
+                Aim::Sheet(Point2 { x: 21.21, y: 21.21 }),
                 Aim::Sheet(Point2 { x: 12.0, y: 5.0 }),
             ],
             outcome: ModeOutcome::Builds(angle.clone()),

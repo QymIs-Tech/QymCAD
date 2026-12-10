@@ -418,6 +418,14 @@ A chain of lines and arcs said as a bulge polyline, and back: the form a sketch 
 - `struct Following` - Two arcs, the second following the first.
 - `fn one_arc(arcs: Following<'_>) -> Option<Arc2>` - The arc `first` then `next` make, where they lie on one circle, run the same way, the one starting where the other ends, and stay short of a whole turn together.
 
+## `qymcad_curve2::circle`
+
+THE CIRCLE THROUGH THREE POINTS of the plane: what an arc or a circle drawn by three points is laid on, and the
+
+- `pub struct Circle2` - A circle of the plane by its centre and radius.
+- `pub struct ThreePoints` - Three points a circle runs through.
+- `pub fn circle_through(three: ThreePoints) -> Option<Circle2>` - The circle through three points; `None` when they lie on one line (judged by [`tol::DIRECTION`] on the cross of the two chords from the first, scaled by their lengths).
+
 ## `qymcad_curve2::contour`
 
 A chain of exact plane curves with a tag per edge: the one form a profile, a region of a sketch and a hole take.
@@ -425,6 +433,8 @@ A chain of exact plane curves with a tag per edge: the one form a profile, a reg
 - `pub struct TaggedEdge` - An edge of a contour: an exact curve and the tag the caller gave it.
 - `pub enum Closure` - Whether a contour comes back to where it starts.
 - `pub enum Winding` - The way a closed contour runs round what it encloses.
+- `impl Winding`
+  - `pub fn of_signed(turn: f64) -> Winding` - THE WAY A SIGNED TURN RUNS - a sweep, a signed area, the cross product of two spokes or chords: counter-clockwise for zero or more, clockwise below.
 - `pub enum ContourRefusal` - Why edges did not make a contour.
 - `pub struct Station` - A place on a contour at a length along it ([`Contour::at_length`]).
 - `pub struct Contour` - A chain of exact curves, each with a tag; open or closed.
@@ -720,6 +730,9 @@ Which loop of points holds which: whether every point of one polygon lies inside
 - `pub struct RegularRing` - The circle the corners of a regular polygon stand on: its middle, its radius and the angle of its first corner from +X, in radians.
 - `pub struct RegularCorner` - One corner of a regular polygon: its place counted counter-clockwise from the first, and how many corners the polygon has.
 - `impl RegularRing`
+  - `pub fn step(sides: usize) -> qymcad_math::Angle` - THE TURN FROM ONE CORNER TO THE NEXT of a regular polygon of `sides` corners, counter-clockwise: a whole turn over the corners.
+  - `pub fn half_step(sides: usize) -> qymcad_math::Angle` - HALF THE TURN FROM ONE CORNER TO THE NEXT, `pi / sides`: the turn from a corner to the middle of the side after it, seen from the middle of the polygon.
+  - `pub fn apothem_share(sides: usize) -> f64` - THE APOTHEM OF A REGULAR POLYGON OF `sides` OVER THE RADIUS OF ITS CORNERS, `cos(pi / sides)`: what a polygon about a circle (its sides touching it) multiplies by to find the circle, and divides by to find its corners.
   - `pub fn corner(self, at: RegularCorner) -> Point2` - THE CORNER `at` OF THE REGULAR POLYGON ON THIS RING: the drawing of a polygon, its preview and a polygon profile of a feature lay their corners by it.
 
 ## `qymcad_curve2::shapes::shapes_impl`
@@ -785,8 +798,10 @@ The exact plane curves and the methods every other module of the crate builds on
 - `pub enum Sweep` - How far an arc runs.
 - `pub struct ArcRun` - The angles an arc runs between: the angle of its start and the angle of its end (eccentric angles on an ellipse).
 - `pub struct Arc2` - A circle or an arc of one.
+- `pub struct Conjugate` - Two conjugate semi-diameters of an ellipse about `centre`: its points `centre + along cos t + across sin t` - what an affine map makes of a circle or of an ellipse ([`EllipseArc2::of_conjugate`]).
 - `pub struct EllipseArc2` - An ellipse or an arc of one.
 - `impl EllipseArc2`
+  - `pub fn of_conjugate(pair: Conjugate, start: Angle, sweep: Sweep) -> Option<EllipseArc2>` - THE ELLIPSE OF TWO CONJUGATE SEMI-DIAMETERS by its square axes, the longer first, its eccentric angles running from `start` through `sweep` of the conjugate parameter; `None` when the two lie along one line and make no ellipse.
   - `pub fn eccentric_of(&self, p: Point2) -> Angle` - The eccentric angle of `p`: the `t` of the point `centre + cos t major + sin t minor` on the ray from the centre to `p`, in (-pi, pi].
 - `pub enum Curve` - THE plane curve of the program.
 - `pub struct Ends2` - The two ends of an open curve.

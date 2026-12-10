@@ -23,6 +23,7 @@ on a board becomes an edit of one number. A negative pitch steps the other way.
 
 - "The step is zero, so all copies would stand in one place" - set a pitch.
 - "A pattern of one instance is the body alone" - the copies of all directions together must make two or more.
-- "A pattern of ... instances is past the limit of ..." (10 000) - lower the counts.
+- "A pattern of ... instances is past the limit of ..." (10 000 in all) - lower the counts.
 - "This belongs to another part" - a linear pattern steps along an edge of the part being edited only: pick one.
 - "The part has no body" - build a body first.
+- A count takes at most 150 copies along one direction; past that the field refuses it.

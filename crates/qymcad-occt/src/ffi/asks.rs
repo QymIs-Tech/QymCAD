@@ -56,6 +56,15 @@ pub(crate) struct QymMirrorAsk {
 }
 layout!(QymMirrorAsk, size 64, align 8, source @ 0, plane @ 8, keeps @ 56, image @ 60);
 
+/// `qym_build_gather`: held bodies set side by side in one compound, every label kept.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub(crate) struct QymGatherAsk {
+    /// The bodies, one or more (input [`super::QymInput::Source`]).
+    pub(crate) bodies: QymSlice<*const QymShape>,
+}
+layout!(QymGatherAsk, size 16, align 8, bodies @ 0);
+
 /// `qym_build_move`: a rigid move, its labels kept or turned into those of a copy of a pattern.
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -392,10 +401,18 @@ pub(crate) struct QymChamferAsk {
     pub(crate) turned: QymSlice<QymName>,
     /// What it does where its contact runs off its face.
     pub(crate) overflow: Code<QymOverflow>,
+    /// How much of each edge it bevels.
+    pub(crate) partial: Code<QymPartial>,
+    /// Where the span of each edge starts, a share of its length; read only for [`QymPartial::Span`].
+    pub(crate) part_start: f64,
+    /// Where it ends, a share of its length from its start, after `part_start`; read only for [`QymPartial::Span`].
+    pub(crate) part_end: f64,
+    /// The edges given a span of their own; read only for [`QymPartial::Span`].
+    pub(crate) own_spans: QymSlice<QymEdgeSpanRow>,
 }
 layout!(
     QymChamferAsk,
-    size 120,
+    size 152,
     align 8,
     source @ 0,
     edges @ 8,
@@ -404,7 +421,11 @@ layout!(
     setback @ 72,
     own @ 80,
     turned @ 96,
-    overflow @ 112
+    overflow @ 112,
+    partial @ 116,
+    part_start @ 120,
+    part_end @ 128,
+    own_spans @ 136
 );
 
 /// The blend a limiting construction builds as the prisms it takes off.

@@ -221,7 +221,8 @@ pub struct TreeDrop {
 }
 
 /// THE REQUEST A DROP MAKES, as one step; `None` when it changes nothing (a row dropped on itself, a node dropped
-/// into a node, a component dropped on a node, an assembly into its own child).
+/// into a node, a component dropped on a node, an assembly into its own child, a sketch or a datum dropped before or
+/// after a node, or a node dropped on one: a sketch and a datum stand out of the history).
 #[must_use]
 pub fn drop_request(view: DocView<'_>, drop: &TreeDrop) -> Option<OpRequest> {
     match drop.target {
@@ -245,15 +246,7 @@ pub fn drop_request(view: DocView<'_>, drop: &TreeDrop) -> Option<OpRequest> {
                 .collect();
             drop_components(view, &moving, target, drop)
         }
-        AnyId::Node(target) => {
-            let moving: Vec<Id<Node>> = drop
-                .moving
-                .iter()
-                .filter_map(|id| if let AnyId::Node(node) = id { Some(*node) } else { None })
-                .filter(|node| *node != target)
-                .collect();
-            drop_nodes(view, &moving, target, drop.zone)
-        }
+        AnyId::Node(target) => drop_on_node(view, drop, target),
         AnyId::Param(_)
         | AnyId::Sketch(_)
         | AnyId::SketchPoint(_)
@@ -412,6 +405,22 @@ fn drop_components(
 /// The components of `among` in the order they stand under `parent`.
 fn in_tree_order(view: DocView<'_>, parent: Id<ComponentRec>, among: &[Id<ComponentRec>]) -> Vec<Id<ComponentRec>> {
     view.components().children(parent).map(|child| child.id).filter(|id| among.contains(id)).collect()
+}
+
+/// A drop on the row of the node `target`: the nodes carried put before or after it in the order of building. A sketch
+/// or a datum stands out of the history: no drop puts it, or an operation, before or after it.
+fn drop_on_node(view: DocView<'_>, drop: &TreeDrop, target: Id<Node>) -> Option<OpRequest> {
+    let in_history = |node: Id<Node>| !view.timeline().out_of_history(node);
+    if !in_history(target) {
+        return None;
+    }
+    let moving: Vec<Id<Node>> = drop
+        .moving
+        .iter()
+        .filter_map(|id| if let AnyId::Node(node) = id { Some(*node) } else { None })
+        .filter(|node| *node != target && in_history(*node))
+        .collect();
+    drop_nodes(view, &moving, target, drop.zone)
 }
 
 /// Nodes dropped on a node: before or after it in the order of building; nothing goes into a node.

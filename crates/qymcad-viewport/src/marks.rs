@@ -120,6 +120,8 @@ pub struct PointsJudged<'a> {
     pub sketch: Id<SketchRec>,
     /// The points still free.
     pub free: &'a BTreeSet<Id<SketchPointRec>>,
+    /// The centres of the circles whose radius is still free.
+    pub free_radii: &'a BTreeSet<Id<SketchPointRec>>,
     /// The points the constraints that argue tie.
     pub arguing: &'a BTreeSet<Id<SketchPointRec>>,
     /// Whether its constraints argue.
@@ -364,6 +366,24 @@ fn letter_line(usage: EntityUse, paint: Paint, rest: Rest) -> LineLook {
     }
 }
 
+/// The width of the dashed centre line of a circle of the open sketch, in logical points: thinner than a construction
+/// line (0.7).
+const CENTRE_LINE: f64 = 0.7;
+/// The length of a dash of a centre line, in logical points (7).
+const CENTRE_DASH: f64 = 7.0;
+
+/// THE DASHED CENTRE LINES of every whole circle of the open sketch, faint, where the snap takes them: a tangent or a
+/// dimension is laid to them as to the quadrants. Reported behaviour: a circle had no dashed cross-hair.
+fn centre_lines(sketch: &SceneSketch, list: &mut OverlayList) {
+    let stroke = Stroke { width: CENTRE_LINE, dash: Dash::Dashed { length: CENTRE_DASH }, depth: OverDepth::OnTop };
+    for curve in &sketch.curves {
+        for line in qymcad_pick::centre_lines_of(curve.entity, &curve.curve) {
+            let ends = [line.piece.from, line.piece.to];
+            list.items.push(on_sheet(sketch, &ends, OverlayRole::SketchConstruction, stroke));
+        }
+    }
+}
+
 /// The marks of a sketch shown in `view`. Its closed contours are not drawn again over its curves: at rest a contour is
 /// the curves it runs along, in the colour of the view's lines at rest; it lights apart when it is under the pointer or
 /// selected ([`hit_overlays`], [`picked_overlays`]).
@@ -388,6 +408,9 @@ fn sketch_marks(sketch: &SceneSketch, marking: &Marking<'_>, list: &mut OverlayL
             | (CurveSource::FollowsBody, EntityUse::Geometry | EntityUse::Construction, Paint::Hot, _) => {}
         }
         list.items.push(on_sheet(sketch, &curve.curve.polyline(marking.sag), look.role, look.stroke));
+    }
+    if view == MarksView::Sheet {
+        centre_lines(sketch, list);
     }
     for text in &sketch.texts {
         let look = letter_line(text.usage, paint, at_rest.letters);
@@ -419,18 +442,61 @@ fn sketch_marks(sketch: &SceneSketch, marking: &Marking<'_>, list: &mut OverlayL
             SketchPointRole::Origin => ring(at, rest, ORIGIN_RING),
         });
     }
+    if marking.drawn == PointsDrawn::Drawn {
+        arc_middles(sketch, marking, list);
+    }
+}
+
+/// THE MIDDLE OF EVERY ARC OF THE OPEN SKETCH, a dot on the curve half way between its ends, drawn always as a centre
+/// is: an arc is led by it, its ends standing still and its curve through the pointer. In the colour of how defined the
+/// arc is. Reported behaviour: an arc had its two ends and its centre but no point on itself to drag its radius by.
+fn arc_middles(sketch: &SceneSketch, marking: &Marking<'_>, list: &mut OverlayList) {
+    let size = if marking.view == MarksView::Sheet { SHEET_POINT_DOT } else { POINT_DOT };
+    for curve in &sketch.curves {
+        let qymcad_curve2::Curve::Round(arc) = &curve.curve else { continue };
+        if curve.source != CurveSource::Own || arc.sweep == qymcad_curve2::Sweep::Whole {
+            continue;
+        }
+        let role = match marking.points.map(|judged| defined(curve, judged)) {
+            Some(Defined::Arguing) => OverlayRole::SketchPointArguing,
+            Some(Defined::Free) => OverlayRole::SketchPointFree,
+            Some(Defined::Held) => OverlayRole::SketchPointHeld,
+            None => OverlayRole::SketchLine,
+        };
+        list.items.push(dot(sketch.lift(curve.curve.half_way().point), role, size));
+    }
 }
 
 /// THE ROLE OF A LINE OF THE OPEN SKETCH by how defined it is, as its points are coloured: red while a constraint that
 /// argues ties a point of it, the colour of a free line while a point it runs through is free, held otherwise. A
-/// circle whose centre is held reads as held though its radius may still be free: the freedom judged is of points.
+/// circle whose centre is held but whose radius is free reads as free.
 fn line_state(curve: &qymcad_scene::SceneCurve, judged: PointsJudged<'_>) -> OverlayRole {
+    match defined(curve, judged) {
+        Defined::Arguing => OverlayRole::SketchLineArguing,
+        Defined::Free => OverlayRole::SketchLineFree,
+        Defined::Held => OverlayRole::SketchLineHeld,
+    }
+}
+
+/// How defined a curve of the open sketch is, by its points.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Defined {
+    /// A constraint that argues ties a point of it.
+    Arguing,
+    /// A point it runs through is free.
+    Free,
+    /// Every point of it is held.
+    Held,
+}
+
+/// How defined `curve` is ([`Defined`]).
+fn defined(curve: &qymcad_scene::SceneCurve, judged: PointsJudged<'_>) -> Defined {
     if curve.points.iter().any(|point| judged.arguing.contains(point)) {
-        OverlayRole::SketchLineArguing
-    } else if curve.points.iter().any(|point| judged.free.contains(point)) {
-        OverlayRole::SketchLineFree
+        Defined::Arguing
+    } else if curve.points.iter().any(|point| judged.free.contains(point) || judged.free_radii.contains(point)) {
+        Defined::Free
     } else {
-        OverlayRole::SketchLineHeld
+        Defined::Held
     }
 }
 
@@ -582,6 +648,22 @@ pub fn painted_whole(picked: &[Picked]) -> Vec<qymcad_scene::ItemLook> {
         .iter()
         .filter(|one| one.sub.is_none() && matches!(one.item, ItemRef::Body(_) | ItemRef::Record(AnyId::Component(_))))
         .map(|one| qymcad_scene::ItemLook { item: one.item, ask: qymcad_scene::LookAsk::Hot })
+        .collect()
+}
+
+/// THE SKETCHES AND DATUMS SELECTED WHOLE, asked shown while they are - a record hidden by its tick among them: it
+/// stands in the view in the colour of the selection ([`picked_overlays`]) and is hidden again once let go. Reported
+/// behaviour: a hidden sketch clicked in the tree was not shown selected in the view.
+#[must_use]
+pub fn shown_selected(picked: &[Picked]) -> Vec<qymcad_scene::ItemLook> {
+    picked
+        .iter()
+        .filter(|one| one.sub.is_none())
+        .filter(|one| {
+            matches!(one.item, ItemRef::Record(id)
+                if qymcad_doc::FeatureCode::holding(id).is_some_and(qymcad_doc::FeatureCode::out_of_history))
+        })
+        .map(|one| qymcad_scene::ItemLook { item: one.item, ask: qymcad_scene::LookAsk::InHand })
         .collect()
 }
 

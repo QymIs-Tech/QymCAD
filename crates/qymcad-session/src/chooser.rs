@@ -10,13 +10,13 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
-use qymcad_home::{Folder, ResourceKind};
+use qymcad_home::{FileStem, Folder, ResourceKind};
 
 use crate::autosave::Dirty;
 use crate::view::SessionView;
 
 /// What a file chooser is put up for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ChooserFor {
     /// A document to open.
     Open,
@@ -28,6 +28,9 @@ pub enum ChooserFor {
     Export {
         /// The extension the format writes first (`step`).
         extension: &'static str,
+        /// The name it is offered under, when what is written is one component or one sketch: the names of the path
+        /// to it joined by `_` (`Torso_Head_Ear`); `None` for the whole document, offered under the document's name.
+        stem: Option<FileStem>,
     },
     /// A template a new document starts from.
     Template,
@@ -90,9 +93,14 @@ impl SessionView<'_> {
                 folder: own_folder(),
                 file_name: path.and_then(Path::file_name).map(|name| name.to_string_lossy().into_owned()),
             },
-            ChooserFor::Export { extension } => ChooserStart {
+            ChooserFor::Export { extension, stem } => ChooserStart {
                 folder: file.export_folder.clone().or_else(own_folder),
-                file_name: path.and_then(Path::file_stem).map(|stem| format!("{}.{extension}", stem.to_string_lossy())),
+                file_name: match stem {
+                    Some(stem) => Some(format!("{}.{extension}", stem.as_str())),
+                    None => {
+                        path.and_then(Path::file_stem).map(|stem| format!("{}.{extension}", stem.to_string_lossy()))
+                    }
+                },
             },
             ChooserFor::Template => ChooserStart {
                 folder: Some(self.home().folder(Folder::Resource(ResourceKind::Template))),

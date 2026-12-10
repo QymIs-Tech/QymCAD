@@ -16,7 +16,7 @@ use qymcad_tool::FrameHooks;
 
 use super::kit::{
     Basis, Built, Counts, Done, FIRST_TOP, Follows, Held, ONE, Recipe, SECOND_TOP, SlotDraft, contract, elsewhere,
-    level_of, missed_said, no_press, nothing_derived, one_tool, parts, put_down, refused, slot, values_only,
+    level_of, missed_said, no_press, nothing_derived, one_tool, parts, put_down, refused, slot,
 };
 use crate::common::{KitFault, ToolGroup, bench, grounded_names, tool_id};
 use qymcad_notice::Notice;
@@ -135,7 +135,7 @@ impl Recipe for Ground {
     }
 
     fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        values_only(&self.spec, target, read)
+        usual::reopen_from_values(&self.spec, target, read)
     }
 
     fn after(&self, _state: &ToolState, _made: &Made, _read: &ToolRead<'_>) -> After {

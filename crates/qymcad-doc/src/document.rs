@@ -24,8 +24,12 @@ use crate::records::{
 };
 use crate::{AnyId, BodyMarks, Id, Refusal, Sections, Store, StructureRefusal, ValueKey};
 
+mod around;
+mod build_order;
 mod view;
 
+pub use around::{Around, AroundHow};
+pub use build_order::{BodyPlace, BuildOrder};
 pub use view::*;
 
 /// The units the document is written in: a property of the drawing, not of any one operation.
@@ -224,7 +228,7 @@ impl Timeline {
     /// tree's rows, the name a body carries on, the earliest body a node consumed.
     #[must_use]
     pub fn build_order(&self) -> BuildOrder {
-        BuildOrder { place: self.in_order().enumerate().map(|(place, node)| (node.id, place)).collect() }
+        BuildOrder::of_nodes(&self.order)
     }
 
     /// Where a node stands in the order, from 0.
@@ -242,6 +246,13 @@ impl Timeline {
     /// The bars of the parts rolled back: every bar that does not stand at the end.
     pub fn bars(&self) -> impl Iterator<Item = PartBar> + '_ {
         self.bars.iter().map(|(part, bar)| PartBar { part: *part, bar: *bar })
+    }
+
+    /// Whether the node `node` stands out of the history - a sketch or a datum ([`crate::FeatureCode::out_of_history`]):
+    /// no step an order refuses, never standing under the bar; `false` for a node the timeline does not hold.
+    #[must_use]
+    pub fn out_of_history(&self, node: Id<Node>) -> bool {
+        self.node(node).is_some_and(|held| held.kind.code().out_of_history())
     }
 
     /// Where the bar of `part` stands in the order, from 0: where a node of the part put in at the bar lands, and the
@@ -266,12 +277,39 @@ impl Timeline {
         }
     }
 
-    /// WHETHER THE ROLLBACK BAR PUTS THE NODE `id` ASIDE: it stands past the bar and is of a kind the bar puts aside
-    /// ([`crate::FeatureCode::put_aside_by_bar`]: a sketch past the bar stands). THE door of "not built for the bar"
-    /// for the tree, the scene and the selection.
+    /// WHETHER THE ROLLBACK BAR PUTS THE NODE `id` ASIDE: it stands past the bar and stands in the history - a sketch
+    /// and a datum past the bar stand ([`crate::FeatureCode::out_of_history`]). THE door of "not built for the bar" for
+    /// the tree, the scene and the selection.
     #[must_use]
     pub fn put_aside(&self, id: Id<Node>) -> bool {
-        self.past_bar(id) && self.node(id).is_some_and(|node| node.kind.code().put_aside_by_bar())
+        self.past_bar(id) && self.node(id).is_some_and(|node| !node.kind.code().out_of_history())
+    }
+
+    /// THE NODES THE ROLLBACK BARS PUT ASIDE, read as `bars` says, in one walk of the order: each node of the history
+    /// standing past the bar of its part ([`Timeline::put_aside`], one node at a time) - with the bars as set, at the
+    /// end (none), or as one bar right after a node over every part (what a node put in after it reads). A sketch and a
+    /// datum are never put aside ([`crate::FeatureCode::out_of_history`]).
+    #[must_use]
+    pub fn put_aside_by(&self, bars: BarsAt) -> std::collections::BTreeSet<Id<Node>> {
+        let mut past_parts: std::collections::BTreeSet<Id<ComponentRec>> = match bars {
+            BarsAt::AsSet => self.bars().filter(|bar| bar.bar == RollbackBar::AtStart).map(|bar| bar.part).collect(),
+            BarsAt::AtEnd | BarsAt::After(_) => std::collections::BTreeSet::new(),
+        };
+        let mut past_every = false;
+        let mut aside = std::collections::BTreeSet::new();
+        for node in self.in_order() {
+            if (past_every || past_parts.contains(&node.part)) && !node.kind.code().out_of_history() {
+                aside.insert(node.id);
+            }
+            match bars {
+                BarsAt::AsSet if self.bar(node.part) == RollbackBar::After(node.id) => {
+                    past_parts.insert(node.part);
+                }
+                BarsAt::After(held) if held == node.id => past_every = true,
+                BarsAt::AsSet | BarsAt::After(_) | BarsAt::AtEnd => {}
+            }
+        }
+        aside
     }
 
     /// The number of nodes.
@@ -298,6 +336,23 @@ pub(crate) fn bar_place(order: &[Id<Node>], nodes: &Store<Node>, bar: PartBar) -
         RollbackBar::After(held) => order.iter().position(|id| *id == held).map_or(order.len(), |p| p + 1),
         RollbackBar::AtEnd => order.len(),
     }
+}
+
+/// THE BAR `bar` STOOD AMONG THE OPERATIONS: a bar asked after a node the bar puts nothing aside of - a sketch, a
+/// datum ([`crate::FeatureCode::out_of_history`]) - stands after the nearest node of its part at or above it the bar
+/// does put aside, at the start of the part when none is; any other bar stays. A sketch and a datum are no step of the
+/// history: the bar never stands on one, so a sketch moved never carries it. `node` reads a node of `order` by its id.
+/// The one rule, for every write of a bar and for a file read.
+pub(crate) fn among_operations<'n>(
+    order: &[Id<Node>],
+    node: impl Fn(Id<Node>) -> Option<&'n Node>,
+    bar: PartBar,
+) -> RollbackBar {
+    let RollbackBar::After(named) = bar.bar else { return bar.bar };
+    let Some(at) = order.iter().position(|id| *id == named) else { return bar.bar };
+    let operation =
+        |id: &Id<Node>| node(*id).is_some_and(|held| held.part == bar.part && !held.kind.code().out_of_history());
+    order.iter().take(at + 1).rev().copied().find(operation).map_or(RollbackBar::AtStart, RollbackBar::After)
 }
 
 /// The components and the root among them. The tree is kept acyclic by [`crate::ComponentEdit`], the only writer.
@@ -721,45 +776,18 @@ impl Document {
     }
 }
 
+/// How the rollback bars are read for the nodes they put aside ([`Timeline::put_aside_by`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BarsAt {
+    /// As the document sets them: the bar of each part over its own nodes.
+    AsSet,
+    /// Every bar at the end: every node walked as built.
+    AtEnd,
+    /// One bar right below this node over every part: what a node put in after it reads.
+    After(Id<Node>),
+}
+
 /// The greatest id of a store (ids are ordered, so it is the last).
 fn top<T>(store: &Store<T>) -> Option<u64> {
     store.last_id().map(Id::raw)
-}
-
-/// The order of building of a timeline, for its bodies.
-#[derive(Clone, Debug, Default)]
-pub struct BuildOrder {
-    place: BTreeMap<Id<Node>, usize>,
-}
-
-/// Where a body stands in the order of building: the place of the node that makes it, then its slot. A body of a node
-/// no longer in the timeline stands last.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct BodyPlace {
-    node: NodePlaceIn,
-    slot: u32,
-}
-
-/// Where a node stands in the order of building; one no longer in the timeline after every other.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum NodePlaceIn {
-    /// At this place.
-    At(usize),
-    /// Not in the timeline.
-    Gone,
-}
-
-impl BuildOrder {
-    /// Where `body` stands.
-    #[must_use]
-    pub fn of(&self, body: crate::BodyRef) -> BodyPlace {
-        let node = self.place.get(&body.node).map_or(NodePlaceIn::Gone, |at| NodePlaceIn::At(*at));
-        BodyPlace { node, slot: body.slot.index }
-    }
-
-    /// Whether `node` is in the timeline.
-    #[must_use]
-    pub fn holds(&self, node: Id<Node>) -> bool {
-        self.place.contains_key(&node)
-    }
 }

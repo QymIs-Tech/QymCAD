@@ -8,14 +8,13 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use qymcad_doc::{
-    AnyId, ConstraintKind, ConstraintRec, DimMode, EntityKind, EntityRec, Id, ItemRef, Refusal, RefusalPlace,
-    RoundSize, SketchItemValue, SketchPointRec, SketchRec, ValueInput, ValueKey,
+    ConstraintKind, ConstraintRec, DimMode, EntityKind, EntityRec, Id, Refusal, RefusalPlace, RoundSize,
+    SketchItemValue, SketchPointRec, SketchRec, ValueInput, ValueKey,
 };
 use qymcad_math::Point2;
 use qymcad_ops::{Batch, BatchStep, OpRequest, SetValue, StepDoes, ValueOp};
 use qymcad_phrase::{Arg, Key, Phrase, Tone, key};
 use qymcad_pick::{EmptyPlace, Hit, PickScope, PlaceKind, SketchHit, SketchKind, WantKind, Wants};
-use qymcad_select::Picked;
 use qymcad_tool::{
     Aim, Budget, CodeError, Draft, FieldKey, OpKind, Outcome, Pick, Product, ProductKind, ProductSet, RefusalKind,
     SheetPoint, SketchOutcome, SlotKey, SlotValue, SwitchKey, ToolId, ToolRead, ToolSpec, ToolStart, ToolState, Wanted,
@@ -41,6 +40,9 @@ pub(crate) const CONSTRUCTION: &str = "construction";
 /// The code of the "show constraints" switch of the workbench's path bar: the bench declares it, the badges of the
 /// open sketch read it once when they are laid ([`crate::SketchBadges::lay`]).
 pub(crate) const SHOW_CONSTRAINTS: &str = "show-constraints";
+/// The code of the "show dimensions" switch of the sketch: the bench declares it, the dimensions of the open sketch
+/// read it once when they are laid ([`crate::SketchDims::lay`]).
+pub(crate) const SHOW_DIMENSIONS: &str = "show-dimensions";
 /// The switch of the sketch that puts the bodies behind it aside.
 pub(crate) const SHOW_BODIES: &str = qymcad_tool::SKETCH_BODIES_SWITCH;
 /// The path switch that shows the other sketches of the part while a sketch is open; off, only the open one stands.
@@ -166,12 +168,11 @@ pub(crate) fn sheet_point(pick: &Pick, sketch: &SketchRec) -> Option<SheetPoint>
 
 /// The curve a held value names: a curve selected, or clicked at a place on it or on its size caption.
 pub(crate) fn curve_of(value: &SlotValue) -> Option<Id<EntityRec>> {
+    if let Some(curve) = value.sketch_curve() {
+        return Some(curve);
+    }
     match value {
-        SlotValue::Item(Picked { item: ItemRef::Record(AnyId::Entity(curve)), sub: _ })
-        | SlotValue::Sheet(SheetPoint {
-            on: Some(SketchHit::Curve { curve, at: _ } | SketchHit::SizeCaption(curve)),
-            ..
-        }) => Some(*curve),
+        SlotValue::Sheet(SheetPoint { on: Some(SketchHit::SizeCaption(curve)), .. }) => Some(*curve),
         SlotValue::Item(_) | SlotValue::Sheet(_) | SlotValue::Plane(_) | SlotValue::Axis(_) | SlotValue::Space(_) => {
             None
         }

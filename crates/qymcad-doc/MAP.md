@@ -13,7 +13,7 @@ The assembly: one root assembly and a tree without loops in which only assemblie
 - `fn connectors(view: DocView<'_>, faults: &mut Faults)` - A connector made for one joint or one width mate is used by exactly one of them.
 - `fn mates(view: DocView<'_>, faults: &mut Faults)` - A group holds two distinct components or more; a width mate's walls and tab are three distinct connectors.
 - `fn relations(view: DocView<'_>, faults: &mut Faults)` - A relation ties two different slots; of one joint for a screw, of two joints for the other kinds.
-- `fn comp_pattern(view: DocView<'_>, pattern: &CompPatternRec, faults: &mut Faults)` - A pattern's source is a part other than the root - or a sub-assembly repeated as copies of its parts - standing in the pattern's assembly; its copies are distinct, exclude the source, stand in the same assembly, and number the total less one (the total judged when every count is a plain number; a count given by a formula is judged with the evaluation).
+- `fn comp_pattern(view: DocView<'_>, pattern: &CompPatternRec, faults: &mut Faults)` - A pattern's source is a component other than the root - a part, or a sub-assembly repeated as copies or clones of its parts - standing in the pattern's assembly; its copies are distinct, exclude the source, stand in the same assembly, and number the total less one (the total judged when every count is a plain number; a count given by a formula is judged with the evaluation).
 - `fn total(layout: &CompPatternLayout) -> Option<u64>` - The instances a layout makes, the source counted, when every count is a plain whole number within the pattern limit; `None` when a count is a formula, not whole or out of range (the evaluation judges those).
 
 ## `qymcad_doc::audit::ids`
@@ -22,7 +22,7 @@ Ids and references: every record is stored under its own id, every id is used on
 
 - `pub(super) fn check(view: DocView<'_>, entries: &[RecordEntry<'_>], census: &Census, faults: &mut Faults)` - Runs the checks of ids and references.
 - `fn home_of(entry: &RecordEntry<'_>) -> Option<Id<SketchRec>>` - The sketch a record belongs to as a holder of sketch items: the sketch it lives in, or itself for a sketch.
-- `fn references(entry: &RecordEntry<'_>, census: &Census, faults: &mut Faults)` - The references of one record: structural ones resolve, in the same sketch for sketch items; inputs stand earlier in the timeline than the reader.
+- `fn references(entry: &RecordEntry<'_>, census: &Census, faults: &mut Faults)` - The references of one record: structural ones resolve, in the same sketch for sketch items.
 - `fn document_references(view: DocView<'_>, census: &Census, faults: &mut Faults)` - The references the document holds outside its records: the rollback bar, the parts the colours are kept for and the nodes whose bodies are named.
 
 ## `qymcad_doc::audit::names`
@@ -54,7 +54,8 @@ The shapes of sketch items: a dimension exactly on the eight kinds that measure,
 The timeline: its order lists every node once, every sketch, datum and pattern of components is held by one node,
 
 - `pub(super) fn check(view: DocView<'_>, faults: &mut Faults)` - Runs the checks of the timeline.
-- `fn order(view: DocView<'_>, faults: &mut Faults)` - The order lists every node of the store exactly once and nothing else.
+- `fn order(view: DocView<'_>, faults: &mut Faults) -> bool` - Whether the order lists every node of the store exactly once and nothing else; each breach a fault.
+- `fn reads_in_turn(view: DocView<'_>, faults: &mut Faults)` - THE ORDER OF A SOUND TIMELINE, judged by the one judge of an edit ([`crate::edit::order_verdict`]): an operation standing before an operation it reads, itself or through sketches and datums, and a node reading round, each a fault - so a file is refused for exactly what an edit refuses.
 - `fn holders(view: DocView<'_>, faults: &mut Faults)` - Every sketch, datum and pattern of components is held by exactly one node.
 - `fn body_in_assembly(view: DocView<'_>, node: &Node, faults: &mut Faults)` - A node that makes or changes a body stands in a part: an assembly holds sketches, datums and patterns of components only.
 
@@ -97,12 +98,34 @@ Every invariant of a document, checked in one place: [`Document::audit`].
 - `pub(crate) enum Home` - Where a record lives.
 - `impl Home`
   - `pub(crate) fn sketch(self) -> Option<Id<SketchRec>>` - The sketch, for an item of a sketch.
-- `pub(crate) struct Census` - Where every record lives: whether it exists, the sketch an item lives in, and its place in the timeline.
+- `pub(crate) struct Census` - Where every record lives: whether it exists, and the sketch an item lives in.
 - `impl Census`
-  - `pub(crate) fn of(view: DocView<'_>, entries: &[RecordEntry<'_>]) -> Census` - The census of a document.
+  - `pub(crate) fn of(entries: &[RecordEntry<'_>]) -> Census` - The census of a document.
   - `pub(crate) fn exists(&self, id: AnyId) -> bool` - Whether a record with this id exists.
   - `pub(crate) fn home(&self, id: AnyId) -> Option<Home>` - Where an existing record lives; `None` when the record does not exist.
-  - `pub(crate) fn position(&self, id: AnyId) -> Option<usize>` - The place in the timeline of a record: a node's own, the place of the node holding a sketch or a datum, the place of its sketch for an item of a sketch.
+
+## `qymcad_doc::document::around`
+
+WHAT STANDS AROUND A PART WORKED IN CONTEXT: the components listed beside it - those of the assembly it stands in,
+
+- `pub enum AroundHow` - How a component listed around a part stands there.
+- `pub struct Around` - The component listed around a part that holds another (or is it), and how it is listed.
+- `impl ComponentTree`
+  - `pub fn around(&self, part: Id<ComponentRec>) -> Vec<Around>` - THE COMPONENTS LISTED AROUND THE PART `part` worked in context: those it brought in first, in the order of their ids, then the components of its own assembly but itself, in their order - each once: one brought in that stands inside its own assembly is listed beside it, as what it stands in.
+  - `pub fn holding(&self, listed: &[Around], other: Id<ComponentRec>) -> Option<Around>` - Of the components `listed` around a part ([`ComponentTree::around`]), the one that is `other` or holds it, at any depth; `None` for a component that stands around the part in no way - what may be brought in.
+
+## `qymcad_doc::document::build_order`
+
+The order of building of a timeline: where each node stands, and where each body stands by the node that makes it
+
+- `pub struct BuildOrder` - The order of building of a timeline, for its bodies.
+- `pub struct BodyPlace` - Where a body stands in the order of building: the place of the node that makes it, then its slot.
+- `enum NodePlaceIn` - Where a node stands in the order of building; one no longer in the timeline after every other.
+- `impl BuildOrder`
+  - `pub fn of_nodes(order: &[Id<Node>]) -> BuildOrder` - THE PLACE OF EACH NODE of `order`, from 0: the one map from a node to where it stands, for the timeline and for an order the rebuild builds in.
+  - `pub fn at(&self, node: Id<Node>) -> Option<usize>` - Where `node` stands, from 0; `None` for a node not in the order.
+  - `pub fn of(&self, body: crate::BodyRef) -> BodyPlace` - Where `body` stands.
+  - `pub fn holds(&self, node: Id<Node>) -> bool` - Whether `node` is in the timeline.
 
 ## `qymcad_doc::document::view`
 
@@ -119,6 +142,7 @@ The read view of a document: `&` getters for every store and record of a [`Docum
   - `pub fn names(&self) -> &'a Names` - The names of values other than parameters.
   - `pub fn sketches(&self) -> &'a Store<SketchRec>` - The sketches.
   - `pub fn sketch(&self, id: Id<SketchRec>) -> Option<&'a SketchRec>` - One sketch.
+  - `pub fn contour_use(&self, contour: Id<ContourRec>, asked: ContourAsked) -> ContourUse` - WHAT BECAME OF THE CONTOUR `contour` for a record asking `asked` of it, its sketch found by its id: gone when no sketch holds it, else as its sketch says ([`SketchRec::contour_use`]).
   - `pub fn timeline(&self) -> &'a Timeline` - The timeline.
   - `pub fn node(&self, id: Id<Node>) -> Option<&'a Node>` - One node of the timeline.
   - `pub fn planes(&self) -> &'a Store<PlaneRec>` - The datum planes.
@@ -190,12 +214,15 @@ The document: what the person authored, and the one read view of it.
   - `pub fn position(&self, id: Id<Node>) -> Option<usize>` - Where a node stands in the order, from 0.
   - `pub fn bar(&self, part: Id<ComponentRec>) -> RollbackBar` - Where the rollback bar of `part` stands: at the end for a part rolled back nowhere.
   - `pub fn bars(&self) -> impl Iterator<Item = PartBar> + '_` - The bars of the parts rolled back: every bar that does not stand at the end.
+  - `pub fn out_of_history(&self, node: Id<Node>) -> bool` - Whether the node `node` stands out of the history - a sketch or a datum ([`crate::FeatureCode::out_of_history`]): no step an order refuses, never standing under the bar; `false` for a node the timeline does not hold.
   - `pub fn bar_position(&self, part: Id<ComponentRec>) -> usize` - Where the bar of `part` stands in the order, from 0: where a node of the part put in at the bar lands, and the first place past it - before the first node of the part with the bar at its start (the end for a part of no node).
   - `pub fn past_bar(&self, id: Id<Node>) -> bool` - Whether the node `id` stands past the rollback bar of its part: below it in the order; `false` for a node the timeline does not hold.
-  - `pub fn put_aside(&self, id: Id<Node>) -> bool` - WHETHER THE ROLLBACK BAR PUTS THE NODE `id` ASIDE: it stands past the bar and is of a kind the bar puts aside ([`crate::FeatureCode::put_aside_by_bar`]: a sketch past the bar stands).
+  - `pub fn put_aside(&self, id: Id<Node>) -> bool` - WHETHER THE ROLLBACK BAR PUTS THE NODE `id` ASIDE: it stands past the bar and stands in the history - a sketch and a datum past the bar stand ([`crate::FeatureCode::out_of_history`]).
+  - `pub fn put_aside_by(&self, bars: BarsAt) -> std::collections::BTreeSet<Id<Node>>` - THE NODES THE ROLLBACK BARS PUT ASIDE, read as `bars` says, in one walk of the order: each node of the history standing past the bar of its part ([`Timeline::put_aside`], one node at a time) - with the bars as set, at the end (none), or as one bar right after a node over every part (what a node put in after it reads).
   - `pub fn len(&self) -> usize` - The number of nodes.
   - `pub fn is_empty(&self) -> bool` - Whether the timeline has no node.
 - `pub(crate) fn bar_place(order: &[Id<Node>], nodes: &Store<Node>, bar: PartBar) -> usize` - WHERE THE BAR `bar` STANDS IN `order`, from 0: right below the node it stands after, before the first node of its part with the bar at the start (the end for a part of no node), the end with the bar at the end.
+- `pub(crate) fn among_operations<'n>(order: &[Id<Node>], node: impl Fn(Id<Node>) -> Option<&'n Node>, bar: PartBar) -> RollbackBar` - THE BAR `bar` STOOD AMONG THE OPERATIONS: a bar asked after a node the bar puts nothing aside of - a sketch, a datum ([`crate::FeatureCode::out_of_history`]) - stands after the nearest node of its part at or above it the bar does put aside, at the start of the part when none is; any other bar stays.
 - `pub struct ComponentTree` - The components and the root among them.
 - `impl ComponentTree`
   - `pub(crate) fn new(store: Store<ComponentRec>, root: Id<ComponentRec>) -> ComponentTree` - A tree from its parts.
@@ -218,13 +245,8 @@ The document: what the person authored, and the one read view of it.
   - `pub(crate) fn fields(&self) -> DocFields<'_>` - Every field by `&`, destructured exhaustively so a new field shows up here first.
   - `pub(crate) fn fields_mut(&mut self) -> DocFieldsMut<'_>` - Every field by `&mut`, for the edit that owns this document as its draft.
   - `pub(crate) fn greatest_id(&self) -> Option<u64>` - The greatest id of any record of the document, nested sketch records included: the allocator of a loaded document starts past it.
+- `pub enum BarsAt` - How the rollback bars are read for the nodes they put aside ([`Timeline::put_aside_by`]).
 - `fn top<T>(store: &Store<T>) -> Option<u64>` - The greatest id of a store (ids are ordered, so it is the last).
-- `pub struct BuildOrder` - The order of building of a timeline, for its bodies.
-- `pub struct BodyPlace` - Where a body stands in the order of building: the place of the node that makes it, then its slot.
-- `enum NodePlaceIn` - Where a node stands in the order of building; one no longer in the timeline after every other.
-- `impl BuildOrder`
-  - `pub fn of(&self, body: crate::BodyRef) -> BodyPlace` - Where `body` stands.
-  - `pub fn holds(&self, node: Id<Node>) -> bool` - Whether `node` is in the timeline.
 
 ## `qymcad_doc::edit::components`
 
@@ -246,8 +268,25 @@ The write guard of the component tree. The tree has one root, an assembly withou
   - `pub fn set_grounding(&mut self, id: Id<ComponentRec>, grounding: Grounding) -> Result<(), Refusal>` - Grounds a component or frees it.
   - `pub fn remove(&mut self, id: Id<ComponentRec>) -> Result<ComponentRec, Refusal>` - Takes a component out of the tree and answers it.
   - `pub fn set_context_visibility(&mut self, change: crate::ContextVisibility) -> Result<(), Refusal>` - A component hidden or shown again around a part while the part is worked in context ([`crate::HiddenInContext`]).
+  - `pub fn set_context_member(&mut self, change: crate::ContextMember) -> Result<(), Refusal>` - A component of another assembly brought into the context of a part, or taken out again ([`crate::HiddenInContext::bring`]).
   - `fn assembly(&self, id: Id<ComponentRec>) -> Result<(), Refusal>` - Refuses unless `id` is an assembly of the tree.
   - `fn record(&mut self, id: Id<ComponentRec>) -> Result<&mut ComponentRec, Refusal>`
+
+## `qymcad_doc::edit::timeline::past`
+
+The operations built on a sketch or a datum moved past what it reads ([`super::TimelineEdit::past_its_reads`]): the
+
+- `pub struct NamedRead` - A node that reads by a topological name what other nodes made: a datum standing on a face, an edge or a vertex of the body of its part, and the nodes the derived data finds that geometry made by.
+- `pub(super) struct PastReads` - What moves past what a sketch or a datum reads: its node, the node making what it reads, and the nodes moved - a datum's own first, then the operations built on it in their order; a sketch's own never.
+- `pub(super) struct Reads` - What a sketch or a datum reads: the record, and every read by name of the document.
+- `pub(super) fn past_reads_asked(view: DocView<'_>, reads: Reads<'_>) -> Result<Option<PastReads>, Refusal>` - WHAT MOVES SO THE SKETCH OR DATUM OF `reads` STANDS PAST WHAT IT READS; `None` when it stands past it already.
+- `pub(super) fn moved_past(doc: &Document, asked: &PastReads) -> Result<Timeline, Refusal>` - THE TIMELINE OF `doc` WITH THE MOVE `asked` MADE: each node moved right past the maker from the last up, so they keep their order; a bar standing right past the maker set past the last of them; the order of the operations judged once, by the one judge ([`super::order_verdict`]) - the places of sketches and datums judged by nothing; refused when a node that was built would stand past the bar of its part.
+- `pub(super) fn lowest_operation(view: DocView<'_>, reads: Reads<'_>) -> Option<Id<Node>>` - THE LOWEST OPERATION THE SKETCH OR DATUM OF `reads` READS: the operations it reads by the one graph of reads ([`crate::NodeReads`]) or by name - the body of a sketch's seat, a body it projects, the face, edge or vertex a datum is placed on - reached through the sketches and datums it reads ([`operations_reached`]), and a datum on a body by name it reads counted at its own place: such a datum reads the body of its part as it stands there ([`crate::DatumBody::OfPart`]).
+- `pub(super) struct Reached` - What a node reads and where the walk to the operations it reads starts.
+- `pub(super) struct Reach` - What the walk of [`operations_reached`] met: the operations, and the sketches and datums it went through.
+- `pub(super) fn operations_reached(timeline: &Timeline, reached: Reached<'_>) -> Reach` - THE OPERATIONS THE NODE `reached.from` READS, through the sketches and datums it reads to the operations behind them, each once, and those sketches and datums: the one walk the order is judged by and the lowest operation a record reads is found by ([`lowest_operation`]).
+- `struct Between` - The nodes built on `node` asked for: above place `until`, its reads by name counted.
+- `fn built_on_between(view: DocView<'_>, between: Between<'_>) -> Vec<Id<Node>>` - THE NODES BUILT ON THE NODE OF `between`, in their order above place `until`, wherever the node itself stands: every node that reads it or one of them, by id or by name, the next link of a chain on the body of one of them too (it works on that body), and every node of another part reading the part of the node whole (a mirror, a clone), which takes the part as all its nodes leave it.
 
 ## `qymcad_doc::edit::timeline`
 
@@ -262,35 +301,55 @@ The write guard of the timeline: nodes put in at the rollback bar or after a nod
   - `pub fn insert(&mut self, node: Node, place: NodePlace) -> Result<Id<Node>, Refusal>` - Puts a node in at `place`.
   - `pub fn replace_kind(&mut self, node: Id<Node>, kind: FeatureKind) -> Result<(), Refusal>` - Replaces the operation of a node, keeping its id, name, part and state: the edit path of a node uses the same value the create path made.
   - `pub fn set_state(&mut self, node: Id<Node>, state: NodeState) -> Result<(), Refusal>` - Switches a node on or off.
+  - `pub fn set_dropped(&mut self, node: Id<Node>, mut dropped: Vec<BodySlot>) -> Result<(), Refusal>` - Writes the bodies of `node` the person deleted ([`Node::dropped`]), in the order of their slots.
   - `pub fn set_part(&mut self, node: Id<Node>, part: Id<ComponentRec>) -> Result<(), Refusal>` - Moves a node into another component, keeping its id, name, place in the order and state: a sketch cut from one part and pasted into another stays the sketch it was.
   - `pub fn set_name(&mut self, node: Id<Node>, name: Name) -> Result<(), Refusal>` - Renames a node.
   - `pub fn remove(&mut self, node: Id<Node>) -> Option<Node>` - Takes a node out of the timeline; answers it, or `None` when there was none.
   - `pub(crate) fn put(&mut self, node: Node)` - Puts `node` over the node of its id; nothing for a node the timeline does not hold.
   - `pub fn hand_on(&mut self, body: BodyRef, node: Id<Node>) -> Result<(), Refusal>` - THE BODY `body` HANDED ON TO THE NODE `node`: the first node below it that reads `body` reads the body of `node` instead, as [`TimelineEdit::insert`] hands on a body the new node names.
-  - `pub fn reorder(&mut self, node: Id<Node>, to: NodePlace) -> Result<(), Refusal>` - Moves a node to `to`.
+  - `pub fn reorder(&mut self, node: Id<Node>, to: NodePlace, named: &[NamedRead]) -> Result<(), Refusal>` - Moves a node to `to`.
+  - `pub fn past_its_reads(&mut self, held: AnyId, named: &[NamedRead]) -> Result<(), Refusal>` - THE OPERATIONS BUILT ON THE SKETCH OR DATUM `held` MOVED PAST WHAT IT READS NOW: a sketch put on a face or a datum plane made further down, or projecting a body made there, stands where it stands, out of the history; the operations built on it - what reads it or a node built on it, the next link of a chain on its body too, and a node of another part reading its part whole (a mirror, a clone) - take their place past that maker, keeping their order.
   - `pub fn set_bar(&mut self, at: BarAt) -> Result<(), Refusal>` - Moves a rollback bar: the bar of one part, or of every part at once ([`BarAt`]); the bars of the other parts stay where they stand.
   - `fn node_mut(&mut self, node: Id<Node>) -> Result<&mut Node, Refusal>`
 - `pub struct NodeDraft` - A node to be put in, before it has an id of its own: what [`check_insert`] tries.
-- `pub fn check_insert(view: &DocView<'_>, draft: NodeDraft<'_>) -> Result<(), Refusal>` - Whether a node of `draft` may be put in, with the refusal [`TimelineEdit::insert`] would answer: the insert run on a copy of the document, the sketches it reads from below lifted up to it and the order of building checked, so an operation answers before Enter what Apply would answer.
+- `pub fn check_insert(view: &DocView<'_>, draft: NodeDraft<'_>) -> Result<(), Refusal>` - Whether a node of `draft` may be put in, with the refusal [`TimelineEdit::insert`] would answer: the insert run on a copy of the document and the order of building checked, so an operation answers before Enter what Apply would answer.
+- `fn at_the_bar(timeline: &Timeline, part: Id<ComponentRec>, anchor: Id<Node>) -> bool` - Whether `anchor` stands at the bar of `part`: past it with only sketches and datums between the bar and it, which the bar never stands on ([`among_operations`]).
 - `fn insert_into(doc: &mut Document, node: Node, place: NodePlace) -> Result<Id<Node>, Refusal>` - THE ONE PLACE A NODE IS PUT IN, for the write ([`TimelineEdit::insert`]) and for the check ([`check_insert`]).
-- `pub fn check_reorder(view: &DocView<'_>, node: Id<Node>, to: NodePlace) -> Result<(), Refusal>` - Whether `node` may move to `to`, with the refusal [`TimelineEdit::reorder`] would answer: the move tried on a copy of the timeline, chains and all, and the order of building checked on it, so an operation answers before Enter what Apply would answer.
-- `fn reordered(doc: &Document, node: Id<Node>, to: NodePlace) -> Result<Option<Timeline>, Refusal>` - The timeline of `doc` with `node` moved to `to`, or why the move is refused; `None` when the move changes nothing.
+- `struct PutAt` - A node put in at a place asked, of a part.
+- `fn bar_past_put(timeline: &Timeline, put: PutAt) -> RollbackBar` - WHERE THE BAR OF THE PART STANDS ONCE `put.node` IS PUT IN WHERE ASKED: past it when it goes in at the bar - at the bar asked, right after the node the bar stands after, or right after a sketch or a datum standing at the bar ([`at_the_bar`]) - so it is built; where it stood otherwise, and at the end where the bar stands at the end.
+- `struct Handed` - A node put in at `at` and the bodies it reads.
+- `fn handed_on(timeline: &mut Timeline, handed: Handed)` - THE BODIES A NODE PUT IN READS HANDED ON THROUGH IT: the next node below that took each of them takes the node's own body instead, so the chain of its part runs through it.
+- `pub fn check_reorder(view: &DocView<'_>, node: Id<Node>, to: NodePlace, named: &[NamedRead]) -> Result<(), Refusal>` - Whether `node` may move to `to`, with the refusal [`TimelineEdit::reorder`] would answer: the move tried on a copy of the timeline, chains and all, and the order of building checked on it, so an operation answers before Enter what Apply would answer.
+- `struct Reordered` - A move of a node asked, and the reads by name of the document before it ([`TimelineEdit::reorder`]).
+- `fn past_of(doc: &Document, held: AnyId, named: &[NamedRead]) -> Result<Option<Timeline>, Refusal>` - THE TIMELINE OF `doc` WITH THE SKETCH OR DATUM `held` PAST WHAT IT READS NOW, or `None` when nothing moves: a sketch stands where it stands, and only when an operation built on it would read what is made after it do the operations move; a datum goes past what it reads - one on a face of its own part reads the body of the part as it stands at its place ([`crate::DatumBody::OfPart`]).
+- `fn reordered(doc: &Document, asked: Reordered<'_>) -> Result<Option<Timeline>, Refusal>` - The timeline of `doc` with `node` moved to `to`, or why the move is refused; `None` when the move changes nothing.
+- `fn at_move(refusal: Refusal, node: Id<Node>) -> Refusal` - A refusal of a datum following a move said at the node moved: what its move would break.
+- `fn judged(doc: &Document, moved: Timeline, node: Id<Node>) -> Result<Timeline, Refusal>` - THE ORDER OF `moved` JUDGED on `doc`: the timeline when every node stands after what it reads, else the refusal of a move of `node`.
+- `fn built(view: DocView<'_>, node: Id<Node>) -> bool` - Whether the node `node` is built for the rollback bar: held by the timeline and not put aside by it ([`Timeline::put_aside`]) - a sketch and a datum past the bar stand built.
+- `fn moved_to(doc: &Document, node: Id<Node>, to: NodePlace) -> Result<Option<Timeline>, Refusal>` - The timeline of `doc` with `node` moved to `to`, its chains joined again, the order of building not judged; `None` when the move changes nothing.
+- `struct ChainMove` - A node that carries one body on, moved in the order: the body it reads, where it stood, where it stands now, and the order with it moved.
+- `fn rejoined(moved: &mut Timeline, change: ChainMove)` - The chains of `moved` joined again round a node moved ([`ChainMove`]): the node below its old place reads what the node read, the node reads the last body of the chain above its new place, and the next node of that chain reads its body.
 - `fn own(node: Id<Node>) -> BodyRef` - The own body of a node.
 - `fn chain_input(node: &Node) -> Option<BodyRef>` - The body a node carries on down its chain: the one body it reads, when it reads exactly one.
 - `fn next_consumer(timeline: &Timeline, above: usize, body: BodyRef) -> Option<Id<Node>>` - The first node standing below place `above` of the order that reads `body`.
 - `fn repoint_in(timeline: &mut Timeline, node: Id<Node>, change: BodyChange)` - Makes the node `node` read another body.
 - `fn chain_base(timeline: &Timeline, input: BodyRef, at: usize) -> BodyRef` - The body of the chain of `input` that a node at place `at` can read: `input` itself when its maker stands above `at`, else the body its maker read, and so on down the chain.
 - `fn chain_tip(timeline: &Timeline, base: BodyRef, at: usize) -> BodyRef` - The last body of the chain from `base` among the nodes above place `at`: every node above that reads the body carries the chain on with its own.
-- `fn first_reader_of(timeline: &Timeline, part: Id<ComponentRec>) -> Option<usize>` - Where the first node that reads `part` whole stands - a mirror of the part, a clone of it: a node whose references hold the part itself ([`FeatureKind::refs`]).
-- `fn lift_sketches_read(doc: &mut Document, reader: Id<Node>)` - THE SKETCHES THE NODE `reader` READS THAT STAND BELOW IT, moved up to stand right before it in their order: a sketch holds a place and makes no body, so it reads only what stood above it and moves past no body it hands on.
-- `fn past_its_reads(view: DocView<'_>, sketch: Id<SketchRec>, from: usize) -> usize` - THE PLACE RIGHT PAST WHAT THE SKETCH `sketch` READS, at least `from`: past the lowest node holding the plane or the body of its seat or a body it projects; its own records (the points of its frame) are no read.
+- `fn first_reader_of(view: DocView<'_>, part: Id<ComponentRec>) -> Option<usize>` - Where the first node that reads `part` whole stands ([`reads_part_whole`]).
+- `pub(super) fn reads_part_whole(view: DocView<'_>, node: &Node, part: Id<ComponentRec>) -> bool` - WHETHER THE NODE `node` OF ANOTHER PART READS `part` WHOLE, taking the part as all its nodes leave it: a mirror of it or a clone of it - its references hold the part itself ([`FeatureKind::refs`]) - or a pattern of components whose source the part is, its copies the part repeated.
 - `struct PlaceAsked` - Where a node is asked to go in: the document, the node, the place asked.
-- `fn place_of(ask: PlaceAsked<'_>) -> usize` - WHERE A NODE GOES IN: before every node that reads its part whole (its mirrored part, a clone of it), the reader taking the part as all its nodes leave it - unless it reads, itself or through a sketch, what stands at or after that reader, where it stands as asked; a sketch stands past what it reads besides, a sketch being no step of the history that an order refuses.
-- `fn reader_node(view: DocView<'_>, read: AnyId) -> Option<Id<Node>>` - The node a reader stands for in the order: the node itself, the node holding the record (a datum, a sketch), or the node of the sketch a record lies in.
+- `fn place_of(ask: PlaceAsked<'_>) -> usize` - WHERE A NODE GOES IN: before every node that reads its part whole (its mirrored part, a clone of it), the reader taking the part as all its nodes leave it - unless it reads, itself or through a sketch, what stands at or after that reader, where it stands as asked; a sketch or a datum stands where it is asked, being no step of the history that an order refuses.
 - `fn order_breaks(node: Id<Node>) -> Refusal`
-- `fn order_holds(doc: &Document) -> bool` - Whether every node of the timeline stands after everything it reads: for each node, every record that reads the node or the record it places belongs to a node further down (or to no node at all).
+- `fn past_the_bar(node: Id<Node>) -> Refusal` - The refusal of a move that would take an operation built on a sketch or a datum past the rollback bar of its part.
+- `pub fn read_last(view: DocView<'_>, held: AnyId, named: &[NamedRead]) -> Option<Id<Node>>` - THE LOWEST OPERATION THE SKETCH OR DATUM `held` READS, by id or by name (`named`, the reads by a topological name the derived data finds), through the sketches and datums it reads to the operations behind them, a datum on a body counted at its own place; `None` when it reads no operation - a sketch on a datum plane offset from a base plane.
+- `fn order_holds(doc: &Document) -> bool` - Whether the order of the timeline of `doc` can be built ([`order_verdict`]).
+- `pub(crate) struct LateRead` - An operation standing before an operation it reads, itself or through the sketches and datums it reads.
+- `pub(crate) struct OrderVerdict` - Why the order of a timeline cannot be built, if it cannot: the reads standing late, and the nodes reading round.
+- `impl OrderVerdict`
+  - `fn holds(&self) -> bool` - Whether the order can be built: no read late, no round.
+- `pub(crate) fn order_verdict(view: DocView<'_>, reads: &NodeReads) -> OrderVerdict` - THE ONE JUDGE OF AN ORDER, for an edit and for a file opened: every operation stands after every operation it reads - itself, or through the sketches and datums it reads, which stand out of the history wherever they are - and nothing reads itself round, through any node ([`NodeReads::turn`]).
 - `struct PartMoved` - One part's bar moved.
-- `fn keep_bar(timeline: &mut Timeline, part: Id<ComponentRec>, bar: RollbackBar)` - Keeps `bar` as the bar of `part`: a bar at the end, or of a part that holds no node, is not kept.
+- `fn keep_bar(timeline: &mut Timeline, part: Id<ComponentRec>, bar: RollbackBar)` - Keeps `bar` as the bar of `part`, stood among the operations ([`among_operations`]): a bar at the end, or of a part that holds no node, is not kept.
 - `struct NodeAt` - A node and where it stands in the order.
 - `fn bar_lets_go(timeline: &mut Timeline, part: Id<ComponentRec>, left: NodeAt)` - The bar of `part` once the node `left` is no node of it: a bar standing right below the node moves up to the node of the part above it, to the start of the part when none is above; a part left with no node keeps no bar.
 
@@ -629,6 +688,7 @@ The file schema of a document and the one reader that turns a file back into a [
 - `fn bar_at_end() -> RollbackBar` - The bar a file of no `bar` holds: at the end.
 - `fn bar_is_at_end(bar: &RollbackBar) -> bool` - Whether the one bar of an older file stands at the end, so it is not written.
 - `fn bars_read(timeline: &TimelineFile) -> BTreeMap<Id<ComponentRec>, RollbackBar>` - THE BARS OF THE PARTS a file holds, the one bar of an older file read as it was built: that bar put aside every node below it, of every part, so each part with a node below it is rolled back to its last node above it, to its start when none is above; at the start, every part that holds a node is.
+- `fn stood_among_operations(timeline: &TimelineFile, bars: &mut BTreeMap<Id<ComponentRec>, RollbackBar>)` - Each bar of `bars` a file holds after a sketch or a datum stood after the operation above it, as every write of a bar stands it ([`crate::document::among_operations`]).
 - `pub struct ComponentsFile` - The component tree as the file holds it.
 - `pub struct SourceEntry` - An embedded original of an import as the file holds it: its names in the text, its bytes beside it.
 - `pub struct SideEntry` - A file an embedded original reads beside itself, as the file holds it: its name in the text, its bytes beside it.
@@ -988,6 +1048,7 @@ The walks of the records of an assembly. The tree (a component's parent), the ow
   - `fn walk(&mut self, w: &mut dyn Walker)`
 - `impl Walk for CompPatternRec`
   - `fn walk(&mut self, w: &mut dyn Walker)`
+- `fn walk_axis(w: &mut dyn Walker, axis: &mut CompPatternAxis)` - Walks the references of a line a pattern of components turns about or runs along.
 - `impl Walk for ExternalRefRec`
   - `fn walk(&mut self, w: &mut dyn Walker)`
 
@@ -1017,11 +1078,13 @@ The walk of a node of the timeline. The record a node holds its place for (a ske
   - `fn walk(&mut self, w: &mut dyn Walker)`
 - `impl FeatureKind`
   - `pub fn refs(&self) -> RefSet` - The references the operation holds, in the order of its fields: what [`crate::Record::refs`] lists for a node holding it, less the part the node belongs to.
+  - `pub fn source(&self) -> Option<Id<crate::SourceRec>>` - The kept file the operation reads, when it is an import of a solid or a piece of a mesh: THE one read of the file a node reads, for the readers of an import brought in again, the digest of the rebuild and the rescale.
 - `fn walk_kind(w: &mut dyn Walker, kind: &mut FeatureKind)` - Walks the operation of a node: the record it holds its place for as structure, everything it builds from as input.
 - `pub fn node_holding(view: crate::DocView<'_>, record: AnyId) -> Option<&Node>` - THE NODE THAT HOLDS `record` IN THE TIMELINE - the node of a sketch, a datum or a pattern of components - the inverse of [`held_by`]; `None` for a record no node holds.
 - `pub fn foreign_sketches(view: crate::DocView<'_>, node: &Node) -> Vec<Id<SketchRec>>` - THE SKETCHES OF OTHER COMPONENTS `node` BUILDS FROM, each once in the order its inputs name them: the sketches of the contours it reads ([`crate::FeatureKind::refs`]) held by a node of a component other than the node's own - a profile, a path or a section drawn beside the part, in the assembly or in a part next to it.
-- `pub(crate) enum SketchReads` - Which records of a sketch name it as read by a node.
-- `pub(crate) fn sketches_read(view: crate::DocView<'_>, node: &Node, reads: SketchReads) -> Vec<Id<SketchRec>>` - THE SKETCHES `node` READS, each once in the order its inputs name them, through the records `reads` says.
+- `pub enum SketchReads` - Which records of a sketch name it as read by a node.
+- `pub fn sketches_read(view: crate::DocView<'_>, kind: &FeatureKind, reads: SketchReads) -> Vec<Id<SketchRec>>` - THE SKETCHES A NODE OF `kind` READS, each once in the order its inputs name them, through the records `reads` says.
+- `pub fn held_refs(view: crate::DocView<'_>, held: AnyId) -> RefSet` - THE REFERENCES OF THE RECORD `held` A NODE HOLDS ITS PLACE FOR - a sketch, a datum plane, axis or point: what it stands on, by id and by name.
 - `pub fn held_by(kind: &FeatureKind) -> Option<AnyId>` - The record a node holds its place in the timeline for (a sketch, a datum, a pattern of components), if any: the record that goes with the node and the node that goes with it, the record a reader of the node reads through it.
 - `fn profiles(w: &mut dyn Walker, kind: &mut FeatureKind)` - Walks the operations that make a solid from a profile or from nothing.
 - `fn fillet_refs(w: &mut dyn Walker, fillet: &mut FilletFeature)` - Walks a fillet: its body, its edges, the edges of its sets and spans, its points, vertices and counting ends.
@@ -1100,7 +1163,28 @@ Every record of a document in one walk ([`each_record`]), and the graph of who r
   - `pub fn of(view: DocView<'_>, links: NameLinks<'_>) -> DependencyIndex` - The index of the document `view` shows; a record holding a topological name counts as a dependent of the node that made it when `links` gives the table that says which node that is.
   - `pub fn refs_of(&self, id: AnyId) -> Option<&RefSet>` - The references of the record `id`, or `None` when the document holds no such record.
   - `pub fn dependents_of(&self, of: AnyId) -> BTreeSet<AnyId>` - The records that refer to `of` directly: by id, or (for a node, when the index was built with the table of names) through a topological name the node made.
-  - `pub fn readers_of_node(&self, node: &Node) -> BTreeSet<AnyId>` - The records that read the node `node` or the record it holds ([`crate::held_by`]: a sketch and what it holds, a datum), each once, `node` itself left out: what is built on a node, as a card lists it and as the order of the timeline must keep below it.
+  - `fn readers_of_node(&self, node: &Node) -> BTreeSet<AnyId>` - The records that read the node `node` or the record it holds ([`crate::held_by`]: a sketch and what it holds, a datum), each once, `node` itself left out: what is built on a node, as a card lists it - by id, and by name where the index holds the reads by name.
+  - `pub fn reader_nodes(&self, node: &Node, nodes: &crate::RecordNodes<'_>) -> BTreeSet<Id<Node>>` - THE NODES BUILT ON THE NODE `node`, BY ID AND BY NAME: each record reading it or the record it holds, as the node it stands for in `nodes` - a sketch or a datum standing on a face of `node` by its own node - each once, `node` left out: what the card of a node and the card of a sketch list as built on it.
+
+## `qymcad_doc::record::node_reads`
+
+What each node of the timeline reads, and the turn the nodes are built in: the one graph the order of the timeline
+
+- `pub struct RecordNodes` - THE NODE EVERY RECORD STANDS FOR in the timeline, looked up once for many questions: a node itself; the node holding a sketch, a datum or a pattern of components ([`held_by`]); the node of the sketch an item of a sketch lies in.
+- `impl<'v> RecordNodes<'v>`
+  - `pub fn of(view: DocView<'v>) -> RecordNodes<'v>` - The nodes holding the records of `view`; of two nodes holding one record (a damaged document), the first in the order, as [`crate::node_holding`] finds it.
+  - `pub fn node_of(&self, id: AnyId) -> Option<Id<Node>>` - THE NODE `id` STANDS FOR ([`node_of`]), looked up in the map built once.
+- `pub fn node_of(view: DocView<'_>, id: AnyId) -> Option<Id<Node>>` - THE NODE A RECORD STANDS FOR in the timeline: a node itself; the node holding a sketch, a datum or a pattern of components ([`held_by`]); the node of the sketch an item of a sketch lies in.
+- `fn stands_for(view: DocView<'_>, id: AnyId, holder: &dyn Fn(AnyId) -> Option<Id<Node>>) -> Option<Id<Node>>` - The node `id` stands for, the holder of a held record found by `holder` - the one rule of [`node_of`] and [`RecordNodes::node_of`].
+- `pub struct NodeReads` - THE NODES EACH NODE READS BY REFERENCE: a record of a node (the node, the record it holds its place for, an item of its sketch) naming a record of another node puts that node among what the first reads.
+- `impl NodeReads`
+  - `pub fn of(view: DocView<'_>, holders: &RecordNodes<'_>) -> NodeReads` - What every node of `view` reads by reference, the nodes of its records looked up in `holders`.
+  - `pub fn of_node(&self, node: Id<Node>) -> impl Iterator<Item = Id<Node>> + '_` - The nodes `node` reads.
+  - `pub fn readers_of(&self, node: Id<Node>) -> impl Iterator<Item = Id<Node>> + '_` - The nodes reading `node`.
+  - `pub fn add(&mut self, read: Read)` - A read besides those the records name (the body a node works on, handed down the chain of its part), which the rebuild adds.
+  - `pub fn turn(&self, order: &[Id<Node>]) -> BuildTurn` - THE TURN THE NODES OF `order` ARE BUILT IN: every node after every node it reads, the place in `order` deciding between nodes free at once - so an order whose every node stands after what it reads is its own turn, and a sketch or a datum, out of the history, is built after what it reads wherever it stands.
+- `pub struct Read` - One node reading another.
+- `pub struct BuildTurn` - The turn the nodes are built in, and those reading one another round ([`NodeReads::turn`]).
 
 ## `qymcad_doc::record::sketch`
 
@@ -1212,7 +1296,7 @@ The references between records, written once per record type.
 - `impl Walker for Repoint`
   - `fn id(&mut self, _id: AnyId, _seen: Seen) -> Option<u64>`
   - `fn body(&mut self, body: BodyRef) -> Option<BodyRef>`
-- `pub(crate) fn repoint(node: &mut Node, change: BodyChange)` - Makes `node` read `change.to` wherever its own fields read `change.from`.
+- `pub fn repoint(node: &mut Node, change: BodyChange)` - Makes `node` read `change.to` wherever its own fields read `change.from`.
 - `pub(crate) fn repoint_every(edit: &mut crate::Edit<'_>, change: BodyChange)` - Makes every record of the draft of `edit` read `change.to` wherever it reads `change.from` ([`Edit::hand_body_on`]).
 - `pub(crate) fn bodies_read(node: &Node) -> Vec<BodyRef>` - The bodies a node reads through its own fields, in the order of its fields.
 - `pub(crate) fn walk_store<T: Record + Walk>(store: &mut Store<T>, w: &mut dyn Walker)` - Walks every record of a store, rebuilding the store so a record whose id changed is stored under its new id.
@@ -1223,6 +1307,24 @@ The references between records, written once per record type.
 - `pub fn is_sketch_item(id: AnyId) -> bool` - Whether an id names an item that lives inside a sketch.
 - `pub enum NameLinks` - Whether a record that holds a topological name made by a node counts as a dependent of that node.
 
+## `qymcad_doc::records::assembly::context`
+
+What a part shows around it while it is worked in context: the components of its assembly it hides, and the
+
+- `pub struct ContextVisibility` - A component hidden or shown around a part worked in context.
+- `pub struct ContextMember` - A component brought into the context of a part, or taken out of it again.
+- `pub enum Membership` - Whether a component stands in the context of a part beyond the part's own assembly.
+- `pub struct HiddenInContext` - THE COMPONENTS A COMPONENT HIDES AROUND IT WHILE IT IS WORKED IN CONTEXT ([`ComponentRec::context_hidden`]), each hiding its whole subtree, the part a sketch of it stands on a face of staying shown; and the components of other assemblies brought into that context, each with its subtree - a part of another sub-assembly a boolean meets.
+- `impl HiddenInContext`
+  - `pub fn is_empty(&self) -> bool` - Whether it hides nothing and brings nothing in.
+  - `pub fn adds(&self, component: Id<ComponentRec>) -> bool` - Whether `component` is brought into the context from another assembly.
+  - `pub fn added(&self) -> impl Iterator<Item = Id<ComponentRec>> + '_` - The components brought into the context, in the order of their ids.
+  - `pub fn bring(&mut self, component: Id<ComponentRec>, membership: Membership)` - `component` brought into the context or taken out of it.
+  - `pub fn hides(&self, component: Id<ComponentRec>) -> bool` - Whether `component` is hidden.
+  - `pub fn visibility_of(&self, component: Id<ComponentRec>) -> Visibility` - How `component` stands around the component worked in context: hidden or shown.
+  - `pub fn set(&mut self, component: Id<ComponentRec>, visibility: Visibility)` - `component` hidden or shown again.
+  - `pub fn walk_each(&mut self, mut each: impl FnMut(&mut Id<ComponentRec>))` - Each component hidden handed to `each` to read or rewrite (a walk of the references of a record: ids renumbered on a paste, a merge).
+
 ## `qymcad_doc::records::assembly`
 
 The records of an assembly: components (parts and assemblies), mate connectors, joints, mates that are not a pair
@@ -1231,14 +1333,6 @@ The records of an assembly: components (parts and assemblies), mate connectors, 
 - `pub enum Visibility` - Whether a component is drawn.
 - `pub enum Grounding` - Whether a component is fixed in its assembly.
 - `pub struct ComponentRec` - A component: a container of the build tree.
-- `pub struct ContextVisibility` - A component hidden or shown around a part worked in context.
-- `pub struct HiddenInContext` - THE COMPONENTS A COMPONENT HIDES AROUND IT WHILE IT IS WORKED IN CONTEXT ([`ComponentRec::context_hidden`]): each hides its whole subtree; the part a sketch of it stands on a face of stays shown.
-- `impl HiddenInContext`
-  - `pub fn is_empty(&self) -> bool` - Whether it hides nothing.
-  - `pub fn hides(&self, component: Id<ComponentRec>) -> bool` - Whether `component` is hidden.
-  - `pub fn visibility_of(&self, component: Id<ComponentRec>) -> Visibility` - How `component` stands around the component worked in context: hidden or shown.
-  - `pub fn set(&mut self, component: Id<ComponentRec>, visibility: Visibility)` - `component` hidden or shown again.
-  - `pub fn walk_each(&mut self, mut each: impl FnMut(&mut Id<ComponentRec>))` - Each component hidden handed to `each` to read or rewrite (a walk of the references of a record: ids renumbered on a paste, a merge).
 - `pub enum AnchorEnd` - Which end of an edge.
 - `pub enum ConnectorAnchor` - What a connector frame stands on, in the local space of its component.
 - `pub enum AnchorShape` - What an anchor gives a frame: a plane (a point and a normal), an axis (a point and a direction) or a point.
@@ -1286,8 +1380,14 @@ The records of an assembly: components (parts and assemblies), mate connectors, 
 - `pub struct RelationRec` - A relation between two joint slots.
 - `pub struct CompRow` - One direction of a linear pattern of components.
 - `pub struct CompRows` - The three directions of a linear pattern of components: a grid, as a pattern of bodies makes one.
+- `pub struct DirectionRow` - One row of a linear pattern of components and the direction it is.
+- `impl CompRows`
+  - `pub fn by_direction(&self) -> [DirectionRow<'_>; 3]` - THE ROWS WITH THEIR DIRECTIONS, the first to the third: the one pairing of a row with the direction it is.
+  - `pub fn try_map<E>(&self, mut row: impl FnMut(&CompRow) -> Result<CompRow, E>) -> Result<CompRows, E>` - THE ROWS MADE AGAIN ROW BY ROW, the first to the third, by `row`: the one walk a copy of a pattern (mirrored or cloned) lays its rows by; the first row `row` refuses refuses the whole.
 - `pub enum CompPatternAxis` - The axis of a circular pattern of components.
 - `pub enum CompPatternLayout` - The layout of a pattern of components.
+- `impl CompPatternLayout`
+  - `pub fn lines(&self) -> Vec<&CompPatternAxis>` - THE LINES A LAYOUT READS: the axis a circular one turns about, the lines the rows of a linear one run along.
 - `pub struct CompPatternRec` - A pattern of components: one record that lays copies of a part.
 - `pub enum CopiesMade` - What the copies of a pattern of components are: the "Create clones" switch of the pattern tools.
 
@@ -1349,6 +1449,9 @@ The operations that copy, place or combine whole bodies: mirror, linear and circ
 - `pub struct EdgeStep` - A step of a linear array along an edge: the line of a straight edge, the axis of a circular one.
 - `pub struct CircularArrayFeature` - Copies of a body filling an angle about an axis, united into one body or each a body of its own.
 - `pub enum ArrayAxis` - What a circular array turns about.
+- `enum ArrayAxisFile` - [`ArrayAxis`] as a file holds it: the Z of the part written `PartZ` by an earlier build besides `Part(Z)`.
+- `impl From<ArrayAxisFile> for ArrayAxis`
+  - `fn from(read: ArrayAxisFile) -> ArrayAxis`
 - `pub struct BodyBooleanFeature` - A boolean of two bodies (pieces of a split or a cut).
 - `pub enum ToolMet` - Where the tool of a boolean is met in the part the boolean builds.
 - `impl ToolMet`
@@ -1437,6 +1540,7 @@ The operations that make a solid from a profile or from nothing: prism, revolve,
 - `pub struct FaceSection` - A flat face of a body that is a section of a loft, and its place among all the sections, from 0.
 - `pub enum LoftSection` - One section of a loft, as the sections stand in order.
 - `impl LoftFeature`
+  - `pub fn section_asked(&self) -> crate::ContourAsked` - WHAT THE LOFT ASKS OF A CONTOUR SECTION: a solid runs through regions, so its section must close; a surface runs through runs of curves, open or closed - what the reopen and the check ask; the rebuild reads a solid's sections as regions and a surface's as runs by its two ways of building them.
   - `pub fn of_sections(ordered: Vec<LoftSection>, walls: LoftWalls, result: LoftResult, path: Option<SweepPath>) -> LoftFeature` - THE LOFT THROUGH `ordered`, its sections in order: the contours kept in their order, each face held at its place among them all; along `path` where one is given.
   - `pub fn in_order(&self) -> Vec<LoftSection>` - THE SECTIONS IN ORDER: the faces at their places, the contours filling the places between in their order; a face whose place repeats another's or lies past the end comes after the rest, so every section held is given once.
 - `pub enum LoftWalls` - How the sections of a loft are joined.
@@ -1481,8 +1585,9 @@ The timeline: its nodes, the rollback bar, and the kinds of operation a node hol
 - `pub enum FeatureKind` - The operation of a node, with its values.
 - `pub enum FeatureCode` - The name of a kind of node, without its values: what catalogues, tables and tests are keyed by.
 - `impl FeatureCode`
-  - `pub fn put_aside_by_bar(self) -> bool` - WHETHER THE ROLLBACK BAR PUTS A NODE OF THIS KIND ASIDE when it stands past the bar: every kind but a sketch.
-  - `pub fn makes_body(self) -> bool` - Whether a node of this kind makes a body: a sketch, a datum and a pattern of components only hold a place.
+  - `pub fn out_of_history(self) -> bool` - WHETHER A NODE OF THIS KIND STANDS OUT OF THE HISTORY: a sketch and a datum hold a place and make no body; the order of building never refuses them, the bar never stands on one nor puts it aside - each is laid, shown and read by an operation wherever the bar stands - and an operation reading one takes it along when it moves.
+  - `pub fn makes_body(self) -> bool` - Whether a node of this kind makes a body: a sketch and a datum ([`FeatureCode::out_of_history`]) and a pattern of components only hold a place.
+  - `pub fn holding(id: AnyId) -> Option<FeatureCode>` - THE KIND OF THE NODE HOLDING THE RECORD `id` its place in the timeline ([`crate::held_by`]): a sketch, a datum plane, axis or point, a pattern of components; `None` for a record no node holds its place for.
   - `pub const ALL: [FeatureCode; 40]` - Every code, in the order of [`FeatureKind`]: what a table test over all kinds walks.
 - `impl FeatureKind`
   - `pub fn code(&self) -> FeatureCode` - The name of this kind, without its values.
@@ -1559,6 +1664,12 @@ The contours of a sketch as records with stable ids. A node of the timeline refe
   - `pub fn apart(&self, other: &RegionMark) -> f64` - How far apart two marks stand, in mm: the distance between the centres plus the side of a square of the difference of the areas.
 - `pub struct GlyphOf` - A loop of the outlines of a text, as a contour names it.
 - `pub enum ContourClosure` - Whether a contour closes.
+- `pub enum ContourAsked` - What a record asks of a contour of a sketch it reads ([`crate::SketchRec::contour_use`]).
+- `pub enum ContourUse` - WHAT BECAME OF A CONTOUR a record reads ([`crate::SketchRec::contour_use`], [`crate::DocView::contour_use`]).
+- `pub enum LostWhy` - Why a contour a sketch still holds is lost to a record ([`ContourUse::Lost`]).
+- `impl qymcad_phrase::Said for LostWhy`
+  - `fn phrase(&self) -> qymcad_phrase::Phrase` - The words of a contour lost, by why: what a refusal of a feature reading it says, in the rebuild and in a check.
+  - `fn tone(&self) -> qymcad_phrase::Tone`
 - `struct SetBox` - The regions cut from one set of curves: how many, and the box of their outer loops.
 - `pub(crate) fn curves_of(region: &Region<Id<EntityRec>>) -> BTreeSet<Id<EntityRec>>` - The curves the outer loop of `region` is cut from.
 - `fn grown(held: Box2, region: &Region<Id<EntityRec>>) -> Box2` - The box holding `held` and the outer loop of `region`.
@@ -1575,6 +1686,10 @@ A sketch read as exact plane curves: THE door that turns a stored curve into the
   - `pub fn curve(&self, entity: &EntityRec) -> Option<Curve>` - The exact curve `entity` is, as the points of the sketch stand; `None` when a point is missing or the shape has no size (a line shorter than [`tol::SAME_POINT`], a circle of no radius).
   - `pub fn curve_as_laid(&self, entity: &EntityRec, laid: LaidCurves<'_>) -> Option<Curve>` - The curve `entity` is read as: the one `laid` holds for it, else [`SketchRec::curve`].
   - `pub fn segment(&self, line: LinePoints) -> Option<Segment2>` - The segment between the two points of `line`; `None` when a point is missing or they stand closer than [`tol::SAME_POINT`].
+  - `pub fn line_axis(&self, line: Id<EntityRec>, frame: qymcad_math::Frame3) -> Option<qymcad_math::AxisLine>` - THE AXIS A LINE OF THE SKETCH STANDS ON, laid by `frame` (the plane the sketch stands on): from the line's start toward its end.
+  - `pub fn contour_use(&self, contour: Id<ContourRec>, asked: ContourAsked) -> ContourUse` - WHAT BECAME OF THE CONTOUR `contour` this sketch holds, for a record asking `asked` of it: the one rule of a contour still usable, for the rebuild that builds from the contours still usable, the tools that offer them, put them back on a record reopened and leave out the lost, and the operations that check them.
+  - `pub fn usable_contours(&self, asked: ContourAsked) -> impl Iterator<Item = &ContourRec> + '_` - THE CONTOURS OF THE SKETCH STILL USABLE as `asked` ([`SketchRec::contour_use`]), in the order the sketch holds them: what a tool offers to pick, what the view shows as regions, what the card of the sketch counts.
+  - `pub fn draws(&self, curve: Id<EntityRec>) -> bool` - Whether the sketch holds the curve `curve` as geometry: there, and no construction aid - a curve a contour, a profile or a corner can be made of.
   - `pub fn geometry_curves(&self, laid: LaidCurves<'_>) -> Vec<TaggedCurve<Id<EntityRec>>>` - Every geometry curve of the sketch (construction aids left out), tagged by its id, each read through [`SketchRec::curve_as_laid`]: what the regions and the profiles of the sketch are found from.
   - `pub fn contour_curves(&self, contour: &ContourRec, laid: LaidCurves<'_>) -> Vec<TaggedCurve<Id<EntityRec>>>` - The curves the boundary of `contour` is cut from, each once, in the order the boundary names them, read through [`SketchRec::curve_as_laid`]; a curve gone or of no size is left out.
   - `pub fn contour_outline(&self, contour: &ContourRec, laid: LaidCurves<'_>) -> Option<Contour<Id<EntityRec>>>` - The exact outline of a contour of curves, each edge tagged with the curve it is cut from.
@@ -1585,6 +1700,7 @@ A sketch read as exact plane curves: THE door that turns a stored curve into the
   - `fn spline(&self, nodes: &[SplineNode], ends: SplineEnds) -> Option<BSpline>` - The spline through the nodes of a stored spline.
 - `impl ContourRec`
   - `pub fn waits(&self) -> bool` - Whether the contour waits for its region or chain: cut from no curve any more and no loop of a text, kept because a node reads it, until a region drawn again at its place takes it.
+  - `pub fn waiting(self) -> ContourRec` - THE CONTOUR WAITING FOR ITS REGION, the one way a contour comes to wait: no curve, no parent, no letter left in it - only what tells a region drawn again in its place (whether it closed, where it stood, its mark).
   - `pub fn region_in<'r>(&self, list: &'r [Region<Id<EntityRec>>]) -> Option<Cow<'r, Region<Id<EntityRec>>>>` - The region among `list` whose outer loop is cut from exactly the curves of this contour's boundary: the rule the contours of a sketch are kept by, so a profile and the outline drawn are the same region.
 - `impl SketchRec`
   - `pub fn mark_by_loops(&mut self, stored: &BTreeMap<Id<ContourRec>, Contour<()>>)` - Marks each contour named in `stored` with the mark of the region of its curves whose outer loop stands nearest the loop given for it, by the centre and the area of each ([`RegionMark::apart`], from the origin of the sketch): for the reader of a file that told the regions of one set of curves apart by the loop it kept of each.
@@ -1592,6 +1708,7 @@ A sketch read as exact plane curves: THE door that turns a stored curve into the
 - `impl SplineNode`
   - `pub fn tangents(&self) -> Option<NodeTangents>` - The tangents the node holds the curve by, or `None` when it follows its neighbours (both automatic).
 - `impl Turning`
+  - `pub fn of_signed(turn: f64) -> Turning` - THE WAY AN ARC TURNS BY A SIGNED TURN - a sweep, the cross product of its spokes or of its chords - read as [`Winding::of_signed`] reads it: counter-clockwise for zero or more, clockwise below.
   - `pub fn winding(self) -> Winding` - The way of the plane an arc turning so runs.
 
 ## `qymcad_doc::records::sketch::entity`
@@ -1671,9 +1788,10 @@ The records of a sketch: the sketch itself, its points, curves, constraints and 
 
 - `pub struct SketchRec` - A sketch: plane geometry placed on a plane of the world, a datum plane or a face of a body.
 - `impl SketchRec`
+  - `pub fn holds_item(&self, id: AnyId) -> bool` - WHETHER `id` IS AN ITEM OF THIS SKETCH: a point, a curve, a constraint, a figure, a pattern, a text, a note, a projection, an offset or a contour it holds; `false` for a record of any other kind.
   - `pub fn measured(&self, item: crate::SketchItem) -> Option<f64>` - WHAT THE POINTS OF THE SKETCH MEASURE FOR `item`, a value the geometry holds where its place stands empty (a turn left to the geometry reads as a reference): the turn of a polygon from its centre to its first corner, the width and the height of an ellipse twice its semi-axes, its turn that of its major axis, in degrees - as the released turn of a polygon and axes of an ellipse were measured at every reading (`polygon_value`, `ellipse_value`).
-  - `pub fn pattern_of(&self, item: crate::AnyId) -> Option<&PatternRec>` - THE PATTERN OR THE MIRROR A RECORD OF THE SKETCH IS OR BELONGS TO: the record itself, the one a curve or a point is a copy of, or the one whose source it is - the first so found.
-  - `pub fn figure_of(&self, item: crate::AnyId) -> Option<&FigureRec>` - THE FIGURE A RECORD OF THE SKETCH IS OR BELONGS TO: the figure itself, the figure one of whose curves it is, or the polygon whose construction circle a round dimension sizes (the released double click on that dimension opened the box of the polygon, `open_dim_box`).
+  - `pub fn pattern_of(&self, item: AnyId) -> Option<&PatternRec>` - THE PATTERN OR THE MIRROR A RECORD OF THE SKETCH IS OR BELONGS TO: the record itself, the one a curve or a point is a copy of, or the one whose source it is - the first so found.
+  - `pub fn figure_of(&self, item: AnyId) -> Option<&FigureRec>` - THE FIGURE A RECORD OF THE SKETCH IS OR BELONGS TO: the figure itself, the figure one of whose curves it is, or the polygon whose construction circle a round dimension sizes (the released double click on that dimension opened the box of the polygon, `open_dim_box`).
   - `pub fn held_by_offset(&self, entity: Id<EntityRec>) -> bool` - Whether an offset holds the curve `entity` as one of its copies: laid again from the curve offset after every change of it, so nothing of it is handled by hand (its handles, the inner nodes of a spline).
   - `pub fn laid_by_pattern(&self, entity: Id<EntityRec>) -> bool` - Whether a pattern laid the curve `entity` as one of its copies: laid again with new ids when a count or a source changes, so nothing may refer to it for long (a direction, a path).
   - `pub fn drawn_nothing(&self) -> bool` - Whether nothing was drawn in the sketch: no point but the four of its frame ([`SketchFrame::points`]), no curve, text, note, projection, offset, figure or pattern.
@@ -2091,4 +2209,3 @@ Where an item of the document stands in the world: the one door every reader of 
 - `pub fn item_owner(view: DocView<'_>, item: ItemRef) -> Result<Id<ComponentRec>, Unplaced>` - THE COMPONENT WHOSE FRAME AN ITEM'S GEOMETRY IS IN: an item of a sketch is in the frame of its sketch, which is in the frame of the part of the node holding the sketch; what the placement of an item and the selection kept on a step into a component read.
 - `pub fn part_of_body(view: DocView<'_>, body: BodyRef) -> Option<Id<ComponentRec>>` - THE PART A BODY BELONGS TO: the part of the node of the timeline that makes it; `None` when that node is gone.
 - `fn part_of(view: DocView<'_>, node: Id<Node>) -> Result<Id<ComponentRec>, Unplaced>` - The part of a node of the timeline.
-- `fn holder(view: DocView<'_>, held: AnyId) -> Result<Id<ComponentRec>, Unplaced>` - The part of the node that holds a sketch or a datum in the timeline.

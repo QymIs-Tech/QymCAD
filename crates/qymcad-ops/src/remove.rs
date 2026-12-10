@@ -11,7 +11,7 @@
 //! Every name of a removed value is taken off the names of the document in the same edit, so no name is left naming a
 //! value that is gone; a formula reading it turns faulty, visible in the evaluation's faults.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use qymcad_doc::{
     AnyId, ComponentRec, ConnectorLife, DependencyIndex, DocView, Edit, Id, NameLinks, RefRole, RefSet, Refusal,
@@ -186,19 +186,29 @@ fn remove_item(edit: &mut Edit<'_>, id: AnyId) {
         AnyId::Entity(i) => {
             drop(StoreEdit::over(&mut record.entities).remove(i));
             // a contour left to the pass of its sketch ([`waits`]) names the curve no more: it holds no reference to
-            // a record gone in any step, a check on a scratch copy that is not settled included
+            // a record gone in any step, a check on a scratch copy that is not settled included; cut from no curve
+            // any more, it waits
             let naming: Vec<_> = record.contours.iter().filter(|c| c.boundary.contains(&i)).map(|c| c.id).collect();
             let mut contours = StoreEdit::over(&mut record.contours);
-            for c in naming {
-                if let Some(contour) = contours.get_mut(c) {
+            for c in &naming {
+                if let Some(contour) = contours.get_mut(*c) {
                     contour.boundary.retain(|e| *e != i);
                 }
             }
+            let emptied: Vec<_> =
+                naming.into_iter().filter(|c| record.contours.get(*c).is_some_and(|c| c.boundary.is_empty())).collect();
+            crate::sketch::empty_waiting(record, &emptied);
+        }
+        AnyId::Text(i) => {
+            drop(StoreEdit::over(&mut record.texts).remove(i));
+            // a contour of a letter of the text gone names the text no more: it waits
+            let letters: Vec<_> =
+                record.contours.iter().filter(|c| c.glyph.is_some_and(|g| g.text == i)).map(|c| c.id).collect();
+            crate::sketch::empty_waiting(record, &letters);
         }
         AnyId::Constraint(i) => drop(StoreEdit::over(&mut record.constraints).remove(i)),
         AnyId::Figure(i) => drop(StoreEdit::over(&mut record.figures).remove(i)),
         AnyId::Pattern(i) => drop(StoreEdit::over(&mut record.patterns).remove(i)),
-        AnyId::Text(i) => drop(StoreEdit::over(&mut record.texts).remove(i)),
         AnyId::Note(i) => drop(StoreEdit::over(&mut record.notes).remove(i)),
         AnyId::Projection(i) => drop(StoreEdit::over(&mut record.projections).remove(i)),
         AnyId::Offset(i) => drop(StoreEdit::over(&mut record.offsets).remove(i)),
@@ -232,18 +242,14 @@ struct Gathered<'v> {
     view: DocView<'v>,
     /// Who refers to whom.
     index: DependencyIndex,
-    /// Record -> the node that holds its place in the order of building.
-    placer: BTreeMap<AnyId, AnyId>,
+    /// The node every record stands for ([`qymcad_doc::RecordNodes`]).
+    placer: qymcad_doc::RecordNodes<'v>,
 }
 
 impl<'v> Gathered<'v> {
     /// What a delete in the document `view` shows reads.
     fn of(view: DocView<'v>) -> Gathered<'v> {
-        let placer = view
-            .timeline()
-            .in_order()
-            .filter_map(|node| held_by(&node.kind).map(|held| (held, AnyId::Node(node.id))))
-            .collect();
+        let placer = qymcad_doc::RecordNodes::of(view);
         Gathered { view, index: DependencyIndex::of(view, NameLinks::IdsOnly), placer }
     }
 
@@ -254,10 +260,10 @@ impl<'v> Gathered<'v> {
         match id {
             AnyId::Node(node) => out.extend(view.node(node).and_then(|n| held_by(&n.kind))),
             AnyId::Sketch(_) | AnyId::Plane(_) | AnyId::Point(_) | AnyId::Axis(_) => {
-                out.extend(self.placer.get(&id).copied());
+                out.extend(self.placer.node_of(id).map(AnyId::Node));
             }
             AnyId::CompPattern(pattern) => {
-                out.extend(self.placer.get(&id).copied());
+                out.extend(self.placer.node_of(id).map(AnyId::Node));
                 if let Some(record) = view.comp_pattern(pattern) {
                     out.extend(record.copies.iter().map(|c| AnyId::Component(*c)));
                 }

@@ -8,23 +8,11 @@ use qymcad_harness::{Button, DragPath, Driver, Fixture};
 use qymcad_math::Point2;
 use qymcad_tool::{Aim, FieldKey, code};
 
-use super::{note_on, open_sketch};
+use super::{lay_text, note_on, open_sketch};
 use crate::{start, undo_steps};
 
 /// Where the words are laid: clear of the fixture's line along y = 0.
 const PLACE: Point2 = Point2 { x: 10.0, y: 20.0 };
-
-/// A text of `words` laid at [`PLACE`] by the text tool, the tool put down by its own placing.
-fn lay_text(driver: &mut Driver, words: &str) {
-    let tool = driver.tool("sketch", code!("text")).expect("the text tool");
-    driver.take(&tool).expect("taken");
-    driver.type_field(&FieldKey::of(code!("words")), words).expect("the words typed");
-    driver.click_aim(&Aim::Sheet(PLACE)).expect("the words placed");
-    driver.settle().expect("settled");
-    if driver.tool_in_hand().is_some() {
-        driver.put_down().expect("put down");
-    }
-}
 
 /// A note of `words` laid at [`PLACE`] by the text tool in its mode "Note", the tool put down by its own placing.
 fn lay_note(driver: &mut Driver, words: &str) {
@@ -85,7 +73,7 @@ fn texts(driver: &Driver, sketch: Id<SketchRec>) -> Vec<Point2> {
 fn a_text_dragged_goes_where_the_pointer_leads_it() {
     let mut driver = start("text-dragged");
     Fixture::LineInSketch.build(&mut driver).expect("a sketch");
-    lay_text(&mut driver, "words");
+    lay_text(&mut driver, "words", PLACE);
     let sketch = open_sketch(&mut driver);
     let stood = *texts(&driver, sketch).first().expect("a text laid");
     let grip = Point2 { x: stood.x + 1.0, y: stood.y + 1.0 };
@@ -113,7 +101,7 @@ fn a_text_dragged_goes_where_the_pointer_leads_it() {
 fn a_press_inside_the_box_of_a_text_drags_the_text_over_a_point_within_it() {
     let mut driver = start("text-over-point");
     Fixture::LineInSketch.build(&mut driver).expect("a sketch");
-    lay_text(&mut driver, "words");
+    lay_text(&mut driver, "words", PLACE);
     let sketch = open_sketch(&mut driver);
     let stood = *texts(&driver, sketch).first().expect("a text laid");
     let grip = Point2 { x: stood.x + 1.0, y: stood.y + 1.0 };
@@ -173,7 +161,7 @@ fn a_text_placed_keeps_the_height_typed_for_it_as_typed() {
 fn a_text_selected_is_turned_by_rotate() {
     let mut driver = start("text-rotated");
     Fixture::LineInSketch.build(&mut driver).expect("a sketch");
-    lay_text(&mut driver, "words");
+    lay_text(&mut driver, "words", PLACE);
     let sketch = open_sketch(&mut driver);
     driver.click_aim(&Aim::Sheet(Point2 { x: PLACE.x + 1.0, y: PLACE.y + 1.0 })).expect("the text selected");
     let tool = driver.tool("sketch", code!("rotate")).expect("rotate");
@@ -309,7 +297,7 @@ fn delete_takes_a_text_or_a_note_clicked_on_its_words() {
             lay_note(&mut driver, "todo");
             on_the_words(&mut driver, PLACE)
         } else {
-            lay_text(&mut driver, "words");
+            lay_text(&mut driver, "words", PLACE);
             driver.aim(&Aim::Sheet(Point2 { x: PLACE.x + 1.0, y: PLACE.y + 1.0 })).expect("on screen")
         };
         let was = undo_steps(&driver);
@@ -335,7 +323,7 @@ fn the_text_tool_clicked_on_a_label_standing_there_lays_nothing_and_says_so() {
     let mut driver = start("text-on-label");
     Fixture::LineInSketch.build(&mut driver).expect("a sketch");
     let sketch = open_sketch(&mut driver);
-    lay_text(&mut driver, "words");
+    lay_text(&mut driver, "words", PLACE);
     let was = undo_steps(&driver);
     let told = driver.harness().told_count();
     let tool = driver.tool("sketch", code!("text")).expect("the text tool");
@@ -366,7 +354,7 @@ fn the_box_of_words_reopened_stands_by_them_and_takes_the_keyboard() {
         if note {
             lay_note(&mut driver, "todo");
         } else {
-            lay_text(&mut driver, "words");
+            lay_text(&mut driver, "words", PLACE);
         }
         let at = on_the_words(&mut driver, PLACE);
         driver.double_click(at).expect("the double click");
@@ -403,7 +391,7 @@ fn the_box_of_words_reopened_stands_by_them_and_takes_the_keyboard() {
 fn the_words_of_a_text_reopened_are_taken_whole_by_what_is_typed() {
     let mut driver = start("words-reopened-typed");
     Fixture::LineInSketch.build(&mut driver).expect("a sketch");
-    lay_text(&mut driver, "words");
+    lay_text(&mut driver, "words", PLACE);
     let at = on_the_words(&mut driver, PLACE);
     driver.double_click(at).expect("the double click");
     driver.settle().expect("settled");

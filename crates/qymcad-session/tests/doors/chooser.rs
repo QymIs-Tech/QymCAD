@@ -68,12 +68,12 @@ struct Row {
 fn a_chooser_opens_in_the_folder_of_this_documents_work() {
     let mut bench = Bench::new("ported-chooser-folder");
     let _node = bench.block(Vec3 { x: 20.0, y: 20.0, z: 10.0 });
-    let step = ChooserFor::Export { extension: "step" };
+    let step = ChooserFor::Export { extension: "step", stem: None };
     let none = ChooserStart::default();
     let mut faults = Vec::new();
     let mut check = |bench: &Bench, rows: &[Row]| {
         for row in rows {
-            let got = bench.session.read().chooser_start(row.wanted);
+            let got = bench.session.read().chooser_start(row.wanted.clone());
             if got != row.start {
                 faults.push(format!("{} / {:?}: {got:?}, expected {:?}", row.what, row.wanted, row.start));
             }
@@ -83,7 +83,7 @@ fn a_chooser_opens_in_the_folder_of_this_documents_work() {
         &bench,
         &[
             Row { what: "never saved", wanted: ChooserFor::SaveAs, start: none.clone() },
-            Row { what: "never saved", wanted: step, start: none.clone() },
+            Row { what: "never saved", wanted: step.clone(), start: none.clone() },
             Row { what: "never saved", wanted: ChooserFor::Open, start: none.clone() },
         ],
     );
@@ -97,7 +97,15 @@ fn a_chooser_opens_in_the_folder_of_this_documents_work() {
         &bench,
         &[
             Row { what: "saved", wanted: ChooserFor::SaveAs, start: own(&plate, "plate.qcad") },
-            Row { what: "saved", wanted: step, start: own(&plate, "plate.step") },
+            Row { what: "saved", wanted: step.clone(), start: own(&plate, "plate.step") },
+            Row {
+                what: "saved, one part",
+                wanted: ChooserFor::Export {
+                    extension: "step",
+                    stem: Some(qymcad_home::safe_file_stem("Torso_Head_Ear")),
+                },
+                start: own(&plate, "Torso_Head_Ear.step"),
+            },
             Row { what: "saved", wanted: ChooserFor::Import, start: none.clone() },
         ],
     );
@@ -112,9 +120,9 @@ fn a_chooser_opens_in_the_folder_of_this_documents_work() {
     };
     assert!(matches!(bench.session.file(FileRequest::Export(ask)), FileOutcome::Started(_)));
     bench.settle();
-    check(&bench, &[Row { what: "after an export", wanted: step, start: own(&out, "plate.step") }]);
+    check(&bench, &[Row { what: "after an export", wanted: step.clone(), start: own(&out, "plate.step") }]);
     assert_eq!(bench.session.file(FileRequest::New(NewKind::Part)), FileOutcome::Done, "a clean document left");
     bench.settle();
-    check(&bench, &[Row { what: "another document", wanted: step, start: none }]);
+    check(&bench, &[Row { what: "another document", wanted: step.clone(), start: none }]);
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }

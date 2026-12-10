@@ -151,9 +151,11 @@ struct Ground<'a> {
 impl<'a> Ground<'a> {
     fn of(view: DocView<'a>, names: &'a NameTable) -> Ground<'a> {
         let timeline = view.timeline();
+        // the nodes the bars put aside, in one walk of the order ([`qymcad_doc::Timeline::put_aside_by`])
+        let aside = timeline.put_aside_by(qymcad_doc::BarsAt::AsSet);
         let mut nodes = BTreeMap::new();
         for node in timeline.in_order() {
-            let built = node.state == NodeState::Active && !timeline.put_aside(node.id);
+            let built = node.state == NodeState::Active && !aside.contains(&node.id);
             let standing = if built { Standing::Built } else { Standing::Unbuilt };
             nodes.insert(node.id.key(), NodeAt { id: node.id, standing });
         }

@@ -59,7 +59,14 @@ fn start() -> Start {
 fn node(start: &mut Start, kind: &FeatureKind, name: &Name) -> Id<Node> {
     let part = start.part;
     run(&mut start.history, &mut |edit| {
-        let made = Node { id: edit.new_id(), name: name.clone(), kind: kind.clone(), part, state: NodeState::Active };
+        let made = Node {
+            id: edit.new_id(),
+            name: name.clone(),
+            kind: kind.clone(),
+            part,
+            state: NodeState::Active,
+            dropped: Vec::new(),
+        };
         edit.timeline().insert(made, NodePlace::AtBar)
     })
 }

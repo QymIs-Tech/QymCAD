@@ -42,12 +42,13 @@ Building:
   the kind a refusal or a step is told under
 - `Combine`, `Combine::joining`, `Joining` - how a profile tool or a primitive meets the source body
 - `PrismAsk`, `RevolveAsk`, `SweepAsk`, `LoftAsk`, `Profiles`, `PlacedWire`, `ToolSpan`, `PrismReach`, `UpToWay`,
-  `Crossing` - plane profiles swept into a body; a prism up to a face or along one (the layer a depth under it), a
-  face of another part carried to where that part stands; a loft through its sections alone or along a path, sections
+  `Crossing`, `FacesOn` - plane profiles swept into a body; a prism up to a face or to several of one body (each
+  region on the face its run meets) or along one (the layer a depth under it), a face of another part carried to where
+  that part stands; a loft through its sections alone or along a path, sections
   of different counts of holes closing a hole without a pair to a point
 - `PrimitiveAsk`, `PrimitiveShape`, `BlockSize`, `HoleAsk`, `HoleTool`, `HoleSite`, `HelicalAsk`, `HelixKind` - solids
   made or carved from numbers: primitives, holes, threads and augers
-- `FilletAsk`, `FilletRadius` (one radius, a chord, radii varied or per edge, or two legs - `FilletRadius::TwoLegs`, the first on a reference face, `FilletAsk::turned` the edges laying it on the other; a chord turned - `FilletRadius::TiltedChord`, its legs found from the faces of each edge; `FilletAsk::first_legs_ask` the question of its first legs asked as of a chamfer of the same legs), `RadiusAt`, `RadiusAlong`, `RadiusTransition`, `EdgeRadius`, `EdgeChoice`, `ChamferAsk`, `ChamferSize`, `EdgeChamfer`, `ChainReach`, `FilletPartial` (the whole edge or a span of it between two shares of its length), `EdgeSpan` (edges given a span of their own, `FilletAsk::spans`), `BlendOverflow` (rolled along an edge it runs off at, kept to the surface of its face and cut by the face it runs into, or Auto - the whole blend rolled if that builds, else kept), `FilletCorner`, `FilletSection`, `ChamferCorner`
+- `FilletAsk`, `FilletRadius` (one radius, a chord, radii varied or per edge, or two legs - `FilletRadius::TwoLegs`, the first on a reference face, `FilletAsk::turned` the edges laying it on the other; a chord turned - `FilletRadius::TiltedChord`, its legs found from the faces of each edge; `FilletAsk::first_legs_ask` the question of its first legs asked as of a chamfer of the same legs), `RadiusAt`, `RadiusAlong`, `RadiusTransition`, `EdgeRadius`, `EdgeChoice`, `ChamferAsk` (`ChamferAsk::partial` and `ChamferAsk::spans` its span of each edge, as of a fillet), `ChamferSize`, `EdgeChamfer`, `ChainReach`, `FilletPartial` (the whole edge or a span of it between two shares of its length), `EdgeSpan` (edges given a span of their own, `FilletAsk::spans`), `BlendOverflow` (rolled along an edge it runs off at, kept to the surface of its face and cut by the face it runs into, or Auto - the whole blend rolled if that builds, else kept), `FilletCorner`, `FilletSection`, `ChamferCorner`
   - fillets (a constant radius, a chord across the edge, a radius varying along the edges - at vertices and
     at points along them, smooth or straight between - or a radius per set of edges, two on
     one chain of tangent edges refused; the curve across them the arc, a conic of a shoulder, or a curve continuous
@@ -70,7 +71,8 @@ Building:
 
 Results and refusals:
 - `Landed`, `EdgeLine`, `BodyVertex`, `MeetingEdge`, `EdgeEnds`, `LandingNote` - a body landed: display mesh, edges as
-  drawn, vertices, names, yellow notes
+  drawn with the faces on their sides now (`EdgeLine::faces`, what the outline of a face is read from), vertices,
+  names, yellow notes
 - `KernelRefusal`, `RefusalReason`, `RefusalReason::key`, `RefusalReason::edges`, `RefusalReason::faces` - every refusal of the kernel, typed, said through `Said`; the edges a refusal names, and the faces too narrow for a radius a fillet refused
 - `FilletEdgeIssue`, `BlendEdgeFault`, `EdgeTakes`, `TakesNothing` (why an edge takes no radius at all), `EdgeScope`, `BlendStage`, `ShellStage`, `OffsetCause` (why the kernel could not offset the faces of a shell, as it told it), `PushStage`, `HelixStage`,
   `PathFault`, `RecogniseStage` - what a refusal carries: which edge of a fillet refused and what it takes, which edges

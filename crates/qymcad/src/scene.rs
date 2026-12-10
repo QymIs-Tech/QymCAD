@@ -127,14 +127,15 @@ pub(crate) struct HeldAsk {
     pub(crate) faces: qymcad_pick::space::FacesSeen,
     /// The bodies the tool draws carried past where they stand: the body its gizmo drags.
     pub(crate) carried: Vec<qymcad_scene::Carried>,
-    /// The whole bodies and components selected and held by the tool, painted hot ([`qymcad_viewport::painted_whole`]);
-    /// none for a picture of the model alone (a part saved into the library).
+    /// The whole bodies and components selected and held by the tool, painted hot ([`qymcad_viewport::painted_whole`]),
+    /// and the sketches and datums selected whole, shown ([`qymcad_viewport::shown_selected`]); none for a picture of
+    /// the model alone (a part saved into the library).
     pub(crate) whole: Vec<ItemLook>,
 }
 
 /// WHAT THE TOOL IN HAND ASKS OF THE SCENE: the base planes beside the bodies while it takes a plane, so a base plane
 /// clear of a body is clicked, as the released program offered them while a sketch plane was chosen; the sketches it
-/// works on shown, a sketch an operation was made of among them.
+/// works on shown, a sketch an operation was made of among them; the sketches and datums selected whole shown too.
 pub(crate) fn held_ask(program: &crate::program::Program) -> HeldAsk {
     let asked = program.hand.tools.wants().is_some_and(|wants| wants.kinds.contains(&qymcad_pick::WantKind::Plane));
     let planes = if asked { BasePlaneRule::Asked } else { BasePlaneRule::InEmptyView };
@@ -150,6 +151,8 @@ pub(crate) fn held_ask(program: &crate::program::Program) -> HeldAsk {
     // a whole body and a component selected or held by the tool, painted hot by the scene
     let mut whole = qymcad_viewport::painted_whole(read.selection().items());
     whole.extend(program.hand.tools.held().map(|held| qymcad_viewport::held_painted(&held)).unwrap_or_default());
+    // a sketch or a datum selected whole is shown while it is, hidden by its tick or not
+    whole.extend(qymcad_viewport::shown_selected(read.selection().items()));
     HeldAsk { planes, sketches, records, node, faces: qymcad_pick::space::FacesSeen::Front, carried, whole }
 }
 
@@ -258,6 +261,7 @@ pub(crate) fn marks_of<'a>(view: &View, sketch: Option<Id<SketchRec>>, open: Opt
     let points = open.map(|open| PointsJudged {
         sketch: open.sketch,
         free: &open.freedom.free_points,
+        free_radii: &open.freedom.free_radii,
         arguing: &open.arguing,
         argue: if open.freedom.conflicts > 0 { Argue::Yes } else { Argue::No },
         shown: open.shown,

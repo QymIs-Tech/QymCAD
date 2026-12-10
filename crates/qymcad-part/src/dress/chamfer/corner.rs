@@ -2,9 +2,10 @@
 //! laid back on a reopen.
 
 use qymcad_doc::ChamferCorner;
+use qymcad_doc::{FeatureCode, FeatureField};
 use qymcad_phrase::key;
 use qymcad_tool::kit::builtin;
-use qymcad_tool::{ChoiceKey, FieldKey, ModeKey, Wanted, usual};
+use qymcad_tool::{ChoiceKey, FieldKey, ModeKey, SlotKey, Wanted, usual};
 
 use super::super::kit;
 use crate::common::PartFault;
@@ -19,6 +20,20 @@ pub(super) struct Corner {
 }
 
 impl Corner {
+    /// The field of how far each bevel stands back from a corner it blends, at the edges `edges`, shown while the
+    /// corner is blended; `opens` its number on a fresh take.
+    pub(super) fn setback_field(&self, key: &FieldKey, edges: &SlotKey, opens: f64) -> qymcad_tool::FieldSpec {
+        kit::field(kit::FieldDraft {
+            key: key.clone(),
+            caption: key!("f-corner-setback"),
+            kind: FeatureCode::Chamfer,
+            field: FeatureField::Distance,
+            default: opens,
+            at: edges.clone(),
+            shown: kit::when_mode(&self.group, &self.blend),
+        })
+    }
+
     pub(super) fn new() -> Result<Corner, PartFault> {
         Ok(Corner {
             group: ModeKey::new("corner")?,

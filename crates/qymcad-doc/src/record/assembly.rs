@@ -136,18 +136,27 @@ impl Walk for CompPatternRec {
             CompPatternLayout::Linear(rows) => {
                 let CompRows { first, second, third } = rows.as_mut();
                 for row in [first, second, third] {
-                    let CompRow { direction: _, step: _, count: _ } = row;
+                    let CompRow { direction: _, step: _, count: _, along } = row;
+                    if let Some(along) = along {
+                        walk_axis(w, along);
+                    }
                 }
             }
-            CompPatternLayout::Circular { axis, angle: _, count: _ } => match axis {
-                CompPatternAxis::Fixed { origin: _, direction: _ } => {}
-                CompPatternAxis::Datum(datum) => walk_input(w, datum),
-                CompPatternAxis::Body(on) => axis_on_body(w, on),
-            },
+            CompPatternLayout::Circular { axis, angle: _, count: _ } => walk_axis(w, axis),
         }
         for copy in copies {
             walk_part(w, copy);
         }
+    }
+}
+
+/// Walks the references of a line a pattern of components turns about or runs along.
+fn walk_axis(w: &mut dyn Walker, axis: &mut CompPatternAxis) {
+    match axis {
+        CompPatternAxis::Fixed { origin: _, direction: _ } => {}
+        CompPatternAxis::Datum(datum) => walk_input(w, datum),
+        CompPatternAxis::Body(on) => axis_on_body(w, on),
+        CompPatternAxis::Line(line) => walk_input(w, line),
     }
 }
 

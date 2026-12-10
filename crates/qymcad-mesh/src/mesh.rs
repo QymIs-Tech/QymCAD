@@ -131,6 +131,21 @@ impl Triangle3 {
         self.area_vector().length() * 0.5
     }
 
+    /// Whether `p` lies on the triangle: no farther than `within` from its plane, and inside its three sides once laid
+    /// on that plane (on a side counts as inside). A triangle with no area holds nothing.
+    #[must_use]
+    pub fn holds(self, p: Point3, within: f64) -> bool {
+        let [a, b, c] = self.corners;
+        let Some(normal) = self.area_vector().unit() else { return false };
+        if (p - a).dot(normal.get()).abs() > within {
+            return false;
+        }
+        // the point is on the inner side of each side, looking along the normal: the sign of the triple product
+        let inside =
+            |from: Point3, to: Point3| (to - from).cross(p - from).dot(normal.get()) >= -within * (to - from).length();
+        inside(a, b) && inside(b, c) && inside(c, a)
+    }
+
     /// The normal, area and centroid.
     #[must_use]
     pub fn facet(self) -> Facet {

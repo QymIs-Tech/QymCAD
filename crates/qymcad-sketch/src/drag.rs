@@ -107,23 +107,17 @@ fn movable(sketch: &SketchRec, point: Id<SketchPointRec>) -> bool {
     !pinned(sketch, point) && !qymcad_ops::follows_body(sketch, point)
 }
 
-/// Whether a point pressed by itself is dragged: not an end of an arc, which a drag would tear from its circle, nor a
-/// point a midpoint holds at the middle of a line. The arc and the line still go with their points
-/// when they are dragged whole or with the selection.
+/// Whether a point pressed by itself is dragged: not a point a midpoint holds at the middle of a line. An end of an
+/// arc is: the solve keeps it on its circle, the centre and the radius following.
+/// Reported behaviour: an arc could not be stretched by its ends.
 fn draggable_alone(sketch: &SketchRec, point: Id<SketchPointRec>) -> bool {
-    let arc_end = sketch.entities.iter().any(|entity| match &entity.kind {
-        EntityKind::Arc(arc) => arc.start == point || arc.end == point,
-        EntityKind::Line(_) | EntityKind::Circle { .. } | EntityKind::Ellipse { .. } | EntityKind::Spline { .. } => {
-            false
-        }
-    });
     let middle = sketch
         .constraints
         .iter()
         .any(|c| matches!(c.kind, ConstraintKind::Midpoint { point: held, of: _ } if held == point));
     // the centre of a rectangle stands held at the middle of its diagonal, and is dragged all the same: it carries the
     // rectangle (released: the centre of any shape it carries taken back from the points refused)
-    !arc_end && (!middle || qymcad_ops::carries(sketch, point))
+    !middle || qymcad_ops::carries(sketch, point)
 }
 
 /// The points of a curve: the door the tools read the points a picked curve stands on by.
@@ -193,6 +187,7 @@ pub fn takes_press(sketch: &SketchRec, hit: SketchHit, selected: &[Picked]) -> b
         SketchHit::Point(point) => draggable_alone(sketch, point) && movable(sketch, point),
         SketchHit::Curve { curve, .. } | SketchHit::Midpoint { line: curve, .. } => {
             selected.iter().any(|picked| picked.item == ItemRef::Record(AnyId::Entity(curve)))
+                || rim_of(sketch, curve).is_some()
         }
         SketchHit::Quadrant { .. }
         | SketchHit::Crossing { .. }
@@ -205,6 +200,87 @@ pub fn takes_press(sketch: &SketchRec, hit: SketchHit, selected: &[Picked]) -> b
         | SketchHit::Handle { .. }
         | SketchHit::Axis(_) => true,
     }
+}
+
+/// An arc a press on its curve sizes. Its centre free: as an arc through three points, its ends standing still and the
+/// curve passing through the pointer, the centre led to the centre of the circle through the start, the pointer and
+/// the end. Its centre bound (on the origin, on an axis, fixed): its ends led along their rays from the centre to the
+/// pointer's distance. Reported behaviour: the radius of an arc could not be changed by dragging the middle of it
+/// with its ends kept where they stood.
+#[derive(Clone, Copy)]
+struct Rim {
+    arc: Id<EntityRec>,
+    centre: Id<SketchPointRec>,
+    start: Id<SketchPointRec>,
+    end: Id<SketchPointRec>,
+    way: RimWay,
+}
+
+/// How a drag of an arc's curve sizes it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RimWay {
+    /// Its ends stand still and the curve passes through the pointer: its centre is free.
+    ThroughPointer,
+    /// Its ends go along their rays from the centre to the pointer's distance: its centre is bound.
+    AlongRays,
+}
+
+/// The rim of `curve` when it is an arc a drag may size: by its centre when that is free, else by its ends.
+fn rim_of(sketch: &SketchRec, curve: Id<EntityRec>) -> Option<Rim> {
+    let EntityKind::Arc(arc) = sketch.entities.get(curve)?.kind else { return None };
+    let way = if movable(sketch, arc.centre) && !centre_held(sketch, arc.centre) {
+        RimWay::ThroughPointer
+    } else if movable(sketch, arc.start) && movable(sketch, arc.end) {
+        RimWay::AlongRays
+    } else {
+        return None;
+    };
+    Some(Rim { arc: curve, centre: arc.centre, start: arc.start, end: arc.end, way })
+}
+
+/// Whether the centre of an arc is bound: held still itself ([`qymcad_ops::holds_still`]), or tied by a constraint
+/// (made one with the origin, laid on an axis, sized from another point). Only a free centre goes to the centre of the
+/// circle through the arc's ends and the pointer; a bound one would refuse every frame.
+fn centre_held(sketch: &SketchRec, centre: Id<SketchPointRec>) -> bool {
+    qymcad_ops::holds_still(sketch, centre) || sketch.constraints.iter().any(|c| c.kind.ties_point(centre))
+}
+
+/// The arc the tool sizes, once a drag of its curve has begun: the grip holds the arc alone, no point.
+fn grip_rim(state: &ToolState, sketch: &SketchRec) -> Option<Rim> {
+    let values = state.values(&GRIP);
+    let [SlotValue::Item(Picked { item: ItemRef::Record(AnyId::Entity(arc)), sub: _ })] = values else { return None };
+    rim_of(sketch, *arc)
+}
+
+/// The places of `rim` sized by the pointer at `to` ([`RimWay`]). Through the pointer: the centre at the centre of the
+/// circle through its start, `to` and its end, the ends where they stand; `None` - the frame left as it was - for
+/// `to` on the line of its ends, or across that line from the side the arc bulges to (the arc would turn inside out).
+/// Along the rays: each end on its own ray at the pointer's distance from the centre.
+fn rim_places(sketch: &SketchRec, rim: Rim, to: Point2) -> Option<Vec<qymcad_ops::PointPlace>> {
+    let start = sketch.point_at(rim.start)?;
+    let end = sketch.point_at(rim.end)?;
+    if rim.way == RimWay::AlongRays {
+        let centre = sketch.point_at(rim.centre)?;
+        let radius = to.distance(centre);
+        return [rim.start, rim.end]
+            .into_iter()
+            .map(|point| {
+                let ray = (sketch.point_at(point)? - centre).unit()?;
+                Some(qymcad_ops::PointPlace { point, to: centre + ray.get() * radius })
+            })
+            .collect();
+    }
+    let middle = sketch.entities.get(rim.arc).and_then(|arc| sketch.curve(arc))?.half_way().point;
+    let chord = end - start;
+    if chord.cross(middle - start).signum() != chord.cross(to - start).signum() {
+        return None;
+    }
+    let round = qymcad_curve2::circle_through(qymcad_curve2::ThreePoints { first: start, second: to, third: end })?;
+    Some(vec![
+        qymcad_ops::PointPlace { point: rim.centre, to: round.centre },
+        qymcad_ops::PointPlace { point: rim.start, to: start },
+        qymcad_ops::PointPlace { point: rim.end, to: end },
+    ])
 }
 
 /// What a press takes: the points it drags and where it took them.
@@ -369,6 +445,18 @@ impl Drag {
             next.memo = Hold { from, press: to, to }.memo();
             return HitAnswer::Replace(Box::new(next));
         }
+        // the curve of an arc not selected pressed on - at its middle dot or anywhere on it - sizes it through the
+        // pointer
+        if let SketchHit::Curve { curve, at } = hit
+            && !selected(state.values(&GRIP), curve)
+            && rim_of(sketch, curve).is_some()
+        {
+            let mut next = state.clone();
+            let value = SlotValue::Item(Picked::whole(ItemRef::Record(AnyId::Entity(curve))));
+            next.slots.insert(GRIP, SlotFill::of(vec![value]));
+            next.memo = Hold { from: at, press: at, to }.memo();
+            return HitAnswer::Replace(Box::new(next));
+        }
         let Some(grip) = pressed_points(sketch, hit, state.values(&GRIP)) else {
             return HitAnswer::Refuse(common::pick_not_taken());
         };
@@ -465,6 +553,15 @@ impl Tool for Drag {
             let tangent = TangentGiven::Given(hold.to - hold.from);
             let turned = NodeTangent { sketch, spline: held.spline, node: held.node, tangent };
             return Draft::Ready(Product::Operation(Box::new(OpRequest::Sketch(SketchOp::SetNodeTangent(turned)))));
+        }
+        // an arc sized through the pointer, its ends standing still
+        if let Some(held) = read.sketch.and_then(|id| read.doc.sketch(id))
+            && let Some(rim) = grip_rim(state, held)
+            && let Some(hold) = Hold::of(&state.memo)
+            && let Some(places) = rim_places(held, rim, hold.to)
+        {
+            let placed = qymcad_ops::PlacePoints { sketch: held.id, places };
+            return Draft::Ready(Product::Operation(Box::new(OpRequest::Sketch(SketchOp::PlacePoints(placed)))));
         }
         if let (Some(text), Some(sketch), Some(hold)) = (grip_text(state), read.sketch, Hold::of(&state.memo)) {
             let how = ItemTransform::Move { by: hold.to - hold.press };
@@ -564,8 +661,8 @@ fn grip_wants() -> qymcad_pick::Wants {
     )
 }
 
-/// The press of the view that takes the drag: the start of a drag on a point, a curve, a text or a note of the open sketch, handed what
-/// was selected.
+/// The press of the view that takes the drag: the start of a drag on a point, a curve, a text or a note of the open
+/// sketch, handed what was selected.
 ///
 /// # Errors
 ///

@@ -286,6 +286,18 @@ pub struct ChamferFeature {
     /// the edge.
     #[serde(default)]
     pub overflow: BlendOverflow,
+    /// How much of each edge it bevels: the whole edge, or a span of it as a fillet rounds one (the same record and
+    /// keys, [`crate::FeatureField::PartStart`] and [`crate::FeatureField::PartEnd`]); a file that holds none bevels
+    /// the whole edge.
+    #[serde(default)]
+    pub partial: FilletPartial,
+    /// The edges given a span of their own; the other edges take the span of `partial`. Read only for a span.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub edge_spans: Vec<EdgeOwnSpan>,
+    /// The end each edge of a span counts its shares from: the vertex named; an edge not listed counts from its first
+    /// vertex as its body walks it, as of a fillet ([`FilletFeature::counted_from`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub counted_from: Vec<CountedFrom>,
 }
 
 /// A set of the edges of a chamfer given a size of its own.

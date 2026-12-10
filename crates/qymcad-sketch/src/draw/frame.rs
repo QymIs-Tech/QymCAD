@@ -28,8 +28,8 @@ use qymcad_raster::OverlayList;
 use qymcad_tool::GroupPlace;
 use qymcad_tool::{
     After, AfterApply, Back, BoxKeyboard, BoxLayout, BoxPlace, BoxUndo, ChoiceKey, Condition, Derived, Draft, Drawing,
-    Editing, EditingKind, Ends, FactKey, FieldEntry, FieldKey, FieldOrigin, FieldSpec, Flow, Follow, HitAnswer, Lit,
-    Made, ModeChoice, ModeGroup, ModeIs, ModeKey, Need, Origin, Pick, PressAnswer, PressKey, PreviewKind, Product,
+    Editing, EditingKind, Ends, FactKey, FieldEntry, FieldKey, FieldOrigin, FieldSpec, Flow, Follow, HitAnswer, Lays,
+    Lit, Made, ModeChoice, ModeGroup, ModeIs, ModeKey, Need, Origin, Pick, PressAnswer, PressKey, PreviewKind, Product,
     ProductKind, Remember, ReopenTarget, Reopens, Reset, Shown, SlotKey, SlotSpec, SlotValue, SwitchKey, SwitchSpec,
     Takes, TakesBefore, Tool, ToolHead, ToolId, ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WorkbenchId, code,
     usual,
@@ -182,11 +182,7 @@ pub(super) struct DrawParts {
 
 /// Shown as `shown` says, and only while the tool makes something new.
 fn while_new(shown: Shown) -> Shown {
-    let new = Condition::Editing(EditingKind::New);
-    match shown {
-        Shown::Always => Shown::When(new),
-        Shown::When(condition) => Shown::When(Condition::All(vec![new, condition])),
-    }
+    shown.and(Condition::Editing(EditingKind::New))
 }
 
 /// The spec of a drawing tool: its parts, its slots shown only while a new shape is laid, the two switches of the bar,
@@ -422,7 +418,7 @@ impl<R: ShapeRule> Drawer<R> {
         let mut state = base;
         state.editing = Editing::SketchItem(record);
         self.rule.read_sizes(record, read, &mut state);
-        let stored = usual::reopen_from_values(spec, &ReopenTarget::SketchItem(record), &read.doc)?;
+        let stored = usual::reopen_from_values(spec, &ReopenTarget::SketchItem(record), read)?;
         let shown: Vec<&FieldKey> =
             spec.fields.iter().filter(|field| field.shown.holds(&state)).map(|field| &field.key).collect();
         for key in shown {
@@ -442,11 +438,11 @@ impl<R: ShapeRule> Drawer<R> {
         next
     }
 
-    /// The shape a click at the pointer would lay, drawn over the view: the shape the draft of the next click makes once
-    /// it holds every input a click lays it with, as the drawing lays it ([`shape_lines`]), and the badges of the ties
-    /// the click would lay with it, as the drawing judges them ([`draw_ties`] over the read's trials); the lines a way of
-    /// drawing shows of its own for the click awaited ([`ShapeRule::pending_lines`]); while the clicks make no shape
-    /// yet, the line through the clicks given and the pointer. Nothing while a box is open.
+    /// The shape a click at the pointer would lay, drawn over the view: the shape the draft of the next click makes
+    /// once it holds every input a click lays it with, as the drawing lays it ([`shape_lines`]), and the badges of the
+    /// ties the click would lay with it, as the drawing judges them ([`draw_ties`] over the read's trials); the lines a
+    /// way of drawing shows of its own for the click awaited ([`ShapeRule::pending_lines`]); while the clicks make no
+    /// shape yet, the line through the clicks given and the pointer. Nothing while a box is open.
     fn ghost(&self, state: &ToolState, at: &Pick, read: &ToolRead<'_>) -> Option<OverlayList> {
         if state.editing.kind() != EditingKind::New {
             return None;
@@ -492,15 +488,18 @@ impl<R: ShapeRule> Drawer<R> {
             list = list.with(ghost::words(id, by.at, &by.content, look));
         }
         list.items.extend(tie_badges(id, &ties, read.turn).items);
+        // a shape laid at its finish (a spline) has no point in the sketch yet: the points clicked are drawn as dots
+        if let Flow::Drawing(Drawing { lays: Lays::AtFinish, .. }) = spec.flow {
+            let clicked = clicked_points(spec, state);
+            list.items.extend(ghost::points(id, &clicked, ghost::Dot::laid()).items);
+        }
         Some(list)
     }
 }
 
-/// The line through the places the shown slots of a drawing hold, in the order of the clicks, and the pointer: what
-/// follows the pointer while the clicks make no shape yet (the first side of a slot, the axis of an ellipse).
-fn clicked_line(spec: &ToolSpec, state: &ToolState, at: &Pick) -> SheetLine {
-    let mut points: Vec<Point2> = spec
-        .slots
+/// The places the shown slots of a drawing hold, in the order of the clicks.
+fn clicked_points(spec: &ToolSpec, state: &ToolState) -> Vec<Point2> {
+    spec.slots
         .iter()
         .filter(|slot| slot.shown.holds(state))
         .flat_map(|slot| state.values(&slot.key))
@@ -508,7 +507,13 @@ fn clicked_line(spec: &ToolSpec, state: &ToolState, at: &Pick) -> SheetLine {
             SlotValue::Sheet(point) => Some(point.at),
             SlotValue::Item(_) | SlotValue::Plane(_) | SlotValue::Axis(_) | SlotValue::Space(_) => None,
         })
-        .collect();
+        .collect()
+}
+
+/// The line through the places the shown slots of a drawing hold, in the order of the clicks, and the pointer: what
+/// follows the pointer while the clicks make no shape yet (the first side of a slot, the axis of an ellipse).
+fn clicked_line(spec: &ToolSpec, state: &ToolState, at: &Pick) -> SheetLine {
+    let mut points = clicked_points(spec, state);
     points.extend(pointer_on_sheet(at.at));
     SheetLine { points }
 }
@@ -645,7 +650,7 @@ impl<R: ShapeRule> Tool for Drawer<R> {
     }
 
     fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        let base = usual::start_from_selection(self.rule.spec(), &ToolStart::nothing(Origin::DoubleClick));
+        let base = usual::reopen_state(self.rule.spec(), read.settings);
         self.boxed(self.rule.started(base, read), target.record(), read)
     }
 

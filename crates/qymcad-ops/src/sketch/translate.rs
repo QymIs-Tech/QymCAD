@@ -23,6 +23,7 @@ use qymcad_solver::sketch::{
 };
 
 mod kept;
+mod polygon;
 mod rows;
 
 pub(crate) use kept::{Change, KeptProblem};
@@ -58,6 +59,11 @@ pub(super) enum RowKey {
     Candidate,
     /// A point of a copy of a pattern held as the image of its source; the id is the point's.
     PatternImage,
+    /// A corner of a regular polygon held as the one before it turned by 360 deg / n; the id is the corner's.
+    PolygonStep,
+    /// The radius of a round a frame of a drag would shrink to nothing, held at its size as the drag began; the id is
+    /// the round's.
+    HeldRadius,
 }
 
 impl RowKey {
@@ -76,6 +82,8 @@ impl RowKey {
             RowKey::Candidate => 10,
             RowKey::ProjectedRadius => 11,
             RowKey::PatternImage => 12,
+            RowKey::PolygonStep => 13,
+            RowKey::HeldRadius => 14,
         }
     }
 
@@ -85,7 +93,7 @@ impl RowKey {
     }
 
     /// Every kind, for reading a key back.
-    const ALL: [RowKey; 12] = [
+    const ALL: [RowKey; 14] = [
         RowKey::ArcStart,
         RowKey::ArcEnd,
         RowKey::EllipseSquare,
@@ -98,6 +106,8 @@ impl RowKey {
         RowKey::Candidate,
         RowKey::ProjectedRadius,
         RowKey::PatternImage,
+        RowKey::PolygonStep,
+        RowKey::HeldRadius,
     ];
 }
 
@@ -233,6 +243,7 @@ pub(super) fn laid_whole(sketch: &SketchRec, evaluation: &Evaluation) -> Laid {
     let read = Keying {
         evaluation,
         own: sketch.figures.iter().flat_map(|f| f.own.iter().copied()).collect(),
+        stepped: polygon::stepped(sketch),
         offset_sizes: &offset_sizes,
         held: &held,
     };
@@ -354,7 +365,8 @@ pub(super) fn held_by_layer(sketch: &SketchRec, point: Id<SketchPointRec>) -> bo
 }
 
 /// Whether no solve moves `point`: the frame or what a projection or an offset lays holds it, or a pin.
-pub(super) fn holds_still(sketch: &SketchRec, point: Id<SketchPointRec>) -> bool {
+#[must_use]
+pub fn holds_still(sketch: &SketchRec, point: Id<SketchPointRec>) -> bool {
     held_by_layer(sketch, point)
         || sketch.constraints.iter().any(|c| matches!(c.kind, ConstraintKind::Fixed { point: p } if p == point))
 }
@@ -385,8 +397,8 @@ pub(super) fn layer_curves(sketch: &SketchRec) -> BTreeSet<Id<EntityRec>> {
     projected.chain(offset).collect()
 }
 
-/// The points no solve moves: the frame of the sketch, what a projection or an offset lays, a point held fixed. A drag of
-/// one of them moves nothing.
+/// The points no solve moves: the frame of the sketch, what a projection or an offset lays, a point held fixed. A drag
+/// of one of them moves nothing.
 #[must_use]
 pub fn held_points(sketch: &SketchRec) -> BTreeSet<Id<SketchPointRec>> {
     let mut fixed: BTreeSet<Id<SketchPointRec>> = sketch.frame.points().collect();
@@ -482,6 +494,7 @@ fn curve_rows(sketch: &SketchRec, evaluation: &Evaluation, problem: &mut SketchP
         }
     }
     polygon_rows(sketch, evaluation, problem);
+    polygon::steps(sketch, problem);
 }
 
 /// The radius an arc's unknown never goes under, mm.
@@ -630,6 +643,8 @@ struct Keying<'e> {
     evaluation: &'e Evaluation,
     /// The constraints a figure holds itself by.
     own: BTreeSet<Id<ConstraintRec>>,
+    /// The constraints of regular polygons their turned corners hold instead ([`polygon::stepped`]).
+    stepped: BTreeSet<Id<ConstraintRec>>,
     /// The distances of the held offsets.
     offset_sizes: &'e BTreeSet<Id<ConstraintRec>>,
     /// What the patterns hold by their images.
@@ -641,7 +656,7 @@ struct Keying<'e> {
 fn keyed(sketch: &SketchRec, read: &Keying<'_>, constraint: &ConstraintRec) -> Option<KeyedConstraint> {
     let evaluation = read.evaluation;
     // The distance of a held offset lays its copies after the solve; the solve does not hold it.
-    if read.offset_sizes.contains(&constraint.id) {
+    if read.offset_sizes.contains(&constraint.id) || read.stepped.contains(&constraint.id) {
         return None;
     }
     let value = match &constraint.dimension {

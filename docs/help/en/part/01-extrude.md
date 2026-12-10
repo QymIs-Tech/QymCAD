@@ -39,7 +39,9 @@ In the bar above, two groups.
   the field is grey.
 - **Up to a face** - click a face (of this part or of another part seen in context, flat or curved, a face of a
   surface too) or a base or datum plane: the extrusion ends on it. The tick **To the last crossing** stops it where it
-  leaves for the last time a face it runs through (a cylinder lying across the way).
+  leaves for the last time a face it runs through (a cylinder lying across the way). Hold **Shift** to add more
+  faces of the same body: each contour ends on the face its own run meets first. A plain click on another face
+  takes the place of those picked.
 - **Along a face** - click a face: the contour is cut into a layer that follows the face, as deep under it as the
   **Length** says. A rectangle cut 2 deep on a ball takes a curved plate off its round; a negative length lays the
   layer on the face instead.

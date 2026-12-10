@@ -59,6 +59,8 @@ fn chamfer(edge: NameId, legs: [f64; 2], from: ReferenceFace) -> Work {
         turned: Vec::new(),
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: qymcad_kernel_port::ChamferCorner::Flat,
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        spans: Vec::new(),
     })
 }
 

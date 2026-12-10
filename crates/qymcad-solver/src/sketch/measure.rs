@@ -54,6 +54,7 @@ fn value_of(constraint: &SolverConstraint) -> Option<Unit> {
         | SolverConstraint::EqualLength { .. }
         | SolverConstraint::Collinear { .. }
         | SolverConstraint::Midpoint { .. }
+        | SolverConstraint::Turned(_)
         | SolverConstraint::MidpointOnArc { .. }
         | SolverConstraint::TangentLine { .. }
         | SolverConstraint::TangentCircles { .. }

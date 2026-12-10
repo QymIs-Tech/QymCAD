@@ -1,11 +1,11 @@
 //! The mates that are not a pair of connectors (a group held where it stands, a tab midway between two walls, two
 //! surfaces touching) and the relations between joint slots (a gear, a rack and pinion, a screw, linked travels).
 //!
-//! A relation ties two freedoms that exist: each slot it names must move as its kind says ([`qymcad_doc::RelationKind::motions`]),
-//! read through the one table of which slots a joint kind moves ([`slot_motion`]). It ties motion, not
-//! readings: gears standing anywhere must not jump when the relation is made, so the offset between the two
-//! freedoms is captured once, here, from the readings the last solve left. Holding `second = k x first` without it
-//! turned a body by an arbitrary angle the moment the relation appeared.
+//! A relation ties two freedoms that exist: each slot it names must move as its kind says
+//! ([`qymcad_doc::RelationKind::motions`]), read through the one table of which slots a joint kind moves
+//! ([`slot_motion`]). It ties motion, not readings: gears standing anywhere must not jump when the relation is made, so
+//! the offset between the two freedoms is captured once, here, from the readings the last solve left. Holding `second =
+//! k x first` without it turned a body by an arbitrary angle the moment the relation appeared.
 
 use core::f64::consts::TAU;
 use std::collections::BTreeSet;
@@ -81,16 +81,18 @@ fn check_spec(view: DocView<'_>, kind: &MateSpec, changed: Option<AnyId>) -> Res
             if members.len() < GROUP_FEWEST {
                 return Err(whole(Phrase::new(key!("j-group-need-two"))));
             }
-            for member in members {
-                movable(view, member)?;
+            for member in &members {
+                movable(view, *member)?;
             }
-            Ok(())
+            super::tree::not_inside_one_copy(view, &members)
         }
         MateSpec::Width(picks) => {
             let WidthPicks { first_wall, second_wall, tab } = picks.as_ref();
+            let mut owners = Vec::new();
             for pick in [first_wall, second_wall, tab] {
-                pick_owner(view, pick, changed)?;
+                owners.push(pick_owner(view, pick, changed)?);
             }
+            super::tree::not_inside_one_copy(view, &owners)?;
             let same = |a: &ConnectorPick, b: &ConnectorPick| match (a, b) {
                 (ConnectorPick::Existing(a), ConnectorPick::Existing(b)) => a == b,
                 (ConnectorPick::New(a), ConnectorPick::New(b)) => a.owner == b.owner && a.anchor == b.anchor,
@@ -108,7 +110,7 @@ fn check_spec(view: DocView<'_>, kind: &MateSpec, changed: Option<AnyId>) -> Res
             if first.owner == second.owner {
                 return Err(at_record(Phrase::new(key!("joint-same-part")), AnyId::Component(first.owner)));
             }
-            Ok(())
+            super::tree::not_inside_one_copy(view, &[first.owner, second.owner])
         }
     }
 }

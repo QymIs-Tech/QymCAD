@@ -214,7 +214,7 @@ pub(super) fn a_hole_of_2_by_a_corner_mirrored_to_the_other() -> Row {
             k.apply(Ask::on(drilled, hole(2.0, Point3 { x: 2.0, y: 5.0, z: 10.0 }), Intent::RemovesVolumeInside))?;
             let features = vec![FeatureCopy { before: Some(BodyKey::from_bits(BLOCK)), after: BodyKey::from_bits(3) }];
             let plane = Plane { origin: Point3 { x: 5.0, y: 0.0, z: 0.0 }, normal: Unit3::X };
-            let work = Work::Mirror(MirrorAsk { plane, of: MirrorOf::Features { features } });
+            let work = Work::Mirror(MirrorAsk { plane, of: MirrorOf::Features { features }, with: Vec::new() });
             k.apply(Ask::on(Lands { body: OUT, from: 3 }, work, Intent::ChangesFaces))
         },
         body: OUT,
@@ -240,7 +240,7 @@ pub(super) fn a_boss_of_2_on_the_top_mirrored() -> Row {
             k.apply(Ask::on(Lands { body: 3, from: BLOCK }, united, Intent::AddsVolume))?;
             let features = vec![FeatureCopy { before: Some(BodyKey::from_bits(BLOCK)), after: BodyKey::from_bits(3) }];
             let plane = Plane { origin: Point3 { x: 5.0, y: 0.0, z: 0.0 }, normal: Unit3::X };
-            let work = Work::Mirror(MirrorAsk { plane, of: MirrorOf::Features { features } });
+            let work = Work::Mirror(MirrorAsk { plane, of: MirrorOf::Features { features }, with: Vec::new() });
             k.apply(Ask::on(Lands { body: OUT, from: 3 }, work, Intent::ChangesFaces))
         },
         body: OUT,
@@ -256,7 +256,8 @@ pub(super) fn the_block_mirrored_kept_with_its_image() -> Row {
         run: |k| {
             with_block(k);
             let plane = Plane { origin: Point3 { x: -1.0, y: 0.0, z: 0.0 }, normal: Unit3::X };
-            let work = Work::Mirror(MirrorAsk { plane, of: MirrorOf::Body { keeps: MirrorKeeps::Both } });
+            let work =
+                Work::Mirror(MirrorAsk { plane, of: MirrorOf::Body { keeps: MirrorKeeps::Both }, with: Vec::new() });
             k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::Places))
         },
         body: OUT,
@@ -274,6 +275,7 @@ pub(super) fn the_block_moved() -> Row {
             let work = Work::Move(MoveAsk {
                 by: Placement::shift(Vec3 { x: 3.0, y: 4.0, z: 5.0 }),
                 names: qymcad_kernel_port::MovedNames::Kept,
+                with: Vec::new(),
             });
             k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::Places))
         },

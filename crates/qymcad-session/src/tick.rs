@@ -185,6 +185,7 @@ impl Session {
         self.host.derived = derived;
         crate::levels::seat_level(&mut self.host);
         self.after_rebuild(&ended, ran_for);
+        self.ask_seats();
         self.lay_projections();
         self.name_new_bodies();
         self.export_again();

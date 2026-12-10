@@ -22,6 +22,7 @@ fn tried_by_kernel(request: &OpRequest) -> bool {
         OpRequest::Feature(
             FeatureOp::NewDatum(_)
             | FeatureOp::ChangeDatum(_)
+            | FeatureOp::DatumWhereItStands(_)
             | FeatureOp::MoveBody(_)
             | FeatureOp::PieceToPart(_)
             | FeatureOp::DeleteBody(_)

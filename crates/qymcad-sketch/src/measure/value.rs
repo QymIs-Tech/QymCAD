@@ -257,7 +257,8 @@ pub(super) fn measured_default(read: &ToolRead<'_>, state: &ToolState, measuring
     let Measuring { value, laid, conflict } = measuring;
     let Some(sheet) = Sheet::open(read) else { return Derived::default() };
     let number = laid.and_then(|laid| geometry::measured(sheet, &laid.kind));
-    let measured = laid.zip(number).map(|(laid, number)| standing_of(read, sheet, laid, &ValueInput::Literal(number)));
+    let measured =
+        laid.and_then(|laid| number.map(|number| standing_of(read, sheet, laid, &ValueInput::Literal(number))));
     let repeat = laid.is_some_and(|laid| sheet.holds_kind(&laid.kind));
     let held = repeat || measured == Some(DimStanding::Reference);
     let says = if held { vec![repeat_note()] } else { Vec::new() };
@@ -265,8 +266,8 @@ pub(super) fn measured_default(read: &ToolRead<'_>, state: &ToolState, measuring
     // a number typed past what the sketch reaches on a dimension that drives it as it measures is rolled back to what
     // it measures, and the misfit it left said at Apply, by every dimension tool
     if !held && measured == Some(DimStanding::Driving) {
-        let typed = laid.zip(state.given(value));
-        if let Some(misfit) = typed.and_then(|(laid, typed)| misfit_of(read, sheet, laid, typed)) {
+        let typed = state.past_default(value);
+        if let Some(misfit) = laid.and_then(|laid| typed.and_then(|typed| misfit_of(read, sheet, laid, typed))) {
             derived.said_done = Some(incompatible(misfit));
             return derived;
         }
@@ -284,7 +285,7 @@ pub(super) fn measured_default(read: &ToolRead<'_>, state: &ToolState, measuring
     // a field holding a default reads, once this derive puts it in, what the dimension measures: judged as typed, a
     // default left from the pick before (the semi-axis of an ellipse, before the line was picked) cost a solve of the
     // sketch pulled to it - 11 s in the test build for an ellipse and a line
-    let typed = laid.zip(state.given(value)).map(|(laid, typed)| standing_of(read, sheet, laid, typed));
+    let typed = laid.and_then(|laid| state.past_default(value).map(|typed| standing_of(read, sheet, laid, typed)));
     if !repeat && argues(typed.or(measured)) {
         derived.said_done = Some(said);
     }

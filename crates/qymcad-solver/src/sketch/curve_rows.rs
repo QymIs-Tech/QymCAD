@@ -78,6 +78,7 @@ pub(crate) fn frozen<'c>(constraint: &'c SolverConstraint, now: &Now<'_>) -> Opt
         | SolverConstraint::Angle { .. }
         | SolverConstraint::AngleLines { .. }
         | SolverConstraint::Midpoint { .. }
+        | SolverConstraint::Turned(_)
         | SolverConstraint::MidpointOnArc { .. }
         | SolverConstraint::TangentLine { .. }
         | SolverConstraint::TangentCircles { .. }

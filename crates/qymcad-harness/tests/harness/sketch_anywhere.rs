@@ -37,7 +37,7 @@ fn sketches(driver: &qymcad_harness::Driver) -> usize {
 
 #[test]
 fn a_sketch_is_laid_on_every_datum_plane_of_a_reported_project_whatever_the_order_of_its_history() {
-    let Some(path) = crate::private_samples::sample("qymbot2-fender.qcad") else { return };
+    let Some(path) = crate::private_samples::sample("robot-fender.qcad") else { return };
     let mut driver = crate::start("sketch-on-every-plane");
     driver.open(&path).expect("the sample opens");
     driver.settle().expect("the program comes to rest");

@@ -402,3 +402,91 @@ fn every_corner_of_the_square_picked_is_rounded_and_the_square_beside_stays_shar
         400.0 - bite
     );
 }
+
+/// An ellipse: its centre and its two semi-axes, the longer first.
+#[derive(Clone, Copy, Debug)]
+struct Oval {
+    centre: Point2,
+    major: f64,
+    minor: f64,
+}
+
+impl Oval {
+    /// Whether it stands as `want` within [`NEAR`].
+    fn near(self, want: Oval) -> bool {
+        self.centre.distance(want.centre) < NEAR
+            && (self.major - want.major).abs() < NEAR
+            && (self.minor - want.minor).abs() < NEAR
+    }
+}
+
+/// The ellipse of the one rounding of two distances of `held`.
+fn stretched_of(held: &SketchRec) -> Option<Oval> {
+    held.entities.iter().find_map(|e| match e.kind {
+        qymcad_doc::EntityKind::Ellipse { frame, span: Some(_), .. } => {
+            let centre = held.point_at(frame.centre)?;
+            let major = held.point_at(frame.major)?.distance(centre);
+            let minor = held.point_at(frame.minor)?.distance(centre);
+            Some(Oval { centre, major: major.max(minor), minor: major.min(minor) })
+        }
+        qymcad_doc::EntityKind::Ellipse { .. }
+        | qymcad_doc::EntityKind::Line(_)
+        | qymcad_doc::EntityKind::Arc(_)
+        | qymcad_doc::EntityKind::Circle { .. }
+        | qymcad_doc::EntityKind::Spline { .. } => None,
+    })
+}
+
+/// A ROUNDING OF TWO DISTANCES TOUCHES EACH LINE AT ITS OWN DISTANCE: the square corner rounded 5 along the horizontal
+/// line and 3 up the upright - it touches them at (5, 0) and (0, 3), an arc of the ellipse about (5, 3) of semi-axes 5
+/// and 3; its second distance changed to 4 moves its end on the upright alone, the ellipse then about (5, 4). Reported
+/// behaviour: the rounding of a sketch had no way of two distances.
+#[test]
+fn a_rounding_of_two_distances_touches_each_line_at_its_own_distance_and_keeps_them() {
+    let mut faults = Vec::new();
+    let mut c = corner("rounding-two-distances");
+    let before = dimensions(&c.bench, c.sketch);
+    c.bench.run(&cut(&c, c.horizontal, CornerTool::FilletTwo { first: lit(5.0), second: lit(3.0) }));
+    let held = c.bench.sketch_held(c.sketch);
+    if !has_point(&held, Point2 { x: 5.0, y: 0.0 }) || !has_point(&held, Point2 { x: 0.0, y: 3.0 }) {
+        faults.push("distances 5 and 3: not touching at (5, 0) and (0, 3)".to_owned());
+    }
+    let ellipse = stretched_of(&held);
+    let near = |got: Option<Oval>, want: Oval| got.is_some_and(|g| g.near(want));
+    if !near(ellipse, Oval { centre: Point2 { x: 5.0, y: 3.0 }, major: 5.0, minor: 3.0 }) {
+        faults.push(format!("distances 5 and 3: the ellipse {ellipse:?}, not about (5, 3) of 5 and 3"));
+    }
+    if let Some(second) = laid_after(&c.bench, c.sketch, before).get(1).cloned() {
+        let _changed = c.bench.set(second, lit(4.0));
+        let held = c.bench.sketch_held(c.sketch);
+        if !has_point(&held, Point2 { x: 0.0, y: 4.0 }) || !has_point(&held, Point2 { x: 5.0, y: 0.0 }) {
+            faults.push("the second distance changed to 4 did not move its end alone".to_owned());
+        }
+        let ellipse = stretched_of(&held);
+        if !near(ellipse, Oval { centre: Point2 { x: 5.0, y: 4.0 }, major: 5.0, minor: 4.0 }) {
+            faults.push(format!("the second distance 4: the ellipse {ellipse:?}, not about (5, 4) of 5 and 4"));
+        }
+    } else {
+        faults.push("two distances keep fewer than two sizes".to_owned());
+    }
+    // the rounding sized again as the fillet reopened on its arc sizes it: 5 and 4, the end on the upright moves alone
+    let mut c = corner("rounding-two-distances-resized");
+    c.bench.run(&cut(&c, c.horizontal, CornerTool::FilletTwo { first: lit(5.0), second: lit(3.0) }));
+    let held = c.bench.sketch_held(c.sketch);
+    let arc = held.entities.iter().find(|e| matches!(e.kind, qymcad_doc::EntityKind::Ellipse { .. })).map(|e| e.id);
+    if let Some(corner) = arc {
+        let tool = CornerTool::FilletTwo { first: lit(5.0), second: lit(4.0) };
+        let _resized = c.bench.run(&OpRequest::Sketch(SketchOp::SetCornerSize(qymcad_ops::CornerSize {
+            sketch: c.sketch,
+            corner,
+            tool,
+        })));
+        let held = c.bench.sketch_held(c.sketch);
+        if !has_point(&held, Point2 { x: 0.0, y: 4.0 }) || !has_point(&held, Point2 { x: 5.0, y: 0.0 }) {
+            faults.push("the rounding sized again to 5 and 4 does not touch at (5, 0) and (0, 4)".to_owned());
+        }
+    } else {
+        faults.push("GUARD the rounding of two distances lays an arc of an ellipse".to_owned());
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}

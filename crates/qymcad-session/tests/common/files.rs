@@ -1,5 +1,6 @@
 //! The files of a bench: a later run of the program in the same home, a document saved and opened there again, a
-//! file copied in and opened - a shipped example or a private sample.
+//! file copied in and opened - a shipped example or a private sample - and the faults two runs of one file are
+//! compared by.
 
 use super::*;
 
@@ -48,7 +49,23 @@ impl Bench {
     /// it not, said as passed over ([`sample`]).
     pub(crate) fn sample_opened(&mut self, name: &str) -> bool {
         let Some(path) = sample(name) else { return false };
-        self.opened_copy(&path, name);
+        // a sample in a folder of the samples lands in the bench's folder by its own name
+        let file = path.file_name().and_then(|file| file.to_str()).unwrap_or(name).to_owned();
+        self.opened_copy(&path, &file);
         true
+    }
+
+    /// The faults the session lists now, each as its words and its place, the notes of the kernel left out, sorted:
+    /// what two runs of one document are compared by.
+    pub(crate) fn faults(&self) -> Vec<String> {
+        let mut said: Vec<String> = self
+            .session
+            .faults()
+            .iter()
+            .map(|row| format!("{:?} at {:?}", row.notice.phrase, row.source))
+            .filter(|row| !row.contains("kernel-note"))
+            .collect();
+        said.sort();
+        said
     }
 }

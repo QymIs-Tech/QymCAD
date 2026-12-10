@@ -3,9 +3,9 @@
 
 use super::{
     Asked, Attempted, BlendSize, Blended, ChamferAsk, ChamferCorner, ChamferLegs, ChamferSize, Chosen, Context,
-    EdgeChamfer, EdgeLegs, Leaning, Legs, Length, LimitCorners, Made, Meeting, MemoKey, OpCx, ReferenceFace,
-    RefusalReason, Refused, SETBACK_ASKED, Shape, Sized, attempt, blended_corner, bridge, choose, chosen_edges,
-    overflow_asked, reach_asked, remembered, with_largest_share,
+    EdgeChamfer, EdgeLegs, FilletPartial, Leaning, Legs, Length, LimitCorners, Made, Meeting, MemoKey, OpCx,
+    ReferenceFace, RefusalReason, Refused, SETBACK_ASKED, Shape, Sized, attempt, blended_corner, bridge, choose,
+    chosen_edges, overflow_asked, partial_asked, reach_asked, remembered, with_largest_share,
 };
 
 /// A CHAMFER: one leg, two legs, or a leg and an angle; both legs step back, an angle is no length and stays as
@@ -35,7 +35,12 @@ pub(in crate::ops) fn chamfer(ocx: &mut OpCx<'_>, ask: &ChamferAsk) -> Result<Ma
         ChamferCorner::Mitre => asked.tag(MITRE_ASKED),
         ChamferCorner::Blend { setback } => asked.tag(SETBACK_ASKED).length(setback),
     };
-    let key = MemoKey::of(cx, source, overflow_asked(reach_asked(asked, ask.chain), ask.overflow))?;
+    // the span is part of the key: a bevel of a span is another body than the bevel of the whole edge
+    let key = MemoKey::of(
+        cx,
+        source,
+        partial_asked(overflow_asked(reach_asked(asked, ask.chain), ask.overflow), ask.partial, &ask.spans),
+    )?;
     remembered(ocx, key, || {
         let blended = Blended {
             source,
@@ -43,7 +48,8 @@ pub(in crate::ops) fn chamfer(ocx: &mut OpCx<'_>, ask: &ChamferAsk) -> Result<Ma
             chain: ask.chain,
             turned: &ask.turned,
             overflow: ask.overflow,
-            spans: &[],
+            partial: ask.partial,
+            spans: &ask.spans,
         };
         chamfer_work(cx, blended, &chosen, Bevel { size: ask.size, sets: &ask.sets, corner: ask.corner })
     })
@@ -61,7 +67,8 @@ pub(crate) fn chamfer_legs(cx: &Context, source: &Shape, ask: &ChamferAsk) -> Re
         chain: ask.chain,
         turned: &ask.turned,
         overflow: ask.overflow,
-        spans: &[],
+        partial: ask.partial,
+        spans: &ask.spans,
     };
     bridge::chamfer_legs(cx, blended, legs_at(ask.size, 1.0), &sets)
 }
@@ -109,7 +116,7 @@ fn chamfer_sets(cx: &Context, blended: Blended<'_>, chosen: &Chosen, bevel: Beve
         sets.iter().map(|set| EdgeLegs { edges: set.edges.clone(), legs: legs_at(set.size, f) }).collect()
     };
     let limit_size = limit_size_of(size);
-    if corner == ChamferCorner::Mitre && chosen.meeting == Meeting::AtCornerOfThree {
+    if corner == ChamferCorner::Mitre && chosen.meeting == Meeting::AtCornerOfThree && whole(blended) {
         return mitred(cx, blended, chosen, Limited { size: limit_size, sets: &sets_at(1.0) });
     }
     if let ChamferCorner::Blend { setback } = corner {
@@ -153,7 +160,7 @@ fn chamfer_work(cx: &Context, blended: Blended<'_>, chosen: &Chosen, bevel: Beve
     let legs = |f: f64| legs_at(size, f);
     let largest = largest_leg(size);
     let limit_size = limit_size_of(size);
-    if corner == ChamferCorner::Mitre && chosen.meeting != Meeting::Apart {
+    if corner == ChamferCorner::Mitre && chosen.meeting != Meeting::Apart && whole(blended) {
         return mitred(cx, blended, chosen, Limited { size: limit_size, sets: &[] });
     }
     let work = |f: f64| bridge::chamfer(cx, blended, legs(f), &[], corner);
@@ -171,6 +178,7 @@ fn chamfer_work(cx: &Context, blended: Blended<'_>, chosen: &Chosen, bevel: Beve
     // ends, and failed at most sizes once the upright edges of the plate were rounded.
     if chosen.leaning == Leaning::AllConcave
         && chosen.meeting == Meeting::Apart
+        && whole(blended)
         && let Ok(shape) = bridge::limit(cx, blended, limit_size, LimitCorners::Mitred, &[])
     {
         return Ok(chosen.made(Attempted::as_asked(shape)));
@@ -180,13 +188,23 @@ fn chamfer_work(cx: &Context, blended: Blended<'_>, chosen: &Chosen, bevel: Beve
         .map_err(|refused| chosen.scoped(with_largest_share(refused, &work, chosen.edges.len())))
 }
 
+/// Whether a chamfer bevels its edges whole: the exact constructions of its limit, its mitre and its concave edges lay
+/// the whole edge and know no span, so a bevel of a span of each edge is the kernel's alone (`blend_span` of the
+/// bridge, which cuts the edges at the ends of the span).
+fn whole(blended: Blended<'_>) -> bool {
+    blended.partial == FilletPartial::Whole
+}
+
 /// The exact construction of the limiting case of a bevel, where the bevel rolls along an edge it runs off at, or is
-/// left to choose (the construction is the rolled bevel): a bevel kept on its surface past an edge has no limit of its
-/// own built.
+/// left to choose (the construction is the rolled bevel): a bevel kept on its surface past an edge, or of a span of each
+/// edge, has no limit of its own built.
 fn exact_kept<'l>(
     blended: Blended<'_>,
     exact: &'l dyn Fn() -> Result<Shape, Refused>,
 ) -> Option<&'l dyn Fn() -> Result<Shape, Refused>> {
+    if !whole(blended) {
+        return None;
+    }
     match blended.overflow {
         qymcad_kernel_port::BlendOverflow::KeepEdge | qymcad_kernel_port::BlendOverflow::Auto => Some(exact),
         qymcad_kernel_port::BlendOverflow::KeepSurface => None,

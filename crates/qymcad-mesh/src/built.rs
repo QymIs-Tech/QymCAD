@@ -178,6 +178,20 @@ impl<T> Built<T> {
         &self.edges
     }
 
+    /// THE CORNERS OF THE TRIANGLES OF THE FACES NAMED `name`, as built: the one walk the box, the span along an axis,
+    /// the fitted sphere and the points in the world of a named face are read off. Empty for a name no face holds.
+    pub fn face_corners<'a>(&'a self, name: &'a T) -> impl Iterator<Item = Point3> + 'a
+    where
+        T: PartialEq,
+    {
+        self.faces
+            .iter()
+            .filter(move |face| face.name == *name)
+            .flat_map(|face| face.face.triangles().iter())
+            .filter_map(|t| self.mesh.placed(*t))
+            .flat_map(|t| t.corners)
+    }
+
     /// The body taken apart: mesh, faces, edges.
     #[must_use]
     pub fn into_parts(self) -> BuiltParts<T> {

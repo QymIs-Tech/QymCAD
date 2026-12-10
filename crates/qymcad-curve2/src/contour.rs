@@ -1,11 +1,11 @@
 //! A chain of exact plane curves with a tag per edge: the one form a profile, a region of a sketch and a hole take.
 //!
-//! The exact edges are the only truth about a contour. Points, the box, the area and the winding are derived from
-//! them on demand; the points laid for the box, the middle and a containment are remembered once laid ([`LaidOnce`]),
-//! and a contour is never changed after it is made, so they cannot drift apart. Reported behaviour: a contour kept a polyline beside
-//! its edges; a mirror flipped the polyline and left the edges, the winding was then put right from the edges, and the
-//! kernel built the mirrored profile unmirrored. Here every transform goes through [`Contour::transformed`], which maps
-//! the edges themselves.
+//! The exact edges are the only truth about a contour. Points, the box, the area and the winding are derived from them
+//! on demand; the points laid for the box, the middle and a containment are remembered once laid ([`LaidOnce`]), and a
+//! contour is never changed after it is made, so they cannot drift apart. Reported behaviour: a contour kept a polyline
+//! beside its edges; a mirror flipped the polyline and left the edges, the winding was then put right from the edges,
+//! and the kernel built the mirrored profile unmirrored. Here every transform goes through [`Contour::transformed`],
+//! which maps the edges themselves.
 //!
 //! A tag is chosen by the caller (a sketch entity id, a piece key) and travels with its edge through every transform,
 //! reversal and cut: the name of the face an edge makes follows the edge, not its place in the list.
@@ -46,6 +46,15 @@ pub enum Winding {
     CounterClockwise,
     /// Clockwise: negative area.
     Clockwise,
+}
+
+impl Winding {
+    /// THE WAY A SIGNED TURN RUNS - a sweep, a signed area, the cross product of two spokes or chords: counter-clockwise
+    /// for zero or more, clockwise below. The one reading of a way round off a sign.
+    #[must_use]
+    pub fn of_signed(turn: f64) -> Winding {
+        if turn < 0.0 { Winding::Clockwise } else { Winding::CounterClockwise }
+    }
 }
 
 /// Why edges did not make a contour.
@@ -105,7 +114,8 @@ pub struct Contour<T: Copy> {
 /// of its area or a containment is asked, and shared by its clones. The regions of a sketch ask each of them of one
 /// region: the arrangement its box and its containments, the marks of the regions its box and its middle, the nesting
 /// the containments of its holes: on the propeller example the marks laid every region again for its box and for its
-/// middle, 19 % of a frame of a drag. No part of what the contour is: two contours of the same edges are equal whatever either remembers.
+/// middle, 19 % of a frame of a drag. No part of what the contour is: two contours of the same edges are equal whatever
+/// either remembers.
 #[derive(Default)]
 struct LaidOnce {
     points: OnceLock<Vec<Point2>>,
@@ -259,8 +269,8 @@ impl<T: Copy> Contour<T> {
         self.joined_points(|curve| curve.polyline(sag))
     }
 
-    /// The box of the contour: the boxes of its edges together (the box of each curve the arrangement keeps), exact for segments and
-    /// arcs, within the sag of the exact box for an ellipse and a spline.
+    /// The box of the contour: the boxes of its edges together (the box of each curve the arrangement keeps), exact for
+    /// segments and arcs, within the sag of the exact box for an ellipse and a spline.
     #[must_use]
     pub fn bounds(&self) -> Box2 {
         Box2::of_points(self.edges.iter().flat_map(|edge| match curve_box(&edge.curve) {
@@ -275,9 +285,9 @@ impl<T: Copy> Contour<T> {
         self.edges.iter().map(|e| e.curve.length()).sum()
     }
 
-    /// THE PLACE `along` FROM THE START OF THE CONTOUR BY ITS LENGTH, edge after edge ([`Curve::at_length`]): the edge it
-    /// lies on, the place on that edge, and the way the contour runs there. A place at a joint is the end of the edge
-    /// before it. `None` when `along` stands off the contour by more than [`tol::SAME_POINT`].
+    /// THE PLACE `along` FROM THE START OF THE CONTOUR BY ITS LENGTH, edge after edge ([`Curve::at_length`]): the edge
+    /// it lies on, the place on that edge, and the way the contour runs there. A place at a joint is the end of the
+    /// edge before it. `None` when `along` stands off the contour by more than [`tol::SAME_POINT`].
     #[must_use]
     pub fn at_length(&self, along: f64) -> Option<Station> {
         let total = self.length();

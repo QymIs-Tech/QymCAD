@@ -39,7 +39,7 @@ Sketch, solving:
 
 Sketch, diagnosing and measuring:
 - `sketch::diagnose`, `sketch::DiagnosisMemo`, `Diagnosis`, `Freedom`, `ConflictSet` - the freedom left, the free
-  points, the redundant and the contradictory constraints at a solution, remembered part by part
+  points and the free radii of circles (`Diagnosis::free_radii`), the redundant and the contradictory constraints at a solution, remembered part by part
 - `sketch::diagnose_standing`, `sketch::checks_standing`, `sketch::conflicts_standing` - the same where the sketch
   stands; the checks without the conflicts, the conflicts alone
 - `sketch::residuals`, `sketch::residuals_standing`, `ConstraintResidual` - the residual of each constraint

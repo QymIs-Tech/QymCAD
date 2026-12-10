@@ -81,6 +81,18 @@ pub struct Arc2 {
     pub sweep: Sweep,
 }
 
+/// Two conjugate semi-diameters of an ellipse about `centre`: its points `centre + along cos t + across sin t` - what
+/// an affine map makes of a circle or of an ellipse ([`EllipseArc2::of_conjugate`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Conjugate {
+    /// The centre.
+    pub centre: Point2,
+    /// The semi-diameter at `t = 0`.
+    pub along: Vec2,
+    /// The semi-diameter at `t = pi / 2`.
+    pub across: Vec2,
+}
+
 /// An ellipse or an arc of one.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct EllipseArc2 {
@@ -97,6 +109,27 @@ pub struct EllipseArc2 {
 }
 
 impl EllipseArc2 {
+    /// THE ELLIPSE OF TWO CONJUGATE SEMI-DIAMETERS by its square axes, the longer first, its eccentric angles running
+    /// from `start` through `sweep` of the conjugate parameter; `None` when the two lie along one line and make no
+    /// ellipse. Turned by `t0` with `tan 2 t0 = 2 p.q / (p.p - q.q)`, the axes are `p cos t0 + q sin t0` and
+    /// `q cos t0 - p sin t0`, and the point at `t` of the conjugate pair stands at `t - t0` of the axes. The first is
+    /// the longer: `|p cos t + q sin t|^2 = (p.p + q.q) / 2 + (p.p - q.q) / 2 cos 2t + p.q sin 2t` is largest at that
+    /// `t0`, the half angle of `atan2(2 p.q, p.p - q.q)`. The one door for a stretched circle of a drawing and for the
+    /// rounding of a corner by two distances.
+    #[must_use]
+    pub fn of_conjugate(pair: Conjugate, start: Angle, sweep: Sweep) -> Option<EllipseArc2> {
+        let Conjugate { centre, along: p, across: q } = pair;
+        // the sine of the angle between them within the tolerance of parallel directions: one line, no ellipse
+        if p.cross(q).abs() <= qymcad_math::tol::PARALLEL.to_radians() * p.length() * q.length() {
+            return None;
+        }
+        let t0 = 0.5 * (2.0 * p.dot(q)).atan2(p.dot(p) - q.dot(q));
+        let (sin, cos) = t0.sin_cos();
+        let one = p * cos + q * sin;
+        let other = q * cos - p * sin;
+        Some(EllipseArc2 { centre, major: one, minor: other, start: Angle::radians(start.to_radians() - t0), sweep })
+    }
+
     /// The eccentric angle of `p`: the `t` of the point `centre + cos t major + sin t minor` on the ray from the centre
     /// to `p`, in (-pi, pi]. A point off the ellipse is taken along that ray, not to its nearest point, so a click
     /// beside an ellipse names the angle the person aimed at. THE door for this angle: a stored span and an arc being

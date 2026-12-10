@@ -613,6 +613,43 @@ std::vector<QymName> names_of(const QymSlice<QymName>& edges) {
     return out;
 }
 
+/// What a blend is asked of the span of each edge: its kind, its start and end shares, the edges given a span of their
+/// own, and the name of the blend its refusals are said in.
+struct SpanAsk {
+    QymPartial partial;
+    double start;
+    double end;
+    QymSlice<QymEdgeSpanRow> own;
+    const char* what;
+};
+
+// THE SPAN OF EACH EDGE A BLEND WORKS, a fillet's or a chamfer's: the whole edge as asked; else the edges cut at the
+// ends of their spans and the middle pieces worked alone - stopped at the cuts, cut square there by the kernel's cap. A
+// span from the very start to the very end of its edge cuts nothing; every span so, the edges are worked whole, the
+// reach along tangent edges held to the edges asked as any span holds it.
+QymStatus blend_span(const QymContext& cx, const QymShape& source, BlendJob& job, const SpanAsk& span, QymShape** out,
+                     QymEdgeFault* faults) {
+    if (span.partial == QymPartial::Whole) return blend(cx, source, job, out, faults);
+    if (span.partial != QymPartial::Span || !(span.start >= 0.0) || !(span.end <= 1.0) || !(span.start < span.end))
+        return qym_fault(span.what, "a span of an edge of no known form, or past the edge");
+    if (!qym_slice_ok(span.own)) return qym_fault(span.what, "a list of spans with items behind a null pointer");
+    QymSpans spans{QymSpanShares{span.start, span.end}, {}};
+    for (const QymEdgeSpanRow& row : qym_items(span.own)) {
+        if (!(row.start >= 0.0) || !(row.end <= 1.0) || !(row.start < row.end))
+            return qym_fault(span.what, "a span of an edge of its own past the edge");
+        if (!spans.own.emplace(row.edge.bits, QymSpanShares{row.start, row.end}).second)
+            return qym_fault(span.what, "an edge given two spans of its own");
+    }
+    job.chain = QymChainReach::Asked;
+    const auto whole = [](const QymSpanShares& s) { return s.start <= 0.0 && s.end >= 1.0; };
+    if (whole(spans.shares) &&
+        std::all_of(spans.own.begin(), spans.own.end(), [&](const auto& own) { return whole(own.second); }))
+        return blend(cx, source, job, out, faults);
+    const std::unique_ptr<QymShape> cut = qym_spans_cut(cx, source, job.names, spans, job.windows);
+    if (!cut) return qym_blend_not_built("the edges could not be cut at the ends of the span", span.what);
+    return blend(cx, *cut, job, out, faults);
+}
+
 }  // namespace qym_blend
 
 using namespace qym_blend;
@@ -710,25 +747,8 @@ extern "C" QymStatus qym_build_fillet(const QymContext* cx, const QymFilletAsk* 
                      QymEdgeScope::TheseEdges, "fillet", {}, ask->chain, ask->setback, ask->section, ask->rho, {}, {}};
         job.overflow = ask->overflow;
         for (const QymName& name : qym_items(ask->turned)) job.turned.insert(name.bits);
-        if (ask->partial == QymPartial::Whole) return blend(*cx, *ask->source, job, out, faults);
-        if (ask->partial != QymPartial::Span || !(ask->part_start > 0.0) || !(ask->part_end < 1.0) ||
-            !(ask->part_start < ask->part_end))
-            return qym_fault("fillet", "a span of an edge of no known form, or not inside the edge");
-        // A SPAN OF EACH EDGE: the edges cut at its ends, the middle pieces rounded alone - stopped at the cuts, cut
-        // square there by the kernel's cap
-        if (!qym_slice_ok(ask->own_spans))
-            return qym_fault("fillet", "a list of spans with items behind a null pointer");
-        QymSpans spans{QymSpanShares{ask->part_start, ask->part_end}, {}};
-        for (const QymEdgeSpanRow& row : qym_items(ask->own_spans)) {
-            if (!(row.start > 0.0) || !(row.end < 1.0) || !(row.start < row.end))
-                return qym_fault("fillet", "a span of an edge of its own not inside the edge");
-            if (!spans.own.emplace(row.edge.bits, QymSpanShares{row.start, row.end}).second)
-                return qym_fault("fillet", "an edge given two spans of its own");
-        }
-        const std::unique_ptr<QymShape> cut = qym_spans_cut(*cx, *ask->source, job.names, spans, job.windows);
-        if (!cut) return qym_blend_not_built("the edges could not be cut at the ends of the span", "fillet/span");
-        job.chain = QymChainReach::Asked;
-        return blend(*cx, *cut, job, out, faults);
+        return blend_span(*cx, *ask->source, job,
+                          SpanAsk{ask->partial, ask->part_start, ask->part_end, ask->own_spans, "fillet"}, out, faults);
     });
 }
 
@@ -747,7 +767,8 @@ extern "C" QymStatus qym_build_chamfer(const QymContext* cx, const QymChamferAsk
         std::optional<BlendJob> job;
         const QymStatus made = chamfer_job(cx, ask, job);
         if (!qym_is_ok(made)) return made;
-        return blend(*cx, *ask->source, *job, out, faults);
+        return blend_span(*cx, *ask->source, *job,
+                          SpanAsk{ask->partial, ask->part_start, ask->part_end, ask->own_spans, "chamfer"}, out, faults);
     });
 }
 

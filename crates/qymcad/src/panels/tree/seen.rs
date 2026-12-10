@@ -32,6 +32,9 @@ pub(crate) struct Seen {
     pub(crate) context: ComponentKind,
     /// The operations made of each sketch, which the ticks of the sketches read.
     pub(crate) made_of: qymcad_scene::SketchesMadeOf,
+    /// Whether the components around a part worked in are shown ("In context"): the heading of the context stands
+    /// then, with the field that brings a component of another assembly in, even before anything stands under it.
+    pub(crate) around: qymcad_scene::Neighbours,
 }
 
 /// WHAT A READING OF THE DOCUMENT IS KEPT BY: the document's key, the revision of its derived data and the context
@@ -116,7 +119,7 @@ fn seen(world: &World) -> Seen {
         let context = input.doc.component(input.context).map_or(ComponentKind::Assembly, |record| record.kind);
         let rows = rows.into_iter().map(|row| SeenRow { look: qymcad_tree::look(input, &row), row }).collect();
         let made_of = qymcad_scene::SketchesMadeOf::of(input.doc, crate::scene::used_sketches(world));
-        Seen { rows, above_bar, context, made_of }
+        Seen { rows, above_bar, context, made_of, around: input.around }
     })
 }
 

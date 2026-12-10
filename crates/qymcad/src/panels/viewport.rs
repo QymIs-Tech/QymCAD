@@ -132,7 +132,7 @@ impl Panel<Ask> for ViewPanel {
         // the points the tool in hand moves are no targets of the snap: a point dragged does not snap to itself
         let moving = program.hand.tools.held().map(|tool| tool.derived.moving.clone()).unwrap_or_default();
         let snap = super::sheet_snap::sheet_snap(program, &moving);
-        let laid_sheet = laid_sheet(world, shown, &scene, body_edges(program, &wants), &mut self.sheet);
+        let laid_sheet = laid_sheet(world, shown, &scene, body_edges(&wants), &mut self.sheet);
         let sheet_scene = laid_sheet.as_ref().map(|laid| qymcad_pick::SheetScene {
             sketch: &laid.sketch,
             sheet: &laid.sheet,
@@ -256,27 +256,21 @@ fn rest_wants(program: &Program) -> Wants {
 }
 
 /// What a nothing-in-hand click takes: anything the person can see and pick - the things of a sketch only while a
-/// sketch is open. In the view of the bodies the released window picked a corner or an edge under the pointer, else
-/// the face (`pick_face_3d`), never a point of a sketch drawn over the bodies. Reported behaviour: the side of a
-/// cylinder clicked selected the point of its sketch's circle standing under the pointer, and the thread taken after
-/// took nothing.
+/// sketch is open, the faces, edges, corners and bodies only while none is. In the view of the bodies a corner or an
+/// edge under the pointer is taken, else the face (`pick_face_3d`), never a point of a sketch drawn over the bodies.
+/// Reported behaviour: the side of a cylinder clicked selected the point of its sketch's circle standing under the
+/// pointer, and the thread taken after took nothing.
 fn arrow(open: Option<Id<SketchRec>>) -> Wants {
-    let mut kinds = vec![
-        WantKind::Face,
-        WantKind::Edge,
-        WantKind::Corner,
-        WantKind::Body,
-        WantKind::DatumPlane,
-        WantKind::Axis,
-        WantKind::DatumPoint,
-        WantKind::Glyph,
-    ];
+    let mut kinds = vec![WantKind::DatumPlane, WantKind::Axis, WantKind::DatumPoint, WantKind::Glyph];
     // a closed contour of a sketch, drawn over the face it lies on, is a region a click takes in the view of the bodies,
     // as a profile is in a pro-CAD - never a point or a curve of the sketch, which stay the sketch's own while it is
     // open. Reported behaviour: two contours of two sketches and a face could not be selected before an extrusion; a
     // click on a contour on the top of a block took the block.
+    // A face, an edge, a corner or a body is no thing of the sketch open: it is neither lit nor taken until the person
+    // projects it (the projection takes it with its own wants). Reported behaviour: with a dimension of a sketch open
+    // for editing, the pointer lit the edges of the part behind the sketch.
     if open.is_none() {
-        kinds.push(WantKind::Contour);
+        kinds.extend([WantKind::Face, WantKind::Edge, WantKind::Corner, WantKind::Body, WantKind::Contour]);
     }
     if open.is_some() {
         kinds.extend([
@@ -299,16 +293,12 @@ fn arrow(open: Option<Id<SketchRec>>) -> Wants {
     Wants { kinds, scope: PickScope::AnyVisible }
 }
 
-/// WHETHER THE EDGES OF THE BODIES STAND ON THE SHEET: only for a tool in hand that takes an edge (the projection);
-/// with nothing in hand, or any other tool, they are neither picked nor snapped to until the person projects them.
-/// Reported behaviour: with "In context" or the bodies shown, the edges of the bodies were picked and snapped to in a
-/// sketch.
-fn body_edges(program: &Program, wants: &Wants) -> qymcad_viewport::BodyEdges {
-    if program.hand.tools.held().is_some() && wants.takes(WantKind::Edge) {
-        qymcad_viewport::BodyEdges::Offered
-    } else {
-        qymcad_viewport::BodyEdges::Withheld
-    }
+/// WHETHER THE EDGES OF THE BODIES STAND ON THE SHEET: only for what wants an edge with the sketch open - a tool in hand
+/// that takes one (the projection); the arrow takes no thing of a body while a sketch is open ([`arrow`]), so with
+/// nothing in hand, or any other tool, they are neither picked nor snapped to until the person projects them. Reported
+/// behaviour: with "In context" or the bodies shown, the edges of the bodies were picked and snapped to in a sketch.
+fn body_edges(wants: &Wants) -> qymcad_viewport::BodyEdges {
+    if wants.takes(WantKind::Edge) { qymcad_viewport::BodyEdges::Offered } else { qymcad_viewport::BodyEdges::Withheld }
 }
 
 /// What the routing of an event of the area reads.
@@ -346,7 +336,10 @@ impl Reading<'_> {
             ViewportEvent::Drag(drag) => self.drag(&drag),
             ViewportEvent::BoxDone(done) => {
                 // A TOOL IN HAND WAITING FOR THINGS (a constraint, an edit) is given what the box took as by its
-                // clicks, one pick each; the ends of the curves boxed go with their curves
+                // clicks, one pick each, each added to what the tool holds as a click with Shift adds; the ends of the
+                // curves boxed go with their curves. Reported behaviour: a box over the curves for a mirror laid a
+                // mirror of every two of them, the second of each pair taken for the axis.
+                let added = qymcad_select::Modifiers { shift: qymcad_select::Shift::Held, ..done.modifiers };
                 let waits = self
                     .program
                     .hand
@@ -356,7 +349,7 @@ impl Reading<'_> {
                 if in_hand && waits {
                     return super::sheet_snap::boxed_for_tool(&done.hits, &self.program.world)
                         .iter()
-                        .map(|hit| self.pick(*hit, done.frame.to, done.modifiers, Gesture::Click))
+                        .map(|hit| self.pick(*hit, done.frame.to, added, Gesture::Click))
                         .map(|pick| Ask::Tool(ToolAsk::Event(ToolEvent::Pick(pick))))
                         .collect();
                 }

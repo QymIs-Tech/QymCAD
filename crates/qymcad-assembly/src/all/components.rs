@@ -20,7 +20,7 @@ use qymcad_tool::{
 
 use super::kit::{
     Basis, Built, Counts, Follows, Held, ONE, Outside, Recipe, Records, SlotDraft, component_of, contract, counted,
-    head, no_press, nothing_derived, one_tool, put_down, refused, row_value, sketched_after, slot, values_only,
+    head, no_press, nothing_derived, one_tool, put_down, refused, row_value, sketched_after, slot,
 };
 use crate::common::{KitFault, ToolGroup, bench, tool_id};
 
@@ -146,7 +146,7 @@ impl Recipe for Insert {
 
     /// The copy and the part it copies into their slots.
     fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        let mut state = values_only(&self.spec, target, read)?;
+        let mut state = usual::reopen_from_values(&self.spec, target, read)?;
         let ReopenTarget::Node(node) = *target else { return Ok(state) };
         let Some(node) = read.doc.node(node) else { return Ok(state) };
         let FeatureKind::Instance(instance) = &node.kind else { return Ok(state) };

@@ -77,6 +77,8 @@ pub enum Ask {
     Delete(DeleteAsk),
     /// The answer to the question before a tied component is moved by hand.
     Unlink(UnlinkAsk),
+    /// The answer to the question about sketches whose support a step took away.
+    SeatLost(SeatLostAsk),
     /// Everything of what is open selected: the geometry of the open sketch, else every row of the tree.
     SelectAll,
     /// The keyboard given to the search of the commands.
@@ -291,6 +293,17 @@ pub enum UnlinkAsk {
     No,
 }
 
+/// The answer to the question about sketches whose support a step took away ([`crate::program::seats`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SeatLostAsk {
+    /// A datum plane laid where each stands, and each seated on it.
+    Plane,
+    /// Each left where it stands, marked.
+    Leave,
+    /// Its support picked again.
+    Repick,
+}
+
 /// A window of the program.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Opening {
@@ -314,6 +327,9 @@ pub enum Opening {
     About,
     /// The folder a file lies in, shown by the system.
     Folder(PathBuf),
+    /// The person's folder of a kind of resource (the colour schemes, the icon themes), made where it is missing and
+    /// shown by the system.
+    Resources(qymcad_home::ResourceKind),
     /// The properties of the document.
     DocProps,
     /// The parts library.
@@ -381,6 +397,7 @@ impl ShellAsk for Ask {
             | Ask::PlaneFace(_)
             | Ask::Delete(_)
             | Ask::Unlink(_)
+            | Ask::SeatLost(_)
             | Ask::SelectAll
             | Ask::FocusSearch
             | Ask::OpenRecent(_)

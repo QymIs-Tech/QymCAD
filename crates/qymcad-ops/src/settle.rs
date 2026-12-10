@@ -74,11 +74,12 @@ impl OpsSettle {
         SettleReading { budget: &self.budget, facts, pace: Pace::Whole, contours: ContourPass::Whole, kept: &self.kept }
     }
 
-    /// The settle of one frame of a gesture that follows the frame before ([`qymcad_doc::History::gesture_follow`])
-    /// and reads `facts`: its sketch solves as [`OpsSettle::reading`]'s, its contours found again only round the curves
-    /// that moved, those of the group no region holds removed or emptied as in the whole pass ([`crate::sketch::after_frames`] makes them final when the gesture finishes). The
-    /// session holds the frames of a drag instead ([`crate::DragHold`]); a held frame writes what a frame run through
-    /// this settle writes, and is checked against it.
+    /// The settle of one frame of a gesture that follows the frame before ([`qymcad_doc::History::gesture_follow`]) and
+    /// reads `facts`: its sketch solves as [`OpsSettle::reading`]'s, its contours found again only round the curves
+    /// that moved, those of the group no region holds removed or emptied as in the whole pass
+    /// ([`crate::sketch::after_frames`] makes them final when the gesture finishes). The session holds the frames of a
+    /// drag instead ([`crate::DragHold`]); a held frame writes what a frame run through this settle writes, and is
+    /// checked against it.
     #[must_use]
     pub fn following<'f>(&'f self, facts: &'f dyn DerivedFacts) -> SettleReading<'f> {
         SettleReading { budget: &self.budget, facts, pace: Pace::Whole, contours: ContourPass::Frame, kept: &self.kept }
@@ -138,7 +139,7 @@ impl SpecSource for SettleReading<'_> {
 
 impl Settle for SettleReading<'_> {
     fn settle(&self, edit: &mut Edit<'_>) -> Result<(), Refusal> {
-        lay_counts(edit, self.facts.names())?;
+        lay_counts(edit, self.facts)?;
         let mut evaluation = evaluate(edit.view().doc(), &Specs);
         // a name of a place the points measure (the turn of a polygon left to the geometry) reads the points before
         // the solve moves them: solved again while such a named measure moved, so a dimension reading it stands at
@@ -192,8 +193,20 @@ fn named_measure_moved(view: DocView<'_>, moved: Moved<'_>) -> bool {
 /// # Errors
 ///
 /// A pattern whose counts make one instance only or more than the program's pattern limit.
-pub(crate) fn lay_counts(edit: &mut Edit<'_>, names: &qymcad_doc::NameTable) -> Result<(), Refusal> {
-    let evaluation = evaluate(edit.view().doc(), &Specs);
-    crate::sketch::materialise_counts(edit, &evaluation)?;
-    crate::assembly::materialise_counts(edit, &evaluation, names)
+pub(crate) fn lay_counts(edit: &mut Edit<'_>, facts: &dyn DerivedFacts) -> Result<(), Refusal> {
+    // a pass that made patterns (those a clone of a sub-assembly carries) is followed by one that reads their counts
+    for _ in 0..LAYING_PASSES {
+        let evaluation = evaluate(edit.view().doc(), &Specs);
+        crate::sketch::materialise_counts(edit, &evaluation)?;
+        if !crate::assembly::materialise_counts(edit, &evaluation, facts)? {
+            break;
+        }
+    }
+    Ok(())
 }
+
+/// The most passes of laying the counts: one for the patterns of a document, and one more for each depth of
+/// sub-assemblies whose clones carry patterns of their own - two for a pattern of a sub-assembly holding a pattern;
+/// eight carry patterns eight sub-assemblies deep, past any assembly of the examples (three deep at most). A pattern
+/// still made by the last pass is left with no copies, and the audit of the run refuses it in words.
+const LAYING_PASSES: usize = 8;

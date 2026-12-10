@@ -173,6 +173,8 @@ pub enum StructureRefusal {
     PartTarget,
     /// The root assembly cannot be moved, deleted or reparented.
     Root,
+    /// What the record reads stands past the rollback bar, or the move would take what stands built past it.
+    PastTheBar,
     /// The record is used by others and the request did not ask to take them along.
     InUse {
         /// The records that use it.
@@ -344,6 +346,7 @@ impl Said for StructureRefusal {
             StructureRefusal::Cycle => Phrase::new(key!("structure-cycle")),
             StructureRefusal::PartTarget => Phrase::new(key!("structure-part-target")),
             StructureRefusal::Root => Phrase::new(key!("structure-root")),
+            StructureRefusal::PastTheBar => Phrase::new(key!("structure-past-the-bar")),
             StructureRefusal::InUse { users } => {
                 Phrase::new(key!("structure-in-use")).with("count", Arg::count(users.len()))
             }
@@ -358,6 +361,7 @@ impl Said for StructureRefusal {
             StructureRefusal::Cycle
             | StructureRefusal::PartTarget
             | StructureRefusal::Root
+            | StructureRefusal::PastTheBar
             | StructureRefusal::InUse { .. }
             | StructureRefusal::OrderBreaksInputs
             | StructureRefusal::Gone => Tone::Refusal,

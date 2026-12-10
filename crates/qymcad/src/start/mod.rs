@@ -256,7 +256,6 @@ fn assemble(lifecycle: Arc<Lifecycle>, rest: Rest) -> Result<Program, StartFailu
             switches: BTreeMap::new(),
             tool_settings,
             section: None,
-            open_sketch: None,
             named: crate::panels::named::NamedValues::default(),
             tree: crate::panels::tree::seen::TreeMemory::default(),
             updates: crate::panels::updates::Updates::new(&rest.copy),

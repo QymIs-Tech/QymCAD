@@ -9,7 +9,6 @@ use qymcad_math::{Angle, Point2, Vec2, tol};
 
 use super::geometry::ends_of;
 use crate::{ArcBy, EllipseArcBy, EllipseBy, PolygonBy, PolygonFit, RectBy, SlotBy, Spot};
-use qymcad_value::real;
 
 /// Where a spot stands.
 pub(super) fn spot_at(sketch: &SketchRec, spot: Spot) -> Option<Point2> {
@@ -72,42 +71,6 @@ pub(super) fn rect_corners(sketch: &SketchRec, by: RectBy) -> Option<Corners> {
     (wide && high).then_some(corners)
 }
 
-/// A circle by its centre and radius.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Round {
-    /// The centre.
-    pub(super) centre: Point2,
-    /// The radius.
-    pub(super) radius: f64,
-}
-
-/// Three points a circle runs through.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Three {
-    /// The first.
-    pub(super) first: Point2,
-    /// The second.
-    pub(super) second: Point2,
-    /// The third.
-    pub(super) third: Point2,
-}
-
-/// The circle through three points; `None` when they lie on one line.
-pub(super) fn circumcircle(three: Three) -> Option<Round> {
-    let Three { first: a, second: b, third: c } = three;
-    let ab = b - a;
-    let ac = c - a;
-    let d = 2.0 * ab.cross(ac);
-    if d.abs() <= tol::DIRECTION * ab.length().max(1.0) * ac.length().max(1.0) {
-        return None;
-    }
-    let ab2 = ab.dot(ab);
-    let ac2 = ac.dot(ac);
-    let off = Vec2 { x: (ac.y * ab2 - ab.y * ac2) / d, y: (ab.x * ac2 - ac.x * ab2) / d };
-    let centre = a + off;
-    Some(Round { centre, radius: off.length() })
-}
-
 /// An arc as it is drawn: the circle it lies on, its two ends and the way it runs.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct ArcAt {
@@ -134,12 +97,9 @@ pub(super) fn arc_at(sketch: &SketchRec, by: ArcBy) -> Option<ArcAt> {
         ArcBy::ThreePoints { start, through, end } => {
             let s = spot_at(sketch, start)?;
             let e = spot_at(sketch, end)?;
-            let round = circumcircle(Three { first: s, second: through, third: e })?;
-            let turning = if (through - s).cross(e - through) > 0.0 {
-                qymcad_doc::Turning::CounterClockwise
-            } else {
-                qymcad_doc::Turning::Clockwise
-            };
+            let round =
+                qymcad_curve2::circle_through(qymcad_curve2::ThreePoints { first: s, second: through, third: e })?;
+            let turning = qymcad_doc::Turning::of_signed((through - s).cross(e - through));
             ArcAt { centre: round.centre, start: s, end: e, turning }
         }
         ArcBy::Tangent { from, at, end } => tangent_arc(sketch, from, at, end)?,
@@ -176,7 +136,7 @@ fn tangent_arc(
     }
     let s = chord.dot(chord) / (2.0 * across);
     let centre = start + normal * s;
-    let turning = if s > 0.0 { qymcad_doc::Turning::CounterClockwise } else { qymcad_doc::Turning::Clockwise };
+    let turning = qymcad_doc::Turning::of_signed(s);
     Some(ArcAt { centre, start, end, turning })
 }
 
@@ -246,14 +206,14 @@ impl PolygonRing {
 pub(super) fn polygon_ring(sketch: &SketchRec, by: &PolygonBy, sides: usize) -> Option<PolygonRing> {
     let first_place = spot_at(sketch, by.first)?;
     let reach = by.second.distance(first_place);
-    let half = core::f64::consts::PI / real(sides);
+    let half = RegularRing::half_step(sides).to_radians();
     Some(match by.fit {
         PolygonFit::Inscribed => {
             PolygonRing { middle: first_place, radius: reach, first: (by.second - first_place).heading().to_radians() }
         }
         PolygonFit::Circumscribed => PolygonRing {
             middle: first_place,
-            radius: reach / half.cos(),
+            radius: reach / RegularRing::apothem_share(sides),
             first: (by.second - first_place).heading().to_radians() - half,
         },
         PolygonFit::Edge => {

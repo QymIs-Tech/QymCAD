@@ -62,6 +62,116 @@ fn a_copy_of_a_built_in_scheme_is_made_renamed_and_deleted_on_its_page() {
     driver.quit();
 }
 
+/// A COLOUR OF THE ICONS EDITED IN THE SCHEME SHOWN REPAINTS THE ICONS AT ONCE: a copy of the dark scheme made, its
+/// group "Icons" opened and the colour of the icon outline dragged in its picker - the icons of the window are drawn
+/// in the new colour in the next frame, before the scheme is written. Reported behaviour: the icons kept their colours
+/// until the scheme was saved, another chosen and this one chosen again.
+#[test]
+fn a_colour_of_the_icons_edited_in_the_scheme_shown_repaints_the_icons_at_once() {
+    let mut driver = crate::start("settings-scheme-icon-colour");
+    driver.settings_page(key!("settings-sec-appearance")).expect("the page of the appearance: the theme");
+    driver.press(key!("scheme-duplicate")).expect("Make my own copy");
+    driver.settle().expect("the program comes to rest");
+    let painted = |driver: &Driver| {
+        qymcad_icons::IconId::ALL.iter().map(|id| driver.harness().icon_svg(*id)).collect::<Vec<Option<Vec<u8>>>>()
+    };
+    let before = painted(&driver);
+    // the group of the colours of the icons, the last of the editor, wheeled into sight and opened
+    let group = driver.say(key!("scheme-group-icons"));
+    let header = page_button(&mut driver, &group);
+    driver.click(header.center()).expect("the group opened");
+    driver.settle().expect("the program comes to rest");
+    // the row says the role and its token, as the authors of themes write it; wheeled into sight in its turn
+    let outline = format!("{} (--icon-stroke)", driver.say(key!("scheme-color-icon-stroke")));
+    let caption = (0..40)
+        .find_map(|_| {
+            let settings = settings_rect(&driver);
+            let seen = driver
+                .widgets(&outline)
+                .into_iter()
+                .filter_map(|node| node.bounds)
+                .find(|rect| rect.min.y > settings.min.y + 40.0 && rect.max.y < settings.max.y - 8.0);
+            if seen.is_none() {
+                let over_page = egui::pos2(settings.center().x + PAGES_LIST / 2.0, settings.center().y);
+                driver.wheel(over_page, -3.0).expect("the page is wheeled");
+                driver.settle().expect("the program comes to rest");
+            }
+            seen
+        })
+        .expect("the colour of the icon outline is listed");
+    // the colour button stands before its caption on the row
+    let button = driver
+        .harness()
+        .seen()
+        .nodes
+        .iter()
+        .filter_map(|node| node.bounds)
+        .filter(|rect| (rect.center().y - caption.center().y).abs() < 4.0 && rect.max.x <= caption.min.x)
+        .max_by(|a, b| a.max.x.total_cmp(&b.max.x))
+        .expect("the colour button of the icon outline");
+    driver.click(button.center()).expect("the picker opened");
+    driver.settle().expect("the program comes to rest");
+    // the first number of the picker, its red, dragged to the right
+    let red = driver
+        .harness()
+        .seen()
+        .nodes
+        .iter()
+        .filter(|node| node.role == "SpinButton")
+        .find_map(|node| node.bounds)
+        .expect("the numbers of the picker");
+    let path = DragPath {
+        from: red.center(),
+        to: red.center() + egui::vec2(60.0, 0.0),
+        button: Button::Primary,
+        steps: Some(6),
+    };
+    driver.drag(&path).expect("the red dragged");
+    driver.settle().expect("the program comes to rest");
+    let after = painted(&driver);
+    let stroke = driver.harness().palette().map(|palette| palette.colour(qymcad_scheme::Role::IconStroke));
+    driver.quit();
+    let repainted = (0..after.len()).filter(|&at| before.get(at) != after.get(at)).count();
+    assert!(repainted > 0, "the outline of the icons is {stroke:?} now, and no icon of {} is drawn anew", after.len());
+}
+
+/// THE FOLDERS OF THE SCHEMES AND OF THE ICON THEMES ARE SHOWN FROM THEIR PAGES: on the page of the appearance
+/// "Open the folder of schemes" and "Open the folder of icon themes" each make the person's folder of that kind, absent
+/// in a fresh home, and ask the system to show it. Reported behaviour: the settings had no such button, and the person
+/// had to be told where to put a scheme or a theme of their own.
+#[test]
+fn the_folders_of_the_schemes_and_of_the_icon_themes_are_shown_from_their_pages() {
+    let mut driver = crate::start("settings-resource-folders");
+    driver.settings_page(key!("settings-sec-appearance")).expect("the page of the appearance: the theme");
+    let home = Home::under(driver.home().path().to_path_buf());
+    let mut faults = Vec::new();
+    for asked in [
+        Shown { button: key!("settings-open-schemes"), kind: ResourceKind::Scheme },
+        Shown { button: key!("settings-open-icon-themes"), kind: ResourceKind::IconTheme },
+    ] {
+        let folder = home.folder(Folder::Resource(asked.kind));
+        let absent = !folder.exists();
+        let pressed = driver.press(asked.button);
+        driver.settle().expect("the program comes to rest");
+        let shown = driver.harness().os().opened().contains(&qymcad_home::OsTarget::Folder { path: folder.clone() });
+        if !absent || pressed.is_err() || !shown || !folder.is_dir() {
+            faults.push(format!(
+                "{:?}: absent before {absent}, pressed {pressed:?}, shown {shown}, made {}",
+                asked.kind,
+                folder.is_dir()
+            ));
+        }
+    }
+    driver.quit();
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A button that shows a folder of resources, and their kind.
+struct Shown {
+    button: Key,
+    kind: ResourceKind,
+}
+
 /// "EXPAND" GIVES A PAGE OF ITS OWN THE WHOLE WINDOW AND ESC GIVES THE LIST BACK: on the page of the theme the list of
 /// the pages stands beside it; "Expand" folds the list away (no page of the list in the window), and Esc brings it
 /// back. A page of plain rows (General) has no "Expand". Red before: no page had the button.

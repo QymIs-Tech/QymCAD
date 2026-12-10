@@ -5,7 +5,7 @@
 use qymcad_phrase::{Arg, Phrase, key};
 
 use crate::records::ComponentRec;
-use crate::{AnyId, DocView, DriverPath, DriverStep, FeatureKind, Id, Name, Node, ValueKey, held_by, node_holding};
+use crate::{AnyId, DocView, DriverPath, DriverStep, FeatureKind, Id, Name, Node, ValueKey, held_by};
 
 /// THE COMPONENT A NODE IS CHANGED FROM, where that is not the part it stands in: the mirror of a part lies in the
 /// timeline of its image but reflects a part of the assembly holding the image, so it is changed from that assembly,
@@ -135,7 +135,7 @@ impl RecordPlace {
 
 /// The part of the node that holds `record` in the timeline.
 fn holder(view: DocView<'_>, record: AnyId) -> Option<Id<ComponentRec>> {
-    node_holding(view, record).map(|node| node.part)
+    crate::node_of(view, record).and_then(|node| view.timeline().node(node)).map(|node| node.part)
 }
 
 /// The components from below the top assembly down to `component`, outermost first, onto `steps`.

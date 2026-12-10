@@ -200,6 +200,110 @@ pub fn choice(key: &ChoiceKey, word: MessageKey) -> ModeChoice {
     ModeChoice { key: key.clone(), word, icon: None, hint: None }
 }
 
+/// THE CODE OF A WORLD AXIS AS A CHOICE OF A MODE GROUP: the one table of it, for every workbench that offers the
+/// world's X, Y and Z on its bar (a pattern of components, a circular pattern of a part).
+#[must_use]
+pub fn axis_code(axis: qymcad_doc::Axis3) -> &'static str {
+    match axis {
+        qymcad_doc::Axis3::X => "x",
+        qymcad_doc::Axis3::Y => "y",
+        qymcad_doc::Axis3::Z => "z",
+    }
+}
+
+/// The world axes as choices of a mode group, X, Y and Z, each said by its letter ([`axis_code`]). The assembly reads
+/// the same choices through its own table of values of a bar, whose other members (kinds of joints and relations) are
+/// worded by the assembly alone; a workbench outside it, the part, reads the world axis here.
+///
+/// # Errors
+///
+/// A code of the table that is no code.
+pub fn axis_choices() -> Result<Vec<ModeChoice>, KitFault> {
+    qymcad_doc::Axis3::ALL
+        .iter()
+        .map(|axis| Ok(choice(&ChoiceKey::new(axis_code(*axis))?, builtin(qymcad_doc::Axis3::word(*axis)))))
+        .collect()
+}
+
+/// The world axis a choice of a mode group of [`axis_choices`] reads as; `fallback` for none or another choice.
+#[must_use]
+pub fn axis_chosen(choice: Option<&ChoiceKey>, fallback: qymcad_doc::Axis3) -> qymcad_doc::Axis3 {
+    let code = choice.map(ChoiceKey::as_str);
+    qymcad_doc::Axis3::ALL.iter().copied().find(|axis| Some(axis_code(*axis)) == code).unwrap_or(fallback)
+}
+
+/// THE CODE OF THE CHOICE "PICK AN AXIS" of a group of [`ring_axis_choices`].
+pub const AXIS_PICK: &str = "pick";
+
+/// What a group of [`ring_axis_choices`] reads as: a world axis, or an axis the person picks in the view.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RingAxis {
+    /// The world axis, through the origin.
+    World(qymcad_doc::Axis3),
+    /// An axis picked in the view: a datum axis, an edge, a round face, a line of a sketch.
+    Picked,
+}
+
+/// THE AXIS OF A TURN AS ITS GROUP ON THE BAR OFFERS IT: X, Y and Z ([`axis_choices`]) and "Pick an axis", whose hint
+/// says what a click takes. The one list of a circular pattern of bodies and of components alike, so both bars offer
+/// the same.
+///
+/// # Errors
+///
+/// A code of the table that is no code.
+pub fn ring_axis_choices() -> Result<Vec<ModeChoice>, KitFault> {
+    let pick = hinted(
+        choice(&ChoiceKey::new(AXIS_PICK)?, builtin(key!("opt-axis-pick"))),
+        builtin(key!("cmd-array-axis-hint")),
+    );
+    axes_and(pick)
+}
+
+/// The world axes ([`axis_choices`]) and one choice more after them: the list of a ring and of a row.
+fn axes_and(more: ModeChoice) -> Result<Vec<ModeChoice>, KitFault> {
+    Ok(axis_choices()?.into_iter().chain(std::iter::once(more)).collect())
+}
+
+/// What a choice of a group of [`ring_axis_choices`] reads as; the world axis `fallback` for none.
+#[must_use]
+pub fn ring_axis_chosen(choice: Option<&ChoiceKey>, fallback: qymcad_doc::Axis3) -> RingAxis {
+    if choice.map(ChoiceKey::as_str) == Some(AXIS_PICK) {
+        return RingAxis::Picked;
+    }
+    RingAxis::World(axis_chosen(choice, fallback))
+}
+
+/// THE CODE OF THE CHOICE "EDGE" of a group of [`row_axis_choices`]: the row runs along a line picked in the view.
+pub const AXIS_ALONG_EDGE: Code = qymcad_value::code!("edge");
+
+/// What a group of [`row_axis_choices`] reads as: a world axis, or a line picked in the view.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowAxis {
+    /// The world axis.
+    World(qymcad_doc::Axis3),
+    /// An edge or a line picked in the view.
+    Edge,
+}
+
+/// THE AXIS OF A ROW AS ITS GROUP ON THE BAR OFFERS IT: X, Y and Z ([`axis_choices`]) and "Edge". The one list of a
+/// linear pattern of bodies and of components alike, so both bars offer the same.
+///
+/// # Errors
+///
+/// A code of the table that is no code.
+pub fn row_axis_choices() -> Result<Vec<ModeChoice>, KitFault> {
+    axes_and(choice(&ChoiceKey::of(AXIS_ALONG_EDGE), builtin(key!("part-along-edge"))))
+}
+
+/// What a choice of a group of [`row_axis_choices`] reads as; the world axis `fallback` for none.
+#[must_use]
+pub fn row_axis_chosen(choice: Option<&ChoiceKey>, fallback: qymcad_doc::Axis3) -> RowAxis {
+    if choice.map(ChoiceKey::as_str) == Some(AXIS_ALONG_EDGE.as_str()) {
+        return RowAxis::Edge;
+    }
+    RowAxis::World(axis_chosen(choice, fallback))
+}
+
 /// The same choice with the words said when the pointer rests on it.
 #[must_use]
 pub fn hinted(choice: ModeChoice, hint: MessageKey) -> ModeChoice {

@@ -8,8 +8,8 @@
 use qymcad_doc::{
     AnyId, Axis3, BodyRef, BodySlot, ComponentKind, ComponentRec, DocView, Edit, Evaluation, FeatureField, FeatureKind,
     FeatureValue, Grounding, Id, MoveBy, MoveFeature, MoveKeeps, Name, NameKind, NameMove, Node, NodePlace, NodeState,
-    PieceFeature, Record, RefSet, Refusal, RefusalCode, RefusalPlace, SplitBodyFeature, StructureRefusal, TopoMap,
-    Value, ValueInput, ValueKey, Visibility, XyzValues, evaluate, set_value,
+    PieceFeature, Record, RefSet, Refusal, RefusalCode, RefusalPlace, StructureRefusal, TopoMap, Value, ValueInput,
+    ValueKey, Visibility, XyzValues, evaluate, set_value,
 };
 use qymcad_math::{Angle, Placement, Rotation3, Vec3, XyzTurns, tol};
 use qymcad_phrase::{Notice, Phrase, key};
@@ -71,29 +71,33 @@ pub(super) fn piece_refusal(view: DocView<'_>, piece: &PieceToPart) -> Option<Re
     new_place(view, StandIn { from: node.part, parent: piece.parent }).err()
 }
 
-/// What deleting the piece `body` of a split comes to: the split writing it among the pieces it leaves out, so the
-/// other pieces stay where they are and the body before the split does not come back. Refused when the node that makes
-/// it is gone; when it is a body of a node that is no split (a body of a part goes by the earliest node of the chain
-/// that made it, which the tree names, and a piece of a cut through the body has no record that takes one piece away
-/// and keeps the others); when the piece is not one the split makes or is deleted already; or when it is the last
-/// piece the split leaves, which would leave the part no body.
-fn body_delete(view: DocView<'_>, body: BodyRef) -> Result<SplitBodyFeature, Refusal> {
+/// What deleting the piece `body` comes to: the bodies its node leaves out, with it written among them, so the other
+/// pieces stay where they are and the body before the node does not come back. Refused when the node that makes it is
+/// gone; when it is the own body of a node that is no split (a body of a part goes by the earliest node of the chain
+/// that made it, which the tree names); when the piece is not one a split makes or is deleted already; or when it is
+/// the last piece a split leaves, which would leave the part no body. A further piece of a cut or of any node that
+/// parts a body goes so: the own body stays beside it. Reported behaviour: a body a cut parted off could not be
+/// deleted.
+fn body_delete(view: DocView<'_>, body: BodyRef) -> Result<Vec<BodySlot>, Refusal> {
     let node = maker(view, body)?;
     let at = RefusalPlace::Record(AnyId::Node(body.node));
-    let FeatureKind::SplitBody(split) = &node.kind else {
-        return Err(said(Phrase::new(key!("delete-piece-alone")), at));
-    };
-    if body.slot.index >= split.pieces.pieces || split.dropped.contains(&body.slot) {
+    if node.dropped.contains(&body.slot) {
         return Err(Refusal::gone(AnyId::Node(body.node)));
     }
-    let left = usize::try_from(split.pieces.pieces).unwrap_or(usize::MAX).saturating_sub(split.dropped.len());
-    if left <= 1 {
-        return Err(said(Phrase::new(key!("delete-piece-last")), at));
+    if let FeatureKind::SplitBody(split) = &node.kind {
+        if body.slot.index >= split.pieces.pieces {
+            return Err(Refusal::gone(AnyId::Node(body.node)));
+        }
+        let left = usize::try_from(split.pieces.pieces).unwrap_or(usize::MAX).saturating_sub(node.dropped.len());
+        if left <= 1 {
+            return Err(said(Phrase::new(key!("delete-piece-last")), at));
+        }
+    } else if body.slot == BodySlot::OWN {
+        return Err(said(Phrase::new(key!("delete-piece-alone")), at));
     }
-    let mut kept = split.clone();
-    kept.dropped.push(body.slot);
-    kept.dropped.sort();
-    Ok(kept)
+    let mut dropped = node.dropped.clone();
+    dropped.push(body.slot);
+    Ok(dropped)
 }
 
 /// The check of a delete of a body, by what the delete comes to ([`body_delete`]).
@@ -134,7 +138,7 @@ pub(super) fn move_body(edit: &mut Edit<'_>, moved: &MoveBody) -> Result<Applied
     }
     let kind = FeatureKind::Move(MoveFeature { source: moved.body, by: moved.step.clone(), keeps: MoveKeeps::Moved });
     let name = node_name(view, &kind);
-    let node = Node { id: edit.new_id(), name, kind, part: moved.part, state: NodeState::Active };
+    let node = Node { id: edit.new_id(), name, kind, part: moved.part, state: NodeState::Active, dropped: Vec::new() };
     let id = edit.timeline().insert(node, NodePlace::AtBar)?;
     Ok(Applied::made(AnyId::Node(id)))
 }
@@ -307,7 +311,7 @@ pub(super) fn piece_to_part(edit: &mut Edit<'_>, piece: &PieceToPart) -> Result<
         context_hidden: qymcad_doc::HiddenInContext::default(),
     };
     let part = edit.components().insert(part)?;
-    let node = Node { id: edit.new_id(), name, kind, part, state: NodeState::Active };
+    let node = Node { id: edit.new_id(), name, kind, part, state: NodeState::Active, dropped: Vec::new() };
     let node = edit.timeline().insert(node, NodePlace::AtBar)?;
     Ok(Applied { made: vec![AnyId::Component(part), AnyId::Node(node)], removed: Vec::new() })
 }
@@ -333,10 +337,10 @@ fn new_place(view: DocView<'_>, stand: StandIn) -> Result<Placement, Refusal> {
     Ok(world(from)?.then(world(parent)?.inverse()))
 }
 
-/// Deletes a piece of a split: the split writes it among the pieces it leaves out ([`body_delete`]).
+/// Deletes a piece a node makes: the node writes it among the bodies it leaves out ([`body_delete`]).
 pub(super) fn delete_body(edit: &mut Edit<'_>, body: BodyRef) -> Result<Applied, Refusal> {
-    let kept = body_delete(edit.view().as_view(), body)?;
-    edit.timeline().replace_kind(body.node, FeatureKind::SplitBody(kept))?;
+    let dropped = body_delete(edit.view().as_view(), body)?;
+    edit.timeline().set_dropped(body.node, dropped)?;
     Ok(Applied::in_place())
 }
 

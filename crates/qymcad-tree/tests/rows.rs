@@ -2,6 +2,12 @@
 //! words of an operation with its numbers, a datum named as the released program named it, a node switched off or
 //! past the rollback bar, the rebuild's red mark, and the bodies a part shows.
 
+#[path = "rows/beside.rs"]
+mod beside;
+#[path = "rows/context.rs"]
+mod context;
+#[path = "rows/mirrored.rs"]
+mod mirrored;
 #[path = "common/plain.rs"]
 mod plain;
 
@@ -83,6 +89,7 @@ fn node(start: &mut Start, kind: &FeatureKind) -> Id<Node> {
             kind: kind.clone(),
             part,
             state: NodeState::Active,
+            dropped: Vec::new(),
         };
         edit.timeline().insert(made, NodePlace::AtBar)
     })
@@ -90,7 +97,14 @@ fn node(start: &mut Start, kind: &FeatureKind) -> Id<Node> {
 
 /// The node holding a record made in the same step, at the bar of `part`.
 fn held(edit: &mut Edit<'_>, part: Id<ComponentRec>, kind: FeatureKind) -> Result<Id<Node>, Refusal> {
-    let made = Node { id: edit.new_id(), name: auto(NameKind::Operation), kind, part, state: NodeState::Active };
+    let made = Node {
+        id: edit.new_id(),
+        name: auto(NameKind::Operation),
+        kind,
+        part,
+        state: NodeState::Active,
+        dropped: Vec::new(),
+    };
     edit.timeline().insert(made, NodePlace::AtBar)
 }
 
@@ -639,7 +653,6 @@ fn split_in_two(start: &mut Start, source: BodyRef) -> Id<Node> {
             plane: FeaturePlane::World(BasePlane::Yz),
             offset: Value::literal(0.0),
             pieces: qymcad_kernel_port::PieceCount::of(2),
-            dropped: Vec::new(),
         }),
     )
 }
@@ -651,15 +664,13 @@ fn plate_beside(start: &mut Start, source: BodyRef) -> Id<Node> {
     node(start, &FeatureKind::Thicken(ThickenFeature { source, face, thickness, join: ThickenJoin::Alone }))
 }
 
-/// EVERY KIND OF BODY GOES AS THE RELEASED DELETE TOOK IT, released outcomes mended: the own body of a node by
-/// the earliest node of its chain; a body a boolean made by the chain of its base, the tool older than the base; a
-/// further piece of a cut as itself (no record takes one piece away and keeps the others, so the operations refuse it
-/// in words), and a body made of it by the nodes after the cut, never with the whole part. Mended: every piece of a
-/// split as itself, the first too (the released delete took the first piece with the whole chain); a body made of a
-/// piece of a split by the nodes after the split (the released walk went on into the source of the split); the body of
-/// a part made of another part's body by its own node (the released walk took the part it was made from).
+/// EVERY KIND OF BODY GOES BY THE ONE RULE OF THE DELETE: the own body of a node by the earliest node of its chain; a
+/// body a boolean made by the chain of its base, the tool older than the base; a further piece of a cut as itself (its
+/// node leaves it out of the bodies it makes), and a body made of it by the nodes after the cut, never with the whole
+/// part; every piece of a split as itself, the first too; a body made of a piece of a split by the nodes after the
+/// split; the body of a part made of another part's body by its own node.
 #[test]
-fn every_kind_of_body_is_deleted_as_the_released_delete_took_it() {
+fn every_kind_of_body_is_deleted_by_the_one_rule_of_the_delete() {
     let mut start = start();
     let older_tool = block(&mut start);
     let box_node = block(&mut start);
@@ -757,35 +768,22 @@ fn every_kind_of_body_is_deleted_as_the_released_delete_took_it() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// THE ROWS BESIDE THE ROWS OF RECORDS: under the Origin the three base planes of the component worked in, each asking a
-/// sketch on its plane in that component, then the origin point asking nothing; under the tree each kept file of the
-/// document by its name and size, carrying the file a click brings in again.
+/// SKETCHES AND DATUMS STAND IN THE ORDER THEY WERE MADE, NOT IN THE ORDER OF BUILDING: two sketches and two planes,
+/// the first sketch and the first plane then moved in the order of building past the second ones (as the rebuild's
+/// order moves a node past what it comes to read) - the rows still read the first before the second. Reported
+/// behaviour: the rows of sketches and datums jumped after a support was picked again.
 #[test]
-fn the_origin_offers_a_sketch_on_each_base_plane_and_the_kept_files_are_listed() {
+fn sketches_and_datums_stand_in_the_order_they_were_made() {
     let mut start = start();
-    let part = start.part;
-    let origin = qymcad_tree::origin_rows(part);
-    let asked: Vec<Option<qymcad_ops::OpRequest>> = origin.iter().map(|row| row.asks.clone()).collect();
-    let wanted: Vec<Option<qymcad_ops::OpRequest>> = BasePlane::ALL
-        .into_iter()
-        .map(|base| Some(qymcad_tree::sketch_on_base_plane(part, base)))
-        .chain(std::iter::once(None))
-        .collect();
-    assert_eq!(asked, wanted, "the base planes ask a sketch each in the part, the origin point nothing");
-    let words: Vec<String> = origin.iter().map(|row| phrase_line(&row.words)).collect();
-    assert_eq!(words, ["plane-xy", "plane-xz", "plane-yz", "tree-origin"], "the words of the rows under the Origin");
-    assert!(qymcad_tree::source_rows(start.history.head().view()).is_none(), "a document keeping no file lists none");
-    let kept = run(&mut start.history, &mut |edit| {
-        let source = qymcad_doc::SourceRec {
-            id: edit.new_id(),
-            file_name: String::from("plate.dxf"),
-            extension: String::from("dxf"),
-            bytes: std::sync::Arc::from(vec![0_u8; 2048]),
-            side: Vec::new(),
-        };
-        edit.sources().insert(source).map_err(Refusal::from)
-    });
-    let listed = qymcad_tree::source_rows(start.history.head().view()).expect("the kept file listed");
-    assert_eq!(listed.rows.iter().map(|row| row.source).collect::<Vec<_>>(), vec![kept]);
-    assert!(phrase_line(&listed.rows[0].words).contains("plate.dxf"), "the row names the file");
+    let first = sketch(&mut start);
+    let second = sketch(&mut start);
+    let near = plane(&mut start);
+    let far = plane(&mut start);
+    run(&mut start.history, &mut |edit| edit.timeline().reorder(first, NodePlace::After(second), &[]));
+    run(&mut start.history, &mut |edit| edit.timeline().reorder(near, NodePlace::After(far), &[]));
+    let order: Vec<Id<Node>> = start.history.head().view().timeline().in_order().map(|node| node.id).collect();
+    assert_eq!(order, [second, first, far, near], "GUARD: the order of building moved them");
+    let tree = drawn(&start, &Facts::default(), start.part);
+    let ids: Vec<AnyId> = tree.rows.iter().map(|row| row.id).collect();
+    assert_eq!(ids, [first, second, near, far].map(AnyId::Node), "the rows in the order made");
 }

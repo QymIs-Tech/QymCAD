@@ -304,8 +304,8 @@ impl Layer {
 /// The way an arc runs by the sign of its sweep; a whole curve runs counter-clockwise.
 fn turning(sweep: Sweep) -> Turning {
     match sweep {
-        Sweep::Part(angle) if angle.to_radians() < 0.0 => Turning::Clockwise,
-        Sweep::Part(_) | Sweep::Whole => Turning::CounterClockwise,
+        Sweep::Part(angle) => Turning::of_signed(angle.to_radians()),
+        Sweep::Whole => Turning::CounterClockwise,
     }
 }
 

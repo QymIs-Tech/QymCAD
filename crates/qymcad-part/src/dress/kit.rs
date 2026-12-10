@@ -164,11 +164,22 @@ impl<R: Recipe> Tool for Dressed<R> {
     }
 
     fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        let mut state = usual::reopen_from_values(self.recipe.spec(), target, &read.doc)?;
+        let mut state = usual::reopen_from_values(self.recipe.spec(), target, read)?;
         if let ReopenTarget::Node(node) = target
             && let Some(node) = read.doc.node(*node)
         {
-            self.recipe.read_back(&node.kind, &mut state);
+            // a piece the record reads that is gone is read back where the node was last built on it
+            // ([`qymcad_ops::DerivedFacts::stands_in`]): its edges are found and shown there, and Enter keeps it there
+            let mut held = node.clone();
+            let mut refs = qymcad_doc::RefSet::new();
+            qymcad_doc::Record::refs(&held, &mut refs);
+            for asked in refs.bodies().to_vec() {
+                let to = read.facts.stands_in(held.id, asked);
+                if to != asked {
+                    qymcad_doc::repoint(&mut held, qymcad_doc::BodyChange { from: asked, to });
+                }
+            }
+            self.recipe.read_back(&held.kind, &mut state);
             super::live::live_only(&mut state, read);
             described::described_named(&mut state, read);
         }

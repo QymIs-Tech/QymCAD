@@ -370,6 +370,9 @@ pub struct SolidInfo {
     pub centre: Point3,
     /// Its volume.
     pub volume: Volume,
+    /// The name of its face of the least name: the mark a piece of a body is known by again after the body parts
+    /// otherwise, whatever moved it. None where no face of it is named.
+    pub mark: Option<NameId>,
 }
 
 /// The kind of surface a face lies on.

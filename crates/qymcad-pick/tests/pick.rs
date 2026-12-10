@@ -20,6 +20,8 @@ mod pick_takes_what_is_drawn;
 mod point_over_marks;
 #[path = "pick/reach_by_role.rs"]
 mod reach_by_role;
+#[path = "pick/ring_pick.rs"]
+mod ring_pick;
 #[path = "pick/sketch_pick_points.rs"]
 mod sketch_pick_points;
 #[path = "pick/snap_shows_what_is_placed.rs"]

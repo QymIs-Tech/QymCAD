@@ -14,7 +14,7 @@ use crate::{CornerSet, ItemTransform, SketchSize, TrialProbe, sketch_size_spec};
 /// The component of a new sketch is there and its seat is one it may take.
 pub(super) fn create_check(view: Checked<'_>, new: &crate::NewSketch) -> Result<(), Refusal> {
     let part = view.component(new.part).ok_or_else(|| Refusal::gone(AnyId::Component(new.part)))?;
-    seat(view, part.id, &new.seat, None)
+    seat(view, part.id, &new.seat)
 }
 
 /// A sketch seated again: it is there, and the new seat suits its part.
@@ -23,7 +23,7 @@ pub(super) fn reseat_check(view: Checked<'_>, change: &crate::ReplaceSeat) -> Re
     let part = qymcad_doc::node_holding(view.view, AnyId::Sketch(change.sketch))
         .map(|n| n.part)
         .ok_or_else(|| Refusal::gone(AnyId::Sketch(change.sketch)))?;
-    seat(view, part, &change.seat, Some(change.sketch))
+    seat(view, part, &change.seat)
 }
 
 /// The sketch is there and its new origin is a place.

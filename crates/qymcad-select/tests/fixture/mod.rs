@@ -96,6 +96,7 @@ fn add_node(history: &mut History, part: Id<ComponentRec>, kind: &FeatureKind) -
             kind: kind.clone(),
             part,
             state: NodeState::Active,
+            dropped: Vec::new(),
         };
         edit.timeline().insert(node, NodePlace::AtBar)
     })
@@ -117,7 +118,6 @@ pub(crate) fn split_body(start: &mut Start, source: BodyRef) -> Id<Node> {
         plane: FeaturePlane::World(BasePlane::Xy),
         offset: Value::literal(0.0),
         pieces: qymcad_kernel_port::PieceCount::of(2),
-        dropped: Vec::new(),
     });
     add_node(&mut start.history, start.part, &kind)
 }
@@ -177,9 +177,19 @@ pub(crate) fn pattern(start: &mut Start, copies: usize) -> Pattern {
                 context_hidden: qymcad_doc::HiddenInContext::default(),
             })?);
         }
-        let one = |direction: Unit3| CompRow { direction, step: Value::literal(0.0), count: Value::literal(1.0) };
+        let one = |direction: Unit3| CompRow {
+            direction,
+            step: Value::literal(0.0),
+            count: Value::literal(1.0),
+            along: None,
+        };
         let layout = CompPatternLayout::Linear(Box::new(CompRows {
-            first: CompRow { direction: Unit3::X, step: Value::literal(20.0), count: Value::literal(total) },
+            first: CompRow {
+                direction: Unit3::X,
+                step: Value::literal(20.0),
+                count: Value::literal(total),
+                along: None,
+            },
             second: one(Unit3::Y),
             third: one(Unit3::Z),
         }));
@@ -201,6 +211,7 @@ pub(crate) fn pattern(start: &mut Start, copies: usize) -> Pattern {
             kind: FeatureKind::CompPattern(record),
             part: root,
             state: NodeState::Active,
+            dropped: Vec::new(),
         };
         let node = edit.timeline().insert(node, NodePlace::AtBar)?;
         Ok(Pattern { record, node })

@@ -7,6 +7,8 @@
 //! records and never stored here, so an undo step, the dirty key and a saved file cover what the person made and
 //! nothing the solver measured.
 
+mod context;
+pub use context::*;
 use serde::{Deserialize, Serialize};
 
 use qymcad_math::{Placement, Point3, Unit3};
@@ -84,70 +86,11 @@ pub struct ComponentRec {
     pub visibility: Visibility,
     /// Whether it is fixed.
     pub grounding: Grounding,
-    /// The components around it hidden while it is worked in with "In context" on: a part's own choice of the
-    /// neighbours it shows, saved with it; empty, every neighbour shows.
+    /// The components around it hidden while it is worked in with "In context" on, and the components of any other
+    /// assembly brought into its context: a part's own choice of the neighbours it shows, saved with it; empty, every
+    /// neighbour of its assembly shows and nothing else.
     #[serde(default, skip_serializing_if = "HiddenInContext::is_empty")]
     pub context_hidden: HiddenInContext,
-}
-
-/// A component hidden or shown around a part worked in context.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ContextVisibility {
-    /// The part worked in.
-    pub part: Id<ComponentRec>,
-    /// The component around it.
-    pub other: Id<ComponentRec>,
-    /// Shown or hidden there.
-    pub visibility: Visibility,
-}
-
-/// THE COMPONENTS A COMPONENT HIDES AROUND IT WHILE IT IS WORKED IN CONTEXT ([`ComponentRec::context_hidden`]): each
-/// hides its whole subtree; the part a sketch of it stands on a face of stays shown.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct HiddenInContext {
-    components: std::collections::BTreeSet<Id<ComponentRec>>,
-}
-
-impl HiddenInContext {
-    /// Whether it hides nothing.
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.components.is_empty()
-    }
-
-    /// Whether `component` is hidden.
-    #[must_use]
-    pub fn hides(&self, component: Id<ComponentRec>) -> bool {
-        self.components.contains(&component)
-    }
-
-    /// How `component` stands around the component worked in context: hidden or shown.
-    #[must_use]
-    pub fn visibility_of(&self, component: Id<ComponentRec>) -> Visibility {
-        if self.hides(component) { Visibility::Hidden } else { Visibility::Shown }
-    }
-
-    /// `component` hidden or shown again.
-    pub fn set(&mut self, component: Id<ComponentRec>, visibility: Visibility) {
-        match visibility {
-            Visibility::Hidden => {
-                self.components.insert(component);
-            }
-            Visibility::Shown => {
-                self.components.remove(&component);
-            }
-        }
-    }
-
-    /// Each component hidden handed to `each` to read or rewrite (a walk of the references of a record: ids renumbered
-    /// on a paste, a merge).
-    pub fn walk_each(&mut self, mut each: impl FnMut(&mut Id<ComponentRec>)) {
-        let mut ids: Vec<Id<ComponentRec>> = self.components.iter().copied().collect();
-        for id in &mut ids {
-            each(id);
-        }
-        self.components = ids.into_iter().collect();
-    }
 }
 
 /// Which end of an edge.
@@ -689,6 +632,11 @@ pub struct CompRow {
     /// The instances along it, the source counted; whole, at least one; one leaves the direction unused (key
     /// [`crate::CompPatternField::Count`]).
     pub count: Value,
+    /// The line the row runs along, read at every rebuild as the axis of a circular pattern is: a datum axis, an edge
+    /// or two vertices of a body, a line of a sketch. Its direction stands for [`CompRow::direction`], and a negative
+    /// step runs against it, as a linear array of bodies runs along an edge. `None` runs along `direction`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub along: Option<CompPatternAxis>,
 }
 
 /// The three directions of a linear pattern of components: a grid, as a pattern of bodies makes one. Instance `i`
@@ -703,6 +651,38 @@ pub struct CompRows {
     pub second: CompRow,
     /// The third direction.
     pub third: CompRow,
+}
+
+/// One row of a linear pattern of components and the direction it is.
+#[derive(Clone, Copy, Debug)]
+pub struct DirectionRow<'a> {
+    /// Which direction.
+    pub direction: crate::ArrayDirection,
+    /// The row.
+    pub row: &'a CompRow,
+}
+
+impl CompRows {
+    /// THE ROWS WITH THEIR DIRECTIONS, the first to the third: the one pairing of a row with the direction it is.
+    #[must_use]
+    pub fn by_direction(&self) -> [DirectionRow<'_>; 3] {
+        use crate::ArrayDirection;
+        [
+            DirectionRow { direction: ArrayDirection::First, row: &self.first },
+            DirectionRow { direction: ArrayDirection::Second, row: &self.second },
+            DirectionRow { direction: ArrayDirection::Third, row: &self.third },
+        ]
+    }
+
+    /// THE ROWS MADE AGAIN ROW BY ROW, the first to the third, by `row`: the one walk a copy of a pattern (mirrored or
+    /// cloned) lays its rows by; the first row `row` refuses refuses the whole.
+    ///
+    /// # Errors
+    ///
+    /// What `row` answers for the first row it refuses.
+    pub fn try_map<E>(&self, mut row: impl FnMut(&CompRow) -> Result<CompRow, E>) -> Result<CompRows, E> {
+        Ok(CompRows { first: row(&self.first)?, second: row(&self.second)?, third: row(&self.third)? })
+    }
 }
 
 /// The axis of a circular pattern of components.
@@ -722,6 +702,9 @@ pub enum CompPatternAxis {
     /// carried into the world by where its part stands: the pattern follows the edge or the face it was picked on.
     /// Boxed: a reference to geometry is many times the size of a fixed line.
     Body(Box<AxisOnBody>),
+    /// A line of a sketch, laid by its sketch and carried into the world by where the sketch's component stands, read
+    /// at every rebuild. Reported behaviour: a circular pattern of components could not turn about a line of a sketch.
+    Line(Id<crate::EntityRec>),
 }
 
 /// The layout of a pattern of components.
@@ -742,6 +725,19 @@ pub enum CompPatternLayout {
         /// [`crate::ArrayDirection::First`]).
         count: Value,
     },
+}
+
+impl CompPatternLayout {
+    /// THE LINES A LAYOUT READS: the axis a circular one turns about, the lines the rows of a linear one run along.
+    #[must_use]
+    pub fn lines(&self) -> Vec<&CompPatternAxis> {
+        match self {
+            CompPatternLayout::Linear(rows) => {
+                [&rows.first, &rows.second, &rows.third].into_iter().filter_map(|row| row.along.as_ref()).collect()
+            }
+            CompPatternLayout::Circular { axis, .. } => vec![axis],
+        }
+    }
 }
 
 /// A pattern of components: one record that lays copies of a part. It builds the body of every copy from the

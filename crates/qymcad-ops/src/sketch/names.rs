@@ -29,6 +29,7 @@ fn shape_key(shape: &Shape) -> Key {
 pub(super) fn step(op: &SketchOp, view: DocView<'_>) -> Phrase {
     match op {
         SketchOp::Create(_) => Phrase::new(key!("status-new-sketch")),
+        SketchOp::PlaneWhereItStands(_) => Phrase::new(key!("op-sketch-plane-where-it-stands")),
         SketchOp::ReplaceSeat(c) => Phrase::new(key!("op-sketch-replace-seat"))
             .with("name", qymcad_doc::display_name_arg(&view, AnyId::Sketch(c.sketch))),
         SketchOp::SetOrigin(c) => Phrase::new(key!("op-sketch-set-origin"))
@@ -56,7 +57,10 @@ pub(super) fn step(op: &SketchOp, view: DocView<'_>) -> Phrase {
         SketchOp::CutAtCrossing(_) => Phrase::new(key!("op-sketch-cut-at-crossing")),
         SketchOp::PowerTrim(_) => Phrase::new(key!("op-sketch-power-trim")),
         SketchOp::Corner(c) => Phrase::new(match c.tool {
-            CornerTool::Fillet { .. } | CornerTool::FilletChord { .. } | CornerTool::FilletArc { .. } => {
+            CornerTool::Fillet { .. }
+            | CornerTool::FilletChord { .. }
+            | CornerTool::FilletArc { .. }
+            | CornerTool::FilletTwo { .. } => {
                 key!("tool-fillet")
             }
             CornerTool::ChamferEqual { .. } | CornerTool::Chamfer { .. } | CornerTool::ChamferAngle { .. } => {

@@ -201,11 +201,12 @@ fn row_place(sketch: &SketchRec, row: RowKey, raw: u64) -> RefusalPlace {
             | RowKey::EllipseSquare
             | RowKey::SpanFrom
             | RowKey::SpanTo
-            | RowKey::ProjectedRadius,
+            | RowKey::ProjectedRadius
+            | RowKey::HeldRadius,
             Some(e),
             _,
         ) => RefusalPlace::Record(AnyId::Entity(e)),
-        (RowKey::PatternImage, _, _) => match sketch.points.iter().find(|p| p.id.raw() == raw) {
+        (RowKey::PatternImage | RowKey::PolygonStep, _, _) => match sketch.points.iter().find(|p| p.id.raw() == raw) {
             Some(point) => RefusalPlace::Record(AnyId::SketchPoint(point.id)),
             None => RefusalPlace::Record(AnyId::Sketch(sketch.id)),
         },
@@ -220,7 +221,8 @@ fn row_place(sketch: &SketchRec, row: RowKey, raw: u64) -> RefusalPlace {
             | RowKey::EllipseTurn
             | RowKey::PolygonTurn
             | RowKey::Candidate
-            | RowKey::ProjectedRadius,
+            | RowKey::ProjectedRadius
+            | RowKey::HeldRadius,
             None | Some(_),
             None | Some(_),
         ) => RefusalPlace::Record(AnyId::Sketch(sketch.id)),

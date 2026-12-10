@@ -18,7 +18,8 @@ use qymcad_session::{ContextChange, Navigated, OpOutcome};
 
 use crate::bench::{Bench, connector_on};
 
-mod anchors;
+pub(crate) mod anchors;
+mod around;
 mod axes;
 mod drives;
 mod edges;
@@ -31,6 +32,8 @@ mod moves;
 mod moving_anchor;
 mod named;
 mod nesting;
+mod other_bodies;
+mod pattern_axis;
 mod patterns;
 mod regroup;
 mod relations;

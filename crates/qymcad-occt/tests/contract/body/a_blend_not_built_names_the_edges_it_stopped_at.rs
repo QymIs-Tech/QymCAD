@@ -121,6 +121,8 @@ fn work_of(k: &Kernel, blend: Blend) -> Asked {
             turned: Vec::new(),
             chain: ChainReach::Tangent,
             corner: ChamferCorner::Flat,
+            partial: qymcad_kernel_port::FilletPartial::Whole,
+            spans: Vec::new(),
         })
     };
     match blend {

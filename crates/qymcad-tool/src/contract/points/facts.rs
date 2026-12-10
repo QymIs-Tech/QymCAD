@@ -148,6 +148,7 @@ impl<'s> Facts<'s> {
         match &field.shown {
             crate::Shown::Always => true,
             crate::Shown::When(condition) => condition.revealable(&self.fresh()),
+            crate::Shown::ByCommand => false,
         }
     }
 

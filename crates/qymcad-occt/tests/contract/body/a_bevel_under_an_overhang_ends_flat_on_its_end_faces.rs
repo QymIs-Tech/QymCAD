@@ -127,6 +127,8 @@ fn a_bevel_under_an_overhang_is_the_triangle_of_its_legs_ended_flat_whatever_rou
                     },
                     chain: ChainReach::Asked,
                     corner: ChamferCorner::Flat,
+                    partial: FilletPartial::Whole,
+                    spans: Vec::new(),
                 });
                 ran += 1;
                 let case = format!("{rounding:?}, legs {first} / {second}, {turn:?}");

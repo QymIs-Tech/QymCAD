@@ -26,11 +26,6 @@
 
 namespace {
 
-/// How deep a through hole reaches past the far side of its body: 1 % of the body's depth along the drill, at least
-/// 0.05 mm, so the bottom of the drill never stands on a face of the body.
-constexpr double QYM_PAST_SHARE = 0.01;
-constexpr double QYM_PAST_LEAST = 0.05;
-
 /// The centre of a face.
 gp_Pnt centre_of(const TopoDS_Face& f) {
     GProp_GProps props;
@@ -228,14 +223,15 @@ QymStatus depth_at(const QymContext& cx, const QymHoleAsk& ask, const gp_Ax2& at
         return qym_refuse(QymReason::EmptyResult, "hole/depth", "the body to drill through holds nothing");
     double near = 1e300;
     double far = -1e300;
+    const gp_Pnt lo(box.min.x, box.min.y, box.min.z);
+    const gp_Pnt hi(box.max.x, box.max.y, box.max.z);
     for (int k = 0; k < 8; ++k) {
-        const gp_Pnt c((k & 1) ? box.max.x : box.min.x, (k & 2) ? box.max.y : box.min.y,
-                       (k & 4) ? box.max.z : box.min.z);
+        const gp_Pnt c = qym_box_corner(lo, hi, k);
         const double d = gp_Vec(at.Location(), c).Dot(gp_Vec(at.Direction()));
         near = std::min(near, d);
         far = std::max(far, d);
     }
-    depth = std::max(far, 0.0) + std::max((far - near) * QYM_PAST_SHARE, QYM_PAST_LEAST);
+    depth = std::max(far, 0.0) + qym_past(far - near);
     return qym_ok();
 }
 

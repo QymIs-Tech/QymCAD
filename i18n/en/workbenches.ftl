@@ -45,6 +45,7 @@ part-array-second = Second direction
 part-array-third = Third direction
 part-along-edge = Edge
 part-array-pick-edge = Pick the edge to step along
+msg-up-to-faces-one-body = Hold Shift to add faces of one body only, up to a face; a plain click picks another target instead
 # Extrude: the extent that ends at a face, and its ask.
 cmd-to-face = Up to a face
 cmd-along-face = Along a face

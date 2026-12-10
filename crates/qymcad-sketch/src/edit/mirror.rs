@@ -15,7 +15,7 @@ use qymcad_tool::{
 };
 
 use super::kit::{
-    Built, EditHooks, Reopened, SlotShape, adds, base_contract, base_spec, built, curve_at, edited_pattern, lone_held,
+    Built, EditHooks, Reopened, SlotShape, base_contract, base_spec, built, curve_at, edited_pattern, lone_held,
     lone_point_at, point_at, point_rec_of, reopened_pattern, sketch_draft, slot, source_values,
 };
 use crate::common::hint_first;
@@ -63,7 +63,7 @@ impl EditHooks for Mirror {
     /// With nothing to reflect, or with Shift held, a curve clicked goes into what is reflected; otherwise the click
     /// is what it is reflected about: a line, a point, an axis of the sheet.
     fn hit(&self, state: &ToolState, pick: &Pick, sketch: &SketchRec) -> HitAnswer {
-        if Reflected::of(state, sketch).is_empty() || adds(pick) {
+        if Reflected::of(state, sketch).is_empty() || pick.modifiers.adds() {
             return match (curve_at(pick, sketch).or_else(|| lone_point_at(pick, sketch)), point_at(pick, sketch.id)) {
                 (Some(value), _) => HitAnswer::Toggle(SlotPut { slot: WHAT, value }),
                 // a point a curve ends or turns about, or a place held on a shape, is no shape to reflect
@@ -90,7 +90,7 @@ impl EditHooks for Mirror {
             return Err(Refusal::gone(target.record()));
         };
         let mut state =
-            usual::reopen_from_values(&self.spec, &ReopenTarget::SketchItem(AnyId::Pattern(pattern.id)), &read.doc)?;
+            usual::reopen_from_values(&self.spec, &ReopenTarget::SketchItem(AnyId::Pattern(pattern.id)), read)?;
         state.slots.insert(WHAT, SlotFill::of(source_values(pattern, sketch)));
         Ok(state)
     }

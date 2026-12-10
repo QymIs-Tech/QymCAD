@@ -42,15 +42,16 @@ QYM_AT(QymThroughAllReach, against, 8);
 struct QymUpToFaceReach {
     double start;
     const QymShape* body;
-    QymName face;
+    /// The faces, one or more of the body: each region ends on the one its run meets.
+    QymSlice<QymName> faces;
     QymUpToWay way;
     QymCrossing crossing;
 };
-QYM_LAYOUT(QymUpToFaceReach, 32, 8);
+QYM_LAYOUT(QymUpToFaceReach, 40, 8);
 QYM_AT(QymUpToFaceReach, body, 8);
-QYM_AT(QymUpToFaceReach, face, 16);
-QYM_AT(QymUpToFaceReach, way, 24);
-QYM_AT(QymUpToFaceReach, crossing, 28);
+QYM_AT(QymUpToFaceReach, faces, 16);
+QYM_AT(QymUpToFaceReach, way, 32);
+QYM_AT(QymUpToFaceReach, crossing, 36);
 
 /// From `start` up to `plane`, laid as a face wide enough for any profile.
 struct QymUpToPlaneReach {
@@ -246,6 +247,12 @@ struct QymPatternAsk {
 QYM_LAYOUT(QymPatternAsk, 32, 8);
 QYM_AT(QymPatternAsk, copies, 8);
 QYM_AT(QymPatternAsk, joins, 24);
+
+/// `qym_build_gather`: held bodies (Source), one or more, set side by side.
+struct QymGatherAsk {
+    QymSlice<const QymShape*> bodies;
+};
+QYM_LAYOUT(QymGatherAsk, 16, 8);
 
 /// `qym_build_mirror`: `source` (Source).
 struct QymMirrorAsk {
@@ -507,14 +514,22 @@ struct QymChamferAsk {
     QymSlice<QymEdgeChamferRow> own;  ///< the edges given a size of their own; every other edge takes `size`
     QymSlice<QymName> turned;  ///< the edges whose first leg lies on the other face of their pair than the side names
     QymOverflow overflow;  ///< what it does where its contact runs off its face
+    QymPartial partial;  ///< how much of each edge it bevels
+    double part_start;  ///< where the span of each edge starts, a share of its length; read only for `Span`
+    double part_end;  ///< where it ends, a share of its length from its start, after `part_start`; read only for `Span`
+    QymSlice<QymEdgeSpanRow> own_spans;  ///< the edges given a span of their own; read only for `Span`
 };
-QYM_LAYOUT(QymChamferAsk, 120, 8);
+QYM_LAYOUT(QymChamferAsk, 152, 8);
 QYM_AT(QymChamferAsk, size, 24);
 QYM_AT(QymChamferAsk, chain, 64);
 QYM_AT(QymChamferAsk, setback, 72);
 QYM_AT(QymChamferAsk, own, 80);
 QYM_AT(QymChamferAsk, turned, 96);
 QYM_AT(QymChamferAsk, overflow, 112);
+QYM_AT(QymChamferAsk, partial, 116);
+QYM_AT(QymChamferAsk, part_start, 120);
+QYM_AT(QymChamferAsk, part_end, 128);
+QYM_AT(QymChamferAsk, own_spans, 136);
 
 enum class QymBlendLimitTag : uint32_t { Fillet = 1, Chamfer = 2, LegAndAngle = 3 };
 /// The blend a limiting construction builds.

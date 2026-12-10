@@ -215,11 +215,7 @@ static std::unique_ptr<QymShape> replace_by_reaching(const QymContext& cx, const
     BRepLib::ExtendFace(sheet, far_off, true, true, true, true, reach);
     if (reach.IsNull()) return nullptr;
     BRepAlgoAPI_Splitter cut;
-    QymShapeList args;
-    QymShapeList tools;
-    args.Append(grow.Shape());
-    tools.Append(reach);
-    if (!qym_boolean_many(cut, cx, args, tools, QymGaps::Kept)) return nullptr;
+    if (!qym_split_by(cut, cx, grow.Shape(), reach, QymCutterAs::Whole)) return nullptr;
     // the pieces on the body's side of the sheet: their middle lies against the way out
     GeomAPI_ProjectPointOnSurf onto(middle, BRep_Tool::Surface(reach));
     QymShapeList kept;

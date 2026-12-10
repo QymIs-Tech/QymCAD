@@ -23,6 +23,7 @@ THE REQUEST TYPE OF THE PROGRAM: what a panel, a dialog, a key or the 3D view as
 - `pub enum RenameAsk` - The rename of a row of the tree in place.
 - `pub enum DeleteAsk` - The delete of what is selected: asked first, then done.
 - `pub enum UnlinkAsk` - The answer to the question before a tied component is moved ([`crate::program::unlink`]).
+- `pub enum SeatLostAsk` - The answer to the question about sketches whose support a step took away ([`crate::program::seats`]).
 - `pub enum Opening` - A window of the program.
 - `pub enum FontAsk` - What the window of the fonts asks.
 - `impl From<ShellRequest> for Ask`
@@ -280,6 +281,7 @@ THE LOOK OF THE WINDOW: the colour scheme the settings name, the icons of the th
   - `pub(crate) fn of(home: &Home, settings: &Settings) -> Looks` - The look the settings name, read from `home`.
   - `pub(crate) fn told(&self) -> Vec<Notice>` - THE SCHEME FILES OF THE PERSON'S THAT DID NOT READ, each said with its file and why, as the released start said "Scheme not read": the scheme in force is then a built-in one, as the settings fall back to it.
   - `pub(crate) fn follow(&mut self, settings: &Settings)` - Take the scheme and the icon themes the settings name now.
+  - `pub(crate) fn paint_icons(&mut self)` - Every icon resolved again through the cascade and painted in the scheme in force: after the scheme or the themes changed, and after every live edit of a colour, so an icon drawn in the colours of the scheme follows the draft at once.
   - `pub(crate) fn themes(&self) -> &ResourceShelf<IconTheme>` - Every icon theme read, the built-in ones first, and every file that did not read.
   - `pub(crate) fn reload_themes(&mut self, home: &Home, settings: &Settings)` - THE ICON THEMES READ AGAIN from `home` and the icons resolved again, as the settings name them: a theme its author changed on the disk is drawn as it is now.
   - `pub(crate) fn themes_reread(&mut self, home: &Home, settings: &Settings, ctx: &egui::Context) -> bool` - THE ICON THEMES READ AGAIN WHEN THE FOLDER OF THE THEMES CHANGED ON THE DISK, as the released program found the themes on a thread of its own and its manager re-read a watched theme.
@@ -430,6 +432,7 @@ THE PROGRAM'S DIALOGS, hosted by the shell: the question about unsaved work and 
 - `pub(crate) const REPORT: &str` - The report of a problem.
 - `pub(crate) const UPDATES: &str` - The check for a newer version.
 - `pub(crate) const UNLINK: &str` - The question before a tied component is moved by hand.
+- `pub(crate) const SEAT_LOST: &str` - The question when a step took away the support of a sketch.
 - `pub(crate) fn all() -> Vec<Box<dyn Dialog<Ask>>>` - Every dialog of the program.
 - `struct Unsaved` - THE QUESTION ABOUT UNSAVED WORK: save, leave it, or stay.
 - `impl Dialog<Ask> for Unsaved`
@@ -457,7 +460,9 @@ THE PROGRAM'S DIALOGS, hosted by the shell: the question about unsaved work and 
   - `fn section_name(&self, bench: &WorkbenchCode) -> Phrase`
   - `fn fill(&mut self, ui: &mut egui::Ui, row: &SettingRow, value: &SettingValue) -> Option<SettingValue>`
   - `fn show_folder(&mut self)`
+- `struct ResourceFolder` - A button that shows the person's folder of a kind of resource: the kind and the words of the button.
 - `impl SectionNames<'_>`
+  - `fn folder_button(&mut self, ui: &mut egui::Ui, folder: ResourceFolder)` - The button beside a page of resources that shows the person's folder of them, where a scheme or a theme of their own is put; pressed, the folder is made where it is missing and the system shows it.
   - `fn adapter(&mut self, ui: &mut egui::Ui, current: &AdapterChoice) -> Option<SettingValue>` - WHAT DRAWS AND WHAT TO DRAW WITH: who draws the 3D view this run; the adapter for the starts to come, chosen by the program or named among those the machine offered, with the word that it takes effect at the next start; after a start that died drawing, the step the program took down and the way back to drawing as usual.
 - `pub(crate) fn help_language(program: &Program) -> HelpLanguage` - The language the help is read in: the one the settings choose for it, else the interface's.
 - `pub(crate) fn help_language_of(world: &crate::program::World) -> HelpLanguage` - The language the help is read in, by the owners of the program alone.
@@ -1035,6 +1040,17 @@ THE PLANE A DRAWING BROUGHT IN LANDS ON: a DXF or an SVG read waits on the sessi
 - `fn seat_of(program: &Program, hit: Hit) -> Option<SeatAnswer>` - The plane a hit names and the component the sketch belongs to: the component worked in, the face of one of its bodies its own face, a face of another component a face designed in context.
 - `pub(crate) fn landed_sketch(made: &[AnyId]) -> Option<Id<qymcad_doc::SketchRec>>` - The sketch a drawing landed as, among what a step made.
 
+## `qymcad::panels::seat_lost`
+
+THE QUESTION WHEN A STEP TOOK AWAY THE SUPPORT OF A SKETCH OR A DATUM ([`qymcad_session::SeatLostQuestion`]): which
+
+- `pub(crate) struct SeatLostWindow` - THE QUESTION "THE SUPPORT OF THE SKETCH IS GONE".
+- `impl Dialog<Ask> for SeatLostWindow`
+  - `fn id(&self) -> DialogId`
+  - `fn modality(&self) -> Modality`
+  - `fn title(&self, view: &dyn PanelView) -> String`
+  - `fn show(&mut self, ui: &mut egui::Ui, view: &dyn PanelView) -> DialogOutcome<Ask>`
+
 ## `qymcad::panels::sheet_snap`
 
 WHAT THE SHEET OF THE OPEN SKETCH SNAPS TO AND HANDS A TOOL: the snap of the sheet for the tool in hand (where the
@@ -1064,6 +1080,18 @@ THE LINE OF MESSAGES at the bottom of the window: what the board says now in its
 - `const NONE: &str` - A coordinate with no point under the pointer.
 - `const VALUE_CHARS: usize` - The characters a value of the readout is padded to: "-99999.99", a point a hundred metres off at two decimals.
 
+## `qymcad::panels::tree::context`
+
+THE FIELD THAT BRINGS A COMPONENT INTO THE CONTEXT: under the heading "In context" of a part worked in context, a
+
+- `const LIST_MOST: usize` - The most components the list under the field shows; the rest are counted.
+- `const FIELD_LEAST: f32` - The narrowest the field is drawn, points: a field narrower cannot be aimed at.
+- `pub(super) struct ContextField` - The field: what is typed in it.
+- `struct Offer` - A component offered under the field.
+- `impl ContextField`
+  - `pub(super) fn show(&mut self, ui: &mut egui::Ui, doc: DocView<'_>, words: &Words, part: Id<ComponentRec>) -> Option<Ask>` - The field and, while something is typed, the components that hold it; the ask that brings one clicked in.
+- `fn said(doc: DocView<'_>, words: &Words, component: Id<ComponentRec>) -> String` - A component as the list says it: its name and the assembly it stands in.
+
 ## `qymcad::panels::tree::drag`
 
 A ROW OF THE TREE CARRIED AND DROPPED.
@@ -1078,7 +1106,7 @@ A ROW OF THE TREE CARRIED AND DROPPED.
 - `struct Aim` - Where a carried row would land.
 - `fn zone_at(rect: egui::Rect, y: f32) -> DropZone` - The zone of a drop at `y` on a row standing in `rect`.
 - `impl Carry`
-  - `pub(super) fn started(&mut self, response: &egui::Response, id: AnyId)` - A row whose drag began is taken; only a component and a node of the timeline are carried.
+  - `pub(super) fn started(&mut self, response: &egui::Response, id: AnyId)` - A row whose drag began is taken; only a component, a node of the timeline and a sketch are carried.
   - `pub(super) fn follow(&mut self, ui: &mut egui::Ui, laid: &[Laid], selection: &Selection, asks: &mut Vec<Ask>)` - THE CARRY FOLLOWED, inside the list: the aim under the pointer drawn, the list scrolled at its edges, the row drawn under the pointer; let go, the drop is kept for [`Carry::dropped`]; Esc gives it up.
   - `pub(super) fn dropped(&mut self, doc: DocView<'_>, words: &qymcad_words::Words) -> Option<Ask>` - The request of the drop made this frame, once.
 
@@ -1134,7 +1162,7 @@ THE TREE OF THE DOCUMENT, drawn from the one module that says what it holds (`qy
 - `fn row_text(program: &Program, ui: &egui::Ui, row: &SeenRow) -> RowText` - THE WORDS OF A ROW AS DRAWN, and what the pointer over it says: the glyph and the words with what follows them; an operation that does not build grey and slanted (a stop sign when the person switched it off); red when the rebuild refused it and yellow when it built only part of what was asked, the mark of the tone before the words and the rebuild's words under the pointer.
 - `pub(crate) fn row_said(words: &qymcad_words::Words, look: &qymcad_tree::RowLook) -> String` - THE WORDS A ROW WRITES AFTER ITS GLYPH: the name and what follows it (the way a loft meets the body, the number of a pattern), as the row is drawn and as a person reads it.
 - `fn clone_mark(ui: &mut egui::Ui, program: &Program, row: &SeenRow)` - THE MARK OF A CLONE after the row of a component made as a clone of another part, as the tree says it ([`qymcad_tree::CloneMark`]).
-- `fn sources(ui: &mut egui::Ui, drawing: &mut Drawing<'_>)` - THE KEPT FILES OF THE IMPORTS under the tree ([`qymcad_tree::source_rows`]): each brought in again by its button or by the menu of its row, the session reading it from the document as a file chosen on the disk; each let go by its bin or the menu's Delete.
+- `fn sources(ui: &mut egui::Ui, drawing: &mut Drawing<'_>, worked: Id<ComponentRec>)` - THE KEPT FILES OF THE IMPORTS the level `worked` shows, under the tree ([`qymcad_tree::source_rows`]): each brought in again by its button or by the menu of its row, the session reading it from the document as a file chosen on the disk; each let go by its bin or the menu's Delete.
 - `fn origin_rows(ui: &mut egui::Ui, drawing: &mut Drawing<'_>)` - THE ROWS UNDER THE ORIGIN of the component worked in ([`qymcad_tree::origin_rows`]): each drawn, and the request a row carries sent on a click.
 - `fn hint_of(row: &SeenRow) -> qymcad_phrase::Key` - The hint of a row's kind under the pointer, as the released tree said it.
 - `fn eye(doc: DocView<'_>, row: &SeenRow) -> Visibility` - Whether the component or the body of a row is shown; every other row is.
@@ -1148,6 +1176,7 @@ THE TREE OF THE DOCUMENT, drawn from the one module that says what it holds (`qy
 - `fn grabbed_by_row(program: &Program, row: &qymcad_tree::TreeRow, select: Ask) -> Vec<Ask>` - A ROW OF A COMPONENT CLICKED WITH NOTHING IN HAND takes what a click on its body in the view takes - the gizmo of the assembly - as the released program showed its gizmo on the component selected in the tree.
 - `fn opened(doc: DocView<'_>, id: AnyId) -> Vec<Ask>` - What a double click on a row opens: a component stepped into, a sketch opened, a node reopened in its tool.
 - `pub(crate) fn reopened(doc: DocView<'_>, node: Id<Node>, origin: Origin) -> Vec<Ask>` - THE REQUESTS THAT REOPEN A NODE IN ITS TOOL, from the row, its menu or the properties alike: the component it is changed from stepped to first where that is not the part it stands in ([`qymcad_doc::changed_from`]: a mirror is changed from the assembly its part is picked in), then the tool reopened.
+- `fn carried_by_drag(row: &qymcad_tree::TreeRow) -> Option<AnyId>` - WHAT A DRAG OF THE ROW `row` CARRIES: a component, an operation of the history, a sketch as the sketch (which goes into a component and nowhere else); a datum and a body carry nothing.
 
 ## `qymcad::panels::tree::rename`
 
@@ -1285,8 +1314,8 @@ THE 3D VIEW: the scene of the frame drawn by the renderer of the run through the
 - `fn pointed_ask(hover: &qymcad_pick::Hover, told: Option<AnyId>) -> Option<Ask>` - The record of the glyph under the pointer, for the list that shows its row: told when it changes from `told`.
 - `pub(crate) fn faces_seen(program: &Program, ctx: &egui::Context) -> qymcad_pick::space::FacesSeen` - HOW A FACE IS TAKEN in this frame: through the near faces while a tool waits for a face and the workbench's setting asks it (the key of seeing through held, where the setting waits for it), else the nearest face seen.
 - `fn rest_wants(program: &Program) -> Wants` - What a click takes with nothing in hand: the plane of a drawing waiting for one, the face of a work plane waiting for one, else the arrow's things.
-- `fn arrow(open: Option<Id<SketchRec>>) -> Wants` - What a nothing-in-hand click takes: anything the person can see and pick - the things of a sketch only while a sketch is open.
-- `fn body_edges(program: &Program, wants: &Wants) -> qymcad_viewport::BodyEdges` - WHETHER THE EDGES OF THE BODIES STAND ON THE SHEET: only for a tool in hand that takes an edge (the projection); with nothing in hand, or any other tool, they are neither picked nor snapped to until the person projects them.
+- `fn arrow(open: Option<Id<SketchRec>>) -> Wants` - What a nothing-in-hand click takes: anything the person can see and pick - the things of a sketch only while a sketch is open, the faces, edges, corners and bodies only while none is.
+- `fn body_edges(wants: &Wants) -> qymcad_viewport::BodyEdges` - WHETHER THE EDGES OF THE BODIES STAND ON THE SHEET: only for what wants an edge with the sketch open - a tool in hand that takes one (the projection); the arrow takes no thing of a body while a sketch is open ([`arrow`]), so with nothing in hand, or any other tool, they are neither picked nor snapped to until the person projects them.
 - `struct Reading` - What the routing of an event of the area reads.
 - `impl Reading<'_>`
   - `fn stands(&self, hit: &Hit) -> qymcad_scene::Standing` - Where the thing a press landed on stands in the scene: a neighbour drawn as a ghost around the context, or of the context itself (what is no item of the scene - a place, a handle - stands in it).
@@ -1478,6 +1507,7 @@ THE KEYS OF A FRAME, as the settings name them: a key the toolkit reports presse
 - `fn applies_by_enter(program: &Program) -> bool` - Whether the bar of the tool in hand stands with Apply now: a command of the Part, a pattern of the sketch, a tool of the sketch while its box stands.
 - `pub(crate) fn leave(world: &World) -> Ask` - Leave what is open: the sketch first, then the component stepped into.
 - `fn nothing_in_the_sketch(world: &World) -> bool` - Whether a sketch is open as it was made ([`qymcad_session::SessionView::sketch_as_made`]) and nothing is picked: the sketch the session takes back on leaving.
+- `pub(crate) fn tool_switch(program: &Program, set: &crate::ask::SwitchAsk) -> Option<qymcad_tool::SwitchIs>` - THE SWITCH OF THE TOOL IN HAND A MODE OF THE WORKBENCH SETS AS WELL, the other way of [`workbench_mode`]: the tool in hand of the mode's workbench declares a switch of the mode's key, lit otherwise than the mode is set now - the line taken, then "Construction" pressed, builds construction.
 - `pub(crate) fn workbench_mode(program: &Program, key: &qymcad_tool::SwitchKey) -> Option<crate::ask::SwitchAsk>` - The mode of the workbench a switch of the tool in hand sets as well: a switch of the tool sharing its key with a switch the workbench holds on the bar with nothing in hand ([`qymcad_tool::SwitchShown::RestBar`]), at the state the tool holds it, as the released "Constr." of a drawing tool and of the bar at rest were one flag.
 
 ## `qymcad::program`
@@ -1504,7 +1534,7 @@ THE PROGRAM: one value owning every owner of the running program - the session, 
 - `impl World`
   - `pub(crate) fn with_bench<R>(&self, held: &tool::Holding, act: impl FnOnce(&BenchView<'_>) -> R) -> R` - Hand `act` what the workbenches read of where the person stands, with `held` the records the tool in hand holds ([`tool::held_records`]).
   - `pub(crate) fn active_bench(&self) -> Option<WorkbenchId>` - The workbench worked in now: the first one that claims where the person stands.
-  - `pub(crate) fn sketch(&self) -> Option<Id<SketchRec>>` - The sketch open for editing, while the document still holds it.
+  - `pub(crate) fn sketch(&self) -> Option<Id<SketchRec>>` - The sketch open for editing, as the session holds it - the one truth of it - while the document still holds it.
   - `pub(crate) fn path_switches(&self) -> PathSwitches` - The switches of the path bar, as a tool reads them.
 - `impl Program`
   - `pub(crate) fn of(view: &dyn PanelView) -> Option<&Program>` - The program read by a panel through the shell's view.
@@ -1515,7 +1545,6 @@ AN IMPORT SCALED AGAIN, wired: the node double-clicked found the file it came fr
 
 - `pub(crate) struct Rescaling` - AN IMPORT ASKED TO BE SCALED AGAIN: the file, its name, the factor it stood at, the how-many-th asking it is, and whether a factor has been tried yet.
 - `enum Tried` - Whether a factor has been tried while the window asks.
-- `fn source_of(node: &Node) -> Option<Id<SourceRec>>` - The file `node` reads, when it is an import of a solid or a piece of a mesh.
 - `pub(crate) fn rescaled(node: &Node) -> bool` - Whether `node` is a node a double click scales again rather than reopens in a tool.
 - `fn request(source: Id<SourceRec>, factor: f64) -> OpRequest` - The request of the import of `source` at `factor`.
 - `impl Program`
@@ -1530,7 +1559,7 @@ The answers of the table of `route.rs` whose work is more than a call: an event 
 - `impl Program`
   - `pub(super) fn bench_event(&mut self, BenchEvent { bench, event }: BenchEvent)` - An event of a workbench's own panel, handed to its registry with the tools held, and what it asks carried out.
   - `pub(super) fn select(&mut self, change: SelectionChange)` - A change of the selection, read against the rows of the tree in their order.
-  - `pub(super) fn navigate(&mut self, change: ContextChange)` - A step into or out of a component: the tool in hand is put down - it was taken for the component left, of this workbench or another - a refusal said.
+  - `pub(crate) fn navigate(&mut self, change: ContextChange)` - A step into or out of a component: the tool in hand is put down - it was taken for the component left, of this workbench or another - a refusal said.
   - `pub(super) fn history(&mut self, step: HistoryMove)` - Undo or Redo: a step taken back or brought back puts back the component it was worked in with, and a tool of the workbench left is put down, as a step into a component puts it down.
   - `pub(super) fn focus_search(&self)` - The search field of the commands given the keyboard on the next frame.
   - `pub(super) fn crashes_seen(&mut self)` - Every crash report waiting marked seen; a mark that fails is said.
@@ -1550,12 +1579,20 @@ Where a copy, a cut and a paste of a sketch go: the sketch they read and land in
 - `pub(super) const SKETCH_PASTE: Code` - The insert tool of the sketch's workbench.
 - `pub(crate) fn bench_command(world: &World, tool: Code, origin: Origin) -> Option<Ask>` - The command `tool` of the workbench worked in, run from `origin`; `None` when that workbench has no such command.
 
+## `qymcad::program::route::scope`
+
+A sketch opened or left through the session's door: the one job owned here is turning the window's ask of a sketch
+
+- `impl Program`
+  - `pub(crate) fn sketch_scope(&mut self, change: SketchScopeChange)` - A SKETCH OPENED OR LEFT through the session's door.
+
 ## `qymcad::program::route`
 
 THE ONE PLACE A REQUEST OF THE WINDOW IS ANSWERED: every [`Ask`] of a frame, in the order it was made, carried to
 
 - `pub(crate) enum ChosenFor` - What a path being chosen is for.
 - `pub(crate) struct Choosing` - A FILE CHOOSER OPEN: where its answer comes, and what the path is for.
+- `const EXPORT_STEM_MOST: usize` - The most characters the name an export is offered under holds before its outer assemblies are left out: the cut [`qymcad_home::safe_file_stem`] makes, so the name of what is written is never the part cut away.
 - `impl Program`
   - `pub(crate) fn answer(&mut self, ask: Ask)` - ANSWER ONE REQUEST of the window.
   - `fn undo_past_box(&mut self) -> UndoOutcome` - Undo with the tool in hand let past its box: a tool whose box takes Undo starts again first, empty, its draft not laid ([`ToolEvent::Undo`]), then the document's last step is taken back unless the box stood at a record not made yet ([`qymcad_tool::ToolView::undo_at_box`]).
@@ -1569,18 +1606,18 @@ THE ONE PLACE A REQUEST OF THE WINDOW IS ANSWERED: every [`Ask`] of a frame, in 
   - `fn left_component(&mut self, worked_in: &qymcad_ops::ContextPath)` - THE COMPONENT WORKED IN CHANGED FROM `worked_in` - a step into or out of one, an undo or a redo taking back the one worked in: the tool in hand, taken for the component left, is put down, of this workbench or another; a step that stayed in it leaves the tool in hand.
   - `pub(super) fn left_document(&mut self)` - THE DOCUMENT WAS REPLACED by another, opened or made new: the tool in hand, taken in the document gone, is put down.
   - `fn left_bench(&mut self)` - The person left the workbench worked in: its tool is put down.
-  - `pub(super) fn sketch_scope(&mut self, change: SketchScopeChange)` - A SKETCH OPENED OR LEFT through the session's door; the program keeps which one is open.
   - `pub(crate) fn file(&mut self, request: FileRequest)` - A REQUEST OF THE FILES DOOR, and what its answer asks of the window.
   - `pub(crate) fn open_wanted_chooser(&mut self)` - THE CHOOSER OF A FILE TO OPEN OR A TEMPLATE, once the document may be left: at once when it is clean, after the question about unsaved work is answered, or after the save it asked for lands - the released program asked before its chooser came up.
   - `fn file_outcome(&mut self, outcome: FileOutcome)`
   - `fn unsaved(&mut self, answer: UnsavedAnswer)` - THE ANSWER ABOUT UNSAVED WORK: the dialog closes, the files door goes on, and a close that waited for it is asked again.
   - `fn landing(&mut self, answer: PendingAnswer)` - A FILE WAITING TO LAND answered: landed at the scale given, as one step, or dropped and said so.
   - `pub(crate) fn choose(&mut self, purpose: &ChosenFor)` - OPEN A FILE CHOOSER for `purpose`; the shell holds the person's input until it answers.
+  - `fn export_stem(&self, of: &crate::ask::ExportOf) -> Option<qymcad_home::FileStem>` - THE NAME AN EXPORT OF `of` IS OFFERED UNDER (at most [`EXPORT_STEM_MOST`] characters, the outer assemblies left out first): for one component or one sketch, the names of its row's path in the tree - the assemblies down to it, then it - each made a safe part of a file name and joined by `_` (`Torso_Head_Ear.step`, a sketch `Torso_Head_Ear_Sketch 1.svg`); `None` for the whole document or its root, offered under the document's own name.
   - `pub(crate) fn choose_for_tool(&mut self, wanted: FileWanted)` - A FILE THE TOOL IN HAND ASKED FOR (a font from a file): chosen, then told to the tool's field.
   - `fn font(&mut self, asked: crate::ask::FontAsk)` - What the window of the fonts asked: the face into the field it was opened for, or the system's chooser of a font file for that field.
   - `fn open_chooser(&mut self, ask: qymcad_home::FileAsk, purpose: ChosenFor)`
   - `pub(crate) fn poll_chooser(&mut self)` - WHAT THE FILE CHOOSER ANSWERED, once it has: the path goes where it was asked for.
-  - `fn set_switch(&mut self, SwitchAsk { switch, lit }: SwitchAsk)` - A SWITCH OF THE PATH BAR OR OF A PANEL SET: one a settings row holds through the settings, so the row shows what the chip set; one the bar holds kept for the while the program runs.
+  - `fn set_switch(&mut self, asked: SwitchAsk)` - A SWITCH OF THE PATH BAR OR OF A PANEL SET: one a settings row holds through the settings, so the row shows what the chip set; one the bar holds kept for the while the program runs.
   - `fn settings(&mut self, asked: SettingsAsk)` - A SETTING CHANGED through the store's one door, and the effects it names carried out.
   - `fn settings_applied(&mut self, applied: qymcad_settings::Applied)` - What a changed record answered carried out: its notes said, its effects performed by their owners.
   - `fn scheme(&mut self, edit: qymcad_ui::SchemeEdit)` - AN EDIT OF THE COLOUR SCHEMES carried out by the look; a scheme it made or left is chosen through the setting, and what it says is said.
@@ -1600,6 +1637,13 @@ WHAT THE PROGRAM SAYS of a sketch entered and of a profile of the settings writt
 - `pub(super) const PROFILE_NAME: &str` - The name a profile of the settings is offered under, as released.
 - `pub(super) fn profile_filter() -> Vec<FileFilter>` - The chooser's filter of a profile of the settings: a RON file.
 - `pub(super) fn profile_failed(refusal: &impl Said) -> Notice` - A profile of the settings not written or not read, said as the released window said it.
+
+## `qymcad::program::seats`
+
+WHAT THE ANSWER TO "THE SUPPORT IS GONE" DOES ([`crate::panels::seat_lost`]): a datum plane laid where each sketch
+
+- `const SEAT_A_SKETCH: Code` - The command that seats a sketch on another face or plane, in the workbench worked in.
+- `pub(crate) fn answered(program: &mut Program, ask: SeatLostAsk)` - The answer to the question about sketches without their support.
 
 ## `qymcad::program::tool`
 
@@ -1689,7 +1733,7 @@ THE SCENE OF A FRAME, made by the scene crate's one door ([`scene_of`]) from wha
 - `pub(crate) fn laid_over_by(program: &crate::program::Program, hover: &Hover) -> Vec<Arc<dyn ViewLayout>>` - What the workbenches lay over the view now for `program`: what its tool in hand drafts, the item of a list under the pointer ([`laid_over`]).
 - `pub(crate) fn laid_over(world: &World, hover: &Hover, drafted: Option<&OpRequest>, listed: Option<AnyId>, held: &crate::program::tool::Holding) -> Vec<Arc<dyn ViewLayout>>` - WHAT THE WORKBENCHES LAY OVER THE VIEW NOW (the badges of the constraints and the dimensions of the open sketch), `hover` what the pointer was over, `drafted` what the tool in hand would apply now, `listed` what the item of a list under the pointer stands for: the one value the view draws and the picker hits, read the same by a check.
 - `pub(crate) struct HeldAsk` - What the tool in hand asks of the scene: when the base planes stand, the sketches it works on, and the node it edits.
-- `pub(crate) fn held_ask(program: &crate::program::Program) -> HeldAsk` - WHAT THE TOOL IN HAND ASKS OF THE SCENE: the base planes beside the bodies while it takes a plane, so a base plane clear of a body is clicked, as the released program offered them while a sketch plane was chosen; the sketches it works on shown, a sketch an operation was made of among them.
+- `pub(crate) fn held_ask(program: &crate::program::Program) -> HeldAsk` - WHAT THE TOOL IN HAND ASKS OF THE SCENE: the base planes beside the bodies while it takes a plane, so a base plane clear of a body is clicked, as the released program offered them while a sketch plane was chosen; the sketches it works on shown, a sketch an operation was made of among them; the sketches and datums selected whole shown too.
 - `pub(crate) fn scene_now(world: &World, hand: &HeldAsk, cache: &mut SceneCache) -> Arc<Scene>` - THE SCENE SHOWN NOW, the looks the tool in hand asks for laid on it and those the workbenches ask where the person stands (the bodies of a clash), each workbench through its own door; the base planes beside the bodies and the sketches in hand and the bodies a node edited is built from as `hand` says ([`held_ask`]).
 - `pub(crate) fn scene_cut(world: &World, hand: &HeldAsk, cache: &mut SceneCache, section: Option<qymcad_scene::SectionPlane>) -> Arc<Scene>` - The scene of the view as [`scene_now`] makes it, cut by `section` instead of the view's: the picture of a part saved into the library is drawn whole, whatever the view cuts away.
 - `pub(crate) fn used_sketches(world: &World) -> UsedSketches` - Whether a sketch an operation is made of is hidden while the person has not ticked it: as the setting "Hide the sketch after the first operation" of whichever workbench declares it stands; shown while none declares it.

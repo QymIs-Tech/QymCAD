@@ -247,6 +247,7 @@ The ask records of the operations that sweep a plane profile into a body: prism,
 - `pub enum ToolEnds` - What becomes of the ends of a prism tool where they meet the body it cuts.
 - `pub struct ToolSpan` - How far a prism tool reaches along the normal of its plane: from `start` for `length` (both signed millimetres along the normal), and what becomes of its ends.
 - `pub struct FaceOn` - A face of a body the session holds.
+- `pub struct FacesOn` - Faces of a body, held by the kernel.
 - `pub enum PrismReach` - How far a prism reaches.
 - `pub struct PrismAsk` - A prism: the regions of a profile pushed along the normal of their plane, combined with the source body.
 - `pub struct RevolveTurn` - How far a revolve turns, and which way from the sketch plane.

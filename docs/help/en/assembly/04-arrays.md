@@ -10,6 +10,9 @@ A row of identical parts is placed by a pattern, not by copying.
 2. The box by the picks holds the section **Direction 1**: **Axis** - X, Y or Z, **Copies** and **Pitch**. For a grid
    press the title **Direction 2** (and on top of it **Direction 3**) - each with its own axis, copies and
    pitch. Every number has a **ref.** tick.
+   **Edge** in the list of an axis runs the copies along a line you click instead: a straight body edge, two
+   vertices, a datum axis or a line of a sketch. The copies follow the line when it moves; a negative pitch runs them
+   the other way along it.
 3. **Enter** applies, **Esc** cancels.
 
 ## Circular pattern of components

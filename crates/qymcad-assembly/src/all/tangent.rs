@@ -21,7 +21,7 @@ use qymcad_tool::FrameHooks;
 use super::kit::{
     Asked, Basis, Built, Counts, Done, FIRST_TOP, Follows, Held, ONE, Recipe, Records, SECOND_TOP, SlotDraft,
     anchor_of, anchor_values, contract, counted, elsewhere, fixture, head, held, level_of, mate_request, missed_said,
-    no_press, nothing_derived, one_tool, put_down, refused, said, said_asked, said_done, slot, topo, values_only,
+    no_press, nothing_derived, one_tool, put_down, refused, said, said_asked, said_done, slot, topo,
 };
 use crate::common::{KitFault, ToolGroup, bench, tool_id};
 
@@ -153,7 +153,7 @@ impl Recipe for Tangent {
 
     /// The two faces the mate holds into their slots, as they were picked.
     fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        let mut state = values_only(&self.spec, target, read)?;
+        let mut state = usual::reopen_from_values(&self.spec, target, read)?;
         let ReopenTarget::Mate(mate) = *target else { return Ok(state) };
         let Some(MateKind::Tangent(tangent)) = read.doc.mate(mate).map(|m| &m.kind) else { return Ok(state) };
         state.slots.insert(self.first.clone(), SlotFill::of(anchor_values(&tangent.first.surface)));
@@ -185,8 +185,9 @@ fn flat(value: &SlotValue, read: &ToolRead<'_>) -> bool {
 }
 
 /// The contract of the tangent: the front face of the block, then the round face of the shaft; the top of the block
-/// after its front is refused as a second flat face; one mate, no connector. The round face first and the flat face second make the same mate; on
-/// two blocks, the top of one and the top of the other are two flat faces and are refused.
+/// after its front is refused as a second flat face; one mate, no connector. The round face first and the flat face
+/// second make the same mate; on two blocks, the top of one and the top of the other are two flat faces and are
+/// refused.
 fn built() -> Result<Built, KitFault> {
     let tool = Tangent::new()?;
     let made = counted(

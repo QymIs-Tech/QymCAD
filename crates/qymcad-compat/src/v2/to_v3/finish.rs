@@ -4,9 +4,9 @@
 use qymcad_curve2::thread::{Hand, ThreadSide, ThreadStandard};
 use qymcad_doc::{
     AugerFeature, AugerSize, BodyRef, ByStandard, ChamferFeature, ChamferReference, ChamferSize, DraftFeature,
-    FaceOfPair, FeatureKind, FilletFeature, HelixRun, HoleFeature, HolePlace, HoleShape, HoleShift, LegOrder, Pull,
-    PushFaceFeature, RemoveFaceFeature, ShellFeature, ShellSide, ThickenFeature, ThickenJoin, ThreadFeature,
-    ThreadPitch, ThreadSize, TopoRef, VertexRadius,
+    FaceOfPair, FeatureKind, FilletFeature, FilletPartial, HelixRun, HoleFeature, HolePlace, HoleShape, HoleShift,
+    LegOrder, Pull, PushFaceFeature, RemoveFaceFeature, ShellFeature, ShellSide, ThickenFeature, ThickenJoin,
+    ThreadFeature, ThreadPitch, ThreadSize, TopoRef, VertexRadius,
 };
 
 use super::super::old::feature::{
@@ -156,7 +156,7 @@ fn blend(cx: &mut Ctx<'_>, node: &FeatureNode) -> Result<FeatureKind, UpgradeRef
                 legs: qymcad_doc::FilletLegs::Equal,
                 counted_from: Vec::new(),
                 edge_spans: Vec::new(),
-                partial: qymcad_doc::FilletPartial::Whole,
+                partial: FilletPartial::Whole,
                 source: cx.body(*src)?,
                 edges: cx.topo(n, edges)?,
                 radius: cx.value(n, "radius", *radius),
@@ -195,6 +195,9 @@ fn blend(cx: &mut Ctx<'_>, node: &FeatureNode) -> Result<FeatureKind, UpgradeRef
                 corner: qymcad_doc::ChamferCorner::Flat,
                 overflow: qymcad_doc::BlendOverflow::KeepEdge,
                 edge_sizes: Vec::new(),
+                partial: FilletPartial::Whole,
+                edge_spans: Vec::new(),
+                counted_from: Vec::new(),
             })
         }
         OldKind::Sketch { .. }

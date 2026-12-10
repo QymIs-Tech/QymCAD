@@ -106,6 +106,9 @@ fn chamfer(rim: &Rim, size: ChamferSize, from: FaceOfPair) -> FeatureKind {
         corner: qymcad_doc::ChamferCorner::Flat,
         overflow: qymcad_doc::BlendOverflow::KeepEdge,
         edge_sizes: Vec::new(),
+        edge_spans: Vec::new(),
+        partial: qymcad_doc::FilletPartial::Whole,
+        counted_from: Vec::new(),
     })
 }
 
@@ -249,7 +252,7 @@ fn a_shell_and_two_arrays_each_use_up_the_body_before_them_and_the_block_rebuild
         source: Bench::body_ref(row_node),
         count: Value::literal(6.0),
         angle: Value::literal(360.0),
-        axis: ArrayAxis::PartZ,
+        axis: ArrayAxis::Part(qymcad_doc::Axis3::Z),
     });
     let ringed = make(&mut bench, ring);
     assert!(matches!(&ringed, Came::Built(held) if held.bodies == 1), "the ring: {ringed:?}, not one body");

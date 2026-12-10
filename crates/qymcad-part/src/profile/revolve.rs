@@ -28,8 +28,7 @@ use super::frame::{
 };
 use super::regions::{Asks, Held, Regions};
 use crate::common::{
-    AxisRead, PartFault, article, axis_hit, bench, body_axis, builtin, captioned, edited_kind, follows_unchanged,
-    part_worked, sketch_on, tool_id,
+    PartFault, article, bench, builtin, captioned, edited_kind, follows_unchanged, part_worked, sketch_on, tool_id,
 };
 use qymcad_tool::FrameHooks;
 
@@ -172,7 +171,7 @@ enum AxisHeld {
 }
 
 impl Keys {
-    /// The axis a value of the sheet or of a datum names: an axis of the sheet, a line, a datum axis.
+    /// The axis of its own sheet a value names: the X or the Y of the sketch.
     fn sheet_axis(value: &SlotValue) -> Option<RevolveAxis> {
         match value {
             SlotValue::Sheet(SheetPoint { sketch: _, at: _, on: Some(SketchHit::Axis(axis)) }) => {
@@ -181,31 +180,27 @@ impl Keys {
                     SheetAxis::Y => Axis2::Y,
                 }))
             }
-            // A line clicked comes with the place on it the click stood at; a line selected before, as the line.
-            SlotValue::Item(Picked { item: ItemRef::Record(AnyId::Entity(line)), sub: _ })
-            | SlotValue::Sheet(SheetPoint { sketch: _, at: _, on: Some(SketchHit::Curve { curve: line, at: _ }) }) => {
-                Some(RevolveAxis::Line(*line))
-            }
-            SlotValue::Item(Picked { item: ItemRef::Record(AnyId::Axis(axis)), sub: _ })
-            | SlotValue::Axis(AxisRef::Datum(axis)) => Some(RevolveAxis::Datum(*axis)),
             SlotValue::Item(_)
-            | SlotValue::Axis(AxisRef::Edge(_) | AxisRef::FaceAxis(_))
+            | SlotValue::Axis(_)
             | SlotValue::Plane(_)
             | SlotValue::Space(_)
             | SlotValue::Sheet(_) => None,
         }
     }
 
-    /// The axis the slot holds: an axis of the sheet or a datum, else one taken off a body.
+    /// The axis the slot holds: an axis of the sheet, else the axis every tool reads off its slot - a datum axis, a
+    /// line of a sketch, an axis off a body ([`usual::picked_axis`]).
     fn axis_held(&self, state: &ToolState, read: &ToolRead<'_>) -> AxisHeld {
         let values = state.values(&self.axis);
         if let Some(axis) = values.iter().find_map(Keys::sheet_axis) {
             return AxisHeld::Axis(axis);
         }
-        match body_axis(values, read) {
-            AxisRead::Body(on) => AxisHeld::Axis(RevolveAxis::Body(on)),
-            AxisRead::Waits => AxisHeld::Waits,
-            AxisRead::Nothing => AxisHeld::Nothing,
+        match usual::picked_axis(values, read) {
+            usual::PickedAxis::Datum(axis) => AxisHeld::Axis(RevolveAxis::Datum(axis)),
+            usual::PickedAxis::Line(line) => AxisHeld::Axis(RevolveAxis::Line(line)),
+            usual::PickedAxis::Body(on) => AxisHeld::Axis(RevolveAxis::Body(on)),
+            usual::PickedAxis::Waits => AxisHeld::Waits,
+            usual::PickedAxis::Nothing => AxisHeld::Nothing,
         }
     }
 
@@ -225,7 +220,7 @@ impl Keys {
 
     /// The values of the axis slot that hold an axis of a record: an axis taken off a body comes back on the body the
     /// record names, built or not.
-    fn axis_values(axis: &RevolveAxis, sketch: Option<Id<SketchRec>>) -> Vec<SlotValue> {
+    fn axis_values(axis: &RevolveAxis, sketch: Option<Id<SketchRec>>, doc: qymcad_doc::DocView<'_>) -> Vec<SlotValue> {
         match axis {
             RevolveAxis::Sketch(axis) => sketch
                 .map(|sketch| {
@@ -237,7 +232,7 @@ impl Keys {
                 })
                 .into_iter()
                 .collect(),
-            RevolveAxis::Line(line) => vec![SlotValue::Item(Picked::whole(ItemRef::Record(AnyId::Entity(*line))))],
+            RevolveAxis::Line(line) => usual::line_value(doc, *line),
             RevolveAxis::Datum(axis) => vec![SlotValue::Axis(AxisRef::Datum(*axis))],
             RevolveAxis::Body(on) => usual::axis_values(on),
         }
@@ -265,7 +260,7 @@ impl Hooks for Keys {
         }
         // the axis taken lets its switch go, as the released pick of an axis ended with the pick; the first of two
         // vertices keeps it on for the second
-        match axis_hit(state, &self.axis, answer) {
+        match usual::axis_hit(state, &self.axis, answer, read) {
             HitAnswer::Replace(mut next) => {
                 if let AxisHeld::Axis(_) = self.axis_held(&next, read) {
                     next.switches.insert(self.pick_axis.clone(), Lit::Off);
@@ -307,12 +302,12 @@ impl Hooks for Keys {
     }
 
     fn reopen(&self, spec: &ToolSpec, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        let mut state = usual::reopen_from_values(spec, target, &read.doc)?;
+        let mut state = usual::reopen_from_values(spec, target, read)?;
         let ReopenTarget::Node(node) = target else { return Ok(state) };
         let Some(record) = read.doc.node(*node) else { return Ok(state) };
         let FeatureKind::Revolve(revolve) = &record.kind else { return Ok(state) };
         self.regions.put_back(&mut state, Held { contours: &revolve.profiles, faces: &revolve.faces }, read.doc);
-        let values = Keys::axis_values(&revolve.axis, self.regions.sketch_of(&state));
+        let values = Keys::axis_values(&revolve.axis, self.regions.sketch_of(&state), read.doc);
         state.slots.insert(self.axis.clone(), SlotFill::of(values));
         state.modes.insert(self.combines.group.clone(), self.combines.choice(revolve.combine).clone());
         let way = if revolve.turn.way == Way::BothWays { &self.symmetric } else { &self.one_side };

@@ -294,11 +294,15 @@ fn a_row_measured_from_a_line_lives_through_reopen_save_delete_and_undo() {
     if !copies_at(&reopened, &[up(10.0), up(20.0)]) {
         faults.push(format!("reopened with 3: copies at {:?}", reopened.copies));
     }
+    let sketch = super::open_sketch(&mut driver);
     let file = driver.home().file("row.qcad");
     driver.save_as(&file).expect("saved");
     driver.settle().expect("written");
     driver.open(&file).expect("opened");
     driver.settle().expect("read");
+    // a project opens out of every sketch: the sketch is opened again as a person opens it, by its row
+    driver.open_row(qymcad_doc::AnyId::Sketch(sketch)).expect("the sketch opened again");
+    driver.settle().expect("settled");
     let opened = standing(&mut driver);
     if !matches!(opened.from, Some(RowFrom::Line(_))) || !copies_at(&opened, &[up(10.0), up(20.0)]) {
         faults.push(format!("opened again: from {:?}, copies at {:?}", opened.from, opened.copies));

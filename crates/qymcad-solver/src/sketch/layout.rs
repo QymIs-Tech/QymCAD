@@ -309,6 +309,7 @@ pub(crate) fn points_of(constraint: &SolverConstraint) -> Vec<PointKey> {
         SolverConstraint::Image { source, image, .. } => vec![*source, *image],
         SolverConstraint::Angle { vertex, first_arm, second_arm, .. } => vec![*first_arm, *vertex, *second_arm],
         SolverConstraint::Midpoint { point, of } => vec![*point, of.from, of.to],
+        SolverConstraint::Turned(turning) => vec![turning.centre, turning.from, turning.to],
         SolverConstraint::MidpointOnArc { point, of } => vec![*point, of.centre, of.start, of.end],
         SolverConstraint::TangentLine { line, centre } => vec![line.from, line.to, *centre],
         SolverConstraint::PointOnLine { point, line } | SolverConstraint::DistanceToLine { point, line, .. } => {
@@ -389,6 +390,7 @@ pub(crate) fn radii_needed(constraint: &SolverConstraint) -> Vec<PointKey> {
         | SolverConstraint::Angle { .. }
         | SolverConstraint::AngleLines { .. }
         | SolverConstraint::Midpoint { .. }
+        | SolverConstraint::Turned(_)
         | SolverConstraint::MidpointOnArc { .. }
         | SolverConstraint::Symmetric { .. }
         | SolverConstraint::Image { .. }
@@ -447,6 +449,7 @@ pub(crate) fn curves_of(constraint: &SolverConstraint) -> Vec<&CurveVar> {
         | SolverConstraint::Angle { .. }
         | SolverConstraint::AngleLines { .. }
         | SolverConstraint::Midpoint { .. }
+        | SolverConstraint::Turned(_)
         | SolverConstraint::MidpointOnArc { .. }
         | SolverConstraint::TangentLine { .. }
         | SolverConstraint::TangentCircles { .. }

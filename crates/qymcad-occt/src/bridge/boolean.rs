@@ -7,9 +7,10 @@ use qymcad_kernel_port::{ImageNames, Joining, MirrorKeeps, PatternJoins, SolidIn
 use qymcad_math::{Placement, Plane};
 
 use crate::ffi::{
-    Code, QymBooleanAsk, QymImageNames, QymJoining, QymMirrorAsk, QymMirrorKeeps, QymMoveAsk, QymPatternAsk,
-    QymPatternJoins, QymPlaneAsk, QymScaleAsk, QymSlice, QymTakeSolidAsk, qym_build_boolean, qym_build_mirror,
-    qym_build_move, qym_build_pattern, qym_build_scale, qym_build_split_body, qym_build_take_solid,
+    Code, QymBooleanAsk, QymGatherAsk, QymImageNames, QymJoining, QymMirrorAsk, QymMirrorKeeps, QymMoveAsk,
+    QymPatternAsk, QymPatternJoins, QymPlaneAsk, QymScaleAsk, QymShape, QymSlice, QymTakeSolidAsk, qym_build_boolean,
+    qym_build_gather, qym_build_mirror, qym_build_move, qym_build_pattern, qym_build_scale, qym_build_split_body,
+    qym_build_take_solid,
 };
 
 use super::handles::shape_out;
@@ -118,6 +119,18 @@ pub(crate) fn moved(cx: &Context, source: &Shape, by: Placement, labels: MovedLa
     shape_out("move/build", |out| {
         // SAFETY: the request and the shape it points to live for the call; `out` points at a local.
         unsafe { qym_build_move(cx.record(), &raw const ask, out) }
+    })
+}
+
+/// THE BODIES SET SIDE BY SIDE in one compound, not united, every label kept: the bodies of a part a clone of it
+/// repeats, moved or mirrored as one and parted into a body each.
+pub(crate) fn gather(cx: &Context, bodies: &[&Shape]) -> Result<Shape, Refused> {
+    let pointers: Vec<*const QymShape> = bodies.iter().map(|body| body.ptr()).collect();
+    let ask = QymGatherAsk { bodies: QymSlice::of(&pointers) };
+    shape_out("gather/build", |out| {
+        // SAFETY: the request, the list of bodies and the shapes it points to live for the call; `out` points at a
+        // local.
+        unsafe { qym_build_gather(cx.record(), &raw const ask, out) }
     })
 }
 

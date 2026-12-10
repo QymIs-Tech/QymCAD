@@ -183,7 +183,6 @@ fn a_join_is_no_node_beside_the_feature_and_a_boolean_after_a_split_is_a_node_of
             plane: FeaturePlane::World(qymcad_doc::BasePlane::Xy),
             offset: Value::literal(5.0),
             pieces: PieceCount::of(2),
-            dropped: Vec::new(),
         }),
     );
     let piece = |index: u32| BodyRef { node: split, slot: BodySlot { index } };
@@ -326,7 +325,6 @@ fn a_split_whose_datum_plane_is_deleted_says_the_plane_is_gone() {
             plane: FeaturePlane::Datum(plane),
             offset: Value::literal(0.0),
             pieces: PieceCount::of(2),
-            dropped: Vec::new(),
         }),
     );
     bench.settle();

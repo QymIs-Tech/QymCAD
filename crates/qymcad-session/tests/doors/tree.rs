@@ -73,8 +73,8 @@ fn a_copy_of_a_component_pattern_is_deleted_with_its_pattern() {
     let _block = bench.block(Vec3 { x: 10.0, y: 10.0, z: 5.0 });
     let source = bench.part();
     assert_eq!(bench.session.navigate(ContextChange::To(ContextPath::root())), Navigated::Moved);
-    let row = CompRow { direction: Unit3::X, step: Value::literal(30.0), count: Value::literal(3.0) };
-    let unused = CompRow { direction: Unit3::Y, step: Value::literal(30.0), count: Value::literal(1.0) };
+    let row = CompRow { direction: Unit3::X, step: Value::literal(30.0), count: Value::literal(3.0), along: None };
+    let unused = CompRow { direction: Unit3::Y, step: Value::literal(30.0), count: Value::literal(1.0), along: None };
     let layout = CompPatternLayout::Linear(Box::new(CompRows { first: row, second: unused.clone(), third: unused }));
     let _laid = bench.run(&OpRequest::Assembly(AssemblyOp::Pattern(CompPatternSpec {
         pattern: None,
@@ -139,8 +139,9 @@ fn a_pattern_makes_clones_that_follow_the_source_or_parts_of_their_own_that_do_n
         let block = bench.block(Vec3 { x: 10.0, y: 10.0, z: 5.0 });
         let source = bench.part();
         assert_eq!(bench.session.navigate(ContextChange::To(ContextPath::root())), Navigated::Moved);
-        let row = CompRow { direction: Unit3::X, step: Value::literal(30.0), count: Value::literal(3.0) };
-        let unused = CompRow { direction: Unit3::Y, step: Value::literal(30.0), count: Value::literal(1.0) };
+        let row = CompRow { direction: Unit3::X, step: Value::literal(30.0), count: Value::literal(3.0), along: None };
+        let unused =
+            CompRow { direction: Unit3::Y, step: Value::literal(30.0), count: Value::literal(1.0), along: None };
         let layout =
             CompPatternLayout::Linear(Box::new(CompRows { first: row, second: unused.clone(), third: unused }));
         let spec = CompPatternSpec { pattern: None, source, layout, made };
@@ -482,4 +483,98 @@ fn a_chamfer_that_builds_only_a_hair_short_is_built_so_and_said_so_again() {
         "chamfer 11966 built again stands {:?} with the notes {notes:?}",
         bench.state(chamfer)
     );
+}
+
+/// What a drop of a row carries, or lands on, in the probe of the order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Held {
+    /// The extrusion, an operation of the history.
+    Operation,
+    /// The node of the sketch.
+    Sketch,
+    /// The node of the datum plane.
+    Plane,
+}
+
+/// A SKETCH OR A DATUM IS NEVER PUT BEFORE OR AFTER A NODE BY A DROP, NOR A NODE BEFORE OR AFTER ONE: on a part of a
+/// sketch extruded, a box and a datum plane, every node carried onto every other, at every zone, asks nothing when
+/// either is a sketch or a datum - they stand out of the history - and a move of the order only for an operation
+/// dropped on an operation before or after it. Asked through the door of the order itself, a sketch or a datum moved
+/// is refused in words, nothing changed.
+#[test]
+fn a_sketch_or_a_datum_is_never_reordered_by_a_drop_and_an_operation_never_put_before_or_after_one() {
+    let mut bench = Bench::new("tree-out-of-history-drop");
+    let sketch = bench.sketch();
+    bench.square(sketch, 5.0);
+    let extrusion = bench.extrude(sketch, 3.0);
+    let block = bench.block(Vec3 { x: 2.0, y: 2.0, z: 9.0 });
+    let plane = crate::bench::plane_made(&bench.run(&crate::bench::datum(
+        &bench,
+        crate::bench::plane_from(qymcad_doc::OffsetBase::World(qymcad_doc::BasePlane::Xy), 20.0),
+    )))
+    .expect("the datum plane");
+    let node_of = |bench: &Bench, id: AnyId| {
+        bench.doc(|doc| qymcad_doc::node_holding(doc, id).map(|node| node.id)).expect("the node of a record")
+    };
+    let sketch_node = node_of(&bench, AnyId::Sketch(sketch));
+    let plane_node = node_of(&bench, AnyId::Plane(plane));
+    let id_of = |held: Held| match held {
+        Held::Operation => extrusion,
+        Held::Sketch => sketch_node,
+        Held::Plane => plane_node,
+    };
+    let all = [Held::Operation, Held::Sketch, Held::Plane];
+    let mut faults = Vec::new();
+    for carried in all {
+        for onto in all {
+            for zone in DropZone::ALL {
+                let target = if onto == carried && carried == Held::Operation { block } else { id_of(onto) };
+                if target == id_of(carried) {
+                    continue;
+                }
+                let drop = TreeDrop {
+                    moving: vec![AnyId::Node(id_of(carried))],
+                    target: AnyId::Node(target),
+                    zone,
+                    group_name: Name::Given(String::from("Subassembly")),
+                };
+                let asked = bench.doc(|doc| drop_request(doc, &drop));
+                let in_history = carried == Held::Operation && onto == Held::Operation;
+                let wanted = in_history && zone != DropZone::Onto;
+                if asked.is_some() != wanted {
+                    faults.push(format!("{carried:?} onto {onto:?} at {zone:?}: asked {asked:?}"));
+                }
+            }
+        }
+    }
+    // the window carries a sketch's row as the sketch: dropped on any node it asks nothing
+    for onto in all {
+        for zone in DropZone::ALL {
+            let drop = TreeDrop {
+                moving: vec![AnyId::Sketch(sketch)],
+                target: AnyId::Node(id_of(onto)),
+                zone,
+                group_name: Name::Given(String::from("Subassembly")),
+            };
+            let asked = bench.doc(|doc| drop_request(doc, &drop));
+            if asked.is_some() {
+                faults.push(format!("the sketch carried onto {onto:?} at {zone:?}: asked {asked:?}"));
+            }
+        }
+    }
+    let before = bench.doc(|doc| doc.timeline().order().to_vec());
+    for held in [Held::Sketch, Held::Plane] {
+        let reorder = qymcad_ops::Reorder { node: id_of(held), to: qymcad_doc::NodePlace::AtStart };
+        let outcome = bench.outcome(&OpRequest::Timeline(qymcad_ops::TimelineOp::Reorder(reorder)));
+        let wanted = qymcad_phrase::Phrase::new(qymcad_phrase::key!("timeline-reorder-out-of-history")).key;
+        let said =
+            matches!(&outcome, OpOutcome::Refused(refusal) if qymcad_phrase::Said::phrase(refusal).key == wanted);
+        if !said {
+            faults.push(format!("{held:?} reordered: {outcome:?}"));
+        }
+    }
+    if bench.doc(|doc| doc.timeline().order().to_vec()) != before {
+        faults.push(String::from("the order changed"));
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
 }

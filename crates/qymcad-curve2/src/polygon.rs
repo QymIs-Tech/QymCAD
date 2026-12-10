@@ -148,11 +148,32 @@ pub struct RegularCorner {
 }
 
 impl RegularRing {
+    /// THE TURN FROM ONE CORNER TO THE NEXT of a regular polygon of `sides` corners, counter-clockwise: a whole turn
+    /// over the corners. The one step a polygon is laid by and its corners are held by.
+    #[must_use]
+    pub fn step(sides: usize) -> qymcad_math::Angle {
+        qymcad_math::Angle::radians(core::f64::consts::TAU / qymcad_value::real(sides))
+    }
+
+    /// HALF THE TURN FROM ONE CORNER TO THE NEXT, `pi / sides`: the turn from a corner to the middle of the side after
+    /// it, seen from the middle of the polygon.
+    #[must_use]
+    pub fn half_step(sides: usize) -> qymcad_math::Angle {
+        qymcad_math::Angle::radians(RegularRing::step(sides).to_radians() / 2.0)
+    }
+
+    /// THE APOTHEM OF A REGULAR POLYGON OF `sides` OVER THE RADIUS OF ITS CORNERS, `cos(pi / sides)`: what a polygon
+    /// about a circle (its sides touching it) multiplies by to find the circle, and divides by to find its corners.
+    #[must_use]
+    pub fn apothem_share(sides: usize) -> f64 {
+        RegularRing::half_step(sides).to_radians().cos()
+    }
+
     /// THE CORNER `at` OF THE REGULAR POLYGON ON THIS RING: the drawing of a polygon, its preview and a polygon
     /// profile of a feature lay their corners by it.
     #[must_use]
     pub fn corner(self, at: RegularCorner) -> Point2 {
-        let angle = self.first + core::f64::consts::TAU * qymcad_value::real(at.index) / qymcad_value::real(at.sides);
+        let angle = self.first + RegularRing::step(at.sides).to_radians() * qymcad_value::real(at.index);
         self.middle + qymcad_math::Vec2::at_heading(qymcad_math::Angle::radians(angle)) * self.radius
     }
 }

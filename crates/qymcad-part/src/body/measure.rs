@@ -285,7 +285,7 @@ impl Tool for MeasureTool {
     }
 
     fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        usual::reopen_from_values(&self.spec, target, &read.doc)
+        usual::reopen_from_values(&self.spec, target, read)
     }
 }
 

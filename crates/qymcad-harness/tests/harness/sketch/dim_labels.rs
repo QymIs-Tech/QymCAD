@@ -10,8 +10,9 @@ use crate::settings_pages::{Side, press_at};
 use crate::start;
 
 /// THE FORMULA OF A DIMENSION SHOWS ON ITS LABEL ONCE THE SETTINGS ASK FOR IT: the line's dimension typed as the
-/// formula 2*15 is labelled 30 alone; "Show the formula" ticked on the Sketch's page, the label reads 2*15 = 30, as the
-/// released label joined them (`dim_caption`: the name, the formula, the value). Red before: nothing read the row.
+/// formula 2*15 is labelled fx = 30 - set by a formula, apart from a value typed; "Show the formula" ticked on the
+/// Sketch's page, the label reads 2*15 = 30 (`dim_caption`: the name, the formula, the value). Reported behaviour: a
+/// dimension a driver set looked no different from one typed.
 #[test]
 fn the_formula_of_a_dimension_shows_on_its_label_once_the_settings_ask_for_it() {
     let mut driver = start("dim-formula-label");
@@ -35,7 +36,7 @@ fn the_formula_of_a_dimension_shows_on_its_label_once_the_settings_ask_for_it() 
     driver.close_settings_if_open().expect("the settings closed");
     let asked = words_drawn(&driver);
     driver.quit();
-    assert!(plain.iter().any(|words| words == "30"), "the label of 2*15 reads 30 alone at first: {plain:?}");
+    assert!(plain.iter().any(|words| words == "fx = 30"), "the label of 2*15 reads fx = 30 at first: {plain:?}");
     assert!(asked.iter().any(|words| words == "2*15 = 30"), "the formula asked for, the label reads: {asked:?}");
 }
 

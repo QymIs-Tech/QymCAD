@@ -30,8 +30,8 @@ use super::kit::{
     Asked, BLOCK, Basis, Built, Chosen, Counts, Done, FIRST_CORNER, FIRST_EDGE, FIRST_TOP, Follows, Held, MadeAt, ONE,
     Recipe, Records, SlotDraft, Steps, Typed, anchor_of, assembly_and_values, box_number, choices, chosen,
     connector_of, contract, counted, editing, elsewhere, fact, has_extent, head, key_of, level_of, missed_said,
-    name_kept, nothing_derived, one_tool, put_down, refused, row_value, said_asked, said_done, slot, values_only,
-    when_fact, when_on,
+    name_kept, nothing_derived, one_tool, put_down, refused, row_value, said_asked, said_done, slot, when_fact,
+    when_on,
 };
 use crate::common::{KitFault, ToolGroup, bench, builtin, tool_id};
 use qymcad_tool::Found;
@@ -396,7 +396,7 @@ impl Connector {
     /// The state of a connector reopened: its numbers read back, the connector itself in the anchor slot (a pick
     /// there re-anchors it), where it stands into the mode, its facing into the flip.
     fn reopened(&self, id: Id<ConnectorRec>, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        let mut state = values_only(&self.spec, &ReopenTarget::Connector(id), read)?;
+        let mut state = usual::reopen_from_values(&self.spec, &ReopenTarget::Connector(id), read)?;
         let Some(record) = read.doc.connector(id) else { return Ok(state) };
         state.slots.insert(self.anchor.clone(), SlotFill::of(vec![row_value(AnyId::Connector(id))]));
         if let Ok(point) = key_of(Point::of(record.point)) {
@@ -486,7 +486,7 @@ impl Recipe for Connector {
             | ReopenTarget::Relation(_)
             | ReopenTarget::SketchItem(_)
             | ReopenTarget::CompPattern(_)
-            | ReopenTarget::Mate(_) => values_only(&self.spec, target, read),
+            | ReopenTarget::Mate(_) => usual::reopen_from_values(&self.spec, target, read),
         }
     }
 

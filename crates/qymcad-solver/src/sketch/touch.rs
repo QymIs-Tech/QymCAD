@@ -9,7 +9,7 @@ use super::{
     PointVar, RadiusVar, SketchProblem, TouchPlaces,
 };
 use qymcad_curve2::{Curve, Segment2, Sweep, Winding};
-use qymcad_math::{Angle, Length, Point2};
+use qymcad_math::{Length, Point2};
 
 /// Where the two curves of `pair` touch, or would, with the points and radii of `problem` where they stand: a place
 /// along each, of several the nearest to [`CurvePair::near`]. `None` where they run the same way nowhere.
@@ -85,7 +85,7 @@ fn drawn_var(problem: &mut SketchProblem, curve: &Curve) -> Option<CurveVar> {
                     centre,
                     start: point(ends.start),
                     end: point(ends.end),
-                    winding: winding_of(turn),
+                    winding: Winding::of_signed(turn.to_radians()),
                 }),
                 (Sweep::Whole, _) | (Sweep::Part(_), None) => CurveVar::Circle { centre },
             };
@@ -99,18 +99,15 @@ fn drawn_var(problem: &mut SketchProblem, curve: &Curve) -> Option<CurveVar> {
                 minor: point(oval.centre + oval.minor),
             };
             let span = match (oval.sweep, curve.ends()) {
-                (Sweep::Part(turn), Some(ends)) => {
-                    Some(EllipseSpan { from: point(ends.start), to: point(ends.end), winding: winding_of(turn) })
-                }
+                (Sweep::Part(turn), Some(ends)) => Some(EllipseSpan {
+                    from: point(ends.start),
+                    to: point(ends.end),
+                    winding: Winding::of_signed(turn.to_radians()),
+                }),
                 (Sweep::Whole, _) | (Sweep::Part(_), None) => None,
             };
             CurveVar::Ellipse { ellipse, span }
         }
         Curve::Spline(_) => return None,
     })
-}
-
-/// The way a sweep runs: a positive one counter-clockwise.
-fn winding_of(turn: Angle) -> Winding {
-    if turn.to_radians() >= 0.0 { Winding::CounterClockwise } else { Winding::Clockwise }
 }

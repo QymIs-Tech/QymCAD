@@ -1,12 +1,12 @@
 //! EVERYTHING AUTHORED SURVIVES SAVE AND OPEN, AND A FILE NAMES THE BUILD THAT WROTE IT.
 //!
-//! The grown document (`every_kind_document.rs`: a dimension of every kind, every primitive shape, a fillet picking
-//! 60 edges, a chamfer of the edges picked only, a shell, two arrays) with a node switched off, a node renamed, the rollback bar moved, a value
-//! named, a value under a formula, every property of the document written and the settings off their factory values,
-//! goes through the file and its text and comes back equal, with the same key. A pick list stays one level deep
-//! however many elements are picked, so the file of 60 or 200 picks reads back; the document's tessellation quality and
-//! units are in the file; the stamp of the build is in the text, apart from the person's own version mark, and writing
-//! the file leaves the document's key as it was.
+//! The grown document (`every_kind_document.rs`: a dimension of every kind, every primitive shape, a fillet picking 60
+//! edges, a chamfer of the edges picked only, a shell, two arrays) with a node switched off, a node renamed, the
+//! rollback bar moved, a value named, a value under a formula, every property of the document written and the settings
+//! off their factory values, goes through the file and its text and comes back equal, with the same key. A pick list
+//! stays one level deep however many elements are picked, so the file of 60 or 200 picks reads back; the document's
+//! tessellation quality and units are in the file; the stamp of the build is in the text, apart from the person's own
+//! version mark, and writing the file leaves the document's key as it was.
 
 use qymcad_doc::*;
 use qymcad_kernel_port::{NameSource, NewName};
@@ -181,4 +181,19 @@ fn every_unit_is_a_property_of_the_file_and_of_the_key() {
         }
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// THE Z OF THE PART A FILE OF AN EARLIER BUILD WROTE AS `PartZ` READS AS `Part(Z)`: the grown document, whose
+/// circular array turns about the Z of the part, written - the text holds `Part(Z)`; the same text with the axis
+/// written `PartZ`, as an earlier build wrote it, opens as the same document, with the same key. One form of one axis
+/// is held; the other is read.
+#[test]
+fn the_z_of_the_part_written_part_z_by_an_earlier_build_reads_as_part_of_z() {
+    let written = written();
+    let doc = &written.history.head().doc;
+    let text = to_ron(&to_file(doc, &producer(), written.history.ids())).expect("the file is written");
+    assert!(text.contains("Part(Z)"), "GUARD: the circular array is written about Part(Z)");
+    let earlier = text.replacen("Part(Z)", "PartZ", 1);
+    let opened = reopened(&earlier).expect("the file of an earlier build opens");
+    assert_eq!(opened.document.authored_key(), doc.authored_key(), "PartZ read as another axis than Part(Z)");
 }

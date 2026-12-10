@@ -9,26 +9,47 @@ use crate::records::{ComponentKind, Node};
 
 /// Runs the checks of the timeline.
 pub(super) fn check(view: DocView<'_>, faults: &mut Faults) {
-    order(view, faults);
+    if order(view, faults) {
+        reads_in_turn(view, faults);
+    }
     holders(view, faults);
     for node in view.timeline().nodes().iter() {
         body_in_assembly(view, node, faults);
     }
 }
 
-/// The order lists every node of the store exactly once and nothing else.
-fn order(view: DocView<'_>, faults: &mut Faults) {
+/// Whether the order lists every node of the store exactly once and nothing else; each breach a fault.
+fn order(view: DocView<'_>, faults: &mut Faults) -> bool {
     let mut listed = BTreeSet::new();
     let timeline = view.timeline();
+    let mut sound = true;
     for node in timeline.order() {
         if !listed.insert(*node) || !timeline.nodes().contains(*node) {
             faults.plain(FaultCode::TimelineOrder, AnyId::Node(*node));
+            sound = false;
         }
     }
     for node in timeline.nodes().ids() {
         if !listed.contains(&node) {
             faults.plain(FaultCode::TimelineOrder, AnyId::Node(node));
+            sound = false;
         }
+    }
+    sound
+}
+
+/// THE ORDER OF A SOUND TIMELINE, judged by the one judge of an edit ([`crate::edit::order_verdict`]): an operation
+/// standing before an operation it reads, itself or through sketches and datums, and a node reading round, each a
+/// fault - so a file is refused for exactly what an edit refuses.
+fn reads_in_turn(view: DocView<'_>, faults: &mut Faults) {
+    let verdict = crate::edit::order_verdict(view, &crate::NodeReads::of(view, &crate::RecordNodes::of(view)));
+    for late in verdict.late {
+        let to = AnyId::Node(late.read);
+        faults.say(FaultCode::ReadsLater, FaultPlace::Record(AnyId::Node(late.reader)), FaultFacts::Reference { to });
+    }
+    for node in verdict.round {
+        let to = AnyId::Node(node);
+        faults.say(FaultCode::ReadsLater, FaultPlace::Record(AnyId::Node(node)), FaultFacts::Reference { to });
     }
 }
 

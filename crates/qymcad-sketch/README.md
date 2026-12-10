@@ -38,7 +38,7 @@ holds; it opens on where the value is named and holds no formula.
 - `Workbench::outlines` - every other sketch shown only in hand while a sketch is open and "Show sketches" is off
 - `Workbench::act` - the arrow's row puts the tool in hand down; construction turns the curves selected by taking its
   tool from the door the command was run from (a button, a key), or with none selected switches what is drawn next
-- `Workbench::panel`, `Workbench::ui_event` - the panel of the open sketch and what its rows ask (rename, stitch, a dimension made a reference, a constraint deleted or selected, the switch of the badges, the parameters window); the same door answers the rows of the card of a closed sketch
+- `Workbench::panel`, `Workbench::ui_event` - the panel of the open sketch and what its rows ask (rename, stitch, a dimension made a reference, a constraint deleted or selected, the switch of the badges, the switch of the dimensions, the parameters window); the same door answers the rows of the card of a closed sketch
 - `Workbench::record_card` - the card of a sketch picked and not open, and the card of a free contour picked (its state, points and area, and its copies offset outwards or inwards by the offset of the settings)
 - `Workbench::card` - an empty card: what the sketch shows besides its tools is its panel
 - `Workbench::layouts` - the badges of the constraints, the dimensions (their captions led by the name and the formula of the value as the settings ask), the notes and the tangent handles of the picked splines of the open sketch, laid on its sheet, drawn and hit from one value each

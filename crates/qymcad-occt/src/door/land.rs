@@ -100,15 +100,21 @@ pub(crate) fn lines(display: &Display) -> Vec<EdgeLine> {
         .edges
         .iter()
         .filter_map(|row| {
-            Some(EdgeLine { name: row.label.name()?, points: row.polyline.clone(), junction: row.junction })
+            Some(EdgeLine {
+                name: row.label.name()?,
+                points: row.polyline.clone(),
+                junction: row.junction,
+                faces: row.faces.iter().filter_map(|face| face.name()).collect(),
+            })
         })
         .collect()
 }
 
 /// The named edges ending at each vertex of a listing, by the vertex's place among [`EdgeList::vertices`]: an edge
 /// ending there once is [`EdgeEnds::Start`] or [`EdgeEnds::Finish`] of it; a closed edge, whose two ends are the one
-/// vertex of the shape, is listed once with [`EdgeEnds::Both`]. The one reading of which edges meet at a vertex: the names of the vertices
-/// ([`crate::naming::vertices`]) and the vertex list of a landed body ([`vertices`]) are both made from it.
+/// vertex of the shape, is listed once with [`EdgeEnds::Both`]. The one reading of which edges meet at a vertex: the
+/// names of the vertices ([`crate::naming::vertices`]) and the vertex list of a landed body ([`vertices`]) are both
+/// made from it.
 pub(crate) fn meetings(list: &EdgeList) -> Vec<Vec<MeetingEdge>> {
     let mut meetings: Vec<Vec<MeetingEdge>> = vec![Vec::new(); list.vertices.len()];
     let mut meet = |at: u32, met: MeetingEdge| {

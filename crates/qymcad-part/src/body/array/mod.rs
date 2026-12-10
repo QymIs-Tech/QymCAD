@@ -15,7 +15,7 @@ use qymcad_math::{Point3, tol};
 use qymcad_phrase::Key;
 use qymcad_phrase::key;
 use qymcad_tool::{
-    Condition, FieldAnchor, FieldDefault, FieldKey, FieldSpec, FieldValue, Lit, NameReach, Naming, OpField, Outcome,
+    FieldAnchor, FieldDefault, FieldKey, FieldSpec, FieldValue, Lit, NameReach, Naming, OpField, Outcome,
     PiecesOutcome, Shown, SwitchKey, SwitchSpec,
 };
 
@@ -25,14 +25,6 @@ pub(super) use linear::linear;
 use super::{block, from_origin};
 use crate::common::builtin;
 use crate::common::copies;
-
-/// `shown` and `more` together.
-fn and(shown: &Shown, more: Condition) -> Shown {
-    match shown {
-        Shown::Always => Shown::When(more),
-        Shown::When(condition) => Shown::When(Condition::All(vec![condition.clone(), more])),
-    }
-}
 
 /// A field of a pattern, a number of its node.
 fn pattern_field(key: FieldKey, caption: Key, number: OpNumber) -> FieldSpec {

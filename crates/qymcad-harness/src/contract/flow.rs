@@ -369,7 +369,7 @@ impl Run<'_> {
             .harness()
             .held(|tool| match tool.spec.field(field).map(|spec| &spec.shown) {
                 Some(qymcad_tool::Shown::When(condition)) => condition.reveal(tool.state),
-                Some(qymcad_tool::Shown::Always) | None => None,
+                Some(qymcad_tool::Shown::Always | qymcad_tool::Shown::ByCommand) | None => None,
             })
             .flatten();
         let Some(reveal) = reveal.filter(|r| !r.modes.is_empty() || !r.switches.is_empty()) else { return Ok(()) };
@@ -400,8 +400,8 @@ impl Run<'_> {
     /// refused on the values it stands on, says in red on its plate what of them it cannot give, or waits for a value:
     /// a split with no shift cuts nothing, a turn waits for its angle (the released turn stood on 0 and turned
     /// nothing), a thread at the fresh clearance of 0.2 on M20 x 2.5 says it is capped, and the released acceptance
-    /// typed the value before Enter (`When::Before`). A field not shown then is not typed. A drawing's box left untouched lays its shape free:
-    /// a size not typed holds nothing.
+    /// typed the value before Enter (`When::Before`). A field not shown then is not typed. A drawing's box left
+    /// untouched lays its shape free: a size not typed holds nothing.
     pub(super) fn typed_when_refused(&mut self) -> Result<(), DriverError> {
         if matches!(self.spec.flow, qymcad_tool::Flow::Drawing(_)) {
             return Ok(());
@@ -434,8 +434,8 @@ impl Run<'_> {
 
     /// THE ORDINARY USE, and the document a step back, a Cancel or another tool taken must leave as it stands: the
     /// fixture as it was built - or, for a drawing tool that lays each shape on the click that completes it and for an
-    /// action that acted on its clicks, the document with that laid. A shape laid is a step of its own, as each segment of a chain was in the released
-    /// program: Esc closes its box and puts the tool down, and the shape stays.
+    /// action that acted on its clicks, the document with that laid. A shape laid is a step of its own, as each segment
+    /// of a chain was in the released program: Esc closes its box and puts the tool down, and the shape stays.
     pub(super) fn ordinary_kept(&mut self) -> Result<Snapshot, DriverError> {
         let before = self.ordinary()?;
         match self.spec.flow {
@@ -769,7 +769,8 @@ pub(super) fn gesture(error: DriverError) -> PointFault {
     PointFault::Driver { error }
 }
 
-/// The faults of a result against `outcome`, measured from `before`: one fault naming every mismatch, none when it holds.
+/// The faults of a result against `outcome`, measured from `before`: one fault naming every mismatch, none when it
+/// holds.
 pub(super) fn outcome_faults(
     driver: &mut Driver,
     outcome: &qymcad_tool::Outcome,

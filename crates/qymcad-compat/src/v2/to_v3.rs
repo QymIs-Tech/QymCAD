@@ -17,7 +17,6 @@ mod finish;
 mod free;
 mod held;
 mod holders;
-mod order;
 mod pattern_row;
 mod sketch;
 mod timeline;
@@ -305,7 +304,6 @@ pub(crate) fn convert(old: &OldDocument) -> Result<V3, UpgradeRefusal> {
     let colours = values::colours(&mut cx, &built)?;
     let mut readers = apart::Readers { timeline: &mut built.timeline, names: &mut names };
     apart::sketch_items_apart(&apart, &mut sketches.records, &mut readers);
-    order::planes_before_sketches(&mut built.timeline, &order::Datums { sketches: &sketches.records, planes: &planes });
     let sources = values::sources(old)?;
     let free_contours = free::free_contours(old)?;
     cx.unplaced_formulas();

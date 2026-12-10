@@ -190,17 +190,7 @@ impl Facts {
 
 /// The world points of the triangles of a named face of a body.
 fn face_points(derived: &BodyDerived, name: NameId, world: Placement) -> Vec<Point3> {
-    let mesh = derived.built.mesh();
-    derived
-        .built
-        .faces()
-        .iter()
-        .filter(|f| f.name == name)
-        .flat_map(|f| f.face.triangles().iter())
-        .filter_map(|t| mesh.placed(*t))
-        .flat_map(|t| t.corners)
-        .map(|p| world.point(p))
-        .collect()
+    derived.built.face_corners(&name).map(|p| world.point(p)).collect()
 }
 
 /// Whether `moved` shares more than a face with any of `others`.
@@ -258,6 +248,10 @@ impl DerivedFacts for Facts {
 
     fn passed_on(&self, view: DocView<'_>, node: Id<Node>) -> Option<BodyRef> {
         qymcad_rebuild::passed_on(view, node).map(BodyRef::from)
+    }
+
+    fn stands_in(&self, node: Id<Node>, asked: BodyRef) -> BodyRef {
+        self.derived.node(node).map_or(asked, |derived| BodyRef::from(derived.stands_in(BodyKey::from(asked))))
     }
 
     fn bodies_shown(&self, part: Id<ComponentRec>) -> usize {
@@ -457,6 +451,19 @@ impl DerivedFacts for Facts {
             .and_then(|line| curve_length(&line.points, found))
             .unwrap_or_else(|| Length::mm(found.start.distance(found.end)));
         Some(EdgeFacts { edge: found.transformed(Affine3::from(world)).ok()?, length })
+    }
+
+    fn edges_on_face(&self, body: BodyRef, face: NameId) -> Vec<NameId> {
+        self.derived.body(BodyKey::from(body)).map(|derived| derived.edges_on(face).collect()).unwrap_or_default()
+    }
+
+    fn vertex_at(&self, body: BodyRef, vertex: &TopoRef) -> Option<Point3> {
+        let key = BodyKey::from(body);
+        let name = self.one_name(vertex, key)?;
+        // a name of a face or an edge is no vertex, though its place is known
+        self.derived.names().vertex_name(name)?;
+        let at = self.derived.seen_place(key, name)?.at;
+        Some(self.world_of_body(key)?.point(at))
     }
 
     fn seen_place(&self, body: BodyRef, name: NameId) -> Option<PlaceHint> {

@@ -20,8 +20,8 @@ use super::super::memory::PartMemory;
 use super::super::parts::{Accepted, Part};
 use super::super::run::{Scale, Size, Sizing, SplitSolved, split_solved, verdict_of};
 use super::super::{
-    ConstraintKey, Fixedness, KeyedConstraint, PartOutcome, PartReport, PointKey, PointVar, RadiusVar, Reading,
-    SizeHold, SketchProblem, SketchSolution, SolveRequest, SolvedGeometry,
+    ConstraintKey, KeyedConstraint, PartOutcome, PartReport, PointKey, PointVar, RadiusVar, Reading, SizeHold,
+    SketchProblem, SketchSolution, SolveRequest, SolvedGeometry,
 };
 use qymcad_math::Point2;
 
@@ -69,7 +69,8 @@ pub(super) struct Last {
     /// The centres of the radii of the problem solved, in its order.
     centres: Vec<PointKey>,
     parts: BTreeMap<Order, KeptPart>,
-    part_of_point: BTreeMap<PointKey, Order>,
+    /// The parts that read each point: a free point is of one part, a fixed point is read by every part naming it.
+    part_of_point: BTreeMap<PointKey, BTreeSet<Order>>,
     part_of_row: BTreeMap<ConstraintKey, Order>,
     readings: BTreeMap<ConstraintKey, Reading>,
 }
@@ -109,9 +110,8 @@ impl Places<'_> {
 /// Where `part` stands among the parts of a whole split, its radii read as places in the whole problem by `whole`;
 /// `None` for a part of nothing.
 fn order_of(part: &Part, accepted: &Accepted<'_>, whole: Places<'_>) -> Option<Order> {
-    let free = part.points.iter().filter_map(|i| accepted.points.get(*i)).find(|p| p.fixed == Fixedness::Free);
-    if let Some(point) = free {
-        return Some(Order::Free(point.key));
+    if let Some(point) = part.first_free(accepted) {
+        return Some(Order::Free(point));
     }
     if let Some(radius) = part.radii.first() {
         return accepted.radius_places.get(*radius).and_then(|place| whole.radius(*place)).map(Order::Radius);
@@ -190,7 +190,7 @@ impl Last {
     /// `part` laid at `order`, its points and rows told to it.
     fn lay(&mut self, order: Order, part: KeptPart) {
         for point in part.points.iter().chain(&part.centres) {
-            let _was = self.part_of_point.insert(*point, order);
+            let _new = self.part_of_point.entry(*point).or_default().insert(order);
         }
         for row in &part.rows {
             let _was = self.part_of_row.insert(*row, order);
@@ -202,8 +202,11 @@ impl Last {
     fn take(&mut self, order: Order) {
         if let Some(part) = self.parts.remove(&order) {
             for point in part.points.iter().chain(&part.centres) {
-                if self.part_of_point.get(point) == Some(&order) {
-                    let _gone = self.part_of_point.remove(point);
+                if let Some(orders) = self.part_of_point.get_mut(point) {
+                    let _gone = orders.remove(&order);
+                    if orders.is_empty() {
+                        let _empty = self.part_of_point.remove(point);
+                    }
                 }
             }
             for row in &part.rows {
@@ -306,9 +309,7 @@ impl Last {
     fn reach(&self, touched: &Touched, laid: &[&KeyedConstraint]) -> Reach {
         let mut reach = Reach::default();
         let named = |point: PointKey, reach: &mut Reach| match self.part_of_point.get(&point) {
-            Some(order) => {
-                let _new = reach.parts.insert(*order);
-            }
+            Some(orders) => reach.parts.extend(orders.iter().copied()),
             None => {
                 let _new = reach.loose.insert(point);
             }

@@ -18,7 +18,6 @@ use qymcad_curve2::{Curve, Sweep};
 use qymcad_doc::{EntityKind, EntityRec, Id, SketchPointRec, SketchRec, StoreEdit, Turning};
 use qymcad_math::{Angle, Length, Point2};
 
-use super::lay::turning_of;
 use super::project::drives;
 use crate::DerivedFacts;
 
@@ -36,6 +35,20 @@ pub(super) fn relaid(sketch: &SketchRec, facts: &dyn DerivedFacts) -> BTreeMap<I
         }
     }
     out
+}
+
+/// WHETHER A CURVE OF A PROJECTION OF `sketch` STANDS OFF WHERE ITS BODY LAYS IT NOW: a point of it the re-laid curve
+/// puts more than [`qymcad_math::tol::SKETCH_WELD`] away from where it is stored. The body was rebuilt since the sketch
+/// was last edited; the sketch is to follow it. Reported behaviour: a face projected as construction stayed where it
+/// was after the part was rebuilt, and every curve dimensioned to it with it.
+pub(super) fn relaid_moved(sketch: &SketchRec, facts: &dyn DerivedFacts) -> bool {
+    relaid(sketch, facts).iter().any(|(entity, curve)| {
+        sketch.entities.get(*entity).is_some_and(|record| {
+            places(sketch, &record.kind, curve).iter().any(|moved| {
+                sketch.point_at(moved.point).is_some_and(|at| at.distance(moved.to) > qymcad_math::tol::SKETCH_WELD.mm)
+            })
+        })
+    })
 }
 
 /// A point of the sketch moved to where a re-laid curve puts it.
@@ -101,7 +114,7 @@ struct Radius {
 /// The ends of a run, the way the stored curve runs: its start at the start of the re-laid curve when both turn the
 /// same way, else at its end (the same arc, walked from its other end).
 fn run_ends(curve: &Curve, sweep: Angle, stored: Turning) -> Ends {
-    if turning_of(sweep.to_radians()) == stored {
+    if Turning::of_signed(sweep.to_radians()) == stored {
         Ends { start: curve.at(0.0), end: curve.at(1.0) }
     } else {
         Ends { start: curve.at(1.0), end: curve.at(0.0) }

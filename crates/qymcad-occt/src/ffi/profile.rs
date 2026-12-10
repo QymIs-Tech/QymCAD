@@ -160,14 +160,16 @@ pub(crate) struct QymUpToFaceReach {
     pub(crate) start: f64,
     /// The body holding the face (input [`super::QymInput::Source`]).
     pub(crate) body: *const QymShape,
-    /// The face; one only on the other side of `start` from `way`, or on it, is refused with `FaceNotAhead`.
-    pub(crate) face: QymName,
+    /// The faces, one or more of the body: each region ends on the one its run meets, the first where it meets none;
+    /// a face only on the other side of `start` from `way`, or on it, is passed over, and none left is refused with
+    /// `FaceNotAhead`.
+    pub(crate) faces: QymSlice<QymName>,
     /// Which way from the plane.
     pub(crate) way: Code<QymUpToWay>,
     /// Which crossing of the face the tool stops at.
     pub(crate) crossing: Code<QymCrossing>,
 }
-layout!(QymUpToFaceReach, size 32, align 8, start @ 0, body @ 8, face @ 16, way @ 24, crossing @ 28);
+layout!(QymUpToFaceReach, size 40, align 8, start @ 0, body @ 8, faces @ 16, way @ 32, crossing @ 36);
 
 /// A prism tool up to a plane, laid as a face wide enough for any profile.
 #[repr(C)]

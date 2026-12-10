@@ -602,7 +602,15 @@ QymStatus qym_ask_solids(const QymContext* cx, const QymShape* shape, QymRows** 
         // face by face, as the exact volume is (`qym_solid_props`)
         for (TopExp_Explorer ex(shape->shape, TopAbs_SOLID); ex.More(); ex.Next()) {
             const GProp_GProps g = qym_solid_props(ex.Current(), QymParallel::OneThread);
-            out.push_back(QymSolidRow{qym_point_of(g.CentreOfMass()), g.Mass()});
+            // the mark of the solid: its face of the least name, by which a piece of a body keeps its slot
+            QymLabel mark;
+            std::memset(&mark, 0, sizeof mark);
+            for (TopExp_Explorer f(ex.Current(), TopAbs_FACE); f.More(); f.Next()) {
+                const QymLabel* label = shape->faces.Seek(f.Current());
+                if (label == nullptr || label->kind != QymLabelKind::Named) continue;
+                if (mark.kind != QymLabelKind::Named || label->name.bits < mark.name.bits) mark = *label;
+            }
+            out.push_back(QymSolidRow{qym_point_of(g.CentreOfMass()), g.Mass(), mark});
         }
         return qym_hand_out(qym_rows_of(std::move(out)), rows, "ask/solids");
     });

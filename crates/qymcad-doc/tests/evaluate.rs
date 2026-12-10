@@ -254,6 +254,7 @@ fn place_ranked(edit: &mut Edit<'_>) -> Result<Placed, Refusal> {
         kind: FeatureKind::Plane(plane),
         part: body,
         state: NodeState::Active,
+        dropped: Vec::new(),
     };
     let _placed = edit.timeline().insert(node, NodePlace::AtBar)?;
     let offset = ValueKey::Datum(DatumValue::Plane { datum: plane, field: DatumNumber::Offset });

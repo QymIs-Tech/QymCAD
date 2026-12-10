@@ -129,15 +129,20 @@ pub fn datum_change(doc: DocView<'_>, derived: &Derived, change: &DatumChange) -
     Some(OpRequest::Feature(FeatureOp::ChangeDatum(Box::new(changed))))
 }
 
-/// THE DATUM POINTS AXIS `axis` MAY RUN THROUGH: the points of its part whose nodes stand above its node, in the order
-/// of building, each by its name.
+/// THE DATUM POINTS AXIS `axis` MAY RUN THROUGH: every point of its part but those built on the axis itself (a point
+/// on it would run the axis through itself), each by its name. A datum is out of the history, so a point made after
+/// the axis is offered as one made before it. Reported behaviour: an axis through two points offered only the points
+/// standing above it.
 #[must_use]
 pub fn axis_points(doc: DocView<'_>, axis: Id<AxisRec>) -> Vec<PointChoice> {
     let Some(node) = qymcad_doc::node_holding(doc, AnyId::Axis(axis)) else { return Vec::new() };
+    let built = qymcad_ops::built_on(doc, &[AnyId::Axis(axis)]);
     doc.timeline()
         .in_order()
-        .take_while(|n| n.id != node.id)
-        .filter(|n| n.part == node.part)
+        .filter(|n| n.id != node.id && n.part == node.part)
+        .filter(|n| {
+            !built.contains(&AnyId::Node(n.id)) && !qymcad_doc::held_by(&n.kind).is_some_and(|id| built.contains(&id))
+        })
         .filter_map(|n| {
             let FeatureKind::Point(point) = n.kind else { return None };
             doc.point(point).map(|_| PointChoice { point, name: record_words(doc, n) })
@@ -166,8 +171,12 @@ fn plane_shape(doc: DocView<'_>, derived: &Derived, plane: Id<PlaneRec>, to: &Pl
     };
     let def = match to {
         PlaneChange::Outright => {
+            // by numbers where it stands, its X axis kept: the one door of a datum by numbers
             let Some(DatumPlace::Plane(frame)) = derived.datums().get(&AnyId::Plane(plane)) else { return None };
-            PlaneDef::Manual { origin: frame.origin, normal: frame.normal() }
+            let DatumShape::Plane(shape) = qymcad_ops::manual_shape(qymcad_ops::DatumAt::Plane(*frame)) else {
+                return None;
+            };
+            return Some(shape);
         }
         PlaneChange::Base(base) => {
             let was_base = offset.is_some_and(|o| matches!(o.from, OffsetBase::World(_)));
@@ -191,11 +200,10 @@ fn axis_def(doc: DocView<'_>, derived: &Derived, axis: Id<AxisRec>, to: &AxisCha
         Some(DatumPlace::Plane(_) | DatumPlace::Point(_)) | None => None,
     };
     match to {
-        AxisChange::ByHand => {
-            let line = stands()?;
-            let origin = Box::new(xyz(line.origin - Point3::ORIGIN));
-            Some(AxisDef::Manual { origin, direction: Box::new(xyz(line.direction.get())) })
-        }
+        AxisChange::ByHand => match qymcad_ops::manual_shape(qymcad_ops::DatumAt::Axis(stands()?)) {
+            DatumShape::Axis(def) => Some(def),
+            DatumShape::Plane(_) | DatumShape::Point(_) => None,
+        },
         AxisChange::Along(along) => {
             let origin = match &record.def {
                 AxisDef::Manual { origin, .. } => origin.clone(),

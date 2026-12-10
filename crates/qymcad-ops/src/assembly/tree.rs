@@ -8,15 +8,14 @@
 
 use qymcad_doc::Nest;
 use qymcad_doc::apart::apart_by;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use qymcad_doc::{
-    AnyId, AxisOnBody, BodyRef, BodySlot, CompPatternAxis, CompPatternLayout, CompPatternRec, CompRow, CompRows,
-    ComponentKind, ComponentMove, ComponentRec, ConnectorAnchor, ConnectorFacing, ConnectorRec, ContextVisibility,
-    DocView, Edit, FeatureKind, Grafted, Grounding, Id, InstanceFeature, JointRec, MateKind, MateRec,
-    MirrorPartFeature, Name, NameKind, NameTable, Node, NodePlace, NodeState, Origin, Refusal, RefusalPlace,
-    SecondaryAxis, StructureRefusal, TangentMate, TangentSurface, Value, ValueInput, Visibility, WidthMate, XyzValues,
-    clone_subtree, graft,
+    AnyId, AxisOnBody, BodyRef, BodySlot, CompPatternAxis, CompPatternLayout, CompPatternRec, CompRow, ComponentKind,
+    ComponentMove, ComponentRec, ConnectorAnchor, ConnectorFacing, ConnectorRec, ContextVisibility, DocView, Edit,
+    FeatureKind, Grafted, Grounding, Id, InstanceFeature, MateKind, MirrorPartFeature, Name, NameKind, NameTable, Node,
+    NodePlace, NodeState, Origin, Refusal, RefusalPlace, SecondaryAxis, StructureRefusal, TangentMate, TangentSurface,
+    Value, ValueInput, Visibility, WidthMate, XyzValues, clone_subtree, graft,
 };
 use qymcad_math::{Angle, Frame3, Placement, Plane, Point3, Unit3, Vec3, tol};
 use qymcad_phrase::{Arg, Phrase, key};
@@ -29,7 +28,10 @@ use crate::{
     SiblingPlace, VisibilityTarget,
 };
 
+mod cloned;
+mod matched;
 mod mirror;
+pub(super) use matched::{Pair, copy_guard, match_source, not_inside_one_copy};
 pub use mirror::{MirrorImage, mirror_image};
 pub(super) use mirror::{check_mirror, mirror, parts_with_body};
 
@@ -191,25 +193,58 @@ pub(super) fn clone(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, clone: CloneCompone
     let frame = seen_world(view, ctx.facts, AnyId::Component(clone.into))?;
     let placement = world.then(ctx.facts.free_place_beside(clone.source, &[])).then(frame.inverse());
     finite(placement, clone.source)?;
-    let kind = FeatureKind::Instance(InstanceFeature { source: origin });
-    let node_name = crate::feature::node_name(view, &kind);
     let order = next_order(view, clone.into);
+    let at = CopyAt { source: origin, into: clone.into, name, order, placement };
+    // the part alone is what the clone made for the selection, as the released menu selected the clone's row
+    Ok(Applied::made(AnyId::Component(clone_part(edit, at)?.part)))
+}
+
+/// THE PART THAT REPEATS ANOTHER: a new part at `at` with one node repeating the body of `at.source`
+/// ([`InstanceFeature`]), so an edit of the source rebuilds it: a clone made from the menu, a part of a clone of a
+/// sub-assembly.
+fn clone_part(edit: &mut Edit<'_>, at: CopyAt) -> Result<Cloned, Refusal> {
+    let kind = FeatureKind::Instance(InstanceFeature { source: at.source });
+    let node_name = crate::feature::node_name(edit.view().as_view(), &kind);
     let part = ComponentRec {
         id: edit.new_id(),
-        name,
+        name: at.name,
         kind: ComponentKind::Part,
-        parent: Some(clone.into),
-        order,
-        placement,
+        parent: Some(at.into),
+        order: at.order,
+        placement: at.placement,
         visibility: Visibility::Shown,
         grounding: Grounding::Free,
         context_hidden: qymcad_doc::HiddenInContext::default(),
     };
     let part = edit.components().insert(part)?;
-    let node = Node { id: edit.new_id(), name: node_name, kind, part, state: NodeState::Active };
-    // the part alone is what the clone made for the selection, as the released menu selected the clone's row
-    let _node = edit.timeline().insert(node, NodePlace::AtBar)?;
-    Ok(Applied::made(AnyId::Component(part)))
+    let node = Node { id: edit.new_id(), name: node_name, kind, part, state: NodeState::Active, dropped: Vec::new() };
+    let node = edit.timeline().insert(node, NodePlace::AtBar)?;
+    Ok(Cloned { part, node })
+}
+
+/// A part repeating another, and the node that repeats its body.
+#[derive(Clone, Copy)]
+struct Cloned {
+    part: Id<ComponentRec>,
+    node: Id<Node>,
+}
+
+/// THE CLONE OF A SUB-ASSEMBLY: a new assembly at `at`, matched to its source from nothing
+/// ([`matched::match_source`]) - each sub-assembly again an assembly, each part that builds a body a clone of it
+/// ([`clone_part`], of the part it repeats when it is a clone itself) standing where it stands in the source, the
+/// joints, mates and connectors between the parts and the patterns over them laid again - so an edit of a part of the
+/// source rebuilds its clone in every copy, and the next runs keep it matching the source. Reported behaviour: a
+/// pattern of a sub-assembly could not make clones of it, and its clones lost its joints and its patterns.
+pub(in crate::assembly) fn assembly_cloned(
+    edit: &mut Edit<'_>,
+    at: CopyAt,
+    facts: &dyn DerivedFacts,
+) -> Result<Id<ComponentRec>, Refusal> {
+    let source = movable(edit.view().as_view(), at.source)?.clone();
+    let named = ComponentRec { name: at.name, order: at.order, placement: at.placement, ..source };
+    let copy = matched::assembly_of(edit, &named, at.into)?;
+    let _matched = match_source(edit, Pair { source: at.source, copy }, facts)?;
+    Ok(copy)
 }
 
 /// Why a component may not move into another assembly: it is gone or the root, the target is gone or a part, the
@@ -380,14 +415,14 @@ pub(super) fn check_visibility(view: DocView<'_>, visibility: SetVisibility) -> 
 }
 
 /// Why the component `other` asked may not be shown or hidden around `part` worked in context: either is gone, or
-/// `part` is no part, or `other` is not a component of the assembly `part` stands in beside it - the components the
-/// tree lists around it.
+/// `part` is no part, or `other` is neither a component of the assembly `part` stands in beside it nor one brought into
+/// its context - the components the tree lists around it.
 fn around(view: DocView<'_>, asked: ContextVisibility) -> Result<(), Refusal> {
     let ContextVisibility { part, other, visibility: _ } = asked;
-    let worked = component(view, part)?;
-    let beside = component(view, other)?;
-    let sibling = worked.parent.is_some() && beside.parent == worked.parent && other != part;
-    if worked.kind == ComponentKind::Part && sibling {
+    component(view, part)?;
+    component(view, other)?;
+    // a component the tree lists around the part ([`qymcad_doc::ComponentTree::around`])
+    if view.components().around(part).iter().any(|around| around.listed == other) {
         return Ok(());
     }
     let phrase = Phrase::new(key!("op-refused-not-around"));

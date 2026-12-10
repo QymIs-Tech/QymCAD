@@ -36,7 +36,8 @@ Modifier keys:
 - `selection_op`, `SELECTION_KEYS`, `KeyRow` - the one table from the keys held during a click in a kind of place to
   the change it makes
 - `Modifiers`, `Modifiers::NONE`, `Modifiers::SHIFT`, `Modifiers::COMMAND`, `Modifiers::BOTH`, `Modifiers::ALL`,
-  `Shift`, `Command` - the modifier keys as the selection reads them: Shift, and Ctrl or Cmd as the command key
+  `Modifiers::adds`, `Shift`, `Command` - the modifier keys as the selection reads them: Shift, and Ctrl or Cmd as the
+  command key; whether a click adds to what is picked
 - `PlaceKind`, `PlaceKind::ALL` - the kind of place a click selects in: the tree, the 3D view, the sheet of a sketch,
   a flat list of a panel
 

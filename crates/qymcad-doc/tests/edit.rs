@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use fixture::{KindWrite, Plain, start, step, writes};
 use qymcad_doc::{
-    AutoName, BarAt, BodyRef, BodySlot, Combine, Committed, ComponentKind, ComponentMove, ComponentRec, Edit,
+    AutoName, BarAt, BarsAt, BodyRef, BodySlot, Combine, Committed, ComponentKind, ComponentMove, ComponentRec, Edit,
     FeatureKind, Grounding, Id, IdAlloc, IdTaken, MirrorPartFeature, Name, NameId, NameKind, Node, NodePlace,
     NodeState, ParamRec, PartBar, Picked, PlaneDef, PlaneRec, PrimitiveFeature, PrimitiveShape, Producer,
     PushFaceFeature, Refusal, RefusalCode, RefusalPlace, RollbackBar, StoreKind, StructureRefusal, TopoRef, Value,
@@ -236,6 +236,7 @@ fn guard_rows() -> Vec<GuardRow> {
                     kind: FeatureKind::Plane(plane),
                     part,
                     state: NodeState::Active,
+                    dropped: Vec::new(),
                 };
                 edit.timeline().insert(made, NodePlace::After(IdAlloc::past(1_000_000, None).fresh()))?;
                 Ok(())
@@ -281,12 +282,18 @@ fn an_id_taken_refusal_says_the_id() {
     assert_eq!(refusal.at, RefusalPlace::Whole);
 }
 
+/// A DATUM PUT IN AT THE BAR STANDS BUILT AND THE BAR NEVER STANDS ON IT: in a part of a sketch and datums alone, the
+/// bar asked after the sketch stands at the start of the part - a sketch and a datum are no step of the history, the
+/// bar puts nothing aside of them; a datum plane put in at the bar stands first and built, the bar still at the start;
+/// the bar asked after the datum stands there too; the datum taken out, the bar is where it was.
 #[test]
-fn a_node_put_in_at_the_bar_is_built_and_its_removal_gives_the_bar_back() {
+fn a_datum_put_in_at_the_bar_stands_built_and_the_bar_never_stands_on_it() {
     let mut history = start();
     let ran = history.run::<()>(step("between"), &Plain, &mut |edit| {
         let first = edit.view().timeline().order()[0];
+        let part = first_part(edit);
         edit.timeline().set_bar(BarAt::After(first))?;
+        assert_eq!(edit.view().timeline().bar(part), RollbackBar::AtStart, "the bar asked on the sketch");
         // a datum plane of its own: a second node holding the fixture's plane would be a second holder of one record
         let plane = PlaneRec {
             id: edit.new_id(),
@@ -295,7 +302,6 @@ fn a_node_put_in_at_the_bar_is_built_and_its_removal_gives_the_bar_back() {
             turn: Value::literal(0.0),
         };
         let plane = edit.planes().insert(plane)?;
-        let part = first_part(edit);
         let id = edit.new_id();
         let made = Node {
             id,
@@ -303,13 +309,17 @@ fn a_node_put_in_at_the_bar_is_built_and_its_removal_gives_the_bar_back() {
             kind: FeatureKind::Plane(plane),
             part,
             state: NodeState::Active,
+            dropped: Vec::new(),
         };
         let put = edit.timeline().insert(made, NodePlace::AtBar)?;
         let timeline = edit.view().timeline();
-        assert_eq!(timeline.position(put), Some(1), "right below the node the bar stood after");
-        assert_eq!(timeline.bar(part), RollbackBar::After(put), "the bar moved past it");
+        assert_eq!(timeline.position(put), Some(0), "at the bar, the start of the part");
+        assert_eq!(timeline.bar(part), RollbackBar::AtStart, "the bar stays among the operations");
+        assert!(!timeline.put_aside(put), "the datum stands built");
+        edit.timeline().set_bar(BarAt::After(put))?;
+        assert_eq!(edit.view().timeline().bar(part), RollbackBar::AtStart, "the bar asked on the datum");
         edit.timeline().remove(put).expect("the node comes out");
-        assert_eq!(edit.view().timeline().bar(part), RollbackBar::After(first), "the bar went back up");
+        assert_eq!(edit.view().timeline().bar(part), RollbackBar::AtStart, "the bar where it was");
         edit.planes().remove(plane).expect("the plane goes with its node");
         Ok(())
     });
@@ -341,7 +351,7 @@ fn push(id: Id<Node>, part: Id<ComponentRec>, source: Id<Node>) -> Node {
     let face = TopoRef::one(Picked { name: NameId::from_bits(1), seen: None });
     let source = BodyRef { node: source, slot: BodySlot::OWN };
     let kind = FeatureKind::PushFace(PushFaceFeature { source, face, distance: Value::literal(1.0) });
-    Node { id, name: Name::Given("push".to_owned()), kind, part, state: NodeState::Active }
+    Node { id, name: Name::Given("push".to_owned()), kind, part, state: NodeState::Active, dropped: Vec::new() }
 }
 
 /// The node whose body `node` reads, when it is a push.
@@ -367,7 +377,7 @@ fn a_node_put_in_a_chain_takes_the_body_over_and_a_reorder_swaps_the_chain() {
         assert_eq!(read_by(edit, c), Some(base), "the new node reads the body it was given");
         assert_eq!(read_by(edit, a), Some(c), "the next node of the chain reads the new node's body");
         assert_eq!(read_by(edit, b), Some(a), "a node further down keeps what it read");
-        edit.timeline().reorder(b, NodePlace::After(base))?;
+        edit.timeline().reorder(b, NodePlace::After(base), &[])?;
         assert_eq!(edit.view().timeline().order()[..4], [base, b, c, a]);
         assert_eq!(read_by(edit, b), Some(base), "the moved node reads the body above its new place");
         assert_eq!(read_by(edit, c), Some(b), "the node below its new place reads the moved node's body");
@@ -388,7 +398,7 @@ fn a_node_put_in_at_the_start_stands_first_and_a_reorder_to_the_start_moves_a_no
         edit.timeline().insert(box_node(id, part), NodePlace::AtStart)?;
         assert_eq!(edit.view().timeline().order()[..2], [id, was_first], "the new node stands first");
         assert_eq!(edit.view().timeline().bar(part), bar, "the bar stays where it stood");
-        edit.timeline().reorder(was_first, NodePlace::AtStart)?;
+        edit.timeline().reorder(was_first, NodePlace::AtStart, &[])?;
         assert_eq!(edit.view().timeline().order()[..2], [was_first, id], "the node moved to the start stands first");
         Ok(())
     });
@@ -406,7 +416,7 @@ fn box_node(id: Id<Node>, part: Id<ComponentRec>) -> Node {
         placement: Placement::IDENTITY,
         combine: Combine::NewBody,
     });
-    Node { id, name: Name::Given("box".to_owned()), kind, part, state: NodeState::Active }
+    Node { id, name: Name::Given("box".to_owned()), kind, part, state: NodeState::Active, dropped: Vec::new() }
 }
 
 /// A NODE OF A PART PUT IN AT THE BAR STANDS BEFORE THE MIRROR OF THE PART: a part mirrored into a part of its own,
@@ -423,8 +433,14 @@ fn a_node_of_a_part_put_in_at_the_bar_stands_before_the_mirror_of_the_part() {
         let image = edit.components().insert(component(fresh, Some(root)))?;
         let mirror = edit.new_id();
         let kind = FeatureKind::MirrorPart(MirrorPartFeature { source: part, normal: Unit3::X, of: None });
-        let node =
-            Node { id: mirror, name: Name::Given("mirror".to_owned()), kind, part: image, state: NodeState::Active };
+        let node = Node {
+            id: mirror,
+            name: Name::Given("mirror".to_owned()),
+            kind,
+            part: image,
+            state: NodeState::Active,
+            dropped: Vec::new(),
+        };
         edit.timeline().insert(node, NodePlace::AtBar)?;
         let bar = edit.view().timeline().bar(part);
         let fresh = edit.new_id();
@@ -546,9 +562,10 @@ struct TwoParts {
 }
 
 /// A FILE WRITTEN WITH ONE BAR OPENS AS IT WAS BUILT, each part with a bar of its own: two parts, boxes standing A, B,
-/// A, B at the end of the order. The one bar after the first box of A put aside every node below it - the second box
-/// of A and both of B - so A opens rolled back after its first box and B at its start; the one bar at the start rolls
-/// back every part that holds a node; a bar of the file at the end is not kept, one after a node is. Saved again, the file writes no one bar.
+/// A, B at the end of the order. The one bar after the first box of A put aside every node below it - the second box of
+/// A and both of B - so A opens rolled back after its first box and B at its start; the one bar at the start rolls back
+/// every part that holds a node; a bar of the file at the end is not kept, one after a node is. Saved again, the file
+/// writes no one bar.
 #[test]
 fn a_file_written_with_one_bar_opens_as_it_was_built_each_part_with_a_bar_of_its_own() {
     let mut history = start();
@@ -630,4 +647,33 @@ struct OldBar {
     bars: Vec<PartBar>,
     a: RollbackBar,
     b: RollbackBar,
+}
+
+/// THE NODES THE BARS PUT ASIDE IN ONE WALK ARE THOSE THE BAR PUTS ASIDE ONE NODE AT A TIME, for the bar after every
+/// node of the fixture and at the end: [`Timeline::put_aside_by`] with the bars as set is [`Timeline::put_aside`] over
+/// every node - one rule, walked for the rebuild and asked node by node for the tree; with every bar at the end nothing
+/// is put aside.
+#[test]
+fn the_nodes_the_bars_put_aside_in_one_walk_are_those_put_aside_one_at_a_time_wherever_the_bar_stands() {
+    let mut history = start();
+    let ran = history.run::<()>(step("bars"), &Plain, &mut |edit| {
+        let order: Vec<Id<Node>> = edit.view().timeline().order().to_vec();
+        let mut faults = Vec::new();
+        let asks = order.iter().map(|node| BarAt::After(*node)).chain([BarAt::StartOfEvery, BarAt::EndOfEvery]);
+        for ask in asks {
+            edit.timeline().set_bar(ask)?;
+            let timeline = edit.view().timeline();
+            let walked = timeline.put_aside_by(BarsAt::AsSet);
+            let one_by_one: BTreeSet<Id<Node>> = order.iter().copied().filter(|id| timeline.put_aside(*id)).collect();
+            if walked != one_by_one {
+                faults.push(format!("{ask:?}: walked {walked:?}, one by one {one_by_one:?}"));
+            }
+            if !timeline.put_aside_by(BarsAt::AtEnd).is_empty() {
+                faults.push(format!("{ask:?}: bars at the end put something aside"));
+            }
+        }
+        assert!(faults.is_empty(), "{faults:#?}");
+        Ok(())
+    });
+    assert!(ran.is_ok(), "{ran:?}");
 }

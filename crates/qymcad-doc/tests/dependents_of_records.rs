@@ -52,6 +52,9 @@ fn built() -> Grown {
             corner: ChamferCorner::Flat,
             overflow: BlendOverflow::KeepEdge,
             edge_sizes: Vec::new(),
+            partial: FilletPartial::Whole,
+            edge_spans: Vec::new(),
+            counted_from: Vec::new(),
         };
         Ok(fixture::node(edit, ids.part_a, FeatureKind::Chamfer(chamfer)))
     });
@@ -168,8 +171,16 @@ fn a_move_putting_a_node_before_what_it_reads_is_refused_before_enter_and_by_the
     let holder = node_holding(view, AnyId::Sketch(ids.sketch.sketch)).map(|node| node.id).expect("the sketch's node");
     let refused = |what, node, to| MoveRow { what, node, to, want: Moved::Refused };
     let rows = [
-        refused("the prism above its sketch", ids.prism, NodePlace::AtStart),
-        refused("the sketch below the prism", holder, NodePlace::After(ids.prism)),
+        // the sketch is no step of the history: it comes up with the prism that reads it
+        MoveRow { what: "the prism above its sketch", node: ids.prism, to: NodePlace::AtStart, want: Moved::Taken },
+        // a sketch stands out of the history: wherever it stands, the prism reads it built (the door of the
+        // operations refuses the move asked of it in its own words)
+        MoveRow {
+            what: "the sketch below the prism",
+            node: holder,
+            to: NodePlace::After(ids.prism),
+            want: Moved::Taken,
+        },
         refused("the chamfer above its box", grown.chamfer, NodePlace::AtStart),
         MoveRow {
             what: "the prism right after its sketch",
@@ -180,10 +191,10 @@ fn a_move_putting_a_node_before_what_it_reads_is_refused_before_enter_and_by_the
     ];
     let mut faults = Vec::new();
     for row in rows {
-        let checked = check_reorder(&view, row.node, row.to);
+        let checked = check_reorder(&view, row.node, row.to, &[]);
         let mut history = built().sound.history;
         let before = history.head().key;
-        let moved = history.run(step_name(), &Calm, &mut |edit| edit.timeline().reorder(row.node, row.to));
+        let moved = history.run(step_name(), &Calm, &mut |edit| edit.timeline().reorder(row.node, row.to, &[]));
         let order_refused =
             |refusal: &Refusal| matches!(refusal.cause, RefusalCode::Structure(StructureRefusal::OrderBreaksInputs));
         let agreed = match (&checked, &moved) {

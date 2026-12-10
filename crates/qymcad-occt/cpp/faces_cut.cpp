@@ -236,12 +236,8 @@ extern "C" QymStatus qym_build_trim(const QymContext* cx, const QymTrimAsk* ask,
         // handed as held: the splitter is non-destructive (`qym_boolean_many`)
         const QymShape& body = *ask->source;
         const QymShape& tool = *ask->tool;
-        QymShapeList args;
-        QymShapeList tools;
-        args.Append(body.shape);
-        tools.Append(tool.shape);
         BRepAlgoAPI_Splitter algo;
-        if (!qym_boolean_many(algo, *cx, args, tools, QymGaps::Kept) || algo.HasErrors())
+        if (!qym_split_by(algo, *cx, body.shape, tool.shape, QymCutterAs::Whole))
             return qym_fault("trim/cut", "the body could not be cut with this tool");
         const double same_point = cx->tolerances.same_point;
         Pieces p = pieces_of(algo.Shape(), tool.shape, same_point);

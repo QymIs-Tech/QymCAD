@@ -111,8 +111,9 @@ end: the points stay where they stand and their positions read the other way; th
 other end of that edge, while a span of the edge's own (**Span per edge**) stays where it stands.
 
 **Span of the edge** under **More options** in the box at the geometry rounds each edge over a part of it only: **Start
-of the span** and **End of the span** at the edge are shares of its length (0.25 and 0.75 at first, the middle half).
-The rest of the edge stays sharp, and each end of the rounding is cut square by a flat face; or drag the arrows standing
+of the span** and **End of the span** at the edge are per cent of its length, from 0 % (its very start) to 100 % (its
+very end); at first 25 % and 75 %, the middle half. The rest of the edge stays sharp, and each end of the rounding
+inside the edge is cut square by a flat face, an end at 0 % or 100 % running to the vertex; or drag the arrows standing
 at the start and the end of the span along the edge. The end must lie past the start. Tick **Span per edge** to give
 each edge picked a start and an end of its own at that edge. With points along the edge or radii at its vertices, the
 radius changes along the whole edge as they set it, and the span takes the part of it that lies there: a point outside

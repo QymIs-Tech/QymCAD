@@ -494,6 +494,8 @@ fn a_blend_not_built_says_the_largest_share_of_its_size_that_builds() {
         turned: Vec::new(),
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: qymcad_kernel_port::ChamferCorner::Flat,
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        spans: Vec::new(),
     });
     let mut round = Kernel::new();
     round.cylinder(BODY);

@@ -89,6 +89,9 @@ pub struct MirrorAsk {
     pub plane: Plane,
     /// What is reflected.
     pub of: MirrorOf,
+    /// The held bodies reflected with the source, set beside it and parted into a body each: the bodies of a part a
+    /// mirror of it repeats. Empty for one body.
+    pub with: Vec<BodyKey>,
 }
 
 /// What a mirror reflects.
@@ -120,12 +123,15 @@ impl MirrorOf {
 }
 
 /// A rigid move of the source body.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct MoveAsk {
     /// The move.
     pub by: Placement,
     /// How the moved body's faces are named.
     pub names: MovedNames,
+    /// The held bodies moved with the source, set beside it and parted into a body each: the bodies of a part a clone
+    /// of it repeats. Empty for one body.
+    pub with: Vec<BodyKey>,
 }
 
 /// HOW THE FACES OF A MOVED BODY ARE NAMED: as they were - the body itself moved - or apart from the body it copies,

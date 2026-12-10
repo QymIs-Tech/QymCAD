@@ -12,7 +12,7 @@ use qymcad_math::{Angle, Frame3, Point2, Point3, SeatRule, Unit3};
 
 use crate::records::BodyRef;
 use crate::records::{PlaneRec, SourceRec, TopoRef};
-use crate::{Id, Name, Store};
+use crate::{AnyId, Id, Name, Store};
 
 mod anchors;
 mod constraint;
@@ -65,6 +65,39 @@ pub struct SketchRec {
 }
 
 impl SketchRec {
+    /// WHETHER `id` IS AN ITEM OF THIS SKETCH: a point, a curve, a constraint, a figure, a pattern, a text, a note, a
+    /// projection, an offset or a contour it holds; `false` for a record of any other kind.
+    #[must_use]
+    pub fn holds_item(&self, id: AnyId) -> bool {
+        match id {
+            AnyId::SketchPoint(id) => self.points.contains(id),
+            AnyId::Entity(id) => self.entities.contains(id),
+            AnyId::Constraint(id) => self.constraints.contains(id),
+            AnyId::Figure(id) => self.figures.contains(id),
+            AnyId::Pattern(id) => self.patterns.contains(id),
+            AnyId::Text(id) => self.texts.contains(id),
+            AnyId::Note(id) => self.notes.contains(id),
+            AnyId::Projection(id) => self.projections.contains(id),
+            AnyId::Offset(id) => self.offsets.contains(id),
+            AnyId::Contour(id) => self.contours.contains(id),
+            AnyId::Param(_)
+            | AnyId::Sketch(_)
+            | AnyId::Node(_)
+            | AnyId::Plane(_)
+            | AnyId::Point(_)
+            | AnyId::Axis(_)
+            | AnyId::Component(_)
+            | AnyId::Connector(_)
+            | AnyId::Joint(_)
+            | AnyId::Mate(_)
+            | AnyId::Relation(_)
+            | AnyId::CompPattern(_)
+            | AnyId::ExternalRef(_)
+            | AnyId::Source(_)
+            | AnyId::FreeContour(_) => false,
+        }
+    }
+
     /// WHAT THE POINTS OF THE SKETCH MEASURE FOR `item`, a value the geometry holds where its place stands empty (a
     /// turn left to the geometry reads as a reference): the turn of a polygon from its centre to its first corner, the
     /// width and the height of an ellipse twice its semi-axes, its turn that of its major axis, in degrees - as the
@@ -121,37 +154,37 @@ impl SketchRec {
     /// THE PATTERN OR THE MIRROR A RECORD OF THE SKETCH IS OR BELONGS TO: the record itself, the one a curve or a point
     /// is a copy of, or the one whose source it is - the first so found. `None` for a record of none.
     #[must_use]
-    pub fn pattern_of(&self, item: crate::AnyId) -> Option<&PatternRec> {
+    pub fn pattern_of(&self, item: AnyId) -> Option<&PatternRec> {
         match item {
-            crate::AnyId::Pattern(pattern) => self.patterns.get(pattern),
-            crate::AnyId::Entity(curve) => {
+            AnyId::Pattern(pattern) => self.patterns.get(pattern),
+            AnyId::Entity(curve) => {
                 self.patterns.iter().find(|p| p.copies.contains(&curve) || p.source.contains(&curve))
             }
-            crate::AnyId::SketchPoint(point) => {
+            AnyId::SketchPoint(point) => {
                 self.patterns.iter().find(|p| p.point_copies.contains(&point) || p.points.contains(&point))
             }
-            crate::AnyId::Param(_)
-            | crate::AnyId::Sketch(_)
-            | crate::AnyId::Constraint(_)
-            | crate::AnyId::Figure(_)
-            | crate::AnyId::Text(_)
-            | crate::AnyId::Note(_)
-            | crate::AnyId::Projection(_)
-            | crate::AnyId::Offset(_)
-            | crate::AnyId::Contour(_)
-            | crate::AnyId::Node(_)
-            | crate::AnyId::Plane(_)
-            | crate::AnyId::Point(_)
-            | crate::AnyId::Axis(_)
-            | crate::AnyId::Component(_)
-            | crate::AnyId::Connector(_)
-            | crate::AnyId::Joint(_)
-            | crate::AnyId::Mate(_)
-            | crate::AnyId::Relation(_)
-            | crate::AnyId::CompPattern(_)
-            | crate::AnyId::ExternalRef(_)
-            | crate::AnyId::Source(_)
-            | crate::AnyId::FreeContour(_) => None,
+            AnyId::Param(_)
+            | AnyId::Sketch(_)
+            | AnyId::Constraint(_)
+            | AnyId::Figure(_)
+            | AnyId::Text(_)
+            | AnyId::Note(_)
+            | AnyId::Projection(_)
+            | AnyId::Offset(_)
+            | AnyId::Contour(_)
+            | AnyId::Node(_)
+            | AnyId::Plane(_)
+            | AnyId::Point(_)
+            | AnyId::Axis(_)
+            | AnyId::Component(_)
+            | AnyId::Connector(_)
+            | AnyId::Joint(_)
+            | AnyId::Mate(_)
+            | AnyId::Relation(_)
+            | AnyId::CompPattern(_)
+            | AnyId::ExternalRef(_)
+            | AnyId::Source(_)
+            | AnyId::FreeContour(_) => None,
         }
     }
 
@@ -159,14 +192,14 @@ impl SketchRec {
     /// the polygon whose construction circle a round dimension sizes (the released double click on that dimension
     /// opened the box of the polygon, `open_dim_box`). `None` for a record of no figure.
     #[must_use]
-    pub fn figure_of(&self, item: crate::AnyId) -> Option<&FigureRec> {
-        if let crate::AnyId::Figure(figure) = item {
+    pub fn figure_of(&self, item: AnyId) -> Option<&FigureRec> {
+        if let AnyId::Figure(figure) = item {
             return self.figures.get(figure);
         }
-        if let crate::AnyId::Entity(curve) = item {
+        if let AnyId::Entity(curve) = item {
             return self.figures.iter().find(|figure| figure.curves.contains(&curve));
         }
-        let crate::AnyId::Constraint(constraint) = item else { return None };
+        let AnyId::Constraint(constraint) = item else { return None };
         let ConstraintKind::Diameter { centre, .. } = self.constraints.get(constraint)?.kind else { return None };
         self.figures.iter().find(|figure| {
             let FigureShape::Polygon(frame) = &figure.shape else { return false };

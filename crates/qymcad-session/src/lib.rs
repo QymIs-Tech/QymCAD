@@ -11,9 +11,9 @@
 //!   autosave, recovery, import, export of bodies and sketches, library parts saved and put in, the end of the
 //!   program), every touch of the disk in a job. [`Session::answer`] lands a file waiting for its units or its plane.
 //! - [`Session::clip`]: the clipboard, which survives documents; a paste is a request of the edit door.
-//! - [`Session::ask_kernel`]: a question about bodies without waiting, a body only in the bundle loaded first. New and Open replace the whole
-//!   per-document host, so nothing of the previous document survives. The document is dirty exactly when its head is
-//!   not the revision last written, loaded or created ([`SavedMark`]).
+//! - [`Session::ask_kernel`]: a question about bodies without waiting, a body only in the bundle loaded first. New and
+//!   Open replace the whole per-document host, so nothing of the previous document survives. The document is dirty
+//!   exactly when its head is not the revision last written, loaded or created ([`SavedMark`]).
 //! - [`Session::tick`]: once per frame, jobs land, the rebuild follows, trials start, the counts of surfaces a tool
 //!   asked of a mesh start ([`qymcad_ops::DerivedFacts::surface_kinds`]), the autosave is written. A
 //!   rebuild that finds projections with edges no curve holds has them laid, one step per sketch.
@@ -50,6 +50,7 @@ mod pool;
 mod probe;
 mod rollback;
 mod sample;
+mod seats;
 mod session;
 mod stood;
 mod tick;
@@ -77,5 +78,6 @@ pub use loan::{Lent, ViewLoan};
 pub use outcome::{ContextChange, GestureStep, NavRefused, Navigated, OpOutcome, SketchScopeChange, Tick};
 pub use pool::PoolMove;
 pub use probe::{DEBOUNCE, Trials};
+pub use seats::SeatLostQuestion;
 pub use session::{NewKind, Session, SessionStart, SketchScoped};
 pub use view::{RowsKey, SessionView};

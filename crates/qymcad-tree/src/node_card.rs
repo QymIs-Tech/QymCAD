@@ -118,34 +118,8 @@ fn built_on(doc: DocView<'_>, derived: &Derived, node: &Node) -> Vec<DisplayName
         .collect();
     let mut refs = RefSet::new();
     node.refs(&mut refs);
-    for id in refs.ids() {
-        let maker = match id {
-            AnyId::Node(n) => Some(n),
-            AnyId::Sketch(_) | AnyId::Contour(_) | AnyId::Entity(_) | AnyId::SketchPoint(_) => {
-                let sketch = if let AnyId::Sketch(s) = id { Some(s) } else { doc.sketch_of(id) };
-                sketch.and_then(|s| qymcad_doc::node_holding(doc, AnyId::Sketch(s))).map(|n| n.id)
-            }
-            AnyId::Plane(_) | AnyId::Point(_) | AnyId::Axis(_) => qymcad_doc::node_holding(doc, id).map(|n| n.id),
-            AnyId::Param(_)
-            | AnyId::Constraint(_)
-            | AnyId::Figure(_)
-            | AnyId::Pattern(_)
-            | AnyId::Text(_)
-            | AnyId::Note(_)
-            | AnyId::Projection(_)
-            | AnyId::Offset(_)
-            | AnyId::Component(_)
-            | AnyId::Connector(_)
-            | AnyId::Joint(_)
-            | AnyId::Mate(_)
-            | AnyId::Relation(_)
-            | AnyId::CompPattern(_)
-            | AnyId::ExternalRef(_)
-            | AnyId::Source(_)
-            | AnyId::FreeContour(_) => None,
-        };
-        makers.extend(maker);
-    }
+    let nodes = qymcad_doc::RecordNodes::of(doc);
+    makers.extend(refs.ids().filter_map(|id| nodes.node_of(id)));
     let mut seen = Vec::new();
     makers.retain(|m| {
         *m != node.id && !seen.contains(m) && {
@@ -168,11 +142,12 @@ pub(crate) fn dependents(doc: DocView<'_>, derived: &Derived, node: &Node) -> Ve
         .filter_map(|(_, body)| body.consumed_by)
         .collect();
     let index = DependencyIndex::of(doc, NameLinks::Table(derived.names()));
-    let readers = index.readers_of_node(node);
+    // each reader as the node it stands for: a sketch or a datum standing on a face of the node by its own node
+    let readers = index.reader_nodes(node, &qymcad_doc::RecordNodes::of(doc));
     doc.timeline()
         .in_order()
         .filter(|other| other.id != node.id)
-        .filter(|other| takers.contains(&other.id) || readers.contains(&AnyId::Node(other.id)))
+        .filter(|other| takers.contains(&other.id) || readers.contains(&other.id))
         .map(|other| node_words(doc, other))
         .collect()
 }

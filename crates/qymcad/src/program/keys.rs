@@ -403,6 +403,19 @@ fn nothing_in_the_sketch(world: &World) -> bool {
     read.selection().is_empty() && world.sketch().is_some_and(|sketch| read.sketch_as_made(sketch))
 }
 
+/// THE SWITCH OF THE TOOL IN HAND A MODE OF THE WORKBENCH SETS AS WELL, the other way of [`workbench_mode`]: the tool
+/// in hand of the mode's workbench declares a switch of the mode's key, lit otherwise than the mode is set now - the
+/// line taken, then "Construction" pressed, builds construction. `None` for no such switch. Reported behaviour: with a
+/// tool in hand and no point laid, the construction button changed colour and the tool built the old kind.
+pub(crate) fn tool_switch(program: &Program, set: &crate::ask::SwitchAsk) -> Option<qymcad_tool::SwitchIs> {
+    let held = program.hand.tools.held()?;
+    // a mode of the bar at rest the tool shares, as workbench_mode reads it the other way
+    let rest = program.world.registry.rest_switches(&set.switch.bench).any(|spec| spec.key == set.switch.key);
+    let ours = rest && held.spec.id.bench == set.switch.bench && held.spec.switch(&set.switch.key).is_some();
+    (ours && held.state.lit(&set.switch.key) != set.lit)
+        .then(|| qymcad_tool::SwitchIs { key: set.switch.key.clone(), is: set.lit })
+}
+
 /// The mode of the workbench a switch of the tool in hand sets as well: a switch of the tool sharing its key with a
 /// switch the workbench holds on the bar with nothing in hand ([`qymcad_tool::SwitchShown::RestBar`]), at the state
 /// the tool holds it, as the released "Constr." of a drawing tool and of the bar at rest were one flag. `None` for a

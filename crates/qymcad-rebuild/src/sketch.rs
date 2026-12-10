@@ -10,11 +10,11 @@ use std::collections::BTreeSet;
 
 use qymcad_curve2::arrange::{Region, TaggedCurve, regions};
 use qymcad_curve2::wire::{EdgeRole, ProfileWire, encode, encode_curves};
-use qymcad_curve2::{Contour, Curve, Segment2, TaggedEdge};
+use qymcad_curve2::{Contour, Curve, TaggedEdge};
 use qymcad_doc::{
-    AnyId, ArrayAxis, AxisOnBody, BodyAxis, BodyRef, ComponentRec, ContourRec, DocView, EntityKind, EntityRec,
-    ExternalSource, FaceRef, FeatureKind, Id, LaidCurves, Node, Placements, Refusal, RefusalPlace, RevolveAxis,
-    SketchPlane, SketchRec, TopoRef,
+    AnyId, ArrayAxis, AxisOnBody, BodyAxis, BodyRef, ComponentRec, ContourAsked, ContourRec, ContourUse, DocView,
+    EntityRec, ExternalSource, FaceRef, FeatureKind, Id, LaidCurves, Node, Placements, Refusal, RefusalPlace,
+    RevolveAxis, SketchPlane, SketchRec, TopoRef,
 };
 use qymcad_kernel_port::{NameId, ProfileFrom, SideSource};
 use qymcad_math::{Angle, Frame3, Placement, Plane, SeatRule, tol};
@@ -23,7 +23,7 @@ use qymcad_phrase::key;
 use crate::ctx::{Ctx, carried, gone, what};
 use crate::letters::{LetterEdge, letter_loop};
 use crate::pieces::{PieceSources, piece_sources};
-use crate::{BodyKey, Found, RebuildRefusal};
+use crate::{BodyKey, Found, NodeNote, RebuildRefusal};
 
 mod profile;
 
@@ -79,9 +79,10 @@ pub(crate) fn foreign_read(view: DocView<'_>, node: &Node) -> Option<BodyRef> {
         // a pattern about an edge of the body it copies reads no other place: copying a body of another part is refused
         FeatureKind::CircularArray(f) => match &f.axis {
             ArrayAxis::Body(on) => edge_of(on).filter(|body| *body != f.source),
-            ArrayAxis::PartZ | ArrayAxis::Datum(_) => None,
+            ArrayAxis::Part(_) | ArrayAxis::Datum(_) | ArrayAxis::Line(_) => None,
         },
-        // the faces an extrusion, a sweep or a loft takes or runs up to: the one list of them ([`qymcad_ops::faces_read`])
+        // the faces an extrusion, a sweep or a loft takes or runs up to: the one list of them
+        // ([`qymcad_ops::faces_read`])
         FeatureKind::Prism(_) | FeatureKind::Sweep(_) | FeatureKind::Loft(_) => {
             other_part(qymcad_ops::faces_read(&node.kind).into_iter().map(|face| face.body).collect())
         }
@@ -183,18 +184,6 @@ pub(crate) fn sketch_carry(
     let seat =
         seat.filter(|seat| seat.from == part).ok_or_else(|| seat_refusal(&source, SeatMiss::Unplaced, node.id))?;
     seat_carry(ctx.view, seat, &source).map_err(|miss| seat_refusal(&source, miss, node.id))
-}
-
-/// The refusal of a sketch held by `node` that stands on a face of a body whose node is gone from the document: the
-/// face went with the node, and the sketch says so in its own words rather than as an input not built. `None` for a
-/// sketch on a plane or on a face of a node that stands.
-pub(crate) fn face_gone(view: DocView<'_>, node: &Node) -> Option<Refusal> {
-    let FeatureKind::Sketch(id) = node.kind else { return None };
-    let SketchPlane::Face { body, .. } = &view.sketch(id)?.plane else { return None };
-    if view.node(body.node).is_some() {
-        return None;
-    }
-    Some(RebuildRefusal::FaceGone { sketch: id }.at(RefusalPlace::Record(AnyId::Sketch(id))))
 }
 
 impl ForeignSeat {
@@ -412,10 +401,38 @@ pub(crate) fn carried_profile(
     Ok(read)
 }
 
-/// A profile of contours and faces, with the names its reading carried.
+/// A profile of contours and faces, with the names its reading carried and the notes of contours left out.
 pub(crate) struct ProfileFound {
     pub(crate) profile: ProfileOf,
     pub(crate) found: Vec<Found>,
+    pub(crate) notes: Vec<NodeNote>,
+}
+
+/// Whether the contour `contour` is lost as a region ([`qymcad_doc::DocView::contour_use`]): its sketch holds it, but
+/// no profile can be made of it any more. A contour whose record is gone is not lost but gone, and refused as such.
+fn lost(ctx: &Ctx<'_>, contour: Id<ContourRec>) -> bool {
+    matches!(ctx.view.contour_use(contour, ContourAsked::Region), ContourUse::Lost { why: _ })
+}
+
+/// The contours a profile is built from, and the note of those left out.
+struct StillFound {
+    /// The contours to build from.
+    contours: Vec<Id<ContourRec>>,
+    /// The note of the contours left out, when some were.
+    note: Option<NodeNote>,
+}
+
+/// THE CONTOURS OF `contours` STILL FOUND: those that lost their curves ([`lost`]) are left out while anything else
+/// stays to build from - another contour or a face of `faces` - the profiles still found built and the rest said lost;
+/// with nothing left every contour stays, and the first lost is refused.
+fn still_found(ctx: &Ctx<'_>, contours: &[Id<ContourRec>], faces: &[FaceRef]) -> StillFound {
+    let kept: Vec<Id<ContourRec>> = contours.iter().copied().filter(|c| !lost(ctx, *c)).collect();
+    if kept.len() == contours.len() || (kept.is_empty() && faces.is_empty()) {
+        return StillFound { contours: contours.to_vec(), note: None };
+    }
+    let asked = qymcad_value::count32(contours.len());
+    let left_out = qymcad_value::count32(contours.len() - kept.len());
+    StillFound { contours: kept, note: Some(NodeNote::ContoursLost { asked, lost: left_out }) }
 }
 
 /// THE PROFILE OF CONTOURS AND FACES OF BODIES: the regions of `contours` on their sketch's plane ([`profile`]), then
@@ -433,6 +450,9 @@ pub(crate) fn profile_with_faces(
 ) -> Result<ProfileFound, Refusal> {
     let id = node.id;
     let mut found = Vec::new();
+    let still = still_found(ctx, contours, faces);
+    let contours = still.contours.as_slice();
+    let notes: Vec<NodeNote> = still.note.into_iter().collect();
     let mut profile =
         if contours.is_empty() && !faces.is_empty() { None } else { Some(carried_profile(ctx, node, seat, contours)?) };
     for face in faces {
@@ -482,7 +502,7 @@ pub(crate) fn profile_with_faces(
         held.regions.push(ProfileFrom::Body(named));
     }
     let profile = profile.ok_or_else(|| RebuildRefusal::NoContour.at(RefusalPlace::Whole))?;
-    Ok(ProfileFound { profile, found })
+    Ok(ProfileFound { profile, found, notes })
 }
 
 /// `contour` as the kernel takes it: a loop that is the whole of one curve of the sketch - a curve drawn closed, or
@@ -601,10 +621,23 @@ fn contour_place(contour: Id<ContourRec>) -> RefusalPlace {
     RefusalPlace::Record(AnyId::Contour(contour))
 }
 
+/// WHETHER THE CONTOUR `contour` CAN STILL BE WHAT A PATH OR A SECTION ASKS (`asked`), by the one rule of the document
+/// ([`qymcad_doc::DocView::contour_use`]): refused as gone when no sketch holds it, as lost when its sketch holds it
+/// but it is not a run or a region. A path or a section is one contour, so a lost one is refused, not left out
+/// as the lost contours of a profile are ([`still_found`]).
+pub(crate) fn usable(ctx: &Ctx<'_>, contour: Id<ContourRec>, asked: ContourAsked) -> Result<(), Refusal> {
+    match ctx.view.contour_use(contour, asked) {
+        ContourUse::Usable => Ok(()),
+        ContourUse::Lost { why } => Err(RebuildRefusal::ContourLost { contour, why }.at(contour_place(contour))),
+        ContourUse::Gone => Err(gone(AnyId::Contour(contour))),
+    }
+}
+
 /// The curves of a contour end to end, as a path or a section: its outline by the document's door
 /// ([`SketchRec::contour_outline`]), the outer loop of its region when it closes, the chain of its curves when it is
 /// open, so a section is the very loop the view draws.
 pub(crate) fn chain(ctx: &Ctx<'_>, contour_id: Id<ContourRec>) -> Result<ChainOf, Refusal> {
+    usable(ctx, contour_id, ContourAsked::Run)?;
     let sketch_id = ctx.view.sketch_of(AnyId::Contour(contour_id)).ok_or_else(|| gone(AnyId::Contour(contour_id)))?;
     let sketch = ctx.sketch(sketch_id)?;
     let plane = ctx.sketch_frame(sketch_id)?;
@@ -632,6 +665,7 @@ pub(crate) fn named_section(ctx: &Ctx<'_>, contour_id: Id<ContourRec>) -> Result
     if contour.glyph.is_some() {
         return Ok(NamedSection { chain: chain(ctx, contour_id)?, sides: Vec::new() });
     }
+    usable(ctx, contour_id, ContourAsked::Run)?;
     let plane = ctx.sketch_frame(sketch_id)?;
     let refused = || RebuildRefusal::ContourNotChain { contour: contour_id }.at(contour_place(contour_id));
     let one = sketch.contour_outline(contour, laid(ctx, sketch)).ok_or_else(refused)?;
@@ -663,16 +697,18 @@ pub(crate) struct ChainOf {
     pub(crate) wire: ProfileWire,
 }
 
-/// The ends of a line of the sketch, lifted onto its plane.
-pub(crate) fn line_ends(sketch: &SketchRec, line: Id<EntityRec>) -> Result<Segment2, Refusal> {
-    let place = RefusalPlace::Record(AnyId::Entity(line));
-    let entity = sketch.entities.get(line).ok_or_else(|| gone(AnyId::Entity(line)))?;
-    match &entity.kind {
-        EntityKind::Line(points) => {
-            sketch.segment(*points).ok_or_else(|| RebuildRefusal::CurveUnreadable { entity: line }.at(place))
-        }
-        EntityKind::Arc(_) | EntityKind::Circle { .. } | EntityKind::Ellipse { .. } | EntityKind::Spline { .. } => {
-            Err(RebuildRefusal::CurveUnreadable { entity: line }.at(place))
-        }
+/// The axis of the line `line` of `sketch` laid by `frame` ([`SketchRec::line_axis`]), refused at `reader` where the
+/// line is gone, is no line, or has no size.
+pub(crate) fn line_axis(
+    sketch: &SketchRec,
+    frame: Frame3,
+    line: Id<EntityRec>,
+    reader: AnyId,
+) -> Result<qymcad_math::AxisLine, Refusal> {
+    if sketch.entities.get(line).is_none() {
+        return Err(gone(AnyId::Entity(line)));
     }
+    sketch
+        .line_axis(line, frame)
+        .ok_or_else(|| RebuildRefusal::CurveUnreadable { entity: line }.at(RefusalPlace::Record(reader)))
 }

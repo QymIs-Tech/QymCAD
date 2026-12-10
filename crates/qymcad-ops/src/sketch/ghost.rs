@@ -64,7 +64,7 @@ pub fn shape_lines(view: DocView<'_>, sketch: &SketchRec, shape: &Shape) -> Vec<
         Shape::Slot(by) => slot(view, sketch, by),
         Shape::Ellipse(by) => ellipse_at(sketch, *by).map(|oval| curve(Curve::Oval(oval))),
         Shape::EllipseArc(by) => ellipse_arc_at(sketch, *by).map(|oval| curve(Curve::Oval(oval))),
-        Shape::Spline(by) => Some(through(sketch, &by.nodes, by.ends)),
+        Shape::Spline(by) => Some(spline_tail(sketch, &by.nodes, by.ends)),
         Shape::Text(by) => Some(outlines(view, by)),
     };
     found.unwrap_or_default().into_iter().filter(|line| line.points.len() >= 2).collect()
@@ -208,8 +208,24 @@ fn arc_curve(at: ArcAt) -> Option<Curve> {
     Arc2::from_ends(at.centre, Ends2 { start: at.start, end: at.end }, at.turning.winding()).map(Curve::Round)
 }
 
-/// The places a chain of lines or the nodes of a spline are drawn through, joined in order, closed when asked: a line
-/// is the chain of its two ends.
+/// THE PIECE A SPLINE IS DRAWN ON BY, from its last node to the one the pointer would lay (or back to its first, for
+/// a spline the click closes): the spline through the nodes laid stands drawn already, and a line through every node
+/// over it says nothing. Reported behaviour: a line ran from node to node over the spline while it was drawn.
+fn spline_tail(sketch: &SketchRec, nodes: &[Spot], ends: SplineEnds) -> Vec<SheetLine> {
+    let points: Vec<Point2> = nodes.iter().filter_map(|spot| spot_at(sketch, *spot)).collect();
+    let from = match ends {
+        SplineEnds::Closed => points.last(),
+        SplineEnds::Open => points.len().checked_sub(2).and_then(|at| points.get(at)),
+    };
+    let to = match ends {
+        SplineEnds::Closed => points.first(),
+        SplineEnds::Open => points.last(),
+    };
+    vec![SheetLine { points: from.into_iter().chain(to).copied().collect() }]
+}
+
+/// The places a chain of lines is drawn through, joined in order, closed when asked: a line is the chain of its two
+/// ends.
 fn through(sketch: &SketchRec, spots: &[Spot], ends: SplineEnds) -> Vec<SheetLine> {
     let mut points: Vec<Point2> = spots.iter().filter_map(|spot| spot_at(sketch, *spot)).collect();
     if ends == SplineEnds::Closed

@@ -153,7 +153,7 @@ The gizmo of a component: the handles of the component a body of which was click
   - `fn asked(&self, component: Id<ComponentRec>, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<Asked, Wanted>` - WHERE THE NUMBERS ASK THE COMPONENT TO STAND: each number as typed or dragged, or where the component stands for a number holding nothing; its origin at the coordinates when one of them was given, else carried by the turn about the point the gizmo stands at, as a ring turns it.
   - `fn origin_asked(&self, component: Id<ComponentRec>, inputs: usual::Inputs<'_>, number: &dyn Fn(PlacementField) -> Result<f64, Wanted>, read: &ToolRead<'_>) -> Result<GoalOrigin, Wanted>` - Where the origin of the component goes: at the coordinates when one of them was typed; moved by the arrows dragged and turned about the point of the gizmo they carried; else carried by the turn about that point.
   - `fn standing(&self, component: Id<ComponentRec>, read: &ToolRead<'_>) -> Vec<FieldSet>` - The six numbers of where the component stands in its parent: its origin, mm, and its turns, deg.
-  - `fn given(&self, inputs: usual::Inputs<'_>) -> bool` - Whether a person gave a number (typed or dragged), not only the numbers read where the component stands.
+  - `fn given(&self, inputs: usual::Inputs<'_>) -> bool` - Whether a number stands past its default (typed, dragged, or kept), not only the numbers read where the component stands ([`FieldOrigin::is_default`]).
   - `fn step(&self, component: Id<ComponentRec>, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<Product, Wanted>` - The component where the numbers typed or dragged put it in its parent.
   - `fn drives(&self, moved: &DrivesMoved<'_>, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<Product, Wanted>` - The drives of the freedoms moved, one step: each drive whose field left where its slot stood.
 - `impl Recipe for Gizmo`
@@ -483,6 +483,7 @@ What the tools of the Assembly share: one [`Tool`] written over a [`Recipe`] (it
 - `pub(crate) fn connector_of(value: &SlotValue) -> Option<Id<ConnectorRec>>` - The connector a slot value names.
 - `pub(crate) fn joint_of(value: &SlotValue) -> Option<Id<JointRec>>` - The joint a slot value names.
 - `pub(crate) fn component_of(value: &SlotValue, doc: DocView<'_>) -> Option<Id<ComponentRec>>` - The component a slot value stands on: a component row picked, or the part whose timeline made the body picked whole or by a face, an edge or a vertex of it.
+- `pub(crate) fn copied_component(value: &SlotValue, read: &ToolRead<'_>) -> Option<Id<ComponentRec>>` - THE COMPONENT A PATTERN OR A MIRROR COPIES: a component's row, or a component a record holds reopened, as itself; a body clicked in the view as the component at the level of the assembly worked in ([`level_of`]), so a click on a part inside a sub-assembly takes the sub-assembly.
 - `pub(crate) fn level_of(value: &SlotValue, read: &ToolRead<'_>) -> Option<Id<ComponentRec>>` - The component a slot value stands on, at the level of the assembly worked in ([`level_in`]): a joint, a mate and a grounding join what reads as a part of the assembly worked in, not a leaf body inside one of its subassemblies.
 - `pub(crate) fn outside_worked_in(value: &SlotValue, read: &ToolRead<'_>) -> bool` - Whether a slot value stands on a component outside the assembly worked in: a part of an assembly above it, shown beside the context while "In context" is on, which a joint of this assembly does not take.
 - `pub(crate) fn topo(name: NameId) -> TopoRef` - The reference of one face, edge or vertex by its name, as a record holds it.
@@ -517,7 +518,6 @@ What the tools of the Assembly share: one [`Tool`] written over a [`Recipe`] (it
 - `pub(crate) fn no_press() -> PressAnswer` - What a recipe with no one-shot button answers to a press.
 - `pub(crate) fn put_down() -> After` - What a recipe that never continues answers after an Apply.
 - `pub(crate) fn held<'a>(state: &'a ToolState, slot: &SlotKey) -> Option<&'a SlotValue>` - Whether a slot holds a value already: the second pick of a tool that joins two components waits for another one.
-- `pub(crate) fn values_only(spec: &ToolSpec, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - A reopen with nothing of its own to read back: the values the operation stores, read back.
 
 ## `qymcad_assembly::all::kit::plate`
 
@@ -598,11 +598,29 @@ The tools of the Assembly, one module per group. The one job owned here: gather 
 
 - `pub(crate) fn groups() -> ToolGroup` - Every group's tools, contracts and faults, in the order of the bar.
 
+## `qymcad_assembly::all::pattern::built`
+
+THE PATTERN OF COMPONENTS BUILT WITH ITS CONTRACT: the tool and the cases its contract checks it by - the numbers,
+
+- `fn instances(instances: u32) -> Outcome` - The parts of the assembly after a pattern of `instances`.
+- `pub(super) fn built() -> Result<Built, KitFault>` - The contract of the pattern: the block of the fixture picked before the tool; three instances 30 mm apart along X; the circular layout makes six about Z; a second direction of two makes a grid of six.
+
+## `qymcad_assembly::all::pattern::lines`
+
+THE LINES A PATTERN OF COMPONENTS READS: the axis a circular one turns about and the line each row of a linear one
+
+- `pub(super) struct LineSlot` - A slot a line is picked in: its key, what it asks for and when it is shown.
+- `pub(super) fn line_slot(line: LineSlot) -> qymcad_tool::SlotSpec` - THE SLOT OF A LINE of the pattern - the axis a circular one turns about, the line a row of a linear one runs along: a datum axis, an edge, two vertices, a line of a sketch.
+- `pub(super) fn row_slot(direction: &Direction, shown: &Condition) -> qymcad_tool::SlotSpec` - The slot of the line a direction runs along, shown while the direction is and its axis is "Edge", asking in the words of the linear pattern of bodies.
+- `pub(super) fn line_values(line: &CompPatternAxis, doc: qymcad_doc::DocView<'_>) -> Vec<SlotValue>` - The values a picked line is reopened as, in its slot: a datum axis, an edge or two vertices of a body, a line of a sketch while its sketch still draws it; none for a fixed line, which is a choice of the list, not a pick.
+- `pub(super) fn picked_axis(inputs: usual::Inputs<'_>, slot: &SlotKey, read: &ToolRead<'_>) -> Result<Option<CompPatternAxis>, Wanted>` - The axis the values picked for it give ([`usual::picked_axis`]): a datum axis, a line of a sketch, an edge, a round face or two vertices of a body; one vertex waits for the second.
+- `pub(super) fn kept_axis(inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Option<CompPatternAxis>` - The axis of the circular pattern the tool edits.
+
 ## `qymcad_assembly::all::pattern`
 
 The pattern of components: copies of a part along one to three directions (pitch, copies) or about an axis (a
 
-- `pub(crate) const TOOL: &str` - The pattern of components; the linear and circular rows take it with [`LAYOUT`] on [`LINEAR`] or [`CIRCULAR`].
+- `pub(crate) const TOOL: &str`
 - `pub(crate) const LAYOUT: &str` - The mode group of the layout of the copies.
 - `pub(crate) const LINEAR: &str` - The copies laid along directions.
 - `pub(crate) const CIRCULAR: &str` - The copies laid about an axis.
@@ -612,7 +630,7 @@ The pattern of components: copies of a part along one to three directions (pitch
 - `const ROUND: f64` - The instances about the axis of a fresh take.
 - `const SPREAD: f64` - The angle the instances about the axis spread over on a fresh take, deg: the whole circle.
 - `fn axis_of(direction: Unit3) -> Axis3` - The world axis a direction written by this tool runs along; another direction (written by a script) is read as X, the first choice, so the reopened bar shows a choice.
-- `struct Direction` - One linear direction of the bar: its axis mode, its count and its pitch.
+- `struct Direction` - One linear direction of the bar: its axis mode, the line picked for it, its count and its pitch.
 - `struct Keys` - The codes of the tool.
 - `struct DirectionCodes` - The codes of one direction.
 - `impl Direction`
@@ -622,19 +640,22 @@ The pattern of components: copies of a part along one to three directions (pitch
   - `fn number_row(&self, caption: Option<MessageKey>, field: &FieldKey) -> BoxRow` - The row of the number `field` under `caption`, its "ref." beside its name.
   - `fn is(&self, choice: &ChoiceKey) -> Condition` - The layout set to `choice`.
 - `struct Shows` - When the numbers of the box are shown.
+- `struct Modes` - When the mode groups of the axes are shown.
 - `fn directions_layout(keys: &Keys) -> BoxLayout` - The box of a pattern of parts: at its top the count and the angle about an axis, each with its "ref."; then its directions ([`pattern_directions`]) - the axis captioned on its row, the copies and the pitch with their "ref."; the first open, every one after it folded and off until its title is pressed.
 - `struct Pattern` - The pattern tool.
-- `fn axes(key: &ModeKey, default: Axis3, shown: Shown) -> Result<ModeGroup, KitFault>` - A mode group of the world axes.
+- `fn axes(key: &ModeKey, default: Axis3, shown: Shown) -> Result<ModeGroup, KitFault>` - The mode group of the axis of a direction: X, Y, Z and "Edge" ([`qymcad_tool::kit::row_axis_choices`]), the list the linear pattern of bodies offers, so a row runs along a world axis or along a line picked in the view.
+- `struct Laid` - A direction of a linear layout and the reading of the view its line is picked in.
 - `struct Number` - A number of the pattern as the box shows it.
 - `fn number(number: &Number<'_>) -> FieldSpec` - A number of the pattern, judged by the record's own declaration, in the box, nameable.
 - `fn count(direction: ArrayDirection) -> CompPatternField` - The count of a direction.
 - `fn step(direction: ArrayDirection) -> CompPatternField` - The pitch of a direction.
 - `impl Pattern`
+  - `fn line_refused(value: &SlotValue, read: &ToolRead<'_>) -> Option<Refusal>` - The refusal of an edge or a round face put into an axis slot whose line the last rebuild did not build (`cmd-array-axis-hint`): the one rule of the click and of the start.
   - `fn new() -> Result<Pattern, KitFault>`
+  - `fn modes(keys: &Keys, shown: &Modes<'_>) -> Result<Vec<ModeGroup>, KitFault>` - The mode groups of the bar: the kind of the pattern, set by its command alone; the axis of each direction of a linear one; the axis turned about, the same list as the circular pattern of bodies offers.
   - `fn fields(keys: &Keys, shows: &Shows<'_>) -> Vec<FieldSpec>` - The numbers of the box, each shown with its layout and direction.
-  - `fn along(inputs: usual::Inputs<'_>, mode: &ModeKey) -> Axis3` - The world axis a mode is set to.
-  - `fn row(&self, inputs: usual::Inputs<'_>, direction: &Direction, on: Lit) -> Result<CompRow, Wanted>` - One row of a linear layout: its axis, pitch and count when the direction is on; a row of one instance (no copies along it) when it is off, with the first pitch, so no zero pitch is written for the operation to refuse.
-  - `fn axis(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> CompPatternAxis` - The axis of a circular layout: a datum axis picked; an edge or a round face picked, on the body it was picked on; the line a reopened pattern holds while the world axis it was read back as is kept; the world axis chosen otherwise.
+  - `fn row(&self, inputs: usual::Inputs<'_>, laid: Laid<'_, '_>, on: Lit) -> Result<CompRow, Wanted>` - One row of a linear layout: its axis or the line picked for it, pitch and count when the direction is on; a row of one instance (no copies along it) when it is off, with the first pitch, so no zero pitch is written for the operation to refuse.
+  - `fn axis(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<CompPatternAxis, Wanted>` - The axis of a circular layout: a datum axis picked; a line of a sketch picked; an edge or a round face picked, on the body it was picked on; the line a reopened pattern holds while the world axis it was read back as is kept; the world axis chosen otherwise.
   - `fn layout(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<CompPatternLayout, Wanted>` - The layout of the inputs.
   - `fn read_rows(&self, rows: &CompRows, id: Id<CompPatternRec>, read: &ToolRead<'_>, state: &mut ToolState)` - The axes and the directions on of a linear layout of the record `id`, put back into the modes and switches.
 - `impl qymcad_tool::FrameHooks for Pattern`
@@ -642,6 +663,7 @@ The pattern of components: copies of a part along one to three directions (pitch
 - `impl Recipe for Pattern`
   - `fn cancelled(&self, _state: &ToolState) -> Option<Key>`
   - `fn spec(&self) -> &ToolSpec`
+  - `fn start(&self, start: &qymcad_tool::ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - What was selected before the tool, each of its axis slots - the axis of a ring and the line of each row - let go where a click on it would be refused ([`usual::axis_start`], [`Pattern::line_refused`]): an arc of a sketch is no axis, nor an edge whose line the last rebuild did not build.
   - `fn frame(&self) -> Option<&dyn qymcad_tool::FrameHooks>`
   - `fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer` - A datum axis is taken, and so is an edge or a round face whose line the last rebuild built; one it did not is refused in words.
   - `fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer`
@@ -649,11 +671,6 @@ The pattern of components: copies of a part along one to three directions (pitch
   - `fn build(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<Product, Wanted>`
   - `fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - The numbers read back by their keys; the source into its slot; the layout, the axes and the directions on into the modes and switches; a datum axis into its slot.
   - `fn after(&self, _state: &ToolState, _made: &Made, _read: &ToolRead<'_>) -> After`
-- `fn seen_ref(sub: SubRef, read: &ToolRead<'_>) -> TopoRef` - The reference of an edge or a face picked on a body, with where it stands on the body as a reference keeps it ([`qymcad_ops::seen_face`]).
-- `fn body_axis_of(value: &SlotValue, read: &ToolRead<'_>) -> Option<CompPatternAxis>` - The axis an edge or a round face picked gives, held on the body it was picked on, so the pattern turns about it as the body is built at every rebuild and follows it.
-- `fn kept_axis(inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Option<CompPatternAxis>` - The axis of the circular pattern the tool edits.
-- `fn instances(instances: u32) -> Outcome` - The parts of the assembly after a pattern of `instances`.
-- `fn built() -> Result<Built, KitFault>` - The contract of the pattern: the block of the fixture picked before the tool; three instances 30 mm apart along X; the circular layout makes six about Z; a second direction of two makes a grid of six.
 - `pub(crate) fn group() -> ToolGroup` - The tools of the group and their contracts.
 
 ## `qymcad_assembly::all::relation`

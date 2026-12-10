@@ -46,7 +46,8 @@ impl Looks {
     }
 
     /// CARRY OUT AN EDIT of the schemes. A colour, the brightness, the painting of the interface, the shading change
-    /// the scheme in force at once - a draft until it is written - so the window and the view repaint with it.
+    /// the scheme in force at once - a draft until it is written - so the window, the view and the icons repaint with
+    /// it.
     pub(crate) fn edit_scheme(&mut self, home: &Home, edit: SchemeEdit, words: &Words) -> SchemeEdited {
         let draft = match edit {
             SchemeEdit::Choose(id) => return SchemeEdited::chose(id),
@@ -60,7 +61,10 @@ impl Looks {
             SchemeEdit::Colour(colour) => self.palette.set_colour(colour.role, colour.colour),
         };
         match draft {
-            Ok(()) => SchemeEdited::quiet(),
+            Ok(()) => {
+                self.paint_icons();
+                SchemeEdited::quiet()
+            }
             Err(problem) => SchemeEdited::told(Notice::of(&problem)),
         }
     }
@@ -135,7 +139,8 @@ impl Looks {
         }
     }
 
-    /// The ids every scheme holds, built-in and the person's, but `except`: the ids a new name of a scheme must not take.
+    /// The ids every scheme holds, built-in and the person's, but `except`: the ids a new name of a scheme must not
+    /// take.
     fn taken_ids(&self, except: Option<&ResourceId>) -> Vec<ResourceId> {
         self.schemes()
             .iter()

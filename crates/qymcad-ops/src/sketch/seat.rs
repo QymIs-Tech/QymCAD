@@ -4,12 +4,13 @@
 
 use qymcad_doc::{
     AnyId, BodyRef, ComponentRec, DocView, Edit, ExternalSource, FeatureKind, FrameShift, Id, NameKind, NameMove, Node,
-    NodePlace, NodeState, PlaneRec, Record, Refusal, SketchFrame, SketchPlane, SketchPointRec, SketchRec, Store,
-    StoreEdit, TopoMap, TopoRef,
+    NodePlace, NodeState, Record, Refusal, SketchFrame, SketchPlane, SketchPointRec, SketchRec, Store, StoreEdit,
+    TopoMap, TopoRef,
 };
 use qymcad_math::{Angle, Point2, SeatRule};
 
 use super::work::Work;
+use crate::feature::{PastReads, past_its_reads};
 use crate::naming::auto_name;
 use crate::remove::{deletion, remove_all};
 use crate::{
@@ -114,6 +115,7 @@ pub(super) fn create(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, op: &NewSketch) ->
         kind: FeatureKind::Sketch(id),
         part: op.part,
         state: NodeState::Active,
+        dropped: Vec::new(),
     };
     made.push(AnyId::Node(edit.timeline().insert(node, NodePlace::AtBar)?));
     if let SketchSeat::ForeignFace(face) = &op.seat {
@@ -186,7 +188,22 @@ pub(super) fn replace_seat(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, op: &Replace
     }
     let stale: Vec<AnyId> = stale.into_iter().filter(|r| !made.contains(r)).collect();
     drop_refs(edit, &stale)?;
+    let cycle = super::refusals::seat_built_on_it(op.sketch);
+    past_its_reads(edit, PastReads { held: AnyId::Sketch(op.sketch), facts: ctx.facts, cycle })?;
     Ok(Applied { made, removed: stale })
+}
+
+/// A SKETCH GIVEN A PLANE OF ITS OWN WHERE IT STANDS: for a sketch whose support is gone, a datum plane laid where the
+/// support last held it and the sketch seated on it, its X and its origin kept, by the one door of a sketch fixed where
+/// it stands ([`crate::feature::fixed_where_it_stands`], `seat_on_datum`). The plane reads nothing and stands first in
+/// the part; the sketch, out of the history, stands where it stands. Reported behaviour: a sketch whose face was gone
+/// stood marked, with no way to keep it where it was on a support that holds it.
+pub(super) fn plane_where_it_stands(
+    edit: &mut Edit<'_>,
+    ctx: &ApplyCtx<'_>,
+    sketch: Id<SketchRec>,
+) -> Result<Applied, Refusal> {
+    crate::feature::fixed_where_it_stands(edit, ctx.facts, sketch)
 }
 
 /// Takes the external references `stale` away, each alone: the references a sketch moved off a face leaves unread
@@ -239,13 +256,4 @@ pub(super) fn accept_found(edit: &mut Edit<'_>, op: &AcceptSketchFound) -> Resul
     work.sketch.rename_topology(&map);
     work.close()?;
     Ok(Applied::in_place())
-}
-
-/// Whether the datum plane `plane` stands after the sketch's own node in the timeline, so the sketch would read it
-/// before it is built.
-pub(super) fn datum_after(view: DocView<'_>, sketch: Id<SketchRec>, plane: Id<PlaneRec>) -> bool {
-    let timeline = view.timeline();
-    let own = qymcad_doc::node_holding(view, AnyId::Sketch(sketch)).and_then(|n| timeline.position(n.id));
-    let datum = qymcad_doc::node_holding(view, AnyId::Plane(plane)).and_then(|n| timeline.position(n.id));
-    matches!((own, datum), (Some(own), Some(datum)) if datum > own)
 }

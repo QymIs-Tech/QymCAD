@@ -67,7 +67,6 @@ fn split(source: BodyRef, offset: f64, pieces: u32) -> FeatureKind {
         plane: FeaturePlane::World(BasePlane::Xy),
         offset: Value::literal(offset),
         pieces: PieceCount::of(pieces),
-        dropped: Vec::new(),
     })
 }
 

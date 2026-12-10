@@ -182,11 +182,6 @@ pub(super) fn point_at(pick: &Pick, sketch: Id<SketchRec>) -> Option<SlotValue> 
     }
 }
 
-/// Whether Shift is held: a click with it adds to a set or takes out of it, a click without it replaces the set.
-pub(super) fn adds(pick: &Pick) -> bool {
-    pick.modifiers.shift == qymcad_select::Shift::Held
-}
-
 /// The point of the sketch a held value names: a point selected, or clicked.
 pub(super) fn point_rec_of(value: &SlotValue) -> Option<Id<SketchPointRec>> {
     match value {

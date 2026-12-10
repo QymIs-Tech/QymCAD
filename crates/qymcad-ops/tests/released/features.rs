@@ -264,7 +264,7 @@ fn an_operation_that_changes_nothing_builds_and_keeps_the_volume() {
                     source,
                     count: Value::literal(2.0),
                     angle: Value::literal(360.0),
-                    axis: ArrayAxis::PartZ,
+                    axis: ArrayAxis::Part(qymcad_doc::Axis3::Z),
                 })
             },
         },
@@ -323,7 +323,7 @@ fn a_linear_and_a_circular_array_multiply_the_body_and_a_count_past_the_limit_is
             source: Bench::body_ref(source),
             count: Value::literal(count),
             angle: Value::literal(360.0),
-            axis: ArrayAxis::PartZ,
+            axis: ArrayAxis::Part(qymcad_doc::Axis3::Z),
         })
     };
     let past = make(&mut bench, ring(4e9));
@@ -346,7 +346,7 @@ fn a_circular_array_of_a_count_given_by_a_parameter_follows_it() {
         source: Bench::body_ref(source),
         count: written("n"),
         angle: Value::literal(360.0),
-        axis: ArrayAxis::PartZ,
+        axis: ArrayAxis::Part(qymcad_doc::Axis3::Z),
     });
     let came = make(&mut bench, spec);
     assert!(holds(&came, 4.0 * one), "a ring of n = 4: {came:?}, not {}", 4.0 * one);
@@ -409,7 +409,7 @@ fn the_copies_of_an_array_stand_where_its_formulas_put_them() {
         source: Bench::body_ref(source),
         count: Value::literal(2.0),
         angle: written("a"),
-        axis: ArrayAxis::PartZ,
+        axis: ArrayAxis::Part(qymcad_doc::Axis3::Z),
     });
     let ring = made_node(&mut bench, spec);
     bench.settle();
@@ -576,7 +576,6 @@ fn a_split_leaves_pieces_of_the_whole_and_a_plane_off_the_body_is_refused() {
             plane: FeaturePlane::World(BasePlane::Xy),
             offset: Value::literal(cut.offset),
             pieces: PieceCount::of(2),
-            dropped: Vec::new(),
         });
         let came = make(&mut bench, spec);
         let fine = match cut.pieces {
@@ -606,7 +605,6 @@ fn a_split_switched_off_gives_the_whole_body_back() {
             plane: FeaturePlane::World(BasePlane::Xy),
             offset: Value::literal(10.0),
             pieces: PieceCount::of(2),
-            dropped: Vec::new(),
         }),
     );
     bench.settle();
@@ -647,4 +645,76 @@ fn a_cut_right_through_leaves_two_bodies_of_one_part() {
         got.len() == 2 && got.iter().all(|v| (v - 3600.0).abs() < 1.0),
         "the pieces of the part: {got:?}, not two of 3600"
     );
+}
+
+/// Where the copies of a ring turn about, and the box they span: along X, Y and Z.
+struct RingAbout {
+    name: &'static str,
+    axis: ArrayAxis,
+    spans: Vec3,
+}
+
+/// A RING TURNS ABOUT THE AXIS IT NAMES: two copies of a cylinder R5, 10 high, standing at x = 30, turned through
+/// 180 deg about the X axis of the part span 10 x 10 x 20, about its Y axis 70 x 10 x 20, about its Z axis 70 x 10 x 10,
+/// and about a construction line of a sketch on XY drawn along Y as about the part's Y axis.
+/// Reported behaviour: the circular pattern of a part turned only about Z or an axis picked; X, Y and a line of a
+/// sketch could not be chosen.
+#[test]
+fn a_ring_turns_about_the_axis_of_the_part_or_the_line_of_a_sketch_it_names() {
+    let mut faults = Vec::new();
+    for about in ["x", "y", "z", "line"] {
+        let mut bench = Bench::new(&format!("ring-about-{about}"));
+        let source = cylinder(&mut bench, 5.0, Vec3 { x: 30.0, y: 0.0, z: 0.0 });
+        let ring = match about {
+            "x" => RingAbout {
+                name: "X",
+                axis: ArrayAxis::Part(qymcad_doc::Axis3::X),
+                spans: Vec3 { x: 10.0, y: 10.0, z: 20.0 },
+            },
+            "y" => RingAbout {
+                name: "Y",
+                axis: ArrayAxis::Part(qymcad_doc::Axis3::Y),
+                spans: Vec3 { x: 70.0, y: 10.0, z: 20.0 },
+            },
+            "z" => RingAbout {
+                name: "Z",
+                axis: ArrayAxis::Part(qymcad_doc::Axis3::Z),
+                spans: Vec3 { x: 70.0, y: 10.0, z: 10.0 },
+            },
+            _ => {
+                let sketch = bench.sketch();
+                let along_y = qymcad_ops::Shape::Line(qymcad_ops::LineBy {
+                    from: qymcad_ops::Spot::At(qymcad_math::Point2 { x: 0.0, y: 0.0 }),
+                    to: qymcad_ops::Spot::At(qymcad_math::Point2 { x: 0.0, y: 10.0 }),
+                });
+                let drawn = bench.draw_as(sketch, along_y, qymcad_doc::EntityUse::Construction);
+                let Some(line) = crate::bench::curves(&drawn).first().copied() else {
+                    faults.push("GUARD the line is drawn".to_owned());
+                    continue;
+                };
+                RingAbout {
+                    name: "a line along Y",
+                    axis: ArrayAxis::Line(line),
+                    spans: Vec3 { x: 70.0, y: 10.0, z: 20.0 },
+                }
+            }
+        };
+        let spec = FeatureKind::CircularArray(CircularArrayFeature {
+            keeps: qymcad_doc::ArrayKeeps::United,
+            features: Vec::new(),
+            source: Bench::body_ref(source),
+            count: Value::literal(2.0),
+            angle: Value::literal(180.0),
+            axis: ring.axis,
+        });
+        let made = made_node(&mut bench, spec);
+        bench.settle();
+        let size = bench.size_of(made);
+        let near = crate::kit::ROUND_ON_MESH;
+        let off = (size.x - ring.spans.x).abs().max((size.y - ring.spans.y).abs()).max((size.z - ring.spans.z).abs());
+        if off > near {
+            faults.push(format!("about {}: spans {size:?}, not {:?}", ring.name, ring.spans));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
 }

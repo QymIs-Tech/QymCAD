@@ -31,6 +31,9 @@ pub enum SketchOp {
     Create(NewSketch),
     /// The plane a sketch lies on replaced.
     ReplaceSeat(ReplaceSeat),
+    /// A datum plane made where a sketch stands now, the sketch seated on it: the answer to a sketch whose support is
+    /// gone that keeps it where it is, on a plane of its own.
+    PlaneWhereItStands(Id<SketchRec>),
     /// The origin of a sketch moved within its plane.
     SetOrigin(SketchOrigin),
     /// A sketch renamed.
@@ -434,6 +437,16 @@ pub enum CornerTool {
     FilletArc {
         /// The length of the arc.
         length: ValueInput,
+    },
+    /// A rounding that touches the first curve this far from the corner and the second curve that far: the arc of an
+    /// ellipse, the image of a round corner stretched along the two sides, held by its two distances from the sharp
+    /// corner as a bevel of two legs is. Two lines only. Reported behaviour: the rounding of a sketch had no way of two
+    /// distances.
+    FilletTwo {
+        /// The distance along the first curve.
+        first: ValueInput,
+        /// The distance along the second curve.
+        second: ValueInput,
     },
     /// A bevel whose cut, the bevel line between its two ends, is this long, its two legs from the sharp corner held
     /// equal: on a square corner a cut of 3 is a leg of 2.12.

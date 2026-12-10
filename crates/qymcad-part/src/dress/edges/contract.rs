@@ -13,7 +13,7 @@ use qymcad_tool::{
 
 use super::super::kit::Dressed;
 use super::super::kit::{self, BLOCK, Basis, BlockSize, Dressing, Size, cylinder};
-use super::span::{SPAN_END, SPAN_START};
+use super::span::SpanShares;
 use super::{CORNER_SETBACK, FILLET_CHORD, FILLET_RADIUS, FILLET_RHO, FILLET_VARIED_TOO_WIDE, Fillet, TOP_FRONT, WIDE};
 use crate::common::PartFault;
 use qymcad_tool::kit::builtin;
@@ -40,68 +40,12 @@ fn filleted(size: BlockSize, r: f64) -> Outcome {
     kit::in_block(Size { volume, faces: 7, edges: 15 }, size)
 }
 
-/// The block with the middle half of its top front edge rounded to [`FILLET_RADIUS`], as the switch "Span of the edge"
-/// opens (0.25 to 0.75): half the section of [`filleted`] taken, the ends of the span cut square by two flat caps - 9
-/// faces (the block's 6, the rounding, two caps) and 21 edges (the block's other 11, the two sharp pieces of the edge,
-/// the rounding's two lines and two arcs, two lines of each cap across the top and the front).
-fn span_filleted() -> Outcome {
-    span_by(SpanShares { start: SPAN_START, end: SPAN_END })
-}
-
-/// Where a span of an edge runs, shares of its length from its start.
-#[derive(Clone, Copy, Debug)]
-struct SpanShares {
-    start: f64,
-    end: f64,
-}
-
 /// The block with its top front edge rounded to [`FILLET_RADIUS`] over `span`: the section of [`filleted`] taken
 /// along that share of the edge, its ends cut square - 9 faces and 21 edges.
 fn span_by(span: SpanShares) -> Outcome {
     let along = (span.end - span.start) * BLOCK.width;
     let volume = BLOCK.volume() - along * FILLET_RADIUS * FILLET_RADIUS * ROUNDING_SHARE;
     kit::in_block(Size { volume, faces: 9, edges: 21 }, BLOCK)
-}
-
-/// Where the edge's own span starts and ends in the cases: other than the fillet's span, so a span of the edge that
-/// does not reach the kernel shows.
-const EDGE_SPAN_START: f64 = 0.1;
-const EDGE_SPAN_END: f64 = 0.4;
-
-/// The span of the edge picked, its own while "Span per edge" is ticked: other than the fillet's, rounded over it.
-fn span_items(span: &super::span::Span) -> Vec<ItemCase> {
-    let item = |field: &qymcad_tool::FieldKey, typical, outcome| ItemCase {
-        mode: None,
-        switch: Some(SwitchIs { key: span.per_edge.clone(), is: Lit::On }),
-        at: ItemField { field: field.clone(), item: 0 },
-        typical,
-        outcome,
-    };
-    vec![
-        item(&span.own_start, EDGE_SPAN_START, span_by(SpanShares { start: EDGE_SPAN_START, end: SPAN_END })),
-        item(&span.own_end, EDGE_SPAN_END, span_by(SpanShares { start: SPAN_START, end: EDGE_SPAN_END })),
-    ]
-}
-
-/// The typical numbers of the span of the edge and of the edge's own span: where each opens, the middle half of the
-/// top front edge rounded ([`span_filleted`]).
-fn span_cases(span: &super::span::Span) -> Vec<FieldCase> {
-    let case =
-        |field: &qymcad_tool::FieldKey, typical| FieldCase { field: field.clone(), typical, outcome: span_filleted() };
-    vec![
-        case(&span.start, SPAN_START),
-        case(&span.end, SPAN_END),
-        FieldCase {
-            field: span.own_start.clone(),
-            typical: EDGE_SPAN_START,
-            outcome: span_by(SpanShares { start: EDGE_SPAN_START, end: SPAN_END }),
-        },
-        FieldCase {
-            field: span.own_end.clone(),
-            typical: EDGE_SPAN_END,
-            outcome: span_by(SpanShares { start: SPAN_START, end: EDGE_SPAN_END }),
-        },
-    ]
 }
 
 /// The share of the square of a radius a rounding of a right-angled edge takes across it with the conic the shoulder
@@ -359,7 +303,8 @@ pub(in crate::dress) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFaul
     })?;
     contract.reopened = vec![FieldCase { field: recipe.radius.clone(), typical: FILLET_REOPENED, outcome: changed }];
     contract.typical = typical_cases(&recipe);
-    contract.typical.extend(span_cases(&recipe.span));
+    let spans = super::span::cases(&recipe.span, span_by);
+    contract.typical.extend(spans.typical);
     contract.modes = mode_cases(&recipe);
     // the edge picked given a radius of its own, the switch "Radius per edge" ticked: rounded at it, not at the
     // fillet's
@@ -388,7 +333,7 @@ pub(in crate::dress) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFaul
             outcome: filleted(BLOCK, FILLET_REOPENED),
         },
     ];
-    contract.items.extend(span_items(&recipe.span));
+    contract.items.extend(spans.items);
     contract.fixtures = vec![
         FixtureCase {
             fixture: kit::cylinder_fixture()?,
@@ -421,11 +366,7 @@ pub(in crate::dress) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFaul
             switch: SwitchIs { key: recipe.surface.clone(), is: Lit::On },
             outcome: ModeOutcome::Builds(filleted(BLOCK, FILLET_RADIUS)),
         },
-        SwitchCase {
-            mode: None,
-            switch: SwitchIs { key: recipe.span.switch.clone(), is: Lit::On },
-            outcome: ModeOutcome::Builds(span_filleted()),
-        },
+        spans.switch,
     ];
     // "Radius per edge" ticked hides "Add a point" the ordinary picks press: the switch is cased by the field and the
     // item of the edge's own radius, which set it

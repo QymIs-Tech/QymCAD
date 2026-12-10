@@ -368,9 +368,8 @@ THE VISIBILITY RULE: whether an item of the document is shown in the view, and i
   - `fn chain(&self, nest: Nest, standing: Standing) -> Shown` - Every component from the inner one up to the outer one (not the outer one itself, so a hidden assembly stepped into shows what is inside it) is shown.
   - `pub(crate) fn drawn_mesh(&self, item: ItemRef) -> Option<DrawnMesh<'a>>` - The mesh `item` draws, and where it stands in the world: a body where its component stands ([`qymcad_rebuild::BodyDerived::placed_by`], the copy for the body of a copy of a pattern), a node by its own body, a component by the body its part leaves.
 - `fn hand_tick(hand: &[HandShown], item: ItemRef) -> Option<Visibility>` - The tick the person gave `item`, when they gave one.
-- `fn made_of(view: DocView<'_>, holders: &BTreeMap<AnyId, Id<Node>>) -> BTreeMap<Id<SketchRec>, BTreeSet<Id<Node>>>` - The operations made of every sketch of `view`: the nodes that read anything inside a sketch, the node holding it left out ([`DependencyIndex::dependents_of`]), and those the rollback bar puts aside ([`qymcad_doc::Timeline::put_aside`]): a sketch whose operation the bar put aside stands to be worked again.
-- `fn holders_of(view: DocView<'_>) -> BTreeMap<AnyId, Id<Node>>` - The node that holds each sketch and datum: the record a node holds its place for (a pattern of components is held too, and no scene rule asks for it).
-- `fn made_of_when(view: DocView<'_>, holders: &BTreeMap<AnyId, Id<Node>>, used: UsedSketches) -> BTreeMap<Id<SketchRec>, BTreeSet<Id<Node>>>` - The operations made of every sketch of `view` while `used` hides such a sketch; none gathered while it does not.
+- `fn made_of(view: DocView<'_>, holders: &qymcad_doc::RecordNodes<'_>) -> BTreeMap<Id<SketchRec>, BTreeSet<Id<Node>>>` - The operations made of every sketch of `view`: the operations reading its node - anything inside it - by the one graph of reads ([`qymcad_doc::NodeReads`]), and those the rollback bar puts aside ([`qymcad_doc::Timeline::put_aside`]): a sketch whose operation the bar put aside stands to be worked again.
+- `fn made_of_when(view: DocView<'_>, holders: &qymcad_doc::RecordNodes<'_>, used: UsedSketches) -> BTreeMap<Id<SketchRec>, BTreeSet<Id<Node>>>` - The operations made of every sketch of `view` while `used` hides such a sketch; none gathered while it does not.
 - `struct Ticks` - What hides a sketch by its tick: the person's ticks, and whether a sketch an operation is made of is hidden while it is not ticked.
 - `impl Ticks<'_>`
   - `fn hidden(self, sketch: Id<SketchRec>, made: &BTreeSet<Id<Node>>) -> Option<HiddenBecause>` - THE ONE RULE OF A SKETCH'S TICK: hidden by the person's tick, else, while not ticked and `used` hides such a sketch, by the operations `made` of it; `None` while it is shown.
@@ -407,7 +406,7 @@ The sketches shown in the 3D view, each on its plane in the world, with what of 
 - `fn points_of(sketch: &SketchRec) -> Vec<ScenePoint>` - The points of `sketch` a person sees ([`SketchRec::unseen_points`] left out).
 - `fn text_places(rules: &Rules<'_>, sketch: &SketchRec) -> BTreeMap<Id<TextRec>, TextPlace>` - Where every text of `sketch` with an evaluated height stands: its height, its turn and its start.
 - `fn texts_of(sketch: &SketchRec, places: &BTreeMap<Id<TextRec>, TextPlace>) -> Vec<SceneText>` - The texts of `sketch` whose height is evaluated, by the outlines of their letters laid by the one text door.
-- `fn contours_of(rules: &Rules<'_>, sketch: &SketchRec, places: &BTreeMap<Id<TextRec>, TextPlace>) -> Vec<SceneContour>` - The closed contours of `sketch`: a contour of curves as the door of stored curves lays it, a contour of a letter as the one text door lays its loop where its text stands.
+- `fn contours_of(rules: &Rules<'_>, sketch: &SketchRec, places: &BTreeMap<Id<TextRec>, TextPlace>) -> Vec<SceneContour>` - The closed contours of `sketch` a region can still be made of ([`SketchRec::contour_use`]): a contour of curves as the door of stored curves lays it, a contour of a letter as the one text door lays its loop where its text stands.
 
 ## `qymcad_scene::vertex`
 

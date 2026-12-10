@@ -42,19 +42,25 @@ mod copies;
 mod datum;
 mod datum_base;
 mod datum_frame;
+mod datum_here;
+mod datum_reads;
 mod finish;
 mod holds;
 pub(crate) mod profile;
 mod sketch_fixed;
+pub(crate) use sketch_fixed::fixed_where_it_stands;
 mod step_name;
 mod surface;
 mod table;
 mod values;
 
 pub(crate) use apply::apply_feature;
-pub(crate) use datum::make as make_datum;
+pub(crate) use datum::{Laid, lay, make as make_datum};
 pub use datum_base::{DatumBase, DatumOn, datum_base_refusal};
 pub use datum_frame::{OffsetBy, OffsetFrom, OffsetLaid, offset_plane};
+pub use datum_here::datum_where_it_stands;
+pub use datum_here::manual_shape;
+pub(crate) use datum_reads::{PastReads, named_reads, past_its_reads};
 pub(crate) use holds::kind_holds;
 use table::{At, Number, Read, whole};
 use values::evaluated;
@@ -441,6 +447,8 @@ impl Operation for FeatureOp {
             FeatureOp::NewDatum(_) => Phrase::new(key!("f-operation")),
             FeatureOp::ChangeDatum(change) => Phrase::new(key!("op-change-node"))
                 .with("name", qymcad_doc::display_name_arg(&view, AnyId::Node(change.node))),
+            FeatureOp::DatumWhereItStands(node) => Phrase::new(key!("op-datum-where-it-stands"))
+                .with("name", qymcad_doc::display_name_arg(&view, AnyId::Node(*node))),
             FeatureOp::MoveBody(_) => Phrase::new(key!("op-move-body")),
             FeatureOp::PieceToPart(_) => Phrase::new(key!("act-piece-to-part")),
             FeatureOp::DeleteBody(body) => Phrase::new(key!("op-delete-body"))
@@ -458,6 +466,7 @@ impl Operation for FeatureOp {
             | FeatureOp::Change(_)
             | FeatureOp::NewDatum(_)
             | FeatureOp::ChangeDatum(_)
+            | FeatureOp::DatumWhereItStands(_)
             | FeatureOp::MoveBody(_)
             | FeatureOp::PieceToPart(_)
             | FeatureOp::DeleteBody(_)
@@ -474,7 +483,10 @@ impl Operation for FeatureOp {
             | FeatureOp::PieceToPart(_)
             | FeatureOp::DeleteBody(_)
             | FeatureOp::AcceptFoundByPlace(_) => Cost::Heavy,
-            FeatureOp::NewDatum(_) | FeatureOp::ChangeDatum(_) | FeatureOp::SetBodyLook(_) => Cost::Light,
+            FeatureOp::NewDatum(_)
+            | FeatureOp::ChangeDatum(_)
+            | FeatureOp::DatumWhereItStands(_)
+            | FeatureOp::SetBodyLook(_) => Cost::Light,
         }
     }
 
@@ -485,6 +497,7 @@ impl Operation for FeatureOp {
             FeatureOp::MoveBody(_) | FeatureOp::PieceToPart(_) => OpIntent::Body(Intent::Places),
             FeatureOp::NewDatum(_)
             | FeatureOp::ChangeDatum(_)
+            | FeatureOp::DatumWhereItStands(_)
             | FeatureOp::DeleteBody(_)
             | FeatureOp::AcceptFoundByPlace(_)
             | FeatureOp::SetBodyLook(_) => OpIntent::Structure,
@@ -498,6 +511,10 @@ impl Operation for FeatureOp {
             FeatureOp::Change(change) => change_refusal(ctx, change),
             FeatureOp::NewDatum(new) => datum::new_refusal(ctx, new),
             FeatureOp::ChangeDatum(change) => datum::change_refusal(ctx, change),
+            FeatureOp::DatumWhereItStands(node) => match datum_where_it_stands(view, ctx.facts, *node) {
+                Ok(change) => datum::change_refusal(ctx, &change),
+                Err(refusal) => Some(refusal),
+            },
             FeatureOp::MoveBody(moved) => body::move_refusal(view, moved),
             FeatureOp::PieceToPart(piece) => body::piece_refusal(view, piece),
             FeatureOp::DeleteBody(body) => body::delete_refusal(view, *body),

@@ -31,7 +31,13 @@ pub(crate) fn solved_frame(memo: &Derived, state: &DocState, threads: &ThreadBud
     let view = state.view();
     let on = OnBodies { view, bodies: memo.bodies(), names: memo.names(), solved: memo.assembly() };
     let anchors = place_anchors(&AnchorCtx { on, evaluation: &state.evaluation });
-    let laid = LaidOn { datums: memo.datums(), bodies: memo.bodies(), names: memo.names(), solved: memo.assembly() };
+    let laid = LaidOn {
+        datums: memo.datums(),
+        bodies: memo.bodies(),
+        sketches: memo.sketches(),
+        names: memo.names(),
+        solved: memo.assembly(),
+    };
     let assembly = solve_assembly(view, &state.evaluation, anchors, &laid, threads);
     let settle = match frame {
         FrameOf::Going => Settle::Settled,

@@ -30,6 +30,8 @@ pub(crate) struct Looks {
     schemes: ResourceShelf<Palette>,
     /// Every icon theme: the built-in ones and the person's.
     themes: ResourceShelf<IconTheme>,
+    /// The cascade of the icon themes the settings turn on.
+    cascade: IconCascade,
     /// Every icon of the program resolved through the cascade of the themes turned on, painted in the scheme.
     icons: BTreeMap<IconId, ResolvedIcon>,
     /// The watcher of the folder of the icon themes: a theme put in or taken out shows in the list by itself, and a
@@ -63,6 +65,7 @@ impl Looks {
             built_in: qymcad_scheme::builtin(),
             schemes,
             themes,
+            cascade: IconCascade::new(&settings.appearance.icons.active),
             icons: BTreeMap::new(),
             watcher,
             woken,
@@ -95,8 +98,26 @@ impl Looks {
             .map(BuiltinScheme::palette)
             .or_else(|| self.schemes.get(&settings.appearance.scheme).map(|shelved| shelved.item.clone()))
             .unwrap_or_else(qymcad_scheme::dark);
-        let cascade = IconCascade::new(&settings.appearance.icons.active);
-        self.icons = IconId::ALL.iter().map(|id| (*id, resolve(&cascade, &self.themes, *id, &self.palette))).collect();
+        self.cascade = IconCascade::new(&settings.appearance.icons.active);
+        self.paint_icons();
+    }
+
+    /// Every icon resolved again through the cascade and painted in the scheme in force: after the scheme or the
+    /// themes changed, and after every live edit of a colour, so an icon drawn in the colours of the scheme follows
+    /// the draft at once. An icon is loaded under the digest of its bytes, so a repainted one is a new picture: the
+    /// pictures loaded before are let go, or every colour passed through while a colour is dragged would stay loaded.
+    pub(crate) fn paint_icons(&mut self) {
+        let painted: BTreeMap<IconId, ResolvedIcon> =
+            IconId::ALL.iter().map(|id| (*id, resolve(&self.cascade, &self.themes, *id, &self.palette))).collect();
+        let repainted =
+            painted.keys().any(|id| self.icons.get(id).map(|old| &old.svg) != painted.get(id).map(|new| &new.svg));
+        if repainted
+            && !self.icons.is_empty()
+            && let Some(ctx) = self.woken.get()
+        {
+            ctx.forget_all_images();
+        }
+        self.icons = painted;
     }
 
     /// Every icon theme read, the built-in ones first, and every file that did not read.

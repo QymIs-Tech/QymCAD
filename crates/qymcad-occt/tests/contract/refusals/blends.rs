@@ -219,6 +219,21 @@ fn chords() -> Vec<Row> {
     ]
 }
 
+/// A bevel of `edges` at `size`, alone, along tangent edges, its corners flat, kept to its edge, whole edges.
+fn bevel(edges: Vec<NameId>, size: ChamferSize) -> ChamferAsk {
+    ChamferAsk {
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
+        edges: EdgeChoice::Named { edges },
+        size,
+        sets: Vec::new(),
+        turned: Vec::new(),
+        chain: qymcad_kernel_port::ChainReach::Tangent,
+        corner: qymcad_kernel_port::ChamferCorner::Flat,
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        spans: Vec::new(),
+    }
+}
+
 /// The rows a bevel reaches.
 fn bevels() -> Vec<Row> {
     vec![
@@ -227,15 +242,7 @@ fn bevels() -> Vec<Row> {
             run: |k| {
                 with_block(k);
                 let edge = k.edge(BLOCK, Point3 { x: 10.0, y: 5.0, z: 10.0 });
-                let work = Work::Chamfer(ChamferAsk {
-                    overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
-                    edges: EdgeChoice::Named { edges: vec![edge] },
-                    size: ChamferSize::Equal { leg: Length::mm(20.0) },
-                    sets: Vec::new(),
-                    turned: Vec::new(),
-                    chain: qymcad_kernel_port::ChainReach::Tangent,
-                    corner: qymcad_kernel_port::ChamferCorner::Flat,
-                });
+                let work = Work::Chamfer(bevel(vec![edge], ChamferSize::Equal { leg: Length::mm(20.0) }));
                 k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::ChangesFaces))
             },
         },
@@ -247,13 +254,9 @@ fn bevels() -> Vec<Row> {
                 let Chain { line, arc } = tangent_chain(k);
                 let leg = |d: f64| ChamferSize::Equal { leg: Length::mm(d) };
                 let work = Work::Chamfer(ChamferAsk {
-                    overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
-                    edges: EdgeChoice::Named { edges: vec![line, arc] },
-                    size: leg(1.0),
                     sets: vec![qymcad_kernel_port::EdgeChamfer { edges: vec![arc], size: leg(2.0) }],
-                    turned: Vec::new(),
                     chain: qymcad_kernel_port::ChainReach::Asked,
-                    corner: qymcad_kernel_port::ChamferCorner::Flat,
+                    ..bevel(vec![line, arc], leg(1.0))
                 });
                 k.apply(Ask::on(Lands { body: OUT, from: OBTUSE }, work, Intent::ChangesFaces))
             },
@@ -265,19 +268,14 @@ fn bevels() -> Vec<Row> {
                 with_block(k);
                 let edge = k.edge(BLOCK, Point3 { x: 5.0, y: 0.0, z: 10.0 });
                 let bottom = k.face(BLOCK, Vec3 { x: 0.0, y: 0.0, z: -1.0 }, Point3 { x: 5.0, y: 5.0, z: 0.0 });
-                let work = Work::Chamfer(ChamferAsk {
-                    overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
-                    edges: EdgeChoice::Named { edges: vec![edge] },
-                    size: ChamferSize::TwoLegs {
+                let work = Work::Chamfer(bevel(
+                    vec![edge],
+                    ChamferSize::TwoLegs {
                         first: Length::mm(1.0),
                         second: Length::mm(3.0),
                         from: ReferenceFace::Face { face: bottom },
                     },
-                    sets: Vec::new(),
-                    turned: Vec::new(),
-                    chain: qymcad_kernel_port::ChainReach::Tangent,
-                    corner: qymcad_kernel_port::ChamferCorner::Flat,
-                });
+                ));
                 k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::ChangesFaces))
             },
         },
@@ -288,31 +286,18 @@ fn bevels() -> Vec<Row> {
                 // stand 45 deg apart: a bevel at 50 deg from either runs off into the air
                 with_block(k);
                 let edge = k.edge(BLOCK, Point3 { x: 5.0, y: 0.0, z: 10.0 });
-                let first = Work::Chamfer(ChamferAsk {
-                    overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
-                    edges: EdgeChoice::Named { edges: vec![edge] },
-                    size: ChamferSize::Equal { leg: Length::mm(3.0) },
-                    sets: Vec::new(),
-                    turned: Vec::new(),
-                    chain: qymcad_kernel_port::ChainReach::Tangent,
-                    corner: qymcad_kernel_port::ChamferCorner::Flat,
-                });
+                let first = Work::Chamfer(bevel(vec![edge], ChamferSize::Equal { leg: Length::mm(3.0) }));
                 k.apply(Ask::on(Lands { body: OBTUSE, from: BLOCK }, first, Intent::ChangesFaces))
                     .expect("the first bevel");
                 let obtuse = k.edge(OBTUSE, Point3 { x: 5.0, y: 3.0, z: 10.0 });
-                let work = Work::Chamfer(ChamferAsk {
-                    overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
-                    edges: EdgeChoice::Named { edges: vec![obtuse] },
-                    size: ChamferSize::LegAndAngle {
+                let work = Work::Chamfer(bevel(
+                    vec![obtuse],
+                    ChamferSize::LegAndAngle {
                         leg: Length::mm(1.0),
                         angle: Angle::degrees(50.0),
                         from: ReferenceFace::FirstSide,
                     },
-                    sets: Vec::new(),
-                    turned: Vec::new(),
-                    chain: qymcad_kernel_port::ChainReach::Tangent,
-                    corner: qymcad_kernel_port::ChamferCorner::Flat,
-                });
+                ));
                 k.apply(Ask::on(Lands { body: OUT, from: OBTUSE }, work, Intent::ChangesFaces))
             },
         },
@@ -363,6 +348,8 @@ fn mitre_not_built() -> Row {
                 turned: Vec::new(),
                 chain: qymcad_kernel_port::ChainReach::Tangent,
                 corner: qymcad_kernel_port::ChamferCorner::Mitre,
+                partial: qymcad_kernel_port::FilletPartial::Whole,
+                spans: Vec::new(),
             });
             k.apply(Ask::on(Lands { body: OUT, from: 5 }, work, Intent::ChangesFaces))
         },

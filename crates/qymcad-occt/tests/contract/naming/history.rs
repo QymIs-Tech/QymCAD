@@ -230,7 +230,8 @@ fn after_another(first: Span2) -> AfterAnother {
     let wall = Span2 { min: Point2 { x: 20.0, y: 0.0 }, max: Point2 { x: 22.0, y: 40.0 } };
     let tube = n.make(turned(rect_profile(wall, 100), 360.0)).expect("the tube");
     let through = PrismReach::ThroughAll { way: Way::BothWays };
-    let earlier = n.on(tube, prism_on(rect_profile(first, 400), through, Combine::Cut)).expect("the first window");
+    let earlier =
+        n.on(tube, prism_on(rect_profile(first, 400), through.clone(), Combine::Cut)).expect("the first window");
     let opening = rect_profile(Span2 { min: Point2 { x: -11.0, y: 10.0 }, max: Point2 { x: 11.0, y: 30.0 } }, 500);
     let cut = n.on(earlier, prism_on(opening, through, Combine::Cut)).expect("the second window");
     let made_by = |name: NameId| n.k.face_name(name).map(|f| f.node);
@@ -304,7 +305,7 @@ fn beside(reach: f64) -> Beside {
     let through = PrismReach::ThroughAll { way: Way::BothWays };
     let mut across = rect_profile(Span2 { min: Point2 { x: 10.0, y: -16.0 }, max: Point2 { x: 30.0, y: 16.0 } }, 400);
     across.profiles.plane = Frame3 { origin: Point3::ORIGIN, x: Unit3::Y, y: Unit3::Z };
-    let first = n.on(tube, prism_on(across, through, Combine::Cut)).expect("the window A");
+    let first = n.on(tube, prism_on(across, through.clone(), Combine::Cut)).expect("the window A");
     let opening = rect_profile(Span2 { min: Point2 { x: -11.0, y: 10.0 }, max: Point2 { x: reach, y: 30.0 } }, 500);
     let cut = n.on(first, prism_on(opening, through, Combine::Cut)).expect("the window B");
     let made_by_b = |name: NameId| n.k.face_name(name).is_some_and(|f| f.node == NodeKey::from_bits(cut));

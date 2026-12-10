@@ -174,3 +174,110 @@ fn a_draft_tilts_the_walls_about_the_foot_in_or_out_as_its_pull_says() {
         "the drafts hold {one} and {other}, not the frustums of {narrower:.1} and {wider:.1}"
     );
 }
+
+/// What the sketch of the marks is made to hold after the holes are drilled.
+#[derive(Clone, Copy, Debug)]
+enum Marks {
+    /// One mark deleted: two holes.
+    OneDeleted,
+    /// Every mark deleted: the holes refused in words, the block whole.
+    AllDeleted,
+    /// A fourth mark drawn: four holes.
+    OneAdded,
+}
+
+/// What the holes are after the marks change: the volume the block keeps and whether they are built.
+struct Wanted {
+    volume: f64,
+    holes: Holes,
+}
+
+/// Whether the holes are built or refused.
+#[derive(Clone, Copy)]
+enum Holes {
+    Built,
+    Refused,
+}
+
+/// HOLES AT THE LONE POINTS OF A SKETCH FOLLOW THE POINTS IT HOLDS NOW: the three holes of 4 drilled at the marks of a
+/// sketch, then one mark deleted, every mark deleted, or a fourth drawn - two holes, the holes refused in words
+/// ("rebuild-no-lone-points") and the block whole, or four holes; undone, the three holes again. Nothing names a
+/// point that is gone: the holes read the marks the sketch holds at every rebuild.
+#[test]
+fn holes_at_the_lone_points_of_a_sketch_follow_the_points_it_holds_now() {
+    let mut faults = Vec::new();
+    let one = bore(Round { diameter: 4.0, depth: 8.0 });
+    for marks in [Marks::OneDeleted, Marks::AllDeleted, Marks::OneAdded] {
+        let mut bench = Bench::new(&format!("holes-follow-marks-{marks:?}"));
+        let block = cube(&mut bench);
+        let made = bench.run(&datum(&bench, plane_from(OffsetBase::World(BasePlane::Xy), 20.0)));
+        let sketch = bench.sketch_on(SketchSeat::Datum(plane_made(&made).expect("a plane")));
+        for at in [Point2 { x: -5.0, y: -5.0 }, Point2 { x: 5.0, y: -5.0 }, Point2 { x: 0.0, y: 5.0 }] {
+            let _mark = bench.draw(sketch, Shape::Point(Spot::At(at)));
+        }
+        let holes = bench.feature(FeatureKind::Hole(HoleFeature {
+            source: Bench::body_ref(block),
+            place: HolePlace::SketchPoints { sketch, pull: Pull::AgainstNormal },
+            diameter: Value::literal(4.0),
+            depth: Value::literal(8.0),
+            shape: HoleShape::Simple,
+        }));
+        bench.settle();
+        let three = part_holds(&bench).volume;
+        if (three - (8_000.0 - 3.0 * one)).abs() > WITHIN.share * 8_000.0 {
+            faults.push(format!("{marks:?}: GUARD three holes leave {three}"));
+            continue;
+        }
+        let points: Vec<_> = bench.sketch_held(sketch).lone_points().map(|p| p.id).collect();
+        let wanted = match marks {
+            Marks::OneDeleted => Wanted { volume: 8_000.0 - 2.0 * one, holes: Holes::Built },
+            Marks::AllDeleted => Wanted { volume: 8_000.0, holes: Holes::Refused },
+            Marks::OneAdded => Wanted { volume: 8_000.0 - 4.0 * one, holes: Holes::Built },
+        };
+        let gone = match marks {
+            Marks::OneDeleted => points.iter().take(1).copied().collect(),
+            Marks::AllDeleted => points.clone(),
+            Marks::OneAdded => Vec::new(),
+        };
+        if gone.is_empty() {
+            let _mark = bench.draw(sketch, Shape::Point(Spot::At(Point2 { x: 0.0, y: -2.0 })));
+        } else {
+            let items = qymcad_ops::SketchItems { points: gone, ..qymcad_ops::SketchItems::default() };
+            let _deleted =
+                bench.run(&qymcad_ops::OpRequest::Sketch(qymcad_ops::SketchOp::DeleteItems(qymcad_ops::DeleteItems {
+                    sketch,
+                    items,
+                })));
+        }
+        bench.settle();
+        let now = part_holds(&bench).volume;
+        let said = bench.faults();
+        let state = bench.state(holes);
+        let none_left = qymcad_phrase::MessageKey::Builtin(qymcad_phrase::key!("rebuild-no-lone-points"));
+        let stands = match wanted.holes {
+            Holes::Built => state == Some(qymcad_rebuild::NodeOutcome::Built) && said.is_empty(),
+            Holes::Refused => match &state {
+                Some(qymcad_rebuild::NodeOutcome::Failed { refusal, .. }) => {
+                    matches!(&refusal.cause, qymcad_doc::RefusalCode::Said(words) if words.phrase.key == none_left)
+                }
+                Some(
+                    qymcad_rebuild::NodeOutcome::Built
+                    | qymcad_rebuild::NodeOutcome::Unbuilt { .. }
+                    | qymcad_rebuild::NodeOutcome::Suppressed
+                    | qymcad_rebuild::NodeOutcome::PastBar,
+                )
+                | None => false,
+            },
+        };
+        if (now - wanted.volume).abs() > WITHIN.share * 8_000.0 || !stands {
+            faults.push(format!("{marks:?}: {now} mm^3 not {}, the holes {state:?}, said {said:?}", wanted.volume));
+        }
+        bench.undo_steps(1);
+        bench.settle();
+        let back = part_holds(&bench).volume;
+        if (back - three).abs() > WITHIN.share * 8_000.0 {
+            faults.push(format!("{marks:?}: undone, {back} mm^3 not {three}"));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}

@@ -177,6 +177,8 @@ fn a_blend_of_another_body_under_the_same_key_or_after_many_others_answers_as_a_
             turned: Vec::new(),
             chain: qymcad_kernel_port::ChainReach::Tangent,
             corner: qymcad_kernel_port::ChamferCorner::Flat,
+            partial: qymcad_kernel_port::FilletPartial::Whole,
+            spans: Vec::new(),
         });
         let _tried = k.trial(Ask::on(Lands { body: 4, from: BLOCK }, bevel, Intent::ChangesFaces));
     }

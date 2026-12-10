@@ -85,6 +85,7 @@ world-no-place = This item has no place in space, so it cannot be shown or measu
 
 # Sketch
 op-sketch-replace-seat = Move sketch "{ $name }" to another plane
+op-sketch-plane-where-it-stands = Make a plane where the sketch stands
 op-sketch-set-origin = Move sketch "{ $name }" on its plane
 op-sketch-note = Place a note
 op-sketch-make-driving = Make the dimension driving
@@ -115,6 +116,10 @@ op-hide-component = Hide "{ $name }"
 op-show-in-context = Show "{ $name }" in context
 op-hide-in-context = Hide "{ $name }" in context
 op-refused-not-around = Only a part of the same assembly can be shown or hidden around a part in context
+op-add-to-context = Add "{ $name }" to the context
+op-remove-from-context = Remove "{ $name }" from the context
+op-refused-not-in-context = This component was not added to the context
+op-refused-in-context-already = This component is already in the context or holds the part
 op-show-all-components = Show all components
 op-hide-all-components = Hide all components
 op-change-joint = Change joint "{ $name }"
@@ -129,6 +134,8 @@ op-remove-external-ref = Remove the reference of "{ $name }"
 
 # Operations of the timeline
 op-change-node = Change "{ $name }"
+op-datum-where-it-stands = Fix "{ $name }" where it stands
+datum-here-never-placed = The datum was never placed: there is no place to fix it at. Pick its support again.
 op-move-body = Move a body
 op-delete-body = Delete body "{ $name }"
 op-accept-found-by-place = Accept the references found for "{ $name }"
@@ -262,6 +269,7 @@ sketch-too-few-points = At least two points are needed.
 sketch-seat-face-of-own-part = This face belongs to the part of the sketch itself, not to another part.
 sketch-seat-face-of-other-part = This face belongs to another part. Pick it as a face of another part, so the sketch keeps a reference to it.
 sketch-seat-plane-of-other-part = This datum plane belongs to another part. Pick a plane of the sketch's own part, or a face of another part.
+sketch-seat-built-on-it = The sketch cannot read what is built from it. Pick another face, plane or body.
 sketch-projections-nothing-to-lay = There is nothing to lay: every projected edge already has its curve, or nothing is built for them yet.
 sketch-scale-factor = The scale factor must be greater than zero.
 sketch-rebind-unknown = The sketch does not hold the item named here. Pick it again.
@@ -303,6 +311,7 @@ datum-axis-points-same = The axis needs two different points.
 datum-assembly-on-body = In an assembly, a datum is placed on a face, an edge or a vertex of one of its parts, on a base plane, on another datum or by values. Pick one of these.
 datum-assembly-part-elsewhere = The face, edge or vertex lies on a part outside this assembly. Pick one on a part placed in it.
 datum-placed-from-itself = A datum cannot be placed from itself. Pick another reference.
+datum-base-built-on-it = The datum cannot stand on what is built from it. Pick another face, edge or datum.
 rebuild-face-off-profile = The face does not lie on the plane of the other regions of the profile. Pick a face on that plane.
 rebuild-sketch-off-profile = The regions of { $sketch } do not lie on the plane of the other regions of the profile. Pick regions on that plane.
 profile-region-off-plane = The region does not lie on the plane of the other regions of the profile. Pick a region on that plane.
@@ -323,6 +332,8 @@ joint-outside-active-assembly = This component is outside the assembly being edi
 joint-one-connector = Both sides of the joint are the same connector. Pick a second one.
 joint-same-part = Both sides are on the same component. Pick a second component.
 joint-owner-inside-other = One component stands inside the other. Join components that stand side by side.
+copy-insides-in-source = This is a copy of a sub-assembly: what it holds is edited in the source.
+joint-in-a-copy = This is a copy of a sub-assembly: its joints and mates are edited in the source.
 joint-same-subassembly = Both components are inside one subassembly. Open that subassembly and join them there.
 joint-as-built-not-finite = The arrangement as built holds a number that is not finite. Move the components and try again.
 mate-change-other-kind = A mate cannot change its kind. Delete it and make a new one.
@@ -355,6 +366,7 @@ mirror-source-no-body = There is nothing to mirror: no part with a body stands i
 mirror-apart-one-body = A part of several bodies is mirrored as a part of its own only as clones. Tick Create clones, or mirror a part of one body.
 mirror-plane-not-finite = The mirror plane holds a number that is not finite. Pick the plane again.
 mirror-pattern-not-laid = A pattern of components inside the sub-assembly cannot be laid in the mirror: its axis stands nowhere, or its angle is a formula too deep to turn the other way. Mend the axis or the angle of the pattern, then mirror again.
+clone-pattern-not-laid = A pattern of components inside the sub-assembly cannot be laid in its copy: its axis stands nowhere. Mend the axis of the pattern, then change the count of the copies again.
 
 ## qymcad-ops - refusals of files, the clipboard and batches
 
@@ -414,6 +426,9 @@ rebuild-what-patch-edges = Patch edges
 ## qymcad-rebuild - the rebuild and its refusals
 
 rebuild-found-by-place = A reference of this operation was not found by its name and was taken by its place. Check that the right face or edge is taken, then accept it in the properties, or pick it again.
+rebuild-contours-lost = { $lost } of the { $asked } contours of this operation lost their curves in the sketch and were left out; it is built from the rest. Open it and pick the regions again.
+rebuild-sketch-seat-lost = The face or the plane of this sketch is not found: the sketch stands where it stood last. Open it and put it on another face or plane.
+rebuild-seat-aside = What this stands on is not built now - past the rollback bar, switched off or refused: it stands where it stood last, and goes back onto it once it is built.
 rebuild-rebuilt-otherwise = Body { $body } of this operation now comes out otherwise than the file saved it: its volume is { $now } mm³, the file kept { $saved } mm³. Check the operation and what it stands on.
 rebuild-saved-body-gone = The file kept body { $body } of this operation ({ $saved } mm³), and the operation no longer makes it. Check the operation and what it stands on.
 rebuild-body-not-saved = This operation now makes body { $body } ({ $now } mm³), which the file did not keep. Check the operation and what it stands on.
@@ -451,6 +466,10 @@ rebuild-points-at-one-share = Two points of the fillet stand at one place of an 
 rebuild-face-not-round = The face gives no axis: it is not a cylinder, a cone, a sphere or a torus. Pick a round face.
 rebuild-axis-points-meet = The two points of the axis stand in one place. Pick two different points.
 rebuild-contour-not-region = The picked contour ({ $contour }) encloses no region as the curves now stand. Close the contour, or pick another one.
+contour-lost-waits = The contour is lost: its curves, or its text, were deleted in the sketch. Pick another one.
+contour-lost-not-drawn = The contour is lost: a curve of it was turned into a construction aid. Turn the curve back into geometry, or pick another contour.
+contour-lost-opens = The contour does not close, so it makes no region. Close it in the sketch, or pick another one.
+contour-lost-letter = The letter is lost: its text was turned into a construction aid or rewritten. Pick another letter.
 rebuild-contour-not-chain = The curves of the contour ({ $contour }) do not run end to end. Join their ends.
 rebuild-curve-unreadable = A curve of the sketch ({ $curve }) has a point missing or no size. Delete it or draw it again.
 rebuild-no-lone-points = The sketch has no lone point to place a hole at. Draw a point in the sketch.
@@ -476,7 +495,6 @@ rebuild-foreign-body-unplaced = { $node } takes a body of another part as its to
 rebuild-foreign-sketch-unheld = { $node } is built from a sketch of another part, and the reference to that sketch was removed. Pick the sketch again.
 rebuild-foreign-sketch-unplaced = { $node } is built from a sketch of another part, and the place of one of the two parts is not known, or it takes sketches of two other parts. Place both parts, or take the sketches of one part.
 rebuild-foreign-edge-unplaced = The axis of { $node } lies along an edge of another part whose place in the assembly is not known yet. Place both parts, then rebuild.
-rebuild-sketch-face-gone = The face the sketch ({ $sketch }) stands on is gone: the operation that made it was deleted. Pick a new plane for the sketch.
 
 ## qymcad-notice - what is said when a rebuild ends
 
@@ -730,7 +748,7 @@ fault-width-not-distinct = The two walls and the tab of a width mate are not thr
 fault-relation-slots-same = A relation ties a motion to itself.
 fault-relation-joints = A relation ties motions of one joint where its kind ties two joints, or the other way round.
 fault-pattern-parent = The source or a copy of a component pattern does not stand in the assembly of the pattern.
-fault-pattern-source = The source of a component pattern is not a part, or it is the top assembly.
+fault-pattern-source = The source of a component pattern is the top assembly.
 fault-pattern-copies = The copies of a component pattern repeat one another, or include the source.
 fault-pattern-count = A component pattern holds { $found ->
     [one] one copy
@@ -773,6 +791,8 @@ ref-lost-was-at = { $what }: the geometry was not found. When picked, it stood a
 # Refusals of the structure of the document.
 structure-cycle = A component cannot be moved into itself or into a component inside it. Pick another assembly.
 structure-part-target = A part holds no components. Pick an assembly.
+structure-past-the-bar = An operation built on this would read what stands past the rollback bar. Move the bar below what it would read and try again.
+timeline-reorder-out-of-history = A sketch and a datum stand out of the order of building: they are read wherever they stand. To change what one stands on, pick another plane or face for it.
 structure-root = The top assembly cannot be moved or deleted.
 structure-in-use = { $count ->
     [one] One other item uses this one.

@@ -40,8 +40,8 @@ use qymcad_tool::{
 
 use super::corner_zone::{ON_A_POINT, Zoned, arm_count, arms_about, curve_under, makes_a_corner, zoned};
 use super::kit::{
-    Built, EditHooks, FieldPlace, Mark, SlotShape, adds, base_contract, base_spec, built, curve_at, ends_of, field,
-    kept, kept_at, mark_of, marked, named, nearest_end, place_of, point_at, point_rec_of, sketch_draft, slot, unmarked,
+    Built, EditHooks, FieldPlace, Mark, SlotShape, base_contract, base_spec, built, curve_at, ends_of, field, kept,
+    kept_at, mark_of, marked, named, nearest_end, place_of, point_at, point_rec_of, sketch_draft, slot, unmarked,
     value,
 };
 use crate::common::hint_first;
@@ -54,6 +54,7 @@ use crate::common;
 
 mod chamfer;
 mod click;
+mod fillet;
 mod pair;
 mod rounding;
 mod whole;
@@ -81,6 +82,8 @@ const BY_RADIUS: ChoiceKey = ChoiceKey::of(code!("radius"));
 const BY_CHORD: ChoiceKey = ChoiceKey::of(code!("chord"));
 /// By the length of its arc.
 const BY_ARC: ChoiceKey = ChoiceKey::of(code!("arc-length"));
+/// By two distances from the corner, one along each side: the arc of an ellipse.
+const BY_TWO: ChoiceKey = ChoiceKey::of(code!("two-distances"));
 /// Both legs of a symmetric bevel.
 const SIZE: FieldKey = FieldKey::of(code!("size"));
 /// The leg of a bevel along the first curve.
@@ -583,25 +586,6 @@ fn corner_says(state: &ToolState, sketch: &SketchRec, count: Key) -> Vec<Notice>
     says
 }
 
-/// The corner fillet.
-struct Fillet {
-    spec: ToolSpec,
-}
-
-impl Fillet {
-    /// The rounding the mode and its field give.
-    fn rounding(state: &ToolState) -> Result<CornerTool, Wanted> {
-        let by = state.choice(&FILLET_BY);
-        if by == Some(&BY_CHORD) {
-            return value(state, &CHORD).map(|chord| CornerTool::FilletChord { chord });
-        }
-        if by == Some(&BY_ARC) {
-            return value(state, &ARC).map(|length| CornerTool::FilletArc { length });
-        }
-        value(state, &RADIUS).map(|radius| CornerTool::Fillet { radius })
-    }
-}
-
 /// THE STEP BACK OF A CORNER TOOL: the whole set and the mark of a corner following the pointer let go, the tool kept
 /// for the next corner, as the released corner box did ("the set goes and the corner tool stays for the next corner;
 /// the next Esc puts it down"). A corner reopened is put down: its set is the one record edited. Nothing is cut before
@@ -614,150 +598,6 @@ fn corner_back(spec: &ToolSpec, state: &ToolState) -> Back {
         Back::Replace(next) => Back::Replace(Box::new(unmarked(&next))),
         back @ (Back::Released(_) | Back::Finish(_) | Back::Nothing) => back,
     }
-}
-
-impl EditHooks for Fillet {
-    fn spec(&self) -> &ToolSpec {
-        &self.spec
-    }
-
-    fn keyboard_at_box(&self) -> BoxKeyboard {
-        CORNER_KEYBOARD
-    }
-
-    fn box_anew_on(&self) -> Vec<ModeKey> {
-        vec![FILLET_BY]
-    }
-
-    fn back(&self, state: &ToolState) -> Back {
-        corner_back(&self.spec, state)
-    }
-
-    /// Esc and Close take the set of lines with the tool, said once.
-    fn cancelled(&self) -> Option<Notice> {
-        Some(common::told(Phrase::new(key!("in-selection-cleared"))))
-    }
-    fn done(&self, state: &ToolState, sketch: &SketchRec, read: &ToolRead<'_>) -> Option<Notice> {
-        super::kit::corners_done(&self.request(state, sketch, read))
-    }
-
-    fn hit(&self, state: &ToolState, pick: &Pick, sketch: &SketchRec) -> HitAnswer {
-        corner_hit(&self.spec, state, pick, sketch, Sides::Same)
-    }
-
-    fn request(&self, state: &ToolState, sketch: &SketchRec, _read: &ToolRead<'_>) -> Draft {
-        if let Editing::SketchItem(AnyId::Entity(corner)) = state.editing {
-            return rounding::resized(state, CornerAt { sketch: sketch.id, corner });
-        }
-        let Some(corners) = steered(state.values(&CORNERS), sketch, steer_of(state), Sides::Same) else {
-            return Draft::Waiting(Wanted::Slot(CORNERS));
-        };
-        match Fillet::rounding(state) {
-            Ok(tool) => sketch_draft(SketchOp::Corner(cut_on(sketch, corners, tool))),
-            Err(wanted) => Draft::Waiting(wanted),
-        }
-    }
-
-    /// The arc of a rounded corner reopened by a double click on it ([`rounding::reopened`]).
-    fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        rounding::reopened(&self.spec, target, read)
-    }
-
-    fn says(&self, state: &ToolState, sketch: &SketchRec) -> Vec<Notice> {
-        hint_first(state, key!("opt-fillet-hint"), corner_says(state, sketch, key!("sk-corner-set-n")))
-    }
-
-    fn readouts(&self, state: &ToolState, sketch: &SketchRec) -> Vec<OptionWords> {
-        corner_readout(state, sketch, key!("sk-corner-set-n"))
-    }
-
-    fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        Ok(corner_start(&self.spec, start, read, Sides::Same))
-    }
-
-    fn pointer(&self, state: &ToolState, at: &Pick, sketch: &SketchRec, read: &ToolRead<'_>) -> Follow {
-        corner_pointer(state, at, sketch, read, CutOf { tool: &Fillet::rounding, sides: Sides::Same })
-    }
-
-    fn inputs(&self, state: &ToolState, sketch: &SketchRec, read: &ToolRead<'_>) -> OverlayList {
-        corner_inputs(state, sketch, read, CutOf { tool: &Fillet::rounding, sides: Sides::Same })
-    }
-}
-
-/// The corner fillet: one radius, chord or arc length for the set of corners picked.
-fn fillet() -> Result<Built, KitFault> {
-    let mut spec = corner_spec(SketchTool::Corner)?;
-    spec.modes = vec![ModeGroup {
-        place: GroupPlace::Row,
-        key: FILLET_BY,
-        caption: None,
-        choices: vec![
-            choice(&BY_RADIUS, builtin(key!("opt-radius"))),
-            choice(&BY_CHORD, builtin(key!("opt-fillet-chord"))),
-            choice(&BY_ARC, builtin(key!("opt-fillet-arc-length"))),
-        ],
-        default: BY_RADIUS,
-        shown: Shown::Always,
-    }];
-    let by = |choice: ChoiceKey| ModeIs { group: FILLET_BY, choice };
-    spec.fields = vec![
-        named(
-            field(
-                RADIUS,
-                key!("opt-radius"),
-                size(SketchSize::FilletRadius),
-                kept(FIRST_SIZE),
-                at_corners(by(BY_RADIUS)),
-            ),
-            NameReach::EveryLaid,
-        ),
-        named(
-            field(
-                CHORD,
-                key!("opt-fillet-chord"),
-                size(SketchSize::FilletChord),
-                kept(FIRST_SIZE),
-                at_corners(by(BY_CHORD)),
-            ),
-            NameReach::EveryLaid,
-        ),
-        named(
-            field(
-                ARC,
-                key!("opt-fillet-arc-length"),
-                size(SketchSize::FilletArc),
-                kept(FIRST_SIZE),
-                at_corners(by(BY_ARC)),
-            ),
-            NameReach::EveryLaid,
-        ),
-    ];
-    // the corner at the origin rounded 3 (a radius of 3, or a radius of 2.12 by a chord of 3, or of 1.91 by an arc of
-    // 3): the two far ends, the corner kept as the point the sides are held by, the two ends of the arc and its
-    // centre - six points, the two lines and the arc
-    let rounded = Counted { points: 6, lines: 2, arcs: 1, circles: 0, ..Counted::default() }.outcome();
-    spec.reopens = vec![Reopens::SketchItem(SketchReopen::Rounding)];
-    let mut contract = corner_contract(&spec, key!("tool-fillet"), &rounded)?;
-    contract.typical = vec![
-        FieldCase { field: RADIUS, typical: FIRST_SIZE, outcome: rounded.clone() },
-        FieldCase { field: CHORD, typical: FIRST_SIZE, outcome: rounded.clone() },
-        FieldCase { field: ARC, typical: FIRST_SIZE, outcome: rounded.clone() },
-    ];
-    contract.modes = [BY_CHORD, BY_ARC]
-        .into_iter()
-        .map(|choice| ModeCase { mode: by(choice), outcome: ModeOutcome::Builds(rounded.clone()) })
-        .collect();
-    // the two crossing lines picked: the corner follows the pointer, and the click at (5, 5) fixes it in the quarter
-    // between (20, 0) and (0, 20); the pieces beyond the crossing go - the two far ends, the crossing kept as the sharp
-    // corner, the two ends of the arc and its centre, as on the corner of a chain
-    contract.fixtures = vec![FixtureCase {
-        fixture: fixture(CROSSING_FIXTURE)?,
-        picks: vec![Aim::Sheet(Point2 { x: 5.0, y: 5.0 })],
-        outcome: ModeOutcome::Builds(rounded.clone()),
-        mode: None,
-        setup: qymcad_tool::FixtureSetup::default(),
-    }];
-    Ok(built(Fillet { spec }, contract))
 }
 
 /// The contract both corner tools start from: the corner of the fixture named by a click on its side, no click refused,
@@ -788,5 +628,5 @@ fn corner_contract(spec: &ToolSpec, undo: Key, outcome: &Outcome) -> Result<qymc
 
 /// The two tools of the module.
 pub(super) fn tools() -> Vec<Result<Built, KitFault>> {
-    vec![fillet(), chamfer::chamfer()]
+    vec![fillet::fillet(), chamfer::chamfer()]
 }

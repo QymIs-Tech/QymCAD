@@ -23,10 +23,6 @@ use crate::{FieldDecl, field_spec};
 /// -100000..100000 and refused nowhere else.
 pub(crate) const LONGEST: f64 = Limits::MAX_SKETCH_LENGTH.mm;
 
-/// The most instances along one direction of a pattern of bodies, as the count fields took it; the product of the
-/// directions is bounded by [`Limits::MAX_PATTERN_INSTANCES`] on top of this.
-pub(crate) const MOST_ALONG: f64 = 512.0;
-
 /// The two ends of a span of numbers, both taken.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Span {
@@ -62,7 +58,8 @@ pub(crate) const fn offset(span: Span) -> Takes {
     Takes { quantity: Quantity::Length, span, number: NumberKind::Real, zero: ZeroRule::Takes }
 }
 
-/// A length taken in `span`, or zero as a point below it: the radius of a rounding at a vertex, brought to nothing there.
+/// A length taken in `span`, or zero as a point below it: the radius of a rounding at a vertex, brought to nothing
+/// there.
 pub(crate) const fn point_or(span: Span) -> Takes {
     Takes { quantity: Quantity::Length, span, number: NumberKind::Real, zero: ZeroRule::Point }
 }
@@ -80,6 +77,12 @@ pub(crate) const fn count(span: Span) -> Takes {
 /// A share strictly between nothing and the whole: the shoulder of a conic.
 pub(crate) const fn ratio(span: Span) -> Takes {
     Takes { quantity: Quantity::Ratio, span, number: NumberKind::Real, zero: ZeroRule::Refused }
+}
+
+/// A share of a whole, shown and typed in per cent (`50 %` is 0.5): where along an edge a span or a point stands;
+/// `zero` says whether the very start is a place.
+pub(crate) const fn share(span: Span, zero: ZeroRule) -> Takes {
+    Takes { quantity: Quantity::Share, span, number: NumberKind::Real, zero }
 }
 
 /// A factor above zero.

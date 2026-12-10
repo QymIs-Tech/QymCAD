@@ -28,7 +28,7 @@ use qymcad_tool::FrameHooks;
 use qymcad_tool::kit::builtin;
 
 mod contract;
-mod count_end;
+pub(in crate::dress) mod count_end;
 mod keys;
 mod layout;
 mod legs;
@@ -37,7 +37,7 @@ mod point_click;
 mod radius_arrow;
 pub(super) use radius_arrow::corner_out;
 mod size;
-mod span;
+pub(super) mod span;
 mod span_arrow;
 mod switches;
 pub(super) use switches::{
@@ -371,8 +371,10 @@ impl Fillet {
         let tangent = SwitchKey::new(TANGENT)?;
         let corners = SwitchKey::new(SETBACK_CORNERS)?;
         let surface = SwitchKey::new(KEEP_SURFACE)?;
-        let span = span::Span::new()?;
-        let arrow = span.lay(&mut spec, &edges, point_arrow::PointArrow::new(&points, &at_point.share)?);
+        let span = span::Span::new(FeatureCode::Fillet)?;
+        let arrow = point_arrow::PointArrow::new(&points, &at_point.share)?;
+        spec.handles.push(arrow.spec());
+        span.lay(&mut spec, &edges);
         let setback = FieldKey::new(SETBACK)?;
         spec.fields.push(setback_field(&setback, &edges, &corners));
         let own = FieldKey::new(OWN)?;

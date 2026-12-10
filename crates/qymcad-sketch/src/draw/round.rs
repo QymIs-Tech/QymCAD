@@ -602,7 +602,7 @@ impl ArcRule {
 /// way while the pointer has not swept.
 fn turning_of(state: &ToolState, short: Angle) -> Turning {
     let way = swept_of(&state.memo).unwrap_or(short);
-    if way.to_radians() < 0.0 { Turning::Clockwise } else { Turning::CounterClockwise }
+    Turning::of_signed(way.to_radians())
 }
 
 /// The angle the pointer swept from the start of an arc about its centre, kept as the tool's own record; none while

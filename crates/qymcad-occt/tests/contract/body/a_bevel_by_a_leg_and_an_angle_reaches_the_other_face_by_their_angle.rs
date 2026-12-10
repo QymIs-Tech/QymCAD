@@ -38,6 +38,8 @@ fn taken(body: u64, at: Point3, bevel: Bevel) -> Result<f64, String> {
         turned: Vec::new(),
         chain: ChainReach::Tangent,
         corner: qymcad_kernel_port::ChamferCorner::Flat,
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        spans: Vec::new(),
     });
     k.apply(Ask::on(Lands { body: OBTUSE, from: BLOCK }, first, Intent::ChangesFaces)).expect("the first bevel");
     let edge = k.edge(body, at);
@@ -53,6 +55,8 @@ fn taken(body: u64, at: Point3, bevel: Bevel) -> Result<f64, String> {
         turned: Vec::new(),
         chain: ChainReach::Tangent,
         corner: qymcad_kernel_port::ChamferCorner::Flat,
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        spans: Vec::new(),
     });
     match k.apply(Ask::on(Lands { body: OUT, from: body }, bevel, Intent::ChangesFaces)) {
         Ok(_) => Ok(k.volume(body) - k.volume(OUT)),

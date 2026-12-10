@@ -185,6 +185,8 @@ impl FilletAsk {
             chain: self.chain,
             corner: ChamferCorner::Flat,
             overflow: self.overflow,
+            partial: FilletPartial::Whole,
+            spans: Vec::new(),
         })
     }
 }
@@ -360,6 +362,10 @@ pub struct ChamferAsk {
     pub corner: ChamferCorner,
     /// What it does where its contact runs off its face past an edge.
     pub overflow: BlendOverflow,
+    /// How much of each edge it bevels, as a fillet rounds a span ([`FilletPartial`]).
+    pub partial: FilletPartial,
+    /// The edges of a partial bevel given a span of their own; empty otherwise, every edge at the span of `partial`.
+    pub spans: Vec<EdgeSpan>,
 }
 
 /// HOW THE BEVELS MEET AT A CORNER of three or more: across a flat patch the kernel lays there, along mitre lines - each

@@ -1,5 +1,6 @@
 //! The regions of the sketches shown in the 3D view a pick takes: their texts, by the box their letters take, and their
-//! closed contours, by a rim within the reach of a curve or else the smallest one around the pointer. The one job
+//! closed contours, by a rim within the reach of a curve - of a contour around the pointer, when it is inside any - or
+//! else the smallest one around the pointer. The one job
 //! owned here: a text or a contour under the pointer in space, judged on the sketch's own plane where the ray of sight
 //! meets it, by the same rules the sheet of a sketch judges them by.
 //!
@@ -10,6 +11,7 @@
 use qymcad_math::{Best, Point2, Point3, Span2, tol};
 use qymcad_scene::SceneSketch;
 
+use crate::rims::{ContourNear, Inside, rims_taken};
 use crate::space::lines::nearest_on_curve;
 use crate::space::probe::{Candidate, Probe, Seen, nearest_seen};
 use crate::{Hit, Reach, SketchHit, SketchKind, WantKind};
@@ -59,9 +61,10 @@ struct Around {
 }
 
 /// The closed contour whose rim runs nearest within the reach of a curve (taken over a face that hides it, as the rim
-/// is drawn), else, of the sketches around the pointer where no face hides their plane, the one met first along the
-/// ray of sight and its smallest contour there: a ring on a plane above a circle of the same size below, seen from
-/// above, is the ring, and of nested contours of one plane the inner one is taken.
+/// is drawn) - of the contours around the pointer only, when it is inside any - else, of the sketches around the
+/// pointer where no face hides their plane, the one met first along the ray of sight and its smallest contour there: a
+/// ring on a plane above a circle of the same size below, seen from above, is the ring, and of nested contours of one
+/// plane the inner one is taken.
 pub(crate) fn contour(probe: &Probe<'_>) -> Option<Hit> {
     if !probe.wants.takes(WantKind::Contour) {
         return None;
@@ -71,6 +74,7 @@ pub(crate) fn contour(probe: &Probe<'_>) -> Option<Hit> {
     let mut around: Vec<Around> = Vec::new();
     for sketch in probe.scene.sketches().iter().filter(|s| probe.takes_pass(s.look.pass)) {
         let on = on_plane(probe, sketch);
+        let mut near = Vec::new();
         for contour in &sketch.contours {
             let hit = Hit::Contour { sketch: sketch.sketch, contour: contour.id };
             let rim = contour
@@ -79,15 +83,20 @@ pub(crate) fn contour(probe: &Probe<'_>) -> Option<Hit> {
                 .iter()
                 .filter_map(|edge| nearest_on_curve(probe, sketch, &edge.curve))
                 .min_by(|one, other| one.off.total_cmp(&other.off));
-            if let Some(near) = rim.filter(|near| near.off <= within) {
-                rims.push(Candidate { off: near.off, seen: Seen::OverBodies, what: hit });
-            } else if let Some(on) = &on
-                && contour.outline.contains(on.here)
-                && probe.seen(on.at)
-            {
+            let inside = on.as_ref().filter(|on| contour.outline.contains(on.here) && probe.seen(on.at));
+            if let Some(on) = inside {
                 around.push(Around { t: on.t, area: contour.outline.signed_area().abs(), hit });
             }
+            let rim = rim.map(|near| near.off).filter(|off| *off <= within);
+            near.push(ContourNear { item: hit, rim, inside: if inside.is_some() { Inside::In } else { Inside::Out } });
         }
+        // the rims of this sketch a click may take ([`crate::rims::rims_taken`]); the rims of other sketches stand as
+        // they are
+        rims.extend(rims_taken(&near).into_iter().map(|taken| Candidate {
+            off: taken.off,
+            seen: Seen::OverBodies,
+            what: taken.item,
+        }));
     }
     nearest_seen(probe, rims).or_else(|| nearest_plane_smallest(&around))
 }

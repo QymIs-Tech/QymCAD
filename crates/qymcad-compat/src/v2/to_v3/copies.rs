@@ -31,7 +31,7 @@ pub(crate) fn kind(cx: &mut Ctx<'_>, node: &FeatureNode) -> Result<Option<Featur
             source: cx.body(*src)?,
             count: cx.value(n, "count", f64::from((*count).max(1))),
             angle: cx.value(n, "angle", *angle),
-            axis: if *axis == 0 { ArrayAxis::PartZ } else { ArrayAxis::Datum(id(*axis)?) },
+            axis: if *axis == 0 { ArrayAxis::Part(qymcad_doc::Axis3::Z) } else { ArrayAxis::Datum(id(*axis)?) },
         }),
         OldKind::MirrorPart { src_comp, ln, .. } => FeatureKind::MirrorPart(MirrorPartFeature {
             source: id(*src_comp)?,
@@ -49,7 +49,6 @@ pub(crate) fn kind(cx: &mut Ctx<'_>, node: &FeatureNode) -> Result<Option<Featur
             plane: feature_plane(cx, n, &Plane { world: *plane, datum: *datum, face: face.as_ref() })?,
             offset: cx.value(n, "offset", *offset),
             pieces: PieceCount::of(u32::try_from(bodies.len()).map_err(|_| broken(n))?),
-            dropped: Vec::new(),
         }),
         OldKind::Mirror { src, plane, keep, datum, face, .. } => FeatureKind::Mirror(MirrorFeature {
             source: cx.body(*src)?,

@@ -297,6 +297,8 @@ fn blends_of(k: &Kernel, edges: &[NameId], centres: &[Point2; 3]) -> Vec<Blend> 
                 turned,
                 chain: qymcad_kernel_port::ChainReach::Tangent,
                 corner: bevel.corner,
+                partial: qymcad_kernel_port::FilletPartial::Whole,
+                spans: Vec::new(),
             }),
             added: Some(bevel.added),
             like: Like::Own,

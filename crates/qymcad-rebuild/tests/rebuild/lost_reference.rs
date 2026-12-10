@@ -3,16 +3,15 @@
 //! edit gives every node back built, with nothing to say.
 
 use qymcad_doc::{
-    Combine, Extent, FeatureField, FeatureKind, FeatureValue, FilletFeature, HoleFeature, HolePlace, HoleShape,
-    HoleShift, Id, NameId, Node, Picked, PushFaceFeature, ShellFeature, ShellSide, Target, TopoRef, Value, ValueInput,
-    ValueKey,
+    Combine, Extent, FeatureField, FeatureKind, FeatureValue, HoleFeature, HolePlace, HoleShape, HoleShift, Id, NameId,
+    Node, Picked, PushFaceFeature, ShellFeature, ShellSide, Target, TopoRef, Value, ValueInput, ValueKey,
 };
 use qymcad_math::{Length, Point2, Vec2, Vec3};
 use qymcad_ops::SketchSeat;
 use qymcad_rebuild::NodeOutcome;
 use qymcad_session::OpOutcome;
 
-use crate::bench::{Bench, DOWN, Pocket, Rect};
+use crate::bench::{Bench, DOWN, Pocket, Rect, rounding_of};
 
 /// The block of every check: 20 x 20 x 10 mm.
 const BLOCK: Vec3 = Vec3 { x: 20.0, y: 20.0, z: 10.0 };
@@ -24,7 +23,7 @@ enum Holds {
     AnEdge,
     /// A fillet of R0.5 on an edge of the floor and an edge of the bottom of the block.
     AnEdgeAndOneBelow,
-    /// A boss sketched on the pocket's floor.
+    /// A boss sketched on the pocket's floor: the sketch holds the face as its seat, and is the node told.
     TheFace,
     /// A shell open at the pocket's floor and the block's bottom: one of its two faces goes.
     AShellOfTwoFaces,
@@ -61,40 +60,17 @@ fn floor_of(bench: &Bench, pocket: Id<Node>) -> NameId {
         .expect("the floor of the pocket")
 }
 
-/// A rounding R0.5 of `picks` on the body of `source`, the picked edges alone.
-fn fillet(source: Id<Node>, picks: Vec<Picked>) -> FeatureKind {
-    FeatureKind::Fillet(FilletFeature {
-        legs: qymcad_doc::FilletLegs::Equal,
-        counted_from: Vec::new(),
-        edge_spans: Vec::new(),
-        partial: qymcad_doc::FilletPartial::Whole,
-        source: Bench::body_ref(source),
-        edges: TopoRef::picks(picks),
-        radius: Value::literal(0.5),
-        at_vertices: Vec::new(),
-        edge_radii: Vec::new(),
-        along: Vec::new(),
-        transition: qymcad_doc::FilletTransition::Smooth,
-        reach: qymcad_doc::EdgeReach::TangentChain,
-        corner: qymcad_doc::FilletCorner::Ball,
-        by: qymcad_doc::FilletBy::Radius,
-        section: qymcad_doc::FilletSection::Circular,
-        tangency: Value::literal(1.0),
-        overflow: qymcad_doc::BlendOverflow::KeepEdge,
-    })
-}
-
 /// The node of `holds` laid on the body of `pocket`.
 fn lay(bench: &mut Bench, pocket: Id<Node>, holds: Holds) -> Id<Node> {
     let floor_edge = bench.edges_at(pocket, BLOCK.z - 3.0).first().copied().expect("an edge of the floor");
     let bottom_edge = bench.edges_at(pocket, 0.0).first().copied().expect("an edge of the bottom");
     match holds {
         Holds::AnEdge => {
-            let spec = fillet(pocket, vec![bench.pick(pocket, floor_edge)]);
+            let spec = rounding_of(pocket, vec![bench.pick(pocket, floor_edge)]);
             bench.feature(spec)
         }
         Holds::AnEdgeAndOneBelow => {
-            let spec = fillet(pocket, vec![bench.pick(pocket, floor_edge), bench.pick(pocket, bottom_edge)]);
+            let spec = rounding_of(pocket, vec![bench.pick(pocket, floor_edge), bench.pick(pocket, bottom_edge)]);
             bench.feature(spec)
         }
         Holds::TheFace => {
@@ -102,7 +78,12 @@ fn lay(bench: &mut Bench, pocket: Id<Node>, holds: Holds) -> Id<Node> {
             let face = bench.face_ref(pocket, floor);
             let sketch = bench.sketch_on(SketchSeat::Face(face));
             bench.rect(sketch, Rect { centre: Point2::ORIGIN, half: Vec2 { x: 1.0, y: 1.0 } });
-            bench.prism(sketch, Extent::Length { value: Value::literal(1.0) }, Combine::Add(Target::PartBody))
+            let _boss =
+                bench.prism(sketch, Extent::Length { value: Value::literal(1.0) }, Combine::Add(Target::PartBody));
+            // the face is the sketch's seat: the sketch holds the reference, and says it lost when it does
+            qymcad_doc::node_holding(bench.session.read().doc(), qymcad_doc::AnyId::Sketch(sketch))
+                .map(|n| n.id)
+                .expect("the node of the sketch")
         }
         Holds::AShellOfTwoFaces => {
             let floor = bench.pick(pocket, floor_of(bench, pocket));
@@ -206,7 +187,7 @@ fn a_pick_of_a_name_the_table_does_not_hold_is_found_by_the_edge_its_line_runs_t
     let at = seen.at + way.get() * OFF_THE_MIDDLE;
     let unknown = NameId::from_bits(0x5eed_0f0a_11ed_0001);
     let picked = Picked { name: unknown, seen: Some(qymcad_doc::PlaceHint { at, way: Some(way) }) };
-    let node = bench.feature(fillet(block, vec![picked]));
+    let node = bench.feature(rounding_of(block, vec![picked]));
     let derived = bench.derived().node(node).cloned().expect("the rounding is derived");
     let found = derived.resolved.iter().find(|found| found.was == unknown).map(|found| found.now);
     assert_eq!(derived.outcome, NodeOutcome::Built, "the rounding of the edge stands {:?}", derived.outcome);

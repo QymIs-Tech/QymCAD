@@ -8,33 +8,35 @@
 //! and a face alike.
 
 use qymcad_doc::{
-    AnyId, ArrayDirection, Axis3, AxisOnBody, BodyAxis, CompPatternAxis, CompPatternField, CompPatternLayout,
-    CompPatternRec, CompPatternValue, CompRow, CompRows, CopiesMade, FeatureCode, FeatureKind, Id, Refusal, TopoRef,
-    Value, ValueKey, display_name,
+    AnyId, ArrayDirection, Axis3, CompPatternAxis, CompPatternField, CompPatternLayout, CompPatternRec,
+    CompPatternValue, CompRow, CompRows, CopiesMade, FeatureCode, FeatureKind, Id, Refusal, Value, ValueKey,
+    display_name,
 };
 use qymcad_math::{Point3, Unit3};
 use qymcad_ops::{AssemblyOp, CompPatternSpec, OpRequest};
 use qymcad_phrase::{Key, MessageKey, key};
 use qymcad_pick::{AxisRef, WantKind};
-use qymcad_select::SubRef;
 use qymcad_tool::GroupPlace;
 use qymcad_tool::{
-    After, AfterApply, Aim, BoxCell, BoxLayout, BoxOption, BoxPlace, BoxRow, ChoiceKey, Condition, Derived, Editing,
-    Ends, FieldAnchor, FieldCase, FieldDefault, FieldKey, FieldSpec, FieldValue, Flow, HitAnswer, IconId, Lit, Made,
-    ModeCase, ModeGroup, ModeIs, ModeKey, ModeOutcome, NameReach, Naming, Need, OpField, OpKind, Opens, Outcome,
-    PatternDirection, Pick, PressAnswer, PressKey, PreviewKind, Product, ProductKind, Remember, ReopenTarget, Reopens,
-    RowKind, Shown, SlotFill, SlotKey, SlotValue, SwitchCase, SwitchIs, SwitchKey, SwitchSpec, ToolRead, ToolSpec,
-    ToolState, Wanted, pattern_directions, usual,
+    After, AfterApply, BoxCell, BoxLayout, BoxOption, BoxPlace, BoxRow, ChoiceKey, Condition, Derived, Editing, Ends,
+    FieldAnchor, FieldDefault, FieldKey, FieldSpec, FieldValue, Flow, HitAnswer, IconId, Lit, Made, ModeGroup, ModeIs,
+    ModeKey, NameReach, Naming, Need, OpField, OpKind, Opens, PatternDirection, Pick, PressAnswer, PressKey,
+    PreviewKind, Product, ProductKind, Remember, ReopenTarget, Reopens, RowKind, Shown, SlotFill, SlotKey, SlotValue,
+    SwitchIs, SwitchKey, SwitchSpec, ToolRead, ToolSpec, ToolState, Wanted, pattern_directions, usual,
 };
 
 use super::kit::{
-    Basis, Built, Counts, FIRST_TOP, Follows, Held, ONE, Recipe, SlotDraft, axis_line, choice, choices, chosen,
-    component_of, contract, elsewhere, head, hidden_skipped, key_of, no_press, nothing_derived, one_tool, parts,
-    put_down, refused, row_value, slot, values_only, when_on,
+    ONE, Recipe, SlotDraft, axis_line, choice, copied_component, head, key_of, no_press, nothing_derived, one_tool,
+    put_down, refused, row_value, slot, when_on,
 };
 use crate::common::{KitFault, ToolGroup, bench, builtin, tool_id};
 
 /// The pattern of components; the linear and circular rows take it with [`LAYOUT`] on [`LINEAR`] or [`CIRCULAR`].
+mod built;
+mod lines;
+
+use lines::{LineSlot, kept_axis, line_slot, line_values, picked_axis, row_slot};
+
 pub(crate) const TOOL: &str = "comp-pattern";
 /// The mode group of the layout of the copies.
 pub(crate) const LAYOUT: &str = "layout";
@@ -60,10 +62,12 @@ fn axis_of(direction: Unit3) -> Axis3 {
     Axis3::ALL.into_iter().find(|axis| axis.unit() == direction).unwrap_or(Axis3::X)
 }
 
-/// One linear direction of the bar: its axis mode, its count and its pitch.
+/// One linear direction of the bar: its axis mode, the line picked for it, its count and its pitch.
 struct Direction {
-    /// The mode of its axis.
+    /// The mode of its axis: X, Y, Z or "Edge".
     axis: ModeKey,
+    /// The line it runs along, picked under "Edge".
+    line: SlotKey,
     /// The field of its count.
     count: FieldKey,
     /// The field of its pitch.
@@ -108,6 +112,8 @@ struct Keys {
 struct DirectionCodes {
     /// Its axis mode.
     axis: &'static str,
+    /// The line picked for it.
+    line: &'static str,
     /// Its count.
     count: &'static str,
     /// Its pitch.
@@ -118,6 +124,7 @@ impl Direction {
     fn new(codes: &DirectionCodes) -> Result<Direction, KitFault> {
         Ok(Direction {
             axis: ModeKey::new(codes.axis)?,
+            line: SlotKey::new(codes.line)?,
             count: FieldKey::new(codes.count)?,
             pitch: FieldKey::new(codes.pitch)?,
         })
@@ -133,9 +140,24 @@ impl Keys {
             linear: ChoiceKey::new(LINEAR)?,
             circular: ChoiceKey::new(CIRCULAR)?,
             about: ModeKey::new("about")?,
-            first: Direction::new(&DirectionCodes { axis: "first-axis", count: "count", pitch: "pitch" })?,
-            second: Direction::new(&DirectionCodes { axis: "second-axis", count: "count2", pitch: "pitch2" })?,
-            third: Direction::new(&DirectionCodes { axis: "third-axis", count: "count3", pitch: "pitch3" })?,
+            first: Direction::new(&DirectionCodes {
+                axis: "first-axis",
+                line: "first-line",
+                count: "count",
+                pitch: "pitch",
+            })?,
+            second: Direction::new(&DirectionCodes {
+                axis: "second-axis",
+                line: "second-line",
+                count: "count2",
+                pitch: "pitch2",
+            })?,
+            third: Direction::new(&DirectionCodes {
+                axis: "third-axis",
+                line: "third-line",
+                count: "count3",
+                pitch: "pitch3",
+            })?,
             clones: SwitchKey::new("clones")?,
             two: SwitchKey::new("second")?,
             three: SwitchKey::new("third")?,
@@ -170,6 +192,18 @@ struct Shows<'a> {
     two: &'a Condition,
     /// The third direction on.
     three: &'a Condition,
+}
+
+/// When the mode groups of the axes are shown.
+struct Modes<'a> {
+    /// Along directions.
+    linear: &'a Condition,
+    /// The second direction on.
+    two: &'a Condition,
+    /// The third direction on.
+    three: &'a Condition,
+    /// About an axis, none picked.
+    about: &'a Condition,
 }
 
 /// The box of a pattern of parts: at its top the count and the angle about an axis, each with its "ref."; then its
@@ -212,16 +246,25 @@ struct Pattern {
     keys: Keys,
 }
 
-/// A mode group of the world axes.
+/// The mode group of the axis of a direction: X, Y, Z and "Edge" ([`qymcad_tool::kit::row_axis_choices`]), the list
+/// the linear pattern of bodies offers, so a row runs along a world axis or along a line picked in the view.
 fn axes(key: &ModeKey, default: Axis3, shown: Shown) -> Result<ModeGroup, KitFault> {
+    let list = qymcad_tool::kit::row_axis_choices()?;
     Ok(ModeGroup {
         place: GroupPlace::Row,
         key: key.clone(),
         caption: Some(builtin(key!("box-axis"))),
-        choices: choices::<Axis3>()?,
+        choices: list,
         default: key_of(default)?,
         shown,
     })
+}
+
+/// A direction of a linear layout and the reading of the view its line is picked in.
+#[derive(Clone, Copy)]
+struct Laid<'a, 'r> {
+    direction: &'a Direction,
+    read: &'a ToolRead<'r>,
 }
 
 /// A number of the pattern as the box shows it.
@@ -262,6 +305,13 @@ fn step(direction: ArrayDirection) -> CompPatternField {
 }
 
 impl Pattern {
+    /// The refusal of an edge or a round face put into an axis slot whose line the last rebuild did not build
+    /// (`cmd-array-axis-hint`): the one rule of the click and of the start.
+    fn line_refused(value: &SlotValue, read: &ToolRead<'_>) -> Option<Refusal> {
+        let SlotValue::Axis(AxisRef::Edge(_) | AxisRef::FaceAxis(_)) = value else { return None };
+        axis_line(value, read).is_none().then(|| refused(key!("cmd-array-axis-hint")))
+    }
+
     fn new() -> Result<Pattern, KitFault> {
         let keys = Keys::new()?;
         let bench = bench()?;
@@ -281,23 +331,7 @@ impl Pattern {
             id: tool_id(&bench, TOOL)?,
             head: head(key!("f-comp-array"), IconId::AssemblyArrayLinear, "assembly/04-arrays")?,
             flow: Flow::Command,
-            modes: vec![
-                ModeGroup {
-                    place: GroupPlace::Row,
-                    key: keys.layout.clone(),
-                    caption: None,
-                    choices: vec![
-                        choice(&keys.linear, builtin(key!("cmdname-comp-pattern-linear"))),
-                        choice(&keys.circular, builtin(key!("cmdname-comp-pattern-circular"))),
-                    ],
-                    default: keys.linear.clone(),
-                    shown: Shown::Always,
-                },
-                axes(&keys.first.axis, Axis3::X, when(&linear))?,
-                axes(&keys.second.axis, Axis3::Y, when(&two))?,
-                axes(&keys.third.axis, Axis3::Z, when(&three))?,
-                axes(&keys.about, Axis3::Z, when(&about))?,
-            ],
+            modes: Pattern::modes(&keys, &Modes { linear: &linear, two: &two, three: &three, about: &about })?,
             switches: vec![
                 // on, the copies are clones the pattern builds from the source; off, parts of their own with the
                 // source's sketches and features copied, an edit of one reaching no other
@@ -341,15 +375,14 @@ impl Pattern {
                     need: Need::Required,
                     shown: Shown::Always,
                 }),
-                slot(SlotDraft {
+                line_slot(LineSlot {
                     key: keys.axis.clone(),
-                    ask: key!("cmd-pick-axis-hint"),
-                    kinds: vec![WantKind::Axis],
-                    rows: vec![RowKind::Axis],
-                    takes: ONE,
-                    need: Need::Optional,
-                    shown: when(&circular),
+                    ask: key!("cmd-array-axis-hint"),
+                    shown: circular.clone(),
                 }),
+                row_slot(&keys.first, &linear),
+                row_slot(&keys.second, &two),
+                row_slot(&keys.third, &three),
             ],
             fields,
             handles: Vec::new(),
@@ -365,6 +398,37 @@ impl Pattern {
             layout: directions_layout(&keys),
         };
         Ok(Pattern { spec, keys })
+    }
+
+    /// The mode groups of the bar: the kind of the pattern, set by its command alone; the axis of each direction of a
+    /// linear one; the axis turned about, the same list as the circular pattern of bodies offers.
+    fn modes(keys: &Keys, shown: &Modes<'_>) -> Result<Vec<ModeGroup>, KitFault> {
+        let when = |c: &Condition| Shown::When(c.clone());
+        Ok(vec![
+            ModeGroup {
+                place: GroupPlace::Row,
+                key: keys.layout.clone(),
+                caption: None,
+                choices: vec![
+                    choice(&keys.linear, builtin(key!("cmdname-comp-pattern-linear"))),
+                    choice(&keys.circular, builtin(key!("cmdname-comp-pattern-circular"))),
+                ],
+                default: keys.linear.clone(),
+                // the two commands, the linear and the circular pattern of components, name the kind themselves
+                shown: Shown::ByCommand,
+            },
+            axes(&keys.first.axis, Axis3::X, when(shown.linear))?,
+            axes(&keys.second.axis, Axis3::Y, when(shown.two))?,
+            axes(&keys.third.axis, Axis3::Z, when(shown.three))?,
+            ModeGroup {
+                place: GroupPlace::Row,
+                key: keys.about.clone(),
+                caption: Some(builtin(key!("box-axis"))),
+                choices: qymcad_tool::kit::ring_axis_choices()?,
+                default: key_of(Axis3::Z)?,
+                shown: when(shown.about),
+            },
+        ])
     }
 
     /// The numbers of the box, each shown with its layout and direction.
@@ -429,57 +493,80 @@ impl Pattern {
         ]
     }
 
-    /// The world axis a mode is set to.
-    fn along(inputs: usual::Inputs<'_>, mode: &ModeKey) -> Axis3 {
-        chosen(inputs.choice(mode), Axis3::X)
-    }
-
-    /// One row of a linear layout: its axis, pitch and count when the direction is on; a row of one instance (no
-    /// copies along it) when it is off, with the first pitch, so no zero pitch is written for the operation to refuse.
-    fn row(&self, inputs: usual::Inputs<'_>, direction: &Direction, on: Lit) -> Result<CompRow, Wanted> {
+    /// One row of a linear layout: its axis or the line picked for it, pitch and count when the direction is on; a row
+    /// of one instance (no copies along it) when it is off, with the first pitch, so no zero pitch is written for the
+    /// operation to refuse. "Edge" with nothing picked waits for the pick.
+    fn row(&self, inputs: usual::Inputs<'_>, laid: Laid<'_, '_>, on: Lit) -> Result<CompRow, Wanted> {
+        let Laid { direction, read: tool_read } = laid;
         let read = |field: &FieldKey| inputs.value(field).ok_or_else(|| Wanted::Field(field.clone()));
-        let axis = Pattern::along(inputs, &direction.axis).unit();
         Ok(match on {
-            Lit::On => CompRow { direction: axis, step: read(&direction.pitch)?, count: read(&direction.count)? },
-            Lit::Off => CompRow { direction: axis, step: read(&self.keys.first.pitch)?, count: Value::literal(1.0) },
+            Lit::On => {
+                let step = read(&direction.pitch)?;
+                let count = read(&direction.count)?;
+                match qymcad_tool::kit::row_axis_chosen(inputs.choice(&direction.axis), Axis3::X) {
+                    qymcad_tool::kit::RowAxis::Edge => {
+                        let line = picked_axis(inputs, &direction.line, tool_read)?
+                            .ok_or_else(|| Wanted::Slot(direction.line.clone()))?;
+                        // the line's own direction is read at every rebuild; X stands for it in the record
+                        CompRow { direction: Axis3::X.unit(), step, count, along: Some(line) }
+                    }
+                    qymcad_tool::kit::RowAxis::World(axis) => {
+                        CompRow { direction: axis.unit(), step, count, along: None }
+                    }
+                }
+            }
+            Lit::Off => CompRow {
+                direction: Axis3::X.unit(),
+                step: read(&self.keys.first.pitch)?,
+                count: Value::literal(1.0),
+                along: None,
+            },
         })
     }
 
-    /// The axis of a circular layout: a datum axis picked; an edge or a round face picked, on the body it was picked
-    /// on; the line a reopened pattern holds while the world axis it was read back as is kept; the world axis chosen
-    /// otherwise.
-    fn axis(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> CompPatternAxis {
+    /// The axis of a circular layout: a datum axis picked; a line of a sketch picked; an edge or a round face picked,
+    /// on the body it was picked on; the line a reopened pattern holds while the world axis it was read back as is
+    /// kept; the world axis chosen otherwise. "Pick an axis" chosen with nothing picked waits for the pick.
+    fn axis(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<CompPatternAxis, Wanted> {
         let keys = &self.keys;
-        let about = Pattern::along(inputs, &keys.about);
+        let about = match qymcad_tool::kit::ring_axis_chosen(inputs.choice(&keys.about), Axis3::Z) {
+            qymcad_tool::kit::RingAxis::World(about) => about,
+            qymcad_tool::kit::RingAxis::Picked => {
+                return picked_axis(inputs, &keys.axis, read)?.ok_or_else(|| Wanted::Slot(keys.axis.clone()));
+            }
+        };
         let world = CompPatternAxis::Fixed { origin: Point3::ORIGIN, direction: about.unit() };
-        match inputs.items(&keys.axis).first() {
-            Some(SlotValue::Axis(AxisRef::Datum(axis))) => CompPatternAxis::Datum(*axis),
-            Some(value) => body_axis_of(value, read).unwrap_or(world),
+        Ok(match picked_axis(inputs, &keys.axis, read)? {
+            Some(axis) => axis,
             None => match kept_axis(inputs, read) {
                 Some(CompPatternAxis::Fixed { origin, direction }) if axis_of(direction) == about => {
                     CompPatternAxis::Fixed { origin, direction }
                 }
-                Some(CompPatternAxis::Fixed { .. } | CompPatternAxis::Datum(_) | CompPatternAxis::Body(_)) | None => {
-                    world
-                }
+                Some(
+                    CompPatternAxis::Fixed { .. }
+                    | CompPatternAxis::Datum(_)
+                    | CompPatternAxis::Body(_)
+                    | CompPatternAxis::Line(_),
+                )
+                | None => world,
             },
-        }
+        })
     }
 
     /// The layout of the inputs.
     fn layout(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<CompPatternLayout, Wanted> {
         let keys = &self.keys;
         if inputs.choice(&keys.layout) == Some(&keys.circular) {
-            let axis = self.axis(inputs, read);
+            let axis = self.axis(inputs, read)?;
             let read = |field: &FieldKey| inputs.value(field).ok_or_else(|| Wanted::Field(field.clone()));
             return Ok(CompPatternLayout::Circular { axis, angle: read(&keys.angle)?, count: read(&keys.round)? });
         }
         let two = inputs.lit(&keys.two);
         let three = if two == Lit::On { inputs.lit(&keys.three) } else { Lit::Off };
         Ok(CompPatternLayout::Linear(Box::new(CompRows {
-            first: self.row(inputs, &keys.first, Lit::On)?,
-            second: self.row(inputs, &keys.second, two)?,
-            third: self.row(inputs, &keys.third, three)?,
+            first: self.row(inputs, Laid { direction: &keys.first, read }, Lit::On)?,
+            second: self.row(inputs, Laid { direction: &keys.second, read }, two)?,
+            third: self.row(inputs, Laid { direction: &keys.third, read }, three)?,
         })))
     }
 
@@ -508,9 +595,15 @@ impl Pattern {
         if !three {
             at_defaults(state, &keys.third);
         }
-        let mut axis = |direction: &Direction, row: &CompRow| {
-            if let Ok(choice) = key_of(axis_of(row.direction)) {
-                state.modes.insert(direction.axis.clone(), choice);
+        let mut axis = |direction: &Direction, row: &CompRow| match &row.along {
+            Some(line) => {
+                state.modes.insert(direction.axis.clone(), ChoiceKey::of(qymcad_tool::kit::AXIS_ALONG_EDGE));
+                state.slots.insert(direction.line.clone(), SlotFill::of(line_values(line, read.doc)));
+            }
+            None => {
+                if let Ok(choice) = key_of(axis_of(row.direction)) {
+                    state.modes.insert(direction.axis.clone(), choice);
+                }
             }
         };
         axis(&keys.first, &rows.first);
@@ -539,21 +632,37 @@ impl Recipe for Pattern {
         &self.spec
     }
 
+    /// What was selected before the tool, each of its axis slots - the axis of a ring and the line of each row - let go
+    /// where a click on it would be refused ([`usual::axis_start`], [`Pattern::line_refused`]): an arc of a sketch is
+    /// no axis, nor an edge whose line the last rebuild did not build.
+    fn start(&self, start: &qymcad_tool::ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
+        let keys = &self.keys;
+        let state = usual::start_from_selection(&self.spec, start);
+        Ok([&keys.axis, &keys.first.line, &keys.second.line, &keys.third.line]
+            .into_iter()
+            .fold(state, |state, slot| {
+                usual::axis_start(state, slot, read, &|value| Pattern::line_refused(value, read))
+            }))
+    }
+
     fn frame(&self) -> Option<&dyn qymcad_tool::FrameHooks> {
         Some(self)
     }
 
     /// A datum axis is taken, and so is an edge or a round face whose line the last rebuild built; one it did not is
-    /// refused in words.
+    /// refused in words. The axis of a circular pattern and the line of each direction of a linear one are axis slots
+    /// alike ([`usual::axis_hit`]): a curve of a sketch only as a line, two vertices one after the other.
     fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer {
         let answer = usual::fill_by_wants(&self.spec, state, pick);
         if let HitAnswer::Fill(put) | HitAnswer::Toggle(put) = &answer
-            && let SlotValue::Axis(AxisRef::Edge(_) | AxisRef::FaceAxis(_)) = put.value
-            && axis_line(&put.value, read).is_none()
+            && let Some(refusal) = Pattern::line_refused(&put.value, read)
         {
-            return HitAnswer::Refuse(refused(key!("cmd-pick-axis-hint")));
+            return HitAnswer::Refuse(refusal);
         }
-        answer
+        let keys = &self.keys;
+        [&keys.axis, &keys.first.line, &keys.second.line, &keys.third.line]
+            .into_iter()
+            .fold(answer, |answer, slot| usual::axis_hit(state, slot, answer, read))
     }
 
     fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer {
@@ -563,17 +672,21 @@ impl Recipe for Pattern {
     /// The source named on the bar by its component, as the released bar said "Source: name" (`cmd-source`), a face
     /// of a part picked naming its part.
     fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
-        let source = state.values(&self.keys.source).first().and_then(|value| component_of(value, read.doc));
+        let source = state.values(&self.keys.source).first().and_then(|value| copied_component(value, read));
         let name = source.map(|component| display_name(&read.doc, AnyId::Component(component)).into());
         let naming = usual::SlotNaming { slot: self.keys.source.clone(), words: key!("cmd-source"), arg: "name" };
-        Derived { words: usual::slot_readout(state, &naming, name).into_iter().collect(), ..nothing_derived() }
+        // the axis picked named on the bar as the circular pattern of bodies names it ("Axis: name")
+        let axis_naming = usual::SlotNaming { slot: self.keys.axis.clone(), words: key!("cmd-axis-is"), arg: "what" };
+        let axis = usual::named_readout(&read.doc, state, &axis_naming);
+        let words = usual::slot_readout(state, &naming, name).into_iter().chain(axis).collect();
+        Derived { words, ..nothing_derived() }
     }
 
     fn build(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<Product, Wanted> {
         let source = inputs
             .items(&self.keys.source)
             .first()
-            .and_then(|value| component_of(value, read.doc))
+            .and_then(|value| copied_component(value, read))
             .ok_or_else(|| Wanted::Slot(self.keys.source.clone()))?;
         let pattern = if let Editing::CompPattern(pattern) = inputs.editing() { Some(pattern) } else { None };
         let layout = self.layout(inputs, read)?;
@@ -594,7 +707,7 @@ impl Recipe for Pattern {
         {
             return self.reopen(&ReopenTarget::CompPattern(*pattern), read);
         }
-        let mut state = values_only(&self.spec, target, read)?;
+        let mut state = usual::reopen_from_values(&self.spec, target, read)?;
         // each "ref." set as its number stands in the record: named and held as a plain number, a reference
         for number in &self.keys.numbers {
             let _mode = number.read_item(&self.spec, read, &mut state);
@@ -613,19 +726,18 @@ impl Recipe for Pattern {
                 state.modes.insert(keys.layout.clone(), keys.linear.clone());
                 self.read_rows(rows, id, read, &mut state);
             }
-            CompPatternLayout::Circular { axis: CompPatternAxis::Datum(axis), .. } => {
-                state.modes.insert(keys.layout.clone(), keys.circular.clone());
-                state.slots.insert(keys.axis.clone(), SlotFill::of(vec![SlotValue::Axis(AxisRef::Datum(*axis))]));
-            }
             CompPatternLayout::Circular { axis: CompPatternAxis::Fixed { origin: _, direction }, .. } => {
                 state.modes.insert(keys.layout.clone(), keys.circular.clone());
                 if let Ok(choice) = key_of(axis_of(*direction)) {
                     state.modes.insert(keys.about.clone(), choice);
                 }
             }
-            CompPatternLayout::Circular { axis: CompPatternAxis::Body(on), .. } => {
+            CompPatternLayout::Circular {
+                axis: axis @ (CompPatternAxis::Datum(_) | CompPatternAxis::Body(_) | CompPatternAxis::Line(_)),
+                ..
+            } => {
                 state.modes.insert(keys.layout.clone(), keys.circular.clone());
-                state.slots.insert(keys.axis.clone(), SlotFill::of(usual::axis_values(on)));
+                state.slots.insert(keys.axis.clone(), SlotFill::of(line_values(axis, read.doc)));
             }
         }
         Ok(state)
@@ -636,101 +748,7 @@ impl Recipe for Pattern {
     }
 }
 
-/// The reference of an edge or a face picked on a body, with where it stands on the body as a reference keeps it
-/// ([`qymcad_ops::seen_face`]).
-fn seen_ref(sub: SubRef, read: &ToolRead<'_>) -> TopoRef {
-    qymcad_ops::seen_face(read.doc, read.facts, sub.body(), sub.name())
-}
-
-/// The axis an edge or a round face picked gives, held on the body it was picked on, so the pattern turns about it as
-/// the body is built at every rebuild and follows it.
-fn body_axis_of(value: &SlotValue, read: &ToolRead<'_>) -> Option<CompPatternAxis> {
-    let on = |sub: &SubRef, axis| CompPatternAxis::Body(Box::new(AxisOnBody { body: sub.body(), axis }));
-    match value {
-        SlotValue::Axis(AxisRef::Edge(sub)) => Some(on(sub, BodyAxis::Edge(seen_ref(*sub, read)))),
-        SlotValue::Axis(AxisRef::FaceAxis(sub)) => Some(on(sub, BodyAxis::Face(seen_ref(*sub, read)))),
-        SlotValue::Axis(AxisRef::Datum(_))
-        | SlotValue::Item(_)
-        | SlotValue::Plane(_)
-        | SlotValue::Space(_)
-        | SlotValue::Sheet(_) => None,
-    }
-}
-
-/// The axis of the circular pattern the tool edits.
-fn kept_axis(inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Option<CompPatternAxis> {
-    let Editing::CompPattern(pattern) = inputs.editing() else { return None };
-    match &read.doc.comp_pattern(pattern)?.layout {
-        CompPatternLayout::Circular { axis, .. } => Some(axis.clone()),
-        CompPatternLayout::Linear(_) => None,
-    }
-}
-
-/// The parts of the assembly after a pattern of `instances`.
-fn instances(instances: u32) -> Outcome {
-    parts(&Counts { parts: instances, grounded: 0, joints: 0, assemblies: 0 })
-}
-
-/// The contract of the pattern: the block of the fixture picked before the tool; three instances 30 mm apart along X;
-/// the circular layout makes six about Z; a second direction of two makes a grid of six. The numbers of the second and
-/// third directions and of the circular layout are hidden on a fresh take: their switch and mode cases check them. On
-/// the block with nothing picked before, a click on it takes the part to copy and makes the same three.
-fn built() -> Result<Built, KitFault> {
-    let tool = Pattern::new()?;
-    let keys = &tool.keys;
-    let case = |field: &FieldKey, typical: f64, made: u32| FieldCase {
-        field: field.clone(),
-        typical,
-        outcome: instances(made),
-    };
-    let contract = contract(Basis {
-        tool: tool.spec.id.clone(),
-        fixture: "block-in-assembly",
-        picks: vec![Aim::Face(FIRST_TOP)],
-        wrong: Vec::new(),
-        typical: vec![case(&keys.first.count, COUNT, 3), case(&keys.first.pitch, PITCH, 3)],
-        reopened: Vec::new(),
-        modes: vec![
-            ModeCase {
-                mode: ModeIs { group: keys.layout.clone(), choice: keys.circular.clone() },
-                outcome: ModeOutcome::Builds(instances(6)),
-            },
-            // the three copies along Y or along Z instead of X: three copies still
-            ModeCase {
-                mode: ModeIs { group: keys.first.axis.clone(), choice: key_of(Axis3::Y)? },
-                outcome: ModeOutcome::Builds(instances(3)),
-            },
-            ModeCase {
-                mode: ModeIs { group: keys.first.axis.clone(), choice: key_of(Axis3::Z)? },
-                outcome: ModeOutcome::Builds(instances(3)),
-            },
-        ],
-        switches: vec![
-            SwitchCase {
-                mode: None,
-                switch: SwitchIs { key: keys.two.clone(), is: Lit::On },
-                outcome: ModeOutcome::Builds(instances(6)),
-            },
-            // the copies parts of their own: three parts still
-            SwitchCase {
-                mode: None,
-                switch: SwitchIs { key: keys.clones.clone(), is: Lit::Off },
-                outcome: ModeOutcome::Builds(instances(3)),
-            },
-        ],
-        skips: hidden_skipped(),
-        result: instances(3),
-        node: Some(FeatureCode::CompPattern),
-        undo: Some(key!("f-comp-array")),
-        // the part selected before the command is taken at once: no click, three copies
-        fixtures: vec![elsewhere("block-in-assembly-picked", Vec::new(), instances(3))?],
-        sequences: Vec::new(),
-        follows: Follows::default(),
-    })?;
-    Ok(Built { tool: Held::tool(tool), contract })
-}
-
 /// The tools of the group and their contracts.
 pub(crate) fn group() -> ToolGroup {
-    one_tool(built())
+    one_tool(built::built())
 }

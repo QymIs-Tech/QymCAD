@@ -6,8 +6,8 @@
 //! the chamfer below it chamfering the plate; every reader of a rounding deleted - a copy of its top face and a
 //! chamfer - reads the plate, and so does a projection of the edge the plate keeps; and what stands on a red node is
 //! red too.
-//! A sketch seated on a face of a body deleted alone with no body under it freezes on a datum plane where the face was
-//! last, its frame where it stood, and stays frozen through a save and an open.
+//! A sketch seated on a face of a body deleted alone with no body under it stands where it stood, marked, through a
+//! save and an open, until a plane is made for it where it stands.
 //! Reported behaviour: deleting a rounding that stood above a chamfer in the list made the chamfer fail and leave the
 //! body, though the two stand on opposite sides.
 
@@ -96,6 +96,9 @@ fn deleting_a_rounding_does_not_break_a_chamfer_on_the_other_side() {
         corner: qymcad_doc::ChamferCorner::Flat,
         overflow: qymcad_doc::BlendOverflow::KeepEdge,
         edge_sizes: Vec::new(),
+        edge_spans: Vec::new(),
+        partial: qymcad_doc::FilletPartial::Whole,
+        counted_from: Vec::new(),
     });
     let chamfer = made_node(&mut bench, spec);
     bench.settle();
@@ -190,6 +193,9 @@ fn what_stands_on_a_red_node_is_red_too() {
         corner: qymcad_doc::ChamferCorner::Flat,
         overflow: qymcad_doc::BlendOverflow::KeepEdge,
         edge_sizes: Vec::new(),
+        edge_spans: Vec::new(),
+        partial: qymcad_doc::FilletPartial::Whole,
+        counted_from: Vec::new(),
     });
     let chamfer = made_node(&mut bench, spec);
     bench.settle();
@@ -247,6 +253,9 @@ fn deleting_a_pocket_on_the_part_body_does_not_break_the_chamfer_below_it() {
         corner: qymcad_doc::ChamferCorner::Flat,
         overflow: qymcad_doc::BlendOverflow::KeepEdge,
         edge_sizes: Vec::new(),
+        edge_spans: Vec::new(),
+        partial: qymcad_doc::FilletPartial::Whole,
+        counted_from: Vec::new(),
     });
     let chamfer = made_node(&mut bench, spec);
     bench.settle();
@@ -284,6 +293,9 @@ fn every_reader_of_a_rounding_deleted_reads_the_body_under_it() {
         corner: qymcad_doc::ChamferCorner::Flat,
         overflow: qymcad_doc::BlendOverflow::KeepEdge,
         edge_sizes: Vec::new(),
+        edge_spans: Vec::new(),
+        partial: qymcad_doc::FilletPartial::Whole,
+        counted_from: Vec::new(),
     });
     let chamfer = made_node(&mut bench, spec);
     bench.settle();
@@ -350,9 +362,13 @@ struct Seated {
     frame: Option<Frame3>,
 }
 
+/// A SKETCH ON A FACE OF A BODY DELETED ALONE STANDS WHERE IT STOOD, MARKED, UNTIL A PLANE IS MADE FOR IT: the plate
+/// deleted alone - the sketch on its top is still seated on that face, stands where it stood and is marked as having
+/// lost its support, also once saved and opened; a plane made where it stands seats it there, unmarked, at the same
+/// place. Reported behaviour: the sketch was moved onto a datum plane without a word; the person wants to be asked.
 #[test]
-fn a_sketch_on_a_face_of_a_body_deleted_freezes_where_the_face_was_and_stays_frozen_once_opened() {
-    let mut bench = Bench::new("ported-delete-body-freezes-sketch");
+fn a_sketch_on_a_face_of_a_body_deleted_stands_where_it_stood_marked_until_a_plane_is_made_for_it() {
+    let mut bench = Bench::new("ported-delete-body-leaves-sketch");
     let plate = bench.box_primitive(Block { size: PLATE, at: Vec3::ZERO, combine: Combine::NewBody });
     bench.settle();
     let top = bench.face_towards(plate, crate::bench::UP);
@@ -363,17 +379,34 @@ fn a_sketch_on_a_face_of_a_body_deleted_freezes_where_the_face_was_and_stays_fro
     let before = seated(&bench, sketch).frame;
     deleted(&mut bench, AnyId::Node(plate), Cascade::Alone);
     let mut faults = Vec::new();
-    let frozen = seated(&bench, sketch);
-    if !matches!(frozen.plane, Some(qymcad_doc::SketchPlane::Datum(_))) {
-        faults.push(format!("the sketch on the face of the body deleted is seated on {:?}", frozen.plane));
+    let left = seated(&bench, sketch);
+    if !matches!(left.plane, Some(qymcad_doc::SketchPlane::Face { .. })) || !stands_at(&left, before) {
+        faults.push(format!("the sketch left: on {:?} at {:?}, before at {before:?}", left.plane, left.frame));
     }
-    if !stands_at(&frozen, before) {
-        faults.push(format!("the freeze moved the sketch: {before:?} -> {:?}", frozen.frame));
+    if !lost(&bench, sketch) {
+        faults.push("the sketch whose face is gone is not marked".to_owned());
     }
-    let again = bench.reopened("frozen.qcad");
+    let again = bench.reopened("left.qcad");
     let opened = seated(&again, sketch);
-    if opened.plane != frozen.plane || !stands_at(&opened, before) {
+    if opened.plane != left.plane || !stands_at(&opened, before) || !lost(&again, sketch) {
         faults.push(format!("opened again the sketch stands on {:?} at {:?}", opened.plane, opened.frame));
     }
+    let _planed = bench.run(&OpRequest::Sketch(SketchOp::PlaneWhereItStands(sketch)));
+    bench.settle();
+    let planed = seated(&bench, sketch);
+    if !matches!(planed.plane, Some(qymcad_doc::SketchPlane::Datum(_)))
+        || !stands_at(&planed, before)
+        || lost(&bench, sketch)
+    {
+        faults.push(format!("a plane made for it: on {:?} at {:?}", planed.plane, planed.frame));
+    }
     assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// Whether the rebuild marks `sketch` as standing without its support.
+fn lost(bench: &Bench, sketch: Id<qymcad_doc::SketchRec>) -> bool {
+    let read = bench.session.read();
+    let node = qymcad_doc::node_holding(read.doc(), AnyId::Sketch(sketch)).map(|n| n.id);
+    node.and_then(|node| read.derived().node(node))
+        .is_some_and(|built| built.notes.contains(&qymcad_rebuild::NodeNote::SeatLost))
 }

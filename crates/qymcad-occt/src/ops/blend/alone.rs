@@ -374,6 +374,7 @@ fn built_rest(on: Rounding<'_>, good: &[NameId], radius: Length) -> Built {
                     chain: on.chain,
                     turned: &[],
                     overflow: on.overflow,
+                    partial: on.partial,
                     spans: on.spans,
                 };
                 bridge::fillet(on.cx, blended, FilletSize::Constant { radius }, on.form)

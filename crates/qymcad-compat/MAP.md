@@ -379,13 +379,6 @@ The nodes that hold the sketches and datums no kept node of schema 2 held: one e
 - `fn put_holder(cx: &mut Ctx<'_>, kind: FeatureKind, root: Id<ComponentRec>, timeline: &mut Timeline<'_>) -> Result<(), UpgradeRefusal>` - One holding node of `kind` put before the first node that reads what it holds, in that node's part, or at the end in the root.
 - `fn reads_record(node: &Node, record: AnyId) -> bool` - Whether `node` reads the record `record`.
 
-## `qymcad_compat::v2::to_v3::order`
-
-Datum planes moved up to the sketches that lie on them. The released program let a sketch be put onto a plane made
-
-- `pub(super) struct Datums` - The records the move reads: the sketches and the datum planes.
-- `pub(super) fn planes_before_sketches(timeline: &mut TimelineFile, datums: &Datums<'_>)` - MOVES EVERY DATUM PLANE A SKETCH LIES ON BEFORE THAT SKETCH, where the plane stands after it and reads nothing that stands after the sketch.
-
 ## `qymcad_compat::v2::to_v3::pattern_row`
 
 A row of a linear pattern of schema 2 as schema 3 holds it. Schema 2 kept a step per axis of the sketch; schema 3

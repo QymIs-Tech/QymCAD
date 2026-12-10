@@ -57,10 +57,10 @@ fn kept(both: &Kept) -> bool {
         && nothing(origin(both.laid) - origin(both.reopened), LANDS)
 }
 
-/// A PRIMITIVE PLACED ON A FACE STANDS ON IT, ITS Z AXIS ALONG THE NORMAL, as the released `pick_place_frame_at` laid it:
-/// Z along the face's outward normal, X = a x Z with a the world X axis (the Y axis for a normal near X), the origin
-/// at the point clicked; on the top of the block the box's X axis lies along world -Y, on the front along -Z. The
-/// box reopened and applied again keeps the frame.
+/// A PRIMITIVE PLACED ON A FACE STANDS ON IT, ITS Z AXIS ALONG THE NORMAL, as the released `pick_place_frame_at` laid
+/// it: Z along the face's outward normal, X = a x Z with a the world X axis (the Y axis for a normal near X), the
+/// origin at the point clicked; on the top of the block the box's X axis lies along world -Y, on the front along -Z.
+/// The box reopened and applied again keeps the frame.
 #[test]
 fn a_primitive_placed_on_a_face_stands_on_it_along_its_normal() {
     let rows = [
@@ -109,7 +109,7 @@ fn a_primitive_placed_on_a_face_stands_on_it_along_its_normal() {
 }
 
 /// The edges of the slot "edges" of the tool in hand.
-fn edges_held(driver: &Driver) -> usize {
+pub(crate) fn edges_held(driver: &Driver) -> usize {
     let key = SlotKey::new("edges").expect("a slot key");
     driver
         .harness()

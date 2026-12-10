@@ -8,6 +8,7 @@
 
 mod arrange;
 mod boolean;
+mod conjugate;
 mod contour;
 mod corner;
 mod meet;

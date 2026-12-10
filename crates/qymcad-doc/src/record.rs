@@ -8,8 +8,8 @@
 //! the body a thickening welds into and the sketch of a hole, and the copy of a part left a datum point's body and a
 //! projection's body pointing at the original.
 //!
-//! The dependency graph ([`DependencyIndex`]), the copy of a subtree ([`clone_subtree`], [`graft()`], [`subproject_of`]) and
-//! the document check ([`crate::Document::audit`]) are built on that one list.
+//! The dependency graph ([`DependencyIndex`]), the copy of a subtree ([`clone_subtree`], [`graft()`],
+//! [`subproject_of`]) and the document check ([`crate::Document::audit`]) are built on that one list.
 //!
 //! A reference is either part of the record's structure ([`RefRole::Structure`]: a curve without its points, a joint
 //! without its connectors means nothing) or an input of building ([`RefRole::Input`]: the sketch a prism pushes, the
@@ -30,15 +30,17 @@ mod datum;
 mod feature;
 mod graft;
 mod listing;
+mod node_reads;
 mod sketch;
 mod topo;
 
 pub use graft::*;
 
-pub(crate) use feature::{SketchReads, sketches_read};
+pub use feature::{SketchReads, held_refs, sketches_read};
 pub use feature::{foreign_sketches, held_by, node_holding};
 pub use listing::{DependencyIndex, RecordEntry, each_record, nodes_of_name};
 pub(crate) use listing::{Held, on_held};
+pub use node_reads::{BuildTurn, NodeReads, Read, RecordNodes, node_of};
 pub use topo::seen_at;
 
 /// A record of the document: something stored under its own [`Id`] that may refer to other records.
@@ -275,7 +277,8 @@ impl Walker for Repoint {
 
 /// Makes `node` read `change.to` wherever its own fields read `change.from`. Only the body is moved: a topological
 /// name or a query by node the node holds stays, since a face made by the node above keeps its name in the body below.
-pub(crate) fn repoint(node: &mut Node, change: BodyChange) {
+/// A tool reopened on a node reads it so where a piece it reads stands in another body now.
+pub fn repoint(node: &mut Node, change: BodyChange) {
     node.walk(&mut Repoint { change });
 }
 

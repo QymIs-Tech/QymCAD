@@ -173,9 +173,11 @@ fn typed(sketch: &SketchRec) -> bool {
     oval || turned
 }
 
-/// Whether a figure is a regular polygon of a turn typed: its row reads a number beside the dimensions.
+/// Whether a figure is a regular polygon: the row of its turn typed reads a number beside the dimensions, and its
+/// corners are held by the turns of [`super::polygon::steps`], laid by a whole build alone - a patch would leave the
+/// turns of a polygon made, recounted or deleted as they stood.
 fn turned(shape: &FigureShape) -> bool {
-    matches!(shape, FigureShape::Polygon(p) if p.turn.is_some())
+    matches!(shape, FigureShape::Polygon(_))
 }
 
 /// Whether a constraint of `kind` reads more of the sketch than its own record and the points it names: a pin fixes
@@ -481,6 +483,7 @@ impl Kept {
         let read = Keying {
             evaluation,
             own: sketch.figures.iter().flat_map(|f| f.own.iter().copied()).collect(),
+            stepped: super::polygon::stepped(sketch),
             offset_sizes: &layers.offset_sizes,
             held: &layers.held,
         };

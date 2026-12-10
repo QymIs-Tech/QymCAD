@@ -95,6 +95,8 @@ impl Form {
                     turned: Vec::new(),
                     chain,
                     corner: qymcad_kernel_port::ChamferCorner::Flat,
+                    partial: qymcad_kernel_port::FilletPartial::Whole,
+                    spans: Vec::new(),
                 })
             }
         }

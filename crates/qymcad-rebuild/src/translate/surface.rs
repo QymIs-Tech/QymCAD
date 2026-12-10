@@ -136,8 +136,5 @@ pub(super) fn split_body(ctx: &Ctx<'_>, node: Id<Node>, f: &SplitBodyFeature) ->
     let body = BodyKey::from(f.source);
     let read = feature_plane(ctx, &f.plane, || Ok(body))?;
     let plane = offset_plane(ctx, node, &read)?;
-    Ok(Asked::on(Some(ctx.held(body)?), Work::SplitBody(SplitAsk { plane }))
-        .found(read.found)
-        .parting()
-        .dropping(&f.dropped))
+    Ok(Asked::on(Some(ctx.held(body)?), Work::SplitBody(SplitAsk { plane })).found(read.found).parting())
 }

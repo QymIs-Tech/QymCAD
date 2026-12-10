@@ -59,6 +59,7 @@ pub(crate) fn read_axis(on: &OnBody<'_>, along: &BodyAxis) -> Result<AxisRead, A
     let geometry = Live {
         built: &on.derived.built,
         lines: &on.derived.lines,
+        axes: &on.derived.axes,
         names: on.names,
         witnessing: on.witnessing,
         pools: None,

@@ -384,7 +384,7 @@ fn modifiers(edit: &mut Edit<'_>, on: Modified, rows: &mut Rows) -> Modifiers {
         source: on.body,
         count: count.value,
         angle: angle.value,
-        axis: ArrayAxis::PartZ,
+        axis: ArrayAxis::Part(Axis3::Z),
     };
     let circular = fixture::node(edit, on.part, FeatureKind::CircularArray(circular));
     let count_key = feature(circular, FeatureField::Count(ArrayDirection::First));
@@ -422,6 +422,9 @@ fn chamfer_node(edit: &mut Edit<'_>, on: Modified, rows: &mut Rows) -> Id<Node> 
         corner: ChamferCorner::Mitre,
         overflow: BlendOverflow::KeepSurface,
         edge_sizes: vec![set],
+        partial: FilletPartial::Whole,
+        edge_spans: Vec::new(),
+        counted_from: vec![CountedFrom { edge: edge_picks(3), vertex: edge_picks(1) }],
     };
     let chamfer = fixture::node(edit, on.part, FeatureKind::Chamfer(chamfer));
     rows.keep("chamfer first distance".to_owned(), feature(chamfer, FeatureField::ChamferDistance), first.number);

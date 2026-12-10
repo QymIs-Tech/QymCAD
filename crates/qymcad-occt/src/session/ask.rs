@@ -75,7 +75,7 @@ pub(super) fn answer(asking: &Asking<'_>, question: &Question) -> Result<Answer,
         Question::Solids { body } => Answer::Solids(
             bridge::solids(cx, asked(*body)?)?
                 .into_iter()
-                .map(|s| SolidInfo { centre: s.centre, volume: s.volume })
+                .map(|s| SolidInfo { centre: s.centre, volume: s.volume, mark: s.mark })
                 .collect(),
         ),
         Question::SolidCount { body } => Answer::SolidCount(bridge::kind(cx, asked(*body)?)?.solids),

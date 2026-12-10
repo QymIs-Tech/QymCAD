@@ -103,6 +103,8 @@ fn spec(keys: &Keys) -> Result<ToolSpec, PartFault> {
     face.wants.kinds.push(WantKind::SheetFirst);
     // a face of another part seen in context too ([`crate::common::foreign_pick`])
     face.wants.scope = qymcad_pick::PickScope::AnyVisible;
+    // several faces of one body up to which each contour goes to the one its run meets (Shift adds a face)
+    face.takes = qymcad_tool::Takes::Many { max: None };
     // and the face a layer along a face follows, its depth the length
     face.shown = Shown::When(Condition::Any(vec![
         mode_is(&keys.extent, &keys.to_face),
@@ -321,8 +323,10 @@ impl Keys {
     /// The extent the modes and fields say; `None` for an extrusion up to a face that holds no face yet.
     /// THE FACE AN EXTRUSION REACHES, CLICKED: up to a face or along it, a click on a face goes to the face reached - a
     /// curved face always, as no profile lies on it; a flat one once a profile is held and no face is reached yet -
-    /// past the profiles, which would take it first. `None` for any other click, which the regions place. Reported
-    /// behaviour: a sphere clicked to cut up to it was taken as a profile and refused, "the face is not flat".
+    /// past the profiles, which would take it first; the face reached clicked again is let go, and another flat face
+    /// off the plane of the profile takes its place. `None` for any other click, which the regions place. Reported
+    /// behaviour: a sphere clicked to cut up to it was taken as a profile and refused, "the face is not flat"; up to a
+    /// face, the face picked could be neither let go nor replaced.
     fn reached_face_hit(
         &self,
         spec: &ToolSpec,
@@ -341,12 +345,52 @@ impl Keys {
             HitAnswer::Fill(qymcad_tool::SlotPut { slot: self.regions.profiles.clone(), value: put.value });
         let curved =
             matches!(crate::common::flat_plane_hit(as_profile, &self.regions.profiles, read), HitAnswer::Refuse(_));
+        if let Some(again) = usual::let_go_again(spec, state, pick, &self.face) {
+            return Some(again);
+        }
         let held = !self.regions.contours(state).is_empty() || !self.regions.faces(state, read).is_empty();
         let waiting = state.values(&self.face).is_empty();
-        if !(curved || held && waiting) {
-            return None;
+        let elsewhere = !waiting && self.regions.off_profile(state, &put.value, read);
+        if !(curved || held && waiting || elsewhere) {
+            // a click the profiles take goes to them; with a target held, any other is a target, put in place of
+            // those held or added to them
+            let profiles_take = matches!(
+                usual::fill_slot(spec, state, pick, &self.regions.profiles),
+                HitAnswer::Fill(_) | HitAnswer::Toggle(_)
+            );
+            if waiting || profiles_take {
+                return None;
+            }
         }
-        Some(crate::common::foreign_refused(&reached, read, crate::common::Foreign::Face).unwrap_or(reached))
+        let answer = crate::common::foreign_refused(&reached, read, crate::common::Foreign::Face).unwrap_or(reached);
+        Some(self.added_or_put_instead(state, pick, answer))
+    }
+
+    /// A TARGET CLICKED WITH ONE HELD: with Shift a face of the body of those held, up to a face, is added to them, and
+    /// anything else is refused in words; a plain click puts the target clicked in their place. Any other answer
+    /// stands as it is.
+    fn added_or_put_instead(&self, state: &ToolState, pick: &Pick, answer: HitAnswer) -> HitAnswer {
+        // a slot of many answers a click by toggling it in: a value held is let go before this, so here it adds
+        let (HitAnswer::Fill(put) | HitAnswer::Toggle(put)) = &answer else { return answer };
+        let held = state.values(&self.face);
+        if put.slot != self.face || held.is_empty() {
+            return answer;
+        }
+        if pick.modifiers.adds() {
+            let body_of = |value: &qymcad_tool::SlotValue| element_of(value).map(|element| element.sub.body());
+            let one_body = body_of(&put.value).is_some_and(|body| held.iter().all(|h| body_of(h) == Some(body)));
+            let up_to_face = state.choice(&self.extent).is_some_and(|c| *c == self.to_face);
+            if one_body && up_to_face {
+                return answer;
+            }
+            return HitAnswer::Refuse(crate::common::refused(
+                key!("msg-up-to-faces-one-body"),
+                qymcad_doc::RefusalPlace::Whole,
+            ));
+        }
+        let mut next = state.clone();
+        next.slots.insert(self.face.clone(), SlotFill::of(vec![put.value]));
+        HitAnswer::Replace(Box::new(next))
     }
 
     fn extent_of(&self, state: &ToolState, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Option<Extent> {
@@ -367,7 +411,19 @@ impl Keys {
                         Lit::Off => Crossing::First,
                     };
                     let side = self.turned_side(state);
-                    Extent::ToFace { body: element.sub.body(), face: seen_ref(read, element), side, crossing }
+                    // the faces of the first face's body: each contour ends on the one its run meets
+                    let body = element.sub.body();
+                    let faces: Vec<qymcad_doc::Picked> = picked
+                        .iter()
+                        .filter_map(element_of)
+                        .filter(|one| one.sub.body() == body)
+                        .map(|one| crate::common::seen_pick(read, one))
+                        .collect();
+                    let face = match faces.as_slice() {
+                        [_, _, ..] => qymcad_doc::TopoRef::picks(faces),
+                        [_] | [] => seen_ref(read, element),
+                    };
+                    Extent::ToFace { body, face, side, crossing }
                 } else {
                     // every face was taken above: what is left is a base or a datum plane
                     Extent::ToPlane { plane: picked.iter().find_map(plane_of)?, side: self.turned_side(state) }
@@ -422,7 +478,7 @@ impl Hooks for Keys {
     /// extrusion up to a face reaches, as a face of the body of its part (found by the document alone when nothing is
     /// built), so Enter unchanged keeps it.
     fn reopen(&self, spec: &ToolSpec, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        let mut state = usual::reopen_from_values(spec, target, &read.doc)?;
+        let mut state = usual::reopen_from_values(spec, target, read)?;
         let ReopenTarget::Node(node) = target else { return Ok(state) };
         let Some(record) = read.doc.node(*node) else { return Ok(state) };
         let FeatureKind::Prism(prism) = &record.kind else { return Ok(state) };
@@ -539,7 +595,14 @@ impl Hooks for Keys {
 }
 
 impl FrameHooks for Keys {
+    /// Enter over the region picker steps to the sizes - unless the extrusion goes up to a face or a plane and holds
+    /// it: with nothing left to size, Enter applies (along a face keeps its depth to size). Reported behaviour: up to a
+    /// face with several contours, Enter did not apply.
     fn forward(&self, state: &ToolState) -> Option<ToolState> {
+        let reaching = state.choice(&self.extent).is_some_and(|c| *c == self.to_face);
+        if reaching && !state.values(&self.face).is_empty() {
+            return None;
+        }
         self.regions.forward(state)
     }
 

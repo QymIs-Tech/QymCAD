@@ -35,7 +35,7 @@ fn profiles(ask: &qymcad_kernel_port::Profiles) -> Result<ProfileSet<'_>, Refuse
 /// A prism: the regions pushed along the normal of their plane.
 pub(super) fn prism(ocx: &mut OpCx<'_>, ask: &PrismAsk) -> Result<Made, Refused> {
     let set = profiles(&ask.profiles)?;
-    let tool = match ask.reach {
+    let tool = match &ask.reach {
         PrismReach::Span(span) => {
             let cut_against = match span.ends {
                 ToolEnds::Kept => None,
@@ -47,21 +47,29 @@ pub(super) fn prism(ocx: &mut OpCx<'_>, ask: &PrismAsk) -> Result<Made, Refused>
         PrismReach::ThroughAll { way } => {
             let against = ocx.source()?;
             exact_box_known(ocx, against)?;
-            let reach = bridge::PrismReach::ThroughAll { way, against };
+            let reach = bridge::PrismReach::ThroughAll { way: *way, against };
             bridge::prism(ocx.cx, PrismTool { profiles: set, reach })?
         }
-        PrismReach::UpToFace { start, face, carry, way, crossing } => {
-            let held = ocx.held(face.body, InputBody::Source)?;
-            let moved = carried(ocx, held, carry)?;
+        PrismReach::UpToFace { start, faces, carry, way, crossing } => {
+            let held = ocx.held(faces.body, InputBody::Source)?;
+            let moved = carried(ocx, held, *carry)?;
             let body = moved.as_ref().unwrap_or(held);
-            on_faces(ocx.cx, body, &[face.face], || {
-                let reach = bridge::PrismReach::UpToFace { start, body, face: face.face, way, crossing };
+            on_faces(ocx.cx, body, &faces.faces, || {
+                let reach = bridge::PrismReach::UpToFace {
+                    start: *start,
+                    body,
+                    faces: &faces.faces,
+                    way: *way,
+                    crossing: *crossing,
+                };
                 bridge::prism(ocx.cx, PrismTool { profiles: set, reach })
             })?
         }
-        PrismReach::AlongFace { face, carry, depth } => along_face(ocx, set, AlongFace { face, carry, depth })?,
+        PrismReach::AlongFace { face, carry, depth } => {
+            along_face(ocx, set, AlongFace { face: *face, carry: *carry, depth: *depth })?
+        }
         PrismReach::UpToPlane { start, plane, way } => {
-            let reach = bridge::PrismReach::UpToPlane { start, plane, way };
+            let reach = bridge::PrismReach::UpToPlane { start: *start, plane: *plane, way: *way };
             bridge::prism(ocx.cx, PrismTool { profiles: set, reach })?
         }
     };

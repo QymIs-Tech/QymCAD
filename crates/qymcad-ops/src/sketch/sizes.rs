@@ -2,13 +2,13 @@
 //!
 //! A size a tool types for a sketch request ([`crate::SketchSize`]) is judged by its own spec
 //! ([`crate::sketch_size_spec`]) at the input it was typed at. Where the request keeps the size, it keeps it as a
-//! dimension of what it made: the width and the height of a rectangle between its corners, the length of a slot
-//! between the centres of its ends and its width between the ends of its first arc, the radius of a polygon's circle, the
-//! radius, the chord or the arc length of a rounding, the legs or the leg and the angle of a bevel, the distance of
-//! an offset, the radius of a touching circle. [`size_key`] finds that dimension on the record, so a name typed with
-//! the size and a tool reopened on the record reach the same value. A size set again is laid by [`lay_sizes`] and its
-//! value written by [`write_values`], for a figure resized and a corner resized alike, the dimension that holds it
-//! found by the one comparison of what two dimensions measure ([`same_measure`]).
+//! dimension of what it made: the width and the height of a rectangle between its corners, the length of a slot between
+//! the centres of its ends and its width between the ends of its first arc, the radius of a polygon's circle, the
+//! radius, the chord or the arc length of a rounding, the legs or the leg and the angle of a bevel, the distance of an
+//! offset, the radius of a touching circle. [`size_key`] finds that dimension on the record, so a name typed with the
+//! size and a tool reopened on the record reach the same value. A size set again is laid by [`lay_sizes`] and its value
+//! written by [`write_values`], for a figure resized and a corner resized alike, the dimension that holds it found by
+//! the one comparison of what two dimensions measure ([`same_measure`]).
 //!
 //! A rounding or a bevel resized ([`resize`]) changes the dimension it keeps its size by, or the measure of it: a
 //! rounding given by its chord after its radius keeps its chord from then on, as a bevel given by its angle after two
@@ -57,10 +57,13 @@ pub(super) fn corner_size(values: &dyn qymcad_value::Scope, tool: &CornerTool) -
         CornerTool::ChamferEqual { cut } => {
             judged(values, cut, spec(SketchSize::ChamferCut), "cut").map(|cut| Size::Bevel(BevelBy::Equal { cut }))
         }
-        CornerTool::Chamfer { first, second } => Ok(Size::Bevel(BevelBy::Legs {
-            first: judged(values, first, spec(SketchSize::ChamferLeg), "first")?,
-            second: judged(values, second, spec(SketchSize::ChamferSecondLeg), "second")?,
-        })),
+        // the touch points of a rounding of two distances stand where the legs of a bevel of them would end
+        CornerTool::Chamfer { first, second } | CornerTool::FilletTwo { first, second } => {
+            Ok(Size::Bevel(BevelBy::Legs {
+                first: judged(values, first, spec(SketchSize::ChamferLeg), "first")?,
+                second: judged(values, second, spec(SketchSize::ChamferSecondLeg), "second")?,
+            }))
+        }
         CornerTool::ChamferAngle { leg, angle } => Ok(Size::Bevel(BevelBy::Angled {
             leg: judged(values, leg, spec(SketchSize::ChamferLeg), "leg")?,
             angle: Angle::degrees(judged(values, angle, spec(SketchSize::ChamferAngle), "angle")?),
@@ -299,8 +302,21 @@ pub(super) fn resize_fits(sketch: &SketchRec, op: &CornerSize) -> bool {
         (None, CornerTool::ChamferEqual { .. }) => {
             line_points(sketch, op.corner).is_some_and(|line| cut_dimension(sketch, line).is_some())
         }
-        (None, _) => line_points(sketch, op.corner)
+        (None, _) => cut_ends(sketch, op.corner)
             .is_some_and(|line| leg_to(sketch, line.start).is_some() && bevel_second(sketch, line).is_some()),
+    }
+}
+
+/// The ends of the cut of a corner held by legs: the line of a bevel, or the arc of the ellipse of a rounding of two
+/// distances from its start to its end.
+fn cut_ends(sketch: &SketchRec, corner: Id<EntityRec>) -> Option<LinePoints> {
+    match &sketch.entities.get(corner)?.kind {
+        EntityKind::Line(line) => Some(*line),
+        EntityKind::Ellipse { span: Some(span), .. } => Some(LinePoints { start: span.from, end: span.to }),
+        EntityKind::Ellipse { span: None, .. }
+        | EntityKind::Arc(_)
+        | EntityKind::Circle { .. }
+        | EntityKind::Spline { .. } => None,
     }
 }
 
@@ -322,7 +338,7 @@ fn resized(sketch: &SketchRec, op: &CornerSize) -> Result<Vec<SizeKept>, Refusal
         });
         return Ok(vec![SizeKept { held, kind: round_measure(kept.by, arc), value: kept.value.clone(), mode: None }]);
     }
-    let line = line_points(sketch, op.corner).ok_or_else(super::refusals::not_a_corner)?;
+    let line = cut_ends(sketch, op.corner).ok_or_else(super::refusals::not_a_corner)?;
     if let CornerTool::ChamferEqual { cut } = &op.tool {
         let held = cut_dimension(sketch, line).ok_or_else(super::refusals::not_a_corner)?;
         let kind = ConstraintKind::Distance { first: line.start, second: line.end, axis: DistanceAxis::Aligned };
@@ -335,10 +351,12 @@ fn resized(sketch: &SketchRec, op: &CornerSize) -> Result<Vec<SizeKept>, Refusal
     let first_leg =
         |value: &ValueInput| SizeKept { held: Some(first), kind: leg(line.start), value: value.clone(), mode: None };
     match &op.tool {
-        CornerTool::Chamfer { first: one, second: two } => Ok(vec![
-            first_leg(one),
-            SizeKept { held: Some(second), kind: leg(line.end), value: two.clone(), mode: None },
-        ]),
+        CornerTool::Chamfer { first: one, second: two } | CornerTool::FilletTwo { first: one, second: two } => {
+            Ok(vec![
+                first_leg(one),
+                SizeKept { held: Some(second), kind: leg(line.end), value: two.clone(), mode: None },
+            ])
+        }
         CornerTool::ChamferAngle { leg: one, angle } => Ok(vec![
             first_leg(one),
             SizeKept {
@@ -492,19 +510,41 @@ pub(crate) fn size_key(size: SketchSize, record: AnyId, view: DocView<'_>) -> Op
             | SketchSize::PolygonSide,
             AnyId::Figure(figure),
         ) => held_dimension(sketch, &figure_measure(sketch, sketch.figures.get(figure)?, size)?),
+        // a size of a figure laid as a dimension of its own in the same step (a box typed and named before Enter): the
+        // name goes to that dimension. Reported behaviour: a driver given in the box of a new shape laid no dimension
+        // and the name was lost.
+        (
+            SketchSize::RectWidth
+            | SketchSize::RectHeight
+            | SketchSize::SlotLength
+            | SketchSize::SlotWidth
+            | SketchSize::PolygonRadius
+            | SketchSize::PolygonSide,
+            AnyId::Constraint(constraint),
+        ) => {
+            // the name goes to the dimension made only where it measures this size of a figure of the sketch
+            let held = sketch.constraints.get(constraint).filter(|c| c.dimension.is_some())?;
+            let measures = sketch.figures.iter().any(|figure| {
+                figure_measure(sketch, figure, size)
+                    .is_some_and(|asked| same_measure(Measures { held: &held.kind, asked: &asked }))
+            });
+            measures.then_some(constraint)
+        }
         (SketchSize::FilletRadius, AnyId::Entity(entity)) => round_key(sketch, entity, KeptBy::Radius),
         (SketchSize::FilletChord, AnyId::Entity(entity)) => round_key(sketch, entity, KeptBy::Chord),
         (SketchSize::FilletArc, AnyId::Entity(entity)) => round_key(sketch, entity, KeptBy::Arc),
+        // the legs of a bevel and of a rounding of two distances alike, from the ends of the cut ([`cut_ends`])
         (SketchSize::ChamferLeg | SketchSize::ChamferEqualLegs, AnyId::Entity(entity)) => {
-            leg_to(sketch, line_points(sketch, entity)?.start)
+            leg_to(sketch, cut_ends(sketch, entity)?.start)
         }
-        (SketchSize::ChamferSecondLeg, AnyId::Entity(entity)) => leg_to(sketch, line_points(sketch, entity)?.end),
+        (SketchSize::ChamferSecondLeg, AnyId::Entity(entity)) => leg_to(sketch, cut_ends(sketch, entity)?.end),
         (SketchSize::ChamferAngle, AnyId::Entity(entity)) => bevel_angle_of(sketch, line_points(sketch, entity)?),
         (SketchSize::ChamferCut, AnyId::Entity(entity)) => cut_dimension(sketch, line_points(sketch, entity)?),
         (SketchSize::OffsetDistance, AnyId::Offset(offset)) => sketch.offsets.get(offset)?.dimension,
-        // the distance an offset of lines and of round curves laid on each copy and at its joints: a dimension of its own
-        // (to a point of a line, between edges, aligned between the ends at a joint), held by no offset record, which
-        // keeps the distance of a copy of an ellipse or a spline only; an offset lays no dimension but its distance
+        // the distance an offset of lines and of round curves laid on each copy and at its joints: a dimension of its
+        // own (to a point of a line, between edges, aligned between the ends at a joint), held by no offset record,
+        // which keeps the distance of a copy of an ellipse or a spline only; an offset lays no dimension but its
+        // distance
         (SketchSize::OffsetDistance, AnyId::Constraint(constraint)) => {
             sketch.constraints.get(constraint)?.dimension.as_ref().map(|_| constraint)
         }

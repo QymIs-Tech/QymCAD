@@ -639,8 +639,9 @@ fn gather(taken: Taken<'_>, tasks: &[Task<'_>], answers: &[Option<Cow<'_, PartAn
             }
         }
         // every part holds a point: a free point, the centre of its radius, or a point its constraint names
+        // named by its first free point: a fixed point it reads may be read by other parts too
         if let Some(keys) = keys.get(place)
-            && let Some(first) = keys.first().copied()
+            && let Some(first) = task.part.first_free(accepted).or_else(|| keys.first().copied())
         {
             let id = PartId { first };
             let points = Arc::clone(keys);

@@ -145,6 +145,7 @@ enum CachedOutcome {
 struct CachedPiece {
     slot: BodySlot,
     at: Point3,
+    mark: Option<NameId>,
 }
 
 /// One node.
@@ -157,6 +158,14 @@ pub(super) struct CachedNode {
     outputs: Vec<CachedKey>,
     resolved: Vec<CachedFound>,
     pieces: Vec<CachedPiece>,
+    standing: Vec<CachedStanding>,
+}
+
+/// Where a piece a node reads that is gone stands ([`crate::Standing`]).
+#[derive(Serialize, Deserialize)]
+struct CachedStanding {
+    asked: CachedKey,
+    body: CachedKey,
 }
 
 impl CachedNode {
@@ -190,7 +199,17 @@ impl CachedNode {
                 .iter()
                 .map(|f| CachedFound { was: f.was, now: f.now, by: found_by(f.by) })
                 .collect(),
-            pieces: derived.pieces.pieces.iter().map(|p| CachedPiece { slot: p.slot, at: p.at }).collect(),
+            pieces: derived
+                .pieces
+                .pieces
+                .iter()
+                .map(|p| CachedPiece { slot: p.slot, at: p.at, mark: p.mark })
+                .collect(),
+            standing: derived
+                .standing
+                .iter()
+                .map(|one| CachedStanding { asked: CachedKey::of(one.asked), body: CachedKey::of(one.body) })
+                .collect(),
         }
     }
 
@@ -214,7 +233,14 @@ impl CachedNode {
             notes: self.notes.into_iter().map(CachedNote::read).collect(),
             outputs: self.outputs.into_iter().map(CachedKey::key).collect(),
             resolved: self.resolved.into_iter().map(|f| Found { was: f.was, now: f.now, by: by_of(f.by) }).collect(),
-            pieces: PieceMemo { pieces: self.pieces.into_iter().map(|p| PieceAt { slot: p.slot, at: p.at }).collect() },
+            pieces: PieceMemo {
+                pieces: self.pieces.into_iter().map(|p| PieceAt { slot: p.slot, at: p.at, mark: p.mark }).collect(),
+            },
+            standing: self
+                .standing
+                .into_iter()
+                .map(|one| crate::Standing { asked: one.asked.key(), body: one.body.key() })
+                .collect(),
         };
         NodeRead { id: self.node, derived }
     }
@@ -323,6 +349,7 @@ struct CachedLine {
     name: NameId,
     points: String,
     junction: CachedJunction,
+    faces: Vec<NameId>,
 }
 
 /// A vertex of a body as its maker listed it.
@@ -471,6 +498,7 @@ impl CachedBody {
                     Junction::Smooth => CachedJunction::Smooth,
                     Junction::Seam => CachedJunction::Seam,
                 },
+                faces: l.faces.clone(),
             })
             .collect();
         CachedBody {
@@ -553,6 +581,7 @@ impl CachedBody {
                         CachedJunction::Smooth => Junction::Smooth,
                         CachedJunction::Seam => Junction::Seam,
                     },
+                    faces: l.faces,
                 })
             })
             .collect::<Option<Vec<_>>>()?;
@@ -614,6 +643,9 @@ struct CachedToLay {
 pub(super) struct CachedSketch {
     sketch: Id<SketchRec>,
     frame: Frame3,
+    /// The plane of the seat; a cache written before it was kept reads the frame for it.
+    #[serde(default)]
+    seat: Option<Frame3>,
     projected: Vec<CachedCurve>,
     to_lay: Vec<CachedToLay>,
 }
@@ -623,6 +655,7 @@ impl CachedSketch {
         CachedSketch {
             sketch,
             frame: derived.frame,
+            seat: Some(derived.seat),
             projected: derived
                 .projected
                 .iter()
@@ -642,6 +675,7 @@ impl CachedSketch {
     pub(super) fn read(self) -> SketchRead {
         let derived = SketchDerived {
             frame: self.frame,
+            seat: self.seat.unwrap_or(self.frame),
             projected: self.projected.into_iter().map(|c| (c.entity, c.curve)).collect(),
             to_lay: self
                 .to_lay

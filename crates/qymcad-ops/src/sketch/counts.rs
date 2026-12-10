@@ -103,6 +103,20 @@ pub(super) fn drop_records(edit: &mut Edit<'_>, gone: &[AnyId]) -> Result<(), Re
     remove_all(edit, &doomed)
 }
 
+/// THE CORNERS OF A POLYGON FIGURE IN ORDER ROUND IT: the start of each of its sides ([`sides_of`]).
+pub(super) fn corners_of(sketch: &SketchRec, figure: &FigureRec) -> Vec<Id<SketchPointRec>> {
+    sides_of(sketch, figure)
+        .iter()
+        .filter_map(|side| match sketch.entities.get(*side).map(|e| &e.kind) {
+            Some(EntityKind::Line(line)) => Some(line.start),
+            Some(
+                EntityKind::Arc(_) | EntityKind::Circle { .. } | EntityKind::Ellipse { .. } | EntityKind::Spline { .. },
+            )
+            | None => None,
+        })
+        .collect()
+}
+
 /// The sides of a polygon figure, in order round it.
 pub(super) fn sides_of(sketch: &SketchRec, figure: &FigureRec) -> Vec<Id<EntityRec>> {
     figure
@@ -150,24 +164,14 @@ pub(super) fn lay_polygon(
         return Ok(Vec::new());
     };
     let old_sides = sides_of(&work.sketch, &record);
-    let old_corners: Vec<Id<SketchPointRec>> = old_sides
-        .iter()
-        .filter_map(|s| match work.sketch.entities.get(*s).map(|e| &e.kind) {
-            Some(EntityKind::Line(line)) => Some(line.start),
-            Some(
-                EntityKind::Arc(_) | EntityKind::Circle { .. } | EntityKind::Ellipse { .. } | EntityKind::Spline { .. },
-            )
-            | None => None,
-        })
-        .collect();
+    let old_corners = corners_of(&work.sketch, &record);
     let turn = lay
         .first
         .or_else(|| old_corners.first().and_then(|c| work.at(*c)).map(|p| (p - middle).heading().to_radians()))
         .unwrap_or(0.0);
-    let half_side = core::f64::consts::PI / qymcad_value::real(sides.max(1));
     let reach = match polygon.on_circle {
         OnCircle::Corners => radius.mm,
-        OnCircle::Sides => radius.mm / half_side.cos(),
+        OnCircle::Sides => radius.mm / qymcad_curve2::polygon::RegularRing::apothem_share(sides.max(1)),
     };
     let ring = PolygonRing { middle, radius: reach, first: turn };
     let corners = corners_laid(work, ring, &old_corners, sides)?;

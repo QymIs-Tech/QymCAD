@@ -25,9 +25,7 @@ use qymcad_tool::{
 };
 
 use super::super::connector::{Point, attach, new_connector, stored};
-use super::super::kit::{
-    MadeAt, Steps, Typed, anchor_of, connector_of, has_extent, key_of, name_kept, row_value, values_only,
-};
+use super::super::kit::{MadeAt, Steps, Typed, anchor_of, connector_of, has_extent, key_of, name_kept, row_value};
 use super::Joint;
 use super::bar::SlotKeys;
 use super::end_keys::EndKeys;
@@ -589,7 +587,7 @@ fn reading(joint: Id<JointRec>, slot: JointSlot, kind: JointKind, read: &ToolRea
 ///
 /// The joint is gone.
 pub(super) fn reopened(tool: &Joint, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-    let mut state = values_only(&tool.spec, target, read)?;
+    let mut state = usual::reopen_from_values(&tool.spec, target, read)?;
     let ReopenTarget::Joint(id) = *target else { return Ok(state) };
     let Some(record) = read.doc.joint(id) else { return Ok(state) };
     let keys = &tool.keys;

@@ -27,7 +27,7 @@ impl Program {
     /// A step into or out of a component: the tool in hand is put down - it was taken for the component left, of this
     /// workbench or another - a refusal said. Reported behaviour: the mirror taken in an assembly stayed in hand once a
     /// subassembly was stepped into by a double click on its row.
-    pub(super) fn navigate(&mut self, change: ContextChange) {
+    pub(crate) fn navigate(&mut self, change: ContextChange) {
         let worked_in = self.world.session.read().context().clone();
         match self.world.session.navigate(change) {
             // a step to the component worked in already (its own crumb clicked) leaves the tool in hand

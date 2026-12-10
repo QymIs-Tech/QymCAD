@@ -33,10 +33,10 @@ const AT_THE_CORNER: [Point3; 3] =
 
 /// A body to bevel: the block of 10, a block of 20 x 20 x 10 with a quarter of 10 x 10 cut out (an L), the block of 10
 /// cut by the plane x + z = 17 (a wedge corner), a block of 20 kept within a cylinder R25 on the origin (a convex round
-/// face), a block of 20 with a cylinder R8 on its corner (20, 20) cut out (a concave one), a block of 20 x 20 x 10 with a
-/// block of 10 standing on its corner at the origin (a step), or a block of 30 x 30 x 20 with a pocket of 10 x 10 x 10
-/// from (10, 10, 10), a block of 20 with a boss R4 5 high on the middle of its top, or a block of 20 with its upright
-/// edge at (20, 20) rounded R5, or the block within the cylinder 40 high.
+/// face), a block of 20 with a cylinder R8 on its corner (20, 20) cut out (a concave one), a block of 20 x 20 x 10 with
+/// a block of 10 standing on its corner at the origin (a step), or a block of 30 x 30 x 20 with a pocket of 10 x 10 x
+/// 10 from (10, 10, 10), a block of 20 with a boss R4 5 high on the middle of its top, or a block of 20 with its
+/// upright edge at (20, 20) rounded R5, or the block within the cylinder 40 high.
 #[derive(Clone, Copy, Debug)]
 enum Body {
     Bossed,
@@ -182,6 +182,8 @@ fn bevelled_along(bevel: &Bevel<'_>, chain: ChainReach) -> Result<Came, Said> {
         turned: Vec::new(),
         chain,
         corner: bevel.corner,
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        spans: Vec::new(),
     });
     k.apply(Ask::on(Lands { body: OUT, from: BODY }, work, Intent::ChangesFaces))
         .map_err(|refused| Said { reason: refused.reason, notes: k.notes() })?;
@@ -387,11 +389,11 @@ struct Beside {
 }
 
 /// WHAT IS ASKED BESIDE A MITRED CORNER CHANGES NOTHING AT IT: the mitre of the corner's three edges with others asked
-/// beside it keeps as much more than the kernel's flat corner, and as many faces fewer, as the mitre of the three alone -
-/// a whole circle of the foot of a boss, which has no corner; an edge meeting the corner's edge at a convex corner of
-/// two, and two at the reflex corner of an L, where two bevels meet on their mitre line as the kernel's do; an arc
-/// rounding an upright edge, going on tangent from the lines on either side of it, against the same corner of a block
-/// with no rounding (alone, the line going on into the rounding ends square there).
+/// beside it keeps as much more than the kernel's flat corner, and as many faces fewer, as the mitre of the three
+/// alone - a whole circle of the foot of a boss, which has no corner; an edge meeting the corner's edge at a convex
+/// corner of two, and two at the reflex corner of an L, where two bevels meet on their mitre line as the kernel's do;
+/// an arc rounding an upright edge, going on tangent from the lines on either side of it, against the same corner of a
+/// block with no rounding (alone, the line going on into the rounding ends square there).
 #[test]
 fn edges_asked_beside_a_mitred_corner_leave_the_corner_as_it_is() {
     let rows = [
@@ -522,6 +524,8 @@ fn one_after_the_other(pair: &Pair) -> Result<f64, Said> {
             turned: Vec::new(),
             chain: ChainReach::Tangent,
             corner: ChamferCorner::Flat,
+            partial: qymcad_kernel_port::FilletPartial::Whole,
+            spans: Vec::new(),
         })
     };
     let lone = bevel(k.edge(BODY, pair.lone));
@@ -582,11 +586,12 @@ fn a_convex_and_a_concave_edge_alone_at_a_corner_mitre_as_bevelled_one_after_the
     assert!(off.is_empty(), "{}", off.join("\n"));
 }
 
-/// A BLENDED CORNER STANDS BACK AND MEETS THE BEVELS SMOOTHLY: the three edges at the corner of the block of 10 bevelled
-/// 2, the corner blended standing back 2.5, 4, 6 and 9 - each sound, no two faces sharing a name, with as many faces
-/// as the flat corner (the patch takes the triangle's place), leaving less the farther it stands back, every one less
-/// than the flat corner (945.33 mm^3); standing back no farther than the leg (2), no farther than the leg an angle makes
-/// on the other face (1.5 under 1.73 of a leg of 1 at 60 deg), or past the edges (11), refused in words with the setback.
+/// A BLENDED CORNER STANDS BACK AND MEETS THE BEVELS SMOOTHLY: the three edges at the corner of the block of 10
+/// bevelled 2, the corner blended standing back 2.5, 4, 6 and 9 - each sound, no two faces sharing a name, with as many
+/// faces as the flat corner (the patch takes the triangle's place), leaving less the farther it stands back, every one
+/// less than the flat corner (945.33 mm^3); standing back no farther than the leg (2), no farther than the leg an angle
+/// makes on the other face (1.5 under 1.73 of a leg of 1 at 60 deg), or past the edges (11), refused in words with the
+/// setback.
 #[test]
 fn a_blended_corner_stands_back_as_asked_and_is_refused_in_words_short_of_the_leg_or_past_the_edges() {
     let flat =

@@ -29,7 +29,7 @@ pub(super) fn other_cases() -> Vec<Case> {
         turn: v(),
         secondary,
     };
-    let row = || CompRow { direction: up(), step: v(), count: v() };
+    let row = || CompRow { direction: up(), step: v(), count: v(), along: None };
     vec![
         case("parameter", |m| ParamRec {
             id: m.own(),
@@ -162,6 +162,21 @@ pub(super) fn other_cases() -> Vec<Case> {
             layout: CompPatternLayout::Linear(Box::new(CompRows { first: row(), second: row(), third: row() })),
             copies: vec![m.r(), m.r()],
             made: CopiesMade::Clones,
+        }),
+        case("linear pattern of components along a datum axis, a line of a sketch and an edge", |m| {
+            let first = CompRow { along: Some(CompPatternAxis::Datum(m.r())), ..row() };
+            let second = CompRow { along: Some(CompPatternAxis::Line(m.r())), ..row() };
+            let edge = AxisOnBody { body: m.body(), axis: BodyAxis::Edge(m.face()) };
+            let third = CompRow { along: Some(CompPatternAxis::Body(Box::new(edge))), ..row() };
+            CompPatternRec {
+                id: m.own(),
+                name: named(),
+                parent: m.r(),
+                source: m.r(),
+                layout: CompPatternLayout::Linear(Box::new(CompRows { first, second, third })),
+                copies: vec![m.r()],
+                made: CopiesMade::Clones,
+            }
         }),
         case("circular pattern of components about a datum", |m| CompPatternRec {
             id: m.own(),

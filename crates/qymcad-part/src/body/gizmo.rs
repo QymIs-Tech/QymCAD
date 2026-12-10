@@ -73,8 +73,8 @@ fn point_memo(at: Point3) -> Memo {
     Memo::of_numbers(&[at.x, at.y, at.z])
 }
 
-/// THE POINT THE GIZMO OF `body` STANDS AT, kept in the tool's own record: the middle of the box of the body as it stands
-/// when it is taken - clicked on any face, selected before, or its move reopened - as the gizmo of a part in an
+/// THE POINT THE GIZMO OF `body` STANDS AT, kept in the tool's own record: the middle of the box of the body as it
+/// stands when it is taken - clicked on any face, selected before, or its move reopened - as the gizmo of a part in an
 /// assembly stands at the middle of the part. Reported behaviour: the gizmo stood where the body was clicked, at
 /// another place for every face, and jumped from one to the next.
 fn centre_memo(read: &ToolRead<'_>, body: BodyRef) -> Option<Memo> {
@@ -106,9 +106,9 @@ impl GizmoTool {
         ])
         .map_err(PartFault::from)?;
         spec.product = ProductKind::Several(kinds);
-        // the body goes with its gizmo before Enter, as a part in an assembly does: drawn carried by the move as the hand
-        // moves ([`qymcad_tool::Derived::carried`]), with no rebuild while it moves; Enter makes the move in one step,
-        // Esc lets it go. Reported behaviour: the body stood still under the gizmo while its arrow was dragged.
+        // the body goes with its gizmo before Enter, as a part in an assembly does: drawn carried by the move as the
+        // hand moves ([`qymcad_tool::Derived::carried`]), with no rebuild while it moves; Enter makes the move in one
+        // step, Esc lets it go. Reported behaviour: the body stood still under the gizmo while its arrow was dragged.
         spec.preview = PreviewKind::InputsOnly;
         // the body moved is selected after it
         spec.after_apply = AfterApply::PutDown;
@@ -153,7 +153,7 @@ impl GizmoTool {
     /// onto another body starts as it was taken.
     fn on_body(&self, state: &ToolState, body: BodyRef, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
         let mut next = if move_node(read.doc, body).is_some() {
-            usual::reopen_from_values(&self.spec, &ReopenTarget::Node(body.node), &read.doc)?
+            usual::reopen_from_values(&self.spec, &ReopenTarget::Node(body.node), read)?
         } else {
             usual::start_from_selection(&self.spec, &ToolStart::nothing(state.origin.clone()))
         };
@@ -207,7 +207,10 @@ impl GizmoTool {
             |number: PlacementField| moved.map_or_else(|| Value::literal(0.0), |moved| held_value(&moved.by, number));
         // another number dragged meanwhile by its handle moves as dragged; one untouched stays as the move holds it
         let given = |number: PlacementField| {
-            self.gizmo.field(number).and_then(|field| state.given(field)).map(|input| Value::typed(input.clone()))
+            self.gizmo
+                .field(number)
+                .and_then(|field| state.past_default(field))
+                .map(|input| Value::typed(input.clone()))
         };
         let value = |number: PlacementField| {
             let was = held(number);
@@ -421,7 +424,7 @@ impl Tool for GizmoTool {
 
     /// The node's six numbers read back, and the body it makes into the slot, so a further step edits the same node.
     fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        let mut state = usual::reopen_from_values(&self.spec, target, &read.doc)?;
+        let mut state = usual::reopen_from_values(&self.spec, target, read)?;
         if let ReopenTarget::Node(node) = target
             && read.doc.node(*node).is_some_and(|node| matches!(node.kind, FeatureKind::Move(_)))
         {

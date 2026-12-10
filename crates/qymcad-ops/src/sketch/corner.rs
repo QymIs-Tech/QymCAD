@@ -30,6 +30,7 @@ use super::work::Work;
 use crate::{Applied, CornerCrossing, CornerCut, CornerSet, CornerTool, CrossingAt};
 
 mod held;
+mod stretched;
 use held::{Leg, Sharp, Shorten, SideCut, carry_equal, hold_sharp, leg, shorten};
 pub(super) use held::{leg_to, line_points};
 
@@ -197,11 +198,7 @@ pub(super) fn corners(sketch: &SketchRec, set: &CornerSet) -> Result<Vec<Asked>,
                 .ids()
                 .filter(|p| !sketch.frame.holds(*p))
                 .filter_map(|p| corner_at(sketch, p))
-                .filter(|c| {
-                    [c.first, c.second]
-                        .iter()
-                        .all(|e| sketch.entities.get(*e).is_some_and(|r| r.usage == EntityUse::Geometry))
-                })
+                .filter(|c| sketch.draws(c.first) && sketch.draws(c.second))
                 .map(Asked::At)
                 .collect();
             if found.is_empty() { Err(no_corner(None)) } else { Ok(found) }
@@ -599,7 +596,7 @@ fn cut_corner(
     carry_equal(work, corner.point, &cuts);
     let sides =
         Rounded { first: Touched { side: first, at: first_at }, second: Touched { side: second, at: second_at } };
-    let centre = lay_cut(work, Laying { sides, usage, eaten: &eaten }, cut, tool)?;
+    let centre = lay_cut(work, Laying { sides, usage, eaten: &eaten, sharp: corner.point }, cut, tool)?;
     let whole = !eaten.contains(&first.entity) && !eaten.contains(&second.entity);
     if centre.is_some()
         && whole
@@ -623,6 +620,8 @@ struct Laying<'e> {
     sides: Rounded,
     usage: EntityUse,
     eaten: &'e [Id<EntityRec>],
+    /// The sharp corner the cut stands in.
+    sharp: Id<SketchPointRec>,
 }
 
 /// The cut laid between the two sides: a rounding's arc, touching each side left and holding its size as a
@@ -633,17 +632,20 @@ fn lay_cut(
     cut: Cut,
     tool: &CornerTool,
 ) -> Result<Option<Id<SketchPointRec>>, Refusal> {
-    let Laying { sides: Rounded { first, second }, usage, eaten } = laying;
+    let Laying { sides: Rounded { first, second }, usage, eaten, sharp } = laying;
+    if let CornerTool::FilletTwo { .. } = tool {
+        let left: Vec<Id<EntityRec>> =
+            [first.side.entity, second.side.entity].into_iter().filter(|side| !eaten.contains(side)).collect();
+        let stretch = stretched::Stretch { sharp, first_at: first.at, second_at: second.at, sides: &left, usage };
+        stretched::lay(work, &stretch)?;
+        return Ok(None);
+    }
     let (Some(kept), Some(centre_at)) = (kept_round(tool), cut.centre) else {
         work.entity(EntityKind::Line(LinePoints { start: first.at, end: second.at }), usage)?;
         return Ok(None);
     };
     let centre = work.point(centre_at)?;
-    let turning = if (cut.first_at - centre_at).cross(cut.second_at - centre_at) > 0.0 {
-        Turning::CounterClockwise
-    } else {
-        Turning::Clockwise
-    };
+    let turning = Turning::of_signed((cut.first_at - centre_at).cross(cut.second_at - centre_at));
     let arc = qymcad_doc::ArcPoints { centre, start: first.at, end: second.at, turning };
     let id = work.entity(EntityKind::Arc(arc), usage)?;
     for side in [first.side, second.side].iter().filter(|s| !eaten.contains(&s.entity)) {
@@ -691,7 +693,7 @@ fn bevel_kept(work: &mut Work<'_, '_>, tool: &CornerTool, at: BevelAt) -> Result
                 second: LinePoints { start: point, end: second_at },
             })?;
         }
-        CornerTool::Chamfer { first: one, second: two } => {
+        CornerTool::Chamfer { first: one, second: two } | CornerTool::FilletTwo { first: one, second: two } => {
             leg(work, Leg { from: point, to: first_at }, one)?;
             leg(work, Leg { from: point, to: second_at }, two)?;
         }
@@ -736,7 +738,10 @@ pub(super) fn kept_round(tool: &CornerTool) -> Option<KeptRound<'_>> {
         CornerTool::Fillet { radius } => Some(KeptRound { by: KeptBy::Radius, value: radius }),
         CornerTool::FilletChord { chord } => Some(KeptRound { by: KeptBy::Chord, value: chord }),
         CornerTool::FilletArc { length } => Some(KeptRound { by: KeptBy::Arc, value: length }),
-        CornerTool::ChamferEqual { .. } | CornerTool::Chamfer { .. } | CornerTool::ChamferAngle { .. } => None,
+        CornerTool::FilletTwo { .. }
+        | CornerTool::ChamferEqual { .. }
+        | CornerTool::Chamfer { .. }
+        | CornerTool::ChamferAngle { .. } => None,
     }
 }
 

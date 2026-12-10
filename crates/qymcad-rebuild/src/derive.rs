@@ -2,18 +2,18 @@
 //! session. The one job owned here is "derive a revision"; the scheduler, the trial of a tool, a headless check and a
 //! test all call this one function, and a runner decides only the thread.
 //!
-//! The stages, in order: the graph and the plan (what needs work against the memo); the waves of the plan, each
-//! sketch and datum placed and each body built, failed or left unbuilt with its cause; the consumed rule and the body
-//! each part leaves; the bodies of nodes gone or past the bar dropped from the session; the connectors placed and the
-//! assembly solved, the revision marked to run once more when the solve moved a component a sketch on a face of
-//! another component was placed by; the report. The pass never sees a writable document: what it derives is installed beside the
-//! revision, never merged into it.
+//! The stages, in order: the graph and the plan (what needs work against the memo); the waves of the plan, each sketch
+//! and datum placed and each body built, failed or left unbuilt with its cause; the consumed rule and the body each
+//! part leaves; the bodies of nodes gone or past the bar dropped from the session; the connectors placed and the
+//! assembly solved, the revision marked to run once more when the solve moved a component a sketch on a face of another
+//! component was placed by; the report. The pass never sees a writable document: what it derives is installed beside
+//! the revision, never merged into it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Instant;
 
-use qymcad_doc::{AnyId, ComponentRec, DocState, Id, SketchRec, SourceItem, SourceRec};
+use qymcad_doc::{AnyId, ComponentRec, DocState, Id, Node, SketchRec, SourceItem, SourceRec};
 use qymcad_jobs::{Advance, Progress};
 use qymcad_kernel_port::{BodyBlob, BodyBlobs, BodyKey as KernelKey, ExactFormat, KernelSession, Stop};
 use qymcad_mesh::Mesh;
@@ -119,11 +119,15 @@ pub(crate) fn derive_from(
         }
         let built: Vec<_> = match &reach {
             Some(reach) => {
-                for id in wave.nodes.iter().filter(|id| !reach.contains(id)) {
+                // held is only what the memo holds built: a body made after the sketch and never built (a file opened,
+                // a run stopped) is built now, so the sketch shows the bodies after it too. Reported behaviour: behind
+                // an open sketch only the bodies made before it stood.
+                let waits = |id: &Id<Node>| !reach.contains(id) && memo_ready(memo, *id);
+                for id in wave.nodes.iter().filter(|id| waits(id)) {
                     pass.stop(*id);
                     held = Held::Some;
                 }
-                wave.nodes.iter().copied().filter(|id| reach.contains(id)).collect()
+                wave.nodes.iter().copied().filter(|id| !waits(id)).collect()
             }
             None => wave.nodes.clone(),
         };
@@ -137,14 +141,14 @@ pub(crate) fn derive_from(
 }
 
 /// The nodes a sketch open stands on: the node that holds it and every node its build reads, through the reads.
-fn reach_of(graph: &Graph, state: &DocState, sketch: Id<SketchRec>) -> BTreeSet<Id<qymcad_doc::Node>> {
+fn reach_of(graph: &Graph, state: &DocState, sketch: Id<SketchRec>) -> BTreeSet<Id<Node>> {
     let view = state.view();
     let holder = qymcad_doc::node_holding(view, AnyId::Sketch(sketch));
     let mut reach = BTreeSet::new();
     let mut next: Vec<_> = holder.map(|node| node.id).into_iter().collect();
     while let Some(node) = next.pop() {
         if reach.insert(node) {
-            next.extend(graph.reads.get(&node).into_iter().flatten().copied());
+            next.extend(graph.reads.of_node(node));
         }
     }
     reach
@@ -189,17 +193,30 @@ struct Ended {
     held: Held,
 }
 
-/// Every body of the pass told the node that consumed it, where that node stands with a body of its own.
+/// Every body of the pass told the node that consumed it, where that node stands with a body of its own; a piece gone
+/// a node read is consumed where it stood for it ([`crate::Standing`]), the nodes built in this pass given where theirs
+/// stood. Two nodes on one body: the earlier built takes it, as the chain gives a body to the first that asks.
 fn mark_consumed(pass: &mut Pass<'_>) {
-    let consumed = &pass.graph.chain.consumed;
-    for (key, body) in &mut pass.bodies {
-        body.consumed_by = None;
-        if let Some(consumer) = consumed.get(key) {
-            let stands = pass.nodes.get(consumer).is_some_and(|n| n.outputs.contains(&BodyKey::own(*consumer)));
-            if stands {
-                body.consumed_by = Some(*consumer);
-            }
+    for (node, standing) in std::mem::take(&mut pass.standing) {
+        if let Some(derived) = pass.nodes.get_mut(&node) {
+            derived.standing = standing;
         }
+    }
+    let order = pass.view().timeline().build_order();
+    let mut taken: BTreeMap<BodyKey, Id<Node>> = BTreeMap::new();
+    for (asked, eater) in &pass.graph.chain.consumed {
+        let Some(derived) = pass.nodes.get(eater) else { continue };
+        if !derived.outputs.contains(&BodyKey::own(*eater)) {
+            continue;
+        }
+        let body = derived.stands_in(*asked);
+        let earlier = taken.get(&body).is_none_or(|held| order.at(*eater) < order.at(*held));
+        if earlier {
+            taken.insert(body, *eater);
+        }
+    }
+    for (key, body) in &mut pass.bodies {
+        body.consumed_by = taken.get(key).copied();
     }
 }
 
@@ -214,7 +231,13 @@ fn solved(pass: &Pass<'_>, watch: &RebuildWatch<'_>, held: Held) -> Solved {
         on: OnBodies { view, bodies: &pass.bodies, names: &pass.names, solved: pass.memo.assembly() },
         evaluation: &pass.state.evaluation,
     });
-    let laid = LaidOn { datums: &pass.datums, bodies: &pass.bodies, names: &pass.names, solved: pass.memo.assembly() };
+    let laid = LaidOn {
+        datums: &pass.datums,
+        bodies: &pass.bodies,
+        sketches: &pass.sketches,
+        names: &pass.names,
+        solved: pass.memo.assembly(),
+    };
     let assembly = solve_assembly(view, &pass.state.evaluation, anchors, &laid, watch.threads);
     let moved = pass.graph.seats.iter().any(|(id, seat)| {
         let now = view.node(*id).and_then(|node| foreign_seat(view, node, &assembly));
@@ -226,7 +249,7 @@ fn solved(pass: &Pass<'_>, watch: &RebuildWatch<'_>, held: Held) -> Solved {
 /// Every body of a node this pass built that it made otherwise than a file of an earlier schema kept it, said at
 /// its node by its slot ([`NodeNote::RebuiltOtherwise`]).
 fn say_otherwise(
-    nodes: &mut BTreeMap<Id<qymcad_doc::Node>, NodeDerived>,
+    nodes: &mut BTreeMap<Id<Node>, NodeDerived>,
     bodies: &BTreeMap<BodyKey, crate::BodyDerived>,
     saved: &SavedBodies,
 ) {
@@ -241,14 +264,16 @@ fn say_otherwise(
 /// the report.
 fn finish(mut pass: Pass<'_>, kernel: &mut dyn KernelSession, watch: &RebuildWatch<'_>, ended: Ended) -> Derived {
     mark_consumed(&mut pass);
-    let position: BTreeMap<Id<qymcad_doc::Node>, usize> =
-        pass.graph.order.iter().enumerate().map(|(at, id)| (*id, at)).collect();
+    // the last body each part leaves, by the order the bodies are built in ([`qymcad_doc::BuildOrder`]), the lower
+    // slot of one node first; a sheet is never the body of a part, as the chain says ([`crate::chain::Chain`])
+    let order = pass.view().timeline().build_order();
+    let node_at = |key: &BodyKey| order.of(qymcad_doc::BodyRef { node: key.node, slot: qymcad_doc::BodySlot::OWN });
     let mut part_bodies: BTreeMap<Id<ComponentRec>, BodyKey> = BTreeMap::new();
-    for (key, body) in pass.bodies.iter().filter(|(_, b)| b.consumed_by.is_none()) {
-        let later = part_bodies.get(&body.owner).is_none_or(|held| {
-            let at = |k: &BodyKey| position.get(&k.node).copied().unwrap_or(0);
-            at(key) > at(held) || (at(key) == at(held) && key.slot < held.slot)
-        });
+    for (key, body) in pass.bodies.iter().filter(|(_, b)| b.consumed_by.is_none() && b.sheet != crate::Sheetness::Sheet)
+    {
+        let later = part_bodies
+            .get(&body.owner)
+            .is_none_or(|held| node_at(key) > node_at(held) || (node_at(key) == node_at(held) && key.slot < held.slot));
         if later {
             part_bodies.insert(body.owner, *key);
         }
@@ -280,4 +305,10 @@ fn finish(mut pass: Pass<'_>, kernel: &mut dyn KernelSession, watch: &RebuildWat
         witnesses: Arc::new(pass.memo.witnesses().with(pass.witnessed.into_inner())),
         meshed_at: kernel.quality(),
     })
+}
+
+/// Whether the memo holds `id` derived at an outcome of its own - built, refused, put aside - rather than left unbuilt
+/// by a stop: such a node may wait at its memo while a sketch is open, any other is built.
+fn memo_ready(memo: &Derived, id: Id<Node>) -> bool {
+    memo.node(id).is_some_and(|node| node.outcome.reached())
 }

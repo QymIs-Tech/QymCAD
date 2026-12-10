@@ -1,10 +1,10 @@
 //! AN EXTRUSION UP TO A FACE OR A PLANE RUNS TO IT TOWARD IT OR THE WAY TURNED, at the crossing asked.
 //! Reported behaviour: an extrusion up to a face did not work; a face behind the sketch was refused as not ahead.
 
-use qymcad_kernel_port::{BodyKey, Combine, Crossing, FaceOn, Intent, PrismAsk, PrismReach, UpToWay, Work};
+use qymcad_kernel_port::{BodyKey, Combine, Crossing, FaceOn, FacesOn, Intent, PrismAsk, PrismReach, UpToWay, Work};
 use qymcad_math::{Angle, Length, Placement, Plane, Point2, Point3, Span2, Unit3, Vec3};
 
-use super::fixture::{Ask, Kernel, Lands, Within, near, on_table, rectangle};
+use super::fixture::{Ask, Kernel, Lands, Within, block_at, near, on_table, rectangle};
 
 /// The block of 10 from the origin.
 const BLOCK: u64 = 1;
@@ -22,7 +22,7 @@ fn an_extrusion_up_to_a_face_behind_its_start_runs_back_to_it() {
     let face = FaceOn { body: BodyKey::from_bits(BLOCK), face: bottom };
     let reach = PrismReach::UpToFace {
         start: Length::mm(20.0),
-        face,
+        faces: FacesOn { body: face.body, faces: vec![face.face] },
         carry: Placement::IDENTITY,
         way: UpToWay::Backward,
         crossing: Crossing::First,
@@ -179,7 +179,7 @@ fn an_extrusion_up_to_a_curved_face_crossed_twice_stops_at_the_crossing_asked() 
             let face = FaceOn { body: BodyKey::from_bits(ROLL), face: round };
             let reach = PrismReach::UpToFace {
                 start: Length::mm(0.0),
-                face,
+                faces: FacesOn { body: face.body, faces: vec![face.face] },
                 carry: Placement::IDENTITY,
                 way: UpToWay::Toward,
                 crossing: row.crossing,
@@ -242,7 +242,7 @@ fn an_extrusion_up_to_a_sphere_stops_on_it_as_a_new_body_added_or_cut() {
         let face = FaceOn { body: BodyKey::from_bits(BALL), face: round };
         let reach = PrismReach::UpToFace {
             start: Length::mm(30.0),
-            face,
+            faces: FacesOn { body: face.body, faces: vec![face.face] },
             carry: Placement::IDENTITY,
             way: UpToWay::Toward,
             crossing: row.crossing,
@@ -313,11 +313,8 @@ fn an_extrusion_up_to_a_free_form_face_ends_on_it_at_either_crossing() {
     let inside = |to: f64| {
         let mut k = Kernel::new();
         k.apply(Ask::new_body(WAIST, loft())).expect("the loft");
-        let column = crate::contract::fixture::block_at(
-            Vec3 { x: to + 30.0, y: 2.0, z: 2.0 },
-            Point3 { x: -30.0, y: -1.0, z: 9.0 },
-            Combine::Intersect,
-        );
+        let column =
+            block_at(Vec3 { x: to + 30.0, y: 2.0, z: 2.0 }, Point3 { x: -30.0, y: -1.0, z: 9.0 }, Combine::Intersect);
         k.apply(Ask::on(Lands { body: SPAN, from: WAIST }, column, Intent::KeepsVolumeInside)).expect("the reference");
         k.volume(SPAN)
     };
@@ -337,7 +334,7 @@ fn an_extrusion_up_to_a_free_form_face_ends_on_it_at_either_crossing() {
         let face = FaceOn { body: BodyKey::from_bits(WAIST), face: wall };
         let reach = PrismReach::UpToFace {
             start: Length::mm(0.0),
-            face,
+            faces: FacesOn { body: face.body, faces: vec![face.face] },
             carry: Placement::IDENTITY,
             way: UpToWay::Toward,
             crossing: row.crossing,
@@ -405,4 +402,204 @@ fn an_extrusion_along_a_sphere_keeps_the_layer_under_its_round_on_the_side_of_th
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// The faces an extrusion of three squares goes up to, and the volume it leaves, mm^3.
+struct UpToSeveral {
+    name: &'static str,
+    /// Up to the lower top as well as the higher one.
+    both: bool,
+    expected: f64,
+}
+
+/// AN EXTRUSION UP TO SEVERAL FACES ENDS EACH CONTOUR ON THE FACE ITS RUN MEETS: a step, the top z = 10 over x 0..10
+/// and the top z = 5 over x 10..20, y 0..10; four squares 2 x 2 on a plane 20 up, run down - over the high top (x 2..4),
+/// over it flush with the wall of the step (x 8..10, the edge of the low top on its side), over the low top
+/// (x 12..14) and half off the step's end (x 19..21) - up to both tops: 4 x 10 + 4 x 10 + 4 x 15 + 4 x 15 = 200 mm^3,
+/// each column on the top under it. Up to the high top alone each runs to its plane, 4 x 4 x 10 = 160, as one face
+/// always did. Reported behaviour: some bosses of a sketch extruded up to a face stopped, others did not, and no
+/// second face could be added.
+#[test]
+fn an_extrusion_up_to_several_faces_ends_each_contour_on_the_face_its_run_meets() {
+    let rows = [
+        UpToSeveral { name: "both tops", both: true, expected: 200.0 },
+        UpToSeveral { name: "the high top alone", both: false, expected: 160.0 },
+    ];
+    let mut faults = Vec::new();
+    for row in rows {
+        let mut k = Kernel::new();
+        k.block(BLOCK, 10.0, Point3::ORIGIN);
+        let low = block_at(Vec3 { x: 10.0, y: 10.0, z: 5.0 }, Point3 { x: 10.0, y: 0.0, z: 0.0 }, Combine::Add);
+        k.apply(Ask::on(Lands { body: BLOCK, from: BLOCK }, low, Intent::AddsVolume)).expect("the step");
+        let high = k.face(BLOCK, Vec3 { x: 0.0, y: 0.0, z: 1.0 }, Point3 { x: 5.0, y: 5.0, z: 10.0 });
+        let lower = k.face(BLOCK, Vec3 { x: 0.0, y: 0.0, z: 1.0 }, Point3 { x: 15.0, y: 5.0, z: 5.0 });
+        let faces = if row.both { vec![high, lower] } else { vec![high] };
+        let square = |x: f64| rectangle(Span2 { min: Point2 { x, y: 4.0 }, max: Point2 { x: x + 2.0, y: 6.0 } });
+        let profiles = qymcad_kernel_port::Profiles {
+            plane: qymcad_math::Frame3::WORLD,
+            regions: vec![square(2.0), square(8.0), square(12.0), square(19.0)],
+        };
+        let reach = PrismReach::UpToFace {
+            start: Length::mm(20.0),
+            faces: FacesOn { body: BodyKey::from_bits(BLOCK), faces },
+            carry: Placement::IDENTITY,
+            way: UpToWay::Backward,
+            crossing: Crossing::First,
+        };
+        let work = Work::Prism(PrismAsk { profiles, reach, combine: Combine::NewBody });
+        match k.apply(Ask::new_body(OUT, work)) {
+            Ok(_) => {
+                let volume = k.volume(OUT);
+                if !near(volume, Within { expected: row.expected, tolerance: 1e-3 }) {
+                    faults.push(format!("{}: {volume:.3} mm^3, wanted {}", row.name, row.expected));
+                }
+            }
+            Err(why) => faults.push(format!("{}: refused {why:?}", row.name)),
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// The body of the trough with a V along Y.
+const TROUGH: u64 = 6;
+
+/// The two faces of the V of the trough.
+struct Keel {
+    steep: qymcad_kernel_port::NameId,
+    gentle: qymcad_kernel_port::NameId,
+}
+
+/// A block 40 x 10 x 20 with a V cut along Y: the steep face z = 20 - 1.5 x down to the keel at x = 10, z = 5, the
+/// gentle face z = 5 + 0.5 (x - 10) up from it.
+fn keel_trough(k: &mut Kernel) -> Keel {
+    k.apply(Ask::new_body(TROUGH, block_at(Vec3 { x: 40.0, y: 10.0, z: 20.0 }, Point3::ORIGIN, Combine::NewBody)))
+        .expect("the block");
+    // the V on the plane XZ at y = 10, its normal -Y, run 10 through the block
+    let side = |from: Point2, to: Point2| qymcad_curve2::Curve::Line(qymcad_curve2::Segment2 { from, to });
+    let a = Point2 { x: -1.0, y: 21.5 };
+    let b = Point2 { x: 41.0, y: 20.5 };
+    let keel = Point2 { x: 10.0, y: 5.0 };
+    let vee = qymcad_curve2::wire::encode_curves(&[side(a, b), side(b, keel), side(keel, a)]);
+    let on_xz = qymcad_math::Frame3 { origin: Point3 { x: 0.0, y: 10.0, z: 0.0 }, x: Unit3::X, y: Unit3::Z };
+    let cut = Work::Prism(PrismAsk {
+        profiles: qymcad_kernel_port::Profiles { plane: on_xz, regions: vec![vee] },
+        reach: PrismReach::Span(qymcad_kernel_port::ToolSpan {
+            start: Length::mm(0.0),
+            length: Length::mm(10.0),
+            ends: qymcad_kernel_port::ToolEnds::Kept,
+        }),
+        combine: Combine::Cut,
+    });
+    k.apply(Ask::on(Lands { body: TROUGH, from: TROUGH }, cut, Intent::RemovesVolumeInside)).expect("the V");
+    let steep_way = Vec3 { x: 1.5, y: 0.0, z: 1.0 } * (1.0 / 3.25_f64.sqrt());
+    let gentle_way = Vec3 { x: -0.5, y: 0.0, z: 1.0 } * (1.0 / 1.25_f64.sqrt());
+    let steep = k.face(TROUGH, steep_way, Point3 { x: 5.0, y: 5.0, z: 12.5 });
+    let gentle = k.face(TROUGH, gentle_way, Point3 { x: 25.0, y: 5.0, z: 12.5 });
+    Keel { steep, gentle }
+}
+
+/// A RING ACROSS THE KEEL ENDS ON BOTH FACES, ITS BORE KEPT: a ring of radii 2 and 0.5 about (10, 5) on a plane 30 up,
+/// run down to both faces of the V, added to the trough: the ring's column reaches the V on both sides of the keel -
+/// its height there between 22.0 and 25.0 - so the trough grows by the ring's area (11.78 mm^2) times as much, within
+/// those heights. Reported behaviour: the rings of a tray over its keel built but a millimetre deep.
+#[test]
+fn a_ring_across_the_keel_ends_on_both_faces_of_the_v() {
+    let mut k = Kernel::new();
+    let Keel { steep, gentle } = keel_trough(&mut k);
+    let bare = k.volume(TROUGH);
+    let centre = Point2 { x: 10.0, y: 5.0 };
+    let ring = super::kit::wire(&[super::kit::circle(centre, 2.0)], &[vec![super::kit::circle(centre, 0.5)]]);
+    let profiles = qymcad_kernel_port::Profiles { plane: qymcad_math::Frame3::WORLD, regions: vec![ring] };
+    let reach = PrismReach::UpToFace {
+        start: Length::mm(30.0),
+        faces: FacesOn { body: BodyKey::from_bits(TROUGH), faces: vec![steep, gentle] },
+        carry: Placement::IDENTITY,
+        way: UpToWay::Backward,
+        crossing: Crossing::First,
+    };
+    let work = Work::Prism(PrismAsk { profiles, reach, combine: Combine::Add });
+    k.apply(Ask::on(Lands { body: TROUGH, from: TROUGH }, work, Intent::AddsVolume)).expect("the ring added");
+    let grown = k.volume(TROUGH) - bare;
+    let area = std::f64::consts::PI * (4.0 - 0.25);
+    assert!(grown > area * 22.0 && grown < area * 25.0, "the trough grew {grown:.2} mm^3, the ring {area:.2} mm^2");
+}
+
+/// The faces of the trough an extrusion of three squares goes up to, and the volume it leaves, mm^3; `None`: refused.
+struct ToKeel {
+    name: &'static str,
+    /// Up to the steep face as well as the gentle one.
+    both: bool,
+    expected: Option<f64>,
+}
+
+/// AN EXTRUSION UP TO TWO FACES MEETING AT A KEEL ENDS A CONTOUR ACROSS THE KEEL ON BOTH: a block 40 x 10 x 20 with a
+/// V cut along Y - a steep face z = 20 - 1.5 x down to the keel at x = 10, z = 5, a gentle face z = 5 + 0.5 (x - 10)
+/// up from it; three squares 2 x 2 (y 4..6) on a plane 30 up, run down - over the steep face (x 2..4: 2 x 14.5 x 2 =
+/// 58), across the keel (x 9..11: 2 x (24.25 + 24.75) = 98) and over the gentle face (x 20..22: 2 x 19.5 x 2 = 78) - up
+/// to both faces: 234 mm^3, the square across the keel on both. Up to the steep face alone every column runs to its
+/// plane, out through the gentle face as the face extended ends it: 58 + 2 x 50 + 2 x 83 = 324. Reported behaviour:
+/// rings of a sketch over the keel of a trough built nothing up to one face of its bottom or both, and the whole
+/// extrusion said it built nothing.
+#[test]
+fn an_extrusion_up_to_two_faces_meeting_at_a_keel_ends_a_contour_across_the_keel_on_both() {
+    let rows = [
+        ToKeel { name: "both faces", both: true, expected: Some(234.0) },
+        ToKeel { name: "the steep face alone", both: false, expected: Some(324.0) },
+    ];
+    let mut faults = Vec::new();
+    for row in rows {
+        let mut k = Kernel::new();
+        let Keel { steep, gentle } = keel_trough(&mut k);
+        let faces = if row.both { vec![steep, gentle] } else { vec![steep] };
+        let square = |x: f64| rectangle(Span2 { min: Point2 { x, y: 4.0 }, max: Point2 { x: x + 2.0, y: 6.0 } });
+        let profiles = qymcad_kernel_port::Profiles {
+            plane: qymcad_math::Frame3::WORLD,
+            regions: vec![square(2.0), square(9.0), square(20.0)],
+        };
+        let reach = PrismReach::UpToFace {
+            start: Length::mm(30.0),
+            faces: FacesOn { body: BodyKey::from_bits(TROUGH), faces },
+            carry: Placement::IDENTITY,
+            way: UpToWay::Backward,
+            crossing: Crossing::First,
+        };
+        let work = Work::Prism(PrismAsk { profiles, reach, combine: Combine::NewBody });
+        let built = k.apply(Ask::new_body(OUT, work)).map(|_| k.volume(OUT));
+        let held = match row.expected {
+            Some(expected) => built.as_ref().is_ok_and(|volume| near(*volume, Within { expected, tolerance: 1e-3 })),
+            None => built.is_err(),
+        };
+        if !held {
+            faults.push(format!("{}: {built:?}, wanted {:?}", row.name, row.expected));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// AN EXTRUSION TOWARD A FACE BEHIND ITS START GOES BACK TO IT, WHEREVER ITS PLANE STANDS UNDER A REGION OFF IT: a
+/// square 2 x 2 (x -10..-8, y 4..6) on a plane 21 up, off the steep face of the trough to its left, where the face's
+/// plane z = 20 - 1.5 x stands 32..35 up, above the start - run toward the steep face, a new body: the face as bounded
+/// lies wholly below the start, so the run goes down, meets the face's plane on no run and is refused; it is never
+/// turned up to the plane over the square. The plane under a region off the face widens the run on the side
+/// the face chose; it never turns the way.
+#[test]
+fn an_extrusion_toward_a_face_behind_its_start_goes_back_to_it_wherever_its_plane_stands_under_a_region_off_it() {
+    let mut k = Kernel::new();
+    let Keel { steep, gentle: _ } = keel_trough(&mut k);
+    let square = |x: f64| rectangle(Span2 { min: Point2 { x, y: 4.0 }, max: Point2 { x: x + 2.0, y: 6.0 } });
+    let profiles = qymcad_kernel_port::Profiles { plane: qymcad_math::Frame3::WORLD, regions: vec![square(-10.0)] };
+    let reach = PrismReach::UpToFace {
+        start: Length::mm(21.0),
+        faces: FacesOn { body: BodyKey::from_bits(TROUGH), faces: vec![steep] },
+        carry: Placement::IDENTITY,
+        way: UpToWay::Toward,
+        crossing: Crossing::First,
+    };
+    let work = Work::Prism(PrismAsk { profiles, reach, combine: Combine::NewBody });
+    // the square off the face meets the face's plane on no run down: refused, as a profile the face does not end is
+    let landed = k.apply(Ask::new_body(OUT, work));
+    // the direction taken from the widened reach (the plane at 32..35 over the square) turns the run up and builds a
+    // body above the start; taken from the face as bounded, the run goes down and is refused, nothing built
+    let held = k.session().save_bodies(&[BodyKey::from_bits(OUT)]).is_ok();
+    assert!(landed.is_err() && !held, "the run turned up: {landed:?}, a body held: {held}");
 }

@@ -20,6 +20,9 @@ pub enum FeatureOp {
     NewDatum(Box<NewDatum>),
     /// How a datum is placed replaced, with the same shape the create took.
     ChangeDatum(Box<ChangeDatum>),
+    /// A datum given by numbers where the last rebuild placed it ([`crate::datum_where_it_stands`]): the answer "a plane
+    /// here" to a datum whose support is gone.
+    DatumWhereItStands(Id<Node>),
     /// A body moved: added to the move node of that body, which is made when there is none.
     MoveBody(Box<MoveBody>),
     /// A piece of a split or a cut made a part of its own.

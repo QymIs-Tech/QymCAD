@@ -20,7 +20,7 @@ use qymcad_tool::{
     code,
 };
 
-use super::super::kit::{Built, SlotShape, adds, base_contract, built, curve_at, ends_of, slot, value};
+use super::super::kit::{Built, SlotShape, base_contract, built, curve_at, ends_of, slot, value};
 use super::{COUNT, Layout, Pattern, SOURCE, SPACING, cases, count_field, number, number_switches, pattern_spec};
 use crate::common::{Counted, EmptySheet, Referable, curve_of, curves, fixture, missed_at, sheet_wants};
 use crate::names::SketchTool;
@@ -57,7 +57,7 @@ const RIM: Point2 = Point2 { x: -4.698_463_103_929_542, y: -1.710_100_716_628_34
 /// A click once something is copied: a curve clicked without Shift is the path ([`path_curves`]), in place of the
 /// path held; `None` for the click to go into what is copied, as the mirror takes what it reflects before its axis.
 pub(super) fn hit(state: &ToolState, pick: &Pick, sketch: &SketchRec) -> Option<HitAnswer> {
-    if adds(pick) || state.values(&SOURCE).is_empty() {
+    if pick.modifiers.adds() || state.values(&SOURCE).is_empty() {
         return None;
     }
     let curve = curve_at(pick, sketch).as_ref().and_then(curve_of)?;

@@ -51,6 +51,13 @@ pub(super) fn step(op: &AssemblyOp, view: DocView<'_>) -> Phrase {
                 Phrase::new(key!("op-hide-in-context")).with("name", component(view, *other))
             }
         },
+        AssemblyOp::ContextMember(member) => {
+            let words = match member.membership {
+                qymcad_doc::Membership::Added => key!("op-add-to-context"),
+                qymcad_doc::Membership::Removed => key!("op-remove-from-context"),
+            };
+            Phrase::new(words).with("name", component(view, member.other))
+        }
         // the released window's words for a rename in the tree
         AssemblyOp::Rename(_) => Phrase::new(key!("status-rename")),
         AssemblyOp::AddJoint(_) => Phrase::new(key!("jt-joint-btn")),

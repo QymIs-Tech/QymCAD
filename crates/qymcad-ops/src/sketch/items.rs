@@ -4,7 +4,7 @@
 //! no curve stands on any more go with it, a figure that lost a curve takes its own constraints along, and a
 //! constraint naming a deleted line by its two ends goes when no line of the sketch runs between them any more.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use qymcad_doc::{
     AnyId, ConstraintKind, CurveRef, DimMode, Edit, EntityKind, FigureShape, Id, LinePoints, Refusal, SketchPointRec,
@@ -309,9 +309,11 @@ pub(super) fn set_note(edit: &mut Edit<'_>, op: &SetNote) -> Result<Applied, Ref
 /// Drags points: the first to `to`, the others by as much.
 pub(super) fn drag(edit: &mut Edit<'_>, op: &DragPoints, probe: &dyn crate::TrialProbe) -> Result<Applied, Refusal> {
     let evaluation = super::work::numbers(edit);
+    let floor = edit.base().view().sketch(op.sketch).map(round_radii).unwrap_or_default();
     let doors = DragDoors {
         solve: &mut |problem, led| probe.drag_sketch(problem, led),
         problem: &mut |sketch, evaluation| probe.sketch_problem(sketch, evaluation),
+        floor: &floor,
     };
     drag_solving(edit, op, &evaluation, doors)
 }
@@ -324,6 +326,112 @@ pub(super) struct DragDoors<'d> {
     pub(super) solve: &'d mut dyn FnMut(&qymcad_solver::sketch::SketchProblem, Drag) -> crate::SolveAnswer,
     /// The problem `sketch` puts to the solver with the numbers of the evaluation, as `sketch_problem` builds it.
     pub(super) problem: &'d mut dyn FnMut(&SketchRec, &qymcad_doc::Evaluation) -> qymcad_solver::sketch::SketchProblem,
+    /// The size of every circle and arc (its radius) and of every side of a polygon (its length) as the drag began
+    /// ([`round_radii`]): a frame that shrinks one below [`LEAST_DRAGGED_SHARE`] of it is not written.
+    pub(super) floor: &'d BTreeMap<Id<qymcad_doc::EntityRec>, f64>,
+}
+
+/// How small a circle or an arc a drag may leave it, as a share of its radius when the drag began: below a tenth the
+/// frame is not written and the round stops where it stood, as at a stop - the neighbours pulling a free radius to
+/// nothing collapsed it into a point it did not grow back from. Reported behaviour: a circle with no size of its own,
+/// held by its neighbours, dragged, could shrink into a point.
+const LEAST_DRAGGED_SHARE: f64 = 0.1;
+
+/// The size of every circle and arc of `sketch` (its radius) and of every side of a polygon (its length), by its
+/// curve: what a drag holds a round and a polygon to. A polygon whose corner is dragged through its centre has a
+/// solution with every side of no length, every corner on one point of its circle; the solve fell into it and the
+/// polygon did not grow back. Reported behaviour: a polygon dragged by a corner through its centre fell apart.
+pub(super) fn round_radii(sketch: &SketchRec) -> BTreeMap<Id<qymcad_doc::EntityRec>, f64> {
+    let mut sizes = BTreeMap::new();
+    for entity in sketch.entities.iter() {
+        if let Some(qymcad_curve2::Curve::Round(arc)) = sketch.curve(entity) {
+            sizes.insert(entity.id, arc.radius);
+        }
+    }
+    let polygon_sides = sketch
+        .figures
+        .iter()
+        .filter(|figure| matches!(figure.shape, FigureShape::Polygon(_)))
+        .flat_map(|figure| figure.curves.iter().copied());
+    for side in polygon_sides {
+        if let Some(qymcad_curve2::Curve::Line(line)) = sketch.entities.get(side).and_then(|e| sketch.curve(e)) {
+            sizes.insert(side, line.from.distance(line.to));
+        }
+    }
+    sizes
+}
+
+/// The rounds and the sides of a polygon of `sketch` that stand below the share of their size in `floor` they may
+/// shrink to.
+fn collapsed(sketch: &SketchRec, floor: &BTreeMap<Id<qymcad_doc::EntityRec>, f64>) -> Vec<Id<qymcad_doc::EntityRec>> {
+    let below = |entity: Id<qymcad_doc::EntityRec>, began: f64| {
+        let now = sketch.entities.get(entity).and_then(|record| sketch.curve(record));
+        let least = LEAST_DRAGGED_SHARE * began;
+        match now {
+            Some(qymcad_curve2::Curve::Round(arc)) => arc.radius < least,
+            Some(qymcad_curve2::Curve::Line(line)) => line.from.distance(line.to) < least,
+            // a curve shrunk to a point lays no curve at all
+            None => sketch.entities.get(entity).is_some(),
+            Some(qymcad_curve2::Curve::Oval(_) | qymcad_curve2::Curve::Spline(_)) => false,
+        }
+    };
+    floor.iter().filter_map(|(entity, began)| below(*entity, *began).then_some(*entity)).collect()
+}
+
+/// The rounds of `sketch` whose centre is the point led, `lead`, or one of `moved` (gripped with it, or carried by
+/// it): dragged by its centre, a round goes whole. A round a dimension or a fix sizes already is held by it.
+fn rounds_centred_on(
+    sketch: &SketchRec,
+    moved: &BTreeSet<Id<SketchPointRec>>,
+    lead: Id<SketchPointRec>,
+) -> Vec<Id<qymcad_doc::EntityRec>> {
+    let sized = |centre: Id<SketchPointRec>| {
+        sketch.constraints.iter().any(|c| {
+            matches!(c.kind,
+                ConstraintKind::Diameter { centre: of, .. } | ConstraintKind::FixedRadius { centre: of } if of == centre)
+        })
+    };
+    sketch
+        .entities
+        .iter()
+        .filter(|entity| {
+            entity
+                .kind
+                .round_centre()
+                .is_some_and(|centre| (centre == lead || moved.contains(&centre)) && !sized(centre))
+        })
+        .map(|entity| entity.id)
+        .collect()
+}
+
+/// The rounds whose radius a frame holds, and the sizes it holds them at.
+#[derive(Clone, Copy)]
+struct Shrunk<'s> {
+    rounds: &'s [Id<qymcad_doc::EntityRec>],
+    floor: &'s BTreeMap<Id<qymcad_doc::EntityRec>, f64>,
+}
+
+/// `problem` with the radius of every round of `shrunk` held at its size there
+/// ([`super::translate::RowKey::HeldRadius`]); a side of a polygon is held by its steps already, and a round whose
+/// radius a dimension drives is held by it.
+fn held_rounds(
+    mut problem: qymcad_solver::sketch::SketchProblem,
+    sketch: &SketchRec,
+    shrunk: Shrunk<'_>,
+) -> qymcad_solver::sketch::SketchProblem {
+    for round in shrunk.rounds {
+        let centre = sketch.entities.get(*round).and_then(|entity| entity.kind.round_centre());
+        let Some(centre) = centre else { continue };
+        let Some(began) = shrunk.floor.get(round) else { continue };
+        let constraint = qymcad_solver::sketch::SolverConstraint::Radius {
+            centre: super::translate::pk(centre),
+            value: qymcad_math::Length::mm(*began),
+        };
+        problem
+            .constraints
+            .push(super::translate::intrinsic(super::translate::RowKey::HeldRadius.key(round.raw()), constraint));
+    }
+    problem
 }
 
 /// THE ONE DRAG OF SKETCH POINTS, with the values `evaluation`: the first point gripped led by the pointer through the
@@ -345,7 +453,7 @@ pub(super) fn drag_solving(
     evaluation: &qymcad_doc::Evaluation,
     doors: DragDoors<'_>,
 ) -> Result<Applied, Refusal> {
-    let DragDoors { solve, problem: problem_of } = doors;
+    let DragDoors { solve, problem: problem_of, floor } = doors;
     let before = edit.base().view().sketch(op.sketch).cloned();
     let mut work = Work::open(edit, op.sketch)?;
     let Some((&lead, others)) = op.grip.split_first() else {
@@ -374,20 +482,43 @@ pub(super) fn drag_solving(
     let named = super::index::ConstraintIndex::caught_up(&mut index, &work.sketch).named();
     held.extend(super::rect::held_for_size(&work.sketch, before.as_ref(), Some(lead), named));
     super::touch::touchings_follow(&mut work.sketch, &mut index);
-    let problem = problem_of(&work.sketch, evaluation);
-    if !problem.constraints.is_empty() {
-        let keys: BTreeSet<_> = held.iter().filter(|p| **p != lead).map(|p| super::translate::pk(*p)).collect();
-        let holding = super::translate::held_still(&problem, &keys);
-        // a frame of a drag is a compromise with the pointer until the release solves it: what the solve reached is
-        // written whatever it leaves, as the released frame wrote it
+    // the size of every round as this frame begins: a round dragged by its centre keeps it (the circle goes whole, its
+    // tangent neighbours following), and so does one the pull would shrink to nothing
+    let sizes = round_radii(&work.sketch);
+    let by_centre = rounds_centred_on(&work.sketch, &moved, lead);
+    let keys: BTreeSet<_> = held.iter().filter(|p| **p != lead).map(|p| super::translate::pk(*p)).collect();
+    // one solve of the frame: the points gripped with the lead and the corners a size holds kept still, the rounds of
+    // `rounds` held at their size; a frame of a drag is a compromise with the pointer until the release solves it, so
+    // what the solve reached is written whatever it leaves, as the released frame wrote it. `false` for a sketch with
+    // nothing to solve.
+    let mut pull = |work: &mut Work<'_, '_>, rounds: &[Id<qymcad_doc::EntityRec>]| {
+        let problem = problem_of(&work.sketch, evaluation);
+        if problem.constraints.is_empty() {
+            return false;
+        }
+        let kept = Shrunk { rounds, floor: &sizes };
+        let holding = held_rounds(super::translate::held_still(&problem, &keys), &work.sketch, kept);
         if let crate::SolveAnswer::Solved(solution) =
             solve(&holding, Drag { point: super::translate::pk(lead), to: op.to })
         {
             let (SketchResult::Solved { geometry } | SketchResult::Unsolved { best: geometry, .. }) = solution.result();
-            super::solve::write_back(&mut work.sketch, &problem, geometry);
+            super::solve::write_back(&mut work.sketch, &holding, geometry);
         }
-    } else if !still(&work.sketch, lead) {
+        true
+    };
+    if !pull(&mut work, &by_centre) && !still(&work.sketch, lead) {
         work.move_point(lead, op.to);
+    }
+    let shrunk = collapsed(&work.sketch, floor);
+    if !shrunk.is_empty() {
+        // the round the pull shrank is held at its size and the frame solved again: the neighbours move round it
+        // rather than collapse it into a point
+        let rounds: Vec<_> = shrunk.iter().chain(&by_centre).copied().collect();
+        let _solved = pull(&mut work, &rounds);
+        if !collapsed(&work.sketch, floor).is_empty() {
+            // not written: the round stops where the frame before left it
+            return Ok(Applied::in_place());
+        }
     }
     work.close()?;
     Ok(Applied::in_place())
@@ -446,9 +577,9 @@ pub fn carries(sketch: &SketchRec, point: Id<SketchPointRec>) -> bool {
     !carried_with(sketch, point).is_empty()
 }
 
-/// The points a point carries when it is dragged: the corners of a rectangle it is the centre of, the ends of an arc
-/// and the axis ends and span ends of an ellipse it is the centre of. The drag moves them, and the snap of the sheet
-/// is told so: the curves standing on them are no target of the drag that carries them.
+/// The points a point carries when it is dragged: the corners of a rectangle or a polygon it is the centre of, the ends
+/// of an arc and the axis ends and span ends of an ellipse it is the centre of. The drag moves them, and the snap of
+/// the sheet is told so: the curves standing on them are no target of the drag that carries them.
 #[must_use]
 pub fn carried_with(sketch: &SketchRec, point: Id<SketchPointRec>) -> Vec<Id<SketchPointRec>> {
     let mut out = Vec::new();
@@ -458,6 +589,25 @@ pub fn carried_with(sketch: &SketchRec, point: Id<SketchPointRec>) -> Vec<Id<Ske
         {
             let c = frame.corners;
             out.extend([c.first, c.second, c.third, c.fourth]);
+        }
+        // the centre of a polygon carries its corners, as a rectangle's does: dragged alone the solve pulled the
+        // corners after it from far off and fell into another winding - eight sides read as a triangle, and stayed so.
+        // Reported behaviour: a polygon dragged by its centre jumped its number of sides.
+        if let FigureShape::Polygon(frame) = &figure.shape
+            && sketch
+                .entities
+                .get(frame.circle)
+                .is_some_and(|circle| matches!(circle.kind, EntityKind::Circle { centre, .. } if centre == point))
+        {
+            for side in figure.curves.iter().filter_map(|curve| sketch.entities.get(*curve)) {
+                if let EntityKind::Line(line) = &side.kind {
+                    for corner in [line.start, line.end] {
+                        if !out.contains(&corner) {
+                            out.push(corner);
+                        }
+                    }
+                }
+            }
         }
     }
     for entity in sketch.entities.iter() {

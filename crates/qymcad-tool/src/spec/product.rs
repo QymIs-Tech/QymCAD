@@ -169,6 +169,9 @@ impl OpKind {
                 FeatureOp::MoveBody(_)
                 | FeatureOp::DeleteBody(_)
                 | FeatureOp::AcceptFoundByPlace(_)
+                // a datum given by numbers where it stands is no product of a tool: its node is fixed, as a node's
+                // references found by place are accepted
+                | FeatureOp::DatumWhereItStands(_)
                 | FeatureOp::SetBodyLook(_) => OpKind::Body,
             },
             OpRequest::Timeline(_) => OpKind::Timeline,

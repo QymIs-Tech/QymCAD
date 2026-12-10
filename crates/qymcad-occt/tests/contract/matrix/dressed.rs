@@ -91,6 +91,8 @@ pub(super) fn a_chamfer_of_one_edge_of_the_block() -> Row {
                 turned: Vec::new(),
                 chain: qymcad_kernel_port::ChainReach::Tangent,
                 corner: qymcad_kernel_port::ChamferCorner::Flat,
+                partial: qymcad_kernel_port::FilletPartial::Whole,
+                spans: Vec::new(),
             });
             k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::ChangesFaces))
         },
@@ -115,6 +117,8 @@ pub(super) fn a_chamfer_of_the_rim_of_a_cylinder() -> Row {
                 turned: Vec::new(),
                 chain: qymcad_kernel_port::ChainReach::Tangent,
                 corner: qymcad_kernel_port::ChamferCorner::Flat,
+                partial: qymcad_kernel_port::FilletPartial::Whole,
+                spans: Vec::new(),
             });
             k.apply(Ask::on(Lands { body: OUT, from: CYLINDER }, work, Intent::ChangesFaces))
         },

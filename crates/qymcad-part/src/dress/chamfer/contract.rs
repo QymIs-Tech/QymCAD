@@ -11,6 +11,7 @@ use qymcad_tool::{
     RefusalCase, RefusalKind, SequenceCase, SequenceOutcome, SlotHeld, SwitchCase, SwitchIs, Within, WorkbenchId,
 };
 
+use super::super::edges::span::SpanShares;
 use super::super::edges::{FILLET_TOO_WIDE, TOP_FRONT, WIDE};
 use super::super::kit::{self, BLOCK, Basis, BlockSize, Dressed, Dressing, Size, cylinder};
 use super::{CHAMFER_ANGLE, CHAMFER_LEG, CORNER_SETBACK, Chamfer};
@@ -134,6 +135,17 @@ struct Outcomes {
     changed: Outcome,
 }
 
+/// The block with its top front edge bevelled by the leg [`CHAMFER_LEG`] over `span`: the triangle d^2 / 2 taken along
+/// that share of the edge, its ends cut square - 9 faces (the block's 6, the bevel, two caps) and 21 edges (the block's
+/// other 11, the two sharp pieces of the edge, the bevel's two long lines and its two short ones, two lines of each cap
+/// across the top and the front).
+fn span_bevelled(span: SpanShares) -> Outcome {
+    let along = (span.end - span.start) * BLOCK.width;
+    let volume = BLOCK.volume() - along * CHAMFER_LEG * CHAMFER_LEG / 2.0;
+    kit::in_block(Size { volume, faces: 9, edges: 21 }, BLOCK)
+}
+
+/// THE SPAN OF THE EDGE BEVELLED: the switch "Span of the edge" ticked bevels the middle half of the top front edge;
 /// The typical values of the chamfer's fields: its legs and angle, the setback, and the sizes of the edge picked of
 /// its own.
 fn typical_cases(recipe: &Chamfer, outcomes: &Outcomes) -> Vec<FieldCase> {
@@ -209,6 +221,10 @@ pub(in crate::dress) fn chamfer(bench: &WorkbenchId) -> Result<Dressing, PartFau
     ];
     contract.typical = typical_cases(&recipe, &Outcomes { cut: cut.clone(), changed: changed.clone() });
     contract.items = edge_items(&recipe);
+    let spans = super::super::edges::span::cases(&recipe.span, span_bevelled);
+    contract.switches.push(spans.switch);
+    contract.typical.extend(spans.typical);
+    contract.items.extend(spans.items);
     // one edge has no corner of three: mitred or blended it is cut alike; the corner of three below tells them apart
     let mode = |group: &ModeKey, choice: &ChoiceKey| ModeIs { group: group.clone(), choice: choice.clone() };
     contract.modes = [&recipe.symmetric, &recipe.two, &recipe.angled]

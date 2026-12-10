@@ -45,6 +45,7 @@ part-array-second = Екінші бағыт
 part-array-third = Үшінші бағыт
 part-along-edge = Қыр
 part-array-pick-edge = Қадам бойымен жүретін қырды таңдаңыз
+msg-up-to-faces-one-body = Shift тек бір дененің беттерін және тек «Бетке дейін» режимінде қосады; қарапайым шерту басқа нысананы таңдайды
 # Extrude: the extent that ends at a face, and its ask.
 cmd-to-face = Бетке дейін
 cmd-along-face = Бет бойымен

@@ -45,6 +45,9 @@ pub(crate) struct Ctx<'a> {
     /// Where the keys of the values a translation reads are written, for a check of what a node reads
     /// ([`crate::values_read`]); `None` in a pass and a trial.
     pub(crate) read: Option<&'a RefCell<BTreeSet<ValueKey>>>,
+    /// Where each piece the node translated reads that is gone stands now ([`crate::Standing`]): found by the pass,
+    /// read back from the node's derived data outside it.
+    pub(crate) standing: &'a [crate::Standing],
 }
 
 /// The witnesses a translation reads, and where a pass writes the faces its references find by name
@@ -105,22 +108,45 @@ impl Ctx<'_> {
         Ok(whole(number))
     }
 
-    /// The derived body `body`, or the refusal of a body that was not built.
-    pub(crate) fn body(&self, body: BodyKey) -> Result<&BodyDerived, Refusal> {
-        self.bodies.get(&body).ok_or_else(|| RebuildRefusal::InputNotBuilt { maker: body.node }.of_node(body.node))
+    /// The body `body` stands in: itself, or the body a piece gone stands in ([`crate::Standing`]).
+    fn stands(&self, body: BodyKey) -> BodyKey {
+        crate::derived::stands_in(self.standing, body)
     }
 
-    /// The kernel key of a body the node reads, which must be built.
+    /// The derived body `body` - where it stands now - or the refusal of a body that was not built.
+    pub(crate) fn body(&self, body: BodyKey) -> Result<&BodyDerived, Refusal> {
+        self.bodies
+            .get(&self.stands(body))
+            .ok_or_else(|| RebuildRefusal::InputNotBuilt { maker: body.node }.of_node(body.node))
+    }
+
+    /// THE BODIES OF THE OTHER PART `node` REPEATS - a mirror of a part, a clone, a pattern of components - each
+    /// checked built ([`Ctx::body`]), as the record asks them: the one reading of them. None for a part with no body;
+    /// refused when one of them was not built, never a copy of some of them.
+    pub(crate) fn other_bodies(&self, node: Id<Node>) -> Result<Vec<BodyKey>, Refusal> {
+        let all = self.chain.link_of(node).map(|l| l.other.clone()).unwrap_or_default();
+        all.into_iter().map(|body| self.body(body).map(|_| body)).collect()
+    }
+
+    /// The kernel key of a body the node reads - where it stands now - which must be built.
     pub(crate) fn held(&self, body: BodyKey) -> Result<KernelKey, Refusal> {
         self.body(body)?;
-        body.kernel().map_err(|r| r.of_node(body.node))
+        let key = self.stands(body);
+        key.kernel().map_err(|r| r.of_node(key.node))
     }
 
     /// The live geometry of a body, to resolve references on.
     pub(crate) fn live(&self, body: BodyKey) -> Result<Live<'_>, Refusal> {
         let derived = self.body(body)?;
         let witnessing = Some(self.witnesses.on(body));
-        Ok(Live { built: &derived.built, lines: &derived.lines, names: self.names, witnessing, pools: None })
+        Ok(Live {
+            built: &derived.built,
+            lines: &derived.lines,
+            axes: &derived.axes,
+            names: self.names,
+            witnessing,
+            pools: None,
+        })
     }
 
     /// Resolves `reference` on `body`.

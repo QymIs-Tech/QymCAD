@@ -85,13 +85,15 @@ THE TRANSLATOR from the assembly records to the solver's problem ([`asm_problem`
   - `fn number(&self, field: CompPatternField) -> Result<f64, qymcad_doc::Refusal>` - A number of the pattern; its fault placed at its value.
   - `fn count(&self, direction: ArrayDirection) -> Result<u32, qymcad_doc::Refusal>` - The count of copies along a direction, at least one.
 - `struct Steps` - The steps of the three rows of a grid.
-- `fn linear_steps(numbers: &PatternNumbers<'_>, rows: &qymcad_doc::CompRows) -> Result<Vec<Placement>, qymcad_doc::Refusal>` - The moves of a linear pattern: the steps of its rows, then its counts, read in that order.
+- `struct Ways` - The ways the three rows of a linear pattern run, in the world.
+- `fn linear_steps(numbers: &PatternNumbers<'_>, ways: &Ways) -> Result<Vec<Placement>, qymcad_doc::Refusal>` - The moves of a linear pattern: the steps of its rows along `ways`, then its counts, read in that order.
 - `fn grid(steps: &Steps, counts: &Counts) -> Vec<Placement>` - Every place of the grid but the source's first one.
-- `fn circular_line(view: DocView<'_>, on: &LaidOn<'_>, pattern: &CompPatternRec, axis: &CompPatternAxis) -> Result<AxisLine, qymcad_doc::Refusal>` - The world line of the axis of a circular pattern: given, a datum axis where it stands, or an axis of a body.
+- `fn pattern_line(view: DocView<'_>, on: &LaidOn<'_>, pattern: &CompPatternRec, axis: &CompPatternAxis) -> Result<AxisLine, qymcad_doc::Refusal>` - The world line a pattern of components reads - the axis a circular one turns about, the line a row of a linear one runs along: given, a datum axis where it stands, an axis of a body, or a line of a sketch.
 - `fn turns(numbers: &PatternNumbers<'_>, line: AxisLine) -> Result<Vec<Placement>, qymcad_doc::Refusal>` - The turns of a circular pattern about `line`: its copies share a whole turn, or step up to a partial angle with the last at its end.
 - `struct Counts` - The instances along each row of a grid.
 - `const WHOLE_TURN: f64` - How close to a whole turn the angle of a circular pattern is taken as one, in degrees: its copies then share the turn instead of the last landing on the source.
 - `pub(crate) struct LaidOn` - What the assembly is laid on besides its records: the datums placed, the bodies built and the table of names their references resolve against.
+- `fn pattern_line_axis(view: DocView<'_>, on: &LaidOn<'_>, pattern: &CompPatternRec, line: Id<EntityRec>) -> Result<AxisLine, qymcad_doc::Refusal>` - The world line of a circular pattern's axis on a line of a sketch: the line laid on its sketch's plane as the sketch was solved ([`crate::sketch::line_axis`]), in the frame of the sketch's part, and carried into the world by where that part stands, so the pattern follows the line when it is dragged or the sketch is moved.
 - `fn pattern_body_axis(view: DocView<'_>, on: &LaidOn<'_>, pattern: &CompPatternRec, axis: &AxisOnBody) -> Result<AxisLine, qymcad_doc::Refusal>` - The world line of a circular pattern's axis taken off a body: read on the body as built by the one reading of a body axis ([`crate::axis::read_axis`]), in the frame of the body's part, and carried into the world by where the part stands, so the pattern follows the edge or the face it was picked on.
 - `pub(crate) struct Problem` - The problem and what could not go into it.
 - `fn grounded_in_sub(component: &ComponentRec, root: Id<ComponentRec>) -> bool` - Whether `component` is grounded inside a sub-assembly: fixed in its parent, not in the world, as the released program held it (grounded means fixed within its own assembly) and as a part grounded in a sub-assembly of Fusion moves with it.
@@ -158,9 +160,10 @@ One node built on one kernel session: the build door of the port, then the parti
 - `fn solids(session: &dyn KernelSession, body: qymcad_kernel_port::BodyKey) -> Vec<SolidInfo>` - The solids of a held body; an answer of another kind or a refusal counts as one solid, which parts nothing.
 - `fn solid_count(session: &dyn KernelSession, body: qymcad_kernel_port::BodyKey) -> usize` - How many solids a held body is made of; an answer of another kind or a refusal counts as none, as [`solids`] does.
 - `pub(crate) fn build(session: &mut dyn KernelSession, job: &NodeJob, stop: &dyn Stop) -> NodeBuilt` - Builds `job` on `session`.
+- `fn whole_piece(body: &LandedBody) -> PieceMemo` - THE PIECE OF A NODE THAT CAME OUT WHOLE: its own slot, marked by its face of the least name, so a later build that parts it - the node now meeting a body it stands apart from, after the sketch under it was put on another face, the first node of the part now added to a post - gives the own slot to the piece it made, not to the biggest.
 - `pub(crate) fn described(session: &dyn KernelSession, key: BodyKey, landed: Landed) -> LandedBody` - A landed body with what the tools read of it.
 - `fn round_axes(faces: &[FaceInfo]) -> BTreeMap<NameId, AxisLine>` - The axis of every round face of a landed body, as the kernel reads it off the exact surface with the faces, so an axis taken from a face (a datum axis, a revolve, a circular pattern, a tangent mate) is read off the derived data the same way with the kernel at hand or not: the trial of a tool translates a node with no kernel.
-- `fn slots(job: &NodeJob, parts: &[SolidInfo]) -> Vec<Slotted>` - The slot of every solid: the pieces the node had take the nearest free solid, the own slot first; the rest get new slots, the biggest first.
+- `fn slots(job: &NodeJob, parts: &[SolidInfo]) -> Vec<Slotted>` - The slot of every solid: each piece the node had takes the free solid bearing its mark - the nearest of them when several bear it - else the nearest free solid, the own slot first; the rest get new slots, the biggest first.
 - `fn along_the_normal(parts: &[SolidInfo]) -> Vec<Slotted>` - The slot of every half of a body split by a plane: its place in the order the kernel lists the solids, back to front along the normal of the plane - the order the released split laid its pieces into the node's bodies (`split_body` sorted them along the normal), which a file of the released program names a half by.
 - `struct Slotted` - A solid given a slot.
 - `fn part(session: &mut dyn KernelSession, job: &NodeJob, parts: &[SolidInfo], stop: &dyn Stop) -> NodeBuilt` - Parts a result of several solids into the node's slots: every other piece taken out of the whole first, the own slot last, since taking it replaces the whole.
@@ -206,6 +209,7 @@ The stored form of the derived data: one record per derived type, each made from
 - `enum CachedOutcome` - The state of a node as a cache holds it.
 - `struct CachedPiece` - Where a piece stood.
 - `pub(super) struct CachedNode` - One node.
+- `struct CachedStanding` - Where a piece a node reads that is gone stands ([`crate::Standing`]).
 - `impl CachedNode`
   - `pub(super) fn of(node: Id<Node>, derived: &NodeDerived, owed: &mut Owed) -> CachedNode` - The stored form of a node; `owed` turns to [`Owed::Run`] when the node cannot be held whole.
   - `pub(super) fn read(self) -> NodeRead` - The node read back, with its id.
@@ -328,11 +332,10 @@ The bodies of the timeline as the document states them, before anything is built
 - `fn array_stand(keeps: qymcad_doc::ArrayKeeps) -> CopiesStand` - How the copies of a pattern stand, as its record keeps them.
 - `fn kind_bodies(view: DocView<'_>, kind: &FeatureKind, part: Id<ComponentRec>) -> KindBodies` - What `kind` does with bodies: THE consumed rule.
 - `fn makes_sheet(kind: &FeatureKind) -> bool` - Whether a kind of node makes a sheet: faces copied out or moved off, a patch, a loft as a surface, a sheet trimmed.
-- `enum BarsRead` - How a walk of the chain reads the rollback bars.
 - `pub(crate) fn pass_through(link: &Link) -> Option<BodyKey>` - The source body a switched-off node passes through: its first consumed body.
 - `impl Chain`
   - `pub(crate) fn of(view: DocView<'_>) -> Chain` - The chain of the document `view` shows.
-  - `fn walked(view: DocView<'_>, bars: BarsRead) -> Chain` - The chain of the document walked with the rollback bars read as `bars`.
+  - `fn walked(view: DocView<'_>, bars: BarsAt) -> Chain` - The chain of the document walked with the rollback bars read as `bars`.
   - `fn link(&mut self, view: DocView<'_>, node: &Node, live: &mut BTreeMap<Id<ComponentRec>, Vec<BodyKey>>) -> Link` - The link of one node, updating the live bodies of the parts.
   - `pub(crate) fn stand(&self, node: Id<Node>) -> Stand` - Where a node stands; a node the chain does not know stands past the bar.
   - `pub(crate) fn link_of(&self, node: Id<Node>) -> Option<&Link>` - What the chain says about a node.
@@ -361,8 +364,10 @@ What a translation reads: the revision, its evaluated values, the bodies of the 
   - `pub(crate) fn angle(&self, node: Id<Node>, field: FeatureField) -> Result<Angle, Refusal>` - A field of `node` as an angle in degrees.
   - `pub(crate) fn share(&self, node: Id<Node>, field: FeatureField) -> Result<Relative, Refusal>` - A field of `node` as a share: a scale, a tolerance as a part of a size, the shoulder of a conic.
   - `pub(crate) fn count(&self, node: Id<Node>, field: FeatureField) -> Result<u32, Refusal>` - A field of `node` as a whole count, rounded to the nearest whole number, at least zero.
-  - `pub(crate) fn body(&self, body: BodyKey) -> Result<&BodyDerived, Refusal>` - The derived body `body`, or the refusal of a body that was not built.
-  - `pub(crate) fn held(&self, body: BodyKey) -> Result<KernelKey, Refusal>` - The kernel key of a body the node reads, which must be built.
+  - `fn stands(&self, body: BodyKey) -> BodyKey` - The body `body` stands in: itself, or the body a piece gone stands in ([`crate::Standing`]).
+  - `pub(crate) fn body(&self, body: BodyKey) -> Result<&BodyDerived, Refusal>` - The derived body `body` - where it stands now - or the refusal of a body that was not built.
+  - `pub(crate) fn other_bodies(&self, node: Id<Node>) -> Result<Vec<BodyKey>, Refusal>` - THE BODIES OF THE OTHER PART `node` REPEATS - a mirror of a part, a clone, a pattern of components - each checked built ([`Ctx::body`]), as the record asks them: the one reading of them.
+  - `pub(crate) fn held(&self, body: BodyKey) -> Result<KernelKey, Refusal>` - The kernel key of a body the node reads - where it stands now - which must be built.
   - `pub(crate) fn live(&self, body: BodyKey) -> Result<Live<'_>, Refusal>` - The live geometry of a body, to resolve references on.
   - `pub(crate) fn resolve(&self, reference: &TopoRef, body: BodyKey, what: Phrase) -> Result<Resolved, Refusal>` - Resolves `reference` on `body`.
   - `pub(crate) fn resolve_one(&self, reference: &TopoRef, body: BodyKey, what: Phrase) -> Result<One, Refusal>` - Resolves a reference to exactly one element of `body`.
@@ -413,15 +418,16 @@ THE PASS: the derived data of one revision from the revision, the previous deriv
 - `pub fn derive(state: &DocState, memo: &Derived, kernel: &mut dyn KernelSession, watch: &RebuildWatch<'_>) -> Derived` - THE DERIVED DATA of the revision `state`, reusing every node of `memo` whose recipe key still matches, building the rest on `kernel`.
 - `pub(crate) struct Given` - What a run is given besides the revision: the shapes the bundle holds, and the sketch open, whose change builds only the nodes it stands on.
 - `pub(crate) fn derive_from(state: &DocState, memo: &Derived, kernel: &mut dyn KernelSession, watch: &RebuildWatch<'_>, given: &Given<'_>) -> Derived` - The pass with the shapes the bundle holds: a body only in a blob that a node of the work reads is loaded from its blob, not built again by its own node.
-- `fn reach_of(graph: &Graph, state: &DocState, sketch: Id<SketchRec>) -> BTreeSet<Id<qymcad_doc::Node>>` - The nodes a sketch open stands on: the node that holds it and every node its build reads, through the reads.
+- `fn reach_of(graph: &Graph, state: &DocState, sketch: Id<SketchRec>) -> BTreeSet<Id<Node>>` - The nodes a sketch open stands on: the node that holds it and every node its build reads, through the reads.
 - `struct Solved` - The assembly a run leaves and whether the derived data agrees with itself.
 - `enum Held` - Whether a run held nodes for a sketch open.
 - `fn load_blobs(kernel: &mut dyn KernelSession, wanted: &[BodyKey], blobs: &BTreeMap<KernelKey, BodyBlob>) -> ShapesNow` - Loads the blob of every body of `wanted` into the session, each on its own so one damaged blob does not keep the others out; a body with no blob, or whose blob does not load, holds no shape.
 - `struct Ended` - How a run ended.
-- `fn mark_consumed(pass: &mut Pass<'_>)` - Every body of the pass told the node that consumed it, where that node stands with a body of its own.
+- `fn mark_consumed(pass: &mut Pass<'_>)` - Every body of the pass told the node that consumed it, where that node stands with a body of its own; a piece gone a node read is consumed where it stood for it ([`crate::Standing`]), the nodes built in this pass given where theirs stood.
 - `fn solved(pass: &Pass<'_>, watch: &RebuildWatch<'_>, held: Held) -> Solved` - The assembly solved on the bodies of the pass, and whether a seat moved; with the nodes held the solve waits - it is the heavy part of a large assembly - and the assembly last solved stands.
-- `fn say_otherwise(nodes: &mut BTreeMap<Id<qymcad_doc::Node>, NodeDerived>, bodies: &BTreeMap<BodyKey, crate::BodyDerived>, saved: &SavedBodies)` - Every body of a node this pass built that it made otherwise than a file of an earlier schema kept it, said at its node by its slot ([`NodeNote::RebuiltOtherwise`]).
+- `fn say_otherwise(nodes: &mut BTreeMap<Id<Node>, NodeDerived>, bodies: &BTreeMap<BodyKey, crate::BodyDerived>, saved: &SavedBodies)` - Every body of a node this pass built that it made otherwise than a file of an earlier schema kept it, said at its node by its slot ([`NodeNote::RebuiltOtherwise`]).
 - `fn finish(mut pass: Pass<'_>, kernel: &mut dyn KernelSession, watch: &RebuildWatch<'_>, ended: Ended) -> Derived` - The stages after the waves: consumed bodies, the body each part leaves, the session cleaned, the assembly solved, the report.
+- `fn memo_ready(memo: &Derived, id: Id<Node>) -> bool` - Whether the memo holds `id` derived at an outcome of its own - built, refused, put aside - rather than left unbuilt by a stop: such a node may wait at its memo while a sketch is open, any other is built.
 
 ## `qymcad_rebuild::derived::boxes`
 
@@ -456,6 +462,14 @@ The mesh a node made of a mesh body reads: the body's mesh made lighter within t
 - `impl LighterMemo`
   - `fn cell(&self, of: &Arc<Built<NameId>>, within: Within) -> Arc<OnceLock<Arc<Mesh>>>` - Where the mesh `of` made lighter within `within` is kept, taken as the latest asked; a new place, empty, when none is.
 
+## `qymcad_rebuild::derived::on_face`
+
+WHICH EDGES LIE ON A FACE OF A BODY AS BUILT: those the kernel lists with the face on one of their sides now
+
+- `impl BodyDerived`
+  - `pub fn edges_on(&self, face: NameId) -> impl Iterator<Item = NameId> + '_` - THE EDGES ON THE FACE `face` as the body was last built, in the order the kernel listed its lines.
+- `pub(crate) fn faces_beside(lines: &[EdgeLine], face: NameId) -> Vec<NameId>` - THE FACES SHARING AN EDGE WITH `face` among `lines` - the lines of a body as the kernel listed them - each once, in order: what a witness keeps to find a face once its name and its place are both lost.
+
 ## `qymcad_rebuild::derived::settled`
 
 What a pass knows of a sketch as its constraints place it: not looked at, standing where they place it, or a copy
@@ -478,6 +492,17 @@ What the assembly solve derived: the placement of every component, what every jo
 - `impl Placements for AssemblyDerived`
   - `fn placement_of(&self, component: &ComponentRec) -> Placement`
   - `fn world_of(&self, view: &DocView<'_>, component: Id<ComponentRec>) -> Option<Placement>`
+
+## `qymcad_rebuild::derived::standing`
+
+WHERE A PIECE A NODE READS STANDS NOW: the record of a piece gone and the body of a rebuild it was found in, kept
+
+- `impl NodeDerived`
+  - `pub fn stands_in(&self, asked: BodyKey) -> BodyKey` - The body the node reads as `asked` stands in: the body a piece gone was found in ([`Standing`]), or `asked`.
+- `pub struct Standing` - A PIECE A NODE READS THAT IS GONE, AND WHERE IT STANDS NOW: the piece `N/k` (k > 0) a rounding was picked on, no longer built, its faces and edges carried on in a body another node made - a sketch put on another face moved the extrusion past the post, and the square the post's body held apart is now a piece of the extrusion's.
+- `pub(crate) fn stands_in(standing: &[Standing], asked: BodyKey) -> BodyKey` - The body `asked` stands in by `standing`, the pieces gone one node reads: the body found for it, or `asked`.
+- `impl Derived`
+  - `pub(crate) fn standing(&self, node: Id<Node>) -> &[Standing]` - Where the pieces gone `node` reads stood when it was last built; none for a node not derived.
 
 ## `qymcad_rebuild::derived::witness`
 
@@ -513,13 +538,16 @@ What a rebuild derives from one revision of the document: the state of every nod
 - `pub enum NodeOutcome` - The state of a node after a rebuild.
 - `pub enum Kept` - Whether a failed node still has a body standing for its dependents.
 - `pub enum UnbuiltCause` - Why a node was not built.
+- `pub(crate) enum Aside` - How a node stands aside ([`NodeOutcome::aside`]).
 - `impl NodeOutcome`
+  - `pub(crate) fn aside(&self) -> Option<Aside>` - HOW A NODE OF THIS OUTCOME STANDS ASIDE for what reads it: past the bar, or not built (switched off, refused, held back by what it reads); `None` for one built, or not reached because the run stopped.
+  - `pub(crate) fn reached(&self) -> bool` - Whether the run reached the node: every outcome but one the run stopped before it came to.
   - `pub(crate) fn stands(&self) -> Stands` - Whether the outcome stands for its recipe: a node the run did not reach, or whose bodies were lost with a thread, is built again whatever its key.
 - `pub(crate) enum Stands` - Whether a derived node outcome stands for its recipe.
 - `pub struct Found` - A reference that resolved to another name than it held.
 - `pub enum FoundBy` - The step of resolution that carried a name onto another, in the order they are asked.
 - `pub struct PieceMemo` - Where the pieces of a cut or a split stood.
-- `pub struct PieceAt` - One piece and where its centre of mass stood.
+- `pub struct PieceAt` - One piece, its mark and where its centre of mass stood.
 - `pub struct BodyDerived` - One derived body.
 - `impl BodyDerived`
   - `pub fn face_plane(&self, face: NameId) -> Option<Plane>` - THE PLACE OF A FLAT FACE of this body, in the frame of the body: its centre (the area-weighted centre of its triangles) and its outward normal.
@@ -607,21 +635,15 @@ THE ASSEMBLY SOLVED IN THE FRAME of a gesture that changes only what the solve r
 
 Who reads whom in the timeline, and the recipe key of every node. The one job owned here is "know what a node's
 
-- `struct NodeShape` - A node without its name, as its recipe reads it: a rename builds nothing.
+- `struct NodeShape` - A node without its name, as its recipe reads it: a rename builds nothing, a body deleted from it builds it again.
 - `pub(crate) struct Graph` - The reads and recipes of a whole timeline.
-- `struct Holders` - The node every record of the timeline belongs to: a node to itself, a sketch, a datum or a pattern of components to the node that holds its place, an item of a sketch to the node of its sketch.
-- `impl<'v> Holders<'v>`
-  - `fn of(view: DocView<'v>) -> Holders<'v>`
-  - `fn node_of(&self, id: AnyId) -> Option<Id<Node>>`
-  - `fn owner_of_value(&self, key: &ValueKey) -> Option<Id<Node>>` - The node owning a value: the node of a feature field, the holder of a datum, a sketch or a pattern.
-- `fn read_by_reference(view: DocView<'_>, holders: &Holders<'_>) -> BTreeMap<Id<Node>, BTreeSet<Id<Node>>>` - THE NODES EACH NODE READS BY REFERENCE: a record of a node (the node, the record it holds its place for, an item of its sketch) naming a record of another node puts that node among what the first reads.
-- `fn holds_item(sketch: &SketchRec, id: AnyId) -> bool` - Whether `id` is an item of `sketch`.
 - `fn feed_held(recipe: &mut Recipe, view: DocView<'_>, kind: &FeatureKind)` - Feeds the record a node holds its place for, without its name.
 - `fn feed_sketch(recipe: &mut Recipe, sketch: &SketchRec)` - Feeds a sketch without its name: its plane, frame, embedded file and every store of items.
-- `fn sources_of(kind: &FeatureKind) -> Option<Id<SourceRec>>` - The embedded files a node reads by id.
 - `impl Graph`
   - `pub(crate) fn of(state: &DocState, memo: &Derived, quality: GeomQuality) -> Graph` - The graph of the revision `state`; `memo` lends the digests of embedded files it already took.
   - `fn recipes_of(&mut self, state: &DocState, memo: &Derived, quality: GeomQuality)` - The recipe key of every node, in the order of building, each after the keys of what it reads, and the quality its meshes are laid at: a memo or a saved cache built at another density is built again.
+  - `fn feed_values(&self, recipe: &mut Recipe, state: &DocState, id: Id<Node>)` - Feeds `recipe` the values the node `id` owns, each by its key and its number or the fault of its formula.
+  - `fn feed_reads(&self, recipe: &mut Recipe, id: Id<Node>)` - Feeds `recipe` what the node `id` reads: the key of each node read that has one already, else its id.
   - `fn digest(&mut self, view: DocView<'_>, memo: &Derived, source: Id<SourceRec>)` - Takes the digest of an embedded file once: reused from the memo while the bytes are the same shared value.
   - `pub(crate) fn work(&self, memo: &Derived) -> BTreeSet<Id<Node>>` - The nodes that need work against `memo`: a recipe that differs, an outcome that does not stand, an exact body whose shape is neither in the session nor in a blob, and, closing over these, the makers of every body such a node reads whose shape the kernel does not hold.
   - `pub(crate) fn blob_reads(&self, memo: &Derived) -> Vec<BodyKey>` - The bodies only in a blob that a node needing work reads: what a pass loads from the bundle before it builds, instead of building their nodes again.
@@ -644,19 +666,23 @@ HOW AN ASSEMBLY HOLDS where the last solve left it: how many freedoms the whole 
 
 ## `qymcad_rebuild::host`
 
-The per-document lock on the kernel session. The one job owned here is "who may use the kernel now": a job takes
+The per-document lock on the kernel session. The one job owned here is "who may use the kernel now": a job takes the
 
 - `pub struct KernelHost` - The kernel session of one document behind its lock.
 - `pub enum AskAnswer` - What a question asked without waiting got.
 - `pub enum TrialTry` - What a trial asked without waiting got.
+- `pub enum SaveTry` - What a save of the shapes of bodies asked without waiting got.
 - `impl KernelHost`
   - `pub fn new(session: Box<dyn KernelSession>) -> KernelHost` - The lock over `session`, the one session of a document.
   - `pub fn quality(&self) -> GeomQuality` - How fine the display meshes of the session are.
   - `pub fn with<T>(&self, work: impl FnOnce(&mut dyn KernelSession) -> T) -> T` - Runs `work` holding the session: for jobs only, which run off the window's thread.
+  - `fn if_free<T>(&self, work: impl FnOnce(&mut dyn KernelSession) -> T) -> Free<T>` - THE KERNEL SESSION WORKED ON BY `work` WHEN NO JOB HOLDS IT, without waiting: the one door of the trials, the saves and the questions that never wait on a kernel step.
   - `pub fn trial_if_free(&self, op: &BodyOperation, stop: &dyn Stop) -> TrialTry` - Tries `op` on copies when no job holds the session, without waiting: nothing lands in the session.
+  - `pub fn save_bodies_if_free(&self, bodies: &[BodyKey]) -> SaveTry` - Saves the shapes of `bodies` when no job holds the session, without waiting: a save never waits on the kernel, so a kernel step that does not hear the stop of a cancelled run (a rounding the kernel works on without end) does not hold the file back.
   - `pub fn ask_if_free(&self, question: &Question) -> AskAnswer` - Asks `question` when no job holds the session, without waiting.
 - `impl core::fmt::Debug for KernelHost`
   - `fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result`
+- `enum Free` - What a work asked of the kernel session while it may be held gives ([`KernelHost::if_free`]).
 
 ## `qymcad_rebuild::imports`
 
@@ -712,7 +738,7 @@ The recipe key of a node: one number that changes exactly when something the nod
 What a pass does with the answer of a node's build: its names into the table, its bodies into the derived data,
 
 - `const MESH_FACE_ANGLE: f64` - The angle between neighbouring triangles above which a bare mesh body is cut into faces a person can pick: 8 deg, the angle the mesh readers of the program tell the faces of a triangulated file apart by.
-- `pub(crate) enum Loss` - Whether a failed node's bodies still stand.
+- `pub(crate) enum Loss` - Whether a failed node's bodies were lost with the thread that built them.
 - `pub(crate) fn notes_of(found: &[Found], report: &mut RebuildReport, node: Id<Node>) -> Vec<NodeNote>` - The yellow notes of the references carried onto others, counted into the report.
 - `fn merge_dropped(notes: &mut Vec<NodeNote>, note: NodeNote)` - Adds a note said before the kernel answered: edges of a blend found nowhere join the kernel's own note of the edges it could not take, one line counted out of every edge asked, not two lines counting out of different totals.
 - `fn stopped_in_kernel(refusal: &Refusal) -> bool` - Whether the kernel refused a node because the run was asked to stop.
@@ -737,7 +763,7 @@ The letters of a text as the loops of a profile. A text keeps its outlines trace
 - `impl LetterEdge`
   - `pub(crate) fn key(self) -> EntityKey` - The key the side face grown from this edge is named after: the text's, as a curve's is the curve's.
 - `pub(crate) fn letter_loop(ctx: &Ctx<'_>, sketch: &SketchRec, contour: Id<ContourRec>, glyph: GlyphOf) -> Result<Contour<LetterEdge>, Refusal>` - The loop the letter contour `contour` stands for, laid where its text stands and running counter-clockwise.
-- `pub(crate) fn letters_inside(sketch: &SketchRec, contour: Id<ContourRec>) -> Vec<LetterChild>` - The letter contours lying directly inside `contour`: the inner loops of a letter (the hole of an `O`), or the letters written inside a contour of curves.
+- `pub(crate) fn letters_inside(sketch: &SketchRec, contour: Id<ContourRec>) -> Vec<LetterChild>` - The letter contours lying directly inside `contour`: the inner loops of a letter (the hole of an `O`), or the letters written inside a contour of curves, while still usable ([`SketchRec::usable_contours`]): a letter whose text is a construction aid is no hole.
 - `pub(crate) struct LetterChild` - A letter contour lying directly inside another contour.
 
 ## `qymcad_rebuild::mesh_edges`
@@ -790,6 +816,34 @@ WHAT A FILE OF AN EARLIER SCHEMA SHOWS THE MOMENT IT OPENS: the meshes and faces
 - `impl Derived`
   - `pub fn shown_until_rebuilt(view: DocView<'_>, key: DocKey, bodies: Vec<ShownBody>, held: &[NewName]) -> Derived` - The derived data a file of an earlier schema shows until its first rebuild lands: `bodies` in the parts of their nodes of `view`, of no revision until the scheduler follows the head whose key is `key` ([`crate::Rebuilder::follow`]).
 
+## `qymcad_rebuild::pass::kept`
+
+WHAT A SKETCH AND A DATUM KEEP WHILE WHAT THEY STAND ON IS NOT BUILT - put aside by the rollback bar, switched off,
+
+- `struct NodeRead` - A node and a node it reads.
+- `enum Wanted` - What a lookup of a node standing aside asks for.
+- `impl Pass<'_>`
+  - `fn aside_for(&self, read: NodeRead) -> Option<Aside>` - How the node a reader reads stands aside: past the bar, or not built this pass; `None` for the reader itself, a node built, one not reached or one stopped.
+  - `fn body_aside(&self, reader: Id<Node>, body: BodyKey, wanted: Wanted) -> bool` - Whether the maker of the body `body` a reader reads stands aside as `wanted` asks: past the bar, or (any) not built and the body missing this pass - a body passed through a switched-off or refused node stands, and the reader is placed on it, as an operation is.
+  - `fn first_aside(&self, id: Id<Node>, wanted: Wanted) -> Option<Id<Node>>` - THE FIRST NODE `id` STANDS ON THAT STANDS ASIDE AS `wanted` ASKS: a node it reads, or the maker of a body it reads ([`Pass::body_aside`]).
+  - `pub(super) fn seat_aside(&self, id: Id<Node>) -> Option<Id<Node>>` - THE NODE THE BAR PUTS ASIDE THAT `id` STANDS ON: a node it reads, or the maker of a body it reads, standing past the bar - what holds an operation back as not built; `None` when all it reads is built or held back otherwise.
+  - `pub(super) fn seat_stands(&self, node: &Node) -> super::SeatStands` - WHETHER WHAT A SKETCH LIES ON STANDS ASIDE: the body of the face it lies on past the bar, or not built this pass (its maker switched off or refused), or the node that made the face by name standing aside ([`Pass::maker_aside`]: the names a sketch holds are those of the face it lies on - the points of its frame are its own) - asked before the sketch is placed, as a datum's is ([`Pass::kept_datum`]).
+  - `pub(super) fn kept_datum(&mut self, node: &Node) -> bool` - A DATUM WHOSE SEAT STANDS ASIDE OR IS GONE STANDS WHERE IT LAST STOOD: a node it reads, or the maker of a body it reads, stands past the bar or is not built this pass, or the node that made the face, edge or vertex it stands on by name stands aside ([`Pass::maker_aside`]) or is gone ([`Pass::maker_gone`]), and the datum was placed before - it keeps that place, shown and read, marked ([`NodeNote::SeatAside`], [`NodeNote::SeatLost`]), as a datum does not depend on the history.
+  - `fn maker_gone(&self, id: Id<Node>) -> bool` - WHETHER WHAT `id` STANDS ON BY NAME IS GONE: a face, an edge or a vertex its record names was made by nodes the document holds no more - its support deleted.
+  - `pub(super) fn maker_aside(&self, id: Id<Node>) -> bool` - WHETHER THE NODE THAT MADE WHAT `id` STANDS ON STANDS ASIDE this pass - past the bar, switched off or refused: the face, edge or vertex its record names was made by that node (the creator a name carries, [`qymcad_doc::nodes_of_name`]), so a support not found stands aside with it and is not lost.
+  - `pub(super) fn last_plane(&self, node: &Node) -> Option<Frame3>` - The plane the seat of the sketch `node` holds gave last, before its shift ([`SketchDerived::seat`]): the shift laid on it again, a turned or shifted sketch moves only as its shift does now; `None` for any other node or a sketch never laid.
+
+## `qymcad_rebuild::pass::standing`
+
+WHERE A PIECE GONE A NODE READS STANDS NOW: a node reads a piece of a body (`N/k`, k > 0) - the body shown, a
+
+- `impl Pass<'_>`
+  - `pub(super) fn stand_reads(&mut self, node: &Node)` - THE PIECES GONE `node` READS, each set to the body it stands in now: what the node names by a topological name - the edges and the faces a rounding, a chamfer or a shell picks - resolved on the bodies of this pass made by the nodes it reads ([`crate::graph::Graph::reads`]) and taken by none of them, the one the most of them are found on.
+  - `pub(crate) fn stands_in(&self, reader: Id<Node>, asked: BodyKey) -> BodyKey` - The body `reader` reads as `asked` stands in, in this pass ([`Pass::stand_reads`]).
+  - `fn holding_most(&self, reading: Reading<'_>, names: &[NameId]) -> Option<BodyKey>` - Of the bodies of this pass `reading.makers` made, none of them takes further and the node reads not already, the one the most of `names` resolve on; `None` where none holds one, or two hold the most alike - a guess would build on a body the person did not pick.
+  - `fn resolves_on(&self, body: &BodyDerived, name: NameId) -> bool` - Whether the resolver finds `name` on `body`, by the name alone: no place, so no other element stands for it.
+- `struct Reading` - What a node reads, to look for the body a piece gone stands in: the nodes it reads and the bodies it reads.
+
 ## `qymcad_rebuild::pass`
 
 The state of one rebuild pass while it runs: the derived data filled node by node, wave by wave. The one job owned
@@ -809,18 +863,22 @@ The state of one rebuild pass while it runs: the derived data filled node by nod
   - `fn lose(&mut self, lost: &[KernelKey])` - The bodies lost with a thread hold no shape any more.
   - `fn suppressed(&mut self, node: &Node, kernel: &mut dyn KernelSession)` - A switched-off node passes its source body through as a copy of its own, so the nodes below keep building.
   - `pub(crate) fn source_copy(&self, id: Id<Node>) -> Option<SourceCopy>` - The copy of the source body node `id` passes through, under the node's own key: its first consumed body, built in this pass.
-  - `fn unbuilt_cause(&self, id: Id<Node>) -> Option<UnbuiltCause>` - Why an active node cannot build: a body it reads was not built, or a node it reads stands put aside by the bar (a sketch past the bar on a datum plane past it).
-  - `fn kept_plane(&self, node: &Node) -> Option<Frame3>` - THE PLANE A SKETCH KEEPS WHILE THE BAR PUTS ASIDE WHAT IT LIES ON: its seat - the body of the face it lies on, or its datum plane - standing past the bar, and the sketch laid before: it stays on the plane it last stood on, shown and worked on, as a sketch does not depend on the history; the plane only, its origin the foot of the part's origin, the sketch's own shift laid on it again.
+  - `fn unbuilt_cause(&self, id: Id<Node>) -> Option<UnbuiltCause>` - Why an active node cannot build: a body it reads was not built, or a node it reads stands put aside by the bar.
   - `fn value_fault(&self, id: Id<Node>) -> Option<Refusal>` - The first value of a node with a fault, as its refusal.
-  - `fn held_back(&mut self, node: &Node, kernel: &mut dyn KernelSession) -> Option<Ready>` - Settles a node that cannot build at all: a sketch on a face that is gone, a node whose input is not built, a node with a value at fault.
-  - `fn ctx<'c>(&'c self, names: &'c Arc<NameTable>) -> Ctx<'c>` - What a translation in this pass reads, with the table of names `names` as the pass held it: the revision, the bodies, datums and sketches derived so far, and the witnesses of the faces references name, this pass writing the ones it finds by name.
+  - `fn held_back(&mut self, node: &Node, kernel: &mut dyn KernelSession) -> Option<Ready>` - Settles a node that cannot build at all: a node whose input is not built, a node with a value at fault.
+  - `pub(crate) fn ctx<'c>(&'c self, names: &'c Arc<NameTable>, node: Id<Node>) -> Ctx<'c>` - What a translation in this pass reads, with the table of names `names` as the pass held it: the revision, the bodies, datums and sketches derived so far, the witnesses of the faces references name, this pass writing the ones it finds by name, and where the pieces gone `node` reads stand.
   - `fn prepare(&mut self, node: &Node, kernel: &mut dyn KernelSession, watch: &RebuildWatch<'_>) -> Ready` - Prepares an active node: its cascade and values checked, a sketch or a datum placed, a mesh piece read, every other node translated into a job.
+  - `fn mark(&mut self, id: Id<Node>, note: NodeNote)` - Marks the node `id` settled this pass with the note `note`.
   - `fn place(&mut self, id: Id<Node>, placed: Result<Placed, Refusal>)` - Records a sketch or a datum placed, or its refusal.
   - `fn read_import(&mut self, id: Id<Node>, f: &ImportFeature, kernel: &dyn KernelSession, watch: &RebuildWatch<'_>) -> Result<(), Refusal>` - Reads the embedded file of an import into the solids of this run, once per file: from what a read of the same buffer gave before ([`crate::imports::ImportReads`]), else through the kernel, the read then kept.
   - `fn mesh_piece(&mut self, node: &Node, f: &MeshPieceFeature, watch: &RebuildWatch<'_>)` - A piece of a mesh file as a mesh body.
-  - `pub(crate) fn fail(&mut self, id: Id<Node>, refusal: Refusal, found: Vec<Found>)` - Records a refusal, the node's last good bodies standing for its dependents when it had any.
+  - `pub(crate) fn fail(&mut self, id: Id<Node>, refusal: Refusal, found: Vec<Found>)` - Records a refusal: the node stands with no body ([`Pass::fail_kept`]).
 - `struct Seat` - Where a sketch is seated: where the component of the face it stands on lies in its own, for a sketch on a face of another component, and the memo whose solve places the bodies of other components a projection reads.
 - `fn place_held(ctx: &Ctx<'_>, node: &Node, seat: &Seat<'_>) -> Option<Result<Placed, Refusal>>` - Places a sketch or a datum held by `node`; `None` for a node that holds neither.
+- `struct Seated` - Where a sketch stands, the plane of its seat before its shift, and whether its seat was found there.
+- `fn seated(ctx: &Ctx<'_>, s: &SketchRec, seat: &Seat<'_>) -> Seated` - WHERE THE SKETCH `s` STANDS: on the plane it keeps while its seat stands aside, else on its seat; a seat not found is no refusal of a sketch - it stands where it stood last, else on the plane XY of its part, marked ([`NodeNote::SeatLost`]), for the person to put it on another.
+- `enum SeatStands` - Whether what a sketch lies on stands aside this pass ([`Pass::seat_stands`]).
+- `enum SeatFound` - Whether the seat of a sketch placed was found.
 - `enum Placed` - A sketch or a datum placed.
 - `pub(crate) struct SourceCopy` - The source a node passes through and the request that copies it under the node's own key.
 - `struct CopyKeys` - The kernel keys of the copy a node passes through.
@@ -880,7 +938,7 @@ Body geometry projected into a sketch, as derived data: the edges a projection t
 - `pub(crate) struct SourceEdges` - The edges a projection source takes on the bodies as built: the body they are of, their live names, and the names the reading carried.
 - `pub(crate) struct FaceEdges` - The edges of the outline of a face, and the live name of the face.
 - `pub(crate) fn source_names(ctx: &Ctx<'_>, source: &ProjectionSource) -> Result<SourceEdges, Refusal>` - THE EDGES `source` TAKES on the bodies as built, by their live names: the edges picked, or every edge of the outline of a face, its outer loop and its holes.
-- `pub(crate) fn face_edges(ctx: &Ctx<'_>, body: qymcad_doc::BodyRef, face: &qymcad_doc::TopoRef) -> Result<FaceEdges, Refusal>` - THE EDGES OF THE OUTLINE OF `face` on `body` as built, its outer loop and its holes, by their live names.
+- `pub(crate) fn face_edges(ctx: &Ctx<'_>, body: qymcad_doc::BodyRef, face: &qymcad_doc::TopoRef) -> Result<FaceEdges, Refusal>` - THE EDGES OF THE OUTLINE OF `face` on `body` as built, its outer loop and its holes, by their live names: the edges the kernel lists with the face on one of their sides now ([`qymcad_kernel_port::EdgeLine::faces`]).
 - `pub(crate) fn laid_edges(ctx: &Ctx<'_>, edges: &SourceEdges, frame: Frame3, carry: Placement) -> Result<Vec<ProjectedEdge>, Refusal>` - THE EDGES `edges` LAID INTO THE PLANE `frame`, their points first carried by `carry`, each with its name; an edge standing along the normal lands as no curve and is left out.
 - `pub(crate) fn source_edges(ctx: &Ctx<'_>, onto: &Onto<'_>, source: &ProjectionSource) -> Result<Vec<ProjectedEdge>, Refusal>` - The edges `source` takes on the bodies as built, each laid into the plane of `onto` with its name.
 - `pub(crate) fn lay_projections(ctx: &Ctx<'_>, sketch: &SketchRec, onto: &Onto<'_>) -> Laid` - The projections of `sketch` laid onto `onto`: every driven curve of a projection that follows its body by the edge it names, and every edge a projection takes that none of its curves holds.
@@ -976,10 +1034,29 @@ The one report of one rebuild run: what it built, what it could not, the referen
 
 A FACE FOUND BY ITS NEIGHBOURS: the faces a face shares an edge with, kept by a witness each time the face is found
 
-- `pub(super) fn neighbours_of(face: NameId, live: &Live<'_>) -> Vec<NameId>` - The faces of the live body sharing an edge with `face`, by name: what a witness keeps to find it once its name and its place are both lost.
+- `pub(super) fn neighbours_of(face: NameId, live: &Live<'_>) -> Vec<NameId>` - The faces of the live body sharing an edge with `face` as the kernel lists its edges now ([`crate::derived::faces_beside`]): what a witness keeps to find it once its name and its place are both lost.
 - `const NEIGHBOURS_AT_LEAST: usize` - How many of the old neighbours of a lost face the face found by them shares an edge with, at least: two, so one shared edge never decides; and at least half of those kept.
 - `pub(super) struct Around` - The faces a lost face was found among: its old neighbours `known`, and the faces it may be now `pool`.
 - `pub(super) fn by_neighbours(around: Around<'_>, live: &Live<'_>) -> Option<NameId>` - THE FACE OF `pool` A LOST FACE'S OLD NEIGHBOURS NAME: the one face sharing edges with the most of the faces in `known`, at least [`NEIGHBOURS_AT_LEAST`] and half of them - the floor of a pocket an edit above renamed and moved, still between its four walls.
+
+## `qymcad_rebuild::resolve::place`
+
+THE SAME PLACE: whether an element stands where a pick saw it - the point within the rounding of a write in single
+
+- `pub(super) struct Standing` - Where an element stands for a reference, the bend of the line it is drawn as there, and whether its direction has a sense.
+- `pub(super) enum Sense` - Whether the direction of an element has a sense: a face faces one way, and the face turned over at the same centre is another face; an edge is drawn either way along it.
+- `pub(super) struct Bend` - HOW FAR ANOTHER DRAWING OF ONE CURVE MAY PUT ITS MIDDLE: a line drawn of a curve is a run of chords, and a drawing with other points - the released kernel drew the edges of a body by the faces beside them, and this build merges faces it split - has its middle on another chord.
+- `impl Bend`
+  - `pub(super) const NONE: Bend` - A place with no drawing behind it: exact.
+- `pub(super) struct Sighting` - Where an element stands now and where a pick saw it.
+- `fn single_rounding(at: Point3) -> f64` - How far a place kept in single precision may stand off the same place in double: half the step of single precision at the largest of its coordinates, in each of the three.
+- `pub(super) fn reach(at: Point3) -> f64` - How far a place may stand off where a pick saw it and be the same place: the exact place, or the rounding of one single-precision write of `at`, whichever is larger.
+- `pub(super) fn turned_within(cosine: f64, bend: Bend) -> bool` - Whether two ways whose cosine is `cosine` are the same way, the turn of `bend` allowed past the tolerance.
+- `pub(super) fn same_place(sighting: Sighting) -> bool` - Whether an element stands exactly where a pick saw it: the same point, and the same direction when both have one - facing the same way for a face, either way along an edge - each within the bend of the line an edge is drawn as ([`Bend`]).
+- `pub(super) enum OnFace` - A point asked of a face, and whether the face is flat or curved: what it is held within ([`Live::on_face`]).
+- `impl Live<'_>`
+  - `pub(super) fn face_point(&self, name: NameId, face: &qymcad_mesh::NamedFace<NameId>) -> Point3` - THE POINT A FACE IS KEPT AT BESIDE A PICK: its centre of area - on its axis for a round face ([`Live::round_face_holds`]), the place every file of schema 3 keeps for a flat one; for a curved face with no axis (a spline's), whose centre lies inside the curve, off it, the centre of its own triangle nearest that centre, the first of them in the order of the mesh: a point of the face it is found at again ([`Live::face_holds`]).
+  - `pub(super) fn on_face(&self, face: &qymcad_mesh::NamedFace<NameId>, at: OnFace) -> bool` - Whether the point `at` lies on one of the triangles of `face`: within the reach a place kept in single precision stands off ([`reach`]) for a flat face, within the sag a mesh of a curved face may differ by ([`tol::SAG_MAX`]) for a curved one, whose surface stands off its triangles between their corners.
 
 ## `qymcad_rebuild::resolve`
 
@@ -998,17 +1075,15 @@ THE TOPOLOGY RESOLVER: a stored reference ([`TopoRef`]) evaluated afresh against
   - `fn vertices(&self) -> Vec<NameId>` - The vertices of the table whose edges are all live.
   - `fn pool(&self, pool: Pool) -> Cow<'_, [NameId]>` - The elements of a pool: the ones remembered when the body's pools are kept ([`BodyPools`]), else worked out.
   - `fn edge(&self, name: NameId) -> Option<&MeshEdge<NameId>>`
-  - `pub(crate) fn place(&self, name: NameId) -> Option<PlaceHint>` - Where an element stands and which way it faces: the centre and normal of a face, the middle of the line an edge is drawn as and the direction of that line there ([`line_middle`]), the point of a vertex.
+  - `pub(crate) fn place(&self, name: NameId) -> Option<PlaceHint>` - Where an element stands and which way it faces: the point and normal of a face ([`Live::face_point`]), the middle of the line an edge is drawn as and the direction of that line there ([`line_middle`]), the point of a vertex.
+  - `fn face_holding(&self, pool: &[NameId], seen: PlaceHint) -> Option<NameId>` - The one face of `pool` that holds the place `seen` ([`Live::face_holds`]); `None` when none or several do.
+  - `fn face_holds(&self, name: NameId, seen: PlaceHint) -> bool` - WHETHER THE FACE `name` HOLDS THE PLACE `seen`.
+  - `fn round_face_holds(&self, name: NameId, was: Point3) -> bool` - WHETHER THE ROUND FACE `name` IS THE FACE WHOSE CENTRE STOOD AT `was` before it grew or shrank along its axis: the centre moved along the axis alone - off it no farther than the sag a mesh of a curved face may differ by ([`tol::SAG_MAX`]) - and the place it stood at falls within the stretch of the axis the face covers now.
   - `fn standing(&self, name: NameId) -> Option<Standing>` - Where an element stands, and how far a place seen of it on another drawing of its line may stand off that: no way at all for a face and a vertex, the bend of its line at the middle for an edge ([`line_middle`]).
   - `pub(crate) fn edge_start(&self, edge: NameId) -> Option<Point3>` - Where a live edge starts, as the body walks it.
   - `pub(crate) fn edge_toward(&self, edge: NameId) -> Option<Point3>` - The point of the line a live edge is drawn as a quarter of its length on from its start, as the body walks it: the way along an edge whose ends are one point.
   - `fn runs_through(&self, name: NameId, seen: PlaceHint) -> bool` - WHETHER THE LINE EDGE `name` IS DRAWN AS RUNS THROUGH THE PLACE `seen` OF A PICK, the way the pick saw it there: a chord of the line holds the point within the sag of that chord and runs the way seen within its turn ([`Bend`]).
   - `pub(crate) fn vertex_point(&self, vertex: NameId) -> Option<Point3>` - The point of a live vertex: the end its edges share, or the end of its one edge the name says.
-- `struct Standing` - Where an element stands for a reference, the bend of the line it is drawn as there, and whether its direction has a sense.
-- `enum Sense` - Whether the direction of an element has a sense: a face faces one way, and the face turned over at the same centre is another face; an edge is drawn either way along it.
-- `struct Bend` - HOW FAR ANOTHER DRAWING OF ONE CURVE MAY PUT ITS MIDDLE: a line drawn of a curve is a run of chords, and a drawing with other points - the released kernel drew the edges of a body by the faces beside them, and this build merges faces it split - has its middle on another chord.
-- `impl Bend`
-  - `const NONE: Bend` - A place with no drawing behind it: exact.
 - `fn line_middle(points: &[Point3]) -> Option<Standing>` - WHERE AN EDGE STANDS FOR A REFERENCE, as the released program kept it beside a pick: the middle by length of the line the edge is drawn as, each point in single precision as that program's kernel handed its lines out, and the direction of the segment holding that middle; with it the bend of the line there ([`Bend`]).
 - `fn bend_at(line: &[Point3], k: usize, way: Option<Unit3>) -> Bend` - The bend of `line` at its chord `k`, whose direction is `way`: the largest turn to the chord before and after it or from the one before to the one after, and the sag of a chord of that turn, a circle through the three points (`c / 2 * tan(angle / 4)` for a chord `c` turning `angle` to the next).
 - `fn single(value: f64) -> f64` - A coordinate as the released kernel handed it out, in single precision.
@@ -1018,6 +1093,7 @@ THE TOPOLOGY RESOLVER: a stored reference ([`TopoRef`]) evaluated afresh against
   - `pub fn resolve(&self, reference: &TopoRef, body: BodyKey) -> Result<Vec<NameId>, qymcad_doc::Refusal>` - THE RESOLVER as a door: `reference` evaluated on the derived body `body` as it was last built, its count judged by the reference, the names it finds in the order of its query.
 - `pub(crate) struct One` - One element a reference resolved to, with how it was found.
 - `pub(crate) fn resolve_one(reference: &TopoRef, live: &Live<'_>, what: Phrase) -> Result<One, RefFault>` - Resolves a reference that must name exactly one element, whatever count it declares.
+- `pub(crate) fn the_one(names: &[NameId], what: Phrase) -> Result<NameId, RefFault>` - THE ONE ELEMENT a reference asking for one resolved to: the first of `names`, or the reference lost as `what`.
 - `struct Trail` - What resolving a query leaves beside the names: the names carried onto others, and the picks found nowhere.
 - `impl Trail`
   - `fn pick(&mut self, one: Picked, live: &Live<'_>) -> Option<NameId>` - One pick looked for ([`pick`]); an edge found nowhere is noted lost, once, wherever in the query it stands, and so is a name the table never held (the number of an old kernel no recipe named: what it was cannot be told, and its loss is said rather than passed over).
@@ -1027,11 +1103,11 @@ THE TOPOLOGY RESOLVER: a stored reference ([`TopoRef`]) evaluated afresh against
 - `fn from_source(live: &Live<'_>, source: &TopoSource) -> Vec<NameId>` - The faces made from one source: a curve, a point or a name.
 - `fn oriented(live: &Live<'_>, direction: Unit3, within: Angle) -> Vec<NameId>` - The faces whose normal lies within `within` of `direction`.
 - `fn largest(live: &Live<'_>) -> Vec<NameId>` - The faces of the largest area, within [`tol::LARGEST_SHARE`] of it.
-- `fn adjacent(faces: &[NameId], live: &Live<'_>) -> Vec<NameId>` - The edges bounding any of `faces`.
+- `fn adjacent(faces: &[NameId], live: &Live<'_>) -> Vec<NameId>` - The edges bounding any of `faces`, by the faces each edge's name was made between: a query reads the identity of an edge, which its name holds, not where it lies now ([`crate::BodyDerived::edges_on`] answers that) - a reference picked on an edge keeps that edge when a face beside it is split later.
 - `fn leaning(edges: Vec<NameId>, live: &Live<'_>, lean: Lean) -> Vec<NameId>` - The edges of `edges` that go `lean`, as the kernel told each edge it drew: a smooth edge, a seam and a sharp one whose way was not told are kept by neither lean.
 - `struct Sides` - The faces on the two sides of an edge looked for.
 - `impl Sides`
-  - `fn joined_by(&self, live: &Live<'_>) -> Vec<NameId>` - The edges between a face of `first` and one of `second`.
+  - `fn joined_by(&self, live: &Live<'_>) -> Vec<NameId>` - The edges between a face of `first` and one of `second`, by the faces their names were made between, as [`adjacent`] reads them: the identity of an edge, not where it lies now.
 - `fn extreme(live: &Live<'_>, axis: Axis3, end: ExtremeEnd) -> Vec<NameId>` - The faces at one end of an axis: every face whose centre lies within [`tol::EXTREME_SAME`] of the extreme.
 - `fn tangent_at(edge: &MeshEdge<NameId>, at: Point3) -> Option<Unit3>` - The tangent of an edge at a point on it: exact for a circle, the edge's own direction otherwise.
 - `fn shared_end(edges: [&MeshEdge<NameId>; 2]) -> Option<Point3>` - The end two edges share, if they share one.
@@ -1039,11 +1115,8 @@ THE TOPOLOGY RESOLVER: a stored reference ([`TopoRef`]) evaluated afresh against
 - `fn pick(one: Picked, live: &Live<'_>, found: &mut Vec<Found>) -> Option<NameId>` - One picked element, looked for by the steps of the module comment.
 - `struct Sought` - A pick looked for by the place it was seen at: its name, the pool it is looked for in, and where it was seen.
 - `struct Carried` - An element a pick was carried onto, and the step that found it.
-- `fn seen_at(pick: Sought, pool: &[NameId], live: &Live<'_>) -> Option<Carried>` - THE STEPS BY THE PLACE A PICK WAS SEEN AT, in order: the one element of `pool` standing there; for a name the table does not hold, the one edge standing there, else the one whose line runs through the place; for an edge, the one edge whose line runs through the place, the way it was seen ([`Live::runs_through`]) - an edge grown or shortened since it was picked; then the other piece of a split edge.
+- `fn seen_at(pick: Sought, pool: &[NameId], live: &Live<'_>) -> Option<Carried>` - THE STEPS BY THE PLACE A PICK WAS SEEN AT, in order: the one element of `pool` standing there; for a name the table does not hold, the one edge standing there, else the one whose line runs through the place; for an edge, the one edge whose line runs through the place, the way it was seen ([`Live::runs_through`]) - an edge grown or shortened since it was picked; then the other piece of a split edge; for a face, the one flat face that holds the place and faces the way seen, the one round face grown or shrunk along its axis, or the one curved face with no axis the place lies on ([`Live::face_holds`]) - a face grown or shrunk since it was picked.
 - `fn same_edge(canonical: qymcad_kernel_port::EdgeName, pool: &[NameId], live: &Live<'_>) -> Option<NameId>` - THE SAME EDGE BETWEEN THE SAME FACES, its faces taken where they were absorbed ([`NameTable::canonical_edge`]): the one edge of `pool` between the faces of `canonical`, whatever its ends; else, of those, the one with the same faces at its ends.
-- `struct Sighting` - Where an element stands now and where a pick saw it.
-- `fn single_rounding(at: Point3) -> f64` - How far a place kept in single precision may stand off the same place in double: half the step of single precision at the largest of its coordinates, in each of the three.
-- `fn same_place(sighting: Sighting) -> bool` - Whether an element stands exactly where a pick saw it: the same point, and the same direction when both have one - facing the same way for a face, either way along an edge - each within the bend of the line an edge is drawn as ([`Bend`]).
 
 ## `qymcad_rebuild::saved`
 
@@ -1081,7 +1154,6 @@ A sketch read as building input: where its plane stands in its part, the region 
 - `pub(crate) fn foreign_seat(view: DocView<'_>, node: &Node, placements: &dyn Placements) -> Option<ForeignSeat>` - The seat of a node that reads its place on a body of another component ([`foreign_read`]), or a sketch of another component ([`foreign_sketch`]): a sketch on a face of another part, an axis along an edge of another part, a profile, a path or a section drawn beside the part, its carry read by `placements`; `None` for every other node.
 - `fn foreign_sketch(view: DocView<'_>, node: &Node) -> Option<Id<ComponentRec>>` - THE COMPONENT OF A SKETCH OF ANOTHER COMPONENT a node builds from, the first of them ([`qymcad_doc::foreign_sketches`]): a profile, a path or a section drawn beside the part, in the assembly or in a part next to it.
 - `pub(crate) fn sketch_carry(ctx: &Ctx<'_>, node: &Node, seat: Option<&ForeignSeat>, sketch: Id<SketchRec>) -> Result<Placement, Refusal>` - THE CARRY OF A SKETCH A NODE BUILDS FROM into the node's own part: none for a sketch of its own part; for a sketch drawn beside it in another component, the carry of the node's seat from that component ([`foreign_seat`]), so the body lands on the sketch wherever the part is moved.
-- `pub(crate) fn face_gone(view: DocView<'_>, node: &Node) -> Option<Refusal>` - The refusal of a sketch held by `node` that stands on a face of a body whose node is gone from the document: the face went with the node, and the sketch says so in its own words rather than as an input not built.
 - `impl ForeignSeat`
   - `pub(crate) fn same_seat(&self, other: &ForeignSeat) -> bool` - Whether two seats carry a face alike: the same components, and carries that move no point of a unit ball by more than [`tol::SAME_POINT`].
 - `pub(crate) enum SeatMiss` - Why a seat gives no carry for what a node reads on another part ([`seat_carry`]).
@@ -1099,7 +1171,10 @@ A sketch read as building input: where its plane stands in its part, the region 
 - `fn retagged<T: Copy>(contour: &Contour<T>, tag: impl Fn(T) -> EdgeFrom) -> Option<Contour<EdgeFrom>>` - `contour` with its tags read through `tag`; `None` when the edges, retagged, are refused as a chain (they were one).
 - `struct RegionLoops` - One region of a profile: its outer loop and the loops it leaves out.
 - `pub(crate) fn carried_profile(ctx: &Ctx<'_>, node: &Node, seat: Option<&ForeignSeat>, contours: &[Id<ContourRec>]) -> Result<ProfileOf, Refusal>` - THE PROFILE OF `contours` ([`profile`]) as `node` builds from it: its plane carried into the node's part when the sketch is drawn beside it ([`sketch_carry`]).
-- `pub(crate) struct ProfileFound` - A profile of contours and faces, with the names its reading carried.
+- `pub(crate) struct ProfileFound` - A profile of contours and faces, with the names its reading carried and the notes of contours left out.
+- `fn lost(ctx: &Ctx<'_>, contour: Id<ContourRec>) -> bool` - Whether the contour `contour` is lost as a region ([`qymcad_doc::DocView::contour_use`]): its sketch holds it, but no profile can be made of it any more.
+- `struct StillFound` - The contours a profile is built from, and the note of those left out.
+- `fn still_found(ctx: &Ctx<'_>, contours: &[Id<ContourRec>], faces: &[FaceRef]) -> StillFound` - THE CONTOURS OF `contours` STILL FOUND: those that lost their curves ([`lost`]) are left out while anything else stays to build from - another contour or a face of `faces` - the profiles still found built and the rest said lost; with nothing left every contour stays, and the first lost is refused.
 - `pub(crate) fn profile_with_faces(ctx: &Ctx<'_>, node: &Node, contours: &[Id<ContourRec>], faces: &[FaceRef], seat: Option<&ForeignSeat>) -> Result<ProfileFound, Refusal>` - THE PROFILE OF CONTOURS AND FACES OF BODIES: the regions of `contours` on their sketch's plane ([`profile`]), then each face of `faces` by its outline - its outer loop less its holes - laid on that plane, or on the face's own plane where no contour is taken.
 - `fn as_drawn(contour: &Contour<EdgeFrom>, curves: &[TaggedCurve<Id<EntityRec>>]) -> Contour<EdgeFrom>` - `contour` as the kernel takes it: a loop that is the whole of one curve of the sketch - a curve drawn closed, or one whose ends were drawn on one point - goes as the curve was drawn.
 - `struct SideRanks` - The side sources of a profile in the order the released program named its walls - by the curve they are cut from, the pieces of one curve in running order - and the place each edge of the wires, in the running order of [`region_sides`], has among them.
@@ -1109,11 +1184,12 @@ A sketch read as building input: where its plane stands in its part, the region 
 - `fn picked_regions<'r>(sketch: &SketchRec, contours: &[Id<ContourRec>], list: &'r [Region<Id<EntityRec>>]) -> Vec<Option<Cow<'r, Region<Id<EntityRec>>>>>` - The region each of `contours` is, by place: the region its record names ([`ContourRec::region_in`]: cut from exactly the curves of its boundary, the nearest its mark where several are), and where two contours of the pick name one region of a set of curves bounding several - a slot and the area beside it, bounded by the same two lines and two arcs - the later takes the next region of the set not taken, in the order the arrangement lists them.
 - `fn region_sides(loops: &RegionLoops, pieces: &PieceSources) -> Vec<SideSource>` - The side sources of one region, outer loop first, in the order the wire runs its edges: a piece of a curve by the rule of the pieces ([`piece_sources`]), an edge of a letter after its text and its place among the text's curves.
 - `fn contour_place(contour: Id<ContourRec>) -> RefusalPlace` - Where a refusal about a contour is placed.
+- `pub(crate) fn usable(ctx: &Ctx<'_>, contour: Id<ContourRec>, asked: ContourAsked) -> Result<(), Refusal>` - WHETHER THE CONTOUR `contour` CAN STILL BE WHAT A PATH OR A SECTION ASKS (`asked`), by the one rule of the document ([`qymcad_doc::DocView::contour_use`]): refused as gone when no sketch holds it, as lost when its sketch holds it but it is not a run or a region.
 - `pub(crate) fn chain(ctx: &Ctx<'_>, contour_id: Id<ContourRec>) -> Result<ChainOf, Refusal>` - The curves of a contour end to end, as a path or a section: its outline by the document's door ([`SketchRec::contour_outline`]), the outer loop of its region when it closes, the chain of its curves when it is open, so a section is the very loop the view draws.
 - `pub(crate) fn named_section(ctx: &Ctx<'_>, contour_id: Id<ContourRec>) -> Result<NamedSection, Refusal>` - The first section of a loft: its chain as [`chain`] reads it, each curve of its outline a side named after the curve (a curve cut into several edges by its neighbours, each piece after the curve crossing it at its start), as the walls of a prism are.
 - `pub(crate) struct NamedSection` - The first section of a loft with the sides its edges name.
 - `pub(crate) struct ChainOf` - A chain of curves of a contour on its plane.
-- `pub(crate) fn line_ends(sketch: &SketchRec, line: Id<EntityRec>) -> Result<Segment2, Refusal>` - The ends of a line of the sketch, lifted onto its plane.
+- `pub(crate) fn line_axis(sketch: &SketchRec, frame: Frame3, line: Id<EntityRec>, reader: AnyId) -> Result<qymcad_math::AxisLine, Refusal>` - The axis of the line `line` of `sketch` laid by `frame` ([`SketchRec::line_axis`]), refused at `reader` where the line is gone, is no line, or has no size.
 
 ## `qymcad_rebuild::translate::copies`
 
@@ -1136,7 +1212,8 @@ The translators of the nodes that copy, place or combine whole bodies, and of th
 - `fn move_placement(ctx: &Ctx<'_>, node: Id<Node>) -> Result<Placement, Refusal>` - The placement of a move: the turns about the part's X, then Y, then Z, through its origin, then the shift.
 - `pub(super) fn move_body(ctx: &Ctx<'_>, node: Id<Node>, f: &MoveFeature) -> Result<Asked, Refusal>` - A body moved and turned rigidly.
 - `pub(super) fn piece(ctx: &Ctx<'_>, f: &PieceFeature) -> Result<Asked, Refusal>` - A piece of another part made a part of its own, in the same place.
-- `fn other_body(ctx: &Ctx<'_>, node: Id<Node>, part: Id<qymcad_doc::ComponentRec>) -> Result<BodyKey, Refusal>` - The body of the other part a node repeats.
+- `struct OtherBodies` - The bodies of the other part a node repeats ([`Ctx::other_bodies`]) as the kernel holds them: the first, worked on, and the others, set beside it.
+- `fn other_bodies(ctx: &Ctx<'_>, node: Id<Node>, part: Id<qymcad_doc::ComponentRec>) -> Result<OtherBodies, Refusal>` - The bodies of the other part `part` that `node` repeats, held by the kernel ([`OtherBodies`]).
 - `pub(super) fn mirror_part(ctx: &Ctx<'_>, node: Id<Node>, f: &MirrorPartFeature) -> Result<Asked, Refusal>` - The body of another part reflected through a plane through its origin.
 - `pub(super) fn instance(ctx: &Ctx<'_>, node: Id<Node>, f: InstanceFeature) -> Result<Asked, Refusal>` - The body of another part repeated one to one.
 - `pub(super) fn import(ctx: &Ctx<'_>, node: Id<Node>, f: &ImportFeature) -> Result<Asked, Refusal>` - A solid of an imported exact file, at the scale the node gives.
@@ -1145,14 +1222,15 @@ The translators of the nodes that copy, place or combine whole bodies, and of th
 
 ## `qymcad_rebuild::translate::counted`
 
-THE END EACH EDGE OF A FILLET COUNTS ITS SHARES FROM ([`qymcad_doc::CountedFrom`]): the vertex the document names,
+THE END EACH EDGE OF A BLEND COUNTS ITS SHARES FROM ([`qymcad_doc::CountedFrom`]): the vertex the document names,
 
-- `pub(super) struct Turned` - The edges of a fillet counted from the end the body walks them to, not from.
-- `pub(super) fn turned(ctx: &Ctx<'_>, on: TurnedOn<'_>, found: &mut Vec<Found>) -> Turned` - The edges of `fillet` on `body` counted from their other end: each edge among `edges`, the edges the fillet rounds, that the document counts from a vertex standing apart from where the body starts it.
-- `pub(super) struct TurnedOn` - The fillet whose ends are read: the body it rounds, its record and the edges it rounds.
+- `pub(super) struct Turned` - The edges of a blend counted from the end the body walks them to, not from.
+- `pub(super) fn turned(ctx: &Ctx<'_>, on: TurnedOn<'_>, found: &mut Vec<Found>) -> Turned` - The edges of a blend on `body` counted from their other end: each edge among `edges`, the edges the blend works, that the document counts from a vertex standing apart from where the body starts it.
+- `pub(super) struct TurnedOn` - The blend whose ends are read: the body it works, the ends its record names and the edges it works.
 - `impl Turned`
   - `fn share(&self, edge: NameId, share: Relative) -> Relative` - `share` of `edge` as the kernel counts it.
-  - `pub(super) fn laid(&self, mut ask: FilletAsk) -> FilletAsk` - `ask` with its shares laid the way the kernel counts them: each point along a turned edge at `1 - s`; each set of a span of its own split into its turned and its other edges, the turned ones spanning `(1 - e, 1 - s)`; the turned edges with no span of their own given the fillet's span turned.
+  - `pub(super) fn laid(&self, mut ask: FilletAsk) -> FilletAsk` - `ask` with its shares laid the way the kernel counts them: each point along a turned edge at `1 - s`, its spans as [`Turned::spans`] lays them.
+  - `pub(super) fn spans(&self, partial: FilletPartial, given: Vec<EdgeSpan>) -> Vec<EdgeSpan>` - The spans of a blend laid the way the kernel counts them: each set of a span of its own split into its turned and its other edges, the turned ones spanning `(1 - e, 1 - s)`; the turned edges with no span of their own given the blend's span `partial` turned.
 - `fn back(share: Relative) -> Relative` - A share counted from the other end.
 
 ## `qymcad_rebuild::translate::finish`
@@ -1169,13 +1247,14 @@ The translators of the nodes that change a body in place: fillet, chamfer, shell
 - `fn legs_radius(ctx: &Ctx<'_>, node: Id<Node>, f: &FilletFeature, from: ReferenceFace) -> Result<FilletRadius, Refusal>` - The size of a fillet of legs of their own as the kernel is asked: two legs, or a chord turned, the first face of each edge `from`.
 - `fn radius_of(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<FilletRadius, Refusal>` - The radius of a fillet of the document as the kernel is asked: one radius or a chord across its edges, radii at vertices and at points along the edges, or a radius of its own for each edge given one; the vertices and edges read carried into `found`.
 - `fn own_radii(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<Vec<EdgeRadius>, Refusal>` - The edges of a fillet given radii of their own, as sets of names and their radii; an edge named twice refused.
-- `fn own_spans(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<Vec<EdgeSpan>, Refusal>` - The edges of a partial fillet given a span of their own, each set with its shares; none where the fillet rounds whole edges.
+- `struct SpanOf` - The span of the edges of a blend, a fillet or a chamfer: its node, the body, how much of each edge, the edges given a span of their own and the names of the edges it works.
+- `fn own_spans(ctx: &Ctx<'_>, on: SpanOf<'_>, found: &mut Vec<Found>) -> Result<Vec<EdgeSpan>, Refusal>` - The edges of a partial blend given a span of their own, each set with its shares; none where the blend works whole edges.
 - `struct OwnSetsOf` - The sets of edges of a blend given a size of their own, as the document picks them.
 - `struct OwnSet` - The edges of a set and the place its values are kept at.
 - `fn own_sets(ctx: &Ctx<'_>, of: OwnSetsOf<'_>, found: &mut Vec<Found>) -> Result<Vec<OwnSet>, Refusal>` - THE SETS OF EDGES OF A BLEND OF A SIZE OF THEIR OWN, each resolved with the place of its values and the edges carried on the way written to `found`; an edge named in two sets refused as `twice` says.
 - `fn vertex_radii(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<Vec<RadiusAt>, Refusal>` - The radii a fillet gives at vertices, each at the point of its vertex.
 - `fn point_radii(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<Vec<RadiusAlong>, Refusal>` - The radii a fillet gives at points along its edges, each counted from the start of its edge: a point on an edge the fillet does not round, and two points at one share of an edge, refused.
-- `fn partial_of(ctx: &Ctx<'_>, node: Id<Node>, f: &FilletFeature) -> Result<FilletPartial, Refusal>` - How much of each edge a fillet rounds, as the kernel takes it: a span ending where it starts is refused where the record enters the kernel - a file read into a rebuild reaches no check of the session.
+- `fn partial_of(ctx: &Ctx<'_>, node: Id<Node>, partial: &qymcad_doc::FilletPartial) -> Result<FilletPartial, Refusal>` - How much of each edge a blend works, as the kernel takes it: a span ending where it starts is refused where the record enters the kernel - a file read into a rebuild reaches no check of the session.
 - `fn overflow_of(overflow: qymcad_doc::BlendOverflow) -> BlendOverflow` - What a blend does where its contact runs off its face, as the kernel takes it.
 - `fn corner_of(ctx: &Ctx<'_>, node: Id<Node>, corner: &DocFilletCorner) -> Result<FilletCorner, Refusal>` - How the roundings of a fillet of the document meet at a corner, as the kernel is asked: the setback read as the node's distance.
 - `fn section_of(ctx: &Ctx<'_>, node: Id<Node>, section: &DocFilletSection) -> Result<FilletSection, Refusal>` - The curve across a fillet of the document, as the kernel is asked: the shoulder of a conic read as the node's rho.
@@ -1225,7 +1304,7 @@ THE TRANSLATOR from a node of the timeline to the one build request of the kerne
 - `impl Asked`
   - `pub(crate) fn on(source: Option<KernelKey>, work: Work) -> Asked` - A work on `source` named after the node alone, staying one body.
   - `pub(crate) fn lost_edges(mut self, resolved: &Resolved) -> Asked` - The same, saying the edges of a blend that were gone: the rest are built, and the node is yellow with how many of the asked were left out, as a blend the kernel could not take wholly says it.
-  - `pub(crate) fn dropping(mut self, slots: &[BodySlot]) -> Asked` - The same, the pieces of `slots` not made.
+  - `pub(crate) fn noted(mut self, notes: Vec<NodeNote>) -> Asked` - The same, with the notes said before the kernel answers (contours of a profile left out).
   - `pub(crate) fn found(mut self, found: Vec<Found>) -> Asked` - The same, with the names carried on the way.
   - `pub(crate) fn parting(mut self) -> Asked` - The same, its result parting into slots.
   - `pub(crate) fn parting_by(mut self, meets: &Meets) -> Asked` - The same, parting as the tool's combine says: a cut, an intersection and an addition part their body - a part holds as many bodies as come apart - a new body stays one body however many solids it holds.
@@ -1250,6 +1329,8 @@ The translators of the nodes that make a solid from a profile or from numbers: p
 - `struct UpToFace` - The face a prism runs up to, as its extent names it.
 - `fn reach(on: &PrismOn<'_, '_>, extent: &Extent, ends: ToolEnds, found: &mut Vec<Found>) -> Result<PrismReach, Refusal>` - How far a prism reaches by its extent, the names read on the way added to `found`.
 - `fn up_to_face(on: &PrismOn<'_, '_>, to: UpToFace<'_>, found: &mut Vec<Found>) -> Result<PrismReach, Refusal>` - The reach up to a face, met where [`face_met`] says.
+- `struct FacesMet` - The faces a prism ends on, of one body, held, and where their body stands in the prism's part.
+- `fn faces_met(on: &PrismOn<'_, '_>, body: qymcad_doc::BodyRef, face: &qymcad_doc::TopoRef, found: &mut Vec<Found>) -> Result<FacesMet, Refusal>` - THE FACES A PRISM ENDS ON, AS THE KERNEL MEETS THEM: every face the reference names on its body, carried as [`face_met`] carries one - each region of the prism ends on the one its run meets.
 - `struct FaceMet` - A face a prism ends on or follows, held, and where its body stands in the prism's part.
 - `fn face_met(on: &PrismOn<'_, '_>, body: qymcad_doc::BodyRef, face: &qymcad_doc::TopoRef, found: &mut Vec<Found>) -> Result<FaceMet, Refusal>` - A FACE A PRISM ENDS ON OR FOLLOWS, AS THE KERNEL MEETS IT: a face of this part on its body; a face of another part on the body of that part, carried to where the part stands here - flat or curved alike.
 - `fn turn_of(angle: Angle, way: DocWay) -> RevolveTurn` - The turn of a revolve as the kernel reads it: to one side the way the sign of the angle says, or half each way.

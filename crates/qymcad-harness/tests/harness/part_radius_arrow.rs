@@ -266,7 +266,7 @@ fn each_edge_with_its_own_span_moves_its_own_arrow_and_leaves_the_other_edge_be(
 
 /// A SHARE DRAGGED PAST THE START OF ITS EDGE STOPS THERE: the arrow of the start of a span of the top front edge of
 /// the block (its start a quarter along, 10 mm in) dragged back 60 points - past the start of the edge - leaves the
-/// start at the least share the field takes, a hundredth, not below it.
+/// start at the very start of the edge, 0, not below it.
 #[test]
 fn a_share_dragged_past_the_start_of_its_edge_stops_at_the_least_the_field_takes() {
     let mut driver = start("span-arrow-past");
@@ -286,11 +286,74 @@ fn a_share_dragged_past_the_start_of_its_edge_stops_at_the_least_the_field_takes
     driver.quit();
     // past the edge's start by far: 0.25 less the share dragged is below zero
     assert!(0.25 - mm / 40.0 < -0.05, "the drag of {mm} mm did not reach past the start");
-    // the least share a span takes is a hundredth: a span starting at 0 is no span of the edge
+    // the least share a span takes is the very start of the edge
     assert!(
-        start_after.is_some_and(|s| (s - 0.01).abs() < 1e-9),
-        "dragged past the start, the start reads {start_after:?}, not the least 0.01"
+        start_after.is_some_and(|s| s.abs() < 1e-9),
+        "dragged past the start, the start reads {start_after:?}, not the very start 0"
     );
+}
+
+/// A tool that blends a span of an edge, and the kind of node it makes.
+struct Blending {
+    code: qymcad_tool::Code,
+    node: qymcad_doc::FeatureCode,
+}
+
+/// The start and the end of a span as typed, in per cent.
+#[derive(Clone, Copy)]
+struct TypedSpan {
+    from: &'static str,
+    to: &'static str,
+}
+
+/// A SPAN OF AN EDGE IS TYPED IN PER CENT FROM THE VERY START TO THE VERY END, ROUNDED OR BEVELLED: the fillet and the
+/// chamfer of the top front edge of the block, their span ticked, its start typed 0 and its end 50, then its start 50
+/// and its end 100 - each typed number is taken as per cent (the field reads 0, 50, 100 back), and the blend of half
+/// the edge from either vertex builds. Reported behaviour: the field of the span said 0.1 .. 0.99 and refused whatever
+/// was typed; the chamfer had no span.
+#[test]
+fn a_span_of_an_edge_is_typed_in_per_cent_from_the_very_start_to_the_very_end_rounded_or_bevelled() {
+    let mut faults = Vec::new();
+    let tools = [
+        Blending { code: code!("fillet"), node: qymcad_doc::FeatureCode::Fillet },
+        Blending { code: code!("chamfer"), node: qymcad_doc::FeatureCode::Chamfer },
+    ];
+    let spans = [TypedSpan { from: "0", to: "50" }, TypedSpan { from: "50", to: "100" }];
+    for blending in &tools {
+        for &TypedSpan { from, to } in &spans {
+            let mut driver = start(&format!("span-typed-{}-{from}-{to}", blending.code.as_str()));
+            Fixture::Block.build(&mut driver).expect("the block");
+            let tool = driver.tool("part", blending.code.clone()).expect("the tool");
+            driver.take(&tool).expect("taken");
+            driver.click_aim(&Aim::Edge(TOP_FRONT)).expect("the edge");
+            driver
+                .set_switch(&SwitchIs { key: SwitchKey::of(code!("span")), is: Lit::On })
+                .expect("Span of the edge ticked");
+            driver.settle().expect("settled");
+            let start_key = FieldKey::of(code!("span-start"));
+            let end_key = FieldKey::of(code!("span-end"));
+            let typed = driver.type_field(&end_key, to).and_then(|()| driver.type_field(&start_key, from));
+            driver.settle().expect("settled");
+            let start_read = crate::item_number(&driver, &start_key, 0);
+            let end_read = crate::item_number(&driver, &end_key, 0);
+            driver.enter().expect("Enter");
+            driver.settle().expect("settled");
+            let built = crate::part_view::outcome_of(&mut driver, blending.node);
+            driver.quit();
+            // a number typed is per cent: 50 reads back as the share 0.5
+            let as_typed = |got: Option<f64>, text: &str| {
+                got.is_some_and(|got| text.parse::<f64>().is_ok_and(|per_cent| (got - per_cent / 100.0).abs() < 1e-9))
+            };
+            let same = as_typed(start_read, from) && as_typed(end_read, to);
+            if typed.is_err() || !same || built != Some(qymcad_rebuild::NodeOutcome::Built) {
+                faults.push(format!(
+                    "{:?} {from} .. {to}: typed {typed:?}, read {start_read:?} .. {end_read:?}, built {built:?}",
+                    blending.node
+                ));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
 }
 
 /// A DRAG OF A HANDLE COUNTS FROM WHERE THE BUTTON WENT DOWN, in steps of any size: the arrow of the radius of a
@@ -373,4 +436,60 @@ fn the_arrow_of_the_leg_of_a_chamfer_stands_out_of_the_corner_and_a_drag_moves_t
         field: code!("leg"),
         per: std::f64::consts::SQRT_2,
     });
+}
+
+/// THE ARROW OF THE END A SPAN COUNTS FROM, CLICKED, COUNTS THE SPAN FROM THE OTHER END, rounded or bevelled: the
+/// fillet and the chamfer of the top front edge of the block, their span ticked and typed 10 .. 30 per cent - the arrow
+/// of the start of the span stands on one half of the edge; the arrow of the counting end clicked at its tip, it stands
+/// on the other half, and the blend builds. Reported behaviour: the chamfer had no arrow of the counting end, its span
+/// counted from the first vertex alone.
+#[test]
+fn the_arrow_of_the_counting_end_clicked_counts_the_span_from_the_other_end_rounded_or_bevelled() {
+    let mut faults = Vec::new();
+    let tools = [
+        Blending { code: code!("fillet"), node: qymcad_doc::FeatureCode::Fillet },
+        Blending { code: code!("chamfer"), node: qymcad_doc::FeatureCode::Chamfer },
+    ];
+    for blending in &tools {
+        let mut driver = start(&format!("span-count-end-{}", blending.code.as_str()));
+        Fixture::Block.build(&mut driver).expect("the block");
+        let tool = driver.tool("part", blending.code.clone()).expect("the tool");
+        driver.take(&tool).expect("taken");
+        driver.click_aim(&Aim::Edge(TOP_FRONT)).expect("the edge");
+        driver
+            .set_switch(&SwitchIs { key: SwitchKey::of(code!("span")), is: Lit::On })
+            .expect("Span of the edge ticked");
+        driver.settle().expect("settled");
+        let typed = driver
+            .type_field(&FieldKey::of(code!("span-end")), "30")
+            .and_then(|()| driver.type_field(&FieldKey::of(code!("span-start")), "10"));
+        driver.settle().expect("settled");
+        let start_arrow = |driver: &Driver| {
+            driver
+                .harness()
+                .held(|tool| {
+                    tool.derived.handles.iter().find(|h| h.handle.as_str() == "span-start-arrow").map(|h| h.at)
+                })
+                .flatten()
+        };
+        let before = start_arrow(&driver);
+        let tip = crate::laid_handles(&mut driver).and_then(|handles| crate::tip_on_screen(&handles, "count-end"));
+        let clicked = tip.map(|tip| driver.click(qymcad_ui::pos_of(tip)));
+        driver.settle().expect("settled");
+        let after = start_arrow(&driver);
+        driver.enter().expect("Enter");
+        driver.settle().expect("settled");
+        let built = crate::part_view::outcome_of(&mut driver, blending.node);
+        driver.quit();
+        // the edge runs x 0 .. 40: the start of the span 10 per cent from one end stands on the other half once turned
+        let halves = before.is_some_and(|b| after.is_some_and(|a| (b.x - 20.0) * (a.x - 20.0) < 0.0));
+        if typed.is_err() || clicked.is_none() || !halves || built != Some(qymcad_rebuild::NodeOutcome::Built) {
+            faults.push(format!(
+                "{:?}: typed {typed:?}, the end's arrow clicked {clicked:?}, the span's start {before:?} -> {after:?}, \
+                 built {built:?}",
+                blending.node
+            ));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
 }

@@ -8,8 +8,8 @@
 //!
 //! The frames of a drag solve one sketch twice a frame, and only the part of the point dragged moves: on the sketch of
 //! 566 curves of the case example every part was laid out and its residual read in each of the two solves, the dragged
-//! part alone changing. An answer the clock cut or did not begin is not remembered, and none is taken while the clock is out: what
-//! the steps make is remembered, not what the time allowed.
+//! part alone changing. An answer the clock cut or did not begin is not remembered, and none is taken while the clock
+//! is out: what the steps make is remembered, not what the time allowed.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -27,7 +27,8 @@ pub(crate) struct PartMemory {
     answers: BTreeMap<PartTold, Remembered>,
 }
 
-/// What a part is told by: the key of its first point, or of its first constraint for a part of none.
+/// What a part is told by: the key of its first free point ([`Part::first_free`]), or of its first constraint for a
+/// part of none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum PartTold {
     Point(PointKey),
@@ -36,7 +37,7 @@ enum PartTold {
 
 impl PartTold {
     fn of(part: &Part, accepted: &Accepted<'_>) -> Option<PartTold> {
-        let point = part.points.first().and_then(|i| accepted.points.get(*i)).map(|p| PartTold::Point(p.key));
+        let point = part.first_free(accepted).map(PartTold::Point);
         point.or_else(|| {
             part.constraints.first().and_then(|k| accepted.constraints.get(*k)).map(|c| PartTold::Constraint(c.key))
         })

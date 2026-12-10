@@ -10,8 +10,9 @@
 //! pair of its faces and its place among the runs of that pair, so the names stay while the mesh does.
 //!
 //! The vertices are the welded corners where a run starts or ends, each named by the kernel's rule for a vertex
-//! ([`VertexName::of_meetings`] of the runs ending there: the end of a run alone): a run is chained over welded corners, so its ends are corners of
-//! the weld and two runs ending together end at the same corner, with no distance to compare.
+//! ([`VertexName::of_meetings`] of the runs ending there: the end of a run alone): a run is chained over welded
+//! corners, so its ends are corners of the weld and two runs ending together end at the same corner, with no distance
+//! to compare.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -155,7 +156,9 @@ fn lay_runs(
             let Some(edge) = edge_of(id, &run) else { continue };
             out.names.push(NewName::Edge { id, name });
             out.edges.push(edge);
-            out.lines.push(EdgeLine { name: id, points: run, junction: Junction::Sharp { lean: None } });
+            // the two faces of the mesh the run lies between, or the one face a border of the mesh ends
+            let faces = if pair.low == pair.high { vec![pair.low] } else { vec![pair.low, pair.high] };
+            out.lines.push(EdgeLine { name: id, points: run, junction: Junction::Sharp { lean: None }, faces });
             match (chain.first(), chain.last()) {
                 (Some(start), Some(end)) if start == end => {
                     meetings.entry(*start).or_default().push(MeetingEdge { edge: id, ends: EdgeEnds::Both });

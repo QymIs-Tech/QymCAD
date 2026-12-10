@@ -92,7 +92,10 @@ pub(crate) fn source_names(ctx: &Ctx<'_>, source: &ProjectionSource) -> Result<S
     }
 }
 
-/// THE EDGES OF THE OUTLINE OF `face` on `body` as built, its outer loop and its holes, by their live names.
+/// THE EDGES OF THE OUTLINE OF `face` on `body` as built, its outer loop and its holes, by their live names: the edges
+/// the kernel lists with the face on one of their sides now ([`qymcad_kernel_port::EdgeLine::faces`]). Read by the
+/// faces an edge's name says it was made between, the edges of a strip of a face split by a piece added on it do not
+/// all name the strip, and the strip has no closed outline.
 pub(crate) fn face_edges(
     ctx: &Ctx<'_>,
     body: qymcad_doc::BodyRef,
@@ -101,13 +104,7 @@ pub(crate) fn face_edges(
     let body = BodyKey::from(body);
     let one = ctx.resolve_one(face, body, what(key!("rebuild-what-projected-face")))?;
     let derived = ctx.body(body)?;
-    let names = derived
-        .built
-        .edges()
-        .iter()
-        .map(|e| e.name)
-        .filter(|e| ctx.names.edge_name(*e).is_some_and(|n| n.faces.holds(one.name)))
-        .collect();
+    let names = derived.edges_on(one.name).collect();
     Ok(FaceEdges { edges: SourceEdges { body, names, found: carried(&one.resolved) }, face: one.name })
 }
 
@@ -212,7 +209,8 @@ impl Derived {
     ) -> Option<Result<Vec<ProjectedEdge>, Refusal>> {
         let view = state.view();
         let frame = self.sketch(sketch)?.frame;
-        let part = qymcad_doc::node_holding(view, AnyId::Sketch(sketch))?.part;
+        let holder = qymcad_doc::node_holding(view, AnyId::Sketch(sketch))?;
+        let part = holder.part;
         let chain = Chain::of(view);
         let names = self.names_shared();
         let imports = BTreeMap::new();
@@ -227,6 +225,7 @@ impl Derived {
             imports: &imports,
             witnesses: WitnessDesk { before: self.witnesses(), seen: None },
             read: None,
+            standing: self.standing(holder.id),
         };
         Some(source_edges(&ctx, &Onto { frame, part, placements: self.assembly() }, source))
     }

@@ -115,7 +115,7 @@ pub(super) fn fillet(ocx: &mut OpCx<'_>, ask: &FilletAsk) -> Result<Made, Refuse
         ),
     )?;
     let key = state.with(asked);
-    let form = FilletForm { corner: ask.corner, section: ask.section, partial: ask.partial };
+    let form = FilletForm { corner: ask.corner, section: ask.section };
     let on = Rounding {
         cx: ocx.cx,
         memo: ocx.memo,
@@ -123,6 +123,7 @@ pub(super) fn fillet(ocx: &mut OpCx<'_>, ask: &FilletAsk) -> Result<Made, Refuse
         state: &state,
         chain: ask.chain,
         overflow: ask.overflow,
+        partial: ask.partial,
         spans: &ask.spans,
         turned: &ask.turned,
         form,
@@ -200,7 +201,7 @@ pub(super) fn overflow_asked(asked: Asked, overflow: BlendOverflow) -> Asked {
 
 /// The key of a rounding of a span of each edge, told apart by the shares the span runs between; the whole edge adds
 /// nothing to its key.
-fn partial_asked(asked: Asked, partial: FilletPartial, spans: &[EdgeSpan]) -> Asked {
+pub(super) fn partial_asked(asked: Asked, partial: FilletPartial, spans: &[EdgeSpan]) -> Asked {
     match partial {
         FilletPartial::Whole => asked,
         FilletPartial::Span { start, end } => {
@@ -246,6 +247,8 @@ struct Rounding<'a> {
     chain: ChainReach,
     /// What it does where its contact runs off its face past an edge.
     overflow: BlendOverflow,
+    /// How much of each edge it rounds.
+    partial: FilletPartial,
     /// The edges given a span of their own.
     spans: &'a [EdgeSpan],
     /// The edges of a rounding of two legs whose first leg lies on the other face of their pair.
@@ -264,6 +267,7 @@ impl Rounding<'_> {
             chain: self.chain,
             turned: &[],
             overflow: self.overflow,
+            partial: self.partial,
             spans: self.spans,
         };
         let group = Group { edges, radius };
@@ -291,15 +295,15 @@ fn stepped_size(
     largest: Length,
     size: &dyn Fn(f64) -> FilletSize<'static>,
 ) -> Result<Made, Refused> {
-    let Rounding { cx, source, chain, overflow, spans, turned, .. } = on;
-    let blended = Blended { source, edges: &chosen.edges, chain, turned, overflow, spans };
+    let Rounding { cx, source, chain, overflow, partial, spans, turned, .. } = on;
+    let blended = Blended { source, edges: &chosen.edges, chain, turned, overflow, partial, spans };
     stepped(chosen, largest, &|f| bridge::fillet(cx, blended, size(f), on.form))
 }
 
 /// The fillet of the chosen edges at `radius`.
 fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Result<Made, Refused> {
-    let Rounding { cx, source, chain, overflow, spans, turned, .. } = on;
-    let blended = Blended { source, edges: &chosen.edges, chain, turned, overflow, spans };
+    let Rounding { cx, source, chain, overflow, partial, spans, turned, .. } = on;
+    let blended = Blended { source, edges: &chosen.edges, chain, turned, overflow, partial, spans };
     match radius {
         FilletRadius::Constant { radius } => {
             let radius = *radius;
@@ -321,7 +325,7 @@ fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Resu
                     }
                     // a span of each edge is not tried edge by edge on the whole edges: its refusal stands with the
                     // largest share of the radius that builds
-                    _ if on.form.partial != FilletPartial::Whole => {
+                    _ if on.partial != FilletPartial::Whole => {
                         Err(chosen.scoped(with_largest_share(refused, &work, chosen.edges.len())))
                     }
                     (_, RefusalReason::BlendNotBuilt { .. }) if let Some(made) = ran_out(on, chosen, radius) => {
@@ -478,6 +482,7 @@ fn ran_out(on: Rounding<'_>, chosen: &Chosen, radius: Length) -> Option<Made> {
         chain: on.chain,
         turned: &[],
         overflow: on.overflow,
+        partial: on.partial,
         spans: on.spans,
     };
     RUN_OUT_OVER.iter().find_map(|over| {
@@ -499,9 +504,10 @@ fn setback_refused(on: Rounding<'_>, chosen: &Chosen, size: FilletSize<'_>, refu
         chain: on.chain,
         turned: &[],
         overflow: on.overflow,
+        partial: on.partial,
         spans: on.spans,
     };
-    let met = FilletForm { corner: FilletCorner::Ball, section: on.form.section, partial: on.form.partial };
+    let met = FilletForm { corner: FilletCorner::Ball, section: on.form.section };
     if bridge::fillet(on.cx, blended, size, met).is_ok() {
         Refused::of(RefusalReason::CornerSetbackNotBuilt { setback: distance }, "fillet/corner")
     } else {
@@ -512,8 +518,15 @@ fn setback_refused(on: Rounding<'_>, chosen: &Chosen, size: FilletSize<'_>, refu
 /// Whether `edges` round together at `radius` as the door builds a size: at it, at the exact construction of its
 /// limiting case, or a hair short.
 fn size_builds(on: Rounding<'_>, edges: &[NameId], radius: Length) -> bool {
-    let blended =
-        Blended { source: on.source, edges, chain: on.chain, turned: &[], overflow: on.overflow, spans: on.spans };
+    let blended = Blended {
+        source: on.source,
+        edges,
+        chain: on.chain,
+        turned: &[],
+        overflow: on.overflow,
+        partial: on.partial,
+        spans: on.spans,
+    };
     let work = |f: f64| on.group(edges, Length::mm(radius.mm * f));
     let limit = || bridge::limit(on.cx, blended, BlendSize::Fillet { radius }, LimitCorners::Apart, &[]);
     let held = || bridge::room(on.cx, blended).is_ok_and(|rooms| held_at_the_limit(&rooms, radius));
@@ -528,7 +541,8 @@ fn arc_limit<'l>(
     on: Rounding<'_>,
     limit: &'l dyn Fn() -> Result<Shape, Refused>,
 ) -> Option<&'l dyn Fn() -> Result<Shape, Refused>> {
-    let FilletForm { section, partial, .. } = on.form;
+    let FilletForm { section, .. } = on.form;
+    let partial = on.partial;
     let rolls = match on.overflow {
         BlendOverflow::KeepEdge | BlendOverflow::Auto => true,
         BlendOverflow::KeepSurface => false,

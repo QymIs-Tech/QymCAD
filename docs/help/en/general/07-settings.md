@@ -55,8 +55,13 @@ In the editor:
 - **colours by section** — window, grid, sketch, dimensions, selection, bodies, planes, previews,
   constraints, assembly, outlines, states, view cube, interface.
 
-Your scheme is a **file** in the settings folder (“Open the folder”). It can be sent as a single
-file: the file is named after the scheme, so it is recognisable in the folder at a glance.
+Your scheme is a **file** in the folder of schemes: **Open the folder of schemes** over the list of
+schemes shows it. It can be sent as a single file: the file is named after the scheme, so it is
+recognisable in the folder at a glance. A scheme someone sent you goes into that folder; it is listed
+the next time the program starts.
+
+An icon theme of your own is a folder or a `.qicons` file in the folder of icon themes: **Open the
+folder of icon themes** under the list of themes shows it. A theme put there shows in the list by itself.
 
 ## Where the settings live
 

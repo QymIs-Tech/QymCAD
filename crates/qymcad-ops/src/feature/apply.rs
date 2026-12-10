@@ -23,8 +23,12 @@ pub(crate) fn apply_feature(op: &FeatureOp, edit: &mut Edit<'_>, ctx: &ApplyCtx<
     match op {
         FeatureOp::Create(new) => create(edit, ctx, new),
         FeatureOp::Change(change) => change_kind(edit, ctx, change),
-        FeatureOp::NewDatum(new) => datum::make(edit, new),
-        FeatureOp::ChangeDatum(change) => datum::change(edit, change),
+        FeatureOp::NewDatum(new) => datum::make(edit, new, ctx.facts),
+        FeatureOp::ChangeDatum(change) => datum::change(edit, change, ctx.facts),
+        FeatureOp::DatumWhereItStands(node) => {
+            let change = super::datum_where_it_stands(edit.view().as_view(), ctx.facts, *node)?;
+            datum::change(edit, &change, ctx.facts)
+        }
         FeatureOp::MoveBody(moved) => body::move_body(edit, moved),
         FeatureOp::PieceToPart(piece) => body::piece_to_part(edit, piece),
         FeatureOp::DeleteBody(made) => body::delete_body(edit, *made),
@@ -46,7 +50,7 @@ fn create(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, new: &NewFeature) -> Result<A
     // a sketch read from below that cannot come up as it lies is fixed where it stands, its plane where this goes
     let to_fix = super::sketch_fixed::to_fix(view, ctx.facts, &kind, new.part, new.place)?;
     let fixed = super::sketch_fixed::fix(edit, &to_fix, new.place)?;
-    let node = Node { id: edit.new_id(), name, kind, part: new.part, state: NodeState::Active };
+    let node = Node { id: edit.new_id(), name, kind, part: new.part, state: NodeState::Active, dropped: Vec::new() };
     let id = edit.timeline().insert(node, fixed.place)?;
     if let Some(body) = carried {
         edit.timeline().hand_on(body, id)?;

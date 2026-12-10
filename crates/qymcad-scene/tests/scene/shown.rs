@@ -320,7 +320,8 @@ struct DatumSeen {
 
 /// A DATUM IS SHOWN FROM EVERY ASSEMBLY ITS PART STANDS IN, as the part's body is: a datum plane of the part of
 /// [`nested`] stands as its own from the part, from the sub-assembly and from the root; the part or the sub-assembly
-/// ticked off hides it. Reported behaviour: a datum axis of a part could not be clicked from the sub-assembly it stood in.
+/// ticked off hides it. Reported behaviour: a datum axis of a part could not be clicked from the sub-assembly it stood
+/// in.
 #[test]
 fn a_datum_is_shown_from_every_assembly_its_part_stands_in() {
     let Nested { mut bench, sub, part, .. } = nested("shown-datum-from-above");
@@ -394,8 +395,9 @@ struct DatumSwitched {
 
 /// THE SWITCH OF THE DATUMS HIDES THOSE OF THE PARTS IN AN ASSEMBLY, as the switch of the contours hides their
 /// sketches: off, a datum plane of the part of [`nested`] is hidden from the sub-assembly and the root unless the tool
-/// in hand asks for it, and stands from the part itself; on, it stands unless its own tick hides it. A datum plane of
-/// the root assembly stands by its tick alone. Red before: no switch, and no datum could be made in an assembly.
+/// in hand asks for it, and stands from the part itself; on, it stands unless its own tick hides it - and asked in hand
+/// (selected whole) it stands through its tick too. A datum plane of the root assembly stands by its tick alone.
+/// Reported behaviour: no switch hid the datums of the parts, and no datum could be made in an assembly.
 #[test]
 fn the_switch_of_the_datums_hides_those_of_the_parts_in_an_assembly_and_a_tick_hides_one() {
     let Nested { mut bench, sub, part, .. } = nested("shown-datum-switch");
@@ -423,7 +425,8 @@ fn the_switch_of_the_datums_hides_those_of_the_parts_in_an_assembly_and_a_tick_h
         case(vec![], Outlines::OnlyInHand, None, Asked::InHand, own),
         case(vec![sub, part], Outlines::OnlyInHand, None, Asked::Not, own),
         case(vec![], Outlines::Shown, Some(Visibility::Hidden), Asked::Not, hand),
-        case(vec![], Outlines::OnlyInHand, Some(Visibility::Hidden), Asked::InHand, hand),
+        // asked in hand - selected whole in the tree - it stands though its tick hides it
+        case(vec![], Outlines::OnlyInHand, Some(Visibility::Hidden), Asked::InHand, own),
         case(vec![sub, part], Outlines::Shown, Some(Visibility::Hidden), Asked::Not, hand),
         case(vec![], Outlines::Shown, Some(Visibility::Shown), Asked::Not, own),
     ];
@@ -508,10 +511,10 @@ struct SketchingRow {
     want: Shown,
 }
 
-/// A SKETCH OF A NEIGHBOUR STANDS BESIDE THE PART WORKED IN AS ITS BODIES DO: a rectangle sketched in a first part, seen
-/// from inside a second - a ghost with the neighbours shown, so a region of it is picked into an extrusion of the second,
-/// a sketch of the second open or not, unless "Show sketches" hides every other sketch; hidden with the neighbours
-/// hidden and with the first part hidden by its tick.
+/// A SKETCH OF A NEIGHBOUR STANDS BESIDE THE PART WORKED IN AS ITS BODIES DO: a rectangle sketched in a first part,
+/// seen from inside a second - a ghost with the neighbours shown, so a region of it is picked into an extrusion of the
+/// second, a sketch of the second open or not, unless "Show sketches" hides every other sketch; hidden with the
+/// neighbours hidden and with the first part hidden by its tick.
 #[test]
 fn a_sketch_of_a_neighbour_is_a_ghost_in_context_and_hidden_out_of_it() {
     let mut bench = Bench::new("shown-neighbour-sketch");
@@ -652,6 +655,9 @@ fn bevel_of(bench: &mut Bench, source: Id<Node>, edge: qymcad_doc::NameId) -> Fe
         corner: qymcad_doc::ChamferCorner::Flat,
         overflow: qymcad_doc::BlendOverflow::KeepEdge,
         edge_sizes: Vec::new(),
+        edge_spans: Vec::new(),
+        partial: qymcad_doc::FilletPartial::Whole,
+        counted_from: Vec::new(),
     })
 }
 

@@ -3,10 +3,7 @@
 //! wherever it is found.
 
 use qymcad_curve2::OffsetRefusal;
-use qymcad_doc::{
-    AnyId, EntityRec, Id, InputSlot, PatternRec, Refusal, RefusalCode, RefusalPlace, SketchPointRec, SketchRec,
-    StructureRefusal,
-};
+use qymcad_doc::{AnyId, EntityRec, Id, InputSlot, PatternRec, Refusal, RefusalPlace, SketchPointRec, SketchRec};
 use qymcad_phrase::{Arg, Phrase, Said, key};
 use qymcad_value::Code;
 
@@ -228,9 +225,9 @@ pub(super) enum Foreign {
     NotAsked,
 }
 
-/// A plane the sketch would read before it is built.
-pub(super) fn reads_later() -> Refusal {
-    Refusal { cause: RefusalCode::Structure(StructureRefusal::OrderBreaksInputs), at: input("seat") }
+/// A seat or a projection that reads what is built on the sketch itself: no order of the history builds it.
+pub(super) fn seat_built_on_it(sketch: Id<SketchRec>) -> Refusal {
+    said(Phrase::new(key!("sketch-seat-built-on-it")), RefusalPlace::Record(AnyId::Sketch(sketch)))
 }
 
 /// A lay of the projections of a sketch where the derived data gives no edge that a curve of theirs does not hold

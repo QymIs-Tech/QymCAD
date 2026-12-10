@@ -15,6 +15,7 @@ pub(crate) mod keys;
 pub(crate) mod rescale;
 pub(crate) mod route;
 mod said;
+pub(crate) mod seats;
 pub(crate) mod tool;
 pub(crate) mod tree;
 pub(crate) mod unlink;
@@ -98,8 +99,6 @@ pub(crate) struct World {
     pub(crate) tool_settings: ToolSettings,
     /// The section of the view a tool asked for.
     pub(crate) section: Option<SectionPlane>,
-    /// The sketch open for editing, as the session answered when it was entered.
-    pub(crate) open_sketch: Option<Id<SketchRec>>,
     /// The named values of the document a formula field offers, worked out once per revision.
     pub(crate) named: crate::panels::named::NamedValues,
     /// The one memory of the tree of the context read.
@@ -323,9 +322,10 @@ impl World {
         self.with_bench(&tool::Holding::default(), |view| self.registry.active(view))
     }
 
-    /// The sketch open for editing, while the document still holds it.
+    /// The sketch open for editing, as the session holds it - the one truth of it - while the document still holds it.
     pub(crate) fn sketch(&self) -> Option<Id<SketchRec>> {
-        self.open_sketch.filter(|sketch| self.session.read().doc().sketch(*sketch).is_some())
+        let read = self.session.read();
+        read.sketch_scope().filter(|sketch| read.doc().sketch(*sketch).is_some())
     }
 
     /// The switches of the path bar, as a tool reads them.

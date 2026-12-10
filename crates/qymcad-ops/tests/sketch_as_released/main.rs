@@ -339,6 +339,7 @@ fn set_value(row: &mut SolverConstraint, v: f64) {
         | SolverConstraint::EqualLength { .. }
         | SolverConstraint::Collinear { .. }
         | SolverConstraint::Midpoint { .. }
+        | SolverConstraint::Turned(_)
         | SolverConstraint::MidpointOnArc { .. }
         | SolverConstraint::TangentLine { .. }
         | SolverConstraint::TangentCircles { .. }
@@ -610,7 +611,8 @@ fn apart(pair: &Pair<'_>, near: f64) -> Option<String> {
     (!same).then(|| format!("released `{released}`, now `{ours}`"))
 }
 
-/// The numbers the released table lists for each sketch: its points, its circles and the lines a Horizontal was tried on.
+/// The numbers the released table lists for each sketch: its points, its circles and the lines a Horizontal was tried
+/// on.
 fn known(table: &str) -> Vec<Known> {
     let mut out: Vec<Known> = Vec::new();
     for line in table.lines() {

@@ -562,6 +562,8 @@ fn the_tick_of_a_sketch_hides_and_shows_it_in_3d() {
         faults.push(format!("at first: tick {first:?}, shown {:?}", sketches_shown(&mut driver)));
     }
     if first.is_some() {
+        // a sketch selected is shown whatever its tick says: the tick alone is read here, nothing selected
+        driver.clear_selection().expect("nothing selected");
         press_row_tick(&mut driver, row);
         let ticked = row_tick(&driver, row).and_then(|node| node.ticked);
         if ticked != Some(qymcad_settings::Switched::Off) || sketches_shown(&mut driver).contains(&sketch) {
@@ -580,8 +582,9 @@ fn the_tick_of_a_sketch_hides_and_shows_it_in_3d() {
 }
 
 /// THE TICK OF A DATUM'S ROW HIDES AND SHOWS IT IN 3D, as a sketch's (`tree-datum-visible-hint`): a datum axis made
-/// along an edge of the block stands ticked and drawn; its tick pressed, it is neither, and no step is made; pressed again, it is back. Red
-/// before: a datum's row had no tick; the row is found by the numbered name the tree writes ("Axis 1").
+/// along an edge of the block stands ticked and drawn; its tick pressed, it is neither, and no step is made; pressed
+/// again, it is back. Red before: a datum's row had no tick; the row is found by the numbered name the tree writes
+/// ("Axis 1").
 #[test]
 fn the_tick_of_a_datum_hides_and_shows_it_in_3d() {
     let mut driver = start("tree-datum-tick");
@@ -605,6 +608,8 @@ fn the_tick_of_a_datum_hides_and_shows_it_in_3d() {
         faults.push(format!("at first: tick {first:?}"));
     }
     if first.is_some() {
+        // a datum selected is shown whatever its tick says: the tick alone is read here, nothing selected
+        driver.clear_selection().expect("nothing selected");
         press_row_tick(&mut driver, row);
         let ticked = row_tick(&driver, row).and_then(|node| node.ticked);
         if ticked != Some(qymcad_settings::Switched::Off) || drawn(&mut driver) {
@@ -674,4 +679,112 @@ fn with_the_setting_off_a_sketch_an_operation_is_made_of_stays() {
         ticked == Some(qymcad_settings::Switched::On) && shown.contains(&sketch),
         "the setting off: tick {ticked:?}, shown {shown:?}"
     );
+}
+
+/// The tick of a sketch's row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Tick {
+    /// On: the sketch shown.
+    On,
+    /// Pressed off: the sketch hidden.
+    Off,
+}
+
+/// Whether a sketch's row is selected.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Row {
+    /// Its row clicked.
+    Selected,
+    /// Nothing selected.
+    Not,
+}
+
+/// What the row of the table stands for.
+#[derive(Clone, Copy, Debug)]
+enum Record {
+    /// The rectangle's sketch.
+    Sketch,
+    /// A datum axis along the top front edge of the block.
+    Axis,
+}
+
+/// A row of the table: the record, its tick and whether its row is selected.
+#[derive(Clone, Copy, Debug)]
+struct SketchRow {
+    record: Record,
+    tick: Tick,
+    row: Row,
+}
+
+/// A fresh window holding the record of a row.
+struct Made {
+    driver: Driver,
+    id: AnyId,
+}
+
+/// The record of `record` made in a fresh window.
+fn made(record: Record) -> Made {
+    let mut driver = start("tree-selected-shown");
+    match record {
+        Record::Sketch => {
+            Fixture::RectangleSketch.build(&mut driver).expect("a rectangle sketch");
+            let sketch = the_sketch(&driver);
+            Made { driver, id: AnyId::Sketch(sketch) }
+        }
+        Record::Axis => {
+            Fixture::Block.build(&mut driver).expect("the block");
+            let datum = driver.tool("part", code!("datum-axis")).expect("the datum axis");
+            driver.take(&datum).expect("the datum axis taken");
+            driver.click_aim(&Aim::Edge(Point3 { x: 20.0, y: 0.0, z: 10.0 })).expect("the top front edge");
+            driver.settle().expect("settled");
+            driver.enter().expect("Enter");
+            driver.settle().expect("settled");
+            driver.put_down().expect("the tool put down");
+            let axis = driver.harness().read(|read| read.doc().axes().iter().last().map(|axis| axis.id));
+            Made { driver, id: AnyId::Axis(axis.flatten().expect("a datum axis made")) }
+        }
+    }
+}
+
+/// Whether the view draws `id`, a sketch or a datum.
+fn drawn_now(driver: &mut Driver, id: AnyId) -> bool {
+    let view = driver.view().expect("the view");
+    let item = qymcad_doc::ItemRef::Record(id);
+    view.scene.sketches().iter().any(|shown| AnyId::Sketch(shown.sketch) == id)
+        || view.scene.datums().iter().any(|datum| datum.item == item)
+}
+
+/// A SKETCH OR A DATUM SELECTED IN THE TREE IS SHOWN WHATEVER ITS TICK: the rectangle's sketch or a datum axis on the
+/// block, its tick on or pressed off, its row clicked or nothing selected - it stands in the view while its tick is on
+/// or its row selected; let go, one whose tick is off is hidden again. Reported behaviour: a hidden sketch clicked in
+/// the panel was not shown selected in 3D.
+#[test]
+fn a_sketch_or_a_datum_selected_in_the_tree_is_shown_whatever_its_tick() {
+    let mut faults = Vec::new();
+    for record in [Record::Sketch, Record::Axis] {
+        for (tick, row) in [Tick::On, Tick::Off].into_iter().flat_map(|t| [Row::Not, Row::Selected].map(|r| (t, r))) {
+            let case = SketchRow { record, tick, row };
+            let Made { mut driver, id } = made(record);
+            if tick == Tick::Off {
+                driver.clear_selection().expect("nothing selected");
+                press_row_tick(&mut driver, id);
+            }
+            driver.clear_selection().expect("nothing selected");
+            if row == Row::Selected {
+                driver.click(row_rect(&driver, id).center()).expect("the row clicked");
+                driver.settle().expect("settled");
+            }
+            let shown = drawn_now(&mut driver, id);
+            driver.clear_selection().expect("let go");
+            driver.settle().expect("settled");
+            let after = drawn_now(&mut driver, id);
+            driver.quit();
+            let ticked = tick == Tick::On;
+            if shown != (ticked || row == Row::Selected) || after != ticked {
+                let SketchRow { record, tick, row } = case;
+                faults.push(format!("{record:?}, tick {tick:?}, row {row:?}: shown {shown}, let go {after}"));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
 }

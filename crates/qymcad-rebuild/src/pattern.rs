@@ -29,33 +29,50 @@ impl Pass<'_> {
             self.fail(id, crate::ctx::gone(AnyId::CompPattern(pattern)), Vec::new());
             return;
         };
-        let source = self.graph.chain.link_of(id).and_then(|l| l.other);
-        let Some(Copied { key: source, body }) =
-            source.and_then(|key| self.bodies.get(&key).cloned().map(|body| Copied { key, body }))
-        else {
+        // every body of the part repeated, each copy holding one of each: a copy of a part of several bodies is all of
+        // them, slot `place * bodies + k`
+        let names = Arc::clone(&self.names);
+        let read = self.ctx(&names, id).other_bodies(id);
+        let keys = match read {
+            Ok(keys) => keys,
+            Err(refusal) => {
+                self.fail(id, refusal, Vec::new());
+                return;
+            }
+        };
+        // a pattern of a part with no body yet makes nothing and stands
+        if keys.is_empty() {
             self.settle(id, NodeOutcome::Built, Vec::new());
             return;
-        };
+        }
+        let sources: Vec<Copied> = keys
+            .into_iter()
+            .filter_map(|key| self.bodies.get(&self.stands_in(id, key)).cloned().map(|body| Copied { key, body }))
+            .collect();
         let mut outputs = Vec::new();
         // copies that are parts of their own build their bodies by their own features: the pattern only places them
         let clones: &[Id<qymcad_doc::ComponentRec>] = match record.made {
             CopiesMade::Clones => &record.copies,
             CopiesMade::Parts => &[],
         };
-        for (place, copy) in clones.iter().enumerate() {
-            let key = BodyKey { node: id, slot: BodySlot { index: qymcad_value::count32(place) } };
-            let shape = match body.shape {
-                ShapeHeld::InKernel => match self.copy_in_kernel(id, CopyOf { from: source, into: key }, kernel) {
-                    Ok(()) => ShapeHeld::InKernel,
-                    Err(refusal) => {
-                        self.fail(id, refusal, Vec::new());
-                        return;
-                    }
-                },
-                ShapeHeld::BlobOnly | ShapeHeld::None => ShapeHeld::None,
-            };
-            self.bodies.insert(key, BodyDerived { owner: *copy, consumed_by: None, shape, ..body.clone() });
-            outputs.push(key);
+        let mut slot = 0_usize;
+        for copy in clones {
+            for Copied { key: source, body } in &sources {
+                let key = BodyKey { node: id, slot: BodySlot { index: qymcad_value::count32(slot) } };
+                slot += 1;
+                let shape = match body.shape {
+                    ShapeHeld::InKernel => match self.copy_in_kernel(id, CopyOf { from: *source, into: key }, kernel) {
+                        Ok(()) => ShapeHeld::InKernel,
+                        Err(refusal) => {
+                            self.fail(id, refusal, Vec::new());
+                            return;
+                        }
+                    },
+                    ShapeHeld::BlobOnly | ShapeHeld::None => ShapeHeld::None,
+                };
+                self.bodies.insert(key, BodyDerived { owner: *copy, consumed_by: None, shape, ..body.clone() });
+                outputs.push(key);
+            }
         }
         let had: Vec<BodyKey> = self.memo.node(id).map(|n| n.outputs.clone()).unwrap_or_default();
         for gone in had.into_iter().filter(|k| !outputs.contains(k)) {
@@ -75,6 +92,7 @@ impl Pass<'_> {
                 outputs,
                 resolved: Vec::new(),
                 pieces: PieceMemo::default(),
+                standing: Vec::new(),
             },
         );
     }
@@ -92,7 +110,11 @@ impl Pass<'_> {
         let copy = BodyOperation {
             body: target,
             source: Some(source),
-            work: Work::Move(MoveAsk { by: Placement::IDENTITY, names: qymcad_kernel_port::MovedNames::Kept }),
+            work: Work::Move(MoveAsk {
+                by: Placement::IDENTITY,
+                names: qymcad_kernel_port::MovedNames::Kept,
+                with: Vec::new(),
+            }),
             roles: RoleRecipe {
                 node: node.key(),
                 book: NameBook::new(lookup),

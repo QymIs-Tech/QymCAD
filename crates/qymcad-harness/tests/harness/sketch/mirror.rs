@@ -150,3 +150,39 @@ fn the_first_esc_lets_every_pick_go_the_next_puts_the_tool_down() {
     assert_eq!(after_first, Some(0), "picks held after the first Esc, the mirror in hand");
     assert!(!in_hand, "a tool in hand after the second Esc");
 }
+
+/// A BOX OVER THE CURVES GIVES THE MIRROR WHAT IT REFLECTS, NOT ITS AXIS: a rectangle drawn from (10, 10) to (40, 30)
+/// beside the line of [`Fixture::LineInSketch`], the mirror taken, a box dragged from right above the rectangle to left
+/// below it, touching its four sides - no mirror is laid; then the Y axis of the sheet clicked lays one mirror, the four
+/// sides reflected. Reported behaviour: a box over the curves with the mirror in hand laid a mirror of every two of
+/// them at once, the second taken for the axis.
+#[test]
+fn a_box_over_the_curves_gives_the_mirror_what_it_reflects_and_the_axis_lays_one_mirror() {
+    let mut driver = start("mirror-boxed");
+    Fixture::LineInSketch.build(&mut driver).expect("a sketch");
+    let rectangle = driver.tool("sketch", code!("rect")).expect("the rectangle");
+    driver
+        .use_tool(&qymcad_harness::ToolUse::drawn(
+            rectangle,
+            vec![Aim::Sheet(Point2 { x: 10.0, y: 10.0 }), Aim::Sheet(Point2 { x: 40.0, y: 30.0 })],
+        ))
+        .expect("a rectangle");
+    driver.escape().expect("nothing in hand");
+    let drawn = line_ends(&mut driver).len();
+    let tool = driver.tool("sketch", code!("mirror")).expect("mirror");
+    driver.take(&tool).expect("taken");
+    // drawn from the right, the box takes what it touches: the four sides
+    let from = driver.sheet_on_screen(Point2 { x: 45.0, y: 35.0 }).expect("a sketch").expect("in view");
+    let to = driver.sheet_on_screen(Point2 { x: 5.0, y: 5.0 }).expect("a sketch").expect("in view");
+    driver
+        .drag(&qymcad_harness::DragPath { from, to, button: qymcad_harness::Button::Primary, steps: None })
+        .expect("the box");
+    driver.settle().expect("settled");
+    let boxed = line_ends(&mut driver).len();
+    driver.click_aim(&Aim::Sheet(Point2 { x: 0.0, y: 50.0 })).expect("the Y axis clicked");
+    driver.settle().expect("settled");
+    let mirrored = line_ends(&mut driver).len();
+    driver.quit();
+    assert_eq!(boxed, drawn, "the box laid a mirror before the axis was clicked");
+    assert_eq!(mirrored, drawn + 4, "the axis clicked did not reflect the four sides boxed");
+}

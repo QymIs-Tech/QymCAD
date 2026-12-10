@@ -501,7 +501,7 @@ fn rows() -> Vec<Row> {
                 // the face on the start plane itself: the tool has no length to run on either side
                 let reach = PrismReach::UpToFace {
                     start: Length::mm(0.0),
-                    face,
+                    faces: qymcad_kernel_port::FacesOn { body: face.body, faces: vec![face.face] },
                     carry: Placement::IDENTITY,
                     way: qymcad_kernel_port::UpToWay::Forward,
                     crossing: qymcad_kernel_port::Crossing::First,

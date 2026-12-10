@@ -507,3 +507,63 @@ fn the_pieces_of_a_cut_circle_show_no_place() {
     let placed = shown.as_ref().is_some_and(|fields| fields.iter().any(|f| ARC_FIELDS[1..].contains(&f.as_str())));
     assert!(shown.is_some() && !placed, "the pieces of a cut circle show {shown:?}");
 }
+
+/// What is typed into the first field of a box a double click opened.
+#[derive(Clone, Copy, Debug)]
+enum Retyped {
+    /// The very text it holds.
+    Same,
+    /// A formula of the value it holds: a value typed, the shape where it stands.
+    Formula,
+}
+
+/// The dimensions `case`'s shape gains when its box, opened by a double click, takes its first field typed `how` and
+/// Enter; `None` when the double click opens no box of the shape's tool.
+fn gained(case: &Case, how: Retyped) -> Option<usize> {
+    let mut driver = start("reopen-same-value");
+    Fixture::LineInSketch.build(&mut driver).expect("the fixture");
+    lay(&mut driver, case);
+    let place = driver.aim(&Aim::OnCurve(case.at)).expect("the curve on screen");
+    driver.double_click(place).expect("the double click");
+    driver.settle().expect("settled");
+    let first = driver.harness().held(|held| {
+        held.shown_fields().first().and_then(|field| {
+            held.state
+                .fields
+                .get(&field.key)
+                .map(|entry| FirstField { key: field.key.clone(), text: entry.text.clone() })
+        })
+    });
+    let Some(Some(first)) = first.filter(|_| opened(&driver).is_some_and(|o| o.tool == case.tool)) else {
+        driver.quit();
+        return None;
+    };
+    let before = super::dim_box::dimensions(&mut driver);
+    let text = match how {
+        Retyped::Same => first.text.clone(),
+        Retyped::Formula => format!("{}*1", first.text),
+    };
+    driver.type_field(&first.key, &text).expect("the first field typed");
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
+    let after = super::dim_box::dimensions(&mut driver);
+    driver.quit();
+    Some(after.saturating_sub(before))
+}
+
+/// THE SAME VALUE TYPED AGAIN IN A BOX A DOUBLE CLICK OPENED IS A VALUE TYPED: every shape of the table double-clicked,
+/// its first field typed again with the very text it holds and Enter, lays as many dimensions as a formula of the same
+/// value typed there lays - the value typed is the person's though it is the same. Reported behaviour: a size of 2
+/// typed again over 2 laid no dimension on the shape edited.
+#[test]
+fn the_same_value_typed_again_in_a_box_a_double_click_opened_is_a_value_typed() {
+    let mut wrong = Vec::new();
+    for case in every_case() {
+        let same = gained(&case, Retyped::Same);
+        let formula = gained(&case, Retyped::Formula);
+        if same.is_none() || same != formula {
+            wrong.push(format!("{}: the same text laid {same:?} dimensions, a formula of it {formula:?}", case.name));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

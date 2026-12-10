@@ -16,19 +16,21 @@ use std::collections::{BTreeMap, BTreeSet};
 use qymcad_doc::{
     AnyId, Axis3, AxisDef, AxisRec, ComponentKind, ComponentRec, DatumBody, DatumNumber, DatumRec, DocView, Edit,
     FeatureKind, Id, NameKind, Node, NodePlace, NodeState, OffsetBase, PlaneDef, PlaneRec, PointDef, PointRec, Refusal,
-    RefusalPlace, StructureRefusal, TopoRef, Value, ValueChange, ValueKey, XyzValues, check_values, stored_value,
+    RefusalPlace, TopoRef, Value, ValueChange, ValueKey, XyzValues, check_values, stored_value,
 };
 use qymcad_math::{Vec3, tol};
 use qymcad_phrase::{Phrase, key};
 use qymcad_value::Ident;
 
 use super::datum_base::{DatumBase, DatumOn, base_phrase};
+use super::datum_reads::{PastReads, past_its_reads};
 use super::table::{At, input_place, whole};
 use super::values::{Numbers, OwnName, Typed, Work};
-use super::{Above, nodes_above};
 use crate::naming::auto_name;
 use crate::operation::said;
-use crate::{Applied, ChangeDatum, CheckCtx, DatumShape, NewDatum, PlaneShape, Specs, datum_label, datum_spec};
+use crate::{
+    Applied, ChangeDatum, CheckCtx, DatumShape, DerivedFacts, NewDatum, PlaneShape, Specs, datum_label, datum_spec,
+};
 
 /// One typed number of a datum shape: which number and the value the shape holds there.
 struct DatumNumberOf<'s> {
@@ -110,7 +112,7 @@ pub(super) fn new_refusal(ctx: &CheckCtx<'_>, new: &NewDatum) -> Option<Refusal>
     {
         return Some(Refusal::gone(AnyId::Node(anchor)));
     }
-    let stand = Standing { part: new.part, at: DatumAt::New, above: Above::Place(new.place) };
+    let stand = Standing { part: new.part, at: DatumAt::New };
     check_shape(ctx, &new.shape, stand).err().or_else(|| base_refusal(ctx, new))
 }
 
@@ -153,7 +155,7 @@ pub(super) fn change_refusal(ctx: &CheckCtx<'_>, change: &ChangeDatum) -> Option
     if !view.holds(record.id()) {
         return Some(Refusal::gone(record.id()));
     }
-    let stand = Standing { part: node.part, at: DatumAt::Held { node: node.id, record }, above: Above::Node(node.id) };
+    let stand = Standing { part: node.part, at: DatumAt::Held { node: node.id, record } };
     check_shape(ctx, &change.shape, stand).err()
 }
 
@@ -162,7 +164,6 @@ pub(super) fn change_refusal(ctx: &CheckCtx<'_>, change: &ChangeDatum) -> Option
 struct Standing {
     part: Id<ComponentRec>,
     at: DatumAt,
-    above: Above,
 }
 
 /// THE READ OF A DATUM OF AN ASSEMBLY: a face, an edge or a vertex it stands on lies on a body of a part placed in the
@@ -191,7 +192,7 @@ fn assembly_reads(view: DocView<'_>, shape: &DatumShape, stand: Standing) -> Res
 }
 
 /// THE check of a datum shape standing at `stand`: it stands in a part or an assembly, an assembly's on no body; the
-/// datums it is placed from are there, stand above it and are not itself; every number evaluates within its spec; a
+/// datums it is placed from are there and are not itself; every number evaluates within its spec; a
 /// direction given by hand is not zero.
 fn check_shape(ctx: &CheckCtx<'_>, shape: &DatumShape, stand: Standing) -> Result<(), Refusal> {
     let view = ctx.view;
@@ -217,9 +218,9 @@ fn check_shape(ctx: &CheckCtx<'_>, shape: &DatumShape, stand: Standing) -> Resul
 }
 
 /// The datums a shape is placed from: a plane offset from another datum plane, an axis through two datum points. Each
-/// is there, is not the datum itself, and its node stands above the place the datum stands at, so the rebuild has
-/// placed it first. A datum is not made or changed onto a body that is gone: that form only holds what a file of the
-/// released program kept.
+/// is there and is not the datum itself; where it stands in the order is no refusal, a datum being no step of the
+/// history: the write moves the datum past what it reads ([`qymcad_doc::TimelineEdit::past_its_reads`]). A datum is
+/// not made or changed onto a body that is gone: that form only holds what a file of the released program kept.
 fn check_bases(view: DocView<'_>, shape: &DatumShape, stand: Standing) -> Result<(), Refusal> {
     let bases: Vec<AnyId> = match shape {
         DatumShape::Plane(PlaneShape { def: PlaneDef::Offset(offset), .. }) => match offset.from {
@@ -238,14 +239,6 @@ fn check_bases(view: DocView<'_>, shape: &DatumShape, stand: Standing) -> Result
         | DatumShape::Axis(AxisDef::Manual { .. } | AxisDef::FromEdge { .. } | AxisDef::FromFace { .. })
         | DatumShape::Point(_) => Vec::new(),
     };
-    if bases.is_empty() {
-        return Ok(());
-    }
-    let above: BTreeSet<AnyId> = nodes_above(view, stand.part, stand.above)
-        .iter()
-        .filter_map(|node| DatumRec::held_by(&node.kind))
-        .map(DatumRec::id)
-        .collect();
     for base in bases {
         if let DatumAt::Held { record, .. } = stand.at
             && record.id() == base
@@ -254,9 +247,6 @@ fn check_bases(view: DocView<'_>, shape: &DatumShape, stand: Standing) -> Result
         }
         if !view.holds(base) {
             return Err(Refusal::gone(base));
-        }
-        if !above.contains(&base) {
-            return Err(Refusal::structure(StructureRefusal::OrderBreaksInputs, base));
         }
     }
     Ok(())
@@ -322,9 +312,22 @@ fn holds_key(view: DocView<'_>, key: &ValueKey) -> bool {
     stored_value(&view, key).is_some()
 }
 
-/// Makes a datum: its record under an automatic name of its kind, and its node at its place, named alike. THE one
-/// writer of a new datum: a request of the Part, and the axis a mirror of a sub-assembly lays on the image of a part.
-pub(crate) fn make(edit: &mut Edit<'_>, new: &NewDatum) -> Result<Applied, Refusal> {
+/// A datum laid ([`lay`]): its record and its node.
+pub(crate) struct Laid {
+    /// The record.
+    pub(crate) record: DatumRec,
+    /// The node holding its place.
+    pub(crate) node: Id<Node>,
+}
+
+/// LAYS A DATUM: its record under an automatic name of its kind, and its node at its place, named alike. THE one writer
+/// of the record and the node of a new datum - a datum asked by the person ([`make`]), the plane a sketch is fixed on
+/// where it stands, the plane and the axis a reference of an assembly is frozen to.
+///
+/// # Errors
+///
+/// The refusal of a write: an id taken, the node's place gone.
+pub(crate) fn lay(edit: &mut Edit<'_>, new: &NewDatum) -> Result<Laid, Refusal> {
     let kind_name = match &new.shape {
         DatumShape::Plane(_) => NameKind::Plane,
         DatumShape::Axis(_) => NameKind::Axis,
@@ -358,8 +361,17 @@ pub(crate) fn make(edit: &mut Edit<'_>, new: &NewDatum) -> Result<Applied, Refus
         DatumRec::Axis(id) => FeatureKind::Axis(id),
         DatumRec::Point(id) => FeatureKind::Point(id),
     };
-    let node = Node { id: edit.new_id(), name, kind, part: new.part, state: NodeState::Active };
+    let node = Node { id: edit.new_id(), name, kind, part: new.part, state: NodeState::Active, dropped: Vec::new() };
     let node = edit.timeline().insert(node, new.place)?;
+    Ok(Laid { record, node })
+}
+
+/// Makes a datum asked for: laid ([`lay`]), then moved, with what is built on it, past what it reads; a datum of an
+/// assembly on an element of a part placed in it reads that part through a reference of the assembly. A request of
+/// the Part, and the axis a mirror of a sub-assembly lays on the image of a part.
+pub(crate) fn make(edit: &mut Edit<'_>, new: &NewDatum, facts: &dyn DerivedFacts) -> Result<Applied, Refusal> {
+    let Laid { record, node } = lay(edit, new)?;
+    past_its_reads(edit, PastReads { held: record.id(), facts, cycle: base_built_on_it(record) })?;
     let mut made = vec![record.id(), AnyId::Node(node)];
     // a datum of an assembly on a face, an edge or a vertex of a part placed in it reads it through a reference of the
     // assembly, as a sketch on a face of another part does
@@ -371,7 +383,7 @@ pub(crate) fn make(edit: &mut Edit<'_>, new: &NewDatum) -> Result<Applied, Refus
 
 /// Replaces how a datum is placed. A name given to a number the new shape no longer holds (the offset of a plane now
 /// given outright) is taken off, so no name is left naming a value that is gone.
-pub(super) fn change(edit: &mut Edit<'_>, change: &ChangeDatum) -> Result<Applied, Refusal> {
+pub(super) fn change(edit: &mut Edit<'_>, change: &ChangeDatum, facts: &dyn DerivedFacts) -> Result<Applied, Refusal> {
     let view = edit.view().as_view();
     let Some(record) = view.node(change.node).and_then(|node| DatumRec::held_by(&node.kind)) else {
         return Err(Refusal::gone(AnyId::Node(change.node)));
@@ -402,6 +414,7 @@ pub(super) fn change(edit: &mut Edit<'_>, change: &ChangeDatum) -> Result<Applie
     for name in &dropped {
         names.take(name);
     }
+    past_its_reads(edit, PastReads { held: record.id(), facts, cycle: base_built_on_it(record) })?;
     // the reference to what the datum now reads made, the one to what it read before gone unless something reads it
     let mut applied = Applied::in_place();
     if let Some(part) = part {
@@ -409,4 +422,9 @@ pub(super) fn change(edit: &mut Edit<'_>, change: &ChangeDatum) -> Result<Applie
         applied.made.extend(crate::assembly::hold_edge_refs(edit, &after)?);
     }
     Ok(applied)
+}
+
+/// The refusal of a datum placed on what is built from it: no order holds.
+fn base_built_on_it(record: DatumRec) -> Refusal {
+    said(Phrase::new(key!("datum-base-built-on-it")), RefusalPlace::Record(record.id()))
 }

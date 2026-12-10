@@ -735,6 +735,7 @@ pub(crate) fn nodes(cx: &mut Ctx<'_>, kept: &Kept, sketches: &Sketches) -> Resul
             kind,
             part: id::<ComponentRec>(part)?,
             state: if node.suppressed { NodeState::Suppressed } else { NodeState::Active },
+            dropped: Vec::new(),
         };
         order.push(node_id);
         nodes.insert(node_id, made);

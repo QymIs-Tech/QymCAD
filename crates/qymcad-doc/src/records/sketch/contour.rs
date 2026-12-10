@@ -125,6 +125,59 @@ pub enum ContourClosure {
     Closed,
 }
 
+/// What a record asks of a contour of a sketch it reads ([`crate::SketchRec::contour_use`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ContourAsked {
+    /// A region - a profile, a section: the contour must close.
+    Region,
+    /// A run of curves end to end - a path: open or closed.
+    Run,
+}
+
+/// WHAT BECAME OF A CONTOUR a record reads ([`crate::SketchRec::contour_use`], [`crate::DocView::contour_use`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ContourUse {
+    /// It can still be what the record asks of it.
+    Usable,
+    /// Its sketch still holds it, but it cannot be what the record asks any more.
+    Lost {
+        /// Why.
+        why: LostWhy,
+    },
+    /// No sketch holds it.
+    Gone,
+}
+
+/// Why a contour a sketch still holds is lost to a record ([`ContourUse::Lost`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LostWhy {
+    /// It waits for its region: its curves, or its text, are gone ([`ContourRec::waits`]).
+    Waits,
+    /// A curve of its boundary is turned into a construction aid, or no curve of the sketch any more.
+    NotDrawn,
+    /// A region is asked and it does not close.
+    Opens,
+    /// The loop of a letter whose text is a construction aid, or whose text holds that loop no more.
+    Letter,
+}
+
+impl qymcad_phrase::Said for LostWhy {
+    /// The words of a contour lost, by why: what a refusal of a feature reading it says, in the rebuild and in a check.
+    fn phrase(&self) -> qymcad_phrase::Phrase {
+        let words = match self {
+            LostWhy::Waits => qymcad_phrase::key!("contour-lost-waits"),
+            LostWhy::NotDrawn => qymcad_phrase::key!("contour-lost-not-drawn"),
+            LostWhy::Opens => qymcad_phrase::key!("contour-lost-opens"),
+            LostWhy::Letter => qymcad_phrase::key!("contour-lost-letter"),
+        };
+        qymcad_phrase::Phrase::new(words)
+    }
+
+    fn tone(&self) -> qymcad_phrase::Tone {
+        qymcad_phrase::Tone::Refusal
+    }
+}
+
 /// The regions cut from one set of curves: how many, and the box of their outer loops.
 struct SetBox {
     regions: usize,

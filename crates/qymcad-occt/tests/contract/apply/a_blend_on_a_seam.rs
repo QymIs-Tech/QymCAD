@@ -109,6 +109,8 @@ fn new_tools() -> Vec<Tool> {
                     turned: Vec::new(),
                     chain: qymcad_kernel_port::ChainReach::Tangent,
                     corner: qymcad_kernel_port::ChamferCorner::Flat,
+                    partial: qymcad_kernel_port::FilletPartial::Whole,
+                    spans: Vec::new(),
                 })
             }),
             same: SAME_VOLUME,
@@ -305,6 +307,8 @@ fn an_upright_edge_under_the_seam_of_a_cylinder_takes_a_rounding_and_a_bevel_of_
                     turned: Vec::new(),
                     chain: qymcad_kernel_port::ChainReach::Tangent,
                     corner: qymcad_kernel_port::ChamferCorner::Flat,
+                    partial: qymcad_kernel_port::FilletPartial::Whole,
+                    spans: Vec::new(),
                 })
             }),
             same: SAME_VOLUME,

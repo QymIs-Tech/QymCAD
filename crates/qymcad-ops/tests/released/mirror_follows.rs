@@ -102,3 +102,58 @@ fn a_mirrored_part_follows_its_source_and_stands_after_it() {
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }
+
+/// THE MIRROR OF A SUB-ASSEMBLY MAKES ITS PARTS AS ITS SWITCH ASKS: a sub-assembly holding a part with a block 20 x 20 x
+/// 5, mirrored through x = 50 as clones - its image part repeats the block by a mirror of it (one node,
+/// [`FeatureKind::MirrorPart`]) - and as parts of their own - its image part builds the block of its own (no mirror
+/// node) - each holding the block's 2000 mm^3. Reported behaviour: a mirror of a sub-assembly stayed made of clones
+/// whatever its switch said.
+#[test]
+fn the_mirror_of_a_sub_assembly_makes_its_parts_as_its_switch_asks() {
+    let mut faults = Vec::new();
+    for made in [CopiesMade::Clones, CopiesMade::Parts] {
+        let mut bench = Bench::new(&format!("mirror-sub-assembly-{made:?}"));
+        let root = bench.root();
+        let new = |parent| qymcad_ops::NewComponent { parent, placement: Placement::IDENTITY };
+        let laid = bench.run(&OpRequest::Assembly(AssemblyOp::NewAssembly(new(root))));
+        let sub = laid.iter().find_map(|id| if let AnyId::Component(c) = id { Some(*c) } else { None });
+        let sub = sub.expect("GUARD: the sub-assembly");
+        let laid = bench.run(&OpRequest::Assembly(AssemblyOp::NewPart(new(sub))));
+        let part = laid.iter().find_map(|id| if let AnyId::Component(c) = id { Some(*c) } else { None });
+        let part = part.expect("GUARD: the part");
+        let _block = bench.block_in(part, Vec3 { x: 20.0, y: 20.0, z: 5.0 });
+        bench.in_root();
+        let plane = Plane { origin: Point3 { x: 50.0, y: 0.0, z: 0.0 }, normal: Unit3::X };
+        let _mirrored = bench.run(&OpRequest::Assembly(AssemblyOp::MirrorPart(MirrorPartSpec {
+            source: sub,
+            plane,
+            into: root,
+            made,
+        })));
+        bench.settle();
+        let image = bench.doc(|doc| {
+            let assembly = |c: &&qymcad_doc::ComponentRec| c.kind == qymcad_doc::ComponentKind::Assembly;
+            let image = doc.components().children(root).filter(assembly).map(|c| c.id).find(|c| *c != sub)?;
+            doc.components().children(image).map(|c| c.id).next()
+        });
+        let Some(image) = image else {
+            faults.push(format!("{made:?}: no image part"));
+            continue;
+        };
+        let mirrors = bench.doc(|doc| {
+            doc.timeline()
+                .in_order()
+                .filter(|n| n.part == image && matches!(n.kind, FeatureKind::MirrorPart(_)))
+                .count()
+        });
+        let wanted = match made {
+            CopiesMade::Clones => 1,
+            CopiesMade::Parts => 0,
+        };
+        let volume = bench.part_volume(image);
+        if mirrors != wanted || (volume - 2000.0).abs() > 1e-6 * 2000.0 {
+            faults.push(format!("{made:?}: {mirrors} mirror nodes, not {wanted}; {volume} mm^3, not 2000"));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}

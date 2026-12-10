@@ -228,7 +228,7 @@ fn a_switch_on_the_card_of_a_plane_starts_it_where_the_released_card_started_it(
 }
 
 #[test]
-fn an_axis_switched_to_two_points_takes_the_first_two_points_above_it() {
+fn an_axis_switched_to_two_points_is_offered_every_point_of_its_part_and_takes_the_first_two() {
     let mut bench = bench("axis-switch");
     let part = bench.part;
     let xyz = |x: f64, y: f64, z: f64| qymcad_doc::XyzValues {
@@ -256,8 +256,18 @@ fn an_axis_switched_to_two_points_takes_the_first_two_points_above_it() {
         &OpRequest::Feature(FeatureOp::NewDatum(Box::new(NewDatum { shape, part, place: NodePlace::AtBar }))),
     );
     let axis = made.iter().find_map(|id| if let AnyId::Axis(a) = id { Some(*a) } else { None }).expect("an axis made");
-    let offered: Vec<_> = axis_points(bench.session.read().doc(), axis).into_iter().map(|p| p.point).collect();
-    assert_eq!(offered, points, "the two points above the axis");
+    // a point made after the axis is offered too: a datum is out of the history
+    let shape = DatumShape::Point(qymcad_doc::PointDef::Manual { at: xyz(0.0, 10.0, 0.0) });
+    let later = run(
+        &mut bench,
+        &OpRequest::Feature(FeatureOp::NewDatum(Box::new(NewDatum { shape, part, place: NodePlace::AtBar }))),
+    );
+    let later = later.iter().find_map(|id| if let AnyId::Point(p) = id { Some(*p) } else { None }).expect("a point");
+    let mut offered: Vec<_> = axis_points(bench.session.read().doc(), axis).into_iter().map(|p| p.point).collect();
+    offered.sort();
+    let mut every = vec![points[0], points[1], later];
+    every.sort();
+    assert_eq!(offered, every, "every point of the part, the one made after the axis too");
     assert!(change(&mut bench, &DatumChange::Axis { axis, to: AxisChange::TwoPoints }), "two points");
     let def = |bench: &Bench| bench.session.read().doc().axis(axis).expect("the axis").def.clone();
     assert_eq!(def(&bench), qymcad_doc::AxisDef::TwoPoints { from: points[0], to: points[1] }, "through the first two");

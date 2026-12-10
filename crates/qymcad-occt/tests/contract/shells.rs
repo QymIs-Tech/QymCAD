@@ -184,6 +184,8 @@ fn a_wall_of_any_thickness_on_a_rounded_and_bevelled_block_holds_its_volume() {
                 turned: Vec::new(),
                 chain: qymcad_kernel_port::ChainReach::Tangent,
                 corner: qymcad_kernel_port::ChamferCorner::Flat,
+                partial: qymcad_kernel_port::FilletPartial::Whole,
+                spans: Vec::new(),
             });
             k.apply(Ask::on(Lands { body: 4, from: 3 }, bevel, Intent::ChangesFaces)).expect("the bevel");
             let top = k.face(4, Vec3 { x: 0.0, y: 0.0, z: 1.0 }, Point3 { x: long / 2.0, y: wide / 2.0, z: high });
@@ -507,6 +509,7 @@ fn a_plate_with_bosses_above_it_is_walled_from_its_top() {
                     let image = Work::Mirror(qymcad_kernel_port::MirrorAsk {
                         plane,
                         of: qymcad_kernel_port::MirrorOf::Body { keeps: qymcad_kernel_port::MirrorKeeps::Image },
+                        with: Vec::new(),
                     });
                     k.apply(Ask::on(Lands { body: built + 1, from: built }, image, Intent::Places)).expect("the image");
                     WalledTop { from: built + 1, inside: Point3 { x: -2.0 - p.x, ..p } }

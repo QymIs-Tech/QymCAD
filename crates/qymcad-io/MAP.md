@@ -206,9 +206,6 @@ Laying the curves of a drawing file under the place an entity stands in: one rul
 - `pub(crate) struct Uniform` - The even scale of a place that keeps circles circles, and whether it mirrors.
 - `pub(crate) fn uniform(place: Affine3) -> Option<Uniform>` - The even scale of `place` in the drawing plane, or `None` when it stretches unevenly, shears or tilts the plane.
 - `pub(crate) fn round(place: Affine3, arc: Arc2, pen: &mut Pen) -> Result<(), FileRefusal>` - A circle or an arc of the file under a place: an arc where the place keeps circles, the ellipse it becomes otherwise.
-- `struct Conjugate` - An ellipse by two conjugate semi-diameters: its points `centre + along cos t + across sin t`, what a place that stretches unevenly makes of a circle or of an ellipse (an affine map takes an ellipse to an ellipse).
-- `impl Conjugate`
-  - `fn ellipse(&self, start: Angle, sweep: Sweep) -> Option<EllipseArc2>` - The same ellipse by its square axes, the longer first, its eccentric angles run from `start` through `sweep` of the conjugate parameter; `None` when the two semi-diameters lie along one line and make no ellipse.
 - `pub(crate) fn oval(place: Affine3, e: EllipseArc2, pen: &mut Pen) -> Result<(), FileRefusal>` - An ellipse of the file under a place: the ellipse it becomes.
 - `pub(crate) struct Ends3` - The two ends of a line of the file.
 - `pub(crate) fn line(place: Affine3, ends: Ends3, pen: &mut Pen) -> Result<(), FileRefusal>` - A line of the file under a place.

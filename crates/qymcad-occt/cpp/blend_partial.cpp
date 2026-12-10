@@ -1,8 +1,9 @@
 // THE SPAN OF AN EDGE A PARTIAL FILLET ROUNDS: `qym_spans_cut`, the body with each edge asked cut at two vertices, at
-// shares of its length along its parameter, so that a fillet of the middle piece alone - stopped at both vertices,
-// where the pieces run on tangentially - rounds the span between them and leaves the rest sharp, each end cut square
-// by the fork's flat cap. The middle piece carries the label of the edge, so the edge is found by its name on the cut
-// body; the end pieces are left unlabelled, named by the faces beside them as any new edge is.
+// shares of its length along its parameter (a share of 0 or 1 cuts nothing: the span runs to the vertex), so that a
+// fillet of the middle piece alone - stopped at both vertices, where the pieces run on tangentially - rounds the span
+// between them and leaves the rest sharp, each end cut square by the fork's flat cap. The middle piece carries the
+// label of the edge, so the edge is found by its name on the cut body; the end pieces are left unlabelled, named by the
+// faces beside them as any new edge is.
 
 #include "build.hpp"
 
@@ -28,6 +29,13 @@ struct SpanOn {
     double from;
     double to;
 };
+
+/// How near an end of its edge a share stands to be that end: a span from 0 or to 1 runs to the vertex and cuts
+/// nothing there, so no sliver of the edge is left beside it.
+constexpr double AT_END = 1e-9;
+
+/// Whether `share` stands strictly inside its edge: a place to cut.
+bool inside(double share) { return share > AT_END && share < 1.0 - AT_END; }
 
 /// The parameter of `curve` at `share` of its length from its first parameter.
 double at_share(const BRepAdaptor_Curve& curve, double share) {
@@ -70,8 +78,8 @@ std::unique_ptr<QymShape> qym_spans_cut(const QymContext& cx, const QymShape& bo
             spans.push_back(SpanOn{edge, *label, from, to});
             windows.push_back(QymSpanWindow{name, curve.FirstParameter(), curve.LastParameter(),
                                             curve.Value(curve.FirstParameter()), curve.Value(curve.LastParameter())});
-            builder.Add(cuts, BRepBuilderAPI_MakeVertex(curve.Value(from)).Vertex());
-            builder.Add(cuts, BRepBuilderAPI_MakeVertex(curve.Value(to)).Vertex());
+            if (inside(shares.start)) builder.Add(cuts, BRepBuilderAPI_MakeVertex(curve.Value(from)).Vertex());
+            if (inside(shares.end)) builder.Add(cuts, BRepBuilderAPI_MakeVertex(curve.Value(to)).Vertex());
         }
     }
     if (spans.empty()) return nullptr;

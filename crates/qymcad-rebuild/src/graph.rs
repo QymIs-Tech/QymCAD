@@ -19,9 +19,8 @@ use std::sync::Arc;
 use serde::Serialize;
 
 use qymcad_doc::{
-    AnyId, AxisRec, CompPatternRec, ComponentRec, DimensionValue, DocState, DocView, FeatureKind, FeatureValue, Id,
-    Node, NodeState, PlaneRec, PointRec, Record, RefSet, SketchItemValue, SketchRec, SourceRec, ValueKey, each_record,
-    held_by, value_keys,
+    AxisRec, BuildTurn, CompPatternRec, ComponentRec, DocState, DocView, FeatureKind, Id, Node, NodeReads, NodeState,
+    PlaneRec, PointRec, Record, RecordNodes, RefSet, SketchRec, SourceRec, ValueKey, value_keys,
 };
 
 use qymcad_kernel_port::GeomQuality;
@@ -33,23 +32,26 @@ use crate::key::{Recipe, digest_of};
 use crate::sketch::{ForeignSeat, foreign_seat};
 use crate::{BodyKey, Derived, RecipeKey};
 
-/// A node without its name, as its recipe reads it: a rename builds nothing.
+/// A node without its name, as its recipe reads it: a rename builds nothing, a body deleted from it builds it again.
 #[derive(Serialize)]
 struct NodeShape<'a> {
     kind: &'a FeatureKind,
     part: Id<ComponentRec>,
     state: NodeState,
+    dropped: &'a [qymcad_doc::BodySlot],
 }
 
 /// The reads and recipes of a whole timeline.
 #[derive(Debug)]
 pub(crate) struct Graph {
-    /// The nodes in the order of building.
+    /// The nodes in the turn of building: after what each reads, by the timeline between nodes free at once, nodes
+    /// reading round last ([`NodeReads::turn`]).
     pub(crate) order: Vec<Id<Node>>,
     /// The bodies of the timeline.
     pub(crate) chain: Chain,
-    /// Every node's reads: the nodes whose result its build reads.
-    pub(crate) reads: BTreeMap<Id<Node>, BTreeSet<Id<Node>>>,
+    /// Every node's reads: the nodes whose result its build reads - by reference ([`NodeReads::of`]) and the bodies it
+    /// works on.
+    pub(crate) reads: NodeReads,
     /// The bodies each node reads, by name or by the part-body rule.
     pub(crate) bodies: BTreeMap<Id<Node>, Vec<BodyKey>>,
     /// The values each node owns (its own fields, the values of the record it holds).
@@ -61,148 +63,6 @@ pub(crate) struct Graph {
     /// Every node holding a sketch on a face of another component, with where that component stands in the sketch's
     /// own by the placements of the memo's solve: the one carry the recipe keys and the pass places the sketch by.
     pub(crate) seats: BTreeMap<Id<Node>, ForeignSeat>,
-}
-
-/// The node every record of the timeline belongs to: a node to itself, a sketch, a datum or a pattern of components to
-/// the node that holds its place, an item of a sketch to the node of its sketch.
-struct Holders<'v> {
-    view: DocView<'v>,
-    held: BTreeMap<AnyId, Id<Node>>,
-}
-
-impl<'v> Holders<'v> {
-    fn of(view: DocView<'v>) -> Holders<'v> {
-        let held = view.timeline().in_order().filter_map(|n| held_by(&n.kind).map(|h| (h, n.id))).collect();
-        Holders { view, held }
-    }
-
-    fn node_of(&self, id: AnyId) -> Option<Id<Node>> {
-        match id {
-            AnyId::Node(node) => Some(node),
-            AnyId::Sketch(_) | AnyId::Plane(_) | AnyId::Point(_) | AnyId::Axis(_) | AnyId::CompPattern(_) => {
-                self.held.get(&id).copied()
-            }
-            AnyId::SketchPoint(_)
-            | AnyId::Entity(_)
-            | AnyId::Constraint(_)
-            | AnyId::Figure(_)
-            | AnyId::Pattern(_)
-            | AnyId::Text(_)
-            | AnyId::Note(_)
-            | AnyId::Projection(_)
-            | AnyId::Offset(_)
-            | AnyId::Contour(_) => self.view.sketch_of(id).and_then(|s| self.held.get(&AnyId::Sketch(s)).copied()),
-            AnyId::Param(_)
-            | AnyId::Component(_)
-            | AnyId::Connector(_)
-            | AnyId::Joint(_)
-            | AnyId::Mate(_)
-            | AnyId::Relation(_)
-            | AnyId::ExternalRef(_)
-            | AnyId::Source(_)
-            | AnyId::FreeContour(_) => None,
-        }
-    }
-
-    /// The node owning a value: the node of a feature field, the holder of a datum, a sketch or a pattern.
-    fn owner_of_value(&self, key: &ValueKey) -> Option<Id<Node>> {
-        match key {
-            ValueKey::Feature(FeatureValue { node, .. }) => Some(*node),
-            ValueKey::Datum(value) => self.node_of(value.record().id()),
-            ValueKey::Dimension(DimensionValue { sketch, .. })
-            | ValueKey::SketchItem(SketchItemValue { sketch, .. }) => self.node_of(AnyId::Sketch(*sketch)),
-            ValueKey::CompPattern(value) => self.node_of(AnyId::CompPattern(value.pattern)),
-            ValueKey::Param(_) | ValueKey::Joint(_) | ValueKey::Connector(_) | ValueKey::Relation(_) => None,
-        }
-    }
-}
-
-/// THE NODES EACH NODE READS BY REFERENCE: a record of a node (the node, the record it holds its place for, an item of
-/// its sketch) naming a record of another node puts that node among what the first reads. One walk over the records:
-/// what an item of a sketch names inside its own sketch is its own and is passed by; asked node by node through the
-/// index of every dependent of every record, it was 66 ms of each full rebuild of a sketch of 973 curves, every point,
-/// curve and contour of the sketch indexed with its references only to find that they stay inside their own node.
-fn read_by_reference(view: DocView<'_>, holders: &Holders<'_>) -> BTreeMap<Id<Node>, BTreeSet<Id<Node>>> {
-    let nodes: BTreeSet<Id<Node>> = view.timeline().order().iter().copied().collect();
-    let owner = |id: AnyId| match id {
-        AnyId::Node(node) => nodes.contains(&node).then_some(node),
-        AnyId::Sketch(_)
-        | AnyId::Plane(_)
-        | AnyId::Point(_)
-        | AnyId::Axis(_)
-        | AnyId::CompPattern(_)
-        | AnyId::SketchPoint(_)
-        | AnyId::Entity(_)
-        | AnyId::Constraint(_)
-        | AnyId::Figure(_)
-        | AnyId::Pattern(_)
-        | AnyId::Text(_)
-        | AnyId::Note(_)
-        | AnyId::Projection(_)
-        | AnyId::Offset(_)
-        | AnyId::Contour(_)
-        | AnyId::Param(_)
-        | AnyId::Component(_)
-        | AnyId::Connector(_)
-        | AnyId::Joint(_)
-        | AnyId::Mate(_)
-        | AnyId::Relation(_)
-        | AnyId::ExternalRef(_)
-        | AnyId::Source(_)
-        | AnyId::FreeContour(_) => holders.node_of(id),
-    };
-    let mut reads: BTreeMap<Id<Node>, BTreeSet<Id<Node>>> = BTreeMap::new();
-    each_record(view, &mut |entry| {
-        // an item of a sketch belongs to the node of its sketch, and what it names inside its own sketch is its own
-        let home = entry.sketch().and_then(|sketch| view.sketch(sketch));
-        let user = match home {
-            Some(sketch) => holders.held.get(&AnyId::Sketch(sketch.id)).copied(),
-            None => owner(entry.id()),
-        };
-        let Some(user) = user else { return };
-        for target in entry.refs().ids() {
-            if home.is_some_and(|sketch| holds_item(sketch, target)) {
-                continue;
-            }
-            if let Some(read) = owner(target)
-                && read != user
-            {
-                reads.entry(user).or_default().insert(read);
-            }
-        }
-    });
-    reads
-}
-
-/// Whether `id` is an item of `sketch`.
-fn holds_item(sketch: &SketchRec, id: AnyId) -> bool {
-    match id {
-        AnyId::SketchPoint(id) => sketch.points.contains(id),
-        AnyId::Entity(id) => sketch.entities.contains(id),
-        AnyId::Constraint(id) => sketch.constraints.contains(id),
-        AnyId::Figure(id) => sketch.figures.contains(id),
-        AnyId::Pattern(id) => sketch.patterns.contains(id),
-        AnyId::Text(id) => sketch.texts.contains(id),
-        AnyId::Note(id) => sketch.notes.contains(id),
-        AnyId::Projection(id) => sketch.projections.contains(id),
-        AnyId::Offset(id) => sketch.offsets.contains(id),
-        AnyId::Contour(id) => sketch.contours.contains(id),
-        AnyId::Param(_)
-        | AnyId::Sketch(_)
-        | AnyId::Node(_)
-        | AnyId::Plane(_)
-        | AnyId::Point(_)
-        | AnyId::Axis(_)
-        | AnyId::Component(_)
-        | AnyId::Connector(_)
-        | AnyId::Joint(_)
-        | AnyId::Mate(_)
-        | AnyId::Relation(_)
-        | AnyId::CompPattern(_)
-        | AnyId::ExternalRef(_)
-        | AnyId::Source(_)
-        | AnyId::FreeContour(_) => false,
-    }
 }
 
 /// Feeds the record a node holds its place for, without its name.
@@ -309,68 +169,22 @@ fn feed_sketch(recipe: &mut Recipe, sketch: &SketchRec) {
     recipe.record(contours);
 }
 
-/// The embedded files a node reads by id.
-fn sources_of(kind: &FeatureKind) -> Option<Id<SourceRec>> {
-    match kind {
-        FeatureKind::Import(f) => Some(f.source),
-        FeatureKind::MeshPiece(f) => Some(f.source),
-        FeatureKind::Sketch(_)
-        | FeatureKind::Plane(_)
-        | FeatureKind::Point(_)
-        | FeatureKind::Axis(_)
-        | FeatureKind::CompPattern(_)
-        | FeatureKind::Prism(_)
-        | FeatureKind::Revolve(_)
-        | FeatureKind::Sweep(_)
-        | FeatureKind::Loft(_)
-        | FeatureKind::Primitive(_)
-        | FeatureKind::Fillet(_)
-        | FeatureKind::Chamfer(_)
-        | FeatureKind::Shell(_)
-        | FeatureKind::Draft(_)
-        | FeatureKind::Hole(_)
-        | FeatureKind::Thread(_)
-        | FeatureKind::Auger(_)
-        | FeatureKind::PushFace(_)
-        | FeatureKind::RemoveFace(_)
-        | FeatureKind::Thicken(_)
-        | FeatureKind::FaceCopy(_)
-        | FeatureKind::OffsetSurface(_)
-        | FeatureKind::SurfaceReplace(_)
-        | FeatureKind::Patch(_)
-        | FeatureKind::Stitch(_)
-        | FeatureKind::Trim(_)
-        | FeatureKind::SplitFace(_)
-        | FeatureKind::SplitBody(_)
-        | FeatureKind::Mirror(_)
-        | FeatureKind::LinearArray(_)
-        | FeatureKind::CircularArray(_)
-        | FeatureKind::BodyBoolean(_)
-        | FeatureKind::Move(_)
-        | FeatureKind::Piece(_)
-        | FeatureKind::MirrorPart(_)
-        | FeatureKind::Instance(_)
-        | FeatureKind::MeshSolid(_)
-        | FeatureKind::MeshRecognised(_) => None,
-    }
-}
-
 impl Graph {
     /// The graph of the revision `state`; `memo` lends the digests of embedded files it already took.
     pub(crate) fn of(state: &DocState, memo: &Derived, quality: GeomQuality) -> Graph {
         let view = state.view();
-        let holders = Holders::of(view);
+        let nodes = RecordNodes::of(view);
         let chain = Chain::of(view);
-        let order: Vec<Id<Node>> = view.timeline().order().to_vec();
-        let mut reads = read_by_reference(view, &holders);
+        let mut reads = NodeReads::of(view, &nodes);
         let mut bodies: BTreeMap<Id<Node>, Vec<BodyKey>> = BTreeMap::new();
+        let order = view.timeline().build_order();
         for node in view.timeline().in_order() {
             let mut refs = RefSet::new();
             node.refs(&mut refs);
             let mut read: Vec<BodyKey> = refs.bodies().iter().copied().map(BodyKey::from).collect();
             if let Some(link) = chain.link_of(node.id) {
                 read.extend(link.target);
-                read.extend(link.other);
+                read.extend(link.other.iter().copied());
             }
             // a pattern of features reads the bodies each feature stands between, not only the nodes; a feature that
             // makes none is refused at the pattern in its own words
@@ -381,13 +195,29 @@ impl Graph {
             }
             read.sort();
             read.dedup();
-            let entry = reads.entry(node.id).or_default();
-            entry.extend(read.iter().map(|b| b.node).filter(|n| *n != node.id));
+            for body in &read {
+                reads.add(qymcad_doc::Read { reader: node.id, read: body.node });
+            }
+            // a piece of a body (`N/k`, k > 0) read is read where it stands now: the piece may have gone into the body
+            // of a node that takes `N`'s own body, or the body of that node, further down the chain before the
+            // reader - each of them built first ([`crate::pass::Pass::stands_in`]); a taker stands past what it
+            // takes, so the walk ends
+            let reader_at = order.at(node.id);
+            for body in read.iter().filter(|body| body.slot.index > 0) {
+                let mut held = BodyKey::own(body.node);
+                while let Some(taker) = chain.consumed.get(&held).copied()
+                    && order.at(taker) < reader_at
+                {
+                    reads.add(qymcad_doc::Read { reader: node.id, read: taker });
+                    held = BodyKey::own(taker);
+                }
+            }
             bodies.insert(node.id, read);
         }
         let mut values: BTreeMap<Id<Node>, Vec<ValueKey>> = BTreeMap::new();
         for keyed in value_keys(&view) {
-            if let Some(owner) = holders.owner_of_value(&keyed.key) {
+            // the node owning a value: the node of the record the value lives in ([`qymcad_doc::value_record`])
+            if let Some(owner) = qymcad_doc::value_record(&keyed.key).and_then(|record| nodes.node_of(record)) {
                 values.entry(owner).or_default().push(keyed.key);
             }
         }
@@ -396,6 +226,10 @@ impl Graph {
             .in_order()
             .filter_map(|node| foreign_seat(view, node, memo.assembly()).map(|seat| (node.id, seat)))
             .collect();
+        // the nodes reading round come last, each finding an input not built yet
+        let BuildTurn { mut turn, round } = reads.turn(view.timeline().order());
+        turn.extend(round);
+        let order = turn;
         let mut graph =
             Graph { order, chain, reads, bodies, values, recipes: BTreeMap::new(), digests: BTreeMap::new(), seats };
         graph.recipes_of(state, memo, quality);
@@ -409,7 +243,7 @@ impl Graph {
         for id in self.order.clone() {
             let Some(node) = view.node(id) else { continue };
             let mut recipe = Recipe::start();
-            recipe.record(&NodeShape { kind: &node.kind, part: node.part, state: node.state });
+            recipe.record(&NodeShape { kind: &node.kind, part: node.part, state: node.state, dropped: &node.dropped });
             recipe.count(match self.chain.stand(id) {
                 Stand::Active => 0,
                 Stand::Suppressed => 1,
@@ -422,24 +256,9 @@ impl Graph {
                 // (`ForeignFaceUnheld`, `ForeignEdgeUnheld`, `ForeignSketchUnheld`), so it is built again
                 recipe.record(&crate::sketch::held_sources(view, seat));
             }
-            let owned = self.values.get(&id).cloned().unwrap_or_default();
-            recipe.count(owned.len());
-            for key in &owned {
-                recipe.record(key);
-                match state.evaluation.number(key) {
-                    Ok(number) => recipe.number(number),
-                    Err(fault) => recipe.record(&fault.phrase()),
-                }
-            }
-            let read: Vec<Id<Node>> = self.reads.get(&id).map(|r| r.iter().copied().collect()).unwrap_or_default();
-            recipe.count(read.len());
-            for input in read {
-                match self.recipes.get(&input) {
-                    Some(key) => recipe.input(*key),
-                    None => recipe.record(&input),
-                }
-            }
-            if let Some(source) = sources_of(&node.kind) {
+            self.feed_values(&mut recipe, state, id);
+            self.feed_reads(&mut recipe, id);
+            if let Some(source) = node.kind.source() {
                 self.digest(view, memo, source);
                 match self.digests.get(&source) {
                     Some(found) => recipe.digested(found.digest),
@@ -448,6 +267,31 @@ impl Graph {
             }
             recipe.record(&quality);
             self.recipes.insert(id, recipe.finish());
+        }
+    }
+
+    /// Feeds `recipe` the values the node `id` owns, each by its key and its number or the fault of its formula.
+    fn feed_values(&self, recipe: &mut Recipe, state: &DocState, id: Id<Node>) {
+        let owned = self.values.get(&id).cloned().unwrap_or_default();
+        recipe.count(owned.len());
+        for key in &owned {
+            recipe.record(key);
+            match state.evaluation.number(key) {
+                Ok(number) => recipe.number(number),
+                Err(fault) => recipe.record(&fault.phrase()),
+            }
+        }
+    }
+
+    /// Feeds `recipe` what the node `id` reads: the key of each node read that has one already, else its id.
+    fn feed_reads(&self, recipe: &mut Recipe, id: Id<Node>) {
+        let read: Vec<Id<Node>> = self.reads.of_node(id).collect();
+        recipe.count(read.len());
+        for input in read {
+            match self.recipes.get(&input) {
+                Some(key) => recipe.input(*key),
+                None => recipe.record(&input),
+            }
         }
     }
 
@@ -527,14 +371,7 @@ impl Graph {
         let mut level: BTreeMap<Id<Node>, usize> = BTreeMap::new();
         let mut waves: Vec<Vec<Id<Node>>> = Vec::new();
         for id in self.order.iter().filter(|id| work.contains(id)) {
-            let after = self
-                .reads
-                .get(id)
-                .into_iter()
-                .flatten()
-                .filter_map(|input| level.get(input).map(|l| l + 1))
-                .max()
-                .unwrap_or(0);
+            let after = self.reads.of_node(*id).filter_map(|input| level.get(&input).map(|l| l + 1)).max().unwrap_or(0);
             level.insert(*id, after);
             if waves.len() <= after {
                 waves.resize_with(after + 1, Vec::new);

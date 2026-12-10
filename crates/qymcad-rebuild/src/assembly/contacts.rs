@@ -125,7 +125,13 @@ fn over(on: OnPlane, radius: Length) -> Length {
 #[must_use]
 pub fn asm_problem(view: &DocView<'_>, evaluation: &Evaluation, derived: &Derived) -> AsmProblem {
     let solved = derived.assembly();
-    let on = LaidOn { datums: derived.datums(), bodies: derived.bodies(), names: derived.names(), solved };
+    let on = LaidOn {
+        datums: derived.datums(),
+        bodies: derived.bodies(),
+        sketches: derived.sketches(),
+        names: derived.names(),
+        solved,
+    };
     problem(*view, evaluation, &solved.anchors, &solved.tangents, &on).asm
 }
 

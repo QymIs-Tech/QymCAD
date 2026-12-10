@@ -7,11 +7,7 @@ use qymcad_harness::{Driver, Fixture, NewDoc};
 use qymcad_phrase::{Tone, key};
 use qymcad_tool::Runs;
 
-/// A command of the registry by the code of its workbench and its own.
-struct Named {
-    bench: &'static str,
-    code: &'static str,
-}
+use crate::Named;
 
 /// The radius of a sketch.
 const RADIUS: Named = Named { bench: "sketch", code: "dim-radius" };
@@ -21,12 +17,7 @@ const SKETCH: Named = Named { bench: "part", code: "sketch" };
 
 /// The command of the registry `named` names.
 fn command(driver: &Driver, named: &Named) -> qymcad::harness::CommandSeen {
-    driver
-        .harness()
-        .commands()
-        .into_iter()
-        .find(|row| row.bench.as_str() == named.bench && row.command.command.as_str() == named.code)
-        .unwrap_or_else(|| panic!("the registry holds the command {}:{}", named.bench, named.code))
+    crate::command_seen(driver, named)
 }
 
 #[test]

@@ -9,6 +9,7 @@
 //! by the one search rule of the words. A row named by F2 or its menu is renamed in place ([`rename`]); a row held and
 //! carried is dropped before, after or into another ([`drag`]).
 
+mod context;
 mod drag;
 mod menus;
 mod rename;
@@ -19,7 +20,7 @@ use qymcad_ui::glyph_words;
 use std::collections::BTreeSet;
 
 use egui_phosphor::regular as ph;
-use qymcad_doc::{AnyId, ComponentKind, DocView, FeatureKind, Id, ItemRef, Node, Visibility};
+use qymcad_doc::{AnyId, ComponentKind, ComponentRec, DocView, FeatureKind, Id, ItemRef, Node, Visibility};
 use qymcad_ops::{LandOp, OpRequest, VisibilityTarget};
 use qymcad_phrase::{Arg, Phrase, Tone, key};
 use qymcad_scene::{HandShown, SketchTicks};
@@ -78,9 +79,11 @@ fn heading_words(words: &qymcad_words::Words, heading: Heading, rows: &[&SeenRow
 fn headings(seen: &Seen) -> Vec<Heading> {
     let groups =
         [Group::Bodies, Group::Sketches, Group::Datums, Group::Construction, Group::Components, Group::Context];
+    // the context of a part worked in context stands with its field even with nothing under it
+    let in_context = seen.context == ComponentKind::Part && seen.around == qymcad_scene::Neighbours::Ghosted;
     let held = groups.into_iter().filter(|group| {
         (*group != Group::Bodies || seen.context == ComponentKind::Part)
-            && seen.rows.iter().any(|row| row.row.group == *group)
+            && (seen.rows.iter().any(|row| row.row.group == *group) || (*group == Group::Context && in_context))
     });
     std::iter::once(Heading::Origin).chain(held.map(Heading::Rows)).collect()
 }
@@ -90,6 +93,8 @@ fn headings(seen: &Seen) -> Vec<Heading> {
 #[derive(Default)]
 pub(crate) struct TreePanel {
     search: search::Search,
+    /// The field that brings a component of another assembly into the context of the part worked in.
+    context: context::ContextField,
     rename: rename::RenameField,
     drag: drag::Carry,
     /// The headings whose fold the person flipped; the Origin stands folded at first, every other heading open.
@@ -182,6 +187,12 @@ impl Panel<Ask> for TreePanel {
                     origin_rows(ui, &mut drawing);
                     continue;
                 }
+                // the field that brings a component in stands right under the heading, above what it brought
+                if heading == Heading::Rows(Group::Context)
+                    && let Some(part) = read.context().active()
+                {
+                    drawing.asks.extend(self.context.show(ui, doc, &world.words, part));
+                }
                 let operations = heading == Heading::Rows(Group::Construction);
                 // The rollback bar is not drawn while searching: among half the rows it would separate nothing.
                 let bar = operations && !searching;
@@ -200,7 +211,9 @@ impl Panel<Ask> for TreePanel {
                         places.push(BarPlace::Row { node, rect });
                     }
                     if row.row.shows == Shows::Record {
-                        laid.push(drag::Laid { id: row.row.id, rect, name: world.words.name(&row.look.words) });
+                        // a row stands under what a drag of it carries: a sketch's row under the sketch
+                        let id = carried_by_drag(&row.row).unwrap_or(row.row.id);
+                        laid.push(drag::Laid { id, rect, name: world.words.name(&row.look.words) });
                     }
                 }
                 if bar && seen.above_bar >= rows.len() {
@@ -210,7 +223,7 @@ impl Panel<Ask> for TreePanel {
             }
             ui.separator();
             self.drag.follow(ui, &laid, read.selection(), &mut drawing.asks);
-            sources(ui, &mut drawing);
+            sources(ui, &mut drawing, qymcad_ops::component_worked_in(doc, read.context()));
         });
         let mut asks = drawing.asks;
         if let Some(request) = self.drag.dropped(doc, &world.words) {
@@ -307,8 +320,10 @@ impl TreePanel {
         if selection.items() == [row.row.picked] {
             self.show_in_view(ui, &response, row.row.id);
         }
-        if row.row.shows == Shows::Record {
-            self.drag.started(&response, row.row.id);
+        if row.row.shows == Shows::Record
+            && let Some(carried) = carried_by_drag(&row.row)
+        {
+            self.drag.started(&response, carried);
         }
         if response.double_clicked() {
             if row.row.shows == Shows::Record {
@@ -457,11 +472,11 @@ fn clone_mark(ui: &mut egui::Ui, program: &Program, row: &SeenRow) {
     let _mark = ui.weak(words.say(&mark.words)).on_hover_text(words.say(&mark.hint));
 }
 
-/// THE KEPT FILES OF THE IMPORTS under the tree ([`qymcad_tree::source_rows`]): each brought in again by its button or
-/// by the menu of its row, the session reading it from the document as a file chosen on the disk; each let go by its
-/// bin or the menu's Delete.
-fn sources(ui: &mut egui::Ui, drawing: &mut Drawing<'_>) {
-    let Some(kept) = qymcad_tree::source_rows(drawing.doc) else { return };
+/// THE KEPT FILES OF THE IMPORTS the level `worked` shows, under the tree ([`qymcad_tree::source_rows`]): each brought
+/// in again by its button or by the menu of its row, the session reading it from the document as a file chosen on the
+/// disk; each let go by its bin or the menu's Delete.
+fn sources(ui: &mut egui::Ui, drawing: &mut Drawing<'_>, worked: Id<ComponentRec>) {
+    let Some(kept) = qymcad_tree::source_rows(drawing.doc, worked) else { return };
     let words = &drawing.program.world.words;
     let again = words.say_key(key!("tree-source-again"));
     let delete = words.say_key(key!("tree-source-delete"));
@@ -706,5 +721,22 @@ pub(crate) fn reopened(doc: DocView<'_>, node: Id<Node>, origin: Origin) -> Vec<
     match qymcad_doc::changed_from(doc, node) {
         Some(home) => vec![Ask::Navigate(ContextChange::To(qymcad_ops::ContextPath::to_component(doc, home))), reopen],
         None => vec![reopen],
+    }
+}
+
+/// WHAT A DRAG OF THE ROW `row` CARRIES: a component, an operation of the history, a sketch as the sketch (which goes
+/// into a component and nowhere else); a datum and a body carry nothing. A sketch and a datum stand out of the history:
+/// no drag reorders them, as their menus offer no up or down.
+fn carried_by_drag(row: &qymcad_tree::TreeRow) -> Option<AnyId> {
+    match row.group {
+        Group::Construction | Group::Components => Some(row.id),
+        Group::Sketches => {
+            if let ItemRef::Record(sketch @ AnyId::Sketch(_)) = row.picked.item {
+                Some(sketch)
+            } else {
+                None
+            }
+        }
+        Group::Bodies | Group::Datums | Group::Context => None,
     }
 }

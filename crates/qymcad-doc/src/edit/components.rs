@@ -183,6 +183,7 @@ impl<'e> ComponentEdit<'e> {
         // the parts that hid it in their context forget it: no reference to a component gone is left
         for other in self.tree.store.map_mut().values_mut() {
             other.context_hidden.set(id, Visibility::Shown);
+            other.context_hidden.bring(id, crate::Membership::Removed);
         }
         self.tree.store.map_mut().remove(&id).ok_or_else(|| Refusal::gone(AnyId::Component(id)))
     }
@@ -198,6 +199,20 @@ impl<'e> ComponentEdit<'e> {
             return Err(Refusal::gone(AnyId::Component(change.other)));
         }
         self.record(change.part)?.context_hidden.set(change.other, change.visibility);
+        Ok(())
+    }
+
+    /// A component of another assembly brought into the context of a part, or taken out again
+    /// ([`crate::HiddenInContext::bring`]). Which component may come in is the operation's to judge.
+    ///
+    /// # Errors
+    ///
+    /// [`StructureRefusal::Gone`] when either component is gone.
+    pub fn set_context_member(&mut self, change: crate::ContextMember) -> Result<(), Refusal> {
+        if !self.tree.store.contains(change.other) {
+            return Err(Refusal::gone(AnyId::Component(change.other)));
+        }
+        self.record(change.part)?.context_hidden.bring(change.other, change.membership);
         Ok(())
     }
 

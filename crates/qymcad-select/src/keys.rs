@@ -54,6 +54,13 @@ pub struct Modifiers {
 }
 
 impl Modifiers {
+    /// WHETHER SHIFT IS HELD SO A CLICK ADDS: to a set, or takes out of it; a click without it replaces the set. The
+    /// one reading of "Shift adds" for every tool.
+    #[must_use]
+    pub fn adds(self) -> bool {
+        self.shift == Shift::Held
+    }
+
     /// No key held.
     pub const NONE: Modifiers = Modifiers { shift: Shift::Up, command: Command::Up };
     /// Shift alone.

@@ -20,8 +20,8 @@ use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_scheme::Palette;
 use qymcad_tool::usual::field_value_spec;
 use qymcad_tool::{
-    BoxPlace, Ends, FieldAnchor, FieldKey, FieldNamed, FieldOrigin, FieldSpec, FieldTyped, FieldValue, InputRef,
-    ItemField, ItemTyped, Keyboard, NameEntry, SlotKey, TabWay, ToolEvent, ToolView,
+    BoxPlace, Ends, FieldAnchor, FieldKey, FieldNamed, FieldSpec, FieldTyped, FieldValue, InputRef, ItemField,
+    ItemTyped, Keyboard, NameEntry, SlotKey, TabWay, ToolEvent, ToolView,
 };
 use qymcad_value::{Quantity, Scope};
 use qymcad_words::Words;
@@ -589,13 +589,15 @@ fn focus_of(view: &ToolView<'_>, key: &FieldKey) -> Focus {
 }
 
 /// The text a field being edited tells the host it holds: what a commit would store, for the preview. The text the host
-/// holds, met again, is no change - but a default the person types over is given, though the text is the same: "0"
-/// typed over the "0" of a default is the person's value as "0.0" is. Reported behaviour: "0" did nothing where "0.0"
-/// worked.
+/// holds, met again, is no change when the person gave it - but a value the person did not give (a default, a value
+/// read back from the record reopened, one kept from the last use) typed over is given, though the text is the same:
+/// "0" typed over the "0" of a default is the person's value as "0.0" is, and "2" typed over the "2" of a shape
+/// reopened lays its dimension. Reported behaviour: "0" did nothing where "0.0" worked; a size of 2 typed again over 2
+/// laid no dimension.
 fn typed_now<'a>(next: &'a FieldState, key: &FieldKey, stored: &str, view: &ToolView<'_>) -> Option<&'a str> {
-    let over_default = view.state.entry(key).is_some_and(|entry| entry.origin == FieldOrigin::Default);
+    let over_given = view.state.entry(key).is_some_and(|entry| !entry.origin.given_by_person());
     let changed = next.editing().filter(|typed| typed.trim() != stored.trim());
-    changed.or_else(|| next.typed().filter(|_| over_default))
+    changed.or_else(|| next.typed().filter(|_| over_given))
 }
 
 /// The host's events a field's event tells: focused, typed, left, and Esc for a record opened for editing.

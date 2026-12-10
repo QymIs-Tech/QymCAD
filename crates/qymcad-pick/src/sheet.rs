@@ -11,7 +11,8 @@
 //! 4. the edges of the reference bodies laid on the sheet, the nearest within the reach of a curve, from the same list
 //!    the snap reads;
 //! 5. the texts, by their drawn box;
-//! 6. the closed contours: one whose rim runs within the reach of a curve, else the smallest one around the pointer;
+//! 6. the closed contours: one whose rim runs within the reach of a curve - inside any contour, only the rims of those
+//!    the pointer stands inside ([`crate::rims::rims_taken`]) - else the smallest one around the pointer;
 //! 7. the axes of the sheet.
 //!
 //! Distances are on the screen, in logical points. The distance to a curve is the distance to its nearest place
@@ -24,6 +25,7 @@ use qymcad_math::{Best, Point2, Span2, Unit2, Vec2, tol};
 use qymcad_view::{ScreenPoint, ScreenRect, Sheet};
 
 use crate::layout::{LayoutAsk, Roles, layout_hit};
+use crate::rims::{ContourNear, Inside, rims_taken};
 use crate::screen::to_rect;
 use crate::{
     Hit, HitLayout, PointerAt, QuadrantSide, Reach, ReachTable, SheetAxis, SheetReference, Showing, SketchHit,
@@ -127,8 +129,9 @@ pub struct SheetScene<'a> {
 ///
 /// The order is the released sheet's (`sketch_select_click`, `sketch_drag_start`): a handle of the tool in hand, a
 /// text, a point within its reach over a mark of a constraint, then the layouts by their rank (a note, the marks of the
-/// constraints, the handle of a spline), a point, a curve, an edge of a reference body, a contour, an axis. A text is taken anywhere in its box, over the points and
-/// curves within it: the released sheet pressed on a text dragged the text.
+/// constraints, the handle of a spline), a point, a curve, an edge of a reference body, a contour, an axis. A text is
+/// taken anywhere in its box, over the points and curves within it: the released sheet pressed on a text dragged the
+/// text.
 #[must_use]
 pub fn pick_sheet(scene: &SheetScene<'_>, at: PointerAt, wants: &Wants, reach: &ReachTable) -> Option<Hit> {
     let sketch = scene.sketch.sketch;
@@ -331,15 +334,16 @@ impl Look<'_, '_> {
         best.found()
     }
 
-    /// The contour whose rim runs nearest within the reach of a curve, else the smallest one around the pointer.
+    /// The contour whose rim runs nearest within the reach of a curve, of the rims a click may take
+    /// ([`crate::rims::rims_taken`]), else the smallest one around the pointer.
     fn contour(&self) -> Option<Id<ContourRec>> {
         if !self.wants.takes(WantKind::Contour) {
             return None;
         }
         let within = self.reach.px(Reach::Curve).points;
         let here = self.here();
-        let mut rim: Best<f64, Id<ContourRec>> = Best::least();
         let mut around: Best<f64, Id<ContourRec>> = Best::least();
+        let mut near = Vec::new();
         for contour in &self.scene.sketch.contours {
             let off = contour
                 .outline
@@ -347,13 +351,17 @@ impl Look<'_, '_> {
                 .iter()
                 .map(|edge| self.off(edge.curve.nearest(here).point))
                 .fold(f64::INFINITY, f64::min);
-            if off <= within {
-                rim.offer(off, contour.id);
-            } else if contour.outline.contains(here) {
+            let inside = if contour.outline.contains(here) { Inside::In } else { Inside::Out };
+            if inside == Inside::In {
                 around.offer(contour.outline.signed_area().abs(), contour.id);
             }
+            near.push(ContourNear { item: contour.id, rim: (off <= within).then_some(off), inside });
         }
-        rim.found().or(around.found())
+        let mut rim: Best<f64, Id<ContourRec>> = Best::least();
+        for taken in rims_taken(&near) {
+            rim.offer(taken.off, taken.item);
+        }
+        rim.found().or_else(|| around.found())
     }
 
     /// The nearest axis of the sheet within the reach of a guide, when the axes are drawn.

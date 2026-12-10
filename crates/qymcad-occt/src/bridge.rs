@@ -34,7 +34,7 @@ pub(crate) use blob::{
     write as write_blob,
 };
 pub(crate) use boolean::{
-    Combined, Mirrored, MovedLabels, boolean, mirror, moved, pattern, scaled, split_body, take_solid,
+    Combined, Mirrored, MovedLabels, boolean, gather, mirror, moved, pattern, scaled, split_body, take_solid,
 };
 pub(crate) use build::{
     HoleTool, LoftMakes, PrismReach, PrismTool, ProfileSet, SweepLine, SweepTool, hole_tool, loft, primitive, prism,

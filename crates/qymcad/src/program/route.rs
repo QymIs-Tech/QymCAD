@@ -14,7 +14,7 @@ use qymcad_ops::{ClipHow, ClipRequest, OpRequest};
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_session::{
     Choice, ChooserFor, ChosenFile, ClipOutcome, FileOutcome, FileRequest, ImportFrom, ImportRequest, OpOutcome,
-    PendingAnswer, SketchScopeChange, SketchScoped, UnsavedAnswer,
+    PendingAnswer, SketchScopeChange, UnsavedAnswer,
 };
 use qymcad_settings::{Effect, SettingsChange};
 use qymcad_shell::{DialogId, ModalChange, ModalWait, ShellRequest};
@@ -29,6 +29,7 @@ use crate::said::AppSaid;
 
 mod answers;
 mod clip;
+mod scope;
 pub(crate) use clip::bench_command;
 use clip::{SKETCH_COPY, SKETCH_CUT, SKETCH_PASTE, filters, paste_into, sketch_landing};
 
@@ -46,6 +47,10 @@ pub(crate) struct Choosing {
     answer: Receiver<Chosen>,
     purpose: ChosenFor,
 }
+
+/// The most characters the name an export is offered under holds before its outer assemblies are left out: the cut
+/// [`qymcad_home::safe_file_stem`] makes, so the name of what is written is never the part cut away.
+const EXPORT_STEM_MOST: usize = 120;
 
 impl Program {
     /// ANSWER ONE REQUEST of the window.
@@ -94,6 +99,7 @@ impl Program {
             Ask::PlaneFace(ask) => self.plane_face(ask),
             Ask::Delete(ask) => self.delete(ask),
             Ask::Unlink(ask) => super::unlink::answered(self, ask),
+            Ask::SeatLost(ask) => super::seats::answered(self, ask),
             Ask::SelectAll => self.select_all(),
             Ask::FocusSearch => self.focus_search(),
             Ask::OpenRecent(path) => self.open_recent(&path),
@@ -209,29 +215,6 @@ impl Program {
         }
     }
 
-    /// A SKETCH OPENED OR LEFT through the session's door; the program keeps which one is open.
-    pub(super) fn sketch_scope(&mut self, change: SketchScopeChange) {
-        let entering = match change {
-            SketchScopeChange::Enter(sketch) => Some(sketch),
-            SketchScopeChange::Leave => None,
-        };
-        match self.world.session.sketch_scope(change) {
-            SketchScoped::Entered => {
-                self.world.open_sketch = entering;
-                if let Some(said) =
-                    entering.and_then(|sketch| super::said::entry_said(self.world.session.read().doc(), sketch))
-                {
-                    self.say(Notice { tone: qymcad_phrase::Tone::Info, phrase: said }, Source::Window);
-                }
-            }
-            SketchScoped::AlreadyIn { sketch } => self.world.open_sketch = Some(sketch),
-            SketchScoped::Folded { .. } | SketchScoped::LeftUnchanged | SketchScoped::Withdrawn => {
-                self.world.open_sketch = None;
-            }
-        }
-        self.left_bench();
-    }
-
     /// A REQUEST OF THE FILES DOOR, and what its answer asks of the window.
     pub(crate) fn file(&mut self, request: FileRequest) {
         let outcome = self.world.session.file(request);
@@ -323,13 +306,10 @@ impl Program {
                 };
                 (Chooser::Open, std::iter::once(all).chain(each).collect(), ChooserFor::Import)
             }
-            ChosenFor::File(ChooseFor::Export(ExportChoice { format: id, .. })) => {
-                let extension = id.format().extensions.first();
-                (
-                    Chooser::Save,
-                    filters(|format| format.id == *id),
-                    ChooserFor::Export { extension: extension.copied().unwrap_or_default() },
-                )
+            ChosenFor::File(ChooseFor::Export(ExportChoice { format: id, of, .. })) => {
+                let extension = id.format().extensions.first().copied().unwrap_or_default();
+                let stem = self.export_stem(of);
+                (Chooser::Save, filters(|format| format.id == *id), ChooserFor::Export { extension, stem })
             }
             ChosenFor::File(ChooseFor::Template) => {
                 (Chooser::Open, filters(|format| format.id == FormatId::Qcad), ChooserFor::Template)
@@ -349,6 +329,37 @@ impl Program {
             ChosenFor::File(_) | ChosenFor::Tool(_) => start.file_name,
         };
         self.open_chooser(qymcad_home::FileAsk { chooser, folder: start.folder, file_name, filters }, purpose.clone());
+    }
+
+    /// THE NAME AN EXPORT OF `of` IS OFFERED UNDER (at most [`EXPORT_STEM_MOST`] characters, the outer assemblies left
+    /// out first): for one component or one sketch, the names of its row's path in the tree - the assemblies down to
+    /// it, then it - each made a safe part of a file name and joined by `_` (`Torso_Head_Ear.step`, a sketch
+    /// `Torso_Head_Ear_Sketch 1.svg`); `None` for the whole document or its root, offered under the document's own
+    /// name. Reported behaviour: a part exported from its row was offered under the name of the project.
+    fn export_stem(&self, of: &crate::ask::ExportOf) -> Option<qymcad_home::FileStem> {
+        let read = self.world.session.read();
+        let view = read.doc();
+        let record = match of {
+            crate::ask::ExportOf::Everything => return None,
+            crate::ask::ExportOf::Component(component) if *component == view.root() => return None,
+            crate::ask::ExportOf::Component(component) => AnyId::Component(*component),
+            crate::ask::ExportOf::Sketch(sketch) => AnyId::Sketch(*sketch),
+        };
+        let words = &self.world.words;
+        let mut pieces: Vec<String> = qymcad_doc::record_place(view, record)?
+            .path
+            .steps
+            .iter()
+            .map(|step| {
+                let name = crate::panels::said_name(words, view, step.item);
+                qymcad_home::safe_file_stem(&name).as_str().to_owned()
+            })
+            .collect();
+        // a path too long for a file name loses its outer assemblies first: the name of what is written stays
+        while pieces.len() > 1 && pieces.join("_").chars().count() > EXPORT_STEM_MOST {
+            pieces.remove(0);
+        }
+        (!pieces.is_empty()).then(|| qymcad_home::safe_file_stem(&pieces.join("_")))
     }
 
     /// A FILE THE TOOL IN HAND ASKED FOR (a font from a file): chosen, then told to the tool's field.
@@ -449,7 +460,12 @@ impl Program {
 
     /// A SWITCH OF THE PATH BAR OR OF A PANEL SET: one a settings row holds through the settings, so the row shows
     /// what the chip set; one the bar holds kept for the while the program runs.
-    fn set_switch(&mut self, SwitchAsk { switch, lit }: SwitchAsk) {
+    fn set_switch(&mut self, asked: SwitchAsk) {
+        // the tool in hand that holds the same switch follows the mode, as the mode follows the tool's
+        if let Some(is) = super::keys::tool_switch(self, &asked) {
+            self.tool_event(ToolEvent::Switched(is));
+        }
+        let SwitchAsk { switch, lit } = asked;
         let declared = self.world.registry.path_switches().iter();
         let held = declared.into_iter().find(|owned| owned.bench == switch.bench && owned.item.key == switch.key);
         match held.and_then(|owned| owned.item.setting_to(lit)) {
@@ -736,6 +752,15 @@ impl Program {
             Opening::UpdatesShown => dialogs::UPDATES,
             Opening::Folder(path) => {
                 if let Err(refusal) = self.world.os.open(&OsTarget::Folder { path }) {
+                    self.say(Notice::of(&refusal), Source::Window);
+                }
+                return;
+            }
+            Opening::Resources(kind) => {
+                let path = self.world.session.read().home().folder(qymcad_home::Folder::Resource(kind));
+                let shown =
+                    qymcad_home::made_folder(&path).and_then(|()| self.world.os.open(&OsTarget::Folder { path }));
+                if let Err(refusal) = shown {
                     self.say(Notice::of(&refusal), Source::Window);
                 }
                 return;

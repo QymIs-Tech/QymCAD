@@ -27,7 +27,7 @@ pub use faces::{
     SplitFacesAsk, StitchAsk, ThickenAsk, TrimAsk,
 };
 pub use profile::{
-    Crossing, FaceOn, LoftAsk, LoftResult, LoftWalls, PlacedWire, PrismAsk, PrismReach, Profiles, RevolveAsk,
+    Crossing, FaceOn, FacesOn, LoftAsk, LoftResult, LoftWalls, PlacedWire, PrismAsk, PrismReach, Profiles, RevolveAsk,
     RevolveTurn, SweepAsk, SweepPath, ToolEnds, ToolSpan, UpToWay, Way,
 };
 pub use solids::{

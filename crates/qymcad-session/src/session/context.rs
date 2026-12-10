@@ -78,18 +78,31 @@ impl Session {
         moved
     }
 
-    /// THE SELECTION KEPT TO WHAT STANDS IN THE COMPONENT WORKED IN after a step: a part, a body, a sketch or a datum of
-    /// another component goes, so the properties show what is worked in and nothing beside it. Reported behaviour: a
-    /// part selected, then another part entered, the properties still showed the first. An item of no component (a
-    /// parameter, a joint) stays.
+    /// THE SELECTION KEPT TO WHAT THE COMPONENT WORKED IN SHOWS AS ITS OWN after a step: a component, a body or a
+    /// connector inside it stays - what its view and its panel pick; a node, a sketch or a datum stays only of the
+    /// component itself - what its tree lists; anything of another component goes, so the properties show what is
+    /// worked in and nothing beside it. An item of no component (a parameter, a joint) stays; an item gone goes.
+    /// Reported behaviour: a part selected, then another part entered, the properties still showed the first; a feature
+    /// selected in a part stood lit in the view after the part was left.
     fn select_within_worked_in(&mut self) {
         let worked = qymcad_ops::component_worked_in(self.host.history.shown().view(), &self.host.context);
         // the component stepped into goes too: worked in with nothing picked, its own card is shown, not it selected
         // as a row of the level above. Reported behaviour: a part or a sub-assembly stepped into stood selected.
         self.keep_selected(|view, item| {
-            item != ItemRef::Record(AnyId::Component(worked))
-                && qymcad_doc::item_owner(view, item)
-                    .map_or(true, |owner| view.components().within(qymcad_doc::Nest { inner: owner, outer: worked }))
+            if item == ItemRef::Record(AnyId::Component(worked)) {
+                return false;
+            }
+            match qymcad_doc::item_owner(view, item) {
+                Ok(owner) => match item {
+                    // a connector stands on a part and is picked in the assembly around it, as a body is
+                    ItemRef::Body(_) | ItemRef::Record(AnyId::Component(_) | AnyId::Connector(_)) => {
+                        view.components().within(qymcad_doc::Nest { inner: owner, outer: worked })
+                    }
+                    ItemRef::Record(_) => owner == worked,
+                },
+                Err(qymcad_doc::Unplaced::Gone) => false,
+                Err(qymcad_doc::Unplaced::NoOwner | qymcad_doc::Unplaced::Loop | qymcad_doc::Unplaced::NoPlace) => true,
+            }
         });
     }
 

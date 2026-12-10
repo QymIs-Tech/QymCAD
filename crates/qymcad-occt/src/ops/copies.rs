@@ -2,8 +2,9 @@
 //! boolean, one solid taken, a mesh made solid, a mesh recognised, an imported solid raised from its bytes.
 
 use qymcad_kernel_port::{
-    BooleanAsk, FeatureCopy, FeaturePatternAsk, ImportAsk, InputBody, Joining, MeshAsk, MirrorAsk, MirrorKeeps,
-    MirrorOf, MoveAsk, MovedNames, Named, PatternAsk, RecogniseAsk, RefusalReason, RoleSources, SplitAsk, TakeSolidAsk,
+    BodyKey, BooleanAsk, FeatureCopy, FeaturePatternAsk, ImportAsk, InputBody, Joining, MeshAsk, MirrorAsk,
+    MirrorKeeps, MirrorOf, MoveAsk, MovedNames, Named, PatternAsk, RecogniseAsk, RefusalReason, RoleSources, SplitAsk,
+    TakeSolidAsk,
 };
 
 use qymcad_math::tol;
@@ -155,7 +156,9 @@ pub(super) fn mirror(ocx: &mut OpCx<'_>, ask: &MirrorAsk) -> Result<Made, Refuse
     match &ask.of {
         MirrorOf::Body { keeps } => {
             let mirrored = Mirrored { plane: ask.plane, keeps: *keeps, image };
-            Ok(Made::plain(bridge::mirror(ocx.cx, ocx.source()?, mirrored)?))
+            let gathered = gathered(ocx, &ask.with)?;
+            let source = gathered.as_ref().map_or_else(|| ocx.source(), Ok)?;
+            Ok(Made::plain(bridge::mirror(ocx.cx, source, mirrored)?))
         }
         MirrorOf::Features { features } => {
             let mut changes: Vec<Met> = Vec::new();
@@ -184,7 +187,22 @@ pub(super) fn moved(ocx: &mut OpCx<'_>, ask: &MoveAsk) -> Result<Made, Refused> 
         MovedNames::Kept => MovedLabels::Kept,
         MovedNames::Apart => MovedLabels::Instance(1),
     };
-    Ok(Made::plain(bridge::moved(ocx.cx, ocx.source()?, ask.by, labels)?))
+    let gathered = gathered(ocx, &ask.with)?;
+    let source = gathered.as_ref().map_or_else(|| ocx.source(), Ok)?;
+    Ok(Made::plain(bridge::moved(ocx.cx, source, ask.by, labels)?))
+}
+
+/// The source with the held bodies `with` set beside it in one compound ([`bridge::gather`]): what a clone of a part
+/// of several bodies moves or mirrors; `None` when `with` is empty, the source worked on as it is.
+fn gathered(ocx: &OpCx<'_>, with: &[BodyKey]) -> Result<Option<Shape>, Refused> {
+    if with.is_empty() {
+        return Ok(None);
+    }
+    let mut bodies = vec![ocx.source()?];
+    for key in with {
+        bodies.push(ocx.held(*key, InputBody::Source)?);
+    }
+    bridge::gather(ocx.cx, &bodies).map(Some)
 }
 
 /// A boolean of the body with a held tool, the tool measured for the intent.

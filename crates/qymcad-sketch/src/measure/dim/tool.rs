@@ -170,7 +170,7 @@ impl Tool for DimTool {
         if !is_dimension {
             return Err(pick_not_taken());
         }
-        let mut state = usual::reopen_from_values(&self.spec, target, &read.doc)?;
+        let mut state = usual::reopen_from_values(&self.spec, target, read)?;
         read_reference(&mut state, &self.names.reference, read);
         // a round dimension shows its sign, set to the size it measures
         if let Some(held) = reopened_dimension(&state, read)

@@ -19,8 +19,8 @@ use qymcad_doc::{
 use qymcad_math::{AxisLine, Frame3, Point3, Unit3, tol};
 use qymcad_notice::Notice;
 use qymcad_ops::{
-    AssemblyOp, Batch, BatchStep, ChangeMate, FaceAxis, LevelAsk, MadeIndex, MadeValue, MateSpec, NamedRequest,
-    NamedValue, NewMate, OpRequest, SetValue, StepDoes, StepIndex, ValueField, ValueName, ValueOp, level_in,
+    AssemblyOp, Batch, BatchStep, ChangeMate, LevelAsk, MadeIndex, MadeValue, MateSpec, NamedRequest, NamedValue,
+    NewMate, OpRequest, SetValue, StepDoes, StepIndex, ValueField, ValueName, ValueOp, level_in,
 };
 use qymcad_phrase::{Key, MessageKey, Phrase, Tone, key};
 use qymcad_pick::{AxisRef, PickScope, PlaneRef, WantKind, Wants};
@@ -376,11 +376,7 @@ impl Chosen for Axis3 {
     const ALL: &'static [Axis3] = &Axis3::ALL;
 
     fn code(self) -> &'static str {
-        match self {
-            Axis3::X => "x",
-            Axis3::Y => "y",
-            Axis3::Z => "z",
-        }
+        qymcad_tool::kit::axis_code(self)
     }
 
     fn word(self) -> MessageKey {
@@ -461,6 +457,19 @@ pub(crate) fn component_of(value: &SlotValue, doc: DocView<'_>) -> Option<Id<Com
         }
     };
     qymcad_doc::part_of_body(doc, body)
+}
+
+/// THE COMPONENT A PATTERN OR A MIRROR COPIES: a component's row, or a component a record holds reopened, as itself;
+/// a body clicked in the view as the component at the level of the assembly worked in ([`level_of`]), so a click on a
+/// part inside a sub-assembly takes the sub-assembly. Reported behaviour: a sub-assembly could be patterned or
+/// mirrored only from its row in the tree.
+pub(crate) fn copied_component(value: &SlotValue, read: &ToolRead<'_>) -> Option<Id<ComponentRec>> {
+    match value {
+        SlotValue::Item(Picked { item: ItemRef::Record(AnyId::Component(component)), .. }) => Some(*component),
+        SlotValue::Item(_) | SlotValue::Plane(_) | SlotValue::Axis(_) | SlotValue::Space(_) | SlotValue::Sheet(_) => {
+            level_of(value, read)
+        }
+    }
 }
 
 /// The component a slot value stands on, at the level of the assembly worked in ([`level_in`]): a joint, a mate and
@@ -609,11 +618,15 @@ pub(crate) fn planes_known(answer: HitAnswer, read: &ToolRead<'_>) -> HitAnswer 
 /// as the kernel read it. `None` for a datum axis (a record held by its id), or geometry not built.
 pub(crate) fn axis_line(value: &SlotValue, read: &ToolRead<'_>) -> Option<AxisLine> {
     match value {
-        SlotValue::Axis(AxisRef::Edge(sub)) => Some(read.facts.edge_facts(sub.body(), &topo(sub.name()))?.edge.axis()),
-        SlotValue::Axis(AxisRef::FaceAxis(sub)) => match read.facts.face_facts(sub.body(), &topo(sub.name()))?.axis {
-            FaceAxis::Round(round) => Some(round.axis),
-            FaceAxis::NoAxis => None,
-        },
+        // the line of an axis on a body as the copies of a pattern read it too ([`qymcad_ops::seen_body_axis`])
+        SlotValue::Axis(AxisRef::Edge(sub)) => qymcad_ops::seen_body_axis(
+            read.facts,
+            &qymcad_doc::AxisOnBody { body: sub.body(), axis: qymcad_doc::BodyAxis::Edge(topo(sub.name())) },
+        ),
+        SlotValue::Axis(AxisRef::FaceAxis(sub)) => qymcad_ops::seen_body_axis(
+            read.facts,
+            &qymcad_doc::AxisOnBody { body: sub.body(), axis: qymcad_doc::BodyAxis::Face(topo(sub.name())) },
+        ),
         SlotValue::Axis(AxisRef::Datum(_))
         | SlotValue::Item(_)
         | SlotValue::Plane(_)
@@ -765,13 +778,4 @@ pub(crate) fn put_down() -> After {
 /// Whether a slot holds a value already: the second pick of a tool that joins two components waits for another one.
 pub(crate) fn held<'a>(state: &'a ToolState, slot: &SlotKey) -> Option<&'a SlotValue> {
     state.values(slot).first()
-}
-
-/// A reopen with nothing of its own to read back: the values the operation stores, read back.
-///
-/// # Errors
-///
-/// The record is gone.
-pub(crate) fn values_only(spec: &ToolSpec, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-    usual::reopen_from_values(spec, target, &read.doc)
 }
