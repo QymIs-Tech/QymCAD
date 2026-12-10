@@ -115,5 +115,6 @@ mod contract {
     mod tessellation;
     mod text_prism;
     mod threads;
+    mod tray_shell;
     mod up_to_face;
 }

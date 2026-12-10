@@ -129,12 +129,7 @@ QymStatus united(const QymContext& cx, const std::vector<const QymShape*>& parts
         glued.emplace();
         glued->SetGlue(BOPAlgo_GlueShift);
         // exact, and read off the shapes alone: the bodies held are read by other threads, their memos are not written
-        const auto volume = [&](const TopoDS_Shape& shape) {
-            double v = 0.0;
-            for (TopExp_Explorer ex(shape, TopAbs_SOLID); ex.More(); ex.Next())
-                v += qym_solid_volume(ex.Current(), cx.parallel);
-            return v;
-        };
+        const auto volume = [&](const TopoDS_Shape& shape) { return qym_solids_volume(shape, cx.parallel); };
         double sum = 0.0;
         for (const QymShape* p : parts) sum += volume(p->shape);
         const bool built = qym_boolean_many(*glued, cx, args, tools, QymGaps::Kept);

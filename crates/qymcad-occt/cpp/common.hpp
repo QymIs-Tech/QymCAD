@@ -1039,6 +1039,8 @@ double qym_exact_volume(const QymShape& s, QymParallel lanes);
 /// The exact volume of one solid, read off the shape alone: no memo of a body is read or written, so a shape held and
 /// read by other threads is measured as it stands. Defined in `questions.cpp`.
 double qym_solid_volume(const TopoDS_Shape& solid, QymParallel lanes);
+/// The exact volume of the solids of `shape`, each by `qym_solid_volume`, read off the shape alone: no memo is written.
+double qym_solids_volume(const TopoDS_Shape& shape, QymParallel lanes);
 /// The volume to the share `cx` names (`tol::ROUGH_VOLUME`), remembered; a solid whose reading claims a larger error
 /// is taken exactly. Defined in `questions.cpp`.
 double qym_rough_volume(const QymShape& s, const QymContext& cx);

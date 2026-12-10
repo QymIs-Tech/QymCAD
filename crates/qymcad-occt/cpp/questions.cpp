@@ -337,10 +337,15 @@ double qym_solid_volume(const TopoDS_Shape& solid, QymParallel lanes) { return q
 
 // ONLY SOLIDS HOLD VOLUME: the volume of an open shell is taken as if it were closed - two faces of a block 40 x 30 x
 // 10 stitched along their shared edge weighed 2000 mm^3. A sheet, or the sheet part of a compound, weighs 0.
+double qym_solids_volume(const TopoDS_Shape& shape, QymParallel lanes) {
+    double v = 0.0;
+    for (TopExp_Explorer ex(shape, TopAbs_SOLID); ex.More(); ex.Next()) v += qym_solid_volume(ex.Current(), lanes);
+    return v;
+}
+
 double qym_exact_volume(const QymShape& s, QymParallel lanes) {
     if (s.exact_volume) return *s.exact_volume;
-    double v = 0.0;
-    for (TopExp_Explorer ex(s.shape, TopAbs_SOLID); ex.More(); ex.Next()) v += qym_solid_volume(ex.Current(), lanes);
+    const double v = qym_solids_volume(s.shape, lanes);
     if (v >= 0.0) s.exact_volume = v;
     return v;
 }

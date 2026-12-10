@@ -54,6 +54,13 @@
 /// The looser tolerance of the third configuration, with the internal edges removed: what the first two do not close.
 constexpr double SHELL_LOOSE_TOLERANCE = 1.0e-2;
 
+/// The share of the body's volume an inward copy cut out of it by hand may stand outside it by: the copy and the cut
+/// are measured apart, and of the shells of the checks of the bridge the most a copy inside its body stood out by was
+/// 6.8e-9 of it; a copy run out through the front wall of a tray stood out by 1.36e-2 (95.5 of 7023.1 mm^3). The
+/// measure holds for a copy of solids apart and turned outward, as the offset gives them; a copy standing out by less
+/// than this share passes.
+constexpr double SHELL_COPY_OUTSIDE = 1.0e-4;
+
 /// One attempt at a wall: the walled body, or why there is none.
 struct WallTry {
     std::unique_ptr<QymShape> made;
@@ -428,6 +435,16 @@ static WallTry by_hand(const QymContext& cx, const Walls& walls, const QymShapeL
     const bool cut = outward ? qym_boolean(wall, cx, other, body.shape, QymGaps::Kept)
                              : qym_boolean(wall, cx, body.shape, other, QymGaps::Kept);
     if (!cut) return wall_refused(shell_not_built(QymShellStage::Wall, "shell/wall", "the copy could not be cut out"));
+    // AN INWARD COPY LIES INSIDE THE BODY, meeting it at the open faces only: the cut takes the copy away whole, the
+    // wall the body less the copy. A copy run out through a wall cuts that wall through and leaves it open.
+    if (!outward) {
+        const double whole = qym_exact_volume(body, walls.lanes);
+        const double outside =
+            qym_solids_volume(wall.Shape(), walls.lanes) - (whole - qym_solids_volume(other, walls.lanes));
+        if (outside > SHELL_COPY_OUTSIDE * whole)
+            return wall_refused(shell_not_built(QymShellStage::Offset, "shell/offset",
+                                                "the offset copy runs out through a wall of the body"));
+    }
     // the copy meets the body along the open faces and the walls beside them: their pieces on one plane are glued back
     WallByHand walled_by(wall);
     for (TopExp_Explorer fx(body.shape, TopAbs_FACE); fx.More(); fx.Next()) {
@@ -550,6 +567,8 @@ static WallTry walls_per_solid(const QymContext& cx, const QymShape& body, const
         }
         QymShape one(body);
         one.shape = solids[i];
+        // the memos of the whole body - its volume among them - are not this solid's
+        qym_forget_memos(one);
         WallTry walled = walls_of(cx, one, mine, offset, generated);
         if (!walled.made) return walled;
         inner_sharp += walled.inner_sharp;
