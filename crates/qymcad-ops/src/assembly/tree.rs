@@ -23,9 +23,9 @@ use qymcad_phrase::{Arg, Phrase, key};
 use super::{at_record, kept_in, seen_world, whole};
 use crate::naming::auto_name;
 use crate::{
-    AnchorAsk, Applied, ApplyCtx, CloneComponent, CompPatternSpec, DerivedFacts, GroupInto, MirrorPartSpec,
-    NewComponent, PlaceComponent, PullMechanism, RenameRec, ReorderComponent, Reparent, SetGrounding, SetVisibility,
-    SiblingPlace, VisibilityTarget,
+    AnchorAsk, Applied, ApplyCtx, CloneComponent, DerivedFacts, GroupInto, MirrorPartSpec, NewComponent,
+    PlaceComponent, PullMechanism, RenameRec, ReorderComponent, Reparent, SetGrounding, SetVisibility, SiblingPlace,
+    VisibilityTarget,
 };
 
 mod cloned;
@@ -33,7 +33,7 @@ mod matched;
 mod mirror;
 pub(super) use matched::{Pair, copy_guard, match_source, not_inside_one_copy};
 pub use mirror::{MirrorImage, mirror_image};
-pub(super) use mirror::{check_mirror, mirror, parts_with_body};
+pub(super) use mirror::{Unlaid, check_mirror, match_mirror, mirror, mirror_pairs, parts_with_body};
 
 /// Where a copy of a component goes: what it copies, the assembly it stands in, its name, its place among the
 /// assembly's children and where it stands there.

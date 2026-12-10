@@ -290,7 +290,7 @@ pub(super) fn copy_node_cases() -> Vec<Case> {
         }),
         node_case("piece", |m| FeatureKind::Piece(PieceFeature { source: m.body() })),
         node_case("mirrored part", |m| {
-            FeatureKind::MirrorPart(MirrorPartFeature { source: m.r(), normal: up(), of: None })
+            FeatureKind::MirrorPart(MirrorPartFeature { source: m.r(), normal: up(), of: None, plane: None })
         }),
         node_case("instance", |m| FeatureKind::Instance(InstanceFeature { source: m.r() })),
         node_case("import", |m| {

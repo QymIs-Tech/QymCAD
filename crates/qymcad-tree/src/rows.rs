@@ -339,20 +339,20 @@ struct CopyGroup {
 /// its glyph. Reported behaviour: a mirrored sub-assembly stood apart from its source, not under it as a mirrored part.
 fn copy_groups(doc: DocView<'_>, context: Id<ComponentRec>) -> Vec<CopyGroup> {
     let source_in_context = |source: Id<ComponentRec>| doc.component(source).and_then(|c| c.parent) == Some(context);
-    let mut mirrored_assemblies = BTreeSet::new();
+    let links = qymcad_doc::mirror_links(doc);
     doc.timeline()
         .in_order()
         .filter_map(|node| {
             if let FeatureKind::MirrorPart(mirror) = &node.kind
-                && let Some(assembly) = mirror.of
-                && source_in_context(assembly)
-                && let Some(image) = doc.component(node.part).and_then(|part| part.parent)
-                && doc.component(image).and_then(|c| c.parent) == Some(context)
+                && mirror.of.is_some()
             {
-                return mirrored_assemblies.insert(assembly).then(|| CopyGroup {
+                let link =
+                    links.iter().find(|link| qymcad_doc::mirror_members(doc, **link).first() == Some(&node.id))?;
+                let image_in_context = doc.component(link.image).and_then(|c| c.parent) == Some(context);
+                return (source_in_context(link.source) && image_in_context).then(|| CopyGroup {
                     node: node.id,
-                    source: assembly,
-                    made: vec![image],
+                    source: link.source,
+                    made: vec![link.image],
                 });
             }
             if let FeatureKind::CompPattern(pattern) = &node.kind {

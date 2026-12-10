@@ -10,7 +10,7 @@ use qymcad_math::{Placement, Point3, Unit3};
 use qymcad_phrase::{Phrase, key};
 
 use super::super::{CopyAt, copy_name, part_copied};
-use super::{ApplyCtx, Refusal, at_record, auto_name, make_datum};
+use super::{DerivedFacts, Refusal, at_record, auto_name, make_datum};
 use crate::{DatumShape, NewDatum, PlaneShape};
 
 /// A part to mirror as a part of its own: the source, the assembly the part stands in, the normal of the plane in the
@@ -41,19 +41,19 @@ pub(in crate::assembly) struct Apart {
 /// unreflected.
 pub(in crate::assembly) fn part_of_its_own(
     edit: &mut Edit<'_>,
-    ctx: &ApplyCtx<'_>,
+    facts: &dyn DerivedFacts,
     apart: Apart,
 ) -> Result<super::MadePart, Refusal> {
     let refused = |words: Phrase| at_record(words, AnyId::Component(apart.source));
     let no_body = || refused(Phrase::new(key!("mirror-source-no-body")));
-    if ctx.facts.bodies_shown(apart.source) > 1 {
+    if facts.bodies_shown(apart.source) > 1 {
         return Err(refused(Phrase::new(key!("mirror-apart-one-body"))));
     }
-    let body = ctx.facts.part_body(apart.source).ok_or_else(no_body)?;
+    let body = facts.part_body(apart.source).ok_or_else(no_body)?;
     let view = edit.view().as_view();
     let name = view.component(apart.source).map_or_else(|| auto_name(view, NameKind::Part), |s| copy_name(view, s));
     let at = CopyAt { source: apart.source, into: apart.into, name, order: apart.order, placement: apart.placement };
-    let grafted = part_copied(edit, ctx.facts.names(), at)?;
+    let grafted = part_copied(edit, facts.names(), at)?;
     let part = grafted.root;
     // the maker of the body in the copy; a node left out of the copy keeps its own id, the source's
     let maker = grafted.moved.get(body.node);
@@ -64,7 +64,7 @@ pub(in crate::assembly) fn part_of_its_own(
         def: PlaneDef::Manual { origin: Point3::ORIGIN, normal: apart.normal },
         turn: Value::literal(0.0),
     });
-    let datum = make_datum(edit, &NewDatum { shape, part, place: NodePlace::AtBar }, ctx.facts)?;
+    let datum = make_datum(edit, &NewDatum { shape, part, place: NodePlace::AtBar }, facts)?;
     let plane = datum.made.iter().find_map(|id| if let AnyId::Plane(plane) = id { Some(*plane) } else { None });
     let plane = plane.ok_or_else(no_body)?;
     let reflected = MirrorFeature {

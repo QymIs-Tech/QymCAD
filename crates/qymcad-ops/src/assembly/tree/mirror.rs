@@ -6,24 +6,27 @@ use qymcad_kernel_port::SurfaceKind;
 use qymcad_math::AxisLine;
 
 use super::{
-    AnchorAsk, Angle, AnyId, Applied, ApplyCtx, AxisOnBody, BTreeSet, BodyRef, BodySlot, CompPatternAxis,
-    CompPatternLayout, CompPatternRec, CompPatternSpec, CompRow, ComponentKind, ComponentRec, ConnectorAnchor,
-    ConnectorFacing, ConnectorRec, DerivedFacts, DocView, Edit, FeatureKind, Frame3, Grounding, Id, MateKind,
-    MirrorPartFeature, MirrorPartSpec, NameKind, Nest, Node, NodePlace, NodeState, Phrase, Placement, Plane, Point3,
-    Refusal, SecondaryAxis, TangentMate, TangentSurface, Unit3, Value, ValueInput, Vec3, Visibility, WidthMate,
-    XyzValues, assembly, at_record, auto_name, copy_name, key, movable, next_order, seen_world, tol, whole,
+    AnchorAsk, Angle, AnyId, Applied, ApplyCtx, AxisOnBody, BodyRef, BodySlot, CompPatternAxis, CompPatternLayout,
+    CompPatternRec, CompRow, ComponentKind, ComponentRec, ConnectorAnchor, ConnectorFacing, ConnectorRec, DerivedFacts,
+    DocView, Edit, FeatureKind, Frame3, Grounding, Id, MateKind, MirrorPartFeature, MirrorPartSpec, NameKind, Nest,
+    Node, NodePlace, NodeState, Phrase, Placement, Plane, Point3, Refusal, SecondaryAxis, TangentMate, TangentSurface,
+    Unit3, Value, ValueInput, Vec3, Visibility, WidthMate, XyzValues, assembly, at_record, auto_name, copy_name, key,
+    movable, next_order, seen_world, tol, whole,
 };
 use crate::feature::make_datum;
 use crate::{DatumShape, NewDatum};
 use qymcad_doc::CopiesMade;
 
 mod apart;
+mod follow;
 mod layout;
+
+pub(in crate::assembly) use follow::{Unlaid, match_mirror, mirror_pairs};
 
 use layout::reflected_layout;
 
 /// Why a part or a sub-assembly may not be mirrored: the source is gone or the root, a sub-assembly holds no part with
-/// a body, or the target is gone or a part.
+/// a body, the target is gone, a part, or inside the source.
 pub(in crate::assembly) fn check_mirror(view: DocView<'_>, mirror: MirrorPartSpec) -> Result<(), Refusal> {
     let source = movable(view, mirror.source)?;
     if source.kind != ComponentKind::Part && parts_with_body(view, mirror.source).is_empty() {
@@ -31,6 +34,10 @@ pub(in crate::assembly) fn check_mirror(view: DocView<'_>, mirror: MirrorPartSpe
     }
     if !mirror.plane.origin.is_finite() {
         return Err(whole(Phrase::new(key!("mirror-plane-not-finite"))));
+    }
+    // an image laid inside its own source would be mirrored again by every run that lays it
+    if view.components().within(Nest { inner: mirror.into, outer: mirror.source }) {
+        return Err(at_record(Phrase::new(key!("mirror-into-its-source")), AnyId::Component(mirror.into)));
     }
     assembly(view, mirror.into).map(drop)
 }
@@ -83,9 +90,9 @@ pub(in crate::assembly) fn parts_with_body(view: DocView<'_>, assembly: Id<Compo
 
 /// MIRRORS A PART OR A SUB-ASSEMBLY through the plane into `into`. A part becomes a new part whose body is the source's
 /// reflected ([`FeatureKind::MirrorPart`]), standing where the plane puts the image ([`mirror_image`]); its placement
-/// is free to move after. A sub-assembly becomes a new sub-assembly standing at the image of its frame, holding a
-/// mirrored part for every part with a body inside the source, each at the image of where it stands - as the released
-/// mirror of a sub-assembly did.
+/// is free to move after. A sub-assembly becomes a new sub-assembly standing at the image of its frame, holding what
+/// [`follow::match_mirror`] lays in it: a mirrored part for every part with a body inside the source, the joints,
+/// mates, connectors and patterns between them - the one door the image follows its source by on every run after.
 pub(in crate::assembly) fn mirror(
     edit: &mut Edit<'_>,
     ctx: &ApplyCtx<'_>,
@@ -94,24 +101,23 @@ pub(in crate::assembly) fn mirror(
     let view = edit.view().as_view();
     let kind = view.component(mirror.source).map(|c| c.kind);
     if kind != Some(ComponentKind::Assembly) {
-        let alone =
-            MirroredPart { source: mirror.source, into: mirror.into, plane: mirror.plane, of: None, made: mirror.made };
-        return mirror_part(edit, ctx, alone).map(|one| Applied { made: one.made, removed: Vec::new() });
+        let frame = seen_world(view, ctx.facts, AnyId::Component(mirror.into))?;
+        let source_world = seen_world(view, ctx.facts, AnyId::Component(mirror.source))?;
+        let alone = MirroredPart {
+            source: mirror.source,
+            source_world,
+            into: mirror.into,
+            frame,
+            plane: mirror.plane,
+            member: None,
+            made: mirror.made,
+        };
+        return mirror_part(edit, ctx.facts, &alone).map(|one| Applied { made: one.made, removed: Vec::new() });
     }
-    // a pattern of components inside the sub-assembly is mirrored as a pattern over the image of its source, its copies
-    // laid by it, not as parts of their own
-    let patterns: Vec<CompPatternRec> = view
-        .comp_patterns()
-        .iter()
-        .filter(|p| view.components().within(Nest { inner: p.parent, outer: mirror.source }))
-        .cloned()
-        .collect();
-    let copies: BTreeSet<Id<ComponentRec>> = patterns.iter().flat_map(|p| p.copies.iter().copied()).collect();
-    let parts: Vec<Id<ComponentRec>> =
-        parts_with_body(view, mirror.source).into_iter().filter(|part| !copies.contains(part)).collect();
     let source = seen_world(view, ctx.facts, AnyId::Component(mirror.source))?;
     let frame = seen_world(view, ctx.facts, AnyId::Component(mirror.into))?;
     let image = mirror_image(source, mirror.plane);
+    let recorded = crate::seen::recorded_world(view, AnyId::Component(mirror.into))?;
     let name =
         view.component(mirror.source).map_or_else(|| auto_name(view, NameKind::Assembly), |s| copy_name(view, s));
     let order = next_order(view, mirror.into);
@@ -127,28 +133,11 @@ pub(in crate::assembly) fn mirror(
         context_hidden: qymcad_doc::HiddenInContext::default(),
     };
     let assembly = edit.components().insert(assembly)?;
-    let mut applied = Applied { made: vec![AnyId::Component(assembly)], removed: Vec::new() };
-    let mut images = Vec::new();
-    for part in parts {
-        let of = Some(mirror.source);
-        // the parts of a sub-assembly are mirrored as the switch asks: linked to their sources, the one mirror reopened
-        // and changed together, or parts of their own with the sources' features reflected, which follow nothing
-        let member = MirroredPart { source: part, into: assembly, plane: mirror.plane, of, made: mirror.made };
-        let one = mirror_part(edit, ctx, member)?;
-        images.push(one.image);
-        applied.made.extend(one.made);
-    }
-    applied.made.extend(super::matched::match_joints(edit, &images, Placing::Reflected(ctx.facts))?);
-    for pattern in patterns {
-        let Some(source_image) = image_of(&images, pattern.source) else { continue };
-        let mirrored = Mirrored { plane: mirror.plane, images: &images, facts: ctx.facts };
-        let laid = reflected_layout(edit, &pattern, mirrored)?;
-        applied.made.extend(laid.made);
-        let spec =
-            CompPatternSpec { pattern: None, source: source_image.part, layout: laid.layout, made: pattern.made };
-        applied.made.extend(super::super::patterns::apply(edit, &spec)?.made);
-    }
-    Ok(applied)
+    let link = qymcad_doc::MirrorLink { source: mirror.source, image: assembly };
+    let pair = follow::MirrorPair { link, plane: mirror.plane.moved(recorded.inverse()), made: mirror.made };
+    let mut made = vec![AnyId::Component(assembly)];
+    made.extend(match_mirror(edit, &pair, ctx.facts, Unlaid::Refuse)?);
+    Ok(Applied { made, removed: Vec::new() })
 }
 
 /// The mirror of a sub-assembly as its patterns are reflected by: the mirror's plane in the world (the frame the
@@ -219,7 +208,8 @@ struct DatumCopy {
 
 /// THE DATUM AXIS OF A PATTERN ON THE IMAGE OF ITS PART: an axis on a part mirrored is made again in the image part by
 /// the one door that makes a datum ([`make_datum`]), its definition reflected ([`reflected_def`]), so the image's
-/// pattern turns about it and follows it as the source's follows its own. `None` when it cannot be laid there: the
+/// pattern turns about it and follows it as the source's follows its own; an axis of that definition the image part
+/// holds already is taken, so laying the image again makes none. `None` when it cannot be laid there: the
 /// axis is gone, held by no node, on a part not mirrored, or of a definition [`reflected_def`] does not lay.
 fn datum_on_image(
     edit: &mut Edit<'_>,
@@ -234,6 +224,14 @@ fn datum_on_image(
     let Some(image) = image_of(mirrored.images, owner) else { return Ok(None) };
     let on = DatumOwner { owner, image };
     let Some(laid) = reflected_def(view, mirrored.facts, &def, on) else { return Ok(None) };
+    // an axis of this definition the image part holds already is the one: a run laying the image again makes none
+    let held = view.axes().iter().find(|axis| {
+        axis.def == laid.def
+            && qymcad_doc::node_holding(view, AnyId::Axis(axis.id)).is_some_and(|node| node.part == image.part)
+    });
+    if let Some(axis) = held {
+        return Ok(Some(DatumCopy { axis: axis.id, made: Vec::new(), run: laid.run }));
+    }
     let new = NewDatum { shape: DatumShape::Axis(laid.def), part: image.part, place: NodePlace::AtBar };
     let made = make_datum(edit, &new, mirrored.facts)?.made;
     let axis = made.iter().find_map(|id| if let AnyId::Axis(axis) = id { Some(*axis) } else { None });
@@ -341,13 +339,18 @@ pub(super) fn connector_on_image(
     record: &ConnectorRec,
     image: Image,
     placing: Placing<'_>,
-) -> ConnectorRec {
+) -> OnImage {
     let kept = || ReflectedPlace { offset: record.offset.clone(), turn: record.turn.clone(), facing: record.facing };
+    // the frames of the connector not known yet (a part the last rebuild has not laid): its place is not read now
+    let read = match placing {
+        Placing::Reflected(facts) if facts.connector_frame(record.id).is_none() => PlaceRead::Unread,
+        Placing::Reflected(_) | Placing::Kept => PlaceRead::Read,
+    };
     let placed = match placing {
         Placing::Reflected(facts) => reflected_place(view, facts, record, image).unwrap_or_else(kept),
         Placing::Kept => kept(),
     };
-    ConnectorRec {
+    let record = ConnectorRec {
         owner: image.part,
         anchor: on_image(&record.anchor, image.node),
         secondary: match &record.secondary {
@@ -358,7 +361,63 @@ pub(super) fn connector_on_image(
         offset: placed.offset,
         turn: placed.turn,
         ..record.clone()
+    };
+    OnImage { record, read }
+}
+
+/// What stands and what is asked of it, compared: the record standing in the document and the one a run would write.
+pub(super) struct Against<'a, T> {
+    /// What stands.
+    pub(super) standing: &'a T,
+    /// What is asked.
+    pub(super) wanted: &'a T,
+}
+
+// two references are copied whatever they point at: a derive would ask `T: Copy`
+impl<T> Clone for Against<'_, T> {
+    fn clone(&self) -> Self {
+        *self
     }
+}
+
+impl<T> Copy for Against<'_, T> {}
+
+/// A connector laid on the image of its part ([`connector_on_image`]), and whether its place was read.
+pub(super) struct OnImage {
+    /// The connector on the image.
+    pub(super) record: ConnectorRec,
+    /// Whether the place it stands at was read from where the source's stands.
+    pub(super) read: PlaceRead,
+}
+
+/// Whether the place of a connector on an image was read: the frames of the source's connector known, or not yet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum PlaceRead {
+    /// Read: the connector stands where its place says.
+    Read,
+    /// Not read now: a connector already standing on the image is left as it stands.
+    Unread,
+}
+
+/// WHETHER THE CONNECTOR `standing` HOLDS WHAT `wanted` ASKS: every field alike, the numbers of its offset within
+/// [`tol::WELD`] and of its turn within [`tol::PARALLEL`] - the numbers the frames of a mirror give round in their last
+/// digits, and a run that finds them so writes nothing.
+pub(super) fn holds_connector(asked: Against<'_, ConnectorRec>) -> bool {
+    let Against { standing, wanted } = asked;
+    let close = |a: &Value, b: &Value, within: f64| {
+        a == b
+            || a.input()
+                .plain_number()
+                .is_some_and(|x| b.input().plain_number().is_some_and(|y| (x - y).abs() <= within))
+    };
+    let length = tol::WELD.mm;
+    let turn = tol::PARALLEL.to_degrees();
+    ConnectorRec { id: standing.id, offset: standing.offset.clone(), turn: standing.turn.clone(), ..wanted.clone() }
+        == *standing
+        && close(&standing.offset.x, &wanted.offset.x, length)
+        && close(&standing.offset.y, &wanted.offset.y, length)
+        && close(&standing.offset.z, &wanted.offset.z, length)
+        && close(&standing.turn, &wanted.turn, turn)
 }
 
 /// The connectors a mate stands on: the walls and the tab of a width; none for a group or a tangency.
@@ -562,32 +621,41 @@ fn on_image(anchor: &ConnectorAnchor, node: Id<Node>) -> ConnectorAnchor {
     }
 }
 
-/// One part mirrored: its source, the assembly the image goes into, the plane, and the sub-assembly it was mirrored
-/// as a member of ([`MirrorPartFeature::of`]).
+/// One part mirrored: its source and where it stands in the world, the assembly the image goes into and the world frame
+/// it is placed in, the plane in the world, and the sub-assembly it was mirrored as a member of with the plane in the
+/// frame of that sub-assembly ([`MirrorPartFeature::of`], [`MirrorPartFeature::plane`]).
 #[derive(Clone, Copy)]
 struct MirroredPart {
     source: Id<ComponentRec>,
+    source_world: Placement,
     into: Id<ComponentRec>,
+    frame: Placement,
     plane: Plane,
-    of: Option<Id<ComponentRec>>,
+    member: Option<Membership>,
     made: CopiesMade,
+}
+
+/// The mirror of a sub-assembly a part is mirrored as a member of: the sub-assembly and the plane in its frame.
+#[derive(Clone, Copy)]
+struct Membership {
+    of: Id<ComponentRec>,
+    plane: Plane,
 }
 
 /// Makes a new part in `into` whose body is the source's reflected through the plane ([`FeatureKind::MirrorPart`]),
 /// standing where the plane puts the image ([`mirror_image`]); the part's own placement is free to move after. Asked
 /// for parts of their own ([`CopiesMade::Parts`]), the part is a copy of the source's features reflected at its end
 /// ([`apart::part_of_its_own`]).
-fn mirror_part(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, mirror: MirroredPart) -> Result<MadePart, Refusal> {
+fn mirror_part(edit: &mut Edit<'_>, facts: &dyn DerivedFacts, mirror: &MirroredPart) -> Result<MadePart, Refusal> {
     let view = edit.view().as_view();
-    let source = seen_world(view, ctx.facts, AnyId::Component(mirror.source))?;
-    let frame = seen_world(view, ctx.facts, AnyId::Component(mirror.into))?;
-    let image = mirror_image(source, mirror.plane);
-    let placement = image.world.then(frame.inverse());
+    let image = mirror_image(mirror.source_world, mirror.plane);
+    let placement = image.world.then(mirror.frame.inverse());
     let order = next_order(view, mirror.into);
     if mirror.made == CopiesMade::Parts {
         let own = apart::Apart { source: mirror.source, into: mirror.into, normal: image.normal, placement, order };
-        return apart::part_of_its_own(edit, ctx, own);
+        return apart::part_of_its_own(edit, facts, own);
     }
+
     let name = view.component(mirror.source).map_or_else(|| auto_name(view, NameKind::Part), |s| copy_name(view, s));
     let node_name = auto_name(view, NameKind::Operation);
     let part = ComponentRec {
@@ -605,7 +673,12 @@ fn mirror_part(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, mirror: MirroredPart) ->
     let node = Node {
         id: edit.new_id(),
         name: node_name,
-        kind: FeatureKind::MirrorPart(MirrorPartFeature { source: mirror.source, normal: image.normal, of: mirror.of }),
+        kind: FeatureKind::MirrorPart(MirrorPartFeature {
+            source: mirror.source,
+            normal: image.normal,
+            of: mirror.member.map(|member| member.of),
+            plane: mirror.member.map(|member| member.plane),
+        }),
         part,
         state: NodeState::Active,
         dropped: Vec::new(),

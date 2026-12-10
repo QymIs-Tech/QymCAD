@@ -209,6 +209,11 @@ pub(super) fn materialise(
 ) -> Result<bool, Refusal> {
     let before: Vec<Id<CompPatternRec>> = edit.view().comp_patterns().ids().collect();
     lay_each(edit, evaluation, facts, &before)?;
+    // the mirror of a sub-assembly follows its source as the copies of a pattern of clones do; a part or a pattern it
+    // cannot lay now is left for the next run
+    for pair in super::tree::mirror_pairs(edit.view().as_view(), facts) {
+        let _made = super::tree::match_mirror(edit, &pair, facts, super::tree::Unlaid::Keep)?;
+    }
     // a copy of a sub-assembly made as clones carries the patterns inside it: their counts are read by the next
     // evaluation, so they are laid by the next pass
     Ok(edit.view().comp_patterns().ids().any(|id| !before.contains(&id)))

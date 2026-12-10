@@ -432,7 +432,7 @@ fn a_node_of_a_part_put_in_at_the_bar_stands_before_the_mirror_of_the_part() {
         let fresh = edit.new_id();
         let image = edit.components().insert(component(fresh, Some(root)))?;
         let mirror = edit.new_id();
-        let kind = FeatureKind::MirrorPart(MirrorPartFeature { source: part, normal: Unit3::X, of: None });
+        let kind = FeatureKind::MirrorPart(MirrorPartFeature { source: part, normal: Unit3::X, of: None, plane: None });
         let node = Node {
             id: mirror,
             name: Name::Given("mirror".to_owned()),

@@ -368,7 +368,7 @@ fn the_mirror_of_a_part_holds_the_part_and_its_image_when_both_stand_in_the_asse
                 ImageAt::AsMember => Some(root),
                 ImageAt::Beside | ImageAt::Apart => None,
             };
-            let kind = FeatureKind::MirrorPart(MirrorPartFeature { source, normal: Unit3::X, of });
+            let kind = FeatureKind::MirrorPart(MirrorPartFeature { source, normal: Unit3::X, of, plane: None });
             let node = held(edit, image, kind)?;
             Ok(PatternMade { node, copy: image })
         });

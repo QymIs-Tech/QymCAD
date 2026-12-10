@@ -249,7 +249,8 @@ pub struct PieceFeature {
 }
 
 /// The body of a part reflected from the active body of another part, through a plane through the source's local
-/// origin. The shape follows the source; the placement of the mirrored part is its own, set once when it is made.
+/// origin. The shape follows the source; the placement of a part mirrored alone is its own, set once when it is made,
+/// and that of a member of the mirror of a sub-assembly is laid by the mirror at the reflection of its source.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MirrorPartFeature {
     /// The part reflected.
@@ -261,6 +262,12 @@ pub struct MirrorPartFeature {
     /// alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub of: Option<Id<ComponentRec>>,
+    /// The plane of the mirror of the sub-assembly [`MirrorPartFeature::of`], in the frame of the assembly the image
+    /// stands in, where it was picked: what the image and a part added to the source later are reflected through,
+    /// wherever the source is moved. `None` for a part mirrored alone; a member that keeps none is read from where the
+    /// source and the image stand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plane: Option<qymcad_math::Plane>,
 }
 
 /// The body of a part repeated one to one from the active body of another part: a clone. The shape follows the source;

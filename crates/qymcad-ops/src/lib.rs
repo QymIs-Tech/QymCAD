@@ -88,7 +88,7 @@ pub use probe::*;
 pub use qymcad_solver::assembly::WorldFrames;
 pub use request::*;
 pub use run::*;
-pub use seen::{seen_body_axis, seen_face, seen_line, seen_pattern_line, seen_pick, seen_world};
+pub use seen::{recorded_world, seen_body_axis, seen_face, seen_line, seen_pattern_line, seen_pick, seen_world};
 pub use settle::*;
 pub use sketch::{
     AsReference, ConstraintStanding, ConstraintStandings, CopyRead, CornerLimit, CornerPair, CornerPairs, DragHold,

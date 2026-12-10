@@ -635,7 +635,7 @@ fn copies(w: &mut dyn Walker, kind: &mut FeatureKind) {
         | FeatureKind::MeshRecognised(MeshRecognisedFeature { source, tolerance: _, sharp: _, simplify: _ }) => {
             walk_body(w, source);
         }
-        FeatureKind::MirrorPart(MirrorPartFeature { source, normal: _, of }) => {
+        FeatureKind::MirrorPart(MirrorPartFeature { source, normal: _, of, plane: _ }) => {
             walk_input(w, source);
             if let Some(of) = of {
                 walk_input(w, of);

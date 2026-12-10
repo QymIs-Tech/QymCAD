@@ -37,6 +37,7 @@ pub(crate) fn kind(cx: &mut Ctx<'_>, node: &FeatureNode) -> Result<Option<Featur
             source: id(*src_comp)?,
             normal: unit3(ln).unwrap_or(Unit3::Z),
             of: None,
+            plane: None,
         }),
         OldKind::PartInstance { src_comp, .. } => FeatureKind::Instance(InstanceFeature { source: id(*src_comp)? }),
         OldKind::SplitFace { src, plane, datum, offset, face, .. } => FeatureKind::SplitFace(SplitFaceFeature {

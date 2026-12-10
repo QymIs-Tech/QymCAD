@@ -8,11 +8,11 @@
 use qymcad_doc::{
     AnyId, Axis3, BodyRef, BodySlot, ComponentKind, ComponentRec, DocView, Edit, Evaluation, FeatureField, FeatureKind,
     FeatureValue, Grounding, Id, MoveBy, MoveFeature, MoveKeeps, Name, NameKind, NameMove, Node, NodePlace, NodeState,
-    PieceFeature, Record, RefSet, Refusal, RefusalCode, RefusalPlace, StructureRefusal, TopoMap, Value, ValueInput,
-    ValueKey, Visibility, XyzValues, evaluate, set_value,
+    PieceFeature, Record, RefSet, Refusal, RefusalPlace, StructureRefusal, TopoMap, Value, ValueInput, ValueKey,
+    Visibility, XyzValues, evaluate, set_value,
 };
 use qymcad_math::{Angle, Placement, Rotation3, Vec3, XyzTurns, tol};
-use qymcad_phrase::{Notice, Phrase, key};
+use qymcad_phrase::{Phrase, key};
 
 use super::copies::move_numbers;
 use super::table::{At, Read, value_refused};
@@ -328,12 +328,7 @@ struct StandIn {
 /// The placement in the parent that stands a part where the part `from` stands in the world.
 fn new_place(view: DocView<'_>, stand: StandIn) -> Result<Placement, Refusal> {
     let StandIn { from, parent } = stand;
-    let world = |id| {
-        qymcad_doc::component_world(&view, id, &qymcad_doc::Authored).map_err(|unplaced| Refusal {
-            cause: RefusalCode::Said(Notice::of(&unplaced)),
-            at: RefusalPlace::Record(AnyId::Component(id)),
-        })
-    };
+    let world = |id| crate::seen::recorded_world(view, AnyId::Component(id));
     Ok(world(from)?.then(world(parent)?.inverse()))
 }
 

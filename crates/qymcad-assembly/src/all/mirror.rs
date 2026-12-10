@@ -168,7 +168,8 @@ impl Recipe for Mirror {
             Editing::Node(node) => {
                 let seen = seen_world(read.doc, read.facts, AnyId::Component(source)).map_err(|_| wants_part())?;
                 let image = mirror_image(seen, plane);
-                let kind = FeatureKind::MirrorPart(MirrorPartFeature { source, normal: image.normal, of: None });
+                let kind =
+                    FeatureKind::MirrorPart(MirrorPartFeature { source, normal: image.normal, of: None, plane: None });
                 let at = usual::NewAt { part: into, place: NodePlace::AtBar };
                 let mut steps = Steps::default();
                 steps.push(None, usual::feature_request(&inputs.editing(), &at, kind));
@@ -234,32 +235,23 @@ struct GroupEdit {
     plane: Plane,
 }
 
-/// THE MIRROR OF A SUB-ASSEMBLY CHANGED WHOLE: one node of it reopened, the plane picked moves the image sub-assembly
-/// to the reflection of the source and gives every node of the image the plane's normal in its own source's frame,
-/// each image part placed at the reflection of its source inside the image moved - in one step, as the mirror of the
-/// sub-assembly was made in one. `None` when a place cannot be read.
+/// THE MIRROR OF A SUB-ASSEMBLY CHANGED WHOLE: one node of it reopened, the plane picked is written into every node of
+/// the image - the plane's normal in its own source's frame, the plane in the frame of the assembly the image stands
+/// in - in one step, as the mirror of the sub-assembly was made in one; the run after stands the image and its parts
+/// where the new plane puts them, as it does after every change of the source. Read by the places the document holds,
+/// as that run reads them. `None` when a place cannot be read.
 fn whole_image(edit: GroupEdit, read: &ToolRead<'_>) -> Option<OpRequest> {
     let doc = read.doc;
-    let world = |id| seen_world(doc, read.facts, AnyId::Component(id)).ok();
-    let image_assembly = doc.component(doc.node(edit.node)?.part)?.parent?;
-    let into = doc.component(image_assembly)?.parent?;
-    let assembly = mirror_image(world(edit.of)?, edit.plane).world;
+    let world = |id| qymcad_ops::recorded_world(doc, AnyId::Component(id)).ok();
+    let image = doc.component(doc.node(edit.node)?.part)?.parent?;
+    let plane = Some(edit.plane.moved(world(doc.component(image)?.parent?)?.inverse()));
     let mut steps = Steps::default();
-    let moved = PlaceComponent { component: image_assembly, placement: assembly.then(world(into)?.inverse()) };
-    steps.push(None, OpRequest::Assembly(AssemblyOp::Place(moved)));
-    let members =
-        doc.timeline().in_order().filter(|n| doc.component(n.part).and_then(|c| c.parent) == Some(image_assembly));
-    for member in members {
-        let FeatureKind::MirrorPart(mirror) = &member.kind else { continue };
-        if mirror.of != Some(edit.of) {
-            continue;
-        }
-        let image = mirror_image(world(mirror.source)?, edit.plane);
-        let kind = FeatureKind::MirrorPart(MirrorPartFeature { normal: image.normal, ..mirror.clone() });
-        let at = usual::NewAt { part: member.part, place: NodePlace::AtBar };
-        steps.push(None, usual::feature_request(&Editing::Node(member.id), &at, kind));
-        let placed = PlaceComponent { component: member.part, placement: image.world.then(assembly.inverse()) };
-        steps.push(None, OpRequest::Assembly(AssemblyOp::Place(placed)));
+    for member in qymcad_doc::mirror_members(doc, qymcad_doc::MirrorLink { source: edit.of, image }) {
+        let FeatureKind::MirrorPart(mirror) = &doc.node(member)?.kind else { continue };
+        let normal = mirror_image(world(mirror.source)?, edit.plane).normal;
+        let kind = FeatureKind::MirrorPart(MirrorPartFeature { normal, plane, ..mirror.clone() });
+        let at = usual::NewAt { part: doc.node(member)?.part, place: NodePlace::AtBar };
+        steps.push(None, usual::feature_request(&Editing::Node(member), &at, kind));
     }
     steps.request()
 }

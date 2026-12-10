@@ -22,6 +22,49 @@ pub fn changed_from(view: DocView<'_>, node: Id<Node>) -> Option<Id<ComponentRec
     }
 }
 
+/// The mirror of a sub-assembly linked to its source: the sub-assembly mirrored and the image sub-assembly holding the
+/// mirrored parts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MirrorLink {
+    /// The sub-assembly mirrored.
+    pub source: Id<ComponentRec>,
+    /// The image sub-assembly.
+    pub image: Id<ComponentRec>,
+}
+
+/// THE MIRRORS OF SUB-ASSEMBLIES OF THE DOCUMENT LINKED TO THEIR SOURCES: every image sub-assembly - the parent of the
+/// parts a mirror of a sub-assembly made ([`crate::MirrorPartFeature::of`]) - once, in the order of building of its
+/// first mirrored part; an image whose source is gone is no mirror of anything. The one reading of what mirrors what
+/// among the components: the tree's rows, the guard of the insides of a copy, the run that lays an image again, the
+/// mirror reopened.
+#[must_use]
+pub fn mirror_links(view: DocView<'_>) -> Vec<MirrorLink> {
+    let mut links: Vec<MirrorLink> = Vec::new();
+    for node in view.timeline().in_order() {
+        let FeatureKind::MirrorPart(mirror) = &node.kind else { continue };
+        let Some(source) = mirror.of.filter(|source| view.component(*source).is_some()) else { continue };
+        let Some(image) = view.component(node.part).and_then(|part| part.parent) else { continue };
+        if !links.iter().any(|link| link.image == image) {
+            links.push(MirrorLink { source, image });
+        }
+    }
+    links
+}
+
+/// The nodes of the mirrored parts of `link`, in the order of building: those of the parts of its image that mirror a
+/// part of its source.
+#[must_use]
+pub fn mirror_members(view: DocView<'_>, link: MirrorLink) -> Vec<Id<Node>> {
+    view.timeline()
+        .in_order()
+        .filter(|node| {
+            matches!(&node.kind, FeatureKind::MirrorPart(mirror) if mirror.of == Some(link.source))
+                && view.component(node.part).and_then(|part| part.parent) == Some(link.image)
+        })
+        .map(|node| node.id)
+        .collect()
+}
+
 /// WHERE A RECORD STANDS IN THE TREE: the component whose tree lists its row (the root for a record outside any
 /// component), the record its row shows, and the path to it - the components from below the top assembly down to the
 /// home, then the record shown.

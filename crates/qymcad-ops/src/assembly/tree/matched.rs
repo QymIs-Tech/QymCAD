@@ -13,7 +13,10 @@ use qymcad_doc::{
 use qymcad_phrase::{Phrase, key};
 
 use super::cloned::{AssemblyImage, Cloning};
-use super::mirror::{Image, Placing, connector_on_image, image_of, mate_connectors, mate_on_images, mate_over};
+use super::mirror::{
+    Against, Image, PlaceRead, Placing, connector_on_image, holds_connector, image_of, mate_connectors, mate_on_images,
+    mate_over,
+};
 use super::{CopyAt, clone_origin, clone_part};
 use crate::naming::auto_name;
 use crate::{AssemblyOp, Cascade, DerivedFacts};
@@ -92,46 +95,69 @@ fn match_tree(edit: &mut Edit<'_>, pair: Pair, cloning: &mut Cloning, made: &mut
     let sources = matched_children(view, pair.source);
     let mut copies = matched_children(view, pair.copy);
     for child in sources {
-        let partner = take_partner(edit.view().as_view(), &child, &mut copies);
-        if let Some(partner) = &partner {
-            in_line(edit, Partners { source: &child, copy: partner })?;
-        }
+        let partner = partner_in_line(edit, &child, &mut copies)?;
+        let at = ChildAt { child: &child, partner, into: pair.copy };
         match child.kind {
             ComponentKind::Assembly => {
-                let copy = if let Some(partner) = partner {
-                    partner.id
-                } else {
-                    let new = assembly_of(edit, &child, pair.copy)?;
-                    made.push(AnyId::Component(new));
-                    new
-                };
+                let copy = assembly_matched(edit, at, made)?;
                 match_tree(edit, Pair { source: child.id, copy }, cloning, made)?;
             }
-            ComponentKind::Part => {
-                let node =
-                    partner.as_ref().and_then(|p| edit.view().as_view().timeline().instance_of(p.id)).map(|n| n.id);
-                let partner = partner.map(|p| p.id);
-                let image = if let Some(part) = partner
-                    && let Some(node) = node
-                {
-                    Image { source: child.id, part, node }
-                } else {
-                    // a part of the copy that repeats nothing any more is laid again
-                    if let Some(part) = partner {
-                        let _gone = super::super::remove_records(edit, AnyId::Component(part), Cascade::Alone)?;
-                    }
-                    let image = clone_of(edit, &child, pair.copy)?;
-                    made.push(AnyId::Component(image.part));
-                    image
-                };
-                cloning.parts.push(image);
-            }
+            ComponentKind::Part => cloning.parts.push(part_matched(edit, at, made)?),
         }
     }
     for extra in copies {
         let _gone = super::super::remove_records(edit, AnyId::Component(extra.id), Cascade::Alone)?;
     }
     Ok(())
+}
+
+/// A child of the source matched in the copy: the child, the child of the copy paired with it, and the copy's assembly
+/// it stands in.
+#[derive(Clone, Copy)]
+struct ChildAt<'c> {
+    child: &'c ComponentRec,
+    partner: Option<Id<ComponentRec>>,
+    into: Id<ComponentRec>,
+}
+
+/// The assembly of the copy standing for the assembly `at.child`: its partner, or a new one made into `made`.
+fn assembly_matched(edit: &mut Edit<'_>, at: ChildAt<'_>, made: &mut Vec<AnyId>) -> Result<Id<ComponentRec>, Refusal> {
+    if let Some(partner) = at.partner {
+        return Ok(partner);
+    }
+    let new = assembly_of(edit, at.child, at.into)?;
+    made.push(AnyId::Component(new));
+    Ok(new)
+}
+
+/// The clone in the copy of the part `at.child`: its partner where it repeats a part, else a clone laid anew - the
+/// partner that repeats nothing any more taken away first - made into `made`.
+fn part_matched(edit: &mut Edit<'_>, at: ChildAt<'_>, made: &mut Vec<AnyId>) -> Result<Image, Refusal> {
+    let node = at.partner.and_then(|p| edit.view().as_view().timeline().instance_of(p)).map(|n| n.id);
+    if let Some(part) = at.partner
+        && let Some(node) = node
+    {
+        return Ok(Image { source: at.child.id, part, node });
+    }
+    // a part of the copy that repeats nothing any more is laid again
+    if let Some(part) = at.partner {
+        let _gone = super::super::remove_records(edit, AnyId::Component(part), Cascade::Alone)?;
+    }
+    let image = clone_of(edit, at.child, at.into)?;
+    made.push(AnyId::Component(image.part));
+    Ok(image)
+}
+
+/// The child of the copy standing for the child `child` of the source, taken out of `copies` ([`take_partner`]) and
+/// brought in line with it ([`in_line`]); none where the copy holds none.
+fn partner_in_line(
+    edit: &mut Edit<'_>,
+    child: &ComponentRec,
+    copies: &mut Vec<ComponentRec>,
+) -> Result<Option<Id<ComponentRec>>, Refusal> {
+    let Some(partner) = take_partner(edit.view().as_view(), child, copies) else { return Ok(None) };
+    in_line(edit, Partners { source: child, copy: &partner })?;
+    Ok(Some(partner.id))
 }
 
 /// A child of the source and the child of the copy standing for it.
@@ -268,7 +294,26 @@ pub(in crate::assembly) fn match_joints(
     let mut held = between(edit.view().as_view(), images);
     let mut made = Vec::new();
     let pairs = match_connectors(edit, images, placing, &mut held, &mut made)?;
-    let copy_of = |c: Id<ConnectorRec>| pairs.iter().find(|p| p.source == c).map(|p| p.copy);
+    made.extend(match_joint_records(edit, &pairs, &mut held)?);
+    made.extend(match_mates(edit, images, &pairs, &mut held)?);
+    sweep(edit, &held)?;
+    Ok(made)
+}
+
+/// The copy of a connector of the source among `pairs`.
+fn copy_in(pairs: &[ConnectorPair], connector: Id<ConnectorRec>) -> Option<Id<ConnectorRec>> {
+    pairs.iter().find(|p| p.source == connector).map(|p| p.copy)
+}
+
+/// The joints between parts of the source, each paired with its copy ([`match_joints`]): an equal one kept, one
+/// between the same connectors written in its place, else one made. Those of the copy left unpaired stay in `held`.
+fn match_joint_records(
+    edit: &mut Edit<'_>,
+    pairs: &[ConnectorPair],
+    held: &mut Between,
+) -> Result<Vec<AnyId>, Refusal> {
+    let mut made = Vec::new();
+    let copy_of = |c: Id<ConnectorRec>| copy_in(pairs, c);
     for joint in std::mem::take(&mut held.joints) {
         let Some(first) = copy_of(joint.first) else { continue };
         let Some(second) = copy_of(joint.second) else { continue };
@@ -294,6 +339,19 @@ pub(in crate::assembly) fn match_joints(
         let id = edit.new_id();
         made.push(AnyId::Joint(edit.joints().insert(JointRec { id, name, ..expected })?));
     }
+    Ok(made)
+}
+
+/// The mates wholly over parts of the source, each paired with its copy ([`match_joints`]): an equal one kept, one of
+/// the same kind written in its place, else one made. Those of the copy left unpaired stay in `held`.
+fn match_mates(
+    edit: &mut Edit<'_>,
+    images: &[Image],
+    pairs: &[ConnectorPair],
+    held: &mut Between,
+) -> Result<Vec<AnyId>, Refusal> {
+    let mut made = Vec::new();
+    let copy_of = |c: Id<ConnectorRec>| copy_in(pairs, c);
     for mate in std::mem::take(&mut held.mates) {
         let Some(kind) = mate_on_images(&mate.kind, images, &copy_of) else { continue };
         let same_kind = |c: &MateRec| std::mem::discriminant(&c.kind) == std::mem::discriminant(&kind);
@@ -313,7 +371,6 @@ pub(in crate::assembly) fn match_joints(
         let id = edit.new_id();
         made.push(AnyId::Mate(edit.mates().insert(MateRec { id, name, kind })?));
     }
-    sweep(edit, &held)?;
     Ok(made)
 }
 
@@ -343,13 +400,15 @@ fn match_connectors(
         let view = edit.view().as_view();
         let Some(record) = view.connector(source).cloned() else { continue };
         let Some(image) = image_of(images, record.owner) else { continue };
-        let expected = connector_on_image(view, &record, image, placing);
-        let equal = |c: &ConnectorRec| ConnectorRec { id: c.id, ..expected.clone() } == *c;
+        let on_image = connector_on_image(view, &record, image, placing);
+        let expected = on_image.record;
+        let equal = |c: &ConnectorRec| holds_connector(Against { standing: c, wanted: &expected });
         let on_same = |c: &ConnectorRec| c.owner == expected.owner && c.anchor == expected.anchor;
         let at = held.copy_connectors.iter().position(equal).or_else(|| held.copy_connectors.iter().position(on_same));
         let copy = if let Some(at) = at {
             let kept = held.copy_connectors.remove(at);
-            if !equal(&kept) {
+            // a place not read now leaves the connector standing as it is
+            if on_image.read == PlaceRead::Read && !equal(&kept) {
                 let mut connectors = edit.connectors();
                 if let Some(stored) = connectors.get_mut(kept.id) {
                     *stored = ConnectorRec { id: kept.id, ..expected };
@@ -396,19 +455,35 @@ fn sweep(edit: &mut Edit<'_>, held: &Between) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// THE COPIES OF SUB-ASSEMBLIES, laid by patterns as clones, that `component` stands inside at any depth - the copy
-/// itself left out: several where copies stand inside copies.
-fn copies_holding(view: DocView<'_>, component: Id<ComponentRec>) -> Vec<Id<ComponentRec>> {
+/// THE COPIES OF SUB-ASSEMBLIES OF THE DOCUMENT, whose insides are their source's: those laid by patterns as clones,
+/// and the image of a mirror linked to its source ([`qymcad_doc::mirror_links`]).
+fn copies(view: DocView<'_>) -> Vec<Id<ComponentRec>> {
     let of_assembly = |p: &&CompPatternRec| {
         p.made == CopiesMade::Clones && view.component(p.source).is_some_and(|c| c.kind == ComponentKind::Assembly)
     };
+    let laid = view.comp_patterns().iter().filter(of_assembly).flat_map(|p| p.copies.iter().copied());
+    laid.chain(qymcad_doc::mirror_links(view).into_iter().map(|link| link.image)).collect()
+}
+
+/// The copies of sub-assemblies ([`copies`]) that `component` stands inside at any depth, the copy itself left out:
+/// several where copies stand inside copies.
+fn copies_holding(view: DocView<'_>, component: Id<ComponentRec>) -> Vec<Id<ComponentRec>> {
     let tree = view.components();
-    view.comp_patterns()
-        .iter()
-        .filter(of_assembly)
-        .flat_map(|p| p.copies.iter().copied())
+    copies(view)
+        .into_iter()
         .filter(|copy| *copy != component && tree.within(Nest { inner: component, outer: *copy }))
         .collect()
+}
+
+/// The refusal of a move of the image of a sub-assembly mirrored ([`qymcad_doc::mirror_links`]): it stands where the
+/// plane of the mirror puts it ([`super::match_mirror`] would put it back in the same run), so it is refused in words
+/// that send the person to the plane.
+fn mirrored_here(view: DocView<'_>, component: Id<ComponentRec>) -> Result<(), Refusal> {
+    if qymcad_doc::mirror_links(view).iter().any(|link| link.image == component) {
+        Err(super::super::at_record(Phrase::new(key!("mirror-image-placed-by-plane")), AnyId::Component(component)))
+    } else {
+        Ok(())
+    }
 }
 
 /// The refusal of an edit of the insides of a copy of a sub-assembly, in words that send the person to the source.
@@ -458,49 +533,37 @@ fn mate_parts(view: DocView<'_>, kind: &MateKind) -> Vec<Id<ComponentRec>> {
 /// holds inside - a component made, moved, put in, taken out, deleted, renamed, reordered, grouped, placed or fixed in
 /// it; a connector standing alone made, changed or deleted on one of its parts; a joint or a mate between its parts
 /// changed or deleted - is refused in words that send the person to the source ([`match_source`] would undo it in the
-/// same run). The copy itself is moved, shown, hidden and joined to the parts around it as any assembly; a part of it
-/// may be shown or hidden.
+/// same run). The copy itself is moved, shown, hidden and joined to the parts around it as any assembly - but the image
+/// of a mirror, which stands where the plane puts it (`mirror-image-placed-by-plane`); a part of it may be shown or
+/// hidden.
 ///
 /// # Errors
 ///
 /// `copy-insides-in-source` at the component, `joint-in-a-copy` at the first part joined.
 pub(in crate::assembly) fn copy_guard(view: DocView<'_>, op: &AssemblyOp) -> Result<(), Refusal> {
-    let inside = |c: Id<ComponentRec>| !copies_holding(view, c).is_empty();
-    let into_copy = |c: Id<ComponentRec>| inside(c) || !copies_holding_or_is(view, c).is_empty();
-    let refuse_inside = |c: Id<ComponentRec>| if inside(c) { Err(insides(AnyId::Component(c))) } else { Ok(()) };
     match op {
-        AssemblyOp::NewPart(new) | AssemblyOp::NewAssembly(new) => {
-            if into_copy(new.parent) {
-                Err(insides(AnyId::Component(new.parent)))
-            } else {
-                Ok(())
-            }
-        }
-        AssemblyOp::Clone(clone) => {
-            if into_copy(clone.into) {
-                Err(insides(AnyId::Component(clone.into)))
-            } else {
-                Ok(())
-            }
-        }
+        AssemblyOp::NewPart(new) | AssemblyOp::NewAssembly(new) => into_copy(view, new.parent),
+        AssemblyOp::Clone(clone) => into_copy(view, clone.into),
         AssemblyOp::Reparent(reparent) => {
-            refuse_inside(reparent.component)?;
-            if into_copy(reparent.into) { Err(insides(AnyId::Component(reparent.into))) } else { Ok(()) }
+            inside_copy(view, reparent.component).and_then(|()| into_copy(view, reparent.into))
         }
-        AssemblyOp::Delete(delete) => refuse_inside(delete.component),
-        AssemblyOp::Reorder(reorder) => refuse_inside(reorder.component),
-        AssemblyOp::Place(place) => refuse_inside(place.component),
-        AssemblyOp::Ground(ground) => refuse_inside(ground.component),
-        AssemblyOp::Rename(rename) => refuse_inside(rename.id),
-        AssemblyOp::Group(group) => group.members.iter().try_for_each(|m| refuse_inside(*m)),
-        AssemblyOp::Pull(pull) => pull.poses.iter().try_for_each(|pose| refuse_inside(pose.component)),
+        AssemblyOp::Delete(delete) => inside_copy(view, delete.component),
+        AssemblyOp::Reorder(reorder) => inside_copy(view, reorder.component),
+        AssemblyOp::Place(place) => {
+            mirrored_here(view, place.component).and_then(|()| inside_copy(view, place.component))
+        }
+        AssemblyOp::Ground(ground) => inside_copy(view, ground.component),
+        AssemblyOp::Rename(rename) => inside_copy(view, rename.id),
+        AssemblyOp::Group(group) => group.members.iter().try_for_each(|m| inside_copy(view, *m)),
+        AssemblyOp::Pull(pull) => pull
+            .poses
+            .iter()
+            .try_for_each(|pose| mirrored_here(view, pose.component).and_then(|()| inside_copy(view, pose.component))),
         AssemblyOp::AddConnector(connector) if connector.life == ConnectorLife::Standalone => {
-            refuse_inside(connector.owner)
+            inside_copy(view, connector.owner)
         }
-        AssemblyOp::ChangeConnector(change) => {
-            owners(view, &[change.connector]).into_iter().try_for_each(refuse_inside)
-        }
-        AssemblyOp::DeleteConnector(connector) => owners(view, &[*connector]).into_iter().try_for_each(refuse_inside),
+        AssemblyOp::ChangeConnector(change) => connector_inside(view, change.connector),
+        AssemblyOp::DeleteConnector(connector) => connector_inside(view, *connector),
         AssemblyOp::ChangeJoint(change) => joint_inside(view, change.joint),
         AssemblyOp::DeleteJoint(joint) => joint_inside(view, *joint),
         AssemblyOp::ChangeMate(change) => mate_inside(view, change.mate),
@@ -522,14 +585,23 @@ pub(in crate::assembly) fn copy_guard(view: DocView<'_>, op: &AssemblyOp) -> Res
     }
 }
 
-/// The copies `component` stands in, or is: an assembly a new component would go into.
-fn copies_holding_or_is(view: DocView<'_>, component: Id<ComponentRec>) -> Vec<Id<ComponentRec>> {
-    let is_copy = view.comp_patterns().iter().any(|p| {
-        p.made == CopiesMade::Clones
-            && p.copies.contains(&component)
-            && view.component(p.source).is_some_and(|c| c.kind == ComponentKind::Assembly)
-    });
-    if is_copy { vec![component] } else { copies_holding(view, component) }
+/// The refusal of a change of `component` when it stands inside a copy.
+fn inside_copy(view: DocView<'_>, component: Id<ComponentRec>) -> Result<(), Refusal> {
+    if copies_holding(view, component).is_empty() { Ok(()) } else { Err(insides(AnyId::Component(component))) }
+}
+
+/// The refusal of a component put into `assembly` when it is a copy or stands inside one.
+fn into_copy(view: DocView<'_>, assembly: Id<ComponentRec>) -> Result<(), Refusal> {
+    if copies(view).contains(&assembly) || !copies_holding(view, assembly).is_empty() {
+        Err(insides(AnyId::Component(assembly)))
+    } else {
+        Ok(())
+    }
+}
+
+/// The refusal of a change of the connector `connector` when the part it stands on stands inside a copy.
+fn connector_inside(view: DocView<'_>, connector: Id<ConnectorRec>) -> Result<(), Refusal> {
+    owners(view, &[connector]).into_iter().try_for_each(|part| inside_copy(view, part))
 }
 
 /// The refusal of a change of the joint `joint` when both its parts stand inside one copy.

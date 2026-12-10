@@ -17,7 +17,8 @@ fn the_mirror_of_a_sub_assembly_holds_it_and_its_image_as_the_mirror_of_a_part()
         let image = component(edit, root, auto(NameKind::Assembly))?;
         edit.components().set_kind(image, ComponentKind::Assembly)?;
         let member = component(edit, image, auto(NameKind::Part))?;
-        let kind = FeatureKind::MirrorPart(MirrorPartFeature { source: inner, normal: Unit3::X, of: Some(sub) });
+        let kind =
+            FeatureKind::MirrorPart(MirrorPartFeature { source: inner, normal: Unit3::X, of: Some(sub), plane: None });
         let node = held(edit, member, kind)?;
         Ok(MirroredAssembly { node, sub, image })
     });

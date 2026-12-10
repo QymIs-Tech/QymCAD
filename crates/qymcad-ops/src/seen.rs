@@ -46,6 +46,17 @@ pub fn seen_world(view: DocView<'_>, facts: &dyn DerivedFacts, item: AnyId) -> R
         .map_err(|unplaced| Refusal { cause: RefusalCode::Said(Notice::of(&unplaced)), at: RefusalPlace::Record(item) })
 }
 
+/// WHERE `item` STANDS IN THE WORLD BY THE PLACES THE DOCUMENT HOLDS, not as the last solve placed it: what a copy laid
+/// by its source's places and a part stood where another stands read ([`qymcad_doc::world_of`]).
+///
+/// # Errors
+///
+/// The item is gone, has no place in space, or its chain of parents loops: the reason, placed at the item.
+pub fn recorded_world(view: DocView<'_>, item: AnyId) -> Result<Placement, Refusal> {
+    qymcad_doc::world_of(&view, ItemRef::Record(item))
+        .map_err(|unplaced| Refusal { cause: RefusalCode::Said(Notice::of(&unplaced)), at: RefusalPlace::Record(item) })
+}
+
 /// Where the frame of `carry.from` is seen in the frame of `carry.into` ([`qymcad_doc::component_carry`] by the
 /// placements as they are seen).
 ///
