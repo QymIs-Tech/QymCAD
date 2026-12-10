@@ -295,7 +295,7 @@ fn list_row(ui: &mut Ui, list: &ListRow, look: &DeclaredLook<'_>, state: &mut De
                         let _mark = tone_mark(ui, mark, look.palette, words);
                     }
                     if let Some(icon) = icon {
-                        icon_widget(ui, icon, ROW_ICON);
+                        let _shown = icon_widget(ui, icon, ROW_ICON);
                     }
                     let pointed = item.about.is_some() && item.about == look.pointed;
                     let mut label = ui.selectable_label(item.lit == ItemLit::Lit || pointed, words.say(&item.text));

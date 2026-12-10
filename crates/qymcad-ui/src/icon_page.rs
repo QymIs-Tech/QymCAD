@@ -220,6 +220,7 @@ fn inspected(ui: &mut Ui, view: &IconPageView<'_>, state: &mut IconPageState) ->
         .with("total", Arg::Text(coverage.total.to_string()))
         .with("percent", Arg::Text(percent.to_string()));
     ui.label(RichText::new(words.say(&total)).small());
+    let _checked = crate::voice::say(ui, &checked(theme), NoticeSize::Small, view.palette, words);
     if let Source::User { path } | Source::Portable { path } = &shelved.source {
         if path.is_dir() {
             let id = manifest.resource_id();
@@ -258,6 +259,19 @@ fn inspected(ui: &mut Ui, view: &IconPageView<'_>, state: &mut IconPageState) ->
         IconTab::Gallery => gallery(ui, view, theme, &mut state.search),
     }
     asked
+}
+
+/// WHAT THE CHECK OF A THEME'S ICONS FOUND, said before anything can be done about it: how many icon files of the
+/// theme were refused (their faults on each icon of the gallery), or that every one passed.
+fn checked(theme: &IconTheme) -> Notice {
+    let icon = |path: &str| IconId::ALL.iter().any(|id| id.file() == path);
+    let refused = theme.report().rejected.iter().filter(|rejected| icon(&rejected.path)).count();
+    if refused == 0 {
+        Notice { tone: Tone::Done, phrase: Phrase::new(key!("icontheme-mgr-hygiene-clean")) }
+    } else {
+        let phrase = Phrase::new(key!("icontheme-mgr-hygiene-warning")).with("count", Arg::Text(refused.to_string()));
+        Notice { tone: Tone::Warning, phrase }
+    }
 }
 
 /// The lines of a theme's manifest: its id, version, author and licence.
@@ -332,15 +346,27 @@ fn gallery(ui: &mut Ui, view: &IconPageView<'_>, theme: &IconTheme, search: &mut
         ui.label(RichText::new(words.say_key(category_key(*category))).small().strong());
         let _icons = ui.horizontal_wrapped(|ui| {
             for id in of_category {
+                // every icon says the file it is in the theme, as a person looks for it in the folder
+                let file = id.file();
+                let refused = theme.report().rejected.iter().find(|rejected| rejected.path == file);
                 if let Some(svg) = theme.svg(id) {
                     let painted = ResolvedIcon {
                         svg: paint_tokens(&svg, view.palette).into(),
                         from: IconSource::Theme(theme.manifest().resource_id().clone()),
                     };
-                    icon_widget(ui, ButtonIcon::Theme(ThemeIcon { id, icon: &painted }), GALLERY_ICON);
+                    let shown = icon_widget(ui, ButtonIcon::Theme(ThemeIcon { id, icon: &painted }), GALLERY_ICON);
+                    let _hover = shown.on_hover_text(file);
+                } else if let Some(refused) = refused {
+                    let look = crate::look_of(Tone::Warning, view.palette);
+                    let mark = RichText::new(look.icon.unwrap_or(ph::WARNING)).size(GALLERY_ICON);
+                    let mark = look.colour.map_or(mark.clone(), |colour| mark.color(colour));
+                    let why = words.say(&qymcad_phrase::Said::phrase(&refused.fault));
+                    let said = format!("{}: {why}\n{file}", words.say_key(key!("icontheme-mgr-gallery-invalid")));
+                    let _hover = ui.label(mark).on_hover_text(said);
                 } else {
                     let missing = ui.label(RichText::new(ph::SQUARE).size(GALLERY_ICON).weak());
-                    let _hover = missing.on_hover_text(words.say_key(key!("icontheme-mgr-gallery-missing")));
+                    let said = format!("{}\n{file}", words.say_key(key!("icontheme-mgr-gallery-missing")));
+                    let _hover = missing.on_hover_text(said);
                 }
             }
         });

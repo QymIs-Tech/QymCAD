@@ -242,6 +242,9 @@ An icon theme: a manifest, the icons it draws, its pack icon, documents and prev
 - `pub struct Preview` - The preview image of a theme.
 - `pub enum FileFault` - Why one file of a theme was not taken.
 - `pub struct RejectedFile` - A file of a theme that was not taken, and why.
+- `impl Said for FileFault`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
 - `pub struct ThemeReport` - What a theme holds against what the program draws.
 - `pub struct Coverage` - How many icons of the program a theme draws.
 - `pub enum Readme` - The README of a theme in a language.

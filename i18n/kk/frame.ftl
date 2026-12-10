@@ -450,6 +450,8 @@ icon-svg-raster-image = { $line }-жол, { $column }-баған: ендіріл
 icon-svg-root-not-svg = { $line }-жол, { $column }-баған: түбірлік элемент svg емес, { $name }.
 # A javascript: address
 icon-svg-script = { $line }-жол, { $column }-баған: javascript: мекенжайына рұқсат жоқ.
+icon-file-too-big = Файл белгіше бола алатыннан үлкен.
+icon-file-not-text = Файл мәтін емес.
 # A colour variable not written --name
 icon-svg-token-not-dashed = { $line }-жол, { $column }-баған: түс айнымалысы --name түрінде жазылуы керек.
 # A var( without its closing parenthesis

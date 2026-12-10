@@ -96,7 +96,8 @@ fn bench_list(ui: &mut egui::Ui, program: &Program, bench: &WorkbenchId, set: &B
             let _source =
                 ui.dnd_drag_source(egui::Id::new(("bar button", command)), CarriedButton { from: at }, |ui| {
                     let _grip = ui.label(ph::DOTS_SIX_VERTICAL);
-                    icon_widget(ui, world.looks.icon(&row.icon).unwrap_or(ButtonIcon::Glyph(ph::SQUARE)), ROW_ICON);
+                    let _shown =
+                        icon_widget(ui, world.looks.icon(&row.icon).unwrap_or(ButtonIcon::Glyph(ph::SQUARE)), ROW_ICON);
                     let _name = ui.label(words.say(&Phrase::of_key(row.name.clone())));
                 });
             let _side = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

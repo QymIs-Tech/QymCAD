@@ -74,7 +74,7 @@ pub fn icon_button(ui: &mut Ui, button: &IconButton<'_>) -> Response {
 /// as [`icon_button`], so the picture is the one the button shows. A glyph takes the square a theme's icon takes, its
 /// middle at the square's: a label of the glyph stands a line of the font high, taller than the square, and a bar
 /// headed by a glyph pushed everything under it down.
-pub fn icon_widget(ui: &mut Ui, icon: ButtonIcon<'_>, size: f32) {
+pub fn icon_widget(ui: &mut Ui, icon: ButtonIcon<'_>, size: f32) -> Response {
     match icon {
         ButtonIcon::Glyph(glyph) => {
             let (rect, shown) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::hover());
@@ -88,11 +88,12 @@ pub fn icon_widget(ui: &mut Ui, icon: ButtonIcon<'_>, size: f32) {
                 egui::FontId::proportional(size),
                 colour,
             );
+            shown
         }
         ButtonIcon::Theme(theme) => {
             let image = Image::from_bytes(address_of(theme), Bytes::Shared(theme.icon.svg.clone()))
                 .fit_to_exact_size(egui::vec2(size, size));
-            ui.add(image);
+            ui.add(image)
         }
     }
 }

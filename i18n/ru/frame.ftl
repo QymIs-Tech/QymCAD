@@ -456,6 +456,8 @@ icon-svg-raster-image = Строка { $line }, столбец { $column }: вс
 icon-svg-root-not-svg = Строка { $line }, столбец { $column }: корневой элемент { $name }, а не svg.
 # A javascript: address
 icon-svg-script = Строка { $line }, столбец { $column }: адрес javascript: не допускается.
+icon-file-too-big = Файл больше, чем может быть иконка.
+icon-file-not-text = Файл не текстовый.
 # A colour variable not written --name
 icon-svg-token-not-dashed = Строка { $line }, столбец { $column }: цветовая переменная должна быть записана как --name.
 # A var( without its closing parenthesis

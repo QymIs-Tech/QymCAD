@@ -395,7 +395,7 @@ A button showing an icon: a glyph of the toolkit's icon font, or a tool icon an 
 - `pub enum ButtonState` - Whether a button is shown pressed in: the tool in hand, the mode switched on.
 - `pub struct IconButton` - What an icon button is drawn from.
 - `pub fn icon_button(ui: &mut Ui, button: &IconButton<'_>) -> Response` - Draws an icon button; the response says whether it was clicked.
-- `pub fn icon_widget(ui: &mut Ui, icon: ButtonIcon<'_>, size: f32)` - Draws an icon alone, not a button: the head of a tool's bar, a row of the list of a bar's buttons.
+- `pub fn icon_widget(ui: &mut Ui, icon: ButtonIcon<'_>, size: f32) -> Response` - Draws an icon alone, not a button: the head of a tool's bar, a row of the list of a bar's buttons.
 - `pub fn glyph_words(glyph: &'static str, words: &str) -> String` - THE TEXT OF A BUTTON, AN ITEM OR A TITLE WITH ITS GLYPH: the glyph of the font of icons, one space, the words.
 - `pub(crate) fn worded_button(ui: &mut Ui, icon: Option<ButtonIcon<'_>>, words: String, shape: Shape) -> Response` - Draws a button with an icon before its words: a declared button of a workbench.
 - `pub(crate) struct Shape` - How a worded button stands: the size of its icon, and whether it is drawn pressed in.
@@ -417,6 +417,7 @@ THE PAGE OF THE ICON THEMES: the cascade of the themes turned on, the first aske
 - `fn shelved_of<'a>(themes: &'a ResourceShelf<IconTheme>, target: &Inspected) -> Option<&'a Shelved<IconTheme>>` - The theme on the shelf `target` names: the first met under its id, or the one of its file whose id was taken.
 - `fn format_key(source: &Source) -> qymcad_phrase::Key` - The catalogue key of how a theme came: from a folder, a package, or built in.
 - `fn inspected(ui: &mut Ui, view: &IconPageView<'_>, state: &mut IconPageState) -> Option<IconPageAsk>` - THE THEME INSPECTED: its manifest, how much it draws, a folder theme watched or not, and its README or gallery.
+- `fn checked(theme: &IconTheme) -> Notice` - WHAT THE CHECK OF A THEME'S ICONS FOUND, said before anything can be done about it: how many icon files of the theme were refused (their faults on each icon of the gallery), or that every one passed.
 - `fn manifest_lines(ui: &mut Ui, words: &Words, theme: &IconTheme)` - The lines of a theme's manifest: its id, version, author and licence.
 - `fn conflict(ui: &mut Ui, view: &IconPageView<'_>, shelved: &Shelved<IconTheme>)` - A THEME WHOSE ID ANOTHER TOOK FIRST: that it is not used and why (the id of the default theme, or of a theme met before it), the file it came from, how to give it an id of its own (in the manifest of a folder, or of the package unpacked), and its manifest.
 - `fn gallery(ui: &mut Ui, view: &IconPageView<'_>, theme: &IconTheme, search: &mut String)` - THE ICONS OF A THEME by category, painted in the scheme, those it does not draw named under them; a search by the file of an icon narrows them.

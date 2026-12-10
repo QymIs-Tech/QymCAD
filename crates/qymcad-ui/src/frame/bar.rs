@@ -314,7 +314,7 @@ fn head(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>) {
 /// A head: its icon, then its name in strong words.
 fn named_head(ui: &mut Ui, head: &Head<'_>, look: &BarLook<'_>) {
     if let Some(icon) = look.icons.icon(head.icon) {
-        icon_widget(ui, icon, HEAD_ICON);
+        let _shown = icon_widget(ui, icon, HEAD_ICON);
     }
     ui.label(RichText::new(look.words.say(&Phrase::of_key(head.name.clone()))).strong());
 }

@@ -450,6 +450,8 @@ icon-svg-raster-image = Line { $line }, column { $column }: an embedded raster i
 icon-svg-root-not-svg = Line { $line }, column { $column }: the root element is { $name }, not svg.
 # A javascript: address
 icon-svg-script = Line { $line }, column { $column }: a javascript: address is not allowed.
+icon-file-too-big = The file is larger than an icon may be.
+icon-file-not-text = The file is not text.
 # A colour variable not written --name
 icon-svg-token-not-dashed = Line { $line }, column { $column }: a colour variable must be written --name.
 # A var( without its closing parenthesis

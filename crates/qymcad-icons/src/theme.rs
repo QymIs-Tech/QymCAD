@@ -65,6 +65,20 @@ pub struct RejectedFile {
     pub fault: FileFault,
 }
 
+impl Said for FileFault {
+    fn phrase(&self) -> Phrase {
+        match self {
+            FileFault::Svg(problem) => problem.phrase(),
+            FileFault::TooBig => Phrase::new(key!("icon-file-too-big")),
+            FileFault::NotText => Phrase::new(key!("icon-file-not-text")),
+        }
+    }
+
+    fn tone(&self) -> Tone {
+        Tone::Refusal
+    }
+}
+
 /// What a theme holds against what the program draws.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ThemeReport {

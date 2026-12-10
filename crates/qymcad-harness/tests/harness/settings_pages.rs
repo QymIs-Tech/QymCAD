@@ -600,8 +600,9 @@ fn home_with_folder_theme(name: &str) -> ThemeHome {
     ThemeHome { home, folder }
 }
 
-/// THE AUTHOR'S TOOLS OF A FOLDER THEME ON ITS PAGE, as the released manager and packager did it: "Clean all icon SVGs"
-/// rewrites the icon an editor left metadata in so the checker takes it; turned on, "Package Theme..." opens the form
+/// THE AUTHOR'S TOOLS OF A FOLDER THEME ON ITS PAGE, as the released manager and packager did it: the page says the
+/// theme holds one icon with an SVG error above "Clean all icon SVGs", which rewrites the icon an editor left metadata
+/// in so the checker takes it, and then says every icon passes; turned on, "Package Theme..." opens the form
 /// of the manifest and "Build" writes `mine.qicons` beside the folder, a package that unpacks; "Watch this pack" ticked,
 /// an icon edited on the disk is drawn as it is now without a hand on the program. What the cleaning came to stands
 /// under the theme's tools, what the packing came to inside the form above "Build", neither on the line of messages.
@@ -623,9 +624,17 @@ fn a_folder_theme_is_cleaned_packed_and_watched_on_its_page() {
     assert!(!check(&dirty_file), "GUARD: the dirty icon is refused");
     let clean = qymcad_ui::glyph_words(egui_phosphor::regular::BROOM, &driver.say(key!("icontheme-mgr-clean-all")));
     let at = page_button(&mut driver, &clean);
+    // the page says the theme holds an icon refused before the button that cleans it
+    let refused = driver.harness().say(
+        &qymcad_phrase::Phrase::new(key!("icontheme-mgr-hygiene-warning"))
+            .with("count", qymcad_phrase::Arg::Text("1".to_owned())),
+    );
+    let warned = said_on_the_page_alone(&driver, &refused);
+    assert!(warned.max.y <= at.min.y + 1.0, "the warning of the theme stands above Clean: {warned:?} {at:?}");
     driver.click(at.center()).expect("Clean is pressed");
     driver.settle().expect("the program comes to rest");
     assert!(check(&dirty_file), "the icon is cleaned on the disk");
+    said_on_the_page_alone(&driver, &driver.say(key!("icontheme-mgr-hygiene-clean")));
     let cleaned = driver.harness().say(
         &qymcad_phrase::Phrase::new(key!("icontheme-mgr-clean-summary"))
             .with("count", qymcad_phrase::Arg::Count(1))
@@ -662,8 +671,9 @@ fn a_folder_theme_is_cleaned_packed_and_watched_on_its_page() {
             .with("count", qymcad_phrase::Arg::Count(2))
             .with("path", qymcad_phrase::Arg::Text(folder.with_extension("qicons").display().to_string())),
     );
-    let words = said_on_the_page_alone(&driver, &packed);
+    // the button found first: finding it scrolls the page to it, and the words are measured on the page as it stands
     let build_now = page_button(&mut driver, &build);
+    let words = said_on_the_page_alone(&driver, &packed);
     assert!(
         words.max.y <= build_now.min.y + 1.0,
         "the words of the packing stand above Build: {words:?} {build_now:?}"
