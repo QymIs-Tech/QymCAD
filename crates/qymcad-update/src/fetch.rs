@@ -1,7 +1,8 @@
-//! Asking the site: the one trait the service asks through, its network implementation, and why an ask got nowhere.
+//! Asking the site: the one trait the service asks through, its network implementation, an answer given instead of the
+//! network, and why an ask got nowhere.
 //!
-//! The service takes any [`Fetch`], so checks give it an answer without a network and the product gives it
-//! [`HttpFetch`]; no branch of the product code exists for checks.
+//! The service takes any [`Fetch`]: the program gives it [`HttpFetch`]; a check of the window starts the program with a
+//! [`GivenAnswer`], to look at each outcome without the site.
 
 use std::time::Duration;
 
@@ -129,5 +130,19 @@ fn failure_of(error: &ureq::Error) -> FetchFailure {
         FetchFailure::TooBig
     } else {
         FetchFailure::Unreachable
+    }
+}
+
+/// AN ANSWER GIVEN, NOT ASKED OF THE NETWORK: the body of a record or the failure of an ask, handed back to every ask
+/// as it stands. What a check of the window starts the program with, to look at each outcome without the site.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GivenAnswer {
+    /// What every ask gets: the body of the record, or why the ask got nowhere.
+    pub body: Result<String, FetchFailure>,
+}
+
+impl Fetch for GivenAnswer {
+    fn latest(&self, _agent: &UserAgent) -> Result<String, FetchFailure> {
+        self.body.clone()
     }
 }

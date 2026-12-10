@@ -15,7 +15,8 @@ use qymcad_shell::{Dialog, DialogId, DialogOutcome, Modality, PanelView};
 use qymcad_ui::glyph_words;
 use qymcad_ui::{NoticeSize, say as voice};
 use qymcad_update::{
-    CheckClock, Due, Fitness, HttpFetch, Install, InstallFacts, ReleaseTag, UpdateOutcome, UpdateService, due,
+    CheckClock, Due, Fitness, GivenAnswer, HttpFetch, Install, InstallFacts, ReleaseTag, UpdateOutcome, UpdateService,
+    due,
 };
 
 use super::dialogs::UPDATES;
@@ -37,20 +38,36 @@ pub struct ThisCopy {
     pub release: Option<String>,
     /// How the copy is installed.
     pub install: InstallFacts,
+    /// Where the answer of a check comes from.
+    pub answers: AnswerFrom,
+}
+
+/// WHERE THE ANSWER OF A CHECK OF UPDATES COMES FROM: the site, as every copy handed out asks it, or an answer given -
+/// what a check of the window starts the program with to look at each outcome without the network.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AnswerFrom {
+    /// The site ([`HttpFetch`]).
+    Site,
+    /// The answer given, to every ask.
+    Given(GivenAnswer),
 }
 
 impl ThisCopy {
     /// The copy this process is.
     #[must_use]
     pub fn of_this_process() -> ThisCopy {
-        ThisCopy { release: BuildStamp::of_this_build().release, install: InstallFacts::of_this_process() }
+        ThisCopy {
+            release: BuildStamp::of_this_build().release,
+            install: InstallFacts::of_this_process(),
+            answers: AnswerFrom::Site,
+        }
     }
 
     /// A build of no release, installed as this process is: the copy a check starts by default, which never asks the
     /// network.
     #[must_use]
     pub fn unreleased() -> ThisCopy {
-        ThisCopy { release: None, install: InstallFacts::of_this_process() }
+        ThisCopy { release: None, install: InstallFacts::of_this_process(), answers: AnswerFrom::Site }
     }
 }
 
@@ -83,12 +100,20 @@ enum AskedBy {
     Hand,
 }
 
+/// The fetcher of `answers`.
+fn fetcher(answers: &AnswerFrom) -> Box<dyn qymcad_update::Fetch> {
+    match answers {
+        AnswerFrom::Site => Box::new(HttpFetch),
+        AnswerFrom::Given(given) => Box::new(given.clone()),
+    }
+}
+
 impl Updates {
     /// The check of `copy`.
     pub(crate) fn new(copy: &ThisCopy) -> Updates {
         let install = Install::from_facts(&copy.install);
         Updates {
-            service: UpdateService::new(Box::new(HttpFetch), install),
+            service: UpdateService::new(fetcher(&copy.answers), install),
             ours: copy.release.as_deref().map(ReleaseTag::new),
             install,
             start: AtStart::ToLook,

@@ -7,8 +7,8 @@ use qymcad_home::{Platform, UnixSecs};
 use qymcad_phrase::{MessageKey, Said};
 use qymcad_settings::{Choice, UpdateEvery};
 use qymcad_update::{
-    AnswerFault, CheckClock, Due, FetchFailure, Fitness, Install, InstallFacts, ReleaseTag, Sandbox, UserAgent, due,
-    parse,
+    AnswerFault, CheckClock, Due, Fetch, FetchFailure, Fitness, HttpFetch, Install, InstallFacts, ReleaseTag, Sandbox,
+    UserAgent, due, parse,
 };
 
 fn tag(text: &str) -> ReleaseTag {
@@ -288,4 +288,21 @@ fn the_facts_of_this_process_are_read_from_its_environment() {
     assert_eq!(facts.os, Platform::current());
     let in_flatpak = std::path::Path::new("/.flatpak-info").exists();
     assert_eq!(facts.sandbox == Sandbox::Flatpak, in_flatpak);
+}
+
+/// THE SITE ANSWERS WHAT THE RECORD PROMISES, asked over the network as a copy handed out asks it: the record parses,
+/// its release carries a date and is newer than an ancient build, and its page is an https address. The record is
+/// filled in by a person through a form, and the names of its fields are a contract between that form and the parser:
+/// a field renamed there is no error here - it is a program that stops noticing releases. Run by hand:
+/// `cargo test -p qymcad-update --test answers -- --ignored`.
+#[test]
+#[ignore = "asks cad.qymis.tech over the network; run by hand"]
+fn the_site_answers_what_the_record_promises() {
+    let ancient = tag("v0.0.0-dev.20200101");
+    let body = HttpFetch.latest(&UserAgent::new(&ancient, Install::Portable)).expect("the site answers");
+    let latest = parse(&body).expect("the answer is our record");
+    println!("latest={} url={} published={:?}", latest.latest.as_str(), latest.url, latest.published);
+    assert!(latest.latest.date().is_some(), "the release carries no date: {}", latest.latest.as_str());
+    assert!(latest.latest.is_newer_than(&ancient), "the release is not newer than an ancient build");
+    assert!(latest.url.starts_with("https://"), "the page is no https address: {}", latest.url);
 }

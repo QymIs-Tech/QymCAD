@@ -32,7 +32,7 @@ use qymcad_words::SystemLocale;
 
 /// The way of the history an item of the Edit menu takes, which a check names the item by.
 pub use crate::ask::HistoryMove;
-pub use crate::panels::updates::ThisCopy;
+pub use crate::panels::updates::{AnswerFrom, ThisCopy};
 use crate::program::Program;
 use crate::start::{Canvas, Drawing, FailedStart, PluginLoad, StartAsk, StartFailure};
 use crate::window::Frontend;

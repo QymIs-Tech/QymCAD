@@ -1248,12 +1248,14 @@ WHETHER A NEWER VERSION EXISTS, as the window asks and says it: the check at sta
 - `const WINDOW_WIDTH: f32` - The width of the window of updates, points.
 - `const NOTES_HEIGHT: f32` - The most the notes of a release stand before they scroll, points: the released 220, so a release that had a lot to say does not push the window past the screen.
 - `pub struct ThisCopy` - WHAT THIS COPY OF THE PROGRAM IS, as the check of updates takes it: the release tag it was built with (none for a build of no release) and how it is installed.
+- `pub enum AnswerFrom` - WHERE THE ANSWER OF A CHECK OF UPDATES COMES FROM: the site, as every copy handed out asks it, or an answer given - what a check of the window starts the program with to look at each outcome without the network.
 - `impl ThisCopy`
   - `pub fn of_this_process() -> ThisCopy` - The copy this process is.
   - `pub fn unreleased() -> ThisCopy` - A build of no release, installed as this process is: the copy a check starts by default, which never asks the network.
 - `pub(crate) struct Updates` - THE CHECK OF THE RUN: the one service, the release this copy calls itself, how it is installed, whether the start asked yet, whether a person asked by hand, and the outcome as of this frame.
 - `enum AtStart` - Whether the start of the run looked whether a check is due.
 - `enum AskedBy` - Who asked last: a failed check the person did not ask for is silent, one they asked for is owed its answer.
+- `fn fetcher(answers: &AnswerFrom) -> Box<dyn qymcad_update::Fetch>` - The fetcher of `answers`.
 - `impl Updates`
   - `pub(crate) fn new(copy: &ThisCopy) -> Updates` - The check of `copy`.
   - `pub(crate) fn offered(&self) -> bool` - Whether this copy can ask at all: a release, not inside a Flatpak.

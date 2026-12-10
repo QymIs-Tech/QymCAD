@@ -2381,7 +2381,7 @@ Doors:
 - `UserAgent`, `UserAgent::new` - the signature of the request: version, system and kind of install
 - `ReleaseTag`, `ReleaseTag::new`, `ReleaseTag::date`, `ReleaseTag::is_newer_than` - a release tag and the comparison of two tags by the date inside them
 - `parse`, `Latest`, `Latest::fitness_of`, `Fitness`, `AnswerFault` - the site's answer read into the record of the newest release, and whether the running version is declared unfit
-- `Fetch`, `HttpFetch`, `FetchFailure`, `FetchFailure::key`, `ENDPOINT` - the one way of asking, its network implementation, and why an ask got nowhere; a check hands the service its own `Fetch` (`Send + Sync`: the service keeps it and lends each ask a share)
+- `Fetch`, `HttpFetch`, `GivenAnswer`, `FetchFailure`, `FetchFailure::key`, `ENDPOINT` - the one way of asking, its network implementation, an answer given instead of the network (what a check of the window starts the program with), and why an ask got nowhere; a check hands the service its own `Fetch` (`Send + Sync`: the service keeps it and lends each ask a share)
 
 Must not:
 
@@ -2393,7 +2393,7 @@ Must not:
 
 | Module | Holds | Types | Functions |
 |---|---|---|---|
-| `qymcad_update::fetch` | Asking the site: the one trait the service asks through, its network implementation, and why an ask got nowhere. | `Fetch`, `FetchFailure`, `HttpFetch` | `key` |
+| `qymcad_update::fetch` | Asking the site: the one trait the service asks through, its network implementation, an answer given instead of the | `Fetch`, `FetchFailure`, `GivenAnswer`, `HttpFetch` | `key` |
 | `qymcad_update::install` | How this copy was installed, and the signature of the request. | `Install`, `InstallFacts`, `Sandbox`, `UserAgent` | `as_str`, `from_facts`, `may_ask`, `new`, `of_this_process`, `word` |
 | `qymcad_update::latest` | What the site answers and what it means: the record of the newest release, read tolerantly, and the comparison of | `AnswerFault`, `Fitness`, `Latest`, `ReleaseTag` | `as_str`, `date`, `fitness_of`, `is_newer_than`, `new`, `parse` |
 | `qymcad_update` | Is there a newer version, and what should be said about it. |  |  |
@@ -4305,7 +4305,7 @@ Doors:
 - `main` - the binary that runs the program until its window closes
 - `StartFailure` - why a start cannot go on (the kernel among the reasons), said by the system's own message
 - `harness::HistoryMove` - the way of the history an item of the Edit menu takes, which a check names the item by
-- `harness::Harness::start`, `Harness::start_greeted`, `HarnessStart`, `MachineGraphics`, `ScreenSize`, `ThisCopy`, `WindowDensity` - the program started for a check on a given home, language, window size, pixels a point and graphics, as a given copy (a release or not, how it is installed); greeted, the start screen stands as a person's start shows it
+- `harness::Harness::start`, `Harness::start_greeted`, `HarnessStart`, `MachineGraphics`, `ScreenSize`, `ThisCopy`, `AnswerFrom`, `WindowDensity` - the program started for a check on a given home, language, window size, pixels a point and graphics, as a given copy (a release or not, how it is installed, whether a check of updates asks the site or is given its answer); greeted, the start screen stands as a person's start shows it
 - `Harness::window_would_not_open` - a start whose window fails on the graphics it planned, ended as a failed start ends, with its report
 - `Harness::frame`, `Harness::settle`, `Harness::busy`, `Busy`, `Harness::sign_shown`, `Harness::quit` - run one frame with the toolkit's raw input, run frames until the program is at rest, whether a job runs, whether the sign of a rebuild is still painted, end the program as a closed window ends it
 - `Harness::seen`, `Seen`, `SeenNode`, `Seen::labelled` - what the last frame showed, as the accessibility tree reads it, and the first widget with given words
@@ -4391,7 +4391,7 @@ Must not:
 | `qymcad::panels::tree::search` | THE SEARCH OVER THE TREE: the field over the rows, and which rows it keeps. |  |  |
 | `qymcad::panels::tree::seen` | THE TREE AS THE PANEL READS IT: the rows `qymcad_tree` gives for the context the session stands in, each with what |  |  |
 | `qymcad::panels::unlink` | THE QUESTION "UNLINK?" before a tied component is moved by hand ([`crate::program::unlink`]): what it is tied to, |  |  |
-| `qymcad::panels::updates` | WHETHER A NEWER VERSION EXISTS, as the window asks and says it: the check at start when the settings say it is due, | `ThisCopy` | `of_this_process`, `unreleased` |
+| `qymcad::panels::updates` | WHETHER A NEWER VERSION EXISTS, as the window asks and says it: the check at start when the settings say it is due, | `AnswerFrom`, `ThisCopy` | `of_this_process`, `unreleased` |
 | `qymcad::panels::viewport::menu` | The menu of the view: whether it stays open, what it offers for one component and for several, the items it expands, |  |  |
 | `qymcad::panels::viewport::tool_box` | The box and the plate of the tool the view shows, laid clear of the handles, of the model and of what its slots |  |  |
 | `qymcad::panels::viewport` | THE 3D VIEW: the scene of the frame drawn by the renderer of the run through the viewport crate's one frame |  |  |
@@ -4444,7 +4444,7 @@ Inventory of every function, with what it takes and gives: [`crates/qymcad-harne
 
 Doors:
 
-- `Driver::start`, `Driver::quit`, `Driver::quit_keeping_home`, `Machine::of`, `Machine`, `Greeting`, `SCREEN`, `ThisCopy`, `CheckHome::under`, `CheckHome::path`, `CheckHome::file`, `KernelWorkers`, `WindowDensity` - the program started on a fresh home of the checks (the window of the checks, English, a first start, a copy of no release, two workers of the kernel, one pixel a point; two pixels a point for the pictures of the help) and ended, the home removed with the driver or kept for a start again on it
+- `Driver::start`, `Driver::quit`, `Driver::quit_keeping_home`, `Machine::of`, `Machine`, `Greeting`, `SCREEN`, `ThisCopy`, `AnswerFrom`, `CheckHome::under`, `CheckHome::path`, `CheckHome::file`, `KernelWorkers`, `WindowDensity` - the program started on a fresh home of the checks (the window of the checks, English, a first start, a copy of no release, two workers of the kernel, one pixel a point; two pixels a point for the pictures of the help) and ended, the home removed with the driver or kept for a start again on it
 - `sketch_on`, `plane_xy`, `plane_xz`, `plane_yz`, `rectangle`, `circle`, `lines`, `extrude`, `block`, `cylinder`, `select_rows`, `Corners`, `Round` - the steps the fixtures are built of, a person's way: a sketch opened on a plane or a face, a rectangle, a circle or a chain of lines drawn on it, the last sketch extruded, a block or a cylinder from the origin's plane, rows of the tree selected together; scenes of their own built of them (the pictures of the help)
 - `CheckHome::change_settings`, `SettingsWritten` - the settings of a home changed before the program starts on it, as a person changes them
 - `Tier`, `Tier::of_run`, `Tier::covers` - how much a run checks, read once from `QYMCAD_TIER`; a check above the run's tier is passed over

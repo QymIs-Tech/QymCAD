@@ -21,7 +21,7 @@ typed value with its catalogue key, never words.
 - `UserAgent`, `UserAgent::new` - the signature of the request: version, system and kind of install
 - `ReleaseTag`, `ReleaseTag::new`, `ReleaseTag::date`, `ReleaseTag::is_newer_than` - a release tag and the comparison of two tags by the date inside them
 - `parse`, `Latest`, `Latest::fitness_of`, `Fitness`, `AnswerFault` - the site's answer read into the record of the newest release, and whether the running version is declared unfit
-- `Fetch`, `HttpFetch`, `FetchFailure`, `FetchFailure::key`, `ENDPOINT` - the one way of asking, its network implementation, and why an ask got nowhere; a check hands the service its own `Fetch` (`Send + Sync`: the service keeps it and lends each ask a share)
+- `Fetch`, `HttpFetch`, `GivenAnswer`, `FetchFailure`, `FetchFailure::key`, `ENDPOINT` - the one way of asking, its network implementation, an answer given instead of the network (what a check of the window starts the program with), and why an ask got nowhere; a check hands the service its own `Fetch` (`Send + Sync`: the service keeps it and lends each ask a share)
 
 ## Must not
 - depend on egui, eframe, wgpu or `qymcad-words`
