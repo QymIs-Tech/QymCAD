@@ -587,7 +587,7 @@ The settings window, drawn from the rows of the settings ([`SettingRow`]) and ne
 THE ROWS OF THE SETTINGS WINDOW: how each row is drawn by the kind of its value.
 
 - `enum RowLook` - How a row stands in the window.
-- `const SIDE_BY_SIDE: usize` - The most variants a choice lays side by side; more drop down from a list, unless the row asks for them inline.
+- `const SIDE_BY_SIDE: usize` - The most variants a choice lays side by side; more drop down from a list.
 - `fn look_of(row: &SettingRow) -> RowLook` - How a row stands: the element its owner asked for, else its kind's own.
 - `pub(super) fn draw_row(ui: &mut Ui, row: &SettingRow, drawn: &mut Drawn<'_, '_>) -> Option<SettingsChange>` - One row: its name, its control by kind, and the line that says what it does.
 - `struct RowParts` - What a row is drawn with, read once: its value, its id, its name, and the line of what it does, in words.

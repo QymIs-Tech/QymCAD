@@ -29,7 +29,7 @@ enum RowLook {
     Own,
 }
 
-/// The most variants a choice lays side by side; more drop down from a list, unless the row asks for them inline.
+/// The most variants a choice lays side by side; more drop down from a list.
 const SIDE_BY_SIDE: usize = 4;
 
 /// How a row stands: the element its owner asked for, else its kind's own.
@@ -45,8 +45,8 @@ fn look_of(row: &SettingRow) -> RowLook {
         (Element::StepsBefore, _) => RowLook::StepsBefore,
         (Element::StepsAround(words), _) => RowLook::StepsAround(words),
         (Element::OfKind | Element::Page, RowKind::Choice(items)) if items.len() > SIDE_BY_SIDE => RowLook::Dropping,
-        // asked inline, or a kind whose own element is on the line of its name
-        (Element::Inline | Element::OfKind | Element::Page, _) => RowLook::Inline,
+        // a kind whose own element is on the line of its name
+        (Element::OfKind | Element::Page, _) => RowLook::Inline,
     }
 }
 

@@ -126,38 +126,42 @@ fn every_switch_a_settings_row_holds_shows_on_the_row_and_comes_back_from_it() {
     assert!(faults.is_empty(), "the switches the settings hold: {faults:#?}");
 }
 
-/// THE CHECK FOR UPDATES LAYS ITS FIVE VARIANTS SIDE BY SIDE ON THE LINE OF ITS NAME, as the released window drew them
-/// (`selectable_value` in one `horizontal`), not a dropping list: on the page of the system, each of the five is a
-/// button of the settings window on the line of the row's name, left to right.
+/// THE CHECK FOR UPDATES OFFERS ITS FIVE VARIANTS IN A DROPPING LIST, which fits the page whatever its width: on the
+/// page of the system, the list of the row shows the choice the settings hold ("Never") and drops the five - at start,
+/// daily, weekly, monthly, never; a variant chosen in it is what the settings hold. Reported behaviour: the five laid
+/// side by side ran past the right edge of the page, the last cut off.
 #[test]
-fn the_check_for_updates_lays_its_five_variants_side_by_side_on_the_line_of_its_name() {
-    let mut driver = crate::updates::started_as("settings-updates-inline", crate::updates::CopyKind::Release);
+fn the_check_for_updates_offers_its_five_variants_in_a_dropping_list() {
+    let mut driver = crate::updates::started_as("settings-updates-list", crate::updates::CopyKind::Release);
     driver.settings_page(key!("settings-sec-system")).expect("the page of the system");
-    let name = driver.say(key!("settings-updates"));
-    let line = driver.widget(&name).and_then(|node| node.bounds);
-    let variants = [
-        key!("settings-updates-at-start"),
-        key!("settings-updates-daily"),
-        key!("settings-updates-weekly"),
-        key!("settings-updates-monthly"),
-        key!("settings-updates-never"),
-    ];
+    let never = driver.say(key!("settings-updates-never"));
+    let daily = driver.say(key!("settings-updates-daily"));
     let mut faults = Vec::new();
-    match line {
-        Some(line) => {
-            let mut left = line.right();
-            for variant in variants {
+    match driver.list_showing(&never) {
+        Some(list) => {
+            let popup = driver.popup_opened(list.center()).expect("the list opens");
+            let offered: Vec<String> = popup.into_iter().filter_map(|node| node.label).collect();
+            for variant in [
+                key!("settings-updates-at-start"),
+                key!("settings-updates-daily"),
+                key!("settings-updates-weekly"),
+                key!("settings-updates-monthly"),
+                key!("settings-updates-never"),
+            ] {
                 let words = driver.say(variant);
-                let on_line = settings_buttons(&driver, &words)
-                    .into_iter()
-                    .find(|rect| (rect.center().y - line.center().y).abs() < line.height());
-                match on_line {
-                    Some(rect) if rect.left() >= left => left = rect.right(),
-                    other => faults.push(format!("{words:?} is not a button right of the last on the line: {other:?}")),
+                if !offered.contains(&words) {
+                    faults.push(format!("the list offers no {words:?}: {offered:?}"));
                 }
             }
+            driver.click(list.center()).expect("the list closed");
         }
-        None => faults.push(format!("the page shows no row {name:?}")),
+        None => faults.push(format!("no list of the page shows {never:?}")),
+    }
+    driver.choose_in_list(qymcad_harness::ListChoice { showing: &never, choice: &daily }).expect("daily chosen");
+    driver.settle().expect("settled");
+    let every = driver.harness().settings().map(|settings| settings.update.every);
+    if every != Some(qymcad_settings::UpdateEvery::Daily) {
+        faults.push(format!("chosen daily, the settings hold {every:?}"));
     }
     driver.quit();
     assert!(faults.is_empty(), "{faults:#?}");

@@ -57,9 +57,6 @@ pub enum Element {
     Stacked,
     /// A choice: a dropping list whatever the number of its variants.
     Dropping,
-    /// A choice: its name and its variants side by side on one line whatever their number, as the released window
-    /// drew the five of the check for updates.
-    Inline,
     /// A number: a slider and the number.
     Slider,
     /// A number: two step buttons before it, so they stay put as it grows, and a button back to the factory value.
@@ -638,7 +635,7 @@ const OWN_ROWS: [Decl; 46] = [
         label: key!("settings-updates"),
         hint: Some(key!("settings-updates-hint")),
         shape: Shape::Choice(items_of::<UpdateEvery>),
-        element: Element::Inline,
+        element: Element::Dropping,
     },
     Decl {
         field: FieldId::Profile,
