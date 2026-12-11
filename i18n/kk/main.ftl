@@ -2490,6 +2490,7 @@ icontheme-mgr-filter-sketch = Эскиз
 icontheme-mgr-filter-constraint = Байланыстар
 icontheme-mgr-filter-part = Деталь
 icontheme-mgr-filter-assembly = Жинақ
+icontheme-mgr-filter-machining = Өңдеу
 icontheme-mgr-filter-datum = База және көрініс
 icontheme-mgr-no-pack-selected = Мәліметтерді көру үшін сол жақ панельден жинақты таңдаңыз
 icontheme-mgr-no-icons-found = Бұл сұрау бойынша таңбашалар табылмады

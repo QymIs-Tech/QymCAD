@@ -1,0 +1,10 @@
+<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="machining / machining">
+<path id="Stock side" d="M3 21L3 23.5L16 31L29 23.5L29 21L16 28.5L3 21Z" fill="var(--icon-neutral, #BCBCBCFF)" stroke="var(--icon-stroke, #000000FF)"/>
+<path id="Stock top" d="M16 13.5L29 21L16 28.5L3 21L16 13.5Z" fill="var(--icon-neutral, #BCBCBCFF)" stroke="var(--icon-stroke, #000000FF)"/>
+<path id="Pocket" d="M16 24C18.7614 24 21 22.6569 21 21C21 19.3431 18.7614 18 16 18C13.2386 18 11 19.3431 11 21C11 22.6569 13.2386 24 16 24Z" fill="var(--icon-part-secondary, #F2AA18FF)" stroke="var(--icon-stroke, #000000FF)"/>
+<path id="Shank" d="M14 1H18V7H14V1Z" fill="var(--icon-dimmed, #7A7A7AFF)" stroke="var(--icon-stroke, #000000FF)"/>
+<path id="Flutes" d="M13 7H19V21C19 21.5523 17.6569 22 16 22C14.3431 22 13 21.5523 13 21V7Z" fill="var(--icon-accent, #18F2F2FF)" stroke="var(--icon-stroke, #000000FF)"/>
+<path id="Helix" d="M13 10L19 12.5M13 14L19 16.5M13 18L19 20.5" stroke="var(--icon-stroke, #000000FF)"/>
+</g>
+</svg>

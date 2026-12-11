@@ -45,7 +45,7 @@ fn every_icon_has_one_path_that_reads_back_and_a_category() {
         assert_eq!(id.category().folder(), folder, "{id:?}: the category is not the folder");
     }
     assert_eq!(IconId::from_path("sketch/circle_3pt"), None, "a file no tool draws was taken for an icon");
-    assert_eq!(IconCategory::ALL.len(), 5);
+    assert_eq!(IconCategory::ALL.len(), 6);
 }
 
 #[test]

@@ -451,7 +451,6 @@ THE PAGE OF THE ICON THEMES: the cascade of the themes turned on, the first aske
 - `fn manifest_lines(ui: &mut Ui, words: &Words, theme: &IconTheme)` - The lines of a theme's manifest: its id, version, author and licence.
 - `fn conflict(ui: &mut Ui, view: &IconPageView<'_>, shelved: &Shelved<IconTheme>)` - A THEME WHOSE ID ANOTHER TOOK FIRST: that it is not used and why (the id of the default theme, or of a theme met before it), the file it came from, how to give it an id of its own (in the manifest of a folder, or of the package unpacked), and its manifest.
 - `fn gallery(ui: &mut Ui, view: &IconPageView<'_>, theme: &IconTheme, search: &mut String)` - THE ICONS OF A THEME by category, painted in the scheme, those it does not draw named under them; a search by the file of an icon narrows them.
-- `fn category_key(category: IconCategory) -> qymcad_phrase::Key` - The catalogue key of a category's caption in the gallery.
 - `enum Move` - A move of a theme in the cascade.
 - `fn moved(choice: &IconChoice, id: &ResourceId, step: Move) -> IconChoice` - The choice with `id` moved one place up or down the cascade.
 - `enum Turn` - Which way a theme is turned: out of the cascade or into it.

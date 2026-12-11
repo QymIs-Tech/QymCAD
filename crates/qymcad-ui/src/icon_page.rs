@@ -343,7 +343,7 @@ fn gallery(ui: &mut Ui, view: &IconPageView<'_>, theme: &IconTheme, search: &mut
         if of_category.is_empty() {
             continue;
         }
-        ui.label(RichText::new(words.say_key(category_key(*category))).small().strong());
+        ui.label(RichText::new(words.say_key(category.key())).small().strong());
         let _icons = ui.horizontal_wrapped(|ui| {
             for id in of_category {
                 // every icon says the file it is in the theme, as a person looks for it in the folder
@@ -370,17 +370,6 @@ fn gallery(ui: &mut Ui, view: &IconPageView<'_>, theme: &IconTheme, search: &mut
                 }
             }
         });
-    }
-}
-
-/// The catalogue key of a category's caption in the gallery.
-fn category_key(category: IconCategory) -> qymcad_phrase::Key {
-    match category {
-        IconCategory::Sketch => key!("icontheme-mgr-filter-sketch"),
-        IconCategory::Constraint => key!("icontheme-mgr-filter-constraint"),
-        IconCategory::Datum => key!("icontheme-mgr-filter-datum"),
-        IconCategory::Part => key!("icontheme-mgr-filter-part"),
-        IconCategory::Assembly => key!("icontheme-mgr-filter-assembly"),
     }
 }
 

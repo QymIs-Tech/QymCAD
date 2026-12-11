@@ -67,7 +67,7 @@ impl Workbench for MachiningBench {
     fn head(&self) -> BenchHead {
         BenchHead {
             name: builtin(key!("wb-machining")),
-            icon: IconRef::Builtin(IconId::PartHole),
+            icon: IconRef::Builtin(IconId::MachiningBench),
             help: self.help.clone(),
         }
     }

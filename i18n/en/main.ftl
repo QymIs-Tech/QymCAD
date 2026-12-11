@@ -2310,6 +2310,7 @@ icontheme-mgr-filter-sketch = Sketch
 icontheme-mgr-filter-constraint = Constraints
 icontheme-mgr-filter-part = Part Design
 icontheme-mgr-filter-assembly = Assembly
+icontheme-mgr-filter-machining = Machining
 icontheme-mgr-filter-datum = Datum & View
 icontheme-mgr-no-pack-selected = Select a theme from the left panel to inspect details
 icontheme-mgr-no-icons-found = No icons match this search

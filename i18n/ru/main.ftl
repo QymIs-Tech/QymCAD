@@ -2314,6 +2314,7 @@ icontheme-mgr-filter-sketch = Эскиз
 icontheme-mgr-filter-constraint = Ограничения
 icontheme-mgr-filter-part = Деталь
 icontheme-mgr-filter-assembly = Сборка
+icontheme-mgr-filter-machining = Обработка
 icontheme-mgr-filter-datum = Базы и вид
 icontheme-mgr-no-pack-selected = Выберите тему из левой панели для просмотра информации
 icontheme-mgr-no-icons-found = По этому запросу иконок нет

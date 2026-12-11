@@ -45,6 +45,9 @@ my-theme.qicons (or directory my-theme/)
     │   ├── joint.svg
     │   ├── ground.svg
     │   └── ...
+    ├── machining/
+    │   ├── machining.svg
+    │   └── bring_in.svg
     └── datum/
         ├── plane.svg
         └── ...
@@ -201,7 +204,7 @@ QymCAD includes a built-in filesystem watcher for rapid icon theme development:
 Icon paths are resolved by combining category subdirectories with the icon name:
 `icons/<category>/<name>.svg`
 
-Below is the complete dictionary of icons recognized across the 5 categories:
+Below is the complete dictionary of icons recognized across the 6 categories:
 
 ### 7.1. Category `sketch/` — 2D Sketch Creation, Modification & Dimensions (36 icons)
 
@@ -332,7 +335,16 @@ Below is the complete dictionary of icons recognized across the 5 categories:
 
 ---
 
-### 7.5. Category `datum/` — Reference Planes, Axes & Points (4 icons)
+### 7.5. Category `machining/` — Machining (2 icons)
+
+| Icon Path | Function & Description |
+| :--- | :--- |
+| `machining/machining.svg` | **Machining:** The machining add-on itself: an end mill over a stock with a pocket. |
+| `machining/bring_in.svg` | **Bring Part In:** Bring a body of a part into the machining as its own copy, onto the table of the machine. |
+
+---
+
+### 7.6. Category `datum/` — Reference Planes, Axes & Points (4 icons)
 
 | Icon Path | Function & Description |
 | :--- | :--- |

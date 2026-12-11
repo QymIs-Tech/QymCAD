@@ -261,6 +261,12 @@ icons! {
     AssemblyMirror = "assembly/mirror";
     /// Assembly: section.
     AssemblySection = "assembly/section";
+
+    // --- Machining ---
+    /// Machining: the workbench, an end mill over a stock with a pocket.
+    MachiningBench = "machining/machining";
+    /// Machining: bring a part in, a part lowered onto the table of the machine.
+    MachiningBringIn = "machining/bring_in";
 }
 
 impl IconId {
@@ -298,6 +304,8 @@ pub enum IconCategory {
     Part,
     /// Assembly tools.
     Assembly,
+    /// Machining tools.
+    Machining,
 }
 
 impl IconCategory {
@@ -307,6 +315,7 @@ impl IconCategory {
         IconCategory::Constraint,
         IconCategory::Part,
         IconCategory::Assembly,
+        IconCategory::Machining,
         IconCategory::Datum,
     ];
 
@@ -319,6 +328,7 @@ impl IconCategory {
             IconCategory::Datum => "datum",
             IconCategory::Part => "part",
             IconCategory::Assembly => "assembly",
+            IconCategory::Machining => "machining",
         }
     }
 
@@ -331,6 +341,7 @@ impl IconCategory {
             IconCategory::Datum => key!("icontheme-mgr-filter-datum"),
             IconCategory::Part => key!("icontheme-mgr-filter-part"),
             IconCategory::Assembly => key!("icontheme-mgr-filter-assembly"),
+            IconCategory::Machining => key!("icontheme-mgr-filter-machining"),
         }
     }
 }

@@ -1,0 +1,13 @@
+<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="machining / bring in">
+<path id="Table side" d="M4 23.5L4 25L16 31L28 25L28 23.5L16 29.5L4 23.5Z" fill="var(--icon-dimmed, #7A7A7AFF)" stroke="var(--icon-stroke, #000000FF)"/>
+<path id="Table top" d="M16 17.5L28 23.5L16 29.5L4 23.5L16 17.5Z" fill="var(--icon-neutral, #BCBCBCFF)" stroke="var(--icon-stroke, #000000FF)"/>
+<g id="Part">
+<path d="M16 11L23 7V13L16 17V11Z" fill="var(--icon-accent, #18F2F2FF)"/>
+<path d="M9 7L16 11V17L9 13V7Z" fill="var(--icon-accent, #18F2F2FF)"/>
+<path d="M16 3L23 7L16 11L9 7L16 3Z" fill="var(--icon-accent, #18F2F2FF)"/>
+<path d="M16 3L23 7V13L16 17L9 13V7L16 3ZM16 11V17M16 11L23 7M16 11L9 7" stroke="var(--icon-stroke, #000000FF)"/>
+</g>
+<path id="Arrow" d="M4.5 4V13M1.5 10L4.5 13L7.5 10" stroke-width="2" stroke-linecap="square" stroke="var(--icon-stroke, #000000FF)"/>
+</g>
+</svg>
