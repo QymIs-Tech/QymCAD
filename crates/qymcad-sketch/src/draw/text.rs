@@ -20,7 +20,7 @@
 use qymcad_fonts::PLAIN_STYLE;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use qymcad_curve2::text::{TextRefusal, TextSpec, label};
 use qymcad_doc::{AnyId, FontRef, GlyphLoop, Id, Refusal, RefusalPlace, SketchItemKind, SketchRec};
@@ -80,6 +80,7 @@ impl Writing {
 }
 
 /// Words traced: their outlines and the face they were traced from.
+#[derive(Clone)]
 struct Traced {
     outlines: Vec<GlyphLoop>,
     font: Option<FontRef>,
@@ -95,6 +96,22 @@ pub(super) struct TextRule {
     height: Referable,
     font: FieldKey,
     font_file: PressKey,
+    /// The words traced last, kept while the words and the face are the same: the preview follows the pointer every
+    /// frame and asks for the outlines every frame, which a text of fifty letters in a variable font (its strokes
+    /// joined glyph by glyph) took two seconds to trace.
+    last: Mutex<Option<KeptTrace>>,
+}
+
+/// Words traced, with what they were traced from.
+struct KeptTrace {
+    /// The words.
+    words: String,
+    /// The bytes of the font, as the shelf of fonts shares them.
+    bytes: Arc<[u8]>,
+    /// The face within the file.
+    face: u32,
+    /// What came of them.
+    traced: Traced,
 }
 
 /// The slot of the place of a text, wanting the labels of the sketch too, so a click on one reaches the tool as that
@@ -168,7 +185,7 @@ impl TextRule {
         });
         let note_row = BoxRow { caption: None, cells: Vec::new() }.option(BoxOption::Switch(note.clone()));
         spec.layout = BoxLayout { sections: vec![BoxSection::plain(vec![height.row(), note_row])], foot: Vec::new() };
-        Ok(TextRule { spec, kinds, note, at, words, height, font, font_file })
+        Ok(TextRule { spec, kinds, note, at, words, height, font, font_file, last: Mutex::new(None) })
     }
 
     /// Whether the tool places a note.
@@ -288,6 +305,24 @@ impl TextRule {
     /// named, or of a face that cannot be found.
     fn traced(&self, state: &ToolState, read: &ToolRead<'_>, words: &str) -> Result<Traced, Refusal> {
         let writing = self.writing(state, read)?;
+        let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(kept) = last.as_ref().filter(|kept| {
+            kept.words == words && kept.face == writing.face.index && Arc::ptr_eq(&kept.bytes, &writing.bytes)
+        }) {
+            return Ok(kept.traced.clone());
+        }
+        let traced = TextRule::trace(&writing, words)?;
+        *last = Some(KeptTrace {
+            words: words.to_owned(),
+            bytes: Arc::clone(&writing.bytes),
+            face: writing.face.index,
+            traced: traced.clone(),
+        });
+        Ok(traced)
+    }
+
+    /// The outlines of `words` traced in the face of `writing`, as [`TextRule::traced`] answers them.
+    fn trace(writing: &Writing, words: &str) -> Result<Traced, Refusal> {
         let spec = TextSpec {
             font: &writing.bytes,
             face: writing.face.index,

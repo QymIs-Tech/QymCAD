@@ -48,6 +48,7 @@ impl Size {
             | WorkKind::RecordAudited
             | WorkKind::FaceMeshed
             | WorkKind::TriangleSought
+            | WorkKind::TextTraced
             | WorkKind::EdgeSought => 0,
         }
     }

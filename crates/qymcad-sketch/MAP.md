@@ -781,6 +781,7 @@ The text tool: the words typed in its field, then a click places them, their gly
   - `fn recorded(&self) -> Option<FontRef>` - What a text traced in the face keeps of it: its family, its file and its place in the file; nothing for the face bundled with the program, which every machine has.
 - `struct Traced` - Words traced: their outlines and the face they were traced from.
 - `pub(super) struct TextRule` - The text tool.
+- `struct KeptTrace` - Words traced, with what they were traced from.
 - `fn on_labels(mut slot: SlotSpec) -> SlotSpec` - The slot of the place of a text, wanting the labels of the sketch too, so a click on one reaches the tool as that label and not as the place the snap put it.
 - `impl TextRule`
   - `pub(super) fn new(kinds: DrawKinds) -> Result<TextRule, KitFault>` - The tool, its names checked.
@@ -792,6 +793,7 @@ The text tool: the words typed in its field, then a click places them, their gly
   - `fn own_face(recorded: Option<&FontRef>, read: &ToolRead<'_>) -> Result<FontFace, Refusal>` - The face a text recorded, found again on the machine: on the shelf by its file and its place in the file, else read from its file; the bundled face for a text that recorded none.
   - `fn writing(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Writing, Refusal>` - The face the text of `state` is written with: a text reopened whose font field is untouched keeps its own face; any other is written in the face the field names.
   - `fn traced(&self, state: &ToolState, read: &ToolRead<'_>, words: &str) -> Result<Traced, Refusal>` - The outlines of `words` traced in the face of `state` for a height of 1 mm at the origin of the text, one loop of a glyph each, with the face they were traced from; or the refusal of words the face cannot write, the face named, or of a face that cannot be found.
+  - `fn trace(writing: &Writing, words: &str) -> Result<Traced, Refusal>` - The outlines of `words` traced in the face of `writing`, as [`TextRule::traced`] answers them.
 - `fn bundled() -> FontFace` - The face bundled with the program: the face a shelf of no faces offers.
 - `impl FrameHooks for TextRule`
   - `fn switched(&self, state: &ToolState, switch: &SwitchIs, read: &ToolRead<'_>) -> Option<ToolState>` - The "ref." of the height switched on locks it at the number it stands at.

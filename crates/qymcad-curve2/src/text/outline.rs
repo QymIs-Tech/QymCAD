@@ -190,6 +190,7 @@ pub fn nonzero_filled(loops: &[Contour<()>]) -> Vec<Contour<()>> {
 /// advance of the space glyph, or three tenths of the em cut to whole font units; a character the face has no glyph
 /// for is passed over, the pen staying. Bytes that are not a font, or a face not in the file, write nothing.
 pub(super) fn traced(spec: &TextSpec<'_>) -> Vec<LabelLoop> {
+    qymcad_math::work::did(qymcad_math::work::WorkKind::TextTraced, 1);
     let Ok(face) = Face::parse(spec.font, spec.face) else { return Vec::new() };
     let em = f64::from(face.units_per_em());
     if em <= 0.0 {

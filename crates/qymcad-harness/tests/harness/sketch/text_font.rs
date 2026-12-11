@@ -2,7 +2,8 @@
 //! tool holds now; a text whose face is gone from the machine is left as it is and the face named; words a face cannot
 //! write are refused naming the face; a note takes only the letters the window can draw; editing a text takes the text
 //! tool with its words, height and face; the face of a text is changed from its own box; Enter of an edit puts the
-//! tool down; the plate names the face the tool writes in.
+//! tool down; the plate names the face the tool writes in; the words in hand are traced once wherever the pointer
+//! leads them.
 
 use std::path::{Path, PathBuf};
 
@@ -274,4 +275,28 @@ fn the_plate_names_the_face_the_text_tool_writes_in() {
     let says = driver.harness().held(|tool| tool.derived.says.iter().any(|said| said.phrase == named)).unwrap_or(false);
     driver.quit();
     assert!(says, "the plate does not name the face {family}");
+}
+
+/// THE WORDS IN HAND ARE TRACED ONCE, WHEREVER THE POINTER LEADS THEM: the text tool holding a phrase follows the
+/// pointer across the sheet for twenty frames, and the phrase is traced from its font at most once for them all - the
+/// outline does not depend on the place. Reported behaviour: a phrase of fifty letters in a variable font followed the
+/// pointer two seconds late, traced anew at every frame.
+#[test]
+fn the_words_in_hand_are_traced_once_wherever_the_pointer_leads_them() {
+    let mut driver = empty_sketch("text-traced-once");
+    let tool = driver.tool("sketch", code!("text")).expect("the text tool");
+    driver.take(&tool).expect("taken");
+    let words = FieldKey::of(code!("words"));
+    driver.type_field(&words, "Пример текста QymCAD 0123456789").expect("the words typed");
+    driver.settle().expect("settled");
+    let before = qymcad_math::work::done_here();
+    for step in 0..20_u8 {
+        let at = Point2 { x: f64::from(step) * 3.0, y: f64::from(step) * 2.0 };
+        let on = driver.aim(&Aim::Sheet(at)).expect("a place on the sheet");
+        driver.move_to(on);
+        driver.frames_seen(1, |_| {});
+    }
+    let traced = qymcad_math::work::done_here().since(before).of(qymcad_math::work::WorkKind::TextTraced);
+    assert!(traced <= 1, "the words were traced {traced} times over twenty frames of the pointer");
+    driver.quit();
 }

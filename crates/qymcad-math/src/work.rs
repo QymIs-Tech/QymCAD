@@ -68,6 +68,8 @@ pub enum WorkKind {
     TriangleSought,
     /// An edge of a body shown read for whether it is the edge a selection or a tool lights.
     EdgeSought,
+    /// A text traced from its font into the loops of its letters.
+    TextTraced,
 }
 
 impl WorkKind {
@@ -100,6 +102,7 @@ impl WorkKind {
         WorkKind::FaceMeshed,
         WorkKind::TriangleSought,
         WorkKind::EdgeSought,
+        WorkKind::TextTraced,
     ];
 
     fn place(self) -> usize {
@@ -131,12 +134,13 @@ impl WorkKind {
             WorkKind::FaceMeshed => 24,
             WorkKind::TriangleSought => 25,
             WorkKind::EdgeSought => 26,
+            WorkKind::TextTraced => 27,
         }
     }
 }
 
 /// How many kinds of work are counted.
-const KINDS: usize = 27;
+const KINDS: usize = 28;
 
 /// The work of every kind done on a thread so far, or between two readings ([`WorkDone::since`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
