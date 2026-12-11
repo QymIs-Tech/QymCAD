@@ -7,7 +7,7 @@
     tools/gate.py release   before a release: the full level at the tier of a release (every language whole, the long
                             matrices) and the probes of time. A whole run of it leaves its mark in
                             `target/gate-release.json` - the commit, whether the tree was clean, whether it passed
-    tools/gate.py time      the probes of time alone, one at a time, in a release build; CI sets QYMCAD_TIME_SCALE=2
+    tools/gate.py time      the probes of time alone, one at a time, in a release build, on the machine of the work
     tools/gate.py L --step NAME     only the step of the level whose name begins with NAME (and no mark)
     tools/gate.py L --except NAME   every step of the level but that one (and no mark)
     tools/gate.py L --shard K/N     the checks of every crate split in N shares, only the K-th run (and no mark)
