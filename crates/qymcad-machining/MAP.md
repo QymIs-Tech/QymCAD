@@ -53,6 +53,7 @@ The Machining workbench: the work of a part on a machine tool, in setups and ope
   - `fn card(&self, _card: &CardKey, _view: &BenchView<'_>) -> DeclaredCard` - The Machining declares no card yet.
   - `fn panel(&self, panel: &PanelCode, view: &BenchView<'_>) -> DeclaredPanel` - The plan of work: the parts brought in, each with its mark, or a word of what to do while there is none.
   - `fn ui_event(&self, event: &UiEvent, view: &BenchView<'_>) -> ActOutcome` - The button of a row of the plan brings its part in again; its cross takes it out.
+  - `fn outlines(&self, view: &BenchView<'_>) -> qymcad_scene::HelperOutlines` - The CAD stands aside while the Machining is worked in - it shows what it lays itself - but while "Bring part in" is in hand, whose clicks pick the parts of the CAD.
   - `fn after_rebuild(&self, view: &BenchView<'_>, shapes: &dyn qymcad_tool::BodyShapes) -> Vec<qymcad_tool::Watched>` - A part brought in whose source changed in the CAD, or is gone from it.
   - `fn section(&self) -> SectionUse` - The parts brought in, kept in the Machining's own section of the document.
 

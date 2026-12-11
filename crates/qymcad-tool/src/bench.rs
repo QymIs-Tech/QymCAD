@@ -317,6 +317,8 @@ pub struct BenchView<'a> {
     pub sketch: Option<Id<SketchRec>>,
     /// The add-on the person chose on the path bar.
     pub add_on: Option<&'a WorkbenchId>,
+    /// The tool in hand, if any: a workbench shows what its tool needs while it is in hand.
+    pub in_hand: Option<&'a crate::ToolId>,
     /// What stood after the last rebuild ([`Workbench::after_rebuild`]), each under the workbench that saw it.
     pub standing: &'a [crate::Owned<Watched>],
     /// The trials of the session: a solve asked of a sketch as it stands (the freedom its panel tells).

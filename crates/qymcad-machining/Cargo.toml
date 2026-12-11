@@ -15,6 +15,7 @@ qymcad-help.workspace = true
 qymcad-cam.workspace = true
 qymcad-doc.workspace = true
 qymcad-math.workspace = true
+qymcad-scene.workspace = true
 qymcad-pick.workspace = true
 qymcad-select.workspace = true
 qymcad-value.workspace = true

@@ -289,3 +289,26 @@ fn a_part_only_rebuilt_is_compared_once_and_never_said() {
     assert_eq!(again, 0, "the part compared at its recipe is not compared again");
     driver.quit();
 }
+
+/// The bodies the view draws now.
+fn bodies_drawn(driver: &mut Driver) -> usize {
+    driver.view().expect("the view").scene.items().len()
+}
+
+#[test]
+fn the_bodies_of_the_cad_stand_aside_in_the_machining_but_while_a_part_is_brought_in() {
+    let mut driver = crate::start("machining-aside");
+    Fixture::Block.build(&mut driver).expect("the block");
+    machining_on(&mut driver);
+    assert!(bodies_drawn(&mut driver) > 0, "GUARD: the block is drawn in the CAD");
+    press_machining(&mut driver);
+    assert_eq!(bodies_drawn(&mut driver), 0, "the bodies of the CAD stand aside in the Machining");
+    bring_in(&mut driver);
+    assert!(bodies_drawn(&mut driver) > 0, "while a part is brought in the bodies of the CAD stand to be clicked");
+    driver.escape().expect("the tool put down");
+    driver.settle().expect("the program comes to rest");
+    assert_eq!(bodies_drawn(&mut driver), 0, "the tool put down, they stand aside again");
+    press_machining(&mut driver);
+    assert!(bodies_drawn(&mut driver) > 0, "back in the CAD the bodies stand");
+    driver.quit();
+}

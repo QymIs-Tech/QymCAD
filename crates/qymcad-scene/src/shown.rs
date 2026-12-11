@@ -103,6 +103,8 @@ pub enum HiddenBecause {
     CutAway,
     /// The item has no place in space (a parameter, a joint, a mate, a relation).
     NoPlace,
+    /// The CAD stands aside for an add-on worked in, which shows what it lays itself.
+    AsideForAddOn,
 }
 
 impl Said for HiddenBecause {
@@ -123,6 +125,7 @@ impl Said for HiddenBecause {
             HiddenBecause::OutlinesOff => key!("scene-hidden-outlines-off"),
             HiddenBecause::CutAway => key!("scene-hidden-cut-away"),
             HiddenBecause::NoPlace => key!("scene-hidden-no-place"),
+            HiddenBecause::AsideForAddOn => key!("scene-hidden-aside-for-add-on"),
         })
     }
 
@@ -142,7 +145,8 @@ impl Said for HiddenBecause {
             | HiddenBecause::UsedByOperation
             | HiddenBecause::OutlinesOff
             | HiddenBecause::CutAway
-            | HiddenBecause::NoPlace => Tone::Info,
+            | HiddenBecause::NoPlace
+            | HiddenBecause::AsideForAddOn => Tone::Info,
         }
     }
 }
@@ -348,6 +352,9 @@ impl<'a> Rules<'a> {
         if self.view.node(key.node).is_none() {
             return Shown::No(HiddenBecause::Gone);
         }
+        if self.input.show.cad == crate::CadBodies::Aside {
+            return Shown::No(HiddenBecause::AsideForAddOn);
+        }
         // a suppressed node passes its source on as a body of its own: that body is shown, as the body of the node
         // above would be. Reported behaviour: a rounding suppressed last, the part drew nothing - its copy hidden as
         // suppressed and the block hidden as used up by it
@@ -464,6 +471,9 @@ impl<'a> Rules<'a> {
         if self.view.sketch(sketch).is_none() {
             return Shown::No(HiddenBecause::Gone);
         }
+        if self.input.show.cad == crate::CadBodies::Aside {
+            return Shown::No(HiddenBecause::AsideForAddOn);
+        }
         let Some(node) = self.holder(AnyId::Sketch(sketch)) else { return Shown::No(HiddenBecause::NotBuilt) };
         if let Some(off) = self.node_off(node) {
             return Shown::No(off);
@@ -499,6 +509,9 @@ impl<'a> Rules<'a> {
     fn datum(&self, id: AnyId) -> Shown {
         if !self.view.holds(id) {
             return Shown::No(HiddenBecause::Gone);
+        }
+        if self.input.show.cad == crate::CadBodies::Aside {
+            return Shown::No(HiddenBecause::AsideForAddOn);
         }
         let Some(node) = self.holder(id) else { return Shown::No(HiddenBecause::NotBuilt) };
         if let Some(off) = self.node_off(node) {

@@ -157,6 +157,8 @@ pub struct ShowRules {
     pub used_sketches: UsedSketches,
     /// Whether the bodies stand behind a sketch open.
     pub sketch_bodies: SketchBodies,
+    /// Whether the bodies of the CAD stand at all.
+    pub cad: CadBodies,
 }
 
 /// Whether the bodies stand behind a sketch open: the switch "Show bodies" of the sketch, so a body in the way of the
@@ -221,6 +223,18 @@ pub struct HelperOutlines {
     pub sketches: Outlines,
     /// The datums of the parts placed in the context; the context's own datums stand by their ticks alone.
     pub datums: Outlines,
+    /// Whether the bodies of the CAD stand at all: an add-on worked in shows what it lays itself instead.
+    pub cad: CadBodies,
+}
+
+/// Whether the bodies of the CAD - with their sketches, datums and base planes - stand in the view.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum CadBodies {
+    /// They stand.
+    #[default]
+    Shown,
+    /// They stand aside for an add-on worked in.
+    Aside,
 }
 
 /// The door that reads the stored geometry of a sketch as exact curves: a curve as a line, an arc, a circle, an

@@ -457,6 +457,7 @@ pub(crate) fn with_views<R>(
         context: read.context(),
         sketch: world.sketch(),
         add_on: world.add_on.as_ref(),
+        in_hand: holding.tool.as_ref(),
         standing: &world.watched.standing,
         probe: &trials,
         zoom: zoom_of(&read.view().view),
@@ -475,6 +476,8 @@ pub(crate) struct Holding {
     pub(crate) records: Vec<AnyId>,
     /// The record it reopened ([`qymcad_tool::Editing::record`]).
     pub(crate) editing: Option<AnyId>,
+    /// The tool itself.
+    pub(crate) tool: Option<qymcad_tool::ToolId>,
 }
 
 /// What the tool in hand holds of the document; nothing with nothing in hand.
@@ -482,6 +485,7 @@ pub(crate) fn held_records(tools: &ToolHost) -> Holding {
     tools.held().map_or_else(Holding::default, |tool| Holding {
         records: tool.state.records_held(tool.spec),
         editing: tool.state.editing.record(),
+        tool: Some(tool.spec.id.clone()),
     })
 }
 

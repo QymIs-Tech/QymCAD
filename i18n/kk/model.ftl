@@ -666,6 +666,7 @@ scene-hidden-used-by-operation = Жасырылған: ол бойынша оп�
 scene-hidden-outlines-off = Көрсетілмейді: 3D көріністе эскиздер өшірулі.
 scene-hidden-cut-away = Көрсетілмейді: қима оны толығымен кесіп тастайды.
 scene-hidden-no-place = Оның көрсетілетін кеңістіктегі орны жоқ.
+scene-hidden-aside-for-add-on = Қосымшада жұмыс істеп жатқанда CAD жасырылады.
 
 ## qymcad-select - what leaves the selection
 

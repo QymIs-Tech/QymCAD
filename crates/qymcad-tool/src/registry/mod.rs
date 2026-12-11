@@ -663,7 +663,12 @@ impl Registry {
                 qymcad_scene::Outlines::Shown
             }
         };
-        qymcad_scene::HelperOutlines { sketches: kind(|one| one.sketches), datums: kind(|one| one.datums) }
+        let cad = if asked.iter().any(|one| one.cad == qymcad_scene::CadBodies::Aside) {
+            qymcad_scene::CadBodies::Aside
+        } else {
+            qymcad_scene::CadBodies::Shown
+        };
+        qymcad_scene::HelperOutlines { sketches: kind(|one| one.sketches), datums: kind(|one| one.datums), cad }
     }
 
     /// The layouts every workbench lays over the view where the person stands ([`crate::Workbench::layouts`]).

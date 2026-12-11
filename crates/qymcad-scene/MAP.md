@@ -203,6 +203,7 @@ What a scene is made from: the revision of the document and its derived data, an
 - `pub enum Neighbours` - Whether the components beside the context are shown ("in context").
 - `pub enum Outlines` - Whether a kind of helper geometry (the sketches, the datums) is drawn in the 3D view.
 - `pub struct HelperOutlines` - What of the helper geometry the switches of the workbenches leave drawn where the person stands.
+- `pub enum CadBodies` - Whether the bodies of the CAD - with their sketches, datums and base planes - stand in the view.
 - `pub trait SketchCurves` - The door that reads the stored geometry of a sketch as exact curves: a curve as a line, an arc, a circle, an ellipse or a spline, and a contour as the outline its curves enclose.
 - `pub struct DocCurves` - The program's door to the curves of sketches: the document's own reader of stored curves, with the curves of the projections that follow their body read as `derived` laid them, so the scene draws the curves and the regions the rebuild builds from.
 - `impl<'a> DocCurves<'a>`

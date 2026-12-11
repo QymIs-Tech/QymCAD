@@ -207,6 +207,7 @@ pub(crate) fn scene_cut(
             sketch_bodies: sketch_bodies(world),
             sketches: outlines.sketches,
             datums: outlines.datums,
+            cad: outlines.cad,
         },
         hand: read.hand_shown(),
         palette: &world.looks.palette,

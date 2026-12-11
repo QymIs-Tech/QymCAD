@@ -377,8 +377,10 @@ pub fn scene_of(input: &SceneInput<'_>, cache: &mut SceneCache) -> Arc<Scene> {
     // sheet, where the square of its plane is no drawing: the sheet shows its axes and its grid instead.
     let open_sketch = matches!(input.editing, Editing::Sketch(_));
     let asked = input.show.base_planes == crate::BasePlaneRule::Asked;
+    // the CAD aside for an add-on worked in takes its base planes with it
+    let cad = input.show.cad == crate::CadBodies::Shown;
     let base_planes =
-        if (items.is_empty() || asked) && !open_sketch { base_planes_of(&rules, half) } else { Vec::new() };
+        if (items.is_empty() || asked) && !open_sketch && cad { base_planes_of(&rules, half) } else { Vec::new() };
     let cap = Look { tint: input.palette.colour(Role::CutLine), paint: Paint::Plain, pass: Pass::Solid };
     let sheet = match input.editing {
         Editing::Sketch(open) => sketches.iter().find(|shown| shown.sketch == open).map(|shown| shown.frame),

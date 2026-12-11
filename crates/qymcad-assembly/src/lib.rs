@@ -157,7 +157,11 @@ impl Workbench for AssemblyBench {
                 qymcad_scene::Outlines::Shown
             }
         };
-        qymcad_scene::HelperOutlines { sketches: kind(declared::CONTOURS), datums: kind(declared::DATUMS) }
+        qymcad_scene::HelperOutlines {
+            sketches: kind(declared::CONTOURS),
+            datums: kind(declared::DATUMS),
+            ..qymcad_scene::HelperOutlines::default()
+        }
     }
 
     /// The glyphs of the joints of the assembly worked in, in the 3D view, while the Assembly is worked in.

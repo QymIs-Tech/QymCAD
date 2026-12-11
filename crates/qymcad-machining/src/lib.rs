@@ -138,6 +138,15 @@ impl Workbench for MachiningBench {
         ActOutcome { asks: ask.into_iter().collect() }
     }
 
+    /// The CAD stands aside while the Machining is worked in - it shows what it lays itself - but while "Bring part in"
+    /// is in hand, whose clicks pick the parts of the CAD.
+    fn outlines(&self, view: &BenchView<'_>) -> qymcad_scene::HelperOutlines {
+        let worked_in = self.claims(view) == Claim::Active;
+        let bringing = view.in_hand.is_some_and(|tool| tool.bench == self.id && tool.tool.as_str() == bring_in::TOOL);
+        let cad = if worked_in && !bringing { qymcad_scene::CadBodies::Aside } else { qymcad_scene::CadBodies::Shown };
+        qymcad_scene::HelperOutlines { cad, ..qymcad_scene::HelperOutlines::default() }
+    }
+
     /// A part brought in whose source changed in the CAD, or is gone from it.
     fn after_rebuild(&self, view: &BenchView<'_>, shapes: &dyn qymcad_tool::BodyShapes) -> Vec<qymcad_tool::Watched> {
         plan::watched(view, &self.section, shapes)
