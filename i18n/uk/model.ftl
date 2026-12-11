@@ -647,7 +647,7 @@ scene-hidden-used-by-operation = Приховано: за ним зроблен�
 scene-hidden-outlines-off = Не показано: ескізи в 3D-вигляді вимкнено.
 scene-hidden-cut-away = Не показано: переріз відсікає його повністю.
 scene-hidden-no-place = Воно не має місця в просторі, де його можна показати.
-scene-hidden-aside-for-add-on = CAD приховано, поки йде робота в доповненні.
+scene-hidden-aside-for-add-on = Не показано, поки йде робота в іншому розділі. Натисніть його кнопку на панелі шляху ще раз, щоб повернутися до CAD.
 
 ## qymcad-select — що виходить із вибору
 

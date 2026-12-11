@@ -286,10 +286,29 @@ impl<'a> Rules<'a> {
 
     /// The rule for any item, the section aside.
     pub(crate) fn item(&self, item: ItemRef) -> Shown {
+        if self.aside(item) {
+            return Shown::No(HiddenBecause::AsideForAddOn);
+        }
         match item {
             ItemRef::Body(body) => self.body(body.into()),
             ItemRef::Record(id) => self.record(id),
         }
+    }
+
+    /// WHETHER THE CAD STANDS ASIDE FOR `item`: an add-on worked in shows what it lays itself, so every body and
+    /// record of the document stands aside - but the sketch open and what the tool in hand asks for, which the person
+    /// works on.
+    fn aside(&self, item: ItemRef) -> bool {
+        if self.input.show.cad == crate::CadBodies::Shown || self.asked_in_hand(item) {
+            return false;
+        }
+        let Editing::Sketch(open) = self.input.editing else { return true };
+        let sketch = match item {
+            ItemRef::Record(AnyId::Sketch(sketch)) => Some(sketch),
+            ItemRef::Record(id) => self.view.sketch_of(id),
+            ItemRef::Body(_) => None,
+        };
+        sketch != Some(open)
     }
 
     /// The rule for a record.
@@ -351,9 +370,6 @@ impl<'a> Rules<'a> {
     pub(crate) fn body(&self, key: BodyKey) -> Shown {
         if self.view.node(key.node).is_none() {
             return Shown::No(HiddenBecause::Gone);
-        }
-        if self.input.show.cad == crate::CadBodies::Aside {
-            return Shown::No(HiddenBecause::AsideForAddOn);
         }
         // a suppressed node passes its source on as a body of its own: that body is shown, as the body of the node
         // above would be. Reported behaviour: a rounding suppressed last, the part drew nothing - its copy hidden as
@@ -466,13 +482,10 @@ impl<'a> Rules<'a> {
         self.component(copy)
     }
 
-    /// The rule for a sketch.
-    pub(crate) fn sketch(&self, sketch: Id<SketchRec>) -> Shown {
+    /// The rule for a sketch, the CAD aside or not: [`Rules::item`] asks it.
+    fn sketch(&self, sketch: Id<SketchRec>) -> Shown {
         if self.view.sketch(sketch).is_none() {
             return Shown::No(HiddenBecause::Gone);
-        }
-        if self.input.show.cad == crate::CadBodies::Aside {
-            return Shown::No(HiddenBecause::AsideForAddOn);
         }
         let Some(node) = self.holder(AnyId::Sketch(sketch)) else { return Shown::No(HiddenBecause::NotBuilt) };
         if let Some(off) = self.node_off(node) {
@@ -509,9 +522,6 @@ impl<'a> Rules<'a> {
     fn datum(&self, id: AnyId) -> Shown {
         if !self.view.holds(id) {
             return Shown::No(HiddenBecause::Gone);
-        }
-        if self.input.show.cad == crate::CadBodies::Aside {
-            return Shown::No(HiddenBecause::AsideForAddOn);
         }
         let Some(node) = self.holder(id) else { return Shown::No(HiddenBecause::NotBuilt) };
         if let Some(off) = self.node_off(node) {

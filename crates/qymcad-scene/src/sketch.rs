@@ -177,8 +177,8 @@ pub(crate) fn sketches_of(rules: &Rules<'_>) -> Vec<SceneSketch> {
     let view = rules.view;
     let mut out = Vec::new();
     for sketch in view.sketches().iter() {
-        let Shown::Yes(standing) = rules.sketch(sketch.id) else { continue };
         let item = ItemRef::Record(AnyId::Sketch(sketch.id));
+        let Shown::Yes(standing) = rules.item(item) else { continue };
         let Some(plane) = input.derived.sketch(sketch.id) else { continue };
         let Ok(world) = world_by(&view, item, input.derived.assembly()) else { continue };
         // a sketch a gizmo drags stands carried on its plane before the move is applied, as a body does

@@ -674,7 +674,7 @@ scene-hidden-used-by-operation = Hidden: an operation is made of it. Tick it in 
 scene-hidden-outlines-off = Not shown: sketches are switched off in the 3D view.
 scene-hidden-cut-away = Not shown: the section cuts all of it away.
 scene-hidden-no-place = It has no place in space to be shown.
-scene-hidden-aside-for-add-on = The CAD stands aside while an add-on is worked in.
+scene-hidden-aside-for-add-on = Not shown while another section is worked in. Press its button on the path bar again to go back to the CAD.
 
 ## qymcad-select - what leaves the selection
 

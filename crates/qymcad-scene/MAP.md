@@ -351,6 +351,7 @@ THE VISIBILITY RULE: whether an item of the document is shown in the view, and i
   - `static NONE: BTreeSet<Id<Node>>`
   - `pub(crate) fn holder(&self, held: AnyId) -> Option<Id<Node>>` - The node holding a sketch or a datum.
   - `pub(crate) fn item(&self, item: ItemRef) -> Shown` - The rule for any item, the section aside.
+  - `fn aside(&self, item: ItemRef) -> bool` - WHETHER THE CAD STANDS ASIDE FOR `item`: an add-on worked in shows what it lays itself, so every body and record of the document stands aside - but the sketch open and what the tool in hand asks for, which the person works on.
   - `fn record(&self, id: AnyId) -> Shown` - The rule for a record.
   - `fn hand_hidden(&self, item: ItemRef) -> bool` - Whether the person hid `item` by its tick.
   - `fn node_off(&self, node: Id<Node>) -> Option<HiddenBecause>` - Whether the node is switched off or past the bar.
@@ -358,7 +359,7 @@ THE VISIBILITY RULE: whether an item of the document is shown in the view, and i
   - `fn node(&self, node: Id<Node>) -> Shown` - The rule for a node: its own body, or the sketch or datum it holds.
   - `fn component(&self, component: Id<ComponentRec>) -> Shown` - The rule for a component that is no copy: the components above it and the context.
   - `fn copy(&self, copy: Id<ComponentRec>) -> Shown` - The rule for a copy of a pattern: the body the rebuild made for it, a body of the pattern's node owned by the copy.
-  - `pub(crate) fn sketch(&self, sketch: Id<SketchRec>) -> Shown` - The rule for a sketch.
+  - `fn sketch(&self, sketch: Id<SketchRec>) -> Shown` - The rule for a sketch, the CAD aside or not: [`Rules::item`] asks it.
   - `fn datum(&self, id: AnyId) -> Shown` - The rule for a datum: shown in its own component and from every assembly its part stands in, as the part's body is, unless the switch of the datums of the workbench hides those of the parts ([`ShowRules::datums`]) and no tool asks for it; the datums of an assembly above the context only with the neighbours shown, as ghosts.
   - `fn asked_in_hand(&self, item: ItemRef) -> bool` - Whether the tool in hand asks for `item` (a sketch, a datum): it stands though its switch of the workbench is off.
   - `fn host_part(&self, sketch: Id<SketchRec>) -> Option<Id<ComponentRec>>` - The part whose face `sketch` lies on, when it lies on a face.
