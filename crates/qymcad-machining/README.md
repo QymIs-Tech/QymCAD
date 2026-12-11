@@ -13,8 +13,8 @@ saves them. The tool "Bring part in" takes the bodies, or the parts picked whole
 on a body; its contract and its step of the chain of real use check it.
 The plan lists the parts brought in, with its button that brings a part in again and its cross that takes it out.
 After every rebuild the Machining tells a part whose source changed in the CAD - by its recipe, and when the recipe
-moved by copying the body and comparing its shape with the copy kept - or is gone there: said once, and marked on its
-row.
+moved by copying the body and comparing its shape with the copy kept, once for each recipe - or is gone there: said
+once, and marked on its row.
 
 ## Doors
 - `MachiningBench::new`, `MachiningBench` - the workbench, as the program's list of built-in workbenches holds it

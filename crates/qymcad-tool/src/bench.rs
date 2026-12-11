@@ -334,13 +334,16 @@ pub struct BenchView<'a> {
     pub names: &'a qymcad_ops::ShownName<'a>,
 }
 
-/// A condition a workbench sees standing after a rebuild, and its words: said once when it first stands.
+/// A condition a workbench sees standing after a rebuild: its words, said once when it first stands, and a number the
+/// workbench keeps for itself to the next rebuild (what it compared already, so it need not compare again).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Watched {
     /// What it is about, as the workbench names it in its rows (the item of a part in a list).
     pub about: crate::RowCode,
-    /// What it says.
-    pub notice: Notice,
+    /// What it says; none for a thing kept quietly.
+    pub notice: Option<Notice>,
+    /// The number the workbench keeps of it; none for none.
+    pub kept: Option<qymcad_math::Bits128>,
 }
 
 /// What an action or a row event of a workbench asks the program to do.

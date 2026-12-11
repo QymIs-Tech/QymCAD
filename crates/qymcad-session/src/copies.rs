@@ -57,6 +57,7 @@ pub(crate) fn exact_shapes(from: &ShapesFrom<'_>, asked: impl IntoIterator<Item 
         }
     }
     // nothing held by the kernel asks nothing of it: a busy kernel does not stop shapes the bundle has
+    qymcad_math::work::did(qymcad_math::work::WorkKind::ShapeSaved, held.len());
     let saved =
         if held.is_empty() { SaveTry::Saved(Ok(BodyBlobs::default())) } else { from.kernel.save_bodies_if_free(&held) };
     let mut shapes = match saved {

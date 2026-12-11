@@ -70,6 +70,8 @@ pub enum WorkKind {
     EdgeSought,
     /// A text traced from its font into the loops of its letters.
     TextTraced,
+    /// The exact shape of a body saved by the kernel as bytes for a copy an add-on keeps or compares.
+    ShapeSaved,
 }
 
 impl WorkKind {
@@ -103,6 +105,7 @@ impl WorkKind {
         WorkKind::TriangleSought,
         WorkKind::EdgeSought,
         WorkKind::TextTraced,
+        WorkKind::ShapeSaved,
     ];
 
     fn place(self) -> usize {
@@ -135,12 +138,13 @@ impl WorkKind {
             WorkKind::TriangleSought => 25,
             WorkKind::EdgeSought => 26,
             WorkKind::TextTraced => 27,
+            WorkKind::ShapeSaved => 28,
         }
     }
 }
 
 /// How many kinds of work are counted.
-const KINDS: usize = 28;
+const KINDS: usize = 29;
 
 /// The work of every kind done on a thread so far, or between two readings ([`WorkDone::since`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

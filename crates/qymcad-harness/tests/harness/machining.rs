@@ -254,3 +254,38 @@ fn a_part_deleted_in_the_cad_keeps_its_copy_and_is_said_once() {
     assert_eq!(held(&driver).copies, 1, "its copy is kept");
     driver.quit();
 }
+
+/// The shapes saved for a copy over `step`.
+fn shapes_saved(driver: &mut Driver, step: impl FnOnce(&mut Driver)) -> u64 {
+    let before = qymcad_math::work::done_here();
+    step(driver);
+    qymcad_math::work::done_here().since(before).of(qymcad_math::work::WorkKind::ShapeSaved)
+}
+
+#[test]
+fn a_part_only_rebuilt_is_compared_once_and_never_said() {
+    let mut driver = block_brought_in("machining-rebuilt");
+    driver.escape().expect("the tool put down");
+    press_machining(&mut driver);
+    let said = driver.harness().told_count();
+    // the bodies drawn finer: every recipe moves, no shape does
+    let finer = shapes_saved(&mut driver, |driver| {
+        driver.settings_page(key!("settings-sec-system")).expect("the page of the system");
+        let fine = driver.say(key!("quality-fine"));
+        driver.press_words(&fine).expect("the bodies drawn finer");
+        driver.close_settings_if_open().expect("the settings close");
+        driver.settle().expect("the rebuild lands");
+    });
+    assert_eq!(finer, 1, "the part was compared once, by its shape");
+    assert!(
+        driver.harness().words_since_in(said, qymcad_phrase::Tone::Warning).is_empty(),
+        "a part only rebuilt is no change"
+    );
+    // another step of the document, the part's recipe where it was: nothing to compare again
+    let again = shapes_saved(&mut driver, |driver| {
+        driver.run_named("assembly", qymcad_tool::code!("new-part")).expect("a new part");
+        driver.settle().expect("the rebuild lands");
+    });
+    assert_eq!(again, 0, "the part compared at its recipe is not compared again");
+    driver.quit();
+}

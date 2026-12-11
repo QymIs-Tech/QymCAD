@@ -538,13 +538,16 @@ pub(crate) fn watch_rebuilds(world: &mut World) {
     let now = with_views(world, &Holding::default(), |_host, bench| {
         world.registry.standing(bench, &Copier { read: world.session.read() })
     });
+    let key = |watched: &qymcad_tool::Owned<qymcad_tool::Watched>| {
+        watched.item.notice.as_ref().map(|notice| notice.phrase.key.clone())
+    };
     let same = |a: &qymcad_tool::Owned<qymcad_tool::Watched>, b: &qymcad_tool::Owned<qymcad_tool::Watched>| {
-        a.bench == b.bench && a.item.about == b.item.about && a.item.notice.phrase.key == b.item.notice.phrase.key
+        a.bench == b.bench && a.item.about == b.item.about && key(a) == key(b)
     };
     let fresh: Vec<Notice> = now
         .iter()
         .filter(|watched| !world.watched.standing.iter().any(|before| same(before, watched)))
-        .map(|watched| watched.item.notice.clone())
+        .filter_map(|watched| watched.item.notice.clone())
         .collect();
     world.watched = super::Watching { at: Some(at), standing: now };
     for notice in fresh {

@@ -20,7 +20,7 @@ A workbench: an interface plus what that interface calls. The one job owned here
 - `pub struct BenchHead` - The name, icon and help section of a workbench.
 - `pub enum Claim` - Whether a workbench is the one worked in.
 - `pub struct BenchView` - What a workbench reads: the document and the numbers of its values, the facts of the derived data, the selection, the component path worked in, the open sketch, the add-on chosen on the path bar and the switches of the path bar.
-- `pub struct Watched` - A condition a workbench sees standing after a rebuild, and its words: said once when it first stands.
+- `pub struct Watched` - A condition a workbench sees standing after a rebuild: its words, said once when it first stands, and a number the workbench keeps for itself to the next rebuild (what it compared already, so it need not compare again).
 - `pub struct ActOutcome` - What an action or a row event of a workbench asks the program to do.
 - `pub enum BenchAsk` - One ask of a workbench.
 - `pub struct SwitchSet` - A switch set from a panel.

@@ -6,7 +6,7 @@ use qymcad_cam::{Drift, Fingerprint, ImportedPart, PartEntry, Seen, drift};
 use qymcad_doc::SideFile;
 use qymcad_doc::{AnyId, ItemRef, display_name, shown_name};
 use qymcad_math::Bits128;
-use qymcad_phrase::{Arg, DisplayName, Notice, Phrase, Tone, key};
+use qymcad_phrase::{Arg, DisplayName, Key, Notice, Phrase, Tone, key};
 use qymcad_pick::WantKind;
 use qymcad_select::Picked;
 use qymcad_tool::{
@@ -32,36 +32,44 @@ pub(crate) fn watched(view: &BenchView<'_>, code: &SectionCode, shapes: &dyn Bod
     section.parts().filter_map(|entry| watched_part(view, shapes, entry)).collect()
 }
 
-/// What is seen of the source of `part` now: gone, its recipe when it did not move, else its recipe and the digest of
-/// its shape copied; `None` when the copy could not be taken (the kernel busy), the part then keeping what stood of it.
-fn seen_of(view: &BenchView<'_>, shapes: &dyn BodyShapes, part: &ImportedPart) -> Option<Seen> {
-    let component = part.source.component;
-    let Some(body) = view.doc.component(component).and(view.facts.part_body(component)) else {
-        return Some(Seen::Gone);
-    };
-    let Some(recipe) = view.facts.body_recipe(body) else { return Some(Seen::Gone) };
-    if recipe == part.print.recipe {
-        return Some(Seen::Recipe(recipe));
-    }
-    let copy = shapes.copy_bodies(&[body]).ok()?.into_iter().next()?;
-    Some(Seen::Shape(Fingerprint { recipe, shape: Bits128::of(SideFile::new(copy.bytes).digest()) }))
-}
-
-/// What stands of one part, if anything.
+/// What stands of one part: its words when its source changed in the CAD or is gone, and the recipe it was compared
+/// at, kept to the next rebuild so a recipe that moved while the shape stayed - the quality of the meshes changed - is
+/// compared once, not at every revision until the part is brought in again.
 fn watched_part(view: &BenchView<'_>, shapes: &dyn BodyShapes, entry: PartEntry<'_>) -> Option<Watched> {
     let part = entry.part;
     let about = RowCode::numbered(PART_ITEM, entry.id.raw())?;
+    let before = view.standing.iter().map(|owned| &owned.item).find(|watched| watched.about == about);
+    let component = part.source.component;
+    let Some(body) = view.doc.component(component).and(view.facts.part_body(component)) else {
+        return Some(said(view, part, about, key!("cam-part-source-gone-notice"), None));
+    };
+    let Some(recipe) = view.facts.body_recipe(body) else {
+        return Some(said(view, part, about, key!("cam-part-source-gone-notice"), None));
+    };
+    if recipe == part.print.recipe {
+        return None;
+    }
+    // compared at this recipe already: what stood then stands
+    if let Some(before) = before.filter(|before| before.kept == Some(recipe)) {
+        return Some(before.clone());
+    }
     // the kernel busy: what stood of the part stands on, rather than its mark going and its words said again later
-    let Some(seen) = seen_of(view, shapes, part) else {
-        return view.standing.iter().map(|owned| &owned.item).find(|watched| watched.about == about).cloned();
+    let Some(copy) = shapes.copy_bodies(&[body]).ok().and_then(|copies| copies.into_iter().next()) else {
+        return before.cloned();
     };
-    let key = match drift(part.print, seen) {
-        Drift::Same | Drift::Rebuilt | Drift::AskShape => return None,
-        Drift::Changed => key!("cam-part-changed-notice"),
-        Drift::SourceGone => key!("cam-part-source-gone-notice"),
-    };
+    let shape = Bits128::of(SideFile::new(copy.bytes).digest());
+    match drift(part.print, Seen::Shape(Fingerprint { recipe, shape })) {
+        Drift::Changed => Some(said(view, part, about, key!("cam-part-changed-notice"), Some(recipe))),
+        Drift::Same | Drift::Rebuilt | Drift::AskShape | Drift::SourceGone => {
+            Some(Watched { about, notice: None, kept: Some(recipe) })
+        }
+    }
+}
+
+/// The words `key` of `part` standing, with the recipe it was compared at.
+fn said(view: &BenchView<'_>, part: &ImportedPart, about: RowCode, key: Key, kept: Option<Bits128>) -> Watched {
     let phrase = Phrase::new(key).with("name", name_of(view, part));
-    Some(Watched { about, notice: Notice { tone: Tone::Warning, phrase } })
+    Watched { about, notice: Some(Notice { tone: Tone::Warning, phrase }), kept }
 }
 
 /// The name a row of a part shows: its part's as the CAD names it now, the name kept when it came in once the part is
@@ -87,7 +95,7 @@ fn row_of(view: &BenchView<'_>, standing: &[&Watched], entry: PartEntry<'_>) -> 
         delete: ItemDelete::Offered,
         lit: ItemLit::Plain,
         extras: ItemExtras {
-            mark: standing.iter().find(|watched| watched.about == id).map(|watched| watched.notice.clone()),
+            mark: standing.iter().find(|watched| watched.about == id).and_then(|watched| watched.notice.clone()),
             button: Some(ItemButton {
                 glyph: ItemGlyph::Swap,
                 hint: Phrase::new(key!("cam-reimport-hint")),

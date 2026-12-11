@@ -64,8 +64,8 @@ The panel "Work plan": the parts brought into the machining, each with its mark 
 - `const PART_ITEM: &str` - The beginning of the code of the item of a part: the number of its id follows.
 - `const PART_SLOT: &str` - The slot the part a row names is put in, in a request of a row.
 - `pub(crate) fn watched(view: &BenchView<'_>, code: &SectionCode, shapes: &dyn BodyShapes) -> Vec<Watched>` - WHAT STANDS OF THE PARTS after a rebuild: a part whose source changed in the CAD, or is gone from it, with the words that say so.
-- `fn seen_of(view: &BenchView<'_>, shapes: &dyn BodyShapes, part: &ImportedPart) -> Option<Seen>` - What is seen of the source of `part` now: gone, its recipe when it did not move, else its recipe and the digest of its shape copied; `None` when the copy could not be taken (the kernel busy), the part then keeping what stood of it.
-- `fn watched_part(view: &BenchView<'_>, shapes: &dyn BodyShapes, entry: PartEntry<'_>) -> Option<Watched>` - What stands of one part, if anything.
+- `fn watched_part(view: &BenchView<'_>, shapes: &dyn BodyShapes, entry: PartEntry<'_>) -> Option<Watched>` - What stands of one part: its words when its source changed in the CAD or is gone, and the recipe it was compared at, kept to the next rebuild so a recipe that moved while the shape stayed - the quality of the meshes changed - is compared once, not at every revision until the part is brought in again.
+- `fn said(view: &BenchView<'_>, part: &ImportedPart, about: RowCode, key: Key, kept: Option<Bits128>) -> Watched` - The words `key` of `part` standing, with the recipe it was compared at.
 - `fn name_of(view: &BenchView<'_>, part: &ImportedPart) -> Arg` - The name a row of a part shows: its part's as the CAD names it now, the name kept when it came in once the part is gone.
 - `fn row_of(view: &BenchView<'_>, standing: &[&Watched], entry: PartEntry<'_>) -> Option<ListItem>` - The row of one part.
 - `pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, code: &SectionCode) -> Vec<UiRow>` - The rows of the plan: the parts brought in, or a word of what to do while there is none.
