@@ -4259,6 +4259,7 @@ dependencies = [
  "pollster",
  "proptest",
  "qymcad",
+ "qymcad-cam",
  "qymcad-curve2",
  "qymcad-diag",
  "qymcad-doc",
@@ -4394,11 +4395,16 @@ dependencies = [
 name = "qymcad-machining"
 version = "0.2.0"
 dependencies = [
+ "qymcad-cam",
+ "qymcad-doc",
  "qymcad-help",
  "qymcad-phrase",
+ "qymcad-pick",
+ "qymcad-select",
  "qymcad-settings",
  "qymcad-sketch",
  "qymcad-tool",
+ "qymcad-value",
  "qymcad-words",
 ]
 

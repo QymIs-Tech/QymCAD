@@ -3,13 +3,19 @@
 //! the person ticks it on the page of the add-ons, and then its panel, the ticks of that panel on its page of the
 //! settings and its help come with it. It holds its head and its panel "Work plan".
 
+mod bring_in;
+mod plan;
+mod section;
+
+use std::sync::Arc;
+
 use qymcad_help::{SectionId, WorkbenchHelp};
-use qymcad_phrase::{Phrase, key};
+use qymcad_phrase::{Notice, Phrase, key};
 use qymcad_tool::kit::{KitFault, bench_id, builtin};
 use qymcad_tool::{
     ActOutcome, ActionCode, AddOnSwitch, BenchHead, BenchKind, BenchView, CardKey, Claim, DeclaredCard, DeclaredPanel,
-    IconId, IconRef, Lit, PanelCode, PanelSlot, PanelSpec, RegisterRefusal, Registrar, SectionUse, UiEvent, UiRow,
-    Workbench, WorkbenchId,
+    IconId, IconRef, Lit, PanelCode, PanelSlot, PanelSpec, RegisterRefusal, Registrar, SectionCode, SectionUse,
+    UiEvent, Workbench, WorkbenchId,
 };
 
 /// The code of the workbench, which its settings and its panels are kept under.
@@ -27,6 +33,7 @@ pub struct MachiningBench {
     id: WorkbenchId,
     help: SectionId,
     plan: PanelCode,
+    section: SectionCode,
 }
 
 impl MachiningBench {
@@ -40,17 +47,26 @@ impl MachiningBench {
         let id = bench_id(BENCH)?;
         let help = SectionId::new(HELP_SECTION).ok_or(KitFault::Section { name: HELP_SECTION })?;
         let plan = PanelCode::new(PLAN_PANEL)?;
-        Ok(MachiningBench { id, help, plan })
+        let section = SectionCode::new(BENCH)?;
+        Ok(MachiningBench { id, help, plan, section })
     }
 
-    /// Everything the Machining registers: its panel and its section of the help.
-    fn contribute(&self, reg: &mut Registrar) {
+    /// Everything the Machining registers: its panel, the operations of its section of the document and its section of
+    /// the help.
+    fn contribute(&self, reg: &mut Registrar) -> Result<(), KitFault> {
+        for step in section::CamStep::ALL {
+            reg.section_op(Arc::new(section::CamSectionOp::new(step, &self.section)?));
+        }
+        let bring_in = bring_in::BringIn::new(&self.id)?;
+        reg.command(bring_in.command()?);
+        reg.tool(Arc::new(bring_in));
         reg.panel(PanelSpec { key: self.plan.clone(), slot: PanelSlot::Left, title: builtin(key!("cam-plan-title")) });
         reg.help(WorkbenchHelp {
             section: self.help.clone(),
             title: builtin(key!("help-section-machining")),
             order: HELP_ORDER,
         });
+        Ok(())
     }
 }
 
@@ -73,8 +89,7 @@ impl Workbench for MachiningBench {
     }
 
     fn register(&self, reg: &mut Registrar) -> Result<(), RegisterRefusal> {
-        self.contribute(reg);
-        Ok(())
+        self.contribute(reg).map_err(|fault| RegisterRefusal { cause: Notice::of(&fault) })
     }
 
     /// Never taking the window by itself: the Machining is worked in when it is the add-on chosen on the path bar, and
@@ -93,22 +108,37 @@ impl Workbench for MachiningBench {
         DeclaredCard { title: Phrase::new(key!("wb-machining")), rows: Vec::new() }
     }
 
-    /// The plan of work: empty until the first setup is made, and saying so.
-    fn panel(&self, panel: &PanelCode, _view: &BenchView<'_>) -> DeclaredPanel {
+    /// The plan of work: the parts brought in, each with its mark, or a word of what to do while there is none.
+    fn panel(&self, panel: &PanelCode, view: &BenchView<'_>) -> DeclaredPanel {
         if *panel == self.plan {
-            DeclaredPanel { rows: vec![UiRow::Note(Phrase::new(key!("cam-plan-empty")))] }
+            DeclaredPanel { rows: plan::rows(view, &self.section) }
         } else {
             DeclaredPanel { rows: Vec::new() }
         }
     }
 
-    /// The plan of work answers nothing yet: it lists nothing.
-    fn ui_event(&self, _event: &UiEvent, _view: &BenchView<'_>) -> ActOutcome {
-        ActOutcome::default()
+    /// The button of a row of the plan brings its part in again; its cross takes it out.
+    fn ui_event(&self, event: &UiEvent, view: &BenchView<'_>) -> ActOutcome {
+        let asked = |step, picked| {
+            plan::row_request(view, &plan::RowAsk { bench: &self.id, code: &self.section, step }, picked)
+        };
+        let ask = match event {
+            UiEvent::ListPressed(picked) => asked(section::CamStep::Reimport, picked),
+            UiEvent::ListDeleted(picked) => asked(section::CamStep::Remove, picked),
+            UiEvent::Button(_)
+            | UiEvent::ChoiceMade(_)
+            | UiEvent::Toggled(_)
+            | UiEvent::ListPicked(_)
+            | UiEvent::ListOpened(_)
+            | UiEvent::ListChosen(_)
+            | UiEvent::Renamed(_)
+            | UiEvent::ListCarried(_) => None,
+        };
+        ActOutcome { asks: ask.into_iter().collect() }
     }
 
-    /// The section of the machining in a project comes with its setups.
+    /// The parts brought in, kept in the Machining's own section of the document.
     fn section(&self) -> SectionUse {
-        SectionUse::None
+        SectionUse::Own(self.section.clone())
     }
 }

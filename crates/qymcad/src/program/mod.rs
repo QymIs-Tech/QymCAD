@@ -96,6 +96,9 @@ pub(crate) struct World {
     pub(crate) drawing: Drawing,
     /// The switches of the path bar as the person set them.
     pub(crate) switches: BTreeMap<PathSwitchRef, Lit>,
+    /// The add-on chosen on the path bar to work in (the Machining), view state of the window: kept while the program
+    /// runs, never saved, let go when the add-on is switched off.
+    pub(crate) add_on: Option<WorkbenchId>,
     /// The defaults and the memory of the tools.
     pub(crate) tool_settings: ToolSettings,
     /// The section of the view a tool asked for.
@@ -318,6 +321,11 @@ impl World {
     /// ([`tool::held_records`]).
     pub(crate) fn with_bench<R>(&self, held: &tool::Holding, act: impl FnOnce(&BenchView<'_>) -> R) -> R {
         tool::with_views(self, held, |_host, bench| act(bench))
+    }
+
+    /// Whether the add-on `id` is switched on: the one test of an add-on that may be worked in.
+    pub(crate) fn add_on_lit(&self, id: &WorkbenchId) -> bool {
+        self.registry.add_ons().iter().any(|row| row.id == *id && row.lit == Lit::On)
     }
 
     /// The workbench worked in now: the first one that claims where the person stands.

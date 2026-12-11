@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use qymcad_doc::{AnyId, DocKey, DocView, Evaluation, Id, Refusal, Section, SectionChange, SketchRec};
+use qymcad_doc::{AnyId, BodyRef, DocKey, DocView, Evaluation, Id, Refusal, Section, SectionChange, SketchRec};
 use qymcad_help::SectionId;
 use qymcad_notice::Notice;
 use qymcad_ops::{BodyCopy, ContextPath, DerivedFacts, OpRequest, SketchFreedom, TrialProbe};
@@ -423,7 +423,7 @@ pub enum SectionUse {
 }
 
 /// What a section operation is run against: the document, what its rebuild found, and the copies of the bodies it
-/// asked for ([`SectionNeeds::BodyCopies`]) - none while a tool's draft is only checked.
+/// asked for ([`SectionOp::copies_of`]) - none while a tool's draft is only checked.
 #[derive(Clone, Copy)]
 pub struct SectionCtx<'a> {
     /// The document as it stands.
@@ -437,8 +437,14 @@ pub struct SectionCtx<'a> {
 /// An operation an add-on defines on its own section: the check and the write, pure, as an operation of the
 /// document is. The add-on reads its bytes itself.
 pub trait SectionOp: Send + Sync {
-    /// Its code, the name of its undo step and what it needs besides the document.
+    /// Its code and the name of its undo step.
     fn head(&self) -> SectionOpHead;
+
+    /// The bodies whose copies `request` needs when it is applied, as the kernel saves them: none for an operation
+    /// that keeps no copy of a body.
+    fn copies_of(&self, _request: &SectionRequest, _ctx: &SectionCtx<'_>) -> Vec<BodyRef> {
+        Vec::new()
+    }
 
     /// Why `request` may not run on `section`, or `None` when it may.
     fn check(&self, request: &SectionRequest, section: &Section, ctx: &SectionCtx<'_>) -> Option<Refusal>;
@@ -456,15 +462,6 @@ pub trait SectionOp: Send + Sync {
     ) -> Result<SectionChange, Refusal>;
 }
 
-/// What a section operation needs besides the document and the facts of its rebuild.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SectionNeeds {
-    /// Nothing.
-    Nothing,
-    /// The shapes of the bodies its request picks, copied from the kernel before it is applied.
-    BodyCopies,
-}
-
 /// The code of a section operation and the name of its undo step.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SectionOpHead {
@@ -472,6 +469,4 @@ pub struct SectionOpHead {
     pub op: OpCode,
     /// The name of its undo step.
     pub name: MessageKey,
-    /// What it needs besides the document.
-    pub needs: SectionNeeds,
 }

@@ -17,7 +17,7 @@ Every refusal is a `CamRefusal` said in words.
 
 ## Doors
 - `CamSection`, `CamSection::parts`, `CamSection::part`, `CamSection::part_of`, `CamSection::next`, `PartEntry`, `ImportedPart`, `PartCopyId`, `PartCopyId::raw`, `PartSource`, `copy_name` - the section's data and the name of the side file of a copy
-- `CamOp`, `ImportAsk`, `ReimportAsk`, `RemoveAsk`, `Bring`, `check`, `apply`, `Applied` - the operations of the section, checked and applied purely into a change of the add-on's section
+- `CamOp`, `ImportAsk`, `ReimportAsk`, `RemoveAsk`, `Bring`, `CopyHeld`, `check`, `apply`, `Applied` - the operations of the section, checked and applied purely into a change of the add-on's section; a copy not taken yet is judged by its sources and not applied
 - `Fingerprint`, `Drift`, `Seen`, `drift` - whether a part changed in the CAD since it was copied, or was only rebuilt
 - `read_section`, `write_section`, `SECTION_VERSION` - the main bytes of the section, with their own version
 - `CamRefusal` - why, in words

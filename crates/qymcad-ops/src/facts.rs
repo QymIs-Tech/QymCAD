@@ -44,6 +44,11 @@ pub trait DerivedFacts {
     /// The body the nodes of a part leave at the rollback bar: the one a new node of the part works on.
     fn part_body(&self, part: Id<ComponentRec>) -> Option<BodyRef>;
 
+    /// The recipe key of the node that left `body`: a number that changes exactly when something its build reads
+    /// changes, the whole chain of the part before it included (and the quality of the meshes). `None` when the body
+    /// was not built.
+    fn body_recipe(&self, body: BodyRef) -> Option<qymcad_math::Bits128>;
+
     /// The body the nodes of a part up to the node `node` leave: the one a node put in after `node` works on.
     fn part_body_after(&self, part: Id<ComponentRec>, node: Id<Node>) -> Option<BodyRef>;
 
@@ -508,6 +513,10 @@ impl DerivedFacts for NothingDerived {
     }
 
     fn part_body(&self, _part: Id<ComponentRec>) -> Option<BodyRef> {
+        None
+    }
+
+    fn body_recipe(&self, _body: BodyRef) -> Option<qymcad_math::Bits128> {
         None
     }
 

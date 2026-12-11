@@ -82,7 +82,7 @@ The bundle as a zip: the one writer and the one reader of its entries.
   - `fn sections(&mut self) -> Result<BTreeMap<Code, Section>, FileRefusal>` - The sections add-ons keep, byte for byte, each with its side files.
   - `fn manifest(&mut self) -> Result<Option<PartManifest>, FileRefusal>`
   - `fn names(&mut self) -> Result<Option<NameTable>, FileRefusal>`
-  - `fn cache(&mut self) -> Option<BundleCache>` - The cache, or none where it is missing or does not read: it is derived, and a rebuild makes it again.
+  - `fn cache(&mut self) -> Option<BundleCache>` - The cache, or none where it is missing or does not read: it is derived, and a rebuild makes it again; its own stamp says whether it is of this build.
 - `impl Package<'_>`
   - `fn kept(&mut self, names: KeptNames) -> KeptGeometry` - The meshes and faces a bundle of schema 2 kept of its bodies, unread: a body whose two files are not both there, or do not unpack, is left to the rebuild.
 - `const OLD_MESHES: &str` - The folder of the meshes a bundle of schema 2 kept of its bodies.
@@ -94,6 +94,7 @@ The bundle as a zip: the one writer and the one reader of its entries.
 - `pub(crate) fn previous_document(bytes: &[u8]) -> Option<DocumentFile>` - The document of a previous file in the current schema, for the weight of what it holds; `None` where it does not read.
 - `struct Upgraded` - The document of a bundle in the current schema and what bringing it there did.
 - `const OLD_PART_SCHEMA: u32` - The schema of a library part written by the released program: it wrote no head and no `meta.ron`.
+- `const HEADED: u32` - The first schema whose bundle writes its head ([`HEAD`]), its picture as [`THUMBNAIL`] and a cache this build reads by its own stamp: every schema from it on keeps that shape of the bundle.
 
 ## `qymcad_io::bundle::store`
 

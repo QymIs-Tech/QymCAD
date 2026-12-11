@@ -134,12 +134,12 @@ fn shown(doc: DocView<'_>, rule: AssemblyRule) -> Option<Shown> {
 
 /// The code of the item at `place` of a list.
 fn item_code(place: usize) -> Option<RowCode> {
-    RowCode::new(&format!("{ITEM}{place}")).ok()
+    RowCode::numbered(ITEM, u64::try_from(place).ok()?)
 }
 
 /// The place an item of a list names.
 fn item_place(item: &RowCode) -> Option<usize> {
-    item.as_str().strip_prefix(ITEM)?.parse().ok()
+    usize::try_from(item.number(ITEM)?).ok()
 }
 
 /// A stop of a freedom: its lower or its upper limit.

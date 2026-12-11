@@ -251,6 +251,7 @@ fn assemble(lifecycle: Arc<Lifecycle>, rest: Rest) -> Result<Program, StartFailu
             system: rest.system,
             drawing: rest.drawing,
             switches: BTreeMap::new(),
+            add_on: None,
             tool_settings,
             section: None,
             named: crate::panels::named::NamedValues::default(),

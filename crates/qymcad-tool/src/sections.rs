@@ -8,7 +8,7 @@ use qymcad_ops::{BodyCopy, DerivedFacts, DocOp, OpRequest, SectionWrite};
 use qymcad_phrase::Phrase;
 
 use crate::said::{self, HostSaid};
-use crate::{Registry, SectionCtx, SectionDoor, SectionNeeds, SectionRequest};
+use crate::{Registry, SectionCtx, SectionDoor, SectionRequest};
 
 /// The section door of the program over its registry, the document as it stands and what its rebuild found: what the
 /// host asks of a draft on a section, the add-on operation's own check, with no copy of a body.
@@ -23,10 +23,33 @@ pub struct Sections<'a> {
 }
 
 impl SectionDoor for Sections<'_> {
+    /// The add-on operation's own check alone: a draft is judged before the copies it needs are taken, so it is never
+    /// applied here.
     fn check(&self, request: &SectionRequest) -> Option<Refusal> {
         let ctx = SectionCtx { doc: self.doc, facts: self.facts, copies: &[] };
-        section_request(self.registry, request, &ctx).err()
+        found(self.registry, request).and_then(|found| checked(&found, request, &ctx)).err()
     }
+}
+
+/// The section and the operation a request names.
+struct Found<'r> {
+    code: &'r crate::SectionCode,
+    op: &'r dyn crate::SectionOp,
+}
+
+/// The section of the add-on `request.bench` and its operation `request.op`.
+fn found<'r>(registry: &'r Registry, request: &SectionRequest) -> Result<Found<'r>, Refusal> {
+    let no_section = || said::refusal(&HostSaid::NoSection);
+    let code = registry.section_of(&request.bench).ok_or_else(no_section)?;
+    let op = registry.section_op(&request.bench, &request.op).ok_or_else(no_section)?;
+    Ok(Found { code, op })
+}
+
+/// The add-on operation's check of `request` on the section the document holds (an empty one for a document that holds
+/// none yet): the one check of a draft and of an Apply.
+fn checked(found: &Found<'_>, request: &SectionRequest, ctx: &SectionCtx<'_>) -> Result<(), Refusal> {
+    let empty = Section::default();
+    found.op.check(request, ctx.doc.section(found.code.code()).unwrap_or(&empty), ctx).map_or(Ok(()), Err)
 }
 
 /// The request of the document that writes what `request` makes of the add-on's section: the section the document
@@ -42,21 +65,17 @@ pub fn section_request(
     request: &SectionRequest,
     ctx: &SectionCtx<'_>,
 ) -> Result<OpRequest, Refusal> {
-    let no_section = || said::refusal(&HostSaid::NoSection);
-    let code = registry.section_of(&request.bench).ok_or_else(no_section)?;
-    let op = registry.section_op(&request.bench, &request.op).ok_or_else(no_section)?;
+    let found = found(registry, request)?;
+    checked(&found, request, ctx)?;
+    let Found { code, op } = found;
     let empty = Section::default();
-    let held = ctx.doc.section(code.code()).unwrap_or(&empty);
-    if let Some(refusal) = op.check(request, held, ctx) {
-        return Err(refusal);
-    }
-    let change = op.apply(request, held, ctx)?;
+    let change = op.apply(request, ctx.doc.section(code.code()).unwrap_or(&empty), ctx)?;
     let step = Phrase::of_key(op.head().name);
     Ok(OpRequest::Doc(DocOp::SetSection(SectionWrite { code: code.code().clone(), change, step })))
 }
 
 /// The door the program gives to copy bodies as the kernel saves them, for an operation that needs the copies
-/// ([`SectionNeeds::BodyCopies`]).
+/// ([`crate::SectionOp::copies_of`]).
 pub trait BodyShapes {
     /// The copies of `bodies`, in their order.
     ///
@@ -67,7 +86,7 @@ pub trait BodyShapes {
 }
 
 /// THE REQUEST OF THE DOCUMENT an applied request on an add-on's section makes ([`section_request`]): the copies of
-/// the bodies it picks taken through `shapes` first when its operation needs them.
+/// the bodies its operation names ([`crate::SectionOp::copies_of`]) taken through `shapes` first.
 ///
 /// # Errors
 ///
@@ -77,14 +96,13 @@ pub fn section_applied(
     request: &SectionRequest,
     shapes: &dyn BodyShapes,
 ) -> Result<OpRequest, Refusal> {
-    let needs = sections.registry.section_op(&request.bench, &request.op).map(|op| op.head().needs);
-    let copies = match needs {
-        Some(SectionNeeds::BodyCopies) => {
-            let bodies: Vec<BodyRef> = request.picks.iter().filter_map(|put| put.value.body()).collect();
-            shapes.copy_bodies(&bodies)?
-        }
-        Some(SectionNeeds::Nothing) | None => Vec::new(),
-    };
+    let bare = SectionCtx { doc: sections.doc, facts: sections.facts, copies: &[] };
+    let bodies = sections
+        .registry
+        .section_op(&request.bench, &request.op)
+        .map(|op| op.copies_of(request, &bare))
+        .unwrap_or_default();
+    let copies = if bodies.is_empty() { Vec::new() } else { shapes.copy_bodies(&bodies)? };
     let ctx = SectionCtx { doc: sections.doc, facts: sections.facts, copies: &copies };
     section_request(sections.registry, request, &ctx)
 }

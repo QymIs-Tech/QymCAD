@@ -246,6 +246,11 @@ impl DerivedFacts for Facts {
         part_body_after(self.view(), part, node).map(BodyRef::from)
     }
 
+    fn body_recipe(&self, body: BodyRef) -> Option<qymcad_math::Bits128> {
+        self.derived.body(BodyKey::from(body))?;
+        self.derived.node(body.node).map(|derived| qymcad_math::Bits128::of(derived.recipe.bits()))
+    }
+
     fn passed_on(&self, view: DocView<'_>, node: Id<Node>) -> Option<BodyRef> {
         qymcad_rebuild::passed_on(view, node).map(BodyRef::from)
     }

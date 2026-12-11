@@ -1,0 +1,169 @@
+//! THE MACHINING BRINGS PARTS IN, through the window as a person does it: the Machining ticked on, pressed on the path
+//! bar it takes the window - its plan says what to do while it holds no part - and pressed again gives it back; the
+//! body of a part selected before "Bring part in" comes in at once as one step, which undo takes out and redo brings
+//! back; with nothing selected the command waits, and a click on the body brings that one in.
+
+use qymcad_doc::Section;
+use qymcad_phrase::key;
+use qymcad_tool::{Aim, CommandId, WorkbenchId};
+
+use qymcad_harness::{Driver, Fixture};
+
+/// The Machining switched on on the page of the add-ons, the settings closed again.
+fn machining_on(driver: &mut Driver) {
+    driver.settings_page(key!("settings-sec-addons")).expect("the page of the add-ons");
+    let name = driver.say(key!("wb-machining"));
+    let tick = crate::settings_pages::page_button(driver, &name);
+    driver.click(tick.center()).expect("the Machining is ticked");
+    driver.settle().expect("the program comes to rest");
+    driver.close_settings_if_open().expect("the settings close");
+    driver.settle().expect("the program comes to rest");
+}
+
+/// The button of the Machining on the path bar pressed.
+fn press_machining(driver: &mut Driver) {
+    let name = driver.say(key!("wb-machining"));
+    driver.press_words(&name).expect("the Machining on the path bar");
+    driver.settle().expect("the program comes to rest");
+}
+
+/// The parts the Machining's section holds, and the side files of their copies.
+struct Held {
+    parts: usize,
+    copies: usize,
+}
+
+/// What the document's section of the Machining holds now.
+fn held(driver: &Driver) -> Held {
+    let code = qymcad_value::Code::new("machining").expect("a code");
+    let section: Option<Section> = driver.harness().read(|read| read.doc().section(&code).cloned()).flatten();
+    let Some(section) = section else { return Held { parts: 0, copies: 0 } };
+    let cam = qymcad_cam::read_section(section.main()).expect("the section reads");
+    Held { parts: cam.parts().count(), copies: section.sides().count() }
+}
+
+/// The command "Bring part in" run as its button runs it.
+fn bring_in(driver: &mut Driver) {
+    let bench = WorkbenchId::new("machining").expect("an id");
+    let command = CommandId { bench, command: qymcad_value::Code::new("bring-in").expect("a code") };
+    driver.run_command(&command).expect("Bring part in");
+    driver.settle().expect("the program comes to rest");
+}
+
+#[test]
+fn the_machining_pressed_on_the_path_bar_takes_the_window_and_pressed_again_gives_it_back() {
+    let mut driver = crate::start("machining-path-bar");
+    machining_on(&mut driver);
+    let empty = driver.say(key!("cam-plan-no-parts"));
+    assert!(driver.widgets(&empty).is_empty(), "GUARD: the CAD is worked in, the plan is not shown");
+    press_machining(&mut driver);
+    assert_eq!(driver.harness().bench().map(|bench| bench.as_str().to_owned()), Some("machining".to_owned()));
+    assert!(!driver.widgets(&empty).is_empty(), "the plan says what to do while it holds no part");
+    press_machining(&mut driver);
+    assert_ne!(driver.harness().bench().map(|bench| bench.as_str().to_owned()), Some("machining".to_owned()));
+    assert!(driver.widgets(&empty).is_empty(), "the plan went with the Machining");
+    driver.quit();
+}
+
+#[test]
+fn a_body_selected_before_bringing_in_comes_in_at_once_as_one_step() {
+    let mut driver = crate::start("machining-bring-selected");
+    Fixture::Block.build(&mut driver).expect("the block");
+    machining_on(&mut driver);
+    driver.click_aim(&Aim::Face(qymcad_tool::kit::BLOCK.top())).expect("the block is selected");
+    driver.settle().expect("the program comes to rest");
+    press_machining(&mut driver);
+    bring_in(&mut driver);
+    let brought = held(&driver);
+    assert_eq!(brought.parts, 1, "the block came in with its copy");
+    assert_eq!(brought.copies, 1, "one copy a part");
+    driver.undo().expect("undo");
+    driver.settle().expect("the program comes to rest");
+    assert_eq!(held(&driver).parts, 0, "undo took the part out");
+    driver.redo().expect("redo");
+    driver.settle().expect("the program comes to rest");
+    let again = held(&driver);
+    assert_eq!(again.parts, 1, "redo brought it back with its copy");
+    assert_eq!(again.copies, 1, "one copy a part");
+    driver.quit();
+}
+
+#[test]
+fn with_nothing_selected_bringing_in_waits_and_a_click_on_the_body_brings_it_in() {
+    let mut driver = crate::start("machining-bring-click");
+    Fixture::Block.build(&mut driver).expect("the block");
+    machining_on(&mut driver);
+    driver.clear_selection().expect("nothing selected");
+    press_machining(&mut driver);
+    bring_in(&mut driver);
+    assert_eq!(held(&driver).parts, 0, "with nothing selected nothing came in");
+    driver.click_aim(&Aim::Face(qymcad_tool::kit::BLOCK.top())).expect("a click on the block");
+    driver.settle().expect("the program comes to rest");
+    let brought = held(&driver);
+    assert_eq!(brought.parts, 1, "the block clicked came in with its copy");
+    assert_eq!(brought.copies, 1, "one copy a part");
+    driver.quit();
+}
+
+/// The button of the row of the plan drawn as `glyph`: the one of that glyph, the plan holding one part.
+fn row_button(driver: &Driver, glyph: &str) -> egui::Pos2 {
+    driver
+        .harness()
+        .seen()
+        .nodes
+        .iter()
+        .filter(|node| node.role == "Button" && node.label.as_deref() == Some(glyph))
+        .find_map(|node| node.bounds)
+        .unwrap_or_else(|| panic!("the row of the plan has the button {glyph}"))
+        .center()
+}
+
+/// The block selected and brought into the Machining, chosen on the path bar.
+fn block_brought_in(name: &str) -> Driver {
+    let mut driver = crate::start(name);
+    Fixture::Block.build(&mut driver).expect("the block");
+    machining_on(&mut driver);
+    driver.click_aim(&Aim::Face(qymcad_tool::kit::BLOCK.top())).expect("the block is selected");
+    driver.settle().expect("the program comes to rest");
+    press_machining(&mut driver);
+    bring_in(&mut driver);
+    assert_eq!(held(&driver).parts, 1, "GUARD: the block came in");
+    driver
+}
+
+#[test]
+fn a_row_of_the_plan_brings_an_unchanged_part_in_again_never_and_its_cross_takes_it_out() {
+    let mut driver = block_brought_in("machining-row");
+    let said = driver.harness().told_count();
+    driver.click(row_button(&driver, egui_phosphor::regular::SWAP)).expect("bring in again");
+    driver.settle().expect("the program comes to rest");
+    let unchanged = driver.say(key!("cam-part-unchanged"));
+    assert!(driver.harness().words_since(said).contains(&unchanged), "the part as it came in is said unchanged");
+    assert_eq!(held(&driver).copies, 1, "nothing was brought in again");
+    driver.click(row_button(&driver, egui_phosphor::regular::X)).expect("take out");
+    driver.settle().expect("the program comes to rest");
+    let gone = held(&driver);
+    assert_eq!(gone.parts, 0, "the cross took the part out");
+    assert_eq!(gone.copies, 0, "and its copy");
+    driver.undo().expect("undo");
+    driver.settle().expect("the program comes to rest");
+    assert_eq!(held(&driver).parts, 1, "undo brought it back");
+    driver.quit();
+}
+
+#[test]
+fn a_body_brought_in_already_is_refused_in_words_and_a_click_on_nothing_is_missed() {
+    let mut driver = block_brought_in("machining-twice");
+    driver.click_aim(&Aim::Face(qymcad_tool::kit::BLOCK.top())).expect("the block clicked again");
+    driver.settle().expect("the program comes to rest");
+    let twice = driver.say(key!("cam-part-already-imported"));
+    assert!(!driver.widgets(&twice).is_empty(), "the body brought in already is refused in words on the window");
+    assert_eq!(held(&driver).parts, 1, "it did not come in twice");
+    driver.escape().expect("the refused pick let go");
+    driver.settle().expect("the program comes to rest");
+    driver.click_aim(&Aim::Space(qymcad_math::Point3 { x: 80.0, y: 80.0, z: 0.0 })).expect("a click on nothing");
+    driver.settle().expect("the program comes to rest");
+    let missed = driver.say(key!("cam-bring-in-missed"));
+    assert!(!driver.widgets(&missed).is_empty(), "a click on nothing is missed in words on the window");
+    driver.quit();
+}

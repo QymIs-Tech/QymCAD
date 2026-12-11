@@ -44,6 +44,8 @@ zip.workspace = true
 workspace = true
 
 [dev-dependencies]
+# the data of the CAM the checks of the Machining read back (tests/harness/machining.rs)
+qymcad-cam.workspace = true
 egui-phosphor.workspace = true
 qymcad-icons.workspace = true
 qymcad-scheme.workspace = true

@@ -86,6 +86,7 @@ impl Program {
             Ask::Look(LookAsk::Scheme(edit)) => self.scheme(edit),
             Ask::Look(LookAsk::Icons(asked)) => crate::look::icons_asked(&mut self.world, &asked),
             Ask::Switch(asked) => self.set_switch(asked),
+            Ask::AddOn(chosen) => self.choose_add_on(chosen),
             Ask::Listed(record) => self.hand.listed.found(record),
             Ask::Pointed(record) => self.hand.pointed = record,
             Ask::SavePart(component) => self.save_part(component),
@@ -455,6 +456,16 @@ impl Program {
                 Err(refusal) => self.say(super::said::profile_failed(&refusal), Source::Window),
             },
             ChosenFor::Tool(into) => self.tool_event(ToolEvent::FileChosen(FileChosen { into, path })),
+        }
+    }
+
+    /// THE ADD-ON WORKED IN chosen on the path bar, or none: the tool in hand put down first, as its workbench gives
+    /// the window over; an add-on that is not on is not chosen.
+    fn choose_add_on(&mut self, chosen: Option<qymcad_tool::WorkbenchId>) {
+        let chosen = chosen.filter(|id| self.world.add_on_lit(id));
+        if chosen != self.world.add_on {
+            self.tool_request(qymcad_tool::ToolRequest::PutDown, Origin::Button);
+            self.world.add_on = chosen;
         }
     }
 

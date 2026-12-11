@@ -9,8 +9,8 @@ use std::sync::Arc;
 
 use proptest::prelude::*;
 use qymcad_cam::{
-    Bring, CamOp, CamRefusal, CamSection, ImportAsk, PartCopyId, PartSource, ReimportAsk, RemoveAsk, SECTION_VERSION,
-    apply, check, copy_name, read_section, write_section,
+    Bring, CamOp, CamRefusal, CamSection, CopyHeld, ImportAsk, PartCopyId, PartSource, ReimportAsk, RemoveAsk,
+    SECTION_VERSION, apply, check, copy_name, read_section, write_section,
 };
 use qymcad_doc::{BodyRef, BodySlot, ComponentRec, Id, IdAlloc, Name, Node, Section};
 use qymcad_math::Bits128;
@@ -44,7 +44,7 @@ impl World {
             source,
             name: Name::Given(format!("Part {which}")),
             recipe: Bits128::of(u128::from(recipe)),
-            copy: Arc::from(vec![shape; usize::from(shape % 3)]),
+            copy: CopyHeld::Taken(Arc::from(vec![shape; usize::from(shape % 3)])),
         }
     }
 }
@@ -195,4 +195,29 @@ fn the_bytes_of_a_section_are_refused_when_they_are_none_or_of_a_later_version()
     }
     let written = write_section(&CamSection::default()).expect("written");
     assert_eq!(read_section(&written), Ok(CamSection::default()));
+}
+
+#[test]
+fn a_copy_not_taken_yet_is_judged_by_its_sources_and_not_applied() {
+    let world = World::new();
+    let pending =
+        |which: usize| Bring { copy: CopyHeld::Pending, ..world.bring(BodyDraw { which, shape: 1, recipe: 0 }) };
+    let brought = apply(
+        &CamSection::default(),
+        &CamOp::Import(ImportAsk { bodies: vec![world.bring(BodyDraw { which: 0, shape: 1, recipe: 0 })] }),
+    )
+    .expect("brought in");
+    let part = brought.made[0];
+    // the sources alone: a body not brought in passes, one brought in is refused, one named twice is refused
+    let fresh = CamOp::Import(ImportAsk { bodies: vec![pending(1)] });
+    assert_eq!(check(&brought.section, &fresh), None);
+    assert_eq!(apply(&brought.section, &fresh), Err(CamRefusal::NoShape), "applied with no copy taken");
+    let held = CamOp::Import(ImportAsk { bodies: vec![pending(0)] });
+    assert_eq!(check(&brought.section, &held), Some(CamRefusal::AlreadyImported { part }));
+    let twice = CamOp::Import(ImportAsk { bodies: vec![pending(1), pending(1)] });
+    assert_eq!(check(&brought.section, &twice), Some(CamRefusal::Twice));
+    // bringing in again with no copy: whether it changed is told when the copy is taken
+    let again = CamOp::Reimport(ReimportAsk { part, body: pending(0) });
+    assert_eq!(check(&brought.section, &again), None);
+    assert_eq!(apply(&brought.section, &again), Err(CamRefusal::NoShape));
 }

@@ -337,6 +337,8 @@ THE BARS OF THE WINDOW: the bar of the path (where the person stands, the way ou
 - `pub(crate) fn turn_words(words: &Words) -> String` - The words of "Turn view", its icon before them: the path bar and the menu of the view say it alike.
 - `pub(crate) fn sheet_turned(program: &Program) -> Option<Ask>` - THE VIEW OF THE SHEET SHOWN TURNED A QUARTER FURTHER counter-clockwise about the sketch's zero: only the view, the sketch's coordinates stand.
 - `fn switch_icon(key: &str) -> &'static str` - The icon a switch of the path bar wears on its chip, by its key.
+- `fn add_on_buttons(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>)` - THE ADD-ONS THAT ARE ON, each a button of its icon and name: pressed, the window is given to it (its panels, its commands, its view); pressed again, to the CAD. Lit while it is worked in.
+- `const ADD_ON_ICON: f32` - The side of the icon of an add-on on the path bar, points: the height of a line of its words.
 - `fn switches(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>)` - The switches of the path bar the workbench worked in declared, each a chip lit while it is on; "in context" last, and after the snap, while it is on, the step of the grid and, in 3D, the step of a turn.
 - `fn snap_steps(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>)` - THE STEPS OF THE SNAP: the grid, and in 3D the turn of a gizmo, which a sketch has no use for; each a number dragged or typed, written into the settings.
 - `impl PathPanel`
@@ -1515,6 +1517,7 @@ THE PROGRAM: one value owning every owner of the running program - the session, 
   - `pub(crate) fn new(tools: ToolHost) -> Hand` - The frame's memory at start, holding `tools`.
 - `impl World`
   - `pub(crate) fn with_bench<R>(&self, held: &tool::Holding, act: impl FnOnce(&BenchView<'_>) -> R) -> R` - Hand `act` what the workbenches read of where the person stands, with `held` the records the tool in hand holds ([`tool::held_records`]).
+  - `pub(crate) fn add_on_lit(&self, id: &WorkbenchId) -> bool` - Whether the add-on `id` is switched on: the one test of an add-on that may be worked in.
   - `pub(crate) fn active_bench(&self) -> Option<WorkbenchId>` - The workbench worked in now: the first one that claims where the person stands.
   - `pub(crate) fn sketch(&self) -> Option<Id<SketchRec>>` - The sketch open for editing, as the session holds it - the one truth of it - while the document still holds it.
   - `pub(crate) fn path_switches(&self) -> PathSwitches` - The switches of the path bar, as a tool reads them.
@@ -1599,6 +1602,7 @@ THE ONE PLACE A REQUEST OF THE WINDOW IS ANSWERED: every [`Ask`] of a frame, in 
   - `fn font(&mut self, asked: crate::ask::FontAsk)` - What the window of the fonts asked: the face into the field it was opened for, or the system's chooser of a font file for that field.
   - `fn open_chooser(&mut self, ask: qymcad_home::FileAsk, purpose: ChosenFor)`
   - `pub(crate) fn poll_chooser(&mut self)` - WHAT THE FILE CHOOSER ANSWERED, once it has: the path goes where it was asked for.
+  - `fn choose_add_on(&mut self, chosen: Option<qymcad_tool::WorkbenchId>)` - THE ADD-ON WORKED IN chosen on the path bar, or none: the tool in hand put down first, as its workbench gives the window over; an add-on that is not on is not chosen.
   - `fn set_switch(&mut self, asked: SwitchAsk)` - A SWITCH OF THE PATH BAR OR OF A PANEL SET: one a settings row holds through the settings, so the row shows what the chip set; one the bar holds kept for the while the program runs.
   - `pub(crate) fn settings(&mut self, asked: SettingsAsk)` - A SETTING CHANGED through the store's one door, and the effects it names carried out.
   - `fn settings_applied(&mut self, applied: qymcad_settings::Applied)` - What a changed record answered carried out: its notes said, its effects performed by their owners.

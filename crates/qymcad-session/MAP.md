@@ -188,6 +188,7 @@ The facts of the latest derived data, as the checks and the writes of the operat
   - `fn slot_reading(&self, slot: RelationSlot) -> Option<f64>`
   - `fn part_body(&self, part: Id<ComponentRec>) -> Option<BodyRef>` - The body the last rebuild built for the part, else the one the document's chain names, so a pick on the part's body comes back with nothing built.
   - `fn part_body_after(&self, part: Id<ComponentRec>, node: Id<Node>) -> Option<BodyRef>` - The body the document's chain names after `node`: what a node put in after it works on, built or not.
+  - `fn body_recipe(&self, body: BodyRef) -> Option<qymcad_math::Bits128>`
   - `fn passed_on(&self, view: DocView<'_>, node: Id<Node>) -> Option<BodyRef>`
   - `fn stands_in(&self, node: Id<Node>, asked: BodyRef) -> BodyRef`
   - `fn bodies_shown(&self, part: Id<ComponentRec>) -> usize`

@@ -19,7 +19,7 @@ mod refusal;
 mod section;
 
 pub use codec::{SECTION_VERSION, read_section, write_section};
-pub use op::{Applied, Bring, CamOp, ImportAsk, ReimportAsk, RemoveAsk, apply, check};
+pub use op::{Applied, Bring, CamOp, CopyHeld, ImportAsk, ReimportAsk, RemoveAsk, apply, check};
 pub use print::{Drift, Fingerprint, Seen, drift};
 pub use refusal::CamRefusal;
 pub use section::{CamSection, ImportedPart, PartCopyId, PartEntry, PartSource, copy_name};

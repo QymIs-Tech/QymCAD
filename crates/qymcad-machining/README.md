@@ -4,9 +4,14 @@ Layer: 8 workbench
 
 ## Owns
 The Machining workbench: the work of a part on a machine tool. It is an add-on, off until the person ticks it on the
-page of the add-ons; switched on, its panel "Work plan" (empty: no setup is made yet), the tick of that panel on its
-page of the settings and its section of the help come with it, with no restart. It is worked in when it is the add-on
-chosen on the path bar.
+page of the add-ons; switched on, it is worked in when it is chosen on the path bar (the button of its name), and its
+panel "Work plan", the tick of that panel on its page of the settings, its section of the help and its commands come
+with it, with no restart. It keeps the parts brought in in its own section of the document (`SectionUse::Own`): its
+three operations of that section - bring bodies in as one step, bring a part in again, take it out - turn a request
+into an operation of the data of the CAM (`qymcad-cam`), the bodies brought in copied by the program as the kernel
+saves them. The tool "Bring part in" takes the bodies selected before it at once, or waits for a click on a body.
+The plan lists the parts brought in, each marked when its part changed in the CAD or is gone there, with its button
+that brings it in again and its cross that takes it out.
 
 ## Doors
 - `MachiningBench::new`, `MachiningBench` - the workbench, as the program's list of built-in workbenches holds it

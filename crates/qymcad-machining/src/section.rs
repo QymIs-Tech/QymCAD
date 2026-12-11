@@ -1,0 +1,201 @@
+//! The Machining's section of the document: the parts brought in as copies of bodies of the CAD. The one job owned
+//! here: turn a request on the section - the bodies or the parts a tool or a row of the plan names - into the operation
+//! of the data of the CAM ([`qymcad_cam::CamOp`]) against the document and the facts of its rebuild, and its answer
+//! into the change of the section. The data, its invariants and its bytes are `qymcad-cam`'s.
+
+use std::sync::Arc;
+
+use qymcad_cam::{
+    Bring, CamOp, CamSection, CopyHeld, ImportAsk, PartCopyId, PartSource, ReimportAsk, RemoveAsk, read_section,
+};
+use qymcad_doc::{BodyRef, DocView, Refusal, RefusalPlace, Section, SectionChange, part_of_body};
+use qymcad_phrase::{Phrase, Said, Tone, key};
+use qymcad_tool::kit::{KitFault, builtin};
+use qymcad_tool::{OpCode, SectionCode, SectionCtx, SectionOp, SectionOpHead, SectionRequest};
+
+/// What an operation of the section does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CamStep {
+    /// Bring the bodies picked in, as one step.
+    Import,
+    /// Bring the part picked in again, as its part stands now.
+    Reimport,
+    /// Take the part picked out.
+    Remove,
+}
+
+impl CamStep {
+    /// Every step, in the order they are registered.
+    pub(crate) const ALL: [CamStep; 3] = [CamStep::Import, CamStep::Reimport, CamStep::Remove];
+
+    /// The code of the operation.
+    pub(crate) fn code(self) -> &'static str {
+        match self {
+            CamStep::Import => "import",
+            CamStep::Reimport => "reimport",
+            CamStep::Remove => "remove",
+        }
+    }
+}
+
+/// One operation of the Machining's section.
+pub(crate) struct CamSectionOp {
+    step: CamStep,
+    code: OpCode,
+    section: SectionCode,
+}
+
+impl CamSectionOp {
+    /// The operation of `step`.
+    ///
+    /// # Errors
+    ///
+    /// Its code is no code: a fault of this crate's own data.
+    pub(crate) fn new(step: CamStep, section: &SectionCode) -> Result<CamSectionOp, KitFault> {
+        Ok(CamSectionOp { step, code: OpCode::new(step.code())?, section: section.clone() })
+    }
+}
+
+/// Why a request on the section names nothing the CAM can take.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MachiningSaid {
+    /// A thing picked is no body of a part.
+    PickNoBody,
+    /// The body of a part is not built.
+    BodyUnbuilt,
+    /// The part picked is not in the machining.
+    PartAbsent,
+}
+
+impl Said for MachiningSaid {
+    fn phrase(&self) -> Phrase {
+        match self {
+            MachiningSaid::PickNoBody => Phrase::new(key!("cam-pick-not-a-part-body")),
+            MachiningSaid::BodyUnbuilt => Phrase::new(key!("cam-body-not-built")),
+            MachiningSaid::PartAbsent => Phrase::new(key!("cam-part-not-brought-in")),
+        }
+    }
+
+    fn tone(&self) -> Tone {
+        match self {
+            MachiningSaid::PickNoBody | MachiningSaid::BodyUnbuilt | MachiningSaid::PartAbsent => Tone::Refusal,
+        }
+    }
+}
+
+/// A refusal of the request as a whole.
+fn told(said: &dyn Said) -> Refusal {
+    Refusal::told(said, RefusalPlace::Whole)
+}
+
+/// The data of the CAM the section holds.
+fn held(section: &Section) -> Result<CamSection, Refusal> {
+    read_section(section.main()).map_err(|refusal| told(&refusal))
+}
+
+/// THE DATA OF THE CAM the document holds under `code`: the empty data of a document that holds none yet, or why
+/// its bytes do not read. The one read of the section, for its operations and its plan.
+pub(crate) fn held_in(doc: DocView<'_>, code: &SectionCode) -> Result<CamSection, Refusal> {
+    doc.section(code.code()).map_or_else(|| Ok(CamSection::default()), held)
+}
+
+/// The bodies the picks of `request` name.
+fn bodies(request: &SectionRequest) -> Vec<BodyRef> {
+    request.picks.iter().filter_map(|put| put.value.body()).collect()
+}
+
+/// The body `body` of the CAD to bring in: its part, the name of the part now, the recipe that left it, and its copy
+/// when the program took it.
+fn bring(ctx: &SectionCtx<'_>, body: BodyRef) -> Result<Bring, Refusal> {
+    let component = part_of_body(ctx.doc, body).ok_or_else(|| told(&MachiningSaid::PickNoBody))?;
+    let name =
+        ctx.doc.component(component).map(|part| part.name.clone()).ok_or_else(|| told(&MachiningSaid::PickNoBody))?;
+    let recipe = ctx.facts.body_recipe(body).ok_or_else(|| told(&MachiningSaid::BodyUnbuilt))?;
+    let copy = ctx
+        .copies
+        .iter()
+        .find(|copy| copy.body == body)
+        .map_or(CopyHeld::Pending, |copy| CopyHeld::Taken(Arc::clone(&copy.bytes)));
+    Ok(Bring { source: PartSource { component, body }, name, recipe, copy })
+}
+
+/// The part of the section the first body picked was copied from, and the body that stands for its part in the CAD
+/// now: a row of the plan names its part by that body, one part to a body.
+fn picked_part(request: &SectionRequest, held: &CamSection, ctx: &SectionCtx<'_>) -> Result<PickedPart, Refusal> {
+    let body = bodies(request).into_iter().next().ok_or_else(|| told(&MachiningSaid::PartAbsent))?;
+    let part = held.part_of(body).ok_or_else(|| told(&MachiningSaid::PartAbsent))?;
+    let component =
+        held.part(part).map(|entry| entry.source.component).ok_or_else(|| told(&MachiningSaid::PartAbsent))?;
+    Ok(PickedPart { part, now: ctx.facts.part_body(component) })
+}
+
+/// A part of the section picked, and the body that stands for its part in the CAD now (none when it is gone).
+struct PickedPart {
+    part: PartCopyId,
+    now: Option<BodyRef>,
+}
+
+impl CamSectionOp {
+    /// The operation of the CAM `request` asks of the section `held`.
+    fn cam_op(&self, request: &SectionRequest, held: &CamSection, ctx: &SectionCtx<'_>) -> Result<CamOp, Refusal> {
+        match self.step {
+            CamStep::Import => {
+                let bodies = bodies(request).into_iter().map(|body| bring(ctx, body)).collect::<Result<_, _>>()?;
+                Ok(CamOp::Import(ImportAsk { bodies }))
+            }
+            CamStep::Reimport => {
+                let picked = picked_part(request, held, ctx)?;
+                let now = picked.now.ok_or_else(|| told(&MachiningSaid::BodyUnbuilt))?;
+                Ok(CamOp::Reimport(ReimportAsk { part: picked.part, body: bring(ctx, now)? }))
+            }
+            CamStep::Remove => Ok(CamOp::Remove(RemoveAsk { part: picked_part(request, held, ctx)?.part })),
+        }
+    }
+}
+
+impl SectionOp for CamSectionOp {
+    fn head(&self) -> SectionOpHead {
+        let name = match self.step {
+            CamStep::Import => key!("cam-step-import"),
+            CamStep::Reimport => key!("cam-step-reimport"),
+            CamStep::Remove => key!("cam-step-remove"),
+        };
+        SectionOpHead { op: self.code.clone(), name: builtin(name) }
+    }
+
+    /// The bodies brought in, or the body that stands for the part brought in again now.
+    fn copies_of(&self, request: &SectionRequest, ctx: &SectionCtx<'_>) -> Vec<BodyRef> {
+        match self.step {
+            CamStep::Import => bodies(request),
+            CamStep::Reimport => held_in(ctx.doc, &self.section)
+                .ok()
+                .and_then(|held| picked_part(request, &held, ctx).ok())
+                .and_then(|picked| picked.now)
+                .into_iter()
+                .collect(),
+            CamStep::Remove => Vec::new(),
+        }
+    }
+
+    fn check(&self, request: &SectionRequest, section: &Section, ctx: &SectionCtx<'_>) -> Option<Refusal> {
+        let held = match held(section) {
+            Ok(held) => held,
+            Err(refusal) => return Some(refusal),
+        };
+        match self.cam_op(request, &held, ctx) {
+            Ok(op) => qymcad_cam::check(&held, &op).map(|refusal| told(&refusal)),
+            Err(refusal) => Some(refusal),
+        }
+    }
+
+    fn apply(
+        &self,
+        request: &SectionRequest,
+        section: &Section,
+        ctx: &SectionCtx<'_>,
+    ) -> Result<SectionChange, Refusal> {
+        let held = held(section)?;
+        let op = self.cam_op(request, &held, ctx)?;
+        qymcad_cam::apply(&held, &op).map(|applied| applied.change).map_err(|refusal| told(&refusal))
+    }
+}

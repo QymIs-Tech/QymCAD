@@ -31,6 +31,7 @@ mod help_language;
 mod helpers;
 mod icon_found;
 mod lit_rounding;
+mod machining;
 mod menu_items;
 mod menus;
 mod numbers;

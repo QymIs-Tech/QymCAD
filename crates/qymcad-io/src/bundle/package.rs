@@ -367,7 +367,7 @@ impl<'b> Package<'b> {
 
     /// The picture of the bundle, under the name its schema gave it.
     fn thumbnail(&mut self) -> Result<Option<PngBytes>, FileRefusal> {
-        let name = if self.schema == SCHEMA { THUMBNAIL } else { OLD_THUMBNAIL };
+        let name = if self.schema >= HEADED { THUMBNAIL } else { OLD_THUMBNAIL };
         Ok(self.entry(name)?.map(|bytes| PngBytes { bytes }))
     }
 
@@ -412,10 +412,11 @@ impl<'b> Package<'b> {
         ron::de::from_bytes(&bytes).map(Some).map_err(|_| broken(self.kind, NAMES))
     }
 
-    /// The cache, or none where it is missing or does not read: it is derived, and a rebuild makes it again. A bundle
-    /// of an earlier schema has none this build reads: its meshes and shapes were derived by another rebuild.
+    /// The cache, or none where it is missing or does not read: it is derived, and a rebuild makes it again; its own
+    /// stamp says whether it is of this build. A bundle of schema 2 has none this build reads: its meshes and shapes
+    /// were derived by another rebuild.
     fn cache(&mut self) -> Option<BundleCache> {
-        if self.schema != SCHEMA {
+        if self.schema < HEADED {
             return None;
         }
         let derived = CacheBytes { bytes: self.entry(DERIVED).ok()?? };
@@ -528,3 +529,7 @@ struct Upgraded {
 
 /// The schema of a library part written by the released program: it wrote no head and no `meta.ron`.
 const OLD_PART_SCHEMA: u32 = 2;
+
+/// The first schema whose bundle writes its head ([`HEAD`]), its picture as [`THUMBNAIL`] and a cache this build reads
+/// by its own stamp: every schema from it on keeps that shape of the bundle.
+const HEADED: u32 = 3;

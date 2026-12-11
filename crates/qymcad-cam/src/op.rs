@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use qymcad_doc::{Name, SectionChange, SideFile, SidePut};
+use qymcad_doc::{Name, SectionChange, SideFile, SideName, SidePut};
 use qymcad_math::Bits128;
 
 use crate::{
@@ -13,8 +13,17 @@ use crate::{
     write_section,
 };
 
-/// A body to bring in: where it is, the name of its part now, the recipe key that left it and the copy of its shape
-/// the program made before the operation runs.
+/// The copy of the shape of a body to bring in: taken by the program as the operation is applied, not yet while a
+/// draft of it is only checked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CopyHeld {
+    /// Not taken yet: the check judges the sources alone.
+    Pending,
+    /// The bytes of the shape, as the kernel saved them.
+    Taken(Arc<[u8]>),
+}
+
+/// A body to bring in: where it is, the name of its part now, the recipe key that left it and the copy of its shape.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Bring {
     /// Where from.
@@ -23,14 +32,22 @@ pub struct Bring {
     pub name: Name,
     /// The recipe key of the node that leaves it.
     pub recipe: Bits128,
-    /// The bytes of its shape, as the kernel saved them.
-    pub copy: Arc<[u8]>,
+    /// The copy of its shape.
+    pub copy: CopyHeld,
 }
 
 impl Bring {
-    /// The side file of its copy.
-    fn file(&self) -> SideFile {
-        SideFile::new(Arc::clone(&self.copy))
+    /// The side file of its copy, once taken.
+    fn file(&self) -> Option<SideFile> {
+        match &self.copy {
+            CopyHeld::Pending => None,
+            CopyHeld::Taken(bytes) => Some(SideFile::new(Arc::clone(bytes))),
+        }
+    }
+
+    /// Whether its copy was taken and holds no shape.
+    fn empty(&self) -> bool {
+        matches!(&self.copy, CopyHeld::Taken(bytes) if bytes.is_empty())
     }
 
     /// Its fingerprint, the digest of its shape taken by its side file.
@@ -89,39 +106,46 @@ pub struct Applied {
 #[must_use]
 pub fn check(section: &CamSection, op: &CamOp) -> Option<CamRefusal> {
     match op {
-        CamOp::Import(ask) => {
-            if ask.bodies.is_empty() {
-                return Some(CamRefusal::NothingToImport);
-            }
-            for (place, bring) in ask.bodies.iter().enumerate() {
-                if bring.copy.is_empty() {
-                    return Some(CamRefusal::NoShape);
-                }
-                if let Some(part) = section.part_of(bring.source.body) {
-                    return Some(CamRefusal::AlreadyImported { part });
-                }
-                if ask.bodies.iter().take(place).any(|before| before.source.body == bring.source.body) {
-                    return Some(CamRefusal::Twice);
-                }
-            }
-            None
-        }
-        CamOp::Reimport(ask) => {
-            let Some(held) = section.part(ask.part) else { return Some(CamRefusal::NoSuchPart { part: ask.part }) };
-            if ask.body.copy.is_empty() {
-                return Some(CamRefusal::NoShape);
-            }
-            // the source as it stands now may be another body of the CAD, but never one another part holds
-            if let Some(other) = section.part_of(ask.body.source.body).filter(|other| *other != ask.part) {
-                return Some(CamRefusal::AlreadyImported { part: other });
-            }
-            // the one door of the check: a source rebuilt only, or of the same recipe, is no change
-            match drift(held.print, Seen::Shape(ask.body.print(&ask.body.file()))) {
-                Drift::Same | Drift::Rebuilt => Some(CamRefusal::Unchanged { part: ask.part }),
-                Drift::Changed | Drift::AskShape | Drift::SourceGone => None,
-            }
-        }
+        CamOp::Import(ask) => import_refused(section, ask),
+        CamOp::Reimport(ask) => reimport_refused(section, ask),
         CamOp::Remove(ask) => section.part(ask.part).is_none().then_some(CamRefusal::NoSuchPart { part: ask.part }),
+    }
+}
+
+/// Why the bodies of `ask` may not come in: none given, a copy that holds no shape, a body brought in already, one
+/// body named twice.
+fn import_refused(section: &CamSection, ask: &ImportAsk) -> Option<CamRefusal> {
+    if ask.bodies.is_empty() {
+        return Some(CamRefusal::NothingToImport);
+    }
+    ask.bodies.iter().enumerate().find_map(|(place, bring)| {
+        if bring.empty() {
+            return Some(CamRefusal::NoShape);
+        }
+        if let Some(part) = section.part_of(bring.source.body) {
+            return Some(CamRefusal::AlreadyImported { part });
+        }
+        ask.bodies.iter().take(place).any(|before| before.source.body == bring.source.body).then_some(CamRefusal::Twice)
+    })
+}
+
+/// Why the part of `ask` may not come in again: no such part, a copy that holds no shape, a body another part holds,
+/// or a source that did not change (told once the copy is taken).
+fn reimport_refused(section: &CamSection, ask: &ReimportAsk) -> Option<CamRefusal> {
+    let Some(held) = section.part(ask.part) else { return Some(CamRefusal::NoSuchPart { part: ask.part }) };
+    if ask.body.empty() {
+        return Some(CamRefusal::NoShape);
+    }
+    // the source as it stands now may be another body of the CAD, but never one another part holds
+    if let Some(other) = section.part_of(ask.body.source.body).filter(|other| *other != ask.part) {
+        return Some(CamRefusal::AlreadyImported { part: other });
+    }
+    // with the copy not taken yet, the change is told when it is; the one door of the check: a source rebuilt only, or
+    // of the same recipe, is no change
+    let file = ask.body.file()?;
+    match drift(held.print, Seen::Shape(ask.body.print(&file))) {
+        Drift::Same | Drift::Rebuilt => Some(CamRefusal::Unchanged { part: ask.part }),
+        Drift::Changed | Drift::AskShape | Drift::SourceGone => None,
     }
 }
 
@@ -129,43 +153,58 @@ pub fn check(section: &CamSection, op: &CamOp) -> Option<CamRefusal> {
 ///
 /// # Errors
 ///
-/// The refusal of [`check`], or [`CamRefusal::Unwritable`]; nothing changes.
+/// The refusal of [`check`]; [`CamRefusal::NoShape`] for a body whose copy is not taken; [`CamRefusal::Unwritable`];
+/// nothing changes.
 pub fn apply(section: &CamSection, op: &CamOp) -> Result<Applied, CamRefusal> {
     if let Some(refusal) = check(section, op) {
         return Err(refusal);
     }
-    let mut after = section.clone();
-    let mut put = Vec::new();
-    let mut drop = Vec::new();
-    let mut made = Vec::new();
+    let mut step = Step { after: section.clone(), put: Vec::new(), drop: Vec::new(), made: Vec::new() };
     match op {
-        CamOp::Import(ask) => {
-            for bring in &ask.bodies {
-                let part = after.fresh().ok_or(CamRefusal::NoMoreIds)?;
-                let file = bring.file();
-                let print = bring.print(&file);
-                put.push(SidePut { name: copy_name(part, 1).ok_or(CamRefusal::Unwritable)?, file });
-                after.insert(part, ImportedPart { source: bring.source, name: bring.name.clone(), print, imports: 1 });
-                made.push(part);
-            }
-        }
-        CamOp::Reimport(ask) => {
-            let mut held = after.take(ask.part).ok_or(CamRefusal::NoSuchPart { part: ask.part })?;
-            drop.push(copy_name(ask.part, held.imports).ok_or(CamRefusal::Unwritable)?);
-            held.imports = held.imports.checked_add(1).ok_or(CamRefusal::NoMoreIds)?;
-            let file = ask.body.file();
-            held.print = ask.body.print(&file);
-            held.name = ask.body.name.clone();
-            held.source = ask.body.source;
-            put.push(SidePut { name: copy_name(ask.part, held.imports).ok_or(CamRefusal::Unwritable)?, file });
-            after.insert(ask.part, held);
-            made.push(ask.part);
-        }
+        CamOp::Import(ask) => import(&mut step, ask)?,
+        CamOp::Reimport(ask) => reimport(&mut step, ask)?,
         CamOp::Remove(ask) => {
-            let held = after.take(ask.part).ok_or(CamRefusal::NoSuchPart { part: ask.part })?;
-            drop.push(copy_name(ask.part, held.imports).ok_or(CamRefusal::Unwritable)?);
+            let held = step.after.take(ask.part).ok_or(CamRefusal::NoSuchPart { part: ask.part })?;
+            step.drop.push(copy_name(ask.part, held.imports).ok_or(CamRefusal::Unwritable)?);
         }
     }
+    let Step { after, put, drop, made } = step;
     let main = Arc::from(write_section(&after)?);
     Ok(Applied { section: after, change: SectionChange { main, put, drop }, made })
+}
+
+/// What an operation makes as it is applied: the section after it, the side files it puts and drops, the parts it made.
+struct Step {
+    after: CamSection,
+    put: Vec<SidePut>,
+    drop: Vec<SideName>,
+    made: Vec<PartCopyId>,
+}
+
+/// Every body of `ask` brought in as a part of its own, its copy its first side file.
+fn import(step: &mut Step, ask: &ImportAsk) -> Result<(), CamRefusal> {
+    for bring in &ask.bodies {
+        let part = step.after.fresh().ok_or(CamRefusal::NoMoreIds)?;
+        let file = bring.file().ok_or(CamRefusal::NoShape)?;
+        let print = bring.print(&file);
+        step.put.push(SidePut { name: copy_name(part, 1).ok_or(CamRefusal::Unwritable)?, file });
+        step.after.insert(part, ImportedPart { source: bring.source, name: bring.name.clone(), print, imports: 1 });
+        step.made.push(part);
+    }
+    Ok(())
+}
+
+/// The part of `ask` brought in again: its old copy dropped, the new one put under the next count of its imports.
+fn reimport(step: &mut Step, ask: &ReimportAsk) -> Result<(), CamRefusal> {
+    let mut held = step.after.take(ask.part).ok_or(CamRefusal::NoSuchPart { part: ask.part })?;
+    step.drop.push(copy_name(ask.part, held.imports).ok_or(CamRefusal::Unwritable)?);
+    held.imports = held.imports.checked_add(1).ok_or(CamRefusal::NoMoreIds)?;
+    let file = ask.body.file().ok_or(CamRefusal::NoShape)?;
+    held.print = ask.body.print(&file);
+    held.name = ask.body.name.clone();
+    held.source = ask.body.source;
+    step.put.push(SidePut { name: copy_name(ask.part, held.imports).ok_or(CamRefusal::Unwritable)?, file });
+    step.after.insert(ask.part, held);
+    step.made.push(ask.part);
+    Ok(())
 }

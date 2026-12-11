@@ -16,9 +16,11 @@ The bytes of the CAM section: the main file of the add-on's section in the bundl
 
 The operations of the CAM section: bring parts in, bring one in again, take one out. The one job owned here: the
 
-- `pub struct Bring` - A body to bring in: where it is, the name of its part now, the recipe key that left it and the copy of its shape the program made before the operation runs.
+- `pub enum CopyHeld` - The copy of the shape of a body to bring in: taken by the program as the operation is applied, not yet while a draft of it is only checked.
+- `pub struct Bring` - A body to bring in: where it is, the name of its part now, the recipe key that left it and the copy of its shape.
 - `impl Bring`
-  - `fn file(&self) -> SideFile` - The side file of its copy.
+  - `fn file(&self) -> Option<SideFile>` - The side file of its copy, once taken.
+  - `fn empty(&self) -> bool` - Whether its copy was taken and holds no shape.
   - `fn print(&self, file: &SideFile) -> Fingerprint` - Its fingerprint, the digest of its shape taken by its side file.
 - `pub struct ImportAsk` - Bring parts in: every body of the list, as one step.
 - `pub struct ReimportAsk` - Bring a part in again: its copy replaced by the source as it stands.
@@ -26,7 +28,12 @@ The operations of the CAM section: bring parts in, bring one in again, take one 
 - `pub enum CamOp` - An operation of the CAM section.
 - `pub struct Applied` - What an operation made: the section after it, the change of the add-on's section that writes it, and the parts it brought in or in again (none for a removal).
 - `pub fn check(section: &CamSection, op: &CamOp) -> Option<CamRefusal>` - Why `op` may not run on `section`, or `None` when it may.
+- `fn import_refused(section: &CamSection, ask: &ImportAsk) -> Option<CamRefusal>` - Why the bodies of `ask` may not come in: none given, a copy that holds no shape, a body brought in already, one body named twice.
+- `fn reimport_refused(section: &CamSection, ask: &ReimportAsk) -> Option<CamRefusal>` - Why the part of `ask` may not come in again: no such part, a copy that holds no shape, a body another part holds, or a source that did not change (told once the copy is taken).
 - `pub fn apply(section: &CamSection, op: &CamOp) -> Result<Applied, CamRefusal>` - The section after `op`, and the change of the add-on's section that writes it.
+- `struct Step` - What an operation makes as it is applied: the section after it, the side files it puts and drops, the parts it made.
+- `fn import(step: &mut Step, ask: &ImportAsk) -> Result<(), CamRefusal>` - Every body of `ask` brought in as a part of its own, its copy its first side file.
+- `fn reimport(step: &mut Step, ask: &ReimportAsk) -> Result<(), CamRefusal>` - The part of `ask` brought in again: its old copy dropped, the new one put under the next count of its imports.
 
 ## `qymcad_cam::print`
 

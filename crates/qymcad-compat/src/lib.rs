@@ -17,6 +17,7 @@ mod kept;
 mod note;
 mod refusal;
 mod v2;
+mod v3;
 
 pub use kept::{KeptBody, KeptFace, KeptFiles, KeptNames, kept_body};
 pub use note::{LeftOut, LeftWhat, UpgradeNote};
@@ -27,7 +28,7 @@ use qymcad_doc::{DocumentFile, from_ron};
 
 /// The schema of the document files this build writes. Raised by one with every change of what a saved file means,
 /// together with the step from the schema before it.
-pub const SCHEMA: u32 = 3;
+pub const SCHEMA: u32 = 4;
 
 /// The earliest schema a step starts from: files of schema 2 were written by the released program; nothing earlier
 /// was ever given out.
@@ -66,6 +67,15 @@ pub fn upgrade(document: &[u8], schema: u32) -> Result<Upgraded, UpgradeRefusal>
     if schema == SCHEMA {
         let file = from_ron(text).map_err(|error| UpgradeRefusal::Document { error })?;
         return Ok(Upgraded { file, note: None, kept: None });
+    }
+    // schema 2 -> 3 -> 4; schema 3 -> 4 alone: the text of a document of schema 3 is the document of schema 4
+    if schema == v3::FROM {
+        let file = v3::to_v4(text)?;
+        return Ok(Upgraded {
+            file,
+            note: Some(UpgradeNote { from: schema, to: SCHEMA, left_out: Vec::new() }),
+            kept: None,
+        });
     }
     let v3 = v2::to_v3(text)?;
     Ok(Upgraded {

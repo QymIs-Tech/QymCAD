@@ -9,7 +9,9 @@ the files of the released program). `upgrade` takes the text of the document and
 the current schema is read as it is; an older one runs every step from its number up and comes out as the document of
 the current schema with an `UpgradeNote`. A newer schema, an unknown older one, bytes that are no text, a text its
 schema does not read, or an old document whose records do not hang together is refused as an `UpgradeRefusal`, and
-nothing of the file is taken. The one step today, schema 2 -> 3, reads the old shapes as types of its own. It carries
+nothing of the file is taken. The step schema 3 -> 4 reads the same text (schema 4 adds the side files of the sections
+add-ons keep in the bundle, so a build of schema 3 refuses such a file rather than losing them). The step schema
+2 -> 3 reads the old shapes as types of its own. It carries
 over the sketches (points, curves, constraints and dimensions, figures, patterns, texts, projections, offsets,
 contours), the free contours, the datum planes, points and axes, every kind of timeline node with the bodies it makes,
 the assembly (components, connectors, joints, mates), the references to faces, edges and vertices translated into the

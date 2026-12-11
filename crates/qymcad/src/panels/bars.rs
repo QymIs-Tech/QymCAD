@@ -96,6 +96,7 @@ impl Panel<Ask> for PathPanel {
                 asks.push(Ask::Open(Opening::Params));
             }
             turn_button(ui, program, &mut asks);
+            add_on_buttons(ui, program, &mut asks);
             ui.separator();
             switches(ui, program, &mut asks);
         });
@@ -151,6 +152,31 @@ fn switch_icon(key: &str) -> &'static str {
         _ => ph::TOGGLE_LEFT,
     }
 }
+
+/// THE ADD-ONS THAT ARE ON, each a button of its icon and name: pressed, the window is given to it (its panels, its
+/// commands, its view); pressed again, to the CAD. Lit while it is worked in.
+fn add_on_buttons(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>) {
+    let world = &program.world;
+    for row in world.registry.add_ons().iter().filter(|row| world.add_on_lit(&row.id)) {
+        let chosen = world.add_on.as_ref() == Some(&row.id);
+        let name = world.words.say(&Phrase::of_key(row.head.name.clone()));
+        let hint = world.words.say(&Phrase::new(key!("wb-add-on-hint")).with("bench", Arg::Text(name.clone())));
+        let icon = world.looks.icon(&row.head.icon).unwrap_or(ButtonIcon::Glyph(ph::SQUARE));
+        let pressed = ui
+            .horizontal(|ui| {
+                let _shown = qymcad_ui::icon_widget(ui, icon, ADD_ON_ICON);
+                ui.selectable_label(chosen, &name)
+            })
+            .inner
+            .on_hover_text(hint);
+        if pressed.clicked() {
+            asks.push(Ask::AddOn(if chosen { None } else { Some(row.id.clone()) }));
+        }
+    }
+}
+
+/// The side of the icon of an add-on on the path bar, points: the height of a line of its words.
+const ADD_ON_ICON: f32 = 16.0;
 
 /// The switches of the path bar the workbench worked in declared, each a chip lit while it is on; "in context" last,
 /// and after the snap, while it is on, the step of the grid and, in 3D, the step of a turn.

@@ -376,9 +376,12 @@ fn to_reference(sketch: &SketchRec, evaluation: &Evaluation, constraint: Id<Cons
     ]
 }
 
+/// The beginning of the code of the item of a constraint in the list: the number of its id follows.
+const CONSTRAINT_ITEM: &str = "c";
+
 /// The code of the item of a constraint in the list.
 fn item_code(constraint: &ConstraintRec) -> Option<RowCode> {
-    RowCode::new(&format!("c{}", constraint.id.raw())).ok()
+    RowCode::numbered(CONSTRAINT_ITEM, constraint.id.raw())
 }
 
 /// THE WORD OF A CONSTRAINT WITH WHAT IT STANDS ON: "Horizontal: Line 3" - the curves whose points it ties, each by its

@@ -59,6 +59,8 @@ pub enum Ask {
     Look(LookAsk),
     /// A switch of the path bar flipped.
     Switch(SwitchAsk),
+    /// The add-on chosen on the path bar to work in, or none to work in the CAD again.
+    AddOn(Option<WorkbenchId>),
     /// The item of a list under the pointer, standing for this record.
     Listed(qymcad_doc::AnyId),
     /// The detail of a mesh file asked before its file is chosen: the window of the details opened for this export.
@@ -388,6 +390,7 @@ impl ShellAsk for Ask {
             | Ask::Settings(_)
             | Ask::Look(_)
             | Ask::Switch(_)
+            | Ask::AddOn(_)
             | Ask::Listed(_)
             | Ask::MeshDetail(_)
             | Ask::Clip(_)

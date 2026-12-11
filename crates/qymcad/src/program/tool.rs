@@ -456,7 +456,7 @@ pub(crate) fn with_views<R>(
         editing: holding.editing,
         context: read.context(),
         sketch: world.sketch(),
-        add_on: None,
+        add_on: world.add_on.as_ref(),
         probe: &trials,
         zoom: zoom_of(&read.view().view),
         numbers: *world.words.numbers(),

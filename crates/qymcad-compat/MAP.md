@@ -601,3 +601,10 @@ The step from schema 2 to schema 3, and the meshes a schema-2 bundle kept beside
 - `pub(crate) struct StoredPoint` - A point of a stored mesh: the bundle wrote the points of its meshes with named places (`(x: 15.0, y: 4.85, z: 15.0)`), unlike the points of its document, which it wrote as tuples (`old::shape::Xyz`).
 - `struct StoredMesh` - The mesh of a body as a schema-2 bundle stored it under `meshes/<id>.ron`.
 - `pub fn stored_mesh(bytes: &[u8]) -> Result<Mesh, UpgradeRefusal>` - THE MESH A SCHEMA-2 BUNDLE STORED for a body (`meshes/<id>.ron`), as the tessellation the program that wrote it showed: what a converted document rebuilt is compared with, and what a cache could be made from.
+
+## `qymcad_compat::v3`
+
+The step from schema 3 to schema 4. Schema 4 adds the side files of the sections add-ons keep in the bundle
+
+- `pub(crate) const FROM: u32` - The schema this step reads.
+- `pub(crate) fn to_v4(text: &str) -> Result<DocumentFile, UpgradeRefusal>` - The document of schema 4 a text of schema 3 holds: the same text, read.

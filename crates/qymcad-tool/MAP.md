@@ -28,9 +28,8 @@ A workbench: an interface plus what that interface calls. The one job owned here
 - `pub struct FileAsk` - A file asked for.
 - `pub enum ToolRequest` - A request about the tool in hand, from anywhere outside the frame (the tree, the properties, a glyph, a menu).
 - `pub enum SectionUse` - The section of the document a workbench keeps.
-- `pub struct SectionCtx` - What a section operation is run against: the document, what its rebuild found, and the copies of the bodies it asked for ([`SectionNeeds::BodyCopies`]) - none while a tool's draft is only checked.
+- `pub struct SectionCtx` - What a section operation is run against: the document, what its rebuild found, and the copies of the bodies it asked for ([`SectionOp::copies_of`]) - none while a tool's draft is only checked.
 - `pub trait SectionOp` - An operation an add-on defines on its own section: the check and the write, pure, as an operation of the document is.
-- `pub enum SectionNeeds` - What a section operation needs besides the document and the facts of its rebuild.
 - `pub struct SectionOpHead` - The code of a section operation and the name of its undo step.
 
 ## `qymcad_tool::carried`
@@ -52,6 +51,9 @@ What a step of a sketch carried and whether its constraints held it: the points 
 
 The names of everything a tool, a command and a workbench declares. The one job owned here: a name is checked once,
 
+- `impl RowCode`
+  - `pub fn numbered(prefix: &str, number: u64) -> Option<RowCode>` - THE CODE OF AN ITEM NUMBERED `number` among the items of `prefix` (`part-3`, `c17`): the one way an item of a list is named by a number, read back by [`RowCode::number`].
+  - `pub fn number(&self, prefix: &str) -> Option<u64>` - The number of an item named by [`RowCode::numbered`] with `prefix`, or `None` for a code of another prefix.
 - `impl SlotKey`
   - `pub fn answers(&self, input: &InputSlot) -> bool` - Whether a refusal placed at an input of the request names this slot.
 - `impl FieldKey`
@@ -1137,10 +1139,13 @@ The door of a request on an add-on's own section: the section the document holds
 
 - `pub struct Sections` - The section door of the program over its registry, the document as it stands and what its rebuild found: what the host asks of a draft on a section, the add-on operation's own check, with no copy of a body.
 - `impl SectionDoor for Sections<'_>`
-  - `fn check(&self, request: &SectionRequest) -> Option<Refusal>`
+  - `fn check(&self, request: &SectionRequest) -> Option<Refusal>` - The add-on operation's own check alone: a draft is judged before the copies it needs are taken, so it is never applied here.
+- `struct Found` - The section and the operation a request names.
+- `fn found<'r>(registry: &'r Registry, request: &SectionRequest) -> Result<Found<'r>, Refusal>` - The section of the add-on `request.bench` and its operation `request.op`.
+- `fn checked(found: &Found<'_>, request: &SectionRequest, ctx: &SectionCtx<'_>) -> Result<(), Refusal>` - The add-on operation's check of `request` on the section the document holds (an empty one for a document that holds none yet): the one check of a draft and of an Apply.
 - `pub fn section_request(registry: &Registry, request: &SectionRequest, ctx: &SectionCtx<'_>) -> Result<OpRequest, Refusal>` - The request of the document that writes what `request` makes of the add-on's section: the section the document holds (an empty one for a document that holds none yet), the add-on's check, its change.
-- `pub trait BodyShapes` - The door the program gives to copy bodies as the kernel saves them, for an operation that needs the copies ([`SectionNeeds::BodyCopies`]).
-- `pub fn section_applied(sections: &Sections<'_>, request: &SectionRequest, shapes: &dyn BodyShapes) -> Result<OpRequest, Refusal>` - THE REQUEST OF THE DOCUMENT an applied request on an add-on's section makes ([`section_request`]): the copies of the bodies it picks taken through `shapes` first when its operation needs them.
+- `pub trait BodyShapes` - The door the program gives to copy bodies as the kernel saves them, for an operation that needs the copies ([`crate::SectionOp::copies_of`]).
+- `pub fn section_applied(sections: &Sections<'_>, request: &SectionRequest, shapes: &dyn BodyShapes) -> Result<OpRequest, Refusal>` - THE REQUEST OF THE DOCUMENT an applied request on an add-on's section makes ([`section_request`]): the copies of the bodies its operation names ([`crate::SectionOp::copies_of`]) taken through `shapes` first.
 
 ## `qymcad_tool::spec::product`
 

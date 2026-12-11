@@ -93,12 +93,15 @@ fn the_reader_reads_the_schema_first() {
     assert!(head.contains(&format!("schema_version:{SCHEMA}")), "the head names the schema: {head}");
     let newer = with_entry(
         &current,
-        &Entry { name: "bundle.ron", text: &head.replace(&format!("schema_version:{SCHEMA}"), "schema_version:4") },
+        &Entry {
+            name: "bundle.ron",
+            text: &head.replace(&format!("schema_version:{SCHEMA}"), &format!("schema_version:{}", SCHEMA + 1)),
+        },
     );
     assert!(
         matches!(
             read_bundle(&newer, &ReadLimits::STANDARD),
-            Err(FileRefusal::Schema { refusal: UpgradeRefusal::Newer { schema: 4, current: SCHEMA } })
+            Err(FileRefusal::Schema { refusal: UpgradeRefusal::Newer { schema, current: SCHEMA } }) if schema == SCHEMA + 1
         ),
         "a newer schema is refused in words"
     );
@@ -128,4 +131,41 @@ fn the_reader_reads_the_schema_first() {
     }
     assert!(matches!(upgrade(b"(", 2), Err(UpgradeRefusal::Unreadable { schema: 2, .. })));
     assert!(matches!(upgrade(b"(", SCHEMA), Err(UpgradeRefusal::Document { .. })));
+}
+
+/// A FILE OF SCHEMA 3 OPENS AS IT IS: the document of schema 4 is the text of schema 3, so a bundle of schema 3 - the
+/// head of the bundle of the current schema named 3 - reads the same document, its cache and its picture, and its note
+/// says it was brought from 3 to the current schema with nothing left out.
+#[test]
+fn a_file_of_schema_three_opens_as_it_is_with_its_cache_and_its_picture() {
+    let bundle = Bundle {
+        kind: BundleKind::Project,
+        document: every_kind().file,
+        cache: Some(qymcad_io::BundleCache {
+            derived: qymcad_io::CacheBytes { bytes: vec![9, 8, 7] },
+            blobs: qymcad_kernel_port::BodyBlobs::default(),
+        }),
+        part: None,
+        thumbnail: Some(qymcad_io::PngBytes { bytes: b"\x89PNG\r\n\x1a\n".to_vec() }),
+        upgraded: None,
+        kept: None,
+        names: None,
+    };
+    let current = write_bundle(&bundle, None).expect("a bundle written");
+    let mut zip = ZipArchive::new(Cursor::new(current.as_slice())).expect("a zip");
+    let mut head = String::new();
+    zip.by_name("bundle.ron").expect("a head").read_to_string(&mut head).expect("its text");
+    let three = with_entry(
+        &current,
+        &Entry { name: "bundle.ron", text: &head.replace(&format!("schema_version:{SCHEMA}"), "schema_version:3") },
+    );
+    let now = read_bundle(&current, &ReadLimits::STANDARD).expect("the current file reads");
+    let read = read_bundle(&three, &ReadLimits::STANDARD).expect("a file of schema 3 reads");
+    assert_eq!(read.document, now.document, "the document of schema 3 is another document");
+    assert_eq!(read.cache, now.cache, "the cache of a file of schema 3 is not read");
+    assert_eq!(read.thumbnail, now.thumbnail, "the picture of a file of schema 3 is not read");
+    let note = read.upgraded.expect("a note of the upgrade");
+    assert_eq!(note.from, 3, "the note says the schema the file was of");
+    assert_eq!(note.to, SCHEMA, "the note says the current schema");
+    assert!(note.left_out.is_empty(), "nothing of a file of schema 3 is left out: {:?}", note.left_out);
 }

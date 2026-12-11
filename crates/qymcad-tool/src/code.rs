@@ -120,6 +120,21 @@ code_key!(
     /// A row of a declared panel or card that answers an event (a button, a choice, a toggle, a list, an item).
     RowCode
 );
+
+impl RowCode {
+    /// THE CODE OF AN ITEM NUMBERED `number` among the items of `prefix` (`part-3`, `c17`): the one way an item of a
+    /// list is named by a number, read back by [`RowCode::number`]. `None` for a prefix no code may start with.
+    #[must_use]
+    pub fn numbered(prefix: &str, number: u64) -> Option<RowCode> {
+        RowCode::new(&format!("{prefix}{number}")).ok()
+    }
+
+    /// The number of an item named by [`RowCode::numbered`] with `prefix`, or `None` for a code of another prefix.
+    #[must_use]
+    pub fn number(&self, prefix: &str) -> Option<u64> {
+        self.as_str().strip_prefix(prefix)?.parse().ok()
+    }
+}
 code_key!(
     /// The section of the document an add-on keeps: the file `workbenches/<code>.ron` of the bundle.
     SectionCode
