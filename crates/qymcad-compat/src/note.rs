@@ -34,6 +34,9 @@ pub enum LeftWhat {
     ProjectionOfLaterBody,
     /// A pattern of a sketch one of whose curves is gone: its copies stay as plain curves of the sketch.
     PatternWithoutSource,
+    /// A figure of a sketch (a rectangle, a polygon, a slot) one of whose points or curves is gone: its curves that stay
+    /// are plain curves of the sketch.
+    FigureWithoutCurves,
     /// A sketch placed on a face of a body that is gone: it lies on the XY plane.
     SketchWithoutFace,
     /// The marks of references found by place that the person had not yet accepted.
@@ -60,6 +63,7 @@ impl LeftWhat {
             LeftWhat::ProjectionWithoutBody => key!("upgrade-left-projection-without-body"),
             LeftWhat::ProjectionOfLaterBody => key!("upgrade-left-projection-of-later-body"),
             LeftWhat::PatternWithoutSource => key!("upgrade-left-pattern-without-source"),
+            LeftWhat::FigureWithoutCurves => key!("upgrade-left-figure-without-curves"),
             LeftWhat::SketchWithoutFace => key!("upgrade-left-sketch-without-face"),
             LeftWhat::PlacedMark => key!("upgrade-left-placed-mark"),
             LeftWhat::AssemblyRecord => key!("upgrade-left-assembly-record"),
@@ -67,7 +71,7 @@ impl LeftWhat {
     }
 
     /// Every kind, in the order of the enum: what a table test over all kinds walks.
-    pub const ALL: [LeftWhat; 16] = [
+    pub const ALL: [LeftWhat; 17] = [
         LeftWhat::BodyName,
         LeftWhat::BodyWithoutStep,
         LeftWhat::StepWithoutBody,
@@ -81,6 +85,7 @@ impl LeftWhat {
         LeftWhat::ProjectionWithoutBody,
         LeftWhat::ProjectionOfLaterBody,
         LeftWhat::PatternWithoutSource,
+        LeftWhat::FigureWithoutCurves,
         LeftWhat::SketchWithoutFace,
         LeftWhat::PlacedMark,
         LeftWhat::AssemblyRecord,

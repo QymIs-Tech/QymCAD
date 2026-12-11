@@ -159,15 +159,18 @@ enum ReleasedSaid {
     BodyDeleted,
 }
 
-/// The nodes the released program refuses, and what this build says of them: the axis of issue 239 on a face of a
-/// deleted body, `SourceBodyDeleted`. The bridge's rounding R2, refused by the released program
+/// The nodes the released program refuses, and what this build says of them: the axis of issue 239 and an axis of
+/// the bass on a face of a deleted body, `SourceBodyDeleted`. The bridge's rounding R2, refused by the released program
 /// (`FilletRadiusTooBig { radius: 2.0, 1 issue, smooth_skipped: 4 }`), lands in this build, the ball rolled on the
 /// true normals of its faces, its body within the slack of the one the file kept (48 862.1 against 48 903.2 mm^3).
 /// The cooler's rounding R1 the released program refuses for 13 of its 22 edges, having lost 9 drawn with other
 /// chords than the build that saved the file drew them; found within the bend of their lines, the rounding builds the
 /// body the file kept.
-const REFUSED_AS_RELEASED: [RefusedAsReleased; 1] =
-    [RefusedAsReleased { file: "issue-239/project.qcad", node: 254, said: ReleasedSaid::BodyDeleted }];
+const REFUSED_AS_RELEASED: [RefusedAsReleased; 2] = [
+    RefusedAsReleased { file: "issue-239/project.qcad", node: 254, said: ReleasedSaid::BodyDeleted },
+    // a datum axis on a face of the body of node 655, which the file no longer holds
+    RefusedAsReleased { file: "Bass_165.qcad", node: 2727, said: ReleasedSaid::BodyDeleted },
+];
 
 /// The phrase of the key `key` in `phrase`: itself, or nested in its arguments.
 fn phrase_of<'p>(phrase: &'p Phrase, key: &str) -> Option<&'p Phrase> {

@@ -636,6 +636,7 @@ upgrade-left-point-at-vertex = точки построения на вершин
 upgrade-left-projection-without-body = проекции удалённого тела, их кривые сохранены: { $count }
 upgrade-left-projection-of-later-body = проекции тела, построенного после их эскиза, их кривые сохранены: { $count }
 upgrade-left-pattern-without-source = массивы эскиза, чьи исходные кривые удалены, их копии сохранены: { $count }
+upgrade-left-figure-without-curves = фигуры эскиза, чьи точки или кривые удалены, их остальные кривые сохранены: { $count }
 upgrade-left-sketch-without-face = эскизы на удалённой грани, положены на XY: { $count }
 upgrade-left-placed-mark = отметки ссылок, найденных по месту: { $count }
 upgrade-left-assembly-record = соединители, соединения, сопряжения и ссылки на удалённое: { $count }

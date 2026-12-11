@@ -599,6 +599,7 @@ upgrade-left-point-at-vertex = төбедегі құрылым нүктелер�
 upgrade-left-projection-without-body = денесі жойылған проекциялар, қисықтары сақталды: { $count }
 upgrade-left-projection-of-later-body = эскизінен кейін құрылған дененің проекциялары, қисықтары сақталды: { $count }
 upgrade-left-pattern-without-source = бастапқы қисықтары жойылған эскиз массивтері, көшірмелері сақталды: { $count }
+upgrade-left-figure-without-curves = нүктелері не қисықтары жойылған эскиз фигуралары, қалған қисықтары сақталды: { $count }
 upgrade-left-sketch-without-face = жойылған беттегі эскиздер, XY-ке қойылды: { $count }
 upgrade-left-placed-mark = орны бойынша табылған сілтемелердің белгілері: { $count }
 upgrade-left-assembly-record = жойылған нәрсеге тұрған қосқыштар, қосылыстар, жалғаулар мен сілтемелер: { $count }

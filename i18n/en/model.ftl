@@ -607,6 +607,7 @@ upgrade-left-point-at-vertex = datum points at a vertex, kept where they stood: 
 upgrade-left-projection-without-body = projections whose body is gone, their curves kept: { $count }
 upgrade-left-projection-of-later-body = projections of a body built after their sketch, their curves kept: { $count }
 upgrade-left-pattern-without-source = sketch patterns whose curves are gone, their copies kept: { $count }
+upgrade-left-figure-without-curves = sketch figures whose points or curves are gone, their other curves kept: { $count }
 upgrade-left-sketch-without-face = sketches on a face that is gone, placed on XY: { $count }
 upgrade-left-placed-mark = marks of references found by place: { $count }
 upgrade-left-assembly-record = connectors, joints, mates and references standing on something gone: { $count }

@@ -14,6 +14,7 @@ use qymcad_doc::{
 };
 use qymcad_math::{Angle, Length, Relative};
 
+use super::super::old::shape::IdFour;
 use super::super::old::sketch::{
     Constraint as Old, CurveRef as OldCurve, EntityKind as OldEntity, FigureShape as OldShape, RectAnchor as OldAnchor,
     Sketch, SketchOffset,
@@ -289,7 +290,9 @@ fn kind_of(sketch: &Sketch, old: &Old, pt: &dyn Fn(u64) -> u64) -> Result<Constr
             first: curve(one)?,
             second: curve(other)?,
             near: near.as_ref().map(|n| TouchPlaces { first: n.u, second: n.v }),
-            at_end: end.map(i).transpose()?,
+            // the end the two curves touch at: the released program kept it after the point was deleted, and a point
+            // that is gone is no end; the curves stay tangent
+            at_end: end.filter(|end| sketch.points.iter().any(|point| point.id == *end)).map(i).transpose()?,
         },
         Old::Concentric { c1, c2 } => ConstraintKind::Concentric { first_centre: i(*c1)?, second_centre: i(*c2)? },
         Old::AngleLines { a, b, c, d, .. } => ConstraintKind::AngleLines { first: l(*a, *b)?, second: l(*c, *d)? },
@@ -434,7 +437,27 @@ impl Constraints {
     /// The figures of `sketch`.
     pub(crate) fn figures(&self, cx: &mut Ctx<'_>, sketch: &Sketch) -> Result<Vec<FigureRec>, UpgradeRefusal> {
         let mut out = Vec::with_capacity(sketch.figures.len());
+        let held_curve = |e: &u64| sketch.entities.iter().any(|curve| curve.id == *e);
+        let held_point = |p: &u64| sketch.points.iter().any(|point| point.id == *p);
         for figure in &sketch.figures {
+            // The released program kept a figure whose points or curves were deleted. A figure holds its curves by
+            // its points: with one of them gone it holds nothing, and its curves that stay are plain curves.
+            let frame_held = match &figure.shape {
+                OldShape::Rectangle(frame) => {
+                    let IdFour { first, second, third, fourth } = frame.corners;
+                    let corner = match frame.anchor {
+                        OldAnchor::Corner(corner) => Some(corner),
+                        OldAnchor::Centre => None,
+                    };
+                    [first, second, third, fourth, frame.centre].iter().chain(corner.iter()).all(held_point)
+                        && frame.diagonals.iter().all(|d| held_curve(&d.first) && held_curve(&d.second))
+                }
+                OldShape::Polygon | OldShape::Slot => true,
+            };
+            if !(frame_held && figure.curves.iter().all(held_curve)) {
+                cx.left(LeftWhat::FigureWithoutCurves);
+                continue;
+            }
             let mut curves = figure.curves.iter().map(|c| id(*c)).collect::<Result<Vec<_>, _>>()?;
             let (shape, own) = match &figure.shape {
                 OldShape::Rectangle(frame) => {

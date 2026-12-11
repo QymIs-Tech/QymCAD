@@ -9,6 +9,8 @@ mod examples;
 mod frame;
 #[path = "compat/free.rs"]
 mod free;
+#[path = "compat/gone_items.rs"]
+mod gone_items;
 #[path = "compat/handed.rs"]
 mod handed;
 #[path = "compat/kept.rs"]

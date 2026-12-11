@@ -15,7 +15,9 @@ contours), the free contours, the datum planes, points and axes, every kind of t
 the assembly (components, connectors, joints, mates), the references to faces, edges and vertices translated into the
 names of this build, and the parameters, value names, colours, embedded originals, properties and settings. Items
 numbered twice across sketches are set apart by fresh ids, and a datum plane made after its sketch is moved up before
-it. What finds no place in the current schema is counted by kind (`LeftWhat`, `LeftOut`) in the note, which says
+it. A record the released program kept after what it names was deleted (a figure of a sketch whose points or curves
+are gone, the end a tangency touched at) is left out, or carried without the reference that is gone. What finds no
+place in the current schema is counted by kind (`LeftWhat`, `LeftOut`) in the note, which says
 itself to the person once on opening, so nothing is dropped in silence. Derived data the old file kept beside its
 document is not carried into the document; the meshes and faces it kept of its bodies are read under the names of this
 build (`kept_body`, `stored_mesh`), with the yellow warnings it kept beside its nodes, so the file shows its bodies the

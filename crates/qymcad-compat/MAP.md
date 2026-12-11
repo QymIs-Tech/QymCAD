@@ -35,7 +35,7 @@ What bringing a file to the current schema did: from which schema, and what foun
 - `pub enum LeftWhat` - The kinds of saved data a step finds no place for in the current schema.
 - `impl LeftWhat`
   - `pub fn key(self) -> Key` - The catalogue key naming this kind with its count, taking `{ $count }`.
-  - `pub const ALL: [LeftWhat; 16]` - Every kind, in the order of the enum: what a table test over all kinds walks.
+  - `pub const ALL: [LeftWhat; 17]` - Every kind, in the order of the enum: what a table test over all kinds walks.
 - `pub struct LeftOut` - One kind of saved data left out, and how many of it.
 - `pub struct UpgradeNote` - What bringing a file to the current schema did.
 - `impl Said for UpgradeNote`

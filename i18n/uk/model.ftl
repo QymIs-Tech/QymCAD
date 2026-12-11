@@ -580,6 +580,7 @@ upgrade-left-point-at-vertex = точки побудови на вершині, 
 upgrade-left-projection-without-body = проєкції видаленого тіла, їхні криві збережено: { $count }
 upgrade-left-projection-of-later-body = проєкції тіла, побудованого після їхнього ескізу, їхні криві збережено: { $count }
 upgrade-left-pattern-without-source = масиви ескізу, чиї вихідні криві видалено, їхні копії збережено: { $count }
+upgrade-left-figure-without-curves = фігури ескізу, чиї точки або криві видалено, їхні інші криві збережено: { $count }
 upgrade-left-sketch-without-face = ескізи на видаленій грані, покладені на XY: { $count }
 upgrade-left-placed-mark = позначки посилань, знайдених за місцем: { $count }
 upgrade-left-assembly-record = з'єднувачі, з'єднання, спряження та посилання на видалене: { $count }
