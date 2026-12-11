@@ -1,9 +1,12 @@
 # The checks of every pull request and of every push to `main`.
 #
 # THE SAME LEVEL A DEVELOPER RUNS, NOT A COPY OF IT. The steps are `tools/gate.py fast` but its pool - the layout,
-# the build with no warning, clippy, the rules of the code, the maps - then the step of the full level, every crate's
-# own checks with the driver of the window, built once and run over four machines. A step added to the gate is run
-# here by itself; a list of commands written out in this file would drift away from it.
+# the build with no warning, clippy, the rules of the code, the maps - then its pool, every crate's own checks but the
+# driver of the window, built once and run over four machines. A step added to the gate is run here by itself; a list
+# of commands written out in this file would drift away from it.
+#
+# NO CHECKS OF THE WINDOW HERE: they are three quarters of the time of every check and held a run for hours. They run
+# on the machine of the work before a push, `python3 tools/gate.py full`, and before a pull request is taken.
 #
 # NO PROBES OF TIME HERE: on a shared runner of four cores they measure the load of the machine, not the program. They
 # run on the machine of the work, in a release build, by `python3 tools/gate.py time`.
@@ -120,7 +123,7 @@ jobs:
       - name: The test programs of every crate, built and listed
         env:
           QYMCAD_PROGRAMS_BUILT: target/programs.json
-        run: python3 tools/gate.py full --step "every crate"
+        run: python3 tools/gate.py fast --step "every crate"
       - name: The programs packed
         run: |
           python3 -c "import json; [print(p['exe']) for p in json.load(open('target/programs.json'))]" > target/programs.txt
@@ -143,7 +146,7 @@ jobs:
         if: always()
         run: df -h / && du -sh target || true
 
-  # EVERY CRATE'S OWN CHECKS, the driver of the window among them, OVER FOUR MACHINES: each takes the programs `build`
+  # EVERY CRATE'S OWN CHECKS BUT THE WINDOW'S, OVER FOUR MACHINES: each takes the programs `build`
   # made and runs a quarter of the checks; nothing is compiled here.
   crates:
     needs: build
@@ -183,7 +186,7 @@ jobs:
       - name: Every crate's own checks, share ${{ matrix.share }} of 4
         env:
           QYMCAD_PROGRAMS_GIVEN: target/programs.json
-        run: python3 tools/gate.py full --step "every crate" --shard ${{ matrix.share }}/4
+        run: python3 tools/gate.py fast --step "every crate" --shard ${{ matrix.share }}/4
       - name: The words of the gate
         if: failure()
         uses: actions/upload-artifact@v7

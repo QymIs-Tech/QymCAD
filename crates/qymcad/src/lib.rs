@@ -40,7 +40,7 @@ use std::process::ExitCode;
 /// failure only when the program could not start; the reason was said to the person and written to the journal.
 /// Started with [`CHECK_START`] among its arguments, the program starts without a window and ends at once: a check of
 /// the built program, which shows nothing and answers by its exit code and journal.
-#[must_use]
+#[must_use = "the exit code is what `main` returns to the system"]
 pub fn run() -> ExitCode {
     // The heaps of the C library are bounded before any thread of the program starts: the limit is fixed when the
     // ninth heap is made (`OcctFactory::bound_heaps`).
