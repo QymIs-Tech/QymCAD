@@ -751,7 +751,8 @@ def main():
             print("\n".join("    " + l for l in said.splitlines()[-15:]))
         if "--pool" in cmd:
             times = CHECK_TIMES
-        if times:
+        # a machine that only built the programs has no times yet
+        if times and os.path.exists(times):
             with open(times, encoding="utf-8") as f:
                 for took, probe in slowest(f.read(), SLOWEST):
                     print(f"    {took:6.1f} s  {probe}")

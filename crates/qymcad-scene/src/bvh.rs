@@ -171,9 +171,9 @@ impl Bvh {
             }
             match node.content {
                 Content::Leaf { first, count } => {
-                    for slot in place(first)..place(first.saturating_add(count)) {
+                    for &item in &self.order[place(first)..place(first.saturating_add(count))] {
                         let limit = best.unwrap_or(f64::INFINITY);
-                        if let Some(t) = visit(self.order[slot], limit, visited)
+                        if let Some(t) = visit(item, limit, visited)
                             && t <= limit
                         {
                             best = Some(t);
@@ -215,8 +215,8 @@ impl Bvh {
             }
             match node.content {
                 Content::Leaf { first, count } => {
-                    for slot in place(first)..place(first.saturating_add(count)) {
-                        visit(self.order[slot]);
+                    for &item in &self.order[place(first)..place(first.saturating_add(count))] {
+                        visit(item);
                     }
                 }
                 Content::Split { left, right } => {
