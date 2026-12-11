@@ -16,7 +16,7 @@ The settings window is split into sections; above them is a search that finds a 
   constraint tool stays in hand.
 - **Part** - the extrusion height; hiding a sketch after its first operation; seeing through while picking a face.
 - **Assembly** - sketch contours, datums, joint glyphs and the interference check in an assembly.
-- **Panels** - the diagram of the window, where the options of the tool in hand stand (the **Command bar** over the
+- **Panels** - which panels are shown, where the options of the tool in hand stand (the **Command bar** over the
   view or the popup of the tool), the opacity of the panels, the workbench tools group, and **Buttons of the bar** -
   one fold per workbench.
 - **Files and work** - reopening the last project, the start screen, recent files, autosave, undo steps, asking for
@@ -83,10 +83,10 @@ adapter and **Antialiasing (GPU)** take effect the next time the program starts.
 
 ## The panel layout
 
-The **Panels** section shows a diagram of the window: drag a panel to an edge or onto another panel, press the eye on
-a panel to hide it, and the window changes at once. There too are the size of the buttons of the bar of tools, its
-lines, where its buttons stand and its opacity. The buttons of each workbench's bar are arranged
-under **Buttons of the bar**, one fold per workbench. More in [The layout of the panels](general/15-layout).
+The **Panels** section ticks the panels shown and lays a bar at the top or the bottom over the view; **Edit the layout**
+lets you drag the panels by their tabs in the window itself. There too are the size of the buttons of the bar of tools,
+its lines, where its buttons stand and its opacity. The buttons of each workbench's bar are arranged under **Buttons of
+the bar**, one fold per workbench. More in [The layout of the panels](general/15-layout).
 
 Only what you moved is remembered; everything else is taken as it comes, so a panel added in a later
 version turns up in its own place instead of going missing.

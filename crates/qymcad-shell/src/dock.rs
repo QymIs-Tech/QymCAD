@@ -5,11 +5,11 @@
 //! their edges as usual. What fills a tab is the same `fill` of the panel as in the fixed layout.
 //!
 //! ONE LAYOUT. The dock is built from the shell's [`Layout`] and what the person did to it is read back as the places
-//! it now shows, sent as one [`ShellChange::Restore`] among the frame's requests: the window and the diagram of the
-//! settings draw that one value, and the program keeps it as it keeps any change of the layout. The dock is kept
-//! between frames and built again only when the layout differs from what it last showed (a change on the diagram, the
-//! default layout put back, a panel coming or going). A dock the layout cannot say - the view dragged into a window or
-//! sharing its container with a panel - is not read back; the next frame builds it again from the layout.
+//! it now shows, sent as one [`ShellChange::Restore`] among the frame's requests: the window draws that one value, and
+//! the program keeps it as it keeps any change of the layout. The dock is kept between frames and built again only when
+//! the layout differs from what it last showed (a panel hidden or laid over the view by its tick, the default layout
+//! put back, a panel coming or going). A dock the layout cannot say - the view dragged into a window or sharing its
+//! container with a panel - is not read back; the next frame builds it again from the layout.
 
 use std::collections::{BTreeMap, BTreeSet};
 

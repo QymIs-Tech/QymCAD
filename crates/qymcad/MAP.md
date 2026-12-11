@@ -550,10 +550,13 @@ THE MENUS OF FILES AND WINDOWS: the File menu (new, from a template, open, the r
 - `enum Whole` - What an export writes: the whole document, or one component.
 - `struct ExportHints` - The hints of a format exported: of the File menu, and of the menu of a component's row.
 - `const EXPORT_HINTS: [ExportHints; 8]` - The hints of every format written, as the released export menus said them.
-- `pub(crate) fn panels_menu(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>)` - THE PANELS THE PERSON MAY HIDE in the menu: the program's, the CAD workbenches' and the plugins', each with its tick; the panels of an add-on of the program are ticked on its own page of the settings.
+- `pub(crate) fn panels_menu(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>)` - THE PANELS OF THE WINDOW in the menu: the program's, the CAD workbenches' and the plugins', each with its tick and, at the top or the bottom, its mark of layers ([`panel_ticks`]); the panels of an add-on of the program are ticked on its own page of the settings.
 - `pub(crate) enum Ticked` - Whose panels a list of ticks holds.
-- `pub(crate) fn panel_ticks(ui: &mut egui::Ui, program: &Program, whose: &Ticked, asks: &mut Vec<Ask>)` - THE TICKS OF THE PANELS of `whose`: every movable place of the layout whose hiding is allowed, shown or hidden in the window by its tick.
-- `pub(crate) fn layout_editing(ui: &mut egui::Ui, program: &Program) -> Vec<Ask>` - "EDIT THE LAYOUT" AND "RESTORE THE DEFAULT LAYOUT", in the menu of the panels and on the page of the panels alike: the tick opens the layout to be changed by hand in the window and fixes it again; the button puts back the places and the look of the bars, as the released button did.
+- `pub(crate) fn panel_ticks(ui: &mut egui::Ui, program: &Program, whose: &Ticked, asks: &mut Vec<Ask>)` - THE TICKS OF THE PANELS of `whose`: every movable place of the layout whose hiding is allowed, shown or hidden in the window by its tick, and beside a panel at the top or the bottom that stands in no window of its own the mark of layers that lays it over the view; a panel that may not hide is named without a tick for its mark alone.
+- `fn panel_row(ui: &mut egui::Ui, program: &Program, key: &PanelKey) -> Vec<Ask>` - THE ROW OF THE PANEL `key` in [`panel_ticks`]: its tick when it may hide, else its name, and its mark of layers when it [`may_lie_over`] the view; no row for a panel that has neither.
+- `fn may_lie_over(program: &Program, key: &PanelKey) -> bool` - Whether the panel `key` may lie over the view: it stands at the top or the bottom, in no window of its own.
+- `fn over_switch(ui: &mut egui::Ui, program: &Program, key: &PanelKey, name: &str) -> Option<Ask>` - THE MARK OF LAYERS of the panel `key` named `name`, which [`may_lie_over`] the view: pressed, the panel lies over the view, or beside it again.
+- `pub(crate) fn layout_editing(ui: &mut egui::Ui, program: &Program) -> Vec<Ask>` - "EDIT THE LAYOUT" AND "RESTORE THE DEFAULT LAYOUT", in the menu of the panels and on the page of the panels alike: the tick opens the layout to be changed by hand in the window and fixes it again; the button puts back the places and the look of the bars.
 - `pub(crate) fn panel_name(program: &Program, key: &PanelKey) -> String` - The words of a panel: the program's own by its key, a workbench's by the title it declared.
 - `pub(crate) fn windows_menu(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>)` - THE WINDOWS OF THE PROGRAM.
 
@@ -671,47 +674,6 @@ THE UNITS AND THE SCALE OF A FILE BROUGHT IN, answered before it lands: a model 
 - `fn unit_word(unit: FileUnit) -> Option<qymcad_phrase::Key>` - The words of a unit offered ([`FileUnit::ASKED`]); none for a unit only a file names.
 - `pub(crate) fn try_landing(world: &mut crate::program::World, answer: &PendingAnswer)` - A scale tried while the window asks: the session shows the model at it as a gesture that is no step.
 - `pub(crate) fn remember_units(world: &mut crate::program::World)` - THE UNITS LAST CHOSEN KEPT BETWEEN RUNS: after a file waiting to land is answered, the unit the session remembers for each format whose files name none is written into the state of the machine when it changed, so the next run starts the file of that format in the same unit.
-
-## `qymcad::panels::layout_diagram`
-
-THE DIAGRAM OF THE WINDOW on the page of the panels: the menu band above, the view in the middle, and at each edge
-
-- `pub(crate) struct LayoutDiagramView` - What the diagram is drawn from.
-- `struct Carried` - A panel carried on the diagram, by its key.
-- `const SIDE_STRIP: f32` - The thickness of a strip on the diagram at a side, points.
-- `const FLAT_STRIP: f32` - The thickness of a strip at the top or the bottom, points.
-- `const DIAGRAM_HEIGHT: f32` - The height of the diagram: room for two strips at the top, one at the bottom and a stack of two at a side, every name whole.
-- `const SWITCH: f32` - The side of a switch on a tile: the eye, the place over the view.
-- `const TILE_TEXT: f32` - The words on a tile, small enough for the longest name to stand in two lines of a strip at a side.
-- `const MENU_BAND: f32` - The band of the menu at the top of the diagram.
-- `const SEAM: f32` - The seam a panel is dropped on to stand in a strip of its own.
-- `const LEAST_WIDTH: f32` - The narrowest the diagram is drawn.
-- `const MOST_WIDTH: f32` - The widest the diagram is drawn.
-- `const EDGES: [Edge; 4]` - The edges in the order the window lays them: the top and the bottom across the whole width, the sides between.
-- `fn strip_rect(edge: Edge, nth: usize, room: Rect) -> Rect` - The rectangle of the `nth` strip of `edge` inside `room`, counted from the edge inward.
-- `fn inside_of(edge: Edge, count: usize, room: Rect) -> Rect` - What is left of `room` inside `count` strips of `edge`.
-- `fn seam(edge: Edge, strips: &[Rect], before: usize, room: Rect) -> Rect` - THE SEAM BEFORE THE STRIP `before` of an edge: a panel dropped there takes a strip of its own in that place.
-- `pub(crate) fn layout_diagram(ui: &mut Ui, view: &LayoutDiagramView<'_>) -> Vec<ShellChange>` - Draws the diagram; answers the changes of the layout the person made on it.
-- `fn pinned(layout: &Layout, key: &PanelKey) -> bool` - Whether a place stays at its edge.
-- `fn hideable(layout: &Layout, key: &PanelKey) -> bool` - Whether a place may be hidden.
-- `enum Switch` - A switch on a tile of the diagram.
-- `fn tile_ui(ui: &mut Ui, view: &LayoutDiagramView<'_>, tabs: &Tabs, tile: Rect) -> Vec<ShellChange>` - ONE PANEL ON THE DIAGRAM: its whole name to carry it by, its eye, at the top or the bottom its place over the view.
-- `enum Lock` - Whether a tile is pinned: it wears a lock and is not carried.
-- `enum Lift` - Whether a tile is being carried: drawn faint, its plate under the pointer.
-- `struct TileAt` - ONE TILE AS DRAWN, read once: its panel and tabs, its place over the view, its rectangles and the width of its switches, its name, whether it is hidden, pinned and carried, and the id it is carried by.
-- `impl TileAt<'_>`
-  - `fn said(&self, words: &Words, which: Key) -> String` - Words of the page with the tile's name in them.
-- `fn tile_name(view: &LayoutDiagramView<'_>, tabs: &Tabs, place: &qymcad_shell::PanelPlace) -> String` - The names of a tile's tabs, a floating window marked.
-- `fn tile_seen(layout: &Layout, tabs: &Tabs) -> Seen` - Hidden when every tab of the tile is.
-- `fn switches_of(layout: &Layout, key: &PanelKey, place: &qymcad_shell::PanelPlace, lock: Lock) -> Vec<Switch>` - The switches a tile wears: the eye where it may hide, the place over the view at the top or the bottom of one docked and free.
-- `fn fixed_tile(ui: &Ui, tile: Rect, name: &str)` - A panel that neither moves nor hides, drawn as the menu is.
-- `fn tile_face(ui: &mut Ui, view: &LayoutDiagramView<'_>, at: &TileAt<'_>)` - The face of a tile: its ground, its name, its handle to carry it (a pinned one says so under the pointer), its plate while carried.
-- `fn tile_switches(ui: &mut Ui, view: &LayoutDiagramView<'_>, at: &TileAt<'_>, switches: &[Switch]) -> Vec<ShellChange>` - The switches of a tile, at its top right, and what their clicks change.
-- `fn eye(ui: &mut Ui, view: &LayoutDiagramView<'_>, at: &TileAt<'_>, rect: Rect) -> Vec<ShellChange>` - The eye of a tile: shows or hides every tab of it that may hide.
-- `fn over_switch(ui: &mut Ui, view: &LayoutDiagramView<'_>, at: &TileAt<'_>, rect: Rect) -> Option<ShellChange>` - The place of a tile over the view, switched.
-- `const PLATE_WIDTH: f32` - The widest the plate of a carried panel is, points.
-- `const PLATE_OFFSET: f32` - How far the plate stands from the pointer, points.
-- `fn carried_plate(ctx: &egui::Context, name: &str)` - THE PANEL IN HAND while it is carried: a small solid plate under the pointer with its name, kept inside the window.
 
 ## `qymcad::panels::library`
 

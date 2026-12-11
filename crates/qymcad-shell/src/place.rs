@@ -110,7 +110,7 @@ pub enum Over {
 }
 
 /// MAY A PLACE BE MOVED to another edge? One a person looks for in one place - the line of messages at the bottom -
-/// stays at its edge; it is still shown on the diagram of the layout, locked, and may still be hidden.
+/// stays at its edge; it still stands among the places at the edges, and may still be hidden.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Pin {
     /// The person may move it.

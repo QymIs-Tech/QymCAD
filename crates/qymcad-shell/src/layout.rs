@@ -6,7 +6,7 @@
 //!
 //! Besides standing alone in a strip, a panel may stand as a TAB with another panel (both in one container, one shown
 //! at a time) or FLOAT in a window of its own over the program; both come from the layout edited by hand in the window
-//! ([`LayoutMode::Editing`]), and the diagram of the settings draws a panel and its tabs as one tile.
+//! ([`LayoutMode::Editing`]).
 
 use std::collections::BTreeMap;
 
@@ -253,7 +253,7 @@ impl Layout {
             .collect()
     }
 
-    /// THE KEYS SHOWN ON THE DIAGRAM OF THE LAYOUT: every place at an edge, the pinned ones among them.
+    /// THE KEYS AT THE EDGES OF THE LAYOUT: every place at an edge, the pinned ones among them.
     #[must_use]
     pub fn at_edges(&self) -> Vec<&PanelKey> {
         self.places.iter().filter(|entry| entry.place.slot.edge().is_some()).map(|entry| &entry.key).collect()

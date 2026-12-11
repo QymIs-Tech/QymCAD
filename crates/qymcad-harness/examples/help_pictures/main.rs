@@ -46,7 +46,7 @@ use sketch::{
 };
 use window::{
     bar_carried_and_seen_through, buttons_of, painted, parameters_open, part_in_the_window, part_of_three_steps,
-    part_with, sketch_buttons_folded_opened_moved, tree_carried_on_the_diagram, tree_over_the_properties,
+    part_with, sketch_buttons_folded_opened_moved, tree_carried_in_the_window, tree_over_the_properties,
 };
 
 /// A tool of a workbench, by the workbench's name and the tool's code.
@@ -173,7 +173,7 @@ const SHOTS: &[Shot] = &[
     Shot { picture: "assembly-drive", take: Take::Film(arm_driven) },
     Shot { picture: "assembly-relation", take: Take::Film(arms_geared) },
     Shot { picture: "interference", take: Take::Window(post_sunk_in_plate) },
-    Shot { picture: "layout-carry", take: Take::Film(tree_carried_on_the_diagram) },
+    Shot { picture: "layout-carry", take: Take::Film(tree_carried_in_the_window) },
     Shot { picture: "layout-window", take: Take::Window(tree_over_the_properties) },
     Shot { picture: "bar-buttons", take: Take::Film(sketch_buttons_folded_opened_moved) },
     Shot { picture: "layout-bar", take: Take::Film(bar_carried_and_seen_through) },

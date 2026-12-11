@@ -1,6 +1,6 @@
 //! THE MENUS OF FILES AND WINDOWS: the File menu (new, from a template, open, the recent files, save, import, the
 //! export of the whole document in each format the program writes, the template saved, quit), the panels the person may
-//! hide with a tick for each, and the Windows menu.
+//! hide with a tick for each and lay over the view with the mark of layers, and the Windows menu.
 //!
 //! The recent files are a submenu that always opens: empty, it says so in words and its "clear" stands disabled - a
 //! disabled item that says nothing reads as a broken menu. A row shows the file's name, its whole path in the hint:
@@ -13,7 +13,7 @@ use qymcad_phrase::{Arg, Key, Phrase, key};
 use qymcad_rebuild::ExportTarget;
 use qymcad_session::{ExportAsk, FileRequest, MeshDetail, NewKind, ShownNames, SketchExportAsk};
 use qymcad_settings::PanelKey;
-use qymcad_shell::{Hiding, LayoutMode, Seen, ShellChange, ShellRequest};
+use qymcad_shell::{Hiding, LayoutMode, Over, Seen, ShellChange, ShellRequest};
 use qymcad_ui::glyph_words;
 
 use super::keys;
@@ -240,8 +240,9 @@ const EXPORT_HINTS: [ExportHints; 8] = [
     },
 ];
 
-/// THE PANELS THE PERSON MAY HIDE in the menu: the program's, the CAD workbenches' and the plugins', each with its
-/// tick; the panels of an add-on of the program are ticked on its own page of the settings.
+/// THE PANELS OF THE WINDOW in the menu: the program's, the CAD workbenches' and the plugins', each with its tick and,
+/// at the top or the bottom, its mark of layers ([`panel_ticks`]); the panels of an add-on of the program are ticked on
+/// its own page of the settings.
 pub(crate) fn panels_menu(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>) {
     let words = &program.world.words;
     let _panels = ui.menu_button(glyph_words(ph::SIDEBAR, &words.say_key(key!("menu-panels"))), |ui| {
@@ -260,33 +261,73 @@ pub(crate) enum Ticked {
 }
 
 /// THE TICKS OF THE PANELS of `whose`: every movable place of the layout whose hiding is allowed, shown or hidden in
-/// the window by its tick. The one list of the menu of the panels and of the page of an add-on.
+/// the window by its tick, and beside a panel at the top or the bottom that stands in no window of its own the mark of
+/// layers that lays it over the view; a panel that may not hide is named without a tick for its mark alone. The one
+/// list of the menu of the panels, of the page of the panels and of the page of an add-on.
 pub(crate) fn panel_ticks(ui: &mut egui::Ui, program: &Program, whose: &Ticked, asks: &mut Vec<Ask>) {
-    let layout = &program.hand.layout;
     let add_ons = crate::registry::with_own_places(&program.world.registry);
-    for key in layout.movable() {
-        if layout.registered(key).is_none_or(|place| place.hiding() == Hiding::Refused) {
-            continue;
-        }
+    for key in program.hand.layout.movable() {
         let listed = match whose {
             Ticked::Program => !add_ons.iter().any(|add_on| super::bench::declared_by(key, add_on)),
             Ticked::AddOn(add_on) => super::bench::declared_by(key, add_on),
         };
-        if !listed {
-            continue;
-        }
-        // a panel folded into its button is shown, folded
-        let mut ticked = layout.place_of(key).is_some_and(|place| place.seen != Seen::Hidden);
-        if ui.checkbox(&mut ticked, panel_name(program, key)).changed() {
-            let seen = if ticked { Seen::Shown } else { Seen::Hidden };
-            asks.push(Ask::Shell(ShellRequest::Layout(ShellChange::Seen { key: key.clone(), seen })));
+        if listed {
+            asks.extend(panel_row(ui, program, key));
         }
     }
 }
 
+/// THE ROW OF THE PANEL `key` in [`panel_ticks`]: its tick when it may hide, else its name, and its mark of layers
+/// when it [`may_lie_over`] the view; no row for a panel that has neither.
+fn panel_row(ui: &mut egui::Ui, program: &Program, key: &PanelKey) -> Vec<Ask> {
+    let layout = &program.hand.layout;
+    let hides = layout.registered(key).is_some_and(|place| place.hiding() != Hiding::Refused);
+    let over = may_lie_over(program, key);
+    let mut asks = Vec::new();
+    if !(hides || over) {
+        return asks;
+    }
+    let name = panel_name(program, key);
+    let _row = ui.horizontal(|ui| {
+        if hides {
+            // a panel folded into its button is shown, folded
+            let mut ticked = layout.place_of(key).is_some_and(|place| place.seen != Seen::Hidden);
+            if ui.checkbox(&mut ticked, &name).changed() {
+                let seen = if ticked { Seen::Shown } else { Seen::Hidden };
+                asks.push(Ask::Shell(ShellRequest::Layout(ShellChange::Seen { key: key.clone(), seen })));
+            }
+        } else {
+            let _name = ui.label(&name);
+        }
+        if over {
+            asks.extend(over_switch(ui, program, key, &name));
+        }
+    });
+    asks
+}
+
+/// Whether the panel `key` may lie over the view: it stands at the top or the bottom, in no window of its own.
+fn may_lie_over(program: &Program, key: &PanelKey) -> bool {
+    program.hand.layout.place_of(key).is_some_and(|place| !place.edge.upright() && place.float.is_none())
+}
+
+/// THE MARK OF LAYERS of the panel `key` named `name`, which [`may_lie_over`] the view: pressed, the panel lies over
+/// the view, or beside it again.
+fn over_switch(ui: &mut egui::Ui, program: &Program, key: &PanelKey, name: &str) -> Option<Ask> {
+    let on = program.hand.layout.place_of(key)?.over == Over::Over;
+    let hint = if on { key!("settings-layout-beside") } else { key!("settings-layout-over") };
+    let said = program.world.words.say(&Phrase::new(hint).with("name", Arg::Text(name.to_owned())));
+    let mark = ui.add(egui::Button::new(ph::STACK_SIMPLE).small().frame(false).selected(on)).on_hover_text(said);
+    if !mark.clicked() {
+        return None;
+    }
+    let over = if on { Over::Beside } else { Over::Over };
+    Some(Ask::Shell(ShellRequest::Layout(ShellChange::Over { key: key.clone(), over })))
+}
+
 /// "EDIT THE LAYOUT" AND "RESTORE THE DEFAULT LAYOUT", in the menu of the panels and on the page of the panels alike:
 /// the tick opens the layout to be changed by hand in the window and fixes it again; the button puts back the places
-/// and the look of the bars, as the released button did.
+/// and the look of the bars.
 pub(crate) fn layout_editing(ui: &mut egui::Ui, program: &Program) -> Vec<Ask> {
     let words = &program.world.words;
     let mut asks = Vec::new();

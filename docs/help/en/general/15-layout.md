@@ -7,29 +7,25 @@ line moves or hides.
 
 ## Moving a panel
 
-Open **Windows -> Settings -> Panels**. The section shows a diagram of the window: the menu above, the view in the
-middle, and at each edge the panels standing there.
+Tick **Edit the layout** in **View -> Panels** (the same tick stands on the page **Settings -> Panels**). Every panel
+gets a tab in the window itself.
 
-![The tree carried onto the upper half of the properties: let go, the two stand one under the other at the right.](img/layout-carry/)
+![The layout open to be edited; the tree carried by its tab onto the upper edge of the properties; let go, the two stand one under the other at the right.](img/layout-carry/)
 
-* **Drag a panel onto another** to put it beside that one in the same strip: dropped on the upper half of the tree, the
-  properties stand above it; on the lower half, under it. At a side the panels of a strip stand one under another, at
-  the top and the bottom one beside another.
-* **Drag a panel onto the line along an edge** to give it a strip of its own there.
-* The window changes at once. Between two panels of one strip there is a line: drag it to give one more room and the
-  other less. The edge of a strip is dragged the same way.
-
-**Edit the layout** - a tick in **View -> Panels** and on the Panels page - gives every panel a tab in the window
-itself. Drag a panel by its tab onto another: near its edge it stands beside it, onto its middle it stands as its tab,
-between the two it opens in a window of its own. Untick it to fix the layout. The tree and the properties can also
-fold into a square button over the view.
+* **Drag a panel by its tab onto another:** near its edge it stands beside it in the same strip, onto its middle it
+  stands as its tab, between the two it opens in a window of its own.
+* **Drag a panel to the edge of the view** to give it a strip of its own there.
+* Between two panels of one strip there is a line: drag it to give one more room and the other less. The edge of a
+  strip is dragged the same way.
+* Untick **Edit the layout** to fix the layout: the tabs are gone, the panels stay where you put them. The tree and the
+  properties can also fold into a square button over the view.
 
 ![The window after it: the tree over the properties at the right, the bar of tools alone at the left.](img/layout-window.png)
 
 ## Hiding a panel
 
-* On the diagram, press the **eye** on the panel. Pressed again, the panel comes back where it stood.
-* Or in the menu **View -> Panels**: remove the tick from the panel. A hidden panel takes no room.
+* In the menu **View -> Panels** or on the page **Settings -> Panels**, remove the tick from the panel. A hidden panel
+  takes no room; ticked again, it comes back where it stood.
 * The **Command bar** of the tool in hand is not hidden while the options stand on it; **Settings -> Panels ->
   Command bar** can put them into the popup of the tool instead, and then the bar is not shown. While a
   sketch is open the tree gives way to its tools by itself — that is not hiding, it comes back when you finish the
@@ -43,8 +39,9 @@ In **Settings -> Panels**:
 * **Lines of buttons** — one or two: columns at a side, rows at the top and the bottom.
 * **Buttons stand** — at the start, in the middle or at the end of the bar.
 * **Opacity of the bar** — from 30 to 100 percent. A bar seen through lies over the model, and the model shows under
-  it. On the diagram a bar at the top or the bottom also has a button **over the view**: the bar then lies over the
-  model even when it is solid, and the view is not narrowed by it.
+  it. A bar at the top or the bottom also has the mark of layers beside its tick in **View -> Panels** and on the
+  page: pressed, it lays the bar **over the view**, over the model even when the bar is solid, and the view is not
+  narrowed by it.
 * **Opacity of the panels** - the tree, the properties and the bars over the model, from 30 to 100 percent: below 100
   the model shows through them.
 * **Names of the groups on the bar** — the name of each group of buttons is written on the bar: at a side before the

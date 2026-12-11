@@ -1,5 +1,5 @@
-//! THE SCENES OF THE WINDOW for the pictures of the help: the windows of the program, the settings and their
-//! diagram of the panels, the bar of tools carried and its buttons.
+//! THE SCENES OF THE WINDOW for the pictures of the help: the windows of the program, the settings, the panels carried
+//! by their tabs in the window, the bar of tools carried and its buttons.
 
 use super::{
     Button, Cut, DragPath, Driver, Fixture, Path, ScreenPoint, ScreenRect, fitted, pointer_off, said, write_cut,
@@ -96,34 +96,52 @@ pub(super) fn settings_place(driver: &Driver) -> Result<ScreenRect, String> {
     Ok(ScreenRect { min: qymcad_ui::screen_of(at.min), max: qymcad_ui::screen_of(at.max) })
 }
 
-/// The middle of the box of the diagram of the panels that writes `words`: the box within the settings window.
-pub(super) fn diagram_box(driver: &Driver, words: &str) -> Result<egui::Pos2, String> {
-    let place = settings_place(driver)?;
-    driver
-        .widgets(words)
-        .into_iter()
-        .filter_map(|node| node.bounds)
-        .map(|at| at.center())
-        .find(|at| {
-            let seen = qymcad_ui::screen_of(*at);
-            (place.min.x..place.max.x).contains(&seen.x) && (place.min.y..place.max.y).contains(&seen.y)
-        })
-        .ok_or_else(|| format!("the diagram shows no {words:?}"))
+/// The whole window as a part to cut a picture by: the cut keeps to the window.
+pub(super) const WHOLE: ScreenRect =
+    ScreenRect { min: ScreenPoint { x: 0.0, y: 0.0 }, max: ScreenPoint { x: 10_000.0, y: 10_000.0 } };
+
+/// "Edit the layout" of the menu of the panels pressed: the layout opened to be changed by hand in the window, or fixed
+/// again.
+pub(super) fn edit_the_layout(driver: &mut Driver) -> Result<(), String> {
+    let way =
+        [qymcad_phrase::key!("menu-view"), qymcad_phrase::key!("menu-panels"), qymcad_phrase::key!("layout-edit")];
+    driver.menu(&way).map_err(said)?;
+    driver.settle().map_err(said)
 }
 
-/// How far above the middle of the box of the properties on the diagram the tree is let go, points: on its upper
-/// half, the box being 188 points tall.
-pub(super) const UPPER_HALF: f32 = 60.0;
+/// The middle of the tab of the panel named by `panel` in the layout opened to be edited.
+pub(super) fn tab_of(driver: &Driver, panel: qymcad_phrase::Key) -> Result<egui::Pos2, String> {
+    let words = driver.say(panel);
+    driver
+        .widgets(&words)
+        .into_iter()
+        .filter(|node| node.role == "Button")
+        .find_map(|node| node.bounds)
+        .map(|at| at.center())
+        .ok_or_else(|| format!("the window shows no tab {words:?}"))
+}
 
-/// The frames of the carry of a panel on the diagram, the last of them with the button still held over the drop.
-pub(super) const CARRY_STEPS: u32 = 8;
+/// Where the panel of the key `key` is drawn.
+pub(super) fn laid(driver: &Driver, key: &str) -> Result<egui::Rect, String> {
+    driver.harness().panel_laid(key).ok_or_else(|| format!("the window draws no panel {key:?}"))
+}
 
-/// The tree carried on the diagram of the panels onto the upper half of the properties and let go there; `held` sees
-/// the last frame of the way, the button still held.
+/// How far below the top of the properties the tree is let go, as a share of their height: in the band along their
+/// upper edge, where the tree stands above them rather than as their tab.
+pub(super) const UPPER_EDGE: f32 = 0.08;
+
+/// The frames of the carry of a panel by its tab, the last of them with the button still held over the drop: at the
+/// pace of a hand, the dock holding a place it is over for a moment before it takes another. The tree crosses the whole
+/// view to the properties: at 40 frames the last 6 lay over the properties, about 100 ms, and the dock still aimed at
+/// the view when the button let go; at 120 frames 18 do.
+pub(super) const CARRY_STEPS: u32 = 120;
+
+/// The tree carried by its tab onto the upper edge of the properties and let go there, the layout opened to be edited;
+/// `held` sees the last frame of the way, the button still held.
 pub(super) fn tree_carried(driver: &mut Driver, mut held: impl FnMut(&mut Driver)) -> Result<(), String> {
-    let tree = diagram_box(driver, &driver.say(qymcad_phrase::key!("panel-tree")))?;
-    let properties = diagram_box(driver, &driver.say(qymcad_phrase::key!("panel-props")))?;
-    let onto = egui::pos2(properties.x, properties.y - UPPER_HALF);
+    let tree = tab_of(driver, qymcad_phrase::key!("panel-tree"))?;
+    let properties = laid(driver, "props")?;
+    let onto = egui::pos2(properties.center().x, properties.min.y + properties.height() * UPPER_EDGE);
     let path = DragPath { from: tree, to: onto, button: Button::Primary, steps: Some(CARRY_STEPS) };
     let mut step = 0;
     driver
@@ -133,28 +151,33 @@ pub(super) fn tree_carried(driver: &mut Driver, mut held: impl FnMut(&mut Driver
                 held(driver);
             }
         })
-        .map_err(said)
+        .map_err(said)?;
+    driver.settle().map_err(said)
 }
 
-/// The carry of a panel over three frames, cut by the settings window: the diagram of the panels; the tree carried
-/// onto the upper half of the properties, the button still held; let go, the two in one strip at the right.
-pub(super) fn tree_carried_on_the_diagram(driver: &mut Driver, frames: &Path) -> Result<usize, String> {
-    panels_page(driver)?;
-    let clear = settings_place(driver)?;
-    write_cut(driver, &Cut { folder: frames, name: "00", clear })?;
+/// The carry of a panel over three frames of the whole window: the layout opened to be edited, every panel with its
+/// tab; the tree carried onto the upper edge of the properties, the button still held; let go, the two in one strip at
+/// the right.
+pub(super) fn tree_carried_in_the_window(driver: &mut Driver, frames: &Path) -> Result<usize, String> {
+    part_in_the_window(driver)?;
+    edit_the_layout(driver)?;
+    pointer_off(driver)?;
+    write_cut(driver, &Cut { folder: frames, name: "00", clear: WHOLE })?;
     let mut written = Ok(());
-    tree_carried(driver, |driver| written = write_cut(driver, &Cut { folder: frames, name: "01", clear }))?;
+    tree_carried(driver, |driver| written = write_cut(driver, &Cut { folder: frames, name: "01", clear: WHOLE }))?;
     written?;
-    write_cut(driver, &Cut { folder: frames, name: "02", clear })?;
+    pointer_off(driver)?;
+    write_cut(driver, &Cut { folder: frames, name: "02", clear: WHOLE })?;
     Ok(3)
 }
 
-/// The window after the carry of [`tree_carried_on_the_diagram`], the settings closed: the tree over the properties
+/// The window after the carry of [`tree_carried_in_the_window`], the layout fixed again: the tree over the properties
 /// at the right, the bar of tools alone at the left.
 pub(super) fn tree_over_the_properties(driver: &mut Driver) -> Result<(), String> {
-    panels_page(driver)?;
+    part_in_the_window(driver)?;
+    edit_the_layout(driver)?;
     tree_carried(driver, |_| {})?;
-    driver.close_settings_if_open().map_err(said)?;
+    edit_the_layout(driver)?;
     pointer_off(driver)
 }
 
@@ -217,22 +240,30 @@ pub(super) fn sketch_buttons_folded_opened_moved(driver: &mut Driver, frames: &P
     Ok(3)
 }
 
-/// The box of the toolbar on the diagram of the panels: the widget of its words that holds the middle of its box.
-pub(super) fn toolbar_box(driver: &Driver) -> Result<egui::Rect, String> {
-    let words = driver.say(qymcad_phrase::key!("panel-toolbar"));
-    let middle = diagram_box(driver, &words)?;
-    driver
-        .widgets(&words)
+/// The mark of layers beside the panel named by `panel` on the page of the panels: the button of the mark at the height
+/// of the panel's name within the settings window.
+pub(super) fn layers_mark(driver: &Driver, panel: qymcad_phrase::Key) -> Result<egui::Pos2, String> {
+    let place = settings_place(driver)?;
+    let inside = |at: &egui::Rect| {
+        let seen = qymcad_ui::screen_of(at.center());
+        (place.min.x..place.max.x).contains(&seen.x) && (place.min.y..place.max.y).contains(&seen.y)
+    };
+    let marks: Vec<egui::Rect> = driver
+        .widgets(egui_phosphor::regular::STACK_SIMPLE)
         .into_iter()
         .filter_map(|node| node.bounds)
-        .filter(|at| at.contains(middle))
-        .max_by(|a, b| a.area().total_cmp(&b.area()))
-        .ok_or_else(|| "the diagram shows no toolbar".to_owned())
+        .filter(inside)
+        .collect();
+    // the words of the panel may stand on another row of the page too: the row is the one that holds a mark
+    driver
+        .widgets(&driver.say(panel))
+        .into_iter()
+        .filter_map(|node| node.bounds)
+        .filter(inside)
+        .find_map(|name| marks.iter().find(|at| at.y_range().contains(name.center().y)))
+        .map(egui::Rect::center)
+        .ok_or_else(|| "the panel has no mark of layers".to_owned())
 }
-
-/// How far right of the end of the handle of a box on the diagram its mark of layers stands, points: past its eye, the
-/// last of its marks (the handle ends at 694, the eye stands at 702 and the layers at 718).
-pub(super) const LAYERS_MARK: f32 = 24.0;
 
 /// The lines of the wheel that bring the rows of the bar of tools into the page of the panels.
 pub(super) const BAR_ROWS_LINES: f32 = 8.0;
@@ -242,28 +273,30 @@ pub(super) const BAR_ROWS_LINES: f32 = 8.0;
 pub(super) const BAR_CUT: ScreenRect =
     ScreenRect { min: ScreenPoint { x: 0.0, y: 0.0 }, max: ScreenPoint { x: 1000.0, y: 480.0 } };
 
-/// How far right of the left end of the box of the toolbar on the diagram the bar of tools is let go, points: onto
-/// the toolbar, beside it in its strip.
-pub(super) const TOOLBAR_LEFT: f32 = 60.0;
+/// How far left of the right end of the path bar the bar of tools is let go, as a share of its width: in the band
+/// along its right edge, where the bar of tools stands beside it in its strip rather than as its tab.
+pub(super) const RIGHT_EDGE: f32 = 0.04;
 
 /// Where the slider of the opacity of the bar is let go, as a share of its width from its left end: about 55 % of a
 /// range from 30 to 100.
 pub(super) const SEEN_THROUGH: f32 = 0.35;
 
-/// The bar of tools over three frames, cut by [`BAR_CUT`]: at the left in two columns; carried on the diagram onto the
-/// toolbar at the top, its buttons stood in the middle, in two rows with the names of its groups; laid over the view
-/// and seen through at about half its opacity, the view under it.
+/// The bar of tools over three frames, cut by [`BAR_CUT`]: at the left in two columns; carried by its tab onto the
+/// right edge of the path bar at the top, its buttons stood in the middle, in two rows with the names of its groups;
+/// laid over the view by its mark of layers and seen through at about half its opacity, the view under it.
 pub(super) fn bar_carried_and_seen_through(driver: &mut Driver, frames: &Path) -> Result<usize, String> {
     part_in_the_window(driver)?;
     pointer_off(driver)?;
     write_cut(driver, &Cut { folder: frames, name: "00", clear: BAR_CUT })?;
-    driver.settings_page(qymcad_phrase::key!("settings-sec-panels")).map_err(said)?;
-    let tools = diagram_box(driver, &driver.say(qymcad_phrase::key!("panel-wbtools")))?;
-    let toolbar = toolbar_box(driver)?;
-    let onto = egui::pos2(toolbar.min.x + TOOLBAR_LEFT, toolbar.center().y);
+    edit_the_layout(driver)?;
+    let tools = tab_of(driver, qymcad_phrase::key!("panel-wbtools"))?;
+    let path_bar = laid(driver, "toolbar")?;
+    let onto = egui::pos2(path_bar.max.x - path_bar.width() * RIGHT_EDGE, path_bar.center().y);
     driver
         .drag(&DragPath { from: tools, to: onto, button: Button::Primary, steps: Some(CARRY_STEPS) })
         .map_err(said)?;
+    edit_the_layout(driver)?;
+    driver.settings_page(qymcad_phrase::key!("settings-sec-panels")).map_err(said)?;
     page_wheeled(driver, BAR_ROWS_LINES)?;
     driver.press_words(&driver.say(qymcad_phrase::key!("settings-bar-align-centre"))).map_err(said)?;
     driver.press_words(&driver.say(qymcad_phrase::key!("settings-bar-group-names"))).map_err(said)?;
@@ -271,21 +304,11 @@ pub(super) fn bar_carried_and_seen_through(driver: &mut Driver, frames: &Path) -
     pointer_off(driver)?;
     write_cut(driver, &Cut { folder: frames, name: "01", clear: BAR_CUT })?;
     driver.settings_page(qymcad_phrase::key!("settings-sec-panels")).map_err(said)?;
-    // the page back up to the diagram, and the bar laid over the view by the mark of layers right of the handle of its
-    // box on the diagram, a mark with no words of its own: the model shows under the bar once it is seen through
+    // the page back up to the ticks of the panels, and the bar laid over the view by its mark of layers, a mark with
+    // no words of its own: the model shows under the bar once it is seen through
     page_wheeled(driver, -BAR_ROWS_LINES)?;
-    let tools = diagram_box(driver, &driver.say(qymcad_phrase::key!("panel-wbtools")))?;
-    let frame = driver
-        .harness()
-        .seen()
-        .nodes
-        .iter()
-        .filter(|node| node.role == "Unknown")
-        .filter_map(|node| node.bounds)
-        .filter(|at| at.contains(tools))
-        .min_by(|a, b| a.area().total_cmp(&b.area()))
-        .ok_or("the diagram has no box of the bar of tools")?;
-    driver.click(egui::pos2(frame.max.x + LAYERS_MARK, frame.center().y)).map_err(said)?;
+    let mark = layers_mark(driver, qymcad_phrase::key!("panel-wbtools"))?;
+    driver.click(mark).map_err(said)?;
     page_wheeled(driver, BAR_ROWS_LINES)?;
     // the names of the groups off again: over the view they stand above the bar, over the path bar
     driver.press_words(&driver.say(qymcad_phrase::key!("settings-bar-group-names"))).map_err(said)?;

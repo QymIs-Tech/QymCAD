@@ -270,73 +270,51 @@ fn outside_settings(driver: &Driver, words: &str) -> Vec<egui::Rect> {
         .collect()
 }
 
-/// The tile of the diagram naming `words`: its label inside the settings window.
-fn tile(driver: &Driver, words: &str) -> egui::Rect {
-    let settings = settings_rect(driver);
-    driver
-        .widgets(words)
+/// The mark of layers on the row of the page whose tick is `row`: the button of the mark whose height holds the tick.
+fn layers_mark(driver: &Driver, row: egui::Rect) -> egui::Rect {
+    settings_buttons(driver, egui_phosphor::regular::STACK_SIMPLE)
         .into_iter()
-        .filter(|node| node.role == "Label")
-        .filter_map(|node| node.bounds)
-        .find(|rect| settings.contains(rect.center()))
-        .unwrap_or_else(|| panic!("the diagram has the tile {words:?}"))
+        .find(|mark| mark.y_range().contains(row.center().y))
+        .unwrap_or_else(|| panic!("the row at {row:?} has its mark of layers"))
 }
 
-/// THE DIAGRAM OF THE WINDOW MOVES AND HIDES THE PANELS OF THE WINDOW, as the released page did it: the eye of the
-/// tile of the properties hides the panel of the properties in the window; the tile of the tree dropped on the lower
-/// half of the tile of the properties takes the tree to the right edge, under it. Red before: the page of the panels
-/// had no diagram.
+/// THE PAGE OF THE PANELS HIDES A PANEL OF THE WINDOW AND LAYS A BAR OVER THE VIEW, by the ticks the menu of the panels
+/// holds too: the tick of the properties taken off hides the panel of the properties in the window and put back shows
+/// it; the mark of layers beside the path bar at the top lays it over the view, and pressed again beside it. Red
+/// before: the page drew a diagram of the window and no tick.
 #[test]
-fn the_diagram_of_the_window_hides_and_moves_a_panel_of_the_window() {
-    let mut driver = crate::start("settings-layout-diagram");
+fn the_page_of_the_panels_hides_a_panel_and_lays_a_bar_over_the_view() {
+    let mut driver = crate::start("settings-layout-ticks");
     driver.settings_page(key!("settings-sec-panels")).expect("the page of the panels");
-    let props = driver.say(key!("panel-props"));
     // the panel of the properties shows the card of the part worked in, its name field's caption among it
     let heading = driver.say(key!("pp-name"));
     assert!(!outside_settings(&driver, &heading).is_empty(), "GUARD: the panel of the properties is in the window");
-    let props_tile = tile(&driver, &props);
-    let eye = driver
-        .harness()
-        .seen()
-        .nodes
-        .iter()
-        .filter(|node| node.role == "Button" && node.label.as_deref() == Some(egui_phosphor::regular::EYE))
-        .filter_map(|node| node.bounds)
-        .min_by(|a, b| a.center().distance(props_tile.center()).total_cmp(&b.center().distance(props_tile.center())))
-        .expect("the tile of the properties has its eye");
-    driver.click(eye.center()).expect("the eye is pressed");
+    let props = driver.say(key!("panel-props"));
+    let tick = page_button(&mut driver, &props);
+    driver.click(tick.center()).expect("the tick of the properties is taken off");
     driver.settle().expect("the program comes to rest");
-    assert!(outside_settings(&driver, &heading).is_empty(), "the eye hides the panel of the properties");
-    let eye_back = driver
-        .harness()
-        .seen()
-        .nodes
-        .iter()
-        .filter(|node| node.role == "Button" && node.label.as_deref() == Some(egui_phosphor::regular::EYE_SLASH))
-        .find_map(|node| node.bounds)
-        .expect("the hidden tile shows a crossed eye");
-    driver.click(eye_back.center()).expect("the crossed eye is pressed");
+    assert!(outside_settings(&driver, &heading).is_empty(), "the tick hides the panel of the properties");
+    let tick = page_button(&mut driver, &props);
+    driver.click(tick.center()).expect("the tick of the properties is put back");
     driver.settle().expect("the program comes to rest");
-    assert!(!outside_settings(&driver, &heading).is_empty(), "the eye shows the panel again");
-    let tree_heading = driver.say(key!("tree-title"));
-    let before = outside_settings(&driver, &tree_heading).first().copied().expect("GUARD: the tree is in the window");
-    let from = tile(&driver, &driver.say(key!("panel-tree"))).center();
-    let onto = tile(&driver, &props);
-    let to = egui::pos2(onto.center().x, onto.center().y + 40.0);
-    driver.drag(&DragPath { from, to, button: Button::Primary, steps: Some(12) }).expect("the tile is carried");
+    assert!(!outside_settings(&driver, &heading).is_empty(), "the tick shows the panel again");
+    let over = |driver: &Driver| kept(driver, "toolbar").map(|place| place.over);
+    let path_bar = driver.say(key!("panel-toolbar"));
+    assert_ne!(over(&driver), Some(qymcad_shell::Over::Over), "GUARD: the path bar stands beside the view");
+    let row = page_button(&mut driver, &path_bar);
+    driver.click(layers_mark(&driver, row).center()).expect("the mark of layers is pressed");
     driver.settle().expect("the program comes to rest");
-    let after = outside_settings(&driver, &tree_heading).first().copied().expect("the tree is still shown");
-    assert!(
-        after.center().x > 640.0 && before.center().x < 640.0,
-        "the tree went from {before:?} to the right: {after:?}"
-    );
+    assert_eq!(over(&driver), Some(qymcad_shell::Over::Over), "the path bar lies over the view");
+    let row = page_button(&mut driver, &path_bar);
+    driver.click(layers_mark(&driver, row).center()).expect("the mark of layers is pressed again");
+    driver.settle().expect("the program comes to rest");
+    assert_ne!(over(&driver), Some(qymcad_shell::Over::Over), "the path bar stands beside the view again");
     driver.quit();
 }
 
 /// "RESTORE THE DEFAULT LAYOUT" PUTS BACK THE PLACES AND THE LOOK OF THE BAR, as the released button did it (the
 /// places of the panels and the record of the bar's look both back to their factory values): one line of buttons
-/// chosen and the properties hidden on the diagram, the button gives two lines and the properties back. Red before: the
-/// button put back the places alone and the bar kept one line.
+/// chosen and the properties hidden by their tick, the button gives two lines and the properties back.
 #[test]
 fn restoring_the_default_layout_puts_back_the_look_of_the_bar_too() {
     let mut driver = crate::start("settings-layout-restore");
@@ -348,17 +326,9 @@ fn restoring_the_default_layout_puts_back_the_look_of_the_bar_too() {
     driver.click(one.center()).expect("One line is chosen");
     driver.settle().expect("the program comes to rest");
     assert_ne!(lines(&driver), factory, "GUARD: one line of buttons is kept");
-    let props_tile = tile(&driver, &driver.say(key!("panel-props")));
-    let eye = driver
-        .harness()
-        .seen()
-        .nodes
-        .iter()
-        .filter(|node| node.role == "Button" && node.label.as_deref() == Some(egui_phosphor::regular::EYE))
-        .filter_map(|node| node.bounds)
-        .min_by(|a, b| a.center().distance(props_tile.center()).total_cmp(&b.center().distance(props_tile.center())))
-        .expect("the tile of the properties has its eye");
-    driver.click(eye.center()).expect("the eye is pressed");
+    let props = driver.say(key!("panel-props"));
+    let tick = page_button(&mut driver, &props);
+    driver.click(tick.center()).expect("the tick of the properties is taken off");
     driver.settle().expect("the program comes to rest");
     let places = |driver: &Driver| driver.harness().settings().map(|settings| settings.layout.places.len());
     assert_eq!(places(&driver), Some(1), "GUARD: the hidden properties are kept");
@@ -402,14 +372,13 @@ fn carry_tab(driver: &mut Driver, words: &str, to: egui::Pos2) {
     driver.settle().expect("the program comes to rest");
 }
 
-/// THE LAYOUT IS EDITED BY HAND IN THE WINDOW AND THE DIAGRAM SHOWS THE SAME: "Edit the layout" ticked in the menu of
-/// the panels gives every movable panel a tab; the tree carried onto the middle of the properties stands as their
-/// tab, and the diagram of the settings draws the two as one tile; carried onto the left edge of the view it takes a
-/// strip of its own at the left; let go between the middle and the edge of the view it floats in a window, where the
-/// layout fixed again draws it; the diagram names it with the window's mark; "Restore the default layout" puts it back
-/// and keeps no place. Red before: the menu had no such tick and the shell no dock.
+/// THE LAYOUT IS EDITED BY HAND IN THE WINDOW AND KEPT: "Edit the layout" ticked in the menu of the panels gives every
+/// movable panel a tab; the tree carried onto the middle of the properties stands as their tab; carried onto the left
+/// edge of the view it takes a strip of its own at the left; let go between the middle and the edge of the view it
+/// floats in a window, where the layout fixed again draws it; "Restore the default layout" on the page of the panels
+/// puts it back and keeps no place.
 #[test]
-fn the_layout_is_edited_in_the_window_and_the_diagram_shows_the_same() {
+fn the_layout_is_edited_in_the_window_and_kept() {
     let mut driver = crate::start("layout-edit-window");
     driver.menu(&[key!("menu-view"), key!("menu-panels"), key!("layout-edit")]).expect("Edit the layout is ticked");
     driver.settle().expect("the program comes to rest");
@@ -420,10 +389,6 @@ fn the_layout_is_edited_in_the_window_and_the_diagram_shows_the_same() {
     carry_tab(&mut driver, &tree, onto.center());
     let place = kept(&driver, "tree").expect("the tree is kept where it went");
     assert_eq!(place.tab, Some(qymcad_settings::PanelKey("props".to_owned())), "a tab of the properties: {place:?}");
-    driver.settings_page(key!("settings-sec-panels")).expect("the page of the panels");
-    let _one_tile = tile(&driver, &format!("{props}, {tree}"));
-    driver.close_settings_if_open().expect("the settings close");
-    driver.settle().expect("the program comes to rest");
     let view = driver.harness().panel_laid("viewport").expect("the view is drawn");
     carry_tab(&mut driver, &tree, egui::pos2(view.min.x + 12.0, view.center().y));
     // the left edge of the view, after the bar of the tools, is where the tree was registered: no record is kept
@@ -445,14 +410,11 @@ fn the_layout_is_edited_in_the_window_and_the_diagram_shows_the_same() {
     let laid = driver.harness().panel_laid("tree").expect("the tree is drawn in its window");
     assert!(window.contains_rect(laid), "the fixed layout draws the tree in its window {window:?}: {laid:?}");
     driver.settings_page(key!("settings-sec-panels")).expect("the page of the panels");
-    let floating = format!("{}  {tree}", egui_phosphor::regular::APP_WINDOW);
-    let _tile = tile(&driver, &floating);
     let restore_words = driver.say(key!("settings-layout-reset"));
     let restore = page_button(&mut driver, &restore_words);
     driver.click(restore.center()).expect("Restore the default layout");
     driver.settle().expect("the program comes to rest");
     assert!(kept_places(&driver).is_empty(), "no place is kept: {:?}", kept_places(&driver));
-    let _docked = tile(&driver, &tree);
     driver.quit();
 }
 

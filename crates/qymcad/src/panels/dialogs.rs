@@ -10,7 +10,7 @@ use qymcad_notice::Notice;
 use qymcad_phrase::{Arg, Key, Phrase, Tone, key};
 use qymcad_session::{Dialog as SessionDialog, FileRequest, UnsavedAnswer};
 use qymcad_settings::{AdapterChoice, FieldId, HelpLanguageChoice, SettingRow, SettingValue, WorkbenchCode};
-use qymcad_shell::{Dialog, DialogId, DialogOutcome, Modality, PanelView, ShellRequest};
+use qymcad_shell::{Dialog, DialogId, DialogOutcome, Modality, PanelView};
 use qymcad_ui::glyph_words;
 use qymcad_ui::{NoticeSize, SettingsHost, SettingsView, SettingsWindowState, settings_window};
 
@@ -323,15 +323,12 @@ impl SettingsHost for SectionNames<'_> {
                 }
             }
             (FieldId::Places, _) => {
+                // the panels of the window ticked, shown or hidden, a bar at the top or the bottom laid over the view;
+                // "Edit the layout" moves them in the window itself, "Restore the default layout" puts back the places
+                // and the look of the bars - every row of the page but the buttons of the bars, which have their own
+                // button
                 let program = self.program;
-                let names = |key: &qymcad_settings::PanelKey| super::file_menu::panel_name(program, key);
-                let view =
-                    super::layout_diagram::LayoutDiagramView { layout: &program.hand.layout, names: &names, words };
-                let changes = super::layout_diagram::layout_diagram(ui, &view);
-                self.asks.extend(changes.into_iter().map(|change| Ask::Shell(ShellRequest::Layout(change))));
-                // "Restore the default layout" puts back the places and the look of the bars - every row of the page
-                // but the buttons of the bars, which have their own button - as the released button did. Plain words,
-                // as released. "Edit the layout" beside it is the tick of the menu of the panels.
+                super::file_menu::panel_ticks(ui, program, &super::file_menu::Ticked::Program, &mut self.asks);
                 let editing = ui.horizontal(|ui| super::file_menu::layout_editing(ui, program)).inner;
                 self.asks.extend(editing);
                 None

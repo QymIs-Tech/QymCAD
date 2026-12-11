@@ -377,7 +377,7 @@ fn a_pinned_place_keeps_its_edge() {
     assert_eq!(place.edge, Edge::Bottom);
     assert_eq!(place.seen, Seen::Hidden);
     assert!(!names(&shell.layout().movable()).contains(&"line".to_owned()));
-    assert!(names(&shell.layout().at_edges()).contains(&"line".to_owned()), "it is shown on the diagram, locked");
+    assert!(names(&shell.layout().at_edges()).contains(&"line".to_owned()), "it stands among the places at the edges");
 }
 
 /// A PANEL AT A SIDE NEVER STANDS OVER THE VIEW: the person is refused, a file is put right, and a panel taken from

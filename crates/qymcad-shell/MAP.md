@@ -282,7 +282,7 @@ THE LAYOUT MODEL: the places as registered, plus wherever the person has since m
 - `impl Layout`
   - `pub fn keys(&self) -> Vec<&PanelKey>` - Every registered key, in registration order.
   - `pub fn movable(&self) -> Vec<&PanelKey>` - THE KEYS THE PERSON MAY MOVE: every movable place at an edge, in registration order.
-  - `pub fn at_edges(&self) -> Vec<&PanelKey>` - THE KEYS SHOWN ON THE DIAGRAM OF THE LAYOUT: every place at an edge, the pinned ones among them.
+  - `pub fn at_edges(&self) -> Vec<&PanelKey>` - THE KEYS AT THE EDGES OF THE LAYOUT: every place at an edge, the pinned ones among them.
   - `pub fn registered(&self, key: &PanelKey) -> Option<&Place>` - The place as it was registered.
   - `pub fn home(&self, key: &PanelKey) -> Option<PanelPlace>` - WHERE A PLACE WAS REGISTERED: its edge, and a strip of its own after the places registered at that edge before it.
   - `pub fn place_of(&self, key: &PanelKey) -> Option<PanelPlace>` - Where a place stands now: what the person chose, or what was registered.
@@ -363,7 +363,7 @@ The kinds of place an interface has and the shape of the container a panel asks 
   - `pub fn slot(self) -> Slot` - The kind of place of this edge.
 - `pub enum Seen` - Is a panel shown?
 - `pub enum Over` - Does a panel at the top or the bottom take a strip of its own, or stand over the view?
-- `pub enum Pin` - MAY A PLACE BE MOVED to another edge? One a person looks for in one place - the line of messages at the bottom - stays at its edge; it is still shown on the diagram of the layout, locked, and may still be hidden.
+- `pub enum Pin` - MAY A PLACE BE MOVED to another edge? One a person looks for in one place - the line of messages at the bottom - stays at its edge; it still stands among the places at the edges, and may still be hidden.
 - `pub enum Hiding` - MAY A PLACE BE HIDDEN? One that answers for what the person is doing right now - the bar of the command in hand - is not: a tool with its bar hidden waits for something nobody can see it asking for.
 - `pub struct ContentSize` - WHAT THE CONTENT OF A PLACE TAKES ACROSS ITS STRIP, without the frame, when that is known ahead (a bar of buttons): at a side, and at the top or the bottom.
 - `pub enum Size` - THE SIZE OF A PLACE ACROSS ITS STRIP.
