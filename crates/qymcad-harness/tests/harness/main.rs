@@ -83,6 +83,7 @@ mod speed;
 mod start_with;
 mod switch_hints;
 mod system_theme;
+mod text_cut;
 mod tree;
 mod tree_delete;
 mod tree_released;

@@ -2015,7 +2015,7 @@ The regions of the contours of a sketch: the boundary of a contour, the nesting 
 - `impl Nesting`
   - `pub(super) fn of(all: &[Region<Id<EntityRec>>]) -> Nesting`
   - `pub(super) fn parent_of(&self, index: usize, all: &[Region<Id<EntityRec>>]) -> Option<usize>` - The place of the region at `index` lies directly inside: the smallest region one of whose holes holds it, the first of equal ones in the order of the regions.
-- `pub(super) fn glyph_parent(index: usize, all: &[GlyphLoopAt]) -> Option<usize>` - The place of the loop of a text the loop at `index` lies directly inside, among the loops of the same text: the smallest that holds it.
+- `pub(super) fn glyph_parent(index: usize, all: &[GlyphLoopAt]) -> Option<usize>` - The place of the loop of a text the loop at `index` lies directly inside, among the loops of the same text: the smallest that holds the whole of it.
 - `pub(super) fn region_around<T: Copy>(contour: &Contour<T>, all: &[Region<Id<EntityRec>>]) -> Option<usize>` - The place of the smallest region of the curves whose outer loop holds a loop of a text: a letter written inside a square lies in the square.
 - `fn inner_point<T: Copy>(contour: &Contour<T>) -> Option<Point2>` - A point just inside a counter-clockwise contour: off the middle of its first edge, to the left of its run.
 

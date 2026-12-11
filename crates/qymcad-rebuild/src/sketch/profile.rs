@@ -119,6 +119,11 @@ fn lay_sketch(
         };
         for child in letters_inside(sketch, contour_id) {
             let inner = letter_loop(ctx, sketch, child.contour, child.glyph)?;
+            // a letter loop kept as lying inside this one but crossing it is a stroke over it, not a hole: a document
+            // whose text was nested by one point of each loop keeps such a parent. Its own region fills it.
+            if !loops.outer.holds_whole(&inner) {
+                continue;
+            }
             loops.holes.push(retagged(&inner, EdgeFrom::Letter).ok_or_else(not_region)?);
         }
         let sides = region_sides(&loops, &pieces);

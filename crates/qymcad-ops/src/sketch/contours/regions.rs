@@ -78,13 +78,17 @@ impl Nesting {
 }
 
 /// The place of the loop of a text the loop at `index` lies directly inside, among the loops of the same text: the
-/// smallest that holds it.
+/// smallest that holds the whole of it. A loop that crosses another is no hole of it but a stroke over it, as a font
+/// fills its glyphs (the non-zero rule): the bars of a "+" of a variable font lie one over the other, and the one whose
+/// first edge started inside the other was cut out of it as a hole - a face the kernel built broken. Reported
+/// behaviour: a cut through such a text cut some letters and not others and broke the body.
 pub(super) fn glyph_parent(index: usize, all: &[GlyphLoopAt]) -> Option<usize> {
     let one = all.get(index)?;
     let inside = inner_point(&one.contour)?;
+    let holds = |other: &GlyphLoopAt| other.contour.contains(inside) && other.contour.holds_whole(&one.contour);
     all.iter()
         .enumerate()
-        .filter(|(at, other)| *at != index && other.of.text == one.of.text && other.contour.contains(inside))
+        .filter(|(at, other)| *at != index && other.of.text == one.of.text && holds(other))
         .min_by(|a, b| a.1.contour.signed_area().abs().total_cmp(&b.1.contour.signed_area().abs()))
         .map(|(at, _)| at)
 }

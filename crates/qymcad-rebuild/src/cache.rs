@@ -29,7 +29,7 @@ use solve::CachedAssembly;
 
 /// The layout of the cache bytes, and of the recipe keys they are stamped with: raised by one whenever what the bytes
 /// hold or what a recipe key covers changes. Bytes of another layout are refused and the document is rebuilt.
-pub const CACHE_VERSION: u32 = 25;
+pub const CACHE_VERSION: u32 = 26;
 
 /// Why derived data was not written to a cache, or a cache was not read back.
 #[derive(Clone, Debug, PartialEq, Eq)]
