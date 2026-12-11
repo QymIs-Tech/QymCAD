@@ -2,8 +2,8 @@
 #
 # THE SAME LEVEL A DEVELOPER RUNS, NOT A COPY OF IT. The steps are `tools/gate.py fast` but its pool - the layout,
 # the build with no warning, clippy, the rules of the code, the maps - then the step of the full level, every crate's
-# own checks with the driver of the window, split over two machines. A step added to the gate is run here by itself; a
-# list of commands written out in this file would drift away from it.
+# own checks with the driver of the window, built once and run over four machines. A step added to the gate is run
+# here by itself; a list of commands written out in this file would drift away from it.
 #
 # NO PROBES OF TIME HERE: on a shared runner of four cores they measure the load of the machine, not the program. They
 # run on the machine of the work, in a release build, by `python3 tools/gate.py time`.
@@ -108,19 +108,56 @@ jobs:
         if: always()
         run: df -h / && du -sh target || true
 
-  # EVERY CRATE'S OWN CHECKS, the driver of the window among them, OVER TWO MACHINES: each builds the test programs
-  # and runs half of the checks.
-  crates:
+  # THE TEST PROGRAMS OF EVERY CRATE, BUILT ONCE: one machine compiles them and hands them to the four that run them,
+  # so the workspace is compiled once a run, not once a machine.
+  build:
     needs: kernel
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        share: [1, 2]
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
+      - name: The test programs of every crate, built and listed
+        env:
+          QYMCAD_PROGRAMS_BUILT: target/programs.json
+        run: python3 tools/gate.py full --step "every crate"
+      - name: The programs packed
+        run: |
+          python3 -c "import json; [print(p['exe']) for p in json.load(open('target/programs.json'))]" > target/programs.txt
+          tar -P -I 'zstd -T0 -3' -cf programs.tar.zst target/programs.json -T target/programs.txt
+          ls -lh programs.tar.zst
+      - uses: actions/upload-artifact@v7
+        with:
+          name: test-programs
+          path: programs.tar.zst
+          compression-level: 0
+          retention-days: 1
+      - name: The words of the gate
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gate-logs-build
+          path: target/gate-*.log
+          retention-days: 14
+      - name: Disk left
+        if: always()
+        run: df -h / && du -sh target || true
+
+  # EVERY CRATE'S OWN CHECKS, the driver of the window among them, OVER FOUR MACHINES: each takes the programs `build`
+  # made and runs a quarter of the checks; nothing is compiled here.
+  crates:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        share: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          cargo: "false"
       # THE TIMES AND THE MEMORY OF THE CHECKS OF THE RUN BEFORE: without the times every check runs as a process of
       # its own and the slowest do not start first (`gate.py`, `CHECK_TIMES`); without the peaks of memory every check
       # is reckoned alike (`CHECK_MEMORY`); the newest saved is taken back.
@@ -134,8 +171,19 @@ jobs:
           restore-keys: |
             check-times-${{ matrix.share }}-
             check-times-
-      - name: Every crate's own checks, share ${{ matrix.share }} of 2
-        run: python3 tools/gate.py full --step "every crate" --shard ${{ matrix.share }}/2
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-programs
+      # the programs where `build` made them (the checkout is at the same path on every runner), and the folder cargo
+      # gives a check for its files (`CARGO_TARGET_TMPDIR`)
+      - name: The programs unpacked
+        run: |
+          tar -P -I zstd -xf programs.tar.zst
+          mkdir -p target/tmp
+      - name: Every crate's own checks, share ${{ matrix.share }} of 4
+        env:
+          QYMCAD_PROGRAMS_GIVEN: target/programs.json
+        run: python3 tools/gate.py full --step "every crate" --shard ${{ matrix.share }}/4
       - name: The words of the gate
         if: failure()
         uses: actions/upload-artifact@v7

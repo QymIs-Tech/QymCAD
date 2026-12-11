@@ -11,6 +11,8 @@
     tools/gate.py L --step NAME     only the step of the level whose name begins with NAME (and no mark)
     tools/gate.py L --except NAME   every step of the level but that one (and no mark)
     tools/gate.py L --shard K/N     the checks of every crate split in N shares, only the K-th run (and no mark)
+                                    QYMCAD_PROGRAMS_BUILT=FILE: build the test programs, list them in FILE, run none;
+                                    QYMCAD_PROGRAMS_GIVEN=FILE: run the programs listed in FILE, compile nothing
     tools/gate.py --self-test       the gate's own reckoning checked on cases: the threads it picks, the times it reads,
                                     the memory it reckons a check, and a process run, measured and stopped
 
@@ -346,13 +348,26 @@ def pool(threads, share=(1, 1), light=False):
     with."""
     from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
+    # BUILT ONCE, RUN ON MANY MACHINES: `QYMCAD_PROGRAMS_GIVEN` names the list a build wrote - the programs are run as
+    # they are, nothing compiled; `QYMCAD_PROGRAMS_BUILT` names where a build writes that list, and only the examples
+    # of the documentation are run there, compiled as they are.
     crates = CRATES + (["--exclude", WINDOW] if light else [])
-    build = subprocess.run(crates + ["--no-run", "--message-format=json-render-diagnostics"], cwd=ROOT, capture_output=True, text=True)
-    # the diagnostics as cargo renders them: a warning among them is red to the gate
-    sys.stdout.write(build.stderr)
-    if build.returncode != 0:
-        return build.returncode
-    progs = test_programs(build.stdout)
+    given = os.environ.get("QYMCAD_PROGRAMS_GIVEN")
+    if given:
+        with open(given, encoding="utf-8") as f:
+            progs = [TestProgram(**p) for p in json.load(f)]
+    else:
+        build = subprocess.run(crates + ["--no-run", "--message-format=json-render-diagnostics"], cwd=ROOT, capture_output=True, text=True)
+        # the diagnostics as cargo renders them: a warning among them is red to the gate
+        sys.stdout.write(build.stderr)
+        if build.returncode != 0:
+            return build.returncode
+        progs = test_programs(build.stdout)
+        built = os.environ.get("QYMCAD_PROGRAMS_BUILT")
+        if built:
+            with open(built, "w", encoding="utf-8") as f:
+                json.dump([vars(p) for p in progs], f)
+            return docs(crates)
     checks = []
     with ThreadPoolExecutor(max_workers=threads) as ex:
         # the lists asked of every program side by side: one after another they were 762 starts of a program
@@ -406,13 +421,17 @@ def pool(threads, share=(1, 1), light=False):
         f.writelines(f"{t:.2f}\t{key}\n" for key, t in sorted({**before, **took}.items(), key=lambda kv: -kv[1]))
     with open(CHECK_MEMORY, "w", encoding="utf-8") as f:
         f.writelines(f"{mb}\t{key}\n" for key, mb in sorted({**peaks_before, **peaks}.items(), key=lambda kv: -kv[1]))
-    if k != 1:
+    if k != 1 or given:
         return 1 if red else 0
-    # THE EXAMPLES IN THE DOCUMENTATION, run by `cargo test` after the programs (by the first share): none today, and a
-    # new one is run
+    return 1 if docs(crates) != 0 or red else 0
+
+
+def docs(crates):
+    """THE EXAMPLES IN THE DOCUMENTATION, run by `cargo test --doc` (by the first share, or by the machine that builds
+    the programs): none today, and a new one is run. Answers cargo's code."""
     doc = subprocess.run(crates + ["--doc"], cwd=ROOT, capture_output=True, text=True)
     sys.stdout.write(doc.stdout + doc.stderr)
-    return 1 if red or doc.returncode != 0 else 0
+    return doc.returncode
 
 
 class Machine:
