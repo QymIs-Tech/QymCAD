@@ -204,6 +204,15 @@ The regions a set of plane curves encloses: THE regions door of the program ([`r
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 
+## `qymcad_curve2::bezier`
+
+Bezier pieces by their control points: what a format of Bezier curves alone draws in (a TrueType glyph, an SVG path,
+
+- `pub struct CubicBezier` - A cubic Bezier piece by its four control points (what a format of Bezier curves alone takes).
+- `pub struct QuadraticBezier` - A quadratic Bezier piece by its three control points (what a TrueType glyph and an SVG path are drawn in).
+- `impl CubicBezier`
+  - `pub fn raised(piece: QuadraticBezier) -> CubicBezier` - THE QUADRATIC `piece` RAISED to the cubic it is: the same curve, each inner pole two thirds of the way from its end to the control point.
+
 ## `qymcad_curve2::boolean2`
 
 Plane booleans of closed contours, and the bulge-polyline backend they share with the chain offset. The one job
@@ -345,7 +354,6 @@ The clamped cubic B-spline of the plane: the one form a spline has, in a sketch,
 - `pub struct NodeTangents` - The two tangents of a node: the derivative the span before it ends with and the span after it starts with, each span taken as a unit of its own parameter (what a sketch keeps in a node's handle).
 - `pub struct Derivatives` - A point of a curve and its first two derivatives by the parameter.
 - `pub struct CubicSpan` - A cubic span by its ends and the derivatives there, over the run `run` of the parameter of the spline it belongs to: the derivatives are by that parameter, so spans of one curve meet at its pace.
-- `pub struct CubicBezier` - A cubic Bezier piece by its four control points (what a format of Bezier curves alone takes).
 - `struct SplineRecord` - The serde form of a spline: read through [`BSpline::new`], so a broken file is refused, not indexed.
 - `enum StoredClosure` - The serde form of [`Closure`].
 - `struct Net` - The unchecked working form of knots and poles inside the algorithms: an unclamped periodic net of a closed fit passes through it before it is cut clamped.
@@ -453,6 +461,7 @@ A chain of exact plane curves with a tag per edge: the one form a profile, a reg
   - `pub fn canonical(&self, winding: Winding) -> Contour<T>` - The contour running the way `winding` says: a closed contour that runs the other way is reversed (its edges in the opposite order, each run backwards, tags kept).
   - `pub fn signed_area(&self) -> f64` - The signed area, in mm^2: positive for a counter-clockwise contour.
   - `pub fn contains(&self, p: Point2) -> bool` - True when `p` lies inside a closed contour, by the count of crossings of a ray along +X with the laid edges ([`crate::polygon::holds_all`]).
+  - `pub fn holds_whole<U: Copy>(&self, inner: &Contour<U>) -> bool` - WHETHER THE WHOLE OF `inner` LIES INSIDE this closed contour: every point it is laid by.
   - `pub fn points(&self, sag: Length) -> Vec<Point2>` - The points of the contour laid with sag at most `sag`, in running order: each edge's laid points with the joint once.
   - `pub fn bounds(&self) -> Box2` - The box of the contour: the boxes of its edges together (the box of each curve the arrangement keeps), exact for segments and arcs, within the sag of the exact box for an ellipse and a spline.
   - `pub fn length(&self) -> f64` - The length of the contour: the sum of the lengths of its edges.
@@ -829,26 +838,29 @@ A curve stretched from one of its ends to another curve, and the way a curve goe
   - `pub fn stretched(&self, end: End, to: &Curve) -> Option<Curve>` - The curve stretched from `end` to the nearest place on its way on where it meets `to` (by the sketch's stitch, [`MeetReach::Stitch`]), the same kind; `None` for a closed curve, or when its way on never meets `to`.
 - `fn spline_on(b: &BSpline, target: Point2) -> Option<BSpline>` - The spline with a straight span on from its end to `target`, the span's parameter as wide as keeps the pace the curve ends with.
 
-## `qymcad_curve2::text::flat`
+## `qymcad_curve2::text::outline`
 
-The outline of a text as the points a sketch writes a label by: each piece of a glyph laid as straight pieces in
+The outline of a text as the loops a sketch writes a label by: each piece of a glyph laid exactly - a line as a
 
-- `const QUADRATIC_PIECES: u8` - How many straight pieces a quadratic Bezier of a glyph is laid as.
-- `const CUBIC_PIECES: u8` - How many straight pieces a cubic Bezier of a glyph is laid as.
+- `const WORK_EM: f64` - The height of an em a glyph is laid and combined at: 100, where the welds of the plane booleans are a hundred-thousandth of the em - far under the smallest stroke - and a round piece is laid as a hundred straight spans, not the thousands it is laid as at the 1000 to 2048 units of an em of the font.
 - `const SPACE_SHARE: f64` - How far the pen moves for a space where the face has no space glyph, as a share of the em, cut to whole font units.
-- `struct FontDot` - A point in font units, in the single precision the font gives.
-- `struct Loops` - The loops of one glyph as they are read.
+- `struct FontDot` - A point of a glyph as the font gives it, in font units.
+- `struct Loops` - The loops of one glyph as they are read, the pen added, at the em of [`WORK_EM`].
 - `impl Loops`
-  - `fn flush(&mut self)` - The loop being read closed off: a point repeated at once is one, and a point repeated at the seam goes.
-  - `fn laid(&mut self, pieces: u8, at: &dyn Fn(f32) -> FontDot)` - The points of a Bezier piece from the last point, `pieces` of them, each at `at` of its share.
+  - `fn at(pen: f64, unit: f64) -> Loops` - A glyph read with the pen at `pen` font units, each unit laid as `unit` of the em of [`WORK_EM`].
+  - `fn dot(&self, dot: FontDot) -> Point2` - The point `dot` of the font, the pen added, in the em of [`WORK_EM`].
+  - `fn line(&mut self, to: Point2)` - A line from the last point to `to`; none of no length.
+  - `fn flush(&mut self)` - The loop being read closed off: back to its start by a line where it does not come back by itself (a glyf outline closes by coming back, a CFF one does not).
+  - `fn cubic(&mut self, piece: CubicBezier)` - The cubic Bezier `piece` from the last point, one span of a B-spline; a piece whose poles are one point is left out.
 - `impl OutlineBuilder for Loops`
   - `fn move_to(&mut self, x: f32, y: f32)`
   - `fn line_to(&mut self, x: f32, y: f32)`
   - `fn quad_to(&mut self, x1: f32, y1: f32, x: f32, y: f32)`
   - `fn curve_to(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, x: f32, y: f32)`
   - `fn close(&mut self)`
-- `pub struct LabelPoints` - One loop of a glyph as the points a sketch writes a label by.
-- `pub fn flattened(spec: &TextSpec<'_>) -> Vec<LabelPoints>` - The loops of the text of `spec` as the points a sketch writes a label by: every glyph's loops (an outer loop and the inner loops of letters such as O and A), the pen moving on by the advance of each glyph.
+- `struct Held` - A counter of a glyph and the stroke that holds the whole of it.
+- `pub fn nonzero_filled(loops: &[Contour<()>]) -> Vec<Contour<()>>` - THE LOOPS OF ONE GLYPH FILLED AS THE FONT FILLS THEM (the non-zero rule): the strokes - the loops that run the way the largest one runs - joined where they lie over one another; each counter - a loop running the other way - cut out of the smallest stroke that holds the whole of it, less what the other strokes cover of it; a counter no stroke holds whole is filled itself, as the rule fills a loop wound alone.
+- `pub(super) fn traced(spec: &TextSpec<'_>) -> Vec<LabelLoop>` - The loops of the text of `spec`: every glyph's loops filled as the font fills them ([`nonzero_filled`]), the pen moving on by the advance of each glyph, scaled to the height asked and moved to the origin.
 - `fn whole_units(units: f64) -> f64` - A number of font units cut to the whole units below it, as an advance is stored.
 
 ## `qymcad_curve2::text`
@@ -867,9 +879,9 @@ Text outlines from a TrueType or OpenType font, for labels in a sketch. The one 
 - `pub fn family_name(font: &[u8], face: u32) -> Option<String>` - The family name alone: what the bar shows and a label records.
 - `pub fn faces_in(font: &[u8]) -> u32` - How many faces a file holds: a `.ttc` collection several, an ordinary font one.
 - `pub fn writes(font: &[u8], face: u32, text: &str) -> Result<(), TextRefusal>` - Whether the face can write `text`: every character that is not whitespace has a glyph in it (an icon font has thousands of glyphs and not one letter).
-- `pub struct LabelLoop` - One loop of a label: the place of its character in the text, counted in characters (the faces made from it are named by it), and its straight pieces in order.
-- `pub fn label(spec: &TextSpec<'_>) -> Result<Vec<LabelLoop>, TextRefusal>` - The loops of a label of `spec` as the released program laid them: the points of [`flattened`], each loop a closed run of straight pieces through them ([`loop_lines`]).
-- `pub fn loop_lines(points: &[Point2]) -> Vec<Curve>` - The closed loop of straight pieces through `points`, from each to the next and from the last back to the first; a piece of no length is left out.
+- `pub struct LabelLoop` - One loop of a label: the place of its character in the text, counted in characters (the faces made from it are named by it), and its exact pieces in order - outer loops counter-clockwise, holes clockwise.
+- `pub fn label(spec: &TextSpec<'_>) -> Result<Vec<LabelLoop>, TextRefusal>` - THE LOOPS OF A LABEL of `spec`: every glyph laid exactly and filled by the font's non-zero rule, no two loops crossing.
+- `pub fn loop_lines(points: &[Point2]) -> Vec<Curve>` - The closed loop of straight pieces through `points` (the corners a file of schema 2 kept of a letter), from each to the next and from the last back to the first; a piece of no length is left out.
 
 ## `qymcad_curve2::thread::profile`
 

@@ -1,13 +1,13 @@
 //! The outlines of a text, with the font the program carries: "AB" is at least three closed loops (an outer one and a
-//! hole of A, an outer one and two holes of B), each a closed loop of lines; the height asked is the height of the
+//! hole of A, an outer one and two holes of B), each a closed loop; the height asked is the height of the
 //! glyphs, doubled when it is doubled; an origin moves the whole label by exactly itself; a space moves the pen on; a
-//! character the font has no glyph for neither stops nor breaks the label; an empty, a broken or a cut-off font, and an
+//! character the font has no glyph for is refused in words; an empty, a broken or a cut-off font, and an
 //! empty string, write nothing and never panic; the face asked of a file is the face written.
 //!
 //! The released probes looked for a font of the machine and passed over when none was found; these write with the font
 //! the program carries, which is always there.
 
-use qymcad_curve2::text::{TextSpec, faces_in, flattened, label};
+use qymcad_curve2::text::{TextSpec, faces_in, label};
 use qymcad_curve2::{Closure, Contour, TaggedEdge};
 use qymcad_math::{Box2, Length, Point2, Span2};
 
@@ -29,7 +29,7 @@ struct Asked<'a> {
     origin: Point2,
 }
 
-/// Every point of every loop of the text asked.
+/// The ends of every piece of every loop of the text asked.
 fn written(asked: &Asked<'_>) -> Vec<Point2> {
     let spec = TextSpec {
         font: asked.font,
@@ -38,7 +38,14 @@ fn written(asked: &Asked<'_>) -> Vec<Point2> {
         height: Length::mm(asked.height),
         origin: asked.origin,
     };
-    flattened(&spec).into_iter().flat_map(|lp| lp.points).collect()
+    // a text the font cannot write writes nothing
+    label(&spec)
+        .unwrap_or_default()
+        .into_iter()
+        .flat_map(|lp| lp.curves)
+        .filter_map(|curve| curve.ends())
+        .flat_map(|ends| [ends.start, ends.end])
+        .collect()
 }
 
 /// The box of points: lowest and highest along each axis.
@@ -75,7 +82,7 @@ fn text_height_and_origin_are_honest() {
 }
 
 #[test]
-fn spaces_advance_and_unknown_glyphs_are_skipped() {
+fn spaces_advance_and_a_character_with_no_glyph_is_refused() {
     let font = font();
     let right = |text: &str| {
         extent(&written(&Asked { font: &font, face: 0, text, height: 10.0, origin: Point2::ORIGIN })).max.x
@@ -83,10 +90,13 @@ fn spaces_advance_and_unknown_glyphs_are_skipped() {
     let close = right("AA");
     let apart = right("A A");
     assert!(apart > close + 1.0, "the space moves the pen on: {apart} against {close}");
-    // a character with no glyph writes nothing of its own and stops nothing
-    let _ = written(&Asked { font: &font, face: 0, text: "\u{1F642}", height: 10.0, origin: Point2::ORIGIN });
-    let around = right("A\u{1F642}A");
-    assert!(around >= close, "the letters around an unknown character are written: {around} against {close}");
+    // a character with no glyph is refused in words, the character named, and nothing is written
+    let spec = TextSpec { font: &font, face: 0, text: "A\u{1F642}A", height: Length::mm(10.0), origin: Point2::ORIGIN };
+    assert_eq!(
+        label(&spec),
+        Err(qymcad_curve2::text::TextRefusal::MissingGlyph { character: '\u{1F642}' }),
+        "a character the font has no glyph for is refused"
+    );
 }
 
 #[test]

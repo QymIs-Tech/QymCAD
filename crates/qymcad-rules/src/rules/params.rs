@@ -17,7 +17,7 @@ const EXEMPT: [Allowed; 2] = [
         ),
     },
     Allowed {
-        path: "crates/qymcad-curve2/src/text/flat.rs",
+        path: "crates/qymcad-curve2/src/text/outline.rs",
         why: Reason(
             "the methods of the external trait `ttf_parser::OutlineBuilder`: its signatures are set by that crate",
         ),

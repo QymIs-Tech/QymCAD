@@ -5,7 +5,7 @@
 //! a shape comes in as the curves it was drawn by. Laid out as segments, a page of text came in as thousands of
 //! lines. Images and texts are counted, not dropped.
 
-use qymcad_curve2::{BSpline, CubicBezier, Curve, Segment2};
+use qymcad_curve2::{BSpline, CubicBezier, Curve, QuadraticBezier, Segment2};
 use qymcad_math::{Point2, tol};
 use qymcad_value::Limits;
 use usvg::tiny_skia_path::PathSegment;
@@ -80,13 +80,8 @@ fn path(p: &usvg::Path, height: f64, pen: &mut Pen) -> Result<(), FileRefusal> {
                 last = q;
             }
             PathSegment::QuadTo(c, pt) => {
-                let (c, e) = (map(c.x, c.y), map(pt.x, pt.y));
-                let piece = CubicBezier {
-                    start: last,
-                    start_pull: last + (c - last) * (2.0 / 3.0),
-                    end_pull: e + (c - e) * (2.0 / 3.0),
-                    end: e,
-                };
+                let e = map(pt.x, pt.y);
+                let piece = CubicBezier::raised(QuadraticBezier { start: last, pull: map(c.x, c.y), end: e });
                 bezier(piece, pen)?;
                 last = e;
             }

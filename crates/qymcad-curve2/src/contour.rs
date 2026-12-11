@@ -262,6 +262,13 @@ impl<T: Copy> Contour<T> {
         self.closure == Closure::Closed && holds_all(Loops { outer: self.laid(), inner: &[p] })
     }
 
+    /// WHETHER THE WHOLE OF `inner` LIES INSIDE this closed contour: every point it is laid by. A loop that crosses
+    /// this one is not held, however much of it lies inside: the stroke of a letter laid over another is no hole of it.
+    #[must_use]
+    pub fn holds_whole<U: Copy>(&self, inner: &Contour<U>) -> bool {
+        self.closure == Closure::Closed && holds_all(Loops { outer: self.laid(), inner: inner.laid() })
+    }
+
     /// The points of the contour laid with sag at most `sag`, in running order: each edge's laid points with the
     /// joint once. A closed contour does not repeat its first point at the end.
     #[must_use]

@@ -11,6 +11,7 @@
 //!   ends; [`wire`] encodes a profile for the kernel.
 //! - [`thread`] and [`text`] give the plane profiles of thread standards and of text outlines.
 
+mod bezier;
 mod bspline;
 mod bulge;
 mod circle;
@@ -31,8 +32,9 @@ pub mod thread;
 pub mod weld;
 pub mod wire;
 
+pub use bezier::{CubicBezier, QuadraticBezier};
 pub use bspline::{
-    Approximation, BSpline, CubicBezier, CubicSpan, Derivatives, FitSample, NodeTangents, SplineRefusal, SplineThrough,
+    Approximation, BSpline, CubicSpan, Derivatives, FitSample, NodeTangents, SplineRefusal, SplineThrough,
 };
 pub use bulge::Bulge;
 pub use circle::{Circle2, ThreePoints, circle_through};

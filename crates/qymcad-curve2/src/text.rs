@@ -1,9 +1,9 @@
 //! Text outlines from a TrueType or OpenType font, for labels in a sketch. The one job owned here is "the plane
 //! outline of a string in a font face"; the font file comes from the caller (the font shelf).
 //!
-//! Glyph outlines are read through `ttf-parser` and laid as the released program laid a label: each Bezier piece of a
-//! glyph as straight pieces through points in the font's single precision ([`flattened`]), a loop of lines through
-//! them ([`label`]), so the person picks and moves its corners. Font coordinates run Y upwards, as a sketch does.
+//! Glyph outlines are read through `ttf-parser` and laid exactly ([`label`]): a line as a line, a Bezier piece as the
+//! span of a cubic B-spline it is, the loops of each glyph filled by the font's non-zero rule so overlapping strokes
+//! are one loop. Font coordinates run Y upwards, as a sketch does.
 //!
 //! A text keeps its outline traced once for a height of 1 mm at its own origin; [`placed_loop`] writes a loop of it
 //! where the text stands, for the sketch's regions and for the rebuild alike.
@@ -14,8 +14,8 @@ use ttf_parser::{Face, name_id};
 
 use crate::{Curve, Map2, Segment2};
 
-mod flat;
-pub use flat::{LabelPoints, flattened};
+mod outline;
+pub use outline::nonzero_filled;
 
 /// What to write and where.
 #[derive(Clone, Copy, Debug)]
@@ -147,31 +147,29 @@ pub fn writes(font: &[u8], face: u32, text: &str) -> Result<(), TextRefusal> {
 }
 
 /// One loop of a label: the place of its character in the text, counted in characters (the faces made from it are
-/// named by it), and its straight pieces in order.
+/// named by it), and its exact pieces in order - outer loops counter-clockwise, holes clockwise.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LabelLoop {
     /// The place of the character.
     pub character: usize,
-    /// The straight pieces of the loop.
+    /// The pieces of the loop: lines and spans of cubic B-splines.
     pub curves: Vec<Curve>,
 }
 
-/// The loops of a label of `spec` as the released program laid them: the points of [`flattened`], each loop a closed
-/// run of straight pieces through them ([`loop_lines`]).
+/// THE LOOPS OF A LABEL of `spec`: every glyph laid exactly and filled by the font's non-zero rule, no two loops
+/// crossing. Reported behaviour: a variable font's "+" was two bars one over the other, its "1" four strokes, and a
+/// cut through them cut some and not others and broke the body; every round letter was laid as straight pieces.
 ///
 /// # Errors
 ///
 /// What [`writes`] refuses: bytes that are not a font, a character the face cannot draw.
 pub fn label(spec: &TextSpec<'_>) -> Result<Vec<LabelLoop>, TextRefusal> {
     writes(spec.font, spec.face, spec.text)?;
-    Ok(flattened(spec)
-        .into_iter()
-        .map(|laid| LabelLoop { character: laid.character, curves: loop_lines(&laid.points) })
-        .collect())
+    Ok(outline::traced(spec))
 }
 
-/// The closed loop of straight pieces through `points`, from each to the next and from the last back to the first; a
-/// piece of no length is left out.
+/// The closed loop of straight pieces through `points` (the corners a file of schema 2 kept of a letter), from each to
+/// the next and from the last back to the first; a piece of no length is left out.
 #[must_use]
 pub fn loop_lines(points: &[Point2]) -> Vec<Curve> {
     points

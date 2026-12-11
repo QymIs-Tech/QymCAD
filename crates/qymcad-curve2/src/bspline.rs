@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use qymcad_math::linalg::{self, Entry, Place, Shape, SparseRows};
 use qymcad_math::{Length, Point2, Vec2, tol};
 
-use crate::{Closure, Map2, Span};
+use crate::{Closure, CubicBezier, Map2, Span};
 
 pub use fit::{Approximation, FitSample};
 
@@ -139,19 +139,6 @@ pub struct CubicSpan {
     pub arrive: Vec2,
     /// The run of the parameter it covers.
     pub run: Span,
-}
-
-/// A cubic Bezier piece by its four control points (what a format of Bezier curves alone takes).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct CubicBezier {
-    /// The start point.
-    pub start: Point2,
-    /// The control point after the start.
-    pub start_pull: Point2,
-    /// The control point before the end.
-    pub end_pull: Point2,
-    /// The end point.
-    pub end: Point2,
 }
 
 /// The serde form of a spline: read through [`BSpline::new`], so a broken file is refused, not indexed.
