@@ -3,7 +3,7 @@
 
 use crate::layout::WorkbenchCode;
 
-/// A record of the settings: what a row writes. The window lists pages ([`PageId`]), where a person looks for a
+/// A record of the settings: what a row writes. The window lists pages ([`PageId`](crate::PageId)), where a person looks for a
 /// setting, not records.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum SectionId {

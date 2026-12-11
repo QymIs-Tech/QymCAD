@@ -85,11 +85,11 @@ pub struct SettingsStore {
 
 impl SettingsStore {
     /// Read the settings and the machine state of `home`. At the first start after an update - no settings file, the
-    /// released program's `app.ron` in this folder or in the released program's folder
-    /// ([`Home::released_settings_files`]) - the released settings are carried over once and written as this program's
-    /// files ([`crate::carried_from_released`]). A missing file is the factory record; a file that does not
-    /// read is put aside beside itself (`settings.ron.broken`) so the next write does not destroy it, and the factory
-    /// record is used; a number out of its range takes its factory value. Each of these is a note.
+    /// released program's `app.ron` in this folder ([`Home::released_settings_file`]) - the released settings are
+    /// carried over once and written as this program's files ([`crate::carried_from_released`]). A missing file is the
+    /// factory record; a file that does not read is put aside beside itself (`settings.ron.broken`) so the next write
+    /// does not destroy it, and the factory record is used; a number out of its range takes its factory value. Each of
+    /// these is a note.
     #[must_use]
     pub fn open(home: Home) -> Opened {
         let mut notes = Vec::new();
@@ -422,8 +422,5 @@ fn carried_once(home: &Home) -> Option<crate::Carried> {
     if home.settings_file().exists() {
         return None;
     }
-    home.released_settings_files()
-        .iter()
-        .filter_map(|file| fs::read_to_string(file).ok())
-        .find_map(|text| crate::carried_from_released(&text))
+    fs::read_to_string(home.released_settings_file()).ok().and_then(|text| crate::carried_from_released(&text))
 }

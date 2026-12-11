@@ -196,33 +196,3 @@ fn every_setting_of_the_released_file_is_carried_once_into_the_own_files() {
     assert!(!again.notes.contains(&carried_said), "carried once only: {:?}", again.notes);
     assert_eq!(again.store.settings(), store.settings(), "the own files read back as carried");
 }
-
-/// WHILE THIS PROGRAM'S FOLDER IS NOT THE RELEASED ONE, THE RELEASED FOLDER'S FILE IS CARRIED: no `app.ron` in the own
-/// folder, the released folder's is read; one in the own folder is read first and the released folder's is left.
-#[test]
-fn the_released_folders_file_is_carried_when_the_own_folder_has_none() {
-    let root = scratch("released-folder");
-    let own = root.join("own");
-    let released = root.join("released");
-    fs::create_dir_all(&own).unwrap();
-    fs::create_dir_all(&released).unwrap();
-    let home = Home::under(own.clone()).with_released_folder(released.clone());
-    fs::write(released.join("app.ron"), RELEASED).unwrap();
-    let opened = SettingsStore::open(home.clone());
-    assert!(
-        opened.notes.contains(&Phrase::new(key!("settings-carried-from-released"))),
-        "the released folder's file is carried: {:?}",
-        opened.notes
-    );
-    assert_eq!(opened.store.settings().general.undo_cap.0, 77, "its settings are the carried ones");
-    let both = scratch("both-folders");
-    let own = both.join("own");
-    let released = both.join("released");
-    fs::create_dir_all(&own).unwrap();
-    fs::create_dir_all(&released).unwrap();
-    let home = Home::under(own.clone()).with_released_folder(released.clone());
-    fs::write(released.join("app.ron"), RELEASED).unwrap();
-    fs::write(home.released_settings_file(), RELEASED.replace("undo_cap:77", "undo_cap:55")).unwrap();
-    let opened = SettingsStore::open(home);
-    assert_eq!(opened.store.settings().general.undo_cap.0, 55, "the own folder's file is read first");
-}

@@ -1418,11 +1418,11 @@ Inventory of every function, with what it takes and gives: [`crates/qymcad-home/
 
 Doors:
 
-- `Home::of_this_user`, `Home::under`, `Home::portable_beside`, `Home::portable_if_marked`, `Home::with_released_folder` - the program's folder of
-  the person, any root a check puts in its place, the portable layout, and where an earlier version's settings are read
+- `Home::of_this_user`, `Home::under`, `Home::portable_beside`, `Home::portable_if_marked` - the program's folder of
+  the person, any root a check puts in its place, and the portable layout
 - `Home::folder`, `Folder` - the path of a typed folder of the program
-- `Home::settings_file`, `Home::machine_file`, `Home::released_settings_files` - the files of the settings, of what the
-  machine remembers, and the settings files an earlier version left, in the order they are read
+- `Home::settings_file`, `Home::machine_file`, `Home::released_settings_file` - the files of the settings, of what the
+  machine remembers, and the settings file an earlier version left in the same folder
 - `Home::is_portable_for` - whether the folder of a kind is the portable one beside the executable
 - `folders_of` - every sub-folder of a nested kind's folder, an empty one too: the places a person can save into
 - `ResourceShelf::load`, `ResourceShelf::get`, `ResourceShelf::save`, `ResourceShelf::remove` - read the built-ins and
@@ -1461,7 +1461,7 @@ Must not:
 | Module | Holds | Types | Functions |
 |---|---|---|---|
 | `qymcad_home::file` | The one file-name rule and the one write of a person's file. | `EmptyStem`, `FileStem`, `Kept` | `as_str`, `made_folder`, `numbered`, `safe_file_stem`, `safe_file_stem_or`, `write_atomically`, `write_folder_atomically`, `write_keeping_previous` |
-| `qymcad_home::home` | The one folder of the program and its typed sub-folders. | `Folder`, `Home`, `Portability`, `RunId` | `as_str`, `folder`, `is_portable_for`, `machine_file`, `of_this_process`, `of_this_user`, `portability`, `portable_beside`, `portable_if_marked`, `released_settings_file`, `released_settings_files`, `root`, `settings_file`, `under`, `with_released_folder` |
+| `qymcad_home::home` | The one folder of the program and its typed sub-folders. | `Folder`, `Home`, `Portability`, `RunId` | `as_str`, `folder`, `is_portable_for`, `machine_file`, `of_this_process`, `of_this_user`, `portability`, `portable_beside`, `portable_if_marked`, `released_settings_file`, `root`, `settings_file`, `under` |
 | `qymcad_home::kind` | The kinds of resource a person brings, and how each lies in its folder: which files are one, whether a folder is | `Depth`, `EntryRule`, `ResourceKind` | `depth`, `entries`, `save_extension`, `subfolder`, `takes_file`, `takes_folder`, `travels` |
 | `qymcad_home` | Where a person's files live, and the one way every resource kind is read, saved, removed and watched. |  |  |
 | `qymcad_home::os` | The one door to the operating system around the program: open a file, show a folder, open a page, choose a file, | `Answered`, `Chooser`, `Chosen`, `FileAsk`, `FileFilter`, `Os`, `OsCommand`, `OsTarget`, `Platform`, `Recording` | `answer`, `asked`, `command_for`, `current`, `new`, `opened`, `start_on_system`, `told` |

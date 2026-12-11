@@ -15,11 +15,11 @@ a moment as whole seconds and its `HH:MM` and ISO 8601 forms (`UnixSecs`), and t
 open a file or a page, show a folder, choose a file, put up a message box.
 
 ## Doors
-- `Home::of_this_user`, `Home::under`, `Home::portable_beside`, `Home::portable_if_marked`, `Home::with_released_folder` - the program's folder of
-  the person, any root a check puts in its place, the portable layout, and where an earlier version's settings are read
+- `Home::of_this_user`, `Home::under`, `Home::portable_beside`, `Home::portable_if_marked` - the program's folder of
+  the person, any root a check puts in its place, and the portable layout
 - `Home::folder`, `Folder` - the path of a typed folder of the program
-- `Home::settings_file`, `Home::machine_file`, `Home::released_settings_files` - the files of the settings, of what the
-  machine remembers, and the settings files an earlier version left, in the order they are read
+- `Home::settings_file`, `Home::machine_file`, `Home::released_settings_file` - the files of the settings, of what the
+  machine remembers, and the settings file an earlier version left in the same folder
 - `Home::is_portable_for` - whether the folder of a kind is the portable one beside the executable
 - `folders_of` - every sub-folder of a nested kind's folder, an empty one too: the places a person can save into
 - `ResourceShelf::load`, `ResourceShelf::get`, `ResourceShelf::save`, `ResourceShelf::remove` - read the built-ins and

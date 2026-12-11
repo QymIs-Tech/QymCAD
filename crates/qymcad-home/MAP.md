@@ -38,7 +38,6 @@ The one folder of the program and its typed sub-folders.
 - `const QUALIFIER: &str` - The first part of the id, as the system's folder helper takes it.
 - `const ORGANISATION: &str` - The second part of the id.
 - `const FOLDER: &str` - The name of the program's folder.
-- `const RELEASED_FOLDER: &str` - The name of the released program's folder, beside this one under the same qualifier and organisation: where its `app.ron` is read from while [`FOLDER`] is still not that folder.
 - `const PORTABLE_MARK: &str` - The folder beside the executable whose presence makes the program portable.
 - `const SETTINGS_FILE: &str` - The name of the settings file inside [`Folder::Config`].
 - `const MACHINE_FILE: &str` - The name of the file of what the machine remembers (chosen adapter, graphics step, last update check), inside [`Folder::Data`].
@@ -50,7 +49,6 @@ The one folder of the program and its typed sub-folders.
   - `pub fn of_this_user() -> Result<Home, Refusal>` - The program's folder of the person running it (`~/.local/share/qymcad`, `%APPDATA%\qymis\qymcad\data`, `~/Library/Application Support/tech.qymis.qymcad`), portable when a `library` folder lies beside the executable.
   - `pub fn portable_if_marked(self, beside: Option<PathBuf>) -> Home` - The same home, portable when the folder of the executable `beside` holds a `library` folder; as it is when it holds none or no folder is known.
   - `pub fn under(root: PathBuf) -> Home` - Everything the program writes, under `root`.
-  - `pub fn with_released_folder(self, folder: PathBuf) -> Home` - The same home, reading the released program's settings from `folder` too when its own folder has none.
   - `pub fn portable_beside(self, beside_exe: PathBuf) -> Home` - The same home, portable: the parts library lives in `beside_exe/library/parts`.
   - `pub fn root(&self) -> &Path` - The root of the program's folder.
   - `pub fn portability(&self) -> &Portability` - Whether the program is portable.
@@ -58,7 +56,6 @@ The one folder of the program and its typed sub-folders.
   - `pub fn is_portable_for(&self, kind: ResourceKind) -> bool` - Whether the folder of `kind` is the portable one beside the executable.
   - `pub fn settings_file(&self) -> PathBuf` - The settings file.
   - `pub fn released_settings_file(&self) -> PathBuf` - The released program's settings file in the same folder: what a person set before the update.
-  - `pub fn released_settings_files(&self) -> Vec<PathBuf>` - THE RELEASED PROGRAM'S SETTINGS FILES, in the order they are read: the one in this folder, then the one in the released program's folder (`qymcad`, beside this one) when that is another folder.
   - `pub fn machine_file(&self) -> PathBuf` - The file of what this machine remembers apart from the person's preferences.
 - `fn joined(base: &Path, relative: &str) -> PathBuf` - A `/`-separated relative path joined onto a folder, one component at a time, so the separator of every system is right.
 - `pub struct RunId` - The name of one run of the program: its process id and the second it started.

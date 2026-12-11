@@ -24,15 +24,9 @@ const QUALIFIER: &str = "tech";
 /// The second part of the id.
 const ORGANISATION: &str = "qymis";
 
-/// The name of the program's folder. Not the last part of the id: see the module comment. `qymcad-next` while the
-/// rewrite lives beside the released program, so no run of it reads or writes the released program's settings,
-/// schemes or crash journals in `qymcad`; the switch to the released folder is decided when the rewrite replaces it.
-const FOLDER: &str = "qymcad-next";
-
-/// The name of the released program's folder, beside this one under the same qualifier and organisation: where its
-/// `app.ron` is read from while [`FOLDER`] is still not that folder. Once the two names are one, this path is the own
-/// folder and is read once, not twice.
-const RELEASED_FOLDER: &str = "qymcad";
+/// The name of the program's folder. Not the last part of the id: see the module comment. The released program's
+/// folder too, so its settings, schemes and parts are found where it left them.
+const FOLDER: &str = "qymcad";
 
 /// The folder beside the executable whose presence makes the program portable.
 const PORTABLE_MARK: &str = "library";
@@ -88,7 +82,6 @@ pub enum Portability {
 pub struct Home {
     root: PathBuf,
     portability: Portability,
-    released: Option<PathBuf>,
 }
 
 impl Home {
@@ -102,9 +95,7 @@ impl Home {
     pub fn of_this_user() -> Result<Home, Refusal> {
         let dirs = directories::ProjectDirs::from(QUALIFIER, ORGANISATION, FOLDER)
             .ok_or_else(|| Refusal::failed(Phrase::new(key!("home-no-folder"))))?;
-        let released = directories::ProjectDirs::from(QUALIFIER, ORGANISATION, RELEASED_FOLDER)
-            .map(|released| released.data_dir().to_path_buf());
-        let home = Home { released, ..Home::under(dirs.data_dir().to_path_buf()) };
+        let home = Home::under(dirs.data_dir().to_path_buf());
         let beside = std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf));
         Ok(home.portable_if_marked(beside))
     }
@@ -123,14 +114,7 @@ impl Home {
     /// program and must not write where a person keeps their files.
     #[must_use]
     pub fn under(root: PathBuf) -> Home {
-        Home { root, portability: Portability::Installed, released: None }
-    }
-
-    /// The same home, reading the released program's settings from `folder` too when its own folder has none. For
-    /// checks: [`Home::of_this_user`] names the released folder itself.
-    #[must_use]
-    pub fn with_released_folder(self, folder: PathBuf) -> Home {
-        Home { released: Some(folder), ..self }
+        Home { root, portability: Portability::Installed }
     }
 
     /// The same home, portable: the parts library lives in `beside_exe/library/parts`.
@@ -183,16 +167,6 @@ impl Home {
     #[must_use]
     pub fn released_settings_file(&self) -> PathBuf {
         self.folder(Folder::Data).join(RELEASED_SETTINGS_FILE)
-    }
-
-    /// THE RELEASED PROGRAM'S SETTINGS FILES, in the order they are read: the one in this folder, then the one in the
-    /// released program's folder (`qymcad`, beside this one) when that is another folder. The first that reads is
-    /// carried.
-    #[must_use]
-    pub fn released_settings_files(&self) -> Vec<PathBuf> {
-        let own = self.released_settings_file();
-        let released = self.released.as_ref().map(|folder| folder.join(RELEASED_SETTINGS_FILE));
-        std::iter::once(own.clone()).chain(released.filter(|file| *file != own)).collect()
     }
 
     /// The file of what this machine remembers apart from the person's preferences.
