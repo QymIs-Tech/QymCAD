@@ -457,6 +457,7 @@ pub(crate) fn with_views<R>(
         context: read.context(),
         sketch: world.sketch(),
         add_on: world.add_on.as_ref(),
+        standing: &world.watched.standing,
         probe: &trials,
         zoom: zoom_of(&read.view().view),
         numbers: *world.words.numbers(),
@@ -518,5 +519,35 @@ struct Copier<'s> {
 impl BodyShapes for Copier<'_> {
     fn copy_bodies(&self, bodies: &[BodyRef]) -> Result<Vec<BodyCopy>, Refusal> {
         self.read.copy_bodies(bodies).map_err(|refused| Refusal::told(&refused, RefusalPlace::Whole))
+    }
+}
+
+/// WHAT STANDS AFTER A REBUILD, asked of the workbenches once for every revision of the derived data of a document, and
+/// each thing said once, when it first stands: a part copied into an add-on that changed in the CAD is told at the
+/// rebuild that changed it, not at every frame after. A thing is the same while its workbench, what it is about and the
+/// key of its words are: a part renamed is not said again. An undo that brings the part back clears it, and the redo
+/// that changes it again says it again - it changed again.
+pub(crate) fn watch_rebuilds(world: &mut World) {
+    let at = {
+        let read = world.session.read();
+        super::WatchedAt { doc: read.head().key, rev: read.derived().rev() }
+    };
+    if world.watched.at == Some(at) {
+        return;
+    }
+    let now = with_views(world, &Holding::default(), |_host, bench| {
+        world.registry.standing(bench, &Copier { read: world.session.read() })
+    });
+    let same = |a: &qymcad_tool::Owned<qymcad_tool::Watched>, b: &qymcad_tool::Owned<qymcad_tool::Watched>| {
+        a.bench == b.bench && a.item.about == b.item.about && a.item.notice.phrase.key == b.item.notice.phrase.key
+    };
+    let fresh: Vec<Notice> = now
+        .iter()
+        .filter(|watched| !world.watched.standing.iter().any(|before| same(before, watched)))
+        .map(|watched| watched.item.notice.clone())
+        .collect();
+    world.watched = super::Watching { at: Some(at), standing: now };
+    for notice in fresh {
+        world.session.say(notice, Source::Document);
     }
 }

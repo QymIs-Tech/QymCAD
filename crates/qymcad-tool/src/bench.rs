@@ -67,6 +67,14 @@ pub trait Workbench: Send + Sync {
     /// The section of the document it keeps: none for a CAD workbench, whose data is the document itself.
     fn section(&self) -> SectionUse;
 
+    /// WHAT STANDS AFTER A REBUILD LANDED that the person is to be told: a part an add-on copied changed in the CAD.
+    /// Asked once for every revision of the derived data; the program says each one when it first stands and hands
+    /// them back to the workbench in [`BenchView::standing`]. `shapes` copies a body as the kernel saves it, for a
+    /// comparison the recipe alone cannot settle. None by default.
+    fn after_rebuild(&self, _view: &BenchView<'_>, _shapes: &dyn crate::BodyShapes) -> Vec<Watched> {
+        Vec::new()
+    }
+
     /// The looks it asks the scene to lay on bodies while the person stands where `view` says (the bodies of a clash
     /// painted in the colour of a clash while its switch is on). The program adds them to the looks of every frame and
     /// knows no switch of a workbench by name. None by default.
@@ -309,6 +317,8 @@ pub struct BenchView<'a> {
     pub sketch: Option<Id<SketchRec>>,
     /// The add-on the person chose on the path bar.
     pub add_on: Option<&'a WorkbenchId>,
+    /// What stood after the last rebuild ([`Workbench::after_rebuild`]), each under the workbench that saw it.
+    pub standing: &'a [crate::Owned<Watched>],
     /// The trials of the session: a solve asked of a sketch as it stands (the freedom its panel tells).
     pub probe: &'a dyn TrialProbe,
     /// The reach of a pick at the zoom the view stands at: how long a distance of the screen is on the model (the
@@ -322,6 +332,15 @@ pub struct BenchView<'a> {
     /// How the window names a record it shows, in the person's words ([`qymcad_ops::ShownName`]): what a name typed
     /// at a card is told apart from the names beside it by.
     pub names: &'a qymcad_ops::ShownName<'a>,
+}
+
+/// A condition a workbench sees standing after a rebuild, and its words: said once when it first stands.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Watched {
+    /// What it is about, as the workbench names it in its rows (the item of a part in a list).
+    pub about: crate::RowCode,
+    /// What it says.
+    pub notice: Notice,
 }
 
 /// What an action or a row event of a workbench asks the program to do.

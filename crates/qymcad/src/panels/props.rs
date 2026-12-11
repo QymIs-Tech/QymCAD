@@ -37,7 +37,8 @@ impl Card<Ask> for NothingCard {
     fn wanted(&self, view: &dyn PanelView) -> Live {
         match Program::of(view) {
             Some(program)
-                if program.world.session.read().selection().is_empty()
+                if program.world.in_cad()
+                    && program.world.session.read().selection().is_empty()
                     && program.world.sketch().is_none()
                     && worked_in_unpicked(program).is_none() =>
             {
@@ -179,10 +180,11 @@ impl Card<Ask> for PickedCard {
     fn wanted(&self, view: &dyn PanelView) -> Live {
         match Program::of(view) {
             Some(program)
-                if (!program.world.session.read().selection().is_empty()
-                    && !a_part_of_a_body(program)
-                    && !of_the_sketch_open(program))
-                    || worked_in_unpicked(program).is_some() =>
+                if program.world.in_cad()
+                    && ((!program.world.session.read().selection().is_empty()
+                        && !a_part_of_a_body(program)
+                        && !of_the_sketch_open(program))
+                        || worked_in_unpicked(program).is_some()) =>
             {
                 Live::Wanted
             }

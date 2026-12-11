@@ -232,10 +232,12 @@ impl Panel<Ask> for TreePanel {
         asks
     }
 
+    /// Wanted while the CAD is worked in and no sketch is open: a sketch open gives its place to the sketch's tools, an
+    /// add-on chosen on the path bar to its own panels.
     fn live(&self, view: &dyn PanelView) -> Live {
-        match Program::of(view).and_then(|program| program.world.sketch()) {
-            Some(_) => Live::Absent,
-            None => Live::Wanted,
+        match Program::of(view) {
+            Some(program) if program.world.in_cad() && program.world.sketch().is_none() => Live::Wanted,
+            Some(_) | None => Live::Absent,
         }
     }
 }

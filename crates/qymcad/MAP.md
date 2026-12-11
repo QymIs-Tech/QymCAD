@@ -1124,7 +1124,7 @@ THE TREE OF THE DOCUMENT, drawn from the one module that says what it holds (`qy
 - `enum BarPlace` - Where the rows of the operations and the rollback bar stood this frame: what the bar is let go among.
 - `impl Panel<Ask> for TreePanel`
   - `fn fill(&mut self, ui: &mut egui::Ui, view: &dyn PanelView) -> Vec<Ask>`
-  - `fn live(&self, view: &dyn PanelView) -> Live`
+  - `fn live(&self, view: &dyn PanelView) -> Live` - Wanted while the CAD is worked in and no sketch is open: a sketch open gives its place to the sketch's tools, an add-on chosen on the path bar to its own panels.
 - `impl TreePanel`
   - `fn heading(&mut self, ui: &mut egui::Ui, drawing: &mut Drawing<'_>, heading: Heading, rows: &[&SeenRow]) -> bool` - THE HEADING of a group: its fold, the tick of the components and their count; answers whether it stands open.
   - `fn row(&mut self, ui: &mut egui::Ui, drawing: &mut Drawing<'_>, row: &SeenRow, menu: Option<menus::OperationPlace>) -> Option<egui::Rect>` - ONE ROW: its tick, its words in the look of its node, its click, double click and menu; the field of a rename in its place.
@@ -1499,6 +1499,8 @@ THE KEYS OF A FRAME, as the settings name them: a key the toolkit reports presse
 THE PROGRAM: one value owning every owner of the running program - the session, the registry of the workbenches,
 
 - `pub(crate) struct Program` - THE PROGRAM. The read view of every panel: a panel reaches it by `(view as &dyn Any).downcast_ref::<Program>()` and changes it only by the requests it returns.
+- `pub(crate) struct WatchedAt` - The document and the revision of its derived data the workbenches were asked at.
+- `pub(crate) struct Watching` - What the workbenches saw standing after a rebuild, and the revision it was asked at.
 - `pub(crate) struct World` - THE OWNERS OF THE RUNNING PROGRAM.
 - `pub(crate) struct Hand` - THE TOOL IN HAND AND THE FRAME'S OWN MEMORY.
 - `pub(crate) struct OtherKeys` - THE STEPS OF "SELECT OTHER" ITS KEYS ASKED, numbered so the view takes each once.
@@ -1517,6 +1519,7 @@ THE PROGRAM: one value owning every owner of the running program - the session, 
   - `pub(crate) fn new(tools: ToolHost) -> Hand` - The frame's memory at start, holding `tools`.
 - `impl World`
   - `pub(crate) fn with_bench<R>(&self, held: &tool::Holding, act: impl FnOnce(&BenchView<'_>) -> R) -> R` - Hand `act` what the workbenches read of where the person stands, with `held` the records the tool in hand holds ([`tool::held_records`]).
+  - `pub(crate) fn in_cad(&self) -> bool` - WHETHER THE CAD IS WORKED IN: no add-on is chosen on the path bar.
   - `pub(crate) fn add_on_lit(&self, id: &WorkbenchId) -> bool` - Whether the add-on `id` is switched on: the one test of an add-on that may be worked in.
   - `pub(crate) fn active_bench(&self) -> Option<WorkbenchId>` - The workbench worked in now: the first one that claims where the person stands.
   - `pub(crate) fn sketch(&self) -> Option<Id<SketchRec>>` - The sketch open for editing, as the session holds it - the one truth of it - while the document still holds it.
@@ -1664,6 +1667,7 @@ THE TOOL IN HAND, wired to the program: the read view its host is handed ([`Host
 - `struct Copier` - The copies of bodies the session takes, as the tool crate asks them.
 - `impl BodyShapes for Copier<'_>`
   - `fn copy_bodies(&self, bodies: &[BodyRef]) -> Result<Vec<BodyCopy>, Refusal>`
+- `pub(crate) fn watch_rebuilds(world: &mut World)` - WHAT STANDS AFTER A REBUILD, asked of the workbenches once for every revision of the derived data of a document, and each thing said once, when it first stands: a part copied into an add-on that changed in the CAD is told at the rebuild that changed it, not at every frame after.
 
 ## `qymcad::program::tree`
 

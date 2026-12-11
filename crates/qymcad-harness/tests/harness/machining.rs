@@ -42,6 +42,19 @@ fn held(driver: &Driver) -> Held {
     Held { parts: cam.parts().count(), copies: section.sides().count() }
 }
 
+/// The words `key` says of the one part brought in, named as the CAD names its part.
+fn said_of_the_part(driver: &Driver, key: qymcad_phrase::Key) -> String {
+    let code = qymcad_value::Code::new("machining").expect("a code");
+    let words = driver.harness().read(|read| {
+        let section = read.doc().section(&code)?;
+        let cam = qymcad_cam::read_section(section.main()).ok()?;
+        let component = cam.parts().next()?.part.source.component;
+        Some(qymcad_doc::display_name(&read.doc(), qymcad_doc::AnyId::Component(component)))
+    });
+    let name = words.flatten().expect("the part brought in");
+    driver.harness().say(&qymcad_phrase::Phrase::new(key).with("name", qymcad_phrase::Arg::from(name)))
+}
+
 /// The command "Bring part in" run as its button runs it.
 fn bring_in(driver: &mut Driver) {
     let bench = WorkbenchId::new("machining").expect("an id");
@@ -165,5 +178,79 @@ fn a_body_brought_in_already_is_refused_in_words_and_a_click_on_nothing_is_misse
     driver.settle().expect("the program comes to rest");
     let missed = driver.say(key!("cam-bring-in-missed"));
     assert!(!driver.widgets(&missed).is_empty(), "a click on nothing is missed in words on the window");
+    driver.quit();
+}
+
+#[test]
+fn the_tree_of_the_cad_gives_its_place_to_the_machining_and_comes_back_with_the_cad() {
+    let mut driver = crate::start("machining-tree");
+    Fixture::Block.build(&mut driver).expect("the block");
+    machining_on(&mut driver);
+    let tree = driver.say(key!("tree-title"));
+    // the card of the part worked in shows its name field's caption
+    let card = driver.say(key!("pp-name"));
+    assert!(!driver.widgets(&tree).is_empty(), "GUARD: the tree stands while the CAD is worked in");
+    assert!(!driver.widgets(&card).is_empty(), "GUARD: the card of the properties stands while the CAD is worked in");
+    press_machining(&mut driver);
+    assert!(driver.widgets(&tree).is_empty(), "the tree gave its place to the Machining");
+    assert!(driver.widgets(&card).is_empty(), "the card of the properties went with the CAD");
+    press_machining(&mut driver);
+    assert!(!driver.widgets(&tree).is_empty(), "the tree came back with the CAD");
+    driver.quit();
+}
+
+/// A point of the top of the block drilled through, beside its hole.
+const BESIDE_THE_HOLE: qymcad_math::Point3 = qymcad_math::Point3 { x: 4.0, y: 4.0, z: 10.0 };
+
+#[test]
+fn a_part_changed_in_the_cad_is_said_once_and_marked_in_the_plan() {
+    let mut driver = crate::start("machining-changed");
+    Fixture::BlockWithHole.build(&mut driver).expect("the block with its hole");
+    machining_on(&mut driver);
+    driver.click_aim(&Aim::Face(BESIDE_THE_HOLE)).expect("the block is selected");
+    driver.settle().expect("the program comes to rest");
+    press_machining(&mut driver);
+    bring_in(&mut driver);
+    assert_eq!(held(&driver).parts, 1, "GUARD: the block came in");
+    driver.escape().expect("the tool put down");
+    press_machining(&mut driver);
+    // the hole deleted in the CAD: the body of the part is the plain block now
+    let hole = driver.last_node(Some(qymcad_doc::FeatureCode::Hole)).expect("the hole");
+    let said = driver.harness().told_count();
+    driver.click(crate::row_rect(&driver, hole).center()).expect("the hole's row");
+    driver.key(egui::Key::Delete).expect("delete");
+    driver.press(key!("confirm-yes")).expect("the delete confirmed");
+    driver.settle().expect("the rebuild lands");
+    let changed: Vec<String> = driver.harness().words_since_in(said, qymcad_phrase::Tone::Warning);
+    let words = said_of_the_part(&driver, key!("cam-part-changed-notice"));
+    assert_eq!(changed, vec![words], "one warning, of the part changed by its name");
+    let settled = driver.harness().told_count();
+    driver.settle().expect("frames after the rebuild");
+    assert_eq!(driver.harness().words_since(settled), Vec::<String>::new(), "the change is said once");
+    press_machining(&mut driver);
+    let mark = driver.harness().seen().nodes.iter().any(|node| node.label.as_deref() == Some(changed[0].as_str()));
+    assert!(mark || !driver.widgets(&changed[0]).is_empty(), "the row of the part is marked: {changed:?}");
+    driver.quit();
+}
+
+#[test]
+fn a_part_deleted_in_the_cad_keeps_its_copy_and_is_said_once() {
+    let mut driver = block_brought_in("machining-gone");
+    driver.escape().expect("the tool put down");
+    press_machining(&mut driver);
+    let words = said_of_the_part(&driver, key!("cam-part-source-gone-notice"));
+    let part = driver
+        .harness()
+        .read(|read| read.doc().components().store().ids().find(|id| *id != read.doc().root()))
+        .flatten()
+        .expect("the part of the block");
+    let said = driver.harness().told_count();
+    driver.click(crate::row_rect(&driver, qymcad_doc::AnyId::Component(part)).center()).expect("the part's row");
+    driver.key(egui::Key::Delete).expect("delete");
+    driver.press(key!("confirm-yes")).expect("the delete confirmed");
+    driver.settle().expect("the rebuild lands");
+    let warned = driver.harness().words_since_in(said, qymcad_phrase::Tone::Warning);
+    assert_eq!(warned, vec![words], "one warning, of the part deleted by its name");
+    assert_eq!(held(&driver).copies, 1, "its copy is kept");
     driver.quit();
 }

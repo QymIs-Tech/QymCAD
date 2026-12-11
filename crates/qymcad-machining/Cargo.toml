@@ -14,6 +14,7 @@ qymcad-help.workspace = true
 # the data of the CAM and the operations of its section
 qymcad-cam.workspace = true
 qymcad-doc.workspace = true
+qymcad-math.workspace = true
 qymcad-pick.workspace = true
 qymcad-select.workspace = true
 qymcad-value.workspace = true

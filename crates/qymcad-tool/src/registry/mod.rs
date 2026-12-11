@@ -592,6 +592,19 @@ impl Registry {
         self.section_ops.iter().find(|s| s.bench == *bench && s.item.head().op == *op).map(|s| s.item.as_ref())
     }
 
+    /// WHAT STANDS AFTER A REBUILD for every workbench that is on ([`crate::Workbench::after_rebuild`]), each under its
+    /// workbench, in the program's order.
+    #[must_use]
+    pub fn standing(&self, view: &BenchView<'_>, shapes: &dyn crate::BodyShapes) -> Vec<Owned<crate::Watched>> {
+        self.benches
+            .iter()
+            .flat_map(|bench| {
+                let id = bench.id();
+                bench.after_rebuild(view, shapes).into_iter().map(move |item| Owned { bench: id.clone(), item })
+            })
+            .collect()
+    }
+
     /// The content of a card.
     #[must_use]
     pub fn card(&self, bench: &WorkbenchId, card: &CardKey, view: &BenchView<'_>) -> Option<DeclaredCard> {

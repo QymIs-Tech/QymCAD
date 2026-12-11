@@ -2,14 +2,17 @@
 //! was deleted there, its button that brings it in again and its cross that takes it out. The one job owned here: the
 //! rows of the plan read off the Machining's section, and the requests on the section its buttons make.
 
-use qymcad_cam::{Drift, ImportedPart, PartEntry, Seen, drift};
+use qymcad_cam::{Drift, Fingerprint, ImportedPart, PartEntry, Seen, drift};
+use qymcad_doc::SideFile;
 use qymcad_doc::{AnyId, ItemRef, display_name, shown_name};
+use qymcad_math::Bits128;
 use qymcad_phrase::{Arg, DisplayName, Notice, Phrase, Tone, key};
 use qymcad_pick::WantKind;
 use qymcad_select::Picked;
 use qymcad_tool::{
-    BenchAsk, BenchView, ItemButton, ItemDelete, ItemExtras, ItemGlyph, ItemLit, ListCarry, ListItem, ListPicked,
-    ListRow, OpCode, RowCode, SectionCode, SectionRequest, SlotKey, SlotPut, SlotValue, UiRow, WorkbenchId,
+    BenchAsk, BenchView, BodyShapes, ItemButton, ItemDelete, ItemExtras, ItemGlyph, ItemLit, ListCarry, ListItem,
+    ListPicked, ListRow, OpCode, RowCode, SectionCode, SectionRequest, SlotKey, SlotPut, SlotValue, UiRow, Watched,
+    WorkbenchId,
 };
 
 use crate::section::{CamStep, held_in};
@@ -21,26 +24,44 @@ const PART_ITEM: &str = "part-";
 /// The slot the part a row names is put in, in a request of a row.
 const PART_SLOT: &str = "part";
 
-/// How the source of `part` stands now, by its recipe alone, so the panel copies nothing as it is drawn: whether its part
-/// is gone is told for sure; a recipe that moved is told a change only once the shape is compared.
-fn standing(view: &BenchView<'_>, part: &ImportedPart) -> Drift {
-    let component = part.source.component;
-    let seen = match view.doc.component(component).and(view.facts.part_body(component)) {
-        Some(body) => view.facts.body_recipe(body).map_or(Seen::Gone, Seen::Recipe),
-        None => Seen::Gone,
-    };
-    drift(part.print, seen)
+/// WHAT STANDS OF THE PARTS after a rebuild: a part whose source changed in the CAD, or is gone from it, with the words
+/// that say so. A recipe that moved is told a change only by the shape: the body is copied as the kernel saves it and
+/// its digest compared with the copy kept, as the recipe moves with the quality of the meshes too.
+pub(crate) fn watched(view: &BenchView<'_>, code: &SectionCode, shapes: &dyn BodyShapes) -> Vec<Watched> {
+    let Ok(section) = held_in(view.doc, code) else { return Vec::new() };
+    section.parts().filter_map(|entry| watched_part(view, shapes, entry)).collect()
 }
 
-/// The mark of a part whose source moved: changed in the CAD, or gone from it.
-fn mark(drift: Drift) -> Option<Notice> {
-    let key = match drift {
-        // a recipe moves with the quality of the meshes too: a change is marked only once the shape says so
-        Drift::Same | Drift::Rebuilt | Drift::AskShape => return None,
-        Drift::Changed => key!("cam-part-changed"),
-        Drift::SourceGone => key!("cam-part-source-gone"),
+/// What is seen of the source of `part` now: gone, its recipe when it did not move, else its recipe and the digest of
+/// its shape copied; `None` when the copy could not be taken (the kernel busy), the part then keeping what stood of it.
+fn seen_of(view: &BenchView<'_>, shapes: &dyn BodyShapes, part: &ImportedPart) -> Option<Seen> {
+    let component = part.source.component;
+    let Some(body) = view.doc.component(component).and(view.facts.part_body(component)) else {
+        return Some(Seen::Gone);
     };
-    Some(Notice { tone: Tone::Warning, phrase: Phrase::new(key) })
+    let Some(recipe) = view.facts.body_recipe(body) else { return Some(Seen::Gone) };
+    if recipe == part.print.recipe {
+        return Some(Seen::Recipe(recipe));
+    }
+    let copy = shapes.copy_bodies(&[body]).ok()?.into_iter().next()?;
+    Some(Seen::Shape(Fingerprint { recipe, shape: Bits128::of(SideFile::new(copy.bytes).digest()) }))
+}
+
+/// What stands of one part, if anything.
+fn watched_part(view: &BenchView<'_>, shapes: &dyn BodyShapes, entry: PartEntry<'_>) -> Option<Watched> {
+    let part = entry.part;
+    let about = RowCode::numbered(PART_ITEM, entry.id.raw())?;
+    // the kernel busy: what stood of the part stands on, rather than its mark going and its words said again later
+    let Some(seen) = seen_of(view, shapes, part) else {
+        return view.standing.iter().map(|owned| &owned.item).find(|watched| watched.about == about).cloned();
+    };
+    let key = match drift(part.print, seen) {
+        Drift::Same | Drift::Rebuilt | Drift::AskShape => return None,
+        Drift::Changed => key!("cam-part-changed-notice"),
+        Drift::SourceGone => key!("cam-part-source-gone-notice"),
+    };
+    let phrase = Phrase::new(key).with("name", name_of(view, part));
+    Some(Watched { about, notice: Notice { tone: Tone::Warning, phrase } })
 }
 
 /// The name a row of a part shows: its part's as the CAD names it now, the name kept when it came in once the part is
@@ -56,17 +77,17 @@ fn name_of(view: &BenchView<'_>, part: &ImportedPart) -> Arg {
 }
 
 /// The row of one part.
-fn row_of(view: &BenchView<'_>, entry: PartEntry<'_>) -> Option<ListItem> {
+fn row_of(view: &BenchView<'_>, standing: &[&Watched], entry: PartEntry<'_>) -> Option<ListItem> {
     let id = RowCode::numbered(PART_ITEM, entry.id.raw())?;
     Some(ListItem {
-        id,
+        id: id.clone(),
         text: Phrase::new(key!("cam-plan-part-row")).with("name", name_of(view, entry.part)),
         icon: None,
         about: Some(AnyId::Component(entry.part.source.component)),
         delete: ItemDelete::Offered,
         lit: ItemLit::Plain,
         extras: ItemExtras {
-            mark: mark(standing(view, entry.part)),
+            mark: standing.iter().find(|watched| watched.about == id).map(|watched| watched.notice.clone()),
             button: Some(ItemButton {
                 glyph: ItemGlyph::Swap,
                 hint: Phrase::new(key!("cam-reimport-hint")),
@@ -78,12 +99,15 @@ fn row_of(view: &BenchView<'_>, entry: PartEntry<'_>) -> Option<ListItem> {
 }
 
 /// The rows of the plan: the parts brought in, or a word of what to do while there is none.
-pub(crate) fn rows(view: &BenchView<'_>, code: &SectionCode) -> Vec<UiRow> {
+pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, code: &SectionCode) -> Vec<UiRow> {
+    // the marks are what the last rebuild left standing for the Machining
+    let standing: Vec<&Watched> =
+        view.standing.iter().filter(|owned| owned.bench == *bench).map(|owned| &owned.item).collect();
     let section = match held_in(view.doc, code) {
         Ok(section) => section,
         Err(refusal) => return vec![UiRow::Note(Notice::of(&refusal).phrase)],
     };
-    let items: Vec<ListItem> = section.parts().filter_map(|entry| row_of(view, entry)).collect();
+    let items: Vec<ListItem> = section.parts().filter_map(|entry| row_of(view, &standing, entry)).collect();
     if items.is_empty() {
         return vec![UiRow::Note(Phrase::new(key!("cam-plan-no-parts")))];
     }

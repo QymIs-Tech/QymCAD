@@ -20,6 +20,7 @@ A workbench: an interface plus what that interface calls. The one job owned here
 - `pub struct BenchHead` - The name, icon and help section of a workbench.
 - `pub enum Claim` - Whether a workbench is the one worked in.
 - `pub struct BenchView` - What a workbench reads: the document and the numbers of its values, the facts of the derived data, the selection, the component path worked in, the open sketch, the add-on chosen on the path bar and the switches of the path bar.
+- `pub struct Watched` - A condition a workbench sees standing after a rebuild, and its words: said once when it first stands.
 - `pub struct ActOutcome` - What an action or a row event of a workbench asks the program to do.
 - `pub enum BenchAsk` - One ask of a workbench.
 - `pub struct SwitchSet` - A switch set from a panel.
@@ -1090,6 +1091,7 @@ The registry: what every workbench that is on contributes, gathered once and che
   - `pub fn contracts(&self) -> &[ToolContract]` - The contracts of the tools.
   - `pub fn section_of(&self, bench: &WorkbenchId) -> Option<&SectionCode>` - The code of the section the add-on `bench` keeps, when it is on and keeps one.
   - `pub fn section_op(&self, bench: &WorkbenchId, op: &OpCode) -> Option<&dyn SectionOp>` - An operation of an add-on on its section.
+  - `pub fn standing(&self, view: &BenchView<'_>, shapes: &dyn crate::BodyShapes) -> Vec<Owned<crate::Watched>>` - WHAT STANDS AFTER A REBUILD for every workbench that is on ([`crate::Workbench::after_rebuild`]), each under its workbench, in the program's order.
   - `pub fn card(&self, bench: &WorkbenchId, card: &CardKey, view: &BenchView<'_>) -> Option<DeclaredCard>` - The content of a card.
   - `pub fn record_card(&self, record: qymcad_doc::AnyId, view: &BenchView<'_>) -> Option<Owned<DeclaredCard>>` - The card a workbench shows for a record of its own picked outside its work ([`Workbench::record_card`]), with the workbench its events go back to; the first workbench that has one.
   - `pub fn panel(&self, bench: &WorkbenchId, panel: &PanelCode, view: &BenchView<'_>) -> Option<DeclaredPanel>` - The content of a panel.

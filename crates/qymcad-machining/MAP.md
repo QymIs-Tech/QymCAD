@@ -49,6 +49,7 @@ The Machining workbench: the work of a part on a machine tool, in setups and ope
   - `fn card(&self, _card: &CardKey, _view: &BenchView<'_>) -> DeclaredCard` - The Machining declares no card yet.
   - `fn panel(&self, panel: &PanelCode, view: &BenchView<'_>) -> DeclaredPanel` - The plan of work: the parts brought in, each with its mark, or a word of what to do while there is none.
   - `fn ui_event(&self, event: &UiEvent, view: &BenchView<'_>) -> ActOutcome` - The button of a row of the plan brings its part in again; its cross takes it out.
+  - `fn after_rebuild(&self, view: &BenchView<'_>, shapes: &dyn qymcad_tool::BodyShapes) -> Vec<qymcad_tool::Watched>` - A part brought in whose source changed in the CAD, or is gone from it.
   - `fn section(&self) -> SectionUse` - The parts brought in, kept in the Machining's own section of the document.
 
 ## `qymcad_machining::plan`
@@ -58,11 +59,12 @@ The panel "Work plan": the parts brought into the machining, each with its mark 
 - `pub(crate) const PARTS: &str` - The code of the list of the parts.
 - `const PART_ITEM: &str` - The beginning of the code of the item of a part: the number of its id follows.
 - `const PART_SLOT: &str` - The slot the part a row names is put in, in a request of a row.
-- `fn standing(view: &BenchView<'_>, part: &ImportedPart) -> Drift` - How the source of `part` stands now, by its recipe alone, so the panel copies nothing as it is drawn: whether its part is gone is told for sure; a recipe that moved is told a change only once the shape is compared.
-- `fn mark(drift: Drift) -> Option<Notice>` - The mark of a part whose source moved: changed in the CAD, or gone from it.
+- `pub(crate) fn watched(view: &BenchView<'_>, code: &SectionCode, shapes: &dyn BodyShapes) -> Vec<Watched>` - WHAT STANDS OF THE PARTS after a rebuild: a part whose source changed in the CAD, or is gone from it, with the words that say so.
+- `fn seen_of(view: &BenchView<'_>, shapes: &dyn BodyShapes, part: &ImportedPart) -> Option<Seen>` - What is seen of the source of `part` now: gone, its recipe when it did not move, else its recipe and the digest of its shape copied; `None` when the copy could not be taken (the kernel busy), the part then keeping what stood of it.
+- `fn watched_part(view: &BenchView<'_>, shapes: &dyn BodyShapes, entry: PartEntry<'_>) -> Option<Watched>` - What stands of one part, if anything.
 - `fn name_of(view: &BenchView<'_>, part: &ImportedPart) -> Arg` - The name a row of a part shows: its part's as the CAD names it now, the name kept when it came in once the part is gone.
-- `fn row_of(view: &BenchView<'_>, entry: PartEntry<'_>) -> Option<ListItem>` - The row of one part.
-- `pub(crate) fn rows(view: &BenchView<'_>, code: &SectionCode) -> Vec<UiRow>` - The rows of the plan: the parts brought in, or a word of what to do while there is none.
+- `fn row_of(view: &BenchView<'_>, standing: &[&Watched], entry: PartEntry<'_>) -> Option<ListItem>` - The row of one part.
+- `pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, code: &SectionCode) -> Vec<UiRow>` - The rows of the plan: the parts brought in, or a word of what to do while there is none.
 - `pub(crate) struct RowAsk` - What a row of the plan asks of the Machining.
 - `pub(crate) fn row_request(view: &BenchView<'_>, ask: &RowAsk<'_>, picked: &ListPicked) -> Option<BenchAsk>` - THE REQUEST A ROW OF THE PLAN MAKES: its part brought in again, or taken out, as a request on the section naming the part by the body it was copied from; `None` for an item that is no part of the section.
 

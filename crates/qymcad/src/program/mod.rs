@@ -57,6 +57,25 @@ pub(crate) struct Program {
 
 impl PanelView for Program {}
 
+/// The document and the revision of its derived data the workbenches were asked at.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct WatchedAt {
+    /// The key of the document.
+    pub(crate) doc: qymcad_doc::DocKey,
+    /// The revision of its derived data.
+    pub(crate) rev: qymcad_rebuild::DerivedRev,
+}
+
+/// What the workbenches saw standing after a rebuild, and the revision it was asked at.
+#[derive(Default)]
+pub(crate) struct Watching {
+    /// The document and the revision of its derived data last asked at: a revision number alone may come again with
+    /// another document.
+    pub(crate) at: Option<WatchedAt>,
+    /// What stood then, under the workbench that saw it.
+    pub(crate) standing: Vec<qymcad_tool::Owned<qymcad_tool::Watched>>,
+}
+
 /// THE OWNERS OF THE RUNNING PROGRAM.
 pub(crate) struct World {
     /// The run: its journal, its lock, its end. Shared with the session, which writes the journal through it.
@@ -99,6 +118,9 @@ pub(crate) struct World {
     /// The add-on chosen on the path bar to work in (the Machining), view state of the window: kept while the program
     /// runs, never saved, let go when the add-on is switched off.
     pub(crate) add_on: Option<WorkbenchId>,
+    /// What the workbenches saw standing after the last rebuild, and the revision of the derived data they were asked
+    /// at: each said once, when it first stood ([`qymcad_tool::Workbench::after_rebuild`]).
+    pub(crate) watched: Watching,
     /// The defaults and the memory of the tools.
     pub(crate) tool_settings: ToolSettings,
     /// The section of the view a tool asked for.
@@ -321,6 +343,12 @@ impl World {
     /// ([`tool::held_records`]).
     pub(crate) fn with_bench<R>(&self, held: &tool::Holding, act: impl FnOnce(&BenchView<'_>) -> R) -> R {
         tool::with_views(self, held, |_host, bench| act(bench))
+    }
+
+    /// WHETHER THE CAD IS WORKED IN: no add-on is chosen on the path bar. The tree of the document and the program's
+    /// cards of the properties stand only then; an add-on worked in shows its own panels in their places.
+    pub(crate) fn in_cad(&self) -> bool {
+        self.add_on.is_none()
     }
 
     /// Whether the add-on `id` is switched on: the one test of an add-on that may be worked in.

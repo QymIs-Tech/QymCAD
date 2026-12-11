@@ -69,6 +69,8 @@ impl Program {
                 self.world.tool_settings.values = crate::registry::tool_defaults(&self.world.store, &registry).values;
                 let words_changed = registry.words() != self.world.registry.words();
                 self.world.registry = registry;
+                // the workbenches now on are asked again what stands, the ones off leaving theirs
+                self.world.watched.at = None;
                 // an add-on switched off is worked in no more
                 if !self.world.add_on.as_ref().is_some_and(|id| self.world.add_on_lit(id)) {
                     self.world.add_on = None;

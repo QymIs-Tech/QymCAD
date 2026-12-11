@@ -111,7 +111,7 @@ impl Workbench for MachiningBench {
     /// The plan of work: the parts brought in, each with its mark, or a word of what to do while there is none.
     fn panel(&self, panel: &PanelCode, view: &BenchView<'_>) -> DeclaredPanel {
         if *panel == self.plan {
-            DeclaredPanel { rows: plan::rows(view, &self.section) }
+            DeclaredPanel { rows: plan::rows(view, &self.id, &self.section) }
         } else {
             DeclaredPanel { rows: Vec::new() }
         }
@@ -135,6 +135,11 @@ impl Workbench for MachiningBench {
             | UiEvent::ListCarried(_) => None,
         };
         ActOutcome { asks: ask.into_iter().collect() }
+    }
+
+    /// A part brought in whose source changed in the CAD, or is gone from it.
+    fn after_rebuild(&self, view: &BenchView<'_>, shapes: &dyn qymcad_tool::BodyShapes) -> Vec<qymcad_tool::Watched> {
+        plan::watched(view, &self.section, shapes)
     }
 
     /// The parts brought in, kept in the Machining's own section of the document.

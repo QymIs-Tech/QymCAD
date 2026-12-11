@@ -10,8 +10,10 @@ with it, with no restart. It keeps the parts brought in in its own section of th
 three operations of that section - bring bodies in as one step, bring a part in again, take it out - turn a request
 into an operation of the data of the CAM (`qymcad-cam`), the bodies brought in copied by the program as the kernel
 saves them. The tool "Bring part in" takes the bodies selected before it at once, or waits for a click on a body.
-The plan lists the parts brought in, each marked when its part changed in the CAD or is gone there, with its button
-that brings it in again and its cross that takes it out.
+The plan lists the parts brought in, with its button that brings a part in again and its cross that takes it out.
+After every rebuild the Machining tells a part whose source changed in the CAD - by its recipe, and when the recipe
+moved by copying the body and comparing its shape with the copy kept - or is gone there: said once, and marked on its
+row.
 
 ## Doors
 - `MachiningBench::new`, `MachiningBench` - the workbench, as the program's list of built-in workbenches holds it
