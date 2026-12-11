@@ -30,6 +30,7 @@ the accessibility tree, as the session, as a picture of the 3D view and as a pic
 - `main` - the binary that runs the program until its window closes
 - `StartFailure` - why a start cannot go on (the kernel among the reasons), said by the system's own message
 - `harness::HistoryMove` - the way of the history an item of the Edit menu takes, which a check names the item by
+- `harness::built_in_add_ons`, `harness::MACHINING` - the add-ons the program ships, which a check switches on before it starts, and the code of the Machining a check names it by
 - `harness::Harness::start`, `Harness::start_greeted`, `HarnessStart`, `MachineGraphics`, `ScreenSize`, `ThisCopy`, `AnswerFrom`, `WindowDensity` - the program started for a check on a given home, language, window size, pixels a point and graphics, as a given copy (a release or not, how it is installed, whether a check of updates asks the site or is given its answer); greeted, the start screen stands as a person's start shows it
 - `Harness::window_would_not_open` - a start whose window fails on the graphics it planned, ended as a failed start ends, with its report
 - `Harness::frame`, `Harness::settle`, `Harness::busy`, `Busy`, `Harness::sign_shown`, `Harness::quit` - run one frame with the toolkit's raw input, run frames until the program is at rest, whether a job runs, whether the sign of a rebuild is still painted, end the program as a closed window ends it

@@ -194,6 +194,7 @@ The contract of a tool: what the harness checks of every tool, built-in or plugi
 What a tool leaves behind, as the harness measures it: one body, separate pieces, several bodies, a sheet, the
 
 - `pub enum Outcome` - What a tool leaves behind, as the harness measures it.
+- `pub struct SectionOutcome` - The section an add-on keeps, as the harness measures it: its code and the side files it holds (the copies of the bodies an add-on keeps).
 - `pub struct DatumOutcome` - A datum a tool made: where it stands and whether a part or an assembly holds it.
 - `pub enum DatumStands` - Where a datum stands: the kind of datum is the variant.
 - `pub struct Within` - An outcome measured within a tolerance of volume.

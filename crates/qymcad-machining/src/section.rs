@@ -8,10 +8,11 @@ use std::sync::Arc;
 use qymcad_cam::{
     Bring, CamOp, CamSection, CopyHeld, ImportAsk, PartCopyId, PartSource, ReimportAsk, RemoveAsk, read_section,
 };
-use qymcad_doc::{BodyRef, DocView, Refusal, RefusalPlace, Section, SectionChange, part_of_body};
+use qymcad_doc::{AnyId, BodyRef, DocView, ItemRef, Refusal, RefusalPlace, Section, SectionChange, part_of_body};
 use qymcad_phrase::{Phrase, Said, Tone, key};
+use qymcad_select::Picked;
 use qymcad_tool::kit::{KitFault, builtin};
-use qymcad_tool::{OpCode, SectionCode, SectionCtx, SectionOp, SectionOpHead, SectionRequest};
+use qymcad_tool::{OpCode, SectionCode, SectionCtx, SectionOp, SectionOpHead, SectionRequest, SlotValue};
 
 /// What an operation of the section does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -99,9 +100,26 @@ pub(crate) fn held_in(doc: DocView<'_>, code: &SectionCode) -> Result<CamSection
     doc.section(code.code()).map_or_else(|| Ok(CamSection::default()), held)
 }
 
-/// The bodies the picks of `request` name.
-fn bodies(request: &SectionRequest) -> Vec<BodyRef> {
-    request.picks.iter().filter_map(|put| put.value.body()).collect()
+/// THE BODIES THE PICKS OF `request` NAME, each once, in the order picked: a body picked, the body of a face or an edge
+/// picked, or the body a part picked whole stands for now (a click on a part of an assembly picks the part).
+///
+/// # Errors
+///
+/// A thing picked whole that stands for no body of a part (a sub-assembly, a part with no body yet).
+fn brought(request: &SectionRequest, ctx: &SectionCtx<'_>) -> Result<Vec<BodyRef>, Refusal> {
+    let mut bodies: Vec<BodyRef> = Vec::new();
+    for put in &request.picks {
+        let body =
+            if let SlotValue::Item(Picked { item: ItemRef::Record(AnyId::Component(part)), sub: None }) = &put.value {
+                Some(ctx.facts.part_body(*part).ok_or_else(|| told(&MachiningSaid::PickNoBody))?)
+            } else {
+                put.value.body()
+            };
+        if let Some(body) = body.filter(|body| !bodies.contains(body)) {
+            bodies.push(body);
+        }
+    }
+    Ok(bodies)
 }
 
 /// The body `body` of the CAD to bring in: its part, the name of the part now, the recipe that left it, and its copy
@@ -122,7 +140,7 @@ fn bring(ctx: &SectionCtx<'_>, body: BodyRef) -> Result<Bring, Refusal> {
 /// The part of the section the first body picked was copied from, and the body that stands for its part in the CAD
 /// now: a row of the plan names its part by that body, one part to a body.
 fn picked_part(request: &SectionRequest, held: &CamSection, ctx: &SectionCtx<'_>) -> Result<PickedPart, Refusal> {
-    let body = bodies(request).into_iter().next().ok_or_else(|| told(&MachiningSaid::PartAbsent))?;
+    let body = brought(request, ctx)?.into_iter().next().ok_or_else(|| told(&MachiningSaid::PartAbsent))?;
     let part = held.part_of(body).ok_or_else(|| told(&MachiningSaid::PartAbsent))?;
     let component =
         held.part(part).map(|entry| entry.source.component).ok_or_else(|| told(&MachiningSaid::PartAbsent))?;
@@ -140,7 +158,8 @@ impl CamSectionOp {
     fn cam_op(&self, request: &SectionRequest, held: &CamSection, ctx: &SectionCtx<'_>) -> Result<CamOp, Refusal> {
         match self.step {
             CamStep::Import => {
-                let bodies = bodies(request).into_iter().map(|body| bring(ctx, body)).collect::<Result<_, _>>()?;
+                let bodies =
+                    brought(request, ctx)?.into_iter().map(|body| bring(ctx, body)).collect::<Result<_, _>>()?;
                 Ok(CamOp::Import(ImportAsk { bodies }))
             }
             CamStep::Reimport => {
@@ -166,7 +185,7 @@ impl SectionOp for CamSectionOp {
     /// The bodies brought in, or the body that stands for the part brought in again now.
     fn copies_of(&self, request: &SectionRequest, ctx: &SectionCtx<'_>) -> Vec<BodyRef> {
         match self.step {
-            CamStep::Import => bodies(request),
+            CamStep::Import => brought(request, ctx).unwrap_or_default(),
             CamStep::Reimport => held_in(ctx.doc, &self.section)
                 .ok()
                 .and_then(|held| picked_part(request, &held, ctx).ok())

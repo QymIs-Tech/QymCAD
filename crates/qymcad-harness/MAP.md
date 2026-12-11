@@ -883,6 +883,7 @@ WHAT A TOOL LEFT BEHIND, MEASURED AS A PERSON SEES IT: the bodies the scene show
 - `struct Slack` - The volume slack an outcome is measured within.
 - `fn compare(driver: &mut Driver, expected: &Outcome, before: &Snapshot, slack: &mut Slack, out: &mut Vec<Mismatch>)`
 - `pub fn measure_like(driver: &mut Driver, like: &Outcome) -> Option<Outcome>` - THE PROGRAM MEASURED IN THE SHAPE OF `like`: the same kind of outcome, every number of it read from what is shown; `None` when nothing of that kind is shown.
+- `fn section(driver: &Driver, code: &str) -> Option<SectionOutcome>` - The section of `code` the document holds, by the side files it holds; `None` for a document that holds none.
 - `struct Placed` - A datum of the timeline and the part whose node holds it.
 - `fn last_datum(driver: &Driver) -> Option<DatumOutcome>` - THE LAST DATUM OF THE TIMELINE as the rebuild placed it, and the kind of the component holding it; `None` with no datum made or none placed.
 - `fn compare_datum(pair: Against<&DatumOutcome>, out: &mut Vec<Mismatch>)` - The datum `pair.got` against `pair.want`: the same level, and standing where it is wanted - a plane holding the plane wanted, an axis through the points of the one wanted and parallel to it, a point at the point - within the sameness of a point, the axes parallel within `tol::PARALLEL`.
@@ -1049,6 +1050,15 @@ THE CAP OF THE CHAIN OF REAL USE: a part of its own beside the housing, a block 
 - `const WALL: f64` - Its wall: thinner than the rounding's radius.
 - `pub(super) fn cap(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>` - THE CAP: a new part, its sketch on XY beside the housing, extruded 10; its top front edge rounded 2, the rounding tangent to the top and to the front; shelled 1 from its top with "Tangent chain" ticked - the top, the rounding and the front running on tangentially from it open, the front meeting the sides and the bottom at sharp edges where the chain stops: a scoop walled at its back, sides and bottom.
 - `fn back_edge_projected(driver: &mut Driver) -> Result<StepKind, DriverError>` - The projection taken with "Pick in 3D" ticked, the back bottom edge of the cap clicked in the space shown, Enter.
+
+## `qymcad_harness::user_case::machining`
+
+THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of the add-ons, chosen on the path bar,
+
+- `pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch)` - THE HOUSING BROUGHT INTO THE MACHINING: switched on, chosen, the front of the housing selected and brought in as one step, its copy in the section; the CAD worked in again after.
+- `fn machining_on(driver: &mut Driver) -> Result<(), DriverError>` - The Machining ticked on the page of the add-ons, the settings closed again.
+- `fn choose(driver: &mut Driver) -> Result<(), DriverError>` - The button of the Machining on the path bar pressed.
+- `fn bring_in(driver: &mut Driver, aim: &Aim) -> Result<StepKind, DriverError>` - The body at `aim` selected, the Machining chosen, "Bring part in" run; the section then holds one copy.
 
 ## `qymcad_harness::user_case::patterns`
 

@@ -32,6 +32,21 @@ use qymcad_words::SystemLocale;
 
 /// The way of the history an item of the Edit menu takes, which a check names the item by.
 pub use crate::ask::HistoryMove;
+
+/// The code of the Machining: its workbench and its section of the document, as a check names them.
+pub const MACHINING: &str = qymcad_machining::CODE;
+
+/// THE ADD-ONS THE PROGRAM SHIPS, by the code their switch is kept under: what a check switches on before the program
+/// starts, so the tools of every add-on register beside the CAD's. None when a built-in workbench refused to be made.
+#[must_use]
+pub fn built_in_add_ons() -> Vec<qymcad_settings::WorkbenchCode> {
+    crate::registry::built_in()
+        .unwrap_or_default()
+        .iter()
+        .filter(|bench| matches!(bench.kind(), qymcad_tool::BenchKind::AddOn(_)))
+        .map(|bench| bench.id().settings_code().clone())
+        .collect()
+}
 pub use crate::panels::updates::{AnswerFrom, ThisCopy};
 use crate::program::Program;
 use crate::start::{Canvas, Drawing, FailedStart, PluginLoad, StartAsk, StartFailure};

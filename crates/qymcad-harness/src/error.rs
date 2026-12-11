@@ -134,6 +134,13 @@ pub enum DriverError {
         /// The raster's refusal.
         refused: PictureRefused,
     },
+    /// The section an add-on keeps holds another count of side files than a step made.
+    SectionHolds {
+        /// The code of the section.
+        code: String,
+        /// The side files it holds.
+        sides: usize,
+    },
     /// A fixture a contract names is not built by the harness.
     NoSuchFixture {
         /// The fixture.
@@ -189,6 +196,7 @@ impl fmt::Display for DriverError {
             DriverError::NoOpenSketch => write!(f, "a point of the sheet was aimed at with no sketch open"),
             DriverError::NoSuchNode { kind } => write!(f, "no row of the tree shows a node {kind:?}"),
             DriverError::NothingAsked => write!(f, "the program has no chooser waiting"),
+            DriverError::SectionHolds { code, sides } => write!(f, "the section {code} holds {sides} side files"),
             DriverError::StillBusy { frames, running } => {
                 write!(f, "the program did not come to rest in {frames} frames: {running:?}")
             }

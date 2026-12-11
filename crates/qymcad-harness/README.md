@@ -52,7 +52,7 @@ of every registered tool, generated chains of edits with their round trips, and 
 - `run_contract_only`, `Only`, `ContractReport`, `PointReport`, `PointAnswer`, `PointFault`, `AfterSeen`, `Gap`, `LeftOver` - the points of one tool's contract driven through the window from fresh fixtures, each passed, failed with why, passed over or skipped, and what the contract left of the window (the sections of the settings, windows, a tool in hand) otherwise than its own fixture found it
 - `user_case`, `CaseReport`, `user_tour`, `TourPart`, `TourReport` - the chain of real use with `check_all` after every step, and the tour of the registry, a share of its tools a part
 - `edit_chain`, `edit_step`, `run_chain`, `ChainBudget`, `ChainBudget::of`, `ChainReport`, `ChainReport::holds`, `EditStep`, `Heavy`, `TOOL_PLACES` - generated chains of edits for a tier, run on a new part, checked after every step and by the round trips (undo all and redo all, save and open)
-- `DriverError`, `StillRuns` - why the driver could not do what a check asked, with the missing target named (a click the view hides, a side the cube has no place of)
+- `DriverError`, `StillRuns` - why the driver could not do what a check asked, with the missing target named (a click the view hides, a side the cube has no place of, a section of an add-on holding another count of copies)
 - `Driver::fields_at_geometry` - every field of the view after a caption the box writes more than once (the X of an origin and of a direction)
 
 ## Must not

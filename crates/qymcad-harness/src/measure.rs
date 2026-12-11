@@ -12,8 +12,8 @@ use qymcad_mesh::Built;
 use qymcad_rebuild::Sheetness;
 use qymcad_scene::{SceneItem, Standing};
 use qymcad_tool::{
-    BodiesOutcome, BodyOutcome, DatumOutcome, DatumStands, Outcome, PartsOutcome, PiecesOutcome, SheetOutcome,
-    SketchOutcome,
+    BodiesOutcome, BodyOutcome, DatumOutcome, DatumStands, Outcome, PartsOutcome, PiecesOutcome, SectionOutcome,
+    SheetOutcome, SketchOutcome,
 };
 
 use crate::check::Snapshot;
@@ -156,6 +156,10 @@ fn compare(driver: &mut Driver, expected: &Outcome, before: &Snapshot, slack: &m
                 out.push(Mismatch::Changed);
             }
         }
+        Outcome::Section(want) => match measure_like(driver, expected) {
+            Some(Outcome::Section(got)) if got == *want => {}
+            Some(_) | None => out.push(Mismatch::Nothing),
+        },
         Outcome::Datum(want) => match measure_like(driver, expected) {
             Some(Outcome::Datum(got)) => compare_datum(Against { want, got: &got }, out),
             Some(_) | None => out.push(Mismatch::Nothing),
@@ -218,9 +222,17 @@ pub fn measure_like(driver: &mut Driver, like: &Outcome) -> Option<Outcome> {
         Outcome::Parts(_) => parts(driver).map(Outcome::Parts),
         Outcome::Sketch(_) => sketch(driver).map(Outcome::Sketch),
         Outcome::Datum(_) => last_datum(driver).map(Outcome::Datum),
+        Outcome::Section(like) => section(driver, &like.code).map(Outcome::Section),
         Outcome::Unchanged => Some(Outcome::Unchanged),
         Outcome::Within(within) => measure_like(driver, &within.outcome),
     }
+}
+
+/// The section of `code` the document holds, by the side files it holds; `None` for a document that holds none.
+fn section(driver: &Driver, code: &str) -> Option<SectionOutcome> {
+    let code = qymcad_value::Code::new(code).ok()?;
+    let sides = driver.harness().read(|read| read.doc().section(&code).map(|section| section.sides().count()))??;
+    Some(SectionOutcome { code: code.as_str().to_owned(), sides: qymcad_value::count32(sides) })
 }
 
 /// A datum of the timeline and the part whose node holds it.
@@ -340,6 +352,7 @@ fn compare_measured(pair: Against<&Outcome>, slack: &Slack, out: &mut Vec<Mismat
             | Outcome::Parts(_)
             | Outcome::Sketch(_)
             | Outcome::Datum(_)
+            | Outcome::Section(_)
             | Outcome::Unchanged
             | Outcome::Within(_),
             _,

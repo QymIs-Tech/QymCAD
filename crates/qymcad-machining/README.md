@@ -9,7 +9,8 @@ panel "Work plan", the tick of that panel on its page of the settings, its secti
 with it, with no restart. It keeps the parts brought in in its own section of the document (`SectionUse::Own`): its
 three operations of that section - bring bodies in as one step, bring a part in again, take it out - turn a request
 into an operation of the data of the CAM (`qymcad-cam`), the bodies brought in copied by the program as the kernel
-saves them. The tool "Bring part in" takes the bodies selected before it at once, or waits for a click on a body.
+saves them. The tool "Bring part in" takes the bodies, or the parts picked whole, selected before it at once, or waits for a click
+on a body; its contract and its step of the chain of real use check it.
 The plan lists the parts brought in, with its button that brings a part in again and its cross that takes it out.
 After every rebuild the Machining tells a part whose source changed in the CAD - by its recipe, and when the recipe
 moved by copying the body and comparing its shape with the copy kept - or is gone there: said once, and marked on its
@@ -17,6 +18,7 @@ row.
 
 ## Doors
 - `MachiningBench::new`, `MachiningBench` - the workbench, as the program's list of built-in workbenches holds it
+- `CODE` - the code of the Machining: its workbench, settings, panels and section of the document are kept under it
 
 ## Must not
 - depend on another workbench, the session, the shell or egui: what it reads comes through `BenchView`

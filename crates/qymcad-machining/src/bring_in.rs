@@ -8,11 +8,12 @@ use qymcad_phrase::key;
 use qymcad_pick::{PickScope, WantKind, Wants};
 use qymcad_tool::kit::{KitFault, builtin, head};
 use qymcad_tool::{
-    After, AfterApply, Back, BoxLayout, BoxPlace, CommandId, CommandPlace, CommandRow, Derived, Draft, Ends, Flow,
-    Follow, FrameHooks, HitAnswer, IconId, IconRef, LitBy, Made, Need, Needs, OpCode, Pick, PressAnswer, PressKey,
-    PreviewKind, Product, ProductKind, Remember, ReopenTarget, Reset, Runs, SectionRequest, Shelf, Shown, SlotKey,
-    SlotPut, SlotSpec, Takes, TakesBefore, Tool, ToolRead, ToolRun, ToolSpec, ToolStart, ToolState, Wanted,
-    WorkbenchId, usual,
+    After, AfterApply, Aim, Back, BoxLayout, BoxPlace, Budget, CommandId, CommandPlace, CommandRow, ContextCase,
+    ContextKind, ContractPoint, Derived, Draft, Ends, Flow, Follow, FrameHooks, HitAnswer, IconId, IconRef, LitBy,
+    Made, ModeOutcome, Need, Needs, OpCode, Outcome, Pick, PressAnswer, PressKey, PreviewKind, Product, ProductKind,
+    RefusalKind, Remember, ReopenTarget, Reset, Runs, SectionOutcome, SectionRequest, Shelf, Shown, Skip, SkipWhy,
+    SlotKey, SlotPut, SlotSpec, TakenBy, Takes, TakesBefore, Tool, ToolContract, ToolRead, ToolRun, ToolSpec,
+    ToolStart, ToolState, Wanted, WorkbenchId, WrongAim, usual,
 };
 
 /// The code of the tool and of its command.
@@ -50,7 +51,8 @@ impl BringIn {
                 ask: builtin(key!("cam-bring-in-ask")),
                 readout: builtin(key!("opt-selected-n")),
                 wants: Wants { kinds: vec![WantKind::Body], scope: PickScope::AnyVisible },
-                rows: Vec::new(),
+                // a part picked whole, as a click on a part of an assembly picks it
+                rows: vec![qymcad_tool::RowKind::Component],
                 takes: Takes::Many { max: None },
                 need: Need::Required,
                 before: TakesBefore::FromSelection,
@@ -165,5 +167,57 @@ impl FrameHooks for BringIn {
     /// A click on nothing is refused in words, the tool staying in hand.
     fn missed(&self, _state: &ToolState) -> Option<Refusal> {
         Some(Refusal::said(qymcad_phrase::Phrase::new(key!("cam-bring-in-missed")), qymcad_doc::RefusalPlace::Whole))
+    }
+}
+
+/// How long Apply may take: a copy of a body as the kernel saves it and one step of the document, held to the budget the
+/// tools of the Assembly hold.
+const APPLY: std::time::Duration = std::time::Duration::from_secs(10);
+/// How long one frame may take.
+const FRAME: std::time::Duration = std::time::Duration::from_millis(2000);
+
+impl BringIn {
+    /// THE CONTRACT of the tool: on the block, a click on its top brings it in, one copy in the Machining's section, one
+    /// step named "Bring parts into the machining"; a click on nothing is a miss.
+    ///
+    /// # Errors
+    ///
+    /// The code of the fixture is no code.
+    pub(crate) fn contract(&self) -> Result<ToolContract, KitFault> {
+        let brought = Outcome::Section(SectionOutcome { code: crate::CODE.to_owned(), sides: 1 });
+        Ok(ToolContract {
+            tool: self.spec.id.clone(),
+            taken: TakenBy::Command,
+            fixture: qymcad_tool::kit::fixture("block")?,
+            fixtures: Vec::new(),
+            picks: vec![Aim::Face(qymcad_tool::kit::BLOCK.top())],
+            wrong: vec![WrongAim { aim: Aim::Space(qymcad_tool::kit::NOWHERE), refused: RefusalKind::Missed }],
+            typical: Vec::new(),
+            items: Vec::new(),
+            sequences: Vec::new(),
+            reopened: Vec::new(),
+            words: Vec::new(),
+            modes: Vec::new(),
+            switches: Vec::new(),
+            result: brought.clone(),
+            node: None,
+            undo: Some(builtin(key!("cam-step-import"))),
+            undo_steps: 1,
+            kernel_refusal: None,
+            upstream: None,
+            dependency: None,
+            // a part at the root, and a part of an assembly brought in from the assembly over it, as a machining takes
+            // a part out of a large assembly
+            contexts: [ContextKind::RootPart, ContextKind::AssemblyOverPart]
+                .into_iter()
+                .map(|context| ContextCase { context, outcome: ModeOutcome::Builds(brought.clone()) })
+                .collect(),
+            curves: Vec::new(),
+            budget: Budget { apply: APPLY, frame: FRAME },
+            skips: vec![
+                Skip { point: ContractPoint::ValidValues, why: SkipWhy::NoFields },
+                Skip { point: ContractPoint::Reopen, why: SkipWhy::NoNode },
+            ],
+        })
     }
 }

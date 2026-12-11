@@ -121,6 +121,8 @@ WHAT THE TOOLS KEEP between their takes, read and forgotten for a check: the one
 
 THE ONE DOOR A CHECK DRIVES THE PROGRAM THROUGH: the program started on a home the check gives, the system's file
 
+- `pub const MACHINING: &str` - The code of the Machining: its workbench and its section of the document, as a check names them.
+- `pub fn built_in_add_ons() -> Vec<qymcad_settings::WorkbenchCode>` - THE ADD-ONS THE PROGRAM SHIPS, by the code their switch is kept under: what a check switches on before the program starts, so the tools of every add-on register beside the CAD's.
 - `const FRAME_SECONDS: f64` - The time between two frames a check runs, seconds: a 60 Hz display.
 - `pub struct WindowShot` - A picture of the whole window and the meshes it could not draw.
 - `pub struct ScreenSize` - The size of the window, points.

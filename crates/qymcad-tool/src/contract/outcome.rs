@@ -21,11 +21,23 @@ pub enum Outcome {
     Sketch(SketchOutcome),
     /// A datum made, and the level of the component holding it.
     Datum(DatumOutcome),
+    /// The section an add-on keeps, by what it holds.
+    Section(SectionOutcome),
     /// The document key is the one before: a tool that changes the view or nothing.
     Unchanged,
     /// An outcome whose volumes are measured within a tolerance (a thread, a body of a mesh): the volume of a body or
     /// of pieces may differ from the outcome's by up to `within`.
     Within(Box<Within>),
+}
+
+/// The section an add-on keeps, as the harness measures it: its code and the side files it holds (the copies of the
+/// bodies an add-on keeps).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SectionOutcome {
+    /// The code of the section.
+    pub code: String,
+    /// The side files it holds.
+    pub sides: u32,
 }
 
 /// A datum a tool made: where it stands and whether a part or an assembly holds it.

@@ -18,9 +18,21 @@ use std::path::Path;
 
 use qymcad_harness::{CheckHome, Driver, Machine};
 
-/// THE PROGRAM STARTED for the check `name` on a fresh home under the build's folder of checks.
+/// THE PROGRAM STARTED for the check `name` on a fresh home under the build's folder of checks, every add-on on.
 fn start(name: &str) -> Driver {
     let home = CheckHome::under(Path::new(env!("CARGO_TARGET_TMPDIR")), name).expect("a home of the check");
+    let _written = home
+        .change_settings(|settings| {
+            // every add-on the program ships, so its tools register and pass their contracts beside the CAD's
+            let on = qymcad::harness::built_in_add_ons()
+                .into_iter()
+                .fold(settings.add_ons.clone(), |states, code| states.with(code, qymcad_settings::Switched::On));
+            qymcad_settings::SettingsChange {
+                field: qymcad_settings::FieldId::AddOns,
+                value: qymcad_settings::SettingValue::AddOns(on),
+            }
+        })
+        .expect("the add-ons switched on");
     match Driver::start(Machine::of(home)) {
         Ok(driver) => driver,
         Err(error) => panic!("the program starts: {error}"),

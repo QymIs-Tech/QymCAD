@@ -18,8 +18,8 @@ use qymcad_tool::{
     UiEvent, Workbench, WorkbenchId,
 };
 
-/// The code of the workbench, which its settings and its panels are kept under.
-const BENCH: &str = "machining";
+/// The code of the Machining: its workbench, its settings, its panels and its section of the document are kept under it.
+pub const CODE: &str = "machining";
 /// The folder of the Machining's section of the help.
 const HELP_SECTION: &str = "machining";
 /// The code of the panel of the plan of work: the setups and their operations in the order they are cut.
@@ -44,10 +44,10 @@ impl MachiningBench {
     /// A code of the workbench, of its panel or of its help section that is no code: a fault of this crate's own
     /// data, said rather than panicked on.
     pub fn new() -> Result<MachiningBench, KitFault> {
-        let id = bench_id(BENCH)?;
+        let id = bench_id(CODE)?;
         let help = SectionId::new(HELP_SECTION).ok_or(KitFault::Section { name: HELP_SECTION })?;
         let plan = PanelCode::new(PLAN_PANEL)?;
-        let section = SectionCode::new(BENCH)?;
+        let section = SectionCode::new(CODE)?;
         Ok(MachiningBench { id, help, plan, section })
     }
 
@@ -59,6 +59,7 @@ impl MachiningBench {
         }
         let bring_in = bring_in::BringIn::new(&self.id)?;
         reg.command(bring_in.command()?);
+        reg.contract(bring_in.contract()?);
         reg.tool(Arc::new(bring_in));
         reg.panel(PanelSpec { key: self.plan.clone(), slot: PanelSlot::Left, title: builtin(key!("cam-plan-title")) });
         reg.help(WorkbenchHelp {

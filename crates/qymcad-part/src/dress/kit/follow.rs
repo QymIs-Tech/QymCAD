@@ -64,8 +64,11 @@ pub(in super::super) fn followed(changed: &Outcome) -> Outcome {
         Outcome::Within(within) => {
             Outcome::Within(Box::new(Within { outcome: followed(&within.outcome), within: within.within }))
         }
-        Outcome::Sheet(_) | Outcome::Parts(_) | Outcome::Sketch(_) | Outcome::Datum(_) | Outcome::Unchanged => {
-            changed.clone()
-        }
+        Outcome::Sheet(_)
+        | Outcome::Parts(_)
+        | Outcome::Sketch(_)
+        | Outcome::Datum(_)
+        | Outcome::Section(_)
+        | Outcome::Unchanged => changed.clone(),
     }
 }

@@ -26,12 +26,16 @@ The tool "Bring part in": the bodies of parts selected before the command are br
   - `fn hooks(&self) -> Option<&dyn FrameHooks>`
 - `impl FrameHooks for BringIn`
   - `fn missed(&self, _state: &ToolState) -> Option<Refusal>` - A click on nothing is refused in words, the tool staying in hand.
+- `const APPLY: std::time::Duration` - How long Apply may take: a copy of a body as the kernel saves it and one step of the document, held to the budget the tools of the Assembly hold.
+- `const FRAME: std::time::Duration` - How long one frame may take.
+- `impl BringIn`
+  - `pub(crate) fn contract(&self) -> Result<ToolContract, KitFault>` - THE CONTRACT of the tool: on the block, a click on its top brings it in, one copy in the Machining's section, one step named "Bring parts into the machining"; a click on nothing is a miss.
 
 ## `qymcad_machining`
 
 The Machining workbench: the work of a part on a machine tool, in setups and operations. The one job owned here:
 
-- `const BENCH: &str` - The code of the workbench, which its settings and its panels are kept under.
+- `pub const CODE: &str` - The code of the Machining: its workbench, its settings, its panels and its section of the document are kept under it.
 - `const HELP_SECTION: &str` - The folder of the Machining's section of the help.
 - `const PLAN_PANEL: &str` - The code of the panel of the plan of work: the setups and their operations in the order they are cut.
 - `const HELP_ORDER: u16` - The place of the Machining's section in the contents of the help: after the Assembly's (4), the reading order.
@@ -86,7 +90,7 @@ The Machining's section of the document: the parts brought in as copies of bodie
 - `fn told(said: &dyn Said) -> Refusal` - A refusal of the request as a whole.
 - `fn held(section: &Section) -> Result<CamSection, Refusal>` - The data of the CAM the section holds.
 - `pub(crate) fn held_in(doc: DocView<'_>, code: &SectionCode) -> Result<CamSection, Refusal>` - THE DATA OF THE CAM the document holds under `code`: the empty data of a document that holds none yet, or why its bytes do not read.
-- `fn bodies(request: &SectionRequest) -> Vec<BodyRef>` - The bodies the picks of `request` name.
+- `fn brought(request: &SectionRequest, ctx: &SectionCtx<'_>) -> Result<Vec<BodyRef>, Refusal>` - THE BODIES THE PICKS OF `request` NAME, each once, in the order picked: a body picked, the body of a face or an edge picked, or the body a part picked whole stands for now (a click on a part of an assembly picks the part).
 - `fn bring(ctx: &SectionCtx<'_>, body: BodyRef) -> Result<Bring, Refusal>` - The body `body` of the CAD to bring in: its part, the name of the part now, the recipe that left it, and its copy when the program took it.
 - `fn picked_part(request: &SectionRequest, held: &CamSection, ctx: &SectionCtx<'_>) -> Result<PickedPart, Refusal>` - The part of the section the first body picked was copied from, and the body that stands for its part in the CAD now: a row of the plan names its part by that body, one part to a body.
 - `struct PickedPart` - A part of the section picked, and the body that stands for its part in the CAD now (none when it is gone).
