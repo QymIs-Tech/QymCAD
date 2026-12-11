@@ -20,8 +20,7 @@ use qymcad_tool::{
 };
 
 use super::super::{
-    ARRAY_CIRCULAR, BUDGET, Built, Fixture, body_of, body_slot, body_value, command_spec, empty_click, id,
-    start_with_body,
+    ARRAY_CIRCULAR, BUDGET, Built, Fixture, body_slot, body_value, command_spec, empty_click, id, start_with_body,
 };
 use super::{OpNumber, apart_of, apart_switch, copies, keeps_of, pattern_field, pieces};
 use crate::body::copied::{Copied, CopiedSlots, body_of_features, copied, feature_hit, feature_rows, features_slot};
@@ -165,7 +164,7 @@ impl Tool for CircularTool {
 
     fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
         let state = body_of_features(start_with_body(&self.spec, start, read)?, self.keys.copied(), read);
-        let home = state.values(&self.keys.body).first().and_then(body_of).and_then(|body| part_of(read, body));
+        let home = state.values(&self.keys.body).first().and_then(SlotValue::body).and_then(|body| part_of(read, body));
         Ok(crate::common::kept_axis_picks(state, &self.keys.axis, read, home))
     }
 
@@ -188,7 +187,7 @@ impl Tool for CircularTool {
         if put.slot != self.keys.axis {
             return answer;
         }
-        if let Some(source) = state.values(&self.keys.body).first().and_then(body_of)
+        if let Some(source) = state.values(&self.keys.body).first().and_then(SlotValue::body)
             && let Some(refusal) = crate::common::foreign_axis_pick(&put.value, read, part_of(read, source))
         {
             return HitAnswer::Refuse(refusal);

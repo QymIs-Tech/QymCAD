@@ -124,7 +124,7 @@ impl Splitter {
         let value = inputs.items(&self.plane).first().ok_or_else(wanted)?;
         let plane = plane_seen(value, read).ok_or_else(wanted)?;
         let body = match plane {
-            FeaturePlane::Face(_) => Some(kit::element_body(value).ok_or_else(wanted)?),
+            FeaturePlane::Face(_) => Some(value.element_body().ok_or_else(wanted)?),
             FeaturePlane::World(_) | FeaturePlane::Datum(_) => None,
         };
         Ok(SplitPlane { plane, body })

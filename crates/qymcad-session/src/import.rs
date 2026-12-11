@@ -18,8 +18,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use qymcad_doc::{
-    AnyId, ComponentKind, ComponentRec, Id, Refusal, RefusalCode, RefusalPlace, SourceItem, SourceRec, TriangleColours,
-    ValueInput,
+    AnyId, ComponentKind, ComponentRec, Id, Refusal, RefusalPlace, SourceItem, SourceRec, TriangleColours, ValueInput,
 };
 use qymcad_home::Refusal as HomeRefusal;
 use qymcad_io::{
@@ -223,7 +222,7 @@ impl Said for AnswerRefused {
 
 /// The refusal of an answer.
 fn answer_refused(why: AnswerRefused) -> Refusal {
-    Refusal { cause: RefusalCode::Said(Notice::of(&why)), at: RefusalPlace::Whole }
+    Refusal::told(&why, RefusalPlace::Whole)
 }
 
 /// The bytes an import job reads.

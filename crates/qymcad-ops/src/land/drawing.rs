@@ -15,11 +15,11 @@ use qymcad_curve2::weld::Grid;
 use qymcad_curve2::{Arc2, BSpline, Closure, Curve, EllipseArc2, Segment2, Sweep};
 use qymcad_doc::{
     ArcPoints, ArriveTangent, Edit, EllipseFrame, EllipseSpan, EllipseValues, EntityKind, EntityRec, EntityUse, Id,
-    LeaveTangent, LinePoints, Refusal, RefusalCode, RefusalPlace, SketchPointRec, SketchRec, SplineEnds, SplineNode,
-    StoreEdit, Turning,
+    LeaveTangent, LinePoints, Refusal, RefusalPlace, SketchPointRec, SketchRec, SplineEnds, SplineNode, StoreEdit,
+    Turning,
 };
 use qymcad_math::{Length, Point2, Vec2, tol};
-use qymcad_phrase::{Notice, Phrase, key};
+use qymcad_phrase::{Phrase, key};
 
 use super::import::embed;
 use crate::operation::said;
@@ -209,10 +209,7 @@ impl Layer {
 
     /// An end of a curve, welded with the ends laid before within the weld's cell.
     fn end(&mut self, at: Point2) -> Result<PointAt, Refusal> {
-        let slot = self
-            .grid
-            .weld(at)
-            .map_err(|e| Refusal { cause: RefusalCode::Said(Notice::of(&e)), at: RefusalPlace::Whole })?;
+        let slot = self.grid.weld(at).map_err(|e| Refusal::told(&e, RefusalPlace::Whole))?;
         if let Some(point) = self.welded.get(slot.index()) {
             return Ok(*point);
         }

@@ -1,5 +1,6 @@
 //! THE BLOB ROUND TRIP: a body saved into the one blob version and loaded into another session is the same body - its
-//! volume, its names, its mesh; damaged bytes load nothing.
+//! volume, its names, its mesh; a body built twice the same way, in two sessions, saves the same bytes (a copy of a body
+//! kept by an add-on is told changed by its bytes alone); damaged bytes load nothing.
 
 use qymcad_kernel_port::{BodyBlob, BodyBlobs, BodyKey, EdgeChoice, FilletAsk, FilletRadius, Intent, ShapeBytes, Work};
 use qymcad_math::{Length, Point3};
@@ -75,6 +76,58 @@ fn a_body_loaded_from_its_bytes_saves_them_and_keys_its_blends_alike() {
     assert!(!landed.built.faces().is_empty(), "the fillet of the loaded body has no faces");
     let rounded = second.session().save_bodies(&[BodyKey::from_bits(2)]).expect("the rounded body saved");
     assert_ne!(rounded.blobs[0].shape, blobs.blobs[0].shape, "the rounded body saved the bytes of the block");
+}
+
+/// A BODY BUILT TWICE THE SAME WAY SAVES THE SAME BYTES: a block, a block rounded at one edge and a block rounded at
+/// every edge, each built in two sessions from nothing, as a rebuild of a part builds it again. Were the bytes to drift
+/// from build to build, an add-on keeping a copy of a part would call every rebuilt part changed.
+#[test]
+fn a_body_built_twice_the_same_way_saves_the_same_bytes() {
+    let build = |row: Row| -> BodyBlobs {
+        let Row { radius, reach } = row;
+        let mut k = Kernel::new();
+        k.block(1, 10.0, Point3 { x: 0.0, y: 0.0, z: 0.0 });
+        let Some(radius) = radius else { return k.session().save_bodies(&[BodyKey::from_bits(1)]).expect("saved") };
+        let edges = match reach {
+            Reach::One => EdgeChoice::Named { edges: vec![k.edge(1, Point3 { x: 10.0, y: 5.0, z: 10.0 })] },
+            Reach::Every => EdgeChoice::Every,
+        };
+        let fillet = Work::Fillet(FilletAsk {
+            spans: Vec::new(),
+            partial: qymcad_kernel_port::FilletPartial::Whole,
+            overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
+            edges,
+            radius: FilletRadius::Constant { radius: Length::mm(radius) },
+            chain: qymcad_kernel_port::ChainReach::Tangent,
+            corner: qymcad_kernel_port::FilletCorner::Ball,
+            section: qymcad_kernel_port::FilletSection::Circular,
+            turned: Vec::new(),
+        });
+        k.apply(Ask::on(Lands { body: 2, from: 1 }, fillet, Intent::ChangesFaces)).expect("the fillet");
+        k.session().save_bodies(&[BodyKey::from_bits(2)]).expect("saved")
+    };
+    let rows = [
+        Row { radius: None, reach: Reach::One },
+        Row { radius: Some(2.0), reach: Reach::One },
+        Row { radius: Some(1.0), reach: Reach::Every },
+    ];
+    for row in rows {
+        assert_eq!(build(row), build(row), "the body of {row:?} drifted");
+    }
+}
+
+/// One body of the table: the block, or the block rounded at a radius.
+#[derive(Clone, Copy, Debug)]
+struct Row {
+    radius: Option<f64>,
+    reach: Reach,
+}
+
+/// How many edges a row rounds.
+#[derive(Clone, Copy, Debug)]
+enum Reach {
+    One,
+    Every,
 }
 
 #[test]

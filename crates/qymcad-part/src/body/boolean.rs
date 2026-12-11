@@ -13,12 +13,12 @@ use qymcad_tool::GroupPlace;
 use qymcad_tool::{
     After, AfterApply, Aim, Back, BodiesOutcome, BoxKeyboard, ChoiceKey, Derived, Draft, EditingKind, Follow,
     HitAnswer, Made, ModeCase, ModeChoice, ModeGroup, ModeIs, ModeKey, ModeOutcome, OpKind, Outcome, Pick, PressAnswer,
-    PressKey, ProductKind, ReopenTarget, Reopens, Shown, SlotFill, SlotKey, Tool, ToolContract, ToolRead, ToolSpec,
-    ToolStart, ToolState, Upstream, UpstreamChange, Wanted, usual,
+    PressKey, ProductKind, ReopenTarget, Reopens, Shown, SlotFill, SlotKey, SlotValue, Tool, ToolContract, ToolRead,
+    ToolSpec, ToolStart, ToolState, Upstream, UpstreamChange, Wanted, usual,
 };
 
 use super::{
-    BOOLEAN, BUDGET, Built, Fixture, block, body_of, body_slot, body_value, command_spec, empty_click, from_origin, id,
+    BOOLEAN, BUDGET, Built, Fixture, block, body_slot, body_value, command_spec, empty_click, from_origin, id,
     start_with_body,
 };
 use crate::common::BLOCK;
@@ -162,7 +162,7 @@ impl Tool for BooleanTool {
             Ok(inputs) => inputs,
             Err(wanted) => return Draft::Waiting(wanted),
         };
-        let body = |slot: &SlotKey| inputs.items(slot).first().and_then(body_of);
+        let body = |slot: &SlotKey| inputs.items(slot).first().and_then(SlotValue::body);
         let Some(base) = body(&self.keys.base) else {
             return Draft::Waiting(Wanted::Slot(self.keys.base.clone()));
         };

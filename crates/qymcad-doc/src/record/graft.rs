@@ -20,13 +20,13 @@ use super::{
 use crate::IdMove;
 
 use qymcad_math::Placement;
-use qymcad_phrase::{Notice, Phrase, key};
+use qymcad_phrase::{Phrase, key};
 
 use super::topo::{carried_names, rename_carried};
 use crate::records::{Colours, ComponentKind, ConnectorLife, FaceColour, Grounding, NameTable, Visibility};
 use crate::{
-    AutoName, DocView, Document, Edit, History, Name, NameKind, NodePlace, OpName, Refusal, RefusalCode, RefusalPlace,
-    Settle, SpecSource, StructureRefusal, UndoCap, ValueKey,
+    AutoName, DocView, Document, Edit, History, Name, NameKind, NodePlace, OpName, Refusal, RefusalPlace, Settle,
+    SpecSource, StructureRefusal, UndoCap, ValueKey,
 };
 use qymcad_value::ValueSpec;
 
@@ -92,8 +92,7 @@ pub fn clone_subtree(view: &DocView<'_>, root: Id<ComponentRec>, names: &NameTab
     carry_colours(*view, &mut graft);
     let nodes: BTreeSet<Id<Node>> = graft.nodes.iter().map(|n| n.id).collect();
     let read = names_read(&graft);
-    graft.names = carried_names(names, &nodes, &read)
-        .map_err(|clash| Refusal { cause: RefusalCode::Said(Notice::of(&clash)), at: RefusalPlace::Whole })?;
+    graft.names = carried_names(names, &nodes, &read).map_err(|clash| Refusal::told(&clash, RefusalPlace::Whole))?;
     Ok(graft)
 }
 
@@ -345,8 +344,7 @@ pub fn graft(
         Some(ComponentKind::Assembly) => {}
     }
     let map = fresh_ids(edit, &piece, origin);
-    let renamed = rename_carried(&piece.names, &map)
-        .map_err(|clash| Refusal { cause: RefusalCode::Said(Notice::of(&clash)), at: RefusalPlace::Whole })?;
+    let renamed = rename_carried(&piece.names, &map).map_err(|clash| Refusal::told(&clash, RefusalPlace::Whole))?;
     let root = map.get(piece.root);
     each_carried_mut(&mut piece, &mut |r| r.apply(&map, &renamed.map));
     piece.colours = colours_moved(core::mem::take(&mut piece.colours), &map);

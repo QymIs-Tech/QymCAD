@@ -286,9 +286,9 @@ impl<'a> DocView<'a> {
         &self.doc.sections
     }
 
-    /// The bytes of the section the add-on of `code` keeps, when the document holds one.
+    /// The section the add-on of `code` keeps, when the document holds one.
     #[must_use]
-    pub fn section(&self, code: &Code) -> Option<&'a [u8]> {
+    pub fn section(&self, code: &Code) -> Option<&'a crate::Section> {
         self.doc.sections.get(code)
     }
 

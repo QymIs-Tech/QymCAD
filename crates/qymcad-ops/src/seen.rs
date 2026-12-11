@@ -13,10 +13,9 @@
 
 use qymcad_doc::{
     AnyId, AxisOnBody, BodyAxis, BodyRef, Carry, CompPatternAxis, ComponentRec, DocView, EntityRec, Id, ItemRef,
-    NameId, Picked, Placements, Refusal, RefusalCode, RefusalPlace, TopoRef, component_carry, seen_at, world_by,
+    NameId, Picked, Placements, Refusal, RefusalPlace, TopoRef, component_carry, seen_at, world_by,
 };
 use qymcad_math::{AxisLine, Placement};
-use qymcad_phrase::Notice;
 
 use crate::{DatumAt, DerivedFacts, FaceAxis};
 
@@ -43,7 +42,7 @@ impl Placements for Seen<'_> {
 /// The record is gone, or the chain of parents loops: the reason, placed at the record.
 pub fn seen_world(view: DocView<'_>, facts: &dyn DerivedFacts, item: AnyId) -> Result<Placement, Refusal> {
     world_by(&view, ItemRef::Record(item), &Seen { facts })
-        .map_err(|unplaced| Refusal { cause: RefusalCode::Said(Notice::of(&unplaced)), at: RefusalPlace::Record(item) })
+        .map_err(|unplaced| Refusal::told(&unplaced, RefusalPlace::Record(item)))
 }
 
 /// WHERE `item` STANDS IN THE WORLD BY THE PLACES THE DOCUMENT HOLDS, not as the last solve placed it: what a copy laid
@@ -54,7 +53,7 @@ pub fn seen_world(view: DocView<'_>, facts: &dyn DerivedFacts, item: AnyId) -> R
 /// The item is gone, has no place in space, or its chain of parents loops: the reason, placed at the item.
 pub fn recorded_world(view: DocView<'_>, item: AnyId) -> Result<Placement, Refusal> {
     qymcad_doc::world_of(&view, ItemRef::Record(item))
-        .map_err(|unplaced| Refusal { cause: RefusalCode::Said(Notice::of(&unplaced)), at: RefusalPlace::Record(item) })
+        .map_err(|unplaced| Refusal::told(&unplaced, RefusalPlace::Record(item)))
 }
 
 /// Where the frame of `carry.from` is seen in the frame of `carry.into` ([`qymcad_doc::component_carry`] by the
@@ -64,10 +63,8 @@ pub fn recorded_world(view: DocView<'_>, item: AnyId) -> Result<Placement, Refus
 ///
 /// Either component is gone, or its chain of parents loops: the reason, placed at the component carried.
 pub(crate) fn seen_carry(view: DocView<'_>, facts: &dyn DerivedFacts, carry: Carry) -> Result<Placement, Refusal> {
-    component_carry(&view, carry, &Seen { facts }).map_err(|unplaced| Refusal {
-        cause: RefusalCode::Said(Notice::of(&unplaced)),
-        at: RefusalPlace::Record(AnyId::Component(carry.from)),
-    })
+    component_carry(&view, carry, &Seen { facts })
+        .map_err(|unplaced| Refusal::told(&unplaced, RefusalPlace::Record(AnyId::Component(carry.from))))
 }
 
 /// A PICKED ELEMENT AS A REFERENCE KEEPS IT: its name and where it stands in the frame of its body, the element `name`

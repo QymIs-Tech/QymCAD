@@ -28,22 +28,9 @@ A workbench: an interface plus what that interface calls. The one job owned here
 - `pub struct FileAsk` - A file asked for.
 - `pub enum ToolRequest` - A request about the tool in hand, from anywhere outside the frame (the tree, the properties, a glyph, a menu).
 - `pub enum SectionUse` - The section of the document a workbench keeps.
-- `impl fmt::Debug for SectionUse`
-  - `fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result`
-- `pub trait SectionCodec` - The reader and writer of an add-on's section of the document: the file `workbenches/<code>.ron` of the bundle.
-- `pub struct SectionData` - The value of an add-on's section, as its codec reads it.
-- `impl SectionData`
-  - `pub fn new(value: ron::Value) -> SectionData` - A section holding `value`.
-  - `pub fn value(&self) -> &ron::Value` - What it holds.
-- `pub struct SectionBytes` - The bytes of a section as read from the file.
-- `impl SectionBytes`
-  - `pub fn new(bytes: Vec<u8>) -> SectionBytes` - These bytes.
-  - `pub fn bytes(&self) -> &[u8]` - The bytes.
-- `pub enum SectionState` - A section of the document as the program holds it.
-- `impl SectionState`
-  - `pub fn open(bytes: Vec<u8>, codec: Option<&dyn SectionCodec>) -> Result<SectionState, Refusal>` - The section of `bytes`: read by the codec of an add-on that is on, kept as read when there is none.
-  - `pub fn bytes(&self, codec: &dyn SectionCodec) -> Vec<u8>` - The bytes to save: a kept section byte for byte as read, a loaded one as its codec writes it.
+- `pub struct SectionCtx` - What a section operation is run against: the document, what its rebuild found, and the copies of the bodies it asked for ([`SectionNeeds::BodyCopies`]) - none while a tool's draft is only checked.
 - `pub trait SectionOp` - An operation an add-on defines on its own section: the check and the write, pure, as an operation of the document is.
+- `pub enum SectionNeeds` - What a section operation needs besides the document and the facts of its rebuild.
 - `pub struct SectionOpHead` - The code of a section operation and the name of its undo step.
 
 ## `qymcad_tool::carried`
@@ -1099,8 +1086,7 @@ The registry: what every workbench that is on contributes, gathered once and che
   - `pub fn words(&self) -> &[CatalogueSource]` - The words of plugins.
   - `pub fn icons(&self) -> &[IconSource]` - The icons of plugins.
   - `pub fn contracts(&self) -> &[ToolContract]` - The contracts of the tools.
-  - `pub fn section_codec(&self, code: &SectionCode) -> Option<&dyn SectionCodec>` - The codec of a section of the document, when an add-on that is on keeps it; `None` keeps the section as read.
-  - `pub fn section_of(&self, bench: &WorkbenchId) -> Option<&dyn SectionCodec>` - The codec of the section the add-on `bench` keeps, when it is on and keeps one.
+  - `pub fn section_of(&self, bench: &WorkbenchId) -> Option<&SectionCode>` - The code of the section the add-on `bench` keeps, when it is on and keeps one.
   - `pub fn section_op(&self, bench: &WorkbenchId, op: &OpCode) -> Option<&dyn SectionOp>` - An operation of an add-on on its section.
   - `pub fn card(&self, bench: &WorkbenchId, card: &CardKey, view: &BenchView<'_>) -> Option<DeclaredCard>` - The content of a card.
   - `pub fn record_card(&self, record: qymcad_doc::AnyId, view: &BenchView<'_>) -> Option<Owned<DeclaredCard>>` - The card a workbench shows for a record of its own picked outside its work ([`Workbench::record_card`]), with the workbench its events go back to; the first workbench that has one.
@@ -1147,12 +1133,14 @@ What the host of tools and the command registry say themselves, as typed causes 
 
 ## `qymcad_tool::sections`
 
-The door of a request on an add-on's own section: the section the document holds, read by the add-on's codec,
+The door of a request on an add-on's own section: the section the document holds, judged and changed by the
 
-- `pub struct Sections` - The section door of the program over its registry and the document as it stands: what the host asks of a draft on a section, the add-on operation's own check.
+- `pub struct Sections` - The section door of the program over its registry, the document as it stands and what its rebuild found: what the host asks of a draft on a section, the add-on operation's own check, with no copy of a body.
 - `impl SectionDoor for Sections<'_>`
   - `fn check(&self, request: &SectionRequest) -> Option<Refusal>`
-- `pub fn section_request(registry: &Registry, request: &SectionRequest, doc: DocView<'_>) -> Result<OpRequest, Refusal>` - The request of the document that writes what `request` makes of the add-on's section: the section the document holds read by the add-on's codec (empty bytes for a document that holds none yet, which the codec reads as its empty section), the add-on's check, its write, the bytes its codec writes.
+- `pub fn section_request(registry: &Registry, request: &SectionRequest, ctx: &SectionCtx<'_>) -> Result<OpRequest, Refusal>` - The request of the document that writes what `request` makes of the add-on's section: the section the document holds (an empty one for a document that holds none yet), the add-on's check, its change.
+- `pub trait BodyShapes` - The door the program gives to copy bodies as the kernel saves them, for an operation that needs the copies ([`SectionNeeds::BodyCopies`]).
+- `pub fn section_applied(sections: &Sections<'_>, request: &SectionRequest, shapes: &dyn BodyShapes) -> Result<OpRequest, Refusal>` - THE REQUEST OF THE DOCUMENT an applied request on an add-on's section makes ([`section_request`]): the copies of the bodies it picks taken through `shapes` first when its operation needs them.
 
 ## `qymcad_tool::spec::product`
 
@@ -1345,6 +1333,8 @@ The state of a tool in hand: what its modes and switches are set to, what its sl
   - `pub fn remembered(&self, tool: &ToolId, kept: &[FieldKey]) -> Remembered` - The modes, switches and fields a tool keeps for its next take.
 - `pub enum SlotValue` - One value of a slot: a thing of the document, a plane or an axis (which need not be records), or a point.
 - `impl SlotValue`
+  - `pub fn element_body(&self) -> Option<BodyRef>` - THE BODY OF AN ELEMENT the value names: of a face, an edge or a vertex picked, or of the element a place in space was taken on; `None` for a thing picked whole, a plane, an axis and a place on the sheet.
+  - `pub fn body(&self) -> Option<BodyRef>` - THE BODY THE VALUE NAMES: a body picked whole, or the body of a face, an edge or a vertex picked.
   - `pub fn stands_on(&self) -> Option<Picked>` - THE THING OF THE DOCUMENT THE VALUE STANDS ON: a thing picked; the thing a place in space was taken on (a corner a measure stands on); a datum plane or axis, its record; the axis of an edge or a round face, that element.
   - `pub fn datum_axis(&self) -> Option<Id<qymcad_doc::AxisRec>>` - THE DATUM AXIS THE VALUE NAMES, however it was taken: the axis clicked in the view, or its row picked in the tree (an item of the record).
   - `pub fn sketch_curve(&self) -> Option<Id<qymcad_doc::EntityRec>>` - THE CURVE OF A SKETCH THE VALUE NAMES, however it was taken: clicked in the view (with the place on it the click stood at), or selected before as the curve's record - the line an axis is read off.

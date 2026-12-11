@@ -17,12 +17,12 @@ use qymcad_phrase::key;
 use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxKeyboard, BoxPlace, Derived, Draft, Editing, FieldCase, FieldValue, Follow,
     GizmoFrame, GizmoMoves, HitAnswer, Made, Memo, MoveGizmo, NameReach, Naming, OpField, OpKind, Outcome, Pick,
-    PressAnswer, PressKey, PreviewKind, ProductKind, ReopenTarget, Reopens, Shown, SlotFill, SlotKey, Tool,
+    PressAnswer, PressKey, PreviewKind, ProductKind, ReopenTarget, Reopens, Shown, SlotFill, SlotKey, SlotValue, Tool,
     ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, Upstream, UpstreamChange, Wanted, gizmo_typical, usual,
 };
 use qymcad_tool::{Condition, DraftRefusal, FactKey, FieldDefault, FieldEntry, FieldOrigin, FieldSpec, InputRef};
 
-use super::{BUDGET, Built, Fixture, GIZMO_STEP, block, body_of, body_slot, command_spec, id, start_with_body};
+use super::{BUDGET, Built, Fixture, GIZMO_STEP, block, body_slot, command_spec, id, start_with_body};
 use crate::common::{PartFault, WIDER, follows_unchanged, refused, sketch_on};
 
 /// The field of the node a number of the gizmo gives.
@@ -198,7 +198,7 @@ impl GizmoTool {
         if by.abs() < qymcad_math::tol::VALUE {
             return refused_at(key!("cmd-value-zero"));
         }
-        let Some(body) = state.values(&self.body).first().and_then(body_of) else {
+        let Some(body) = state.values(&self.body).first().and_then(SlotValue::body) else {
             return Draft::Waiting(Wanted::Slot(self.body.clone()));
         };
         let moved = move_node(read.doc, body).filter(|_| state.editing == Editing::Node(body.node));
@@ -280,7 +280,7 @@ impl Tool for GizmoTool {
 
     fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
         let state = start_with_body(&self.spec, start, read)?;
-        let Some(body) = state.values(&self.body).first().and_then(body_of) else { return Ok(state) };
+        let Some(body) = state.values(&self.body).first().and_then(SlotValue::body) else { return Ok(state) };
         let mut next = self.on_body(&state, body, read)?;
         if let Some(memo) = centre_memo(read, body) {
             next.memo = memo;
@@ -291,7 +291,7 @@ impl Tool for GizmoTool {
     fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer {
         let answer = usual::fill_by_wants(&self.spec, state, pick);
         let HitAnswer::Fill(put) = &answer else { return answer };
-        let Some(body) = body_of(&put.value) else { return answer };
+        let Some(body) = put.value.body() else { return answer };
         let mut held = state.clone();
         if let Some(memo) = centre_memo(read, body) {
             held.memo = memo;
@@ -315,7 +315,7 @@ impl Tool for GizmoTool {
     /// a turn leaves them at the point clicked.
     /// Reported behaviour: the body moved under a dragged arrow while the arrows stood where the press found them.
     fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
-        let Some(body) = state.values(&self.body).first().and_then(body_of) else {
+        let Some(body) = state.values(&self.body).first().and_then(SlotValue::body) else {
             return Derived::default();
         };
         let moved = move_node(read.doc, body).filter(|_| state.editing == Editing::Node(body.node));
@@ -368,7 +368,7 @@ impl Tool for GizmoTool {
             Ok(inputs) => inputs,
             Err(wanted) => return Draft::Waiting(wanted),
         };
-        let Some(body) = inputs.items(&self.body).first().and_then(body_of) else {
+        let Some(body) = inputs.items(&self.body).first().and_then(SlotValue::body) else {
             return Draft::Waiting(Wanted::Slot(self.body.clone()));
         };
         let editing = move_node(read.doc, body).filter(|_| state.editing == Editing::Node(body.node));

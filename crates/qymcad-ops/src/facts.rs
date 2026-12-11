@@ -206,6 +206,16 @@ pub trait DerivedFacts {
     fn joint_side(&self, joint: Id<JointRec>) -> Option<SideChoice>;
 }
 
+/// The copy of a body as the kernel saved it: the body and the bytes of its exact shape, which only the kernel reads.
+/// What an add-on keeps of a body it works on ([`crate::SectionWrite`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BodyCopy {
+    /// The body copied.
+    pub body: BodyRef,
+    /// The bytes of its shape.
+    pub bytes: std::sync::Arc<[u8]>,
+}
+
 /// What a body is as it was last built ([`DerivedFacts::body_facts`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BodyFacts {

@@ -24,7 +24,7 @@ use qymcad_tool::{
 };
 
 use super::super::{
-    ARRAY_LINEAR, BUDGET, Built, Fixture, body_of, body_slot, body_value, command_spec, id, refused, start_with_body,
+    ARRAY_LINEAR, BUDGET, Built, Fixture, body_slot, body_value, command_spec, id, refused, start_with_body,
 };
 use super::{OpNumber, apart_of, apart_switch, copies, is_one, is_zero, keeps_of, pattern_field, pieces, row_body};
 use crate::body::copied::{Copied, CopiedSlots, body_of_features, copied, feature_hit, feature_rows, features_slot};
@@ -376,7 +376,7 @@ impl Tool for LinearTool {
         }
         let (HitAnswer::Fill(put) | HitAnswer::Toggle(put)) = &answer else { return answer };
         if self.is_edge_slot(&put.slot)
-            && let Some(source) = state.values(&self.keys.body).first().and_then(body_of)
+            && let Some(source) = state.values(&self.keys.body).first().and_then(SlotValue::body)
             && let Some(element) = element_of(&put.value)
             && part_of(read, element.sub.body()) != part_of(read, source)
         {

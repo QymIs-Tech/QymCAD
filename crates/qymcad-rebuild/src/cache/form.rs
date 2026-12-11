@@ -30,26 +30,7 @@ use crate::{
 };
 use found::{CachedFound, by_of, found_by};
 use notes::CachedNote;
-
-/// 128 bits as two halves: a key or a stamp.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-pub(super) struct Bits {
-    high: u64,
-    low: u64,
-}
-
-impl Bits {
-    pub(super) fn of(bits: u128) -> Bits {
-        Bits {
-            high: u64::try_from(bits >> 64).unwrap_or(0),
-            low: u64::try_from(bits & u128::from(u64::MAX)).unwrap_or(0),
-        }
-    }
-
-    pub(super) fn get(self) -> u128 {
-        (u128::from(self.high) << 64) | u128::from(self.low)
-    }
-}
+use qymcad_math::Bits128;
 
 /// Whether a cache owes a run after opening.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -66,7 +47,7 @@ pub(super) struct CacheFile {
     pub(super) version: u32,
     /// The quality the meshes of the bodies were laid at.
     pub(super) meshed_at: GeomQuality,
-    pub(super) stamp: Bits,
+    pub(super) stamp: Bits128,
     pub(super) rev: u64,
     pub(super) owed: Owed,
     pub(super) nodes: Vec<CachedNode>,
@@ -152,7 +133,7 @@ struct CachedPiece {
 #[derive(Serialize, Deserialize)]
 pub(super) struct CachedNode {
     node: Id<Node>,
-    recipe: Bits,
+    recipe: Bits128,
     outcome: CachedOutcome,
     notes: Vec<CachedNote>,
     outputs: Vec<CachedKey>,
@@ -190,7 +171,7 @@ impl CachedNode {
         }
         CachedNode {
             node,
-            recipe: Bits::of(derived.recipe.bits()),
+            recipe: Bits128::of(derived.recipe.bits()),
             outcome,
             notes: derived.notes.iter().map(CachedNote::of).collect(),
             outputs: derived.outputs.iter().map(|k| CachedKey::of(*k)).collect(),

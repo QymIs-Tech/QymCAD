@@ -1656,6 +1656,10 @@ THE TOOL IN HAND, wired to the program: the read view its host is handed ([`Host
 - `struct ShownByProgram` - The words a tool reads a phrase as: the program's.
 - `impl ShownWords for ShownByProgram<'_>`
   - `fn say(&self, phrase: &Phrase) -> String`
+- `fn section_run(world: &World, section: &SectionRequest) -> Result<OpRequest, Refusal>` - THE REQUEST OF THE DOCUMENT a request on an add-on's section makes, through the tool crate's one door, the copies of bodies taken from the session.
+- `struct Copier` - The copies of bodies the session takes, as the tool crate asks them.
+- `impl BodyShapes for Copier<'_>`
+  - `fn copy_bodies(&self, bodies: &[BodyRef]) -> Result<Vec<BodyCopy>, Refusal>`
 
 ## `qymcad::program::tree`
 

@@ -17,13 +17,14 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use qymcad_doc::DocKey;
+use qymcad_math::Bits128;
 use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
 use serde::{Deserialize, Serialize};
 
 use crate::derived::{DerivedParts, Settle, Witnesses};
 use crate::{Derived, DerivedRev, RebuildEnd, RebuildReport};
 use form::{
-    Bits, CacheFile, CachedBody, CachedDatum, CachedKey, CachedNode, CachedPartBody, CachedSketch, CachedWitness, Owed,
+    CacheFile, CachedBody, CachedDatum, CachedKey, CachedNode, CachedPartBody, CachedSketch, CachedWitness, Owed,
 };
 use solve::CachedAssembly;
 
@@ -82,7 +83,7 @@ impl Said for CacheRefusal {
 #[derive(Serialize, Deserialize)]
 struct Head {
     version: u32,
-    stamp: Bits,
+    stamp: Bits128,
 }
 
 /// What stands between the head and the cache. The text format escapes a line break inside a string, so the first
@@ -108,7 +109,7 @@ impl Derived {
         }
         let file = CacheFile {
             version: CACHE_VERSION,
-            stamp: Bits::of(stamp.bits()),
+            stamp: Bits128::of(stamp.bits()),
             rev: self.rev().number(),
             owed,
             nodes,
@@ -125,7 +126,7 @@ impl Derived {
             witnesses: self.witnesses().all().map(CachedWitness::of).collect(),
             meshed_at: self.meshed_at(),
         };
-        let head = Head { version: CACHE_VERSION, stamp: Bits::of(stamp.bits()) };
+        let head = Head { version: CACHE_VERSION, stamp: Bits128::of(stamp.bits()) };
         let head = ron::to_string(&head).map_err(|_| CacheRefusal::Unwritten)?;
         let body = ron::to_string(&file).map_err(|_| CacheRefusal::Unwritten)?;
         Ok(format!("{head}{HEAD_END}{body}").into_bytes())

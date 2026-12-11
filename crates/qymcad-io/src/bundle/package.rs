@@ -5,7 +5,7 @@ use std::io::{Cursor, Read, Seek, Write};
 use std::sync::Arc;
 
 use qymcad_compat::{KeptNames, SCHEMA, UpgradeNote, UpgradeRefusal, upgrade};
-use qymcad_doc::{DocumentFile, NameTable, SourceEntry, to_ron};
+use qymcad_doc::{DocumentFile, NameTable, Section, SideFile, SideName, SourceEntry, to_ron};
 use qymcad_kernel_port::{BodyBlob, BodyBlobs, BodyKey, ShapeBytes};
 use qymcad_value::Code;
 use serde::{Deserialize, Serialize};
@@ -28,10 +28,15 @@ const OLD_THUMBNAIL: &str = "thumb.png";
 const DOCUMENT: &str = "document.ron";
 /// The entry of the digests of the embedded originals.
 const SOURCES: &str = "sources.ron";
-/// The folder of the sections add-ons keep, one `<code>.ron` each.
+/// The folder of the sections add-ons keep, one `<code>.ron` each, its side files in `<code>.side/`.
 const SECTIONS_FOLDER: &str = "workbenches/";
 /// The extension of a section of an add-on.
 const SECTION_EXTENSION: &str = ".ron";
+/// The ending of the folder of the side files of a section, after its code.
+const SIDE_FOLDER: &str = ".side/";
+/// The entry of the digests of the side files of a section, in their folder: its name starts with a dot, which no
+/// name of a side file does.
+const SIDE_DIGESTS: &str = ".digests.ron";
 /// The entry of the manifest of a library part.
 const PART: &str = "part.ron";
 /// The entry of the picture.
@@ -111,6 +116,20 @@ fn section_entry(code: &Code) -> String {
     format!("{SECTIONS_FOLDER}{code}{SECTION_EXTENSION}")
 }
 
+/// The folder of the side files of the section of `code`.
+fn side_folder(code: &Code) -> String {
+    format!("{SECTIONS_FOLDER}{code}{SIDE_FOLDER}")
+}
+
+/// The digest of one side file of a section, by its name: the FNV-1a digest the side file carries from the moment it
+/// was made (the document's key is fed it), not a second digest of its bytes taken at every save as the embedded
+/// originals' SHA-256 is.
+#[derive(Serialize, Deserialize)]
+struct SideDigest {
+    name: String,
+    fnv128: String,
+}
+
 /// The digest of bytes as hex.
 fn digest(bytes: &[u8]) -> String {
     hex(&Sha256::digest(bytes))
@@ -160,9 +179,7 @@ pub fn write_bundle(bundle: &Bundle, previous: Option<&[u8]>) -> Result<Vec<u8>,
     out.put_ron(HEAD, &Head { kind, schema_version: SCHEMA })?;
     out.put(DOCUMENT, text.as_bytes())?;
     out.put_sources(&bundle.document, previous)?;
-    for (code, bytes) in &bundle.document.sections {
-        out.put(&section_entry(code), bytes)?;
-    }
+    out.put_sections(&bundle.document, previous)?;
     if let Some(part) = &bundle.part {
         out.put_ron(PART, part)?;
     }
@@ -174,6 +191,12 @@ pub fn write_bundle(bundle: &Bundle, previous: Option<&[u8]>) -> Result<Vec<u8>,
     }
     out.put_cache(bundle)?;
     out.zip.finish().map(Cursor::into_inner).map_err(|_| broken(kind, DOCUMENT))
+}
+
+/// The previous file an entry may be copied from, and whether the entry's bytes are the ones it held there.
+struct Kept<'z, 'b> {
+    old: Option<&'z mut ZipArchive<Cursor<&'b [u8]>>>,
+    same: bool,
 }
 
 /// The zip of a bundle being written, the kind of the bundle, and how its entries are packed.
@@ -213,14 +236,43 @@ impl Writer {
             let sha256 = digest_of(&entries);
             let same = old_digests.get(&id.raw()) == Some(&sha256);
             for Packed { name, bytes } in &entries {
-                let reused = same && old.as_mut().is_some_and(|z| self.copy_raw(z, name));
-                if !reused {
-                    self.put(name, bytes)?;
-                }
+                self.put_or_copy(Kept { old: old.as_mut(), same }, name, bytes)?;
             }
             digests.push(SourceDigest { id: id.raw(), sha256 });
         }
         self.put_ron(SOURCES, &digests)
+    }
+
+    /// One entry copied as it lies from the previous file when `kept.same` says its bytes are the ones it held, else
+    /// written: THE door of an entry kept across saves, for the embedded originals and the side files of sections.
+    fn put_or_copy(&mut self, kept: Kept<'_, '_>, name: &str, bytes: &[u8]) -> Result<(), FileRefusal> {
+        let reused = kept.same && kept.old.is_some_and(|z| self.copy_raw(z, name));
+        if reused { Ok(()) } else { self.put(name, bytes) }
+    }
+
+    /// The sections add-ons keep: each main bytes, then its side files - each copied from `previous` as it lies where
+    /// the digest it records is the one the file has now - and their digests.
+    fn put_sections(&mut self, document: &DocumentFile, previous: Option<&[u8]>) -> Result<(), FileRefusal> {
+        let mut old = previous.and_then(|p| ZipArchive::new(Cursor::new(p)).ok());
+        for (code, section) in &document.sections {
+            self.put(&section_entry(code), section.main())?;
+            let folder = side_folder(code);
+            let digests_entry = format!("{folder}{SIDE_DIGESTS}");
+            let old_digests: BTreeMap<String, String> =
+                recorded::<SideDigest>(old.as_mut(), &digests_entry).into_iter().map(|d| (d.name, d.fnv128)).collect();
+            let mut digests = Vec::new();
+            for side in section.sides() {
+                let fnv128 = hex(&side.file.digest().to_be_bytes());
+                let same = old_digests.get(side.name.as_str()) == Some(&fnv128);
+                let name = format!("{folder}{}", side.name.as_str());
+                self.put_or_copy(Kept { old: old.as_mut(), same }, &name, side.file.bytes())?;
+                digests.push(SideDigest { name: side.name.as_str().to_owned(), fnv128 });
+            }
+            if !digests.is_empty() {
+                self.put_ron(&digests_entry, &digests)?;
+            }
+        }
+        Ok(())
     }
 
     /// The cache of the bodies; a template is written without one, as a new document starts from it and rebuilds.
@@ -238,12 +290,15 @@ impl Writer {
 
 /// The digests the previous file records, by the raw id of their source.
 fn recorded_digests(old: Option<&mut ZipArchive<Cursor<&[u8]>>>) -> BTreeMap<u64, String> {
-    old.and_then(|z| entry(z, SOURCES, u64::MAX).ok().flatten())
-        .and_then(|b| ron::de::from_bytes::<Vec<SourceDigest>>(&b).ok())
+    recorded::<SourceDigest>(old, SOURCES).into_iter().map(|d| (d.id, d.sha256)).collect()
+}
+
+/// THE RECORDS OF DIGESTS the previous file keeps in its entry `name`: none when there is no previous file, no such
+/// entry, or it does not read.
+fn recorded<T: for<'de> Deserialize<'de>>(old: Option<&mut ZipArchive<Cursor<&[u8]>>>, name: &str) -> Vec<T> {
+    old.and_then(|z| entry(z, name, u64::MAX).ok().flatten())
+        .and_then(|b| ron::de::from_bytes::<Vec<T>>(&b).ok())
         .unwrap_or_default()
-        .into_iter()
-        .map(|d| (d.id, d.sha256))
-        .collect()
 }
 
 /// A value as RON text.
@@ -323,21 +378,26 @@ impl<'b> Package<'b> {
         })
     }
 
-    /// The sections add-ons keep, byte for byte. An entry of the folder whose name is no code is no section of this
-    /// program and is left in the zip unread.
-    fn sections(&mut self) -> Result<BTreeMap<Code, Arc<[u8]>>, FileRefusal> {
-        let names: Vec<String> = self
-            .zip
-            .file_names()
-            .filter(|n| n.starts_with(SECTIONS_FOLDER) && n.ends_with(SECTION_EXTENSION))
-            .map(str::to_owned)
-            .collect();
+    /// The sections add-ons keep, byte for byte, each with its side files. An entry of the folder whose name is no
+    /// code, and a side file whose name is none or whose section the file lacks, is no section of this program and is
+    /// left in the zip unread.
+    fn sections(&mut self) -> Result<BTreeMap<Code, Section>, FileRefusal> {
+        let names: Vec<String> =
+            self.zip.file_names().filter(|n| n.starts_with(SECTIONS_FOLDER)).map(str::to_owned).collect();
         let mut sections = BTreeMap::new();
-        for name in names {
+        for name in &names {
             let code = name.strip_prefix(SECTIONS_FOLDER).and_then(|n| n.strip_suffix(SECTION_EXTENSION));
             let Some(code) = code.and_then(|c| Code::new(c).ok()) else { continue };
-            let bytes = self.entry(&name)?.ok_or(broken(self.kind, &name))?;
-            sections.insert(code, Arc::from(bytes));
+            let bytes = self.entry(name)?.ok_or(broken(self.kind, name))?;
+            sections.insert(code, Section::new(Arc::from(bytes)));
+        }
+        for (code, section) in &mut sections {
+            let folder = side_folder(code);
+            for name in &names {
+                let Some(side) = name.strip_prefix(&folder).and_then(SideName::new) else { continue };
+                let bytes = self.entry(name)?.ok_or(broken(self.kind, name))?;
+                section.put_side(side, SideFile::new(Arc::from(bytes)));
+            }
         }
         Ok(sections)
     }

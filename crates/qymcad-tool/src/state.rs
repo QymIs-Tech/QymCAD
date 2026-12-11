@@ -16,7 +16,7 @@ pub use sets::SlotSets;
 use std::collections::{BTreeMap, BTreeSet};
 
 use qymcad_doc::{
-    AnyId, CompPatternRec, ConnectorRec, DocView, Id, ItemRef, JointRec, MateRec, Node, ParamRec, RelationRec,
+    AnyId, BodyRef, CompPatternRec, ConnectorRec, DocView, Id, ItemRef, JointRec, MateRec, Node, ParamRec, RelationRec,
     SketchRec, ValueInput,
 };
 use qymcad_math::{Frame3, Point2, Point3};
@@ -345,6 +345,33 @@ pub enum SlotValue {
 }
 
 impl SlotValue {
+    /// THE BODY OF AN ELEMENT the value names: of a face, an edge or a vertex picked, or of the element a place in space
+    /// was taken on; `None` for a thing picked whole, a plane, an axis and a place on the sheet.
+    #[must_use]
+    pub fn element_body(&self) -> Option<BodyRef> {
+        match self {
+            SlotValue::Item(Picked { item: _, sub: Some(sub) }) => Some(sub.body()),
+            SlotValue::Space(point) => point.on.and_then(|on| on.sub).map(|sub| sub.body()),
+            SlotValue::Item(Picked { item: _, sub: None })
+            | SlotValue::Plane(_)
+            | SlotValue::Axis(_)
+            | SlotValue::Sheet(_) => None,
+        }
+    }
+
+    /// THE BODY THE VALUE NAMES: a body picked whole, or the body of a face, an edge or a vertex picked.
+    #[must_use]
+    pub fn body(&self) -> Option<BodyRef> {
+        match self {
+            SlotValue::Item(Picked { item: ItemRef::Body(body), sub: _ }) => Some(*body),
+            SlotValue::Item(_)
+            | SlotValue::Plane(_)
+            | SlotValue::Axis(_)
+            | SlotValue::Sheet(_)
+            | SlotValue::Space(_) => self.element_body(),
+        }
+    }
+
     /// THE THING OF THE DOCUMENT THE VALUE STANDS ON: a thing picked; the thing a place in space was taken on (a corner
     /// a measure stands on); a datum plane or axis, its record; the axis of an edge or a round face, that element. A
     /// base plane, a free place and a place on the sheet stand on nothing that can go.

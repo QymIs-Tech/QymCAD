@@ -1,4 +1,5 @@
-//! THE ONE HASH OF BYTES whose value is written down: FNV-1a over 64 and over 128 bits, spelled out here rather than
+//! THE ONE HASH OF BYTES whose value is written down, and how 128 bits of it are written ([`Bits128`]): FNV-1a over 64
+//! and over 128 bits, spelled out here rather than
 //! taken from the standard library, whose hasher may change between compiler releases. A name of a face written into a
 //! file, a recipe key stamped into the cache section of a saved file and a key of a memo of the kernel all mean the
 //! same on every machine and every release. The one job owned here: the two FNV-1a hashes.
@@ -75,5 +76,30 @@ impl Fnv128 {
 impl Default for Fnv128 {
     fn default() -> Fnv128 {
         Fnv128::new()
+    }
+}
+
+/// 128 bits as two halves of 64: how a key or a digest of 128 bits is written into a file whose format holds no integer
+/// of 128 bits (RON as the workspace builds it, the cache of the derived data). THE one door of that writing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+pub struct Bits128 {
+    high: u64,
+    low: u64,
+}
+
+impl Bits128 {
+    /// The halves of `bits`.
+    #[must_use]
+    pub fn of(bits: u128) -> Bits128 {
+        Bits128 {
+            high: u64::try_from(bits >> 64).unwrap_or(0),
+            low: u64::try_from(bits & u128::from(u64::MAX)).unwrap_or(0),
+        }
+    }
+
+    /// The 128 bits again.
+    #[must_use]
+    pub fn get(self) -> u128 {
+        (u128::from(self.high) << 64) | u128::from(self.low)
     }
 }

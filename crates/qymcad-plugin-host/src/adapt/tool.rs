@@ -12,8 +12,8 @@
 
 use std::sync::Arc;
 
-use qymcad_doc::{Refusal, RefusalCode, RefusalPlace};
-use qymcad_phrase::{Arg, Notice, Phrase, Said, key};
+use qymcad_doc::{Refusal, RefusalPlace};
+use qymcad_phrase::{Arg, Phrase, Said, key};
 use qymcad_tool::{
     After, Back, Derived, Draft, Follow, HitAnswer, Made, Pick, PressAnswer, PressKey, Product, ReopenTarget, Tool,
     ToolRead, ToolSpec, ToolStart, ToolState, Wanted,
@@ -121,7 +121,7 @@ impl WasmTool {
 
 /// A refusal of the host saying why a hook answered nothing.
 fn host_refusal(said: &dyn Said) -> Refusal {
-    Refusal { cause: RefusalCode::Said(Notice::of(said)), at: RefusalPlace::Whole }
+    Refusal::told(said, RefusalPlace::Whole)
 }
 
 /// A phrase as a value that says itself, for a refusal of the host.

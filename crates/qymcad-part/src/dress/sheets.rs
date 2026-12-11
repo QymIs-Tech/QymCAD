@@ -222,7 +222,7 @@ impl Recipe for SurfaceReplace {
     }
 
     fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer {
-        let held = state.values(&self.faces).iter().find_map(kit::element_body);
+        let held = state.values(&self.faces).iter().find_map(SlotValue::element_body);
         if let Some(body) = kit::pick_body(pick)
             && held.is_some_and(|faces| faces != body)
         {
@@ -304,7 +304,7 @@ impl Recipe for Patch {
     /// not built yet, are left to the operation.
     fn check(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Option<DraftRefusal> {
         let held = inputs.items(&self.edges);
-        let source = held.iter().find_map(kit::element_body)?;
+        let source = held.iter().find_map(SlotValue::element_body)?;
         if !kit::picks_of(held, TopoKind::Face, source, read).is_empty() {
             return None;
         }
@@ -406,7 +406,7 @@ impl Recipe for Stitch {
     /// Two sheets at least, or the tool waits for the next one, as the released stitch waited (`stitch_parts.len() >= 2`):
     /// one sheet taken was refused at once ("needs two sheets") while the person was still picking.
     fn build(&self, inputs: usual::Inputs<'_>, _read: &ToolRead<'_>) -> Result<FeatureKind, Wanted> {
-        let sheets: Vec<_> = inputs.items(&self.sheets).iter().filter_map(kit::body_of).collect();
+        let sheets: Vec<_> = inputs.items(&self.sheets).iter().filter_map(SlotValue::body).collect();
         if sheets.len() < 2 {
             return Err(Wanted::Slot(self.sheets.clone()));
         }
@@ -493,7 +493,7 @@ impl Recipe for Trim {
             SlotValue::Item(_) | SlotValue::Plane(_) | SlotValue::Axis(_) | SlotValue::Sheet(_) => None,
         });
         let kept = kept.ok_or_else(|| Wanted::Slot(self.sheet.clone()))?;
-        let sheet = kit::body_of(&SlotValue::Item(kept.on)).ok_or_else(|| Wanted::Slot(self.sheet.clone()))?;
+        let sheet = SlotValue::Item(kept.on).body().ok_or_else(|| Wanted::Slot(self.sheet.clone()))?;
         Ok(FeatureKind::Trim(TrimFeature { sheet, tool: kit::body_in(inputs, &self.cutter)?, keep: kept.at }))
     }
 
@@ -514,7 +514,7 @@ impl Recipe for Trim {
     /// and the tool clicked again is let go. A body not built yet is taken as a sheet while none is held.
     fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer {
         let Some(body) = kit::pick_body(pick) else { return usual::fill_by_wants(&self.spec, state, pick) };
-        let kept = state.values(&self.sheet).iter().find_map(kit::element_body);
+        let kept = state.values(&self.sheet).iter().find_map(SlotValue::element_body);
         let made = read.facts.body_facts(body).map(|facts| facts.made);
         let sheet = made.is_none_or(|made| made == BodyMade::Exact(BodyKind::Sheet));
         if kept.is_none()

@@ -12,9 +12,9 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
-use qymcad_doc::{DocState, Document, Refusal, RefusalCode, RefusalPlace, ValueInput, ValueKey};
+use qymcad_doc::{DocState, Document, Refusal, RefusalPlace, ValueInput, ValueKey};
 use qymcad_ops::{ContextPath, OpDoor, OpRequest, OpsSettle};
-use qymcad_phrase::{Key, LanguageCode, MessageKey, Notice, Phrase};
+use qymcad_phrase::{Key, LanguageCode, MessageKey, Phrase};
 use qymcad_plugin_host::{
     DocDoor, DocSnapshot, GestureMove, JournalDoor, Landed, PluginLine, RunAsk, ViewContext, WordsDoor,
 };
@@ -142,7 +142,7 @@ impl Mailbox {
 
 /// The refusal of a letter the window did not answer in time.
 fn timed_out() -> Refusal {
-    Refusal { cause: RefusalCode::Said(Notice::of(&AppSaid::DocDoorTimedOut)), at: RefusalPlace::Whole }
+    Refusal::told(&AppSaid::DocDoorTimedOut, RefusalPlace::Whole)
 }
 
 /// A step of the session as a plugin is told it.

@@ -24,6 +24,7 @@ mod chooser;
 mod clipboard;
 mod close;
 mod connectors;
+mod copies;
 mod cut_pieces;
 mod deletes;
 mod dirty_key;

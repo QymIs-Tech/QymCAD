@@ -190,13 +190,7 @@ pub(crate) struct Placed {
 
 /// The fault of `at`, which the solver could not take for `refusal`, in the solver's own words.
 pub(super) fn refused(at: AnyId, refusal: AsmRefusal) -> AssemblyFault {
-    AssemblyFault {
-        at,
-        refusal: qymcad_doc::Refusal {
-            cause: qymcad_doc::RefusalCode::Said(qymcad_phrase::Notice::of(&refusal)),
-            at: qymcad_doc::RefusalPlace::Record(at),
-        },
-    }
+    AssemblyFault { at, refusal: qymcad_doc::Refusal::told(&refusal, qymcad_doc::RefusalPlace::Record(at)) }
 }
 
 /// The record the solver could not take: the joint, the relation or the mate a key of the problem stands for (a mate

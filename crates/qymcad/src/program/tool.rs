@@ -7,19 +7,19 @@
 use std::collections::VecDeque;
 use std::time::Duration;
 
-use qymcad_doc::AnyId;
+use qymcad_doc::{AnyId, BodyRef, ItemRef, Refusal, RefusalPlace};
 use qymcad_notice::{Notice, Source};
-use qymcad_ops::{OpDoor, Preview};
+use qymcad_ops::{BodyCopy, OpDoor, OpRequest, Preview};
 use qymcad_phrase::{Phrase, Tone};
 use qymcad_pick::{EmptyPlace, Hit};
 use qymcad_scene::SectionPlane;
-use qymcad_select::Modifiers;
+use qymcad_select::{Modifiers, Picked};
 use qymcad_session::{GestureStep, OpOutcome, SketchScopeChange, ViewLoan};
 use qymcad_tool::{
-    AfterMade, ApplyAnswer, ApplyOutcome, ApplyRequest, BenchAsk, BenchView, CommandId, FrameTick, Gesture, GestureJob,
-    GestureShow, GestureStage, GrabReach, HostEffect, HostView, Lit, Made, MakeAsk, Origin, Pick, PointerPlace,
-    PreviewAnswer, RunOutcome, RunView, Sections, ShownWords, TakeRequest, ToolEvent, ToolHint, ToolHost, ToolRequest,
-    ViewLeft, ViewRequest, WorkbenchId, section_request,
+    AfterMade, ApplyAnswer, ApplyOutcome, ApplyRequest, BenchAsk, BenchView, BodyShapes, CommandId, FrameTick, Gesture,
+    GestureJob, GestureShow, GestureStage, GrabReach, HostEffect, HostView, Lit, Made, MakeAsk, Origin, Pick,
+    PointerPlace, PreviewAnswer, RunOutcome, RunView, SectionRequest, Sections, ShownWords, TakeRequest, ToolEvent,
+    ToolHint, ToolHost, ToolRequest, ViewLeft, ViewRequest, WorkbenchId, section_applied,
 };
 use qymcad_view::{CameraChange, TURN_TIME};
 use qymcad_words::Words;
@@ -236,13 +236,10 @@ impl Program {
     fn apply_request(&mut self, request: ApplyRequest) -> ApplyOutcome {
         let request = match request {
             ApplyRequest::Operation(request) => request,
-            ApplyRequest::Section(section) => {
-                let doc = self.world.session.read().doc();
-                match section_request(&self.world.registry, &section, doc) {
-                    Ok(request) => request,
-                    Err(refusal) => return ApplyOutcome::Refused(refusal),
-                }
-            }
+            ApplyRequest::Section(section) => match section_run(&self.world, &section) {
+                Ok(request) => request,
+                Err(refusal) => return ApplyOutcome::Refused(refusal),
+            },
         };
         match self.world.session.run(&request) {
             OpOutcome::Done { name, made } => {
@@ -300,13 +297,10 @@ impl Program {
             match ask {
                 BenchAsk::Operation(request) => self.operation(&request),
                 BenchAsk::Make(ask) => self.make(&ask),
-                BenchAsk::Section(section) => {
-                    let doc = self.world.session.read().doc();
-                    match section_request(&self.world.registry, &section, doc) {
-                        Ok(request) => self.operation(&request),
-                        Err(refusal) => self.world.session.say(Notice::of(&refusal), Source::Document),
-                    }
-                }
+                BenchAsk::Section(section) => match section_run(&self.world, &section) {
+                    Ok(request) => self.operation(&request),
+                    Err(refusal) => self.world.session.say(Notice::of(&refusal), Source::Document),
+                },
                 BenchAsk::Tool(request) => self.tool_request(request, Origin::Properties),
                 BenchAsk::Say(notice) => self.world.session.say(notice, Source::Program),
                 // A workbench names its dialogs by key; the program opens the dialog of that key when the shell
@@ -320,7 +314,7 @@ impl Program {
                 // the program reads.
                 BenchAsk::ChooseFile(_) => self.answer(crate::Ask::File(FileAsk::Choose(ChooseFor::Import))),
                 BenchAsk::Delete(records) => {
-                    self.ask_delete_of(records.into_iter().map(qymcad_doc::ItemRef::Record).collect());
+                    self.ask_delete_of(records.into_iter().map(ItemRef::Record).collect());
                 }
                 BenchAsk::Pick(record) => self.row_picked(record),
                 BenchAsk::OpenSketch(sketch) => self.sketch_scope(SketchScopeChange::Enter(sketch)),
@@ -341,8 +335,7 @@ impl Program {
         };
         let answer = match ask.then {
             AfterMade::Selected => {
-                let items =
-                    made.into_iter().map(|id| qymcad_select::Picked::whole(qymcad_doc::ItemRef::Record(id))).collect();
+                let items = made.into_iter().map(|id| Picked::whole(ItemRef::Record(id))).collect();
                 crate::Ask::Select(qymcad_select::SelectionChange::of(qymcad_select::SelectionOp::Replace, items))
             }
             AfterMade::Entered => {
@@ -369,7 +362,7 @@ impl Program {
         // Shift or the command key held adds the record to what is picked, as the released list of joints held them
         let held = self.hand.ctx.as_ref().map_or(egui::Modifiers::NONE, |ctx| ctx.input(|input| input.modifiers));
         let op = qymcad_select::selection_op(qymcad_select::PlaceKind::List, qymcad_ui::selection_modifiers(held));
-        let items = vec![qymcad_select::Picked::whole(qymcad_doc::ItemRef::Record(record))];
+        let items = vec![Picked::whole(ItemRef::Record(record))];
         self.answer(crate::Ask::Select(qymcad_select::SelectionChange::of(op, items)));
     }
 
@@ -426,9 +419,9 @@ pub(crate) fn with_views<R>(
     let read = world.session.read();
     let state = read.state();
     let head = read.head();
-    let sections = Sections { registry: &world.registry, doc: head.view() };
-    let switches = world.path_switches();
     let facts = read.facts();
+    let sections = Sections { registry: &world.registry, doc: head.view(), facts: &facts };
+    let switches = world.path_switches();
     let trials = read.trials();
     let words = ShownByProgram { words: &world.words };
     let host = HostView {
@@ -505,5 +498,25 @@ struct ShownByProgram<'a> {
 impl ShownWords for ShownByProgram<'_> {
     fn say(&self, phrase: &Phrase) -> String {
         self.words.say(phrase)
+    }
+}
+
+/// THE REQUEST OF THE DOCUMENT a request on an add-on's section makes, through the tool crate's one door, the copies
+/// of bodies taken from the session.
+fn section_run(world: &World, section: &SectionRequest) -> Result<OpRequest, Refusal> {
+    let read = world.session.read();
+    let facts = read.facts();
+    let sections = Sections { registry: &world.registry, doc: read.doc(), facts: &facts };
+    section_applied(&sections, section, &Copier { read })
+}
+
+/// The copies of bodies the session takes, as the tool crate asks them.
+struct Copier<'s> {
+    read: qymcad_session::SessionView<'s>,
+}
+
+impl BodyShapes for Copier<'_> {
+    fn copy_bodies(&self, bodies: &[BodyRef]) -> Result<Vec<BodyCopy>, Refusal> {
+        self.read.copy_bodies(bodies).map_err(|refused| Refusal::told(&refused, RefusalPlace::Whole))
     }
 }

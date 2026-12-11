@@ -14,7 +14,7 @@ use qymcad_pick::WantKind;
 use qymcad_tool::{
     Aim, BodiesOutcome, ChoiceKey, Condition, ContractPoint, Derived, EditingKind, FieldCase, FieldDefault, FieldKey,
     FieldSet, HitAnswer, IconId, ModeCase, ModeIs, ModeKey, ModeOutcome, Need, Outcome, Pick, Reopens, Shown, Skip,
-    SkipWhy, SlotKey, Takes, ToolRead, ToolSpec, ToolState, Wanted, WorkbenchId, WrongAim, usual,
+    SkipWhy, SlotKey, SlotValue, Takes, ToolRead, ToolSpec, ToolState, Wanted, WorkbenchId, WrongAim, usual,
 };
 
 use super::RECOGNISE;
@@ -188,7 +188,7 @@ impl Recipe for Recognise {
     /// A heavy mesh says how many triangles it has and is offered its simplification; a light one opens on none.
     fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
         let mut derived = Derived::default();
-        let Some(body) = state.values(&self.mesh).iter().find_map(kit::body_of) else { return derived };
+        let Some(body) = state.values(&self.mesh).iter().find_map(SlotValue::body) else { return derived };
         let facts = read.facts.body_facts(body);
         let triangles = facts.map_or(0, |facts| facts.mesh.triangles);
         let heavy = triangles >= HEAVY_MESH;

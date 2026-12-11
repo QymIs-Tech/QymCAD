@@ -29,7 +29,7 @@ struct Gathered {
     icons: Vec<crate::IconSource>,
     contracts: Vec<ToolContract>,
     grabs: Vec<Owned<BodyGrab>>,
-    sections: Vec<Owned<Box<dyn crate::SectionCodec>>>,
+    sections: Vec<Owned<crate::SectionCode>>,
     section_ops: Vec<Owned<Arc<dyn crate::SectionOp>>>,
     errors: Vec<RegistryError>,
 }
@@ -94,8 +94,8 @@ fn gather(gathered: &mut Gathered, bench: &Arc<dyn Workbench>, kind: BenchKind, 
     let head = bench.head();
     word(gathered, shelves, &head.name);
     match (bench.section(), kind) {
-        (SectionUse::Own(codec), BenchKind::AddOn(_)) => {
-            gathered.sections.push(Owned { bench: id.clone(), item: codec });
+        (SectionUse::Own(code), BenchKind::AddOn(_)) => {
+            gathered.sections.push(Owned { bench: id.clone(), item: code });
         }
         (SectionUse::Own(_), BenchKind::Cad) => gathered.errors.push(RegistryError::SectionOnCad { bench: id.clone() }),
         (SectionUse::None, BenchKind::Cad | BenchKind::AddOn(_)) => {}

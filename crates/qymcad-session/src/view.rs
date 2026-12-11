@@ -43,6 +43,11 @@ pub struct SessionView<'s> {
 }
 
 impl<'s> SessionView<'s> {
+    /// The session read.
+    pub(crate) fn session(self) -> &'s Session {
+        self.session
+    }
+
     /// The revision shown: the pending revision of an open gesture, else the head.
     #[must_use]
     pub fn state(&self) -> &'s DocState {

@@ -6,7 +6,7 @@
 use qymcad_doc::TopoKind;
 use qymcad_phrase::key;
 use qymcad_pick::WantKind;
-use qymcad_tool::{Condition, HitAnswer, Need, Shown, SlotKey, ToolState};
+use qymcad_tool::{Condition, HitAnswer, Need, Shown, SlotKey, SlotValue, ToolState};
 
 use super::kit::{self, MANY, SlotDraft};
 use crate::PartFault;
@@ -47,7 +47,7 @@ impl Turning {
             return None;
         }
         // the body the build reads the edges on, whole where the edges are taken by rule
-        let body = state.values(edges).iter().find_map(crate::common::body_of)?;
+        let body = state.values(edges).iter().find_map(SlotValue::body)?;
         let value = crate::common::element_value(body, TopoKind::Edge, edge);
         let mut next = state.clone();
         next.toggle(&self.slot, value);

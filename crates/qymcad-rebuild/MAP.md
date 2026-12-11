@@ -192,10 +192,6 @@ The yellow notes of a node as the cache keeps them: each note of the derived dat
 
 The stored form of the derived data: one record per derived type, each made from the derived value (`of`) and read
 
-- `pub(super) struct Bits` - 128 bits as two halves: a key or a stamp.
-- `impl Bits`
-  - `pub(super) fn of(bits: u128) -> Bits`
-  - `pub(super) fn get(self) -> u128`
 - `pub(super) enum Owed` - Whether a cache owes a run after opening.
 - `pub(super) struct CacheFile` - The whole cache.
 - `pub(super) struct CachedWitness` - Where a face a reference named stood when last found by name (`crate::derived::Witnesses`).

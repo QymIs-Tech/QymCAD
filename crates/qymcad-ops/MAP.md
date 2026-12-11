@@ -558,6 +558,7 @@ The snap of an amount dragged by the hand: a travel to the step of the grid, a t
 The facts of the derived data a check or an apply may read: what the rebuild and the solvers worked out, which the
 
 - `pub trait DerivedFacts` - The facts of the derived data an operation may read.
+- `pub struct BodyCopy` - The copy of a body as the kernel saved it: the body and the bytes of its exact shape, which only the kernel reads.
 - `pub struct BodyFacts` - What a body is as it was last built ([`DerivedFacts::body_facts`]).
 - `pub struct EdgeFacts` - An edge of a body as it was last built, in world space ([`DerivedFacts::edge_facts`]).
 - `pub struct Clash` - Two bodies of different parts of an assembly that go into each other, or that the kernel could not measure.
@@ -1726,7 +1727,7 @@ The request enum: every operation of every workbench, as typed data with named f
   - `pub fn rows_during(&self) -> RowsDuring` - Whether the rows of the document read what the frames of a gesture of this request change ([`RowsDuring`]).
   - `pub fn solve_of(&self) -> SolveOf` - What shows a gesture of this request on each frame ([`SolveOf`]): a batch only when every step is solved in the frame.
 - `pub enum DocOp` - A change of the document's own properties.
-- `pub struct SectionWrite` - The bytes of an add-on's section, as its operation made them, and the name of the step.
+- `pub struct SectionWrite` - What an add-on's operation made of its section, and the name of the step.
 - `pub struct MetaChange` - The properties of a document a person writes.
 - `pub enum ValueOp` - A change of the parameters, the typed values or their names.
 - `pub struct NewParam` - A new global parameter.

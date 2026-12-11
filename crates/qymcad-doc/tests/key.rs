@@ -129,3 +129,32 @@ fn moved_together(from: u64, faults: &mut Vec<String>) {
         }
     }
 }
+
+/// The key of a document whose section `machining` holds the main bytes `()` and the side file `part.brep` of `bytes`.
+fn key_with_side(bytes: &[u8]) -> DocKey {
+    let mut history = start();
+    let side = qymcad_doc::SidePut {
+        name: qymcad_doc::SideName::new("part.brep").expect("a name"),
+        file: qymcad_doc::SideFile::new(std::sync::Arc::from(bytes.to_vec())),
+    };
+    let change =
+        qymcad_doc::SectionChange { main: std::sync::Arc::from(b"()".to_vec()), put: vec![side], drop: Vec::new() };
+    let ran = history.run::<()>(step("write"), &Plain, &mut |edit| {
+        edit.sections().change(qymcad_value::code!("machining"), &change);
+        Ok(())
+    });
+    assert!(ran.is_ok(), "the section is written");
+    assert_eq!(history.head().key, history.head().doc.authored_key(), "the committed key is the key from scratch");
+    history.head().key
+}
+
+#[test]
+fn the_key_follows_the_bytes_of_a_side_file_of_a_section() {
+    let shapes: [&[u8]; 4] = [b"", b"A", b"B", b"a body of many bytes"];
+    let mut seen: BTreeMap<DocKey, usize> = BTreeMap::new();
+    for (place, bytes) in shapes.iter().enumerate() {
+        let key = key_with_side(bytes);
+        assert_eq!(key, key_with_side(bytes), "the same side file gave another key");
+        assert_eq!(seen.insert(key, place), None, "two side files of other bytes gave one key");
+    }
+}

@@ -22,13 +22,13 @@ use qymcad_math::{Box3, Point3};
 use qymcad_phrase::{Key, key};
 use qymcad_pick::WantKind;
 use qymcad_tool::{
-    BodyOutcome, Budget, FixtureRef, OptionWords, Outcome, SlotKey, SlotSpec, Tool, ToolContract, ToolId, ToolRead,
-    ToolSpec, ToolStart, ToolState, usual,
+    BodyOutcome, Budget, FixtureRef, OptionWords, Outcome, SlotKey, SlotSpec, SlotValue, Tool, ToolContract, ToolId,
+    ToolRead, ToolSpec, ToolStart, ToolState, usual,
 };
 
 use crate::common::{
-    BUDGET, PartFault, SlotWords, ToolGroup, bench, body_of, body_value, command_spec, empty_click, fixture, head,
-    plane_value, refused, slot, tool_id,
+    BUDGET, PartFault, SlotWords, ToolGroup, bench, body_value, command_spec, empty_click, fixture, head, plane_value,
+    refused, slot, tool_id,
 };
 
 /// The boolean of two bodies.
@@ -105,7 +105,7 @@ fn asking(ask: Key) -> SlotWords {
 /// "Body: name" for the body a pattern copies and "A = name", "B = name" for the bodies of a boolean.
 fn body_readout(read: &ToolRead<'_>, state: &ToolState, slot: &SlotKey, words: Key) -> Option<OptionWords> {
     let naming = usual::SlotNaming { slot: slot.clone(), words, arg: "name" };
-    let body = state.values(slot).first().and_then(body_of);
+    let body = state.values(slot).first().and_then(SlotValue::body);
     usual::slot_readout(state, &naming, body.map(|body| body_display_name(&read.doc, body)))
 }
 

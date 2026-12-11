@@ -6,8 +6,6 @@
 //! from. Creating and changing a timeline node carry the same spec ([`FeatureKind`]), so reopening a node reads back
 //! exactly what was applied.
 
-use std::sync::Arc;
-
 use qymcad_doc::{
     BarAt, BodyRef, ContourRec, Id, Name, NameId, Node, NodePlace, NodeState, ParamRec, TopoRef, Units, ValueInput,
     ValueKey,
@@ -220,15 +218,15 @@ pub enum DocOp {
     Contour(FreeContourOp),
 }
 
-/// The bytes of an add-on's section, as its operation made them, and the name of the step. The add-on's codec and
-/// operation (`qymcad-tool`) read and check the section; the document keeps the bytes it is handed byte for byte, so
-/// the change is one undo step like any other and an add-on switched off keeps what it wrote.
+/// What an add-on's operation made of its section, and the name of the step. The add-on's operation (`qymcad-tool`)
+/// reads and checks the section; the document keeps what it is handed byte for byte, so the change is one undo step
+/// like any other and an add-on switched off keeps what it wrote.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SectionWrite {
     /// The code of the section: the add-on's.
     pub code: Code,
-    /// The section after the add-on's operation.
-    pub bytes: Arc<[u8]>,
+    /// The main bytes after the add-on's operation, and the side files it put and dropped.
+    pub change: qymcad_doc::SectionChange,
     /// The name of the undo step, as the add-on's operation names it.
     pub step: Phrase,
 }

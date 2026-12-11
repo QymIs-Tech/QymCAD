@@ -66,7 +66,7 @@ fn small() -> Bundle {
 }
 
 /// An original of 1.3 MB: a run of repetitions that compresses, and a tail of noise that does not.
-fn big_original() -> Vec<u8> {
+pub(crate) fn big_original() -> Vec<u8> {
     let mut raw: Vec<u8> = (0..200_000u32).flat_map(|i| format!("LINE {i};").into_bytes()).collect();
     raw.extend((0..5000u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 13).to_le_bytes()[0]));
     raw
@@ -79,7 +79,7 @@ fn entries(bytes: &[u8]) -> Vec<String> {
 }
 
 /// The bytes of an entry as they lie in the zip, compressed.
-fn raw_entry(bytes: &[u8], name: &str) -> Vec<u8> {
+pub(crate) fn raw_entry(bytes: &[u8], name: &str) -> Vec<u8> {
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).expect("a zip");
     let index = zip.index_for_name(name).expect("the entry");
     let mut out = Vec::new();

@@ -14,6 +14,7 @@ mod generated_drawing;
 mod mesh;
 mod mesh_trees_written;
 mod names;
+mod section_files;
 
 use qymcad_io::{
     FORMATS, FileRefusal, Format, FormatId, Lands, NoSideFiles, ReadLimits, Writes, read_drawing, read_mesh,

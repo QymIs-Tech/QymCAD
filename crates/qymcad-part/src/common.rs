@@ -257,29 +257,6 @@ pub(crate) fn node_draft(inputs: usual::Inputs<'_>, read: &ToolRead<'_>, kind: F
     Draft::Ready(Product::Operation(Box::new(usual::feature_request(&inputs.editing(), &at, kind))))
 }
 
-/// The body of a face, an edge or a vertex a slot holds as picked, or a point of space taken on one; an edge or a round
-/// face held as an axis is the line it gives, no element of its body to work on ([`element_of`] reads it as one).
-pub(crate) fn element_body(value: &SlotValue) -> Option<BodyRef> {
-    match value {
-        SlotValue::Item(Picked { item: _, sub: Some(sub) }) => Some(sub.body()),
-        SlotValue::Space(point) => point.on.and_then(|on| on.sub).map(|sub| sub.body()),
-        SlotValue::Item(Picked { item: _, sub: None })
-        | SlotValue::Plane(_)
-        | SlotValue::Axis(_)
-        | SlotValue::Sheet(_) => None,
-    }
-}
-
-/// The body a slot value names: a body picked whole, or the body of a face, an edge or a vertex picked.
-pub(crate) fn body_of(value: &SlotValue) -> Option<BodyRef> {
-    match value {
-        SlotValue::Item(Picked { item: ItemRef::Body(body), sub: _ }) => Some(*body),
-        SlotValue::Item(_) | SlotValue::Plane(_) | SlotValue::Axis(_) | SlotValue::Sheet(_) | SlotValue::Space(_) => {
-            element_body(value)
-        }
-    }
-}
-
 /// The slot value of a whole body.
 pub(crate) fn body_value(body: BodyRef) -> SlotValue {
     SlotValue::Item(Picked::whole(ItemRef::Body(body)))
@@ -482,7 +459,7 @@ pub(crate) enum Foreign {
 pub(crate) fn foreign_pick(value: &SlotValue, read: &ToolRead<'_>, of: Foreign) -> Option<Refusal> {
     let (body, outside) = match of {
         Foreign::Face => (element_of(value)?.sub.body(), key!("part-face-needs-in-context")),
-        Foreign::Body => (body_of(value)?, key!("part-body-needs-in-context")),
+        Foreign::Body => (value.body()?, key!("part-body-needs-in-context")),
     };
     if part_of(read, body) == Some(part_worked(read)) {
         return None;

@@ -25,8 +25,8 @@ use crate::{
     ActDoor, ActOutcome, ActionCode, ArticleRef, BenchAsk, BenchHead, BenchKind, BenchView, BodyGrab, CardKey,
     CardSpec, CatalogueSource, CommandId, CommandRow, Commands, ContractGap, DeclaredCard, DeclaredPanel, GrabBy,
     IconSource, Lit, OpCode, Origin, PanelCode, PanelSpec, PathSwitchSpec, Pick, PressKey, ReopenTarget, Reopens,
-    SectionCode, SectionCodec, SectionOp, SettingsSectionSpec, StartKind, TakeRequest, Tool, ToolContract, ToolId,
-    ToolTable, UiEvent, Workbench, WorkbenchId,
+    SectionCode, SectionOp, SettingsSectionSpec, StartKind, TakeRequest, Tool, ToolContract, ToolId, ToolTable,
+    UiEvent, Workbench, WorkbenchId,
 };
 
 /// Why a workbench refused to register.
@@ -370,7 +370,7 @@ pub struct Registry {
     icons: Vec<IconSource>,
     contracts: Vec<ToolContract>,
     grabs: Vec<Owned<BodyGrab>>,
-    sections: Vec<Owned<Box<dyn SectionCodec>>>,
+    sections: Vec<Owned<SectionCode>>,
     section_ops: Vec<Owned<Arc<dyn SectionOp>>>,
 }
 
@@ -580,16 +580,10 @@ impl Registry {
         &self.contracts
     }
 
-    /// The codec of a section of the document, when an add-on that is on keeps it; `None` keeps the section as read.
+    /// The code of the section the add-on `bench` keeps, when it is on and keeps one.
     #[must_use]
-    pub fn section_codec(&self, code: &SectionCode) -> Option<&dyn SectionCodec> {
-        self.sections.iter().find(|s| s.item.code() == *code).map(|s| s.item.as_ref())
-    }
-
-    /// The codec of the section the add-on `bench` keeps, when it is on and keeps one.
-    #[must_use]
-    pub fn section_of(&self, bench: &WorkbenchId) -> Option<&dyn SectionCodec> {
-        self.sections.iter().find(|s| s.bench == *bench).map(|s| s.item.as_ref())
+    pub fn section_of(&self, bench: &WorkbenchId) -> Option<&SectionCode> {
+        self.sections.iter().find(|s| s.bench == *bench).map(|s| &s.item)
     }
 
     /// An operation of an add-on on its section.

@@ -46,6 +46,7 @@ The geometry algebra of the program and its shared numerical engines: one type p
 - `measure::Segment3::nearest`, `measure::Circle3::nearest` - the point of an edge nearest a point: held between the ends of a segment, out to the rim of a circle
 - `Rgb` - the one colour type of the program
 - `Fnv64`, `Fnv128` - the hashes of bytes whose value is written down, the same on every machine and release
+- `Bits128`, `Bits128::of`, `Bits128::get` - 128 bits written as two halves of 64, for a file whose format holds no integer of 128 bits
 - `pack_direction`, `unpack_direction`, `PackedDirection` - a direction packed into 32 bits for meshes and the graphics card
 - `single` - the one narrowing of a number to single precision
 

@@ -19,7 +19,7 @@
 //!   row through [`Commands::run`].
 //! - [`Workbench`], [`Registrar`], [`Registry`]: a workbench contributes only through the registrar; an add-on
 //!   switched off is not asked to register and leaves nothing on screen but its switch; its section of the document
-//!   is kept byte for byte ([`SectionState`]), and a change of it is one request of the document
+//!   is kept byte for byte by the document, and a change of it is one request of the document
 //!   ([`section_request`], checked through [`Sections`]).
 //! - [`DeclaredCard`], [`DeclaredPanel`]: what a workbench shows besides its tools, as rows the interface draws;
 //!   [`PathSwitches`]: the switches of the path bar as a tool reads them.

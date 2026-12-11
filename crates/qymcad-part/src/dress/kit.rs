@@ -22,9 +22,7 @@ use qymcad_tool::{
     ToolSpec, ToolStart, ToolState, Upstream, UpstreamChange, Wanted, usual,
 };
 
-pub(super) use crate::common::{
-    BLOCK, BlockSize, Corners, Size, WIDER, body, body_of, captioned, choice, element_body, modes,
-};
+pub(super) use crate::common::{BLOCK, BlockSize, Corners, Size, WIDER, body, captioned, choice, modes};
 use crate::common::{
     BUDGET, PartFault, body_value, builtin, command_spec, element_of, empty_click, fixture, head, mode_is, put_query,
     refused, seen_pick,
@@ -226,10 +224,10 @@ pub(super) fn fill_on_one_body(spec: &ToolSpec, state: &ToolState, pick: &Pick) 
         | HitAnswer::HandOver(_)
         | HitAnswer::Pass => return answer,
     };
-    let Some(body) = element_body(&put.value) else { return answer };
+    let Some(body) = put.value.element_body() else { return answer };
     let held = spec.slots.iter().filter(|slot| takes_elements(slot)).flat_map(|slot| state.values(&slot.key));
     // a whole body counts as its body: the one a rule over the body was reopened on
-    if held.filter_map(body_of).any(|other| other != body) {
+    if held.filter_map(SlotValue::body).any(|other| other != body) {
         return HitAnswer::Refuse(refused(key!("part-pick-other-body"), RefusalPlace::Whole));
     }
     answer
@@ -263,7 +261,7 @@ pub(super) fn on_body(
     read: &ToolRead<'_>,
 ) -> Result<OnBody, Wanted> {
     let values = inputs.items(slot);
-    let source = values.iter().find_map(element_body).ok_or_else(|| Wanted::Slot(slot.clone()))?;
+    let source = values.iter().find_map(SlotValue::element_body).ok_or_else(|| Wanted::Slot(slot.clone()))?;
     let picks = picks_of(values, kind, source, read);
     if picks.is_empty() {
         return Err(Wanted::Slot(slot.clone()));
@@ -296,11 +294,11 @@ pub(super) fn edges_or_faces(
     // the values the menu of a pick found stand for their description: the operation records it, and follows the part;
     // reopened, the slot holds the body the description is of
     if let Some(query) = inputs.described(slot) {
-        let source = held.iter().find_map(body_of).ok_or_else(|| Wanted::Slot(slot.clone()))?;
+        let source = held.iter().find_map(SlotValue::body).ok_or_else(|| Wanted::Slot(slot.clone()))?;
         // a description of faces (every face of an operation, the faces looking one way) stands for their edges
         return Ok(EdgesOrFaces { source, query: as_edges(query) });
     }
-    let source = held.iter().find_map(element_body).ok_or_else(|| Wanted::Slot(slot.clone()))?;
+    let source = held.iter().find_map(SlotValue::element_body).ok_or_else(|| Wanted::Slot(slot.clone()))?;
     // a set the menu of a pick filled stands for its description, the values of the other sets for themselves
     let described = inputs.state().slots.get(slot).map_or(&[][..], SlotFill::sets_described);
     let sets = inputs.state().sets.get(slot);
@@ -447,7 +445,7 @@ pub(super) fn picks_of(values: &[SlotValue], kind: TopoKind, body: BodyRef, read
 ///
 /// [`Wanted::Slot`] when the slot names no body.
 pub(super) fn body_in(inputs: usual::Inputs<'_>, slot: &SlotKey) -> Result<BodyRef, Wanted> {
-    inputs.items(slot).iter().find_map(body_of).ok_or_else(|| Wanted::Slot(slot.clone()))
+    inputs.items(slot).iter().find_map(SlotValue::body).ok_or_else(|| Wanted::Slot(slot.clone()))
 }
 
 /// The value of a field.

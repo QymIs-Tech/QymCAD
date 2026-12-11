@@ -20,10 +20,10 @@
 
 use std::collections::BTreeMap;
 
-use qymcad_doc::{AnyId, EntityUse, Id, Refusal, RefusalCode, RefusalPlace, SketchRec};
+use qymcad_doc::{AnyId, EntityUse, Id, Refusal, RefusalPlace, SketchRec};
 use qymcad_math::Point2;
 use qymcad_ops::{DrawShape, OpRequest, Shape, SheetLine, SketchOp, Ties, draw_ties, shape_lines};
-use qymcad_phrase::{Arg, Key, MessageKey, Notice, Phrase, Said, Tone, key};
+use qymcad_phrase::{Arg, Key, MessageKey, Phrase, Said, Tone, key};
 use qymcad_raster::OverlayList;
 use qymcad_tool::GroupPlace;
 use qymcad_tool::{
@@ -241,7 +241,7 @@ pub(super) enum DrawSaid {
 impl DrawSaid {
     /// The refusal of this cause, about the tool as a whole.
     pub(super) fn refusal(&self) -> Refusal {
-        Refusal { cause: RefusalCode::Said(Notice::of(self)), at: RefusalPlace::Whole }
+        Refusal::told(self, RefusalPlace::Whole)
     }
 }
 

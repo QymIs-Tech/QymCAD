@@ -6,8 +6,6 @@
 //! the document keeps them. The free contours are changed here too ([`crate::free`]): they belong to the document as a
 //! whole, to no sketch and no part.
 
-use std::sync::Arc;
-
 use qymcad_doc::{DocView, Edit, OpName, Refusal, Units};
 use qymcad_phrase::{Arg, Key, Phrase, key};
 
@@ -83,7 +81,7 @@ pub(crate) fn apply_doc(op: &DocOp, edit: &mut Edit<'_>, _ctx: &ApplyCtx<'_>) ->
             meta.comment.clone_from(comment);
         }
         DocOp::SetUnits(units) => edit.settings().set_units(*units),
-        DocOp::SetSection(write) => edit.sections().put(write.code.clone(), Arc::clone(&write.bytes)),
+        DocOp::SetSection(write) => edit.sections().change(write.code.clone(), &write.change),
         DocOp::Born(at) => edit.meta().created = Some(*at),
         DocOp::Contour(op) => return crate::free::apply_free(op, edit),
     }

@@ -10,14 +10,14 @@ use qymcad_doc::{BodyRef, Lean, TopoQuery};
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_pick::WantKind;
 use qymcad_tool::{
-    ChoiceKey, Condition, ModeIs, ModeKey, Need, OptionWords, Shown, SlotKey, SlotSpec, SwitchKey, ToolRead, ToolState,
-    Wanted, usual,
+    ChoiceKey, Condition, ModeIs, ModeKey, Need, OptionWords, Shown, SlotKey, SlotSpec, SlotValue, SwitchKey, ToolRead,
+    ToolState, Wanted, usual,
 };
 
 use super::edges::edges_said;
 use super::kit::{self, EdgesOrFaces, MANY, SlotDraft};
 use super::taken::{chain_taken, named_now};
-use crate::common::{PartFault, body_of, body_value, builtin, put_body};
+use crate::common::{PartFault, body_value, builtin, put_body};
 
 /// THE SLOT OF THE EDGES, `key`: sharp edges and faces, many - the edges picked (every edge of a face picked), or,
 /// under a rule over the body, what names the body.
@@ -111,7 +111,7 @@ impl Taken {
 /// The faces the rule keeps to: with "On the features of the faces picked" ticked every face of each feature that made
 /// a face picked in `held` on `source`; with "On the faces picked" ticked the faces picked - none while no face is
 /// picked, as the switches promise the edges of faces - else the whole body.
-fn scope_of(kept: Kept, held: &[qymcad_tool::SlotValue], source: BodyRef, read: &ToolRead<'_>) -> Option<TopoQuery> {
+fn scope_of(kept: Kept, held: &[SlotValue], source: BodyRef, read: &ToolRead<'_>) -> Option<TopoQuery> {
     let faces = || kit::picks_of(held, qymcad_doc::TopoKind::Face, source, read);
     if kept.features == qymcad_tool::Lit::On {
         let mut nodes: Vec<qymcad_doc::Id<qymcad_doc::Node>> =
@@ -367,7 +367,7 @@ impl Rule {
             return None;
         }
         let held = state.values(edges);
-        let kept: Vec<qymcad_tool::SlotValue> =
+        let kept: Vec<SlotValue> =
             held.iter().copied().filter(|value| crate::common::element_of(value).is_some()).collect();
         if kept.len() == held.len() {
             return None;
@@ -394,7 +394,7 @@ impl Rule {
         let Taken::Body { lean } = self.taken(state.choice(&self.group)) else {
             return chain_taken(state, edges, tangent, read);
         };
-        let Some(source) = state.values(edges).iter().find_map(body_of) else { return Vec::new() };
+        let Some(source) = state.values(edges).iter().find_map(SlotValue::body) else { return Vec::new() };
         let Some(scope) = scope_of(self.kept(|key| state.lit(key)), state.values(edges), source, read) else {
             return Vec::new();
         };

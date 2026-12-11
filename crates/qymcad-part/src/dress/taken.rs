@@ -3,7 +3,7 @@
 //! in `Derived::taken`.
 
 use qymcad_doc::TopoKind;
-use qymcad_tool::{SlotKey, SwitchKey, ToolRead, ToolState};
+use qymcad_tool::{SlotKey, SlotValue, SwitchKey, ToolRead, ToolState};
 
 use super::kit;
 
@@ -19,13 +19,13 @@ pub(super) fn chain_taken(
     let held = state.values(slot);
     // a seam the menu of a pick gave: the edges its description names now beyond those the slot holds
     if let Some(query) = state.slots.get(slot).and_then(qymcad_tool::SlotFill::query) {
-        let Some(source) = held.iter().find_map(crate::common::body_of) else { return Vec::new() };
+        let Some(source) = held.iter().find_map(SlotValue::body) else { return Vec::new() };
         return named_now(source, query.clone(), read)
             .into_iter()
-            .filter(|edge| !held.contains(&qymcad_tool::SlotValue::Item(*edge)))
+            .filter(|edge| !held.contains(&SlotValue::Item(*edge)))
             .collect();
     }
-    let Some(source) = held.iter().find_map(crate::common::element_body) else { return Vec::new() };
+    let Some(source) = held.iter().find_map(SlotValue::element_body) else { return Vec::new() };
     let picked: Vec<qymcad_doc::NameId> =
         kit::picks_of(held, TopoKind::Edge, source, read).into_iter().map(|pick| pick.name).collect();
     let asked: Vec<qymcad_doc::NameId> = kit::edges_now(held, source, read).into_iter().map(|pick| pick.name).collect();

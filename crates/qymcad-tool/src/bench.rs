@@ -5,13 +5,12 @@
 //! A workbench receives read views and answers values; it never holds `&mut` anything of the program. The trait has
 //! no default bodies, for the same reason as [`crate::Tool`]: the plugin adapter implements every method.
 
-use std::fmt;
 use std::sync::Arc;
 
-use qymcad_doc::{AnyId, DocKey, DocView, Evaluation, Id, Refusal, SketchRec};
+use qymcad_doc::{AnyId, DocKey, DocView, Evaluation, Id, Refusal, Section, SectionChange, SketchRec};
 use qymcad_help::SectionId;
 use qymcad_notice::Notice;
-use qymcad_ops::{ContextPath, DerivedFacts, OpRequest, SketchFreedom, TrialProbe};
+use qymcad_ops::{BodyCopy, ContextPath, DerivedFacts, OpRequest, SketchFreedom, TrialProbe};
 use qymcad_phrase::MessageKey;
 use qymcad_pick::{Hit, HitLayout, Hover};
 use qymcad_raster::DrawLayout;
@@ -414,127 +413,56 @@ pub enum ToolRequest {
 }
 
 /// The section of the document a workbench keeps.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SectionUse {
     /// None.
     None,
-    /// Its own, read and written by this codec.
-    Own(Box<dyn SectionCodec>),
+    /// Its own, under this code: the file `workbenches/<code>.ron` of the bundle and its side files. The add-on reads
+    /// and writes its bytes itself, in its operations; the document keeps them byte for byte.
+    Own(SectionCode),
 }
 
-impl fmt::Debug for SectionUse {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            SectionUse::None => formatter.write_str("None"),
-            SectionUse::Own(codec) => write!(formatter, "Own({})", codec.code()),
-        }
-    }
-}
-
-/// The reader and writer of an add-on's section of the document: the file `workbenches/<code>.ron` of the bundle.
-pub trait SectionCodec: Send + Sync {
-    /// The section's code.
-    fn code(&self) -> SectionCode;
-
-    /// The section read from its bytes. Empty bytes are the section of a document that holds none yet: the codec
-    /// reads them as its empty section.
-    ///
-    /// # Errors
-    ///
-    /// Why the bytes are no section of this add-on; the document opens with the section kept as read.
-    fn read(&self, bytes: &[u8]) -> Result<SectionData, Refusal>;
-
-    /// The bytes of the section.
-    fn write(&self, data: &SectionData) -> Vec<u8>;
-}
-
-/// The value of an add-on's section, as its codec reads it.
-#[derive(Clone, Debug, PartialEq)]
-pub struct SectionData {
-    value: ron::Value,
-}
-
-impl SectionData {
-    /// A section holding `value`.
-    #[must_use]
-    pub fn new(value: ron::Value) -> SectionData {
-        SectionData { value }
-    }
-
-    /// What it holds.
-    #[must_use]
-    pub fn value(&self) -> &ron::Value {
-        &self.value
-    }
-}
-
-/// The bytes of a section as read from the file.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SectionBytes {
-    bytes: Vec<u8>,
-}
-
-impl SectionBytes {
-    /// These bytes.
-    #[must_use]
-    pub fn new(bytes: Vec<u8>) -> SectionBytes {
-        SectionBytes { bytes }
-    }
-
-    /// The bytes.
-    #[must_use]
-    pub fn bytes(&self) -> &[u8] {
-        &self.bytes
-    }
-}
-
-/// A section of the document as the program holds it.
-#[derive(Clone, Debug, PartialEq)]
-pub enum SectionState {
-    /// Read by the add-on's codec.
-    Loaded(SectionData),
-    /// The add-on is off or absent: the bytes are kept as read and written back unchanged.
-    Kept(SectionBytes),
-}
-
-impl SectionState {
-    /// The section of `bytes`: read by the codec of an add-on that is on, kept as read when there is none.
-    ///
-    /// # Errors
-    ///
-    /// The codec's refusal.
-    pub fn open(bytes: Vec<u8>, codec: Option<&dyn SectionCodec>) -> Result<SectionState, Refusal> {
-        match codec {
-            Some(codec) => codec.read(&bytes).map(SectionState::Loaded),
-            None => Ok(SectionState::Kept(SectionBytes::new(bytes))),
-        }
-    }
-
-    /// The bytes to save: a kept section byte for byte as read, a loaded one as its codec writes it.
-    #[must_use]
-    pub fn bytes(&self, codec: &dyn SectionCodec) -> Vec<u8> {
-        match self {
-            SectionState::Loaded(data) => codec.write(data),
-            SectionState::Kept(kept) => kept.bytes().to_vec(),
-        }
-    }
+/// What a section operation is run against: the document, what its rebuild found, and the copies of the bodies it
+/// asked for ([`SectionNeeds::BodyCopies`]) - none while a tool's draft is only checked.
+#[derive(Clone, Copy)]
+pub struct SectionCtx<'a> {
+    /// The document as it stands.
+    pub doc: DocView<'a>,
+    /// What its rebuild found.
+    pub facts: &'a dyn DerivedFacts,
+    /// The copies of the bodies the request picks, when the operation needs them and it is applied.
+    pub copies: &'a [BodyCopy],
 }
 
 /// An operation an add-on defines on its own section: the check and the write, pure, as an operation of the
-/// document is.
+/// document is. The add-on reads its bytes itself.
 pub trait SectionOp: Send + Sync {
-    /// Its code and the name of its undo step.
+    /// Its code, the name of its undo step and what it needs besides the document.
     fn head(&self) -> SectionOpHead;
 
     /// Why `request` may not run on `section`, or `None` when it may.
-    fn check(&self, request: &SectionRequest, section: &SectionData, doc: &DocView<'_>) -> Option<Refusal>;
+    fn check(&self, request: &SectionRequest, section: &Section, ctx: &SectionCtx<'_>) -> Option<Refusal>;
 
-    /// The section after `request`.
+    /// What `request` makes of `section`.
     ///
     /// # Errors
     ///
     /// The refusal of the check; nothing changes.
-    fn apply(&self, request: &SectionRequest, section: &SectionData, doc: &DocView<'_>)
-    -> Result<SectionData, Refusal>;
+    fn apply(
+        &self,
+        request: &SectionRequest,
+        section: &Section,
+        ctx: &SectionCtx<'_>,
+    ) -> Result<SectionChange, Refusal>;
+}
+
+/// What a section operation needs besides the document and the facts of its rebuild.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SectionNeeds {
+    /// Nothing.
+    Nothing,
+    /// The shapes of the bodies its request picks, copied from the kernel before it is applied.
+    BodyCopies,
 }
 
 /// The code of a section operation and the name of its undo step.
@@ -544,4 +472,6 @@ pub struct SectionOpHead {
     pub op: OpCode,
     /// The name of its undo step.
     pub name: MessageKey,
+    /// What it needs besides the document.
+    pub needs: SectionNeeds,
 }

@@ -27,15 +27,14 @@ use qymcad_io::{
     ReadLimits, open_bundle_with, read_bundle, save_bundle,
 };
 use qymcad_jobs::{Job, JobEnd, JobWatch};
-use qymcad_kernel_port::{BodyBlobs, BodyKey as KernelKey};
+use qymcad_kernel_port::BodyBlobs;
 use qymcad_mesh::FaceTriangles;
 use qymcad_ops::OpsSettle;
-use qymcad_rebuild::{
-    CacheRefusal, Derived, KeptShape, KernelHost, SaveTry, ShapeHeld, Sheetness, ShownBody, shown_body,
-};
+use qymcad_rebuild::{CacheRefusal, Derived, KeptShape, KernelHost, ShownBody, shown_body};
 use qymcad_threads::ThreadBudget;
 
 use crate::autosave::{AutosaveManifest, RecoveryOffer, RunsSeen, manifest_in, newer_than, scan};
+use crate::copies::{ShapesFrom, exact_shapes};
 use crate::output::{FileFailed, FileWhat, JobOut};
 use crate::trouble::FileTrouble;
 
@@ -234,27 +233,11 @@ fn cache_of(state: &DocState, work: &CacheWork) -> Option<BundleCache> {
         return None;
     }
     let bytes = derived.to_cache().ok()?;
-    let exact = |sheet: Sheetness| sheet != Sheetness::Mesh;
-    let held: Vec<KernelKey> = derived
-        .bodies()
-        .iter()
-        .filter(|(_, b)| exact(b.sheet) && b.shape == ShapeHeld::InKernel)
-        .filter_map(|(key, _)| key.kernel().ok())
-        .collect();
-    let waiting: Vec<KernelKey> = derived
-        .bodies()
-        .iter()
-        .filter(|(_, b)| exact(b.sheet) && b.shape == ShapeHeld::BlobOnly)
-        .filter_map(|(key, _)| key.kernel().ok())
-        .collect();
     // A kernel that cannot save the shapes, or is held by a job (a cancelled run whose kernel step does not hear the
     // stop), leaves them out of the cache: the cache says the bodies are in the bundle, the open finds no blob for
     // them, and their nodes are built again, which is slower and never wrong. A save never waits on the kernel.
-    let mut blobs = match kernel.save_bodies_if_free(&held) {
-        SaveTry::Saved(saved) => saved.unwrap_or_default(),
-        SaveTry::Busy => BodyBlobs::default(),
-    };
-    blobs.blobs.extend(opened.blobs.iter().filter(|b| waiting.contains(&b.body)).cloned());
+    let from = ShapesFrom { derived, kernel, opened };
+    let blobs = exact_shapes(&from, derived.bodies().keys().copied()).blobs;
     Some(BundleCache { derived: CacheBytes { bytes }, blobs })
 }
 

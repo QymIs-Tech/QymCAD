@@ -174,7 +174,7 @@ The read view of a document: `&` getters for every store and record of a [`Docum
   - `pub fn colours(&self) -> &'a Colours` - The colours files gave to parts, faces and triangles.
   - `pub fn body_marks(&self) -> &'a BodyMarks` - The names kept for bodies.
   - `pub fn sections(&self) -> &'a Sections` - The sections add-ons keep, byte for byte as stored.
-  - `pub fn section(&self, code: &Code) -> Option<&'a [u8]>` - The bytes of the section the add-on of `code` keeps, when the document holds one.
+  - `pub fn section(&self, code: &Code) -> Option<&'a crate::Section>` - The section the add-on of `code` keeps, when the document holds one.
   - `pub fn holds(&self, id: AnyId) -> bool` - Whether the document holds a record with this id.
   - `pub fn sketch_of(&self, item: AnyId) -> Option<Id<SketchRec>>` - The sketch an item of a sketch lives in; `None` for an id of another kind, or an item no sketch holds.
 
@@ -1966,6 +1966,7 @@ The one refusal type of every operation of the program.
 - `pub struct Refusal` - A request that was not carried out.
 - `impl Refusal`
   - `pub fn said(phrase: Phrase, at: RefusalPlace) -> Refusal` - A request refused in the words of `phrase`, with the tone of a refusal, about `at`: the one way a refusal of a layer this crate cannot name is put as a phrase.
+  - `pub fn told(said: &dyn Said, at: RefusalPlace) -> Refusal` - A request refused for the typed cause `said` of a layer this crate cannot name, in its words and tone, about `at`: THE one way such a cause becomes a refusal.
   - `pub fn informed(phrase: Phrase, at: RefusalPlace) -> Refusal` - A request refused in the words of `phrase`, with the tone of information, about `at`: what the person asked is not done, and the words tell what to do instead rather than name a fault (a second anchor of a joint on the part of the first, a click of the text tool on a label standing there, a plane given outright reopened).
   - `pub fn structure(reason: StructureRefusal, record: AnyId) -> Refusal` - A refusal by the structure of the document, placed at `record`: the one way it is said.
   - `pub fn gone_whole() -> Refusal` - The refusal that what a request names is gone, placed at the request as a whole (a gesture no longer open, an embedded file, a sample): no record stands for it.
@@ -2016,14 +2017,37 @@ Where a joint and a mate of an assembly live, and which assembly context shows t
 
 The sections of the document an add-on keeps: one per add-on code, bytes the document never reads. The one job owned
 
+- `pub struct SideName` - The name of a side file of a section: 1 to [`SIDE_NAME_MOST`] characters of lowercase ASCII letters, digits, `-`, `_` and `.`, not starting with `.`.
+- `const SIDE_NAME_MOST: usize` - The longest name of a side file: a file name every system keeps.
+- `impl SideName`
+  - `pub fn new(text: &str) -> Option<SideName>` - The name `text`, or `None` when it is no name of a side file.
+  - `pub fn as_str(&self) -> &str` - The name as written.
+- `pub struct SideFile` - A side file of a section: its bytes and their digest, taken once when it is made.
+- `impl SideFile`
+  - `pub fn new(bytes: Arc<[u8]>) -> SideFile` - The side file of `bytes`, its digest taken.
+  - `pub fn bytes(&self) -> &Arc<[u8]>` - Its bytes.
+  - `pub fn digest(&self) -> u128` - The digest of its bytes.
+- `impl Serialize for SideFile`
+  - `fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error>`
+- `pub struct NamedSide` - A side file under its name.
+- `pub struct Section` - One section: the main bytes and the side files by name.
+- `impl Section`
+  - `pub fn new(main: Arc<[u8]>) -> Section` - A section of the main bytes `main` and no side file.
+  - `pub fn main(&self) -> &[u8]` - The main bytes.
+  - `pub fn side(&self, name: &SideName) -> Option<&SideFile>` - The side file of `name`, if the section holds one.
+  - `pub fn sides(&self) -> impl Iterator<Item = NamedSide<'_>>` - Every side file, in the order of their names.
+  - `pub fn put_side(&mut self, name: SideName, file: SideFile)` - Puts `file` as the side file of `name`, replacing what it held.
+  - `pub fn changed(&self, change: &SectionChange) -> Section` - The section after `change`: its main bytes, the side files it drops taken away, then the ones it puts.
+- `pub struct SidePut` - A side file to put, under its name.
+- `pub struct SectionChange` - What an add-on's operation makes of its section: the main bytes after it, and the side files it puts and drops.
 - `pub struct Sections` - The sections of a document by the code of the add-on that keeps each.
 - `impl Sections`
-  - `pub fn of(map: BTreeMap<Code, Arc<[u8]>>) -> Sections` - The sections of `map`.
-  - `pub fn get(&self, code: &Code) -> Option<&[u8]>` - The bytes of the section of `code`, as stored.
+  - `pub fn of(map: BTreeMap<Code, Section>) -> Sections` - The sections of `map`.
+  - `pub fn get(&self, code: &Code) -> Option<&Section>` - The section of `code`, as stored.
   - `pub fn codes(&self) -> impl Iterator<Item = &Code>` - The codes of every section held, in order.
-  - `pub fn map(&self) -> &BTreeMap<Code, Arc<[u8]>>` - The sections as a map, for the file.
-  - `pub fn put(&mut self, code: Code, bytes: Arc<[u8]>)` - Puts `bytes` as the section of `code`, replacing what it held.
-  - `pub fn remove(&mut self, code: &Code) -> Option<Arc<[u8]>>` - Takes the section of `code` away; what it held, if it held anything.
+  - `pub fn map(&self) -> &BTreeMap<Code, Section>` - The sections as a map, for the file.
+  - `pub fn change(&mut self, code: Code, change: &SectionChange)` - The section of `code` after `change`; a document that holds none changes an empty one.
+  - `pub fn remove(&mut self, code: &Code) -> Option<Section>` - Takes the section of `code` away; what it held, if it held anything.
 
 ## `qymcad_doc::store`
 

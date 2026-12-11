@@ -63,7 +63,7 @@ The one colour type of the program: a colour a file gives, a face colour the per
 
 ## `qymcad_math::digest`
 
-THE ONE HASH OF BYTES whose value is written down: FNV-1a over 64 and over 128 bits, spelled out here rather than
+THE ONE HASH OF BYTES whose value is written down, and how 128 bits of it are written ([`Bits128`]): FNV-1a over 64
 
 - `const OFFSET_64: u64` - The FNV-1a 64-bit offset basis.
 - `const PRIME_64: u64` - The FNV-1a 64-bit prime.
@@ -83,6 +83,10 @@ THE ONE HASH OF BYTES whose value is written down: FNV-1a over 64 and over 128 b
   - `pub fn value(self) -> u128` - The hash of what was fed.
 - `impl Default for Fnv128`
   - `fn default() -> Fnv128`
+- `pub struct Bits128` - 128 bits as two halves of 64: how a key or a digest of 128 bits is written into a file whose format holds no integer of 128 bits (RON as the workspace builds it, the cache of the derived data).
+- `impl Bits128`
+  - `pub fn of(bits: u128) -> Bits128` - The halves of `bits`.
+  - `pub fn get(self) -> u128` - The 128 bits again.
 
 ## `qymcad_math::fit`
 

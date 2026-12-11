@@ -4128,6 +4128,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "qymcad-cam"
+version = "0.2.0"
+dependencies = [
+ "proptest",
+ "qymcad-doc",
+ "qymcad-math",
+ "qymcad-phrase",
+ "ron",
+ "serde",
+]
+
+[[package]]
 name = "qymcad-compat"
 version = "0.2.0"
 dependencies = [

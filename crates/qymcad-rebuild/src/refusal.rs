@@ -5,10 +5,10 @@
 
 use qymcad_doc::{
     AnyId, ComponentRec, ConnectorRec, ContourRec, EntityRec, Id, MateRec, NameClash, Node, RefFault, Refusal,
-    RefusalCode, RefusalPlace, SketchRec, SourceRec, Unplaced, raw_of,
+    RefusalPlace, SketchRec, SourceRec, Unplaced, raw_of,
 };
 use qymcad_kernel_port::ExchangeError;
-use qymcad_phrase::{Arg, Notice, Phrase, Said, Tone, key};
+use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
 
 /// A reason the rebuild gives itself.
 #[derive(Clone, Debug, PartialEq)]
@@ -420,7 +420,7 @@ impl RebuildRefusal {
     /// The refusal of the program carrying this reason, placed at `at`.
     #[must_use]
     pub fn at(&self, at: RefusalPlace) -> Refusal {
-        Refusal { cause: RefusalCode::Said(Notice::of(self)), at }
+        Refusal::told(self, at)
     }
 
     /// The refusal of the program carrying this reason, placed at the node.

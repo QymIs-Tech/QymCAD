@@ -106,11 +106,11 @@ pub struct DocumentFile {
     /// The names kept for bodies; none in a file that keeps none.
     #[serde(default, skip_serializing_if = "BodyMarks::is_empty")]
     pub body_marks: BodyMarks,
-    /// The sections add-ons keep, byte for byte. Not written into the document text: the bundle writes each as a
-    /// file of its own (`workbenches/<code>.ron`) and puts them back after [`from_ron`], as it does the bytes of the
-    /// embedded originals.
+    /// The sections add-ons keep, byte for byte. Not written into the document text: the bundle writes each as files
+    /// of its own (`workbenches/<code>.ron` and its side files) and puts them back after [`from_ron`], as it does the
+    /// bytes of the embedded originals.
     #[serde(skip)]
-    pub sections: BTreeMap<Code, Arc<[u8]>>,
+    pub sections: BTreeMap<Code, crate::Section>,
 }
 
 /// The timeline as the file holds it.

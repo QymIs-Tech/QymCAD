@@ -74,6 +74,21 @@ THE CLIPBOARD: what a copy or a cut takes, kept by the session so it survives th
   - `pub fn clip(&mut self, request: ClipRequest) -> ClipOutcome` - THE CLIPBOARD DOOR: takes a copy or a cut into the clipboard, or empties it.
   - `fn clip_components(&self, components: &[Id<ComponentRec>], how: ClipHow) -> Result<Taken, Refusal>` - Components copied out as subtrees, a component inside another one picked carried by that one.
 
+## `qymcad_session::copies`
+
+The exact shapes of bodies as the kernel saves them. The one job owned here: the shapes of the exact bodies asked,
+
+- `pub(crate) struct ShapesFrom` - Where the exact shapes are read from: the derived data that says where each shape is, the document's kernel, and the shapes the bundle the document was opened from saved.
+- `pub(crate) enum KernelSaved` - What the kernel did with the shapes it was asked to save.
+- `pub(crate) struct Shapes` - The shapes found, and what the kernel did.
+- `pub(crate) fn exact_shapes(from: &ShapesFrom<'_>, asked: impl IntoIterator<Item = BodyKey>) -> Shapes` - THE EXACT SHAPES of the bodies `asked`: a mesh and a body with no shape left out.
+- `pub enum CopyRefused` - Why the copies of bodies were not taken.
+- `impl Said for CopyRefused`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+- `impl SessionView<'_>`
+  - `pub fn copy_bodies(&self, bodies: &[BodyRef]) -> Result<Vec<BodyCopy>, CopyRefused>` - THE COPIES OF `bodies` as the kernel saves them, in their order ([`exact_shapes`]), of the latest derived data installed: the bodies a person sees and picks.
+
 ## `qymcad_session::door`
 
 The door tools ask without holding the session ([`OpDoor`]): the check of a request against the head it is laid on,
@@ -778,6 +793,7 @@ What the window, the tools and the harness read of the session: the document sho
 - `pub struct RowsKey` - What the rows of the document are read for ([`SessionView::rows_key`]).
 - `pub struct SessionView` - A read of the session.
 - `impl<'s> SessionView<'s>`
+  - `pub(crate) fn session(self) -> &'s Session` - The session read.
   - `pub fn state(&self) -> &'s DocState` - The revision shown: the pending revision of an open gesture, else the head.
   - `pub fn replaced(&self) -> u64` - HOW MANY TIMES THE DOCUMENT WAS REPLACED by another since the session started, opened or made new: a reader keeps it and tells by it that the document it worked in is gone.
   - `pub fn rows_key(&self) -> RowsKey` - THE KEY THE ROWS OF THE DOCUMENT ARE READ FOR (the tree, the cards of the properties): the revision shown and its derived data, or, while a gesture whose frames change nothing a row reads is open ([`qymcad_ops::RowsDuring::Kept`]), those it began on - a placement dragged in a large assembly read the rows of the card of its component again for every frame.

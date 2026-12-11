@@ -33,8 +33,10 @@ The bundle as a zip: the one writer and the one reader of its entries.
 - `const OLD_THUMBNAIL: &str` - The picture of a bundle of schema 2.
 - `const DOCUMENT: &str` - The entry of the document.
 - `const SOURCES: &str` - The entry of the digests of the embedded originals.
-- `const SECTIONS_FOLDER: &str` - The folder of the sections add-ons keep, one `<code>.ron` each.
+- `const SECTIONS_FOLDER: &str` - The folder of the sections add-ons keep, one `<code>.ron` each, its side files in `<code>.side/`.
 - `const SECTION_EXTENSION: &str` - The extension of a section of an add-on.
+- `const SIDE_FOLDER: &str` - The ending of the folder of the side files of a section, after its code.
+- `const SIDE_DIGESTS: &str` - The entry of the digests of the side files of a section, in their folder: its name starts with a dot, which no name of a side file does.
 - `const PART: &str` - The entry of the manifest of a library part.
 - `const THUMBNAIL: &str` - The entry of the picture.
 - `const NAMES: &str` - The entry of the names a library part's records read.
@@ -50,19 +52,25 @@ The bundle as a zip: the one writer and the one reader of its entries.
 - `fn packed(id: u64, source: &SourceEntry) -> Vec<Packed<'_>>` - The entries of an embedded original: the original first, then every file it reads beside itself.
 - `fn digest_of(entries: &[Packed<'_>]) -> String` - The digest of the entries of an embedded original: of the original's bytes alone when it reads nothing beside it, the digest a bundle of a file alone keeps; else of every name and its bytes in order.
 - `fn section_entry(code: &Code) -> String` - The entry of the section an add-on of `code` keeps.
+- `fn side_folder(code: &Code) -> String` - The folder of the side files of the section of `code`.
+- `struct SideDigest` - The digest of one side file of a section, by its name: the FNV-1a digest the side file carries from the moment it was made (the document's key is fed it), not a second digest of its bytes taken at every save as the embedded originals' SHA-256 is.
 - `fn digest(bytes: &[u8]) -> String` - The digest of bytes as hex.
 - `fn hex(sum: &[u8]) -> String` - A digest as hex digits.
 - `fn format_of(kind: BundleKind) -> FormatId` - The format a bundle of a kind is.
 - `fn broken(kind: BundleKind, name: &str) -> FileRefusal` - A refusal at an entry.
 - `pub fn write_bundle(bundle: &Bundle, previous: Option<&[u8]>) -> Result<Vec<u8>, FileRefusal>` - The bytes of the bundle.
+- `struct Kept` - The previous file an entry may be copied from, and whether the entry's bytes are the ones it held there.
 - `struct Writer` - The zip of a bundle being written, the kind of the bundle, and how its entries are packed.
 - `impl Writer`
   - `fn put(&mut self, name: &str, bytes: &[u8]) -> Result<(), FileRefusal>` - One entry, compressed.
   - `fn put_ron<T: Serialize>(&mut self, name: &str, value: &T) -> Result<(), FileRefusal>` - One entry of a value as RON text.
   - `fn copy_raw(&mut self, old: &mut ZipArchive<Cursor<&[u8]>>, name: &str) -> bool` - An entry copied as it lies from the previous file; whether it was.
   - `fn put_sources(&mut self, document: &DocumentFile, previous: Option<&[u8]>) -> Result<(), FileRefusal>` - The embedded originals - each copied from `previous` as it lies where the digest it records is the one the original has now - then their digests.
+  - `fn put_or_copy(&mut self, kept: Kept<'_, '_>, name: &str, bytes: &[u8]) -> Result<(), FileRefusal>` - One entry copied as it lies from the previous file when `kept.same` says its bytes are the ones it held, else written: THE door of an entry kept across saves, for the embedded originals and the side files of sections.
+  - `fn put_sections(&mut self, document: &DocumentFile, previous: Option<&[u8]>) -> Result<(), FileRefusal>` - The sections add-ons keep: each main bytes, then its side files - each copied from `previous` as it lies where the digest it records is the one the file has now - and their digests.
   - `fn put_cache(&mut self, bundle: &Bundle) -> Result<(), FileRefusal>` - The cache of the bodies; a template is written without one, as a new document starts from it and rebuilds.
 - `fn recorded_digests(old: Option<&mut ZipArchive<Cursor<&[u8]>>>) -> BTreeMap<u64, String>` - The digests the previous file records, by the raw id of their source.
+- `fn recorded<T: for<'de> Deserialize<'de>>(old: Option<&mut ZipArchive<Cursor<&[u8]>>>, name: &str) -> Vec<T>` - THE RECORDS OF DIGESTS the previous file keeps in its entry `name`: none when there is no previous file, no such entry, or it does not read.
 - `fn ron_text<T: Serialize>(value: &T) -> Option<String>` - A value as RON text.
 - `fn entry<R: Read + Seek>(zip: &mut ZipArchive<R>, name: &str, most: u64) -> Result<Option<Vec<u8>>, FileRefusal>` - The bytes of an entry, unpacked to at most `most` bytes; `None` when the bundle has no such entry.
 - `struct Package` - A bundle opened as a zip, its kind and the schema of its document read.
@@ -71,7 +79,7 @@ The bundle as a zip: the one writer and the one reader of its entries.
   - `fn document(&mut self) -> Result<Upgraded, FileRefusal>` - The document of the bundle in the current schema: read as it is when the bundle names the current schema, brought up step by step from an earlier one, refused in words from a newer one.
   - `fn thumbnail(&mut self) -> Result<Option<PngBytes>, FileRefusal>` - The picture of the bundle, under the name its schema gave it.
   - `fn entry(&mut self, name: &str) -> Result<Option<Vec<u8>>, FileRefusal>`
-  - `fn sections(&mut self) -> Result<BTreeMap<Code, Arc<[u8]>>, FileRefusal>` - The sections add-ons keep, byte for byte.
+  - `fn sections(&mut self) -> Result<BTreeMap<Code, Section>, FileRefusal>` - The sections add-ons keep, byte for byte, each with its side files.
   - `fn manifest(&mut self) -> Result<Option<PartManifest>, FileRefusal>`
   - `fn names(&mut self) -> Result<Option<NameTable>, FileRefusal>`
   - `fn cache(&mut self) -> Option<BundleCache>` - The cache, or none where it is missing or does not read: it is derived, and a rebuild makes it again.

@@ -6,7 +6,6 @@
 use qymcad_doc::{AnyId, BodyRef, Id, ItemRef, Node};
 use qymcad_tool::{HitAnswer, Need, RowKind, SlotFill, SlotKey, SlotSpec, SlotValue, Takes, ToolRead, ToolState};
 
-use super::body_of;
 use crate::common::{SlotWords, part_worked, slot};
 
 /// THE SLOT OF THE FEATURES A PATTERN REPEATS OR A MIRROR REFLECTS: rows of the tree, as many as the person picks,
@@ -37,7 +36,7 @@ pub(super) struct Copied {
 
 /// What the slots of `state` say a pattern copies; `None` while no body is held.
 pub(super) fn copied(state: &ToolState, slots: CopiedSlots<'_>) -> Option<Copied> {
-    let source = state.values(slots.body).first().and_then(body_of)?;
+    let source = state.values(slots.body).first().and_then(SlotValue::body)?;
     Some(Copied { source, features: state.values(slots.features).iter().filter_map(feature_of).collect() })
 }
 

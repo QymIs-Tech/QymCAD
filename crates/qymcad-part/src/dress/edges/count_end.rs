@@ -17,7 +17,7 @@ use qymcad_tool::{
 };
 
 use super::super::kit::{self, MANY, SlotDraft};
-use crate::common::{PartFault, bare, body_of, element_of};
+use crate::common::{PartFault, bare, element_of};
 
 /// The keys the ends read and write: the slot of the edges, the points along them where the blend has any, the
 /// switches of the span and the fields of each edge's own span.
@@ -180,7 +180,7 @@ impl CountEnds {
         if click.handle != self.handle || self.counted_from(state, edge).is_some_and(|now| now != from) {
             return None;
         }
-        let body = state.values(keys.edges).iter().find_map(body_of)?;
+        let body = state.values(keys.edges).iter().find_map(SlotValue::body)?;
         let on_edge = |slot: &SlotKey| -> Vec<u32> {
             let mut items = Vec::new();
             for (item, value) in (0_u32..).zip(state.values(slot)) {

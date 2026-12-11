@@ -1,0 +1,24 @@
+[package]
+name = "qymcad-cam"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE DATA OF THE MACHINING. What the CAM keeps of a document - the parts brought in as copies of bodies of the CAD,
+# with where each came from and its fingerprint - and the pure check and write of every change of it, as a change of
+# the add-on's section of the document (`qymcad-doc`). No kernel, no session, no words of the interface: the shape
+# bytes come in as values, the refusals go out as phrases.
+[dependencies]
+qymcad-doc.workspace = true
+qymcad-math.workspace = true
+qymcad-phrase.workspace = true
+serde.workspace = true
+ron.workspace = true
+
+[dev-dependencies]
+# seeded runs of operations over the whole range of a section (tests/runs.rs)
+proptest.workspace = true
+
+[lints]
+workspace = true

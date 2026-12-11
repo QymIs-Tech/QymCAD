@@ -228,7 +228,8 @@ fn later_writes() -> Vec<KindWrite> {
             kind: StoreKind::Sections,
             write: |edit| {
                 let code = qymcad_value::code!("test-add-on");
-                edit.sections().put(code, std::sync::Arc::from(b"()".to_vec()));
+                let main = std::sync::Arc::from(b"()".to_vec());
+                edit.sections().change(code, &qymcad_doc::SectionChange { main, put: Vec::new(), drop: Vec::new() });
             },
         },
     ]

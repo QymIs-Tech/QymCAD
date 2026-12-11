@@ -15,11 +15,11 @@ use qymcad_phrase::{Phrase, key};
 use qymcad_tool::{
     After, Apart, Back, BoxKeyboard, Condition, Derived, Draft, EditingKind, FieldAnchor, FieldDefault, FieldKey,
     FieldSpec, FieldValue, Follow, HitAnswer, Made, Naming, Offer, OpKind, Outcome, PartsOutcome, Pick, PressAnswer,
-    PressKey, Product, ProductKind, RefusalKind, ReopenTarget, Shown, SlotKey, Tool, ToolContract, ToolRead, ToolSpec,
-    ToolStart, ToolState, Upstream, UpstreamChange, Wanted, WordsCase, WordsOutcome, usual,
+    PressKey, Product, ProductKind, RefusalKind, ReopenTarget, Shown, SlotKey, SlotValue, Tool, ToolContract, ToolRead,
+    ToolSpec, ToolStart, ToolState, Upstream, UpstreamChange, Wanted, WordsCase, WordsOutcome, usual,
 };
 
-use super::{BUDGET, Built, Fixture, PIECE_TO_PART, body_of, body_slot, command_spec, empty_click, id};
+use super::{BUDGET, Built, Fixture, PIECE_TO_PART, body_slot, command_spec, empty_click, id};
 use crate::common::BLOCK;
 use crate::common::{PartFault, builtin, part_of, sketch_on};
 
@@ -74,7 +74,7 @@ impl Tool for PieceTool {
 
     fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
         let state = usual::start_from_selection(&self.spec, start);
-        if state.values(&self.piece).iter().filter_map(body_of).any(|body| only_body(read, body)) {
+        if state.values(&self.piece).iter().filter_map(SlotValue::body).any(|body| only_body(read, body)) {
             return Err(Refusal::said(Phrase::new(key!("piece-part-only-body")), RefusalPlace::Whole));
         }
         Ok(state)
@@ -85,7 +85,7 @@ impl Tool for PieceTool {
     fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer {
         let answer = usual::fill_by_wants(&self.spec, state, pick);
         if let HitAnswer::Fill(put) | HitAnswer::Toggle(put) = &answer
-            && let Some(body) = body_of(&put.value)
+            && let Some(body) = put.value.body()
             && only_body(read, body)
         {
             return HitAnswer::Refuse(Refusal::said(Phrase::new(key!("piece-part-only-body")), RefusalPlace::Whole));
@@ -108,7 +108,8 @@ impl Tool for PieceTool {
         if state.editing.kind() != EditingKind::New {
             return Derived::default();
         }
-        let Some(from) = state.values(&self.piece).first().and_then(body_of).and_then(|body| part_of(read, body))
+        let Some(from) =
+            state.values(&self.piece).first().and_then(SlotValue::body).and_then(|body| part_of(read, body))
         else {
             return Derived::default();
         };
@@ -127,7 +128,7 @@ impl Tool for PieceTool {
             Ok(inputs) => inputs,
             Err(wanted) => return Draft::Waiting(wanted),
         };
-        let Some(piece) = inputs.items(&self.piece).first().and_then(body_of) else {
+        let Some(piece) = inputs.items(&self.piece).first().and_then(SlotValue::body) else {
             return Draft::Waiting(Wanted::Slot(self.piece.clone()));
         };
         if inputs.editing().kind() == EditingKind::Existing {

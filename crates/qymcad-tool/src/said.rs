@@ -2,7 +2,7 @@
 //! one job owned here: every word of the frame that is not a refusal of an operation has one cause, one key and one
 //! tone, so no call site picks a tone.
 
-use qymcad_doc::{Refusal, RefusalCode, RefusalPlace};
+use qymcad_doc::{Refusal, RefusalPlace};
 use qymcad_notice::Notice;
 use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
 
@@ -114,7 +114,7 @@ impl Said for HostSaid {
 
 /// A refusal of the tool as a whole with this cause.
 pub(crate) fn refusal(cause: &HostSaid) -> Refusal {
-    Refusal { cause: RefusalCode::Said(Notice::of(cause)), at: RefusalPlace::Whole }
+    Refusal::told(cause, RefusalPlace::Whole)
 }
 
 /// The notice of this cause.

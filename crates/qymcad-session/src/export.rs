@@ -562,10 +562,7 @@ impl Session {
     /// Says a refusal of a file door on the board and hands it back.
     pub(crate) fn refuse_file(&mut self, trouble: &FileTrouble) -> FileOutcome {
         self.board.say(Notice::of(trouble), Source::File);
-        FileOutcome::Refused(qymcad_doc::Refusal {
-            cause: qymcad_doc::RefusalCode::Said(Notice::of(trouble)),
-            at: qymcad_doc::RefusalPlace::Whole,
-        })
+        FileOutcome::Refused(qymcad_doc::Refusal::told(trouble, qymcad_doc::RefusalPlace::Whole))
     }
 
     /// Starts an export of bodies. See the module documentation.

@@ -6,7 +6,7 @@ use qymcad_doc::{BodyRef, Cardinality, TopoQuery, TopoRef};
 use qymcad_select::SubRef;
 use qymcad_tool::{SlotFill, SlotKey, SlotValue, ToolRead, ToolState};
 
-use super::{as_edges, body_of, element_body};
+use super::as_edges;
 
 /// A DESCRIPTION REOPENED ON ITS BODY STANDS FOR WHAT IT NAMES: each slot that holds a description and its body alone
 /// holds, of a rule kept to features, one face of each feature as it stands now and no description - the rule keeps to
@@ -17,7 +17,7 @@ pub(super) fn described_named(state: &mut ToolState, read: &ToolRead<'_>) {
     sets_named(state, read);
     for fill in state.slots.values_mut() {
         let Some(query) = fill.query().cloned() else { continue };
-        let Some(body) = fill.values().iter().find_map(body_of) else { continue };
+        let Some(body) = fill.values().iter().find_map(SlotValue::body) else { continue };
         if let Some(scope) = super::super::rule::features_scope(&query) {
             let faces: Vec<SlotValue> = super::super::rule::feature_nodes(scope)
                 .into_iter()
@@ -48,11 +48,11 @@ fn sets_named(state: &mut ToolState, read: &ToolRead<'_>) {
         .collect();
     for slot in slots {
         let Some(fill) = state.slots.get(&slot) else { continue };
-        let Some(body) = fill.values().iter().find_map(body_of) else { continue };
+        let Some(body) = fill.values().iter().find_map(SlotValue::body) else { continue };
         let described = fill.sets_described().to_vec();
         // the body held until the edges are named goes: the slot holds edges
         let mut values: Vec<SlotValue> =
-            fill.values().iter().filter(|value| element_body(value).is_some()).copied().collect();
+            fill.values().iter().filter(|value| value.element_body().is_some()).copied().collect();
         let mut placed: Vec<super::super::per_item::InSet<SlotValue>> = Vec::new();
         for one in &described {
             for edge in super::super::taken::named_now(body, as_edges(&one.query), read) {

@@ -29,6 +29,13 @@ impl Refusal {
         Refusal { cause: RefusalCode::Said(Notice { tone: Tone::Refusal, phrase }), at }
     }
 
+    /// A request refused for the typed cause `said` of a layer this crate cannot name, in its words and tone, about
+    /// `at`: THE one way such a cause becomes a refusal.
+    #[must_use]
+    pub fn told(said: &dyn Said, at: RefusalPlace) -> Refusal {
+        Refusal { cause: RefusalCode::Said(Notice::of(said)), at }
+    }
+
     /// A request refused in the words of `phrase`, with the tone of information, about `at`: what the person asked is
     /// not done, and the words tell what to do instead rather than name a fault (a second anchor of a joint on the part
     /// of the first, a click of the text tool on a label standing there, a plane given outright reopened).
