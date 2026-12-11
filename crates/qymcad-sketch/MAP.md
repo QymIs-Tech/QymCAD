@@ -618,7 +618,6 @@ The point tool and the line tool: one click lays a point; two clicks lay a segme
   - `fn chains(&self, state: &ToolState) -> bool` - Whether the line draws a chain, each segment from the end of the last, rather than one segment at a time.
 - `impl ShapeRule for LineRule`
   - `fn spec(&self) -> &ToolSpec`
-  - `fn keyboard_at_box(&self) -> BoxKeyboard`
   - `fn kinds(&self) -> &DrawKinds`
   - `fn draft(&self, state: &ToolState, read: &ToolRead<'_>, sketch: Id<SketchRec>) -> Draft`
   - `fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer` - A click on the start of the segment lays nothing: it is the second click of the double click that ends the chain, or a click that would draw a segment of no length.

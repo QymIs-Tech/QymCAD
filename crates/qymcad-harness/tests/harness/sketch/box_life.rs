@@ -4,7 +4,7 @@
 use qymcad_doc::ConstraintKind;
 use qymcad_harness::{Driver, Fixture};
 use qymcad_math::Point2;
-use qymcad_tool::{Aim, Code, FieldKey, Keyboard, code};
+use qymcad_tool::{Aim, ChoiceKey, Code, FieldKey, Keyboard, ModeIs, ModeKey, code};
 
 use super::{box_stands, curve_count, open_sketch};
 use crate::{start, undo_steps};
@@ -13,6 +13,8 @@ use crate::{start, undo_steps};
 struct Shape {
     /// The drawing tool.
     tool: Code,
+    /// The way chosen on the bar of a tool that draws more than one way.
+    way: Option<Code>,
     /// The clicks on the sheet.
     clicks: Vec<Point2>,
 }
@@ -20,13 +22,15 @@ struct Shape {
 /// Every shape whose box comes up when it is drawn.
 fn every_shape() -> Vec<Shape> {
     let at = |x, y| Point2 { x, y };
+    let shape = |tool, clicks| Shape { tool, way: None, clicks };
     vec![
-        Shape { tool: code!("rect"), clicks: vec![at(10.0, 40.0), at(50.0, 70.0)] },
-        Shape { tool: code!("circle"), clicks: vec![at(30.0, 55.0), at(40.0, 55.0)] },
-        Shape { tool: code!("arc"), clicks: vec![at(30.0, 55.0), at(40.0, 55.0), at(30.0, 65.0)] },
-        Shape { tool: code!("ellipse"), clicks: vec![at(30.0, 55.0), at(50.0, 55.0), at(30.0, 65.0)] },
-        Shape { tool: code!("slot"), clicks: vec![at(10.0, 55.0), at(50.0, 55.0), at(30.0, 60.0)] },
-        Shape { tool: code!("polygon"), clicks: vec![at(30.0, 55.0), at(45.0, 55.0)] },
+        shape(code!("rect"), vec![at(10.0, 40.0), at(50.0, 70.0)]),
+        shape(code!("circle"), vec![at(30.0, 55.0), at(40.0, 55.0)]),
+        shape(code!("arc"), vec![at(30.0, 55.0), at(40.0, 55.0), at(30.0, 65.0)]),
+        shape(code!("ellipse"), vec![at(30.0, 55.0), at(50.0, 55.0), at(30.0, 65.0)]),
+        shape(code!("slot"), vec![at(10.0, 55.0), at(50.0, 55.0), at(30.0, 60.0)]),
+        shape(code!("polygon"), vec![at(30.0, 55.0), at(45.0, 55.0)]),
+        Shape { way: Some(code!("segment")), ..shape(code!("line"), vec![at(10.0, 55.0), at(50.0, 55.0)]) },
     ]
 }
 
@@ -36,6 +40,12 @@ fn drawn(shape: &Shape) -> Driver {
     Fixture::LineInSketch.build(&mut driver).expect("a sketch");
     let tool = driver.tool("sketch", shape.tool.clone()).expect("the tool");
     driver.take(&tool).expect("taken");
+    if let Some(way) = &shape.way {
+        crate::part_dress::choose(
+            &mut driver,
+            &ModeIs { group: ModeKey::of(code!("way")), choice: ChoiceKey::of(way.clone()) },
+        );
+    }
     for at in &shape.clicks {
         driver.click_aim(&Aim::Sheet(*at)).expect("a click of the shape");
     }
@@ -84,6 +94,7 @@ fn lengths(driver: &mut Driver) -> Vec<f64> {
 /// the box of the rectangle then lays its width 24 and its height 30 and keeps the tool. Measured on the released
 /// window: 55 typed at once after a 40 x 30 rectangle was drawn stood in its Width, and Enter laid 55 and 30 in one undo
 /// step with the tool kept. Red before: the box came up with the keyboard free and the 24 typed went nowhere.
+/// Reported behaviour: a line laid one segment at a time opened its length with the keyboard outside the field.
 #[test]
 fn a_number_typed_right_after_a_shape_is_drawn_stands_in_its_first_field() {
     let mut faults = Vec::new();
@@ -402,7 +413,7 @@ fn a_turn_goes_up_to_ten_whole_turns_either_way() {
 #[test]
 fn a_formula_typed_in_the_box_of_a_rectangle_is_kept_and_comes_back_typed() {
     let at = |x, y| Point2 { x, y };
-    let mut driver = drawn(&Shape { tool: code!("rect"), clicks: vec![at(10.0, 40.0), at(50.0, 70.0)] });
+    let mut driver = drawn(&Shape { tool: code!("rect"), way: None, clicks: vec![at(10.0, 40.0), at(50.0, 70.0)] });
     driver.type_text("2*20").expect("typed");
     driver.enter().expect("Enter");
     driver.settle().expect("settled");

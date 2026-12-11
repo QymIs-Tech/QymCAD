@@ -322,8 +322,8 @@ pub(super) trait ShapeRule: Send + Sync {
     }
 
     /// Where the keyboard goes when the box of the shape comes up: into its first field, as the released box of a
-    /// rectangle, a circle, an arc, an ellipse, a slot and a polygon took it; a chain of lines and a spline, which had
-    /// no box of their size there, leave it free, so the Esc that ends a chain is not spent on a field.
+    /// rectangle, a circle, an arc, an ellipse, a slot and a polygon took it, and the box of a segment laid one at a
+    /// time; a chain of lines opens no box, and a spline, which had no box of its size there, leaves it free.
     fn keyboard_at_box(&self) -> BoxKeyboard {
         BoxKeyboard::FirstField
     }

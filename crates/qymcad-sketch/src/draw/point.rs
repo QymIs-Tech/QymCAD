@@ -16,9 +16,8 @@ use qymcad_ops::{LineBy, Shape};
 use qymcad_phrase::key;
 use qymcad_pick::SketchHit;
 use qymcad_tool::{
-    AfterApply, BoxKeyboard, ChoiceKey, Draft, Drawing, FieldKey, Finish, HitAnswer, Lays, Made, ModeKey, OpField,
-    OpKind, Pick, ProductKind, Reopens, SheetPoint, Shown, SketchReopen, SlotFill, SlotKey, SlotValue, ToolRead,
-    ToolSpec, ToolState,
+    AfterApply, ChoiceKey, Draft, Drawing, FieldKey, Finish, HitAnswer, Lays, Made, ModeKey, OpField, OpKind, Pick,
+    ProductKind, Reopens, SheetPoint, Shown, SketchReopen, SlotFill, SlotKey, SlotValue, ToolRead, ToolSpec, ToolState,
 };
 
 use super::frame::{
@@ -129,10 +128,6 @@ impl LineRule {
 impl ShapeRule for LineRule {
     fn spec(&self) -> &ToolSpec {
         &self.spec
-    }
-
-    fn keyboard_at_box(&self) -> BoxKeyboard {
-        BoxKeyboard::Stays
     }
 
     fn kinds(&self) -> &DrawKinds {
