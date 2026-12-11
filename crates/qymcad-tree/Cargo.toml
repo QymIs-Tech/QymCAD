@@ -12,7 +12,6 @@ qymcad-doc.workspace = true
 qymcad-rebuild.workspace = true
 qymcad-scene.workspace = true
 qymcad-ops.workspace = true
-qymcad-notice.workspace = true
 qymcad-select.workspace = true
 qymcad-phrase.workspace = true
 qymcad-curve2.workspace = true

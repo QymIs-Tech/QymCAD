@@ -10,11 +10,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// The releases behind, summed over every direct dependency: a mark held by equality, growth red and slack red - under
-/// a ceiling nobody lowers a whole stack ages in silence. 22 at the first count of the new architecture: `usvg` 5
-/// (0.45 -> 0.50), `egui`, `eframe` and `egui_extras` 2 each (0.35 -> 0.37: `egui-phosphor` and `egui_dock` hold
-/// them), and one each for `zip`, `wgpu`, `syn`, `signal-hook`, `sha2`, `rfd`, `quick-xml`, `pollster`, `num-dual` and
-/// `egui_dock`.
-const MARK: usize = 22;
+/// a ceiling nobody lowers a whole stack ages in silence. 21: `usvg` 5 (0.45 -> 0.50), `egui`, `eframe` and
+/// `egui_extras` 2 each (0.35 -> 0.37: `egui-phosphor` and `egui_dock` hold them), and one each for `zip`, `wgpu`,
+/// `syn`, `signal-hook`, `sha2`, `rfd`, `quick-xml`, `pollster`, `egui-phosphor` and `egui_dock`.
+const MARK: usize = 21;
 
 /// The root of the repository.
 fn root() -> PathBuf {

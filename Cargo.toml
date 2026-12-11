@@ -96,18 +96,14 @@ qymcad-shell = { path = "crates/qymcad-shell" }
 qymcad-ui = { path = "crates/qymcad-ui" }
 qymcad-viewport = { path = "crates/qymcad-viewport" }
 qymcad = { path = "crates/qymcad" }
-qymcad-harness = { path = "crates/qymcad-harness" }
 
 # --- external: the versions the old tree used, not raised here; wasmtime is new ---
 serde = { version = "1", features = ["derive", "rc"] }
 ron = "0.12"
 serde_json = "1.0.151"
-time = { version = "0.3", default-features = false, features = ["std"] }
 nalgebra = "0.35"
 faer = { version = "0.24", default-features = false, features = ["std", "sparse-linalg"] }
 cavalier_contours = "0.9"
-petgraph = "0.8.3"
-num-dual = "0.15"
 zip = { version = "8", default-features = false, features = ["deflate"] }
 quick-xml = "0.41.0"
 dxf = "0.6"
@@ -136,7 +132,6 @@ eframe = { version = "0.35", features = ["persistence", "wgpu"] }
 # The version eframe 0.35 draws with (its `egui-wgpu` takes wgpu 29.0.4), named here so the graphics crate and the
 # window share one device type.
 wgpu = "29.0.4"
-bytemuck = { version = "1", features = ["derive"] }
 pollster = "0.4"
 rfd = "0.17"
 wasmtime = { version = "50.0.0", default-features = false, features = ["cranelift", "component-model", "runtime", "std", "parallel-compilation"] }

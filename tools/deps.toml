@@ -11,10 +11,6 @@
 latest = "0.2.32"
 what = "font parsing for the labels of the ViewCube, the axes and the dimensions"
 
-[bytemuck]
-latest = "1.25.2"
-what = "vertices turned into bytes for the GPU buffers of the viewport"
-
 [bytes]
 latest = "1.12.2"
 what = "the output and error streams of a plugin for WASI; already in the build through wasmtime-wasi"
@@ -83,14 +79,6 @@ what = "the parts library, the language catalogues and the help embedded in the 
 latest = "0.35.0"
 what = "the linear algebra of the solver: SVD, rank, quaternions"
 
-[num-dual]
-latest = "0.16.0"
-what = "the derivatives of the solver by automatic differentiation"
-
-[petgraph]
-latest = "0.8.3"
-what = "the graph of joints: connected parts, the walk from the grounded bodies"
-
 [pollster]
 latest = "1.0.3"
 what = "waiting for the answer of a file dialog on a worker thread; the version is set by the tree (wgpu and rfd pull 0.4)"
@@ -146,10 +134,6 @@ what = "the rules of the sources: every .rs under crates/ is parsed into a tree,
 [sys-locale]
 latest = "0.3.2"
 what = "the language of the system at the first start"
-
-[time]
-latest = "0.3.55"
-what = "the calendar for the time stamp in a document and in a crash report - leap years and the rule of centuries"
 
 [tokio]
 latest = "1.54.1"

@@ -4824,7 +4824,6 @@ dependencies = [
  "qymcad-jobs",
  "qymcad-kernel-port",
  "qymcad-math",
- "qymcad-notice",
  "qymcad-occt",
  "qymcad-ops",
  "qymcad-phrase",
