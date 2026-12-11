@@ -680,6 +680,14 @@ THE QUESTION WHEN AN OPERATION LEAVES A SKETCH OR A DATUM WITHOUT ITS SUPPORT: t
   - `pub fn seat_lost(&self) -> Option<SeatLostQuestion>` - THE QUESTION ABOUT SKETCHES AND DATUMS WITHOUT SUPPORT waiting for the person, if any: what the window shows and answers.
   - `pub fn seats_answered(&mut self)` - THE QUESTION ABOUT SKETCHES AND DATUMS WITHOUT SUPPORT ANSWERED: it is dropped.
 
+## `qymcad_session::section_view`
+
+THE VIEW OF ANOTHER SECTION OF THE PROGRAM. A section worked in beside the CAD (an add-on: the Machining) shows
+
+- `pub enum SectionView` - A section of the program entered or left.
+- `impl Session`
+  - `pub fn section_view(&mut self, change: SectionView) -> Applied` - THE VIEW OF THE CAD PUT ASIDE OR GIVEN BACK as another section is entered or left.
+
 ## `qymcad_session::session::context`
 
 The context a session works in: the scope of the sketch open, the face sheet of a sketch on a face, the way into

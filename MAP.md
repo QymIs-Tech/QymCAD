@@ -3178,7 +3178,7 @@ Doors:
 - `ViewState`, `ViewState::new`, `View`, `View::px_per_mm`, `ViewState::camera` - the view of one document window: the 3D view or a sheet, and its camera; `ViewArea::clear` the part of the viewport no panel covers, where a fit frames the scene, the picture moved with its middle
 - `ViewState::apply`, `CameraChange`, `Applied`, `OrbitCentre`, `ZoomHold`, `ZoomSteps` - THE door for every change of the camera or the sheet, and what it did (a lens reaches the 3D views kept aside too)
 - `ViewState::tick`, `Repaint`, `Turning`, `TURN_TIME` - a turn spread over time, eased in and out, and whether the window repaints
-- `ViewState::enter`, `ViewState::leave`, `KeepReason`, `KeptView` - a view put aside for another and returned to
+- `ViewState::enter`, `ViewState::leave`, `KeepReason`, `KeptView` - a view put aside for another and returned to: a component stepped into, a sketch opened, a tool's flat view, another section of the program worked in
 - `FirstFraming` - whether the 3D view of a document has framed its model yet; a sketch entered ends it
 - `SPACE_MARGIN`, `SHEET_MARGIN`, `SHEET_OPEN_SCALE` - the margins of a fit and the scale an empty sketch opens at,
   the most a sketch entered is framed at
@@ -3261,6 +3261,7 @@ Doors:
 - `Session::hand_show`, `SessionView::hand_shown` - an item shown or hidden by its tick in the tree, view state of the document (never a step, not saved, gone with the document)
 - `Session::view` - change the camera of the document (never an undo step)
 - `Session::lend_view`, `ViewLoan`, `Lent` - put the 3D view aside and show the flat sheet of a sketch for a tool, and give it back (`ViewLoan::GiveBack`) or let it go as the tool is put down (`ViewLoan::LetGo`: the camera the person moved kept where the tool showed the same kind of view; a loan under a sketch entered handed to the sketch)
+- `Session::section_view`, `SectionView` - the view of the CAD put aside as another section of the program (an add-on: the Machining) is entered, and given back as the CAD is worked in again
 - `Session::tick`, `Tick` - once per frame: jobs land, the rebuild follows the head, waiting trials start, the autosave is written, a turn of the view moves on (`Tick::view` says what the window owes it)
 - `Session::stop_rebuild`, `Session::rebuild_everything` - stop the running rebuild once (the edit it was deriving taken back at the press, the trials holding the kernel stopped); build every node again from nothing
 - `Session::let_trials_go` - the trials of a tool put down stopped and its asks let go, the kernel free for the next tool
@@ -3347,6 +3348,7 @@ Must not:
 | `qymcad_session::rollback` | STEPS TAKEN BACK WITHOUT A REDO, AND THE EDIT A REBUILD COULD NOT FINISH. |  | `take_back`, `take_back_made` |
 | `qymcad_session::sample` | THE SAMPLE A FIRST START OPENS WITH: a person meets a cube to step into and see how the work goes here - a part |  |  |
 | `qymcad_session::seats` | THE QUESTION WHEN AN OPERATION LEAVES A SKETCH OR A DATUM WITHOUT ITS SUPPORT: the face or the plane a sketch stood | `SeatLostQuestion` | `seat_lost`, `seats_answered` |
+| `qymcad_session::section_view` | THE VIEW OF ANOTHER SECTION OF THE PROGRAM. A section worked in beside the CAD (an add-on: the Machining) shows | `SectionView` | `section_view` |
 | `qymcad_session::session::context` | The context a session works in: the scope of the sketch open, the face sheet of a sketch on a face, the way into |  | `navigate`, `sketch_scope` |
 | `qymcad_session::session` | THE SESSION: the one owner of the open document and the doors that change it. | `NewKind`, `Session`, `SessionStart`, `SketchScoped` | `ask_kernel`, `drag_lead`, `faults`, `gesture`, `hand_show`, `joint_acts_here`, `let_trials_go`, `new`, `new_event`, `rebuild_everything`, `run`, `say`, `select`, `settings_changed`, `stop_rebuild`, `view` |
 | `qymcad_session::side_kernel` | The kernel a side job of the session asks: a job that holds no lock of the document (a count of the surfaces of a |  |  |

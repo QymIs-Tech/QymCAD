@@ -254,6 +254,7 @@ fn assemble(lifecycle: Arc<Lifecycle>, rest: Rest) -> Result<Program, StartFailu
             add_on: None,
             watched: crate::program::Watching::default(),
             laid: crate::laid::LaidNow::default(),
+            laid_fit: crate::laid::LaidFit::Done,
             tool_settings,
             section: None,
             named: crate::panels::named::NamedValues::default(),

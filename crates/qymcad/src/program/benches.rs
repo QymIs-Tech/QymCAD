@@ -73,7 +73,7 @@ impl Program {
                 self.world.watched.at = None;
                 // an add-on switched off is worked in no more
                 if !self.world.add_on.as_ref().is_some_and(|id| self.world.add_on_lit(id)) {
-                    self.world.add_on = None;
+                    crate::laid::set_add_on(&mut self.world, None);
                 }
                 if words_changed {
                     self.world.catalogue =

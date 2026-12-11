@@ -123,6 +123,8 @@ pub(crate) struct World {
     pub(crate) watched: Watching,
     /// What the workbench worked in lays in the view this frame, made once at the start of the frame.
     pub(crate) laid: crate::laid::LaidNow,
+    /// Whether the view waits to be framed on what the add-on entered lays.
+    pub(crate) laid_fit: crate::laid::LaidFit,
     /// The defaults and the memory of the tools.
     pub(crate) tool_settings: ToolSettings,
     /// The section of the view a tool asked for.

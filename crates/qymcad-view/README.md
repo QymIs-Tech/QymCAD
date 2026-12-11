@@ -36,7 +36,7 @@ unprojects, moves the camera or reads the mouse as navigation comes here.
 - `ViewState`, `ViewState::new`, `View`, `View::px_per_mm`, `ViewState::camera` - the view of one document window: the 3D view or a sheet, and its camera; `ViewArea::clear` the part of the viewport no panel covers, where a fit frames the scene, the picture moved with its middle
 - `ViewState::apply`, `CameraChange`, `Applied`, `OrbitCentre`, `ZoomHold`, `ZoomSteps` - THE door for every change of the camera or the sheet, and what it did (a lens reaches the 3D views kept aside too)
 - `ViewState::tick`, `Repaint`, `Turning`, `TURN_TIME` - a turn spread over time, eased in and out, and whether the window repaints
-- `ViewState::enter`, `ViewState::leave`, `KeepReason`, `KeptView` - a view put aside for another and returned to
+- `ViewState::enter`, `ViewState::leave`, `KeepReason`, `KeptView` - a view put aside for another and returned to: a component stepped into, a sketch opened, a tool's flat view, another section of the program worked in
 - `FirstFraming` - whether the 3D view of a document has framed its model yet; a sketch entered ends it
 - `SPACE_MARGIN`, `SHEET_MARGIN`, `SHEET_OPEN_SCALE` - the margins of a fit and the scale an empty sketch opens at,
   the most a sketch entered is framed at

@@ -200,6 +200,7 @@ impl Program {
             return;
         }
         self.hand.document = now;
+        crate::laid::document_replaced(&mut self.world);
         if self.hand.tools.held_tool().is_some() {
             let effects = self.hand.tools.put_down(qymcad_tool::PutDownWhy::WorkbenchLeft);
             self.carry_out(effects);
@@ -465,7 +466,12 @@ impl Program {
         let chosen = chosen.filter(|id| self.world.add_on_lit(id));
         if chosen != self.world.add_on {
             self.tool_request(qymcad_tool::ToolRequest::PutDown, Origin::Button);
-            self.world.add_on = chosen;
+            // the sketch open is finished first: its sheet is no view of an add-on, and its view put aside lies under
+            // the view of the CAD
+            if chosen.is_some() && self.world.sketch().is_some() {
+                self.answer(Ask::Sketch(SketchScopeChange::Leave));
+            }
+            crate::laid::set_add_on(&mut self.world, chosen);
         }
     }
 

@@ -99,8 +99,17 @@ impl FrameHost<Ask> for Program {
         let held = super::tool::held_records(&self.hand.tools);
         self.world.laid = crate::laid::laid_now(&self.world, &held);
         crate::laid::let_go_unlaid(&mut self.world);
-        if self.world.laid.waits == crate::laid::LaidWait::Drawing {
-            ctx.request_repaint();
+        match (self.world.laid.waits, self.world.laid_fit) {
+            (crate::laid::LaidWait::Drawing, _) => ctx.request_repaint(),
+            (crate::laid::LaidWait::Settled, crate::laid::LaidFit::Wanted) => {
+                // every shape of the add-on drawn: the view framed on them, once, where the 3D view is shown
+                self.world.laid_fit = crate::laid::LaidFit::Done;
+                if self.space_framed() {
+                    self.answer(Ask::Fit);
+                }
+                ctx.request_repaint();
+            }
+            (crate::laid::LaidWait::Settled, crate::laid::LaidFit::Done) => {}
         }
         self.left_document();
         self.world.updates.frame(&mut self.world.store);
@@ -229,12 +238,7 @@ impl Program {
     /// frame.
     fn follow_turn(&mut self, ctx: &egui::Context, view: qymcad_view::Repaint) {
         let turning = self.world.session.read().view().turning.is_some();
-        let framed = {
-            let read = self.world.session.read();
-            let shown = read.view();
-            let lent = shown.kept.iter().any(|kept| kept.reason == qymcad_view::KeepReason::FlatTool);
-            matches!(shown.view, qymcad_view::View::Space(_)) && !lent
-        };
+        let framed = self.space_framed();
         match view {
             qymcad_view::Repaint::FitWanted if framed => {
                 self.answer(Ask::Fit);
@@ -244,6 +248,15 @@ impl Program {
             qymcad_view::Repaint::Idle if turning => ctx.request_repaint(),
             qymcad_view::Repaint::Idle => {}
         }
+    }
+
+    /// Whether a fit frames the 3D view: it is shown, and no tool has borrowed the view, whose sheet the scene does
+    /// not frame.
+    fn space_framed(&self) -> bool {
+        let read = self.world.session.read();
+        let shown = read.view();
+        let lent = shown.kept.iter().any(|kept| kept.reason == qymcad_view::KeepReason::FlatTool);
+        matches!(shown.view, qymcad_view::View::Space(_)) && !lent
     }
 
     /// GIVE THE TOOLKIT THE LOOK when the scheme or the interface scale changed since it was last given.

@@ -1,7 +1,8 @@
 //! What the workbench worked in lays in the view, made ready for the scene once a frame: every exact shape it keeps
 //! drawn through the session's seat of drawings ([`qymcad_session::SessionView::drawn_shape`]), and the plate it asks
-//! under them. The one job owned here: the shapes a workbench names turned into the bodies the scene lays, and whether
-//! one still waits to be drawn, so the window draws the frame that shows it.
+//! under them. The one job owned here: the shapes a workbench names turned into the bodies the scene lays, whether one
+//! still waits to be drawn, so the window draws the frame that shows it, and the view framed on them once they are
+//! drawn as an add-on is entered - the view of the CAD put aside, given back on leaving.
 
 use std::sync::Arc;
 
@@ -30,6 +31,53 @@ pub(crate) enum LaidWait {
     Settled,
     /// One is asked of the session and not drawn yet: the next frame shows it.
     Drawing,
+}
+
+/// Whether the view waits to be framed on what an add-on lays, once it is drawn: the first framing of a document
+/// ([`qymcad_view::FirstFraming`]) frames what the scene shows when it first has something, which in an add-on is the
+/// table before its copies are drawn; this one waits for every copy.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum LaidFit {
+    /// Nothing to frame.
+    #[default]
+    Done,
+    /// An add-on was entered: the view is framed on what it lays as soon as every shape is drawn.
+    Wanted,
+}
+
+/// THE ONE DOOR OF THE ADD-ON WORKED IN: `chosen` taken, from the path bar or as an add-on is switched off on its page
+/// of the settings ([`add_on_changed`]).
+pub(crate) fn set_add_on(world: &mut World, chosen: Option<qymcad_tool::WorkbenchId>) {
+    if chosen != world.add_on {
+        let was = core::mem::replace(&mut world.add_on, chosen);
+        add_on_changed(world, was.as_ref());
+    }
+}
+
+/// A DOCUMENT OPENED OR STARTED while an add-on is worked in: its view of the CAD is put aside in turn and the view is
+/// framed on what the add-on lays of it, once drawn.
+pub(crate) fn document_replaced(world: &mut World) {
+    if world.add_on.is_some() {
+        let _aside = world.session.section_view(qymcad_session::SectionView::Entered);
+        world.laid_fit = LaidFit::Wanted;
+    }
+}
+
+/// THE ADD-ON WORKED IN CHANGED from `was` to what the world holds now: entered from the CAD, the view of the CAD is put
+/// aside and the view is framed on what the add-on lays once it is drawn; another add-on chosen, it is framed again;
+/// the CAD chosen, the view put aside comes back.
+fn add_on_changed(world: &mut World, was: Option<&qymcad_tool::WorkbenchId>) {
+    match (was, world.add_on.as_ref()) {
+        (_, None) => {
+            let _back = world.session.section_view(qymcad_session::SectionView::Left);
+            world.laid_fit = LaidFit::Done;
+        }
+        (None, Some(_)) => {
+            let _aside = world.session.section_view(qymcad_session::SectionView::Entered);
+            world.laid_fit = LaidFit::Wanted;
+        }
+        (Some(_), Some(_)) => world.laid_fit = LaidFit::Wanted,
+    }
 }
 
 /// THE BODIES LAID NOW where the person stands, as `held` says what the tool in hand holds: what each workbench names,

@@ -251,6 +251,10 @@ What the workbench worked in lays in the view, made ready for the scene once a f
 
 - `pub(crate) struct LaidNow` - What is laid in the view this frame.
 - `pub(crate) enum LaidWait` - Whether every shape a workbench lays is drawn.
+- `pub(crate) enum LaidFit` - Whether the view waits to be framed on what an add-on lays, once it is drawn: the first framing of a document ([`qymcad_view::FirstFraming`]) frames what the scene shows when it first has something, which in an add-on is the table before its copies are drawn; this one waits for every copy.
+- `pub(crate) fn set_add_on(world: &mut World, chosen: Option<qymcad_tool::WorkbenchId>)` - THE ONE DOOR OF THE ADD-ON WORKED IN: `chosen` taken, from the path bar or as an add-on is switched off on its page of the settings ([`add_on_changed`]).
+- `pub(crate) fn document_replaced(world: &mut World)` - A DOCUMENT OPENED OR STARTED while an add-on is worked in: its view of the CAD is put aside in turn and the view is framed on what the add-on lays of it, once drawn.
+- `fn add_on_changed(world: &mut World, was: Option<&qymcad_tool::WorkbenchId>)` - THE ADD-ON WORKED IN CHANGED from `was` to what the world holds now: entered from the CAD, the view of the CAD is put aside and the view is framed on what the add-on lays once it is drawn; another add-on chosen, it is framed again; the CAD chosen, the view put aside comes back.
 - `pub(crate) fn laid_now(world: &World, held: &Holding) -> LaidNow` - THE BODIES LAID NOW where the person stands, as `held` says what the tool in hand holds: what each workbench names, drawn by the session; a shape the kernel refused is left out.
 - `pub(crate) fn let_go_unlaid(world: &mut World)` - THE SELECTION LET GO OF WHAT IS NO LONGER LAID: a copy taken out, undone, or the add-on left for the CAD leaves no pick of it standing, invisible and acted on by nothing.
 
@@ -1464,6 +1468,7 @@ THE PROGRAM'S PART OF A FRAME, as the shell runs it in its fixed phases ([`Frame
   - `fn keep_awake(&mut self, ctx: &egui::Context, tick: &Tick)` - THE NEXT FRAME ASKED FOR while something waits on a frame to go on, as the session's tick asks: the toolkit draws only on input, so a job that runs, a job that landed, a preview waiting for the pause of its trial ([`DEBOUNCE`], 250 ms) and a tool told every frame would otherwise wait for the pointer to move.
   - `pub(crate) fn work(&mut self, ask: crate::ask::WorkAsk)` - What the card of work in the background asked.
   - `fn follow_turn(&mut self, ctx: &egui::Context, view: qymcad_view::Repaint)` - A TURN OF THE VIEW followed: a frame more while it turns (one begun this frame too), the scene framed when it arrives at a standard view - unless a tool has borrowed the view meanwhile, whose sheet the scene does not frame.
+  - `fn space_framed(&self) -> bool` - Whether a fit frames the 3D view: it is shown, and no tool has borrowed the view, whose sheet the scene does not frame.
   - `fn show_look(&mut self, ctx: &egui::Context)` - GIVE THE TOOLKIT THE LOOK when the scheme or the interface scale changed since it was last given.
   - `fn keep_title(&mut self, ctx: &egui::Context)` - THE TITLE OF THE WINDOW: the program and the stem of the document's file, marked while it holds work not saved; a document never saved shows the program alone until it holds work.
   - `fn end_if_asked(&mut self, ctx: &egui::Context)` - THE END ASKED: by the system's signal (no question, the autosave kept), or by the window (the person is asked about unsaved work first).

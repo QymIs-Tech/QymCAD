@@ -53,6 +53,7 @@ mod probe;
 mod rollback;
 mod sample;
 mod seats;
+mod section_view;
 mod session;
 mod side_kernel;
 mod stood;
@@ -84,5 +85,6 @@ pub use outcome::{ContextChange, GestureStep, NavRefused, Navigated, OpOutcome, 
 pub use pool::PoolMove;
 pub use probe::{DEBOUNCE, Trials};
 pub use seats::SeatLostQuestion;
+pub use section_view::SectionView;
 pub use session::{NewKind, Session, SessionStart, SketchScoped};
 pub use view::{RowsKey, SessionView};

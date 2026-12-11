@@ -492,3 +492,74 @@ fn a_copy_is_shown_from_its_side_file_after_save_and_open() {
     );
     driver.quit();
 }
+
+/// ENTERING THE MACHINING FRAMES WHAT IT LAYS, AND LEAVING GIVES BACK THE VIEW OF THE CAD: the view of the CAD zoomed in
+/// by the wheel; the Machining entered, the view is another - its copy and its table framed, the middle of their box in
+/// the middle of the view, every corner of it on the screen; the CAD chosen again, the view is the one the CAD was
+/// left in, to the bit; entered again, framed again.
+#[test]
+fn entering_the_machining_frames_what_it_lays_and_leaving_gives_back_the_view_of_the_cad() {
+    let mut driver = block_brought_in("machining-view-framed");
+    driver.escape().expect("the tool put down");
+    press_machining(&mut driver);
+    let corner = driver.view().expect("the view").camera.viewport.min;
+    let near_corner = egui::pos2(qymcad_math::single(corner.x + 40.0), qymcad_math::single(corner.y + 40.0));
+    driver.wheel(near_corner, 15.0).expect("the view zoomed in");
+    driver.settle().expect("the program comes to rest");
+    let cad = driver.view().expect("the view").camera;
+    for entry in ["first", "again"] {
+        press_machining(&mut driver);
+        driver.settle().expect("the copy is drawn and framed");
+        let seen = laid(&mut driver);
+        let span = seen.laid.iter().map(|one| one.whole).reduce(qymcad_math::Span3::union).expect("GUARD: laid");
+        let camera = driver.view().expect("the view").camera;
+        assert_ne!(camera, cad, "{entry}: the Machining entered, the view was not framed on what it lays");
+        let middle = camera.project(qymcad_math::Point3 {
+            x: f64::midpoint(span.min.x, span.max.x),
+            y: f64::midpoint(span.min.y, span.max.y),
+            z: f64::midpoint(span.min.z, span.max.z),
+        });
+        let centre = camera.viewport.centre();
+        let off = middle.screen.distance(centre);
+        let width = camera.viewport.max.x - camera.viewport.min.x;
+        assert!(off < 0.1 * width, "{entry}: the box laid stands {off} from the middle of a view {width} wide");
+        for at in span.corners() {
+            assert!(driver.on_screen(at).is_some(), "{entry}: a corner of the box laid is off the screen: {at:?}");
+        }
+        press_machining(&mut driver);
+        driver.settle().expect("the program comes to rest");
+        assert_eq!(driver.view().expect("the view").camera, cad, "{entry}: back in the CAD, the view moved");
+    }
+    driver.quit();
+}
+
+/// THE MACHINING SWITCHED OFF WHILE WORKED IN GIVES BACK THE VIEW OF THE CAD: the view of the CAD zoomed in by the
+/// wheel, the Machining entered and framed, then its tick taken off on the page of the add-ons: the CAD stands again
+/// in the view it was left in; ticked on and entered again, the Machining frames its own anew.
+#[test]
+fn the_machining_switched_off_while_worked_in_gives_back_the_view_of_the_cad() {
+    let mut driver = block_brought_in("machining-view-switched-off");
+    driver.escape().expect("the tool put down");
+    press_machining(&mut driver);
+    let corner = driver.view().expect("the view").camera.viewport.min;
+    let near_corner = egui::pos2(qymcad_math::single(corner.x + 40.0), qymcad_math::single(corner.y + 40.0));
+    driver.wheel(near_corner, 15.0).expect("the view zoomed in");
+    driver.settle().expect("the program comes to rest");
+    let cad = driver.view().expect("the view").camera;
+    press_machining(&mut driver);
+    driver.settle().expect("the copy is drawn and framed");
+    let framed = driver.view().expect("the view").camera;
+    assert_ne!(framed, cad, "GUARD: the Machining entered is framed");
+    machining_on(&mut driver);
+    assert_ne!(
+        driver.harness().bench().map(|bench| bench.as_str().to_owned()),
+        Some("machining".to_owned()),
+        "GUARD: the Machining switched off is worked in no more"
+    );
+    assert_eq!(driver.view().expect("the view").camera, cad, "the Machining switched off left its view to the CAD");
+    machining_on(&mut driver);
+    press_machining(&mut driver);
+    driver.settle().expect("the copy is drawn and framed");
+    assert_eq!(driver.view().expect("the view").camera, framed, "entered again, the Machining is framed anew");
+    driver.quit();
+}

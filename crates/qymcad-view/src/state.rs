@@ -66,6 +66,9 @@ pub enum KeepReason {
     Sketch,
     /// A tool borrowed a flat view for a while.
     FlatTool,
+    /// Another section of the program (an add-on, the Machining) worked in: leaving it for the CAD returns the view
+    /// the CAD was left in.
+    Section,
 }
 
 /// A view put aside.
