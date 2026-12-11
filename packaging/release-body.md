@@ -1,39 +1,39 @@
 <!-- The page for the NEXT release is written here, before the tag is made: what was added, what was
      fixed, what changed. Short lines, one thought each. The changelog link below is generated. -->
 
+A new version: the program is written almost whole anew - the document, the kernel bridge, the tools and the window.
+Projects of 0.1.1 open in it; your settings are carried over at the first start.
+
 ## What changed
 
 **Added**
 
-* **One way every tool works.** Sketch, Part and Assembly tools share one bar and one box at the geometry: what was
-  selected before the tool is taken, values are fields with formulas and drivers, Enter applies, Esc cancels.
-* **Sketch:** splines, ellipses and arcs of an ellipse as real curves - trim, extend, offset, constraints and
-  dimensions over any curve; fillets and chamfers at any corner, also where two lines cross, by radius, chord, arc
-  length, two legs or a leg and an angle; a rectangle as one shape with its turn and centre.
-* **Sweep along edges of a body**, followed through rebuilds; a sweep starts where its profile is drawn.
-* **Profiles taken by a box** for an extrusion and a revolution; the line of an inner contour is taken by a click
-  next to it, on the sheet and in 3D.
-* **Undo inside a sketch** walks the sketch's own steps; a finished sketch is one step.
-* **The status line counts the faults of the document** and leads to each one; every warning and error is said in
-  words, in its colour.
-* **Kazakh and Ukrainian** - the whole interface.
-* **Two icon sets, Default and Flat**, switched in **Settings -> Icon Themes**; a set of one's own is added there too.
-* **The panels are laid out by hand:** dragged to any edge or onto another panel, hidden and shown, in **Settings ->
-  Layout**.
-* **Graphics:** the program picks a card that draws, starts in a safe mode after a failed start and says so.
-* **Help -> Support the author.**
-
-**Fixed**
-
-* Fillets and chamfers on heavy parts: the check of a value answers in about a second, edits rebuild several times
-  faster.
-* "Finish" goes up the tree one level after jumps by links.
-* A loft takes its sections clicked in 3D; a hole keeps its recess and its shifts when edited.
-* Every body of a part goes into STEP, glTF and 3MF.
-* The Windows build; the macOS disk image carries a note in every language.
-* About 280 more faults found by working through the program by hand.
+* **One way every tool works** in Sketch, Part and Assembly: what was selected is taken at once, values are fields at
+  the geometry, a live preview, Enter applies, Esc cancels, a double click in the tree reopens the tool.
+* **Fillets and chamfers far beyond 0.1.1:** sets of edges with a size each, a radius varied along an edge, partial
+  fillets, two legs, a chord, conic and curvature-continuous sections, set-back corners, mitred bevels, rules (every,
+  outer or inner edges). A refused one names the edges it stopped at and the largest size that builds.
+* **Part:** several bodies in a part, the body gizmo, a boolean with a body of another part, profiles of several
+  sketches, extrusion along a face, a loft with holes and a path, a sweep along body edges, mirror of features.
+* **Sketch:** a pattern along a path, a linked or plain projection of any face picked in 3D, the view turned by
+  quarters, "Show sketches" and "Show bodies" around the sketch.
+* **Assembly:** a mirror of a part or a sub-assembly that follows its source, datums on a face, an edge or a vertex,
+  the measure on the bar.
+* **Every part has a rollback bar of its own.**
+* **Mesh recognition** says before Enter how many faces it will build.
 
 **Changed**
 
-* The document format changed again, with no backward compatibility: a project saved by an earlier build opens, but
-  a rebuild may lay some fillets, chamfers and planes differently.
+* **Sketches and datums are no longer steps of the history:** they stand beside it and follow what they are made on.
+* **The kernel is OCCT 8.0.1** with our own fixes of fillets, chamfers and shells.
+* **The settings live in one folder**, `qymcad`, the same as 0.1.1.
+* **The document format is schema 3:** a project of 0.1.1 is brought up to it on opening and rebuilt; a project saved
+  by 0.2.0 does not open in 0.1.1.
+* **Every mode group of a tool bar is a drop-down list**; the rarely used switches of fillets and chamfers are folded.
+
+**Fixed**
+
+* Hundreds of faults found by working through the program by hand, each with its check.
+* A fillet that leaves a hole or a broken body is refused in words instead of being built; so is a shell that would
+  cut through a wall.
+* The first start of a new build opens no project by itself.
