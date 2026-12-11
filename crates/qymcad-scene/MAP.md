@@ -217,6 +217,22 @@ What a scene is made from: the revision of the document and its derived data, an
   - `fn curve(&self, _sketch: &SketchRec, _entity: &EntityRec) -> Option<Curve>`
   - `fn outlines(&self, _sketch: &SketchRec, closed: &[&ContourRec]) -> Vec<Option<Contour<Id<EntityRec>>>>`
 
+## `qymcad_scene::laid`
+
+What a workbench lays in the view beside the bodies of the CAD: the copy of a part a machining keeps, the table it
+
+- `pub struct LaidBody` - A BODY A WORKBENCH LAYS IN THE VIEW: its mesh, faces and edges in its own frame, its edges as they are drawn, where it stands in the world and how it looks.
+- `pub struct LaidPlate` - A PLATE UNDER WHAT IS LAID: the box of the laid bodies, grown in its plane by `margin` of its size on every side, its top where the lowest of them stands and `thickness` deep - the table a machining's parts stand on before a machine says its own.
+- `impl LaidPlate`
+  - `pub(crate) fn hash_into(&self, hasher: &mut impl std::hash::Hasher)` - What keys the scene: the item and the bits of its numbers.
+  - `fn span_under(&self, over: Span3) -> Span3` - The box of the plate under `over`, the box of what stands on it.
+- `pub(crate) struct PlateMemo` - The plate drawn last, and the box it was drawn for: a plate under the same box is drawn once.
+- `pub(crate) fn plate_under(plate: LaidPlate, items: &[SceneItem], memo: &mut Option<PlateMemo>) -> Option<LaidBody>` - THE PLATE `plate` UNDER THE BODIES LAID among `items`, made a laid body; from `memo` while the box is the same.
+- `pub enum LaidLook` - How a laid body looks: a colour of the palette or of the document, never one of the code.
+- `impl LaidBody`
+  - `pub(crate) fn hash_into(&self, hasher: &mut impl std::hash::Hasher)` - What keys the scene: the item, the very mesh, where it stands and how it looks.
+- `pub(crate) fn laid_item(rules: &Rules<'_>, laid: &LaidBody, cache: &mut SceneCache) -> Option<SceneItem>` - THE SCENE ITEM of `laid`: its block from `cache`, standing in the world of the document beside the root; `None` when the section leaves nothing of it.
+
 ## `qymcad_scene::look`
 
 How a shown item looks: its colour, whether it is painted as selected, which pass draws it, and the colours a file
@@ -253,10 +269,10 @@ THE SCENE: what is shown, as one value every reader takes (the renderers, the pi
 - `pub struct Scene` - What is shown.
 - `pub(crate) struct DrawnFor` - A body hidden while the feature that makes it is reopened, and the body drawn in its place.
 - `pub struct SceneItem` - One item with a mesh: a body.
-- `fn placed_span(local: Option<Span3>, world: Placement) -> Option<Span3>` - The box of `local` carried by `world` ([`Box3::placed`]): as tight as `local` for a body moved along, a little wider for one turned - the box the pick, the cull and the view framed read; laid exactly, it would place every vertex of a body on every frame it moves.
+- `pub(crate) fn placed_span(local: Option<Span3>, world: Placement) -> Option<Span3>` - The box of `local` carried by `world` ([`Box3::placed`]): as tight as `local` for a body moved along, a little wider for one turned - the box the pick, the cull and the view framed read; laid exactly, it would place every vertex of a body on every frame it moves.
 - `impl SceneItem`
   - `pub fn item(&self) -> ItemRef` - The item: [`ItemRef::Body`] of the body shown, a copy of a pattern among them.
-  - `pub fn body(&self) -> BodyRef` - The body whose mesh is drawn.
+  - `pub fn body(&self) -> Option<BodyRef>` - The body of the CAD whose mesh is drawn; `None` for what a workbench lays ([`crate::LaidBody`]).
   - `pub fn owner(&self) -> Id<ComponentRec>` - The part it stands in: the body's part, the copy for a copy of a pattern.
   - `pub fn world(&self) -> Placement` - Where it stands in the world, as the document's one door of world placements gives it.
   - `pub fn standing(&self) -> Standing` - How it stands in the context.

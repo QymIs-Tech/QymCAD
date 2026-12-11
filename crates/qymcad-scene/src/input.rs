@@ -43,6 +43,11 @@ pub struct SceneInput<'a> {
     /// The items drawn carried past where they stand: the body or the sketch a gizmo drags, moved as the drag goes with
     /// no rebuild.
     pub carried: &'a [Carried],
+    /// What the workbench worked in lays in the view beside the bodies of the CAD: the copies of parts a machining
+    /// keeps and the table they stand on.
+    pub laid: &'a [crate::LaidBody],
+    /// The plate the workbench worked in asks laid under what it lays.
+    pub plate: Option<crate::LaidPlate>,
 }
 
 /// A BODY OR A SKETCH DRAWN CARRIED by a placement on top of where it stands, in the frame of its part: the body the

@@ -296,7 +296,7 @@ impl TreePanel {
             tick(ui, &ticks, row, asks);
             let picked_record = match row.row.picked.item {
                 ItemRef::Record(record) => Some(record),
-                ItemRef::Body(_) => None,
+                ItemRef::Body(_) | ItemRef::Laid(_) => None,
             };
             let renamed = match row.row.shows {
                 Shows::Record => {

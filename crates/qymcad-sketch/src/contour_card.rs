@@ -104,7 +104,7 @@ pub(crate) fn event(
     };
     let picked: Id<FreeContourRec> = view.selection.items().iter().find_map(|picked| match picked.item {
         ItemRef::Record(AnyId::FreeContour(id)) => Some(id),
-        ItemRef::Record(_) | ItemRef::Body(_) => None,
+        ItemRef::Record(_) | ItemRef::Body(_) | ItemRef::Laid(_) => None,
     })?;
     let distance = Length { mm: SketchPrefs::of(view.settings, bench).offset_distance };
     let offset = FreeOffset { contour: ContourFrom::Free(picked), distance, way };

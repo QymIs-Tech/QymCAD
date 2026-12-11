@@ -133,7 +133,7 @@ impl LabelDrag {
             SlotValue::Sheet(SheetPoint { on: Some(SketchHit::Dimension(id)), .. }) => Some(*id),
             SlotValue::Item(picked) => match picked.item {
                 ItemRef::Record(AnyId::Constraint(id)) => Some(id),
-                ItemRef::Record(_) | ItemRef::Body(_) => None,
+                ItemRef::Record(_) | ItemRef::Body(_) | ItemRef::Laid(_) => None,
             },
             SlotValue::Sheet(_) | SlotValue::Plane(_) | SlotValue::Axis(_) | SlotValue::Space(_) => None,
         })

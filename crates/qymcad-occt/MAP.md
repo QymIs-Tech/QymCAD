@@ -1321,6 +1321,7 @@ The session of one document: the shapes it holds by [`BodyKey`] behind its one l
   - `fn ask(&self, question: &Question) -> Result<Answer, KernelRefusal>`
   - `fn recognised_kinds(&self, ask: &RecogniseAsk, stop: &dyn Stop) -> Result<RecognisedKinds, KernelRefusal>`
   - `fn mesh(&self, body: BodyKey) -> Result<Built<NameId>, KernelRefusal>`
+  - `fn drawn(&self, shape: &ShapeBytes) -> Result<Drawn, KernelRefusal>`
   - `fn drop_body(&mut self, body: BodyKey)`
   - `fn split(&mut self, plan: &ParcelPlan) -> Vec<Parcel>`
   - `fn join(&mut self, done: Vec<Parcel>)`

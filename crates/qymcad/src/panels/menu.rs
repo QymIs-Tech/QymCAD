@@ -358,7 +358,7 @@ pub(crate) fn clip_label(words: &Words, how: ClipHow, several: Option<usize>) ->
 pub(crate) fn piece_at(program: &Program, picked: Option<&qymcad_select::Picked>) -> qymcad_tool::OnPiece {
     let body = picked.and_then(|picked| match picked.item {
         qymcad_doc::ItemRef::Body(body) => Some(body),
-        qymcad_doc::ItemRef::Record(_) => None,
+        qymcad_doc::ItemRef::Record(_) | qymcad_doc::ItemRef::Laid(_) => None,
     });
     let read = program.world.session.read();
     if body.is_some_and(|body| qymcad_tree::Facts::of(read.derived()).is_piece(body)) {

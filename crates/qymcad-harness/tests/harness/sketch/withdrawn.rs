@@ -66,7 +66,7 @@ fn after(driver: &mut Driver) -> After {
                 .items()
                 .iter()
                 .filter(|item| match item.item {
-                    ItemRef::Record(AnyId::Sketch(_)) | ItemRef::Body(_) => false,
+                    ItemRef::Record(AnyId::Sketch(_)) | ItemRef::Body(_) | ItemRef::Laid(_) => false,
                     ItemRef::Record(id) => doc.sketch_of(id).is_some(),
                 })
                 .count();

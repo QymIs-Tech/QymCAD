@@ -284,7 +284,7 @@ fn of_the_sketch_open(program: &Program) -> bool {
     let doc = read.doc();
     read.selection().items().iter().all(|picked| match picked.item {
         ItemRef::Record(record) => doc.sketch_of(record) == Some(open),
-        ItemRef::Body(_) => false,
+        ItemRef::Body(_) | ItemRef::Laid(_) => false,
     })
 }
 

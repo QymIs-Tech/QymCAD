@@ -45,6 +45,7 @@ impl World {
             name: Name::Given(format!("Part {which}")),
             recipe: Bits128::of(u128::from(recipe)),
             copy: CopyHeld::Taken(Arc::from(vec![shape; usize::from(shape % 3)])),
+            placed: qymcad_math::Placement::shift(qymcad_math::Vec3 { x: f64::from(recipe), y: 0.0, z: 0.0 }),
         }
     }
 }
@@ -220,4 +221,62 @@ fn a_copy_not_taken_yet_is_judged_by_its_sources_and_not_applied() {
     let again = CamOp::Reimport(ReimportAsk { part, body: pending(0) });
     assert_eq!(check(&brought.section, &again), None);
     assert_eq!(apply(&brought.section, &again), Err(CamRefusal::NoShape));
+}
+
+/// The text of a section written now, as version 1 wrote it: every part's `placed` taken out, the version 1.
+fn as_version_one(text: &str) -> String {
+    let mut out: Vec<&str> = Vec::new();
+    let mut skipping: Option<usize> = None;
+    for line in text.lines() {
+        let indent = line.len() - line.trim_start().len();
+        if let Some(depth) = skipping {
+            if indent == depth && line.trim_start().starts_with(')') {
+                skipping = None;
+            }
+            continue;
+        }
+        if line.trim_start().starts_with("placed: (") && !line.trim_end().ends_with("),") {
+            skipping = Some(indent);
+            continue;
+        }
+        if line.trim_start().starts_with("placed:") {
+            continue;
+        }
+        out.push(line);
+    }
+    out.join("\n").replacen(&format!("version: {SECTION_VERSION}"), "version: 1", 1)
+}
+
+proptest! {
+    /// A SECTION OF VERSION 1 READS AS ITS PARTS LAID IN THE FRAME OF THEIR BODIES: any parts brought in, written now,
+    /// then written as version 1 wrote them (no place kept), read back as the same parts, every one placed at the
+    /// origin, the ids and counts as they were.
+    #[test]
+    fn a_section_of_version_one_reads_with_every_part_laid_in_the_frame_of_its_body(
+        draws in prop::collection::vec(body_draw(), 1..4),
+    ) {
+        let world = World::new();
+        let mut bodies: Vec<Bring> = Vec::new();
+        for draw in draws {
+            // a shape of one byte at least: a copy of no bytes is no shape, refused as such, and the step is read over
+            // parts that came in
+            let bring = world.bring(BodyDraw { shape: draw.shape * 3 + 1, ..draw });
+            if !bodies.iter().any(|held| held.source.body == bring.source.body) {
+                bodies.push(bring);
+            }
+        }
+        let applied = apply(&CamSection::default(), &CamOp::Import(ImportAsk { bodies })).expect("brought in");
+        let text = String::from_utf8(applied.change.main.to_vec()).expect("text");
+        let old = as_version_one(&text);
+        prop_assert!(!old.contains("placed"), "the place was not taken out: {old}");
+        let read = read_section(old.as_bytes()).expect("a section of version 1 reads");
+        prop_assert_eq!(read.parts().count(), applied.section.parts().count());
+        for (was, now) in applied.section.parts().zip(read.parts()) {
+            prop_assert_eq!(was.id, now.id);
+            prop_assert_eq!(was.part.source, now.part.source);
+            prop_assert_eq!(was.part.imports, now.part.imports);
+            prop_assert_eq!(now.part.placed, qymcad_math::Placement::IDENTITY, "a part of version 1 placed elsewhere");
+        }
+        prop_assert_eq!(read.next(), applied.section.next(), "the next id moved");
+    }
 }

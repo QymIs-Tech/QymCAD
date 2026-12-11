@@ -70,6 +70,8 @@ pub fn deletion(input: &TreeInput<'_>, items: &[ItemRef]) -> Deletion {
                     what.push(what_goes(input.doc, id));
                 }
             }
+            // what a workbench lays is taken out by its own section, never by a delete of the tree
+            ItemRef::Laid(_) => {}
             ItemRef::Body(body) => {
                 // every body asked about is named, two bodies of one chain too
                 let words = crate::bodies::body_words(input, body);

@@ -10,9 +10,9 @@ use qymcad_doc::{
     FeatureField, FeatureKind, FeatureValue, Id, MeshPieceFeature, NameId, NameTable, Node, Refusal, RefusalCode,
     ValueKey,
 };
-use qymcad_kernel_port::{FaceRole, KernelSession, LandingNote, NameSource, NeverStop, NewName, RefusalReason};
-use qymcad_math::{Affine3, Angle, Rgb};
-use qymcad_mesh::{Built, FaceTriangles};
+use qymcad_kernel_port::{FaceRole, KernelSession, LandingNote, NameSource, NeverStop, RefusalReason};
+use qymcad_math::{Affine3, Rgb};
+use qymcad_mesh::Built;
 
 use crate::build::{LandedBody, NodeBuilt, described};
 use crate::derived::LighterMemo;
@@ -24,7 +24,7 @@ use crate::{
 
 /// The angle between neighbouring triangles above which a bare mesh body is cut into faces a person can pick: 8 deg,
 /// the angle the mesh readers of the program tell the faces of a triangulated file apart by.
-const MESH_FACE_ANGLE: f64 = 8.0;
+pub(crate) const MESH_FACE_ANGLE: f64 = 8.0;
 
 /// Whether a failed node's bodies were lost with the thread that built them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -358,24 +358,11 @@ pub(crate) fn mesh_body(
     } else {
         mesh
     };
-    let mut faces: Vec<FaceTriangles<NameId>> = Vec::new();
-    for (index, face) in mesh.faces_by_angle(Angle::degrees(MESH_FACE_ANGLE)).into_iter().enumerate() {
-        let name = qymcad_kernel_port::FaceName::whole(
-            id.key(),
-            FaceRole::Placed,
-            NameSource::Index { index: qymcad_value::count32(index) },
-        );
-        let named = NameId::of_face(&name);
-        Arc::make_mut(&mut pass.names)
-            .intern(&NewName::Face { id: named, name })
-            .map_err(|clash| RebuildRefusal::NameClash(clash).of_node(id))?;
-        faces.push(FaceTriangles { name: named, triangles: face.triangles().to_vec() });
-    }
-    let edges = crate::mesh_edges::feature_edges(&mesh, &faces);
-    for name in &edges.names {
+    let laid = crate::mesh_edges::laid_mesh(mesh, id.key()).map_err(|_| unread())?;
+    for name in &laid.names {
         Arc::make_mut(&mut pass.names).intern(name).map_err(|clash| RebuildRefusal::NameClash(clash).of_node(id))?;
     }
-    let built = Built::new(mesh, faces, edges.edges).map_err(|_| unread())?;
+    let built = laid.built;
     Ok(BodyDerived {
         built: Arc::new(built),
         sheet: Sheetness::Mesh,
@@ -386,8 +373,8 @@ pub(crate) fn mesh_body(
         consumed_by: None,
         shape: ShapeHeld::None,
         face_colours: Arc::new(BTreeMap::new()),
-        lines: Arc::new(edges.lines),
-        vertices: Arc::new(edges.vertices),
+        lines: Arc::new(laid.lines),
+        vertices: Arc::new(laid.vertices),
         lighter: LighterMemo::default(),
         boxes: crate::derived::BoxMemo::default(),
     })

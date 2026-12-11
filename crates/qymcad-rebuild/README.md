@@ -72,6 +72,7 @@ before its first rebuild lands.
   of a saved file, stamped with the document key, and read back so a document opens without a rebuild
 - `KeptShape`, `shown_body`, `Derived::shown_until_rebuilt` - the meshes a file of an earlier schema kept, shown as
   derived data until the first rebuild replaces them
+- `drawn_mesh` - a bare mesh drawn as a body is, no document holding it: faces by angle named under a key, its feature edges and their lines (the table under the parts of a machining)
 - `body_operation` - THE translator: a node of a revision -> the kernel's `BodyOperation`
 - `values_read` - the keys of the values a node asks while it is translated: what a check holds against the numbers the node stores
 - `asm_problem` - THE translator: the records of an assembly -> the solver's assembly problem

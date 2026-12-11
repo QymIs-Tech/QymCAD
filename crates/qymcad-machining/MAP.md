@@ -31,6 +31,15 @@ The tool "Bring part in": the bodies of parts selected before the command are br
 - `impl BringIn`
   - `pub(crate) fn contract(&self) -> Result<ToolContract, KitFault>` - THE CONTRACT of the tool: on the block, a click on its top brings it in, one copy in the Machining's section, one step named "Bring parts into the machining"; a click on nothing is a miss.
 
+## `qymcad_machining::laid`
+
+What the Machining lays in the view: the copy of every part brought in, where its part stood in the CAD when it came,
+
+- `const TABLE: &str` - The tag the table is laid under: it is no part of the section, so it takes a tag of its own beside the section's.
+- `const TABLE_MARGIN: f64` - How far the table reaches past the parts on each side, as a share of their size: a fifth, the margin a part is clamped and cut around on a table before a machine says its own.
+- `const TABLE_DEPTH: f64` - How deep the table is: 20 mm, a plate of a router's table read at a glance under a part of tens of millimetres.
+- `pub(crate) fn laid(view: &BenchView<'_>, code: &SectionCode) -> BenchLaid` - THE COPIES OF THE PARTS BROUGHT IN and the table under them, read off the section `code`; nothing while the section holds no part or its bytes do not read.
+
 ## `qymcad_machining`
 
 The Machining workbench: the work of a part on a machine tool, in setups and operations. The one job owned here:
@@ -42,6 +51,7 @@ The Machining workbench: the work of a part on a machine tool, in setups and ope
 - `pub struct MachiningBench` - The Machining workbench, as the program's list of built-in workbenches holds it.
 - `impl MachiningBench`
   - `pub fn new() -> Result<MachiningBench, KitFault>` - The workbench.
+  - `fn shows_its_own(&self, view: &BenchView<'_>) -> bool` - WHETHER THE VIEW SHOWS WHAT THE MACHINING LAYS, the CAD aside: while it is worked in, but while "Bring part in" is in hand, whose clicks pick the parts of the CAD.
   - `fn contribute(&self, reg: &mut Registrar) -> Result<(), KitFault>` - Everything the Machining registers: its panel, the operations of its section of the document and its section of the help.
 - `impl Workbench for MachiningBench`
   - `fn id(&self) -> WorkbenchId`
@@ -54,6 +64,7 @@ The Machining workbench: the work of a part on a machine tool, in setups and ope
   - `fn panel(&self, panel: &PanelCode, view: &BenchView<'_>) -> DeclaredPanel` - The plan of work: the parts brought in, each with its mark, or a word of what to do while there is none.
   - `fn ui_event(&self, event: &UiEvent, view: &BenchView<'_>) -> ActOutcome` - The button of a row of the plan brings its part in again; its cross takes it out.
   - `fn outlines(&self, view: &BenchView<'_>) -> qymcad_scene::HelperOutlines` - The CAD stands aside while the Machining is worked in - it shows what it lays itself - but while "Bring part in" is in hand, whose clicks pick the parts of the CAD.
+  - `fn laid(&self, view: &BenchView<'_>) -> qymcad_tool::BenchLaid` - The copies of the parts brought in and the table under them, in place of the CAD; nothing while the CAD stands.
   - `fn after_rebuild(&self, view: &BenchView<'_>, shapes: &dyn qymcad_tool::BodyShapes) -> Vec<qymcad_tool::Watched>` - A part brought in whose source changed in the CAD, or is gone from it.
   - `fn section(&self) -> SectionUse` - The parts brought in, kept in the Machining's own section of the document.
 

@@ -632,7 +632,7 @@ Ids, topological references, picks and points across the boundary.
 - `pub(crate) fn name_out(name: NameId) -> Option<wit::NameId>` - A topological name, as the package writes it.
 - `pub(crate) fn body_out(body: BodyRef) -> wit::BodyRef` - A body, as the package writes it.
 - `pub(crate) fn sub_out(sub: SubRef) -> Option<wit::SubRef>` - A face, an edge or a vertex, as the package writes it.
-- `pub(crate) fn item_out(item: ItemRef) -> wit::ItemRef` - An item, as the package writes it.
+- `pub(crate) fn item_out(item: ItemRef) -> Option<wit::ItemRef>` - An item, as the package writes it; `None` for what a workbench lays (the copy of a part in a machining), which the package has no word for and no plugin's tool is handed.
 - `pub(crate) fn picked_out(picked: Picked) -> Option<wit::PickedItem>` - A pick, as the package writes it.
 - `pub(crate) fn point3_out(point: Point3) -> wit::Point3` - A point of space, as the package writes it.
 - `pub(crate) fn point3_in(point: wit::Point3) -> Point3` - A point of space a plugin wrote.

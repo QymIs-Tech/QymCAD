@@ -51,7 +51,9 @@ fn edges(probe: &Probe<'_>, within: f64, out: &mut Vec<Candidate<Hit>>) {
         if off > within {
             continue;
         }
-        let sub = SubRef::edge(item.body(), segment.edge.name);
+        // what a workbench lays is taken whole, never by an edge
+        let Some(body) = item.body() else { continue };
+        let sub = SubRef::edge(body, segment.edge.name);
         let straight = || probe.scene.edge(segment.edge).is_none_or(|e| e.is_straight());
         let hit = if as_edge {
             Hit::Edge { item: item.item(), edge: sub, at }

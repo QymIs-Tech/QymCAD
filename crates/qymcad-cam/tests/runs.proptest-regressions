@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc bb3ae02e37ea6af5b4c3150af2dad3b0e2b41732fcce796fe5c51ad298ca6cb7 # shrinks to draws = [BodyDraw { which: 0, shape: 3, recipe: 0 }]
+cc 12908b8670c6d5ef15d7066f7e2e890892f526164611512ced9724b44f70eea0 # shrinks to draws = [BodyDraw { which: 0, shape: 3, recipe: 0 }]

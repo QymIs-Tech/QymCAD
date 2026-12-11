@@ -7,6 +7,7 @@ Triangle meshes: what the kernel hands back for a body, what a mesh file brings 
 
 ## Doors
 - `Mesh::new`, `Mesh::with_normals` - the checked constructor (deserialisation goes through the same check), and the surface's own normals at the vertices
+- `Mesh::cuboid` - a box as a closed mesh, a plate a view lays with no kernel behind it
 - `Mesh::vertices`, `Mesh::triangles`, `Mesh::normals`, `Mesh::is_empty`, `Mesh::triangle_indices` - what a mesh holds
 - `Mesh::placed`, `Mesh::placed_triangles`, `Triangle3::area`, `Triangle3::centroid`, `Triangle3::area_vector`, `Triangle3::facet`, `Triangle3::holds`, `Facet` - triangles placed in space, what each is as a piece of surface, and whether a point lies on one
 - `Mesh::volume`, `Mesh::bounds` - the enclosed volume and the box of a mesh

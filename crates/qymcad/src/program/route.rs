@@ -606,7 +606,7 @@ impl Program {
             .iter()
             .filter_map(|picked| match picked.item {
                 ItemRef::Record(id) => Some(id),
-                ItemRef::Body(_) => None,
+                ItemRef::Body(_) | ItemRef::Laid(_) => None,
             })
             .collect();
         if world.sketch().is_some() {

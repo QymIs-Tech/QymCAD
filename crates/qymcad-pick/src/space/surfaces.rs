@@ -28,7 +28,7 @@ pub(crate) fn surface(probe: &Probe<'_>) -> Option<Hit> {
         FacesSeen::Through | FacesSeen::Front => None,
     };
     let hit = behind.or_else(|| probe.surface_first(sheets))?;
-    let face = hit.face.map(|name| SubRef::face(hit.body, name));
+    let face = hit.face.zip(hit.body).map(|(name, body)| SubRef::face(body, name));
     if wants.takes(WantKind::Face)
         && let Some(face) = face
     {

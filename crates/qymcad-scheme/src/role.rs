@@ -254,6 +254,9 @@ roles! {
     /// Where a ghost fades towards: into darkness on a dark canvas, towards the canvas on a light one. The dark value
     /// is the former addend (22, 24, 30) divided by its 0.75 weight.
     GhostTarget = "ghost_target", "scheme-color-ghost-target", Body, (29, 32, 40);
+    /// The table of a machine the parts brought into a machining stand on: a steel grey a shade under the idle edges,
+    /// so a part on it and its own edges read apart from it.
+    MachineTable = "machine_table", "scheme-color-machine-table", Body, (118, 124, 134);
 
     // --- the roles of faces inside an operation ---
     /// Material will be added.

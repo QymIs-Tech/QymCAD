@@ -28,7 +28,7 @@ impl OpenBorders {
             self.laid = scene
                 .items()
                 .iter()
-                .filter(|item| open.contains(&item.body().node))
+                .filter(|item| item.body().is_some_and(|body| open.contains(&body.node)))
                 .flat_map(|item| {
                     let report = qymcad_meshfit::prepare_report(item.built().mesh());
                     report.holes.into_iter().map(move |hole| {

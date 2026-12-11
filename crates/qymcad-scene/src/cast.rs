@@ -60,8 +60,9 @@ pub struct Visited {
 pub struct SurfaceHit {
     /// The item of the scene met.
     pub item: ItemRef,
-    /// The body whose mesh it is: the item's body (a copy of a pattern is a body of its own).
-    pub body: BodyRef,
+    /// The body of the CAD whose mesh it is: the item's body (a copy of a pattern is a body of its own); `None` for
+    /// what a workbench lays, picked whole.
+    pub body: Option<BodyRef>,
     /// The face met; `None` for a triangle in no face.
     pub face: Option<NameId>,
     /// The triangle of the mesh met.

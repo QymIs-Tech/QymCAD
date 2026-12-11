@@ -72,6 +72,8 @@ pub enum WorkKind {
     TextTraced,
     /// The exact shape of a body saved by the kernel as bytes for a copy an add-on keeps or compares.
     ShapeSaved,
+    /// An exact shape no document holds as a body read and tessellated for the view: a copy an add-on keeps.
+    ShapeDrawn,
 }
 
 impl WorkKind {
@@ -106,6 +108,7 @@ impl WorkKind {
         WorkKind::EdgeSought,
         WorkKind::TextTraced,
         WorkKind::ShapeSaved,
+        WorkKind::ShapeDrawn,
     ];
 
     fn place(self) -> usize {
@@ -139,12 +142,13 @@ impl WorkKind {
             WorkKind::EdgeSought => 26,
             WorkKind::TextTraced => 27,
             WorkKind::ShapeSaved => 28,
+            WorkKind::ShapeDrawn => 29,
         }
     }
 }
 
 /// How many kinds of work are counted.
-const KINDS: usize = 29;
+const KINDS: usize = 30;
 
 /// The work of every kind done on a thread so far, or between two readings ([`WorkDone::since`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

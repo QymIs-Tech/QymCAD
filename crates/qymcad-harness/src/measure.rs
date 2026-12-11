@@ -470,7 +470,7 @@ fn measure_item(item: &SceneItem) -> BodyMeasure {
     let built = item.built();
     let maker = match item.item() {
         qymcad_doc::ItemRef::Body(body) => Some(body.node),
-        qymcad_doc::ItemRef::Record(_) => None,
+        qymcad_doc::ItemRef::Record(_) | qymcad_doc::ItemRef::Laid(_) => None,
     };
     BodyMeasure {
         maker,

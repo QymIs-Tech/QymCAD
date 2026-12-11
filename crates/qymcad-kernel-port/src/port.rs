@@ -16,8 +16,9 @@ use qymcad_threads::ThreadBudget;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Answer, BodyBlobs, BodyKey, BodyOperation, ExactFormat, ExactTree, ExchangeError, ExchangeSource, ExportTree,
-    KernelRefusal, Landed, LengthUnit, NameId, OpKind, Question, RecogniseAsk, RecognisedKinds, TrialOutcome,
+    Answer, BodyBlobs, BodyKey, BodyOperation, Drawn, ExactFormat, ExactTree, ExchangeError, ExchangeSource,
+    ExportTree, KernelRefusal, Landed, LengthUnit, NameId, OpKind, Question, RecogniseAsk, RecognisedKinds, ShapeBytes,
+    TrialOutcome,
 };
 
 /// Opens kernel sessions. The one implementation has no public constructor of its session but this.
@@ -71,6 +72,16 @@ pub trait KernelSession: Send {
     ///
     /// [`crate::RefusalReason::BodyNotHeld`] or [`crate::RefusalReason::NotTessellated`].
     fn mesh(&self, body: BodyKey) -> Result<Built<NameId>, KernelRefusal>;
+
+    /// THE DRAWING OF A SHAPE NO DOCUMENT HOLDS: `shape` (bytes [`KernelSession::save_bodies`] wrote) read and
+    /// tessellated at the session's quality, nothing held; asked of a session holding no body, so the drawing of a copy
+    /// holds no lock of a document.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::RefusalReason::ShapeBytesUnreadable`] for bytes of another version or damaged ones;
+    /// [`crate::RefusalReason::NotTessellated`] for a shape the kernel could not mesh.
+    fn drawn(&self, shape: &ShapeBytes) -> Result<Drawn, KernelRefusal>;
 
     /// Forget a body: its node was deleted or rebuilt under another key. Forgetting a body not held changes nothing.
     fn drop_body(&mut self, body: BodyKey);

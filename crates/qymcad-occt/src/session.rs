@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use qymcad_kernel_port::{
-    Answer, BodyBlob, BodyBlobs, BodyKey, BodyOperation, DiagnosticSink, ExactFormat, ExactTree, ExchangeError,
+    Answer, BodyBlob, BodyBlobs, BodyKey, BodyOperation, DiagnosticSink, Drawn, ExactFormat, ExactTree, ExchangeError,
     ExchangeSource, ExportTree, GeomQuality, InputBody, KernelRefusal, KernelSession, KernelSettings, Landed,
     LengthUnit, NameId, OpKind, Parcel, ParcelPlan, Question, RecogniseAsk, RecognisedKinds, RefusalReason, ShapeBytes,
     Stop, TrialOutcome,
@@ -252,6 +252,19 @@ impl KernelSession for OcctSession {
             reason: RefusalReason::BodyNotHeld { input: InputBody::Asked },
         })?;
         self.display(&call.cx, shape).map_err(|refused| self.refusal(OpKind::Tessellate, &refused))
+    }
+
+    fn drawn(&self, shape: &ShapeBytes) -> Result<Drawn, KernelRefusal> {
+        // on one thread, as a count of kinds: a drawing in the background takes no lease of the budget a rebuild waits
+        // for
+        let cx = Context::new(Lanes::OneThread);
+        let read = bridge::read_settled_blob(&cx, shape.bytes())
+            .map_err(|refused| self.refusal(OpKind::LoadBodies, &refused))?;
+        let step =
+            land::step(&cx, &read, self.quality).map_err(|refused| self.refusal(OpKind::Tessellate, &refused))?;
+        let display = land::display(&cx, &read, step).map_err(|refused| self.refusal(OpKind::Tessellate, &refused))?;
+        let built = land::named(&display).map_err(|refused| self.refusal(OpKind::Tessellate, &refused))?;
+        Ok(Drawn { built: Arc::new(built), lines: land::lines(&display).into() })
     }
 
     fn drop_body(&mut self, body: BodyKey) {

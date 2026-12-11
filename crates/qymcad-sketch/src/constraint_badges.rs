@@ -518,7 +518,7 @@ pub(crate) fn near_marked(sketch: &SketchRec, marked: &Marked<'_>) -> BTreeSet<I
             ItemRef::Record(AnyId::SketchPoint(point)) => {
                 let _new = points.insert(point);
             }
-            ItemRef::Record(_) | ItemRef::Body(_) => {}
+            ItemRef::Record(_) | ItemRef::Body(_) | ItemRef::Laid(_) => {}
         }
     }
     if let Some(Hit::Sketch { sketch: under, hit }) = marked.hover.hit

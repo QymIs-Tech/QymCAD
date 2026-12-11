@@ -40,11 +40,11 @@ fn node_faces(read: qymcad_session::SessionView<'_>, scene: &Scene, node: Id<Nod
     let names = read.derived().names();
     let mut faces = Vec::new();
     for item in scene.items() {
+        // what a workbench lays was made by no node
+        let Some(body) = item.body() else { continue };
         let made =
             item.built().faces().iter().filter(|face| names.face_name(face.name).is_some_and(|n| n.node == node.key()));
-        faces.extend(
-            made.map(|face| qymcad_select::Picked::element(qymcad_select::SubRef::face(item.body(), face.name))),
-        );
+        faces.extend(made.map(|face| qymcad_select::Picked::element(qymcad_select::SubRef::face(body, face.name))));
     }
     faces
 }
@@ -213,6 +213,8 @@ pub(crate) fn scene_cut(
         palette: &world.looks.palette,
         curves: &curves,
         carried: &hand.carried,
+        laid: &world.laid.bodies,
+        plate: world.laid.plate,
     };
     scene_of(&input, cache)
 }

@@ -19,6 +19,8 @@ pub(crate) fn renamed_of(world: &World) -> Option<ItemRef> {
     let last = read.selection().items().last().map(|picked| picked.item)?;
     let id = match last {
         ItemRef::Body(body) => return Some(ItemRef::Body(body)),
+        // what a workbench lays has no row of the tree to rename
+        ItemRef::Laid(_) => return None,
         ItemRef::Record(id) => id,
     };
     let id = if renamable(id) { id } else { row_record(world, id).unwrap_or(id) };
@@ -87,6 +89,11 @@ impl RenameField {
                 let name = match id {
                     ItemRef::Record(record) => super::seen::record_name(&program.world, record),
                     ItemRef::Body(body) => super::seen::body_name(&program.world, body),
+                    // never renamed ([`renamed_of`]): no field opens on it
+                    ItemRef::Laid(_) => {
+                        self.open = None;
+                        return;
+                    }
                 };
                 let shown = program.world.words.name(&name);
                 self.open = Some(Open { id, typed: shown.clone(), shown, focus: Focus::Wanted });

@@ -157,7 +157,7 @@ fn the_curves_lying_here_are_listed_and_the_one_chosen_is_selected() {
                 .iter()
                 .filter_map(|picked| match picked.item {
                     ItemRef::Record(AnyId::Entity(id)) => held.entities.get(id).and_then(|e| held.curve(e)),
-                    ItemRef::Record(_) | ItemRef::Body(_) => None,
+                    ItemRef::Record(_) | ItemRef::Body(_) | ItemRef::Laid(_) => None,
                 })
                 .map(|curve| curve.length())
                 .collect()

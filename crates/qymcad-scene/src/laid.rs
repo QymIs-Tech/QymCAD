@@ -1,0 +1,163 @@
+//! What a workbench lays in the view beside the bodies of the CAD: the copy of a part a machining keeps, the table it
+//! stands on. The one job owned here: a laid body made a scene item as a body of the CAD is - placed, cut by the
+//! section, picked whole, lit by the selection - its look taken from the palette, never a colour of the code.
+
+use std::sync::Arc;
+
+use qymcad_doc::{ComponentRec, Id, ItemRef, LaidRef, NameId};
+use qymcad_kernel_port::{EdgeLine, NodeKey};
+use qymcad_math::{Length, Placement, Point3, Relative, Span3};
+use qymcad_mesh::Built;
+use qymcad_rebuild::Sheetness;
+use qymcad_scheme::Role;
+
+use crate::block::BlockSource;
+use crate::look::{FaceColours, asked, lifted, look_of};
+use crate::scene::{SceneItem, placed_span};
+use crate::shown::Rules;
+use crate::{SceneCache, Standing};
+
+/// A BODY A WORKBENCH LAYS IN THE VIEW: its mesh, faces and edges in its own frame, its edges as they are drawn, where
+/// it stands in the world and how it looks. The mesh and the lines are shared, so a frame that lays it again builds
+/// nothing.
+#[derive(Clone, Debug)]
+pub struct LaidBody {
+    /// The item it is: what a pick and a selection hold.
+    pub item: LaidRef,
+    /// Its display mesh, faces and edges under their names.
+    pub built: Arc<Built<NameId>>,
+    /// Its edges as they are drawn, in the order of [`Built::edges`].
+    pub lines: Arc<[EdgeLine]>,
+    /// Where it stands in the world.
+    pub world: Placement,
+    /// How it looks.
+    pub look: LaidLook,
+}
+
+/// A PLATE UNDER WHAT IS LAID: the box of the laid bodies, grown in its plane by `margin` of its size on every side,
+/// its top where the lowest of them stands and `thickness` deep - the table a machining's parts stand on before a
+/// machine says its own. The scene lays it, from the bodies it laid.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LaidPlate {
+    /// The item it is.
+    pub item: LaidRef,
+    /// How far it reaches past the bodies on each side, as a share of their size along that side.
+    pub margin: Relative,
+    /// How deep it is.
+    pub thickness: Length,
+}
+
+impl LaidPlate {
+    /// What keys the scene: the item and the bits of its numbers.
+    pub(crate) fn hash_into(&self, hasher: &mut impl std::hash::Hasher) {
+        use std::hash::Hash;
+        self.item.hash(hasher);
+        self.margin.share.to_bits().hash(hasher);
+        self.thickness.mm.to_bits().hash(hasher);
+    }
+
+    /// The box of the plate under `over`, the box of what stands on it.
+    fn span_under(&self, over: Span3) -> Span3 {
+        let reach = |low: f64, high: f64| self.margin.share * (high - low);
+        let x = reach(over.min.x, over.max.x);
+        let y = reach(over.min.y, over.max.y);
+        Span3 {
+            min: Point3 { x: over.min.x - x, y: over.min.y - y, z: over.min.z - self.thickness.mm },
+            max: Point3 { x: over.max.x + x, y: over.max.y + y, z: over.min.z },
+        }
+    }
+}
+
+/// The plate drawn last, and the box it was drawn for: a plate under the same box is drawn once.
+#[derive(Debug)]
+pub(crate) struct PlateMemo {
+    span: Span3,
+    built: Arc<Built<NameId>>,
+    lines: Arc<[EdgeLine]>,
+}
+
+/// THE PLATE `plate` UNDER THE BODIES LAID among `items`, made a laid body; from `memo` while the box is the same.
+/// `None` while nothing is laid, or for a box no mesh holds.
+pub(crate) fn plate_under(plate: LaidPlate, items: &[SceneItem], memo: &mut Option<PlateMemo>) -> Option<LaidBody> {
+    let over = items
+        .iter()
+        .filter(|item| matches!(item.item(), ItemRef::Laid(_)))
+        .filter_map(SceneItem::full_bounds)
+        .reduce(Span3::union)?;
+    let span = plate.span_under(over);
+    if memo.as_ref().is_none_or(|held| held.span != span) {
+        let mesh = qymcad_mesh::Mesh::cuboid(span).ok()?;
+        let drawn = qymcad_rebuild::drawn_mesh(mesh, NodeKey::from_bits(plate.item.raw())).ok()?;
+        *memo = Some(PlateMemo { span, built: drawn.built, lines: drawn.lines });
+    }
+    let held = memo.as_ref()?;
+    Some(LaidBody {
+        item: plate.item,
+        built: Arc::clone(&held.built),
+        lines: Arc::clone(&held.lines),
+        world: Placement::IDENTITY,
+        look: LaidLook::Table,
+    })
+}
+
+/// How a laid body looks: a colour of the palette or of the document, never one of the code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum LaidLook {
+    /// The copy of a part: the colour of the part it was copied from, as the CAD draws that part.
+    Part {
+        /// The part.
+        of: Id<ComponentRec>,
+    },
+    /// The table of a machine: [`Role::MachineTable`].
+    Table,
+}
+
+impl LaidBody {
+    /// What keys the scene: the item, the very mesh, where it stands and how it looks.
+    pub(crate) fn hash_into(&self, hasher: &mut impl std::hash::Hasher) {
+        use std::hash::Hash;
+        self.item.hash(hasher);
+        std::ptr::hash(Arc::as_ptr(&self.built), hasher);
+        for value in self.world.rows().values {
+            value.to_bits().hash(hasher);
+        }
+        self.look.hash(hasher);
+    }
+}
+
+/// THE SCENE ITEM of `laid`: its block from `cache`, standing in the world of the document beside the root; `None`
+/// when the section leaves nothing of it.
+pub(crate) fn laid_item(rules: &Rules<'_>, laid: &LaidBody, cache: &mut SceneCache) -> Option<SceneItem> {
+    let input = rules.input;
+    let item = ItemRef::Laid(laid.item);
+    let block = cache.block(&BlockSource {
+        item,
+        built: &laid.built,
+        lines: &laid.lines,
+        vertices: &[],
+        world: laid.world,
+        section: input.section,
+    });
+    block.kept?;
+    let tint = match laid.look {
+        LaidLook::Part { of } => lifted(rules.view.colours().of_part(of, rules.view.components()), input.palette),
+        LaidLook::Table => input.palette.colour(Role::MachineTable),
+    };
+    let wanted = asked(input.tool_looks, &|asked| asked == item);
+    Some(SceneItem {
+        item,
+        body: None,
+        owner: rules.view.root(),
+        above: Vec::new(),
+        world: laid.world,
+        standing: Standing::Own,
+        look: look_of(tint, Standing::Own, &wanted),
+        sheet: Sheetness::Solid,
+        built: Arc::clone(&laid.built),
+        surfaces: Arc::default(),
+        colours: Arc::new(FaceColours::default()),
+        kept: placed_span(block.kept, laid.world),
+        whole: placed_span(block.whole, laid.world),
+        block,
+    })
+}

@@ -312,3 +312,183 @@ fn the_bodies_of_the_cad_stand_aside_in_the_machining_but_while_a_part_is_brough
     assert!(bodies_drawn(&mut driver) > 0, "back in the CAD the bodies stand");
     driver.quit();
 }
+
+/// What the view lays now: the bodies of the CAD drawn, and the bodies a workbench lays (the copy, the table), each
+/// with its box in the world and its mesh.
+struct Laid {
+    cad: usize,
+    laid: Vec<LaidSeen>,
+}
+
+/// One body a workbench lays, as the view draws it.
+struct LaidSeen {
+    whole: qymcad_math::Span3,
+    built: std::sync::Arc<qymcad_mesh::Built<qymcad_doc::NameId>>,
+}
+
+/// What the view lays now.
+fn laid(driver: &mut Driver) -> Laid {
+    let view = driver.view().expect("the view");
+    let items = view.scene.items();
+    let laid = items
+        .iter()
+        .filter(|item| matches!(item.item(), qymcad_doc::ItemRef::Laid(_)))
+        .map(|item| LaidSeen {
+            whole: item.full_bounds().expect("a laid body has a box"),
+            built: std::sync::Arc::clone(item.built()),
+        })
+        .collect();
+    Laid { cad: items.iter().filter(|item| item.body().is_some()).count(), laid }
+}
+
+/// The copy and the table of a view that lays one part.
+struct OnTable<'a> {
+    copy: &'a LaidSeen,
+    table: &'a LaidSeen,
+}
+
+/// The copy and the table of a view that lays one part: the copy the higher of the two.
+fn copy_and_table(seen: &Laid) -> OnTable<'_> {
+    assert_eq!(seen.laid.len(), 2, "one copy and its table are laid");
+    let first = &seen.laid[0];
+    let second = &seen.laid[1];
+    if first.whole.max.z > second.whole.max.z {
+        OnTable { copy: first, table: second }
+    } else {
+        OnTable { copy: second, table: first }
+    }
+}
+
+/// A box seen in the view and the box it should be.
+#[derive(Clone, Copy)]
+struct Boxes {
+    seen: qymcad_math::Span3,
+    wanted: qymcad_math::Span3,
+}
+
+/// Whether the box seen is the box wanted within a micron.
+fn same_box(boxes: Boxes) -> bool {
+    let Boxes { seen, wanted } = boxes;
+    let near = |p: qymcad_math::Point3, q: qymcad_math::Point3| p.distance(q) <= qymcad_math::tol::WELD.mm;
+    near(seen.min, wanted.min) && near(seen.max, wanted.max)
+}
+
+/// IN THE MACHINING THE COPY STANDS ON ITS TABLE WHERE THE PART STOOD, THE CAD ASIDE: of two blocks of an assembly,
+/// the second, standing 60 along X, picked by its row and brought in is drawn as its copy, in the box the block stood
+/// in in the CAD, on a table whose top is the bottom of the copy and which reaches a fifth of the copy's size past it
+/// on every side; no body of the CAD is drawn.
+#[test]
+fn in_the_machining_the_copy_stands_on_its_table_where_the_part_stood_and_the_cad_stands_aside() {
+    let mut driver = crate::start("machining-copy-on-table");
+    Fixture::TwoBlocksInAssembly.build(&mut driver).expect("two blocks");
+    let view = driver.view().expect("the view");
+    let far = view
+        .scene
+        .items()
+        .iter()
+        .max_by(|a, b| {
+            let x = |item: &&qymcad_scene::SceneItem| item.full_bounds().map_or(f64::MIN, |span| span.min.x);
+            x(a).total_cmp(&x(b))
+        })
+        .expect("GUARD: the blocks are drawn");
+    let block = far.full_bounds().expect("a box");
+    let part = far.owner();
+    assert!(block.min.x > 30.0, "GUARD: the second block stands away from the origin: {block:?}");
+    machining_on(&mut driver);
+    driver.click(crate::row_rect(&driver, qymcad_doc::AnyId::Component(part)).center()).expect("its row");
+    driver.settle().expect("the program comes to rest");
+    press_machining(&mut driver);
+    bring_in(&mut driver);
+    driver.escape().expect("the tool put down");
+    driver.settle().expect("the copy is drawn");
+    assert_eq!(held(&driver).parts, 1, "GUARD: the second block came in");
+    let seen = laid(&mut driver);
+    assert_eq!(seen.cad, 0, "no body of the CAD is drawn in the Machining");
+    let OnTable { copy, table } = copy_and_table(&seen);
+    assert!(
+        same_box(Boxes { seen: copy.whole, wanted: block }),
+        "the copy stands where the block stood: {:?} for {block:?}",
+        copy.whole
+    );
+    let size = |low: f64, high: f64| high - low;
+    let reach_x = 0.2 * size(block.min.x, block.max.x);
+    let reach_y = 0.2 * size(block.min.y, block.max.y);
+    let on = |a: f64, b: f64| (a - b).abs() <= qymcad_math::tol::WELD.mm;
+    assert!(on(table.whole.max.z, block.min.z), "the table's top is the bottom of the copy: {:?}", table.whole);
+    assert!(table.whole.min.z < table.whole.max.z, "the table has a depth");
+    assert!(
+        on(table.whole.min.x, block.min.x - reach_x)
+            && on(table.whole.max.x, block.max.x + reach_x)
+            && on(table.whole.min.y, block.min.y - reach_y)
+            && on(table.whole.max.y, block.max.y + reach_y),
+        "the table reaches a fifth of the copy past it: {:?} under {block:?}",
+        table.whole
+    );
+    driver.quit();
+}
+
+/// THE COPY IS DRAWN ONCE AND STANDS WHATEVER THE CAD DOES: back in the CAD nothing is laid and the block is drawn;
+/// in the Machining again the copy is the very mesh drawn before; the part deleted in the CAD, the copy still stands
+/// in the Machining, the same mesh in the same box.
+#[test]
+fn the_copy_is_drawn_once_and_stands_when_its_part_is_deleted_in_the_cad() {
+    let mut driver = block_brought_in("machining-copy-stands");
+    driver.escape().expect("the tool put down");
+    driver.settle().expect("the copy is drawn");
+    let first = laid(&mut driver);
+    let copy = copy_and_table(&first).copy;
+    let mesh = std::sync::Arc::clone(&copy.built);
+    let place = copy.whole;
+    press_machining(&mut driver);
+    let cad = laid(&mut driver);
+    assert!(cad.laid.is_empty() && cad.cad > 0, "back in the CAD the block is drawn and nothing is laid");
+    let part = driver
+        .harness()
+        .read(|read| read.doc().components().store().ids().find(|id| *id != read.doc().root()))
+        .flatten()
+        .expect("the part of the block");
+    press_machining(&mut driver);
+    let again = laid(&mut driver);
+    assert!(std::sync::Arc::ptr_eq(&copy_and_table(&again).copy.built, &mesh), "the copy was drawn again");
+    press_machining(&mut driver);
+    driver.click(crate::row_rect(&driver, qymcad_doc::AnyId::Component(part)).center()).expect("the part's row");
+    driver.key(egui::Key::Delete).expect("delete");
+    driver.press(key!("confirm-yes")).expect("the delete confirmed");
+    driver.settle().expect("the rebuild lands");
+    press_machining(&mut driver);
+    let kept = laid(&mut driver);
+    let copy = copy_and_table(&kept).copy;
+    assert!(std::sync::Arc::ptr_eq(&copy.built, &mesh), "the part deleted, the copy was drawn again");
+    assert!(
+        same_box(Boxes { seen: copy.whole, wanted: place }),
+        "the part deleted, the copy moved: {:?} from {place:?}",
+        copy.whole
+    );
+    driver.quit();
+}
+
+/// A COPY IS SHOWN AFTER SAVE AND OPEN: the document with the block brought in saved and opened again, the Machining
+/// draws the copy from its side file in the box it stood in.
+#[test]
+fn a_copy_is_shown_from_its_side_file_after_save_and_open() {
+    let mut driver = block_brought_in("machining-copy-saved");
+    driver.escape().expect("the tool put down");
+    driver.settle().expect("the copy is drawn");
+    let before = copy_and_table(&laid(&mut driver)).copy.whole;
+    let saved = driver.home().file("brought-in.qcad");
+    std::fs::create_dir_all(saved.parent().expect("a folder")).expect("the folder of the file");
+    driver.save_as(&saved).expect("saved");
+    driver.open(&saved).expect("opened");
+    driver.settle().expect("the copy is drawn");
+    if driver.harness().bench().map(|bench| bench.as_str().to_owned()) != Some("machining".to_owned()) {
+        press_machining(&mut driver);
+    }
+    let after = laid(&mut driver);
+    assert_eq!(after.cad, 0, "GUARD: the Machining is worked in");
+    let copy = copy_and_table(&after).copy.whole;
+    assert!(
+        same_box(Boxes { seen: copy, wanted: before }),
+        "opened again, the copy stands in {copy:?}, not {before:?}"
+    );
+    driver.quit();
+}

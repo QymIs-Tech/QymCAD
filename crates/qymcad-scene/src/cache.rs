@@ -66,6 +66,12 @@ impl SceneKey {
                 value.to_bits().hash(&mut hasher);
             }
         }
+        for laid in input.laid {
+            laid.hash_into(&mut hasher);
+        }
+        if let Some(plate) = input.plate {
+            plate.hash_into(&mut hasher);
+        }
         SceneKey {
             doc: input.doc.rev,
             content: input.doc.key,
@@ -116,6 +122,8 @@ pub struct SceneCache {
     /// The colours of the faces of each item, by what they were laid from.
     faces: BTreeMap<ItemRef, CachedFaces>,
     pub(crate) stats: SceneStats,
+    /// The plate laid under what a workbench lays, drawn once for a box ([`crate::LaidPlate`]).
+    pub(crate) plate: Option<crate::laid::PlateMemo>,
 }
 
 /// The colours of the faces of an item and what they were laid from: the body's mesh, the colours the rebuild

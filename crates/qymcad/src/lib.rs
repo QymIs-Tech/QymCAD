@@ -17,6 +17,7 @@ mod ask;
 mod doors;
 pub mod harness;
 mod help_tables;
+mod laid;
 mod look;
 mod panels;
 mod program;

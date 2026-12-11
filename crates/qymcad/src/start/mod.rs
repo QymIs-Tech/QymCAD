@@ -253,6 +253,7 @@ fn assemble(lifecycle: Arc<Lifecycle>, rest: Rest) -> Result<Program, StartFailu
             switches: BTreeMap::new(),
             add_on: None,
             watched: crate::program::Watching::default(),
+            laid: crate::laid::LaidNow::default(),
             tool_settings,
             section: None,
             named: crate::panels::named::NamedValues::default(),

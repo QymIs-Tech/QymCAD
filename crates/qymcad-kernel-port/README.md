@@ -29,6 +29,7 @@ Sessions:
   ask
 - `KernelSession::recognised_kinds`, `RecognisedKinds`, `KindCounts` - a recognition of a mesh counted by kind as the
   kernel builds it, nothing landed, with a stop: what the count before Enter reads
+- `KernelSession::drawn`, `Drawn` - an exact shape no document holds (the copy of a part an add-on keeps) read from its bytes and drawn at the session's quality, mesh and edge lines, on a session holding no body
 - `KernelSession::drop_body` - forget a body
 - `KernelSession::split`, `KernelSession::join`, `ParcelPlan`, `ParcelAsk`, `Parcel` - the held bodies moved into
   sessions of their own for a parallel wave, and taken back

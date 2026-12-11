@@ -292,6 +292,14 @@ impl<'a> Rules<'a> {
         match item {
             ItemRef::Body(body) => self.body(body.into()),
             ItemRef::Record(id) => self.record(id),
+            // laid by the workbench worked in: shown while it lays it
+            ItemRef::Laid(laid)
+                if self.input.laid.iter().any(|body| body.item == laid)
+                    || self.input.plate.is_some_and(|plate| plate.item == laid) =>
+            {
+                Shown::Yes(Standing::Own)
+            }
+            ItemRef::Laid(_) => Shown::No(HiddenBecause::Gone),
         }
     }
 
@@ -299,14 +307,17 @@ impl<'a> Rules<'a> {
     /// record of the document stands aside - but the sketch open and what the tool in hand asks for, which the person
     /// works on.
     fn aside(&self, item: ItemRef) -> bool {
-        if self.input.show.cad == crate::CadBodies::Shown || self.asked_in_hand(item) {
+        if self.input.show.cad == crate::CadBodies::Shown
+            || self.asked_in_hand(item)
+            || matches!(item, ItemRef::Laid(_))
+        {
             return false;
         }
         let Editing::Sketch(open) = self.input.editing else { return true };
         let sketch = match item {
             ItemRef::Record(AnyId::Sketch(sketch)) => Some(sketch),
             ItemRef::Record(id) => self.view.sketch_of(id),
-            ItemRef::Body(_) => None,
+            ItemRef::Body(_) | ItemRef::Laid(_) => None,
         };
         sketch != Some(open)
     }
@@ -658,7 +669,7 @@ impl<'a> Rules<'a> {
             }
             ItemRef::Record(AnyId::Node(node)) => (BodyKey::own(node), derived.body(BodyKey::own(node))?.placed_by()),
             ItemRef::Record(AnyId::Component(component)) => (derived.part_body(component)?, item),
-            ItemRef::Record(_) => return None,
+            ItemRef::Record(_) | ItemRef::Laid(_) => return None,
         };
         let body = derived.body(key)?;
         let world = world_by(&self.view, placed, solved).ok()?;

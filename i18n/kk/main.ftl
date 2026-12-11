@@ -218,6 +218,7 @@ scheme-color-body-ghost = елес дене үшін де солай
 scheme-color-body-clash = соқтығысқан дене үшін де солай
 scheme-color-edge-idle = дененің қарапайым қыры
 scheme-color-ghost-target = елес неге қарай солады
+scheme-color-machine-table = өңдеудегі станок үстелі
 scheme-group-faces = Операция ішіндегі беттердің рөлі
 scheme-color-add = материал қосылады
 scheme-color-remove = материал алынады

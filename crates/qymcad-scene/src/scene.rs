@@ -60,29 +60,29 @@ pub(crate) struct DrawnFor {
 /// body of the part it repeats, owned by the copy and placed where the copy stands.
 #[derive(Clone, Debug)]
 pub struct SceneItem {
-    item: ItemRef,
-    body: BodyRef,
-    owner: Id<ComponentRec>,
-    above: Vec<Id<ComponentRec>>,
-    world: Placement,
-    standing: Standing,
-    look: Look,
-    sheet: Sheetness,
-    built: Arc<Built<NameId>>,
-    surfaces: Arc<BTreeMap<NameId, SurfaceKind>>,
-    colours: Arc<FaceColours>,
+    pub(crate) item: ItemRef,
+    pub(crate) body: Option<BodyRef>,
+    pub(crate) owner: Id<ComponentRec>,
+    pub(crate) above: Vec<Id<ComponentRec>>,
+    pub(crate) world: Placement,
+    pub(crate) standing: Standing,
+    pub(crate) look: Look,
+    pub(crate) sheet: Sheetness,
+    pub(crate) built: Arc<Built<NameId>>,
+    pub(crate) surfaces: Arc<BTreeMap<NameId, SurfaceKind>>,
+    pub(crate) colours: Arc<FaceColours>,
     /// The block, in the frame of the body: where it stands is [`SceneItem::world`].
-    block: Arc<BodyBlock>,
+    pub(crate) block: Arc<BodyBlock>,
     /// The world box of what the section leaves of it: the box of the block carried by `world`.
-    kept: Option<Span3>,
+    pub(crate) kept: Option<Span3>,
     /// The world box of the whole of it, the section aside.
-    whole: Option<Span3>,
+    pub(crate) whole: Option<Span3>,
 }
 
 /// The box of `local` carried by `world` ([`Box3::placed`]): as tight as `local` for a body moved along, a little
 /// wider for one turned - the box the pick, the cull and the view framed read; laid exactly, it would place every
 /// vertex of a body on every frame it moves.
-fn placed_span(local: Option<Span3>, world: Placement) -> Option<Span3> {
+pub(crate) fn placed_span(local: Option<Span3>, world: Placement) -> Option<Span3> {
     match Box3::Spanned(local?).placed(world) {
         Box3::Spanned(span) => Some(span),
         Box3::Empty => None,
@@ -96,9 +96,9 @@ impl SceneItem {
         self.item
     }
 
-    /// The body whose mesh is drawn.
+    /// The body of the CAD whose mesh is drawn; `None` for what a workbench lays ([`crate::LaidBody`]).
     #[must_use]
-    pub fn body(&self) -> BodyRef {
+    pub fn body(&self) -> Option<BodyRef> {
         self.body
     }
 
@@ -362,6 +362,15 @@ pub fn scene_of(input: &SceneInput<'_>, cache: &mut SceneCache) -> Arc<Scene> {
             items.push(made);
         }
     }
+    for laid in input.laid {
+        if let Some(made) = crate::laid::laid_item(&rules, laid, cache) {
+            items.push(made);
+        }
+    }
+    let plate = input.plate.and_then(|plate| crate::laid::plate_under(plate, &items, &mut cache.plate));
+    if let Some(made) = plate.and_then(|plate| crate::laid::laid_item(&rules, &plate, cache)) {
+        items.push(made);
+    }
     let live: BTreeSet<ItemRef> = items.iter().map(SceneItem::item).collect();
     cache.keep_only(&live);
     let boxes: Vec<Span3> = items.iter().filter_map(SceneItem::bounds).collect();
@@ -445,14 +454,12 @@ fn scene_item(rules: &Rules<'_>, item: ItemRef, standing: Standing, cache: &mut 
     block.kept?;
     let above = rules.view.components().ancestry(owner);
     let colours = rules.view.colours();
-    let source_part = drawn.derived.owner;
-    let tint =
-        colours.parts.get(&owner).copied().unwrap_or_else(|| colours.of_part(source_part, rules.view.components()));
-    let body = BodyRef::from(drawn.body);
+    let tint = colours.of_part(owner, rules.view.components());
+    let body = Some(BodyRef::from(drawn.body));
     let wanted = asked(input.tool_looks, &|asked| covers_body(asked, BodyOf { item, body, above: &above }));
     let clash = clash_tint(standing, &wanted, input.palette);
     let look = look_of(clash.unwrap_or_else(|| lifted(tint, input.palette)), standing, &wanted);
-    let given = FileColours { faces: &drawn.derived.face_colours, triangles: colours.triangles.get(&source_part) };
+    let given = FileColours { faces: &drawn.derived.face_colours, triangles: colours.triangles.get(&owner) };
     let faces = match clash {
         Some(_) => FaceColours::default(),
         None => cache.face_colours(&FacesSource {

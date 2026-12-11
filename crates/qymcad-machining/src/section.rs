@@ -125,7 +125,10 @@ fn brought(request: &SectionRequest, ctx: &SectionCtx<'_>) -> Result<Vec<BodyRef
 /// The body `body` of the CAD to bring in: its part, the name of the part now, the recipe that left it, and its copy
 /// when the program took it.
 fn bring(ctx: &SectionCtx<'_>, body: BodyRef) -> Result<Bring, Refusal> {
-    let component = part_of_body(ctx.doc, body).ok_or_else(|| told(&MachiningSaid::PickNoBody))?;
+    // the component the body stands for, placed as the view places it: a copy of a pattern of components stands for
+    // the body the rebuild made for it, not for the part of the pattern's node
+    let standing = ctx.doc.components().store().ids().find(|id| ctx.facts.part_body(*id) == Some(body));
+    let component = standing.or_else(|| part_of_body(ctx.doc, body)).ok_or_else(|| told(&MachiningSaid::PickNoBody))?;
     let name =
         ctx.doc.component(component).map(|part| part.name.clone()).ok_or_else(|| told(&MachiningSaid::PickNoBody))?;
     let recipe = ctx.facts.body_recipe(body).ok_or_else(|| told(&MachiningSaid::BodyUnbuilt))?;
@@ -134,7 +137,8 @@ fn bring(ctx: &SectionCtx<'_>, body: BodyRef) -> Result<Bring, Refusal> {
         .iter()
         .find(|copy| copy.body == body)
         .map_or(CopyHeld::Pending, |copy| CopyHeld::Taken(Arc::clone(&copy.bytes)));
-    Ok(Bring { source: PartSource { component, body }, name, recipe, copy })
+    let placed = qymcad_ops::seen_world(ctx.doc, ctx.facts, AnyId::Component(component))?;
+    Ok(Bring { source: PartSource { component, body }, name, recipe, copy, placed })
 }
 
 /// The part of the section the first body picked was copied from, and the body that stands for its part in the CAD

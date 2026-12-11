@@ -44,6 +44,8 @@ fn empty_scene() -> std::sync::Arc<Scene> {
         palette: &palette,
         curves: &curves,
         carried: &[],
+        laid: &[],
+        plate: None,
     };
     scene_of(&input, &mut SceneCache::default())
 }

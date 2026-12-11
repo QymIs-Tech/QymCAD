@@ -715,7 +715,7 @@ fn a_suppressed_blend_shows_the_body_it_passes_on() {
         };
         let mut cache = SceneCache::default();
         let scene = bench.scene(&ViewAsk::default(), &mut cache);
-        let drawn: Vec<BodyRef> = of_part(&scene, part).iter().map(|item| item.body()).collect();
+        let drawn: Vec<BodyRef> = of_part(&scene, part).iter().filter_map(|item| item.body()).collect();
         if drawn != [BodyRef::from(wanted)] {
             failures.push(format!("{row:?}: the part draws {drawn:?}, not {wanted:?}"));
         }

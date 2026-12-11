@@ -2,6 +2,8 @@
 //! value. The one job owned here is "say what landed and how": a note is part of the answer of the build that made
 //! it, never a side map to drain later, so a stale note of an earlier build cannot be read as this one's.
 
+use std::sync::Arc;
+
 use qymcad_math::{Point3, Relative};
 use qymcad_mesh::Built;
 use qymcad_phrase::{Arg, Measure, Phrase, Precision, Said, Tone, key};
@@ -31,6 +33,19 @@ pub struct Landed {
     /// ([`crate::VertexName::of_meetings`] of the edges meeting there), so every reader of the body takes the kernel's
     /// vertices and none lays the ends of the edges out again.
     pub vertices: Vec<BodyVertex>,
+}
+
+/// AN EXACT SHAPE DRAWN WITH NOTHING LANDED: what [`Landed`] carries of a body for the view - its display mesh with
+/// faces and edges under the names the shape's bytes carry, and its edges laid as curves - for a shape no document
+/// holds as a body (the copy of a part a machining keeps). Its vertices are not listed: a vertex takes its name from the
+/// names of a document, which such a shape has none of.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Drawn {
+    /// Its display mesh, faces and edges, each under its name; tessellated by the one rule of
+    /// [`crate::GeomQuality::step`]. Shared: every frame that shows the shape takes it as it is.
+    pub built: Arc<Built<NameId>>,
+    /// Every named edge as it is drawn, in the order of [`Built::edges`].
+    pub lines: Arc<[EdgeLine]>,
 }
 
 /// An edge of a body as it is drawn: its name, its curve laid as points in the frame of the body (24 on an analytic

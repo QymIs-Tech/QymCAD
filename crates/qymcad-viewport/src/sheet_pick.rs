@@ -88,16 +88,17 @@ fn references(shown: &SceneSketch, items: &[SceneItem]) -> Vec<SheetReference> {
         .iter()
         // the part whose face the sketch lies on is the only ghost shown under a sketch open
         .filter(|item| item.owner() == shown.owner || item.standing() == qymcad_scene::Standing::Neighbour)
+        // what a workbench lays is no body of the CAD a sketch takes a reference of
         .flat_map(|item| {
-            item.edges().map(move |edge| SheetReference {
+            item.body().into_iter().flat_map(move |body| item.edges().map(move |edge| SheetReference {
                 item: item.item(),
-                edge: SubRef::edge(item.body(), edge.key().name),
+                edge: SubRef::edge(body, edge.key().name),
                 points: edge
                     .points()
                     .iter()
                     .map(|at| ReferencePoint { on_sheet: shown.frame.project(*at), in_world: *at })
                     .collect(),
-            })
+            }))
         })
         .filter(|reference| {
             let first = reference.points.first().map(|p| p.on_sheet);

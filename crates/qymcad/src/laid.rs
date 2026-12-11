@@ -1,0 +1,80 @@
+//! What the workbench worked in lays in the view, made ready for the scene once a frame: every exact shape it keeps
+//! drawn through the session's seat of drawings ([`qymcad_session::SessionView::drawn_shape`]), and the plate it asks
+//! under them. The one job owned here: the shapes a workbench names turned into the bodies the scene lays, and whether
+//! one still waits to be drawn, so the window draws the frame that shows it.
+
+use std::sync::Arc;
+
+use qymcad_scene::{LaidBody, LaidPlate};
+use qymcad_session::ShapeDrawn;
+
+use crate::program::World;
+use crate::program::tool::Holding;
+
+/// What is laid in the view this frame.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct LaidNow {
+    /// The bodies drawn, each where it stands.
+    pub(crate) bodies: Vec<LaidBody>,
+    /// The plate asked under them.
+    pub(crate) plate: Option<LaidPlate>,
+    /// Whether a shape still waits to be drawn.
+    pub(crate) waits: LaidWait,
+}
+
+/// Whether every shape a workbench lays is drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum LaidWait {
+    /// Every one drawn, or refused.
+    #[default]
+    Settled,
+    /// One is asked of the session and not drawn yet: the next frame shows it.
+    Drawing,
+}
+
+/// THE BODIES LAID NOW where the person stands, as `held` says what the tool in hand holds: what each workbench names,
+/// drawn by the session; a shape the kernel refused is left out.
+pub(crate) fn laid_now(world: &World, held: &Holding) -> LaidNow {
+    let asked = world.with_bench(held, |view| world.registry.laid(view));
+    let read = world.session.read();
+    let mut now = LaidNow::default();
+    for laid in asked {
+        for shape in laid.shapes {
+            match read.drawn_shape(&shape.shape) {
+                ShapeDrawn::Drawn(drawn) => now.bodies.push(LaidBody {
+                    item: shape.item,
+                    built: Arc::clone(&drawn.built),
+                    lines: Arc::clone(&drawn.lines),
+                    world: shape.world,
+                    look: shape.look,
+                }),
+                ShapeDrawn::Waiting => now.waits = LaidWait::Drawing,
+                ShapeDrawn::Refused(_) | ShapeDrawn::Unfinished => {}
+            }
+        }
+        now.plate = now.plate.or(laid.plate);
+    }
+    now
+}
+
+/// THE SELECTION LET GO OF WHAT IS NO LONGER LAID: a copy taken out, undone, or the add-on left for the CAD leaves no
+/// pick of it standing, invisible and acted on by nothing.
+pub(crate) fn let_go_unlaid(world: &mut World) {
+    let laid = &world.laid;
+    let held = |item: qymcad_doc::LaidRef| {
+        laid.bodies.iter().any(|body| body.item == item) || laid.plate.is_some_and(|plate| plate.item == item)
+    };
+    let gone: Vec<qymcad_select::Picked> = world
+        .session
+        .read()
+        .selection()
+        .items()
+        .iter()
+        .filter(|picked| matches!(picked.item, qymcad_doc::ItemRef::Laid(item) if !held(item)))
+        .copied()
+        .collect();
+    if !gone.is_empty() {
+        let change = qymcad_select::SelectionChange::of(qymcad_select::SelectionOp::Toggle, gone);
+        world.session.select(change, &qymcad_select::NoRows);
+    }
+}

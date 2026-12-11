@@ -96,6 +96,12 @@ impl FrameHost<Ask> for Program {
             self.carry_out(worked_out);
         }
         super::tool::watch_rebuilds(&mut self.world);
+        let held = super::tool::held_records(&self.hand.tools);
+        self.world.laid = crate::laid::laid_now(&self.world, &held);
+        crate::laid::let_go_unlaid(&mut self.world);
+        if self.world.laid.waits == crate::laid::LaidWait::Drawing {
+            ctx.request_repaint();
+        }
         self.left_document();
         self.world.updates.frame(&mut self.world.store);
         self.keep_title(ctx);

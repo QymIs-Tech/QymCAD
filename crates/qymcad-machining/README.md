@@ -16,6 +16,9 @@ The plan lists the parts brought in, with its button that brings a part in again
 After every rebuild the Machining tells a part whose source changed in the CAD - by its recipe, and when the recipe
 moved by copying the body and comparing its shape with the copy kept, once for each recipe - or is gone there: said
 once, and marked on its row.
+In the view it lays its own (`Workbench::laid`): the copy of every part brought in, where its part stood in the CAD
+when it came, in the colour of that part, and the table under them - a plate a fifth of their size past them on every
+side, 20 mm deep. A copy stands whatever the CAD does to its part until the part is brought in again.
 
 ## Doors
 - `MachiningBench::new`, `MachiningBench` - the workbench, as the program's list of built-in workbenches holds it

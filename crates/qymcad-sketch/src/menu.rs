@@ -118,7 +118,7 @@ impl<'a> Chosen<'a> {
             .iter()
             .filter_map(|picked| match picked.item {
                 ItemRef::Record(AnyId::Entity(curve)) if sketch.entities.contains(curve) => Some(curve),
-                ItemRef::Record(_) | ItemRef::Body(_) => None,
+                ItemRef::Record(_) | ItemRef::Body(_) | ItemRef::Laid(_) => None,
             })
             .collect();
         Some(Chosen { sketch, any: !items.is_empty(), curves })

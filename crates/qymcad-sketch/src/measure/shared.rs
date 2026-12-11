@@ -227,7 +227,7 @@ impl<'a> Sheet<'a> {
                 }
                 ItemRef::Record(AnyId::SketchPoint(point)) => Some(Held::Point(point)),
                 ItemRef::Record(AnyId::Entity(curve)) => self.curve(curve),
-                ItemRef::Record(_) | ItemRef::Body(_) => None,
+                ItemRef::Record(_) | ItemRef::Body(_) | ItemRef::Laid(_) => None,
             },
             // A curve clicked for a slot of one comes with the place on it the click stood at; to a dimension or a
             // constraint it is the curve.

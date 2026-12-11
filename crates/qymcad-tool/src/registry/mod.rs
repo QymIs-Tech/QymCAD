@@ -671,6 +671,13 @@ impl Registry {
         qymcad_scene::HelperOutlines { sketches: kind(|one| one.sketches), datums: kind(|one| one.datums), cad }
     }
 
+    /// What every workbench lays in the view where the person stands ([`crate::Workbench::laid`]), each its own: a
+    /// plate is laid under the shapes of the workbench that asks it.
+    #[must_use]
+    pub fn laid(&self, view: &BenchView<'_>) -> Vec<crate::BenchLaid> {
+        self.benches.iter().map(|bench| bench.laid(view)).filter(|laid| !laid.shapes.is_empty()).collect()
+    }
+
     /// The layouts every workbench lays over the view where the person stands ([`crate::Workbench::layouts`]).
     #[must_use]
     pub fn layouts(&self, view: &BenchView<'_>, over: &crate::ViewOver<'_>) -> Vec<Arc<dyn crate::ViewLayout>> {

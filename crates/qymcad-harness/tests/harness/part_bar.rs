@@ -254,7 +254,7 @@ fn boolean_of(driver: &Driver, node: qymcad_doc::Id<qymcad_doc::Node>) -> Option
 /// The bodies the 3D view draws now.
 fn drawn_bodies(driver: &mut Driver) -> Vec<qymcad_doc::BodyRef> {
     let view = driver.view().expect("the view");
-    view.scene.items().iter().map(qymcad_scene::SceneItem::body).collect()
+    view.scene.items().iter().filter_map(qymcad_scene::SceneItem::body).collect()
 }
 
 /// A BOOLEAN REOPENED SHOWS THE BODIES IT CONSUMED, AND THEY ARE PICKED ANEW: while a node is edited the view draws

@@ -215,6 +215,14 @@ impl<'s> SessionView<'s> {
         self.session.clipboard.as_ref()
     }
 
+    /// THE DRAWING OF THE EXACT SHAPE `side` (a copy an add-on keeps in a side file of its section), from the seat of
+    /// drawings: what landed for its digest, or the shape noted for the next tick to draw. A frame never waits for it.
+    #[must_use]
+    pub fn drawn_shape(&self, side: &qymcad_doc::SideFile) -> crate::ShapeDrawn {
+        let seat = &self.session.host.drawings;
+        seat.lock().unwrap_or_else(std::sync::PoisonError::into_inner).answer(side.digest(), side.bytes())
+    }
+
     /// The facts of the latest derived data, read against the revision shown: what the checks of the operations read,
     /// handed to the read view of a tool so its hooks read the same.
     #[must_use]

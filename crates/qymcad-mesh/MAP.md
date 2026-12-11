@@ -123,6 +123,7 @@ The triangle mesh and its one job: hold vertices and triangles whose every index
   - `fn from(mesh: Mesh) -> MeshParts`
 - `impl Mesh`
   - `pub fn new(verts: Vec<Point3>, triangles: Vec<Triangle>) -> Result<Mesh, MeshRefusal>` - The mesh of `verts` and `triangles`, without normals.
+  - `pub fn cuboid(span: qymcad_math::Span3) -> Result<Mesh, MeshRefusal>` - THE BOX `span` as a closed mesh: its eight corners and two triangles a side, each counter-clockwise seen from outside - a plate a view lays under what stands on it, with no kernel behind it.
   - `pub fn with_normals(self, normals: Vec<PackedDirection>) -> Result<Mesh, MeshRefusal>` - The mesh with the surface's own normal at every vertex (`pack_direction(None)` where the surface gave none); an empty list takes the normals away.
   - `pub(crate) fn assembled(verts: Vec<Point3>, tris: Vec<Triangle>, normals: Vec<PackedDirection>) -> Mesh` - The mesh of parts this crate made with every index in range and every point checked: a mesh moved, welded or simplified from a mesh that passed [`Mesh::new`].
   - `pub fn vertices(&self) -> &[Point3]` - The vertices.

@@ -146,7 +146,7 @@ fn sketch_hit_out(hit: &SketchHit) -> Option<wit_uit::SketchHit> {
 }
 
 fn sub_hit_out(item: ItemRef, sub: qymcad_select::SubRef, at: Point3) -> Option<wit_uit::SubHit> {
-    Some(wit_uit::SubHit { item: item_out(item), sub: sub_out(sub)?, at: point3_out(at) })
+    Some(wit_uit::SubHit { item: item_out(item)?, sub: sub_out(sub)?, at: point3_out(at) })
 }
 
 fn plane_out(plane: qymcad_pick::PlaneRef) -> wit_uit::PlaneRef {
@@ -175,7 +175,7 @@ pub(crate) fn hit_out(hit: &Hit) -> Option<wit_uit::Hit> {
         Hit::Face { item, face, at } => wit_uit::Hit::Face(sub_hit_out(item, face, at)?),
         Hit::Edge { item, edge, at } => wit_uit::Hit::Edge(sub_hit_out(item, edge, at)?),
         Hit::Corner { item, vertex, at } => wit_uit::Hit::Corner(sub_hit_out(item, vertex, at)?),
-        Hit::Body { item } => wit_uit::Hit::Body(item_out(item)),
+        Hit::Body { item } => wit_uit::Hit::Body(item_out(item)?),
         Hit::Plane { plane, at } => {
             wit_uit::Hit::Plane(wit_uit::PlaneHit { plane: plane_out(plane), at: point3_out(at) })
         }

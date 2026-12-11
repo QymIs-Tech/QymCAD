@@ -245,6 +245,15 @@ THE TABLES THE HELP IS WRITTEN FROM: the keys the program answers, area by area,
 - `const BUTTONS: [NamedButton; 3]` - The buttons in the order a gesture names them.
 - `pub(crate) fn action_key(action: NavAction) -> Key` - The words of what a gesture does.
 
+## `qymcad::laid`
+
+What the workbench worked in lays in the view, made ready for the scene once a frame: every exact shape it keeps
+
+- `pub(crate) struct LaidNow` - What is laid in the view this frame.
+- `pub(crate) enum LaidWait` - Whether every shape a workbench lays is drawn.
+- `pub(crate) fn laid_now(world: &World, held: &Holding) -> LaidNow` - THE BODIES LAID NOW where the person stands, as `held` says what the tool in hand holds: what each workbench names, drawn by the session; a shape the kernel refused is left out.
+- `pub(crate) fn let_go_unlaid(world: &mut World)` - THE SELECTION LET GO OF WHAT IS NO LONGER LAID: a copy taken out, undone, or the add-on left for the CAD leaves no pick of it standing, invisible and acted on by nothing.
+
 ## `qymcad`
 
 THE PROGRAM: it composes the crates of the workspace and holds no logic of theirs.

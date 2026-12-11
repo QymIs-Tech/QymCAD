@@ -336,6 +336,25 @@ impl Mesh {
         Ok(Mesh { verts, tris: triangles, normals: Vec::new() })
     }
 
+    /// THE BOX `span` as a closed mesh: its eight corners and two triangles a side, each counter-clockwise seen from
+    /// outside - a plate a view lays under what stands on it, with no kernel behind it.
+    ///
+    /// # Errors
+    ///
+    /// [`MeshRefusal::VertexNotFinite`] or [`MeshRefusal::VertexTooFar`] for a span no mesh holds.
+    pub fn cuboid(span: qymcad_math::Span3) -> Result<Mesh, MeshRefusal> {
+        // the corners as [`qymcad_math::Span3::corners`] gives them: bit 1 takes the far x, bit 2 the far y, bit 4 the
+        // far z
+        let sides: [[u32; 4]; 6] = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
+        let mut triangles = Vec::with_capacity(12);
+        for [a, b, c, d] in sides {
+            let at = |i: u32| VertexIndex::new(i);
+            triangles.push(Triangle { corners: [at(a), at(b), at(c)] });
+            triangles.push(Triangle { corners: [at(a), at(c), at(d)] });
+        }
+        Mesh::new(span.corners().to_vec(), triangles)
+    }
+
     /// The mesh with the surface's own normal at every vertex (`pack_direction(None)` where the surface gave none);
     /// an empty list takes the normals away.
     ///

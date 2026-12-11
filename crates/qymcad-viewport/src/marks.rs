@@ -685,7 +685,7 @@ pub fn picked_overlays(scene: &Scene, picked: &[Picked], sag: qymcad_math::Lengt
             },
             // a whole body, and a part or a subassembly by every body it holds, the scene paints hot itself
             // ([`painted_whole`])
-            (ItemRef::Body(_) | ItemRef::Record(AnyId::Component(_)), None) => {}
+            (ItemRef::Body(_) | ItemRef::Laid(_) | ItemRef::Record(AnyId::Component(_)), None) => {}
             // a sketch selected (its row of the tree, or taken by a tool) lit over every curve it shows
             (ItemRef::Record(AnyId::Sketch(sketch)), None) => list.items.extend(light.sketch_whole(sketch)),
             (ItemRef::Record(id), None) => {

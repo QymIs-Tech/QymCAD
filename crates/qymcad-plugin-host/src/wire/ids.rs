@@ -96,11 +96,13 @@ pub(crate) fn sub_out(sub: SubRef) -> Option<wit::SubRef> {
     Some(wit::SubRef { body: body_out(sub.body()), kind, name: name_out(sub.name())? })
 }
 
-/// An item, as the package writes it.
-pub(crate) fn item_out(item: ItemRef) -> wit::ItemRef {
+/// An item, as the package writes it; `None` for what a workbench lays (the copy of a part in a machining), which the
+/// package has no word for and no plugin's tool is handed.
+pub(crate) fn item_out(item: ItemRef) -> Option<wit::ItemRef> {
     match item {
-        ItemRef::Record(id) => wit::ItemRef::Record(any_out(id)),
-        ItemRef::Body(body) => wit::ItemRef::Body(body_out(body)),
+        ItemRef::Record(id) => Some(wit::ItemRef::Record(any_out(id))),
+        ItemRef::Body(body) => Some(wit::ItemRef::Body(body_out(body))),
+        ItemRef::Laid(_) => None,
     }
 }
 
@@ -110,7 +112,7 @@ pub(crate) fn picked_out(picked: Picked) -> Option<wit::PickedItem> {
         Some(sub) => Some(sub_out(sub)?),
         None => None,
     };
-    Some(wit::PickedItem { item: item_out(picked.item), sub })
+    Some(wit::PickedItem { item: item_out(picked.item)?, sub })
 }
 
 /// A point of space, as the package writes it.

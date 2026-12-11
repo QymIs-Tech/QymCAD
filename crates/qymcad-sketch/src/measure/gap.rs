@@ -143,7 +143,7 @@ pub(crate) fn gap_at_once(sketch: &SketchRec, picked: &[ItemRef]) -> Option<OpRe
         ItemRef::Record(AnyId::Entity(curve)) => {
             sketch.entities.get(*curve)?.kind.round_centre().map(|centre| EdgeEnd { centre, side: EdgeSide::Near })
         }
-        ItemRef::Record(_) | ItemRef::Body(_) => None,
+        ItemRef::Record(_) | ItemRef::Body(_) | ItemRef::Laid(_) => None,
     };
     let [first, second] = picked else { return None };
     let (first, second) = (end(first)?, end(second)?);

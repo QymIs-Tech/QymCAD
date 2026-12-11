@@ -16,12 +16,16 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use std::sync::Arc;
+
 use qymcad_kernel_port::{
-    BodyVertex, EdgeEnds, EdgeLine, EdgeName, EndFaces, FacePair, Junction, MeetingEdge, NameId, NewName, VertexName,
+    BodyVertex, Drawn, EdgeEnds, EdgeLine, EdgeName, EndFaces, FaceName, FacePair, FaceRole, Junction, MeetingEdge,
+    NameId, NameSource, NewName, NodeKey, VertexName,
 };
+use qymcad_math::Angle;
 use qymcad_math::measure::Segment3;
 use qymcad_math::{Point3, Unit3};
-use qymcad_mesh::{EdgeShape, FaceTriangles, Mesh, MeshEdge, Weld, weld_distance};
+use qymcad_mesh::{Built, EdgeShape, FaceTriangles, Mesh, MeshEdge, MeshRefusal, Weld, weld_distance};
 
 /// The edges of a mesh body: as the display mesh carries them, as they are drawn, and the names they take.
 pub(crate) struct MeshEdges {
@@ -71,6 +75,53 @@ impl Pair {
     fn of(faces: Two<NameId>) -> Pair {
         Pair { low: faces.one.min(faces.other), high: faces.one.max(faces.other) }
     }
+}
+
+/// A BARE MESH LAID OUT AS A BODY: its faces where the mesh turns by more than [`crate::land::MESH_FACE_ANGLE`], each
+/// named by its place under `names`, its feature edges, their lines and their vertices, and every name it gives - the
+/// one laying out of a mesh body, landed by the rebuild ([`crate::land`]) or drawn alone ([`drawn_mesh`]).
+pub(crate) struct LaidMesh {
+    /// The mesh with its faces and edges.
+    pub(crate) built: Built<NameId>,
+    /// The edges as they are drawn.
+    pub(crate) lines: Vec<EdgeLine>,
+    /// The vertices where the edges end.
+    pub(crate) vertices: Vec<BodyVertex>,
+    /// Every name it gives: its faces' first, then its edges' and vertices'.
+    pub(crate) names: Vec<NewName>,
+}
+
+/// THE MESH `mesh` LAID OUT AS A BODY whose faces are named under `names` ([`LaidMesh`]).
+///
+/// # Errors
+///
+/// The [`MeshRefusal`] of a face whose triangles the mesh does not hold.
+pub(crate) fn laid_mesh(mesh: Mesh, names: NodeKey) -> Result<LaidMesh, MeshRefusal> {
+    let angle = Angle::degrees(crate::land::MESH_FACE_ANGLE);
+    let mut given: Vec<NewName> = Vec::new();
+    let mut faces: Vec<FaceTriangles<NameId>> = Vec::new();
+    for (index, face) in mesh.faces_by_angle(angle).into_iter().enumerate() {
+        let source = NameSource::Index { index: qymcad_value::count32(index) };
+        let name = FaceName::whole(names, FaceRole::Placed, source);
+        let id = NameId::of_face(&name);
+        given.push(NewName::Face { id, name });
+        faces.push(FaceTriangles { name: id, triangles: face.triangles().to_vec() });
+    }
+    let edges = feature_edges(&mesh, &faces);
+    given.extend(edges.names);
+    let built = Built::new(mesh, faces, edges.edges)?;
+    Ok(LaidMesh { built, lines: edges.lines, vertices: edges.vertices, names: given })
+}
+
+/// A BARE MESH DRAWN AS A BODY IS, no document holding it: [`laid_mesh`], its names kept by no table - what a view lays
+/// beside the bodies (the table of a machine under the parts brought in).
+///
+/// # Errors
+///
+/// The [`MeshRefusal`] of a face whose triangles the mesh does not hold.
+pub fn drawn_mesh(mesh: Mesh, names: NodeKey) -> Result<Drawn, MeshRefusal> {
+    let laid = laid_mesh(mesh, names)?;
+    Ok(Drawn { built: Arc::new(laid.built), lines: laid.lines.into() })
 }
 
 /// THE FEATURE EDGES of `mesh` cut into `faces`: every run of sides where two faces meet, or where the mesh ends.
@@ -273,7 +324,7 @@ pub(crate) fn at_share(points: &[Point3], share: f64) -> Option<ChordAt> {
 /// triangle with a side nearest `at` - the face's own side on the edge - and the sum of the two triangles' normals,
 /// which face out of the body by their winding (the kernel lays every face outward; a mesh read from a file is trusted
 /// as it is wound). `None` for a face with no triangles, or normals that cancel (two faces meeting flat).
-pub(crate) fn out_between(built: &qymcad_mesh::Built<NameId>, faces: FacePair, at: Point3) -> Option<Unit3> {
+pub(crate) fn out_between(built: &Built<NameId>, faces: FacePair, at: Point3) -> Option<Unit3> {
     let mesh = built.mesh();
     let normal_of = |face: NameId| {
         let named = built.faces().iter().find(|f| f.name == face)?;

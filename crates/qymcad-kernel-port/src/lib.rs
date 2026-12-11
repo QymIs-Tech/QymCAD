@@ -38,7 +38,7 @@ pub use files::{
     WriteFaceColour,
 };
 pub use keys::{BodyKey, EntityKey, NodeKey, PartKey};
-pub use land::{BodyVertex, EdgeEnds, EdgeLine, Landed, LandingNote, MeetingEdge, TrialOutcome};
+pub use land::{BodyVertex, Drawn, EdgeEnds, EdgeLine, Landed, LandingNote, MeetingEdge, TrialOutcome};
 pub use naming::{
     Absorbed, CutOff, EdgeName, EndFaces, FaceName, FacePair, FaceRole, NameBook, NameId, NameLookup, NameSource,
     NamedAfter, NewName, NoNames, Side, VertexEnd, VertexName,

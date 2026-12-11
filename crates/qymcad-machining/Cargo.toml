@@ -14,6 +14,8 @@ qymcad-help.workspace = true
 # the data of the CAM and the operations of its section
 qymcad-cam.workspace = true
 qymcad-doc.workspace = true
+# where a part stands in the world of the CAD as it is seen, when it is brought in
+qymcad-ops.workspace = true
 qymcad-math.workspace = true
 qymcad-scene.workspace = true
 qymcad-pick.workspace = true

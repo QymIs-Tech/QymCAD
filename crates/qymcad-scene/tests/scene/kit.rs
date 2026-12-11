@@ -45,6 +45,7 @@ pub(crate) struct ViewAsk {
     pub(crate) show: ShowRules,
     pub(crate) hand: Vec<HandShown>,
     pub(crate) palette: Palette,
+    pub(crate) laid: Vec<qymcad_scene::LaidBody>,
 }
 
 impl Default for ViewAsk {
@@ -57,6 +58,7 @@ impl Default for ViewAsk {
             show: ShowRules::default(),
             hand: Vec::new(),
             palette: qymcad_scheme::dark(),
+            laid: Vec::new(),
         }
     }
 }
@@ -116,6 +118,8 @@ impl Bench {
             palette: &ask.palette,
             curves: &curves,
             carried: &[],
+            laid: &ask.laid,
+            plate: None,
         };
         answer(&input)
     }

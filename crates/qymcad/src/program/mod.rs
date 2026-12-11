@@ -121,6 +121,8 @@ pub(crate) struct World {
     /// What the workbenches saw standing after the last rebuild, and the revision of the derived data they were asked
     /// at: each said once, when it first stood ([`qymcad_tool::Workbench::after_rebuild`]).
     pub(crate) watched: Watching,
+    /// What the workbench worked in lays in the view this frame, made once at the start of the frame.
+    pub(crate) laid: crate::laid::LaidNow,
     /// The defaults and the memory of the tools.
     pub(crate) tool_settings: ToolSettings,
     /// The section of the view a tool asked for.

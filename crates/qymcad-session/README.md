@@ -74,6 +74,7 @@ read.
 - `SessionView::board`, `SessionView::running`, `SessionView::names`, `SessionView::dialogs`, `SessionView::pending` - the notice board, the jobs running, the step names undo and redo reach, the questions waiting, the file waiting to land
 - `SessionView::run`, `SessionView::general`, `SessionView::home` - this run, the general settings the session works by, the home of the person's files
 - `SessionView::facts`, `Facts` - the facts of the derived data a check and a tool's hooks read (placements, faces, edges, clashes, the free place beside a component)
+- `SessionView::drawn_shape`, `ShapeDrawn` - the drawing of an exact shape an add-on keeps in a side file, from the seat of drawings by its digest: drawn once by a job of the tick on a kernel session of its own, the frame never waiting
 - `SessionView::trials`, `Trials`, `DEBOUNCE` - the kernel trials and sketch solves a tool reads before Apply (a trial names the faces the node adds; a command that lays no node is refused in words); the pause after typing before a trial runs
 - `OpDoor` impl for `Session` - the check of a request against the head and its preview by the kernel's trial, for tools
 - `ClipDoor` impl for `SessionView` - the clipboard as a tool's paste reads it

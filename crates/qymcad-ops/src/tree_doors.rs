@@ -97,6 +97,8 @@ pub fn delete_request(view: DocView<'_>, items: &[ItemRef], dependents: Cascade)
     for item in items {
         match *item {
             ItemRef::Body(body) => add_once(&mut requests, OpRequest::Feature(FeatureOp::DeleteBody(body))),
+            // what a workbench lays is taken out by an operation of its own section, never by a delete of the CAD
+            ItemRef::Laid(_) => {}
             ItemRef::Record(id) => {
                 if let Some(request) = record_delete(view, id, dependents, &mut requests) {
                     add_once(&mut requests, request);
@@ -490,6 +492,7 @@ pub fn rename_item_request(view: DocView<'_>, item: ItemRef, name: Name, shown: 
     match item {
         ItemRef::Record(id) => rename_request(view, id, name, shown),
         ItemRef::Body(body) => Some(rename_body_request(body, name)),
+        ItemRef::Laid(_) => None,
     }
 }
 

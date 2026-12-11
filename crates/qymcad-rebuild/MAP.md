@@ -733,7 +733,7 @@ The recipe key of a node: one number that changes exactly when something the nod
 
 What a pass does with the answer of a node's build: its names into the table, its bodies into the derived data,
 
-- `const MESH_FACE_ANGLE: f64` - The angle between neighbouring triangles above which a bare mesh body is cut into faces a person can pick: 8 deg, the angle the mesh readers of the program tell the faces of a triangulated file apart by.
+- `pub(crate) const MESH_FACE_ANGLE: f64` - The angle between neighbouring triangles above which a bare mesh body is cut into faces a person can pick: 8 deg, the angle the mesh readers of the program tell the faces of a triangulated file apart by.
 - `pub(crate) enum Loss` - Whether a failed node's bodies were lost with the thread that built them.
 - `pub(crate) fn notes_of(found: &[Found], report: &mut RebuildReport, node: Id<Node>) -> Vec<NodeNote>` - The yellow notes of the references carried onto others, counted into the report.
 - `fn merge_dropped(notes: &mut Vec<NodeNote>, note: NodeNote)` - Adds a note said before the kernel answered: edges of a blend found nowhere join the kernel's own note of the edges it could not take, one line counted out of every edge asked, not two lines counting out of different totals.
@@ -775,6 +775,9 @@ The edges of a body of a bare mesh: its feature edges, where two of its faces me
 - `struct Pair` - The two faces a run of sides lies between, the smaller first, as the order of runs reads them.
 - `impl Pair`
   - `fn of(faces: Two<NameId>) -> Pair`
+- `pub(crate) struct LaidMesh` - A BARE MESH LAID OUT AS A BODY: its faces where the mesh turns by more than [`crate::land::MESH_FACE_ANGLE`], each named by its place under `names`, its feature edges, their lines and their vertices, and every name it gives - the one laying out of a mesh body, landed by the rebuild ([`crate::land`]) or drawn alone ([`drawn_mesh`]).
+- `pub(crate) fn laid_mesh(mesh: Mesh, names: NodeKey) -> Result<LaidMesh, MeshRefusal>` - THE MESH `mesh` LAID OUT AS A BODY whose faces are named under `names` ([`LaidMesh`]).
+- `pub fn drawn_mesh(mesh: Mesh, names: NodeKey) -> Result<Drawn, MeshRefusal>` - A BARE MESH DRAWN AS A BODY IS, no document holding it: [`laid_mesh`], its names kept by no table - what a view lays beside the bodies (the table of a machine under the parts brought in).
 - `pub(crate) fn feature_edges(mesh: &Mesh, faces: &[FaceTriangles<NameId>]) -> MeshEdges` - THE FEATURE EDGES of `mesh` cut into `faces`: every run of sides where two faces meet, or where the mesh ends.
 - `fn face_of_triangles(mesh: &Mesh, faces: &[FaceTriangles<NameId>]) -> Vec<Option<NameId>>` - The face each triangle of the mesh lies in.
 - `fn sides_of(mesh: &Mesh, face_of: &[Option<NameId>], nodes: &[usize]) -> BTreeMap<Side, Vec<NameId>>` - The faces each side of a triangle (between two welded corners) lies on.
@@ -786,7 +789,7 @@ The edges of a body of a bare mesh: its feature edges, where two of its faces me
 - `fn edge_of(name: NameId, run: &[Point3]) -> Option<MeshEdge<NameId>>` - The edge of the display mesh of a run of points: its ends, its middle by length and the way it runs there.
 - `pub(crate) struct ChordAt` - The point of a line of points at a share of its length from its first point, and the chord it lies on.
 - `pub(crate) fn at_share(points: &[Point3], share: f64) -> Option<ChordAt>` - THE POINT OF THE LINE `points` AT `share` OF ITS LENGTH from its first point, on the first chord of some length that reaches it: the one walk along a line of points to a share of it.
-- `pub(crate) fn out_between(built: &qymcad_mesh::Built<NameId>, faces: FacePair, at: Point3) -> Option<Unit3>` - THE WAY OUT OF THE CORNER two faces of `built` make at `at`, a point of the edge they meet along: in each face the triangle with a side nearest `at` - the face's own side on the edge - and the sum of the two triangles' normals, which face out of the body by their winding (the kernel lays every face outward; a mesh read from a file is trusted as it is wound).
+- `pub(crate) fn out_between(built: &Built<NameId>, faces: FacePair, at: Point3) -> Option<Unit3>` - THE WAY OUT OF THE CORNER two faces of `built` make at `at`, a point of the edge they meet along: in each face the triangle with a side nearest `at` - the face's own side on the edge - and the sum of the two triangles' normals, which face out of the body by their winding (the kernel lays every face outward; a mesh read from a file is trusted as it is wound).
 - `struct FaceNear` - A face near a point: the distance of its nearest side and the normal of the triangle holding it.
 
 ## `qymcad_rebuild::note`

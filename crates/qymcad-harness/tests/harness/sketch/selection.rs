@@ -115,7 +115,9 @@ fn chosen(driver: &Driver) -> Chosen {
                 match picked.item {
                     qymcad_doc::ItemRef::Record(qymcad_doc::AnyId::Entity(_)) => chosen.curves += 1,
                     qymcad_doc::ItemRef::Record(qymcad_doc::AnyId::SketchPoint(_)) => chosen.points += 1,
-                    qymcad_doc::ItemRef::Record(_) | qymcad_doc::ItemRef::Body(_) => chosen.other += 1,
+                    qymcad_doc::ItemRef::Record(_) | qymcad_doc::ItemRef::Body(_) | qymcad_doc::ItemRef::Laid(_) => {
+                        chosen.other += 1;
+                    }
                 }
             }
             chosen

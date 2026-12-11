@@ -218,6 +218,7 @@ scheme-color-body-ghost = то же для призрака (полупрозр�
 scheme-color-body-clash = то же для тела, которое с чем-то столкнулось
 scheme-color-edge-idle = ребро тела, ничем не выделенное
 scheme-color-ghost-target = куда уводится призрак
+scheme-color-machine-table = стол станка в обработке
 scheme-group-faces = роли граней внутри операции
 scheme-color-add = материал прибавится (пластина, положительное смещение)
 scheme-color-remove = материал уберётся (оболочка)

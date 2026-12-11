@@ -4,6 +4,7 @@
 //! settings and its help come with it. It holds its head and its panel "Work plan".
 
 mod bring_in;
+mod laid;
 mod plan;
 mod section;
 
@@ -49,6 +50,13 @@ impl MachiningBench {
         let plan = PanelCode::new(PLAN_PANEL)?;
         let section = SectionCode::new(CODE)?;
         Ok(MachiningBench { id, help, plan, section })
+    }
+
+    /// WHETHER THE VIEW SHOWS WHAT THE MACHINING LAYS, the CAD aside: while it is worked in, but while "Bring part in"
+    /// is in hand, whose clicks pick the parts of the CAD.
+    fn shows_its_own(&self, view: &BenchView<'_>) -> bool {
+        let bringing = view.in_hand.is_some_and(|tool| tool.bench == self.id && tool.tool.as_str() == bring_in::TOOL);
+        self.claims(view) == Claim::Active && !bringing
     }
 
     /// Everything the Machining registers: its panel, the operations of its section of the document and its section of
@@ -141,10 +149,14 @@ impl Workbench for MachiningBench {
     /// The CAD stands aside while the Machining is worked in - it shows what it lays itself - but while "Bring part in"
     /// is in hand, whose clicks pick the parts of the CAD.
     fn outlines(&self, view: &BenchView<'_>) -> qymcad_scene::HelperOutlines {
-        let worked_in = self.claims(view) == Claim::Active;
-        let bringing = view.in_hand.is_some_and(|tool| tool.bench == self.id && tool.tool.as_str() == bring_in::TOOL);
-        let cad = if worked_in && !bringing { qymcad_scene::CadBodies::Aside } else { qymcad_scene::CadBodies::Shown };
+        let cad =
+            if self.shows_its_own(view) { qymcad_scene::CadBodies::Aside } else { qymcad_scene::CadBodies::Shown };
         qymcad_scene::HelperOutlines { cad, ..qymcad_scene::HelperOutlines::default() }
+    }
+
+    /// The copies of the parts brought in and the table under them, in place of the CAD; nothing while the CAD stands.
+    fn laid(&self, view: &BenchView<'_>) -> qymcad_tool::BenchLaid {
+        if self.shows_its_own(view) { laid::laid(view, &self.section) } else { qymcad_tool::BenchLaid::default() }
     }
 
     /// A part brought in whose source changed in the CAD, or is gone from it.

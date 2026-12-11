@@ -218,6 +218,7 @@ scheme-color-body-ghost = те саме для привида (напівпро�
 scheme-color-body-clash = те саме для тіла, що з чимось зіткнулося
 scheme-color-edge-idle = ребро тіла, нічим не виділене
 scheme-color-ghost-target = куди відводиться привид
+scheme-color-machine-table = стіл верстата в обробці
 scheme-group-faces = ролі граней усередині операції
 scheme-color-add = матеріал додасться (пластина, додатне зміщення)
 scheme-color-remove = матеріал прибереться (оболонка)

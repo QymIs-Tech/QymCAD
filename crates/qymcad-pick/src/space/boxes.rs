@@ -137,6 +137,8 @@ fn item_hits(probe: &Probe<'_>, judge: &Judge, item: &SceneItem, taken: &mut Vec
     if wants.takes(WantKind::Body) && body_taken(probe, judge, item) {
         taken.push(Hit::Body { item: item.item() });
     }
+    // what a workbench lays is taken whole: its faces, edges and vertices are of no body of the CAD
+    let Some(body) = item.body() else { return };
     if wants.takes(WantKind::Face) {
         let mut faces: BTreeMap<NameId, Vec<Point3>> = BTreeMap::new();
         for triangle in item.triangles() {
@@ -150,7 +152,7 @@ fn item_hits(probe: &Probe<'_>, judge: &Judge, item: &SceneItem, taken: &mut Vec
             let points: Vec<Option<ScreenPoint>> = corners.iter().map(|p| screen(*p)).collect();
             if judge.takes(&points, Joined::Triangles) {
                 let at = corners.first().copied().unwrap_or(Point3::ORIGIN);
-                taken.push(Hit::Face { item: item.item(), face: SubRef::face(item.body(), name), at });
+                taken.push(Hit::Face { item: item.item(), face: SubRef::face(body, name), at });
             }
         }
     }
@@ -175,14 +177,14 @@ fn item_hits(probe: &Probe<'_>, judge: &Judge, item: &SceneItem, taken: &mut Vec
             };
             if took {
                 let at = pieces.first().and_then(|p| p.first()).copied().unwrap_or(Point3::ORIGIN);
-                taken.push(Hit::Edge { item: item.item(), edge: SubRef::edge(item.body(), name), at });
+                taken.push(Hit::Edge { item: item.item(), edge: SubRef::edge(body, name), at });
             }
         }
     }
     if wants.takes(WantKind::Corner) {
         for vertex in vertices_of(item, Vertices::of(probe)) {
             if judge.takes(&[screen(vertex.at)], Joined::Points) {
-                let vertex_ref = SubRef::vertex(item.body(), vertex.name);
+                let vertex_ref = SubRef::vertex(body, vertex.name);
                 taken.push(Hit::Corner { item: item.item(), vertex: vertex_ref, at: vertex.at });
             }
         }

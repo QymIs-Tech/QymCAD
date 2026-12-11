@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::{CamRefusal, CamSection};
 
 /// The version of the section this build writes and reads.
-pub const SECTION_VERSION: u32 = 1;
+pub const SECTION_VERSION: u32 = 2;
 
 /// The file as written: its version beside the data.
 #[derive(Serialize, Deserialize)]
@@ -15,6 +15,15 @@ pub const SECTION_VERSION: u32 = 1;
 struct SectionFile {
     version: u32,
     section: CamSection,
+}
+
+/// A file of version 1: its parts kept no place ([`crate::v1`]).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SectionFileV1 {
+    #[expect(dead_code, reason = "read by `VersionOnly` first; named here so the file's every field is known")]
+    version: u32,
+    section: crate::v1::SectionV1,
 }
 
 /// The version of a file alone, read first, so a newer file is refused by its version and not by a field this build
@@ -37,9 +46,15 @@ pub fn read_section(bytes: &[u8]) -> Result<CamSection, CamRefusal> {
     if head.version > SECTION_VERSION {
         return Err(CamRefusal::Newer { found: head.version, reads: SECTION_VERSION });
     }
-    let file: SectionFile = ron::de::from_bytes(bytes).map_err(|_| CamRefusal::Unreadable)?;
+    let section = if head.version == 1 {
+        let file: SectionFileV1 = ron::de::from_bytes(bytes).map_err(|_| CamRefusal::Unreadable)?;
+        file.section.raised()
+    } else {
+        let file: SectionFile = ron::de::from_bytes(bytes).map_err(|_| CamRefusal::Unreadable)?;
+        file.section
+    };
     // checked once where it enters: a section whose ids, bodies or counts do not hold is no section of this program
-    if file.section.whole() { Ok(file.section) } else { Err(CamRefusal::Unreadable) }
+    if section.whole() { Ok(section) } else { Err(CamRefusal::Unreadable) }
 }
 
 /// The bytes of `section`.

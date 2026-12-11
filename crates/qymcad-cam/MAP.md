@@ -8,6 +8,7 @@ The bytes of the CAM section: the main file of the add-on's section in the bundl
 
 - `pub const SECTION_VERSION: u32` - The version of the section this build writes and reads.
 - `struct SectionFile` - The file as written: its version beside the data.
+- `struct SectionFileV1` - A file of version 1: its parts kept no place ([`crate::v1`]).
 - `struct VersionOnly` - The version of a file alone, read first, so a newer file is refused by its version and not by a field this build lacks.
 - `pub fn read_section(bytes: &[u8]) -> Result<CamSection, CamRefusal>` - The section read from `bytes`.
 - `pub fn write_section(section: &CamSection) -> Result<Vec<u8>, CamRefusal>` - The bytes of `section`.
@@ -66,6 +67,7 @@ The CAM section as the program holds it: the parts brought in, each a copy of a 
 - `pub struct PartEntry` - One part of the section with its id.
 - `pub struct CamSection` - The CAM section.
 - `impl CamSection`
+  - `pub(crate) fn of_raw(parts: BTreeMap<PartCopyId, ImportedPart>, next: u64) -> CamSection` - A section of `parts` with `next` the next id, as a file kept them: checked by [`CamSection::whole`] where it is read.
   - `pub fn parts(&self) -> impl Iterator<Item = PartEntry<'_>>` - The parts brought in, by id.
   - `pub fn part(&self, id: PartCopyId) -> Option<&ImportedPart>` - One part.
   - `pub fn part_of(&self, body: BodyRef) -> Option<PartCopyId>` - The part copied from the body `body`, if one is.
@@ -74,3 +76,12 @@ The CAM section as the program holds it: the parts brought in, each a copy of a 
   - `pub fn whole(&self) -> bool` - Whether the section holds its invariants: every id below the next one, one part per body of the CAD, every part brought in at least once.
   - `pub(crate) fn insert(&mut self, id: PartCopyId, part: ImportedPart)` - Puts `part` under `id`.
   - `pub(crate) fn take(&mut self, id: PartCopyId) -> Option<ImportedPart>` - Takes the part of `id` out.
+
+## `qymcad_cam::v1`
+
+The CAM section as version 1 wrote it, and its step to the version this build writes. The one job owned here: a
+
+- `struct PartV1` - A part as version 1 kept it.
+- `pub(crate) struct SectionV1` - The section as version 1 kept it.
+- `impl SectionV1`
+  - `pub(crate) fn raised(self) -> CamSection` - THE STEP TO VERSION 2: every part laid in the frame of its body, as version 1 drew none.

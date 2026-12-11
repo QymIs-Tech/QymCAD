@@ -304,7 +304,7 @@ fn component_menu(ui: &mut egui::Ui, menu: &mut Menu<'_>, component: qymcad_doc:
         .iter()
         .filter_map(|picked| match picked.item {
             ItemRef::Record(AnyId::Component(other)) => Some(other),
-            ItemRef::Record(_) | ItemRef::Body(_) => None,
+            ItemRef::Record(_) | ItemRef::Body(_) | ItemRef::Laid(_) => None,
         })
         .collect();
     let components = if selected.contains(&component) { selected } else { vec![component] };
@@ -379,6 +379,6 @@ fn workbench_commands(ui: &mut egui::Ui, program: &Program, row: &SeenRow, asks:
 fn picked_kind(picked: &qymcad_select::Picked) -> Option<RowKind> {
     match picked.item {
         ItemRef::Record(id) => Some(RowKind::of(id)),
-        ItemRef::Body(_) => None,
+        ItemRef::Body(_) | ItemRef::Laid(_) => None,
     }
 }

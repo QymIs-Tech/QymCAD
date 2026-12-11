@@ -85,7 +85,7 @@ pub(crate) fn card(
 pub(crate) fn event(event: &UiEvent, view: &BenchView<'_>, codes: &ClosedCodes) -> Option<ActOutcome> {
     let picked = view.selection.items().iter().find_map(|picked| match picked.item {
         ItemRef::Record(record) => sketch_of(view, record),
-        ItemRef::Body(_) => None,
+        ItemRef::Body(_) | ItemRef::Laid(_) => None,
     });
     let asks = if let UiEvent::Renamed(renamed) = event
         && renamed.row == codes.name

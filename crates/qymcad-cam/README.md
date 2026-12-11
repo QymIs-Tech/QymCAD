@@ -6,7 +6,8 @@ Layer: 4 modules
 The data of the Machining: what the CAM keeps of a document and the pure check and write of every change of it. A
 `CamSection` holds the parts brought in, each a copy of a body of the CAD (`ImportedPart`): where it came from
 (`PartSource`: the component and the body), the name of its part when it came, its `Fingerprint` (the recipe key of
-the node that left the body and the digest of its exact shape) and how many times it was brought in. Its invariants -
+the node that left the body and the digest of its exact shape), how many times it was brought in and where its part
+stood in the world of the CAD when it last came (its copy is laid there). Its invariants -
 one part per body of the CAD, ids never given twice, one side file per copy named by `copy_name` - are held by `apply`,
 the one door that changes a section. An operation (`CamOp`: bring bodies in as one step, bring one in again, take one
 out) is checked and applied purely and gives the change of the add-on's section of the document (its main bytes and

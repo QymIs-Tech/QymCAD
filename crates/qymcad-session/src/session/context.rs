@@ -99,6 +99,8 @@ impl Session {
                         view.components().within(qymcad_doc::Nest { inner: owner, outer: worked })
                     }
                     ItemRef::Record(_) => owner == worked,
+                    // laid by a workbench in the world of the document, beside every context
+                    ItemRef::Laid(_) => true,
                 },
                 Err(qymcad_doc::Unplaced::Gone) => false,
                 Err(qymcad_doc::Unplaced::NoOwner | qymcad_doc::Unplaced::Loop | qymcad_doc::Unplaced::NoPlace) => true,
@@ -122,7 +124,7 @@ impl Session {
     /// it is gone. Reported behaviour: the lines picked in a sketch stood selected after it was finished.
     fn select_outside_sketches(&mut self) {
         self.keep_selected(|view, item| match item {
-            ItemRef::Record(AnyId::Sketch(_)) | ItemRef::Body(_) => true,
+            ItemRef::Record(AnyId::Sketch(_)) | ItemRef::Body(_) | ItemRef::Laid(_) => true,
             ItemRef::Record(id) => view.sketch_of(id).is_none(),
         });
     }

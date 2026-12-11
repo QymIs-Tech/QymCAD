@@ -96,6 +96,13 @@ pub trait Workbench: Send + Sync {
         qymcad_scene::HelperOutlines::default()
     }
 
+    /// WHAT IT LAYS IN THE VIEW beside the bodies of the CAD while the person stands where `view` says: the copies of
+    /// parts a machining keeps, by their side files, and a plate under them. The program draws each side file through
+    /// the kernel once, lays the plate under what was drawn, and knows no workbench by name. Nothing by default.
+    fn laid(&self, _view: &BenchView<'_>) -> BenchLaid {
+        BenchLaid::default()
+    }
+
     /// The layouts it lays over the view while the person stands where `view` says, over what `over` says: each one
     /// value the picker hits and the painters draw (the badges of the constraints of the open sketch). The program
     /// lays them every frame beside the handles of the tool in hand and knows none of them by name. None by default.
@@ -334,6 +341,28 @@ pub struct BenchView<'a> {
     /// How the window names a record it shows, in the person's words ([`qymcad_ops::ShownName`]): what a name typed
     /// at a card is told apart from the names beside it by.
     pub names: &'a qymcad_ops::ShownName<'a>,
+}
+
+/// What a workbench lays in the view ([`Workbench::laid`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BenchLaid {
+    /// The exact shapes it keeps, each drawn where it stands.
+    pub shapes: Vec<LaidShape>,
+    /// A plate laid under them, when it asks one.
+    pub plate: Option<qymcad_scene::LaidPlate>,
+}
+
+/// An exact shape a workbench keeps in a side file of its section, laid in the view.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LaidShape {
+    /// The item it is.
+    pub item: qymcad_doc::LaidRef,
+    /// The shape, as the kernel saved it.
+    pub shape: qymcad_doc::SideFile,
+    /// Where it stands in the world.
+    pub world: qymcad_math::Placement,
+    /// How it looks.
+    pub look: qymcad_scene::LaidLook,
 }
 
 /// A condition a workbench sees standing after a rebuild: its words, said once when it first stands, and a number the

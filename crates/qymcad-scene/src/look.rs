@@ -238,8 +238,8 @@ fn look_pass(standing: Standing, pass: Pass) -> Pass {
 pub(crate) struct BodyOf<'a> {
     /// The item it is shown as.
     pub(crate) item: ItemRef,
-    /// The body.
-    pub(crate) body: qymcad_doc::BodyRef,
+    /// The body of the CAD; `None` for what a workbench lays.
+    pub(crate) body: Option<qymcad_doc::BodyRef>,
     /// The components it stands in, nearest first.
     pub(crate) above: &'a [Id<ComponentRec>],
 }
@@ -248,7 +248,6 @@ pub(crate) struct BodyOf<'a> {
 /// a component lights its whole subtree.
 pub(crate) fn covers_body(asked: ItemRef, of: BodyOf<'_>) -> bool {
     asked == of.item
-        || asked == ItemRef::Body(of.body)
-        || asked == ItemRef::Record(AnyId::Node(of.body.node))
+        || of.body.is_some_and(|body| asked == ItemRef::Body(body) || asked == ItemRef::Record(AnyId::Node(body.node)))
         || matches!(asked, ItemRef::Record(AnyId::Component(c)) if of.above.contains(&c))
 }

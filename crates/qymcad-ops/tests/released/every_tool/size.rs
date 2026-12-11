@@ -36,6 +36,7 @@ impl Size {
             | WorkKind::BlendBuilt
             | WorkKind::BodyCopied
             | WorkKind::ShapeSaved
+            | WorkKind::ShapeDrawn
             | WorkKind::BlendPairMet
             | WorkKind::BlendCurveWalked
             | WorkKind::BlendFaceRead

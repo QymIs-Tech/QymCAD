@@ -73,7 +73,9 @@ fn the_cad_stands_aside_for_every_item_but_the_sketch_open_and_what_the_tool_in_
             let drawn = match item {
                 ItemRef::Record(AnyId::Sketch(_)) => scene.sketch(sketch).is_some(),
                 ItemRef::Record(AnyId::Plane(_)) => scene.datums().iter().any(|datum| datum.item == item),
-                ItemRef::Body(_) | ItemRef::Record(_) => scene.items().iter().any(|shown| shown.owner() == part),
+                ItemRef::Body(_) | ItemRef::Record(_) | ItemRef::Laid(_) => {
+                    scene.items().iter().any(|shown| shown.owner() == part)
+                }
             };
             if !right || drawn != kept {
                 failures.push(format!("{}: {item:?} answers {rule:?}, drawn {drawn}", row.name));

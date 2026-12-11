@@ -20,6 +20,8 @@ A workbench: an interface plus what that interface calls. The one job owned here
 - `pub struct BenchHead` - The name, icon and help section of a workbench.
 - `pub enum Claim` - Whether a workbench is the one worked in.
 - `pub struct BenchView` - What a workbench reads: the document and the numbers of its values, the facts of the derived data, the selection, the component path worked in, the open sketch, the add-on chosen on the path bar and the switches of the path bar.
+- `pub struct BenchLaid` - What a workbench lays in the view ([`Workbench::laid`]).
+- `pub struct LaidShape` - An exact shape a workbench keeps in a side file of its section, laid in the view.
 - `pub struct Watched` - A condition a workbench sees standing after a rebuild: its words, said once when it first stands, and a number the workbench keeps for itself to the next rebuild (what it compared already, so it need not compare again).
 - `pub struct ActOutcome` - What an action or a row event of a workbench asks the program to do.
 - `pub enum BenchAsk` - One ask of a workbench.
@@ -1100,6 +1102,7 @@ The registry: what every workbench that is on contributes, gathered once and che
   - `pub fn looks(&self, view: &BenchView<'_>) -> Vec<qymcad_scene::ItemLook>` - THE LOOKS EVERY WORKBENCH ASKS of the scene where the person stands ([`Workbench::looks`]), in the order the workbenches were registered.
   - `pub fn faces_seen(&self, view: &BenchView<'_>, key: crate::KeyHeld) -> qymcad_pick::space::FacesSeen` - How a tool waiting for a face takes one: through the near faces when any workbench asks it where the person stands ([`crate::Workbench::faces_seen`]).
   - `pub fn outlines(&self, view: &BenchView<'_>) -> qymcad_scene::HelperOutlines` - Whether the helper geometry stands: each kind hidden when any workbench hides it where the person stands ([`crate::Workbench::outlines`]).
+  - `pub fn laid(&self, view: &BenchView<'_>) -> Vec<crate::BenchLaid>` - What every workbench lays in the view where the person stands ([`crate::Workbench::laid`]), each its own: a plate is laid under the shapes of the workbench that asks it.
   - `pub fn layouts(&self, view: &BenchView<'_>, over: &crate::ViewOver<'_>) -> Vec<Arc<dyn crate::ViewLayout>>` - The layouts every workbench lays over the view where the person stands ([`crate::Workbench::layouts`]).
   - `pub fn rest_bar(&self, bench: &WorkbenchId) -> Option<crate::RestBar>` - The bar of workbench `bench` with nothing in hand ([`Workbench::rest_bar`]).
   - `pub fn bar_tells(&self, bench: &WorkbenchId) -> crate::BarTells` - What the bars of workbench `bench` tell beside their ends ([`Workbench::bar_tells`]).

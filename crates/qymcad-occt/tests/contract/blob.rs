@@ -1,6 +1,7 @@
 //! THE BLOB ROUND TRIP: a body saved into the one blob version and loaded into another session is the same body - its
 //! volume, its names, its mesh; a body built twice the same way, in two sessions, saves the same bytes (a copy of a body
-//! kept by an add-on is told changed by its bytes alone); damaged bytes load nothing.
+//! kept by an add-on is told changed by its bytes alone); damaged bytes load nothing; saved bytes drawn by a session
+//! holding no body are drawn as the body loaded from them is, and nothing is held.
 
 use qymcad_kernel_port::{BodyBlob, BodyBlobs, BodyKey, EdgeChoice, FilletAsk, FilletRadius, Intent, ShapeBytes, Work};
 use qymcad_math::{Length, Point3};
@@ -114,6 +115,58 @@ fn a_body_built_twice_the_same_way_saves_the_same_bytes() {
     for row in rows {
         assert_eq!(build(row), build(row), "the body of {row:?} drifted");
     }
+}
+
+/// SAVED BYTES ARE DRAWN AS THE BODY LOADED FROM THEM IS, AND NOTHING IS HELD: each body of the table saved, then
+/// drawn by a session holding no body (as a copy an add-on keeps is drawn), gives the mesh, the faces and the edges,
+/// under their names, that the body loaded from the same bytes into another session gives, and a line for every edge;
+/// the drawing session holds no body after. Damaged bytes are refused as bytes that do not read.
+#[test]
+fn saved_bytes_are_drawn_as_the_body_loaded_from_them_and_nothing_is_held() {
+    let rows = [
+        Row { radius: None, reach: Reach::One },
+        Row { radius: Some(2.0), reach: Reach::One },
+        Row { radius: Some(1.0), reach: Reach::Every },
+    ];
+    for row in rows {
+        let mut k = Kernel::new();
+        k.block(1, 10.0, Point3 { x: 0.0, y: 0.0, z: 0.0 });
+        let body = match row.radius {
+            None => 1,
+            Some(radius) => {
+                let edges = match row.reach {
+                    Reach::One => EdgeChoice::Named { edges: vec![k.edge(1, Point3 { x: 10.0, y: 5.0, z: 10.0 })] },
+                    Reach::Every => EdgeChoice::Every,
+                };
+                let fillet = Work::Fillet(FilletAsk {
+                    spans: Vec::new(),
+                    partial: qymcad_kernel_port::FilletPartial::Whole,
+                    overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
+                    edges,
+                    radius: FilletRadius::Constant { radius: Length::mm(radius) },
+                    chain: qymcad_kernel_port::ChainReach::Tangent,
+                    corner: qymcad_kernel_port::FilletCorner::Ball,
+                    section: qymcad_kernel_port::FilletSection::Circular,
+                    turned: Vec::new(),
+                });
+                k.apply(Ask::on(Lands { body: 2, from: 1 }, fillet, Intent::ChangesFaces)).expect("the fillet");
+                2
+            }
+        };
+        let key = BodyKey::from_bits(body);
+        let blobs = k.session().save_bodies(&[key]).expect("saved");
+        let mut loaded = Kernel::new();
+        loaded.session().load_bodies(&blobs).expect("loaded");
+        let held = loaded.session().mesh(key).expect("the mesh of the loaded body");
+        let mut drawing = Kernel::new();
+        let drawn = drawing.session().drawn(&blobs.blobs[0].shape).expect("drawn");
+        assert_eq!(*drawn.built, held, "{row:?}: the drawing is not the mesh of the loaded body");
+        assert_eq!(drawn.lines.len(), drawn.built.edges().len(), "{row:?}: an edge has no line");
+        assert!(!drawn.built.faces().is_empty(), "{row:?}: nothing drawn");
+        assert!(drawing.session().save_bodies(&[key]).is_err(), "{row:?}: the drawing session holds the body");
+    }
+    let refused = Kernel::new().session().drawn(&ShapeBytes::new(b"QYMB but not".to_vec())).expect_err("damaged");
+    assert_eq!(tag(&refused.reason), "ShapeBytesUnreadable");
 }
 
 /// One body of the table: the block, or the block rounded at a radius.

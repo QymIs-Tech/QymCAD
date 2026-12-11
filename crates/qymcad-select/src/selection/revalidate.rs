@@ -171,6 +171,8 @@ impl<'a> Ground<'a> {
         match item {
             ItemRef::Body(body) => self.body_fate(body),
             ItemRef::Record(id) => (!self.view.holds(id)).then_some(DropReason::Gone),
+            // what a workbench lays stands while it is laid: the program lets a pick of it go once it is not
+            ItemRef::Laid(_) => None,
         }
     }
 

@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 use qymcad_doc::{BodyRef, ComponentRec, Id, Name, SideName};
+use qymcad_math::Placement;
 use serde::{Deserialize, Serialize};
 
 use crate::Fingerprint;
@@ -34,7 +35,7 @@ pub struct PartSource {
 }
 
 /// A part brought into the CAM.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ImportedPart {
     /// Where it came from.
     pub source: PartSource,
@@ -45,6 +46,9 @@ pub struct ImportedPart {
     /// How many times it was brought in: 1 after the import, one more by every bringing in again. The side file of its
     /// copy is named by it ([`copy_name`]).
     pub imports: u32,
+    /// Where its part stood in the world of the CAD when it was last brought in: its copy is laid there, and stays
+    /// there when the part moves in the CAD.
+    pub placed: Placement,
 }
 
 /// The name of the side file that holds the shape of the `imports`-th copy of `part`: a copy brought in again writes a
@@ -66,13 +70,19 @@ pub struct PartEntry<'a> {
 
 /// The CAM section. The fields are private: one copy per source body and ids never reused are held by
 /// [`crate::apply`], the one door that changes a section.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct CamSection {
     parts: BTreeMap<PartCopyId, ImportedPart>,
     next: u64,
 }
 
 impl CamSection {
+    /// A section of `parts` with `next` the next id, as a file kept them: checked by [`CamSection::whole`] where it is
+    /// read.
+    pub(crate) fn of_raw(parts: BTreeMap<PartCopyId, ImportedPart>, next: u64) -> CamSection {
+        CamSection { parts, next }
+    }
+
     /// The parts brought in, by id.
     pub fn parts(&self) -> impl Iterator<Item = PartEntry<'_>> {
         self.parts.iter().map(|(id, part)| PartEntry { id: *id, part })

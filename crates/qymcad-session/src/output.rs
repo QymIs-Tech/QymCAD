@@ -4,6 +4,7 @@
 use qymcad_rebuild::Rebuilt;
 
 use crate::autosave::RecoveryOffer;
+use crate::drawings::ShapeLanded;
 use crate::export::Written;
 use crate::filejobs::{LoadedFile, SavedFile};
 use crate::import::ImportRead;
@@ -41,6 +42,8 @@ pub(crate) enum JobOut {
     Failed(FileFailed),
     /// The regions of each kind of surface a mesh body was found to hold.
     Classified(Classified),
+    /// An exact shape an add-on keeps drawn for the view, or the kernel's refusal.
+    Drawn(ShapeLanded),
 }
 
 impl From<Rebuilt> for JobOut {

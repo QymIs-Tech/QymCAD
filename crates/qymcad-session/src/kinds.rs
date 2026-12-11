@@ -11,13 +11,14 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use qymcad_jobs::{Job, JobEnd, JobId, JobKind, JobSpec, JobWatch, Presence, Stoppable};
-use qymcad_kernel_port::{KernelFactory, KernelSettings, KindCounts, RecogniseAsk, RefusalReason};
+use qymcad_kernel_port::{KindCounts, RecogniseAsk, RefusalReason};
 use qymcad_meshfit::RecogniseSettings;
 use qymcad_ops::KindFacts;
 use qymcad_phrase::{Phrase, key};
 use qymcad_rebuild::{BodyKey, Derived, DerivedRev};
 
 use crate::output::JobOut;
+use crate::side_kernel::SideKernel;
 
 /// What a count is asked for: the body, the derived revision it was built at, and the settings, by the bits of their
 /// numbers (two settings that print alike but differ in the last bit are two counts).
@@ -114,7 +115,7 @@ impl KindsSeat {
 
     /// The counts wanted and not started, each taken as running, counted by a session of `kernel` of its own: what
     /// the tick starts. `start` hands back the id of the job it started.
-    pub(crate) fn start_wanted(&mut self, kernel: &CountKernel, start: &mut dyn FnMut(Box<dyn Job<JobOut>>) -> JobId) {
+    pub(crate) fn start_wanted(&mut self, kernel: &SideKernel, start: &mut dyn FnMut(Box<dyn Job<JobOut>>) -> JobId) {
         for (key, state) in &mut self.asked {
             let KindsState::Wanted(wanted) = state else { continue };
             let job = count_job(key.body, Arc::clone(&wanted.derived), wanted.settings, kernel.clone());
@@ -170,15 +171,6 @@ pub(crate) fn count_spec() -> JobSpec {
     }
 }
 
-/// The kernel a count is asked of: the program's kernels, and what a session of them is opened with.
-#[derive(Clone)]
-pub(crate) struct CountKernel {
-    /// The kernels.
-    pub(crate) factory: Arc<dyn KernelFactory>,
-    /// What a session is opened with.
-    pub(crate) settings: KernelSettings,
-}
-
 /// The job counting the faces of each kind a recognition of `body` in `derived` builds: the recognition the node makes
 /// ([`qymcad_kernel_port::KernelSession::recognised_kinds`], the rounds that ask the kernel what each face came to),
 /// on the mesh the node recognises ([`qymcad_rebuild::BodyDerived::lighter`]: the body's mesh made lighter within the
@@ -190,7 +182,7 @@ fn count_job(
     body: BodyKey,
     derived: Arc<Derived>,
     settings: RecogniseSettings,
-    kernel: CountKernel,
+    kernel: SideKernel,
 ) -> Box<dyn Job<JobOut>> {
     Box::new(move |watch: &JobWatch<'_>| {
         let Some(found) = derived.body(body) else { return JobEnd::Stopped };
@@ -200,7 +192,7 @@ fn count_job(
             sharp: settings.sharp,
             within: settings.within,
         };
-        let session = kernel.factory.session(kernel.settings);
+        let session = kernel.session();
         match session.recognised_kinds(&ask, watch.stop) {
             Ok(kinds) => {
                 JobEnd::Finished(JobOut::Classified(Classified { answer: CountAnswer::Counted(kinds.counts) }))

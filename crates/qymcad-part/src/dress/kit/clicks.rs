@@ -51,7 +51,7 @@ pub(in crate::dress) fn pick_body(pick: &Pick) -> Option<BodyRef> {
         | Hit::Edge { item: _, edge: sub, at: _ }
         | Hit::Corner { item: _, vertex: sub, at: _ } => Some(sub.body()),
         Hit::Body { item: qymcad_doc::ItemRef::Body(body) } => Some(body),
-        Hit::Body { item: qymcad_doc::ItemRef::Record(_) }
+        Hit::Body { item: qymcad_doc::ItemRef::Record(_) | qymcad_doc::ItemRef::Laid(_) }
         | Hit::Plane { .. }
         | Hit::Axis { .. }
         | Hit::DatumPoint { .. }

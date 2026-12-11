@@ -712,7 +712,7 @@ fn led_place(grabbed: Hit, view: &View, to: ScreenPoint) -> Option<Point3> {
 fn reopen_target(hit: &Hit) -> Option<ReopenTarget> {
     let picked = hit.picked()?;
     match picked.item {
-        ItemRef::Body(_) => None,
+        ItemRef::Body(_) | ItemRef::Laid(_) => None,
         ItemRef::Record(id) => {
             if let AnyId::Node(node) = id {
                 Some(ReopenTarget::Node(node))

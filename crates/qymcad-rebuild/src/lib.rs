@@ -86,6 +86,7 @@ pub use interference::{
     Interference, InterferenceAnswer, InterferenceAsk, InterferenceMemo, Interferences, interference,
 };
 pub use key::RecipeKey;
+pub use mesh_edges::drawn_mesh;
 pub use note::{KeptNote, NodeNote};
 pub use opened::{KeptShape, ShownBody, shown_body};
 pub use plan::{RebuildPlan, Wave, plan};

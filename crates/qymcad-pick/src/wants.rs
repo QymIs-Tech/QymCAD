@@ -178,7 +178,8 @@ impl Wants {
                 TopoKind::Edge => vec![WantKind::Edge, WantKind::Body],
                 TopoKind::Vertex => vec![WantKind::Corner, WantKind::AnyVertex, WantKind::Body],
             },
-            (ItemRef::Body(_), None) => vec![WantKind::Body],
+            // what a workbench lays is picked whole, as a body is
+            (ItemRef::Body(_), None) | (ItemRef::Laid(_), _) => vec![WantKind::Body],
             (ItemRef::Record(id), _) => match id {
                 AnyId::SketchPoint(_) => sketch(&[SketchKind::Point]),
                 AnyId::Entity(_) => sketch(&[SketchKind::Curve]),

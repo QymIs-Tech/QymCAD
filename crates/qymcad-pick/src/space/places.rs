@@ -68,11 +68,12 @@ fn corners(probe: &Probe<'_>, within: f64, out: &mut Vec<Candidate<Hit>>) {
     let near = probe.scene.edges_near(probe.edge_probe(Reach::Point));
     let items: BTreeSet<ItemRef> = near.segments.iter().map(|s| s.edge.item).collect();
     for item in items.into_iter().filter_map(|i| probe.item(i)).filter(|i| probe.takes_item(i)) {
+        // what a workbench lays is taken whole, never by a vertex
+        let Some(body) = item.body() else { continue };
         for vertex in vertices_of(item, which) {
             let Some(off) = probe.off(vertex.at) else { continue };
             if off <= within {
-                let hit =
-                    Hit::Corner { item: item.item(), vertex: SubRef::vertex(item.body(), vertex.name), at: vertex.at };
+                let hit = Hit::Corner { item: item.item(), vertex: SubRef::vertex(body, vertex.name), at: vertex.at };
                 out.push(Candidate { off, seen: Seen::Unless(vertex.at), what: hit });
             }
         }

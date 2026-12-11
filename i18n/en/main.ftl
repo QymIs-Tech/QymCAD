@@ -218,6 +218,7 @@ scheme-color-body-ghost = same for a ghost body
 scheme-color-body-clash = same for a clashing body
 scheme-color-edge-idle = plain body edge
 scheme-color-ghost-target = what a ghost fades toward
+scheme-color-machine-table = the table of a machine in the machining
 scheme-group-faces = Face roles inside an operation
 scheme-color-add = material is added
 scheme-color-remove = material is removed

@@ -68,7 +68,7 @@ fn picked(driver: &mut Driver) -> Vec<AnyId> {
                 .iter()
                 .filter_map(|p| match p.item {
                     ItemRef::Record(id) => Some(id),
-                    ItemRef::Body(_) => None,
+                    ItemRef::Body(_) | ItemRef::Laid(_) => None,
                 })
                 .collect()
         })

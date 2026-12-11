@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use qymcad_doc::{Name, SectionChange, SideFile, SideName, SidePut};
-use qymcad_math::Bits128;
+use qymcad_math::{Bits128, Placement};
 
 use crate::{
     CamRefusal, CamSection, Drift, Fingerprint, ImportedPart, PartCopyId, PartSource, Seen, copy_name, drift,
@@ -24,7 +24,7 @@ pub enum CopyHeld {
 }
 
 /// A body to bring in: where it is, the name of its part now, the recipe key that left it and the copy of its shape.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Bring {
     /// Where from.
     pub source: PartSource,
@@ -34,6 +34,8 @@ pub struct Bring {
     pub recipe: Bits128,
     /// The copy of its shape.
     pub copy: CopyHeld,
+    /// Where its part stands in the world of the CAD now: the copy is laid there.
+    pub placed: Placement,
 }
 
 impl Bring {
@@ -57,14 +59,14 @@ impl Bring {
 }
 
 /// Bring parts in: every body of the list, as one step.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ImportAsk {
     /// The bodies.
     pub bodies: Vec<Bring>,
 }
 
 /// Bring a part in again: its copy replaced by the source as it stands.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ReimportAsk {
     /// The part.
     pub part: PartCopyId,
@@ -80,7 +82,7 @@ pub struct RemoveAsk {
 }
 
 /// An operation of the CAM section.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum CamOp {
     /// Bring parts in.
     Import(ImportAsk),
@@ -92,7 +94,7 @@ pub enum CamOp {
 
 /// What an operation made: the section after it, the change of the add-on's section that writes it, and the parts it
 /// brought in or in again (none for a removal).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Applied {
     /// The section after it.
     pub section: CamSection,
@@ -188,7 +190,9 @@ fn import(step: &mut Step, ask: &ImportAsk) -> Result<(), CamRefusal> {
         let file = bring.file().ok_or(CamRefusal::NoShape)?;
         let print = bring.print(&file);
         step.put.push(SidePut { name: copy_name(part, 1).ok_or(CamRefusal::Unwritable)?, file });
-        step.after.insert(part, ImportedPart { source: bring.source, name: bring.name.clone(), print, imports: 1 });
+        let made =
+            ImportedPart { source: bring.source, name: bring.name.clone(), print, imports: 1, placed: bring.placed };
+        step.after.insert(part, made);
         step.made.push(part);
     }
     Ok(())
@@ -203,6 +207,7 @@ fn reimport(step: &mut Step, ask: &ReimportAsk) -> Result<(), CamRefusal> {
     held.print = ask.body.print(&file);
     held.name = ask.body.name.clone();
     held.source = ask.body.source;
+    held.placed = ask.body.placed;
     step.put.push(SidePut { name: copy_name(ask.part, held.imports).ok_or(CamRefusal::Unwritable)?, file });
     step.after.insert(ask.part, held);
     step.made.push(ask.part);

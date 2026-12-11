@@ -27,6 +27,34 @@ pub enum ItemRef {
     Record(AnyId),
     /// A body: the node that makes it and its slot.
     Body(BodyRef),
+    /// What a workbench lays in the view from its own section of the document - the copy of a part a machining keeps -
+    /// drawn and picked as a body is, standing in the world of the document.
+    Laid(LaidRef),
+}
+
+/// AN ITEM A WORKBENCH LAYS IN THE VIEW: the section of the document it comes from, by the digest of the section's code,
+/// and the workbench's own number of it in that section (the id of a part copy). Copy and ordered, as an item of a
+/// selection is; read back only by the workbench that owns the section.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct LaidRef {
+    section: u64,
+    raw: u64,
+}
+
+impl LaidRef {
+    /// The item `raw` of the section `code`.
+    #[must_use]
+    pub fn new(code: &str, raw: u64) -> LaidRef {
+        let mut hash = qymcad_math::Fnv64::new();
+        hash.bytes(code.as_bytes());
+        LaidRef { section: hash.value(), raw }
+    }
+
+    /// The workbench's own number of it.
+    #[must_use]
+    pub fn raw(&self) -> u64 {
+        self.raw
+    }
 }
 
 /// Why an item has no world placement.
@@ -165,6 +193,8 @@ pub fn component_carry(view: &DocView<'_>, carry: Carry, placements: &dyn Placem
 pub fn item_owner(view: DocView<'_>, item: ItemRef) -> Result<Id<ComponentRec>, Unplaced> {
     let id = match item {
         ItemRef::Body(BodyRef { node, slot: _ }) => return part_of(view, node),
+        // laid by a workbench in the world of the document: placed from the root
+        ItemRef::Laid(_) => return Ok(view.root()),
         ItemRef::Record(id) => id,
     };
     match id {
