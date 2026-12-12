@@ -43,6 +43,14 @@ fn held(driver: &Driver) -> Held {
     Held { parts: cam_section(driver).parts().count(), copies: copies.flatten().unwrap_or(0) }
 }
 
+/// The pixels of the picture of the view near the colour of a cut of a toolpath.
+pub(crate) fn cut_pixels(driver: &mut Driver) -> usize {
+    let cut = crate::sketch::role_colour(driver, qymcad_scheme::Role::ToolpathCut);
+    let picture = driver.picture(qymcad_harness::CHECK_PICTURE).expect("a picture of the view");
+    let near = |a: u8, b: u8| a.abs_diff(b) <= 24;
+    picture.pixels().iter().filter(|p| near(p.r, cut.r()) && near(p.g, cut.g()) && near(p.b, cut.b())).count()
+}
+
 /// THE DATA OF THE MACHINING the document holds now, as its section reads; empty while it holds none.
 pub(crate) fn cam_section(driver: &Driver) -> qymcad_cam::CamSection {
     let code = qymcad_value::Code::new("machining").expect("a code");

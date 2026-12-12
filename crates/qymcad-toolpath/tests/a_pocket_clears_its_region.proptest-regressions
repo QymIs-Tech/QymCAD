@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc a16f87dd3f664de545524c0f3fcb1337bf67cf4a737e09a718fdb7b541ffaa82 # shrinks to case = Case { size: Vec2 { x: 30.0, y: 30.0 }, islands: [], share: 0.2, direction: Climb }
+cc a0931630ae6607864cbdd678c62d55d4b66b85b2d21cf36f6ba1eacf97f1eb6c # shrinks to case = Case { size: Vec2 { x: 35.21291200334879, y: 44.01512621634464 }, islands: [Island { centre: Point2 { x: 19.679624757200187, y: 25.063918759678305 }, radius: 3.0812990394908244 }], share: 0.2517098815959386, direction: Climb }

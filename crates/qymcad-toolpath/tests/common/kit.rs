@@ -224,6 +224,19 @@ pub(crate) enum Hand {
     Right,
 }
 
+/// The hand the wall stands on: climb with the spindle clockwise keeps the wall on the right of the motion, and
+/// either the other direction or the other spindle turns it over.
+pub(crate) fn wanted(direction: Direction, spindle: SpindleTurn) -> Hand {
+    match (direction, spindle) {
+        (Direction::Climb, SpindleTurn::Clockwise) | (Direction::Conventional, SpindleTurn::CounterClockwise) => {
+            Hand::Right
+        }
+        (Direction::Conventional, SpindleTurn::Clockwise) | (Direction::Climb, SpindleTurn::CounterClockwise) => {
+            Hand::Left
+        }
+    }
+}
+
 /// The hand of every cut of `path`: a probe 0.01 mm to the left of the middle of the cut stands nearer the chains
 /// than the cut where the wall is on the left.
 pub(crate) fn hands(path: &Toolpath, chains: &[Contour<usize>]) -> Vec<Hand> {

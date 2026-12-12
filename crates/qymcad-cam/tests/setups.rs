@@ -1,7 +1,8 @@
 //! THE SETUPS AND OPERATIONS OF THE SECTION: the stock of a setup is the box of its parts grown exactly by its margins
 //! and its zero stands at the place asked on its top, for any parts and every place; every refusal of a setup and of
 //! an operation is met where its check says, and nothing changes; a section of version 2 reads with its parts
-//! unmeasured, and a setup of such a part is refused until it is brought in again.
+//! unmeasured, and a setup of such a part is refused until it is brought in again; a section of version 3 reads as it
+//! was written.
 
 mod common;
 
@@ -10,8 +11,9 @@ use std::sync::Arc;
 use proptest::prelude::*;
 use qymcad_cam::{
     Bring, CamOp, CamOperation, CamRefusal, CamSection, ChainEdge, ChainTaken, ContourRecord, CopyHeld, ImportAsk,
-    Made, Margins, MarginsAsked, OperationChangeAsk, OperationKind, PartCopyId, PartExtent, PartSource, RecordOp,
-    ReimportAsk, RemoveAsk, Setup, SetupChangeAsk, SetupId, Stock, TopCorner, ZeroAt, apply, check, read_section,
+    IslandTaken, Made, Margins, MarginsAsked, OperationChangeAsk, OperationKind, PartCopyId, PartExtent, PartSource,
+    PocketRecord, RecordOp, ReimportAsk, RemoveAsk, Setup, SetupChangeAsk, SetupId, Stock, TopCorner, ZeroAt, apply,
+    check, read_section,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, IdAlloc, Name, NameId};
@@ -115,6 +117,42 @@ fn chain(part: PartCopyId, sides: usize) -> ChainTaken {
     ChainTaken { part, imports: 1, plane: Frame3::WORLD, edges }
 }
 
+/// The rows of the records refused in themselves, on the part `one` of `setup`: a contour with no step down, a pocket
+/// round an island that does not close or stands out of its outline, a pocket of no stepover or of one past the radius
+/// of its cutter.
+fn record_rows(setup: SetupId, one: PartCopyId) -> Vec<Row> {
+    let add = |kind| CamOp::Record(RecordOp::AddOperation(CamOperation { setup, name: None, kind }));
+    let stepless = ContourRecord { step_down: Length::mm(0.0), ..ContourRecord::of(chain(one, 4)) };
+    let open_island = PocketRecord::of(chain(one, 4), vec![IslandTaken { edges: chain(one, 3).edges }]);
+    let stepover_zero = PocketRecord { stepover: Length::mm(0.0), ..PocketRecord::of(chain(one, 4), Vec::new()) };
+    let stepover_wide = PocketRecord { stepover: Length::mm(3.5), ..PocketRecord::of(chain(one, 4), Vec::new()) };
+    // the square of the outline moved 30 along X: it lies out of the outline
+    let shift = qymcad_math::Vec2 { x: 30.0, y: 0.0 };
+    let moved = chain(one, 4).edges.into_iter().map(|edge| {
+        let Curve::Line(line) = edge.curve else { panic!("the square is of lines") };
+        ChainEdge { curve: Curve::Line(Segment2 { from: line.from + shift, to: line.to + shift }), ..edge }
+    });
+    let island_out = PocketRecord::of(chain(one, 4), vec![IslandTaken { edges: moved.collect() }]);
+    vec![
+        Row {
+            op: add(OperationKind::Contour(stepless)),
+            refused: CamRefusal::Value { value: InputRefusal::StepDownNotPositive { step: Length::mm(0.0) } },
+        },
+        Row { op: add(OperationKind::Pocket(open_island)), refused: CamRefusal::ChainNotClosed },
+        Row {
+            op: add(OperationKind::Pocket(stepover_zero)),
+            refused: CamRefusal::Value { value: InputRefusal::StepoverNotPositive { stepover: Length::mm(0.0) } },
+        },
+        Row {
+            op: add(OperationKind::Pocket(stepover_wide)),
+            refused: CamRefusal::Value {
+                value: InputRefusal::StepoverPastRadius { stepover: Length::mm(3.5), radius: Length::mm(3.0) },
+            },
+        },
+        Row { op: add(OperationKind::Pocket(island_out)), refused: CamRefusal::IslandOutside },
+    ]
+}
+
 /// One row of the table of refusals: an operation and what it meets.
 struct Row {
     op: CamOp,
@@ -136,11 +174,6 @@ fn every_refusal_of_a_setup_and_an_operation_is_met_where_its_check_says_and_cha
     let held = cut.section;
     let far_setup = SetupId::of_raw(99);
     let wide: Margins = ron::from_str("(side: (mm: 1001.0), top: (mm: 1.0))").expect("margins");
-    let stepless = {
-        let mut record = ContourRecord::of(chain(one, 4));
-        record.step_down = Length::mm(0.0);
-        CamOperation { setup, name: None, kind: OperationKind::Contour(record) }
-    };
     let rows: Vec<Row> = vec![
         Row { op: CamOp::Record(RecordOp::AddSetup(Setup::of(Vec::new()))), refused: CamRefusal::NoParts },
         Row {
@@ -186,18 +219,25 @@ fn every_refusal_of_a_setup_and_an_operation_is_met_where_its_check_says_and_cha
             refused: CamRefusal::NoSuchSetup { setup: far_setup },
         },
         Row {
-            op: CamOp::Record(RecordOp::AddOperation(stepless)),
-            refused: CamRefusal::Value { value: InputRefusal::StepDownNotPositive { step: Length::mm(0.0) } },
-        },
-        Row {
             op: CamOp::Record(RecordOp::ChangeOperation(OperationChangeAsk {
                 id: operation,
                 op: contour(chain(one, 4)),
             })),
             refused: CamRefusal::OperationUnchanged { operation },
         },
+        Row {
+            op: CamOp::Record(RecordOp::ChangeOperation(OperationChangeAsk {
+                id: operation,
+                op: CamOperation {
+                    setup,
+                    name: None,
+                    kind: OperationKind::Pocket(PocketRecord::of(chain(one, 4), Vec::new())),
+                },
+            })),
+            refused: CamRefusal::KindChanged { operation },
+        },
     ];
-    for Row { op, refused } in rows {
+    for Row { op, refused } in rows.into_iter().chain(record_rows(setup, one)) {
         assert_eq!(check(&held, &op), Some(refused), "{op:?}");
         assert_eq!(apply(&held, &op).map(|applied| applied.section), Err(refused), "{op:?}");
     }
@@ -232,4 +272,20 @@ fn a_section_of_version_two_reads_with_its_parts_unmeasured_and_a_setup_of_them_
         check(&read, &CamOp::Record(RecordOp::AddSetup(Setup::of(parts.clone())))),
         Some(CamRefusal::PartUnmeasured { part: parts[0] })
     );
+}
+
+#[test]
+fn a_section_of_version_three_with_its_operations_reads_as_it_was_written() {
+    let unit = span(Point3::ORIGIN, Vec3 { x: 10.0, y: 10.0, z: 10.0 });
+    let Brought { section, parts } = brought(&[unit]);
+    let made = apply(&section, &CamOp::Record(RecordOp::AddSetup(Setup::of(parts.clone())))).expect("a setup");
+    let Made::Setup(setup) = made.made else { panic!("a setup made") };
+    let kind = OperationKind::Contour(ContourRecord::of(chain(parts[0], 4)));
+    let cut = apply(&made.section, &CamOp::Record(RecordOp::AddOperation(CamOperation { setup, name: None, kind })))
+        .expect("a contour");
+    let text = String::from_utf8(qymcad_cam::write_section(&cut.section).expect("written")).expect("text");
+    // version 3 kept what version 4 keeps of a section with no kind of operation version 4 added
+    let old = common::as_version(&text, &[], 3);
+    assert!(old.contains("version: 3"), "{old}");
+    assert_eq!(read_section(old.as_bytes()), Ok(cut.section));
 }

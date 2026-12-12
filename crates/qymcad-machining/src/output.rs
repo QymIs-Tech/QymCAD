@@ -11,7 +11,7 @@ use qymcad_post::{Job, ProgramInfo, ProgramUnits, built_in_controller, emit};
 use qymcad_tool::BenchFile;
 use qymcad_toolpath::{ProgramWriter, Spindle, SpindleTurn, ToolChange};
 
-use crate::named::record_name;
+use crate::named::{OperationSort, record_name};
 use crate::section::told;
 
 /// The O-word the operations are numbered from: the operation at the place `n` of the plan (from 1) is written as
@@ -71,7 +71,7 @@ pub(crate) fn file_of(
     writer.toolpath(&path.toolpath).map_err(|refusal| told(&refusal))?;
     writer.spindle(Spindle::Off).map_err(|refusal| told(&refusal))?;
     let program = writer.finish();
-    let name = DisplayName::Made(record_name::<OperationId>(place));
+    let name = DisplayName::Made(record_name::<OperationId>(place, OperationSort::of(&op.kind)));
     let number = qymcad_value::count32(place + 1);
     let info = ProgramInfo {
         name: name.clone(),

@@ -1,17 +1,21 @@
 //! A POCKET CLEARS ITS REGION AND NOTHING MORE, over generated rectangles with up to two round islands, every side of
 //! the 6 mm cutter's stepover up to its radius and both directions: every cut keeps the cutter's radius off the walls
-//! and the islands, every place the cutter can reach is cut at the bottom, no move goes below the bottom or above the
-//! clearance, and the same pocket asked twice is the same path.
+//! and the islands, every cut keeps its nearest wall on the hand its direction asks, every place the cutter can reach
+//! is cut at the bottom, no move goes below the bottom, and the same pocket asked twice is the same path. Every refusal
+//! of a pocket is met by its own input and said by its own key.
 
 use proptest::prelude::*;
 use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Contour, Curve, Segment2, TaggedEdge};
 use qymcad_math::{Length, Point2, Vec2, tol};
-use qymcad_toolpath::{Direction, MoveKind, PocketJob, RunKind, SpindleTurn};
+use qymcad_toolpath::{Direction, MoveKind, PocketJob, RunKind, SpindleTurn, Start, Stepover};
 
 #[expect(dead_code, reason = "each probe of the toolpath takes what it needs of the shared kit")]
 #[path = "common/kit.rs"]
 mod kit;
+
+/// The shortest cut whose hand is judged, mm: ten times the probe of the hand.
+const JUDGED: f64 = 0.1;
 
 /// What is pocketed: the rectangle from the origin, its islands, the stepover as a share of the radius, the way.
 #[derive(Clone, Debug)]
@@ -69,19 +73,6 @@ fn case() -> impl Strategy<Value = Case> {
         })
 }
 
-/// How far `p` stands from the walls of `region`.
-fn off_the_walls(region: &Region<usize>, p: Point2) -> f64 {
-    std::iter::once(&region.outer)
-        .chain(region.holes.iter())
-        .filter_map(|wall| wall.distance_to(p))
-        .fold(f64::INFINITY, f64::min)
-}
-
-/// Whether `p` lies in `region`.
-fn inside(region: &Region<usize>, p: Point2) -> bool {
-    region.outer.contains(p) && !region.holes.iter().any(|hole| hole.contains(p))
-}
-
 /// How far `p` stands from `segment`.
 fn to_segment(p: Point2, segment: Segment2) -> f64 {
     Curve::Line(segment).nearest(p).point.distance(p)
@@ -93,12 +84,14 @@ fn cleared_as_it_should(case: &Case) -> Result<(), TestCaseError> {
     let region = Region { outer: rectangle(case.size), holes };
     let tool = kit::mill_6();
     let radius = tool.radius().mm;
+    let stepover = Stepover::new(Length::mm(radius * case.share))
+        .map_err(|refused| TestCaseError::fail(format!("a stepover within the radius refused: {refused:?}")))?;
     let job = PocketJob {
         region: &region,
         tool,
         heights: kit::heights(),
         step_down: kit::step_2(),
-        stepover: Length::mm(radius * case.share),
+        stepover,
         stock_to_leave: Length::mm(0.0),
         feeds: kit::feeds(),
         direction: case.direction,
@@ -110,14 +103,27 @@ fn cleared_as_it_should(case: &Case) -> Result<(), TestCaseError> {
     let points = kit::samples(&path, &[MoveKind::Cut]);
     for p in &points {
         let flat = Point2 { x: p.x, y: p.y };
-        prop_assert!(inside(&region, flat), "a cut stands out of the pocket: {:?}", flat);
-        let off = off_the_walls(&region, flat);
+        prop_assert!(region.contains(flat), "a cut stands out of the pocket: {:?}", flat);
+        let off = region.distance_to(flat).unwrap_or(f64::INFINITY);
         prop_assert!(
             off >= radius - tol::OFFSET.mm - tol::SAG_MIN.mm,
             "a cut gouges: the cutter's centre {} off a wall",
             off
         );
     }
+    // the way round: every cut keeps the wall it is nearest on the hand climb or conventional asks
+    let walls: Vec<Contour<usize>> =
+        std::iter::once(region.outer.clone()).chain(region.holes.iter().cloned()).collect();
+    let hand = kit::wanted(case.direction, SpindleTurn::Clockwise);
+    // a cut shorter than JUDGED stands at a sharp joint of two rings, where the probe of the hand, 0.01 mm to its left,
+    // leaves the region across the other ring (a piece of 0.015 mm at the joint of an island's ring and a wall's)
+    let lengths = path.legs().into_iter().filter(|leg| leg.step.kind() == MoveKind::Cut).map(|leg| {
+        let Start::At(from) = leg.start else { return 0.0 };
+        let to = leg.step.motion().to();
+        Point2 { x: from.x, y: from.y }.distance(Point2 { x: to.x, y: to.y })
+    });
+    let judged = kit::hands(&path, &walls).into_iter().zip(lengths).filter(|(_, length)| *length >= JUDGED);
+    prop_assert!(judged.into_iter().all(|(found, _)| found == hand), "a cut with the wall not on the {:?}", hand);
     let all = kit::samples(&path, &kit::FED);
     let lowest = all.iter().map(|p| p.z).fold(f64::INFINITY, f64::min);
     prop_assert!((lowest - heights.bottom()).abs() <= tol::WELD.mm, "the lowest move is at {}", lowest);
@@ -138,7 +144,7 @@ fn cleared_as_it_should(case: &Case) -> Result<(), TestCaseError> {
                 x: case.size.x * f64::from(i) / f64::from(steps),
                 y: case.size.y * f64::from(j) / f64::from(steps),
             };
-            if !inside(&region, p) || off_the_walls(&region, p) < radius {
+            if !region.contains(p) || region.distance_to(p).unwrap_or(f64::INFINITY) < radius {
                 continue;
             }
             let near = bottom
@@ -160,13 +166,14 @@ proptest! {
     }
 }
 
-/// One refusal of the pocket: the job that meets it and the refusal it meets.
+/// One refusal of the pocket: the job that meets it and the key it is said by.
 struct Refused {
     what: &'static str,
-    stepover: f64,
+    stepover: Stepover,
     stock: f64,
     size: Vec2,
     deep: Depth,
+    key: &'static str,
 }
 
 /// How deep a job of the table cuts.
@@ -179,41 +186,20 @@ enum Depth {
 }
 
 #[test]
-fn every_refusal_of_a_pocket_is_met_by_its_own_input_as_a_refusal() {
+fn every_refusal_of_a_pocket_is_met_by_its_own_input_and_said_by_its_own_key() {
     use qymcad_phrase::{Said as _, Tone};
-    use qymcad_toolpath::{Heights, HeightsSpec, PocketRefusal};
+    use qymcad_toolpath::{Heights, HeightsSpec};
+    let step = |mm: f64| Stepover::new(Length::mm(mm)).expect("a stepover above zero");
+    let room = Vec2 { x: 40.0, y: 30.0 };
+    let row = |what, stock, key| Refused { what, stepover: step(2.0), stock, size: room, deep: Depth::Within, key };
     let rows = [
-        Refused {
-            what: "stepover zero",
-            stepover: 0.0,
-            stock: 0.0,
-            size: Vec2 { x: 40.0, y: 30.0 },
-            deep: Depth::Within,
-        },
-        Refused {
-            what: "stepover past the radius",
-            stepover: 4.0,
-            stock: 0.0,
-            size: Vec2 { x: 40.0, y: 30.0 },
-            deep: Depth::Within,
-        },
-        Refused {
-            what: "stock past the tool",
-            stepover: 2.0,
-            stock: -3.5,
-            size: Vec2 { x: 40.0, y: 30.0 },
-            deep: Depth::Within,
-        },
-        Refused { what: "tool too big", stepover: 2.0, stock: 0.0, size: Vec2 { x: 5.0, y: 5.0 }, deep: Depth::Within },
-        Refused {
-            what: "deeper than the flutes",
-            stepover: 2.0,
-            stock: 0.0,
-            size: Vec2 { x: 40.0, y: 30.0 },
-            deep: Depth::Past,
-        },
+        row("stock past the tool", -3.5, "toolpath-stock-past-tool"),
+        row("stock not a number", f64::NAN, "toolpath-not-finite"),
+        Refused { size: Vec2 { x: 5.0, y: 5.0 }, ..row("tool too big", 0.0, "toolpath-pocket-tool-too-big") },
+        Refused { deep: Depth::Past, ..row("deeper than the flutes", 0.0, "toolpath-deeper-than-flutes") },
+        Refused { stepover: step(0.01), ..row("too many rings", 0.0, "toolpath-pocket-too-many-rings") },
+        Refused { stepover: step(4.0), ..row("a stepover past the radius", 0.0, "toolpath-stepover-past-radius") },
     ];
-    let mut met = Vec::new();
     for row in &rows {
         let region = Region { outer: rectangle(row.size), holes: Vec::new() };
         let heights = match row.deep {
@@ -226,7 +212,7 @@ fn every_refusal_of_a_pocket_is_met_by_its_own_input_as_a_refusal() {
             tool: kit::mill_6(),
             heights,
             step_down: kit::step_2(),
-            stepover: Length::mm(row.stepover),
+            stepover: row.stepover,
             stock_to_leave: Length::mm(row.stock),
             feeds: kit::feeds(),
             direction: Direction::Climb,
@@ -234,15 +220,6 @@ fn every_refusal_of_a_pocket_is_met_by_its_own_input_as_a_refusal() {
         };
         let refusal = job.toolpath().expect_err(row.what);
         assert_eq!(refusal.tone(), Tone::Refusal, "{}: not said as a refusal", row.what);
-        met.push(std::mem::discriminant(&refusal));
+        assert_eq!(refusal.phrase().key.text(), row.key, "{}: said by another key", row.what);
     }
-    let wanted = [
-        PocketRefusal::StepoverNotPositive { stepover: Length::mm(0.0) },
-        PocketRefusal::StepoverPastRadius { stepover: Length::mm(0.0), radius: Length::mm(0.0) },
-        PocketRefusal::StockPastTool { stock: Length::mm(0.0), radius: Length::mm(0.0) },
-        PocketRefusal::ToolTooBig { diameter: Length::mm(0.0) },
-        PocketRefusal::DeeperThanFlutes { depth: Length::mm(0.0), flute_length: Length::mm(0.0) },
-    ];
-    let wanted: Vec<_> = wanted.iter().map(std::mem::discriminant).collect();
-    assert_eq!(met, wanted, "a row met another refusal than its own");
 }

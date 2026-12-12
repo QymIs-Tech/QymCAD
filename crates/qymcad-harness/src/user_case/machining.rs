@@ -1,6 +1,7 @@
 //! THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of the add-ons, chosen on the path
 //! bar, the side of the housing clicked and brought in, its copy found in the Machining's section of the document, a
-//! setup made of the copy, a contour cut inside its floor along its inner wall, and the window given back to the CAD.
+//! setup made of the copy, a contour cut inside its floor along its inner wall, its floor cleared as a pocket, and the
+//! window given back to the CAD.
 //! The one job owned here: the steps of the Machining.
 
 use qymcad_math::Point3;
@@ -32,22 +33,31 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch) {
     watch.step(driver, "a setup made of the copy of the housing", set_up);
     let changed = change_the_setup(driver);
     watch.step(driver, "the setup reopened from its row of the plan and its side margin made 5", changed);
-    let contoured = pocket_wall(driver).and_then(|()| holds(driver, 3));
+    let contoured =
+        cut_the_floor(driver, code!("contour"), Some(key!("cam-contour-inside"))).and_then(|()| holds(driver, 3));
     watch.step(driver, "the inner wall of the housing's copy cut as a contour inside its floor, 10 deep", contoured);
+    let cleared = cut_the_floor(driver, code!("pocket"), None).and_then(|()| holds(driver, 4));
+    watch.step(driver, "the floor of the housing's copy cleared as a pocket, 10 deep", cleared);
     let back_to_cad = press_machining(driver).map(|()| StepKind::Look);
     watch.step(driver, "the CAD worked in again", back_to_cad);
 }
 
-/// THE INNER WALL OF THE HOUSING CUT, the view turned to look down into it - its walls hide its floor from the home
-/// view, and its rim, 2 mm wide, is taken by its edges at a click: the floor of its copy clicked, "Cut contour" run on
-/// it, "Inside" ticked, the depth typed 10 from the top of the stock (the floor lies deeper than the 22 mm the cutter
-/// cuts with), Enter; the view turned home after.
-fn pocket_wall(driver: &mut Driver) -> Result<(), DriverError> {
+/// THE FLOOR OF THE HOUSING CUT by the command `command`, the view turned to look down into it - its walls hide its
+/// floor from the home view, and its rim, 2 mm wide, is taken by its edges at a click: the floor of its copy clicked,
+/// the command run on it, `switch` ticked where one is named, the depth typed 10 from the top of the stock (the floor
+/// lies deeper than the 22 mm the cutter cuts with), Enter; the view turned home after.
+fn cut_the_floor(
+    driver: &mut Driver,
+    command: qymcad_value::Code,
+    switch: Option<qymcad_phrase::Key>,
+) -> Result<(), DriverError> {
     driver.looking_from(qymcad_view::StandardView::Top, |driver| {
         let floor = Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH / 2.0, z: FLOOR });
-        run_on(driver, RunOn { aim: &floor, command: code!("contour"), ends: RunEnds::InHand })?;
-        driver.press(key!("cam-contour-inside"))?;
-        driver.settle()?;
+        run_on(driver, RunOn { aim: &floor, command, ends: RunEnds::InHand })?;
+        if let Some(switch) = switch {
+            driver.press(switch)?;
+            driver.settle()?;
+        }
         driver.type_field(&FieldKey::of(code!("depth")), "10")?;
         driver.enter()?;
         driver.settle()?;

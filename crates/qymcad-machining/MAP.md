@@ -38,19 +38,21 @@ The tool "Bring part in": the bodies of parts selected before the command are br
 
 ## `qymcad_machining::chain`
 
-The chain of a contour as the person picked it on a copy: a flat face of a copy (its outer loop) or edges of a
+The chain of a cut as the person picked it on a copy: a flat face of a copy (its outer loop, its holes the islands)
 
 - `pub(crate) enum ChainSaid` - Why the picks of a contour make no chain, beyond what the CAM's data says.
 - `impl Said for ChainSaid`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 - `pub(crate) struct ChainRead` - What the chain is read against: the document, its facts and the section's data.
-- `pub(crate) fn chain_of(picks: &[SlotValue], read: ChainRead<'_>) -> Result<ChainTaken, Refusal>` - THE CHAIN `picks` MAKE: one flat face of a copy - its outer loop - or edges of one copy closing into one loop, laid in their plane in the frame of the copy, each curve exact and named after its edge.
+- `pub(crate) struct RegionTaken` - A chain picked and the islands inside it: what a contour runs along (the chain alone) and a pocket clears.
+- `pub(crate) fn region_of(picks: &[SlotValue], read: ChainRead<'_>) -> Result<RegionTaken, Refusal>` - THE CHAIN `picks` MAKE AND ITS ISLANDS: one flat face of a copy - its outer loop, its holes the islands - or edges of one copy closing into one loop, laid in their plane in the frame of the copy, each curve exact and named after its edge.
 - `struct CopyPicked` - The faces and the edges picked, of one copy.
 - `fn copy_picked(picks: &[SlotValue], code: &SectionCode) -> Result<CopyPicked, Refusal>` - The copy `picks` lie on and their faces and edges.
-- `struct LaidChain` - A chain laid in its plane, in the frame of the copy.
+- `struct LaidChain` - A chain laid in its plane, in the frame of the copy, and the islands inside it.
+- `fn chain_edges(contour: &qymcad_curve2::Contour<NameId>) -> Vec<ChainEdge>` - The edges of a contour as a chain keeps them: each its curve and the name of its edge.
 - `fn level(placed: Placement, normal: Unit3) -> bool` - Whether a plane of normal `normal` in the frame of a copy placed by `placed` lies level on the table.
-- `fn face_chain(body: BodyDrawn<'_>, face: NameId, placed: Placement) -> Result<LaidChain, Refusal>` - The outer loop of the flat face `face` of the copy, in the face's plane.
+- `fn face_chain(body: BodyDrawn<'_>, face: NameId, placed: Placement) -> Result<LaidChain, Refusal>` - The outer loop of the flat face `face` of the copy, in the face's plane, its holes the islands.
 - `fn edges_chain(body: BodyDrawn<'_>, names: &[NameId], placed: Placement) -> Result<LaidChain, Refusal>` - The edges `names` of the copy joined into one loop, on the level of the table through the first point of the first.
 
 ## `qymcad_machining::command`
@@ -60,60 +62,70 @@ The commands of the Machining on its bar. The one job owned here: the row of a c
 - `pub(crate) struct BarCommand` - What names a command of the Machining's bar.
 - `pub(crate) fn bar_row(bench: &WorkbenchId, tool: &ToolId, command: &BarCommand) -> Result<CommandRow, KitFault>` - THE ROW OF THE COMMAND `command` of the workbench `bench`, taking the tool `tool`: on the bar of the Machining, no key bound.
 
-## `qymcad_machining::contour_tool`
+## `qymcad_machining::cut_tool`
 
-The tool "Contour": the cutter run outside or inside a closed chain on a copy of a part - a flat face of the copy
+The tools of the 2D cuts: "Cut contour" - the cutter run outside or inside a closed chain on a copy of a part - and
 
-- `pub(crate) const TOOL: &str` - The code of the tool and of its command.
+- `struct CutWords` - The words and the article of the tool of a sort; its icon is the icon of its rows ([`SectionRecord::icon`]).
+- `fn words_of(sort: OperationSort) -> CutWords` - The words of the tool of `sort`.
 - `const DEPTH_ARROW: &str` - The arrow down at the chain that drives the depth.
-- `const FIRST_DIAMETER: f64` - The cutter of a first contour, mm: the common end mill of a router.
 - `const MOST_LENGTH: f64` - The most a length of the tool takes, mm: a metre, past any part of a router's table.
-- `pub(crate) struct ContourTool` - The tool.
-- `impl ContourTool`
-  - `pub(crate) fn new(bench: &WorkbenchId) -> Result<ContourTool, KitFault>` - The tool of the workbench `bench`.
+- `pub(crate) struct CutTool` - The tool of one sort of cut.
+- `impl CutTool`
+  - `pub(crate) fn new(bench: &WorkbenchId, sort: OperationSort) -> Result<CutTool, KitFault>` - The tool of the cuts of `sort` of the workbench `bench`.
   - `pub(crate) fn command(&self) -> Result<CommandRow, KitFault>` - The command that takes the tool: on the bar of the Machining.
-  - `fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - THE REQUEST THE TOOL HOLDS NOW: the faces or edges picked, the numbers the fields read (a formula of the document's names worked out here, as the section reads no names), the side switched.
-  - `fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Drafted>, Refusal>` - THE CONTOUR THE TOOL HOLDS NOW, read off the section: what the preview draws.
-- `struct Drafted` - A contour the tool holds, with the data of the section it reads against.
-- `fn chain_slot(chain: &SlotKey) -> SlotSpec` - The slot of the chain: a flat face of a copy or its edges; what was selected before the command is taken at once.
+  - `fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - THE REQUEST THE TOOL HOLDS NOW: the faces or edges picked, the numbers its fields read (a formula of the document's names worked out here, as the section reads no names), its switches.
+  - `fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Drafted>, Refusal>` - THE CUT THE TOOL HOLDS NOW, read off the section: what the preview draws.
+- `struct CutKeys` - The keys the fields of a cut are shown by: once its chain is picked, the depth at its arrow.
+- `struct FieldAsk` - One length field asked of a cut.
+- `fn field_of(keys: &CutKeys<'_>, ask: FieldAsk<'_>) -> FieldSpec` - The length field `ask`, shown once the chain of `keys` is picked.
+- `fn fields_of(keys: &CutKeys<'_>) -> Vec<FieldSpec>` - The fields every cut has: the depth at its arrow down from the top of the stock to the chain until typed, the cutter of the last cut coming back on the next, the step down half the cutter until typed.
+- `fn inside_switch(inside: &SwitchKey) -> SwitchSpec` - The switch "Inside" of a contour: off, the cutter outside the chain.
+- `struct Drafted` - A cut the tool holds, with the data of the section it reads against.
+- `fn chain_slot(chain: &SlotKey, ask: Key) -> SlotSpec` - The slot of the chain, asking with `ask`: a flat face of a copy or its edges; what was selected before the command is taken at once.
 - `fn length_spec() -> ValueSpec` - The spec of a length of the tool: above 0 up to a metre.
-- `impl Tool for ContourTool`
+- `impl Tool for CutTool`
   - `fn spec(&self) -> &ToolSpec`
   - `fn start(&self, start: &ToolStart, _read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - What was selected before the command is taken at once: the faces and edges of it.
   - `fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer`
   - `fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer`
   - `fn pointer(&self, _state: &ToolState, _at: &Pick, _read: &ToolRead<'_>) -> Follow`
   - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The live preview: the path computed as the view at rest computes it; the depth down from the top of the stock to the chain and the step half the cutter while untyped; the arrow of the depth down at the middle of the chain, its tip at the bottom of the cut.
-  - `fn request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - The contour held, made as one request on the section; nothing while its path is refused, which the plate says.
+  - `fn request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - The cut held, made as one request on the section; nothing while its path is refused, which the plate says.
   - `fn back(&self, state: &ToolState) -> Back`
-  - `fn after(&self, _state: &ToolState, _applied: &Made, _read: &ToolRead<'_>) -> After` - The contour made, the tool is put down: one contour of this chain is what was asked.
-  - `fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - REOPENED ON A CONTOUR, its row of the plan double-clicked: the edges of its chain in the slot, its depth (where one was typed), cutter and step in their fields, its side switched; Enter changes it as one step.
+  - `fn after(&self, _state: &ToolState, _applied: &Made, _read: &ToolRead<'_>) -> After` - The cut made, the tool is put down: one cut of this chain is what was asked.
+  - `fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - REOPENED ON A CUT, its row of the plan double-clicked: the edges of its chain in the slot, its depth (where one was typed), cutter and step in their fields, the stepover of a pocket, the side of a contour switched; Enter changes it as one step.
   - `fn hooks(&self) -> Option<&dyn FrameHooks>`
-- `impl FrameHooks for ContourTool`
+- `impl FrameHooks for CutTool`
   - `fn missed(&self, _state: &ToolState) -> Option<Refusal>` - A click on nothing is refused in words, the tool staying in hand.
 - `const TYPICAL: Length` - A length the contract types: 5 mm, a cut deeper than the 2 mm down to the chain and a cutter of 5 mm.
+- `const TYPICAL_STEPOVER: Length` - A stepover the contract types: 2 mm, under the radius of the cutter of 6 mm and of one of 5 mm.
 - `const APPLY: std::time::Duration` - How long Apply may take: one step of the document's section, held to the budget of "Set up".
 - `const FRAME: std::time::Duration` - How long one frame may take.
-- `impl ContourTool`
-  - `pub(crate) fn contract(&self) -> Result<ToolContract, KitFault>` - THE CONTRACT of the tool: on the block on its setup, a click on the top of its copy makes a contour of its outline - one record more in the section, no side file more, one step named "Contour"; a click on nothing is a miss; a depth, a cutter and a step typed make it as well, and so does the side switched inside.
+- `impl CutTool`
+  - `pub(crate) fn contract(&self) -> Result<ToolContract, KitFault>` - THE CONTRACT of the tool: on the block on its setup, a click on the top of its copy makes a cut of its outline - one record more in the section, no side file more, one step named after the sort; a click on nothing is a miss; every field typed makes it as well, and so does a contour switched inside.
 
-## `qymcad_machining::contours`
+## `qymcad_machining::cuts`
 
-A 2D contour of the Machining's section as a request names it: the chain picked on a copy, the depth from the top
+A cut of the Machining's section - a 2D contour, a 2D pocket - as a request names it: the chain picked on a copy,
 
 - `pub(crate) const CHAIN: &str` - The slot the faces or the edges of the chain are put in.
 - `pub(crate) const DEPTH: &str` - The field of the depth, from the top of the stock down to the bottom of the cut.
 - `pub(crate) const DIAMETER: &str` - The field of the cutter's diameter.
 - `pub(crate) const STEP: &str` - The field of the step down of a pass.
-- `pub(crate) const INSIDE: &str` - The switch that cuts inside the chain rather than outside it.
-- `pub(crate) enum ContourSaid` - Why a request on a contour names nothing the CAM can take.
-- `impl Said for ContourSaid`
+- `pub(crate) const STEPOVER: &str` - The field of the stepover of a pocket: how far each ring stands from the one before.
+- `pub(crate) const INSIDE: &str` - The switch that cuts a contour inside the chain rather than outside it.
+- `pub(crate) enum CutSaid` - Why a request on a cut names nothing the CAM can take.
+- `impl Said for CutSaid`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
-- `impl ContourAsked`
-  - `pub(crate) fn operation(&self) -> qymcad_cam::CamOperation` - The operation the contour asked is, before it is made: unnamed, in its setup.
-- `pub(crate) struct ContourAsked` - A contour as a request asks it: the setup it is cut in, and its record.
-- `pub(crate) fn contour_asked(request: &SectionRequest, read: ChainRead<'_>) -> Result<ContourAsked, Refusal>` - THE CONTOUR `request` ASKS: the chain its picks make on a copy ([`chain_of`]), cut in the last setup of that part; outside the chain, or inside where its switch is on; the cutter of the diameter typed (6 mm untyped) with a step down and arc leads of half of it unless a step is typed; down from the top of the stock by the depth typed, to the chain where none is.
+- `pub(crate) struct CutAsked` - A cut as a request asks it: the setup it is cut in, and what it does.
+- `impl CutAsked`
+  - `pub(crate) fn operation(&self) -> CamOperation` - The operation the cut asked is, before it is made: unnamed, in its setup.
+- `struct CutTyped` - The values every cut takes as typed; `None` where the field is not typed.
+- `fn contour_typed(record: ContourRecord, typed: CutTyped, side: ContourSide) -> ContourRecord` - A fresh contour `record` with the values `typed` and its side: the step down and the arc leads half the cutter.
+- `fn pocket_typed(record: PocketRecord, typed: CutTyped) -> PocketRecord` - A fresh pocket `record` with the values `typed`: the step down half the cutter.
+- `pub(crate) fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: OperationSort) -> Result<CutAsked, Refusal>` - THE CUT OF `sort` `request` ASKS: the chain its picks make on a copy and the islands inside it ([`region_of`]), cut in the last setup of that part; the cutter of the diameter typed (6 mm untyped) with a step down of half of it unless a step is typed; down from the top of the stock by the depth typed, to the chain where none is.
 
 ## `qymcad_machining::laid`
 
@@ -185,44 +197,52 @@ The setups in the 3D view: the stock of every setup laid as a veil over the part
 A record of the Machining's section - a setup, an operation - named as an item: by a tag of its own and its id. The
 
 - `pub(crate) trait SectionRecord` - A record of the section named as an item.
+- `pub(crate) struct Named` - A record and its sort: what names it as an item and as a row.
+- `pub(crate) enum SetupSort` - The sorts of a setup: one.
+- `pub(crate) enum OperationSort` - The sorts of an operation, one to a kind of [`OperationKind`].
+- `impl OperationSort`
+  - `pub(crate) fn of(kind: &OperationKind) -> OperationSort` - The sort of an operation of `kind`.
 - `impl SectionRecord for SetupId`
-  - `const TAG: &'static str`
+  - `type Sort`
+  - `const SORTS: &'static [SetupSort]`
   - `const SLOT: &'static str`
   - `const ROWS: &'static str`
-  - `const ROW: &'static str`
   - `const REMOVE: CamStep`
+  - `fn tag(sort: SetupSort) -> &'static str`
+  - `fn row(sort: SetupSort) -> &'static str`
+  - `fn row_word(sort: SetupSort) -> Key`
+  - `fn icon(sort: SetupSort) -> IconId`
   - `fn raw(self) -> u64`
   - `fn of_raw(raw: u64) -> Self`
-  - `fn row_word() -> Key`
-  - `fn icon() -> IconId`
   - `fn unnamed() -> RecordSaid`
   - `fn button() -> Option<ItemButton>`
 - `impl SectionRecord for OperationId`
-  - `const TAG: &'static str`
+  - `type Sort`
+  - `const SORTS: &'static [OperationSort]`
   - `const SLOT: &'static str`
   - `const ROWS: &'static str`
-  - `const ROW: &'static str`
   - `const REMOVE: CamStep`
+  - `fn tag(sort: OperationSort) -> &'static str`
+  - `fn row(sort: OperationSort) -> &'static str`
+  - `fn row_word(sort: OperationSort) -> Key`
+  - `fn icon(sort: OperationSort) -> IconId`
   - `fn raw(self) -> u64`
   - `fn of_raw(raw: u64) -> Self`
-  - `fn row_word() -> Key`
-  - `fn icon() -> IconId`
   - `fn unnamed() -> RecordSaid`
   - `fn button() -> Option<ItemButton>` - The program of the operation written into a file.
 - `pub(crate) enum RecordSaid` - Why a request names no record.
 - `impl Said for RecordSaid`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
-- `pub(crate) fn item_of<R: SectionRecord>(id: R) -> LaidRef` - THE ITEM THE RECORD `id` IS NAMED BY: what a row of the plan reopens and removes, and what the tool reopened on it holds.
-- `pub(crate) fn kind_of<R: SectionRecord>() -> LaidKind` - The kind of the items the records of `R` are named by: what their tool reopens.
-- `pub(crate) fn record_of<R: SectionRecord>(item: LaidRef) -> Option<R>` - The record `item` names, when it names one of `R` ([`item_of`]).
-- `pub(crate) fn value_of<R: SectionRecord>(id: R) -> SlotValue` - The value that names `id` in a request.
-- `pub(crate) fn reopened<R: SectionRecord>(editing: Editing) -> Option<R>` - The record a tool reopened holds, when it was reopened on one of `R`.
-- `pub(crate) fn put_of<R: SectionRecord>(id: R) -> Option<SlotPut>` - The put that names `id` in its slot of a request.
+- `pub(crate) fn item_of<R: SectionRecord>(named: Named<R>) -> LaidRef` - THE ITEM THE RECORD `named` IS NAMED BY: what a row of the plan reopens and removes, and what the tool reopened on it holds.
+- `pub(crate) fn kind_of<R: SectionRecord>(sort: R::Sort) -> LaidKind` - The kind of the items the records of `R` of `sort` are named by: what their tool reopens.
+- `pub(crate) fn record_of<R: SectionRecord>(item: LaidRef) -> Option<Named<R>>` - The record `item` names and its sort, when it names one of `R` ([`item_of`]).
+- `pub(crate) fn reopened<R: SectionRecord>(editing: Editing) -> Option<Named<R>>` - The record a tool reopened holds, when it was reopened on one of `R`.
+- `pub(crate) fn put_of<R: SectionRecord>(named: Named<R>) -> Option<SlotPut>` - The put that names `named` in its slot of a request.
 - `pub(crate) fn named<R: SectionRecord>(request: &SectionRequest) -> Result<R, Refusal>` - THE RECORD OF `R` `request` NAMES in its slot.
-- `pub(crate) fn record_row<R: SectionRecord>(place: usize, id: R) -> Option<ListItem>` - The row of the record `id`, the `place`-th of its list from 0: named by its place, opened by a double click, taken out by its cross.
-- `pub(crate) fn record_name<R: SectionRecord>(place: usize) -> Phrase` - THE NAME OF THE RECORD of `R` standing `place`-th in its list from 0: its kind and its place from 1 ("Contour 1") - what its row shows and what a file of it is named by.
-- `pub(crate) fn record_picked<R: SectionRecord>(picked: &ListPicked) -> Option<R>` - The record of `R` a row of the plan names; `None` for a row of none.
+- `pub(crate) fn record_row<R: SectionRecord>(place: usize, named: Named<R>) -> Option<ListItem>` - The row of the record `named`, the `place`-th of its list from 0: named by its place, opened by a double click, taken out by its cross.
+- `pub(crate) fn record_name<R: SectionRecord>(place: usize, sort: R::Sort) -> Phrase` - THE NAME OF A RECORD of `sort` standing `place`-th in its list from 0: its kind and its place from 1 ("Contour 1") - what its row shows and what a file of it is named by.
+- `pub(crate) fn record_picked<R: SectionRecord>(picked: &ListPicked) -> Option<Named<R>>` - The record of `R` a row of the plan names, and its sort; `None` for a row of none.
 - `pub(crate) fn opened<R: SectionRecord>(picked: &ListPicked) -> Option<BenchAsk>` - What a double click on the row of a record asks: its tool reopened on it.
 - `pub(crate) fn removed<R: SectionRecord>(bench: &WorkbenchId, picked: &ListPicked) -> Option<BenchAsk>` - What the cross of the row of a record asks: the record removed, as one step.
 
@@ -268,7 +288,7 @@ The panel "Work plan": the parts brought into the machining, each with its mark 
 - `fn name_of(view: &BenchView<'_>, part: &ImportedPart) -> Arg` - The name a row of a part shows: its part's as the CAD names it now, the name kept when it came in once the part is gone.
 - `fn row_of(view: &BenchView<'_>, standing: &[&Watched], entry: PartEntry<'_>) -> Option<ListItem>` - The row of one part.
 - `pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, code: &SectionCode) -> Vec<UiRow>` - The rows of the plan: the parts brought in, or a word of what to do while there is none.
-- `fn record_list<R: SectionRecord>(ids: impl Iterator<Item = R>) -> Option<UiRow>` - The list of the plan of the records `ids`, in their order; none while there is none.
+- `fn record_list<R: SectionRecord>(records: impl Iterator<Item = Named<R>>) -> Option<UiRow>` - The list of the plan of `records`, in their order; none while there is none.
 - `pub(crate) fn record_opened(picked: &ListPicked) -> Option<BenchAsk>` - What a double click on the row of a setup or an operation asks: its tool reopened on it.
 - `pub(crate) fn record_removed(bench: &WorkbenchId, picked: &ListPicked) -> Option<BenchAsk>` - What the cross of the row of a setup or an operation asks: it removed, as one step.
 - `pub(crate) struct RowAsk` - What a row of the plan asks of the Machining.
@@ -280,7 +300,8 @@ The Machining's section of the document: the parts brought in as copies of bodie
 
 - `pub(crate) enum CamStep` - What an operation of the section does.
 - `impl CamStep`
-  - `pub(crate) const ALL: [CamStep; 9]` - Every step, in the order they are registered.
+  - `pub(crate) const ALL: [CamStep; 11]` - Every step, in the order they are registered.
+  - `pub(crate) fn name(self) -> Key` - The name of the step of the document it makes.
   - `pub(crate) fn code(self) -> &'static str` - The code of the operation.
 - `pub(crate) struct CamSectionOp` - One operation of the Machining's section.
 - `impl CamSectionOp`

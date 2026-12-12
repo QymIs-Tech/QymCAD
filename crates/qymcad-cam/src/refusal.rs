@@ -87,6 +87,13 @@ pub enum CamRefusal {
         /// The operation.
         operation: OperationId,
     },
+    /// A change asks the operation to become another kind: a contour stays a contour, a pocket a pocket.
+    KindChanged {
+        /// The operation.
+        operation: OperationId,
+    },
+    /// An island of a pocket does not lie whole inside its outline.
+    IslandOutside,
     /// The part an operation cuts is not one its setup machines.
     PartNotInSetup {
         /// The part.
@@ -104,6 +111,11 @@ pub enum CamRefusal {
     Path {
         /// Why, in the toolpath's words.
         path: qymcad_toolpath::ProfileRefusal,
+    },
+    /// The 2D pocket did not lay the path.
+    Pocket {
+        /// Why, in the toolpath's words.
+        pocket: qymcad_toolpath::PocketRefusal,
     },
     /// A value of an operation the toolpath does not take.
     Value {
@@ -142,11 +154,14 @@ impl Said for CamRefusal {
             CamRefusal::NoSuchOffset => Phrase::new(key!("cam-setup-no-such-offset")),
             CamRefusal::NoSuchOperation { .. } => Phrase::new(key!("cam-no-such-operation")),
             CamRefusal::OperationUnchanged { .. } => Phrase::new(key!("cam-operation-unchanged")),
+            CamRefusal::KindChanged { .. } => Phrase::new(key!("cam-operation-kind-changed")),
+            CamRefusal::IslandOutside => Phrase::new(key!("cam-island-outside")),
             CamRefusal::PartNotInSetup { .. } => Phrase::new(key!("cam-part-not-in-setup")),
             CamRefusal::ChainNotOfCopy => Phrase::new(key!("cam-chain-not-of-copy")),
             CamRefusal::ChainNotClosed => Phrase::new(key!("cam-chain-not-closed")),
             CamRefusal::ChainNotLevel => Phrase::new(key!("cam-chain-not-level")),
             CamRefusal::Path { path } => path.phrase(),
+            CamRefusal::Pocket { pocket } => pocket.phrase(),
             CamRefusal::Value { value } => value.phrase(),
             CamRefusal::Newer { found, reads } => Phrase::new(key!("cam-section-newer"))
                 .with("found", Arg::count(*found))
@@ -175,11 +190,14 @@ impl Said for CamRefusal {
             | CamRefusal::NoSuchOffset
             | CamRefusal::NoSuchOperation { .. }
             | CamRefusal::PartNotInSetup { .. }
+            | CamRefusal::KindChanged { .. }
+            | CamRefusal::IslandOutside
             | CamRefusal::ChainNotOfCopy
             | CamRefusal::ChainNotClosed
             | CamRefusal::ChainNotLevel
             | CamRefusal::Value { .. } => Tone::Refusal,
             CamRefusal::Path { path } => path.tone(),
+            CamRefusal::Pocket { pocket } => pocket.tone(),
             CamRefusal::Unreadable | CamRefusal::Unwritable | CamRefusal::NoMoreIds => Tone::Error,
         }
     }

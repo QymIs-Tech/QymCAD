@@ -12,8 +12,8 @@ use qymcad_toolpath::{
 #[path = "common/kit.rs"]
 mod kit;
 use kit::{
-    FED, Hand, c_shape, circle, direct, ellipse, every_lead, first_pass_area, gap, hands, job, open_ell, plunges,
-    samples, shapes, square,
+    FED, c_shape, circle, direct, ellipse, every_lead, first_pass_area, gap, hands, job, open_ell, plunges, samples,
+    shapes, square, wanted,
 };
 
 /// The sides run round a closed chain, with the distance of the cutter's centre from it.
@@ -156,19 +156,6 @@ fn the_passes_are_as_many_as_the_steps_that_reach_the_bottom() {
         let passes = f64::from(u32::try_from(plunges(&path)).expect("few"));
         assert!(passes * step >= 7.0 - tol::SAME_POINT.mm, "step {step}: the passes reach the bottom");
         assert!((passes - 1.0) * step < 7.0, "step {step}: one pass fewer would not, the count is the least");
-    }
-}
-
-/// The hand the wall stands on: climb with the spindle clockwise keeps the wall on the right of the motion, and
-/// either the other direction or the other spindle turns it over.
-fn wanted(direction: Direction, spindle: SpindleTurn) -> Hand {
-    match (direction, spindle) {
-        (Direction::Climb, SpindleTurn::Clockwise) | (Direction::Conventional, SpindleTurn::CounterClockwise) => {
-            Hand::Right
-        }
-        (Direction::Conventional, SpindleTurn::Clockwise) | (Direction::Climb, SpindleTurn::CounterClockwise) => {
-            Hand::Left
-        }
     }
 }
 

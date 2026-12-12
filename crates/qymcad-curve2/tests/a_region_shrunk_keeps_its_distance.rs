@@ -79,19 +79,6 @@ fn case() -> impl Strategy<Value = Case> {
         .prop_map(|(width, height, islands, distance)| Case { width, height, islands, distance })
 }
 
-/// How far `p` stands from the walls of `region`: its outer loop and its holes.
-fn off_the_walls(region: &Region<u32>, p: Point2) -> f64 {
-    std::iter::once(&region.outer)
-        .chain(region.holes.iter())
-        .filter_map(|wall| wall.distance_to(p))
-        .fold(f64::INFINITY, f64::min)
-}
-
-/// Whether `p` lies in `region`: in its outer, out of its holes.
-fn inside(region: &Region<u32>, p: Point2) -> bool {
-    region.outer.contains(p) && !region.holes.iter().any(|hole| hole.contains(p))
-}
-
 /// Every point of the answer at the distance, every place of the grid on its side of it, the answer the same twice.
 fn shrunk_as_it_should(case: &Case) -> Result<(), TestCaseError> {
     let region = Region {
@@ -107,7 +94,7 @@ fn shrunk_as_it_should(case: &Case) -> Result<(), TestCaseError> {
     for answer in &shrunk {
         for wall in std::iter::once(&answer.outer).chain(answer.holes.iter()) {
             for p in wall.points(tol::SAG_MIN) {
-                let off = off_the_walls(&region, p);
+                let off = region.distance_to(p).unwrap_or(f64::INFINITY);
                 prop_assert!(
                     (off - case.distance).abs() <= reach,
                     "a point of the answer stands {} off, not {}",
@@ -125,11 +112,11 @@ fn shrunk_as_it_should(case: &Case) -> Result<(), TestCaseError> {
                 x: case.width * f64::from(i) / f64::from(steps),
                 y: case.height * f64::from(j) / f64::from(steps),
             };
-            if !inside(&region, p) {
+            if !region.contains(p) {
                 continue;
             }
-            let off = off_the_walls(&region, p);
-            let held = shrunk.iter().any(|answer| inside(answer, p));
+            let off = region.distance_to(p).unwrap_or(f64::INFINITY);
+            let held = shrunk.iter().any(|answer| answer.contains(p));
             if off > case.distance + 2.0 * reach {
                 prop_assert!(held, "a place {} from the walls is not in the region shrunk by {}", off, case.distance);
             } else if off < case.distance - 2.0 * reach {

@@ -53,22 +53,20 @@ fn laid<T: Copy>(contour: &Contour<T>, by: Offset) -> Result<Vec<Contour<T>>, Of
 /// The loops of a boolean's answer - its outers counter-clockwise, its holes clockwise - as regions: each hole turned
 /// counter-clockwise, as a [`Region`] keeps it, and given to the smallest outer holding it whole.
 fn regions_of<T: Copy>(loops: Vec<Contour<T>>) -> Vec<Region<T>> {
-    let mut regions: Vec<Region<T>> = Vec::new();
+    let mut outers: Vec<Contour<T>> = Vec::new();
     let mut holes: Vec<Contour<T>> = Vec::new();
     for found in loops {
         if found.signed_area() > 0.0 {
-            regions.push(Region { outer: found, holes: Vec::new() });
+            outers.push(found);
         } else {
             holes.push(found.canonical(Winding::CounterClockwise));
         }
     }
-    for hole in holes {
-        let owner = regions
-            .iter_mut()
-            .filter(|region| region.outer.holds_whole(&hole))
-            .min_by(|a, b| a.outer.signed_area().total_cmp(&b.outer.signed_area()));
+    let owners: Vec<Option<usize>> = holes.iter().map(|hole| hole.smallest_holder(&outers)).collect();
+    let mut regions: Vec<Region<T>> = outers.into_iter().map(|outer| Region { outer, holes: Vec::new() }).collect();
+    for (hole, owner) in holes.into_iter().zip(owners) {
         // a hole no outer holds would be a fault of the boolean: the probe of this door finds it
-        if let Some(region) = owner {
+        if let Some(region) = owner.and_then(|at| regions.get_mut(at)) {
             region.holes.push(hole);
         }
     }

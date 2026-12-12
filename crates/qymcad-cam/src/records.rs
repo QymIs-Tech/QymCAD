@@ -83,6 +83,10 @@ fn operation_change_refused(section: &CamSection, ask: &OperationChangeAsk) -> O
     match section.operation(ask.id) {
         None => Some(CamRefusal::NoSuchOperation { operation: ask.id }),
         Some(held) if *held == ask.op => Some(CamRefusal::OperationUnchanged { operation: ask.id }),
+        // a request of one kind names an operation of another: the tool of its kind changes it
+        Some(held) if std::mem::discriminant(&held.kind) != std::mem::discriminant(&ask.op.kind) => {
+            Some(CamRefusal::KindChanged { operation: ask.id })
+        }
         Some(_) => section.record_refused(&ask.op, ChainAge::Current),
     }
 }
@@ -125,7 +129,8 @@ pub(crate) fn applied(section: &mut CamSection, op: &RecordOp) -> Result<Made, C
 
 impl CamSection {
     /// THE CHECK OF A RECORD of an operation: its setup held, the part of its chain one the setup machines, the chain
-    /// taken from a copy of the age `age` allows, closed, its values taken by the toolpath.
+    /// taken from a copy of the age `age` allows, closed, the islands of a pocket closed, its values taken by the
+    /// toolpath.
     pub(crate) fn record_refused(&self, op: &CamOperation, age: ChainAge) -> Option<CamRefusal> {
         let Some(setup) = self.setup(op.setup) else { return Some(CamRefusal::NoSuchSetup { setup: op.setup }) };
         let chain = op.chain();
@@ -143,8 +148,6 @@ impl CamSection {
         if let Err(refusal) = chain.contour() {
             return Some(refusal);
         }
-        match &op.kind {
-            crate::OperationKind::Contour(contour) => contour.values_refused().map(|value| CamRefusal::Value { value }),
-        }
+        op.kind.shape_refused().or_else(|| op.kind.values_refused().map(|value| CamRefusal::Value { value }))
     }
 }

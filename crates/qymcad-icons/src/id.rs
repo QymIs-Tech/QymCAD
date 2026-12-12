@@ -271,6 +271,8 @@ icons! {
     MachiningSetup = "machining/setup";
     /// Machining: a 2D contour, a path running round the top of a part on the table, the cutter on it.
     MachiningContour = "machining/contour";
+    /// Machining: a 2D pocket, a part with a recess in its top, rings of a path inside it, the cutter on them.
+    MachiningPocket = "machining/pocket";
 }
 
 impl IconId {

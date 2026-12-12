@@ -2,7 +2,7 @@
 //! one job owned here: name a record as an item, read it back from an item, a request, the tool reopened on it or a row
 //! of the plan, and the row of the plan it stands in - for setups and operations alike.
 
-use qymcad_cam::{OperationId, SetupId};
+use qymcad_cam::{OperationId, OperationKind, SetupId};
 use qymcad_doc::{ItemRef, LaidKind, LaidRef, Refusal};
 use qymcad_phrase::{Arg, Key, Phrase, Said, Tone, key};
 use qymcad_select::Picked;
@@ -15,47 +15,100 @@ use crate::section::{CamStep, told};
 
 /// A record of the section named as an item.
 pub(crate) trait SectionRecord: Copy + PartialEq {
-    /// The tag the record is named under as an item: no copy of the section, so a tag of its own.
-    const TAG: &'static str;
+    /// The sorts of the record: each named under a tag of its own, so each is reopened by its own tool.
+    type Sort: Copy + PartialEq + 'static;
+    /// Every sort of the record.
+    const SORTS: &'static [Self::Sort];
     /// The slot a request names the record in.
     const SLOT: &'static str;
     /// The code of the list of the plan the records stand in.
     const ROWS: &'static str;
-    /// The beginning of the code of the row of a record: the number of its id follows.
-    const ROW: &'static str;
     /// The operation of the section that removes the record.
     const REMOVE: CamStep;
+    /// The tag a record of `sort` is named under as an item: no copy of the section, so a tag of its own.
+    fn tag(sort: Self::Sort) -> &'static str;
+    /// The beginning of the code of the row of a record of `sort`: the number of its id follows.
+    fn row(sort: Self::Sort) -> &'static str;
+    /// The words of the row of a record of `sort`, with its place in the plan from 1 as `number`.
+    fn row_word(sort: Self::Sort) -> Key;
+    /// The icon of the row of a record of `sort`.
+    fn icon(sort: Self::Sort) -> IconId;
     /// Its id as a number.
     fn raw(self) -> u64;
     /// The record of the number `raw`.
     fn of_raw(raw: u64) -> Self;
-    /// The words of its row, with its place in the plan from 1 as `number`.
-    fn row_word() -> Key;
-    /// The icon of its row.
-    fn icon() -> IconId;
     /// Why a request names none.
     fn unnamed() -> RecordSaid;
     /// The button its row bears beside its cross, if any.
     fn button() -> Option<ItemButton>;
 }
 
+/// A record and its sort: what names it as an item and as a row.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Named<R: SectionRecord> {
+    /// The record.
+    pub(crate) id: R,
+    /// Its sort.
+    pub(crate) sort: R::Sort,
+}
+
+/// The sorts of a setup: one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SetupSort {
+    /// A setup.
+    Setup,
+}
+
+/// The sorts of an operation, one to a kind of [`OperationKind`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum OperationSort {
+    /// A 2D contour.
+    Contour,
+    /// A 2D pocket.
+    Pocket,
+}
+
+impl OperationSort {
+    /// The sort of an operation of `kind`.
+    pub(crate) fn of(kind: &OperationKind) -> OperationSort {
+        match kind {
+            OperationKind::Contour(_) => OperationSort::Contour,
+            OperationKind::Pocket(_) => OperationSort::Pocket,
+        }
+    }
+}
+
 impl SectionRecord for SetupId {
-    const TAG: &'static str = "machining-setup";
+    type Sort = SetupSort;
+    const SORTS: &'static [SetupSort] = &[SetupSort::Setup];
     const SLOT: &'static str = "setup";
     const ROWS: &'static str = "setups";
-    const ROW: &'static str = "setup-";
     const REMOVE: CamStep = CamStep::RemoveSetup;
+    fn tag(sort: SetupSort) -> &'static str {
+        match sort {
+            SetupSort::Setup => "machining-setup",
+        }
+    }
+    fn row(sort: SetupSort) -> &'static str {
+        match sort {
+            SetupSort::Setup => "setup-",
+        }
+    }
+    fn row_word(sort: SetupSort) -> Key {
+        match sort {
+            SetupSort::Setup => key!("cam-plan-setup-row"),
+        }
+    }
+    fn icon(sort: SetupSort) -> IconId {
+        match sort {
+            SetupSort::Setup => IconId::MachiningSetup,
+        }
+    }
     fn raw(self) -> u64 {
         SetupId::raw(self)
     }
     fn of_raw(raw: u64) -> Self {
         SetupId::of_raw(raw)
-    }
-    fn row_word() -> Key {
-        key!("cam-plan-setup-row")
-    }
-    fn icon() -> IconId {
-        IconId::MachiningSetup
     }
     fn unnamed() -> RecordSaid {
         RecordSaid::NoSetup
@@ -66,22 +119,40 @@ impl SectionRecord for SetupId {
 }
 
 impl SectionRecord for OperationId {
-    const TAG: &'static str = "machining-operation";
+    type Sort = OperationSort;
+    const SORTS: &'static [OperationSort] = &[OperationSort::Contour, OperationSort::Pocket];
     const SLOT: &'static str = "operation";
     const ROWS: &'static str = "operations";
-    const ROW: &'static str = "operation-";
     const REMOVE: CamStep = CamStep::RemoveOperation;
+    fn tag(sort: OperationSort) -> &'static str {
+        match sort {
+            OperationSort::Contour => "machining-contour",
+            OperationSort::Pocket => "machining-pocket",
+        }
+    }
+    fn row(sort: OperationSort) -> &'static str {
+        match sort {
+            OperationSort::Contour => "contour-",
+            OperationSort::Pocket => "pocket-",
+        }
+    }
+    fn row_word(sort: OperationSort) -> Key {
+        match sort {
+            OperationSort::Contour => key!("cam-plan-contour-row"),
+            OperationSort::Pocket => key!("cam-plan-pocket-row"),
+        }
+    }
+    fn icon(sort: OperationSort) -> IconId {
+        match sort {
+            OperationSort::Contour => IconId::MachiningContour,
+            OperationSort::Pocket => IconId::MachiningPocket,
+        }
+    }
     fn raw(self) -> u64 {
         OperationId::raw(self)
     }
     fn of_raw(raw: u64) -> Self {
         OperationId::of_raw(raw)
-    }
-    fn row_word() -> Key {
-        key!("cam-plan-contour-row")
-    }
-    fn icon() -> IconId {
-        IconId::MachiningContour
     }
     fn unnamed() -> RecordSaid {
         RecordSaid::NoOperation
@@ -116,30 +187,25 @@ impl Said for RecordSaid {
     }
 }
 
-/// THE ITEM THE RECORD `id` IS NAMED BY: what a row of the plan reopens and removes, and what the tool reopened on it
-/// holds.
-pub(crate) fn item_of<R: SectionRecord>(id: R) -> LaidRef {
-    LaidRef::new(R::TAG, id.raw())
+/// THE ITEM THE RECORD `named` IS NAMED BY: what a row of the plan reopens and removes, and what the tool reopened on
+/// it holds.
+pub(crate) fn item_of<R: SectionRecord>(named: Named<R>) -> LaidRef {
+    LaidRef::new(R::tag(named.sort), named.id.raw())
 }
 
-/// The kind of the items the records of `R` are named by: what their tool reopens.
-pub(crate) fn kind_of<R: SectionRecord>() -> LaidKind {
-    LaidKind::of(R::TAG)
+/// The kind of the items the records of `R` of `sort` are named by: what their tool reopens.
+pub(crate) fn kind_of<R: SectionRecord>(sort: R::Sort) -> LaidKind {
+    LaidKind::of(R::tag(sort))
 }
 
-/// The record `item` names, when it names one of `R` ([`item_of`]).
-pub(crate) fn record_of<R: SectionRecord>(item: LaidRef) -> Option<R> {
+/// The record `item` names and its sort, when it names one of `R` ([`item_of`]).
+pub(crate) fn record_of<R: SectionRecord>(item: LaidRef) -> Option<Named<R>> {
     let id = R::of_raw(item.raw());
-    (item == item_of(id)).then_some(id)
-}
-
-/// The value that names `id` in a request.
-pub(crate) fn value_of<R: SectionRecord>(id: R) -> SlotValue {
-    SlotValue::Item(Picked::whole(ItemRef::Laid(item_of(id))))
+    R::SORTS.iter().map(|sort| Named { id, sort: *sort }).find(|named| item == item_of(*named))
 }
 
 /// The record a tool reopened holds, when it was reopened on one of `R`.
-pub(crate) fn reopened<R: SectionRecord>(editing: Editing) -> Option<R> {
+pub(crate) fn reopened<R: SectionRecord>(editing: Editing) -> Option<Named<R>> {
     match editing {
         Editing::AddOn(item) => record_of(item),
         Editing::New
@@ -154,9 +220,10 @@ pub(crate) fn reopened<R: SectionRecord>(editing: Editing) -> Option<R> {
     }
 }
 
-/// The put that names `id` in its slot of a request.
-pub(crate) fn put_of<R: SectionRecord>(id: R) -> Option<SlotPut> {
-    Some(SlotPut { slot: SlotKey::new(R::SLOT).ok()?, value: value_of(id) })
+/// The put that names `named` in its slot of a request.
+pub(crate) fn put_of<R: SectionRecord>(named: Named<R>) -> Option<SlotPut> {
+    let value = SlotValue::Item(Picked::whole(ItemRef::Laid(item_of(named))));
+    Some(SlotPut { slot: SlotKey::new(R::SLOT).ok()?, value })
 }
 
 /// THE RECORD OF `R` `request` NAMES in its slot.
@@ -167,19 +234,19 @@ pub(crate) fn put_of<R: SectionRecord>(id: R) -> Option<SlotPut> {
 pub(crate) fn named<R: SectionRecord>(request: &SectionRequest) -> Result<R, Refusal> {
     let named = |value: &SlotValue| {
         let SlotValue::Item(Picked { item: ItemRef::Laid(laid), .. }) = value else { return None };
-        record_of(*laid)
+        record_of::<R>(*laid).map(|named| named.id)
     };
     let mut puts = request.picks.iter().filter(|put| put.slot.as_str() == R::SLOT);
     puts.find_map(|put| named(&put.value)).ok_or_else(|| told(&R::unnamed()))
 }
 
-/// The row of the record `id`, the `place`-th of its list from 0: named by its place, opened by a double click, taken
-/// out by its cross.
-pub(crate) fn record_row<R: SectionRecord>(place: usize, id: R) -> Option<ListItem> {
+/// The row of the record `named`, the `place`-th of its list from 0: named by its place, opened by a double click,
+/// taken out by its cross.
+pub(crate) fn record_row<R: SectionRecord>(place: usize, named: Named<R>) -> Option<ListItem> {
     Some(ListItem {
-        id: RowCode::numbered(R::ROW, id.raw())?,
-        text: record_name::<R>(place),
-        icon: Some(IconRef::Builtin(R::icon())),
+        id: RowCode::numbered(R::row(named.sort), named.id.raw())?,
+        text: record_name::<R>(place, named.sort),
+        icon: Some(IconRef::Builtin(R::icon(named.sort))),
         about: None,
         delete: ItemDelete::Offered,
         lit: ItemLit::Plain,
@@ -187,32 +254,35 @@ pub(crate) fn record_row<R: SectionRecord>(place: usize, id: R) -> Option<ListIt
     })
 }
 
-/// THE NAME OF THE RECORD of `R` standing `place`-th in its list from 0: its kind and its place from 1 ("Contour 1") -
-/// what its row shows and what a file of it is named by.
-pub(crate) fn record_name<R: SectionRecord>(place: usize) -> Phrase {
-    Phrase::new(R::row_word()).with("number", Arg::count(qymcad_value::count32(place + 1)))
+/// THE NAME OF A RECORD of `sort` standing `place`-th in its list from 0: its kind and its place from 1 ("Contour 1")
+/// - what its row shows and what a file of it is named by.
+pub(crate) fn record_name<R: SectionRecord>(place: usize, sort: R::Sort) -> Phrase {
+    Phrase::new(R::row_word(sort)).with("number", Arg::count(qymcad_value::count32(place + 1)))
 }
 
-/// The record of `R` a row of the plan names; `None` for a row of none.
-pub(crate) fn record_picked<R: SectionRecord>(picked: &ListPicked) -> Option<R> {
-    (picked.row.as_str() == R::ROWS).then(|| picked.item.number(R::ROW)).flatten().map(R::of_raw)
+/// The record of `R` a row of the plan names, and its sort; `None` for a row of none.
+pub(crate) fn record_picked<R: SectionRecord>(picked: &ListPicked) -> Option<Named<R>> {
+    if picked.row.as_str() != R::ROWS {
+        return None;
+    }
+    R::SORTS.iter().find_map(|sort| Some(Named { id: R::of_raw(picked.item.number(R::row(*sort))?), sort: *sort }))
 }
 
 /// What a double click on the row of a record asks: its tool reopened on it.
 pub(crate) fn opened<R: SectionRecord>(picked: &ListPicked) -> Option<BenchAsk> {
-    let id = record_picked::<R>(picked)?;
-    Some(BenchAsk::Tool(ToolRequest::Reopen(ReopenTarget::AddOn(item_of(id)))))
+    let named = record_picked::<R>(picked)?;
+    Some(BenchAsk::Tool(ToolRequest::Reopen(ReopenTarget::AddOn(item_of(named)))))
 }
 
 /// What the cross of the row of a record asks: the record removed, as one step.
 pub(crate) fn removed<R: SectionRecord>(bench: &WorkbenchId, picked: &ListPicked) -> Option<BenchAsk> {
-    let id = record_picked::<R>(picked)?;
+    let named = record_picked::<R>(picked)?;
     Some(BenchAsk::Section(SectionRequest {
         bench: bench.clone(),
         op: OpCode::new(R::REMOVE.code()).ok()?,
         choices: Vec::new(),
         switches: Vec::new(),
         values: Vec::new(),
-        picks: vec![put_of(id)?],
+        picks: vec![put_of(named)?],
     }))
 }

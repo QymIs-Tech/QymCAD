@@ -2,14 +2,16 @@
 //! over about X, moved - with a chain on its top, every side, direction, lead and reference of the bottom, every cut of
 //! the path stands the cutter's radius from the chain as the setup sees it, the path goes no lower than the bottom
 //! resolved and no higher than the clearance; a chain standing up is refused as not level, a chain of an earlier copy
-//! as not of the copy.
+//! as not of the copy. The path of a pocket of the square round a square island is carried the same way: every cut
+//! inside the outline and outside the island, at least the radius from both, down to the bottom.
 
 use std::sync::Arc;
 
 use proptest::prelude::*;
 use qymcad_cam::{
     Bring, CamOp, CamRefusal, CamSection, ChainEdge, ChainTaken, ContourRecord, ContourSide, CopyHeld, HeightAt,
-    HeightFrom, ImportAsk, ImportedPart, Made, OpLeads, PartSource, PathInput, SetupLaid, apply, contour_path,
+    HeightFrom, ImportAsk, ImportedPart, IslandTaken, Made, OpLeads, PartSource, PathInput, PocketInput, PocketRecord,
+    SetupLaid, apply, contour_path, pocket_path,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, IdAlloc, Name, NameId};
@@ -41,21 +43,43 @@ fn part_placed(placed: Placement) -> ImportedPart {
     applied.section.part(parts[0]).expect("the part").clone()
 }
 
-/// The corners of the square on the top of the part, in its own frame.
-fn corners() -> [Point2; 4] {
-    [Point2 { x: 0.0, y: 0.0 }, Point2 { x: SIDE, y: 0.0 }, Point2 { x: SIDE, y: SIDE }, Point2 { x: 0.0, y: SIDE }]
+/// A square in the plane of the top of the part: its corner nearest the origin and its side.
+#[derive(Clone, Copy, Debug)]
+struct Square {
+    low: Point2,
+    side: f64,
 }
 
-/// The square on the top of the part, in the plane `plane` of its own frame.
-fn chain(plane: Frame3) -> ChainTaken {
-    let c = corners();
-    let edges = (0..4)
+/// The square the chain runs along: the whole top of the part.
+const OUTLINE: Square = Square { low: Point2 { x: 0.0, y: 0.0 }, side: SIDE };
+/// The island of the pocket: a square of 4 mm in the middle of the top.
+const ISLAND: Square = Square { low: Point2 { x: 8.0, y: 8.0 }, side: 4.0 };
+
+/// The corners of `square`, counter-clockwise from its lowest.
+fn corners(square: Square) -> [Point2; 4] {
+    let Square { low, side } = square;
+    [
+        low,
+        Point2 { x: low.x + side, y: low.y },
+        Point2 { x: low.x + side, y: low.y + side },
+        Point2 { x: low.x, y: low.y + side },
+    ]
+}
+
+/// The edges of `square`, each named by its place.
+fn edges(square: Square) -> Vec<ChainEdge> {
+    let c = corners(square);
+    (0..4)
         .map(|k| ChainEdge {
             name: ron::from_str::<NameId>(&format!("(hash: {k})")).expect("a name"),
             curve: Curve::Line(Segment2 { from: c[k], to: c[(k + 1) % 4] }),
         })
-        .collect();
-    ChainTaken { part: qymcad_cam::PartCopyId::of_raw(1), imports: 1, plane, edges }
+        .collect()
+}
+
+/// The square on the top of the part, in the plane `plane` of its own frame.
+fn chain(plane: Frame3) -> ChainTaken {
+    ChainTaken { part: qymcad_cam::PartCopyId::of_raw(1), imports: 1, plane, edges: edges(OUTLINE) }
 }
 
 /// The top of the part, its frame lying on it.
@@ -96,9 +120,9 @@ enum Within {
     Outside,
 }
 
-/// Where `p` stands against the square carried by `placed`, seen in the setup with its zero at `zero`.
-fn against_chain(p: Point3, placed: Placement, zero: Point3) -> AgainstChain {
-    let c = corners().map(|q| {
+/// Where `p` stands against `square` on the top carried by `placed`, seen in the setup with its zero at `zero`.
+fn against(p: Point3, square: Square, placed: Placement, zero: Point3) -> AgainstChain {
+    let c = corners(square).map(|q| {
         let world = placed.point(top().lift(q));
         Point2 { x: world.x - zero.x, y: world.y - zero.y }
     });
@@ -193,7 +217,7 @@ fn every_contour_of_the_part(placed: Placement) -> Result<(), TestCaseError> {
                         ContourSide::Inside => Within::Inside,
                     };
                     for p in cuts.flat_map(|run| run.points.iter()) {
-                        let at = against_chain(*p, placed, setup.zero);
+                        let at = against(*p, OUTLINE, placed, setup.zero);
                         prop_assert!(
                             (at.off - RADIUS).abs() <= 2.0 * tol::SAG_MIN.mm,
                             "{what}: a cut {} off the chain",
@@ -208,12 +232,73 @@ fn every_contour_of_the_part(placed: Placement) -> Result<(), TestCaseError> {
     Ok(())
 }
 
+/// A pocket of the top round the island, 4 mm deep under the chain, either direction, on the part placed as `placed`.
+fn every_pocket_of_the_part(placed: Placement) -> Result<(), TestCaseError> {
+    let part = part_placed(placed);
+    let setup = setup_of(placed);
+    for direction in [Direction::Climb, Direction::Conventional] {
+        let mut record = PocketRecord::of(chain(top()), vec![IslandTaken { edges: edges(ISLAND) }]);
+        record.direction = direction;
+        record.heights.bottom = HeightAt { from: HeightFrom::Chain, offset: Length::mm(-4.0) };
+        let what = format!("{direction:?}");
+        let path = pocket_path(PocketInput { pocket: &record, setup, part: &part })
+            .map_err(|refused| TestCaseError::fail(format!("{what}: {refused:?}")))?;
+        let bottom = placed.point(top().origin).z - setup.zero.z - 4.0;
+        let runs = path.toolpath.drawn(tol::SAG_MIN);
+        let lowest = runs.iter().flat_map(|run| run.points.iter()).map(|p| p.z).fold(f64::INFINITY, f64::min);
+        prop_assert!((lowest - bottom).abs() <= tol::WELD.mm, "{what}: lowest {lowest}, bottom {bottom}");
+        let mut nearest_wall = f64::INFINITY;
+        let mut nearest_island = f64::INFINITY;
+        for p in runs.iter().filter(|run| run.kind == RunKind::Cut).flat_map(|run| run.points.iter()) {
+            let wall = against(*p, OUTLINE, placed, setup.zero);
+            let island = against(*p, ISLAND, placed, setup.zero);
+            prop_assert_eq!(wall.inside, Within::Inside, "{}: a cut outside the outline", what);
+            prop_assert_eq!(island.inside, Within::Outside, "{}: a cut inside the island", what);
+            for at in [wall.off, island.off] {
+                prop_assert!(at >= RADIUS - 2.0 * tol::SAG_MIN.mm, "{what}: a cut {at} off a wall");
+            }
+            nearest_wall = nearest_wall.min(wall.off);
+            nearest_island = nearest_island.min(island.off);
+        }
+        // the ring along the walls runs the way round the setup sees: with the spindle clockwise, climb keeps the wall on
+        // its right - counter-clockwise inside the outline - conventional the other way
+        for run in runs.iter().filter(|run| run.kind == RunKind::Cut) {
+            let along_walls = run
+                .points
+                .iter()
+                .all(|p| (against(*p, OUTLINE, placed, setup.zero).off - RADIUS).abs() <= 2.0 * tol::SAG_MIN.mm);
+            if !along_walls {
+                continue;
+            }
+            let area: f64 = run.points.windows(2).map(|pair| pair[0].x * pair[1].y - pair[1].x * pair[0].y).sum();
+            prop_assert_eq!(
+                area > 0.0,
+                direction == Direction::Climb,
+                "{}: the ring along the walls runs the other way",
+                what
+            );
+        }
+        // the cutter runs along both: the walls and the island are where the setup sees them, not elsewhere
+        for at in [nearest_wall, nearest_island] {
+            prop_assert!((at - RADIUS).abs() <= 2.0 * tol::SAG_MIN.mm, "{what}: the nearest cut {at} off a wall");
+        }
+    }
+    Ok(())
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(48))]
 
     #[test]
     fn every_cut_of_a_contour_stands_the_radius_from_its_chain_wherever_the_part_stands(placed in level_placement()) {
         every_contour_of_the_part(placed)?;
+    }
+
+    #[test]
+    fn every_cut_of_a_pocket_stands_inside_its_outline_and_outside_its_island_wherever_the_part_stands(
+        placed in level_placement(),
+    ) {
+        every_pocket_of_the_part(placed)?;
     }
 }
 

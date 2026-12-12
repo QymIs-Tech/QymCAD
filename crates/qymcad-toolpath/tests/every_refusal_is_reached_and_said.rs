@@ -11,8 +11,8 @@ use qymcad_phrase::{DisplayName, Said, Tone};
 use qymcad_toolpath::{
     ArcTo, CycleReturn, Direction, DrillCycle, DrillSpec, Dwell, Feed, FeedRef, FlatEndMill, FlatEndMillSize, Heights,
     HeightsSpec, InputRefusal, Lead, LeadSize, Leads, Motion, Move, MoveKind, MoveRefusal, Peck, ProfileRefusal,
-    ProgramRefusal, ProgramWriter, Side, Spindle, SpindleSpeed, SpindleTurn, StepDown, ToolChange, ToolDiameter,
-    ToolNumber, ToolpathWriter,
+    ProgramRefusal, ProgramWriter, Side, Spindle, SpindleSpeed, SpindleTurn, StepDown, Stepover, ToolChange,
+    ToolDiameter, ToolNumber, ToolpathWriter,
 };
 
 #[expect(dead_code, reason = "each probe of the toolpath takes what it needs of the shared kit")]
@@ -72,6 +72,16 @@ fn input_cases() -> Vec<Reached> {
         Reached { said: refused(mill(6.0, 2, 0.0)), key: "toolpath-flute-length-not-positive", tone: Tone::Refusal },
         Reached { said: refused(ToolNumber::new(0)), key: "toolpath-tool-number-zero", tone: Tone::Refusal },
         Reached { said: refused(step(0.0)), key: "toolpath-step-down-not-positive", tone: Tone::Refusal },
+        Reached {
+            said: refused(Stepover::new(Length::mm(0.0))),
+            key: "toolpath-stepover-not-positive",
+            tone: Tone::Refusal,
+        },
+        Reached {
+            said: refused(Stepover::new(Length::mm(3.5)).and_then(|stepover| stepover.fits(kit::mill_6()))),
+            key: "toolpath-stepover-past-radius",
+            tone: Tone::Refusal,
+        },
         Reached {
             said: refused(LeadSize::new(Length::mm(2000.0))),
             key: "toolpath-lead-out-of-range",
@@ -232,9 +242,9 @@ fn profile_cases() -> Vec<Reached> {
             key: "toolpath-profile-stock-on-centreline",
             tone: Tone::Refusal,
         },
-        Reached { said: refused(eaten.toolpath()), key: "toolpath-profile-stock-past-tool", tone: Tone::Refusal },
+        Reached { said: refused(eaten.toolpath()), key: "toolpath-stock-past-tool", tone: Tone::Refusal },
         Reached { said: refused(unknown.toolpath()), key: "toolpath-not-finite", tone: Tone::Refusal },
-        Reached { said: refused(shallow.toolpath()), key: "toolpath-profile-deeper-than-flutes", tone: Tone::Refusal },
+        Reached { said: refused(shallow.toolpath()), key: "toolpath-deeper-than-flutes", tone: Tone::Refusal },
         Reached {
             said: refused(with(&block, Side::On, Leads { lead_in: arc, lead_out: Lead::Direct })),
             key: "toolpath-profile-lead-on-centreline",

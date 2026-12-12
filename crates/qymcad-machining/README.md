@@ -15,8 +15,9 @@ on a body; its contract and its step of the chain of real use check it.
 The plan lists the parts brought in, with its button that brings a part in again and its cross that takes it out,
 and the setups, each named by its place: a double click on the row of a setup reopens "Set up" on it, and Enter
 changes it as one step; its cross removes it with its operations. The operations follow in the order they are cut,
-each named by its kind and place ("Contour 1"): a double click reopens its tool on it, Enter changes it as one step,
-its cross removes it (`named.rs` names a setup and an operation as an item, one way for both). The button of the row
+each named by its kind and place ("Contour 1", "Pocket 2"): a double click reopens the tool of its kind on it, Enter
+changes it as one step, its cross removes it (`named.rs` names a setup and an operation as an item, one way for both,
+each sort of operation under a tag of its own). The button of the row
 of an operation writes its program (`output.rs`): its path laid as a program - the cutter changed in, the spindle on,
 the moves, the spindle off - written by `qymcad-post` for the controller of its setup, numbered by its place, offered
 to the person's chooser as `01_Contour 1` with the controller's extension (`BenchAsk::Export`).
@@ -33,13 +34,15 @@ its three operations of the section (make, change, remove a setup) read from one
 every setup is laid over the view (`Workbench::layouts`): its stock a veil a click passes through to the copy inside,
 its zero three arrows of a constant size with their letters and the number of its work offset ("Offset 1"; the
 word a controller writes for it is the post's).
-The tool "Cut contour" takes a flat face of a copy - its outer loop - or edges of a copy that close into one loop,
-selected before it at once or clicked, read off the copy the view shows into the chain a contour keeps (`chain.rs`):
-exact curves in their plane, named after their edges. The depth stands at an arrow down at the chain, from the top of
-the stock down to the chain until typed; the cutter's diameter and the step down in the box; "Inside" on its bar. The
+The tools "Cut contour" and "Clear pocket" (one tool of each sort of cut, `cut_tool.rs`) take a flat face of a copy -
+its outer loop, its holes the islands of a pocket - or edges of a copy that close into one loop, selected before it at
+once or clicked, read off the copy the view shows into the chain and the islands a cut keeps (`chain.rs`): exact curves
+in their plane, named after their edges. The depth stands at an arrow down at the chain, from the top of the stock down
+to the chain until typed; the cutter's diameter, the step down and the stepover of a pocket in the box; "Inside" on the
+bar of a contour. The
 path is drawn before Enter as `qymcad_cam::operation_path` computes it (`path_view.rs`, the one path of any operation for the preview, the view at rest and the program) and `Toolpath::drawn` lays it, in the four
 colours of a path (cut, rapid, lead, plunge); a path refused is said and Enter makes nothing; a part with no setup is
-said. Enter adds the contour to the last setup of its part as one step, read from one request by `contours.rs`. At
+said. Enter adds the cut to the last setup of its part as one step, read from one request by `cuts.rs`. At
 rest the path of every operation stands in the view beside the setups, drawn as the preview drew it and derived once
 by a job of the session under the digest of the operation, its part and its setup (`path_at_rest`), never every frame; the operation
 the tool reopened is shown by its preview alone.

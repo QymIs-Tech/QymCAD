@@ -1,0 +1,33 @@
+# Pocket
+
+A pocket clears the material inside a face of a part down to its depth, level by level, the cutter running round the
+islands that stand up in it.
+
+## Clearing a pocket
+
+1. Make a setup of the part (**Set up**).
+2. Select the flat floor of the pocket on the part on the table - its outer edge is the wall of the pocket, the holes in
+   it are the islands the cutter runs round - or the edges that close round the pocket, and press **Clear pocket** on
+   the bar. With nothing selected, press **Clear pocket** and click the floor or the edges.
+
+The path of the cutter is drawn at once: rings inside the walls and round the islands, from the middle out, at every
+level; the cuts in blue, the moves through the air in dashed yellow, the plunges in red. The **Depth** stands at the
+arrow down at the floor: it counts from the top of the stock and starts down to the floor itself. Type another depth,
+or drag the arrow. Type the **Cutter diameter**, the **Step down** of a level and the **Stepover** between the rings in
+the box beside it; the step starts at half the cutter, the stepover at 0.4 of it.
+
+Press Enter to add the pocket to the setup of the part, as one step: **Undo** takes it back. Esc leaves without adding
+it. A double click on the row of the pocket in the **Work plan** opens **Clear pocket** on it again.
+
+## When it did not work
+
+- **"The part has no setup".** Make a setup of the part first (**Set up**), then clear the pocket.
+- **"Missed: click a face or an edge of a part on the table".** The click was on empty space. Click the part, or press
+  Esc.
+- **"The face is not flat".** Select the flat floor, or the edges round it.
+- **"The contour does not close".** The edges selected leave a gap: select every edge round the pocket, or the floor.
+- **"The contour does not lie level in the setup".** The floor stands up on the table: a pocket is cleared at levels.
+  Select a face parallel to the table.
+- **"A stepover ... leaves ridges between the rings".** Type a stepover of at most half the cutter.
+- **The path is not drawn and a message at the tool says why.** The cutter is too big for the pocket, or the depth
+  runs past its flutes: type a smaller cutter or a smaller depth. Enter adds nothing while the path is refused.

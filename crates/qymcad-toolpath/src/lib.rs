@@ -34,7 +34,7 @@ mod said;
 mod tool;
 
 pub use drawn::{DrawnRun, RunKind};
-pub use input::{Heights, HeightsSpec, InputRefusal, Lead, LeadSize, Leads, StepDown};
+pub use input::{Heights, HeightsSpec, InputRefusal, Lead, LeadSize, Leads, StepDown, Stepover};
 pub use moves::{
     ArcTo, FeedRef, FeedTable, Leg, Motion, MotionShape, Move, MoveKind, MoveRefusal, Start, Toolpath, ToolpathWriter,
 };

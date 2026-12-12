@@ -4,13 +4,13 @@
 
 use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Closure, Contour, OffsetRefusal, OffsetSide};
-use qymcad_math::{Length, Point3, tol};
+use qymcad_math::{Length, Point3};
 
-use crate::cut::{Stand, Way, fed, rapid, way_round};
+use crate::cut::{Along, Pass, Stand, Way, pass, rapid, way_round};
 use crate::piece::{Piece, begun_mid_longest, pieces_of, reversed};
 use crate::{
-    Direction, FeedRef, FeedTable, FlatEndMill, Heights, InputRefusal, Motion, Move, MoveKind, MoveRefusal,
-    SpindleTurn, StepDown, Toolpath, ToolpathWriter,
+    Direction, FeedTable, FlatEndMill, Heights, InputRefusal, MoveKind, MoveRefusal, SpindleTurn, StepDown, Stepover,
+    Toolpath, ToolpathWriter,
 };
 
 /// The most rings a pocket is cleared by: a region a thousand times its stepover across, past any part of a router's
@@ -29,7 +29,7 @@ pub struct PocketJob<'a, T: Copy> {
     /// How deep each pass cuts below the one before.
     pub step_down: StepDown,
     /// How far each ring stands from the one before: at most the cutter's radius, so the whole region is cleared.
-    pub stepover: Length,
+    pub stepover: Stepover,
     /// How much material is left on the walls and round the islands.
     pub stock_to_leave: Length,
     /// The feeds the moves name.
@@ -54,32 +54,16 @@ impl<T: Copy> PocketJob<'_, T> {
     ///
     /// # Errors
     ///
-    /// [`PocketRefusal::DeeperThanFlutes`], [`PocketRefusal::StepoverPastRadius`],
-    /// [`PocketRefusal::StepoverNotPositive`], [`PocketRefusal::StockPastTool`] for values the pocket cannot take;
+    /// [`PocketRefusal::Input`] with [`InputRefusal::DeeperThanFlutes`], [`InputRefusal::StepoverPastRadius`] or
+    /// [`InputRefusal::StockPastTool`] for values the pocket cannot take;
     /// [`PocketRefusal::ToolTooBig`] where nothing of the region is left for the cutter;
     /// [`PocketRefusal::TooManyRings`] for a stepover far too small; [`PocketRefusal::Input`] for too many passes;
     /// [`PocketRefusal::Offset`], [`PocketRefusal::PieceNotLaid`] and [`PocketRefusal::Move`] for a fault of the
     /// strategy.
     pub fn toolpath(&self) -> Result<Toolpath, PocketRefusal> {
-        let depth = self.heights.depth();
-        if depth.mm > self.tool.flute_length().mm + tol::SAME_POINT.mm {
-            return Err(PocketRefusal::DeeperThanFlutes { depth, flute_length: self.tool.flute_length() });
-        }
-        let radius = self.tool.radius();
-        if !self.stepover.mm.is_finite() || self.stepover.mm <= tol::SAME_POINT.mm {
-            return Err(PocketRefusal::StepoverNotPositive { stepover: self.stepover });
-        }
-        if self.stepover.mm > radius.mm + tol::SAME_POINT.mm {
-            return Err(PocketRefusal::StepoverPastRadius { stepover: self.stepover, radius });
-        }
-        let stock = self.stock_to_leave;
-        if !stock.mm.is_finite() {
-            return Err(PocketRefusal::Input(InputRefusal::NotFinite));
-        }
-        let keep = radius.mm + stock.mm;
-        if keep <= tol::SAME_POINT.mm {
-            return Err(PocketRefusal::StockPastTool { stock, radius });
-        }
+        crate::cut::within_flutes(self.heights, self.tool).map_err(PocketRefusal::Input)?;
+        self.stepover.fits(self.tool).map_err(PocketRefusal::Input)?;
+        let keep = crate::cut::keep_beside(self.tool, self.stock_to_leave).map_err(PocketRefusal::Input)?;
         let levels = self.heights.levels(self.step_down).map_err(PocketRefusal::Input)?;
         let rings = self.rings(keep)?;
         let mut writer = ToolpathWriter::new(self.feeds);
@@ -91,7 +75,7 @@ impl<T: Copy> PocketJob<'_, T> {
     fn rings(&self, keep: f64) -> Result<Vec<Ring>, PocketRefusal> {
         let mut by_ring: Vec<Vec<Ring>> = Vec::new();
         for place in 0..=MOST_RINGS {
-            let distance = keep + self.stepover.mm * f64::from(qymcad_value::count32(place));
+            let distance = keep + self.stepover.length().mm * f64::from(qymcad_value::count32(place));
             let shrunk = self.region.shrunk(Length::mm(distance)).map_err(PocketRefusal::Offset)?;
             if shrunk.is_empty() {
                 if by_ring.is_empty() {
@@ -137,15 +121,8 @@ impl<T: Copy> PocketJob<'_, T> {
             for ring in rings {
                 let Some(start) = ring.pieces.first() else { continue };
                 let Some(end) = ring.pieces.last() else { continue };
-                writer.push(rapid(MoveKind::Rapid, Point3::at(start.start(), retract))?)?;
-                writer.push(Move::new(
-                    MoveKind::Plunge,
-                    Motion::Line { to: Point3::at(start.start(), z), feed: FeedRef::Plunge },
-                )?)?;
-                for piece in &ring.pieces {
-                    writer.push(fed(MoveKind::Cut, *piece, z)?)?;
-                }
-                writer.push(rapid(MoveKind::Retract, Point3::at(end.end(), retract))?)?;
+                let along = [Along { kind: MoveKind::Cut, pieces: &ring.pieces }];
+                pass(writer, &Pass { down: start.start(), up: end.end(), along: &along, z, retract })?;
                 last = end.end();
             }
         }
@@ -157,32 +134,6 @@ impl<T: Copy> PocketJob<'_, T> {
 /// Why a pocket was not laid.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PocketRefusal {
-    /// The depth runs past the flutes of the cutter.
-    DeeperThanFlutes {
-        /// The depth.
-        depth: Length,
-        /// The length of the flutes.
-        flute_length: Length,
-    },
-    /// The stepover is zero, below it or not a number.
-    StepoverNotPositive {
-        /// The stepover.
-        stepover: Length,
-    },
-    /// The stepover runs past the cutter's radius: corners of material would be left between the rings.
-    StepoverPastRadius {
-        /// The stepover.
-        stepover: Length,
-        /// The radius.
-        radius: Length,
-    },
-    /// The stock takes the cutter's centre past the walls.
-    StockPastTool {
-        /// The stock.
-        stock: Length,
-        /// The radius.
-        radius: Length,
-    },
     /// Nothing of the region is left for a cutter of this diameter.
     ToolTooBig {
         /// The diameter.

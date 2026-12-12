@@ -85,20 +85,26 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
 
 - `pub struct CamOperation` - An operation of a setup.
 - `impl CamOperation`
-  - `pub fn chain(&self) -> &ChainTaken` - The chain it runs along: the part whose copy it cuts on is its part.
+  - `pub fn chain(&self) -> &ChainTaken` - The chain it runs along, or the outline it clears inside: the part whose copy it cuts on is its part.
+  - `pub fn cutter(&self) -> Cutter` - The cutter it cuts with, whatever its kind.
+  - `pub fn heights(&self) -> OpHeights` - Its four heights, whatever its kind.
   - `pub fn part(&self) -> PartCopyId` - The part whose copy it cuts.
 - `impl OperationKind`
-  - `pub fn job_values(&self) -> Result<JobValues, InputRefusal>` - The values of the operation as the toolpath takes them, whatever its kind ([`ContourRecord::job_values`]).
+  - `pub fn job_values(&self) -> Result<JobValues, InputRefusal>` - The values every cut of the operation takes, whatever its kind: the cutter, its number, the step down, the feeds and the spindle, made by their makers ([`JobValues`]).
+  - `pub fn shape_refused(&self) -> Option<crate::CamRefusal>` - Why the shape of the operation is not taken beyond its chain, or `None`: an island of a pocket that does not close, or does not lie whole inside the outline.
+  - `pub fn values_refused(&self) -> Option<InputRefusal>` - Why the values of the operation are not taken by the toolpath, or `None`: those every cut takes ([`OperationKind::job_values`]) and those of its kind: the leads of a contour, the stepover of a pocket against its cutter.
 - `pub enum OperationKind` - What an operation does.
 - `pub struct ContourRecord` - THE 2D CONTOUR as the document keeps it.
 - `pub struct ChainEdge` - One edge of a chain: the copy's name of it and its curve in the plane of the chain.
 - `pub struct ChainTaken` - A CHAIN OF EDGES OF A COPY as it was taken: the plane they lie in, in the frame of the copy, and its edges in running order.
 - `impl ChainTaken`
   - `pub fn contour(&self) -> Result<Contour<NameId>, crate::CamRefusal>` - The edges as one contour tagged by their names: the one reading of a chain, for its check and for its path.
+- `fn closed_contour(edges: &[ChainEdge]) -> Result<Contour<NameId>, crate::CamRefusal>` - The edges of a chain or an island as one closed contour tagged by their names: the one reading of edges kept.
 - `pub enum ContourSide` - Where the cutter runs relative to a closed chain: the sides of [`qymcad_toolpath::Side`] a contour of a part is cut on - the outline and a hole.
 - `pub struct Cutter` - The flat end mill of an operation, as the person typed it: the number the controller knows it by and its sizes.
 - `impl Cutter`
   - `pub const DEFAULT: Cutter` - The cutter of a fresh contour: T1, 6 mm, two flutes 22 mm long - the common end mill of a router in wood and plastics.
+  - `pub fn radius(self) -> Length` - Half its diameter: the radius, and the step down and the leads of a fresh cut.
   - `pub fn mill(self) -> Result<FlatEndMill, InputRefusal>` - The cutter as the toolpath takes it.
 - `pub struct OpHeights` - The four heights of an operation, each a reference and an offset from it.
 - `impl OpHeights`
@@ -111,9 +117,21 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
 - `pub enum OpLeads` - How every pass is entered and left: one choice for both ends.
 - `impl ContourRecord`
   - `pub fn of(chain: ChainTaken) -> ContourRecord` - A fresh contour along `chain`, outside it, with the defaults of a router: the cutter, the heights and the rates of their `DEFAULT`, a pass half the diameter deep, arc leads of half the diameter, climb.
-  - `pub fn values_refused(&self) -> Option<InputRefusal>` - Why the values of the record are not taken by the toolpath, or `None` ([`ContourRecord::job_values`]).
-  - `pub fn job_values(&self) -> Result<JobValues, InputRefusal>` - THE VALUES OF THE RECORD AS THE TOOLPATH TAKES THEM, each made by its own maker: the one making of them, for the check of an operation, a file read and the path computed alike.
-- `pub struct JobValues` - The values of a contour as the toolpath takes them ([`ContourRecord::job_values`]).
+  - `pub fn job_values(&self) -> Result<JobValues, InputRefusal>` - The values every cut of the contour takes ([`JobValues`]).
+  - `pub fn leads(&self) -> Result<Leads, InputRefusal>` - The leads of the record as the toolpath takes them: one choice for both ends of every pass.
+- `pub struct PocketRecord` - THE 2D POCKET as the document keeps it.
+- `pub struct IslandTaken` - An island of a pocket: its edges in running order, closed, in the 2D coordinates of the plane of the outline.
+- `impl IslandTaken`
+  - `pub fn contour(&self) -> Result<Contour<NameId>, crate::CamRefusal>` - The edges as one closed contour tagged by their names, read as [`ChainTaken::contour`] reads a chain.
+- `impl PocketRecord`
+  - `pub const STEPOVER_SHARE: f64` - The share of the diameter a fresh pocket steps over: 0.4, under the half that clears every place of the region, the stepover a router's end mill takes in wood without chatter.
+  - `pub fn of(outline: ChainTaken, islands: Vec<IslandTaken>) -> PocketRecord` - A fresh pocket of `outline` round `islands`, with the defaults of a router: the cutter, the heights and the rates of their `DEFAULT`, a level half the diameter deep, a stepover of 0.4 of it, no stock left, climb.
+  - `pub fn stepover(&self) -> Result<Stepover, InputRefusal>` - The stepover of the record as the toolpath takes it, checked against its cutter ([`Stepover::fits`]).
+  - `pub fn job_values(&self) -> Result<JobValues, InputRefusal>` - The values every cut of the pocket takes ([`JobValues`]).
+- `struct CutAsk` - What every cut is asked with, read off its record.
+- `pub struct JobValues` - The values every cut of an operation takes, as the toolpath takes them ([`OperationKind::job_values`]).
+- `impl JobValues`
+  - `fn of(ask: CutAsk) -> Result<JobValues, InputRefusal>` - THE ONE MAKING of the values every cut takes, each by its own maker: for the check of an operation, a file read, the path computed and the program written alike.
 - `pub struct OperationEntry` - One operation of the section with its id.
 
 ## `qymcad_cam::path`
@@ -123,8 +141,13 @@ The toolpath of an operation, computed from its record, the setup it is cut in a
 - `pub struct PathInput` - What a path is computed from: the operation, the setup it is cut in as measured, the part its chain lies on.
 - `pub struct PathOf` - What a path was computed as: the moves in the frame of the setup - its zero the origin, the axes of the world, as the machine reads them - and where that zero stands in the world.
 - `pub struct OperationInput` - What the path of any operation is computed from: the operation, its setup as measured, the part it cuts.
-- `pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF AN OPERATION, whatever its kind: the one door the preview of its tool, the view at rest and the program written read a path by, each kind computed by its strategy ([`contour_path`] for a contour).
-- `pub fn contour_path(input: PathInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A CONTOUR: its chain carried from the copy into the world by where the copy stands, laid on the XY plane of the setup, its heights resolved against the top of the stock, the chain and the zero, the 2D profile run.
+- `pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF AN OPERATION, whatever its kind: the one door the preview of its tool, the view at rest and the program written read a path by, each kind computed by its strategy ([`contour_path`], [`pocket_path`]).
+- `pub fn contour_path(input: PathInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A CONTOUR: its chain laid in the XY plane of its setup, its heights resolved against the top of the stock, the chain and the zero, the 2D profile run.
+- `pub struct PocketInput` - What the path of a pocket is computed from: the record, the setup it is cut in as measured, the part its outline lies on.
+- `pub fn pocket_path(input: PocketInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A POCKET: its outline laid in the XY plane of its setup, its islands carried by the same map, the region they bound cleared by the 2D pocket, its heights resolved as a contour's are.
+- `struct LayAsk` - What a chain is laid in its setup from.
+- `struct LaidChain` - A chain laid in the XY plane of its setup.
+- `fn laid_in_setup(ask: LayAsk<'_>) -> Result<LaidChain, CamRefusal>` - THE CHAIN LAID IN ITS SETUP: of the copy the part holds now, carried from the copy into the world by where the copy stands, square to the Z of the setup, mapped onto the XY plane of the setup.
 - `struct HeightRefs` - What the heights of an operation are measured from, in the frame of the setup.
 - `fn heights_of(heights: OpHeights, refs: HeightRefs) -> Result<Heights, qymcad_toolpath::InputRefusal>` - The four heights resolved, each its reference plus its offset, checked in their order by the toolpath.
 
@@ -150,7 +173,7 @@ The operations on the records of the CAM section that copy no shape: make, chang
 - `fn operation_change_refused(section: &CamSection, ask: &OperationChangeAsk) -> Option<CamRefusal>` - Why the operation of `ask` may not change: none such, asked as it is, or its record.
 - `pub(crate) fn applied(section: &mut CamSection, op: &RecordOp) -> Result<Made, CamRefusal>` - `op` applied to `section`, checked before: the record it made or changed.
 - `impl CamSection`
-  - `pub(crate) fn record_refused(&self, op: &CamOperation, age: ChainAge) -> Option<CamRefusal>` - THE CHECK OF A RECORD of an operation: its setup held, the part of its chain one the setup machines, the chain taken from a copy of the age `age` allows, closed, its values taken by the toolpath.
+  - `pub(crate) fn record_refused(&self, op: &CamOperation, age: ChainAge) -> Option<CamRefusal>` - THE CHECK OF A RECORD of an operation: its setup held, the part of its chain one the setup machines, the chain taken from a copy of the age `age` allows, closed, the islands of a pocket closed, its values taken by the toolpath.
 
 ## `qymcad_cam::refusal`
 

@@ -16,7 +16,7 @@ use qymcad_tool::{
     WorkbenchId,
 };
 
-use crate::named::{SectionRecord, opened, record_row, removed};
+use crate::named::{Named, OperationSort, SectionRecord, SetupSort, opened, record_row, removed};
 use crate::section::{CamStep, held_in};
 
 /// The code of the list of the parts.
@@ -123,14 +123,15 @@ pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, code: &SectionCode
     }
     let Ok(id) = RowCode::new(PARTS) else { return Vec::new() };
     let mut rows = vec![UiRow::List(ListRow { id, items, picks: vec![WantKind::Body], carry: ListCarry::Fixed })];
-    rows.extend(record_list(section.setups().map(|entry| entry.id)));
-    rows.extend(record_list(section.operations().map(|entry| entry.id)));
+    rows.extend(record_list(section.setups().map(|entry| Named { id: entry.id, sort: SetupSort::Setup })));
+    let operations = section.operations().map(|entry| Named { id: entry.id, sort: OperationSort::of(&entry.op.kind) });
+    rows.extend(record_list(operations));
     rows
 }
 
-/// The list of the plan of the records `ids`, in their order; none while there is none.
-fn record_list<R: SectionRecord>(ids: impl Iterator<Item = R>) -> Option<UiRow> {
-    let items: Vec<ListItem> = ids.enumerate().filter_map(|(place, id)| record_row(place, id)).collect();
+/// The list of the plan of `records`, in their order; none while there is none.
+fn record_list<R: SectionRecord>(records: impl Iterator<Item = Named<R>>) -> Option<UiRow> {
+    let items: Vec<ListItem> = records.enumerate().filter_map(|(place, named)| record_row(place, named)).collect();
     let id = RowCode::new(R::ROWS).ok()?;
     (!items.is_empty()).then(|| UiRow::List(ListRow { id, items, picks: Vec::new(), carry: ListCarry::Fixed }))
 }

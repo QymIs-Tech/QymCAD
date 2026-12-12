@@ -140,13 +140,7 @@ pub fn nonzero_filled(loops: &[Contour<()>]) -> Vec<Contour<()>> {
         loops.iter().filter(|one| one.signed_area() * outer_turn > 0.0).cloned().collect();
     let mut held: Vec<Held<'_>> = Vec::new();
     for counter in loops.iter().filter(|one| one.signed_area() * outer_turn < 0.0) {
-        let holder = strokes
-            .iter()
-            .enumerate()
-            .filter(|(_, stroke)| stroke.bounds().meets(counter.bounds()) && stroke.holds_whole(counter))
-            .min_by(|a, b| a.1.signed_area().abs().total_cmp(&b.1.signed_area().abs()))
-            .map(|(at, _)| at);
-        match holder {
+        match counter.smallest_holder(&strokes) {
             Some(holder) => held.push(Held { counter, holder }),
             None => strokes.push(counter.canonical(Winding::of_signed(outer_turn))),
         }

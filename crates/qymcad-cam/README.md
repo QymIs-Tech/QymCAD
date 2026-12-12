@@ -20,10 +20,12 @@ sides, one over the top), where its zero stands on the top of the stock (`ZeroAt
 its programs are written for (by the `ResourceId` of its description); `CamSection::measured` is the one measure of its stock and zero. A
 `CamOperation` belongs to a setup and keeps what it was asked with: the 2D contour (`ContourRecord`) a chain of edges
 of a copy taken with their exact curves (`ChainTaken`), its side, cutter, heights from their references, step, rates,
-leads and direction (`qymcad_toolpath::Direction`); its values are checked by the makers of `qymcad-toolpath`. An operation is made
+leads and direction (`qymcad_toolpath::Direction`); the 2D pocket (`PocketRecord`) the chain as its outline, the holes of
+the face as its islands (`IslandTaken`, in the plane of the outline), its cutter, heights, step down, stepover, stock
+left and direction; its values are checked by the makers of `qymcad-toolpath`. An operation is made
 on the copy its part holds now; one kept from a copy before stays, stale, until it is changed. The operations keep the order they are
 cut in. Making, changing and removing a setup and an operation are operations of the section too, through the same
-`apply`; a setup removed takes its operations, a part a setup machines is not taken out. The path of a contour is
+`apply`; a setup removed takes its operations, a part a setup machines is not taken out. The path of an operation is
 computed from its record, its setup and its part (`operation_path`, by its kind), never kept: a chain not level in the setup or of an
 earlier copy is refused. Every refusal is a `CamRefusal` said in words.
 
@@ -33,10 +35,10 @@ earlier copy is refused. Every refusal is a `CamRefusal` said in words.
 - `PartExtent` - how far a part's copy reaches where it is laid
 - `Setup`, `Setup::of`, `Setup::first_controller`, `SetupId`, `SetupEntry`, `Stock`, `Margins`, `MarginsAsked`, `Margins::new`, `Margins::DEFAULT`, `Margins::MOST`, `Margins::side`, `Margins::top`, `ZeroAt`, `ZeroAt::ALL`, `ZeroAt::DEFAULT`, `ZeroAt::on`, `TopCorner`, `CamSection::setups`, `CamSection::setup`, `CamSection::setups_of` - a setup and its values
 - `CamSection::measured`, `SetupLaid` - THE measure of a setup: the box of its stock and the point of its zero
-- `CamOperation`, `CamOperation::chain`, `OperationKind`, `OperationId`, `OperationEntry`, `ContourRecord`, `ContourRecord::of`, `ContourRecord::values_refused`, `ContourRecord::job_values`, `JobValues`, `ChainTaken`, `ChainTaken::contour`, `ChainEdge`, `ContourSide`, `Cutter`, `Cutter::DEFAULT`, `Cutter::mill`, `OpHeights`, `OpHeights::DEFAULT`, `HeightAt`, `HeightFrom`, `OpRates`, `OpRates::DEFAULT`, `OpLeads`, `CamSection::operations`, `CamSection::operation`, `CamSection::operations_of` - an operation of a setup and the values it was asked with
+- `CamOperation`, `CamOperation::chain`, `CamOperation::cutter`, `CamOperation::heights`, `OperationKind`, `OperationId`, `OperationEntry`, `ContourRecord`, `ContourRecord::of`, `ContourRecord::job_values`, `ContourRecord::leads`, `PocketRecord`, `PocketRecord::of`, `PocketRecord::job_values`, `PocketRecord::stepover`, `PocketRecord::STEPOVER_SHARE`, `IslandTaken`, `IslandTaken::contour`, `JobValues`, `ChainTaken`, `ChainTaken::contour`, `ChainEdge`, `ContourSide`, `Cutter`, `Cutter::DEFAULT`, `Cutter::mill`, `OpHeights`, `OpHeights::DEFAULT`, `HeightAt`, `HeightFrom`, `OpRates`, `OpRates::DEFAULT`, `OpLeads`, `CamSection::operations`, `CamSection::operation`, `CamSection::operations_of` - an operation of a setup and the values it was asked with
 - `CamOp`, `RecordOp`, `ImportAsk`, `ReimportAsk`, `RemoveAsk`, `SetupChangeAsk`, `OperationChangeAsk`, `Bring`, `CopyHeld`, `check`, `apply`, `Applied`, `Made` - the operations of the section, checked and applied purely into a change of the add-on's section; a copy not taken yet is judged by its sources and not applied
-- `operation_path`, `OperationInput`, `CamOperation::part`, `OperationKind::job_values` - THE path and the values of any operation, by its kind
-- `contour_path`, `PathInput`, `PathOf` - THE path of a contour: its chain carried from the copy into the XY plane of its setup, the heights resolved against the stock, the chain and the zero, the 2D profile of `qymcad-toolpath` run; the preview, the path at rest and the program read only this
+- `operation_path`, `OperationInput`, `CamOperation::part`, `OperationKind::job_values`, `OperationKind::values_refused`, `OperationKind::shape_refused` - THE path and the values of any operation, by its kind
+- `contour_path`, `PathInput`, `pocket_path`, `PocketInput`, `PathOf` - the path of a contour and of a pocket: its chain (and the islands of a pocket) carried from the copy into the XY plane of its setup, the heights resolved against the stock, the chain and the zero, the 2D profile or the 2D pocket of `qymcad-toolpath` run; read through `operation_path`
 - `Fingerprint`, `Drift`, `Seen`, `drift` - whether a part changed in the CAD since it was copied, or was only rebuilt
 - `read_section`, `write_section`, `SECTION_VERSION` - the main bytes of the section, with their own version
 - `CamRefusal` - why, in words
@@ -45,5 +47,5 @@ earlier copy is refused. Every refusal is a `CamRefusal` said in words.
 - depend on the kernel, the session, a workbench or the interface: the shape bytes come in as values, the refusals go
   out as phrases
 - change a section other than through `apply`
-- compute the path of an operation anywhere but `operation_path` (`contour_path` for a contour), or offset a curve itself
+- compute the path of an operation anywhere but `operation_path` (`contour_path` for a contour, `pocket_path` for a pocket), or offset a curve itself
 - raise the schema of the document: the section's own version moves instead

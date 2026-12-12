@@ -6,16 +6,16 @@
 use std::sync::Arc;
 
 use crate::chain::ChainRead;
-use crate::contours::contour_asked;
-use crate::named::named;
+use crate::cuts::cut_asked;
+use crate::named::{OperationSort, named};
 use crate::setups::asked;
 use qymcad_cam::{
-    Bring, CamOp, CamOperation, CamSection, CopyHeld, ImportAsk, OperationChangeAsk, OperationId, OperationKind,
-    PartCopyId, PartSource, RecordOp, ReimportAsk, RemoveAsk, Setup, SetupChangeAsk, SetupId, read_section,
+    Bring, CamOp, CamOperation, CamSection, CopyHeld, ImportAsk, OperationChangeAsk, OperationId, PartCopyId,
+    PartSource, RecordOp, ReimportAsk, RemoveAsk, Setup, SetupChangeAsk, SetupId, read_section,
 };
 use qymcad_doc::{AnyId, BodyRef, DocView, ItemRef, Refusal, RefusalPlace, Section, SectionChange, part_of_body};
 use qymcad_math::Box3;
-use qymcad_phrase::{Phrase, Said, Tone, key};
+use qymcad_phrase::{Key, Phrase, Said, Tone, key};
 use qymcad_select::Picked;
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{OpCode, SectionCode, SectionCtx, SectionOp, SectionOpHead, SectionRequest, SlotValue};
@@ -35,27 +35,46 @@ pub(crate) enum CamStep {
     ChangeSetup,
     /// Remove the setup named and its operations.
     RemoveSetup,
-    /// Make a 2D contour along the chain picked on a copy, in the setup of its part.
-    AddContour,
-    /// Change the contour named to what the request asks.
-    ChangeContour,
+    /// Make a cut of the sort along or inside the chain picked on a copy, in the setup of its part.
+    AddCut(OperationSort),
+    /// Change the cut of the sort named to what the request asks.
+    ChangeCut(OperationSort),
     /// Remove the operation named.
     RemoveOperation,
 }
 
 impl CamStep {
     /// Every step, in the order they are registered.
-    pub(crate) const ALL: [CamStep; 9] = [
+    pub(crate) const ALL: [CamStep; 11] = [
         CamStep::Import,
         CamStep::Reimport,
         CamStep::Remove,
         CamStep::AddSetup,
         CamStep::ChangeSetup,
         CamStep::RemoveSetup,
-        CamStep::AddContour,
-        CamStep::ChangeContour,
+        CamStep::AddCut(OperationSort::Contour),
+        CamStep::ChangeCut(OperationSort::Contour),
+        CamStep::AddCut(OperationSort::Pocket),
+        CamStep::ChangeCut(OperationSort::Pocket),
         CamStep::RemoveOperation,
     ];
+
+    /// The name of the step of the document it makes.
+    pub(crate) fn name(self) -> Key {
+        match self {
+            CamStep::Import => key!("cam-step-import"),
+            CamStep::Reimport => key!("cam-step-reimport"),
+            CamStep::Remove => key!("cam-step-remove"),
+            CamStep::AddSetup => key!("cam-step-setup-add"),
+            CamStep::ChangeSetup => key!("cam-step-setup-change"),
+            CamStep::RemoveSetup => key!("cam-step-setup-remove"),
+            CamStep::AddCut(OperationSort::Contour) => key!("cam-step-contour"),
+            CamStep::ChangeCut(OperationSort::Contour) => key!("cam-step-contour-change"),
+            CamStep::AddCut(OperationSort::Pocket) => key!("cam-step-pocket"),
+            CamStep::ChangeCut(OperationSort::Pocket) => key!("cam-step-pocket-change"),
+            CamStep::RemoveOperation => key!("cam-step-operation-remove"),
+        }
+    }
 
     /// The code of the operation.
     pub(crate) fn code(self) -> &'static str {
@@ -66,8 +85,10 @@ impl CamStep {
             CamStep::AddSetup => "setup-add",
             CamStep::ChangeSetup => "setup-change",
             CamStep::RemoveSetup => "setup-remove",
-            CamStep::AddContour => "contour",
-            CamStep::ChangeContour => "contour-change",
+            CamStep::AddCut(OperationSort::Contour) => "contour",
+            CamStep::ChangeCut(OperationSort::Contour) => "contour-change",
+            CamStep::AddCut(OperationSort::Pocket) => "pocket",
+            CamStep::ChangeCut(OperationSort::Pocket) => "pocket-change",
             CamStep::RemoveOperation => "operation-remove",
         }
     }
@@ -230,19 +251,17 @@ impl CamSectionOp {
                 Ok(CamOp::Record(RecordOp::ChangeSetup(SetupChangeAsk { id, setup })))
             }
             CamStep::RemoveSetup => Ok(CamOp::Record(RecordOp::RemoveSetup(named(request)?))),
-            CamStep::AddContour => {
+            CamStep::AddCut(sort) => {
                 let read = ChainRead { doc: ctx.doc, facts: ctx.facts, section: held, code: &self.section };
-                let asked = contour_asked(request, read)?;
-                let kind = OperationKind::Contour(asked.record);
-                Ok(CamOp::Record(RecordOp::AddOperation(CamOperation { setup: asked.setup, name: None, kind })))
+                Ok(CamOp::Record(RecordOp::AddOperation(cut_asked(request, read, sort)?.operation())))
             }
-            CamStep::ChangeContour => {
+            CamStep::ChangeCut(sort) => {
                 let id: OperationId = named(request)?;
                 let read = ChainRead { doc: ctx.doc, facts: ctx.facts, section: held, code: &self.section };
-                let asked = contour_asked(request, read)?;
+                let asked = cut_asked(request, read, sort)?;
                 // the name it was given stays
                 let name = held.operation(id).and_then(|was| was.name.clone());
-                let op = CamOperation { setup: asked.setup, name, kind: OperationKind::Contour(asked.record) };
+                let op = CamOperation { name, ..asked.operation() };
                 Ok(CamOp::Record(RecordOp::ChangeOperation(OperationChangeAsk { id, op })))
             }
             CamStep::RemoveOperation => Ok(CamOp::Record(RecordOp::RemoveOperation(named(request)?))),
@@ -252,18 +271,7 @@ impl CamSectionOp {
 
 impl SectionOp for CamSectionOp {
     fn head(&self) -> SectionOpHead {
-        let name = match self.step {
-            CamStep::Import => key!("cam-step-import"),
-            CamStep::Reimport => key!("cam-step-reimport"),
-            CamStep::Remove => key!("cam-step-remove"),
-            CamStep::AddSetup => key!("cam-step-setup-add"),
-            CamStep::ChangeSetup => key!("cam-step-setup-change"),
-            CamStep::RemoveSetup => key!("cam-step-setup-remove"),
-            CamStep::AddContour => key!("cam-step-contour"),
-            CamStep::ChangeContour => key!("cam-step-contour-change"),
-            CamStep::RemoveOperation => key!("cam-step-operation-remove"),
-        };
-        SectionOpHead { op: self.code.clone(), name: builtin(name) }
+        SectionOpHead { op: self.code.clone(), name: builtin(self.step.name()) }
     }
 
     /// The bodies brought in, or the body that stands for the part brought in again now.
@@ -280,8 +288,8 @@ impl SectionOp for CamSectionOp {
             | CamStep::AddSetup
             | CamStep::ChangeSetup
             | CamStep::RemoveSetup
-            | CamStep::AddContour
-            | CamStep::ChangeContour
+            | CamStep::AddCut(_)
+            | CamStep::ChangeCut(_)
             | CamStep::RemoveOperation => Vec::new(),
         }
     }

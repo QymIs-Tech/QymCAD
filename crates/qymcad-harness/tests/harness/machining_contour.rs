@@ -9,15 +9,7 @@ use qymcad_harness::{Driver, Fixture};
 use qymcad_phrase::key;
 use qymcad_tool::{Aim, code};
 
-use crate::machining::cam_section;
-
-/// The pixels of the picture of the view near the colour of a cut of a toolpath.
-fn cut_pixels(driver: &mut Driver) -> usize {
-    let cut = crate::sketch::role_colour(driver, qymcad_scheme::Role::ToolpathCut);
-    let picture = driver.picture(qymcad_harness::CHECK_PICTURE).expect("a picture of the view");
-    let near = |a: u8, b: u8| a.abs_diff(b) <= 24;
-    picture.pixels().iter().filter(|p| near(p.r, cut.r()) && near(p.g, cut.g()) && near(p.b, cut.b())).count()
-}
+use crate::machining::{cam_section, cut_pixels};
 
 /// The top of the copy of the block clicked, and "Cut contour" run.
 fn contour_on_the_top(driver: &mut Driver) {
@@ -26,15 +18,15 @@ fn contour_on_the_top(driver: &mut Driver) {
     qymcad_harness::run_on(driver, run).expect("the command run on the top of the copy");
 }
 
-/// The contours the section holds: their sides and how many edges their chains run along.
+/// The contours the section holds: their sides and how many edges their chains run along; an operation of another
+/// kind is a fault of these checks, which make contours only.
 fn contours(section: &CamSection) -> Vec<ContourSide> {
     section
         .operations()
-        .map(|entry| match &entry.op.kind {
-            OperationKind::Contour(contour) => {
-                assert_eq!(contour.chain.edges.len(), 4, "the contour of the top of the block runs along four edges");
-                contour.side
-            }
+        .map(|entry| {
+            let OperationKind::Contour(contour) = &entry.op.kind else { panic!("an operation not a contour") };
+            assert_eq!(contour.chain.edges.len(), 4, "the contour of the top of the block runs along four edges");
+            contour.side
         })
         .collect()
 }
@@ -89,7 +81,7 @@ fn a_part_with_no_setup_is_said_and_enter_adds_nothing() {
     let mut driver = crate::start("machining-contour-no-setup");
     Fixture::BlockInMachining.build(&mut driver).expect("the block brought in");
     contour_on_the_top(&mut driver);
-    let said = driver.say(key!("cam-contour-no-setup"));
+    let said = driver.say(key!("cam-cut-no-setup"));
     assert!(!driver.widgets(&said).is_empty(), "the part with no setup is not said on the window");
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
@@ -101,8 +93,7 @@ fn a_part_with_no_setup_is_said_and_enter_adds_nothing() {
 fn cutter_of_the_contour(driver: &Driver) -> Option<f64> {
     let section = cam_section(driver);
     let entry = section.operations().next()?;
-    let OperationKind::Contour(contour) = &entry.op.kind;
-    Some(contour.cutter.size.diameter.mm)
+    Some(entry.op.cutter().size.diameter.mm)
 }
 
 /// A CONTOUR IS REOPENED FROM ITS ROW OF THE PLAN, CHANGED AS ONE STEP, AND TAKEN OUT BY ITS CROSS: the contour of the

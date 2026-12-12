@@ -7,6 +7,8 @@
 use qymcad_math::{Length, tol};
 use qymcad_value::{CountRange, Stride, steps_of};
 
+use crate::FlatEndMill;
+
 /// The most passes or pecks one depth is divided into: 10 000 is 100 mm taken 0.01 mm at a time, past any depth a
 /// 2.5D strategy cuts or a drill reaches; a step that asks more is a typing slip, and the program it would make is
 /// millions of lines.
@@ -130,6 +132,47 @@ impl StepDown {
     }
 }
 
+/// How far each ring of a pocket stands from the one before: finite and above zero. Made only by [`Stepover::new`];
+/// whether it fits a cutter - at most its radius, so the rings leave no ridge between them - is [`Stepover::fits`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stepover {
+    step: Length,
+}
+
+impl Stepover {
+    /// The stepover of `step`.
+    ///
+    /// # Errors
+    ///
+    /// [`InputRefusal::StepoverNotPositive`] for a step not finite or not above zero.
+    pub fn new(step: Length) -> Result<Stepover, InputRefusal> {
+        if positive(step.mm) {
+            Ok(Stepover { step })
+        } else {
+            Err(InputRefusal::StepoverNotPositive { stepover: step })
+        }
+    }
+
+    /// WHETHER THE STEPOVER FITS `tool`: at most its radius, so the rings it lays leave no ridge between them.
+    ///
+    /// # Errors
+    ///
+    /// [`InputRefusal::StepoverPastRadius`] for a step past the radius of `tool`.
+    pub fn fits(self, tool: FlatEndMill) -> Result<(), InputRefusal> {
+        let radius = tool.radius();
+        if self.step.mm > radius.mm + tol::SAME_POINT.mm {
+            return Err(InputRefusal::StepoverPastRadius { stepover: self.step, radius });
+        }
+        Ok(())
+    }
+
+    /// The step.
+    #[must_use]
+    pub fn length(self) -> Length {
+        self.step
+    }
+}
+
 /// The size of a lead: its length if straight, its radius if an arc; longer than [`tol::SAME_POINT`] (an arc of a
 /// shorter radius has no centre to turn about) and at most 1000 mm. Made only by
 /// [`LeadSize::new`].
@@ -214,6 +257,32 @@ pub enum InputRefusal {
     StepDownNotPositive {
         /// The step asked.
         step: Length,
+    },
+    /// A stepover is not above zero.
+    StepoverNotPositive {
+        /// The stepover asked.
+        stepover: Length,
+    },
+    /// A stepover runs past the cutter's radius: ridges of material would be left between the rings.
+    StepoverPastRadius {
+        /// The stepover asked.
+        stepover: Length,
+        /// The radius of the cutter.
+        radius: Length,
+    },
+    /// The depth runs past the flutes: the shank would rub the wall.
+    DeeperThanFlutes {
+        /// The depth asked.
+        depth: Length,
+        /// The flute length of the cutter.
+        flute_length: Length,
+    },
+    /// Stock below zero by the radius of the cutter or more: the centre would stand on the walls or past them.
+    StockPastTool {
+        /// The stock asked.
+        stock: Length,
+        /// The radius of the cutter.
+        radius: Length,
     },
     /// A lead is not above zero or longer than the longest taken.
     LeadOutOfRange {

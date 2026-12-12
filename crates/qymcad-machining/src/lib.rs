@@ -6,8 +6,8 @@
 mod bring_in;
 mod chain;
 mod command;
-mod contour_tool;
-mod contours;
+mod cut_tool;
+mod cuts;
 mod laid;
 mod marks;
 mod named;
@@ -93,10 +93,12 @@ impl MachiningBench {
         reg.command(setup.command()?);
         reg.contract(setup.contract()?);
         reg.tool(Arc::new(setup));
-        let contour = contour_tool::ContourTool::new(&self.id)?;
-        reg.command(contour.command()?);
-        reg.contract(contour.contract()?);
-        reg.tool(Arc::new(contour));
+        for sort in <qymcad_cam::OperationId as named::SectionRecord>::SORTS {
+            let cut = cut_tool::CutTool::new(&self.id, *sort)?;
+            reg.command(cut.command()?);
+            reg.contract(cut.contract()?);
+            reg.tool(Arc::new(cut));
+        }
         reg.panel(PanelSpec { key: self.plan.clone(), slot: PanelSlot::Left, title: builtin(key!("cam-plan-title")) });
         reg.help(WorkbenchHelp {
             section: self.help.clone(),
@@ -163,7 +165,7 @@ impl Workbench for MachiningBench {
         let ask = match event {
             UiEvent::ListPressed(picked) => match named::record_picked::<qymcad_cam::OperationId>(picked) {
                 // the button of the row of an operation writes its program
-                Some(operation) => Some(self.written(view, operation)),
+                Some(operation) => Some(self.written(view, operation.id)),
                 None => asked(section::CamStep::Reimport, picked),
             },
             UiEvent::ListDeleted(picked) => {

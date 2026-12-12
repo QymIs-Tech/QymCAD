@@ -21,7 +21,7 @@ The language of a toolpath and the strategies that write it, before any controll
 - `FlatEndMill::new`, `FlatEndMillSize`, `FlatEndMill::diameter`, `FlatEndMill::radius`, `FlatEndMill::flutes`, `FlatEndMill::flute_length`, `ToolDiameter::new`, `ToolDiameter::length`, `ToolNumber::new`, `ToolNumber::get` - the cutter of a 2D strategy, the diameter a tool change carries and the number a controller knows a tool by
 - `Heights::new`, `HeightsSpec`, `Heights::clearance`, `Heights::retract`, `Heights::top`, `Heights::bottom`, `Heights::depth`, `Heights::levels` - the four heights of an operation and THE division of its depth into passes
 - `WorkOffset::new`, `WorkOffset::FIRST`, `WorkOffset::index`, `WorkOffset::whole` - the offset of the controller (`G54`, ...) that holds the zero of a setup, one value for the setup that keeps it and the post that writes it
-- `StepDown::new`, `StepDown::length`, `LeadSize::new`, `LeadSize::length`, `Lead`, `Leads` - the step down and the leads of a pass
+- `StepDown::new`, `StepDown::length`, `Stepover::new`, `Stepover::fits`, `Stepover::length`, `LeadSize::new`, `LeadSize::length`, `Lead`, `Leads` - the step down and the leads of a pass, the stepover of a pocket
 - `ProfileJob`, `ProfileJob::toolpath`, `Side`, `Direction` - THE 2D profile of chains of plane curves
 - `InputRefusal`, `MoveRefusal`, `ProgramRefusal`, `ProfileRefusal` - why a value, a move, a step or a profile was not taken; each says itself through `Said`
 

@@ -24,6 +24,18 @@ impl Said for InputRefusal {
                 Phrase::new(key!("toolpath-flute-length-not-positive")).with("length", Arg::length(flute_length.mm))
             }
             InputRefusal::ToolNumberZero => Phrase::new(key!("toolpath-tool-number-zero")),
+            InputRefusal::StepoverNotPositive { stepover } => {
+                Phrase::new(key!("toolpath-stepover-not-positive")).with("stepover", Arg::length(stepover.mm))
+            }
+            InputRefusal::StepoverPastRadius { stepover, radius } => Phrase::new(key!("toolpath-stepover-past-radius"))
+                .with("stepover", Arg::length(stepover.mm))
+                .with("radius", Arg::length(radius.mm)),
+            InputRefusal::DeeperThanFlutes { depth, flute_length } => Phrase::new(key!("toolpath-deeper-than-flutes"))
+                .with("depth", Arg::length(depth.mm))
+                .with("length", Arg::length(flute_length.mm)),
+            InputRefusal::StockPastTool { stock, radius } => Phrase::new(key!("toolpath-stock-past-tool"))
+                .with("stock", Arg::length(stock.mm))
+                .with("radius", Arg::length(radius.mm)),
             InputRefusal::StepDownNotPositive { step } => {
                 Phrase::new(key!("toolpath-step-down-not-positive")).with("step", Arg::length(step.mm))
             }
@@ -72,6 +84,10 @@ impl Said for InputRefusal {
             | InputRefusal::FluteLengthNotPositive { .. }
             | InputRefusal::ToolNumberZero
             | InputRefusal::StepDownNotPositive { .. }
+            | InputRefusal::StepoverNotPositive { .. }
+            | InputRefusal::StepoverPastRadius { .. }
+            | InputRefusal::DeeperThanFlutes { .. }
+            | InputRefusal::StockPastTool { .. }
             | InputRefusal::LeadOutOfRange { .. }
             | InputRefusal::DwellZero
             | InputRefusal::ClearanceBelowRetract { .. }
@@ -167,14 +183,6 @@ impl Said for ProfileRefusal {
             ProfileRefusal::StockOnCentreline { stock } => {
                 Phrase::new(key!("toolpath-profile-stock-on-centreline")).with("stock", Arg::length(stock.mm))
             }
-            ProfileRefusal::StockPastTool { stock, radius } => Phrase::new(key!("toolpath-profile-stock-past-tool"))
-                .with("stock", Arg::length(stock.mm))
-                .with("radius", Arg::length(radius.mm)),
-            ProfileRefusal::DeeperThanFlutes { depth, flute_length } => {
-                Phrase::new(key!("toolpath-profile-deeper-than-flutes"))
-                    .with("depth", Arg::length(depth.mm))
-                    .with("length", Arg::length(flute_length.mm))
-            }
             ProfileRefusal::LeadOnCentreline => Phrase::new(key!("toolpath-profile-lead-on-centreline")),
             ProfileRefusal::LeadHitsPart { chain } => {
                 Phrase::new(key!("toolpath-profile-lead-hits-part")).with("chain", Arg::place(chain))
@@ -193,8 +201,6 @@ impl Said for ProfileRefusal {
             | ProfileRefusal::SideOfOpenChain { .. }
             | ProfileRefusal::ToolTooBig { .. }
             | ProfileRefusal::StockOnCentreline { .. }
-            | ProfileRefusal::StockPastTool { .. }
-            | ProfileRefusal::DeeperThanFlutes { .. }
             | ProfileRefusal::LeadOnCentreline
             | ProfileRefusal::LeadHitsPart { .. } => Tone::Refusal,
             ProfileRefusal::PieceNotLaid { .. } | ProfileRefusal::Offset { .. } => Tone::Error,
@@ -208,22 +214,6 @@ impl Said for crate::PocketRefusal {
     fn phrase(&self) -> Phrase {
         use crate::PocketRefusal;
         match *self {
-            PocketRefusal::DeeperThanFlutes { depth, flute_length } => {
-                Phrase::new(key!("toolpath-pocket-deeper-than-flutes"))
-                    .with("depth", Arg::length(depth.mm))
-                    .with("length", Arg::length(flute_length.mm))
-            }
-            PocketRefusal::StepoverNotPositive { stepover } => {
-                Phrase::new(key!("toolpath-pocket-stepover-not-positive")).with("stepover", Arg::length(stepover.mm))
-            }
-            PocketRefusal::StepoverPastRadius { stepover, radius } => {
-                Phrase::new(key!("toolpath-pocket-stepover-past-radius"))
-                    .with("stepover", Arg::length(stepover.mm))
-                    .with("radius", Arg::length(radius.mm))
-            }
-            PocketRefusal::StockPastTool { stock, radius } => Phrase::new(key!("toolpath-pocket-stock-past-tool"))
-                .with("stock", Arg::length(stock.mm))
-                .with("radius", Arg::length(radius.mm)),
             PocketRefusal::ToolTooBig { diameter } => {
                 Phrase::new(key!("toolpath-pocket-tool-too-big")).with("diameter", Arg::length(diameter.mm))
             }
@@ -240,12 +230,7 @@ impl Said for crate::PocketRefusal {
     fn tone(&self) -> Tone {
         use crate::PocketRefusal;
         match self {
-            PocketRefusal::DeeperThanFlutes { .. }
-            | PocketRefusal::StepoverNotPositive { .. }
-            | PocketRefusal::StepoverPastRadius { .. }
-            | PocketRefusal::StockPastTool { .. }
-            | PocketRefusal::ToolTooBig { .. }
-            | PocketRefusal::TooManyRings { .. } => Tone::Refusal,
+            PocketRefusal::ToolTooBig { .. } | PocketRefusal::TooManyRings { .. } => Tone::Refusal,
             PocketRefusal::Offset(_) | PocketRefusal::PieceNotLaid => Tone::Error,
             PocketRefusal::Input(cause) => cause.tone(),
             PocketRefusal::Move(cause) => cause.tone(),

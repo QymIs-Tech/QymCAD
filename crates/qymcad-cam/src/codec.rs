@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::{CamRefusal, CamSection};
 
 /// The version of the section this build writes and reads.
-pub const SECTION_VERSION: u32 = 3;
+pub const SECTION_VERSION: u32 = 4;
 
 /// The file as written: its version beside the data.
 #[derive(Serialize, Deserialize)]
@@ -55,7 +55,8 @@ pub fn read_section(bytes: &[u8]) -> Result<CamSection, CamRefusal> {
     if head.version > SECTION_VERSION {
         return Err(CamRefusal::Newer { found: head.version, reads: SECTION_VERSION });
     }
-    // the steps of the versions in order: 1 -> 2 -> 3
+    // the steps of the versions in order: 1 -> 2 -> 3 -> 4; version 4 added kinds of operation and changed none of
+    // version 3, so a file of version 3 is read as it is
     let section = match head.version {
         1 => {
             let file: SectionFileV1 = ron::de::from_bytes(bytes).map_err(|_| CamRefusal::Unreadable)?;
@@ -65,7 +66,7 @@ pub fn read_section(bytes: &[u8]) -> Result<CamSection, CamRefusal> {
             let file: SectionFileV2 = ron::de::from_bytes(bytes).map_err(|_| CamRefusal::Unreadable)?;
             file.section.raised()
         }
-        SECTION_VERSION => {
+        3 | SECTION_VERSION => {
             let file: SectionFile = ron::de::from_bytes(bytes).map_err(|_| CamRefusal::Unreadable)?;
             file.section
         }

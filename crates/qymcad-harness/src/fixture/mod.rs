@@ -138,11 +138,14 @@ pub enum Fixture {
     /// [`Fixture::BlockInMachining`] with a setup of the copy made by "Set up" as it offers itself: the stock the box
     /// of the block grown by the margins offered, the zero at the front left corner of its top; nothing selected.
     BlockOnSetup,
+    /// [`Fixture::BlockWithHole`] brought into the Machining and set up as [`Fixture::BlockOnSetup`], both clicked on
+    /// its top at (5, 5), clear of the hole: a top whose hole is an island of a pocket; nothing selected.
+    HoleBlockOnSetup,
 }
 
 impl Fixture {
     /// Every fixture.
-    pub const ALL: [Fixture; 50] = [
+    pub const ALL: [Fixture; 51] = [
         Fixture::RectangleInSketch,
         Fixture::SizedRectangleInSketch,
         Fixture::RectangleSidePicked,
@@ -193,6 +196,7 @@ impl Fixture {
         Fixture::SketchOfANeighbourExtrudedIntoAPart,
         Fixture::BlockInMachining,
         Fixture::BlockOnSetup,
+        Fixture::HoleBlockOnSetup,
     ];
 
     /// The code a contract names the fixture by.
@@ -249,6 +253,7 @@ impl Fixture {
             Fixture::SketchOfANeighbourExtrudedIntoAPart => "sketch-of-a-neighbour-extruded-into-a-part",
             Fixture::BlockInMachining => "block-in-machining",
             Fixture::BlockOnSetup => "block-on-setup",
+            Fixture::HoleBlockOnSetup => "hole-block-on-setup",
         }
     }
 
@@ -375,6 +380,7 @@ impl Fixture {
             Fixture::SketchOfANeighbourExtrudedIntoAPart => assembly::sketch_of_a_neighbour_extruded(driver, setup),
             Fixture::BlockInMachining => machining::block_in_machining(driver, setup),
             Fixture::BlockOnSetup => machining::block_on_setup(driver, setup),
+            Fixture::HoleBlockOnSetup => machining::hole_block_on_setup(driver, setup),
         }
     }
 

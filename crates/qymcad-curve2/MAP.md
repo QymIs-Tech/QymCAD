@@ -186,6 +186,9 @@ The regions a set of plane curves encloses: THE regions door of the program ([`r
 
 - `pub struct TaggedCurve` - A curve given to the arrangement, with the tag its pieces carry into the regions.
 - `pub struct Region` - A region of the plane bounded by pieces of the curves.
+- `impl<T: Copy> Region<T>`
+  - `pub fn contains(&self, p: Point2) -> bool` - True when `p` lies in the region: inside its outer loop and inside none of its holes ([`Contour::contains`]).
+  - `pub fn distance_to(&self, p: Point2) -> Option<f64>` - HOW FAR `p` STANDS FROM THE WALLS of the region: the nearest of its outer loop and its holes ([`Contour::distance_to`]); `None` for a region of no edge.
 - `pub struct Regions` - What [`regions`] found.
 - `pub struct LeftCurve` - A curve the arrangement left out.
 - `pub enum LeftReason` - Why a curve was left out of the arrangement.
@@ -462,6 +465,7 @@ A chain of exact plane curves with a tag per edge: the one form a profile, a reg
   - `pub fn signed_area(&self) -> f64` - The signed area, in mm^2: positive for a counter-clockwise contour.
   - `pub fn contains(&self, p: Point2) -> bool` - True when `p` lies inside a closed contour, by the count of crossings of a ray along +X with the laid edges ([`crate::polygon::holds_all`]).
   - `pub fn holds_whole<U: Copy>(&self, inner: &Contour<U>) -> bool` - WHETHER THE WHOLE OF `inner` LIES INSIDE this closed contour: every point it is laid by.
+  - `pub fn smallest_holder<U: Copy>(&self, outers: &[Contour<U>]) -> Option<usize>` - THE PLACE OF THE SMALLEST OF `outers` THAT HOLDS THE WHOLE OF this contour ([`Contour::holds_whole`]), by the size of its area; `None` when none holds it.
   - `pub fn points(&self, sag: Length) -> Vec<Point2>` - The points of the contour laid with sag at most `sag`, in running order: each edge's laid points with the joint once.
   - `pub fn bounds(&self) -> Box2` - The box of the contour: the boxes of its edges together (the box of each curve the arrangement keeps), exact for segments and arcs, within the sag of the exact box for an ellipse and a spline.
   - `pub fn length(&self) -> f64` - The length of the contour: the sum of the lengths of its edges.

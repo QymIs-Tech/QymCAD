@@ -9,7 +9,7 @@ use qymcad_doc::{Name, NameId};
 use qymcad_math::{Frame3, Length};
 use qymcad_toolpath::{
     Direction, Feed, FeedTable, FlatEndMill, FlatEndMillSize, InputRefusal, Lead, LeadSize, Leads, SpindleSpeed,
-    StepDown, ToolNumber,
+    StepDown, Stepover, ToolNumber,
 };
 use serde::{Deserialize, Serialize};
 
@@ -27,11 +27,30 @@ pub struct CamOperation {
 }
 
 impl CamOperation {
-    /// The chain it runs along: the part whose copy it cuts on is its part.
+    /// The chain it runs along, or the outline it clears inside: the part whose copy it cuts on is its part.
     #[must_use]
     pub fn chain(&self) -> &ChainTaken {
         match &self.kind {
             OperationKind::Contour(contour) => &contour.chain,
+            OperationKind::Pocket(pocket) => &pocket.outline,
+        }
+    }
+
+    /// The cutter it cuts with, whatever its kind.
+    #[must_use]
+    pub fn cutter(&self) -> Cutter {
+        match &self.kind {
+            OperationKind::Contour(contour) => contour.cutter,
+            OperationKind::Pocket(pocket) => pocket.cutter,
+        }
+    }
+
+    /// Its four heights, whatever its kind.
+    #[must_use]
+    pub fn heights(&self) -> OpHeights {
+        match &self.kind {
+            OperationKind::Contour(contour) => contour.heights,
+            OperationKind::Pocket(pocket) => pocket.heights,
         }
     }
 
@@ -43,7 +62,8 @@ impl CamOperation {
 }
 
 impl OperationKind {
-    /// The values of the operation as the toolpath takes them, whatever its kind ([`ContourRecord::job_values`]).
+    /// The values every cut of the operation takes, whatever its kind: the cutter, its number, the step down, the
+    /// feeds and the spindle, made by their makers ([`JobValues`]).
     ///
     /// # Errors
     ///
@@ -51,15 +71,49 @@ impl OperationKind {
     pub fn job_values(&self) -> Result<JobValues, InputRefusal> {
         match self {
             OperationKind::Contour(contour) => contour.job_values(),
+            OperationKind::Pocket(pocket) => pocket.job_values(),
         }
+    }
+
+    /// Why the shape of the operation is not taken beyond its chain, or `None`: an island of a pocket that does not
+    /// close, or does not lie whole inside the outline.
+    #[must_use]
+    pub fn shape_refused(&self) -> Option<crate::CamRefusal> {
+        match self {
+            OperationKind::Contour(_) => None,
+            OperationKind::Pocket(pocket) => {
+                let outline = match pocket.outline.contour() {
+                    Ok(outline) => outline,
+                    Err(refusal) => return Some(refusal),
+                };
+                pocket.islands.iter().find_map(|island| match island.contour() {
+                    Ok(contour) => (!outline.holds_whole(&contour)).then_some(crate::CamRefusal::IslandOutside),
+                    Err(refusal) => Some(refusal),
+                })
+            }
+        }
+    }
+
+    /// Why the values of the operation are not taken by the toolpath, or `None`: those every cut takes
+    /// ([`OperationKind::job_values`]) and those of its kind: the leads of a contour, the stepover of a pocket against
+    /// its cutter. What needs the stock of the setup - the order of the heights - is judged where the path is computed.
+    #[must_use]
+    pub fn values_refused(&self) -> Option<InputRefusal> {
+        let own = match self {
+            OperationKind::Contour(contour) => contour.leads().err(),
+            OperationKind::Pocket(pocket) => pocket.stepover().err(),
+        };
+        self.job_values().err().or(own)
     }
 }
 
-/// What an operation does. One variant per strategy; the pocket, the face and the drill come as variants of their own.
+/// What an operation does. One variant per strategy; the face and the drill come as variants of their own.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum OperationKind {
     /// The 2D contour: the cutter run outside or inside a closed chain, level by level.
     Contour(ContourRecord),
+    /// The 2D pocket: the material inside a closed outline cleared ring by ring round its islands, level by level.
+    Pocket(PocketRecord),
 }
 
 /// THE 2D CONTOUR as the document keeps it.
@@ -115,12 +169,17 @@ impl ChainTaken {
     ///
     /// [`crate::CamRefusal::ChainNotClosed`] for no edge, an edge not finite, a gap, or ends that do not come back.
     pub fn contour(&self) -> Result<Contour<NameId>, crate::CamRefusal> {
-        let edges = self.edges.iter().map(|edge| TaggedEdge { curve: edge.curve.clone(), tag: edge.name }).collect();
-        let contour = Contour::new(edges).map_err(|_| crate::CamRefusal::ChainNotClosed)?;
-        match contour.closure() {
-            Closure::Closed => Ok(contour),
-            Closure::Open => Err(crate::CamRefusal::ChainNotClosed),
-        }
+        closed_contour(&self.edges)
+    }
+}
+
+/// The edges of a chain or an island as one closed contour tagged by their names: the one reading of edges kept.
+fn closed_contour(edges: &[ChainEdge]) -> Result<Contour<NameId>, crate::CamRefusal> {
+    let edges = edges.iter().map(|edge| TaggedEdge { curve: edge.curve.clone(), tag: edge.name }).collect();
+    let contour = Contour::new(edges).map_err(|_| crate::CamRefusal::ChainNotClosed)?;
+    match contour.closure() {
+        Closure::Closed => Ok(contour),
+        Closure::Open => Err(crate::CamRefusal::ChainNotClosed),
     }
 }
 
@@ -150,6 +209,12 @@ impl Cutter {
         number: 1,
         size: FlatEndMillSize { diameter: Length::mm(6.0), flutes: 2, flute_length: Length::mm(22.0) },
     };
+
+    /// Half its diameter: the radius, and the step down and the leads of a fresh cut.
+    #[must_use]
+    pub fn radius(self) -> Length {
+        Length::mm(self.size.diameter.mm / 2.0)
+    }
 
     /// The cutter as the toolpath takes it.
     ///
@@ -239,7 +304,7 @@ impl ContourRecord {
     /// of their `DEFAULT`, a pass half the diameter deep, arc leads of half the diameter, climb.
     #[must_use]
     pub fn of(chain: ChainTaken) -> ContourRecord {
-        let half = Length::mm(Cutter::DEFAULT.size.diameter.mm / 2.0);
+        let half = Cutter::DEFAULT.radius();
         ContourRecord {
             chain,
             side: ContourSide::Outside,
@@ -252,37 +317,123 @@ impl ContourRecord {
         }
     }
 
-    /// Why the values of the record are not taken by the toolpath, or `None` ([`ContourRecord::job_values`]). The
-    /// order of the heights needs the stock of the setup and is judged where the path is computed.
-    #[must_use]
-    pub fn values_refused(&self) -> Option<InputRefusal> {
-        self.job_values().err()
-    }
-
-    /// THE VALUES OF THE RECORD AS THE TOOLPATH TAKES THEM, each made by its own maker: the one making of them, for
-    /// the check of an operation, a file read and the path computed alike.
+    /// The values every cut of the contour takes ([`JobValues`]).
     ///
     /// # Errors
     ///
-    /// The refusal of the first maker that refuses: the cutter, its number, the step, the feeds, the spindle, the
-    /// leads.
+    /// The refusal of the first maker that refuses.
     pub fn job_values(&self) -> Result<JobValues, InputRefusal> {
+        JobValues::of(CutAsk { cutter: self.cutter, step_down: self.step_down, rates: self.rates })
+    }
+
+    /// The leads of the record as the toolpath takes them: one choice for both ends of every pass.
+    ///
+    /// # Errors
+    ///
+    /// The refusal of [`LeadSize::new`].
+    pub fn leads(&self) -> Result<Leads, InputRefusal> {
         let lead = match self.leads {
             OpLeads::Direct => Lead::Direct,
             OpLeads::Arc { radius } => Lead::Arc(LeadSize::new(radius)?),
         };
-        Ok(JobValues {
-            tool: self.cutter.mill()?,
-            number: ToolNumber::new(self.cutter.number)?,
-            step_down: StepDown::new(self.step_down)?,
-            feeds: FeedTable { cut: Feed::new(self.rates.cut)?, plunge: Feed::new(self.rates.plunge)? },
-            spindle: SpindleSpeed::new(self.rates.spindle)?,
-            leads: Leads { lead_in: lead, lead_out: lead },
-        })
+        Ok(Leads { lead_in: lead, lead_out: lead })
     }
 }
 
-/// The values of a contour as the toolpath takes them ([`ContourRecord::job_values`]).
+/// THE 2D POCKET as the document keeps it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PocketRecord {
+    /// The outline: the walls of the pocket, as taken from the copy.
+    pub outline: ChainTaken,
+    /// The islands inside it, in the plane of the outline, of the same copy: the cutter runs round them.
+    pub islands: Vec<IslandTaken>,
+    /// The cutter: on the operation until the document keeps a table of tools.
+    pub cutter: Cutter,
+    /// The four heights, each from its reference.
+    pub heights: OpHeights,
+    /// How deep each level cuts below the one before.
+    pub step_down: Length,
+    /// How far each ring stands from the one before: at most the radius of the cutter.
+    pub stepover: Length,
+    /// The material left on the walls and round the islands.
+    pub stock_to_leave: Length,
+    /// The feeds and the speed.
+    pub rates: OpRates,
+    /// Climb or conventional.
+    pub direction: Direction,
+}
+
+/// An island of a pocket: its edges in running order, closed, in the 2D coordinates of the plane of the outline.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct IslandTaken {
+    /// The edges.
+    pub edges: Vec<ChainEdge>,
+}
+
+impl IslandTaken {
+    /// The edges as one closed contour tagged by their names, read as [`ChainTaken::contour`] reads a chain.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::CamRefusal::ChainNotClosed`] for no edge, an edge not finite, a gap, or ends that do not come back.
+    pub fn contour(&self) -> Result<Contour<NameId>, crate::CamRefusal> {
+        closed_contour(&self.edges)
+    }
+}
+
+impl PocketRecord {
+    /// The share of the diameter a fresh pocket steps over: 0.4, under the half that clears every place of the
+    /// region, the stepover a router's end mill takes in wood without chatter.
+    pub const STEPOVER_SHARE: f64 = 0.4;
+
+    /// A fresh pocket of `outline` round `islands`, with the defaults of a router: the cutter, the heights and the
+    /// rates of their `DEFAULT`, a level half the diameter deep, a stepover of 0.4 of it, no stock left, climb.
+    #[must_use]
+    pub fn of(outline: ChainTaken, islands: Vec<IslandTaken>) -> PocketRecord {
+        let diameter = Cutter::DEFAULT.size.diameter.mm;
+        PocketRecord {
+            outline,
+            islands,
+            cutter: Cutter::DEFAULT,
+            heights: OpHeights::DEFAULT,
+            step_down: Cutter::DEFAULT.radius(),
+            stepover: Length::mm(diameter * PocketRecord::STEPOVER_SHARE),
+            stock_to_leave: Length::mm(0.0),
+            rates: OpRates::DEFAULT,
+            direction: Direction::Climb,
+        }
+    }
+
+    /// The stepover of the record as the toolpath takes it, checked against its cutter ([`Stepover::fits`]).
+    ///
+    /// # Errors
+    ///
+    /// The refusal of the cutter, of [`Stepover::new`] or of [`Stepover::fits`].
+    pub fn stepover(&self) -> Result<Stepover, InputRefusal> {
+        let stepover = Stepover::new(self.stepover)?;
+        stepover.fits(self.cutter.mill()?)?;
+        Ok(stepover)
+    }
+
+    /// The values every cut of the pocket takes ([`JobValues`]).
+    ///
+    /// # Errors
+    ///
+    /// The refusal of the first maker that refuses.
+    pub fn job_values(&self) -> Result<JobValues, InputRefusal> {
+        JobValues::of(CutAsk { cutter: self.cutter, step_down: self.step_down, rates: self.rates })
+    }
+}
+
+/// What every cut is asked with, read off its record.
+#[derive(Clone, Copy, Debug)]
+struct CutAsk {
+    cutter: Cutter,
+    step_down: Length,
+    rates: OpRates,
+}
+
+/// The values every cut of an operation takes, as the toolpath takes them ([`OperationKind::job_values`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct JobValues {
     /// The cutter.
@@ -295,8 +446,20 @@ pub struct JobValues {
     pub feeds: FeedTable,
     /// The speed of the spindle.
     pub spindle: SpindleSpeed,
-    /// The leads into and out of every pass.
-    pub leads: Leads,
+}
+
+impl JobValues {
+    /// THE ONE MAKING of the values every cut takes, each by its own maker: for the check of an operation, a file
+    /// read, the path computed and the program written alike.
+    fn of(ask: CutAsk) -> Result<JobValues, InputRefusal> {
+        Ok(JobValues {
+            tool: ask.cutter.mill()?,
+            number: ToolNumber::new(ask.cutter.number)?,
+            step_down: StepDown::new(ask.step_down)?,
+            feeds: FeedTable { cut: Feed::new(ask.rates.cut)?, plunge: Feed::new(ask.rates.plunge)? },
+            spindle: SpindleSpeed::new(ask.rates.spindle)?,
+        })
+    }
 }
 
 /// One operation of the section with its id.

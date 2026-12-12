@@ -54,7 +54,7 @@ impl SetupMarks {
         let section = held_in(view.doc, code).ok()?;
         let mut marks = Vec::new();
         // the setup the tool in hand changes is shown by its preview, as it will stand
-        let changed = view.reopened.and_then(crate::named::record_of::<qymcad_cam::SetupId>);
+        let changed = view.reopened.and_then(crate::named::record_of::<qymcad_cam::SetupId>).map(|named| named.id);
         for entry in section.setups().filter(|entry| Some(entry.id) != changed) {
             let Ok(laid) = section.measured(entry.setup) else { continue };
             marks.extend(stock_marks(laid));
@@ -62,7 +62,7 @@ impl SetupMarks {
         }
         // the path of every operation, as the preview of its tool drew it; a path refused is drawn as nothing. The
         // operation the tool in hand changes is shown by its preview, as it will stand.
-        let changed = view.reopened.and_then(crate::named::record_of::<qymcad_cam::OperationId>);
+        let changed = view.reopened.and_then(crate::named::record_of::<qymcad_cam::OperationId>).map(|named| named.id);
         for entry in section.operations().filter(|entry| Some(entry.id) != changed) {
             marks.extend(crate::path_view::path_at_rest(entry.op, &section, view.facts).iter().cloned());
         }

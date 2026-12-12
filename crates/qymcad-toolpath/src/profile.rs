@@ -20,11 +20,11 @@ mod lead;
 use qymcad_curve2::{Closure, Contour, LineJoints, Offset, OffsetRefusal, OffsetSide, Winding};
 use qymcad_math::{Length, Point2, Point3, tol};
 
-use crate::cut::{Along, Stand, Way, fed, other, rapid, way_round};
+use crate::cut::{Along, Pass, Stand, Way, other, rapid, way_round};
 use crate::piece::{Piece, begun_mid_longest, pieces_of, reversed};
 use crate::{
-    FeedRef, FeedTable, FlatEndMill, Heights, InputRefusal, Lead, Leads, Motion, Move, MoveKind, MoveRefusal,
-    SpindleTurn, StepDown, Toolpath, ToolpathWriter,
+    FeedTable, FlatEndMill, Heights, InputRefusal, Lead, Leads, MoveKind, MoveRefusal, SpindleTurn, StepDown, Toolpath,
+    ToolpathWriter,
 };
 use lead::{Band, Meet, lead_in, lead_out};
 
@@ -114,9 +114,9 @@ impl<T: Copy> ProfileJob<'_, T> {
     ///
     /// # Errors
     ///
-    /// [`ProfileRefusal::NoChains`] for no chain; [`ProfileRefusal::DeeperThanFlutes`] for a depth past the flutes;
-    /// [`ProfileRefusal::StockOnCentreline`], [`ProfileRefusal::StockPastTool`] and
-    /// [`ProfileRefusal::LeadOnCentreline`] for stock or leads the side cannot take;
+    /// [`ProfileRefusal::NoChains`] for no chain; [`ProfileRefusal::Input`] with [`InputRefusal::DeeperThanFlutes`] for a
+    /// depth past the flutes; [`ProfileRefusal::StockOnCentreline`], [`ProfileRefusal::Input`] with
+    /// [`InputRefusal::StockPastTool`] and [`ProfileRefusal::LeadOnCentreline`] for stock or leads the side cannot take;
     /// [`ProfileRefusal::SideOfOpenChain`] for outside or inside asked of an open chain; [`ProfileRefusal::ToolTooBig`] where nothing of a chain is left
     /// for the cutter; [`ProfileRefusal::LeadHitsPart`] for a lead that cuts into a chain;
     /// [`ProfileRefusal::Input`] for a stock not finite or too many passes; [`ProfileRefusal::Move`],
@@ -125,10 +125,7 @@ impl<T: Copy> ProfileJob<'_, T> {
         if self.chains.is_empty() {
             return Err(ProfileRefusal::NoChains);
         }
-        let depth = self.heights.depth();
-        if depth.mm > self.tool.flute_length().mm + tol::SAME_POINT.mm {
-            return Err(ProfileRefusal::DeeperThanFlutes { depth, flute_length: self.tool.flute_length() });
-        }
+        crate::cut::within_flutes(self.heights, self.tool).map_err(ProfileRefusal::Input)?;
         let keep = self.keep()?;
         let levels = self.heights.levels(self.step_down).map_err(ProfileRefusal::Input)?;
         let mut courses: Vec<Course> = Vec::new();
@@ -173,11 +170,7 @@ impl<T: Copy> ProfileJob<'_, T> {
                 Ok(0.0)
             }
             Side::Outside | Side::Inside | Side::Left | Side::Right => {
-                let keep = self.tool.radius().mm + stock.mm;
-                if keep <= tol::SAME_POINT.mm {
-                    return Err(ProfileRefusal::StockPastTool { stock, radius: self.tool.radius() });
-                }
-                Ok(keep)
+                crate::cut::keep_beside(self.tool, stock).map_err(ProfileRefusal::Input)
             }
         }
     }
@@ -287,24 +280,13 @@ impl<T: Copy> ProfileJob<'_, T> {
     /// The moves of one pass of a course at the level `z`: down from the retract plane, the lead in, the cut, the
     /// lead out and up to the retract plane.
     fn pass(&self, writer: &mut ToolpathWriter, course: &Course, passway: &Passway, z: f64) -> Result<(), MoveRefusal> {
-        let retract = self.heights.retract();
-        writer.push(rapid(MoveKind::Rapid, Point3::at(passway.down, retract))?)?;
-        writer.push(Move::new(
-            MoveKind::Plunge,
-            Motion::Line { to: Point3::at(passway.down, z), feed: FeedRef::Plunge },
-        )?)?;
-        let fed_along = [
+        let along = [
             Along { kind: MoveKind::LeadIn, pieces: &passway.leads.lead_in },
             Along { kind: MoveKind::Cut, pieces: &course.pieces },
             Along { kind: MoveKind::LeadOut, pieces: &passway.leads.lead_out },
         ];
-        for along in fed_along {
-            for piece in along.pieces {
-                writer.push(fed(along.kind, *piece, z)?)?;
-            }
-        }
-        writer.push(rapid(MoveKind::Retract, Point3::at(passway.up, retract))?)?;
-        Ok(())
+        let retract = self.heights.retract();
+        crate::cut::pass(writer, &Pass { down: passway.down, up: passway.up, along: &along, z, retract })
     }
 }
 
@@ -337,20 +319,6 @@ pub enum ProfileRefusal {
     StockOnCentreline {
         /// The stock asked.
         stock: Length,
-    },
-    /// Stock below zero by the radius of the cutter or more: the centre would stand on the chain or past it.
-    StockPastTool {
-        /// The stock asked.
-        stock: Length,
-        /// The radius of the cutter.
-        radius: Length,
-    },
-    /// The depth runs past the flutes: the shank would rub the wall.
-    DeeperThanFlutes {
-        /// The depth asked.
-        depth: Length,
-        /// The flute length of the cutter.
-        flute_length: Length,
     },
     /// A lead asked of a cutter run on the chain, which has no side away from the material.
     LeadOnCentreline,

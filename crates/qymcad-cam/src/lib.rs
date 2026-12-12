@@ -34,10 +34,10 @@ pub use codec::{SECTION_VERSION, read_section, write_section};
 pub use id::{CamId, OperationId, OperationRecord, PartCopyId, PartRecord, SetupId, SetupRecord};
 pub use op::{Applied, Bring, CamOp, CopyHeld, ImportAsk, Made, ReimportAsk, RemoveAsk, apply, check};
 pub use operation::{
-    CamOperation, ChainEdge, ChainTaken, ContourRecord, ContourSide, Cutter, HeightAt, HeightFrom, JobValues,
-    OpHeights, OpLeads, OpRates, OperationEntry, OperationKind,
+    CamOperation, ChainEdge, ChainTaken, ContourRecord, ContourSide, Cutter, HeightAt, HeightFrom, IslandTaken,
+    JobValues, OpHeights, OpLeads, OpRates, OperationEntry, OperationKind, PocketRecord,
 };
-pub use path::{OperationInput, PathInput, PathOf, contour_path, operation_path};
+pub use path::{OperationInput, PathInput, PathOf, PocketInput, contour_path, operation_path, pocket_path};
 pub use print::{Drift, Fingerprint, Seen, drift};
 pub use records::{OperationChangeAsk, RecordOp, SetupChangeAsk};
 pub use refusal::CamRefusal;

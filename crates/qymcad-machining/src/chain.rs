@@ -1,9 +1,10 @@
-//! The chain of a contour as the person picked it on a copy: a flat face of a copy (its outer loop) or edges of a
-//! copy that close into one loop, laid in their plane in the frame of the copy with their exact curves, read off the
-//! copy the view shows ([`qymcad_ops::DerivedFacts::drawn_shape`]). The one job owned here: the picks of a contour
-//! read into the [`ChainTaken`] the record keeps - for the preview of the tool and for the operation alike.
+//! The chain of a cut as the person picked it on a copy: a flat face of a copy (its outer loop, its holes the islands)
+//! or edges of a copy that close into one loop, laid in their plane in the frame of the copy with their exact curves,
+//! read off the copy the view shows ([`qymcad_ops::DerivedFacts::drawn_shape`]). The one job owned here: the picks of a
+//! cut read into the [`ChainTaken`] and the [`IslandTaken`] the record keeps - for the preview of the tool and for the
+//! operation alike.
 
-use qymcad_cam::{CamRefusal, CamSection, ChainEdge, ChainTaken, PartCopyId, copy_name};
+use qymcad_cam::{CamRefusal, CamSection, ChainEdge, ChainTaken, IslandTaken, PartCopyId, copy_name};
 use qymcad_curve2::TaggedEdge;
 use qymcad_curve2::weld::chains;
 use qymcad_doc::{DocView, ItemRef, NameId, Refusal, TopoKind};
@@ -70,15 +71,25 @@ pub(crate) struct ChainRead<'a> {
     pub(crate) code: &'a SectionCode,
 }
 
-/// THE CHAIN `picks` MAKE: one flat face of a copy - its outer loop - or edges of one copy closing into one loop, laid
-/// in their plane in the frame of the copy, each curve exact and named after its edge. The plane of edges is the level
-/// of the setup's table carried into the copy, through the first point of the first edge.
+/// A chain picked and the islands inside it: what a contour runs along (the chain alone) and a pocket clears.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct RegionTaken {
+    /// The chain: the outer loop of the face, or the loop of the edges.
+    pub(crate) outline: ChainTaken,
+    /// The holes of the face, in the plane of the chain; none for edges.
+    pub(crate) islands: Vec<IslandTaken>,
+}
+
+/// THE CHAIN `picks` MAKE AND ITS ISLANDS: one flat face of a copy - its outer loop, its holes the islands - or edges
+/// of one copy closing into one loop, laid in their plane in the frame of the copy, each curve exact and named after
+/// its edge. The plane of edges is the level of the setup's table carried into the copy, through the first point of
+/// the first edge.
 ///
 /// # Errors
 ///
 /// A pick of no copy or of two, more than one face, the copy not drawn yet, a face not flat, edges standing off one
 /// level or not closing into one loop.
-pub(crate) fn chain_of(picks: &[SlotValue], read: ChainRead<'_>) -> Result<ChainTaken, Refusal> {
+pub(crate) fn region_of(picks: &[SlotValue], read: ChainRead<'_>) -> Result<RegionTaken, Refusal> {
     let picked = copy_picked(picks, read.code)?;
     let imported = read.section.part(picked.part).ok_or_else(|| told(&ChainSaid::NotOfCopy))?;
     let name = copy_name(picked.part, imported.imports).ok_or_else(|| told(&ChainSaid::NotOfCopy))?;
@@ -99,7 +110,8 @@ pub(crate) fn chain_of(picks: &[SlotValue], read: ChainRead<'_>) -> Result<Chain
         }
         face_chain(body, *face, imported.placed)?
     };
-    Ok(ChainTaken { part: picked.part, imports: imported.imports, plane: laid.plane, edges: laid.edges })
+    let outline = ChainTaken { part: picked.part, imports: imported.imports, plane: laid.plane, edges: laid.edges };
+    Ok(RegionTaken { outline, islands: laid.islands })
 }
 
 /// The faces and the edges picked, of one copy.
@@ -133,10 +145,16 @@ fn copy_picked(picks: &[SlotValue], code: &SectionCode) -> Result<CopyPicked, Re
     Ok(CopyPicked { part, faces, edges })
 }
 
-/// A chain laid in its plane, in the frame of the copy.
+/// A chain laid in its plane, in the frame of the copy, and the islands inside it.
 struct LaidChain {
     plane: Frame3,
     edges: Vec<ChainEdge>,
+    islands: Vec<IslandTaken>,
+}
+
+/// The edges of a contour as a chain keeps them: each its curve and the name of its edge.
+fn chain_edges(contour: &qymcad_curve2::Contour<NameId>) -> Vec<ChainEdge> {
+    contour.edges().iter().map(|edge| ChainEdge { name: edge.tag, curve: edge.curve.clone() }).collect()
 }
 
 /// Whether a plane of normal `normal` in the frame of a copy placed by `placed` lies level on the table.
@@ -144,7 +162,7 @@ fn level(placed: Placement, normal: Unit3) -> bool {
     placed.rotation.apply_unit(normal).get().z.abs() >= 1.0 - tol::SAME_WAY
 }
 
-/// The outer loop of the flat face `face` of the copy, in the face's plane.
+/// The outer loop of the flat face `face` of the copy, in the face's plane, its holes the islands.
 fn face_chain(body: BodyDrawn<'_>, face: NameId, placed: Placement) -> Result<LaidChain, Refusal> {
     let plane = body.built.face_plane(&face).ok_or_else(|| told(&ChainSaid::FaceNotFlat))?;
     if !level(placed, plane.normal) {
@@ -154,8 +172,8 @@ fn face_chain(body: BodyDrawn<'_>, face: NameId, placed: Placement) -> Result<La
     let on = FaceLaidOn { frame, carry: Placement::IDENTITY };
     let drawn = FaceDrawn { built: body.built, lines: body.lines, face };
     let region = face_outline(&drawn, on).ok_or_else(|| told(&ChainSaid::FaceNotFlat))?;
-    let edges = region.outer.edges().iter().map(|edge| ChainEdge { name: edge.tag, curve: edge.curve.clone() });
-    Ok(LaidChain { plane: frame, edges: edges.collect() })
+    let islands = region.holes.iter().map(|hole| IslandTaken { edges: chain_edges(hole) }).collect();
+    Ok(LaidChain { plane: frame, edges: chain_edges(&region.outer), islands })
 }
 
 /// The edges `names` of the copy joined into one loop, on the level of the table through the first point of the first.
@@ -180,6 +198,5 @@ fn edges_chain(body: BodyDrawn<'_>, names: &[NameId], placed: Placement) -> Resu
     if !found.left.is_empty() {
         return Err(told(&CamRefusal::ChainNotClosed));
     }
-    let edges = closed.edges().iter().map(|edge| ChainEdge { name: edge.tag, curve: edge.curve.clone() });
-    Ok(LaidChain { plane: frame, edges: edges.collect() })
+    Ok(LaidChain { plane: frame, edges: chain_edges(closed), islands: Vec::new() })
 }

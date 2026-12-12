@@ -269,6 +269,20 @@ impl<T: Copy> Contour<T> {
         self.closure == Closure::Closed && holds_all(Loops { outer: self.laid(), inner: inner.laid() })
     }
 
+    /// THE PLACE OF THE SMALLEST OF `outers` THAT HOLDS THE WHOLE OF this contour ([`Contour::holds_whole`]), by the
+    /// size of its area; `None` when none holds it. An outer whose box does not meet this one's is passed over without
+    /// laying it: a hole of a letter is weighed only against the strokes around it.
+    #[must_use]
+    pub fn smallest_holder<U: Copy>(&self, outers: &[Contour<U>]) -> Option<usize> {
+        let bounds = self.bounds();
+        outers
+            .iter()
+            .enumerate()
+            .filter(|(_, outer)| outer.bounds().meets(bounds) && outer.holds_whole(self))
+            .min_by(|a, b| a.1.signed_area().abs().total_cmp(&b.1.signed_area().abs()))
+            .map(|(at, _)| at)
+    }
+
     /// The points of the contour laid with sag at most `sag`, in running order: each edge's laid points with the
     /// joint once. A closed contour does not repeat its first point at the end.
     #[must_use]

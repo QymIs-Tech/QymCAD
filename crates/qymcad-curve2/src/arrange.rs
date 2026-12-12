@@ -22,7 +22,7 @@ pub use boxes::{BoxGrid, BoxPair, meeting_boxes};
 pub use cut::reach_boxes;
 pub use kept::KeptArrangement;
 
-use qymcad_math::{Box2, Length, tol};
+use qymcad_math::{Box2, Length, Point2, tol};
 use qymcad_phrase::{Phrase, Said, Tone, key};
 
 use crate::weld::WeldRefusal;
@@ -45,6 +45,21 @@ pub struct Region<T: Copy> {
     /// The outlines of the pieces of the drawing that stand inside this region and touch nothing of its boundary,
     /// each counter-clockwise: what the region has to leave out to be the area between them.
     pub holes: Vec<Contour<T>>,
+}
+
+impl<T: Copy> Region<T> {
+    /// True when `p` lies in the region: inside its outer loop and inside none of its holes ([`Contour::contains`]).
+    #[must_use]
+    pub fn contains(&self, p: Point2) -> bool {
+        self.outer.contains(p) && !self.holes.iter().any(|hole| hole.contains(p))
+    }
+
+    /// HOW FAR `p` STANDS FROM THE WALLS of the region: the nearest of its outer loop and its holes
+    /// ([`Contour::distance_to`]); `None` for a region of no edge.
+    #[must_use]
+    pub fn distance_to(&self, p: Point2) -> Option<f64> {
+        std::iter::once(&self.outer).chain(self.holes.iter()).filter_map(|wall| wall.distance_to(p)).reduce(f64::min)
+    }
 }
 
 /// What [`regions`] found.

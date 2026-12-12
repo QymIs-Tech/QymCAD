@@ -14,9 +14,9 @@ use std::sync::Arc;
 use proptest::prelude::*;
 use qymcad_cam::{
     Bring, CamOp, CamOperation, CamRefusal, CamSection, ChainEdge, ChainTaken, ContourRecord, CopyHeld, ImportAsk,
-    Made, Margins, MarginsAsked, OperationChangeAsk, OperationId, OperationKind, PartCopyId, PartExtent, PartSource,
-    RecordOp, ReimportAsk, RemoveAsk, SECTION_VERSION, Setup, SetupChangeAsk, SetupId, ZeroAt, apply, check, copy_name,
-    read_section, write_section,
+    IslandTaken, Made, Margins, MarginsAsked, OperationChangeAsk, OperationId, OperationKind, PartCopyId, PartExtent,
+    PartSource, PocketRecord, RecordOp, ReimportAsk, RemoveAsk, SECTION_VERSION, Setup, SetupChangeAsk, SetupId,
+    ZeroAt, apply, check, copy_name, read_section, write_section,
 };
 use qymcad_curve2::{Closure, Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, ComponentRec, Id, IdAlloc, Name, NameId, Node, Section};
@@ -123,13 +123,23 @@ struct SetupDraw {
     zero: usize,
 }
 
-/// A contour drawn: the setup and the part by their places, the chain and the step (refused at 0).
+/// An operation drawn: the setup and the part by their places, its kind, the chain and the step (refused at 0).
 #[derive(Clone, Copy, Debug)]
 struct OperationDraw {
     setup: u64,
     part: u64,
+    kind: KindDraw,
     chain: ChainDraw,
     step: u8,
+}
+
+/// The kind of an operation drawn.
+#[derive(Clone, Copy, Debug)]
+enum KindDraw {
+    /// A contour along the chain.
+    Contour,
+    /// A pocket inside the chain round one island, closed or not.
+    Pocket(Closure),
 }
 
 /// A chain drawn: its size, the copy it was taken from (none at 0), open or closed.
@@ -161,14 +171,24 @@ fn setup_draw() -> impl Strategy<Value = SetupDraw> {
     })
 }
 
+fn closure_draw() -> impl Strategy<Value = Closure> {
+    prop_oneof![9 => Just(Closure::Closed), 1 => Just(Closure::Open)]
+}
+
+fn kind_draw() -> impl Strategy<Value = KindDraw> {
+    prop_oneof![Just(KindDraw::Contour), closure_draw().prop_map(KindDraw::Pocket)]
+}
+
 fn operation_draw() -> impl Strategy<Value = OperationDraw> {
-    (0u64..3, 0u64..4, 0u8..40, 0u8..3, prop_oneof![9 => Just(Closure::Closed), 1 => Just(Closure::Open)], 0u8..6)
-        .prop_map(|(setup, part, size, imports, closure, step)| OperationDraw {
+    (0u64..3, 0u64..4, kind_draw(), 0u8..40, 0u8..3, closure_draw(), 0u8..6).prop_map(
+        |(setup, part, kind, size, imports, closure, step)| OperationDraw {
             setup,
             part,
+            kind,
             chain: ChainDraw { size, imports, closure },
             step,
-        })
+        },
+    )
 }
 
 fn op_draw() -> impl Strategy<Value = OpDraw> {
@@ -208,9 +228,19 @@ fn raw_margins(asked: MarginsAsked) -> Margins {
 
 /// The operation of a draw.
 fn operation_of(section: &CamSection, draw: OperationDraw) -> CamOperation {
-    let mut record = ContourRecord::of(square(draw.chain, pick(section, draw.part)));
-    record.step_down = Length::mm(f64::from(draw.step) / 2.0);
-    CamOperation { setup: pick_setup(section, draw.setup), name: None, kind: OperationKind::Contour(record) }
+    let part = pick(section, draw.part);
+    let step_down = Length::mm(f64::from(draw.step) / 2.0);
+    let kind = match draw.kind {
+        KindDraw::Contour => {
+            OperationKind::Contour(ContourRecord { step_down, ..ContourRecord::of(square(draw.chain, part)) })
+        }
+        KindDraw::Pocket(closure) => {
+            let island = square(ChainDraw { size: draw.chain.size / 2, closure, ..draw.chain }, part);
+            let islands = vec![IslandTaken { edges: island.edges }];
+            OperationKind::Pocket(PocketRecord { step_down, ..PocketRecord::of(square(draw.chain, part), islands) })
+        }
+    };
+    CamOperation { setup: pick_setup(section, draw.setup), name: None, kind }
 }
 
 /// The operation of a draw.
@@ -305,8 +335,7 @@ proptest! {
             }
             for entry in section.operations() {
                 let setup = section.setup(entry.op.setup).expect("an operation of a setup held");
-                let OperationKind::Contour(contour) = &entry.op.kind;
-                prop_assert!(setup.parts.contains(&contour.chain.part), "an operation on a part not of its setup");
+                prop_assert!(setup.parts.contains(&entry.op.part()), "an operation on a part not of its setup");
             }
         }
     }
