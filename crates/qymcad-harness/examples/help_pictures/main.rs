@@ -26,11 +26,13 @@ use qymcad_value::{CellSide, grid_cell};
 use qymcad_view::{ScreenPoint, ScreenRect};
 
 mod assembly;
+mod machining;
 mod part;
 mod sketch;
 mod window;
 
 use assembly::{arm_driven, arms_geared, neighbours_top_extruded, post_on_plate, post_sunk_in_plate, posts_in_a_row};
+use machining::part_searched_to_bring_in;
 use part::{
     block_in_a_grid, block_with_tool_in_hand, box_and_cylinder, eight_about_z, extrusion_reopened,
     face_copied_and_handed_back, hole_wall_measured, mesh_in_recognition, open_box_closed, opening_patched,
@@ -173,6 +175,7 @@ const SHOTS: &[Shot] = &[
     Shot { picture: "assembly-drive", take: Take::Film(arm_driven) },
     Shot { picture: "assembly-relation", take: Take::Film(arms_geared) },
     Shot { picture: "interference", take: Take::Window(post_sunk_in_plate) },
+    Shot { picture: "machining-bring-in", take: Take::Window(part_searched_to_bring_in) },
     Shot { picture: "layout-carry", take: Take::Film(tree_carried_in_the_window) },
     Shot { picture: "layout-window", take: Take::Window(tree_over_the_properties) },
     Shot { picture: "bar-buttons", take: Take::Film(sketch_buttons_folded_opened_moved) },

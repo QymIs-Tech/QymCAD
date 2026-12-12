@@ -14,6 +14,8 @@ waits: click a body of a part in the view, and that one comes in; click the next
 
 ## Finding a part by its name
 
+![The Machining with nothing brought in yet, "Bring part in" in hand: "2" typed in the Part name field leaves Part 2 alone under it.](img/machining-bring-in.png)
+
 A small part of a large assembly is hard to find by eye. While the command waits, start typing the name of the part in
 the **Part name** field: only the names of the parts not brought in yet that hold what you typed stay under the field,
 capitals or not. Press the name you want, or type it whole as the list writes it, and press Enter: the part comes in.
