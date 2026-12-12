@@ -54,6 +54,7 @@ impl Session {
         self.trial_tick(now);
         self.kinds_tick();
         self.drawings_tick();
+        self.derived_tick();
         self.autosave_tick(now);
         // A job run in place ([`qymcad_jobs::RunMode::Inline`]) has ended inside the call that started it, and is not
         // running: polled only at the next tick, this tick answered "nothing landed, nothing runs" while the rebuild of
@@ -99,6 +100,9 @@ impl Session {
                     self.board.say(Notice::of(reason), Source::Document);
                 }
                 let _ours = self.host.drawings.lock().unwrap_or_else(PoisonError::into_inner).landed(id, landed);
+            }
+            JobOut::Derived(landed) => {
+                let _ours = self.host.add_on_values.lock().unwrap_or_else(PoisonError::into_inner).landed(id, landed);
             }
         }
     }
@@ -175,9 +179,13 @@ impl Session {
         } else if self.host.kinds.lock().unwrap_or_else(PoisonError::into_inner).ended(id) {
             // A count nobody waits for any more, or one that failed: the tool says it found nothing.
         } else if self.host.drawings.lock().unwrap_or_else(PoisonError::into_inner).ended(id)
-            == crate::drawings::JobOf::Seat
+            == crate::seat::JobOf::Seat
         {
             // A drawing that failed: the add-on lays nothing for its copy in this run.
+        } else if self.host.add_on_values.lock().unwrap_or_else(PoisonError::into_inner).ended(id)
+            == crate::seat::JobOf::Seat
+        {
+            // A value that failed: the add-on shows nothing of it in this run.
         } else {
             let ours = self.loads.remove(&id).is_some() || self.host.jobs.forget(id);
             if ours {
@@ -273,6 +281,18 @@ impl Session {
         };
         let jobs = &mut self.jobs;
         drawings.start_wanted(&kernel, &mut |job| jobs.spawn(crate::drawings::draw_spec(), job));
+    }
+
+    /// Starts the values the add-ons asked derived since the last tick ([`crate::derived`]); they hold no kernel and wait
+    /// for nothing.
+    fn derived_tick(&mut self) {
+        let seat = Arc::clone(&self.host.add_on_values);
+        let mut derived = seat.lock().unwrap_or_else(PoisonError::into_inner);
+        if !derived.wants_any() {
+            return;
+        }
+        let jobs = &mut self.jobs;
+        derived.start_wanted(&mut |job| jobs.spawn(crate::derived::derive_spec(), job));
     }
 
     /// Writes the autosave when it is due and no save, autosave or rebuild of the document runs: its job holds a permit,

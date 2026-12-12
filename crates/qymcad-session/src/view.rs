@@ -226,6 +226,7 @@ impl<'s> SessionView<'s> {
             freedoms: Arc::clone(&host.freedoms),
             kinds: Arc::clone(&host.kinds),
             drawings: Arc::clone(&host.drawings),
+            add_on_values: Arc::clone(&host.add_on_values),
             threads: self.session.threads.clone(),
         };
         // A gesture solved in the frame lays each frame's request over the head it began on, so a tool reads the

@@ -175,3 +175,24 @@ fn the_program_of_a_contour_is_written_from_its_row_into_the_file_chosen() {
     );
     driver.quit();
 }
+
+/// THE PATH OF AN OPERATION AT REST IS COMPUTED ONCE, NOT EVERY FRAME: the contour of the top made, its path is derived
+/// by a job once and stands in the view; ten frames more draw it and compute nothing.
+#[test]
+fn the_path_of_a_contour_at_rest_is_computed_once_and_not_every_frame() {
+    let mut driver = crate::start("machining-contour-once");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    let before = cut_pixels(&mut driver);
+    contour_on_the_top(&mut driver);
+    let made = qymcad_math::work::done_here();
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    let derived = |since| qymcad_math::work::done_here().since(since).of(qymcad_math::work::WorkKind::Derived);
+    assert_eq!(derived(made), 1, "the path at rest is not derived once after Enter");
+    let rest = qymcad_math::work::done_here();
+    driver.frames_seen(10, |_| {});
+    assert_eq!(derived(rest), 0, "the path at rest is derived again over ten frames");
+    let at_rest = cut_pixels(&mut driver);
+    assert!(at_rest > before + 50, "the path is not drawn at rest: {at_rest} pixels, {before} before");
+    driver.quit();
+}

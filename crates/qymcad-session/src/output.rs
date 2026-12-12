@@ -44,6 +44,8 @@ pub(crate) enum JobOut {
     Classified(Classified),
     /// An exact shape an add-on keeps drawn for the view, or the kernel's refusal.
     Drawn(ShapeLanded),
+    /// A value an add-on derives, or its refusal.
+    Derived(crate::derived::DerivedLanded),
 }
 
 impl From<Rebuilt> for JobOut {

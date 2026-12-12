@@ -82,6 +82,8 @@ pub(crate) struct Seat {
     pub(crate) kinds: Arc<Mutex<KindsSeat>>,
     /// The drawings of the copies the add-ons keep: the seat the view draws from.
     pub(crate) drawings: Arc<Mutex<crate::drawings::DrawingsSeat>>,
+    /// The values the add-ons derive off the window's thread.
+    pub(crate) add_on_values: Arc<Mutex<crate::derived::DerivedSeat>>,
     /// The one thread budget.
     pub(crate) threads: ThreadBudget,
 }
@@ -546,6 +548,11 @@ impl DerivedFacts for Facts {
         let key = KindsKey::of(body, &self.derived, ask.settings);
         let mut kinds = seat.kinds.lock().unwrap_or_else(PoisonError::into_inner);
         kinds.answer(key, &self.derived, ask.settings)
+    }
+
+    fn derived(&self, ask: &qymcad_ops::DeriveAsk<'_>) -> qymcad_ops::DerivedAnswer {
+        let Some(seat) = &self.seat else { return qymcad_ops::DerivedAnswer::Unfinished };
+        seat.add_on_values.lock().unwrap_or_else(PoisonError::into_inner).answer(ask)
     }
 
     fn drawn_shape(&self, side: &qymcad_doc::SideFile) -> qymcad_ops::ShapeDrawn {

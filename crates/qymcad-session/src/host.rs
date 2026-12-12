@@ -242,6 +242,8 @@ pub(crate) struct DocHost {
     pub(crate) kinds: Arc<Mutex<KindsSeat>>,
     /// The drawings of the copies the add-ons keep, asked by the view and started by the tick.
     pub(crate) drawings: Arc<Mutex<DrawingsSeat>>,
+    /// The values the add-ons derive, asked by the view and started by the tick.
+    pub(crate) add_on_values: Arc<Mutex<crate::derived::DerivedSeat>>,
     /// The shapes the bundle saved, kept to be written again into the next save for bodies not loaded since.
     pub(crate) blobs: Arc<BodyBlobs>,
     pub(crate) file: DocFile,
@@ -349,6 +351,7 @@ impl DocHost {
             freedoms: Arc::new(Mutex::new(FreedomMemo::new())),
             kinds: Arc::new(Mutex::new(KindsSeat::default())),
             drawings: Arc::new(Mutex::new(DrawingsSeat::default())),
+            add_on_values: Arc::new(Mutex::new(crate::derived::DerivedSeat::default())),
             blobs: Arc::new(blobs),
             file,
             autosave: Autosaver::new(env.autosave, env.now),

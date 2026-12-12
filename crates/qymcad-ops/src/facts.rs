@@ -193,6 +193,11 @@ pub trait DerivedFacts {
     /// nothing: [`ShapeDrawn::Unfinished`].
     fn drawn_shape(&self, side: &qymcad_doc::SideFile) -> ShapeDrawn;
 
+    /// THE VALUE AN ADD-ON DERIVES under `ask.key` (the path of an operation laid for the view): what landed, or
+    /// [`DerivedAnswer::Waiting`] while a job of the next tick computes it once - a frame never computes it. The facts a
+    /// check of an operation reads derive nothing: [`DerivedAnswer::Unfinished`].
+    fn derived(&self, ask: &DeriveAsk<'_>) -> DerivedAnswer;
+
     /// How many freedoms the whole stack of joints, mates and relations leaves a component where the last solve put
     /// it: the motions of the chain that move it counted, not only the joints standing on it (a part held rigidly to a
     /// free chain moves with the chain). 0 for a grounded component, 6 for one nothing holds. `None` when nothing is
@@ -349,6 +354,40 @@ pub struct KindsAsk {
     pub body: BodyRef,
     /// How strictly it is recognised.
     pub settings: RecogniseSettings,
+}
+
+/// WHAT AN ADD-ON COMPUTES OFF THE WINDOW'S THREAD ([`DerivedFacts::derived`]): pure, from what it holds; the value
+/// comes back as `Any`, read back by the add-on that asked under its own key.
+pub trait Derive: Send + Sync {
+    /// The value, or why it is not computed, in words.
+    ///
+    /// # Errors
+    ///
+    /// The add-on's refusal of what it was asked.
+    fn derive(&self) -> Result<std::sync::Arc<dyn std::any::Any + Send + Sync>, qymcad_phrase::Phrase>;
+}
+
+/// A value an add-on asks derived: its key - the add-on's digest of everything the value is computed from, so equal
+/// keys are equal values - and what computes it when the key is new.
+#[derive(Clone, Copy)]
+pub struct DeriveAsk<'a> {
+    /// The key.
+    pub key: u128,
+    /// What computes the value, made only when the key is new: a frame that finds it landed makes nothing.
+    pub make: &'a dyn Fn() -> std::sync::Arc<dyn Derive>,
+}
+
+/// What the seat of derived values answers of one key ([`DerivedFacts::derived`]).
+#[derive(Clone)]
+pub enum DerivedAnswer {
+    /// Computed: shared by every frame that reads it.
+    Ready(std::sync::Arc<dyn std::any::Any + Send + Sync>),
+    /// Asked; computed by a job of the next tick, or running now.
+    Waiting,
+    /// The add-on refused to compute it, in these words.
+    Refused(qymcad_phrase::Phrase),
+    /// Its job ended without an answer, or nothing derives here.
+    Unfinished,
 }
 
 /// What the seat of drawings answers of one shape ([`DerivedFacts::drawn_shape`]).
@@ -625,6 +664,10 @@ impl DerivedFacts for NothingDerived {
 
     fn drawn_shape(&self, _side: &qymcad_doc::SideFile) -> ShapeDrawn {
         ShapeDrawn::Unfinished
+    }
+
+    fn derived(&self, _ask: &DeriveAsk<'_>) -> DerivedAnswer {
+        DerivedAnswer::Unfinished
     }
 
     fn seen_place(&self, _body: BodyRef, _name: NameId) -> Option<PlaceHint> {

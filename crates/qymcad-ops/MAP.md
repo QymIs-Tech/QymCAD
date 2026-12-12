@@ -581,6 +581,9 @@ The facts of the derived data a check or an apply may read: what the rebuild and
 - `pub struct PullAsk` - A body of a component grabbed and pulled ([`DerivedFacts::pull`]).
 - `pub enum PullFacts` - What a pull leads and where it puts what it moves ([`DerivedFacts::pull`]).
 - `pub struct KindsAsk` - A mesh body asked how many regions of each kind of surface it holds ([`DerivedFacts::surface_kinds`]).
+- `pub trait Derive` - WHAT AN ADD-ON COMPUTES OFF THE WINDOW'S THREAD ([`DerivedFacts::derived`]): pure, from what it holds; the value comes back as `Any`, read back by the add-on that asked under its own key.
+- `pub struct DeriveAsk` - A value an add-on asks derived: its key - the add-on's digest of everything the value is computed from, so equal keys are equal values - and what computes it when the key is new.
+- `pub enum DerivedAnswer` - What the seat of derived values answers of one key ([`DerivedFacts::derived`]).
 - `pub enum ShapeDrawn` - What the seat of drawings answers of one shape ([`DerivedFacts::drawn_shape`]).
 - `pub enum KindFacts` - The regions of each kind of surface a mesh body holds ([`DerivedFacts::surface_kinds`]).
 - `pub enum BodyMade` - What a body is made of.
@@ -624,6 +627,7 @@ The facts of the derived data a check or an apply may read: what the rebuild and
   - `fn vertex_at(&self, _body: BodyRef, _vertex: &TopoRef) -> Option<Point3>`
   - `fn edges_on_face(&self, _body: BodyRef, _face: NameId) -> Vec<NameId>`
   - `fn drawn_shape(&self, _side: &qymcad_doc::SideFile) -> ShapeDrawn`
+  - `fn derived(&self, _ask: &DeriveAsk<'_>) -> DerivedAnswer`
   - `fn seen_place(&self, _body: BodyRef, _name: NameId) -> Option<PlaceHint>`
   - `fn names_now(&self, _body: BodyRef, _reference: &TopoRef) -> Option<Vec<NameId>>`
   - `fn blend_chain(&self, _ask: BlendChainAsk<'_>) -> ChainFacts`

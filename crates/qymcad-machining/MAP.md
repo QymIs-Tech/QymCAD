@@ -245,6 +245,13 @@ The path of an operation as the Machining shows and writes it: computed by the o
 - `const RAPID_DASH: f64` - The dash of a rapid, points: the rapids of a path read apart from its cuts as a broken line.
 - `pub(crate) fn path_of(op: &CamOperation, held: &CamSection) -> Result<PathOf, Refusal>` - THE PATH OF THE OPERATION `op` as the section holds its setup and its part ([`operation_path`]).
 - `pub(crate) fn path_in_world(op: &CamOperation, held: &CamSection) -> Result<Vec<Overlay>, Refusal>` - THE PATH OF THE OPERATION `op` LAID IN THE WORLD: every run of its path drawn by the toolpath's one drawing, its points carried from the frame of the setup to the world by the setup's zero - the preview of a tool and the path at rest drawn alike.
+- `fn laid(path: &PathOf) -> Vec<Overlay>` - The runs of `path` laid in the world.
+- `pub(crate) fn path_at_rest(op: &CamOperation, held: &CamSection, facts: &dyn DerivedFacts) -> Arc<[Overlay]>` - THE PATH OF THE OPERATION `op` AT REST, laid in the world: asked of the seat of derived values under the digest of the operation, its setup as measured and its part ([`qymcad_ops::DerivedFacts::derived`]), so it is computed once by a job and every frame reads it.
+- `fn path_key(op: &CamOperation, setup: SetupLaid, part: &ImportedPart) -> u128` - The key of the path of `op`: the digest of the operation and of the part it cuts ([`qymcad_doc::record_digest`]), with the numbers of its setup as measured - equal keys, equal paths.
+- `const PATH_TAG: &str` - What tells the path of an operation apart from another value the Machining derives under its digest.
+- `struct PathLaid` - The path of an operation laid in the world, computed off the window's thread.
+- `impl Derive for PathLaid`
+  - `fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase>`
 - `struct RunLook` - How a run of a path is drawn.
 - `fn run_look(kind: RunKind) -> RunLook` - The look of a run of a path: its role by its kind, the rapids dashed, hidden where the part stands in front.
 

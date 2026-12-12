@@ -1,0 +1,93 @@
+//! The one shape of a seat of answers a job of the next tick computes: asked by key from a frame, started by the tick,
+//! settled when its job lands or ends, kept by key for the life of the open document. The one job owned here: the
+//! state of each answer of such a seat - the drawings of copies and the values the add-ons derive keep theirs in it.
+
+use std::collections::BTreeMap;
+
+use qymcad_jobs::{Job, JobId};
+
+use crate::output::JobOut;
+
+/// Whose a job that ended is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum JobOf {
+    /// A job of the seat: its answer is settled.
+    Seat,
+    /// No answer of the seat runs as it.
+    Other,
+}
+
+/// Where one answer stands.
+enum Stand<W, A> {
+    /// Asked, waiting for the next tick to start it: what its job is made of.
+    Wanted(W),
+    /// Running as this job.
+    Running(JobId),
+    /// Landed.
+    Answered(A),
+}
+
+/// What a seat answers a frame of one key.
+pub(crate) enum Asked<A> {
+    /// Landed: the answer.
+    Landed(A),
+    /// Asked; computed by a job of the next tick, or running now.
+    Waiting,
+}
+
+/// THE ANSWERS OF A SEAT by their key `K`: each wanted with what its job is made of `W`, then running, then answered
+/// `A`.
+pub(crate) struct JobSeat<K, W, A> {
+    asked: BTreeMap<K, Stand<W, A>>,
+}
+
+impl<K, W, A> Default for JobSeat<K, W, A> {
+    fn default() -> Self {
+        JobSeat { asked: BTreeMap::new() }
+    }
+}
+
+impl<K: Ord, W, A: Clone> JobSeat<K, W, A> {
+    /// The answer of `key`: what landed, or that it waits; a key never asked is noted as wanted, its job made of what
+    /// `want` gives - called only then.
+    pub(crate) fn answer(&mut self, key: K, want: impl FnOnce() -> W) -> Asked<A> {
+        match self.asked.get(&key) {
+            Some(Stand::Answered(answer)) => Asked::Landed(answer.clone()),
+            Some(Stand::Wanted(_) | Stand::Running(_)) => Asked::Waiting,
+            None => {
+                self.asked.insert(key, Stand::Wanted(want()));
+                Asked::Waiting
+            }
+        }
+    }
+
+    /// The answers wanted and not started, each made a job by `job` and taken as running: what the tick starts.
+    /// `start` hands back the id of the job it started.
+    pub(crate) fn start_wanted(
+        &mut self,
+        job: &mut dyn FnMut(&W) -> Box<dyn Job<JobOut>>,
+        start: &mut dyn FnMut(Box<dyn Job<JobOut>>) -> JobId,
+    ) {
+        for state in self.asked.values_mut() {
+            let Stand::Wanted(made) = state else { continue };
+            *state = Stand::Running(start(job(made)));
+        }
+    }
+
+    /// Whether an answer waits to be started.
+    pub(crate) fn wants_any(&self) -> bool {
+        self.asked.values().any(|state| matches!(state, Stand::Wanted(_)))
+    }
+
+    /// The answer running as `id` settled as `answer`; [`JobOf::Other`] when no answer of the seat runs as that job.
+    pub(crate) fn settle(&mut self, id: JobId, answer: A) -> JobOf {
+        let found = self.asked.values_mut().find(|state| matches!(state, Stand::Running(running) if *running == id));
+        match found {
+            Some(state) => {
+                *state = Stand::Answered(answer);
+                JobOf::Seat
+            }
+            None => JobOf::Other,
+        }
+    }
+}

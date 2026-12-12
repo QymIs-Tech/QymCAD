@@ -89,6 +89,23 @@ The exact shapes of bodies as the kernel saves them. The one job owned here: the
 - `impl SessionView<'_>`
   - `pub fn copy_bodies(&self, bodies: &[BodyRef]) -> Result<Vec<BodyCopy>, CopyRefused>` - THE COPIES OF `bodies` as the kernel saves them, in their order ([`exact_shapes`]), of the latest derived data installed: the bodies a person sees and picks.
 
+## `qymcad_session::derived`
+
+The seat of the values the add-ons derive off the window's thread: the path of an operation laid for the view,
+
+- `pub(crate) struct DerivedSeat` - The values asked, by their key.
+- `pub(crate) struct DerivedLanded` - A value landed, with the work its job did on its own thread, counted on the thread it lands on.
+- `impl std::fmt::Debug for DerivedLanded`
+  - `fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result`
+- `impl DerivedSeat`
+  - `pub(crate) fn answer(&mut self, ask: &DeriveAsk<'_>) -> DerivedAnswer` - The answer for `ask`: what landed, or that it waits; a key never asked is noted as wanted, what computes it made then.
+  - `pub(crate) fn start_wanted(&mut self, start: &mut dyn FnMut(Box<dyn Job<JobOut>>) -> JobId)` - The values wanted and not started, each taken as running: what the tick starts.
+  - `pub(crate) fn wants_any(&self) -> bool` - Whether a value waits to be started.
+  - `pub(crate) fn landed(&mut self, id: JobId, landed: DerivedLanded) -> JobOf` - A value landed as the job `id`; [`JobOf::Other`] when no value of the seat runs as that job.
+  - `pub(crate) fn ended(&mut self, id: JobId) -> JobOf` - The job `id` ended without an answer; [`JobOf::Other`] when no value of the seat runs as that job.
+- `pub(crate) fn derive_spec() -> JobSpec` - The spec of a derivation: quiet, run to its end (a path is short beside a rebuild and is kept for the document).
+- `fn derive_job(make: Arc<dyn Derive>) -> Box<dyn Job<JobOut>>` - The job computing `make`, counted as [`qymcad_math::work::WorkKind::Derived`] on the thread that computes it.
+
 ## `qymcad_session::door`
 
 The door tools ask without holding the session ([`OpDoor`]): the check of a request against the head it is laid on,
@@ -102,9 +119,7 @@ The door tools ask without holding the session ([`OpDoor`]): the check of a requ
 
 The seat of the drawings of exact shapes no document holds as bodies: the copy of a part an add-on keeps in a side
 
-- `enum DrawState` - Where a drawing stands.
 - `pub(crate) struct DrawingsSeat` - The drawings asked, by the digest of the shape's bytes.
-- `pub(crate) enum JobOf` - Whose a job that ended is.
 - `pub(crate) struct ShapeLanded` - A drawing landed: the shape drawn, or the kernel's refusal; the job it ran as tells which shape it answers.
 - `impl ShapeLanded`
   - `pub(crate) fn refused(&self) -> Option<&RefusalReason>` - The kernel's refusal to draw the shape, said to the person once as it lands: a copy missing from the view is told, not left to be guessed.
@@ -114,7 +129,6 @@ The seat of the drawings of exact shapes no document holds as bodies: the copy o
   - `pub(crate) fn wants_any(&self) -> bool` - Whether a drawing waits to be started.
   - `pub(crate) fn landed(&mut self, id: JobId, landed: ShapeLanded) -> JobOf` - A drawing landed as the job `id`; [`JobOf::Other`] when no drawing of the seat runs as that job.
   - `pub(crate) fn ended(&mut self, id: JobId) -> JobOf` - The job `id` ended without an answer; [`JobOf::Other`] when no drawing of the seat runs as that job.
-  - `fn settle(&mut self, id: JobId, answer: ShapeDrawn) -> JobOf` - The drawing running as `id` answered `answer`.
 - `pub(crate) fn draw_spec() -> JobSpec` - The spec of a drawing: quiet, run to its end (a drawing is short beside a rebuild and is kept for the document).
 - `fn draw_job(bytes: Arc<[u8]>, kernel: SideKernel) -> Box<dyn Job<JobOut>>` - The job drawing the shape of `bytes` ([`qymcad_kernel_port::KernelSession::drawn`]) on a kernel session of its own that holds no body, so the drawing holds no lock of the document; counted as [`qymcad_math::work::WorkKind::ShapeDrawn`] on the thread that draws it, handed back with the drawing.
 
@@ -238,6 +252,7 @@ The facts of the latest derived data, as the checks and the writes of the operat
   - `fn clashes(&self, assembly: Id<ComponentRec>) -> ClashFacts`
   - `fn pull(&self, ask: PullAsk) -> PullFacts` - The lead of the drag by the one rule of the operations ([`drag_lead`]); a mechanism pulled by the rebuild's pull ([`pull_poses`]); a component nothing holds carried by the pointer's move as it is.
   - `fn surface_kinds(&self, ask: KindsAsk) -> KindFacts` - The count of the session's seat of counts: what landed for the body, its derived revision and the settings, or the count noted for the next tick to start.
+  - `fn derived(&self, ask: &qymcad_ops::DeriveAsk<'_>) -> qymcad_ops::DerivedAnswer`
   - `fn drawn_shape(&self, side: &qymcad_doc::SideFile) -> qymcad_ops::ShapeDrawn`
   - `fn freedom(&self, component: Id<ComponentRec>) -> Option<u32>` - The rebuild's count over the stack ([`component_freedom`]), remembered per revision in the seat; the facts of a check, with no seat, count it afresh.
   - `fn rule_state(&self, rule: AnyId) -> RuleState`
@@ -670,6 +685,22 @@ THE SAMPLE A FIRST START OPENS WITH: a person meets a cube to step into and see 
 - `fn first<T>(made: &[AnyId], pick: fn(&AnyId) -> Option<T>) -> Result<T, Refusal>` - The first record of `made` a pick finds.
 - `pub(crate) fn lay_sample(history: &mut History, root: Id<ComponentRec>, part_name: &str, settle: &OpsSettle, threads: &ThreadBudget) -> Result<(), Refusal>` - Lays the sample into the document `history` holds under `root`: the part named `part_name`, its sketch and its extrusion, each a step the caller then forgets by starting the history again.
 
+## `qymcad_session::seat`
+
+The one shape of a seat of answers a job of the next tick computes: asked by key from a frame, started by the tick,
+
+- `pub(crate) enum JobOf` - Whose a job that ended is.
+- `enum Stand` - Where one answer stands.
+- `pub(crate) enum Asked` - What a seat answers a frame of one key.
+- `pub(crate) struct JobSeat` - THE ANSWERS OF A SEAT by their key `K`: each wanted with what its job is made of `W`, then running, then answered `A`.
+- `impl<K, W, A> Default for JobSeat<K, W, A>`
+  - `fn default() -> Self`
+- `impl<K: Ord, W, A: Clone> JobSeat<K, W, A>`
+  - `pub(crate) fn answer(&mut self, key: K, want: impl FnOnce() -> W) -> Asked<A>` - The answer of `key`: what landed, or that it waits; a key never asked is noted as wanted, its job made of what `want` gives - called only then.
+  - `pub(crate) fn start_wanted(&mut self, job: &mut dyn FnMut(&W) -> Box<dyn Job<JobOut>>, start: &mut dyn FnMut(Box<dyn Job<JobOut>>) -> JobId)` - The answers wanted and not started, each made a job by `job` and taken as running: what the tick starts.
+  - `pub(crate) fn wants_any(&self) -> bool` - Whether an answer waits to be started.
+  - `pub(crate) fn settle(&mut self, id: JobId, answer: A) -> JobOf` - The answer running as `id` settled as `answer`; [`JobOf::Other`] when no answer of the seat runs as that job.
+
 ## `qymcad_session::seats`
 
 THE QUESTION WHEN AN OPERATION LEAVES A SKETCH OR A DATUM WITHOUT ITS SUPPORT: the face or the plane a sketch stood
@@ -797,6 +828,7 @@ The tick of the session, once per frame: the jobs that ended land, the rebuild f
   - `fn trial_tick(&mut self, now: Instant)` - Starts the trial whose pause has passed, stopping the trials of older asks.
   - `fn kinds_tick(&mut self)` - Starts the counts of surfaces the tools asked since the last tick ([`crate::kinds`]).
   - `fn drawings_tick(&mut self)` - Starts the drawings of the copies the view asked since the last tick ([`crate::drawings`]); they wait for the rebuild going, as the counts do.
+  - `fn derived_tick(&mut self)` - Starts the values the add-ons asked derived since the last tick ([`crate::derived`]); they hold no kernel and wait for nothing.
   - `fn autosave_tick(&mut self, now: Instant)` - Writes the autosave when it is due and no save, autosave or rebuild of the document runs: its job holds a permit, which leaves the kernel's own pool off for the rebuild, and it waits on the kernel the rebuild holds.
 
 ## `qymcad_session::trouble`

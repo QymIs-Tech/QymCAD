@@ -3,9 +3,16 @@
 //! path. The one job owned here: the path of any operation for the preview of its tool, the view at rest and the
 //! program written.
 
-use qymcad_cam::{CamOperation, CamRefusal, CamSection, OperationInput, PathOf, operation_path};
+use std::any::Any;
+use std::sync::Arc;
+
+use qymcad_cam::{
+    CamOperation, CamRefusal, CamSection, ImportedPart, OperationInput, PathOf, SetupLaid, operation_path,
+};
 use qymcad_doc::Refusal;
 use qymcad_math::tol;
+use qymcad_ops::{Derive, DeriveAsk, DerivedAnswer, DerivedFacts};
+use qymcad_phrase::{Phrase, Said};
 use qymcad_raster::{Dash, OverDepth, Overlay, OverlayRole, Space, Stroke};
 use qymcad_toolpath::RunKind;
 
@@ -33,10 +40,13 @@ pub(crate) fn path_of(op: &CamOperation, held: &CamSection) -> Result<PathOf, Re
 /// points carried from the frame of the setup to the world by the setup's zero - the preview of a tool and the path at
 /// rest drawn alike. The refusal of a path that is not computed.
 pub(crate) fn path_in_world(op: &CamOperation, held: &CamSection) -> Result<Vec<Overlay>, Refusal> {
-    let path = path_of(op, held)?;
+    path_of(op, held).map(|path| laid(&path))
+}
+
+/// The runs of `path` laid in the world.
+fn laid(path: &PathOf) -> Vec<Overlay> {
     let zero = path.zero.to_vec();
-    Ok(path
-        .toolpath
+    path.toolpath
         .drawn(tol::SAG_MAX)
         .into_iter()
         .map(|run| {
@@ -44,7 +54,56 @@ pub(crate) fn path_in_world(op: &CamOperation, held: &CamSection) -> Result<Vec<
             let points = run.points.into_iter().map(|p| p + zero).collect();
             Overlay::Lines { space: Space::World, points, role: look.role, stroke: look.stroke }
         })
-        .collect())
+        .collect()
+}
+
+/// THE PATH OF THE OPERATION `op` AT REST, laid in the world: asked of the seat of derived values under the digest of
+/// the operation, its setup as measured and its part ([`qymcad_ops::DerivedFacts::derived`]), so it is computed once
+/// by a job and every frame reads it. Nothing while it is computed, or when it is refused (its tool says why).
+pub(crate) fn path_at_rest(op: &CamOperation, held: &CamSection, facts: &dyn DerivedFacts) -> Arc<[Overlay]> {
+    let none = || Arc::from(Vec::new());
+    let Some(setup) = held.setup(op.setup).and_then(|setup| held.measured(setup).ok()) else { return none() };
+    let Some(part) = held.part(op.part()) else { return none() };
+    let key = path_key(op, setup, part);
+    let make = || -> Arc<dyn Derive> { Arc::new(PathLaid { op: op.clone(), setup, part: part.clone() }) };
+    match facts.derived(&DeriveAsk { key, make: &make }) {
+        DerivedAnswer::Ready(value) => {
+            value.downcast::<Arc<[Overlay]>>().map_or_else(|_| none(), |runs| Arc::clone(&runs))
+        }
+        DerivedAnswer::Waiting | DerivedAnswer::Refused(_) | DerivedAnswer::Unfinished => none(),
+    }
+}
+
+/// The key of the path of `op`: the digest of the operation and of the part it cuts ([`qymcad_doc::record_digest`]),
+/// with the numbers of its setup as measured - equal keys, equal paths.
+fn path_key(op: &CamOperation, setup: SetupLaid, part: &ImportedPart) -> u128 {
+    let mut hash = qymcad_math::Fnv128::new();
+    hash.bytes(PATH_TAG.as_bytes());
+    hash.bytes(&qymcad_doc::record_digest(op).to_le_bytes());
+    hash.bytes(&qymcad_doc::record_digest(part).to_le_bytes());
+    for number in [setup.stock.min, setup.stock.max, setup.zero].iter().flat_map(|p| [p.x, p.y, p.z]) {
+        hash.bytes(&number.to_le_bytes());
+    }
+    hash.value()
+}
+
+/// What tells the path of an operation apart from another value the Machining derives under its digest.
+const PATH_TAG: &str = "machining-path";
+
+/// The path of an operation laid in the world, computed off the window's thread.
+struct PathLaid {
+    op: CamOperation,
+    setup: SetupLaid,
+    part: ImportedPart,
+}
+
+impl Derive for PathLaid {
+    fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
+        let input = OperationInput { op: &self.op, setup: self.setup, part: &self.part };
+        let path = operation_path(input).map_err(|refusal| refusal.phrase())?;
+        let runs: Arc<[Overlay]> = Arc::from(laid(&path));
+        Ok(Arc::new(runs))
+    }
 }
 
 /// How a run of a path is drawn.

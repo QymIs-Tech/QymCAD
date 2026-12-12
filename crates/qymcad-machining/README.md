@@ -40,7 +40,8 @@ the stock down to the chain until typed; the cutter's diameter and the step down
 path is drawn before Enter as `qymcad_cam::operation_path` computes it (`path_view.rs`, the one path of any operation for the preview, the view at rest and the program) and `Toolpath::drawn` lays it, in the four
 colours of a path (cut, rapid, lead, plunge); a path refused is said and Enter makes nothing; a part with no setup is
 said. Enter adds the contour to the last setup of its part as one step, read from one request by `contours.rs`. At
-rest the path of every operation stands in the view beside the setups, drawn as the preview drew it; the operation
+rest the path of every operation stands in the view beside the setups, drawn as the preview drew it and derived once
+by a job of the session under the digest of the operation, its part and its setup (`path_at_rest`), never every frame; the operation
 the tool reopened is shown by its preview alone.
 The Machining counts the records of its section (`Workbench::section_records`): the parts, the setups and the
 operations.

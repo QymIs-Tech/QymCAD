@@ -7,7 +7,6 @@
 //! The drawings are kept for the life of the open document, by digest alone: a copy does not change with a rebuild,
 //! and a copy taken out and brought back by undo asks the same digest again, drawn once.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use qymcad_jobs::{Job, JobEnd, JobId, JobKind, JobSpec, JobWatch, Presence, Stoppable};
@@ -16,31 +15,13 @@ use qymcad_ops::ShapeDrawn;
 use qymcad_phrase::{Phrase, key};
 
 use crate::output::JobOut;
+use crate::seat::{Asked, JobOf, JobSeat};
 use crate::side_kernel::SideKernel;
-
-/// Where a drawing stands.
-enum DrawState {
-    /// Asked, waiting for the next tick to start it: the bytes of the shape.
-    Wanted(Arc<[u8]>),
-    /// Running as this job.
-    Running(JobId),
-    /// Landed.
-    Answered(ShapeDrawn),
-}
 
 /// The drawings asked, by the digest of the shape's bytes.
 #[derive(Default)]
 pub(crate) struct DrawingsSeat {
-    asked: BTreeMap<u128, DrawState>,
-}
-
-/// Whose a job that ended is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum JobOf {
-    /// A drawing of the seat: it is settled.
-    Seat,
-    /// No drawing of the seat runs as it.
-    Other,
+    seat: JobSeat<u128, Arc<[u8]>, ShapeDrawn>,
 }
 
 /// A drawing landed: the shape drawn, or the kernel's refusal; the job it ran as tells which shape it answers. It
@@ -66,54 +47,33 @@ impl DrawingsSeat {
     /// The answer for the shape of `bytes` under `digest`: what landed, or that it waits; a shape never asked is noted
     /// as wanted.
     pub(crate) fn answer(&mut self, digest: u128, bytes: &Arc<[u8]>) -> ShapeDrawn {
-        match self.asked.get(&digest) {
-            Some(DrawState::Answered(answer)) => answer.clone(),
-            Some(DrawState::Wanted(_) | DrawState::Running(_)) => ShapeDrawn::Waiting,
-            None => {
-                self.asked.insert(digest, DrawState::Wanted(Arc::clone(bytes)));
-                ShapeDrawn::Waiting
-            }
+        match self.seat.answer(digest, || Arc::clone(bytes)) {
+            Asked::Landed(answer) => answer,
+            Asked::Waiting => ShapeDrawn::Waiting,
         }
     }
 
     /// The drawings wanted and not started, each taken as running, drawn by a session of `kernel` of its own: what the
     /// tick starts. `start` hands back the id of the job it started.
     pub(crate) fn start_wanted(&mut self, kernel: &SideKernel, start: &mut dyn FnMut(Box<dyn Job<JobOut>>) -> JobId) {
-        for state in self.asked.values_mut() {
-            let DrawState::Wanted(bytes) = state else { continue };
-            let job = draw_job(Arc::clone(bytes), kernel.clone());
-            *state = DrawState::Running(start(job));
-        }
+        self.seat.start_wanted(&mut |bytes| draw_job(Arc::clone(bytes), kernel.clone()), start);
     }
 
     /// Whether a drawing waits to be started.
     pub(crate) fn wants_any(&self) -> bool {
-        self.asked.values().any(|state| matches!(state, DrawState::Wanted(_)))
+        self.seat.wants_any()
     }
 
     /// A drawing landed as the job `id`; [`JobOf::Other`] when no drawing of the seat runs as that job.
     pub(crate) fn landed(&mut self, id: JobId, landed: ShapeLanded) -> JobOf {
         // the drawing ran on a thread of the jobs: its work is counted where the session asked for it
         qymcad_math::work::took_over(landed.work);
-        self.settle(id, landed.answer)
+        self.seat.settle(id, landed.answer)
     }
 
     /// The job `id` ended without an answer; [`JobOf::Other`] when no drawing of the seat runs as that job.
     pub(crate) fn ended(&mut self, id: JobId) -> JobOf {
-        self.settle(id, ShapeDrawn::Unfinished)
-    }
-
-    /// The drawing running as `id` answered `answer`.
-    fn settle(&mut self, id: JobId, answer: ShapeDrawn) -> JobOf {
-        let found =
-            self.asked.values_mut().find(|state| matches!(state, DrawState::Running(running) if *running == id));
-        match found {
-            Some(state) => {
-                *state = DrawState::Answered(answer);
-                JobOf::Seat
-            }
-            None => JobOf::Other,
-        }
+        self.seat.settle(id, ShapeDrawn::Unfinished)
     }
 }
 

@@ -64,7 +64,7 @@ impl SetupMarks {
         // operation the tool in hand changes is shown by its preview, as it will stand.
         let changed = view.reopened.and_then(crate::named::record_of::<qymcad_cam::OperationId>);
         for entry in section.operations().filter(|entry| Some(entry.id) != changed) {
-            marks.extend(crate::path_view::path_in_world(entry.op, &section).unwrap_or_default());
+            marks.extend(crate::path_view::path_at_rest(entry.op, &section, view.facts).iter().cloned());
         }
         (!marks.is_empty()).then_some(SetupMarks { marks })
     }
