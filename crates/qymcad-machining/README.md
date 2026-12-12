@@ -14,7 +14,9 @@ saves them. The tool "Bring part in" takes the bodies, or the parts picked whole
 on a body; its contract and its step of the chain of real use check it.
 The plan lists the parts brought in, with its button that brings a part in again and its cross that takes it out,
 and the setups, each named by its place: a double click on the row of a setup reopens "Set up" on it, and Enter
-changes it as one step; its cross removes it with its operations.
+changes it as one step; its cross removes it with its operations. The operations follow in the order they are cut,
+each named by its kind and place ("Contour 1"): a double click reopens its tool on it, Enter changes it as one step,
+its cross removes it (`named.rs` names a setup and an operation as an item, one way for both).
 After every rebuild the Machining tells a part whose source changed in the CAD - by its recipe, and when the recipe
 moved by copying the body and comparing its shape with the copy kept, once for each recipe - or is gone there: said
 once, and marked on its row.
@@ -34,7 +36,9 @@ exact curves in their plane, named after their edges. The depth stands at an arr
 the stock down to the chain until typed; the cutter's diameter and the step down in the box; "Inside" on its bar. The
 path is drawn before Enter as `qymcad_cam::contour_path` computes it and `Toolpath::drawn` lays it, in the four
 colours of a path (cut, rapid, lead, plunge); a path refused is said and Enter makes nothing; a part with no setup is
-said. Enter adds the contour to the last setup of its part as one step, read from one request by `contours.rs`.
+said. Enter adds the contour to the last setup of its part as one step, read from one request by `contours.rs`. At
+rest the path of every operation stands in the view beside the setups, drawn as the preview drew it; the operation
+the tool reopened is shown by its preview alone.
 The Machining counts the records of its section (`Workbench::section_records`): the parts, the setups and the
 operations.
 

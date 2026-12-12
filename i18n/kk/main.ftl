@@ -1877,6 +1877,7 @@ cam-part-changed-notice = «{ $name }» CAD-та өзгерді: оны Жұмы
 cam-part-source-gone-notice = «{ $name }» CAD-та жойылды; оның өңдеудегі көшірмесі сақталды.
 cam-plan-part-row = { $name }
 cam-plan-setup-row = Баптау { $number }
+cam-plan-contour-row = Контур { $number }
 cam-plan-no-parts = Әзірге бөлшектер жоқ. Бөлшекті таңдап, «Бөлшекті енгізу» батырмасын басыңыз.
 cam-reimport-hint = Бөлшекті CAD-тағы қазіргі күйінде қайта енгізу
 cam-bring-in = Бөлшекті енгізу

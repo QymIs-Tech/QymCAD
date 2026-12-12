@@ -10,6 +10,7 @@ mod contour_tool;
 mod contours;
 mod laid;
 mod marks;
+mod named;
 mod plan;
 mod section;
 mod setup_tool;
@@ -150,9 +151,9 @@ impl Workbench for MachiningBench {
         let ask = match event {
             UiEvent::ListPressed(picked) => asked(section::CamStep::Reimport, picked),
             UiEvent::ListDeleted(picked) => {
-                plan::setup_removed(&self.id, picked).or_else(|| asked(section::CamStep::Remove, picked))
+                plan::record_removed(&self.id, picked).or_else(|| asked(section::CamStep::Remove, picked))
             }
-            UiEvent::ListOpened(picked) => plan::setup_opened(picked),
+            UiEvent::ListOpened(picked) => plan::record_opened(picked),
             UiEvent::Button(_)
             | UiEvent::ChoiceMade(_)
             | UiEvent::Toggled(_)

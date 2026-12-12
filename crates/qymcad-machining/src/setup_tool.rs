@@ -5,7 +5,7 @@
 //! one job owned here: the tool, its spec, its command and its contract; what it makes is a request on the Machining's
 //! section, read by [`crate::setups`].
 
-use qymcad_cam::{Margins, Setup, SetupLaid, Stock, ZeroAt};
+use qymcad_cam::{Margins, Setup, SetupId, SetupLaid, Stock, ZeroAt};
 use qymcad_doc::{Axis3, ItemRef, Refusal, ValueInput};
 use qymcad_math::{Length, Point3, Unit3};
 use qymcad_phrase::key;
@@ -27,8 +27,9 @@ use qymcad_value::{NumberKind, Quantity, Range, ValueSpec, ZeroRule};
 
 use crate::command::{BarCommand, bar_row};
 use crate::laid::copy_item;
+use crate::named::{kind_of, put_of, record_of, reopened};
 use crate::section::{CamStep, held_in, told};
-use crate::setups::{PARTS, SETUP, SIDE, SetupSaid, TOP, ZERO, asked, picked_copy, setup_kind, setup_of, zero_code};
+use crate::setups::{PARTS, SIDE, SetupSaid, TOP, ZERO, asked, picked_copy, zero_code};
 
 /// The code of the tool and of its command.
 pub(crate) const TOOL: &str = "setup";
@@ -61,7 +62,6 @@ pub(crate) struct SetupTool {
     top_arrow: HandleKey,
     add: OpCode,
     change: OpCode,
-    setup: SlotKey,
     zeros: Vec<ZeroChoice>,
     section: SectionCode,
 }
@@ -87,7 +87,6 @@ impl SetupTool {
         let top_arrow = HandleKey::new(TOP_ARROW)?;
         let add = OpCode::new(CamStep::AddSetup.code())?;
         let change = OpCode::new(CamStep::ChangeSetup.code())?;
-        let setup = SlotKey::new(SETUP)?;
         let zeros = ZeroAt::ALL
             .into_iter()
             .map(|at| Ok(ZeroChoice { at, key: ChoiceKey::new(zero_code(at))? }))
@@ -126,7 +125,7 @@ impl SetupTool {
                 ProductKind::Section(change.clone()),
             ])?),
             // a setup reopened by a double click on its row of the plan
-            reopens: vec![Reopens::AddOn(setup_kind())],
+            reopens: vec![Reopens::AddOn(kind_of::<SetupId>())],
             remembers: Remember::ModesAndFields,
             box_place: BoxPlace::ByPicks,
             preview: PreviewKind::InputsOnly,
@@ -144,7 +143,6 @@ impl SetupTool {
             top_arrow,
             add,
             change,
-            setup,
             zeros,
             section,
         })
@@ -189,21 +187,12 @@ impl SetupTool {
             .collect();
         // reopened on a setup, it changes that setup, named in its slot; else it makes one
         let mut picks = picks;
-        let op = match state.editing {
-            Editing::AddOn(item) => {
-                let value = SlotValue::Item(Picked::whole(ItemRef::Laid(item)));
-                picks.push(SlotPut { slot: self.setup.clone(), value });
+        let op = match reopened::<SetupId>(state.editing).and_then(put_of) {
+            Some(named) => {
+                picks.push(named);
                 self.change.clone()
             }
-            Editing::New
-            | Editing::Node(_)
-            | Editing::Joint(_)
-            | Editing::Relation(_)
-            | Editing::SketchItem(_)
-            | Editing::CompPattern(_)
-            | Editing::Connector(_)
-            | Editing::Param(_)
-            | Editing::Mate(_) => self.add.clone(),
+            None => self.add.clone(),
         };
         Draft::Ready(Product::Section(SectionRequest {
             bench: self.bench.clone(),
@@ -258,18 +247,7 @@ fn parts_slot(parts: &SlotKey) -> SlotSpec {
 impl SetupTool {
     /// The setup the tool changes: the one it reopened, as the section holds it; a fresh one while it makes one.
     fn was(&self, state: &ToolState, read: &ToolRead<'_>) -> Setup {
-        let reopened = match state.editing {
-            Editing::AddOn(item) => setup_of(item),
-            Editing::New
-            | Editing::Node(_)
-            | Editing::Joint(_)
-            | Editing::Relation(_)
-            | Editing::SketchItem(_)
-            | Editing::CompPattern(_)
-            | Editing::Connector(_)
-            | Editing::Param(_)
-            | Editing::Mate(_) => None,
-        };
+        let reopened = reopened::<SetupId>(state.editing);
         let held = held_in(read.doc, &self.section).ok();
         reopened.and_then(|id| held.as_ref()?.setup(id).cloned()).unwrap_or_else(|| Setup::of(Vec::new()))
     }
@@ -420,7 +398,7 @@ impl Tool for SetupTool {
     fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
         let ReopenTarget::AddOn(item) = *target else { return Err(target.gone()) };
         let section = held_in(read.doc, &self.section)?;
-        let setup = setup_of(item).and_then(|id| section.setup(id)).ok_or_else(|| target.gone())?;
+        let setup = record_of::<SetupId>(item).and_then(|id| section.setup(id)).ok_or_else(|| target.gone())?;
         let mut state = usual::reopen_state(&self.spec, read.settings);
         state.editing = Editing::AddOn(item);
         let copies = setup

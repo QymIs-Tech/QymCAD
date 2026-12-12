@@ -1,7 +1,7 @@
-//! The setups in the 3D view: the stock of every setup laid as a veil over the parts in it, and its work zero as three
-//! arrows along the axes of the world, lettered, with the offset that holds it. The one job owned here: lay them once a
-//! frame as a value the painters draw; the pick hits none of it, so a click passes through the stock to the part
-//! inside.
+//! The setups in the 3D view: the stock of every setup laid as a veil over the parts in it, its work zero as three
+//! arrows along the axes of the world, lettered, with the offset that holds it, and the path of every operation. The
+//! one job owned here: lay them once a frame as a value the painters draw; the pick hits none of it, so a click passes
+//! through the stock to the part inside.
 
 use std::sync::Arc;
 
@@ -54,11 +54,19 @@ impl SetupMarks {
         let section = held_in(view.doc, code).ok()?;
         let mut marks = Vec::new();
         // the setup the tool in hand changes is shown by its preview, as it will stand
-        let changed = view.reopened.and_then(crate::setups::setup_of);
+        let changed = view.reopened.and_then(crate::named::record_of::<qymcad_cam::SetupId>);
         for entry in section.setups().filter(|entry| Some(entry.id) != changed) {
             let Ok(laid) = section.measured(entry.setup) else { continue };
             marks.extend(stock_marks(laid));
             marks.extend(zero_marks(camera, laid, entry.setup.offset.index()));
+        }
+        // the path of every operation, as the preview of its tool drew it; a path refused is drawn as nothing. The
+        // operation the tool in hand changes is shown by its preview, as it will stand.
+        let changed = view.reopened.and_then(crate::named::record_of::<qymcad_cam::OperationId>);
+        for entry in section.operations().filter(|entry| Some(entry.id) != changed) {
+            let qymcad_cam::OperationKind::Contour(record) = &entry.op.kind;
+            let asked = crate::contours::ContourAsked { setup: entry.op.setup, record: record.clone() };
+            marks.extend(crate::contour_tool::path_in_world(&asked, &section).unwrap_or_default());
         }
         (!marks.is_empty()).then_some(SetupMarks { marks })
     }

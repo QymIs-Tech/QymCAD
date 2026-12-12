@@ -1883,6 +1883,7 @@ cam-part-changed-notice = «{ $name }» изменилась в CAD: ввези�
 cam-part-source-gone-notice = «{ $name }» удалена в CAD; её копия в обработке сохранена.
 cam-plan-part-row = { $name }
 cam-plan-setup-row = Наладка { $number }
+cam-plan-contour-row = Контур { $number }
 cam-plan-no-parts = Деталей пока нет. Выберите деталь и нажмите «Ввезти деталь».
 cam-reimport-hint = Ввезти деталь заново такой, какая она сейчас в CAD
 cam-bring-in = Ввезти деталь

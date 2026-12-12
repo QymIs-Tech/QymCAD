@@ -7,10 +7,11 @@ use std::sync::Arc;
 
 use crate::chain::ChainRead;
 use crate::contours::contour_asked;
-use crate::setups::{asked, named_setup};
+use crate::named::named;
+use crate::setups::asked;
 use qymcad_cam::{
-    Bring, CamOp, CamOperation, CamSection, CopyHeld, ImportAsk, OperationKind, PartCopyId, PartSource, RecordOp,
-    ReimportAsk, RemoveAsk, Setup, SetupChangeAsk, read_section,
+    Bring, CamOp, CamOperation, CamSection, CopyHeld, ImportAsk, OperationChangeAsk, OperationId, OperationKind,
+    PartCopyId, PartSource, RecordOp, ReimportAsk, RemoveAsk, Setup, SetupChangeAsk, SetupId, read_section,
 };
 use qymcad_doc::{AnyId, BodyRef, DocView, ItemRef, Refusal, RefusalPlace, Section, SectionChange, part_of_body};
 use qymcad_math::Box3;
@@ -36,11 +37,15 @@ pub(crate) enum CamStep {
     RemoveSetup,
     /// Make a 2D contour along the chain picked on a copy, in the setup of its part.
     AddContour,
+    /// Change the contour named to what the request asks.
+    ChangeContour,
+    /// Remove the operation named.
+    RemoveOperation,
 }
 
 impl CamStep {
     /// Every step, in the order they are registered.
-    pub(crate) const ALL: [CamStep; 7] = [
+    pub(crate) const ALL: [CamStep; 9] = [
         CamStep::Import,
         CamStep::Reimport,
         CamStep::Remove,
@@ -48,6 +53,8 @@ impl CamStep {
         CamStep::ChangeSetup,
         CamStep::RemoveSetup,
         CamStep::AddContour,
+        CamStep::ChangeContour,
+        CamStep::RemoveOperation,
     ];
 
     /// The code of the operation.
@@ -60,6 +67,8 @@ impl CamStep {
             CamStep::ChangeSetup => "setup-change",
             CamStep::RemoveSetup => "setup-remove",
             CamStep::AddContour => "contour",
+            CamStep::ChangeContour => "contour-change",
+            CamStep::RemoveOperation => "operation-remove",
         }
     }
 }
@@ -214,19 +223,29 @@ impl CamSectionOp {
                 Ok(CamOp::Record(RecordOp::AddSetup(asked(request, &self.section, &Setup::of(Vec::new()))?)))
             }
             CamStep::ChangeSetup => {
-                let id = named_setup(request)?;
+                let id: SetupId = named(request)?;
                 // what the request does not name stays as the setup holds it: its work offset, its controller
                 let was = held.setup(id).cloned().unwrap_or_else(|| Setup::of(Vec::new()));
                 let setup = asked(request, &self.section, &was)?;
                 Ok(CamOp::Record(RecordOp::ChangeSetup(SetupChangeAsk { id, setup })))
             }
-            CamStep::RemoveSetup => Ok(CamOp::Record(RecordOp::RemoveSetup(named_setup(request)?))),
+            CamStep::RemoveSetup => Ok(CamOp::Record(RecordOp::RemoveSetup(named(request)?))),
             CamStep::AddContour => {
                 let read = ChainRead { doc: ctx.doc, facts: ctx.facts, section: held, code: &self.section };
                 let asked = contour_asked(request, read)?;
                 let kind = OperationKind::Contour(asked.record);
                 Ok(CamOp::Record(RecordOp::AddOperation(CamOperation { setup: asked.setup, name: None, kind })))
             }
+            CamStep::ChangeContour => {
+                let id: OperationId = named(request)?;
+                let read = ChainRead { doc: ctx.doc, facts: ctx.facts, section: held, code: &self.section };
+                let asked = contour_asked(request, read)?;
+                // the name it was given stays
+                let name = held.operation(id).and_then(|was| was.name.clone());
+                let op = CamOperation { setup: asked.setup, name, kind: OperationKind::Contour(asked.record) };
+                Ok(CamOp::Record(RecordOp::ChangeOperation(OperationChangeAsk { id, op })))
+            }
+            CamStep::RemoveOperation => Ok(CamOp::Record(RecordOp::RemoveOperation(named(request)?))),
         }
     }
 }
@@ -241,6 +260,8 @@ impl SectionOp for CamSectionOp {
             CamStep::ChangeSetup => key!("cam-step-setup-change"),
             CamStep::RemoveSetup => key!("cam-step-setup-remove"),
             CamStep::AddContour => key!("cam-step-contour"),
+            CamStep::ChangeContour => key!("cam-step-contour-change"),
+            CamStep::RemoveOperation => key!("cam-step-operation-remove"),
         };
         SectionOpHead { op: self.code.clone(), name: builtin(name) }
     }
@@ -255,9 +276,13 @@ impl SectionOp for CamSectionOp {
                 .and_then(|picked| picked.now)
                 .into_iter()
                 .collect(),
-            CamStep::Remove | CamStep::AddSetup | CamStep::ChangeSetup | CamStep::RemoveSetup | CamStep::AddContour => {
-                Vec::new()
-            }
+            CamStep::Remove
+            | CamStep::AddSetup
+            | CamStep::ChangeSetup
+            | CamStep::RemoveSetup
+            | CamStep::AddContour
+            | CamStep::ChangeContour
+            | CamStep::RemoveOperation => Vec::new(),
         }
     }
 

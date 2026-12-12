@@ -7,22 +7,24 @@
 //! tool, its spec and its command; what it makes is a request on the Machining's section, read by
 //! [`crate::contours`].
 
-use qymcad_cam::{CamSection, PathInput, contour_path};
-use qymcad_doc::Refusal;
+use qymcad_cam::{CamSection, ContourSide, HeightFrom, OperationId, OperationKind, PathInput, contour_path};
+use qymcad_doc::{ElementOf, ItemRef, Refusal, TopoKind, ValueInput};
 use qymcad_math::{Length, Point3, Unit3, tol};
 use qymcad_notice::Notice;
 use qymcad_phrase::key;
 use qymcad_pick::{PickScope, WantKind, Wants};
 use qymcad_raster::{Dash, OverDepth, Overlay, OverlayList, OverlayRole, Space, Stroke};
+use qymcad_select::{Picked, SubRef};
 use qymcad_tool::kit::{KitFault, builtin, head};
 use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxLayout, BoxPlace, Budget, CommandRow, Condition, ContextCase, ContextKind,
-    Derived, Draft, DraftRefusal, Drives, Ends, FieldAnchor, FieldCase, FieldDefault, FieldKey, FieldSet, FieldSpec,
-    FieldValue, Flow, Follow, FrameHooks, HandleItem, HandleKey, HandleKind, HandlePlace, HandleRate, HandleSpec,
-    HitAnswer, IconId, InputRef, Lit, Made, ModeOutcome, Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey,
-    PreviewKind, Product, ProductKind, RefusalKind, Remember, Reset, SectionCode, SectionOutcome, SectionRequest,
-    Shown, SlotKey, SlotPut, SlotSpec, SwitchCase, SwitchIs, SwitchKey, SwitchLook, SwitchSpec, TakenBy, Takes,
-    TakesBefore, Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WorkbenchId, WrongAim, usual,
+    Derived, Draft, DraftRefusal, Drives, Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldEntry, FieldKey,
+    FieldOrigin, FieldSet, FieldSpec, FieldValue, Flow, Follow, FrameHooks, HandleItem, HandleKey, HandleKind,
+    HandlePlace, HandleRate, HandleSpec, HitAnswer, IconId, InputRef, Lit, Made, ModeOutcome, Naming, Need, OpCode,
+    Outcome, Pick, PressAnswer, PressKey, PreviewKind, Product, ProductKind, ProductSet, RefusalKind, Remember,
+    ReopenTarget, Reopens, Reset, SectionCode, SectionOutcome, SectionRequest, Shown, SlotFill, SlotKey, SlotPut,
+    SlotSpec, SlotValue, SwitchCase, SwitchIs, SwitchKey, SwitchLook, SwitchSpec, TakenBy, Takes, TakesBefore, Tool,
+    ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WorkbenchId, WrongAim, usual,
 };
 use qymcad_toolpath::RunKind;
 use qymcad_value::{NumberKind, Quantity, Range, ValueSpec, ZeroRule};
@@ -30,6 +32,8 @@ use qymcad_value::{NumberKind, Quantity, Range, ValueSpec, ZeroRule};
 use crate::chain::ChainRead;
 use crate::command::{BarCommand, bar_row};
 use crate::contours::{CHAIN, ContourAsked, DEPTH, DIAMETER, INSIDE, STEP, contour_asked};
+use crate::laid::copy_item;
+use crate::named::{kind_of, put_of, record_of, reopened};
 use crate::section::{CamStep, held_in};
 
 /// The code of the tool and of its command.
@@ -56,6 +60,7 @@ pub(crate) struct ContourTool {
     inside: SwitchKey,
     depth_arrow: HandleKey,
     add: OpCode,
+    change: OpCode,
     section: SectionCode,
 }
 
@@ -73,6 +78,7 @@ impl ContourTool {
         let inside = SwitchKey::new(INSIDE)?;
         let depth_arrow = HandleKey::new(DEPTH_ARROW)?;
         let add = OpCode::new(CamStep::AddContour.code())?;
+        let change = OpCode::new(CamStep::ChangeContour.code())?;
         let field = |key: &FieldKey, caption, default, anchor| FieldSpec {
             key: key.clone(),
             caption: builtin(caption),
@@ -118,15 +124,31 @@ impl ContourTool {
             handles: vec![HandleSpec::of_command(&depth_arrow, HandleKind::Arrow, Drives::Field(depth.clone()))],
             ends: Ends::ApplyCancel,
             after_apply: AfterApply::Fresh,
-            product: ProductKind::Section(add.clone()),
-            reopens: Vec::new(),
+            product: ProductKind::Several(ProductSet::of(vec![
+                ProductKind::Section(add.clone()),
+                ProductKind::Section(change.clone()),
+            ])?),
+            // a contour reopened by a double click on its row of the plan
+            reopens: vec![Reopens::AddOn(kind_of::<OperationId>())],
             remembers: Remember::ModesAndFields,
             box_place: BoxPlace::ByPicks,
             preview: PreviewKind::InputsOnly,
             layout: BoxLayout::default(),
         };
         let section = SectionCode::new(crate::CODE)?;
-        Ok(ContourTool { spec, bench: bench.clone(), chain, depth, diameter, step, inside, depth_arrow, add, section })
+        Ok(ContourTool {
+            spec,
+            bench: bench.clone(),
+            chain,
+            depth,
+            diameter,
+            step,
+            inside,
+            depth_arrow,
+            add,
+            change,
+            section,
+        })
     }
 
     /// The command that takes the tool: on the bar of the Machining.
@@ -160,13 +182,22 @@ impl ContourTool {
             .into_iter()
             .filter_map(|field| {
                 let number = usual::field_number(state, field, read)?;
-                Some(FieldSet { field: field.clone(), input: qymcad_doc::ValueInput::Literal(number) })
+                Some(FieldSet { field: field.clone(), input: ValueInput::Literal(number) })
             })
             .collect();
         let switches = vec![SwitchIs { key: self.inside.clone(), is: state.lit(&self.inside) }];
+        // reopened on a contour, it changes that contour, named in its slot; else it makes one
+        let mut picks = picks;
+        let op = match reopened::<OperationId>(state.editing).and_then(put_of) {
+            Some(named) => {
+                picks.push(named);
+                self.change.clone()
+            }
+            None => self.add.clone(),
+        };
         Draft::Ready(Product::Section(SectionRequest {
             bench: self.bench.clone(),
-            op: self.add.clone(),
+            op,
             choices: Vec::new(),
             switches,
             values,
@@ -240,8 +271,8 @@ struct RunLook {
 }
 
 /// THE PATH OF A CONTOUR LAID IN THE WORLD: every run of the path computed ([`contour_path`]) drawn by the toolpath's
-/// one drawing, its points carried from the frame of the setup to the world by the setup's zero. The refusal of a
-/// path that is not computed.
+/// one drawing, its points carried from the frame of the setup to the world by the setup's zero - the preview of the
+/// tool and the path of an operation at rest drawn alike. The refusal of a path that is not computed.
 pub(crate) fn path_in_world(asked: &ContourAsked, held: &CamSection) -> Result<Vec<Overlay>, Refusal> {
     let told = |refusal: qymcad_cam::CamRefusal| crate::section::told(&refusal);
     let setup =
@@ -307,8 +338,8 @@ impl Tool for ContourTool {
             let to_chain = laid.stock.max.z - plane.origin.z;
             let diameter = asked.record.cutter.size.diameter.mm;
             derived.defaults = vec![
-                FieldSet { field: self.depth.clone(), input: qymcad_doc::ValueInput::Literal(to_chain) },
-                FieldSet { field: self.step.clone(), input: qymcad_doc::ValueInput::Literal(diameter / 2.0) },
+                FieldSet { field: self.depth.clone(), input: ValueInput::Literal(to_chain) },
+                FieldSet { field: self.step.clone(), input: ValueInput::Literal(diameter / 2.0) },
             ];
             let bottom = laid.stock.max.z + asked.record.heights.bottom.offset.mm;
             derived.handles = vec![HandlePlace {
@@ -348,8 +379,30 @@ impl Tool for ContourTool {
         After::PutDown
     }
 
-    fn reopen(&self, target: &qymcad_tool::ReopenTarget, _read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        Err(target.gone())
+    /// REOPENED ON A CONTOUR, its row of the plan double-clicked: the edges of its chain in the slot, its depth (where
+    /// one was typed), cutter and step in their fields, its side switched; Enter changes it as one step.
+    fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
+        let ReopenTarget::AddOn(item) = *target else { return Err(target.gone()) };
+        let section = held_in(read.doc, &self.section)?;
+        let op = record_of::<OperationId>(item).and_then(|id| section.operation(id)).ok_or_else(|| target.gone())?;
+        let OperationKind::Contour(record) = &op.kind;
+        let mut state = usual::reopen_state(&self.spec, read.settings);
+        state.editing = Editing::AddOn(item);
+        let copy = copy_item(&self.section, record.chain.part);
+        let edges = record.chain.edges.iter().map(|edge| {
+            let sub = SubRef::on(ElementOf::Laid(copy), TopoKind::Edge, edge.name);
+            SlotValue::Item(Picked { item: ItemRef::Laid(copy), sub: Some(sub) })
+        });
+        state.slots.insert(self.chain.clone(), SlotFill::of(edges.collect()));
+        let kept = |number: f64| FieldEntry::of_input(&ValueInput::Literal(number), FieldOrigin::Reopened);
+        state.fields.insert(self.diameter.clone(), kept(record.cutter.size.diameter.mm));
+        state.fields.insert(self.step.clone(), kept(record.step_down.mm));
+        if record.heights.bottom.from == HeightFrom::StockTop {
+            state.fields.insert(self.depth.clone(), kept(-record.heights.bottom.offset.mm));
+        }
+        let inside = if record.side == ContourSide::Inside { Lit::On } else { Lit::Off };
+        state.switches.insert(self.inside.clone(), inside);
+        Ok(state)
     }
 
     fn hooks(&self) -> Option<&dyn FrameHooks> {

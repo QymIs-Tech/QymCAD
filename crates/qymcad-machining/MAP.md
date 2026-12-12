@@ -81,7 +81,7 @@ The tool "Contour": the cutter run outside or inside a closed chain on a copy of
 - `fn length_spec() -> ValueSpec` - The spec of a length of the tool: above 0 up to a metre.
 - `fn run_look(kind: RunKind) -> RunLook` - The look of a run of a path: its role by its kind, the rapids dashed, hidden where the part stands in front.
 - `struct RunLook` - How a run of a path is drawn.
-- `pub(crate) fn path_in_world(asked: &ContourAsked, held: &CamSection) -> Result<Vec<Overlay>, Refusal>` - THE PATH OF A CONTOUR LAID IN THE WORLD: every run of the path computed ([`contour_path`]) drawn by the toolpath's one drawing, its points carried from the frame of the setup to the world by the setup's zero.
+- `pub(crate) fn path_in_world(asked: &ContourAsked, held: &CamSection) -> Result<Vec<Overlay>, Refusal>` - THE PATH OF A CONTOUR LAID IN THE WORLD: every run of the path computed ([`contour_path`]) drawn by the toolpath's one drawing, its points carried from the frame of the setup to the world by the setup's zero - the preview of the tool and the path of an operation at rest drawn alike.
 - `impl Tool for ContourTool`
   - `fn spec(&self) -> &ToolSpec`
   - `fn start(&self, start: &ToolStart, _read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - What was selected before the command is taken at once: the faces and edges of it.
@@ -92,7 +92,7 @@ The tool "Contour": the cutter run outside or inside a closed chain on a copy of
   - `fn request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - The contour held, made as one request on the section; nothing while its path is refused, which the plate says.
   - `fn back(&self, state: &ToolState) -> Back`
   - `fn after(&self, _state: &ToolState, _applied: &Made, _read: &ToolRead<'_>) -> After` - The contour made, the tool is put down: one contour of this chain is what was asked.
-  - `fn reopen(&self, target: &qymcad_tool::ReopenTarget, _read: &ToolRead<'_>) -> Result<ToolState, Refusal>`
+  - `fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - REOPENED ON A CONTOUR, its row of the plan double-clicked: the edges of its chain in the slot, its depth (where one was typed), cutter and step in their fields, its side switched; Enter changes it as one step.
   - `fn hooks(&self) -> Option<&dyn FrameHooks>`
 - `impl FrameHooks for ContourTool`
   - `fn missed(&self, _state: &ToolState) -> Option<Refusal>` - A click on nothing is refused in words, the tool staying in hand.
@@ -161,7 +161,7 @@ The Machining workbench: the work of a part on a machine tool, in setups and ope
 
 ## `qymcad_machining::marks`
 
-The setups in the 3D view: the stock of every setup laid as a veil over the parts in it, and its work zero as three
+The setups in the 3D view: the stock of every setup laid as a veil over the parts in it, its work zero as three
 
 - `pub(crate) const SETUPS: LayoutId` - The number of the layout of the setups among the layouts drawn over the view: the tool's handles are 1, the layouts of the sketch 2 to 6, the glyphs of the joints 7.
 - `const AXIS_LENGTH: f64` - The length of an axis of a zero across the sight, points: shorter than the 60 points of a tool's arrow, so an arrow of a tool standing on a corner of the stock reads apart from the zero.
@@ -182,13 +182,54 @@ The setups in the 3D view: the stock of every setup laid as a veil over the part
 - `impl DrawLayout for SetupMarks`
   - `fn marks(&self) -> Vec<Overlay>`
 
+## `qymcad_machining::named`
+
+A record of the Machining's section - a setup, an operation - named as an item: by a tag of its own and its id. The
+
+- `pub(crate) trait SectionRecord` - A record of the section named as an item.
+- `impl SectionRecord for SetupId`
+  - `const TAG: &'static str`
+  - `const SLOT: &'static str`
+  - `const ROWS: &'static str`
+  - `const ROW: &'static str`
+  - `const REMOVE: CamStep`
+  - `fn raw(self) -> u64`
+  - `fn of_raw(raw: u64) -> Self`
+  - `fn row_word() -> Key`
+  - `fn icon() -> IconId`
+  - `fn unnamed() -> RecordSaid`
+- `impl SectionRecord for OperationId`
+  - `const TAG: &'static str`
+  - `const SLOT: &'static str`
+  - `const ROWS: &'static str`
+  - `const ROW: &'static str`
+  - `const REMOVE: CamStep`
+  - `fn raw(self) -> u64`
+  - `fn of_raw(raw: u64) -> Self`
+  - `fn row_word() -> Key`
+  - `fn icon() -> IconId`
+  - `fn unnamed() -> RecordSaid`
+- `pub(crate) enum RecordSaid` - Why a request names no record.
+- `impl Said for RecordSaid`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+- `pub(crate) fn item_of<R: SectionRecord>(id: R) -> LaidRef` - THE ITEM THE RECORD `id` IS NAMED BY: what a row of the plan reopens and removes, and what the tool reopened on it holds.
+- `pub(crate) fn kind_of<R: SectionRecord>() -> LaidKind` - The kind of the items the records of `R` are named by: what their tool reopens.
+- `pub(crate) fn record_of<R: SectionRecord>(item: LaidRef) -> Option<R>` - The record `item` names, when it names one of `R` ([`item_of`]).
+- `pub(crate) fn value_of<R: SectionRecord>(id: R) -> SlotValue` - The value that names `id` in a request.
+- `pub(crate) fn reopened<R: SectionRecord>(editing: Editing) -> Option<R>` - The record a tool reopened holds, when it was reopened on one of `R`.
+- `pub(crate) fn put_of<R: SectionRecord>(id: R) -> Option<SlotPut>` - The put that names `id` in its slot of a request.
+- `pub(crate) fn named<R: SectionRecord>(request: &SectionRequest) -> Result<R, Refusal>` - THE RECORD OF `R` `request` NAMES in its slot.
+- `pub(crate) fn record_row<R: SectionRecord>(place: usize, id: R) -> Option<ListItem>` - The row of the record `id`, the `place`-th of its list from 0: named by its place, opened by a double click, taken out by its cross.
+- `fn record_picked<R: SectionRecord>(picked: &ListPicked) -> Option<R>` - The record of `R` a row of the plan names; `None` for a row of none.
+- `pub(crate) fn opened<R: SectionRecord>(picked: &ListPicked) -> Option<BenchAsk>` - What a double click on the row of a record asks: its tool reopened on it.
+- `pub(crate) fn removed<R: SectionRecord>(bench: &WorkbenchId, picked: &ListPicked) -> Option<BenchAsk>` - What the cross of the row of a record asks: the record removed, as one step.
+
 ## `qymcad_machining::plan`
 
 The panel "Work plan": the parts brought into the machining, each with its mark when its part changed in the CAD or
 
 - `pub(crate) const PARTS: &str` - The code of the list of the parts.
-- `const SETUPS: &str` - The code of the list of the setups.
-- `const SETUP_ROW: &str` - The beginning of the code of the item of a setup: the number of its id follows.
 - `const PART_ITEM: &str` - The beginning of the code of the item of a part: the number of its id follows.
 - `const PART_SLOT: &str` - The slot the part a row names is put in, in a request of a row.
 - `pub(crate) fn watched(view: &BenchView<'_>, code: &SectionCode, shapes: &dyn BodyShapes) -> Vec<Watched>` - WHAT STANDS OF THE PARTS after a rebuild: a part whose source changed in the CAD, or is gone from it, with the words that say so.
@@ -197,10 +238,9 @@ The panel "Work plan": the parts brought into the machining, each with its mark 
 - `fn name_of(view: &BenchView<'_>, part: &ImportedPart) -> Arg` - The name a row of a part shows: its part's as the CAD names it now, the name kept when it came in once the part is gone.
 - `fn row_of(view: &BenchView<'_>, standing: &[&Watched], entry: PartEntry<'_>) -> Option<ListItem>` - The row of one part.
 - `pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, code: &SectionCode) -> Vec<UiRow>` - The rows of the plan: the parts brought in, or a word of what to do while there is none.
-- `fn setup_row(place: usize, setup: SetupId) -> Option<ListItem>` - The row of the setup `setup`, the `place`-th of the plan from 0: named by its place, opened by a double click, taken out by its cross.
-- `fn setup_picked(picked: &ListPicked) -> Option<SetupId>` - THE SETUP A ROW OF THE PLAN NAMES; `None` for a row of no setup.
-- `pub(crate) fn setup_opened(picked: &ListPicked) -> Option<BenchAsk>` - What a double click on the row of a setup asks: the tool "Set up" reopened on it.
-- `pub(crate) fn setup_removed(bench: &WorkbenchId, picked: &ListPicked) -> Option<BenchAsk>` - What the cross of the row of a setup asks: the setup removed, its operations with it, as one step.
+- `fn record_list<R: SectionRecord>(ids: impl Iterator<Item = R>) -> Option<UiRow>` - The list of the plan of the records `ids`, in their order; none while there is none.
+- `pub(crate) fn record_opened(picked: &ListPicked) -> Option<BenchAsk>` - What a double click on the row of a setup or an operation asks: its tool reopened on it.
+- `pub(crate) fn record_removed(bench: &WorkbenchId, picked: &ListPicked) -> Option<BenchAsk>` - What the cross of the row of a setup or an operation asks: it removed, as one step.
 - `pub(crate) struct RowAsk` - What a row of the plan asks of the Machining.
 - `pub(crate) fn row_request(view: &BenchView<'_>, ask: &RowAsk<'_>, picked: &ListPicked) -> Option<BenchAsk>` - THE REQUEST A ROW OF THE PLAN MAKES: its part brought in again, or taken out, as a request on the section naming the part by the body it was copied from; `None` for an item that is no part of the section.
 
@@ -210,7 +250,7 @@ The Machining's section of the document: the parts brought in as copies of bodie
 
 - `pub(crate) enum CamStep` - What an operation of the section does.
 - `impl CamStep`
-  - `pub(crate) const ALL: [CamStep; 7]` - Every step, in the order they are registered.
+  - `pub(crate) const ALL: [CamStep; 9]` - Every step, in the order they are registered.
   - `pub(crate) fn code(self) -> &'static str` - The code of the operation.
 - `pub(crate) struct CamSectionOp` - One operation of the Machining's section.
 - `impl CamSectionOp`
@@ -289,16 +329,10 @@ A setup of the Machining's section as a request names it: the copies picked for 
 - `pub(crate) const SIDE: &str` - The field of the margin on the sides of the stock.
 - `pub(crate) const TOP: &str` - The field of the margin over the top of the stock.
 - `pub(crate) const ZERO: &str` - The mode group of the place of the zero.
-- `pub(crate) const SETUP: &str` - The slot the setup a request changes or removes is put in.
-- `const SETUP_ITEM: &str` - The tag a setup is named under as an item of the Machining: it is no copy of the section, so it takes a tag of its own beside the section's.
 - `pub(crate) enum SetupSaid` - Why a request on a setup names nothing the CAM can take.
 - `impl Said for SetupSaid`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
-- `pub(crate) fn setup_item(setup: SetupId) -> LaidRef` - THE ITEM A SETUP IS NAMED BY: what a row of the plan reopens and removes, and what the tool reopened on it holds.
-- `pub(crate) fn setup_kind() -> LaidKind` - The kind of the items setups are named by: what the tool "Set up" reopens.
-- `pub(crate) fn setup_of(item: LaidRef) -> Option<SetupId>` - The setup `item` names, when it names one ([`setup_item`]).
-- `pub(crate) fn named_setup(request: &SectionRequest) -> Result<SetupId, Refusal>` - THE SETUP `request` NAMES in the slot [`SETUP`].
 - `pub(crate) fn zero_code(zero: ZeroAt) -> &'static str` - The code of every place of the zero, in the order of [`ZeroAt::ALL`].
 - `pub(crate) fn zero_of(code: &str) -> Option<ZeroAt>` - The place of the zero of the code `code` ([`zero_code`]); `None` for a code of no place.
 - `pub(crate) fn asked(request: &SectionRequest, code: &SectionCode, was: &Setup) -> Result<Setup, Refusal>` - THE SETUP `request` ASKS of the section `code`, changing `was` - a fresh setup, or the setup the request changes: the parts whose copies it picks, its margins as typed, its zero as chosen; what the request does not name (the work offset, the controller, a margin not typed) stays as `was` holds it.

@@ -1,6 +1,7 @@
 //! THE TOOL "CUT CONTOUR" BY ITS RULES, from the click: the top of the copy of the block on its setup selected before
 //! the command is taken at once and its path drawn before Enter, in the colour of a cut; Esc leaves nothing. Enter adds
-//! the contour as one step - outside the top, four sides, or inside where "Inside" is ticked - and undo takes it back.
+//! the contour as one step - outside the top, four sides, or inside where "Inside" is ticked - its path standing in the
+//! view at rest, and undo takes it back.
 //! A part with no setup is said in words and Enter adds nothing.
 
 use qymcad_cam::{CamSection, ContourSide, OperationKind};
@@ -62,6 +63,7 @@ fn enter_adds_the_contour_outside_or_inside_as_one_step_and_undo_takes_it_back()
         let mut driver = crate::start("machining-contour-enter");
         Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
         let steps = driver.undo_steps().expect("the steps");
+        let before = cut_pixels(&mut driver);
         contour_on_the_top(&mut driver);
         if side == ContourSide::Inside {
             driver.press(key!("cam-contour-inside")).expect("Inside ticked");
@@ -71,9 +73,13 @@ fn enter_adds_the_contour_outside_or_inside_as_one_step_and_undo_takes_it_back()
         driver.settle().expect("the program comes to rest");
         assert_eq!(contours(&cam_section(&driver)), vec![side], "{side:?}: one contour on that side");
         assert_eq!(driver.undo_steps().expect("the steps"), steps + 1, "{side:?}: one step");
+        // the path of the contour stands in the view at rest, the tool put down
+        let at_rest = cut_pixels(&mut driver);
+        assert!(at_rest > before + 50, "{side:?}: the path is not drawn at rest: {at_rest} pixels, {before} before");
         driver.undo().expect("undo");
         driver.settle().expect("the program comes to rest");
         assert!(contours(&cam_section(&driver)).is_empty(), "{side:?}: undo left the contour");
+        assert_eq!(cut_pixels(&mut driver), before, "{side:?}: the path stays drawn after undo");
         driver.quit();
     }
 }
@@ -88,5 +94,47 @@ fn a_part_with_no_setup_is_said_and_enter_adds_nothing() {
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
     assert!(contours(&cam_section(&driver)).is_empty(), "a contour was made with no setup");
+    driver.quit();
+}
+
+/// The cutter of the one contour the section holds, mm.
+fn cutter_of_the_contour(driver: &Driver) -> Option<f64> {
+    let section = cam_section(driver);
+    let entry = section.operations().next()?;
+    let OperationKind::Contour(contour) = &entry.op.kind;
+    Some(contour.cutter.size.diameter.mm)
+}
+
+/// A CONTOUR IS REOPENED FROM ITS ROW OF THE PLAN, CHANGED AS ONE STEP, AND TAKEN OUT BY ITS CROSS: the contour of the
+/// top made, its row "Contour 1" double-clicked - "Cut contour" in hand on it - the cutter typed 4 and Enter: the one
+/// contour has the cutter 4, one step more; the cross of its row takes it out, and undo brings it back.
+#[test]
+fn a_contour_is_reopened_from_its_row_changed_in_one_step_and_taken_out_by_its_cross() {
+    let mut driver = crate::start("machining-contour-reopened");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    contour_on_the_top(&mut driver);
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    assert_eq!(cutter_of_the_contour(&driver), Some(6.0), "GUARD: the contour is made with the cutter of 6");
+    let row = driver.harness().say(
+        &qymcad_phrase::Phrase::new(key!("cam-plan-contour-row")).with("number", qymcad_phrase::Arg::count(1_u32)),
+    );
+    driver.double_click_words(&row).expect("the row of the contour double-clicked");
+    driver.settle().expect("the program comes to rest");
+    let steps = driver.undo_steps().expect("the steps");
+    driver.type_field(&qymcad_tool::FieldKey::of(code!("diameter")), "4").expect("the cutter typed");
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    assert_eq!(contours(&cam_section(&driver)).len(), 1, "the contour reopened was made again, not changed");
+    assert_eq!(cutter_of_the_contour(&driver), Some(4.0), "the cutter typed is not the contour's");
+    assert_eq!(driver.undo_steps().expect("the steps"), steps + 1, "the change is not one step");
+    let at = driver.widgets(&row).into_iter().find_map(|node| node.bounds).expect("the row of the contour").center();
+    let cross = crate::button_on_row(&driver, at, egui_phosphor::regular::X).expect("the cross of the row");
+    driver.click(cross).expect("the cross clicked");
+    driver.settle().expect("the program comes to rest");
+    assert!(contours(&cam_section(&driver)).is_empty(), "the cross left the contour");
+    driver.undo().expect("undo");
+    driver.settle().expect("the program comes to rest");
+    assert_eq!(contours(&cam_section(&driver)).len(), 1, "undo did not bring the contour back");
     driver.quit();
 }

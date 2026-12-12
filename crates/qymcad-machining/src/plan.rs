@@ -1,8 +1,9 @@
 //! The panel "Work plan": the parts brought into the machining, each with its mark when its part changed in the CAD or
-//! was deleted there, its button that brings it in again and its cross that takes it out. The one job owned here: the
+//! was deleted there, its button that brings it in again and its cross that takes it out; the setups and the
+//! operations, each reopened by a double click and removed by its cross. The one job owned here: the
 //! rows of the plan read off the Machining's section, and the requests on the section its buttons make.
 
-use qymcad_cam::{Drift, Fingerprint, ImportedPart, PartEntry, Seen, SetupId, drift};
+use qymcad_cam::{Drift, Fingerprint, ImportedPart, OperationId, PartEntry, Seen, SetupId, drift};
 use qymcad_doc::SideFile;
 use qymcad_doc::{AnyId, ItemRef, display_name, shown_name};
 use qymcad_math::Bits128;
@@ -10,20 +11,16 @@ use qymcad_phrase::{Arg, DisplayName, Key, Notice, Phrase, Tone, key};
 use qymcad_pick::WantKind;
 use qymcad_select::Picked;
 use qymcad_tool::{
-    BenchAsk, BenchView, BodyShapes, IconId, IconRef, ItemButton, ItemDelete, ItemExtras, ItemGlyph, ItemLit,
-    ListCarry, ListItem, ListPicked, ListRow, OpCode, ReopenTarget, RowCode, SectionCode, SectionRequest, SlotKey,
-    SlotPut, SlotValue, ToolRequest, UiRow, Watched, WorkbenchId,
+    BenchAsk, BenchView, BodyShapes, ItemButton, ItemDelete, ItemExtras, ItemGlyph, ItemLit, ListCarry, ListItem,
+    ListPicked, ListRow, OpCode, RowCode, SectionCode, SectionRequest, SlotKey, SlotPut, SlotValue, UiRow, Watched,
+    WorkbenchId,
 };
 
+use crate::named::{SectionRecord, opened, record_row, removed};
 use crate::section::{CamStep, held_in};
-use crate::setups::{SETUP, setup_item};
 
 /// The code of the list of the parts.
 pub(crate) const PARTS: &str = "parts";
-/// The code of the list of the setups.
-const SETUPS: &str = "setups";
-/// The beginning of the code of the item of a setup: the number of its id follows.
-const SETUP_ROW: &str = "setup-";
 /// The beginning of the code of the item of a part: the number of its id follows.
 const PART_ITEM: &str = "part-";
 /// The slot the part a row names is put in, in a request of a row.
@@ -126,53 +123,26 @@ pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, code: &SectionCode
     }
     let Ok(id) = RowCode::new(PARTS) else { return Vec::new() };
     let mut rows = vec![UiRow::List(ListRow { id, items, picks: vec![WantKind::Body], carry: ListCarry::Fixed })];
-    let setups: Vec<ListItem> =
-        section.setups().enumerate().filter_map(|(place, entry)| setup_row(place, entry.id)).collect();
-    if !setups.is_empty()
-        && let Ok(id) = RowCode::new(SETUPS)
-    {
-        rows.push(UiRow::List(ListRow { id, items: setups, picks: Vec::new(), carry: ListCarry::Fixed }));
-    }
+    rows.extend(record_list(section.setups().map(|entry| entry.id)));
+    rows.extend(record_list(section.operations().map(|entry| entry.id)));
     rows
 }
 
-/// The row of the setup `setup`, the `place`-th of the plan from 0: named by its place, opened by a double click,
-/// taken out by its cross.
-fn setup_row(place: usize, setup: SetupId) -> Option<ListItem> {
-    Some(ListItem {
-        id: RowCode::numbered(SETUP_ROW, setup.raw())?,
-        text: Phrase::new(key!("cam-plan-setup-row")).with("number", Arg::count(qymcad_value::count32(place + 1))),
-        icon: Some(IconRef::Builtin(IconId::MachiningSetup)),
-        about: None,
-        delete: ItemDelete::Offered,
-        lit: ItemLit::Plain,
-        extras: ItemExtras::default(),
-    })
+/// The list of the plan of the records `ids`, in their order; none while there is none.
+fn record_list<R: SectionRecord>(ids: impl Iterator<Item = R>) -> Option<UiRow> {
+    let items: Vec<ListItem> = ids.enumerate().filter_map(|(place, id)| record_row(place, id)).collect();
+    let id = RowCode::new(R::ROWS).ok()?;
+    (!items.is_empty()).then(|| UiRow::List(ListRow { id, items, picks: Vec::new(), carry: ListCarry::Fixed }))
 }
 
-/// THE SETUP A ROW OF THE PLAN NAMES; `None` for a row of no setup.
-fn setup_picked(picked: &ListPicked) -> Option<SetupId> {
-    (picked.row.as_str() == SETUPS).then(|| picked.item.number(SETUP_ROW)).flatten().map(SetupId::of_raw)
+/// What a double click on the row of a setup or an operation asks: its tool reopened on it.
+pub(crate) fn record_opened(picked: &ListPicked) -> Option<BenchAsk> {
+    opened::<SetupId>(picked).or_else(|| opened::<OperationId>(picked))
 }
 
-/// What a double click on the row of a setup asks: the tool "Set up" reopened on it.
-pub(crate) fn setup_opened(picked: &ListPicked) -> Option<BenchAsk> {
-    let setup = setup_picked(picked)?;
-    Some(BenchAsk::Tool(ToolRequest::Reopen(ReopenTarget::AddOn(setup_item(setup)))))
-}
-
-/// What the cross of the row of a setup asks: the setup removed, its operations with it, as one step.
-pub(crate) fn setup_removed(bench: &WorkbenchId, picked: &ListPicked) -> Option<BenchAsk> {
-    let setup = setup_picked(picked)?;
-    let value = SlotValue::Item(Picked::whole(ItemRef::Laid(setup_item(setup))));
-    Some(BenchAsk::Section(SectionRequest {
-        bench: bench.clone(),
-        op: OpCode::new(CamStep::RemoveSetup.code()).ok()?,
-        choices: Vec::new(),
-        switches: Vec::new(),
-        values: Vec::new(),
-        picks: vec![SlotPut { slot: SlotKey::new(SETUP).ok()?, value }],
-    }))
+/// What the cross of the row of a setup or an operation asks: it removed, as one step.
+pub(crate) fn record_removed(bench: &WorkbenchId, picked: &ListPicked) -> Option<BenchAsk> {
+    removed::<SetupId>(bench, picked).or_else(|| removed::<OperationId>(bench, picked))
 }
 
 /// What a row of the plan asks of the Machining.
