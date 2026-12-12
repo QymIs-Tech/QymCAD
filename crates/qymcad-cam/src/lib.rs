@@ -21,6 +21,7 @@ mod codec;
 mod id;
 mod op;
 mod operation;
+mod path;
 mod print;
 mod records;
 mod refusal;
@@ -33,9 +34,10 @@ pub use codec::{SECTION_VERSION, read_section, write_section};
 pub use id::{CamId, OperationId, OperationRecord, PartCopyId, PartRecord, SetupId, SetupRecord};
 pub use op::{Applied, Bring, CamOp, CopyHeld, ImportAsk, Made, ReimportAsk, RemoveAsk, apply, check};
 pub use operation::{
-    CamOperation, ChainEdge, ChainTaken, ContourRecord, ContourSide, Cutter, HeightAt, HeightFrom, OpHeights, OpLeads,
-    OpRates, OperationEntry, OperationKind,
+    CamOperation, ChainEdge, ChainTaken, ContourRecord, ContourSide, Cutter, HeightAt, HeightFrom, JobValues,
+    OpHeights, OpLeads, OpRates, OperationEntry, OperationKind,
 };
+pub use path::{PathInput, PathOf, contour_path};
 pub use print::{Drift, Fingerprint, Seen, drift};
 pub use records::{OperationChangeAsk, RecordOp, SetupChangeAsk};
 pub use refusal::CamRefusal;

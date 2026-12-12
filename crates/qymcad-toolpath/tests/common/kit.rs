@@ -195,16 +195,7 @@ pub(crate) fn samples(path: &Toolpath, kinds: &[MoveKind]) -> Vec<Point3> {
             Motion::Rapid { to } | Motion::Line { to, .. } => {
                 out.extend((0..=8).map(|k| from.lerp(*to, f64::from(k) / 8.0)));
             }
-            Motion::Arc { arc, .. } => {
-                let curve = Curve::Round(arc.curve(from).expect("an arc move is an arc"));
-                let laid = curve.polyline(tol::SAG_MIN);
-                let count = laid.len().max(2) - 1;
-                out.extend(laid.iter().enumerate().map(|(k, q)| {
-                    let share = f64::from(u32::try_from(k).expect("few points"))
-                        / f64::from(u32::try_from(count).expect("few points"));
-                    Point3::at(*q, from.z + (arc.to.z - from.z) * share)
-                }));
-            }
+            Motion::Arc { .. } => out.extend(leg.laid(tol::SAG_MIN).expect("a move from where the one before ended")),
         }
     }
     out
@@ -273,9 +264,9 @@ pub(crate) fn first_pass_area(path: &Toolpath) -> f64 {
             MoveKind::Cut => {
                 let Start::At(from) = leg.start else { continue };
                 ring.push(Point2 { x: from.x, y: from.y });
-                if let Motion::Arc { arc, .. } = leg.step.motion() {
-                    let curve = Curve::Round(arc.curve(from).expect("an arc move is an arc"));
-                    ring.extend(curve.polyline(tol::SAG_MIN).into_iter().skip(1));
+                if let Motion::Arc { .. } = leg.step.motion() {
+                    let laid = leg.laid(tol::SAG_MIN).expect("a move from where the one before ended");
+                    ring.extend(laid.into_iter().skip(1).map(|p| Point2 { x: p.x, y: p.y }));
                     ring.pop();
                 }
             }

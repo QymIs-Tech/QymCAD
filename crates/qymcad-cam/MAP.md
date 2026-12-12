@@ -108,8 +108,20 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
 - `pub enum OpLeads` - How every pass is entered and left: one choice for both ends.
 - `impl ContourRecord`
   - `pub fn of(chain: ChainTaken) -> ContourRecord` - A fresh contour along `chain`, outside it, with the defaults of a router: the cutter, the heights and the rates of their `DEFAULT`, a pass half the diameter deep, arc leads of half the diameter, climb.
-  - `pub fn values_refused(&self) -> Option<InputRefusal>` - Why the values of the record are not taken by the toolpath, or `None`: the cutter, its number, the step, the rates and the leads, each by its own maker.
+  - `pub fn values_refused(&self) -> Option<InputRefusal>` - Why the values of the record are not taken by the toolpath, or `None` ([`ContourRecord::job_values`]).
+  - `pub fn job_values(&self) -> Result<JobValues, InputRefusal>` - THE VALUES OF THE RECORD AS THE TOOLPATH TAKES THEM, each made by its own maker: the one making of them, for the check of an operation, a file read and the path computed alike.
+- `pub struct JobValues` - The values of a contour as the toolpath takes them ([`ContourRecord::job_values`]).
 - `pub struct OperationEntry` - One operation of the section with its id.
+
+## `qymcad_cam::path`
+
+The toolpath of an operation, computed from its record, the setup it is cut in and the part its chain lies on.
+
+- `pub struct PathInput` - What a path is computed from: the operation, the setup it is cut in as measured, the part its chain lies on.
+- `pub struct PathOf` - What a path was computed as: the moves in the frame of the setup - its zero the origin, the axes of the world, as the machine reads them - and where that zero stands in the world.
+- `pub fn contour_path(input: PathInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A CONTOUR: its chain carried from the copy into the world by where the copy stands, laid on the XY plane of the setup, its heights resolved against the top of the stock, the chain and the zero, the 2D profile run.
+- `struct HeightRefs` - What the heights of an operation are measured from, in the frame of the setup.
+- `fn heights_of(heights: OpHeights, refs: HeightRefs) -> Result<Heights, qymcad_toolpath::InputRefusal>` - The four heights resolved, each its reference plus its offset, checked in their order by the toolpath.
 
 ## `qymcad_cam::print`
 

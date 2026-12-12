@@ -20,6 +20,7 @@
 //! Coordinates are absolute millimetres in the frame of the setup. Nothing here holds words: every refusal says
 //! itself through [`qymcad_phrase::Said`].
 
+mod drawn;
 mod input;
 mod moves;
 mod offset;
@@ -29,6 +30,7 @@ mod rate;
 mod said;
 mod tool;
 
+pub use drawn::{DrawnRun, RunKind};
 pub use input::{Heights, HeightsSpec, InputRefusal, Lead, LeadSize, Leads, StepDown};
 pub use moves::{
     ArcTo, FeedRef, FeedTable, Leg, Motion, MotionShape, Move, MoveKind, MoveRefusal, Start, Toolpath, ToolpathWriter,

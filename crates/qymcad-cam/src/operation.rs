@@ -8,7 +8,8 @@ use qymcad_curve2::{Closure, Contour, Curve, TaggedEdge};
 use qymcad_doc::{Name, NameId};
 use qymcad_math::{Frame3, Length};
 use qymcad_toolpath::{
-    Direction, Feed, FlatEndMill, FlatEndMillSize, InputRefusal, LeadSize, SpindleSpeed, StepDown, ToolNumber,
+    Direction, Feed, FeedTable, FlatEndMill, FlatEndMillSize, InputRefusal, Lead, LeadSize, Leads, SpindleSpeed,
+    StepDown, ToolNumber,
 };
 use serde::{Deserialize, Serialize};
 
@@ -232,25 +233,51 @@ impl ContourRecord {
         }
     }
 
-    /// Why the values of the record are not taken by the toolpath, or `None`: the cutter, its number, the step, the
-    /// rates and the leads, each by its own maker. The order of the heights needs the stock of the setup and is
-    /// judged where the path is computed.
+    /// Why the values of the record are not taken by the toolpath, or `None` ([`ContourRecord::job_values`]). The
+    /// order of the heights needs the stock of the setup and is judged where the path is computed.
     #[must_use]
     pub fn values_refused(&self) -> Option<InputRefusal> {
-        let leads = match self.leads {
-            OpLeads::Direct => Ok(()),
-            OpLeads::Arc { radius } => LeadSize::new(radius).map(|_| ()),
-        };
-        self.cutter
-            .mill()
-            .and(ToolNumber::new(self.cutter.number))
-            .and(StepDown::new(self.step_down))
-            .and(Feed::new(self.rates.cut))
-            .and(Feed::new(self.rates.plunge))
-            .and(SpindleSpeed::new(self.rates.spindle))
-            .and(leads)
-            .err()
+        self.job_values().err()
     }
+
+    /// THE VALUES OF THE RECORD AS THE TOOLPATH TAKES THEM, each made by its own maker: the one making of them, for
+    /// the check of an operation, a file read and the path computed alike.
+    ///
+    /// # Errors
+    ///
+    /// The refusal of the first maker that refuses: the cutter, its number, the step, the feeds, the spindle, the
+    /// leads.
+    pub fn job_values(&self) -> Result<JobValues, InputRefusal> {
+        let lead = match self.leads {
+            OpLeads::Direct => Lead::Direct,
+            OpLeads::Arc { radius } => Lead::Arc(LeadSize::new(radius)?),
+        };
+        Ok(JobValues {
+            tool: self.cutter.mill()?,
+            number: ToolNumber::new(self.cutter.number)?,
+            step_down: StepDown::new(self.step_down)?,
+            feeds: FeedTable { cut: Feed::new(self.rates.cut)?, plunge: Feed::new(self.rates.plunge)? },
+            spindle: SpindleSpeed::new(self.rates.spindle)?,
+            leads: Leads { lead_in: lead, lead_out: lead },
+        })
+    }
+}
+
+/// The values of a contour as the toolpath takes them ([`ContourRecord::job_values`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct JobValues {
+    /// The cutter.
+    pub tool: FlatEndMill,
+    /// The number the controller knows it by.
+    pub number: ToolNumber,
+    /// How deep each pass cuts.
+    pub step_down: StepDown,
+    /// The feeds.
+    pub feeds: FeedTable,
+    /// The speed of the spindle.
+    pub spindle: SpindleSpeed,
+    /// The leads into and out of every pass.
+    pub leads: Leads,
 }
 
 /// One operation of the section with its id.

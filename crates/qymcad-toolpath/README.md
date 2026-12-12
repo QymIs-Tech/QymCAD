@@ -9,6 +9,9 @@ The language of a toolpath and the strategies that write it, before any controll
 - `Move::new`, `Move::kind`, `Move::motion`, `Move::to`, `MoveKind`, `Motion`, `Motion::to`, `Motion::shape`, `Motion::feed`, `MotionShape`, `ArcTo`, `ArcTo::curve` - one move, what it does for the cut and how it goes; an arc move read as the exact plane arc it runs on
 - `FeedRef`, `FeedTable`, `FeedTable::feed` - the feed a move names and the table it is read from
 - `ToolpathWriter::new`, `ToolpathWriter::push`, `ToolpathWriter::at`, `ToolpathWriter::finish`, `Toolpath`, `Toolpath::feeds`, `Toolpath::moves`, `Toolpath::legs`, `Leg`, `Start` - the moves of one operation, written move by move with where the cutter stands, read back with where each move starts
+- `Toolpath::drawn`, `Leg::laid`, `DrawnRun`, `RunKind`, `RunKind::of` - THE drawing of a path: a move laid as points (an arc within a
+  sag, its Z run along its turn, its ends the move's own), the path as runs of one kind of motion (rapid, cut, lead,
+  plunge) joined end to end
 - `ProgramWriter::new`, `ProgramWriter::note`, `ProgramWriter::tool_change`, `ProgramWriter::spindle`, `ProgramWriter::coolant`, `ProgramWriter::dwell`, `ProgramWriter::toolpath`, `ProgramWriter::drill`, `ProgramWriter::finish`, `Program`, `Program::steps`, `Step` - the steps of one file, written with the state of the machine held
 - `ToolChange`, `Spindle`, `SpindleTurn`, `Coolant`, `Dwell`, `Dwell::new`, `Dwell::time`, `DrillCycle::new`, `DrillCycle::spec`, `DrillCycle::strokes`, `DrillSpec`, `Peck`, `CycleReturn` - the steps of a program besides the moves
 - `Feed::new`, `Feed::mm_per_min`, `SpindleSpeed::new`, `SpindleSpeed::rpm` - the rates a program names, above zero

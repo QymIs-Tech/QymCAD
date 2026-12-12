@@ -1599,6 +1599,7 @@ cam-operation-unchanged = The operation is as asked: there is nothing to change.
 cam-part-not-in-setup = The operation cuts a part its setup does not machine: add the part to the setup.
 cam-chain-not-of-copy = The contour was taken from a copy of the part that is no longer in the machining: pick the contour again.
 cam-chain-not-closed = The contour does not close: pick edges that go round.
+cam-chain-not-level = The contour does not lie level in the setup: pick a contour parallel to the table.
 cam-no-more-ids = The machining holds as many parts as it can count: remove parts that are not needed.
 cam-pick-not-a-part-body = Select a body of a part.
 cam-body-not-built = The body of the part is not built yet: let the part rebuild, then try again.

@@ -98,6 +98,13 @@ pub enum CamRefusal {
     ChainNotOfCopy,
     /// The chain does not close on itself.
     ChainNotClosed,
+    /// The plane of the chain is not square to the axis of the setup: a 2D contour cuts at a level.
+    ChainNotLevel,
+    /// The strategy did not lay the path.
+    Path {
+        /// Why, in the toolpath's words.
+        path: qymcad_toolpath::ProfileRefusal,
+    },
     /// A value of an operation the toolpath does not take.
     Value {
         /// Why, in the toolpath's words.
@@ -138,6 +145,8 @@ impl Said for CamRefusal {
             CamRefusal::PartNotInSetup { .. } => Phrase::new(key!("cam-part-not-in-setup")),
             CamRefusal::ChainNotOfCopy => Phrase::new(key!("cam-chain-not-of-copy")),
             CamRefusal::ChainNotClosed => Phrase::new(key!("cam-chain-not-closed")),
+            CamRefusal::ChainNotLevel => Phrase::new(key!("cam-chain-not-level")),
+            CamRefusal::Path { path } => path.phrase(),
             CamRefusal::Value { value } => value.phrase(),
             CamRefusal::Newer { found, reads } => Phrase::new(key!("cam-section-newer"))
                 .with("found", Arg::count(*found))
@@ -168,7 +177,9 @@ impl Said for CamRefusal {
             | CamRefusal::PartNotInSetup { .. }
             | CamRefusal::ChainNotOfCopy
             | CamRefusal::ChainNotClosed
+            | CamRefusal::ChainNotLevel
             | CamRefusal::Value { .. } => Tone::Refusal,
+            CamRefusal::Path { path } => path.tone(),
             CamRefusal::Unreadable | CamRefusal::Unwritable | CamRefusal::NoMoreIds => Tone::Error,
         }
     }
