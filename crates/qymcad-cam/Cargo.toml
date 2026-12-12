@@ -13,6 +13,12 @@ license.workspace = true
 qymcad-doc.workspace = true
 qymcad-math.workspace = true
 qymcad-phrase.workspace = true
+# a setup keeps its work offset and an operation is checked by the makers of the toolpath's values
+qymcad-toolpath.workspace = true
+# the chain of a contour is kept as exact plane curves
+qymcad-curve2.workspace = true
+# a setup names its controller by the id of its resource
+qymcad-home.workspace = true
 serde.workspace = true
 ron.workspace = true
 

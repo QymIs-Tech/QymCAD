@@ -99,11 +99,6 @@ The engine: the program of one operation and one controller -> the text of one G
 What one file is written from: the program of one operation, what names it, and the words that say a name.
 
 - `pub enum ProgramUnits` - The units a program is written in.
-- `pub struct WorkOffset` - The work offset of the setup, counted from 1 (`G54`).
-- `impl WorkOffset`
-  - `pub const FIRST: WorkOffset` - The first work offset (`G54`).
-  - `pub fn new(index: u16) -> Option<WorkOffset>` - The work offset of `index`, from 1; none for zero.
-  - `pub fn index(self) -> u16` - The index, from 1.
 - `pub struct ProgramInfo` - What names a program and how it is measured.
 - `pub trait NameText` - The text of a name, in the person's language: the interface's words implement it, so a name the program made (a phrase) reaches the file in the words the person reads, and the post holds no words of its own.
 - `pub struct Job` - One file to write.

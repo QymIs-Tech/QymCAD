@@ -5,7 +5,7 @@
 //! (a phrase) is said by the caller's words, which the interface owns.
 
 use qymcad_phrase::DisplayName;
-use qymcad_toolpath::Program;
+use qymcad_toolpath::{Program, WorkOffset};
 
 /// The units a program is written in. The toolpath is millimetres; an inch program has every length and feed
 /// divided by 25.4 as it is written.
@@ -15,29 +15,6 @@ pub enum ProgramUnits {
     Millimetres,
     /// Inches (`G20`).
     Inches,
-}
-
-/// The work offset of the setup, counted from 1 (`G54`). Made only by [`WorkOffset::new`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct WorkOffset {
-    index: u16,
-}
-
-impl WorkOffset {
-    /// The first work offset (`G54`).
-    pub const FIRST: WorkOffset = WorkOffset { index: 1 };
-
-    /// The work offset of `index`, from 1; none for zero.
-    #[must_use]
-    pub fn new(index: u16) -> Option<WorkOffset> {
-        (index > 0).then_some(WorkOffset { index })
-    }
-
-    /// The index, from 1.
-    #[must_use]
-    pub fn index(self) -> u16 {
-        self.index
-    }
 }
 
 /// What names a program and how it is measured.

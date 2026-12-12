@@ -14,11 +14,26 @@ out) is checked and applied purely and gives the change of the add-on's section 
 the side files it puts and drops), so the Machining runs it as one undo step. `drift` tells a part changed in the CAD
 from one only rebuilt, from its fingerprint and what is seen of its source now. The main bytes of the section carry a
 version of their own (`SECTION_VERSION`), so a change of the CAM's data never raises the schema of the document.
-Every refusal is a `CamRefusal` said in words.
+A part keeps how far its copy reaches where it is laid (`PartExtent`, measured when it is brought in). A `Setup`
+machines parts of the section: its stock (`Stock::AroundParts` - the box of its parts grown by `Margins`, one on the
+sides, one over the top), where its zero stands on the top of the stock (`ZeroAt`), its `WorkOffset` and the controller
+its programs are written for (by the `ResourceId` of its description); `CamSection::measured` is the one measure of its stock and zero. A
+`CamOperation` belongs to a setup and keeps what it was asked with: the 2D contour (`ContourRecord`) a chain of edges
+of a copy taken with their exact curves (`ChainTaken`), its side, cutter, heights from their references, step, rates,
+leads and direction (`qymcad_toolpath::Direction`); its values are checked by the makers of `qymcad-toolpath`. An operation is made
+on the copy its part holds now; one kept from a copy before stays, stale, until it is changed. The operations keep the order they are
+cut in. Making, changing and removing a setup and an operation are operations of the section too, through the same
+`apply`; a setup removed takes its operations, a part a setup machines is not taken out. Every refusal is a
+`CamRefusal` said in words.
 
 ## Doors
-- `CamSection`, `CamSection::parts`, `CamSection::part`, `CamSection::part_of`, `CamSection::next`, `PartEntry`, `ImportedPart`, `PartCopyId`, `PartCopyId::raw`, `PartSource`, `copy_name` - the section's data and the name of the side file of a copy
-- `CamOp`, `ImportAsk`, `ReimportAsk`, `RemoveAsk`, `Bring`, `CopyHeld`, `check`, `apply`, `Applied` - the operations of the section, checked and applied purely into a change of the add-on's section; a copy not taken yet is judged by its sources and not applied
+- `CamId`, `CamId::raw`, `CamId::of_raw`, `PartRecord`, `SetupRecord`, `OperationRecord` - the id of a part, a setup or an operation, given once by the section
+- `CamSection`, `CamSection::parts`, `CamSection::part`, `CamSection::part_of`, `CamSection::next`, `PartEntry`, `ImportedPart`, `PartCopyId`, `PartSource`, `copy_name` - the section's data and the name of the side file of a copy
+- `PartExtent` - how far a part's copy reaches where it is laid
+- `Setup`, `Setup::of`, `Setup::first_controller`, `SetupId`, `SetupEntry`, `Stock`, `Margins`, `MarginsAsked`, `Margins::new`, `Margins::DEFAULT`, `Margins::side`, `Margins::top`, `ZeroAt`, `ZeroAt::ALL`, `ZeroAt::DEFAULT`, `ZeroAt::on`, `TopCorner`, `CamSection::setups`, `CamSection::setup`, `CamSection::setups_of` - a setup and its values
+- `CamSection::measured`, `SetupLaid` - THE measure of a setup: the box of its stock and the point of its zero
+- `CamOperation`, `CamOperation::chain`, `OperationKind`, `OperationId`, `OperationEntry`, `ContourRecord`, `ContourRecord::of`, `ContourRecord::values_refused`, `ChainTaken`, `ChainTaken::contour`, `ChainEdge`, `ContourSide`, `Cutter`, `Cutter::DEFAULT`, `Cutter::mill`, `OpHeights`, `OpHeights::DEFAULT`, `HeightAt`, `HeightFrom`, `OpRates`, `OpRates::DEFAULT`, `OpLeads`, `CamSection::operations`, `CamSection::operation`, `CamSection::operations_of` - an operation of a setup and the values it was asked with
+- `CamOp`, `RecordOp`, `ImportAsk`, `ReimportAsk`, `RemoveAsk`, `SetupChangeAsk`, `OperationChangeAsk`, `Bring`, `CopyHeld`, `check`, `apply`, `Applied`, `Made` - the operations of the section, checked and applied purely into a change of the add-on's section; a copy not taken yet is judged by its sources and not applied
 - `Fingerprint`, `Drift`, `Seen`, `drift` - whether a part changed in the CAD since it was copied, or was only rebuilt
 - `read_section`, `write_section`, `SECTION_VERSION` - the main bytes of the section, with their own version
 - `CamRefusal` - why, in words

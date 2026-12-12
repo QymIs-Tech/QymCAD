@@ -1,16 +1,16 @@
-//! The operations of the CAM section: bring parts in, bring one in again, take one out. The one job owned here: the
-//! check and the write of each, pure - the section and the request in, the change of the add-on's section out (its
-//! main bytes and the side files it puts and drops) - so the Machining runs each as one operation of its section and
-//! the session makes it one undo step.
+//! The operations of the CAM section: bring parts in, bring one in again, take one out, and the operations on its
+//! setups and operations ([`crate::RecordOp`]). The one job owned here: the check and the write of each, pure - the
+//! section and the request in, the change of the add-on's section out (its main bytes and the side files it puts and
+//! drops) - so the Machining runs each as one operation of its section and the session makes it one undo step.
 
 use std::sync::Arc;
 
 use qymcad_doc::{Name, SectionChange, SideFile, SideName, SidePut};
-use qymcad_math::{Bits128, Placement};
+use qymcad_math::{Bits128, Placement, Span3};
 
 use crate::{
-    CamRefusal, CamSection, Drift, Fingerprint, ImportedPart, PartCopyId, PartSource, Seen, copy_name, drift,
-    write_section,
+    CamRefusal, CamSection, Drift, Fingerprint, ImportedPart, OperationId, PartCopyId, PartExtent, PartSource, Seen,
+    SetupId, copy_name, drift, write_section,
 };
 
 /// The copy of the shape of a body to bring in: taken by the program as the operation is applied, not yet while a
@@ -36,6 +36,8 @@ pub struct Bring {
     pub copy: CopyHeld,
     /// Where its part stands in the world of the CAD now: the copy is laid there.
     pub placed: Placement,
+    /// The box of the body standing at `placed`: how far its copy reaches.
+    pub extent: Span3,
 }
 
 impl Bring {
@@ -90,18 +92,33 @@ pub enum CamOp {
     Reimport(ReimportAsk),
     /// Take one out.
     Remove(RemoveAsk),
+    /// Make, change or remove a setup or an operation ([`crate::RecordOp`]).
+    Record(crate::RecordOp),
 }
 
-/// What an operation made: the section after it, the change of the add-on's section that writes it, and the parts it
-/// brought in or in again (none for a removal).
+/// What an operation made: the section after it, the change of the add-on's section that writes it, and the record it
+/// made or changed.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Applied {
     /// The section after it.
     pub section: CamSection,
     /// The change of the add-on's section.
     pub change: SectionChange,
+    /// The record made or changed, so a tool selects it.
+    pub made: Made,
+}
+
+/// The records an operation made or changed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Made {
     /// The parts brought in or in again.
-    pub made: Vec<PartCopyId>,
+    Parts(Vec<PartCopyId>),
+    /// A setup made or changed.
+    Setup(SetupId),
+    /// An operation added or changed.
+    Operation(OperationId),
+    /// Nothing: a record was taken out.
+    Nothing,
 }
 
 /// Why `op` may not run on `section`, or `None` when it may.
@@ -110,8 +127,18 @@ pub fn check(section: &CamSection, op: &CamOp) -> Option<CamRefusal> {
     match op {
         CamOp::Import(ask) => import_refused(section, ask),
         CamOp::Reimport(ask) => reimport_refused(section, ask),
-        CamOp::Remove(ask) => section.part(ask.part).is_none().then_some(CamRefusal::NoSuchPart { part: ask.part }),
+        CamOp::Remove(ask) => remove_refused(section, *ask),
+        CamOp::Record(op) => crate::records::refused(section, op),
     }
+}
+
+/// Why the part of `ask` may not be taken out: none such, or a setup machines it - the setup would be left with a part
+/// no longer there, so the setup goes first.
+fn remove_refused(section: &CamSection, ask: RemoveAsk) -> Option<CamRefusal> {
+    if section.part(ask.part).is_none() {
+        return Some(CamRefusal::NoSuchPart { part: ask.part });
+    }
+    section.setups_of(ask.part).next().map(|setup| CamRefusal::PartInSetup { part: ask.part, setup })
 }
 
 /// Why the bodies of `ask` may not come in: none given, a copy that holds no shape, a body brought in already, one
@@ -161,7 +188,7 @@ pub fn apply(section: &CamSection, op: &CamOp) -> Result<Applied, CamRefusal> {
     if let Some(refusal) = check(section, op) {
         return Err(refusal);
     }
-    let mut step = Step { after: section.clone(), put: Vec::new(), drop: Vec::new(), made: Vec::new() };
+    let mut step = Step { after: section.clone(), put: Vec::new(), drop: Vec::new(), made: Made::Nothing };
     match op {
         CamOp::Import(ask) => import(&mut step, ask)?,
         CamOp::Reimport(ask) => reimport(&mut step, ask)?,
@@ -169,6 +196,7 @@ pub fn apply(section: &CamSection, op: &CamOp) -> Result<Applied, CamRefusal> {
             let held = step.after.take(ask.part).ok_or(CamRefusal::NoSuchPart { part: ask.part })?;
             step.drop.push(copy_name(ask.part, held.imports).ok_or(CamRefusal::Unwritable)?);
         }
+        CamOp::Record(op) => step.made = crate::records::applied(&mut step.after, op)?,
     }
     let Step { after, put, drop, made } = step;
     let main = Arc::from(write_section(&after)?);
@@ -180,21 +208,29 @@ struct Step {
     after: CamSection,
     put: Vec<SidePut>,
     drop: Vec<SideName>,
-    made: Vec<PartCopyId>,
+    made: Made,
 }
 
 /// Every body of `ask` brought in as a part of its own, its copy its first side file.
 fn import(step: &mut Step, ask: &ImportAsk) -> Result<(), CamRefusal> {
+    let mut made = Vec::new();
     for bring in &ask.bodies {
         let part = step.after.fresh().ok_or(CamRefusal::NoMoreIds)?;
         let file = bring.file().ok_or(CamRefusal::NoShape)?;
         let print = bring.print(&file);
         step.put.push(SidePut { name: copy_name(part, 1).ok_or(CamRefusal::Unwritable)?, file });
-        let made =
-            ImportedPart { source: bring.source, name: bring.name.clone(), print, imports: 1, placed: bring.placed };
-        step.after.insert(part, made);
-        step.made.push(part);
+        let kept = ImportedPart {
+            source: bring.source,
+            name: bring.name.clone(),
+            print,
+            imports: 1,
+            placed: bring.placed,
+            extent: PartExtent::Measured(bring.extent),
+        };
+        step.after.insert(part, kept);
+        made.push(part);
     }
+    step.made = Made::Parts(made);
     Ok(())
 }
 
@@ -208,8 +244,9 @@ fn reimport(step: &mut Step, ask: &ReimportAsk) -> Result<(), CamRefusal> {
     held.name = ask.body.name.clone();
     held.source = ask.body.source;
     held.placed = ask.body.placed;
+    held.extent = PartExtent::Measured(ask.body.extent);
     step.put.push(SidePut { name: copy_name(ask.part, held.imports).ok_or(CamRefusal::Unwritable)?, file });
     step.after.insert(ask.part, held);
-    step.made.push(ask.part);
+    step.made = Made::Parts(vec![ask.part]);
     Ok(())
 }

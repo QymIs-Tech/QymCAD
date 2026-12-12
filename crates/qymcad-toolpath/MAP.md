@@ -74,6 +74,17 @@ The moves of one cutter and the toolpath of one operation: where the cutter goes
 - `pub enum MoveRefusal` - Why a move was not taken into a toolpath.
 - `pub(crate) fn plan(p: Point3) -> Point2` - A point of space seen from above: its X and Y.
 
+## `qymcad_toolpath::offset`
+
+The work offset of a setup: which of the controller's offsets (`G54`, `G55`, ...) holds its zero. The one job owned
+
+- `pub struct WorkOffset` - The work offset of a setup, counted from 1 (`G54`).
+- `impl WorkOffset`
+  - `pub const FIRST: WorkOffset` - The first work offset (`G54`).
+  - `pub fn new(index: u16) -> Option<WorkOffset>` - The work offset of `index`, from 1; none for zero.
+  - `pub fn index(self) -> u16` - The index, from 1.
+  - `pub fn whole(self) -> bool` - Whether it holds what [`WorkOffset::new`] checks: what a value read from a file must hold.
+
 ## `qymcad_toolpath::profile::lead`
 
 The leads of a profile pass: the pieces that bring the cutter from the air onto the wall and take it off again,
@@ -221,7 +232,7 @@ How the refusals of the toolpath are told to the person: a catalogue key per var
 
 The cutter a 2D strategy works with, and the number a controller knows a tool by.
 
-- `pub struct FlatEndMillSize` - The sizes a flat end mill is made from.
+- `pub struct FlatEndMillSize` - The sizes a flat end mill is made from, as the record of an operation keeps them: checked by [`FlatEndMill::new`].
 - `pub struct FlatEndMill` - A flat end mill: diameter and flute length above zero, at least one flute.
 - `impl FlatEndMill`
   - `pub fn new(size: FlatEndMillSize) -> Result<FlatEndMill, InputRefusal>` - The end mill of `size`.

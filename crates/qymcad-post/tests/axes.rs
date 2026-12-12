@@ -8,7 +8,8 @@
 mod common;
 
 use common::{CatalogueNames, Operation, Swap, controller, swapped};
-use qymcad_post::{Controller, Job, ProgramInfo, ProgramUnits, WorkOffset, emit};
+use qymcad_post::{Controller, Job, ProgramInfo, ProgramUnits, emit};
+use qymcad_toolpath::WorkOffset;
 
 /// One switch of one field.
 struct Row {

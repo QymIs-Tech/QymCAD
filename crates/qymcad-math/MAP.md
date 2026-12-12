@@ -36,6 +36,9 @@ Axis-aligned boxes in the plane and in space. An empty box is a state of its own
 - `pub struct Span3` - The two corners of a non-empty [`Box3`].
 - `impl Span3`
   - `pub fn corners(self) -> [Point3; 8]` - The eight corners of the span, the lower corner first, X changing fastest, then Y, then Z.
+  - `pub fn centre(self) -> Point3` - The middle of the span.
+  - `pub fn holds(self, inner: Span3) -> bool` - Whether it holds `inner` whole, its faces included, on every axis.
+  - `pub fn is_whole(self) -> bool` - Whether it is a span: every number finite and `min <= max` on every axis.
   - `pub fn union(self, other: Span3) -> Span3` - The smallest span holding both spans.
 - `impl Span2`
   - `pub fn centre(self) -> Point2` - The centre of the box.

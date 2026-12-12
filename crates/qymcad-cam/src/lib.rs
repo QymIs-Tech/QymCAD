@@ -4,23 +4,40 @@
 //! section ([`qymcad_doc::SectionChange`]). No kernel, no session, no words of the interface: the shape bytes come in
 //! as values, the refusals go out as phrases.
 //!
-//! - [`CamSection`], [`ImportedPart`], [`PartCopyId`], [`PartSource`]: the section's data and its invariants (one copy
-//!   per source body, ids never reused, one side file per copy).
+//! - [`CamSection`], [`ImportedPart`], [`PartCopyId`], [`PartSource`], [`PartExtent`]: the section's data and its
+//!   invariants (one copy per source body, ids never reused, one side file per copy).
 //! - [`Fingerprint`], [`drift`]: whether a part changed in the CAD since it was copied, or was only rebuilt.
-//! - [`CamOp`], [`check`], [`apply`]: bring parts in, bring one in again, take one out.
+//! - [`Setup`], [`SetupId`], [`CamSection::measured`]: a setup of parts, its stock, its zero, its offset and its
+//!   controller, and the one measure of its stock and zero.
+//! - [`CamOperation`], [`OperationKind`], [`ContourRecord`]: an operation of a setup and the values it was asked with.
+//! - [`CamOp`], [`RecordOp`], [`check`], [`apply`]: bring parts in, bring one in again, take one out; make, change and
+//!   remove a setup; add, change and remove an operation.
+//! - [`CamId`]: the id of a part, a setup or an operation, given once.
 //! - [`read_section`], [`write_section`]: the bytes of the section, with a version of their own, so a change of the
 //!   CAM's data never raises the schema of the document.
 //! - [`CamRefusal`]: why, in words.
 
 mod codec;
+mod id;
 mod op;
+mod operation;
 mod print;
+mod records;
 mod refusal;
 mod section;
+mod setup;
 mod v1;
+mod v2;
 
 pub use codec::{SECTION_VERSION, read_section, write_section};
-pub use op::{Applied, Bring, CamOp, CopyHeld, ImportAsk, ReimportAsk, RemoveAsk, apply, check};
+pub use id::{CamId, OperationId, OperationRecord, PartCopyId, PartRecord, SetupId, SetupRecord};
+pub use op::{Applied, Bring, CamOp, CopyHeld, ImportAsk, Made, ReimportAsk, RemoveAsk, apply, check};
+pub use operation::{
+    CamOperation, ChainEdge, ChainTaken, ContourRecord, ContourSide, Cutter, HeightAt, HeightFrom, OpHeights, OpLeads,
+    OpRates, OperationEntry, OperationKind,
+};
 pub use print::{Drift, Fingerprint, Seen, drift};
+pub use records::{OperationChangeAsk, RecordOp, SetupChangeAsk};
 pub use refusal::CamRefusal;
-pub use section::{CamSection, ImportedPart, PartCopyId, PartEntry, PartSource, copy_name};
+pub use section::{CamSection, ImportedPart, PartEntry, PartExtent, PartSource, copy_name};
+pub use setup::{Margins, MarginsAsked, Setup, SetupEntry, SetupLaid, Stock, TopCorner, ZeroAt};

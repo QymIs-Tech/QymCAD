@@ -14,7 +14,8 @@ use qymcad_curve2::Winding;
 use qymcad_home::{Resource, ResourceBytes};
 use qymcad_math::{Length, Point2, Point3};
 use qymcad_phrase::{DisplayName, LanguageChoice, Phrase};
-use qymcad_post::{Controller, NameText, ProgramInfo, ProgramUnits, WorkOffset, built_in_controllers};
+use qymcad_post::{Controller, NameText, ProgramInfo, ProgramUnits, built_in_controllers};
+use qymcad_toolpath::WorkOffset;
 use qymcad_toolpath::{
     ArcTo, Coolant, CycleReturn, DrillCycle, DrillSpec, Dwell, Feed, FeedRef, FeedTable, Motion, Move, MoveKind, Peck,
     Program, ProgramWriter, Spindle, SpindleSpeed, SpindleTurn, ToolChange, ToolDiameter, ToolNumber, ToolpathWriter,

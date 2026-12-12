@@ -4132,9 +4132,12 @@ name = "qymcad-cam"
 version = "0.2.0"
 dependencies = [
  "proptest",
+ "qymcad-curve2",
  "qymcad-doc",
+ "qymcad-home",
  "qymcad-math",
  "qymcad-phrase",
+ "qymcad-toolpath",
  "ron",
  "serde",
 ]
@@ -4876,6 +4879,7 @@ dependencies = [
  "qymcad-math",
  "qymcad-phrase",
  "qymcad-value",
+ "serde",
 ]
 
 [[package]]

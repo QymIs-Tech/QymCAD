@@ -10,8 +10,8 @@ use qymcad_math::Length;
 use crate::InputRefusal;
 use crate::input::positive;
 
-/// The sizes a flat end mill is made from.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// The sizes a flat end mill is made from, as the record of an operation keeps them: checked by [`FlatEndMill::new`].
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct FlatEndMillSize {
     /// The cutting diameter.
     pub diameter: Length,

@@ -9,13 +9,54 @@ The bytes of the CAM section: the main file of the add-on's section in the bundl
 - `pub const SECTION_VERSION: u32` - The version of the section this build writes and reads.
 - `struct SectionFile` - The file as written: its version beside the data.
 - `struct SectionFileV1` - A file of version 1: its parts kept no place ([`crate::v1`]).
+- `struct SectionFileV2` - A file of version 2: its parts kept no measure, it kept no setup and no operation ([`crate::v2`]).
 - `struct VersionOnly` - The version of a file alone, read first, so a newer file is refused by its version and not by a field this build lacks.
 - `pub fn read_section(bytes: &[u8]) -> Result<CamSection, CamRefusal>` - The section read from `bytes`.
 - `pub fn write_section(section: &CamSection) -> Result<Vec<u8>, CamRefusal>` - The bytes of `section`.
 
+## `qymcad_cam::id`
+
+The ids of the records of the CAM section - parts, setups, operations - and the counter that gives them. The one
+
+- `pub struct CamId` - The id of a record of the kind `K` ([`PartRecord`], [`SetupRecord`], [`OperationRecord`]).
+- `pub enum PartRecord` - The kind of the id of a part brought in.
+- `pub enum SetupRecord` - The kind of the id of a setup.
+- `pub enum OperationRecord` - The kind of the id of an operation.
+- `pub type PartCopyId` - The id of a part brought into the CAM.
+- `pub type SetupId` - The id of a setup.
+- `pub type OperationId` - The id of an operation.
+- `impl<K> CamId<K>`
+  - `pub fn raw(self) -> u64` - The number of the id.
+  - `pub fn of_raw(raw: u64) -> CamId<K>` - The id of the number `raw`, as a row of the plan or an item laid in the view names it back.
+- `impl<K> Clone for CamId<K>`
+  - `fn clone(&self) -> CamId<K>`
+- `impl<K> PartialEq for CamId<K>`
+  - `fn eq(&self, other: &CamId<K>) -> bool`
+- `impl<K> PartialOrd for CamId<K>`
+  - `fn partial_cmp(&self, other: &CamId<K>) -> Option<Ordering>`
+- `impl<K> Ord for CamId<K>`
+  - `fn cmp(&self, other: &CamId<K>) -> Ordering`
+- `impl<K> Hash for CamId<K>`
+  - `fn hash<H: Hasher>(&self, state: &mut H)`
+- `impl<K> fmt::Debug for CamId<K>`
+  - `fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result`
+- `pub(crate) struct IdCounter` - THE COUNTER OF THE IDS OF ONE KIND: the next id it gives, past every id it gave.
+- `impl<K> IdCounter<K>`
+  - `pub(crate) fn next(&self) -> CamId<K>` - The id it gives next.
+  - `pub(crate) fn fresh(&mut self) -> Option<CamId<K>>` - A fresh id, the counter moved past it; `None` when every id was given.
+  - `pub(crate) fn gave(&self, id: CamId<K>) -> bool` - Whether `id` is one the counter gave: below the next.
+- `impl<K> Default for IdCounter<K>`
+  - `fn default() -> IdCounter<K>`
+- `impl<K> Clone for IdCounter<K>`
+  - `fn clone(&self) -> IdCounter<K>`
+- `impl<K> PartialEq for IdCounter<K>`
+  - `fn eq(&self, other: &IdCounter<K>) -> bool`
+- `impl<K> fmt::Debug for IdCounter<K>`
+  - `fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result`
+
 ## `qymcad_cam::op`
 
-The operations of the CAM section: bring parts in, bring one in again, take one out. The one job owned here: the
+The operations of the CAM section: bring parts in, bring one in again, take one out, and the operations on its
 
 - `pub enum CopyHeld` - The copy of the shape of a body to bring in: taken by the program as the operation is applied, not yet while a draft of it is only checked.
 - `pub struct Bring` - A body to bring in: where it is, the name of its part now, the recipe key that left it and the copy of its shape.
@@ -27,14 +68,48 @@ The operations of the CAM section: bring parts in, bring one in again, take one 
 - `pub struct ReimportAsk` - Bring a part in again: its copy replaced by the source as it stands.
 - `pub struct RemoveAsk` - Take a part out of the CAM.
 - `pub enum CamOp` - An operation of the CAM section.
-- `pub struct Applied` - What an operation made: the section after it, the change of the add-on's section that writes it, and the parts it brought in or in again (none for a removal).
+- `pub struct Applied` - What an operation made: the section after it, the change of the add-on's section that writes it, and the record it made or changed.
+- `pub enum Made` - The records an operation made or changed.
 - `pub fn check(section: &CamSection, op: &CamOp) -> Option<CamRefusal>` - Why `op` may not run on `section`, or `None` when it may.
+- `fn remove_refused(section: &CamSection, ask: RemoveAsk) -> Option<CamRefusal>` - Why the part of `ask` may not be taken out: none such, or a setup machines it - the setup would be left with a part no longer there, so the setup goes first.
 - `fn import_refused(section: &CamSection, ask: &ImportAsk) -> Option<CamRefusal>` - Why the bodies of `ask` may not come in: none given, a copy that holds no shape, a body brought in already, one body named twice.
 - `fn reimport_refused(section: &CamSection, ask: &ReimportAsk) -> Option<CamRefusal>` - Why the part of `ask` may not come in again: no such part, a copy that holds no shape, a body another part holds, or a source that did not change (told once the copy is taken).
 - `pub fn apply(section: &CamSection, op: &CamOp) -> Result<Applied, CamRefusal>` - The section after `op`, and the change of the add-on's section that writes it.
 - `struct Step` - What an operation makes as it is applied: the section after it, the side files it puts and drops, the parts it made.
 - `fn import(step: &mut Step, ask: &ImportAsk) -> Result<(), CamRefusal>` - Every body of `ask` brought in as a part of its own, its copy its first side file.
 - `fn reimport(step: &mut Step, ask: &ReimportAsk) -> Result<(), CamRefusal>` - The part of `ask` brought in again: its old copy dropped, the new one put under the next count of its imports.
+
+## `qymcad_cam::operation`
+
+The operations of a setup: what it cuts, each a record of its kind with the values it was asked with. The one job
+
+- `pub struct CamOperation` - An operation of a setup.
+- `impl CamOperation`
+  - `pub fn chain(&self) -> &ChainTaken` - The chain it runs along: the part whose copy it cuts on is its part.
+- `pub enum OperationKind` - What an operation does.
+- `pub struct ContourRecord` - THE 2D CONTOUR as the document keeps it.
+- `pub struct ChainEdge` - One edge of a chain: the copy's name of it and its curve in the plane of the chain.
+- `pub struct ChainTaken` - A CHAIN OF EDGES OF A COPY as it was taken: the plane they lie in, in the frame of the copy, and its edges in running order.
+- `impl ChainTaken`
+  - `pub fn contour(&self) -> Result<Contour<NameId>, crate::CamRefusal>` - The edges as one contour tagged by their names: the one reading of a chain, for its check and for its path.
+- `pub enum ContourSide` - Where the cutter runs relative to a closed chain: the sides of [`qymcad_toolpath::Side`] a contour of a part is cut on - the outline and a hole.
+- `pub struct Cutter` - The flat end mill of an operation, as the person typed it: the number the controller knows it by and its sizes.
+- `impl Cutter`
+  - `pub const DEFAULT: Cutter` - The cutter of a fresh contour: T1, 6 mm, two flutes 22 mm long - the common end mill of a router in wood and plastics.
+  - `pub fn mill(self) -> Result<FlatEndMill, InputRefusal>` - The cutter as the toolpath takes it.
+- `pub struct OpHeights` - The four heights of an operation, each a reference and an offset from it.
+- `impl OpHeights`
+  - `pub const DEFAULT: OpHeights` - The heights of a fresh contour: clearance 10 mm and retract 5 mm over the stock, from the top of the stock down to the chain picked.
+- `pub struct HeightAt` - A height: a reference and how far above it (below where negative).
+- `pub enum HeightFrom` - What a height is measured from.
+- `pub struct OpRates` - The rates of an operation.
+- `impl OpRates`
+  - `pub const DEFAULT: OpRates` - The rates of a fresh contour: 1000 mm/min along, 300 down, 18 000 rpm - a router's spindle and a feed a 6 mm cutter takes in wood.
+- `pub enum OpLeads` - How every pass is entered and left: one choice for both ends.
+- `impl ContourRecord`
+  - `pub fn of(chain: ChainTaken) -> ContourRecord` - A fresh contour along `chain`, outside it, with the defaults of a router: the cutter, the heights and the rates of their `DEFAULT`, a pass half the diameter deep, arc leads of half the diameter, climb.
+  - `pub fn values_refused(&self) -> Option<InputRefusal>` - Why the values of the record are not taken by the toolpath, or `None`: the cutter, its number, the step, the rates and the leads, each by its own maker.
+- `pub struct OperationEntry` - One operation of the section with its id.
 
 ## `qymcad_cam::print`
 
@@ -44,6 +119,21 @@ The fingerprint of a body: the recipe key of the node that leaves it and the dig
 - `pub enum Drift` - How the source of a part stands against its copy.
 - `pub enum Seen` - What the program sees of the source now.
 - `pub fn drift(kept: Fingerprint, seen: Seen) -> Drift` - How `seen` stands against the fingerprint `kept` when the part was copied: THE one door of the check.
+
+## `qymcad_cam::records`
+
+The operations on the records of the CAM section that copy no shape: make, change and remove a setup; add, change
+
+- `pub struct SetupChangeAsk` - Change the setup `id` to `setup`.
+- `pub struct OperationChangeAsk` - Change the operation `id` to `op`: its place in the plan kept.
+- `pub enum RecordOp` - An operation on a setup or an operation of the section.
+- `pub(crate) enum ChainAge` - Which copies of its part a chain may be taken from: an operation made or changed now cuts on the copy the part holds now; one kept by the section may be of a copy before it, stale since its part came in again.
+- `pub(crate) fn refused(section: &CamSection, op: &RecordOp) -> Option<CamRefusal>` - Why `op` may not run on `section`, or `None` when it may.
+- `fn setup_change_refused(section: &CamSection, ask: &SetupChangeAsk) -> Option<CamRefusal>` - Why the setup of `ask` may not change: none such, asked as it is, its values, or a part left out an operation of the setup cuts on - the operation would be left on a part its setup no longer holds.
+- `fn operation_change_refused(section: &CamSection, ask: &OperationChangeAsk) -> Option<CamRefusal>` - Why the operation of `ask` may not change: none such, asked as it is, or its record.
+- `pub(crate) fn applied(section: &mut CamSection, op: &RecordOp) -> Result<Made, CamRefusal>` - `op` applied to `section`, checked before: the record it made or changed.
+- `impl CamSection`
+  - `pub(crate) fn record_refused(&self, op: &CamOperation, age: ChainAge) -> Option<CamRefusal>` - THE CHECK OF A RECORD of an operation: its setup held, the part of its chain one the setup machines, the chain taken from a copy of the age `age` allows, closed, its values taken by the toolpath.
 
 ## `qymcad_cam::refusal`
 
@@ -58,30 +148,86 @@ Why a change of the CAM section, or its bytes, are refused, in named variants. T
 
 The CAM section as the program holds it: the parts brought in, each a copy of a body of the CAD with where it came
 
-- `pub struct PartCopyId` - The id of a part brought into the CAM. Given by the section and never reused: an operation of a later step that names a removed part names nothing rather than another part.
-- `impl PartCopyId`
-  - `pub fn raw(self) -> u64` - The number of the id.
 - `pub struct PartSource` - Where a part came from: the component of the CAD and the body of it that was copied.
 - `pub struct ImportedPart` - A part brought into the CAM.
+- `pub enum PartExtent` - How far a part reaches in the world where its copy is laid.
+- `impl PartExtent`
+  - `fn whole(self) -> bool` - Whether it holds what a measure gives: a span of finite numbers, its corners in order.
 - `pub fn copy_name(part: PartCopyId, imports: u32) -> Option<SideName>` - The name of the side file that holds the shape of the `imports`-th copy of `part`: a copy brought in again writes a file of a new name, so the step before it, undone, finds its own copy where it left it.
 - `pub struct PartEntry` - One part of the section with its id.
+- `struct HeldOperation` - An operation as the section keeps it: its id beside it, in the order of the plan.
 - `pub struct CamSection` - The CAM section.
+- `pub(crate) struct PartsRaw` - The parts of a section with the next id, as a file of an older version kept them: the section they make holds no setup and no operation.
 - `impl CamSection`
-  - `pub(crate) fn of_raw(parts: BTreeMap<PartCopyId, ImportedPart>, next: u64) -> CamSection` - A section of `parts` with `next` the next id, as a file kept them: checked by [`CamSection::whole`] where it is read.
+  - `pub(crate) fn of_parts(raw: PartsRaw) -> CamSection` - A section of the parts of an older file, with no setup and no operation: checked by [`CamSection::whole`] where it is read.
   - `pub fn parts(&self) -> impl Iterator<Item = PartEntry<'_>>` - The parts brought in, by id.
   - `pub fn part(&self, id: PartCopyId) -> Option<&ImportedPart>` - One part.
   - `pub fn part_of(&self, body: BodyRef) -> Option<PartCopyId>` - The part copied from the body `body`, if one is.
   - `pub fn next(&self) -> PartCopyId` - The id the next part brought in takes: past every id the section ever gave.
   - `pub(crate) fn fresh(&mut self) -> Option<PartCopyId>` - A fresh id, the next one moved past it; `None` when every id was given.
-  - `pub fn whole(&self) -> bool` - Whether the section holds its invariants: every id below the next one, one part per body of the CAD, every part brought in at least once.
+  - `pub fn setups(&self) -> impl Iterator<Item = SetupEntry<'_>>` - The setups, by id.
+  - `pub fn setup(&self, id: SetupId) -> Option<&Setup>` - One setup.
+  - `pub fn setups_of(&self, part: PartCopyId) -> impl Iterator<Item = SetupId> + '_` - The setups that machine `part`.
+  - `pub fn operations(&self) -> impl Iterator<Item = OperationEntry<'_>>` - The operations, in the order they are cut.
+  - `pub fn operation(&self, id: OperationId) -> Option<&CamOperation>` - One operation.
+  - `pub fn operations_of(&self, setup: SetupId) -> impl Iterator<Item = OperationEntry<'_>>` - The operations of the setup `setup`, in the order they are cut.
+  - `pub fn whole(&self) -> bool` - Whether the section holds its invariants: every id given by its counter and given once, one part per body of the CAD, every part brought in at least once and of a whole measure, every setup as making it checks and kept with its parts in order, every operation as adding it checks, its chain of this copy or of one before (an operation stale since its part came in again).
   - `pub(crate) fn insert(&mut self, id: PartCopyId, part: ImportedPart)` - Puts `part` under `id`.
   - `pub(crate) fn take(&mut self, id: PartCopyId) -> Option<ImportedPart>` - Takes the part of `id` out.
+  - `pub(crate) fn fresh_setup(&mut self) -> Option<SetupId>` - A fresh id of a setup, the next one moved past it; `None` when every id was given.
+  - `pub(crate) fn put_setup(&mut self, id: SetupId, setup: Setup)` - Puts `setup` under `id`.
+  - `pub(crate) fn take_setup(&mut self, id: SetupId) -> Option<Setup>` - Takes the setup of `id` out, and its operations with it.
+  - `pub(crate) fn fresh_operation(&mut self) -> Option<OperationId>` - A fresh id of an operation, the next one moved past it; `None` when every id was given.
+  - `pub(crate) fn put_operation(&mut self, id: OperationId, op: CamOperation)` - Puts `op` under `id`: in its place when the id is held, after the last otherwise.
+  - `pub(crate) fn take_operation(&mut self, id: OperationId) -> Option<CamOperation>` - Takes the operation of `id` out.
+
+## `qymcad_cam::setup`
+
+A setup of the Machining: which parts it machines, the stock they are cut from, the work zero of the machine and the
+
+- `const MARGIN_MOST: f64` - The most a margin of a stock may be, mm: a metre past the parts, past which the box is no stock of these parts but a typing slip (1000 typed for 10).
+- `pub struct Margins` - How far the stock reaches past the parts: one margin on the four sides, one over the top.
+- `impl Margins`
+  - `pub const DEFAULT: Margins` - The margins of a fresh setup: 2 mm on the sides and 1 mm over the top, what a router's stock is sawn to past the part before it is faced and cut out.
+  - `pub fn new(asked: MarginsAsked) -> Option<Margins>` - The margins asked; `None` for a margin below zero, past a metre or not finite.
+  - `pub fn side(self) -> Length` - The margin on the four sides.
+  - `pub fn top(self) -> Length` - The margin over the top.
+  - `pub(crate) fn whole(self) -> bool` - Whether the margins hold what [`Margins::new`] checks: what a file read must hold.
+  - `fn grown(self, over: Span3) -> Span3` - The box `over` grown by the margins: by the side margin along X and Y either way, by the top margin up.
+- `pub struct MarginsAsked` - The margins a person asks, before [`Margins::new`] checks them.
+- `pub enum Stock` - What the stock of a setup is.
+- `pub enum TopCorner` - A corner of the top of the stock, as the front view sees it: the front is the side of least Y, the left the side of least X.
+- `pub enum ZeroAt` - Where the work zero of a setup stands on its stock.
+- `impl ZeroAt`
+  - `pub const ALL: [ZeroAt; 5]` - Every place, in the order a tool offers them; the first is the zero of a fresh setup: the front left corner of the top, where a router's operator touches off.
+  - `pub const DEFAULT: ZeroAt` - The zero of a fresh setup: the front left corner of its top.
+  - `pub fn on(self, stock: Span3) -> Point3` - The point of the zero on the box `stock`.
+- `pub struct Setup` - What a setup is made of: what a tool asks and what the section keeps.
+- `impl Setup`
+  - `pub fn of(parts: Vec<PartCopyId>) -> Setup` - A fresh setup of `parts`: the default margins, zero, offset and controller.
+  - `pub fn first_controller() -> ResourceId` - The controller of a fresh setup: GRBL, the controller of the hobby routers, by the id of its built-in description.
+  - `pub(crate) fn kept(&self) -> Setup` - The setup as the section keeps it: its parts in the order of their ids, so the same parts asked in another order are the same setup.
+  - `fn refused(&self) -> Option<CamRefusal>` - Why the setup cannot stand of itself, whatever the section: no part, a part twice, margins or offset out of what their makers check.
+- `pub struct SetupLaid` - A setup measured: the box of its stock and the point of its zero, in the world of the document (where the copies are laid).
+- `pub struct SetupEntry` - One setup of the section with its id.
+- `impl CamSection`
+  - `pub(crate) fn setup_refused(&self, setup: &Setup) -> Option<CamRefusal>` - THE CHECK OF A SETUP in the section, for an operation that makes or changes it and for a file read: its own values, then why it does not measure (a part not in the section, a part kept unmeasured).
+  - `pub fn measured(&self, setup: &Setup) -> Result<SetupLaid, CamRefusal>` - THE ONE MEASURE OF A SETUP: the box of its stock grown from the boxes of the copies of its parts, and its zero on that box.
 
 ## `qymcad_cam::v1`
 
-The CAM section as version 1 wrote it, and its step to the version this build writes. The one job owned here: a
+The CAM section as version 1 wrote it, and its step to version 2. The one job owned here: a section saved before a
 
 - `struct PartV1` - A part as version 1 kept it.
 - `pub(crate) struct SectionV1` - The section as version 1 kept it.
 - `impl SectionV1`
-  - `pub(crate) fn raised(self) -> CamSection` - THE STEP TO VERSION 2: every part laid in the frame of its body, as version 1 drew none.
+  - `pub(crate) fn raised(self) -> SectionV2` - THE STEP TO VERSION 2: every part laid in the frame of its body, as version 1 drew none.
+
+## `qymcad_cam::v2`
+
+The CAM section as version 2 wrote it, and its step to version 3. The one job owned here: a section saved before
+
+- `pub(crate) struct PartV2` - A part as version 2 kept it.
+- `pub(crate) struct SectionV2` - The section as version 2 kept it.
+- `impl SectionV2`
+  - `pub(crate) fn raised(self) -> CamSection` - THE STEP TO VERSION 3: every part unmeasured, as version 2 measured none (a setup of it asks it brought in again), no setup and no operation.

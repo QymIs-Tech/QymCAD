@@ -52,6 +52,34 @@ impl Span3 {
         })
     }
 
+    /// The middle of the span.
+    #[must_use]
+    pub fn centre(self) -> Point3 {
+        self.min.lerp(self.max, 0.5)
+    }
+
+    /// Whether it holds `inner` whole, its faces included, on every axis.
+    #[must_use]
+    pub fn holds(self, inner: Span3) -> bool {
+        self.min.x <= inner.min.x
+            && self.min.y <= inner.min.y
+            && self.min.z <= inner.min.z
+            && self.max.x >= inner.max.x
+            && self.max.y >= inner.max.y
+            && self.max.z >= inner.max.z
+    }
+
+    /// Whether it is a span: every number finite and `min <= max` on every axis. What a span read from a file must
+    /// hold.
+    #[must_use]
+    pub fn is_whole(self) -> bool {
+        self.min.is_finite()
+            && self.max.is_finite()
+            && self.min.x <= self.max.x
+            && self.min.y <= self.max.y
+            && self.min.z <= self.max.z
+    }
+
     /// The smallest span holding both spans.
     #[must_use]
     pub fn union(self, other: Span3) -> Span3 {
@@ -191,7 +219,7 @@ impl Box3 {
     pub fn centre(self) -> Option<Point3> {
         match self {
             Box3::Empty => None,
-            Box3::Spanned(s) => Some(s.min.lerp(s.max, 0.5)),
+            Box3::Spanned(s) => Some(s.centre()),
         }
     }
 

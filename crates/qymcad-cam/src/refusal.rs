@@ -3,10 +3,12 @@
 
 use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
 
-use crate::PartCopyId;
+use qymcad_toolpath::InputRefusal;
+
+use crate::{OperationId, PartCopyId, SetupId};
 
 /// Why a change of the CAM section, or its bytes, are refused.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CamRefusal {
     /// Nothing was given to bring in.
     NothingToImport,
@@ -35,6 +37,72 @@ pub enum CamRefusal {
     Unwritable,
     /// Every id of a part, or every count of bringing a part in, was given.
     NoMoreIds,
+    /// A setup is asked of no part.
+    NoParts,
+    /// One part named twice in one setup.
+    PartTwiceInSetup {
+        /// The part.
+        part: PartCopyId,
+    },
+    /// No setup of this id.
+    NoSuchSetup {
+        /// The id asked.
+        setup: SetupId,
+    },
+    /// The setup is as asked: nothing to change.
+    SetupUnchanged {
+        /// The setup.
+        setup: SetupId,
+    },
+    /// A part kept by an older file holds no measure: brought in again, it is measured.
+    PartUnmeasured {
+        /// The part.
+        part: PartCopyId,
+    },
+    /// The part is machined in a setup: the setup goes first.
+    PartInSetup {
+        /// The part.
+        part: PartCopyId,
+        /// The setup.
+        setup: SetupId,
+    },
+    /// An operation of the setup cuts on the part the change leaves out.
+    PartCut {
+        /// The part.
+        part: PartCopyId,
+        /// The operation.
+        operation: OperationId,
+    },
+    /// A margin below zero, past a metre or not a number.
+    MarginOutOfRange,
+    /// A work offset of 0.
+    NoSuchOffset,
+    /// No operation of this id.
+    NoSuchOperation {
+        /// The id asked.
+        operation: OperationId,
+    },
+    /// The operation is as asked: nothing to change.
+    OperationUnchanged {
+        /// The operation.
+        operation: OperationId,
+    },
+    /// The part an operation cuts is not one its setup machines.
+    PartNotInSetup {
+        /// The part.
+        part: PartCopyId,
+        /// The setup.
+        setup: SetupId,
+    },
+    /// The chain was taken from no copy the part was brought in as.
+    ChainNotOfCopy,
+    /// The chain does not close on itself.
+    ChainNotClosed,
+    /// A value of an operation the toolpath does not take.
+    Value {
+        /// Why, in the toolpath's words.
+        value: InputRefusal,
+    },
     /// The section was written by a later version.
     Newer {
         /// Its version.
@@ -56,6 +124,21 @@ impl Said for CamRefusal {
             CamRefusal::Unreadable => Phrase::new(key!("cam-section-unreadable")),
             CamRefusal::Unwritable => Phrase::new(key!("cam-section-unwritable")),
             CamRefusal::NoMoreIds => Phrase::new(key!("cam-no-more-ids")),
+            CamRefusal::NoParts => Phrase::new(key!("cam-setup-no-parts")),
+            CamRefusal::PartTwiceInSetup { .. } => Phrase::new(key!("cam-setup-part-twice")),
+            CamRefusal::NoSuchSetup { .. } => Phrase::new(key!("cam-no-such-setup")),
+            CamRefusal::SetupUnchanged { .. } => Phrase::new(key!("cam-setup-unchanged")),
+            CamRefusal::PartUnmeasured { .. } => Phrase::new(key!("cam-part-unmeasured")),
+            CamRefusal::PartInSetup { .. } => Phrase::new(key!("cam-part-in-setup")),
+            CamRefusal::PartCut { .. } => Phrase::new(key!("cam-setup-part-cut")),
+            CamRefusal::MarginOutOfRange => Phrase::new(key!("cam-setup-margin-out-of-range")),
+            CamRefusal::NoSuchOffset => Phrase::new(key!("cam-setup-no-such-offset")),
+            CamRefusal::NoSuchOperation { .. } => Phrase::new(key!("cam-no-such-operation")),
+            CamRefusal::OperationUnchanged { .. } => Phrase::new(key!("cam-operation-unchanged")),
+            CamRefusal::PartNotInSetup { .. } => Phrase::new(key!("cam-part-not-in-setup")),
+            CamRefusal::ChainNotOfCopy => Phrase::new(key!("cam-chain-not-of-copy")),
+            CamRefusal::ChainNotClosed => Phrase::new(key!("cam-chain-not-closed")),
+            CamRefusal::Value { value } => value.phrase(),
             CamRefusal::Newer { found, reads } => Phrase::new(key!("cam-section-newer"))
                 .with("found", Arg::count(*found))
                 .with("reads", Arg::count(*reads)),
@@ -64,13 +147,28 @@ impl Said for CamRefusal {
 
     fn tone(&self) -> Tone {
         match self {
-            CamRefusal::Unchanged { .. } => Tone::Info,
+            CamRefusal::Unchanged { .. }
+            | CamRefusal::SetupUnchanged { .. }
+            | CamRefusal::OperationUnchanged { .. } => Tone::Info,
             CamRefusal::NothingToImport
             | CamRefusal::AlreadyImported { .. }
             | CamRefusal::Twice
             | CamRefusal::NoSuchPart { .. }
             | CamRefusal::NoShape
-            | CamRefusal::Newer { .. } => Tone::Refusal,
+            | CamRefusal::Newer { .. }
+            | CamRefusal::NoParts
+            | CamRefusal::PartTwiceInSetup { .. }
+            | CamRefusal::NoSuchSetup { .. }
+            | CamRefusal::PartUnmeasured { .. }
+            | CamRefusal::PartInSetup { .. }
+            | CamRefusal::PartCut { .. }
+            | CamRefusal::MarginOutOfRange
+            | CamRefusal::NoSuchOffset
+            | CamRefusal::NoSuchOperation { .. }
+            | CamRefusal::PartNotInSetup { .. }
+            | CamRefusal::ChainNotOfCopy
+            | CamRefusal::ChainNotClosed
+            | CamRefusal::Value { .. } => Tone::Refusal,
             CamRefusal::Unreadable | CamRefusal::Unwritable | CamRefusal::NoMoreIds => Tone::Error,
         }
     }

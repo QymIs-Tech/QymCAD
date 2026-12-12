@@ -20,8 +20,8 @@ whole. The written form of a number in a word (`NumberFormat`) is the crate's.
 - `built_in_controllers` - the built-in controllers as the resource engine takes them
 - `emit`, `Job`, `NameText`, `GCode`, `GCode::text`, `GCode::extension` - one operation written for one controller,
   the names said by the caller's words
-- `ProgramInfo`, `ProgramUnits`, `WorkOffset::new`, `WorkOffset::FIRST`, `WorkOffset::index` - what names a program
-  and how it is measured
+- `ProgramInfo`, `ProgramUnits` - what names a program and how it is measured; its work offset is
+  `qymcad_toolpath::WorkOffset`
 - `NumberFormat::new`, `NumberFormat::write`, `NumberFormat::rounded`, `NumberFormat::same_digits`,
   `NumberFormat::spec`, `NumberSpec`, `Places`, `Zeros`, `DecimalPoint`, `LeadingZero`, `Sign`, `Same`, `MAX_DECIMALS` - the
   written form of a number in a word

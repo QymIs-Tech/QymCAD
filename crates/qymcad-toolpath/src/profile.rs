@@ -43,8 +43,8 @@ pub enum Side {
     Right,
 }
 
-/// How the cutter meets the material.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// How the cutter meets the material. Kept by the record of an operation in the document.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Direction {
     /// The teeth enter the material at its thickest: the material on the right of the motion for a spindle turning
     /// clockwise.

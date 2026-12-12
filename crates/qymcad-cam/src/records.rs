@@ -1,0 +1,150 @@
+//! The operations on the records of the CAM section that copy no shape: make, change and remove a setup; add, change
+//! and remove an operation of a setup. The one job owned here: the check of each and the change of the section it
+//! makes, and the one check of a record of an operation, for an operation of the section and for a file read.
+
+use crate::{CamOperation, CamRefusal, CamSection, Made, OperationId, Setup, SetupId};
+
+/// Change the setup `id` to `setup`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SetupChangeAsk {
+    /// Which.
+    pub id: SetupId,
+    /// What it is made of now.
+    pub setup: Setup,
+}
+
+/// Change the operation `id` to `op`: its place in the plan kept.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OperationChangeAsk {
+    /// Which.
+    pub id: OperationId,
+    /// What it is now.
+    pub op: CamOperation,
+}
+
+/// An operation on a setup or an operation of the section.
+#[derive(Clone, Debug, PartialEq)]
+pub enum RecordOp {
+    /// Make a setup.
+    AddSetup(Setup),
+    /// Change a setup.
+    ChangeSetup(SetupChangeAsk),
+    /// Remove a setup and its operations.
+    RemoveSetup(SetupId),
+    /// Add an operation after the last.
+    AddOperation(CamOperation),
+    /// Change an operation.
+    ChangeOperation(OperationChangeAsk),
+    /// Remove an operation.
+    RemoveOperation(OperationId),
+}
+
+/// Which copies of its part a chain may be taken from: an operation made or changed now cuts on the copy the part
+/// holds now; one kept by the section may be of a copy before it, stale since its part came in again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ChainAge {
+    /// Of the copy the part holds now.
+    Current,
+    /// Of the copy the part holds now or of one before it.
+    Kept,
+}
+
+/// Why `op` may not run on `section`, or `None` when it may.
+pub(crate) fn refused(section: &CamSection, op: &RecordOp) -> Option<CamRefusal> {
+    match op {
+        RecordOp::AddSetup(setup) => section.setup_refused(setup),
+        RecordOp::ChangeSetup(ask) => setup_change_refused(section, ask),
+        RecordOp::RemoveSetup(id) => section.setup(*id).is_none().then_some(CamRefusal::NoSuchSetup { setup: *id }),
+        RecordOp::AddOperation(op) => section.record_refused(op, ChainAge::Current),
+        RecordOp::ChangeOperation(ask) => operation_change_refused(section, ask),
+        RecordOp::RemoveOperation(id) => {
+            section.operation(*id).is_none().then_some(CamRefusal::NoSuchOperation { operation: *id })
+        }
+    }
+}
+
+/// Why the setup of `ask` may not change: none such, asked as it is, its values, or a part left out an operation of
+/// the setup cuts on - the operation would be left on a part its setup no longer holds.
+fn setup_change_refused(section: &CamSection, ask: &SetupChangeAsk) -> Option<CamRefusal> {
+    let Some(held) = section.setup(ask.id) else { return Some(CamRefusal::NoSuchSetup { setup: ask.id }) };
+    if *held == ask.setup.kept() {
+        return Some(CamRefusal::SetupUnchanged { setup: ask.id });
+    }
+    section.setup_refused(&ask.setup).or_else(|| {
+        section.operations_of(ask.id).find_map(|entry| {
+            let part = entry.op.chain().part;
+            (!ask.setup.parts.contains(&part)).then_some(CamRefusal::PartCut { part, operation: entry.id })
+        })
+    })
+}
+
+/// Why the operation of `ask` may not change: none such, asked as it is, or its record.
+fn operation_change_refused(section: &CamSection, ask: &OperationChangeAsk) -> Option<CamRefusal> {
+    match section.operation(ask.id) {
+        None => Some(CamRefusal::NoSuchOperation { operation: ask.id }),
+        Some(held) if *held == ask.op => Some(CamRefusal::OperationUnchanged { operation: ask.id }),
+        Some(_) => section.record_refused(&ask.op, ChainAge::Current),
+    }
+}
+
+/// `op` applied to `section`, checked before: the record it made or changed.
+///
+/// # Errors
+///
+/// [`CamRefusal::NoMoreIds`] when every id was given; the refusal of a record gone, which the check met first.
+pub(crate) fn applied(section: &mut CamSection, op: &RecordOp) -> Result<Made, CamRefusal> {
+    match op {
+        RecordOp::AddSetup(setup) => {
+            let id = section.fresh_setup().ok_or(CamRefusal::NoMoreIds)?;
+            section.put_setup(id, setup.kept());
+            Ok(Made::Setup(id))
+        }
+        RecordOp::ChangeSetup(ask) => {
+            section.put_setup(ask.id, ask.setup.kept());
+            Ok(Made::Setup(ask.id))
+        }
+        RecordOp::RemoveSetup(id) => {
+            section.take_setup(*id).ok_or(CamRefusal::NoSuchSetup { setup: *id })?;
+            Ok(Made::Nothing)
+        }
+        RecordOp::AddOperation(op) => {
+            let id = section.fresh_operation().ok_or(CamRefusal::NoMoreIds)?;
+            section.put_operation(id, op.clone());
+            Ok(Made::Operation(id))
+        }
+        RecordOp::ChangeOperation(ask) => {
+            section.put_operation(ask.id, ask.op.clone());
+            Ok(Made::Operation(ask.id))
+        }
+        RecordOp::RemoveOperation(id) => {
+            section.take_operation(*id).ok_or(CamRefusal::NoSuchOperation { operation: *id })?;
+            Ok(Made::Nothing)
+        }
+    }
+}
+
+impl CamSection {
+    /// THE CHECK OF A RECORD of an operation: its setup held, the part of its chain one the setup machines, the chain
+    /// taken from a copy of the age `age` allows, closed, its values taken by the toolpath.
+    pub(crate) fn record_refused(&self, op: &CamOperation, age: ChainAge) -> Option<CamRefusal> {
+        let Some(setup) = self.setup(op.setup) else { return Some(CamRefusal::NoSuchSetup { setup: op.setup }) };
+        let chain = op.chain();
+        let Some(part) = self.part(chain.part) else { return Some(CamRefusal::NoSuchPart { part: chain.part }) };
+        if !setup.parts.contains(&chain.part) {
+            return Some(CamRefusal::PartNotInSetup { part: chain.part, setup: op.setup });
+        }
+        let of_copy = match age {
+            ChainAge::Current => chain.imports == part.imports,
+            ChainAge::Kept => chain.imports >= 1 && chain.imports <= part.imports,
+        };
+        if !of_copy {
+            return Some(CamRefusal::ChainNotOfCopy);
+        }
+        if let Err(refusal) = chain.contour() {
+            return Some(refusal);
+        }
+        match &op.kind {
+            crate::OperationKind::Contour(contour) => contour.values_refused().map(|value| CamRefusal::Value { value }),
+        }
+    }
+}

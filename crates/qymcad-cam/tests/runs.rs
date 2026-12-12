@@ -1,19 +1,26 @@
-//! THE CAM SECTION OVER ANY RUN OF OPERATIONS: bringing parts in, bringing one in again and taking one out, in any
-//! order, on any bodies, keep after every step: one part per body of the CAD, ids never given twice, the side files of
-//! the add-on's section exactly the copies of the parts, its main bytes the section read back; a refused operation
-//! changes nothing and is refused exactly when its check says so. The bytes of a section read back as written, and
-//! bytes of a later version or no section are refused in words.
+//! THE CAM SECTION OVER ANY RUN OF OPERATIONS: bringing parts in, bringing one in again and taking one out, making,
+//! changing and removing setups, adding, changing and removing operations, in any order, on any bodies, keep after
+//! every step: one part per body of the CAD, ids never given twice, the side files of the add-on's section exactly the
+//! copies of the parts, its main bytes the section read back, every setup of parts the section holds with its stock
+//! around every one of them, every operation of a setup it holds and on a part of that setup; a refused operation
+//! changes nothing and is refused exactly when its check says so. The bytes of a section read back as written, older
+//! versions read through their steps, and bytes of a later version or no section are refused in words.
+
+mod common;
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use proptest::prelude::*;
 use qymcad_cam::{
-    Bring, CamOp, CamRefusal, CamSection, CopyHeld, ImportAsk, PartCopyId, PartSource, ReimportAsk, RemoveAsk,
-    SECTION_VERSION, apply, check, copy_name, read_section, write_section,
+    Bring, CamOp, CamOperation, CamRefusal, CamSection, ChainEdge, ChainTaken, ContourRecord, CopyHeld, ImportAsk,
+    Made, Margins, MarginsAsked, OperationChangeAsk, OperationId, OperationKind, PartCopyId, PartExtent, PartSource,
+    RecordOp, ReimportAsk, RemoveAsk, SECTION_VERSION, Setup, SetupChangeAsk, SetupId, ZeroAt, apply, check, copy_name,
+    read_section, write_section,
 };
-use qymcad_doc::{BodyRef, BodySlot, ComponentRec, Id, IdAlloc, Name, Node, Section};
-use qymcad_math::Bits128;
+use qymcad_curve2::{Closure, Curve, Segment2};
+use qymcad_doc::{BodyRef, BodySlot, ComponentRec, Id, IdAlloc, Name, NameId, Node, Section};
+use qymcad_math::{Bits128, Frame3, Length, Point2, Point3, Span3, tol};
 
 /// The bodies of the CAD the runs bring in: four bodies of two parts.
 struct World {
@@ -46,8 +53,42 @@ impl World {
             recipe: Bits128::of(u128::from(recipe)),
             copy: CopyHeld::Taken(Arc::from(vec![shape; usize::from(shape % 3)])),
             placed: qymcad_math::Placement::shift(qymcad_math::Vec3 { x: f64::from(recipe), y: 0.0, z: 0.0 }),
+            extent: extent_of(which, recipe),
         }
     }
+}
+
+/// The box a body drawn reaches: one of its own for every body and recipe, so stocks of different parts differ.
+fn extent_of(which: usize, recipe: u8) -> Span3 {
+    let at = f64::from(u8::try_from(which % 8).unwrap_or(0)) * 50.0 + f64::from(recipe);
+    Span3 { min: Point3 { x: at, y: -10.0, z: 0.0 }, max: Point3 { x: at + 30.0, y: 10.0 + at / 10.0, z: 12.0 } }
+}
+
+/// The name of the edge `index` of a chain drawn.
+fn edge_name(index: u8) -> NameId {
+    ron::from_str(&format!("(hash: {index})")).expect("a name")
+}
+
+/// A square chain of `size` mm of the part `part`, from its `imports`-th copy; three sides of it when open.
+fn square(chain: ChainDraw, part: PartCopyId) -> ChainTaken {
+    let size = f64::from(chain.size) + 1.0;
+    let corners = [
+        Point2 { x: 0.0, y: 0.0 },
+        Point2 { x: size, y: 0.0 },
+        Point2 { x: size, y: size },
+        Point2 { x: 0.0, y: size },
+    ];
+    let taken = match chain.closure {
+        Closure::Open => 3,
+        Closure::Closed => 4,
+    };
+    let edges = (0..taken)
+        .map(|k| ChainEdge {
+            name: edge_name(u8::try_from(k).unwrap_or(0)),
+            curve: Curve::Line(Segment2 { from: corners[k], to: corners[(k + 1) % 4] }),
+        })
+        .collect();
+    ChainTaken { part, imports: u32::from(chain.imports), plane: Frame3::WORLD, edges }
 }
 
 /// One operation drawn: what it is and the numbers it is made of.
@@ -59,6 +100,44 @@ enum OpDraw {
     Reimport { id: u64, body: BodyDraw },
     /// A part by its place among the parts (or past them).
     Remove { id: u64 },
+    /// A setup of the parts at the places drawn.
+    AddSetup(SetupDraw),
+    /// A setup by its place among the setups (or past them), made of the setup drawn.
+    ChangeSetup { id: u64, setup: SetupDraw },
+    /// A setup by its place among the setups (or past them).
+    RemoveSetup { id: u64 },
+    /// An operation drawn.
+    AddOperation(OperationDraw),
+    /// An operation by its place among the operations (or past them), made of the operation drawn.
+    ChangeOperation { id: u64, op: OperationDraw },
+    /// An operation by its place among the operations (or past them).
+    RemoveOperation { id: u64 },
+}
+
+/// A setup drawn: its parts by their places, the margins (out of range at 9) and the zero by its place.
+#[derive(Clone, Debug)]
+struct SetupDraw {
+    parts: Vec<u64>,
+    side: u8,
+    top: u8,
+    zero: usize,
+}
+
+/// A contour drawn: the setup and the part by their places, the chain and the step (refused at 0).
+#[derive(Clone, Copy, Debug)]
+struct OperationDraw {
+    setup: u64,
+    part: u64,
+    chain: ChainDraw,
+    step: u8,
+}
+
+/// A chain drawn: its size, the copy it was taken from (none at 0), open or closed.
+#[derive(Clone, Copy, Debug)]
+struct ChainDraw {
+    size: u8,
+    imports: u8,
+    closure: Closure,
 }
 
 /// A body drawn.
@@ -73,12 +152,65 @@ fn body_draw() -> impl Strategy<Value = BodyDraw> {
     (0usize..4, 0u8..6, 0u8..3).prop_map(|(which, shape, recipe)| BodyDraw { which, shape, recipe })
 }
 
+fn setup_draw() -> impl Strategy<Value = SetupDraw> {
+    (prop::collection::vec(0u64..4, 0..4), 0u8..10, 0u8..10, 0usize..5).prop_map(|(parts, side, top, zero)| SetupDraw {
+        parts,
+        side,
+        top,
+        zero,
+    })
+}
+
+fn operation_draw() -> impl Strategy<Value = OperationDraw> {
+    (0u64..3, 0u64..4, 0u8..40, 0u8..3, prop_oneof![9 => Just(Closure::Closed), 1 => Just(Closure::Open)], 0u8..6)
+        .prop_map(|(setup, part, size, imports, closure, step)| OperationDraw {
+            setup,
+            part,
+            chain: ChainDraw { size, imports, closure },
+            step,
+        })
+}
+
 fn op_draw() -> impl Strategy<Value = OpDraw> {
     prop_oneof![
         prop::collection::vec(body_draw(), 0..3).prop_map(OpDraw::Import),
         (0u64..6, body_draw()).prop_map(|(id, body)| OpDraw::Reimport { id, body }),
         (0u64..6).prop_map(|id| OpDraw::Remove { id }),
+        setup_draw().prop_map(OpDraw::AddSetup),
+        (0u64..3, setup_draw()).prop_map(|(id, setup)| OpDraw::ChangeSetup { id, setup }),
+        (0u64..3).prop_map(|id| OpDraw::RemoveSetup { id }),
+        operation_draw().prop_map(OpDraw::AddOperation),
+        (0u64..3, operation_draw()).prop_map(|(id, op)| OpDraw::ChangeOperation { id, op }),
+        (0u64..3).prop_map(|id| OpDraw::RemoveOperation { id }),
     ]
+}
+
+/// The setup of a draw: margins of 9 are past a metre, refused.
+fn setup_of(section: &CamSection, draw: &SetupDraw) -> Setup {
+    let margin = |m: u8| Length::mm(if m == 9 { 2000.0 } else { f64::from(m) });
+    let parts = draw.parts.iter().map(|at| pick(section, *at)).collect();
+    Setup {
+        stock: qymcad_cam::Stock::AroundParts(raw_margins(MarginsAsked {
+            side: margin(draw.side),
+            top: margin(draw.top),
+        })),
+        zero: ZeroAt::ALL[draw.zero % ZeroAt::ALL.len()],
+        ..Setup::of(parts)
+    }
+}
+
+/// Margins of any values, as a file could hold them: the reader and the check judge them, not the maker.
+fn raw_margins(asked: MarginsAsked) -> Margins {
+    Margins::new(asked).unwrap_or_else(|| {
+        ron::from_str(&format!("(side: (mm: {}), top: (mm: {}))", asked.side.mm, asked.top.mm)).expect("margins")
+    })
+}
+
+/// The operation of a draw.
+fn operation_of(section: &CamSection, draw: OperationDraw) -> CamOperation {
+    let mut record = ContourRecord::of(square(draw.chain, pick(section, draw.part)));
+    record.step_down = Length::mm(f64::from(draw.step) / 2.0);
+    CamOperation { setup: pick_setup(section, draw.setup), name: None, kind: OperationKind::Contour(record) }
 }
 
 /// The operation of a draw.
@@ -88,7 +220,31 @@ fn op_of(world: &World, section: &CamSection, draw: &OpDraw) -> CamOp {
         OpDraw::Import(bodies) => CamOp::Import(ImportAsk { bodies: bodies.iter().map(bring).collect() }),
         OpDraw::Reimport { id, body } => CamOp::Reimport(ReimportAsk { part: pick(section, *id), body: bring(body) }),
         OpDraw::Remove { id } => CamOp::Remove(RemoveAsk { part: pick(section, *id) }),
+        OpDraw::AddSetup(setup) => CamOp::Record(RecordOp::AddSetup(setup_of(section, setup))),
+        OpDraw::ChangeSetup { id, setup } => CamOp::Record(RecordOp::ChangeSetup(SetupChangeAsk {
+            id: pick_setup(section, *id),
+            setup: setup_of(section, setup),
+        })),
+        OpDraw::RemoveSetup { id } => CamOp::Record(RecordOp::RemoveSetup(pick_setup(section, *id))),
+        OpDraw::AddOperation(op) => CamOp::Record(RecordOp::AddOperation(operation_of(section, *op))),
+        OpDraw::ChangeOperation { id, op } => CamOp::Record(RecordOp::ChangeOperation(OperationChangeAsk {
+            id: pick_operation(section, *id),
+            op: operation_of(section, *op),
+        })),
+        OpDraw::RemoveOperation { id } => CamOp::Record(RecordOp::RemoveOperation(pick_operation(section, *id))),
     }
+}
+
+/// A setup of the section by its place, or an id no setup holds.
+fn pick_setup(section: &CamSection, place: u64) -> SetupId {
+    let held: Vec<SetupId> = section.setups().map(|entry| entry.id).collect();
+    usize::try_from(place).ok().and_then(|place| held.get(place).copied()).unwrap_or(SetupId::of_raw(u64::MAX))
+}
+
+/// An operation of the section by its place, or an id no operation holds.
+fn pick_operation(section: &CamSection, place: u64) -> OperationId {
+    let held: Vec<OperationId> = section.operations().map(|entry| entry.id).collect();
+    usize::try_from(place).ok().and_then(|place| held.get(place).copied()).unwrap_or(OperationId::of_raw(u64::MAX))
 }
 
 /// A part of the section by the place `place` among its parts, or the id no part holds yet when there is none there.
@@ -114,8 +270,10 @@ proptest! {
                     prop_assert_eq!(checked, None, "applied though its check refused");
                     files = files.changed(&applied.change);
                     section = applied.section;
-                    for made in &applied.made {
-                        if matches!(op, CamOp::Import(_)) {
+                    if let Made::Parts(made) = &applied.made
+                        && matches!(op, CamOp::Import(_))
+                    {
+                        for made in made {
                             prop_assert!(given.insert(*made), "the id {made:?} was given twice");
                         }
                     }
@@ -135,6 +293,21 @@ proptest! {
             prop_assert_eq!(&held, &wanted, "the side files are not the copies of the parts");
             let read = read_section(files.main());
             prop_assert_eq!(read, Ok(section.clone()), "the main bytes do not read back");
+            for entry in section.setups() {
+                let laid = section.measured(entry.setup).expect("a setup kept measures");
+                for part in &entry.setup.parts {
+                    let PartExtent::Measured(extent) = section.part(*part).expect("a part of a setup").extent else {
+                        panic!("a part brought in now is measured");
+                    };
+                    prop_assert!(laid.stock.holds(extent), "the stock {:?} does not hold {:?}", laid.stock, extent);
+                }
+                prop_assert!((laid.zero.z - laid.stock.max.z).abs() <= tol::SAME_POINT.mm, "the zero is off the top");
+            }
+            for entry in section.operations() {
+                let setup = section.setup(entry.op.setup).expect("an operation of a setup held");
+                let OperationKind::Contour(contour) = &entry.op.kind;
+                prop_assert!(setup.parts.contains(&contour.chain.part), "an operation on a part not of its setup");
+            }
         }
     }
 }
@@ -147,7 +320,8 @@ fn bringing_in_again_the_same_shape_and_recipe_is_refused_as_unchanged_and_anoth
         &CamOp::Import(ImportAsk { bodies: vec![world.bring(BodyDraw { which: 0, shape: 4, recipe: 1 })] }),
     )
     .expect("brought in");
-    let part = brought.made[0];
+    let Made::Parts(made) = brought.made else { panic!("parts brought in") };
+    let part = made[0];
     let same = CamOp::Reimport(ReimportAsk { part, body: world.bring(BodyDraw { which: 0, shape: 4, recipe: 1 }) });
     assert_eq!(check(&brought.section, &same), Some(CamRefusal::Unchanged { part }));
     // another recipe, the same shape: rebuilt only, refused as unchanged
@@ -208,7 +382,8 @@ fn a_copy_not_taken_yet_is_judged_by_its_sources_and_not_applied() {
         &CamOp::Import(ImportAsk { bodies: vec![world.bring(BodyDraw { which: 0, shape: 1, recipe: 0 })] }),
     )
     .expect("brought in");
-    let part = brought.made[0];
+    let Made::Parts(made) = brought.made else { panic!("parts brought in") };
+    let part = made[0];
     // the sources alone: a body not brought in passes, one brought in is refused, one named twice is refused
     let fresh = CamOp::Import(ImportAsk { bodies: vec![pending(1)] });
     assert_eq!(check(&brought.section, &fresh), None);
@@ -221,30 +396,6 @@ fn a_copy_not_taken_yet_is_judged_by_its_sources_and_not_applied() {
     let again = CamOp::Reimport(ReimportAsk { part, body: pending(0) });
     assert_eq!(check(&brought.section, &again), None);
     assert_eq!(apply(&brought.section, &again), Err(CamRefusal::NoShape));
-}
-
-/// The text of a section written now, as version 1 wrote it: every part's `placed` taken out, the version 1.
-fn as_version_one(text: &str) -> String {
-    let mut out: Vec<&str> = Vec::new();
-    let mut skipping: Option<usize> = None;
-    for line in text.lines() {
-        let indent = line.len() - line.trim_start().len();
-        if let Some(depth) = skipping {
-            if indent == depth && line.trim_start().starts_with(')') {
-                skipping = None;
-            }
-            continue;
-        }
-        if line.trim_start().starts_with("placed: (") && !line.trim_end().ends_with("),") {
-            skipping = Some(indent);
-            continue;
-        }
-        if line.trim_start().starts_with("placed:") {
-            continue;
-        }
-        out.push(line);
-    }
-    out.join("\n").replacen(&format!("version: {SECTION_VERSION}"), "version: 1", 1)
 }
 
 proptest! {
@@ -267,7 +418,7 @@ proptest! {
         }
         let applied = apply(&CamSection::default(), &CamOp::Import(ImportAsk { bodies })).expect("brought in");
         let text = String::from_utf8(applied.change.main.to_vec()).expect("text");
-        let old = as_version_one(&text);
+        let old = common::as_version(&text, &["placed", "extent", "setups", "next_setup", "operations", "next_operation"], 1);
         prop_assert!(!old.contains("placed"), "the place was not taken out: {old}");
         let read = read_section(old.as_bytes()).expect("a section of version 1 reads");
         prop_assert_eq!(read.parts().count(), applied.section.parts().count());

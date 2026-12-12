@@ -7,9 +7,9 @@ mod common;
 use common::{CatalogueNames, Operation, Swap, controller, swapped};
 use qymcad_phrase::{Said, Tone};
 use qymcad_post::{
-    ArcPlane, BlockName, Controller, CoolantName, CycleName, Job, NumberRole, PostRefusal, ProgramInfo, WorkOffset,
-    emit,
+    ArcPlane, BlockName, Controller, CoolantName, CycleName, Job, NumberRole, PostRefusal, ProgramInfo, emit,
 };
+use qymcad_toolpath::WorkOffset;
 
 /// One refusal: a controller (switched or as built in), a program, and the refusal it must meet.
 struct Row {

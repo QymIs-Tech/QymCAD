@@ -15,12 +15,14 @@
 //! - [`ProfileJob::toolpath`] is the 2D profile: chains of exact plane curves offset by the one offset of the program
 //!   ([`qymcad_curve2::Contour::offset_joined`]), cut level by level, entered and left by leads, climb or
 //!   conventional.
+//! - [`WorkOffset`] is the offset of the controller (`G54`, ...) that holds the zero of a setup.
 //!
 //! Coordinates are absolute millimetres in the frame of the setup. Nothing here holds words: every refusal says
 //! itself through [`qymcad_phrase::Said`].
 
 mod input;
 mod moves;
+mod offset;
 mod profile;
 mod program;
 mod rate;
@@ -31,6 +33,7 @@ pub use input::{Heights, HeightsSpec, InputRefusal, Lead, LeadSize, Leads, StepD
 pub use moves::{
     ArcTo, FeedRef, FeedTable, Leg, Motion, MotionShape, Move, MoveKind, MoveRefusal, Start, Toolpath, ToolpathWriter,
 };
+pub use offset::WorkOffset;
 pub use profile::{Direction, ProfileJob, ProfileRefusal, Side};
 pub use program::{
     Coolant, CycleReturn, DrillCycle, DrillSpec, Dwell, Peck, Program, ProgramRefusal, ProgramWriter, Spindle,

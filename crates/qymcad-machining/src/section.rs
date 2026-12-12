@@ -9,6 +9,7 @@ use qymcad_cam::{
     Bring, CamOp, CamSection, CopyHeld, ImportAsk, PartCopyId, PartSource, ReimportAsk, RemoveAsk, read_section,
 };
 use qymcad_doc::{AnyId, BodyRef, DocView, ItemRef, Refusal, RefusalPlace, Section, SectionChange, part_of_body};
+use qymcad_math::Box3;
 use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_select::Picked;
 use qymcad_tool::kit::{KitFault, builtin};
@@ -138,7 +139,13 @@ fn bring(ctx: &SectionCtx<'_>, body: BodyRef) -> Result<Bring, Refusal> {
         .find(|copy| copy.body == body)
         .map_or(CopyHeld::Pending, |copy| CopyHeld::Taken(Arc::clone(&copy.bytes)));
     let placed = qymcad_ops::seen_world(ctx.doc, ctx.facts, AnyId::Component(component))?;
-    Ok(Bring { source: PartSource { component, body }, name, recipe, copy, placed })
+    // the box of the body's mesh where it stands in the world: where its copy is laid, so the stock of a setup grows
+    // from it
+    let extent = match ctx.facts.body_facts(body).map(|facts| facts.bounds) {
+        Some(Box3::Spanned(span)) => span,
+        Some(Box3::Empty) | None => return Err(told(&MachiningSaid::BodyUnbuilt)),
+    };
+    Ok(Bring { source: PartSource { component, body }, name, recipe, copy, placed, extent })
 }
 
 /// The part of the section the first body picked was copied from, and the body that stands for its part in the CAD

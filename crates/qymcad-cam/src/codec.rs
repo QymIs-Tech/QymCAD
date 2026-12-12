@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::{CamRefusal, CamSection};
 
 /// The version of the section this build writes and reads.
-pub const SECTION_VERSION: u32 = 2;
+pub const SECTION_VERSION: u32 = 3;
 
 /// The file as written: its version beside the data.
 #[derive(Serialize, Deserialize)]
@@ -24,6 +24,15 @@ struct SectionFileV1 {
     #[expect(dead_code, reason = "read by `VersionOnly` first; named here so the file's every field is known")]
     version: u32,
     section: crate::v1::SectionV1,
+}
+
+/// A file of version 2: its parts kept no measure, it kept no setup and no operation ([`crate::v2`]).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SectionFileV2 {
+    #[expect(dead_code, reason = "read by `VersionOnly` first; named here so the file's every field is known")]
+    version: u32,
+    section: crate::v2::SectionV2,
 }
 
 /// The version of a file alone, read first, so a newer file is refused by its version and not by a field this build
@@ -46,12 +55,21 @@ pub fn read_section(bytes: &[u8]) -> Result<CamSection, CamRefusal> {
     if head.version > SECTION_VERSION {
         return Err(CamRefusal::Newer { found: head.version, reads: SECTION_VERSION });
     }
-    let section = if head.version == 1 {
-        let file: SectionFileV1 = ron::de::from_bytes(bytes).map_err(|_| CamRefusal::Unreadable)?;
-        file.section.raised()
-    } else {
-        let file: SectionFile = ron::de::from_bytes(bytes).map_err(|_| CamRefusal::Unreadable)?;
-        file.section
+    // the steps of the versions in order: 1 -> 2 -> 3
+    let section = match head.version {
+        1 => {
+            let file: SectionFileV1 = ron::de::from_bytes(bytes).map_err(|_| CamRefusal::Unreadable)?;
+            file.section.raised().raised()
+        }
+        2 => {
+            let file: SectionFileV2 = ron::de::from_bytes(bytes).map_err(|_| CamRefusal::Unreadable)?;
+            file.section.raised()
+        }
+        SECTION_VERSION => {
+            let file: SectionFile = ron::de::from_bytes(bytes).map_err(|_| CamRefusal::Unreadable)?;
+            file.section
+        }
+        _ => return Err(CamRefusal::Unreadable),
     };
     // checked once where it enters: a section whose ids, bodies or counts do not hold is no section of this program
     if section.whole() { Ok(section) } else { Err(CamRefusal::Unreadable) }
