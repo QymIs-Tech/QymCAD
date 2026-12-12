@@ -15,6 +15,7 @@ use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
 use crate::{Approximation, Arc2, BSpline, Closure, Curve, EllipseArc2, Ends2, MeetReach, Segment2, Span, Sweep};
 
 mod chain;
+mod region;
 
 /// How far and to which side to lay a curve.
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -680,6 +680,15 @@ The offset of a chain of curves: every edge offset, neighbours trimmed or run on
 - `struct Unsharp` - A polyline of the offset and the arcs chosen to be sharpened.
 - `fn lay_sharp(unsharp: &Unsharp<'_>) -> Vec<Sharp>` - The vertices of the polyline with the chosen arcs sharpened: an arc's start replaced by the vertices that take its place, its end (the start of the span after) left out.
 
+## `qymcad_curve2::offset::region`
+
+The offset of a region bounded by an outer loop and holes: every loop laid toward the inside of the region, the
+
+- `impl<T: Copy> Region<T>`
+  - `pub fn shrunk(&self, distance: Length) -> Result<Vec<Region<T>>, OffsetRefusal>` - THE REGION SHRUNK BY `distance`: every place of it standing at least `distance` from its outer loop and from its holes, as regions - the outer loop offset inwards and every hole outwards ([`Contour::offset_joined`], convex joints rounded, so the shrunk boundary keeps its distance round a corner), the holes taken out of the outers ([`apply`]), each hole of the answer given to the smallest outer that holds it whole.
+- `fn laid<T: Copy>(contour: &Contour<T>, by: Offset) -> Result<Vec<Contour<T>>, OffsetRefusal>` - The loops of `contour` offset `by`; none where it collapses.
+- `fn regions_of<T: Copy>(loops: Vec<Contour<T>>) -> Vec<Region<T>>` - The loops of a boolean's answer - its outers counter-clockwise, its holes clockwise - as regions: each hole turned counter-clockwise, as a [`Region`] keeps it, and given to the smallest outer holding it whole.
+
 ## `qymcad_curve2::offset`
 
 The offset of a curve and of a chain of curves: THE offset of the program. Sketch offset, fillet centres, cutter

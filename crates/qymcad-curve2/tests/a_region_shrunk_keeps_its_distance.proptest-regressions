@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 03bcf0dc65ff36e75d5d1e37a43a295df81a3b71309c6c7623150ee58e0a39e0 # shrinks to case = Case { width: 110.94034959770588, height: 113.90880610554353, islands: [Island { centre: Point2 { x: 58.21517141873283, y: 56.49404822973566 }, radius: 1.0 }, Island { centre: Point2 { x: 47.472607888022104, y: 29.652744107075257 }, radius: 1.0 }], distance: 15.87975951275014 }

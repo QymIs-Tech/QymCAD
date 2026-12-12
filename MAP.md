@@ -257,6 +257,7 @@ Doors:
 - `chamfer`, `ChamferLegs`, `ChamferCut` - where a chamfer cuts the two arms of a corner
 - `Curve::centres_touching` - the centres of the circles of a radius touching two curves
 - `Curve::offset`, `Contour::offset`, `Contour::offset_joined`, `Offset`, `OffsetSide`, `LineJoints` - the one offset of a curve or a chain; an inward offset past the radius is a refusal
+- `Region::shrunk` - a region with holes shrunk by a distance, as the regions it leaves (its outer loop laid in, its holes grown, joined and taken out): the rings a pocket is cleared along
 - `Arc2::from_ends`, `Arc2::share_of`, `EllipseArc2::between_ends`, `EllipseArc2::eccentric_of`, `EllipseArc2::of_conjugate`, `Conjugate`, `Sweep::between`, `Sweep::of_radians` - an arc from its centre and ends, the eccentric angle of a point on an ellipse, the ellipse of two conjugate semi-diameters by its square axes, the sweep between two angles, the share of an arc at the direction of a point
 - `BSpline::new`, `BSpline::through`, `BSpline::tangents_through`, `BSpline::hermite`, `SplineThrough`, `NodeTangents` - a spline of knots and poles, the spline through nodes as a sketch draws it, and back to nodes
 - `BSpline::fit`, `BSpline::approximate`, `FitSample`, `Approximation` - a spline fitted to samples by least squares, or approximating any curve within a tolerance
@@ -324,6 +325,7 @@ Must not:
 | `qymcad_curve2::meet` | Where two plane curves meet: THE intersection door of the program ([`Curve::meet`]). Regions, offsets and the picks | `ListedMeeting`, `MeetReach`, `Meeting` | `meet`, `meet_itself`, `meetings_among` |
 | `qymcad_curve2::nearest` | The place of a curve nearest a point, and the marked places a person snaps to: quadrants and the point half way | `At` | `at_length`, `half_way`, `lies_along`, `nearest`, `quadrants`, `touching_share` |
 | `qymcad_curve2::offset::chain` | The offset of a chain of curves: every edge offset, neighbours trimmed or run on to meet, the joint of two lines a |  | `offset`, `offset_joined` |
+| `qymcad_curve2::offset::region` | The offset of a region bounded by an outer loop and holes: every loop laid toward the inside of the region, the |  | `shrunk` |
 | `qymcad_curve2::offset` | The offset of a curve and of a chain of curves: THE offset of the program. Sketch offset, fillet centres, cutter | `LineJoints`, `Offset`, `OffsetRefusal`, `OffsetSide` | `offset` |
 | `qymcad_curve2::polygon` | Which loop of points holds which: whether every point of one polygon lies inside another, and whether one touches | `Loops`, `RegularCorner`, `RegularRing` | `apothem_share`, `corner`, `half_step`, `holds_all`, `step`, `touches` |
 | `qymcad_curve2::shapes::shapes_impl` | The bodies of the curve methods declared in `shapes.rs`, and the derivatives and parameter holding the other |  | `acceleration`, `between`, `between_ends`, `from_ends`, `held`, `of_radians`, `radians`, `share_of`, `velocity` |
