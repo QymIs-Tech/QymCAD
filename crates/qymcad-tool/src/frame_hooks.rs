@@ -67,9 +67,9 @@ pub trait FrameHooks: Send + Sync {
     }
 
     /// The state Enter moves the tool to instead of applying, when Enter is a step of the tool (the regions of a new
-    /// extrusion picked over the flat sheet: Enter gives the view back for the sizes, the next Enter applies); `None`
-    /// for a tool Enter applies.
-    fn forward(&self, _state: &ToolState) -> Option<ToolState> {
+    /// extrusion picked over the flat sheet: Enter gives the view back for the sizes, the next Enter applies; the parts
+    /// a name typed whole names, put in hand to be brought in); `None` for a tool Enter applies.
+    fn forward(&self, _state: &ToolState, _read: &ToolRead<'_>) -> Option<ToolState> {
         None
     }
 }

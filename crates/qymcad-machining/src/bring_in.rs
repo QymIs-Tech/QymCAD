@@ -1,19 +1,26 @@
 //! The tool "Bring part in": the bodies of parts selected before the command are brought into the machining at once,
 //! as one step; with nothing selected, a click on a body brings that one in, and the tool waits for the next until
-//! Esc. The one job owned here: the tool, its
-//! spec, its command and its contract. What it makes is a request on the Machining's section ([`crate::section`]).
+//! Esc. A part too small to find by eye in a large assembly is searched by its name: the field of the box lists the
+//! names of the parts not yet brought in that hold what is typed, and Enter on a name whole - typed, or its row
+//! pressed - brings in every such part of that name. A name never takes a part by itself while it is typed: "Part 1"
+//! is the start of "Part 12". The one job owned here: the tool, its spec, its command and its contract. What it makes
+//! is a request on the Machining's section ([`crate::section`]).
 
-use qymcad_doc::Refusal;
-use qymcad_phrase::key;
+use std::collections::BTreeSet;
+
+use qymcad_doc::{AnyId, ComponentKind, ComponentRec, Id, ItemRef, Refusal, display_name};
+use qymcad_phrase::{DisplayName, key};
 use qymcad_pick::{PickScope, WantKind, Wants};
+use qymcad_select::Picked;
 use qymcad_tool::kit::{KitFault, builtin, head};
 use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxLayout, BoxPlace, Budget, CommandId, CommandPlace, CommandRow, ContextCase,
-    ContextKind, ContractPoint, Derived, Draft, Ends, Flow, Follow, FrameHooks, HitAnswer, IconId, IconRef, LitBy,
-    Made, ModeOutcome, Need, Needs, OpCode, Outcome, Pick, PressAnswer, PressKey, PreviewKind, Product, ProductKind,
-    RefusalKind, Remember, ReopenTarget, Reset, Runs, SectionOutcome, SectionRequest, Shelf, Shown, Skip, SkipWhy,
-    SlotKey, SlotPut, SlotSpec, TakenBy, Takes, TakesBefore, Tool, ToolContract, ToolRead, ToolRun, ToolSpec,
-    ToolStart, ToolState, Wanted, WorkbenchId, WrongAim, usual,
+    ContextKind, ContractPoint, Derived, Draft, Ends, FieldAnchor, FieldDefault, FieldKey, FieldSpec, FieldValue, Flow,
+    Follow, FrameHooks, HitAnswer, IconId, IconRef, LitBy, Made, ModeOutcome, Naming, Need, Needs, OpCode, Outcome,
+    Pick, PressAnswer, PressKey, PreviewKind, Product, ProductKind, RefusalKind, Remember, ReopenTarget, Reset, Runs,
+    SectionCode, SectionOutcome, SectionRequest, Shelf, Shown, Skip, SkipWhy, SlotKey, SlotPut, SlotSpec, SlotValue,
+    TakenBy, Takes, TakesBefore, Tool, ToolContract, ToolRead, ToolRun, ToolSpec, ToolStart, ToolState, Wanted,
+    WordsCase, WordsList, WordsOutcome, WorkbenchId, WrongAim, usual,
 };
 
 /// The code of the tool and of its command.
@@ -22,12 +29,17 @@ pub(crate) const TOOL: &str = "bring-in";
 /// The code of the slot of the bodies brought in.
 const BODIES: &str = "bodies";
 
+/// The code of the field the name of a part is searched by.
+const NAME: &str = "part-name";
+
 /// The tool.
 pub(crate) struct BringIn {
     spec: ToolSpec,
     bench: WorkbenchId,
     bodies: SlotKey,
+    name: FieldKey,
     op: OpCode,
+    section: SectionCode,
 }
 
 impl BringIn {
@@ -38,6 +50,7 @@ impl BringIn {
     /// A code of the tool, of its slot or of its operation is no code: a fault of this crate's own data.
     pub(crate) fn new(bench: &WorkbenchId) -> Result<BringIn, KitFault> {
         let bodies = SlotKey::new(BODIES)?;
+        let name = FieldKey::new(NAME)?;
         let op = OpCode::new(crate::section::CamStep::Import.code())?;
         let spec = ToolSpec {
             id: qymcad_tool::kit::tool_id(bench, TOOL)?,
@@ -60,7 +73,15 @@ impl BringIn {
                 shown: Shown::Always,
                 picks: Shown::Always,
             }],
-            fields: Vec::new(),
+            fields: vec![FieldSpec {
+                key: name.clone(),
+                caption: builtin(key!("cam-bring-in-name")),
+                value: FieldValue::Words,
+                default: FieldDefault::Derived,
+                anchor: FieldAnchor::InBox,
+                naming: Naming::Plain,
+                shown: Shown::Always,
+            }],
             handles: Vec::new(),
             ends: Ends::Close,
             after_apply: AfterApply::Fresh,
@@ -71,7 +92,8 @@ impl BringIn {
             preview: PreviewKind::InputsOnly,
             layout: BoxLayout::default(),
         };
-        Ok(BringIn { spec, bench: bench.clone(), bodies, op })
+        let section = SectionCode::new(crate::CODE)?;
+        Ok(BringIn { spec, bench: bench.clone(), bodies, name, op, section })
     }
 
     /// The command that takes the tool: on the bar of the Machining.
@@ -120,8 +142,14 @@ impl Tool for BringIn {
         Follow::Nothing
     }
 
-    fn derive(&self, _state: &ToolState, _read: &ToolRead<'_>) -> Derived {
-        Derived::default()
+    /// The names of the parts not yet brought in, listed under the field of the name, each once, in the order of the
+    /// tree's store.
+    fn derive(&self, _state: &ToolState, read: &ToolRead<'_>) -> Derived {
+        let found = self.parts(read);
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        let items: Vec<DisplayName> =
+            found.iter().filter(|one| seen.insert(one.name.as_str())).map(|one| one.shown.clone()).collect();
+        Derived { lists: vec![WordsList { field: self.name.clone(), items }], ..Derived::default() }
     }
 
     /// The bodies picked, brought in as one request on the section; the section's own check judges them.
@@ -163,7 +191,55 @@ impl Tool for BringIn {
     }
 }
 
+/// A part of the document that may be brought in, the name it is shown by, and its words.
+struct NamedPart {
+    part: Id<ComponentRec>,
+    shown: DisplayName,
+    name: String,
+}
+
+impl BringIn {
+    /// The parts of the document with a body not yet brought into the Machining, each with its shown name.
+    fn parts(&self, read: &ToolRead<'_>) -> Vec<NamedPart> {
+        let held = crate::section::held_in(read.doc, &self.section).ok();
+        let fresh = |body| held.as_ref().is_none_or(|section| section.part_of(body).is_none());
+        read.doc
+            .components()
+            .store()
+            .iter()
+            .filter(|part| part.kind == ComponentKind::Part)
+            .filter(|part| read.facts.part_body(part.id).is_some_and(fresh))
+            .map(|part| {
+                let shown = display_name(&read.doc, AnyId::Component(part.id));
+                NamedPart { part: part.id, name: read.words.name(&shown), shown }
+            })
+            .collect()
+    }
+}
+
 impl FrameHooks for BringIn {
+    /// Enter with nothing in hand puts in hand every part not yet brought in whose shown name is the whole of what the
+    /// field of the name holds, as a click on its row of the tree puts it, and the tool brings them in; a field empty
+    /// or holding a share of a name moves nothing, and Enter asks for a part.
+    fn forward(&self, state: &ToolState, read: &ToolRead<'_>) -> Option<ToolState> {
+        if !state.values(&self.bodies).is_empty() {
+            return None;
+        }
+        let typed = state.words(&self.name).map(str::trim).filter(|typed| !typed.is_empty())?;
+        let named: Vec<SlotValue> = self
+            .parts(read)
+            .into_iter()
+            .filter(|one| one.name == typed)
+            .map(|one| SlotValue::Item(Picked::whole(ItemRef::Record(AnyId::Component(one.part)))))
+            .collect();
+        if named.is_empty() {
+            return None;
+        }
+        let mut next = state.clone();
+        next.slots.entry(self.bodies.clone()).or_default().values_mut().extend(named);
+        Some(next)
+    }
+
     /// A click on nothing is refused in words, the tool staying in hand.
     fn missed(&self, _state: &ToolState) -> Option<Refusal> {
         Some(Refusal::said(qymcad_phrase::Phrase::new(key!("cam-bring-in-missed")), qymcad_doc::RefusalPlace::Whole))
@@ -196,7 +272,12 @@ impl BringIn {
             items: Vec::new(),
             sequences: Vec::new(),
             reopened: Vec::new(),
-            words: Vec::new(),
+            // a share of the name narrows the list and takes nothing, so the click after it brings the block in
+            words: vec![WordsCase {
+                field: self.name.clone(),
+                text: "Blo".to_owned(),
+                outcome: WordsOutcome::Takes(brought.clone()),
+            }],
             modes: Vec::new(),
             switches: Vec::new(),
             result: brought.clone(),
@@ -214,10 +295,7 @@ impl BringIn {
                 .collect(),
             curves: Vec::new(),
             budget: Budget { apply: APPLY, frame: FRAME },
-            skips: vec![
-                Skip { point: ContractPoint::ValidValues, why: SkipWhy::NoFields },
-                Skip { point: ContractPoint::Reopen, why: SkipWhy::NoNode },
-            ],
+            skips: vec![Skip { point: ContractPoint::Reopen, why: SkipWhy::NoNode }],
         })
     }
 }

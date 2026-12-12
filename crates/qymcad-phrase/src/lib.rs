@@ -291,6 +291,18 @@ pub enum DisplayName {
     Made(Phrase),
 }
 
+impl DisplayName {
+    /// The words of the name: a typed name exactly as typed, even when it reads like a key (a part named `close` stays
+    /// `close`); a made name as `say` says its phrase - the one reading of a name every set of words shares.
+    #[must_use]
+    pub fn said(&self, say: &dyn Fn(&Phrase) -> String) -> String {
+        match self {
+            DisplayName::Given(text) => text.clone(),
+            DisplayName::Made(phrase) => say(phrase),
+        }
+    }
+}
+
 impl From<DisplayName> for Arg {
     /// A name as a phrase argument: a typed name as text, never looked up; a made name as a nested phrase, so the
     /// words of a message say it in the person's language.

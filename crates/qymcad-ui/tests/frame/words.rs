@@ -25,7 +25,7 @@ fn worded(typed: &str) -> Bench {
         shown: Shown::Always,
     });
     let _was = bench.held.state.fields.insert(font(), FieldEntry::words(typed, FieldOrigin::Typed));
-    let items = FAMILIES.iter().map(|family| (*family).to_owned()).collect();
+    let items = FAMILIES.iter().map(|family| qymcad_phrase::DisplayName::Given((*family).to_owned())).collect();
     bench.held.derived.lists = vec![WordsList { field: font(), items }];
     bench
 }
@@ -121,4 +121,29 @@ fn a_choice_and_a_switch_of_the_bar_say_their_hint_under_the_pointer() {
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");
+}
+
+#[test]
+fn the_names_under_a_field_are_those_holding_what_is_typed_whatever_the_case_a_made_one_by_its_words() {
+    struct Row {
+        typed: &'static str,
+        found: &'static [usize],
+    }
+    let words = words();
+    let names = [
+        qymcad_phrase::DisplayName::Given("DejaVu Sans".to_owned()),
+        qymcad_phrase::DisplayName::Made(Phrase::new(key!("cmd-box"))),
+        qymcad_phrase::DisplayName::Given("Boxer".to_owned()),
+    ];
+    let table = [
+        Row { typed: "", found: &[0, 1, 2] },
+        Row { typed: "   ", found: &[0, 1, 2] },
+        Row { typed: " BOX ", found: &[1, 2] },
+        Row { typed: "sans", found: &[0] },
+        Row { typed: "zz", found: &[] },
+    ];
+    for row in table {
+        let found = qymcad_ui::names_matching(&names, row.typed, &words);
+        assert_eq!(found, row.found, "typed {:?}", row.typed);
+    }
 }

@@ -658,13 +658,13 @@ pub enum Apart {
 }
 
 /// The words a field of words is chosen among.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct WordsList {
     /// The field of words.
     pub field: FieldKey,
-    /// The words, in the order listed: the person's own data (the family names of the machine's fonts), never looked up
-    /// in the catalogue.
-    pub items: Vec<String>,
+    /// The names, in the order listed: the person's own data given as typed (the family names of the machine's fonts),
+    /// or the names of records as shown (the parts of the document), a made one found by its English words too.
+    pub items: Vec<qymcad_phrase::DisplayName>,
 }
 
 /// What the preview of the tool in hand shows.

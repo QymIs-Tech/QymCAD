@@ -44,7 +44,6 @@ pub use place::{
     BoxPlacing, CLEARANCE, FIRST_SIZE, HandleOnScreen, Laid, Laying, Side, SlotSpot, Spot, place_box, shape_spot,
 };
 pub use plate::{PlateLook, draw_plate, plate_words};
-pub use words::rows_matching;
 
 /// The icons of the tools as the icon themes resolved them: the frame draws the head of a tool with its icon. The
 /// caller resolves a built-in icon through the cascade of themes and a plugin icon through the plugin's own files.

@@ -8,6 +8,7 @@ The tool "Bring part in": the bodies of parts selected before the command are br
 
 - `pub(crate) const TOOL: &str` - The code of the tool and of its command.
 - `const BODIES: &str` - The code of the slot of the bodies brought in.
+- `const NAME: &str` - The code of the field the name of a part is searched by.
 - `pub(crate) struct BringIn` - The tool.
 - `impl BringIn`
   - `pub(crate) fn new(bench: &WorkbenchId) -> Result<BringIn, KitFault>` - The tool of the workbench `bench`.
@@ -18,13 +19,17 @@ The tool "Bring part in": the bodies of parts selected before the command are br
   - `fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer`
   - `fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer`
   - `fn pointer(&self, _state: &ToolState, _at: &Pick, _read: &ToolRead<'_>) -> Follow`
-  - `fn derive(&self, _state: &ToolState, _read: &ToolRead<'_>) -> Derived`
+  - `fn derive(&self, _state: &ToolState, read: &ToolRead<'_>) -> Derived` - The names of the parts not yet brought in, listed under the field of the name, each once, in the order of the tree's store.
   - `fn request(&self, state: &ToolState, _read: &ToolRead<'_>) -> Draft` - The bodies picked, brought in as one request on the section; the section's own check judges them.
   - `fn back(&self, state: &ToolState) -> Back`
   - `fn after(&self, _state: &ToolState, _applied: &Made, _read: &ToolRead<'_>) -> After` - No chain goes on from a part brought in: the tool starts again empty for the next one ([`AfterApply::Fresh`]), a click at a time, until Esc.
   - `fn reopen(&self, target: &ReopenTarget, _read: &ToolRead<'_>) -> Result<ToolState, Refusal>`
   - `fn hooks(&self) -> Option<&dyn FrameHooks>`
+- `struct NamedPart` - A part of the document that may be brought in, the name it is shown by, and its words.
+- `impl BringIn`
+  - `fn parts(&self, read: &ToolRead<'_>) -> Vec<NamedPart>` - The parts of the document with a body not yet brought into the Machining, each with its shown name.
 - `impl FrameHooks for BringIn`
+  - `fn forward(&self, state: &ToolState, read: &ToolRead<'_>) -> Option<ToolState>` - Enter with nothing in hand puts in hand every part not yet brought in whose shown name is the whole of what the field of the name holds, as a click on its row of the tree puts it, and the tool brings them in; a field empty or holding a share of a name moves nothing, and Enter asks for a part.
   - `fn missed(&self, _state: &ToolState) -> Option<Refusal>` - A click on nothing is refused in words, the tool staying in hand.
 - `const APPLY: std::time::Duration` - How long Apply may take: a copy of a body as the kernel saves it and one step of the document, held to the budget the tools of the Assembly hold.
 - `const FRAME: std::time::Duration` - How long one frame may take.

@@ -113,10 +113,7 @@ impl Words {
     /// key (a part named `close` stays `close`); a name the program made, in the person's language.
     #[must_use]
     pub fn name(&self, name: &DisplayName) -> String {
-        match name {
-            DisplayName::Given(text) => text.clone(),
-            DisplayName::Made(phrase) => self.say(phrase),
-        }
+        name.said(&|phrase| self.say(phrase))
     }
 
     /// The digits of `value` of `quantity` as the person reads them ([`format_value`]): a length in the person's

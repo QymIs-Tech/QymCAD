@@ -1873,6 +1873,7 @@ cam-reimport-hint = Ввезти деталь знову такою, якою в
 cam-bring-in = Ввезти деталь
 cam-bring-in-hint = Скопіювати вибрані деталі в обробку
 cam-bring-in-ask = Виберіть тіла деталей для обробки
+cam-bring-in-name = Назва деталі
 cam-bring-in-missed = Мимо: клацніть по тілу деталі (Esc — вийти)
 wb-part = Деталь
 wb-sketch = Ескіз

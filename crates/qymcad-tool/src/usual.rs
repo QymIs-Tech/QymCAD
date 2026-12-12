@@ -769,10 +769,7 @@ pub fn name_apart(read: &crate::ToolRead<'_>, name: &str) -> String {
         .store()
         .ids()
         .filter(|component| !repeats.contains(component))
-        .map(|component| match display_name(&read.doc, AnyId::Component(component)) {
-            qymcad_phrase::DisplayName::Given(text) => text,
-            qymcad_phrase::DisplayName::Made(phrase) => read.words.say(&phrase),
-        })
+        .map(|component| read.words.name(&display_name(&read.doc, AnyId::Component(component))))
         .collect();
     let numbered = |n: u32| {
         let phrase = Phrase::new(key!("name-numbered"))

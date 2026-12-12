@@ -1877,6 +1877,7 @@ cam-reimport-hint = Bring the part in again as it stands in the CAD
 cam-bring-in = Bring part in
 cam-bring-in-hint = Copy the selected parts into the machining
 cam-bring-in-ask = Select the bodies of the parts to machine
+cam-bring-in-name = Part name
 cam-bring-in-missed = Missed: click a body of a part (Esc leaves)
 wb-part = Part
 wb-sketch = Sketch

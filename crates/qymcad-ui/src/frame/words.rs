@@ -1,20 +1,20 @@
 //! A FIELD OF WORDS of the tool in hand (the text of a text, the name of a part made from a piece, the face of a font):
 //! a plain text box, never read as a formula and offered no value names, and under it the list the tool chose the
-//! words among (`qymcad_tool::Derived::lists`: the faces of the machine), narrowed by what is typed, so a face is
-//! found among hundreds by a few of its letters. A row picked is typed into the field, as typing it would. The list
-//! stands while what the field holds is not one of its rows, and goes once it is.
+//! words among (`qymcad_tool::Derived::lists`: the faces of the machine, the parts to bring in), narrowed by what is
+//! typed as every list under a field narrows ([`crate::names_under`]), so a face is found among hundreds by a few of
+//! its letters. A row picked is typed into the field, as typing it would. The list stands while what the field holds
+//! is not one of its rows, and goes once it is.
 //!
 //! The words a tool offers for a field (`qymcad_tool::Derived::offers`) are said here in the person's language and
 //! handed back to the host every frame ([`ToolEvent::OfferSaid`]); the host puts them in while the person has typed
 //! nothing there and drops the same words said again.
 
-use egui::{Key, RichText, ScrollArea, TextEdit, Ui};
-use qymcad_phrase::{Arg, Phrase, key};
+use egui::{Key, ScrollArea, TextEdit, Ui};
 use qymcad_tool::{FieldSpec, FieldTyped, Keyboard, ToolEvent, ToolView, WordsList};
-use qymcad_words::{Query, Words};
+use qymcad_words::Words;
 
 use super::ToolFrameState;
-use crate::field::LIST_MAX_ROWS;
+use crate::names::{NamedRow, names_under};
 
 /// The width of the list of a field of words, in points: a family name of a font and its style.
 const LIST_WIDTH: f32 = 220.0;
@@ -29,16 +29,6 @@ const LIST_HEIGHT: f32 = 180.0;
 pub(super) struct WordsLook<'a> {
     /// The words of the person's language.
     pub(super) words: &'a Words,
-}
-
-/// The rows of `list` that hold `typed`, in the list's order, found as every search of the program finds a name
-/// ([`Words::matches_text`]: capitals not told apart, spaces around the query dropped); every row when nothing is
-/// typed. The rows are the person's own data (the family names of the machine's fonts), so they have no English form.
-/// What the list under a field of words shows.
-#[must_use]
-pub fn rows_matching<'l>(list: &'l WordsList, typed: &str, words: &Words) -> Vec<&'l str> {
-    let Some(query) = Query::new(typed) else { return list.items.iter().map(String::as_str).collect() };
-    list.items.iter().map(String::as_str).filter(|item| words.matches_given(&query, item).is_some()).collect()
 }
 
 /// The offers of the tool in hand, said: one [`ToolEvent::OfferSaid`] per field offered words.
@@ -98,24 +88,19 @@ pub(super) fn words_field(
     events
 }
 
-/// The rows of a list that hold `typed`, the first [`LIST_MAX_ROWS`] of them with the count of the rest; a row
-/// clicked is typed into the field. Nothing while `typed` is one of the rows.
+/// The rows of a list that hold `typed`, as every list under a field draws them ([`crate::names_under`]); a row
+/// clicked is typed into the field as its words. Nothing while `typed` is the words of one of the rows.
 fn list_under(ui: &mut Ui, list: &WordsList, typed: &str, look: &WordsLook<'_>) -> Vec<ToolEvent> {
-    if list.items.iter().any(|item| item == typed) {
+    let rows: Vec<NamedRow<'_>> =
+        list.items.iter().map(|name| NamedRow { name, label: look.words.name(name) }).collect();
+    if rows.iter().any(|row| row.label == typed) {
         return Vec::new();
     }
-    let rows = rows_matching(list, typed, look.words);
     let mut events = Vec::new();
     let _shown = ScrollArea::vertical().max_height(LIST_HEIGHT).max_width(LIST_WIDTH).show(ui, |ui| {
-        for row in rows.iter().take(LIST_MAX_ROWS) {
-            if ui.selectable_label(false, *row).clicked() {
-                events.push(ToolEvent::Typed(FieldTyped { field: list.field.clone(), text: (*row).to_owned() }));
-            }
-        }
-        let more = rows.len().saturating_sub(LIST_MAX_ROWS);
-        if more > 0 {
-            let phrase = Phrase::new(key!("words-list-more")).with("n", Arg::count(more));
-            ui.label(RichText::new(look.words.say(&phrase)).small().weak());
+        let listed = names_under(ui, &rows, typed, look.words);
+        if let Some(row) = listed.pressed.and_then(|at| rows.get(at)) {
+            events.push(ToolEvent::Typed(FieldTyped { field: list.field.clone(), text: row.label.clone() }));
         }
     });
     events

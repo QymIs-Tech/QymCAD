@@ -1875,6 +1875,7 @@ cam-reimport-hint = Бөлшекті CAD-тағы қазіргі күйінде 
 cam-bring-in = Бөлшекті енгізу
 cam-bring-in-hint = Таңдалған бөлшектерді өңдеуге көшіру
 cam-bring-in-ask = Өңделетін бөлшектердің денелерін таңдаңыз
+cam-bring-in-name = Бөлшектің атауы
 cam-bring-in-missed = Тимеді: бөлшектің денесін басыңыз (Esc — шығу)
 wb-part = Бөлшек
 wb-sketch = Эскиз

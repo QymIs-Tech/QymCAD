@@ -313,7 +313,7 @@ impl Scope<'_> {
             .map(|list| {
                 Ok(WordsList {
                     field: FieldKey::new(&list.field).map_err(|_| AnswerFault::Code)?,
-                    items: list.items.clone(),
+                    items: list.items.iter().cloned().map(qymcad_phrase::DisplayName::Given).collect(),
                 })
             })
             .collect::<Result<_, AnswerFault>>()?;

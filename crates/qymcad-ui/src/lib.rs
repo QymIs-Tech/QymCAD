@@ -36,6 +36,7 @@ mod icon_page;
 mod icon_tools;
 mod look;
 mod markdown;
+mod names;
 mod number;
 mod rebuild_sign;
 mod scheme_page;
@@ -58,7 +59,7 @@ pub use field::{
 pub use frame::{
     BarLook, BoxLook, BoxPlacing, CLEARANCE, FIELD_WIDTH, FIRST_SIZE, HandleOnScreen, Laid, Laying, NoPressTips,
     NoToolIcons, PlateLook, PressTips, RestChip, Side, SlotSpot, Spot, Tally, ToolFrameState, ToolIcons, draw_bar,
-    draw_box, draw_plate, draw_rest_bar, place_box, plate_words, rows_matching, shape_spot, tool_keys,
+    draw_box, draw_plate, draw_rest_bar, place_box, plate_words, shape_spot, tool_keys,
 };
 pub use icon::{
     ButtonIcon, ButtonState, IconButton, ThemeIcon, glyph_words, icon_button, icon_widget, install_loaders,
@@ -67,6 +68,7 @@ pub use icon_page::{IconPageAsk, IconPageState, IconPageView, IconTab, icon_page
 pub use icon_tools::{FolderAsk, FolderNote, FolderTool, PackageAsk, PackagerForm};
 pub use look::{INTERFACE_ROLES, Look, colour, look_of, tone_colour_in, visuals_of};
 pub use markdown::{MarkdownView, Pictures, markdown};
+pub use names::{Listed, NamedRow, names_matching, names_under};
 pub use number::{NumberEvent, NumberView, Step, number_field};
 pub use rebuild_sign::{
     REBUILD_SIGN, RebuildRunning, RebuildSign, SAVE_WAIT, SIGN_AFTER, SIGN_HOLDS, SignLook, SignMoment, SignTimes,

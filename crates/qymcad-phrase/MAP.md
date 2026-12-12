@@ -63,6 +63,8 @@ What a module says, before it becomes words.
 - `pub enum Tone` - How a message weighs.
 - `pub trait Said` - A value that can tell the person what it is.
 - `pub enum DisplayName` - The name of something in the document: either typed by the person, or made by the program from a kind and an ordinal ("Sketch 3").
+- `impl DisplayName`
+  - `pub fn said(&self, say: &dyn Fn(&Phrase) -> String) -> String` - The words of the name: a typed name exactly as typed, even when it reads like a key (a part named `close` stays `close`); a made name as `say` says its phrase - the one reading of a name every set of words shares.
 - `impl From<DisplayName> for Arg`
   - `fn from(name: DisplayName) -> Arg` - A name as a phrase argument: a typed name as text, never looked up; a made name as a nested phrase, so the words of a message say it in the person's language.
 - `pub struct Notice` - A message to the person: what is said and how it weighs.

@@ -598,7 +598,7 @@ impl FrameHooks for Keys {
     /// Enter over the region picker steps to the sizes - unless the extrusion goes up to a face or a plane and holds
     /// it: with nothing left to size, Enter applies (along a face keeps its depth to size). Reported behaviour: up to a
     /// face with several contours, Enter did not apply.
-    fn forward(&self, state: &ToolState) -> Option<ToolState> {
+    fn forward(&self, state: &ToolState, _read: &ToolRead<'_>) -> Option<ToolState> {
         let reaching = state.choice(&self.extent).is_some_and(|c| *c == self.to_face);
         if reaching && !state.values(&self.face).is_empty() {
             return None;

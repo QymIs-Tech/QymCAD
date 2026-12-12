@@ -86,6 +86,7 @@ mod switch_hints;
 mod system_theme;
 mod text_cut;
 mod tree;
+mod tree_context;
 mod tree_delete;
 mod tree_released;
 mod ui_parity;

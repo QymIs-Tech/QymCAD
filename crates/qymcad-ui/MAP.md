@@ -383,10 +383,9 @@ A FIELD OF WORDS of the tool in hand (the text of a text, the name of a part mad
 - `const WORDS_WIDTH: f32` - How wide the field of words is, points: a string of a text drawn, a name, as the released field of a text (`TEXT_WIDTH`).
 - `const LIST_HEIGHT: f32` - The height of the list in points; past it the rows scroll.
 - `pub(super) struct WordsLook` - What a field of words is drawn with.
-- `pub fn rows_matching<'l>(list: &'l WordsList, typed: &str, words: &Words) -> Vec<&'l str>` - The rows of `list` that hold `typed`, in the list's order, found as every search of the program finds a name ([`Words::matches_text`]: capitals not told apart, spaces around the query dropped); every row when nothing is typed.
 - `pub(super) fn offers_said(view: &ToolView<'_>, words: &Words) -> Vec<ToolEvent>` - The offers of the tool in hand, said: one [`ToolEvent::OfferSaid`] per field offered words.
 - `pub(super) fn words_field(ui: &mut Ui, view: &ToolView<'_>, field: &FieldSpec, look: &WordsLook<'_>, state: &ToolFrameState) -> Vec<ToolEvent>` - A field of words: its text box, then its list when the tool gave one and what the field holds is not one of its rows.
-- `fn list_under(ui: &mut Ui, list: &WordsList, typed: &str, look: &WordsLook<'_>) -> Vec<ToolEvent>` - The rows of a list that hold `typed`, the first [`LIST_MAX_ROWS`] of them with the count of the rest; a row clicked is typed into the field.
+- `fn list_under(ui: &mut Ui, list: &WordsList, typed: &str, look: &WordsLook<'_>) -> Vec<ToolEvent>` - The rows of a list that hold `typed`, as every list under a field draws them ([`crate::names_under`]); a row clicked is typed into the field as its words.
 
 ## `qymcad_ui::frame`
 
@@ -519,6 +518,15 @@ The drawing of a help article: the blocks [`qymcad_help::parse`] made, in the co
 - `struct Table` - A table of an article and its number among the article's tables.
 - `fn table(ui: &mut Ui, head: Option<&TableRow>, rows: &[TableRow], table: &Table<'_>) -> Option<Link>` - A table, striped so the eye does not slide onto the neighbouring row.
 - `fn table_row(ui: &mut Ui, row: &TableRow, columns: usize, line: &Line<'_>) -> Option<Link>` - One row of a table, padded to `columns` cells.
+
+## `qymcad_ui::names`
+
+THE NAMES LISTED UNDER A FIELD: the names that hold what is typed, found as the tree finds a name
+
+- `pub struct NamedRow` - A row of the list: the name it is found by, and the words it is drawn with (the name, or the name and where it stands).
+- `pub struct Listed` - What the list drew: the row pressed, by its place among the rows given, and how many rows hold what is typed.
+- `pub fn names_matching<'n>(names: impl IntoIterator<Item = &'n DisplayName>, typed: &str, words: &Words) -> Vec<usize>` - The places of the names that hold `typed`, in their order; every place when nothing is typed.
+- `pub fn names_under(ui: &mut Ui, rows: &[NamedRow<'_>], typed: &str, words: &Words) -> Listed` - THE LIST: the rows whose names hold `typed` ([`names_matching`]), the first [`LIST_MAX_ROWS`] drawn, the rest counted under them; the row pressed answered by its place.
 
 ## `qymcad_ui::number`
 

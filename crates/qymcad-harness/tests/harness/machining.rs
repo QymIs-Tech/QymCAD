@@ -563,3 +563,69 @@ fn the_machining_switched_off_while_worked_in_gives_back_the_view_of_the_cad() {
     assert_eq!(driver.view().expect("the view").camera, framed, "entered again, the Machining is framed anew");
     driver.quit();
 }
+
+/// The part `part` as the window names it.
+fn shown_name(driver: &Driver, part: qymcad_doc::Id<qymcad_doc::ComponentRec>) -> String {
+    driver.row_words(qymcad_doc::AnyId::Component(part)).expect("the program runs")
+}
+
+/// The parts of the CAD the Machining's section holds copies of, in the order brought in.
+fn brought_in(driver: &Driver) -> Vec<qymcad_doc::Id<qymcad_doc::ComponentRec>> {
+    let code = qymcad_value::Code::new("machining").expect("a code");
+    driver
+        .harness()
+        .read(|read| {
+            let Some(section) = read.doc().section(&code) else { return Vec::new() };
+            let cam = qymcad_cam::read_section(section.main()).expect("the section reads");
+            cam.parts().map(|entry| entry.part.source.component).collect()
+        })
+        .expect("the program runs")
+}
+
+#[test]
+fn a_part_searched_by_a_share_of_its_name_is_listed_and_brought_in_by_enter_on_its_name_and_then_listed_no_more() {
+    let mut driver = crate::start("machining-bring-by-name");
+    Fixture::TwoBlocksInAssembly.build(&mut driver).expect("two blocks");
+    let parts: Vec<_> = driver
+        .harness()
+        .read(|read| read.doc().components().store().ids().filter(|id| *id != read.doc().root()).collect())
+        .expect("the program runs");
+    assert_eq!(parts.len(), 2, "GUARD: two parts");
+    let wanted = parts[1];
+    let other = parts[0];
+    let name = shown_name(&driver, wanted);
+    machining_on(&mut driver);
+    driver.clear_selection().expect("nothing selected");
+    press_machining(&mut driver);
+    bring_in(&mut driver);
+    let other_name = shown_name(&driver, other);
+    assert!(!driver.widgets(&other_name).is_empty(), "GUARD: with nothing typed every part is listed");
+    // the end of the name in other capitals: the list keeps the name and lets the other go, nothing is taken yet
+    let skip = name.chars().count().saturating_sub(3);
+    let share: String = name.chars().skip(skip).collect::<String>().to_uppercase();
+    assert!(!other_name.to_uppercase().contains(&share), "GUARD: the share is not in the other name");
+    let field = qymcad_tool::FieldKey::new("part-name").expect("a key");
+    driver.type_field(&field, &share).expect("the share typed into the field of the name");
+    driver.settle().expect("the program comes to rest");
+    assert_eq!(driver.held_count("bodies"), 0, "a share of a name takes nothing");
+    assert!(driver.widgets(&other_name).is_empty(), "the part whose name does not hold the share is not listed");
+    let row = driver.widgets(&name).into_iter().next().expect("the name is listed");
+    driver.click(row.bounds.expect("the row stands").center()).expect("the row pressed");
+    driver.settle().expect("the program comes to rest");
+    // a name whole takes nothing by itself, as typed it may be the start of another ("Part 1" of "Part 12")
+    assert_eq!(driver.field_text("part-name").as_deref(), Some(name.as_str()), "the row pressed writes its name");
+    assert!(brought_in(&driver).is_empty(), "a name pressed brings nothing in before Enter");
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    assert_eq!(brought_in(&driver), vec![wanted], "Enter brought in the part of the name, and only it");
+    // the tool waits for the next part; the one brought in is listed no more, the other still is
+    let listed: Vec<String> = driver
+        .harness()
+        .held(|tool| {
+            let names = tool.derived.lists.iter().flat_map(|list| list.items.iter());
+            names.map(|name| name.said(&|phrase| driver.harness().say(phrase))).collect()
+        })
+        .expect("the tool waits for the next part");
+    assert_eq!(listed, vec![other_name], "the part brought in is listed no more, the other still is");
+    driver.quit();
+}

@@ -490,7 +490,7 @@ fn enter(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEffect> {
         return leave_box(host, view);
     }
     if let Some(held) = host.held.as_mut()
-        && let Some(next) = held.tool.hooks().and_then(|hooks| hooks.forward(&held.state))
+        && let Some(next) = held.tool.hooks().and_then(|hooks| hooks.forward(&held.state, &view.read()))
     {
         held.state = next;
         return refresh::refresh(host, view);

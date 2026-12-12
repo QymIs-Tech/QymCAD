@@ -448,7 +448,10 @@ impl ShapeRule for TextRule {
             },
             Err(refusal) => Notice::of(&refusal),
         };
-        let lists = vec![WordsList { field: self.font.clone(), items: TextRule::families(read) }];
+        let lists = vec![WordsList {
+            field: self.font.clone(),
+            items: TextRule::families(read).into_iter().map(qymcad_phrase::DisplayName::Given).collect(),
+        }];
         Derived { says: vec![says], lists, ..Derived::default() }
     }
 

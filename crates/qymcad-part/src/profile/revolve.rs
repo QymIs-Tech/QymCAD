@@ -389,7 +389,7 @@ impl FrameHooks for Keys {
         Some(next)
     }
 
-    fn forward(&self, state: &ToolState) -> Option<ToolState> {
+    fn forward(&self, state: &ToolState, _read: &ToolRead<'_>) -> Option<ToolState> {
         self.regions.forward(state)
     }
 

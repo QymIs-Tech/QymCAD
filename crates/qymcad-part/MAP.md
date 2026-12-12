@@ -1576,7 +1576,7 @@ The extrusion: regions of a sketch pushed along the normal of its plane, added t
   - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The sheet of the sketch shown flat while its regions are picked, the arrows of the sizes once it is given back; through everything, one way or both, dimmed while the extrusion adds: it goes through a body, and an addition has none to go through.
   - `fn frame(&self) -> Option<&dyn FrameHooks>`
 - `impl FrameHooks for Keys`
-  - `fn forward(&self, state: &ToolState) -> Option<ToolState>` - Enter over the region picker steps to the sizes - unless the extrusion goes up to a face or a plane and holds it: with nothing left to size, Enter applies (along a face keeps its depth to size).
+  - `fn forward(&self, state: &ToolState, _read: &ToolRead<'_>) -> Option<ToolState>` - Enter over the region picker steps to the sizes - unless the extrusion goes up to a face or a plane and holds it: with nothing left to size, Enter applies (along a face keeps its depth to size).
   - `fn missed(&self, state: &ToolState) -> Option<Refusal>`
 - `pub(super) fn contract(keys: &Keys) -> Result<ToolContract, PartFault>` - The contract: the rectangle of the fixture's sketch (40 x 30 from the origin on XY, the sketch selected) made a body 10 high; a click on nothing refused; a cut or an intersection with no body refused; symmetric about the plane, two sides; up to a face with no face clicked waits for one; at a negative length the body hangs below the plane; the length typed again on the extrusion reopened makes it 20 high, and a sketch laid on it follows that change; the sketch's first dimension set to 50 widens the body.
 - `pub(super) fn made() -> Result<super::Made, PartFault>` - The extrusion and its contract.
@@ -1792,7 +1792,7 @@ The revolution: regions of a sketch turned about an axis - an axis of the sketch
   - `fn frame(&self) -> Option<&dyn FrameHooks>`
 - `impl FrameHooks for Keys`
   - `fn switched(&self, state: &ToolState, switch: &SwitchIs, read: &ToolRead<'_>) -> Option<ToolState>` - The switch let go with one of two vertices held lets that vertex go: the axis waits for no click once its switch is off.
-  - `fn forward(&self, state: &ToolState) -> Option<ToolState>`
+  - `fn forward(&self, state: &ToolState, _read: &ToolRead<'_>) -> Option<ToolState>`
   - `fn missed(&self, state: &ToolState) -> Option<Refusal>`
 - `fn turned(length: f64) -> qymcad_tool::Outcome` - A whole turn of the fixture's rectangle (40 along X, 30 along Y from the origin) about the sketch's X axis: a cylinder of radius 30, `length` long - its side, its two ends; the two circles and the seam.
 - `fn turned_about_y() -> qymcad_tool::Outcome` - A whole turn of the fixture's rectangle about the sketch's Y axis: a cylinder of radius 40, 30 high along Y - its side, its two ends; the two circles and the seam.

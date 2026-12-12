@@ -18,7 +18,7 @@ editor of the person's own); the page of the icon themes (the cascade of the the
 gallery, a theme whose id another took first with why and how to mend it) with the tools of a theme's author (a folder cleaned, packed into a package); the frame of the tool in hand:
 its bar of options, the bar of a workbench with nothing in hand, the box of fields at the geometry laid by one rule
 beside what it stands by and clear of the handles (`place_box`), the plate of its words in the lower left corner of the
-view (`plate_words`), its keys Enter and Esc, a field of words searched in a list (`rows_matching`); and the declared
+view (`plate_words`), its keys Enter and Esc, a field of words searched in a list; the one list of the names under a field that hold what is typed (`names_under`); and the declared
 panels and cards of the workbenches drawn row by row, with the glyph of a declared item; and the one edge between
 the toolkit and the view: a point and a rectangle of the screen both ways, the keys held as a selection reads them
 (Ctrl or the command key adds), and a key pressed as a chord of the settings and back; and the one carry of a row
@@ -46,6 +46,7 @@ of a list by dragging (`RowCarry`).
 - `scheme_page`, `SchemePageView`, `SchemePageState`, `SchemeEdit` - the page of the colour schemes and the editor of the person's scheme
 - `icon_page`, `IconPageView`, `IconPageState`, `IconPageAsk` - the page of the icon themes
 - `FolderAsk`, `FolderTool`, `FolderNote`, `PackageAsk` - what a theme's author asked of a folder theme, and what the cleaning or the packing came to
+- `names_under`, `names_matching`, `NamedRow`, `Listed` - the names under a field that hold what is typed, found as the tree finds a name (a made one by its English words too), the first rows drawn and the rest counted, the row pressed: the field of words of a tool and the field that brings a component into the context
 - `draw_bar`, `BarLook`, `Tally` - the bar of the tool in hand, answering `ToolEvent`s, with the count it tells beside Apply and Cancel
 - `draw_rest_bar`, `RestChip` - the bar of a workbench with nothing in hand (`RestBar`), with the switches of the workbench it holds (construction of the sketch), answering the switch set
 - `draw_box`, `BoxLook`, `BoxPlacing`, `Spot`, `SlotSpot`, `HandleOnScreen`, `ToolFrameState`, `ToolFrameState::new`, `ToolFrameState::box_spot` - the box of the tool in hand at the geometry, laid beside what it stands by and clear of the handles, holding the options of the tool, each on a line of its own, over its values where `BoxLook` carries them; the point a zoom holds still while it stands

@@ -1078,10 +1078,8 @@ THE LINE OF MESSAGES at the bottom of the window: what the board says now in its
 
 THE FIELD THAT BRINGS A COMPONENT INTO THE CONTEXT: under the heading "In context" of a part worked in context, a
 
-- `const LIST_MOST: usize` - The most components the list under the field shows; the rest are counted.
 - `const FIELD_LEAST: f32` - The narrowest the field is drawn, points: a field narrower cannot be aimed at.
 - `pub(super) struct ContextField` - The field: what is typed in it.
-- `struct Offer` - A component offered under the field.
 - `impl ContextField`
   - `pub(super) fn show(&mut self, ui: &mut egui::Ui, doc: DocView<'_>, words: &Words, part: Id<ComponentRec>) -> Option<Ask>` - The field and, while something is typed, the components that hold it; the ask that brings one clicked in.
 - `fn said(doc: DocView<'_>, words: &Words, component: Id<ComponentRec>) -> String` - A component as the list says it: its name and the assembly it stands in.
