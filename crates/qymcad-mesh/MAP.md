@@ -33,6 +33,7 @@ What the kernel hands back for a body: its mesh, its faces as groups of triangle
   - `pub fn faces(&self) -> &[NamedFace<T>]` - The faces.
   - `pub fn edges(&self) -> &[MeshEdge<T>]` - The edges.
   - `pub fn face_corners<'a>(&'a self, name: &'a T) -> impl Iterator<Item = Point3> + 'a where T: PartialEq` - THE CORNERS OF THE TRIANGLES OF THE FACES NAMED `name`, as built: the one walk the box, the span along an axis, the fitted sphere and the points in the world of a named face are read off.
+  - `pub fn face_plane(&self, name: &T) -> Option<Plane> where T: PartialEq` - THE PLACE OF A FLAT FACE named `name`, in the frame of the body: its centre (the area-weighted centre of its triangles) and its outward normal - the one place a sketch is seated on a face from, a hole drilled from, and the outline of a face of a copy laid in.
   - `pub fn into_parts(self) -> BuiltParts<T>` - The body taken apart: mesh, faces, edges.
 - `pub struct BuiltParts` - The parts of a [`Built`] body, taken apart by [`Built::into_parts`].
 - `impl<T: Clone> Built<T>`

@@ -42,9 +42,11 @@ mod clip;
 mod doc_ops;
 mod door;
 mod drag_snap;
+mod face_outline;
 mod facts;
 mod feature;
 mod fields;
+mod flat_edge;
 mod free;
 mod land;
 mod named;
@@ -75,12 +77,14 @@ pub use assembly::{
 pub use clip::clip_refusal;
 pub use door::*;
 pub use drag_snap::{DragSnap, DragSteps};
+pub use face_outline::{FaceDrawn, FaceLaidOn, edges_on, face_outline, lines_on};
 pub use facts::*;
 pub use feature::{
     DatumBase, DatumOn, OffsetBy, OffsetFrom, OffsetLaid, datum_base_refusal, datum_where_it_stands, manual_shape,
     offset_plane, trial_place_of,
 };
 pub use fields::*;
+pub use flat_edge::flat_edge;
 pub use named::value_key_of;
 pub use operation::*;
 pub use probe::*;

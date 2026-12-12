@@ -553,6 +553,16 @@ The snap of an amount dragged by the hand: a travel to the step of the grid, a t
 - `impl DragSnap`
   - `pub fn amount(self, by: f64, motion: RelationMotion) -> f64` - The amount `by` dragged so far, mm for a travel and deg for a turn, as the drag lays it: the nearest whole number of steps when the drag snaps, as it is otherwise or where the step is not a positive number.
 
+## `qymcad_ops::face_outline`
+
+The outline of a flat face of a body as a region of a plane: which edges lie on the face, each laid into the plane
+
+- `pub fn edges_on(lines: &[EdgeLine], face: NameId) -> impl Iterator<Item = NameId> + '_` - THE EDGES ON THE FACE `face` among `lines` - the lines of a body as the kernel listed them - in their order: those the kernel lists with the face on one of their sides now, whatever faces an edge's name was made between (the edges of a strip of a face split by a piece added on it do not all name the strip).
+- `pub fn lines_on(lines: &[EdgeLine], face: NameId) -> impl Iterator<Item = &EdgeLine> + '_` - The lines of the edges on the face `face` among `lines`, by the rule of [`edges_on`].
+- `pub struct FaceDrawn` - A face of a body as it is drawn: the mesh with its faces and edges, the lines of its edges, and the face's name.
+- `pub struct FaceLaidOn` - Where the outline of a face is laid: the plane, and the placement the points of the body are first carried by.
+- `pub fn face_outline(face: &FaceDrawn<'_>, on: FaceLaidOn) -> Option<Region<NameId>>` - THE OUTLINE OF THE FACE `face` LAID IN THE PLANE `on`: its edges laid flat, arranged into regions with points closer than `tol::SKETCH_WELD` taken as one, and the face's own region - the one of the greatest area, whose outer loop holds the others, since inside a hole lies a region too - its outer loop and holes.
+
 ## `qymcad_ops::facts`
 
 The facts of the derived data a check or an apply may read: what the rebuild and the solvers worked out, which the
@@ -1177,6 +1187,16 @@ Where every range of a typed value is declared, and the routing of each [`ValueK
 - `pub struct Specs` - The spec of every value: the routing of every key to its owner's declaration.
 - `impl SpecSource for Specs`
   - `fn spec(&self, view: DocView<'_>, key: &ValueKey) -> ValueSpec`
+
+## `qymcad_ops::flat_edge`
+
+An edge of a body as a curve of a plane: the one laying of the edges the kernel built - with the points it drew
+
+- `pub fn flat_edge(edge: &MeshEdge<NameId>, line: Option<&EdgeLine>, frame: Frame3, carry: Placement) -> Option<Curve>` - AN EDGE OF A BODY LAID INTO THE PLANE `frame`, its points first carried by `carry`: a circle or an arc whose axis stands along the normal of the plane lands as a circle or an arc, a straight edge as a line, any other as the spline through the points the kernel laid it as, within the sag of the mesh.
+- `const NODES_FIRST: usize` - How many nodes the spline of a curved edge is first laid through, doubled until it runs within the sag of the mesh: few enough that a gentle curve stays light, enough that the first try is a spline of a few spans.
+- `const NODES_MOST: usize` - The most nodes the spline of a curved edge is laid through: each node is a point of the sketch the solver holds.
+- `fn thinned(points: &[Point2], closure: Closure) -> Option<BSpline>` - THE SPLINE OF A CURVED EDGE THROUGH A FEW OF ITS POINTS: through `NODES_FIRST` points picked evenly along it, then twice as many, until every point of the edge stands within the sag of the mesh (`tol::SAG_MAX`) of the spline, or `NODES_MOST` are taken, or every point is.
+- `fn evenly(points: &[Point2], count: usize, closure: Closure) -> Vec<Point2>` - `count` of `points` picked evenly by their order: an open run keeps its first and its last.
 
 ## `qymcad_ops::free`
 

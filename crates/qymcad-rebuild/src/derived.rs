@@ -344,8 +344,7 @@ impl BodyDerived {
     /// normal.
     #[must_use]
     pub fn face_plane(&self, face: NameId) -> Option<Plane> {
-        let named = self.built.faces().iter().find(|f| f.name == face)?;
-        named.face.normal().map(|normal| Plane { origin: named.face.centroid(), normal })
+        self.built.face_plane(&face)
     }
 
     /// THE POINT OF AN EDGE AT `share` OF ITS LENGTH from its start, in the frame of the body, on the line the edge is

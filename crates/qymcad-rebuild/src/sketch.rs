@@ -468,15 +468,9 @@ pub(crate) fn profile_with_faces(
             // the plane of faces taken with no sketch: any frame of it serves, the rule of a file that holds none
             None => frame_on(plane, SeatRule::PositiveAxes),
         };
-        let laid = crate::project::laid_edges(ctx, &edges, frame, carry)?;
-        let curves: Vec<TaggedCurve<usize>> =
-            laid.iter().enumerate().map(|(k, edge)| TaggedCurve { curve: edge.curve.clone(), tag: k }).collect();
-        let arranged = regions(&curves, tol::SKETCH_WELD);
-        // the face's own region: the one whose outer loop holds the others (inside a hole lies a region too)
-        let whole = arranged
-            .list
-            .iter()
-            .max_by(|a, b| a.outer.signed_area().abs().total_cmp(&b.outer.signed_area().abs()))
+        let derived = ctx.body(edges.body)?;
+        let drawn = qymcad_ops::FaceDrawn { built: &derived.built, lines: &derived.lines, face: named };
+        let whole = qymcad_ops::face_outline(&drawn, qymcad_ops::FaceLaidOn { frame, carry })
             .ok_or_else(|| RebuildRefusal::FaceNoOutline.of_node(id))?;
         let held = profile.get_or_insert_with(|| ProfileOf {
             plane: frame,
@@ -488,10 +482,10 @@ pub(crate) fn profile_with_faces(
         // the pieces one edge of the face is cut into by the others are numbered along the wire
         let first = held.sides.len();
         let pieces: core::cell::RefCell<Vec<SideSource>> = core::cell::RefCell::new(Vec::new());
-        let role = |edge: &TaggedEdge<usize>| {
-            let Some(cut_from) = laid.get(edge.tag) else { return EdgeRole::Positional };
+        let role = |edge: &TaggedEdge<NameId>| {
+            let Some(cut_from) = ctx.names.edge_name(edge.tag) else { return EdgeRole::Positional };
             let mut made = pieces.borrow_mut();
-            let from = ProfileFrom::Body(NameId::of_edge(&cut_from.name));
+            let from = ProfileFrom::Body(NameId::of_edge(cut_from));
             let piece = made.iter().filter(|side| side.from == from).count();
             made.push(SideSource { from, piece: u16::try_from(piece).unwrap_or(u16::MAX), cut_by: None });
             EdgeRole::Named { face: qymcad_value::count32(first + made.len() - 1) }

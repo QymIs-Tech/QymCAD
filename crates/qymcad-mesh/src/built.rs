@@ -4,7 +4,7 @@
 //! The name is a type parameter: this crate knows no document and no naming, and a face or an edge is matched to the
 //! person's picks by the kernel's names alone. Derived data: never stored, made again by a rebuild.
 
-use qymcad_math::{Affine3, AxisLine, Length, Point3, Unit3, tol};
+use qymcad_math::{Affine3, AxisLine, Length, Plane, Point3, Unit3, tol};
 
 use crate::faces::MeshFace;
 use crate::mesh::{Mesh, MeshRefusal, TriangleIndex};
@@ -190,6 +190,18 @@ impl<T> Built<T> {
             .flat_map(|face| face.face.triangles().iter())
             .filter_map(|t| self.mesh.placed(*t))
             .flat_map(|t| t.corners)
+    }
+
+    /// THE PLACE OF A FLAT FACE named `name`, in the frame of the body: its centre (the area-weighted centre of its
+    /// triangles) and its outward normal - the one place a sketch is seated on a face from, a hole drilled from, and
+    /// the outline of a face of a copy laid in. `None` for a name no face holds, or a face with no normal.
+    #[must_use]
+    pub fn face_plane(&self, name: &T) -> Option<Plane>
+    where
+        T: PartialEq,
+    {
+        let named = self.faces.iter().find(|face| face.name == *name)?;
+        named.face.normal().map(|normal| Plane { origin: named.face.centroid(), normal })
     }
 
     /// The body taken apart: mesh, faces, edges.

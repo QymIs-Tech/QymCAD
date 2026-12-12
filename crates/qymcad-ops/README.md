@@ -17,7 +17,8 @@ geometry the write lays (ghost lines and marks of drawing, corners, offsets, tri
 drawing would lay); the reading of joints
 (freedoms, slot axes, a drag of a jointed body, the sweep of a drive, limits reached, the snap of a dragged amount);
 where a record of a component is seen in the world and where a datum plane offset from a base stands; the delete policy
-of every record; the automatic names of what operations make; and the requests a row of the tree makes. It reads the
+of every record; the automatic names of what operations make; the requests a row of the tree makes; and the laying of
+an edge and of the outline of a flat face of a body into a plane, read off the body as it is drawn. It reads the
 derived geometry only through the `DerivedFacts` trait and asks the kernel and the solver only through `TrialProbe`.
 
 ## Doors
@@ -69,6 +70,11 @@ derived geometry only through the `DerivedFacts` trait and asks the kernel and t
 - `ties_of` - the references that tie a component to a part outside it (a sketch read is none: the body is carried onto it), what a move of it by hand asks about ("Unlink?"); a component deleted freezes the readers of its geometry in other components first
 - `faces_read` - the faces of bodies an extrusion, a sweep or a loft takes or runs up to, which it may read on another part through an external reference: the one list of faces the rebuild reads; the check and the references read it with the tool body of a boolean beside it
 - `recorded_world` - where a record stands in the world by the places the document holds, not as the last solve placed it
+- `flat_edge` - an edge of a body laid into a plane: exact as a line or a circle about the normal, a spline within the
+  sag of the mesh otherwise; `edges_on`, `lines_on` - the one rule of which edges lie on a face (those the kernel lists
+  with the face on a side); `face_outline` (exact edges, not the triangle border `qymcad_mesh` lays), `FaceDrawn`, `FaceLaidOn` - the outline of a flat face laid in a plane as the
+  region of its edges (outer loop and holes, each curve tagged with its edge), read off the body as it is drawn, so a
+  body of the rebuild and a copy drawn from its bytes are read alike
 - `seen_world`, `seen_pick`, `seen_face`, `seen_line` - where a record of a component is seen in the world (solved, else typed), a picked element as a reference keeps it (its name and place, and the one-element reference of it), and where a line of a sketch is seen in the world; `seen_pattern_line`, `seen_body_axis` - the line an axis of a pattern of components stands on now (a fixed line, a datum axis, a line of a sketch, an edge, a round face or two vertices of a body), what the mirror and the clones of a sub-assembly lay their patterns by
 - `offset_plane`, `OffsetFrom`, `OffsetBy`, `OffsetLaid` - where a datum plane offset and tilted from a base stands
 - `datum_base_refusal`, `DatumBase`, `DatumOn` - whether picked body geometry can carry a datum
