@@ -11,7 +11,7 @@ use qymcad_math::{Point2, Unit2, tol};
 
 /// A line or an arc of less than a whole turn.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum Piece {
+pub(crate) enum Piece {
     /// A straight piece.
     Line(Segment2),
     /// An arc; its sweep is [`Sweep::Part`].
@@ -20,16 +20,16 @@ pub(super) enum Piece {
 
 /// A piece cut in two at the middle of its length.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Halves {
+pub(crate) struct Halves {
     /// From the start to the middle.
-    pub(super) first: Piece,
+    pub(crate) first: Piece,
     /// From the middle to the end.
-    pub(super) second: Piece,
+    pub(crate) second: Piece,
 }
 
 impl Piece {
     /// The piece as the exact plane curve it is.
-    pub(super) fn curve(self) -> Curve {
+    pub(crate) fn curve(self) -> Curve {
         match self {
             Piece::Line(line) => Curve::Line(line),
             Piece::Arc(arc) => Curve::Round(arc),
@@ -37,38 +37,38 @@ impl Piece {
     }
 
     /// Where it starts.
-    pub(super) fn start(self) -> Point2 {
+    pub(crate) fn start(self) -> Point2 {
         self.curve().at(0.0)
     }
 
     /// Where it ends.
-    pub(super) fn end(self) -> Point2 {
+    pub(crate) fn end(self) -> Point2 {
         self.curve().at(1.0)
     }
 
     /// The length.
-    pub(super) fn length(self) -> f64 {
+    pub(crate) fn length(self) -> f64 {
         self.curve().length()
     }
 
     /// The way it runs at its start; `None` for a piece of no length.
-    pub(super) fn way_at_start(self) -> Option<Unit2> {
+    pub(crate) fn way_at_start(self) -> Option<Unit2> {
         self.curve().velocity(0.0).unit()
     }
 
     /// The way it runs at its end; `None` for a piece of no length.
-    pub(super) fn way_at_end(self) -> Option<Unit2> {
+    pub(crate) fn way_at_end(self) -> Option<Unit2> {
         self.curve().velocity(1.0).unit()
     }
 
     /// The same piece run the other way ([`Curve::reversed`]); `None` never for a line or an arc.
-    pub(super) fn reversed(self) -> Option<Piece> {
+    pub(crate) fn reversed(self) -> Option<Piece> {
         Piece::of(&self.curve().reversed())
     }
 
     /// The piece cut at the middle of its length ([`Curve::piece`] over each half of its parameter, which runs
     /// evenly along a line and an arc); `None` never for a line or an arc.
-    pub(super) fn halves(self) -> Option<Halves> {
+    pub(crate) fn halves(self) -> Option<Halves> {
         let curve = self.curve();
         Some(Halves { first: halved(&curve, Half::First)?, second: halved(&curve, Half::Second)? })
     }
@@ -108,14 +108,14 @@ fn halved(curve: &Curve, half: Half) -> Option<Piece> {
 }
 
 /// The way an arc turns seen from +Z, by the sign of its sweep.
-pub(super) fn turn_of(arc: Arc2) -> Winding {
+pub(crate) fn turn_of(arc: Arc2) -> Winding {
     if arc.sweep.radians() > 0.0 { Winding::CounterClockwise } else { Winding::Clockwise }
 }
 
 /// The pieces of a contour in its running order: lines and arcs as they are, a whole circle as two halves from its
 /// start angle counter-clockwise (the way [`Sweep::Whole`] runs), an ellipse or a spline as straight pieces within
 /// [`tol::SAG_MIN`]. Pieces shorter than [`tol::SAME_POINT`] are left out. `None` never for the curves of a contour.
-pub(super) fn pieces_of<T: Copy>(contour: &Contour<T>) -> Option<Vec<Piece>> {
+pub(crate) fn pieces_of<T: Copy>(contour: &Contour<T>) -> Option<Vec<Piece>> {
     let mut out: Vec<Piece> = Vec::new();
     for edge in contour.edges() {
         match &edge.curve {
@@ -141,14 +141,14 @@ pub(super) fn pieces_of<T: Copy>(contour: &Contour<T>) -> Option<Vec<Piece>> {
 }
 
 /// The pieces run the other way: their order reversed, each run backwards.
-pub(super) fn reversed(pieces: &[Piece]) -> Option<Vec<Piece>> {
+pub(crate) fn reversed(pieces: &[Piece]) -> Option<Vec<Piece>> {
     pieces.iter().rev().map(|piece| piece.reversed()).collect()
 }
 
 /// A closed loop of pieces begun at the middle of its longest piece (the first of the longest where several are as
 /// long): a lead there meets the wall along a whole piece, away from the corners, and the place is the same for one
 /// loop every time it is laid. An open run, or an empty one, is returned as it is. `None` never for a line or an arc.
-pub(super) fn begun_mid_longest(pieces: Vec<Piece>, closure: Closure) -> Option<Vec<Piece>> {
+pub(crate) fn begun_mid_longest(pieces: Vec<Piece>, closure: Closure) -> Option<Vec<Piece>> {
     if closure == Closure::Open {
         return Some(pieces);
     }

@@ -20,10 +20,12 @@
 //! Coordinates are absolute millimetres in the frame of the setup. Nothing here holds words: every refusal says
 //! itself through [`qymcad_phrase::Said`].
 
+mod cut;
 mod drawn;
 mod input;
 mod moves;
 mod offset;
+mod piece;
 mod profile;
 mod program;
 mod rate;

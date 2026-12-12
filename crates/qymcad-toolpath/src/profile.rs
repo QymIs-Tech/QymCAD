@@ -16,17 +16,17 @@
 //! after the chain up to the clearance height. A closed loop begins at the middle of its longest piece.
 
 mod lead;
-mod piece;
 
 use qymcad_curve2::{Closure, Contour, LineJoints, Offset, OffsetRefusal, OffsetSide, Winding};
 use qymcad_math::{Length, Point2, Point3, tol};
 
+use crate::cut::{Along, Stand, Way, fed, other, rapid, way_round};
+use crate::piece::{Piece, begun_mid_longest, pieces_of, reversed};
 use crate::{
-    ArcTo, FeedRef, FeedTable, FlatEndMill, Heights, InputRefusal, Lead, Leads, Motion, Move, MoveKind, MoveRefusal,
+    FeedRef, FeedTable, FlatEndMill, Heights, InputRefusal, Lead, Leads, Motion, Move, MoveKind, MoveRefusal,
     SpindleTurn, StepDown, Toolpath, ToolpathWriter,
 };
 use lead::{Band, Meet, lead_in, lead_out};
-use piece::{Piece, begun_mid_longest, pieces_of, reversed, turn_of};
 
 /// Where the cutter runs relative to a chain.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -78,24 +78,6 @@ pub struct ProfileJob<'a, T: Copy> {
     pub direction: Direction,
     /// The way the spindle turns, which decides the way round for a direction.
     pub spindle: SpindleTurn,
-}
-
-/// Whether the cutter runs a chain along its own way or against it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Way {
-    /// Along the chain.
-    Along,
-    /// Against the chain.
-    Against,
-}
-
-/// Where the cutter's centre stands relative to the chain it is laid from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Stand {
-    /// Beside the chain, on a side looking along it.
-    Beside(OffsetSide),
-    /// On the chain.
-    Over,
 }
 
 /// The chain as it is offset: closed chains asked by outside or inside turned counter-clockwise, so the outside is
@@ -242,7 +224,7 @@ impl<T: Copy> ProfileJob<'_, T> {
     /// The offset lays every loop the way its chain runs at the matching place, an island and a hole alike, so the
     /// cutter's side of each faces away from the chain (the probe of the hand of the wall holds it).
     fn course(&self, chain: usize, along: &Contour<T>, stand: Stand) -> Option<Course> {
-        let way = self.way(stand);
+        let way = way_round(self.direction, self.spindle, stand);
         let pieces = pieces_of(along)?;
         let pieces = match way {
             Way::Along => pieces,
@@ -256,26 +238,6 @@ impl<T: Copy> ProfileJob<'_, T> {
             }),
         };
         Some(Course { chain, pieces: begun_mid_longest(pieces, along.closure())?, air })
-    }
-
-    /// The way round for the cutter standing `stand`: climb with a clockwise spindle keeps the cutter on the left of
-    /// its motion, so a cutter left of its chain runs along it.
-    fn way(&self, stand: Stand) -> Way {
-        let climb_way = match stand {
-            Stand::Beside(OffsetSide::Left) | Stand::Over => Way::Along,
-            Stand::Beside(OffsetSide::Right) => Way::Against,
-        };
-        let turned =
-            match (self.direction, self.spindle) {
-                (Direction::Climb, SpindleTurn::Clockwise)
-                | (Direction::Conventional, SpindleTurn::CounterClockwise) => Way::Along,
-                (Direction::Conventional, SpindleTurn::Clockwise)
-                | (Direction::Climb, SpindleTurn::CounterClockwise) => Way::Against,
-            };
-        match (climb_way, turned) {
-            (Way::Along, Way::Along) | (Way::Against, Way::Against) => Way::Along,
-            (Way::Along, Way::Against) | (Way::Against, Way::Along) => Way::Against,
-        }
     }
 
     /// The leads of a course and where the cutter comes down and goes up; `None` where a lead cuts into a chain or
@@ -343,39 +305,6 @@ impl<T: Copy> ProfileJob<'_, T> {
         }
         writer.push(rapid(MoveKind::Retract, Point3::at(passway.up, retract))?)?;
         Ok(())
-    }
-}
-
-/// Pieces fed as one kind of move.
-struct Along<'a> {
-    /// The kind of every move along them.
-    kind: MoveKind,
-    /// The pieces, in the order run.
-    pieces: &'a [Piece],
-}
-
-/// A rapid of `kind` to `to`.
-fn rapid(kind: MoveKind, to: Point3) -> Result<Move, MoveRefusal> {
-    Move::new(kind, Motion::Rapid { to })
-}
-
-/// The fed move of `kind` along `piece` at the level `z`, at the cutting feed.
-fn fed(kind: MoveKind, piece: Piece, z: f64) -> Result<Move, MoveRefusal> {
-    let to = Point3::at(piece.end(), z);
-    let motion = match piece {
-        Piece::Line(_) => Motion::Line { to, feed: FeedRef::Cut },
-        Piece::Arc(arc) => {
-            Motion::Arc { arc: ArcTo { to, centre: arc.centre, turn: turn_of(arc) }, feed: FeedRef::Cut }
-        }
-    };
-    Move::new(kind, motion)
-}
-
-/// The other side.
-fn other(side: OffsetSide) -> OffsetSide {
-    match side {
-        OffsetSide::Left => OffsetSide::Right,
-        OffsetSide::Right => OffsetSide::Left,
     }
 }
 

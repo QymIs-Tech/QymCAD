@@ -12,8 +12,8 @@ use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{Angle, Length, Point2, Unit2, Vec2, tol};
 
 use super::ProfileRefusal;
-use super::piece::Piece;
 use crate::Lead;
+use crate::piece::Piece;
 
 /// Where a lead meets the path, the way the path runs there and the side of it the air is on.
 #[derive(Clone, Copy, Debug)]

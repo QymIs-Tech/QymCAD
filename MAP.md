@@ -838,13 +838,14 @@ Must not:
 
 | Module | Holds | Types | Functions |
 |---|---|---|---|
+| `qymcad_toolpath::cut` | The moves every strategy lays alike: the way round a loop for a cutter standing on a side of it, a rapid, and a fed |  |  |
 | `qymcad_toolpath::drawn` | A toolpath laid as runs of points for the picture: each run one kind of motion (a rapid, a cut, a lead, a | `DrawnRun`, `RunKind` | `drawn`, `laid`, `of` |
 | `qymcad_toolpath::input` | What an operation is asked with, each checked once where it is made: the four heights, the step down, the leads, | `Heights`, `HeightsSpec`, `InputRefusal`, `Lead`, `LeadSize`, `Leads`, `StepDown` | `bottom`, `clearance`, `depth`, `length`, `levels`, `new`, `retract`, `top` |
 | `qymcad_toolpath` | The language of a toolpath and the strategies that write it: what a cutter does, in the frame of its setup, before |  |  |
 | `qymcad_toolpath::moves` | The moves of one cutter and the toolpath of one operation: where the cutter goes, what that move does for the | `ArcTo`, `FeedRef`, `FeedTable`, `Leg`, `Motion`, `MotionShape`, `Move`, `MoveKind`, `MoveRefusal`, `Start`, `Toolpath`, `ToolpathWriter` | `at`, `curve`, `feed`, `feeds`, `finish`, `kind`, `legs`, `motion`, `moves`, `new`, `push`, `shape`, `to` |
 | `qymcad_toolpath::offset` | The work offset of a setup: which of the controller's offsets (`G54`, `G55`, ...) holds its zero. The one job owned | `WorkOffset` | `index`, `new`, `whole` |
+| `qymcad_toolpath::piece` | The pieces a profile pass runs along: the lines and arcs a controller moves by, laid from the exact curves of a |  |  |
 | `qymcad_toolpath::profile::lead` | The leads of a profile pass: the pieces that bring the cutter from the air onto the wall and take it off again, |  |  |
-| `qymcad_toolpath::profile::piece` | The pieces a profile pass runs along: the lines and arcs a controller moves by, laid from the exact curves of a |  |  |
 | `qymcad_toolpath::profile` | The 2D profile: the cutter run along chains of plane curves, beside them or on them, level by level down to the | `Direction`, `ProfileJob`, `ProfileRefusal`, `Side` | `toolpath` |
 | `qymcad_toolpath::program` | The program a post writes into one file: the toolpaths of the operations and the steps around them - notes, tool | `Coolant`, `CycleReturn`, `DrillCycle`, `DrillSpec`, `Dwell`, `Peck`, `Program`, `ProgramRefusal`, `ProgramWriter`, `Spindle`, `SpindleTurn`, `Step`, `ToolChange` | `coolant`, `drill`, `dwell`, `finish`, `new`, `note`, `spec`, `spindle`, `steps`, `strokes`, `time`, `tool_change`, `toolpath` |
 | `qymcad_toolpath::rate` | The rates a program names: how fast the cutter goes along its path and how fast the spindle turns. | `Feed`, `SpindleSpeed` | `mm_per_min`, `new`, `rpm` |
