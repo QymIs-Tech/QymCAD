@@ -61,3 +61,36 @@ fn mirror_flips_and_preserves_the_area() {
     let ends = small.edges().iter().filter_map(|e| e.curve.ends()).collect::<Vec<_>>();
     assert!(ends.iter().any(|e| (e.start.x + 2.0).abs() < 1e-9), "x was not mirrored to -2: {ends:?}");
 }
+
+proptest::proptest! {
+    /// THE AREA OF A LOOP OF A SPLINE IS EXACT: an arch of a parabola - a quadratic Bezier raised to its cubic, one span
+    /// of a spline - closed by its chord holds two thirds of its width times its height, wherever it stands and however
+    /// big, within the rounding of the cross products of its points (a part in a million million of their size times the
+    /// size of the arch); chords laid along the arch at the least sag lose a part in sixty of a small arch.
+    #[test]
+    fn a_loop_of_a_spline_holds_its_exact_area(
+        width in 0.01_f64..2000.0,
+        height in 0.01_f64..2000.0,
+        x in -5000.0_f64..5000.0,
+        y in -5000.0_f64..5000.0,
+    ) {
+        let start = Point2 { x, y };
+        let end = Point2 { x: x + width, y };
+        // the pull of a quadratic Bezier stands at twice the height of the arch over its chord
+        let pull = Point2 { x: x + 0.5 * width, y: y + 2.0 * height };
+        let arch = qymcad_curve2::BSpline::bezier(qymcad_curve2::CubicBezier::raised(qymcad_curve2::QuadraticBezier {
+            start,
+            pull,
+            end,
+        }));
+        let edges = vec![
+            TaggedEdge { curve: Curve::Spline(arch), tag: 0_u32 },
+            TaggedEdge { curve: Curve::Line(Segment2 { from: end, to: start }), tag: 0_u32 },
+        ];
+        let arch = Contour::new(edges).expect("a closed loop");
+        let wanted = 2.0 / 3.0 * width * height;
+        let got = arch.signed_area().abs();
+        let rounding = 1e-12 * (x.abs() + y.abs() + width + height) * (width + height) + 1e-12 * wanted;
+        proptest::prop_assert!((got - wanted).abs() <= rounding, "{got} for {wanted}, within {rounding}");
+    }
+}

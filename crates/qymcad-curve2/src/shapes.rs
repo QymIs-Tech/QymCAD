@@ -240,3 +240,5 @@ impl Curve {
 
 /// The bodies of the methods above, kept in a private module so this file reads as the types and their signatures.
 mod shapes_impl;
+
+pub(crate) use shapes_impl::gauss_over;

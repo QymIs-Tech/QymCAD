@@ -429,8 +429,8 @@ pub(crate) fn default_sag(curve: &Curve) -> Length {
 /// The share of a curve in the signed area of a contour: half the line integral of `x dy - y dx` along it.
 ///
 /// A segment and an arc of a circle or an ellipse in closed form: for `P(e) = c + M cos e + m sin e` the integrand is
-/// `(c x m) cos e - (c x M) sin e + (M x m)`, integrated over the sweep. A spline over its points laid at
-/// `tol::SAG_MIN`, which is off the exact area by at most that sag times its length.
+/// `(c x m) cos e - (c x M) sin e + (M x m)`, integrated over the sweep. A spline span by span by the five-point Gauss
+/// rule, exact on its polynomial of degree five.
 pub(crate) fn edge_area(curve: &Curve) -> f64 {
     match curve {
         Curve::Line(segment) => 0.5 * segment.from.to_vec().cross(segment.to.to_vec()),
@@ -454,12 +454,19 @@ pub(crate) fn edge_area(curve: &Curve) -> f64 {
                 + centre.cross(oval.major) * (to.cos() - from.cos())
                 + oval.major.cross(oval.minor) * sweep)
         }
-        Curve::Spline(_) => {
-            let laid = curve.polyline(tol::SAG_MIN);
-            let twice: f64 = laid
+        // exact: over each span the point crossed with the velocity is a polynomial of degree five, which the Gauss
+        // rule integrates whole; chords laid within the least sag cut a letter's rounds by 2e-4 of its area
+        Curve::Spline(spline) => {
+            let range = spline.range();
+            let mut cuts = vec![range.from];
+            cuts.extend(spline.inner_knots());
+            cuts.push(range.to);
+            let twice: f64 = cuts
                 .windows(2)
                 .filter_map(|pair| match pair {
-                    [here, next] => Some(here.to_vec().cross(next.to_vec())),
+                    [from, to] => Some(crate::shapes::gauss_over(Span { from: *from, to: *to }, &|t| {
+                        spline.at(t).to_vec().cross(spline.velocity(t))
+                    })),
                     _ => None,
                 })
                 .sum();

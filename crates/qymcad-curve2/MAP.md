@@ -766,6 +766,7 @@ The bodies of the curve methods declared in `shapes.rs`, and the derivatives and
 - `pub(super) fn range(curve: &Curve) -> Span`
 - `pub(super) fn length(curve: &Curve) -> f64`
 - `fn gauss_length(curve: &Curve, run: Span) -> f64` - The length along `run` by the five-point Gauss rule on the speed.
+- `pub(crate) fn gauss_over(run: Span, f: &dyn Fn(f64) -> f64) -> f64` - THE INTEGRAL OF `f` ALONG `run` by the five-point Gauss rule: exact for a polynomial of degree nine or less (the area a span of a cubic spline sweeps, of degree five), and the length of a piece of an ellipse within the bound of its pieces.
 - `pub(super) fn polyline(curve: &Curve, sag: Length) -> Vec<Point2>`
 - `fn laid(curve: &Curve, sag: Length) -> Vec<Point2>` - The points of `curve` laid within `sag`, its ends exactly at its ends: the point of each place as the laying worked it out, which is the point at that place - worked out again, an arc was laid with its sine and cosine twice.
 - `pub(super) fn reversed(curve: &Curve) -> Curve`

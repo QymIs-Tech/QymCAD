@@ -153,9 +153,16 @@ pub(super) fn length(curve: &Curve) -> f64 {
 
 /// The length along `run` by the five-point Gauss rule on the speed.
 fn gauss_length(curve: &Curve, run: Span) -> f64 {
+    gauss_over(run, &|t| curve.velocity(t).length()).abs()
+}
+
+/// THE INTEGRAL OF `f` ALONG `run` by the five-point Gauss rule: exact for a polynomial of degree nine or less (the
+/// area a span of a cubic spline sweeps, of degree five), and the length of a piece of an ellipse within the bound of
+/// its pieces.
+pub(crate) fn gauss_over(run: Span, f: &dyn Fn(f64) -> f64) -> f64 {
     let half = 0.5 * (run.to - run.from);
     let middle = f64::midpoint(run.to, run.from);
-    GAUSS.iter().map(|node| node.weight * curve.velocity(middle + half * node.at).length()).sum::<f64>() * half.abs()
+    GAUSS.iter().map(|node| node.weight * f(middle + half * node.at)).sum::<f64>() * half
 }
 
 pub(super) fn polyline(curve: &Curve, sag: Length) -> Vec<Point2> {
