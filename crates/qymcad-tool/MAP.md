@@ -983,10 +983,6 @@ What a tool reads besides the document that the program keeps outside it - the f
   - `fn bytes(&self, face: &FontFace) -> Result<Arc<[u8]>, FontRefusal>`
 - `pub struct FileWanted` - A file a tool asks the person to choose: the frame opens the chooser ([`crate::HostEffect::ChooseFile`]) and hands the file chosen back as [`crate::ToolEvent::FileChosen`]; the host puts its path into the field of words named here, where the tool's hooks read it.
 - `pub enum FileKinds` - The kinds of file a chooser offers.
-- `pub trait ShownWords` - The words the person reads a phrase as, in the language chosen: what a tool compares a name it offers with the names the tree shows ([`crate::usual::name_apart`]).
-- `pub struct NoWords` - The words of a program that holds no catalogue (a check): a phrase is read as its key and arguments written out, so two phrases read alike exactly when they are equal.
-- `impl ShownWords for NoWords`
-  - `fn say(&self, phrase: &Phrase) -> String`
 
 ## `qymcad_tool::registry::build`
 

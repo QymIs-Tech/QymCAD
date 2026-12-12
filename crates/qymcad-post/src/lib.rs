@@ -27,7 +27,7 @@ mod writer;
 
 pub use controller::{Controller, built_in_controllers};
 pub use emit::{GCode, emit};
-pub use job::{Job, NameText, ProgramInfo, ProgramUnits};
+pub use job::{Job, ProgramInfo, ProgramUnits};
 pub use number::{DecimalPoint, LeadingZero, MAX_DECIMALS, NumberFormat, NumberSpec, Places, Same, Sign, Zeros};
 pub use problem::{ControllerProblem, CoolantName, NumberRole, PostRefusal};
 pub use schema::{ArcPlane, BlockName, CycleName};

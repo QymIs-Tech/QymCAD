@@ -13,8 +13,9 @@ use std::time::Duration;
 use qymcad_curve2::Winding;
 use qymcad_home::{Resource, ResourceBytes};
 use qymcad_math::{Length, Point2, Point3};
+use qymcad_phrase::ShownWords;
 use qymcad_phrase::{DisplayName, LanguageChoice, Phrase};
-use qymcad_post::{Controller, NameText, ProgramInfo, ProgramUnits, built_in_controllers};
+use qymcad_post::{Controller, ProgramInfo, ProgramUnits, built_in_controllers};
 use qymcad_toolpath::WorkOffset;
 use qymcad_toolpath::{
     ArcTo, Coolant, CycleReturn, DrillCycle, DrillSpec, Dwell, Feed, FeedRef, FeedTable, Motion, Move, MoveKind, Peck,
@@ -45,9 +46,9 @@ impl CatalogueNames {
     }
 }
 
-impl NameText for CatalogueNames {
-    fn text(&self, name: &DisplayName) -> String {
-        self.words.name(name)
+impl ShownWords for CatalogueNames {
+    fn say(&self, phrase: &Phrase) -> String {
+        self.words.say(phrase)
     }
 }
 

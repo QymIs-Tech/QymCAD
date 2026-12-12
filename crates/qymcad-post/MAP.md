@@ -100,7 +100,6 @@ What one file is written from: the program of one operation, what names it, and 
 
 - `pub enum ProgramUnits` - The units a program is written in.
 - `pub struct ProgramInfo` - What names a program and how it is measured.
-- `pub trait NameText` - The text of a name, in the person's language: the interface's words implement it, so a name the program made (a phrase) reaches the file in the words the person reads, and the post holds no words of its own.
 - `pub struct Job` - One file to write.
 
 ## `qymcad_post::motion`

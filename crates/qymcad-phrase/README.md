@@ -6,6 +6,9 @@ Layer: 0 base
 What the program says to the person before it becomes words. A module never forms text for the person: it returns a `Phrase`, a catalogue key (`Key` made by `key!`, or a plugin's own `PluginKey`, both under `MessageKey`) with typed arguments (`Arg`: a count, a length with or without its unit, an angle, a plain number with its `Precision`, a person's own text, a nested phrase, a list of names), and the interface renders it in the person's language. Every refusal, note and error type says itself through `Said`, with a `Tone` (information, done, warning, refusal, error), and `Notice` carries a phrase with its tone to the board. The crate also owns `DisplayName`, the shown name of a record (typed by the person, or made by the program from a phrase), and the language names (`LanguageCode`, a checked BCP-47 tag in canonical spelling, and `LanguageChoice`) that the words, the help and the settings all share. A function that tells the person something, or names a language, starts here.
 
 ## Doors
+- `ShownWords`, `ShownWords::say`, `ShownWords::name`, `NoWords` - THE door of the words a phrase and a shown name are
+  read as: the program reads them out of its catalogue, a check as the key; a tool comparing names and a post writing a
+  name into a program read them through it
 - `Phrase::of_key`, `Phrase::new`, `Phrase::of_plugin`, `Phrase::with` - a phrase of a key of either catalogue, of the built-in or of a plugin's catalogue, and one more named argument
 - `key!`, `Key::as_str` - a key of the built-in catalogue made from a literal, so every key is greppable
 - `MessageKey`, `MessageKey::text`, `PluginKey`, `PluginId` - where a phrase's words are looked up: the program's catalogue or a plugin's, and the key as its catalogue spells it

@@ -73,3 +73,12 @@ What a module says, before it becomes words.
 - `impl Said for Notice`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
+
+## `qymcad_phrase::shown`
+
+The words a phrase is read as, behind a trait: the program reads them out of its catalogue, a check reads a phrase
+
+- `pub trait ShownWords` - The words the person reads a phrase as, in the language chosen: what a tool compares a name it offers with the names the tree shows, and what a post writes a name into a program in.
+- `pub struct NoWords` - The words of a program that holds no catalogue (a check): a phrase is read as its key and arguments written out, so two phrases read alike exactly when they are equal.
+- `impl ShownWords for NoWords`
+  - `fn say(&self, phrase: &Phrase) -> String`

@@ -152,6 +152,9 @@ Inventory of every function, with what it takes and gives: [`crates/qymcad-phras
 
 Doors:
 
+- `ShownWords`, `ShownWords::say`, `ShownWords::name`, `NoWords` - THE door of the words a phrase and a shown name are
+  read as: the program reads them out of its catalogue, a check as the key; a tool comparing names and a post writing a
+  name into a program read them through it
 - `Phrase::of_key`, `Phrase::new`, `Phrase::of_plugin`, `Phrase::with` - a phrase of a key of either catalogue, of the built-in or of a plugin's catalogue, and one more named argument
 - `key!`, `Key::as_str` - a key of the built-in catalogue made from a literal, so every key is greppable
 - `MessageKey`, `MessageKey::text`, `PluginKey`, `PluginId` - where a phrase's words are looked up: the program's catalogue or a plugin's, and the key as its catalogue spells it
@@ -179,6 +182,7 @@ Must not:
 |---|---|---|---|
 | `qymcad_phrase::language` | The name of a language: a validated code and the person's choice of one. | `LanguageChoice`, `LanguageCode` | `as_str`, `base`, `english`, `is_english`, `parse` |
 | `qymcad_phrase` | What a module says, before it becomes words. | `Arg`, `DisplayName`, `Key`, `LengthArg`, `Measure`, `MessageKey`, `NamedArg`, `Notice`, `Phrase`, `PluginId`, `PluginKey`, `Precision`, `Said`, `Tone`, `UnitWritten` | `as_str`, `count`, `depth`, `length`, `length_digits`, `names`, `new`, `of`, `of_key`, `of_plugin`, `path`, `place`, `said`, `text`, `with` |
+| `qymcad_phrase::shown` | The words a phrase is read as, behind a trait: the program reads them out of its catalogue, a check reads a phrase | `NoWords`, `ShownWords` |  |
 
 ## qymcad-threads
 
@@ -2172,7 +2176,7 @@ Doors:
 - `Controller::parse`, `Controller::id`, `Controller::name`, `Controller::extension` - the one reader of a controller
   file, checked whole at the boundary, and what a list shows of it
 - `built_in_controllers` - the built-in controllers as the resource engine takes them
-- `emit`, `Job`, `NameText`, `GCode`, `GCode::text`, `GCode::extension` - one operation written for one controller,
+- `emit`, `Job`, `GCode`, `GCode::text`, `GCode::extension` - one operation written for one controller,
   the names said by the caller's words
 - `ProgramInfo`, `ProgramUnits` - what names a program and how it is measured; its work offset is
   `qymcad_toolpath::WorkOffset`
@@ -2187,7 +2191,7 @@ Doors:
 Must not:
 
 - run code from a controller file: what data and templates cannot say is a WebAssembly plugin's
-- know a document, a session, a screen or the words of the catalogue: a name is said by the caller's `NameText`
+- know a document, a session, a screen or the words of the catalogue: a name is said by the caller's words (`qymcad_phrase::ShownWords`)
 - depend on egui, eframe, wgpu, `qymcad-words` or a crate of a higher layer
 - write part of a file: a refusal means no text
 - hold a fact of one controller in code: every word, format and switch is in the controller's file
@@ -2197,7 +2201,7 @@ Must not:
 | `qymcad_post::controller` | A controller description read and checked: the one reader of a controller file, the resource kind it is, and the | `Controller` | `built_in_controllers`, `extension`, `id`, `name`, `parse` |
 | `qymcad_post::cycle` | A drilling cycle of the toolpath as blocks: the controller's own cycle (`G98 G83 X Y Z R Q F` ... `G80`) where it |  |  |
 | `qymcad_post::emit` | The engine: the program of one operation and one controller -> the text of one G-code file. | `GCode` | `emit`, `extension`, `text` |
-| `qymcad_post::job` | What one file is written from: the program of one operation, what names it, and the words that say a name. | `Job`, `NameText`, `ProgramInfo`, `ProgramUnits` |  |
+| `qymcad_post::job` | What one file is written from: the program of one operation, what names it, and the words that say a name. | `Job`, `ProgramInfo`, `ProgramUnits` |  |
 | `qymcad_post` | The writer of G-code and the controllers it writes for. |  |  |
 | `qymcad_post::motion` | Rapids, straight feeds and arcs as blocks: which axis words, which motion word, which feed, the arc centre or |  |  |
 | `qymcad_post::number` | The written form of a number in a word of G-code: how many decimals, whether trailing zeros stay, whether a whole | `DecimalPoint`, `LeadingZero`, `NumberFormat`, `NumberSpec`, `Places`, `Same`, `Sign`, `Zeros` | `new`, `rounded`, `same_digits`, `spec`, `write` |
@@ -3726,7 +3730,7 @@ Doors:
 - `SectionUse`, `SectionOp`, `SectionOp::copies_of`, `SectionOpHead`, `SectionCtx`, `Registry::section_of`, `Registry::section_op` - an add-on's own section of the document and its operations, which read its bytes themselves against the document, the facts of its rebuild and the copies of the bodies they need
 - `Sections`, `section_request`, `section_applied`, `BodyShapes`, `SectionDoor`, `NoSections` - the check and the document request of an operation on an add-on's section, the copies of the bodies it picks taken through the program's door when it needs them
 - `WorkbenchId::new`, `ToolId`, `CommandId`, `IconRef`, `ArticleRef`, `SlotKey::answers`, `FieldKey::answers`, `ModeKey::answers` - the ids of workbenches, tools, commands, icons, articles; whether a refusal names a slot, field or mode
-- `FontDoor`, `FontDoor::window_draws`, `NoFonts::new`, `ShownWords`, `ShownWords::name`, `NoWords`, `FileWanted` - what a tool reads besides the document: font faces, whether the window draws a letter, shown words and a shown name read in them, a file to choose
+- `FontDoor`, `FontDoor::window_draws`, `NoFonts::new`, `ShownWords`, `NoWords` (the door of `qymcad_phrase`, read here as a tool reads it), `FileWanted` - what a tool reads besides the document: font faces, whether the window draws a letter, shown words and a shown name read in them, a file to choose
 - `ToolContract`, `contract_points`, `mode_walk_pair` (`ModeWalkPair`), `ContractGap`, `CheckPoint`, `Outcome`, `DatumOutcome`, `DatumStands`, `SectionOutcome` - the contract of a tool and the points the harness checks, made from the spec; the section of an add-on by the side files and the records it holds; a datum made and the level of the component holding it
 - `ModeCase`, `SwitchCase`, `ItemCase`, `SequenceCase`, `SequenceOutcome`, `SlotHeld`, `FixtureCase`, `FixtureSetup`, `ItemNumber` - the cases a contract lists: a choice, a switch, a value of an item, a run of clicks (on another document, a choice set first; the values held, the edges lit, what it builds or the refusal of its last click), the tool on another document - a choice and a switch set before each where the field or button it reaches is offered so; on another document the switch set, the numbers of single values typed and the fields swept there (`FixtureSetup`)
 - `value_sweep`, `bad_texts`, `number_text`, `shown_text` - the numbers of a field's range that must be taken, the texts it must refuse, a number as typed, a number as typed into a field of a spec (per cent for a share)
@@ -3797,7 +3801,7 @@ Must not:
 | `qymcad_tool::layout` | THE LAYOUT OF THE BOX OF A TOOL, as its spec declares it: sections - a title, open or folded as the box opens, or | `BoxCell`, `BoxField`, `BoxLayout`, `BoxOption`, `BoxPlace`, `BoxRow`, `BoxSection`, `FoldIs`, `Opens`, `PatternDirection`, `SectionTitle`, `SlotName`, `Tag`, `TitlePart` | `box_order`, `captioned`, `field`, `lead_of`, `leads`, `led`, `names`, `of`, `option`, `pattern_directions`, `phrase`, `places`, `plain`, `section_open`, `stands_as_reference`, `tagged`, `titled`, `waits_for_its_slot` |
 | `qymcad_tool` | The contract every tool of every workbench, and every plugin tool, is written against. |  |  |
 | `qymcad_tool::pick` | A pick of the tool in hand: what is under the pointer, where it is, which keys are held, which gesture it is part | `Gesture`, `GrabReach`, `Pick`, `PointerPlace`, `SheetPlace` | `at_zoom`, `joins`, `least`, `off_view`, `on_screen`, `reach`, `same_place` |
-| `qymcad_tool::reads` | What a tool reads besides the document that the program keeps outside it - the faces a text can be written with, | `FileKinds`, `FileWanted`, `FontDoor`, `NoFonts`, `NoWords`, `ShownWords` | `new` |
+| `qymcad_tool::reads` | What a tool reads besides the document that the program keeps outside it - the faces a text can be written with, | `FileKinds`, `FileWanted`, `FontDoor`, `NoFonts` | `new` |
 | `qymcad_tool::registry::build` | The build of the registry: each workbench that is on registers, then every contribution is checked against the |  |  |
 | `qymcad_tool::registry::check` | The faults a tool's spec can hold that the type system does not refuse: keys named twice or named and not | `KeyKind`, `SpecFault` | `faults` |
 | `qymcad_tool::registry` | The registry: what every workbench that is on contributes, gathered once and checked once. The one job owned here: | `AddOnRow`, `ArticleShelf`, `ArticleUser`, `CodeKind`, `Owned`, `RegisterRefusal`, `Registrar`, `Registry`, `RegistryError`, `Shelves`, `WordShelf` | `active`, `add_ons`, `again`, `bar_tells`, `bench`, `benches`, `build`, `card`, `cards`, `command`, `commands`, `contract`, `contracts`, `faces_seen`, `grab`, `grabs`, `held_as`, `help`, `icons`, `laid`, `layouts`, `looks`, `nodes_without_reopener`, `open_freedom`, `outlines`, `panel`, `panels`, `path_switch`, `path_switches`, `picked_said`, `press_takes`, `record_card`, `reopen`, `reopener`, `rest_bar`, `rest_switches`, `section_of`, `section_op`, `section_records`, `settings`, `standing`, `status_words`, `tool`, `tool_hint`, `tools`, `tools_without_contract`, `ui_event`, `view_menu`, `words` |

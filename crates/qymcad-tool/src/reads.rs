@@ -7,7 +7,6 @@ use std::path::Path;
 use std::sync::Arc;
 
 use qymcad_fonts::{FontFace, FontRefusal, FontShelf, FontSource, LABEL_FONT};
-use qymcad_phrase::{DisplayName, Phrase};
 
 use crate::{Code, FieldKey};
 
@@ -91,27 +90,4 @@ pub enum FileKinds {
     Formats(Vec<Code>),
 }
 
-/// The words the person reads a phrase as, in the language chosen: what a tool compares a name it offers with the names
-/// the tree shows ([`crate::usual::name_apart`]). Implemented by the program over its catalogue; a tool reads it as
-/// [`crate::ToolRead::words`].
-pub trait ShownWords {
-    /// The words of `phrase`.
-    fn say(&self, phrase: &Phrase) -> String;
-
-    /// The words of the shown name `name`: a name typed as it is, a name the program made as [`ShownWords::say`] says
-    /// its phrase - what a name a tool offers or searches for is compared with.
-    fn name(&self, name: &DisplayName) -> String {
-        name.said(&|phrase| self.say(phrase))
-    }
-}
-
-/// The words of a program that holds no catalogue (a check): a phrase is read as its key and arguments written out, so
-/// two phrases read alike exactly when they are equal.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct NoWords;
-
-impl ShownWords for NoWords {
-    fn say(&self, phrase: &Phrase) -> String {
-        format!("{phrase:?}")
-    }
-}
+pub use qymcad_phrase::{NoWords, ShownWords};

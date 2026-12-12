@@ -18,7 +18,7 @@ whole. The written form of a number in a word (`NumberFormat`) is the crate's.
 - `Controller::parse`, `Controller::id`, `Controller::name`, `Controller::extension` - the one reader of a controller
   file, checked whole at the boundary, and what a list shows of it
 - `built_in_controllers` - the built-in controllers as the resource engine takes them
-- `emit`, `Job`, `NameText`, `GCode`, `GCode::text`, `GCode::extension` - one operation written for one controller,
+- `emit`, `Job`, `GCode`, `GCode::text`, `GCode::extension` - one operation written for one controller,
   the names said by the caller's words
 - `ProgramInfo`, `ProgramUnits` - what names a program and how it is measured; its work offset is
   `qymcad_toolpath::WorkOffset`
@@ -32,7 +32,7 @@ whole. The written form of a number in a word (`NumberFormat`) is the crate's.
 
 ## Must not
 - run code from a controller file: what data and templates cannot say is a WebAssembly plugin's
-- know a document, a session, a screen or the words of the catalogue: a name is said by the caller's `NameText`
+- know a document, a session, a screen or the words of the catalogue: a name is said by the caller's words (`qymcad_phrase::ShownWords`)
 - depend on egui, eframe, wgpu, `qymcad-words` or a crate of a higher layer
 - write part of a file: a refusal means no text
 - hold a fact of one controller in code: every word, format and switch is in the controller's file

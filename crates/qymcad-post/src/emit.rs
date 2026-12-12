@@ -204,7 +204,7 @@ impl<'a> Run<'a> {
                 return Err(PostRefusal::ProgramNumberOutOfFormat { number, max: *max });
             }
             let code = format!("{letter}{number:0width$}", width = usize::from(*digits));
-            let said = self.job.names.text(&self.job.info.name);
+            let said = self.job.names.name(&self.job.info.name);
             let comment = match name {
                 NameOnNumber::Comment => Some(said.as_str()),
                 NameOnNumber::Bare => None,
@@ -228,7 +228,7 @@ impl<'a> Run<'a> {
     fn step(&mut self, index: usize, step: &'a Step) -> Result<(), PostRefusal> {
         match step {
             Step::Note(name) => {
-                let text = self.job.names.text(name);
+                let text = self.job.names.name(name);
                 self.writer.comment(&text)
             }
             Step::ToolChange(change) => self.change_tool(index, change),
@@ -348,7 +348,7 @@ impl<'a> Run<'a> {
     fn value(&self, slot: Placeholder, block: BlockName, index: usize) -> Result<String, PostRefusal> {
         let controller = self.controller;
         match slot {
-            Placeholder::ProgramName => Ok(self.job.names.text(&self.job.info.name)),
+            Placeholder::ProgramName => Ok(self.job.names.name(&self.job.info.name)),
             Placeholder::ProgramNumber => Ok(match &controller.program.number {
                 ProgramNumber::Word { digits, .. } => {
                     format!("{:0width$}", self.job.info.number, width = usize::from(*digits))
@@ -369,7 +369,7 @@ impl<'a> Run<'a> {
             Placeholder::Plane => Ok(plane_word(ArcPlane::Xy).to_owned()),
             Placeholder::Offset => self.offset_word(),
             Placeholder::ToolNumber => self.tool_for(block).map(|tool| tool.number.get().to_string()),
-            Placeholder::ToolName => self.tool_for(block).map(|tool| self.job.names.text(&tool.about)),
+            Placeholder::ToolName => self.tool_for(block).map(|tool| self.job.names.name(&tool.about)),
             Placeholder::ToolDiameter => {
                 let tool = self.tool_for(block)?;
                 self.number(NumberRole::Axis, self.length_of(tool.diameter.length().mm))

@@ -12,12 +12,14 @@
 //! help and the settings all name languages and none of them may depend on another for it.
 
 mod language;
+mod shown;
 
 use std::borrow::Cow;
 
 use serde::{Deserialize, Serialize};
 
 pub use language::{LanguageChoice, LanguageCode};
+pub use shown::{NoWords, ShownWords};
 
 /// A key of the built-in catalogue (`i18n/<lang>/*.ftl`), kebab-case English, e.g. `msg-cut-removed-nothing`.
 ///

@@ -30,13 +30,6 @@ pub struct ProgramInfo {
     pub offset: WorkOffset,
 }
 
-/// The text of a name, in the person's language: the interface's words implement it, so a name the program made
-/// (a phrase) reaches the file in the words the person reads, and the post holds no words of its own.
-pub trait NameText {
-    /// The text of `name`.
-    fn text(&self, name: &DisplayName) -> String;
-}
-
 /// One file to write.
 #[derive(Clone, Copy)]
 pub struct Job<'a> {
@@ -44,6 +37,7 @@ pub struct Job<'a> {
     pub program: &'a Program,
     /// What names the program.
     pub info: &'a ProgramInfo,
-    /// The words that say a name.
-    pub names: &'a dyn NameText,
+    /// The words that say a name: the interface's, so a name the program made (a phrase) reaches the file in the
+    /// words the person reads, and the post holds no words of its own.
+    pub names: &'a dyn qymcad_phrase::ShownWords,
 }
