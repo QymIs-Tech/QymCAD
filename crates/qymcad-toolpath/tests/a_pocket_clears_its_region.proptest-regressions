@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc a16f87dd3f664de545524c0f3fcb1337bf67cf4a737e09a718fdb7b541ffaa82 # shrinks to case = Case { size: Vec2 { x: 30.0, y: 30.0 }, islands: [], share: 0.2, direction: Climb }

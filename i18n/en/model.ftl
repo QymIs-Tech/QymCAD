@@ -1530,6 +1530,13 @@ toolpath-profile-deeper-than-flutes = A depth of { $depth } runs past the flutes
 toolpath-profile-lead-on-centreline = A cutter on the contour has no side to lead in from. Choose no lead, or cut beside the contour.
 toolpath-profile-piece-not-laid = The path round contour { $chain } was not laid. Report this fault.
 toolpath-profile-lead-hits-part = A lead of contour { $chain } cuts into the part. Choose a shorter lead.
+toolpath-pocket-deeper-than-flutes = A depth of { $depth } runs past the flutes ({ $length }). Choose a longer cutter or a shallower bottom.
+toolpath-pocket-stepover-not-positive = A stepover of { $stepover } clears nothing. Enter a stepover above zero.
+toolpath-pocket-stepover-past-radius = A stepover of { $stepover } leaves ridges between the rings: it takes up to the cutter's radius ({ $radius }).
+toolpath-pocket-stock-past-tool = A stock of { $stock } takes the cutter's centre past the walls (radius { $radius }). Enter a stock above minus the radius.
+toolpath-pocket-tool-too-big = A cutter of { $diameter } fits nowhere in the pocket. Choose a smaller cutter or less stock.
+toolpath-pocket-too-many-rings = The pocket would take more than { $most } rings. Enter a larger stepover.
+toolpath-pocket-piece-not-laid = The path of the pocket was not laid. Report this fault.
 
 # The writing of G-code (qymcad-post): the names of what a controller file holds, why a file was not read and why
 # a program was not written.

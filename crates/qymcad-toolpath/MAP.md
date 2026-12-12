@@ -133,6 +133,20 @@ The pieces a profile pass runs along: the lines and arcs a controller moves by, 
 - `pub(crate) fn reversed(pieces: &[Piece]) -> Option<Vec<Piece>>` - The pieces run the other way: their order reversed, each run backwards.
 - `pub(crate) fn begun_mid_longest(pieces: Vec<Piece>, closure: Closure) -> Option<Vec<Piece>>` - A closed loop of pieces begun at the middle of its longest piece (the first of the longest where several are as long): a lead there meets the wall along a whole piece, away from the corners, and the place is the same for one loop every time it is laid.
 
+## `qymcad_toolpath::pocket`
+
+The 2D pocket: the material inside a region - an outline less its islands - cleared down to a depth, level by level,
+
+- `const MOST_RINGS: usize` - The most rings a pocket is cleared by: a region a thousand times its stepover across, past any part of a router's table cleared by a cutter of a millimetre; more is a stepover typed far too small.
+- `pub struct PocketJob` - A 2D pocket asked.
+- `struct Ring` - One loop the cutter runs round at every level, in the order it runs.
+- `impl<T: Copy> PocketJob<'_, T>`
+  - `pub fn toolpath(&self) -> Result<Toolpath, PocketRefusal>` - THE TOOLPATH OF THE POCKET: the region shrunk by the cutter's radius and the stock, then by every stepover more until nothing is left; at every level from the top down, each loop of every ring run from the innermost ring out - an outline with the cutter on its inside, an island with the cutter outside it - the way round the direction asks, the cutter plunging at the start of a loop and rising to the retract plane at its end.
+  - `fn rings(&self, keep: f64) -> Result<Vec<Ring>, PocketRefusal>` - The loops of every ring, the innermost ring first: the region shrunk by `keep`, then by every stepover more.
+  - `fn ring(&self, along: &Contour<T>, stand: Stand) -> Result<Ring, PocketRefusal>` - The loop `along`, the cutter standing `stand` of it, run the way round the direction asks from the middle of its longest piece.
+  - `fn cut(&self, writer: &mut ToolpathWriter, rings: &[Ring], levels: &[f64]) -> Result<(), MoveRefusal>` - The moves: down to the retract plane over the first loop, every level of every loop, up to the clearance.
+- `pub enum PocketRefusal` - Why a pocket was not laid.
+
 ## `qymcad_toolpath::profile::lead`
 
 The leads of a profile pass: the pieces that bring the cutter from the air onto the wall and take it off again,
@@ -243,6 +257,9 @@ How the refusals of the toolpath are told to the person: a catalogue key per var
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 - `impl Said for ProfileRefusal`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+- `impl Said for crate::PocketRefusal`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 

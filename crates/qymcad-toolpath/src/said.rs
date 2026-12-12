@@ -203,3 +203,52 @@ impl Said for ProfileRefusal {
         }
     }
 }
+
+impl Said for crate::PocketRefusal {
+    fn phrase(&self) -> Phrase {
+        use crate::PocketRefusal;
+        match *self {
+            PocketRefusal::DeeperThanFlutes { depth, flute_length } => {
+                Phrase::new(key!("toolpath-pocket-deeper-than-flutes"))
+                    .with("depth", Arg::length(depth.mm))
+                    .with("length", Arg::length(flute_length.mm))
+            }
+            PocketRefusal::StepoverNotPositive { stepover } => {
+                Phrase::new(key!("toolpath-pocket-stepover-not-positive")).with("stepover", Arg::length(stepover.mm))
+            }
+            PocketRefusal::StepoverPastRadius { stepover, radius } => {
+                Phrase::new(key!("toolpath-pocket-stepover-past-radius"))
+                    .with("stepover", Arg::length(stepover.mm))
+                    .with("radius", Arg::length(radius.mm))
+            }
+            PocketRefusal::StockPastTool { stock, radius } => Phrase::new(key!("toolpath-pocket-stock-past-tool"))
+                .with("stock", Arg::length(stock.mm))
+                .with("radius", Arg::length(radius.mm)),
+            PocketRefusal::ToolTooBig { diameter } => {
+                Phrase::new(key!("toolpath-pocket-tool-too-big")).with("diameter", Arg::length(diameter.mm))
+            }
+            PocketRefusal::TooManyRings { most } => {
+                Phrase::new(key!("toolpath-pocket-too-many-rings")).with("most", Arg::count(most))
+            }
+            PocketRefusal::Input(cause) => cause.phrase(),
+            PocketRefusal::Offset(cause) => cause.phrase(),
+            PocketRefusal::PieceNotLaid => Phrase::new(key!("toolpath-pocket-piece-not-laid")),
+            PocketRefusal::Move(cause) => cause.phrase(),
+        }
+    }
+
+    fn tone(&self) -> Tone {
+        use crate::PocketRefusal;
+        match self {
+            PocketRefusal::DeeperThanFlutes { .. }
+            | PocketRefusal::StepoverNotPositive { .. }
+            | PocketRefusal::StepoverPastRadius { .. }
+            | PocketRefusal::StockPastTool { .. }
+            | PocketRefusal::ToolTooBig { .. }
+            | PocketRefusal::TooManyRings { .. } => Tone::Refusal,
+            PocketRefusal::Offset(_) | PocketRefusal::PieceNotLaid => Tone::Error,
+            PocketRefusal::Input(cause) => cause.tone(),
+            PocketRefusal::Move(cause) => cause.tone(),
+        }
+    }
+}

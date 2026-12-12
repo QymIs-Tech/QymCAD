@@ -815,6 +815,9 @@ Doors:
 - `Move::new`, `Move::kind`, `Move::motion`, `Move::to`, `MoveKind`, `Motion`, `Motion::to`, `Motion::shape`, `Motion::feed`, `MotionShape`, `ArcTo`, `ArcTo::curve` - one move, what it does for the cut and how it goes; an arc move read as the exact plane arc it runs on
 - `FeedRef`, `FeedTable`, `FeedTable::feed` - the feed a move names and the table it is read from
 - `ToolpathWriter::new`, `ToolpathWriter::push`, `ToolpathWriter::at`, `ToolpathWriter::finish`, `Toolpath`, `Toolpath::feeds`, `Toolpath::moves`, `Toolpath::legs`, `Leg`, `Start` - the moves of one operation, written move by move with where the cutter stands, read back with where each move starts
+- `PocketJob`, `PocketJob::toolpath`, `PocketRefusal` - THE 2D pocket: a region (an outline less its islands) cleared level by
+  level along rings of the region shrunk by the cutter's radius and every stepover (`Region::shrunk`), innermost first;
+  a stepover up to the radius clears every place the cutter reaches
 - `Toolpath::drawn`, `Leg::laid`, `DrawnRun`, `RunKind`, `RunKind::of` - THE drawing of a path: a move laid as points (an arc within a
   sag, its Z run along its turn, its ends the move's own), the path as runs of one kind of motion (rapid, cut, lead,
   plunge) joined end to end
@@ -845,6 +848,7 @@ Must not:
 | `qymcad_toolpath::moves` | The moves of one cutter and the toolpath of one operation: where the cutter goes, what that move does for the | `ArcTo`, `FeedRef`, `FeedTable`, `Leg`, `Motion`, `MotionShape`, `Move`, `MoveKind`, `MoveRefusal`, `Start`, `Toolpath`, `ToolpathWriter` | `at`, `curve`, `feed`, `feeds`, `finish`, `kind`, `legs`, `motion`, `moves`, `new`, `push`, `shape`, `to` |
 | `qymcad_toolpath::offset` | The work offset of a setup: which of the controller's offsets (`G54`, `G55`, ...) holds its zero. The one job owned | `WorkOffset` | `index`, `new`, `whole` |
 | `qymcad_toolpath::piece` | The pieces a profile pass runs along: the lines and arcs a controller moves by, laid from the exact curves of a |  |  |
+| `qymcad_toolpath::pocket` | The 2D pocket: the material inside a region - an outline less its islands - cleared down to a depth, level by level, | `PocketJob`, `PocketRefusal` | `toolpath` |
 | `qymcad_toolpath::profile::lead` | The leads of a profile pass: the pieces that bring the cutter from the air onto the wall and take it off again, |  |  |
 | `qymcad_toolpath::profile` | The 2D profile: the cutter run along chains of plane curves, beside them or on them, level by level down to the | `Direction`, `ProfileJob`, `ProfileRefusal`, `Side` | `toolpath` |
 | `qymcad_toolpath::program` | The program a post writes into one file: the toolpaths of the operations and the steps around them - notes, tool | `Coolant`, `CycleReturn`, `DrillCycle`, `DrillSpec`, `Dwell`, `Peck`, `Program`, `ProgramRefusal`, `ProgramWriter`, `Spindle`, `SpindleTurn`, `Step`, `ToolChange` | `coolant`, `drill`, `dwell`, `finish`, `new`, `note`, `spec`, `spindle`, `steps`, `strokes`, `time`, `tool_change`, `toolpath` |

@@ -26,6 +26,7 @@ mod input;
 mod moves;
 mod offset;
 mod piece;
+mod pocket;
 mod profile;
 mod program;
 mod rate;
@@ -38,6 +39,7 @@ pub use moves::{
     ArcTo, FeedRef, FeedTable, Leg, Motion, MotionShape, Move, MoveKind, MoveRefusal, Start, Toolpath, ToolpathWriter,
 };
 pub use offset::WorkOffset;
+pub use pocket::{PocketJob, PocketRefusal};
 pub use profile::{Direction, ProfileJob, ProfileRefusal, Side};
 pub use program::{
     Coolant, CycleReturn, DrillCycle, DrillSpec, Dwell, Peck, Program, ProgramRefusal, ProgramWriter, Spindle,
