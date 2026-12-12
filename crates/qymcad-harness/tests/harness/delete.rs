@@ -173,9 +173,7 @@ fn a_body_is_deleted_by_the_earliest_node_that_made_it_after_one_question() {
 /// part gone changes all it covered.
 fn changed(driver: &mut Driver, before: &qymcad_raster::Picture) -> f64 {
     let now = driver.picture(qymcad_harness::CHECK_PICTURE).expect("a picture of the view");
-    let differ = now.pixels().iter().zip(before.pixels()).filter(|(a, b)| a != b).count();
-    let total = now.pixels().len().max(1);
-    f64::from(u32::try_from(differ).unwrap_or(u32::MAX)) / f64::from(u32::try_from(total).unwrap_or(u32::MAX))
+    crate::pictures_apart(qymcad_harness::Against { want: before, got: &now })
 }
 
 /// The share of the view a deleted rounding may change: a rounding R2 of one edge is a sliver of the part, the part

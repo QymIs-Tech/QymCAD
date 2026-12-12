@@ -55,10 +55,12 @@ pub(crate) enum JobOf {
     Other,
 }
 
-/// A drawing landed: the shape drawn, or the kernel's refusal; the job it ran as tells which shape it answers.
+/// A drawing landed: the shape drawn, or the kernel's refusal; the job it ran as tells which shape it answers. It
+/// carries the work its job did on its own thread, counted on the thread it lands on.
 #[derive(Debug)]
 pub(crate) struct ShapeLanded {
     answer: ShapeDrawn,
+    work: qymcad_math::work::WorkDone,
 }
 
 impl ShapeLanded {
@@ -103,6 +105,8 @@ impl DrawingsSeat {
 
     /// A drawing landed as the job `id`; [`JobOf::Other`] when no drawing of the seat runs as that job.
     pub(crate) fn landed(&mut self, id: JobId, landed: ShapeLanded) -> JobOf {
+        // the drawing ran on a thread of the jobs: its work is counted where the session asked for it
+        qymcad_math::work::took_over(landed.work);
         self.settle(id, landed.answer)
     }
 
@@ -137,15 +141,16 @@ pub(crate) fn draw_spec() -> JobSpec {
 
 /// The job drawing the shape of `bytes` ([`qymcad_kernel_port::KernelSession::drawn`]) on a kernel session of its own
 /// that holds no body, so the drawing holds no lock of the document; counted as
-/// [`qymcad_math::work::WorkKind::ShapeDrawn`] on the thread that draws it.
+/// [`qymcad_math::work::WorkKind::ShapeDrawn`] on the thread that draws it, handed back with the drawing.
 fn draw_job(bytes: Arc<[u8]>, kernel: SideKernel) -> Box<dyn Job<JobOut>> {
     Box::new(move |_watch: &JobWatch<'_>| {
-        qymcad_math::work::did(qymcad_math::work::WorkKind::ShapeDrawn, 1);
-        let session = kernel.session();
-        let answer = match session.drawn(&ShapeBytes::new(bytes.to_vec())) {
-            Ok(drawn) => ShapeDrawn::Drawn(Arc::new(drawn)),
-            Err(refused) => ShapeDrawn::Refused(refused.reason),
-        };
-        JobEnd::Finished(JobOut::Drawn(ShapeLanded { answer }))
+        let qymcad_math::work::Counted { answer, work } = qymcad_math::work::counted(|| {
+            qymcad_math::work::did(qymcad_math::work::WorkKind::ShapeDrawn, 1);
+            match kernel.session().drawn(&ShapeBytes::new(bytes.to_vec())) {
+                Ok(drawn) => ShapeDrawn::Drawn(Arc::new(drawn)),
+                Err(refused) => ShapeDrawn::Refused(refused.reason),
+            }
+        });
+        JobEnd::Finished(JobOut::Drawn(ShapeLanded { answer, work }))
     })
 }

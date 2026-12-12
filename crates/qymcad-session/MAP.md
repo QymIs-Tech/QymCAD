@@ -117,7 +117,7 @@ The seat of the drawings of exact shapes no document holds as bodies: the copy o
   - `pub(crate) fn ended(&mut self, id: JobId) -> JobOf` - The job `id` ended without an answer; [`JobOf::Other`] when no drawing of the seat runs as that job.
   - `fn settle(&mut self, id: JobId, answer: ShapeDrawn) -> JobOf` - The drawing running as `id` answered `answer`.
 - `pub(crate) fn draw_spec() -> JobSpec` - The spec of a drawing: quiet, run to its end (a drawing is short beside a rebuild and is kept for the document).
-- `fn draw_job(bytes: Arc<[u8]>, kernel: SideKernel) -> Box<dyn Job<JobOut>>` - The job drawing the shape of `bytes` ([`qymcad_kernel_port::KernelSession::drawn`]) on a kernel session of its own that holds no body, so the drawing holds no lock of the document; counted as [`qymcad_math::work::WorkKind::ShapeDrawn`] on the thread that draws it.
+- `fn draw_job(bytes: Arc<[u8]>, kernel: SideKernel) -> Box<dyn Job<JobOut>>` - The job drawing the shape of `bytes` ([`qymcad_kernel_port::KernelSession::drawn`]) on a kernel session of its own that holds no body, so the drawing holds no lock of the document; counted as [`qymcad_math::work::WorkKind::ShapeDrawn`] on the thread that draws it, handed back with the drawing.
 
 ## `qymcad_session::export`
 

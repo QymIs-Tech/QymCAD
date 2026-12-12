@@ -41,7 +41,8 @@ pub(crate) enum LaidFit {
     /// Nothing to frame.
     #[default]
     Done,
-    /// An add-on was entered: the view is framed on what it lays as soon as every shape is drawn.
+    /// An add-on was entered: the view is framed on what it lays as soon as every shape is drawn and one at least is;
+    /// while it lays nothing the framing waits.
     Wanted,
 }
 
@@ -78,6 +79,13 @@ fn add_on_changed(world: &mut World, was: Option<&qymcad_tool::WorkbenchId>) {
         }
         (Some(_), Some(_)) => world.laid_fit = LaidFit::Wanted,
     }
+}
+
+/// WHETHER THE VIEW IS TO BE FRAMED NOW on what the add-on lays: framing wanted, every shape drawn, and one at least
+/// laid - while nothing is (no part brought in, or "Bring part in" in hand, which lays nothing) the framing waits for
+/// the first copy, so the first part brought in stands framed on its table.
+pub(crate) fn fit_due(world: &World) -> bool {
+    world.laid_fit == LaidFit::Wanted && world.laid.waits == LaidWait::Settled && !world.laid.bodies.is_empty()
 }
 
 /// THE BODIES LAID NOW where the person stands, as `held` says what the tool in hand holds: what each workbench names,

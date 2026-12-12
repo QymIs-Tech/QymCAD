@@ -340,6 +340,22 @@ pub(crate) fn tick_left_of(driver: &Driver, line: egui::Rect) -> Option<qymcad::
 }
 
 /// THE ROW OF THE TREE of the record `id` ([`Driver::tree_row_of`]); the check stops when the tree does not show it.
+/// The share of the pixels two pictures of one view or window may differ in and be one picture: the released
+/// comparison's.
+pub(crate) const SAME_SHARE: f64 = 0.002;
+
+/// THE SHARE OF THE PIXELS the picture got differs from the one wanted in; all of them where their sizes differ: the one
+/// comparison of two pictures the checks make.
+pub(crate) fn pictures_apart(pair: qymcad_harness::Against<&qymcad_raster::Picture>) -> f64 {
+    let qymcad_harness::Against { want, got } = pair;
+    if want.size() != got.size() {
+        return 1.0;
+    }
+    let differ = want.pixels().iter().zip(got.pixels()).filter(|(a, b)| a != b).count();
+    let total = want.pixels().len().max(1);
+    f64::from(u32::try_from(differ).unwrap_or(u32::MAX)) / f64::from(u32::try_from(total).unwrap_or(u32::MAX))
+}
+
 pub(crate) fn row_rect(driver: &Driver, id: qymcad_doc::AnyId) -> egui::Rect {
     driver.tree_row_of(id).unwrap_or_else(|error| panic!("the row of {id:?} is in the tree: {error:?}"))
 }

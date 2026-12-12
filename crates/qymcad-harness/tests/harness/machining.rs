@@ -7,7 +7,7 @@ use qymcad_doc::Section;
 use qymcad_phrase::key;
 use qymcad_tool::{Aim, CommandId, WorkbenchId};
 
-use qymcad_harness::{Driver, Fixture};
+use qymcad_harness::{Against, Driver, Fixture};
 
 /// The Machining switched on on the page of the add-ons, the settings closed again.
 fn machining_on(driver: &mut Driver) {
@@ -628,4 +628,76 @@ fn a_part_searched_by_a_share_of_its_name_is_listed_and_brought_in_by_enter_on_i
         .expect("the tool waits for the next part");
     assert_eq!(listed, vec![other_name], "the part brought in is listed no more, the other still is");
     driver.quit();
+}
+
+/// The picture of the view as it stands, the program come to rest.
+fn view_picture(driver: &mut Driver) -> qymcad_raster::Picture {
+    driver.settle().expect("the program comes to rest");
+    driver.picture(qymcad_harness::CHECK_PICTURE).expect("a picture of the view")
+}
+
+/// THE PICTURE OF THE MACHINING IS ITS COPY ON ITS TABLE, WHATEVER THE CAD DOES: the block with its hole brought in, the
+/// picture of the Machining is another than the CAD's; the hole deleted in the CAD - the CAD's picture changes, the
+/// Machining's does not (a body of the CAD drawn there would fill the hole of the copy); the block deleted in the CAD -
+/// the Machining's picture still the same, and another than the empty CAD's. The copy is drawn once on the whole way.
+#[test]
+fn the_picture_of_the_machining_is_its_copy_whatever_the_cad_does_and_the_copy_is_drawn_once() {
+    let mut driver = crate::start("machining-picture");
+    Fixture::BlockWithHole.build(&mut driver).expect("the block with its hole");
+    machining_on(&mut driver);
+    driver.click_aim(&Aim::Face(BESIDE_THE_HOLE)).expect("the block is selected");
+    driver.settle().expect("the program comes to rest");
+    let cad_before = view_picture(&mut driver);
+    let before = qymcad_math::work::done_here();
+    press_machining(&mut driver);
+    bring_in(&mut driver);
+    assert_eq!(held(&driver).parts, 1, "GUARD: the block came in");
+    driver.escape().expect("the tool put down");
+    let machining = view_picture(&mut driver);
+    assert!(
+        crate::pictures_apart(Against { want: &cad_before, got: &machining }) > crate::SAME_SHARE,
+        "the Machining shows its copy on its table, not the CAD"
+    );
+    press_machining(&mut driver);
+    let hole = driver.last_node(Some(qymcad_doc::FeatureCode::Hole)).expect("the hole");
+    driver.click(crate::row_rect(&driver, hole).center()).expect("the hole's row");
+    driver.key(egui::Key::Delete).expect("delete");
+    driver.press(key!("confirm-yes")).expect("the delete confirmed");
+    let cad_changed = view_picture(&mut driver);
+    assert!(
+        crate::pictures_apart(Against { want: &cad_before, got: &cad_changed }) > crate::SAME_SHARE,
+        "GUARD: the hole deleted changed the CAD's picture"
+    );
+    press_machining(&mut driver);
+    let kept = view_picture(&mut driver);
+    let off = crate::pictures_apart(Against { want: &machining, got: &kept });
+    assert!(
+        off <= crate::SAME_SHARE,
+        "the hole deleted in the CAD changed the Machining's picture by {:.3} %",
+        off * 100.0
+    );
+    press_machining(&mut driver);
+    // the block selected in the view and deleted, as a person deletes what they see
+    driver.click_aim(&Aim::Face(BESIDE_THE_HOLE)).expect("the block is selected");
+    driver.settle().expect("the program comes to rest");
+    driver.key(egui::Key::Delete).expect("delete");
+    driver.press(key!("confirm-yes")).expect("the delete confirmed");
+    driver.settle().expect("the rebuild lands");
+    assert_eq!(bodies_drawn(&mut driver), 0, "GUARD: the block is gone from the CAD");
+    let cad_empty = view_picture(&mut driver);
+    press_machining(&mut driver);
+    let standing = view_picture(&mut driver);
+    let off = crate::pictures_apart(Against { want: &machining, got: &standing });
+    assert!(
+        off <= crate::SAME_SHARE,
+        "the block deleted in the CAD changed the Machining's picture by {:.3} %",
+        off * 100.0
+    );
+    assert!(
+        crate::pictures_apart(Against { want: &cad_empty, got: &standing }) > crate::SAME_SHARE,
+        "the copy stands where the CAD has nothing"
+    );
+    let drawn = qymcad_math::work::done_here().since(before).of(qymcad_math::work::WorkKind::ShapeDrawn);
+    driver.quit();
+    assert_eq!(drawn, 1, "the copy is drawn once on the whole way");
 }

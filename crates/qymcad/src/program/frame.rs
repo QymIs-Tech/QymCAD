@@ -99,17 +99,16 @@ impl FrameHost<Ask> for Program {
         let held = super::tool::held_records(&self.hand.tools);
         self.world.laid = crate::laid::laid_now(&self.world, &held);
         crate::laid::let_go_unlaid(&mut self.world);
-        match (self.world.laid.waits, self.world.laid_fit) {
-            (crate::laid::LaidWait::Drawing, _) => ctx.request_repaint(),
-            (crate::laid::LaidWait::Settled, crate::laid::LaidFit::Wanted) => {
-                // every shape of the add-on drawn: the view framed on them, once, where the 3D view is shown
-                self.world.laid_fit = crate::laid::LaidFit::Done;
-                if self.space_framed() {
-                    self.answer(Ask::Fit);
-                }
-                ctx.request_repaint();
+        if self.world.laid.waits == crate::laid::LaidWait::Drawing {
+            ctx.request_repaint();
+        }
+        if crate::laid::fit_due(&self.world) {
+            // every shape of the add-on drawn: the view framed on them, once, where the 3D view is shown
+            self.world.laid_fit = crate::laid::LaidFit::Done;
+            if self.space_framed() {
+                self.answer(Ask::Fit);
             }
-            (crate::laid::LaidWait::Settled, crate::laid::LaidFit::Done) => {}
+            ctx.request_repaint();
         }
         self.left_document();
         self.world.updates.frame(&mut self.world.store);
