@@ -102,7 +102,6 @@ The door tools ask without holding the session ([`OpDoor`]): the check of a requ
 
 The seat of the drawings of exact shapes no document holds as bodies: the copy of a part an add-on keeps in a side
 
-- `pub enum ShapeDrawn` - What the seat answers of one shape.
 - `enum DrawState` - Where a drawing stands.
 - `pub(crate) struct DrawingsSeat` - The drawings asked, by the digest of the shape's bytes.
 - `pub(crate) enum JobOf` - Whose a job that ended is.
@@ -236,6 +235,7 @@ The facts of the latest derived data, as the checks and the writes of the operat
   - `fn clashes(&self, assembly: Id<ComponentRec>) -> ClashFacts`
   - `fn pull(&self, ask: PullAsk) -> PullFacts` - The lead of the drag by the one rule of the operations ([`drag_lead`]); a mechanism pulled by the rebuild's pull ([`pull_poses`]); a component nothing holds carried by the pointer's move as it is.
   - `fn surface_kinds(&self, ask: KindsAsk) -> KindFacts` - The count of the session's seat of counts: what landed for the body, its derived revision and the settings, or the count noted for the next tick to start.
+  - `fn drawn_shape(&self, side: &qymcad_doc::SideFile) -> qymcad_ops::ShapeDrawn`
   - `fn freedom(&self, component: Id<ComponentRec>) -> Option<u32>` - The rebuild's count over the stack ([`component_freedom`]), remembered per revision in the seat; the facts of a check, with no seat, count it afresh.
   - `fn rule_state(&self, rule: AnyId) -> RuleState`
   - `fn datum_at(&self, datum: AnyId) -> Option<DatumAt>`
@@ -855,7 +855,6 @@ What the window, the tools and the harness read of the session: the document sho
   - `pub fn dialogs(&self) -> &'s [Dialog]` - The questions waiting for the person, oldest first.
   - `pub fn pending(&self) -> Option<&'s PendingLanding>` - A file read and waiting for the person's answer before it lands ([`Session::answer`]).
   - `pub fn clipboard(&self) -> Option<&'s Clip>` - What the last copy or cut took, for a paste to put back.
-  - `pub fn drawn_shape(&self, side: &qymcad_doc::SideFile) -> crate::ShapeDrawn` - THE DRAWING OF THE EXACT SHAPE `side` (a copy an add-on keeps in a side file of its section), from the seat of drawings: what landed for its digest, or the shape noted for the next tick to draw.
   - `pub fn facts(&self) -> Facts` - The facts of the latest derived data, read against the revision shown: what the checks of the operations read, handed to the read view of a tool so its hooks read the same.
   - `pub fn trials(&self) -> Trials<'s>` - The trials of the kernel and the solver a tool's hooks read (`ToolRead::probe`): the ones the check a tool asks reads at the revisions shown, so a tool says before Apply what that check and the run will find.
   - `pub fn sketch_readings_anew(&self) -> u64` - How many sketch problems the trials of this document read anew, solved and diagnosed, the badges, the freedom and the checks of a sketch reading through them: what a drag held over a sketch costs past its own solves.

@@ -187,6 +187,12 @@ pub trait DerivedFacts {
     /// [`KindFacts::Counting`] until it lands; asked again with the same body and settings, it answers what landed.
     fn surface_kinds(&self, ask: KindsAsk) -> KindFacts;
 
+    /// THE DRAWING OF THE EXACT SHAPE `side` - a copy an add-on keeps in a side file of its section - from the one
+    /// seat of drawings the view draws from: what landed for its digest, or [`ShapeDrawn::Waiting`] while a job of
+    /// the next tick draws it; a tool reads the copy the view shows. The facts a check of an operation reads draw
+    /// nothing: [`ShapeDrawn::Unfinished`].
+    fn drawn_shape(&self, side: &qymcad_doc::SideFile) -> ShapeDrawn;
+
     /// How many freedoms the whole stack of joints, mates and relations leaves a component where the last solve put
     /// it: the motions of the chain that move it counted, not only the joints standing on it (a part held rigidly to a
     /// free chain moves with the chain). 0 for a grounded component, 6 for one nothing holds. `None` when nothing is
@@ -343,6 +349,19 @@ pub struct KindsAsk {
     pub body: BodyRef,
     /// How strictly it is recognised.
     pub settings: RecogniseSettings,
+}
+
+/// What the seat of drawings answers of one shape ([`DerivedFacts::drawn_shape`]).
+#[derive(Clone, Debug, PartialEq)]
+pub enum ShapeDrawn {
+    /// Drawn: shared by every frame that shows it.
+    Drawn(std::sync::Arc<qymcad_kernel_port::Drawn>),
+    /// Asked; drawn by a job of the next tick, or running now.
+    Waiting,
+    /// The kernel did not draw it, for this reason.
+    Refused(qymcad_kernel_port::RefusalReason),
+    /// Its job ended without an answer, or nothing draws here: the shape is not drawn in this run.
+    Unfinished,
 }
 
 /// The regions of each kind of surface a mesh body holds ([`DerivedFacts::surface_kinds`]).
@@ -602,6 +621,10 @@ impl DerivedFacts for NothingDerived {
 
     fn edges_on_face(&self, _body: BodyRef, _face: NameId) -> Vec<NameId> {
         Vec::new()
+    }
+
+    fn drawn_shape(&self, _side: &qymcad_doc::SideFile) -> ShapeDrawn {
+        ShapeDrawn::Unfinished
     }
 
     fn seen_place(&self, _body: BodyRef, _name: NameId) -> Option<PlaceHint> {

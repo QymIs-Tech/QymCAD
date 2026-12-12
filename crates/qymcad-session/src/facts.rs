@@ -80,6 +80,8 @@ pub(crate) struct Seat {
     pub(crate) freedoms: Arc<Mutex<FreedomMemo>>,
     /// The counts of surfaces of mesh bodies, started by the session's tick and answered when they land.
     pub(crate) kinds: Arc<Mutex<KindsSeat>>,
+    /// The drawings of the copies the add-ons keep: the seat the view draws from.
+    pub(crate) drawings: Arc<Mutex<crate::drawings::DrawingsSeat>>,
     /// The one thread budget.
     pub(crate) threads: ThreadBudget,
 }
@@ -544,6 +546,11 @@ impl DerivedFacts for Facts {
         let key = KindsKey::of(body, &self.derived, ask.settings);
         let mut kinds = seat.kinds.lock().unwrap_or_else(PoisonError::into_inner);
         kinds.answer(key, &self.derived, ask.settings)
+    }
+
+    fn drawn_shape(&self, side: &qymcad_doc::SideFile) -> qymcad_ops::ShapeDrawn {
+        let Some(seat) = &self.seat else { return qymcad_ops::ShapeDrawn::Unfinished };
+        seat.drawings.lock().unwrap_or_else(PoisonError::into_inner).answer(side.digest(), side.bytes())
     }
 
     /// The rebuild's count over the stack ([`component_freedom`]), remembered per revision in the seat; the facts of a

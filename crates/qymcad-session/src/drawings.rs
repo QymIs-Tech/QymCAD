@@ -1,5 +1,5 @@
 //! The seat of the drawings of exact shapes no document holds as bodies: the copy of a part an add-on keeps in a side
-//! file of its section ([`SessionView::drawn_shape`](crate::SessionView::drawn_shape)). The one job owned here: a
+//! file of its section, read through the facts ([`qymcad_ops::DerivedFacts::drawn_shape`]). The one job owned here: a
 //! drawing asked through a read view is noted as wanted, drawn by a job of the one job runner the next tick starts on a
 //! kernel session of its own that holds no body (reading and meshing a shape takes long on a large part, and a frame
 //! never waits for it), and answered from what landed, by the digest of the side file.
@@ -11,24 +11,12 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use qymcad_jobs::{Job, JobEnd, JobId, JobKind, JobSpec, JobWatch, Presence, Stoppable};
-use qymcad_kernel_port::{Drawn, RefusalReason, ShapeBytes};
+use qymcad_kernel_port::{RefusalReason, ShapeBytes};
+use qymcad_ops::ShapeDrawn;
 use qymcad_phrase::{Phrase, key};
 
 use crate::output::JobOut;
 use crate::side_kernel::SideKernel;
-
-/// What the seat answers of one shape.
-#[derive(Clone, Debug, PartialEq)]
-pub enum ShapeDrawn {
-    /// Drawn: shared by every frame that shows it.
-    Drawn(Arc<Drawn>),
-    /// Asked; drawn by a job of the next tick, or running now.
-    Waiting,
-    /// The kernel did not draw it, for this reason.
-    Refused(RefusalReason),
-    /// Its job ended without an answer: the shape is not drawn in this run.
-    Unfinished,
-}
 
 /// Where a drawing stands.
 enum DrawState {

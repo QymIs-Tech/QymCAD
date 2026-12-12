@@ -579,6 +579,7 @@ The facts of the derived data a check or an apply may read: what the rebuild and
 - `pub struct PullAsk` - A body of a component grabbed and pulled ([`DerivedFacts::pull`]).
 - `pub enum PullFacts` - What a pull leads and where it puts what it moves ([`DerivedFacts::pull`]).
 - `pub struct KindsAsk` - A mesh body asked how many regions of each kind of surface it holds ([`DerivedFacts::surface_kinds`]).
+- `pub enum ShapeDrawn` - What the seat of drawings answers of one shape ([`DerivedFacts::drawn_shape`]).
 - `pub enum KindFacts` - The regions of each kind of surface a mesh body holds ([`DerivedFacts::surface_kinds`]).
 - `pub enum BodyMade` - What a body is made of.
 - `pub struct MeshCounts` - The counts of a mesh.
@@ -620,6 +621,7 @@ The facts of the derived data a check or an apply may read: what the rebuild and
   - `fn edge_facts(&self, _body: BodyRef, _edge: &TopoRef) -> Option<EdgeFacts>`
   - `fn vertex_at(&self, _body: BodyRef, _vertex: &TopoRef) -> Option<Point3>`
   - `fn edges_on_face(&self, _body: BodyRef, _face: NameId) -> Vec<NameId>`
+  - `fn drawn_shape(&self, _side: &qymcad_doc::SideFile) -> ShapeDrawn`
   - `fn seen_place(&self, _body: BodyRef, _name: NameId) -> Option<PlaceHint>`
   - `fn names_now(&self, _body: BodyRef, _reference: &TopoRef) -> Option<Vec<NameId>>`
   - `fn blend_chain(&self, _ask: BlendChainAsk<'_>) -> ChainFacts`

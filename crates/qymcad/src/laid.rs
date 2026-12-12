@@ -1,13 +1,13 @@
 //! What the workbench worked in lays in the view, made ready for the scene once a frame: every exact shape it keeps
-//! drawn through the session's seat of drawings ([`qymcad_session::SessionView::drawn_shape`]), and the plate it asks
+//! drawn through the session's seat of drawings ([`qymcad_ops::DerivedFacts::drawn_shape`]), and the plate it asks
 //! under them. The one job owned here: the shapes a workbench names turned into the bodies the scene lays, whether one
 //! still waits to be drawn, so the window draws the frame that shows it, and the view framed on them once they are
 //! drawn as an add-on is entered - the view of the CAD put aside, given back on leaving.
 
 use std::sync::Arc;
 
+use qymcad_ops::ShapeDrawn;
 use qymcad_scene::{LaidBody, LaidPlate};
-use qymcad_session::ShapeDrawn;
 
 use crate::program::World;
 use crate::program::tool::Holding;
@@ -89,11 +89,14 @@ pub(crate) fn fit_due(world: &World) -> bool {
 /// drawn by the session; a shape the kernel refused is left out.
 pub(crate) fn laid_now(world: &World, held: &Holding) -> LaidNow {
     let asked = world.with_bench(held, |view| world.registry.laid(view));
-    let read = world.session.read();
+    if asked.is_empty() {
+        return LaidNow::default();
+    }
+    let facts = world.session.read().facts();
     let mut now = LaidNow::default();
     for laid in asked {
         for shape in laid.shapes {
-            match read.drawn_shape(&shape.shape) {
+            match qymcad_ops::DerivedFacts::drawn_shape(&facts, &shape.shape) {
                 ShapeDrawn::Drawn(drawn) => now.bodies.push(LaidBody {
                     item: shape.item,
                     built: Arc::clone(&drawn.built),
