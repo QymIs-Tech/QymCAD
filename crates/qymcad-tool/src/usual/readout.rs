@@ -29,7 +29,7 @@ pub fn value_words(doc: &DocView<'_>, value: &SlotValue) -> Option<Arg> {
         }
         SlotValue::Item(Picked { item: ItemRef::Record(record), sub: None }) => Some(display_name(doc, *record).into()),
         SlotValue::Item(Picked { item: _, sub: Some(face) }) if face.kind() == TopoKind::Face => {
-            let part = doc.timeline().node(face.body().node)?.part;
+            let part = doc.timeline().node(face.body()?.node)?.part;
             Some(phrase(key!("sk-on-body-face"), "name", display_name(doc, AnyId::Component(part)).into()))
         }
         SlotValue::Axis(AxisRef::Edge(_) | AxisRef::FaceAxis(_))

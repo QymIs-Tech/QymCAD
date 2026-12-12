@@ -130,14 +130,15 @@ impl CountEnds {
     ) -> Vec<HandlePlace> {
         let mut places = Vec::new();
         for edge in edges_with_shares(keys, state) {
-            let Some(ends) = read.facts.edge_vertices(edge.body(), &bare(edge.name())) else { continue };
+            let Some(body) = edge.body() else { continue };
+            let Some(ends) = read.facts.edge_vertices(body, &bare(edge.name())) else { continue };
             let from = self.counted_from(state, edge.name()).unwrap_or(ends.start);
             let at_start = from == ends.start;
             let to = if at_start { ends.end } else { ends.start };
             // out of the end, away from the edge: along the edge an arrow covers the edge and the arrows of the points,
             // and a click meant for the edge or a press meant for a point is the arrow's
             let share = if at_start { 0.0 } else { 1.0 };
-            let Some(on) = read.facts.edge_at(edge.body(), &bare(edge.name()), Relative::of(share)) else { continue };
+            let Some(on) = read.facts.edge_at(body, &bare(edge.name()), Relative::of(share)) else { continue };
             places.push(HandlePlace {
                 handle: self.handle.clone(),
                 at: on.at,
@@ -153,7 +154,8 @@ impl CountEnds {
     /// body ends the edge at; from its start otherwise - nothing set, a closed edge, an edge not built.
     pub(super) fn counting(&self, state: &ToolState, read: &ToolRead<'_>, edge: qymcad_select::SubRef) -> Counting {
         let Some(from) = self.counted_from(state, edge.name()) else { return Counting::FromStart };
-        match read.facts.edge_vertices(edge.body(), &bare(edge.name())) {
+        let Some(body) = edge.body() else { return Counting::FromStart };
+        match read.facts.edge_vertices(body, &bare(edge.name())) {
             Some(ends) if ends.end == from && ends.start != from => Counting::FromEnd,
             Some(_) | None => Counting::FromStart,
         }

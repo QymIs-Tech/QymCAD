@@ -41,8 +41,8 @@ pub(super) fn path_held(slot: &SlotKey, state: &ToolState, read: &ToolRead<'_>) 
         };
     }
     let edges: Vec<_> = values.iter().filter_map(element_of).filter(|e| e.sub.kind() == TopoKind::Edge).collect();
-    let Some(body) = edges.first().map(|edge| edge.sub.body()) else { return PathHeld::Nothing };
-    let picks = edges.iter().filter(|edge| edge.sub.body() == body).map(|edge| seen_pick(read, *edge)).collect();
+    let Some(body) = edges.first().map(|edge| edge.body) else { return PathHeld::Nothing };
+    let picks = edges.iter().filter(|edge| edge.body == body).map(|edge| seen_pick(read, *edge)).collect();
     PathHeld::Path(SweepPath::Edges(EdgePath { body, edges: TopoRef::picks(picks) }))
 }
 

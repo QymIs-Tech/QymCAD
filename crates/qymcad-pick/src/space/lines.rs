@@ -4,7 +4,7 @@
 //! by a face are not taken; a curve of a sketch is taken over the bodies, where it is drawn.
 
 use qymcad_curve2::Curve;
-use qymcad_doc::{AnyId, EntityUse, ItemRef};
+use qymcad_doc::{AnyId, EntityUse, ItemRef, TopoKind};
 use qymcad_math::{Best, Point2, Point3};
 use qymcad_scene::{DatumShape, DrawnPiece, EdgesNear, SceneSketch};
 use qymcad_select::SubRef;
@@ -51,9 +51,9 @@ fn edges(probe: &Probe<'_>, within: f64, out: &mut Vec<Candidate<Hit>>) {
         if off > within {
             continue;
         }
-        // what a workbench lays is taken whole, never by an edge
-        let Some(body) = item.body() else { continue };
-        let sub = SubRef::edge(body, segment.edge.name);
+        // what is picked whole only (the table a workbench lays) is never taken by an edge
+        let Some(of) = item.element_of() else { continue };
+        let sub = SubRef::on(of, TopoKind::Edge, segment.edge.name);
         let straight = || probe.scene.edge(segment.edge).is_none_or(|e| e.is_straight());
         let hit = if as_edge {
             Hit::Edge { item: item.item(), edge: sub, at }

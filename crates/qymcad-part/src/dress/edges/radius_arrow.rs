@@ -167,8 +167,9 @@ pub(in crate::dress) struct Out {
 /// and the bisector of the edge's two faces, the one reading the arrows of a fillet and of a chamfer stand by. `None`
 /// for an edge not built or whose faces meet flat.
 pub(in crate::dress) fn corner_out(read: &ToolRead<'_>, edge: qymcad_select::SubRef, share: f64) -> Option<Out> {
-    let on = read.facts.edge_at(edge.body(), &bare(edge.name()), Relative::of(share))?;
-    let out = read.facts.edge_out(edge.body(), &bare(edge.name()), Relative::of(share))?;
+    let body = edge.body()?;
+    let on = read.facts.edge_at(body, &bare(edge.name()), Relative::of(share))?;
+    let out = read.facts.edge_out(body, &bare(edge.name()), Relative::of(share))?;
     Some(Out { at: on.at, out })
 }
 
@@ -180,7 +181,7 @@ fn place(handle: &HandleKey, at: qymcad_math::Point3, out: qymcad_math::Unit3, i
 /// The share of `edge` at its end standing at the vertex `vertex`: 0 at its start, 1 at its end, as the body walks it.
 /// `None` where neither end of it stands there.
 fn end_at(read: &ToolRead<'_>, edge: qymcad_select::SubRef, vertex: qymcad_doc::NameId) -> Option<f64> {
-    let ends = read.facts.edge_vertices(edge.body(), &bare(edge.name()))?;
+    let ends = read.facts.edge_vertices(edge.body()?, &bare(edge.name()))?;
     if ends.start == vertex {
         Some(0.0)
     } else if ends.end == vertex {

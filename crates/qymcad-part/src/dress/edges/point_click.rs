@@ -88,7 +88,7 @@ pub(super) struct Click<'s, 'r> {
 fn share_nearest(read: &ToolRead<'_>, edge: qymcad_select::SubRef, clicked: Point3) -> Option<f64> {
     let named = bare(edge.name());
     let distance =
-        |share: f64| read.facts.edge_at(edge.body(), &named, Relative::of(share)).map(|on| on.at.distance(clicked));
+        |share: f64| read.facts.edge_at(edge.body()?, &named, Relative::of(share)).map(|on| on.at.distance(clicked));
     let mut best = 0.0;
     let mut nearest = distance(0.0)?;
     for station in 1..=STATIONS {

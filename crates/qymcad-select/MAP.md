@@ -28,18 +28,20 @@ The one table from held modifier keys to a change of the selection, per kind of 
 
 One selected thing: an item of the document by its id, and a face, an edge or a vertex of a body by its
 
-- `pub struct SubRef` - A face, an edge or a vertex of a body, held by its topological name.
+- `pub struct SubRef` - A face, an edge or a vertex of a body of the CAD or of what a workbench lays (the copy of a part a machining keeps), held by its topological name.
 - `impl SubRef`
+  - `pub fn on(of: ElementOf, kind: TopoKind, name: NameId) -> SubRef` - The element `kind` named `name` of `of`: the one constructor the others go through.
   - `pub fn face(body: BodyRef, name: NameId) -> SubRef` - A face of `body`.
   - `pub fn edge(body: BodyRef, name: NameId) -> SubRef` - An edge of `body`.
   - `pub fn vertex(body: BodyRef, name: NameId) -> SubRef` - A vertex of `body`.
-  - `pub fn body(&self) -> BodyRef` - The body the element belongs to.
+  - `pub fn of(&self) -> ElementOf` - What it belongs to.
+  - `pub fn body(&self) -> Option<BodyRef>` - The body of the CAD it belongs to; `None` for an element of what a workbench lays, which no tool of the CAD takes.
   - `pub fn kind(&self) -> TopoKind` - Whether it is a face, an edge or a vertex.
   - `pub fn name(&self) -> NameId` - Its topological name.
 - `pub struct Picked` - One selected thing: an item of the document and, when a face, an edge or a vertex of it was picked, that element.
 - `impl Picked`
   - `pub fn whole(item: ItemRef) -> Picked` - A whole item.
-  - `pub fn element(sub: SubRef) -> Picked` - An element of a body, the body itself being the item.
+  - `pub fn element(sub: SubRef) -> Picked` - An element, what it belongs to being the item.
 - `pub enum PickedAt` - Where on a thing of the selection the click that picked it stood, when that place means something to the tool taken next.
 - `pub struct PlacedPick` - A thing of the selection and where on it the click that picked it stood.
 
@@ -68,7 +70,7 @@ The check after a change of topology: what of the selection still exists, and wh
   - `fn item_fate(&self, item: ItemRef) -> Option<DropReason>`
   - `fn body_fate(&self, body: BodyRef) -> Option<DropReason>` - A body exists while the node that makes it is built, a copy of a pattern while the pattern holds its copy, and no built split has taken it into pieces.
   - `fn copy_fate(&self, body: BodyRef) -> Option<DropReason>` - Why the body of a pattern of components at `body.slot` no longer exists: the pattern holds no copy in that place.
-  - `fn sub_fate(&self, sub: SubRef) -> Option<DropReason>`
+  - `fn sub_fate(&self, sub: SubRef) -> Option<DropReason>` - Why an element of a body no longer exists; an element of what a workbench lays stands while it is laid, the program lets it go once it is not.
   - `fn node_fate(&self, key: NodeKey) -> Option<DropReason>` - Why the node of `key` does not build, or `None` when it does.
   - `fn built(&self, key: NodeKey) -> bool`
   - `fn merged(&self, name: NameId) -> Option<DropReason>` - The merge the kernel recorded for `name`, when it gave way.

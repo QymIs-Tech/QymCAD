@@ -73,7 +73,7 @@ pub(super) fn seat_of(value: &SlotValue, read: &ToolRead<'_>) -> Option<SketchSe
 
 /// Whether a slot value is anything but a face of another part than the one worked in.
 pub(super) fn own_face(value: &SlotValue, read: &ToolRead<'_>) -> bool {
-    element_of(value).is_none_or(|element| part_of(read, element.sub.body()) == Some(part_worked(read)))
+    element_of(value).is_none_or(|element| part_of(read, element.body) == Some(part_worked(read)))
 }
 
 impl Hooks for Keys {
@@ -167,7 +167,7 @@ fn origin_snap(at: &Pick, read: &ToolRead<'_>) -> Follow {
     // a plane is the part's own; a face is taken in its own part, or in another while designing in context
     let taken = match at.on {
         qymcad_pick::Hit::Face { face, .. } => {
-            in_context(read) || part_of(read, face.body()) == Some(part_worked(read))
+            in_context(read) || face.body().is_some_and(|body| part_of(read, body) == Some(part_worked(read)))
         }
         qymcad_pick::Hit::Plane { .. } => true,
         qymcad_pick::Hit::Body { .. }
@@ -220,9 +220,10 @@ fn corner_world(pick: &Pick, read: &ToolRead<'_>) -> Option<qymcad_math::Point3>
     let around = qymcad_doc::TopoQuery::Adjacent {
         faces: Box::new(qymcad_doc::TopoQuery::Picks(vec![qymcad_doc::Picked { name: face.name(), seen: None }])),
     };
-    let edges = read.facts.names_now(face.body(), &qymcad_doc::TopoRef::many(around))?;
+    let body = face.body()?;
+    let edges = read.facts.names_now(body, &qymcad_doc::TopoRef::many(around))?;
     let facts: Vec<_> =
-        edges.iter().filter_map(|edge| read.facts.edge_facts(face.body(), &crate::common::bare(*edge))).collect();
+        edges.iter().filter_map(|edge| read.facts.edge_facts(body, &crate::common::bare(*edge))).collect();
     let nearest = |points: &mut dyn Iterator<Item = qymcad_math::Point3>| {
         points.min_by(|a, b| a.distance(at).total_cmp(&b.distance(at))).filter(|p| pick.grab.joins(p.distance(at)))
     };
@@ -269,7 +270,7 @@ fn seated_frame(pick: &Pick, read: &ToolRead<'_>, local: &qymcad_math::Placement
     use qymcad_math::Frame3;
     match pick.on {
         qymcad_pick::Hit::Face { face, .. } => {
-            let place = read.facts.face_place(face.body(), &crate::common::bare(face.name()))?;
+            let place = read.facts.face_place(face.body()?, &crate::common::bare(face.name()))?;
             let seat = qymcad_math::Plane {
                 origin: local.point(place.origin),
                 normal: local.rotation.apply_unit(place.normal),

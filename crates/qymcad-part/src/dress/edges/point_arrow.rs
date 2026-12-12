@@ -88,7 +88,7 @@ pub(super) fn points_on(at: PointsRead<'_, '_>, points: &SlotKey, share: &FieldK
         let edge = element.sub;
         let counting = ends.counting(state, read, edge);
         let share = counting.walked(share);
-        let Some(on) = read.facts.edge_at(edge.body(), &bare(edge.name()), Relative::of(share)) else { continue };
+        let Some(on) = read.facts.edge_at(element.body, &bare(edge.name()), Relative::of(share)) else { continue };
         out.push(PointOn { item, edge, share, counting, on });
     }
     out

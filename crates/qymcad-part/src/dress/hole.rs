@@ -400,7 +400,7 @@ impl Hole {
             return None;
         }
         let click = kit::face_click(pick)?;
-        let place = read.facts.face_place(click.face.body(), &bare(click.face.name()))?;
+        let place = read.facts.face_place(click.face.body()?, &bare(click.face.name()))?;
         let local = place.frame.project(click.at);
         let shift = Point2 { x: snapped(local.x), y: snapped(local.y) };
         let held = state.values(&self.face).iter().any(|value| match value {
@@ -440,7 +440,7 @@ impl Hole {
         let Some(element) = state.values(&self.face).iter().find_map(crate::common::element_of) else {
             return Vec::new();
         };
-        let Some(place) = read.facts.face_place(element.sub.body(), &bare(element.sub.name())) else {
+        let Some(place) = read.facts.face_place(element.body, &bare(element.sub.name())) else {
             return Vec::new();
         };
         let number = |field: &FieldKey| usual::field_number(state, field, read).unwrap_or(0.0);

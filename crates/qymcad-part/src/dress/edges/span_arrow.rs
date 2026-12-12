@@ -90,7 +90,7 @@ impl SpanArrows {
                 // the share counted from the end the edge counts from, laid where the body walks it
                 let counting = span.ends.counting(state, read, edge);
                 let walked = Relative::of(counting.walked(share));
-                let Some(on) = read.facts.edge_at(edge.body(), &bare(edge.name()), walked) else { continue };
+                let Some(on) = read.facts.edge_at(element.body, &bare(edge.name()), walked) else { continue };
                 if on.length.mm <= 0.0 {
                     continue;
                 }

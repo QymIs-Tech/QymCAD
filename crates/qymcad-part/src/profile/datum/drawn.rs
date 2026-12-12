@@ -85,7 +85,7 @@ fn axis(keys: &Keys, state: &ToolState, read: &ToolRead<'_>) -> Option<AxisLine>
         return Some(AxisLine { origin: from, direction });
     }
     let element = state.values(&keys.reference).iter().find_map(element_of)?;
-    let body = element.sub.body();
+    let body = element.body;
     let along = seen_ref(read, element);
     match element.sub.kind() {
         qymcad_doc::TopoKind::Face => match read.facts.face_facts(body, &along)?.axis {

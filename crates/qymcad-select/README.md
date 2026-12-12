@@ -28,7 +28,7 @@ Reading and changing the selection:
 What one selected thing is:
 - `Picked`, `Picked::whole`, `Picked::element` - one selected thing: a whole item of the document, or a face, an edge
   or a vertex of a body
-- `SubRef`, `SubRef::face`, `SubRef::edge`, `SubRef::vertex`, `SubRef::body`, `SubRef::kind`, `SubRef::name` - an
+- `SubRef`, `SubRef::on`, `SubRef::of`, `SubRef::face`, `SubRef::edge`, `SubRef::vertex`, `SubRef::body` (`None` for an element of what a workbench lays), `SubRef::kind`, `SubRef::name` - an
   element of a body held by its topological name, never by an index
 - `PlacedPick`, `PickedAt` - a thing of the selection and where on it the click stood (the middle of a line)
 

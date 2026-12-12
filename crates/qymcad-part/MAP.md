@@ -349,7 +349,9 @@ What the tool groups of the Part and its declarations share: the workbench's cod
 - `pub(crate) struct Size` - The size of a body as a contract states it: its volume, mm^3, and how many faces and edges it has.
 - `pub(crate) fn body(size: Size, corners: Corners) -> Outcome` - One body of this size within these corners.
 - `pub(crate) struct Element` - A face, an edge or a vertex of a body a slot holds, with the point it was clicked at when the slot kept one (a vertex is held as the point where it stands).
-- `pub(crate) fn element_of(value: &SlotValue) -> Option<Element>` - The element of a body a slot value names: a face, an edge or a vertex picked, an edge or a round face picked as an axis, a point of space that lay on one - what the value stands on ([`SlotValue::stands_on`]) when that is an element, with where a point of space was clicked.
+- `impl Element`
+  - `pub(crate) fn edge(body: BodyRef, edge: qymcad_doc::NameId) -> Element` - The edge `edge` of `body`, clicked nowhere: the body named once for the element and for the field beside it.
+- `pub(crate) fn element_of(value: &SlotValue) -> Option<Element>` - The element of a body a slot value names: a face, an edge or a vertex picked, an edge or a round face picked as an axis, a point of space that lay on one - what the value stands on ([`SlotValue::stands_on`]) when that is an element of a body of the CAD, with where a point of space was clicked.
 - `pub(crate) fn seen_pick(read: &ToolRead<'_>, element: Element) -> qymcad_doc::Picked` - An element picked, as a reference of the document holds it: its name and where it stood when picked, in the frame of its body - the centre and normal of a face, the middle and direction of an edge, the point of a vertex - by the one door of a kept pick ([`qymcad_ops::seen_pick`]), so a pick reopened and applied unchanged keeps where the person picked it.
 - `pub(crate) fn is_face(value: &SlotValue) -> bool` - Whether a slot value is a face of a body.
 - `pub(crate) fn face_ref(read: &ToolRead<'_>, element: Element) -> qymcad_ops::FaceRef` - The face of a body `element` picks, with the place it stood at ([`seen_ref`]).

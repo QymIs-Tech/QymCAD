@@ -308,7 +308,7 @@ impl Keys {
             return None;
         }
         let element = state.values(&self.face).iter().find_map(element_of)?;
-        let body = element.sub.body();
+        let body = element.body;
         let plane = self.regions.sketch_of(state).and_then(|s| read.facts.sketch_plane(s))?;
         let normal = plane.normal();
         let toward_material = match read.facts.face_place(body, &bare(element.sub.name())) {
@@ -377,7 +377,7 @@ impl Keys {
             return answer;
         }
         if pick.modifiers.adds() {
-            let body_of = |value: &qymcad_tool::SlotValue| element_of(value).map(|element| element.sub.body());
+            let body_of = |value: &qymcad_tool::SlotValue| element_of(value).map(|element| element.body);
             let one_body = body_of(&put.value).is_some_and(|body| held.iter().all(|h| body_of(h) == Some(body)));
             let up_to_face = state.choice(&self.extent).is_some_and(|c| *c == self.to_face);
             if one_body && up_to_face {
@@ -412,11 +412,11 @@ impl Keys {
                     };
                     let side = self.turned_side(state);
                     // the faces of the first face's body: each contour ends on the one its run meets
-                    let body = element.sub.body();
+                    let body = element.body;
                     let faces: Vec<qymcad_doc::Picked> = picked
                         .iter()
                         .filter_map(element_of)
-                        .filter(|one| one.sub.body() == body)
+                        .filter(|one| one.body == body)
                         .map(|one| crate::common::seen_pick(read, one))
                         .collect();
                     let face = match faces.as_slice() {
@@ -432,11 +432,7 @@ impl Keys {
             // a layer follows a face: a base or a datum plane is no face to follow
             Some(c) if *c == self.along_face => {
                 let element = inputs.items(&self.face).iter().find_map(element_of)?;
-                Extent::AlongFace {
-                    body: element.sub.body(),
-                    face: seen_ref(read, element),
-                    depth: value(&self.distance),
-                }
+                Extent::AlongFace { body: element.body, face: seen_ref(read, element), depth: value(&self.distance) }
             }
             Some(_) | None => Extent::Length { value: value(&self.distance) },
         })

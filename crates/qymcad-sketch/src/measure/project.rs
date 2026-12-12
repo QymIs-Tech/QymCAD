@@ -178,10 +178,11 @@ impl ProjectTool {
         for value in state.values(&self.edges) {
             let SlotValue::Item(item) = value else { continue };
             let Some(sub) = item.sub.filter(|sub| sub.kind() == TopoKind::Edge) else { continue };
+            let Some(body) = sub.body() else { continue };
             let pick = Picked { name: sub.name(), seen: None };
-            match bodies.iter_mut().find(|held| held.body == sub.body()) {
+            match bodies.iter_mut().find(|held| held.body == body) {
                 Some(held) => held.picks.push(pick),
-                None => bodies.push(BodyEdges { body: sub.body(), picks: vec![pick] }),
+                None => bodies.push(BodyEdges { body, picks: vec![pick] }),
             }
         }
         bodies.into_iter().map(|held| EdgeRef { body: held.body, edges: TopoRef::picks(held.picks) }).collect()

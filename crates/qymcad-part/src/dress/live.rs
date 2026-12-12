@@ -11,7 +11,10 @@ pub(super) fn live_only(state: &mut ToolState, read: &ToolRead<'_>) {
     for fill in state.slots.values_mut() {
         fill.retain(|value| match value {
             SlotValue::Item(Picked { item: _, sub: Some(sub) }) => {
-                read.facts.body_facts(sub.body()).is_none() || read.facts.seen_place(sub.body(), sub.name()).is_some()
+                // an element of what a workbench lays is no element of the Part's: let go
+                sub.body().is_some_and(|body| {
+                    read.facts.body_facts(body).is_none() || read.facts.seen_place(body, sub.name()).is_some()
+                })
             }
             SlotValue::Item(_)
             | SlotValue::Plane(_)

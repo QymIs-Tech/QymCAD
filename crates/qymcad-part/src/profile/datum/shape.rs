@@ -51,7 +51,7 @@ pub(super) fn hit(tool: &Hooked, spec: &ToolSpec, state: &ToolState, pick: &Pick
         return HitAnswer::Refuse(refused(key!("msg-points-coincide"), RefusalPlace::Whole));
     }
     let Some(element) = element_of(&put.value) else { return answer };
-    let body = element.sub.body();
+    let body = element.body;
     if put.slot == keys.vertex_numbers {
         return numbers_of_vertex(keys, state, vertex_at(read, &element));
     }
@@ -359,7 +359,7 @@ fn worked_kind(read: &ToolRead<'_>) -> Option<ComponentKind> {
 /// reference of the assembly; in a part, its own body at the datum's place.
 fn body_of(read: &ToolRead<'_>, element: &Element) -> DatumBody {
     match worked_kind(read) {
-        Some(ComponentKind::Assembly) => DatumBody::Of(element.sub.body()),
+        Some(ComponentKind::Assembly) => DatumBody::Of(element.body),
         Some(ComponentKind::Part) | None => DatumBody::OfPart,
     }
 }
@@ -369,7 +369,7 @@ fn body_of(read: &ToolRead<'_>, element: &Element) -> DatumBody {
 /// assembly's in one.
 pub(super) fn vertex_at(read: &ToolRead<'_>, element: &Element) -> Option<Point3> {
     let vertex = TopoRef::one(qymcad_doc::Picked { name: element.sub.name(), seen: None });
-    let world = read.facts.vertex_at(element.sub.body(), &vertex)?;
+    let world = read.facts.vertex_at(element.body, &vertex)?;
     Some(read.worked_world().inverse().point(world))
 }
 

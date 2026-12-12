@@ -267,7 +267,14 @@ fn arrow(open: Option<Id<SketchRec>>) -> Wants {
     // projects it (the projection takes it with its own wants). Reported behaviour: with a dimension of a sketch open
     // for editing, the pointer lit the edges of the part behind the sketch.
     if open.is_none() {
-        kinds.extend([WantKind::Face, WantKind::Edge, WantKind::Corner, WantKind::Body, WantKind::Contour]);
+        kinds.extend([
+            WantKind::Face,
+            WantKind::Edge,
+            WantKind::Corner,
+            WantKind::Body,
+            WantKind::Contour,
+            WantKind::Laid,
+        ]);
     }
     if open.is_some() {
         kinds.extend([

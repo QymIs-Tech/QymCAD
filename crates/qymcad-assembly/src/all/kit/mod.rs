@@ -512,7 +512,7 @@ pub(crate) fn anchor_of(value: &SlotValue, read: &ToolRead<'_>) -> Option<Connec
 
 /// The anchor of a face, an edge or a vertex of a body.
 fn sub_anchor(sub: &SubRef, read: &ToolRead<'_>) -> Option<ConnectorAnchor> {
-    let body = sub.body();
+    let body = sub.body()?;
     match sub.kind() {
         TopoKind::Face => Some(ConnectorAnchor::FaceCentre { body, face: topo(sub.name()) }),
         TopoKind::Edge => Some(ConnectorAnchor::EdgeMiddle { body, edge: topo(sub.name()) }),
@@ -622,11 +622,11 @@ pub(crate) fn axis_line(value: &SlotValue, read: &ToolRead<'_>) -> Option<AxisLi
         // the line of an axis on a body as the copies of a pattern read it too ([`qymcad_ops::seen_body_axis`])
         SlotValue::Axis(AxisRef::Edge(sub)) => qymcad_ops::seen_body_axis(
             read.facts,
-            &qymcad_doc::AxisOnBody { body: sub.body(), axis: qymcad_doc::BodyAxis::Edge(topo(sub.name())) },
+            &qymcad_doc::AxisOnBody { body: sub.body()?, axis: qymcad_doc::BodyAxis::Edge(topo(sub.name())) },
         ),
         SlotValue::Axis(AxisRef::FaceAxis(sub)) => qymcad_ops::seen_body_axis(
             read.facts,
-            &qymcad_doc::AxisOnBody { body: sub.body(), axis: qymcad_doc::BodyAxis::Face(topo(sub.name())) },
+            &qymcad_doc::AxisOnBody { body: sub.body()?, axis: qymcad_doc::BodyAxis::Face(topo(sub.name())) },
         ),
         SlotValue::Axis(AxisRef::Datum(_))
         | SlotValue::Item(_)
@@ -643,7 +643,7 @@ pub(crate) fn facing_of(value: &SlotValue, read: &ToolRead<'_>) -> Option<Unit3>
     }
     match value {
         SlotValue::Item(Picked { item: _, sub: Some(sub) }) if sub.kind() == TopoKind::Face => {
-            Some(read.facts.face_place(sub.body(), &topo(sub.name()))?.normal)
+            Some(read.facts.face_place(sub.body()?, &topo(sub.name()))?.normal)
         }
         SlotValue::Item(_) | SlotValue::Plane(_) | SlotValue::Axis(_) | SlotValue::Space(_) | SlotValue::Sheet(_) => {
             None

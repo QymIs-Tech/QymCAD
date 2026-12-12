@@ -931,7 +931,7 @@ Doors:
 - `subproject_of`, `Subproject` - a subtree as a document of its own with the topological names its records read: what a library part keeps
 - `record_place`, `RecordPlace`, `value_record` - where a record stands in the tree and the path to it; the record a value lives in; `path_phrase` - that path as a phrase the catalogue says ("Part 1 -> Sketch 1"), the one way it is put in words; `changed_from` - the component a node is changed from where that is not its part (a mirror: the assembly its part is picked in); `mirror_links`, `MirrorLink`, `mirror_members` - THE mirrors of sub-assemblies linked to their sources (the image sub-assembly and the sub-assembly it mirrors) and the nodes of their mirrored parts
 - `world_of`, `world_by`, `component_world`, `ItemRef`, `Placements`, `Authored`, `Unplaced` - the world placement of an item, by the placements the person gave or by solved ones; `component_world` - of a component; `component_carry`, `Carry` - where one component's frame stands in another's; `item_owner` - the component whose frame an item is in; `Placements::world_of` - a world placement the placements keep composed, taken by `world_by` instead of the walk
-- `ItemRef::Laid`, `LaidRef`, `LaidRef::new`, `LaidRef::raw`, `LaidRef::kind`, `LaidKind`, `LaidKind::of` - what a workbench lays in the view from its own section (the copy of a part in a machining), drawn and picked whole as a body is, standing in the world of the document
+- `ItemRef::Laid`, `LaidRef`, `LaidRef::new`, `LaidRef::raw`, `LaidRef::kind`, `LaidKind`, `LaidKind::of`, `ElementOf`, `ElementOf::item`, `ElementOf::body` - what a workbench lays in the view from its own section (the copy of a part in a machining), drawn and picked as a body is - by its faces and edges too, which carry the names of the body it was copied from - standing in the world of the document
 - `WorldPoses`, `WorldPoses::of`, `WorldPoses::caught_up`, `WorldPoses::world`, `WorldPoses::all`, `WorldAsk` - the world placement of every component at once, each composed once from its parent's, and caught up from the poses of a revision before by composing again only the components written since or moved, with all they hold
 - `part_of_body` - the part a body belongs to: the part of the node making it
 - `joint_home`, `mate_home`, `joint_parts`, `mate_parts`, `joint_acts_in`, `mate_acts_in` - where a joint or a mate lives, which components it ties and which assembly context shows it
@@ -1075,7 +1075,7 @@ Must not:
 | `qymcad_doc::value_doors::rewrite` | THE FORMULAS THAT READ A NAME, REWRITTEN WHEN THE NAME MOVES ([`super::rename`]): every record holding a formula |  |  |
 | `qymcad_doc::value_doors` | The doors that check and write a value, a name or a parameter. Nothing else writes a [`Value`] or a name. | `NameValue`, `Renamed`, `ValueChange`, `ValueSet` | `add_param`, `check_add_param`, `check_clear`, `check_free_name`, `check_name`, `check_rename`, `check_unname`, `check_value`, `check_values`, `clear_value`, `name_value`, `reads_geometry`, `remove_param`, `rename`, `set_value`, `unname` |
 | `qymcad_doc::world::poses` | THE WORLD PLACEMENT OF EVERY COMPONENT, kept: each composed once from the world placement of its parent, and, | `WorldAsk`, `WorldPoses` | `all`, `caught_up`, `of`, `world` |
-| `qymcad_doc::world` | Where an item of the document stands in the world: the one door every reader of a world placement goes through | `Authored`, `Carry`, `ItemRef`, `LaidKind`, `LaidRef`, `Placements`, `Unplaced` | `component_carry`, `component_world`, `item_owner`, `kind`, `new`, `of`, `part_of_body`, `raw`, `world_by`, `world_of` |
+| `qymcad_doc::world` | Where an item of the document stands in the world: the one door every reader of a world placement goes through | `Authored`, `Carry`, `ElementOf`, `ItemRef`, `LaidKind`, `LaidRef`, `Placements`, `Unplaced` | `body`, `component_carry`, `component_world`, `item`, `item_owner`, `kind`, `new`, `of`, `part_of_body`, `raw`, `world_by`, `world_of` |
 
 ## qymcad-occt
 
@@ -2780,8 +2780,10 @@ How far the pointer reaches:
   and the person's precision, in logical points
 
 What the tool in hand takes:
-- `Wants`, `Wants::takes`, `Wants::takes_sketch`, `Wants::sharp_edges_only`, `accepts` - the declared wish of a tool,
-  read by the pick and by the hand-over of what was selected before the tool was taken
+- `Wants`, `Wants::takes`, `Wants::takes_item`, `Wants::takes_sketch`, `Wants::sharp_edges_only`, `accepts` - the
+  declared wish of a tool, read by the pick and by the hand-over of what was selected before the tool was taken;
+  `Wants::takes_item` is the one rule of which item of the scene a pick may take: one its scope takes, and what a
+  workbench lays (a copy, its faces and edges, its table) only for a wish with `WantKind::Laid`
 - `WantKind`, `SketchKind`, `SketchKind::ALL`, `PlaceKind`, `PickScope`, `PickScope::takes` (whether a scope takes a thing standing as it does) - the kinds of things, of sketch items and of
   empty places a tool takes, and where it looks (anything shown, or only the component worked in)
 
@@ -2860,7 +2862,7 @@ Must not:
 | `qymcad_pick::space` | The hit in the 3D view: [`pick_space`] and [`in_box`] over the scene and the camera, with a bounding volume hierarchy | `FacesSeen`, `SpaceScene` | `beyond_context`, `faces_under`, `pick_clicked_handle`, `pick_space` |
 | `qymcad_pick::touch::tests` |  |  |  |
 | `qymcad_pick::touch` | Where a line drawn from a point touches a curve. The one job owned here: the place a straight from a given point |  |  |
-| `qymcad_pick::wants` | What the tool in hand takes. The one job owned here: the declared wish of a tool, read by the pick (which hits to | `PickScope`, `PlaceKind`, `SketchKind`, `WantKind`, `Wants` | `sharp_edges_only`, `takes`, `takes_sketch` |
+| `qymcad_pick::wants` | What the tool in hand takes. The one job owned here: the declared wish of a tool, read by the pick (which hits to | `PickScope`, `PlaceKind`, `SketchKind`, `WantKind`, `Wants` | `sharp_edges_only`, `takes`, `takes_item`, `takes_sketch` |
 
 ## qymcad-raster
 
@@ -3026,7 +3028,7 @@ Doors:
 - `scene_of`, `Scene`, `SceneCache` - THE ONLY PRODUCER of what is shown: the scene of an input, the last one when every input is the same
 - `part_scene` - the scene of one component cut out of a scene: its bodies alone, for the picture of a part saved into the library
 - `SceneInput`, `Editing`, `SectionPlane`, `ShowRules`, `Neighbours`, `Outlines`, `HelperOutlines`, `CadBodies`, `BasePlaneRule`, `UsedSketches`, `SketchBodies`, `HandShown`, `Carried`, `SceneInput::carried` - what a scene is made from (a body or a sketch a tool in hand drags drawn carried past where it stands among them): the revision, the context, what is edited, the section, the switches of the view (a sketch an operation is made of hidden by the setting, the bodies behind a sketch open put aside by its switch, among them) and the items the person ticked shown or hidden
-- `LaidBody`, `LaidLook`, `LaidPlate`, `SceneInput::laid`, `SceneInput::plate` - what a workbench lays beside the bodies of the CAD (the copies of parts, coloured as their parts) and the plate the scene lays under them (the table, `Role::MachineTable`), made scene items as bodies are; `SceneItem::body` is `None` for them
+- `LaidBody`, `LaidLook`, `LaidLook::offers_elements`, `LaidPlate`, `SceneInput::laid`, `SceneInput::plate` - what a workbench lays beside the bodies of the CAD (the copies of parts, coloured as their parts) and the plate the scene lays under them (the table, `Role::MachineTable`), made scene items as bodies are; `SceneItem::body` is `None` for them, `SceneItem::element_of` says whose faces and edges a pick takes one by one (a copy's, never the table's)
 - `SectionPlane::depth`, `SectionPlane::cuts_away` - the signed depth of a point past the section plane, and whether it lies on the side cut away
 - `SketchCurves`, `DocCurves`, `DocCurves::new`, `NoCurves` - the door that reads a sketch's stored geometry as exact curves and contours, and one that reads none
 - `ItemLook`, `LookAsk` - a look a tool asks for one item: hot, ghost, in hand, clash
@@ -3034,7 +3036,7 @@ Doors:
 - `shown`, `Shown`, `Shown::standing`, `Standing`, `HiddenBecause` - THE visibility rule for every kind of item: shown as own or neighbour, or hidden with the reason, said through `Said`
 - `SketchesMadeOf`, `SketchesMadeOf::of`, `SketchTicks`, `SketchTicks::with`, `SketchTicks::ticked`, `SketchTicks::datum_ticked` - the operations made of each sketch, gathered once a revision by the reader that keeps it; the tick of a sketch in the tree by the same rule, and the tick of a datum by the person's tick alone
 - `Scene::items`, `Scene::item`, `Scene::item_drawn_for`, `Scene::key` - the bodies shown in a stable order, one of them by its item (or the body drawn in its place while the feature that makes it is reopened), and the key the scene was made under
-- `SceneItem`, `SceneItem::item`, `SceneItem::body`, `SceneItem::owner`, `SceneItem::world`, `SceneItem::standing`, `SceneItem::look`, `SceneItem::sheet` - one body shown: what it is, the part it stands in, its world placement, how it stands and looks, solid, sheet or bare mesh
+- `SceneItem`, `SceneItem::item`, `SceneItem::body`, `SceneItem::element_of`, `SceneItem::owner`, `SceneItem::world`, `SceneItem::standing`, `SceneItem::look`, `SceneItem::sheet` - one body shown: what it is, the part it stands in, its world placement, how it stands and looks, solid, sheet or bare mesh
 - `SceneItem::built`, `SceneItem::colours`, `SceneItem::surface`, `FaceColours`, `FaceColours::colours`, `FaceColours::slots`, `FaceColours::slot`, `FaceColours::rows` - its mesh with faces and edges, the colours a file gave its faces, the kind of surface of a face
 - `SceneItem::triangles`, `BlockTriangle`, `Clipped`, `SceneItem::vertices`, `SceneVertex`, `VertexKind`, `SceneItem::edges` - its triangles, vertices and edges in the world as the section leaves them, placed as they are read; `SceneItem::own_triangles` - the triangles in the frame of the body, as the card draws them
 - `SceneItem::bounds`, `SceneItem::full_bounds` - the world box of what the section leaves of it, and of the whole of it
@@ -3046,7 +3048,7 @@ Doors:
 - `Scene::free_contours`, `SceneFreeContour` - the free contours shown, on the XY plane of the world
 - `Scene::datums`, `SceneDatum`, `DatumShape`, `Scene::base_planes`, `SceneBasePlane` - the datums shown with the shape each is drawn as, and the base planes of the component worked in
 - `DrawnSquare`, `DrawnSquare::corners`, `DrawnSquare::meet`, `DrawnPiece`, `PlaneMet`, `AXIS_HALF` - the one size of a drawn plane or axis, which the pick takes and the drawing lays, and where a line meets it
-- `Scene::cast`, `SceneRay`, `RayStart`, `SurfaceHit`, `Cast` - THE nearest surface a ray meets that the caller keeps, one walk of the hierarchies
+- `Scene::cast`, `SceneRay`, `RayStart`, `SurfaceHit`, `Cast` - THE nearest surface a ray meets that the caller keeps, one walk of the hierarchies, with what the face hit belongs to - a body of the CAD or what a workbench lays - when its item offers elements (`SurfaceHit::of`)
 - `Scene::edges_near`, `EdgeProbe`, `ConeReach`, `EdgesNear`, `EdgeNear` - every edge segment within a cone of reach round a ray, for the pick to measure on screen
 - `Visited` - how much a ray query looked at: nodes walked, triangles or segments tested
 - `scene_bounds`, `BoundsOf` - THE box of what is shown or of the shown part of a selection, for the fit and the framing
@@ -3078,10 +3080,10 @@ Must not:
 | `qymcad_scene::free` | The free contours shown in the 3D view: each on the XY plane of the world, by its exact curves, in the look of a | `SceneFreeContour` |  |
 | `qymcad_scene::gpu` | The blocks the graphics card takes, as plain data: indexed vertices per item, the table of looks beside them, and | `BlockAsk`, `BlockCache`, `BlockStats`, `BufferLimits`, `ChunkPlace`, `GeometryKey`, `GpuBlocks`, `GpuPiece`, `GpuPoint`, `GpuVertex`, `PieceMade`, `PieceOf` | `gpu_blocks` |
 | `qymcad_scene::input` | What a scene is made from: the revision of the document and its derived data, and the state of the view that | `BasePlaneRule`, `CadBodies`, `Carried`, `DocCurves`, `Editing`, `HandShown`, `HelperOutlines`, `ItemLook`, `LookAsk`, `Neighbours`, `NoCurves`, `Outlines`, `SceneInput`, `SectionPlane`, `ShowRules`, `SketchBodies`, `SketchCurves`, `UsedSketches` | `clash_looks`, `cuts_away`, `depth`, `new` |
-| `qymcad_scene::laid` | What a workbench lays in the view beside the bodies of the CAD: the copy of a part a machining keeps, the table it | `LaidBody`, `LaidLook`, `LaidPlate` |  |
+| `qymcad_scene::laid` | What a workbench lays in the view beside the bodies of the CAD: the copy of a part a machining keeps, the table it | `LaidBody`, `LaidLook`, `LaidPlate` | `offers_elements` |
 | `qymcad_scene` | What is shown: the one scene every reader of the 3D view takes. |  |  |
 | `qymcad_scene::look` | How a shown item looks: its colour, whether it is painted as selected, which pass draws it, and the colours a file | `FaceColours`, `Fill`, `Look`, `LookRow`, `Paint`, `Pass` | `colours`, `rows`, `slot`, `slots` |
-| `qymcad_scene::scene` | THE SCENE: what is shown, as one value every reader takes (the renderers, the pick, the fit of the view, the | `BoundsOf`, `EdgeSource`, `Scene`, `SceneDatum`, `SceneItem` | `base_planes`, `body`, `bounds`, `built`, `cap_look`, `colours`, `datums`, `edge`, `edge_source`, `edges`, `free_contours`, `full_bounds`, `item`, `item_drawn_for`, `items`, `key`, `look`, `named_by`, `own_triangles`, `owner`, `part_scene`, `scene_bounds`, `scene_of`, `section`, `sheet`, `sketch`, `sketches`, `standing`, `surface`, `triangles`, `vertices`, `world` |
+| `qymcad_scene::scene` | THE SCENE: what is shown, as one value every reader takes (the renderers, the pick, the fit of the view, the | `BoundsOf`, `EdgeSource`, `Scene`, `SceneDatum`, `SceneItem` | `base_planes`, `body`, `bounds`, `built`, `cap_look`, `colours`, `datums`, `edge`, `edge_source`, `edges`, `element_of`, `free_contours`, `full_bounds`, `item`, `item_drawn_for`, `items`, `key`, `look`, `named_by`, `own_triangles`, `owner`, `part_scene`, `scene_bounds`, `scene_of`, `section`, `sheet`, `sketch`, `sketches`, `standing`, `surface`, `triangles`, `vertices`, `world` |
 | `qymcad_scene::section` | The section view: triangles and edge segments cut by the plane, and the caps that close the cut. The one job owned | `CapMesh` | `section_caps` |
 | `qymcad_scene::sent` | WHAT THE CARD HOLDS OF THE GEOMETRY, piece by piece, and what of a new frame's blocks it must be sent: the one job | `HeldPieces`, `Sending` | `of`, `sending` |
 | `qymcad_scene::shown` | THE VISIBILITY RULE: whether an item of the document is shown in the view, and if not, why. One rule for bodies, | `HiddenBecause`, `Shown`, `SketchTicks`, `SketchesMadeOf`, `Standing` | `datum_ticked`, `of`, `shown`, `standing`, `ticked`, `with` |
@@ -3120,7 +3122,7 @@ Reading and changing the selection:
 What one selected thing is:
 - `Picked`, `Picked::whole`, `Picked::element` - one selected thing: a whole item of the document, or a face, an edge
   or a vertex of a body
-- `SubRef`, `SubRef::face`, `SubRef::edge`, `SubRef::vertex`, `SubRef::body`, `SubRef::kind`, `SubRef::name` - an
+- `SubRef`, `SubRef::on`, `SubRef::of`, `SubRef::face`, `SubRef::edge`, `SubRef::vertex`, `SubRef::body` (`None` for an element of what a workbench lays), `SubRef::kind`, `SubRef::name` - an
   element of a body held by its topological name, never by an index
 - `PlacedPick`, `PickedAt` - a thing of the selection and where on it the click stood (the middle of a line)
 
@@ -3157,7 +3159,7 @@ Must not:
 |---|---|---|---|
 | `qymcad_select::keys` | The one table from held modifier keys to a change of the selection, per kind of place. | `Command`, `KeyRow`, `Modifiers`, `PlaceKind`, `Shift` | `adds`, `selection_op` |
 | `qymcad_select` | What the person has selected, and the one door that changes it. |  |  |
-| `qymcad_select::picked` | One selected thing: an item of the document by its id, and a face, an edge or a vertex of a body by its | `Picked`, `PickedAt`, `PlacedPick`, `SubRef` | `body`, `edge`, `element`, `face`, `kind`, `name`, `vertex`, `whole` |
+| `qymcad_select::picked` | One selected thing: an item of the document by its id, and a face, an edge or a vertex of a body by its | `Picked`, `PickedAt`, `PlacedPick`, `SubRef` | `body`, `edge`, `element`, `face`, `kind`, `name`, `of`, `on`, `vertex`, `whole` |
 | `qymcad_select::selection::revalidate` | The check after a change of topology: what of the selection still exists, and why each thing that does not was | `DropReason`, `Dropped` | `fate`, `revalidate` |
 | `qymcad_select::selection` | The selection and its one door: [`Selection::apply`] with a [`SelectionChange`]. | `NoRows`, `RowOrder`, `Selection`, `SelectionChange`, `SelectionOp` | `anchor`, `apply`, `contains`, `is_empty`, `items`, `of`, `places` |
 | `qymcad_select::tool` | The hand-over of the selection to the tool taken next: what was selected before the tool is taken by it at once, | `Accepts`, `ToolStart` | `for_tool`, `left_said` |

@@ -300,7 +300,7 @@ pub(super) fn face_of(value: &SlotValue) -> Option<FaceRef> {
     let SlotValue::Item(item) = value else { return None };
     let sub = item.sub.filter(|sub| sub.kind() == TopoKind::Face)?;
     Some(FaceRef {
-        body: sub.body(),
+        body: sub.body()?,
         face: qymcad_doc::TopoRef::picks(vec![qymcad_doc::Picked { name: sub.name(), seen: None }]),
     })
 }

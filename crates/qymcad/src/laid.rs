@@ -19,18 +19,15 @@ pub(crate) struct LaidNow {
     pub(crate) bodies: Vec<LaidBody>,
     /// The plate asked under them.
     pub(crate) plate: Option<LaidPlate>,
-    /// Whether a shape still waits to be drawn.
-    pub(crate) waits: LaidWait,
+    /// The items whose shape is asked of the session and not drawn yet: the next frames show them.
+    pub(crate) waiting: Vec<qymcad_doc::LaidRef>,
 }
 
-/// Whether every shape a workbench lays is drawn.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum LaidWait {
-    /// Every one drawn, or refused.
-    #[default]
-    Settled,
-    /// One is asked of the session and not drawn yet: the next frame shows it.
-    Drawing,
+impl LaidNow {
+    /// Whether a shape still waits to be drawn; every one drawn, or refused, otherwise.
+    pub(crate) fn drawing(&self) -> bool {
+        !self.waiting.is_empty()
+    }
 }
 
 /// Whether the view waits to be framed on what an add-on lays, once it is drawn: the first framing of a document
@@ -85,7 +82,7 @@ fn add_on_changed(world: &mut World, was: Option<&qymcad_tool::WorkbenchId>) {
 /// laid - while nothing is (no part brought in, or "Bring part in" in hand, which lays nothing) the framing waits for
 /// the first copy, so the first part brought in stands framed on its table.
 pub(crate) fn fit_due(world: &World) -> bool {
-    world.laid_fit == LaidFit::Wanted && world.laid.waits == LaidWait::Settled && !world.laid.bodies.is_empty()
+    world.laid_fit == LaidFit::Wanted && !world.laid.drawing() && !world.laid.bodies.is_empty()
 }
 
 /// THE BODIES LAID NOW where the person stands, as `held` says what the tool in hand holds: what each workbench names,
@@ -104,7 +101,7 @@ pub(crate) fn laid_now(world: &World, held: &Holding) -> LaidNow {
                     world: shape.world,
                     look: shape.look,
                 }),
-                ShapeDrawn::Waiting => now.waits = LaidWait::Drawing,
+                ShapeDrawn::Waiting => now.waiting.push(shape.item),
                 ShapeDrawn::Refused(_) | ShapeDrawn::Unfinished => {}
             }
         }
@@ -114,11 +111,25 @@ pub(crate) fn laid_now(world: &World, held: &Holding) -> LaidNow {
 }
 
 /// THE SELECTION LET GO OF WHAT IS NO LONGER LAID: a copy taken out, undone, or the add-on left for the CAD leaves no
-/// pick of it standing, invisible and acted on by nothing.
+/// pick of it standing, invisible and acted on by nothing; a face or an edge of a copy brought in again that the new
+/// copy does not draw is let go too. A copy offers no vertex ([`qymcad_scene::LaidLook::offers_elements`]). A copy
+/// whose shape is still being drawn is missing from what is laid, and its picks wait for it: a copy brought in again
+/// keeps the picks of the elements it still has.
 pub(crate) fn let_go_unlaid(world: &mut World) {
     let laid = &world.laid;
-    let held = |item: qymcad_doc::LaidRef| {
-        laid.bodies.iter().any(|body| body.item == item) || laid.plate.is_some_and(|plate| plate.item == item)
+    let drawn = |item: qymcad_doc::LaidRef| laid.bodies.iter().find(|body| body.item == item);
+    let stands = |picked: &qymcad_select::Picked, item: qymcad_doc::LaidRef| {
+        if laid.waiting.contains(&item) {
+            return true;
+        }
+        let Some(body) = drawn(item) else {
+            return laid.plate.is_some_and(|plate| plate.item == item) && picked.sub.is_none();
+        };
+        picked.sub.is_none_or(|sub| match sub.kind() {
+            qymcad_doc::TopoKind::Face => body.built.faces().iter().any(|face| face.name == sub.name()),
+            qymcad_doc::TopoKind::Edge => body.built.edges().iter().any(|edge| edge.name == sub.name()),
+            qymcad_doc::TopoKind::Vertex => false,
+        })
     };
     let gone: Vec<qymcad_select::Picked> = world
         .session
@@ -126,7 +137,7 @@ pub(crate) fn let_go_unlaid(world: &mut World) {
         .selection()
         .items()
         .iter()
-        .filter(|picked| matches!(picked.item, qymcad_doc::ItemRef::Laid(item) if !held(item)))
+        .filter(|picked| matches!(picked.item, qymcad_doc::ItemRef::Laid(item) if !stands(picked, item)))
         .copied()
         .collect();
     if !gone.is_empty() {

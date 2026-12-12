@@ -60,8 +60,10 @@ How far the pointer reaches:
   and the person's precision, in logical points
 
 What the tool in hand takes:
-- `Wants`, `Wants::takes`, `Wants::takes_sketch`, `Wants::sharp_edges_only`, `accepts` - the declared wish of a tool,
-  read by the pick and by the hand-over of what was selected before the tool was taken
+- `Wants`, `Wants::takes`, `Wants::takes_item`, `Wants::takes_sketch`, `Wants::sharp_edges_only`, `accepts` - the
+  declared wish of a tool, read by the pick and by the hand-over of what was selected before the tool was taken;
+  `Wants::takes_item` is the one rule of which item of the scene a pick may take: one its scope takes, and what a
+  workbench lays (a copy, its faces and edges, its table) only for a wish with `WantKind::Laid`
 - `WantKind`, `SketchKind`, `SketchKind::ALL`, `PlaceKind`, `PickScope`, `PickScope::takes` (whether a scope takes a thing standing as it does) - the kinds of things, of sketch items and of
   empty places a tool takes, and where it looks (anything shown, or only the component worked in)
 

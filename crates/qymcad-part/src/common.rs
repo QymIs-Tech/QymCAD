@@ -345,17 +345,28 @@ pub(crate) fn body(size: Size, corners: Corners) -> Outcome {
 pub(crate) struct Element {
     /// The element.
     pub(crate) sub: SubRef,
+    /// The body of the CAD it belongs to.
+    pub(crate) body: BodyRef,
     /// Where it was clicked, when the slot kept it.
     pub(crate) at: Option<Point3>,
 }
 
+impl Element {
+    /// The edge `edge` of `body`, clicked nowhere: the body named once for the element and for the field beside it.
+    pub(crate) fn edge(body: BodyRef, edge: qymcad_doc::NameId) -> Element {
+        Element { sub: SubRef::edge(body, edge), body, at: None }
+    }
+}
+
 /// The element of a body a slot value names: a face, an edge or a vertex picked, an edge or a round face picked as an
 /// axis, a point of space that lay on one - what the value stands on ([`SlotValue::stands_on`]) when that is an
-/// element, with where a point of space was clicked.
+/// element of a body of the CAD, with where a point of space was clicked. An element of what a workbench lays (a copy
+/// of a machining) is none of the Part's.
 pub(crate) fn element_of(value: &SlotValue) -> Option<Element> {
     let sub = value.stands_on()?.sub?;
+    let body = sub.body()?;
     let at = if let SlotValue::Space(point) = value { Some(point.at) } else { None };
-    Some(Element { sub, at })
+    Some(Element { sub, body, at })
 }
 
 /// An element picked, as a reference of the document holds it: its name and where it stood when picked, in the frame
@@ -363,8 +374,7 @@ pub(crate) fn element_of(value: &SlotValue) -> Option<Element> {
 /// one door of a kept pick ([`qymcad_ops::seen_pick`]), so a pick reopened and applied unchanged keeps where the
 /// person picked it.
 pub(crate) fn seen_pick(read: &ToolRead<'_>, element: Element) -> qymcad_doc::Picked {
-    let sub = element.sub;
-    qymcad_ops::seen_pick(read.doc, read.facts, sub.body(), sub.name())
+    qymcad_ops::seen_pick(read.doc, read.facts, element.body, element.sub.name())
 }
 
 /// Whether a slot value is a face of a body.
@@ -374,12 +384,12 @@ pub(crate) fn is_face(value: &SlotValue) -> bool {
 
 /// The face of a body `element` picks, with the place it stood at ([`seen_ref`]).
 pub(crate) fn face_ref(read: &ToolRead<'_>, element: Element) -> qymcad_ops::FaceRef {
-    qymcad_ops::FaceRef { body: element.sub.body(), face: seen_ref(read, element) }
+    qymcad_ops::FaceRef { body: element.body, face: seen_ref(read, element) }
 }
 
 /// The reference of one element picked, with the place it stood at ([`seen_pick`]).
 pub(crate) fn seen_ref(read: &ToolRead<'_>, element: Element) -> TopoRef {
-    qymcad_ops::seen_face(read.doc, read.facts, element.sub.body(), element.sub.name())
+    qymcad_ops::seen_face(read.doc, read.facts, element.body, element.sub.name())
 }
 
 /// The plane of a node a slot value names, a face held with the place it stood at ([`seen_pick`]): what [`plane_of`]
@@ -434,7 +444,7 @@ pub(crate) fn foreign_axis_pick(
     home: Option<Id<ComponentRec>>,
 ) -> Option<Refusal> {
     let element = element_of(value)?;
-    if part_of(read, element.sub.body()) == home {
+    if part_of(read, element.body) == home {
         return None;
     }
     if element.sub.kind() != TopoKind::Edge {
@@ -458,7 +468,7 @@ pub(crate) enum Foreign {
 /// turn "In context" on. `None` for geometry of the part worked in, or a value that is not of the kind.
 pub(crate) fn foreign_pick(value: &SlotValue, read: &ToolRead<'_>, of: Foreign) -> Option<Refusal> {
     let (body, outside) = match of {
-        Foreign::Face => (element_of(value)?.sub.body(), key!("part-face-needs-in-context")),
+        Foreign::Face => (element_of(value)?.body, key!("part-face-needs-in-context")),
         Foreign::Body => (value.body()?, key!("part-body-needs-in-context")),
     };
     if part_of(read, body) == Some(part_worked(read)) {
@@ -509,7 +519,7 @@ pub(crate) fn offset_from(value: &SlotValue, read: &ToolRead<'_>) -> Option<qymc
         | SlotValue::Item(Picked { item: ItemRef::Record(AnyId::Plane(plane)), sub: _ }) => datum(*plane),
         SlotValue::Item(_) | SlotValue::Axis(_) | SlotValue::Space(_) | SlotValue::Sheet(_) => {
             let element = element_of(value).filter(|e| e.sub.kind() == TopoKind::Face)?;
-            read.facts.face_place(element.sub.body(), &bare(element.sub.name())).map(|p| OffsetFrom::Frame(p.frame))
+            read.facts.face_place(element.body, &bare(element.sub.name())).map(|p| OffsetFrom::Frame(p.frame))
         }
     }
 }
@@ -541,7 +551,7 @@ pub(crate) fn flat_plane_hit(
     }
     let Some(face) = element_of(&put.value).filter(|e| e.sub.kind() == TopoKind::Face) else { return answer };
     let geometry = bare(face.sub.name());
-    let base = DatumBase { on: DatumOn::PlaneFace, body: face.sub.body(), geometry: &geometry };
+    let base = DatumBase { on: DatumOn::PlaneFace, body: face.body, geometry: &geometry };
     datum_base_refusal(read.facts, base).map_or(answer, HitAnswer::Refuse)
 }
 

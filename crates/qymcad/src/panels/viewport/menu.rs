@@ -122,7 +122,8 @@ fn expand_items(ui: &mut egui::Ui, program: &Program, at: &MenuAt, asks: &mut Ve
     let worked_in = qymcad_ops::component_worked_in(doc, read.context());
     let Some(worked_in) = doc.component(worked_in).map(|component| component.kind) else { return };
     let held = program.hand.tools.held();
-    let on = at.hit.and_then(|hit| hit.picked()).and_then(|picked| picked.sub);
+    // an element of a body of the CAD: what a workbench lays carries no description to find on a body
+    let on = at.hit.and_then(|hit| hit.picked()).and_then(|picked| picked.sub).filter(|sub| sub.body().is_some());
     let Some(menu) =
         qymcad_tool::expansions(&qymcad_tool::ExpandAt { held: held.as_ref().map(|view| view.spec), worked_in, on })
     else {

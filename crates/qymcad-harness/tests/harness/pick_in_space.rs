@@ -140,9 +140,10 @@ fn a_neighbour_seen_in_context_is_no_plane_of_a_mirror() {
             let held =
                 driver.harness().held(|tool| tool.state.values(&qymcad_tool::SlotKey::of(code!("plane"))).to_vec());
             held.unwrap_or_default().iter().any(|value| match value {
-                qymcad_tool::SlotValue::Item(picked) => {
-                    picked.sub.is_some_and(|sub| qymcad_doc::part_of_body(doc, sub.body()) == Some(first))
-                }
+                qymcad_tool::SlotValue::Item(picked) => picked
+                    .sub
+                    .and_then(|sub| sub.body())
+                    .is_some_and(|body| qymcad_doc::part_of_body(doc, body) == Some(first)),
                 qymcad_tool::SlotValue::Plane(_)
                 | qymcad_tool::SlotValue::Axis(_)
                 | qymcad_tool::SlotValue::Space(_)

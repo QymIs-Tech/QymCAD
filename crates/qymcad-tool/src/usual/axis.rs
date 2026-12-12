@@ -3,7 +3,7 @@
 //! one reading of every tool that turns about an axis picked on a body - a revolve, a circular pattern of bodies, a
 //! circular pattern of components - so each takes the same picks the same way.
 
-use qymcad_doc::{AxisOnBody, BodyAxis, ItemRef, NameId, RefusalPlace, TopoKind, TopoRef, VertexPair};
+use qymcad_doc::{AxisOnBody, BodyAxis, BodyRef, ItemRef, NameId, RefusalPlace, TopoKind, TopoRef, VertexPair};
 use qymcad_phrase::{Phrase, key};
 use qymcad_pick::AxisRef;
 use qymcad_select::{Picked, SubRef};
@@ -99,25 +99,29 @@ pub fn line_value(doc: qymcad_doc::DocView<'_>, line: qymcad_doc::Id<qymcad_doc:
     if drawn { vec![SlotValue::Item(Picked::whole(ItemRef::Record(id)))] } else { Vec::new() }
 }
 
-/// The reference of one element picked, with where it stood ([`qymcad_ops::seen_face`]).
-fn seen(read: &ToolRead<'_>, sub: SubRef) -> TopoRef {
-    qymcad_ops::seen_face(read.doc, read.facts, sub.body(), sub.name())
+/// The reference of one element of `body` picked, with where it stood ([`qymcad_ops::seen_face`]).
+fn seen(read: &ToolRead<'_>, body: BodyRef, sub: SubRef) -> TopoRef {
+    qymcad_ops::seen_face(read.doc, read.facts, body, sub.name())
 }
 
 /// The axis the values of an axis slot give off a body ([`AxisRead`]).
 #[must_use]
 pub fn body_axis(values: &[SlotValue], read: &ToolRead<'_>) -> AxisRead {
     let elements: Vec<SubRef> = values.iter().filter_map(element_of).collect();
+    // an axis is taken off a body of the CAD: an element of what a workbench lays gives none
     let Some(first) = elements.first().copied() else { return AxisRead::Nothing };
+    let Some(body) = first.body() else { return AxisRead::Nothing };
     let axis = match first.kind() {
-        TopoKind::Edge => BodyAxis::Edge(seen(read, first)),
-        TopoKind::Face => BodyAxis::Face(seen(read, first)),
+        TopoKind::Edge => BodyAxis::Edge(seen(read, body, first)),
+        TopoKind::Face => BodyAxis::Face(seen(read, body, first)),
         TopoKind::Vertex => match elements.get(1) {
-            Some(second) => BodyAxis::Vertices(VertexPair { from: seen(read, first), to: seen(read, *second) }),
+            Some(second) => {
+                BodyAxis::Vertices(VertexPair { from: seen(read, body, first), to: seen(read, body, *second) })
+            }
             None => return AxisRead::Waits,
         },
     };
-    AxisRead::Body(AxisOnBody { body: first.body(), axis })
+    AxisRead::Body(AxisOnBody { body, axis })
 }
 
 /// THE REFUSAL OF A VALUE FOR THE SLOT OF AN AXIS: a curve of a sketch that stands as no line

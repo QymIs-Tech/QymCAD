@@ -88,8 +88,8 @@ impl Lit<'_> {
     pub(super) fn axis(&self, axis: AxisRef) -> Option<Overlay> {
         match axis {
             AxisRef::Datum(id) => self.datum(ItemRef::Record(AnyId::Axis(id))),
-            AxisRef::Edge(sub) => self.edge(ItemRef::Body(sub.body()), sub),
-            AxisRef::FaceAxis(sub) => self.faces(ItemRef::Body(sub.body()), sub),
+            AxisRef::Edge(sub) => self.edge(sub.of().item(), sub),
+            AxisRef::FaceAxis(sub) => self.faces(sub.of().item(), sub),
         }
     }
 

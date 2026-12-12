@@ -501,7 +501,7 @@ impl Helix {
     /// The side of thread a round face takes: inward on a hole, outward on a shaft, as the face's own triangles say
     /// ([`qymcad_ops::RoundFace::side`]); `None` when the face does not tell.
     fn side_read(read: &ToolRead<'_>, face: SubRef) -> Option<CylinderSide> {
-        let facts = read.facts.face_facts(face.body(), &bare(face.name()))?;
+        let facts = read.facts.face_facts(face.body()?, &bare(face.name()))?;
         let FaceAxis::Round(round) = facts.axis else { return None };
         round.side
     }
@@ -552,7 +552,7 @@ fn standing_for_standard(value: &Value) -> bool {
 
 /// The rim a helix runs from, as its node holds it: the edge with the place it stood at ([`seen_ref`]).
 fn rim_ref(read: &ToolRead<'_>, found: &Rim) -> qymcad_doc::TopoRef {
-    seen_ref(read, Element { sub: SubRef::edge(found.body, found.edge), at: None })
+    seen_ref(read, Element::edge(found.body, found.edge))
 }
 
 /// A field of the thread.
@@ -719,7 +719,8 @@ impl Recipe for Helix {
     /// as it is when it is round. What is neither is refused in words.
     fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer {
         if let Some(click) = kit::face_click(pick) {
-            let found = match rim::on_face(read, click.face.body(), click.face.name(), click.at) {
+            let Some(body) = click.face.body() else { return HitAnswer::Pass };
+            let found = match rim::on_face(read, body, click.face.name(), click.at) {
                 Ok(found) => found,
                 Err(miss) => return HitAnswer::Refuse(refused(miss.key(), RefusalPlace::Whole)),
             };

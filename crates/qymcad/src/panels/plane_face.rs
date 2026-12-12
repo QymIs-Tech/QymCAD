@@ -57,12 +57,13 @@ pub(crate) fn clicked(program: &Program, plane: Id<PlaneRec>, hit: Option<Hit>) 
     let read = program.world.session.read();
     let doc = read.doc();
     let own_part = qymcad_doc::node_holding(doc, AnyId::Plane(plane)).map(|node| node.part);
-    let face = match hit {
-        Some(Hit::Face { item: _, face, at: _ }) if qymcad_doc::part_of_body(doc, face.body()) == own_part => face,
-        _ => return vec![Ask::Say(Notice { tone: Tone::Refusal, phrase: Phrase::new(key!("vp-miss-face-only")) })],
-    };
+    // a face of a body of the CAD, of the plane's own part
+    let on_own_part = |body: qymcad_doc::BodyRef| qymcad_doc::part_of_body(doc, body) == own_part;
+    let miss = || vec![Ask::Say(Notice { tone: Tone::Refusal, phrase: Phrase::new(key!("vp-miss-face-only")) })];
+    let Some(Hit::Face { item: _, face, at: _ }) = hit else { return miss() };
+    let Some(body) = face.body().filter(|body| on_own_part(*body)) else { return miss() };
     let facts = read.facts();
-    let seen = qymcad_ops::seen_face(doc, &facts, face.body(), face.name());
+    let seen = qymcad_ops::seen_face(doc, &facts, body, face.name());
     let change = DatumChange::Plane { plane, to: PlaneChange::Face(seen) };
     let mut asks: Vec<Ask> =
         qymcad_tree::datum_change(doc, read.derived(), &change).map(Ask::Operation).into_iter().collect();

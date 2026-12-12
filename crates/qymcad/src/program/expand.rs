@@ -66,9 +66,11 @@ impl Program {
 
     /// The description of `item` found on the body and given to the slot `into` of the tool in hand.
     fn give(&mut self, item: Expansion, on: &SubRef, second: Option<&SubRef>, into: SlotKey) {
+        // a description is found on a body of the CAD: what a workbench lays offers none
+        let Some(body) = on.body() else { return };
         let read = self.world.session.read();
         let facts = read.facts();
-        let seen = |sub: &SubRef| TopoPick { name: sub.name(), seen: facts.seen_place(sub.body(), sub.name()) };
+        let seen = |sub: &SubRef| TopoPick { name: sub.name(), seen: facts.seen_place(body, sub.name()) };
         // the node that made the face picked, by the one door of the nodes of a name
         let node = facts
             .names()
@@ -78,7 +80,6 @@ impl Program {
         let built = ExpandOn { picked: seen(on), second: second.map(seen), node };
         let Some(query) = item.query(&built) else { return };
         let reference = TopoRef { query: query.clone(), expect: Cardinality::AtLeastOne };
-        let body = on.body();
         let found = match read.derived().resolve(&reference, BodyKey::from(body)) {
             Ok(found) => found,
             Err(refusal) => {

@@ -229,6 +229,8 @@ What a workbench lays in the view beside the bodies of the CAD: the copy of a pa
 - `pub(crate) struct PlateMemo` - The plate drawn last, and the box it was drawn for: a plate under the same box is drawn once.
 - `pub(crate) fn plate_under(plate: LaidPlate, items: &[SceneItem], memo: &mut Option<PlateMemo>) -> Option<LaidBody>` - THE PLATE `plate` UNDER THE BODIES LAID among `items`, made a laid body; from `memo` while the box is the same.
 - `pub enum LaidLook` - How a laid body looks: a colour of the palette or of the document, never one of the code.
+- `impl LaidLook`
+  - `pub fn offers_elements(self) -> bool` - WHETHER ITS FACES AND EDGES ARE PICKED ONE BY ONE, as those of a body of the CAD are: the copy of a part, whose faces and edges an operation machines; the table is picked whole only, no geometry of a part.
 - `impl LaidBody`
   - `pub(crate) fn hash_into(&self, hasher: &mut impl std::hash::Hasher)` - What keys the scene: the item, the very mesh, where it stands and how it looks.
 - `pub(crate) fn laid_item(rules: &Rules<'_>, laid: &LaidBody, cache: &mut SceneCache) -> Option<SceneItem>` - THE SCENE ITEM of `laid`: its block from `cache`, standing in the world of the document beside the root; `None` when the section leaves nothing of it.
@@ -273,6 +275,7 @@ THE SCENE: what is shown, as one value every reader takes (the renderers, the pi
 - `impl SceneItem`
   - `pub fn item(&self) -> ItemRef` - The item: [`ItemRef::Body`] of the body shown, a copy of a pattern among them.
   - `pub fn body(&self) -> Option<BodyRef>` - The body of the CAD whose mesh is drawn; `None` for what a workbench lays ([`crate::LaidBody`]).
+  - `pub fn element_of(&self) -> Option<ElementOf>` - WHAT ITS FACES, EDGES AND VERTICES BELONG TO when they are picked one by one: the body of the CAD drawn, or the copy a workbench lays ([`crate::LaidLook::offers_elements`]); `None` for what is picked whole only (the table).
   - `pub fn owner(&self) -> Id<ComponentRec>` - The part it stands in: the body's part, the copy for a copy of a pattern.
   - `pub fn world(&self) -> Placement` - Where it stands in the world, as the document's one door of world placements gives it.
   - `pub fn standing(&self) -> Standing` - How it stands in the context.

@@ -32,9 +32,40 @@ pub enum ItemRef {
     Laid(LaidRef),
 }
 
-/// AN ITEM A WORKBENCH LAYS IN THE VIEW: the section of the document it comes from, by the digest of the section's code,
-/// and the workbench's own number of it in that section (the id of a part copy). Copy and ordered, as an item of a
-/// selection is; read back only by the workbench that owns the section.
+/// WHAT A FACE, AN EDGE OR A VERTEX BELONGS TO: a body of the CAD, or what a workbench lays (the copy of a part a
+/// machining keeps). The names of the elements of a copy are the names the kernel gave the body it was copied from -
+/// its bytes carry them - so one reference of an element holds both.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum ElementOf {
+    /// A body of the CAD.
+    Body(BodyRef),
+    /// What a workbench lays.
+    Laid(LaidRef),
+}
+
+impl ElementOf {
+    /// The item the element is of: what a pick and a selection hold beside it.
+    #[must_use]
+    pub fn item(self) -> ItemRef {
+        match self {
+            ElementOf::Body(body) => ItemRef::Body(body),
+            ElementOf::Laid(laid) => ItemRef::Laid(laid),
+        }
+    }
+
+    /// The body of the CAD it is; `None` for what a workbench lays.
+    #[must_use]
+    pub fn body(self) -> Option<BodyRef> {
+        match self {
+            ElementOf::Body(body) => Some(body),
+            ElementOf::Laid(_) => None,
+        }
+    }
+}
+
+/// AN ITEM A WORKBENCH LAYS IN THE VIEW: the section of the document it comes from, by the digest of the section's
+/// code, and the workbench's own number of it in that section (the id of a part copy). Copy and ordered, as an item of
+/// a selection is; read back only by the workbench that owns the section.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct LaidRef {
     section: u64,

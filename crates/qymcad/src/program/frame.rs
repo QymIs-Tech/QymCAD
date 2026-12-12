@@ -99,7 +99,7 @@ impl FrameHost<Ask> for Program {
         let held = super::tool::held_records(&self.hand.tools);
         self.world.laid = crate::laid::laid_now(&self.world, &held);
         crate::laid::let_go_unlaid(&mut self.world);
-        if self.world.laid.waits == crate::laid::LaidWait::Drawing {
+        if self.world.laid.drawing() {
             ctx.request_repaint();
         }
         if crate::laid::fit_due(&self.world) {

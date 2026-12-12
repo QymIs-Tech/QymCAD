@@ -18,9 +18,10 @@ fn block_in_machining(name: &str) -> Driver {
     driver
 }
 
-/// The copy of the block clicked on its top, and "Set up" run.
+/// The copy of the block clicked on its top - that face of the copy selected - and "Set up" run: the setup takes the
+/// copy the face is of.
 fn setup_on_the_copy(driver: &mut Driver) {
-    driver.click_aim(&Aim::Face(qymcad_tool::kit::BLOCK.top())).expect("the copy is selected");
+    driver.click_aim(&Aim::Face(qymcad_tool::kit::BLOCK.top())).expect("the top of the copy is selected");
     driver.settle().expect("the program comes to rest");
     driver.run_named(qymcad::harness::MACHINING, code!("setup")).expect("Set up");
     driver.settle().expect("the program comes to rest");
@@ -98,8 +99,8 @@ fn esc_with_the_setup_in_hand_leaves_the_section_as_it_was() {
 }
 
 /// A COPY IS SELECTED BY A CLICK WHERE THE PART STOOD IN AN ASSEMBLY: the block of an assembly brought into the
-/// Machining, worked in at the assembly, a click on its copy selects the copy, as it does for a part alone, so a setup
-/// takes it.
+/// Machining, worked in at the assembly, a click on the top of its copy selects that face of the copy, as it does for a
+/// part alone, so a setup takes the copy.
 #[test]
 fn a_click_on_the_copy_of_a_part_of_an_assembly_selects_the_copy() {
     let mut driver = crate::start("machining-setup-assembly");
@@ -116,8 +117,8 @@ fn a_click_on_the_copy_of_a_part_of_an_assembly_selects_the_copy() {
 }
 
 /// THE COPY OF A PART PLACED OFF THE ORIGIN OF AN ASSEMBLY STANDS WHERE THE PART STOOD: the second of two blocks of an
-/// assembly, 60 mm along X, brought into the Machining; a click on its top where it stood in the CAD selects its copy,
-/// and its copy measures where the block stood.
+/// assembly, 60 mm along X, brought into the Machining; a click on its top where it stood in the CAD selects a face of
+/// its copy, and its copy measures where the block stood.
 #[test]
 fn the_copy_of_a_part_placed_along_an_assembly_stands_where_the_part_stood() {
     let mut driver = crate::start("machining-setup-placed");
@@ -250,4 +251,27 @@ fn a_setup_taken_out_while_set_up_is_open_on_it_puts_the_tool_down() {
     driver.settle().expect("the program comes to rest");
     assert_eq!(cam_section(&driver).setups().count(), 0, "GUARD: the cross took the setup out");
     assert!(driver.harness().held(|_| ()).is_none(), "the tool stays open on a setup taken out");
+}
+
+/// TWO FACES OF ONE COPY SELECTED BEFORE "SET UP" ARE ONE PART: the top and the front of the copy of the block
+/// selected, "Set up" run - its bar counts one thing taken, the copy, not two faces of it.
+#[test]
+fn two_faces_of_one_copy_selected_before_setup_are_taken_as_the_one_copy() {
+    let mut driver = block_in_machining("machining-setup-two-faces");
+    let block = qymcad_tool::kit::BLOCK;
+    let front = Aim::Face(Point3 { x: block.width / 2.0, y: 0.0, z: block.height / 2.0 });
+    driver.select(&[Aim::Face(block.top()), front]).expect("the top and the front of the copy selected");
+    driver.settle().expect("the program comes to rest");
+    let held = driver.harness().read(|read| read.selection().items().len()).expect("the program runs");
+    assert_eq!(held, 2, "GUARD: two faces of the copy are selected");
+    driver.run_named(qymcad::harness::MACHINING, code!("setup")).expect("Set up");
+    driver.settle().expect("the program comes to rest");
+    let count = |n: usize| {
+        let phrase =
+            qymcad_phrase::Phrase::new(qymcad_phrase::key!("opt-selected-n")).with("n", qymcad_phrase::Arg::count(n));
+        driver.harness().say(&phrase)
+    };
+    assert!(!driver.widgets(&count(1)).is_empty(), "the bar does not count the one copy taken");
+    assert!(driver.widgets(&count(2)).is_empty(), "the bar counts two faces of one copy as two things taken");
+    driver.quit();
 }

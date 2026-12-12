@@ -103,6 +103,10 @@ pub enum WantKind {
     /// A drag of the left button that begins on empty sheet, followed as a trail by the tool rather than drawn as the
     /// box of a selection: the fence of trim.
     Trail,
+    /// What a workbench lays from its own section (the copy of a part a machining keeps, its faces and edges, its
+    /// table), taken as the other kinds of the wish say. A wish without it takes nothing laid: a tool of the CAD
+    /// builds on the bodies of the design, and a copy is none of them ([`Wants::takes_item`]).
+    Laid,
 }
 
 /// A kind of place a tool takes a click on empty ground as.
@@ -161,6 +165,14 @@ impl Wants {
         self.kinds.contains(&WantKind::SharpEdge) && !self.kinds.contains(&WantKind::Edge)
     }
 
+    /// THE ONE RULE OF WHICH ITEM OF THE SCENE THE PICK MAY TAKE: one its scope takes ([`PickScope::takes`]), and
+    /// what a workbench lays only when the wish takes it ([`WantKind::Laid`]).
+    #[must_use]
+    pub fn takes_item(&self, item: &qymcad_scene::SceneItem) -> bool {
+        let laid = matches!(item.item(), ItemRef::Laid(_));
+        self.scope.takes(item.standing()) && (!laid || self.takes(WantKind::Laid))
+    }
+
     /// Whether anything of a sketch of `kind` is taken.
     #[must_use]
     pub fn takes_sketch(&self, kind: SketchKind) -> bool {
@@ -173,13 +185,14 @@ impl Wants {
     fn kinds_of(picked: &Picked) -> Vec<WantKind> {
         let sketch = |kinds: &[SketchKind]| kinds.iter().map(|kind| WantKind::Sketch(*kind)).collect();
         match (picked.item, picked.sub) {
-            (ItemRef::Body(_), Some(sub)) => match sub.kind() {
+            // an element of a body of the CAD, or of the copy a workbench lays, which carries the names of its body
+            (ItemRef::Body(_) | ItemRef::Laid(_), Some(sub)) => match sub.kind() {
                 TopoKind::Face => vec![WantKind::Face, WantKind::Body],
                 TopoKind::Edge => vec![WantKind::Edge, WantKind::Body],
                 TopoKind::Vertex => vec![WantKind::Corner, WantKind::AnyVertex, WantKind::Body],
             },
-            // what a workbench lays is picked whole, as a body is
-            (ItemRef::Body(_), None) | (ItemRef::Laid(_), _) => vec![WantKind::Body],
+            // what a workbench lays picked whole is taken as a body is
+            (ItemRef::Body(_) | ItemRef::Laid(_), None) => vec![WantKind::Body],
             (ItemRef::Record(id), _) => match id {
                 AnyId::SketchPoint(_) => sketch(&[SketchKind::Point]),
                 AnyId::Entity(_) => sketch(&[SketchKind::Curve]),
@@ -212,6 +225,7 @@ impl Wants {
 
 impl Accepts for Wants {
     fn accepts(&self, picked: &Picked) -> bool {
-        Wants::kinds_of(picked).into_iter().any(|kind| self.takes(kind))
+        let laid = matches!(picked.item, ItemRef::Laid(_));
+        (!laid || self.takes(WantKind::Laid)) && Wants::kinds_of(picked).into_iter().any(|kind| self.takes(kind))
     }
 }

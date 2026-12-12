@@ -10,7 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use qymcad_doc::{AnyId, BasePlane, BodyRef, ComponentRec, Id, ItemRef, NameId, SketchRec, world_by};
+use qymcad_doc::{AnyId, BasePlane, BodyRef, ComponentRec, ElementOf, Id, ItemRef, NameId, SketchRec, world_by};
 use qymcad_kernel_port::SurfaceKind;
 use qymcad_math::{Box3, Frame3, Length, Placement, Span3, tol};
 use qymcad_mesh::{Built, Triangle3};
@@ -62,6 +62,7 @@ pub(crate) struct DrawnFor {
 pub struct SceneItem {
     pub(crate) item: ItemRef,
     pub(crate) body: Option<BodyRef>,
+    pub(crate) elements: Option<ElementOf>,
     pub(crate) owner: Id<ComponentRec>,
     pub(crate) above: Vec<Id<ComponentRec>>,
     pub(crate) world: Placement,
@@ -100,6 +101,13 @@ impl SceneItem {
     #[must_use]
     pub fn body(&self) -> Option<BodyRef> {
         self.body
+    }
+
+    /// WHAT ITS FACES, EDGES AND VERTICES BELONG TO when they are picked one by one: the body of the CAD drawn, or the
+    /// copy a workbench lays ([`crate::LaidLook::offers_elements`]); `None` for what is picked whole only (the table).
+    #[must_use]
+    pub fn element_of(&self) -> Option<ElementOf> {
+        self.elements
     }
 
     /// The part it stands in: the body's part, the copy for a copy of a pattern.
@@ -473,6 +481,7 @@ fn scene_item(rules: &Rules<'_>, item: ItemRef, standing: Standing, cache: &mut 
     Some(SceneItem {
         item,
         body,
+        elements: body.map(ElementOf::Body),
         owner,
         above,
         world: drawn.world,

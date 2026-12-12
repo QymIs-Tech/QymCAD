@@ -117,7 +117,7 @@ pub fn faces_under(scene: &SpaceScene<'_>, at: PointerAt, wants: &Wants, reach: 
         .faces_along()
         .into_iter()
         .filter_map(|hit| {
-            let face = qymcad_select::SubRef::face(hit.body?, hit.face?);
+            let face = qymcad_select::SubRef::on(hit.of?, qymcad_doc::TopoKind::Face, hit.face?);
             Some(Hit::Face { item: hit.item, face, at: hit.at })
         })
         .collect()

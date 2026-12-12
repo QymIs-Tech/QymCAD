@@ -329,11 +329,8 @@ impl LinearTool {
                     .iter()
                     .find_map(element_of)
                     .ok_or_else(|| Wanted::Slot(direction.edge.clone()))?;
-                let edge = EdgeStep {
-                    body: element.sub.body(),
-                    edge: seen_ref(read, element),
-                    length: value(&direction.along),
-                };
+                let edge =
+                    EdgeStep { body: element.body, edge: seen_ref(read, element), length: value(&direction.along) };
                 return Ok(ArrayRow { count: value(&direction.count), step: RowStep::AlongEdge(edge) });
             }
         };
@@ -378,7 +375,7 @@ impl Tool for LinearTool {
         if self.is_edge_slot(&put.slot)
             && let Some(source) = state.values(&self.keys.body).first().and_then(SlotValue::body)
             && let Some(element) = element_of(&put.value)
-            && part_of(read, element.sub.body()) != part_of(read, source)
+            && part_of(read, element.body) != part_of(read, source)
         {
             return HitAnswer::Refuse(refused(key!("part-element-other-part"), RefusalPlace::Whole));
         }

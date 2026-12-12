@@ -141,7 +141,7 @@ pub fn slot_plane(value: &SlotValue, read: &ToolRead<'_>) -> Option<Plane> {
         | SlotValue::Item(Picked { item: ItemRef::Record(AnyId::Plane(plane)), sub: _ }) => datum(*plane),
         SlotValue::Item(Picked { item: _, sub: Some(sub) }) if sub.kind() == TopoKind::Face => {
             let name = TopoRef::one(qymcad_doc::Picked { name: sub.name(), seen: None });
-            let place = read.facts.face_place(sub.body(), &name)?;
+            let place = read.facts.face_place(sub.body()?, &name)?;
             Some(Plane { origin: place.origin, normal: place.normal })
         }
         SlotValue::Item(_) | SlotValue::Axis(_) | SlotValue::Space(_) | SlotValue::Sheet(_) => None,

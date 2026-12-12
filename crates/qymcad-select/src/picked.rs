@@ -1,45 +1,60 @@
 //! One selected thing: an item of the document by its id, and a face, an edge or a vertex of a body by its
 //! topological name. The one job owned here is "say what is picked so that it survives a rebuild".
 
-use qymcad_doc::{BodyRef, ItemRef, NameId, TopoKind};
+use qymcad_doc::{BodyRef, ElementOf, ItemRef, NameId, TopoKind};
 use serde::{Deserialize, Serialize};
 
-/// A face, an edge or a vertex of a body, held by its topological name.
+/// A face, an edge or a vertex of a body of the CAD or of what a workbench lays (the copy of a part a machining keeps),
+/// held by its topological name.
 ///
 /// The name is the content hash the kernel names the element by ([`NameId`]), so it stays the same while the recipe
 /// that made the element stays, and a rebuild that renumbers the faces of a body does not move the reference onto a
-/// neighbour. The body travels with the name because an item of the selection may be a whole component (a face of a
-/// part picked in an assembly), whose bodies the name alone does not tell apart.
+/// neighbour. What the element belongs to travels with the name because an item of the selection may be a whole
+/// component (a face of a part picked in an assembly), whose bodies the name alone does not tell apart; a copy laid by a
+/// workbench carries the names of the body it was copied from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct SubRef {
-    body: BodyRef,
+    of: ElementOf,
     kind: TopoKind,
     name: NameId,
 }
 
 impl SubRef {
+    /// The element `kind` named `name` of `of`: the one constructor the others go through.
+    #[must_use]
+    pub fn on(of: ElementOf, kind: TopoKind, name: NameId) -> SubRef {
+        SubRef { of, kind, name }
+    }
+
     /// A face of `body`.
     #[must_use]
     pub fn face(body: BodyRef, name: NameId) -> SubRef {
-        SubRef { body, kind: TopoKind::Face, name }
+        SubRef::on(ElementOf::Body(body), TopoKind::Face, name)
     }
 
     /// An edge of `body`.
     #[must_use]
     pub fn edge(body: BodyRef, name: NameId) -> SubRef {
-        SubRef { body, kind: TopoKind::Edge, name }
+        SubRef::on(ElementOf::Body(body), TopoKind::Edge, name)
     }
 
     /// A vertex of `body`.
     #[must_use]
     pub fn vertex(body: BodyRef, name: NameId) -> SubRef {
-        SubRef { body, kind: TopoKind::Vertex, name }
+        SubRef::on(ElementOf::Body(body), TopoKind::Vertex, name)
     }
 
-    /// The body the element belongs to.
+    /// What it belongs to.
     #[must_use]
-    pub fn body(&self) -> BodyRef {
-        self.body
+    pub fn of(&self) -> ElementOf {
+        self.of
+    }
+
+    /// The body of the CAD it belongs to; `None` for an element of what a workbench lays, which no tool of the CAD
+    /// takes.
+    #[must_use]
+    pub fn body(&self) -> Option<BodyRef> {
+        self.of.body()
     }
 
     /// Whether it is a face, an edge or a vertex.
@@ -72,10 +87,10 @@ impl Picked {
         Picked { item, sub: None }
     }
 
-    /// An element of a body, the body itself being the item.
+    /// An element, what it belongs to being the item.
     #[must_use]
     pub fn element(sub: SubRef) -> Picked {
-        Picked { item: ItemRef::Body(sub.body()), sub: Some(sub) }
+        Picked { item: sub.of().item(), sub: Some(sub) }
     }
 }
 

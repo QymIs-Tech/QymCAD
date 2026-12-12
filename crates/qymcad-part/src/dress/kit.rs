@@ -434,7 +434,7 @@ pub(super) fn picks_of(values: &[SlotValue], kind: TopoKind, body: BodyRef, read
     values
         .iter()
         .filter_map(element_of)
-        .filter(|element| element.sub.kind() == kind && element.sub.body() == body)
+        .filter(|element| element.sub.kind() == kind && element.body == body)
         .map(|element| seen_pick(read, element))
         .collect()
 }

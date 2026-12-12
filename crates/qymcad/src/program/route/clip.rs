@@ -39,14 +39,18 @@ pub(super) fn sketch_landing(
             let holder = qymcad_doc::node_holding(doc, AnyId::Plane(*plane)).map(|node| node.part);
             onto(holder, qymcad_doc::SketchPlane::Datum(*plane))
         }
-        [qymcad_select::Picked { item: _, sub: Some(sub) }] if sub.kind() == qymcad_doc::TopoKind::Face => {
+        // a face of what a workbench lays carries no sketch: a face of a body of the CAD alone
+        [qymcad_select::Picked { item: _, sub: Some(sub) }]
+            if sub.kind() == qymcad_doc::TopoKind::Face
+                && let Some(body) = sub.body() =>
+        {
             let facts = read.facts();
-            let face = qymcad_ops::seen_face(doc, &facts, sub.body(), sub.name());
-            let base = qymcad_ops::DatumBase { on: qymcad_ops::DatumOn::PlaneFace, body: sub.body(), geometry: &face };
+            let face = qymcad_ops::seen_face(doc, &facts, body, sub.name());
+            let base = qymcad_ops::DatumBase { on: qymcad_ops::DatumOn::PlaneFace, body, geometry: &face };
             if let Some(refusal) = qymcad_ops::datum_base_refusal(&facts, base) {
                 return Err(refusal);
             }
-            onto(qymcad_doc::part_of_body(doc, sub.body()), qymcad_doc::SketchPlane::Face { body: sub.body(), face })
+            onto(qymcad_doc::part_of_body(doc, body), qymcad_doc::SketchPlane::Face { body, face })
         }
         _ => None,
     };

@@ -49,7 +49,7 @@ pub(in crate::dress) fn pick_body(pick: &Pick) -> Option<BodyRef> {
     match pick.on {
         Hit::Face { item: _, face: sub, at: _ }
         | Hit::Edge { item: _, edge: sub, at: _ }
-        | Hit::Corner { item: _, vertex: sub, at: _ } => Some(sub.body()),
+        | Hit::Corner { item: _, vertex: sub, at: _ } => sub.body(),
         Hit::Body { item: qymcad_doc::ItemRef::Body(body) } => Some(body),
         Hit::Body { item: qymcad_doc::ItemRef::Record(_) | qymcad_doc::ItemRef::Laid(_) }
         | Hit::Plane { .. }

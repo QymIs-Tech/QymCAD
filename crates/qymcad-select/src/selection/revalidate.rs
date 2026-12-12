@@ -199,8 +199,11 @@ impl<'a> Ground<'a> {
         (!held).then_some(DropReason::Gone)
     }
 
+    /// Why an element of a body no longer exists; an element of what a workbench lays stands while it is laid, the
+    /// program lets it go once it is not.
     fn sub_fate(&self, sub: SubRef) -> Option<DropReason> {
-        if let Some(why) = self.body_fate(sub.body()) {
+        let body = sub.body()?;
+        if let Some(why) = self.body_fate(body) {
             return Some(why);
         }
         if self.names.kind(sub.name()) != Some(sub.kind()) {

@@ -101,21 +101,24 @@ pub(super) fn on_face(read: &ToolRead<'_>, body: BodyRef, face: NameId, near: Po
 /// selection by the rim where it begins along its axis. `None` for anything else, or a face that gives no rim.
 pub(super) fn of_value(read: &ToolRead<'_>, value: &SlotValue) -> Option<Rim> {
     match value {
-        SlotValue::Item(Picked { item: _, sub: Some(sub) }) => match sub.kind() {
-            TopoKind::Edge => {
-                let round = round_edge(read, sub.body(), sub.name())?;
-                let face = cylinder_beside(read, sub.body(), sub.name());
-                Some(Rim { body: sub.body(), edge: round.edge, radius: round.radius, face })
+        SlotValue::Item(Picked { item: _, sub: Some(sub) }) => {
+            let body = sub.body()?;
+            match sub.kind() {
+                TopoKind::Edge => {
+                    let round = round_edge(read, body, sub.name())?;
+                    let face = cylinder_beside(read, body, sub.name());
+                    Some(Rim { body, edge: round.edge, radius: round.radius, face })
+                }
+                TopoKind::Face => {
+                    let start = cylinder(read, body, sub.name()).ok()?.span.from;
+                    on_face(read, body, sub.name(), start).ok()
+                }
+                TopoKind::Vertex => None,
             }
-            TopoKind::Face => {
-                let start = cylinder(read, sub.body(), sub.name()).ok()?.span.from;
-                on_face(read, sub.body(), sub.name(), start).ok()
-            }
-            TopoKind::Vertex => None,
-        },
+        }
         SlotValue::Space(point) => {
             let sub = point.on.and_then(|on| on.sub).filter(|sub| sub.kind() == TopoKind::Face)?;
-            on_face(read, sub.body(), sub.name(), point.at).ok()
+            on_face(read, sub.body()?, sub.name(), point.at).ok()
         }
         SlotValue::Item(Picked { item: _, sub: None })
         | SlotValue::Plane(_)

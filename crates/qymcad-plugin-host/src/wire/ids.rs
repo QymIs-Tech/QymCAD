@@ -93,7 +93,7 @@ pub(crate) fn sub_out(sub: SubRef) -> Option<wit::SubRef> {
         TopoKind::Edge => wit::TopoKind::Edge,
         TopoKind::Vertex => wit::TopoKind::Vertex,
     };
-    Some(wit::SubRef { body: body_out(sub.body()), kind, name: name_out(sub.name())? })
+    Some(wit::SubRef { body: body_out(sub.body()?), kind, name: name_out(sub.name())? })
 }
 
 /// An item, as the package writes it; `None` for what a workbench lays (the copy of a part in a machining), which the

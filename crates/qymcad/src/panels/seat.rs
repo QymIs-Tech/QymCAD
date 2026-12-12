@@ -43,8 +43,10 @@ fn seat_of(program: &Program, hit: Hit) -> Option<SeatAnswer> {
         Hit::Plane { plane: PlaneRef::Base(base), at: _ } => SketchPlane::World(base),
         Hit::Plane { plane: PlaneRef::Datum(plane), at: _ } => SketchPlane::Datum(plane),
         Hit::Face { item: _, face, at: _ } => {
+            // a face of what a workbench lays carries no sketch
+            let body = face.body()?;
             let facts = read.facts();
-            SketchPlane::Face { body: face.body(), face: qymcad_ops::seen_face(doc, &facts, face.body(), face.name()) }
+            SketchPlane::Face { body, face: qymcad_ops::seen_face(doc, &facts, body, face.name()) }
         }
         Hit::Edge { .. }
         | Hit::Corner { .. }

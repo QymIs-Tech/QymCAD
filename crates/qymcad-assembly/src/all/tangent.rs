@@ -181,7 +181,8 @@ impl FrameHooks for Tangent {
 /// taken as flat, so the operation judges it.
 fn flat(value: &SlotValue, read: &ToolRead<'_>) -> bool {
     let SlotValue::Item(Picked { item: _, sub: Some(sub) }) = value else { return false };
-    read.facts.face_facts(sub.body(), &topo(sub.name())).is_some_and(|facts| matches!(facts.axis, FaceAxis::NoAxis))
+    let Some(body) = sub.body() else { return false };
+    read.facts.face_facts(body, &topo(sub.name())).is_some_and(|facts| matches!(facts.axis, FaceAxis::NoAxis))
 }
 
 /// The contract of the tangent: the front face of the block, then the round face of the shaft; the top of the block

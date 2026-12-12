@@ -69,10 +69,15 @@ impl<'s> Probe<'s> {
         self.items.get(&item).copied()
     }
 
-    /// Whether the tool's scope takes what an item shows: in the context only what stands in it, anything shown
-    /// otherwise.
+    /// THE BODY WHOSE VERTICES `item` OFFERS: a body of the CAD offers its vertices; a copy a workbench lays offers its
+    /// faces and edges alone, and the table nothing but itself.
+    pub(crate) fn vertex_body(item: &SceneItem) -> Option<qymcad_doc::BodyRef> {
+        item.body()
+    }
+
+    /// Whether the tool takes what an item shows ([`Wants::takes_item`]).
     pub(crate) fn takes_item(&self, item: &SceneItem) -> bool {
-        self.wants.scope.takes(item.standing())
+        self.wants.takes_item(item)
     }
 
     /// Whether the tool's scope takes a thing drawn in `pass`: in the context only what is drawn solid, since what

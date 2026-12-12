@@ -32,6 +32,7 @@ mod helpers;
 mod icon_found;
 mod lit_rounding;
 mod machining;
+mod machining_pick;
 mod machining_setup;
 mod menu_items;
 mod menus;

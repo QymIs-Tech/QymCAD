@@ -398,6 +398,9 @@ A box drawn over the 3D view and what it takes. The one job owned here: [`in_box
 - `struct Corners` - The corners of a triangle on the screen.
 - `fn holds(t: Corners, p: ScreenPoint) -> bool` - Whether the triangle holds `p`: on the same side of all three of its sides.
 - `fn item_hits(probe: &Probe<'_>, judge: &Judge, item: &SceneItem, taken: &mut Vec<Hit>)` - The body, the faces, the edges and the vertices of one item the box takes.
+- `struct Boxed` - One item of the scene under a box, with what its elements belong to.
+- `fn face_hits(boxed: &Boxed<'_, '_>) -> Vec<Hit>` - The faces of the item the box takes: every face by the triangles of it seen from their front.
+- `fn edge_hits(boxed: &Boxed<'_, '_>) -> Vec<Hit>` - The edges of the item the box takes: a window takes an edge every piece of which it holds, a crossing box one any piece of which it meets.
 - `fn body_taken(probe: &Probe<'_>, judge: &Judge, item: &SceneItem) -> bool` - Whether the box takes the whole body of `item`: first by its box, which a window holds wholly or a box misses altogether, and only between the two by its triangles.
 - `fn overlaps(points: &[Option<ScreenPoint>], rect: ScreenRect) -> bool` - Whether the screen rectangle round `points` overlaps `rect`.
 - `fn sketch_hits(probe: &Probe<'_>, judge: &Judge, taken: &mut Vec<Hit>)` - The curves, the points, the texts and the closed contours of the sketches shown the box takes: a curve by the pieces it is laid through, a point by where it stands, a text by its box, a contour by its outline.
@@ -443,7 +446,8 @@ One pick in the 3D view: the scene, the camera, the pointer and the wish, and th
 - `impl<'s> Probe<'s>`
   - `pub(crate) fn new(scene: &SpaceScene<'s>, at: ScreenPoint, wants: &'s Wants, reach: &'s ReachTable) -> Probe<'s>` - The pick of `scene` at the pointer `at`.
   - `pub(crate) fn item(&self, item: ItemRef) -> Option<&'s SceneItem>` - The item of the scene `item`.
-  - `pub(crate) fn takes_item(&self, item: &SceneItem) -> bool` - Whether the tool's scope takes what an item shows: in the context only what stands in it, anything shown otherwise.
+  - `pub(crate) fn vertex_body(item: &SceneItem) -> Option<qymcad_doc::BodyRef>` - THE BODY WHOSE VERTICES `item` OFFERS: a body of the CAD offers its vertices; a copy a workbench lays offers its faces and edges alone, and the table nothing but itself.
+  - `pub(crate) fn takes_item(&self, item: &SceneItem) -> bool` - Whether the tool takes what an item shows ([`Wants::takes_item`]).
   - `pub(crate) fn takes_pass(&self, pass: Pass) -> bool` - Whether the tool's scope takes a thing drawn in `pass`: in the context only what is drawn solid, since what lies outside it is drawn as a ghost.
   - `pub(crate) fn ray(&self, s: ScreenPoint) -> SceneRay` - The ray of sight under the screen point `s`: from the near plane of the eye in perspective, where the drawing starts too, so nothing nearer than what is drawn is picked; the whole line of sight through the plane of the centre in an orthographic view, which reaches parts in front of the centre as well as behind.
   - `pub(crate) fn ahead(&self, t: f64) -> bool` - Whether the place `t` millimetres along the ray of sight under the pointer lies where the ray starts or beyond: anywhere on the line in a parallel view, past the near plane from an eye.
@@ -524,6 +528,7 @@ What the tool in hand takes. The one job owned here: the declared wish of a tool
 - `impl Wants`
   - `pub fn takes(&self, kind: WantKind) -> bool` - Whether a hit of `kind` is taken.
   - `pub fn sharp_edges_only(&self) -> bool` - Whether only the sharp edges are taken: the wish holds [`WantKind::SharpEdge`] and not [`WantKind::Edge`].
+  - `pub fn takes_item(&self, item: &qymcad_scene::SceneItem) -> bool` - THE ONE RULE OF WHICH ITEM OF THE SCENE THE PICK MAY TAKE: one its scope takes ([`PickScope::takes`]), and what a workbench lays only when the wish takes it ([`WantKind::Laid`]).
   - `pub fn takes_sketch(&self, kind: SketchKind) -> bool` - Whether anything of a sketch of `kind` is taken.
   - `fn kinds_of(picked: &Picked) -> Vec<WantKind>` - The kinds a selected thing may be taken as.
 - `impl Accepts for Wants`

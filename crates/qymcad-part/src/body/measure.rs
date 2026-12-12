@@ -78,7 +78,7 @@ enum SizeWord {
 fn measurable(value: &SlotValue, read: &ToolRead<'_>) -> Option<Measurable> {
     let element = element_of(value)?;
     let bare = bare(element.sub.name());
-    let body = element.sub.body();
+    let body = element.body;
     match element.sub.kind() {
         TopoKind::Vertex => element.at.map(|at| Measurable { item: Item::Point(at), size: SizeWord::Nothing }),
         TopoKind::Edge => edge(element, &bare, read),
@@ -108,7 +108,7 @@ fn measurable(value: &SlotValue, read: &ToolRead<'_>) -> Option<Measurable> {
 /// straight is the door's that judges an edge for an axis ([`datum_base_refusal`]), so the measure and the datum agree
 /// on it.
 fn edge(element: Element, bare: &TopoRef, read: &ToolRead<'_>) -> Option<Measurable> {
-    let body = element.sub.body();
+    let body = element.body;
     let facts = read.facts.edge_facts(body, bare)?;
     if let EdgeShape::Circular(circle) = facts.edge.shape {
         return Circle3::new(circle.centre, circle.axis, circle.radius)

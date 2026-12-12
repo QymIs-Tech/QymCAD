@@ -244,7 +244,7 @@ fn parts_slot(parts: &SlotKey) -> SlotSpec {
         key: parts.clone(),
         ask: builtin(key!("cam-setup-ask")),
         readout: builtin(key!("opt-selected-n")),
-        wants: Wants { kinds: vec![WantKind::Body], scope: PickScope::AnyVisible },
+        wants: Wants { kinds: vec![WantKind::Body, WantKind::Laid], scope: PickScope::AnyVisible },
         rows: Vec::new(),
         takes: Takes::Many { max: None },
         need: Need::Required,
@@ -318,8 +318,30 @@ impl Tool for SetupTool {
     }
 
     /// What was selected before the command is taken at once: the copies of it.
+    /// A face or an edge of a copy selected before stands for the whole copy, each copy once: two faces of one copy
+    /// set up one part.
     fn start(&self, start: &ToolStart, _read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        Ok(usual::start_from_selection(&self.spec, start))
+        let mut state = usual::start_from_selection(&self.spec, start);
+        let mut copies: Vec<SlotValue> = Vec::new();
+        for value in state.values(&self.parts) {
+            let whole = match *value {
+                SlotValue::Item(picked) if matches!(picked.item, ItemRef::Laid(_)) => {
+                    SlotValue::Item(Picked::whole(picked.item))
+                }
+                SlotValue::Item(_)
+                | SlotValue::Plane(_)
+                | SlotValue::Axis(_)
+                | SlotValue::Space(_)
+                | SlotValue::Sheet(_) => *value,
+            };
+            if !copies.contains(&whole) {
+                copies.push(whole);
+            }
+        }
+        if !copies.is_empty() {
+            state.slots.insert(self.parts.clone(), SlotFill::of(copies));
+        }
+        Ok(state)
     }
 
     /// A copy of a part brought in goes into the slot; anything else laid there (the table) is refused at the click.

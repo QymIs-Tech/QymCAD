@@ -32,7 +32,7 @@ impl FaceArrow {
     /// reads (zero for a field that reads no number). None before a face is held, or for a face that is not flat.
     pub(super) fn places(&self, state: &ToolState, read: &ToolRead<'_>) -> Vec<HandlePlace> {
         let Some(element) = state.values(&self.slot).iter().find_map(element_of) else { return Vec::new() };
-        let Some(face) = read.facts.face_place(element.sub.body(), &bare(element.sub.name())) else {
+        let Some(face) = read.facts.face_place(element.body, &bare(element.sub.name())) else {
             return Vec::new();
         };
         let size = usual::field_number(state, &self.field, read).unwrap_or(0.0);

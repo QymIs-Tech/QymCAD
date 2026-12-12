@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use qymcad_doc::{ComponentRec, Id, ItemRef, LaidRef, NameId};
+use qymcad_doc::{ComponentRec, ElementOf, Id, ItemRef, LaidRef, NameId};
 use qymcad_kernel_port::{EdgeLine, NodeKey};
 use qymcad_math::{Length, Placement, Point3, Relative, Span3};
 use qymcad_mesh::Built;
@@ -112,6 +112,18 @@ pub enum LaidLook {
     Table,
 }
 
+impl LaidLook {
+    /// WHETHER ITS FACES AND EDGES ARE PICKED ONE BY ONE, as those of a body of the CAD are: the copy of a part, whose
+    /// faces and edges an operation machines; the table is picked whole only, no geometry of a part.
+    #[must_use]
+    pub fn offers_elements(self) -> bool {
+        match self {
+            LaidLook::Part { .. } => true,
+            LaidLook::Table => false,
+        }
+    }
+}
+
 impl LaidBody {
     /// What keys the scene: the item, the very mesh, where it stands and how it looks.
     pub(crate) fn hash_into(&self, hasher: &mut impl std::hash::Hasher) {
@@ -147,6 +159,7 @@ pub(crate) fn laid_item(rules: &Rules<'_>, laid: &LaidBody, cache: &mut SceneCac
     Some(SceneItem {
         item,
         body: None,
+        elements: laid.look.offers_elements().then_some(ElementOf::Laid(laid.item)),
         owner: rules.view.root(),
         above: Vec::new(),
         world: laid.world,

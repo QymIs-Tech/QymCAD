@@ -385,7 +385,7 @@ pub(super) struct Held<'a> {
 /// Where the face a slot value holds stood when its body was last built, in world space.
 fn face_frame(value: &SlotValue, read: &ToolRead<'_>) -> Option<Frame3> {
     let element = element_of(value).filter(|element| element.sub.kind() == TopoKind::Face)?;
-    read.facts.face_place(element.sub.body(), &bare(element.sub.name())).map(|place| place.frame)
+    read.facts.face_place(element.body, &bare(element.sub.name())).map(|place| place.frame)
 }
 
 /// Whether `value` is a sketch with no closed contour: no profile or section can be made of it, and the tool lets it

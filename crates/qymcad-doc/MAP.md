@@ -2220,6 +2220,10 @@ THE WORLD PLACEMENT OF EVERY COMPONENT, kept: each composed once from the world 
 Where an item of the document stands in the world: the one door every reader of a world placement goes through
 
 - `pub enum ItemRef` - An item of the document that is drawn, picked, selected or exported: what a selection and a pick hold, never an index.
+- `pub enum ElementOf` - WHAT A FACE, AN EDGE OR A VERTEX BELONGS TO: a body of the CAD, or what a workbench lays (the copy of a part a machining keeps).
+- `impl ElementOf`
+  - `pub fn item(self) -> ItemRef` - The item the element is of: what a pick and a selection hold beside it.
+  - `pub fn body(self) -> Option<BodyRef>` - The body of the CAD it is; `None` for what a workbench lays.
 - `pub struct LaidRef` - AN ITEM A WORKBENCH LAYS IN THE VIEW: the section of the document it comes from, by the digest of the section's code, and the workbench's own number of it in that section (the id of a part copy).
 - `impl LaidRef`
   - `pub fn new(code: &str, raw: u64) -> LaidRef` - The item `raw` of the section `code`.

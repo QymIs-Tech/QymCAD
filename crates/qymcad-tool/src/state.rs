@@ -351,8 +351,8 @@ impl SlotValue {
     #[must_use]
     pub fn element_body(&self) -> Option<BodyRef> {
         match self {
-            SlotValue::Item(Picked { item: _, sub: Some(sub) }) => Some(sub.body()),
-            SlotValue::Space(point) => point.on.and_then(|on| on.sub).map(|sub| sub.body()),
+            SlotValue::Item(Picked { item: _, sub: Some(sub) }) => sub.body(),
+            SlotValue::Space(point) => point.on.and_then(|on| on.sub).and_then(|sub| sub.body()),
             SlotValue::Item(Picked { item: _, sub: None })
             | SlotValue::Plane(_)
             | SlotValue::Axis(_)

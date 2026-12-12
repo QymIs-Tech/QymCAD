@@ -11,7 +11,7 @@
 use std::collections::BTreeMap;
 
 use qymcad_curve2::{Curve, MeetReach, Segment2};
-use qymcad_doc::{AnyId, ItemRef, NameId};
+use qymcad_doc::{AnyId, ElementOf, ItemRef, NameId, TopoKind};
 use qymcad_math::{Point2, Point3, Span2};
 use qymcad_scene::{DatumShape, SceneItem};
 use qymcad_select::SubRef;
@@ -133,62 +133,85 @@ fn holds(t: Corners, p: ScreenPoint) -> bool {
 /// The body, the faces, the edges and the vertices of one item the box takes.
 fn item_hits(probe: &Probe<'_>, judge: &Judge, item: &SceneItem, taken: &mut Vec<Hit>) {
     let wants = probe.wants;
-    let screen = |p: Point3| probe.screen_of(p);
     if wants.takes(WantKind::Body) && body_taken(probe, judge, item) {
         taken.push(Hit::Body { item: item.item() });
     }
-    // what a workbench lays is taken whole: its faces, edges and vertices are of no body of the CAD
-    let Some(body) = item.body() else { return };
+    // what is picked whole only (the table a workbench lays) gives no face, edge or vertex
+    let Some(of) = item.element_of() else { return };
+    let boxed = Boxed { probe, judge, item, of };
     if wants.takes(WantKind::Face) {
-        let mut faces: BTreeMap<NameId, Vec<Point3>> = BTreeMap::new();
-        for triangle in item.triangles() {
-            let [a, b, c] = triangle.corners.corners;
-            let front = probe.camera.facing_triangle(triangle.corners) == Facing::Front;
-            if front && let Some(face) = triangle.face {
-                faces.entry(face).or_default().extend([a, b, c]);
-            }
-        }
-        for (name, corners) in faces {
-            let points: Vec<Option<ScreenPoint>> = corners.iter().map(|p| screen(*p)).collect();
-            if judge.takes(&points, Joined::Triangles) {
-                let at = corners.first().copied().unwrap_or(Point3::ORIGIN);
-                taken.push(Hit::Face { item: item.item(), face: SubRef::face(body, name), at });
-            }
-        }
+        taken.extend(face_hits(&boxed));
     }
     if wants.takes(WantKind::Edge) {
-        let mut edges: BTreeMap<NameId, Vec<Vec<Point3>>> = BTreeMap::new();
-        let sharp_only = wants.sharp_edges_only();
-        for edge in item.edges().filter(|e| !sharp_only || e.junction().is_sharp()) {
-            edges.entry(edge.key().name).or_default().push(edge.points().to_vec());
-        }
-        for (name, pieces) in edges {
-            let hit_all = pieces.iter().all(|piece| {
-                let points: Vec<Option<ScreenPoint>> = piece.iter().map(|p| screen(*p)).collect();
-                judge.takes(&points, Joined::Run)
-            });
-            let hit_any = pieces.iter().any(|piece| {
-                let points: Vec<Option<ScreenPoint>> = piece.iter().map(|p| screen(*p)).collect();
-                judge.takes(&points, Joined::Run)
-            });
-            let took = match judge.rule {
-                BoxRule::Window => hit_all,
-                BoxRule::Crossing => hit_any,
-            };
-            if took {
-                let at = pieces.first().and_then(|p| p.first()).copied().unwrap_or(Point3::ORIGIN);
-                taken.push(Hit::Edge { item: item.item(), edge: SubRef::edge(body, name), at });
-            }
-        }
+        taken.extend(edge_hits(&boxed));
     }
-    if wants.takes(WantKind::Corner) {
+    if wants.takes(WantKind::Corner)
+        && let Some(body) = Probe::vertex_body(item)
+    {
         for vertex in vertices_of(item, Vertices::of(probe)) {
-            if judge.takes(&[screen(vertex.at)], Joined::Points) {
+            if judge.takes(&[probe.screen_of(vertex.at)], Joined::Points) {
                 let vertex_ref = SubRef::vertex(body, vertex.name);
                 taken.push(Hit::Corner { item: item.item(), vertex: vertex_ref, at: vertex.at });
             }
         }
     }
+}
+
+/// One item of the scene under a box, with what its elements belong to.
+struct Boxed<'a, 'p> {
+    probe: &'a Probe<'p>,
+    judge: &'a Judge,
+    item: &'a SceneItem,
+    of: ElementOf,
+}
+
+/// The faces of the item the box takes: every face by the triangles of it seen from their front.
+fn face_hits(boxed: &Boxed<'_, '_>) -> Vec<Hit> {
+    let Boxed { probe, judge, item, of } = *boxed;
+    let mut faces: BTreeMap<NameId, Vec<Point3>> = BTreeMap::new();
+    for triangle in item.triangles() {
+        let [a, b, c] = triangle.corners.corners;
+        let front = probe.camera.facing_triangle(triangle.corners) == Facing::Front;
+        if front && let Some(face) = triangle.face {
+            faces.entry(face).or_default().extend([a, b, c]);
+        }
+    }
+    let mut taken = Vec::new();
+    for (name, corners) in faces {
+        let points: Vec<Option<ScreenPoint>> = corners.iter().map(|p| probe.screen_of(*p)).collect();
+        if judge.takes(&points, Joined::Triangles) {
+            let at = corners.first().copied().unwrap_or(Point3::ORIGIN);
+            taken.push(Hit::Face { item: item.item(), face: SubRef::on(of, TopoKind::Face, name), at });
+        }
+    }
+    taken
+}
+
+/// The edges of the item the box takes: a window takes an edge every piece of which it holds, a crossing box one any
+/// piece of which it meets.
+fn edge_hits(boxed: &Boxed<'_, '_>) -> Vec<Hit> {
+    let Boxed { probe, judge, item, of } = *boxed;
+    let mut edges: BTreeMap<NameId, Vec<Vec<Point3>>> = BTreeMap::new();
+    let sharp_only = probe.wants.sharp_edges_only();
+    for edge in item.edges().filter(|e| !sharp_only || e.junction().is_sharp()) {
+        edges.entry(edge.key().name).or_default().push(edge.points().to_vec());
+    }
+    let mut taken = Vec::new();
+    for (name, pieces) in edges {
+        let piece_taken = |piece: &Vec<Point3>| {
+            let points: Vec<Option<ScreenPoint>> = piece.iter().map(|p| probe.screen_of(*p)).collect();
+            judge.takes(&points, Joined::Run)
+        };
+        let took = match judge.rule {
+            BoxRule::Window => pieces.iter().all(piece_taken),
+            BoxRule::Crossing => pieces.iter().any(piece_taken),
+        };
+        if took {
+            let at = pieces.first().and_then(|p| p.first()).copied().unwrap_or(Point3::ORIGIN);
+            taken.push(Hit::Edge { item: item.item(), edge: SubRef::on(of, TopoKind::Edge, name), at });
+        }
+    }
+    taken
 }
 
 /// Whether the box takes the whole body of `item`: first by its box, which a window holds wholly or a box misses

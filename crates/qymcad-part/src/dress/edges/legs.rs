@@ -135,7 +135,7 @@ impl Legs {
             return None;
         }
         let edge = state.values(edges).iter().find_map(crate::common::element_of)?.sub;
-        let middle = read.facts.edge_at(edge.body(), &crate::common::bare(edge.name()), Relative::of(MIDDLE))?;
+        let middle = read.facts.edge_at(edge.body()?, &crate::common::bare(edge.name()), Relative::of(MIDDLE))?;
         Some(HandlePlace {
             handle: self.ring.clone(),
             at: middle.at,

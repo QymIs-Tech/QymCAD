@@ -6,7 +6,7 @@
 //! about 20 ns, so the budget holds 100 000 of them; a walk visits tens of nodes and a handful of triangles, which
 //! [`Visited`] counts so a check measures the walk and not the clock.
 
-use qymcad_doc::{BodyRef, ItemRef, NameId};
+use qymcad_doc::{ElementOf, ItemRef, NameId};
 use qymcad_math::{AxisLine, Length, Point3, Relative, Span3, Unit3, tol};
 use qymcad_mesh::{Triangle3, TriangleIndex};
 
@@ -60,9 +60,10 @@ pub struct Visited {
 pub struct SurfaceHit {
     /// The item of the scene met.
     pub item: ItemRef,
-    /// The body of the CAD whose mesh it is: the item's body (a copy of a pattern is a body of its own); `None` for
-    /// what a workbench lays, picked whole.
-    pub body: Option<BodyRef>,
+    /// What its faces belong to when they are picked one by one ([`crate::SceneItem::element_of`]): the item's body of
+    /// the CAD (a copy of a pattern is a body of its own), or the copy a workbench lays; `None` for what is picked
+    /// whole only.
+    pub of: Option<ElementOf>,
     /// The face met; `None` for a triangle in no face.
     pub face: Option<NameId>,
     /// The triangle of the mesh met.
@@ -248,7 +249,7 @@ fn cast_item(
         let [a, b, c] = corners.corners;
         let found = SurfaceHit {
             item: item.item(),
-            body: item.body(),
+            of: item.element_of(),
             face: triangle.face,
             triangle: triangle.from,
             t,

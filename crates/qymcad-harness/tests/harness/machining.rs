@@ -130,12 +130,11 @@ fn with_nothing_selected_bringing_in_waits_and_a_click_on_the_body_brings_it_in(
 
 /// The button `glyph` on the row of the one part of the plan: of the widgets showing its name (the path bar shows it
 /// too), the one with that button on its line.
-fn row_button(driver: &Driver, glyph: &str) -> egui::Pos2 {
+pub(crate) fn row_button(driver: &Driver, glyph: &str) -> egui::Pos2 {
     let part = brought_in(driver).first().copied().expect("a part in the plan");
     let words = shown_name(driver, part);
-    let rows = driver.widgets(&words).into_iter().filter_map(|node| node.bounds);
-    rows.filter_map(|row| crate::button_on_row(driver, row.center(), glyph))
-        .next()
+    let mut rows = driver.widgets(&words).into_iter().filter_map(|node| node.bounds);
+    rows.find_map(|row| crate::button_on_row(driver, row.center(), glyph))
         .unwrap_or_else(|| panic!("the row {words} of the plan has the button {glyph}"))
 }
 

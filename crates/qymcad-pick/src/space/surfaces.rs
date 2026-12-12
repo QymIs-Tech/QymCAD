@@ -2,7 +2,7 @@
 //! face) and the planes, datum and base. The one job owned here: what lies under the pointer itself, by the one ray of
 //! the camera.
 
-use qymcad_doc::{AnyId, ItemRef};
+use qymcad_doc::{AnyId, ItemRef, TopoKind};
 use qymcad_kernel_port::SurfaceKind;
 use qymcad_math::Best;
 use qymcad_scene::{DatumShape, DrawnSquare, PlaneMet};
@@ -28,7 +28,7 @@ pub(crate) fn surface(probe: &Probe<'_>) -> Option<Hit> {
         FacesSeen::Through | FacesSeen::Front => None,
     };
     let hit = behind.or_else(|| probe.surface_first(sheets))?;
-    let face = hit.face.zip(hit.body).map(|(name, body)| SubRef::face(body, name));
+    let face = hit.face.and_then(|name| Some(SubRef::on(hit.of?, TopoKind::Face, name)));
     if wants.takes(WantKind::Face)
         && let Some(face) = face
     {
