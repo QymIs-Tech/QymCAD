@@ -81,6 +81,7 @@ The tool "Contour": the cutter run outside or inside a closed chain on a copy of
 - `fn length_spec() -> ValueSpec` - The spec of a length of the tool: above 0 up to a metre.
 - `fn run_look(kind: RunKind) -> RunLook` - The look of a run of a path: its role by its kind, the rapids dashed, hidden where the part stands in front.
 - `struct RunLook` - How a run of a path is drawn.
+- `pub(crate) fn path_of(asked: &ContourAsked, held: &CamSection) -> Result<qymcad_cam::PathOf, Refusal>` - THE PATH OF A CONTOUR as the section holds its setup and its part ([`contour_path`]): the one computing of it for the preview, the view at rest and the program written.
 - `pub(crate) fn path_in_world(asked: &ContourAsked, held: &CamSection) -> Result<Vec<Overlay>, Refusal>` - THE PATH OF A CONTOUR LAID IN THE WORLD: every run of the path computed ([`contour_path`]) drawn by the toolpath's one drawing, its points carried from the frame of the setup to the world by the setup's zero - the preview of the tool and the path of an operation at rest drawn alike.
 - `impl Tool for ContourTool`
   - `fn spec(&self) -> &ToolSpec`
@@ -141,6 +142,7 @@ The Machining workbench: the work of a part on a machine tool, in setups and ope
 - `impl MachiningBench`
   - `pub fn new() -> Result<MachiningBench, KitFault>` - The workbench.
   - `fn shows_its_own(&self, view: &BenchView<'_>) -> bool` - WHETHER THE VIEW SHOWS WHAT THE MACHINING LAYS, the CAD aside: while it is worked in, but while "Bring part in" is in hand, whose clicks pick the parts of the CAD.
+  - `fn written(&self, view: &BenchView<'_>, operation: qymcad_cam::OperationId) -> BenchAsk` - THE PROGRAM OF `operation` WRITTEN: its file offered to the chooser, or why it is not written, said.
   - `fn contribute(&self, reg: &mut Registrar) -> Result<(), KitFault>` - Everything the Machining registers: its panel, the operations of its section of the document and its section of the help.
 - `impl Workbench for MachiningBench`
   - `fn id(&self) -> WorkbenchId`
@@ -198,6 +200,7 @@ A record of the Machining's section - a setup, an operation - named as an item: 
   - `fn row_word() -> Key`
   - `fn icon() -> IconId`
   - `fn unnamed() -> RecordSaid`
+  - `fn button() -> Option<ItemButton>`
 - `impl SectionRecord for OperationId`
   - `const TAG: &'static str`
   - `const SLOT: &'static str`
@@ -209,6 +212,7 @@ A record of the Machining's section - a setup, an operation - named as an item: 
   - `fn row_word() -> Key`
   - `fn icon() -> IconId`
   - `fn unnamed() -> RecordSaid`
+  - `fn button() -> Option<ItemButton>` - The program of the operation written into a file.
 - `pub(crate) enum RecordSaid` - Why a request names no record.
 - `impl Said for RecordSaid`
   - `fn phrase(&self) -> Phrase`
@@ -221,9 +225,21 @@ A record of the Machining's section - a setup, an operation - named as an item: 
 - `pub(crate) fn put_of<R: SectionRecord>(id: R) -> Option<SlotPut>` - The put that names `id` in its slot of a request.
 - `pub(crate) fn named<R: SectionRecord>(request: &SectionRequest) -> Result<R, Refusal>` - THE RECORD OF `R` `request` NAMES in its slot.
 - `pub(crate) fn record_row<R: SectionRecord>(place: usize, id: R) -> Option<ListItem>` - The row of the record `id`, the `place`-th of its list from 0: named by its place, opened by a double click, taken out by its cross.
-- `fn record_picked<R: SectionRecord>(picked: &ListPicked) -> Option<R>` - The record of `R` a row of the plan names; `None` for a row of none.
+- `pub(crate) fn record_name<R: SectionRecord>(place: usize) -> Phrase` - THE NAME OF THE RECORD of `R` standing `place`-th in its list from 0: its kind and its place from 1 ("Contour 1") - what its row shows and what a file of it is named by.
+- `pub(crate) fn record_picked<R: SectionRecord>(picked: &ListPicked) -> Option<R>` - The record of `R` a row of the plan names; `None` for a row of none.
 - `pub(crate) fn opened<R: SectionRecord>(picked: &ListPicked) -> Option<BenchAsk>` - What a double click on the row of a record asks: its tool reopened on it.
 - `pub(crate) fn removed<R: SectionRecord>(bench: &WorkbenchId, picked: &ListPicked) -> Option<BenchAsk>` - What the cross of the row of a record asks: the record removed, as one step.
+
+## `qymcad_machining::output`
+
+The program of an operation written for the controller of its setup: the path of the operation computed as the
+
+- `const FIRST_PROGRAM: u32` - The O-word the operations are numbered from: the operation at the place `n` of the plan (from 1) is written as program `FIRST_PROGRAM + n`, the first as 1001 - clear of the numbers a controller keeps for its own (below 1000 on many).
+- `pub(crate) enum OutputSaid` - Why an operation is not written, beyond what its path, the post and the toolpath say.
+- `impl Said for OutputSaid`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+- `pub(crate) fn file_of(section: &CamSection, operation: OperationId, words: &dyn ShownWords) -> Result<BenchFile, Refusal>` - THE FILE OF THE OPERATION `operation` of `section`: its path computed, laid as a program - its cutter changed in, the spindle on at its speed, the moves, the spindle off - written for the controller of its setup, offered as `NN_<its name>` with the controller's extension.
 
 ## `qymcad_machining::plan`
 

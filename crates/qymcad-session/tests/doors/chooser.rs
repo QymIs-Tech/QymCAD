@@ -68,7 +68,7 @@ struct Row {
 fn a_chooser_opens_in_the_folder_of_this_documents_work() {
     let mut bench = Bench::new("ported-chooser-folder");
     let _node = bench.block(Vec3 { x: 20.0, y: 20.0, z: 10.0 });
-    let step = ChooserFor::Export { extension: "step", stem: None };
+    let step = ChooserFor::Export { extension: "step".to_owned(), stem: None };
     let none = ChooserStart::default();
     let mut faults = Vec::new();
     let mut check = |bench: &Bench, rows: &[Row]| {
@@ -101,7 +101,7 @@ fn a_chooser_opens_in_the_folder_of_this_documents_work() {
             Row {
                 what: "saved, one part",
                 wanted: ChooserFor::Export {
-                    extension: "step",
+                    extension: "step".to_owned(),
                     stem: Some(qymcad_home::safe_file_stem("Torso_Head_Ear")),
                 },
                 start: own(&plate, "Torso_Head_Ear.step"),

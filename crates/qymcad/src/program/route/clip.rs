@@ -72,15 +72,18 @@ pub(super) fn filters(takes: impl Fn(&Format) -> bool) -> Vec<FileFilter> {
     FORMATS
         .iter()
         .filter(|format| takes(format))
-        .map(|format| FileFilter {
-            name: Phrase::new(key!("file-filter")).with("name", Arg::Text(format.name.to_owned())),
-            extensions: format
-                .extensions
-                .iter()
-                .flat_map(|extension| [(*extension).to_owned(), extension.to_ascii_uppercase()])
-                .collect(),
+        .map(|format| {
+            let name = Phrase::new(key!("file-filter")).with("name", Arg::Text(format.name.to_owned()));
+            file_filter(name, format.extensions)
         })
         .collect()
+}
+
+/// A filter of the chooser named `name` of the files of `extensions`, each in both cases (see [`filters`]).
+pub(super) fn file_filter(name: Phrase, extensions: &[&str]) -> FileFilter {
+    let extensions =
+        extensions.iter().flat_map(|extension| [(*extension).to_owned(), extension.to_ascii_uppercase()]).collect();
+    FileFilter { name, extensions }
 }
 
 /// The copy tool of the sketch's workbench.

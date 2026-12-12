@@ -270,16 +270,26 @@ struct RunLook {
     stroke: Stroke,
 }
 
+/// THE PATH OF A CONTOUR as the section holds its setup and its part ([`contour_path`]): the one computing of it for
+/// the preview, the view at rest and the program written.
+///
+/// # Errors
+///
+/// The setup or the part is gone, the setup does not measure, the path is refused.
+pub(crate) fn path_of(asked: &ContourAsked, held: &CamSection) -> Result<qymcad_cam::PathOf, Refusal> {
+    let told = |refusal: qymcad_cam::CamRefusal| crate::section::told(&refusal);
+    let setup = asked.setup;
+    let setup = held.setup(setup).ok_or_else(|| told(qymcad_cam::CamRefusal::NoSuchSetup { setup }))?;
+    let laid = held.measured(setup).map_err(told)?;
+    let part = held.part(asked.record.chain.part).ok_or_else(|| told(qymcad_cam::CamRefusal::ChainNotOfCopy))?;
+    contour_path(PathInput { contour: &asked.record, setup: laid, part }).map_err(told)
+}
+
 /// THE PATH OF A CONTOUR LAID IN THE WORLD: every run of the path computed ([`contour_path`]) drawn by the toolpath's
 /// one drawing, its points carried from the frame of the setup to the world by the setup's zero - the preview of the
 /// tool and the path of an operation at rest drawn alike. The refusal of a path that is not computed.
 pub(crate) fn path_in_world(asked: &ContourAsked, held: &CamSection) -> Result<Vec<Overlay>, Refusal> {
-    let told = |refusal: qymcad_cam::CamRefusal| crate::section::told(&refusal);
-    let setup =
-        held.setup(asked.setup).ok_or_else(|| told(qymcad_cam::CamRefusal::NoSuchSetup { setup: asked.setup }))?;
-    let laid = held.measured(setup).map_err(told)?;
-    let part = held.part(asked.record.chain.part).ok_or_else(|| told(qymcad_cam::CamRefusal::ChainNotOfCopy))?;
-    let path = contour_path(PathInput { contour: &asked.record, setup: laid, part }).map_err(told)?;
+    let path = path_of(asked, held)?;
     let zero = path.zero.to_vec();
     Ok(path
         .toolpath

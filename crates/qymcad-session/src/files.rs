@@ -28,7 +28,7 @@ use qymcad_ops::{ContextPath, DocOp, OpRequest};
 use qymcad_phrase::{Arg, Phrase, Tone, key};
 
 use crate::autosave::{Dirty, RecoveryOffer, autosave_file, beside, run_folder};
-use crate::export::{ExportAsk, SketchExportAsk};
+use crate::export::{BytesExportAsk, ExportAsk, SketchExportAsk};
 use crate::filejobs::{
     CacheGot, LoadPurpose, LoadWork, LoadedFile, SaveWork, SavedFile, forget_job, load_job, save_job, scan_job,
 };
@@ -66,6 +66,8 @@ pub enum FileRequest {
     Export(ExportAsk),
     /// The curves of a sketch written into a drawing.
     ExportSketch(SketchExportAsk),
+    /// Bytes a workbench made written into a file.
+    ExportFile(BytesExportAsk),
     /// A component saved into the library.
     SavePart(SavePartAsk),
     /// A part of the library put into an assembly.
@@ -239,6 +241,7 @@ impl Session {
             FileRequest::Import(ask) => self.import(ask),
             FileRequest::Export(ask) => self.export(ask),
             FileRequest::ExportSketch(ask) => self.export_sketch(&ask),
+            FileRequest::ExportFile(ask) => self.export_file(ask),
             FileRequest::SavePart(ask) => self.save_part(ask),
             FileRequest::InsertPart(ask) => self.insert_part(ask),
             FileRequest::Choose(choice) => self.leave(Leaving::Choose(choice)),

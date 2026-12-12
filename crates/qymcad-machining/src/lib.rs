@@ -11,6 +11,7 @@ mod contours;
 mod laid;
 mod marks;
 mod named;
+mod output;
 mod plan;
 mod section;
 mod setup_tool;
@@ -22,9 +23,9 @@ use qymcad_help::{SectionId, WorkbenchHelp};
 use qymcad_phrase::{Notice, Phrase, key};
 use qymcad_tool::kit::{KitFault, bench_id, builtin};
 use qymcad_tool::{
-    ActOutcome, ActionCode, AddOnSwitch, BenchHead, BenchKind, BenchView, CardKey, Claim, DeclaredCard, DeclaredPanel,
-    IconId, IconRef, Lit, PanelCode, PanelSlot, PanelSpec, RegisterRefusal, Registrar, SectionCode, SectionUse,
-    UiEvent, ViewLayout, ViewOver, Workbench, WorkbenchId,
+    ActOutcome, ActionCode, AddOnSwitch, BenchAsk, BenchHead, BenchKind, BenchView, CardKey, Claim, DeclaredCard,
+    DeclaredPanel, IconId, IconRef, Lit, PanelCode, PanelSlot, PanelSpec, RegisterRefusal, Registrar, SectionCode,
+    SectionUse, UiEvent, ViewLayout, ViewOver, Workbench, WorkbenchId,
 };
 
 /// The code of the Machining: its workbench, its settings, its panels and its section of the document are kept under it.
@@ -65,6 +66,16 @@ impl MachiningBench {
     fn shows_its_own(&self, view: &BenchView<'_>) -> bool {
         let bringing = view.in_hand.is_some_and(|tool| tool.bench == self.id && tool.tool.as_str() == bring_in::TOOL);
         self.claims(view) == Claim::Active && !bringing
+    }
+
+    /// THE PROGRAM OF `operation` WRITTEN: its file offered to the chooser, or why it is not written, said.
+    fn written(&self, view: &BenchView<'_>, operation: qymcad_cam::OperationId) -> BenchAsk {
+        let file = section::held_in(view.doc, &self.section)
+            .and_then(|section| output::file_of(&section, operation, view.words));
+        match file {
+            Ok(file) => BenchAsk::Export(file),
+            Err(refusal) => BenchAsk::Say(Notice::of(&refusal)),
+        }
     }
 
     /// Everything the Machining registers: its panel, the operations of its section of the document and its section of
@@ -149,7 +160,11 @@ impl Workbench for MachiningBench {
             plan::row_request(view, &plan::RowAsk { bench: &self.id, code: &self.section, step }, picked)
         };
         let ask = match event {
-            UiEvent::ListPressed(picked) => asked(section::CamStep::Reimport, picked),
+            UiEvent::ListPressed(picked) => match named::record_picked::<qymcad_cam::OperationId>(picked) {
+                // the button of the row of an operation writes its program
+                Some(operation) => Some(self.written(view, operation)),
+                None => asked(section::CamStep::Reimport, picked),
+            },
             UiEvent::ListDeleted(picked) => {
                 plan::record_removed(&self.id, picked).or_else(|| asked(section::CamStep::Remove, picked))
             }

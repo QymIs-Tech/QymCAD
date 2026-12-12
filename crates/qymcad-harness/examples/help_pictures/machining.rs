@@ -35,7 +35,18 @@ pub(super) fn setup_in_hand(driver: &mut Driver) -> Result<(), String> {
 /// The block on its setup, the top of its copy selected and "Cut contour" taken: the path drawn round the block, the
 /// arrow of the depth down at it with its field.
 pub(super) fn contour_in_hand(driver: &mut Driver) -> Result<(), String> {
+    contour_on_setup(driver, RunEnds::InHand)
+}
+
+/// The block on its setup with the contour of its top made: its row "Contour 1" in the plan with the button that writes
+/// its program, its path standing in the view.
+pub(super) fn contour_made(driver: &mut Driver) -> Result<(), String> {
+    contour_on_setup(driver, RunEnds::Applied)
+}
+
+/// "Cut contour" run on the top of the copy of the block on its setup, ending as `ends` says.
+fn contour_on_setup(driver: &mut Driver, ends: RunEnds) -> Result<(), String> {
     Fixture::BlockOnSetup.build(driver).map_err(said)?;
     let top = qymcad_tool::Aim::Face(qymcad_tool::kit::BLOCK.top());
-    qymcad_harness::run_on(driver, RunOn { aim: &top, command: code!("contour"), ends: RunEnds::InHand }).map_err(said)
+    qymcad_harness::run_on(driver, RunOn { aim: &top, command: code!("contour"), ends }).map_err(said)
 }

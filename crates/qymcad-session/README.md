@@ -56,6 +56,7 @@ read.
 - `ModelSize::of`, `Factors::same`, `unit_by_factor` - whether a model's size is taken without asking; whether two factors are one; the unit a typed factor names
 - `ImportUnits::from_codes`, `ImportUnits::codes`, `ImportUnits::of`, `Session::import_units_known`, `SessionView::import_units` - the unit last chosen for each format whose files name none, kept between runs
 - `ExportAsk`, `MeshDetail`, `MeshDeflection::new`, `MeshPreset`, `MESH_PRESETS`, `ShownNames::of` - an export of bodies to an exact or a mesh file: which bodies, how finely (the four details a mesh file is offered at), named as the tree names them
+- `BytesExportAsk` (`FileRequest::ExportFile`) - bytes a workbench made written into a file as an export is: the same job, folder of exports and words
 - `SketchExportAsk`, `SessionView::drawing_curves` - an export of a sketch's curves to a drawing file; the curves it writes
 - `SavePartAsk`, `InsertPartAsk` - a component saved into the person's library as a part; a library part put into an assembly
 - `Session::clip`, `ClipOutcome`, `SessionView::clipboard` - copy or cut into the clipboard, which survives the document; what it holds

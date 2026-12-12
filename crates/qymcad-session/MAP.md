@@ -136,6 +136,7 @@ THE EXPORT DOORS: the bodies of the document written into an exact or a mesh fil
 - `pub struct MeshPreset` - One detail a mesh file is offered at: the catalogue key of its words, and its deflection.
 - `pub const MESH_PRESETS: [MeshPreset; 4]` - THE DETAILS A MESH FILE IS OFFERED AT before it is written, coarsest first, as the released window offered them: a draft at 0.2 mm, the standard 0.05, high for 3D printing 0.02, the most 0.005.
 - `pub struct SketchExportAsk` - An export of the curves of a sketch: its geometry curves (construction aids left out), each read through the document's one door ([`qymcad_doc::SketchRec::geometry_curves`]), a curve of a projection that follows its body as the rebuild laid it, in the units of the sketch.
+- `pub struct BytesExportAsk` - BYTES A WORKBENCH MADE, written into a file the person chose: a program of a machine, written by the same job, into the same folder of exports and said in the same words as an export of bodies.
 - `pub(crate) struct Written` - A file an export or a library save wrote.
 - `pub(crate) enum WrittenWhat` - What an export wrote, for the words said after it.
 - `pub(crate) fn drawing_curves(view: DocView<'_>, derived: &Derived, sketch: Id<SketchRec>) -> Vec<Curve>` - THE CURVES A DRAWING OF `sketch` WRITES: the outline of each of its contours in turn, as the released export wrote the edges of the sketch's contours.
@@ -172,6 +173,8 @@ THE EXPORT DOORS: the bodies of the document written into an exact or a mesh fil
   - `fn gathered(&mut self, writes: Writes, detail: MeshDetail, items: Vec<ExportItem>) -> Gathered` - The bodies an export writes: the exact shapes held, or every body for a mesh; a wait while a shape it needs is still coming.
   - `fn export_work(&self, writes: Writes, format: FormatId, bodies: LaidBodies, detail: MeshDetail) -> Result<ExportWork, FileTrouble>` - The work of an export: the exact tree for the kernel, or the meshes laid, laid again at a deflection asked.
   - `pub(crate) fn export_sketch(&mut self, ask: &SketchExportAsk) -> FileOutcome` - Starts an export of the curves of a sketch.
+  - `pub(crate) fn export_file(&mut self, ask: BytesExportAsk) -> FileOutcome` - Starts the writing of bytes a workbench made, as an export: the same job, the same folder kept.
+  - `fn export_started(&mut self, spec: JobSpec, work: ExportWork, written: Written) -> FileOutcome` - AN EXPORT STARTED: its job spawned, counted among the exports, the folder of its file kept for the next export.
   - `pub(crate) fn landed_export(&mut self, written: &Written)` - An export written: the count said, and what did not reach the file said beside it.
   - `pub(crate) fn export_again(&mut self)` - An export that waited for the derived data of the head, or for shapes to come into the session, starts again.
 
@@ -812,6 +815,7 @@ Why a job of the files service did not do what it was asked: a file that does no
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 - `pub(crate) fn named_file(path: &Path, format: FormatId) -> Result<PathBuf, FileTrouble>` - THE FILE A PERSON'S NAME FOR A FILE OF `format` IS WRITTEN UNDER ([`qymcad_io::named_for`]), or the refusal where the name typed lacked the extension and the file of the name with it is there already: the chooser confirmed writing over the name typed, not over that file.
+- `pub(crate) fn named_written(path: &Path, extensions: &[&str]) -> Result<PathBuf, FileTrouble>` - The file a person's name for a file of the extensions `extensions` is written under ([`qymcad_io::named_with`]), refused as [`named_file`] refuses.
 
 ## `qymcad_session::undo`
 

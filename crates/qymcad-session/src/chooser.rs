@@ -27,7 +27,7 @@ pub enum ChooserFor {
     /// A file the bodies are written into, with the extension of its format.
     Export {
         /// The extension the format writes first (`step`).
-        extension: &'static str,
+        extension: String,
         /// The name it is offered under, when what is written is one component or one sketch: the names of the path
         /// to it joined by `_` (`Torso_Head_Ear`); `None` for the whole document, offered under the document's name.
         stem: Option<FileStem>,

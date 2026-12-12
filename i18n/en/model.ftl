@@ -544,6 +544,7 @@ session-exported = { $count ->
     [one] One body or curve
    *[other] { $count } bodies or curves
 } written to { $file }
+session-file-written = { $kind } written: { $file }
 session-export-left-out = { $count ->
     [one] One body was
    *[other] { $count } bodies were
@@ -1611,6 +1612,9 @@ cam-step-setup-add = Make setup
 cam-step-setup-change = Change setup
 cam-step-setup-remove = Remove setup
 cam-no-setup-picked = Select a setup.
+cam-no-controller = The controller of the setup is not known to this program: remove the setup and make it again.
+cam-tool-flat-end-mill = Flat end mill D{ $diameter }
+cam-gcode-file = G-code program
 cam-no-operation-picked = Select an operation.
 cam-step-contour-change = Change contour
 cam-step-operation-remove = Remove operation

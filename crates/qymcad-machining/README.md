@@ -16,7 +16,10 @@ The plan lists the parts brought in, with its button that brings a part in again
 and the setups, each named by its place: a double click on the row of a setup reopens "Set up" on it, and Enter
 changes it as one step; its cross removes it with its operations. The operations follow in the order they are cut,
 each named by its kind and place ("Contour 1"): a double click reopens its tool on it, Enter changes it as one step,
-its cross removes it (`named.rs` names a setup and an operation as an item, one way for both).
+its cross removes it (`named.rs` names a setup and an operation as an item, one way for both). The button of the row
+of an operation writes its program (`output.rs`): its path laid as a program - the cutter changed in, the spindle on,
+the moves, the spindle off - written by `qymcad-post` for the controller of its setup, numbered by its place, offered
+to the person's chooser as `01_Contour 1` with the controller's extension (`BenchAsk::Export`).
 After every rebuild the Machining tells a part whose source changed in the CAD - by its recipe, and when the recipe
 moved by copying the body and comparing its shape with the copy kept, once for each recipe - or is gone there: said
 once, and marked on its row.

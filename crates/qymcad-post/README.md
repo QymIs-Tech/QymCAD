@@ -18,7 +18,7 @@ whole. The written form of a number in a word (`NumberFormat`) is the crate's.
 - `Controller::parse`, `Controller::id`, `Controller::name`, `Controller::extension` - the one reader of a controller
   file, checked whole at the boundary, and what a list shows of it
 - `built_in_controllers` - the built-in controllers as the resource engine takes them
-- `emit`, `Job`, `GCode`, `GCode::text`, `GCode::extension` - one operation written for one controller,
+- `built_in_controller` (the one lookup of a controller by the id a setup keeps), `emit`, `Job`, `GCode`, `GCode::text`, `GCode::extension` - one operation written for one controller,
   the names said by the caller's words
 - `ProgramInfo`, `ProgramUnits` - what names a program and how it is measured; its work offset is
   `qymcad_toolpath::WorkOffset`

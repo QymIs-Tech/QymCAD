@@ -571,6 +571,7 @@ session-exported = Записано в { $file }: { $count ->
     [few] { $count } тела или кривые
    *[many] { $count } тел или кривых
 }
+session-file-written = { $kind } записана: { $file }
 session-export-left-out = { $count ->
     [one] { $count } тело не записано в { $file }: у сетки нет точной формы. Экспортируйте его в формат сетки.
     [few] { $count } тела не записаны в { $file }: у сетки нет точной формы. Экспортируйте их в формат сетки.
@@ -1604,6 +1605,9 @@ cam-step-setup-add = Создать наладку
 cam-step-setup-change = Изменить наладку
 cam-step-setup-remove = Убрать наладку
 cam-no-setup-picked = Выберите наладку.
+cam-no-controller = Стойка наладки неизвестна программе: уберите наладку и наладьте деталь заново.
+cam-tool-flat-end-mill = Концевая фреза D{ $diameter }
+cam-gcode-file = Программа G-кода
 cam-no-operation-picked = Выберите операцию.
 cam-step-contour-change = Изменить контур
 cam-step-operation-remove = Убрать операцию

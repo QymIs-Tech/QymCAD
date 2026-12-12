@@ -30,6 +30,7 @@ use crate::said::AppSaid;
 mod answers;
 mod clip;
 mod scope;
+mod stem;
 pub(crate) use clip::bench_command;
 use clip::{SKETCH_COPY, SKETCH_CUT, SKETCH_PASTE, filters, paste_into, sketch_landing};
 
@@ -40,6 +41,8 @@ pub(crate) enum ChosenFor {
     File(ChooseFor),
     /// The field of words of the tool in hand.
     Tool(FieldKey),
+    /// Bytes a workbench made, written into the file chosen.
+    Written(qymcad_tool::BenchFile),
 }
 
 /// A FILE CHOOSER OPEN: where its answer comes, and what the path is for.
@@ -47,10 +50,6 @@ pub(crate) struct Choosing {
     answer: Receiver<Chosen>,
     purpose: ChosenFor,
 }
-
-/// The most characters the name an export is offered under holds before its outer assemblies are left out: the cut
-/// [`qymcad_home::safe_file_stem`] makes, so the name of what is written is never the part cut away.
-const EXPORT_STEM_MOST: usize = 120;
 
 impl Program {
     /// ANSWER ONE REQUEST of the window.
@@ -309,7 +308,7 @@ impl Program {
                 (Chooser::Open, std::iter::once(all).chain(each).collect(), ChooserFor::Import)
             }
             ChosenFor::File(ChooseFor::Export(ExportChoice { format: id, of, .. })) => {
-                let extension = id.format().extensions.first().copied().unwrap_or_default();
+                let extension = id.format().extensions.first().copied().unwrap_or_default().to_owned();
                 let stem = self.export_stem(of);
                 (Chooser::Save, filters(|format| format.id == *id), ChooserFor::Export { extension, stem })
             }
@@ -324,44 +323,18 @@ impl Program {
                 (Chooser::Open, super::said::profile_filter(), ChooserFor::Open)
             }
             ChosenFor::Tool(_) => (Chooser::Open, Vec::new(), ChooserFor::Open),
+            ChosenFor::Written(file) => {
+                let filter = clip::file_filter(Phrase::new(file.kind), &[file.extension.as_str()]);
+                let wanted = ChooserFor::Export { extension: file.extension.clone(), stem: Some(file.stem.clone()) };
+                (Chooser::Save, vec![filter], wanted)
+            }
         };
         let start = self.world.session.read().chooser_start(wanted);
         let file_name = match purpose {
             ChosenFor::File(ChooseFor::ProfileExport) => Some(super::said::PROFILE_NAME.to_owned()),
-            ChosenFor::File(_) | ChosenFor::Tool(_) => start.file_name,
+            ChosenFor::File(_) | ChosenFor::Tool(_) | ChosenFor::Written(_) => start.file_name,
         };
         self.open_chooser(qymcad_home::FileAsk { chooser, folder: start.folder, file_name, filters }, purpose.clone());
-    }
-
-    /// THE NAME AN EXPORT OF `of` IS OFFERED UNDER (at most [`EXPORT_STEM_MOST`] characters, the outer assemblies left
-    /// out first): for one component or one sketch, the names of its row's path in the tree - the assemblies down to
-    /// it, then it - each made a safe part of a file name and joined by `_` (`Torso_Head_Ear.step`, a sketch
-    /// `Torso_Head_Ear_Sketch 1.svg`); `None` for the whole document or its root, offered under the document's own
-    /// name. Reported behaviour: a part exported from its row was offered under the name of the project.
-    fn export_stem(&self, of: &crate::ask::ExportOf) -> Option<qymcad_home::FileStem> {
-        let read = self.world.session.read();
-        let view = read.doc();
-        let record = match of {
-            crate::ask::ExportOf::Everything => return None,
-            crate::ask::ExportOf::Component(component) if *component == view.root() => return None,
-            crate::ask::ExportOf::Component(component) => AnyId::Component(*component),
-            crate::ask::ExportOf::Sketch(sketch) => AnyId::Sketch(*sketch),
-        };
-        let words = &self.world.words;
-        let mut pieces: Vec<String> = qymcad_doc::record_place(view, record)?
-            .path
-            .steps
-            .iter()
-            .map(|step| {
-                let name = crate::panels::said_name(words, view, step.item);
-                qymcad_home::safe_file_stem(&name).as_str().to_owned()
-            })
-            .collect();
-        // a path too long for a file name loses its outer assemblies first: the name of what is written stays
-        while pieces.len() > 1 && pieces.join("_").chars().count() > EXPORT_STEM_MOST {
-            pieces.remove(0);
-        }
-        (!pieces.is_empty()).then(|| qymcad_home::safe_file_stem(&pieces.join("_")))
     }
 
     /// A FILE THE TOOL IN HAND ASKED FOR (a font from a file): chosen, then told to the tool's field.
@@ -418,7 +391,7 @@ impl Program {
         let choice = match purpose {
             ChosenFor::File(ChooseFor::Open) => Some(Choice::Open),
             ChosenFor::File(ChooseFor::Template) => Some(Choice::Template),
-            ChosenFor::File(_) | ChosenFor::Tool(_) => None,
+            ChosenFor::File(_) | ChosenFor::Tool(_) | ChosenFor::Written(_) => None,
         };
         if let Some(choice) = choice {
             let path = match chosen {
@@ -457,6 +430,15 @@ impl Program {
                 Err(refusal) => self.say(super::said::profile_failed(&refusal), Source::Window),
             },
             ChosenFor::Tool(into) => self.tool_event(ToolEvent::FileChosen(FileChosen { into, path })),
+            ChosenFor::Written(file) => {
+                let ask = qymcad_session::BytesExportAsk {
+                    bytes: file.bytes,
+                    extension: file.extension,
+                    kind: file.kind,
+                    to: path,
+                };
+                self.file(FileRequest::ExportFile(ask));
+            }
         }
     }
 

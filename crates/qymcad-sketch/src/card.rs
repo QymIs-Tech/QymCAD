@@ -350,7 +350,7 @@ fn stitch(sketch: &SketchRec, view: &BenchView<'_>) -> Vec<BenchAsk> {
 pub(crate) fn rename(view: &BenchView<'_>, sketch: &SketchRec, text: &str) -> Vec<BenchAsk> {
     let record = qymcad_doc::node_holding(view.doc, AnyId::Sketch(sketch.id))
         .map_or(AnyId::Sketch(sketch.id), |node| AnyId::Node(node.id));
-    rename_request(view.doc, record, Name::Given(text.to_owned()), view.names)
+    rename_request(view.doc, record, Name::Given(text.to_owned()), &|name| view.words.name(name))
         .map(BenchAsk::Operation)
         .into_iter()
         .collect()

@@ -480,6 +480,7 @@ pub fn glyph_of(glyph: ItemGlyph) -> &'static str {
         ItemGlyph::Turn => ph::ARROW_CLOCKWISE,
         ItemGlyph::Aim => ph::CROSSHAIR,
         ItemGlyph::Play => ph::PLAY,
+        ItemGlyph::Write => ph::FILE_ARROW_DOWN,
     }
 }
 

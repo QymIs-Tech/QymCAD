@@ -321,6 +321,7 @@ impl Program {
                 BenchAsk::Switch(set) => {
                     self.answer(crate::Ask::Switch(crate::ask::SwitchAsk { switch: set.switch, lit: set.lit }));
                 }
+                BenchAsk::Export(file) => self.choose(&super::route::ChosenFor::Written(file)),
             }
         }
     }
@@ -464,7 +465,7 @@ pub(crate) fn with_views<R>(
         zoom: zoom_of(&read.view().view),
         numbers: *world.words.numbers(),
         settings: &world.tool_settings,
-        names: &|name| world.words.name(name),
+        words: &ShownByProgram { words: &world.words },
     };
     act(&host, &bench)
 }

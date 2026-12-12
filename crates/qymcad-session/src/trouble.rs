@@ -170,6 +170,12 @@ impl Said for FileTrouble {
 /// the name typed lacked the extension and the file of the name with it is there already: the chooser confirmed
 /// writing over the name typed, not over that file.
 pub(crate) fn named_file(path: &Path, format: FormatId) -> Result<PathBuf, FileTrouble> {
-    let named = qymcad_io::named_for(path, format);
+    named_written(path, format.format().extensions)
+}
+
+/// The file a person's name for a file of the extensions `extensions` is written under ([`qymcad_io::named_with`]),
+/// refused as [`named_file`] refuses.
+pub(crate) fn named_written(path: &Path, extensions: &[&str]) -> Result<PathBuf, FileTrouble> {
+    let named = qymcad_io::named_with(path, extensions);
     if named != path && named.exists() { Err(FileTrouble::NamedTaken { path: named }) } else { Ok(named) }
 }

@@ -348,9 +348,9 @@ pub struct BenchView<'a> {
     /// The values of the workbenches' settings, as they stand: what a workbench reads of its own to draw (the
     /// numbers of the points of a sketch, the words of a dimension's label).
     pub settings: &'a crate::ToolSettings,
-    /// How the window names a record it shows, in the person's words ([`qymcad_ops::ShownName`]): what a name typed
-    /// at a card is told apart from the names beside it by.
-    pub names: &'a qymcad_ops::ShownName<'a>,
+    /// The words the person reads, in the language chosen ([`qymcad_phrase::ShownWords`]): what a name typed on a
+    /// card is compared with, and what the names a workbench writes into a file are said in.
+    pub words: &'a dyn qymcad_phrase::ShownWords,
 }
 
 /// What a workbench lays in the view ([`Workbench::laid`]).
@@ -423,6 +423,23 @@ pub enum BenchAsk {
     /// Delete records after the program's one question: what goes and what is built on it, by name. A button of a
     /// card never deletes past it - whether a person was asked must not depend on which door they took.
     Delete(Vec<AnyId>),
+    /// Write bytes the workbench made (a program of a machine) into a file the person chooses: the export's chooser,
+    /// folder, job and words.
+    Export(BenchFile),
+}
+
+/// BYTES A WORKBENCH WRITES INTO A FILE the person chooses, offered under a name and an extension.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BenchFile {
+    /// The name the file is offered under.
+    pub stem: qymcad_home::FileStem,
+    /// The extension of the file, without its dot (`nc`).
+    pub extension: String,
+    /// What the file is, as the words say it ("G-code program"): the name of its filter and what is said once
+    /// written.
+    pub kind: qymcad_phrase::Key,
+    /// The bytes.
+    pub bytes: Vec<u8>,
 }
 
 /// A switch set from a panel.

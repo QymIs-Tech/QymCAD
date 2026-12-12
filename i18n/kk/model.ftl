@@ -536,6 +536,7 @@ session-exported = { $count ->
     [one] Бір дене не қисық
    *[other] { $count } дене не қисық
 } { $file } файлына жазылды
+session-file-written = { $kind } жазылды: { $file }
 session-export-left-out = { $count ->
     [one] Бір дене
    *[other] { $count } дене
@@ -1504,6 +1505,9 @@ cam-step-setup-add = Баптау жасау
 cam-step-setup-change = Баптауды өзгерту
 cam-step-setup-remove = Баптауды алып тастау
 cam-no-setup-picked = Баптауды таңдаңыз.
+cam-no-controller = Баптаудың тірегі бағдарламаға белгісіз: баптауды алып тастап, бөлшекті қайта баптаңыз.
+cam-tool-flat-end-mill = Ұштық фреза D{ $diameter }
+cam-gcode-file = G-код бағдарламасы
 cam-no-operation-picked = Операцияны таңдаңыз.
 cam-step-contour-change = Контурды өзгерту
 cam-step-operation-remove = Операцияны алып тастау

@@ -10,6 +10,7 @@ A controller description read and checked: the one reader of a controller file, 
 - `const MAX_NUMBER_DIGITS: u8` - The longest program number padding taken: ten digits hold every `u32`.
 - `static BUILT_IN: Dir<'static>` - The built-in controllers, embedded at build time from `controllers` beside this crate's manifest.
 - `pub fn built_in_controllers() -> Vec<BuiltIn>` - The built-in controllers as the resource engine takes them.
+- `pub fn built_in_controller(id: &ResourceId) -> Option<Controller>` - THE BUILT-IN CONTROLLER OF THE ID `id`, read by the one reader of the resource kind: the one lookup of a controller by the id a setup keeps.
 - `pub(crate) struct Formats` - The number formats, checked.
 - `pub(crate) struct Arcs` - How arcs are written, checked.
 - `pub(crate) enum TemplateLine` - One line of a block template, parsed.

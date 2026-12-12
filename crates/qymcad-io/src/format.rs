@@ -287,14 +287,21 @@ pub fn format_of_extension(extension: &str) -> Option<&'static Format> {
 /// name typed without `.qcad` was written under the bare name, and the file was not known as a project after.
 #[must_use]
 pub fn named_for(path: &Path, format: FormatId) -> PathBuf {
-    let row = format.format();
+    named_with(path, format.format().extensions)
+}
+
+/// The file a file whose extensions are `extensions` (the first the one written) is written under when a person named
+/// it `path`, by the rule of [`named_for`]: the one naming of a file typed without its extension, for a format of the
+/// table and for a file a workbench writes (a program of a controller).
+#[must_use]
+pub fn named_with(path: &Path, extensions: &[&str]) -> PathBuf {
     let Some(file) = path.file_name() else { return path.to_path_buf() };
     let dotted = file.as_encoded_bytes().ends_with(b".");
     let held = path.extension().and_then(|extension| extension.to_str()).is_some_and(|extension| {
         let extension = extension.to_ascii_lowercase();
-        row.extensions.contains(&extension.as_str())
+        extensions.iter().any(|one| one.eq_ignore_ascii_case(&extension))
     });
-    match row.extensions.first() {
+    match extensions.first() {
         Some(first) if !held => {
             let mut name = path.as_os_str().to_owned();
             if !dotted {

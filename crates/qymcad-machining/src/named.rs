@@ -7,8 +7,8 @@ use qymcad_doc::{ItemRef, LaidKind, LaidRef, Refusal};
 use qymcad_phrase::{Arg, Key, Phrase, Said, Tone, key};
 use qymcad_select::Picked;
 use qymcad_tool::{
-    BenchAsk, Editing, IconId, IconRef, ItemDelete, ItemExtras, ItemLit, ListItem, ListPicked, OpCode, ReopenTarget,
-    RowCode, SectionRequest, SlotKey, SlotPut, SlotValue, ToolRequest, WorkbenchId,
+    BenchAsk, Editing, IconId, IconRef, ItemButton, ItemDelete, ItemExtras, ItemGlyph, ItemLit, ListItem, ListPicked,
+    OpCode, ReopenTarget, RowCode, SectionRequest, SlotKey, SlotPut, SlotValue, ToolRequest, WorkbenchId,
 };
 
 use crate::section::{CamStep, told};
@@ -35,6 +35,8 @@ pub(crate) trait SectionRecord: Copy + PartialEq {
     fn icon() -> IconId;
     /// Why a request names none.
     fn unnamed() -> RecordSaid;
+    /// The button its row bears beside its cross, if any.
+    fn button() -> Option<ItemButton>;
 }
 
 impl SectionRecord for SetupId {
@@ -58,6 +60,9 @@ impl SectionRecord for SetupId {
     fn unnamed() -> RecordSaid {
         RecordSaid::NoSetup
     }
+    fn button() -> Option<ItemButton> {
+        None
+    }
 }
 
 impl SectionRecord for OperationId {
@@ -80,6 +85,10 @@ impl SectionRecord for OperationId {
     }
     fn unnamed() -> RecordSaid {
         RecordSaid::NoOperation
+    }
+    /// The program of the operation written into a file.
+    fn button() -> Option<ItemButton> {
+        Some(ItemButton { glyph: ItemGlyph::Write, hint: Phrase::new(key!("cam-write-gcode-hint")), menu: Vec::new() })
     }
 }
 
@@ -169,17 +178,23 @@ pub(crate) fn named<R: SectionRecord>(request: &SectionRequest) -> Result<R, Ref
 pub(crate) fn record_row<R: SectionRecord>(place: usize, id: R) -> Option<ListItem> {
     Some(ListItem {
         id: RowCode::numbered(R::ROW, id.raw())?,
-        text: Phrase::new(R::row_word()).with("number", Arg::count(qymcad_value::count32(place + 1))),
+        text: record_name::<R>(place),
         icon: Some(IconRef::Builtin(R::icon())),
         about: None,
         delete: ItemDelete::Offered,
         lit: ItemLit::Plain,
-        extras: ItemExtras::default(),
+        extras: ItemExtras { button: R::button(), ..ItemExtras::default() },
     })
 }
 
+/// THE NAME OF THE RECORD of `R` standing `place`-th in its list from 0: its kind and its place from 1 ("Contour 1") -
+/// what its row shows and what a file of it is named by.
+pub(crate) fn record_name<R: SectionRecord>(place: usize) -> Phrase {
+    Phrase::new(R::row_word()).with("number", Arg::count(qymcad_value::count32(place + 1)))
+}
+
 /// The record of `R` a row of the plan names; `None` for a row of none.
-fn record_picked<R: SectionRecord>(picked: &ListPicked) -> Option<R> {
+pub(crate) fn record_picked<R: SectionRecord>(picked: &ListPicked) -> Option<R> {
     (picked.row.as_str() == R::ROWS).then(|| picked.item.number(R::ROW)).flatten().map(R::of_raw)
 }
 

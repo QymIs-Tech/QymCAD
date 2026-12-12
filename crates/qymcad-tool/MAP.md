@@ -25,6 +25,7 @@ A workbench: an interface plus what that interface calls. The one job owned here
 - `pub struct Watched` - A condition a workbench sees standing after a rebuild: its words, said once when it first stands, and a number the workbench keeps for itself to the next rebuild (what it compared already, so it need not compare again).
 - `pub struct ActOutcome` - What an action or a row event of a workbench asks the program to do.
 - `pub enum BenchAsk` - One ask of a workbench.
+- `pub struct BenchFile` - BYTES A WORKBENCH WRITES INTO A FILE the person chooses, offered under a name and an extension.
 - `pub struct SwitchSet` - A switch set from a panel.
 - `pub struct MakeAsk` - A change of the document asked with what follows what it made.
 - `pub enum AfterMade` - What follows what a change asked by a workbench made.

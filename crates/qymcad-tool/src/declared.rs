@@ -453,6 +453,8 @@ pub enum ItemGlyph {
     Aim,
     /// A triangle pointing on: a motion played.
     Play,
+    /// A file with an arrow down into it: a thing written into a file (the program of an operation).
+    Write,
 }
 
 /// Whether an item of a list is drawn lit: a state of what it stands for shown on the item itself, as a grounded part

@@ -138,3 +138,40 @@ fn a_contour_is_reopened_from_its_row_changed_in_one_step_and_taken_out_by_its_c
     assert_eq!(contours(&cam_section(&driver)).len(), 1, "undo did not bring the contour back");
     driver.quit();
 }
+
+/// THE PROGRAM OF A CONTOUR IS WRITTEN FROM ITS ROW: the contour of the top made, the button of its row "Contour 1"
+/// pressed - the chooser offers `01_Contour 1` with the extension of the setup's controller - and the file chosen
+/// answered: the file holds a program of G-code that changes the cutter in, starts the spindle and cuts, and it is
+/// said written.
+#[test]
+fn the_program_of_a_contour_is_written_from_its_row_into_the_file_chosen() {
+    let mut driver = crate::start("machining-contour-written");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    contour_on_the_top(&mut driver);
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    let row = qymcad_phrase::Phrase::new(key!("cam-plan-contour-row")).with("number", qymcad_phrase::Arg::count(1_u32));
+    let row = driver.harness().say(&row);
+    let at = driver.widgets(&row).into_iter().find_map(|node| node.bounds).expect("the row of the contour").center();
+    let write =
+        crate::button_on_row(&driver, at, egui_phosphor::regular::FILE_ARROW_DOWN).expect("the button of the row");
+    driver.click(write).expect("the button pressed");
+    driver.settle().expect("the program comes to rest");
+    let offered = driver.harness().os().asked().last().and_then(|ask| ask.file_name.clone());
+    let offered = offered.expect("the chooser offered no name");
+    assert!(offered.starts_with(&format!("01_{row}.")), "the chooser offered {offered}");
+    let to = driver.home().file(&format!("programs/{offered}"));
+    std::fs::create_dir_all(to.parent().expect("a folder")).expect("the folder of the programs");
+    let said = driver.harness().told_count();
+    driver.answer_file(&to).expect("the chooser answered");
+    let program = std::fs::read_to_string(&to).expect("the program is written");
+    for word in ["T1", "M3", "G1"] {
+        assert!(program.contains(word), "the program has no {word}:\n{program}");
+    }
+    let kind = driver.say(key!("cam-gcode-file"));
+    assert!(
+        driver.harness().words_since(said).iter().any(|words| words.contains(&kind)),
+        "the program is not said written"
+    );
+    driver.quit();
+}

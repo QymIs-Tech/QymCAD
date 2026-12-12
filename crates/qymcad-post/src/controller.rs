@@ -35,6 +35,16 @@ pub fn built_in_controllers() -> Vec<BuiltIn> {
     BuiltIn::all_in(&BUILT_IN, ResourceKind::Controller)
 }
 
+/// THE BUILT-IN CONTROLLER OF THE ID `id`, read by the one reader of the resource kind: the one lookup of a controller
+/// by the id a setup keeps. `None` for an id no built-in controller has.
+#[must_use]
+pub fn built_in_controller(id: &ResourceId) -> Option<Controller> {
+    built_in_controllers().into_iter().find_map(|built_in| {
+        let controller = <Controller as Resource>::read_named(&built_in.name, built_in.bytes).ok()?;
+        (controller.id() == id).then_some(controller)
+    })
+}
+
 /// The number formats, checked.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Formats {

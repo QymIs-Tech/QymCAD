@@ -153,6 +153,20 @@ pub struct SketchExportAsk {
     pub to: PathBuf,
 }
 
+/// BYTES A WORKBENCH MADE, written into a file the person chose: a program of a machine, written by the same job,
+/// into the same folder of exports and said in the same words as an export of bodies.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BytesExportAsk {
+    /// The bytes.
+    pub bytes: Vec<u8>,
+    /// The extension of the file, without its dot (`nc`): added to a name typed without it.
+    pub extension: String,
+    /// What they are, as the words say it ("G-code program").
+    pub kind: qymcad_phrase::Key,
+    /// The file.
+    pub to: PathBuf,
+}
+
 /// A file an export or a library save wrote.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Written {
@@ -176,6 +190,11 @@ pub(crate) enum WrittenWhat {
     Drawing {
         /// The name of the format.
         format: &'static str,
+    },
+    /// Bytes a workbench made: what they are is said with the file.
+    File {
+        /// What they are.
+        kind: qymcad_phrase::Key,
     },
 }
 
@@ -358,6 +377,8 @@ enum ExportWork {
     Mesh { laid: Vec<Laid>, items: Vec<ExportItem>, derived: Arc<Derived>, format: FormatId, again: Option<Again> },
     /// A drawing.
     Drawing { curves: Vec<Curve>, format: FormatId },
+    /// Bytes made already.
+    Bytes { bytes: Vec<u8> },
 }
 
 /// The exact shapes tessellated again for a mesh file: the kernel holding them and the deflection.
@@ -427,6 +448,7 @@ fn export_bytes(work: ExportWork) -> Result<Vec<u8>, FileTrouble> {
             write_mesh(&tree, format).map_err(FileTrouble::writing(format))
         }
         ExportWork::Drawing { curves, format } => write_drawing(&curves, format).map_err(FileTrouble::writing(format)),
+        ExportWork::Bytes { bytes } => Ok(bytes),
     }
 }
 
@@ -606,10 +628,7 @@ impl Session {
             Ok(work) => work,
             Err(trouble) => return self.refuse_file(&trouble),
         };
-        let id = self.jobs.spawn(export_spec(format), export_job(work, written));
-        self.host.jobs.exports.insert(id);
-        self.host.file.export_folder = ask.to.parent().map(std::path::Path::to_path_buf);
-        FileOutcome::Started(id)
+        self.export_started(export_spec(format), work, written)
     }
 
     /// The bodies an export writes: the exact shapes held, or every body for a mesh; a wait while a shape it needs is
@@ -668,15 +687,44 @@ impl Session {
         let written =
             Written { path, count: curves.len(), left_out: 0, what: WrittenWhat::Drawing { format: format.name } };
         let work = ExportWork::Drawing { curves, format: format.id };
-        let id = self.jobs.spawn(export_spec(format), export_job(work, written));
+        self.export_started(export_spec(format), work, written)
+    }
+
+    /// Starts the writing of bytes a workbench made, as an export: the same job, the same folder kept.
+    pub(crate) fn export_file(&mut self, ask: BytesExportAsk) -> FileOutcome {
+        let BytesExportAsk { bytes, extension, kind, to } = ask;
+        let path = match crate::trouble::named_written(&to, &[extension.as_str()]) {
+            Ok(path) => path,
+            Err(trouble) => return self.refuse_file(&trouble),
+        };
+        let written = Written { path, count: 1, left_out: 0, what: WrittenWhat::File { kind } };
+        let spec = JobSpec {
+            kind: JobKind::Export,
+            presence: Presence::Barrier,
+            label: Phrase::new(key!("io-export-file")).with("kind", Arg::Phrase(Box::new(Phrase::new(kind)))),
+            stoppable: Stoppable::No,
+        };
+        self.export_started(spec, ExportWork::Bytes { bytes }, written)
+    }
+
+    /// AN EXPORT STARTED: its job spawned, counted among the exports, the folder of its file kept for the next export.
+    fn export_started(&mut self, spec: JobSpec, work: ExportWork, written: Written) -> FileOutcome {
+        self.host.file.export_folder = written.path.parent().map(std::path::Path::to_path_buf);
+        let id = self.jobs.spawn(spec, export_job(work, written));
         self.host.jobs.exports.insert(id);
-        self.host.file.export_folder = ask.to.parent().map(std::path::Path::to_path_buf);
         FileOutcome::Started(id)
     }
 
     /// An export written: the count said, and what did not reach the file said beside it.
     pub(crate) fn landed_export(&mut self, written: &Written) {
         let file = Arg::path(&written.path);
+        if let WrittenWhat::File { kind } = written.what {
+            let phrase = Phrase::new(key!("session-file-written"))
+                .with("kind", Arg::Phrase(Box::new(Phrase::new(kind))))
+                .with("file", file);
+            self.board.say(Notice { tone: Tone::Done, phrase }, Source::File);
+            return;
+        }
         if let WrittenWhat::Drawing { format } = written.what {
             let phrase = Phrase::new(key!("session-drawing-written"))
                 .with("format", Arg::Text(format.to_owned()))

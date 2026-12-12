@@ -1578,6 +1578,7 @@ Where a copy, a cut and a paste of a sketch go: the sketch they read and land in
 - `pub(super) fn sketch_landing(read: qymcad_session::SessionView<'_>) -> Result<qymcad_ops::SketchLanding, qymcad_doc::Refusal>` - WHERE A SKETCH PASTED LANDS: onto the face or the datum plane selected alone, as the pro-CAD programs paste a sketch onto the plane selected - in the part that holds it, or, while a part is worked in, in that part, a face of another read in context ([`qymcad_ops::seat_on`]); else on its own plane in the component of [`sketch_into`].
 - `pub(super) fn paste_into(read: qymcad_session::SessionView<'_>) -> qymcad_doc::Id<qymcad_doc::ComponentRec>` - The assembly components pasted go into: the assembly of the component selected, else the component worked in.
 - `pub(super) fn filters(takes: impl Fn(&Format) -> bool) -> Vec<FileFilter>` - The chooser's filters of the formats `takes` takes, each named by the table's own name.
+- `pub(super) fn file_filter(name: Phrase, extensions: &[&str]) -> FileFilter` - A filter of the chooser named `name` of the files of `extensions`, each in both cases (see [`filters`]).
 - `pub(super) const SKETCH_COPY: Code` - The copy tool of the sketch's workbench.
 - `pub(super) const SKETCH_CUT: Code` - The cut tool of the sketch's workbench.
 - `pub(super) const SKETCH_PASTE: Code` - The insert tool of the sketch's workbench.
@@ -1590,13 +1591,20 @@ A sketch opened or left through the session's door: the one job owned here is tu
 - `impl Program`
   - `pub(crate) fn sketch_scope(&mut self, change: SketchScopeChange)` - A SKETCH OPENED OR LEFT through the session's door.
 
+## `qymcad::program::route::stem`
+
+The name an export is offered under in the chooser: the path of the row of what is written, made a safe file name.
+
+- `const EXPORT_STEM_MOST: usize` - The most characters the name an export is offered under holds before its outer assemblies are left out: the cut [`qymcad_home::safe_file_stem`] makes, so the name of what is written is never the part cut away.
+- `impl Program`
+  - `pub(super) fn export_stem(&self, of: &crate::ask::ExportOf) -> Option<qymcad_home::FileStem>` - THE NAME AN EXPORT OF `of` IS OFFERED UNDER (at most [`EXPORT_STEM_MOST`] characters, the outer assemblies left out first): for one component or one sketch, the names of its row's path in the tree - the assemblies down to it, then it - each made a safe part of a file name and joined by `_` (`Torso_Head_Ear.step`, a sketch `Torso_Head_Ear_Sketch 1.svg`); `None` for the whole document or its root, offered under the document's own name.
+
 ## `qymcad::program::route`
 
 THE ONE PLACE A REQUEST OF THE WINDOW IS ANSWERED: every [`Ask`] of a frame, in the order it was made, carried to
 
 - `pub(crate) enum ChosenFor` - What a path being chosen is for.
 - `pub(crate) struct Choosing` - A FILE CHOOSER OPEN: where its answer comes, and what the path is for.
-- `const EXPORT_STEM_MOST: usize` - The most characters the name an export is offered under holds before its outer assemblies are left out: the cut [`qymcad_home::safe_file_stem`] makes, so the name of what is written is never the part cut away.
 - `impl Program`
   - `pub(crate) fn answer(&mut self, ask: Ask)` - ANSWER ONE REQUEST of the window.
   - `fn undo_past_box(&mut self) -> UndoOutcome` - Undo with the tool in hand let past its box: a tool whose box takes Undo starts again first, empty, its draft not laid ([`ToolEvent::Undo`]), then the document's last step is taken back unless the box stood at a record not made yet ([`qymcad_tool::ToolView::undo_at_box`]).
@@ -1616,7 +1624,6 @@ THE ONE PLACE A REQUEST OF THE WINDOW IS ANSWERED: every [`Ask`] of a frame, in 
   - `fn unsaved(&mut self, answer: UnsavedAnswer)` - THE ANSWER ABOUT UNSAVED WORK: the dialog closes, the files door goes on, and a close that waited for it is asked again.
   - `fn landing(&mut self, answer: PendingAnswer)` - A FILE WAITING TO LAND answered: landed at the scale given, as one step, or dropped and said so.
   - `pub(crate) fn choose(&mut self, purpose: &ChosenFor)` - OPEN A FILE CHOOSER for `purpose`; the shell holds the person's input until it answers.
-  - `fn export_stem(&self, of: &crate::ask::ExportOf) -> Option<qymcad_home::FileStem>` - THE NAME AN EXPORT OF `of` IS OFFERED UNDER (at most [`EXPORT_STEM_MOST`] characters, the outer assemblies left out first): for one component or one sketch, the names of its row's path in the tree - the assemblies down to it, then it - each made a safe part of a file name and joined by `_` (`Torso_Head_Ear.step`, a sketch `Torso_Head_Ear_Sketch 1.svg`); `None` for the whole document or its root, offered under the document's own name.
   - `pub(crate) fn choose_for_tool(&mut self, wanted: FileWanted)` - A FILE THE TOOL IN HAND ASKED FOR (a font from a file): chosen, then told to the tool's field.
   - `fn font(&mut self, asked: crate::ask::FontAsk)` - What the window of the fonts asked: the face into the field it was opened for, or the system's chooser of a font file for that field.
   - `fn open_chooser(&mut self, ask: qymcad_home::FileAsk, purpose: ChosenFor)`
