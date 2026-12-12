@@ -36,12 +36,87 @@ The tool "Bring part in": the bodies of parts selected before the command are br
 - `impl BringIn`
   - `pub(crate) fn contract(&self) -> Result<ToolContract, KitFault>` - THE CONTRACT of the tool: on the block, a click on its top brings it in, one copy in the Machining's section, one step named "Bring parts into the machining"; a click on nothing is a miss.
 
+## `qymcad_machining::chain`
+
+The chain of a contour as the person picked it on a copy: a flat face of a copy (its outer loop) or edges of a
+
+- `pub(crate) enum ChainSaid` - Why the picks of a contour make no chain, beyond what the CAM's data says.
+- `impl Said for ChainSaid`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+- `pub(crate) struct ChainRead` - What the chain is read against: the document, its facts and the section's data.
+- `pub(crate) fn chain_of(picks: &[SlotValue], read: ChainRead<'_>) -> Result<ChainTaken, Refusal>` - THE CHAIN `picks` MAKE: one flat face of a copy - its outer loop - or edges of one copy closing into one loop, laid in their plane in the frame of the copy, each curve exact and named after its edge.
+- `struct CopyPicked` - The faces and the edges picked, of one copy.
+- `fn copy_picked(picks: &[SlotValue], code: &SectionCode) -> Result<CopyPicked, Refusal>` - The copy `picks` lie on and their faces and edges.
+- `struct LaidChain` - A chain laid in its plane, in the frame of the copy.
+- `fn level(placed: Placement, normal: Unit3) -> bool` - Whether a plane of normal `normal` in the frame of a copy placed by `placed` lies level on the table.
+- `fn face_chain(body: BodyDrawn<'_>, face: NameId, placed: Placement) -> Result<LaidChain, Refusal>` - The outer loop of the flat face `face` of the copy, in the face's plane.
+- `fn edges_chain(body: BodyDrawn<'_>, names: &[NameId], placed: Placement) -> Result<LaidChain, Refusal>` - The edges `names` of the copy joined into one loop, on the level of the table through the first point of the first.
+
 ## `qymcad_machining::command`
 
 The commands of the Machining on its bar. The one job owned here: the row of a command that takes a tool of the
 
 - `pub(crate) struct BarCommand` - What names a command of the Machining's bar.
 - `pub(crate) fn bar_row(bench: &WorkbenchId, tool: &ToolId, command: &BarCommand) -> Result<CommandRow, KitFault>` - THE ROW OF THE COMMAND `command` of the workbench `bench`, taking the tool `tool`: on the bar of the Machining, no key bound.
+
+## `qymcad_machining::contour_tool`
+
+The tool "Contour": the cutter run outside or inside a closed chain on a copy of a part - a flat face of the copy
+
+- `pub(crate) const TOOL: &str` - The code of the tool and of its command.
+- `const DEPTH_ARROW: &str` - The arrow down at the chain that drives the depth.
+- `const PATH_LINE: f64` - The width of the lines of the path drawn, points: a line of a sketch at rest, so the path reads beside the edges.
+- `const RAPID_DASH: f64` - The dash of a rapid, points: the rapids of a path read apart from its cuts as a broken line.
+- `const FIRST_DIAMETER: f64` - The cutter of a first contour, mm: the common end mill of a router.
+- `const MOST_LENGTH: f64` - The most a length of the tool takes, mm: a metre, past any part of a router's table.
+- `pub(crate) struct ContourTool` - The tool.
+- `impl ContourTool`
+  - `pub(crate) fn new(bench: &WorkbenchId) -> Result<ContourTool, KitFault>` - The tool of the workbench `bench`.
+  - `pub(crate) fn command(&self) -> Result<CommandRow, KitFault>` - The command that takes the tool: on the bar of the Machining.
+  - `fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - THE REQUEST THE TOOL HOLDS NOW: the faces or edges picked, the numbers the fields read (a formula of the document's names worked out here, as the section reads no names), the side switched.
+  - `fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Drafted>, Refusal>` - THE CONTOUR THE TOOL HOLDS NOW, read off the section: what the preview draws.
+- `struct Drafted` - A contour the tool holds, with the data of the section it reads against.
+- `fn chain_slot(chain: &SlotKey) -> SlotSpec` - The slot of the chain: a flat face of a copy or its edges; what was selected before the command is taken at once.
+- `fn length_spec() -> ValueSpec` - The spec of a length of the tool: above 0 up to a metre.
+- `fn run_look(kind: RunKind) -> RunLook` - The look of a run of a path: its role by its kind, the rapids dashed, hidden where the part stands in front.
+- `struct RunLook` - How a run of a path is drawn.
+- `pub(crate) fn path_in_world(asked: &ContourAsked, held: &CamSection) -> Result<Vec<Overlay>, Refusal>` - THE PATH OF A CONTOUR LAID IN THE WORLD: every run of the path computed ([`contour_path`]) drawn by the toolpath's one drawing, its points carried from the frame of the setup to the world by the setup's zero.
+- `impl Tool for ContourTool`
+  - `fn spec(&self) -> &ToolSpec`
+  - `fn start(&self, start: &ToolStart, _read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - What was selected before the command is taken at once: the faces and edges of it.
+  - `fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer`
+  - `fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer`
+  - `fn pointer(&self, _state: &ToolState, _at: &Pick, _read: &ToolRead<'_>) -> Follow`
+  - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The live preview: the path computed as the view at rest computes it; the depth down from the top of the stock to the chain and the step half the cutter while untyped; the arrow of the depth down at the middle of the chain, its tip at the bottom of the cut.
+  - `fn request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - The contour held, made as one request on the section; nothing while its path is refused, which the plate says.
+  - `fn back(&self, state: &ToolState) -> Back`
+  - `fn after(&self, _state: &ToolState, _applied: &Made, _read: &ToolRead<'_>) -> After` - The contour made, the tool is put down: one contour of this chain is what was asked.
+  - `fn reopen(&self, target: &qymcad_tool::ReopenTarget, _read: &ToolRead<'_>) -> Result<ToolState, Refusal>`
+  - `fn hooks(&self) -> Option<&dyn FrameHooks>`
+- `impl FrameHooks for ContourTool`
+  - `fn missed(&self, _state: &ToolState) -> Option<Refusal>` - A click on nothing is refused in words, the tool staying in hand.
+- `const TYPICAL: Length` - A length the contract types: 5 mm, a cut deeper than the 2 mm down to the chain and a cutter of 5 mm.
+- `const APPLY: std::time::Duration` - How long Apply may take: one step of the document's section, held to the budget of "Set up".
+- `const FRAME: std::time::Duration` - How long one frame may take.
+- `impl ContourTool`
+  - `pub(crate) fn contract(&self) -> Result<ToolContract, KitFault>` - THE CONTRACT of the tool: on the block on its setup, a click on the top of its copy makes a contour of its outline - one record more in the section, no side file more, one step named "Contour"; a click on nothing is a miss; a depth, a cutter and a step typed make it as well, and so does the side switched inside.
+
+## `qymcad_machining::contours`
+
+A 2D contour of the Machining's section as a request names it: the chain picked on a copy, the depth from the top
+
+- `pub(crate) const CHAIN: &str` - The slot the faces or the edges of the chain are put in.
+- `pub(crate) const DEPTH: &str` - The field of the depth, from the top of the stock down to the bottom of the cut.
+- `pub(crate) const DIAMETER: &str` - The field of the cutter's diameter.
+- `pub(crate) const STEP: &str` - The field of the step down of a pass.
+- `pub(crate) const INSIDE: &str` - The switch that cuts inside the chain rather than outside it.
+- `pub(crate) enum ContourSaid` - Why a request on a contour names nothing the CAM can take.
+- `impl Said for ContourSaid`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+- `pub(crate) struct ContourAsked` - A contour as a request asks it: the setup it is cut in, and its record.
+- `pub(crate) fn contour_asked(request: &SectionRequest, read: ChainRead<'_>) -> Result<ContourAsked, Refusal>` - THE CONTOUR `request` ASKS: the chain its picks make on a copy ([`chain_of`]), cut in the last setup of that part; outside the chain, or inside where its switch is on; the cutter of the diameter typed (6 mm untyped) with a step down and arc leads of half of it unless a step is typed; down from the top of the stock by the depth typed, to the chain where none is.
 
 ## `qymcad_machining::laid`
 
@@ -135,7 +210,7 @@ The Machining's section of the document: the parts brought in as copies of bodie
 
 - `pub(crate) enum CamStep` - What an operation of the section does.
 - `impl CamStep`
-  - `pub(crate) const ALL: [CamStep; 6]` - Every step, in the order they are registered.
+  - `pub(crate) const ALL: [CamStep; 7]` - Every step, in the order they are registered.
   - `pub(crate) fn code(self) -> &'static str` - The code of the operation.
 - `pub(crate) struct CamSectionOp` - One operation of the Machining's section.
 - `impl CamSectionOp`
@@ -145,6 +220,7 @@ The Machining's section of the document: the parts brought in as copies of bodie
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 - `pub(crate) fn told(said: &dyn Said) -> Refusal` - A refusal of the request as a whole.
+- `pub(crate) fn typed(request: &SectionRequest, field: &str, said: &dyn Said) -> Result<Option<f64>, Refusal>` - THE NUMBER TYPED INTO THE FIELD `field`, if the request sets it: a number, or a formula of no name; a formula over names is refused with `said` - the tool works it out before it asks, as the section reads no names.
 - `fn held(section: &Section) -> Result<CamSection, Refusal>` - The data of the CAM the section holds.
 - `pub(crate) fn held_in(doc: DocView<'_>, code: &SectionCode) -> Result<CamSection, Refusal>` - THE DATA OF THE CAM the document holds under `code`: the empty data of a document that holds none yet, or why its bytes do not read.
 - `fn brought(request: &SectionRequest, ctx: &SectionCtx<'_>) -> Result<Vec<BodyRef>, Refusal>` - THE BODIES THE PICKS OF `request` NAME, each once, in the order picked: a body picked, the body of a face or an edge picked, or the body a part picked whole stands for now (a click on a part of an assembly picks the part).
@@ -198,7 +274,7 @@ The tool "Setup": the copies of parts selected before the command are taken at o
   - `fn hooks(&self) -> Option<&dyn FrameHooks>`
 - `impl FrameHooks for SetupTool`
   - `fn missed(&self, _state: &ToolState) -> Option<Refusal>` - A click on nothing is refused in words, the tool staying in hand.
-- `const ABOVE_THE_TABLE: Point3` - A point of empty space over the table of the block brought in, inside the view the Machining frames on the table (the view of the CAD's [`qymcad_tool::kit::NOWHERE`] lies past its top): 20 mm over the middle of the block.
+- `pub(crate) const ABOVE_THE_TABLE: Point3` - A point of empty space over the table of the block brought in, inside the view the Machining frames on the table (the view of the CAD's [`qymcad_tool::kit::NOWHERE`] lies past its top): 20 mm over the middle of the block.
 - `const TYPICAL_MARGIN: Length` - A margin the contract types: 5 mm, a stock sawn wider than the offered 2 mm.
 - `const APPLY: std::time::Duration` - How long Apply may take: one step of the document's section, held to the budget of "Bring part in".
 - `const FRAME: std::time::Duration` - How long one frame may take.
@@ -226,6 +302,5 @@ A setup of the Machining's section as a request names it: the copies picked for 
 - `pub(crate) fn zero_code(zero: ZeroAt) -> &'static str` - The code of every place of the zero, in the order of [`ZeroAt::ALL`].
 - `pub(crate) fn zero_of(code: &str) -> Option<ZeroAt>` - The place of the zero of the code `code` ([`zero_code`]); `None` for a code of no place.
 - `pub(crate) fn asked(request: &SectionRequest, code: &SectionCode, was: &Setup) -> Result<Setup, Refusal>` - THE SETUP `request` ASKS of the section `code`, changing `was` - a fresh setup, or the setup the request changes: the parts whose copies it picks, its margins as typed, its zero as chosen; what the request does not name (the work offset, the controller, a margin not typed) stays as `was` holds it.
-- `fn typed(request: &SectionRequest, field: &str) -> Result<Option<f64>, Refusal>` - The number typed into the field `field`, if the request sets it: a number, or a formula of no name.
 - `pub(crate) fn picked_copy(value: &SlotValue, code: &SectionCode) -> Option<PartCopyId>` - The part whose copy `value` picks, when it picks a copy of the section `code`.
 - `fn picked_parts(request: &SectionRequest, code: &SectionCode) -> Result<Vec<PartCopyId>, Refusal>` - The parts whose copies `request` puts in the slot [`PARTS`], each once, in the order picked.

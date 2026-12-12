@@ -116,10 +116,9 @@ pub(crate) fn laid_edges(
     let derived = ctx.body(edges.body)?;
     let mut out = Vec::new();
     for live in &edges.names {
-        let Some(edge) = derived.built.edges().iter().find(|e| e.name == *live) else { continue };
         let Some(name) = ctx.names.edge_name(*live).copied() else { continue };
-        let line = derived.lines.iter().find(|l| l.name == *live);
-        if let Some(curve) = qymcad_ops::flat_edge(edge, line, frame, carry) {
+        let body = qymcad_ops::BodyDrawn { built: &derived.built, lines: &derived.lines };
+        if let Some(curve) = qymcad_ops::flat_edge_named(body, *live, qymcad_ops::FaceLaidOn { frame, carry }) {
             out.push(ProjectedEdge { name, curve });
         }
     }

@@ -77,7 +77,7 @@ pub use assembly::{
 pub use clip::clip_refusal;
 pub use door::*;
 pub use drag_snap::{DragSnap, DragSteps};
-pub use face_outline::{FaceDrawn, FaceLaidOn, edges_on, face_outline, lines_on};
+pub use face_outline::{BodyDrawn, FaceDrawn, FaceLaidOn, edges_on, face_outline, flat_edge_named, lines_on};
 pub use facts::*;
 pub use feature::{
     DatumBase, DatumOn, OffsetBy, OffsetFrom, OffsetLaid, datum_base_refusal, datum_where_it_stands, manual_shape,

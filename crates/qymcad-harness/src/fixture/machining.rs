@@ -65,6 +65,56 @@ pub(crate) fn leave_machining(driver: &mut Driver) -> Result<(), DriverError> {
     if worked_in { press_machining(driver) } else { Ok(()) }
 }
 
+/// Where a command of the Machining run on a pick ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RunEnds {
+    /// The tool stays in hand, holding the pick.
+    InHand,
+    /// Enter applied what the tool offers, the selection let go.
+    Applied,
+}
+
+/// A command of the Machining run on what a click at `aim` selects.
+#[derive(Clone, Debug)]
+pub struct RunOn<'a> {
+    /// Where the click selects.
+    pub aim: &'a Aim,
+    /// The command.
+    pub command: qymcad_value::Code,
+    /// Where it ends.
+    pub ends: RunEnds,
+}
+
+/// A COMMAND OF THE MACHINING RUN ON A PICK, as a person runs it: the selection let go, the click at the aim, the
+/// command taken - its tool takes what is selected at once - and, where asked, Enter applying what it offers.
+///
+/// # Errors
+/// The first gesture that could not be made.
+pub fn run_on(driver: &mut Driver, run: RunOn<'_>) -> Result<(), DriverError> {
+    driver.clear_selection()?;
+    driver.click_aim(run.aim)?;
+    driver.settle()?;
+    driver.run_named(qymcad::harness::MACHINING, run.command)?;
+    driver.settle()?;
+    match run.ends {
+        RunEnds::InHand => Ok(()),
+        RunEnds::Applied => {
+            driver.enter()?;
+            driver.settle()?;
+            driver.clear_selection()?;
+            driver.settle()
+        }
+    }
+}
+
+/// THE BLOCK ON A SETUP: the block brought into the Machining, the top of its copy clicked, "Set up" run on it and
+/// Enter pressed - the setup as the tool offers it; nothing selected.
+pub(super) fn block_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
+    block_in_machining(driver, setup)?;
+    let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
+    run_on(driver, RunOn { aim: &top, command: code!("setup"), ends: RunEnds::Applied })
+}
+
 /// THE BLOCK BROUGHT INTO THE MACHINING: the block built, the Machining turned on, its top clicked and brought in, the
 /// Machining worked in with nothing selected.
 pub(super) fn block_in_machining(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {

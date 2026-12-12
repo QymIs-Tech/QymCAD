@@ -1,0 +1,32 @@
+# Contour
+
+A contour cuts round the outline of a part, or round a hole in it, pass by pass down to its depth.
+
+## Cutting a contour
+
+![Cut contour in hand on the block on its setup: the path round the top of the block, its cuts in blue and its moves through the air dashed yellow, the arrow of the depth down at the contour with its field, the cutter and the step in the box.](img/machining-contour.png)
+
+1. Make a setup of the part (**Set up**).
+2. Select the top face of the part on the table - its outer edge is the contour - or the edges that close round it,
+   and press **Cut contour** on the bar. With nothing selected, press **Cut contour** and click the face or the edges.
+
+The path of the cutter is drawn at once: the cuts in blue, the moves through the air in dashed yellow, the leads into
+and out of a pass in green, the plunges in red. The **Depth** stands at the arrow down at the contour: it counts from
+the top of the stock and starts down to the contour itself. Type another depth, or drag the arrow. Type the **Cutter
+diameter** and the **Step down** of a pass in the box beside it; the step starts at half the cutter. Tick **Inside** on
+the bar to cut inside the contour - a hole, the wall of a pocket.
+
+Press Enter to add the contour to the setup of the part, as one step: **Undo** takes it back. Esc leaves without
+adding it. The cutter you typed comes back the next time.
+
+## When it did not work
+
+- **"The part has no setup".** Make a setup of the part first (**Set up**), then cut the contour.
+- **"Missed: click a face or an edge of a part on the table".** The click was on empty space. Click the part, or press
+  Esc.
+- **"The face is not flat".** Select a flat face, or the edges round it.
+- **"The contour does not close".** The edges selected leave a gap: select every edge round the outline, or the face.
+- **"The contour does not lie level in the setup".** The face or the edges stand up on the table: a contour is cut at
+  one level. Select a face parallel to the table.
+- **The path is not drawn and a message at the tool says why.** The cutter is too big for the contour, or a lead runs into the
+  part: type a smaller cutter. Enter adds nothing while the path is refused.

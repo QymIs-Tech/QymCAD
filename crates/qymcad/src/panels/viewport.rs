@@ -11,7 +11,7 @@ use std::sync::Arc;
 use qymcad_doc::{AnyId, Id, ItemRef, SketchRec};
 use qymcad_math::Point3;
 use qymcad_pick::{EmptyPlace, Hit, HitLayout, PickScope, PlaceKind as PickPlace, SketchKind, WantKind, Wants};
-use qymcad_raster::{CpuRenderer, EdgeLook, FaceLook, FloorLook, LaidMark, LayAsk, Overlay, lay_overlays};
+use qymcad_raster::{CpuRenderer, EdgeLook, FaceLook, FloorLook, LaidMark, LayAsk, lay_overlays};
 use qymcad_scene::{AxisGuides, BoundsOf, Scene, SceneCache, SegmentBudget, scene_bounds};
 use qymcad_select::{Picked, PlaceKind, SelectionChange, SelectionOp, selection_op};
 use qymcad_shell::{Panel, PanelView};
@@ -27,7 +27,7 @@ use qymcad_view::{Camera, ScreenPoint, View};
 use qymcad_viewport::{
     ClickAt, ClickCount, DragAt, DragPhase, FrameCanvas, Grips, MenuAt, MovingPicture, OverlaysDrawn, PictureCanvas,
     TOOL_HANDLES, ToolHandles, ViewLook, ViewportEvent, ViewportHand, ViewportMemory, ViewportView, picked_overlays,
-    point_under, scene_overlays, tool_overlays, viewport_frame,
+    point_under, scene_overlays, viewport_frame,
 };
 
 mod tool_box;
@@ -40,7 +40,7 @@ use crate::scene::{camera_of, marks_of, open_freedom, scene_now};
 use crate::start::Canvas;
 
 mod menu;
-use menu::{MenuAge, MenuStays, canvas_menu, look_of, tool_lit};
+use menu::{MenuAge, MenuStays, canvas_menu, look_of};
 
 /// THE RENDERER OF THE VIEW, as the area draws through it.
 enum ViewCanvas {
@@ -115,7 +115,8 @@ impl Panel<Ask> for ViewPanel {
         let mut overlays = scene_overlays(&scene, marks_of(shown, world.sketch(), open_freedom(world).as_ref()));
         let picked = crate::scene::selection_lit_beside(world.session.read(), &scene, held.as_ref()).items;
         let open = self.open_borders.of(&scene, read.derived()).iter().cloned();
-        let tool = held.as_ref().zip(handles.as_ref()).map(|(tool, laid)| tool_lit(&scene, tool, laid, shown));
+        let tool =
+            held.as_ref().zip(handles.as_ref()).map(|(tool, laid)| crate::scene::tool_lit(&scene, tool, laid, shown));
         overlays.items.extend(picked.into_iter().chain(open).chain(tool.into_iter().flatten()));
         // what the workbenches lay over the view (the badges of the constraints of the open sketch): drawn and hit
         let laid_over = crate::scene::laid_over_by(program, self.memory.hover());

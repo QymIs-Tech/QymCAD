@@ -456,7 +456,7 @@ impl FrameHooks for SetupTool {
 /// the eye of the view, up over the front right, the line of sight through it runs down past the back of the block (at
 /// y = 35 where it reaches the top of the block, past the 30 of the block and the 32 of its stock) and past the back of
 /// the table (at y = 45 where it reaches the top of the table, past its 36): it meets nothing.
-const ABOVE_THE_TABLE: Point3 = Point3 { x: 20.0, y: 15.0, z: 30.0 };
+pub(crate) const ABOVE_THE_TABLE: Point3 = Point3 { x: 20.0, y: 15.0, z: 30.0 };
 /// A margin the contract types: 5 mm, a stock sawn wider than the offered 2 mm.
 const TYPICAL_MARGIN: Length = Length::mm(5.0);
 /// How long Apply may take: one step of the document's section, held to the budget of "Bring part in".

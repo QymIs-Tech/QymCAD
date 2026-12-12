@@ -1,22 +1,24 @@
 //! THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of the add-ons, chosen on the path
-//! bar,
-//! the side of the housing clicked and brought in, its copy found in the Machining's section of the document, a setup
-//! made of the copy, and the window given back to the CAD. The one job owned here: the steps of the Machining.
+//! bar, the side of the housing clicked and brought in, its copy found in the Machining's section of the document, a
+//! setup made of the copy, a contour cut inside its floor along its inner wall, and the window given back to the CAD.
+//! The one job owned here: the steps of the Machining.
 
 use qymcad_math::Point3;
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_tool::{Aim, FieldKey, code};
 
 use super::{HOUSING_DEPTH, HOUSING_TALLER, HOUSING_WIDTH};
+
+/// The floor of the housing shelled 2 from its top: its bottom stands 2 thick.
+const FLOOR: f64 = 2.0;
 use crate::check::{StepKind, Watch};
 use crate::driver::Driver;
 use crate::error::DriverError;
-use crate::fixture::machining::{bring_in_at, machining_on, press_machining};
+use crate::fixture::machining::{RunEnds, RunOn, bring_in_at, machining_on, press_machining, run_on};
 
 /// THE HOUSING BROUGHT INTO THE MACHINING AND SET UP: switched on, chosen, the side of the housing selected and brought
 /// in as one step, the copy measured as the housing, its copy in the section; its copy clicked and a setup made of it,
-/// one record more; the CAD worked in
-/// again after.
+/// one record more; the inner wall cut as a contour inside its floor, one record more; the CAD worked in again after.
 pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch) {
     let on = machining_on(driver).map(|()| StepKind::Look);
     watch.step(driver, "the Machining switched on", on);
@@ -25,25 +27,33 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch) {
     let side = Aim::Face(Point3 { x: HOUSING_WIDTH, y: HOUSING_DEPTH / 2.0, z: HOUSING_TALLER / 2.0 });
     let brought = bring_in_at(driver, &side).and_then(|()| the_housing_brought(driver));
     watch.step(driver, "the housing brought into the Machining", brought);
-    let set_up = set_up(driver, &side).and_then(|()| holds(driver, 2));
+    let set_up = run_on(driver, RunOn { aim: &side, command: code!("setup"), ends: RunEnds::Applied })
+        .and_then(|()| holds(driver, 2));
     watch.step(driver, "a setup made of the copy of the housing", set_up);
     let changed = change_the_setup(driver);
     watch.step(driver, "the setup reopened from its row of the plan and its side margin made 5", changed);
+    let contoured = pocket_wall(driver).and_then(|()| holds(driver, 3));
+    watch.step(driver, "the inner wall of the housing's copy cut as a contour inside its floor, 10 deep", contoured);
     let back_to_cad = press_machining(driver).map(|()| StepKind::Look);
     watch.step(driver, "the CAD worked in again", back_to_cad);
 }
 
-/// The copy at `aim` clicked, "Set up" run on it, Enter: a setup of the copy with the margins and the zero it offers.
-fn set_up(driver: &mut Driver, aim: &Aim) -> Result<(), DriverError> {
-    driver.clear_selection()?;
-    driver.click_aim(aim)?;
-    driver.settle()?;
-    driver.run_named(qymcad::harness::MACHINING, code!("setup"))?;
-    driver.settle()?;
-    driver.enter()?;
-    driver.settle()?;
-    driver.clear_selection()?;
-    driver.settle()
+/// THE INNER WALL OF THE HOUSING CUT, the view turned to look down into it - its walls hide its floor from the home
+/// view, and its rim, 2 mm wide, is taken by its edges at a click: the floor of its copy clicked, "Cut contour" run on
+/// it, "Inside" ticked, the depth typed 10 from the top of the stock (the floor lies deeper than the 22 mm the cutter
+/// cuts with), Enter; the view turned home after.
+fn pocket_wall(driver: &mut Driver) -> Result<(), DriverError> {
+    driver.looking_from(qymcad_view::StandardView::Top, |driver| {
+        let floor = Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH / 2.0, z: FLOOR });
+        run_on(driver, RunOn { aim: &floor, command: code!("contour"), ends: RunEnds::InHand })?;
+        driver.press(key!("cam-contour-inside"))?;
+        driver.settle()?;
+        driver.type_field(&FieldKey::of(code!("depth")), "10")?;
+        driver.enter()?;
+        driver.settle()?;
+        driver.clear_selection()?;
+        driver.settle()
+    })
 }
 
 /// THE SETUP REOPENED FROM ITS ROW OF THE PLAN AND CHANGED: its row double-clicked, its side margin typed 5, Enter -

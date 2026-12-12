@@ -472,6 +472,14 @@ pub enum OverlayRole {
     BadgeUnderPointer,
     /// The stock of a setup of a machining, drawn see-through over the parts in it.
     Stock,
+    /// A cut of a toolpath.
+    PathCut,
+    /// A rapid of a toolpath.
+    PathRapid,
+    /// A lead of a toolpath into or out of a pass.
+    PathLead,
+    /// A plunge of a toolpath.
+    PathPlunge,
     /// A joint on its own.
     Joint,
     /// A joint under the pointer.

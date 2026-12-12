@@ -11,7 +11,7 @@ use qymcad_select::Picked;
 use qymcad_tool::{SectionCode, SectionRequest, SlotValue};
 
 use crate::laid::copy_of;
-use crate::section::told;
+use crate::section::{told, typed};
 
 /// The slot the copies of the parts of a setup are put in.
 pub(crate) const PARTS: &str = "parts";
@@ -110,8 +110,8 @@ pub(crate) fn zero_of(code: &str) -> Option<ZeroAt> {
 pub(crate) fn asked(request: &SectionRequest, code: &SectionCode, was: &Setup) -> Result<Setup, Refusal> {
     let fresh = Setup { parts: picked_parts(request, code)?, ..was.clone() };
     let Stock::AroundParts(margins) = fresh.stock;
-    let side = typed(request, SIDE)?.map_or(margins.side(), Length::mm);
-    let top = typed(request, TOP)?.map_or(margins.top(), Length::mm);
+    let side = typed(request, SIDE, &SetupSaid::MarginNotNumber)?.map_or(margins.side(), Length::mm);
+    let top = typed(request, TOP, &SetupSaid::MarginNotNumber)?.map_or(margins.top(), Length::mm);
     let margins = Margins::new(MarginsAsked { side, top }).ok_or_else(|| told(&CamRefusal::MarginOutOfRange))?;
     let zero = request
         .choices
@@ -120,12 +120,6 @@ pub(crate) fn asked(request: &SectionRequest, code: &SectionCode, was: &Setup) -
         .find_map(|chosen| zero_of(chosen.choice.as_str()))
         .unwrap_or(fresh.zero);
     Ok(Setup { stock: Stock::AroundParts(margins), zero, ..fresh })
-}
-
-/// The number typed into the field `field`, if the request sets it: a number, or a formula of no name.
-fn typed(request: &SectionRequest, field: &str) -> Result<Option<f64>, Refusal> {
-    let Some(set) = request.values.iter().find(|set| set.field.as_str() == field) else { return Ok(None) };
-    set.input.plain_number().map(Some).ok_or_else(|| told(&SetupSaid::MarginNotNumber))
 }
 
 /// The part whose copy `value` picks, when it picks a copy of the section `code`.

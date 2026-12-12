@@ -4,7 +4,10 @@
 //! settings and its help come with it. It holds its head and its panel "Work plan".
 
 mod bring_in;
+mod chain;
 mod command;
+mod contour_tool;
+mod contours;
 mod laid;
 mod marks;
 mod plan;
@@ -77,6 +80,10 @@ impl MachiningBench {
         reg.command(setup.command()?);
         reg.contract(setup.contract()?);
         reg.tool(Arc::new(setup));
+        let contour = contour_tool::ContourTool::new(&self.id)?;
+        reg.command(contour.command()?);
+        reg.contract(contour.contract()?);
+        reg.tool(Arc::new(contour));
         reg.panel(PanelSpec { key: self.plan.clone(), slot: PanelSlot::Left, title: builtin(key!("cam-plan-title")) });
         reg.help(WorkbenchHelp {
             section: self.help.clone(),

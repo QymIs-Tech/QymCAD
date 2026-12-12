@@ -269,6 +269,8 @@ icons! {
     MachiningBringIn = "machining/bring_in";
     /// Machining: a setup, a part in a see-through stock on the table, the zero at a corner of its top.
     MachiningSetup = "machining/setup";
+    /// Machining: a 2D contour, a path running round the top of a part on the table, the cutter on it.
+    MachiningContour = "machining/contour";
 }
 
 impl IconId {

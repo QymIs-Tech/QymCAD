@@ -781,5 +781,8 @@ fn picture_of(
     let Some(program) = frontend.program() else {
         return Err(PictureRefused::Empty { size });
     };
-    crate::scene::picture(&program.world, &crate::scene::held_ask(program), cache, renderer, size)
+    let hand = crate::scene::held_ask(program);
+    let tool = program.hand.tools.held();
+    let pictured = crate::scene::Pictured { world: &program.world, hand: &hand, tool: tool.as_ref() };
+    crate::scene::picture(&pictured, cache, renderer, size)
 }

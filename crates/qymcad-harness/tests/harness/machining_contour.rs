@@ -1,0 +1,92 @@
+//! THE TOOL "CUT CONTOUR" BY ITS RULES, from the click: the top of the copy of the block on its setup selected before
+//! the command is taken at once and its path drawn before Enter, in the colour of a cut; Esc leaves nothing. Enter adds
+//! the contour as one step - outside the top, four sides, or inside where "Inside" is ticked - and undo takes it back.
+//! A part with no setup is said in words and Enter adds nothing.
+
+use qymcad_cam::{CamSection, ContourSide, OperationKind};
+use qymcad_harness::{Driver, Fixture};
+use qymcad_phrase::key;
+use qymcad_tool::{Aim, code};
+
+use crate::machining::cam_section;
+
+/// The pixels of the picture of the view near the colour of a cut of a toolpath.
+fn cut_pixels(driver: &mut Driver) -> usize {
+    let cut = crate::sketch::role_colour(driver, qymcad_scheme::Role::ToolpathCut);
+    let picture = driver.picture(qymcad_harness::CHECK_PICTURE).expect("a picture of the view");
+    let near = |a: u8, b: u8| a.abs_diff(b) <= 24;
+    picture.pixels().iter().filter(|p| near(p.r, cut.r()) && near(p.g, cut.g()) && near(p.b, cut.b())).count()
+}
+
+/// The top of the copy of the block clicked, and "Cut contour" run.
+fn contour_on_the_top(driver: &mut Driver) {
+    let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
+    let run = qymcad_harness::RunOn { aim: &top, command: code!("contour"), ends: qymcad_harness::RunEnds::InHand };
+    qymcad_harness::run_on(driver, run).expect("the command run on the top of the copy");
+}
+
+/// The contours the section holds: their sides and how many edges their chains run along.
+fn contours(section: &CamSection) -> Vec<ContourSide> {
+    section
+        .operations()
+        .map(|entry| match &entry.op.kind {
+            OperationKind::Contour(contour) => {
+                assert_eq!(contour.chain.edges.len(), 4, "the contour of the top of the block runs along four edges");
+                contour.side
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn the_top_selected_before_cut_contour_is_taken_at_once_drawn_before_enter_and_esc_leaves_nothing() {
+    let mut driver = crate::start("machining-contour-preview");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    // the axis Z of the zero of the setup is a blue near the cut's: the path is what the tool adds to it
+    let before = cut_pixels(&mut driver);
+    contour_on_the_top(&mut driver);
+    let drawn = cut_pixels(&mut driver);
+    assert!(drawn > before + 50, "the path of the contour is not drawn before Enter: {drawn} pixels, {before} before");
+    driver.escape().expect("Esc lets the picks go");
+    driver.settle().expect("the program comes to rest");
+    driver.escape().expect("Esc puts the tool down");
+    driver.settle().expect("the program comes to rest");
+    assert!(contours(&cam_section(&driver)).is_empty(), "Esc made a contour");
+    assert_eq!(cut_pixels(&mut driver), before, "the path stays drawn after Esc");
+    driver.quit();
+}
+
+#[test]
+fn enter_adds_the_contour_outside_or_inside_as_one_step_and_undo_takes_it_back() {
+    for side in [ContourSide::Outside, ContourSide::Inside] {
+        let mut driver = crate::start("machining-contour-enter");
+        Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+        let steps = driver.undo_steps().expect("the steps");
+        contour_on_the_top(&mut driver);
+        if side == ContourSide::Inside {
+            driver.press(key!("cam-contour-inside")).expect("Inside ticked");
+            driver.settle().expect("the program comes to rest");
+        }
+        driver.enter().expect("Enter");
+        driver.settle().expect("the program comes to rest");
+        assert_eq!(contours(&cam_section(&driver)), vec![side], "{side:?}: one contour on that side");
+        assert_eq!(driver.undo_steps().expect("the steps"), steps + 1, "{side:?}: one step");
+        driver.undo().expect("undo");
+        driver.settle().expect("the program comes to rest");
+        assert!(contours(&cam_section(&driver)).is_empty(), "{side:?}: undo left the contour");
+        driver.quit();
+    }
+}
+
+#[test]
+fn a_part_with_no_setup_is_said_and_enter_adds_nothing() {
+    let mut driver = crate::start("machining-contour-no-setup");
+    Fixture::BlockInMachining.build(&mut driver).expect("the block brought in");
+    contour_on_the_top(&mut driver);
+    let said = driver.say(key!("cam-contour-no-setup"));
+    assert!(!driver.widgets(&said).is_empty(), "the part with no setup is not said on the window");
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    assert!(contours(&cam_section(&driver)).is_empty(), "a contour was made with no setup");
+    driver.quit();
+}

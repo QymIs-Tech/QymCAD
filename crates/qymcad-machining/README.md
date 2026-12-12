@@ -8,7 +8,7 @@ page of the add-ons; switched on, it is worked in when it is chosen on the path 
 panel "Work plan", the tick of that panel on its page of the settings, its section of the help and its commands come
 with it, with no restart. While it is worked in the bodies of the CAD stand aside - but while "Bring part in" is in hand,
 whose clicks pick them. It keeps the parts brought in in its own section of the document (`SectionUse::Own`): its
-three operations of that section - bring bodies in as one step, bring a part in again, take it out - turn a request
+operations of that section - bring bodies in as one step, bring a part in again, take it out - turn a request
 into an operation of the data of the CAM (`qymcad-cam`), the bodies brought in copied by the program as the kernel
 saves them. The tool "Bring part in" takes the bodies, or the parts picked whole, selected before it at once, or waits for a click
 on a body; its contract and its step of the chain of real use check it.
@@ -27,8 +27,16 @@ box - with the work zero at a corner or the middle of its top, chosen on its bar
 its three operations of the section (make, change, remove a setup) read from one request by `setups.rs`. At rest
 every setup is laid over the view (`Workbench::layouts`): its stock a veil a click passes through to the copy inside,
 its zero three arrows of a constant size with their letters and the number of its work offset ("Offset 1"; the
-word a controller writes for it is the post's). The Machining counts the
-records of its section (`Workbench::section_records`): the parts, the setups and the operations.
+word a controller writes for it is the post's).
+The tool "Cut contour" takes a flat face of a copy - its outer loop - or edges of a copy that close into one loop,
+selected before it at once or clicked, read off the copy the view shows into the chain a contour keeps (`chain.rs`):
+exact curves in their plane, named after their edges. The depth stands at an arrow down at the chain, from the top of
+the stock down to the chain until typed; the cutter's diameter and the step down in the box; "Inside" on its bar. The
+path is drawn before Enter as `qymcad_cam::contour_path` computes it and `Toolpath::drawn` lays it, in the four
+colours of a path (cut, rapid, lead, plunge); a path refused is said and Enter makes nothing; a part with no setup is
+said. Enter adds the contour to the last setup of its part as one step, read from one request by `contours.rs`.
+The Machining counts the records of its section (`Workbench::section_records`): the parts, the setups and the
+operations.
 
 ## Doors
 - `MachiningBench::new`, `MachiningBench` - the workbench, as the program's list of built-in workbenches holds it

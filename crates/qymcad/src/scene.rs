@@ -335,19 +335,42 @@ pub(crate) fn extent_of(scene: &Scene) -> SceneExtent {
     qymcad_raster::whole_scene(scene).map_or(SceneExtent::Unmeasured, qymcad_view::scene_extent)
 }
 
+/// WHAT THE TOOL IN HAND LIGHTS OVER THE VIEW: its preview, its picks, its inputs and its handles laid as `laid`, its
+/// curves laid as the view draws curves ([`qymcad_math::tol::sag_on_screen`]). The one laying of the tool in hand, for
+/// the window and for a picture of the view.
+pub(crate) fn tool_lit(
+    scene: &Scene,
+    tool: &qymcad_tool::ToolView<'_>,
+    laid: &Arc<qymcad_viewport::ToolHandles>,
+    shown: &View,
+) -> Vec<qymcad_raster::Overlay> {
+    qymcad_viewport::tool_overlays(scene, tool, laid, qymcad_math::tol::sag_on_screen(shown.px_per_mm())).items
+}
+
+/// What a picture of the view is taken of: the world, what the hand holds as the scene asks it, and the tool in hand.
+pub(crate) struct Pictured<'a> {
+    /// The world.
+    pub(crate) world: &'a World,
+    /// What the hand holds, as the scene asks it.
+    pub(crate) hand: &'a HeldAsk,
+    /// The tool in hand.
+    pub(crate) tool: Option<&'a qymcad_tool::ToolView<'a>>,
+}
+
 /// A PICTURE OF THE 3D VIEW as the program shows it, `size` pixels, drawn by the processor's raster: the scene, the
-/// marks of the view and of the selection, what the workbenches lay over the view (the setups of a machining, the
-/// glyphs of the joints) laid for the picture's camera, the faces as the settings shade them.
+/// marks of the view and of the selection, the tool in hand - its preview, its picks, its handles - as the window lays
+/// it, what the workbenches lay over the view (the setups of a machining, the glyphs of the joints) laid for the
+/// picture's camera, the faces as the settings shade them.
 ///
 /// # Errors
 /// The raster's refusal: a size past its limit, a scene it cannot draw.
 pub(crate) fn picture(
-    world: &World,
-    hand: &HeldAsk,
+    pictured: &Pictured<'_>,
     cache: &mut SceneCache,
     renderer: &mut dyn qymcad_raster::Renderer,
     size: PixelSize,
 ) -> Result<Picture, PictureRefused> {
+    let Pictured { world, hand, tool } = *pictured;
     let scene = scene_now(world, hand, cache);
     let read = world.session.read();
     let view = &read.view().view;
@@ -358,9 +381,13 @@ pub(crate) fn picture(
     );
     let open = open_freedom(world);
     let mut overlays = scene_overlays(&scene, marks_of(view, world.sketch(), open.as_ref()));
-    let sag = qymcad_math::tol::sag_on_screen(view.px_per_mm());
-    overlays.items.extend(picked_overlays(&scene, &lit_selection(world.session.read(), &scene), sag).items);
+    overlays.items.extend(selection_lit_beside(world.session.read(), &scene, tool).items);
     overlays.items.extend(qymcad_viewport::middle_marks(&scene, world.session.read().selection().places()).items);
+    // the tool in hand as the window lays it: its handles laid for the camera of the picture
+    if let Some(tool) = tool {
+        let handles = Arc::new(qymcad_viewport::ToolHandles::lay(tool, &camera, world.store.settings().viewport.gizmo));
+        overlays.items.extend(tool_lit(&scene, tool, &handles, view));
+    }
     // what the workbenches lay over the 3D view, laid for the camera of the picture, as the window lays it for its own
     let hover = Hover { hit: None };
     let asked = LaidAsk { hover: &hover, drafted: None, listed: None, held: &hand.records };

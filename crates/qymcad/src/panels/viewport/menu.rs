@@ -2,8 +2,8 @@
 //! the look of a body, and the tool lit.
 
 use super::{
-    AnyId, Arc, Ask, EdgeLook, FaceLook, FloorLook, Hit, ItemRef, MenuAt, MovingPicture, Origin, Overlay, PickPlace,
-    Program, Scene, SegmentBudget, ToolHandles, ToolView, View, ViewCanvas, ViewLook, WantKind, tool_overlays,
+    AnyId, Ask, EdgeLook, FaceLook, FloorLook, Hit, ItemRef, MenuAt, MovingPicture, Origin, PickPlace, Program,
+    SegmentBudget, ViewCanvas, ViewLook, WantKind,
 };
 
 /// Whether the menu of the view stays open after a frame.
@@ -162,10 +162,4 @@ pub(super) fn look_of<'w>(
             ViewCanvas::Processor(_) => MovingPicture::Half,
         },
     }
-}
-
-/// What the tool in hand lights over the view: its picks, its inputs and its handles, its curves laid as the view
-/// draws curves ([`qymcad_math::tol::sag_on_screen`]).
-pub(super) fn tool_lit(scene: &Scene, tool: &ToolView<'_>, laid: &Arc<ToolHandles>, shown: &View) -> Vec<Overlay> {
-    tool_overlays(scene, tool, laid, qymcad_math::tol::sag_on_screen(shown.px_per_mm())).items
 }

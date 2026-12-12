@@ -1,0 +1,185 @@
+//! The chain of a contour as the person picked it on a copy: a flat face of a copy (its outer loop) or edges of a
+//! copy that close into one loop, laid in their plane in the frame of the copy with their exact curves, read off the
+//! copy the view shows ([`qymcad_ops::DerivedFacts::drawn_shape`]). The one job owned here: the picks of a contour
+//! read into the [`ChainTaken`] the record keeps - for the preview of the tool and for the operation alike.
+
+use qymcad_cam::{CamRefusal, CamSection, ChainEdge, ChainTaken, PartCopyId, copy_name};
+use qymcad_curve2::TaggedEdge;
+use qymcad_curve2::weld::chains;
+use qymcad_doc::{DocView, ItemRef, NameId, Refusal, TopoKind};
+use qymcad_math::{Angle, Frame3, Placement, Plane, Unit3, tol};
+use qymcad_ops::{BodyDrawn, DerivedFacts, FaceDrawn, FaceLaidOn, ShapeDrawn, face_outline, flat_edge_named};
+use qymcad_phrase::{Phrase, Said, Tone, key};
+use qymcad_select::Picked;
+use qymcad_tool::{SectionCode, SlotValue};
+
+use crate::laid::copy_of;
+use crate::section::told;
+
+/// Why the picks of a contour make no chain, beyond what the CAM's data says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ChainSaid {
+    /// Nothing is picked, or a thing picked is no face or edge of a copy of a part brought in.
+    NotOfCopy,
+    /// The faces and edges picked lie on two copies.
+    TwoCopies,
+    /// More than one face, or a face beside edges: a contour runs round one face or one loop of edges.
+    OneFace,
+    /// The copy is being drawn: the next frames have it.
+    CopyDrawing,
+    /// The copy could not be drawn.
+    CopyUndrawn,
+    /// The face picked is no flat face, or gives no outline.
+    FaceNotFlat,
+}
+
+impl Said for ChainSaid {
+    fn phrase(&self) -> Phrase {
+        match self {
+            ChainSaid::NotOfCopy => Phrase::new(key!("cam-chain-pick-copy")),
+            ChainSaid::TwoCopies => Phrase::new(key!("cam-chain-two-copies")),
+            ChainSaid::OneFace => Phrase::new(key!("cam-chain-one-face")),
+            ChainSaid::CopyDrawing => Phrase::new(key!("cam-copy-drawing")),
+            ChainSaid::CopyUndrawn => Phrase::new(key!("cam-copy-undrawn")),
+            ChainSaid::FaceNotFlat => Phrase::new(key!("cam-chain-face-not-flat")),
+        }
+    }
+
+    fn tone(&self) -> Tone {
+        match self {
+            ChainSaid::CopyDrawing => Tone::Info,
+            ChainSaid::NotOfCopy
+            | ChainSaid::TwoCopies
+            | ChainSaid::OneFace
+            | ChainSaid::CopyUndrawn
+            | ChainSaid::FaceNotFlat => Tone::Refusal,
+        }
+    }
+}
+
+/// What the chain is read against: the document, its facts and the section's data.
+#[derive(Clone, Copy)]
+pub(crate) struct ChainRead<'a> {
+    /// The document.
+    pub(crate) doc: DocView<'a>,
+    /// The facts the copy is drawn from.
+    pub(crate) facts: &'a dyn DerivedFacts,
+    /// The data of the section.
+    pub(crate) section: &'a CamSection,
+    /// The code of the section.
+    pub(crate) code: &'a SectionCode,
+}
+
+/// THE CHAIN `picks` MAKE: one flat face of a copy - its outer loop - or edges of one copy closing into one loop, laid
+/// in their plane in the frame of the copy, each curve exact and named after its edge. The plane of edges is the level
+/// of the setup's table carried into the copy, through the first point of the first edge.
+///
+/// # Errors
+///
+/// A pick of no copy or of two, more than one face, the copy not drawn yet, a face not flat, edges standing off one
+/// level or not closing into one loop.
+pub(crate) fn chain_of(picks: &[SlotValue], read: ChainRead<'_>) -> Result<ChainTaken, Refusal> {
+    let picked = copy_picked(picks, read.code)?;
+    let imported = read.section.part(picked.part).ok_or_else(|| told(&ChainSaid::NotOfCopy))?;
+    let name = copy_name(picked.part, imported.imports).ok_or_else(|| told(&ChainSaid::NotOfCopy))?;
+    let side = read.doc.section(read.code.code()).and_then(|held| held.side(&name));
+    let drawn = match side.map(|side| read.facts.drawn_shape(side)) {
+        Some(ShapeDrawn::Drawn(drawn)) => drawn,
+        Some(ShapeDrawn::Waiting) => return Err(told(&ChainSaid::CopyDrawing)),
+        Some(ShapeDrawn::Refused(_) | ShapeDrawn::Unfinished) | None => return Err(told(&ChainSaid::CopyUndrawn)),
+    };
+    let body = BodyDrawn { built: &drawn.built, lines: &drawn.lines };
+    // one face alone, or edges alone
+    let laid = if picked.faces.is_empty() {
+        edges_chain(body, &picked.edges, imported.placed)?
+    } else {
+        let [face] = picked.faces.as_slice() else { return Err(told(&ChainSaid::OneFace)) };
+        if !picked.edges.is_empty() {
+            return Err(told(&ChainSaid::OneFace));
+        }
+        face_chain(body, *face, imported.placed)?
+    };
+    Ok(ChainTaken { part: picked.part, imports: imported.imports, plane: laid.plane, edges: laid.edges })
+}
+
+/// The faces and the edges picked, of one copy.
+struct CopyPicked {
+    part: PartCopyId,
+    faces: Vec<NameId>,
+    edges: Vec<NameId>,
+}
+
+/// The copy `picks` lie on and their faces and edges.
+fn copy_picked(picks: &[SlotValue], code: &SectionCode) -> Result<CopyPicked, Refusal> {
+    let mut part: Option<PartCopyId> = None;
+    let mut faces = Vec::new();
+    let mut edges = Vec::new();
+    for value in picks {
+        let SlotValue::Item(Picked { item: ItemRef::Laid(laid), sub: Some(sub) }) = value else {
+            return Err(told(&ChainSaid::NotOfCopy));
+        };
+        let copy = copy_of(*laid, code).ok_or_else(|| told(&ChainSaid::NotOfCopy))?;
+        if part.is_some_and(|first| first != copy) {
+            return Err(told(&ChainSaid::TwoCopies));
+        }
+        part = Some(copy);
+        match sub.kind() {
+            TopoKind::Face => faces.push(sub.name()),
+            TopoKind::Edge => edges.push(sub.name()),
+            TopoKind::Vertex => return Err(told(&ChainSaid::NotOfCopy)),
+        }
+    }
+    let part = part.ok_or_else(|| told(&ChainSaid::NotOfCopy))?;
+    Ok(CopyPicked { part, faces, edges })
+}
+
+/// A chain laid in its plane, in the frame of the copy.
+struct LaidChain {
+    plane: Frame3,
+    edges: Vec<ChainEdge>,
+}
+
+/// Whether a plane of normal `normal` in the frame of a copy placed by `placed` lies level on the table.
+fn level(placed: Placement, normal: Unit3) -> bool {
+    placed.rotation.apply_unit(normal).get().z.abs() >= 1.0 - tol::SAME_WAY
+}
+
+/// The outer loop of the flat face `face` of the copy, in the face's plane.
+fn face_chain(body: BodyDrawn<'_>, face: NameId, placed: Placement) -> Result<LaidChain, Refusal> {
+    let plane = body.built.face_plane(&face).ok_or_else(|| told(&ChainSaid::FaceNotFlat))?;
+    if !level(placed, plane.normal) {
+        return Err(told(&CamRefusal::ChainNotLevel));
+    }
+    let frame = Frame3::from_normal(plane, Angle::ZERO);
+    let on = FaceLaidOn { frame, carry: Placement::IDENTITY };
+    let drawn = FaceDrawn { built: body.built, lines: body.lines, face };
+    let region = face_outline(&drawn, on).ok_or_else(|| told(&ChainSaid::FaceNotFlat))?;
+    let edges = region.outer.edges().iter().map(|edge| ChainEdge { name: edge.tag, curve: edge.curve.clone() });
+    Ok(LaidChain { plane: frame, edges: edges.collect() })
+}
+
+/// The edges `names` of the copy joined into one loop, on the level of the table through the first point of the first.
+fn edges_chain(body: BodyDrawn<'_>, names: &[NameId], placed: Placement) -> Result<LaidChain, Refusal> {
+    let up = placed.rotation.inverse().apply_unit(Unit3::Z);
+    let line_of = |name: &NameId| body.lines.iter().find(|line| line.name == *name);
+    let first = names.first().and_then(line_of).and_then(|line| line.points.first().copied());
+    let origin = first.ok_or_else(|| told(&ChainSaid::CopyUndrawn))?;
+    let frame = Frame3::from_normal(Plane { origin, normal: up }, Angle::ZERO);
+    let on = FaceLaidOn { frame, carry: Placement::IDENTITY };
+    let mut laid = Vec::new();
+    for name in names {
+        let line = line_of(name).ok_or_else(|| told(&ChainSaid::CopyUndrawn))?;
+        if line.points.iter().any(|p| frame.depth(*p).abs() > tol::HELD.mm) {
+            return Err(told(&CamRefusal::ChainNotLevel));
+        }
+        let curve = flat_edge_named(body, *name, on).ok_or_else(|| told(&CamRefusal::ChainNotLevel))?;
+        laid.push(TaggedEdge { curve, tag: *name });
+    }
+    let found = chains(laid, tol::WELD);
+    let [closed] = found.contours.as_slice() else { return Err(told(&CamRefusal::ChainNotClosed)) };
+    if !found.left.is_empty() {
+        return Err(told(&CamRefusal::ChainNotClosed));
+    }
+    let edges = closed.edges().iter().map(|edge| ChainEdge { name: edge.tag, curve: edge.curve.clone() });
+    Ok(LaidChain { plane: frame, edges: edges.collect() })
+}

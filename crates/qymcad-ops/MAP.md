@@ -559,6 +559,8 @@ The outline of a flat face of a body as a region of a plane: which edges lie on 
 
 - `pub fn edges_on(lines: &[EdgeLine], face: NameId) -> impl Iterator<Item = NameId> + '_` - THE EDGES ON THE FACE `face` among `lines` - the lines of a body as the kernel listed them - in their order: those the kernel lists with the face on one of their sides now, whatever faces an edge's name was made between (the edges of a strip of a face split by a piece added on it do not all name the strip).
 - `pub fn lines_on(lines: &[EdgeLine], face: NameId) -> impl Iterator<Item = &EdgeLine> + '_` - The lines of the edges on the face `face` among `lines`, by the rule of [`edges_on`].
+- `pub fn flat_edge_named(body: BodyDrawn<'_>, name: NameId, on: FaceLaidOn) -> Option<qymcad_curve2::Curve>` - THE EDGE NAMED `name` OF THE BODY DRAWN LAID INTO THE PLANE `on` ([`crate::flat_edge`]), its line read where the kernel drew it: the one lookup of an edge by its name for a laying.
+- `pub struct BodyDrawn` - A body as it is drawn: the mesh with its named faces and edges, and the lines of its edges.
 - `pub struct FaceDrawn` - A face of a body as it is drawn: the mesh with its faces and edges, the lines of its edges, and the face's name.
 - `pub struct FaceLaidOn` - Where the outline of a face is laid: the plane, and the placement the points of the body are first carried by.
 - `pub fn face_outline(face: &FaceDrawn<'_>, on: FaceLaidOn) -> Option<Region<NameId>>` - THE OUTLINE OF THE FACE `face` LAID IN THE PLANE `on`: its edges laid flat, arranged into regions with points closer than `tol::SKETCH_WELD` taken as one, and the face's own region - the one of the greatest area, whose outer loop holds the others, since inside a hole lies a region too - its outer loop and holes.

@@ -260,6 +260,14 @@ roles! {
     /// The stock of a setup, drawn see-through over the parts in it: a warm aluminium, apart from the steel of the table
     /// and from the colours of parts.
     MachineStock = "machine_stock", "scheme-color-machine-stock", Body, (196, 178, 140);
+    /// The cuts of a toolpath, along the wall and the floor: a clear blue, the colour pro-CAM draws its cuts in.
+    ToolpathCut = "toolpath_cut", "scheme-color-toolpath-cut", Body, (80, 150, 255);
+    /// The rapids of a toolpath, through the air: a yellow, drawn dashed.
+    ToolpathRapid = "toolpath_rapid", "scheme-color-toolpath-rapid", Body, (240, 210, 70);
+    /// The leads into and out of a pass: a green.
+    ToolpathLead = "toolpath_lead", "scheme-color-toolpath-lead", Body, (90, 210, 120);
+    /// The plunges down into the material: a red.
+    ToolpathPlunge = "toolpath_plunge", "scheme-color-toolpath-plunge", Body, (240, 90, 80);
 
     // --- the roles of faces inside an operation ---
     /// Material will be added.

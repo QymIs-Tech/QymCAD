@@ -4399,9 +4399,11 @@ name = "qymcad-machining"
 version = "0.2.0"
 dependencies = [
  "qymcad-cam",
+ "qymcad-curve2",
  "qymcad-doc",
  "qymcad-help",
  "qymcad-math",
+ "qymcad-notice",
  "qymcad-ops",
  "qymcad-phrase",
  "qymcad-pick",
@@ -4411,6 +4413,7 @@ dependencies = [
  "qymcad-settings",
  "qymcad-sketch",
  "qymcad-tool",
+ "qymcad-toolpath",
  "qymcad-value",
  "qymcad-view",
  "qymcad-words",

@@ -72,7 +72,7 @@ derived geometry only through the `DerivedFacts` trait and asks the kernel and t
 - `recorded_world` - where a record stands in the world by the places the document holds, not as the last solve placed it
 - `flat_edge` - an edge of a body laid into a plane: exact as a line or a circle about the normal, a spline within the
   sag of the mesh otherwise; `edges_on`, `lines_on` - the one rule of which edges lie on a face (those the kernel lists
-  with the face on a side); `face_outline` (exact edges, not the triangle border `qymcad_mesh` lays), `FaceDrawn`, `FaceLaidOn` - the outline of a flat face laid in a plane as the
+  with the face on a side); `flat_edge_named`, `BodyDrawn` - an edge of a body drawn laid by its name; `face_outline` (exact edges, not the triangle border `qymcad_mesh` lays), `FaceDrawn`, `FaceLaidOn` - the outline of a flat face laid in a plane as the
   region of its edges (outer loop and holes, each curve tagged with its edge), read off the body as it is drawn, so a
   body of the rebuild and a copy drawn from its bytes are read alike
 - `seen_world`, `seen_pick`, `seen_face`, `seen_line` - where a record of a component is seen in the world (solved, else typed), a picked element as a reference keeps it (its name and place, and the one-element reference of it), and where a line of a sketch is seen in the world; `seen_pattern_line`, `seen_body_axis` - the line an axis of a pattern of components stands on now (a fixed line, a datum axis, a line of a sketch, an edge, a round face or two vertices of a body), what the mirror and the clones of a sub-assembly lay their patterns by

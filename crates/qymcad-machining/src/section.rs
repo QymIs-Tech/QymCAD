@@ -5,10 +5,12 @@
 
 use std::sync::Arc;
 
+use crate::chain::ChainRead;
+use crate::contours::contour_asked;
 use crate::setups::{asked, named_setup};
 use qymcad_cam::{
-    Bring, CamOp, CamSection, CopyHeld, ImportAsk, PartCopyId, PartSource, RecordOp, ReimportAsk, RemoveAsk, Setup,
-    SetupChangeAsk, read_section,
+    Bring, CamOp, CamOperation, CamSection, CopyHeld, ImportAsk, OperationKind, PartCopyId, PartSource, RecordOp,
+    ReimportAsk, RemoveAsk, Setup, SetupChangeAsk, read_section,
 };
 use qymcad_doc::{AnyId, BodyRef, DocView, ItemRef, Refusal, RefusalPlace, Section, SectionChange, part_of_body};
 use qymcad_math::Box3;
@@ -32,17 +34,20 @@ pub(crate) enum CamStep {
     ChangeSetup,
     /// Remove the setup named and its operations.
     RemoveSetup,
+    /// Make a 2D contour along the chain picked on a copy, in the setup of its part.
+    AddContour,
 }
 
 impl CamStep {
     /// Every step, in the order they are registered.
-    pub(crate) const ALL: [CamStep; 6] = [
+    pub(crate) const ALL: [CamStep; 7] = [
         CamStep::Import,
         CamStep::Reimport,
         CamStep::Remove,
         CamStep::AddSetup,
         CamStep::ChangeSetup,
         CamStep::RemoveSetup,
+        CamStep::AddContour,
     ];
 
     /// The code of the operation.
@@ -54,6 +59,7 @@ impl CamStep {
             CamStep::AddSetup => "setup-add",
             CamStep::ChangeSetup => "setup-change",
             CamStep::RemoveSetup => "setup-remove",
+            CamStep::AddContour => "contour",
         }
     }
 }
@@ -106,6 +112,13 @@ impl Said for MachiningSaid {
 /// A refusal of the request as a whole.
 pub(crate) fn told(said: &dyn Said) -> Refusal {
     Refusal::told(said, RefusalPlace::Whole)
+}
+
+/// THE NUMBER TYPED INTO THE FIELD `field`, if the request sets it: a number, or a formula of no name; a formula over
+/// names is refused with `said` - the tool works it out before it asks, as the section reads no names.
+pub(crate) fn typed(request: &SectionRequest, field: &str, said: &dyn Said) -> Result<Option<f64>, Refusal> {
+    let Some(set) = request.values.iter().find(|set| set.field.as_str() == field) else { return Ok(None) };
+    set.input.plain_number().map(Some).ok_or_else(|| told(said))
 }
 
 /// The data of the CAM the section holds.
@@ -208,6 +221,12 @@ impl CamSectionOp {
                 Ok(CamOp::Record(RecordOp::ChangeSetup(SetupChangeAsk { id, setup })))
             }
             CamStep::RemoveSetup => Ok(CamOp::Record(RecordOp::RemoveSetup(named_setup(request)?))),
+            CamStep::AddContour => {
+                let read = ChainRead { doc: ctx.doc, facts: ctx.facts, section: held, code: &self.section };
+                let asked = contour_asked(request, read)?;
+                let kind = OperationKind::Contour(asked.record);
+                Ok(CamOp::Record(RecordOp::AddOperation(CamOperation { setup: asked.setup, name: None, kind })))
+            }
         }
     }
 }
@@ -221,6 +240,7 @@ impl SectionOp for CamSectionOp {
             CamStep::AddSetup => key!("cam-step-setup-add"),
             CamStep::ChangeSetup => key!("cam-step-setup-change"),
             CamStep::RemoveSetup => key!("cam-step-setup-remove"),
+            CamStep::AddContour => key!("cam-step-contour"),
         };
         SectionOpHead { op: self.code.clone(), name: builtin(name) }
     }
@@ -235,7 +255,9 @@ impl SectionOp for CamSectionOp {
                 .and_then(|picked| picked.now)
                 .into_iter()
                 .collect(),
-            CamStep::Remove | CamStep::AddSetup | CamStep::ChangeSetup | CamStep::RemoveSetup => Vec::new(),
+            CamStep::Remove | CamStep::AddSetup | CamStep::ChangeSetup | CamStep::RemoveSetup | CamStep::AddContour => {
+                Vec::new()
+            }
         }
     }
 

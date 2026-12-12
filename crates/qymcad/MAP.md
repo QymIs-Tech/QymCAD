@@ -1273,7 +1273,6 @@ The menu of the view: whether it stays open, what it offers for one component an
 - `fn several_components(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>)` - THE COPY AND THE CUT OF SEVERAL COMPONENTS TAKEN, at the top of the menu of the view: two or more components selected (by a frame, or with Shift) are copied or cut by the right button over the view as the tree offers it, counted in the words, as the released menu over the view offered them (`frame_select::menu`).
 - `fn expand_items(ui: &mut egui::Ui, program: &Program, at: &MenuAt, asks: &mut Vec<Ask>)` - THE ITEMS OF THE EXPANSION of the face or the edge under the pointer that the tool in hand takes ([`qymcad_tool::expansions`]), under their title, the item last given to the tool marked; none outside a tool or in an assembly.
 - `pub(super) fn look_of<'w>(world: &'w crate::program::World, settings: &qymcad_settings::ViewportSettings, canvas: &ViewCanvas) -> ViewLook<'w>` - How a frame of the 3D view looks: the colours, the words, the floor, the light, the edges, and the picture of the processor drawn at half while the view moves.
-- `pub(super) fn tool_lit(scene: &Scene, tool: &ToolView<'_>, laid: &Arc<ToolHandles>, shown: &View) -> Vec<Overlay>` - What the tool in hand lights over the view: its picks, its inputs and its handles, its curves laid as the view draws curves ([`qymcad_math::tol::sag_on_screen`]).
 
 ## `qymcad::panels::viewport::tool_box`
 
@@ -1756,7 +1755,9 @@ THE SCENE OF A FRAME, made by the scene crate's one door ([`scene_of`]) from wha
 - `pub(crate) fn open_freedom(world: &World) -> Option<OpenFreedom>` - THE FREEDOM OF THE SKETCH OPEN, as the workbench worked in keeps it ([`qymcad_tool::Workbench::open_freedom`]): the points a motion still moves are drawn yellow, the held ones green, every one red while the constraints argue.
 - `pub(crate) fn camera_of(view: &View, scene: &Scene) -> Camera` - The camera a view is drawn by: the 3D view's own, or the one square on the sheet of a sketch.
 - `pub(crate) fn extent_of(scene: &Scene) -> SceneExtent` - How far the scene reaches, for the depth of a camera.
-- `pub(crate) fn picture(world: &World, hand: &HeldAsk, cache: &mut SceneCache, renderer: &mut dyn qymcad_raster::Renderer, size: PixelSize) -> Result<Picture, PictureRefused>` - A PICTURE OF THE 3D VIEW as the program shows it, `size` pixels, drawn by the processor's raster: the scene, the marks of the view and of the selection, what the workbenches lay over the view (the setups of a machining, the glyphs of the joints) laid for the picture's camera, the faces as the settings shade them.
+- `pub(crate) fn tool_lit(scene: &Scene, tool: &qymcad_tool::ToolView<'_>, laid: &Arc<qymcad_viewport::ToolHandles>, shown: &View) -> Vec<qymcad_raster::Overlay>` - WHAT THE TOOL IN HAND LIGHTS OVER THE VIEW: its preview, its picks, its inputs and its handles laid as `laid`, its curves laid as the view draws curves ([`qymcad_math::tol::sag_on_screen`]).
+- `pub(crate) struct Pictured` - What a picture of the view is taken of: the world, what the hand holds as the scene asks it, and the tool in hand.
+- `pub(crate) fn picture(pictured: &Pictured<'_>, cache: &mut SceneCache, renderer: &mut dyn qymcad_raster::Renderer, size: PixelSize) -> Result<Picture, PictureRefused>` - A PICTURE OF THE 3D VIEW as the program shows it, `size` pixels, drawn by the processor's raster: the scene, the marks of the view and of the selection, the tool in hand - its preview, its picks, its handles - as the window lays it, what the workbenches lay over the view (the setups of a machining, the glyphs of the joints) laid for the picture's camera, the faces as the settings shade them.
 
 ## `qymcad::start::graphics`
 

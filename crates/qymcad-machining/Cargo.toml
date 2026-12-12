@@ -24,6 +24,10 @@ qymcad-raster.workspace = true
 qymcad-view.workspace = true
 qymcad-select.workspace = true
 qymcad-value.workspace = true
+# the chain of a contour is read off the copy as exact plane curves, and its path drawn
+qymcad-curve2.workspace = true
+qymcad-toolpath.workspace = true
+qymcad-notice.workspace = true
 
 [dev-dependencies]
 # the real catalogue the registry checks words against (tests/registry)

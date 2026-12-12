@@ -38,8 +38,8 @@ the accessibility tree, as the session, as a picture of the 3D view and as a pic
 - `Harness::faces_seen` - whether a click on a face takes the face in front or the one behind (the key of seeing through held)
 - `Harness::panel_laid`, `Harness::tools_bar_laid`, `Harness::dialog_open`, `Harness::titles`, `Harness::copied`, `Harness::glyphs_missing` - where a panel or the bar of tools stood, whether a dialog is open, every title the window was told, every text put on the clipboard of the system, the characters the interface fonts cannot draw (none to ask before the program runs)
 - `Harness::view`, `ViewSeen`, `Harness::laid_over` - the 3D view as the last frame laid it (scene, camera, open sketch, the part no panel covers) and what the workbenches lay over it
-- `Harness::picture`, `Harness::picture_by`, `Harness::window_picture`, `WindowShot` - a picture of the 3D view by the processor's raster or by a renderer the check brings - what the workbenches lay over
-  the view laid in it too - and a picture of the whole window drawn on the processor
+- `Harness::picture`, `Harness::picture_by`, `Harness::window_picture`, `WindowShot` - a picture of the 3D view by the processor's raster or by a renderer the check brings - the tool in hand (its preview, its picks, its handles) and what the workbenches lay over
+  the view laid in it as the window lays them - and a picture of the whole window drawn on the processor
 - `Harness::section_records` - how many records the section of an add-on holds, as the add-on counts them
 - `Harness::read`, `Harness::held`, `Harness::tool_handles` (the handles of the tool in hand laid at the size of the settings), `Harness::palette`, `Harness::bench`, `Harness::recent`, `Harness::os` - a read of the session, of the tool in hand, the workbench worked in, the recent files, the system calls the program made (files chosen, messages shown)
 - `Harness::hold_workers`, `WorkersHeld`, `StartSplash`, `HarnessStart::splash` - every worker of the program's pool kept busy until let go, as a machine busy elsewhere; whether the window of a check opens under the splash of the start

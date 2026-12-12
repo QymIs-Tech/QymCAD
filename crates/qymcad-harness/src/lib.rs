@@ -47,7 +47,7 @@ pub use driver::{
     Wanted, words_of,
 };
 pub use error::{DriverError, StillRuns};
-pub use fixture::machining::{bring_in_at, machining_on, press_machining};
+pub use fixture::machining::{RunEnds, RunOn, bring_in_at, machining_on, press_machining, run_on};
 pub use fixture::{
     Corners, Fixture, PARAMETER, PARAMETER_VALUE, Parameter, Place, Round, Setup, block, circle, cylinder, extrude,
     lines, plane_xy, plane_xz, plane_yz, rectangle, select_rows, sketch_on,

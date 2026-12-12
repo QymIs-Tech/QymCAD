@@ -1,6 +1,6 @@
 //! The pictures of the help of the Machining: its tools at work, reached through the window as a person reaches them.
 
-use qymcad_harness::{Driver, Fixture};
+use qymcad_harness::{Driver, Fixture, RunEnds, RunOn};
 use qymcad_tool::{FieldKey, code};
 
 use super::said;
@@ -28,8 +28,14 @@ pub(super) fn part_searched_to_bring_in(driver: &mut Driver) -> Result<(), Strin
 /// left corner of its top.
 pub(super) fn setup_in_hand(driver: &mut Driver) -> Result<(), String> {
     Fixture::BlockInMachining.build(driver).map_err(said)?;
-    driver.click_aim(&qymcad_tool::Aim::Face(qymcad_tool::kit::BLOCK.top())).map_err(said)?;
-    driver.settle().map_err(said)?;
-    driver.run_named(qymcad::harness::MACHINING, code!("setup")).map_err(said)?;
-    driver.settle().map_err(said)
+    let top = qymcad_tool::Aim::Face(qymcad_tool::kit::BLOCK.top());
+    qymcad_harness::run_on(driver, RunOn { aim: &top, command: code!("setup"), ends: RunEnds::InHand }).map_err(said)
+}
+
+/// The block on its setup, the top of its copy selected and "Cut contour" taken: the path drawn round the block, the
+/// arrow of the depth down at it with its field.
+pub(super) fn contour_in_hand(driver: &mut Driver) -> Result<(), String> {
+    Fixture::BlockOnSetup.build(driver).map_err(said)?;
+    let top = qymcad_tool::Aim::Face(qymcad_tool::kit::BLOCK.top());
+    qymcad_harness::run_on(driver, RunOn { aim: &top, command: code!("contour"), ends: RunEnds::InHand }).map_err(said)
 }

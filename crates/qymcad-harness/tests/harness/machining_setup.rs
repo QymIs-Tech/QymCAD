@@ -21,10 +21,9 @@ fn block_in_machining(name: &str) -> Driver {
 /// The copy of the block clicked on its top - that face of the copy selected - and "Set up" run: the setup takes the
 /// copy the face is of.
 fn setup_on_the_copy(driver: &mut Driver) {
-    driver.click_aim(&Aim::Face(qymcad_tool::kit::BLOCK.top())).expect("the top of the copy is selected");
-    driver.settle().expect("the program comes to rest");
-    driver.run_named(qymcad::harness::MACHINING, code!("setup")).expect("Set up");
-    driver.settle().expect("the program comes to rest");
+    let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
+    let run = qymcad_harness::RunOn { aim: &top, command: code!("setup"), ends: qymcad_harness::RunEnds::InHand };
+    qymcad_harness::run_on(driver, run).expect("the command run on the top of the copy");
 }
 
 #[test]

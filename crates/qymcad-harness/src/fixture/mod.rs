@@ -135,11 +135,14 @@ pub enum Fixture {
     /// [`Fixture::Block`] brought into the Machining, turned on for it, and the Machining worked in with nothing
     /// selected: the copy of the block on its table.
     BlockInMachining,
+    /// [`Fixture::BlockInMachining`] with a setup of the copy made by "Set up" as it offers itself: the stock the box
+    /// of the block grown by the margins offered, the zero at the front left corner of its top; nothing selected.
+    BlockOnSetup,
 }
 
 impl Fixture {
     /// Every fixture.
-    pub const ALL: [Fixture; 49] = [
+    pub const ALL: [Fixture; 50] = [
         Fixture::RectangleInSketch,
         Fixture::SizedRectangleInSketch,
         Fixture::RectangleSidePicked,
@@ -189,6 +192,7 @@ impl Fixture {
         Fixture::BlockAndCopyInAssembly,
         Fixture::SketchOfANeighbourExtrudedIntoAPart,
         Fixture::BlockInMachining,
+        Fixture::BlockOnSetup,
     ];
 
     /// The code a contract names the fixture by.
@@ -244,6 +248,7 @@ impl Fixture {
             Fixture::BlockAndCopyInAssembly => "block-and-copy-in-assembly",
             Fixture::SketchOfANeighbourExtrudedIntoAPart => "sketch-of-a-neighbour-extruded-into-a-part",
             Fixture::BlockInMachining => "block-in-machining",
+            Fixture::BlockOnSetup => "block-on-setup",
         }
     }
 
@@ -369,6 +374,7 @@ impl Fixture {
             Fixture::BlockAndCopyInAssembly => assembly::block_and_copy_in_assembly(driver, setup),
             Fixture::SketchOfANeighbourExtrudedIntoAPart => assembly::sketch_of_a_neighbour_extruded(driver, setup),
             Fixture::BlockInMachining => machining::block_in_machining(driver, setup),
+            Fixture::BlockOnSetup => machining::block_on_setup(driver, setup),
         }
     }
 

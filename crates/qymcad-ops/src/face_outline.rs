@@ -23,6 +23,25 @@ pub fn lines_on(lines: &[EdgeLine], face: NameId) -> impl Iterator<Item = &EdgeL
     lines.iter().filter(move |line| line.faces.contains(&face))
 }
 
+/// THE EDGE NAMED `name` OF THE BODY DRAWN LAID INTO THE PLANE `on` ([`crate::flat_edge`]), its line read where the
+/// kernel drew it: the one lookup of an edge by its name for a laying. `None` for a name the body draws no edge under,
+/// or an edge standing along the normal of the plane.
+#[must_use]
+pub fn flat_edge_named(body: BodyDrawn<'_>, name: NameId, on: FaceLaidOn) -> Option<qymcad_curve2::Curve> {
+    let edge = body.built.edges().iter().find(|edge| edge.name == name)?;
+    let line = body.lines.iter().find(|line| line.name == name);
+    crate::flat_edge(edge, line, on.frame, on.carry)
+}
+
+/// A body as it is drawn: the mesh with its named faces and edges, and the lines of its edges.
+#[derive(Clone, Copy, Debug)]
+pub struct BodyDrawn<'a> {
+    /// The mesh of the body with its named faces and edges.
+    pub built: &'a Built<NameId>,
+    /// Every named edge as it is drawn.
+    pub lines: &'a [EdgeLine],
+}
+
 /// A face of a body as it is drawn: the mesh with its faces and edges, the lines of its edges, and the face's name.
 #[derive(Clone, Copy, Debug)]
 pub struct FaceDrawn<'a> {
@@ -51,10 +70,8 @@ pub struct FaceLaidOn {
 pub fn face_outline(face: &FaceDrawn<'_>, on: FaceLaidOn) -> Option<Region<NameId>> {
     let curves: Vec<TaggedCurve<NameId>> = edges_on(face.lines, face.face)
         .filter_map(|name| {
-            let edge = face.built.edges().iter().find(|edge| edge.name == name)?;
-            let line = face.lines.iter().find(|line| line.name == name);
-            let curve = crate::flat_edge(edge, line, on.frame, on.carry)?;
-            Some(TaggedCurve { curve, tag: name })
+            let body = BodyDrawn { built: face.built, lines: face.lines };
+            Some(TaggedCurve { curve: flat_edge_named(body, name, on)?, tag: name })
         })
         .collect();
     regions(&curves, tol::SKETCH_WELD)
