@@ -46,7 +46,9 @@ Pictures of the view:
 The display list over the view:
 - `OverlayList`, `OverlayList::new`, `OverlayList::with` - the display list of one frame, drawn in its order over the
   scene
-- `plane_sheet`, `PlaneSheetLook` - a plane laid over the view at the four corners of its square: its fill on both sides
+- `box_veil` - a box laid over the view: its sides a veil the model reads through and its twelve edges, hidden where
+  the model stands in front (the stock of a setup, which a click passes through); `VeilLook` its look and a plane's
+- `plane_sheet`, `VeilLook` - a plane laid over the view at the four corners of its square: its fill on both sides
   and its outline, over everything - a plane a pick lights, the plane cutting the view
 - `Overlay`, `Overlay::words`, `Overlay::number`, `Overlay::Triangles` - one thing drawn over the scene (triangles of no item filled: the faces a node adds in a preview); the number of a point of a sketch; a person's own words as typed, never looked up in the
   catalogue

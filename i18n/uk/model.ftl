@@ -1549,3 +1549,6 @@ cam-part-not-brought-in = Цієї деталі немає в обробці.
 cam-step-import = Ввезти деталі в обробку
 cam-step-reimport = Ввезти деталь знову
 cam-step-remove = Прибрати деталь з обробки
+cam-step-setup-add = Створити налагодження
+cam-pick-not-a-copy = Виберіть деталь на столі: вибране — не деталь, ввезена в обробку.
+cam-setup-margin-not-number = Введіть припуск числом.

@@ -5,8 +5,10 @@
 
 use std::sync::Arc;
 
+use crate::setups::asked;
 use qymcad_cam::{
-    Bring, CamOp, CamSection, CopyHeld, ImportAsk, PartCopyId, PartSource, ReimportAsk, RemoveAsk, read_section,
+    Bring, CamOp, CamSection, CopyHeld, ImportAsk, PartCopyId, PartSource, RecordOp, ReimportAsk, RemoveAsk,
+    read_section,
 };
 use qymcad_doc::{AnyId, BodyRef, DocView, ItemRef, Refusal, RefusalPlace, Section, SectionChange, part_of_body};
 use qymcad_math::Box3;
@@ -24,11 +26,13 @@ pub(crate) enum CamStep {
     Reimport,
     /// Take the part picked out.
     Remove,
+    /// Make a setup of the copies picked.
+    AddSetup,
 }
 
 impl CamStep {
     /// Every step, in the order they are registered.
-    pub(crate) const ALL: [CamStep; 3] = [CamStep::Import, CamStep::Reimport, CamStep::Remove];
+    pub(crate) const ALL: [CamStep; 4] = [CamStep::Import, CamStep::Reimport, CamStep::Remove, CamStep::AddSetup];
 
     /// The code of the operation.
     pub(crate) fn code(self) -> &'static str {
@@ -36,6 +40,7 @@ impl CamStep {
             CamStep::Import => "import",
             CamStep::Reimport => "reimport",
             CamStep::Remove => "remove",
+            CamStep::AddSetup => "setup-add",
         }
     }
 }
@@ -86,7 +91,7 @@ impl Said for MachiningSaid {
 }
 
 /// A refusal of the request as a whole.
-fn told(said: &dyn Said) -> Refusal {
+pub(crate) fn told(said: &dyn Said) -> Refusal {
     Refusal::told(said, RefusalPlace::Whole)
 }
 
@@ -179,6 +184,7 @@ impl CamSectionOp {
                 Ok(CamOp::Reimport(ReimportAsk { part: picked.part, body: bring(ctx, now)? }))
             }
             CamStep::Remove => Ok(CamOp::Remove(RemoveAsk { part: picked_part(request, held, ctx)?.part })),
+            CamStep::AddSetup => Ok(CamOp::Record(RecordOp::AddSetup(asked(request, &self.section)?))),
         }
     }
 }
@@ -189,6 +195,7 @@ impl SectionOp for CamSectionOp {
             CamStep::Import => key!("cam-step-import"),
             CamStep::Reimport => key!("cam-step-reimport"),
             CamStep::Remove => key!("cam-step-remove"),
+            CamStep::AddSetup => key!("cam-step-setup-add"),
         };
         SectionOpHead { op: self.code.clone(), name: builtin(name) }
     }
@@ -203,7 +210,7 @@ impl SectionOp for CamSectionOp {
                 .and_then(|picked| picked.now)
                 .into_iter()
                 .collect(),
-            CamStep::Remove => Vec::new(),
+            CamStep::Remove | CamStep::AddSetup => Vec::new(),
         }
     }
 

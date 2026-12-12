@@ -38,6 +38,8 @@ pub struct SectionOutcome {
     pub code: String,
     /// The side files it holds.
     pub sides: u32,
+    /// The records it holds, as the add-on that keeps it counts them ([`crate::Workbench::section_records`]).
+    pub records: u32,
 }
 
 /// A datum a tool made: where it stands and whether a part or an assembly holds it.

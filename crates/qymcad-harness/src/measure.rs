@@ -228,11 +228,13 @@ pub fn measure_like(driver: &mut Driver, like: &Outcome) -> Option<Outcome> {
     }
 }
 
-/// The section of `code` the document holds, by the side files it holds; `None` for a document that holds none.
+/// The section of `code` the document holds, by the side files and the records it holds; `None` for a document that
+/// holds none.
 fn section(driver: &Driver, code: &str) -> Option<SectionOutcome> {
     let code = qymcad_value::Code::new(code).ok()?;
     let sides = driver.harness().read(|read| read.doc().section(&code).map(|section| section.sides().count()))??;
-    Some(SectionOutcome { code: code.as_str().to_owned(), sides: qymcad_value::count32(sides) })
+    let records = driver.harness().section_records(&code)?;
+    Some(SectionOutcome { code: code.as_str().to_owned(), sides: qymcad_value::count32(sides), records })
 }
 
 /// A datum of the timeline and the part whose node holds it.

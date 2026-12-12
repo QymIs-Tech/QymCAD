@@ -341,6 +341,7 @@ Below is the complete dictionary of icons recognized across the 6 categories:
 | :--- | :--- |
 | `machining/machining.svg` | **Machining:** The machining add-on itself: an end mill over a stock with a pocket. |
 | `machining/bring_in.svg` | **Bring Part In:** Bring a body of a part into the machining as its own copy, onto the table of the machine. |
+| `machining/setup.svg` | **Set Up:** Make the stock and the work zero of the parts on the table: a part in a see-through stock, the zero at a corner of its top. |
 
 ---
 

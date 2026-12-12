@@ -172,6 +172,7 @@ pub fn role_colour(role: OverlayRole, palette: &Palette) -> Rgb {
         OverlayRole::BadgeMark => Role::GlyphText,
         OverlayRole::SplineHandle => Role::DimHelper,
         OverlayRole::SplineHandleRing => Role::DimHelperRing,
+        OverlayRole::Stock => Role::MachineStock,
         OverlayRole::BadgePicked => Role::ConstraintSelected,
         OverlayRole::BadgeUnderPointer => Role::ConstraintHover,
         OverlayRole::Joint => Role::JointIdle,

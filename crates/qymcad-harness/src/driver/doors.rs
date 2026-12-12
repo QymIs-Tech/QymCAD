@@ -254,11 +254,12 @@ impl Driver {
         self.close_window(&title)
     }
 
-    /// The settings window opened from the Windows menu, and the row of the language in it: the language spoken, by its
+    /// The settings window opened on its page General, and the row of the language in it: the language spoken, by its
     /// own name, and the buttons of the languages in their order. The row lays its languages side by side under its
     /// caption, each by its own name, wrapped to the width of the window; the row ends where the next caption stands.
     fn language_list(&mut self) -> Result<LanguageList, DriverError> {
-        self.menu(&[key!("menu-windows"), key!("win-settings")])?;
+        // the settings open on the page they were closed on: the language stands on the page General
+        self.settings_page(key!("settings-sec-general"))?;
         // Read inside the settings window only: a panel of the workbench behind it stands on the same lines.
         let window = self.settings_window()?;
         let inside = |rect: Rect| window.contains(rect.center());

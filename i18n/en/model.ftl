@@ -1606,3 +1606,6 @@ cam-part-not-brought-in = The part is not in the machining.
 cam-step-import = Bring parts into the machining
 cam-step-reimport = Bring part in again
 cam-step-remove = Take part out of the machining
+cam-step-setup-add = Make setup
+cam-pick-not-a-copy = Select a part on the table: what is picked is no part brought into the machining.
+cam-setup-margin-not-number = Type a margin as a number.

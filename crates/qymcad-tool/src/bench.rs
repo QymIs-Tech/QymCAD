@@ -67,6 +67,13 @@ pub trait Workbench: Send + Sync {
     /// The section of the document it keeps: none for a CAD workbench, whose data is the document itself.
     fn section(&self) -> SectionUse;
 
+    /// HOW MANY RECORDS ITS SECTION `section` HOLDS, by its own reading of its bytes (the parts, setups and operations
+    /// of a machining): what the checks of a tool measure a change of the section by, beside its side files, as a
+    /// record of an add-on may keep no side file. None by default, and for bytes it does not read.
+    fn section_records(&self, _section: &Section) -> u32 {
+        0
+    }
+
     /// WHAT STANDS AFTER A REBUILD LANDED that the person is to be told: a part an add-on copied changed in the CAD.
     /// Asked once for every revision of the derived data; the program says each one when it first stands and hands
     /// them back to the workbench in [`BenchView::standing`]. `shapes` copies a body as the kernel saves it, for a

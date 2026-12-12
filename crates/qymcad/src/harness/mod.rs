@@ -588,6 +588,17 @@ impl Harness {
         crate::scene::laid_over_by(program, &hover).iter().flat_map(|layout| layout.elements().to_vec()).collect()
     }
 
+    /// HOW MANY RECORDS THE SECTION OF `code` HOLDS, as the add-on that keeps it counts them; `None` for a document
+    /// that holds no such section.
+    #[must_use]
+    pub fn section_records(&self, code: &qymcad_value::Code) -> Option<u32> {
+        let program = self.frontend.program()?;
+        let section_code = qymcad_tool::SectionCode::new(code.as_str()).ok()?;
+        let read = program.world.session.read();
+        let section = read.doc().section(code)?;
+        Some(program.world.registry.section_records(&section_code, section))
+    }
+
     /// The workbench worked in now.
     #[must_use]
     pub fn bench(&self) -> Option<WorkbenchId> {

@@ -30,6 +30,8 @@ qymcad-jobs.workspace = true
 qymcad-kernel-port.workspace = true
 qymcad-ops.workspace = true
 qymcad-rebuild.workspace = true
+# a box laid over the view checked over any span (tests/box_veil.rs)
+proptest.workspace = true
 
 [lints]
 workspace = true

@@ -185,9 +185,9 @@ The CAM section as the program holds it: the parts brought in, each a copy of a 
 
 A setup of the Machining: which parts it machines, the stock they are cut from, the work zero of the machine and the
 
-- `const MARGIN_MOST: f64` - The most a margin of a stock may be, mm: a metre past the parts, past which the box is no stock of these parts but a typing slip (1000 typed for 10).
 - `pub struct Margins` - How far the stock reaches past the parts: one margin on the four sides, one over the top.
 - `impl Margins`
+  - `pub const MOST: Length` - The most a margin of a stock may be: a metre past the parts, past which the box is no stock of these parts but a typing slip (1000 typed for 10), while no machine is described.
   - `pub const DEFAULT: Margins` - The margins of a fresh setup: 2 mm on the sides and 1 mm over the top, what a router's stock is sawn to past the part before it is faced and cut out.
   - `pub fn new(asked: MarginsAsked) -> Option<Margins>` - The margins asked; `None` for a margin below zero, past a metre or not finite.
   - `pub fn side(self) -> Length` - The margin on the four sides.

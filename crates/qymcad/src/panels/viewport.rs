@@ -11,7 +11,7 @@ use std::sync::Arc;
 use qymcad_doc::{AnyId, Id, ItemRef, SketchRec};
 use qymcad_math::Point3;
 use qymcad_pick::{EmptyPlace, Hit, HitLayout, PickScope, PlaceKind as PickPlace, SketchKind, WantKind, Wants};
-use qymcad_raster::{CpuRenderer, DrawLayout, EdgeLook, FaceLook, FloorLook, LaidMark, LayAsk, Overlay, lay_overlays};
+use qymcad_raster::{CpuRenderer, EdgeLook, FaceLook, FloorLook, LaidMark, LayAsk, Overlay, lay_overlays};
 use qymcad_scene::{AxisGuides, BoundsOf, Scene, SceneCache, SegmentBudget, scene_bounds};
 use qymcad_select::{Picked, PlaceKind, SelectionChange, SelectionOp, selection_op};
 use qymcad_shell::{Panel, PanelView};
@@ -119,10 +119,7 @@ impl Panel<Ask> for ViewPanel {
         overlays.items.extend(picked.into_iter().chain(open).chain(tool.into_iter().flatten()));
         // what the workbenches lay over the view (the badges of the constraints of the open sketch): drawn and hit
         let laid_over = crate::scene::laid_over_by(program, self.memory.hover());
-        for layout in &laid_over {
-            let drawn: Arc<dyn DrawLayout> = layout.clone();
-            overlays.items.push(Overlay::Layout { layout: drawn });
-        }
+        overlays.items.extend(crate::scene::drawn_layouts(&laid_over));
         let layouts: Vec<&dyn HitLayout> = handles
             .iter()
             .map(|laid| -> &dyn HitLayout { laid.as_ref() })

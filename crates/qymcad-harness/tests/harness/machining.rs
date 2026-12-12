@@ -11,10 +11,15 @@ use qymcad_harness::{Against, Driver, Fixture};
 
 /// The Machining switched on on the page of the add-ons, the settings closed again.
 fn machining_on(driver: &mut Driver) {
+    qymcad_harness::machining_on(driver).expect("the Machining is ticked on");
+}
+
+/// The Machining unticked on the page of the add-ons, the settings closed again.
+fn machining_off(driver: &mut Driver) {
     driver.settings_page(key!("settings-sec-addons")).expect("the page of the add-ons");
     let name = driver.say(key!("wb-machining"));
     let tick = crate::settings_pages::page_button(driver, &name);
-    driver.click(tick.center()).expect("the Machining is ticked");
+    driver.click(tick.center()).expect("the Machining is unticked");
     driver.settle().expect("the program comes to rest");
     driver.close_settings_if_open().expect("the settings close");
     driver.settle().expect("the program comes to rest");
@@ -22,9 +27,7 @@ fn machining_on(driver: &mut Driver) {
 
 /// The button of the Machining on the path bar pressed.
 fn press_machining(driver: &mut Driver) {
-    let name = driver.say(key!("wb-machining"));
-    driver.press_words(&name).expect("the Machining on the path bar");
-    driver.settle().expect("the program comes to rest");
+    qymcad_harness::press_machining(driver).expect("the Machining on the path bar");
 }
 
 /// The parts the Machining's section holds, and the side files of their copies.
@@ -36,10 +39,17 @@ struct Held {
 /// What the document's section of the Machining holds now.
 fn held(driver: &Driver) -> Held {
     let code = qymcad_value::Code::new("machining").expect("a code");
+    let copies = driver.harness().read(|read| read.doc().section(&code).map(|section| section.sides().count()));
+    Held { parts: cam_section(driver).parts().count(), copies: copies.flatten().unwrap_or(0) }
+}
+
+/// THE DATA OF THE MACHINING the document holds now, as its section reads; empty while it holds none.
+pub(crate) fn cam_section(driver: &Driver) -> qymcad_cam::CamSection {
+    let code = qymcad_value::Code::new("machining").expect("a code");
     let section: Option<Section> = driver.harness().read(|read| read.doc().section(&code).cloned()).flatten();
-    let Some(section) = section else { return Held { parts: 0, copies: 0 } };
-    let cam = qymcad_cam::read_section(section.main()).expect("the section reads");
-    Held { parts: cam.parts().count(), copies: section.sides().count() }
+    section.map_or_else(qymcad_cam::CamSection::default, |held| {
+        qymcad_cam::read_section(held.main()).expect("the section reads")
+    })
 }
 
 /// The words `key` says of the one part brought in, named as the CAD names its part.
@@ -368,9 +378,28 @@ struct Boxes {
 
 /// Whether the box seen is the box wanted within a micron.
 fn same_box(boxes: Boxes) -> bool {
-    let Boxes { seen, wanted } = boxes;
+    same_span(Against { want: boxes.wanted, got: boxes.seen })
+}
+
+/// WHETHER THE BOX GOT IS THE BOX WANTED within the weld distance at both corners: the one comparison of two boxes the
+/// checks of the Machining make.
+pub(crate) fn same_span(boxes: Against<qymcad_math::Span3>) -> bool {
+    let Against { want, got } = boxes;
     let near = |p: qymcad_math::Point3, q: qymcad_math::Point3| p.distance(q) <= qymcad_math::tol::WELD.mm;
-    near(seen.min, wanted.min) && near(seen.max, wanted.max)
+    near(got.min, want.min) && near(got.max, want.max)
+}
+
+/// The items the selection holds now, whole or by an element.
+pub(crate) fn selected(driver: &Driver) -> Vec<qymcad_doc::ItemRef> {
+    driver
+        .harness()
+        .read(|read| read.selection().items().iter().map(|picked| picked.item).collect())
+        .expect("the program runs")
+}
+
+/// The item the copy of the part `part` of the Machining is laid as.
+pub(crate) fn copy_item(part: qymcad_cam::PartCopyId) -> qymcad_doc::ItemRef {
+    qymcad_doc::ItemRef::Laid(qymcad_doc::LaidRef::new(qymcad::harness::MACHINING, part.raw()))
 }
 
 /// IN THE MACHINING THE COPY STANDS ON ITS TABLE WHERE THE PART STOOD, THE CAD ASIDE: of two blocks of an assembly,
@@ -550,7 +579,7 @@ fn the_machining_switched_off_while_worked_in_gives_back_the_view_of_the_cad() {
     driver.settle().expect("the copy is drawn and framed");
     let framed = driver.view().expect("the view").camera;
     assert_ne!(framed, cad, "GUARD: the Machining entered is framed");
-    machining_on(&mut driver);
+    machining_off(&mut driver);
     assert_ne!(
         driver.harness().bench().map(|bench| bench.as_str().to_owned()),
         Some("machining".to_owned()),

@@ -9,6 +9,7 @@
 //! dimension the width along X; a second block stands 60 along X from the first).
 
 mod assembly;
+pub(crate) mod machining;
 mod part;
 mod sketch;
 pub(crate) mod steps;
@@ -131,11 +132,14 @@ pub enum Fixture {
     /// A sketch of a first part of an assembly, a rectangle 40 x 30 on XY, extruded 10 into a second part: the second's
     /// body built from a sketch beside it, held by a reference to the sketch.
     SketchOfANeighbourExtrudedIntoAPart,
+    /// [`Fixture::Block`] brought into the Machining, turned on for it, and the Machining worked in with nothing
+    /// selected: the copy of the block on its table.
+    BlockInMachining,
 }
 
 impl Fixture {
     /// Every fixture.
-    pub const ALL: [Fixture; 48] = [
+    pub const ALL: [Fixture; 49] = [
         Fixture::RectangleInSketch,
         Fixture::SizedRectangleInSketch,
         Fixture::RectangleSidePicked,
@@ -184,6 +188,7 @@ impl Fixture {
         Fixture::HingeAndSliderInAssembly,
         Fixture::BlockAndCopyInAssembly,
         Fixture::SketchOfANeighbourExtrudedIntoAPart,
+        Fixture::BlockInMachining,
     ];
 
     /// The code a contract names the fixture by.
@@ -238,6 +243,7 @@ impl Fixture {
             Fixture::HingeAndSliderInAssembly => "hinge-and-slider-in-assembly",
             Fixture::BlockAndCopyInAssembly => "block-and-copy-in-assembly",
             Fixture::SketchOfANeighbourExtrudedIntoAPart => "sketch-of-a-neighbour-extruded-into-a-part",
+            Fixture::BlockInMachining => "block-in-machining",
         }
     }
 
@@ -290,7 +296,8 @@ impl Fixture {
     }
 
     /// BUILD THE FIXTURE as `setup` places it: in a part of an assembly, in a sub-assembly, with a named value made
-    /// first. What the tools keep is forgotten first, as on a fresh home ([`Driver::forget_kept`]): a tool keeps the
+    /// first, always from the CAD. What the tools keep is forgotten first, as on a fresh home
+    /// ([`Driver::forget_kept`]): a tool keeps the
     /// choices it was put down with until its next take, and the gestures of a fixture take them - a dimension kept on
     /// the arc length refuses the line of a block, a rectangle kept from its centre lays a plane 80 x 30 where 40 x 30
     /// was meant, a fillet kept with "Radius per edge" ticked hides the "Add a point" its ordinary clicks press.
@@ -299,6 +306,8 @@ impl Fixture {
     /// The first gesture of the building that could not be made.
     pub fn build_in(self, driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
         driver.forget_kept();
+        // a fixture is built in the CAD: an add-on chosen before stays chosen over a new document
+        machining::leave_machining(driver)?;
         self.laid_in(driver, setup)?;
         // the work over the part is done at the assembly: stepped back up out of the part the fixture stands in; an
         // assembly fixture is built at the assembly already, and has no part to step out of
@@ -359,6 +368,7 @@ impl Fixture {
             Fixture::HingeAndSliderInAssembly => assembly::hinge_and_slider_in_assembly(driver, setup),
             Fixture::BlockAndCopyInAssembly => assembly::block_and_copy_in_assembly(driver, setup),
             Fixture::SketchOfANeighbourExtrudedIntoAPart => assembly::sketch_of_a_neighbour_extruded(driver, setup),
+            Fixture::BlockInMachining => machining::block_in_machining(driver, setup),
         }
     }
 

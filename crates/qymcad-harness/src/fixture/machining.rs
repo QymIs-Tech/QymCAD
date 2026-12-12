@@ -1,0 +1,74 @@
+//! The fixtures of the Machining: a part brought into it, worked in. The one job owned here: the gestures that turn the
+//! Machining on, choose it and bring the selection in - the ones the chain of real use takes too.
+
+use qymcad_phrase::key;
+use qymcad_tool::{Aim, code};
+
+use super::Setup;
+use crate::driver::Driver;
+use crate::error::DriverError;
+
+/// THE MACHINING TURNED ON: ticked on the page of the add-ons when it is off, the settings closed again; nothing when
+/// it is on already, as the tick turns it off again.
+///
+/// # Errors
+/// The first gesture that could not be made.
+pub fn machining_on(driver: &mut Driver) -> Result<(), DriverError> {
+    let code = qymcad_settings::WorkbenchCode::new(qymcad::harness::MACHINING)
+        .ok_or(DriverError::NotACode { code: qymcad::harness::MACHINING })?;
+    let on = driver.harness().settings().and_then(|settings| settings.add_ons.of(&code));
+    if on == Some(qymcad_settings::Switched::On) {
+        return Ok(());
+    }
+    driver.settings_page(key!("settings-sec-addons"))?;
+    driver.press_words(&driver.say(key!("wb-machining")))?;
+    driver.settle()?;
+    driver.close_settings_if_open()?;
+    driver.settle()
+}
+
+/// The button of the Machining on the path bar pressed: the Machining chosen from the CAD, or the CAD given back from
+/// the Machining.
+///
+/// # Errors
+/// The button could not be pressed.
+pub fn press_machining(driver: &mut Driver) -> Result<(), DriverError> {
+    driver.press_words(&driver.say(key!("wb-machining")))?;
+    driver.settle()
+}
+
+/// The body at `aim` selected in the CAD, the Machining chosen, "Bring part in" run on it and put down: the Machining
+/// worked in. Started from the Machining, the CAD is chosen first, where the body is clicked.
+///
+/// # Errors
+/// The first gesture that could not be made.
+pub fn bring_in_at(driver: &mut Driver, aim: &Aim) -> Result<(), DriverError> {
+    leave_machining(driver)?;
+    driver.clear_selection()?;
+    driver.click_aim(aim)?;
+    driver.settle()?;
+    press_machining(driver)?;
+    driver.run_named(qymcad::harness::MACHINING, code!("bring-in"))?;
+    driver.settle()?;
+    driver.escape()?;
+    driver.clear_selection()?;
+    driver.settle()
+}
+
+/// THE CAD WORKED IN: the Machining left by its button on the path bar when it is chosen. The Machining stays chosen
+/// over a new document, and a fixture is built in the CAD.
+///
+/// # Errors
+/// The button could not be pressed.
+pub(crate) fn leave_machining(driver: &mut Driver) -> Result<(), DriverError> {
+    let worked_in = driver.harness().bench().is_some_and(|bench| bench.code().as_str() == qymcad::harness::MACHINING);
+    if worked_in { press_machining(driver) } else { Ok(()) }
+}
+
+/// THE BLOCK BROUGHT INTO THE MACHINING: the block built, the Machining turned on, its top clicked and brought in, the
+/// Machining worked in with nothing selected.
+pub(super) fn block_in_machining(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
+    super::part::block_fixture(driver, setup)?;
+    machining_on(driver)?;
+    bring_in_at(driver, &Aim::Face(qymcad_tool::kit::BLOCK.top()))
+}

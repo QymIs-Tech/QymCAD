@@ -147,9 +147,10 @@ impl<'s> Probe<'s> {
 
     /// How many millimetres a logical point spans at the depth of `p`.
     pub(crate) fn mm_per_px(&self, p: Point3) -> f64 {
-        let Some(here) = self.screen_of(p) else { return 0.0 };
-        let Some(beside) = self.screen_of(p + self.camera.basis().right.get()) else { return 0.0 };
-        let px = here.distance(beside);
+        if self.screen_of(p).is_none() {
+            return 0.0;
+        }
+        let px = self.camera.points_per_mm(p);
         if px > tol::DIRECTION { 1.0 / px } else { 0.0 }
     }
 

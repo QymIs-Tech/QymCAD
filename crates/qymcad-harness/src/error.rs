@@ -44,6 +44,11 @@ pub enum DriverError {
         /// The tool.
         tool: ToolId,
     },
+    /// The code of an add-on is no code of a workbench or of a section.
+    NotACode {
+        /// The text taken for a code.
+        code: &'static str,
+    },
     /// No command of the workbench runs a tool or an action of this code.
     NoSuchToolCode {
         /// The workbench's code.
@@ -134,12 +139,19 @@ pub enum DriverError {
         /// The raster's refusal.
         refused: PictureRefused,
     },
-    /// The section an add-on keeps holds another count of side files than a step made.
+    /// The copy an add-on brought in is of another size than the part meant: another part was brought in.
+    CopyOfAnother {
+        /// The size of the copy brought in; `None` when none is, or it holds no measure.
+        size: Option<qymcad_math::Vec3>,
+    },
+    /// The section an add-on keeps holds another count of side files or records than a step made.
     SectionHolds {
         /// The code of the section.
         code: String,
         /// The side files it holds.
-        sides: usize,
+        sides: u32,
+        /// The records it holds, as its add-on counts them.
+        records: u32,
     },
     /// A fixture a contract names is not built by the harness.
     NoSuchFixture {
@@ -177,6 +189,7 @@ impl fmt::Display for DriverError {
             DriverError::NoSuchWords { words } => write!(f, "no widget on screen shows {words:?}"),
             DriverError::NoSuchCommand { command } => write!(f, "no command {command:?} to press"),
             DriverError::NoCommandFor { tool } => write!(f, "no command takes the tool {tool:?}"),
+            DriverError::NotACode { code } => write!(f, "{code} is no code of an add-on"),
             DriverError::NoSuchToolCode { bench, tool } => write!(f, "no command of {bench} runs {tool}"),
             DriverError::NotTaken { tool } => write!(f, "the tool {tool:?} is not in hand after its command"),
             DriverError::NoSpec { tool } => write!(f, "the registry holds no spec of {tool:?}"),
@@ -196,7 +209,10 @@ impl fmt::Display for DriverError {
             DriverError::NoOpenSketch => write!(f, "a point of the sheet was aimed at with no sketch open"),
             DriverError::NoSuchNode { kind } => write!(f, "no row of the tree shows a node {kind:?}"),
             DriverError::NothingAsked => write!(f, "the program has no chooser waiting"),
-            DriverError::SectionHolds { code, sides } => write!(f, "the section {code} holds {sides} side files"),
+            DriverError::CopyOfAnother { size } => write!(f, "the copy brought in is of another part: {size:?}"),
+            DriverError::SectionHolds { code, sides, records } => {
+                write!(f, "the section {code} holds {sides} side files and {records} records")
+            }
             DriverError::StillBusy { frames, running } => {
                 write!(f, "the program did not come to rest in {frames} frames: {running:?}")
             }

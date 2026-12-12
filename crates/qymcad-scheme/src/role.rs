@@ -257,6 +257,9 @@ roles! {
     /// The table of a machine the parts brought into a machining stand on: a steel grey a shade under the idle edges,
     /// so a part on it and its own edges read apart from it.
     MachineTable = "machine_table", "scheme-color-machine-table", Body, (118, 124, 134);
+    /// The stock of a setup, drawn see-through over the parts in it: a warm aluminium, apart from the steel of the table
+    /// and from the colours of parts.
+    MachineStock = "machine_stock", "scheme-color-machine-stock", Body, (196, 178, 140);
 
     // --- the roles of faces inside an operation ---
     /// Material will be added.

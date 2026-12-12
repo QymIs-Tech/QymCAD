@@ -18,6 +18,7 @@
 //! Screen coordinates are this crate's own [`ScreenPoint`], `f64` logical points with y down; the window converts
 //! them at its edge. No egui, no document: the scene's extent and the point under the pointer come in as values.
 
+mod arrow;
 mod camera;
 mod cube;
 mod gesture;
@@ -29,6 +30,7 @@ mod sheet;
 mod standard;
 mod state;
 
+pub use arrow::{ArrowAt, ScreenArrow};
 pub use camera::{Basis, Camera, Facing, Lens, Orbit, Projected, Projection, Ray, SceneExtent, scene_extent};
 pub use cube::{Caption, CubeLayout, ViewCubeZone, ZoneKind, viewcube_zone_at, viewcube_zones};
 pub use gesture::{

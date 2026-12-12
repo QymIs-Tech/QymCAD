@@ -1,0 +1,121 @@
+//! The setups in the 3D view: the stock of every setup laid as a veil over the parts in it, and its work zero as three
+//! arrows along the axes of the world, lettered, with the offset that holds it. The one job owned here: lay them once a
+//! frame as a value the painters draw; the pick hits none of it, so a click passes through the stock to the part
+//! inside.
+
+use std::sync::Arc;
+
+use qymcad_cam::SetupLaid;
+use qymcad_doc::Axis3;
+use qymcad_math::Angle;
+use qymcad_phrase::{Arg, Phrase, key};
+use qymcad_pick::{HitLayout, LayoutElement, LayoutId};
+use qymcad_raster::{
+    Anchor, Cover, Dash, DrawLayout, GlyphPiece, GlyphShape, Lettered, OverDepth, Overlay, OverlayRole, Stroke,
+    VeilLook, box_veil,
+};
+use qymcad_tool::{BenchView, SectionCode, ViewOver};
+use qymcad_view::{ArrowAt, Camera, ScreenVec};
+
+use crate::section::held_in;
+
+/// The number of the layout of the setups among the layouts drawn over the view: the tool's handles are 1, the
+/// layouts of the sketch 2 to 6, the glyphs of the joints 7.
+pub(crate) const SETUPS: LayoutId = LayoutId { number: 8 };
+
+/// The length of an axis of a zero across the sight, points: shorter than the 60 points of a tool's arrow, so an arrow
+/// of a tool standing on a corner of the stock reads apart from the zero.
+const AXIS_LENGTH: f64 = 48.0;
+/// The width of an axis of a zero, points.
+const AXIS_WIDTH: f64 = 2.0;
+/// The radius of the dot at the tip of an axis, points.
+const TIP_RADIUS: f64 = 2.5;
+/// How far past its tip the letter of an axis stands, points.
+const LETTER_PAST: f64 = 9.0;
+/// The width of the edges of a stock, points.
+const STOCK_EDGE: f64 = 1.2;
+/// Where the words of the work offset stand from the zero on the screen, points: below and to the left of it, clear of
+/// its three arrows, which leave it up, right and towards the eye.
+const OFFSET_BESIDE: ScreenVec = ScreenVec { x: -18.0, y: 18.0 };
+/// The size of the letters of a zero, points: the size of the captions of dimensions by factory.
+const LETTERS: f64 = 13.0;
+
+/// The setups of the section as they are laid: the stock and the zero of each, on the camera of the frame.
+#[derive(Debug)]
+pub(crate) struct SetupMarks {
+    marks: Vec<Overlay>,
+}
+
+impl SetupMarks {
+    /// The marks of every setup the section `code` holds, laid over the space `over` shows; `None` with no space shown
+    /// or no setup measured.
+    pub(crate) fn lay(view: &BenchView<'_>, over: &ViewOver<'_>, code: &SectionCode) -> Option<SetupMarks> {
+        let camera = over.space?;
+        let section = held_in(view.doc, code).ok()?;
+        let mut marks = Vec::new();
+        for entry in section.setups() {
+            let Ok(laid) = section.measured(entry.setup) else { continue };
+            marks.extend(stock_marks(laid));
+            marks.extend(zero_marks(camera, laid, entry.setup.offset.index()));
+        }
+        (!marks.is_empty()).then_some(SetupMarks { marks })
+    }
+}
+
+/// The stock of a setup as a veil the parts in it read through.
+fn stock_marks(laid: SetupLaid) -> Vec<Overlay> {
+    let look =
+        VeilLook { fill: OverlayRole::Stock, cover: Cover::Veil, outline: OverlayRole::Stock, width: STOCK_EDGE };
+    box_veil(laid.stock, look)
+}
+
+/// The zero of a setup: an arrow along each axis of the world from its point, a dot at the tip, its letter past it,
+/// and the number of the offset that holds it beside the point.
+fn zero_marks(camera: &Camera, laid: SetupLaid, offset: u16) -> Vec<Overlay> {
+    let mut marks = Vec::new();
+    let stroke = Stroke { width: AXIS_WIDTH, dash: Dash::Solid, depth: OverDepth::OnTop };
+    let dot = Arc::new(GlyphShape { pieces: vec![GlyphPiece::Disc { centre: ScreenVec::ZERO, radius: TIP_RADIUS }] });
+    for axis in Axis3::ALL {
+        let role = OverlayRole::of_axis(axis);
+        let arrow = ArrowAt { at: laid.zero, dir: axis.unit(), points: AXIS_LENGTH };
+        let Some(shown) = camera.screen_arrow(arrow) else { continue };
+        marks.push(Overlay::ScreenLines { points: vec![shown.from, shown.tip], role, stroke });
+        marks.push(Overlay::Glyph { at: Anchor::Screen(shown.tip), glyph: Arc::clone(&dot), role });
+        let along = shown.tip.since(shown.from);
+        let reach = along.length().max(f64::MIN_POSITIVE);
+        let past = shown.tip.moved(ScreenVec { x: along.x / reach * LETTER_PAST, y: along.y / reach * LETTER_PAST });
+        marks.push(Overlay::Text {
+            at: Anchor::Screen(past),
+            phrase: Phrase::new(axis.word()),
+            role,
+            turn: Angle::ZERO,
+            lettered: Lettered::Caption { points: LETTERS },
+        });
+    }
+    let foot = camera.project(laid.zero).screen;
+    marks.push(Overlay::Text {
+        at: Anchor::Screen(foot.moved(OFFSET_BESIDE)),
+        phrase: Phrase::new(key!("cam-zero-offset")).with("number", Arg::count(u32::from(offset))),
+        role: OverlayRole::Stock,
+        turn: Angle::ZERO,
+        lettered: Lettered::Caption { points: LETTERS },
+    });
+    marks
+}
+
+impl HitLayout for SetupMarks {
+    fn id(&self) -> LayoutId {
+        SETUPS
+    }
+
+    /// Nothing of a setup is hit: a click passes through the stock to the part inside.
+    fn elements(&self) -> &[LayoutElement] {
+        &[]
+    }
+}
+
+impl DrawLayout for SetupMarks {
+    fn marks(&self) -> Vec<Overlay> {
+        self.marks.clone()
+    }
+}

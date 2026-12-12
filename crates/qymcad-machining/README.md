@@ -19,6 +19,14 @@ once, and marked on its row.
 In the view it lays its own (`Workbench::laid`): the copy of every part brought in, where its part stood in the CAD
 when it came, in the colour of that part, and the table under them - a plate a fifth of their size past them on every
 side, 20 mm deep. A copy stands whatever the CAD does to its part until the part is brought in again.
+The tool "Setup" takes the copies selected before it at once, or waits for a click on one: their stock stands around
+them as a veil - the box of the copies grown by a side and a top margin, each a field at its arrow on a face of the
+box - with the work zero at a corner or the middle of its top, chosen on its bar; Enter makes the setup as one step,
+its three operations of the section (make, change, remove a setup) read from one request by `setups.rs`. At rest
+every setup is laid over the view (`Workbench::layouts`): its stock a veil a click passes through to the copy inside,
+its zero three arrows of a constant size with their letters and the number of its work offset ("Offset 1"; the
+word a controller writes for it is the post's). The Machining counts the
+records of its section (`Workbench::section_records`): the parts, the setups and the operations.
 
 ## Doors
 - `MachiningBench::new`, `MachiningBench` - the workbench, as the program's list of built-in workbenches holds it

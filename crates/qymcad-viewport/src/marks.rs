@@ -14,8 +14,8 @@ use qymcad_doc::{AnyId, EntityRec, EntityUse, Id, ItemRef, SketchPointRec, Sketc
 use qymcad_math::{Point2, Point3, tol};
 use qymcad_pick::{AxisRef, Hit, HitLayout, HitShape, PlaneRef, SheetAxis, SketchHit, SnapKind, Snapped};
 use qymcad_raster::{
-    Anchor, Cover, Dash, GlyphPiece, GlyphShape, OverDepth, Overlay, OverlayList, OverlayRole, PlaneSheetLook,
-    RegionFill, Space, Stroke, VIEW_NUMBERS, plane_sheet,
+    Anchor, Cover, Dash, GlyphPiece, GlyphShape, OverDepth, Overlay, OverlayList, OverlayRole, RegionFill, Space,
+    Stroke, VIEW_NUMBERS, VeilLook, plane_sheet,
 };
 use qymcad_scene::{
     CurveSource, DatumShape, DrawnSquare, EdgeKey, Paint, PointStands, Scene, SceneSketch, SketchPointRole,
@@ -228,7 +228,7 @@ fn datum_point(at: Point3, role: OverlayRole, paint: Paint) -> Overlay {
 /// A plane a pick may take, lit: filled 70 of 255 with its outline over it, as the released picker drew a plane
 /// under the pointer or picked.
 fn lit_plane(drawn: &DrawnSquare, role: OverlayRole) -> Vec<Overlay> {
-    let look = PlaneSheetLook { fill: role, cover: Cover::Plane, outline: role, width: LIT_PLANE_LINE };
+    let look = VeilLook { fill: role, cover: Cover::Plane, outline: role, width: LIT_PLANE_LINE };
     plane_sheet(drawn.corners(), look)
 }
 

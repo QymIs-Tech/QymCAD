@@ -150,7 +150,6 @@ The handles of the tool in hand, laid out once on the screen and both drawn and 
 - `const COMMAND: Widths` - How a handle of a command is drawn, at rest and dragged.
 - `const GIZMO: Widths` - How an arrow or a ring of the move gizmo is drawn, at rest and dragged.
 - `const FREEDOM: Widths` - How a freedom of a joint is drawn, at rest and dragged.
-- `const END_ON_SHARE: f64` - An arrow whose millimetre takes less than this share of the view's millimetre points at the eye: dragged across the screen it would move its value by thousands for a point of travel, so it is not laid.
 - `const NO_LENGTH: f64` - A length on the screen under this many points is none: a degenerate camera.
 - `struct Laid` - One handle as laid on the screen.
 - `enum Press` - What a press on a handle does.
@@ -175,7 +174,6 @@ The handles of the tool in hand, laid out once on the screen and both drawn and 
   - `pub fn handle(&self, element: ElementId) -> Option<&HandleKey>` - The handle of the element `element`.
   - `pub fn moved(&self, element: ElementId, moved: ScreenMove, held: Modifiers) -> Option<HandleMove>` - How far a drag of `element` by `moved` drives its field: millimetres along an arrow, the screen movement read along the arrow's own direction on the screen; degrees about a ring's axis by the right hand, positive counter-clockwise looking from the axis' tip (seen on the screen: counter-clockwise when the axis points at the eye, clockwise when it points away).
   - `fn laid_at(&self, element: ElementId) -> Option<&Laid>`
-- `fn points_per_mm(camera: &Camera, at: Point3) -> f64` - The points of the screen a millimetre across the sight at `at` spans: the camera's scale at the depth of `at`.
 - `struct Along` - Where a handle stands and how large it is laid: at `at`, along or about `dir`, its size times `scale`.
 - `fn scale_of(size: GizmoSize) -> f64` - How much larger than the small handles the size `size` lays them: medium by two fifths, large by four fifths - arrows of 60, 84 and 108 points, rings of 42, 59 and 76 points in radius.
 - `fn arrow(camera: &Camera, handle: Along) -> Option<Shape>` - An arrow at `at` along `dir`: as long as 60 points of the sight across times the scale, foreshortened as `dir` turns to the eye; `None` when it points at the eye.

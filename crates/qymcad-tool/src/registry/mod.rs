@@ -678,6 +678,16 @@ impl Registry {
         self.benches.iter().map(|bench| bench.laid(view)).filter(|laid| !laid.shapes.is_empty()).collect()
     }
 
+    /// HOW MANY RECORDS THE SECTION `section` OF THE CODE `code` HOLDS, read by the add-on that keeps it
+    /// ([`crate::Workbench::section_records`]); none when no add-on keeps it.
+    #[must_use]
+    pub fn section_records(&self, code: &SectionCode, section: &qymcad_doc::Section) -> u32 {
+        self.benches
+            .iter()
+            .find(|bench| matches!(bench.section(), crate::SectionUse::Own(own) if own == *code))
+            .map_or(0, |bench| bench.section_records(section))
+    }
+
     /// The layouts every workbench lays over the view where the person stands ([`crate::Workbench::layouts`]).
     #[must_use]
     pub fn layouts(&self, view: &BenchView<'_>, over: &crate::ViewOver<'_>) -> Vec<Arc<dyn crate::ViewLayout>> {

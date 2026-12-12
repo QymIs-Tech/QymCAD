@@ -18,7 +18,7 @@ use std::fmt::Debug;
 use std::sync::Arc;
 
 use qymcad_doc::{ContourRec, Id, ItemRef, NameId, SketchRec};
-use qymcad_math::{Angle, Frame3, Point2, Point3};
+use qymcad_math::{Angle, Frame3, Point2, Point3, Span3};
 use qymcad_mesh::Triangle3;
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_view::{ScreenPoint, ScreenVec};
@@ -315,7 +315,8 @@ pub enum Cover {
     Trial,
     /// A plane under the pointer of a pick or picked by it: 70 of 255, as the released picker filled it.
     Plane,
-    /// The plane cutting the view: 26 of 255, a veil the cut model reads through, as the released section drew it.
+    /// A veil the model reads through: 26 of 255, as the released section drew the plane cutting the view; the stock of
+    /// a setup is drawn so too.
     Veil,
 }
 
@@ -469,6 +470,8 @@ pub enum OverlayRole {
     BadgePicked,
     /// The square of the badge of a constraint of a sketch under the pointer (blue in the factory schemes).
     BadgeUnderPointer,
+    /// The stock of a setup of a machining, drawn see-through over the parts in it.
+    Stock,
     /// A joint on its own.
     Joint,
     /// A joint under the pointer.
@@ -678,9 +681,10 @@ impl Lettering for NoLetters {
     }
 }
 
-/// How a plane laid over the view is drawn: its fill and its outline.
+/// How a shape laid over the view as a veil is drawn - a plane ([`plane_sheet`]), a box ([`box_veil`]): its fill and
+/// its outline.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PlaneSheetLook {
+pub struct VeilLook {
     /// What the fill means.
     pub fill: OverlayRole,
     /// How much of the model beneath the fill shows through.
@@ -689,6 +693,34 @@ pub struct PlaneSheetLook {
     pub outline: OverlayRole,
     /// The width of the outline, points.
     pub width: f64,
+}
+
+/// A BOX LAID OVER THE VIEW at `span`: its sides filled as a veil the model reads through - those facing the eye, as
+/// every fill lays them - and its twelve edges over them, both hidden where the model stands in front. The stock of a
+/// setup is laid so, and a click passes through it. Its sides are the triangles of [`qymcad_mesh::Mesh::cuboid`], the
+/// one box mesh; nothing for a span no mesh holds.
+#[must_use]
+pub fn box_veil(span: Span3, look: VeilLook) -> Vec<Overlay> {
+    let Ok(mesh) = qymcad_mesh::Mesh::cuboid(span) else { return Vec::new() };
+    let triangles: Arc<[Triangle3]> = mesh.placed_triangles().collect();
+    let stroke = Stroke { width: look.width, dash: Dash::Solid, depth: OverDepth::Hidden };
+    let lines = |points: Vec<Point3>| Overlay::Lines { space: Space::World, points, role: look.outline, stroke };
+    // the corners as [`Span3::corners`] gives them: bit 1 takes the far x, bit 2 the far y, bit 4 the far z - the
+    // bottom and the top run round, and four risers join them
+    let c = span.corners();
+    let mut overlays = vec![
+        Overlay::Triangles {
+            space: Space::World,
+            triangles,
+            role: look.fill,
+            cover: look.cover,
+            depth: OverDepth::Hidden,
+        },
+        lines(vec![c[0], c[1], c[3], c[2], c[0]]),
+        lines(vec![c[4], c[5], c[7], c[6], c[4]]),
+    ];
+    overlays.extend((0..4).map(|corner| lines(vec![c[corner], c[corner + 4]])));
+    overlays
 }
 
 /// `triangles` each laid both ways round: a sheet with no inside reads from behind as well, where a fill lays only a
@@ -708,7 +740,7 @@ pub fn both_ways(triangles: &[Triangle3]) -> Vec<Triangle3> {
 /// reads from behind as well, and the outline over it, both over everything, as the released painter drew a plane a
 /// pick lit and the plane cutting the view with no test of depth.
 #[must_use]
-pub fn plane_sheet(corners: [Point3; 4], look: PlaneSheetLook) -> Vec<Overlay> {
+pub fn plane_sheet(corners: [Point3; 4], look: VeilLook) -> Vec<Overlay> {
     let [a, b, c, d] = corners;
     let triangles: Arc<[Triangle3]> =
         Arc::from(both_ways(&[Triangle3 { corners: [a, b, c] }, Triangle3 { corners: [a, c, d] }]));

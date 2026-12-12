@@ -10,10 +10,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::{CamRefusal, CamSection, PartCopyId, PartExtent, SetupId};
 
-/// The most a margin of a stock may be, mm: a metre past the parts, past which the box is no stock of these parts but
-/// a typing slip (1000 typed for 10). A constant of this module while no machine is described.
-const MARGIN_MOST: f64 = 1000.0;
-
 /// How far the stock reaches past the parts: one margin on the four sides, one over the top. The bottom stands where
 /// the lowest part stands: the parts rest on the table and the stock with them.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -23,6 +19,10 @@ pub struct Margins {
 }
 
 impl Margins {
+    /// The most a margin of a stock may be: a metre past the parts, past which the box is no stock of these parts but a
+    /// typing slip (1000 typed for 10), while no machine is described. The range of the field a margin is typed in.
+    pub const MOST: Length = Length::mm(1000.0);
+
     /// The margins of a fresh setup: 2 mm on the sides and 1 mm over the top, what a router's stock is sawn to past
     /// the part before it is faced and cut out.
     pub const DEFAULT: Margins = Margins { side: Length::mm(2.0), top: Length::mm(1.0) };
@@ -31,7 +31,7 @@ impl Margins {
     #[must_use]
     pub fn new(asked: MarginsAsked) -> Option<Margins> {
         let MarginsAsked { side, top } = asked;
-        let fits = |margin: Length| margin.mm.is_finite() && (0.0..=MARGIN_MOST).contains(&margin.mm);
+        let fits = |margin: Length| margin.mm.is_finite() && (0.0..=Margins::MOST.mm).contains(&margin.mm);
         (fits(side) && fits(top)).then_some(Margins { side, top })
     }
 

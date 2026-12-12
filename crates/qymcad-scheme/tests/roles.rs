@@ -38,8 +38,9 @@ fn the_roles_nothing_drew_are_gone() {
     // edges of the model; the edges of the model then went back to the one role the released program drew them in,
     // `edge_idle`; then the edges a blend takes along its chain before Enter, `taken`, drawn by the tools of blends;
     // then the edges of the other sets of a rounding, `other_set`; then the table the copies of the parts brought into
-    // the Machining stand on, `machine_table`, drawn by the scene under them
-    assert_eq!(Role::ALL.len(), 143, "a role was added or removed: update this count with the reason");
+    // the Machining stand on, `machine_table`, drawn by the scene under them; then the stock of a setup of the
+    // Machining, `machine_stock`, laid as a veil over the parts in it (`OverlayRole::Stock`)
+    assert_eq!(Role::ALL.len(), 144, "a role was added or removed: update this count with the reason");
     for gone in [
         "cam_op1",
         "cam_plunge",

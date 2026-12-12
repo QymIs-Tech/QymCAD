@@ -23,7 +23,7 @@ use qymcad_raster::{Anchor, DrawLayout, GlyphPiece, GlyphShape, Overlay, Overlay
 use qymcad_select::Modifiers;
 use qymcad_settings::GizmoSize;
 use qymcad_tool::{HandleClick, HandleItem, HandleKey, HandleKind, HandleLook, HandleMove, HandleRate, ToolView};
-use qymcad_view::{Camera, ScreenPoint, ScreenVec};
+use qymcad_view::{ArrowAt, Camera, ScreenPoint, ScreenVec};
 
 use crate::ScreenMove;
 
@@ -46,9 +46,6 @@ const GIZMO: Widths =
 /// How a freedom of a joint is drawn, at rest and dragged.
 const FREEDOM: Widths =
     Widths { rest: Weight { ring: 1.8, arrow: 2.5, ball: 5.0 }, hot: Weight { ring: 3.2, arrow: 4.0, ball: 7.5 } };
-/// An arrow whose millimetre takes less than this share of the view's millimetre points at the eye: dragged across
-/// the screen it would move its value by thousands for a point of travel, so it is not laid.
-const END_ON_SHARE: f64 = 0.05;
 /// A length on the screen under this many points is none: a degenerate camera.
 const NO_LENGTH: f64 = 1e-9;
 
@@ -331,12 +328,6 @@ impl ToolHandles {
     }
 }
 
-/// The points of the screen a millimetre across the sight at `at` spans: the camera's scale at the depth of `at`.
-fn points_per_mm(camera: &Camera, at: Point3) -> f64 {
-    let right = camera.basis().right.get();
-    camera.project(at + right).screen.distance(camera.project(at).screen).max(NO_LENGTH)
-}
-
 /// Where a handle stands and how large it is laid: at `at`, along or about `dir`, its size times `scale`.
 #[derive(Clone, Copy)]
 struct Along {
@@ -361,21 +352,14 @@ fn scale_of(size: GizmoSize) -> f64 {
 /// turns to the eye; `None` when it points at the eye.
 fn arrow(camera: &Camera, handle: Along) -> Option<Shape> {
     let Along { at, dir, scale } = handle;
-    let from = camera.project(at).screen;
-    let per_mm = camera.project(at + dir.get()).screen.since(from);
-    let across = points_per_mm(camera, at);
-    if per_mm.length() < END_ON_SHARE * across {
-        return None;
-    }
-    let reach = ARROW_LENGTH * scale / across;
-    let tip = from.moved(ScreenVec { x: per_mm.x * reach, y: per_mm.y * reach });
-    Some(Shape::Arrow { from, tip, per_mm })
+    let laid = camera.screen_arrow(ArrowAt { at, dir, points: ARROW_LENGTH * scale })?;
+    Some(Shape::Arrow { from: laid.from, tip: laid.tip, per_mm: laid.per_mm })
 }
 
 /// A ring at `at` about `dir`, its radius times the scale.
 fn ring(camera: &Camera, handle: Along) -> Shape {
     let Along { at, dir, scale } = handle;
-    let radius = RING_RADIUS * scale / points_per_mm(camera, at);
+    let radius = RING_RADIUS * scale / camera.points_per_mm(at);
     let u = dir.any_perpendicular().get();
     let v = dir.get().cross(u);
     let step = std::f64::consts::TAU / f64::from(RING_CHORDS);

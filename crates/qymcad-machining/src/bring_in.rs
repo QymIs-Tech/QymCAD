@@ -8,19 +8,19 @@
 
 use std::collections::BTreeSet;
 
+use crate::command::{BarCommand, bar_row};
 use qymcad_doc::{AnyId, ComponentKind, ComponentRec, Id, ItemRef, Refusal, display_name};
 use qymcad_phrase::{DisplayName, key};
 use qymcad_pick::{PickScope, WantKind, Wants};
 use qymcad_select::Picked;
 use qymcad_tool::kit::{KitFault, builtin, head};
 use qymcad_tool::{
-    After, AfterApply, Aim, Back, BoxLayout, BoxPlace, Budget, CommandId, CommandPlace, CommandRow, ContextCase,
-    ContextKind, ContractPoint, Derived, Draft, Ends, FieldAnchor, FieldDefault, FieldKey, FieldSpec, FieldValue, Flow,
-    Follow, FrameHooks, HitAnswer, IconId, IconRef, LitBy, Made, ModeOutcome, Naming, Need, Needs, OpCode, Outcome,
-    Pick, PressAnswer, PressKey, PreviewKind, Product, ProductKind, RefusalKind, Remember, ReopenTarget, Reset, Runs,
-    SectionCode, SectionOutcome, SectionRequest, Shelf, Shown, Skip, SkipWhy, SlotKey, SlotPut, SlotSpec, SlotValue,
-    TakenBy, Takes, TakesBefore, Tool, ToolContract, ToolRead, ToolRun, ToolSpec, ToolStart, ToolState, Wanted,
-    WordsCase, WordsList, WordsOutcome, WorkbenchId, WrongAim, usual,
+    After, AfterApply, Aim, Back, BoxLayout, BoxPlace, Budget, CommandRow, ContextCase, ContextKind, ContractPoint,
+    Derived, Draft, Ends, FieldAnchor, FieldDefault, FieldKey, FieldSpec, FieldValue, Flow, Follow, FrameHooks,
+    HitAnswer, IconId, Made, ModeOutcome, Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey, PreviewKind,
+    Product, ProductKind, RefusalKind, Remember, ReopenTarget, Reset, SectionCode, SectionOutcome, SectionRequest,
+    Shown, Skip, SkipWhy, SlotKey, SlotPut, SlotSpec, SlotValue, TakenBy, Takes, TakesBefore, Tool, ToolContract,
+    ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WordsCase, WordsList, WordsOutcome, WorkbenchId, WrongAim, usual,
 };
 
 /// The code of the tool and of its command.
@@ -102,21 +102,14 @@ impl BringIn {
     ///
     /// A code of the command is no code.
     pub(crate) fn command(&self) -> Result<CommandRow, KitFault> {
-        Ok(CommandRow {
-            id: CommandId { bench: self.bench.clone(), command: qymcad_value::Code::new(TOOL)? },
-            name: builtin(key!("cam-bring-in")),
-            hint: builtin(key!("cam-bring-in-hint")),
-            icon: IconRef::Builtin(IconId::MachiningBringIn),
-            help: qymcad_tool::kit::article("machining/01-bring-in")?,
-            action: qymcad_tool::kit::action(&self.bench, TOOL)?,
-            key: qymcad_tool::Binding::Unbound,
-            group: None,
-            shelf: Shelf::Bar,
-            places: vec![CommandPlace::Toolbar],
-            needs: Needs::Anything,
-            runs: Runs::Tool(ToolRun { tool: self.spec.id.clone(), preset: None }),
-            lit_by: LitBy::Tool,
-        })
+        let named = BarCommand {
+            code: TOOL,
+            name: key!("cam-bring-in"),
+            hint: key!("cam-bring-in-hint"),
+            icon: IconId::MachiningBringIn,
+            article: "machining/01-bring-in",
+        };
+        bar_row(&self.bench, &self.spec.id, &named)
     }
 }
 
@@ -260,7 +253,7 @@ impl BringIn {
     ///
     /// The code of the fixture is no code.
     pub(crate) fn contract(&self) -> Result<ToolContract, KitFault> {
-        let brought = Outcome::Section(SectionOutcome { code: crate::CODE.to_owned(), sides: 1 });
+        let brought = Outcome::Section(SectionOutcome { code: crate::CODE.to_owned(), sides: 1, records: 1 });
         Ok(ToolContract {
             tool: self.spec.id.clone(),
             taken: TakenBy::Command,

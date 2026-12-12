@@ -82,36 +82,74 @@ pub(crate) fn selection_lit_beside(
 /// pointer ([`laid_over`]).
 pub(crate) fn laid_over_by(program: &crate::program::Program, hover: &Hover) -> Vec<Arc<dyn ViewLayout>> {
     let held = crate::program::tool::held_records(&program.hand.tools);
-    laid_over(&program.world, hover, program.hand.tools.drafted(), program.hand.listed.shown(), &held)
+    let asked =
+        LaidAsk { hover, drafted: program.hand.tools.drafted(), listed: program.hand.listed.shown(), held: &held };
+    laid_over(&program.world, &asked, LaidOn::AsShown)
+}
+
+/// THE LAYOUTS `laid` AS THE PAINTERS DRAW THEM: one mark each, drawn where the picker hits it. The one turning of the
+/// layouts into marks, for the window and for a picture of the view.
+pub(crate) fn drawn_layouts(laid: &[Arc<dyn ViewLayout>]) -> Vec<qymcad_raster::Overlay> {
+    laid.iter()
+        .map(|layout| {
+            let drawn: Arc<dyn qymcad_raster::DrawLayout> = layout.clone();
+            qymcad_raster::Overlay::Layout { layout: drawn }
+        })
+        .collect()
+}
+
+/// What the layouts of the workbenches are asked with: what the pointer was over, what the tool in hand would apply
+/// now,
+/// what the item of a list under the pointer stands for, what the tool holds.
+pub(crate) struct LaidAsk<'a> {
+    /// What the pointer was over.
+    pub(crate) hover: &'a Hover,
+    /// What the tool in hand would apply now.
+    pub(crate) drafted: Option<&'a OpRequest>,
+    /// The record the item of a list under the pointer stands for.
+    pub(crate) listed: Option<AnyId>,
+    /// What the tool in hand holds.
+    pub(crate) held: &'a crate::program::tool::Holding,
+}
+
+/// What the layouts are laid on: the view as the window shows it, or a camera of its own - a picture of the 3D view
+/// drawn at a size of its own, where a mark of the screen stands as it stands in that picture.
+#[derive(Clone, Copy)]
+pub(crate) enum LaidOn<'a> {
+    /// The view of the window: the open sketch's sheet, or the 3D view's camera.
+    AsShown,
+    /// The 3D view seen by `camera`; nothing is laid over a flat sheet.
+    Camera(&'a Camera),
 }
 
 /// WHAT THE WORKBENCHES LAY OVER THE VIEW NOW (the badges of the constraints and the dimensions of the open sketch),
-/// `hover` what the pointer was over, `drafted` what the tool in hand would apply now, `listed` what the item of a
-/// list under the pointer stands for: the one value the view draws
-/// and the picker hits, read the same by a check.
-pub(crate) fn laid_over(
-    world: &World,
-    hover: &Hover,
-    drafted: Option<&OpRequest>,
-    listed: Option<AnyId>,
-    held: &crate::program::tool::Holding,
-) -> Vec<Arc<dyn ViewLayout>> {
+/// asked with `asked`, laid on what `on` says: the one value the view draws and the picker hits, read the same by a
+/// check and laid into a picture of the view.
+pub(crate) fn laid_over(world: &World, asked: &LaidAsk<'_>, on: LaidOn<'_>) -> Vec<Arc<dyn ViewLayout>> {
     let read = world.session.read();
     let shown = &read.view().view;
-    let sheet = match shown {
-        View::Flat(sheet) => Some(sheet),
-        View::Space(_) => None,
+    let sheet = match on {
+        LaidOn::AsShown => match shown {
+            View::Flat(sheet) => Some(sheet),
+            View::Space(_) => None,
+        },
+        LaidOn::Camera(_) => None,
     };
     let space = match shown {
-        View::Space(camera) => Some(camera),
+        View::Space(camera) => match on {
+            LaidOn::AsShown => Some(camera),
+            LaidOn::Camera(own) => Some(own),
+        },
         View::Flat(_) => None,
     };
     let trials = read.trials();
-    let over = ViewOver { sheet, space, hover, probe: &trials, drafted, listed };
-    world.with_bench(held, |view| world.registry.layouts(view, &over))
+    let over =
+        ViewOver { sheet, space, hover: asked.hover, probe: &trials, drafted: asked.drafted, listed: asked.listed };
+    world.with_bench(asked.held, |view| world.registry.layouts(view, &over))
 }
 
-/// What the tool in hand asks of the scene: when the base planes stand, the sketches it works on, and the node it edits.
+/// What the tool in hand asks of the scene: when the base planes stand, the sketches it works on, and the node it
+/// edits.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct HeldAsk {
     /// When the base planes stand.
@@ -120,7 +158,8 @@ pub(crate) struct HeldAsk {
     pub(crate) sketches: Vec<Id<SketchRec>>,
     /// What the tool holds of the document: the records of its slots and the record it reopened.
     pub(crate) records: crate::program::tool::Holding,
-    /// The node of the timeline the tool edits, reopened on it: the bodies it consumes are drawn and picked, its outputs
+    /// The node of the timeline the tool edits, reopened on it: the bodies it consumes are drawn and picked, its
+    /// outputs
     /// and what is built on them hidden.
     pub(crate) node: Option<Id<Node>>,
     /// How a face is taken: through the near faces, the bodies are drawn see-through so the back wall is seen.
@@ -297,7 +336,8 @@ pub(crate) fn extent_of(scene: &Scene) -> SceneExtent {
 }
 
 /// A PICTURE OF THE 3D VIEW as the program shows it, `size` pixels, drawn by the processor's raster: the scene, the
-/// marks of the view and of the selection, the faces as the settings shade them.
+/// marks of the view and of the selection, what the workbenches lay over the view (the setups of a machining, the
+/// glyphs of the joints) laid for the picture's camera, the faces as the settings shade them.
 ///
 /// # Errors
 /// The raster's refusal: a size past its limit, a scene it cannot draw.
@@ -321,6 +361,10 @@ pub(crate) fn picture(
     let sag = qymcad_math::tol::sag_on_screen(view.px_per_mm());
     overlays.items.extend(picked_overlays(&scene, &lit_selection(world.session.read(), &scene), sag).items);
     overlays.items.extend(qymcad_viewport::middle_marks(&scene, world.session.read().selection().places()).items);
+    // what the workbenches lay over the 3D view, laid for the camera of the picture, as the window lays it for its own
+    let hover = Hover { hit: None };
+    let asked = LaidAsk { hover: &hover, drafted: None, listed: None, held: &hand.records };
+    overlays.items.extend(drawn_layouts(&laid_over(world, &asked, LaidOn::Camera(&camera))));
     let viewport = &world.store.settings().viewport;
     let input = FrameInput {
         scene: &scene,

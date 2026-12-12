@@ -264,7 +264,7 @@ impl ViewSection {
         let v = normal.get().cross(u);
         let corner = |a: f64, b: f64| centre + u * (a * half) + v * (b * half);
         let corners = [corner(-1.0, -1.0), corner(1.0, -1.0), corner(1.0, 1.0), corner(-1.0, 1.0)];
-        let look = qymcad_raster::PlaneSheetLook {
+        let look = qymcad_raster::VeilLook {
             fill: qymcad_raster::OverlayRole::PlaneFill,
             cover: qymcad_raster::Cover::Veil,
             outline: qymcad_raster::OverlayRole::Plane,

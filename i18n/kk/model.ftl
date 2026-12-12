@@ -1499,3 +1499,6 @@ cam-part-not-brought-in = Бұл бөлшек өңдеуде жоқ.
 cam-step-import = Бөлшектерді өңдеуге енгізу
 cam-step-reimport = Бөлшекті қайта енгізу
 cam-step-remove = Бөлшекті өңдеуден алып тастау
+cam-step-setup-add = Баптау жасау
+cam-pick-not-a-copy = Үстелдегі бөлшекті таңдаңыз: таңдалғаны өңдеуге енгізілген бөлшек емес.
+cam-setup-margin-not-number = Әдіпті санмен енгізіңіз.

@@ -476,7 +476,7 @@ THE DOORS A TOOL IS TAKEN BY, AND THE LANGUAGE CHANGED BETWEEN TWO GESTURES: a t
   - `pub fn tools_bar(&self) -> Option<Rect>` - THE BAR OF THE TOOLS of the workbench worked in, as it stands on screen: the box holding every button of a command of the registry shown; `None` when no such button is on screen.
   - `pub fn switch_language(&mut self) -> Result<LanguageSwitch, DriverError>` - SWITCH THE LANGUAGE OF THE INTERFACE to another of its row in the settings window, the window closed after.
   - `pub fn switch_back(&mut self, switch: LanguageSwitch) -> Result<(), DriverError>` - CHOOSE BACK the language a switch left.
-  - `fn language_list(&mut self) -> Result<LanguageList, DriverError>` - The settings window opened from the Windows menu, and the row of the language in it: the language spoken, by its own name, and the buttons of the languages in their order.
+  - `fn language_list(&mut self) -> Result<LanguageList, DriverError>` - The settings window opened on its page General, and the row of the language in it: the language spoken, by its own name, and the buttons of the languages in their order.
   - `fn pick_item(&mut self, items: &[SeenNode], place: usize) -> Result<(), DriverError>` - The item at `place` of a list opened pressed.
   - `pub fn settings_window(&self) -> Result<Rect, DriverError>` - The rectangle of the settings window standing open: what tells a row of the settings from a chip or a toggle of the window behind it that says the same words.
   - `pub fn window(&self, title: &str) -> Option<Rect>` - Where the window titled with the words `title` stands on screen; `None` when it is not open.
@@ -712,19 +712,29 @@ THE FIXTURES OF THE ASSEMBLY'S CONTRACTS: a new assembly and its parts, each mad
 - `pub(super) fn block_and_copy_in_assembly(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - A block 60 along X, then the plates of a file inserted by the Insert command - the second a copy of the first, as the file repeats its product - the view fitted to all of it, and the copy stepped into as a person steps down, by the row of the file's assembly and then by its own row, where the row of the copy's node stands in the tree.
 - `pub(super) fn sketch_of_a_neighbour_extruded(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - A sketch of a first part of the assembly, a rectangle 40 x 30 on XY, finished; a second part, "In context" on, the extrusion taken with nothing selected and the rectangle's region clicked in the view, extruded 10 into the second, as a person extrudes the sketch of a part beside it.
 
+## `qymcad_harness::fixture::machining`
+
+The fixtures of the Machining: a part brought into it, worked in. The one job owned here: the gestures that turn the
+
+- `pub fn machining_on(driver: &mut Driver) -> Result<(), DriverError>` - THE MACHINING TURNED ON: ticked on the page of the add-ons when it is off, the settings closed again; nothing when it is on already, as the tick turns it off again.
+- `pub fn press_machining(driver: &mut Driver) -> Result<(), DriverError>` - The button of the Machining on the path bar pressed: the Machining chosen from the CAD, or the CAD given back from the Machining.
+- `pub fn bring_in_at(driver: &mut Driver, aim: &Aim) -> Result<(), DriverError>` - The body at `aim` selected in the CAD, the Machining chosen, "Bring part in" run on it and put down: the Machining worked in.
+- `pub(crate) fn leave_machining(driver: &mut Driver) -> Result<(), DriverError>` - THE CAD WORKED IN: the Machining left by its button on the path bar when it is chosen.
+- `pub(super) fn block_in_machining(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK BROUGHT INTO THE MACHINING: the block built, the Machining turned on, its top clicked and brought in, the Machining worked in with nothing selected.
+
 ## `qymcad_harness::fixture`
 
 THE DOCUMENTS THE TOOL CONTRACTS START FROM, each built through the driver as a person builds it: a new document
 
 - `pub enum Fixture` - A DOCUMENT A CONTRACT STARTS FROM.
 - `impl Fixture`
-  - `pub const ALL: [Fixture; 48]` - Every fixture.
+  - `pub const ALL: [Fixture; 49]` - Every fixture.
   - `pub fn code(self) -> &'static str` - The code a contract names the fixture by.
   - `pub fn of(fixture: &FixtureRef) -> Option<Fixture>` - The fixture a contract names; `None` for a document of a plugin's archive or a code the harness does not build.
   - `pub fn missing(contracts: &[ToolContract]) -> Vec<FixtureRef>` - Every fixture the contracts name that the harness does not build: empty when the catalogue is whole.
   - `pub fn of_curve(kind: CurveKind) -> Fixture` - The sketch of the harness holding one curve of `kind`.
   - `pub fn build(self, driver: &mut Driver) -> Result<(), DriverError>` - BUILD THE FIXTURE through the driver, from a new document, as a person builds it.
-  - `pub fn build_in(self, driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - BUILD THE FIXTURE as `setup` places it: in a part of an assembly, in a sub-assembly, with a named value made first.
+  - `pub fn build_in(self, driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - BUILD THE FIXTURE as `setup` places it: in a part of an assembly, in a sub-assembly, with a named value made first, always from the CAD. What the tools keep is forgotten first, as on a fresh home ([`Driver::forget_kept`]): a tool keeps the choices it was put down with until its next take, and the gestures of a fixture take them - a dimension kept on the arc length refuses the line of a block, a rectangle kept from its centre lays a plane 80 x 30 where 40 x 30 was meant, a fillet kept with "Radius per edge" ticked hides the "Add a point" its ordinary clicks press.
   - `fn laid_in(self, driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - The fixture laid as `setup` places it, the choices the tools keep forgotten before ([`Fixture::build_in`]).
   - `pub fn build_named(fixture: &FixtureRef, driver: &mut Driver) -> Result<(), DriverError>` - BUILD THE FIXTURE A CONTRACT NAMES.
   - `pub fn named(fixture: &FixtureRef) -> Result<Fixture, DriverError>` - THE FIXTURE A CONTRACT NAMES, as the harness builds it.
@@ -883,7 +893,7 @@ WHAT A TOOL LEFT BEHIND, MEASURED AS A PERSON SEES IT: the bodies the scene show
 - `struct Slack` - The volume slack an outcome is measured within.
 - `fn compare(driver: &mut Driver, expected: &Outcome, before: &Snapshot, slack: &mut Slack, out: &mut Vec<Mismatch>)`
 - `pub fn measure_like(driver: &mut Driver, like: &Outcome) -> Option<Outcome>` - THE PROGRAM MEASURED IN THE SHAPE OF `like`: the same kind of outcome, every number of it read from what is shown; `None` when nothing of that kind is shown.
-- `fn section(driver: &Driver, code: &str) -> Option<SectionOutcome>` - The section of `code` the document holds, by the side files it holds; `None` for a document that holds none.
+- `fn section(driver: &Driver, code: &str) -> Option<SectionOutcome>` - The section of `code` the document holds, by the side files and the records it holds; `None` for a document that holds none.
 - `struct Placed` - A datum of the timeline and the part whose node holds it.
 - `fn last_datum(driver: &Driver) -> Option<DatumOutcome>` - THE LAST DATUM OF THE TIMELINE as the rebuild placed it, and the kind of the component holding it; `None` with no datum made or none placed.
 - `fn compare_datum(pair: Against<&DatumOutcome>, out: &mut Vec<Mismatch>)` - The datum `pair.got` against `pair.want`: the same level, and standing where it is wanted - a plane holding the plane wanted, an axis through the points of the one wanted and parallel to it, a point at the point - within the sameness of a point, the axes parallel within `tol::PARALLEL`.
@@ -1053,12 +1063,12 @@ THE CAP OF THE CHAIN OF REAL USE: a part of its own beside the housing, a block 
 
 ## `qymcad_harness::user_case::machining`
 
-THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of the add-ons, chosen on the path bar,
+THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of the add-ons, chosen on the path
 
-- `pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch)` - THE HOUSING BROUGHT INTO THE MACHINING: switched on, chosen, the front of the housing selected and brought in as one step, its copy in the section; the CAD worked in again after.
-- `fn machining_on(driver: &mut Driver) -> Result<(), DriverError>` - The Machining ticked on the page of the add-ons, the settings closed again.
-- `fn choose(driver: &mut Driver) -> Result<(), DriverError>` - The button of the Machining on the path bar pressed.
-- `fn bring_in(driver: &mut Driver, aim: &Aim) -> Result<StepKind, DriverError>` - The body at `aim` selected, the Machining chosen, "Bring part in" run; the section then holds one copy.
+- `pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch)` - THE HOUSING BROUGHT INTO THE MACHINING AND SET UP: switched on, chosen, the side of the housing selected and brought in as one step, the copy measured as the housing, its copy in the section; its copy clicked and a setup made of it, one record more; the CAD worked in again after.
+- `fn set_up(driver: &mut Driver, aim: &Aim) -> Result<(), DriverError>` - The copy at `aim` clicked, "Set up" run on it, Enter: a setup of the copy with the margins and the zero it offers.
+- `fn the_housing_brought(driver: &mut Driver) -> Result<StepKind, DriverError>` - Whether the one part brought in is the housing - its copy as wide, deep and tall as the housing - and the section holds it alone.
+- `fn holds(driver: &mut Driver, records: u32) -> Result<StepKind, DriverError>` - Whether the Machining's section holds the one copy and `records` records (the part, then its setup).
 
 ## `qymcad_harness::user_case::patterns`
 

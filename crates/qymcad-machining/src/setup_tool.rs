@@ -1,0 +1,400 @@
+//! The tool "Setup": the copies of parts selected before the command are taken at once and their stock stands around
+//! them - the box of the parts grown by a margin on the sides and one over the top, each a field at its arrow on a face
+//! of the box - with the work zero at a corner or the middle of its top, chosen on the bar, its three axes drawn there.
+//! With nothing selected the tool waits for a click on a copy. Enter makes the setup as one step; Esc lets it go. The
+//! one job owned here: the tool, its spec, its command and its contract; what it makes is a request on the Machining's
+//! section, read by [`crate::setups`].
+
+use qymcad_cam::{Margins, SetupLaid, ZeroAt};
+use qymcad_doc::{Axis3, Refusal, ValueInput};
+use qymcad_math::{Length, Point3, Unit3};
+use qymcad_phrase::key;
+use qymcad_pick::{PickScope, WantKind, Wants};
+use qymcad_raster::{Cover, Dash, OverDepth, Overlay, OverlayList, OverlayRole, Space, Stroke, VeilLook, box_veil};
+use qymcad_tool::kit::{KitFault, builtin, head};
+use qymcad_tool::{
+    After, AfterApply, Aim, Back, BoxLayout, BoxPlace, Budget, ChoiceKey, CommandRow, Condition, ContextCase,
+    ContextKind, ContractPoint, Derived, Draft, Drives, Ends, FieldAnchor, FieldCase, FieldDefault, FieldKey, FieldSet,
+    FieldSpec, FieldValue, Flow, Follow, FrameHooks, HandleItem, HandleKey, HandleKind, HandlePlace, HandleRate,
+    HandleSpec, HitAnswer, IconId, Made, ModeCase, ModeChoice, ModeGroup, ModeIs, ModeKey, ModeOutcome, Naming, Need,
+    OpCode, Outcome, Pick, PressAnswer, PressKey, PreviewKind, Product, ProductKind, RefusalKind, Remember,
+    ReopenTarget, Reset, SectionCode, SectionOutcome, SectionRequest, Shown, Skip, SkipWhy, SlotKey, SlotPut, SlotSpec,
+    TakenBy, Takes, TakesBefore, Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WorkbenchId,
+    WrongAim, usual,
+};
+use qymcad_value::{NumberKind, Quantity, Range, ValueSpec, ZeroRule};
+
+use crate::command::{BarCommand, bar_row};
+use crate::section::{CamStep, held_in, told};
+use crate::setups::{PARTS, SIDE, SetupSaid, TOP, ZERO, asked, picked_copy, zero_code};
+
+/// The code of the tool and of its command.
+pub(crate) const TOOL: &str = "setup";
+/// The arrow on the right face of the stock that drives the side margin.
+const SIDE_ARROW: &str = "side-arrow";
+/// The arrow on the top of the stock that drives the top margin.
+const TOP_ARROW: &str = "top-arrow";
+/// The width of the edges of the stock drawn while the tool is in hand, points.
+const STOCK_EDGE: f64 = 1.2;
+/// The length of an axis of the zero drawn while the tool is in hand, as a share of the longest side of the stock: a
+/// quarter, read at a glance on a flat stock (the 10 mm high block of the contract gets axes of 11 mm, where a share
+/// of its least side gave 2.75 mm, under the width of the edges). At rest the zero is drawn at a size of the screen
+/// ([`crate::marks`]).
+const AXIS_SHARE: f64 = 0.25;
+/// How far in from the back of the top of the stock the arrow of the top margin stands, as a share of its depth: off
+/// the middle, where the axis Z of a zero at the middle of the top stands.
+const TOP_ARROW_IN: f64 = 0.25;
+/// The width of an axis of the zero drawn while the tool is in hand, points.
+const AXIS_WIDTH: f64 = 2.0;
+
+/// The tool.
+pub(crate) struct SetupTool {
+    spec: ToolSpec,
+    bench: WorkbenchId,
+    parts: SlotKey,
+    side: FieldKey,
+    top: FieldKey,
+    zero: ModeKey,
+    side_arrow: HandleKey,
+    top_arrow: HandleKey,
+    add: OpCode,
+    section: SectionCode,
+}
+
+impl SetupTool {
+    /// The tool of the workbench `bench`.
+    ///
+    /// # Errors
+    ///
+    /// A code of the tool, its slot, fields, mode, handles or operation is no code: a fault of this crate's own data.
+    pub(crate) fn new(bench: &WorkbenchId) -> Result<SetupTool, KitFault> {
+        let parts = SlotKey::new(PARTS)?;
+        let side = FieldKey::new(SIDE)?;
+        let top = FieldKey::new(TOP)?;
+        let zero = ModeKey::new(ZERO)?;
+        let side_arrow = HandleKey::new(SIDE_ARROW)?;
+        let top_arrow = HandleKey::new(TOP_ARROW)?;
+        let add = OpCode::new(CamStep::AddSetup.code())?;
+        let margin = |key: &FieldKey, caption, first: Length, handle: &HandleKey| FieldSpec {
+            key: key.clone(),
+            caption: builtin(caption),
+            value: FieldValue::Own(margin_spec()),
+            // the margins of the last setup come back on the next
+            default: FieldDefault::Kept { first: first.mm },
+            anchor: FieldAnchor::AtHandle(handle.clone()),
+            naming: Naming::Plain,
+            shown: Shown::When(Condition::Filled(parts.clone())),
+        };
+        let zero_group = zero_group(&zero)?;
+        let spec = ToolSpec {
+            id: qymcad_tool::kit::tool_id(bench, TOOL)?,
+            head: head(key!("cam-setup"), IconId::MachiningSetup, "machining/02-setup")?,
+            flow: Flow::Command,
+            modes: vec![zero_group],
+            switches: Vec::new(),
+            presses: Vec::new(),
+            slots: vec![parts_slot(&parts)],
+            fields: vec![
+                margin(&side, key!("cam-setup-side"), Margins::DEFAULT.side(), &side_arrow),
+                margin(&top, key!("cam-setup-top"), Margins::DEFAULT.top(), &top_arrow),
+            ],
+            handles: vec![
+                HandleSpec::of_command(&side_arrow, HandleKind::Arrow, Drives::Field(side.clone())),
+                HandleSpec::of_command(&top_arrow, HandleKind::Arrow, Drives::Field(top.clone())),
+            ],
+            ends: Ends::ApplyCancel,
+            after_apply: AfterApply::Fresh,
+            product: ProductKind::Section(add.clone()),
+            reopens: Vec::new(),
+            remembers: Remember::ModesAndFields,
+            box_place: BoxPlace::ByPicks,
+            preview: PreviewKind::InputsOnly,
+            layout: BoxLayout::default(),
+        };
+        let section = SectionCode::new(crate::CODE)?;
+        Ok(SetupTool { spec, bench: bench.clone(), parts, side, top, zero, side_arrow, top_arrow, add, section })
+    }
+
+    /// The command that takes the tool: on the bar of the Machining.
+    ///
+    /// # Errors
+    ///
+    /// A code of the command is no code.
+    pub(crate) fn command(&self) -> Result<CommandRow, KitFault> {
+        let named = BarCommand {
+            code: TOOL,
+            name: key!("cam-setup"),
+            hint: key!("cam-setup-hint"),
+            icon: IconId::MachiningSetup,
+            article: "machining/02-setup",
+        };
+        bar_row(&self.bench, &self.spec.id, &named)
+    }
+
+    /// THE REQUEST THE TOOL HOLDS NOW: the copies picked, the two margins as the numbers the fields read (a formula of
+    /// the document's names worked out here, as the section reads no names), the zero chosen. What Enter asks, and
+    /// what the preview reads the setup from, by the one reading of the section ([`crate::setups::asked`]).
+    fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft {
+        let picks: Vec<SlotPut> =
+            state.values(&self.parts).iter().map(|value| SlotPut { slot: self.parts.clone(), value: *value }).collect();
+        if picks.is_empty() {
+            return Draft::Waiting(Wanted::Slot(self.parts.clone()));
+        }
+        let mut values = Vec::new();
+        for field in [&self.side, &self.top] {
+            let Some(number) = usual::field_number(state, field, read) else {
+                return Draft::Waiting(Wanted::Field(field.clone()));
+            };
+            values.push(FieldSet { field: field.clone(), input: ValueInput::Literal(number) });
+        }
+        let choices = state
+            .choice(&self.zero)
+            .map(|choice| ModeIs { group: self.zero.clone(), choice: choice.clone() })
+            .into_iter()
+            .collect();
+        Draft::Ready(Product::Section(SectionRequest {
+            bench: self.bench.clone(),
+            op: self.add.clone(),
+            choices,
+            switches: Vec::new(),
+            values,
+            picks,
+        }))
+    }
+
+    /// THE SETUP THE TOOL HOLDS NOW, measured against the section: what the preview draws and where the arrows stand.
+    /// `None` while the request waits, or the setup it asks is refused or does not measure.
+    fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Option<SetupLaid> {
+        let Draft::Ready(Product::Section(request)) = self.drafted_request(state, read) else { return None };
+        let setup = asked(&request, &self.section).ok()?;
+        held_in(read.doc, &self.section).ok()?.measured(&setup).ok()
+    }
+}
+
+/// The group of the place of the zero on the bar: every place, the front left corner of the top first.
+fn zero_group(zero: &ModeKey) -> Result<ModeGroup, KitFault> {
+    let choices = ZeroAt::ALL
+        .into_iter()
+        .map(|place| {
+            let key = ChoiceKey::new(zero_code(place))?;
+            Ok(ModeChoice { key, word: builtin(zero_word(place)), icon: None, hint: None })
+        })
+        .collect::<Result<Vec<ModeChoice>, KitFault>>()?;
+    let default = ChoiceKey::new(zero_code(ZeroAt::DEFAULT))?;
+    Ok(ModeGroup { caption: Some(builtin(key!("cam-setup-zero"))), ..ModeGroup::plain(zero.clone(), choices, default) })
+}
+
+/// The slot of the copies of the parts: a copy laid on the table is picked whole, as a body is; what was selected
+/// before the command is taken at once.
+fn parts_slot(parts: &SlotKey) -> SlotSpec {
+    SlotSpec {
+        key: parts.clone(),
+        ask: builtin(key!("cam-setup-ask")),
+        readout: builtin(key!("opt-selected-n")),
+        wants: Wants { kinds: vec![WantKind::Body], scope: PickScope::AnyVisible },
+        rows: Vec::new(),
+        takes: Takes::Many { max: None },
+        need: Need::Required,
+        before: TakesBefore::FromSelection,
+        reset: Reset::Offered,
+        shown: Shown::Always,
+        picks: Shown::Always,
+    }
+}
+
+/// The spec of a margin: a length from 0 (the stock is the box of the parts) to [`Margins::MOST`].
+fn margin_spec() -> ValueSpec {
+    // the range is a constant of the CAM's data and always makes a range; were it to fail, the field would take any
+    // number (the range of a parameter) and the section's check would refuse what is past it
+    let range = Range::new(0.0..=Margins::MOST.mm).unwrap_or(qymcad_ops::param_spec().range);
+    ValueSpec { quantity: Quantity::Length, range, number: NumberKind::Real, zero: ZeroRule::Takes }
+}
+
+/// The word of a place of the zero on the bar.
+fn zero_word(zero: ZeroAt) -> qymcad_phrase::Key {
+    match zero {
+        ZeroAt::TopCorner(qymcad_cam::TopCorner::FrontLeft) => key!("cam-zero-front-left"),
+        ZeroAt::TopCorner(qymcad_cam::TopCorner::FrontRight) => key!("cam-zero-front-right"),
+        ZeroAt::TopCorner(qymcad_cam::TopCorner::BackLeft) => key!("cam-zero-back-left"),
+        ZeroAt::TopCorner(qymcad_cam::TopCorner::BackRight) => key!("cam-zero-back-right"),
+        ZeroAt::TopCentre => key!("cam-zero-top-centre"),
+    }
+}
+
+/// The three axes of the zero at `laid.zero`, each `length` long along its axis of the world, in the colour of the
+/// axis, over everything.
+fn axes_in_world(laid: SetupLaid, length: f64) -> Vec<Overlay> {
+    let stroke = Stroke { width: AXIS_WIDTH, dash: Dash::Solid, depth: OverDepth::OnTop };
+    Axis3::ALL
+        .into_iter()
+        .map(|axis| {
+            let tip = laid.zero + axis.unit().get() * length;
+            Overlay::Lines {
+                space: Space::World,
+                points: vec![laid.zero, tip],
+                role: OverlayRole::of_axis(axis),
+                stroke,
+            }
+        })
+        .collect()
+}
+
+impl Tool for SetupTool {
+    fn spec(&self) -> &ToolSpec {
+        &self.spec
+    }
+
+    /// What was selected before the command is taken at once: the copies of it.
+    fn start(&self, start: &ToolStart, _read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
+        Ok(usual::start_from_selection(&self.spec, start))
+    }
+
+    /// A copy of a part brought in goes into the slot; anything else laid there (the table) is refused at the click.
+    fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer {
+        match usual::fill_by_wants(&self.spec, state, pick) {
+            HitAnswer::Fill(put) if picked_copy(&put.value, &self.section).is_none() => {
+                HitAnswer::Refuse(told(&SetupSaid::PickNoCopy))
+            }
+            answer @ (HitAnswer::Fill(_)
+            | HitAnswer::Toggle(_)
+            | HitAnswer::Replace(_)
+            | HitAnswer::Finish(_)
+            | HitAnswer::Refuse(_)
+            | HitAnswer::HandOver(_)
+            | HitAnswer::Pass) => answer,
+        }
+    }
+
+    fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer {
+        PressAnswer::Pass
+    }
+
+    fn pointer(&self, _state: &ToolState, _at: &Pick, _read: &ToolRead<'_>) -> Follow {
+        Follow::Nothing
+    }
+
+    /// The live preview: the stock a veil over the copies with its edges, the three axes of the zero; and the two
+    /// arrows whose fields are the margins, on the right face and on the top of the stock.
+    fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
+        let Some(laid) = self.drafted(state, read) else { return Derived::default() };
+        let stock = laid.stock;
+        let look =
+            VeilLook { fill: OverlayRole::Stock, cover: Cover::Veil, outline: OverlayRole::Stock, width: STOCK_EDGE };
+        let longest = (stock.max.x - stock.min.x).max(stock.max.y - stock.min.y).max(stock.max.z - stock.min.z);
+        let inputs = box_veil(stock, look)
+            .into_iter()
+            .chain(axes_in_world(laid, longest * AXIS_SHARE))
+            .fold(OverlayList::default(), OverlayList::with);
+        let middle = stock.centre();
+        let handles = vec![
+            HandlePlace {
+                handle: self.side_arrow.clone(),
+                at: Point3 { x: stock.max.x, ..middle },
+                dir: Unit3::X,
+                rate: HandleRate::AsDragged,
+                item: HandleItem::Whole,
+            },
+            HandlePlace {
+                handle: self.top_arrow.clone(),
+                // a quarter of the depth in from the back of the top: clear of the axis Z of a zero at its middle
+                at: Point3 { y: stock.max.y - (stock.max.y - stock.min.y) * TOP_ARROW_IN, z: stock.max.z, ..middle },
+                dir: Unit3::Z,
+                rate: HandleRate::AsDragged,
+                item: HandleItem::Whole,
+            },
+        ];
+        Derived { inputs, handles, ..Derived::default() }
+    }
+
+    /// The setup held, made as one request on the section; the section's own check judges it.
+    fn request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft {
+        self.drafted_request(state, read)
+    }
+
+    fn back(&self, state: &ToolState) -> Back {
+        usual::release_every_pick(&self.spec, state)
+    }
+
+    /// The setup made, the tool is put down: one setup of these parts is what was asked.
+    fn after(&self, _state: &ToolState, _applied: &Made, _read: &ToolRead<'_>) -> After {
+        After::PutDown
+    }
+
+    fn reopen(&self, target: &ReopenTarget, _read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
+        usual::reopens_no_record(target)
+    }
+
+    fn hooks(&self) -> Option<&dyn FrameHooks> {
+        Some(self)
+    }
+}
+
+impl FrameHooks for SetupTool {
+    /// A click on nothing is refused in words, the tool staying in hand.
+    fn missed(&self, _state: &ToolState) -> Option<Refusal> {
+        Some(Refusal::said(qymcad_phrase::Phrase::new(key!("cam-setup-missed")), qymcad_doc::RefusalPlace::Whole))
+    }
+}
+
+/// A point of empty space over the table of the block brought in, inside the view the Machining frames on the table
+/// (the view of the CAD's [`qymcad_tool::kit::NOWHERE`] lies past its top): 20 mm over the middle of the block. Seen
+/// from
+/// the eye of the view, up over the front right, the line of sight through it runs down past the back of the block (at
+/// y = 35 where it reaches the top of the block, past the 30 of the block and the 32 of its stock) and past the back of
+/// the table (at y = 45 where it reaches the top of the table, past its 36): it meets nothing.
+const ABOVE_THE_TABLE: Point3 = Point3 { x: 20.0, y: 15.0, z: 30.0 };
+/// A margin the contract types: 5 mm, a stock sawn wider than the offered 2 mm.
+const TYPICAL_MARGIN: Length = Length::mm(5.0);
+/// How long Apply may take: one step of the document's section, held to the budget of "Bring part in".
+const APPLY: std::time::Duration = std::time::Duration::from_secs(10);
+/// How long one frame may take.
+const FRAME: std::time::Duration = std::time::Duration::from_millis(2000);
+
+impl SetupTool {
+    /// THE CONTRACT of the tool: on the block brought into the Machining, a click on its copy makes a setup of it - one
+    /// record more in the section, no side file more, one step named "Make setup"; a click on nothing is a miss.
+    ///
+    /// # Errors
+    ///
+    /// The code of the fixture is no code.
+    pub(crate) fn contract(&self) -> Result<ToolContract, KitFault> {
+        let made = Outcome::Section(SectionOutcome { code: crate::CODE.to_owned(), sides: 1, records: 2 });
+        Ok(ToolContract {
+            tool: self.spec.id.clone(),
+            taken: TakenBy::Command,
+            fixture: qymcad_tool::kit::fixture("block-in-machining")?,
+            fixtures: Vec::new(),
+            picks: vec![Aim::Face(qymcad_tool::kit::BLOCK.top())],
+            wrong: vec![WrongAim { aim: Aim::Space(ABOVE_THE_TABLE), refused: RefusalKind::Missed }],
+            // a margin typed makes the setup as the margins offered do: one setup more
+            typical: [&self.side, &self.top]
+                .into_iter()
+                .map(|field| FieldCase { field: field.clone(), typical: TYPICAL_MARGIN.mm, outcome: made.clone() })
+                .collect(),
+            items: Vec::new(),
+            sequences: Vec::new(),
+            reopened: Vec::new(),
+            words: Vec::new(),
+            // every place of the zero makes the setup
+            modes: ZeroAt::ALL
+                .into_iter()
+                .map(|place| {
+                    let chosen = ModeIs { group: self.zero.clone(), choice: ChoiceKey::new(zero_code(place))? };
+                    Ok(ModeCase { mode: chosen, outcome: ModeOutcome::Builds(made.clone()) })
+                })
+                .collect::<Result<Vec<ModeCase>, KitFault>>()?,
+            switches: Vec::new(),
+            result: made.clone(),
+            node: None,
+            undo: Some(builtin(key!("cam-step-setup-add"))),
+            undo_steps: 1,
+            kernel_refusal: None,
+            upstream: None,
+            dependency: None,
+            contexts: vec![ContextCase { context: ContextKind::RootPart, outcome: ModeOutcome::Builds(made) }],
+            curves: Vec::new(),
+            budget: Budget { apply: APPLY, frame: FRAME },
+            skips: vec![Skip { point: ContractPoint::Reopen, why: SkipWhy::NoNode }],
+        })
+    }
+}

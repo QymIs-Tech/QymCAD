@@ -4,9 +4,13 @@
 //! settings and its help come with it. It holds its head and its panel "Work plan".
 
 mod bring_in;
+mod command;
 mod laid;
+mod marks;
 mod plan;
 mod section;
+mod setup_tool;
+mod setups;
 
 use std::sync::Arc;
 
@@ -16,7 +20,7 @@ use qymcad_tool::kit::{KitFault, bench_id, builtin};
 use qymcad_tool::{
     ActOutcome, ActionCode, AddOnSwitch, BenchHead, BenchKind, BenchView, CardKey, Claim, DeclaredCard, DeclaredPanel,
     IconId, IconRef, Lit, PanelCode, PanelSlot, PanelSpec, RegisterRefusal, Registrar, SectionCode, SectionUse,
-    UiEvent, Workbench, WorkbenchId,
+    UiEvent, ViewLayout, ViewOver, Workbench, WorkbenchId,
 };
 
 /// The code of the Machining: its workbench, its settings, its panels and its section of the document are kept under it.
@@ -69,6 +73,10 @@ impl MachiningBench {
         reg.command(bring_in.command()?);
         reg.contract(bring_in.contract()?);
         reg.tool(Arc::new(bring_in));
+        let setup = setup_tool::SetupTool::new(&self.id)?;
+        reg.command(setup.command()?);
+        reg.contract(setup.contract()?);
+        reg.tool(Arc::new(setup));
         reg.panel(PanelSpec { key: self.plan.clone(), slot: PanelSlot::Left, title: builtin(key!("cam-plan-title")) });
         reg.help(WorkbenchHelp {
             section: self.help.clone(),
@@ -159,6 +167,12 @@ impl Workbench for MachiningBench {
         if self.shows_its_own(view) { laid::laid(view, &self.section) } else { qymcad_tool::BenchLaid::default() }
     }
 
+    /// The stock and the zero of every setup, laid over the copies; nothing while the CAD stands.
+    fn layouts(&self, view: &BenchView<'_>, over: &ViewOver<'_>) -> Vec<Arc<dyn ViewLayout>> {
+        let laid = self.shows_its_own(view).then(|| marks::SetupMarks::lay(view, over, &self.section)).flatten();
+        laid.map(|laid| -> Arc<dyn ViewLayout> { Arc::new(laid) }).into_iter().collect()
+    }
+
     /// A part brought in whose source changed in the CAD, or is gone from it.
     fn after_rebuild(&self, view: &BenchView<'_>, shapes: &dyn qymcad_tool::BodyShapes) -> Vec<qymcad_tool::Watched> {
         plan::watched(view, &self.section, shapes)
@@ -167,5 +181,13 @@ impl Workbench for MachiningBench {
     /// The parts brought in, kept in the Machining's own section of the document.
     fn section(&self) -> SectionUse {
         SectionUse::Own(self.section.clone())
+    }
+
+    /// The parts brought in, the setups and the operations the section holds; none for bytes that do not read.
+    fn section_records(&self, section: &qymcad_doc::Section) -> u32 {
+        qymcad_cam::read_section(section.main()).map_or(0, |held| {
+            let count = held.parts().count() + held.setups().count() + held.operations().count();
+            qymcad_value::count32(count)
+        })
     }
 }

@@ -267,6 +267,8 @@ icons! {
     MachiningBench = "machining/machining";
     /// Machining: bring a part in, a part lowered onto the table of the machine.
     MachiningBringIn = "machining/bring_in";
+    /// Machining: a setup, a part in a see-through stock on the table, the zero at a corner of its top.
+    MachiningSetup = "machining/setup";
 }
 
 impl IconId {

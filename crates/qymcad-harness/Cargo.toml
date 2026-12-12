@@ -13,6 +13,8 @@ publish = false
 # contract, the chain of real use and the generated chains of edits. A development crate: nothing of the program
 # depends on it.
 [dependencies]
+# the data of the CAM the chain of real use and the checks of the Machining read back
+qymcad-cam.workspace = true
 qymcad-ui.workspace = true
 qymcad.workspace = true
 qymcad-math.workspace = true
@@ -44,8 +46,6 @@ zip.workspace = true
 workspace = true
 
 [dev-dependencies]
-# the data of the CAM the checks of the Machining read back (tests/harness/machining.rs)
-qymcad-cam.workspace = true
 egui-phosphor.workspace = true
 qymcad-icons.workspace = true
 qymcad-scheme.workspace = true

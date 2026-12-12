@@ -4405,12 +4405,14 @@ dependencies = [
  "qymcad-ops",
  "qymcad-phrase",
  "qymcad-pick",
+ "qymcad-raster",
  "qymcad-scene",
  "qymcad-select",
  "qymcad-settings",
  "qymcad-sketch",
  "qymcad-tool",
  "qymcad-value",
+ "qymcad-view",
  "qymcad-words",
 ]
 
@@ -4635,6 +4637,7 @@ name = "qymcad-raster"
 version = "0.2.0"
 dependencies = [
  "image",
+ "proptest",
  "qymcad-curve2",
  "qymcad-doc",
  "qymcad-jobs",
