@@ -64,9 +64,7 @@ impl SetupMarks {
         // operation the tool in hand changes is shown by its preview, as it will stand.
         let changed = view.reopened.and_then(crate::named::record_of::<qymcad_cam::OperationId>);
         for entry in section.operations().filter(|entry| Some(entry.id) != changed) {
-            let qymcad_cam::OperationKind::Contour(record) = &entry.op.kind;
-            let asked = crate::contours::ContourAsked { setup: entry.op.setup, record: record.clone() };
-            marks.extend(crate::contour_tool::path_in_world(&asked, &section).unwrap_or_default());
+            marks.extend(crate::path_view::path_in_world(entry.op, &section).unwrap_or_default());
         }
         (!marks.is_empty()).then_some(SetupMarks { marks })
     }

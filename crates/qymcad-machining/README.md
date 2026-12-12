@@ -37,7 +37,7 @@ The tool "Cut contour" takes a flat face of a copy - its outer loop - or edges o
 selected before it at once or clicked, read off the copy the view shows into the chain a contour keeps (`chain.rs`):
 exact curves in their plane, named after their edges. The depth stands at an arrow down at the chain, from the top of
 the stock down to the chain until typed; the cutter's diameter and the step down in the box; "Inside" on its bar. The
-path is drawn before Enter as `qymcad_cam::contour_path` computes it and `Toolpath::drawn` lays it, in the four
+path is drawn before Enter as `qymcad_cam::operation_path` computes it (`path_view.rs`, the one path of any operation for the preview, the view at rest and the program) and `Toolpath::drawn` lays it, in the four
 colours of a path (cut, rapid, lead, plunge); a path refused is said and Enter makes nothing; a part with no setup is
 said. Enter adds the contour to the last setup of its part as one step, read from one request by `contours.rs`. At
 rest the path of every operation stands in the view beside the setups, drawn as the preview drew it; the operation

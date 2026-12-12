@@ -66,8 +66,6 @@ The tool "Contour": the cutter run outside or inside a closed chain on a copy of
 
 - `pub(crate) const TOOL: &str` - The code of the tool and of its command.
 - `const DEPTH_ARROW: &str` - The arrow down at the chain that drives the depth.
-- `const PATH_LINE: f64` - The width of the lines of the path drawn, points: a line of a sketch at rest, so the path reads beside the edges.
-- `const RAPID_DASH: f64` - The dash of a rapid, points: the rapids of a path read apart from its cuts as a broken line.
 - `const FIRST_DIAMETER: f64` - The cutter of a first contour, mm: the common end mill of a router.
 - `const MOST_LENGTH: f64` - The most a length of the tool takes, mm: a metre, past any part of a router's table.
 - `pub(crate) struct ContourTool` - The tool.
@@ -79,10 +77,6 @@ The tool "Contour": the cutter run outside or inside a closed chain on a copy of
 - `struct Drafted` - A contour the tool holds, with the data of the section it reads against.
 - `fn chain_slot(chain: &SlotKey) -> SlotSpec` - The slot of the chain: a flat face of a copy or its edges; what was selected before the command is taken at once.
 - `fn length_spec() -> ValueSpec` - The spec of a length of the tool: above 0 up to a metre.
-- `fn run_look(kind: RunKind) -> RunLook` - The look of a run of a path: its role by its kind, the rapids dashed, hidden where the part stands in front.
-- `struct RunLook` - How a run of a path is drawn.
-- `pub(crate) fn path_of(asked: &ContourAsked, held: &CamSection) -> Result<qymcad_cam::PathOf, Refusal>` - THE PATH OF A CONTOUR as the section holds its setup and its part ([`contour_path`]): the one computing of it for the preview, the view at rest and the program written.
-- `pub(crate) fn path_in_world(asked: &ContourAsked, held: &CamSection) -> Result<Vec<Overlay>, Refusal>` - THE PATH OF A CONTOUR LAID IN THE WORLD: every run of the path computed ([`contour_path`]) drawn by the toolpath's one drawing, its points carried from the frame of the setup to the world by the setup's zero - the preview of the tool and the path of an operation at rest drawn alike.
 - `impl Tool for ContourTool`
   - `fn spec(&self) -> &ToolSpec`
   - `fn start(&self, start: &ToolStart, _read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - What was selected before the command is taken at once: the faces and edges of it.
@@ -116,6 +110,8 @@ A 2D contour of the Machining's section as a request names it: the chain picked 
 - `impl Said for ContourSaid`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
+- `impl ContourAsked`
+  - `pub(crate) fn operation(&self) -> qymcad_cam::CamOperation` - The operation the contour asked is, before it is made: unnamed, in its setup.
 - `pub(crate) struct ContourAsked` - A contour as a request asks it: the setup it is cut in, and its record.
 - `pub(crate) fn contour_asked(request: &SectionRequest, read: ChainRead<'_>) -> Result<ContourAsked, Refusal>` - THE CONTOUR `request` ASKS: the chain its picks make on a copy ([`chain_of`]), cut in the last setup of that part; outside the chain, or inside where its switch is on; the cutter of the diameter typed (6 mm untyped) with a step down and arc leads of half of it unless a step is typed; down from the top of the stock by the depth typed, to the chain where none is.
 
@@ -240,6 +236,17 @@ The program of an operation written for the controller of its setup: the path of
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 - `pub(crate) fn file_of(section: &CamSection, operation: OperationId, words: &dyn ShownWords) -> Result<BenchFile, Refusal>` - THE FILE OF THE OPERATION `operation` of `section`: its path computed, laid as a program - its cutter changed in, the spindle on at its speed, the moves, the spindle off - written for the controller of its setup, offered as `NN_<its name>` with the controller's extension.
+
+## `qymcad_machining::path_view`
+
+The path of an operation as the Machining shows and writes it: computed by the one door of the CAM's data
+
+- `const PATH_LINE: f64` - The width of the lines of the path drawn, points: a line of a sketch at rest, so the path reads beside the edges.
+- `const RAPID_DASH: f64` - The dash of a rapid, points: the rapids of a path read apart from its cuts as a broken line.
+- `pub(crate) fn path_of(op: &CamOperation, held: &CamSection) -> Result<PathOf, Refusal>` - THE PATH OF THE OPERATION `op` as the section holds its setup and its part ([`operation_path`]).
+- `pub(crate) fn path_in_world(op: &CamOperation, held: &CamSection) -> Result<Vec<Overlay>, Refusal>` - THE PATH OF THE OPERATION `op` LAID IN THE WORLD: every run of its path drawn by the toolpath's one drawing, its points carried from the frame of the setup to the world by the setup's zero - the preview of a tool and the path at rest drawn alike.
+- `struct RunLook` - How a run of a path is drawn.
+- `fn run_look(kind: RunKind) -> RunLook` - The look of a run of a path: its role by its kind, the rapids dashed, hidden where the part stands in front.
 
 ## `qymcad_machining::plan`
 

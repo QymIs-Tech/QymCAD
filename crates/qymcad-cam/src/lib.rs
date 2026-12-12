@@ -37,7 +37,7 @@ pub use operation::{
     CamOperation, ChainEdge, ChainTaken, ContourRecord, ContourSide, Cutter, HeightAt, HeightFrom, JobValues,
     OpHeights, OpLeads, OpRates, OperationEntry, OperationKind,
 };
-pub use path::{PathInput, PathOf, contour_path};
+pub use path::{OperationInput, PathInput, PathOf, contour_path, operation_path};
 pub use print::{Drift, Fingerprint, Seen, drift};
 pub use records::{OperationChangeAsk, RecordOp, SetupChangeAsk};
 pub use refusal::CamRefusal;

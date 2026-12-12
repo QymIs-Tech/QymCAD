@@ -1,17 +1,16 @@
 //! The program of an operation written for the controller of its setup: the path of the operation computed as the
-//! preview and the view compute it ([`crate::contour_tool::path_of`]) and laid as the steps of a program - the tool,
+//! preview and the view compute it ([`crate::path_view::path_of`]) and laid as the steps of a program - the tool,
 //! the spindle, the moves, the spindle stopped - then written by the post as the text of one file, named by the
 //! operation's place in the plan. The one job owned here: one operation made the bytes of one file the person chooses
 //! where to write.
 
-use qymcad_cam::{CamSection, OperationId, OperationKind};
+use qymcad_cam::{CamSection, OperationId};
 use qymcad_doc::Refusal;
 use qymcad_phrase::{Arg, DisplayName, Phrase, Said, ShownWords, Tone, key};
 use qymcad_post::{Job, ProgramInfo, ProgramUnits, built_in_controller, emit};
 use qymcad_tool::BenchFile;
-use qymcad_toolpath::{ProgramWriter, Spindle, SpindleTurn, ToolChange, ToolDiameter};
+use qymcad_toolpath::{ProgramWriter, Spindle, SpindleTurn, ToolChange};
 
-use crate::contours::ContourAsked;
 use crate::named::record_name;
 use crate::section::told;
 
@@ -59,15 +58,13 @@ pub(crate) fn file_of(
     let gone = || told(&OutputSaid::NoOperation);
     let place = section.operations().position(|entry| entry.id == operation).ok_or_else(gone)?;
     let op = section.operation(operation).ok_or_else(gone)?;
-    let OperationKind::Contour(record) = &op.kind;
-    let asked = ContourAsked { setup: op.setup, record: record.clone() };
-    let path = crate::contour_tool::path_of(&asked, section)?;
+    let path = crate::path_view::path_of(op, section)?;
     let setup = section.setup(op.setup).ok_or_else(gone)?;
-    let values = record.job_values().map_err(|refusal| told(&refusal))?;
-    let diameter = record.cutter.size.diameter;
-    let about = Phrase::new(key!("cam-tool-flat-end-mill")).with("diameter", Arg::length_digits(diameter.mm));
+    let values = op.kind.job_values().map_err(|refusal| told(&refusal))?;
+    let diameter = values.tool.diameter();
+    let size = Arg::length_digits(diameter.length().mm);
+    let about = Phrase::new(key!("cam-tool-flat-end-mill")).with("diameter", size);
     let mut writer = ProgramWriter::new();
-    let diameter = ToolDiameter::new(diameter).map_err(|refusal| told(&refusal))?;
     writer.tool_change(ToolChange { number: values.number, about: DisplayName::Made(about), diameter });
     let spindle = Spindle::On { speed: values.spindle, turn: SpindleTurn::Clockwise };
     writer.spindle(spindle).map_err(|refusal| told(&refusal))?;

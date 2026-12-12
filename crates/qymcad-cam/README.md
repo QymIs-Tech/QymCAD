@@ -24,7 +24,7 @@ leads and direction (`qymcad_toolpath::Direction`); its values are checked by th
 on the copy its part holds now; one kept from a copy before stays, stale, until it is changed. The operations keep the order they are
 cut in. Making, changing and removing a setup and an operation are operations of the section too, through the same
 `apply`; a setup removed takes its operations, a part a setup machines is not taken out. The path of a contour is
-computed from its record, its setup and its part (`contour_path`), never kept: a chain not level in the setup or of an
+computed from its record, its setup and its part (`operation_path`, by its kind), never kept: a chain not level in the setup or of an
 earlier copy is refused. Every refusal is a `CamRefusal` said in words.
 
 ## Doors
@@ -35,6 +35,7 @@ earlier copy is refused. Every refusal is a `CamRefusal` said in words.
 - `CamSection::measured`, `SetupLaid` - THE measure of a setup: the box of its stock and the point of its zero
 - `CamOperation`, `CamOperation::chain`, `OperationKind`, `OperationId`, `OperationEntry`, `ContourRecord`, `ContourRecord::of`, `ContourRecord::values_refused`, `ContourRecord::job_values`, `JobValues`, `ChainTaken`, `ChainTaken::contour`, `ChainEdge`, `ContourSide`, `Cutter`, `Cutter::DEFAULT`, `Cutter::mill`, `OpHeights`, `OpHeights::DEFAULT`, `HeightAt`, `HeightFrom`, `OpRates`, `OpRates::DEFAULT`, `OpLeads`, `CamSection::operations`, `CamSection::operation`, `CamSection::operations_of` - an operation of a setup and the values it was asked with
 - `CamOp`, `RecordOp`, `ImportAsk`, `ReimportAsk`, `RemoveAsk`, `SetupChangeAsk`, `OperationChangeAsk`, `Bring`, `CopyHeld`, `check`, `apply`, `Applied`, `Made` - the operations of the section, checked and applied purely into a change of the add-on's section; a copy not taken yet is judged by its sources and not applied
+- `operation_path`, `OperationInput`, `CamOperation::part`, `OperationKind::job_values` - THE path and the values of any operation, by its kind
 - `contour_path`, `PathInput`, `PathOf` - THE path of a contour: its chain carried from the copy into the XY plane of its setup, the heights resolved against the stock, the chain and the zero, the 2D profile of `qymcad-toolpath` run; the preview, the path at rest and the program read only this
 - `Fingerprint`, `Drift`, `Seen`, `drift` - whether a part changed in the CAD since it was copied, or was only rebuilt
 - `read_section`, `write_section`, `SECTION_VERSION` - the main bytes of the section, with their own version
@@ -44,5 +45,5 @@ earlier copy is refused. Every refusal is a `CamRefusal` said in words.
 - depend on the kernel, the session, a workbench or the interface: the shape bytes come in as values, the refusals go
   out as phrases
 - change a section other than through `apply`
-- compute the path of an operation anywhere but `contour_path`, or offset a curve itself
+- compute the path of an operation anywhere but `operation_path` (`contour_path` for a contour), or offset a curve itself
 - raise the schema of the document: the section's own version moves instead

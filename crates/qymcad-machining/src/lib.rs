@@ -12,6 +12,7 @@ mod laid;
 mod marks;
 mod named;
 mod output;
+mod path_view;
 mod plan;
 mod section;
 mod setup_tool;

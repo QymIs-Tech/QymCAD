@@ -86,6 +86,9 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
 - `pub struct CamOperation` - An operation of a setup.
 - `impl CamOperation`
   - `pub fn chain(&self) -> &ChainTaken` - The chain it runs along: the part whose copy it cuts on is its part.
+  - `pub fn part(&self) -> PartCopyId` - The part whose copy it cuts.
+- `impl OperationKind`
+  - `pub fn job_values(&self) -> Result<JobValues, InputRefusal>` - The values of the operation as the toolpath takes them, whatever its kind ([`ContourRecord::job_values`]).
 - `pub enum OperationKind` - What an operation does.
 - `pub struct ContourRecord` - THE 2D CONTOUR as the document keeps it.
 - `pub struct ChainEdge` - One edge of a chain: the copy's name of it and its curve in the plane of the chain.
@@ -119,6 +122,8 @@ The toolpath of an operation, computed from its record, the setup it is cut in a
 
 - `pub struct PathInput` - What a path is computed from: the operation, the setup it is cut in as measured, the part its chain lies on.
 - `pub struct PathOf` - What a path was computed as: the moves in the frame of the setup - its zero the origin, the axes of the world, as the machine reads them - and where that zero stands in the world.
+- `pub struct OperationInput` - What the path of any operation is computed from: the operation, its setup as measured, the part it cuts.
+- `pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF AN OPERATION, whatever its kind: the one door the preview of its tool, the view at rest and the program written read a path by, each kind computed by its strategy ([`contour_path`] for a contour).
 - `pub fn contour_path(input: PathInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A CONTOUR: its chain carried from the copy into the world by where the copy stands, laid on the XY plane of the setup, its heights resolved against the top of the stock, the chain and the zero, the 2D profile run.
 - `struct HeightRefs` - What the heights of an operation are measured from, in the frame of the setup.
 - `fn heights_of(heights: OpHeights, refs: HeightRefs) -> Result<Heights, qymcad_toolpath::InputRefusal>` - The four heights resolved, each its reference plus its offset, checked in their order by the toolpath.

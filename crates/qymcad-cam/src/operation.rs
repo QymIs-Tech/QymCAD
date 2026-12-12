@@ -34,6 +34,25 @@ impl CamOperation {
             OperationKind::Contour(contour) => &contour.chain,
         }
     }
+
+    /// The part whose copy it cuts.
+    #[must_use]
+    pub fn part(&self) -> PartCopyId {
+        self.chain().part
+    }
+}
+
+impl OperationKind {
+    /// The values of the operation as the toolpath takes them, whatever its kind ([`ContourRecord::job_values`]).
+    ///
+    /// # Errors
+    ///
+    /// The refusal of the first maker that refuses.
+    pub fn job_values(&self) -> Result<JobValues, InputRefusal> {
+        match self {
+            OperationKind::Contour(contour) => contour.job_values(),
+        }
+    }
 }
 
 /// What an operation does. One variant per strategy; the pocket, the face and the drill come as variants of their own.

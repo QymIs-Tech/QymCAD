@@ -3,17 +3,17 @@
 //! setup. What was selected before the command is taken at once; with nothing selected the tool waits for a click on
 //! a face or an edge of a copy. The depth stands at an arrow down at the chain, the cutter's diameter and the step down
 //! in the box beside it, the side on the bar. The path is drawn before Enter as the path is computed
-//! ([`qymcad_cam::contour_path`]); a path refused is said in words and Enter makes nothing. The one job owned here: the
+//! ([`crate::path_view`]); a path refused is said in words and Enter makes nothing. The one job owned here: the
 //! tool, its spec and its command; what it makes is a request on the Machining's section, read by
 //! [`crate::contours`].
 
-use qymcad_cam::{CamSection, ContourSide, HeightFrom, OperationId, OperationKind, PathInput, contour_path};
+use qymcad_cam::{CamSection, ContourSide, HeightFrom, OperationId, OperationKind};
 use qymcad_doc::{ElementOf, ItemRef, Refusal, TopoKind, ValueInput};
 use qymcad_math::{Length, Point3, Unit3, tol};
 use qymcad_notice::Notice;
 use qymcad_phrase::key;
 use qymcad_pick::{PickScope, WantKind, Wants};
-use qymcad_raster::{Dash, OverDepth, Overlay, OverlayList, OverlayRole, Space, Stroke};
+use qymcad_raster::OverlayList;
 use qymcad_select::{Picked, SubRef};
 use qymcad_tool::kit::{KitFault, builtin, head};
 use qymcad_tool::{
@@ -26,7 +26,6 @@ use qymcad_tool::{
     SlotSpec, SlotValue, SwitchCase, SwitchIs, SwitchKey, SwitchLook, SwitchSpec, TakenBy, Takes, TakesBefore, Tool,
     ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WorkbenchId, WrongAim, usual,
 };
-use qymcad_toolpath::RunKind;
 use qymcad_value::{NumberKind, Quantity, Range, ValueSpec, ZeroRule};
 
 use crate::chain::ChainRead;
@@ -34,16 +33,13 @@ use crate::command::{BarCommand, bar_row};
 use crate::contours::{CHAIN, ContourAsked, DEPTH, DIAMETER, INSIDE, STEP, contour_asked};
 use crate::laid::copy_item;
 use crate::named::{kind_of, put_of, record_of, reopened};
+use crate::path_view::path_in_world;
 use crate::section::{CamStep, held_in};
 
 /// The code of the tool and of its command.
 pub(crate) const TOOL: &str = "contour";
 /// The arrow down at the chain that drives the depth.
 const DEPTH_ARROW: &str = "depth-arrow";
-/// The width of the lines of the path drawn, points: a line of a sketch at rest, so the path reads beside the edges.
-const PATH_LINE: f64 = 1.5;
-/// The dash of a rapid, points: the rapids of a path read apart from its cuts as a broken line.
-const RAPID_DASH: f64 = 4.0;
 /// The cutter of a first contour, mm: the common end mill of a router.
 const FIRST_DIAMETER: f64 = 6.0;
 /// The most a length of the tool takes, mm: a metre, past any part of a router's table.
@@ -247,62 +243,6 @@ fn length_spec() -> ValueSpec {
     ValueSpec { quantity: Quantity::Length, range, number: NumberKind::Real, zero: ZeroRule::Refused }
 }
 
-/// The look of a run of a path: its role by its kind, the rapids dashed, hidden where the part stands in front.
-fn run_look(kind: RunKind) -> RunLook {
-    let solid = Stroke { width: PATH_LINE, dash: Dash::Solid, depth: OverDepth::Hidden };
-    match kind {
-        RunKind::Cut => RunLook { role: OverlayRole::PathCut, stroke: solid },
-        RunKind::Rapid => RunLook {
-            role: OverlayRole::PathRapid,
-            stroke: Stroke { dash: Dash::Dashed { length: RAPID_DASH }, ..solid },
-        },
-        RunKind::Lead => RunLook { role: OverlayRole::PathLead, stroke: solid },
-        RunKind::Plunge => RunLook { role: OverlayRole::PathPlunge, stroke: solid },
-    }
-}
-
-/// How a run of a path is drawn.
-#[derive(Clone, Copy, Debug)]
-struct RunLook {
-    /// Its colour by role.
-    role: OverlayRole,
-    /// Its line.
-    stroke: Stroke,
-}
-
-/// THE PATH OF A CONTOUR as the section holds its setup and its part ([`contour_path`]): the one computing of it for
-/// the preview, the view at rest and the program written.
-///
-/// # Errors
-///
-/// The setup or the part is gone, the setup does not measure, the path is refused.
-pub(crate) fn path_of(asked: &ContourAsked, held: &CamSection) -> Result<qymcad_cam::PathOf, Refusal> {
-    let told = |refusal: qymcad_cam::CamRefusal| crate::section::told(&refusal);
-    let setup = asked.setup;
-    let setup = held.setup(setup).ok_or_else(|| told(qymcad_cam::CamRefusal::NoSuchSetup { setup }))?;
-    let laid = held.measured(setup).map_err(told)?;
-    let part = held.part(asked.record.chain.part).ok_or_else(|| told(qymcad_cam::CamRefusal::ChainNotOfCopy))?;
-    contour_path(PathInput { contour: &asked.record, setup: laid, part }).map_err(told)
-}
-
-/// THE PATH OF A CONTOUR LAID IN THE WORLD: every run of the path computed ([`contour_path`]) drawn by the toolpath's
-/// one drawing, its points carried from the frame of the setup to the world by the setup's zero - the preview of the
-/// tool and the path of an operation at rest drawn alike. The refusal of a path that is not computed.
-pub(crate) fn path_in_world(asked: &ContourAsked, held: &CamSection) -> Result<Vec<Overlay>, Refusal> {
-    let path = path_of(asked, held)?;
-    let zero = path.zero.to_vec();
-    Ok(path
-        .toolpath
-        .drawn(tol::SAG_MAX)
-        .into_iter()
-        .map(|run| {
-            let look = run_look(run.kind);
-            let points = run.points.into_iter().map(|p| p + zero).collect();
-            Overlay::Lines { space: Space::World, points, role: look.role, stroke: look.stroke }
-        })
-        .collect())
-}
-
 impl Tool for ContourTool {
     fn spec(&self) -> &ToolSpec {
         &self.spec
@@ -360,7 +300,7 @@ impl Tool for ContourTool {
                 item: HandleItem::Whole,
             }];
         }
-        match path_in_world(&asked, &held) {
+        match path_in_world(&asked.operation(), &held) {
             Ok(lines) => derived.inputs = lines.into_iter().fold(OverlayList::default(), OverlayList::with),
             Err(refusal) => derived.says.push(Notice::of(&refusal)),
         }
@@ -371,7 +311,7 @@ impl Tool for ContourTool {
     fn request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft {
         let refused = |refusal| Draft::Refused(DraftRefusal { refusal, at: InputRef::Whole });
         match self.drafted(state, read) {
-            Ok(Some(drafted)) => match path_in_world(&drafted.asked, &drafted.held) {
+            Ok(Some(drafted)) => match path_in_world(&drafted.asked.operation(), &drafted.held) {
                 Ok(_) => self.drafted_request(state, read),
                 Err(refusal) => refused(refusal),
             },

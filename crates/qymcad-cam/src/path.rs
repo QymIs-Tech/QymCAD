@@ -31,6 +31,30 @@ pub struct PathOf {
     pub zero: Point3,
 }
 
+/// What the path of any operation is computed from: the operation, its setup as measured, the part it cuts.
+#[derive(Clone, Copy, Debug)]
+pub struct OperationInput<'a> {
+    /// The operation.
+    pub op: &'a crate::CamOperation,
+    /// Its setup as it stands.
+    pub setup: SetupLaid,
+    /// The part it cuts.
+    pub part: &'a ImportedPart,
+}
+
+/// THE PATH OF AN OPERATION, whatever its kind: the one door the preview of its tool, the view at rest and the program
+/// written read a path by, each kind computed by its strategy ([`contour_path`] for a contour).
+///
+/// # Errors
+///
+/// The refusal of the strategy of its kind.
+pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal> {
+    let OperationInput { op, setup, part } = input;
+    match &op.kind {
+        crate::OperationKind::Contour(contour) => contour_path(PathInput { contour, setup, part }),
+    }
+}
+
 /// THE PATH OF A CONTOUR: its chain carried from the copy into the world by where the copy stands, laid on the XY plane
 /// of the setup, its heights resolved against the top of the stock, the chain and the zero, the 2D profile run.
 ///

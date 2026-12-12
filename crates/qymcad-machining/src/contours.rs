@@ -47,6 +47,14 @@ impl Said for ContourSaid {
     }
 }
 
+impl ContourAsked {
+    /// The operation the contour asked is, before it is made: unnamed, in its setup.
+    pub(crate) fn operation(&self) -> qymcad_cam::CamOperation {
+        let kind = qymcad_cam::OperationKind::Contour(self.record.clone());
+        qymcad_cam::CamOperation { setup: self.setup, name: None, kind }
+    }
+}
+
 /// A contour as a request asks it: the setup it is cut in, and its record.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ContourAsked {
