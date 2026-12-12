@@ -1067,6 +1067,7 @@ THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of
 
 - `pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch)` - THE HOUSING BROUGHT INTO THE MACHINING AND SET UP: switched on, chosen, the side of the housing selected and brought in as one step, the copy measured as the housing, its copy in the section; its copy clicked and a setup made of it, one record more; the CAD worked in again after.
 - `fn set_up(driver: &mut Driver, aim: &Aim) -> Result<(), DriverError>` - The copy at `aim` clicked, "Set up" run on it, Enter: a setup of the copy with the margins and the zero it offers.
+- `fn change_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE SETUP REOPENED FROM ITS ROW OF THE PLAN AND CHANGED: its row double-clicked, its side margin typed 5, Enter - the one setup has the side margin 5.
 - `fn the_housing_brought(driver: &mut Driver) -> Result<StepKind, DriverError>` - Whether the one part brought in is the housing - its copy as wide, deep and tall as the housing - and the section holds it alone.
 - `fn holds(driver: &mut Driver, records: u32) -> Result<StepKind, DriverError>` - Whether the Machining's section holds the one copy and `records` records (the part, then its setup).
 

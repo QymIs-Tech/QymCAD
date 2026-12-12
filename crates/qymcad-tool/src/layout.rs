@@ -367,7 +367,9 @@ pub fn section_open(spec: &ToolSpec, state: &ToolState, at: u32) -> bool {
 #[must_use]
 pub fn waits_for_its_slot(field: &FieldSpec, state: &ToolState) -> bool {
     match &field.anchor {
-        crate::FieldAnchor::AtSlot(slot) => state.editing.record().is_none() && state.values(slot).is_empty(),
+        crate::FieldAnchor::AtSlot(slot) => {
+            state.editing.kind() == crate::EditingKind::New && state.values(slot).is_empty()
+        }
         crate::FieldAnchor::InBox | crate::FieldAnchor::AtHandle(_) => false,
     }
 }

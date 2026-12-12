@@ -473,7 +473,8 @@ impl Recipe for Connector {
             | Editing::SketchItem(_)
             | Editing::CompPattern(_)
             | Editing::Param(_)
-            | Editing::Mate(_) => self.made(inputs, read)?,
+            | Editing::Mate(_)
+            | Editing::AddOn(_) => self.made(inputs, read)?,
         };
         Ok(Product::Operation(Box::new(request)))
     }
@@ -486,7 +487,8 @@ impl Recipe for Connector {
             | ReopenTarget::Relation(_)
             | ReopenTarget::SketchItem(_)
             | ReopenTarget::CompPattern(_)
-            | ReopenTarget::Mate(_) => usual::reopen_from_values(&self.spec, target, read),
+            | ReopenTarget::Mate(_)
+            | ReopenTarget::AddOn(_) => usual::reopen_from_values(&self.spec, target, read),
         }
     }
 

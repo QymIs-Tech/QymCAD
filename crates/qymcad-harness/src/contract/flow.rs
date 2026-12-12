@@ -635,7 +635,8 @@ impl Run<'_> {
                     | Reopens::Primitive(_)
                     | Reopens::SketchItem(_)
                     | Reopens::CompPattern
-                    | Reopens::Connector => None,
+                    | Reopens::Connector
+                    | Reopens::AddOn(_) => None,
                 })
             })
             .flatten()

@@ -35,7 +35,7 @@ pub(super) fn resized(state: &ToolState, at: CornerAt) -> Draft {
 /// THE ARC OF A ROUNDED CORNER REOPENED: the box of its size at the arc, its radius read from the dimension it keeps
 /// (or as it stands), the way of the rounding by the radius.
 pub(super) fn reopened(spec: &ToolSpec, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-    let record = target.record();
+    let Some(record) = target.record() else { return Err(target.gone()) };
     let gone = || Refusal::gone(record);
     let mut state = usual::reopen_from_values(spec, target, read)?;
     let sketch = read.doc.sketch_of(record).and_then(|id| read.doc.sketch(id)).ok_or_else(gone)?;

@@ -5,28 +5,30 @@
 //! one job owned here: the tool, its spec, its command and its contract; what it makes is a request on the Machining's
 //! section, read by [`crate::setups`].
 
-use qymcad_cam::{Margins, SetupLaid, ZeroAt};
-use qymcad_doc::{Axis3, Refusal, ValueInput};
+use qymcad_cam::{Margins, Setup, SetupLaid, Stock, ZeroAt};
+use qymcad_doc::{Axis3, ItemRef, Refusal, ValueInput};
 use qymcad_math::{Length, Point3, Unit3};
 use qymcad_phrase::key;
 use qymcad_pick::{PickScope, WantKind, Wants};
 use qymcad_raster::{Cover, Dash, OverDepth, Overlay, OverlayList, OverlayRole, Space, Stroke, VeilLook, box_veil};
+use qymcad_select::Picked;
 use qymcad_tool::kit::{KitFault, builtin, head};
 use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxLayout, BoxPlace, Budget, ChoiceKey, CommandRow, Condition, ContextCase,
-    ContextKind, ContractPoint, Derived, Draft, Drives, Ends, FieldAnchor, FieldCase, FieldDefault, FieldKey, FieldSet,
-    FieldSpec, FieldValue, Flow, Follow, FrameHooks, HandleItem, HandleKey, HandleKind, HandlePlace, HandleRate,
-    HandleSpec, HitAnswer, IconId, Made, ModeCase, ModeChoice, ModeGroup, ModeIs, ModeKey, ModeOutcome, Naming, Need,
-    OpCode, Outcome, Pick, PressAnswer, PressKey, PreviewKind, Product, ProductKind, RefusalKind, Remember,
-    ReopenTarget, Reset, SectionCode, SectionOutcome, SectionRequest, Shown, Skip, SkipWhy, SlotKey, SlotPut, SlotSpec,
-    TakenBy, Takes, TakesBefore, Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WorkbenchId,
-    WrongAim, usual,
+    ContextKind, Derived, Draft, Drives, Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldEntry, FieldKey,
+    FieldOrigin, FieldSet, FieldSpec, FieldValue, Flow, Follow, FrameHooks, HandleItem, HandleKey, HandleKind,
+    HandlePlace, HandleRate, HandleSpec, HitAnswer, IconId, Made, ModeCase, ModeChoice, ModeGroup, ModeIs, ModeKey,
+    ModeOutcome, Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey, PreviewKind, Product, ProductKind,
+    ProductSet, RefusalKind, Remember, ReopenTarget, Reopens, Reset, SectionCode, SectionOutcome, SectionRequest,
+    Shown, SlotFill, SlotKey, SlotPut, SlotSpec, SlotValue, TakenBy, Takes, TakesBefore, Tool, ToolContract, ToolRead,
+    ToolSpec, ToolStart, ToolState, Wanted, WorkbenchId, WrongAim, usual,
 };
 use qymcad_value::{NumberKind, Quantity, Range, ValueSpec, ZeroRule};
 
 use crate::command::{BarCommand, bar_row};
+use crate::laid::copy_item;
 use crate::section::{CamStep, held_in, told};
-use crate::setups::{PARTS, SIDE, SetupSaid, TOP, ZERO, asked, picked_copy, zero_code};
+use crate::setups::{PARTS, SETUP, SIDE, SetupSaid, TOP, ZERO, asked, picked_copy, setup_kind, setup_of, zero_code};
 
 /// The code of the tool and of its command.
 pub(crate) const TOOL: &str = "setup";
@@ -58,7 +60,16 @@ pub(crate) struct SetupTool {
     side_arrow: HandleKey,
     top_arrow: HandleKey,
     add: OpCode,
+    change: OpCode,
+    setup: SlotKey,
+    zeros: Vec<ZeroChoice>,
     section: SectionCode,
+}
+
+/// A place of the zero and the key of its choice on the bar.
+struct ZeroChoice {
+    at: ZeroAt,
+    key: ChoiceKey,
 }
 
 impl SetupTool {
@@ -75,6 +86,12 @@ impl SetupTool {
         let side_arrow = HandleKey::new(SIDE_ARROW)?;
         let top_arrow = HandleKey::new(TOP_ARROW)?;
         let add = OpCode::new(CamStep::AddSetup.code())?;
+        let change = OpCode::new(CamStep::ChangeSetup.code())?;
+        let setup = SlotKey::new(SETUP)?;
+        let zeros = ZeroAt::ALL
+            .into_iter()
+            .map(|at| Ok(ZeroChoice { at, key: ChoiceKey::new(zero_code(at))? }))
+            .collect::<Result<Vec<ZeroChoice>, KitFault>>()?;
         let margin = |key: &FieldKey, caption, first: Length, handle: &HandleKey| FieldSpec {
             key: key.clone(),
             caption: builtin(caption),
@@ -104,15 +121,33 @@ impl SetupTool {
             ],
             ends: Ends::ApplyCancel,
             after_apply: AfterApply::Fresh,
-            product: ProductKind::Section(add.clone()),
-            reopens: Vec::new(),
+            product: ProductKind::Several(ProductSet::of(vec![
+                ProductKind::Section(add.clone()),
+                ProductKind::Section(change.clone()),
+            ])?),
+            // a setup reopened by a double click on its row of the plan
+            reopens: vec![Reopens::AddOn(setup_kind())],
             remembers: Remember::ModesAndFields,
             box_place: BoxPlace::ByPicks,
             preview: PreviewKind::InputsOnly,
             layout: BoxLayout::default(),
         };
         let section = SectionCode::new(crate::CODE)?;
-        Ok(SetupTool { spec, bench: bench.clone(), parts, side, top, zero, side_arrow, top_arrow, add, section })
+        Ok(SetupTool {
+            spec,
+            bench: bench.clone(),
+            parts,
+            side,
+            top,
+            zero,
+            side_arrow,
+            top_arrow,
+            add,
+            change,
+            setup,
+            zeros,
+            section,
+        })
     }
 
     /// The command that takes the tool: on the bar of the Machining.
@@ -152,9 +187,27 @@ impl SetupTool {
             .map(|choice| ModeIs { group: self.zero.clone(), choice: choice.clone() })
             .into_iter()
             .collect();
+        // reopened on a setup, it changes that setup, named in its slot; else it makes one
+        let mut picks = picks;
+        let op = match state.editing {
+            Editing::AddOn(item) => {
+                let value = SlotValue::Item(Picked::whole(ItemRef::Laid(item)));
+                picks.push(SlotPut { slot: self.setup.clone(), value });
+                self.change.clone()
+            }
+            Editing::New
+            | Editing::Node(_)
+            | Editing::Joint(_)
+            | Editing::Relation(_)
+            | Editing::SketchItem(_)
+            | Editing::CompPattern(_)
+            | Editing::Connector(_)
+            | Editing::Param(_)
+            | Editing::Mate(_) => self.add.clone(),
+        };
         Draft::Ready(Product::Section(SectionRequest {
             bench: self.bench.clone(),
-            op: self.add.clone(),
+            op,
             choices,
             switches: Vec::new(),
             values,
@@ -166,7 +219,7 @@ impl SetupTool {
     /// `None` while the request waits, or the setup it asks is refused or does not measure.
     fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Option<SetupLaid> {
         let Draft::Ready(Product::Section(request)) = self.drafted_request(state, read) else { return None };
-        let setup = asked(&request, &self.section).ok()?;
+        let setup = asked(&request, &self.section, &self.was(state, read)).ok()?;
         held_in(read.doc, &self.section).ok()?.measured(&setup).ok()
     }
 }
@@ -199,6 +252,26 @@ fn parts_slot(parts: &SlotKey) -> SlotSpec {
         reset: Reset::Offered,
         shown: Shown::Always,
         picks: Shown::Always,
+    }
+}
+
+impl SetupTool {
+    /// The setup the tool changes: the one it reopened, as the section holds it; a fresh one while it makes one.
+    fn was(&self, state: &ToolState, read: &ToolRead<'_>) -> Setup {
+        let reopened = match state.editing {
+            Editing::AddOn(item) => setup_of(item),
+            Editing::New
+            | Editing::Node(_)
+            | Editing::Joint(_)
+            | Editing::Relation(_)
+            | Editing::SketchItem(_)
+            | Editing::CompPattern(_)
+            | Editing::Connector(_)
+            | Editing::Param(_)
+            | Editing::Mate(_) => None,
+        };
+        let held = held_in(read.doc, &self.section).ok();
+        reopened.and_then(|id| held.as_ref()?.setup(id).cloned()).unwrap_or_else(|| Setup::of(Vec::new()))
     }
 }
 
@@ -320,8 +393,27 @@ impl Tool for SetupTool {
         After::PutDown
     }
 
-    fn reopen(&self, target: &ReopenTarget, _read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        usual::reopens_no_record(target)
+    /// REOPENED ON A SETUP, a row of the plan double-clicked: its copies in the slot, its margins in their fields, its
+    /// zero chosen; Enter changes it as one step.
+    fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
+        let ReopenTarget::AddOn(item) = *target else { return Err(target.gone()) };
+        let section = held_in(read.doc, &self.section)?;
+        let setup = setup_of(item).and_then(|id| section.setup(id)).ok_or_else(|| target.gone())?;
+        let mut state = usual::reopen_state(&self.spec, read.settings);
+        state.editing = Editing::AddOn(item);
+        let copies = setup
+            .parts
+            .iter()
+            .map(|part| SlotValue::Item(Picked::whole(ItemRef::Laid(copy_item(&self.section, *part)))));
+        state.slots.insert(self.parts.clone(), SlotFill::of(copies.collect()));
+        let Stock::AroundParts(margins) = setup.stock;
+        let kept = |length: Length| FieldEntry::of_input(&ValueInput::Literal(length.mm), FieldOrigin::Reopened);
+        state.fields.insert(self.side.clone(), kept(margins.side()));
+        state.fields.insert(self.top.clone(), kept(margins.top()));
+        if let Some(chosen) = self.zeros.iter().find(|choice| choice.at == setup.zero) {
+            state.modes.insert(self.zero.clone(), chosen.key.clone());
+        }
+        Ok(state)
     }
 
     fn hooks(&self) -> Option<&dyn FrameHooks> {
@@ -394,7 +486,7 @@ impl SetupTool {
             contexts: vec![ContextCase { context: ContextKind::RootPart, outcome: ModeOutcome::Builds(made) }],
             curves: Vec::new(),
             budget: Budget { apply: APPLY, frame: FRAME },
-            skips: vec![Skip { point: ContractPoint::Reopen, why: SkipWhy::NoNode }],
+            skips: Vec::new(),
         })
     }
 }

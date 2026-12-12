@@ -1874,6 +1874,7 @@ cam-plan-title = Work plan
 cam-part-changed-notice = { $name } changed in the CAD: bring it in again from its row in the Work plan.
 cam-part-source-gone-notice = { $name } is deleted in the CAD; its copy in the machining is kept.
 cam-plan-part-row = { $name }
+cam-plan-setup-row = Setup { $number }
 cam-plan-no-parts = No parts yet. Select a part and press "Bring part in".
 cam-reimport-hint = Bring the part in again as it stands in the CAD
 cam-bring-in = Bring part in

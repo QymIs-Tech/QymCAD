@@ -190,7 +190,8 @@ impl Recipe for Mirror {
             | Editing::CompPattern(_)
             | Editing::Connector(_)
             | Editing::Param(_)
-            | Editing::Mate(_) => {
+            | Editing::Mate(_)
+            | Editing::AddOn(_) => {
                 let made = match inputs.lit(&self.clones) {
                     Lit::On => CopiesMade::Clones,
                     Lit::Off => CopiesMade::Parts,

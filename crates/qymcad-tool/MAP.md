@@ -226,7 +226,7 @@ The facts of a spec and its contract that the points and the skips of a contract
   - `pub(super) fn may_make_nothing(self) -> bool` - Whether the tool declares it may make nothing beside its node (the move of a body: a move of nothing).
   - `pub(super) fn reopens(self) -> bool` - Whether the tool reopens a node.
   - `pub(super) fn no_node(self) -> bool` - Whether the tool puts no node and reopens nothing.
-  - `pub(super) fn not_reopened(self) -> Option<SkipWhy>` - Why the tool is not reopened, when it is not: it puts no node, or no command reopens the node it puts.
+  - `pub(super) fn not_reopened(self) -> Option<SkipWhy>` - Why the tool is not reopened by a contract, when it is not: it puts no node, no command reopens the node it puts, or it reopens records of an add-on's section alone.
   - `pub(super) fn takes_every_click(self) -> bool` - Whether the tool takes a click anywhere on the sheet, so a click on a curve, a point or a dimension is a place too: a drawing whose first slot takes a place of the sheet, or a tool every slot of which does (the measure).
   - `pub(super) fn takes_curves(self) -> bool` - Whether a slot of the tool takes the curves of a sketch.
   - `pub(super) fn node(self) -> Option<FeatureCode>` - The kind of node the tool makes: the first among its kinds.
@@ -629,7 +629,7 @@ The tool in hand: the one place that holds it, and the one stage machine that dr
   - `pub fn step(&mut self, event: ToolEvent, view: &HostView<'_>) -> Vec<HostEffect>` - One event of the tool in hand.
   - `fn said_on_the_line(&mut self) -> Vec<HostEffect>` - THE REFUSALS AND ERRORS AN EVENT WAS ANSWERED WITH, taken off the plate and said on the status line, once: the plate tells what the tool is doing, the line what came of what the person did, so the same words never stand in both places.
   - `pub fn put_down(&mut self, why: PutDownWhy) -> Vec<HostEffect>` - Puts the tool in hand down: the view it asked for returned unless it was applied, what it keeps remembered.
-  - `pub fn let_go_gone(&mut self, view: &HostView<'_>) -> Vec<HostEffect>` - The tool in hand put down without a word when the record it edits is no longer in the head of the history - deleted by another door (the cross of its row, the tree) or taken away by undo while the tool was open - as the released editing of a joint was left when its joint went (`edit = None`); else its picks let go with words when one of them is gone, or the tool put down when a click on a body took it ([`refresh::picks_gone`]).
+  - `pub fn let_go_gone(&mut self, view: &HostView<'_>) -> Vec<HostEffect>` - The tool in hand put down without a word when the record it edits is no longer in the head of the history - a record of an add-on's section when its tool no longer reopens it - deleted by another door (the cross of its row, the tree) or taken away by undo while the tool was open - as the released editing of a joint was left when its joint went (`edit = None`); else its picks let go with words when one of them is gone, or the tool put down when a click on a body took it ([`refresh::picks_gone`]).
   - `pub fn replace_tools(&mut self, tools: Arc<ToolTable>) -> Vec<HostEffect>` - The tools of a new registry (an add-on switched on or off): a tool in hand the new table does not hold is put down.
 
 ## `qymcad_tool::host::refresh`
@@ -1234,7 +1234,7 @@ A tool as data: its head, its flow, its modes, switches and presses, its pick sl
 - `pub enum AfterApply` - What follows Apply.
 - `impl AfterApply`
   - `pub fn puts_down_at_factory(&self) -> bool` - Whether the tool is put down after Apply at the factory settings, a switch that keeps it in hand off.
-- `pub enum Reopens` - A kind of record a tool reopens.
+- `pub enum Reopens` - A kind of record a tool reopens: by the tool of its own choice when one is registered, else of its kind.
 - `pub enum Remember` - What a tool keeps for its next take.
 - `pub enum PreviewKind` - What the preview of a tool shows.
 - `impl ToolSpec`
@@ -1356,11 +1356,13 @@ The state of a tool in hand: what its modes and switches are set to, what its sl
 - `pub enum Editing` - What a tool in hand edits.
 - `impl Editing`
   - `pub fn kind(&self) -> EditingKind` - Whether it makes something new or edits what exists.
-  - `pub fn record(&self) -> Option<AnyId>` - The record edited; `None` for a tool that makes something new.
+  - `pub fn record(&self) -> Option<AnyId>` - The record of the document edited; `None` for a tool that makes something new, or edits a record of an add-on's section.
 - `pub enum ReopenTarget` - What a tool is reopened on: from the tree (double click, the menu's Edit), the properties, a glyph, a double click on a sketch item.
 - `impl ReopenTarget`
   - `pub fn editing(&self) -> Editing` - What a tool reopened on it edits.
-  - `pub fn record(&self) -> AnyId` - The record reopened.
+  - `pub fn place(&self) -> qymcad_doc::RefusalPlace` - Where a refusal of the reopen is said: at the record of the document, or over the whole for a record of an add-on's section, which no panel of the document shows.
+  - `pub fn gone(&self) -> qymcad_doc::Refusal` - THE REFUSAL THAT THE RECORD REOPENED IS GONE, said where [`ReopenTarget::place`] says.
+  - `pub fn record(&self) -> Option<AnyId>` - The record of the document reopened; `None` for a record of an add-on's section.
 - `pub struct Memo` - A tool's own record: bytes the tool writes and reads itself, opaque to the host.
 - `impl Memo`
   - `pub fn empty() -> Memo` - A record holding nothing.

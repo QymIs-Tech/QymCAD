@@ -234,7 +234,8 @@ impl ToolState {
             | Editing::SketchItem(_)
             | Editing::Connector(_)
             | Editing::Param(_)
-            | Editing::Mate(_) => {}
+            | Editing::Mate(_)
+            | Editing::AddOn(_) => {}
         }
         for id in refs.ids() {
             let sketch = if let AnyId::Sketch(sketch) = id { Some(sketch) } else { doc.sketch_of(id) };
@@ -480,6 +481,8 @@ pub enum Editing {
     Param(Id<ParamRec>),
     /// A mate (a group, a width, a tangent).
     Mate(Id<MateRec>),
+    /// A record of the section of an add-on, by the item it is named by (a setup of a machining).
+    AddOn(qymcad_doc::LaidRef),
 }
 
 impl Editing {
@@ -495,15 +498,17 @@ impl Editing {
             | Editing::CompPattern(_)
             | Editing::Connector(_)
             | Editing::Param(_)
-            | Editing::Mate(_) => EditingKind::Existing,
+            | Editing::Mate(_)
+            | Editing::AddOn(_) => EditingKind::Existing,
         }
     }
 
-    /// The record edited; `None` for a tool that makes something new.
+    /// The record of the document edited; `None` for a tool that makes something new, or edits a record of an add-on's
+    /// section.
     #[must_use]
     pub fn record(&self) -> Option<AnyId> {
         match *self {
-            Editing::New => None,
+            Editing::New | Editing::AddOn(_) => None,
             Editing::Node(node) => Some(AnyId::Node(node)),
             Editing::Joint(joint) => Some(AnyId::Joint(joint)),
             Editing::Relation(relation) => Some(AnyId::Relation(relation)),
@@ -534,6 +539,8 @@ pub enum ReopenTarget {
     Connector(Id<ConnectorRec>),
     /// A mate (a group, a width, a tangent).
     Mate(Id<MateRec>),
+    /// A record of the section of an add-on, by the item it is named by: a row of its panel double clicked.
+    AddOn(qymcad_doc::LaidRef),
 }
 
 impl ReopenTarget {
@@ -548,13 +555,30 @@ impl ReopenTarget {
             ReopenTarget::CompPattern(pattern) => Editing::CompPattern(pattern),
             ReopenTarget::Connector(connector) => Editing::Connector(connector),
             ReopenTarget::Mate(mate) => Editing::Mate(mate),
+            ReopenTarget::AddOn(item) => Editing::AddOn(item),
         }
     }
 
-    /// The record reopened.
+    /// Where a refusal of the reopen is said: at the record of the document, or over the whole for a record of an
+    /// add-on's section, which no panel of the document shows.
     #[must_use]
-    pub fn record(&self) -> AnyId {
-        match *self {
+    pub fn place(&self) -> qymcad_doc::RefusalPlace {
+        self.record().map_or(qymcad_doc::RefusalPlace::Whole, qymcad_doc::RefusalPlace::Record)
+    }
+
+    /// THE REFUSAL THAT THE RECORD REOPENED IS GONE, said where [`ReopenTarget::place`] says.
+    #[must_use]
+    pub fn gone(&self) -> qymcad_doc::Refusal {
+        match self.record() {
+            Some(record) => qymcad_doc::Refusal::gone(record),
+            None => qymcad_doc::Refusal::gone_whole(),
+        }
+    }
+
+    /// The record of the document reopened; `None` for a record of an add-on's section.
+    #[must_use]
+    pub fn record(&self) -> Option<AnyId> {
+        Some(match *self {
             ReopenTarget::Node(node) => AnyId::Node(node),
             ReopenTarget::Joint(joint) => AnyId::Joint(joint),
             ReopenTarget::Relation(relation) => AnyId::Relation(relation),
@@ -562,7 +586,8 @@ impl ReopenTarget {
             ReopenTarget::CompPattern(pattern) => AnyId::CompPattern(pattern),
             ReopenTarget::Connector(connector) => AnyId::Connector(connector),
             ReopenTarget::Mate(mate) => AnyId::Mate(mate),
-        }
+            ReopenTarget::AddOn(_) => return None,
+        })
     }
 }
 

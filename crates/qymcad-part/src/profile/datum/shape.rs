@@ -122,7 +122,8 @@ pub(super) fn request(tool: &Hooked, spec: &ToolSpec, state: &ToolState, read: &
         | Editing::CompPattern(_)
         | Editing::Connector(_)
         | Editing::Param(_)
-        | Editing::Mate(_) => {
+        | Editing::Mate(_)
+        | Editing::AddOn(_) => {
             FeatureOp::NewDatum(Box::new(NewDatum { shape, part: part_worked(read), place: NodePlace::AtBar }))
         }
     };
@@ -299,7 +300,7 @@ pub(super) fn reopen(
         // the released reopen told where such a plane is edited as information, not as a refusal
         let PlaneDef::Offset(offset) = &plane.def else {
             let told = Phrase::new(key!("msg-plane-manual"));
-            return Err(Refusal::informed(told, RefusalPlace::Record(target.record())));
+            return Err(Refusal::informed(told, target.place()));
         };
         let base = match &offset.from {
             OffsetBase::World(base) => vec![SlotValue::Plane(PlaneRef::Base(*base))],

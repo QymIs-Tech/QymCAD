@@ -1870,6 +1870,7 @@ cam-plan-title = План робіт
 cam-part-changed-notice = «{ $name }» змінилася в CAD: ввезіть її знову з її рядка в Плані робіт.
 cam-part-source-gone-notice = «{ $name }» видалено в CAD; її копію в обробці збережено.
 cam-plan-part-row = { $name }
+cam-plan-setup-row = Налагодження { $number }
 cam-plan-no-parts = Деталей ще немає. Виберіть деталь і натисніть «Ввезти деталь».
 cam-reimport-hint = Ввезти деталь знову такою, якою вона є зараз у CAD
 cam-bring-in = Ввезти деталь

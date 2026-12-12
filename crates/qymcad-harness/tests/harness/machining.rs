@@ -128,17 +128,15 @@ fn with_nothing_selected_bringing_in_waits_and_a_click_on_the_body_brings_it_in(
     driver.quit();
 }
 
-/// The button of the row of the plan drawn as `glyph`: the one of that glyph, the plan holding one part.
+/// The button `glyph` on the row of the one part of the plan: of the widgets showing its name (the path bar shows it
+/// too), the one with that button on its line.
 fn row_button(driver: &Driver, glyph: &str) -> egui::Pos2 {
-    driver
-        .harness()
-        .seen()
-        .nodes
-        .iter()
-        .filter(|node| node.role == "Button" && node.label.as_deref() == Some(glyph))
-        .find_map(|node| node.bounds)
-        .unwrap_or_else(|| panic!("the row of the plan has the button {glyph}"))
-        .center()
+    let part = brought_in(driver).first().copied().expect("a part in the plan");
+    let words = shown_name(driver, part);
+    let rows = driver.widgets(&words).into_iter().filter_map(|node| node.bounds);
+    rows.filter_map(|row| crate::button_on_row(driver, row.center(), glyph))
+        .next()
+        .unwrap_or_else(|| panic!("the row {words} of the plan has the button {glyph}"))
 }
 
 /// The block selected and brought into the Machining, chosen on the path bar.

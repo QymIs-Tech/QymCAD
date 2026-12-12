@@ -78,9 +78,13 @@ impl<'s> Facts<'s> {
         !self.reopens() && self.contract.node.is_none()
     }
 
-    /// Why the tool is not reopened, when it is not: it puts no node, or no command reopens the node it puts.
+    /// Why the tool is not reopened by a contract, when it is not: it puts no node, no command reopens the node it
+    /// puts, or it reopens records of an add-on's section alone.
     pub(super) fn not_reopened(self) -> Option<SkipWhy> {
-        if self.reopens() {
+        let add_on_only = self.spec.reopens.iter().all(|kind| matches!(kind, crate::Reopens::AddOn(_)));
+        if self.reopens() && add_on_only {
+            Some(SkipWhy::AddOnRecord)
+        } else if self.reopens() {
             None
         } else if self.contract.node.is_some() {
             Some(SkipWhy::NotReopened)
@@ -169,6 +173,7 @@ impl<'s> Facts<'s> {
             SkipWhy::NeedsClipboard => Some(ContractPoint::CurveKinds),
             SkipWhy::PlacementStep => Some(ContractPoint::FormulaKept),
             SkipWhy::NoSlots
+            | SkipWhy::AddOnRecord
             | SkipWhy::NoKey
             | SkipWhy::NoButton
             | SkipWhy::NoMenu
@@ -209,6 +214,9 @@ impl<'s> Facts<'s> {
             SkipWhy::ListWidensPanel => self.operates(),
             SkipWhy::ToldNotRefused => self.tells_wrong_picks(),
             SkipWhy::NeedsClipboard => self.spec.product.operations().contains(&OpKind::Paste),
+            SkipWhy::AddOnRecord => {
+                self.reopens() && self.spec.reopens.iter().all(|kind| matches!(kind, crate::Reopens::AddOn(_)))
+            }
         }
     }
 

@@ -525,6 +525,10 @@ pub enum SkipWhy {
     /// Given at [`ContractPoint::CurveKinds`]: the tool lays what the clipboard holds and is taken only while it holds
     /// something, which no sketch of one curve does.
     NeedsClipboard,
+    /// The tool reopens records of an add-on's section alone (a setup of a machining), whose rows stand in the add-on's
+    /// own panel, which a contract does not read; the window probe of the add-on double-clicks the row and checks what
+    /// the tool reopened changes. Found from the spec, never given by a contract.
+    AddOnRecord,
     /// The tool is taken by a press of the view, by a button of a panel or by reopening a node ([`TakenBy::Grab`],
     /// [`TakenBy::Panel`], [`TakenBy::Reopen`]), not by a command: no button of the bar, key or search takes it, and a
     /// tool only reopened has no click of its own to refuse. Found from the contract, never given by it.

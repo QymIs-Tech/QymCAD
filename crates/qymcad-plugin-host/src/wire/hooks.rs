@@ -216,8 +216,8 @@ pub(crate) fn pointer_out(at: &PointerPlace) -> wit_uit::PointerPlace {
     }
 }
 
-/// What a tool is reopened on, as the package writes it; `None` for a mate connector and a mate, which the package
-/// does not carry yet.
+/// What a tool is reopened on, as the package writes it; `None` for a mate connector, a mate and a record of an
+/// add-on's section, which the package does not carry yet.
 pub(crate) fn reopen_out(target: &ReopenTarget) -> Option<wit_uit::ReopenTarget> {
     Some(match *target {
         ReopenTarget::Node(node) => wit_uit::ReopenTarget::Node(wit::NodeId { raw: node.raw() }),
@@ -227,7 +227,7 @@ pub(crate) fn reopen_out(target: &ReopenTarget) -> Option<wit_uit::ReopenTarget>
         ReopenTarget::CompPattern(pattern) => {
             wit_uit::ReopenTarget::CompPattern(wit::CompPatternId { raw: pattern.raw() })
         }
-        ReopenTarget::Connector(_) | ReopenTarget::Mate(_) => return None,
+        ReopenTarget::Connector(_) | ReopenTarget::Mate(_) | ReopenTarget::AddOn(_) => return None,
     })
 }
 

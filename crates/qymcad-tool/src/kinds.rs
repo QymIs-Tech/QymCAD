@@ -305,6 +305,7 @@ impl Reopens {
                 None => Vec::new(),
             },
             ReopenTarget::Joint(_) => vec![Reopens::Joint],
+            ReopenTarget::AddOn(item) => vec![Reopens::AddOn(item.kind())],
             ReopenTarget::Relation(_) => vec![Reopens::Relation],
             ReopenTarget::CompPattern(_) => vec![Reopens::CompPattern],
             ReopenTarget::Connector(_) => vec![Reopens::Connector],

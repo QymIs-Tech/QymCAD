@@ -12,7 +12,9 @@ three operations of that section - bring bodies in as one step, bring a part in 
 into an operation of the data of the CAM (`qymcad-cam`), the bodies brought in copied by the program as the kernel
 saves them. The tool "Bring part in" takes the bodies, or the parts picked whole, selected before it at once, or waits for a click
 on a body; its contract and its step of the chain of real use check it.
-The plan lists the parts brought in, with its button that brings a part in again and its cross that takes it out.
+The plan lists the parts brought in, with its button that brings a part in again and its cross that takes it out,
+and the setups, each named by its place: a double click on the row of a setup reopens "Set up" on it, and Enter
+changes it as one step; its cross removes it with its operations.
 After every rebuild the Machining tells a part whose source changed in the CAD - by its recipe, and when the recipe
 moved by copying the body and comparing its shape with the copy kept, once for each recipe - or is gone there: said
 once, and marked on its row.

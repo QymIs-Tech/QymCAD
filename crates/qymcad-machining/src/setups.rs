@@ -1,10 +1,10 @@
 //! A setup of the Machining's section as a request names it: the copies picked for its parts, the margins of its stock
-//! in its fields, the place of its zero in its mode. The one job owned here: a request on a setup read into the setup
-//! it asks ([`qymcad_cam::Setup`]) - the one reading the operation of the section and the preview of the tool "Set up"
-//! both make.
+//! in its fields, the place of its zero in its mode, the setup changed or removed by the item it is named by. The one
+//! job owned here: a request on a setup read into the setup it asks ([`qymcad_cam::Setup`]) and the setup it names -
+//! the one reading the operations of the section, the preview of the tool "Set up" and the rows of the plan make.
 
-use qymcad_cam::{CamRefusal, Margins, MarginsAsked, PartCopyId, Setup, Stock, TopCorner, ZeroAt};
-use qymcad_doc::{ItemRef, Refusal};
+use qymcad_cam::{CamRefusal, Margins, MarginsAsked, PartCopyId, Setup, SetupId, Stock, TopCorner, ZeroAt};
+use qymcad_doc::{ItemRef, LaidKind, LaidRef, Refusal};
 use qymcad_math::Length;
 use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_select::Picked;
@@ -21,6 +21,11 @@ pub(crate) const SIDE: &str = "side";
 pub(crate) const TOP: &str = "top";
 /// The mode group of the place of the zero.
 pub(crate) const ZERO: &str = "zero";
+/// The slot the setup a request changes or removes is put in.
+pub(crate) const SETUP: &str = "setup";
+/// The tag a setup is named under as an item of the Machining: it is no copy of the section, so it takes a tag of its
+/// own beside the section's.
+const SETUP_ITEM: &str = "machining-setup";
 
 /// Why a request on a setup names nothing the CAM can take.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,6 +34,8 @@ pub(crate) enum SetupSaid {
     PickNoCopy,
     /// A margin is typed as a formula over names: the tool works it out before it asks.
     MarginNotNumber,
+    /// No setup is named to change or remove.
+    NoSetup,
 }
 
 impl Said for SetupSaid {
@@ -36,14 +43,45 @@ impl Said for SetupSaid {
         match self {
             SetupSaid::PickNoCopy => Phrase::new(key!("cam-pick-not-a-copy")),
             SetupSaid::MarginNotNumber => Phrase::new(key!("cam-setup-margin-not-number")),
+            SetupSaid::NoSetup => Phrase::new(key!("cam-no-setup-picked")),
         }
     }
 
     fn tone(&self) -> Tone {
         match self {
-            SetupSaid::PickNoCopy | SetupSaid::MarginNotNumber => Tone::Refusal,
+            SetupSaid::PickNoCopy | SetupSaid::MarginNotNumber | SetupSaid::NoSetup => Tone::Refusal,
         }
     }
+}
+
+/// THE ITEM A SETUP IS NAMED BY: what a row of the plan reopens and removes, and what the tool reopened on it holds.
+pub(crate) fn setup_item(setup: SetupId) -> LaidRef {
+    LaidRef::new(SETUP_ITEM, setup.raw())
+}
+
+/// The kind of the items setups are named by: what the tool "Set up" reopens.
+pub(crate) fn setup_kind() -> LaidKind {
+    LaidKind::of(SETUP_ITEM)
+}
+
+/// The setup `item` names, when it names one ([`setup_item`]).
+pub(crate) fn setup_of(item: LaidRef) -> Option<SetupId> {
+    let setup = SetupId::of_raw(item.raw());
+    (item == setup_item(setup)).then_some(setup)
+}
+
+/// THE SETUP `request` NAMES in the slot [`SETUP`].
+///
+/// # Errors
+///
+/// None is named.
+pub(crate) fn named_setup(request: &SectionRequest) -> Result<SetupId, Refusal> {
+    let named = |value: &SlotValue| {
+        let SlotValue::Item(Picked { item: ItemRef::Laid(laid), .. }) = value else { return None };
+        setup_of(*laid)
+    };
+    let mut puts = request.picks.iter().filter(|put| put.slot.as_str() == SETUP);
+    puts.find_map(|put| named(&put.value)).ok_or_else(|| told(&SetupSaid::NoSetup))
 }
 
 /// The code of every place of the zero, in the order of [`ZeroAt::ALL`].
@@ -62,14 +100,15 @@ pub(crate) fn zero_of(code: &str) -> Option<ZeroAt> {
     ZeroAt::ALL.into_iter().find(|zero| zero_code(*zero) == code)
 }
 
-/// THE SETUP `request` ASKS of the section `code`: the parts whose copies it picks, its margins as typed (a fresh
-/// setup's where it types none), its zero as chosen (the default where it chooses none).
+/// THE SETUP `request` ASKS of the section `code`, changing `was` - a fresh setup, or the setup the request changes:
+/// the parts whose copies it picks, its margins as typed, its zero as chosen; what the request does not name (the work
+/// offset, the controller, a margin not typed) stays as `was` holds it.
 ///
 /// # Errors
 ///
 /// A thing picked that is no copy of the section, a margin typed as a formula over names, margins out of their range.
-pub(crate) fn asked(request: &SectionRequest, code: &SectionCode) -> Result<Setup, Refusal> {
-    let fresh = Setup::of(picked_parts(request, code)?);
+pub(crate) fn asked(request: &SectionRequest, code: &SectionCode, was: &Setup) -> Result<Setup, Refusal> {
+    let fresh = Setup { parts: picked_parts(request, code)?, ..was.clone() };
     let Stock::AroundParts(margins) = fresh.stock;
     let side = typed(request, SIDE)?.map_or(margins.side(), Length::mm);
     let top = typed(request, TOP)?.map_or(margins.top(), Length::mm);

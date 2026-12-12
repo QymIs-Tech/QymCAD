@@ -153,7 +153,8 @@ impl Joint {
             | Editing::CompPattern(_)
             | Editing::Connector(_)
             | Editing::Param(_)
-            | Editing::Mate(_) => None,
+            | Editing::Mate(_)
+            | Editing::AddOn(_) => None,
         }
     }
 

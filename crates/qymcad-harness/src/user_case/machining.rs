@@ -4,7 +4,8 @@
 //! made of the copy, and the window given back to the CAD. The one job owned here: the steps of the Machining.
 
 use qymcad_math::Point3;
-use qymcad_tool::{Aim, code};
+use qymcad_phrase::{Arg, Phrase, key};
+use qymcad_tool::{Aim, FieldKey, code};
 
 use super::{HOUSING_DEPTH, HOUSING_TALLER, HOUSING_WIDTH};
 use crate::check::{StepKind, Watch};
@@ -26,6 +27,8 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch) {
     watch.step(driver, "the housing brought into the Machining", brought);
     let set_up = set_up(driver, &side).and_then(|()| holds(driver, 2));
     watch.step(driver, "a setup made of the copy of the housing", set_up);
+    let changed = change_the_setup(driver);
+    watch.step(driver, "the setup reopened from its row of the plan and its side margin made 5", changed);
     let back_to_cad = press_machining(driver).map(|()| StepKind::Look);
     watch.step(driver, "the CAD worked in again", back_to_cad);
 }
@@ -41,6 +44,31 @@ fn set_up(driver: &mut Driver, aim: &Aim) -> Result<(), DriverError> {
     driver.settle()?;
     driver.clear_selection()?;
     driver.settle()
+}
+
+/// THE SETUP REOPENED FROM ITS ROW OF THE PLAN AND CHANGED: its row double-clicked, its side margin typed 5, Enter -
+/// the one setup has the side margin 5.
+fn change_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError> {
+    let row = Phrase::new(key!("cam-plan-setup-row")).with("number", Arg::count(1));
+    let words = driver.harness().say(&row);
+    driver.double_click_words(&words)?;
+    driver.settle()?;
+    driver.type_field(&FieldKey::of(code!("side")), "5")?;
+    driver.enter()?;
+    driver.settle()?;
+    let code = qymcad_value::Code::new(qymcad::harness::MACHINING)
+        .map_err(|_| DriverError::NotACode { code: qymcad::harness::MACHINING })?;
+    let side = driver
+        .harness()
+        .read(|read| {
+            let section = qymcad_cam::read_section(read.doc().section(&code)?.main()).ok()?;
+            let entry = section.setups().next()?;
+            let qymcad_cam::Stock::AroundParts(margins) = entry.setup.stock;
+            Some(margins.side().mm)
+        })
+        .flatten();
+    let five = side.is_some_and(|side| (side - 5.0).abs() <= qymcad_math::tol::SAME_POINT.mm);
+    if five { holds(driver, 2) } else { Err(DriverError::SetupNotChanged { side }) }
 }
 
 /// Whether the one part brought in is the housing - its copy as wide, deep and tall as the housing - and the section

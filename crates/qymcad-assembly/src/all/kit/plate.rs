@@ -244,7 +244,8 @@ pub(crate) fn said_done(derived: Derived, state: &ToolState, done: &Done) -> Der
         | Editing::CompPattern(_)
         | Editing::Connector(_)
         | Editing::Param(_)
-        | Editing::Mate(_) => derived,
+        | Editing::Mate(_)
+        | Editing::AddOn(_) => derived,
     }
 }
 

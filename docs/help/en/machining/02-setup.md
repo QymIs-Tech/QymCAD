@@ -21,6 +21,12 @@ zero stay in the view while you work in the Machining; a click on the stock reac
 
 The margins you typed come back the next time you make a setup.
 
+## Changing or removing a setup
+
+Every setup stands in the **Work plan**, named by its place (**Setup 1**). Double-click its row: **Set up** opens on
+it, with its parts, margins and zero; change them and press Enter - the setup changes as one step. The cross of its
+row removes the setup and its operations; its parts stay brought in. **Undo** takes either back.
+
 ## When it did not work
 
 - **"Missed: click a part on the table".** The click was on empty space. Click a part brought in, or press Esc.

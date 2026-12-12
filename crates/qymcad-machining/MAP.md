@@ -76,7 +76,7 @@ The Machining workbench: the work of a part on a machine tool, in setups and ope
   - `fn act(&self, _action: &ActionCode, _view: &BenchView<'_>, _origin: &qymcad_tool::Origin) -> ActOutcome` - The Machining acts on nothing yet: its commands come with its tools.
   - `fn card(&self, _card: &CardKey, _view: &BenchView<'_>) -> DeclaredCard` - The Machining declares no card yet.
   - `fn panel(&self, panel: &PanelCode, view: &BenchView<'_>) -> DeclaredPanel` - The plan of work: the parts brought in, each with its mark, or a word of what to do while there is none.
-  - `fn ui_event(&self, event: &UiEvent, view: &BenchView<'_>) -> ActOutcome` - The button of a row of the plan brings its part in again; its cross takes it out.
+  - `fn ui_event(&self, event: &UiEvent, view: &BenchView<'_>) -> ActOutcome` - The button of the row of a part brings it in again, its cross takes it out; a double click on the row of a setup reopens "Set up" on it, its cross removes it.
   - `fn outlines(&self, view: &BenchView<'_>) -> qymcad_scene::HelperOutlines` - The CAD stands aside while the Machining is worked in - it shows what it lays itself - but while "Bring part in" is in hand, whose clicks pick the parts of the CAD.
   - `fn laid(&self, view: &BenchView<'_>) -> qymcad_tool::BenchLaid` - The copies of the parts brought in and the table under them, in place of the CAD; nothing while the CAD stands.
   - `fn layouts(&self, view: &BenchView<'_>, over: &ViewOver<'_>) -> Vec<Arc<dyn ViewLayout>>` - The stock and the zero of every setup, laid over the copies; nothing while the CAD stands.
@@ -112,6 +112,8 @@ The setups in the 3D view: the stock of every setup laid as a veil over the part
 The panel "Work plan": the parts brought into the machining, each with its mark when its part changed in the CAD or
 
 - `pub(crate) const PARTS: &str` - The code of the list of the parts.
+- `const SETUPS: &str` - The code of the list of the setups.
+- `const SETUP_ROW: &str` - The beginning of the code of the item of a setup: the number of its id follows.
 - `const PART_ITEM: &str` - The beginning of the code of the item of a part: the number of its id follows.
 - `const PART_SLOT: &str` - The slot the part a row names is put in, in a request of a row.
 - `pub(crate) fn watched(view: &BenchView<'_>, code: &SectionCode, shapes: &dyn BodyShapes) -> Vec<Watched>` - WHAT STANDS OF THE PARTS after a rebuild: a part whose source changed in the CAD, or is gone from it, with the words that say so.
@@ -120,6 +122,10 @@ The panel "Work plan": the parts brought into the machining, each with its mark 
 - `fn name_of(view: &BenchView<'_>, part: &ImportedPart) -> Arg` - The name a row of a part shows: its part's as the CAD names it now, the name kept when it came in once the part is gone.
 - `fn row_of(view: &BenchView<'_>, standing: &[&Watched], entry: PartEntry<'_>) -> Option<ListItem>` - The row of one part.
 - `pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, code: &SectionCode) -> Vec<UiRow>` - The rows of the plan: the parts brought in, or a word of what to do while there is none.
+- `fn setup_row(place: usize, setup: SetupId) -> Option<ListItem>` - The row of the setup `setup`, the `place`-th of the plan from 0: named by its place, opened by a double click, taken out by its cross.
+- `fn setup_picked(picked: &ListPicked) -> Option<SetupId>` - THE SETUP A ROW OF THE PLAN NAMES; `None` for a row of no setup.
+- `pub(crate) fn setup_opened(picked: &ListPicked) -> Option<BenchAsk>` - What a double click on the row of a setup asks: the tool "Set up" reopened on it.
+- `pub(crate) fn setup_removed(bench: &WorkbenchId, picked: &ListPicked) -> Option<BenchAsk>` - What the cross of the row of a setup asks: the setup removed, its operations with it, as one step.
 - `pub(crate) struct RowAsk` - What a row of the plan asks of the Machining.
 - `pub(crate) fn row_request(view: &BenchView<'_>, ask: &RowAsk<'_>, picked: &ListPicked) -> Option<BenchAsk>` - THE REQUEST A ROW OF THE PLAN MAKES: its part brought in again, or taken out, as a request on the section naming the part by the body it was copied from; `None` for an item that is no part of the section.
 
@@ -129,7 +135,7 @@ The Machining's section of the document: the parts brought in as copies of bodie
 
 - `pub(crate) enum CamStep` - What an operation of the section does.
 - `impl CamStep`
-  - `pub(crate) const ALL: [CamStep; 4]` - Every step, in the order they are registered.
+  - `pub(crate) const ALL: [CamStep; 6]` - Every step, in the order they are registered.
   - `pub(crate) fn code(self) -> &'static str` - The code of the operation.
 - `pub(crate) struct CamSectionOp` - One operation of the Machining's section.
 - `impl CamSectionOp`
@@ -165,6 +171,7 @@ The tool "Setup": the copies of parts selected before the command are taken at o
 - `const TOP_ARROW_IN: f64` - How far in from the back of the top of the stock the arrow of the top margin stands, as a share of its depth: off the middle, where the axis Z of a zero at the middle of the top stands.
 - `const AXIS_WIDTH: f64` - The width of an axis of the zero drawn while the tool is in hand, points.
 - `pub(crate) struct SetupTool` - The tool.
+- `struct ZeroChoice` - A place of the zero and the key of its choice on the bar.
 - `impl SetupTool`
   - `pub(crate) fn new(bench: &WorkbenchId) -> Result<SetupTool, KitFault>` - The tool of the workbench `bench`.
   - `pub(crate) fn command(&self) -> Result<CommandRow, KitFault>` - The command that takes the tool: on the bar of the Machining.
@@ -172,6 +179,8 @@ The tool "Setup": the copies of parts selected before the command are taken at o
   - `fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Option<SetupLaid>` - THE SETUP THE TOOL HOLDS NOW, measured against the section: what the preview draws and where the arrows stand.
 - `fn zero_group(zero: &ModeKey) -> Result<ModeGroup, KitFault>` - The group of the place of the zero on the bar: every place, the front left corner of the top first.
 - `fn parts_slot(parts: &SlotKey) -> SlotSpec` - The slot of the copies of the parts: a copy laid on the table is picked whole, as a body is; what was selected before the command is taken at once.
+- `impl SetupTool`
+  - `fn was(&self, state: &ToolState, read: &ToolRead<'_>) -> Setup` - The setup the tool changes: the one it reopened, as the section holds it; a fresh one while it makes one.
 - `fn margin_spec() -> ValueSpec` - The spec of a margin: a length from 0 (the stock is the box of the parts) to [`Margins::MOST`].
 - `fn zero_word(zero: ZeroAt) -> qymcad_phrase::Key` - The word of a place of the zero on the bar.
 - `fn axes_in_world(laid: SetupLaid, length: f64) -> Vec<Overlay>` - The three axes of the zero at `laid.zero`, each `length` long along its axis of the world, in the colour of the axis, over everything.
@@ -185,7 +194,7 @@ The tool "Setup": the copies of parts selected before the command are taken at o
   - `fn request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - The setup held, made as one request on the section; the section's own check judges it.
   - `fn back(&self, state: &ToolState) -> Back`
   - `fn after(&self, _state: &ToolState, _applied: &Made, _read: &ToolRead<'_>) -> After` - The setup made, the tool is put down: one setup of these parts is what was asked.
-  - `fn reopen(&self, target: &ReopenTarget, _read: &ToolRead<'_>) -> Result<ToolState, Refusal>`
+  - `fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - REOPENED ON A SETUP, a row of the plan double-clicked: its copies in the slot, its margins in their fields, its zero chosen; Enter changes it as one step.
   - `fn hooks(&self) -> Option<&dyn FrameHooks>`
 - `impl FrameHooks for SetupTool`
   - `fn missed(&self, _state: &ToolState) -> Option<Refusal>` - A click on nothing is refused in words, the tool staying in hand.
@@ -204,13 +213,19 @@ A setup of the Machining's section as a request names it: the copies picked for 
 - `pub(crate) const SIDE: &str` - The field of the margin on the sides of the stock.
 - `pub(crate) const TOP: &str` - The field of the margin over the top of the stock.
 - `pub(crate) const ZERO: &str` - The mode group of the place of the zero.
+- `pub(crate) const SETUP: &str` - The slot the setup a request changes or removes is put in.
+- `const SETUP_ITEM: &str` - The tag a setup is named under as an item of the Machining: it is no copy of the section, so it takes a tag of its own beside the section's.
 - `pub(crate) enum SetupSaid` - Why a request on a setup names nothing the CAM can take.
 - `impl Said for SetupSaid`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
+- `pub(crate) fn setup_item(setup: SetupId) -> LaidRef` - THE ITEM A SETUP IS NAMED BY: what a row of the plan reopens and removes, and what the tool reopened on it holds.
+- `pub(crate) fn setup_kind() -> LaidKind` - The kind of the items setups are named by: what the tool "Set up" reopens.
+- `pub(crate) fn setup_of(item: LaidRef) -> Option<SetupId>` - The setup `item` names, when it names one ([`setup_item`]).
+- `pub(crate) fn named_setup(request: &SectionRequest) -> Result<SetupId, Refusal>` - THE SETUP `request` NAMES in the slot [`SETUP`].
 - `pub(crate) fn zero_code(zero: ZeroAt) -> &'static str` - The code of every place of the zero, in the order of [`ZeroAt::ALL`].
 - `pub(crate) fn zero_of(code: &str) -> Option<ZeroAt>` - The place of the zero of the code `code` ([`zero_code`]); `None` for a code of no place.
-- `pub(crate) fn asked(request: &SectionRequest, code: &SectionCode) -> Result<Setup, Refusal>` - THE SETUP `request` ASKS of the section `code`: the parts whose copies it picks, its margins as typed (a fresh setup's where it types none), its zero as chosen (the default where it chooses none).
+- `pub(crate) fn asked(request: &SectionRequest, code: &SectionCode, was: &Setup) -> Result<Setup, Refusal>` - THE SETUP `request` ASKS of the section `code`, changing `was` - a fresh setup, or the setup the request changes: the parts whose copies it picks, its margins as typed, its zero as chosen; what the request does not name (the work offset, the controller, a margin not typed) stays as `was` holds it.
 - `fn typed(request: &SectionRequest, field: &str) -> Result<Option<f64>, Refusal>` - The number typed into the field `field`, if the request sets it: a number, or a formula of no name.
 - `pub(crate) fn picked_copy(value: &SlotValue, code: &SectionCode) -> Option<PartCopyId>` - The part whose copy `value` picks, when it picks a copy of the section `code`.
 - `fn picked_parts(request: &SectionRequest, code: &SectionCode) -> Result<Vec<PartCopyId>, Refusal>` - The parts whose copies `request` puts in the slot [`PARTS`], each once, in the order picked.

@@ -345,6 +345,20 @@ pub(crate) fn tick_left_of(driver: &Driver, line: egui::Rect) -> Option<qymcad::
 /// comparison's.
 pub(crate) const SAME_SHARE: f64 = 0.002;
 
+/// THE BUTTON SHOWING `glyph` ON THE LINE OF A ROW whose words stand at `row`, right of them: the cross, the swap of a
+/// row of a list of a panel, the one standing on that row's line and not on a neighbour's.
+pub(crate) fn button_on_row(driver: &Driver, row: egui::Pos2, glyph: &str) -> Option<egui::Pos2> {
+    driver
+        .harness()
+        .seen()
+        .nodes
+        .iter()
+        .filter(|node| node.label.as_deref() == Some(glyph))
+        .filter_map(|node| node.bounds)
+        .find(|rect| rect.center().x > row.x && (rect.center().y - row.y).abs() < rect.height())
+        .map(|rect| rect.center())
+}
+
 /// THE SHARE OF THE PIXELS the picture got differs from the one wanted in; all of them where their sizes differ: the one
 /// comparison of two pictures the checks make.
 pub(crate) fn pictures_apart(pair: qymcad_harness::Against<&qymcad_raster::Picture>) -> f64 {

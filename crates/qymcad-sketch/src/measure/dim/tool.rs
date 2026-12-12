@@ -165,7 +165,8 @@ impl Tool for DimTool {
             | ReopenTarget::Relation(_)
             | ReopenTarget::CompPattern(_)
             | ReopenTarget::Connector(_)
-            | ReopenTarget::Mate(_) => false,
+            | ReopenTarget::Mate(_)
+            | ReopenTarget::AddOn(_) => false,
         };
         if !is_dimension {
             return Err(pick_not_taken());

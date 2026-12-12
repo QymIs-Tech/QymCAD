@@ -287,7 +287,7 @@ impl EditHooks for Pattern {
     /// A pattern of this tool's layout reopened by its record or by any copy it laid: its values read back, what it
     /// copies into the slot, the second direction of a grid switched on, the centre of a circular one into its slot.
     fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        let gone = || Refusal::gone(target.record());
+        let gone = || target.gone();
         let Reopened { sketch, pattern: found } = reopened_pattern(target, read)?;
         let mut state =
             usual::reopen_from_values(&self.spec, &ReopenTarget::SketchItem(AnyId::Pattern(found.id)), read)?;

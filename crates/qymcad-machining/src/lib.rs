@@ -134,19 +134,22 @@ impl Workbench for MachiningBench {
         }
     }
 
-    /// The button of a row of the plan brings its part in again; its cross takes it out.
+    /// The button of the row of a part brings it in again, its cross takes it out; a double click on the row of a setup
+    /// reopens "Set up" on it, its cross removes it.
     fn ui_event(&self, event: &UiEvent, view: &BenchView<'_>) -> ActOutcome {
         let asked = |step, picked| {
             plan::row_request(view, &plan::RowAsk { bench: &self.id, code: &self.section, step }, picked)
         };
         let ask = match event {
             UiEvent::ListPressed(picked) => asked(section::CamStep::Reimport, picked),
-            UiEvent::ListDeleted(picked) => asked(section::CamStep::Remove, picked),
+            UiEvent::ListDeleted(picked) => {
+                plan::setup_removed(&self.id, picked).or_else(|| asked(section::CamStep::Remove, picked))
+            }
+            UiEvent::ListOpened(picked) => plan::setup_opened(picked),
             UiEvent::Button(_)
             | UiEvent::ChoiceMade(_)
             | UiEvent::Toggled(_)
             | UiEvent::ListPicked(_)
-            | UiEvent::ListOpened(_)
             | UiEvent::ListChosen(_)
             | UiEvent::Renamed(_)
             | UiEvent::ListCarried(_) => None,

@@ -139,6 +139,11 @@ pub enum DriverError {
         /// The raster's refusal.
         refused: PictureRefused,
     },
+    /// The setup reopened and changed holds another side margin than was typed.
+    SetupNotChanged {
+        /// The side margin it holds; `None` when no setup stands.
+        side: Option<f64>,
+    },
     /// The copy an add-on brought in is of another size than the part meant: another part was brought in.
     CopyOfAnother {
         /// The size of the copy brought in; `None` when none is, or it holds no measure.
@@ -209,6 +214,7 @@ impl fmt::Display for DriverError {
             DriverError::NoOpenSketch => write!(f, "a point of the sheet was aimed at with no sketch open"),
             DriverError::NoSuchNode { kind } => write!(f, "no row of the tree shows a node {kind:?}"),
             DriverError::NothingAsked => write!(f, "the program has no chooser waiting"),
+            DriverError::SetupNotChanged { side } => write!(f, "the setup changed holds the side margin {side:?}"),
             DriverError::CopyOfAnother { size } => write!(f, "the copy brought in is of another part: {size:?}"),
             DriverError::SectionHolds { code, sides, records } => {
                 write!(f, "the section {code} holds {sides} side files and {records} records")

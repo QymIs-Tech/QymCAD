@@ -88,7 +88,8 @@ impl Insert {
             | Editing::CompPattern(_)
             | Editing::Connector(_)
             | Editing::Param(_)
-            | Editing::Mate(_) => {
+            | Editing::Mate(_)
+            | Editing::AddOn(_) => {
                 let copy = inputs.items(&self.copy).first().and_then(|value| component_of(value, read.doc))?;
                 copy_node(read, copy).map(|node| node.id)
             }

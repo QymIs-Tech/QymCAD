@@ -607,7 +607,7 @@ What the hooks of a tool are handed and what they answer, across the boundary.
 - `fn axis_out(axis: qymcad_pick::AxisRef) -> Option<wit_uit::AxisRef>`
 - `pub(crate) fn hit_out(hit: &Hit) -> Option<wit_uit::Hit>` - What a pick found, as the package writes it; `None` for what no slot of a plugin can want (a crossing of curves, a node of the grid, a glyph or a handle of a layout), which the picker never hands a plugin's tool.
 - `pub(crate) fn pointer_out(at: &PointerPlace) -> wit_uit::PointerPlace` - Where the pointer is, as the package writes it.
-- `pub(crate) fn reopen_out(target: &ReopenTarget) -> Option<wit_uit::ReopenTarget>` - What a tool is reopened on, as the package writes it; `None` for a mate connector and a mate, which the package does not carry yet.
+- `pub(crate) fn reopen_out(target: &ReopenTarget) -> Option<wit_uit::ReopenTarget>` - What a tool is reopened on, as the package writes it; `None` for a mate connector, a mate and a record of an add-on's section, which the package does not carry yet.
 - `pub(crate) fn made_out(made: &Made) -> wit_req::Applied` - What an applied step made, as the package writes it.
 - `fn slot_put_in(put: &wit_uit::SlotPut) -> Result<SlotPut, AnswerFault>`
 - `impl Scope<'_>`

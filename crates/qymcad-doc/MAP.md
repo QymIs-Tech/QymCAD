@@ -2224,6 +2224,10 @@ Where an item of the document stands in the world: the one door every reader of 
 - `impl LaidRef`
   - `pub fn new(code: &str, raw: u64) -> LaidRef` - The item `raw` of the section `code`.
   - `pub fn raw(&self) -> u64` - The workbench's own number of it.
+  - `pub fn kind(&self) -> LaidKind` - The kind of item it is: the section, or the tag, it is laid under.
+- `pub struct LaidKind` - THE KIND OF AN ITEM A WORKBENCH NAMES ([`LaidRef`]): the section, or the tag, it is laid under, without its number - what a tool says it reopens (the setups of a machining).
+- `impl LaidKind`
+  - `pub fn of(code: &str) -> LaidKind` - The kind of the items of the section, or the tag, `code`.
 - `pub enum Unplaced` - Why an item has no world placement.
 - `impl Said for Unplaced`
   - `fn phrase(&self) -> Phrase`

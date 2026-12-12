@@ -454,6 +454,7 @@ pub(crate) fn with_views<R>(
         selection: read.selection(),
         held: &holding.records,
         editing: holding.editing,
+        reopened: holding.reopened,
         context: read.context(),
         sketch: world.sketch(),
         add_on: world.add_on.as_ref(),
@@ -476,6 +477,8 @@ pub(crate) struct Holding {
     pub(crate) records: Vec<AnyId>,
     /// The record it reopened ([`qymcad_tool::Editing::record`]).
     pub(crate) editing: Option<AnyId>,
+    /// The record of an add-on's section it reopened ([`qymcad_tool::Editing::AddOn`]).
+    pub(crate) reopened: Option<qymcad_doc::LaidRef>,
     /// The tool itself.
     pub(crate) tool: Option<qymcad_tool::ToolId>,
 }
@@ -485,6 +488,18 @@ pub(crate) fn held_records(tools: &ToolHost) -> Holding {
     tools.held().map_or_else(Holding::default, |tool| Holding {
         records: tool.state.records_held(tool.spec),
         editing: tool.state.editing.record(),
+        reopened: match tool.state.editing {
+            qymcad_tool::Editing::AddOn(item) => Some(item),
+            qymcad_tool::Editing::New
+            | qymcad_tool::Editing::Node(_)
+            | qymcad_tool::Editing::Joint(_)
+            | qymcad_tool::Editing::Relation(_)
+            | qymcad_tool::Editing::SketchItem(_)
+            | qymcad_tool::Editing::CompPattern(_)
+            | qymcad_tool::Editing::Connector(_)
+            | qymcad_tool::Editing::Param(_)
+            | qymcad_tool::Editing::Mate(_) => None,
+        },
         tool: Some(tool.spec.id.clone()),
     })
 }

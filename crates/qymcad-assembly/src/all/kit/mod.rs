@@ -288,7 +288,8 @@ pub(crate) fn mate_request(editing: Editing, kind: MateSpec) -> OpRequest {
         | Editing::SketchItem(_)
         | Editing::CompPattern(_)
         | Editing::Connector(_)
-        | Editing::Param(_) => AssemblyOp::AddMate(NewMate { kind }),
+        | Editing::Param(_)
+        | Editing::AddOn(_) => AssemblyOp::AddMate(NewMate { kind }),
     };
     OpRequest::Assembly(request)
 }

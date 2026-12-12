@@ -181,3 +181,73 @@ fn the_margins_typed_and_the_zero_chosen_make_the_setup() {
         laid.zero
     );
 }
+
+/// Where the row of the plan showing `words` stands.
+fn plan_row(driver: &Driver, words: &str) -> egui::Pos2 {
+    let row = driver.widget(words).and_then(|node| node.bounds);
+    row.unwrap_or_else(|| panic!("the plan shows a row {words}")).center()
+}
+
+/// A SETUP IS REOPENED FROM ITS ROW OF THE PLAN AND CHANGED AS ONE STEP, AND ITS CROSS TAKES IT OUT: the setup of the
+/// block made, its row double-clicked - "Set up" in hand on it, its side margin of 2 in its field; 7 typed and Enter -
+/// the one setup has the side margin 7, one step, which undo takes back to 2; the cross of its row takes it out, the
+/// part stays, and undo brings it back.
+#[test]
+fn a_setup_is_reopened_from_its_row_changed_in_one_step_and_taken_out_by_its_cross() {
+    let mut driver = block_in_machining("machining-setup-reopened");
+    setup_on_the_copy(&mut driver);
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    let setup = cam_section(&driver).setups().next().expect("GUARD: the setup is made").id;
+    let side_of = |driver: &Driver| {
+        let section = cam_section(driver);
+        let Stock::AroundParts(margins) = section.setup(setup).expect("the setup stands").stock;
+        margins.side().mm
+    };
+    let row_of_first = qymcad_phrase::Phrase::new(qymcad_phrase::key!("cam-plan-setup-row"))
+        .with("number", qymcad_phrase::Arg::count(1));
+    let words = driver.harness().say(&row_of_first);
+    let row = plan_row(&driver, &words);
+    driver.double_click(row).expect("the row of the setup double-clicked");
+    driver.settle().expect("the program comes to rest");
+    let held = driver.harness().held(|tool| tool.spec.id.tool.as_str().to_owned()).expect("a tool in hand");
+    assert_eq!(held, "setup", "the double click did not reopen the setup");
+    let side = qymcad_tool::FieldKey::new("side").expect("a code");
+    driver.type_field(&side, "7").expect("the side margin typed");
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    assert_eq!(cam_section(&driver).setups().count(), 1, "the setup reopened was made again, not changed");
+    assert!((side_of(&driver) - 7.0).abs() <= tol::SAME_POINT.mm, "the side margin is not changed");
+    driver.undo().expect("undo");
+    driver.settle().expect("the program comes to rest");
+    assert!((side_of(&driver) - 2.0).abs() <= tol::SAME_POINT.mm, "undo did not take the change back in one step");
+    let cross = crate::button_on_row(&driver, plan_row(&driver, &words), egui_phosphor::regular::X);
+    driver.click(cross.expect("the cross of the setup's row")).expect("the cross of the setup");
+    driver.settle().expect("the program comes to rest");
+    assert_eq!(cam_section(&driver).setups().count(), 0, "the cross left the setup");
+    assert_eq!(cam_section(&driver).parts().count(), 1, "the cross took the part out with the setup");
+    driver.undo().expect("undo");
+    driver.settle().expect("the program comes to rest");
+    assert_eq!(cam_section(&driver).setups().count(), 1, "undo did not bring the setup back");
+}
+
+/// A SETUP TAKEN OUT WHILE "SET UP" IS OPEN ON IT PUTS THE TOOL DOWN: the setup reopened by its row, then its cross
+/// pressed - the tool is in hand no more, as a tool open on a record of the document is put down when the record goes.
+#[test]
+fn a_setup_taken_out_while_set_up_is_open_on_it_puts_the_tool_down() {
+    let mut driver = block_in_machining("machining-setup-gone");
+    setup_on_the_copy(&mut driver);
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    let row_of_first = qymcad_phrase::Phrase::new(qymcad_phrase::key!("cam-plan-setup-row"))
+        .with("number", qymcad_phrase::Arg::count(1));
+    let words = driver.harness().say(&row_of_first);
+    driver.double_click(plan_row(&driver, &words)).expect("the row of the setup double-clicked");
+    driver.settle().expect("the program comes to rest");
+    assert!(driver.harness().held(|_| ()).is_some(), "GUARD: the setup is reopened");
+    let cross = crate::button_on_row(&driver, plan_row(&driver, &words), egui_phosphor::regular::X);
+    driver.click(cross.expect("the cross of the setup's row")).expect("the cross of the setup");
+    driver.settle().expect("the program comes to rest");
+    assert_eq!(cam_section(&driver).setups().count(), 0, "GUARD: the cross took the setup out");
+    assert!(driver.harness().held(|_| ()).is_none(), "the tool stays open on a setup taken out");
+}

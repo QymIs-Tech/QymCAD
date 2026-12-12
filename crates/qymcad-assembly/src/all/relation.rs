@@ -269,7 +269,8 @@ impl Recipe for Relation {
             | Editing::CompPattern(_)
             | Editing::Connector(_)
             | Editing::Param(_)
-            | Editing::Mate(_) => OpRequest::Assembly(AssemblyOp::AddRelation(NewRelation {
+            | Editing::Mate(_)
+            | Editing::AddOn(_) => OpRequest::Assembly(AssemblyOp::AddRelation(NewRelation {
                 kind,
                 first,
                 second,
@@ -288,7 +289,8 @@ impl Recipe for Relation {
             | ReopenTarget::SketchItem(_)
             | ReopenTarget::CompPattern(_)
             | ReopenTarget::Connector(_)
-            | ReopenTarget::Mate(_) => usual::reopen_from_values(&self.spec, target, read),
+            | ReopenTarget::Mate(_)
+            | ReopenTarget::AddOn(_) => usual::reopen_from_values(&self.spec, target, read),
         }
     }
 

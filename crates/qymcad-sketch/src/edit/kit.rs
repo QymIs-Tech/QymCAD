@@ -616,7 +616,7 @@ pub(super) struct Reopened<'a> {
 /// its source, as [`qymcad_tool::SketchReopen::of`] hands it to its tool; refused as gone when the record is no longer
 /// there.
 pub(super) fn reopened_pattern<'a>(target: &ReopenTarget, read: &'a ToolRead<'_>) -> Result<Reopened<'a>, Refusal> {
-    let record = target.record();
+    let Some(record) = target.record() else { return Err(target.gone()) };
     let gone = || Refusal::gone(record);
     let sketch = read.doc.sketch_of(record).and_then(|s| read.doc.sketch(s)).ok_or_else(gone)?;
     let found = sketch.pattern_of(record);
@@ -645,6 +645,7 @@ pub(super) fn edited_pattern(state: &ToolState) -> Option<Id<PatternRec>> {
         | Editing::CompPattern(_)
         | Editing::Connector(_)
         | Editing::Param(_)
-        | Editing::Mate(_) => None,
+        | Editing::Mate(_)
+        | Editing::AddOn(_) => None,
     }
 }

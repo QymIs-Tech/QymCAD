@@ -650,8 +650,9 @@ impl<R: ShapeRule> Tool for Drawer<R> {
     }
 
     fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
+        let Some(record) = target.record() else { return Err(target.gone()) };
         let base = usual::reopen_state(self.rule.spec(), read.settings);
-        self.boxed(self.rule.started(base, read), target.record(), read)
+        self.boxed(self.rule.started(base, read), record, read)
     }
 
     fn hooks(&self) -> Option<&dyn FrameHooks> {

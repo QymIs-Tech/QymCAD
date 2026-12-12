@@ -325,6 +325,9 @@ pub struct BenchView<'a> {
     /// The record the tool in hand reopened for editing ([`crate::Editing::record`]): a dimension whose box stands at
     /// the geometry, read by a list that shows its row in words while the box holds it.
     pub editing: Option<AnyId>,
+    /// The record of an add-on's section the tool in hand reopened ([`crate::Editing::AddOn`]): a setup of a machining
+    /// changed, which the add-on lays as the tool's preview shows it, not as it stood.
+    pub reopened: Option<qymcad_doc::LaidRef>,
     /// The component path worked in.
     pub context: &'a ContextPath,
     /// The sketch open for editing.

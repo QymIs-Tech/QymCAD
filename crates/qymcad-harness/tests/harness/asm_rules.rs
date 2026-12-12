@@ -189,16 +189,7 @@ pub(crate) fn row_in_panel(driver: &Driver, item: AnyId) -> Option<egui::Pos2> {
 
 /// The cross on the row of a record in the panel.
 pub(crate) fn cross_of(driver: &Driver, item: AnyId) -> Option<egui::Pos2> {
-    let row = row_in_panel(driver, item)?;
-    driver
-        .harness()
-        .seen()
-        .nodes
-        .iter()
-        .filter(|node| node.label.as_deref() == Some(egui_phosphor::regular::X))
-        .filter_map(|node| node.bounds)
-        .find(|rect| rect.left() >= PANEL_LEFT && (rect.center().y - row.y).abs() < rect.height())
-        .map(|rect| rect.center())
+    crate::button_on_row(driver, row_in_panel(driver, item)?, egui_phosphor::regular::X)
 }
 
 /// The extrusion that builds the part `part`.

@@ -55,9 +55,9 @@ pub fn pick_not_taken() -> Refusal {
 ///
 /// # Errors
 ///
-/// Always: [`qymcad_doc::StructureRefusal::Gone`] at the record of `target`.
+/// Always: [`qymcad_doc::StructureRefusal::Gone`] where [`crate::ReopenTarget::place`] says.
 pub fn reopens_no_record(target: &crate::ReopenTarget) -> Result<ToolState, Refusal> {
-    Err(Refusal::gone(target.record()))
+    Err(target.gone())
 }
 
 /// The wish of every slot that takes what was selected before the tool: what [`qymcad_select::Selection::for_tool`]
@@ -416,9 +416,8 @@ pub fn reopen_from_values(
     read: &crate::ToolRead<'_>,
 ) -> Result<ToolState, Refusal> {
     let doc = &read.doc;
-    let record = target.record();
-    if !doc.holds(record) {
-        return Err(Refusal::gone(record));
+    if !target.record().is_some_and(|record| doc.holds(record)) {
+        return Err(target.gone());
     }
     let mut state = reopen_state(spec, read.settings);
     state.editing = target.editing();
@@ -717,7 +716,8 @@ pub fn feature_request(editing: &Editing, at: &NewAt, spec: FeatureKind) -> OpRe
         | Editing::CompPattern(_)
         | Editing::Connector(_)
         | Editing::Param(_)
-        | Editing::Mate(_) => {
+        | Editing::Mate(_)
+        | Editing::AddOn(_) => {
             OpRequest::Feature(FeatureOp::Create(Box::new(NewFeature { spec, part: at.part, place: at.place })))
         }
     }

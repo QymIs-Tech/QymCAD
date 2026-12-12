@@ -665,10 +665,11 @@ impl AfterApply {
     }
 }
 
-/// A kind of record a tool reopens. A record is reopened by the tool of its own choice when one is registered (a
-/// cylinder node by the cylinder tool), else by the tool of its kind ([`Reopens::of`]).
+/// A kind of record a tool reopens: by the tool of its own choice when one is registered, else of its kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Reopens {
+    /// A record of an add-on's section of this kind (a setup of a machining).
+    AddOn(qymcad_doc::LaidKind),
     /// A timeline node of this kind.
     Node(FeatureCode),
     /// A primitive node of this shape: one tool per shape.

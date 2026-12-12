@@ -55,6 +55,27 @@ impl LaidRef {
     pub fn raw(&self) -> u64 {
         self.raw
     }
+
+    /// The kind of item it is: the section, or the tag, it is laid under.
+    #[must_use]
+    pub fn kind(&self) -> LaidKind {
+        LaidKind { section: self.section }
+    }
+}
+
+/// THE KIND OF AN ITEM A WORKBENCH NAMES ([`LaidRef`]): the section, or the tag, it is laid under, without its number -
+/// what a tool says it reopens (the setups of a machining).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct LaidKind {
+    section: u64,
+}
+
+impl LaidKind {
+    /// The kind of the items of the section, or the tag, `code`.
+    #[must_use]
+    pub fn of(code: &str) -> LaidKind {
+        LaidRef::new(code, 0).kind()
+    }
 }
 
 /// Why an item has no world placement.

@@ -5,10 +5,10 @@
 
 use std::sync::Arc;
 
-use crate::setups::asked;
+use crate::setups::{asked, named_setup};
 use qymcad_cam::{
-    Bring, CamOp, CamSection, CopyHeld, ImportAsk, PartCopyId, PartSource, RecordOp, ReimportAsk, RemoveAsk,
-    read_section,
+    Bring, CamOp, CamSection, CopyHeld, ImportAsk, PartCopyId, PartSource, RecordOp, ReimportAsk, RemoveAsk, Setup,
+    SetupChangeAsk, read_section,
 };
 use qymcad_doc::{AnyId, BodyRef, DocView, ItemRef, Refusal, RefusalPlace, Section, SectionChange, part_of_body};
 use qymcad_math::Box3;
@@ -28,11 +28,22 @@ pub(crate) enum CamStep {
     Remove,
     /// Make a setup of the copies picked.
     AddSetup,
+    /// Change the setup named to what the request asks.
+    ChangeSetup,
+    /// Remove the setup named and its operations.
+    RemoveSetup,
 }
 
 impl CamStep {
     /// Every step, in the order they are registered.
-    pub(crate) const ALL: [CamStep; 4] = [CamStep::Import, CamStep::Reimport, CamStep::Remove, CamStep::AddSetup];
+    pub(crate) const ALL: [CamStep; 6] = [
+        CamStep::Import,
+        CamStep::Reimport,
+        CamStep::Remove,
+        CamStep::AddSetup,
+        CamStep::ChangeSetup,
+        CamStep::RemoveSetup,
+    ];
 
     /// The code of the operation.
     pub(crate) fn code(self) -> &'static str {
@@ -41,6 +52,8 @@ impl CamStep {
             CamStep::Reimport => "reimport",
             CamStep::Remove => "remove",
             CamStep::AddSetup => "setup-add",
+            CamStep::ChangeSetup => "setup-change",
+            CamStep::RemoveSetup => "setup-remove",
         }
     }
 }
@@ -184,7 +197,17 @@ impl CamSectionOp {
                 Ok(CamOp::Reimport(ReimportAsk { part: picked.part, body: bring(ctx, now)? }))
             }
             CamStep::Remove => Ok(CamOp::Remove(RemoveAsk { part: picked_part(request, held, ctx)?.part })),
-            CamStep::AddSetup => Ok(CamOp::Record(RecordOp::AddSetup(asked(request, &self.section)?))),
+            CamStep::AddSetup => {
+                Ok(CamOp::Record(RecordOp::AddSetup(asked(request, &self.section, &Setup::of(Vec::new()))?)))
+            }
+            CamStep::ChangeSetup => {
+                let id = named_setup(request)?;
+                // what the request does not name stays as the setup holds it: its work offset, its controller
+                let was = held.setup(id).cloned().unwrap_or_else(|| Setup::of(Vec::new()));
+                let setup = asked(request, &self.section, &was)?;
+                Ok(CamOp::Record(RecordOp::ChangeSetup(SetupChangeAsk { id, setup })))
+            }
+            CamStep::RemoveSetup => Ok(CamOp::Record(RecordOp::RemoveSetup(named_setup(request)?))),
         }
     }
 }
@@ -196,6 +219,8 @@ impl SectionOp for CamSectionOp {
             CamStep::Reimport => key!("cam-step-reimport"),
             CamStep::Remove => key!("cam-step-remove"),
             CamStep::AddSetup => key!("cam-step-setup-add"),
+            CamStep::ChangeSetup => key!("cam-step-setup-change"),
+            CamStep::RemoveSetup => key!("cam-step-setup-remove"),
         };
         SectionOpHead { op: self.code.clone(), name: builtin(name) }
     }
@@ -210,7 +235,7 @@ impl SectionOp for CamSectionOp {
                 .and_then(|picked| picked.now)
                 .into_iter()
                 .collect(),
-            CamStep::Remove | CamStep::AddSetup => Vec::new(),
+            CamStep::Remove | CamStep::AddSetup | CamStep::ChangeSetup | CamStep::RemoveSetup => Vec::new(),
         }
     }
 

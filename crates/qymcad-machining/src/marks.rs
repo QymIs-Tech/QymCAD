@@ -53,7 +53,9 @@ impl SetupMarks {
         let camera = over.space?;
         let section = held_in(view.doc, code).ok()?;
         let mut marks = Vec::new();
-        for entry in section.setups() {
+        // the setup the tool in hand changes is shown by its preview, as it will stand
+        let changed = view.reopened.and_then(crate::setups::setup_of);
+        for entry in section.setups().filter(|entry| Some(entry.id) != changed) {
             let Ok(laid) = section.measured(entry.setup) else { continue };
             marks.extend(stock_marks(laid));
             marks.extend(zero_marks(camera, laid, entry.setup.offset.index()));

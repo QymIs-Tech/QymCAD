@@ -87,7 +87,7 @@ impl EditHooks for Mirror {
         let Reopened { sketch, pattern } = reopened_pattern(target, read)?;
         let PatternKind::Mirror(_) = pattern.kind else {
             // the registry hands a pattern of a layout to its own tool; it is no record of the mirror
-            return Err(Refusal::gone(target.record()));
+            return Err(target.gone());
         };
         let mut state =
             usual::reopen_from_values(&self.spec, &ReopenTarget::SketchItem(AnyId::Pattern(pattern.id)), read)?;
