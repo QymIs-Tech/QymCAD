@@ -53,17 +53,17 @@ impl Said for CutSaid {
     }
 }
 
-/// A cut as a request asks it: the setup it is cut in, and what it does.
+/// An operation as a request asks it: the setup it is cut in, and what it does.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct CutAsked {
+pub(crate) struct OperationAsked {
     /// The setup of the part the chain lies on: the last one made of it.
     pub(crate) setup: SetupId,
     /// The record of its kind.
     pub(crate) kind: OperationKind,
 }
 
-impl CutAsked {
-    /// The operation the cut asked is, before it is made: unnamed, in its setup.
+impl OperationAsked {
+    /// The operation asked, before it is made: unnamed, in its setup.
     pub(crate) fn operation(&self) -> CamOperation {
         CamOperation { setup: self.setup, name: None, kind: self.kind.clone() }
     }
@@ -98,21 +98,30 @@ fn pocket_typed(record: PocketRecord, typed: CutTyped) -> PocketRecord {
     record
 }
 
-/// THE CUT OF `sort` `request` ASKS: the chain its picks make on a copy and the islands inside it ([`region_of`]), cut
-/// in the last setup of that part; the cutter of the diameter typed (6 mm untyped) with a step down of half of it
-/// unless a step is typed; down from the top of the stock by the depth typed, to the chain where none is. A contour runs
-/// outside the chain, or inside where its switch is on, with arc leads of half the cutter; a pocket clears inside the
-/// chain round its islands, stepping over 0.4 of the cutter unless a stepover is typed. The rest of the record is the
-/// defaults of a fresh one.
+/// THE OPERATION OF `sort` `request` ASKS - a drilling read by [`crate::drills::drill_asked`] - and for a cut: the
+/// chain its picks make on a copy and the islands inside it ([`region_of`]), cut in the last setup of that part; the
+/// cutter of the diameter typed (6 mm untyped) with a step down of half of it unless a step is typed; down from the top
+/// of the stock by the depth typed, to the chain where none is. A contour runs outside the chain, or inside where its
+/// switch is on, with arc leads of half the cutter; a pocket clears inside the chain round its islands, stepping over
+/// 0.4 of the cutter unless a stepover is typed. The rest of the record is the defaults of a fresh one.
 ///
 /// # Errors
 ///
 /// The picks make no chain, its part is in no setup, a value is a formula over names.
-pub(crate) fn cut_asked(
+pub(crate) fn operation_asked(
     request: &SectionRequest,
     read: ChainRead<'_>,
     sort: OperationSort,
-) -> Result<CutAsked, Refusal> {
+) -> Result<OperationAsked, Refusal> {
+    match sort {
+        OperationSort::Contour => cut_asked(request, read, CutSort::Contour),
+        OperationSort::Pocket => cut_asked(request, read, CutSort::Pocket),
+        OperationSort::Drill => crate::drills::drill_asked(request, read),
+    }
+}
+
+/// THE CUT OF `sort` `request` ASKS ([`operation_asked`]).
+fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Result<OperationAsked, Refusal> {
     let picks: Vec<SlotValue> =
         request.picks.iter().filter(|put| put.slot.as_str() == CHAIN).map(|put| put.value).collect();
     let region = region_of(&picks, read)?;
@@ -124,17 +133,36 @@ pub(crate) fn cut_asked(
         bottom: number(DEPTH)?.map(|depth| HeightAt { from: HeightFrom::StockTop, offset: Length::mm(-depth) }),
     };
     let kind = match sort {
-        OperationSort::Contour => {
+        CutSort::Contour => {
             let inside = request.switches.iter().any(|switch| switch.key.as_str() == INSIDE && switch.is == Lit::On);
             let side = if inside { ContourSide::Inside } else { ContourSide::Outside };
             OperationKind::Contour(contour_typed(ContourRecord::of(region.outline), typed, side))
         }
-        OperationSort::Pocket => {
+        CutSort::Pocket => {
             let record = pocket_typed(PocketRecord::of(region.outline, region.islands), typed);
             let across = record.cutter.size.diameter.mm;
             let stepover = number(STEPOVER)?.map_or(Length::mm(across * PocketRecord::STEPOVER_SHARE), Length::mm);
             OperationKind::Pocket(PocketRecord { stepover, ..record })
         }
     };
-    Ok(CutAsked { setup, kind })
+    Ok(OperationAsked { setup, kind })
+}
+
+/// The sorts of operation cut along a chain by a flat end mill: one tool each.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CutSort {
+    /// A 2D contour.
+    Contour,
+    /// A 2D pocket.
+    Pocket,
+}
+
+impl CutSort {
+    /// The sort of the operation it makes.
+    pub(crate) fn operation(self) -> OperationSort {
+        match self {
+            CutSort::Contour => OperationSort::Contour,
+            CutSort::Pocket => OperationSort::Pocket,
+        }
+    }
 }

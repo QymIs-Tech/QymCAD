@@ -66,6 +66,8 @@ pub(crate) enum OperationSort {
     Contour,
     /// A 2D pocket.
     Pocket,
+    /// A drilling of holes.
+    Drill,
 }
 
 impl OperationSort {
@@ -74,6 +76,7 @@ impl OperationSort {
         match kind {
             OperationKind::Contour(_) => OperationSort::Contour,
             OperationKind::Pocket(_) => OperationSort::Pocket,
+            OperationKind::Drill(_) => OperationSort::Drill,
         }
     }
 }
@@ -120,7 +123,7 @@ impl SectionRecord for SetupId {
 
 impl SectionRecord for OperationId {
     type Sort = OperationSort;
-    const SORTS: &'static [OperationSort] = &[OperationSort::Contour, OperationSort::Pocket];
+    const SORTS: &'static [OperationSort] = &[OperationSort::Contour, OperationSort::Pocket, OperationSort::Drill];
     const SLOT: &'static str = "operation";
     const ROWS: &'static str = "operations";
     const REMOVE: CamStep = CamStep::RemoveOperation;
@@ -128,24 +131,28 @@ impl SectionRecord for OperationId {
         match sort {
             OperationSort::Contour => "machining-contour",
             OperationSort::Pocket => "machining-pocket",
+            OperationSort::Drill => "machining-drill",
         }
     }
     fn row(sort: OperationSort) -> &'static str {
         match sort {
             OperationSort::Contour => "contour-",
             OperationSort::Pocket => "pocket-",
+            OperationSort::Drill => "drill-",
         }
     }
     fn row_word(sort: OperationSort) -> Key {
         match sort {
             OperationSort::Contour => key!("cam-plan-contour-row"),
             OperationSort::Pocket => key!("cam-plan-pocket-row"),
+            OperationSort::Drill => key!("cam-plan-drill-row"),
         }
     }
     fn icon(sort: OperationSort) -> IconId {
         match sort {
             OperationSort::Contour => IconId::MachiningContour,
             OperationSort::Pocket => IconId::MachiningPocket,
+            OperationSort::Drill => IconId::MachiningDrill,
         }
     }
     fn raw(self) -> u64 {

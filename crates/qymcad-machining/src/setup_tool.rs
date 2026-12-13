@@ -14,14 +14,14 @@ use qymcad_raster::{Cover, Dash, OverDepth, Overlay, OverlayList, OverlayRole, S
 use qymcad_select::Picked;
 use qymcad_tool::kit::{KitFault, builtin, head};
 use qymcad_tool::{
-    After, AfterApply, Aim, Back, BoxLayout, BoxPlace, Budget, ChoiceKey, CommandRow, Condition, ContextCase,
-    ContextKind, Derived, Draft, Drives, Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldEntry, FieldKey,
-    FieldOrigin, FieldSet, FieldSpec, FieldValue, Flow, Follow, FrameHooks, HandleItem, HandleKey, HandleKind,
-    HandlePlace, HandleRate, HandleSpec, HitAnswer, IconId, Made, ModeCase, ModeChoice, ModeGroup, ModeIs, ModeKey,
-    ModeOutcome, Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey, PreviewKind, Product, ProductKind,
-    ProductSet, RefusalKind, Remember, ReopenTarget, Reopens, Reset, SectionCode, SectionOutcome, SectionRequest,
-    Shown, SlotFill, SlotKey, SlotPut, SlotSpec, SlotValue, TakenBy, Takes, TakesBefore, Tool, ToolContract, ToolRead,
-    ToolSpec, ToolStart, ToolState, Wanted, WorkbenchId, WrongAim, usual,
+    After, AfterApply, Aim, Back, BoxLayout, BoxPlace, ChoiceKey, CommandRow, Condition, ContextCase, ContextKind,
+    Derived, Draft, Drives, Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldEntry, FieldKey, FieldOrigin,
+    FieldSet, FieldSpec, FieldValue, Flow, Follow, FrameHooks, HandleItem, HandleKey, HandleKind, HandlePlace,
+    HandleRate, HandleSpec, HitAnswer, IconId, Made, ModeCase, ModeChoice, ModeGroup, ModeIs, ModeKey, ModeOutcome,
+    Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey, PreviewKind, Product, ProductKind, ProductSet,
+    RefusalKind, Remember, ReopenTarget, Reopens, Reset, SectionCode, SectionOutcome, SectionRequest, Shown, SlotFill,
+    SlotKey, SlotPut, SlotSpec, SlotValue, TakenBy, Takes, TakesBefore, Tool, ToolContract, ToolRead, ToolSpec,
+    ToolStart, ToolState, Wanted, WorkbenchId, WrongAim, usual,
 };
 use qymcad_value::{NumberKind, Quantity, Range, ValueSpec, ZeroRule};
 
@@ -438,10 +438,6 @@ impl FrameHooks for SetupTool {
 pub(crate) const ABOVE_THE_TABLE: Point3 = Point3 { x: 20.0, y: 15.0, z: 30.0 };
 /// A margin the contract types: 5 mm, a stock sawn wider than the offered 2 mm.
 const TYPICAL_MARGIN: Length = Length::mm(5.0);
-/// How long Apply may take: one step of the document's section, held to the budget of "Bring part in".
-const APPLY: std::time::Duration = std::time::Duration::from_secs(10);
-/// How long one frame may take.
-const FRAME: std::time::Duration = std::time::Duration::from_millis(2000);
 
 impl SetupTool {
     /// THE CONTRACT of the tool: on the block brought into the Machining, a click on its copy makes a setup of it - one
@@ -486,7 +482,7 @@ impl SetupTool {
             dependency: None,
             contexts: vec![ContextCase { context: ContextKind::RootPart, outcome: ModeOutcome::Builds(made) }],
             curves: Vec::new(),
-            budget: Budget { apply: APPLY, frame: FRAME },
+            budget: crate::tool_parts::CONTRACT_BUDGET,
             skips: Vec::new(),
         })
     }

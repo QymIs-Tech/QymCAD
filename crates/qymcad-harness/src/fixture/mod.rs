@@ -141,11 +141,14 @@ pub enum Fixture {
     /// [`Fixture::BlockWithHole`] brought into the Machining and set up as [`Fixture::BlockOnSetup`], both clicked on
     /// its top at (5, 5), clear of the hole: a top whose hole is an island of a pocket; nothing selected.
     HoleBlockOnSetup,
+    /// The block with holes of 6 through at (8, 8) and (32, 8), of 10, 5 deep, at (20, 22), and of 4 into its front,
+    /// brought into the Machining and set up by clicks on its top at (36, 26); nothing selected.
+    HolesBlockOnSetup,
 }
 
 impl Fixture {
     /// Every fixture.
-    pub const ALL: [Fixture; 51] = [
+    pub const ALL: [Fixture; 52] = [
         Fixture::RectangleInSketch,
         Fixture::SizedRectangleInSketch,
         Fixture::RectangleSidePicked,
@@ -197,6 +200,7 @@ impl Fixture {
         Fixture::BlockInMachining,
         Fixture::BlockOnSetup,
         Fixture::HoleBlockOnSetup,
+        Fixture::HolesBlockOnSetup,
     ];
 
     /// The code a contract names the fixture by.
@@ -254,6 +258,7 @@ impl Fixture {
             Fixture::BlockInMachining => "block-in-machining",
             Fixture::BlockOnSetup => "block-on-setup",
             Fixture::HoleBlockOnSetup => "hole-block-on-setup",
+            Fixture::HolesBlockOnSetup => "holes-block-on-setup",
         }
     }
 
@@ -381,6 +386,7 @@ impl Fixture {
             Fixture::BlockInMachining => machining::block_in_machining(driver, setup),
             Fixture::BlockOnSetup => machining::block_on_setup(driver, setup),
             Fixture::HoleBlockOnSetup => machining::hole_block_on_setup(driver, setup),
+            Fixture::HolesBlockOnSetup => machining::holes_block_on_setup(driver, setup),
         }
     }
 

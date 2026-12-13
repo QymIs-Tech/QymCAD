@@ -10,10 +10,10 @@ use std::sync::Arc;
 
 use proptest::prelude::*;
 use qymcad_cam::{
-    Bring, CamOp, CamOperation, CamRefusal, CamSection, ChainEdge, ChainTaken, ContourRecord, CopyHeld, ImportAsk,
-    IslandTaken, Made, Margins, MarginsAsked, OperationChangeAsk, OperationKind, PartCopyId, PartExtent, PartSource,
-    PocketRecord, RecordOp, ReimportAsk, RemoveAsk, Setup, SetupChangeAsk, SetupId, Stock, TopCorner, ZeroAt, apply,
-    check, read_section,
+    Bring, CamOp, CamOperation, CamRefusal, CamSection, ChainEdge, ChainTaken, ContourRecord, CopyHeld, DrillRecord,
+    HoleEndKept, HoleTaken, HolesTaken, ImportAsk, IslandTaken, Made, Margins, MarginsAsked, OperationChangeAsk,
+    OperationKind, PartCopyId, PartExtent, PartSource, PocketRecord, RecordOp, ReimportAsk, RemoveAsk, Setup,
+    SetupChangeAsk, SetupId, Stock, TopCorner, ZeroAt, apply, check, read_section,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, IdAlloc, Name, NameId};
@@ -150,7 +150,34 @@ fn record_rows(setup: SetupId, one: PartCopyId) -> Vec<Row> {
             },
         },
         Row { op: add(OperationKind::Pocket(island_out)), refused: CamRefusal::IslandOutside },
+        Row {
+            op: add(OperationKind::Drill(no_holes(one))),
+            refused: CamRefusal::Value { value: InputRefusal::NoHoles },
+        },
+        Row { op: add(OperationKind::Drill(two_diameters(one))), refused: CamRefusal::HolesOfTwoDiameters },
+        Row { op: CamOp::Record(RecordOp::AddOperations(Vec::new())), refused: CamRefusal::NothingToAdd },
     ]
+}
+
+/// A drilling of two holes of 4 and 6 mm on the part `one`.
+fn two_diameters(one: PartCopyId) -> DrillRecord {
+    let hole = |x: f64, diameter: f64| HoleTaken {
+        faces: Vec::new(),
+        top: Point3 { x, y: 5.0, z: 10.0 },
+        down: qymcad_math::Unit3::Z.reversed(),
+        diameter: Length::mm(diameter),
+        depth: Length::mm(5.0),
+        end: HoleEndKept::Through,
+    };
+    DrillRecord::of(HolesTaken { part: one, imports: 1, holes: vec![hole(3.0, 4.0), hole(7.0, 6.0)] })
+        .expect("a drilling of holes")
+}
+
+/// A drilling on the part `one` whose holes were all taken out of it, as a file could hold it.
+fn no_holes(one: PartCopyId) -> DrillRecord {
+    let mut record = two_diameters(one);
+    record.holes.holes.clear();
+    record
 }
 
 /// One row of the table of refusals: an operation and what it meets.

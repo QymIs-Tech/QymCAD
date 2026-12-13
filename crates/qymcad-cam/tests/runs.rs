@@ -13,14 +13,14 @@ use std::sync::Arc;
 
 use proptest::prelude::*;
 use qymcad_cam::{
-    Bring, CamOp, CamOperation, CamRefusal, CamSection, ChainEdge, ChainTaken, ContourRecord, CopyHeld, ImportAsk,
-    IslandTaken, Made, Margins, MarginsAsked, OperationChangeAsk, OperationId, OperationKind, PartCopyId, PartExtent,
-    PartSource, PocketRecord, RecordOp, ReimportAsk, RemoveAsk, SECTION_VERSION, Setup, SetupChangeAsk, SetupId,
-    ZeroAt, apply, check, copy_name, read_section, write_section,
+    Bring, CamOp, CamOperation, CamRefusal, CamSection, ChainEdge, ChainTaken, ContourRecord, CopyHeld, DrillRecord,
+    HoleEndKept, HoleTaken, HolesTaken, ImportAsk, IslandTaken, Made, Margins, MarginsAsked, OperationChangeAsk,
+    OperationId, OperationKind, PartCopyId, PartExtent, PartSource, PocketRecord, RecordOp, ReimportAsk, RemoveAsk,
+    SECTION_VERSION, Setup, SetupChangeAsk, SetupId, ZeroAt, apply, check, copy_name, read_section, write_section,
 };
 use qymcad_curve2::{Closure, Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, ComponentRec, Id, IdAlloc, Name, NameId, Node, Section};
-use qymcad_math::{Bits128, Frame3, Length, Point2, Point3, Span3, tol};
+use qymcad_math::{Bits128, Frame3, Length, Point2, Point3, Span3, Unit3, tol};
 
 /// The bodies of the CAD the runs bring in: four bodies of two parts.
 struct World {
@@ -108,6 +108,8 @@ enum OpDraw {
     RemoveSetup { id: u64 },
     /// An operation drawn.
     AddOperation(OperationDraw),
+    /// Operations drawn, added as one step.
+    AddOperations(Vec<OperationDraw>),
     /// An operation by its place among the operations (or past them), made of the operation drawn.
     ChangeOperation { id: u64, op: OperationDraw },
     /// An operation by its place among the operations (or past them).
@@ -140,6 +142,8 @@ enum KindDraw {
     Contour,
     /// A pocket inside the chain round one island, closed or not.
     Pocket(Closure),
+    /// A drilling of a hole at each corner of the chain; none where the chain is open.
+    Drill,
 }
 
 /// A chain drawn: its size, the copy it was taken from (none at 0), open or closed.
@@ -176,7 +180,7 @@ fn closure_draw() -> impl Strategy<Value = Closure> {
 }
 
 fn kind_draw() -> impl Strategy<Value = KindDraw> {
-    prop_oneof![Just(KindDraw::Contour), closure_draw().prop_map(KindDraw::Pocket)]
+    prop_oneof![Just(KindDraw::Contour), closure_draw().prop_map(KindDraw::Pocket), Just(KindDraw::Drill)]
 }
 
 fn operation_draw() -> impl Strategy<Value = OperationDraw> {
@@ -200,6 +204,7 @@ fn op_draw() -> impl Strategy<Value = OpDraw> {
         (0u64..3, setup_draw()).prop_map(|(id, setup)| OpDraw::ChangeSetup { id, setup }),
         (0u64..3).prop_map(|id| OpDraw::RemoveSetup { id }),
         operation_draw().prop_map(OpDraw::AddOperation),
+        prop::collection::vec(operation_draw(), 0..3).prop_map(OpDraw::AddOperations),
         (0u64..3, operation_draw()).prop_map(|(id, op)| OpDraw::ChangeOperation { id, op }),
         (0u64..3).prop_map(|id| OpDraw::RemoveOperation { id }),
     ]
@@ -239,6 +244,27 @@ fn operation_of(section: &CamSection, draw: OperationDraw) -> CamOperation {
             let islands = vec![IslandTaken { edges: island.edges }];
             OperationKind::Pocket(PocketRecord { step_down, ..PocketRecord::of(square(draw.chain, part), islands) })
         }
+        KindDraw::Drill => {
+            let corners = square(draw.chain, part).edges;
+            let holes = corners
+                .iter()
+                .map(|edge| HoleTaken {
+                    faces: vec![edge.name],
+                    top: Point3 { x: edge.curve.at(0.0).x, y: edge.curve.at(0.0).y, z: 0.0 },
+                    down: Unit3::Z.reversed(),
+                    diameter: Length::mm(f64::from(draw.step) + 1.0),
+                    depth: Length::mm(5.0),
+                    end: HoleEndKept::Through,
+                })
+                .collect();
+            let taken = HolesTaken { part, imports: u32::from(draw.chain.imports), holes };
+            let mut record = DrillRecord::of(taken).expect("a drilling of the corners");
+            // an open chain draws a drilling whose holes are gone, as a file could hold it
+            if draw.chain.closure == Closure::Open {
+                record.holes.holes.clear();
+            }
+            OperationKind::Drill(record)
+        }
     };
     CamOperation { setup: pick_setup(section, draw.setup), name: None, kind }
 }
@@ -257,6 +283,9 @@ fn op_of(world: &World, section: &CamSection, draw: &OpDraw) -> CamOp {
         })),
         OpDraw::RemoveSetup { id } => CamOp::Record(RecordOp::RemoveSetup(pick_setup(section, *id))),
         OpDraw::AddOperation(op) => CamOp::Record(RecordOp::AddOperation(operation_of(section, *op))),
+        OpDraw::AddOperations(ops) => {
+            CamOp::Record(RecordOp::AddOperations(ops.iter().map(|op| operation_of(section, *op)).collect()))
+        }
         OpDraw::ChangeOperation { id, op } => CamOp::Record(RecordOp::ChangeOperation(OperationChangeAsk {
             id: pick_operation(section, *id),
             op: operation_of(section, *op),

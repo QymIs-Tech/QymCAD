@@ -8,6 +8,9 @@ mod chain;
 mod command;
 mod cut_tool;
 mod cuts;
+mod drill_tool;
+mod drills;
+mod find_tool;
 mod laid;
 mod marks;
 mod named;
@@ -17,6 +20,7 @@ mod plan;
 mod section;
 mod setup_tool;
 mod setups;
+mod tool_parts;
 
 use std::sync::Arc;
 
@@ -29,7 +33,8 @@ use qymcad_tool::{
     SectionUse, UiEvent, ViewLayout, ViewOver, Workbench, WorkbenchId,
 };
 
-/// The code of the Machining: its workbench, its settings, its panels and its section of the document are kept under it.
+/// The code of the Machining: its workbench, its settings, its panels and its section of the document are kept under
+/// it.
 pub const CODE: &str = "machining";
 /// The folder of the Machining's section of the help.
 const HELP_SECTION: &str = "machining";
@@ -93,12 +98,20 @@ impl MachiningBench {
         reg.command(setup.command()?);
         reg.contract(setup.contract()?);
         reg.tool(Arc::new(setup));
-        for sort in <qymcad_cam::OperationId as named::SectionRecord>::SORTS {
-            let cut = cut_tool::CutTool::new(&self.id, *sort)?;
+        for sort in cut_tool::CutTool::SORTS {
+            let cut = cut_tool::CutTool::new(&self.id, sort)?;
             reg.command(cut.command()?);
             reg.contract(cut.contract()?);
             reg.tool(Arc::new(cut));
         }
+        let drill = drill_tool::DrillTool::new(&self.id)?;
+        reg.command(drill.command()?);
+        reg.contract(drill.contract()?);
+        reg.tool(Arc::new(drill));
+        let find = find_tool::FindTool::new(&self.id)?;
+        reg.command(find.command()?);
+        reg.contract(find.contract()?);
+        reg.tool(Arc::new(find));
         reg.panel(PanelSpec { key: self.plan.clone(), slot: PanelSlot::Left, title: builtin(key!("cam-plan-title")) });
         reg.help(WorkbenchHelp {
             section: self.help.clone(),

@@ -33,6 +33,7 @@ mod icon_found;
 mod lit_rounding;
 mod machining;
 mod machining_contour;
+mod machining_drill;
 mod machining_outline;
 mod machining_pick;
 mod machining_pocket;

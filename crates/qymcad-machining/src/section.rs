@@ -6,7 +6,8 @@
 use std::sync::Arc;
 
 use crate::chain::ChainRead;
-use crate::cuts::cut_asked;
+use crate::cuts::operation_asked;
+use crate::drills::found_asked;
 use crate::named::{OperationSort, named};
 use crate::setups::asked;
 use qymcad_cam::{
@@ -35,28 +36,33 @@ pub(crate) enum CamStep {
     ChangeSetup,
     /// Remove the setup named and its operations.
     RemoveSetup,
-    /// Make a cut of the sort along or inside the chain picked on a copy, in the setup of its part.
-    AddCut(OperationSort),
-    /// Change the cut of the sort named to what the request asks.
-    ChangeCut(OperationSort),
+    /// Make an operation of the sort of what is picked on a copy, in the setup of its part.
+    Add(OperationSort),
+    /// Change the operation of the sort named to what the request asks.
+    Change(OperationSort),
     /// Remove the operation named.
     RemoveOperation,
+    /// Find every hole of the copy picked and add a drilling to each diameter, as one step.
+    FindHoles,
 }
 
 impl CamStep {
     /// Every step, in the order they are registered.
-    pub(crate) const ALL: [CamStep; 11] = [
+    pub(crate) const ALL: [CamStep; 14] = [
         CamStep::Import,
         CamStep::Reimport,
         CamStep::Remove,
         CamStep::AddSetup,
         CamStep::ChangeSetup,
         CamStep::RemoveSetup,
-        CamStep::AddCut(OperationSort::Contour),
-        CamStep::ChangeCut(OperationSort::Contour),
-        CamStep::AddCut(OperationSort::Pocket),
-        CamStep::ChangeCut(OperationSort::Pocket),
+        CamStep::Add(OperationSort::Contour),
+        CamStep::Change(OperationSort::Contour),
+        CamStep::Add(OperationSort::Pocket),
+        CamStep::Change(OperationSort::Pocket),
+        CamStep::Add(OperationSort::Drill),
+        CamStep::Change(OperationSort::Drill),
         CamStep::RemoveOperation,
+        CamStep::FindHoles,
     ];
 
     /// The name of the step of the document it makes.
@@ -68,11 +74,14 @@ impl CamStep {
             CamStep::AddSetup => key!("cam-step-setup-add"),
             CamStep::ChangeSetup => key!("cam-step-setup-change"),
             CamStep::RemoveSetup => key!("cam-step-setup-remove"),
-            CamStep::AddCut(OperationSort::Contour) => key!("cam-step-contour"),
-            CamStep::ChangeCut(OperationSort::Contour) => key!("cam-step-contour-change"),
-            CamStep::AddCut(OperationSort::Pocket) => key!("cam-step-pocket"),
-            CamStep::ChangeCut(OperationSort::Pocket) => key!("cam-step-pocket-change"),
+            CamStep::Add(OperationSort::Contour) => key!("cam-step-contour"),
+            CamStep::Change(OperationSort::Contour) => key!("cam-step-contour-change"),
+            CamStep::Add(OperationSort::Pocket) => key!("cam-step-pocket"),
+            CamStep::Change(OperationSort::Pocket) => key!("cam-step-pocket-change"),
+            CamStep::Add(OperationSort::Drill) => key!("cam-step-drill"),
+            CamStep::Change(OperationSort::Drill) => key!("cam-step-drill-change"),
             CamStep::RemoveOperation => key!("cam-step-operation-remove"),
+            CamStep::FindHoles => key!("cam-step-find-holes"),
         }
     }
 
@@ -85,11 +94,14 @@ impl CamStep {
             CamStep::AddSetup => "setup-add",
             CamStep::ChangeSetup => "setup-change",
             CamStep::RemoveSetup => "setup-remove",
-            CamStep::AddCut(OperationSort::Contour) => "contour",
-            CamStep::ChangeCut(OperationSort::Contour) => "contour-change",
-            CamStep::AddCut(OperationSort::Pocket) => "pocket",
-            CamStep::ChangeCut(OperationSort::Pocket) => "pocket-change",
+            CamStep::Add(OperationSort::Contour) => "contour",
+            CamStep::Change(OperationSort::Contour) => "contour-change",
+            CamStep::Add(OperationSort::Pocket) => "pocket",
+            CamStep::Change(OperationSort::Pocket) => "pocket-change",
+            CamStep::Add(OperationSort::Drill) => "drill",
+            CamStep::Change(OperationSort::Drill) => "drill-change",
             CamStep::RemoveOperation => "operation-remove",
+            CamStep::FindHoles => "find-holes",
         }
     }
 }
@@ -251,20 +263,24 @@ impl CamSectionOp {
                 Ok(CamOp::Record(RecordOp::ChangeSetup(SetupChangeAsk { id, setup })))
             }
             CamStep::RemoveSetup => Ok(CamOp::Record(RecordOp::RemoveSetup(named(request)?))),
-            CamStep::AddCut(sort) => {
+            CamStep::Add(sort) => {
                 let read = ChainRead { doc: ctx.doc, facts: ctx.facts, section: held, code: &self.section };
-                Ok(CamOp::Record(RecordOp::AddOperation(cut_asked(request, read, sort)?.operation())))
+                Ok(CamOp::Record(RecordOp::AddOperation(operation_asked(request, read, sort)?.operation())))
             }
-            CamStep::ChangeCut(sort) => {
+            CamStep::Change(sort) => {
                 let id: OperationId = named(request)?;
                 let read = ChainRead { doc: ctx.doc, facts: ctx.facts, section: held, code: &self.section };
-                let asked = cut_asked(request, read, sort)?;
+                let asked = operation_asked(request, read, sort)?;
                 // the name it was given stays
                 let name = held.operation(id).and_then(|was| was.name.clone());
                 let op = CamOperation { name, ..asked.operation() };
                 Ok(CamOp::Record(RecordOp::ChangeOperation(OperationChangeAsk { id, op })))
             }
             CamStep::RemoveOperation => Ok(CamOp::Record(RecordOp::RemoveOperation(named(request)?))),
+            CamStep::FindHoles => {
+                let read = ChainRead { doc: ctx.doc, facts: ctx.facts, section: held, code: &self.section };
+                Ok(CamOp::Record(RecordOp::AddOperations(found_asked(request, read)?.operations())))
+            }
         }
     }
 }
@@ -288,9 +304,10 @@ impl SectionOp for CamSectionOp {
             | CamStep::AddSetup
             | CamStep::ChangeSetup
             | CamStep::RemoveSetup
-            | CamStep::AddCut(_)
-            | CamStep::ChangeCut(_)
-            | CamStep::RemoveOperation => Vec::new(),
+            | CamStep::Add(_)
+            | CamStep::Change(_)
+            | CamStep::RemoveOperation
+            | CamStep::FindHoles => Vec::new(),
         }
     }
 

@@ -725,6 +725,7 @@ The fixtures of the Machining: a part brought into it, worked in. The one job ow
 - `pub fn run_on(driver: &mut Driver, run: RunOn<'_>) -> Result<(), DriverError>` - A COMMAND OF THE MACHINING RUN ON A PICK, as a person runs it: the selection let go, the click at the aim, the command taken - its tool takes what is selected at once - and, where asked, Enter applying what it offers.
 - `pub(super) fn block_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK ON A SETUP: the block brought into the Machining, the top of its copy clicked, "Set up" run on it and Enter pressed - the setup as the tool offers it; nothing selected.
 - `pub(super) fn hole_block_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK WITH A HOLE ON A SETUP: the block drilled through at (20, 15), 20 across, brought into the Machining and set up, both by a click on its top at (5, 5), clear of the hole; nothing selected.
+- `pub(super) fn holes_block_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK WITH HOLES OF TWO DIAMETERS ON A SETUP: the block with holes from its top and one into its front, brought into the Machining and set up, both by a click on its top at (36, 26), clear of the holes; nothing selected.
 - `pub(super) fn block_in_machining(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK BROUGHT INTO THE MACHINING: the block built, the Machining turned on, its top clicked and brought in, the Machining worked in with nothing selected.
 
 ## `qymcad_harness::fixture`
@@ -733,7 +734,7 @@ THE DOCUMENTS THE TOOL CONTRACTS START FROM, each built through the driver as a 
 
 - `pub enum Fixture` - A DOCUMENT A CONTRACT STARTS FROM.
 - `impl Fixture`
-  - `pub const ALL: [Fixture; 51]` - Every fixture.
+  - `pub const ALL: [Fixture; 52]` - Every fixture.
   - `pub fn code(self) -> &'static str` - The code a contract names the fixture by.
   - `pub fn of(fixture: &FixtureRef) -> Option<Fixture>` - The fixture a contract names; `None` for a document of a plugin's archive or a code the harness does not build.
   - `pub fn missing(contracts: &[ToolContract]) -> Vec<FixtureRef>` - Every fixture the contracts name that the harness does not build: empty when the catalogue is whole.
@@ -759,6 +760,7 @@ THE FIXTURES OF THE PART'S CONTRACTS: the block and what is done to it (a hole, 
 - `pub(super) const fn block_far() -> Point2` - The far corner of the block's rectangle on XY.
 - `pub(super) fn block_fixture(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - The block 40 x 30 x 10 from the origin ([`BLOCK`]).
 - `pub(super) fn block_with_hole(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - The block drilled right through at (20, 15), 20 across.
+- `pub(super) fn block_with_holes(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - The block with holes of two diameters drilled from its top - 6 right through at (8, 8) and (32, 8), 10 across and 5 deep at (20, 22) - and one 4 across, 5 deep, into its front at x 20, 5 up: a hole a drill from the top cannot make.
 - `pub(super) fn plate_with_bosses(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - A plate 60 x 40 x 10 with a boss R8, 20 high, standing on three of its corners - (0, 0), (60, 0), (30, 40) - and joined to it: 34053.0965 mm^3.
 - `pub(super) fn block_with_boss_and_bore(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - The block with a boss 20 x 10 x 10 on its top at (10, 10) and a bore 4 across, 15 deep, down the middle of the boss.
 - `pub(super) fn block_tapped_for_m20(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - The block drilled right through at (20, 15) with the tap drill of M20, 17.5 across.
@@ -1073,6 +1075,7 @@ THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of
 - `const FLOOR: f64` - The floor of the housing shelled 2 from its top: its bottom stands 2 thick.
 - `pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch)` - THE HOUSING BROUGHT INTO THE MACHINING AND SET UP: switched on, chosen, the side of the housing selected and brought in as one step, the copy measured as the housing, its copy in the section; its copy clicked and a setup made of it, one record more; the inner wall cut as a contour inside its floor, one record more; the CAD worked in again after.
 - `fn cut_the_floor(driver: &mut Driver, command: qymcad_value::Code, switch: Option<qymcad_phrase::Key>) -> Result<(), DriverError>` - THE FLOOR OF THE HOUSING CUT by the command `command`, the view turned to look down into it - its walls hide its floor from the home view, and its rim, 2 mm wide, is taken by its edges at a click: the floor of its copy clicked, the command run on it, `switch` ticked where one is named, the depth typed 10 from the top of the stock (the floor lies deeper than the 22 mm the cutter cuts with), Enter; the view turned home after.
+- `fn no_holes_from_the_top(driver: &mut Driver) -> Result<(), DriverError>` - HOLES SOUGHT ON THE HOUSING FROM THE TOP OF ITS SETUP: its side clicked, "Find holes" run - its holes go through the front, along Y, so none is drilled from the top: that is said and Enter adds nothing; Esc puts the tool down.
 - `fn change_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE SETUP REOPENED FROM ITS ROW OF THE PLAN AND CHANGED: its row double-clicked, its side margin typed 5, Enter - the one setup has the side margin 5.
 - `fn the_housing_brought(driver: &mut Driver) -> Result<StepKind, DriverError>` - Whether the one part brought in is the housing - its copy as wide, deep and tall as the housing - and the section holds it alone.
 - `fn holds(driver: &mut Driver, records: u32) -> Result<StepKind, DriverError>` - Whether the Machining's section holds the one copy and `records` records (the part, then its setup).

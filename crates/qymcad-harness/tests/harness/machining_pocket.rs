@@ -23,7 +23,7 @@ fn pockets(driver: &Driver) -> Vec<PocketRecord> {
     let section = cam_section(driver);
     let found = section.operations().filter_map(|entry| match &entry.op.kind {
         OperationKind::Pocket(pocket) => Some(pocket.clone()),
-        OperationKind::Contour(_) => None,
+        OperationKind::Contour(_) | OperationKind::Drill(_) => None,
     });
     found.collect()
 }

@@ -1,0 +1,105 @@
+//! What the tools of the Machining share: the spec of a number a field takes, the budget their contracts hold them to,
+//! the request a tool of the section holds, and the check of its path before Enter. The one job owned here: the parts
+//! every tool of the section is made of, written once.
+
+use qymcad_doc::Refusal;
+use qymcad_math::tol;
+use qymcad_tool::{
+    Budget, Draft, DraftRefusal, FieldSet, InputRef, ModeIs, OpCode, Product, SectionRequest, SlotKey, SlotPut,
+    SwitchIs, ToolRead, ToolSpec, ToolState, Wanted, WorkbenchId, usual,
+};
+use qymcad_value::{NumberKind, Quantity, Range, ValueSpec, ZeroRule};
+
+use crate::named::{put_of, reopened};
+
+/// How long Apply of a tool of the Machining may take in its contract, and one frame: one step of the document's
+/// section takes well under 10 s, a frame of the preview under 2 s, on the machine that runs the contracts.
+pub(crate) const CONTRACT_BUDGET: Budget =
+    Budget { apply: std::time::Duration::from_secs(10), frame: std::time::Duration::from_millis(2000) };
+
+/// The most a length of a tool takes, mm: a metre, past any part of a router's table.
+pub(crate) const MOST_LENGTH: f64 = 1000.0;
+
+/// The spec of a number of `quantity` above 0 up to `most`.
+pub(crate) fn bounded_spec(quantity: Quantity, most: f64) -> ValueSpec {
+    // the range is a constant of a tool and always makes a range; were it to fail, the field would take any number
+    // (the range of a parameter) and the section's check would refuse what the toolpath does not take
+    let range = Range::new(tol::WELD.mm..=most).unwrap_or(qymcad_ops::param_spec().range);
+    ValueSpec { quantity, range, number: NumberKind::Real, zero: ZeroRule::Refused }
+}
+
+/// What the request of a tool of the section is made of.
+pub(crate) struct DraftAsk<'a> {
+    /// The tool's spec: its fields are read.
+    pub(crate) spec: &'a ToolSpec,
+    /// The workbench.
+    pub(crate) bench: &'a WorkbenchId,
+    /// The slot its picks stand in.
+    pub(crate) slot: &'a SlotKey,
+    /// The operation that makes a record, and the one that changes the record reopened.
+    pub(crate) ops: Ops<'a>,
+    /// The choices of its bar.
+    pub(crate) choices: Vec<ModeIs>,
+    /// The switches of its bar.
+    pub(crate) switches: Vec<SwitchIs>,
+}
+
+/// The operation that makes a record of a tool, and the one that changes the one reopened.
+#[derive(Clone, Copy)]
+pub(crate) struct Ops<'a> {
+    /// Makes one.
+    pub(crate) add: &'a OpCode,
+    /// Changes the one reopened.
+    pub(crate) change: &'a OpCode,
+}
+
+/// THE REQUEST A TOOL OF THE SECTION HOLDS NOW: the picks of its slot, the numbers its fields read (a formula of the
+/// document's names worked out here, as the section reads no names; a field not worked out yet left out, the reading
+/// takes its default), its choices and switches; reopened on an operation, it changes that operation, named in its
+/// slot, else it makes one. Waiting while nothing is picked.
+pub(crate) fn section_draft(state: &ToolState, read: &ToolRead<'_>, ask: DraftAsk<'_>) -> Draft {
+    let DraftAsk { spec, bench, slot, ops, choices, switches } = ask;
+    let mut picks: Vec<SlotPut> =
+        state.values(slot).iter().map(|value| SlotPut { slot: slot.clone(), value: *value }).collect();
+    if picks.is_empty() {
+        return Draft::Waiting(Wanted::Slot(slot.clone()));
+    }
+    let values = spec
+        .fields
+        .iter()
+        .filter_map(|field| {
+            let number = usual::field_number(state, &field.key, read)?;
+            Some(FieldSet { field: field.key.clone(), input: qymcad_doc::ValueInput::Literal(number) })
+        })
+        .collect();
+    let op = match reopened::<qymcad_cam::OperationId>(state.editing).and_then(put_of) {
+        Some(named) => {
+            picks.push(named);
+            ops.change.clone()
+        }
+        None => ops.add.clone(),
+    };
+    Draft::Ready(Product::Section(SectionRequest { bench: bench.clone(), op, choices, switches, values, picks }))
+}
+
+/// An operation a tool holds, with the data of the section it is read against.
+pub(crate) struct Drafted {
+    /// The operation asked.
+    pub(crate) asked: crate::cuts::OperationAsked,
+    /// The section as the document holds it.
+    pub(crate) held: qymcad_cam::CamSection,
+}
+
+/// THE REQUEST OF A TOOL CHECKED BEFORE ENTER: the request `draft` makes while the operation `drafted` reads and its
+/// path computes ([`crate::path_view::path_in_world`]); else the refusal, said where the tool is, so Enter makes
+/// nothing a path refuses. A tool waiting for a pick gives its request as it is.
+pub(crate) fn checked(drafted: Result<Option<Drafted>, Refusal>, draft: impl FnOnce() -> Draft) -> Draft {
+    let path = drafted.and_then(|drafted| match drafted {
+        Some(drafted) => crate::path_view::path_in_world(&drafted.asked.operation(), &drafted.held).map(|_| ()),
+        None => Ok(()),
+    });
+    match path {
+        Ok(()) => draft(),
+        Err(refusal) => Draft::Refused(DraftRefusal { refusal, at: InputRef::Whole }),
+    }
+}

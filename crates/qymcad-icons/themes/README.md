@@ -335,7 +335,7 @@ Below is the complete dictionary of icons recognized across the 6 categories:
 
 ---
 
-### 7.5. Category `machining/` — Machining (5 icons)
+### 7.5. Category `machining/` — Machining (6 icons)
 
 | Icon Path | Function & Description |
 | :--- | :--- |
@@ -343,6 +343,7 @@ Below is the complete dictionary of icons recognized across the 6 categories:
 | `machining/bring_in.svg` | **Bring Part In:** Bring a body of a part into the machining as its own copy, onto the table of the machine. |
 | `machining/setup.svg` | **Set Up:** Make the stock and the work zero of the parts on the table: a part in a see-through stock, the zero at a corner of its top. |
 | `machining/contour.svg` | **Contour:** Cut round a face or a loop of edges of a part, pass by pass: a path running round the top of a part on the table, the cutter on it. |
+| `machining/drill.svg` | **Drill:** Drill the holes of a part, one drill, by the shortest way between them: a part with holes in its top, a drill over one of them on its way down. |
 | `machining/pocket.svg` | **Pocket:** Clear the material inside a face of a part round its islands, ring by ring, level by level: a part with a recess in its top, rings of a path inside it, the cutter on them. |
 
 ---

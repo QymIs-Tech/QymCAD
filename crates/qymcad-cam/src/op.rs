@@ -117,6 +117,8 @@ pub enum Made {
     Setup(SetupId),
     /// An operation added or changed.
     Operation(OperationId),
+    /// Operations added as one step, in their order.
+    Operations(Vec<OperationId>),
     /// Nothing: a record was taken out.
     Nothing,
 }

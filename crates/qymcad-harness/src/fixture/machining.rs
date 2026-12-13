@@ -125,6 +125,16 @@ pub(super) fn hole_block_on_setup(driver: &mut Driver, setup: Setup) -> Result<(
     run_on(driver, RunOn { aim: &top, command: code!("setup"), ends: RunEnds::Applied })
 }
 
+/// THE BLOCK WITH HOLES OF TWO DIAMETERS ON A SETUP: the block with holes from its top and one into its front, brought
+/// into the Machining and set up, both by a click on its top at (36, 26), clear of the holes; nothing selected.
+pub(super) fn holes_block_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
+    super::part::block_with_holes(driver, setup)?;
+    machining_on(driver)?;
+    let top = Aim::Face(qymcad_math::Point3 { x: 36.0, y: 26.0, z: qymcad_tool::kit::BLOCK.height });
+    bring_in_at(driver, &top)?;
+    run_on(driver, RunOn { aim: &top, command: code!("setup"), ends: RunEnds::Applied })
+}
+
 /// THE BLOCK BROUGHT INTO THE MACHINING: the block built, the Machining turned on, its top clicked and brought in, the
 /// Machining worked in with nothing selected.
 pub(super) fn block_in_machining(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {

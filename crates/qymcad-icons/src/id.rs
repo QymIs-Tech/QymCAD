@@ -273,6 +273,8 @@ icons! {
     MachiningContour = "machining/contour";
     /// Machining: a 2D pocket, a part with a recess in its top, rings of a path inside it, the cutter on them.
     MachiningPocket = "machining/pocket";
+    /// Machining: drilling, a part with holes in its top, a drill over one of them on its way down.
+    MachiningDrill = "machining/drill";
 }
 
 impl IconId {

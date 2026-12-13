@@ -31,8 +31,6 @@ The tool "Bring part in": the bodies of parts selected before the command are br
 - `impl FrameHooks for BringIn`
   - `fn forward(&self, state: &ToolState, read: &ToolRead<'_>) -> Option<ToolState>` - Enter with nothing in hand puts in hand every part not yet brought in whose shown name is the whole of what the field of the name holds, as a click on its row of the tree puts it, and the tool brings them in; a field empty or holding a share of a name moves nothing, and Enter asks for a part.
   - `fn missed(&self, _state: &ToolState) -> Option<Refusal>` - A click on nothing is refused in words, the tool staying in hand.
-- `const APPLY: std::time::Duration` - How long Apply may take: a copy of a body as the kernel saves it and one step of the document, held to the budget the tools of the Assembly hold.
-- `const FRAME: std::time::Duration` - How long one frame may take.
 - `impl BringIn`
   - `pub(crate) fn contract(&self) -> Result<ToolContract, KitFault>` - THE CONTRACT of the tool: on the block, a click on its top brings it in, one copy in the Machining's section, one step named "Bring parts into the machining"; a click on nothing is a miss.
 
@@ -47,7 +45,9 @@ The chain of a cut as the person picked it on a copy: a flat face of a copy (its
 - `pub(crate) struct ChainRead` - What the chain is read against: the document, its facts and the section's data.
 - `pub(crate) struct RegionTaken` - A chain picked and the islands inside it: what a contour runs along (the chain alone) and a pocket clears.
 - `pub(crate) fn region_of(picks: &[SlotValue], read: ChainRead<'_>) -> Result<RegionTaken, Refusal>` - THE CHAIN `picks` MAKE AND ITS ISLANDS: one flat face of a copy - its outer loop, its holes the islands - or edges of one copy closing into one loop, laid in their plane in the frame of the copy, each curve exact and named after its edge.
-- `struct CopyPicked` - The faces and the edges picked, of one copy.
+- `pub(crate) struct PickedCopy` - What was picked on a copy, the part brought in it is the copy of, and the copy as the view draws it.
+- `pub(crate) fn picked_copy<'a>(picks: &[SlotValue], read: ChainRead<'a>) -> Result<PickedCopy<'a>, Refusal>` - THE COPY `picks` LIE ON, as the view draws it: the one reading of picks on a copy, for a cut and a drilling alike.
+- `pub(crate) struct CopyPicked` - The faces and the edges picked, of one copy.
 - `fn copy_picked(picks: &[SlotValue], code: &SectionCode) -> Result<CopyPicked, Refusal>` - The copy `picks` lie on and their faces and edges.
 - `struct LaidChain` - A chain laid in its plane, in the frame of the copy, and the islands inside it.
 - `fn chain_edges(contour: &qymcad_curve2::Contour<NameId>) -> Vec<ChainEdge>` - The edges of a contour as a chain keeps them: each its curve and the name of its edge.
@@ -67,23 +67,21 @@ The commands of the Machining on its bar. The one job owned here: the row of a c
 The tools of the 2D cuts: "Cut contour" - the cutter run outside or inside a closed chain on a copy of a part - and
 
 - `struct CutWords` - The words and the article of the tool of a sort; its icon is the icon of its rows ([`SectionRecord::icon`]).
-- `fn words_of(sort: OperationSort) -> CutWords` - The words of the tool of `sort`.
+- `fn words_of(sort: CutSort) -> CutWords` - The words of the tool of `sort`.
 - `const DEPTH_ARROW: &str` - The arrow down at the chain that drives the depth.
-- `const MOST_LENGTH: f64` - The most a length of the tool takes, mm: a metre, past any part of a router's table.
 - `pub(crate) struct CutTool` - The tool of one sort of cut.
 - `impl CutTool`
-  - `pub(crate) fn new(bench: &WorkbenchId, sort: OperationSort) -> Result<CutTool, KitFault>` - The tool of the cuts of `sort` of the workbench `bench`.
+  - `pub(crate) const SORTS: [CutSort; 2]` - The sorts of operation a tool of cutting along a chain makes: one tool each.
+  - `pub(crate) fn new(bench: &WorkbenchId, sort: CutSort) -> Result<CutTool, KitFault>` - The tool of the cuts of `sort` of the workbench `bench`.
   - `pub(crate) fn command(&self) -> Result<CommandRow, KitFault>` - The command that takes the tool: on the bar of the Machining.
-  - `fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - THE REQUEST THE TOOL HOLDS NOW: the faces or edges picked, the numbers its fields read (a formula of the document's names worked out here, as the section reads no names), its switches.
+  - `fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - THE REQUEST THE TOOL HOLDS NOW, by the one making of the request of a tool of the section ([`section_draft`]): what Enter asks, and what the preview reads the operation from.
   - `fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Drafted>, Refusal>` - THE CUT THE TOOL HOLDS NOW, read off the section: what the preview draws.
 - `struct CutKeys` - The keys the fields of a cut are shown by: once its chain is picked, the depth at its arrow.
 - `struct FieldAsk` - One length field asked of a cut.
 - `fn field_of(keys: &CutKeys<'_>, ask: FieldAsk<'_>) -> FieldSpec` - The length field `ask`, shown once the chain of `keys` is picked.
 - `fn fields_of(keys: &CutKeys<'_>) -> Vec<FieldSpec>` - The fields every cut has: the depth at its arrow down from the top of the stock to the chain until typed, the cutter of the last cut coming back on the next, the step down half the cutter until typed.
 - `fn inside_switch(inside: &SwitchKey) -> SwitchSpec` - The switch "Inside" of a contour: off, the cutter outside the chain.
-- `struct Drafted` - A cut the tool holds, with the data of the section it reads against.
 - `fn chain_slot(chain: &SlotKey, ask: Key) -> SlotSpec` - The slot of the chain, asking with `ask`: a flat face of a copy or its edges; what was selected before the command is taken at once.
-- `fn length_spec() -> ValueSpec` - The spec of a length of the tool: above 0 up to a metre.
 - `impl Tool for CutTool`
   - `fn spec(&self) -> &ToolSpec`
   - `fn start(&self, start: &ToolStart, _read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - What was selected before the command is taken at once: the faces and edges of it.
@@ -91,7 +89,7 @@ The tools of the 2D cuts: "Cut contour" - the cutter run outside or inside a clo
   - `fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer`
   - `fn pointer(&self, _state: &ToolState, _at: &Pick, _read: &ToolRead<'_>) -> Follow`
   - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The live preview: the path computed as the view at rest computes it; the depth down from the top of the stock to the chain and the step half the cutter while untyped; the arrow of the depth down at the middle of the chain, its tip at the bottom of the cut.
-  - `fn request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - The cut held, made as one request on the section; nothing while its path is refused, which the plate says.
+  - `fn request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - The operation held, made as one request on the section; nothing while its path is refused ([`checked`]).
   - `fn back(&self, state: &ToolState) -> Back`
   - `fn after(&self, _state: &ToolState, _applied: &Made, _read: &ToolRead<'_>) -> After` - The cut made, the tool is put down: one cut of this chain is what was asked.
   - `fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - REOPENED ON A CUT, its row of the plan double-clicked: the edges of its chain in the slot, its depth (where one was typed), cutter and step in their fields, the stepover of a pocket, the side of a contour switched; Enter changes it as one step.
@@ -100,8 +98,6 @@ The tools of the 2D cuts: "Cut contour" - the cutter run outside or inside a clo
   - `fn missed(&self, _state: &ToolState) -> Option<Refusal>` - A click on nothing is refused in words, the tool staying in hand.
 - `const TYPICAL: Length` - A length the contract types: 5 mm, a cut deeper than the 2 mm down to the chain and a cutter of 5 mm.
 - `const TYPICAL_STEPOVER: Length` - A stepover the contract types: 2 mm, under the radius of the cutter of 6 mm and of one of 5 mm.
-- `const APPLY: std::time::Duration` - How long Apply may take: one step of the document's section, held to the budget of "Set up".
-- `const FRAME: std::time::Duration` - How long one frame may take.
 - `impl CutTool`
   - `pub(crate) fn contract(&self) -> Result<ToolContract, KitFault>` - THE CONTRACT of the tool: on the block on its setup, a click on the top of its copy makes a cut of its outline - one record more in the section, no side file more, one step named after the sort; a click on nothing is a miss; every field typed makes it as well, and so does a contour switched inside.
 
@@ -119,17 +115,125 @@ A cut of the Machining's section - a 2D contour, a 2D pocket - as a request name
 - `impl Said for CutSaid`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
-- `pub(crate) struct CutAsked` - A cut as a request asks it: the setup it is cut in, and what it does.
-- `impl CutAsked`
-  - `pub(crate) fn operation(&self) -> CamOperation` - The operation the cut asked is, before it is made: unnamed, in its setup.
+- `pub(crate) struct OperationAsked` - An operation as a request asks it: the setup it is cut in, and what it does.
+- `impl OperationAsked`
+  - `pub(crate) fn operation(&self) -> CamOperation` - The operation asked, before it is made: unnamed, in its setup.
 - `struct CutTyped` - The values every cut takes as typed; `None` where the field is not typed.
 - `fn contour_typed(record: ContourRecord, typed: CutTyped, side: ContourSide) -> ContourRecord` - A fresh contour `record` with the values `typed` and its side: the step down and the arc leads half the cutter.
 - `fn pocket_typed(record: PocketRecord, typed: CutTyped) -> PocketRecord` - A fresh pocket `record` with the values `typed`: the step down half the cutter.
-- `pub(crate) fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: OperationSort) -> Result<CutAsked, Refusal>` - THE CUT OF `sort` `request` ASKS: the chain its picks make on a copy and the islands inside it ([`region_of`]), cut in the last setup of that part; the cutter of the diameter typed (6 mm untyped) with a step down of half of it unless a step is typed; down from the top of the stock by the depth typed, to the chain where none is.
+- `pub(crate) fn operation_asked(request: &SectionRequest, read: ChainRead<'_>, sort: OperationSort) -> Result<OperationAsked, Refusal>` - THE OPERATION OF `sort` `request` ASKS - a drilling read by [`crate::drills::drill_asked`] - and for a cut: the chain its picks make on a copy and the islands inside it ([`region_of`]), cut in the last setup of that part; the cutter of the diameter typed (6 mm untyped) with a step down of half of it unless a step is typed; down from the top of the stock by the depth typed, to the chain where none is.
+- `fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Result<OperationAsked, Refusal>` - THE CUT OF `sort` `request` ASKS ([`operation_asked`]).
+- `pub(crate) enum CutSort` - The sorts of operation cut along a chain by a flat end mill: one tool each.
+- `impl CutSort`
+  - `pub(crate) fn operation(self) -> OperationSort` - The sort of the operation it makes.
+
+## `qymcad_machining::drill_tool`
+
+The tool "Drill holes": the holes of a copy of a part drilled by one drill, in one cycle chosen on the bar, by the
+
+- `pub(crate) const TOOL: &str` - The code of the tool and of its command.
+- `const SAME: &str` - The button of the bar that takes every hole of the diameter picked.
+- `const ARTICLE: &str` - The article of the help.
+- `const MOST_DWELL: f64` - The longest pause typed, seconds: a minute, past any pause at the bottom of a hole.
+- `pub(crate) struct DrillTool` - The tool.
+- `impl DrillTool`
+  - `pub(crate) fn new(bench: &WorkbenchId) -> Result<DrillTool, KitFault>` - The tool of the workbench `bench`.
+  - `pub(crate) fn command(&self) -> Result<CommandRow, KitFault>` - The command that takes the tool: on the bar of the Machining.
+  - `fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - THE REQUEST THE TOOL HOLDS NOW, by the one making of the request of a tool of the section ([`section_draft`]): what Enter asks, and what the preview reads the operation from.
+  - `fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Drafted>, Refusal>` - THE DRILLING THE TOOL HOLDS NOW, read off the section: what the preview draws.
+- `fn cycle_group(cycle: &ModeKey) -> Result<ModeGroup, KitFault>` - The group of the cycle on the bar: in one stroke first.
+- `fn holes_slot(holes: &SlotKey) -> SlotSpec` - The slot of the holes: the wall of a hole of a copy or a circle of its rim; what was selected before the command is taken at once.
+- `impl Tool for DrillTool`
+  - `fn spec(&self) -> &ToolSpec`
+  - `fn start(&self, start: &ToolStart, _read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - What was selected before the command is taken at once: the holes of it.
+  - `fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer`
+  - `fn pressed(&self, state: &ToolState, press: &PressKey, read: &ToolRead<'_>) -> PressAnswer` - "Same diameter": every hole of the copy of the diameter of the holes picked put in the slot.
+  - `fn pointer(&self, _state: &ToolState, _at: &Pick, _read: &ToolRead<'_>) -> Follow`
+  - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The live preview: the path computed as the view at rest computes it; the drill the diameter of the holes, the peck a diameter and the pause half a second while untyped.
+  - `fn request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - The operation held, made as one request on the section; nothing while its path is refused ([`checked`]).
+  - `fn back(&self, state: &ToolState) -> Back`
+  - `fn after(&self, _state: &ToolState, _applied: &Made, _read: &ToolRead<'_>) -> After` - The drilling made, the tool is put down: one drilling of these holes is what was asked.
+  - `fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - REOPENED ON A DRILLING, its row of the plan double-clicked: the walls of its holes in the slot, its drill, peck and pause in their fields, its cycle chosen; Enter changes it as one step.
+  - `fn hooks(&self) -> Option<&dyn FrameHooks>`
+- `impl FrameHooks for DrillTool`
+  - `fn missed(&self, _state: &ToolState) -> Option<Refusal>` - A click on nothing is refused in words, the tool staying in hand.
+- `const TYPICAL_DIAMETER: Length` - A diameter the contract types: 10 mm, under the 20 mm of the hole of the block.
+- `const TYPICAL_PECK: Length` - A peck the contract types: 3 mm.
+- `const TYPICAL_DWELL: f64` - A pause the contract types: a second.
+- `pub(crate) const HOLE_RIM: qymcad_math::Point3` - Where the contract clicks the hole of the block on its setup: the circle of its rim on the top, on its side nearest the front, 20 across about (20, 15).
+- `impl DrillTool`
+  - `pub(crate) fn contract(&self) -> Result<ToolContract, KitFault>` - THE CONTRACT of the tool: on the block drilled through on its setup, a click on the rim of its hole makes a drilling of it - one record more in the section, no side file more, one step named "Add drilling"; a click on nothing is a miss; every field typed and every cycle chosen makes it as well.
+
+## `qymcad_machining::drills`
+
+A drilling of the Machining's section as a request names it: the holes picked on a copy - the wall of a hole or the
+
+- `pub(crate) const HOLES: &str` - The slot the holes are put in.
+- `pub(crate) const COPY: &str` - The slot the copy whose holes are found is put in.
+- `pub(crate) const DRILL_DIAMETER: &str` - The field of the drill's diameter.
+- `pub(crate) const PECK: &str` - The field of the peck.
+- `pub(crate) const DWELL: &str` - The field of the pause at the bottom, seconds.
+- `pub(crate) const CYCLE: &str` - The group of the cycle chosen on the bar.
+- `pub(crate) enum CycleChoice` - The cycles a drilling is chosen from on the bar, by their code.
+- `impl CycleChoice`
+  - `pub(crate) const ALL: [CycleChoice; 4]` - Every choice, in the order of the bar.
+  - `pub(crate) fn code(self) -> &'static str` - The code of the choice.
+  - `pub(crate) fn of(cycle: DrillCycleKind) -> CycleChoice` - The choice of the cycle `cycle` of a record.
+- `pub(crate) const FRESH_DWELL: f64` - The pause at the bottom of a cycle that pauses until another is typed, seconds: half a second cleans the floor of a hole a twist drill left.
+- `pub(crate) enum HolesSaid` - Why the picks of a drilling name no hole of a copy.
+- `impl Said for HolesSaid`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+- `struct HolesRead` - The holes picks name on a copy, with every hole of the copy found and the part it is the copy of.
+- `pub(crate) fn holes_of(picks: &[SlotValue], read: ChainRead<'_>) -> Result<HolesTaken, Refusal>` - THE HOLES `picks` NAME on a copy, drilled from the top of the setup: every hole of the copy along the way down the Z of the setup carried into the copy ([`holes_along`]) whose wall, or a circle of whose rim, is picked, in the order found.
+- `fn holes_read(picks: &[SlotValue], read: ChainRead<'_>) -> Result<HolesRead, Refusal>` - The holes picks name, and every hole of their copy ([`holes_of`]).
+- `struct CopyHoles` - The holes of a copy drilled from the top of its setup, and the way down in the frame of the copy.
+- `fn copy_holes(copy: &PickedCopy<'_>) -> CopyHoles` - The holes of the copy picked along the way down the Z of the setup carried into the copy ([`holes_along`]).
+- `pub(crate) fn same_diameter(picks: &[SlotValue], read: ChainRead<'_>) -> Result<Vec<SlotValue>, Refusal>` - EVERY HOLE OF THE COPY OF THE DIAMETER OF THE HOLES `picks` NAME, each by the first face of its wall, on the copy picked: what "Same diameter" puts in the slot.
+- `fn taken(hole: &RoundHole, down: Unit3) -> HoleTaken` - The hole `hole` found as a drilling keeps it.
+- `pub(crate) fn drill_asked(request: &SectionRequest, read: ChainRead<'_>) -> Result<OperationAsked, Refusal>` - THE DRILLING `request` ASKS: the holes its picks name ([`holes_of`]), drilled in the last setup of their part; the drill of the diameter typed (the holes' own untyped), the cycle chosen on the bar with its peck (a diameter untyped) or its pause (half a second untyped); the rest the defaults of a fresh drilling.
+- `pub(crate) struct FoundAsked` - The drillings of every hole of a copy, as a request asks them: one to a diameter, in the last setup of their part.
+- `impl FoundAsked`
+  - `pub(crate) fn operations(&self) -> Vec<qymcad_cam::CamOperation>` - The operations the drillings found are, before they are made: unnamed, in their setup.
+- `pub(crate) fn found_asked(request: &SectionRequest, read: ChainRead<'_>) -> Result<FoundAsked, Refusal>` - THE DRILLINGS OF THE HOLES OF THE COPY `request` PICKS: every hole of it drilled from the top of its setup ([`holes_along`]), grouped by diameter, a fresh drilling of each group, in the last setup of the part.
+- `pub(crate) enum FoundSaid` - What the holes found on a copy are said as, while "Find holes" is in hand.
+- `impl Said for FoundSaid`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+
+## `qymcad_machining::find_tool`
+
+The tool "Find holes": every hole of a copy of a part that is drilled from the top of its setup found, grouped by
+
+- `pub(crate) const TOOL: &str` - The code of the tool and of its command.
+- `const ARTICLE: &str` - The article of the help.
+- `pub(crate) struct FindTool` - The tool.
+- `impl FindTool`
+  - `pub(crate) fn new(bench: &WorkbenchId) -> Result<FindTool, KitFault>` - The tool of the workbench `bench`.
+  - `pub(crate) fn command(&self) -> Result<CommandRow, KitFault>` - The command that takes the tool: on the bar of the Machining.
+  - `fn drafted_request(&self, state: &ToolState) -> Draft` - The request the tool holds now: the copy picked; what Enter asks and the preview reads.
+  - `fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Drafted>, Refusal>` - The drillings found, read off the section; `Ok(None)` while the tool waits for a copy.
+- `struct Drafted` - The drillings the tool holds, with the data of the section it reads against.
+- `impl Tool for FindTool`
+  - `fn spec(&self) -> &ToolSpec`
+  - `fn start(&self, start: &ToolStart, _read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - What was selected before the command is taken at once: the copy of it.
+  - `fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer`
+  - `fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer`
+  - `fn pointer(&self, _state: &ToolState, _at: &Pick, _read: &ToolRead<'_>) -> Follow`
+  - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The live preview: the path of every drilling found; each group said with its diameter and count, the holes left out counted.
+  - `fn request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - The drillings found, made as one request on the section; nothing while a path is refused.
+  - `fn back(&self, state: &ToolState) -> Back`
+  - `fn after(&self, _state: &ToolState, _applied: &Made, _read: &ToolRead<'_>) -> After` - The drillings made, the tool is put down.
+  - `fn reopen(&self, target: &ReopenTarget, _read: &ToolRead<'_>) -> Result<ToolState, Refusal>`
+  - `fn hooks(&self) -> Option<&dyn FrameHooks>`
+- `impl FrameHooks for FindTool`
+  - `fn missed(&self, _state: &ToolState) -> Option<Refusal>` - A click on nothing is refused in words, the tool staying in hand.
+- `impl FindTool`
+  - `pub(crate) fn contract(&self) -> Result<ToolContract, KitFault>` - THE CONTRACT of the tool: on the block drilled through on its setup, a click on the top of its copy finds its hole and makes a drilling of it - one record more in the section, no side file more, one step named "Find holes"; a click on nothing is a miss.
 
 ## `qymcad_machining::laid`
 
-What the Machining lays in the view: the copy of every part brought in, where its part stood in the CAD when it came,
+What the Machining lays in the view: the copy of every part brought in, where its part stood in the CAD when it
 
 - `const TABLE: &str` - The tag the table is laid under: it is no part of the section, so it takes a tag of its own beside the section's.
 - `const TABLE_MARGIN: f64` - How far the table reaches past the parts on each side, as a share of their size: a fifth, the margin a part is clamped and cut around on a table before a machine says its own.
@@ -300,7 +404,7 @@ The Machining's section of the document: the parts brought in as copies of bodie
 
 - `pub(crate) enum CamStep` - What an operation of the section does.
 - `impl CamStep`
-  - `pub(crate) const ALL: [CamStep; 11]` - Every step, in the order they are registered.
+  - `pub(crate) const ALL: [CamStep; 14]` - Every step, in the order they are registered.
   - `pub(crate) fn name(self) -> Key` - The name of the step of the document it makes.
   - `pub(crate) fn code(self) -> &'static str` - The code of the operation.
 - `pub(crate) struct CamSectionOp` - One operation of the Machining's section.
@@ -367,8 +471,6 @@ The tool "Setup": the copies of parts selected before the command are taken at o
   - `fn missed(&self, _state: &ToolState) -> Option<Refusal>` - A click on nothing is refused in words, the tool staying in hand.
 - `pub(crate) const ABOVE_THE_TABLE: Point3` - A point of empty space over the table of the block brought in, inside the view the Machining frames on the table (the view of the CAD's [`qymcad_tool::kit::NOWHERE`] lies past its top): 20 mm over the middle of the block.
 - `const TYPICAL_MARGIN: Length` - A margin the contract types: 5 mm, a stock sawn wider than the offered 2 mm.
-- `const APPLY: std::time::Duration` - How long Apply may take: one step of the document's section, held to the budget of "Bring part in".
-- `const FRAME: std::time::Duration` - How long one frame may take.
 - `impl SetupTool`
   - `pub(crate) fn contract(&self) -> Result<ToolContract, KitFault>` - THE CONTRACT of the tool: on the block brought into the Machining, a click on its copy makes a setup of it - one record more in the section, no side file more, one step named "Make setup"; a click on nothing is a miss.
 
@@ -389,3 +491,16 @@ A setup of the Machining's section as a request names it: the copies picked for 
 - `pub(crate) fn asked(request: &SectionRequest, code: &SectionCode, was: &Setup) -> Result<Setup, Refusal>` - THE SETUP `request` ASKS of the section `code`, changing `was` - a fresh setup, or the setup the request changes: the parts whose copies it picks, its margins as typed, its zero as chosen; what the request does not name (the work offset, the controller, a margin not typed) stays as `was` holds it.
 - `pub(crate) fn picked_copy(value: &SlotValue, code: &SectionCode) -> Option<PartCopyId>` - The part whose copy `value` picks, when it picks a copy of the section `code`.
 - `fn picked_parts(request: &SectionRequest, code: &SectionCode) -> Result<Vec<PartCopyId>, Refusal>` - The parts whose copies `request` puts in the slot [`PARTS`], each once, in the order picked.
+
+## `qymcad_machining::tool_parts`
+
+What the tools of the Machining share: the spec of a number a field takes, the budget their contracts hold them to,
+
+- `pub(crate) const CONTRACT_BUDGET: Budget` - How long Apply of a tool of the Machining may take in its contract, and one frame: one step of the document's section takes well under 10 s, a frame of the preview under 2 s, on the machine that runs the contracts.
+- `pub(crate) const MOST_LENGTH: f64` - The most a length of a tool takes, mm: a metre, past any part of a router's table.
+- `pub(crate) fn bounded_spec(quantity: Quantity, most: f64) -> ValueSpec` - The spec of a number of `quantity` above 0 up to `most`.
+- `pub(crate) struct DraftAsk` - What the request of a tool of the section is made of.
+- `pub(crate) struct Ops` - The operation that makes a record of a tool, and the one that changes the one reopened.
+- `pub(crate) fn section_draft(state: &ToolState, read: &ToolRead<'_>, ask: DraftAsk<'_>) -> Draft` - THE REQUEST A TOOL OF THE SECTION HOLDS NOW: the picks of its slot, the numbers its fields read (a formula of the document's names worked out here, as the section reads no names; a field not worked out yet left out, the reading takes its default), its choices and switches; reopened on an operation, it changes that operation, named in its slot, else it makes one.
+- `pub(crate) struct Drafted` - An operation a tool holds, with the data of the section it is read against.
+- `pub(crate) fn checked(drafted: Result<Option<Drafted>, Refusal>, draft: impl FnOnce() -> Draft) -> Draft` - THE REQUEST OF A TOOL CHECKED BEFORE ENTER: the request `draft` makes while the operation `drafted` reads and its path computes ([`crate::path_view::path_in_world`]); else the refusal, said where the tool is, so Enter makes nothing a path refuses.

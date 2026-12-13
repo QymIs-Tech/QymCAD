@@ -9,7 +9,7 @@ use qymcad_doc::{Name, NameId};
 use qymcad_math::{Frame3, Length};
 use qymcad_toolpath::{
     Direction, Feed, FeedTable, FlatEndMill, FlatEndMillSize, InputRefusal, Lead, LeadSize, Leads, SpindleSpeed,
-    StepDown, Stepover, ToolNumber,
+    StepDown, Stepover, ToolDiameter, ToolNumber,
 };
 use serde::{Deserialize, Serialize};
 
@@ -27,60 +27,105 @@ pub struct CamOperation {
 }
 
 impl CamOperation {
-    /// The chain it runs along, or the outline it clears inside: the part whose copy it cuts on is its part.
+    /// The copy it was taken from, whatever its kind: the part it cuts and the bringing in of that part.
     #[must_use]
-    pub fn chain(&self) -> &ChainTaken {
+    pub fn taken(&self) -> TakenFrom {
         match &self.kind {
-            OperationKind::Contour(contour) => &contour.chain,
-            OperationKind::Pocket(pocket) => &pocket.outline,
-        }
-    }
-
-    /// The cutter it cuts with, whatever its kind.
-    #[must_use]
-    pub fn cutter(&self) -> Cutter {
-        match &self.kind {
-            OperationKind::Contour(contour) => contour.cutter,
-            OperationKind::Pocket(pocket) => pocket.cutter,
-        }
-    }
-
-    /// Its four heights, whatever its kind.
-    #[must_use]
-    pub fn heights(&self) -> OpHeights {
-        match &self.kind {
-            OperationKind::Contour(contour) => contour.heights,
-            OperationKind::Pocket(pocket) => pocket.heights,
+            OperationKind::Contour(contour) => contour.chain.taken(),
+            OperationKind::Pocket(pocket) => pocket.outline.taken(),
+            OperationKind::Drill(drill) => TakenFrom { part: drill.holes.part, imports: drill.holes.imports },
         }
     }
 
     /// The part whose copy it cuts.
     #[must_use]
     pub fn part(&self) -> PartCopyId {
-        self.chain().part
+        self.taken().part
     }
 }
 
+/// The copy an operation was taken from: its part and the count of its bringing in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TakenFrom {
+    /// The part brought in whose copy it was taken on.
+    pub part: PartCopyId,
+    /// The count of the part's bringing in the copy was taken from ([`crate::ImportedPart::imports`]).
+    pub imports: u32,
+}
+
+/// What a cut of a flat end mill along a chain keeps, whatever its kind: what its tool reads of it.
+#[derive(Clone, Copy, Debug)]
+pub struct CutView<'a> {
+    /// The chain it runs along, or the outline it clears inside.
+    pub chain: &'a ChainTaken,
+    /// The cutter.
+    pub cutter: Cutter,
+    /// The four heights.
+    pub heights: OpHeights,
+}
+
+/// The tool an operation is cut with, as a program names it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ToolValues {
+    /// The number the controller knows it by.
+    pub number: ToolNumber,
+    /// Its cutting diameter.
+    pub diameter: ToolDiameter,
+    /// The speed of the spindle.
+    pub spindle: SpindleSpeed,
+    /// Its shape.
+    pub shape: ToolShape,
+}
+
+/// The shape of a tool a program names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ToolShape {
+    /// A flat end mill.
+    FlatEndMill,
+    /// A twist drill.
+    TwistDrill,
+}
+
 impl OperationKind {
-    /// The values every cut of the operation takes, whatever its kind: the cutter, its number, the step down, the
-    /// feeds and the spindle, made by their makers ([`JobValues`]).
+    /// The cut of a flat end mill along a chain the operation is - a contour, a pocket - or `None` for a drilling.
+    #[must_use]
+    pub fn cut(&self) -> Option<CutView<'_>> {
+        match self {
+            OperationKind::Contour(contour) => {
+                Some(CutView { chain: &contour.chain, cutter: contour.cutter, heights: contour.heights })
+            }
+            OperationKind::Pocket(pocket) => {
+                Some(CutView { chain: &pocket.outline, cutter: pocket.cutter, heights: pocket.heights })
+            }
+            OperationKind::Drill(_) => None,
+        }
+    }
+
+    /// THE TOOL OF THE OPERATION AS A PROGRAM NAMES IT, whatever its kind: its number, diameter, spindle and shape,
+    /// each made by its maker.
     ///
     /// # Errors
     ///
     /// The refusal of the first maker that refuses.
-    pub fn job_values(&self) -> Result<JobValues, InputRefusal> {
+    pub fn tool(&self) -> Result<ToolValues, InputRefusal> {
         match self {
-            OperationKind::Contour(contour) => contour.job_values(),
-            OperationKind::Pocket(pocket) => pocket.job_values(),
+            OperationKind::Contour(contour) => contour.job_values().map(end_mill_values),
+            OperationKind::Pocket(pocket) => pocket.job_values().map(end_mill_values),
+            OperationKind::Drill(drill) => drill.values().map(|values| ToolValues {
+                number: values.number,
+                diameter: values.drill.diameter(),
+                spindle: values.spindle,
+                shape: ToolShape::TwistDrill,
+            }),
         }
     }
 
-    /// Why the shape of the operation is not taken beyond its chain, or `None`: an island of a pocket that does not
-    /// close, or does not lie whole inside the outline.
+    /// Why the shape of the operation is not taken, or `None`: a chain that does not close, an island of a pocket that
+    /// does not close or does not lie whole inside the outline, holes of a drilling of no one drill.
     #[must_use]
     pub fn shape_refused(&self) -> Option<crate::CamRefusal> {
         match self {
-            OperationKind::Contour(_) => None,
+            OperationKind::Contour(contour) => contour.chain.contour().err(),
             OperationKind::Pocket(pocket) => {
                 let outline = match pocket.outline.contour() {
                     Ok(outline) => outline,
@@ -91,29 +136,51 @@ impl OperationKind {
                     Err(refusal) => Some(refusal),
                 })
             }
+            OperationKind::Drill(drill) => drill.holes_refused(),
         }
     }
 
-    /// Why the values of the operation are not taken by the toolpath, or `None`: those every cut takes
-    /// ([`OperationKind::job_values`]) and those of its kind: the leads of a contour, the stepover of a pocket against
-    /// its cutter. What needs the stock of the setup - the order of the heights - is judged where the path is computed.
+    /// Why the values of the operation are not taken by the toolpath, or `None`: those of a cut ([`JobValues`]) with
+    /// the leads of a contour and the stepover of a pocket against its cutter, those of a drilling. What needs the
+    /// stock of the setup - the order of the heights - is judged where the path is computed.
     #[must_use]
     pub fn values_refused(&self) -> Option<InputRefusal> {
-        let own = match self {
-            OperationKind::Contour(contour) => contour.leads().err(),
-            OperationKind::Pocket(pocket) => pocket.stepover().err(),
-        };
-        self.job_values().err().or(own)
+        match self {
+            OperationKind::Contour(contour) => contour.job_values().err().or_else(|| contour.leads().err()),
+            OperationKind::Pocket(pocket) => pocket.job_values().err().or_else(|| pocket.stepover().err()),
+            OperationKind::Drill(drill) => drill.values().err(),
+        }
+    }
+
+    /// The refusal of an operation taken from an earlier copy of its part than the one held now.
+    #[must_use]
+    pub fn stale(&self) -> crate::CamRefusal {
+        match self {
+            OperationKind::Contour(_) | OperationKind::Pocket(_) => crate::CamRefusal::ChainNotOfCopy,
+            OperationKind::Drill(_) => crate::CamRefusal::HolesNotOfCopy,
+        }
     }
 }
 
-/// What an operation does. One variant per strategy; the face and the drill come as variants of their own.
+/// The tool of the values of a cut of a flat end mill.
+fn end_mill_values(values: JobValues) -> ToolValues {
+    ToolValues {
+        number: values.number,
+        diameter: values.tool.diameter(),
+        spindle: values.spindle,
+        shape: ToolShape::FlatEndMill,
+    }
+}
+
+/// What an operation does. One variant per strategy.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum OperationKind {
     /// The 2D contour: the cutter run outside or inside a closed chain, level by level.
     Contour(ContourRecord),
     /// The 2D pocket: the material inside a closed outline cleared ring by ring round its islands, level by level.
     Pocket(PocketRecord),
+    /// Holes drilled, in cycles, by the shortest way between them.
+    Drill(crate::DrillRecord),
 }
 
 /// THE 2D CONTOUR as the document keeps it.
@@ -170,6 +237,12 @@ impl ChainTaken {
     /// [`crate::CamRefusal::ChainNotClosed`] for no edge, an edge not finite, a gap, or ends that do not come back.
     pub fn contour(&self) -> Result<Contour<NameId>, crate::CamRefusal> {
         closed_contour(&self.edges)
+    }
+
+    /// The copy the chain was taken from.
+    #[must_use]
+    pub fn taken(&self) -> TakenFrom {
+        TakenFrom { part: self.part, imports: self.imports }
     }
 }
 

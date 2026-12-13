@@ -1,6 +1,6 @@
-//! What the Machining lays in the view: the copy of every part brought in, where its part stood in the CAD when it came,
-//! and the table under them. The one job owned here: the copies read off the section, each by its side file, and the
-//! plate asked under them, so the view shows what goes on the machine and not the bodies of the CAD.
+//! What the Machining lays in the view: the copy of every part brought in, where its part stood in the CAD when it
+//! came, and the table under them. The one job owned here: the copies read off the section, each by its side file, and
+//! the plate asked under them, so the view shows what goes on the machine and not the bodies of the CAD.
 
 use qymcad_cam::{PartCopyId, copy_name};
 use qymcad_doc::LaidRef;

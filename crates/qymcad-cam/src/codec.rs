@@ -46,7 +46,8 @@ struct VersionOnly {
 ///
 /// # Errors
 ///
-/// [`CamRefusal::Unreadable`] for bytes that are no section, or a section that does not hold its invariants; [`CamRefusal::Newer`] for a section of a later version.
+/// [`CamRefusal::Unreadable`] for bytes that are no section, or a section that does not hold its invariants;
+/// [`CamRefusal::Newer`] for a section of a later version.
 pub fn read_section(bytes: &[u8]) -> Result<CamSection, CamRefusal> {
     if bytes.is_empty() {
         return Ok(CamSection::default());

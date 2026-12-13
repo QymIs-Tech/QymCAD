@@ -4,7 +4,7 @@
 //! operation's place in the plan. The one job owned here: one operation made the bytes of one file the person chooses
 //! where to write.
 
-use qymcad_cam::{CamSection, OperationId};
+use qymcad_cam::{CamSection, OperationId, PathWork, ToolShape};
 use qymcad_doc::Refusal;
 use qymcad_phrase::{Arg, DisplayName, Phrase, Said, ShownWords, Tone, key};
 use qymcad_post::{Job, ProgramInfo, ProgramUnits, built_in_controller, emit};
@@ -60,15 +60,26 @@ pub(crate) fn file_of(
     let op = section.operation(operation).ok_or_else(gone)?;
     let path = crate::path_view::path_of(op, section)?;
     let setup = section.setup(op.setup).ok_or_else(gone)?;
-    let values = op.kind.job_values().map_err(|refusal| told(&refusal))?;
-    let diameter = values.tool.diameter();
+    let values = op.kind.tool().map_err(|refusal| told(&refusal))?;
+    let diameter = values.diameter;
     let size = Arg::length_digits(diameter.length().mm);
-    let about = Phrase::new(key!("cam-tool-flat-end-mill")).with("diameter", size);
+    let named = match values.shape {
+        ToolShape::FlatEndMill => key!("cam-tool-flat-end-mill"),
+        ToolShape::TwistDrill => key!("cam-tool-drill"),
+    };
+    let about = Phrase::new(named).with("diameter", size);
     let mut writer = ProgramWriter::new();
     writer.tool_change(ToolChange { number: values.number, about: DisplayName::Made(about), diameter });
     let spindle = Spindle::On { speed: values.spindle, turn: SpindleTurn::Clockwise };
     writer.spindle(spindle).map_err(|refusal| told(&refusal))?;
-    writer.toolpath(&path.toolpath).map_err(|refusal| told(&refusal))?;
+    match &path.work {
+        PathWork::Moves(toolpath) => writer.toolpath(toolpath).map_err(|refusal| told(&refusal))?,
+        PathWork::Cycles(drilled) => {
+            for cycle in &drilled.cycles {
+                writer.drill(cycle.clone(), drilled.feeds).map_err(|refusal| told(&refusal))?;
+            }
+        }
+    }
     writer.spindle(Spindle::Off).map_err(|refusal| told(&refusal))?;
     let program = writer.finish();
     let name = DisplayName::Made(record_name::<OperationId>(place, OperationSort::of(&op.kind)));

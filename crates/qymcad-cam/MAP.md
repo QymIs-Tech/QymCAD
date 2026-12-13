@@ -14,6 +14,38 @@ The bytes of the CAM section: the main file of the add-on's section in the bundl
 - `pub fn read_section(bytes: &[u8]) -> Result<CamSection, CamRefusal>` - The section read from `bytes`.
 - `pub fn write_section(section: &CamSection) -> Result<Vec<u8>, CamRefusal>` - The bytes of `section`.
 
+## `qymcad_cam::drill`
+
+The drilling of holes of a part as the document keeps it, and its path. The one job owned here: the record of a
+
+- `pub struct DrillRecord` - THE DRILLING as the document keeps it.
+- `pub struct HolesTaken` - The holes of a drilling as they were taken: their copy, and each hole in the frame of the copy.
+- `pub struct HoleTaken` - One hole as taken, in the frame of the copy.
+- `pub enum HoleEndKept` - How a hole taken ends, as the document keeps it.
+- `pub struct DrillBit` - The drill of a drilling, as typed.
+- `pub enum DrillCycleKind` - How a drilling goes down each hole, as the document keeps it.
+- `pub struct DrillHeights` - The heights of a drilling.
+- `pub enum DrillBottom` - Where the tip of the drill stops.
+- `pub struct DrillRates` - The rates of a drilling.
+- `pub enum CycleBack` - Where the drill returns between holes, as the document keeps it.
+- `const BREAK_THROUGH: Length` - How far the full diameter of a drill goes past the bottom of a hole that comes out: 1 mm into the spoil board, the stock having no margin under the part.
+- `const FRESH_NUMBER: u32` - The drill of a fresh drilling: T2, a point of 118 deg, 30 mm of flute - the common jobber drill.
+- `const FRESH_POINT_DEGREES: f64` - See [`FRESH_NUMBER`].
+- `const FRESH_FLUTE: Length` - See [`FRESH_NUMBER`].
+- `const FRESH_RATES: DrillRates` - The rates of a fresh drilling: 300 mm/min down at 6000 rpm, a twist drill in wood and plastics on a router spindle turned down to its lowest speed.
+- `const FRESH_CLEARANCE: Length` - The heights of a fresh drilling: clearance 10 over the stock, the retract plane 2 over each mouth.
+- `const FRESH_FEED_ABOVE: Length` - See [`FRESH_CLEARANCE`].
+- `impl DrillRecord`
+  - `pub fn of(holes: HolesTaken) -> Option<DrillRecord>` - A fresh drilling of `holes`: a drill of the diameter of the first, T2, 118 deg, 30 mm of flute; in one stroke; clearance 10 over the stock, the retract plane 2 over each mouth, a hole that comes out drilled 1 mm past its bottom; 300 mm/min at 6000 rpm; back to the clearance between holes.
+  - `pub fn holes_refused(&self) -> Option<CamRefusal>` - Why the holes of the record are no drilling of one drill, or `None`: none taken, of two diameters, a drill wider than a hole.
+  - `pub fn values(&self) -> Result<DrillValues, InputRefusal>` - THE VALUES OF THE DRILLING AS THE TOOLPATH TAKES THEM, each made by its own maker.
+- `pub struct DrillValues` - The values of a drilling as the toolpath takes them ([`DrillRecord::values`]).
+- `pub struct DrillInput` - What a drilling is computed from: the record, the setup it is drilled in as measured, the part its holes are of.
+- `pub struct DrillCycles` - The cycles of a drilling in the frame of the setup, in the order drilled, and the feeds they name.
+- `pub fn drill_cycles(input: DrillInput<'_>) -> Result<DrillCycles, CamRefusal>` - THE CYCLES OF A DRILLING: every hole carried from the copy into the world by where the copy stands, its axis checked down the Z of the setup, its place and levels measured from the zero; the tip past the bottom of a hole that comes out where asked; the holes ordered and cut into cycles by [`DrillJob::cycles`].
+- `struct HoleAsk` - One hole of a drilling to carry into its setup, with what it is drilled by.
+- `fn hole_at(ask: HoleAsk<'_>) -> Result<HoleAt, CamRefusal>` - THE HOLE IN ITS SETUP: carried from the copy into the world by where the copy stands, its axis checked down the Z of the setup, its place and levels measured from the zero; the tip past the bottom of a hole that comes out where asked, the full diameter down to the end of a drill point.
+
 ## `qymcad_cam::id`
 
 The ids of the records of the CAM section - parts, setups, operations - and the counter that gives them. The one
@@ -85,20 +117,26 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
 
 - `pub struct CamOperation` - An operation of a setup.
 - `impl CamOperation`
-  - `pub fn chain(&self) -> &ChainTaken` - The chain it runs along, or the outline it clears inside: the part whose copy it cuts on is its part.
-  - `pub fn cutter(&self) -> Cutter` - The cutter it cuts with, whatever its kind.
-  - `pub fn heights(&self) -> OpHeights` - Its four heights, whatever its kind.
+  - `pub fn taken(&self) -> TakenFrom` - The copy it was taken from, whatever its kind: the part it cuts and the bringing in of that part.
   - `pub fn part(&self) -> PartCopyId` - The part whose copy it cuts.
+- `pub struct TakenFrom` - The copy an operation was taken from: its part and the count of its bringing in.
+- `pub struct CutView` - What a cut of a flat end mill along a chain keeps, whatever its kind: what its tool reads of it.
+- `pub struct ToolValues` - The tool an operation is cut with, as a program names it.
+- `pub enum ToolShape` - The shape of a tool a program names.
 - `impl OperationKind`
-  - `pub fn job_values(&self) -> Result<JobValues, InputRefusal>` - The values every cut of the operation takes, whatever its kind: the cutter, its number, the step down, the feeds and the spindle, made by their makers ([`JobValues`]).
-  - `pub fn shape_refused(&self) -> Option<crate::CamRefusal>` - Why the shape of the operation is not taken beyond its chain, or `None`: an island of a pocket that does not close, or does not lie whole inside the outline.
-  - `pub fn values_refused(&self) -> Option<InputRefusal>` - Why the values of the operation are not taken by the toolpath, or `None`: those every cut takes ([`OperationKind::job_values`]) and those of its kind: the leads of a contour, the stepover of a pocket against its cutter.
+  - `pub fn cut(&self) -> Option<CutView<'_>>` - The cut of a flat end mill along a chain the operation is - a contour, a pocket - or `None` for a drilling.
+  - `pub fn tool(&self) -> Result<ToolValues, InputRefusal>` - THE TOOL OF THE OPERATION AS A PROGRAM NAMES IT, whatever its kind: its number, diameter, spindle and shape, each made by its maker.
+  - `pub fn shape_refused(&self) -> Option<crate::CamRefusal>` - Why the shape of the operation is not taken, or `None`: a chain that does not close, an island of a pocket that does not close or does not lie whole inside the outline, holes of a drilling of no one drill.
+  - `pub fn values_refused(&self) -> Option<InputRefusal>` - Why the values of the operation are not taken by the toolpath, or `None`: those of a cut ([`JobValues`]) with the leads of a contour and the stepover of a pocket against its cutter, those of a drilling.
+  - `pub fn stale(&self) -> crate::CamRefusal` - The refusal of an operation taken from an earlier copy of its part than the one held now.
+- `fn end_mill_values(values: JobValues) -> ToolValues` - The tool of the values of a cut of a flat end mill.
 - `pub enum OperationKind` - What an operation does.
 - `pub struct ContourRecord` - THE 2D CONTOUR as the document keeps it.
 - `pub struct ChainEdge` - One edge of a chain: the copy's name of it and its curve in the plane of the chain.
 - `pub struct ChainTaken` - A CHAIN OF EDGES OF A COPY as it was taken: the plane they lie in, in the frame of the copy, and its edges in running order.
 - `impl ChainTaken`
   - `pub fn contour(&self) -> Result<Contour<NameId>, crate::CamRefusal>` - The edges as one contour tagged by their names: the one reading of a chain, for its check and for its path.
+  - `pub fn taken(&self) -> TakenFrom` - The copy the chain was taken from.
 - `fn closed_contour(edges: &[ChainEdge]) -> Result<Contour<NameId>, crate::CamRefusal>` - The edges of a chain or an island as one closed contour tagged by their names: the one reading of edges kept.
 - `pub enum ContourSide` - Where the cutter runs relative to a closed chain: the sides of [`qymcad_toolpath::Side`] a contour of a part is cut on - the outline and a hole.
 - `pub struct Cutter` - The flat end mill of an operation, as the person typed it: the number the controller knows it by and its sizes.
@@ -139,9 +177,12 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
 The toolpath of an operation, computed from its record, the setup it is cut in and the part its chain lies on.
 
 - `pub struct PathInput` - What a path is computed from: the operation, the setup it is cut in as measured, the part its chain lies on.
-- `pub struct PathOf` - What a path was computed as: the moves in the frame of the setup - its zero the origin, the axes of the world, as the machine reads them - and where that zero stands in the world.
+- `pub struct PathOf` - What a path was computed as, in the frame of the setup - its zero the origin, the axes of the world, as the machine reads them - and where that zero stands in the world.
+- `pub enum PathWork` - What a path holds: the moves of a cut, or the cycles of a drilling.
+- `impl PathOf`
+  - `pub fn drawn(&self, sag: Length) -> Vec<DrawnRun>` - THE PATH DRAWN: its runs as the toolpath's one drawing lays them ([`Toolpath::drawn`]), the cycles of a drilling by the moves they stand for, in the frame of the setup.
 - `pub struct OperationInput` - What the path of any operation is computed from: the operation, its setup as measured, the part it cuts.
-- `pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF AN OPERATION, whatever its kind: the one door the preview of its tool, the view at rest and the program written read a path by, each kind computed by its strategy ([`contour_path`], [`pocket_path`]).
+- `pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF AN OPERATION, whatever its kind: the one door the preview of its tool, the view at rest and the program written read a path by, each kind computed by its strategy ([`contour_path`], [`pocket_path`], [`crate::drill_cycles`]).
 - `pub fn contour_path(input: PathInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A CONTOUR: its chain laid in the XY plane of its setup, its heights resolved against the top of the stock, the chain and the zero, the 2D profile run.
 - `pub struct PocketInput` - What the path of a pocket is computed from: the record, the setup it is cut in as measured, the part its outline lies on.
 - `pub fn pocket_path(input: PocketInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A POCKET: its outline laid in the XY plane of its setup, its islands carried by the same map, the region they bound cleared by the 2D pocket, its heights resolved as a contour's are.
@@ -173,7 +214,7 @@ The operations on the records of the CAM section that copy no shape: make, chang
 - `fn operation_change_refused(section: &CamSection, ask: &OperationChangeAsk) -> Option<CamRefusal>` - Why the operation of `ask` may not change: none such, asked as it is, or its record.
 - `pub(crate) fn applied(section: &mut CamSection, op: &RecordOp) -> Result<Made, CamRefusal>` - `op` applied to `section`, checked before: the record it made or changed.
 - `impl CamSection`
-  - `pub(crate) fn record_refused(&self, op: &CamOperation, age: ChainAge) -> Option<CamRefusal>` - THE CHECK OF A RECORD of an operation: its setup held, the part of its chain one the setup machines, the chain taken from a copy of the age `age` allows, closed, the islands of a pocket closed, its values taken by the toolpath.
+  - `pub(crate) fn record_refused(&self, op: &CamOperation, age: ChainAge) -> Option<CamRefusal>` - THE CHECK OF A RECORD of an operation: its setup held, the part it was taken on one the setup machines, taken from a copy of the age `age` allows, its shape and its values taken.
 
 ## `qymcad_cam::refusal`
 

@@ -61,6 +61,18 @@ pub(super) fn block_with_hole(driver: &mut Driver, setup: Setup) -> Result<(), D
     hole(driver, TOP, HoleSize { diameter: 20.0, depth: THROUGH })
 }
 
+/// The block with holes of two diameters drilled from its top - 6 right through at (8, 8) and (32, 8), 10 across and
+/// 5 deep at (20, 22) - and one 4 across, 5 deep, into its front at x 20, 5 up: a hole a drill from the top cannot
+/// make.
+pub(super) fn block_with_holes(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
+    block_fixture(driver, setup)?;
+    let top = |x: f64, y: f64| Point3 { x, y, z: BLOCK.height };
+    hole(driver, top(8.0, 8.0), HoleSize { diameter: 6.0, depth: THROUGH })?;
+    hole(driver, top(32.0, 8.0), HoleSize { diameter: 6.0, depth: THROUGH })?;
+    hole(driver, top(20.0, 22.0), HoleSize { diameter: 10.0, depth: 5.0 })?;
+    hole(driver, Point3 { x: 20.0, y: 0.0, z: 5.0 }, HoleSize { diameter: 4.0, depth: 5.0 })
+}
+
 /// A plate 60 x 40 x 10 with a boss R8, 20 high, standing on three of its corners - (0, 0), (60, 0), (30, 40) - and
 /// joined to it: 34053.0965 mm^3.
 pub(super) fn plate_with_bosses(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {

@@ -38,6 +38,12 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch) {
     watch.step(driver, "the inner wall of the housing's copy cut as a contour inside its floor, 10 deep", contoured);
     let cleared = cut_the_floor(driver, code!("pocket"), None).and_then(|()| holds(driver, 4));
     watch.step(driver, "the floor of the housing's copy cleared as a pocket, 10 deep", cleared);
+    let none_from_top = no_holes_from_the_top(driver).and_then(|()| holds(driver, 4));
+    watch.step(
+        driver,
+        "holes sought on the housing: its front holes run along Y, none is drilled from the top",
+        none_from_top,
+    );
     let back_to_cad = press_machining(driver).map(|()| StepKind::Look);
     watch.step(driver, "the CAD worked in again", back_to_cad);
 }
@@ -64,6 +70,25 @@ fn cut_the_floor(
         driver.clear_selection()?;
         driver.settle()
     })
+}
+
+/// HOLES SOUGHT ON THE HOUSING FROM THE TOP OF ITS SETUP: its side clicked, "Find holes" run - its holes go through the
+/// front, along Y, so none is drilled from the top: that is said and Enter adds nothing; Esc puts the tool down.
+fn no_holes_from_the_top(driver: &mut Driver) -> Result<(), DriverError> {
+    let side = Aim::Face(Point3 { x: HOUSING_WIDTH, y: HOUSING_DEPTH / 2.0, z: HOUSING_TALLER / 2.0 });
+    run_on(driver, RunOn { aim: &side, command: code!("find-holes"), ends: RunEnds::InHand })?;
+    let said = driver.say(key!("cam-find-holes-none"));
+    if driver.widgets(&said).is_empty() {
+        return Err(DriverError::NoSuchWords { words: said });
+    }
+    driver.enter()?;
+    driver.settle()?;
+    driver.escape()?;
+    driver.settle()?;
+    driver.escape()?;
+    driver.settle()?;
+    driver.clear_selection()?;
+    driver.settle()
 }
 
 /// THE SETUP REOPENED FROM ITS ROW OF THE PLAN AND CHANGED: its row double-clicked, its side margin typed 5, Enter -

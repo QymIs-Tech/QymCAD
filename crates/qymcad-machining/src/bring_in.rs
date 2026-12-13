@@ -15,12 +15,12 @@ use qymcad_pick::{PickScope, WantKind, Wants};
 use qymcad_select::Picked;
 use qymcad_tool::kit::{KitFault, builtin, head};
 use qymcad_tool::{
-    After, AfterApply, Aim, Back, BoxLayout, BoxPlace, Budget, CommandRow, ContextCase, ContextKind, ContractPoint,
-    Derived, Draft, Ends, FieldAnchor, FieldDefault, FieldKey, FieldSpec, FieldValue, Flow, Follow, FrameHooks,
-    HitAnswer, IconId, Made, ModeOutcome, Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey, PreviewKind,
-    Product, ProductKind, RefusalKind, Remember, ReopenTarget, Reset, SectionCode, SectionOutcome, SectionRequest,
-    Shown, Skip, SkipWhy, SlotKey, SlotPut, SlotSpec, SlotValue, TakenBy, Takes, TakesBefore, Tool, ToolContract,
-    ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WordsCase, WordsList, WordsOutcome, WorkbenchId, WrongAim, usual,
+    After, AfterApply, Aim, Back, BoxLayout, BoxPlace, CommandRow, ContextCase, ContextKind, ContractPoint, Derived,
+    Draft, Ends, FieldAnchor, FieldDefault, FieldKey, FieldSpec, FieldValue, Flow, Follow, FrameHooks, HitAnswer,
+    IconId, Made, ModeOutcome, Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey, PreviewKind, Product,
+    ProductKind, RefusalKind, Remember, ReopenTarget, Reset, SectionCode, SectionOutcome, SectionRequest, Shown, Skip,
+    SkipWhy, SlotKey, SlotPut, SlotSpec, SlotValue, TakenBy, Takes, TakesBefore, Tool, ToolContract, ToolRead,
+    ToolSpec, ToolStart, ToolState, Wanted, WordsCase, WordsList, WordsOutcome, WorkbenchId, WrongAim, usual,
 };
 
 /// The code of the tool and of its command.
@@ -239,15 +239,9 @@ impl FrameHooks for BringIn {
     }
 }
 
-/// How long Apply may take: a copy of a body as the kernel saves it and one step of the document, held to the budget the
-/// tools of the Assembly hold.
-const APPLY: std::time::Duration = std::time::Duration::from_secs(10);
-/// How long one frame may take.
-const FRAME: std::time::Duration = std::time::Duration::from_millis(2000);
-
 impl BringIn {
-    /// THE CONTRACT of the tool: on the block, a click on its top brings it in, one copy in the Machining's section, one
-    /// step named "Bring parts into the machining"; a click on nothing is a miss.
+    /// THE CONTRACT of the tool: on the block, a click on its top brings it in, one copy in the Machining's section,
+    /// one step named "Bring parts into the machining"; a click on nothing is a miss.
     ///
     /// # Errors
     ///
@@ -287,7 +281,7 @@ impl BringIn {
                 .map(|context| ContextCase { context, outcome: ModeOutcome::Builds(brought.clone()) })
                 .collect(),
             curves: Vec::new(),
-            budget: Budget { apply: APPLY, frame: FRAME },
+            budget: crate::tool_parts::CONTRACT_BUDGET,
             skips: vec![Skip { point: ContractPoint::Reopen, why: SkipWhy::NoNode }],
         })
     }

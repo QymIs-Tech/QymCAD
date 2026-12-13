@@ -46,6 +46,11 @@ said. Enter adds the cut to the last setup of its part as one step, read from on
 rest the path of every operation stands in the view beside the setups, drawn as the preview drew it and derived once
 by a job of the session under the digest of the operation, its part and its setup (`path_at_rest`), never every frame; the operation
 the tool reopened is shown by its preview alone.
+The tool "Drill holes" (`drill_tool.rs`) takes holes of a copy - the wall of a hole or the circle of its rim - read by
+`qymcad_ops::holes_along` (`drills.rs`), drills them with one drill in the cycle chosen on its bar (drill, dwell, peck,
+chip break), the drill's diameter, the peck and the pause in its box, "Same diameter" on its bar taking every hole of
+the copy of that diameter; its row "Drill 1" reopens it. "Find holes" (`find_tool.rs`) takes a copy, finds every hole
+drilled from the top of its setup and adds a drilling to each diameter as one step, the holes left out counted.
 The Machining counts the records of its section (`Workbench::section_records`): the parts, the setups and the
 operations.
 

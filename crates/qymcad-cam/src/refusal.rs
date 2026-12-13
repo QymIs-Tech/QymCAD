@@ -1,6 +1,7 @@
 //! Why a change of the CAM section, or its bytes, are refused, in named variants. The one job owned here: every
 //! refusal of the section reaches the person in words ([`Said`], exhaustive).
 
+use qymcad_math::Length;
 use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
 
 use qymcad_toolpath::InputRefusal;
@@ -94,6 +95,26 @@ pub enum CamRefusal {
     },
     /// An island of a pocket does not lie whole inside its outline.
     IslandOutside,
+    /// Operations asked to be added as one step, and none among them.
+    NothingToAdd,
+    /// The holes of a drilling are of two diameters: one drill makes one.
+    HolesOfTwoDiameters,
+    /// The drill is wider than a hole it drills.
+    DrillWiderThanHole {
+        /// The diameter of the drill.
+        drill: Length,
+        /// The diameter of the hole.
+        hole: Length,
+    },
+    /// The holes were taken from no copy the part was brought in as.
+    HolesNotOfCopy,
+    /// A hole does not run down the Z of the setup.
+    HoleNotAlongZ,
+    /// The moves of a cycle were not laid for its drawing: a fault of the strategy.
+    Moves {
+        /// Why, in the toolpath's words.
+        moves: qymcad_toolpath::MoveRefusal,
+    },
     /// The part an operation cuts is not one its setup machines.
     PartNotInSetup {
         /// The part.
@@ -156,6 +177,14 @@ impl Said for CamRefusal {
             CamRefusal::OperationUnchanged { .. } => Phrase::new(key!("cam-operation-unchanged")),
             CamRefusal::KindChanged { .. } => Phrase::new(key!("cam-operation-kind-changed")),
             CamRefusal::IslandOutside => Phrase::new(key!("cam-island-outside")),
+            CamRefusal::NothingToAdd => Phrase::new(key!("cam-nothing-to-add")),
+            CamRefusal::HolesOfTwoDiameters => Phrase::new(key!("cam-holes-two-diameters")),
+            CamRefusal::DrillWiderThanHole { drill, hole } => Phrase::new(key!("cam-drill-wider-than-hole"))
+                .with("drill", Arg::length(drill.mm))
+                .with("hole", Arg::length(hole.mm)),
+            CamRefusal::HolesNotOfCopy => Phrase::new(key!("cam-holes-not-of-copy")),
+            CamRefusal::HoleNotAlongZ => Phrase::new(key!("cam-hole-not-along-z")),
+            CamRefusal::Moves { moves } => moves.phrase(),
             CamRefusal::PartNotInSetup { .. } => Phrase::new(key!("cam-part-not-in-setup")),
             CamRefusal::ChainNotOfCopy => Phrase::new(key!("cam-chain-not-of-copy")),
             CamRefusal::ChainNotClosed => Phrase::new(key!("cam-chain-not-closed")),
@@ -192,12 +221,18 @@ impl Said for CamRefusal {
             | CamRefusal::PartNotInSetup { .. }
             | CamRefusal::KindChanged { .. }
             | CamRefusal::IslandOutside
+            | CamRefusal::NothingToAdd
+            | CamRefusal::HolesOfTwoDiameters
+            | CamRefusal::DrillWiderThanHole { .. }
+            | CamRefusal::HolesNotOfCopy
+            | CamRefusal::HoleNotAlongZ
             | CamRefusal::ChainNotOfCopy
             | CamRefusal::ChainNotClosed
             | CamRefusal::ChainNotLevel
             | CamRefusal::Value { .. } => Tone::Refusal,
             CamRefusal::Path { path } => path.tone(),
             CamRefusal::Pocket { pocket } => pocket.tone(),
+            CamRefusal::Moves { moves } => moves.tone(),
             CamRefusal::Unreadable | CamRefusal::Unwritable | CamRefusal::NoMoreIds => Tone::Error,
         }
     }

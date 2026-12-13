@@ -8,7 +8,7 @@ use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Contour, Frames, Map2};
 use qymcad_doc::NameId;
 use qymcad_math::{Angle, Frame3, Length, Plane, Point3, Unit3, tol};
-use qymcad_toolpath::{Heights, HeightsSpec, PocketJob, ProfileJob, Side, SpindleTurn, Toolpath};
+use qymcad_toolpath::{DrawnRun, Heights, HeightsSpec, PocketJob, ProfileJob, Side, SpindleTurn, Toolpath};
 
 use crate::{
     CamRefusal, ChainTaken, ContourRecord, ContourSide, HeightAt, HeightFrom, ImportedPart, OpHeights, OperationKind,
@@ -26,14 +26,35 @@ pub struct PathInput<'a> {
     pub part: &'a ImportedPart,
 }
 
-/// What a path was computed as: the moves in the frame of the setup - its zero the origin, the axes of the world, as
-/// the machine reads them - and where that zero stands in the world.
+/// What a path was computed as, in the frame of the setup - its zero the origin, the axes of the world, as the machine
+/// reads them - and where that zero stands in the world.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PathOf {
-    /// The moves, in the frame of the setup.
-    pub toolpath: Toolpath,
+    /// The moves or the cycles, in the frame of the setup.
+    pub work: PathWork,
     /// The zero of the setup in the world: a point of a move stands at the zero plus its coordinates.
     pub zero: Point3,
+}
+
+/// What a path holds: the moves of a cut, or the cycles of a drilling.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PathWork {
+    /// The moves of a contour or a pocket.
+    Moves(Toolpath),
+    /// The cycles of a drilling.
+    Cycles(crate::DrillCycles),
+}
+
+impl PathOf {
+    /// THE PATH DRAWN: its runs as the toolpath's one drawing lays them ([`Toolpath::drawn`]), the cycles of a drilling
+    /// by the moves they stand for, in the frame of the setup.
+    #[must_use]
+    pub fn drawn(&self, sag: Length) -> Vec<DrawnRun> {
+        match &self.work {
+            PathWork::Moves(toolpath) => toolpath.drawn(sag),
+            PathWork::Cycles(cycles) => cycles.drawn.iter().flat_map(|toolpath| toolpath.drawn(sag)).collect(),
+        }
+    }
 }
 
 /// What the path of any operation is computed from: the operation, its setup as measured, the part it cuts.
@@ -48,7 +69,8 @@ pub struct OperationInput<'a> {
 }
 
 /// THE PATH OF AN OPERATION, whatever its kind: the one door the preview of its tool, the view at rest and the program
-/// written read a path by, each kind computed by its strategy ([`contour_path`], [`pocket_path`]).
+/// written read a path by, each kind computed by its strategy ([`contour_path`], [`pocket_path`],
+/// [`crate::drill_cycles`]).
 ///
 /// # Errors
 ///
@@ -58,6 +80,10 @@ pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal> {
     match &op.kind {
         OperationKind::Contour(contour) => contour_path(PathInput { contour, setup, part }),
         OperationKind::Pocket(pocket) => pocket_path(PocketInput { pocket, setup, part }),
+        OperationKind::Drill(drill) => {
+            let cycles = crate::drill_cycles(crate::DrillInput { drill, setup, part })?;
+            Ok(PathOf { work: PathWork::Cycles(cycles), zero: setup.zero })
+        }
     }
 }
 
@@ -90,7 +116,7 @@ pub fn contour_path(input: PathInput<'_>) -> Result<PathOf, CamRefusal> {
         spindle: SpindleTurn::Clockwise,
     };
     let toolpath = job.toolpath().map_err(|path| CamRefusal::Path { path })?;
-    Ok(PathOf { toolpath, zero: setup.zero })
+    Ok(PathOf { work: PathWork::Moves(toolpath), zero: setup.zero })
 }
 
 /// What the path of a pocket is computed from: the record, the setup it is cut in as measured, the part its outline
@@ -135,7 +161,7 @@ pub fn pocket_path(input: PocketInput<'_>) -> Result<PathOf, CamRefusal> {
         spindle: SpindleTurn::Clockwise,
     };
     let toolpath = job.toolpath().map_err(|refusal| CamRefusal::Pocket { pocket: refusal })?;
-    Ok(PathOf { toolpath, zero: setup.zero })
+    Ok(PathOf { work: PathWork::Moves(toolpath), zero: setup.zero })
 }
 
 /// What a chain is laid in its setup from.

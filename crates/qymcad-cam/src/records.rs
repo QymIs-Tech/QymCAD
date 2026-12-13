@@ -33,6 +33,8 @@ pub enum RecordOp {
     RemoveSetup(SetupId),
     /// Add an operation after the last.
     AddOperation(CamOperation),
+    /// Add operations after the last, in their order, as one step: the drillings of the holes found on a part.
+    AddOperations(Vec<CamOperation>),
     /// Change an operation.
     ChangeOperation(OperationChangeAsk),
     /// Remove an operation.
@@ -56,6 +58,10 @@ pub(crate) fn refused(section: &CamSection, op: &RecordOp) -> Option<CamRefusal>
         RecordOp::ChangeSetup(ask) => setup_change_refused(section, ask),
         RecordOp::RemoveSetup(id) => section.setup(*id).is_none().then_some(CamRefusal::NoSuchSetup { setup: *id }),
         RecordOp::AddOperation(op) => section.record_refused(op, ChainAge::Current),
+        RecordOp::AddOperations(ops) => match ops.first() {
+            None => Some(CamRefusal::NothingToAdd),
+            Some(_) => ops.iter().find_map(|op| section.record_refused(op, ChainAge::Current)),
+        },
         RecordOp::ChangeOperation(ask) => operation_change_refused(section, ask),
         RecordOp::RemoveOperation(id) => {
             section.operation(*id).is_none().then_some(CamRefusal::NoSuchOperation { operation: *id })
@@ -72,7 +78,7 @@ fn setup_change_refused(section: &CamSection, ask: &SetupChangeAsk) -> Option<Ca
     }
     section.setup_refused(&ask.setup).or_else(|| {
         section.operations_of(ask.id).find_map(|entry| {
-            let part = entry.op.chain().part;
+            let part = entry.op.part();
             (!ask.setup.parts.contains(&part)).then_some(CamRefusal::PartCut { part, operation: entry.id })
         })
     })
@@ -116,6 +122,15 @@ pub(crate) fn applied(section: &mut CamSection, op: &RecordOp) -> Result<Made, C
             section.put_operation(id, op.clone());
             Ok(Made::Operation(id))
         }
+        RecordOp::AddOperations(ops) => {
+            let mut made = Vec::with_capacity(ops.len());
+            for op in ops {
+                let id = section.fresh_operation().ok_or(CamRefusal::NoMoreIds)?;
+                section.put_operation(id, op.clone());
+                made.push(id);
+            }
+            Ok(Made::Operations(made))
+        }
         RecordOp::ChangeOperation(ask) => {
             section.put_operation(ask.id, ask.op.clone());
             Ok(Made::Operation(ask.id))
@@ -128,25 +143,21 @@ pub(crate) fn applied(section: &mut CamSection, op: &RecordOp) -> Result<Made, C
 }
 
 impl CamSection {
-    /// THE CHECK OF A RECORD of an operation: its setup held, the part of its chain one the setup machines, the chain
-    /// taken from a copy of the age `age` allows, closed, the islands of a pocket closed, its values taken by the
-    /// toolpath.
+    /// THE CHECK OF A RECORD of an operation: its setup held, the part it was taken on one the setup machines, taken
+    /// from a copy of the age `age` allows, its shape and its values taken.
     pub(crate) fn record_refused(&self, op: &CamOperation, age: ChainAge) -> Option<CamRefusal> {
         let Some(setup) = self.setup(op.setup) else { return Some(CamRefusal::NoSuchSetup { setup: op.setup }) };
-        let chain = op.chain();
-        let Some(part) = self.part(chain.part) else { return Some(CamRefusal::NoSuchPart { part: chain.part }) };
-        if !setup.parts.contains(&chain.part) {
-            return Some(CamRefusal::PartNotInSetup { part: chain.part, setup: op.setup });
+        let taken = op.taken();
+        let Some(part) = self.part(taken.part) else { return Some(CamRefusal::NoSuchPart { part: taken.part }) };
+        if !setup.parts.contains(&taken.part) {
+            return Some(CamRefusal::PartNotInSetup { part: taken.part, setup: op.setup });
         }
         let of_copy = match age {
-            ChainAge::Current => chain.imports == part.imports,
-            ChainAge::Kept => chain.imports >= 1 && chain.imports <= part.imports,
+            ChainAge::Current => taken.imports == part.imports,
+            ChainAge::Kept => taken.imports >= 1 && taken.imports <= part.imports,
         };
         if !of_copy {
-            return Some(CamRefusal::ChainNotOfCopy);
-        }
-        if let Err(refusal) = chain.contour() {
-            return Some(refusal);
+            return Some(op.kind.stale());
         }
         op.kind.shape_refused().or_else(|| op.kind.values_refused().map(|value| CamRefusal::Value { value }))
     }

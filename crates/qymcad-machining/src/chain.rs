@@ -4,10 +4,13 @@
 //! cut read into the [`ChainTaken`] and the [`IslandTaken`] the record keeps - for the preview of the tool and for the
 //! operation alike.
 
-use qymcad_cam::{CamRefusal, CamSection, ChainEdge, ChainTaken, IslandTaken, PartCopyId, copy_name};
+use std::sync::Arc;
+
+use qymcad_cam::{CamRefusal, CamSection, ChainEdge, ChainTaken, ImportedPart, IslandTaken, PartCopyId, copy_name};
 use qymcad_curve2::TaggedEdge;
 use qymcad_curve2::weld::chains;
 use qymcad_doc::{DocView, ItemRef, NameId, Refusal, TopoKind};
+use qymcad_kernel_port::Drawn;
 use qymcad_math::{Angle, Frame3, Placement, Plane, Unit3, tol};
 use qymcad_ops::{BodyDrawn, DerivedFacts, FaceDrawn, FaceLaidOn, ShapeDrawn, face_outline, flat_edge_named};
 use qymcad_phrase::{Phrase, Said, Tone, key};
@@ -90,15 +93,11 @@ pub(crate) struct RegionTaken {
 /// A pick of no copy or of two, more than one face, the copy not drawn yet, a face not flat, edges standing off one
 /// level or not closing into one loop.
 pub(crate) fn region_of(picks: &[SlotValue], read: ChainRead<'_>) -> Result<RegionTaken, Refusal> {
-    let picked = copy_picked(picks, read.code)?;
-    let imported = read.section.part(picked.part).ok_or_else(|| told(&ChainSaid::NotOfCopy))?;
-    let name = copy_name(picked.part, imported.imports).ok_or_else(|| told(&ChainSaid::NotOfCopy))?;
-    let side = read.doc.section(read.code.code()).and_then(|held| held.side(&name));
-    let drawn = match side.map(|side| read.facts.drawn_shape(side)) {
-        Some(ShapeDrawn::Drawn(drawn)) => drawn,
-        Some(ShapeDrawn::Waiting) => return Err(told(&ChainSaid::CopyDrawing)),
-        Some(ShapeDrawn::Refused(_) | ShapeDrawn::Unfinished) | None => return Err(told(&ChainSaid::CopyUndrawn)),
-    };
+    let PickedCopy { picked, imported, drawn } = picked_copy(picks, read)?;
+    // a copy picked whole is no chain
+    if picked.faces.is_empty() && picked.edges.is_empty() {
+        return Err(told(&ChainSaid::NotOfCopy));
+    }
     let body = BodyDrawn { built: &drawn.built, lines: &drawn.lines };
     // one face alone, or edges alone
     let laid = if picked.faces.is_empty() {
@@ -114,11 +113,42 @@ pub(crate) fn region_of(picks: &[SlotValue], read: ChainRead<'_>) -> Result<Regi
     Ok(RegionTaken { outline, islands: laid.islands })
 }
 
+/// What was picked on a copy, the part brought in it is the copy of, and the copy as the view draws it.
+pub(crate) struct PickedCopy<'a> {
+    /// The faces and the edges picked.
+    pub(crate) picked: CopyPicked,
+    /// The part brought in.
+    pub(crate) imported: &'a ImportedPart,
+    /// The copy, drawn.
+    pub(crate) drawn: Arc<Drawn>,
+}
+
+/// THE COPY `picks` LIE ON, as the view draws it: the one reading of picks on a copy, for a cut and a drilling alike.
+///
+/// # Errors
+///
+/// A pick of no copy or of two, the copy not drawn yet or not drawn at all.
+pub(crate) fn picked_copy<'a>(picks: &[SlotValue], read: ChainRead<'a>) -> Result<PickedCopy<'a>, Refusal> {
+    let picked = copy_picked(picks, read.code)?;
+    let imported = read.section.part(picked.part).ok_or_else(|| told(&ChainSaid::NotOfCopy))?;
+    let name = copy_name(picked.part, imported.imports).ok_or_else(|| told(&ChainSaid::NotOfCopy))?;
+    let side = read.doc.section(read.code.code()).and_then(|held| held.side(&name));
+    let drawn = match side.map(|side| read.facts.drawn_shape(side)) {
+        Some(ShapeDrawn::Drawn(drawn)) => drawn,
+        Some(ShapeDrawn::Waiting) => return Err(told(&ChainSaid::CopyDrawing)),
+        Some(ShapeDrawn::Refused(_) | ShapeDrawn::Unfinished) | None => return Err(told(&ChainSaid::CopyUndrawn)),
+    };
+    Ok(PickedCopy { picked, imported, drawn })
+}
+
 /// The faces and the edges picked, of one copy.
-struct CopyPicked {
-    part: PartCopyId,
-    faces: Vec<NameId>,
-    edges: Vec<NameId>,
+pub(crate) struct CopyPicked {
+    /// The part brought in whose copy they lie on.
+    pub(crate) part: PartCopyId,
+    /// The faces picked.
+    pub(crate) faces: Vec<NameId>,
+    /// The edges picked.
+    pub(crate) edges: Vec<NameId>,
 }
 
 /// The copy `picks` lie on and their faces and edges.
@@ -127,7 +157,7 @@ fn copy_picked(picks: &[SlotValue], code: &SectionCode) -> Result<CopyPicked, Re
     let mut faces = Vec::new();
     let mut edges = Vec::new();
     for value in picks {
-        let SlotValue::Item(Picked { item: ItemRef::Laid(laid), sub: Some(sub) }) = value else {
+        let SlotValue::Item(Picked { item: ItemRef::Laid(laid), sub }) = value else {
             return Err(told(&ChainSaid::NotOfCopy));
         };
         let copy = copy_of(*laid, code).ok_or_else(|| told(&ChainSaid::NotOfCopy))?;
@@ -135,6 +165,8 @@ fn copy_picked(picks: &[SlotValue], code: &SectionCode) -> Result<CopyPicked, Re
             return Err(told(&ChainSaid::TwoCopies));
         }
         part = Some(copy);
+        // a copy picked whole names no face and no edge of it
+        let Some(sub) = sub else { continue };
         match sub.kind() {
             TopoKind::Face => faces.push(sub.name()),
             TopoKind::Edge => edges.push(sub.name()),

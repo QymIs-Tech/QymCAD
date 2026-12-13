@@ -16,6 +16,7 @@ qymcad-cam.workspace = true
 qymcad-doc.workspace = true
 # where a part stands in the world of the CAD as it is seen, when it is brought in
 qymcad-ops.workspace = true
+qymcad-kernel-port.workspace = true
 qymcad-math.workspace = true
 qymcad-scene.workspace = true
 qymcad-pick.workspace = true

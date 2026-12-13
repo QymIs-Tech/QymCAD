@@ -46,8 +46,7 @@ pub(crate) fn path_in_world(op: &CamOperation, held: &CamSection) -> Result<Vec<
 /// The runs of `path` laid in the world.
 fn laid(path: &PathOf) -> Vec<Overlay> {
     let zero = path.zero.to_vec();
-    path.toolpath
-        .drawn(tol::SAG_MAX)
+    path.drawn(tol::SAG_MAX)
         .into_iter()
         .map(|run| {
             let look = run_look(run.kind);

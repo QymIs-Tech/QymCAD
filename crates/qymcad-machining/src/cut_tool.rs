@@ -8,9 +8,9 @@
 //! makes nothing. The one job owned here: the tool of each sort, its spec and its command; what it makes is a request
 //! on the Machining's section, read by [`crate::cuts`].
 
-use qymcad_cam::{CamSection, ContourSide, Cutter, HeightAt, HeightFrom, OperationId, OperationKind};
+use qymcad_cam::{ContourSide, Cutter, HeightAt, HeightFrom, OperationId, OperationKind};
 use qymcad_doc::{ElementOf, ItemRef, Refusal, TopoKind, ValueInput};
-use qymcad_math::{Length, Point3, Unit3, tol};
+use qymcad_math::{Length, Point3, Unit3};
 use qymcad_notice::Notice;
 use qymcad_phrase::{Key, key};
 use qymcad_pick::{PickScope, WantKind, Wants};
@@ -18,24 +18,25 @@ use qymcad_raster::OverlayList;
 use qymcad_select::{Picked, SubRef};
 use qymcad_tool::kit::{KitFault, builtin, head};
 use qymcad_tool::{
-    After, AfterApply, Aim, Back, BoxLayout, BoxPlace, Budget, CommandRow, Condition, ContextCase, ContextKind,
-    Derived, Draft, DraftRefusal, Drives, Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldEntry, FieldKey,
-    FieldOrigin, FieldSet, FieldSpec, FieldValue, Flow, Follow, FrameHooks, HandleItem, HandleKey, HandleKind,
-    HandlePlace, HandleRate, HandleSpec, HitAnswer, InputRef, Lit, Made, ModeOutcome, Naming, Need, OpCode, Outcome,
-    Pick, PressAnswer, PressKey, PreviewKind, Product, ProductKind, ProductSet, RefusalKind, Remember, ReopenTarget,
-    Reopens, Reset, SectionCode, SectionOutcome, SectionRequest, Shown, SlotFill, SlotKey, SlotPut, SlotSpec,
-    SlotValue, SwitchCase, SwitchIs, SwitchKey, SwitchLook, SwitchSpec, TakenBy, Takes, TakesBefore, Tool,
-    ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WorkbenchId, WrongAim, usual,
+    After, AfterApply, Aim, Back, BoxLayout, BoxPlace, CommandRow, Condition, ContextCase, ContextKind, Derived, Draft,
+    Drives, Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldEntry, FieldKey, FieldOrigin, FieldSet,
+    FieldSpec, FieldValue, Flow, Follow, FrameHooks, HandleItem, HandleKey, HandleKind, HandlePlace, HandleRate,
+    HandleSpec, HitAnswer, Lit, Made, ModeOutcome, Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey,
+    PreviewKind, Product, ProductKind, ProductSet, RefusalKind, Remember, ReopenTarget, Reopens, Reset, SectionCode,
+    SectionOutcome, Shown, SlotFill, SlotKey, SlotSpec, SlotValue, SwitchCase, SwitchIs, SwitchKey, SwitchLook,
+    SwitchSpec, TakenBy, Takes, TakesBefore, Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, WorkbenchId,
+    WrongAim, usual,
 };
-use qymcad_value::{NumberKind, Quantity, Range, ValueSpec, ZeroRule};
+use qymcad_value::Quantity;
 
 use crate::chain::ChainRead;
 use crate::command::{BarCommand, bar_row};
-use crate::cuts::{CHAIN, CutAsked, DEPTH, DIAMETER, INSIDE, STEP, STEPOVER, cut_asked};
+use crate::cuts::{CHAIN, CutSort, DEPTH, DIAMETER, INSIDE, STEP, STEPOVER, operation_asked};
 use crate::laid::copy_item;
-use crate::named::{OperationSort, SectionRecord, kind_of, put_of, record_of, reopened};
+use crate::named::{SectionRecord, kind_of, record_of};
 use crate::path_view::path_in_world;
 use crate::section::{CamStep, held_in};
+use crate::tool_parts::{CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, bounded_spec, checked, section_draft};
 
 /// The words and the article of the tool of a sort; its icon is the icon of its rows ([`SectionRecord::icon`]).
 struct CutWords {
@@ -54,9 +55,9 @@ struct CutWords {
 }
 
 /// The words of the tool of `sort`.
-fn words_of(sort: OperationSort) -> CutWords {
+fn words_of(sort: CutSort) -> CutWords {
     match sort {
-        OperationSort::Contour => CutWords {
+        CutSort::Contour => CutWords {
             code: "contour",
             name: key!("cam-contour"),
             hint: key!("cam-contour-hint"),
@@ -64,7 +65,7 @@ fn words_of(sort: OperationSort) -> CutWords {
             missed: key!("cam-contour-missed"),
             article: "machining/03-contour",
         },
-        OperationSort::Pocket => CutWords {
+        CutSort::Pocket => CutWords {
             code: "pocket",
             name: key!("cam-pocket"),
             hint: key!("cam-pocket-hint"),
@@ -76,12 +77,10 @@ fn words_of(sort: OperationSort) -> CutWords {
 }
 /// The arrow down at the chain that drives the depth.
 const DEPTH_ARROW: &str = "depth-arrow";
-/// The most a length of the tool takes, mm: a metre, past any part of a router's table.
-const MOST_LENGTH: f64 = 1000.0;
 
 /// The tool of one sort of cut.
 pub(crate) struct CutTool {
-    sort: OperationSort,
+    sort: CutSort,
     spec: ToolSpec,
     bench: WorkbenchId,
     chain: SlotKey,
@@ -97,12 +96,15 @@ pub(crate) struct CutTool {
 }
 
 impl CutTool {
+    /// The sorts of operation a tool of cutting along a chain makes: one tool each.
+    pub(crate) const SORTS: [CutSort; 2] = [CutSort::Contour, CutSort::Pocket];
+
     /// The tool of the cuts of `sort` of the workbench `bench`.
     ///
     /// # Errors
     ///
     /// A code of the tool, its slot, fields, switch, handle or operation is no code: a fault of this crate's own data.
-    pub(crate) fn new(bench: &WorkbenchId, sort: OperationSort) -> Result<CutTool, KitFault> {
+    pub(crate) fn new(bench: &WorkbenchId, sort: CutSort) -> Result<CutTool, KitFault> {
         let words = words_of(sort);
         let chain = SlotKey::new(CHAIN)?;
         let depth = FieldKey::new(DEPTH)?;
@@ -111,17 +113,17 @@ impl CutTool {
         let stepover = FieldKey::new(STEPOVER)?;
         let inside = SwitchKey::new(INSIDE)?;
         let depth_arrow = HandleKey::new(DEPTH_ARROW)?;
-        let add = OpCode::new(CamStep::AddCut(sort).code())?;
-        let change = OpCode::new(CamStep::ChangeCut(sort).code())?;
+        let add = OpCode::new(CamStep::Add(sort.operation()).code())?;
+        let change = OpCode::new(CamStep::Change(sort.operation()).code())?;
         let keys =
             CutKeys { chain: &chain, depth: &depth, diameter: &diameter, step: &step, depth_arrow: &depth_arrow };
         let mut fields = fields_of(&keys);
         let mut switches = Vec::new();
         match sort {
             // the side of a contour on the bar
-            OperationSort::Contour => switches.push(inside_switch(&inside)),
+            CutSort::Contour => switches.push(inside_switch(&inside)),
             // 0.4 of the diameter, until the person types another stepover; a pocket clears inside its chain
-            OperationSort::Pocket => fields.push(field_of(
+            CutSort::Pocket => fields.push(field_of(
                 &keys,
                 FieldAsk {
                     key: &stepover,
@@ -133,7 +135,7 @@ impl CutTool {
         }
         let spec = ToolSpec {
             id: qymcad_tool::kit::tool_id(bench, words.code)?,
-            head: head(words.name, OperationId::icon(sort), words.article)?,
+            head: head(words.name, OperationId::icon(sort.operation()), words.article)?,
             flow: Flow::Command,
             modes: Vec::new(),
             switches,
@@ -148,7 +150,7 @@ impl CutTool {
                 ProductKind::Section(change.clone()),
             ])?),
             // a cut of the sort reopened by a double click on its row of the plan
-            reopens: vec![Reopens::AddOn(kind_of::<OperationId>(sort))],
+            reopens: vec![Reopens::AddOn(kind_of::<OperationId>(sort.operation()))],
             remembers: Remember::ModesAndFields,
             box_place: BoxPlace::ByPicks,
             preview: PreviewKind::InputsOnly,
@@ -183,55 +185,28 @@ impl CutTool {
             code: words.code,
             name: words.name,
             hint: words.hint,
-            icon: OperationId::icon(self.sort),
+            icon: OperationId::icon(self.sort.operation()),
             article: words.article,
         };
         bar_row(&self.bench, &self.spec.id, &named)
     }
 
-    /// THE REQUEST THE TOOL HOLDS NOW: the faces or edges picked, the numbers its fields read (a formula of the
-    /// document's names worked out here, as the section reads no names), its switches. What Enter asks, and what the
-    /// preview reads the cut from, by the one reading of the section ([`crate::cuts::cut_asked`]).
+    /// THE REQUEST THE TOOL HOLDS NOW, by the one making of the request of a tool of the section
+    /// ([`section_draft`]): what Enter asks, and what the preview reads the operation from.
     fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft {
-        let picks: Vec<SlotPut> =
-            state.values(&self.chain).iter().map(|value| SlotPut { slot: self.chain.clone(), value: *value }).collect();
-        if picks.is_empty() {
-            return Draft::Waiting(Wanted::Slot(self.chain.clone()));
-        }
-        // a field not worked out yet (a derived one before the first preview) is left out: the reading takes its
-        // default, the depth down to the chain, the step half the cutter, the stepover 0.4 of it
-        let values = self
-            .spec
-            .fields
-            .iter()
-            .filter_map(|spec| {
-                let number = usual::field_number(state, &spec.key, read)?;
-                Some(FieldSet { field: spec.key.clone(), input: ValueInput::Literal(number) })
-            })
-            .collect();
+        let ops = Ops { add: &self.add, change: &self.change };
+        let choices = Vec::new();
         let switches = self
             .spec
             .switches
             .iter()
             .map(|spec| SwitchIs { key: spec.key.clone(), is: state.lit(&spec.key) })
             .collect();
-        // reopened on a cut, it changes that cut, named in its slot; else it makes one
-        let mut picks = picks;
-        let op = match reopened::<OperationId>(state.editing).and_then(put_of) {
-            Some(named) => {
-                picks.push(named);
-                self.change.clone()
-            }
-            None => self.add.clone(),
-        };
-        Draft::Ready(Product::Section(SectionRequest {
-            bench: self.bench.clone(),
-            op,
-            choices: Vec::new(),
-            switches,
-            values,
-            picks,
-        }))
+        section_draft(
+            state,
+            read,
+            DraftAsk { spec: &self.spec, bench: &self.bench, slot: &self.chain, ops, choices, switches },
+        )
     }
 
     /// THE CUT THE TOOL HOLDS NOW, read off the section: what the preview draws. `Ok(None)` while the request waits
@@ -240,7 +215,7 @@ impl CutTool {
         let Draft::Ready(Product::Section(request)) = self.drafted_request(state, read) else { return Ok(None) };
         let held = held_in(read.doc, &self.section)?;
         let chain_read = ChainRead { doc: read.doc, facts: read.facts, section: &held, code: &self.section };
-        let asked = cut_asked(&request, chain_read, self.sort)?;
+        let asked = operation_asked(&request, chain_read, self.sort.operation())?;
         Ok(Some(Drafted { asked, held }))
     }
 }
@@ -267,7 +242,7 @@ fn field_of(keys: &CutKeys<'_>, ask: FieldAsk<'_>) -> FieldSpec {
     FieldSpec {
         key: ask.key.clone(),
         caption: builtin(ask.caption),
-        value: FieldValue::Own(length_spec()),
+        value: FieldValue::Own(bounded_spec(Quantity::Length, MOST_LENGTH)),
         default: ask.default,
         anchor: ask.anchor,
         naming: Naming::Plain,
@@ -310,12 +285,6 @@ fn inside_switch(inside: &SwitchKey) -> SwitchSpec {
     }
 }
 
-/// A cut the tool holds, with the data of the section it reads against.
-struct Drafted {
-    asked: CutAsked,
-    held: CamSection,
-}
-
 /// The slot of the chain, asking with `ask`: a flat face of a copy or its edges; what was selected before the command
 /// is taken at once.
 fn chain_slot(chain: &SlotKey, ask: Key) -> SlotSpec {
@@ -332,14 +301,6 @@ fn chain_slot(chain: &SlotKey, ask: Key) -> SlotSpec {
         shown: Shown::Always,
         picks: Shown::Always,
     }
-}
-
-/// The spec of a length of the tool: above 0 up to a metre.
-fn length_spec() -> ValueSpec {
-    // the range is a constant of this tool and always makes a range; were it to fail, the field would take any number
-    // (the range of a parameter) and the section's check would refuse what the toolpath does not take
-    let range = Range::new(tol::WELD.mm..=MOST_LENGTH).unwrap_or(qymcad_ops::param_spec().range);
-    ValueSpec { quantity: Quantity::Length, range, number: NumberKind::Real, zero: ZeroRule::Refused }
 }
 
 impl Tool for CutTool {
@@ -377,25 +338,27 @@ impl Tool for CutTool {
         let op = asked.operation();
         let mut derived = Derived::default();
         let laid = held.setup(asked.setup).and_then(|setup| held.measured(setup).ok());
-        let chain = op.chain();
-        let placed = held.part(chain.part).map(|part| part.placed);
+        let cut = op.kind.cut();
+        let placed = cut.and_then(|cut| held.part(cut.chain.part)).map(|part| part.placed);
         if let Some(laid) = laid
             && let Some(placed) = placed
+            && let Some(cut) = cut
         {
+            let chain = cut.chain;
             let plane = chain.plane.moved(placed);
             let middle = chain.contour().ok().and_then(|contour| contour.centroid());
             let centre = middle.map_or(plane.origin, |at| placed.point(chain.plane.lift(at)));
             let to_chain = laid.stock.max.z - plane.origin.z;
-            let diameter = op.cutter().size.diameter.mm;
+            let diameter = cut.cutter.size.diameter.mm;
             derived.defaults = vec![
                 FieldSet { field: self.depth.clone(), input: ValueInput::Literal(to_chain) },
-                FieldSet { field: self.step.clone(), input: ValueInput::Literal(op.cutter().radius().mm) },
+                FieldSet { field: self.step.clone(), input: ValueInput::Literal(cut.cutter.radius().mm) },
             ];
-            if self.sort == OperationSort::Pocket {
+            if self.sort == CutSort::Pocket {
                 let stepover = diameter * qymcad_cam::PocketRecord::STEPOVER_SHARE;
                 derived.defaults.push(FieldSet { field: self.stepover.clone(), input: ValueInput::Literal(stepover) });
             }
-            let bottom = laid.stock.max.z + op.heights().bottom.offset.mm;
+            let bottom = laid.stock.max.z + cut.heights.bottom.offset.mm;
             derived.handles = vec![HandlePlace {
                 handle: self.depth_arrow.clone(),
                 at: Point3 { z: bottom, ..centre },
@@ -411,17 +374,9 @@ impl Tool for CutTool {
         derived
     }
 
-    /// The cut held, made as one request on the section; nothing while its path is refused, which the plate says.
+    /// The operation held, made as one request on the section; nothing while its path is refused ([`checked`]).
     fn request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft {
-        let refused = |refusal| Draft::Refused(DraftRefusal { refusal, at: InputRef::Whole });
-        match self.drafted(state, read) {
-            Ok(Some(drafted)) => match path_in_world(&drafted.asked.operation(), &drafted.held) {
-                Ok(_) => self.drafted_request(state, read),
-                Err(refusal) => refused(refusal),
-            },
-            Ok(None) => self.drafted_request(state, read),
-            Err(refusal) => refused(refusal),
-        }
+        checked(self.drafted(state, read), || self.drafted_request(state, read))
     }
 
     fn back(&self, state: &ToolState) -> Back {
@@ -442,9 +397,10 @@ impl Tool for CutTool {
         let op = record_of::<OperationId>(item)
             .and_then(|named| section.operation(named.id))
             .ok_or_else(|| target.gone())?;
+        let cut = op.kind.cut().ok_or_else(|| target.gone())?;
         let mut state = usual::reopen_state(&self.spec, read.settings);
         state.editing = Editing::AddOn(item);
-        let chain = op.chain();
+        let chain = cut.chain;
         let copy = copy_item(&self.section, chain.part);
         let edges = chain.edges.iter().map(|edge| {
             let sub = SubRef::on(ElementOf::Laid(copy), TopoKind::Edge, edge.name);
@@ -452,8 +408,8 @@ impl Tool for CutTool {
         });
         state.slots.insert(self.chain.clone(), SlotFill::of(edges.collect()));
         let kept = |number: f64| FieldEntry::of_input(&ValueInput::Literal(number), FieldOrigin::Reopened);
-        state.fields.insert(self.diameter.clone(), kept(op.cutter().size.diameter.mm));
-        let HeightAt { from, offset } = op.heights().bottom;
+        state.fields.insert(self.diameter.clone(), kept(cut.cutter.size.diameter.mm));
+        let HeightAt { from, offset } = cut.heights.bottom;
         if from == HeightFrom::StockTop {
             state.fields.insert(self.depth.clone(), kept(-offset.mm));
         }
@@ -463,6 +419,7 @@ impl Tool for CutTool {
                 let inside = if record.side == ContourSide::Inside { Lit::On } else { Lit::Off };
                 state.switches.insert(self.inside.clone(), inside);
             }
+            OperationKind::Drill(_) => return Err(target.gone()),
             OperationKind::Pocket(record) => {
                 state.fields.insert(self.step.clone(), kept(record.step_down.mm));
                 state.fields.insert(self.stepover.clone(), kept(record.stepover.mm));
@@ -488,10 +445,6 @@ impl FrameHooks for CutTool {
 const TYPICAL: Length = Length::mm(5.0);
 /// A stepover the contract types: 2 mm, under the radius of the cutter of 6 mm and of one of 5 mm.
 const TYPICAL_STEPOVER: Length = Length::mm(2.0);
-/// How long Apply may take: one step of the document's section, held to the budget of "Set up".
-const APPLY: std::time::Duration = std::time::Duration::from_secs(10);
-/// How long one frame may take.
-const FRAME: std::time::Duration = std::time::Duration::from_millis(2000);
 
 impl CutTool {
     /// THE CONTRACT of the tool: on the block on its setup, a click on the top of its copy makes a cut of its outline -
@@ -536,14 +489,14 @@ impl CutTool {
                 .collect(),
             result: made.clone(),
             node: None,
-            undo: Some(builtin(CamStep::AddCut(self.sort).name())),
+            undo: Some(builtin(CamStep::Add(self.sort.operation()).name())),
             undo_steps: 1,
             kernel_refusal: None,
             upstream: None,
             dependency: None,
             contexts: vec![ContextCase { context: ContextKind::RootPart, outcome: ModeOutcome::Builds(made) }],
             curves: Vec::new(),
-            budget: Budget { apply: APPLY, frame: FRAME },
+            budget: CONTRACT_BUDGET,
             skips: Vec::new(),
         })
     }
