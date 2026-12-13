@@ -210,7 +210,6 @@ The facts of the latest derived data, as the checks and the writes of the operat
   - `fn one_name(&self, reference: &TopoRef, key: BodyKey) -> Option<NameId>` - The one name a reference resolves to on a body.
   - `fn body_box(&self, key: BodyKey, body: &BodyDerived) -> Option<Box3>` - The world box of a derived body.
   - `fn shown_boxes(&self) -> Vec<Box3>` - The world boxes of every shown body (not consumed by a later node).
-- `fn side_of(derived: &BodyDerived, name: NameId, axis: AxisLine) -> Option<CylinderSide>` - Hole or shaft of a round face, by the one mesh reading of a cylinder ([`analyse`]) over the face's own triangles about the axis the kernel read, in the frame of the body: the side is the same in any frame.
 - `fn curve_length(points: &[Point3], edge: &MeshEdge<NameId>) -> Option<Length>` - The length of an edge's curve laid as points, by the one door of measurement ([`CurveLength::along`]); a closed edge (its two ends in one place) closes its last piece back to the first point.
 - `impl Facts`
   - `fn carried(&self, component: Id<ComponentRec>, ask: PullAsk) -> Option<PlacedComponent>` - A component nothing holds carried by the pointer's move as it is, at its new place in its parent.

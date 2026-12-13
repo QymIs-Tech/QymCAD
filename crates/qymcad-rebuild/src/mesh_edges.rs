@@ -121,7 +121,7 @@ pub(crate) fn laid_mesh(mesh: Mesh, names: NodeKey) -> Result<LaidMesh, MeshRefu
 /// The [`MeshRefusal`] of a face whose triangles the mesh does not hold.
 pub fn drawn_mesh(mesh: Mesh, names: NodeKey) -> Result<Drawn, MeshRefusal> {
     let laid = laid_mesh(mesh, names)?;
-    Ok(Drawn { built: Arc::new(laid.built), lines: laid.lines.into() })
+    Ok(Drawn { built: Arc::new(laid.built), lines: laid.lines.into(), faces: qymcad_kernel_port::FaceKinds::default() })
 }
 
 /// THE FEATURE EDGES of `mesh` cut into `faces`: every run of sides where two faces meet, or where the mesh ends.

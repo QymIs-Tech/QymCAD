@@ -24,8 +24,8 @@ use qymcad_doc::{
 use qymcad_kernel_port::BodyKind;
 use qymcad_math::measure::CurveLength;
 use qymcad_math::{Affine3, Angle, AxisLine, Box3, Frame3, Length, Placement, Point3, Span3, Vec3};
-use qymcad_mesh::cylinders::{Around, CylinderSide, analyse};
-use qymcad_mesh::{EdgeShape, MeshEdge, TriangleIndex};
+use qymcad_mesh::cylinders::side_of_face;
+use qymcad_mesh::{EdgeShape, MeshEdge};
 use qymcad_ops::{
     AnchorAsk, BlendChainAsk, BodyFacts, BodyMade, ChainFacts, Clash, ClashFacts, DatumAt, DerivedFacts, DragLead,
     EdgeAt, EdgeFacts, FaceAxis, FaceFacts, FacePlace, Grab, KindFacts, KindsAsk, MeshCounts, PlacedComponent,
@@ -138,20 +138,6 @@ impl Facts {
         }
         boxes
     }
-}
-
-/// Hole or shaft of a round face, by the one mesh reading of a cylinder ([`analyse`]) over the face's own triangles
-/// about the axis the kernel read, in the frame of the body: the side is the same in any frame. `None` when the face
-/// has too few triangles off its axis to tell.
-fn side_of(derived: &BodyDerived, name: NameId, axis: AxisLine) -> Option<CylinderSide> {
-    let triangles: Vec<TriangleIndex> = derived
-        .built
-        .faces()
-        .iter()
-        .filter(|f| f.name == name)
-        .flat_map(|f| f.face.triangles().iter().copied())
-        .collect();
-    analyse(derived.built.mesh(), Around::Face { triangles: &triangles, axis }).ok().map(|reading| reading.side)
 }
 
 /// The length of an edge's curve laid as points, by the one door of measurement ([`CurveLength::along`]); a closed
@@ -437,7 +423,7 @@ impl DerivedFacts for Facts {
         let area = derived.built.faces().iter().filter(|f| f.name == name).map(|f| f.face.area()).sum();
         let axis = match derived.axes.get(&name) {
             Some(local) => round_face(local.moved(world), &points).map_or(FaceAxis::NoAxis, |round| {
-                FaceAxis::Round(RoundFace { side: side_of(derived, name, *local), ..round })
+                FaceAxis::Round(RoundFace { side: side_of_face(&derived.built, &name, *local), ..round })
             }),
             None => FaceAxis::NoAxis,
         };

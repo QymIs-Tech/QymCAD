@@ -3,6 +3,9 @@
 //! a work will build is not a question: a tool tries the work itself (`KernelSession::trial`, the door with its heal
 //! and its judge), the one answer to it.
 
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
 use qymcad_math::{AxisLine, Box3, Length, Placement, Point3, Unit3};
 use qymcad_mesh::{Built, MeshEdge};
 
@@ -445,6 +448,57 @@ pub struct FaceInfo {
     pub surface_normal: Option<Unit3>,
     /// The axis of a round face (a cylinder, a cone), read with the face.
     pub axis: FaceAxis,
+}
+
+/// The kind of surface and the axis of every face of a body, as the kernel reads them with its faces in one answer
+/// ([`Question::Faces`]): what a reader of a body - drawn or derived - takes a cylinder, a plane, an axis from. Made
+/// only by [`FaceKinds::of`], the one reading of a list of faces into these maps.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FaceKinds {
+    surfaces: Arc<BTreeMap<NameId, SurfaceKind>>,
+    axes: Arc<BTreeMap<NameId, AxisLine>>,
+}
+
+impl FaceKinds {
+    /// THE KINDS OF `faces`: the surface of each, the axis of each round one (a face the kernel finds no axis of is
+    /// left out). Read with the faces in one answer: asked face by face, a body of 2000 holes took 6.2 s, 18 times the
+    /// 0.34 s of 500.
+    #[must_use]
+    pub fn of(faces: &[FaceInfo]) -> FaceKinds {
+        let surfaces = faces.iter().map(|face| (face.name, face.kind)).collect();
+        let axes = faces
+            .iter()
+            .filter_map(|face| match face.axis {
+                FaceAxis::Axis { axis } => Some((face.name, axis)),
+                FaceAxis::NotRound => None,
+            })
+            .collect();
+        FaceKinds { surfaces: Arc::new(surfaces), axes: Arc::new(axes) }
+    }
+
+    /// The kind of the surface of the face `name`; `None` for a face not read (a body of a bare mesh).
+    #[must_use]
+    pub fn surface(&self, name: NameId) -> Option<SurfaceKind> {
+        self.surfaces.get(&name).copied()
+    }
+
+    /// The axis of the round face `name`, in the frame of the body.
+    #[must_use]
+    pub fn axis(&self, name: NameId) -> Option<AxisLine> {
+        self.axes.get(&name).copied()
+    }
+
+    /// The surface of every face read, by its name.
+    #[must_use]
+    pub fn surfaces(&self) -> &BTreeMap<NameId, SurfaceKind> {
+        &self.surfaces
+    }
+
+    /// The axis of every round face, by its name.
+    #[must_use]
+    pub fn axes(&self) -> &BTreeMap<NameId, AxisLine> {
+        &self.axes
+    }
 }
 
 /// What a body is.

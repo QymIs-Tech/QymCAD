@@ -61,6 +61,7 @@ What a cylindrical face of a mesh, or a rim with nothing selected, says about th
 - `fn side_of(chosen: &[Triangle3], axis: AxisLine) -> CylinderSide` - Hole when the triangles' normals look toward the axis, weighted by area.
 - `fn along_of(chosen: &[Triangle3], axis: AxisLine) -> Result<Unit3, CylinderRefusal>` - The axis direction turned toward where the triangles lie from the rim, weighted by area.
 - `fn into_material(mesh: &Mesh, axis: AxisLine) -> Unit3` - The axis direction turned toward the side of the rim's plane that holds more of the mesh's vertices.
+- `pub fn side_of_face<T: PartialEq>(built: &crate::Built<T>, name: &T, axis: AxisLine) -> Option<CylinderSide>` - HOLE OR SHAFT OF THE ROUND FACE `name` of `built`, by the one reading of a cylinder ([`analyse`]) over the face's own triangles about the axis the kernel read, in the frame of the body: the side is the same in any frame.
 
 ## `qymcad_mesh::faces`
 

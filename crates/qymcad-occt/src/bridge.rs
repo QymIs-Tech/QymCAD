@@ -54,9 +54,9 @@ pub(crate) use naming::{
 };
 pub(crate) use process::{fit_pool, heaps, init, pool_threads, version};
 pub(crate) use questions::{
-    BodyKindOf, BoxMethod, CurvatureRow, Element, FaceCurvatureRow, PlacedPair, PlacedShape, Precision, ShapePair,
-    Sharing, blend_ribbon, bounds, edge_curvature, face_axis, face_edges, faces, interference, keep_exact_box, kind,
-    marks, names_held, shares, solids, tolerance, validity, volume,
+    BodyKindOf, BoxMethod, CurvatureRow, Element, FaceCurvatureRow, FaceRow, PlacedPair, PlacedShape, Precision,
+    ShapePair, Sharing, blend_ribbon, bounds, edge_curvature, face_axis, face_edges, faces, interference,
+    keep_exact_box, kind, marks, names_held, shares, solids, tolerance, validity, volume,
 };
 pub(crate) use recognised::{build as build_recognised, try_faces as try_recognised};
 pub(crate) use shell::{Plate, ShellWalls, Walled, offset_faces, shell, thicken};

@@ -1,6 +1,6 @@
 //! The order a cutter visits points in: the nearest point first from where it stands, then passes of 2-opt until no
-//! exchange of two legs shortens the way. The one job owned here: places -> the order of the shortest way found. Ties go to the
-//! lower X, then the lower Y, so the order is the same whatever order the places came in.
+//! exchange of two legs shortens the way. The one job owned here: places -> the order of the shortest way found. Ties
+//! go to the lower X, then the lower Y, so the order is the same whatever order the places came in.
 
 use std::cmp::Ordering;
 
@@ -8,8 +8,9 @@ use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{Point2, tol};
 
 /// The most passes of 2-opt: each pass weighs every exchange of two legs once (n^2 / 2) and makes every one that
-/// shortens the way as it meets it. 200 holes scattered on a plate settle in 4 passes and 2000 in 7 (14 million exchanges
-/// weighed, measured by the probe of the drilling); the cap holds the work of a pathological input to 64 passes.
+/// shortens the way as it meets it. 200 holes scattered on a plate settle in 4 passes and 2000 in 7 (14 million
+/// exchanges weighed, measured by the probe of the drilling); the cap holds the work of a pathological input to 64
+/// passes.
 const MOST_PASSES: usize = 64;
 
 /// THE ORDER OF `places` by the shortest way found from `from`: the places of the slice, each once, in the order

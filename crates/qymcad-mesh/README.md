@@ -18,7 +18,7 @@ Triangle meshes: what the kernel hands back for a body, what a mesh file brings 
 - `Mesh::corner_normals`, `Mesh::vertex_normals` - the normals a mesh is shaded by
 - `Mesh::section`, `SectionCap`, `CapRegion` - the cap of a plane section from the mesh alone: outlines with their holes, and the triangles that fill them; a plane through a face with the body on both sides of it, which leaves the slice open, is taken a hair aside
 - `Mesh::simplified` - the mesh made lighter: corners welded, then sides collapsed while every corner stays within a deviation
-- `cylinders::analyse`, `cylinders::Around`, `cylinders::CylinderReading` - what a cylindrical face or a rim with nothing selected says: radius, roundness, hole or shaft, the way it runs and how far
+- `cylinders::analyse`, `cylinders::Around`, `cylinders::CylinderReading`, `cylinders::side_of_face` (hole or shaft of a named round face of a `Built`) - what a cylindrical face or a rim with nothing selected says: radius, roundness, hole or shaft, the way it runs and how far
 - `Built::new`, `Built::mesh`, `Built::faces`, `Built::edges`, `Built::into_parts`, `Built::face_borders`, `Built::face_corners`, `BorderRun`, `FaceTriangles`, `NamedFace` - a body's mesh with its named faces and edges, and the borders of its faces chained into runs once (what a preview is outlined by), the corners of the triangles of a named face; `Built::face_plane` - the place of a flat face (its centre and outward
   normal), the one place a sketch is seated on a face from and the outline of a face of a copy is laid in
 - `MeshEdge::axis`, `MeshEdge::is_circular`, `MeshEdge::is_straight`, `EdgeShape`, `EdgeCircle` - an edge of a body, a line, a circle or another curve, and the axis it gives a connector

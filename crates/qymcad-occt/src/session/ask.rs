@@ -80,21 +80,7 @@ pub(super) fn answer(asking: &Asking<'_>, question: &Question) -> Result<Answer,
         ),
         Question::SolidCount { body } => Answer::SolidCount(bridge::kind(cx, asked(*body)?)?.solids),
         Question::Tolerance { body } => Answer::Tolerance(bridge::tolerance(cx, asked(*body)?)?),
-        Question::Faces { body } => Answer::Faces(
-            bridge::faces(cx, asked(*body)?)?
-                .into_iter()
-                .filter_map(|f| {
-                    Some(FaceInfo {
-                        name: f.label.name()?,
-                        kind: f.kind,
-                        at: f.at,
-                        normal: f.normal,
-                        surface_normal: f.surface_normal,
-                        axis: f.axis,
-                    })
-                })
-                .collect(),
-        ),
+        Question::Faces { body } => Answer::Faces(face_infos(bridge::faces(cx, asked(*body)?)?)),
         Question::Topology { body } => Answer::Topology(bridge::kind(cx, asked(*body)?)?.counts),
         Question::Kind { body } => match bridge::kind(cx, asked(*body)?)?.body {
             BodyKindOf::Solid => Answer::Kind(BodyKind::Solid),
@@ -178,4 +164,21 @@ fn edges(cx: &Context, shape: &Shape) -> Result<Vec<EdgeInfo>, Refused> {
             })
         })
         .collect())
+}
+
+/// THE FACES OF A SHAPE AS THE PORT NAMES THEM: every row the bridge read that carries a name, as a [`FaceInfo`] - the
+/// one reading of the faces for a question on a held body and for a shape drawn.
+pub(crate) fn face_infos(rows: Vec<bridge::FaceRow>) -> Vec<FaceInfo> {
+    rows.into_iter()
+        .filter_map(|f| {
+            Some(FaceInfo {
+                name: f.label.name()?,
+                kind: f.kind,
+                at: f.at,
+                normal: f.normal,
+                surface_normal: f.surface_normal,
+                axis: f.axis,
+            })
+        })
+        .collect()
 }

@@ -157,8 +157,8 @@ impl DrillCycle {
     /// # Errors
     ///
     /// [`InputRefusal::NoHoles`], [`InputRefusal::NotFinite`], [`InputRefusal::StartBelowRetract`],
-    /// [`InputRefusal::RetractNotAboveBottom`] and [`InputRefusal::PeckNotPositive`] for the value that breaks its rule;
-    /// [`InputRefusal::TooManyPasses`] for a peck that divides the depth into more pecks than a drill takes.
+    /// [`InputRefusal::RetractNotAboveBottom`] and [`InputRefusal::PeckNotPositive`] for the value that breaks its
+    /// rule; [`InputRefusal::TooManyPasses`] for a peck that divides the depth into more pecks than a drill takes.
     pub fn new(spec: DrillSpec) -> Result<DrillCycle, InputRefusal> {
         if spec.holes.is_empty() {
             return Err(InputRefusal::NoHoles);

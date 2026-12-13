@@ -230,3 +230,17 @@ fn into_material(mesh: &Mesh, axis: AxisLine) -> Unit3 {
     let behind = mesh.vertices().iter().filter(|p| depth(p) < -tol::SAME_POINT.mm).count();
     if behind > ahead { axis.direction.reversed() } else { axis.direction }
 }
+
+/// HOLE OR SHAFT OF THE ROUND FACE `name` of `built`, by the one reading of a cylinder ([`analyse`]) over the face's own
+/// triangles about the axis the kernel read, in the frame of the body: the side is the same in any frame. `None` when
+/// the face has too few triangles off its axis to tell.
+#[must_use]
+pub fn side_of_face<T: PartialEq>(built: &crate::Built<T>, name: &T, axis: AxisLine) -> Option<CylinderSide> {
+    let triangles: Vec<TriangleIndex> = built
+        .faces()
+        .iter()
+        .filter(|face| face.name == *name)
+        .flat_map(|face| face.face.triangles().iter().copied())
+        .collect();
+    analyse(built.mesh(), Around::Face { triangles: &triangles, axis }).ok().map(|reading| reading.side)
+}

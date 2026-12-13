@@ -46,6 +46,8 @@ pub struct Drawn {
     pub built: Arc<Built<NameId>>,
     /// Every named edge as it is drawn, in the order of [`Built::edges`].
     pub lines: Arc<[EdgeLine]>,
+    /// The kind of surface and the axis of every face, read with the faces; none for a shape of a bare mesh.
+    pub faces: crate::FaceKinds,
 }
 
 /// An edge of a body as it is drawn: its name, its curve laid as points in the frame of the body (24 on an analytic

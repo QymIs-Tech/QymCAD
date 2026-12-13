@@ -15,9 +15,9 @@ use std::time::Duration;
 
 use qymcad_kernel_port::{
     Answer, BodyBlob, BodyBlobs, BodyKey, BodyOperation, DiagnosticSink, Drawn, ExactFormat, ExactTree, ExchangeError,
-    ExchangeSource, ExportTree, GeomQuality, InputBody, KernelRefusal, KernelSession, KernelSettings, Landed,
-    LengthUnit, NameId, OpKind, Parcel, ParcelPlan, Question, RecogniseAsk, RecognisedKinds, RefusalReason, ShapeBytes,
-    Stop, TrialOutcome,
+    ExchangeSource, ExportTree, FaceKinds, GeomQuality, InputBody, KernelRefusal, KernelSession, KernelSettings,
+    Landed, LengthUnit, NameId, OpKind, Parcel, ParcelPlan, Question, RecogniseAsk, RecognisedKinds, RefusalReason,
+    ShapeBytes, Stop, TrialOutcome,
 };
 use qymcad_mesh::Built;
 use qymcad_threads::{ThreadBudget, ThreadCount, Whole};
@@ -264,7 +264,9 @@ impl KernelSession for OcctSession {
             land::step(&cx, &read, self.quality).map_err(|refused| self.refusal(OpKind::Tessellate, &refused))?;
         let display = land::display(&cx, &read, step).map_err(|refused| self.refusal(OpKind::Tessellate, &refused))?;
         let built = land::named(&display).map_err(|refused| self.refusal(OpKind::Tessellate, &refused))?;
-        Ok(Drawn { built: Arc::new(built), lines: land::lines(&display).into() })
+        let rows = bridge::faces(&cx, &read).map_err(|refused| self.refusal(OpKind::Tessellate, &refused))?;
+        let faces = FaceKinds::of(&ask::face_infos(rows));
+        Ok(Drawn { built: Arc::new(built), lines: land::lines(&display).into(), faces })
     }
 
     fn drop_body(&mut self, body: BodyKey) {

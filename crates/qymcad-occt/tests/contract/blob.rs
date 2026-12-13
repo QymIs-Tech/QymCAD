@@ -3,7 +3,10 @@
 //! kept by an add-on is told changed by its bytes alone); damaged bytes load nothing; saved bytes drawn by a session
 //! holding no body are drawn as the body loaded from them is, and nothing is held.
 
-use qymcad_kernel_port::{BodyBlob, BodyBlobs, BodyKey, EdgeChoice, FilletAsk, FilletRadius, Intent, ShapeBytes, Work};
+use qymcad_kernel_port::{
+    Answer, BodyBlob, BodyBlobs, BodyKey, EdgeChoice, FaceKinds, FilletAsk, FilletRadius, Intent, Question, ShapeBytes,
+    Work,
+};
 use qymcad_math::{Length, Point3};
 
 use super::fixture::{Ask, Kernel, Lands};
@@ -119,8 +122,9 @@ fn a_body_built_twice_the_same_way_saves_the_same_bytes() {
 
 /// SAVED BYTES ARE DRAWN AS THE BODY LOADED FROM THEM IS, AND NOTHING IS HELD: each body of the table saved, then
 /// drawn by a session holding no body (as a copy an add-on keeps is drawn), gives the mesh, the faces and the edges,
-/// under their names, that the body loaded from the same bytes into another session gives, and a line for every edge;
-/// the drawing session holds no body after. Damaged bytes are refused as bytes that do not read.
+/// under their names, that the body loaded from the same bytes into another session gives, a line for every edge, and
+/// the kind and the axis of every face the kernel reads of that body (the rounds of a fillet with their axes); the
+/// drawing session holds no body after. Damaged bytes are refused as bytes that do not read.
 #[test]
 fn saved_bytes_are_drawn_as_the_body_loaded_from_them_and_nothing_is_held() {
     let rows = [
@@ -163,6 +167,13 @@ fn saved_bytes_are_drawn_as_the_body_loaded_from_them_and_nothing_is_held() {
         assert_eq!(*drawn.built, held, "{row:?}: the drawing is not the mesh of the loaded body");
         assert_eq!(drawn.lines.len(), drawn.built.edges().len(), "{row:?}: an edge has no line");
         assert!(!drawn.built.faces().is_empty(), "{row:?}: nothing drawn");
+        let Ok(Answer::Faces(faces)) = loaded.session().ask(&Question::Faces { body: key }) else {
+            panic!("{row:?}: the faces of the loaded body")
+        };
+        assert_eq!(drawn.faces, FaceKinds::of(&faces), "{row:?}: the kinds of the faces drawn are not the body's");
+        assert_eq!(drawn.faces.surfaces().len(), drawn.built.faces().len(), "{row:?}: a face drawn has no kind");
+        let rounds = drawn.faces.axes().len();
+        assert_eq!(rounds > 0, row.radius.is_some(), "{row:?}: {rounds} round faces with an axis");
         assert!(drawing.session().save_bodies(&[key]).is_err(), "{row:?}: the drawing session holds the body");
     }
     let refused = Kernel::new().session().drawn(&ShapeBytes::new(b"QYMB but not".to_vec())).expect_err("damaged");

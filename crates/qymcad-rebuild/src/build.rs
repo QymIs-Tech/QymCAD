@@ -12,8 +12,8 @@ use std::collections::BTreeMap;
 
 use qymcad_doc::{AnyId, BodySlot, Id, NameId, Node, Refusal, RefusalCode, RefusalPlace};
 use qymcad_kernel_port::{
-    Answer, BodyKind, BodyOperation, FaceAxis, FaceInfo, Intent, KernelSession, Landed, PiecesTaken, Question,
-    RoleRecipe, RoleSources, SolidIndex, SolidInfo, Stop, SurfaceKind, TakeSolidAsk, Work,
+    Answer, BodyKind, BodyOperation, FaceKinds, Intent, KernelSession, Landed, PiecesTaken, Question, RoleRecipe,
+    RoleSources, SolidIndex, SolidInfo, Stop, SurfaceKind, TakeSolidAsk, Work,
 };
 use qymcad_math::{AxisLine, Unit3};
 
@@ -163,25 +163,9 @@ pub(crate) fn described(session: &dyn KernelSession, key: BodyKey, landed: Lande
         Ok(Answer::Faces(faces)) => faces,
         Ok(_) | Err(_) => Vec::new(),
     };
-    let surfaces: BTreeMap<NameId, SurfaceKind> = faces.iter().map(|f| (f.name, f.kind)).collect();
+    let kinds = FaceKinds::of(&faces);
     let normals = faces.iter().filter_map(|f| Some((f.name, f.surface_normal?))).collect();
-    let axes = round_axes(&faces);
-    LandedBody { key, landed, sheet, surfaces, axes, normals }
-}
-
-/// The axis of every round face of a landed body, as the kernel reads it off the exact surface with the faces, so an
-/// axis taken from a face (a datum axis, a revolve, a circular pattern, a tangent mate) is read off the derived data the
-/// same way with the kernel at hand or not: the trial of a tool translates a node with no kernel. A face the kernel
-/// finds no axis of is left out. Read with the faces in one answer: asked face by face, a body of 2000 holes took
-/// 6.2 s, 18 times the 0.34 s of 500.
-fn round_axes(faces: &[FaceInfo]) -> BTreeMap<NameId, AxisLine> {
-    faces
-        .iter()
-        .filter_map(|f| match f.axis {
-            FaceAxis::Axis { axis } => Some((f.name, axis)),
-            FaceAxis::NotRound => None,
-        })
-        .collect()
+    LandedBody { key, landed, sheet, surfaces: kinds.surfaces().clone(), axes: kinds.axes().clone(), normals }
 }
 
 /// The slot of every solid: each piece the node had takes the free solid bearing its mark - the nearest of them when

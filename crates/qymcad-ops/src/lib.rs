@@ -48,6 +48,7 @@ mod feature;
 mod fields;
 mod flat_edge;
 mod free;
+mod holes;
 mod land;
 mod named;
 mod naming;
@@ -85,6 +86,7 @@ pub use feature::{
 };
 pub use fields::*;
 pub use flat_edge::flat_edge;
+pub use holes::{HoleEnd, HoleGroup, HolesAsk, HolesFound, LeftHole, LeftOut, RoundHole, holes_along};
 pub use named::value_key_of;
 pub use operation::*;
 pub use probe::*;

@@ -29,7 +29,7 @@ Sessions:
   ask
 - `KernelSession::recognised_kinds`, `RecognisedKinds`, `KindCounts` - a recognition of a mesh counted by kind as the
   kernel builds it, nothing landed, with a stop: what the count before Enter reads
-- `KernelSession::drawn`, `Drawn` - an exact shape no document holds (the copy of a part an add-on keeps) read from its bytes and drawn at the session's quality, mesh and edge lines, on a session holding no body
+- `KernelSession::drawn`, `Drawn` - an exact shape no document holds (the copy of a part an add-on keeps) read from its bytes and drawn at the session's quality, the kind and the axis of every face read with it (`FaceKinds`), mesh and edge lines, on a session holding no body
 - `KernelSession::drop_body` - forget a body
 - `KernelSession::split`, `KernelSession::join`, `ParcelPlan`, `ParcelAsk`, `Parcel` - the held bodies moved into
   sessions of their own for a parallel wave, and taken back
@@ -82,7 +82,7 @@ Results and refusals:
 Questions:
 - `KernelSession::ask`, `Question`, `Answer` - every question about held bodies answered on copies, the answer named
   after the question
-- `PlacedBody`, `Clash`, `Overlap`, `EdgeInfo`, `Junction`, `Junction::is_sharp`, `Lean`, `FaceInfo`, `SurfaceKind`, `FaceAxis`, `SolidInfo`,
+- `PlacedBody`, `Clash`, `Overlap`, `EdgeInfo`, `Junction`, `Junction::is_sharp`, `Lean`, `FaceInfo`, `FaceKinds`, `FaceKinds::of`, `FaceKinds::surface`, `FaceKinds::axis`, `FaceKinds::surfaces`, `FaceKinds::axes`, `SurfaceKind`, `FaceAxis`, `SolidInfo`,
   `BodyKind`, `Validity`, `BoxReading`, `BodyMarks`, `MadeFaces`, `CurvatureStation`, `FaceCurvature`, `FirstLeg`, `RibbonSection`, `TopologyCount`, `TopologyCount::characteristic` - what
   the questions ask and the answers hold, the shells, faces, edges, vertices and free edges of a body counted
   (`Question::Topology`), the curvature of the faces of an edge across it and the face the first leg of

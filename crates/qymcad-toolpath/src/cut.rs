@@ -28,8 +28,8 @@ pub(crate) fn within_flutes(heights: Heights, tool: FlatEndMill) -> Result<(), I
 ///
 /// # Errors
 ///
-/// [`InputRefusal::NotFinite`] for a stock not finite; [`InputRefusal::StockPastTool`] for a stock that takes the centre
-/// onto the wall or past it.
+/// [`InputRefusal::NotFinite`] for a stock not finite; [`InputRefusal::StockPastTool`] for a stock that takes the
+/// centre onto the wall or past it.
 pub(crate) fn keep_beside(tool: FlatEndMill, stock: Length) -> Result<f64, InputRefusal> {
     if !stock.mm.is_finite() {
         return Err(InputRefusal::NotFinite);
@@ -59,8 +59,8 @@ pub(crate) enum Stand {
     Over,
 }
 
-/// THE WAY ROUND for the cutter standing `stand` of the loop it is laid from: climb with a clockwise spindle keeps the cutter on the left of
-/// its motion, so a cutter left of its chain runs along it.
+/// THE WAY ROUND for the cutter standing `stand` of the loop it is laid from: climb with a clockwise spindle keeps the
+/// cutter on the left of its motion, so a cutter left of its chain runs along it.
 pub(crate) fn way_round(direction: Direction, spindle: SpindleTurn, stand: Stand) -> Way {
     let climb_way = match stand {
         Stand::Beside(OffsetSide::Left) | Stand::Over => Way::Along,

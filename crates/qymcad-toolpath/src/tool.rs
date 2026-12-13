@@ -3,8 +3,8 @@
 //!
 //! A flat end mill has a flat tip, so the cutter at a Z cuts a disc of its diameter at that Z, and the profile and the
 //! pocket run its centre on curves offset from the part by its radius. A twist drill cuts a round hole of its diameter
-//! with a point that reaches past it by its tip length. The other tips (ball, bull nose, V) join as their own types when
-//! a strategy reads them; the shape of a tip is then one door shared by every reader.
+//! with a point that reaches past it by its tip length. The other tips (ball, bull nose, V) join as their own types
+//! when a strategy reads them; the shape of a tip is then one door shared by every reader.
 
 use qymcad_math::{Angle, Length};
 

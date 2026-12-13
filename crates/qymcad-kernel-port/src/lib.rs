@@ -60,8 +60,8 @@ pub use port::{
 };
 pub use questions::{
     Answer, BodyKind, BodyMarks, BoxReading, Clash, CurvatureStation, EdgeInfo, FaceAxis, FaceCurvature, FaceInfo,
-    FirstLeg, Junction, KindCounts, Lean, MadeFaces, Overlap, PlacedBody, Question, RecognisedKinds, RibbonSection,
-    SolidInfo, SurfaceKind, TopologyCount, Validity,
+    FaceKinds, FirstLeg, Junction, KindCounts, Lean, MadeFaces, Overlap, PlacedBody, Question, RecognisedKinds,
+    RibbonSection, SolidInfo, SurfaceKind, TopologyCount, Validity,
 };
 pub use refused::{
     BlendEdgeFault, BlendStage, EdgeScope, EdgeTakes, FilletEdgeIssue, HelixStage, InputBody, KernelRefusal, Named,

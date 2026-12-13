@@ -1237,6 +1237,34 @@ The behaviour of the requests on the free contours ([`FreeContourOp`]): the chec
 - `fn curves_of(contour: &Contour<()>) -> Vec<qymcad_curve2::Curve>` - The curves of a contour, as a record keeps them.
 - `pub(crate) fn apply_free(op: &FreeContourOp, edit: &mut Edit<'_>) -> Result<Applied, Refusal>` - Writes a request on the free contours.
 
+## `qymcad_ops::holes`
+
+The round holes of a body drawn, along one way: every cylindrical face whose axis runs that way and whose material
+
+- `pub struct HolesAsk` - What the holes are found in.
+- `pub enum HoleEnd` - How a hole ends at its bottom.
+- `pub struct RoundHole` - A round hole of a body, in the frame of the body, drilled along the way asked.
+- `pub enum LeftOut` - Why a round hole of a body is no hole drilled along the way asked.
+- `pub struct LeftHole` - A hole left out - its faces, the least name first - and why.
+- `pub struct HolesFound` - The holes found along a way, and the round faces left out.
+- `pub struct HoleGroup` - A group of holes of one diameter.
+- `impl HolesFound`
+  - `pub fn by_diameter(&self) -> Vec<HoleGroup>` - THE HOLES BY DIAMETER: the groups of holes whose diameters stand within [`tol::HELD`], the narrowest first.
+- `struct HoleAcross` - A hole by its place among the holes found, and its diameter.
+- `struct Wall` - A wall of a hole: a cylindrical face with its axis, its radius and how far it reaches along the way.
+- `struct Span` - How far a face reaches along the way, measured from the origin of the axis of its wall: `high` the least (its top), `low` the most (its bottom).
+- `pub fn holes_along(ask: HolesAsk<'_>) -> HolesFound` - THE HOLES OF A BODY along `ask.down`: every cylindrical face of the body ([`FaceKinds::surface`]) whose axis runs along the way (within [`tol::SAME_WAY`]) and whose material lies outside it ([`side_of_face`]), the halves of one wall (one axis within [`tol::HELD`], one radius, touching spans) one hole.
+- `fn rim_radius(body: BodyDrawn<'_>, face: NameId) -> Option<Length>` - The radius of a circular edge bounding the face `face`: the kernel's circle, exact.
+- `fn rims(body: BodyDrawn<'_>, face: NameId) -> Vec<Rim>` - The circular edges bounding the face `face` ([`lines_on`]): their circles, and the faces beside each.
+- `struct Rim` - A circular edge of a wall: where its centre stands, its radius, the faces beside it.
+- `fn span_along(body: BodyDrawn<'_>, face: NameId, axis: AxisLine) -> Option<Span>` - How far the corners of the face `face` reach along `axis`.
+- `fn merged(walls: Vec<Wall>) -> Vec<Wall>` - The walls of one hole joined: one axis line within [`tol::HELD`], one radius, spans that touch.
+- `enum Looks` - Which way a face beside a rim looks against the way down, by the mean of its normals.
+- `fn read_hole(ask: HolesAsk<'_>, wall: &Wall) -> Result<RoundHole, LeftOut>` - The hole the wall `wall` is, or why it is left out: a mouth any face beyond it closes (looking down) opens only below; an end any face beyond it does not read leaves the hole out.
+- `struct EndAsk` - A face beyond the bottom rim of a wall, read as the end of its hole.
+- `fn end_of(ask: EndAsk<'_>) -> Result<HoleEnd, LeftOut>` - The end of a hole the face `ask.other` beyond its bottom rim makes: a floor, a way out, the point of a drill to its lowest corner; any other face no end a drill leaves.
+- `fn looks_of(ask: HolesAsk<'_>, face: NameId) -> Looks` - Which way the face `face` looks against the way down of `ask`: a plane or a cone by the mean of its normals.
+
 ## `qymcad_ops::land::drawing`
 
 A drawing landed as a sketch: the one job of turning the exact curves of a drawing file into the points and curves

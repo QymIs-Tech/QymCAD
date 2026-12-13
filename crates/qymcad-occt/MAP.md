@@ -1281,6 +1281,7 @@ THE QUESTION DOOR: every [`Question`] answered of the held shapes, which the bri
 - `fn station_of(row: bridge::CurvatureRow) -> CurvatureStation` - A station of an edge as the port says it: each face by its name.
 - `fn clashes(asking: &Asking<'_>, bodies: &[PlacedBody]) -> Result<Vec<Clash>, Refused>` - The pairs of bodies of different parts that go into each other by more than [`CLASH_FLOOR`].
 - `fn edges(cx: &Context, shape: &Shape) -> Result<Vec<EdgeInfo>, Refused>` - The edges of a body with all the kernel knows of them; an edge with no name (an edge of no face) is not told.
+- `pub(crate) fn face_infos(rows: Vec<bridge::FaceRow>) -> Vec<FaceInfo>` - THE FACES OF A SHAPE AS THE PORT NAMES THEM: every row the bridge read that carries a name, as a [`FaceInfo`] - the one reading of the faces for a question on a held body and for a shape drawn.
 
 ## `qymcad_occt::session::parcels`
 

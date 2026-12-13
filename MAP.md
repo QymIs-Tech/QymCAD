@@ -360,7 +360,7 @@ Doors:
 - `Mesh::corner_normals`, `Mesh::vertex_normals` - the normals a mesh is shaded by
 - `Mesh::section`, `SectionCap`, `CapRegion` - the cap of a plane section from the mesh alone: outlines with their holes, and the triangles that fill them; a plane through a face with the body on both sides of it, which leaves the slice open, is taken a hair aside
 - `Mesh::simplified` - the mesh made lighter: corners welded, then sides collapsed while every corner stays within a deviation
-- `cylinders::analyse`, `cylinders::Around`, `cylinders::CylinderReading` - what a cylindrical face or a rim with nothing selected says: radius, roundness, hole or shaft, the way it runs and how far
+- `cylinders::analyse`, `cylinders::Around`, `cylinders::CylinderReading`, `cylinders::side_of_face` (hole or shaft of a named round face of a `Built`) - what a cylindrical face or a rim with nothing selected says: radius, roundness, hole or shaft, the way it runs and how far
 - `Built::new`, `Built::mesh`, `Built::faces`, `Built::edges`, `Built::into_parts`, `Built::face_borders`, `Built::face_corners`, `BorderRun`, `FaceTriangles`, `NamedFace` - a body's mesh with its named faces and edges, and the borders of its faces chained into runs once (what a preview is outlined by), the corners of the triangles of a named face; `Built::face_plane` - the place of a flat face (its centre and outward
   normal), the one place a sketch is seated on a face from and the outline of a face of a copy is laid in
 - `MeshEdge::axis`, `MeshEdge::is_circular`, `MeshEdge::is_straight`, `EdgeShape`, `EdgeCircle` - an edge of a body, a line, a circle or another curve, and the axis it gives a connector
@@ -382,7 +382,7 @@ Must not:
 |---|---|---|---|
 | `qymcad_mesh::borders` | THE BORDERS OF THE FACES OF A BODY, chained once: what a preview is outlined by. The one job owned here: the sides | `BorderRun` | `face_borders` |
 | `qymcad_mesh::built` | What the kernel hands back for a body: its mesh, its faces as groups of triangles and its edges, each carrying a | `Built`, `BuiltParts`, `EdgeCircle`, `EdgeShape`, `FaceTriangles`, `MeshEdge`, `NamedFace` | `axis`, `edges`, `face_corners`, `face_plane`, `faces`, `into_parts`, `is_circular`, `is_straight`, `mesh`, `new`, `transformed` |
-| `qymcad_mesh::cylinders` | What a cylindrical face of a mesh, or a rim with nothing selected, says about the cylinder: its radius and how | `Around`, `CylinderReading`, `CylinderRefusal`, `CylinderSide` | `analyse` |
+| `qymcad_mesh::cylinders` | What a cylindrical face of a mesh, or a rim with nothing selected, says about the cylinder: its radius and how | `Around`, `CylinderReading`, `CylinderRefusal`, `CylinderSide` | `analyse`, `side_of_face` |
 | `qymcad_mesh::faces` | Faces of a mesh: groups of triangles with their area-weighted normal, centroid and area, found by angle or given | `MeshFace`, `Outline` | `area`, `centroid`, `face_of`, `face_outline`, `faces_by_angle`, `normal`, `triangles` |
 | `qymcad_mesh` | Triangle meshes: what the kernel hands back for a body, what a mesh file brings in, and what the screen draws. |  |  |
 | `qymcad_mesh::mesh` | The triangle mesh and its one job: hold vertices and triangles whose every index is in range and every coordinate | `Facet`, `Mesh`, `MeshRefusal`, `Triangle`, `Triangle3`, `TriangleIndex`, `VertexIndex` | `area`, `area_vector`, `bounds`, `centroid`, `cuboid`, `facet`, `get`, `holds`, `is_empty`, `key`, `new`, `normals`, `placed`, `placed_triangles`, `reversed`, `triangle_indices`, `triangles`, `vertices`, `volume`, `with_normals` |
@@ -486,7 +486,7 @@ Sessions:
   ask
 - `KernelSession::recognised_kinds`, `RecognisedKinds`, `KindCounts` - a recognition of a mesh counted by kind as the
   kernel builds it, nothing landed, with a stop: what the count before Enter reads
-- `KernelSession::drawn`, `Drawn` - an exact shape no document holds (the copy of a part an add-on keeps) read from its bytes and drawn at the session's quality, mesh and edge lines, on a session holding no body
+- `KernelSession::drawn`, `Drawn` - an exact shape no document holds (the copy of a part an add-on keeps) read from its bytes and drawn at the session's quality, the kind and the axis of every face read with it (`FaceKinds`), mesh and edge lines, on a session holding no body
 - `KernelSession::drop_body` - forget a body
 - `KernelSession::split`, `KernelSession::join`, `ParcelPlan`, `ParcelAsk`, `Parcel` - the held bodies moved into
   sessions of their own for a parallel wave, and taken back
@@ -539,7 +539,7 @@ Results and refusals:
 Questions:
 - `KernelSession::ask`, `Question`, `Answer` - every question about held bodies answered on copies, the answer named
   after the question
-- `PlacedBody`, `Clash`, `Overlap`, `EdgeInfo`, `Junction`, `Junction::is_sharp`, `Lean`, `FaceInfo`, `SurfaceKind`, `FaceAxis`, `SolidInfo`,
+- `PlacedBody`, `Clash`, `Overlap`, `EdgeInfo`, `Junction`, `Junction::is_sharp`, `Lean`, `FaceInfo`, `FaceKinds`, `FaceKinds::of`, `FaceKinds::surface`, `FaceKinds::axis`, `FaceKinds::surfaces`, `FaceKinds::axes`, `SurfaceKind`, `FaceAxis`, `SolidInfo`,
   `BodyKind`, `Validity`, `BoxReading`, `BodyMarks`, `MadeFaces`, `CurvatureStation`, `FaceCurvature`, `FirstLeg`, `RibbonSection`, `TopologyCount`, `TopologyCount::characteristic` - what
   the questions ask and the answers hold, the shells, faces, edges, vertices and free edges of a body counted
   (`Question::Topology`), the curvature of the faces of an edge across it and the face the first leg of
@@ -594,7 +594,7 @@ Must not:
 | `qymcad_kernel_port::ops::solids` | The ask records of the operations that make or carve a solid from numbers: primitives, holes and helical grooves | `BlockSize`, `Hand`, `HelicalAsk`, `HelixKind`, `HelixPitch`, `HelixRun`, `HoleAsk`, `HoleDepth`, `HoleSite`, `HoleTool`, `PrimitiveAsk`, `PrimitiveShape`, `Recess`, `SiteName` |  |
 | `qymcad_kernel_port::ops` | The one build request of the port: [`BodyOperation`], its [`Work`] (every operation the kernel performs, each | `BodyOperation`, `Combine`, `Joining`, `OpKind`, `SourceUse`, `Work` | `joining`, `kind`, `name`, `source`, `source_check` |
 | `qymcad_kernel_port::port` | The doors of the kernel: the factory that opens a session per document, the session with its one method per job, | `Diagnostic`, `DiagnosticSink`, `Diagnostics`, `GeomQuality`, `KernelFactory`, `KernelSession`, `KernelSettings`, `MeshStep`, `NeverStop`, `Parcel`, `ParcelAsk`, `ParcelPlan`, `Stop` | `angle`, `bodies`, `deflection`, `into_session`, `new`, `note`, `session`, `share`, `silent`, `step` |
-| `qymcad_kernel_port::questions` | Every question the kernel answers about held bodies, and the answer of each, named per question. The one job owned | `Answer`, `BodyKind`, `BodyMarks`, `BoxReading`, `Clash`, `CurvatureStation`, `EdgeInfo`, `FaceAxis`, `FaceCurvature`, `FaceInfo`, `FirstLeg`, `Junction`, `KindCounts`, `Lean`, `MadeFaces`, `Overlap`, `PlacedBody`, `Question`, `RecognisedKinds`, `RibbonSection`, `SolidInfo`, `SurfaceKind`, `TopologyCount`, `Validity` | `characteristic`, `is_sharp` |
+| `qymcad_kernel_port::questions` | Every question the kernel answers about held bodies, and the answer of each, named per question. The one job owned | `Answer`, `BodyKind`, `BodyMarks`, `BoxReading`, `Clash`, `CurvatureStation`, `EdgeInfo`, `FaceAxis`, `FaceCurvature`, `FaceInfo`, `FaceKinds`, `FirstLeg`, `Junction`, `KindCounts`, `Lean`, `MadeFaces`, `Overlap`, `PlacedBody`, `Question`, `RecognisedKinds`, `RibbonSection`, `SolidInfo`, `SurfaceKind`, `TopologyCount`, `Validity` | `axes`, `axis`, `characteristic`, `is_sharp`, `of`, `surface`, `surfaces` |
 | `qymcad_kernel_port::refused::said` | How every refusal of the kernel is said: a catalogue key per reason, its numbers as typed arguments, and its tone. |  | `key` |
 | `qymcad_kernel_port::refused` | Every refusal the kernel can give, typed, with the operation it was given for. The one job owned here is "say why | `BlendEdgeFault`, `BlendStage`, `EdgeScope`, `EdgeTakes`, `FilletEdgeIssue`, `HelixStage`, `InputBody`, `KernelRefusal`, `Named`, `OffsetCause`, `PathFault`, `PushStage`, `RecogniseStage`, `RefusalReason`, `ShellStage`, `SizeName`, `TakesNothing` | `edges`, `faces` |
 | `qymcad_kernel_port::roles` | What the faces an operation makes are named after, as the operation hands it to the kernel: the node, the read-only | `ImageNames`, `PickedBy`, `PickedEdge`, `ProfileFrom`, `RoleRecipe`, `RoleSources`, `SideSource` | `bits` |
@@ -1984,6 +1984,7 @@ Doors:
   with the face on a side); `flat_edge_named`, `BodyDrawn` - an edge of a body drawn laid by its name; `face_outline` (exact edges, not the triangle border `qymcad_mesh` lays), `FaceDrawn`, `FaceLaidOn` - the outline of a flat face laid in a plane as the
   region of its edges (outer loop and holes, each curve tagged with its edge), read off the body as it is drawn, so a
   body of the rebuild and a copy drawn from its bytes are read alike
+- `holes_along`, `HolesAsk`, `HolesFound`, `HolesFound::by_diameter`, `HoleGroup`, `RoundHole`, `HoleEnd`, `LeftHole`, `LeftOut` - THE round holes of a body drawn along a way: cylindrical faces along it with the material outside, the halves of one wall one hole, the diameter off the kernel's circle of the rim, the mouth and the end (through, flat floor, the point of a drill) read off the faces beyond the rims; the round faces left out with why (tilted, opening only below)
 - `seen_world`, `seen_pick`, `seen_face`, `seen_line` - where a record of a component is seen in the world (solved, else typed), a picked element as a reference keeps it (its name and place, and the one-element reference of it), and where a line of a sketch is seen in the world; `seen_pattern_line`, `seen_body_axis` - the line an axis of a pattern of components stands on now (a fixed line, a datum axis, a line of a sketch, an edge, a round face or two vertices of a body), what the mirror and the clones of a sub-assembly lay their patterns by
 - `offset_plane`, `OffsetFrom`, `OffsetBy`, `OffsetLaid` - where a datum plane offset and tilted from a base stands
 - `datum_base_refusal`, `DatumBase`, `DatumOn` - whether picked body geometry can carry a datum
@@ -2070,6 +2071,7 @@ Must not:
 | `qymcad_ops::fields` | Where every range of a typed value is declared, and the routing of each [`ValueKey`] to the owner that declares it. | `FieldDecl`, `FieldTable`, `SketchSize`, `SlotAxis`, `Specs` | `comp_pattern_spec`, `connector_spec`, `datum_label`, `datum_spec`, `dimension_spec`, `field_spec`, `free_slot`, `frees_as`, `joint_freedom`, `joint_slot`, `joint_spec`, `kind_field_spec`, `kind_holds`, `param_spec`, `placement_spec`, `relation_spec`, `sketch_item_spec`, `sketch_size_spec`, `slot_axis`, `slot_frees`, `slot_holds`, `slot_index`, `slot_motion`, `slot_takes`, `solver_kind` |
 | `qymcad_ops::flat_edge` | An edge of a body as a curve of a plane: the one laying of the edges the kernel built - with the points it drew |  | `flat_edge` |
 | `qymcad_ops::free` | The behaviour of the requests on the free contours ([`FreeContourOp`]): the check and the write of each. The copies |  |  |
+| `qymcad_ops::holes` | The round holes of a body drawn, along one way: every cylindrical face whose axis runs that way and whose material | `HoleEnd`, `HoleGroup`, `HolesAsk`, `HolesFound`, `LeftHole`, `LeftOut`, `RoundHole` | `by_diameter`, `holes_along` |
 | `qymcad_ops::land::drawing` | A drawing landed as a sketch: the one job of turning the exact curves of a drawing file into the points and curves |  |  |
 | `qymcad_ops::land::import` | The import of a model file and its rescale: the one job of turning a read tree into parts and subassemblies. |  |  |
 | `qymcad_ops::land` | The behaviour of the landing requests ([`LandOp`]): what a file read by the formats becomes in the document. |  |  |

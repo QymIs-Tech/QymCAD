@@ -372,6 +372,13 @@ Every question the kernel answers about held bodies, and the answer of each, nam
 - `pub struct KindCounts` - How many regions of each kind a mesh was split into, or a recognition built faces on: what a person reads before a mesh is recognised.
 - `pub struct RecognisedKinds` - What a recognition of a mesh comes to as the kernel builds it ([`crate::KernelSession::recognised_kinds`]): the faces of each kind after the rounds that hand a face the kernel cannot build back to the mesh, and how many triangles the regions left as mesh hold.
 - `pub struct FaceInfo` - One face of a body.
+- `pub struct FaceKinds` - The kind of surface and the axis of every face of a body, as the kernel reads them with its faces in one answer ([`Question::Faces`]): what a reader of a body - drawn or derived - takes a cylinder, a plane, an axis from.
+- `impl FaceKinds`
+  - `pub fn of(faces: &[FaceInfo]) -> FaceKinds` - THE KINDS OF `faces`: the surface of each, the axis of each round one (a face the kernel finds no axis of is left out).
+  - `pub fn surface(&self, name: NameId) -> Option<SurfaceKind>` - The kind of the surface of the face `name`; `None` for a face not read (a body of a bare mesh).
+  - `pub fn axis(&self, name: NameId) -> Option<AxisLine>` - The axis of the round face `name`, in the frame of the body.
+  - `pub fn surfaces(&self) -> &BTreeMap<NameId, SurfaceKind>` - The surface of every face read, by its name.
+  - `pub fn axes(&self) -> &BTreeMap<NameId, AxisLine>` - The axis of every round face, by its name.
 - `pub enum BodyKind` - What a body is.
 - `pub enum Answer` - The answer of each question, in the variant of its name.
 
