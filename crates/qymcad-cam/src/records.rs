@@ -180,8 +180,8 @@ fn setup_change_refused(section: &CamSection, ask: &SetupChangeAsk) -> Option<Ca
     let setup = &ask.ask.setup;
     section.setup_refused(setup).or_else(|| {
         section.operations_of(ask.id).find_map(|entry| {
-            let part = entry.op.part();
-            (!setup.parts.contains(&part)).then_some(CamRefusal::PartCut { part, operation: entry.id })
+            let left = entry.op.parts().into_iter().find(|part| !setup.parts.contains(part));
+            left.map(|part| CamRefusal::PartCut { part, operation: entry.id })
         })
     })
 }
@@ -301,17 +301,19 @@ impl CamSection {
     /// from a copy of the age `age` allows, its tool one that serves its kind, its shape and its values taken.
     pub(crate) fn record_refused(&self, op: &Checked<'_>, age: ChainAge) -> Option<CamRefusal> {
         let Some(setup) = self.setup(op.setup) else { return Some(CamRefusal::NoSuchSetup { setup: op.setup }) };
-        let taken = op.kind.taken();
-        let Some(part) = self.part(taken.part) else { return Some(CamRefusal::NoSuchPart { part: taken.part }) };
-        if !setup.parts.contains(&taken.part) {
-            return Some(CamRefusal::PartNotInSetup { part: taken.part, setup: op.setup });
-        }
-        let of_copy = taken.imports.is_none_or(|imports| match age {
-            ChainAge::Current => imports == part.imports,
-            ChainAge::Kept => imports >= 1 && imports <= part.imports,
-        });
-        if !of_copy {
-            return Some(op.kind.stale());
+        // every copy it was taken from: of a part the setup machines, of an age `age` allows
+        for taken in op.kind.taken() {
+            let Some(part) = self.part(taken.part) else { return Some(CamRefusal::NoSuchPart { part: taken.part }) };
+            if !setup.parts.contains(&taken.part) {
+                return Some(CamRefusal::PartNotInSetup { part: taken.part, setup: op.setup });
+            }
+            let of_copy = taken.imports.is_none_or(|imports| match age {
+                ChainAge::Current => imports == part.imports,
+                ChainAge::Kept => imports >= 1 && imports <= part.imports,
+            });
+            if !of_copy {
+                return Some(op.kind.stale());
+            }
         }
         if !op.tool.record.shape.serves(op.kind.cutter_use()) {
             return Some(CamRefusal::ToolNotFit);

@@ -145,7 +145,7 @@ impl KindV4 {
             KindV4::Contour(old) => {
                 let ContourV4 { chain, side, cutter, heights, step_down, rates, leads, direction } = old;
                 let tool = CamTool::end_mill(cutter.number, cutter.size, from);
-                let record = ContourRecord { chain, side, heights, step_down, rates, leads, direction };
+                let record = ContourRecord { chains: vec![chain], side, heights, step_down, rates, leads, direction };
                 Raised { kind: OperationKind::Contour(record), tool }
             }
             KindV4::Pocket(old) => {

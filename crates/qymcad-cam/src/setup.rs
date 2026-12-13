@@ -237,15 +237,10 @@ struct SetupStored {
     offset: WorkOffset,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     kit: Option<SetupKit>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "bare_id")]
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::codec::bare")]
     controller: Option<ResourceId>,
     #[serde(default)]
     side: SetupSide,
-}
-
-/// The id of the controller as version 5 wrote it: bare, not as an option.
-fn bare_id<'de, D: serde::Deserializer<'de>>(read: D) -> Result<Option<ResourceId>, D::Error> {
-    ResourceId::deserialize(read).map(Some)
 }
 
 impl From<Setup> for SetupStored {
@@ -262,30 +257,15 @@ impl From<Setup> for SetupStored {
     }
 }
 
-/// Why a setup kept in a file is none.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum SetupStoredFault {
-    /// Neither a kit nor a controller, or both.
-    NoKit,
-}
-
-impl std::fmt::Display for SetupStoredFault {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            SetupStoredFault::NoKit => f.write_str("a setup names neither a kit nor a controller, or both"),
-        }
-    }
-}
-
 impl TryFrom<SetupStored> for Setup {
-    type Error = SetupStoredFault;
+    type Error = crate::codec::StoredFault;
 
     /// The step of a setup of version 5 or before to version 6: the id of its controller is a kit of no machine.
-    fn try_from(stored: SetupStored) -> Result<Setup, SetupStoredFault> {
+    fn try_from(stored: SetupStored) -> Result<Setup, crate::codec::StoredFault> {
         let kit = match (stored.kit, stored.controller) {
             (Some(kit), None) => kit,
             (None, Some(controller)) => SetupKit::Unbound { controller },
-            (Some(_), Some(_)) | (None, None) => return Err(SetupStoredFault::NoKit),
+            (Some(_), Some(_)) | (None, None) => return Err(crate::codec::StoredFault::NoKit),
         };
         Ok(Setup {
             parts: stored.parts,

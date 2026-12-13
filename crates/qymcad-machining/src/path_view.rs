@@ -7,8 +7,8 @@ use std::any::Any;
 use std::sync::Arc;
 
 use qymcad_cam::{
-    CamOperation, CamRefusal, CamSection, ImportedPart, OperationDraft, OperationInput, PathOf, SetupLaid,
-    operation_path,
+    CamOperation, CamRefusal, CamSection, ImportedPart, OperationDraft, OperationInput, OperationParts, PathOf,
+    SetupLaid, operation_path,
 };
 use qymcad_doc::Refusal;
 use qymcad_math::tol;
@@ -42,8 +42,8 @@ pub(crate) fn path_of(op: &OperationDraft, held: &CamSection) -> Result<PathOf, 
     let refused = |refusal: CamRefusal| told(&refusal);
     let setup = held.setup(op.setup).ok_or_else(|| refused(CamRefusal::NoSuchSetup { setup: op.setup }))?;
     let laid = held.measured(setup).map_err(refused)?;
-    let part = held.part(op.kind.taken().part).ok_or_else(|| refused(CamRefusal::ChainNotOfCopy))?;
-    operation_path(OperationInput { kind: &op.kind, tool: &op.tool, setup: laid, part }).map_err(refused)
+    let parts = OperationParts::of(held, &op.kind);
+    operation_path(OperationInput { kind: &op.kind, tool: &op.tool, setup: laid, parts: &parts }).map_err(refused)
 }
 
 /// THE PATH OF THE OPERATION `op` LAID IN THE WORLD: every run of its path drawn by the toolpath's one drawing, its
@@ -72,11 +72,13 @@ pub(crate) fn path_at_rest(op: &CamOperation, held: &CamSection, facts: &dyn Der
     let none = || Arc::from(Vec::new());
     let Some(tool) = held.tool(op.tool) else { return none() };
     let Some(setup) = held.setup(op.setup).and_then(|setup| held.measured(setup).ok()) else { return none() };
-    let Some(part) = held.part(op.part()) else { return none() };
-    let key = path_key(PathAsked { op, tool }, setup, part);
+    let parts: Vec<&ImportedPart> = op.parts().into_iter().filter_map(|part| held.part(part)).collect();
+    let key = path_key(PathAsked { op, tool }, setup, &parts);
+    // the parts it cuts copied only when the path is not held yet: what the job reads the copy of each chain from
     let make = || -> Arc<dyn Derive> {
         let op = OperationDraft { setup: op.setup, name: op.name.clone(), tool: tool.clone(), kind: op.kind.clone() };
-        Arc::new(PathLaid { op, setup, part: part.clone() })
+        let parts = OperationParts::of(held, &op.kind);
+        Arc::new(PathLaid { op, setup, parts })
     };
     match facts.derived(&DeriveAsk { key, make: &make }) {
         DerivedAnswer::Ready(value) => {
@@ -95,15 +97,17 @@ struct PathAsked<'a> {
     tool: &'a qymcad_cam::CamTool,
 }
 
-/// The key of the path of an operation: the digest of the operation, of its tool and of the part it cuts
+/// The key of the path of an operation: the digest of the operation, of its tool and of every part it cuts
 /// ([`qymcad_doc::record_digest`]), with the numbers of its setup as measured - equal keys, equal paths; a tool changed
 /// in the table changes the key. Read every frame, so nothing is cloned for it.
-fn path_key(asked: PathAsked<'_>, setup: SetupLaid, part: &ImportedPart) -> u128 {
+fn path_key(asked: PathAsked<'_>, setup: SetupLaid, parts: &[&ImportedPart]) -> u128 {
     let mut hash = qymcad_math::Fnv128::new();
     hash.bytes(PATH_TAG.as_bytes());
     hash.bytes(&qymcad_doc::record_digest(asked.op).to_le_bytes());
     hash.bytes(&qymcad_doc::record_digest(asked.tool).to_le_bytes());
-    hash.bytes(&qymcad_doc::record_digest(part).to_le_bytes());
+    for part in parts {
+        hash.bytes(&qymcad_doc::record_digest(*part).to_le_bytes());
+    }
     // the axes of the setup with its stock: a flat stock turned over keeps its zero, not its axes
     let axes = setup.frame.rotation.matrix();
     let turned = [axes.x, axes.y, axes.z].into_iter().flat_map(|v| [v.x, v.y, v.z]);
@@ -121,12 +125,12 @@ const PATH_TAG: &str = "machining-path";
 struct PathLaid {
     op: OperationDraft,
     setup: SetupLaid,
-    part: ImportedPart,
+    parts: OperationParts,
 }
 
 impl Derive for PathLaid {
     fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
-        let input = OperationInput { kind: &self.op.kind, tool: &self.op.tool, setup: self.setup, part: &self.part };
+        let input = OperationInput { kind: &self.op.kind, tool: &self.op.tool, setup: self.setup, parts: &self.parts };
         let path = operation_path(input).map_err(|refusal| refusal.phrase())?;
         let runs: Arc<[Overlay]> = Arc::from(laid(&path));
         Ok(Arc::new(runs))

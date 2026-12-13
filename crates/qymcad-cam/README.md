@@ -20,29 +20,28 @@ its zero stands on the top of the stock (`ZeroAt`), its `WorkOffset` and the mac
 written for (`SetupKit`): a controller of the shelf by its id (`Unbound`, a setup of version 5 or before, or of no
 machine), or a copy of the machine and of its controller kept in two side files of the section (`Copied`, named by
 `kit_name` and the time the copy was taken) - the section writes it from the bytes asked with the setup (`SetupAsk`,
-`KitBytes`), and takes it again only when the bytes differ; a setup removed drops its files. A setup cuts its parts
-from their top or from their bottom (`SetupSide`, the parts turned over about X): the measure of a setup carries
-its axes (`SetupLaid::frame`), and every path, hole and height is read in them (`SetupLaid::in_setup`,
-`SetupLaid::stock_top`). `CamSection::measured` is
-the one measure of its stock and zero. A `CamOperation`
-belongs to a setup, names the tool it cuts with in the table of tools of the section (`CamTool`: its number, a
-`qymcad_toolpath::ToolRecord` and where it came from, `ToolOrigin`; two of one number and one cutter are one,
-`CamTool::same`) and keeps what it was asked with; it is asked as an `OperationDraft` with its tool whole, which the
-operation that adds it finds in the table or puts in. A section of version 3 or 4, whose operations held their own
-cutters, is read with every cutter folded into the table, numbers kept: the 2D contour (`ContourRecord`) a chain of
-edges of a copy taken with their exact curves (`ChainTaken`), its side, heights from their references, step, rates,
-leads and direction (`qymcad_toolpath::Direction`); the 2D pocket (`PocketRecord`) the chain as its outline, the holes
-of the face as its islands (`IslandTaken`, in the plane of the outline), its heights, step down, stepover, stock left
-and direction; the drilling (`DrillRecord`) the holes taken off a copy (`HolesTaken`, each `HoleTaken` its walls, mouth,
-way down, diameter, depth and end), the cycle, the heights, the rates and the return; the engraving (`EngraveRecord`)
-curves of a sketch copied when taken (`CurvesTaken`: the plane of the sketch in the frame of the part, the runs, the
-source and a print of them), cut along by the centre of the cutter; its values are checked by the makers of
-`qymcad-toolpath`. An operation is made on the copy its part holds now; one kept from a copy before stays, stale, until
-it is changed. The operations keep the order they are cut in. Making, changing and removing a setup and an operation are
-operations of the section too, through the same `apply`; a setup removed takes its operations, a part a setup machines
-is not taken out. The path of an operation is computed from its record, its setup and its part (`operation_path`, by its
-kind), never kept: a chain not level in the setup or of an earlier copy is refused. Every refusal is a `CamRefusal` said
-in words.
+`KitBytes`), and takes it again only when the bytes differ; a setup removed drops its files. A setup cuts its parts from
+their top or from their bottom (`SetupSide`, the parts turned over about X): the measure of a setup carries its axes
+(`SetupLaid::frame`), and every path, hole and height is read in them (`SetupLaid::in_setup`, `SetupLaid::stock_top`).
+`CamSection::measured` is the one measure of its stock and zero. A `CamOperation` belongs to a setup, names the tool it
+cuts with in the table of tools of the section (`CamTool`: its number, a `qymcad_toolpath::ToolRecord` and where it came
+from, `ToolOrigin`; two of one number and one cutter are one, `CamTool::same`) and keeps what it was asked with; it is
+asked as an `OperationDraft` with its tool whole, which the operation that adds it finds in the table or puts in. A
+section of version 3 or 4, whose operations held their own cutters, is read with every cutter folded into the table,
+numbers kept: the 2D contour (`ContourRecord`) chains of edges of copies taken with their exact curves (`ChainTaken`),
+one part or several, all at one level of the setup, its side, heights from their references, step, rates, leads and
+direction (`qymcad_toolpath::Direction`); the 2D pocket (`PocketRecord`) the chain as its outline, the holes of the face
+as its islands (`IslandTaken`, in the plane of the outline), its heights, step down, stepover, stock left and direction;
+the drilling (`DrillRecord`) the holes taken off a copy (`HolesTaken`, each `HoleTaken` its walls, mouth, way down,
+diameter, depth and end), the cycle, the heights, the rates and the return; the engraving (`EngraveRecord`) curves of a
+sketch copied when taken (`CurvesTaken`: the plane of the sketch in the frame of the part, the runs, the source and a
+print of them), cut along by the centre of the cutter; its values are checked by the makers of `qymcad-toolpath`. An
+operation is made on the copy its part holds now; one kept from a copy before stays, stale, until it is changed. The
+operations keep the order they are cut in. Making, changing and removing a setup and an operation are operations of the
+section too, through the same `apply`; a setup removed takes its operations, a part a setup machines is not taken out.
+The path of an operation is computed from its record, its setup and the parts it cuts (`OperationParts`;
+`operation_path`, by its kind), never kept: a chain not level in the setup or of an earlier copy is refused. Every
+refusal is a `CamRefusal` said in words.
 
 ## Doors
 - `CamId`, `CamId::raw`, `CamId::of_raw`, `PartRecord`, `SetupRecord`, `OperationRecord` - the id of a part, a setup or an operation, given once by the section
@@ -50,10 +49,10 @@ in words.
 - `PartExtent` - how far a part's copy reaches where it is laid
 - `Setup`, `Setup::of`, `Setup::first_controller`, `SetupKit`, `SetupSide`, `SetupSide::turn`, `SetupLaid::in_setup`, `SetupLaid::stock_top`, `SetupKit::controller`, `SetupKit::machine`, `KitCopy`, `SetupAsk`, `SetupAsk::plain`, `KitBytes`, `ResourceText`, `KitPart`, `kit_name`, `SetupId`, `SetupEntry`, `Stock`, `Margins`, `MarginsAsked`, `Margins::new`, `Margins::DEFAULT`, `Margins::MOST`, `Margins::side`, `Margins::top`, `ZeroAt`, `ZeroAt::ALL`, `ZeroAt::DEFAULT`, `ZeroAt::on`, `TopCorner`, `CamSection::setups`, `CamSection::setup`, `CamSection::setups_of` - a setup and its values
 - `CamSection::measured`, `SetupLaid` - THE measure of a setup: the box of its stock, the point of its zero and its axes
-- `CamOperation`, `CamOperation::taken`, `TakenFrom`, `OperationKind::cut`, `CutView`, `OperationKind::tool`, `ToolValues`, `OperationKind::stale`, `OperationKind`, `OperationId`, `OperationEntry`, `ContourRecord`, `ContourRecord::of`, `ContourRecord::job_values`, `ContourRecord::leads`, `PocketRecord`, `PocketRecord::of`, `PocketRecord::job_values`, `PocketRecord::stepover`, `PocketRecord::STEPOVER_SHARE`, `IslandTaken`, `IslandTaken::contour`, `JobValues`, `ChainTaken`, `ChainTaken::contour`, `ChainEdge`, `ContourSide`, `OpHeights`, `OpHeights::DEFAULT`, `HeightAt`, `HeightFrom`, `OpRates`, `OpRates::DEFAULT`, `OpLeads`, `CamSection::operations`, `CamSection::operation`, `CamSection::operations_of` - an operation of a setup and the values it was asked with
+- `CamOperation`, `CamOperation::taken`, `CamOperation::parts`, `TakenFrom`, `OperationKind::cut`, `CutView`, `OperationKind::tool`, `ToolValues`, `OperationKind::stale`, `OperationKind`, `OperationId`, `OperationEntry`, `ContourRecord`, `ContourRecord::of`, `ContourRecord::job_values`, `ContourRecord::leads`, `PocketRecord`, `PocketRecord::of`, `PocketRecord::job_values`, `PocketRecord::stepover`, `PocketRecord::STEPOVER_SHARE`, `IslandTaken`, `IslandTaken::contour`, `JobValues`, `ChainTaken`, `ChainTaken::contour`, `ChainEdge`, `ContourSide`, `OpHeights`, `OpHeights::DEFAULT`, `HeightAt`, `HeightFrom`, `OpRates`, `OpRates::DEFAULT`, `OpLeads`, `CamSection::operations`, `CamSection::operation`, `CamSection::operations_of` - an operation of a setup and the values it was asked with
 - `CamTool`, `CamTool::fresh_end_mill`, `CamTool::fresh_engraver`, `CamTool::fresh_drill`, `CamTool::end_mill`, `CamTool::drill`, `CamTool::same`, `CamTool::with_diameter`, `CamTool::typed`, `CamTool::fresh_drill_of`, `CamTool::diameter`, `CamTool::radius`, `CamTool::tool_number`, `CamTool::mill`, `CamTool::twist_drill`, `ToolOrigin`, `TableTool`, `CamToolId`, `ToolKind`, `CamSection::tools`, `CamSection::tool`, `CamSection::next_tool_number`, `CamTool::from_library`, `LibraryCutter`, `ToolChangeAsk` (`RecordOp::ChangeTool`, `RecordOp::RemoveTool`, `Made::Tool`), `OperationDraft`, `OperationDraft::operation`, `CamSection::draft`, `OperationKind::taken`, `OperationKind::cutter_use` - the table of tools of the section and an operation asked with its tool whole
 - `CamOp`, `RecordOp` (`AddOperations` - several operations as one step), `ImportAsk`, `ReimportAsk`, `RemoveAsk`, `SetupChangeAsk`, `OperationChangeAsk`, `Bring`, `CopyHeld`, `check`, `apply`, `Applied`, `Made` - the operations of the section, checked and applied purely into a change of the add-on's section; a copy not taken yet is judged by its sources and not applied
-- `operation_path`, `OperationInput`, `CamOperation::part`, `OperationKind::values_refused`, `OperationKind::shape_refused`, `PathWork`, `PathOf::drawn` - THE path and the values of any operation, by its kind
+- `operation_path`, `OperationInput`, `OperationParts`, `OperationParts::of`, `OperationParts::part`, `OperationParts::parts`, `OperationKind::values_refused`, `OperationKind::shape_refused`, `PathWork`, `PathOf::drawn` - THE path and the values of any operation, by its kind
 - `contour_path`, `PathInput`, `pocket_path`, `PocketInput`, `PathOf` - the path of a contour and of a pocket: its chain (and the islands of a pocket) carried from the copy into the XY plane of its setup, the heights resolved against the stock, the chain and the zero, the 2D profile or the 2D pocket of `qymcad-toolpath` run; read through `operation_path`
 - `DrillRecord`, `DrillRecord::of`, `DrillRecord::holes_refused`, `DrillRecord::values`, `DrillValues`, `HolesTaken`, `HoleTaken`, `HoleEndKept`, `DrillCycleKind`, `DrillHeights`, `DrillBottom`, `DrillRates`, `CycleBack`, `drill_cycles`, `DrillInput`, `DrillCycles` - the drilling and its cycles: the holes carried into the setup, checked down its Z, ordered and cut into cycles by `qymcad-toolpath`
 - `EngraveRecord`, `EngraveRecord::of`, `EngraveRecord::job_values`, `CurvesTaken`, `CurvesTaken::contours`, `CurveRun`, `SketchSource`, `SketchPick`, `SketchPick::of`, `SketchPick::id`, `runs_print`, `FIRST_DEPTH` - the engraving: the curves of a sketch as taken, cut along at a depth below them

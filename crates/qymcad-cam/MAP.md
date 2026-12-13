@@ -14,6 +14,10 @@ The bytes of the CAM section: the main file of the add-on's section in the bundl
 - `struct VersionOnly` - The version of a file alone, read first, so a newer file is refused by its version and not by a field this build lacks.
 - `pub fn read_section(bytes: &[u8]) -> Result<CamSection, CamRefusal>` - The section read from `bytes`.
 - `pub fn write_section(section: &CamSection) -> Result<Vec<u8>, CamRefusal>` - The bytes of `section`.
+- `pub(crate) fn bare<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(read: D) -> Result<Option<T>, D::Error>` - A FIELD AN OLDER VERSION WROTE BARE, read as an option of the stored form of now: the one reading of a field a version step made optional.
+- `pub(crate) enum StoredFault` - Why a record kept in a file in a stored form is none: the field of now and the field of an older version both, or neither.
+- `impl std::fmt::Display for StoredFault`
+  - `fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result`
 
 ## `qymcad_cam::drill`
 
@@ -155,10 +159,10 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
 - `impl OperationDraft`
   - `pub fn operation(self, tool: CamToolId) -> CamOperation` - The operation the draft is, cutting with the tool of the table `tool`.
 - `impl CamOperation`
-  - `pub fn taken(&self) -> TakenFrom` - The copy it was taken from, whatever its kind: the part it cuts and the bringing in of that part.
-  - `pub fn part(&self) -> PartCopyId` - The part whose copy it cuts.
+  - `pub fn taken(&self) -> Vec<TakenFrom>` - The copies it was taken from, whatever its kind: each part it cuts and the bringing in of that part.
+  - `pub fn parts(&self) -> Vec<PartCopyId>` - The parts whose copies it cuts, each once, in the order taken.
 - `impl OperationKind`
-  - `pub fn taken(&self) -> TakenFrom` - The copy the operation was taken from, whatever its kind: the part it cuts and the bringing in of that part.
+  - `pub fn taken(&self) -> Vec<TakenFrom>` - THE COPIES THE OPERATION WAS TAKEN FROM, whatever its kind, in the order taken: the part of each and the bringing in of that part - one for all but a contour, which runs along chains of one part or several.
   - `pub fn cutter_use(&self) -> CutterUse` - The job the operation asks of its cutter ([`CutterShape::serves`](qymcad_toolpath::CutterShape::serves)): a contour and a pocket walls, an engraving a line, a drilling holes.
 - `pub struct TakenFrom` - The copy an operation was taken from: its part and the count of its bringing in.
 - `pub struct CutView` - What a cut of a flat end mill along a chain keeps, whatever its kind: what its tool reads of it.
@@ -188,8 +192,14 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
 - `impl OpRates`
   - `pub const DEFAULT: OpRates` - The rates of a fresh contour: 1000 mm/min along, 300 down, 18 000 rpm - a router's spindle and a feed a 6 mm cutter takes in wood.
 - `pub enum OpLeads` - How every pass is entered and left: one choice for both ends.
+- `struct ContourStored` - A contour as a file keeps it: with its chains, or - as version 6 and before, and version 7 before it took chains - with its one chain.
+- `impl TryFrom<ContourStored> for ContourRecord`
+  - `type Error`
+  - `fn try_from(stored: ContourStored) -> Result<ContourRecord, crate::codec::StoredFault>` - The step of a contour of one chain to one of chains: its chain a list of one.
+- `impl From<ContourRecord> for ContourStored`
+  - `fn from(record: ContourRecord) -> ContourStored`
 - `impl ContourRecord`
-  - `pub fn of(chain: ChainTaken, tool: &CamTool) -> ContourRecord` - A fresh contour along `chain` cut with `tool`, outside it, with the defaults of a router: the heights and the rates of their `DEFAULT`, a pass half the diameter deep, arc leads of half the diameter, climb.
+  - `pub fn of(chains: Vec<ChainTaken>, tool: &CamTool) -> ContourRecord` - A fresh contour along `chains`, in their order, cut with `tool`, outside them, with the defaults of a router: the heights and the rates of their `DEFAULT`, a pass half the diameter deep, arc leads of half the diameter, climb.
   - `pub fn job_values(&self, tool: &CamTool) -> Result<JobValues, InputRefusal>` - The values every cut of the contour takes with `tool` ([`JobValues`]).
   - `pub fn leads(&self) -> Result<Leads, InputRefusal>` - The leads of the record as the toolpath takes them: one choice for both ends of every pass.
 - `pub struct PocketRecord` - THE 2D POCKET as the document keeps it.
@@ -212,13 +222,20 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
 The toolpath of an operation, computed from its record, the setup it is cut in and the part its chain lies on.
 
 - `pub struct PathInput` - What a path is computed from: the operation, the setup it is cut in as measured, the part its chain lies on.
+- `pub struct OperationParts` - THE PARTS AN OPERATION CUTS, read off the section: what its path reads where the copy of each stands - kept by itself, so a path computed apart holds these parts and not the whole section.
+- `struct PartEntryOwned` - A part of the section with its id, owned.
+- `impl OperationParts`
+  - `pub fn of(section: &CamSection, kind: &OperationKind) -> OperationParts` - The parts of the section `section` the operation of `kind` was taken on, each once; one gone from the section is left out, and its path refused for it.
+  - `pub fn part(&self, id: PartCopyId) -> Option<&ImportedPart>` - The part `id`, if the operation cuts it.
+  - `pub fn parts(&self) -> impl Iterator<Item = &ImportedPart>` - Every part, in the order the operation took them.
 - `pub struct PathOf` - What a path was computed as, in the frame of the setup - its zero the origin, the axes of the world, as the machine reads them - and where that zero stands in the world.
 - `pub enum PathWork` - What a path holds: the moves of a cut, or the cycles of a drilling.
 - `impl PathOf`
   - `pub fn drawn(&self, sag: Length) -> Vec<DrawnRun>` - THE PATH DRAWN: its runs as the toolpath's one drawing lays them ([`Toolpath::drawn`]), the cycles of a drilling by the moves they stand for, in the frame of the setup.
-- `pub struct OperationInput` - What the path of any operation is computed from: the operation, its setup as measured, the part it cuts.
+- `pub struct OperationInput` - What the path of any operation is computed from: the operation, its setup as measured, the parts it cuts.
 - `pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF AN OPERATION, whatever its kind: the one door the preview of its tool, the view at rest and the program written read a path by, each kind computed by its strategy ([`contour_path`], [`pocket_path`], [`crate::drill_cycles`]).
 - `pub fn contour_path(input: PathInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A CONTOUR: its chain laid in the XY plane of its setup, its heights resolved against the top of the stock, the chain and the zero, the 2D profile run.
+- `fn chains_laid(contour: &ContourRecord, setup: SetupLaid, parts: &OperationParts) -> Result<Vec<LaidChain>, CamRefusal>` - THE CHAINS OF A CONTOUR LAID IN ITS SETUP, each from the copy of its own part, all at the level of the first.
 - `pub struct PocketInput` - What the path of a pocket is computed from: the record, the setup it is cut in as measured, the part its outline lies on.
 - `pub fn pocket_path(input: PocketInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A POCKET: its outline laid in the XY plane of its setup, its islands carried by the same map, the region they bound cleared by the 2D pocket, its heights resolved as a contour's are.
 - `struct LayAsk` - What a plane of a copy is laid in its setup from.
@@ -359,15 +376,11 @@ A setup of the Machining: which parts it machines, the stock they are cut from, 
   - `pub fn controller(&self) -> &ResourceId` - The controller the setup writes for, by its id.
   - `pub fn machine(&self) -> Option<&ResourceId>` - The machine the setup writes for, by its id; `None` for one with no machine.
 - `struct SetupStored` - A setup as a file keeps it: since version 6 with its kit, before with the id of its controller alone.
-- `fn bare_id<'de, D: serde::Deserializer<'de>>(read: D) -> Result<Option<ResourceId>, D::Error>` - The id of the controller as version 5 wrote it: bare, not as an option.
 - `impl From<Setup> for SetupStored`
   - `fn from(setup: Setup) -> SetupStored`
-- `pub(crate) enum SetupStoredFault` - Why a setup kept in a file is none.
-- `impl std::fmt::Display for SetupStoredFault`
-  - `fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result`
 - `impl TryFrom<SetupStored> for Setup`
   - `type Error`
-  - `fn try_from(stored: SetupStored) -> Result<Setup, SetupStoredFault>` - The step of a setup of version 5 or before to version 6: the id of its controller is a kit of no machine.
+  - `fn try_from(stored: SetupStored) -> Result<Setup, crate::codec::StoredFault>` - The step of a setup of version 5 or before to version 6: the id of its controller is a kit of no machine.
 - `impl Setup`
   - `pub fn of(parts: Vec<PartCopyId>) -> Setup` - A fresh setup of `parts`: the default margins, zero, offset and controller.
   - `pub fn first_controller() -> ResourceId` - The controller of a fresh setup: GRBL, the controller of the hobby routers, by the id of its built-in description.

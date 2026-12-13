@@ -49,10 +49,14 @@ The chain of a cut as the person picked it on a copy: a flat face of a copy (its
   - `pub(crate) fn of_section(ctx: &SectionCtx<'a>, held: SectionHeld<'a>) -> ChainRead<'a>` - Read against what an operation of the section is run with.
 - `pub(crate) struct RegionTaken` - A chain picked and the islands inside it: what a contour runs along (the chain alone) and a pocket clears.
 - `pub(crate) fn region_of(picks: &[SlotValue], read: ChainRead<'_>) -> Result<RegionTaken, Refusal>` - THE CHAIN `picks` MAKE AND ITS ISLANDS: one flat face of a copy - its outer loop, its holes the islands - or edges of one copy closing into one loop, laid in their plane in the frame of the copy, each curve exact and named after its edge.
+- `fn region_picked(copy: PickedCopy<'_>) -> Result<RegionTaken, Refusal>` - The region the faces and the edges picked on one copy make ([`region_of`]).
 - `pub(crate) struct PickedCopy` - What was picked on a copy, the part brought in it is the copy of, and the copy as the view draws it.
+- `pub(crate) fn chains_of(picks: &[SlotValue], read: ChainRead<'_>) -> Result<Vec<ChainTaken>, Refusal>` - THE CHAINS `picks` MAKE, one to every copy they lie on, in the order the copies were first picked - the chains of a contour of several parts; each the chain of [`region_of`], its islands left out.
 - `pub(crate) fn picked_copy<'a>(picks: &[SlotValue], read: ChainRead<'a>) -> Result<PickedCopy<'a>, Refusal>` - THE COPY `picks` LIE ON, as the view draws it: the one reading of picks on a copy, for a cut and a drilling alike.
+- `fn drawn_copy(picked: CopyPicked, read: ChainRead<'_>) -> Result<PickedCopy<'_>, Refusal>` - The copy of `picked` as the view draws it.
 - `pub(crate) struct CopyPicked` - The faces and the edges picked, of one copy.
-- `fn copy_picked(picks: &[SlotValue], code: &SectionCode) -> Result<CopyPicked, Refusal>` - The copy `picks` lie on and their faces and edges.
+- `fn copy_picked(picks: &[SlotValue], code: &SectionCode) -> Result<CopyPicked, Refusal>` - The copy `picks` lie on and their faces and edges: one copy.
+- `fn copies_picked(picks: &[SlotValue], code: &SectionCode) -> Result<Vec<CopyPicked>, Refusal>` - THE COPIES `picks` LIE ON, each with the faces and the edges picked on it, in the order the copies were first picked: the one reading of picks on copies, for a contour of several parts and a cut of one alike.
 - `struct LaidChain` - A chain laid in its plane, in the frame of the copy, and the islands inside it.
 - `fn chain_edges(contour: &qymcad_curve2::Contour<NameId>) -> Vec<ChainEdge>` - The edges of a contour as a chain keeps them: each its curve and the name of its edge.
 - `fn level(placed: Placement, normal: Unit3) -> bool` - Whether a plane of normal `normal` in the frame of a copy placed by `placed` lies level on the table.
@@ -128,6 +132,10 @@ A cut of the Machining's section - a 2D contour, a 2D pocket - as a request name
 - `fn pocket_typed(record: PocketRecord, tool: &CamTool, typed: CutTyped) -> PocketRecord` - A fresh pocket `record` cut with `tool`, with the values `typed`: the step down half the cutter.
 - `pub(crate) fn operation_asked(request: &SectionRequest, read: ChainRead<'_>, sort: OperationSort) -> Result<OperationAsked, Refusal>` - THE OPERATION OF `sort` `request` ASKS - a drilling read by [`crate::drills::drill_asked`] - and for a cut: the chain its picks make on a copy and the islands inside it ([`region_of`]), cut in the last setup of that part; the cutter of the diameter typed (6 mm untyped) with a step down of half of it unless a step is typed; down from the top of the stock by the depth typed, to the chain where none is.
 - `fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Result<OperationAsked, Refusal>` - THE CUT OF `sort` `request` ASKS ([`operation_asked`]).
+- `enum CutShape` - What the picks of a cut make: the chains of a contour, one to a copy; the region of a pocket on one copy.
+- `impl CutShape`
+  - `fn of(sort: CutSort, picks: &[SlotValue], read: ChainRead<'_>) -> Result<CutShape, Refusal>` - The shape the picks of a cut of `sort` make: a contour runs along a chain of every copy picked, a pocket clears inside the chain of one copy.
+  - `fn setup(&self, read: ChainRead<'_>) -> Result<SetupId, Refusal>` - THE SETUP THE CUT GOES INTO: the last made of every part it cuts.
 - `pub(crate) enum CutSort` - The sorts of operation cut along a chain by a flat end mill: one tool each.
 - `impl CutSort`
   - `pub(crate) fn operation(self) -> OperationSort` - The sort of the operation it makes.
@@ -465,7 +473,7 @@ The path of an operation as the Machining shows and writes it: computed by the o
 - `fn laid(path: &PathOf) -> Vec<Overlay>` - The runs of `path` laid in the world.
 - `pub(crate) fn path_at_rest(op: &CamOperation, held: &CamSection, facts: &dyn DerivedFacts) -> Arc<[Overlay]>` - THE PATH OF THE OPERATION `op` AT REST, laid in the world: asked of the seat of derived values under the digest of the operation, its setup as measured and its part ([`qymcad_ops::DerivedFacts::derived`]), so it is computed once by a job and every frame reads it.
 - `struct PathAsked` - An operation held and the tool of the table it names: what its path is keyed by.
-- `fn path_key(asked: PathAsked<'_>, setup: SetupLaid, part: &ImportedPart) -> u128` - The key of the path of an operation: the digest of the operation, of its tool and of the part it cuts ([`qymcad_doc::record_digest`]), with the numbers of its setup as measured - equal keys, equal paths; a tool changed in the table changes the key.
+- `fn path_key(asked: PathAsked<'_>, setup: SetupLaid, parts: &[&ImportedPart]) -> u128` - The key of the path of an operation: the digest of the operation, of its tool and of every part it cuts ([`qymcad_doc::record_digest`]), with the numbers of its setup as measured - equal keys, equal paths; a tool changed in the table changes the key.
 - `const PATH_TAG: &str` - What tells the path of an operation apart from another value the Machining derives under its digest.
 - `struct PathLaid` - The path of an operation laid in the world, computed off the window's thread.
 - `impl Derive for PathLaid`

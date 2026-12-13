@@ -49,7 +49,9 @@ pub use operation::{
     JobValues, OpHeights, OpLeads, OpRates, OperationDraft, OperationEntry, OperationKind, PocketRecord, TakenFrom,
     ToolValues,
 };
-pub use path::{OperationInput, PathInput, PathOf, PathWork, PocketInput, contour_path, operation_path, pocket_path};
+pub use path::{
+    OperationInput, OperationParts, PathInput, PathOf, PathWork, PocketInput, contour_path, operation_path, pocket_path,
+};
 pub use print::{Drift, Fingerprint, Seen, drift};
 pub use records::{OperationChangeAsk, RecordOp, SetupAsk, SetupChangeAsk, ToolChangeAsk};
 pub use refusal::CamRefusal;

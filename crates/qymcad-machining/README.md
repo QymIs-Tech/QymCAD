@@ -62,6 +62,8 @@ below them; its row "Engraving 1" reopens it, and Enter takes the sketch again a
 The Machining counts the records of its section (`Workbench::section_records`): the parts, the setups and the
 operations.
 
+A contour runs along a chain of every copy picked, one to a copy, in the order the copies were first picked
+(`chain::chains_of`); a pocket clears inside the chain of one copy.
 A setup is written for a machine chosen first on the bar of "Set up" (the machines of the shelf after "No machine";
 the group of the controller shown only with no machine, as a machine names its own controller): Enter asks the copy of
 the machine and of its controller off the shelf, each read by its kind's reader where it enters (`kit.rs`); a machine

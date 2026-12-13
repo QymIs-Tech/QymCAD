@@ -16,8 +16,8 @@ use proptest::prelude::*;
 use qymcad_cam::{
     Bring, CamOp, CamRefusal, CamSection, CamTool, ChainEdge, ChainTaken, ContourRecord, ContourSide, CopyHeld,
     CurveRun, CurvesTaken, CycleBack, DrillCycleKind, DrillInput, DrillRecord, EngraveRecord, HeightAt, HeightFrom,
-    HoleEndKept, HoleTaken, HolesTaken, ImportAsk, ImportedPart, IslandTaken, Made, OpLeads, OperationInput,
-    OperationKind, PartSource, PathInput, PathWork, PocketInput, PocketRecord, SetupLaid, SketchSource, apply,
+    HoleEndKept, HoleTaken, HolesTaken, ImportAsk, ImportedPart, IslandTaken, OpLeads, OperationInput, OperationKind,
+    OperationParts, PartSource, PathInput, PathWork, PocketInput, PocketRecord, SetupLaid, SketchSource, apply,
     contour_path, drill_cycles, operation_path, pocket_path,
 };
 use qymcad_curve2::{Curve, Segment2};
@@ -32,8 +32,8 @@ const HEIGHT: f64 = 10.0;
 /// The radius of the cutter of a fresh contour, mm.
 const RADIUS: f64 = 3.0;
 
-/// The part brought in standing as `placed`.
-fn part_placed(placed: Placement) -> ImportedPart {
+/// The section of the part brought in standing as `placed`: what a path reads the part of a chain from.
+fn section_placed(placed: Placement) -> CamSection {
     let mut ids = IdAlloc::past(1, None);
     let component = ids.fresh();
     let source = PartSource { component, body: BodyRef { node: ids.fresh(), slot: BodySlot { index: 0 } } };
@@ -45,9 +45,12 @@ fn part_placed(placed: Placement) -> ImportedPart {
         placed,
         extent: Span3 { min: Point3::ORIGIN, max: Point3 { x: SIDE, y: SIDE, z: HEIGHT } },
     };
-    let applied = apply(&CamSection::default(), &CamOp::Import(ImportAsk { bodies: vec![bring] })).expect("in");
-    let Made::Parts(parts) = applied.made else { panic!("parts brought in") };
-    applied.section.part(parts[0]).expect("the part").clone()
+    apply(&CamSection::default(), &CamOp::Import(ImportAsk { bodies: vec![bring] })).expect("in").section
+}
+
+/// The part brought in standing as `placed`.
+fn part_placed(placed: Placement) -> ImportedPart {
+    section_placed(placed).parts().next().map(|entry| entry.part.clone()).expect("the part")
 }
 
 /// A square in the plane of the top of the part: its corner nearest the origin and its side.
@@ -86,7 +89,7 @@ fn edges(square: Square) -> Vec<ChainEdge> {
 
 /// The square on the top of the part, in the plane `plane` of its own frame.
 fn chain(plane: Frame3) -> ChainTaken {
-    ChainTaken { part: qymcad_cam::PartCopyId::of_raw(1), imports: 1, plane, edges: edges(OUTLINE) }
+    ChainTaken { part: qymcad_cam::PartCopyId::of_raw(0), imports: 1, plane, edges: edges(OUTLINE) }
 }
 
 /// The top of the part, its frame lying on it.
@@ -174,13 +177,13 @@ prop_compose! {
 
 /// Every side, direction, lead and reference of the bottom of a contour on the top of the part placed as `placed`.
 fn every_contour_of_the_part(placed: Placement) -> Result<(), TestCaseError> {
-    let part = part_placed(placed);
+    let section = section_placed(placed);
     let setup = setup_of(placed);
     for side in [ContourSide::Outside, ContourSide::Inside] {
         for direction in [Direction::Climb, Direction::Conventional] {
             for leads in [OpLeads::Direct, OpLeads::Arc { radius: Length::mm(1.5) }] {
                 for from in [HeightFrom::Chain, HeightFrom::StockTop, HeightFrom::Zero] {
-                    let mut record = ContourRecord::of(chain(top()), &mill());
+                    let mut record = ContourRecord::of(vec![chain(top())], &mill());
                     record.side = side;
                     record.direction = direction;
                     record.leads = leads;
@@ -190,8 +193,13 @@ fn every_contour_of_the_part(placed: Placement) -> Result<(), TestCaseError> {
                     };
                     record.heights.bottom = HeightAt { from, offset: Length::mm(offset) };
                     let what = format!("{side:?} {direction:?} {leads:?} {from:?}");
-                    let path = contour_path(PathInput { contour: &record, tool: &mill(), setup, part: &part })
-                        .map_err(|refused| TestCaseError::fail(format!("{what}: {refused:?}")))?;
+                    let path = contour_path(PathInput {
+                        contour: &record,
+                        tool: &mill(),
+                        setup,
+                        parts: &OperationParts::of(&section, &OperationKind::Contour(record.clone())),
+                    })
+                    .map_err(|refused| TestCaseError::fail(format!("{what}: {refused:?}")))?;
                     prop_assert!(
                         path.frame.point(Point3::ORIGIN).distance(setup.zero) <= tol::SAME_POINT.mm,
                         "{what}: the zero moved"
@@ -271,7 +279,8 @@ fn every_pocket_of_the_part(placed: Placement) -> Result<(), TestCaseError> {
             nearest_wall = nearest_wall.min(wall.off);
             nearest_island = nearest_island.min(island.off);
         }
-        // the ring along the walls runs the way round the setup sees: with the spindle clockwise, climb keeps the wall on
+        // the ring along the walls runs the way round the setup sees: with the spindle clockwise, climb keeps the wall
+        // on
         // its right - counter-clockwise inside the outline - conventional the other way
         for run in runs.iter().filter(|run| run.kind == RunKind::Cut) {
             let along_walls = run
@@ -316,14 +325,23 @@ proptest! {
 #[test]
 fn a_chain_standing_up_is_refused_as_not_level_and_one_of_an_earlier_copy_as_not_of_the_copy() {
     let standing = Placement { rotation: Rotation3::about(Unit3::X, Angle::degrees(90.0)), shift: Vec3::ZERO };
-    let part = part_placed(standing);
-    let record = ContourRecord::of(chain(top()), &mill());
-    let refused = contour_path(PathInput { contour: &record, tool: &mill(), setup: setup_of(standing), part: &part });
+    let section = section_placed(standing);
+    let record = ContourRecord::of(vec![chain(top())], &mill());
+    let refused = contour_path(PathInput {
+        contour: &record,
+        tool: &mill(),
+        setup: setup_of(standing),
+        parts: &OperationParts::of(&section, &OperationKind::Contour(record.clone())),
+    });
     assert_eq!(refused.err(), Some(CamRefusal::ChainNotLevel), "a chain standing up is cut");
-    let part = part_placed(Placement::IDENTITY);
-    let stale = ContourRecord::of(ChainTaken { imports: 0, ..chain(top()) }, &mill());
-    let refused =
-        contour_path(PathInput { contour: &stale, tool: &mill(), setup: setup_of(Placement::IDENTITY), part: &part });
+    let section = section_placed(Placement::IDENTITY);
+    let stale = ContourRecord::of(vec![ChainTaken { imports: 0, ..chain(top()) }], &mill());
+    let refused = contour_path(PathInput {
+        contour: &stale,
+        tool: &mill(),
+        setup: setup_of(Placement::IDENTITY),
+        parts: &OperationParts::of(&section, &OperationKind::Contour(stale.clone())),
+    });
     assert_eq!(refused.err(), Some(CamRefusal::ChainNotOfCopy), "a chain of an earlier copy is cut");
 }
 
@@ -354,7 +372,7 @@ fn holes() -> HolesTaken {
         end,
     };
     HolesTaken {
-        part: qymcad_cam::PartCopyId::of_raw(1),
+        part: qymcad_cam::PartCopyId::of_raw(0),
         imports: 1,
         holes: vec![
             hole(Point2 { x: 5.0, y: 5.0 }, HEIGHT, HoleEndKept::Through),
@@ -426,6 +444,7 @@ proptest! {
 #[test]
 fn a_hole_standing_aside_a_drill_wider_than_its_hole_and_holes_of_an_earlier_copy_are_refused() {
     let part = part_placed(Placement::IDENTITY);
+    let section = section_placed(Placement::IDENTITY);
     let setup = setup_of(Placement::IDENTITY);
     let drill_with = |record: &DrillRecord, tool: &CamTool| {
         drill_cycles(DrillInput { drill: record, tool, setup, part: &part }).err()
@@ -447,7 +466,8 @@ fn a_hole_standing_aside_a_drill_wider_than_its_hole_and_holes_of_an_earlier_cop
     assert_eq!(drill(&stale), Some(CamRefusal::HolesNotOfCopy));
     // the one door of the path of an operation takes a drilling and gives its cycles
     let kind = OperationKind::Drill(drilling());
-    let input = OperationInput { kind: &kind, tool: &drill_of(6.0), setup, part: &part };
+    let input =
+        OperationInput { kind: &kind, tool: &drill_of(6.0), setup, parts: &OperationParts::of(&section, &kind) };
     let path = operation_path(input).expect("the path of the drilling");
     assert!(matches!(path.work, PathWork::Cycles(_)), "a drilling gives no cycles");
     assert!(!path.drawn(tol::SAG_MIN).is_empty(), "the drilling is not drawn");
@@ -466,16 +486,21 @@ fn engraved() -> EngraveRecord {
     .expect("a run");
     let run = CurveRun { curves: arc.edges().iter().map(|edge| edge.curve.clone()).collect() };
     let source = SketchSource { sketch: ron::from_str("1").expect("an id"), picks: Vec::new(), print: Bits128::of(0) };
-    EngraveRecord::of(CurvesTaken { part: qymcad_cam::PartCopyId::of_raw(1), plane: top(), runs: vec![run], source })
+    EngraveRecord::of(CurvesTaken { part: qymcad_cam::PartCopyId::of_raw(0), plane: top(), runs: vec![run], source })
 }
 
 fn engraving_on_the_part(placed: Placement) -> Result<(), TestCaseError> {
-    let part = part_placed(placed);
+    let section = section_placed(placed);
     let setup = setup_of(placed);
     let record = engraved();
     let kind = OperationKind::Engrave(record.clone());
-    let path = operation_path(OperationInput { kind: &kind, tool: &CamTool::fresh_engraver(), setup, part: &part })
-        .map_err(|refused| TestCaseError::fail(format!("{refused:?}")))?;
+    let path = operation_path(OperationInput {
+        kind: &kind,
+        tool: &CamTool::fresh_engraver(),
+        setup,
+        parts: &OperationParts::of(&section, &kind),
+    })
+    .map_err(|refused| TestCaseError::fail(format!("{refused:?}")))?;
     let contour = record.curves.contours().map_err(|refused| TestCaseError::fail(format!("{refused:?}")))?;
     let level = placed.point(top().origin).z - setup.zero.z - qymcad_cam::FIRST_DEPTH;
     let sag = tol::SAG_MIN.mm + tol::SAG_MAX.mm + tol::SAME_POINT.mm;
@@ -555,6 +580,7 @@ fn setup_from_the_bottom() -> SetupLaid {
 #[test]
 fn a_drilling_and_a_contour_from_the_bottom_cut_the_part_turned_over() {
     let part = part_placed(Placement::IDENTITY);
+    let section = section_placed(Placement::IDENTITY);
     let setup = setup_from_the_bottom();
     assert!(setup.stock_top().abs() <= tol::SAME_POINT.mm, "GUARD: the zero stands on the face toward the spindle");
     // the holes of the top run down the world's Z, up the setup's: from the bottom they are refused; turned over -
@@ -581,8 +607,14 @@ fn a_drilling_and_a_contour_from_the_bottom_cut_the_part_turned_over() {
     }
     // a contour of the top of the part, cut from below: every move under the bottom of the stock in the world, at the
     // clearance past the face toward the spindle
-    let record = ContourRecord::of(chain(top()), &mill());
-    let path = contour_path(PathInput { contour: &record, tool: &mill(), setup, part: &part }).expect("the contour");
+    let record = ContourRecord::of(vec![chain(top())], &mill());
+    let path = contour_path(PathInput {
+        contour: &record,
+        tool: &mill(),
+        setup,
+        parts: &OperationParts::of(&section, &OperationKind::Contour(record.clone())),
+    })
+    .expect("the contour");
     let lowest = path
         .drawn(tol::SAG_MAX)
         .iter()
@@ -598,8 +630,13 @@ fn a_drilling_and_a_contour_from_the_bottom_cut_the_part_turned_over() {
         Cut { what: "engraving", kind: engraving, tool: CamTool::fresh_engraver() },
     ];
     for Cut { what, kind, tool } in cuts {
-        let path = operation_path(OperationInput { kind: &kind, tool: &tool, setup, part: &part })
-            .unwrap_or_else(|refused| panic!("the {what} from below: {refused:?}"));
+        let path = operation_path(OperationInput {
+            kind: &kind,
+            tool: &tool,
+            setup,
+            parts: &OperationParts::of(&section, &kind),
+        })
+        .unwrap_or_else(|refused| panic!("the {what} from below: {refused:?}"));
         let world: Vec<f64> =
             path.drawn(tol::SAG_MAX).iter().flat_map(|run| run.points.iter().map(|p| path.frame.point(*p).z)).collect();
         let lowest = world.iter().copied().fold(f64::MAX, f64::min);
@@ -615,4 +652,62 @@ fn a_drilling_and_a_contour_from_the_bottom_cut_the_part_turned_over() {
     let under = SetupLaid { frame: Placement { shift: under.zero.to_vec(), ..setup.frame }, ..under };
     let over = under.stock_top();
     assert!((over - 3.0).abs() <= tol::SAME_POINT.mm, "the top of the stock over a zero 3 under it: {over}");
+}
+
+/// The section of two parts brought in: the first standing as it stands, the second standing `second` from it.
+fn two_parts(second: Placement) -> CamSection {
+    let mut ids = IdAlloc::past(1, None);
+    let mut bring = |placed: Placement| {
+        let component = ids.fresh();
+        Bring {
+            source: PartSource { component, body: BodyRef { node: ids.fresh(), slot: BodySlot { index: 0 } } },
+            name: Name::Given(String::from("Part")),
+            recipe: Bits128::of(1),
+            copy: CopyHeld::Taken(Arc::from(vec![1u8])),
+            placed,
+            extent: Span3 { min: Point3::ORIGIN, max: Point3 { x: SIDE, y: SIDE, z: HEIGHT } },
+        }
+    };
+    let bodies = vec![bring(Placement::IDENTITY), bring(second)];
+    apply(&CamSection::default(), &CamOp::Import(ImportAsk { bodies })).expect("in").section
+}
+
+#[test]
+fn a_contour_runs_along_the_chain_of_each_part_in_its_order_and_refuses_chains_at_two_levels() {
+    let along = Placement::shift(Vec3 { x: SIDE + 30.0, y: 0.0, z: 0.0 });
+    let section = two_parts(along);
+    let chain_of = |raw: u64| ChainTaken { part: qymcad_cam::PartCopyId::of_raw(raw), ..chain(top()) };
+    // the stock of both, the zero at the corner of the top of the first
+    let stock = Span3 { min: Point3::ORIGIN, max: Point3 { x: SIDE + 30.0 + SIDE, y: SIDE, z: HEIGHT + 5.0 } };
+    let zero = Point3 { x: 0.0, y: 0.0, z: stock.max.z };
+    let setup = SetupLaid { stock, zero, frame: Placement::shift(zero.to_vec()) };
+    let record = ContourRecord::of(vec![chain_of(1), chain_of(0)], &mill());
+    let path = contour_path(PathInput {
+        contour: &record,
+        tool: &mill(),
+        setup,
+        parts: &OperationParts::of(&section, &OperationKind::Contour(record.clone())),
+    })
+    .expect("both");
+    // every cut stands the radius off one of the two squares, the cuts of the second part first
+    let cuts: Vec<Point3> = path
+        .drawn(tol::SAG_MIN)
+        .into_iter()
+        .filter(|run| run.kind == RunKind::Cut)
+        .flat_map(|run| run.points)
+        .map(|p| path.frame.point(p))
+        .collect();
+    let on_second = |p: &Point3| p.x > SIDE + 15.0;
+    assert!(cuts.iter().any(on_second) && cuts.iter().any(|p| !on_second(p)), "both chains are not cut");
+    assert!(cuts.first().is_some_and(on_second), "the chain of the second part, first in the record, is not cut first");
+    // the second part standing 5 higher: its chain on another level of the setup
+    let higher = two_parts(Placement::shift(Vec3 { x: SIDE + 30.0, y: 0.0, z: 5.0 }));
+    let refused = contour_path(PathInput {
+        contour: &record,
+        tool: &mill(),
+        setup,
+        parts: &OperationParts::of(&higher, &OperationKind::Contour(record.clone())),
+    })
+    .err();
+    assert_eq!(refused, Some(CamRefusal::ChainsAtLevels), "chains at two levels are cut as one");
 }

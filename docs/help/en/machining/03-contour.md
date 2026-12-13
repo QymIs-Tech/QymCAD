@@ -10,6 +10,10 @@ A contour cuts round the outline of a part, or round a hole in it, pass by pass 
 2. Select the top face of the part on the table - its outer edge is the contour - or the edges that close round it,
    and press **Cut contour** on the bar. With nothing selected, press **Cut contour** and click the face or the edges.
 
+One contour can run round several parts of a setup: select the top of each part, holding Shift for every one after
+the first. The parts are cut in the order you clicked them, all at one height, and must stand in one setup. One
+outline is taken from each part.
+
 The path of the cutter is drawn at once: the cuts in blue, the moves through the air in dashed yellow, the leads into
 and out of a pass in green, the plunges in red. The **Depth** stands at the arrow down at the contour: it counts from
 the top of the stock and starts down to the contour itself. Type another depth, or drag the arrow. Type the **Cutter
@@ -30,6 +34,8 @@ adding it. The cutter you typed comes back the next time.
   Esc.
 - **"The face is not flat".** Select a flat face, or the edges round it.
 - **"The contour does not close".** The edges selected leave a gap: select every edge round the outline, or the face.
+- **"The chains lie at two heights of the setup".** The tops selected stand at different heights: make a contour for
+  each height.
 - **"The contour does not lie level in the setup".** The face or the edges stand up on the table: a contour is cut at
   one level. Select a face parallel to the table.
 - **The path is not drawn and a message at the tool says why.** The cutter is too big for the contour, or a lead runs into the

@@ -82,9 +82,10 @@ pub fn read_section(bytes: &[u8]) -> Result<CamSection, CamRefusal> {
             let file: SectionFileV4 = ron::de::from_bytes(bytes).map_err(|_| CamRefusal::Unreadable)?;
             file.section.raised(head.version).map_err(|_| CamRefusal::Unreadable)?
         }
-        // version 6 keeps a kit with each setup where version 5 kept the id of its controller, version 7 the side a
-        // setup cuts from: a setup reads each ([`crate::Setup`] from its stored form) - the controller a kit of no
-        // machine, no side the top
+        // version 6 keeps a kit with each setup where version 5 kept the id of its controller; version 7 the side a
+        // setup cuts from and the chains of a contour where it kept one chain: each reads from its stored form
+        // ([`crate::Setup`], [`crate::ContourRecord`]) - the controller a kit of no machine, no side the top, one
+        // chain a list of one
         5..=SECTION_VERSION => {
             let file: SectionFile = ron::de::from_bytes(bytes).map_err(|_| CamRefusal::Unreadable)?;
             file.section
@@ -105,4 +106,29 @@ pub fn write_section(section: &CamSection) -> Result<Vec<u8>, CamRefusal> {
     ron::ser::to_string_pretty(&file, ron::ser::PrettyConfig::default())
         .map(String::into_bytes)
         .map_err(|_| CamRefusal::Unwritable)
+}
+
+/// A FIELD AN OLDER VERSION WROTE BARE, read as an option of the stored form of now: the one reading of a field a
+/// version step made optional.
+pub(crate) fn bare<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(read: D) -> Result<Option<T>, D::Error> {
+    T::deserialize(read).map(Some)
+}
+
+/// Why a record kept in a file in a stored form is none: the field of now and the field of an older version both, or
+/// neither.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StoredFault {
+    /// A setup of neither a kit nor a controller, or both.
+    NoKit,
+    /// A contour of neither chains nor a chain, or both.
+    NoChains,
+}
+
+impl std::fmt::Display for StoredFault {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            StoredFault::NoKit => f.write_str("a setup names neither a kit nor a controller, or both"),
+            StoredFault::NoChains => f.write_str("a contour names neither chains nor a chain, or both"),
+        }
+    }
 }

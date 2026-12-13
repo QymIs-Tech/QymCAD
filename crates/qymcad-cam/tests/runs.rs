@@ -271,7 +271,7 @@ fn operation_of(section: &CamSection, draw: OperationDraw) -> OperationDraft {
     let draft = |tool, kind| OperationDraft { setup, name: None, tool, kind };
     match draw.kind {
         KindDraw::Contour => {
-            let record = ContourRecord { step_down, ..ContourRecord::of(square(draw.chain, part), &mill) };
+            let record = ContourRecord { step_down, ..ContourRecord::of(vec![square(draw.chain, part)], &mill) };
             draft(if unfit { drill } else { mill }, OperationKind::Contour(record))
         }
         KindDraw::Pocket(closure) => {
@@ -417,11 +417,14 @@ proptest! {
                     prop_assert!(laid.stock.holds(extent), "the stock {:?} does not hold {:?}", laid.stock, extent);
                 }
                 let face = if entry.setup.side == SetupSide::Bottom { laid.stock.min.z } else { laid.stock.max.z };
-                prop_assert!((laid.zero.z - face).abs() <= tol::SAME_POINT.mm, "the zero is off the face to the spindle");
+                let off = (laid.zero.z - face).abs();
+                prop_assert!(off <= tol::SAME_POINT.mm, "the zero is off the face toward the spindle by {}", off);
             }
             for entry in section.operations() {
                 let setup = section.setup(entry.op.setup).expect("an operation of a setup held");
-                prop_assert!(setup.parts.contains(&entry.op.part()), "an operation on a part not of its setup");
+                for part in entry.op.parts() {
+                    prop_assert!(setup.parts.contains(&part), "an operation on a part not of its setup");
+                }
             }
         }
     }

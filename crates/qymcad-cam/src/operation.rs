@@ -52,28 +52,37 @@ impl OperationDraft {
 }
 
 impl CamOperation {
-    /// The copy it was taken from, whatever its kind: the part it cuts and the bringing in of that part.
+    /// The copies it was taken from, whatever its kind: each part it cuts and the bringing in of that part.
     #[must_use]
-    pub fn taken(&self) -> TakenFrom {
+    pub fn taken(&self) -> Vec<TakenFrom> {
         self.kind.taken()
     }
 
-    /// The part whose copy it cuts.
+    /// The parts whose copies it cuts, each once, in the order taken.
     #[must_use]
-    pub fn part(&self) -> PartCopyId {
-        self.taken().part
+    pub fn parts(&self) -> Vec<PartCopyId> {
+        let mut parts: Vec<PartCopyId> = Vec::new();
+        for taken in self.taken() {
+            if !parts.contains(&taken.part) {
+                parts.push(taken.part);
+            }
+        }
+        parts
     }
 }
 
 impl OperationKind {
-    /// The copy the operation was taken from, whatever its kind: the part it cuts and the bringing in of that part.
+    /// THE COPIES THE OPERATION WAS TAKEN FROM, whatever its kind, in the order taken: the part of each and the
+    /// bringing in of that part - one for all but a contour, which runs along chains of one part or several.
     #[must_use]
-    pub fn taken(&self) -> TakenFrom {
+    pub fn taken(&self) -> Vec<TakenFrom> {
         match self {
-            OperationKind::Contour(contour) => contour.chain.taken(),
-            OperationKind::Pocket(pocket) => pocket.outline.taken(),
-            OperationKind::Drill(drill) => TakenFrom { part: drill.holes.part, imports: Some(drill.holes.imports) },
-            OperationKind::Engrave(engrave) => TakenFrom { part: engrave.curves.part, imports: None },
+            OperationKind::Contour(contour) => contour.chains.iter().map(ChainTaken::taken).collect(),
+            OperationKind::Pocket(pocket) => vec![pocket.outline.taken()],
+            OperationKind::Drill(drill) => {
+                vec![TakenFrom { part: drill.holes.part, imports: Some(drill.holes.imports) }]
+            }
+            OperationKind::Engrave(engrave) => vec![TakenFrom { part: engrave.curves.part, imports: None }],
         }
     }
 
@@ -102,7 +111,8 @@ pub struct TakenFrom {
 /// What a cut of a flat end mill along a chain keeps, whatever its kind: what its tool reads of it.
 #[derive(Clone, Copy, Debug)]
 pub struct CutView<'a> {
-    /// The chain it runs along, or the outline it clears inside.
+    /// The chain it runs along - the first of a contour, all its chains at one level - or the outline it clears
+    /// inside.
     pub chain: &'a ChainTaken,
     /// The four heights.
     pub heights: OpHeights,
@@ -124,7 +134,9 @@ impl OperationKind {
     #[must_use]
     pub fn cut(&self) -> Option<CutView<'_>> {
         match self {
-            OperationKind::Contour(contour) => Some(CutView { chain: &contour.chain, heights: contour.heights }),
+            OperationKind::Contour(contour) => {
+                contour.chains.first().map(|chain| CutView { chain, heights: contour.heights })
+            }
             OperationKind::Pocket(pocket) => Some(CutView { chain: &pocket.outline, heights: pocket.heights }),
             OperationKind::Drill(_) | OperationKind::Engrave(_) => None,
         }
@@ -155,7 +167,10 @@ impl OperationKind {
     #[must_use]
     pub fn shape_refused(&self, tool: &CamTool) -> Option<crate::CamRefusal> {
         match self {
-            OperationKind::Contour(contour) => contour.chain.contour().err(),
+            OperationKind::Contour(contour) => match contour.chains.first() {
+                None => Some(crate::CamRefusal::NoChain),
+                Some(_) => contour.chains.iter().find_map(|chain| chain.contour().err()),
+            },
             OperationKind::Pocket(pocket) => {
                 let outline = match pocket.outline.contour() {
                     Ok(outline) => outline,
@@ -216,9 +231,11 @@ pub enum OperationKind {
 
 /// THE 2D CONTOUR as the document keeps it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "ContourStored", into = "ContourStored")]
 pub struct ContourRecord {
-    /// The chain it runs along, as taken from the copy.
-    pub chain: ChainTaken,
+    /// The chains it runs along, in the order they are cut, each as taken from its copy: of one part or of several,
+    /// all at one level of the setup; one at least.
+    pub chains: Vec<ChainTaken>,
     /// Outside or inside the chain.
     pub side: ContourSide,
     /// The four heights, each from its reference.
@@ -368,14 +385,70 @@ pub enum OpLeads {
     },
 }
 
+/// A contour as a file keeps it: with its chains, or - as version 6 and before, and version 7 before it took chains -
+/// with its one chain. Written and read by this
+/// one shape, so what is written reads back.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ContourStored {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    chains: Option<Vec<ChainTaken>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::codec::bare")]
+    chain: Option<ChainTaken>,
+    side: ContourSide,
+    heights: OpHeights,
+    step_down: Length,
+    rates: OpRates,
+    leads: OpLeads,
+    direction: Direction,
+}
+
+impl TryFrom<ContourStored> for ContourRecord {
+    type Error = crate::codec::StoredFault;
+
+    /// The step of a contour of one chain to one of chains: its chain a list of one.
+    fn try_from(stored: ContourStored) -> Result<ContourRecord, crate::codec::StoredFault> {
+        let chains = match (stored.chains, stored.chain) {
+            (Some(chains), None) => chains,
+            (None, Some(chain)) => vec![chain],
+            (Some(_), Some(_)) | (None, None) => return Err(crate::codec::StoredFault::NoChains),
+        };
+        Ok(ContourRecord {
+            chains,
+            side: stored.side,
+            heights: stored.heights,
+            step_down: stored.step_down,
+            rates: stored.rates,
+            leads: stored.leads,
+            direction: stored.direction,
+        })
+    }
+}
+
+impl From<ContourRecord> for ContourStored {
+    fn from(record: ContourRecord) -> ContourStored {
+        ContourStored {
+            chains: Some(record.chains),
+            chain: None,
+            side: record.side,
+            heights: record.heights,
+            step_down: record.step_down,
+            rates: record.rates,
+            leads: record.leads,
+            direction: record.direction,
+        }
+    }
+}
+
 impl ContourRecord {
-    /// A fresh contour along `chain` cut with `tool`, outside it, with the defaults of a router: the heights and the
-    /// rates of their `DEFAULT`, a pass half the diameter deep, arc leads of half the diameter, climb.
+    /// A fresh contour along `chains`, in their order, cut with `tool`, outside them, with the defaults of a router:
+    /// the heights and the rates of their `DEFAULT`, a pass half the diameter deep, arc leads of half the diameter,
+    /// climb.
     #[must_use]
-    pub fn of(chain: ChainTaken, tool: &CamTool) -> ContourRecord {
+    pub fn of(chains: Vec<ChainTaken>, tool: &CamTool) -> ContourRecord {
         let half = tool.radius();
         ContourRecord {
-            chain,
+            chains,
             side: ContourSide::Outside,
             heights: OpHeights::DEFAULT,
             step_down: half,

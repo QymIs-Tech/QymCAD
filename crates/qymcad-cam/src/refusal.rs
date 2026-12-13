@@ -50,6 +50,10 @@ pub enum CamRefusal {
         /// The id asked.
         setup: SetupId,
     },
+    /// A contour of no chain.
+    NoChain,
+    /// Chains at two levels of the setup asked of one contour: one level is cut with one set of heights.
+    ChainsAtLevels,
     /// The copy of the machine or of the controller asked holds no bytes.
     KitEmpty,
     /// A copy of a machine is named that the setup does not keep, with no bytes to keep.
@@ -202,6 +206,8 @@ impl Said for CamRefusal {
             CamRefusal::NoSuchSetup { .. } => Phrase::new(key!("cam-no-such-setup")),
             CamRefusal::SetupUnchanged { .. } => Phrase::new(key!("cam-setup-unchanged")),
             CamRefusal::KitEmpty => Phrase::new(key!("cam-kit-empty")),
+            CamRefusal::NoChain => Phrase::new(key!("cam-no-chain")),
+            CamRefusal::ChainsAtLevels => Phrase::new(key!("cam-chains-at-levels")),
             CamRefusal::KitNotHeld => Phrase::new(key!("cam-kit-not-held")),
             CamRefusal::PartUnmeasured { .. } => Phrase::new(key!("cam-part-unmeasured")),
             CamRefusal::PartInSetup { .. } => Phrase::new(key!("cam-part-in-setup")),
@@ -246,6 +252,8 @@ impl Said for CamRefusal {
             | CamRefusal::OperationUnchanged { .. } => Tone::Info,
             CamRefusal::KitEmpty
             | CamRefusal::KitNotHeld
+            | CamRefusal::NoChain
+            | CamRefusal::ChainsAtLevels
             | CamRefusal::NothingToImport
             | CamRefusal::AlreadyImported { .. }
             | CamRefusal::Twice

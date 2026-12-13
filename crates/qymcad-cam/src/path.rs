@@ -11,8 +11,8 @@ use qymcad_math::{Angle, Frame3, Length, Placement, Plane, Point3, Unit3, tol};
 use qymcad_toolpath::{DrawnRun, Heights, HeightsSpec, PocketJob, ProfileJob, Side, SpindleTurn, Toolpath};
 
 use crate::{
-    CamRefusal, CamTool, ChainTaken, ContourRecord, ContourSide, HeightAt, HeightFrom, ImportedPart, OpHeights,
-    OperationKind, PocketRecord, SetupLaid,
+    CamRefusal, CamSection, CamTool, ChainTaken, ContourRecord, ContourSide, HeightAt, HeightFrom, ImportedPart,
+    OpHeights, OperationKind, PartCopyId, PocketRecord, SetupLaid,
 };
 
 /// What a path is computed from: the operation, the setup it is cut in as measured, the part its chain lies on.
@@ -24,8 +24,51 @@ pub struct PathInput<'a> {
     pub tool: &'a CamTool,
     /// The setup as it stands: its stock and its zero.
     pub setup: SetupLaid,
-    /// The part the chain lies on: where its copy stands in the world.
-    pub part: &'a ImportedPart,
+    /// The parts the chains lie on: where the copy of each stands in the world.
+    pub parts: &'a OperationParts,
+}
+
+/// THE PARTS AN OPERATION CUTS, read off the section: what its path reads where the copy of each stands - kept by
+/// itself, so a path computed apart holds these parts and not the whole section.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct OperationParts {
+    parts: Vec<PartEntryOwned>,
+}
+
+/// A part of the section with its id, owned.
+#[derive(Clone, Debug, PartialEq)]
+struct PartEntryOwned {
+    id: PartCopyId,
+    part: ImportedPart,
+}
+
+impl OperationParts {
+    /// The parts of the section `section` the operation of `kind` was taken on, each once; one gone from the section is
+    /// left out, and its path refused for it.
+    #[must_use]
+    pub fn of(section: &CamSection, kind: &OperationKind) -> OperationParts {
+        let mut parts: Vec<PartEntryOwned> = Vec::new();
+        for taken in kind.taken() {
+            if parts.iter().any(|held| held.id == taken.part) {
+                continue;
+            }
+            if let Some(part) = section.part(taken.part) {
+                parts.push(PartEntryOwned { id: taken.part, part: part.clone() });
+            }
+        }
+        OperationParts { parts }
+    }
+
+    /// The part `id`, if the operation cuts it.
+    #[must_use]
+    pub fn part(&self, id: PartCopyId) -> Option<&ImportedPart> {
+        self.parts.iter().find(|held| held.id == id).map(|held| &held.part)
+    }
+
+    /// Every part, in the order the operation took them.
+    pub fn parts(&self) -> impl Iterator<Item = &ImportedPart> {
+        self.parts.iter().map(|held| &held.part)
+    }
 }
 
 /// What a path was computed as, in the frame of the setup - its zero the origin, the axes of the world, as the machine
@@ -59,7 +102,7 @@ impl PathOf {
     }
 }
 
-/// What the path of any operation is computed from: the operation, its setup as measured, the part it cuts.
+/// What the path of any operation is computed from: the operation, its setup as measured, the parts it cuts.
 #[derive(Clone, Copy, Debug)]
 pub struct OperationInput<'a> {
     /// What the operation does.
@@ -68,8 +111,8 @@ pub struct OperationInput<'a> {
     pub tool: &'a CamTool,
     /// Its setup as it stands.
     pub setup: SetupLaid,
-    /// The part it cuts.
-    pub part: &'a ImportedPart,
+    /// The parts its records name ([`OperationParts::of`]).
+    pub parts: &'a OperationParts,
 }
 
 /// THE PATH OF AN OPERATION, whatever its kind: the one door the preview of its tool, the view at rest and the program
@@ -80,13 +123,19 @@ pub struct OperationInput<'a> {
 ///
 /// The refusal of the strategy of its kind.
 pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal> {
-    let OperationInput { kind, tool, setup, part } = input;
+    let OperationInput { kind, tool, setup, parts } = input;
+    // an operation of one part reads its part by the id its record names; a contour reads the part of each chain
+    let one = |part: PartCopyId| parts.part(part).ok_or(CamRefusal::NoSuchPart { part });
     match kind {
-        OperationKind::Contour(contour) => contour_path(PathInput { contour, tool, setup, part }),
-        OperationKind::Pocket(pocket) => pocket_path(PocketInput { pocket, tool, setup, part }),
-        OperationKind::Engrave(engrave) => engrave_path(EngraveInput { engrave, tool, setup, part }),
+        OperationKind::Contour(contour) => contour_path(PathInput { contour, tool, setup, parts }),
+        OperationKind::Pocket(pocket) => {
+            pocket_path(PocketInput { pocket, tool, setup, part: one(pocket.outline.part)? })
+        }
+        OperationKind::Engrave(engrave) => {
+            engrave_path(EngraveInput { engrave, tool, setup, part: one(engrave.curves.part)? })
+        }
         OperationKind::Drill(drill) => {
-            let cycles = crate::drill_cycles(crate::DrillInput { drill, tool, setup, part })?;
+            let cycles = crate::drill_cycles(crate::DrillInput { drill, tool, setup, part: one(drill.holes.part)? })?;
             Ok(PathOf { work: PathWork::Cycles(cycles), frame: setup.frame })
         }
     }
@@ -101,18 +150,20 @@ pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal> {
 /// one not square to the axis of the setup, [`CamRefusal::ChainNotClosed`], [`CamRefusal::Value`] for a value or the
 /// order of the heights refused, [`CamRefusal::Path`] for the refusal of the strategy.
 pub fn contour_path(input: PathInput<'_>) -> Result<PathOf, CamRefusal> {
-    let PathInput { contour, tool, setup, part } = input;
-    let laid = chain_in_setup(&contour.chain, setup, part)?;
+    let PathInput { contour, tool, setup, parts } = input;
+    let laid = chains_laid(contour, setup, parts)?;
+    let refs = laid.first().map(|first| first.refs).ok_or(CamRefusal::NoChain)?;
+    let chains: Vec<Contour<NameId>> = laid.into_iter().map(|one| one.chain).collect();
     let value = |value| CamRefusal::Value { value };
     let values = contour.job_values(tool).map_err(value)?;
     let job = ProfileJob {
-        chains: std::slice::from_ref(&laid.chain),
+        chains: &chains,
         side: match contour.side {
             ContourSide::Outside => Side::Outside,
             ContourSide::Inside => Side::Inside,
         },
         tool: values.tool,
-        heights: heights_of(contour.heights, laid.refs).map_err(value)?,
+        heights: heights_of(contour.heights, refs).map_err(value)?,
         step_down: values.step_down,
         stock_to_leave: Length::mm(0.0),
         feeds: values.feeds,
@@ -122,6 +173,24 @@ pub fn contour_path(input: PathInput<'_>) -> Result<PathOf, CamRefusal> {
     };
     let toolpath = job.toolpath().map_err(|path| CamRefusal::Path { path })?;
     Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })
+}
+
+/// THE CHAINS OF A CONTOUR LAID IN ITS SETUP, each from the copy of its own part, all at the level of the first.
+fn chains_laid(
+    contour: &ContourRecord,
+    setup: SetupLaid,
+    parts: &OperationParts,
+) -> Result<Vec<LaidChain>, CamRefusal> {
+    let mut laid: Vec<LaidChain> = Vec::with_capacity(contour.chains.len());
+    for chain in &contour.chains {
+        let part = parts.part(chain.part).ok_or(CamRefusal::NoSuchPart { part: chain.part })?;
+        let one = chain_in_setup(chain, setup, part)?;
+        if laid.first().is_some_and(|first| (first.refs.chain - one.refs.chain).abs() > tol::SAME_POINT.mm) {
+            return Err(CamRefusal::ChainsAtLevels);
+        }
+        laid.push(one);
+    }
+    Ok(laid)
 }
 
 /// What the path of a pocket is computed from: the record, the setup it is cut in as measured, the part its outline

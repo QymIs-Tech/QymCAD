@@ -6,6 +6,7 @@
 
 use qymcad_cam::{CamSection, ContourSide, OperationKind};
 use qymcad_harness::{Driver, Fixture};
+use qymcad_math::Point3;
 use qymcad_phrase::key;
 use qymcad_tool::{Aim, code};
 
@@ -25,7 +26,8 @@ fn contours(section: &CamSection) -> Vec<ContourSide> {
         .operations()
         .map(|entry| {
             let OperationKind::Contour(contour) = &entry.op.kind else { panic!("an operation not a contour") };
-            assert_eq!(contour.chain.edges.len(), 4, "the contour of the top of the block runs along four edges");
+            let edges: Vec<usize> = contour.chains.iter().map(|chain| chain.edges.len()).collect();
+            assert_eq!(edges, vec![4], "the contour of the top of the block runs along one chain of four edges");
             contour.side
         })
         .collect()
@@ -188,4 +190,77 @@ fn the_path_of_a_contour_at_rest_is_computed_once_and_not_every_frame() {
     let at_rest = cut_pixels(&mut driver);
     assert!(at_rest > before + 50, "the path is not drawn at rest: {at_rest} pixels, {before} before");
     driver.quit();
+}
+
+/// The top of the block standing `shift` along X, as an aim.
+fn top_of_block(shift: f64) -> Aim {
+    Aim::Face(Point3 {
+        x: shift + qymcad_tool::kit::BLOCK.width / 2.0,
+        y: qymcad_tool::kit::BLOCK.depth / 2.0,
+        z: qymcad_tool::kit::BLOCK.height,
+    })
+}
+
+/// The faces `aims` selected in their order ([`Driver::select`]), nothing selected before.
+fn select_all(driver: &mut Driver, aims: &[Aim]) {
+    driver.clear_selection().expect("the selection let go");
+    driver.select(aims).expect("the faces selected");
+    driver.settle().expect("the program comes to rest");
+}
+
+/// A CONTOUR RUNS ALONG THE CHAINS OF TWO PARTS, from the click: the two blocks of an assembly, 60 apart, brought in
+/// and set up together; the tops of both copies selected and "Cut contour" run, Enter - one contour along the two
+/// chains, the first clicked first; reopened from its row, it holds the edges of both copies.
+#[test]
+fn a_contour_runs_along_the_chains_of_two_parts_in_the_order_they_are_clicked() {
+    let mut driver = crate::start("machining-contour-two-parts");
+    Fixture::TwoBlocksInAssembly.build(&mut driver).expect("two blocks");
+    qymcad_harness::machining_on(&mut driver).expect("the Machining on");
+    let near = top_of_block(0.0);
+    let far = top_of_block(60.0);
+    qymcad_harness::bring_in_at(&mut driver, &near).expect("the first block brought in");
+    qymcad_harness::bring_in_at(&mut driver, &far).expect("the second block brought in");
+    // the Machining left and entered again: it frames what it lays, both copies
+    qymcad_harness::press_machining(&mut driver).expect("back to the CAD");
+    qymcad_harness::press_machining(&mut driver).expect("the Machining framing both copies");
+    select_all(&mut driver, &[near.clone(), far.clone()]);
+    driver.run_named(qymcad::harness::MACHINING, code!("setup")).expect("Set up");
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    select_all(&mut driver, &[far, near]);
+    driver.run_named(qymcad::harness::MACHINING, code!("contour")).expect("Cut contour");
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    let section = cam_section(&driver);
+    // reopened from its row, it holds the edges of both copies again
+    let row = driver.harness().say(
+        &qymcad_phrase::Phrase::new(key!("cam-plan-contour-row")).with("number", qymcad_phrase::Arg::count(1_u32)),
+    );
+    driver.double_click_words(&row).expect("the row of the contour double-clicked");
+    driver.settle().expect("the program comes to rest");
+    let chain = qymcad_tool::SlotKey::of(code!("chain"));
+    let copies = driver.harness().held(|tool| {
+        let mut copies: Vec<qymcad_doc::ItemRef> = Vec::new();
+        for value in tool.state.values(&chain) {
+            if let qymcad_tool::SlotValue::Item(picked) = value
+                && !copies.contains(&picked.item)
+            {
+                copies.push(picked.item);
+            }
+        }
+        copies.len()
+    });
+    driver.quit();
+    assert_eq!(copies, Some(2), "the contour reopened does not hold the edges of both copies");
+    let setups: Vec<usize> = section.setups().map(|entry| entry.setup.parts.len()).collect();
+    assert_eq!(setups, vec![2], "GUARD: one setup of both parts");
+    let entry = section.operations().next().expect("the contour");
+    let OperationKind::Contour(contour) = &entry.op.kind else { panic!("not a contour") };
+    let parts: Vec<_> = contour.chains.iter().map(|chain| chain.part).collect();
+    let far_part = section
+        .parts()
+        .find(|part| matches!(part.part.extent, qymcad_cam::PartExtent::Measured(span) if span.min.x > 30.0))
+        .map(|part| part.id);
+    assert_eq!(parts.len(), 2, "the contour does not run along both chains: {parts:?}");
+    assert_eq!(parts.first().copied(), far_part, "the chain clicked first is not cut first");
 }

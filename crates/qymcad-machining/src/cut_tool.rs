@@ -409,11 +409,17 @@ impl Tool for CutTool {
         if let Some(key) = crate::tools::table_key(op.tool) {
             state.modes.insert(self.tool.clone(), key);
         }
-        let chain = cut.chain;
-        let copy = copy_item(&self.section, chain.part);
-        let edges = chain.edges.iter().map(|edge| {
-            let sub = SubRef::on(ElementOf::Laid(copy), TopoKind::Edge, edge.name);
-            SlotValue::Item(Picked { item: ItemRef::Laid(copy), sub: Some(sub) })
+        // the edges of every chain, each on its copy: picked again, they make the chains again
+        let chains: Vec<&qymcad_cam::ChainTaken> = match &op.kind {
+            OperationKind::Contour(record) => record.chains.iter().collect(),
+            OperationKind::Pocket(_) | OperationKind::Drill(_) | OperationKind::Engrave(_) => vec![cut.chain],
+        };
+        let edges = chains.into_iter().flat_map(|chain| {
+            let copy = copy_item(&self.section, chain.part);
+            chain.edges.iter().map(move |edge| {
+                let sub = SubRef::on(ElementOf::Laid(copy), TopoKind::Edge, edge.name);
+                SlotValue::Item(Picked { item: ItemRef::Laid(copy), sub: Some(sub) })
+            })
         });
         state.slots.insert(self.chain.clone(), SlotFill::of(edges.collect()));
         let kept = |number: f64| FieldEntry::of_input(&ValueInput::Literal(number), FieldOrigin::Reopened);
