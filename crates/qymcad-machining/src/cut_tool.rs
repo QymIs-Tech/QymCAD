@@ -33,12 +33,12 @@ use crate::chain::{ChainRead, SectionHeld};
 use crate::command::{BarCommand, bar_row};
 use crate::cuts::{CHAIN, CutSort, DEPTH, DIAMETER, INSIDE, STEP, STEPOVER, operation_asked};
 use crate::laid::copy_item;
-use crate::named::{SectionRecord, kind_of, record_of};
+use crate::named::{PlanRecord, kind_of, record_of};
 use crate::path_view::path_in_world;
 use crate::section::{CamStep, held_in};
 use crate::tool_parts::{CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, bounded_spec, checked, section_draft};
 
-/// The words and the article of the tool of a sort; its icon is the icon of its rows ([`SectionRecord::icon`]).
+/// The words and the article of the tool of a sort; its icon is the icon of its rows ([`PlanRecord::icon`]).
 struct CutWords {
     /// The code of the tool and of its command.
     code: &'static str,

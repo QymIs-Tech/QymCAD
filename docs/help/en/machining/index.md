@@ -14,6 +14,21 @@ The **Work plan** panel lists the setups and their operations in the order they 
 while you work in the Machining. On the page of the Machining, tick the panel to show it and untick it to hide it;
 shown, it can be moved in the window like any other.
 
+## The Tools panel
+
+The **Tools** panel lists the tools of the document by their numbers: **T1 Flat end mill 6 mm, 2 flutes**. An
+operation puts in the tool it cuts with; choose it on the bar of the next operation to cut with it again. Unfold the
+card under the list to read the cutter of a tool, what it is made of and where it came from.
+
+- The cross of a row takes the tool out. A tool an operation cuts with stays: choose another tool for that operation
+  first.
+- A tool copied from a library bears a button on its row: press it to copy its cutter again as the library holds it
+  now, for every operation that cuts with it. Your own libraries of cutters are read from the folder **cam/tools** of
+  your program folder when the program starts.
+
 ## When it did not work
 
 - **The tick does not stay.** The settings file could not be written: the message line says where and why.
+- **"An operation cuts with this tool".** Choose another tool on the bar of that operation, then take the tool out.
+- **"The library this tool came from, or its cutter, is no longer on the shelf".** Put the file of the library back
+  in the folder **cam/tools** and start the program again.

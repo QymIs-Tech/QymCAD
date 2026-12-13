@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use qymcad_harness::{CheckHome, Driver, Fixture, Machine, RunEnds, RunOn};
-use qymcad_home::{Folder, Home, ResourceKind};
+use qymcad_home::ResourceKind;
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_tool::{Aim, ChoiceKey, ModeIs, ModeKey, code};
 
@@ -34,9 +34,11 @@ fn offered_for(driver: &mut Driver, row: &str) -> String {
 #[test]
 fn a_controller_of_the_persons_folder_is_chosen_on_the_bar_of_set_up_and_its_program_takes_its_extension() {
     let home = CheckHome::under(Path::new(env!("CARGO_TARGET_TMPDIR")), "machining-own-controller").expect("a home");
-    let folder = Home::under(home.path().to_path_buf()).folder(Folder::Resource(ResourceKind::Controller));
-    std::fs::create_dir_all(&folder).expect("the folder of the controllers");
-    std::fs::write(folder.join("my-router.ron"), own_controller()).expect("the controller put in");
+    let text = own_controller();
+    crate::put_resource(
+        &home,
+        &crate::ResourceFile { kind: ResourceKind::Controller, name: "my-router.ron", text: &text },
+    );
     let mut driver = Driver::start(Machine::of(home)).expect("the program starts");
     Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
     let setup = driver.harness().say(&Phrase::new(key!("cam-plan-setup-row")).with("number", Arg::count(1_u32)));

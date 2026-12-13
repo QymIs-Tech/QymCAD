@@ -30,7 +30,7 @@ use crate::chain::{ChainRead, SectionHeld};
 use crate::command::{BarCommand, bar_row};
 use crate::cuts::{DEPTH, DIAMETER, STEP};
 use crate::engraves::{CURVES, engrave_asked};
-use crate::named::{OperationSort, SectionRecord, kind_of, record_of};
+use crate::named::{OperationSort, PlanRecord, kind_of, record_of};
 use crate::path_view::path_in_world;
 use crate::section::{CamStep, held_in};
 use crate::tool_parts::{CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, bounded_spec, checked, section_draft};

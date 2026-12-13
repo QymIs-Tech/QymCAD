@@ -3,7 +3,7 @@
 //! the name shown, for the shelf, the bar and the panel alike.
 
 use qymcad_phrase::{Arg, DisplayName, Key, Phrase, key};
-use qymcad_toolpath::{CutterShape, RecordName, ToolRecord};
+use qymcad_toolpath::{CutterMaterial, CutterShape, RecordName, ToolRecord};
 
 use crate::{MaterialEntry, MaterialLibrary, ToolEntry, ToolLibrary};
 
@@ -51,6 +51,15 @@ pub fn described(shape: &CutterShape) -> Phrase {
         .with("kind", Arg::Phrase(Box::new(Phrase::new(kind))))
         .with("diameter", Arg::length(shape.diameter().mm))
         .with("flutes", Arg::count(shape.flutes()))
+}
+
+/// WHAT A CUTTER IS MADE OF, in words ("Solid carbide").
+#[must_use]
+pub fn made_of(material: CutterMaterial) -> Phrase {
+    match material {
+        CutterMaterial::Hss => Phrase::new(key!("cam-cutter-made-hss")),
+        CutterMaterial::Carbide => Phrase::new(key!("cam-cutter-made-carbide")),
+    }
 }
 
 /// THE NAME OF A CUTTER AS SHOWN: its own, else described by its kind and sizes ([`described`]) - the one name of a

@@ -17,7 +17,7 @@ use qymcad_tool::{
     WorkbenchId,
 };
 
-use crate::named::{Named, OperationSort, SectionRecord, SetupSort, opened, record_row, removed};
+use crate::named::{Named, OperationSort, PlanRecord, SetupSort, opened, record_row, removed};
 use crate::section::{CamStep, held_in};
 
 /// The code of the list of the parts.
@@ -134,7 +134,7 @@ pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, code: &SectionCode
 
 /// The list of the plan of `records`, in their order, each with the mark the last rebuild left standing on it; none
 /// while there is none.
-fn record_list<R: SectionRecord>(records: impl Iterator<Item = Named<R>>, standing: &[&Watched]) -> Option<UiRow> {
+fn record_list<R: PlanRecord>(records: impl Iterator<Item = Named<R>>, standing: &[&Watched]) -> Option<UiRow> {
     let items: Vec<ListItem> = records
         .enumerate()
         .filter_map(|(place, named)| {

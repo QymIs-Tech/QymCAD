@@ -16,7 +16,9 @@ const FLOOR: f64 = 2.0;
 use crate::check::{StepKind, Watch};
 use crate::driver::Driver;
 use crate::error::DriverError;
-use crate::fixture::machining::{RunEnds, RunOn, bring_in_at, machining_on, press_machining, run_on};
+use crate::fixture::machining::{
+    RunEnds, RunOn, bring_in_at, machining_on, machining_section, press_machining, run_on, tool_row_words,
+};
 
 /// THE HOUSING BROUGHT INTO THE MACHINING AND SET UP: switched on, chosen, the side of the housing selected and brought
 /// in as one step, the copy measured as the housing, its copy in the section; its copy clicked and a setup made of it,
@@ -47,6 +49,8 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
         "the floor of the housing's copy cleared as a pocket, 10 deep, by the tool of the contour",
         cleared,
     );
+    let listed = tool_listed(driver);
+    watch.step(driver, "the panel of the tools lists the tool of the contour and the pocket", listed);
     let none_from_top = no_holes_from_the_top(driver).and_then(|()| holds(driver, 4));
     watch.step(
         driver,
@@ -71,28 +75,21 @@ struct Cut<'a> {
 
 /// The first tool of the table of the Machining's section.
 fn first_tool(driver: &Driver) -> Option<qymcad_cam::CamToolId> {
-    let code = qymcad_value::Code::new(qymcad::harness::MACHINING).ok()?;
-    driver
-        .harness()
-        .read(|read| {
-            let section = qymcad_cam::read_section(read.doc().section(&code)?.main()).ok()?;
-            section.tools().next().map(|entry| entry.id)
-        })
-        .flatten()
+    machining_section(driver)?.tools().next().map(|entry| entry.id)
 }
 
 /// Whether the table of tools holds one tool: the pocket cut with the tool of the contour put none in.
 fn one_tool(driver: &Driver, kind: StepKind) -> Result<StepKind, DriverError> {
-    let code = qymcad_value::Code::new(qymcad::harness::MACHINING)
-        .map_err(|_| DriverError::NotACode { code: qymcad::harness::MACHINING })?;
-    let count = driver
-        .harness()
-        .read(|read| {
-            qymcad_cam::read_section(read.doc().section(&code)?.main()).ok().map(|section| section.tools().count())
-        })
-        .flatten()
-        .unwrap_or(0);
+    let count = machining_section(driver).map_or(0, |section| section.tools().count());
     if count == 1 { Ok(kind) } else { Err(DriverError::ToolsHeld { count }) }
+}
+
+/// THE PANEL "TOOLS" LISTS THE TOOL OF THE TABLE by its number and its cutter ("T1 Flat end mill 6 mm, 2 flutes").
+fn tool_listed(driver: &Driver) -> Result<StepKind, DriverError> {
+    let section = machining_section(driver).ok_or(DriverError::ToolsHeld { count: 0 })?;
+    let tool = section.tools().next().ok_or(DriverError::ToolsHeld { count: 0 })?;
+    let words = tool_row_words(driver, tool.tool);
+    if driver.widget(&words).is_some() { Ok(StepKind::Look) } else { Err(DriverError::NoSuchWords { words }) }
 }
 
 /// THE FLOOR OF THE HOUSING CUT by the command of `cut`, the view turned to look down into it - its walls hide its
@@ -180,17 +177,11 @@ fn change_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError> {
     driver.type_field(&FieldKey::of(code!("side")), "5")?;
     driver.enter()?;
     driver.settle()?;
-    let code = qymcad_value::Code::new(qymcad::harness::MACHINING)
-        .map_err(|_| DriverError::NotACode { code: qymcad::harness::MACHINING })?;
-    let side = driver
-        .harness()
-        .read(|read| {
-            let section = qymcad_cam::read_section(read.doc().section(&code)?.main()).ok()?;
-            let entry = section.setups().next()?;
-            let qymcad_cam::Stock::AroundParts(margins) = entry.setup.stock;
-            Some(margins.side().mm)
-        })
-        .flatten();
+    let side = machining_section(driver).and_then(|section| {
+        let entry = section.setups().next()?;
+        let qymcad_cam::Stock::AroundParts(margins) = entry.setup.stock;
+        Some(margins.side().mm)
+    });
     let five = side.is_some_and(|side| (side - 5.0).abs() <= qymcad_math::tol::SAME_POINT.mm);
     if five { holds(driver, 2) } else { Err(DriverError::SetupNotChanged { side }) }
 }
@@ -199,19 +190,10 @@ fn change_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError> {
 /// holds it alone.
 fn the_housing_brought(driver: &mut Driver) -> Result<StepKind, DriverError> {
     let kind = holds(driver, 1)?;
-    let code = qymcad_value::Code::new(qymcad::harness::MACHINING)
-        .map_err(|_| DriverError::NotACode { code: qymcad::harness::MACHINING })?;
-    let extent = driver
-        .harness()
-        .read(|read| {
-            let section = qymcad_cam::read_section(read.doc().section(&code)?.main()).ok()?;
-            let part = section.parts().next()?;
-            match part.part.extent {
-                qymcad_cam::PartExtent::Measured(span) => Some(span),
-                qymcad_cam::PartExtent::Unmeasured => None,
-            }
-        })
-        .flatten();
+    let extent = machining_section(driver).and_then(|section| match section.parts().next()?.part.extent {
+        qymcad_cam::PartExtent::Measured(span) => Some(span),
+        qymcad_cam::PartExtent::Unmeasured => None,
+    });
     let wanted = Point3 { x: HOUSING_WIDTH, y: HOUSING_DEPTH, z: HOUSING_TALLER };
     let size = extent.map(|span| span.max - span.min);
     let fits = size.is_some_and(|size| {

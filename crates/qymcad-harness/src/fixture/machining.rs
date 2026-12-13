@@ -1,7 +1,8 @@
 //! The fixtures of the Machining: a part brought into it, worked in. The one job owned here: the gestures that turn the
-//! Machining on, choose it and bring the selection in - the ones the chain of real use takes too.
+//! Machining on, choose it and bring the selection in - the ones the chain of real use takes too - and what the checks
+//! read back of it: its section and the words of a row of its table of tools.
 
-use qymcad_phrase::key;
+use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_tool::{Aim, code};
 
 use super::Setup;
@@ -194,4 +195,21 @@ pub(super) fn block_in_machining(driver: &mut Driver, setup: Setup) -> Result<()
     super::part::block_fixture(driver, setup)?;
     machining_on(driver)?;
     bring_in_at(driver, &Aim::Face(qymcad_tool::kit::BLOCK.top()))
+}
+
+/// THE DATA OF THE MACHINING the document holds now: empty while it holds none, `None` while its bytes do not read.
+#[must_use]
+pub fn machining_section(driver: &Driver) -> Option<qymcad_cam::CamSection> {
+    let code = qymcad_value::Code::new(qymcad::harness::MACHINING).ok()?;
+    let section = driver.harness().read(|read| read.doc().section(&code).cloned()).flatten();
+    section.map_or_else(|| Some(qymcad_cam::CamSection::default()), |held| qymcad_cam::read_section(held.main()).ok())
+}
+
+/// THE WORDS OF THE ROW OF `tool` in the panel of the tools: its number and its cutter ("T1 Flat end mill 6 mm, 2
+/// flutes").
+#[must_use]
+pub fn tool_row_words(driver: &Driver, tool: &qymcad_cam::CamTool) -> String {
+    let name = qymcad_tooling::shown_tool(&tool.record);
+    let row = Phrase::new(key!("cam-tool-row")).with("number", Arg::count(tool.number)).with("name", Arg::from(name));
+    driver.harness().say(&row)
 }

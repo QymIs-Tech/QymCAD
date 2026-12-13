@@ -22,7 +22,7 @@ use qymcad_tool::{
 use crate::chain::{ChainRead, SectionHeld};
 use crate::command::{BarCommand, bar_row};
 use crate::drills::{COPY, FoundAsked, FoundSaid, found_asked};
-use crate::named::{OperationSort, SectionRecord};
+use crate::named::{OperationSort, PlanRecord};
 use crate::path_view::path_in_world;
 use crate::section::{CamStep, held_in};
 use qymcad_cam::{CamSection, OperationId};

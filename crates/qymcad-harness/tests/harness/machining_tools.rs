@@ -1,9 +1,15 @@
 //! THE TOOL OF AN OPERATION CHOSEN ON ITS BAR, from the click: a contour of the top made with the fresh end mill puts
 //! T1 in the table of tools; a second contour with a cutter of the built-in library chosen on its bar copies it into
-//! the table as T2, where it came from kept; a third with T1 chosen cuts with T1 and puts nothing in the table.
+//! the table as T2, where it came from kept; a third with T1 chosen cuts with T1 and puts nothing in the table. THE
+//! PANEL "TOOLS": the cross of a tool no operation cuts with takes it out, the button of a tool copied from the
+//! person's library copies its cutter again as the library holds it after a restart.
 
-use qymcad_cam::{CamSection, LibraryCutter, ToolOrigin};
-use qymcad_harness::{Driver, Fixture, RunEnds, RunOn};
+use std::path::Path;
+
+use qymcad_cam::{CamSection, CamTool, LibraryCutter, ToolOrigin};
+use qymcad_harness::{CheckHome, Driver, Fixture, Machine, RunEnds, RunOn};
+use qymcad_home::{Folder, Home, ResourceKind};
+use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_tool::{Aim, ChoiceKey, ModeIs, ModeKey, code};
 
 use crate::machining::cam_section;
@@ -69,14 +75,143 @@ fn an_operation_reopened_from_its_row_stands_on_its_own_tool_and_a_drill_of_a_li
     let tool = section.tool(held.op.tool).expect("its drill in the table");
     assert!((tool.diameter().mm - 8.0).abs() < 1e-9, "not the drill of 8: {tool:?}");
     assert!(matches!(tool.origin, ToolOrigin::Library(_)), "where the drill came from is lost");
-    let row = driver.harness().say(
-        &qymcad_phrase::Phrase::new(qymcad_phrase::key!("cam-plan-drill-row"))
-            .with("number", qymcad_phrase::Arg::count(1_u32)),
-    );
+    let row = driver.harness().say(&Phrase::new(key!("cam-plan-drill-row")).with("number", Arg::count(1_u32)));
     driver.double_click_words(&row).expect("the row of the drilling double-clicked");
     driver.settle().expect("the program comes to rest");
     let chosen = driver.harness().held(|tool| tool.state.choice(&ModeKey::of(code!("tool"))).cloned()).flatten();
     driver.quit();
     let own = qymcad_value::Code::new(&format!("tool-{}", held.op.tool.raw())).expect("a key");
     assert_eq!(chosen, Some(ChoiceKey::of(own)), "the drilling reopened does not stand on its own drill");
+}
+
+/// The person's own library "My cutters": one end mill of 6 mm with `flutes` flutes, under the key `key`.
+fn own_library(key: &str, flutes: u32) -> String {
+    let shape = format!("FlatEnd((diameter: (mm: 6.0), flutes: {flutes}, flute_length: (mm: 22)))");
+    let tool = format!("(name: Described, shape: {shape}, made_of: Carbide)");
+    format!(
+        "ToolLibrary(format: 1, id: \"my-cutters\", name: Typed(\"My cutters\"), \
+         tools: [(key: \"{key}\", tool: {tool})])"
+    )
+}
+
+/// What the library of the person holds after the restart, against the copy of its cutter in the document.
+#[derive(Clone, Copy, Debug)]
+enum LibraryAfter {
+    /// The cutter as the document holds it.
+    Same,
+    /// Another cutter in place of it, under another key.
+    KeyGone,
+    /// The file of the library taken away.
+    Gone,
+    /// The cutter with three flutes in place of two.
+    Changed,
+}
+
+impl LibraryAfter {
+    /// Every case.
+    const ALL: [LibraryAfter; 4] =
+        [LibraryAfter::Same, LibraryAfter::KeyGone, LibraryAfter::Gone, LibraryAfter::Changed];
+
+    /// The library put in the folder of `home` for the case.
+    fn put(self, home: &CheckHome) {
+        let folder = Home::under(home.path().to_path_buf()).folder(Folder::Resource(ResourceKind::ToolLibrary));
+        let text = match self {
+            LibraryAfter::Same => own_library("my-6", 2),
+            LibraryAfter::KeyGone => own_library("my-6b", 3),
+            LibraryAfter::Changed => own_library("my-6", 3),
+            LibraryAfter::Gone => {
+                std::fs::remove_file(folder.join("my-cutters.ron")).expect("the library taken away");
+                return;
+            }
+        };
+        crate::put_resource(
+            home,
+            &crate::ResourceFile { kind: ResourceKind::ToolLibrary, name: "my-cutters.ron", text: &text },
+        );
+    }
+
+    /// The flutes T2 holds after its button: three only when the library holds the cutter changed.
+    fn flutes(self) -> u32 {
+        match self {
+            LibraryAfter::Same | LibraryAfter::KeyGone | LibraryAfter::Gone => 2,
+            LibraryAfter::Changed => 3,
+        }
+    }
+}
+
+/// The tool numbered `number` of `section`.
+fn numbered(section: &CamSection, number: u32) -> CamTool {
+    section.tools().find(|entry| entry.tool.number == number).map(|entry| entry.tool.clone()).expect("the tool")
+}
+
+/// What a restart left: the section as it stands, and the home kept for the next case.
+struct AfterRestart {
+    /// The section after the button.
+    section: CamSection,
+    /// The home of the program.
+    home: CheckHome,
+}
+
+/// The document `file` opened again in a program started on `home`, the Machining chosen, the button of the row of T2
+/// pressed.
+fn updated_after_restart(home: CheckHome, file: &Path, t2: &CamTool) -> AfterRestart {
+    let mut driver = Driver::start(Machine::of(home)).expect("the program starts again");
+    driver.open(file).expect("the document opened again");
+    driver.settle().expect("the program comes to rest");
+    qymcad_harness::machining_on(&mut driver).expect("the Machining on");
+    qymcad_harness::press_machining(&mut driver).expect("the Machining chosen");
+    let words = qymcad_harness::tool_row_words(&driver, t2);
+    driver
+        .click(crate::button_of_row(&driver, &crate::RowButton { words: &words, glyph: egui_phosphor::regular::SWAP }))
+        .expect("the button pressed");
+    driver.settle().expect("the program comes to rest");
+    let section = cam_section(&driver);
+    AfterRestart { section, home: driver.quit_keeping_home() }
+}
+
+#[test]
+fn the_cross_of_a_tool_no_operation_cuts_with_takes_it_out_and_its_button_updates_it_from_the_persons_library() {
+    let home = CheckHome::under(Path::new(env!("CARGO_TARGET_TMPDIR")), "machining-tool-panel").expect("a home");
+    LibraryAfter::Same.put(&home);
+    let mut driver = Driver::start(Machine::of(home)).expect("the program starts");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
+    qymcad_harness::run_on(&mut driver, RunOn { aim: &top, command: code!("contour"), ends: RunEnds::Applied })
+        .expect("a contour with the fresh end mill");
+    // the person's library stands on the shelf after the built-in one
+    contour_with(&mut driver, "lib-1-0");
+    let contour = driver.harness().say(&Phrase::new(key!("cam-plan-contour-row")).with("number", Arg::count(1_u32)));
+    driver
+        .click(crate::button_of_row(&driver, &crate::RowButton { words: &contour, glyph: egui_phosphor::regular::X }))
+        .expect("the contour removed");
+    driver.settle().expect("the program comes to rest");
+    let before = cam_section(&driver);
+    let t1 = qymcad_harness::tool_row_words(&driver, &numbered(&before, 1));
+    driver
+        .click(crate::button_of_row(&driver, &crate::RowButton { words: &t1, glyph: egui_phosphor::regular::X }))
+        .expect("T1 taken out");
+    driver.settle().expect("the program comes to rest");
+    let taken = cam_section(&driver);
+    let file = Path::new(env!("CARGO_TARGET_TMPDIR")).join("machining-tool-panel.qcad");
+    driver.save_as(&file).expect("saved");
+    let mut home = driver.quit_keeping_home();
+    assert_eq!(before.tools().count(), 2, "GUARD: the fresh end mill and the cutter of the library in the table");
+    assert_eq!(numbers(&taken), vec![2], "the contour left does not cut with T2");
+    assert_eq!(taken.tools().map(|entry| entry.tool.number).collect::<Vec<_>>(), vec![2], "T1 is not taken out");
+    let t2 = numbered(&taken, 2);
+    let mut faults = Vec::new();
+    for case in LibraryAfter::ALL {
+        case.put(&home);
+        let after = updated_after_restart(home, &file, &t2);
+        home = after.home;
+        let updated = after.section;
+        let tool = numbered(&updated, 2);
+        if tool.record.shape.flutes() != case.flutes() || updated.tools().count() != 1 {
+            faults.push(format!("{case:?}: T2 after its button: {tool:?}, {} tools", updated.tools().count()));
+        }
+        if numbers(&updated) != vec![2] {
+            faults.push(format!("{case:?}: the contour does not cut with T2"));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
 }

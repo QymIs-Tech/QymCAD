@@ -3,9 +3,9 @@
 //! tool a request names read back. The one job owned here: the choices of the tool of an operation and the tool a
 //! choice is, for the preview of the tool and the operation of the section alike.
 
-use qymcad_cam::{CamSection, CamTool, CamToolId, LibraryCutter, ToolOrigin};
+use qymcad_cam::{CamSection, CamTool, CamToolId, LibraryCutter, ToolChangeAsk, ToolOrigin};
 use qymcad_doc::Refusal;
-use qymcad_home::{Resource as _, ResourceKind};
+use qymcad_home::{Resource as _, ResourceId, ResourceKind};
 use qymcad_phrase::{Arg, DisplayName, Phrase, Said, Tone, key};
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
@@ -32,18 +32,24 @@ const LIBRARY: &str = "lib-";
 pub(crate) enum ToolSaid {
     /// The choice names a tool the table no longer holds, or a cutter of no library of the shelf.
     Gone,
+    /// The tool to update from its library was typed or carried from an older file: no library holds it.
+    NotOfLibrary,
+    /// The library the tool came from is no longer on the shelf, or holds its cutter no more.
+    LibraryGone,
 }
 
 impl Said for ToolSaid {
     fn phrase(&self) -> Phrase {
         match self {
             ToolSaid::Gone => Phrase::new(key!("cam-tool-gone")),
+            ToolSaid::NotOfLibrary => Phrase::new(key!("cam-tool-not-of-library")),
+            ToolSaid::LibraryGone => Phrase::new(key!("cam-tool-library-gone")),
         }
     }
 
     fn tone(&self) -> Tone {
         match self {
-            ToolSaid::Gone => Tone::Refusal,
+            ToolSaid::Gone | ToolSaid::NotOfLibrary | ToolSaid::LibraryGone => Tone::Refusal,
         }
     }
 }
@@ -83,10 +89,7 @@ pub(crate) fn live(group: &ModeKey, offered: ToolsOffered<'_>, chosen: Option<&C
     }
     for entry in offered.section.tools().filter(|entry| entry.tool.record.shape.serves(offered.job)) {
         let Some(key) = table_key(entry.id) else { continue };
-        let name = Phrase::new(key!("cam-tool-row"))
-            .with("number", Arg::count(entry.tool.number))
-            .with("name", Arg::from(shown_tool(&entry.tool.record)));
-        choices.push(LiveChoice { key, name: DisplayName::Made(name) });
+        choices.push(LiveChoice { key, name: DisplayName::Made(tool_name(entry.tool)) });
     }
     for (place, library) in libraries(offered.shelves).iter().enumerate() {
         for (at, entry) in library.tools().iter().enumerate() {
@@ -103,9 +106,38 @@ pub(crate) fn live(group: &ModeKey, offered: ToolsOffered<'_>, chosen: Option<&C
     LiveChoices::keeping(group.clone(), choices, chosen)
 }
 
+/// THE NAME OF A TOOL OF THE TABLE: its number and its cutter ("T1 Flat end mill 6 mm, 2 flutes") - what its choice on
+/// a bar, its row and its card in the panel of the tools show.
+pub(crate) fn tool_name(tool: &CamTool) -> Phrase {
+    Phrase::new(key!("cam-tool-row"))
+        .with("number", Arg::count(tool.number))
+        .with("name", Arg::from(shown_tool(&tool.record)))
+}
+
 /// The key of the choice of the tool of the table `id`: what a reopened operation is set to.
 pub(crate) fn table_key(id: CamToolId) -> Option<ChoiceKey> {
     ChoiceKey::new(&format!("{TABLE}{}", id.raw())).ok()
+}
+
+/// The library of cutters of the shelf of the id `id`, if it is on the shelf and reads.
+pub(crate) fn library_of(shelves: &dyn ShelfDoor, id: &ResourceId) -> Option<ToolLibrary> {
+    libraries(shelves).into_iter().find(|library| library.id() == id)
+}
+
+/// THE TOOL `id` OF THE TABLE UPDATED FROM ITS LIBRARY: its cutter copied again as the library of the shelf holds it
+/// now, its number and where it came from kept - the change of the tool every operation naming it takes.
+///
+/// # Errors
+///
+/// A tool of no table, one typed or of an older file, a library or a cutter no longer on the shelf; a tool as its
+/// library holds it already is the refusal of the section's (`ToolUnchanged`).
+pub(crate) fn updated(id: CamToolId, read: ChainRead<'_>) -> Result<ToolChangeAsk, Refusal> {
+    let tool = read.section.tool(id).ok_or_else(|| told(&ToolSaid::Gone))?;
+    let ToolOrigin::Library(from) = &tool.origin else { return Err(told(&ToolSaid::NotOfLibrary)) };
+    let library = library_of(read.shelves, &from.library).ok_or_else(|| told(&ToolSaid::LibraryGone))?;
+    let entry =
+        library.tools().iter().find(|entry| entry.key == from.key).ok_or_else(|| told(&ToolSaid::LibraryGone))?;
+    Ok(ToolChangeAsk { id, tool: CamTool::from_library(tool.number, entry.tool.clone(), from.clone()) })
 }
 
 /// The libraries of cutters of the shelf that read, in the order of the shelf.

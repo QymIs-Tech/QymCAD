@@ -1,8 +1,9 @@
-//! A record of the Machining's section - a setup, an operation - named as an item: by a tag of its own and its id. The
-//! one job owned here: name a record as an item, read it back from an item, a request, the tool reopened on it or a row
-//! of the plan, and the row of the plan it stands in - for setups and operations alike.
+//! A record of the Machining's section - a setup, an operation, a tool of the table - named as an item: by a tag of its
+//! own and its id. The one job owned here: name a record as an item, read it back from an item, a request, the tool
+//! reopened on it or a row of a panel, the request a button of its row makes, and the row of the plan a setup and an
+//! operation stand in.
 
-use qymcad_cam::{OperationId, OperationKind, SetupId};
+use qymcad_cam::{CamToolId, OperationId, OperationKind, SetupId};
 use qymcad_doc::{ItemRef, LaidKind, LaidRef, Refusal};
 use qymcad_phrase::{Arg, Key, Phrase, Said, Tone, key};
 use qymcad_select::Picked;
@@ -21,7 +22,7 @@ pub(crate) trait SectionRecord: Copy + PartialEq {
     const SORTS: &'static [Self::Sort];
     /// The slot a request names the record in.
     const SLOT: &'static str;
-    /// The code of the list of the plan the records stand in.
+    /// The code of the list of its panel the records stand in.
     const ROWS: &'static str;
     /// The operation of the section that removes the record.
     const REMOVE: CamStep;
@@ -29,16 +30,20 @@ pub(crate) trait SectionRecord: Copy + PartialEq {
     fn tag(sort: Self::Sort) -> &'static str;
     /// The beginning of the code of the row of a record of `sort`: the number of its id follows.
     fn row(sort: Self::Sort) -> &'static str;
-    /// The words of the row of a record of `sort`, with its place in the plan from 1 as `number`.
-    fn row_word(sort: Self::Sort) -> Key;
-    /// The icon of the row of a record of `sort`.
-    fn icon(sort: Self::Sort) -> IconId;
     /// Its id as a number.
     fn raw(self) -> u64;
     /// The record of the number `raw`.
     fn of_raw(raw: u64) -> Self;
     /// Why a request names none.
     fn unnamed() -> RecordSaid;
+}
+
+/// A record of the section standing in the plan by its kind and its place: a setup, an operation.
+pub(crate) trait PlanRecord: SectionRecord {
+    /// The words of the row of a record of `sort`, with its place in the plan from 1 as `number`.
+    fn row_word(sort: Self::Sort) -> Key;
+    /// The icon of the row of a record of `sort`.
+    fn icon(sort: Self::Sort) -> IconId;
     /// The button its row bears beside its cross, if any.
     fn button() -> Option<ItemButton>;
 }
@@ -57,6 +62,13 @@ pub(crate) struct Named<R: SectionRecord> {
 pub(crate) enum SetupSort {
     /// A setup.
     Setup,
+}
+
+/// The sorts of a tool of the table: one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ToolSort {
+    /// A tool of the table.
+    Tool,
 }
 
 /// The sorts of an operation, one to a kind of [`OperationKind`].
@@ -100,6 +112,18 @@ impl SectionRecord for SetupId {
             SetupSort::Setup => "setup-",
         }
     }
+    fn raw(self) -> u64 {
+        SetupId::raw(self)
+    }
+    fn of_raw(raw: u64) -> Self {
+        SetupId::of_raw(raw)
+    }
+    fn unnamed() -> RecordSaid {
+        RecordSaid::Setup
+    }
+}
+
+impl PlanRecord for SetupId {
     fn row_word(sort: SetupSort) -> Key {
         match sort {
             SetupSort::Setup => key!("cam-plan-setup-row"),
@@ -109,15 +133,6 @@ impl SectionRecord for SetupId {
         match sort {
             SetupSort::Setup => IconId::MachiningSetup,
         }
-    }
-    fn raw(self) -> u64 {
-        SetupId::raw(self)
-    }
-    fn of_raw(raw: u64) -> Self {
-        SetupId::of_raw(raw)
-    }
-    fn unnamed() -> RecordSaid {
-        RecordSaid::NoSetup
     }
     fn button() -> Option<ItemButton> {
         None
@@ -147,6 +162,18 @@ impl SectionRecord for OperationId {
             OperationSort::Engrave => "engrave-",
         }
     }
+    fn raw(self) -> u64 {
+        OperationId::raw(self)
+    }
+    fn of_raw(raw: u64) -> Self {
+        OperationId::of_raw(raw)
+    }
+    fn unnamed() -> RecordSaid {
+        RecordSaid::Operation
+    }
+}
+
+impl PlanRecord for OperationId {
     fn row_word(sort: OperationSort) -> Key {
         match sort {
             OperationSort::Contour => key!("cam-plan-contour-row"),
@@ -163,41 +190,62 @@ impl SectionRecord for OperationId {
             OperationSort::Engrave => IconId::MachiningEngrave,
         }
     }
-    fn raw(self) -> u64 {
-        OperationId::raw(self)
-    }
-    fn of_raw(raw: u64) -> Self {
-        OperationId::of_raw(raw)
-    }
-    fn unnamed() -> RecordSaid {
-        RecordSaid::NoOperation
-    }
     /// The program of the operation written into a file.
     fn button() -> Option<ItemButton> {
         Some(ItemButton { glyph: ItemGlyph::Write, hint: Phrase::new(key!("cam-write-gcode-hint")), menu: Vec::new() })
     }
 }
 
-/// Why a request names no record.
+impl SectionRecord for CamToolId {
+    type Sort = ToolSort;
+    const SORTS: &'static [ToolSort] = &[ToolSort::Tool];
+    const SLOT: &'static str = "table-tool";
+    const ROWS: &'static str = "tools";
+    const REMOVE: CamStep = CamStep::RemoveTool;
+    fn tag(sort: ToolSort) -> &'static str {
+        match sort {
+            ToolSort::Tool => "machining-tool",
+        }
+    }
+    fn row(sort: ToolSort) -> &'static str {
+        match sort {
+            ToolSort::Tool => "tool-",
+        }
+    }
+    fn raw(self) -> u64 {
+        CamToolId::raw(self)
+    }
+    fn of_raw(raw: u64) -> Self {
+        CamToolId::of_raw(raw)
+    }
+    fn unnamed() -> RecordSaid {
+        RecordSaid::Tool
+    }
+}
+
+/// Why a request names no record: the kind of the record it does not name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum RecordSaid {
     /// No setup is named to change or remove.
-    NoSetup,
+    Setup,
     /// No operation is named to change or remove.
-    NoOperation,
+    Operation,
+    /// No tool of the table is named to update or remove.
+    Tool,
 }
 
 impl Said for RecordSaid {
     fn phrase(&self) -> Phrase {
         match self {
-            RecordSaid::NoSetup => Phrase::new(key!("cam-no-setup-picked")),
-            RecordSaid::NoOperation => Phrase::new(key!("cam-no-operation-picked")),
+            RecordSaid::Setup => Phrase::new(key!("cam-no-setup-picked")),
+            RecordSaid::Operation => Phrase::new(key!("cam-no-operation-picked")),
+            RecordSaid::Tool => Phrase::new(key!("cam-no-tool-picked")),
         }
     }
 
     fn tone(&self) -> Tone {
         match self {
-            RecordSaid::NoSetup | RecordSaid::NoOperation => Tone::Refusal,
+            RecordSaid::Setup | RecordSaid::Operation | RecordSaid::Tool => Tone::Refusal,
         }
     }
 }
@@ -257,7 +305,7 @@ pub(crate) fn named<R: SectionRecord>(request: &SectionRequest) -> Result<R, Ref
 
 /// The row of the record `named`, the `place`-th of its list from 0: named by its place, opened by a double click,
 /// taken out by its cross.
-pub(crate) fn record_row<R: SectionRecord>(place: usize, named: Named<R>) -> Option<ListItem> {
+pub(crate) fn record_row<R: PlanRecord>(place: usize, named: Named<R>) -> Option<ListItem> {
     Some(ListItem {
         id: RowCode::numbered(R::row(named.sort), named.id.raw())?,
         text: record_name::<R>(place, named.sort),
@@ -271,11 +319,11 @@ pub(crate) fn record_row<R: SectionRecord>(place: usize, named: Named<R>) -> Opt
 
 /// THE NAME OF A RECORD of `sort` standing `place`-th in its list from 0: its kind and its place from 1 ("Contour 1")
 /// - what its row shows and what a file of it is named by.
-pub(crate) fn record_name<R: SectionRecord>(place: usize, sort: R::Sort) -> Phrase {
+pub(crate) fn record_name<R: PlanRecord>(place: usize, sort: R::Sort) -> Phrase {
     Phrase::new(R::row_word(sort)).with("number", Arg::count(qymcad_value::count32(place + 1)))
 }
 
-/// The record of `R` a row of the plan names, and its sort; `None` for a row of none.
+/// The record of `R` a row of a list of a panel names, and its sort; `None` for a row of none.
 pub(crate) fn record_picked<R: SectionRecord>(picked: &ListPicked) -> Option<Named<R>> {
     if picked.row.as_str() != R::ROWS {
         return None;
@@ -291,10 +339,20 @@ pub(crate) fn opened<R: SectionRecord>(picked: &ListPicked) -> Option<BenchAsk> 
 
 /// What the cross of the row of a record asks: the record removed, as one step.
 pub(crate) fn removed<R: SectionRecord>(bench: &WorkbenchId, picked: &ListPicked) -> Option<BenchAsk> {
+    record_request::<R>(bench, picked, R::REMOVE)
+}
+
+/// THE REQUEST A BUTTON OF THE ROW OF A RECORD MAKES: the operation `step` of the section on the record the row names,
+/// as one step; `None` for a row of none.
+pub(crate) fn record_request<R: SectionRecord>(
+    bench: &WorkbenchId,
+    picked: &ListPicked,
+    step: CamStep,
+) -> Option<BenchAsk> {
     let named = record_picked::<R>(picked)?;
     Some(BenchAsk::Section(SectionRequest {
         bench: bench.clone(),
-        op: OpCode::new(R::REMOVE.code()).ok()?,
+        op: OpCode::new(step.code()).ok()?,
         choices: Vec::new(),
         switches: Vec::new(),
         values: Vec::new(),

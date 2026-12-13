@@ -3,7 +3,6 @@
 //! body of a part selected before "Bring part in" comes in at once as one step, which undo takes out and redo brings
 //! back; with nothing selected the command waits, and a click on the body brings that one in.
 
-use qymcad_doc::Section;
 use qymcad_phrase::key;
 use qymcad_tool::{Aim, CommandId, WorkbenchId};
 
@@ -62,11 +61,7 @@ pub(crate) fn pixels_of(driver: &mut Driver, roles: &[qymcad_scheme::Role]) -> u
 
 /// THE DATA OF THE MACHINING the document holds now, as its section reads; empty while it holds none.
 pub(crate) fn cam_section(driver: &Driver) -> qymcad_cam::CamSection {
-    let code = qymcad_value::Code::new("machining").expect("a code");
-    let section: Option<Section> = driver.harness().read(|read| read.doc().section(&code).cloned()).flatten();
-    section.map_or_else(qymcad_cam::CamSection::default, |held| {
-        qymcad_cam::read_section(held.main()).expect("the section reads")
-    })
+    qymcad_harness::machining_section(driver).expect("the section reads")
 }
 
 /// "By the diameter typed" chosen in the group "Tool" of the bar of the operation in hand: its diameter field shown,
@@ -164,10 +159,7 @@ fn with_nothing_selected_bringing_in_waits_and_a_click_on_the_body_brings_it_in(
 /// too), the one with that button on its line.
 pub(crate) fn row_button(driver: &Driver, glyph: &str) -> egui::Pos2 {
     let part = brought_in(driver).first().copied().expect("a part in the plan");
-    let words = shown_name(driver, part);
-    let mut rows = driver.widgets(&words).into_iter().filter_map(|node| node.bounds);
-    rows.find_map(|row| crate::button_on_row(driver, row.center(), glyph))
-        .unwrap_or_else(|| panic!("the row {words} of the plan has the button {glyph}"))
+    crate::button_of_row(driver, &crate::RowButton { words: &shown_name(driver, part), glyph })
 }
 
 /// The block selected and brought into the Machining, chosen on the path bar.

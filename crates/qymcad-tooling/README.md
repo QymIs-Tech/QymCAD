@@ -18,7 +18,7 @@ baked in.
 - `MaterialLibrary::parse`, `MaterialLibrary::id`, `MaterialLibrary::name`, `MaterialLibrary::materials`, `MaterialEntry` - a library of materials
 - `built_in_tool_libraries`, `built_in_material_libraries` - the built-in libraries as the resource engine takes them
 - `LibraryProblem` - why a file is no library, said
-- `shown_tool`, `ToolEntry::shown`, `MaterialEntry::shown`, `ToolLibrary::shown`, `MaterialLibrary::shown`, `described` - the names a person reads: typed as typed, built-in by the catalogue, a cutter with no name by its kind and sizes
+- `shown_tool`, `ToolEntry::shown`, `MaterialEntry::shown`, `ToolLibrary::shown`, `MaterialLibrary::shown`, `described`, `made_of` - the names a person reads: typed as typed, built-in by the catalogue, a cutter with no name by its kind and sizes, what a cutter is made of
 
 ## Must not
 

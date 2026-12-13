@@ -5,7 +5,7 @@ Layer: 8 workbench
 ## Owns
 The Machining workbench: the work of a part on a machine tool. It is an add-on, off until the person ticks it on the
 page of the add-ons; switched on, it is worked in when it is chosen on the path bar (the button of its name), and its
-panel "Work plan", the tick of that panel on its page of the settings, its section of the help and its commands come
+panels "Work plan" and "Tools", the ticks of those panels on its page of the settings, its section of the help and its commands come
 with it, with no restart. While it is worked in the bodies of the CAD stand aside - but while "Bring part in" is in hand,
 whose clicks pick them. It keeps the parts brought in in its own section of the document (`SectionUse::Own`): its
 operations of that section - bring bodies in as one step, bring a part in again, take it out - turn a request
@@ -16,8 +16,8 @@ The plan lists the parts brought in, with its button that brings a part in again
 and the setups, each named by its place: a double click on the row of a setup reopens "Set up" on it, and Enter
 changes it as one step; its cross removes it with its operations. The operations follow in the order they are cut,
 each named by its kind and place ("Contour 1", "Pocket 2"): a double click reopens the tool of its kind on it, Enter
-changes it as one step, its cross removes it (`named.rs` names a setup and an operation as an item, one way for both,
-each sort of operation under a tag of its own). The button of the row
+changes it as one step, its cross removes it (`named.rs` names a setup, an operation and a tool of the table as an item, one
+way for all, each sort of operation under a tag of its own). The button of the row
 of an operation writes its program (`output.rs`): its path laid as a program - the tool of the table it names changed
 in (said by its one name, `qymcad_tooling::shown_tool`), the spindle on,
 the moves, the spindle off - written by `qymcad-post` for the controller of its setup, numbered by its place, offered
@@ -65,6 +65,11 @@ operations.
 An operation is cut with a tool of the table of its section, chosen on its bar from a live list (`tools.rs`): a fresh
 tool of the diameter typed, a tool of the table as it is, or a cutter of a library of the shelf copied into the table
 under the next number, where it came from kept; a reopened operation opens on its own tool.
+The panel "Tools" (`tool_table.rs`) lists the table, each tool "T1 Flat end mill 6 mm, 2 flutes" with its cross that
+takes out a tool no operation cuts with and, for a tool copied from a library, its button that copies its cutter again
+as the library of the shelf holds it now (the operation of the section "tool-update", one change of the tool for every
+operation naming it); under the list a folded card of each tool reads its cutter, what it is made of and where it came
+from.
 
 ## Doors
 - `MachiningBench::new`, `MachiningBench` - the workbench, as the program's list of built-in workbenches holds it

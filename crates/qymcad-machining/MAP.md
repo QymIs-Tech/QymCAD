@@ -70,7 +70,7 @@ The commands of the Machining on its bar. The one job owned here: the row of a c
 
 The tools of the 2D cuts: "Cut contour" - the cutter run outside or inside a closed chain on a copy of a part - and
 
-- `struct CutWords` - The words and the article of the tool of a sort; its icon is the icon of its rows ([`SectionRecord::icon`]).
+- `struct CutWords` - The words and the article of the tool of a sort; its icon is the icon of its rows ([`PlanRecord::icon`]).
 - `fn words_of(sort: CutSort) -> CutWords` - The words of the tool of `sort`.
 - `const DEPTH_ARROW: &str` - The arrow down at the chain that drives the depth.
 - `pub(crate) struct CutTool` - The tool of one sort of cut.
@@ -305,13 +305,15 @@ The Machining workbench: the work of a part on a machine tool, in setups and ope
 - `pub const CODE: &str` - The code of the Machining: its workbench, its settings, its panels and its section of the document are kept under it.
 - `const HELP_SECTION: &str` - The folder of the Machining's section of the help.
 - `const PLAN_PANEL: &str` - The code of the panel of the plan of work: the setups and their operations in the order they are cut.
+- `const TOOLS_PANEL: &str` - The code of the panel of the tools: the table of tools of the section.
 - `const HELP_ORDER: u16` - The place of the Machining's section in the contents of the help: after the Assembly's (4), the reading order.
 - `pub struct MachiningBench` - The Machining workbench, as the program's list of built-in workbenches holds it.
 - `impl MachiningBench`
   - `pub fn new() -> Result<MachiningBench, KitFault>` - The workbench.
   - `fn shows_its_own(&self, view: &BenchView<'_>) -> bool` - WHETHER THE VIEW SHOWS WHAT THE MACHINING LAYS, the CAD aside: while it is worked in, but while "Bring part in" is in hand, whose clicks pick the parts of the CAD.
   - `fn written(&self, view: &BenchView<'_>, operation: qymcad_cam::OperationId) -> BenchAsk` - THE PROGRAM OF `operation` WRITTEN: its file offered to the chooser, or why it is not written, said.
-  - `fn contribute(&self, reg: &mut Registrar) -> Result<(), KitFault>` - Everything the Machining registers: its panel, the operations of its section of the document and its section of the help.
+  - `fn contribute(&self, reg: &mut Registrar) -> Result<(), KitFault>` - Everything the Machining registers: its panels, its tools, the operations of its section of the document and its section of the help.
+  - `fn register_tools(&self, reg: &mut Registrar) -> Result<(), KitFault>` - The tools of the Machining, each with its command and its contract.
 - `impl Workbench for MachiningBench`
   - `fn id(&self) -> WorkbenchId`
   - `fn kind(&self) -> BenchKind` - An add-on, off until the person ticks it: a person who never machines never meets it.
@@ -320,8 +322,8 @@ The Machining workbench: the work of a part on a machine tool, in setups and ope
   - `fn claims(&self, view: &BenchView<'_>) -> Claim` - Never taking the window by itself: the Machining is worked in when it is the add-on chosen on the path bar, and offered in every other context.
   - `fn act(&self, _action: &ActionCode, _view: &BenchView<'_>, _origin: &qymcad_tool::Origin) -> ActOutcome` - The Machining acts on nothing yet: its commands come with its tools.
   - `fn card(&self, _card: &CardKey, _view: &BenchView<'_>) -> DeclaredCard` - The Machining declares no card yet.
-  - `fn panel(&self, panel: &PanelCode, view: &BenchView<'_>) -> DeclaredPanel` - The plan of work: the parts brought in, each with its mark, or a word of what to do while there is none.
-  - `fn ui_event(&self, event: &UiEvent, view: &BenchView<'_>) -> ActOutcome` - The button of the row of a part brings it in again, its cross takes it out; a double click on the row of a setup reopens "Set up" on it, its cross removes it.
+  - `fn panel(&self, panel: &PanelCode, view: &BenchView<'_>) -> DeclaredPanel` - The plan of work: the parts brought in, each with its mark, or a word of what to do while there is none; the table of tools.
+  - `fn ui_event(&self, event: &UiEvent, view: &BenchView<'_>) -> ActOutcome` - The button of the row of a part brings it in again, its cross takes it out; a double click on the row of a setup reopens "Set up" on it, its cross removes it; the button of the row of a tool updates it from its library, its cross takes it out of the table.
   - `fn outlines(&self, view: &BenchView<'_>) -> qymcad_scene::HelperOutlines` - The CAD stands aside while the Machining is worked in - it shows what it lays itself - but while "Bring part in" is in hand, whose clicks pick the parts of the CAD.
   - `fn looks(&self, view: &BenchView<'_>) -> Vec<qymcad_scene::ItemLook>` - The sketches of the parts brought in, shown while "Engrave" is in hand - the CAD standing aside - so their curves are seen and picked; nothing at other times, as a click on a face of a copy would take a curve of a sketch over it.
   - `fn laid(&self, view: &BenchView<'_>) -> qymcad_tool::BenchLaid` - The copies of the parts brought in and the table under them, in place of the CAD; nothing while the CAD stands.
@@ -355,11 +357,13 @@ The setups in the 3D view: the stock of every setup laid as a veil over the part
 
 ## `qymcad_machining::named`
 
-A record of the Machining's section - a setup, an operation - named as an item: by a tag of its own and its id. The
+A record of the Machining's section - a setup, an operation, a tool of the table - named as an item: by a tag of its
 
 - `pub(crate) trait SectionRecord` - A record of the section named as an item.
+- `pub(crate) trait PlanRecord` - A record of the section standing in the plan by its kind and its place: a setup, an operation.
 - `pub(crate) struct Named` - A record and its sort: what names it as an item and as a row.
 - `pub(crate) enum SetupSort` - The sorts of a setup: one.
+- `pub(crate) enum ToolSort` - The sorts of a tool of the table: one.
 - `pub(crate) enum OperationSort` - The sorts of an operation, one to a kind of [`OperationKind`].
 - `impl OperationSort`
   - `pub(crate) fn of(kind: &OperationKind) -> OperationSort` - The sort of an operation of `kind`.
@@ -371,11 +375,12 @@ A record of the Machining's section - a setup, an operation - named as an item: 
   - `const REMOVE: CamStep`
   - `fn tag(sort: SetupSort) -> &'static str`
   - `fn row(sort: SetupSort) -> &'static str`
-  - `fn row_word(sort: SetupSort) -> Key`
-  - `fn icon(sort: SetupSort) -> IconId`
   - `fn raw(self) -> u64`
   - `fn of_raw(raw: u64) -> Self`
   - `fn unnamed() -> RecordSaid`
+- `impl PlanRecord for SetupId`
+  - `fn row_word(sort: SetupSort) -> Key`
+  - `fn icon(sort: SetupSort) -> IconId`
   - `fn button() -> Option<ItemButton>`
 - `impl SectionRecord for OperationId`
   - `type Sort`
@@ -385,13 +390,25 @@ A record of the Machining's section - a setup, an operation - named as an item: 
   - `const REMOVE: CamStep`
   - `fn tag(sort: OperationSort) -> &'static str`
   - `fn row(sort: OperationSort) -> &'static str`
-  - `fn row_word(sort: OperationSort) -> Key`
-  - `fn icon(sort: OperationSort) -> IconId`
   - `fn raw(self) -> u64`
   - `fn of_raw(raw: u64) -> Self`
   - `fn unnamed() -> RecordSaid`
+- `impl PlanRecord for OperationId`
+  - `fn row_word(sort: OperationSort) -> Key`
+  - `fn icon(sort: OperationSort) -> IconId`
   - `fn button() -> Option<ItemButton>` - The program of the operation written into a file.
-- `pub(crate) enum RecordSaid` - Why a request names no record.
+- `impl SectionRecord for CamToolId`
+  - `type Sort`
+  - `const SORTS: &'static [ToolSort]`
+  - `const SLOT: &'static str`
+  - `const ROWS: &'static str`
+  - `const REMOVE: CamStep`
+  - `fn tag(sort: ToolSort) -> &'static str`
+  - `fn row(sort: ToolSort) -> &'static str`
+  - `fn raw(self) -> u64`
+  - `fn of_raw(raw: u64) -> Self`
+  - `fn unnamed() -> RecordSaid`
+- `pub(crate) enum RecordSaid` - Why a request names no record: the kind of the record it does not name.
 - `impl Said for RecordSaid`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
@@ -401,11 +418,12 @@ A record of the Machining's section - a setup, an operation - named as an item: 
 - `pub(crate) fn reopened<R: SectionRecord>(editing: Editing) -> Option<Named<R>>` - The record a tool reopened holds, when it was reopened on one of `R`.
 - `pub(crate) fn put_of<R: SectionRecord>(named: Named<R>) -> Option<SlotPut>` - The put that names `named` in its slot of a request.
 - `pub(crate) fn named<R: SectionRecord>(request: &SectionRequest) -> Result<R, Refusal>` - THE RECORD OF `R` `request` NAMES in its slot.
-- `pub(crate) fn record_row<R: SectionRecord>(place: usize, named: Named<R>) -> Option<ListItem>` - The row of the record `named`, the `place`-th of its list from 0: named by its place, opened by a double click, taken out by its cross.
-- `pub(crate) fn record_name<R: SectionRecord>(place: usize, sort: R::Sort) -> Phrase` - THE NAME OF A RECORD of `sort` standing `place`-th in its list from 0: its kind and its place from 1 ("Contour 1") - what its row shows and what a file of it is named by.
-- `pub(crate) fn record_picked<R: SectionRecord>(picked: &ListPicked) -> Option<Named<R>>` - The record of `R` a row of the plan names, and its sort; `None` for a row of none.
+- `pub(crate) fn record_row<R: PlanRecord>(place: usize, named: Named<R>) -> Option<ListItem>` - The row of the record `named`, the `place`-th of its list from 0: named by its place, opened by a double click, taken out by its cross.
+- `pub(crate) fn record_name<R: PlanRecord>(place: usize, sort: R::Sort) -> Phrase` - THE NAME OF A RECORD of `sort` standing `place`-th in its list from 0: its kind and its place from 1 ("Contour 1") - what its row shows and what a file of it is named by.
+- `pub(crate) fn record_picked<R: SectionRecord>(picked: &ListPicked) -> Option<Named<R>>` - The record of `R` a row of a list of a panel names, and its sort; `None` for a row of none.
 - `pub(crate) fn opened<R: SectionRecord>(picked: &ListPicked) -> Option<BenchAsk>` - What a double click on the row of a record asks: its tool reopened on it.
 - `pub(crate) fn removed<R: SectionRecord>(bench: &WorkbenchId, picked: &ListPicked) -> Option<BenchAsk>` - What the cross of the row of a record asks: the record removed, as one step.
+- `pub(crate) fn record_request<R: SectionRecord>(bench: &WorkbenchId, picked: &ListPicked, step: CamStep) -> Option<BenchAsk>` - THE REQUEST A BUTTON OF THE ROW OF A RECORD MAKES: the operation `step` of the section on the record the row names, as one step; `None` for a row of none.
 
 ## `qymcad_machining::output`
 
@@ -453,7 +471,7 @@ The panel "Work plan": the parts brought into the machining, each with its mark 
 - `fn name_of(view: &BenchView<'_>, part: &ImportedPart) -> Arg` - The name a row of a part shows: its part's as the CAD names it now, the name kept when it came in once the part is gone.
 - `fn row_of(view: &BenchView<'_>, standing: &[&Watched], entry: PartEntry<'_>) -> Option<ListItem>` - The row of one part.
 - `pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, code: &SectionCode) -> Vec<UiRow>` - The rows of the plan: the parts brought in, or a word of what to do while there is none.
-- `fn record_list<R: SectionRecord>(records: impl Iterator<Item = Named<R>>, standing: &[&Watched]) -> Option<UiRow>` - The list of the plan of `records`, in their order, each with the mark the last rebuild left standing on it; none while there is none.
+- `fn record_list<R: PlanRecord>(records: impl Iterator<Item = Named<R>>, standing: &[&Watched]) -> Option<UiRow>` - The list of the plan of `records`, in their order, each with the mark the last rebuild left standing on it; none while there is none.
 - `pub(crate) fn record_opened(picked: &ListPicked) -> Option<BenchAsk>` - What a double click on the row of a setup or an operation asks: its tool reopened on it.
 - `pub(crate) fn record_removed(bench: &WorkbenchId, picked: &ListPicked) -> Option<BenchAsk>` - What the cross of the row of a setup or an operation asks: it removed, as one step.
 - `pub(crate) struct RowAsk` - What a row of the plan asks of the Machining.
@@ -465,7 +483,7 @@ The Machining's section of the document: the parts brought in as copies of bodie
 
 - `pub(crate) enum CamStep` - What an operation of the section does.
 - `impl CamStep`
-  - `pub(crate) const ALL: [CamStep; 16]` - Every step, in the order they are registered.
+  - `pub(crate) const ALL: [CamStep; 18]` - Every step, in the order they are registered.
   - `pub(crate) fn name(self) -> Key` - The name of the step of the document it makes.
   - `pub(crate) fn code(self) -> &'static str` - The code of the operation.
 - `pub(crate) struct CamSectionOp` - One operation of the Machining's section.
@@ -570,6 +588,18 @@ What the tools of the Machining share: the spec of a number a field takes, the b
 - `pub(crate) struct Drafted` - An operation a tool holds, with the data of the section it is read against.
 - `pub(crate) fn checked(drafted: Result<Option<Drafted>, Refusal>, draft: impl FnOnce() -> Draft) -> Draft` - THE REQUEST OF A TOOL CHECKED BEFORE ENTER: the request `draft` makes while the operation `drafted` reads and its path computes ([`crate::path_view::path_in_world`]); else the refusal, said where the tool is, so Enter makes nothing a path refuses.
 
+## `qymcad_machining::tool_table`
+
+The panel "Tools": the table of tools of the Machining's section, each tool a row "T1 Flat end mill 6 mm, 2
+
+- `const CARD: &str` - The beginning of the code of the card of a tool: the number of its id follows.
+- `pub(crate) fn rows(view: &BenchView<'_>, code: &SectionCode) -> Vec<UiRow>` - THE ROWS OF THE PANEL OF THE TOOLS: the list of the table and the card of every tool, or a word of what to do while the table holds none.
+- `fn row_of(entry: TableTool<'_>) -> Option<ListItem>` - The row of one tool: its name, its cross, and the button of its update for a tool copied from a library.
+- `fn card_of(shelves: &dyn ShelfDoor, entry: TableTool<'_>) -> Option<UiRow>` - The card of one tool, folded: its cutter, what it is made of, where it came from.
+- `fn origin_words(shelves: &dyn ShelfDoor, origin: &ToolOrigin) -> Phrase` - Where a tool came from, in words: typed, an older file, or its library by its name while the shelf holds it.
+- `pub(crate) fn update_asked(bench: &WorkbenchId, picked: &ListPicked) -> Option<BenchAsk>` - What the button of the row of a tool asks: the tool updated from its library, as one step.
+- `pub(crate) fn remove_asked(bench: &WorkbenchId, picked: &ListPicked) -> Option<BenchAsk>` - What the cross of the row of a tool asks: the tool taken out of the table, as one step.
+
 ## `qymcad_machining::tools`
 
 THE TOOL OF AN OPERATION CHOSEN ON ITS BAR: the group "Tool" of every tool of an operation - a fresh tool of the
@@ -585,7 +615,10 @@ THE TOOL OF AN OPERATION CHOSEN ON ITS BAR: the group "Tool" of every tool of an
 - `pub(crate) fn tool_group(group: &ModeKey) -> Result<ModeGroup, KitFault>` - THE GROUP "TOOL" of the bar of an operation: the spec holds the fresh tool of the diameter typed, the take lists the tools of the table and the cutters of the shelf ([`live`]).
 - `pub(crate) struct ToolsOffered` - What the live list of the tools of an operation is read from.
 - `pub(crate) fn live(group: &ModeKey, offered: ToolsOffered<'_>, chosen: Option<&ChoiceKey>) -> LiveChoices` - THE TOOLS AN OPERATION MAY BE CUT WITH, as the choices of `group`: the fresh one of the diameter typed first, then every tool of the table that serves the job ("T1 Flat end mill 6 mm, 2 flutes"), then every cutter of a library of the shelf that serves it, by its name and its library; `chosen` listed by its key when the table and the shelf no longer hold it.
+- `pub(crate) fn tool_name(tool: &CamTool) -> Phrase` - THE NAME OF A TOOL OF THE TABLE: its number and its cutter ("T1 Flat end mill 6 mm, 2 flutes") - what its choice on a bar, its row and its card in the panel of the tools show.
 - `pub(crate) fn table_key(id: CamToolId) -> Option<ChoiceKey>` - The key of the choice of the tool of the table `id`: what a reopened operation is set to.
+- `pub(crate) fn library_of(shelves: &dyn ShelfDoor, id: &ResourceId) -> Option<ToolLibrary>` - The library of cutters of the shelf of the id `id`, if it is on the shelf and reads.
+- `pub(crate) fn updated(id: CamToolId, read: ChainRead<'_>) -> Result<ToolChangeAsk, Refusal>` - THE TOOL `id` OF THE TABLE UPDATED FROM ITS LIBRARY: its cutter copied again as the library of the shelf holds it now, its number and where it came from kept - the change of the tool every operation naming it takes.
 - `fn libraries(shelves: &dyn ShelfDoor) -> Vec<ToolLibrary>` - The libraries of cutters of the shelf that read, in the order of the shelf.
 - `pub(crate) fn chosen(request: &SectionRequest, read: ChainRead<'_>) -> Result<Option<CamTool>, Refusal>` - THE TOOL `request` CHOSE for an operation: `None` for the fresh tool of the diameter typed (or no choice); a key of neither a tool of the table nor a cutter of the shelf is gone; a tool of the table as it is; a cutter of a library copied - the tool of the table copied from it before where one is, else a fresh copy numbered one past the highest of the table.
 - `pub(crate) fn typed_and(group: &ModeKey, shown: Condition) -> Result<Condition, KitFault>` - THE CONDITION OF A FIELD OF THE FRESH TOOL: shown while the tool is the one of the diameter typed, with `shown`.

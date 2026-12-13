@@ -368,6 +368,42 @@ pub(crate) fn button_on_row(driver: &Driver, row: egui::Pos2, glyph: &str) -> Op
         .map(|rect| rect.center())
 }
 
+/// A button of a row of a list: the words the row shows and the glyph of the button.
+#[derive(Clone, Copy)]
+pub(crate) struct RowButton<'a> {
+    /// The words of the row.
+    pub(crate) words: &'a str,
+    /// The glyph of its button.
+    pub(crate) glyph: &'a str,
+}
+
+/// THE BUTTON OF THE ROW SHOWING ITS WORDS: of the widgets showing them (a title, the path bar, a card may show them
+/// too), the one with that button on its line; the check stops when none has it.
+pub(crate) fn button_of_row(driver: &Driver, button: &RowButton<'_>) -> egui::Pos2 {
+    let RowButton { words, glyph } = *button;
+    let mut rows = driver.widgets(words).into_iter().filter_map(|node| node.bounds);
+    rows.find_map(|row| button_on_row(driver, row.center(), glyph))
+        .unwrap_or_else(|| panic!("no row {words} has the button {glyph}"))
+}
+
+/// A file of a resource of the person's: its kind, its name in the folder of that kind and its text.
+pub(crate) struct ResourceFile<'a> {
+    /// The kind: its folder.
+    pub(crate) kind: qymcad_home::ResourceKind,
+    /// The name of the file.
+    pub(crate) name: &'a str,
+    /// Its text.
+    pub(crate) text: &'a str,
+}
+
+/// THE FILE `file` PUT IN THE FOLDER OF THE RESOURCES OF ITS KIND of `home`, before the program starts on it: the
+/// person's own controller, library, ...
+pub(crate) fn put_resource(home: &CheckHome, file: &ResourceFile<'_>) {
+    let folder = qymcad_home::Home::under(home.path().to_path_buf()).folder(qymcad_home::Folder::Resource(file.kind));
+    std::fs::create_dir_all(&folder).expect("the folder of the resources");
+    std::fs::write(folder.join(file.name), file.text).expect("the resource put in");
+}
+
 /// THE SHARE OF THE PIXELS the picture got differs from the one wanted in; all of them where their sizes differ: the one
 /// comparison of two pictures the checks make.
 pub(crate) fn pictures_apart(pair: qymcad_harness::Against<&qymcad_raster::Picture>) -> f64 {

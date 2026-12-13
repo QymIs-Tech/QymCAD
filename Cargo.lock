@@ -4290,6 +4290,7 @@ dependencies = [
  "qymcad-settings",
  "qymcad-shell",
  "qymcad-tool",
+ "qymcad-tooling",
  "qymcad-ui",
  "qymcad-update",
  "qymcad-value",

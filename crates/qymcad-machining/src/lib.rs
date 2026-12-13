@@ -1,7 +1,7 @@
 //! The Machining workbench: the work of a part on a machine tool, in setups and operations. The one job owned here:
 //! say to the program what the Machining contributes and when it is the workbench worked in. It is an add-on: off until
 //! the person ticks it on the page of the add-ons, and then its panel, the ticks of that panel on its page of the
-//! settings and its help come with it. It holds its head and its panel "Work plan".
+//! settings and its help come with it. It holds its head and its panels "Work plan" and "Tools".
 
 mod bring_in;
 mod chain;
@@ -23,6 +23,7 @@ mod section;
 mod setup_tool;
 mod setups;
 mod tool_parts;
+mod tool_table;
 mod tools;
 
 use std::sync::Arc;
@@ -43,6 +44,8 @@ pub const CODE: &str = "machining";
 const HELP_SECTION: &str = "machining";
 /// The code of the panel of the plan of work: the setups and their operations in the order they are cut.
 const PLAN_PANEL: &str = "plan";
+/// The code of the panel of the tools: the table of tools of the section.
+const TOOLS_PANEL: &str = "tools";
 /// The place of the Machining's section in the contents of the help: after the Assembly's (4), the reading order.
 const HELP_ORDER: u16 = 5;
 
@@ -52,6 +55,7 @@ pub struct MachiningBench {
     id: WorkbenchId,
     help: SectionId,
     plan: PanelCode,
+    tools: PanelCode,
     section: SectionCode,
 }
 
@@ -66,8 +70,9 @@ impl MachiningBench {
         let id = bench_id(CODE)?;
         let help = SectionId::new(HELP_SECTION).ok_or(KitFault::Section { name: HELP_SECTION })?;
         let plan = PanelCode::new(PLAN_PANEL)?;
+        let tools = PanelCode::new(TOOLS_PANEL)?;
         let section = SectionCode::new(CODE)?;
-        Ok(MachiningBench { id, help, plan, section })
+        Ok(MachiningBench { id, help, plan, tools, section })
     }
 
     /// WHETHER THE VIEW SHOWS WHAT THE MACHINING LAYS, the CAD aside: while it is worked in, but while "Bring part in"
@@ -88,12 +93,30 @@ impl MachiningBench {
         }
     }
 
-    /// Everything the Machining registers: its panel, the operations of its section of the document and its section of
-    /// the help.
+    /// Everything the Machining registers: its panels, its tools, the operations of its section of the document and
+    /// its section of the help.
     fn contribute(&self, reg: &mut Registrar) -> Result<(), KitFault> {
         for step in section::CamStep::ALL {
             reg.section_op(Arc::new(section::CamSectionOp::new(step, &self.section)?));
         }
+        self.register_tools(reg)?;
+        reg.panel(PanelSpec { key: self.plan.clone(), slot: PanelSlot::Left, title: builtin(key!("cam-plan-title")) });
+        reg.panel(PanelSpec {
+            key: self.tools.clone(),
+            // in the place of the cards, after them: a second column on the left would narrow the view
+            slot: PanelSlot::Cards,
+            title: builtin(key!("cam-tools-title")),
+        });
+        reg.help(WorkbenchHelp {
+            section: self.help.clone(),
+            title: builtin(key!("help-section-machining")),
+            order: HELP_ORDER,
+        });
+        Ok(())
+    }
+
+    /// The tools of the Machining, each with its command and its contract.
+    fn register_tools(&self, reg: &mut Registrar) -> Result<(), KitFault> {
         let bring_in = bring_in::BringIn::new(&self.id)?;
         reg.command(bring_in.command()?);
         reg.contract(bring_in.contract()?);
@@ -120,12 +143,6 @@ impl MachiningBench {
         reg.command(find.command()?);
         reg.contract(find.contract()?);
         reg.tool(Arc::new(find));
-        reg.panel(PanelSpec { key: self.plan.clone(), slot: PanelSlot::Left, title: builtin(key!("cam-plan-title")) });
-        reg.help(WorkbenchHelp {
-            section: self.help.clone(),
-            title: builtin(key!("help-section-machining")),
-            order: HELP_ORDER,
-        });
         Ok(())
     }
 }
@@ -168,17 +185,21 @@ impl Workbench for MachiningBench {
         DeclaredCard { title: Phrase::new(key!("wb-machining")), rows: Vec::new() }
     }
 
-    /// The plan of work: the parts brought in, each with its mark, or a word of what to do while there is none.
+    /// The plan of work: the parts brought in, each with its mark, or a word of what to do while there is none; the
+    /// table of tools.
     fn panel(&self, panel: &PanelCode, view: &BenchView<'_>) -> DeclaredPanel {
         if *panel == self.plan {
             DeclaredPanel { rows: plan::rows(view, &self.id, &self.section) }
+        } else if *panel == self.tools {
+            DeclaredPanel { rows: tool_table::rows(view, &self.section) }
         } else {
             DeclaredPanel { rows: Vec::new() }
         }
     }
 
     /// The button of the row of a part brings it in again, its cross takes it out; a double click on the row of a setup
-    /// reopens "Set up" on it, its cross removes it.
+    /// reopens "Set up" on it, its cross removes it; the button of the row of a tool updates it from its library, its
+    /// cross takes it out of the table.
     fn ui_event(&self, event: &UiEvent, view: &BenchView<'_>) -> ActOutcome {
         let asked = |step, picked| {
             plan::row_request(view, &plan::RowAsk { bench: &self.id, code: &self.section, step }, picked)
@@ -187,11 +208,13 @@ impl Workbench for MachiningBench {
             UiEvent::ListPressed(picked) => match named::record_picked::<qymcad_cam::OperationId>(picked) {
                 // the button of the row of an operation writes its program
                 Some(operation) => Some(self.written(view, operation.id)),
-                None => asked(section::CamStep::Reimport, picked),
+                None => {
+                    tool_table::update_asked(&self.id, picked).or_else(|| asked(section::CamStep::Reimport, picked))
+                }
             },
-            UiEvent::ListDeleted(picked) => {
-                plan::record_removed(&self.id, picked).or_else(|| asked(section::CamStep::Remove, picked))
-            }
+            UiEvent::ListDeleted(picked) => plan::record_removed(&self.id, picked)
+                .or_else(|| tool_table::remove_asked(&self.id, picked))
+                .or_else(|| asked(section::CamStep::Remove, picked)),
             UiEvent::ListOpened(picked) => plan::record_opened(picked),
             UiEvent::Button(_)
             | UiEvent::ChoiceMade(_)
