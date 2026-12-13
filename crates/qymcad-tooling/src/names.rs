@@ -3,7 +3,7 @@
 //! the name shown, for the shelf, the bar and the panel alike.
 
 use qymcad_phrase::{Arg, DisplayName, Key, Phrase, key};
-use qymcad_toolpath::{CutterShape, RecordName};
+use qymcad_toolpath::{CutterShape, RecordName, ToolRecord};
 
 use crate::{MaterialEntry, MaterialLibrary, ToolEntry, ToolLibrary};
 
@@ -53,11 +53,18 @@ pub fn described(shape: &CutterShape) -> Phrase {
         .with("flutes", Arg::count(shape.flutes()))
 }
 
+/// THE NAME OF A CUTTER AS SHOWN: its own, else described by its kind and sizes ([`described`]) - the one name of a
+/// cutter, for a library, the table of a section and a program alike.
+#[must_use]
+pub fn shown_tool(tool: &ToolRecord) -> DisplayName {
+    shown(&tool.name, || DisplayName::Made(described(&tool.shape)))
+}
+
 impl ToolEntry {
-    /// The name of the cutter as shown: its own, else described by its kind and sizes ([`described`]).
+    /// The name of the cutter as shown ([`shown_tool`]).
     #[must_use]
     pub fn shown(&self) -> DisplayName {
-        shown(&self.tool.name, || DisplayName::Made(described(&self.tool.shape)))
+        shown_tool(&self.tool)
     }
 }
 

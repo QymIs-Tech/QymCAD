@@ -2,7 +2,9 @@
 //! and remove an operation of a setup. The one job owned here: the check of each and the change of the section it
 //! makes, and the one check of a record of an operation, for an operation of the section and for a file read.
 
-use crate::{CamOperation, CamRefusal, CamSection, Made, OperationId, Setup, SetupId};
+use crate::{
+    CamOperation, CamRefusal, CamSection, CamTool, Made, OperationDraft, OperationId, OperationKind, Setup, SetupId,
+};
 
 /// Change the setup `id` to `setup`.
 #[derive(Clone, Debug, PartialEq)]
@@ -19,7 +21,7 @@ pub struct OperationChangeAsk {
     /// Which.
     pub id: OperationId,
     /// What it is now.
-    pub op: CamOperation,
+    pub op: OperationDraft,
 }
 
 /// An operation on a setup or an operation of the section.
@@ -31,10 +33,10 @@ pub enum RecordOp {
     ChangeSetup(SetupChangeAsk),
     /// Remove a setup and its operations.
     RemoveSetup(SetupId),
-    /// Add an operation after the last.
-    AddOperation(CamOperation),
+    /// Add an operation after the last, its tool found in the table or put in.
+    AddOperation(OperationDraft),
     /// Add operations after the last, in their order, as one step: the drillings of the holes found on a part.
-    AddOperations(Vec<CamOperation>),
+    AddOperations(Vec<OperationDraft>),
     /// Change an operation.
     ChangeOperation(OperationChangeAsk),
     /// Remove an operation.
@@ -57,10 +59,10 @@ pub(crate) fn refused(section: &CamSection, op: &RecordOp) -> Option<CamRefusal>
         RecordOp::AddSetup(setup) => section.setup_refused(setup),
         RecordOp::ChangeSetup(ask) => setup_change_refused(section, ask),
         RecordOp::RemoveSetup(id) => section.setup(*id).is_none().then_some(CamRefusal::NoSuchSetup { setup: *id }),
-        RecordOp::AddOperation(op) => section.record_refused(op, ChainAge::Current),
+        RecordOp::AddOperation(op) => section.record_refused(&op.checked(), ChainAge::Current),
         RecordOp::AddOperations(ops) => match ops.first() {
             None => Some(CamRefusal::NothingToAdd),
-            Some(_) => ops.iter().find_map(|op| section.record_refused(op, ChainAge::Current)),
+            Some(_) => ops.iter().find_map(|op| section.record_refused(&op.checked(), ChainAge::Current)),
         },
         RecordOp::ChangeOperation(ask) => operation_change_refused(section, ask),
         RecordOp::RemoveOperation(id) => {
@@ -86,14 +88,20 @@ fn setup_change_refused(section: &CamSection, ask: &SetupChangeAsk) -> Option<Ca
 
 /// Why the operation of `ask` may not change: none such, asked as it is, or its record.
 fn operation_change_refused(section: &CamSection, ask: &OperationChangeAsk) -> Option<CamRefusal> {
+    let unchanged = |held: &CamOperation| {
+        held.setup == ask.op.setup
+            && held.name == ask.op.name
+            && held.kind == ask.op.kind
+            && section.tool(held.tool).is_some_and(|tool| tool.same(&ask.op.tool))
+    };
     match section.operation(ask.id) {
         None => Some(CamRefusal::NoSuchOperation { operation: ask.id }),
-        Some(held) if *held == ask.op => Some(CamRefusal::OperationUnchanged { operation: ask.id }),
+        Some(held) if unchanged(held) => Some(CamRefusal::OperationUnchanged { operation: ask.id }),
         // a request of one kind names an operation of another: the tool of its kind changes it
         Some(held) if std::mem::discriminant(&held.kind) != std::mem::discriminant(&ask.op.kind) => {
             Some(CamRefusal::KindChanged { operation: ask.id })
         }
-        Some(_) => section.record_refused(&ask.op, ChainAge::Current),
+        Some(_) => section.record_refused(&ask.op.checked(), ChainAge::Current),
     }
 }
 
@@ -119,20 +127,20 @@ pub(crate) fn applied(section: &mut CamSection, op: &RecordOp) -> Result<Made, C
         }
         RecordOp::AddOperation(op) => {
             let id = section.fresh_operation().ok_or(CamRefusal::NoMoreIds)?;
-            section.put_operation(id, op.clone());
+            put_draft(section, id, op)?;
             Ok(Made::Operation(id))
         }
         RecordOp::AddOperations(ops) => {
             let mut made = Vec::with_capacity(ops.len());
             for op in ops {
                 let id = section.fresh_operation().ok_or(CamRefusal::NoMoreIds)?;
-                section.put_operation(id, op.clone());
+                put_draft(section, id, op)?;
                 made.push(id);
             }
             Ok(Made::Operations(made))
         }
         RecordOp::ChangeOperation(ask) => {
-            section.put_operation(ask.id, ask.op.clone());
+            put_draft(section, ask.id, &ask.op)?;
             Ok(Made::Operation(ask.id))
         }
         RecordOp::RemoveOperation(id) => {
@@ -142,12 +150,44 @@ pub(crate) fn applied(section: &mut CamSection, op: &RecordOp) -> Result<Made, C
     }
 }
 
+/// The draft `op` put under `id`, its tool found in the table or put in.
+fn put_draft(section: &mut CamSection, id: OperationId, op: &OperationDraft) -> Result<(), CamRefusal> {
+    let tool = section.tool_for(&op.tool).ok_or(CamRefusal::NoMoreIds)?;
+    section.put_operation(id, op.clone().operation(tool));
+    Ok(())
+}
+
+/// What the check of a record of an operation reads: its setup, what it does, the tool it cuts with.
+#[derive(Clone, Copy)]
+pub(crate) struct Checked<'a> {
+    /// The setup.
+    setup: SetupId,
+    /// What it does.
+    kind: &'a OperationKind,
+    /// The tool.
+    tool: &'a CamTool,
+}
+
+impl OperationDraft {
+    /// The draft as its record is checked.
+    pub(crate) fn checked(&self) -> Checked<'_> {
+        Checked { setup: self.setup, kind: &self.kind, tool: &self.tool }
+    }
+}
+
 impl CamSection {
+    /// The check of an operation the section holds: its tool held in the table, then its record
+    /// ([`CamSection::record_refused`]).
+    pub(crate) fn held_refused(&self, op: &CamOperation, age: ChainAge) -> Option<CamRefusal> {
+        let Some(tool) = self.tool(op.tool) else { return Some(CamRefusal::NoSuchTool { tool: op.tool }) };
+        self.record_refused(&Checked { setup: op.setup, kind: &op.kind, tool }, age)
+    }
+
     /// THE CHECK OF A RECORD of an operation: its setup held, the part it was taken on one the setup machines, taken
-    /// from a copy of the age `age` allows, its shape and its values taken.
-    pub(crate) fn record_refused(&self, op: &CamOperation, age: ChainAge) -> Option<CamRefusal> {
+    /// from a copy of the age `age` allows, its tool one that serves its kind, its shape and its values taken.
+    pub(crate) fn record_refused(&self, op: &Checked<'_>, age: ChainAge) -> Option<CamRefusal> {
         let Some(setup) = self.setup(op.setup) else { return Some(CamRefusal::NoSuchSetup { setup: op.setup }) };
-        let taken = op.taken();
+        let taken = op.kind.taken();
         let Some(part) = self.part(taken.part) else { return Some(CamRefusal::NoSuchPart { part: taken.part }) };
         if !setup.parts.contains(&taken.part) {
             return Some(CamRefusal::PartNotInSetup { part: taken.part, setup: op.setup });
@@ -159,6 +199,14 @@ impl CamSection {
         if !of_copy {
             return Some(op.kind.stale());
         }
-        op.kind.shape_refused().or_else(|| op.kind.values_refused().map(|value| CamRefusal::Value { value }))
+        if !op.tool.record.shape.serves(op.kind.cutter_use()) {
+            return Some(CamRefusal::ToolNotFit);
+        }
+        if let Some(value) = op.tool.record.refused() {
+            return Some(CamRefusal::Value { value });
+        }
+        op.kind
+            .shape_refused(op.tool)
+            .or_else(|| op.kind.values_refused(op.tool).map(|value| CamRefusal::Value { value }))
     }
 }

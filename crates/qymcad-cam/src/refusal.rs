@@ -95,6 +95,14 @@ pub enum CamRefusal {
     },
     /// An island of a pocket does not lie whole inside its outline.
     IslandOutside,
+    /// An operation names a tool the table of tools does not hold.
+    NoSuchTool {
+        /// The tool.
+        tool: crate::CamToolId,
+    },
+    /// The tool of an operation is not of a kind that cuts what it asks: a drill along a wall, an end mill down a
+    /// hole.
+    ToolNotFit,
     /// The curves of an engraving do not run end to end, or there is none.
     CurvesBroken,
     /// Operations asked to be added as one step, and none among them.
@@ -179,6 +187,8 @@ impl Said for CamRefusal {
             CamRefusal::OperationUnchanged { .. } => Phrase::new(key!("cam-operation-unchanged")),
             CamRefusal::KindChanged { .. } => Phrase::new(key!("cam-operation-kind-changed")),
             CamRefusal::IslandOutside => Phrase::new(key!("cam-island-outside")),
+            CamRefusal::NoSuchTool { .. } => Phrase::new(key!("cam-no-such-tool")),
+            CamRefusal::ToolNotFit => Phrase::new(key!("cam-tool-not-fit")),
             CamRefusal::NothingToAdd => Phrase::new(key!("cam-nothing-to-add")),
             CamRefusal::CurvesBroken => Phrase::new(key!("cam-curves-broken")),
             CamRefusal::HolesOfTwoDiameters => Phrase::new(key!("cam-holes-two-diameters")),
@@ -224,6 +234,8 @@ impl Said for CamRefusal {
             | CamRefusal::PartNotInSetup { .. }
             | CamRefusal::KindChanged { .. }
             | CamRefusal::IslandOutside
+            | CamRefusal::NoSuchTool { .. }
+            | CamRefusal::ToolNotFit
             | CamRefusal::NothingToAdd
             | CamRefusal::CurvesBroken
             | CamRefusal::HolesOfTwoDiameters

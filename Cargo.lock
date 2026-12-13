@@ -4418,6 +4418,7 @@ dependencies = [
  "qymcad-settings",
  "qymcad-sketch",
  "qymcad-tool",
+ "qymcad-tooling",
  "qymcad-toolpath",
  "qymcad-value",
  "qymcad-view",

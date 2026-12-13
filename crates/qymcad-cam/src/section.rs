@@ -11,10 +11,11 @@ use qymcad_math::{Placement, Span3};
 use serde::{Deserialize, Serialize};
 
 use crate::id::IdCounter;
+use crate::id::ToolKind;
 use crate::records::ChainAge;
 use crate::{
-    CamOperation, Fingerprint, OperationEntry, OperationId, OperationRecord, PartCopyId, PartRecord, Setup, SetupEntry,
-    SetupId, SetupRecord,
+    CamOperation, CamTool, CamToolId, Fingerprint, OperationEntry, OperationId, OperationRecord, PartCopyId,
+    PartRecord, Setup, SetupEntry, SetupId, SetupRecord, TableTool,
 };
 
 /// Where a part came from: the component of the CAD and the body of it that was copied.
@@ -99,6 +100,8 @@ pub struct CamSection {
     next_setup: IdCounter<SetupRecord>,
     operations: Vec<HeldOperation>,
     next_operation: IdCounter<OperationRecord>,
+    tools: BTreeMap<CamToolId, CamTool>,
+    next_tool: IdCounter<ToolKind>,
 }
 
 /// The parts of a section with the next id, as a file of an older version kept them: the section they make holds no
@@ -110,7 +113,29 @@ pub(crate) struct PartsRaw {
     pub(crate) next: IdCounter<PartRecord>,
 }
 
+/// The parts and the setups of a section with their counters and the counter of the operations, as a file of an older
+/// version kept them: the section they make holds no operation and no tool yet.
+pub(crate) struct SectionRaw {
+    /// The parts, by id.
+    pub(crate) parts: BTreeMap<PartCopyId, ImportedPart>,
+    /// The counter of the ids of the parts.
+    pub(crate) next: IdCounter<PartRecord>,
+    /// The setups, by id.
+    pub(crate) setups: BTreeMap<SetupId, Setup>,
+    /// The counter of the ids of the setups.
+    pub(crate) next_setup: IdCounter<SetupRecord>,
+    /// The counter of the ids of the operations.
+    pub(crate) next_operation: IdCounter<OperationRecord>,
+}
+
 impl CamSection {
+    /// A section of the parts and setups of an older file, its operations and tools put in by its step: checked by
+    /// [`CamSection::whole`] where it is read.
+    pub(crate) fn of_raw(raw: SectionRaw) -> CamSection {
+        let SectionRaw { parts, next, setups, next_setup, next_operation } = raw;
+        CamSection { parts, next, setups, next_setup, next_operation, ..CamSection::default() }
+    }
+
     /// A section of the parts of an older file, with no setup and no operation: checked by [`CamSection::whole`] where
     /// it is read.
     pub(crate) fn of_parts(raw: PartsRaw) -> CamSection {
@@ -199,9 +224,47 @@ impl CamSection {
         let operations = self.operations().all(|entry| {
             self.next_operation.gave(entry.id)
                 && ids.insert(entry.id)
-                && self.record_refused(entry.op, ChainAge::Kept).is_none()
+                && self.held_refused(entry.op, ChainAge::Kept).is_none()
         });
-        parts && setups && operations
+        parts && setups && operations && self.tools_whole()
+    }
+
+    /// Whether every tool of the table is whole: its id given by its counter, a number a program takes, its cutter one.
+    fn tools_whole(&self) -> bool {
+        self.tools().all(|entry| {
+            self.next_tool.gave(entry.id) && entry.tool.tool_number().is_ok() && entry.tool.record.refused().is_none()
+        })
+    }
+
+    /// The operation `op` of the section with its tool whole, as it would be asked; `None` when the table does not hold
+    /// its tool.
+    #[must_use]
+    pub fn draft(&self, op: &CamOperation) -> Option<crate::OperationDraft> {
+        let tool = self.tool(op.tool)?.clone();
+        Some(crate::OperationDraft { setup: op.setup, name: op.name.clone(), tool, kind: op.kind.clone() })
+    }
+
+    /// The tools of the table, by id.
+    pub fn tools(&self) -> impl Iterator<Item = TableTool<'_>> {
+        self.tools.iter().map(|(id, tool)| TableTool { id: *id, tool })
+    }
+
+    /// One tool.
+    #[must_use]
+    pub fn tool(&self, id: CamToolId) -> Option<&CamTool> {
+        self.tools.get(&id)
+    }
+
+    /// THE ID OF `tool` IN THE TABLE: of the tool held that is it ([`CamTool::same`]), else a fresh one it is put
+    /// under; `None` when every id was given. The one door a tool enters the table by, for an operation added and a
+    /// file of an older version alike.
+    pub(crate) fn tool_for(&mut self, tool: &CamTool) -> Option<CamToolId> {
+        if let Some(held) = self.tools().find(|entry| entry.tool.same(tool)) {
+            return Some(held.id);
+        }
+        let id = self.next_tool.fresh()?;
+        self.tools.insert(id, tool.clone());
+        Some(id)
     }
 
     /// Puts `part` under `id`.

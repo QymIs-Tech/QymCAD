@@ -343,7 +343,7 @@ fn every_kind_of_cutter_has_its_class_serves_its_jobs_and_has_its_sizes_checked(
         }
         assert_eq!(kind.shape.refused(), None, "{:?} refused", kind.shape);
         assert_eq!(kind.broken.refused(), Some(kind.refused), "{:?}", kind.broken);
-        let strategy = kind.shape.flat_end_mill().is_some() || kind.shape.twist_drill().is_some();
+        let strategy = kind.shape.flat_end_mill().is_ok() || kind.shape.twist_drill().is_ok();
         let flat_or_drill = matches!(kind.shape, CutterShape::FlatEnd(_) | CutterShape::Drill(_));
         assert_eq!(strategy, flat_or_drill, "{:?}: a strategy cuts with a flat end mill or a drill", kind.shape);
     }

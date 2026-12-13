@@ -7,18 +7,16 @@
 use qymcad_curve2::{Contour, Curve, TaggedEdge};
 use qymcad_doc::{AnyId, ContourRec, EntityRec, Id, SketchRec, TextRec};
 use qymcad_math::{Bits128, Frame3, Length};
-use qymcad_toolpath::{FlatEndMillSize, InputRefusal};
+use qymcad_toolpath::InputRefusal;
 use serde::{Deserialize, Serialize};
 
-use crate::{CamRefusal, Cutter, HeightAt, HeightFrom, JobValues, OpHeights, OpRates, PartCopyId};
+use crate::{CamRefusal, HeightAt, HeightFrom, JobValues, OpHeights, OpRates, PartCopyId};
 
 /// THE ENGRAVING as the document keeps it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct EngraveRecord {
     /// The curves it runs along.
     pub curves: CurvesTaken,
-    /// The cutter.
-    pub cutter: Cutter,
     /// The four heights; the chain is the plane of the curves.
     pub heights: OpHeights,
     /// How deep each pass cuts below the one before.
@@ -152,10 +150,6 @@ pub fn runs_print(plane: Frame3, runs: &[CurveRun]) -> Bits128 {
     Bits128::of(qymcad_doc::record_digest(&Printed { plane, runs }))
 }
 
-/// The cutter of a fresh engraving: T1, 1 mm, two flutes 3 mm long - an engraver of a router in wood and plastics.
-const ENGRAVER: Cutter =
-    Cutter { number: 1, size: FlatEndMillSize { diameter: Length::mm(1.0), flutes: 2, flute_length: Length::mm(3.0) } };
-
 /// The depth of a fresh engraving below its curves, mm: a line that reads in wood and plastics.
 pub const FIRST_DEPTH: f64 = 0.5;
 
@@ -163,13 +157,12 @@ pub const FIRST_DEPTH: f64 = 0.5;
 const ENGRAVER_RATES: OpRates = OpRates { cut: 400.0, plunge: 100.0, spindle: 18_000.0 };
 
 impl EngraveRecord {
-    /// A fresh engraving along `curves`: the engraver, clearance 10 and retract 5 over the stock, from the plane of the
-    /// curves down by [`FIRST_DEPTH`] in one pass, 400 mm/min along, 100 down, 18 000 rpm.
+    /// A fresh engraving along `curves`: clearance 10 and retract 5 over the stock, from the plane of the curves down by
+    /// [`FIRST_DEPTH`] in one pass, 400 mm/min along, 100 down, 18 000 rpm - the rates of an engraver of 1 mm in wood.
     #[must_use]
     pub fn of(curves: CurvesTaken) -> EngraveRecord {
         EngraveRecord {
             curves,
-            cutter: ENGRAVER,
             heights: OpHeights {
                 top: HeightAt { from: HeightFrom::Chain, offset: Length::mm(0.0) },
                 bottom: HeightAt { from: HeightFrom::Chain, offset: Length::mm(-FIRST_DEPTH) },
@@ -180,12 +173,12 @@ impl EngraveRecord {
         }
     }
 
-    /// The values every cut of the engraving takes ([`JobValues`]).
+    /// The values every cut of the engraving takes with `tool` ([`JobValues`]).
     ///
     /// # Errors
     ///
     /// The refusal of the first maker that refuses.
-    pub fn job_values(&self) -> Result<JobValues, InputRefusal> {
-        JobValues::of(crate::operation::CutAsk { cutter: self.cutter, step_down: self.step_down, rates: self.rates })
+    pub fn job_values(&self, tool: &crate::CamTool) -> Result<JobValues, InputRefusal> {
+        JobValues::of(crate::operation::CutAsk { tool, step_down: self.step_down, rates: self.rates })
     }
 }

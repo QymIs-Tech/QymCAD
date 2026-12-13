@@ -9,7 +9,7 @@ use qymcad_math::Point3;
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_tool::{Aim, FieldKey, code};
 
-use crate::machining::{cam_operations, pixels_of};
+use crate::machining::{cam_section, pixels_of};
 
 /// The pixels of the picture of the view near the colours a drilling is drawn in: its moves through the air and its
 /// strokes down.
@@ -24,12 +24,23 @@ fn drill_on_the_rim(driver: &mut Driver) {
     qymcad_harness::run_on(driver, run).expect("the command run on the rim of the hole");
 }
 
-/// The drillings the section holds.
-fn drillings(driver: &Driver) -> Vec<DrillRecord> {
-    cam_operations(driver, |kind| match kind {
-        OperationKind::Drill(drill) => Some(drill.clone()),
-        OperationKind::Contour(_) | OperationKind::Pocket(_) | OperationKind::Engrave(_) => None,
-    })
+/// A drilling the section holds: its record and the diameter of its drill, mm.
+struct DrillMade {
+    holes: DrillRecord,
+    drill: f64,
+}
+
+/// The drillings the section holds, each with the diameter of the drill of the table it names.
+fn drillings(driver: &Driver) -> Vec<DrillMade> {
+    let section = cam_section(driver);
+    section
+        .operations()
+        .filter_map(|entry| {
+            let OperationKind::Drill(record) = &entry.op.kind else { return None };
+            let drill = section.tool(entry.op.tool)?.diameter().mm;
+            Some(DrillMade { holes: record.clone(), drill })
+        })
+        .collect()
 }
 
 #[test]
@@ -45,8 +56,8 @@ fn the_rim_of_a_hole_selected_before_drill_holes_is_drilled_by_a_drill_of_its_di
     driver.settle().expect("the program comes to rest");
     let made = drillings(&driver);
     assert_eq!(made.len(), 1, "one drilling is made");
-    assert_eq!(made[0].holes.holes.len(), 1, "the hole of the rim is not the one drilled");
-    assert!((made[0].drill.size.diameter.mm - 20.0).abs() <= qymcad_math::tol::SAME_POINT.mm, "the drill");
+    assert_eq!(made[0].holes.holes.holes.len(), 1, "the hole of the rim is not the one drilled");
+    assert!((made[0].drill - 20.0).abs() <= qymcad_math::tol::SAME_POINT.mm, "the drill");
     assert_eq!(driver.undo_steps().expect("the steps"), steps + 1, "the drilling is not one step");
     driver.undo().expect("undo");
     driver.settle().expect("the program comes to rest");
@@ -71,7 +82,7 @@ fn a_drilling_is_reopened_from_its_row_by_its_own_tool_and_its_drill_changed_in_
     driver.settle().expect("the program comes to rest");
     let made = drillings(&driver);
     assert_eq!(made.len(), 1, "the drilling reopened was made again or lost, not changed");
-    assert!((made[0].drill.size.diameter.mm - 12.0).abs() <= qymcad_math::tol::SAME_POINT.mm, "the drill typed");
+    assert!((made[0].drill - 12.0).abs() <= qymcad_math::tol::SAME_POINT.mm, "the drill typed");
     assert_eq!(driver.undo_steps().expect("the steps"), steps + 1, "the change is not one step");
     driver.quit();
 }
@@ -88,7 +99,7 @@ fn find_holes_on_the_block_drills_its_hole_as_one_step_and_undo_takes_it_back() 
     qymcad_harness::run_on(&mut driver, run).expect("the holes found");
     let made = drillings(&driver);
     assert_eq!(made.len(), 1, "one drilling to the one diameter");
-    assert_eq!(made[0].holes.holes.len(), 1, "the hole of the block");
+    assert_eq!(made[0].holes.holes.holes.len(), 1, "the hole of the block");
     assert_eq!(driver.undo_steps().expect("the steps"), steps + 1, "not one step");
     driver.undo().expect("undo");
     driver.settle().expect("the program comes to rest");
@@ -156,7 +167,7 @@ fn find_holes_makes_a_drilling_of_each_diameter_and_counts_the_hole_it_cannot_dr
     driver.settle().expect("the program comes to rest");
     let mut made: Vec<Drilled> = drillings(&driver)
         .iter()
-        .map(|drill| Drilled { diameter: drill.drill.size.diameter.mm, holes: drill.holes.holes.len() })
+        .map(|made| Drilled { diameter: made.drill, holes: made.holes.holes.holes.len() })
         .collect();
     made.sort_by(|a, b| a.diameter.total_cmp(&b.diameter));
     assert_eq!(made.len(), 2, "not a drilling to each diameter: {made:?}");
@@ -181,7 +192,10 @@ fn same_diameter_takes_every_hole_of_the_diameter_picked_and_no_other() {
     driver.settle().expect("the program comes to rest");
     let made = drillings(&driver);
     assert_eq!(made.len(), 1, "one drilling");
-    assert_eq!(made[0].holes.holes.len(), 2, "not every hole of 6, or another: {:?}", made[0].holes.holes);
-    assert!(made[0].holes.holes.iter().all(|hole| (hole.diameter.mm - 6.0).abs() < 1e-6), "a hole of another diameter");
+    assert_eq!(made[0].holes.holes.holes.len(), 2, "not every hole of 6, or another: {:?}", made[0].holes.holes);
+    assert!(
+        made[0].holes.holes.holes.iter().all(|hole| (hole.diameter.mm - 6.0).abs() < 1e-6),
+        "a hole of another diameter"
+    );
     driver.quit();
 }

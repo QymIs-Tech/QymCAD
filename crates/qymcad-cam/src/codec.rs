@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::{CamRefusal, CamSection};
 
 /// The version of the section this build writes and reads.
-pub const SECTION_VERSION: u32 = 4;
+pub const SECTION_VERSION: u32 = 5;
 
 /// The file as written: its version beside the data.
 #[derive(Serialize, Deserialize)]
@@ -35,6 +35,15 @@ struct SectionFileV2 {
     section: crate::v2::SectionV2,
 }
 
+/// A file of version 3 or 4: every operation held its own cutter ([`crate::v4`]).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SectionFileV4 {
+    #[expect(dead_code, reason = "read by `VersionOnly` first; named here so the file's every field is known")]
+    version: u32,
+    section: crate::v4::SectionV4,
+}
+
 /// The version of a file alone, read first, so a newer file is refused by its version and not by a field this build
 /// lacks.
 #[derive(Deserialize)]
@@ -56,8 +65,9 @@ pub fn read_section(bytes: &[u8]) -> Result<CamSection, CamRefusal> {
     if head.version > SECTION_VERSION {
         return Err(CamRefusal::Newer { found: head.version, reads: SECTION_VERSION });
     }
-    // the steps of the versions in order: 1 -> 2 -> 3 -> 4; version 4 added kinds of operation and changed none of
-    // version 3, so a file of version 3 is read as it is
+    // the steps of the versions in order: 1 -> 2 -> 3 -> 5; version 4 added kinds of operation and changed none of
+    // version 3, so a file of version 3 is read as one of version 4, and both take the step that puts their cutters in
+    // the table of tools
     let section = match head.version {
         1 => {
             let file: SectionFileV1 = ron::de::from_bytes(bytes).map_err(|_| CamRefusal::Unreadable)?;
@@ -67,7 +77,11 @@ pub fn read_section(bytes: &[u8]) -> Result<CamSection, CamRefusal> {
             let file: SectionFileV2 = ron::de::from_bytes(bytes).map_err(|_| CamRefusal::Unreadable)?;
             file.section.raised()
         }
-        3 | SECTION_VERSION => {
+        3 | 4 => {
+            let file: SectionFileV4 = ron::de::from_bytes(bytes).map_err(|_| CamRefusal::Unreadable)?;
+            file.section.raised(head.version).map_err(|_| CamRefusal::Unreadable)?
+        }
+        SECTION_VERSION => {
             let file: SectionFile = ron::de::from_bytes(bytes).map_err(|_| CamRefusal::Unreadable)?;
             file.section
         }

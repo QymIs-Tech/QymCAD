@@ -5,7 +5,8 @@
 //! preview of the tool make.
 
 use qymcad_cam::{
-    CamOperation, ContourRecord, ContourSide, HeightAt, HeightFrom, OpLeads, OperationKind, PocketRecord, SetupId,
+    CamTool, ContourRecord, ContourSide, HeightAt, HeightFrom, OpLeads, OperationDraft, OperationKind, PocketRecord,
+    SetupId,
 };
 use qymcad_doc::Refusal;
 use qymcad_math::Length;
@@ -58,14 +59,16 @@ impl Said for CutSaid {
 pub(crate) struct OperationAsked {
     /// The setup of the part the chain lies on: the last one made of it.
     pub(crate) setup: SetupId,
+    /// The tool it cuts with.
+    pub(crate) tool: CamTool,
     /// The record of its kind.
     pub(crate) kind: OperationKind,
 }
 
 impl OperationAsked {
-    /// The operation asked, before it is made: unnamed, in its setup.
-    pub(crate) fn operation(&self) -> CamOperation {
-        CamOperation { setup: self.setup, name: None, kind: self.kind.clone() }
+    /// The operation asked, before it is made: unnamed, in its setup, its tool whole.
+    pub(crate) fn operation(&self) -> OperationDraft {
+        OperationDraft { setup: self.setup, name: None, tool: self.tool.clone(), kind: self.kind.clone() }
     }
 }
 
@@ -77,11 +80,11 @@ struct CutTyped {
     bottom: Option<HeightAt>,
 }
 
-/// A fresh contour `record` with the values `typed` and its side: the step down and the arc leads half the cutter.
-fn contour_typed(record: ContourRecord, typed: CutTyped, side: ContourSide) -> ContourRecord {
+/// A fresh contour `record` cut with `tool`, with the values `typed` and its side: the step down and the arc leads
+/// half the cutter.
+fn contour_typed(record: ContourRecord, tool: &CamTool, typed: CutTyped, side: ContourSide) -> ContourRecord {
     let mut record = record;
-    record.cutter.size.diameter = typed.diameter.unwrap_or(record.cutter.size.diameter);
-    let half = record.cutter.radius();
+    let half = tool.radius();
     record.step_down = typed.step.unwrap_or(half);
     record.leads = OpLeads::Arc { radius: half };
     record.heights.bottom = typed.bottom.unwrap_or(record.heights.bottom);
@@ -89,11 +92,10 @@ fn contour_typed(record: ContourRecord, typed: CutTyped, side: ContourSide) -> C
     record
 }
 
-/// A fresh pocket `record` with the values `typed`: the step down half the cutter.
-fn pocket_typed(record: PocketRecord, typed: CutTyped) -> PocketRecord {
+/// A fresh pocket `record` cut with `tool`, with the values `typed`: the step down half the cutter.
+fn pocket_typed(record: PocketRecord, tool: &CamTool, typed: CutTyped) -> PocketRecord {
     let mut record = record;
-    record.cutter.size.diameter = typed.diameter.unwrap_or(record.cutter.size.diameter);
-    record.step_down = typed.step.unwrap_or(record.cutter.radius());
+    record.step_down = typed.step.unwrap_or(tool.radius());
     record.heights.bottom = typed.bottom.unwrap_or(record.heights.bottom);
     record
 }
@@ -133,20 +135,21 @@ fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Re
         step: number(STEP)?.map(Length::mm),
         bottom: number(DEPTH)?.map(|depth| HeightAt { from: HeightFrom::StockTop, offset: Length::mm(-depth) }),
     };
+    let tool = CamTool::fresh_end_mill().typed(typed.diameter);
     let kind = match sort {
         CutSort::Contour => {
             let inside = request.switches.iter().any(|switch| switch.key.as_str() == INSIDE && switch.is == Lit::On);
             let side = if inside { ContourSide::Inside } else { ContourSide::Outside };
-            OperationKind::Contour(contour_typed(ContourRecord::of(region.outline), typed, side))
+            OperationKind::Contour(contour_typed(ContourRecord::of(region.outline, &tool), &tool, typed, side))
         }
         CutSort::Pocket => {
-            let record = pocket_typed(PocketRecord::of(region.outline, region.islands), typed);
-            let across = record.cutter.size.diameter.mm;
+            let record = pocket_typed(PocketRecord::of(region.outline, region.islands, &tool), &tool, typed);
+            let across = tool.diameter().mm;
             let stepover = number(STEPOVER)?.map_or(Length::mm(across * PocketRecord::STEPOVER_SHARE), Length::mm);
             OperationKind::Pocket(PocketRecord { stepover, ..record })
         }
     };
-    Ok(OperationAsked { setup, kind })
+    Ok(OperationAsked { setup, tool, kind })
 }
 
 /// The sorts of operation cut along a chain by a flat end mill: one tool each.

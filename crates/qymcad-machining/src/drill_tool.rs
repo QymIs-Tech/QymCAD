@@ -276,7 +276,7 @@ impl Tool for DrillTool {
             // the drill the diameter of the holes, the peck a diameter of the drill as the reading takes it
             derived.defaults = vec![
                 FieldSet { field: self.diameter.clone(), input: ValueInput::Literal(hole.diameter.mm) },
-                FieldSet { field: self.peck.clone(), input: ValueInput::Literal(record.drill.size.diameter.mm) },
+                FieldSet { field: self.peck.clone(), input: ValueInput::Literal(op.tool.diameter().mm) },
                 FieldSet { field: self.dwell.clone(), input: ValueInput::Literal(crate::drills::FRESH_DWELL) },
             ];
         }
@@ -319,7 +319,8 @@ impl Tool for DrillTool {
         });
         state.slots.insert(self.holes.clone(), SlotFill::of(walls.collect()));
         let kept = |number: f64| FieldEntry::of_input(&ValueInput::Literal(number), FieldOrigin::Reopened);
-        state.fields.insert(self.diameter.clone(), kept(record.drill.size.diameter.mm));
+        let tool = section.tool(op.tool).ok_or_else(|| target.gone())?;
+        state.fields.insert(self.diameter.clone(), kept(tool.diameter().mm));
         match record.cycle {
             DrillCycleKind::Drill => {}
             DrillCycleKind::Dwell { seconds } => {

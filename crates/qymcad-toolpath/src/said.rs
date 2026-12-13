@@ -30,6 +30,8 @@ impl Said for InputRefusal {
             InputRefusal::TipAngleOutOfRange { angle } => {
                 Phrase::new(key!("toolpath-tip-angle-out-of-range")).with("angle", Arg::Angle(angle.to_degrees()))
             }
+            InputRefusal::NotFlatEndMill => Phrase::new(key!("toolpath-not-flat-end-mill")),
+            InputRefusal::NotTwistDrill => Phrase::new(key!("toolpath-not-twist-drill")),
             InputRefusal::CornerPastRadius { corner, radius } => Phrase::new(key!("toolpath-corner-past-radius"))
                 .with("corner", Arg::length(corner.mm))
                 .with("radius", Arg::length(radius.mm)),
@@ -100,6 +102,8 @@ impl Said for InputRefusal {
             | InputRefusal::ToolNumberZero
             | InputRefusal::StepDownNotPositive { .. }
             | InputRefusal::TipAngleOutOfRange { .. }
+            | InputRefusal::NotFlatEndMill
+            | InputRefusal::NotTwistDrill
             | InputRefusal::CornerPastRadius { .. }
             | InputRefusal::IncludedAngleOutOfRange { .. }
             | InputRefusal::TipPastDiameter { .. }

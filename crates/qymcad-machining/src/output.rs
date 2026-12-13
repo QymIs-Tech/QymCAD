@@ -4,10 +4,10 @@
 //! operation's place in the plan. The one job owned here: one operation made the bytes of one file the person chooses
 //! where to write.
 
-use qymcad_cam::{CamSection, OperationId, PathWork, ToolShape};
+use qymcad_cam::{CamSection, OperationId, PathWork};
 use qymcad_doc::Refusal;
 use qymcad_home::Resource as _;
-use qymcad_phrase::{Arg, DisplayName, Phrase, Said, ShownWords, Tone, key};
+use qymcad_phrase::{DisplayName, Phrase, Said, ShownWords, Tone, key};
 use qymcad_post::{Controller, Job, ProgramInfo, ProgramUnits, emit};
 use qymcad_tool::{BenchFile, ShelfDoor};
 use qymcad_toolpath::{ProgramWriter, Spindle, SpindleTurn, ToolChange};
@@ -75,19 +75,16 @@ pub(crate) fn file_of(
     let words = writing.words;
     let gone = || told(&OutputSaid::NoOperation);
     let place = section.operations().position(|entry| entry.id == operation).ok_or_else(gone)?;
-    let op = section.operation(operation).ok_or_else(gone)?;
-    let path = crate::path_view::path_of(op, section)?;
+    let held = section.operation(operation).ok_or_else(gone)?;
+    let op = crate::path_view::held_draft(held, section)?;
+    let path = crate::path_view::path_of(&op, section)?;
     let setup = section.setup(op.setup).ok_or_else(gone)?;
-    let values = op.kind.tool().map_err(|refusal| told(&refusal))?;
+    let values = op.kind.tool(&op.tool).map_err(|refusal| told(&refusal))?;
     let diameter = values.diameter;
-    let size = Arg::length_digits(diameter.length().mm);
-    let named = match values.shape {
-        ToolShape::FlatEndMill => key!("cam-tool-flat-end-mill"),
-        ToolShape::TwistDrill => key!("cam-tool-drill"),
-    };
-    let about = Phrase::new(named).with("diameter", size);
+    // the tool said by its one name: its own, else its kind, diameter and flutes
+    let about = qymcad_tooling::shown_tool(&op.tool.record);
     let mut writer = ProgramWriter::new();
-    writer.tool_change(ToolChange { number: values.number, about: DisplayName::Made(about), diameter });
+    writer.tool_change(ToolChange { number: values.number, about, diameter });
     let spindle = Spindle::On { speed: values.spindle, turn: SpindleTurn::Clockwise };
     writer.spindle(spindle).map_err(|refusal| told(&refusal))?;
     match &path.work {

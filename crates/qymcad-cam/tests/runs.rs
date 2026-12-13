@@ -13,11 +13,11 @@ use std::sync::Arc;
 
 use proptest::prelude::*;
 use qymcad_cam::{
-    Bring, CamOp, CamOperation, CamRefusal, CamSection, ChainEdge, ChainTaken, ContourRecord, CopyHeld, CurveRun,
+    Bring, CamOp, CamRefusal, CamSection, CamTool, ChainEdge, ChainTaken, ContourRecord, CopyHeld, CurveRun,
     CurvesTaken, DrillRecord, EngraveRecord, HoleEndKept, HoleTaken, HolesTaken, ImportAsk, IslandTaken, Made, Margins,
-    MarginsAsked, OperationChangeAsk, OperationId, OperationKind, PartCopyId, PartExtent, PartSource, PocketRecord,
-    RecordOp, ReimportAsk, RemoveAsk, SECTION_VERSION, Setup, SetupChangeAsk, SetupId, SketchSource, ZeroAt, apply,
-    check, copy_name, read_section, write_section,
+    MarginsAsked, OperationChangeAsk, OperationDraft, OperationId, OperationKind, PartCopyId, PartExtent, PartSource,
+    PocketRecord, RecordOp, ReimportAsk, RemoveAsk, SECTION_VERSION, Setup, SetupChangeAsk, SetupId, SketchSource,
+    ZeroAt, apply, check, copy_name, read_section, write_section,
 };
 use qymcad_curve2::{Closure, Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, ComponentRec, Id, IdAlloc, Name, NameId, Node, Section};
@@ -239,18 +239,26 @@ fn raw_margins(asked: MarginsAsked) -> Margins {
     })
 }
 
-/// The operation of a draw.
-fn operation_of(section: &CamSection, draw: OperationDraw) -> CamOperation {
+/// The operation of a draw: its tool the fresh one of its kind - a drill along a wall, an end mill down a hole, where
+/// the step drawn is a multiple of four, as a file could hold it - in a size the step draws.
+fn operation_of(section: &CamSection, draw: OperationDraw) -> OperationDraft {
     let part = pick(section, draw.part);
     let step_down = Length::mm(f64::from(draw.step) / 2.0);
-    let kind = match draw.kind {
+    let mill = CamTool::fresh_end_mill().with_diameter(Length::mm(f64::from(draw.step) + 2.0));
+    let drill = CamTool::fresh_drill(Length::mm(f64::from(draw.step) + 1.0));
+    let unfit = draw.step.is_multiple_of(4);
+    let setup = pick_setup(section, draw.setup);
+    let draft = |tool, kind| OperationDraft { setup, name: None, tool, kind };
+    match draw.kind {
         KindDraw::Contour => {
-            OperationKind::Contour(ContourRecord { step_down, ..ContourRecord::of(square(draw.chain, part)) })
+            let record = ContourRecord { step_down, ..ContourRecord::of(square(draw.chain, part), &mill) };
+            draft(if unfit { drill } else { mill }, OperationKind::Contour(record))
         }
         KindDraw::Pocket(closure) => {
             let island = square(ChainDraw { size: draw.chain.size / 2, closure, ..draw.chain }, part);
             let islands = vec![IslandTaken { edges: island.edges }];
-            OperationKind::Pocket(PocketRecord { step_down, ..PocketRecord::of(square(draw.chain, part), islands) })
+            let record = PocketRecord { step_down, ..PocketRecord::of(square(draw.chain, part), islands, &mill) };
+            draft(mill, OperationKind::Pocket(record))
         }
         KindDraw::Drill => {
             let corners = square(draw.chain, part).edges;
@@ -271,7 +279,7 @@ fn operation_of(section: &CamSection, draw: OperationDraw) -> CamOperation {
             if draw.chain.closure == Closure::Open {
                 record.holes.holes.clear();
             }
-            OperationKind::Drill(record)
+            draft(if unfit { mill } else { drill }, OperationKind::Drill(record))
         }
         KindDraw::Engrave => {
             let mut curves: Vec<Curve> = square(draw.chain, part).edges.into_iter().map(|edge| edge.curve).collect();
@@ -282,10 +290,12 @@ fn operation_of(section: &CamSection, draw: OperationDraw) -> CamOperation {
             let sketch = ron::from_str("1").expect("an id");
             let source = SketchSource { sketch, picks: Vec::new(), print: Bits128::of(0) };
             let taken = CurvesTaken { part, plane: Frame3::WORLD, runs: vec![CurveRun { curves }], source };
-            OperationKind::Engrave(EngraveRecord { step_down, ..EngraveRecord::of(taken) })
+            draft(
+                CamTool::fresh_engraver(),
+                OperationKind::Engrave(EngraveRecord { step_down, ..EngraveRecord::of(taken) }),
+            )
         }
-    };
-    CamOperation { setup: pick_setup(section, draw.setup), name: None, kind }
+    }
 }
 
 /// The operation of a draw.
@@ -495,7 +505,8 @@ proptest! {
         }
         let applied = apply(&CamSection::default(), &CamOp::Import(ImportAsk { bodies })).expect("brought in");
         let text = String::from_utf8(applied.change.main.to_vec()).expect("text");
-        let old = common::as_version(&text, &["placed", "extent", "setups", "next_setup", "operations", "next_operation"], 1);
+        let fields = ["placed", "extent", "setups", "next_setup", "operations", "next_operation", "tools", "next_tool"];
+        let old = common::as_version(&text, &fields, 1);
         prop_assert!(!old.contains("placed"), "the place was not taken out: {old}");
         let read = read_section(old.as_bytes()).expect("a section of version 1 reads");
         prop_assert_eq!(read.parts().count(), applied.section.parts().count());

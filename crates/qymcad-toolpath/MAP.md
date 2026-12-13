@@ -35,8 +35,8 @@ THE CUTTERS A LIBRARY KEEPS: the kind of a tool with its own named sizes - a fla
   - `pub fn diameter(&self) -> Length` - The cutting diameter: the D of every rate.
   - `pub fn flutes(&self) -> u32` - How many flutes cut: the z of a feed per tooth.
   - `pub fn refused(&self) -> Option<InputRefusal>` - WHY THE SIZES ARE NO CUTTER: the first rule of its kind they break, or `None`.
-  - `pub fn flat_end_mill(&self) -> Option<FlatEndMill>` - The flat end mill a strategy of walls cuts with, when the cutter is one and its sizes hold.
-  - `pub fn twist_drill(&self) -> Option<TwistDrill>` - The twist drill a drilling cuts with, when the cutter is one and its sizes hold.
+  - `pub fn flat_end_mill(&self) -> Result<FlatEndMill, InputRefusal>` - THE FLAT END MILL a strategy of walls cuts with.
+  - `pub fn twist_drill(&self) -> Result<TwistDrill, InputRefusal>` - THE TWIST DRILL a drilling cuts with.
 - `fn round_refused(size: RoundTipSize) -> Option<InputRefusal>` - The sizes of a round tip, as the flat end mill of the same numbers is checked: one rule of diameter, flutes and flute length for every end mill.
 - `fn corner_refused(size: BullNoseSize) -> Option<InputRefusal>` - The corner of a bull nose: above zero and at most the radius of the end mill of its sizes.
 - `fn cone_refused(size: ConeSize) -> Option<InputRefusal>` - A cone: its diameter, at least one flute, its angle above 0 and under 180 deg, its tip from zero to under the diameter.

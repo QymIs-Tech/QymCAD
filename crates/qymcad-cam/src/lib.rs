@@ -29,21 +29,23 @@ mod records;
 mod refusal;
 mod section;
 mod setup;
+mod tool;
 mod v1;
 mod v2;
+mod v4;
 
 pub use codec::{SECTION_VERSION, read_section, write_section};
 pub use drill::{
-    CycleBack, DrillBit, DrillBottom, DrillCycleKind, DrillCycles, DrillHeights, DrillInput, DrillRates, DrillRecord,
+    CycleBack, DrillBottom, DrillCycleKind, DrillCycles, DrillHeights, DrillInput, DrillRates, DrillRecord,
     DrillValues, HoleEndKept, HoleTaken, HolesTaken, drill_cycles,
 };
 pub use engrave::{CurveRun, CurvesTaken, EngraveRecord, FIRST_DEPTH, SketchPick, SketchSource, runs_print};
-pub use id::{CamId, OperationId, OperationRecord, PartCopyId, PartRecord, SetupId, SetupRecord};
+pub use id::{CamId, CamToolId, OperationId, OperationRecord, PartCopyId, PartRecord, SetupId, SetupRecord, ToolKind};
 pub use op::{Applied, Bring, CamOp, CopyHeld, ImportAsk, Made, ReimportAsk, RemoveAsk, apply, check};
 pub use operation::{
-    CamOperation, ChainEdge, ChainTaken, ContourRecord, ContourSide, CutView, Cutter, HeightAt, HeightFrom,
-    IslandTaken, JobValues, OpHeights, OpLeads, OpRates, OperationEntry, OperationKind, PocketRecord, TakenFrom,
-    ToolShape, ToolValues,
+    CamOperation, ChainEdge, ChainTaken, ContourRecord, ContourSide, CutView, HeightAt, HeightFrom, IslandTaken,
+    JobValues, OpHeights, OpLeads, OpRates, OperationDraft, OperationEntry, OperationKind, PocketRecord, TakenFrom,
+    ToolValues,
 };
 pub use path::{OperationInput, PathInput, PathOf, PathWork, PocketInput, contour_path, operation_path, pocket_path};
 pub use print::{Drift, Fingerprint, Seen, drift};
@@ -51,3 +53,4 @@ pub use records::{OperationChangeAsk, RecordOp, SetupChangeAsk};
 pub use refusal::CamRefusal;
 pub use section::{CamSection, ImportedPart, PartEntry, PartExtent, PartSource, copy_name};
 pub use setup::{Margins, MarginsAsked, Setup, SetupEntry, SetupLaid, Stock, TopCorner, ZeroAt};
+pub use tool::{CamTool, TableTool, ToolOrigin};

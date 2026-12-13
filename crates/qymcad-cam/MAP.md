@@ -10,6 +10,7 @@ The bytes of the CAM section: the main file of the add-on's section in the bundl
 - `struct SectionFile` - The file as written: its version beside the data.
 - `struct SectionFileV1` - A file of version 1: its parts kept no place ([`crate::v1`]).
 - `struct SectionFileV2` - A file of version 2: its parts kept no measure, it kept no setup and no operation ([`crate::v2`]).
+- `struct SectionFileV4` - A file of version 3 or 4: every operation held its own cutter ([`crate::v4`]).
 - `struct VersionOnly` - The version of a file alone, read first, so a newer file is refused by its version and not by a field this build lacks.
 - `pub fn read_section(bytes: &[u8]) -> Result<CamSection, CamRefusal>` - The section read from `bytes`.
 - `pub fn write_section(section: &CamSection) -> Result<Vec<u8>, CamRefusal>` - The bytes of `section`.
@@ -22,25 +23,21 @@ The drilling of holes of a part as the document keeps it, and its path. The one 
 - `pub struct HolesTaken` - The holes of a drilling as they were taken: their copy, and each hole in the frame of the copy.
 - `pub struct HoleTaken` - One hole as taken, in the frame of the copy.
 - `pub enum HoleEndKept` - How a hole taken ends, as the document keeps it.
-- `pub struct DrillBit` - The drill of a drilling, as typed.
 - `pub enum DrillCycleKind` - How a drilling goes down each hole, as the document keeps it.
 - `pub struct DrillHeights` - The heights of a drilling.
 - `pub enum DrillBottom` - Where the tip of the drill stops.
 - `pub struct DrillRates` - The rates of a drilling.
 - `pub enum CycleBack` - Where the drill returns between holes, as the document keeps it.
 - `const BREAK_THROUGH: Length` - How far the full diameter of a drill goes past the bottom of a hole that comes out: 1 mm into the spoil board, the stock having no margin under the part.
-- `const FRESH_NUMBER: u32` - The drill of a fresh drilling: T2, a point of 118 deg, 30 mm of flute - the common jobber drill.
-- `const FRESH_POINT_DEGREES: f64` - See [`FRESH_NUMBER`].
-- `const FRESH_FLUTE: Length` - See [`FRESH_NUMBER`].
 - `const FRESH_RATES: DrillRates` - The rates of a fresh drilling: 300 mm/min down at 6000 rpm, a twist drill in wood and plastics on a router spindle turned down to its lowest speed.
 - `const FRESH_CLEARANCE: Length` - The heights of a fresh drilling: clearance 10 over the stock, the retract plane 2 over each mouth.
 - `const FRESH_FEED_ABOVE: Length` - See [`FRESH_CLEARANCE`].
 - `impl DrillRecord`
-  - `pub fn of(holes: HolesTaken) -> Option<DrillRecord>` - A fresh drilling of `holes`: a drill of the diameter of the first, T2, 118 deg, 30 mm of flute; in one stroke; clearance 10 over the stock, the retract plane 2 over each mouth, a hole that comes out drilled 1 mm past its bottom; 300 mm/min at 6000 rpm; back to the clearance between holes.
-  - `pub fn holes_refused(&self) -> Option<CamRefusal>` - Why the holes of the record are no drilling of one drill, or `None`: none taken, of two diameters, a drill wider than a hole.
-  - `pub fn values(&self) -> Result<DrillValues, InputRefusal>` - THE VALUES OF THE DRILLING AS THE TOOLPATH TAKES THEM, each made by its own maker.
+  - `pub fn of(holes: HolesTaken) -> Option<DrillRecord>` - A fresh drilling of `holes`: in one stroke; clearance 10 over the stock, the retract plane 2 over each mouth, a hole that comes out drilled 1 mm past its bottom; 300 mm/min at 6000 rpm; back to the clearance between holes.
+  - `pub fn holes_refused(&self, tool: &crate::CamTool) -> Option<CamRefusal>` - Why the holes of the record are no drilling of one drill, or `None`: none taken, of two diameters, a drill wider than a hole.
+  - `pub fn values(&self, tool: &crate::CamTool) -> Result<DrillValues, InputRefusal>` - THE VALUES OF THE DRILLING AS THE TOOLPATH TAKES THEM, each made by its own maker.
 - `pub struct DrillValues` - The values of a drilling as the toolpath takes them ([`DrillRecord::values`]).
-- `pub struct DrillInput` - What a drilling is computed from: the record, the setup it is drilled in as measured, the part its holes are of.
+- `pub struct DrillInput` - What a drilling is computed from: the record, its drill, the setup it is drilled in as measured, the part its holes are of.
 - `pub struct DrillCycles` - The cycles of a drilling in the frame of the setup, in the order drilled, and the feeds they name.
 - `pub fn drill_cycles(input: DrillInput<'_>) -> Result<DrillCycles, CamRefusal>` - THE CYCLES OF A DRILLING: every hole carried from the copy into the world by where the copy stands, its axis checked down the Z of the setup, its place and levels measured from the zero; the tip past the bottom of a hole that comes out where asked; the holes ordered and cut into cycles by [`DrillJob::cycles`].
 - `struct HoleAsk` - One hole of a drilling to carry into its setup, with what it is drilled by.
@@ -62,12 +59,11 @@ The engraving of a setup as the document keeps it: curves of a sketch of the CAD
   - `pub fn contours(&self) -> Result<Vec<Contour<u32>>, CamRefusal>` - The runs as contours tagged by their place: the one reading of the runs, for their check and for their path.
 - `struct Printed` - What the print of runs is taken over: the plane and the runs, as the section writes them.
 - `pub fn runs_print(plane: Frame3, runs: &[CurveRun]) -> Bits128` - THE PRINT OF RUNS: the digest of the plane and the runs ([`qymcad_doc::record_digest`]) - two takings of the same curves at the same place print alike, a curve moved prints otherwise.
-- `const ENGRAVER: Cutter` - The cutter of a fresh engraving: T1, 1 mm, two flutes 3 mm long - an engraver of a router in wood and plastics.
 - `pub const FIRST_DEPTH: f64` - The depth of a fresh engraving below its curves, mm: a line that reads in wood and plastics.
 - `const ENGRAVER_RATES: OpRates` - The rates of a fresh engraving: 400 mm/min along, 100 down, 18 000 rpm - an engraver of 1 mm in wood.
 - `impl EngraveRecord`
-  - `pub fn of(curves: CurvesTaken) -> EngraveRecord` - A fresh engraving along `curves`: the engraver, clearance 10 and retract 5 over the stock, from the plane of the curves down by [`FIRST_DEPTH`] in one pass, 400 mm/min along, 100 down, 18 000 rpm.
-  - `pub fn job_values(&self) -> Result<JobValues, InputRefusal>` - The values every cut of the engraving takes ([`JobValues`]).
+  - `pub fn of(curves: CurvesTaken) -> EngraveRecord` - A fresh engraving along `curves`: clearance 10 and retract 5 over the stock, from the plane of the curves down by [`FIRST_DEPTH`] in one pass, 400 mm/min along, 100 down, 18 000 rpm - the rates of an engraver of 1 mm in wood.
+  - `pub fn job_values(&self, tool: &crate::CamTool) -> Result<JobValues, InputRefusal>` - The values every cut of the engraving takes with `tool` ([`JobValues`]).
 
 ## `qymcad_cam::id`
 
@@ -77,9 +73,11 @@ The ids of the records of the CAM section - parts, setups, operations - and the 
 - `pub enum PartRecord` - The kind of the id of a part brought in.
 - `pub enum SetupRecord` - The kind of the id of a setup.
 - `pub enum OperationRecord` - The kind of the id of an operation.
+- `pub enum ToolKind` - The kind of the id of a tool of the table of tools.
 - `pub type PartCopyId` - The id of a part brought into the CAM.
 - `pub type SetupId` - The id of a setup.
 - `pub type OperationId` - The id of an operation.
+- `pub type CamToolId` - The id of a tool of the table of tools.
 - `impl<K> CamId<K>`
   - `pub fn raw(self) -> u64` - The number of the id.
   - `pub fn of_raw(raw: u64) -> CamId<K>` - The id of the number `raw`, as a row of the plan or an item laid in the view names it back.
@@ -139,18 +137,23 @@ The operations of the CAM section: bring parts in, bring one in again, take one 
 The operations of a setup: what it cuts, each a record of its kind with the values it was asked with. The one job
 
 - `pub struct CamOperation` - An operation of a setup.
+- `pub struct OperationDraft` - AN OPERATION AS IT IS ASKED: the tool it cuts with as a whole, not yet of the table; the operation that adds it finds the tool in the table or puts it in ([`crate::CamSection`]) and keeps the operation naming it by id.
+- `impl OperationDraft`
+  - `pub fn operation(self, tool: CamToolId) -> CamOperation` - The operation the draft is, cutting with the tool of the table `tool`.
 - `impl CamOperation`
   - `pub fn taken(&self) -> TakenFrom` - The copy it was taken from, whatever its kind: the part it cuts and the bringing in of that part.
   - `pub fn part(&self) -> PartCopyId` - The part whose copy it cuts.
+- `impl OperationKind`
+  - `pub fn taken(&self) -> TakenFrom` - The copy the operation was taken from, whatever its kind: the part it cuts and the bringing in of that part.
+  - `pub fn cutter_use(&self) -> CutterUse` - The job the operation asks of its cutter ([`CutterShape::serves`](qymcad_toolpath::CutterShape::serves)): a contour and a pocket walls, an engraving a line, a drilling holes.
 - `pub struct TakenFrom` - The copy an operation was taken from: its part and the count of its bringing in.
 - `pub struct CutView` - What a cut of a flat end mill along a chain keeps, whatever its kind: what its tool reads of it.
 - `pub struct ToolValues` - The tool an operation is cut with, as a program names it.
-- `pub enum ToolShape` - The shape of a tool a program names.
 - `impl OperationKind`
   - `pub fn cut(&self) -> Option<CutView<'_>>` - The cut of a flat end mill along a chain the operation is - a contour, a pocket - or `None` for a drilling.
-  - `pub fn tool(&self) -> Result<ToolValues, InputRefusal>` - THE TOOL OF THE OPERATION AS A PROGRAM NAMES IT, whatever its kind: its number, diameter, spindle and shape, each made by its maker.
-  - `pub fn shape_refused(&self) -> Option<crate::CamRefusal>` - Why the shape of the operation is not taken, or `None`: a chain that does not close, an island of a pocket that does not close or does not lie whole inside the outline, holes of a drilling of no one drill.
-  - `pub fn values_refused(&self) -> Option<InputRefusal>` - Why the values of the operation are not taken by the toolpath, or `None`: those of a cut ([`JobValues`]) with the leads of a contour and the stepover of a pocket against its cutter, those of a drilling.
+  - `pub fn tool(&self, tool: &CamTool) -> Result<ToolValues, InputRefusal>` - THE TOOL OF THE OPERATION AS A PROGRAM NAMES IT, cutting with `tool`, whatever its kind: its number, diameter and spindle, each made by its maker.
+  - `pub fn shape_refused(&self, tool: &CamTool) -> Option<crate::CamRefusal>` - Why the shape of the operation is not taken, cutting with `tool`, or `None`: a chain that does not close, an island of a pocket that does not close or does not lie whole inside the outline, holes of a drilling of no one drill.
+  - `pub fn values_refused(&self, tool: &CamTool) -> Option<InputRefusal>` - Why the values of the operation are not taken by the toolpath, cutting with `tool`, or `None`: those of a cut ([`JobValues`]) with the leads of a contour and the stepover of a pocket against its cutter, those of a drilling.
   - `pub fn stale(&self) -> crate::CamRefusal` - The refusal of an operation taken from an earlier copy of its part than the one held now.
 - `fn end_mill_values(values: JobValues) -> ToolValues` - The tool of the values of a cut of a flat end mill.
 - `pub enum OperationKind` - What an operation does.
@@ -162,11 +165,6 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
   - `pub fn taken(&self) -> TakenFrom` - The copy the chain was taken from.
 - `fn closed_contour(edges: &[ChainEdge]) -> Result<Contour<NameId>, crate::CamRefusal>` - The edges of a chain or an island as one closed contour tagged by their names: the one reading of edges kept.
 - `pub enum ContourSide` - Where the cutter runs relative to a closed chain: the sides of [`qymcad_toolpath::Side`] a contour of a part is cut on - the outline and a hole.
-- `pub struct Cutter` - The flat end mill of an operation, as the person typed it: the number the controller knows it by and its sizes.
-- `impl Cutter`
-  - `pub const DEFAULT: Cutter` - The cutter of a fresh contour: T1, 6 mm, two flutes 22 mm long - the common end mill of a router in wood and plastics.
-  - `pub fn radius(self) -> Length` - Half its diameter: the radius, and the step down and the leads of a fresh cut.
-  - `pub fn mill(self) -> Result<FlatEndMill, InputRefusal>` - The cutter as the toolpath takes it.
 - `pub struct OpHeights` - The four heights of an operation, each a reference and an offset from it.
 - `impl OpHeights`
   - `pub const DEFAULT: OpHeights` - The heights of a fresh contour: clearance 10 mm and retract 5 mm over the stock, from the top of the stock down to the chain picked.
@@ -177,8 +175,8 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
   - `pub const DEFAULT: OpRates` - The rates of a fresh contour: 1000 mm/min along, 300 down, 18 000 rpm - a router's spindle and a feed a 6 mm cutter takes in wood.
 - `pub enum OpLeads` - How every pass is entered and left: one choice for both ends.
 - `impl ContourRecord`
-  - `pub fn of(chain: ChainTaken) -> ContourRecord` - A fresh contour along `chain`, outside it, with the defaults of a router: the cutter, the heights and the rates of their `DEFAULT`, a pass half the diameter deep, arc leads of half the diameter, climb.
-  - `pub fn job_values(&self) -> Result<JobValues, InputRefusal>` - The values every cut of the contour takes ([`JobValues`]).
+  - `pub fn of(chain: ChainTaken, tool: &CamTool) -> ContourRecord` - A fresh contour along `chain` cut with `tool`, outside it, with the defaults of a router: the heights and the rates of their `DEFAULT`, a pass half the diameter deep, arc leads of half the diameter, climb.
+  - `pub fn job_values(&self, tool: &CamTool) -> Result<JobValues, InputRefusal>` - The values every cut of the contour takes with `tool` ([`JobValues`]).
   - `pub fn leads(&self) -> Result<Leads, InputRefusal>` - The leads of the record as the toolpath takes them: one choice for both ends of every pass.
 - `pub struct PocketRecord` - THE 2D POCKET as the document keeps it.
 - `pub struct IslandTaken` - An island of a pocket: its edges in running order, closed, in the 2D coordinates of the plane of the outline.
@@ -186,13 +184,13 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
   - `pub fn contour(&self) -> Result<Contour<NameId>, crate::CamRefusal>` - The edges as one closed contour tagged by their names, read as [`ChainTaken::contour`] reads a chain.
 - `impl PocketRecord`
   - `pub const STEPOVER_SHARE: f64` - The share of the diameter a fresh pocket steps over: 0.4, under the half that clears every place of the region, the stepover a router's end mill takes in wood without chatter.
-  - `pub fn of(outline: ChainTaken, islands: Vec<IslandTaken>) -> PocketRecord` - A fresh pocket of `outline` round `islands`, with the defaults of a router: the cutter, the heights and the rates of their `DEFAULT`, a level half the diameter deep, a stepover of 0.4 of it, no stock left, climb.
-  - `pub fn stepover(&self) -> Result<Stepover, InputRefusal>` - The stepover of the record as the toolpath takes it, checked against its cutter ([`Stepover::fits`]).
-  - `pub fn job_values(&self) -> Result<JobValues, InputRefusal>` - The values every cut of the pocket takes ([`JobValues`]).
-- `pub(crate) struct CutAsk` - What every cut is asked with, read off its record.
+  - `pub fn of(outline: ChainTaken, islands: Vec<IslandTaken>, tool: &CamTool) -> PocketRecord` - A fresh pocket of `outline` round `islands` cut with `tool`, with the defaults of a router: the heights and the rates of their `DEFAULT`, a level half the diameter deep, a stepover of 0.4 of it, no stock left, climb.
+  - `pub fn stepover(&self, tool: &CamTool) -> Result<Stepover, InputRefusal>` - The stepover of the record as the toolpath takes it, checked against `tool` ([`Stepover::fits`]).
+  - `pub fn job_values(&self, tool: &CamTool) -> Result<JobValues, InputRefusal>` - The values every cut of the pocket takes with `tool` ([`JobValues`]).
+- `pub(crate) struct CutAsk` - What every cut is asked with, read off its record and its tool.
 - `pub struct JobValues` - The values every cut of an operation takes, as the toolpath takes them ([`OperationKind::job_values`]).
 - `impl JobValues`
-  - `pub(crate) fn of(ask: CutAsk) -> Result<JobValues, InputRefusal>` - THE ONE MAKING of the values every cut takes, each by its own maker: for the check of an operation, a file read, the path computed and the program written alike.
+  - `pub(crate) fn of(ask: CutAsk<'_>) -> Result<JobValues, InputRefusal>` - THE ONE MAKING of the values every cut takes, each by its own maker: for the check of an operation, a file read, the path computed and the program written alike.
 - `pub struct OperationEntry` - One operation of the section with its id.
 
 ## `qymcad_cam::path`
@@ -216,7 +214,8 @@ The toolpath of an operation, computed from its record, the setup it is cut in a
 - `struct LaidChain` - A chain laid in the XY plane of its setup.
 - `struct HeightRefs` - What the heights of an operation are measured from, in the frame of the setup.
 - `fn heights_of(heights: OpHeights, refs: HeightRefs) -> Result<Heights, qymcad_toolpath::InputRefusal>` - The four heights resolved, each its reference plus its offset, checked in their order by the toolpath.
-- `fn engrave_path(engrave: &crate::EngraveRecord, setup: SetupLaid, part: &ImportedPart) -> Result<PathOf, CamRefusal>` - THE PATH OF AN ENGRAVING: its plane laid in the setup ([`laid_in_setup`]), its runs carried by the same map, the centre of the cutter run on them by the 2D profile - no side, direct leads, along the run - its heights resolved as a contour's are, the plane of the curves its chain.
+- `struct EngraveInput` - THE PATH OF AN ENGRAVING: its plane laid in the setup ([`laid_in_setup`]), its runs carried by the same map, the centre of the cutter run on them by the 2D profile - no side, direct leads, along the run - its heights resolved as a contour's are, the plane of the curves its chain.
+- `fn engrave_path(input: EngraveInput<'_>) -> Result<PathOf, CamRefusal>`
 
 ## `qymcad_cam::print`
 
@@ -239,8 +238,13 @@ The operations on the records of the CAM section that copy no shape: make, chang
 - `fn setup_change_refused(section: &CamSection, ask: &SetupChangeAsk) -> Option<CamRefusal>` - Why the setup of `ask` may not change: none such, asked as it is, its values, or a part left out an operation of the setup cuts on - the operation would be left on a part its setup no longer holds.
 - `fn operation_change_refused(section: &CamSection, ask: &OperationChangeAsk) -> Option<CamRefusal>` - Why the operation of `ask` may not change: none such, asked as it is, or its record.
 - `pub(crate) fn applied(section: &mut CamSection, op: &RecordOp) -> Result<Made, CamRefusal>` - `op` applied to `section`, checked before: the record it made or changed.
+- `fn put_draft(section: &mut CamSection, id: OperationId, op: &OperationDraft) -> Result<(), CamRefusal>` - The draft `op` put under `id`, its tool found in the table or put in.
+- `pub(crate) struct Checked` - What the check of a record of an operation reads: its setup, what it does, the tool it cuts with.
+- `impl OperationDraft`
+  - `pub(crate) fn checked(&self) -> Checked<'_>` - The draft as its record is checked.
 - `impl CamSection`
-  - `pub(crate) fn record_refused(&self, op: &CamOperation, age: ChainAge) -> Option<CamRefusal>` - THE CHECK OF A RECORD of an operation: its setup held, the part it was taken on one the setup machines, taken from a copy of the age `age` allows, its shape and its values taken.
+  - `pub(crate) fn held_refused(&self, op: &CamOperation, age: ChainAge) -> Option<CamRefusal>` - The check of an operation the section holds: its tool held in the table, then its record ([`CamSection::record_refused`]).
+  - `pub(crate) fn record_refused(&self, op: &Checked<'_>, age: ChainAge) -> Option<CamRefusal>` - THE CHECK OF A RECORD of an operation: its setup held, the part it was taken on one the setup machines, taken from a copy of the age `age` allows, its tool one that serves its kind, its shape and its values taken.
 
 ## `qymcad_cam::refusal`
 
@@ -265,7 +269,9 @@ The CAM section as the program holds it: the parts brought in, each a copy of a 
 - `struct HeldOperation` - An operation as the section keeps it: its id beside it, in the order of the plan.
 - `pub struct CamSection` - The CAM section.
 - `pub(crate) struct PartsRaw` - The parts of a section with the next id, as a file of an older version kept them: the section they make holds no setup and no operation.
+- `pub(crate) struct SectionRaw` - The parts and the setups of a section with their counters and the counter of the operations, as a file of an older version kept them: the section they make holds no operation and no tool yet.
 - `impl CamSection`
+  - `pub(crate) fn of_raw(raw: SectionRaw) -> CamSection` - A section of the parts and setups of an older file, its operations and tools put in by its step: checked by [`CamSection::whole`] where it is read.
   - `pub(crate) fn of_parts(raw: PartsRaw) -> CamSection` - A section of the parts of an older file, with no setup and no operation: checked by [`CamSection::whole`] where it is read.
   - `pub fn parts(&self) -> impl Iterator<Item = PartEntry<'_>>` - The parts brought in, by id.
   - `pub fn part(&self, id: PartCopyId) -> Option<&ImportedPart>` - One part.
@@ -279,6 +285,11 @@ The CAM section as the program holds it: the parts brought in, each a copy of a 
   - `pub fn operation(&self, id: OperationId) -> Option<&CamOperation>` - One operation.
   - `pub fn operations_of(&self, setup: SetupId) -> impl Iterator<Item = OperationEntry<'_>>` - The operations of the setup `setup`, in the order they are cut.
   - `pub fn whole(&self) -> bool` - Whether the section holds its invariants: every id given by its counter and given once, one part per body of the CAD, every part brought in at least once and of a whole measure, every setup as making it checks and kept with its parts in order, every operation as adding it checks, its chain of this copy or of one before (an operation stale since its part came in again).
+  - `fn tools_whole(&self) -> bool` - Whether every tool of the table is whole: its id given by its counter, a number a program takes, its cutter one.
+  - `pub fn draft(&self, op: &CamOperation) -> Option<crate::OperationDraft>` - The operation `op` of the section with its tool whole, as it would be asked; `None` when the table does not hold its tool.
+  - `pub fn tools(&self) -> impl Iterator<Item = TableTool<'_>>` - The tools of the table, by id.
+  - `pub fn tool(&self, id: CamToolId) -> Option<&CamTool>` - One tool.
+  - `pub(crate) fn tool_for(&mut self, tool: &CamTool) -> Option<CamToolId>` - THE ID OF `tool` IN THE TABLE: of the tool held that is it ([`CamTool::same`]), else a fresh one it is put under; `None` when every id was given.
   - `pub(crate) fn insert(&mut self, id: PartCopyId, part: ImportedPart)` - Puts `part` under `id`.
   - `pub(crate) fn take(&mut self, id: PartCopyId) -> Option<ImportedPart>` - Takes the part of `id` out.
   - `pub(crate) fn fresh_setup(&mut self) -> Option<SetupId>` - A fresh id of a setup, the next one moved past it; `None` when every id was given.
@@ -321,6 +332,32 @@ A setup of the Machining: which parts it machines, the stock they are cut from, 
   - `pub(crate) fn setup_refused(&self, setup: &Setup) -> Option<CamRefusal>` - THE CHECK OF A SETUP in the section, for an operation that makes or changes it and for a file read: its own values, then why it does not measure (a part not in the section, a part kept unmeasured).
   - `pub fn measured(&self, setup: &Setup) -> Result<SetupLaid, CamRefusal>` - THE ONE MEASURE OF A SETUP: the box of its stock grown from the boxes of the copies of its parts, and its zero on that box.
 
+## `qymcad_cam::tool`
+
+THE TOOLS OF A SECTION: a cutter of the table of tools of the document - the number the controller knows it by, the
+
+- `pub struct CamTool` - A TOOL OF THE TABLE OF A SECTION: the number the controller knows it by (T), the cutter, and where it came from.
+- `pub enum ToolOrigin` - Where a tool of a section came from.
+- `const DRILL_FLUTES: u32` - The flutes of a drill a section keeps no number of: two, as on every twist drill of the jobber series.
+- `const FRESH_END_MILL: FlatEndMillSize` - The flat end mill a fresh cut is offered: 6 mm, two flutes 22 mm long - the common end mill of a router in wood and plastics.
+- `const FRESH_ENGRAVER: FlatEndMillSize` - The engraver a fresh engraving is offered: 1 mm, two flutes 3 mm long - an engraver of a router in wood and plastics.
+- `impl CamTool`
+  - `pub fn fresh_end_mill() -> CamTool` - The flat end mill a fresh cut is offered: T1, [`FRESH_END_MILL`], solid carbide.
+  - `pub fn fresh_engraver() -> CamTool` - The engraver a fresh engraving is offered: T1, [`FRESH_ENGRAVER`], solid carbide.
+  - `pub fn fresh_drill_of(holes: &crate::HolesTaken) -> Option<CamTool>` - The drill a fresh drilling of `holes` is offered: the fresh drill of the diameter of the first; `None` for no hole.
+  - `pub fn typed(&self, diameter: Option<Length>) -> CamTool` - THE TOOL WITH THE DIAMETER TYPED ON A BAR, if one is: the one door a typed diameter changes the tool offered by.
+  - `pub fn fresh_drill(diameter: Length) -> CamTool` - The drill a fresh drilling of holes `diameter` across is offered: T2, a point of 118 deg, 30 mm of flutes, high speed steel - the common jobber drill.
+  - `pub fn end_mill(number: u32, size: FlatEndMillSize, origin: ToolOrigin) -> CamTool` - A flat end mill of solid carbide, numbered `number`, of `size`, named by its kind and sizes.
+  - `pub fn drill(number: u32, size: TwistDrillSize, origin: ToolOrigin) -> CamTool` - A twist drill of high speed steel with two flutes, numbered `number`, of `size`, named by its kind and sizes.
+  - `pub fn same(&self, other: &CamTool) -> bool` - WHETHER `other` IS THIS TOOL: the same number and the same cutter, wherever either came from - the one rule a tool asked is found in the table by, and the cutters of an older file are folded by.
+  - `pub fn with_diameter(&self, diameter: Length) -> CamTool` - The same tool with `diameter` in place of its own: what a diameter typed on a bar makes of the tool offered.
+  - `pub fn diameter(&self) -> Length` - The cutting diameter.
+  - `pub fn radius(&self) -> Length` - Half the cutting diameter: the step down and the leads of a fresh cut.
+  - `pub fn tool_number(&self) -> Result<ToolNumber, InputRefusal>` - The number as a program takes it.
+  - `pub fn mill(&self) -> Result<FlatEndMill, InputRefusal>` - The flat end mill a cut of walls takes.
+  - `pub fn twist_drill(&self) -> Result<TwistDrill, InputRefusal>` - The twist drill a drilling takes.
+- `pub struct TableTool` - One tool of the table of the section with its id.
+
 ## `qymcad_cam::v1`
 
 The CAM section as version 1 wrote it, and its step to version 2. The one job owned here: a section saved before a
@@ -338,3 +375,23 @@ The CAM section as version 2 wrote it, and its step to version 3. The one job ow
 - `pub(crate) struct SectionV2` - The section as version 2 kept it.
 - `impl SectionV2`
   - `pub(crate) fn raised(self) -> CamSection` - THE STEP TO VERSION 3: every part unmeasured, as version 2 measured none (a setup of it asks it brought in again), no setup and no operation.
+
+## `qymcad_cam::v4`
+
+The CAM section as versions 3 and 4 wrote it, and its step to version 5. The one job owned here: a section saved when
+
+- `pub(crate) struct CutterV4` - A flat end mill as an operation of version 4 held it.
+- `pub(crate) struct DrillBitV4` - A drill as a drilling of version 4 held it.
+- `pub(crate) struct ContourV4` - A contour as version 4 kept it.
+- `pub(crate) struct PocketV4` - A pocket as version 4 kept it.
+- `pub(crate) struct DrillV4` - A drilling as version 4 kept it.
+- `pub(crate) struct EngraveV4` - An engraving as version 4 kept it.
+- `pub(crate) enum KindV4` - What an operation of version 4 did, with its cutter.
+- `pub(crate) struct OperationV4` - An operation as version 4 kept it.
+- `pub(crate) struct HeldV4` - An operation of version 4 with its id.
+- `pub(crate) struct SectionV4` - The section as versions 3 and 4 kept it.
+- `struct Raised` - An operation of version 4 as it is now: what it does, and the tool it cut with.
+- `impl KindV4`
+  - `fn raised(self, version: u32) -> Raised` - What the operation does now, and the tool it cut with, carried over from a file of `version`.
+- `impl SectionV4`
+  - `pub(crate) fn raised(self, version: u32) -> Result<CamSection, CamRefusal>` - THE STEP TO VERSION 5 of a file of `version` (3 or 4): the parts and the setups as they were; every cutter put in the table of tools - one tool for a number and a size, its number kept, its material and the flutes of a drill those of its kind - and every operation in its place naming its tool.

@@ -246,7 +246,8 @@ impl Tool for EngraveTool {
             record.curves.source.picks.iter().map(|pick| SlotValue::Item(Picked::whole(ItemRef::Record(pick.id()))));
         state.slots.insert(self.curves.clone(), SlotFill::of(picks.collect()));
         let kept = |number: f64| FieldEntry::of_input(&ValueInput::Literal(number), FieldOrigin::Reopened);
-        state.fields.insert(self.diameter.clone(), kept(record.cutter.size.diameter.mm));
+        let tool = section.tool(op.tool).ok_or_else(|| target.gone())?;
+        state.fields.insert(self.diameter.clone(), kept(tool.diameter().mm));
         state.fields.insert(self.step.clone(), kept(record.step_down.mm));
         if record.heights.bottom.from == HeightFrom::Chain {
             state.fields.insert(self.depth.clone(), kept(-record.heights.bottom.offset.mm));

@@ -263,6 +263,10 @@ pub enum InputRefusal {
         /// The angle asked.
         angle: qymcad_math::Angle,
     },
+    /// A strategy of walls is asked to cut with a cutter that is no flat end mill.
+    NotFlatEndMill,
+    /// A drilling is asked to cut with a cutter that is no twist drill.
+    NotTwistDrill,
     /// The corner of a bull nose is not above zero or runs past half its diameter.
     CornerPastRadius {
         /// The corner asked.

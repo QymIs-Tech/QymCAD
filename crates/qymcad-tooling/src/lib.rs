@@ -10,7 +10,7 @@
 
 mod names;
 
-pub use names::described;
+pub use names::{described, shown_tool};
 
 use include_dir::{Dir, include_dir};
 use qymcad_home::{BuiltIn, Limits, Refusal, Resource, ResourceBytes, ResourceId, ResourceKind};

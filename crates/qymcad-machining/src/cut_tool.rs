@@ -8,7 +8,7 @@
 //! makes nothing. The one job owned here: the tool of each sort, its spec and its command; what it makes is a request
 //! on the Machining's section, read by [`crate::cuts`].
 
-use qymcad_cam::{ContourSide, Cutter, HeightAt, HeightFrom, OperationId, OperationKind};
+use qymcad_cam::{ContourSide, HeightAt, HeightFrom, OperationId, OperationKind};
 use qymcad_doc::{ElementOf, ItemRef, Refusal, TopoKind, ValueInput};
 use qymcad_math::{Length, Point3, Unit3};
 use qymcad_notice::Notice;
@@ -247,7 +247,7 @@ fn field_of(keys: &CutKeys<'_>, ask: FieldAsk<'_>) -> FieldSpec {
 /// of the last cut coming back on the next, the step down half the cutter until typed.
 fn fields_of(keys: &CutKeys<'_>) -> Vec<FieldSpec> {
     let ask = |key, caption, default, anchor| FieldAsk { key, caption, default, anchor };
-    let first = Cutter::DEFAULT.size.diameter.mm;
+    let first = qymcad_cam::CamTool::fresh_end_mill().diameter().mm;
     vec![
         field_of(
             keys,
@@ -342,10 +342,10 @@ impl Tool for CutTool {
             let middle = chain.contour().ok().and_then(|contour| contour.centroid());
             let centre = middle.map_or(plane.origin, |at| placed.point(chain.plane.lift(at)));
             let to_chain = laid.stock.max.z - plane.origin.z;
-            let diameter = cut.cutter.size.diameter.mm;
+            let diameter = op.tool.diameter().mm;
             derived.defaults = vec![
                 FieldSet { field: self.depth.clone(), input: ValueInput::Literal(to_chain) },
-                FieldSet { field: self.step.clone(), input: ValueInput::Literal(cut.cutter.radius().mm) },
+                FieldSet { field: self.step.clone(), input: ValueInput::Literal(op.tool.radius().mm) },
             ];
             if self.sort == CutSort::Pocket {
                 let stepover = diameter * qymcad_cam::PocketRecord::STEPOVER_SHARE;
@@ -401,7 +401,8 @@ impl Tool for CutTool {
         });
         state.slots.insert(self.chain.clone(), SlotFill::of(edges.collect()));
         let kept = |number: f64| FieldEntry::of_input(&ValueInput::Literal(number), FieldOrigin::Reopened);
-        state.fields.insert(self.diameter.clone(), kept(cut.cutter.size.diameter.mm));
+        let tool = section.tool(op.tool).ok_or_else(|| target.gone())?;
+        state.fields.insert(self.diameter.clone(), kept(tool.diameter().mm));
         let HeightAt { from, offset } = cut.heights.bottom;
         if from == HeightFrom::StockTop {
             state.fields.insert(self.depth.clone(), kept(-offset.mm));

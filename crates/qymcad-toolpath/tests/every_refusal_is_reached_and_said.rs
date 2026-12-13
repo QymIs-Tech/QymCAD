@@ -117,7 +117,10 @@ fn drilled() -> Result<CuttingPlan, CuttingRefusal> {
 
 /// The refusals of the sizes of a cutter and of its rates, one input each.
 fn cutter_cases() -> Vec<Reached> {
+    let ball = CutterShape::BallEnd(round());
     vec![
+        Reached { said: refused(ball.flat_end_mill()), key: "toolpath-not-flat-end-mill", tone: Tone::Refusal },
+        Reached { said: refused(ball.twist_drill()), key: "toolpath-not-twist-drill", tone: Tone::Refusal },
         Reached {
             said: refused(sized(CutterShape::BullNose(BullNoseSize { size: round(), corner: Length::mm(4.0) }))),
             key: "toolpath-corner-past-radius",

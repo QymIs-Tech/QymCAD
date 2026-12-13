@@ -31,6 +31,7 @@ qymcad-toolpath.workspace = true
 qymcad-notice.workspace = true
 # the program of an operation written for the controller of its setup, offered under a safe name
 qymcad-post.workspace = true
+qymcad-tooling.workspace = true
 qymcad-home.workspace = true
 
 [dev-dependencies]

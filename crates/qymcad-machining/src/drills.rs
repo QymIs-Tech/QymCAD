@@ -202,11 +202,10 @@ pub(crate) fn drill_asked(request: &SectionRequest, read: ChainRead<'_>) -> Resu
     let holes = holes_of(&picks, read)?;
     let setup = read.section.setups_of(holes.part).last().ok_or_else(|| told(&CutSaid::NoSetup))?;
     let number = |field| typed(request, field, &CutSaid::NotNumber);
+    let fresh = qymcad_cam::CamTool::fresh_drill_of(&holes).ok_or_else(|| told(&HolesSaid::NotAHole))?;
+    let tool = fresh.typed(number(DRILL_DIAMETER)?.map(Length::mm));
+    let across = tool.diameter();
     let mut record = DrillRecord::of(holes).ok_or_else(|| told(&HolesSaid::NotAHole))?;
-    if let Some(diameter) = number(DRILL_DIAMETER)? {
-        record.drill.size.diameter = Length::mm(diameter);
-    }
-    let across = record.drill.size.diameter;
     let choice = request
         .choices
         .iter()
@@ -220,7 +219,7 @@ pub(crate) fn drill_asked(request: &SectionRequest, read: ChainRead<'_>) -> Resu
         CycleChoice::Peck => DrillCycleKind::Peck { step },
         CycleChoice::ChipBreak => DrillCycleKind::ChipBreak { step },
     };
-    Ok(OperationAsked { setup, kind: OperationKind::Drill(record) })
+    Ok(OperationAsked { setup, tool, kind: OperationKind::Drill(record) })
 }
 
 /// The drillings of every hole of a copy, as a request asks them: one to a diameter, in the last setup of their part.
@@ -229,18 +228,28 @@ pub(crate) struct FoundAsked {
     /// The setup of the part: the last one made of it.
     pub(crate) setup: qymcad_cam::SetupId,
     /// A drilling to a diameter, the narrowest first.
-    pub(crate) drillings: Vec<DrillRecord>,
+    pub(crate) drillings: Vec<Drilling>,
     /// How many round holes of the copy are left out: tilted, opening below, of an end no drill leaves.
     pub(crate) left: usize,
 }
 
+/// A drilling found: its record and its drill.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Drilling {
+    /// The record.
+    pub(crate) record: DrillRecord,
+    /// The drill, of the diameter of its holes.
+    pub(crate) tool: qymcad_cam::CamTool,
+}
+
 impl FoundAsked {
-    /// The operations the drillings found are, before they are made: unnamed, in their setup.
-    pub(crate) fn operations(&self) -> Vec<qymcad_cam::CamOperation> {
-        let operation = |drill: &DrillRecord| qymcad_cam::CamOperation {
+    /// The operations the drillings found are, before they are made: unnamed, in their setup, each with its drill.
+    pub(crate) fn operations(&self) -> Vec<qymcad_cam::OperationDraft> {
+        let operation = |drilling: &Drilling| qymcad_cam::OperationDraft {
             setup: self.setup,
             name: None,
-            kind: OperationKind::Drill(drill.clone()),
+            tool: drilling.tool.clone(),
+            kind: OperationKind::Drill(drilling.record.clone()),
         };
         self.drillings.iter().map(operation).collect()
     }
@@ -258,16 +267,14 @@ pub(crate) fn found_asked(request: &SectionRequest, read: ChainRead<'_>) -> Resu
     let copy = picked_copy(&picks, read)?;
     let CopyHoles { found, down } = copy_holes(&copy);
     let setup = read.section.setups_of(copy.picked.part).last().ok_or_else(|| told(&CutSaid::NoSetup))?;
-    let drillings: Vec<DrillRecord> = found
+    let drillings: Vec<Drilling> = found
         .by_diameter()
         .iter()
         .filter_map(|group| {
             let holes = group.holes.iter().filter_map(|place| found.holes.get(*place)).map(|hole| taken(hole, down));
-            DrillRecord::of(HolesTaken {
-                part: copy.picked.part,
-                imports: copy.imported.imports,
-                holes: holes.collect(),
-            })
+            let holes = HolesTaken { part: copy.picked.part, imports: copy.imported.imports, holes: holes.collect() };
+            let tool = qymcad_cam::CamTool::fresh_drill_of(&holes)?;
+            Some(Drilling { record: DrillRecord::of(holes)?, tool })
         })
         .collect();
     if drillings.is_empty() {

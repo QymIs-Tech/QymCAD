@@ -163,8 +163,9 @@ impl Tool for FindTool {
         let Drafted { found, held } = drafted;
         let mut derived = Derived::default();
         let mut lines = OverlayList::default();
-        for (drill, op) in found.drillings.iter().zip(found.operations()) {
-            let said = FoundSaid::Group { diameter: drill.drill.size.diameter, count: drill.holes.holes.len() };
+        for (drilling, op) in found.drillings.iter().zip(found.operations()) {
+            let said =
+                FoundSaid::Group { diameter: drilling.tool.diameter(), count: drilling.record.holes.holes.len() };
             derived.says.push(Notice::of(&said));
             match path_in_world(&op, &held) {
                 Ok(drawn) => lines = drawn.into_iter().fold(lines, OverlayList::with),

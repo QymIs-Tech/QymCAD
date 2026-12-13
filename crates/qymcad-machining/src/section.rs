@@ -11,7 +11,7 @@ use crate::drills::found_asked;
 use crate::named::{OperationSort, named};
 use crate::setups::asked;
 use qymcad_cam::{
-    Bring, CamOp, CamOperation, CamSection, CopyHeld, ImportAsk, OperationChangeAsk, OperationId, PartCopyId,
+    Bring, CamOp, CamSection, CopyHeld, ImportAsk, OperationChangeAsk, OperationDraft, OperationId, PartCopyId,
     PartSource, RecordOp, ReimportAsk, RemoveAsk, Setup, SetupChangeAsk, SetupId, read_section,
 };
 use qymcad_doc::{AnyId, BodyRef, DocView, ItemRef, Refusal, RefusalPlace, Section, SectionChange, part_of_body};
@@ -278,7 +278,7 @@ impl CamSectionOp {
                 let asked = operation_asked(request, read, sort)?;
                 // the name it was given stays
                 let name = held.operation(id).and_then(|was| was.name.clone());
-                let op = CamOperation { name, ..asked.operation() };
+                let op = OperationDraft { name, ..asked.operation() };
                 Ok(CamOp::Record(RecordOp::ChangeOperation(OperationChangeAsk { id, op })))
             }
             CamStep::RemoveOperation => Ok(CamOp::Record(RecordOp::RemoveOperation(named(request)?))),

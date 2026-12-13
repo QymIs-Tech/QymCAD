@@ -30,12 +30,18 @@ pub enum SetupRecord {}
 #[derive(Debug)]
 pub enum OperationRecord {}
 
+/// The kind of the id of a tool of the table of tools.
+#[derive(Debug)]
+pub enum ToolKind {}
+
 /// The id of a part brought into the CAM.
 pub type PartCopyId = CamId<PartRecord>;
 /// The id of a setup.
 pub type SetupId = CamId<SetupRecord>;
 /// The id of an operation.
 pub type OperationId = CamId<OperationRecord>;
+/// The id of a tool of the table of tools.
+pub type CamToolId = CamId<ToolKind>;
 
 impl<K> CamId<K> {
     /// The number of the id.

@@ -152,29 +152,35 @@ impl CutterShape {
         }
     }
 
-    /// The flat end mill a strategy of walls cuts with, when the cutter is one and its sizes hold.
-    #[must_use]
-    pub fn flat_end_mill(&self) -> Option<FlatEndMill> {
+    /// THE FLAT END MILL a strategy of walls cuts with.
+    ///
+    /// # Errors
+    ///
+    /// [`InputRefusal::NotFlatEndMill`] for a cutter of another kind; the refusal of [`FlatEndMill::new`].
+    pub fn flat_end_mill(&self) -> Result<FlatEndMill, InputRefusal> {
         match self {
-            CutterShape::FlatEnd(size) => FlatEndMill::new(*size).ok(),
+            CutterShape::FlatEnd(size) => FlatEndMill::new(*size),
             CutterShape::BallEnd(_)
             | CutterShape::BullNose(_)
             | CutterShape::VBit(_)
             | CutterShape::Chamfer(_)
-            | CutterShape::Drill(_) => None,
+            | CutterShape::Drill(_) => Err(InputRefusal::NotFlatEndMill),
         }
     }
 
-    /// The twist drill a drilling cuts with, when the cutter is one and its sizes hold.
-    #[must_use]
-    pub fn twist_drill(&self) -> Option<TwistDrill> {
+    /// THE TWIST DRILL a drilling cuts with.
+    ///
+    /// # Errors
+    ///
+    /// [`InputRefusal::NotTwistDrill`] for a cutter of another kind; the refusal of [`TwistDrill::new`].
+    pub fn twist_drill(&self) -> Result<TwistDrill, InputRefusal> {
         match self {
-            CutterShape::Drill(size) => TwistDrill::new(size.size).ok(),
+            CutterShape::Drill(size) => TwistDrill::new(size.size),
             CutterShape::FlatEnd(_)
             | CutterShape::BallEnd(_)
             | CutterShape::BullNose(_)
             | CutterShape::VBit(_)
-            | CutterShape::Chamfer(_) => None,
+            | CutterShape::Chamfer(_) => Err(InputRefusal::NotTwistDrill),
         }
     }
 }

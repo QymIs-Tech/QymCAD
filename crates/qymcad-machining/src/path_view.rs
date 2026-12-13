@@ -7,7 +7,8 @@ use std::any::Any;
 use std::sync::Arc;
 
 use qymcad_cam::{
-    CamOperation, CamRefusal, CamSection, ImportedPart, OperationInput, PathOf, SetupLaid, operation_path,
+    CamOperation, CamRefusal, CamSection, ImportedPart, OperationDraft, OperationInput, PathOf, SetupLaid,
+    operation_path,
 };
 use qymcad_doc::Refusal;
 use qymcad_math::tol;
@@ -23,23 +24,32 @@ const PATH_LINE: f64 = 1.5;
 /// The dash of a rapid, points: the rapids of a path read apart from its cuts as a broken line.
 const RAPID_DASH: f64 = 4.0;
 
+/// The operation `op` of `held` as a draft with its tool whole ([`CamSection::draft`]).
+///
+/// # Errors
+///
+/// The table does not hold its tool.
+pub(crate) fn held_draft(op: &CamOperation, held: &CamSection) -> Result<OperationDraft, Refusal> {
+    held.draft(op).ok_or_else(|| told(&CamRefusal::NoSuchTool { tool: op.tool }))
+}
+
 /// THE PATH OF THE OPERATION `op` as the section holds its setup and its part ([`operation_path`]).
 ///
 /// # Errors
 ///
 /// The setup or the part is gone, the setup does not measure, the path is refused.
-pub(crate) fn path_of(op: &CamOperation, held: &CamSection) -> Result<PathOf, Refusal> {
+pub(crate) fn path_of(op: &OperationDraft, held: &CamSection) -> Result<PathOf, Refusal> {
     let refused = |refusal: CamRefusal| told(&refusal);
     let setup = held.setup(op.setup).ok_or_else(|| refused(CamRefusal::NoSuchSetup { setup: op.setup }))?;
     let laid = held.measured(setup).map_err(refused)?;
-    let part = held.part(op.part()).ok_or_else(|| refused(CamRefusal::ChainNotOfCopy))?;
-    operation_path(OperationInput { op, setup: laid, part }).map_err(refused)
+    let part = held.part(op.kind.taken().part).ok_or_else(|| refused(CamRefusal::ChainNotOfCopy))?;
+    operation_path(OperationInput { kind: &op.kind, tool: &op.tool, setup: laid, part }).map_err(refused)
 }
 
 /// THE PATH OF THE OPERATION `op` LAID IN THE WORLD: every run of its path drawn by the toolpath's one drawing, its
 /// points carried from the frame of the setup to the world by the setup's zero - the preview of a tool and the path at
 /// rest drawn alike. The refusal of a path that is not computed.
-pub(crate) fn path_in_world(op: &CamOperation, held: &CamSection) -> Result<Vec<Overlay>, Refusal> {
+pub(crate) fn path_in_world(op: &OperationDraft, held: &CamSection) -> Result<Vec<Overlay>, Refusal> {
     path_of(op, held).map(|path| laid(&path))
 }
 
@@ -61,10 +71,14 @@ fn laid(path: &PathOf) -> Vec<Overlay> {
 /// by a job and every frame reads it. Nothing while it is computed, or when it is refused (its tool says why).
 pub(crate) fn path_at_rest(op: &CamOperation, held: &CamSection, facts: &dyn DerivedFacts) -> Arc<[Overlay]> {
     let none = || Arc::from(Vec::new());
+    let Some(tool) = held.tool(op.tool) else { return none() };
     let Some(setup) = held.setup(op.setup).and_then(|setup| held.measured(setup).ok()) else { return none() };
     let Some(part) = held.part(op.part()) else { return none() };
-    let key = path_key(op, setup, part);
-    let make = || -> Arc<dyn Derive> { Arc::new(PathLaid { op: op.clone(), setup, part: part.clone() }) };
+    let key = path_key(PathAsked { op, tool }, setup, part);
+    let make = || -> Arc<dyn Derive> {
+        let op = OperationDraft { setup: op.setup, name: op.name.clone(), tool: tool.clone(), kind: op.kind.clone() };
+        Arc::new(PathLaid { op, setup, part: part.clone() })
+    };
     match facts.derived(&DeriveAsk { key, make: &make }) {
         DerivedAnswer::Ready(value) => {
             value.downcast::<Arc<[Overlay]>>().map_or_else(|_| none(), |runs| Arc::clone(&runs))
@@ -73,12 +87,23 @@ pub(crate) fn path_at_rest(op: &CamOperation, held: &CamSection, facts: &dyn Der
     }
 }
 
-/// The key of the path of `op`: the digest of the operation and of the part it cuts ([`qymcad_doc::record_digest`]),
-/// with the numbers of its setup as measured - equal keys, equal paths.
-fn path_key(op: &CamOperation, setup: SetupLaid, part: &ImportedPart) -> u128 {
+/// An operation held and the tool of the table it names: what its path is keyed by.
+#[derive(Clone, Copy)]
+struct PathAsked<'a> {
+    /// The operation.
+    op: &'a CamOperation,
+    /// Its tool.
+    tool: &'a qymcad_cam::CamTool,
+}
+
+/// The key of the path of an operation: the digest of the operation, of its tool and of the part it cuts
+/// ([`qymcad_doc::record_digest`]), with the numbers of its setup as measured - equal keys, equal paths; a tool changed
+/// in the table changes the key. Read every frame, so nothing is cloned for it.
+fn path_key(asked: PathAsked<'_>, setup: SetupLaid, part: &ImportedPart) -> u128 {
     let mut hash = qymcad_math::Fnv128::new();
     hash.bytes(PATH_TAG.as_bytes());
-    hash.bytes(&qymcad_doc::record_digest(op).to_le_bytes());
+    hash.bytes(&qymcad_doc::record_digest(asked.op).to_le_bytes());
+    hash.bytes(&qymcad_doc::record_digest(asked.tool).to_le_bytes());
     hash.bytes(&qymcad_doc::record_digest(part).to_le_bytes());
     for number in [setup.stock.min, setup.stock.max, setup.zero].iter().flat_map(|p| [p.x, p.y, p.z]) {
         hash.bytes(&number.to_le_bytes());
@@ -91,14 +116,14 @@ const PATH_TAG: &str = "machining-path";
 
 /// The path of an operation laid in the world, computed off the window's thread.
 struct PathLaid {
-    op: CamOperation,
+    op: OperationDraft,
     setup: SetupLaid,
     part: ImportedPart,
 }
 
 impl Derive for PathLaid {
     fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
-        let input = OperationInput { op: &self.op, setup: self.setup, part: &self.part };
+        let input = OperationInput { kind: &self.op.kind, tool: &self.op.tool, setup: self.setup, part: &self.part };
         let path = operation_path(input).map_err(|refusal| refusal.phrase())?;
         let runs: Arc<[Overlay]> = Arc::from(laid(&path));
         Ok(Arc::new(runs))

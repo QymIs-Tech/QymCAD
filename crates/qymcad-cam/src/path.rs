@@ -11,8 +11,8 @@ use qymcad_math::{Angle, Frame3, Length, Plane, Point3, Unit3, tol};
 use qymcad_toolpath::{DrawnRun, Heights, HeightsSpec, PocketJob, ProfileJob, Side, SpindleTurn, Toolpath};
 
 use crate::{
-    CamRefusal, ChainTaken, ContourRecord, ContourSide, HeightAt, HeightFrom, ImportedPart, OpHeights, OperationKind,
-    PocketRecord, SetupLaid,
+    CamRefusal, CamTool, ChainTaken, ContourRecord, ContourSide, HeightAt, HeightFrom, ImportedPart, OpHeights,
+    OperationKind, PocketRecord, SetupLaid,
 };
 
 /// What a path is computed from: the operation, the setup it is cut in as measured, the part its chain lies on.
@@ -20,6 +20,8 @@ use crate::{
 pub struct PathInput<'a> {
     /// The record of the contour.
     pub contour: &'a ContourRecord,
+    /// The tool it cuts with.
+    pub tool: &'a CamTool,
     /// The setup as it stands: its stock and its zero.
     pub setup: SetupLaid,
     /// The part the chain lies on: where its copy stands in the world.
@@ -60,8 +62,10 @@ impl PathOf {
 /// What the path of any operation is computed from: the operation, its setup as measured, the part it cuts.
 #[derive(Clone, Copy, Debug)]
 pub struct OperationInput<'a> {
-    /// The operation.
-    pub op: &'a crate::CamOperation,
+    /// What the operation does.
+    pub kind: &'a OperationKind,
+    /// The tool it cuts with.
+    pub tool: &'a CamTool,
     /// Its setup as it stands.
     pub setup: SetupLaid,
     /// The part it cuts.
@@ -76,13 +80,13 @@ pub struct OperationInput<'a> {
 ///
 /// The refusal of the strategy of its kind.
 pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal> {
-    let OperationInput { op, setup, part } = input;
-    match &op.kind {
-        OperationKind::Contour(contour) => contour_path(PathInput { contour, setup, part }),
-        OperationKind::Pocket(pocket) => pocket_path(PocketInput { pocket, setup, part }),
-        OperationKind::Engrave(engrave) => engrave_path(engrave, setup, part),
+    let OperationInput { kind, tool, setup, part } = input;
+    match kind {
+        OperationKind::Contour(contour) => contour_path(PathInput { contour, tool, setup, part }),
+        OperationKind::Pocket(pocket) => pocket_path(PocketInput { pocket, tool, setup, part }),
+        OperationKind::Engrave(engrave) => engrave_path(EngraveInput { engrave, tool, setup, part }),
         OperationKind::Drill(drill) => {
-            let cycles = crate::drill_cycles(crate::DrillInput { drill, setup, part })?;
+            let cycles = crate::drill_cycles(crate::DrillInput { drill, tool, setup, part })?;
             Ok(PathOf { work: PathWork::Cycles(cycles), zero: setup.zero })
         }
     }
@@ -97,10 +101,10 @@ pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal> {
 /// one not square to the axis of the setup, [`CamRefusal::ChainNotClosed`], [`CamRefusal::Value`] for a value or the
 /// order of the heights refused, [`CamRefusal::Path`] for the refusal of the strategy.
 pub fn contour_path(input: PathInput<'_>) -> Result<PathOf, CamRefusal> {
-    let PathInput { contour, setup, part } = input;
+    let PathInput { contour, tool, setup, part } = input;
     let laid = chain_in_setup(&contour.chain, setup, part)?;
     let value = |value| CamRefusal::Value { value };
-    let values = contour.job_values().map_err(value)?;
+    let values = contour.job_values(tool).map_err(value)?;
     let job = ProfileJob {
         chains: std::slice::from_ref(&laid.chain),
         side: match contour.side {
@@ -126,6 +130,8 @@ pub fn contour_path(input: PathInput<'_>) -> Result<PathOf, CamRefusal> {
 pub struct PocketInput<'a> {
     /// The record of the pocket.
     pub pocket: &'a PocketRecord,
+    /// The tool it cuts with.
+    pub tool: &'a CamTool,
     /// The setup as it stands: its stock and its zero.
     pub setup: SetupLaid,
     /// The part the outline lies on.
@@ -141,7 +147,7 @@ pub struct PocketInput<'a> {
 /// island, [`CamRefusal::Value`] for a value or the order of the heights refused, [`CamRefusal::Pocket`] for the
 /// refusal of the strategy.
 pub fn pocket_path(input: PocketInput<'_>) -> Result<PathOf, CamRefusal> {
-    let PocketInput { pocket, setup, part } = input;
+    let PocketInput { pocket, tool, setup, part } = input;
     let laid = chain_in_setup(&pocket.outline, setup, part)?;
     let mut holes = Vec::with_capacity(pocket.islands.len());
     for island in &pocket.islands {
@@ -149,13 +155,13 @@ pub fn pocket_path(input: PocketInput<'_>) -> Result<PathOf, CamRefusal> {
     }
     let region = Region { outer: laid.chain, holes };
     let value = |value| CamRefusal::Value { value };
-    let values = pocket.job_values().map_err(value)?;
+    let values = pocket.job_values(tool).map_err(value)?;
     let job = PocketJob {
         region: &region,
         tool: values.tool,
         heights: heights_of(pocket.heights, laid.refs).map_err(value)?,
         step_down: values.step_down,
-        stepover: pocket.stepover().map_err(value)?,
+        stepover: pocket.stepover(tool).map_err(value)?,
         stock_to_leave: pocket.stock_to_leave,
         feeds: values.feeds,
         direction: pocket.direction,
@@ -259,11 +265,25 @@ fn heights_of(heights: OpHeights, refs: HeightRefs) -> Result<Heights, qymcad_to
 ///
 /// [`CamRefusal::ChainNotLevel`], [`CamRefusal::CurvesBroken`], [`CamRefusal::Value`] for a value or the order of the
 /// heights refused, [`CamRefusal::Path`] for the refusal of the strategy.
-fn engrave_path(engrave: &crate::EngraveRecord, setup: SetupLaid, part: &ImportedPart) -> Result<PathOf, CamRefusal> {
+/// What the path of an engraving is computed from.
+#[derive(Clone, Copy)]
+struct EngraveInput<'a> {
+    /// The record.
+    engrave: &'a crate::EngraveRecord,
+    /// The tool it cuts with.
+    tool: &'a CamTool,
+    /// The setup as it stands.
+    setup: SetupLaid,
+    /// The part its curves lie on.
+    part: &'a ImportedPart,
+}
+
+fn engrave_path(input: EngraveInput<'_>) -> Result<PathOf, CamRefusal> {
+    let EngraveInput { engrave, tool, setup, part } = input;
     let laid = laid_in_setup(LayAsk { plane: engrave.curves.plane, setup, part })?;
     let runs: Vec<Contour<u32>> = engrave.curves.contours()?.into_iter().map(|run| run.transformed(laid.map)).collect();
     let value = |value| CamRefusal::Value { value };
-    let values = engrave.job_values().map_err(value)?;
+    let values = engrave.job_values(tool).map_err(value)?;
     let direct = qymcad_toolpath::Lead::Direct;
     let job = ProfileJob {
         chains: &runs,

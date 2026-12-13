@@ -5,10 +5,10 @@
 use std::time::Duration;
 
 use qymcad_doc::NameId;
-use qymcad_math::{Angle, Length, Point2, Point3, Unit3, tol};
+use qymcad_math::{Length, Point2, Point3, Unit3, tol};
 use qymcad_toolpath::{
     CycleReturn, DrillCycle, DrillJob, Dwell, Feed, FeedTable, HoleAt, InputRefusal, Peck, SpindleSpeed, StepDown,
-    ToolNumber, Toolpath, TwistDrill, TwistDrillSize,
+    ToolNumber, Toolpath, TwistDrill,
 };
 use serde::{Deserialize, Serialize};
 
@@ -19,8 +19,6 @@ use crate::{CamRefusal, ImportedPart, PartCopyId, SetupLaid};
 pub struct DrillRecord {
     /// The holes, as taken from the copy.
     pub holes: HolesTaken,
-    /// The drill: on the operation until the document keeps a table of tools.
-    pub drill: DrillBit,
     /// How it goes down each hole.
     pub cycle: DrillCycleKind,
     /// Its heights.
@@ -73,15 +71,6 @@ pub enum HoleEndKept {
         /// How far the cone reaches.
         length: Length,
     },
-}
-
-/// The drill of a drilling, as typed.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct DrillBit {
-    /// The number the controller knows it by (T), from 1.
-    pub number: u32,
-    /// Its sizes.
-    pub size: TwistDrillSize,
 }
 
 /// How a drilling goes down each hole, as the document keeps it.
@@ -150,12 +139,6 @@ pub enum CycleBack {
 /// How far the full diameter of a drill goes past the bottom of a hole that comes out: 1 mm into the spoil board, the
 /// stock having no margin under the part.
 const BREAK_THROUGH: Length = Length::mm(1.0);
-/// The drill of a fresh drilling: T2, a point of 118 deg, 30 mm of flute - the common jobber drill.
-const FRESH_NUMBER: u32 = 2;
-/// See [`FRESH_NUMBER`].
-const FRESH_POINT_DEGREES: f64 = 118.0;
-/// See [`FRESH_NUMBER`].
-const FRESH_FLUTE: Length = Length::mm(30.0);
 /// The rates of a fresh drilling: 300 mm/min down at 6000 rpm, a twist drill in wood and plastics on a router spindle
 /// turned down to its lowest speed.
 const FRESH_RATES: DrillRates = DrillRates { feed: 300.0, spindle: 6000.0 };
@@ -165,22 +148,17 @@ const FRESH_CLEARANCE: Length = Length::mm(10.0);
 const FRESH_FEED_ABOVE: Length = Length::mm(2.0);
 
 impl DrillRecord {
-    /// A fresh drilling of `holes`: a drill of the diameter of the first, T2, 118 deg, 30 mm of flute; in one stroke;
-    /// clearance 10 over the stock, the retract plane 2 over each mouth, a hole that comes out drilled 1 mm past its
-    /// bottom; 300 mm/min at 6000 rpm; back to the clearance between holes. `None` for no hole: a drilling drills one
-    /// at least.
+    /// A fresh drilling of `holes`: in one stroke; clearance 10 over the stock, the retract plane 2 over each mouth, a
+    /// hole that comes out drilled 1 mm past its bottom; 300 mm/min at 6000 rpm; back to the clearance between holes.
+    /// The drill is the tool of its operation ([`crate::CamTool::fresh_drill`]). `None` for no hole: a drilling drills
+    /// one.
     #[must_use]
     pub fn of(holes: HolesTaken) -> Option<DrillRecord> {
-        let diameter = holes.holes.first()?.diameter;
+        holes.holes.first()?;
         let through = holes.holes.iter().any(|hole| hole.end == HoleEndKept::Through);
         let bottom = if through { DrillBottom::TipThrough { past: BREAK_THROUGH } } else { DrillBottom::HoleBottom };
-        let tip_angle = Angle::degrees(FRESH_POINT_DEGREES);
         Some(DrillRecord {
             holes,
-            drill: DrillBit {
-                number: FRESH_NUMBER,
-                size: TwistDrillSize { diameter, tip_angle, flute_length: FRESH_FLUTE },
-            },
             cycle: DrillCycleKind::Drill,
             heights: DrillHeights { clearance: FRESH_CLEARANCE, feed_above: FRESH_FEED_ABOVE, bottom },
             rates: FRESH_RATES,
@@ -191,7 +169,7 @@ impl DrillRecord {
     /// Why the holes of the record are no drilling of one drill, or `None`: none taken, of two diameters, a drill wider
     /// than a hole.
     #[must_use]
-    pub fn holes_refused(&self) -> Option<CamRefusal> {
+    pub fn holes_refused(&self, tool: &crate::CamTool) -> Option<CamRefusal> {
         let Some(first) = self.holes.holes.first() else {
             return Some(CamRefusal::Value { value: InputRefusal::NoHoles });
         };
@@ -199,7 +177,7 @@ impl DrillRecord {
         if self.holes.holes.iter().any(|hole| (hole.diameter.mm - first.diameter.mm).abs() > tol::HELD.mm) {
             return Some(CamRefusal::HolesOfTwoDiameters);
         }
-        let drill = self.drill.size.diameter;
+        let drill = tool.diameter();
         (drill.mm > narrowest + tol::HELD.mm)
             .then_some(CamRefusal::DrillWiderThanHole { drill, hole: Length::mm(narrowest) })
     }
@@ -210,7 +188,7 @@ impl DrillRecord {
     ///
     /// The refusal of the first maker that refuses: the drill, its number, the feed, the spindle, the pause or the
     /// peck.
-    pub fn values(&self) -> Result<DrillValues, InputRefusal> {
+    pub fn values(&self, tool: &crate::CamTool) -> Result<DrillValues, InputRefusal> {
         let peck = match self.cycle {
             DrillCycleKind::Drill => Peck::Whole,
             DrillCycleKind::Dwell { seconds } => {
@@ -221,8 +199,8 @@ impl DrillRecord {
             DrillCycleKind::ChipBreak { step } => Peck::ChipBreak { step: StepDown::new(step)?.length() },
         };
         Ok(DrillValues {
-            drill: TwistDrill::new(self.drill.size)?,
-            number: ToolNumber::new(self.drill.number)?,
+            drill: tool.twist_drill()?,
+            number: tool.tool_number()?,
             feed: Feed::new(self.rates.feed)?,
             spindle: SpindleSpeed::new(self.rates.spindle)?,
             peck,
@@ -245,11 +223,14 @@ pub struct DrillValues {
     pub peck: Peck,
 }
 
-/// What a drilling is computed from: the record, the setup it is drilled in as measured, the part its holes are of.
+/// What a drilling is computed from: the record, its drill, the setup it is drilled in as measured, the part its holes
+/// are of.
 #[derive(Clone, Copy, Debug)]
 pub struct DrillInput<'a> {
     /// The record.
     pub drill: &'a DrillRecord,
+    /// The drill.
+    pub tool: &'a crate::CamTool,
     /// The setup as it stands.
     pub setup: SetupLaid,
     /// The part the holes are of.
@@ -276,15 +257,15 @@ pub struct DrillCycles {
 /// [`CamRefusal::HolesNotOfCopy`], [`CamRefusal::HoleNotAlongZ`], the refusal of the holes
 /// ([`DrillRecord::holes_refused`]), [`CamRefusal::Value`] for a value, a level or a peck refused.
 pub fn drill_cycles(input: DrillInput<'_>) -> Result<DrillCycles, CamRefusal> {
-    let DrillInput { drill, setup, part } = input;
+    let DrillInput { drill, tool, setup, part } = input;
     if drill.holes.imports != part.imports {
         return Err(CamRefusal::HolesNotOfCopy);
     }
-    if let Some(refusal) = drill.holes_refused() {
+    if let Some(refusal) = drill.holes_refused(tool) {
         return Err(refusal);
     }
     let value = |value| CamRefusal::Value { value };
-    let values = drill.values().map_err(value)?;
+    let values = drill.values(tool).map_err(value)?;
     let mut holes = Vec::with_capacity(drill.holes.holes.len());
     for hole in &drill.holes.holes {
         holes.push(hole_at(HoleAsk { hole, drill, values, setup, part })?);

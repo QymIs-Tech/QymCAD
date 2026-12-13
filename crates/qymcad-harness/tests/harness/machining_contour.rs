@@ -93,7 +93,8 @@ fn a_part_with_no_setup_is_said_and_enter_adds_nothing() {
 fn cutter_of_the_contour(driver: &Driver) -> Option<f64> {
     let section = cam_section(driver);
     let entry = section.operations().next()?;
-    Some(entry.op.kind.cut()?.cutter.size.diameter.mm)
+    entry.op.kind.cut()?;
+    Some(section.tool(entry.op.tool)?.diameter().mm)
 }
 
 /// A CONTOUR IS REOPENED FROM ITS ROW OF THE PLAN, CHANGED AS ONE STEP, AND TAKEN OUT BY ITS CROSS: the contour of the

@@ -10,11 +10,11 @@ use std::sync::Arc;
 
 use proptest::prelude::*;
 use qymcad_cam::{
-    Bring, CamOp, CamOperation, CamRefusal, CamSection, ChainEdge, ChainTaken, ContourRecord, CopyHeld, CurveRun,
+    Bring, CamOp, CamRefusal, CamSection, CamTool, ChainEdge, ChainTaken, ContourRecord, CopyHeld, CurveRun,
     CurvesTaken, DrillRecord, EngraveRecord, HoleEndKept, HoleTaken, HolesTaken, ImportAsk, IslandTaken, Made, Margins,
-    MarginsAsked, OperationChangeAsk, OperationKind, PartCopyId, PartExtent, PartSource, PocketRecord, RecordOp,
-    ReimportAsk, RemoveAsk, Setup, SetupChangeAsk, SetupId, SketchSource, Stock, TopCorner, ZeroAt, apply, check,
-    read_section,
+    MarginsAsked, OperationChangeAsk, OperationDraft, OperationKind, PartCopyId, PartExtent, PartSource, PocketRecord,
+    RecordOp, ReimportAsk, RemoveAsk, Setup, SetupChangeAsk, SetupId, SketchSource, Stock, ToolOrigin, TopCorner,
+    ZeroAt, apply, check, read_section,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, IdAlloc, Name, NameId};
@@ -122,18 +122,25 @@ fn chain(part: PartCopyId, sides: usize) -> ChainTaken {
 /// round an island that does not close or stands out of its outline, a pocket of no stepover or of one past the radius
 /// of its cutter.
 fn record_rows(setup: SetupId, one: PartCopyId) -> Vec<Row> {
-    let add = |kind| CamOp::Record(RecordOp::AddOperation(CamOperation { setup, name: None, kind }));
-    let stepless = ContourRecord { step_down: Length::mm(0.0), ..ContourRecord::of(chain(one, 4)) };
-    let open_island = PocketRecord::of(chain(one, 4), vec![IslandTaken { edges: chain(one, 3).edges }]);
-    let stepover_zero = PocketRecord { stepover: Length::mm(0.0), ..PocketRecord::of(chain(one, 4), Vec::new()) };
-    let stepover_wide = PocketRecord { stepover: Length::mm(3.5), ..PocketRecord::of(chain(one, 4), Vec::new()) };
+    let mill = CamTool::fresh_end_mill();
+    let add_with = |tool: &CamTool, kind| {
+        CamOp::Record(RecordOp::AddOperation(OperationDraft { setup, name: None, tool: tool.clone(), kind }))
+    };
+    let add = |kind| add_with(&mill, kind);
+    let drill = CamTool::fresh_drill(Length::mm(3.0));
+    let stepless = ContourRecord { step_down: Length::mm(0.0), ..ContourRecord::of(chain(one, 4), &mill) };
+    let open_island = PocketRecord::of(chain(one, 4), vec![IslandTaken { edges: chain(one, 3).edges }], &mill);
+    let stepover_zero =
+        PocketRecord { stepover: Length::mm(0.0), ..PocketRecord::of(chain(one, 4), Vec::new(), &mill) };
+    let stepover_wide =
+        PocketRecord { stepover: Length::mm(3.5), ..PocketRecord::of(chain(one, 4), Vec::new(), &mill) };
     // the square of the outline moved 30 along X: it lies out of the outline
     let shift = qymcad_math::Vec2 { x: 30.0, y: 0.0 };
     let moved = chain(one, 4).edges.into_iter().map(|edge| {
         let Curve::Line(line) = edge.curve else { panic!("the square is of lines") };
         ChainEdge { curve: Curve::Line(Segment2 { from: line.from + shift, to: line.to + shift }), ..edge }
     });
-    let island_out = PocketRecord::of(chain(one, 4), vec![IslandTaken { edges: moved.collect() }]);
+    let island_out = PocketRecord::of(chain(one, 4), vec![IslandTaken { edges: moved.collect() }], &mill);
     vec![
         Row {
             op: add(OperationKind::Contour(stepless)),
@@ -152,10 +159,19 @@ fn record_rows(setup: SetupId, one: PartCopyId) -> Vec<Row> {
         },
         Row { op: add(OperationKind::Pocket(island_out)), refused: CamRefusal::IslandOutside },
         Row {
-            op: add(OperationKind::Drill(no_holes(one))),
+            op: add_with(&drill, OperationKind::Drill(no_holes(one))),
             refused: CamRefusal::Value { value: InputRefusal::NoHoles },
         },
-        Row { op: add(OperationKind::Drill(two_diameters(one))), refused: CamRefusal::HolesOfTwoDiameters },
+        Row {
+            op: add_with(&drill, OperationKind::Drill(two_diameters(one))),
+            refused: CamRefusal::HolesOfTwoDiameters,
+        },
+        // a contour cut by a drill, a drilling by an end mill
+        Row {
+            op: add_with(&drill, OperationKind::Contour(ContourRecord::of(chain(one, 4), &mill))),
+            refused: CamRefusal::ToolNotFit,
+        },
+        Row { op: add(OperationKind::Drill(two_diameters(one))), refused: CamRefusal::ToolNotFit },
         Row { op: CamOp::Record(RecordOp::AddOperations(Vec::new())), refused: CamRefusal::NothingToAdd },
         Row { op: add(OperationKind::Engrave(broken_curves(one))), refused: CamRefusal::CurvesBroken },
     ]
@@ -191,6 +207,21 @@ fn no_holes(one: PartCopyId) -> DrillRecord {
     record
 }
 
+/// A drilling of one hole of 4 at (3, 5) on the part `one`.
+fn single_hole(one: PartCopyId) -> DrillRecord {
+    let mut record = two_diameters(one);
+    record.holes.holes.truncate(1);
+    record
+}
+
+/// The curves of a line from (1, 1) to (8, 1) on the top of the part `one`, as an engraving takes them.
+fn line_curves(one: PartCopyId) -> CurvesTaken {
+    let line = Curve::Line(Segment2 { from: Point2 { x: 1.0, y: 1.0 }, to: Point2 { x: 8.0, y: 1.0 } });
+    let source = SketchSource { sketch: ron::from_str("1").expect("an id"), picks: Vec::new(), print: Bits128::of(0) };
+    let plane = Frame3 { origin: Point3 { x: 0.0, y: 0.0, z: 10.0 }, ..Frame3::WORLD };
+    CurvesTaken { part: one, plane, runs: vec![CurveRun { curves: vec![line] }], source }
+}
+
 /// One row of the table of refusals: an operation and what it meets.
 struct Row {
     op: CamOp,
@@ -205,8 +236,13 @@ fn every_refusal_of_a_setup_and_an_operation_is_met_where_its_check_says_and_cha
     let two = parts[1];
     let made = apply(&section, &CamOp::Record(RecordOp::AddSetup(Setup::of(vec![one])))).expect("a setup of one part");
     let Made::Setup(setup) = made.made else { panic!("a setup made") };
-    let contour =
-        |c: ChainTaken| CamOperation { setup, name: None, kind: OperationKind::Contour(ContourRecord::of(c)) };
+    let mill = CamTool::fresh_end_mill();
+    let contour = |c: ChainTaken| OperationDraft {
+        setup,
+        name: None,
+        tool: mill.clone(),
+        kind: OperationKind::Contour(ContourRecord::of(c, &mill)),
+    };
     let cut = apply(&made.section, &CamOp::Record(RecordOp::AddOperation(contour(chain(one, 4))))).expect("a contour");
     let Made::Operation(operation) = cut.made else { panic!("an operation made") };
     let held = cut.section;
@@ -253,7 +289,7 @@ fn every_refusal_of_a_setup_and_an_operation_is_met_where_its_check_says_and_cha
             refused: CamRefusal::ChainNotOfCopy,
         },
         Row {
-            op: CamOp::Record(RecordOp::AddOperation(CamOperation { setup: far_setup, ..contour(chain(one, 4)) })),
+            op: CamOp::Record(RecordOp::AddOperation(OperationDraft { setup: far_setup, ..contour(chain(one, 4)) })),
             refused: CamRefusal::NoSuchSetup { setup: far_setup },
         },
         Row {
@@ -266,10 +302,11 @@ fn every_refusal_of_a_setup_and_an_operation_is_met_where_its_check_says_and_cha
         Row {
             op: CamOp::Record(RecordOp::ChangeOperation(OperationChangeAsk {
                 id: operation,
-                op: CamOperation {
+                op: OperationDraft {
                     setup,
                     name: None,
-                    kind: OperationKind::Pocket(PocketRecord::of(chain(one, 4), Vec::new())),
+                    tool: mill.clone(),
+                    kind: OperationKind::Pocket(PocketRecord::of(chain(one, 4), Vec::new(), &mill)),
                 },
             })),
             refused: CamRefusal::KindChanged { operation },
@@ -301,7 +338,8 @@ fn a_section_of_version_two_reads_with_its_parts_unmeasured_and_a_setup_of_them_
     let Brought { section, parts } = brought(&[unit]);
     let text = String::from_utf8(qymcad_cam::write_section(&section).expect("written")).expect("text");
     // version 2 kept no extent, no setup and no operation
-    let old = common::as_version(&text, &["extent", "setups", "next_setup", "operations", "next_operation"], 2);
+    let fields = ["extent", "setups", "next_setup", "operations", "next_operation", "tools", "next_tool"];
+    let old = common::as_version(&text, &fields, 2);
     assert!(!old.contains("extent") && !old.contains("setups"), "{old}");
     let read = read_section(old.as_bytes()).expect("a section of version 2 reads");
     assert_eq!(read.part(parts[0]).map(|part| part.extent), Some(PartExtent::Unmeasured));
@@ -312,18 +350,125 @@ fn a_section_of_version_two_reads_with_its_parts_unmeasured_and_a_setup_of_them_
     );
 }
 
+/// What a cut of versions 3 and 4 held of its tool, written where that version wrote it.
+#[derive(Clone, Copy)]
+enum HeldTool {
+    /// A cutter, written before the heights of a contour, a pocket or an engraving.
+    Cutter(&'static str),
+    /// A drill, written before the cycle of a drilling; the heights of a drilling hold no cutter.
+    Drill(&'static str),
+}
+
+/// The text `text` of a section written now as versions 3 and 4 wrote it: no table of tools, every operation holding
+/// the tool `held` names for it, in the order written.
+fn as_version_four(text: &str, held: &[HeldTool], version: u32) -> String {
+    let stripped = common::as_version(text, &["tools", "next_tool", "tool"], version);
+    let mut out: Vec<String> = Vec::new();
+    let mut next = held.iter();
+    let mut pending: Option<HeldTool> = None;
+    for line in stripped.lines() {
+        let trimmed = line.trim_start();
+        let indent = &line[..line.len() - trimmed.len()];
+        // the record of an operation opens its fields after its kind: its tool is the next one named
+        if trimmed.starts_with("kind: ") {
+            pending = next.next().copied();
+        }
+        match pending {
+            Some(HeldTool::Cutter(cutter)) if trimmed.starts_with("heights:") => {
+                out.push(format!("{indent}cutter: {cutter},"));
+                pending = None;
+            }
+            Some(HeldTool::Drill(drill)) if trimmed.starts_with("cycle:") => {
+                out.push(format!("{indent}drill: {drill},"));
+                pending = None;
+            }
+            Some(_) | None => {}
+        }
+        out.push(line.to_owned());
+    }
+    out.join("\n")
+}
+
 #[test]
-fn a_section_of_version_three_with_its_operations_reads_as_it_was_written() {
+fn a_section_of_versions_three_and_four_reads_with_its_cutters_folded_into_the_table_of_tools() {
     let unit = span(Point3::ORIGIN, Vec3 { x: 10.0, y: 10.0, z: 10.0 });
     let Brought { section, parts } = brought(&[unit]);
     let made = apply(&section, &CamOp::Record(RecordOp::AddSetup(Setup::of(parts.clone())))).expect("a setup");
     let Made::Setup(setup) = made.made else { panic!("a setup made") };
-    let kind = OperationKind::Contour(ContourRecord::of(chain(parts[0], 4)));
-    let cut = apply(&made.section, &CamOp::Record(RecordOp::AddOperation(CamOperation { setup, name: None, kind })))
-        .expect("a contour");
+    let mill = CamTool::fresh_end_mill();
+    let narrow = mill.with_diameter(Length::mm(4.0));
+    let drafts = [
+        OperationDraft {
+            setup,
+            name: None,
+            tool: mill.clone(),
+            kind: OperationKind::Contour(ContourRecord::of(chain(parts[0], 4), &mill)),
+        },
+        OperationDraft {
+            setup,
+            name: None,
+            tool: mill.clone(),
+            kind: OperationKind::Contour(ContourRecord {
+                side: qymcad_cam::ContourSide::Inside,
+                ..ContourRecord::of(chain(parts[0], 4), &mill)
+            }),
+        },
+        OperationDraft {
+            setup,
+            name: None,
+            tool: narrow.clone(),
+            kind: OperationKind::Pocket(PocketRecord::of(chain(parts[0], 4), Vec::new(), &narrow)),
+        },
+        OperationDraft {
+            setup,
+            name: None,
+            tool: CamTool::fresh_drill(Length::mm(4.0)),
+            kind: OperationKind::Drill(single_hole(parts[0])),
+        },
+        OperationDraft {
+            setup,
+            name: None,
+            tool: CamTool::fresh_engraver(),
+            kind: OperationKind::Engrave(EngraveRecord::of(line_curves(parts[0]))),
+        },
+    ];
+    let cut = apply(&made.section, &CamOp::Record(RecordOp::AddOperations(drafts.to_vec()))).expect("three cuts");
     let text = String::from_utf8(qymcad_cam::write_section(&cut.section).expect("written")).expect("text");
-    // version 3 kept what version 4 keeps of a section with no kind of operation version 4 added
-    let old = common::as_version(&text, &[], 3);
-    assert!(old.contains("version: 3"), "{old}");
-    assert_eq!(read_section(old.as_bytes()), Ok(cut.section));
+    let six = "(number: 1, size: (diameter: (mm: 6.0), flutes: 2, flute_length: (mm: 22.0)))";
+    let four = "(number: 1, size: (diameter: (mm: 4.0), flutes: 2, flute_length: (mm: 22.0)))";
+    let drill =
+        "(number: 2, size: (diameter: (mm: 4.0), tip_angle: (radians: 2.059488517353309), flute_length: (mm: 30.0)))";
+    let engraver = "(number: 1, size: (diameter: (mm: 1.0), flutes: 2, flute_length: (mm: 3.0)))";
+    let held = [
+        HeldTool::Cutter(six),
+        HeldTool::Cutter(six),
+        HeldTool::Cutter(four),
+        HeldTool::Drill(drill),
+        HeldTool::Cutter(engraver),
+    ];
+    for version in [3, 4] {
+        let old = as_version_four(&text, &held, version);
+        assert!(old.contains(&format!("version: {version}")) && !old.contains("tools:"), "{old}");
+        let read = read_section(old.as_bytes()).unwrap_or_else(|why| panic!("version {version}: {why:?}\n{old}"));
+        // two cutters of one number and one size are one tool; the narrower, the drill and the engraver one each
+        assert_eq!(read.tools().count(), 4, "version {version}: the cutters are not folded into four tools");
+        let ops: Vec<_> = read.operations().map(|entry| entry.op.clone()).collect();
+        assert_eq!(ops.len(), 5);
+        assert_eq!(ops[0].tool, ops[1].tool, "the two contours of one cutter name two tools");
+        assert_ne!(ops[0].tool, ops[2].tool, "the pocket of a narrower cutter names the tool of the contours");
+        for (op, draft) in ops.iter().zip(&drafts) {
+            let tool = read.tool(op.tool).expect("the tool of an operation held");
+            assert!(tool.same(&draft.tool), "version {version}: {tool:?} is not {:?}", draft.tool);
+            assert_eq!(tool.origin, ToolOrigin::Older { version });
+            assert_eq!(op.kind, draft.kind, "version {version}: the operation changed on its way");
+        }
+        // written again as now and read back as it was
+        let again = qymcad_cam::write_section(&read).expect("written again");
+        assert_eq!(read_section(&again), Ok(read), "version {version}: read again otherwise");
+    }
+    // an operation naming a tool the table does not hold is no section
+    let at = text.find("            tool: ").expect("an operation names its tool");
+    let end = at + text[at..].find(',').expect("the end of the field");
+    let dangling = format!("{}            tool: 77{}", &text[..at], &text[end..]);
+    assert_eq!(read_section(dangling.as_bytes()), Err(CamRefusal::Unreadable));
 }

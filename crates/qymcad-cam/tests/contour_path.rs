@@ -14,10 +14,10 @@ use std::sync::Arc;
 
 use proptest::prelude::*;
 use qymcad_cam::{
-    Bring, CamOp, CamOperation, CamRefusal, CamSection, ChainEdge, ChainTaken, ContourRecord, ContourSide, CopyHeld,
+    Bring, CamOp, CamRefusal, CamSection, CamTool, ChainEdge, ChainTaken, ContourRecord, ContourSide, CopyHeld,
     CurveRun, CurvesTaken, CycleBack, DrillCycleKind, DrillInput, DrillRecord, EngraveRecord, HeightAt, HeightFrom,
     HoleEndKept, HoleTaken, HolesTaken, ImportAsk, ImportedPart, IslandTaken, Made, OpLeads, OperationInput,
-    OperationKind, PartSource, PathInput, PathWork, PocketInput, PocketRecord, SetupId, SetupLaid, SketchSource, apply,
+    OperationKind, PartSource, PathInput, PathWork, PocketInput, PocketRecord, SetupLaid, SketchSource, apply,
     contour_path, drill_cycles, operation_path, pocket_path,
 };
 use qymcad_curve2::{Curve, Segment2};
@@ -179,7 +179,7 @@ fn every_contour_of_the_part(placed: Placement) -> Result<(), TestCaseError> {
         for direction in [Direction::Climb, Direction::Conventional] {
             for leads in [OpLeads::Direct, OpLeads::Arc { radius: Length::mm(1.5) }] {
                 for from in [HeightFrom::Chain, HeightFrom::StockTop, HeightFrom::Zero] {
-                    let mut record = ContourRecord::of(chain(top()));
+                    let mut record = ContourRecord::of(chain(top()), &mill());
                     record.side = side;
                     record.direction = direction;
                     record.leads = leads;
@@ -189,7 +189,7 @@ fn every_contour_of_the_part(placed: Placement) -> Result<(), TestCaseError> {
                     };
                     record.heights.bottom = HeightAt { from, offset: Length::mm(offset) };
                     let what = format!("{side:?} {direction:?} {leads:?} {from:?}");
-                    let path = contour_path(PathInput { contour: &record, setup, part: &part })
+                    let path = contour_path(PathInput { contour: &record, tool: &mill(), setup, part: &part })
                         .map_err(|refused| TestCaseError::fail(format!("{what}: {refused:?}")))?;
                     prop_assert!(path.zero.distance(setup.zero) <= tol::SAME_POINT.mm, "{what}: the zero moved");
                     let level = placed.point(top().origin).z - setup.zero.z;
@@ -244,11 +244,11 @@ fn every_pocket_of_the_part(placed: Placement) -> Result<(), TestCaseError> {
     let part = part_placed(placed);
     let setup = setup_of(placed);
     for direction in [Direction::Climb, Direction::Conventional] {
-        let mut record = PocketRecord::of(chain(top()), vec![IslandTaken { edges: edges(ISLAND) }]);
+        let mut record = PocketRecord::of(chain(top()), vec![IslandTaken { edges: edges(ISLAND) }], &mill());
         record.direction = direction;
         record.heights.bottom = HeightAt { from: HeightFrom::Chain, offset: Length::mm(-4.0) };
         let what = format!("{direction:?}");
-        let path = pocket_path(PocketInput { pocket: &record, setup, part: &part })
+        let path = pocket_path(PocketInput { pocket: &record, tool: &mill(), setup, part: &part })
             .map_err(|refused| TestCaseError::fail(format!("{what}: {refused:?}")))?;
         let bottom = placed.point(top().origin).z - setup.zero.z - 4.0;
         let runs = path.drawn(tol::SAG_MIN);
@@ -313,13 +313,24 @@ proptest! {
 fn a_chain_standing_up_is_refused_as_not_level_and_one_of_an_earlier_copy_as_not_of_the_copy() {
     let standing = Placement { rotation: Rotation3::about(Unit3::X, Angle::degrees(90.0)), shift: Vec3::ZERO };
     let part = part_placed(standing);
-    let record = ContourRecord::of(chain(top()));
-    let refused = contour_path(PathInput { contour: &record, setup: setup_of(standing), part: &part });
+    let record = ContourRecord::of(chain(top()), &mill());
+    let refused = contour_path(PathInput { contour: &record, tool: &mill(), setup: setup_of(standing), part: &part });
     assert_eq!(refused.err(), Some(CamRefusal::ChainNotLevel), "a chain standing up is cut");
     let part = part_placed(Placement::IDENTITY);
-    let stale = ContourRecord::of(ChainTaken { imports: 0, ..chain(top()) });
-    let refused = contour_path(PathInput { contour: &stale, setup: setup_of(Placement::IDENTITY), part: &part });
+    let stale = ContourRecord::of(ChainTaken { imports: 0, ..chain(top()) }, &mill());
+    let refused =
+        contour_path(PathInput { contour: &stale, tool: &mill(), setup: setup_of(Placement::IDENTITY), part: &part });
     assert_eq!(refused.err(), Some(CamRefusal::ChainNotOfCopy), "a chain of an earlier copy is cut");
+}
+
+/// The end mill the cuts of the checks are cut with: the fresh one, 6 mm.
+fn mill() -> CamTool {
+    CamTool::fresh_end_mill()
+}
+
+/// A fresh drill of `diameter` mm.
+fn drill_of(diameter: f64) -> CamTool {
+    CamTool::fresh_drill(Length::mm(diameter))
 }
 
 /// A fresh drilling of the holes of the top.
@@ -367,9 +378,9 @@ fn every_drilling_of_the_part(turn: f64) -> Result<(), TestCaseError> {
         for back in [CycleBack::Clearance, CycleBack::Retract] {
             let record = DrillRecord { cycle, back, ..drilling() };
             let what = format!("{cycle:?} {back:?} {turn}");
-            let drilled = drill_cycles(DrillInput { drill: &record, setup, part: &part })
+            let drilled = drill_cycles(DrillInput { drill: &record, tool: &drill_of(6.0), setup, part: &part })
                 .map_err(|refused| TestCaseError::fail(format!("{what}: {refused:?}")))?;
-            let tip = qymcad_toolpath::TwistDrill::new(record.drill.size).expect("a drill").tip_length().mm;
+            let tip = drill_of(6.0).twist_drill().expect("a drill").tip_length().mm;
             for hole in &record.holes.holes {
                 let world = placed.point(hole.top);
                 let at = Point2 { x: world.x - setup.zero.x, y: world.y - setup.zero.y };
@@ -412,7 +423,10 @@ proptest! {
 fn a_hole_standing_aside_a_drill_wider_than_its_hole_and_holes_of_an_earlier_copy_are_refused() {
     let part = part_placed(Placement::IDENTITY);
     let setup = setup_of(Placement::IDENTITY);
-    let drill = |record: &DrillRecord| drill_cycles(DrillInput { drill: record, setup, part: &part }).err();
+    let drill_with = |record: &DrillRecord, tool: &CamTool| {
+        drill_cycles(DrillInput { drill: record, tool, setup, part: &part }).err()
+    };
+    let drill = |record: &DrillRecord| drill_with(record, &drill_of(6.0));
     // a hole along X, along Y, up +Z, or leaning a hair past the sameness of a way
     let lean = Vec3 { x: 0.02, y: 0.0, z: -1.0 }.unit().expect("a way");
     for down in [Unit3::X, Unit3::Y, Unit3::Z, lean] {
@@ -423,14 +437,14 @@ fn a_hole_standing_aside_a_drill_wider_than_its_hole_and_holes_of_an_earlier_cop
     let mut two = drilling();
     two.holes.holes[1].diameter = Length::mm(4.0);
     assert_eq!(drill(&two), Some(CamRefusal::HolesOfTwoDiameters));
-    let mut wide = drilling();
-    wide.drill.size.diameter = Length::mm(8.0);
-    assert_eq!(drill(&wide), Some(CamRefusal::DrillWiderThanHole { drill: Length::mm(8.0), hole: Length::mm(6.0) }));
+    let wide = drill_with(&drilling(), &drill_of(8.0));
+    assert_eq!(wide, Some(CamRefusal::DrillWiderThanHole { drill: Length::mm(8.0), hole: Length::mm(6.0) }));
     let stale = DrillRecord { holes: HolesTaken { imports: 0, ..holes() }, ..drilling() };
     assert_eq!(drill(&stale), Some(CamRefusal::HolesNotOfCopy));
     // the one door of the path of an operation takes a drilling and gives its cycles
-    let op = CamOperation { setup: SetupId::of_raw(0), name: None, kind: OperationKind::Drill(drilling()) };
-    let path = operation_path(OperationInput { op: &op, setup, part: &part }).expect("the path of the drilling");
+    let kind = OperationKind::Drill(drilling());
+    let input = OperationInput { kind: &kind, tool: &drill_of(6.0), setup, part: &part };
+    let path = operation_path(input).expect("the path of the drilling");
     assert!(matches!(path.work, PathWork::Cycles(_)), "a drilling gives no cycles");
     assert!(!path.drawn(tol::SAG_MIN).is_empty(), "the drilling is not drawn");
 }
@@ -455,8 +469,8 @@ fn engraving_on_the_part(placed: Placement) -> Result<(), TestCaseError> {
     let part = part_placed(placed);
     let setup = setup_of(placed);
     let record = engraved();
-    let op = CamOperation { setup: SetupId::of_raw(0), name: None, kind: OperationKind::Engrave(record.clone()) };
-    let path = operation_path(OperationInput { op: &op, setup, part: &part })
+    let kind = OperationKind::Engrave(record.clone());
+    let path = operation_path(OperationInput { kind: &kind, tool: &CamTool::fresh_engraver(), setup, part: &part })
         .map_err(|refused| TestCaseError::fail(format!("{refused:?}")))?;
     let contour = record.curves.contours().map_err(|refused| TestCaseError::fail(format!("{refused:?}")))?;
     let level = placed.point(top().origin).z - setup.zero.z - qymcad_cam::FIRST_DEPTH;

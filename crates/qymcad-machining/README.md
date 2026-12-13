@@ -18,7 +18,8 @@ changes it as one step; its cross removes it with its operations. The operations
 each named by its kind and place ("Contour 1", "Pocket 2"): a double click reopens the tool of its kind on it, Enter
 changes it as one step, its cross removes it (`named.rs` names a setup and an operation as an item, one way for both,
 each sort of operation under a tag of its own). The button of the row
-of an operation writes its program (`output.rs`): its path laid as a program - the cutter changed in, the spindle on,
+of an operation writes its program (`output.rs`): its path laid as a program - the tool of the table it names changed
+in (said by its one name, `qymcad_tooling::shown_tool`), the spindle on,
 the moves, the spindle off - written by `qymcad-post` for the controller of its setup, numbered by its place, offered
 to the person's chooser as `01_Contour 1` with the controller's extension (`BenchAsk::Export`); the controller is
 read off the person's shelf (`BenchView::shelves`), built in or their own, chosen on the bar of "Set up" from a live

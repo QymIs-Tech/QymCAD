@@ -121,10 +121,10 @@ A cut of the Machining's section - a 2D contour, a 2D pocket - as a request name
   - `fn tone(&self) -> Tone`
 - `pub(crate) struct OperationAsked` - An operation as a request asks it: the setup it is cut in, and what it does.
 - `impl OperationAsked`
-  - `pub(crate) fn operation(&self) -> CamOperation` - The operation asked, before it is made: unnamed, in its setup.
+  - `pub(crate) fn operation(&self) -> OperationDraft` - The operation asked, before it is made: unnamed, in its setup, its tool whole.
 - `struct CutTyped` - The values every cut takes as typed; `None` where the field is not typed.
-- `fn contour_typed(record: ContourRecord, typed: CutTyped, side: ContourSide) -> ContourRecord` - A fresh contour `record` with the values `typed` and its side: the step down and the arc leads half the cutter.
-- `fn pocket_typed(record: PocketRecord, typed: CutTyped) -> PocketRecord` - A fresh pocket `record` with the values `typed`: the step down half the cutter.
+- `fn contour_typed(record: ContourRecord, tool: &CamTool, typed: CutTyped, side: ContourSide) -> ContourRecord` - A fresh contour `record` cut with `tool`, with the values `typed` and its side: the step down and the arc leads half the cutter.
+- `fn pocket_typed(record: PocketRecord, tool: &CamTool, typed: CutTyped) -> PocketRecord` - A fresh pocket `record` cut with `tool`, with the values `typed`: the step down half the cutter.
 - `pub(crate) fn operation_asked(request: &SectionRequest, read: ChainRead<'_>, sort: OperationSort) -> Result<OperationAsked, Refusal>` - THE OPERATION OF `sort` `request` ASKS - a drilling read by [`crate::drills::drill_asked`] - and for a cut: the chain its picks make on a copy and the islands inside it ([`region_of`]), cut in the last setup of that part; the cutter of the diameter typed (6 mm untyped) with a step down of half of it unless a step is typed; down from the top of the stock by the depth typed, to the chain where none is.
 - `fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Result<OperationAsked, Refusal>` - THE CUT OF `sort` `request` ASKS ([`operation_asked`]).
 - `pub(crate) enum CutSort` - The sorts of operation cut along a chain by a flat end mill: one tool each.
@@ -197,8 +197,9 @@ A drilling of the Machining's section as a request names it: the holes picked on
 - `fn taken(hole: &RoundHole, down: Unit3) -> HoleTaken` - The hole `hole` found as a drilling keeps it.
 - `pub(crate) fn drill_asked(request: &SectionRequest, read: ChainRead<'_>) -> Result<OperationAsked, Refusal>` - THE DRILLING `request` ASKS: the holes its picks name ([`holes_of`]), drilled in the last setup of their part; the drill of the diameter typed (the holes' own untyped), the cycle chosen on the bar with its peck (a diameter untyped) or its pause (half a second untyped); the rest the defaults of a fresh drilling.
 - `pub(crate) struct FoundAsked` - The drillings of every hole of a copy, as a request asks them: one to a diameter, in the last setup of their part.
+- `pub(crate) struct Drilling` - A drilling found: its record and its drill.
 - `impl FoundAsked`
-  - `pub(crate) fn operations(&self) -> Vec<qymcad_cam::CamOperation>` - The operations the drillings found are, before they are made: unnamed, in their setup.
+  - `pub(crate) fn operations(&self) -> Vec<qymcad_cam::OperationDraft>` - The operations the drillings found are, before they are made: unnamed, in their setup, each with its drill.
 - `pub(crate) fn found_asked(request: &SectionRequest, read: ChainRead<'_>) -> Result<FoundAsked, Refusal>` - THE DRILLINGS OF THE HOLES OF THE COPY `request` PICKS: every hole of it drilled from the top of its setup ([`holes_along`]), grouped by diameter, a fresh drilling of each group, in the last setup of the part.
 - `pub(crate) enum FoundSaid` - What the holes found on a copy are said as, while "Find holes" is in hand.
 - `impl Said for FoundSaid`
@@ -422,11 +423,13 @@ The path of an operation as the Machining shows and writes it: computed by the o
 
 - `const PATH_LINE: f64` - The width of the lines of the path drawn, points: a line of a sketch at rest, so the path reads beside the edges.
 - `const RAPID_DASH: f64` - The dash of a rapid, points: the rapids of a path read apart from its cuts as a broken line.
-- `pub(crate) fn path_of(op: &CamOperation, held: &CamSection) -> Result<PathOf, Refusal>` - THE PATH OF THE OPERATION `op` as the section holds its setup and its part ([`operation_path`]).
-- `pub(crate) fn path_in_world(op: &CamOperation, held: &CamSection) -> Result<Vec<Overlay>, Refusal>` - THE PATH OF THE OPERATION `op` LAID IN THE WORLD: every run of its path drawn by the toolpath's one drawing, its points carried from the frame of the setup to the world by the setup's zero - the preview of a tool and the path at rest drawn alike.
+- `pub(crate) fn held_draft(op: &CamOperation, held: &CamSection) -> Result<OperationDraft, Refusal>` - The operation `op` of `held` as a draft with its tool whole ([`CamSection::draft`]).
+- `pub(crate) fn path_of(op: &OperationDraft, held: &CamSection) -> Result<PathOf, Refusal>` - THE PATH OF THE OPERATION `op` as the section holds its setup and its part ([`operation_path`]).
+- `pub(crate) fn path_in_world(op: &OperationDraft, held: &CamSection) -> Result<Vec<Overlay>, Refusal>` - THE PATH OF THE OPERATION `op` LAID IN THE WORLD: every run of its path drawn by the toolpath's one drawing, its points carried from the frame of the setup to the world by the setup's zero - the preview of a tool and the path at rest drawn alike.
 - `fn laid(path: &PathOf) -> Vec<Overlay>` - The runs of `path` laid in the world.
 - `pub(crate) fn path_at_rest(op: &CamOperation, held: &CamSection, facts: &dyn DerivedFacts) -> Arc<[Overlay]>` - THE PATH OF THE OPERATION `op` AT REST, laid in the world: asked of the seat of derived values under the digest of the operation, its setup as measured and its part ([`qymcad_ops::DerivedFacts::derived`]), so it is computed once by a job and every frame reads it.
-- `fn path_key(op: &CamOperation, setup: SetupLaid, part: &ImportedPart) -> u128` - The key of the path of `op`: the digest of the operation and of the part it cuts ([`qymcad_doc::record_digest`]), with the numbers of its setup as measured - equal keys, equal paths.
+- `struct PathAsked` - An operation held and the tool of the table it names: what its path is keyed by.
+- `fn path_key(asked: PathAsked<'_>, setup: SetupLaid, part: &ImportedPart) -> u128` - The key of the path of an operation: the digest of the operation, of its tool and of the part it cuts ([`qymcad_doc::record_digest`]), with the numbers of its setup as measured - equal keys, equal paths; a tool changed in the table changes the key.
 - `const PATH_TAG: &str` - What tells the path of an operation apart from another value the Machining derives under its digest.
 - `struct PathLaid` - The path of an operation laid in the world, computed off the window's thread.
 - `impl Derive for PathLaid`
