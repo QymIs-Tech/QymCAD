@@ -133,14 +133,7 @@ impl Controller {
     ///
     /// The [`ControllerProblem`] of the first part that does not read or does not hold.
     pub fn parse(bytes: &[u8]) -> Result<Controller, ControllerProblem> {
-        if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > MAX_CONTROLLER_BYTES {
-            return Err(ControllerProblem::TooBig { limit: MAX_CONTROLLER_BYTES });
-        }
-        let text = std::str::from_utf8(bytes).map_err(|_| ControllerProblem::NotText)?;
-        let options = ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
-        let file: ControllerFile = options
-            .from_str(text)
-            .map_err(|error| ControllerProblem::NotRon { line: error.span.start.line, column: error.span.start.col })?;
+        let file: ControllerFile = crate::file::ron_file(bytes, MAX_CONTROLLER_BYTES)?;
         let id = ResourceId::new(&file.id).ok_or(ControllerProblem::BadId)?;
         let extension_fits =
             !file.extension.is_empty() && file.extension.chars().all(|character| character.is_ascii_alphanumeric());

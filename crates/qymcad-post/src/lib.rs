@@ -8,6 +8,8 @@
 //! - [`emit`] writes the program of one operation ([`Job`]: the steps of `qymcad-toolpath`, what names the program,
 //!   and the words that say a name) for one controller as the text of one file ([`GCode`]), or refuses with a
 //!   [`PostRefusal`]. One operation is one file.
+//! - [`Machine`] is the profile of a machine tool: its controller, travels, table, spindle, rates and tool change, each
+//!   "not known" said as such. A resource too, the built-in ones ([`built_in_machines`]) the `generic-*` profiles.
 //! - [`NumberFormat`] is the written form of a number in a word.
 //!
 //! No code runs from a controller file: what data and templates cannot say (a language that is not G-code, a macro of
@@ -17,7 +19,9 @@
 mod controller;
 mod cycle;
 mod emit;
+mod file;
 mod job;
+mod machine;
 mod motion;
 mod number;
 mod problem;
@@ -28,6 +32,10 @@ mod writer;
 pub use controller::{Controller, built_in_controllers};
 pub use emit::{GCode, emit};
 pub use job::{Job, ProgramInfo, ProgramUnits};
+pub use machine::{
+    AxisRates, Machine, MachineProblem, PlateSize, Rates, RpmRange, SpindleRange, Table, ToolChange, TravelBox,
+    Travels, built_in_machines,
+};
 pub use number::{DecimalPoint, LeadingZero, MAX_DECIMALS, NumberFormat, NumberSpec, Places, Same, Sign, Zeros};
 pub use problem::{ControllerProblem, CoolantName, NumberRole, PostRefusal};
 pub use schema::{ArcPlane, BlockName, CycleName};

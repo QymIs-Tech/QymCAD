@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// A router of any size driven by GRBL: nothing of the machine itself is known, so nothing of it is
+// checked before a program is written, and the table is drawn a little wider than the parts. A profile of a real
+// machine is made by copying this file into the folder of the machines and writing what is known of it.
+Machine(
+    format: 1,
+    id: "generic-router",
+    name: Catalogue("cam-machine-generic-router"),
+    controller: "grbl",
+    travels: Unknown,
+    table: AroundParts,
+    spindle: Unknown,
+    rapid: Unknown,
+    feed_most: Unknown,
+    tool_change: ByHand,
+)

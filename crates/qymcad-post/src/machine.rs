@@ -1,0 +1,481 @@
+//! THE PROFILE OF A MACHINE TOOL: the controller it is driven by, how far its axes travel, its table, the range of its
+//! spindle, its rapids and its fastest feeds, and how a tool is changed - each "not known" said as such, never as a
+//! zero. A profile is a resource: a person brings a RON file, the built-in ones (`generic-*`) are the same files baked
+//! in. The one job owned here: the one reader of a profile, checked whole at the boundary, and the name it is shown
+//! by.
+
+use std::num::NonZeroU16;
+
+use include_dir::{Dir, include_dir};
+use qymcad_home::{BuiltIn, Limits, Refusal, Resource, ResourceBytes, ResourceId, ResourceKind};
+use qymcad_math::Length;
+use qymcad_phrase::{Arg, DisplayName, Key, Phrase, Said, Tone, key};
+use qymcad_toolpath::{Feed, RecordName, SpindleSpeed};
+use serde::Deserialize;
+
+/// The largest profile file read: a profile is some twenty lines; 16 KiB holds one with long comments.
+const MAX_MACHINE_BYTES: u64 = 16 * 1024;
+
+/// The format of the profile files this build reads.
+const FORMAT: u32 = 1;
+
+/// The built-in profiles, embedded at build time from `machines` beside this crate's manifest. Read only.
+static BUILT_IN: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/machines");
+
+/// The keys of the catalogue the built-in profiles name themselves by.
+const KNOWN_NAMES: [Key; 2] = [key!("cam-machine-generic-router"), key!("cam-machine-generic-mill")];
+
+/// The built-in profiles as the resource engine takes them.
+#[must_use]
+pub fn built_in_machines() -> Vec<BuiltIn> {
+    BuiltIn::all_in(&BUILT_IN, ResourceKind::Machine)
+}
+
+/// A PROFILE OF A MACHINE TOOL, every part of it checked. Made only by [`Machine::parse`] (or [`Resource::read`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Machine {
+    id: ResourceId,
+    name: RecordName,
+    controller: ResourceId,
+    travels: Travels,
+    table: Table,
+    spindle: SpindleRange,
+    rapid: AxisRates,
+    feed_most: AxisRates,
+    tool_change: ToolChange,
+}
+
+/// How far the axes travel.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Travels {
+    /// Not known.
+    Unknown,
+    /// Known.
+    Known(TravelBox),
+}
+
+/// The travels of the three axes, each above zero.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TravelBox {
+    x: Length,
+    y: Length,
+    z: Length,
+}
+
+impl TravelBox {
+    /// The travel of X.
+    #[must_use]
+    pub fn x(self) -> Length {
+        self.x
+    }
+
+    /// The travel of Y.
+    #[must_use]
+    pub fn y(self) -> Length {
+        self.y
+    }
+
+    /// The travel of Z.
+    #[must_use]
+    pub fn z(self) -> Length {
+        self.z
+    }
+}
+
+/// The table the parts stand on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Table {
+    /// Not known: a plate drawn a little wider than the parts.
+    AroundParts,
+    /// A plate of a size.
+    Plate(PlateSize),
+}
+
+/// The size of a table, each above zero.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlateSize {
+    width: Length,
+    depth: Length,
+    thickness: Length,
+}
+
+impl PlateSize {
+    /// Along X.
+    #[must_use]
+    pub fn width(self) -> Length {
+        self.width
+    }
+
+    /// Along Y.
+    #[must_use]
+    pub fn depth(self) -> Length {
+        self.depth
+    }
+
+    /// Down from its top.
+    #[must_use]
+    pub fn thickness(self) -> Length {
+        self.thickness
+    }
+}
+
+/// The speeds the spindle turns at.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SpindleRange {
+    /// Not known.
+    Unknown,
+    /// From the slowest to the fastest.
+    Range(RpmRange),
+}
+
+/// The slowest and the fastest speed of the spindle, the slowest not above the fastest.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RpmRange {
+    min: SpindleSpeed,
+    max: SpindleSpeed,
+}
+
+impl RpmRange {
+    /// The slowest.
+    #[must_use]
+    pub fn min(self) -> SpindleSpeed {
+        self.min
+    }
+
+    /// The fastest.
+    #[must_use]
+    pub fn max(self) -> SpindleSpeed {
+        self.max
+    }
+}
+
+/// The rates of the axes: the rapids, or the fastest feed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum AxisRates {
+    /// Not known.
+    Unknown,
+    /// Known.
+    Known(Rates),
+}
+
+/// A rate along X and Y, and one along Z.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rates {
+    /// Along X and Y.
+    pub xy: Feed,
+    /// Along Z.
+    pub z: Feed,
+}
+
+/// How a tool is changed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ToolChange {
+    /// By the person, the program stopped.
+    ByHand,
+    /// By a changer of pockets.
+    Changer {
+        /// How many tools it holds.
+        pockets: NonZeroU16,
+    },
+}
+
+/// Why a file is no profile of a machine.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MachineProblem {
+    /// A folder was given where a profile is one file.
+    NotAFile,
+    /// The file is larger than any profile.
+    TooBig {
+        /// The largest profile file read, in bytes.
+        limit: u64,
+    },
+    /// The file is not text.
+    NotText,
+    /// The text is not a profile in RON (a field misspelt, a value of the wrong kind, a field missing).
+    NotRon {
+        /// The line of the fault, from 1.
+        line: usize,
+        /// The column of the fault, from 1.
+        column: usize,
+    },
+    /// The file is of a format this build does not read.
+    Newer {
+        /// The format of the file.
+        format: u32,
+    },
+    /// The id is empty, holds a control character, or has spaces at its ends.
+    BadId,
+    /// The id of the controller is no id.
+    BadController,
+    /// A travel of an axis is not above zero.
+    TravelNotPositive,
+    /// A size of the table is not above zero.
+    PlateNotPositive,
+    /// A speed of the spindle is not above zero, or the slowest is above the fastest.
+    SpindleRangeBad,
+    /// A rapid or a fastest feed is not above zero.
+    RateNotPositive,
+    /// A changer of no pockets.
+    NoPockets,
+}
+
+impl From<crate::file::FileFault> for MachineProblem {
+    fn from(fault: crate::file::FileFault) -> MachineProblem {
+        match fault {
+            crate::file::FileFault::TooBig { limit } => MachineProblem::TooBig { limit },
+            crate::file::FileFault::NotText => MachineProblem::NotText,
+            crate::file::FileFault::NotRon { line, column } => MachineProblem::NotRon { line, column },
+        }
+    }
+}
+
+impl Said for MachineProblem {
+    fn phrase(&self) -> Phrase {
+        match self {
+            MachineProblem::NotAFile => Phrase::new(key!("machine-problem-not-a-file")),
+            MachineProblem::TooBig { limit } => {
+                Phrase::new(key!("machine-problem-too-big")).with("limit", Arg::count(*limit))
+            }
+            MachineProblem::NotText => Phrase::new(key!("machine-problem-not-text")),
+            MachineProblem::NotRon { line, column } => Phrase::new(key!("machine-problem-not-ron"))
+                .with("line", Arg::count(*line))
+                .with("column", Arg::count(*column)),
+            MachineProblem::Newer { format } => {
+                Phrase::new(key!("machine-problem-newer")).with("format", Arg::count(*format))
+            }
+            MachineProblem::BadId => Phrase::new(key!("machine-problem-bad-id")),
+            MachineProblem::BadController => Phrase::new(key!("machine-problem-bad-controller")),
+            MachineProblem::TravelNotPositive => Phrase::new(key!("machine-problem-travel-not-positive")),
+            MachineProblem::PlateNotPositive => Phrase::new(key!("machine-problem-plate-not-positive")),
+            MachineProblem::SpindleRangeBad => Phrase::new(key!("machine-problem-spindle-range-bad")),
+            MachineProblem::RateNotPositive => Phrase::new(key!("machine-problem-rate-not-positive")),
+            MachineProblem::NoPockets => Phrase::new(key!("machine-problem-no-pockets")),
+        }
+    }
+
+    fn tone(&self) -> Tone {
+        match self {
+            MachineProblem::NotAFile
+            | MachineProblem::TooBig { .. }
+            | MachineProblem::NotText
+            | MachineProblem::NotRon { .. }
+            | MachineProblem::Newer { .. }
+            | MachineProblem::BadId
+            | MachineProblem::BadController
+            | MachineProblem::TravelNotPositive
+            | MachineProblem::PlateNotPositive
+            | MachineProblem::SpindleRangeBad
+            | MachineProblem::RateNotPositive
+            | MachineProblem::NoPockets => Tone::Refusal,
+        }
+    }
+}
+
+/// A profile as the file writes it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename = "Machine")]
+struct MachineFile {
+    format: u32,
+    id: String,
+    name: RecordName,
+    controller: String,
+    travels: TravelsFile,
+    table: TableFile,
+    spindle: SpindleFile,
+    rapid: RatesFile,
+    feed_most: RatesFile,
+    tool_change: ToolChangeFile,
+}
+
+/// The tool change as the file writes it.
+#[derive(Deserialize)]
+enum ToolChangeFile {
+    ByHand,
+    Changer { pockets: u16 },
+}
+
+/// The travels as the file writes them.
+#[derive(Clone, Copy, Deserialize)]
+enum TravelsFile {
+    Unknown,
+    Known { x_mm: f64, y_mm: f64, z_mm: f64 },
+}
+
+/// The table as the file writes it.
+#[derive(Clone, Copy, Deserialize)]
+enum TableFile {
+    AroundParts,
+    Plate { width_mm: f64, depth_mm: f64, thickness_mm: f64 },
+}
+
+/// The spindle as the file writes it.
+#[derive(Clone, Copy, Deserialize)]
+enum SpindleFile {
+    Unknown,
+    Range { min_rpm: f64, max_rpm: f64 },
+}
+
+/// Rates as the file writes them.
+#[derive(Clone, Copy, Deserialize)]
+enum RatesFile {
+    Unknown,
+    Known { xy_mm_min: f64, z_mm_min: f64 },
+}
+
+/// `mm` as a length above zero.
+fn positive(mm: f64, problem: MachineProblem) -> Result<Length, MachineProblem> {
+    if mm.is_finite() && mm > 0.0 { Ok(Length::mm(mm)) } else { Err(problem) }
+}
+
+/// The travels of the file, each above zero.
+fn travels_of(file: TravelsFile) -> Result<Travels, MachineProblem> {
+    match file {
+        TravelsFile::Unknown => Ok(Travels::Unknown),
+        TravelsFile::Known { x_mm, y_mm, z_mm } => {
+            let travel = |mm| positive(mm, MachineProblem::TravelNotPositive);
+            Ok(Travels::Known(TravelBox { x: travel(x_mm)?, y: travel(y_mm)?, z: travel(z_mm)? }))
+        }
+    }
+}
+
+/// The table of the file, each size above zero.
+fn table_of(file: TableFile) -> Result<Table, MachineProblem> {
+    match file {
+        TableFile::AroundParts => Ok(Table::AroundParts),
+        TableFile::Plate { width_mm, depth_mm, thickness_mm } => {
+            let size = |mm| positive(mm, MachineProblem::PlateNotPositive);
+            Ok(Table::Plate(PlateSize {
+                width: size(width_mm)?,
+                depth: size(depth_mm)?,
+                thickness: size(thickness_mm)?,
+            }))
+        }
+    }
+}
+
+/// The speeds of the spindle of the file, each above zero, the slowest not above the fastest.
+fn spindle_of(file: SpindleFile) -> Result<SpindleRange, MachineProblem> {
+    match file {
+        SpindleFile::Unknown => Ok(SpindleRange::Unknown),
+        SpindleFile::Range { min_rpm, max_rpm } => {
+            let speed = |rpm| SpindleSpeed::new(rpm).map_err(|_| MachineProblem::SpindleRangeBad);
+            let range = RpmRange { min: speed(min_rpm)?, max: speed(max_rpm)? };
+            if range.min.rpm() > range.max.rpm() {
+                Err(MachineProblem::SpindleRangeBad)
+            } else {
+                Ok(SpindleRange::Range(range))
+            }
+        }
+    }
+}
+
+/// The rates of the file, each above zero.
+fn rates_of(file: RatesFile) -> Result<AxisRates, MachineProblem> {
+    match file {
+        RatesFile::Unknown => Ok(AxisRates::Unknown),
+        RatesFile::Known { xy_mm_min, z_mm_min } => {
+            let feed = |rate| Feed::new(rate).map_err(|_| MachineProblem::RateNotPositive);
+            Ok(AxisRates::Known(Rates { xy: feed(xy_mm_min)?, z: feed(z_mm_min)? }))
+        }
+    }
+}
+
+impl Machine {
+    /// THE ONE READER OF A PROFILE: the bytes of a file, checked whole.
+    ///
+    /// # Errors
+    ///
+    /// The [`MachineProblem`] that names what does not hold.
+    pub fn parse(bytes: &[u8]) -> Result<Machine, MachineProblem> {
+        let file: MachineFile = crate::file::ron_file(bytes, MAX_MACHINE_BYTES)?;
+        if file.format > FORMAT {
+            return Err(MachineProblem::Newer { format: file.format });
+        }
+        Ok(Machine {
+            id: ResourceId::new(&file.id).ok_or(MachineProblem::BadId)?,
+            name: file.name,
+            controller: ResourceId::new(&file.controller).ok_or(MachineProblem::BadController)?,
+            travels: travels_of(file.travels)?,
+            table: table_of(file.table)?,
+            spindle: spindle_of(file.spindle)?,
+            rapid: rates_of(file.rapid)?,
+            feed_most: rates_of(file.feed_most)?,
+            tool_change: match file.tool_change {
+                ToolChangeFile::ByHand => ToolChange::ByHand,
+                ToolChangeFile::Changer { pockets } => {
+                    ToolChange::Changer { pockets: NonZeroU16::new(pockets).ok_or(MachineProblem::NoPockets)? }
+                }
+            },
+        })
+    }
+
+    /// The stable id a setup names the profile by.
+    #[must_use]
+    pub fn id(&self) -> &ResourceId {
+        &self.id
+    }
+
+    /// THE NAME AS SHOWN: its own, a built-in one in the person's language, else its id.
+    #[must_use]
+    pub fn shown(&self) -> DisplayName {
+        self.name.shown(&KNOWN_NAMES, || DisplayName::Given(self.id.as_str().to_owned()))
+    }
+
+    /// The id of the controller it is driven by.
+    #[must_use]
+    pub fn controller(&self) -> &ResourceId {
+        &self.controller
+    }
+
+    /// How far its axes travel.
+    #[must_use]
+    pub fn travels(&self) -> Travels {
+        self.travels
+    }
+
+    /// Its table.
+    #[must_use]
+    pub fn table(&self) -> Table {
+        self.table
+    }
+
+    /// The speeds of its spindle.
+    #[must_use]
+    pub fn spindle(&self) -> SpindleRange {
+        self.spindle
+    }
+
+    /// Its rapids.
+    #[must_use]
+    pub fn rapid(&self) -> AxisRates {
+        self.rapid
+    }
+
+    /// Its fastest feeds.
+    #[must_use]
+    pub fn feed_most(&self) -> AxisRates {
+        self.feed_most
+    }
+
+    /// How a tool is changed on it.
+    #[must_use]
+    pub fn tool_change(&self) -> ToolChange {
+        self.tool_change
+    }
+}
+
+impl Resource for Machine {
+    const KIND: ResourceKind = ResourceKind::Machine;
+    const LIMITS: Limits = Limits { max_bytes: MAX_MACHINE_BYTES, max_entries: 1 };
+
+    fn read(bytes: ResourceBytes) -> Result<Machine, Refusal> {
+        match bytes {
+            ResourceBytes::File(data) => Machine::parse(&data).map_err(|problem| Refusal::new(problem.phrase())),
+            ResourceBytes::Folder(_) => Err(Refusal::new(MachineProblem::NotAFile.phrase())),
+        }
+    }
+
+    fn id(&self) -> ResourceId {
+        self.id.clone()
+    }
+}

@@ -171,6 +171,16 @@ impl ControllerProblem {
     }
 }
 
+impl From<crate::file::FileFault> for ControllerProblem {
+    fn from(fault: crate::file::FileFault) -> ControllerProblem {
+        match fault {
+            crate::file::FileFault::TooBig { limit } => ControllerProblem::TooBig { limit },
+            crate::file::FileFault::NotText => ControllerProblem::NotText,
+            crate::file::FileFault::NotRon { line, column } => ControllerProblem::NotRon { line, column },
+        }
+    }
+}
+
 impl Said for ControllerProblem {
     fn phrase(&self) -> Phrase {
         let phrase = Phrase::new(self.key());

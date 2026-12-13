@@ -96,6 +96,13 @@ The engine: the program of one operation and one controller -> the text of one G
   - `pub(crate) fn feed_of(&self, which: FeedRef) -> Result<f64, PostRefusal>` - The feed `which` names, in program units per minute.
 - `pub(crate) const fn plane_word(plane: ArcPlane) -> &'static str` - The word of `plane`.
 
+## `qymcad_post::file`
+
+THE TEXT OF A RESOURCE FILE OF THIS CRATE READ AS RON: held to its kind's largest size, text, and the shape of its
+
+- `pub(crate) enum FileFault` - Why the bytes of a file are no RON of the shape asked.
+- `pub(crate) fn ron_file<T: DeserializeOwned>(bytes: &[u8], limit: u64) -> Result<T, FileFault>` - THE FILE `bytes` READ AS RON of the shape `T`, held to `limit` bytes; an optional value may be written bare, without `Some(..)`.
+
 ## `qymcad_post::job`
 
 What one file is written from: the program of one operation, what names it, and the words that say a name.
@@ -103,6 +110,70 @@ What one file is written from: the program of one operation, what names it, and 
 - `pub enum ProgramUnits` - The units a program is written in.
 - `pub struct ProgramInfo` - What names a program and how it is measured.
 - `pub struct Job` - One file to write.
+
+## `qymcad_post::machine`
+
+THE PROFILE OF A MACHINE TOOL: the controller it is driven by, how far its axes travel, its table, the range of its
+
+- `const MAX_MACHINE_BYTES: u64` - The largest profile file read: a profile is some twenty lines; 16 KiB holds one with long comments.
+- `const FORMAT: u32` - The format of the profile files this build reads.
+- `static BUILT_IN: Dir<'static>` - The built-in profiles, embedded at build time from `machines` beside this crate's manifest.
+- `const KNOWN_NAMES: [Key; 2]` - The keys of the catalogue the built-in profiles name themselves by.
+- `pub fn built_in_machines() -> Vec<BuiltIn>` - The built-in profiles as the resource engine takes them.
+- `pub struct Machine` - A PROFILE OF A MACHINE TOOL, every part of it checked.
+- `pub enum Travels` - How far the axes travel.
+- `pub struct TravelBox` - The travels of the three axes, each above zero.
+- `impl TravelBox`
+  - `pub fn x(self) -> Length` - The travel of X.
+  - `pub fn y(self) -> Length` - The travel of Y.
+  - `pub fn z(self) -> Length` - The travel of Z.
+- `pub enum Table` - The table the parts stand on.
+- `pub struct PlateSize` - The size of a table, each above zero.
+- `impl PlateSize`
+  - `pub fn width(self) -> Length` - Along X.
+  - `pub fn depth(self) -> Length` - Along Y.
+  - `pub fn thickness(self) -> Length` - Down from its top.
+- `pub enum SpindleRange` - The speeds the spindle turns at.
+- `pub struct RpmRange` - The slowest and the fastest speed of the spindle, the slowest not above the fastest.
+- `impl RpmRange`
+  - `pub fn min(self) -> SpindleSpeed` - The slowest.
+  - `pub fn max(self) -> SpindleSpeed` - The fastest.
+- `pub enum AxisRates` - The rates of the axes: the rapids, or the fastest feed.
+- `pub struct Rates` - A rate along X and Y, and one along Z.
+- `pub enum ToolChange` - How a tool is changed.
+- `pub enum MachineProblem` - Why a file is no profile of a machine.
+- `impl From<crate::file::FileFault> for MachineProblem`
+  - `fn from(fault: crate::file::FileFault) -> MachineProblem`
+- `impl Said for MachineProblem`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+- `struct MachineFile` - A profile as the file writes it.
+- `enum ToolChangeFile` - The tool change as the file writes it.
+- `enum TravelsFile` - The travels as the file writes them.
+- `enum TableFile` - The table as the file writes it.
+- `enum SpindleFile` - The spindle as the file writes it.
+- `enum RatesFile` - Rates as the file writes them.
+- `fn positive(mm: f64, problem: MachineProblem) -> Result<Length, MachineProblem>` - `mm` as a length above zero.
+- `fn travels_of(file: TravelsFile) -> Result<Travels, MachineProblem>` - The travels of the file, each above zero.
+- `fn table_of(file: TableFile) -> Result<Table, MachineProblem>` - The table of the file, each size above zero.
+- `fn spindle_of(file: SpindleFile) -> Result<SpindleRange, MachineProblem>` - The speeds of the spindle of the file, each above zero, the slowest not above the fastest.
+- `fn rates_of(file: RatesFile) -> Result<AxisRates, MachineProblem>` - The rates of the file, each above zero.
+- `impl Machine`
+  - `pub fn parse(bytes: &[u8]) -> Result<Machine, MachineProblem>` - THE ONE READER OF A PROFILE: the bytes of a file, checked whole.
+  - `pub fn id(&self) -> &ResourceId` - The stable id a setup names the profile by.
+  - `pub fn shown(&self) -> DisplayName` - THE NAME AS SHOWN: its own, a built-in one in the person's language, else its id.
+  - `pub fn controller(&self) -> &ResourceId` - The id of the controller it is driven by.
+  - `pub fn travels(&self) -> Travels` - How far its axes travel.
+  - `pub fn table(&self) -> Table` - Its table.
+  - `pub fn spindle(&self) -> SpindleRange` - The speeds of its spindle.
+  - `pub fn rapid(&self) -> AxisRates` - Its rapids.
+  - `pub fn feed_most(&self) -> AxisRates` - Its fastest feeds.
+  - `pub fn tool_change(&self) -> ToolChange` - How a tool is changed on it.
+- `impl Resource for Machine`
+  - `const KIND: ResourceKind`
+  - `const LIMITS: Limits`
+  - `fn read(bytes: ResourceBytes) -> Result<Machine, Refusal>`
+  - `fn id(&self) -> ResourceId`
 
 ## `qymcad_post::motion`
 
@@ -175,6 +246,8 @@ Why a controller file was not read, and why a program was not written for a cont
 - `pub enum ControllerProblem` - Why a controller file was refused.
 - `impl ControllerProblem`
   - `pub(crate) const fn key(&self) -> Key` - The catalogue key of the problem.
+- `impl From<crate::file::FileFault> for ControllerProblem`
+  - `fn from(fault: crate::file::FileFault) -> ControllerProblem`
 - `impl Said for ControllerProblem`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`

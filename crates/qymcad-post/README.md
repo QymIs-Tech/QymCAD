@@ -12,7 +12,10 @@ word, modal words, spacing, line end and line length - and the block templates o
 tool change and the end, with closed placeholders (`{program.name}`, `{tool.number}`, `{tool.diameter}`, `{spindle.rpm}`, ...). A
 controller is a resource: the built-in ones (GRBL, LinuxCNC, Fanuc 0i, Mach3, Mach4, Haas NGC, Sinumerik in its ISO
 dialect and in its own language) are the same files baked in. The work offsets past the standard ones are numbered
-(`G54.1 P1`, `G59 P7` - the number of the first one given) or coded each by a word of its own (`G505`). `emit`
+(`G54.1 P1`, `G59 P7` - the number of the first one given) or coded each by a word of its own (`G505`). A `Machine` is
+the profile of a machine tool, a resource too: the controller it is driven by, how far its axes travel, its table,
+the range of its spindle, its rapids, its fastest feeds and how a tool is changed, each "not known" said as such;
+the built-in ones are the `generic-*` profiles, of which nothing is known. `emit`
 writes the program of one operation (the steps of `qymcad-toolpath`) for one controller as the text of one file, or refuses it
 whole. The written form of a number in a word (`NumberFormat`) is the crate's.
 
@@ -20,6 +23,10 @@ whole. The written form of a number in a word (`NumberFormat`) is the crate's.
 - `Controller::parse`, `Controller::id`, `Controller::name`, `Controller::extension` - the one reader of a controller
   file, checked whole at the boundary, and what a list shows of it
 - `built_in_controllers` - the built-in controllers as the resource engine takes them
+- `Machine::parse`, `Machine::id`, `Machine::shown`, `Machine::controller`, `Machine::travels`, `Machine::table`,
+  `Machine::spindle`, `Machine::rapid`, `Machine::feed_most`, `Machine::tool_change`, `Travels`, `TravelBox`, `Table`,
+  `PlateSize`, `SpindleRange`, `RpmRange`, `AxisRates`, `Rates`, `ToolChange`, `MachineProblem`, `built_in_machines` -
+  the one reader of the profile of a machine, checked whole, what it holds and the name it is shown by
 - `emit`, `Job`, `GCode`, `GCode::text`, `GCode::extension` - one operation written for one controller,
   the names said by the caller's words
 - `ProgramInfo`, `ProgramUnits` - what names a program and how it is measured; its work offset is
