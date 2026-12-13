@@ -950,6 +950,16 @@ THE LAYOUT OF THE BOX OF A TOOL, as its spec declares it: sections - a title, op
 - `pub fn box_order<'s>(spec: &'s ToolSpec, state: &ToolState, derived: &Derived) -> Vec<&'s FieldSpec>` - THE FIELDS OF THE BOX IN THE ORDER A PERSON MEETS THEM: the shown fields no row names first, in the order of the spec, then the fields of each section in the order of its rows.
 - `fn box_fields<'s>(spec: &'s ToolSpec, state: &ToolState, derived: &Derived) -> Vec<&'s FieldSpec>` - The fields of the box in the order a person meets them, a value standing as a reference among them.
 
+## `qymcad_tool::live`
+
+THE LIVE CHOICES OF A BAR: a mode group whose choices are data of the take (the controllers of the person's shelf),
+
+- `pub struct LiveChoices` - The choices a tool gives a mode group for this take in place of the spec's ([`Derived::choices`]): the spec holds the one choice a fresh take opens on, the take every choice the data holds now.
+- `pub struct LiveChoice` - One live choice: its key, and the name it shows.
+- `impl Derived`
+  - `pub fn choices_of(&self, group: &ModeGroup) -> Vec<ModeChoice>` - THE CHOICES OF `group` FOR THIS TAKE: the live ones the tool gave, else - none given, or none in them - the spec's.
+  - `pub fn choice_words(&self, group: &ModeKey, choice: &ModeChoice) -> OptionShown` - THE WORDS OF A CHOICE of `group` as the bar shows them: the tool's for this take when it gave them, a live choice's name, else the choice's own.
+
 ## `qymcad_tool::pick`
 
 A pick of the tool in hand: what is under the pointer, where it is, which keys are held, which gesture it is part
@@ -972,9 +982,12 @@ A pick of the tool in hand: what is under the pointer, where it is, which keys a
 
 ## `qymcad_tool::reads`
 
-What a tool reads besides the document that the program keeps outside it - the faces a text can be written with,
+What a tool reads besides the document that the program keeps outside it - the faces a text can be written with, the
 
 - `pub trait FontDoor` - The faces a text can be written with, as the program keeps them: the shelf scanned off the machine, the faces of a file the person chose, and the bytes of a face.
+- `pub struct ShelfItem` - A resource of the person's shelf as a workbench reads it: its id, the name it shows, where it came from, and its bytes - read by the workbench's own reader of its kind, so the shelf needs to know no kind's shape.
+- `pub enum ShelfFrom` - Where a resource of a shelf came from.
+- `pub trait ShelfDoor` - THE PERSON'S SHELF OF RESOURCES as a workbench reads it: the resources of a kind - the built-in ones first, then the person's own from their folder - each read by its kind's reader when the shelf was loaded, a file that did not read or whose id another took left out.
 - `pub struct NoFonts` - The font door of a program that keeps no shelf (a check, a machine whose fonts were not scanned yet): no face but the bundled one, no file read.
 - `impl NoFonts`
   - `pub fn new() -> NoFonts` - The door.
@@ -1432,7 +1445,6 @@ The hooks of a tool. The one job owned here: say what a tool answers, as pure fu
 - `pub enum OptionOf` - An option of the bar, or a field of the box, a tool may name for a take.
 - `pub struct OptionShown` - The words an option shows and what it says under the pointer.
 - `impl Derived`
-  - `pub fn choice_words(&self, group: &ModeKey, choice: &crate::ModeChoice) -> OptionShown` - THE WORDS OF A CHOICE of `group` as the bar shows them: the tool's for this take when it gave them, else the choice's own.
   - `pub fn switch_words(&self, switch: &crate::SwitchSpec) -> OptionShown` - THE WORDS OF A SWITCH as the bar shows them: the tool's for this take when it gave them, else the switch's own.
   - `pub fn field_words(&self, field: &crate::FieldSpec) -> Phrase` - THE CAPTION OF A FIELD as the box, the words waiting for its value and a refusal at it show it: the tool's for this take when it gave one ([`OptionOf::Field`]), else the field's own.
   - `pub fn press_words(&self, press: &crate::PressSpec) -> OptionShown` - THE WORDS OF A ONE-SHOT BUTTON as the bar shows them: the tool's for this take when it gave them, else the button's own.

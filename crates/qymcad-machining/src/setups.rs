@@ -21,6 +21,9 @@ pub(crate) const SIDE: &str = "side";
 pub(crate) const TOP: &str = "top";
 /// The mode group of the place of the zero.
 pub(crate) const ZERO: &str = "zero";
+/// The mode group of the controller the programs of a setup are written for: its choices are the controllers of the
+/// shelf, each by its id.
+pub(crate) const CONTROLLER: &str = "controller";
 
 /// Why a request on a setup names nothing the CAM can take.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,8 +66,8 @@ pub(crate) fn zero_of(code: &str) -> Option<ZeroAt> {
 }
 
 /// THE SETUP `request` ASKS of the section `code`, changing `was` - a fresh setup, or the setup the request changes:
-/// the parts whose copies it picks, its margins as typed, its zero as chosen; what the request does not name (the work
-/// offset, the controller, a margin not typed) stays as `was` holds it.
+/// the parts whose copies it picks, its margins as typed, its zero and its controller as chosen; what the request does
+/// not name (the work offset, a margin not typed, a choice not made) stays as `was` holds it.
 ///
 /// # Errors
 ///
@@ -81,7 +84,15 @@ pub(crate) fn asked(request: &SectionRequest, code: &SectionCode, was: &Setup) -
         .filter(|chosen| chosen.group.as_str() == ZERO)
         .find_map(|chosen| zero_of(chosen.choice.as_str()))
         .unwrap_or(fresh.zero);
-    Ok(Setup { stock: Stock::AroundParts(margins), zero, ..fresh })
+    // the id is kept as chosen: a controller not on the shelf is refused where a program is written for it
+    // (`OutputSaid::NoController`), as a file of the controller may come back
+    let controller = request
+        .choices
+        .iter()
+        .filter(|chosen| chosen.group.as_str() == CONTROLLER)
+        .find_map(|chosen| qymcad_home::ResourceId::new(chosen.choice.as_str()))
+        .unwrap_or(fresh.controller.clone());
+    Ok(Setup { stock: Stock::AroundParts(margins), zero, controller, ..fresh })
 }
 
 /// The part whose copy `value` picks, when it picks a copy of the section `code`.

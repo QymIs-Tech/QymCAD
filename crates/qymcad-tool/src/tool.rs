@@ -150,6 +150,8 @@ pub struct ToolRead<'a> {
     pub evaluation: &'a Evaluation,
     /// The faces a text can be written with.
     pub fonts: &'a dyn FontDoor,
+    /// The person's shelf of resources: the controllers a setup writes its programs for.
+    pub shelves: &'a dyn crate::ShelfDoor,
     /// The trials an operation's check asks for, as the session gives them: what a tool asks before Apply where the
     /// check would ask the same (the rank of the rows of a sketch with a dimension laid, which lays it as a reference
     /// when the others hold what it measures: [`qymcad_ops::dimension_laid_as`]).
@@ -497,6 +499,8 @@ pub struct Derived {
     /// The words a field of words is chosen among (the faces of the machine for the font of a text): the interface
     /// lists them under the field, narrowed by what is typed, and a choice is typed into the field.
     pub lists: Vec<WordsList>,
+    /// The choices of a mode group given for this take in place of the spec's (the controllers of the shelf).
+    pub choices: Vec<crate::LiveChoices>,
     /// What the preview shows: the draft, or a request that is shown and never applied (a freedom of a joint played
     /// while Enter writes the drive the bar holds).
     pub previews: Previews,
@@ -586,17 +590,6 @@ pub struct OptionShown {
 }
 
 impl Derived {
-    /// THE WORDS OF A CHOICE of `group` as the bar shows them: the tool's for this take when it gave them, else the
-    /// choice's own. The frame draws them and a check finds the choice by them.
-    #[must_use]
-    pub fn choice_words(&self, group: &ModeKey, choice: &crate::ModeChoice) -> OptionShown {
-        let of = OptionOf::Choice(ModeIs { group: group.clone(), choice: choice.key.clone() });
-        self.words_of(&of).unwrap_or_else(|| OptionShown {
-            word: Phrase::of_key(choice.word.clone()),
-            hint: choice.hint.clone().map(Phrase::of_key),
-        })
-    }
-
     /// THE WORDS OF A SWITCH as the bar shows them: the tool's for this take when it gave them, else the switch's own.
     #[must_use]
     pub fn switch_words(&self, switch: &crate::SwitchSpec) -> OptionShown {

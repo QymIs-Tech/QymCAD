@@ -160,6 +160,8 @@ pub struct HostView<'a> {
     pub switches: &'a PathSwitches,
     /// The faces a text can be written with.
     pub fonts: &'a dyn FontDoor,
+    /// The person's shelf of resources.
+    pub shelves: &'a dyn crate::ShelfDoor,
     /// The trials of the kernel and the solver, as the session gives them to the checks.
     pub probe: &'a dyn TrialProbe,
     /// The words the person reads a phrase as.
@@ -181,6 +183,7 @@ impl<'a> HostView<'a> {
             switches: self.switches,
             evaluation: self.evaluation,
             fonts: self.fonts,
+            shelves: self.shelves,
             probe: self.probe,
             words: self.words,
             settings: self.settings,

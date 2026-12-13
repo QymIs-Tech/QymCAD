@@ -109,6 +109,27 @@ THE DOORS A PLUGIN'S CALLS END AT, over the program's own owners: the document (
 - `impl JournalDoor for PluginJournal`
   - `fn write(&self, line: PluginLine)`
 
+## `qymcad::doors::shelves`
+
+THE PERSON'S SHELF OF RESOURCES a workbench reads: the [`ShelfDoor`] the program implements over the shelves it
+
+- `pub(crate) struct ResourceShelves` - The shelves of the person's resources a workbench reads.
+- `impl ResourceShelves`
+  - `pub(crate) fn of(home: &Home) -> ResourceShelves` - The shelves of `home`, read now.
+  - `pub(crate) fn told(&self) -> Vec<Notice>` - THE FILES OF THE PERSON'S THAT DID NOT READ, each said with its file and why, as the start says a scheme not read: the file is left off the shelf.
+- `fn rejected_said(rejected: &Rejected) -> Notice` - The words of a file of a controller that did not read: its file and why.
+- `impl ShelfDoor for ResourceShelves`
+  - `fn items(&self, kind: ResourceKind) -> &[ShelfItem]`
+- `struct ControllerFile` - A controller as the shelf keeps it: read by the controller's own reader, kept with the bytes it was read from.
+- `impl ControllerFile`
+  - `fn of(controller: &Controller, bytes: ResourceBytes) -> ControllerFile` - The file of `controller`, read from `bytes`.
+- `impl Resource for ControllerFile`
+  - `const KIND: ResourceKind`
+  - `const LIMITS: Limits`
+  - `fn read(bytes: ResourceBytes) -> Result<ControllerFile, Refusal>`
+  - `fn read_named(name: &ResourceName, bytes: ResourceBytes) -> Result<ControllerFile, Refusal>`
+  - `fn id(&self) -> ResourceId`
+
 ## `qymcad::harness::kept`
 
 WHAT THE TOOLS KEEP between their takes, read and forgotten for a check: the one job owned here.

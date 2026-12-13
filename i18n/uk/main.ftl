@@ -132,6 +132,7 @@ scheme-color-ui-text-dim = Текст приглушений
 scheme-color-ui-text-strong = Текст під курсором
 scheme-color-ui-link = Посилання
 scheme-load-failed = Схему не прочитано: {$error}
+controller-load-failed = Стійку не прочитано: {$error}
 
 # --- ЕКРАН «ВЛАСНА СХЕМА»: розділи та підписи кольорів ---
 scheme-group-window = вікно, панелі, текст
@@ -778,6 +779,7 @@ opt-circle-centre-radius = центр+радіус
 opt-rect-centre = центр+кут
 opt-arc-cse = центр-поч-кін
 opt-selected-n = вибрано: { $n }
+choice-named = { $name }
 # --- КОМАНДНА СМУГА ДЕТАЛІ ---
 cmd-second-side-note = (2-й бік — поле біля геометрії)
 cmd-asym-note = (асиметрія — за вибраними ребрами)
@@ -1892,6 +1894,8 @@ cam-setup-ask = Виберіть деталі на столі
 cam-setup-side = Припуск збоку
 cam-setup-top = Припуск зверху
 cam-setup-zero = Нуль
+cam-setup-controller = Стійка
+cam-setup-controller-first = GRBL
 cam-zero-front-left = Передній лівий кут
 cam-zero-front-right = Передній правий кут
 cam-zero-back-left = Задній лівий кут

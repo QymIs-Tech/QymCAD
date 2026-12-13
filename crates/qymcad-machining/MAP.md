@@ -412,7 +412,9 @@ The program of an operation written for the controller of its setup: the path of
 - `impl Said for OutputSaid`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
-- `pub(crate) fn file_of(section: &CamSection, operation: OperationId, words: &dyn ShownWords) -> Result<BenchFile, Refusal>` - THE FILE OF THE OPERATION `operation` of `section`: its path computed, laid as a program - its cutter changed in, the spindle on at its speed, the moves, the spindle off - written for the controller of its setup, offered as `NN_<its name>` with the controller's extension.
+- `pub(crate) struct Writing` - What a program is written with: the words its names are said in, and the shelf its controller is read from.
+- `fn controller_of(shelves: &dyn ShelfDoor, id: &qymcad_home::ResourceId) -> Option<Controller>` - THE CONTROLLER OF THE ID `id` on the shelf, read by the one reader of its kind; `None` for an id no controller of the shelf has.
+- `pub(crate) fn file_of(section: &CamSection, operation: OperationId, writing: Writing<'_>) -> Result<BenchFile, Refusal>` - THE FILE OF THE OPERATION `operation` of `section`: its path computed, laid as a program - its cutter changed in, the spindle on at its speed, the moves, the spindle off - written for the controller of its setup as the shelf holds it, offered as `NN_<its name>` with the controller's extension, its names said in the words of `writing`.
 
 ## `qymcad_machining::path_view`
 
@@ -501,16 +503,19 @@ The tool "Setup": the copies of parts selected before the command are taken at o
   - `pub(crate) fn command(&self) -> Result<CommandRow, KitFault>` - The command that takes the tool: on the bar of the Machining.
   - `fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - THE REQUEST THE TOOL HOLDS NOW: the copies picked, the two margins as the numbers the fields read (a formula of the document's names worked out here, as the section reads no names), the zero chosen.
   - `fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Option<SetupLaid>` - THE SETUP THE TOOL HOLDS NOW, measured against the section: what the preview draws and where the arrows stand.
+- `fn controller_group(controller: &ModeKey) -> Result<ModeGroup, KitFault>` - THE GROUP OF THE CONTROLLER on the bar: the spec holds the built-in controller a fresh setup is written for, the take lists every controller of the shelf ([`SetupTool::controllers`]).
+- `fn controller_key(id: &qymcad_home::ResourceId) -> Option<ChoiceKey>` - The key of the choice of the controller `id` on the bar; `None` for an id that is no code, which the bar cannot list.
 - `fn zero_group(zero: &ModeKey) -> Result<ModeGroup, KitFault>` - The group of the place of the zero on the bar: every place, the front left corner of the top first.
 - `fn parts_slot(parts: &SlotKey) -> SlotSpec` - The slot of the copies of the parts: a copy laid on the table is picked whole, as a body is; what was selected before the command is taken at once.
 - `impl SetupTool`
+  - `fn controllers(&self, state: &ToolState, read: &ToolRead<'_>) -> LiveChoices` - THE CONTROLLERS OF THE SHELF as the choices of their group: each by its id, named as its author named it, one whose id is no code left out; the controller chosen now listed by its id when the shelf no longer holds it (a setup reopened whose controller's file is gone), so the bar shows what the setup is written for.
   - `fn was(&self, state: &ToolState, read: &ToolRead<'_>) -> Setup` - The setup the tool changes: the one it reopened, as the section holds it; a fresh one while it makes one.
 - `fn margin_spec() -> ValueSpec` - The spec of a margin: a length from 0 (the stock is the box of the parts) to [`Margins::MOST`].
 - `fn zero_word(zero: ZeroAt) -> qymcad_phrase::Key` - The word of a place of the zero on the bar.
 - `fn axes_in_world(laid: SetupLaid, length: f64) -> Vec<Overlay>` - The three axes of the zero at `laid.zero`, each `length` long along its axis of the world, in the colour of the axis, over everything.
 - `impl Tool for SetupTool`
   - `fn spec(&self) -> &ToolSpec`
-  - `fn start(&self, start: &ToolStart, _read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - What was selected before the command is taken at once: the copies of it.
+  - `fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - What was selected before the command is taken at once: the copies of it; the controller of the last setup made chosen.
   - `fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer` - A copy of a part brought in goes into the slot; anything else laid there (the table) is refused at the click.
   - `fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer`
   - `fn pointer(&self, _state: &ToolState, _at: &Pick, _read: &ToolRead<'_>) -> Follow`
@@ -535,13 +540,14 @@ A setup of the Machining's section as a request names it: the copies picked for 
 - `pub(crate) const SIDE: &str` - The field of the margin on the sides of the stock.
 - `pub(crate) const TOP: &str` - The field of the margin over the top of the stock.
 - `pub(crate) const ZERO: &str` - The mode group of the place of the zero.
+- `pub(crate) const CONTROLLER: &str` - The mode group of the controller the programs of a setup are written for: its choices are the controllers of the shelf, each by its id.
 - `pub(crate) enum SetupSaid` - Why a request on a setup names nothing the CAM can take.
 - `impl Said for SetupSaid`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 - `pub(crate) fn zero_code(zero: ZeroAt) -> &'static str` - The code of every place of the zero, in the order of [`ZeroAt::ALL`].
 - `pub(crate) fn zero_of(code: &str) -> Option<ZeroAt>` - The place of the zero of the code `code` ([`zero_code`]); `None` for a code of no place.
-- `pub(crate) fn asked(request: &SectionRequest, code: &SectionCode, was: &Setup) -> Result<Setup, Refusal>` - THE SETUP `request` ASKS of the section `code`, changing `was` - a fresh setup, or the setup the request changes: the parts whose copies it picks, its margins as typed, its zero as chosen; what the request does not name (the work offset, the controller, a margin not typed) stays as `was` holds it.
+- `pub(crate) fn asked(request: &SectionRequest, code: &SectionCode, was: &Setup) -> Result<Setup, Refusal>` - THE SETUP `request` ASKS of the section `code`, changing `was` - a fresh setup, or the setup the request changes: the parts whose copies it picks, its margins as typed, its zero and its controller as chosen; what the request does not name (the work offset, a margin not typed, a choice not made) stays as `was` holds it.
 - `pub(crate) fn picked_copy(value: &SlotValue, code: &SectionCode) -> Option<PartCopyId>` - The part whose copy `value` picks, when it picks a copy of the section `code`.
 - `fn picked_parts(request: &SectionRequest, code: &SectionCode) -> Result<Vec<PartCopyId>, Refusal>` - The parts whose copies `request` puts in the slot [`PARTS`], each once, in the order picked.
 

@@ -439,6 +439,7 @@ pub(crate) fn with_views<R>(
         clip: &read,
         switches: &switches,
         fonts: &world.fonts,
+        shelves: &world.shelves,
         probe: &trials,
         words: &words,
         turn: match read.view().view {
@@ -452,6 +453,7 @@ pub(crate) fn with_views<R>(
         head: head.key,
         evaluation: &state.evaluation,
         facts: &facts,
+        shelves: &world.shelves,
         switches: &switches,
         selection: read.selection(),
         held: &holding.records,

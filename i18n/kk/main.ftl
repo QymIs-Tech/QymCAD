@@ -132,6 +132,7 @@ scheme-color-ui-text-dim = Күңгірт мәтін
 scheme-color-ui-text-strong = Курсор астындағы мәтін
 scheme-color-ui-link = Сілтеме
 scheme-load-failed = Сұлба оқылмады: {$error}
+controller-load-failed = Тірек оқылмады: {$error}
 
 # --- CUSTOM COLOUR SCHEME SCREEN: sections and colour labels ---
 scheme-group-window = Терезе, панельдер, мәтін
@@ -780,6 +781,7 @@ opt-circle-centre-radius = центр + радиус
 opt-rect-centre = центр + бұрыш
 opt-arc-cse = центр-бас-соң
 opt-selected-n = таңдалды: { $n }
+choice-named = { $name }
 
 # --- PART COMMAND BAR ---
 cmd-second-side-note = (екінші жағы — геометрия жанындағы өріс)
@@ -1894,6 +1896,8 @@ cam-setup-ask = Үстелдегі бөлшектерді таңдаңыз
 cam-setup-side = Бүйір әдібі
 cam-setup-top = Үстіңгі әдіп
 cam-setup-zero = Нөл
+cam-setup-controller = Тірек
+cam-setup-controller-first = GRBL
 cam-zero-front-left = Алдыңғы сол бұрыш
 cam-zero-front-right = Алдыңғы оң бұрыш
 cam-zero-back-left = Артқы сол бұрыш

@@ -97,6 +97,8 @@ pub(crate) struct World {
     pub(crate) looks: Looks,
     /// The fonts a tool writes with.
     pub(crate) fonts: Fonts,
+    /// The person's shelf of resources a workbench reads.
+    pub(crate) shelves: crate::doors::shelves::ResourceShelves,
     /// The open document and its doors.
     pub(crate) session: Session,
     /// What every workbench contributes.

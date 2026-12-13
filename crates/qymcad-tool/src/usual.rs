@@ -195,6 +195,7 @@ pub fn start_from_selection(spec: &ToolSpec, start: &ToolStart) -> ToolState {
     }
     let kept_modes = start.kept.iter().flat_map(|kept| kept.modes.iter());
     let preset_modes = start.preset.iter().flat_map(|preset| preset.modes.iter());
+    // checked against the spec: a live choice is data of a take, chosen by the tool from its data at its start
     for set in kept_modes.chain(preset_modes) {
         if spec.mode(&set.group).is_some_and(|group| group.choices.iter().any(|c| c.key == set.choice)) {
             state.modes.insert(set.group.clone(), set.choice.clone());

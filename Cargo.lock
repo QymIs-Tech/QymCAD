@@ -4083,6 +4083,7 @@ dependencies = [
  "qymcad-phrase",
  "qymcad-pick",
  "qymcad-plugin-host",
+ "qymcad-post",
  "qymcad-raster",
  "qymcad-rebuild",
  "qymcad-scene",

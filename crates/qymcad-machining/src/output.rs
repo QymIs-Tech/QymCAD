@@ -6,9 +6,10 @@
 
 use qymcad_cam::{CamSection, OperationId, PathWork, ToolShape};
 use qymcad_doc::Refusal;
+use qymcad_home::Resource as _;
 use qymcad_phrase::{Arg, DisplayName, Phrase, Said, ShownWords, Tone, key};
-use qymcad_post::{Job, ProgramInfo, ProgramUnits, built_in_controller, emit};
-use qymcad_tool::BenchFile;
+use qymcad_post::{Controller, Job, ProgramInfo, ProgramUnits, emit};
+use qymcad_tool::{BenchFile, ShelfDoor};
 use qymcad_toolpath::{ProgramWriter, Spindle, SpindleTurn, ToolChange};
 
 use crate::named::{OperationSort, record_name};
@@ -43,9 +44,25 @@ impl Said for OutputSaid {
     }
 }
 
+/// What a program is written with: the words its names are said in, and the shelf its controller is read from.
+#[derive(Clone, Copy)]
+pub(crate) struct Writing<'a> {
+    /// The words of the program.
+    pub(crate) words: &'a dyn ShownWords,
+    /// The person's shelf: the controllers, built in and their own.
+    pub(crate) shelves: &'a dyn ShelfDoor,
+}
+
+/// THE CONTROLLER OF THE ID `id` on the shelf, read by the one reader of its kind; `None` for an id no controller of
+/// the shelf has.
+fn controller_of(shelves: &dyn ShelfDoor, id: &qymcad_home::ResourceId) -> Option<Controller> {
+    let item = shelves.items(qymcad_home::ResourceKind::Controller).iter().find(|item| item.id == *id)?;
+    Controller::read(item.bytes.clone()).ok()
+}
+
 /// THE FILE OF THE OPERATION `operation` of `section`: its path computed, laid as a program - its cutter changed in,
-/// the spindle on at its speed, the moves, the spindle off - written for the controller of its setup, offered as
-/// `NN_<its name>` with the controller's extension. `words` says the names in the words of the program.
+/// the spindle on at its speed, the moves, the spindle off - written for the controller of its setup as the shelf
+/// holds it, offered as `NN_<its name>` with the controller's extension, its names said in the words of `writing`.
 ///
 /// # Errors
 ///
@@ -53,8 +70,9 @@ impl Said for OutputSaid {
 pub(crate) fn file_of(
     section: &CamSection,
     operation: OperationId,
-    words: &dyn ShownWords,
+    writing: Writing<'_>,
 ) -> Result<BenchFile, Refusal> {
+    let words = writing.words;
     let gone = || told(&OutputSaid::NoOperation);
     let place = section.operations().position(|entry| entry.id == operation).ok_or_else(gone)?;
     let op = section.operation(operation).ok_or_else(gone)?;
@@ -90,7 +108,8 @@ pub(crate) fn file_of(
         units: ProgramUnits::Millimetres,
         offset: setup.offset,
     };
-    let controller = built_in_controller(&setup.controller).ok_or_else(|| told(&OutputSaid::NoController))?;
+    let controller =
+        controller_of(writing.shelves, &setup.controller).ok_or_else(|| told(&OutputSaid::NoController))?;
     let code =
         emit(Job { program: &program, info: &info, names: words }, &controller).map_err(|refusal| told(&refusal))?;
     let stem = qymcad_home::safe_file_stem(&format!("{number:02}_{}", words.name(&name)));

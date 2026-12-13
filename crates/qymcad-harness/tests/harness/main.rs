@@ -39,6 +39,7 @@ mod machining_outline;
 mod machining_pick;
 mod machining_pocket;
 mod machining_setup;
+mod machining_shelf;
 mod menu_items;
 mod menus;
 mod numbers;

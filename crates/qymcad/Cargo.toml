@@ -55,6 +55,7 @@ qymcad-sketch.workspace = true
 qymcad-part.workspace = true
 qymcad-assembly.workspace = true
 qymcad-machining.workspace = true
+qymcad-post.workspace = true
 qymcad-gpu.workspace = true
 qymcad-shell.workspace = true
 qymcad-ui.workspace = true

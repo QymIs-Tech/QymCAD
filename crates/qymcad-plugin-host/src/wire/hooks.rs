@@ -357,6 +357,8 @@ impl Scope<'_> {
             offers,
             animates: Animates::Still,
             lists,
+            // a plugin gives the choices of its groups in its spec: none live
+            choices: Vec::new(),
             previews,
             // nor buttons of its bar named, lit or withheld for a take, nor values of a slot laid one by one: its bar
             // shows its spec as declared

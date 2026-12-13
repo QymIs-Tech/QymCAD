@@ -21,7 +21,8 @@ folder icon theme, the help window with the tables it writes (keys, mouse, setti
 properties of the document, the parts library, the scale of a file brought in and the plane a drawing lands on, the
 report of a problem, the check for a newer version, the start screen and the crash notice. It implements the doors the
 lower crates ask the program for: a plugin's document, words and journal (through a mailbox the frame serves), the fonts
-of the machine, and the system's file chooser and message box. It also holds the one door a check drives the program
+of the machine, the person's shelf of resources (the controllers, built in and their own, read at the start), and the
+system's file chooser and message box. It also holds the one door a check drives the program
 through (`harness`): the program started on a given home, run frame by frame with the toolkit's raw input, and read as
 the accessibility tree, as the session, as a picture of the 3D view and as a picture of the whole window.
 

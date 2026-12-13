@@ -203,7 +203,7 @@ THE BAR OF THE TOOL IN HAND: its head (icon and name), its options as the spec d
 - `pub(super) enum BarRows` - How the body of the bar lays its items.
 - `fn item<R>(ui: &mut Ui, rows: BarRows, add: impl FnOnce(&mut Ui) -> R) -> R` - One item of the body laid as `rows` asks: after a separator in a row, or on a line of its own.
 - `fn placed(view: &ToolView<'_>, option: &BoxOption) -> bool` - Whether the box lays the option out: it stands in the box then, not on the bar.
-- `fn leads(group: &ModeGroup) -> bool` - Whether a mode group stands first, by the head: a group of many choices (the kind of a joint) or one placed first (the kind of a relation) names what the tool makes; any other keeps its place in the row.
+- `fn leads(view: &ToolView<'_>, group: &ModeGroup) -> bool` - Whether a mode group stands first, by the head: a group of many choices (the kind of a joint) or one placed first (the kind of a relation) names what the tool makes; any other keeps its place in the row.
 - `fn bar_options(ui: &mut Ui, view: &ToolView<'_>, options: &OptionLook<'_>, rows: BarRows) -> Vec<ToolEvent>` - The options of the bar in the released order, each an item of the body ([`BarRows`]): the leading groups, the switches, the other mode groups (the way a circle is drawn), the presses.
 - `fn aimed(view: &ToolView<'_>, slot: &SlotSpec) -> bool` - Whether the tool waits for the slot.
 - `fn read_out(view: &ToolView<'_>, slot: &SlotSpec, readouts: Readouts) -> bool` - Whether the bar reads the slot out: shown, and by what it holds and the readouts of the bar.

@@ -132,6 +132,7 @@ scheme-color-ui-text-dim = Текст приглушённый
 scheme-color-ui-text-strong = Текст под курсором
 scheme-color-ui-link = Ссылка
 scheme-load-failed = Схема не прочитана: {$error}
+controller-load-failed = Стойка не прочитана: {$error}
 
 # --- ЭКРАН «СВОЯ СХЕМА»: разделы и подписи цветов ---
 scheme-group-window = окно, панели, текст
@@ -780,6 +781,7 @@ opt-circle-centre-radius = центр+радиус
 opt-rect-centre = центр+угол
 opt-arc-cse = центр-нач-кон
 opt-selected-n = выбрано: { $n }
+choice-named = { $name }
 
 # --- КОМАНДНАЯ ПОЛОСА ДЕТАЛИ ---
 cmd-second-side-note = (2-я сторона — поле у геометрии)
@@ -1900,6 +1902,8 @@ cam-setup-ask = Выберите детали на столе
 cam-setup-side = Припуск сбоку
 cam-setup-top = Припуск сверху
 cam-setup-zero = Ноль
+cam-setup-controller = Стойка
+cam-setup-controller-first = GRBL
 cam-zero-front-left = Передний левый угол
 cam-zero-front-right = Передний правый угол
 cam-zero-back-left = Задний левый угол

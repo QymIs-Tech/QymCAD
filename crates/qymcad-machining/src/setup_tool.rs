@@ -8,7 +8,7 @@
 use qymcad_cam::{Margins, Setup, SetupId, SetupLaid, Stock, ZeroAt};
 use qymcad_doc::{Axis3, ItemRef, Refusal, ValueInput};
 use qymcad_math::{Length, Point3, Unit3};
-use qymcad_phrase::key;
+use qymcad_phrase::{DisplayName, key};
 use qymcad_pick::{PickScope, WantKind, Wants};
 use qymcad_raster::{Cover, Dash, OverDepth, Overlay, OverlayList, OverlayRole, Space, Stroke, VeilLook, box_veil};
 use qymcad_select::Picked;
@@ -17,11 +17,11 @@ use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxLayout, BoxPlace, ChoiceKey, CommandRow, Condition, ContextCase, ContextKind,
     Derived, Draft, Drives, Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldEntry, FieldKey, FieldOrigin,
     FieldSet, FieldSpec, FieldValue, Flow, Follow, FrameHooks, HandleItem, HandleKey, HandleKind, HandlePlace,
-    HandleRate, HandleSpec, HitAnswer, IconId, Made, ModeCase, ModeChoice, ModeGroup, ModeIs, ModeKey, ModeOutcome,
-    Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey, PreviewKind, Product, ProductKind, ProductSet,
-    RefusalKind, Remember, ReopenTarget, Reopens, Reset, SectionCode, SectionOutcome, SectionRequest, Shown, SlotFill,
-    SlotKey, SlotPut, SlotSpec, SlotValue, TakenBy, Takes, TakesBefore, Tool, ToolContract, ToolRead, ToolSpec,
-    ToolStart, ToolState, Wanted, WorkbenchId, WrongAim, usual,
+    HandleRate, HandleSpec, HitAnswer, IconId, LiveChoice, LiveChoices, Made, ModeCase, ModeChoice, ModeGroup, ModeIs,
+    ModeKey, ModeOutcome, Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey, PreviewKind, Product,
+    ProductKind, ProductSet, RefusalKind, Remember, ReopenTarget, Reopens, Reset, SectionCode, SectionOutcome,
+    SectionRequest, Shown, SlotFill, SlotKey, SlotPut, SlotSpec, SlotValue, TakenBy, Takes, TakesBefore, Tool,
+    ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WorkbenchId, WrongAim, usual,
 };
 use qymcad_value::{NumberKind, Quantity, Range, ValueSpec, ZeroRule};
 
@@ -29,7 +29,7 @@ use crate::command::{BarCommand, bar_row};
 use crate::laid::copy_item;
 use crate::named::{SetupSort, kind_of, put_of, record_of, reopened};
 use crate::section::{CamStep, held_in, told};
-use crate::setups::{PARTS, SIDE, SetupSaid, TOP, ZERO, asked, picked_copy, zero_code};
+use crate::setups::{CONTROLLER, PARTS, SIDE, SetupSaid, TOP, ZERO, asked, picked_copy, zero_code};
 
 /// The code of the tool and of its command.
 pub(crate) const TOOL: &str = "setup";
@@ -58,6 +58,7 @@ pub(crate) struct SetupTool {
     side: FieldKey,
     top: FieldKey,
     zero: ModeKey,
+    controller: ModeKey,
     side_arrow: HandleKey,
     top_arrow: HandleKey,
     add: OpCode,
@@ -83,6 +84,7 @@ impl SetupTool {
         let side = FieldKey::new(SIDE)?;
         let top = FieldKey::new(TOP)?;
         let zero = ModeKey::new(ZERO)?;
+        let controller = ModeKey::new(CONTROLLER)?;
         let side_arrow = HandleKey::new(SIDE_ARROW)?;
         let top_arrow = HandleKey::new(TOP_ARROW)?;
         let add = OpCode::new(CamStep::AddSetup.code())?;
@@ -106,7 +108,7 @@ impl SetupTool {
             id: qymcad_tool::kit::tool_id(bench, TOOL)?,
             head: head(key!("cam-setup"), IconId::MachiningSetup, "machining/02-setup")?,
             flow: Flow::Command,
-            modes: vec![zero_group],
+            modes: vec![zero_group, controller_group(&controller)?],
             switches: Vec::new(),
             presses: Vec::new(),
             slots: vec![parts_slot(&parts)],
@@ -139,6 +141,7 @@ impl SetupTool {
             side,
             top,
             zero,
+            controller,
             side_arrow,
             top_arrow,
             add,
@@ -173,10 +176,11 @@ impl SetupTool {
             };
             values.push(FieldSet { field: field.clone(), input: ValueInput::Literal(number) });
         }
-        let choices = state
-            .choice(&self.zero)
-            .map(|choice| ModeIs { group: self.zero.clone(), choice: choice.clone() })
+        let choices = [&self.zero, &self.controller]
             .into_iter()
+            .filter_map(|group| {
+                state.choice(group).map(|choice| ModeIs { group: group.clone(), choice: choice.clone() })
+            })
             .collect();
         // reopened on a setup, it changes that setup, named in its slot; else it makes one
         let mut picks = picks;
@@ -204,6 +208,28 @@ impl SetupTool {
         let setup = asked(&request, &self.section, &self.was(state, read)).ok()?;
         held_in(read.doc, &self.section).ok()?.measured(&setup).ok()
     }
+}
+
+/// THE GROUP OF THE CONTROLLER on the bar: the spec holds the built-in controller a fresh setup is written for, the
+/// take lists every controller of the shelf ([`SetupTool::controllers`]).
+fn controller_group(controller: &ModeKey) -> Result<ModeGroup, KitFault> {
+    let first = ChoiceKey::new(Setup::first_controller().as_str())?;
+    let choices = vec![ModeChoice {
+        key: first.clone(),
+        word: builtin(key!("cam-setup-controller-first")),
+        icon: None,
+        hint: None,
+    }];
+    Ok(ModeGroup {
+        caption: Some(builtin(key!("cam-setup-controller"))),
+        ..ModeGroup::plain(controller.clone(), choices, first)
+    })
+}
+
+/// The key of the choice of the controller `id` on the bar; `None` for an id that is no code, which the bar cannot
+/// list.
+fn controller_key(id: &qymcad_home::ResourceId) -> Option<ChoiceKey> {
+    ChoiceKey::new(id.as_str()).ok()
 }
 
 /// The group of the place of the zero on the bar: every place, the front left corner of the top first.
@@ -238,6 +264,26 @@ fn parts_slot(parts: &SlotKey) -> SlotSpec {
 }
 
 impl SetupTool {
+    /// THE CONTROLLERS OF THE SHELF as the choices of their group: each by its id, named as its author named it, one
+    /// whose id is no code left out; the controller chosen now listed by its id when the shelf no longer holds it (a
+    /// setup reopened whose controller's file is gone), so the bar shows what the setup is written for.
+    fn controllers(&self, state: &ToolState, read: &ToolRead<'_>) -> LiveChoices {
+        let mut choices: Vec<LiveChoice> = read
+            .shelves
+            .items(qymcad_home::ResourceKind::Controller)
+            .iter()
+            .filter_map(|item| {
+                Some(LiveChoice { key: controller_key(&item.id)?, name: DisplayName::Given(item.name.clone()) })
+            })
+            .collect();
+        if let Some(chosen) = state.choice(&self.controller)
+            && !choices.iter().any(|choice| choice.key == *chosen)
+        {
+            choices.push(LiveChoice { key: chosen.clone(), name: DisplayName::Given(chosen.as_str().to_owned()) });
+        }
+        LiveChoices { group: self.controller.clone(), choices }
+    }
+
     /// The setup the tool changes: the one it reopened, as the section holds it; a fresh one while it makes one.
     fn was(&self, state: &ToolState, read: &ToolRead<'_>) -> Setup {
         let reopened = reopened::<SetupId>(state.editing).map(|named| named.id);
@@ -288,11 +334,20 @@ impl Tool for SetupTool {
         &self.spec
     }
 
-    /// What was selected before the command is taken at once: the copies of it.
+    /// What was selected before the command is taken at once: the copies of it; the controller of the last setup made
+    /// chosen.
     /// A face or an edge of a copy selected before stands for the whole copy, each copy once: two faces of one copy
     /// set up one part.
-    fn start(&self, start: &ToolStart, _read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
+    fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
         let mut state = usual::start_from_selection(&self.spec, start);
+        // a fresh setup is written for the controller of the last setup made: over the choice the tool kept, which the
+        // spec's one built-in choice could not hold past the first controller anyway
+        let last = held_in(read.doc, &self.section)
+            .ok()
+            .and_then(|held| held.setups().last().map(|entry| entry.setup.controller.clone()));
+        if let Some(chosen) = last.as_ref().and_then(controller_key) {
+            state.modes.insert(self.controller.clone(), chosen);
+        }
         let mut copies: Vec<SlotValue> = Vec::new();
         for value in state.values(&self.parts) {
             let whole = match *value {
@@ -342,7 +397,8 @@ impl Tool for SetupTool {
     /// The live preview: the stock a veil over the copies with its edges, the three axes of the zero; and the two
     /// arrows whose fields are the margins, on the right face and on the top of the stock.
     fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
-        let Some(laid) = self.drafted(state, read) else { return Derived::default() };
+        let choices = vec![self.controllers(state, read)];
+        let Some(laid) = self.drafted(state, read) else { return Derived { choices, ..Derived::default() } };
         let stock = laid.stock;
         let look =
             VeilLook { fill: OverlayRole::Stock, cover: Cover::Veil, outline: OverlayRole::Stock, width: STOCK_EDGE };
@@ -369,7 +425,7 @@ impl Tool for SetupTool {
                 item: HandleItem::Whole,
             },
         ];
-        Derived { inputs, handles, ..Derived::default() }
+        Derived { inputs, handles, choices, ..Derived::default() }
     }
 
     /// The setup held, made as one request on the section; the section's own check judges it.
@@ -406,6 +462,9 @@ impl Tool for SetupTool {
         state.fields.insert(self.top.clone(), kept(margins.top()));
         if let Some(chosen) = self.zeros.iter().find(|choice| choice.at == setup.zero) {
             state.modes.insert(self.zero.clone(), chosen.key.clone());
+        }
+        if let Some(chosen) = controller_key(&setup.controller) {
+            state.modes.insert(self.controller.clone(), chosen);
         }
         Ok(state)
     }

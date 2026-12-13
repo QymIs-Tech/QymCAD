@@ -508,6 +508,7 @@ fn coverage_gaps(spec: &ToolSpec, contract: &ToolContract, facts: Facts<'_>) -> 
     let fresh = usual::start_from_selection(spec, &ToolStart::nothing(Origin::Button));
     // A group hidden on a fresh take is chosen only after the switch or the mode that shows it, which a mode case
     // does not set: its choices are cased by the switch cases that show it.
+    // the spec's choices: a live choice is data of a take (a file of the shelf), cased by the window probes of its tool
     for group in spec.modes.iter().filter(|group| group.shown.holds(&fresh)) {
         for choice in group.choices.iter().filter(|choice| choice.key != group.default) {
             let mode = ModeIs { group: group.key.clone(), choice: choice.key.clone() };

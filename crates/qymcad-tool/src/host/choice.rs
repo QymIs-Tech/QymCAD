@@ -14,8 +14,11 @@ pub(super) fn chose(host: &mut ToolHost, mode: &ModeIs, view: &HostView<'_>) -> 
     let Some(held) = host.held.as_mut() else {
         return Vec::new();
     };
-    let known =
-        held.tool.spec().mode(&mode.group).is_some_and(|group| group.choices.iter().any(|c| c.key == mode.choice));
+    let known = held
+        .tool
+        .spec()
+        .mode(&mode.group)
+        .is_some_and(|group| held.derived.choices_of(group).iter().any(|c| c.key == mode.choice));
     if !known {
         return unknown(held, mode.choice.as_str());
     }

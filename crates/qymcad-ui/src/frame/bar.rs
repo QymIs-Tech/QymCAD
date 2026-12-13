@@ -126,8 +126,8 @@ fn placed(view: &ToolView<'_>, option: &BoxOption) -> bool {
 
 /// Whether a mode group stands first, by the head: a group of many choices (the kind of a joint) or one placed first
 /// (the kind of a relation) names what the tool makes; any other keeps its place in the row.
-fn leads(group: &ModeGroup) -> bool {
-    group.choices.len() > LEADS_PAST || group.place == GroupPlace::First
+fn leads(view: &ToolView<'_>, group: &ModeGroup) -> bool {
+    view.derived.choices_of(group).len() > LEADS_PAST || group.place == GroupPlace::First
 }
 
 /// The options of the bar in the released order, each an item of the body ([`BarRows`]): the leading groups, the
@@ -140,7 +140,7 @@ fn bar_options(ui: &mut Ui, view: &ToolView<'_>, options: &OptionLook<'_>, rows:
         .iter()
         .filter(|g| g.shown.holds(view.state) && !placed(view, &BoxOption::Mode(g.key.clone())))
         .collect();
-    for group in shown.iter().copied().filter(|group| leads(group)) {
+    for group in shown.iter().copied().filter(|group| leads(view, group)) {
         events.extend(item(ui, rows, |ui| modes(ui, view, group, options)));
     }
     for switch in view
@@ -151,7 +151,7 @@ fn bar_options(ui: &mut Ui, view: &ToolView<'_>, options: &OptionLook<'_>, rows:
     {
         events.extend(item(ui, rows, |ui| switch_box(ui, view, switch, options)));
     }
-    for group in shown.iter().copied().filter(|group| !leads(group)) {
+    for group in shown.iter().copied().filter(|group| !leads(view, group)) {
         events.extend(item(ui, rows, |ui| modes(ui, view, group, options)));
     }
     for press in view.spec.presses.iter().filter(|p| {
@@ -489,6 +489,7 @@ fn modes(ui: &mut Ui, view: &ToolView<'_>, group: &ModeGroup, look: &OptionLook<
         ui.label(RichText::new(words.say(&Phrase::of_key(caption.clone()))).weak());
     }
     let current = view.chosen(group);
+    let choices = view.derived.choices_of(group);
     let mut chose = |choice: &ChoiceKey| {
         events.push(ToolEvent::Chose(ModeIs { group: group.key.clone(), choice: choice.clone() }));
     };
@@ -499,7 +500,7 @@ fn modes(ui: &mut Ui, view: &ToolView<'_>, group: &ModeGroup, look: &OptionLook<
     // on the bar a group is a drop-down list; in a box a row of buttons, a list past six choices
     let as_list = match look.among {
         Among::Bar => true,
-        Among::Box => group.choices.len() > LEADS_PAST,
+        Among::Box => choices.len() > LEADS_PAST,
     };
     if as_list {
         let shown = view.choice_word(group, current).map(|word| words.say(&word)).unwrap_or_default();
@@ -510,8 +511,8 @@ fn modes(ui: &mut Ui, view: &ToolView<'_>, group: &ModeGroup, look: &OptionLook<
         let tall = ui.ctx().content_rect().height();
         let id = egui::Id::new("tool-modes").with(view.spec.id.tool.as_str()).with(group.key.as_str());
         let _list =
-            ComboBox::from_id_salt(id.with(group.choices.len())).selected_text(shown).height(tall).show_ui(ui, |ui| {
-                for choice in &group.choices {
+            ComboBox::from_id_salt(id.with(choices.len())).selected_text(shown).height(tall).show_ui(ui, |ui| {
+                for choice in &choices {
                     let shown = view.derived.choice_words(&group.key, choice);
                     let button = Button::selectable(choice.key == *current, words.say(&shown.word));
                     if hinted(ui.add_enabled(can(choice), button), shown.hint.as_ref(), look).clicked() {
@@ -520,7 +521,7 @@ fn modes(ui: &mut Ui, view: &ToolView<'_>, group: &ModeGroup, look: &OptionLook<
                 }
             });
     } else {
-        for choice in &group.choices {
+        for choice in &choices {
             let shown = view.derived.choice_words(&group.key, choice);
             let button = Button::selectable(choice.key == *current, words.say(&shown.word));
             if hinted(ui.add_enabled(can(choice), button), shown.hint.as_ref(), look).clicked() {

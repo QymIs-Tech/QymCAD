@@ -1,7 +1,7 @@
-//! What a tool reads besides the document that the program keeps outside it - the faces a text can be written with,
-//! the words the person reads a phrase as - and the file a tool asks the person to choose. The one job owned here: a
-//! tool reads the fonts and the words through one door each and asks for a file through one effect, so no tool scans
-//! folders, holds a catalogue or opens a dialog itself.
+//! What a tool reads besides the document that the program keeps outside it - the faces a text can be written with, the
+//! person's shelf of resources, the words the person reads a phrase as - and the file a tool asks the person to choose.
+//! The one job owned here: a tool reads the fonts, the shelf and the words through one door each and asks for a file
+//! through one effect, so no tool scans folders, holds a catalogue or opens a dialog itself.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -36,6 +36,38 @@ pub trait FontDoor {
     fn window_draws(&self, _letter: char) -> bool {
         true
     }
+}
+
+/// A resource of the person's shelf as a workbench reads it: its id, the name it shows, where it came from, and its
+/// bytes - read by the workbench's own reader of its kind, so the shelf needs to know no kind's shape.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShelfItem {
+    /// Its stable id: what a record keeps to name it.
+    pub id: qymcad_home::ResourceId,
+    /// The name it shows in a list, as its author wrote it.
+    pub name: String,
+    /// Where it came from.
+    pub from: ShelfFrom,
+    /// Its bytes, as its file holds them.
+    pub bytes: qymcad_home::ResourceBytes,
+}
+
+/// Where a resource of a shelf came from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShelfFrom {
+    /// Built into the program.
+    BuiltIn,
+    /// The person's folder of resources.
+    Own,
+}
+
+/// THE PERSON'S SHELF OF RESOURCES as a workbench reads it: the resources of a kind - the built-in ones first, then the
+/// person's own from their folder - each read by its kind's reader when the shelf was loaded, a file that did not read
+/// or whose id another took left out. Implemented by the program; a tool reads it as [`crate::ToolRead::shelves`], a
+/// workbench as [`crate::BenchView::shelves`].
+pub trait ShelfDoor {
+    /// The resources of `kind`, in the order of the shelf.
+    fn items(&self, kind: qymcad_home::ResourceKind) -> &[ShelfItem];
 }
 
 /// The font door of a program that keeps no shelf (a check, a machine whose fonts were not scanned yet): no face but

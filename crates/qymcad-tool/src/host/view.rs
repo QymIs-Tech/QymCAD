@@ -147,8 +147,8 @@ impl ToolView<'_> {
     /// else the choice's own; `None` for a key the group does not hold.
     #[must_use]
     pub fn choice_word(&self, group: &crate::ModeGroup, choice: &crate::ChoiceKey) -> Option<qymcad_phrase::Phrase> {
-        let choice = group.choices.iter().find(|one| one.key == *choice)?;
-        Some(self.derived.choice_words(&group.key, choice).word)
+        let choice = self.derived.choices_of(group).into_iter().find(|one| one.key == *choice)?;
+        Some(self.derived.choice_words(&group.key, &choice).word)
     }
 
     /// What the bar and the box end in now: "Close (Esc)" alone for a view left on; in hand, the tool's own ends,

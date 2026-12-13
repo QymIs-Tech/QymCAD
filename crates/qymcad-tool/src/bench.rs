@@ -316,6 +316,8 @@ pub struct BenchView<'a> {
     pub evaluation: &'a Evaluation,
     /// The facts of the derived data, read against the document as it stands (`SessionView::facts`).
     pub facts: &'a dyn DerivedFacts,
+    /// The person's shelf of resources: the controllers a program is written for.
+    pub shelves: &'a dyn crate::ShelfDoor,
     /// The switches of the path bar, as the person set them.
     pub switches: &'a PathSwitches,
     /// The selection.

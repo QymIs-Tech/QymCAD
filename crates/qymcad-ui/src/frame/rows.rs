@@ -491,14 +491,15 @@ fn said_under_the_row(ui: &mut Ui, laying: &Laying<'_, '_>, fields: &[Placed<'_>
 /// round size between "\u{d8}" and "R" by its sign.
 fn lead_button(ui: &mut Ui, view: &ToolView<'_>, group: &ModeGroup, look: &BoxLook<'_>) -> Vec<ToolEvent> {
     let current = view.chosen(group);
-    let at = group.choices.iter().position(|choice| choice.key == *current).unwrap_or(0);
-    let Some(standing) = group.choices.get(at) else { return Vec::new() };
+    let choices = view.derived.choices_of(group);
+    let at = choices.iter().position(|choice| choice.key == *current).unwrap_or(0);
+    let Some(standing) = choices.get(at) else { return Vec::new() };
     let shown = view.derived.choice_words(&group.key, standing);
     let mut pressed = ui.button(look.words.say(&shown.word));
     if let Some(hint) = &shown.hint {
         pressed = pressed.on_hover_text(look.words.say(hint));
     }
-    let next = group.choices.get(at + 1).or_else(|| group.choices.first());
+    let next = choices.get(at + 1).or_else(|| choices.first());
     match next {
         Some(next) if pressed.clicked() && next.key != standing.key => {
             vec![ToolEvent::Chose(ModeIs { group: group.key.clone(), choice: next.key.clone() })]

@@ -132,6 +132,7 @@ scheme-color-ui-text-dim = Muted text
 scheme-color-ui-text-strong = Text under the cursor
 scheme-color-ui-link = Link
 scheme-load-failed = Scheme not read: {$error}
+controller-load-failed = Controller not read: {$error}
 
 # --- CUSTOM COLOUR SCHEME SCREEN: sections and colour labels ---
 scheme-group-window = Window, panels, text
@@ -780,6 +781,7 @@ opt-circle-centre-radius = centre + radius
 opt-rect-centre = centre + corner
 opt-arc-cse = centre-start-end
 opt-selected-n = selected: { $n }
+choice-named = { $name }
 
 # --- PART COMMAND BAR ---
 cmd-second-side-note = (the second side is a field at the geometry)
@@ -1896,6 +1898,8 @@ cam-setup-ask = Select the parts to machine on the table
 cam-setup-side = Side margin
 cam-setup-top = Top margin
 cam-setup-zero = Zero
+cam-setup-controller = Controller
+cam-setup-controller-first = GRBL
 cam-zero-front-left = Front left corner
 cam-zero-front-right = Front right corner
 cam-zero-back-left = Back left corner
