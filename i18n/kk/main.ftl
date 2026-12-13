@@ -133,6 +133,7 @@ scheme-color-ui-text-strong = Курсор астындағы мәтін
 scheme-color-ui-link = Сілтеме
 scheme-load-failed = Сұлба оқылмады: {$error}
 controller-load-failed = Тірек оқылмады: {$error}
+machine-load-failed = Станок оқылмады: {$error}
 tooling-load-failed = Кітапхана оқылмады: {$error}
 
 # --- CUSTOM COLOUR SCHEME SCREEN: sections and colour labels ---

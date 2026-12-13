@@ -2,6 +2,9 @@
 //! read and name a built-in controller, every problem is reached by its file and says its own words, and a size or a
 //! rate reads exactly when it is above zero.
 
+#[expect(dead_code, reason = "each probe of the post takes what it needs of the shared reference part")]
+mod common;
+
 use std::collections::BTreeSet;
 use std::num::NonZeroU16;
 
@@ -15,11 +18,7 @@ use qymcad_post::{
 
 /// The text of the built-in profile of a router, the one every row of the tables changes.
 fn router() -> String {
-    let found = built_in_machines().into_iter().find(|built_in| built_in.name.as_str() == "generic-router");
-    match found.map(|built_in| built_in.bytes) {
-        Some(ResourceBytes::File(bytes)) => String::from_utf8(bytes).expect("a built-in profile is text"),
-        Some(ResourceBytes::Folder(_)) | None => panic!("no built-in profile generic-router"),
-    }
+    common::machine_source("generic-router")
 }
 
 /// The router with the text of `row`, standing there once, replaced.

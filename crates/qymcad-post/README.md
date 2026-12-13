@@ -27,6 +27,8 @@ whole. The written form of a number in a word (`NumberFormat`) is the crate's.
   `Machine::spindle`, `Machine::rapid`, `Machine::feed_most`, `Machine::tool_change`, `Travels`, `TravelBox`, `Table`,
   `PlateSize`, `SpindleRange`, `RpmRange`, `AxisRates`, `Rates`, `ToolChange`, `MachineProblem`, `built_in_machines` -
   the one reader of the profile of a machine, checked whole, what it holds and the name it is shown by
+- `Machine::refused`, `MachineCheck`, `MachineRefusal`, `Axis`, `Axis::letter` - THE check of a program against its
+  machine before it is written: the path along each axis, the speeds of the spindle, the feeds, the tool numbers
 - `emit`, `Job`, `GCode`, `GCode::text`, `GCode::extension` - one operation written for one controller,
   the names said by the caller's words
 - `ProgramInfo`, `ProgramUnits` - what names a program and how it is measured; its work offset is

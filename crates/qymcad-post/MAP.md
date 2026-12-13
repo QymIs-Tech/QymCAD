@@ -61,10 +61,10 @@ The engine: the program of one operation and one controller -> the text of one G
   - `pub fn extension(&self) -> &str` - The extension of the file, without the dot.
 - `pub fn emit(job: Job<'_>, controller: &Controller) -> Result<GCode, PostRefusal>` - The program of `job` written for `controller`.
 - `pub(crate) enum MotionMode` - A motion mode in force.
-- `pub(crate) enum Axis` - One linear axis.
+- `pub enum Axis` - One linear axis of the machine.
 - `impl Axis`
   - `pub(crate) const ALL: [Axis; 3]` - The three axes in the order their words are written.
-  - `pub(crate) const fn letter(self) -> &'static str` - The letter of the axis word.
+  - `pub const fn letter(self) -> &'static str` - The letter of the axis word.
   - `pub(crate) const fn of(self, point: Point3) -> f64` - The coordinate of `point` on this axis.
 - `pub(crate) struct Place` - Where the controller believes the tool stands: each axis in program units, rounded as it was written; none where no block has told it since the start or the last tool change.
 - `impl Place`
@@ -174,6 +174,23 @@ THE PROFILE OF A MACHINE TOOL: the controller it is driven by, how far its axes 
   - `const LIMITS: Limits`
   - `fn read(bytes: ResourceBytes) -> Result<Machine, Refusal>`
   - `fn id(&self) -> ResourceId`
+
+## `qymcad_post::machine_check`
+
+THE PROGRAM HELD AGAINST THE MACHINE before it is written: the path no longer along an axis than the axis travels,
+
+- `pub struct MachineCheck` - What a program is held against the machine with.
+- `pub enum MachineRefusal` - Why a program does not fit its machine.
+- `impl Said for MachineRefusal`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+- `fn way(axis: Axis) -> &'static str` - The way a feed runs, as its message names it: XY for a cut, Z for a plunge.
+- `fn whole(value: f64) -> Arg` - A rate or a speed as the whole number a person reads it by.
+- `impl Machine`
+  - `pub fn refused(&self, check: &MachineCheck<'_>) -> Option<MachineRefusal>` - THE FIRST WAY `check` DOES NOT FIT THE MACHINE, or `None`: its path along each axis, then every step of its program in order.
+  - `fn past_travel(&self, reach: Box3) -> Option<MachineRefusal>` - The first axis the path runs further along than it travels.
+  - `fn step_refused(&self, step: &Step, feeds: Option<FeedTable>) -> Option<MachineRefusal>` - Why `step` does not fit the machine, if it does not; `feeds` the feeds in force.
+- `fn faster(asked: MachineRefusal) -> Option<MachineRefusal>` - The feed `asked` refused when it is faster than the most the machine feeds that way.
 
 ## `qymcad_post::motion`
 

@@ -80,9 +80,9 @@ pub(crate) enum MotionMode {
     Counter,
 }
 
-/// One linear axis.
+/// One linear axis of the machine.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Axis {
+pub enum Axis {
     /// X.
     X,
     /// Y.
@@ -96,7 +96,8 @@ impl Axis {
     pub(crate) const ALL: [Axis; 3] = [Axis::X, Axis::Y, Axis::Z];
 
     /// The letter of the axis word.
-    pub(crate) const fn letter(self) -> &'static str {
+    #[must_use]
+    pub const fn letter(self) -> &'static str {
         match self {
             Axis::X => "X",
             Axis::Y => "Y",

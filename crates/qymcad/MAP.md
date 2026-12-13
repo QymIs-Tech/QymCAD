@@ -124,6 +124,8 @@ THE PERSON'S SHELF OF RESOURCES a workbench reads: the [`ShelfDoor`] the program
 - `trait Shown` - A resource the shelf keeps: the name it shows.
 - `impl Shown for Controller`
   - `fn shown(&self) -> DisplayName`
+- `impl Shown for Machine`
+  - `fn shown(&self) -> DisplayName`
 - `impl Shown for ToolLibrary`
   - `fn shown(&self) -> DisplayName`
 - `impl Shown for MaterialLibrary`

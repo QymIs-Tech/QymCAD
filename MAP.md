@@ -2226,6 +2226,8 @@ Doors:
   `Machine::spindle`, `Machine::rapid`, `Machine::feed_most`, `Machine::tool_change`, `Travels`, `TravelBox`, `Table`,
   `PlateSize`, `SpindleRange`, `RpmRange`, `AxisRates`, `Rates`, `ToolChange`, `MachineProblem`, `built_in_machines` -
   the one reader of the profile of a machine, checked whole, what it holds and the name it is shown by
+- `Machine::refused`, `MachineCheck`, `MachineRefusal`, `Axis`, `Axis::letter` - THE check of a program against its
+  machine before it is written: the path along each axis, the speeds of the spindle, the feeds, the tool numbers
 - `emit`, `Job`, `GCode`, `GCode::text`, `GCode::extension` - one operation written for one controller,
   the names said by the caller's words
 - `ProgramInfo`, `ProgramUnits` - what names a program and how it is measured; its work offset is
@@ -2250,11 +2252,12 @@ Must not:
 |---|---|---|---|
 | `qymcad_post::controller` | A controller description read and checked: the one reader of a controller file, the resource kind it is, and the | `Controller` | `built_in_controllers`, `extension`, `id`, `name`, `parse` |
 | `qymcad_post::cycle` | A drilling cycle of the toolpath as blocks: the controller's own cycle (`G98 G83 X Y Z R Q F` ... `G80`) where it |  |  |
-| `qymcad_post::emit` | The engine: the program of one operation and one controller -> the text of one G-code file. | `GCode` | `emit`, `extension`, `text` |
+| `qymcad_post::emit` | The engine: the program of one operation and one controller -> the text of one G-code file. | `Axis`, `GCode` | `emit`, `extension`, `letter`, `text` |
 | `qymcad_post::file` | THE TEXT OF A RESOURCE FILE OF THIS CRATE READ AS RON: held to its kind's largest size, text, and the shape of its |  |  |
 | `qymcad_post::job` | What one file is written from: the program of one operation, what names it, and the words that say a name. | `Job`, `ProgramInfo`, `ProgramUnits` |  |
 | `qymcad_post` | The writer of G-code and the controllers it writes for. |  |  |
 | `qymcad_post::machine` | THE PROFILE OF A MACHINE TOOL: the controller it is driven by, how far its axes travel, its table, the range of its | `AxisRates`, `Machine`, `MachineProblem`, `PlateSize`, `Rates`, `RpmRange`, `SpindleRange`, `Table`, `ToolChange`, `TravelBox`, `Travels` | `built_in_machines`, `controller`, `depth`, `feed_most`, `id`, `max`, `min`, `parse`, `rapid`, `shown`, `spindle`, `table`, `thickness`, `tool_change`, `travels`, `width`, `x`, `y`, `z` |
+| `qymcad_post::machine_check` | THE PROGRAM HELD AGAINST THE MACHINE before it is written: the path no longer along an axis than the axis travels, | `MachineCheck`, `MachineRefusal` | `refused` |
 | `qymcad_post::motion` | Rapids, straight feeds and arcs as blocks: which axis words, which motion word, which feed, the arc centre or |  |  |
 | `qymcad_post::number` | The written form of a number in a word of G-code: how many decimals, whether trailing zeros stay, whether a whole | `DecimalPoint`, `LeadingZero`, `NumberFormat`, `NumberSpec`, `Places`, `Same`, `Sign`, `Zeros` | `new`, `rounded`, `same_digits`, `spec`, `write` |
 | `qymcad_post::problem` | Why a controller file was not read, and why a program was not written for a controller; how each is said. | `ControllerProblem`, `CoolantName`, `NumberRole`, `PostRefusal` |  |

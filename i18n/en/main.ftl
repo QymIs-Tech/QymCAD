@@ -133,6 +133,7 @@ scheme-color-ui-text-strong = Text under the cursor
 scheme-color-ui-link = Link
 scheme-load-failed = Scheme not read: {$error}
 controller-load-failed = Controller not read: {$error}
+machine-load-failed = Machine not read: {$error}
 tooling-load-failed = Library not read: {$error}
 
 # --- CUSTOM COLOUR SCHEME SCREEN: sections and colour labels ---

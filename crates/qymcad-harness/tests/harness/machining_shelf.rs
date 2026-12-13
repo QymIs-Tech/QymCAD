@@ -112,3 +112,26 @@ fn every_built_in_controller_is_chosen_on_the_bar_of_set_up_and_its_program_take
     driver.quit();
     assert!(faults.is_empty(), "{faults:#?}");
 }
+
+/// A MACHINE OF THE PERSON'S FOLDER THAT DOES NOT READ IS SAID AT THE START: a profile whose travel of X is zero, put
+/// in the folder of the machines before the start, is said as an error with its file and why, and left off the shelf.
+#[test]
+fn a_machine_of_the_persons_folder_that_does_not_read_is_said_at_the_start() {
+    let home = CheckHome::under(Path::new(env!("CARGO_TARGET_TMPDIR")), "machining-machine-not-read").expect("a home");
+    let text = concat!(
+        "Machine(format: 1, id: \"my-router\", name: Typed(\"My router\"), controller: \"grbl\", ",
+        "travels: Known(x_mm: 0.0, y_mm: 100.0, z_mm: 50.0), table: AroundParts, spindle: Unknown, ",
+        "rapid: Unknown, feed_most: Unknown, tool_change: ByHand)",
+    );
+    crate::put_resource(&home, &crate::ResourceFile { kind: ResourceKind::Machine, name: "my-router.ron", text });
+    let driver = Driver::start(Machine::of(home)).expect("the program starts");
+    let told = driver.harness().told();
+    let why = driver.harness().say(&Phrase::new(key!("machine-problem-travel-not-positive")));
+    driver.quit();
+    assert!(
+        told.iter().any(|told| told.tone == qymcad_phrase::Tone::Error
+            && told.words.contains("my-router.ron")
+            && told.words.contains(&why)),
+        "the machine not read is not said with its file and why: {told:#?}"
+    );
+}

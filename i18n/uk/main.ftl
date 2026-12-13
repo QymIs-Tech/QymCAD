@@ -133,6 +133,7 @@ scheme-color-ui-text-strong = Текст під курсором
 scheme-color-ui-link = Посилання
 scheme-load-failed = Схему не прочитано: {$error}
 controller-load-failed = Стійку не прочитано: {$error}
+machine-load-failed = Верстат не прочитано: {$error}
 tooling-load-failed = Бібліотеку не прочитано: {$error}
 
 # --- ЕКРАН «ВЛАСНА СХЕМА»: розділи та підписи кольорів ---

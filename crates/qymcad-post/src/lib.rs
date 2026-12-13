@@ -22,6 +22,7 @@ mod emit;
 mod file;
 mod job;
 mod machine;
+mod machine_check;
 mod motion;
 mod number;
 mod problem;
@@ -30,12 +31,13 @@ mod template;
 mod writer;
 
 pub use controller::{Controller, built_in_controllers};
-pub use emit::{GCode, emit};
+pub use emit::{Axis, GCode, emit};
 pub use job::{Job, ProgramInfo, ProgramUnits};
 pub use machine::{
     AxisRates, Machine, MachineProblem, PlateSize, Rates, RpmRange, SpindleRange, Table, ToolChange, TravelBox,
     Travels, built_in_machines,
 };
+pub use machine_check::{MachineCheck, MachineRefusal};
 pub use number::{DecimalPoint, LeadingZero, MAX_DECIMALS, NumberFormat, NumberSpec, Places, Same, Sign, Zeros};
 pub use problem::{ControllerProblem, CoolantName, NumberRole, PostRefusal};
 pub use schema::{ArcPlane, BlockName, CycleName};

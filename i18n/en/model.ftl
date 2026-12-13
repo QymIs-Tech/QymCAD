@@ -1603,6 +1603,13 @@ machine-problem-plate-not-positive = A size of the table must be above zero. Cor
 machine-problem-spindle-range-bad = The speeds of the spindle must be above zero, the slowest not above the fastest. Correct them in the file.
 machine-problem-rate-not-positive = A rapid or a fastest feed must be above zero. Correct it in the file.
 machine-problem-no-pockets = A tool changer needs at least one pocket. Correct it in the file.
+cam-path-past-travel = The path runs { $path } along { $axis }, past the { $travel } the axis travels. Split the work into setups, or choose a larger machine.
+cam-speed-past-spindle = The spindle is asked { $speed } rpm, outside its range of { $min }-{ $max } rpm. Change the speed of the operation.
+cam-feed-past-machine = The feed of { $feed } mm/min along { $way } is faster than the machine feeds there, { $most } mm/min. Lower the feed of the operation.
+cam-tool-past-pockets = Tool { $number } is past the { $pockets ->
+    [one] one pocket
+   *[other] { $pockets } pockets
+} of the changer. Choose a tool number up to { $pockets }.
 post-refused-arc-not-writable = The controller cannot write an arc in the { $plane } plane. Choose a controller that writes arcs there, or let it write arcs as lines.
 post-refused-arc-too-many-pieces = An arc would take more than { $most } blocks. Allow a wider arc in one block, or a larger deviation for arcs written as lines.
 post-refused-out-of-order = The program of the operation breaks the order of its moves. Report this fault.

@@ -61,6 +61,15 @@ pub(crate) fn source_of(id: &str) -> String {
     }
 }
 
+/// The text of the built-in profile of a machine `id`.
+pub(crate) fn machine_source(id: &str) -> String {
+    let found = qymcad_post::built_in_machines().into_iter().find(|built_in| built_in.name.as_str() == id);
+    match found.map(|built_in| built_in.bytes) {
+        Some(ResourceBytes::File(bytes)) => String::from_utf8(bytes).expect("a built-in profile is text"),
+        Some(ResourceBytes::Folder(_)) | None => panic!("no built-in profile {id}"),
+    }
+}
+
 /// The built-in controller `id`, read by the one reader of the resource kind.
 pub(crate) fn controller(id: &str) -> Controller {
     Controller::read(ResourceBytes::File(source_of(id).into_bytes())).expect("a built-in controller reads")
@@ -98,6 +107,8 @@ pub(crate) enum Operation {
     DrillChipBreak,
     /// The same holes, back to the retract plane between holes.
     DrillBackToRetract,
+    /// The same holes drilled at the feed of the cut, 400 mm/min, the plunge 100.
+    DrillAtTheCut,
     /// A tool, the spindle and a pause of half a second.
     Dwell,
     /// A tool change and nothing after it.
@@ -119,6 +130,7 @@ impl Operation {
             }
             Operation::DrillChipBreak => drill(Peck::ChipBreak { step: Length::mm(3.0) }, CycleReturn::Start),
             Operation::DrillBackToRetract => drill(Peck::Steps { step: Length::mm(3.0) }, CycleReturn::Retract),
+            Operation::DrillAtTheCut => drill_at_the_cut(),
             Operation::Dwell => dwell(),
             Operation::ToolOnly => {
                 let mut writer = ProgramWriter::new();
@@ -141,7 +153,8 @@ impl Operation {
             | Operation::DrillPlain
             | Operation::DrillDwell
             | Operation::DrillChipBreak
-            | Operation::DrillBackToRetract => "Drill",
+            | Operation::DrillBackToRetract
+            | Operation::DrillAtTheCut => "Drill",
             Operation::Dwell | Operation::ToolOnly | Operation::NoteOnly => "Check",
         };
         let number = match self {
@@ -150,7 +163,8 @@ impl Operation {
             | Operation::DrillPlain
             | Operation::DrillDwell
             | Operation::DrillChipBreak
-            | Operation::DrillBackToRetract => 1002,
+            | Operation::DrillBackToRetract
+            | Operation::DrillAtTheCut => 1002,
             Operation::Dwell | Operation::ToolOnly | Operation::NoteOnly => 1003,
         };
         ProgramInfo {
@@ -259,6 +273,25 @@ fn contour() -> Program {
     program.spindle(spindle(18_000.0)).expect("a tool is in");
     program.coolant(Coolant::Flood);
     program.toolpath(&path.finish()).expect("the spindle turns");
+    program.finish()
+}
+
+/// The holes of the reference part drilled in one stroke each at the feed of the cut, 400 mm/min, the plunge 100.
+fn drill_at_the_cut() -> Program {
+    let cycle = DrillCycle::new(DrillSpec {
+        holes: vec![Point2 { x: 10.0, y: 10.0 }],
+        start: 10.0,
+        retract: 1.0,
+        bottom: -5.0,
+        peck: Peck::Whole,
+        back: CycleReturn::Start,
+        feed: FeedRef::Cut,
+    })
+    .expect("a cycle");
+    let mut program = ProgramWriter::new();
+    program.tool_change(tool(&DRILL));
+    program.spindle(spindle(3000.0)).expect("a tool is in");
+    program.drill(cycle, FeedTable { cut: feed(400.0), plunge: feed(100.0) }).expect("the spindle turns");
     program.finish()
 }
 
