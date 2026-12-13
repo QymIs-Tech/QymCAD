@@ -42,6 +42,14 @@ impl Key {
     }
 }
 
+/// THE KEY AMONG `known` WRITTEN AS `written`: what a resource file names a built-in title by, turned back into the key
+/// of the catalogue it is; `None` for a text that is none of them, which is shown as written. The known keys are spelt
+/// by [`key!`] where they are listed, so the check of the catalogue sees each.
+#[must_use]
+pub fn key_written(written: &str, known: &[Key]) -> Option<Key> {
+    known.iter().copied().find(|key| key.as_str() == written)
+}
+
 /// A built-in catalogue key from a string literal.
 #[macro_export]
 macro_rules! key {

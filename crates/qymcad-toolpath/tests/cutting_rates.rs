@@ -9,7 +9,7 @@ use qymcad_math::{Angle, Length};
 use qymcad_toolpath::{
     BullNoseSize, ChipLoadPoint, ConeSize, CutterClass, CutterMaterial, CutterShape, CutterUse, CuttingAsk,
     CuttingRefusal, CuttingRemark, DrillSize, Engagement, FlatEndMillSize, InputRefusal, MachineLimits,
-    MaterialCutting, RoundTipSize, SpindleIntent, SpindleLimits, TwistDrillSize, cutting_rates,
+    MaterialCutting, MaterialProblem, RoundTipSize, SpindleIntent, SpindleLimits, TwistDrillSize, cutting_rates,
 };
 
 /// A flat end mill of `diameter` with `flutes`.
@@ -266,7 +266,8 @@ fn a_cutter_refused_by_its_sizes_a_class_with_no_data_and_a_share_of_no_highest_
             engagement,
             limits: &limits,
         };
-        assert_eq!(cutting_rates(ask).err(), Some(CuttingRefusal::NotPositive), "a table of no rising rows read");
+        let refused = Some(CuttingRefusal::Material(MaterialProblem::Table { class: CutterClass::EndMill }));
+        assert_eq!(cutting_rates(ask).err(), refused, "a table of no rising rows read");
     }
 }
 

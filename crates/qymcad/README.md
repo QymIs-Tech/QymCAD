@@ -21,10 +21,11 @@ folder icon theme, the help window with the tables it writes (keys, mouse, setti
 properties of the document, the parts library, the scale of a file brought in and the plane a drawing lands on, the
 report of a problem, the check for a newer version, the start screen and the crash notice. It implements the doors the
 lower crates ask the program for: a plugin's document, words and journal (through a mailbox the frame serves), the fonts
-of the machine, the person's shelf of resources (the controllers, built in and their own, read at the start), and the
-system's file chooser and message box. It also holds the one door a check drives the program
-through (`harness`): the program started on a given home, run frame by frame with the toolkit's raw input, and read as
-the accessibility tree, as the session, as a picture of the 3D view and as a picture of the whole window.
+of the machine, the person's shelf of resources (the controllers and the libraries of cutters and materials, built in
+and their own, read at the start), and the system's file chooser and message box. It also holds the one door a check
+drives the program through (`harness`): the program started on a given home, run frame by frame with the toolkit's raw
+input, and read as the accessibility tree, as the session, as a picture of the 3D view and as a picture of the whole
+window.
 
 ## Doors
 - `run` - the process from start to end: the lifecycle starts first and ends on every way out, the graphics are chosen before the window opens; started with the argument `CHECK_START` (`--check-start`) it makes every owner without a window and ends at once, answering by its exit code and journal

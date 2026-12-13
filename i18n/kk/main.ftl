@@ -133,6 +133,7 @@ scheme-color-ui-text-strong = Курсор астындағы мәтін
 scheme-color-ui-link = Сілтеме
 scheme-load-failed = Сұлба оқылмады: {$error}
 controller-load-failed = Тірек оқылмады: {$error}
+tooling-load-failed = Кітапхана оқылмады: {$error}
 
 # --- CUSTOM COLOUR SCHEME SCREEN: sections and colour labels ---
 scheme-group-window = Терезе, панельдер, мәтін
@@ -2611,3 +2612,25 @@ status-cell = ұяшық { $size }
 axis-not-a-line = Эскиздің доғасы немесе шеңбері ось бола алмайды. Эскиз сызығын, түзу қырды, датум-осьті немесе дөңгелек жақты көрсетіңіз.
 seat-lost-datum = «{ $name }» енді жоқ жақта, қырда немесе төбеде тұрған еді: ол бұрынғы орнында қалды.
 start-new-version-empty = Бұл нұсқа алғаш рет іске қосылды: «{ $name }» өздігінен ашылмады, себебі алдыңғы нұсқаның жобасы іске қосуды қатырып тастауы мүмкін. Оны соңғы файлдардан ашыңыз.
+
+cam-lib-router-start = Роутер, бастапқы жиынтық
+cam-lib-materials-start = Материалдар, бастапқы жиынтық
+cam-tool-compression = Компрессиялық фреза
+cam-tool-o-flute = Пластикке арналған бір жүзді фреза
+cam-tool-engraver = Гравер
+cam-material-softwood = Қарағай, шырша
+cam-material-plywood = Қайың фанерасы
+cam-material-hardwood = Емен, шамшат
+cam-material-mdf = МДФ, ДСП
+cam-material-soft-plastic = ТТП, ПП, көбіктенген ПВХ
+cam-material-acrylic = Құйма акрил
+cam-material-pom = Полиацеталь (POM)
+cam-material-foam = Модельдік тақта
+cam-material-aluminium = Алюминий қорытпасы
+cam-cutter-described = { $kind } { $diameter }, тістер: { $flutes }
+cam-cutter-flat-end = Шеткі фреза
+cam-cutter-ball-end = Сфералық фреза
+cam-cutter-bull-nose = Торлы фреза
+cam-cutter-v-bit = V-фреза
+cam-cutter-chamfer = Фаскалық фреза
+cam-cutter-drill = Бұрғы

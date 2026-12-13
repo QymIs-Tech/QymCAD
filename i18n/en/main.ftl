@@ -133,6 +133,7 @@ scheme-color-ui-text-strong = Text under the cursor
 scheme-color-ui-link = Link
 scheme-load-failed = Scheme not read: {$error}
 controller-load-failed = Controller not read: {$error}
+tooling-load-failed = Library not read: {$error}
 
 # --- CUSTOM COLOUR SCHEME SCREEN: sections and colour labels ---
 scheme-group-window = Window, panels, text
@@ -2612,3 +2613,28 @@ faults-none = There are no errors or warnings in the document.
 fault-said = { $where }: { $what }
 status-cell = cell { $size }
 start-new-version-empty = This version starts for the first time: "{ $name }" was not opened by itself, as a project the version before left can hang the start. Open it from the recent files.
+
+cam-lib-router-start = Router, starting set
+cam-lib-materials-start = Materials, starting set
+cam-tool-compression = Compression end mill
+cam-tool-o-flute = Single flute end mill for plastics
+cam-tool-engraver = Engraver
+cam-material-softwood = Pine, spruce
+cam-material-plywood = Birch plywood
+cam-material-hardwood = Oak, beech
+cam-material-mdf = MDF, chipboard
+cam-material-soft-plastic = PE, PP, foamed PVC
+cam-material-acrylic = Cast acrylic
+cam-material-pom = Acetal (POM)
+cam-material-foam = Tooling board
+cam-material-aluminium = Aluminium alloy
+cam-cutter-described = { $kind } { $diameter }, { $flutes ->
+    [one] one flute
+   *[other] { $flutes } flutes
+}
+cam-cutter-flat-end = Flat end mill
+cam-cutter-ball-end = Ball end mill
+cam-cutter-bull-nose = Bull nose
+cam-cutter-v-bit = V-bit
+cam-cutter-chamfer = Chamfer mill
+cam-cutter-drill = Drill

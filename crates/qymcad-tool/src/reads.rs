@@ -40,12 +40,12 @@ pub trait FontDoor {
 
 /// A resource of the person's shelf as a workbench reads it: its id, the name it shows, where it came from, and its
 /// bytes - read by the workbench's own reader of its kind, so the shelf needs to know no kind's shape.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ShelfItem {
     /// Its stable id: what a record keeps to name it.
     pub id: qymcad_home::ResourceId,
-    /// The name it shows in a list, as its author wrote it.
-    pub name: String,
+    /// The name it shows in a list: as its author wrote it, or a name of the catalogue of a built-in one.
+    pub name: qymcad_phrase::DisplayName,
     /// Where it came from.
     pub from: ShelfFrom,
     /// Its bytes, as its file holds them.

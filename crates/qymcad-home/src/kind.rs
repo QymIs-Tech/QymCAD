@@ -30,6 +30,11 @@ pub enum ResourceKind {
     Controller,
     /// A machine profile of a machining add-on (`.ron`).
     Machine,
+    /// A library of cutters of a machining add-on (`.ron`): cutters with their sizes, read by `qymcad-tooling`.
+    ToolLibrary,
+    /// A library of materials of a machining add-on (`.ron`): materials with their cutting data, read by
+    /// `qymcad-tooling`.
+    MaterialLibrary,
 }
 
 /// Which entries of a kind's folder are resources of that kind.
@@ -68,7 +73,7 @@ pub enum Depth {
 
 impl ResourceKind {
     /// Every kind, in the order the program lists them.
-    pub const ALL: [ResourceKind; 10] = [
+    pub const ALL: [ResourceKind; 12] = [
         ResourceKind::Scheme,
         ResourceKind::IconTheme,
         ResourceKind::Template,
@@ -79,6 +84,8 @@ impl ResourceKind {
         ResourceKind::Dictionary,
         ResourceKind::Controller,
         ResourceKind::Machine,
+        ResourceKind::ToolLibrary,
+        ResourceKind::MaterialLibrary,
     ];
 
     /// The folder of this kind under the program's folder, `/`-separated. The names are the ones a person's files
@@ -95,6 +102,8 @@ impl ResourceKind {
             ResourceKind::Dictionary => "dictionaries",
             ResourceKind::Controller => "controllers",
             ResourceKind::Machine => "machines",
+            ResourceKind::ToolLibrary => "cam/tools",
+            ResourceKind::MaterialLibrary => "cam/materials",
         }
     }
 
@@ -102,9 +111,12 @@ impl ResourceKind {
     #[must_use]
     pub const fn entries(self) -> EntryRule {
         match self {
-            ResourceKind::Scheme | ResourceKind::SettingsProfile | ResourceKind::Controller | ResourceKind::Machine => {
-                EntryRule::Files { extensions: &["ron"] }
-            }
+            ResourceKind::Scheme
+            | ResourceKind::SettingsProfile
+            | ResourceKind::Controller
+            | ResourceKind::Machine
+            | ResourceKind::ToolLibrary
+            | ResourceKind::MaterialLibrary => EntryRule::Files { extensions: &["ron"] },
             ResourceKind::IconTheme => EntryRule::FilesOrFolders { extensions: &["qicons"], mistaken: &["zip"] },
             ResourceKind::Template => EntryRule::Files { extensions: &["qcad"] },
             ResourceKind::LibraryPart => EntryRule::Files { extensions: &["qpart"] },
@@ -127,7 +139,9 @@ impl ResourceKind {
             | ResourceKind::SettingsProfile
             | ResourceKind::Dictionary
             | ResourceKind::Controller
-            | ResourceKind::Machine => Depth::Flat,
+            | ResourceKind::Machine
+            | ResourceKind::ToolLibrary
+            | ResourceKind::MaterialLibrary => Depth::Flat,
         }
     }
 

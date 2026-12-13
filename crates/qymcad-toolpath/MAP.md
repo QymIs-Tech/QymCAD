@@ -69,6 +69,13 @@ THE FEEDS AND SPEEDS OF A CUTTER IN A MATERIAL ON A MACHINE: a material's cuttin
 - `fn thinning(share: f64) -> f64` - How much thicker the chip per tooth is asked of a cut `share` of the diameter wide, so the chip the edge leaves is as thick as at half the diameter: `1 / (2 sqrt(s (1 - s)))` under half, 1 from half on, at most [`MAX_THINNING`].
 - `fn depth_share(depth: f64) -> f64` - The share of the chip per tooth kept at a depth `depth` diameters deep.
 - `fn chip_at(rows: &[ChipLoadPoint], diameter: f64) -> Result<ChipLoadPoint, CuttingRefusal>` - The chip per tooth of a table at `diameter`: straight between the rows around it, the end row past the ends (the table is not stretched past what it holds).
+- `pub(crate) fn table_sound(rows: &[ChipLoadPoint]) -> bool` - WHETHER A TABLE OF THE CHIP PER TOOTH READS: at least one row, every number above zero, no low past its high, the rows by rising diameter - the one rule of the table, for the door of the rates and the check of a material alike.
+- `pub enum MaterialProblem` - Why the cutting data of a material do not read.
+- `fn share(value: f64) -> bool` - Whether `value` is a share: above 0 and at most 1.
+- `impl SpindleIntent`
+  - `pub fn sound(self) -> bool` - Whether the intent can turn a spindle: a speed or turns above zero, a share above 0 and at most 1.
+- `impl MaterialCutting`
+  - `pub fn problem(&self) -> Option<MaterialProblem>` - WHY THE DATA DO NOT READ, or `None`: the one law of the data of a material, for the check of a library and the door of the rates alike - a sound table ([`table_sound`]), a spindle that turns ([`SpindleIntent::sound`]), a plunge a share of the feed.
 - `enum Spindle` - Whether the machine turned the spindle as asked.
 - `fn held_spindle(asked: f64, limits: &SpindleLimits) -> Result<Spindle, CuttingRefusal>` - The speed `asked` held by the machine: into its range, or down to the highest step not above it (the lowest step under them all).
 - `fn spindle_max(limits: &SpindleLimits) -> Result<f64, CuttingRefusal>` - The machine's highest speed.
@@ -332,6 +339,19 @@ The rates a program names: how fast the cutter goes along its path and how fast 
   - `pub fn new(rpm: f64) -> Result<SpindleSpeed, InputRefusal>` - The speed of `rpm` turns per minute.
   - `pub fn rpm(self) -> f64` - The speed in turns per minute.
 
+## `qymcad_toolpath::records`
+
+THE CUTTER AND THE MATERIAL AS A LIBRARY AND A DOCUMENT KEEP THEM: a cutter with its name and what it is made of, a
+
+- `pub enum RecordName` - The name of a record of a library.
+- `pub struct ToolRecord` - A CUTTER AS A LIBRARY KEEPS IT: its name, its kind with its sizes, what it is made of.
+- `impl ToolRecord`
+  - `pub fn refused(&self) -> Option<InputRefusal>` - Why the record is no cutter: the refusal of its sizes ([`CutterShape::refused`]), or `None`.
+- `pub enum MaterialFamily` - A family of materials of the stock: what the cautions of a material follow (the dust of fibreboard, a plastic that melts, aluminium that sticks).
+- `pub struct MaterialRecord` - A MATERIAL AS A LIBRARY KEEPS IT: its name, its family, its cutting data by class of cutter, and where its numbers come from.
+- `impl MaterialRecord`
+  - `pub fn problem(&self) -> Option<MaterialProblem>` - WHY THE RECORD DOES NOT READ, or `None`: no cutting data, data that do not read ([`MaterialCutting::problem`]), two for one class of cutter made of one material, no source named.
+
 ## `qymcad_toolpath::said`
 
 How the refusals of the toolpath are told to the person: a catalogue key per variant, its arguments and its tone,
@@ -354,6 +374,9 @@ How the refusals of the toolpath are told to the person: a catalogue key per var
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 - `impl Said for CuttingRefusal`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+- `impl Said for MaterialProblem`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 - `fn class_word(class: CutterClass) -> Phrase` - The word of a class of cutters.

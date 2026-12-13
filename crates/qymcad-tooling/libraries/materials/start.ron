@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The starting set of materials of a router: the chip per tooth of solid carbide end mills by diameter as the chart of
+// AXYZ gives its range, the spindle at a share of the machine's highest for wood and plastics, at a cutting speed for
+// aluminium. Every number names its source. Brass and steel wait for a chip per tooth of a maker.
+MaterialLibrary(
+    format: 1,
+    id: "materials-start",
+    name: Catalogue("cam-lib-materials-start"),
+    materials: [
+        (
+            key: "softwood",
+            material: (
+                name: Catalogue("cam-material-softwood"),
+                family: Softwood,
+                cutting: [
+                    (
+                        class: EndMill,
+                        cutter: Carbide,
+                        spindle: ShareOfMax(share: 0.75),
+                        chip_load: [(diameter: 3.0, low: 0.1, high: 0.15), (diameter: 6.0, low: 0.28, high: 0.33), (diameter: 10.0, low: 0.43, high: 0.51), (diameter: 12.0, low: 0.53, high: 0.58)],
+                        plunge_share: 0.3,
+                    ),
+                ],
+                sources: ["AXYZ Automation Group chip load chart, via precisionboard.com 2019-03-12 (carbide, by diameter)", "CNC Router Store chip load chart: the spindle at 75 % of the machine's highest", "the plunge at 0.3 of the feed: a cautious share until a maker's number is measured"],
+            ),
+        ),
+        (
+            key: "plywood",
+            material: (
+                name: Catalogue("cam-material-plywood"),
+                family: SheetWood,
+                cutting: [
+                    (
+                        class: EndMill,
+                        cutter: Carbide,
+                        spindle: ShareOfMax(share: 0.75),
+                        chip_load: [(diameter: 3.0, low: 0.1, high: 0.15), (diameter: 6.0, low: 0.28, high: 0.33), (diameter: 10.0, low: 0.43, high: 0.51), (diameter: 12.0, low: 0.53, high: 0.58)],
+                        plunge_share: 0.3,
+                    ),
+                ],
+                sources: ["AXYZ Automation Group chip load chart, via precisionboard.com 2019-03-12 (carbide, by diameter)", "CNC Router Store chip load chart: the spindle at 75 % of the machine's highest", "the plunge at 0.3 of the feed: a cautious share until a maker's number is measured"],
+            ),
+        ),
+        (
+            key: "hardwood",
+            material: (
+                name: Catalogue("cam-material-hardwood"),
+                family: Hardwood,
+                cutting: [
+                    (
+                        class: EndMill,
+                        cutter: Carbide,
+                        spindle: ShareOfMax(share: 0.75),
+                        chip_load: [(diameter: 3.0, low: 0.08, high: 0.13), (diameter: 6.0, low: 0.23, high: 0.28), (diameter: 10.0, low: 0.38, high: 0.46), (diameter: 12.0, low: 0.48, high: 0.53)],
+                        plunge_share: 0.3,
+                    ),
+                ],
+                sources: ["AXYZ Automation Group chip load chart, via precisionboard.com 2019-03-12 (carbide, by diameter)", "Onsrud chip load chart of hardwood, via WoodWeb", "CNC Router Store chip load chart: the spindle at 75 % of the machine's highest", "the plunge at 0.3 of the feed: a cautious share until a maker's number is measured"],
+            ),
+        ),
+        (
+            key: "mdf",
+            material: (
+                name: Catalogue("cam-material-mdf"),
+                family: Fibreboard,
+                cutting: [
+                    (
+                        class: EndMill,
+                        cutter: Carbide,
+                        spindle: ShareOfMax(share: 0.75),
+                        chip_load: [(diameter: 3.0, low: 0.1, high: 0.18), (diameter: 6.0, low: 0.33, high: 0.41), (diameter: 10.0, low: 0.51, high: 0.58), (diameter: 12.0, low: 0.64, high: 0.69)],
+                        plunge_share: 0.3,
+                    ),
+                ],
+                sources: ["AXYZ Automation Group chip load chart, via precisionboard.com 2019-03-12 (carbide, by diameter)", "CNC Router Store chip load chart: the spindle at 75 % of the machine's highest", "the plunge at 0.3 of the feed: a cautious share until a maker's number is measured"],
+            ),
+        ),
+        (
+            key: "soft-plastic",
+            material: (
+                name: Catalogue("cam-material-soft-plastic"),
+                family: SoftPlastic,
+                cutting: [
+                    (
+                        class: EndMill,
+                        cutter: Carbide,
+                        spindle: ShareOfMax(share: 0.75),
+                        chip_load: [(diameter: 3.0, low: 0.1, high: 0.15), (diameter: 6.0, low: 0.2, high: 0.3), (diameter: 10.0, low: 0.2, high: 0.3), (diameter: 12.0, low: 0.25, high: 0.36)],
+                        plunge_share: 0.3,
+                    ),
+                ],
+                sources: ["AXYZ Automation Group chip load chart, via precisionboard.com 2019-03-12 (carbide, by diameter)", "CNC Router Store chip load chart: the spindle at 75 % of the machine's highest", "the plunge at 0.3 of the feed: a cautious share until a maker's number is measured"],
+            ),
+        ),
+        (
+            key: "acrylic",
+            material: (
+                name: Catalogue("cam-material-acrylic"),
+                family: HardPlastic,
+                cutting: [
+                    (
+                        class: EndMill,
+                        cutter: Carbide,
+                        spindle: ShareOfMax(share: 0.75),
+                        chip_load: [(diameter: 3.0, low: 0.15, high: 0.2), (diameter: 6.0, low: 0.25, high: 0.3), (diameter: 10.0, low: 0.25, high: 0.3), (diameter: 12.0, low: 0.3, high: 0.41)],
+                        plunge_share: 0.3,
+                    ),
+                ],
+                sources: ["AXYZ Automation Group chip load chart, via precisionboard.com 2019-03-12 (carbide, by diameter)", "CNC Router Store chip load chart: the spindle at 75 % of the machine's highest", "the plunge at 0.3 of the feed: a cautious share until a maker's number is measured"],
+            ),
+        ),
+        (
+            key: "pom",
+            material: (
+                name: Catalogue("cam-material-pom"),
+                family: Acetal,
+                cutting: [
+                    (
+                        class: EndMill,
+                        cutter: Carbide,
+                        spindle: ShareOfMax(share: 0.75),
+                        chip_load: [(diameter: 3.0, low: 0.15, high: 0.2), (diameter: 6.0, low: 0.25, high: 0.3), (diameter: 10.0, low: 0.25, high: 0.3), (diameter: 12.0, low: 0.3, high: 0.41)],
+                        plunge_share: 0.3,
+                    ),
+                ],
+                sources: ["AXYZ hard plastics, taken for POM until the maker's numbers are checked", "CNC Router Store chip load chart: the spindle at 75 % of the machine's highest", "the plunge at 0.3 of the feed: a cautious share until a maker's number is measured"],
+            ),
+        ),
+        (
+            key: "foam",
+            material: (
+                name: Catalogue("cam-material-foam"),
+                family: Foam,
+                cutting: [
+                    (
+                        class: EndMill,
+                        cutter: Carbide,
+                        spindle: ShareOfMax(share: 0.75),
+                        chip_load: [(diameter: 3.0, low: 0.1, high: 0.18), (diameter: 6.0, low: 0.33, high: 0.41), (diameter: 10.0, low: 0.51, high: 0.58), (diameter: 12.0, low: 0.64, high: 0.69)],
+                        plunge_share: 0.3,
+                    ),
+                ],
+                sources: ["AXYZ MDF, taken for a tooling board until its maker's numbers are checked", "CNC Router Store chip load chart: the spindle at 75 % of the machine's highest", "the plunge at 0.3 of the feed: a cautious share until a maker's number is measured"],
+            ),
+        ),
+        (
+            key: "aluminium",
+            material: (
+                name: Catalogue("cam-material-aluminium"),
+                family: Aluminium,
+                cutting: [
+                    (
+                        class: EndMill,
+                        cutter: Carbide,
+                        spindle: Surface(metres_per_minute: 300.0),
+                        chip_load: [(diameter: 3.0, low: 0.05, high: 0.1), (diameter: 6.0, low: 0.08, high: 0.15), (diameter: 10.0, low: 0.1, high: 0.2), (diameter: 12.0, low: 0.2, high: 0.25)],
+                        plunge_share: 0.3,
+                    ),
+                ],
+                sources: ["AXYZ Automation Group chip load chart, via precisionboard.com 2019-03-12 (carbide, by diameter)", "the cutting speed: 122-305 m/min for HSS (Wikipedia, Speeds and feeds) x 2.5 for carbide (University of Florida design lab), the low end", "the plunge at 0.3 of the feed: a cautious share until a maker's number is measured"],
+            ),
+        ),
+    ],
+)

@@ -133,6 +133,7 @@ scheme-color-ui-text-strong = Текст под курсором
 scheme-color-ui-link = Ссылка
 scheme-load-failed = Схема не прочитана: {$error}
 controller-load-failed = Стойка не прочитана: {$error}
+tooling-load-failed = Библиотека не прочитана: {$error}
 
 # --- ЭКРАН «СВОЯ СХЕМА»: разделы и подписи цветов ---
 scheme-group-window = окно, панели, текст
@@ -2616,3 +2617,25 @@ faults-none = В документе нет ошибок и предупрежд�
 fault-said = { $where }: { $what }
 status-cell = клетка { $size }
 start-new-version-empty = Эта версия запущена впервые: «{ $name }» не открыт сам, потому что проект прошлой версии может подвесить запуск. Откройте его из последних файлов.
+
+cam-lib-router-start = Роутер, начальный набор
+cam-lib-materials-start = Материалы, начальный набор
+cam-tool-compression = Компрессионная фреза
+cam-tool-o-flute = Однозаходная фреза для пластика
+cam-tool-engraver = Гравёр
+cam-material-softwood = Сосна, ель
+cam-material-plywood = Фанера берёзовая
+cam-material-hardwood = Дуб, бук
+cam-material-mdf = МДФ, ДСП
+cam-material-soft-plastic = ПНД, ПП, вспененный ПВХ
+cam-material-acrylic = Акрил литой
+cam-material-pom = Полиацеталь (POM)
+cam-material-foam = Модельная плита
+cam-material-aluminium = Алюминиевый сплав
+cam-cutter-described = { $kind } { $diameter }, зубьев: { $flutes }
+cam-cutter-flat-end = Концевая фреза
+cam-cutter-ball-end = Сферическая фреза
+cam-cutter-bull-nose = Торовая фреза
+cam-cutter-v-bit = V-фреза
+cam-cutter-chamfer = Фасочная фреза
+cam-cutter-drill = Сверло

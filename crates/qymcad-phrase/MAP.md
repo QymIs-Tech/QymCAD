@@ -33,6 +33,7 @@ What a module says, before it becomes words.
 - `impl Key`
   - `pub const fn new(literal: &'static str) -> Key` - A key from a literal.
   - `pub const fn as_str(self) -> &'static str` - The key text.
+- `pub fn key_written(written: &str, known: &[Key]) -> Option<Key>` - THE KEY AMONG `known` WRITTEN AS `written`: what a resource file names a built-in title by, turned back into the key of the catalogue it is; `None` for a text that is none of them, which is shown as written.
 - `pub struct PluginId` - The id of a plugin, as declared in its manifest (`vendor.name`).
 - `pub struct PluginKey` - A key of a plugin's own catalogue.
 - `pub enum MessageKey` - Where a phrase's words are looked up.

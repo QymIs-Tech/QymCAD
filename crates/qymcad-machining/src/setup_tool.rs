@@ -272,9 +272,7 @@ impl SetupTool {
             .shelves
             .items(qymcad_home::ResourceKind::Controller)
             .iter()
-            .filter_map(|item| {
-                Some(LiveChoice { key: controller_key(&item.id)?, name: DisplayName::Given(item.name.clone()) })
-            })
+            .filter_map(|item| Some(LiveChoice { key: controller_key(&item.id)?, name: item.name.clone() }))
             .collect();
         if let Some(chosen) = state.choice(&self.controller)
             && !choices.iter().any(|choice| choice.key == *chosen)

@@ -34,6 +34,7 @@ mod pocket;
 mod profile;
 mod program;
 mod rate;
+mod records;
 mod said;
 mod spelt;
 mod tool;
@@ -41,7 +42,7 @@ mod tool;
 pub use cutter::{BullNoseSize, ConeSize, CutterClass, CutterShape, CutterUse, DrillSize, RoundTipSize};
 pub use cutting::{
     ChipLoadPoint, CutterMaterial, CuttingAsk, CuttingPlan, CuttingRefusal, CuttingRemark, Engagement, MachineLimits,
-    MaterialCutting, SpindleIntent, SpindleLimits, cutting_rates,
+    MaterialCutting, MaterialProblem, SpindleIntent, SpindleLimits, cutting_rates,
 };
 pub use drawn::{DrawnRun, RunKind};
 pub use drill::{DrillJob, HoleAt};
@@ -58,5 +59,6 @@ pub use program::{
     SpindleTurn, Step, ToolChange,
 };
 pub use rate::{Feed, SpindleSpeed};
+pub use records::{MaterialFamily, MaterialRecord, RecordName, ToolRecord};
 pub use spelt::CycleMove;
 pub use tool::{FlatEndMill, FlatEndMillSize, ToolDiameter, ToolNumber, TwistDrill, TwistDrillSize};

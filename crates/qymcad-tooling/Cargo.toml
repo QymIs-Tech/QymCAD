@@ -1,0 +1,21 @@
+[package]
+name = "qymcad-tooling"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE LIBRARIES OF CUTTERS AND OF MATERIALS A MACHINING READS. A library is a resource: a RON file of cutters or of
+# materials, read once at the boundary by its parse and checked record by record by the rules of `qymcad-toolpath`;
+# the built-in ones are the same files baked in by `include_dir!`.
+[dependencies]
+qymcad-phrase.workspace = true
+qymcad-value.workspace = true
+qymcad-home.workspace = true
+qymcad-toolpath.workspace = true
+serde.workspace = true
+ron.workspace = true
+include_dir.workspace = true
+
+[lints]
+workspace = true

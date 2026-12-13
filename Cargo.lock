@@ -4095,6 +4095,7 @@ dependencies = [
  "qymcad-sketch",
  "qymcad-threads",
  "qymcad-tool",
+ "qymcad-tooling",
  "qymcad-tree",
  "qymcad-ui",
  "qymcad-update",
@@ -4876,6 +4877,19 @@ dependencies = [
  "qymcad-threads",
  "qymcad-value",
  "qymcad-view",
+ "ron",
+ "serde",
+]
+
+[[package]]
+name = "qymcad-tooling"
+version = "0.2.0"
+dependencies = [
+ "include_dir",
+ "qymcad-home",
+ "qymcad-phrase",
+ "qymcad-toolpath",
+ "qymcad-value",
  "ron",
  "serde",
 ]

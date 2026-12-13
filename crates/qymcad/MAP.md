@@ -117,17 +117,25 @@ THE PERSON'S SHELF OF RESOURCES a workbench reads: the [`ShelfDoor`] the program
 - `impl ResourceShelves`
   - `pub(crate) fn of(home: &Home) -> ResourceShelves` - The shelves of `home`, read now.
   - `pub(crate) fn told(&self) -> Vec<Notice>` - THE FILES OF THE PERSON'S THAT DID NOT READ, each said with its file and why, as the start says a scheme not read: the file is left off the shelf.
-- `fn rejected_said(rejected: &Rejected) -> Notice` - The words of a file of a controller that did not read: its file and why.
+- `fn loaded<T: Shown>(home: &Home, built_in: &[BuiltIn], failed: Key, told: &mut Vec<Notice>) -> Vec<ShelfItem>` - The shelf of the kind of `T` loaded from `home` and `built_in`, every file that did not read said by `failed`.
+- `pub(crate) fn rejected_said(rejected: &Rejected, failed: Key) -> Notice` - THE WORDS OF A FILE THAT DID NOT READ: `failed` with its file and why - the one way the start says a resource of the person's not read, a scheme as a controller or a library.
 - `impl ShelfDoor for ResourceShelves`
   - `fn items(&self, kind: ResourceKind) -> &[ShelfItem]`
-- `struct ControllerFile` - A controller as the shelf keeps it: read by the controller's own reader, kept with the bytes it was read from.
-- `impl ControllerFile`
-  - `fn of(controller: &Controller, bytes: ResourceBytes) -> ControllerFile` - The file of `controller`, read from `bytes`.
-- `impl Resource for ControllerFile`
+- `trait Shown` - A resource the shelf keeps: the name it shows.
+- `impl Shown for Controller`
+  - `fn shown(&self) -> DisplayName`
+- `impl Shown for ToolLibrary`
+  - `fn shown(&self) -> DisplayName`
+- `impl Shown for MaterialLibrary`
+  - `fn shown(&self) -> DisplayName`
+- `struct KeptFile` - A resource as the shelf keeps it: read by the kind's own reader, kept with its name and the bytes it was read from.
+- `impl<T: Shown> KeptFile<T>`
+  - `fn of(item: &T, bytes: ResourceBytes) -> KeptFile<T>` - The file of `item`, read from `bytes`.
+- `impl<T: Shown> Resource for KeptFile<T>`
   - `const KIND: ResourceKind`
   - `const LIMITS: Limits`
-  - `fn read(bytes: ResourceBytes) -> Result<ControllerFile, Refusal>`
-  - `fn read_named(name: &ResourceName, bytes: ResourceBytes) -> Result<ControllerFile, Refusal>`
+  - `fn read(bytes: ResourceBytes) -> Result<KeptFile<T>, Refusal>`
+  - `fn read_named(name: &ResourceName, bytes: ResourceBytes) -> Result<KeptFile<T>, Refusal>`
   - `fn id(&self) -> ResourceId`
 
 ## `qymcad::harness::kept`

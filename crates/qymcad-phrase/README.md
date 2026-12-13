@@ -11,6 +11,7 @@ What the program says to the person before it becomes words. A module never form
   name into a program read them through it
 - `Phrase::of_key`, `Phrase::new`, `Phrase::of_plugin`, `Phrase::with` - a phrase of a key of either catalogue, of the built-in or of a plugin's catalogue, and one more named argument
 - `key!`, `Key::as_str` - a key of the built-in catalogue made from a literal, so every key is greppable
+- `key_written` - the key among known keys a resource file names a built-in title by, turned back into the key of the catalogue
 - `MessageKey`, `MessageKey::text`, `PluginKey`, `PluginId` - where a phrase's words are looked up: the program's catalogue or a plugin's, and the key as its catalogue spells it
 - `Arg::count` - the one conversion of a count into an argument, held at `i64::MAX`
 - `Arg::place` - a place of a list as a person counts it, from 1: the one conversion of an index into an argument

@@ -133,6 +133,7 @@ scheme-color-ui-text-strong = Текст під курсором
 scheme-color-ui-link = Посилання
 scheme-load-failed = Схему не прочитано: {$error}
 controller-load-failed = Стійку не прочитано: {$error}
+tooling-load-failed = Бібліотеку не прочитано: {$error}
 
 # --- ЕКРАН «ВЛАСНА СХЕМА»: розділи та підписи кольорів ---
 scheme-group-window = вікно, панелі, текст
@@ -2600,3 +2601,25 @@ status-cell = клітинка { $size }
 axis-not-a-line = Дуга або коло ескізу не може бути віссю. Вкажіть лінію ескізу, пряме ребро, датум-вісь або круглу грань.
 seat-lost-datum = «{ $name }» стояв на грані, ребрі або вершині, яких більше немає: він залишився на попередньому місці.
 start-new-version-empty = Ця версія запущена вперше: «{ $name }» не відкрито самостійно, бо проєкт попередньої версії може завісити запуск. Відкрийте його з останніх файлів.
+
+cam-lib-router-start = Роутер, початковий набір
+cam-lib-materials-start = Матеріали, початковий набір
+cam-tool-compression = Компресійна фреза
+cam-tool-o-flute = Однозахідна фреза для пластику
+cam-tool-engraver = Гравер
+cam-material-softwood = Сосна, ялина
+cam-material-plywood = Фанера березова
+cam-material-hardwood = Дуб, бук
+cam-material-mdf = МДФ, ДСП
+cam-material-soft-plastic = ПНД, ПП, спінений ПВХ
+cam-material-acrylic = Акрил литий
+cam-material-pom = Поліацеталь (POM)
+cam-material-foam = Модельна плита
+cam-material-aluminium = Алюмінієвий сплав
+cam-cutter-described = { $kind } { $diameter }, зубців: { $flutes }
+cam-cutter-flat-end = Кінцева фреза
+cam-cutter-ball-end = Сферична фреза
+cam-cutter-bull-nose = Торова фреза
+cam-cutter-v-bit = V-фреза
+cam-cutter-chamfer = Фаскова фреза
+cam-cutter-drill = Свердло

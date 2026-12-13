@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The starting set of cutters of a router for 2D and 2.5D work: typical sizes, no maker's article, the sizes checked
+// against the starting set of the tools of FreeCAD; the flute lengths of the drills are those of DIN 338 (jobber
+// drills). Angles are in radians: 30 deg is 0.5235987755982988, 60 deg 1.0471975511965976, 90 deg
+// 1.5707963267948966, 118 deg 2.059488517353309.
+ToolLibrary(
+    format: 1,
+    id: "router-start",
+    name: Catalogue("cam-lib-router-start"),
+    tools: [
+        // 1: small contours and pockets
+        (key: "flat-3-2f", tool: (name: Described, shape: FlatEnd((diameter: (mm: 3.175), flutes: 2, flute_length: (mm: 12))), made_of: Carbide)),
+        // 2: the main contour and pocket
+        (key: "flat-6-2f", tool: (name: Described, shape: FlatEnd((diameter: (mm: 6.0), flutes: 2, flute_length: (mm: 22))), made_of: Carbide)),
+        // 3: sheet goods clean on both faces
+        (key: "compression-6-2f", tool: (name: Catalogue("cam-tool-compression"), shape: FlatEnd((diameter: (mm: 6.0), flutes: 2, flute_length: (mm: 22))), made_of: Carbide)),
+        // 4: acrylic, soft plastics, aluminium
+        (key: "o-flute-3-1f", tool: (name: Catalogue("cam-tool-o-flute"), shape: FlatEnd((diameter: (mm: 3.175), flutes: 1, flute_length: (mm: 12))), made_of: Carbide)),
+        // 5: aluminium on a stiff machine
+        (key: "flat-6-3f", tool: (name: Described, shape: FlatEnd((diameter: (mm: 6.0), flutes: 3, flute_length: (mm: 18))), made_of: Carbide)),
+        // 6: small parts
+        (key: "flat-2-2f", tool: (name: Described, shape: FlatEnd((diameter: (mm: 2.0), flutes: 2, flute_length: (mm: 6))), made_of: Carbide)),
+        // 7: 2.5D relief, rounds
+        (key: "ball-3-2f", tool: (name: Described, shape: BallEnd((diameter: (mm: 3.175), flutes: 2, flute_length: (mm: 12))), made_of: Carbide)),
+        // 8: the same, larger
+        (key: "ball-6-2f", tool: (name: Described, shape: BallEnd((diameter: (mm: 6.0), flutes: 2, flute_length: (mm: 22))), made_of: Carbide)),
+        // 9: the floor of a pocket with a fillet
+        (key: "bull-6-2f-r1", tool: (name: Described, shape: BullNose((size: (diameter: (mm: 6.0), flutes: 2, flute_length: (mm: 22)), corner: (mm: 1.0))), made_of: Carbide)),
+        // 10: V-engraving, lettering
+        (key: "vbit-12-60", tool: (name: Described, shape: VBit((diameter: (mm: 12.7), included: (radians: 1.0471975511965976), tip: (mm: 0.2), flutes: 2)), made_of: Carbide)),
+        // 11: V-engraving, chamfers
+        (key: "vbit-12-90", tool: (name: Described, shape: VBit((diameter: (mm: 12.7), included: (radians: 1.5707963267948966), tip: (mm: 0.2), flutes: 2)), made_of: Carbide)),
+        // 12: fine engraving
+        (key: "engraver-3-30", tool: (name: Catalogue("cam-tool-engraver"), shape: VBit((diameter: (mm: 3.175), included: (radians: 0.5235987755982988), tip: (mm: 0.2), flutes: 1)), made_of: Carbide)),
+        // 13: the chamfer of an edge
+        (key: "chamfer-6-90", tool: (name: Described, shape: Chamfer((diameter: (mm: 6.0), included: (radians: 1.5707963267948966), tip: (mm: 0.0), flutes: 2)), made_of: Carbide)),
+        // 15: holes; flute length by DIN 338
+        (key: "drill-3", tool: (name: Described, shape: Drill((size: (diameter: (mm: 3.0), tip_angle: (radians: 2.059488517353309), flute_length: (mm: 33.0)), flutes: 2)), made_of: Hss)),
+        // 15: holes; flute length by DIN 338
+        (key: "drill-5", tool: (name: Described, shape: Drill((size: (diameter: (mm: 5.0), tip_angle: (radians: 2.059488517353309), flute_length: (mm: 52.0)), flutes: 2)), made_of: Hss)),
+        // 15: the hole under M8; flute length by DIN 338
+        (key: "drill-6-8", tool: (name: Described, shape: Drill((size: (diameter: (mm: 6.8), tip_angle: (radians: 2.059488517353309), flute_length: (mm: 69.0)), flutes: 2)), made_of: Hss)),
+        // 15: holes; flute length by DIN 338
+        (key: "drill-8", tool: (name: Described, shape: Drill((size: (diameter: (mm: 8.0), tip_angle: (radians: 2.059488517353309), flute_length: (mm: 75.0)), flutes: 2)), made_of: Hss)),
+    ],
+)

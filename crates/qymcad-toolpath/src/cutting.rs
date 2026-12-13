@@ -174,6 +174,8 @@ pub struct CuttingPlan {
 pub enum CuttingRefusal {
     /// The sizes of the cutter are no cutter.
     Cutter(InputRefusal),
+    /// The data of the material for the cutter do not read.
+    Material(MaterialProblem),
     /// The material holds no data for the class of the cutter made of what it is.
     NoCuttingData {
         /// The class of the cutter.
@@ -181,8 +183,7 @@ pub enum CuttingRefusal {
     },
     /// A share of the highest speed asked of a machine whose highest speed is not described.
     NoSpindleMax,
-    /// The engagement, a share of the highest speed or the numbers of the material are not above zero or out of
-    /// order, or the rates come out not above zero.
+    /// The engagement is not above zero, or the rates come out not above zero.
     NotPositive,
 }
 
@@ -249,8 +250,11 @@ fn data_of<'a>(ask: &CuttingAsk<'a>) -> Result<&'a MaterialCutting, CuttingRefus
         .iter()
         .find(|data| data.class == class && data.cutter == ask.made_of)
         .ok_or(CuttingRefusal::NoCuttingData { class })?;
+    if let Some(problem) = data.problem() {
+        return Err(CuttingRefusal::Material(problem));
+    }
     let engaged = positive(ask.engagement.step_over.mm) && positive(ask.engagement.step_down.mm);
-    if engaged && positive(data.plunge_share) { Ok(data) } else { Err(CuttingRefusal::NotPositive) }
+    if engaged { Ok(data) } else { Err(CuttingRefusal::NotPositive) }
 }
 
 /// The turns the material asks of a cutter of `diameter`, held by the machine, what was held said in `remarks`.
@@ -262,8 +266,7 @@ fn spindle_of(
 ) -> Result<f64, CuttingRefusal> {
     let asked = match intent {
         SpindleIntent::Surface { metres_per_minute } => 1000.0 * metres_per_minute / (std::f64::consts::PI * diameter),
-        SpindleIntent::ShareOfMax { share } if share > 0.0 && share <= 1.0 => share * spindle_max(limits)?,
-        SpindleIntent::ShareOfMax { .. } => return Err(CuttingRefusal::NotPositive),
+        SpindleIntent::ShareOfMax { share } => share * spindle_max(limits)?,
         SpindleIntent::Fixed { rpm } => rpm,
     };
     match held_spindle(asked, limits)? {
@@ -309,11 +312,9 @@ fn depth_share(depth: f64) -> f64 {
 /// [`CuttingRefusal::NotPositive`] for an empty table, a row not above zero, a low past its high or rows not by rising
 /// diameter.
 fn chip_at(rows: &[ChipLoadPoint], diameter: f64) -> Result<ChipLoadPoint, CuttingRefusal> {
-    let sound = rows.iter().all(|row| positive(row.diameter) && positive(row.low) && row.high >= row.low);
-    let rising = rows.windows(2).all(|pair| pair.first().map(|row| row.diameter) < pair.last().map(|row| row.diameter));
     let first = rows.first().ok_or(CuttingRefusal::NotPositive)?;
     let last = rows.last().ok_or(CuttingRefusal::NotPositive)?;
-    if !(sound && rising) {
+    if !table_sound(rows) {
         return Err(CuttingRefusal::NotPositive);
     }
     if diameter <= first.diameter {
@@ -331,6 +332,80 @@ fn chip_at(rows: &[ChipLoadPoint], diameter: f64) -> Result<ChipLoadPoint, Cutti
         low: below.low + t * (above.low - below.low),
         high: below.high + t * (above.high - below.high),
     })
+}
+
+/// WHETHER A TABLE OF THE CHIP PER TOOTH READS: at least one row, every number above zero, no low past its high, the
+/// rows by rising diameter - the one rule of the table, for the door of the rates and the check of a material alike.
+pub(crate) fn table_sound(rows: &[ChipLoadPoint]) -> bool {
+    let sound = rows.iter().all(|row| positive(row.diameter) && positive(row.low) && row.high >= row.low);
+    let rising = rows.windows(2).all(|pair| pair.first().map(|row| row.diameter) < pair.last().map(|row| row.diameter));
+    !rows.is_empty() && sound && rising
+}
+
+/// Why the cutting data of a material do not read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MaterialProblem {
+    /// The material holds no cutting data.
+    NoCutting,
+    /// A table of the chip per tooth is empty, has a number not above zero, a low past its high, or rows not by rising
+    /// diameter.
+    Table {
+        /// The class of cutter of the data.
+        class: CutterClass,
+    },
+    /// The spindle is asked as a speed or turns not above zero, or a share not above 0 or past 1.
+    Spindle {
+        /// The class of cutter of the data.
+        class: CutterClass,
+    },
+    /// The plunge is a share not above 0 or past 1 of the feed.
+    Plunge {
+        /// The class of cutter of the data.
+        class: CutterClass,
+    },
+    /// Two data are given for one class of cutter made of one material.
+    Twice {
+        /// The class of cutter.
+        class: CutterClass,
+    },
+    /// No source of the numbers is named.
+    NoSource,
+}
+
+/// Whether `value` is a share: above 0 and at most 1.
+fn share(value: f64) -> bool {
+    positive(value) && value <= 1.0
+}
+
+impl SpindleIntent {
+    /// Whether the intent can turn a spindle: a speed or turns above zero, a share above 0 and at most 1.
+    #[must_use]
+    pub fn sound(self) -> bool {
+        match self {
+            SpindleIntent::Surface { metres_per_minute } => positive(metres_per_minute),
+            SpindleIntent::ShareOfMax { share: asked } => share(asked),
+            SpindleIntent::Fixed { rpm } => positive(rpm),
+        }
+    }
+}
+
+impl MaterialCutting {
+    /// WHY THE DATA DO NOT READ, or `None`: the one law of the data of a material, for the check of a library and the
+    /// door of the rates alike - a sound table ([`table_sound`]), a spindle that turns ([`SpindleIntent::sound`]), a
+    /// plunge a share of the feed.
+    #[must_use]
+    pub fn problem(&self) -> Option<MaterialProblem> {
+        let class = self.class;
+        if !table_sound(&self.chip_load) {
+            Some(MaterialProblem::Table { class })
+        } else if !self.spindle.sound() {
+            Some(MaterialProblem::Spindle { class })
+        } else if !share(self.plunge_share) {
+            Some(MaterialProblem::Plunge { class })
+        } else {
+            None
+        }
+    }
 }
 
 /// Whether the machine turned the spindle as asked.

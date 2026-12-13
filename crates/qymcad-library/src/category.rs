@@ -12,20 +12,10 @@ use serde::Deserialize;
 
 use crate::part::CategoryPath;
 
-/// A catalogue key a built-in category may name itself by, with the text `category.ron` writes for it.
-struct KnownTitle {
-    written: &'static str,
-    key: Key,
-}
-
 /// The keys of the built-in categories. A key written in a `category.ron` that is not here is not looked up: the
 /// file's `title`, else the folder name, is shown, as for any category of the person's.
-const KNOWN_TITLES: [KnownTitle; 4] = [
-    KnownTitle { written: "lib-cat-motors", key: key!("lib-cat-motors") },
-    KnownTitle { written: "lib-cat-geared", key: key!("lib-cat-geared") },
-    KnownTitle { written: "lib-cat-boards", key: key!("lib-cat-boards") },
-    KnownTitle { written: "lib-cat-profiles", key: key!("lib-cat-profiles") },
-];
+const KNOWN_TITLES: [Key; 4] =
+    [key!("lib-cat-motors"), key!("lib-cat-geared"), key!("lib-cat-boards"), key!("lib-cat-profiles")];
 
 /// `category.ron` as written; every field may be left out.
 #[derive(Deserialize, Default)]
@@ -75,9 +65,9 @@ impl Resource for Category {
         let text = String::from_utf8(bytes).map_err(|_| broken())?;
         let file: CategoryFile = ron::from_str(&text).map_err(|_| broken())?;
         let path = CategoryPath::parse(name.as_str()).ok_or_else(broken)?;
-        let known = KNOWN_TITLES.iter().find(|known| known.written == file.title_key);
+        let known = qymcad_phrase::key_written(&file.title_key, &KNOWN_TITLES);
         let title = match known {
-            Some(known) => DisplayName::Made(Phrase::new(known.key)),
+            Some(known) => DisplayName::Made(Phrase::new(known)),
             None if !file.title.trim().is_empty() => DisplayName::Given(file.title),
             None => DisplayName::Given(name.last().to_owned()),
         };

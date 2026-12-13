@@ -9,7 +9,7 @@ use std::sync::Arc;
 use qymcad_home::{BuiltIn, Change, Home, ResourceKind, ResourceName, ResourceShelf, WATCH_PACE, Watcher};
 use qymcad_icons::{IconCascade, IconId, IconTheme, ResolvedIcon, builtin_sources, resolve};
 use qymcad_notice::Notice;
-use qymcad_phrase::{Arg, Phrase, Tone, key};
+use qymcad_phrase::{Phrase, Tone, key};
 use qymcad_scheme::{BuiltinScheme, Palette};
 use qymcad_settings::{DevWatch, Settings};
 use qymcad_tool::IconRef;
@@ -82,12 +82,7 @@ impl Looks {
         self.schemes
             .rejected
             .iter()
-            .map(|rejected| {
-                let file =
-                    rejected.path.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-                let error = Arg::List(vec![Arg::Text(file), Arg::Phrase(Box::new(rejected.why.clone()))]);
-                Notice { tone: Tone::Error, phrase: Phrase::new(key!("scheme-load-failed")).with("error", error) }
-            })
+            .map(|rejected| crate::doors::shelves::rejected_said(rejected, key!("scheme-load-failed")))
             .collect()
     }
 

@@ -7,7 +7,8 @@
 use qymcad_phrase::{Arg, Measure, Phrase, Precision, Said, Tone, key};
 
 use crate::{
-    CutterClass, CuttingRefusal, InputRefusal, MotionShape, MoveKind, MoveRefusal, ProfileRefusal, ProgramRefusal,
+    CutterClass, CuttingRefusal, InputRefusal, MaterialProblem, MotionShape, MoveKind, MoveRefusal, ProfileRefusal,
+    ProgramRefusal,
 };
 
 impl Said for InputRefusal {
@@ -260,6 +261,7 @@ impl Said for CuttingRefusal {
     fn phrase(&self) -> Phrase {
         match *self {
             CuttingRefusal::Cutter(refusal) => refusal.phrase(),
+            CuttingRefusal::Material(problem) => problem.phrase(),
             CuttingRefusal::NoCuttingData { class } => {
                 Phrase::new(key!("toolpath-no-cutting-data")).with("class", Arg::Phrase(Box::new(class_word(class))))
             }
@@ -271,9 +273,35 @@ impl Said for CuttingRefusal {
     fn tone(&self) -> Tone {
         match self {
             CuttingRefusal::Cutter(refusal) => refusal.tone(),
+            CuttingRefusal::Material(problem) => problem.tone(),
             CuttingRefusal::NoCuttingData { .. } | CuttingRefusal::NoSpindleMax | CuttingRefusal::NotPositive => {
                 Tone::Refusal
             }
+        }
+    }
+}
+
+impl Said for MaterialProblem {
+    fn phrase(&self) -> Phrase {
+        let of = |key, class| Phrase::new(key).with("class", Arg::Phrase(Box::new(class_word(class))));
+        match *self {
+            MaterialProblem::NoCutting => Phrase::new(key!("toolpath-material-no-cutting")),
+            MaterialProblem::Table { class } => of(key!("toolpath-material-table"), class),
+            MaterialProblem::Spindle { class } => of(key!("toolpath-material-spindle"), class),
+            MaterialProblem::Plunge { class } => of(key!("toolpath-material-plunge"), class),
+            MaterialProblem::Twice { class } => of(key!("toolpath-material-twice"), class),
+            MaterialProblem::NoSource => Phrase::new(key!("toolpath-material-no-source")),
+        }
+    }
+
+    fn tone(&self) -> Tone {
+        match self {
+            MaterialProblem::NoCutting
+            | MaterialProblem::Table { .. }
+            | MaterialProblem::Spindle { .. }
+            | MaterialProblem::Plunge { .. }
+            | MaterialProblem::Twice { .. }
+            | MaterialProblem::NoSource => Tone::Refusal,
         }
     }
 }
