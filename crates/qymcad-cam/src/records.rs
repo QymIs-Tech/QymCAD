@@ -3,7 +3,8 @@
 //! makes, and the one check of a record of an operation, for an operation of the section and for a file read.
 
 use crate::{
-    CamOperation, CamRefusal, CamSection, CamTool, Made, OperationDraft, OperationId, OperationKind, Setup, SetupId,
+    CamOperation, CamRefusal, CamSection, CamTool, CamToolId, Made, OperationDraft, OperationId, OperationKind, Setup,
+    SetupId,
 };
 
 /// Change the setup `id` to `setup`.
@@ -41,6 +42,19 @@ pub enum RecordOp {
     ChangeOperation(OperationChangeAsk),
     /// Remove an operation.
     RemoveOperation(OperationId),
+    /// Change a tool of the table: every operation naming it cuts with the tool as it is now.
+    ChangeTool(ToolChangeAsk),
+    /// Remove a tool of the table no operation names.
+    RemoveTool(CamToolId),
+}
+
+/// Change the tool `id` of the table to `tool`: its id kept, every operation naming it cutting with it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ToolChangeAsk {
+    /// Which.
+    pub id: CamToolId,
+    /// What it is now.
+    pub tool: CamTool,
 }
 
 /// Which copies of its part a chain may be taken from: an operation made or changed now cuts on the copy the part
@@ -68,7 +82,40 @@ pub(crate) fn refused(section: &CamSection, op: &RecordOp) -> Option<CamRefusal>
         RecordOp::RemoveOperation(id) => {
             section.operation(*id).is_none().then_some(CamRefusal::NoSuchOperation { operation: *id })
         }
+        RecordOp::ChangeTool(ask) => tool_change_refused(section, ask),
+        RecordOp::RemoveTool(id) => tool_removal_refused(section, *id),
     }
+}
+
+/// Why the tool `id` may not be taken out: none such, or an operation names it.
+fn tool_removal_refused(section: &CamSection, id: CamToolId) -> Option<CamRefusal> {
+    if section.tool(id).is_none() {
+        return Some(CamRefusal::NoSuchTool { tool: id });
+    }
+    section
+        .operations()
+        .find(|entry| entry.op.tool == id)
+        .map(|entry| CamRefusal::ToolInUse { tool: id, operation: entry.id })
+}
+
+/// Why the tool of `ask` may not change: none such, asked as it is (where it came from too), a tool that is none, the
+/// same tool as another of the table - two of one number and one cutter are one - or an operation naming it that the
+/// tool asked would not cut: a kind it does not serve, a hole it is wider than.
+fn tool_change_refused(section: &CamSection, ask: &ToolChangeAsk) -> Option<CamRefusal> {
+    let Some(held) = section.tool(ask.id) else { return Some(CamRefusal::NoSuchTool { tool: ask.id }) };
+    if *held == ask.tool {
+        return Some(CamRefusal::ToolUnchanged { tool: ask.id });
+    }
+    if let Some(value) = ask.tool.refused() {
+        return Some(CamRefusal::Value { value });
+    }
+    if let Some(other) = section.tools().find(|entry| entry.id != ask.id && entry.tool.same(&ask.tool)) {
+        return Some(CamRefusal::ToolTwice { tool: ask.id, held: other.id });
+    }
+    section.operations().filter(|entry| entry.op.tool == ask.id).find_map(|entry| {
+        let checked = Checked { setup: entry.op.setup, kind: &entry.op.kind, tool: &ask.tool };
+        section.record_refused(&checked, ChainAge::Kept)
+    })
 }
 
 /// Why the setup of `ask` may not change: none such, asked as it is, its values, or a part left out an operation of
@@ -145,6 +192,14 @@ pub(crate) fn applied(section: &mut CamSection, op: &RecordOp) -> Result<Made, C
         }
         RecordOp::RemoveOperation(id) => {
             section.take_operation(*id).ok_or(CamRefusal::NoSuchOperation { operation: *id })?;
+            Ok(Made::Nothing)
+        }
+        RecordOp::ChangeTool(ask) => {
+            section.put_tool(ask.id, ask.tool.clone());
+            Ok(Made::Tool(ask.id))
+        }
+        RecordOp::RemoveTool(id) => {
+            section.take_tool(*id).ok_or(CamRefusal::NoSuchTool { tool: *id })?;
             Ok(Made::Nothing)
         }
     }

@@ -13,8 +13,8 @@ use qymcad_cam::{
     Bring, CamOp, CamRefusal, CamSection, CamTool, ChainEdge, ChainTaken, ContourRecord, CopyHeld, CurveRun,
     CurvesTaken, DrillRecord, EngraveRecord, HoleEndKept, HoleTaken, HolesTaken, ImportAsk, IslandTaken, Made, Margins,
     MarginsAsked, OperationChangeAsk, OperationDraft, OperationKind, PartCopyId, PartExtent, PartSource, PocketRecord,
-    RecordOp, ReimportAsk, RemoveAsk, Setup, SetupChangeAsk, SetupId, SketchSource, Stock, ToolOrigin, TopCorner,
-    ZeroAt, apply, check, read_section,
+    RecordOp, ReimportAsk, RemoveAsk, Setup, SetupChangeAsk, SetupId, SketchSource, Stock, ToolChangeAsk, ToolOrigin,
+    TopCorner, ZeroAt, apply, check, read_section,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, IdAlloc, Name, NameId};
@@ -70,14 +70,18 @@ proptest! {
     /// THE STOCK IS THE PARTS GROWN BY THE MARGINS: any boxes of parts, any margins in range, every place of the zero.
     #[test]
     fn the_stock_is_the_box_of_the_parts_grown_exactly_by_the_margins_and_the_zero_stands_where_asked(
-        boxes in prop::collection::vec((point(-500.0..500.0), point(0.1..300.0).prop_map(|p| Vec3 { x: p.x, y: p.y, z: p.z })), 1..4),
+        boxes in prop::collection::vec(
+            (point(-500.0..500.0), point(0.1..300.0).prop_map(|p| Vec3 { x: p.x, y: p.y, z: p.z })),
+            1..4,
+        ),
         side in 0.0f64..1000.0,
         top in 0.0f64..1000.0,
     ) {
         let extents: Vec<Span3> = boxes.iter().map(|(corner, size)| span(*corner, *size)).collect();
         let Brought { section, parts } = brought(&extents);
         let over = extents.iter().copied().reduce(Span3::union).expect("one box at least");
-        let margins = Margins::new(MarginsAsked { side: Length::mm(side), top: Length::mm(top) }).expect("margins in range");
+        let asked = MarginsAsked { side: Length::mm(side), top: Length::mm(top) };
+        let margins = Margins::new(asked).expect("margins in range");
         for zero in ZeroAt::ALL {
             let setup = Setup { stock: Stock::AroundParts(margins), zero, ..Setup::of(parts.clone()) };
             let laid = section.measured(&setup).expect("measured");
@@ -471,4 +475,81 @@ fn a_section_of_versions_three_and_four_reads_with_its_cutters_folded_into_the_t
     let end = at + text[at..].find(',').expect("the end of the field");
     let dangling = format!("{}            tool: 77{}", &text[..at], &text[end..]);
     assert_eq!(read_section(dangling.as_bytes()), Err(CamRefusal::Unreadable));
+}
+
+/// One change of the table of tools and what it meets.
+struct ToolRow {
+    op: RecordOp,
+    refused: CamRefusal,
+}
+
+#[test]
+fn a_tool_of_the_table_is_changed_for_every_operation_naming_it_and_taken_out_only_once_none_names_it() {
+    let unit = span(Point3::ORIGIN, Vec3 { x: 10.0, y: 10.0, z: 10.0 });
+    let Brought { section, parts } = brought(&[unit]);
+    let made = apply(&section, &CamOp::Record(RecordOp::AddSetup(Setup::of(parts.clone())))).expect("a setup");
+    let Made::Setup(setup) = made.made else { panic!("a setup made") };
+    let mill = CamTool::fresh_end_mill();
+    let drill = CamTool::fresh_drill(Length::mm(3.0));
+    let drafts = vec![
+        OperationDraft {
+            setup,
+            name: None,
+            tool: mill.clone(),
+            kind: OperationKind::Contour(ContourRecord::of(chain(parts[0], 4), &mill)),
+        },
+        OperationDraft { setup, name: None, tool: drill.clone(), kind: OperationKind::Drill(single_hole(parts[0])) },
+    ];
+    let cut = apply(&made.section, &CamOp::Record(RecordOp::AddOperations(drafts))).expect("a contour and a drilling");
+    let held = cut.section;
+    assert_eq!(held.next_tool_number(), 3, "one past T2");
+    let id_of = |tool: &CamTool| held.tools().find(|entry| entry.tool.same(tool)).map(|entry| entry.id);
+    let mill_id = id_of(&mill).expect("the end mill in the table");
+    let drill_id = id_of(&drill).expect("the drill in the table");
+    let contour = held.operations().next().expect("the contour").id;
+    let drilling = held.operations().nth(1).expect("the drilling").id;
+    let far = qymcad_cam::CamToolId::of_raw(99);
+    let change = |id, tool: CamTool| RecordOp::ChangeTool(ToolChangeAsk { id, tool });
+    let rows = [
+        ToolRow { op: RecordOp::RemoveTool(far), refused: CamRefusal::NoSuchTool { tool: far } },
+        ToolRow {
+            op: RecordOp::RemoveTool(mill_id),
+            refused: CamRefusal::ToolInUse { tool: mill_id, operation: contour },
+        },
+        ToolRow { op: change(far, mill.clone()), refused: CamRefusal::NoSuchTool { tool: far } },
+        ToolRow { op: change(mill_id, mill.clone()), refused: CamRefusal::ToolUnchanged { tool: mill_id } },
+        // the contour cut by a drill, the hole of 4 by a drill of 6
+        ToolRow { op: change(mill_id, CamTool::fresh_drill(Length::mm(3.5))), refused: CamRefusal::ToolNotFit },
+        ToolRow {
+            op: change(drill_id, CamTool::fresh_drill(Length::mm(6.0))),
+            refused: CamRefusal::DrillWiderThanHole { drill: Length::mm(6.0), hole: Length::mm(4.0) },
+        },
+        ToolRow {
+            op: change(mill_id, mill.with_diameter(Length::mm(0.0))),
+            refused: CamRefusal::Value { value: InputRefusal::DiameterNotPositive { diameter: Length::mm(0.0) } },
+        },
+    ];
+    for ToolRow { op, refused } in rows {
+        let op = CamOp::Record(op);
+        assert_eq!(check(&held, &op), Some(refused), "{op:?}");
+        assert_eq!(apply(&held, &op).map(|applied| applied.section), Err(refused), "{op:?}");
+    }
+    // a narrower end mill: its id kept, the contour cutting with it
+    let narrow = mill.with_diameter(Length::mm(4.0));
+    let changed = apply(&held, &CamOp::Record(change(mill_id, narrow.clone()))).expect("the end mill changed");
+    assert_eq!(changed.made, Made::Tool(mill_id));
+    assert_eq!(changed.section.tool(mill_id), Some(&narrow), "the tool is not changed in its place");
+    assert_eq!(changed.section.operation(contour).map(|op| op.tool), Some(mill_id), "the contour names another tool");
+    assert!(changed.section.whole(), "the section changed is no section");
+    // the drilling taken out: its drill, named by no operation, may not change to no tool nor to the end mill
+    let removed = apply(&held, &CamOp::Record(RecordOp::RemoveOperation(drilling))).expect("the drilling removed");
+    let unnumbered = CamOp::Record(change(drill_id, CamTool { number: 0, ..drill.clone() }));
+    let refused = Some(CamRefusal::Value { value: InputRefusal::ToolNumberZero });
+    assert_eq!(check(&removed.section, &unnumbered), refused, "a tool of no number");
+    let twice = CamOp::Record(change(drill_id, mill.clone()));
+    assert_eq!(check(&removed.section, &twice), Some(CamRefusal::ToolTwice { tool: drill_id, held: mill_id }));
+    // and goes out
+    let out = apply(&removed.section, &CamOp::Record(RecordOp::RemoveTool(drill_id))).expect("the drill taken out");
+    assert_eq!(out.section.tools().count(), 1, "the drill stays in the table");
+    assert!(out.section.whole(), "the section without the drill is no section");
 }

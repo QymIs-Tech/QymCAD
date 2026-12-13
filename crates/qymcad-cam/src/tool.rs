@@ -37,12 +37,16 @@ pub enum ToolOrigin {
         version: u32,
     },
     /// Copied from a library: the library and the key of the cutter in it.
-    Library {
-        /// The library.
-        library: ResourceId,
-        /// The key of the cutter in it.
-        key: String,
-    },
+    Library(LibraryCutter),
+}
+
+/// A cutter of a library: the library and the key of the cutter in it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LibraryCutter {
+    /// The library.
+    pub library: ResourceId,
+    /// The key of the cutter in it.
+    pub key: String,
 }
 
 /// The flutes of a drill a section keeps no number of: two, as on every twist drill of the jobber series.
@@ -90,6 +94,13 @@ impl CamTool {
     pub fn fresh_drill(diameter: Length) -> CamTool {
         let size = TwistDrillSize { diameter, tip_angle: Angle::degrees(118.0), flute_length: Length::mm(30.0) };
         CamTool::drill(2, size, ToolOrigin::Typed)
+    }
+
+    /// THE COPY OF A CUTTER OF A LIBRARY put in the table: numbered `number`, the record as the library holds it, and
+    /// where it came from - the library and the key of the cutter in it - for its update from the library.
+    #[must_use]
+    pub fn from_library(number: u32, record: ToolRecord, from: LibraryCutter) -> CamTool {
+        CamTool { number, record, origin: ToolOrigin::Library(from) }
     }
 
     /// A flat end mill of solid carbide, numbered `number`, of `size`, named by its kind and sizes.
@@ -145,6 +156,13 @@ impl CamTool {
     #[must_use]
     pub fn radius(&self) -> Length {
         Length::mm(self.diameter().mm / 2.0)
+    }
+
+    /// WHY THE TOOL IS NONE, or `None`: a number a program does not take, a cutter that is none - the one check of a
+    /// tool of the table, for a file read and a tool changed alike.
+    #[must_use]
+    pub fn refused(&self) -> Option<InputRefusal> {
+        self.tool_number().err().or_else(|| self.record.refused())
     }
 
     /// The number as a program takes it.

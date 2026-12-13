@@ -119,6 +119,8 @@ pub enum Made {
     Operation(OperationId),
     /// Operations added as one step, in their order.
     Operations(Vec<OperationId>),
+    /// A tool of the table changed.
+    Tool(crate::CamToolId),
     /// Nothing: a record was taken out.
     Nothing,
 }

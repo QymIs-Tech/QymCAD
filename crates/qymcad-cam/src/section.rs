@@ -229,11 +229,9 @@ impl CamSection {
         parts && setups && operations && self.tools_whole()
     }
 
-    /// Whether every tool of the table is whole: its id given by its counter, a number a program takes, its cutter one.
+    /// Whether every tool of the table is whole: its id given by its counter, the tool itself ([`CamTool::refused`]).
     fn tools_whole(&self) -> bool {
-        self.tools().all(|entry| {
-            self.next_tool.gave(entry.id) && entry.tool.tool_number().is_ok() && entry.tool.record.refused().is_none()
-        })
+        self.tools().all(|entry| self.next_tool.gave(entry.id) && entry.tool.refused().is_none())
     }
 
     /// The operation `op` of the section with its tool whole, as it would be asked; `None` when the table does not hold
@@ -253,6 +251,22 @@ impl CamSection {
     #[must_use]
     pub fn tool(&self, id: CamToolId) -> Option<&CamTool> {
         self.tools.get(&id)
+    }
+
+    /// The number a tool put in the table now is given: one past the highest held, 1 in an empty table.
+    #[must_use]
+    pub fn next_tool_number(&self) -> u32 {
+        self.tools().map(|entry| entry.tool.number).max().map_or(1, |most| most.saturating_add(1))
+    }
+
+    /// Puts `tool` under `id`, in place of the tool held there.
+    pub(crate) fn put_tool(&mut self, id: CamToolId, tool: CamTool) {
+        self.tools.insert(id, tool);
+    }
+
+    /// Takes the tool of `id` out.
+    pub(crate) fn take_tool(&mut self, id: CamToolId) -> Option<CamTool> {
+        self.tools.remove(&id)
     }
 
     /// THE ID OF `tool` IN THE TABLE: of the tool held that is it ([`CamTool::same`]), else a fresh one it is put

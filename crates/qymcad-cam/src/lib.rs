@@ -49,8 +49,8 @@ pub use operation::{
 };
 pub use path::{OperationInput, PathInput, PathOf, PathWork, PocketInput, contour_path, operation_path, pocket_path};
 pub use print::{Drift, Fingerprint, Seen, drift};
-pub use records::{OperationChangeAsk, RecordOp, SetupChangeAsk};
+pub use records::{OperationChangeAsk, RecordOp, SetupChangeAsk, ToolChangeAsk};
 pub use refusal::CamRefusal;
 pub use section::{CamSection, ImportedPart, PartEntry, PartExtent, PartSource, copy_name};
 pub use setup::{Margins, MarginsAsked, Setup, SetupEntry, SetupLaid, Stock, TopCorner, ZeroAt};
-pub use tool::{CamTool, TableTool, ToolOrigin};
+pub use tool::{CamTool, LibraryCutter, TableTool, ToolOrigin};

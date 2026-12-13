@@ -103,6 +103,25 @@ pub enum CamRefusal {
     /// The tool of an operation is not of a kind that cuts what it asks: a drill along a wall, an end mill down a
     /// hole.
     ToolNotFit,
+    /// A tool of the table is taken out while an operation cuts with it.
+    ToolInUse {
+        /// The tool.
+        tool: crate::CamToolId,
+        /// The first operation naming it.
+        operation: OperationId,
+    },
+    /// A tool is asked changed to another tool of the table: the same number and the same cutter.
+    ToolTwice {
+        /// The tool changed.
+        tool: crate::CamToolId,
+        /// The tool of the table it would be.
+        held: crate::CamToolId,
+    },
+    /// A tool is asked changed to what it is.
+    ToolUnchanged {
+        /// The tool.
+        tool: crate::CamToolId,
+    },
     /// The curves of an engraving do not run end to end, or there is none.
     CurvesBroken,
     /// Operations asked to be added as one step, and none among them.
@@ -189,6 +208,9 @@ impl Said for CamRefusal {
             CamRefusal::IslandOutside => Phrase::new(key!("cam-island-outside")),
             CamRefusal::NoSuchTool { .. } => Phrase::new(key!("cam-no-such-tool")),
             CamRefusal::ToolNotFit => Phrase::new(key!("cam-tool-not-fit")),
+            CamRefusal::ToolInUse { .. } => Phrase::new(key!("cam-tool-in-use")),
+            CamRefusal::ToolUnchanged { .. } => Phrase::new(key!("cam-tool-unchanged")),
+            CamRefusal::ToolTwice { .. } => Phrase::new(key!("cam-tool-twice")),
             CamRefusal::NothingToAdd => Phrase::new(key!("cam-nothing-to-add")),
             CamRefusal::CurvesBroken => Phrase::new(key!("cam-curves-broken")),
             CamRefusal::HolesOfTwoDiameters => Phrase::new(key!("cam-holes-two-diameters")),
@@ -236,6 +258,9 @@ impl Said for CamRefusal {
             | CamRefusal::IslandOutside
             | CamRefusal::NoSuchTool { .. }
             | CamRefusal::ToolNotFit
+            | CamRefusal::ToolInUse { .. }
+            | CamRefusal::ToolUnchanged { .. }
+            | CamRefusal::ToolTwice { .. }
             | CamRefusal::NothingToAdd
             | CamRefusal::CurvesBroken
             | CamRefusal::HolesOfTwoDiameters
