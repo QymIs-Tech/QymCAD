@@ -21,6 +21,8 @@
 //! itself through [`qymcad_phrase::Said`].
 
 mod cut;
+mod cutter;
+mod cutting;
 mod drawn;
 mod drill;
 mod input;
@@ -36,6 +38,11 @@ mod said;
 mod spelt;
 mod tool;
 
+pub use cutter::{BullNoseSize, ConeSize, CutterClass, CutterShape, CutterUse, DrillSize, RoundTipSize};
+pub use cutting::{
+    ChipLoadPoint, CutterMaterial, CuttingAsk, CuttingPlan, CuttingRefusal, CuttingRemark, Engagement, MachineLimits,
+    MaterialCutting, SpindleIntent, SpindleLimits, cutting_rates,
+};
 pub use drawn::{DrawnRun, RunKind};
 pub use drill::{DrillJob, HoleAt};
 pub use input::{Heights, HeightsSpec, InputRefusal, Lead, LeadSize, Leads, StepDown, Stepover};

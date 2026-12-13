@@ -263,6 +263,25 @@ pub enum InputRefusal {
         /// The angle asked.
         angle: qymcad_math::Angle,
     },
+    /// The corner of a bull nose is not above zero or runs past half its diameter.
+    CornerPastRadius {
+        /// The corner asked.
+        corner: Length,
+        /// Half the diameter of the cutter.
+        radius: Length,
+    },
+    /// The angle between the flanks of a cone cutter is not above 0 and under 180 deg.
+    IncludedAngleOutOfRange {
+        /// The angle asked.
+        angle: qymcad_math::Angle,
+    },
+    /// The flat at the point of a cone cutter is below zero or not under its diameter.
+    TipPastDiameter {
+        /// The flat asked.
+        tip: Length,
+        /// The diameter of the cutter.
+        diameter: Length,
+    },
     /// A stepover is not above zero.
     StepoverNotPositive {
         /// The stepover asked.

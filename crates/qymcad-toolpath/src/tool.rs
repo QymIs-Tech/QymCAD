@@ -39,11 +39,9 @@ impl FlatEndMill {
     /// for the size that breaks its rule.
     pub fn new(size: FlatEndMillSize) -> Result<FlatEndMill, InputRefusal> {
         let diameter = ToolDiameter::new(size.diameter)?;
-        if size.flutes == 0 {
-            return Err(InputRefusal::NoFlutes);
-        }
+        let flutes = flutes_checked(size.flutes)?;
         let flute_length = flute_checked(size.flute_length)?;
-        Ok(FlatEndMill { diameter, flutes: size.flutes, flute_length })
+        Ok(FlatEndMill { diameter, flutes, flute_length })
     }
 
     /// The cutting diameter.
@@ -101,8 +99,7 @@ impl TwistDrill {
     pub fn new(size: TwistDrillSize) -> Result<TwistDrill, InputRefusal> {
         let diameter = ToolDiameter::new(size.diameter)?;
         let flute_length = flute_checked(size.flute_length)?;
-        let degrees = size.tip_angle.to_degrees();
-        if !(degrees.is_finite() && degrees > 0.0 && degrees < STRAIGHT_DEGREES) {
+        if !within_straight(size.tip_angle) {
             return Err(InputRefusal::TipAngleOutOfRange { angle: size.tip_angle });
         }
         Ok(TwistDrill { diameter, tip_angle: size.tip_angle, flute_length })
@@ -134,7 +131,19 @@ fn flute_checked(length: Length) -> Result<Length, InputRefusal> {
     if positive(length.mm) { Ok(length) } else { Err(InputRefusal::FluteLengthNotPositive { flute_length: length }) }
 }
 
-/// A straight angle, deg: a point of 180 deg is flat and cuts no centre.
+/// The flutes `flutes` of a tool of any tip, checked: at least one.
+pub(crate) fn flutes_checked(flutes: u32) -> Result<u32, InputRefusal> {
+    if flutes == 0 { Err(InputRefusal::NoFlutes) } else { Ok(flutes) }
+}
+
+/// Whether `angle` - the point of a drill, the flanks of a cone - is above 0 and under a straight angle: a point of
+/// 180 deg is flat and cuts no centre.
+pub(crate) fn within_straight(angle: Angle) -> bool {
+    let degrees = angle.to_degrees();
+    degrees.is_finite() && degrees > 0.0 && degrees < STRAIGHT_DEGREES
+}
+
+/// A straight angle, deg.
 const STRAIGHT_DEGREES: f64 = 180.0;
 
 /// The cutting diameter of a tool of any tip: finite and above zero. Made only by [`ToolDiameter::new`]; a program

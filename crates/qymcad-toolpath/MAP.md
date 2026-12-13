@@ -18,6 +18,61 @@ The moves and the checks every strategy lays alike: the depth against the flutes
 - `pub(crate) fn fed(kind: MoveKind, piece: Piece, z: f64) -> Result<Move, MoveRefusal>` - The fed move of `kind` along `piece` at the level `z`, at the cutting feed.
 - `pub(crate) fn other(side: OffsetSide) -> OffsetSide` - The other side.
 
+## `qymcad_toolpath::cutter`
+
+THE CUTTERS A LIBRARY KEEPS: the kind of a tool with its own named sizes - a flat end mill, a ball end mill, a bull
+
+- `pub enum CutterShape` - The kind of a cutter with its sizes.
+- `pub struct RoundTipSize` - The sizes of a cutter with a round tip.
+- `pub struct BullNoseSize` - The sizes of a bull nose.
+- `pub struct ConeSize` - The sizes of a cone cutter.
+- `pub struct DrillSize` - The sizes of a drill: what a drilling keeps of it, and its flutes.
+- `pub enum CutterClass` - The class of a cutter a material's cutting data is kept by: kinds of one class cut alike.
+- `pub enum CutterUse` - A job a cutter may do: what an operation asks of its cutter.
+- `impl CutterShape`
+  - `pub fn class(&self) -> CutterClass` - The class its cutting data is kept by.
+  - `pub fn serves(&self, job: CutterUse) -> bool` - WHETHER IT MAY DO `job`: the one table, for the check of an operation and for the list of its bar alike.
+  - `pub fn diameter(&self) -> Length` - The cutting diameter: the D of every rate.
+  - `pub fn flutes(&self) -> u32` - How many flutes cut: the z of a feed per tooth.
+  - `pub fn refused(&self) -> Option<InputRefusal>` - WHY THE SIZES ARE NO CUTTER: the first rule of its kind they break, or `None`.
+  - `pub fn flat_end_mill(&self) -> Option<FlatEndMill>` - The flat end mill a strategy of walls cuts with, when the cutter is one and its sizes hold.
+  - `pub fn twist_drill(&self) -> Option<TwistDrill>` - The twist drill a drilling cuts with, when the cutter is one and its sizes hold.
+- `fn round_refused(size: RoundTipSize) -> Option<InputRefusal>` - The sizes of a round tip, as the flat end mill of the same numbers is checked: one rule of diameter, flutes and flute length for every end mill.
+- `fn corner_refused(size: BullNoseSize) -> Option<InputRefusal>` - The corner of a bull nose: above zero and at most the radius of the end mill of its sizes.
+- `fn cone_refused(size: ConeSize) -> Option<InputRefusal>` - A cone: its diameter, at least one flute, its angle above 0 and under 180 deg, its tip from zero to under the diameter.
+
+## `qymcad_toolpath::cutting`
+
+THE FEEDS AND SPEEDS OF A CUTTER IN A MATERIAL ON A MACHINE: a material's cutting data by class of cutter, the
+
+- `pub enum CutterMaterial` - What a cutter is made of: the numbers of a material differ for each.
+- `pub enum SpindleIntent` - How a material asks the spindle to turn.
+- `pub struct ChipLoadPoint` - The chip per tooth of a material at one diameter: a row of its table, read straight between rows.
+- `pub struct MaterialCutting` - A material's cutting data for one class of cutter made of one material.
+- `pub enum SpindleLimits` - How far a machine lets its spindle turn.
+- `pub struct MachineLimits` - The limits of a machine the rates are held by.
+- `impl MachineLimits`
+  - `pub const UNKNOWN: MachineLimits` - A machine not described: nothing held.
+- `pub struct Engagement` - How deep and how wide a cut engages the cutter.
+- `pub struct CuttingAsk` - What the door of the rates is asked.
+- `pub enum CuttingRemark` - A remark on the rates: what was held, and a chip that rubs.
+- `pub struct CuttingPlan` - The rates of one cutter in one material on one machine.
+- `pub enum CuttingRefusal` - Why no rates.
+- `const MAX_THINNING: f64` - The most the thinning of a narrow cut raises the chip per tooth, x: `1 / (2 sqrt(s (1 - s)))` at a share `s` of the diameter is 3.0 at s = 0.029 (0.17 mm of a 6 mm cutter); a narrower cut would ask a feed past what a router holds for a chip the edge no longer forms.
+- `const DEEP_SHARE: f64` - The chip per tooth kept past one diameter deep, x: the chip load charts of the makers of router bits give a chip load at a depth up to the diameter and ask 25 % less past it, as the longer edge in the cut bends the bit.
+- `const DEEPER_SHARE: f64` - The chip per tooth kept past two diameters deep, x: the same charts ask half past two diameters.
+- `const FULL_CHIP_SHARE: f64` - The share of the diameter from which a cut is as wide as the chip is thick: an edge leaving the cut at a width of half the diameter or more crosses the feed square to it, so the thickest chip is the feed per tooth itself.
+- `pub fn cutting_rates(ask: CuttingAsk<'_>) -> Result<CuttingPlan, CuttingRefusal>` - THE FEEDS AND SPEEDS OF A CUTTER IN A MATERIAL ON A MACHINE: the material's data for the class of the cutter made of what it is, its spindle asked and held by the machine, the chip per tooth at the diameter - the middle of the material's range, thickened for a narrow cut, thinned for a deep one - times the turns and the flutes, the feed held by the machine, the plunge its share of the feed held by the machine's Z. A chip the edge leaves thinner than the material's thinnest at that depth - a feed held - is said to rub.
+- `fn data_of<'a>(ask: &CuttingAsk<'a>) -> Result<&'a MaterialCutting, CuttingRefusal>` - The material's data for the cutter asked, the cutter and the engagement checked.
+- `fn spindle_of(intent: SpindleIntent, diameter: f64, limits: &SpindleLimits, remarks: &mut Vec<CuttingRemark>) -> Result<f64, CuttingRefusal>` - The turns the material asks of a cutter of `diameter`, held by the machine, what was held said in `remarks`.
+- `fn positive(number: f64) -> bool` - Whether `number` is finite and above zero.
+- `fn thinning(share: f64) -> f64` - How much thicker the chip per tooth is asked of a cut `share` of the diameter wide, so the chip the edge leaves is as thick as at half the diameter: `1 / (2 sqrt(s (1 - s)))` under half, 1 from half on, at most [`MAX_THINNING`].
+- `fn depth_share(depth: f64) -> f64` - The share of the chip per tooth kept at a depth `depth` diameters deep.
+- `fn chip_at(rows: &[ChipLoadPoint], diameter: f64) -> Result<ChipLoadPoint, CuttingRefusal>` - The chip per tooth of a table at `diameter`: straight between the rows around it, the end row past the ends (the table is not stretched past what it holds).
+- `enum Spindle` - Whether the machine turned the spindle as asked.
+- `fn held_spindle(asked: f64, limits: &SpindleLimits) -> Result<Spindle, CuttingRefusal>` - The speed `asked` held by the machine: into its range, or down to the highest step not above it (the lowest step under them all).
+- `fn spindle_max(limits: &SpindleLimits) -> Result<f64, CuttingRefusal>` - The machine's highest speed.
+
 ## `qymcad_toolpath::drawn`
 
 A toolpath laid as runs of points for the picture: each run one kind of motion (a rapid, a cut, a lead, a
@@ -298,6 +353,10 @@ How the refusals of the toolpath are told to the person: a catalogue key per var
 - `impl Said for crate::PocketRefusal`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
+- `impl Said for CuttingRefusal`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+- `fn class_word(class: CutterClass) -> Phrase` - The word of a class of cutters.
 
 ## `qymcad_toolpath::spelt`
 
@@ -333,7 +392,9 @@ The tools the strategies work with - the flat end mill and the twist drill - and
   - `pub fn tip_length(self) -> Length` - How far the point reaches past where the full diameter ends: the radius over the tangent of half the point angle - 0.30 of the diameter at 118 deg.
   - `pub fn flute_length(self) -> Length` - How deep it cuts at most.
 - `fn flute_checked(length: Length) -> Result<Length, InputRefusal>` - The flute length `length` of a tool of any tip, checked: finite and above zero.
-- `const STRAIGHT_DEGREES: f64` - A straight angle, deg: a point of 180 deg is flat and cuts no centre.
+- `pub(crate) fn flutes_checked(flutes: u32) -> Result<u32, InputRefusal>` - The flutes `flutes` of a tool of any tip, checked: at least one.
+- `pub(crate) fn within_straight(angle: Angle) -> bool` - Whether `angle` - the point of a drill, the flanks of a cone - is above 0 and under a straight angle: a point of 180 deg is flat and cuts no centre.
+- `const STRAIGHT_DEGREES: f64` - A straight angle, deg.
 - `pub struct ToolDiameter` - The cutting diameter of a tool of any tip: finite and above zero.
 - `impl ToolDiameter`
   - `pub fn new(diameter: Length) -> Result<ToolDiameter, InputRefusal>` - The diameter `diameter`.

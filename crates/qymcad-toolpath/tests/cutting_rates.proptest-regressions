@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 94b922f86b5d607a9599eea84f85cfd2f8ea7660054fd262dc05f999cdd0e440 # shrinks to case = Case { diameter: 3.0, flutes: 1, spindle: Surface { metres_per_minute: 100.0 }, share: 0.27366464600071766, depth: 2.0534797022309914, machine: 0 }

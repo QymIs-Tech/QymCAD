@@ -6,7 +6,9 @@
 
 use qymcad_phrase::{Arg, Measure, Phrase, Precision, Said, Tone, key};
 
-use crate::{InputRefusal, MotionShape, MoveKind, MoveRefusal, ProfileRefusal, ProgramRefusal};
+use crate::{
+    CutterClass, CuttingRefusal, InputRefusal, MotionShape, MoveKind, MoveRefusal, ProfileRefusal, ProgramRefusal,
+};
 
 impl Said for InputRefusal {
     fn phrase(&self) -> Phrase {
@@ -27,6 +29,15 @@ impl Said for InputRefusal {
             InputRefusal::TipAngleOutOfRange { angle } => {
                 Phrase::new(key!("toolpath-tip-angle-out-of-range")).with("angle", Arg::Angle(angle.to_degrees()))
             }
+            InputRefusal::CornerPastRadius { corner, radius } => Phrase::new(key!("toolpath-corner-past-radius"))
+                .with("corner", Arg::length(corner.mm))
+                .with("radius", Arg::length(radius.mm)),
+            InputRefusal::IncludedAngleOutOfRange { angle } => {
+                Phrase::new(key!("toolpath-included-angle-out-of-range")).with("angle", Arg::Angle(angle.to_degrees()))
+            }
+            InputRefusal::TipPastDiameter { tip, diameter } => Phrase::new(key!("toolpath-tip-past-diameter"))
+                .with("tip", Arg::length(tip.mm))
+                .with("diameter", Arg::length(diameter.mm)),
             InputRefusal::StepoverNotPositive { stepover } => {
                 Phrase::new(key!("toolpath-stepover-not-positive")).with("stepover", Arg::length(stepover.mm))
             }
@@ -88,6 +99,9 @@ impl Said for InputRefusal {
             | InputRefusal::ToolNumberZero
             | InputRefusal::StepDownNotPositive { .. }
             | InputRefusal::TipAngleOutOfRange { .. }
+            | InputRefusal::CornerPastRadius { .. }
+            | InputRefusal::IncludedAngleOutOfRange { .. }
+            | InputRefusal::TipPastDiameter { .. }
             | InputRefusal::StepoverNotPositive { .. }
             | InputRefusal::StepoverPastRadius { .. }
             | InputRefusal::DeeperThanFlutes { .. }
@@ -239,5 +253,36 @@ impl Said for crate::PocketRefusal {
             PocketRefusal::Input(cause) => cause.tone(),
             PocketRefusal::Move(cause) => cause.tone(),
         }
+    }
+}
+
+impl Said for CuttingRefusal {
+    fn phrase(&self) -> Phrase {
+        match *self {
+            CuttingRefusal::Cutter(refusal) => refusal.phrase(),
+            CuttingRefusal::NoCuttingData { class } => {
+                Phrase::new(key!("toolpath-no-cutting-data")).with("class", Arg::Phrase(Box::new(class_word(class))))
+            }
+            CuttingRefusal::NoSpindleMax => Phrase::new(key!("toolpath-no-spindle-max")),
+            CuttingRefusal::NotPositive => Phrase::new(key!("toolpath-rates-not-positive")),
+        }
+    }
+
+    fn tone(&self) -> Tone {
+        match self {
+            CuttingRefusal::Cutter(refusal) => refusal.tone(),
+            CuttingRefusal::NoCuttingData { .. } | CuttingRefusal::NoSpindleMax | CuttingRefusal::NotPositive => {
+                Tone::Refusal
+            }
+        }
+    }
+}
+
+/// The word of a class of cutters.
+fn class_word(class: CutterClass) -> Phrase {
+    match class {
+        CutterClass::EndMill => Phrase::new(key!("toolpath-class-end-mill")),
+        CutterClass::Cone => Phrase::new(key!("toolpath-class-cone")),
+        CutterClass::Drill => Phrase::new(key!("toolpath-class-drill")),
     }
 }

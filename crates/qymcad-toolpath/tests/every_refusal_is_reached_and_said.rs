@@ -6,13 +6,15 @@
 use std::time::Duration;
 
 use qymcad_curve2::{Contour, Winding};
-use qymcad_math::{Length, Point2, Point3};
+use qymcad_math::{Angle, Length, Point2, Point3};
 use qymcad_phrase::{DisplayName, Said, Tone};
 use qymcad_toolpath::{
-    ArcTo, CycleReturn, Direction, DrillCycle, DrillSpec, Dwell, Feed, FeedRef, FlatEndMill, FlatEndMillSize, Heights,
-    HeightsSpec, InputRefusal, Lead, LeadSize, Leads, Motion, Move, MoveKind, MoveRefusal, Peck, ProfileRefusal,
-    ProgramRefusal, ProgramWriter, Side, Spindle, SpindleSpeed, SpindleTurn, StepDown, Stepover, ToolChange,
-    ToolDiameter, ToolNumber, ToolpathWriter, TwistDrill, TwistDrillSize,
+    ArcTo, BullNoseSize, ChipLoadPoint, ConeSize, CutterClass, CutterMaterial, CutterShape, CuttingAsk, CuttingPlan,
+    CuttingRefusal, CycleReturn, Direction, DrillCycle, DrillSize, DrillSpec, Dwell, Engagement, Feed, FeedRef,
+    FlatEndMill, FlatEndMillSize, Heights, HeightsSpec, InputRefusal, Lead, LeadSize, Leads, MachineLimits,
+    MaterialCutting, Motion, Move, MoveKind, MoveRefusal, Peck, ProfileRefusal, ProgramRefusal, ProgramWriter,
+    RoundTipSize, Side, Spindle, SpindleIntent, SpindleSpeed, SpindleTurn, StepDown, Stepover, ToolChange,
+    ToolDiameter, ToolNumber, ToolpathWriter, TwistDrill, TwistDrillSize, cutting_rates,
 };
 
 #[expect(dead_code, reason = "each probe of the toolpath takes what it needs of the shared kit")]
@@ -48,6 +50,103 @@ fn one_hole() -> DrillSpec {
     }
 }
 
+/// The sizes of `cutter` as a result: refused by its check, or taken.
+fn sized(cutter: CutterShape) -> Result<(), InputRefusal> {
+    cutter.refused().map_or(Ok(()), Err)
+}
+
+/// A ball of 6 mm, two flutes 20 long.
+fn round() -> RoundTipSize {
+    RoundTipSize { diameter: Length::mm(6.0), flutes: 2, flute_length: Length::mm(20.0) }
+}
+
+/// A V-bit of 6 mm, 60 deg, sharp, two flutes.
+fn cone() -> ConeSize {
+    ConeSize { diameter: Length::mm(6.0), included: Angle::degrees(60.0), tip: Length::mm(0.0), flutes: 2 }
+}
+
+/// The data of a material for carbide end mills of 6 mm, the spindle asked as `spindle`.
+fn wood(spindle: SpindleIntent) -> Vec<MaterialCutting> {
+    let chip_load = vec![ChipLoadPoint { diameter: 6.0, low: 0.05, high: 0.08 }];
+    vec![MaterialCutting {
+        class: CutterClass::EndMill,
+        cutter: CutterMaterial::Carbide,
+        spindle,
+        chip_load,
+        plunge_share: 0.3,
+    }]
+}
+
+/// The rates of a 6 mm end mill in [`wood`] asked as `spindle`, `depth` deep, on no machine described.
+fn rates(spindle: SpindleIntent, depth: f64) -> Result<CuttingPlan, CuttingRefusal> {
+    let cutter =
+        CutterShape::FlatEnd(FlatEndMillSize { diameter: Length::mm(6.0), flutes: 2, flute_length: Length::mm(20.0) });
+    let material = wood(spindle);
+    let engagement = Engagement { step_down: Length::mm(depth), step_over: Length::mm(3.0) };
+    let limits = MachineLimits::UNKNOWN;
+    cutting_rates(CuttingAsk {
+        cutter: &cutter,
+        made_of: CutterMaterial::Carbide,
+        material: &material,
+        engagement,
+        limits: &limits,
+    })
+}
+
+/// The rates of a drill in [`wood`], which holds data for end mills alone.
+fn drilled() -> Result<CuttingPlan, CuttingRefusal> {
+    let cutter = CutterShape::Drill(DrillSize {
+        size: TwistDrillSize {
+            diameter: Length::mm(5.0),
+            tip_angle: Angle::degrees(118.0),
+            flute_length: Length::mm(40.0),
+        },
+        flutes: 2,
+    });
+    let material = wood(SpindleIntent::Fixed { rpm: 1000.0 });
+    let engagement = Engagement { step_down: Length::mm(1.0), step_over: Length::mm(5.0) };
+    let limits = MachineLimits::UNKNOWN;
+    cutting_rates(CuttingAsk {
+        cutter: &cutter,
+        made_of: CutterMaterial::Carbide,
+        material: &material,
+        engagement,
+        limits: &limits,
+    })
+}
+
+/// The refusals of the sizes of a cutter and of its rates, one input each.
+fn cutter_cases() -> Vec<Reached> {
+    vec![
+        Reached {
+            said: refused(sized(CutterShape::BullNose(BullNoseSize { size: round(), corner: Length::mm(4.0) }))),
+            key: "toolpath-corner-past-radius",
+            tone: Tone::Refusal,
+        },
+        Reached {
+            said: refused(sized(CutterShape::VBit(ConeSize { included: Angle::degrees(0.0), ..cone() }))),
+            key: "toolpath-included-angle-out-of-range",
+            tone: Tone::Refusal,
+        },
+        Reached {
+            said: refused(sized(CutterShape::VBit(ConeSize { tip: Length::mm(-1.0), ..cone() }))),
+            key: "toolpath-tip-past-diameter",
+            tone: Tone::Refusal,
+        },
+        Reached {
+            said: refused(rates(SpindleIntent::ShareOfMax { share: 0.5 }, 1.0)),
+            key: "toolpath-no-spindle-max",
+            tone: Tone::Refusal,
+        },
+        Reached {
+            said: refused(rates(SpindleIntent::Fixed { rpm: 1000.0 }, 0.0)),
+            key: "toolpath-rates-not-positive",
+            tone: Tone::Refusal,
+        },
+        Reached { said: refused(drilled()), key: "toolpath-no-cutting-data", tone: Tone::Refusal },
+    ]
+}
+
 /// The input refusals, one input each.
 fn input_cases() -> Vec<Reached> {
     let mill = |diameter: f64, flutes: u32, flute_length: f64| {
@@ -75,7 +174,7 @@ fn input_cases() -> Vec<Reached> {
         Reached {
             said: refused(TwistDrill::new(TwistDrillSize {
                 diameter: Length::mm(5.0),
-                tip_angle: qymcad_math::Angle::degrees(180.0),
+                tip_angle: Angle::degrees(180.0),
                 flute_length: Length::mm(30.0),
             })),
             key: "toolpath-tip-angle-out-of-range",
@@ -271,7 +370,7 @@ fn profile_cases() -> Vec<Reached> {
 #[test]
 fn every_refusal_is_reached_by_an_input_and_says_its_own_key() {
     let cases: Vec<Reached> =
-        [input_cases(), move_cases(), program_cases(), profile_cases()].into_iter().flatten().collect();
+        [input_cases(), cutter_cases(), move_cases(), program_cases(), profile_cases()].into_iter().flatten().collect();
     for case in cases {
         let phrase = case.said.phrase();
         assert_eq!(phrase.key.text(), case.key, "the key of {phrase:?}");
