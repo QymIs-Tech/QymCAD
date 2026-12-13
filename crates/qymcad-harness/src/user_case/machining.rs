@@ -49,6 +49,8 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
         "the floor of the housing's copy cleared as a pocket, 10 deep, by the tool of the contour",
         cleared,
     );
+    let carried = carry_the_pocket_first(driver);
+    watch.step(driver, "the row of the pocket dragged above the contour: the pocket cut first, one step", carried);
     let listed = tool_listed(driver);
     watch.step(driver, "the panel of the tools lists the tool of the contour and the pocket", listed);
     let none_from_top = no_holes_from_the_top(driver).and_then(|()| holds(driver, 4));
@@ -84,6 +86,33 @@ fn first_tool(driver: &Driver) -> Option<qymcad_cam::CamToolId> {
 fn one_tool(driver: &Driver, kind: StepKind) -> Result<StepKind, DriverError> {
     let count = machining_section(driver).map_or(0, |section| section.tools().count());
     if count == 1 { Ok(kind) } else { Err(DriverError::ToolsHeld { count }) }
+}
+
+/// THE ORDER OF THE OPERATIONS CHANGED IN THE PLAN: the row of the pocket, second, dragged onto the top edge of the row
+/// of the contour - the pocket is cut first, as one step.
+fn carry_the_pocket_first(driver: &mut Driver) -> Result<StepKind, DriverError> {
+    let order = |driver: &Driver| -> Vec<u64> {
+        machining_section(driver)
+            .map_or_else(Vec::new, |section| section.operations().map(|entry| entry.id.raw()).collect())
+    };
+    let row = |driver: &Driver, key: qymcad_phrase::Key, place: u32| -> Result<egui::Rect, DriverError> {
+        let words = driver.harness().say(&Phrase::new(key).with("number", Arg::count(place)));
+        driver.widget(&words).and_then(|node| node.bounds).ok_or(DriverError::NoSuchWords { words })
+    };
+    let before = order(driver);
+    let pocket = row(driver, key!("cam-plan-pocket-row"), 2)?;
+    let contour = row(driver, key!("cam-plan-contour-row"), 1)?;
+    let path = crate::driver::DragPath {
+        from: pocket.center(),
+        to: egui::pos2(contour.center().x, contour.top() + 2.0),
+        button: crate::driver::Button::Primary,
+        steps: None,
+    };
+    driver.drag(&path)?;
+    driver.settle()?;
+    let carried = order(driver);
+    let first_carried = before.len() == 2 && carried == vec![before[1], before[0]];
+    if first_carried { Ok(StepKind::Edit) } else { Err(DriverError::OrderNotCarried { before, carried }) }
 }
 
 /// THE PANEL "TOOLS" LISTS THE TOOL OF THE TABLE by its number and its cutter ("T1 Flat end mill 6 mm, 2 flutes").

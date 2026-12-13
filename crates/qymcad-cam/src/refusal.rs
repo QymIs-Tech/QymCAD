@@ -52,6 +52,11 @@ pub enum CamRefusal {
     },
     /// A contour of no chain.
     NoChain,
+    /// An operation carried onto one of another setup: the order is kept within a setup.
+    CarriedAcrossSetups {
+        /// The operation it was let go on.
+        operation: OperationId,
+    },
     /// Chains at two levels of the setup asked of one contour: one level is cut with one set of heights.
     ChainsAtLevels,
     /// The copy of the machine or of the controller asked holds no bytes.
@@ -207,6 +212,7 @@ impl Said for CamRefusal {
             CamRefusal::SetupUnchanged { .. } => Phrase::new(key!("cam-setup-unchanged")),
             CamRefusal::KitEmpty => Phrase::new(key!("cam-kit-empty")),
             CamRefusal::NoChain => Phrase::new(key!("cam-no-chain")),
+            CamRefusal::CarriedAcrossSetups { .. } => Phrase::new(key!("cam-operation-carried-across-setups")),
             CamRefusal::ChainsAtLevels => Phrase::new(key!("cam-chains-at-levels")),
             CamRefusal::KitNotHeld => Phrase::new(key!("cam-kit-not-held")),
             CamRefusal::PartUnmeasured { .. } => Phrase::new(key!("cam-part-unmeasured")),
@@ -253,6 +259,7 @@ impl Said for CamRefusal {
             CamRefusal::KitEmpty
             | CamRefusal::KitNotHeld
             | CamRefusal::NoChain
+            | CamRefusal::CarriedAcrossSetups { .. }
             | CamRefusal::ChainsAtLevels
             | CamRefusal::NothingToImport
             | CamRefusal::AlreadyImported { .. }

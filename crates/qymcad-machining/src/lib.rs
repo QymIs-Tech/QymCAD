@@ -225,13 +225,14 @@ impl Workbench for MachiningBench {
                 .or_else(|| tool_table::remove_asked(&self.id, picked))
                 .or_else(|| asked(section::CamStep::Remove, picked)),
             UiEvent::ListOpened(picked) => plan::record_opened(picked),
+            // an operation carried in the list of the plan: the order it is cut in, within its setup
+            UiEvent::ListCarried(carry) => named::carried(&self.id, carry),
             UiEvent::Button(_)
             | UiEvent::ChoiceMade(_)
             | UiEvent::Toggled(_)
             | UiEvent::ListPicked(_)
             | UiEvent::ListChosen(_)
-            | UiEvent::Renamed(_)
-            | UiEvent::ListCarried(_) => None,
+            | UiEvent::Renamed(_) => None,
         };
         ActOutcome { asks: ask.into_iter().collect() }
     }

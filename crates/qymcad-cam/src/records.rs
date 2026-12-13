@@ -60,6 +60,26 @@ impl RecordStep {
     }
 }
 
+/// Where an operation is carried to in the order of its setup: before the one it is let go on, or after it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowPlace {
+    /// Before it.
+    Before,
+    /// After it.
+    After,
+}
+
+/// Carry the operation `id` before or after the operation `onto` of its setup: the order they are cut in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OperationMoveAsk {
+    /// The operation carried.
+    pub id: OperationId,
+    /// The operation it is let go on.
+    pub onto: OperationId,
+    /// Before it or after it.
+    pub place: RowPlace,
+}
+
 /// Change the operation `id` to `op`: its place in the plan kept.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OperationChangeAsk {
@@ -86,6 +106,8 @@ pub enum RecordOp {
     ChangeOperation(OperationChangeAsk),
     /// Remove an operation.
     RemoveOperation(OperationId),
+    /// Carry an operation to another place in the order of its setup.
+    MoveOperation(OperationMoveAsk),
     /// Change a tool of the table: every operation naming it cuts with the tool as it is now.
     ChangeTool(ToolChangeAsk),
     /// Remove a tool of the table no operation names.
@@ -126,9 +148,23 @@ pub(crate) fn refused(section: &CamSection, op: &RecordOp) -> Option<CamRefusal>
         RecordOp::RemoveOperation(id) => {
             section.operation(*id).is_none().then_some(CamRefusal::NoSuchOperation { operation: *id })
         }
+        RecordOp::MoveOperation(ask) => move_refused(section, *ask),
         RecordOp::ChangeTool(ask) => tool_change_refused(section, ask),
         RecordOp::RemoveTool(id) => tool_removal_refused(section, *id),
     }
+}
+
+/// Why the operation of `ask` may not be carried: either gone, the two of other setups, or carried where it stands in
+/// the plan.
+fn move_refused(section: &CamSection, ask: OperationMoveAsk) -> Option<CamRefusal> {
+    let Some(held) = section.operation(ask.id) else { return Some(CamRefusal::NoSuchOperation { operation: ask.id }) };
+    let Some(onto) = section.operation(ask.onto) else {
+        return Some(CamRefusal::NoSuchOperation { operation: ask.onto });
+    };
+    if held.setup != onto.setup {
+        return Some(CamRefusal::CarriedAcrossSetups { operation: ask.onto });
+    }
+    section.carried_to(ask).is_none().then_some(CamRefusal::OperationUnchanged { operation: ask.id })
 }
 
 /// Why the tool `id` may not be taken out: none such, or an operation names it.
@@ -256,6 +292,10 @@ pub(crate) fn applied(section: &mut CamSection, op: &RecordOp) -> Result<RecordS
         RecordOp::ChangeTool(ask) => {
             section.put_tool(ask.id, ask.tool.clone());
             Ok(RecordStep::of(Made::Tool(ask.id)))
+        }
+        RecordOp::MoveOperation(ask) => {
+            section.move_operation(*ask);
+            Ok(RecordStep::of(Made::Operation(ask.id)))
         }
         RecordOp::RemoveTool(id) => {
             section.take_tool(*id).ok_or(CamRefusal::NoSuchTool { tool: *id })?;

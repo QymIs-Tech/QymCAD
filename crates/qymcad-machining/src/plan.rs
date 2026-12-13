@@ -145,7 +145,7 @@ fn record_list<R: PlanRecord>(records: impl Iterator<Item = Named<R>>, standing:
         })
         .collect();
     let id = RowCode::new(R::ROWS).ok()?;
-    (!items.is_empty()).then(|| UiRow::List(ListRow { id, items, picks: Vec::new(), carry: ListCarry::Fixed }))
+    (!items.is_empty()).then(|| UiRow::List(ListRow { id, items, picks: Vec::new(), carry: R::CARRY }))
 }
 
 /// What a double click on the row of a setup or an operation asks: its tool reopened on it.

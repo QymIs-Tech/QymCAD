@@ -6,6 +6,7 @@
 //! changes nothing and is refused exactly when its check says so. The bytes of a section read back as written, older
 //! versions read through their steps, and bytes of a later version or no section are refused in words.
 
+#[expect(dead_code, reason = "each probe of the section takes what it needs of the shared parts")]
 mod common;
 
 use std::collections::BTreeSet;
@@ -15,10 +16,10 @@ use proptest::prelude::*;
 use qymcad_cam::{
     Bring, CamOp, CamRefusal, CamSection, CamTool, ChainEdge, ChainTaken, ContourRecord, CopyHeld, CurveRun,
     CurvesTaken, DrillRecord, EngraveRecord, HoleEndKept, HoleTaken, HolesTaken, ImportAsk, IslandTaken, KitBytes,
-    KitPart, Made, Margins, MarginsAsked, OperationChangeAsk, OperationDraft, OperationId, OperationKind, PartCopyId,
-    PartExtent, PartSource, PocketRecord, RecordOp, ReimportAsk, RemoveAsk, ResourceText, SECTION_VERSION, Setup,
-    SetupAsk, SetupChangeAsk, SetupId, SetupKit, SetupSide, SketchSource, ZeroAt, apply, check, copy_name, kit_name,
-    read_section, write_section,
+    KitPart, Made, Margins, MarginsAsked, OperationChangeAsk, OperationDraft, OperationId, OperationKind,
+    OperationMoveAsk, PartCopyId, PartExtent, PartSource, PocketRecord, RecordOp, ReimportAsk, RemoveAsk, ResourceText,
+    RowPlace, SECTION_VERSION, Setup, SetupAsk, SetupChangeAsk, SetupId, SetupKit, SetupSide, SketchSource, ZeroAt,
+    apply, check, copy_name, kit_name, read_section, write_section,
 };
 use qymcad_curve2::{Closure, Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, ComponentRec, Id, IdAlloc, Name, NameId, Node, Section};
@@ -117,6 +118,8 @@ enum OpDraw {
     ChangeOperation { id: u64, op: OperationDraw },
     /// An operation by its place among the operations (or past them).
     RemoveOperation { id: u64 },
+    /// An operation by its place carried before or after another by its place.
+    MoveOperation { id: u64, onto: u64, place: RowPlace },
 }
 
 /// A setup drawn: its parts by their places, the margins (out of range at 9), the zero by its place, and the copy of
@@ -217,6 +220,8 @@ fn op_draw() -> impl Strategy<Value = OpDraw> {
         prop::collection::vec(operation_draw(), 0..3).prop_map(OpDraw::AddOperations),
         (0u64..3, operation_draw()).prop_map(|(id, op)| OpDraw::ChangeOperation { id, op }),
         (0u64..3).prop_map(|id| OpDraw::RemoveOperation { id }),
+        (0u64..3, 0u64..3, prop_oneof![Just(RowPlace::Before), Just(RowPlace::After)])
+            .prop_map(|(id, onto, place)| OpDraw::MoveOperation { id, onto, place }),
     ]
 }
 
@@ -340,6 +345,11 @@ fn op_of(world: &World, section: &CamSection, draw: &OpDraw) -> CamOp {
             op: operation_of(section, *op),
         })),
         OpDraw::RemoveOperation { id } => CamOp::Record(RecordOp::RemoveOperation(pick_operation(section, *id))),
+        OpDraw::MoveOperation { id, onto, place } => CamOp::Record(RecordOp::MoveOperation(OperationMoveAsk {
+            id: pick_operation(section, *id),
+            onto: pick_operation(section, *onto),
+            place: *place,
+        })),
     }
 }
 

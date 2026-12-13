@@ -320,6 +320,29 @@ impl CamSection {
         }
     }
 
+    /// THE PLACE IN THE PLAN THE OPERATION OF `ask` IS CARRIED TO, once taken out of it: before or after the one it is
+    /// let go on; `None` when either is gone or it would stand where it stands - the one rule of a carry, for its check
+    /// and for the carry itself.
+    pub(crate) fn carried_to(&self, ask: crate::OperationMoveAsk) -> Option<usize> {
+        let from = self.operations.iter().position(|held| held.id == ask.id)?;
+        let onto = self.operations.iter().position(|held| held.id == ask.onto)?;
+        // the place of the one let go on once the carried one is taken out
+        let onto = if onto > from { onto - 1 } else { onto };
+        let at = match ask.place {
+            crate::RowPlace::Before => onto,
+            crate::RowPlace::After => onto + 1,
+        };
+        (ask.id != ask.onto && at != from).then_some(at)
+    }
+
+    /// The operation of `ask` carried to its place ([`CamSection::carried_to`]); nothing where it has none.
+    pub(crate) fn move_operation(&mut self, ask: crate::OperationMoveAsk) {
+        let Some(at) = self.carried_to(ask) else { return };
+        let Some(from) = self.operations.iter().position(|held| held.id == ask.id) else { return };
+        let carried = self.operations.remove(from);
+        self.operations.insert(at, carried);
+    }
+
     /// Takes the operation of `id` out.
     pub(crate) fn take_operation(&mut self, id: OperationId) -> Option<CamOperation> {
         let at = self.operations.iter().position(|held| held.id == id)?;

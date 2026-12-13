@@ -269,11 +269,14 @@ The operations on the records of the CAM section that copy no shape: make, chang
 - `pub(crate) struct RecordStep` - What a record operation made, and the side files it puts and drops: the copies of the kits of setups.
 - `impl RecordStep`
   - `fn of(made: Made) -> RecordStep` - A step that made `made` and touched no side file.
+- `pub enum RowPlace` - Where an operation is carried to in the order of its setup: before the one it is let go on, or after it.
+- `pub struct OperationMoveAsk` - Carry the operation `id` before or after the operation `onto` of its setup: the order they are cut in.
 - `pub struct OperationChangeAsk` - Change the operation `id` to `op`: its place in the plan kept.
 - `pub enum RecordOp` - An operation on a setup or an operation of the section.
 - `pub struct ToolChangeAsk` - Change the tool `id` of the table to `tool`: its id kept, every operation naming it cutting with it.
 - `pub(crate) enum ChainAge` - Which copies of its part a chain may be taken from: an operation made or changed now cuts on the copy the part holds now; one kept by the section may be of a copy before it, stale since its part came in again.
 - `pub(crate) fn refused(section: &CamSection, op: &RecordOp) -> Option<CamRefusal>` - Why `op` may not run on `section`, or `None` when it may.
+- `fn move_refused(section: &CamSection, ask: OperationMoveAsk) -> Option<CamRefusal>` - Why the operation of `ask` may not be carried: either gone, the two of other setups, or carried where it stands in the plan.
 - `fn tool_removal_refused(section: &CamSection, id: CamToolId) -> Option<CamRefusal>` - Why the tool `id` may not be taken out: none such, or an operation names it.
 - `fn tool_change_refused(section: &CamSection, ask: &ToolChangeAsk) -> Option<CamRefusal>` - Why the tool of `ask` may not change: none such, asked as it is (where it came from too), a tool that is none, the same tool as another of the table - two of one number and one cutter are one - or an operation naming it that the tool asked would not cut: a kind it does not serve, a hole it is wider than.
 - `fn setup_change_refused(section: &CamSection, ask: &SetupChangeAsk) -> Option<CamRefusal>` - Why the setup of `ask` may not change: none such, asked as it is, its values, or a part left out an operation of the setup cuts on - the operation would be left on a part its setup no longer holds.
@@ -342,6 +345,8 @@ The CAM section as the program holds it: the parts brought in, each a copy of a 
   - `pub(crate) fn take_setup(&mut self, id: SetupId) -> Option<Setup>` - Takes the setup of `id` out, and its operations with it.
   - `pub(crate) fn fresh_operation(&mut self) -> Option<OperationId>` - A fresh id of an operation, the next one moved past it; `None` when every id was given.
   - `pub(crate) fn put_operation(&mut self, id: OperationId, op: CamOperation)` - Puts `op` under `id`: in its place when the id is held, after the last otherwise.
+  - `pub(crate) fn carried_to(&self, ask: crate::OperationMoveAsk) -> Option<usize>` - THE PLACE IN THE PLAN THE OPERATION OF `ask` IS CARRIED TO, once taken out of it: before or after the one it is let go on; `None` when either is gone or it would stand where it stands - the one rule of a carry, for its check and for the carry itself.
+  - `pub(crate) fn move_operation(&mut self, ask: crate::OperationMoveAsk)` - The operation of `ask` carried to its place ([`CamSection::carried_to`]); nothing where it has none.
   - `pub(crate) fn take_operation(&mut self, id: OperationId) -> Option<CamOperation>` - Takes the operation of `id` out.
 
 ## `qymcad_cam::setup`

@@ -264,3 +264,44 @@ fn a_contour_runs_along_the_chains_of_two_parts_in_the_order_they_are_clicked() 
     assert_eq!(parts.len(), 2, "the contour does not run along both chains: {parts:?}");
     assert_eq!(parts.first().copied(), far_part, "the chain clicked first is not cut first");
 }
+
+/// AN OPERATION CARRIED IN THE PLAN CHANGES THE ORDER OF THE PLAN, from the click: three contours of the block
+/// made,
+/// the row of the third dragged onto the top edge of the row of the first - the third is cut first, as one step undo
+/// takes back.
+#[test]
+fn an_operation_carried_above_another_in_the_plan_stands_before_it() {
+    let mut driver = crate::start("machining-operation-carried");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    let top = top_of_block(0.0);
+    for _ in 0..3 {
+        let run =
+            qymcad_harness::RunOn { aim: &top, command: code!("contour"), ends: qymcad_harness::RunEnds::Applied };
+        qymcad_harness::run_on(&mut driver, run).expect("a contour of the top");
+    }
+    let before: Vec<_> = cam_section(&driver).operations().map(|entry| entry.id).collect();
+    let row = |driver: &Driver, place: u32| {
+        let words = driver.harness().say(
+            &qymcad_phrase::Phrase::new(key!("cam-plan-contour-row")).with("number", qymcad_phrase::Arg::count(place)),
+        );
+        driver.widget(&words).and_then(|node| node.bounds).expect("the row of a contour")
+    };
+    let third = row(&driver, 3);
+    let first = row(&driver, 1);
+    let path = qymcad_harness::DragPath {
+        from: third.center(),
+        to: egui::pos2(first.center().x, first.top() + 2.0),
+        button: qymcad_harness::Button::Primary,
+        steps: None,
+    };
+    driver.drag(&path).expect("the third row dragged onto the first");
+    driver.settle().expect("the program comes to rest");
+    let after: Vec<_> = cam_section(&driver).operations().map(|entry| entry.id).collect();
+    driver.undo().expect("undo");
+    driver.settle().expect("the program comes to rest");
+    let undone: Vec<_> = cam_section(&driver).operations().map(|entry| entry.id).collect();
+    driver.quit();
+    assert_eq!(before.len(), 3, "GUARD: three contours");
+    assert_eq!(after, vec![before[2], before[0], before[1]], "the third is not cut first");
+    assert_eq!(undone, before, "undo does not take the order back");
+}

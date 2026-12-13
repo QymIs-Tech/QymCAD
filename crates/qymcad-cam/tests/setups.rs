@@ -6,63 +6,23 @@
 
 mod common;
 
+use common::{Brought, bring_of, brought, chain, span};
+
 use std::sync::Arc;
 
 use proptest::prelude::*;
 use qymcad_cam::{
-    Bring, CamOp, CamRefusal, CamSection, CamTool, ChainEdge, ChainTaken, ContourRecord, CopyHeld, CurveRun,
-    CurvesTaken, DrillRecord, EngraveRecord, HoleEndKept, HoleTaken, HolesTaken, ImportAsk, IslandTaken, KitBytes,
-    KitCopy, Made, Margins, MarginsAsked, OperationChangeAsk, OperationDraft, OperationKind, PartCopyId, PartExtent,
-    PartSource, PocketRecord, RecordOp, ReimportAsk, RemoveAsk, ResourceText, Setup, SetupAsk, SetupChangeAsk, SetupId,
-    SetupKit, SetupSide, SketchSource, Stock, ToolChangeAsk, ToolOrigin, TopCorner, ZeroAt, apply, check, read_section,
-    write_section,
+    Bring, CamOp, CamRefusal, CamTool, ChainEdge, ChainTaken, ContourRecord, CopyHeld, CurveRun, CurvesTaken,
+    DrillRecord, EngraveRecord, HoleEndKept, HoleTaken, HolesTaken, IslandTaken, KitBytes, KitCopy, Made, Margins,
+    MarginsAsked, OperationChangeAsk, OperationDraft, OperationKind, PartCopyId, PartExtent, PocketRecord, RecordOp,
+    ReimportAsk, RemoveAsk, ResourceText, Setup, SetupAsk, SetupChangeAsk, SetupId, SetupKit, SetupSide, SketchSource,
+    Stock, ToolChangeAsk, ToolOrigin, TopCorner, ZeroAt, apply, check, read_section, write_section,
 };
 use qymcad_curve2::{Curve, Segment2};
-use qymcad_doc::{BodyRef, BodySlot, IdAlloc, Name, NameId, SideName};
+use qymcad_doc::SideName;
 use qymcad_home::ResourceId;
-use qymcad_math::{Bits128, Frame3, Length, Placement, Point2, Point3, Span3, Vec3, tol};
+use qymcad_math::{Bits128, Frame3, Length, Point2, Point3, Span3, Vec3, tol};
 use qymcad_toolpath::InputRefusal;
-
-/// A section with parts brought in, and their ids in the order brought.
-struct Brought {
-    section: CamSection,
-    parts: Vec<PartCopyId>,
-}
-
-/// A section of `extents.len()` parts brought in, each reaching as its box.
-fn brought(extents: &[Span3]) -> Brought {
-    let mut ids = IdAlloc::past(1, None);
-    let component = ids.fresh();
-    let bodies = extents
-        .iter()
-        .map(|extent| {
-            bring_of(
-                PartSource { component, body: BodyRef { node: ids.fresh(), slot: BodySlot { index: 0 } } },
-                *extent,
-            )
-        })
-        .collect();
-    let applied = apply(&CamSection::default(), &CamOp::Import(ImportAsk { bodies })).expect("brought in");
-    let Made::Parts(parts) = applied.made else { panic!("parts brought in") };
-    Brought { section: applied.section, parts }
-}
-
-/// The body of `source` brought in, reaching as `extent`, its copy one byte.
-fn bring_of(source: PartSource, extent: Span3) -> Bring {
-    Bring {
-        source,
-        name: Name::Given(String::from("Part")),
-        recipe: Bits128::of(1),
-        copy: CopyHeld::Taken(Arc::from(vec![1u8])),
-        placed: Placement::IDENTITY,
-        extent,
-    }
-}
-
-/// A box of a corner and a size.
-fn span(corner: Point3, size: Vec3) -> Span3 {
-    Span3 { min: corner, max: Point3 { x: corner.x + size.x, y: corner.y + size.y, z: corner.z + size.z } }
-}
 
 fn point(range: std::ops::Range<f64>) -> impl Strategy<Value = Point3> {
     (range.clone(), range.clone(), range).prop_map(|(x, y, z)| Point3 { x, y, z })
@@ -105,23 +65,6 @@ proptest! {
             prop_assert!((laid.zero.z - s.max.z).abs() <= tol::SAME_POINT.mm, "the zero is off the top");
         }
     }
-}
-
-/// A closed square chain on `part`, or three sides of it.
-fn chain(part: PartCopyId, sides: usize) -> ChainTaken {
-    let c = [
-        Point2 { x: 0.0, y: 0.0 },
-        Point2 { x: 20.0, y: 0.0 },
-        Point2 { x: 20.0, y: 20.0 },
-        Point2 { x: 0.0, y: 20.0 },
-    ];
-    let edges = (0..sides)
-        .map(|k| ChainEdge {
-            name: ron::from_str::<NameId>(&format!("(hash: {k})")).expect("a name"),
-            curve: Curve::Line(Segment2 { from: c[k], to: c[(k + 1) % 4] }),
-        })
-        .collect();
-    ChainTaken { part, imports: 1, plane: Frame3::WORLD, edges }
 }
 
 /// The rows of the records refused in themselves, on the part `one` of `setup`: a contour with no step down, a pocket

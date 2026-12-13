@@ -403,6 +403,7 @@ A record of the Machining's section - a setup, an operation, a tool of the table
   - `fn of_raw(raw: u64) -> Self`
   - `fn unnamed() -> RecordSaid`
 - `impl PlanRecord for SetupId`
+  - `const CARRY: qymcad_tool::ListCarry`
   - `fn row_word(sort: SetupSort) -> Key`
   - `fn icon(sort: SetupSort) -> IconId`
   - `fn button() -> Option<ItemButton>`
@@ -418,6 +419,7 @@ A record of the Machining's section - a setup, an operation, a tool of the table
   - `fn of_raw(raw: u64) -> Self`
   - `fn unnamed() -> RecordSaid`
 - `impl PlanRecord for OperationId`
+  - `const CARRY: qymcad_tool::ListCarry`
   - `fn row_word(sort: OperationSort) -> Key`
   - `fn icon(sort: OperationSort) -> IconId`
   - `fn button() -> Option<ItemButton>` - The program of the operation written into a file.
@@ -442,10 +444,16 @@ A record of the Machining's section - a setup, an operation, a tool of the table
 - `pub(crate) fn reopened<R: SectionRecord>(editing: Editing) -> Option<Named<R>>` - The record a tool reopened holds, when it was reopened on one of `R`.
 - `pub(crate) fn put_of<R: SectionRecord>(named: Named<R>) -> Option<SlotPut>` - The put that names `named` in its slot of a request.
 - `pub(crate) fn named<R: SectionRecord>(request: &SectionRequest) -> Result<R, Refusal>` - THE RECORD OF `R` `request` NAMES in its slot.
+- `pub(crate) fn named_in<R: SectionRecord>(request: &SectionRequest, slot: &str) -> Result<R, Refusal>` - THE RECORD OF `R` `request` NAMES in the slot `slot`: its own slot, or another a request names a second record in (the operation another is carried onto).
 - `pub(crate) fn record_row<R: PlanRecord>(place: usize, named: Named<R>) -> Option<ListItem>` - The row of the record `named`, the `place`-th of its list from 0: named by its place, opened by a double click, taken out by its cross.
 - `pub(crate) fn record_name<R: PlanRecord>(place: usize, sort: R::Sort) -> Phrase` - THE NAME OF A RECORD of `sort` standing `place`-th in its list from 0: its kind and its place from 1 ("Contour 1") - what its row shows and what a file of it is named by.
 - `pub(crate) fn record_picked<R: SectionRecord>(picked: &ListPicked) -> Option<Named<R>>` - The record of `R` a row of a list of a panel names, and its sort; `None` for a row of none.
 - `pub(crate) fn opened<R: SectionRecord>(picked: &ListPicked) -> Option<BenchAsk>` - What a double click on the row of a record asks: its tool reopened on it.
+- `pub(crate) const ONTO: &str` - The slot of the operation another is carried onto, in the request of a carry.
+- `pub(crate) const PLACE: &str` - The mode group of the place a carried operation takes: before or after the one it is let go on.
+- `pub(crate) fn place_code(place: RowPlace) -> &'static str` - The code of the choice of the place `place`.
+- `pub(crate) fn place_asked(request: &SectionRequest) -> Result<RowPlace, Refusal>` - THE PLACE `request` CARRIES AN OPERATION TO: the choice of its group, read back by its code.
+- `pub(crate) fn carried(bench: &WorkbenchId, carry: &qymcad_tool::ListCarried) -> Option<BenchAsk>` - WHAT A CARRY IN THE LIST OF THE OPERATIONS ASKS: the operation carried put before or after the one it is let go on, as one step; `None` for a carry of another list, or into a row.
 - `pub(crate) fn removed<R: SectionRecord>(bench: &WorkbenchId, picked: &ListPicked) -> Option<BenchAsk>` - What the cross of the row of a record asks: the record removed, as one step.
 - `pub(crate) fn record_request<R: SectionRecord>(bench: &WorkbenchId, picked: &ListPicked, step: CamStep) -> Option<BenchAsk>` - THE REQUEST A BUTTON OF THE ROW OF A RECORD MAKES: the operation `step` of the section on the record the row names, as one step; `None` for a row of none.
 
@@ -506,7 +514,7 @@ The Machining's section of the document: the parts brought in as copies of bodie
 
 - `pub(crate) enum CamStep` - What an operation of the section does.
 - `impl CamStep`
-  - `pub(crate) const ALL: [CamStep; 18]` - Every step, in the order they are registered.
+  - `pub(crate) const ALL: [CamStep; 19]` - Every step, in the order they are registered.
   - `pub(crate) fn name(self) -> Key` - The name of the step of the document it makes.
   - `pub(crate) fn code(self) -> &'static str` - The code of the operation.
 - `pub(crate) struct CamSectionOp` - One operation of the Machining's section.

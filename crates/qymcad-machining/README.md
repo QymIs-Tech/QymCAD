@@ -62,6 +62,8 @@ below them; its row "Engraving 1" reopens it, and Enter takes the sketch again a
 The Machining counts the records of its section (`Workbench::section_records`): the parts, the setups and the
 operations.
 
+The row of an operation is carried in the list of the plan before or after another of its setup (`named::carried`,
+the operation of the section "operation-move"): the order they are cut in, as one step.
 A contour runs along a chain of every copy picked, one to a copy, in the order the copies were first picked
 (`chain::chains_of`); a pocket clears inside the chain of one copy.
 A setup is written for a machine chosen first on the bar of "Set up" (the machines of the shelf after "No machine";

@@ -3,7 +3,7 @@
 //! reopened on it or a row of a panel, the request a button of its row makes, and the row of the plan a setup and an
 //! operation stand in.
 
-use qymcad_cam::{CamToolId, OperationId, OperationKind, SetupId};
+use qymcad_cam::{CamToolId, OperationId, OperationKind, RowPlace, SetupId};
 use qymcad_doc::{ItemRef, LaidKind, LaidRef, Refusal};
 use qymcad_phrase::{Arg, Key, Phrase, Said, Tone, key};
 use qymcad_select::Picked;
@@ -46,6 +46,8 @@ pub(crate) trait PlanRecord: SectionRecord {
     fn icon(sort: Self::Sort) -> IconId;
     /// The button its row bears beside its cross, if any.
     fn button() -> Option<ItemButton>;
+    /// How the rows of the list are carried: the operations into a new order, the setups not.
+    const CARRY: qymcad_tool::ListCarry;
 }
 
 /// A record and its sort: what names it as an item and as a row.
@@ -124,6 +126,7 @@ impl SectionRecord for SetupId {
 }
 
 impl PlanRecord for SetupId {
+    const CARRY: qymcad_tool::ListCarry = qymcad_tool::ListCarry::Fixed;
     fn row_word(sort: SetupSort) -> Key {
         match sort {
             SetupSort::Setup => key!("cam-plan-setup-row"),
@@ -174,6 +177,7 @@ impl SectionRecord for OperationId {
 }
 
 impl PlanRecord for OperationId {
+    const CARRY: qymcad_tool::ListCarry = qymcad_tool::ListCarry::Between;
     fn row_word(sort: OperationSort) -> Key {
         match sort {
             OperationSort::Contour => key!("cam-plan-contour-row"),
@@ -232,6 +236,8 @@ pub(crate) enum RecordSaid {
     Operation,
     /// No tool of the table is named to update or remove.
     Tool,
+    /// No place a carried operation takes is chosen.
+    Place,
 }
 
 impl Said for RecordSaid {
@@ -240,12 +246,13 @@ impl Said for RecordSaid {
             RecordSaid::Setup => Phrase::new(key!("cam-no-setup-picked")),
             RecordSaid::Operation => Phrase::new(key!("cam-no-operation-picked")),
             RecordSaid::Tool => Phrase::new(key!("cam-no-tool-picked")),
+            RecordSaid::Place => Phrase::new(key!("cam-move-no-place")),
         }
     }
 
     fn tone(&self) -> Tone {
         match self {
-            RecordSaid::Setup | RecordSaid::Operation | RecordSaid::Tool => Tone::Refusal,
+            RecordSaid::Setup | RecordSaid::Operation | RecordSaid::Tool | RecordSaid::Place => Tone::Refusal,
         }
     }
 }
@@ -295,11 +302,21 @@ pub(crate) fn put_of<R: SectionRecord>(named: Named<R>) -> Option<SlotPut> {
 ///
 /// None is named.
 pub(crate) fn named<R: SectionRecord>(request: &SectionRequest) -> Result<R, Refusal> {
+    named_in::<R>(request, R::SLOT)
+}
+
+/// THE RECORD OF `R` `request` NAMES in the slot `slot`: its own slot, or another a request names a second record in
+/// (the operation another is carried onto).
+///
+/// # Errors
+///
+/// None is named.
+pub(crate) fn named_in<R: SectionRecord>(request: &SectionRequest, slot: &str) -> Result<R, Refusal> {
     let named = |value: &SlotValue| {
         let SlotValue::Item(Picked { item: ItemRef::Laid(laid), .. }) = value else { return None };
         record_of::<R>(*laid).map(|named| named.id)
     };
-    let mut puts = request.picks.iter().filter(|put| put.slot.as_str() == R::SLOT);
+    let mut puts = request.picks.iter().filter(|put| put.slot.as_str() == slot);
     puts.find_map(|put| named(&put.value)).ok_or_else(|| told(&R::unnamed()))
 }
 
@@ -335,6 +352,60 @@ pub(crate) fn record_picked<R: SectionRecord>(picked: &ListPicked) -> Option<Nam
 pub(crate) fn opened<R: SectionRecord>(picked: &ListPicked) -> Option<BenchAsk> {
     let named = record_picked::<R>(picked)?;
     Some(BenchAsk::Tool(ToolRequest::Reopen(ReopenTarget::AddOn(item_of(named)))))
+}
+
+/// The slot of the operation another is carried onto, in the request of a carry.
+pub(crate) const ONTO: &str = "onto";
+/// The mode group of the place a carried operation takes: before or after the one it is let go on.
+pub(crate) const PLACE: &str = "place";
+
+/// The code of the choice of the place `place`.
+pub(crate) fn place_code(place: RowPlace) -> &'static str {
+    match place {
+        RowPlace::Before => "before",
+        RowPlace::After => "after",
+    }
+}
+
+/// THE PLACE `request` CARRIES AN OPERATION TO: the choice of its group, read back by its code.
+///
+/// # Errors
+///
+/// No place chosen, or one of no code.
+pub(crate) fn place_asked(request: &SectionRequest) -> Result<RowPlace, Refusal> {
+    let chosen = request.choices.iter().find(|chosen| chosen.group.as_str() == PLACE);
+    let place = chosen.and_then(|chosen| {
+        [RowPlace::Before, RowPlace::After].into_iter().find(|place| place_code(*place) == chosen.choice.as_str())
+    });
+    place.ok_or_else(|| told(&RecordSaid::Place))
+}
+
+/// WHAT A CARRY IN THE LIST OF THE OPERATIONS ASKS: the operation carried put before or after the one it is let go on,
+/// as one step; `None` for a carry of another list, or into a row.
+pub(crate) fn carried(bench: &WorkbenchId, carry: &qymcad_tool::ListCarried) -> Option<BenchAsk> {
+    let picked = |item: &RowCode| ListPicked { row: carry.row.clone(), item: item.clone() };
+    let moved = record_picked::<OperationId>(&picked(&carry.item))?;
+    let onto = record_picked::<OperationId>(&picked(&carry.onto))?;
+    // a list of operations is carried between its rows (`ListCarry::Between`): its carries are before or after a row,
+    // never into one
+    let place = match carry.zone {
+        qymcad_ops::DropZone::Before => place_code(RowPlace::Before),
+        qymcad_ops::DropZone::After => place_code(RowPlace::After),
+        qymcad_ops::DropZone::Onto => return None,
+    };
+    let onto_put = SlotPut { slot: SlotKey::new(ONTO).ok()?, ..put_of(onto)? };
+    let choice = qymcad_tool::ModeIs {
+        group: qymcad_tool::ModeKey::new(PLACE).ok()?,
+        choice: qymcad_tool::ChoiceKey::new(place).ok()?,
+    };
+    Some(BenchAsk::Section(SectionRequest {
+        bench: bench.clone(),
+        op: OpCode::new(CamStep::MoveOperation.code()).ok()?,
+        choices: vec![choice],
+        switches: Vec::new(),
+        values: Vec::new(),
+        picks: vec![put_of(moved)?, onto_put],
+    }))
 }
 
 /// What the cross of the row of a record asks: the record removed, as one step.

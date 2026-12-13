@@ -8,12 +8,12 @@ use std::sync::Arc;
 use crate::chain::{ChainRead, SectionHeld};
 use crate::cuts::operation_asked;
 use crate::drills::found_asked;
-use crate::named::{OperationSort, named};
+use crate::named::{OperationSort, named, named_in};
 use crate::setups::{asked, machine_asked};
 use crate::tools::updated;
 use qymcad_cam::{
-    Bring, CamOp, CamSection, CopyHeld, ImportAsk, OperationChangeAsk, OperationDraft, OperationId, PartCopyId,
-    PartSource, RecordOp, ReimportAsk, RemoveAsk, Setup, SetupAsk, SetupChangeAsk, SetupId, read_section,
+    Bring, CamOp, CamSection, CopyHeld, ImportAsk, OperationChangeAsk, OperationDraft, OperationId, OperationMoveAsk,
+    PartCopyId, PartSource, RecordOp, ReimportAsk, RemoveAsk, Setup, SetupAsk, SetupChangeAsk, SetupId, read_section,
 };
 use qymcad_doc::{AnyId, BodyRef, DocView, ItemRef, Refusal, RefusalPlace, Section, SectionChange, part_of_body};
 use qymcad_math::Box3;
@@ -43,6 +43,8 @@ pub(crate) enum CamStep {
     Change(OperationSort),
     /// Remove the operation named.
     RemoveOperation,
+    /// Carry the operation named before or after another of its setup.
+    MoveOperation,
     /// Find every hole of the copy picked and add a drilling to each diameter, as one step.
     FindHoles,
     /// Take the tool of the table named out: one no operation cuts with.
@@ -53,7 +55,7 @@ pub(crate) enum CamStep {
 
 impl CamStep {
     /// Every step, in the order they are registered.
-    pub(crate) const ALL: [CamStep; 18] = [
+    pub(crate) const ALL: [CamStep; 19] = [
         CamStep::Import,
         CamStep::Reimport,
         CamStep::Remove,
@@ -69,6 +71,7 @@ impl CamStep {
         CamStep::Add(OperationSort::Engrave),
         CamStep::Change(OperationSort::Engrave),
         CamStep::RemoveOperation,
+        CamStep::MoveOperation,
         CamStep::FindHoles,
         CamStep::RemoveTool,
         CamStep::UpdateTool,
@@ -92,6 +95,7 @@ impl CamStep {
             CamStep::Add(OperationSort::Engrave) => key!("cam-step-engrave"),
             CamStep::Change(OperationSort::Engrave) => key!("cam-step-engrave-change"),
             CamStep::RemoveOperation => key!("cam-step-operation-remove"),
+            CamStep::MoveOperation => key!("cam-step-operation-move"),
             CamStep::FindHoles => key!("cam-step-find-holes"),
             CamStep::RemoveTool => key!("cam-step-tool-remove"),
             CamStep::UpdateTool => key!("cam-step-tool-update"),
@@ -116,6 +120,7 @@ impl CamStep {
             CamStep::Add(OperationSort::Engrave) => "engrave",
             CamStep::Change(OperationSort::Engrave) => "engrave-change",
             CamStep::RemoveOperation => "operation-remove",
+            CamStep::MoveOperation => "operation-move",
             CamStep::FindHoles => "find-holes",
             CamStep::RemoveTool => "tool-remove",
             CamStep::UpdateTool => "tool-update",
@@ -302,6 +307,12 @@ impl CamSectionOp {
                 Ok(CamOp::Record(RecordOp::ChangeOperation(OperationChangeAsk { id, op })))
             }
             CamStep::RemoveOperation => Ok(CamOp::Record(RecordOp::RemoveOperation(named(request)?))),
+            CamStep::MoveOperation => {
+                let place = crate::named::place_asked(request)?;
+                let id: OperationId = named(request)?;
+                let onto: OperationId = named_in(request, crate::named::ONTO)?;
+                Ok(CamOp::Record(RecordOp::MoveOperation(OperationMoveAsk { id, onto, place })))
+            }
             CamStep::FindHoles => Ok(CamOp::Record(RecordOp::AddOperations(found_asked(request, read)?.operations()))),
             CamStep::RemoveTool => Ok(CamOp::Record(RecordOp::RemoveTool(named(request)?))),
             CamStep::UpdateTool => Ok(CamOp::Record(RecordOp::ChangeTool(updated(named(request)?, read)?))),
@@ -331,6 +342,7 @@ impl SectionOp for CamSectionOp {
             | CamStep::Add(_)
             | CamStep::Change(_)
             | CamStep::RemoveOperation
+            | CamStep::MoveOperation
             | CamStep::FindHoles
             | CamStep::RemoveTool
             | CamStep::UpdateTool => Vec::new(),

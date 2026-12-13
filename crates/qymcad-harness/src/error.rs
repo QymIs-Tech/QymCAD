@@ -149,6 +149,13 @@ pub enum DriverError {
         /// The size of the copy brought in; `None` when none is, or it holds no measure.
         size: Option<qymcad_math::Vec3>,
     },
+    /// The operations of the plan are not in the order a carry asked.
+    OrderNotCarried {
+        /// The order before, by the raw ids.
+        before: Vec<u64>,
+        /// The order after the carry.
+        carried: Vec<u64>,
+    },
     /// The setup holds no copy of the machine chosen on its bar.
     MachineNotKept {
         /// The kit it holds, as written for the report.
@@ -227,6 +234,9 @@ impl fmt::Display for DriverError {
             DriverError::SetupNotChanged { side } => write!(f, "the setup changed holds the side margin {side:?}"),
             DriverError::CopyOfAnother { size } => write!(f, "the copy brought in is of another part: {size:?}"),
             DriverError::ToolsHeld { count } => write!(f, "the table of tools holds {count} tools"),
+            DriverError::OrderNotCarried { before, carried } => {
+                write!(f, "the order of the operations {before:?} carried as {carried:?}")
+            }
             DriverError::MachineNotKept { kit } => write!(f, "the setup keeps no copy of the machine chosen: {kit}"),
             DriverError::SectionHolds { code, sides, records } => {
                 write!(f, "the section {code} holds {sides} side files and {records} records")
