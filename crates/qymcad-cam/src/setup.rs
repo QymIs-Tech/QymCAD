@@ -1,10 +1,10 @@
 //! A setup of the Machining: which parts it machines, the stock they are cut from, the work zero of the machine and the
-//! controller its programs are written for. The one job owned here: the data of a setup and the one measure of it -
-//! the box of its stock grown from the copies of its parts and the point of its zero on that box - read by the check
-//! of an operation, the view, a tool's preview and the toolpaths alike.
+//! machine and controller its programs are written for (`SetupKit`). The one job owned here: the data of a setup and
+//! the one measure of it - the box of its stock grown from the copies of its parts and the point of its zero on that
+//! box - read by the check of an operation, the view, a tool's preview and the toolpaths alike.
 
 use qymcad_home::ResourceId;
-use qymcad_math::{Length, Point3, Span3};
+use qymcad_math::{Bits128, Length, Point3, Span3};
 use qymcad_toolpath::WorkOffset;
 use serde::{Deserialize, Serialize};
 
@@ -135,6 +135,7 @@ impl ZeroAt {
 
 /// What a setup is made of: what a tool asks and what the section keeps.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "SetupStored", into = "SetupStored")]
 pub struct Setup {
     /// The parts it machines, each once, by id; one at least. Kept in the order of their ids.
     pub parts: Vec<PartCopyId>,
@@ -144,8 +145,120 @@ pub struct Setup {
     pub zero: ZeroAt,
     /// The work offset that holds the zero on the machine.
     pub offset: WorkOffset,
-    /// The controller its programs are written for, by the id of its description: the post's own id of a controller.
+    /// The machine and the controller its programs are written for.
+    pub kit: SetupKit,
+}
+
+/// THE MACHINE AND THE CONTROLLER A SETUP IS WRITTEN FOR.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SetupKit {
+    /// A controller of the shelf by its id, no machine: a setup of a section of version 5 or before, or one made with
+    /// no machine chosen; its programs are written with the controller of the shelf of that id, no machine checked.
+    Unbound {
+        /// The controller, by the post's own id of it.
+        controller: ResourceId,
+    },
+    /// A copy of the machine and of its controller kept in two side files of the section ([`crate::kit_name`]), so
+    /// the setup writes as it did when the person's files are gone. The section writes it, from the bytes asked.
+    Copied(KitCopy),
+}
+
+/// The copy of a machine and of its controller a setup keeps.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KitCopy {
+    /// The id of the machine.
+    pub machine: ResourceId,
+    /// The id of the controller.
     pub controller: ResourceId,
+    /// How many times the copy was taken since the setup last had a machine: the side files of the copy are named by
+    /// it, so a copy taken again puts files of new names; one taken after the setup went without a machine counts from
+    /// 1 again.
+    pub rev: u32,
+    /// The digest of the bytes of the machine.
+    pub machine_print: Bits128,
+    /// The digest of the bytes of the controller.
+    pub controller_print: Bits128,
+}
+
+impl SetupKit {
+    /// The controller the setup writes for, by its id.
+    #[must_use]
+    pub fn controller(&self) -> &ResourceId {
+        match self {
+            SetupKit::Unbound { controller } | SetupKit::Copied(KitCopy { controller, .. }) => controller,
+        }
+    }
+
+    /// The machine the setup writes for, by its id; `None` for one with no machine.
+    #[must_use]
+    pub fn machine(&self) -> Option<&ResourceId> {
+        match self {
+            SetupKit::Unbound { .. } => None,
+            SetupKit::Copied(copy) => Some(&copy.machine),
+        }
+    }
+}
+
+/// A setup as a file keeps it: since version 6 with its kit, before with the id of its controller alone. Written and
+/// read by this one shape, so what is written reads back.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SetupStored {
+    parts: Vec<PartCopyId>,
+    stock: Stock,
+    zero: ZeroAt,
+    offset: WorkOffset,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    kit: Option<SetupKit>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "bare_id")]
+    controller: Option<ResourceId>,
+}
+
+/// The id of the controller as version 5 wrote it: bare, not as an option.
+fn bare_id<'de, D: serde::Deserializer<'de>>(read: D) -> Result<Option<ResourceId>, D::Error> {
+    ResourceId::deserialize(read).map(Some)
+}
+
+impl From<Setup> for SetupStored {
+    fn from(setup: Setup) -> SetupStored {
+        SetupStored {
+            parts: setup.parts,
+            stock: setup.stock,
+            zero: setup.zero,
+            offset: setup.offset,
+            kit: Some(setup.kit),
+            controller: None,
+        }
+    }
+}
+
+/// Why a setup kept in a file is none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SetupStoredFault {
+    /// Neither a kit nor a controller, or both.
+    NoKit,
+}
+
+impl std::fmt::Display for SetupStoredFault {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            SetupStoredFault::NoKit => f.write_str("a setup names neither a kit nor a controller, or both"),
+        }
+    }
+}
+
+impl TryFrom<SetupStored> for Setup {
+    type Error = SetupStoredFault;
+
+    /// The step of a setup of version 5 or before to version 6: the id of its controller is a kit of no machine.
+    fn try_from(stored: SetupStored) -> Result<Setup, SetupStoredFault> {
+        let kit = match (stored.kit, stored.controller) {
+            (Some(kit), None) => kit,
+            (None, Some(controller)) => SetupKit::Unbound { controller },
+            (Some(_), Some(_)) | (None, None) => return Err(SetupStoredFault::NoKit),
+        };
+        Ok(Setup { parts: stored.parts, stock: stored.stock, zero: stored.zero, offset: stored.offset, kit })
+    }
 }
 
 impl Setup {
@@ -157,7 +270,7 @@ impl Setup {
             stock: Stock::AroundParts(Margins::DEFAULT),
             zero: ZeroAt::DEFAULT,
             offset: WorkOffset::FIRST,
-            controller: Setup::first_controller(),
+            kit: SetupKit::Unbound { controller: Setup::first_controller() },
         }
     }
 

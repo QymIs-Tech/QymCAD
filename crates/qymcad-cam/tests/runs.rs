@@ -14,13 +14,15 @@ use std::sync::Arc;
 use proptest::prelude::*;
 use qymcad_cam::{
     Bring, CamOp, CamRefusal, CamSection, CamTool, ChainEdge, ChainTaken, ContourRecord, CopyHeld, CurveRun,
-    CurvesTaken, DrillRecord, EngraveRecord, HoleEndKept, HoleTaken, HolesTaken, ImportAsk, IslandTaken, Made, Margins,
-    MarginsAsked, OperationChangeAsk, OperationDraft, OperationId, OperationKind, PartCopyId, PartExtent, PartSource,
-    PocketRecord, RecordOp, ReimportAsk, RemoveAsk, SECTION_VERSION, Setup, SetupChangeAsk, SetupId, SketchSource,
-    ZeroAt, apply, check, copy_name, read_section, write_section,
+    CurvesTaken, DrillRecord, EngraveRecord, HoleEndKept, HoleTaken, HolesTaken, ImportAsk, IslandTaken, KitBytes,
+    KitPart, Made, Margins, MarginsAsked, OperationChangeAsk, OperationDraft, OperationId, OperationKind, PartCopyId,
+    PartExtent, PartSource, PocketRecord, RecordOp, ReimportAsk, RemoveAsk, ResourceText, SECTION_VERSION, Setup,
+    SetupAsk, SetupChangeAsk, SetupId, SetupKit, SketchSource, ZeroAt, apply, check, copy_name, kit_name, read_section,
+    write_section,
 };
 use qymcad_curve2::{Closure, Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, ComponentRec, Id, IdAlloc, Name, NameId, Node, Section};
+use qymcad_home::ResourceId;
 use qymcad_math::{Bits128, Frame3, Length, Point2, Point3, Span3, Unit3, tol};
 
 /// The bodies of the CAD the runs bring in: four bodies of two parts.
@@ -117,13 +119,15 @@ enum OpDraw {
     RemoveOperation { id: u64 },
 }
 
-/// A setup drawn: its parts by their places, the margins (out of range at 9) and the zero by its place.
+/// A setup drawn: its parts by their places, the margins (out of range at 9), the zero by its place, and the copy of
+/// a machine asked with it (none at 0, one of two texts else).
 #[derive(Clone, Debug)]
 struct SetupDraw {
     parts: Vec<u64>,
     side: u8,
     top: u8,
     zero: usize,
+    copy: u8,
 }
 
 /// An operation drawn: the setup and the part by their places, its kind, the chain and the step (refused at 0).
@@ -170,12 +174,8 @@ fn body_draw() -> impl Strategy<Value = BodyDraw> {
 }
 
 fn setup_draw() -> impl Strategy<Value = SetupDraw> {
-    (prop::collection::vec(0u64..4, 0..4), 0u8..10, 0u8..10, 0usize..5).prop_map(|(parts, side, top, zero)| SetupDraw {
-        parts,
-        side,
-        top,
-        zero,
-    })
+    (prop::collection::vec(0u64..4, 0..4), 0u8..10, 0u8..10, 0usize..5, 0u8..3)
+        .prop_map(|(parts, side, top, zero, copy)| SetupDraw { parts, side, top, zero, copy })
 }
 
 fn closure_draw() -> impl Strategy<Value = Closure> {
@@ -230,6 +230,23 @@ fn setup_of(section: &CamSection, draw: &SetupDraw) -> Setup {
         zero: ZeroAt::ALL[draw.zero % ZeroAt::ALL.len()],
         ..Setup::of(parts)
     }
+}
+
+/// The copy of a machine a draw asks: none at 0, else one of two texts of a machine and its controller.
+fn copy_of(draw: &SetupDraw) -> Option<KitBytes> {
+    let text = |id: &'static str, bytes: String| ResourceText {
+        id: ResourceId::declared(id),
+        bytes: Arc::from(bytes.as_bytes()),
+    };
+    (draw.copy > 0).then(|| KitBytes {
+        machine: text("my-router", format!("machine {}", draw.copy)),
+        controller: text("grbl", format!("controller {}", draw.copy)),
+    })
+}
+
+/// The setup a draw asks, with its copy.
+fn ask_of(section: &CamSection, draw: &SetupDraw) -> SetupAsk {
+    SetupAsk { setup: setup_of(section, draw), copy: copy_of(draw) }
 }
 
 /// Margins of any values, as a file could hold them: the reader and the check judge them, not the maker.
@@ -305,10 +322,10 @@ fn op_of(world: &World, section: &CamSection, draw: &OpDraw) -> CamOp {
         OpDraw::Import(bodies) => CamOp::Import(ImportAsk { bodies: bodies.iter().map(bring).collect() }),
         OpDraw::Reimport { id, body } => CamOp::Reimport(ReimportAsk { part: pick(section, *id), body: bring(body) }),
         OpDraw::Remove { id } => CamOp::Remove(RemoveAsk { part: pick(section, *id) }),
-        OpDraw::AddSetup(setup) => CamOp::Record(RecordOp::AddSetup(setup_of(section, setup))),
+        OpDraw::AddSetup(setup) => CamOp::Record(RecordOp::AddSetup(ask_of(section, setup))),
         OpDraw::ChangeSetup { id, setup } => CamOp::Record(RecordOp::ChangeSetup(SetupChangeAsk {
             id: pick_setup(section, *id),
-            setup: setup_of(section, setup),
+            ask: ask_of(section, setup),
         })),
         OpDraw::RemoveSetup { id } => CamOp::Record(RecordOp::RemoveSetup(pick_setup(section, *id))),
         OpDraw::AddOperation(op) => CamOp::Record(RecordOp::AddOperation(operation_of(section, *op))),
@@ -373,12 +390,19 @@ proptest! {
             let distinct: BTreeSet<BodyRef> = bodies.iter().copied().collect();
             prop_assert_eq!(bodies.len(), distinct.len(), "two parts of one body");
             prop_assert!(section.whole(), "the section does not hold its invariants");
-            let wanted: BTreeSet<String> = section
+            let mut wanted: BTreeSet<String> = section
                 .parts()
                 .map(|entry| copy_name(entry.id, entry.part.imports).expect("a name").as_str().to_owned())
                 .collect();
+            for entry in section.setups() {
+                if let SetupKit::Copied(copy) = &entry.setup.kit {
+                    for part in [KitPart::Machine, KitPart::Controller] {
+                        wanted.insert(kit_name(entry.id, copy.rev, part).expect("a name").as_str().to_owned());
+                    }
+                }
+            }
             let held: BTreeSet<String> = files.sides().map(|side| side.name.as_str().to_owned()).collect();
-            prop_assert_eq!(&held, &wanted, "the side files are not the copies of the parts");
+            prop_assert_eq!(&held, &wanted, "the side files are not the copies of the parts and of the machines");
             let read = read_section(files.main());
             prop_assert_eq!(read, Ok(section.clone()), "the main bytes do not read back");
             for entry in section.setups() {

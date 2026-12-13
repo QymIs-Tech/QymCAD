@@ -13,6 +13,7 @@ mod drills;
 mod engrave_tool;
 mod engraves;
 mod find_tool;
+mod kit;
 mod laid;
 mod marks;
 mod named;
@@ -85,7 +86,15 @@ impl MachiningBench {
     /// THE PROGRAM OF `operation` WRITTEN: its file offered to the chooser, or why it is not written, said.
     fn written(&self, view: &BenchView<'_>, operation: qymcad_cam::OperationId) -> BenchAsk {
         let file = section::held_in(view.doc, &self.section).and_then(|section| {
-            output::file_of(&section, operation, output::Writing { words: view.words, shelves: view.shelves })
+            output::file_of(
+                &section,
+                operation,
+                output::Writing {
+                    words: view.words,
+                    sides: view.doc.section(self.section.code()),
+                    shelves: view.shelves,
+                },
+            )
         });
         match file {
             Ok(file) => BenchAsk::Export(file),

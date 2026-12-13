@@ -29,7 +29,10 @@ use crate::command::{BarCommand, bar_row};
 use crate::laid::copy_item;
 use crate::named::{SetupSort, kind_of, put_of, record_of, reopened};
 use crate::section::{CamStep, held_in, told};
-use crate::setups::{CONTROLLER, PARTS, SIDE, SetupSaid, TOP, ZERO, asked, picked_copy, zero_code};
+use crate::setups::{
+    CONTROLLER, MACHINE, NO_MACHINE, PARTS, SIDE, SetupSaid, TOP, ZERO, asked, picked_copy, zero_code,
+};
+use crate::tool_parts::FirstChoice;
 
 /// The code of the tool and of its command.
 pub(crate) const TOOL: &str = "setup";
@@ -59,6 +62,7 @@ pub(crate) struct SetupTool {
     top: FieldKey,
     zero: ModeKey,
     controller: ModeKey,
+    machine: ModeKey,
     side_arrow: HandleKey,
     top_arrow: HandleKey,
     add: OpCode,
@@ -85,6 +89,7 @@ impl SetupTool {
         let top = FieldKey::new(TOP)?;
         let zero = ModeKey::new(ZERO)?;
         let controller = ModeKey::new(CONTROLLER)?;
+        let machine = ModeKey::new(MACHINE)?;
         let side_arrow = HandleKey::new(SIDE_ARROW)?;
         let top_arrow = HandleKey::new(TOP_ARROW)?;
         let add = OpCode::new(CamStep::AddSetup.code())?;
@@ -108,7 +113,11 @@ impl SetupTool {
             id: qymcad_tool::kit::tool_id(bench, TOOL)?,
             head: head(key!("cam-setup"), IconId::MachiningSetup, "machining/02-setup")?,
             flow: Flow::Command,
-            modes: vec![zero_group, controller_group(&controller)?],
+            modes: vec![
+                machine_group(&machine)?,
+                zero_group,
+                controller_group(KitKeys { machine: &machine, controller: &controller })?,
+            ],
             switches: Vec::new(),
             presses: Vec::new(),
             slots: vec![parts_slot(&parts)],
@@ -142,6 +151,7 @@ impl SetupTool {
             top,
             zero,
             controller,
+            machine,
             side_arrow,
             top_arrow,
             add,
@@ -176,7 +186,7 @@ impl SetupTool {
             };
             values.push(FieldSet { field: field.clone(), input: ValueInput::Literal(number) });
         }
-        let choices = [&self.zero, &self.controller]
+        let choices = [&self.machine, &self.zero, &self.controller]
             .into_iter()
             .filter_map(|group| {
                 state.choice(group).map(|choice| ModeIs { group: group.clone(), choice: choice.clone() })
@@ -210,9 +220,20 @@ impl SetupTool {
     }
 }
 
-/// THE GROUP OF THE CONTROLLER on the bar: the spec holds the built-in controller a fresh setup is written for, the
-/// take lists every controller of the shelf ([`SetupTool::controllers`]).
-fn controller_group(controller: &ModeKey) -> Result<ModeGroup, KitFault> {
+/// THE GROUP OF THE MACHINE on the bar, first: the spec holds no machine, the take lists every machine of the shelf
+/// after it ([`SetupTool::shelf_choices`]).
+fn machine_group(machine: &ModeKey) -> Result<ModeGroup, KitFault> {
+    NO_MACHINE_CHOICE.group(machine, key!("cam-setup-machine"))
+}
+
+/// No machine, first in the group "Machine".
+const NO_MACHINE_CHOICE: FirstChoice = FirstChoice { code: NO_MACHINE, word: key!("cam-setup-machine-none") };
+
+/// THE GROUP OF THE CONTROLLER on the bar, shown while no machine is chosen - a machine names its own controller: the
+/// spec holds the built-in controller a fresh setup is written for, the take lists every controller of the shelf
+/// ([`SetupTool::shelf_choices`]).
+fn controller_group(keys: KitKeys<'_>) -> Result<ModeGroup, KitFault> {
+    let KitKeys { machine, controller } = keys;
     let first = ChoiceKey::new(Setup::first_controller().as_str())?;
     let choices = vec![ModeChoice {
         key: first.clone(),
@@ -220,16 +241,37 @@ fn controller_group(controller: &ModeKey) -> Result<ModeGroup, KitFault> {
         icon: None,
         hint: None,
     }];
+    let no_machine = Condition::Mode(ModeIs { group: machine.clone(), choice: ChoiceKey::new(NO_MACHINE)? });
     Ok(ModeGroup {
         caption: Some(builtin(key!("cam-setup-controller"))),
+        shown: Shown::When(no_machine),
         ..ModeGroup::plain(controller.clone(), choices, first)
     })
 }
 
-/// The key of the choice of the controller `id` on the bar; `None` for an id that is no code, which the bar cannot
-/// list.
-fn controller_key(id: &qymcad_home::ResourceId) -> Option<ChoiceKey> {
+/// The key of the choice of the resource `id` on the bar; `None` for an id that is no code, which the bar cannot list.
+fn shelf_key(id: &qymcad_home::ResourceId) -> Option<ChoiceKey> {
     ChoiceKey::new(id.as_str()).ok()
+}
+
+/// The groups of the bar of the machine and of the controller.
+#[derive(Clone, Copy)]
+struct KitKeys<'a> {
+    /// The group of the machine.
+    machine: &'a ModeKey,
+    /// The group of the controller.
+    controller: &'a ModeKey,
+}
+
+/// A group of the bar listing a kind of the shelf.
+#[derive(Clone)]
+struct ShelfGroup<'a> {
+    /// The group.
+    group: &'a ModeKey,
+    /// The kind of the shelf.
+    kind: qymcad_home::ResourceKind,
+    /// The choice listed before the shelf.
+    first: Option<LiveChoice>,
 }
 
 /// The group of the place of the zero on the bar: every place, the front left corner of the top first.
@@ -264,17 +306,38 @@ fn parts_slot(parts: &SlotKey) -> SlotSpec {
 }
 
 impl SetupTool {
-    /// THE CONTROLLERS OF THE SHELF as the choices of their group: each by its id, named as its author named it, one
-    /// whose id is no code left out; the controller chosen now listed by its id when the shelf no longer holds it (a
-    /// setup reopened whose controller's file is gone), so the bar shows what the setup is written for.
-    fn controllers(&self, state: &ToolState, read: &ToolRead<'_>) -> LiveChoices {
-        let choices = read
+    /// THE RESOURCES OF `kind` ON THE SHELF as the choices of `group`, after `first`: each by its id, named as its
+    /// author named it, one whose id is no code left out; the one chosen now listed by its id when the shelf no longer
+    /// holds it (a setup reopened whose file is gone), so the bar shows what the setup is written for. The controllers
+    /// and the machines alike.
+    fn shelf_choices(at: ShelfGroup<'_>, state: &ToolState, read: &ToolRead<'_>) -> LiveChoices {
+        let listed = read
             .shelves
-            .items(qymcad_home::ResourceKind::Controller)
+            .items(at.kind)
             .iter()
-            .filter_map(|item| Some(LiveChoice { key: controller_key(&item.id)?, name: item.name.clone() }))
-            .collect();
-        LiveChoices::keeping(self.controller.clone(), choices, state.choice(&self.controller))
+            .filter_map(|item| Some(LiveChoice { key: shelf_key(&item.id)?, name: item.name.clone() }));
+        let choices = at.first.into_iter().chain(listed).collect();
+        LiveChoices::keeping(at.group.clone(), choices, state.choice(at.group))
+    }
+
+    /// The live lists of the bar: the machines after no machine, the controllers.
+    fn live(&self, state: &ToolState, read: &ToolRead<'_>) -> Vec<LiveChoices> {
+        let first = NO_MACHINE_CHOICE.live();
+        let machine = ShelfGroup { group: &self.machine, kind: qymcad_home::ResourceKind::Machine, first };
+        let controller =
+            ShelfGroup { group: &self.controller, kind: qymcad_home::ResourceKind::Controller, first: None };
+        vec![SetupTool::shelf_choices(machine, state, read), SetupTool::shelf_choices(controller, state, read)]
+    }
+
+    /// The machine and the controller of `kit` chosen in `state`: a setup of no machine by its controller.
+    fn kit_chosen(&self, state: &mut ToolState, kit: &qymcad_cam::SetupKit) {
+        let machine = kit.machine().and_then(shelf_key).or_else(|| ChoiceKey::new(NO_MACHINE).ok());
+        if let Some(chosen) = machine {
+            state.modes.insert(self.machine.clone(), chosen);
+        }
+        if let Some(chosen) = shelf_key(kit.controller()) {
+            state.modes.insert(self.controller.clone(), chosen);
+        }
     }
 
     /// The setup the tool changes: the one it reopened, as the section holds it; a fresh one while it makes one.
@@ -333,13 +396,13 @@ impl Tool for SetupTool {
     /// set up one part.
     fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
         let mut state = usual::start_from_selection(&self.spec, start);
-        // a fresh setup is written for the controller of the last setup made: over the choice the tool kept, which the
-        // spec's one built-in choice could not hold past the first controller anyway
+        // a fresh setup is written for the machine and the controller of the last setup made: over the choices the tool
+        // kept, which the spec's one built-in choice could not hold past the first anyway
         let last = held_in(read.doc, &self.section)
             .ok()
-            .and_then(|held| held.setups().last().map(|entry| entry.setup.controller.clone()));
-        if let Some(chosen) = last.as_ref().and_then(controller_key) {
-            state.modes.insert(self.controller.clone(), chosen);
+            .and_then(|held| held.setups().last().map(|entry| entry.setup.kit.clone()));
+        if let Some(kit) = last {
+            self.kit_chosen(&mut state, &kit);
         }
         let mut copies: Vec<SlotValue> = Vec::new();
         for value in state.values(&self.parts) {
@@ -390,7 +453,7 @@ impl Tool for SetupTool {
     /// The live preview: the stock a veil over the copies with its edges, the three axes of the zero; and the two
     /// arrows whose fields are the margins, on the right face and on the top of the stock.
     fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
-        let choices = vec![self.controllers(state, read)];
+        let choices = self.live(state, read);
         let Some(laid) = self.drafted(state, read) else { return Derived { choices, ..Derived::default() } };
         let stock = laid.stock;
         let look =
@@ -456,9 +519,7 @@ impl Tool for SetupTool {
         if let Some(chosen) = self.zeros.iter().find(|choice| choice.at == setup.zero) {
             state.modes.insert(self.zero.clone(), chosen.key.clone());
         }
-        if let Some(chosen) = controller_key(&setup.controller) {
-            state.modes.insert(self.controller.clone(), chosen);
-        }
+        self.kit_chosen(&mut state, &setup.kit);
         Ok(state)
     }
 
@@ -509,7 +570,8 @@ impl SetupTool {
             sequences: Vec::new(),
             reopened: Vec::new(),
             words: Vec::new(),
-            // every place of the zero makes the setup
+            // every place of the zero makes the setup; a machine is a choice of the shelf, listed live, which a
+            // contract cannot name: the window probes of the shelf and the chain of real use choose it
             modes: ZeroAt::ALL
                 .into_iter()
                 .map(|place| {

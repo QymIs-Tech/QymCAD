@@ -18,7 +18,20 @@ first offset **G54**). Choose the **Controller** the programs of the setup are w
 **LinuxCNC**, **Fanuc 0i**, **Mach3**, **Mach4 Mill**, **Haas NGC**, **Sinumerik (ISO)**, **Sinumerik**), and your
 own controller files put in the folder of the controllers of your program folder, by the names they give themselves -
 a file put there is read at the next start of the program, and one that does not read is said then.
-A new setup takes the controller of the setup made before it.
+A new setup takes the machine and the controller of the setup made before it.
+
+## The machine
+
+Choose the **Machine** first on the bar: **No machine** writes for the **Controller** you choose and checks nothing of
+a machine; a machine - **Router (any size)**, **Mill (any size)** or your own machine file put in the folder of the
+machines of your program folder - names its own controller, and the bar shows no controller then. When the setup is
+made, a copy of the machine and of its controller is kept in the project: its programs are written the same on
+another computer, or when your files are gone. Reopen the setup and press Enter to take your changed machine file into
+the project; while the file is gone or does not read, the setup keeps the copy it has.
+
+Before a program is written, it is held against the machine as far as the machine file says: the path along each axis
+against how far the axis travels, the speed of the spindle against its range, the feeds against the fastest the
+machine feeds, the tool number against the pockets of its changer.
 
 Press Enter to make the setup, as one step: **Undo** takes it back. Esc leaves without making it. The stock and the
 zero stay in the view while you work in the Machining; a click on the stock reaches the part inside.
@@ -36,5 +49,12 @@ row removes the setup and its operations; its parts stay brought in. **Undo** ta
 - **"Missed: click a part on the table".** The click was on empty space. Click a part brought in, or press Esc.
 - **"Select a part on the table".** What was picked is not a part brought into the machining: the table, for one.
 - **"A margin of the stock must be from 0 to 1000 mm".** Type a smaller margin.
+- **"The path runs ... past the ... the axis travels".** Split the work into setups, or choose a larger machine.
+- **"The machine chosen is neither built in nor among your machine files".** Put the machine file back in the folder
+  of the machines, or choose another machine.
+- **"The controller the machine names is neither built in nor among your controller files".** Put its controller file
+  back in the folder of the controllers, or correct the machine file.
+- **"The copy of the machine kept with the setup cannot be read".** Open the setup from its row and choose its machine
+  again.
 - **"The part was brought in by an older version".** Bring the part in again from its row in the **Work plan**, then
   make the setup.

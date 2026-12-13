@@ -62,6 +62,13 @@ below them; its row "Engraving 1" reopens it, and Enter takes the sketch again a
 The Machining counts the records of its section (`Workbench::section_records`): the parts, the setups and the
 operations.
 
+A setup is written for a machine chosen first on the bar of "Set up" (the machines of the shelf after "No machine";
+the group of the controller shown only with no machine, as a machine names its own controller): Enter asks the copy of
+the machine and of its controller off the shelf, each read by its kind's reader where it enters (`kit.rs`); a machine
+no longer on the shelf writes on by the copy the setup keeps. A program is written by the kit of its setup - the copy,
+or the controller of the shelf for a setup of no machine - and held against its machine first (`Machine::refused`,
+the box of its path as the view draws it): what does not fit is refused in words, no file offered.
+
 An operation is cut with a tool of the table of its section, chosen on its bar from a live list (`tools.rs`): a fresh
 tool of the diameter typed, a tool of the table as it is, or a cutter of a library of the shelf copied into the table
 under the next number, where it came from kept; a reopened operation opens on its own tool.

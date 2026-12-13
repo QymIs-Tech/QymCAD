@@ -9,11 +9,11 @@ use crate::chain::{ChainRead, SectionHeld};
 use crate::cuts::operation_asked;
 use crate::drills::found_asked;
 use crate::named::{OperationSort, named};
-use crate::setups::asked;
+use crate::setups::{asked, machine_asked};
 use crate::tools::updated;
 use qymcad_cam::{
     Bring, CamOp, CamSection, CopyHeld, ImportAsk, OperationChangeAsk, OperationDraft, OperationId, PartCopyId,
-    PartSource, RecordOp, ReimportAsk, RemoveAsk, Setup, SetupChangeAsk, SetupId, read_section,
+    PartSource, RecordOp, ReimportAsk, RemoveAsk, Setup, SetupAsk, SetupChangeAsk, SetupId, read_section,
 };
 use qymcad_doc::{AnyId, BodyRef, DocView, ItemRef, Refusal, RefusalPlace, Section, SectionChange, part_of_body};
 use qymcad_math::Box3;
@@ -255,6 +255,12 @@ struct PickedPart {
 }
 
 impl CamSectionOp {
+    /// The setup `request` asks, changing `was`, with the copy of the machine chosen taken off the shelf.
+    fn setup_asked(&self, request: &SectionRequest, was: &Setup, ctx: &SectionCtx<'_>) -> Result<SetupAsk, Refusal> {
+        let setup = asked(request, &self.section, was)?;
+        crate::kit::asked_with(setup, machine_asked(request, was).as_ref(), ctx.shelves)
+    }
+
     /// The operation of the CAM `request` asks of the section `held`.
     fn cam_op(&self, request: &SectionRequest, held: &CamSection, ctx: &SectionCtx<'_>) -> Result<CamOp, Refusal> {
         let read = ChainRead::of_section(ctx, SectionHeld { section: held, code: &self.section });
@@ -271,14 +277,17 @@ impl CamSectionOp {
             }
             CamStep::Remove => Ok(CamOp::Remove(RemoveAsk { part: picked_part(request, held, ctx)?.part })),
             CamStep::AddSetup => {
-                Ok(CamOp::Record(RecordOp::AddSetup(asked(request, &self.section, &Setup::of(Vec::new()))?)))
+                let was = Setup::of(Vec::new());
+                Ok(CamOp::Record(RecordOp::AddSetup(self.setup_asked(request, &was, ctx)?)))
             }
             CamStep::ChangeSetup => {
                 let id: SetupId = named(request)?;
-                // what the request does not name stays as the setup holds it: its work offset, its controller
+                // what the request does not name stays as the setup holds it: its work offset, its machine
                 let was = held.setup(id).cloned().unwrap_or_else(|| Setup::of(Vec::new()));
-                let setup = asked(request, &self.section, &was)?;
-                Ok(CamOp::Record(RecordOp::ChangeSetup(SetupChangeAsk { id, setup })))
+                Ok(CamOp::Record(RecordOp::ChangeSetup(SetupChangeAsk {
+                    id,
+                    ask: self.setup_asked(request, &was, ctx)?,
+                })))
             }
             CamStep::RemoveSetup => Ok(CamOp::Record(RecordOp::RemoveSetup(named(request)?))),
             CamStep::Add(sort) => {

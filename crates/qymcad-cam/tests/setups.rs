@@ -11,13 +11,15 @@ use std::sync::Arc;
 use proptest::prelude::*;
 use qymcad_cam::{
     Bring, CamOp, CamRefusal, CamSection, CamTool, ChainEdge, ChainTaken, ContourRecord, CopyHeld, CurveRun,
-    CurvesTaken, DrillRecord, EngraveRecord, HoleEndKept, HoleTaken, HolesTaken, ImportAsk, IslandTaken, Made, Margins,
-    MarginsAsked, OperationChangeAsk, OperationDraft, OperationKind, PartCopyId, PartExtent, PartSource, PocketRecord,
-    RecordOp, ReimportAsk, RemoveAsk, Setup, SetupChangeAsk, SetupId, SketchSource, Stock, ToolChangeAsk, ToolOrigin,
-    TopCorner, ZeroAt, apply, check, read_section,
+    CurvesTaken, DrillRecord, EngraveRecord, HoleEndKept, HoleTaken, HolesTaken, ImportAsk, IslandTaken, KitBytes,
+    KitCopy, Made, Margins, MarginsAsked, OperationChangeAsk, OperationDraft, OperationKind, PartCopyId, PartExtent,
+    PartSource, PocketRecord, RecordOp, ReimportAsk, RemoveAsk, ResourceText, Setup, SetupAsk, SetupChangeAsk, SetupId,
+    SetupKit, SketchSource, Stock, ToolChangeAsk, ToolOrigin, TopCorner, ZeroAt, apply, check, read_section,
+    write_section,
 };
 use qymcad_curve2::{Curve, Segment2};
-use qymcad_doc::{BodyRef, BodySlot, IdAlloc, Name, NameId};
+use qymcad_doc::{BodyRef, BodySlot, IdAlloc, Name, NameId, SideName};
+use qymcad_home::ResourceId;
 use qymcad_math::{Bits128, Frame3, Length, Placement, Point2, Point3, Span3, Vec3, tol};
 use qymcad_toolpath::InputRefusal;
 
@@ -238,7 +240,8 @@ fn every_refusal_of_a_setup_and_an_operation_is_met_where_its_check_says_and_cha
     let Brought { section, parts } = brought(&[unit, unit]);
     let one = parts[0];
     let two = parts[1];
-    let made = apply(&section, &CamOp::Record(RecordOp::AddSetup(Setup::of(vec![one])))).expect("a setup of one part");
+    let made = apply(&section, &CamOp::Record(RecordOp::AddSetup(SetupAsk::plain(Setup::of(vec![one])))))
+        .expect("a setup of one part");
     let Made::Setup(setup) = made.made else { panic!("a setup made") };
     let mill = CamTool::fresh_end_mill();
     let contour = |c: ChainTaken| OperationDraft {
@@ -252,32 +255,19 @@ fn every_refusal_of_a_setup_and_an_operation_is_met_where_its_check_says_and_cha
     let held = cut.section;
     let far_setup = SetupId::of_raw(99);
     let wide: Margins = ron::from_str("(side: (mm: 1001.0), top: (mm: 1.0))").expect("margins");
+    let add = |setup| CamOp::Record(RecordOp::AddSetup(SetupAsk::plain(setup)));
+    let change = |id, setup| CamOp::Record(RecordOp::ChangeSetup(SetupChangeAsk { id, ask: SetupAsk::plain(setup) }));
     let rows: Vec<Row> = vec![
-        Row { op: CamOp::Record(RecordOp::AddSetup(Setup::of(Vec::new()))), refused: CamRefusal::NoParts },
+        Row { op: add(Setup::of(Vec::new())), refused: CamRefusal::NoParts },
+        Row { op: add(Setup::of(vec![two, two])), refused: CamRefusal::PartTwiceInSetup { part: two } },
         Row {
-            op: CamOp::Record(RecordOp::AddSetup(Setup::of(vec![two, two]))),
-            refused: CamRefusal::PartTwiceInSetup { part: two },
-        },
-        Row {
-            op: CamOp::Record(RecordOp::AddSetup(Setup { stock: Stock::AroundParts(wide), ..Setup::of(vec![two]) })),
+            op: add(Setup { stock: Stock::AroundParts(wide), ..Setup::of(vec![two]) }),
             refused: CamRefusal::MarginOutOfRange,
         },
-        Row {
-            op: CamOp::Record(RecordOp::AddSetup(Setup::of(vec![held.next()]))),
-            refused: CamRefusal::NoSuchPart { part: held.next() },
-        },
-        Row {
-            op: CamOp::Record(RecordOp::ChangeSetup(SetupChangeAsk { id: far_setup, setup: Setup::of(vec![one]) })),
-            refused: CamRefusal::NoSuchSetup { setup: far_setup },
-        },
-        Row {
-            op: CamOp::Record(RecordOp::ChangeSetup(SetupChangeAsk { id: setup, setup: Setup::of(vec![one]) })),
-            refused: CamRefusal::SetupUnchanged { setup },
-        },
-        Row {
-            op: CamOp::Record(RecordOp::ChangeSetup(SetupChangeAsk { id: setup, setup: Setup::of(vec![two]) })),
-            refused: CamRefusal::PartCut { part: one, operation },
-        },
+        Row { op: add(Setup::of(vec![held.next()])), refused: CamRefusal::NoSuchPart { part: held.next() } },
+        Row { op: change(far_setup, Setup::of(vec![one])), refused: CamRefusal::NoSuchSetup { setup: far_setup } },
+        Row { op: change(setup, Setup::of(vec![one])), refused: CamRefusal::SetupUnchanged { setup } },
+        Row { op: change(setup, Setup::of(vec![two])), refused: CamRefusal::PartCut { part: one, operation } },
         Row {
             op: CamOp::Record(RecordOp::RemoveSetup(far_setup)),
             refused: CamRefusal::NoSuchSetup { setup: far_setup },
@@ -340,7 +330,7 @@ fn every_refusal_of_a_setup_and_an_operation_is_met_where_its_check_says_and_cha
 fn a_section_of_version_two_reads_with_its_parts_unmeasured_and_a_setup_of_them_is_refused() {
     let unit = span(Point3::ORIGIN, Vec3 { x: 10.0, y: 10.0, z: 10.0 });
     let Brought { section, parts } = brought(&[unit]);
-    let text = String::from_utf8(qymcad_cam::write_section(&section).expect("written")).expect("text");
+    let text = String::from_utf8(write_section(&section).expect("written")).expect("text");
     // version 2 kept no extent, no setup and no operation
     let fields = ["extent", "setups", "next_setup", "operations", "next_operation", "tools", "next_tool"];
     let old = common::as_version(&text, &fields, 2);
@@ -349,7 +339,7 @@ fn a_section_of_version_two_reads_with_its_parts_unmeasured_and_a_setup_of_them_
     assert_eq!(read.part(parts[0]).map(|part| part.extent), Some(PartExtent::Unmeasured));
     assert_eq!(read.setups().count(), 0);
     assert_eq!(
-        check(&read, &CamOp::Record(RecordOp::AddSetup(Setup::of(parts.clone())))),
+        check(&read, &CamOp::Record(RecordOp::AddSetup(SetupAsk::plain(Setup::of(parts.clone()))))),
         Some(CamRefusal::PartUnmeasured { part: parts[0] })
     );
 }
@@ -397,7 +387,8 @@ fn as_version_four(text: &str, held: &[HeldTool], version: u32) -> String {
 fn a_section_of_versions_three_and_four_reads_with_its_cutters_folded_into_the_table_of_tools() {
     let unit = span(Point3::ORIGIN, Vec3 { x: 10.0, y: 10.0, z: 10.0 });
     let Brought { section, parts } = brought(&[unit]);
-    let made = apply(&section, &CamOp::Record(RecordOp::AddSetup(Setup::of(parts.clone())))).expect("a setup");
+    let made = apply(&section, &CamOp::Record(RecordOp::AddSetup(SetupAsk::plain(Setup::of(parts.clone())))))
+        .expect("a setup");
     let Made::Setup(setup) = made.made else { panic!("a setup made") };
     let mill = CamTool::fresh_end_mill();
     let narrow = mill.with_diameter(Length::mm(4.0));
@@ -437,7 +428,7 @@ fn a_section_of_versions_three_and_four_reads_with_its_cutters_folded_into_the_t
         },
     ];
     let cut = apply(&made.section, &CamOp::Record(RecordOp::AddOperations(drafts.to_vec()))).expect("three cuts");
-    let text = String::from_utf8(qymcad_cam::write_section(&cut.section).expect("written")).expect("text");
+    let text = String::from_utf8(write_section(&cut.section).expect("written")).expect("text");
     let six = "(number: 1, size: (diameter: (mm: 6.0), flutes: 2, flute_length: (mm: 22.0)))";
     let four = "(number: 1, size: (diameter: (mm: 4.0), flutes: 2, flute_length: (mm: 22.0)))";
     let drill =
@@ -467,7 +458,7 @@ fn a_section_of_versions_three_and_four_reads_with_its_cutters_folded_into_the_t
             assert_eq!(op.kind, draft.kind, "version {version}: the operation changed on its way");
         }
         // written again as now and read back as it was
-        let again = qymcad_cam::write_section(&read).expect("written again");
+        let again = write_section(&read).expect("written again");
         assert_eq!(read_section(&again), Ok(read), "version {version}: read again otherwise");
     }
     // an operation naming a tool the table does not hold is no section
@@ -487,7 +478,8 @@ struct ToolRow {
 fn a_tool_of_the_table_is_changed_for_every_operation_naming_it_and_taken_out_only_once_none_names_it() {
     let unit = span(Point3::ORIGIN, Vec3 { x: 10.0, y: 10.0, z: 10.0 });
     let Brought { section, parts } = brought(&[unit]);
-    let made = apply(&section, &CamOp::Record(RecordOp::AddSetup(Setup::of(parts.clone())))).expect("a setup");
+    let made = apply(&section, &CamOp::Record(RecordOp::AddSetup(SetupAsk::plain(Setup::of(parts.clone())))))
+        .expect("a setup");
     let Made::Setup(setup) = made.made else { panic!("a setup made") };
     let mill = CamTool::fresh_end_mill();
     let drill = CamTool::fresh_drill(Length::mm(3.0));
@@ -552,4 +544,112 @@ fn a_tool_of_the_table_is_changed_for_every_operation_naming_it_and_taken_out_on
     let out = apply(&removed.section, &CamOp::Record(RecordOp::RemoveTool(drill_id))).expect("the drill taken out");
     assert_eq!(out.section.tools().count(), 1, "the drill stays in the table");
     assert!(out.section.whole(), "the section without the drill is no section");
+}
+
+#[test]
+fn a_section_of_version_five_reads_with_each_setup_written_for_its_controller_and_no_machine() {
+    let unit = span(Point3::ORIGIN, Vec3 { x: 10.0, y: 10.0, z: 10.0 });
+    let Brought { section, parts } = brought(&[unit]);
+    let unbound =
+        Setup { kit: SetupKit::Unbound { controller: ResourceId::declared("fanuc-0i") }, ..Setup::of(parts.clone()) };
+    let made = apply(&section, &CamOp::Record(RecordOp::AddSetup(SetupAsk::plain(unbound)))).expect("a setup");
+    let text = String::from_utf8(write_section(&made.section).expect("written")).expect("text");
+    // version 5 kept the id of the controller in the place of the kit
+    let stripped = common::as_version(&text, &["kit"], 5);
+    let old: String = stripped
+        .lines()
+        .flat_map(|line| {
+            let controller = line.trim_start().starts_with("zero:").then(|| {
+                let indent = &line[..line.len() - line.trim_start().len()];
+                format!("{indent}controller: \"fanuc-0i\",")
+            });
+            controller.into_iter().chain(std::iter::once(line.to_owned()))
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(!old.contains("kit:") && old.contains("controller: \"fanuc-0i\""), "GUARD: written as version 5:\n{old}");
+    let read = read_section(old.as_bytes()).expect("a section of version 5 reads");
+    assert_eq!(read, made.section, "the setup of version 5 is not the same setup of no machine");
+}
+
+/// The texts of the files of a copy: the machine and its controller.
+#[derive(Clone, Copy)]
+struct KitTexts {
+    /// The machine.
+    machine: &'static str,
+    /// The controller.
+    controller: &'static str,
+}
+
+/// The bytes of a copy of the machine and of its controller of `texts`.
+fn kit_bytes(texts: KitTexts) -> KitBytes {
+    let KitTexts { machine, controller } = texts;
+    let text = |id: &str, bytes: &str| ResourceText {
+        id: ResourceId::new(id).expect("an id"),
+        bytes: Arc::from(bytes.as_bytes()),
+    };
+    KitBytes { machine: text("my-router", machine), controller: text("grbl", controller) }
+}
+
+/// The names of the side files `names`, as written.
+fn names_of(names: &[SideName]) -> Vec<String> {
+    names.iter().map(|name| name.as_str().to_owned()).collect()
+}
+
+#[test]
+fn the_copy_of_the_machine_of_a_setup_is_taken_again_only_when_its_bytes_differ_and_its_files_go_with_it() {
+    let unit = span(Point3::ORIGIN, Vec3 { x: 10.0, y: 10.0, z: 10.0 });
+    let Brought { section, parts } = brought(&[unit]);
+    let ask = |copy| SetupAsk { setup: Setup::of(parts.clone()), copy };
+    let made = apply(
+        &section,
+        &CamOp::Record(RecordOp::AddSetup(ask(Some(kit_bytes(KitTexts { machine: "m1", controller: "c1" }))))),
+    )
+    .expect("made");
+    let Made::Setup(id) = made.made else { panic!("a setup made") };
+    let rev =
+        |n: u32| vec![format!("setup-{}-{n}-machine.ron", id.raw()), format!("setup-{}-{n}-controller.ron", id.raw())];
+    let put: Vec<SideName> = made.change.put.iter().map(|put| put.name.clone()).collect();
+    assert_eq!(names_of(&put), rev(1), "the first copy is not put as its two files");
+    let held = made.section.setup(id).expect("the setup").clone();
+    let SetupKit::Copied(copy) = held.kit.clone() else { panic!("the setup keeps no copy: {:?}", held.kit) };
+    assert_eq!((copy.machine.as_str(), copy.controller.as_str(), copy.rev), ("my-router", "grbl", 1));
+    let change = |ask: SetupAsk| CamOp::Record(RecordOp::ChangeSetup(SetupChangeAsk { id, ask }));
+    // the same bytes and nothing else: no change
+    let same = SetupAsk { setup: held.clone(), copy: Some(kit_bytes(KitTexts { machine: "m1", controller: "c1" })) };
+    assert_eq!(check(&made.section, &change(same)), Some(CamRefusal::SetupUnchanged { setup: id }));
+    // the same bytes with a margin changed: the copy stays, no file put or dropped
+    let wide = Margins::new(MarginsAsked { side: Length::mm(5.0), top: Length::mm(1.0) }).expect("margins");
+    let widened = SetupAsk {
+        setup: Setup { stock: Stock::AroundParts(wide), ..held.clone() },
+        copy: Some(kit_bytes(KitTexts { machine: "m1", controller: "c1" })),
+    };
+    let kept = apply(&made.section, &change(widened)).expect("widened");
+    assert!(kept.change.put.is_empty() && kept.change.drop.is_empty(), "the same copy touched its files");
+    assert_eq!(kept.section.setup(id).map(|setup| setup.kit.clone()), Some(held.kit.clone()));
+    // other bytes: taken once more, the files before dropped
+    let other = apply(&kept.section, &change(ask(Some(kit_bytes(KitTexts { machine: "m2", controller: "c1" })))))
+        .expect("another copy");
+    let put: Vec<SideName> = other.change.put.iter().map(|put| put.name.clone()).collect();
+    assert_eq!((names_of(&put), names_of(&other.change.drop)), (rev(2), rev(1)), "the copy is not taken again");
+    // no machine: the files of the copy dropped
+    let plain = apply(&other.section, &change(ask(None))).expect("no machine");
+    assert_eq!(names_of(&plain.change.drop), rev(2), "the files of the copy stayed with no machine");
+    assert!(matches!(plain.section.setup(id).map(|setup| &setup.kit), Some(SetupKit::Unbound { .. })));
+    // the setup taken out takes the files of its copy
+    let removed = apply(&other.section, &CamOp::Record(RecordOp::RemoveSetup(id))).expect("removed");
+    assert_eq!(names_of(&removed.change.drop), rev(2), "the setup taken out left its files");
+    // a copy of no bytes, a copy named the setup does not keep
+    let empty =
+        SetupAsk { setup: Setup::of(parts.clone()), copy: Some(kit_bytes(KitTexts { machine: "", controller: "c1" })) };
+    assert_eq!(check(&section, &CamOp::Record(RecordOp::AddSetup(empty))), Some(CamRefusal::KitEmpty));
+    let no_controller =
+        SetupAsk { setup: Setup::of(parts.clone()), copy: Some(kit_bytes(KitTexts { machine: "m1", controller: "" })) };
+    assert_eq!(check(&section, &CamOp::Record(RecordOp::AddSetup(no_controller))), Some(CamRefusal::KitEmpty));
+    let SetupKit::Copied(stranger) = other.section.setup(id).map(|setup| setup.kit.clone()).expect("held") else {
+        panic!("a copy held")
+    };
+    let foreign =
+        SetupAsk { setup: Setup { kit: SetupKit::Copied(KitCopy { rev: 7, ..stranger }), ..held }, copy: None };
+    assert_eq!(check(&made.section, &change(foreign)), Some(CamRefusal::KitNotHeld));
 }

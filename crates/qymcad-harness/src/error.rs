@@ -149,6 +149,11 @@ pub enum DriverError {
         /// The size of the copy brought in; `None` when none is, or it holds no measure.
         size: Option<qymcad_math::Vec3>,
     },
+    /// The setup holds no copy of the machine chosen on its bar.
+    MachineNotKept {
+        /// The kit it holds, as written for the report.
+        kit: String,
+    },
     /// The table of tools of the Machining holds another count of tools than a step made.
     ToolsHeld {
         /// The tools it holds.
@@ -222,6 +227,7 @@ impl fmt::Display for DriverError {
             DriverError::SetupNotChanged { side } => write!(f, "the setup changed holds the side margin {side:?}"),
             DriverError::CopyOfAnother { size } => write!(f, "the copy brought in is of another part: {size:?}"),
             DriverError::ToolsHeld { count } => write!(f, "the table of tools holds {count} tools"),
+            DriverError::MachineNotKept { kit } => write!(f, "the setup keeps no copy of the machine chosen: {kit}"),
             DriverError::SectionHolds { code, sides, records } => {
                 write!(f, "the section {code} holds {sides} side files and {records} records")
             }

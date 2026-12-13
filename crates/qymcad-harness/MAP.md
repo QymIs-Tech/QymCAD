@@ -1088,8 +1088,11 @@ THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of
 - `fn no_holes_from_the_top(driver: &mut Driver) -> Result<(), DriverError>` - HOLES SOUGHT ON THE HOUSING FROM THE TOP OF ITS SETUP: its side clicked, "Find holes" run - its holes go through the front, along Y, so none is drilled from the top: that is said and Enter adds nothing; Esc puts the tool down.
 - `fn engrave_the_sketch(driver: &mut Driver, housing: AnyId) -> Result<(), DriverError>` - THE SKETCH OF THE HOUSING ENGRAVED, SELECTED BEFORE THE COMMAND: the CAD worked in, the housing stepped into and the sketch it was extruded from - on XY, level in the setup - selected by its row of the tree, the Machining chosen again, "Engrave" taken - it takes the sketch at once, every run of its curves - and Enter.
 - `fn change_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE SETUP REOPENED FROM ITS ROW OF THE PLAN AND CHANGED: its row double-clicked, its side margin typed 5, Enter - the one setup has the side margin 5.
+- `fn choose_the_machine(driver: &mut Driver, records: u32) -> Result<StepKind, DriverError>` - THE MACHINE CHOSEN FOR THE SETUP: its row double-clicked, the router of any size chosen in the group "Machine" of its bar, Enter - the setup keeps a copy of the machine and of its controller, two side files more, `records` records.
 - `fn the_housing_brought(driver: &mut Driver) -> Result<StepKind, DriverError>` - Whether the one part brought in is the housing - its copy as wide, deep and tall as the housing - and the section holds it alone.
 - `fn holds(driver: &mut Driver, records: u32) -> Result<StepKind, DriverError>` - Whether the Machining's section holds the one copy and `records` records (the part, then its setup).
+- `struct SectionHeld` - What the Machining's section holds after a step: its side files and its records.
+- `fn holds_files(driver: &mut Driver, held: SectionHeld) -> Result<StepKind, DriverError>` - Whether the Machining's section holds `held`.
 
 ## `qymcad_harness::user_case::patterns`
 

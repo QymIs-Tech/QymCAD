@@ -3,7 +3,7 @@
 //! it asks ([`qymcad_cam::Setup`]) - the one reading the operations of the section and the preview of the tool "Set
 //! up" make; the setup a request changes or removes is named by [`crate::named`].
 
-use qymcad_cam::{CamRefusal, Margins, MarginsAsked, PartCopyId, Setup, Stock, TopCorner, ZeroAt};
+use qymcad_cam::{CamRefusal, Margins, MarginsAsked, PartCopyId, Setup, SetupKit, Stock, TopCorner, ZeroAt};
 use qymcad_doc::{ItemRef, Refusal};
 use qymcad_math::Length;
 use qymcad_phrase::{Phrase, Said, Tone, key};
@@ -24,6 +24,10 @@ pub(crate) const ZERO: &str = "zero";
 /// The mode group of the controller the programs of a setup are written for: its choices are the controllers of the
 /// shelf, each by its id.
 pub(crate) const CONTROLLER: &str = "controller";
+/// The mode group of the machine of a setup: its choices are the machines of the shelf, each by its id, and none.
+pub(crate) const MACHINE: &str = "machine";
+/// The choice of no machine: the setup is written for the controller chosen, no machine checked.
+pub(crate) const NO_MACHINE: &str = "none";
 
 /// Why a request on a setup names nothing the CAM can take.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,15 +88,32 @@ pub(crate) fn asked(request: &SectionRequest, code: &SectionCode, was: &Setup) -
         .filter(|chosen| chosen.group.as_str() == ZERO)
         .find_map(|chosen| zero_of(chosen.choice.as_str()))
         .unwrap_or(fresh.zero);
-    // the id is kept as chosen: a controller not on the shelf is refused where a program is written for it
-    // (`OutputSaid::NoController`), as a file of the controller may come back
-    let controller = request
-        .choices
-        .iter()
-        .filter(|chosen| chosen.group.as_str() == CONTROLLER)
-        .find_map(|chosen| qymcad_home::ResourceId::new(chosen.choice.as_str()))
-        .unwrap_or(fresh.controller.clone());
-    Ok(Setup { stock: Stock::AroundParts(margins), zero, controller, ..fresh })
+    // with no machine, the controller chosen; the id is kept as chosen: a controller not on the shelf is refused where
+    // a program is written for it (`KitSaid::NoController`), as a file of the controller may come back. With a
+    // machine the kit stands as the setup keeps it: the section writes the copy of the machine asked
+    let kit = if machine_asked(request, &fresh).is_some() {
+        fresh.kit.clone()
+    } else {
+        let controller = request
+            .choices
+            .iter()
+            .filter(|chosen| chosen.group.as_str() == CONTROLLER)
+            .find_map(|chosen| qymcad_home::ResourceId::new(chosen.choice.as_str()))
+            .unwrap_or_else(|| fresh.kit.controller().clone());
+        SetupKit::Unbound { controller }
+    };
+    Ok(Setup { stock: Stock::AroundParts(margins), zero, kit, ..fresh })
+}
+
+/// THE MACHINE `request` ASKS the setup be written for, changing `was`: the one chosen, by its id; `None` for no
+/// machine; the machine of `was` when no choice is made.
+pub(crate) fn machine_asked(request: &SectionRequest, was: &Setup) -> Option<qymcad_home::ResourceId> {
+    let chosen = request.choices.iter().find(|chosen| chosen.group.as_str() == MACHINE);
+    match chosen {
+        Some(chosen) if chosen.choice.as_str() == NO_MACHINE => None,
+        Some(chosen) => qymcad_home::ResourceId::new(chosen.choice.as_str()),
+        None => was.kit.machine().cloned(),
+    }
 }
 
 /// The part whose copy `value` picks, when it picks a copy of the section `code`.

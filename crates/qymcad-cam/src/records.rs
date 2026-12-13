@@ -2,18 +2,62 @@
 //! and remove an operation of a setup. The one job owned here: the check of each and the change of the section it
 //! makes, and the one check of a record of an operation, for an operation of the section and for a file read.
 
+use qymcad_doc::{SideName, SidePut};
+
+use crate::kit::{KitAsked, kit_files, kit_refused, kit_step};
 use crate::{
-    CamOperation, CamRefusal, CamSection, CamTool, CamToolId, Made, OperationDraft, OperationId, OperationKind, Setup,
-    SetupId,
+    CamOperation, CamRefusal, CamSection, CamTool, CamToolId, KitBytes, Made, OperationDraft, OperationId,
+    OperationKind, Setup, SetupId,
 };
 
-/// Change the setup `id` to `setup`.
+/// A setup asked: what it is made of, and the bytes of the machine and the controller to keep a copy of, if a copy is
+/// taken now. With a copy the section writes the kit of the setup from it; with none the kit asked stands - a kit of
+/// no machine, or the copy the setup keeps.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SetupAsk {
+    /// What it is made of.
+    pub setup: Setup,
+    /// The bytes of a copy taken now.
+    pub copy: Option<KitBytes>,
+}
+
+impl SetupAsk {
+    /// `setup` asked with no copy taken: its kit stands as asked.
+    #[must_use]
+    pub fn plain(setup: Setup) -> SetupAsk {
+        SetupAsk { setup, copy: None }
+    }
+
+    /// The kit asked.
+    fn kit(&self) -> KitAsked<'_> {
+        KitAsked { kit: &self.setup.kit, copy: self.copy.as_ref() }
+    }
+}
+
+/// Change the setup `id` to what `ask` asks.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SetupChangeAsk {
     /// Which.
     pub id: SetupId,
-    /// What it is made of now.
-    pub setup: Setup,
+    /// What it is now.
+    pub ask: SetupAsk,
+}
+
+/// What a record operation made, and the side files it puts and drops: the copies of the kits of setups.
+pub(crate) struct RecordStep {
+    /// What it made.
+    pub(crate) made: Made,
+    /// The side files put.
+    pub(crate) put: Vec<SidePut>,
+    /// The side files dropped.
+    pub(crate) drop: Vec<SideName>,
+}
+
+impl RecordStep {
+    /// A step that made `made` and touched no side file.
+    fn of(made: Made) -> RecordStep {
+        RecordStep { made, put: Vec::new(), drop: Vec::new() }
+    }
 }
 
 /// Change the operation `id` to `op`: its place in the plan kept.
@@ -29,7 +73,7 @@ pub struct OperationChangeAsk {
 #[derive(Clone, Debug, PartialEq)]
 pub enum RecordOp {
     /// Make a setup.
-    AddSetup(Setup),
+    AddSetup(SetupAsk),
     /// Change a setup.
     ChangeSetup(SetupChangeAsk),
     /// Remove a setup and its operations.
@@ -70,7 +114,7 @@ pub(crate) enum ChainAge {
 /// Why `op` may not run on `section`, or `None` when it may.
 pub(crate) fn refused(section: &CamSection, op: &RecordOp) -> Option<CamRefusal> {
     match op {
-        RecordOp::AddSetup(setup) => section.setup_refused(setup),
+        RecordOp::AddSetup(ask) => section.setup_refused(&ask.setup).or_else(|| kit_refused(None, &ask.kit())),
         RecordOp::ChangeSetup(ask) => setup_change_refused(section, ask),
         RecordOp::RemoveSetup(id) => section.setup(*id).is_none().then_some(CamRefusal::NoSuchSetup { setup: *id }),
         RecordOp::AddOperation(op) => section.record_refused(&op.checked(), ChainAge::Current),
@@ -122,13 +166,22 @@ fn tool_change_refused(section: &CamSection, ask: &ToolChangeAsk) -> Option<CamR
 /// the setup cuts on - the operation would be left on a part its setup no longer holds.
 fn setup_change_refused(section: &CamSection, ask: &SetupChangeAsk) -> Option<CamRefusal> {
     let Some(held) = section.setup(ask.id) else { return Some(CamRefusal::NoSuchSetup { setup: ask.id }) };
-    if *held == ask.setup.kept() {
+    if let Some(refusal) = kit_refused(Some(&held.kit), &ask.ask.kit()) {
+        return Some(refusal);
+    }
+    // the kit as the section would write it: a copy of the bytes kept is no change
+    let kit = match kit_step(ask.id, Some(&held.kit), &ask.ask.kit()) {
+        Ok(step) => step.kit,
+        Err(refusal) => return Some(refusal),
+    };
+    if *held == (Setup { kit, ..ask.ask.setup.kept() }) {
         return Some(CamRefusal::SetupUnchanged { setup: ask.id });
     }
-    section.setup_refused(&ask.setup).or_else(|| {
+    let setup = &ask.ask.setup;
+    section.setup_refused(setup).or_else(|| {
         section.operations_of(ask.id).find_map(|entry| {
             let part = entry.op.part();
-            (!ask.setup.parts.contains(&part)).then_some(CamRefusal::PartCut { part, operation: entry.id })
+            (!setup.parts.contains(&part)).then_some(CamRefusal::PartCut { part, operation: entry.id })
         })
     })
 }
@@ -152,30 +205,36 @@ fn operation_change_refused(section: &CamSection, ask: &OperationChangeAsk) -> O
     }
 }
 
-/// `op` applied to `section`, checked before: the record it made or changed.
+/// The setup `id` put as `ask` asks it, which kept `held` before: its kit written by the section, the side files of its
+/// copy put and dropped.
+fn setup_put(section: &mut CamSection, id: SetupId, ask: &SetupAsk) -> Result<RecordStep, CamRefusal> {
+    let held = section.setup(id).map(|held| held.kit.clone());
+    let step = kit_step(id, held.as_ref(), &ask.kit())?;
+    section.put_setup(id, Setup { kit: step.kit, ..ask.setup.kept() });
+    Ok(RecordStep { made: Made::Setup(id), put: step.put, drop: step.drop })
+}
+
+/// `op` applied to `section`, checked before: the record it made or changed, and the side files of the copies of the
+/// kits of setups it put and dropped.
 ///
 /// # Errors
 ///
 /// [`CamRefusal::NoMoreIds`] when every id was given; the refusal of a record gone, which the check met first.
-pub(crate) fn applied(section: &mut CamSection, op: &RecordOp) -> Result<Made, CamRefusal> {
+pub(crate) fn applied(section: &mut CamSection, op: &RecordOp) -> Result<RecordStep, CamRefusal> {
     match op {
-        RecordOp::AddSetup(setup) => {
+        RecordOp::AddSetup(ask) => {
             let id = section.fresh_setup().ok_or(CamRefusal::NoMoreIds)?;
-            section.put_setup(id, setup.kept());
-            Ok(Made::Setup(id))
+            setup_put(section, id, ask)
         }
-        RecordOp::ChangeSetup(ask) => {
-            section.put_setup(ask.id, ask.setup.kept());
-            Ok(Made::Setup(ask.id))
-        }
+        RecordOp::ChangeSetup(ask) => setup_put(section, ask.id, &ask.ask),
         RecordOp::RemoveSetup(id) => {
-            section.take_setup(*id).ok_or(CamRefusal::NoSuchSetup { setup: *id })?;
-            Ok(Made::Nothing)
+            let held = section.take_setup(*id).ok_or(CamRefusal::NoSuchSetup { setup: *id })?;
+            Ok(RecordStep { made: Made::Nothing, put: Vec::new(), drop: kit_files(*id, &held.kit)? })
         }
         RecordOp::AddOperation(op) => {
             let id = section.fresh_operation().ok_or(CamRefusal::NoMoreIds)?;
             put_draft(section, id, op)?;
-            Ok(Made::Operation(id))
+            Ok(RecordStep::of(Made::Operation(id)))
         }
         RecordOp::AddOperations(ops) => {
             let mut made = Vec::with_capacity(ops.len());
@@ -184,23 +243,23 @@ pub(crate) fn applied(section: &mut CamSection, op: &RecordOp) -> Result<Made, C
                 put_draft(section, id, op)?;
                 made.push(id);
             }
-            Ok(Made::Operations(made))
+            Ok(RecordStep::of(Made::Operations(made)))
         }
         RecordOp::ChangeOperation(ask) => {
             put_draft(section, ask.id, &ask.op)?;
-            Ok(Made::Operation(ask.id))
+            Ok(RecordStep::of(Made::Operation(ask.id)))
         }
         RecordOp::RemoveOperation(id) => {
             section.take_operation(*id).ok_or(CamRefusal::NoSuchOperation { operation: *id })?;
-            Ok(Made::Nothing)
+            Ok(RecordStep::of(Made::Nothing))
         }
         RecordOp::ChangeTool(ask) => {
             section.put_tool(ask.id, ask.tool.clone());
-            Ok(Made::Tool(ask.id))
+            Ok(RecordStep::of(Made::Tool(ask.id)))
         }
         RecordOp::RemoveTool(id) => {
             section.take_tool(*id).ok_or(CamRefusal::NoSuchTool { tool: *id })?;
-            Ok(Made::Nothing)
+            Ok(RecordStep::of(Made::Nothing))
         }
     }
 }

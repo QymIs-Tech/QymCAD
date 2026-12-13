@@ -16,8 +16,12 @@ its fingerprint and what is seen of its source now. The main bytes of the sectio
 (`SECTION_VERSION`), so a change of the CAM's data never raises the schema of the document. A part keeps how far its
 copy reaches where it is laid (`PartExtent`, measured when it is brought in). A `Setup` machines parts of the section:
 its stock (`Stock::AroundParts` - the box of its parts grown by `Margins`, one on the sides, one over the top), where
-its zero stands on the top of the stock (`ZeroAt`), its `WorkOffset` and the controller its programs are written for (by
-the `ResourceId` of its description); `CamSection::measured` is the one measure of its stock and zero. A `CamOperation`
+its zero stands on the top of the stock (`ZeroAt`), its `WorkOffset` and the machine and controller its programs are
+written for (`SetupKit`): a controller of the shelf by its id (`Unbound`, a setup of version 5 or before, or of no
+machine), or a copy of the machine and of its controller kept in two side files of the section (`Copied`, named by
+`kit_name` and the time the copy was taken) - the section writes it from the bytes asked with the setup (`SetupAsk`,
+`KitBytes`), and takes it again only when the bytes differ; a setup removed drops its files. `CamSection::measured` is
+the one measure of its stock and zero. A `CamOperation`
 belongs to a setup, names the tool it cuts with in the table of tools of the section (`CamTool`: its number, a
 `qymcad_toolpath::ToolRecord` and where it came from, `ToolOrigin`; two of one number and one cutter are one,
 `CamTool::same`) and keeps what it was asked with; it is asked as an `OperationDraft` with its tool whole, which the
@@ -41,7 +45,7 @@ in words.
 - `CamId`, `CamId::raw`, `CamId::of_raw`, `PartRecord`, `SetupRecord`, `OperationRecord` - the id of a part, a setup or an operation, given once by the section
 - `CamSection`, `CamSection::parts`, `CamSection::part`, `CamSection::part_of`, `CamSection::next`, `PartEntry`, `ImportedPart`, `PartCopyId`, `PartSource`, `copy_name` - the section's data and the name of the side file of a copy
 - `PartExtent` - how far a part's copy reaches where it is laid
-- `Setup`, `Setup::of`, `Setup::first_controller`, `SetupId`, `SetupEntry`, `Stock`, `Margins`, `MarginsAsked`, `Margins::new`, `Margins::DEFAULT`, `Margins::MOST`, `Margins::side`, `Margins::top`, `ZeroAt`, `ZeroAt::ALL`, `ZeroAt::DEFAULT`, `ZeroAt::on`, `TopCorner`, `CamSection::setups`, `CamSection::setup`, `CamSection::setups_of` - a setup and its values
+- `Setup`, `Setup::of`, `Setup::first_controller`, `SetupKit`, `SetupKit::controller`, `SetupKit::machine`, `KitCopy`, `SetupAsk`, `SetupAsk::plain`, `KitBytes`, `ResourceText`, `KitPart`, `kit_name`, `SetupId`, `SetupEntry`, `Stock`, `Margins`, `MarginsAsked`, `Margins::new`, `Margins::DEFAULT`, `Margins::MOST`, `Margins::side`, `Margins::top`, `ZeroAt`, `ZeroAt::ALL`, `ZeroAt::DEFAULT`, `ZeroAt::on`, `TopCorner`, `CamSection::setups`, `CamSection::setup`, `CamSection::setups_of` - a setup and its values
 - `CamSection::measured`, `SetupLaid` - THE measure of a setup: the box of its stock and the point of its zero
 - `CamOperation`, `CamOperation::taken`, `TakenFrom`, `OperationKind::cut`, `CutView`, `OperationKind::tool`, `ToolValues`, `OperationKind::stale`, `OperationKind`, `OperationId`, `OperationEntry`, `ContourRecord`, `ContourRecord::of`, `ContourRecord::job_values`, `ContourRecord::leads`, `PocketRecord`, `PocketRecord::of`, `PocketRecord::job_values`, `PocketRecord::stepover`, `PocketRecord::STEPOVER_SHARE`, `IslandTaken`, `IslandTaken::contour`, `JobValues`, `ChainTaken`, `ChainTaken::contour`, `ChainEdge`, `ContourSide`, `OpHeights`, `OpHeights::DEFAULT`, `HeightAt`, `HeightFrom`, `OpRates`, `OpRates::DEFAULT`, `OpLeads`, `CamSection::operations`, `CamSection::operation`, `CamSection::operations_of` - an operation of a setup and the values it was asked with
 - `CamTool`, `CamTool::fresh_end_mill`, `CamTool::fresh_engraver`, `CamTool::fresh_drill`, `CamTool::end_mill`, `CamTool::drill`, `CamTool::same`, `CamTool::with_diameter`, `CamTool::typed`, `CamTool::fresh_drill_of`, `CamTool::diameter`, `CamTool::radius`, `CamTool::tool_number`, `CamTool::mill`, `CamTool::twist_drill`, `ToolOrigin`, `TableTool`, `CamToolId`, `ToolKind`, `CamSection::tools`, `CamSection::tool`, `CamSection::next_tool_number`, `CamTool::from_library`, `LibraryCutter`, `ToolChangeAsk` (`RecordOp::ChangeTool`, `RecordOp::RemoveTool`, `Made::Tool`), `OperationDraft`, `OperationDraft::operation`, `CamSection::draft`, `OperationKind::taken`, `OperationKind::cutter_use` - the table of tools of the section and an operation asked with its tool whole

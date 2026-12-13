@@ -107,6 +107,20 @@ The ids of the records of the CAM section - parts, setups, operations - and the 
 - `impl<K> fmt::Debug for IdCounter<K>`
   - `fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result`
 
+## `qymcad_cam::kit`
+
+THE COPY OF THE MACHINE AND OF THE CONTROLLER A SETUP KEEPS: their bytes asked with a setup, the two side files of
+
+- `pub struct ResourceText` - The bytes of a resource file and the id it gave itself.
+- `pub struct KitBytes` - The bytes of a machine and of its controller, asked with a setup to be kept with it.
+- `pub enum KitPart` - A file of the copy of a setup.
+- `pub fn kit_name(setup: SetupId, rev: u32, part: KitPart) -> Option<SideName>` - THE NAME OF THE SIDE FILE OF `part` OF THE COPY `rev` OF THE SETUP `setup`: `setup-3-2-machine.ron`.
+- `pub(crate) struct KitStep` - The kit a setup is written with now, and the side files that puts and drops.
+- `pub(crate) fn kit_files(setup: SetupId, kit: &SetupKit) -> Result<Vec<SideName>, CamRefusal>` - The side files of `kit` of the setup `setup`: none for a setup of no copy.
+- `pub(crate) struct KitAsked` - What a setup is asked to be written with: the kit asked of it, and the bytes of a copy if one is asked.
+- `pub(crate) fn kit_refused(held: Option<&SetupKit>, asked: &KitAsked<'_>) -> Option<CamRefusal>` - Why the kit asked cannot be written: a copy named with no bytes, unlike the one the setup keeps.
+- `pub(crate) fn kit_step(setup: SetupId, held: Option<&SetupKit>, asked: &KitAsked<'_>) -> Result<KitStep, CamRefusal>` - THE KIT THE SECTION WRITES FOR THE SETUP `setup`, which kept `held` before: a copy asked whose bytes are those kept stays as it is, no file put; another is taken once more, its two files put and the files of the copy before dropped; a kit asked with no bytes stands as asked, the files of a copy before dropped.
+
 ## `qymcad_cam::op`
 
 The operations of the CAM section: bring parts in, bring one in again, take one out, and the operations on its
@@ -230,7 +244,14 @@ The fingerprint of a body: the recipe key of the node that leaves it and the dig
 
 The operations on the records of the CAM section that copy no shape: make, change and remove a setup; add, change
 
-- `pub struct SetupChangeAsk` - Change the setup `id` to `setup`.
+- `pub struct SetupAsk` - A setup asked: what it is made of, and the bytes of the machine and the controller to keep a copy of, if a copy is taken now.
+- `impl SetupAsk`
+  - `pub fn plain(setup: Setup) -> SetupAsk` - `setup` asked with no copy taken: its kit stands as asked.
+  - `fn kit(&self) -> KitAsked<'_>` - The kit asked.
+- `pub struct SetupChangeAsk` - Change the setup `id` to what `ask` asks.
+- `pub(crate) struct RecordStep` - What a record operation made, and the side files it puts and drops: the copies of the kits of setups.
+- `impl RecordStep`
+  - `fn of(made: Made) -> RecordStep` - A step that made `made` and touched no side file.
 - `pub struct OperationChangeAsk` - Change the operation `id` to `op`: its place in the plan kept.
 - `pub enum RecordOp` - An operation on a setup or an operation of the section.
 - `pub struct ToolChangeAsk` - Change the tool `id` of the table to `tool`: its id kept, every operation naming it cutting with it.
@@ -240,7 +261,8 @@ The operations on the records of the CAM section that copy no shape: make, chang
 - `fn tool_change_refused(section: &CamSection, ask: &ToolChangeAsk) -> Option<CamRefusal>` - Why the tool of `ask` may not change: none such, asked as it is (where it came from too), a tool that is none, the same tool as another of the table - two of one number and one cutter are one - or an operation naming it that the tool asked would not cut: a kind it does not serve, a hole it is wider than.
 - `fn setup_change_refused(section: &CamSection, ask: &SetupChangeAsk) -> Option<CamRefusal>` - Why the setup of `ask` may not change: none such, asked as it is, its values, or a part left out an operation of the setup cuts on - the operation would be left on a part its setup no longer holds.
 - `fn operation_change_refused(section: &CamSection, ask: &OperationChangeAsk) -> Option<CamRefusal>` - Why the operation of `ask` may not change: none such, asked as it is, or its record.
-- `pub(crate) fn applied(section: &mut CamSection, op: &RecordOp) -> Result<Made, CamRefusal>` - `op` applied to `section`, checked before: the record it made or changed.
+- `fn setup_put(section: &mut CamSection, id: SetupId, ask: &SetupAsk) -> Result<RecordStep, CamRefusal>` - The setup `id` put as `ask` asks it, which kept `held` before: its kit written by the section, the side files of its copy put and dropped.
+- `pub(crate) fn applied(section: &mut CamSection, op: &RecordOp) -> Result<RecordStep, CamRefusal>` - `op` applied to `section`, checked before: the record it made or changed, and the side files of the copies of the kits of setups it put and dropped.
 - `fn put_draft(section: &mut CamSection, id: OperationId, op: &OperationDraft) -> Result<(), CamRefusal>` - The draft `op` put under `id`, its tool found in the table or put in.
 - `pub(crate) struct Checked` - What the check of a record of an operation reads: its setup, what it does, the tool it cuts with.
 - `impl OperationDraft`
@@ -327,6 +349,21 @@ A setup of the Machining: which parts it machines, the stock they are cut from, 
   - `pub const DEFAULT: ZeroAt` - The zero of a fresh setup: the front left corner of its top.
   - `pub fn on(self, stock: Span3) -> Point3` - The point of the zero on the box `stock`.
 - `pub struct Setup` - What a setup is made of: what a tool asks and what the section keeps.
+- `pub enum SetupKit` - THE MACHINE AND THE CONTROLLER A SETUP IS WRITTEN FOR.
+- `pub struct KitCopy` - The copy of a machine and of its controller a setup keeps.
+- `impl SetupKit`
+  - `pub fn controller(&self) -> &ResourceId` - The controller the setup writes for, by its id.
+  - `pub fn machine(&self) -> Option<&ResourceId>` - The machine the setup writes for, by its id; `None` for one with no machine.
+- `struct SetupStored` - A setup as a file keeps it: since version 6 with its kit, before with the id of its controller alone.
+- `fn bare_id<'de, D: serde::Deserializer<'de>>(read: D) -> Result<Option<ResourceId>, D::Error>` - The id of the controller as version 5 wrote it: bare, not as an option.
+- `impl From<Setup> for SetupStored`
+  - `fn from(setup: Setup) -> SetupStored`
+- `pub(crate) enum SetupStoredFault` - Why a setup kept in a file is none.
+- `impl std::fmt::Display for SetupStoredFault`
+  - `fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result`
+- `impl TryFrom<SetupStored> for Setup`
+  - `type Error`
+  - `fn try_from(stored: SetupStored) -> Result<Setup, SetupStoredFault>` - The step of a setup of version 5 or before to version 6: the id of its controller is a kit of no machine.
 - `impl Setup`
   - `pub fn of(parts: Vec<PartCopyId>) -> Setup` - A fresh setup of `parts`: the default margins, zero, offset and controller.
   - `pub fn first_controller() -> ResourceId` - The controller of a fresh setup: GRBL, the controller of the hobby routers, by the id of its built-in description.

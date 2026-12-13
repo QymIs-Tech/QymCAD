@@ -6,12 +6,13 @@
 
 use qymcad_cam::{CamSection, OperationId, PathWork};
 use qymcad_doc::Refusal;
-use qymcad_home::Resource as _;
+use qymcad_math::{Box3, tol};
 use qymcad_phrase::{DisplayName, Phrase, Said, ShownWords, Tone, key};
-use qymcad_post::{Controller, Job, ProgramInfo, ProgramUnits, emit};
+use qymcad_post::{Job, MachineCheck, ProgramInfo, ProgramUnits, emit};
 use qymcad_tool::{BenchFile, ShelfDoor};
 use qymcad_toolpath::{ProgramWriter, Spindle, SpindleTurn, ToolChange};
 
+use crate::kit::{KitAt, kit_of};
 use crate::named::{OperationSort, record_name};
 use crate::section::told;
 
@@ -20,53 +21,48 @@ use crate::section::told;
 /// on many).
 const FIRST_PROGRAM: u32 = 1000;
 
-/// Why an operation is not written, beyond what its path, the post and the toolpath say.
+/// Why an operation is not written, beyond what its path, its kit, the post and the toolpath say.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum OutputSaid {
     /// The operation is no longer in the machining.
     NoOperation,
-    /// No controller the program knows has the id its setup names.
-    NoController,
 }
 
 impl Said for OutputSaid {
     fn phrase(&self) -> Phrase {
         match self {
             OutputSaid::NoOperation => Phrase::new(key!("cam-no-operation-picked")),
-            OutputSaid::NoController => Phrase::new(key!("cam-no-controller")),
         }
     }
 
     fn tone(&self) -> Tone {
         match self {
-            OutputSaid::NoOperation | OutputSaid::NoController => Tone::Refusal,
+            OutputSaid::NoOperation => Tone::Refusal,
         }
     }
 }
 
-/// What a program is written with: the words its names are said in, and the shelf its controller is read from.
+/// What a program is written with: the words its names are said in, the section that keeps the copies of the machines
+/// of its setups, and the shelf the controller of a setup of no machine is read from.
 #[derive(Clone, Copy)]
 pub(crate) struct Writing<'a> {
     /// The words of the program.
     pub(crate) words: &'a dyn ShownWords,
+    /// The section of the document: the side files of the copies.
+    pub(crate) sides: Option<&'a qymcad_doc::Section>,
     /// The person's shelf: the controllers, built in and their own.
     pub(crate) shelves: &'a dyn ShelfDoor,
 }
 
-/// THE CONTROLLER OF THE ID `id` on the shelf, read by the one reader of its kind; `None` for an id no controller of
-/// the shelf has.
-fn controller_of(shelves: &dyn ShelfDoor, id: &qymcad_home::ResourceId) -> Option<Controller> {
-    let item = shelves.items(qymcad_home::ResourceKind::Controller).iter().find(|item| item.id == *id)?;
-    Controller::read(item.bytes.clone()).ok()
-}
-
 /// THE FILE OF THE OPERATION `operation` of `section`: its path computed, laid as a program - its cutter changed in,
 /// the spindle on at its speed, the moves, the spindle off - written for the controller of its setup as the shelf
-/// holds it, offered as `NN_<its name>` with the controller's extension, its names said in the words of `writing`.
+/// holds it, offered as `NN_<its name>` with the controller's extension, its names said in the words of `writing`;
+/// held against the machine of its setup first, when the setup names one.
 ///
 /// # Errors
 ///
-/// The operation or its controller is gone, its path refused, a value or a step the toolpath or the post refuses.
+/// The operation or its kit is gone, its path refused, a value or a step the toolpath or the post refuses, a program
+/// that does not fit the machine.
 pub(crate) fn file_of(
     section: &CamSection,
     operation: OperationId,
@@ -105,10 +101,16 @@ pub(crate) fn file_of(
         units: ProgramUnits::Millimetres,
         offset: setup.offset,
     };
-    let controller =
-        controller_of(writing.shelves, &setup.controller).ok_or_else(|| told(&OutputSaid::NoController))?;
-    let code =
-        emit(Job { program: &program, info: &info, names: words }, &controller).map_err(|refusal| told(&refusal))?;
+    let kit = kit_of(&setup.kit, KitAt { setup: op.setup, sides: writing.sides, shelves: writing.shelves })?;
+    if let Some(machine) = &kit.machine {
+        // the box of the path as the view draws it, cycles spelt out, in the frame of the setup
+        let reach = Box3::of_points(path.drawn(tol::SAG_MAX).into_iter().flat_map(|run| run.points));
+        if let Some(refusal) = machine.refused(&MachineCheck { program: &program, reach }) {
+            return Err(told(&refusal));
+        }
+    }
+    let code = emit(Job { program: &program, info: &info, names: words }, &kit.controller)
+        .map_err(|refusal| told(&refusal))?;
     let stem = qymcad_home::safe_file_stem(&format!("{number:02}_{}", words.name(&name)));
     Ok(BenchFile {
         stem,

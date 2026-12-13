@@ -61,6 +61,8 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
         let engraved = engrave_the_sketch(driver, housing).and_then(|()| holds(driver, 5));
         watch.step(driver, "the sketch of the housing selected by its row in the CAD and engraved", engraved);
     }
+    let machine = choose_the_machine(driver, if housing.is_some() { 5 } else { 4 });
+    watch.step(driver, "the setup of the housing written for the router of any size, chosen on its bar", machine);
     let back_to_cad = press_machining(driver).map(|()| StepKind::Look);
     watch.step(driver, "the CAD worked in again", back_to_cad);
 }
@@ -186,6 +188,29 @@ fn change_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError> {
     if five { holds(driver, 2) } else { Err(DriverError::SetupNotChanged { side }) }
 }
 
+/// THE MACHINE CHOSEN FOR THE SETUP: its row double-clicked, the router of any size chosen in the group "Machine" of
+/// its bar, Enter - the setup keeps a copy of the machine and of its controller, two side files more, `records`
+/// records.
+fn choose_the_machine(driver: &mut Driver, records: u32) -> Result<StepKind, DriverError> {
+    let row = Phrase::new(key!("cam-plan-setup-row")).with("number", Arg::count(1));
+    let words = driver.harness().say(&row);
+    driver.double_click_words(&words)?;
+    driver.settle()?;
+    let router = qymcad_value::Code::new("generic-router").map_err(|_| DriverError::NotACode { code: "machine" })?;
+    let group = qymcad_tool::ModeKey::of(code!("machine"));
+    driver.set_mode(&qymcad_tool::ModeIs { group, choice: qymcad_tool::ChoiceKey::of(router) })?;
+    driver.enter()?;
+    driver.settle()?;
+    let kit =
+        machining_section(driver).and_then(|section| section.setups().next().map(|entry| entry.setup.kit.clone()));
+    match kit {
+        Some(qymcad_cam::SetupKit::Copied(copy)) if copy.machine.as_str() == "generic-router" => {
+            holds_files(driver, SectionHeld { sides: 3, records })
+        }
+        other => Err(DriverError::MachineNotKept { kit: format!("{other:?}") }),
+    }
+}
+
 /// Whether the one part brought in is the housing - its copy as wide, deep and tall as the housing - and the section
 /// holds it alone.
 fn the_housing_brought(driver: &mut Driver) -> Result<StepKind, DriverError> {
@@ -204,10 +229,24 @@ fn the_housing_brought(driver: &mut Driver) -> Result<StepKind, DriverError> {
 
 /// Whether the Machining's section holds the one copy and `records` records (the part, then its setup).
 fn holds(driver: &mut Driver, records: u32) -> Result<StepKind, DriverError> {
+    holds_files(driver, SectionHeld { sides: 1, records })
+}
+
+/// What the Machining's section holds after a step: its side files and its records.
+#[derive(Clone, Copy)]
+struct SectionHeld {
+    /// The side files: the copies of the parts and of the machines.
+    sides: u32,
+    /// The records, as the Machining counts them.
+    records: u32,
+}
+
+/// Whether the Machining's section holds `held`.
+fn holds_files(driver: &mut Driver, held: SectionHeld) -> Result<StepKind, DriverError> {
     let want = qymcad_tool::Outcome::Section(qymcad_tool::SectionOutcome {
         code: qymcad::harness::MACHINING.to_owned(),
-        sides: 1,
-        records,
+        sides: held.sides,
+        records: held.records,
     });
     match crate::measure::measure_like(driver, &want) {
         Some(found) if found == want => Ok(StepKind::Edit),

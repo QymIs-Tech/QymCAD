@@ -21,6 +21,7 @@ mod codec;
 mod drill;
 mod engrave;
 mod id;
+mod kit;
 mod op;
 mod operation;
 mod path;
@@ -41,6 +42,7 @@ pub use drill::{
 };
 pub use engrave::{CurveRun, CurvesTaken, EngraveRecord, FIRST_DEPTH, SketchPick, SketchSource, runs_print};
 pub use id::{CamId, CamToolId, OperationId, OperationRecord, PartCopyId, PartRecord, SetupId, SetupRecord, ToolKind};
+pub use kit::{KitBytes, KitPart, ResourceText, kit_name};
 pub use op::{Applied, Bring, CamOp, CopyHeld, ImportAsk, Made, ReimportAsk, RemoveAsk, apply, check};
 pub use operation::{
     CamOperation, ChainEdge, ChainTaken, ContourRecord, ContourSide, CutView, HeightAt, HeightFrom, IslandTaken,
@@ -49,8 +51,8 @@ pub use operation::{
 };
 pub use path::{OperationInput, PathInput, PathOf, PathWork, PocketInput, contour_path, operation_path, pocket_path};
 pub use print::{Drift, Fingerprint, Seen, drift};
-pub use records::{OperationChangeAsk, RecordOp, SetupChangeAsk, ToolChangeAsk};
+pub use records::{OperationChangeAsk, RecordOp, SetupAsk, SetupChangeAsk, ToolChangeAsk};
 pub use refusal::CamRefusal;
 pub use section::{CamSection, ImportedPart, PartEntry, PartExtent, PartSource, copy_name};
-pub use setup::{Margins, MarginsAsked, Setup, SetupEntry, SetupLaid, Stock, TopCorner, ZeroAt};
+pub use setup::{KitCopy, Margins, MarginsAsked, Setup, SetupEntry, SetupKit, SetupLaid, Stock, TopCorner, ZeroAt};
 pub use tool::{CamTool, LibraryCutter, TableTool, ToolOrigin};

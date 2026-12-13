@@ -7,16 +7,17 @@ use qymcad_cam::{CamSection, CamTool, CamToolId, LibraryCutter, ToolChangeAsk, T
 use qymcad_doc::Refusal;
 use qymcad_home::{Resource as _, ResourceId, ResourceKind};
 use qymcad_phrase::{Arg, DisplayName, Phrase, Said, Tone, key};
-use qymcad_tool::kit::{KitFault, builtin};
+use qymcad_tool::kit::KitFault;
 use qymcad_tool::{
-    ChoiceKey, Condition, FieldKey, LiveChoice, LiveChoices, ModeChoice, ModeGroup, ModeIs, ModeKey, SectionCode,
-    SectionRequest, ShelfDoor, Shown, ToolRead, ToolSpec, ToolState,
+    ChoiceKey, Condition, FieldKey, LiveChoice, LiveChoices, ModeGroup, ModeIs, ModeKey, SectionCode, SectionRequest,
+    ShelfDoor, Shown, ToolRead, ToolSpec, ToolState,
 };
 use qymcad_tooling::{ToolLibrary, shown_tool};
 use qymcad_toolpath::CutterUse;
 
 use crate::chain::ChainRead;
 use crate::section::told;
+use crate::tool_parts::FirstChoice;
 
 /// The mode group of the tool of an operation.
 pub(crate) const GROUP: &str = "tool";
@@ -61,11 +62,11 @@ impl Said for ToolSaid {
 ///
 /// A code of the group is no code.
 pub(crate) fn tool_group(group: &ModeKey) -> Result<ModeGroup, KitFault> {
-    let typed = ChoiceKey::new(TYPED)?;
-    let choices =
-        vec![ModeChoice { key: typed.clone(), word: builtin(key!("cam-tool-typed")), icon: None, hint: None }];
-    Ok(ModeGroup { caption: Some(builtin(key!("cam-tool"))), ..ModeGroup::plain(group.clone(), choices, typed) })
+    TYPED_CHOICE.group(group, key!("cam-tool"))
 }
+
+/// The fresh tool of the diameter typed, first in the group "Tool".
+const TYPED_CHOICE: FirstChoice = FirstChoice { code: TYPED, word: key!("cam-tool-typed") };
 
 /// What the live list of the tools of an operation is read from.
 #[derive(Clone, Copy)]
@@ -83,10 +84,7 @@ pub(crate) struct ToolsOffered<'a> {
 /// the shelf that serves it, by its name and its library; `chosen` listed by its key when the table and the shelf no
 /// longer hold it.
 pub(crate) fn live(group: &ModeKey, offered: ToolsOffered<'_>, chosen: Option<&ChoiceKey>) -> LiveChoices {
-    let mut choices = Vec::new();
-    if let Ok(key) = ChoiceKey::new(TYPED) {
-        choices.push(LiveChoice { key, name: DisplayName::Made(Phrase::new(key!("cam-tool-typed"))) });
-    }
+    let mut choices: Vec<LiveChoice> = TYPED_CHOICE.live().into_iter().collect();
     for entry in offered.section.tools().filter(|entry| entry.tool.record.shape.serves(offered.job)) {
         let Some(key) = table_key(entry.id) else { continue };
         choices.push(LiveChoice { key, name: DisplayName::Made(tool_name(entry.tool)) });
@@ -121,7 +119,7 @@ pub(crate) fn table_key(id: CamToolId) -> Option<ChoiceKey> {
 
 /// The library of cutters of the shelf of the id `id`, if it is on the shelf and reads.
 pub(crate) fn library_of(shelves: &dyn ShelfDoor, id: &ResourceId) -> Option<ToolLibrary> {
-    libraries(shelves).into_iter().find(|library| library.id() == id)
+    ToolLibrary::read(crate::kit::shelf_item(shelves, ResourceKind::ToolLibrary, id)?.bytes.clone()).ok()
 }
 
 /// THE TOOL `id` OF THE TABLE UPDATED FROM ITS LIBRARY: its cutter copied again as the library of the shelf holds it

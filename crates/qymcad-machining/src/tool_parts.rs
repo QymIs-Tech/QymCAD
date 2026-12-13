@@ -1,5 +1,6 @@
 //! What the tools of the Machining share: the spec of a number a field takes, the budget their contracts hold them to,
-//! the request a tool of the section holds, and the check of its path before Enter. The one job owned here: the parts
+//! the request a tool of the section holds, the check of its path before Enter, and a group of the bar whose spec holds
+//! one choice listed first before the live ones. The one job owned here: the parts
 //! every tool of the section is made of, written once.
 
 use qymcad_doc::Refusal;
@@ -101,5 +102,45 @@ pub(crate) fn checked(drafted: Result<Option<Drafted>, Refusal>, draft: impl FnO
     match path {
         Ok(()) => draft(),
         Err(refusal) => Draft::Refused(DraftRefusal { refusal, at: InputRef::Whole }),
+    }
+}
+
+/// THE CHOICE A GROUP OF THE BAR HOLDS IN ITS SPEC, listed first before the choices the take lists live: the fresh tool
+/// of the diameter typed, no machine.
+#[derive(Clone, Copy)]
+pub(crate) struct FirstChoice {
+    /// The code of its key.
+    pub(crate) code: &'static str,
+    /// Its words.
+    pub(crate) word: qymcad_phrase::Key,
+}
+
+impl FirstChoice {
+    /// THE GROUP `key` captioned `caption`: the spec holds this choice alone, the take lists the live ones after it.
+    ///
+    /// # Errors
+    ///
+    /// The code of the choice is no code.
+    pub(crate) fn group(
+        self,
+        key: &qymcad_tool::ModeKey,
+        caption: qymcad_phrase::Key,
+    ) -> Result<qymcad_tool::ModeGroup, qymcad_tool::kit::KitFault> {
+        let first = qymcad_tool::ChoiceKey::new(self.code)?;
+        let word = qymcad_tool::kit::builtin(self.word);
+        let choices = vec![qymcad_tool::ModeChoice { key: first.clone(), word, icon: None, hint: None }];
+        Ok(qymcad_tool::ModeGroup {
+            caption: Some(qymcad_tool::kit::builtin(caption)),
+            ..qymcad_tool::ModeGroup::plain(key.clone(), choices, first)
+        })
+    }
+
+    /// The choice as the live list shows it, first.
+    pub(crate) fn live(self) -> Option<qymcad_tool::LiveChoice> {
+        let key = qymcad_tool::ChoiceKey::new(self.code).ok()?;
+        Some(qymcad_tool::LiveChoice {
+            key,
+            name: qymcad_phrase::DisplayName::Made(qymcad_phrase::Phrase::new(self.word)),
+        })
     }
 }

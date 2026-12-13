@@ -50,6 +50,10 @@ pub enum CamRefusal {
         /// The id asked.
         setup: SetupId,
     },
+    /// The copy of the machine or of the controller asked holds no bytes.
+    KitEmpty,
+    /// A copy of a machine is named that the setup does not keep, with no bytes to keep.
+    KitNotHeld,
     /// The setup is as asked: nothing to change.
     SetupUnchanged {
         /// The setup.
@@ -197,6 +201,8 @@ impl Said for CamRefusal {
             CamRefusal::PartTwiceInSetup { .. } => Phrase::new(key!("cam-setup-part-twice")),
             CamRefusal::NoSuchSetup { .. } => Phrase::new(key!("cam-no-such-setup")),
             CamRefusal::SetupUnchanged { .. } => Phrase::new(key!("cam-setup-unchanged")),
+            CamRefusal::KitEmpty => Phrase::new(key!("cam-kit-empty")),
+            CamRefusal::KitNotHeld => Phrase::new(key!("cam-kit-not-held")),
             CamRefusal::PartUnmeasured { .. } => Phrase::new(key!("cam-part-unmeasured")),
             CamRefusal::PartInSetup { .. } => Phrase::new(key!("cam-part-in-setup")),
             CamRefusal::PartCut { .. } => Phrase::new(key!("cam-setup-part-cut")),
@@ -238,7 +244,9 @@ impl Said for CamRefusal {
             CamRefusal::Unchanged { .. }
             | CamRefusal::SetupUnchanged { .. }
             | CamRefusal::OperationUnchanged { .. } => Tone::Info,
-            CamRefusal::NothingToImport
+            CamRefusal::KitEmpty
+            | CamRefusal::KitNotHeld
+            | CamRefusal::NothingToImport
             | CamRefusal::AlreadyImported { .. }
             | CamRefusal::Twice
             | CamRefusal::NoSuchPart { .. }

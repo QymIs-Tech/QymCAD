@@ -1,0 +1,143 @@
+//! THE MACHINE AND THE CONTROLLER A SETUP WRITES FOR: the copy the section keeps of them, or the controller of the
+//! shelf of its id for a setup of no machine; and the copy a setup asked with a machine takes off the shelf. The one
+//! job owned here: what writes a setup, read for a program and for the view alike, and the bytes of the copy asked,
+//! read by the readers of their kinds where they enter.
+
+use std::sync::Arc;
+
+use qymcad_cam::{KitBytes, KitPart, ResourceText, SetupAsk, SetupId, SetupKit, kit_name};
+use qymcad_doc::{Refusal, Section};
+use qymcad_home::{ResourceBytes, ResourceId, ResourceKind};
+use qymcad_phrase::{Phrase, Said, Tone, key};
+use qymcad_post::{Controller, Machine};
+use qymcad_tool::{ShelfDoor, ShelfItem};
+
+use crate::section::told;
+
+/// Why a setup has nothing to write with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum KitSaid {
+    /// No controller of the shelf has the id a setup of no machine names.
+    NoController,
+    /// The machine chosen is on no shelf, and the setup keeps no copy of it.
+    MachineGone,
+    /// The controller the machine names is on no shelf.
+    MachineControllerGone,
+    /// The copy the setup keeps does not read: its side files lost or spoilt.
+    CopyUnread,
+}
+
+impl Said for KitSaid {
+    fn phrase(&self) -> Phrase {
+        match self {
+            KitSaid::NoController => Phrase::new(key!("cam-no-controller")),
+            KitSaid::MachineGone => Phrase::new(key!("cam-machine-gone")),
+            KitSaid::MachineControllerGone => Phrase::new(key!("cam-machine-controller-gone")),
+            KitSaid::CopyUnread => Phrase::new(key!("cam-kit-unread")),
+        }
+    }
+
+    fn tone(&self) -> Tone {
+        match self {
+            KitSaid::NoController | KitSaid::MachineGone | KitSaid::MachineControllerGone | KitSaid::CopyUnread => {
+                Tone::Refusal
+            }
+        }
+    }
+}
+
+/// What a setup is written with.
+pub(crate) struct KitRead {
+    /// The machine; `None` for a setup of no machine.
+    pub(crate) machine: Option<Machine>,
+    /// The controller.
+    pub(crate) controller: Controller,
+}
+
+/// Where the kit of a setup is read from.
+#[derive(Clone, Copy)]
+pub(crate) struct KitAt<'a> {
+    /// The setup.
+    pub(crate) setup: SetupId,
+    /// The section of the document: the side files of the copies.
+    pub(crate) sides: Option<&'a Section>,
+    /// The person's shelf.
+    pub(crate) shelves: &'a dyn ShelfDoor,
+}
+
+/// THE ITEM OF `kind` OF THE ID `id` ON THE SHELF; `None` for none: the one lookup of a resource of the shelf by
+/// its id.
+pub(crate) fn shelf_item<'a>(shelves: &'a dyn ShelfDoor, kind: ResourceKind, id: &ResourceId) -> Option<&'a ShelfItem> {
+    shelves.items(kind).iter().find(|item| item.id == *id)
+}
+
+/// The bytes of the item of `kind` of the id `id` on the shelf; `None` for none, or one that is a folder.
+fn shelf_bytes(shelves: &dyn ShelfDoor, kind: ResourceKind, id: &ResourceId) -> Option<Arc<[u8]>> {
+    match &shelf_item(shelves, kind, id)?.bytes {
+        ResourceBytes::File(bytes) => Some(Arc::from(bytes.as_slice())),
+        ResourceBytes::Folder(_) => None,
+    }
+}
+
+/// THE MACHINE AND THE CONTROLLER THE SETUP WRITES FOR: the copy it keeps, read from the side files of the section;
+/// the controller of the shelf of the id a setup of no machine names.
+///
+/// # Errors
+///
+/// The controller gone from the shelf, the copy lost or spoilt.
+pub(crate) fn kit_of(kit: &SetupKit, at: KitAt<'_>) -> Result<KitRead, Refusal> {
+    match kit {
+        SetupKit::Unbound { controller } => {
+            let bytes = shelf_bytes(at.shelves, ResourceKind::Controller, controller)
+                .ok_or_else(|| told(&KitSaid::NoController))?;
+            let controller = Controller::parse(&bytes).map_err(|_| told(&KitSaid::NoController))?;
+            Ok(KitRead { machine: None, controller })
+        }
+        SetupKit::Copied(copy) => {
+            let side = |part| {
+                let name = kit_name(at.setup, copy.rev, part)?;
+                at.sides?.side(&name).map(|file| Arc::clone(file.bytes()))
+            };
+            let unread = || told(&KitSaid::CopyUnread);
+            let machine = Machine::parse(&side(KitPart::Machine).ok_or_else(unread)?).map_err(|_| unread())?;
+            let controller = Controller::parse(&side(KitPart::Controller).ok_or_else(unread)?).map_err(|_| unread())?;
+            Ok(KitRead { machine: Some(machine), controller })
+        }
+    }
+}
+
+/// THE SETUP `setup` ASKED WITH THE MACHINE `machine`: its machine and the controller the machine names copied off the
+/// shelf as they stand now, each read by its kind's reader where it enters - a setup reopened and applied takes a
+/// changed file of its machine into the project; the copy the setup keeps already when the shelf cannot give the
+/// machine whole (its file gone or spoilt, its controller gone); with no machine, the setup as asked.
+///
+/// # Errors
+///
+/// The machine kept by no copy of the setup and not given whole by the shelf.
+pub(crate) fn asked_with(
+    setup: qymcad_cam::Setup,
+    machine: Option<&ResourceId>,
+    shelves: &dyn ShelfDoor,
+) -> Result<SetupAsk, Refusal> {
+    let Some(machine) = machine else { return Ok(SetupAsk::plain(setup)) };
+    match copied(machine, shelves) {
+        Ok(copy) => Ok(SetupAsk { setup, copy: Some(copy) }),
+        // the copy the setup keeps writes on when the shelf cannot give the machine whole
+        Err(_) if setup.kit.machine() == Some(machine) => Ok(SetupAsk::plain(setup)),
+        Err(refusal) => Err(refusal),
+    }
+}
+
+/// The copy of the machine `machine` and of the controller it names off the shelf, each read where it enters.
+fn copied(machine: &ResourceId, shelves: &dyn ShelfDoor) -> Result<KitBytes, Refusal> {
+    let machine_bytes =
+        shelf_bytes(shelves, ResourceKind::Machine, machine).ok_or_else(|| told(&KitSaid::MachineGone))?;
+    let read = Machine::parse(&machine_bytes).map_err(|problem| told(&problem))?;
+    let controller_bytes = shelf_bytes(shelves, ResourceKind::Controller, read.controller())
+        .ok_or_else(|| told(&KitSaid::MachineControllerGone))?;
+    let controller = Controller::parse(&controller_bytes).map_err(|problem| told(&problem))?;
+    Ok(KitBytes {
+        machine: ResourceText { id: read.id().clone(), bytes: machine_bytes },
+        controller: ResourceText { id: controller.id().clone(), bytes: controller_bytes },
+    })
+}

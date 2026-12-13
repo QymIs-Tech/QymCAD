@@ -200,7 +200,12 @@ pub fn apply(section: &CamSection, op: &CamOp) -> Result<Applied, CamRefusal> {
             let held = step.after.take(ask.part).ok_or(CamRefusal::NoSuchPart { part: ask.part })?;
             step.drop.push(copy_name(ask.part, held.imports).ok_or(CamRefusal::Unwritable)?);
         }
-        CamOp::Record(op) => step.made = crate::records::applied(&mut step.after, op)?,
+        CamOp::Record(op) => {
+            let record = crate::records::applied(&mut step.after, op)?;
+            step.made = record.made;
+            step.put.extend(record.put);
+            step.drop.extend(record.drop);
+        }
     }
     let Step { after, put, drop, made } = step;
     let main = Arc::from(write_section(&after)?);
