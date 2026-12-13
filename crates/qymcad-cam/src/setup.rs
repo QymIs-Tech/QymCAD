@@ -4,7 +4,7 @@
 //! box - read by the check of an operation, the view, a tool's preview and the toolpaths alike.
 
 use qymcad_home::ResourceId;
-use qymcad_math::{Bits128, Length, Point3, Span3};
+use qymcad_math::{Angle, Bits128, Box3, Length, Placement, Point3, Rotation3, Span3, Unit3, Vec3};
 use qymcad_toolpath::WorkOffset;
 use serde::{Deserialize, Serialize};
 
@@ -147,6 +147,33 @@ pub struct Setup {
     pub offset: WorkOffset,
     /// The machine and the controller its programs are written for.
     pub kit: SetupKit,
+    /// The side of the parts the spindle comes from: their top, or their bottom - the parts turned over.
+    pub side: SetupSide,
+}
+
+/// THE SIDE OF THE PARTS A SETUP CUTS FROM: their top as they stood in the CAD, or their bottom - the parts turned over
+/// about X on the table, so the second setup of a part cut from both sides reaches what the first could not.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum SetupSide {
+    /// From the top: the setup's axes are the world's.
+    #[default]
+    Top,
+    /// From the bottom: the parts turned over about X - the setup's Y and Z against the world's.
+    Bottom,
+}
+
+impl SetupSide {
+    /// Both sides, the top first.
+    pub const ALL: [SetupSide; 2] = [SetupSide::Top, SetupSide::Bottom];
+
+    /// The turn from the axes of the setup to the world's.
+    #[must_use]
+    pub fn turn(self) -> Rotation3 {
+        match self {
+            SetupSide::Top => Rotation3::IDENTITY,
+            SetupSide::Bottom => Rotation3::about(Unit3::X, Angle::degrees(180.0)),
+        }
+    }
 }
 
 /// THE MACHINE AND THE CONTROLLER A SETUP IS WRITTEN FOR.
@@ -212,6 +239,8 @@ struct SetupStored {
     kit: Option<SetupKit>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "bare_id")]
     controller: Option<ResourceId>,
+    #[serde(default)]
+    side: SetupSide,
 }
 
 /// The id of the controller as version 5 wrote it: bare, not as an option.
@@ -228,6 +257,7 @@ impl From<Setup> for SetupStored {
             offset: setup.offset,
             kit: Some(setup.kit),
             controller: None,
+            side: setup.side,
         }
     }
 }
@@ -257,7 +287,14 @@ impl TryFrom<SetupStored> for Setup {
             (None, Some(controller)) => SetupKit::Unbound { controller },
             (Some(_), Some(_)) | (None, None) => return Err(SetupStoredFault::NoKit),
         };
-        Ok(Setup { parts: stored.parts, stock: stored.stock, zero: stored.zero, offset: stored.offset, kit })
+        Ok(Setup {
+            parts: stored.parts,
+            stock: stored.stock,
+            zero: stored.zero,
+            offset: stored.offset,
+            kit,
+            side: stored.side,
+        })
     }
 }
 
@@ -271,6 +308,7 @@ impl Setup {
             zero: ZeroAt::DEFAULT,
             offset: WorkOffset::FIRST,
             kit: SetupKit::Unbound { controller: Setup::first_controller() },
+            side: SetupSide::Top,
         }
     }
 
@@ -313,10 +351,31 @@ impl Setup {
 /// are laid).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SetupLaid {
-    /// The box of the stock.
+    /// The box of the stock, in the world.
     pub stock: Span3,
-    /// The work zero.
+    /// The work zero, in the world.
     pub zero: Point3,
+    /// The axes of the setup in the world: a point of the setup stands at `frame.point(p)` - the zero moved to, the
+    /// axes turned as the side of the setup turns them.
+    pub frame: Placement,
+}
+
+impl SetupLaid {
+    /// THE POINT `world` IN THE AXES OF THE SETUP.
+    #[must_use]
+    pub fn in_setup(self, world: Point3) -> Point3 {
+        self.frame.inverse().point(world)
+    }
+
+    /// The height of the top of the stock - its face toward the spindle - over the zero, along the Z of the setup; the
+    /// level of the zero for a stock of no finite corner.
+    #[must_use]
+    pub fn stock_top(self) -> f64 {
+        match Box3::Spanned(self.stock).placed(self.frame.inverse()) {
+            Box3::Spanned(seen) => seen.max.z,
+            Box3::Empty => 0.0,
+        }
+    }
 }
 
 /// One setup of the section with its id.
@@ -353,9 +412,16 @@ impl CamSection {
             over = Some(over.map_or(span, |so_far| so_far.union(span)));
         }
         let over = over.ok_or(CamRefusal::NoParts)?;
-        let stock = match setup.stock {
-            Stock::AroundParts(margins) => margins.grown(over),
+        // the parts as the setup sees them, turned by its side; the stock grown there - its top margin toward the
+        // spindle - and its zero placed on it, both carried back to the world
+        let turn = Placement { rotation: setup.side.turn(), shift: Vec3::ZERO };
+        // a turn carries a box of finite corners to one: a box of none stands for no part
+        let Box3::Spanned(seen) = Box3::Spanned(over).placed(turn.inverse()) else { return Err(CamRefusal::NoParts) };
+        let grown = match setup.stock {
+            Stock::AroundParts(margins) => margins.grown(seen),
         };
-        Ok(SetupLaid { stock, zero: setup.zero.on(stock) })
+        let Box3::Spanned(stock) = Box3::Spanned(grown).placed(turn) else { return Err(CamRefusal::NoParts) };
+        let zero = turn.point(setup.zero.on(grown));
+        Ok(SetupLaid { stock, zero, frame: Placement { rotation: turn.rotation, shift: zero.to_vec() } })
     }
 }

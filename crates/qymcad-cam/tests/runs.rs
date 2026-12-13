@@ -17,8 +17,8 @@ use qymcad_cam::{
     CurvesTaken, DrillRecord, EngraveRecord, HoleEndKept, HoleTaken, HolesTaken, ImportAsk, IslandTaken, KitBytes,
     KitPart, Made, Margins, MarginsAsked, OperationChangeAsk, OperationDraft, OperationId, OperationKind, PartCopyId,
     PartExtent, PartSource, PocketRecord, RecordOp, ReimportAsk, RemoveAsk, ResourceText, SECTION_VERSION, Setup,
-    SetupAsk, SetupChangeAsk, SetupId, SetupKit, SketchSource, ZeroAt, apply, check, copy_name, kit_name, read_section,
-    write_section,
+    SetupAsk, SetupChangeAsk, SetupId, SetupKit, SetupSide, SketchSource, ZeroAt, apply, check, copy_name, kit_name,
+    read_section, write_section,
 };
 use qymcad_curve2::{Closure, Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, ComponentRec, Id, IdAlloc, Name, NameId, Node, Section};
@@ -120,7 +120,7 @@ enum OpDraw {
 }
 
 /// A setup drawn: its parts by their places, the margins (out of range at 9), the zero by its place, and the copy of
-/// a machine asked with it (none at 0, one of two texts else).
+/// a machine asked with it (none at 0, one of two texts else), the side it cuts from.
 #[derive(Clone, Debug)]
 struct SetupDraw {
     parts: Vec<u64>,
@@ -128,6 +128,7 @@ struct SetupDraw {
     top: u8,
     zero: usize,
     copy: u8,
+    from: SetupSide,
 }
 
 /// An operation drawn: the setup and the part by their places, its kind, the chain and the step (refused at 0).
@@ -174,8 +175,9 @@ fn body_draw() -> impl Strategy<Value = BodyDraw> {
 }
 
 fn setup_draw() -> impl Strategy<Value = SetupDraw> {
-    (prop::collection::vec(0u64..4, 0..4), 0u8..10, 0u8..10, 0usize..5, 0u8..3)
-        .prop_map(|(parts, side, top, zero, copy)| SetupDraw { parts, side, top, zero, copy })
+    let from = prop_oneof![Just(SetupSide::Top), Just(SetupSide::Bottom)];
+    (prop::collection::vec(0u64..4, 0..4), 0u8..10, 0u8..10, 0usize..5, 0u8..3, from)
+        .prop_map(|(parts, side, top, zero, copy, from)| SetupDraw { parts, side, top, zero, copy, from })
 }
 
 fn closure_draw() -> impl Strategy<Value = Closure> {
@@ -228,6 +230,7 @@ fn setup_of(section: &CamSection, draw: &SetupDraw) -> Setup {
             top: margin(draw.top),
         })),
         zero: ZeroAt::ALL[draw.zero % ZeroAt::ALL.len()],
+        side: draw.from,
         ..Setup::of(parts)
     }
 }
@@ -413,7 +416,8 @@ proptest! {
                     };
                     prop_assert!(laid.stock.holds(extent), "the stock {:?} does not hold {:?}", laid.stock, extent);
                 }
-                prop_assert!((laid.zero.z - laid.stock.max.z).abs() <= tol::SAME_POINT.mm, "the zero is off the top");
+                let face = if entry.setup.side == SetupSide::Bottom { laid.stock.min.z } else { laid.stock.max.z };
+                prop_assert!((laid.zero.z - face).abs() <= tol::SAME_POINT.mm, "the zero is off the face to the spindle");
             }
             for entry in section.operations() {
                 let setup = section.setup(entry.op.setup).expect("an operation of a setup held");

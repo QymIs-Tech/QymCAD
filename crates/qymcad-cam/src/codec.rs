@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::{CamRefusal, CamSection};
 
 /// The version of the section this build writes and reads.
-pub const SECTION_VERSION: u32 = 6;
+pub const SECTION_VERSION: u32 = 7;
 
 /// The file as written: its version beside the data.
 #[derive(Serialize, Deserialize)]
@@ -65,7 +65,8 @@ pub fn read_section(bytes: &[u8]) -> Result<CamSection, CamRefusal> {
     if head.version > SECTION_VERSION {
         return Err(CamRefusal::Newer { found: head.version, reads: SECTION_VERSION });
     }
-    // the steps of the versions in order: 1 -> 2 -> 3 -> 5 -> 6; version 4 added kinds of operation and changed none of
+    // the steps of the versions in order: 1 -> 2 -> 3 -> 5 -> 6 -> 7; version 4 added kinds of operation and changed
+    // none of
     // version 3, so a file of version 3 is read as one of version 4, and both take the step that puts their cutters in
     // the table of tools
     let section = match head.version {
@@ -81,9 +82,10 @@ pub fn read_section(bytes: &[u8]) -> Result<CamSection, CamRefusal> {
             let file: SectionFileV4 = ron::de::from_bytes(bytes).map_err(|_| CamRefusal::Unreadable)?;
             file.section.raised(head.version).map_err(|_| CamRefusal::Unreadable)?
         }
-        // version 6 keeps a kit with each setup where version 5 kept the id of its controller: a setup reads either
-        // ([`crate::Setup`] from its stored form), the controller a kit of no machine
-        5 | SECTION_VERSION => {
+        // version 6 keeps a kit with each setup where version 5 kept the id of its controller, version 7 the side a
+        // setup cuts from: a setup reads each ([`crate::Setup`] from its stored form) - the controller a kit of no
+        // machine, no side the top
+        5..=SECTION_VERSION => {
             let file: SectionFile = ron::de::from_bytes(bytes).map_err(|_| CamRefusal::Unreadable)?;
             file.section
         }

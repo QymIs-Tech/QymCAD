@@ -200,3 +200,28 @@ fn same_diameter_takes_every_hole_of_the_diameter_picked_and_no_other() {
     );
     driver.quit();
 }
+
+/// "FIND HOLES" FROM A SETUP TURNED OVER DRILLS THE HOLE FROM BELOW, from the click: the setup of the block drilled
+/// through reopened from its row, "The bottom (turned over)" chosen, Enter; "Find holes" run on the copy - its one hole
+/// drilled up the world, from the bottom of the block.
+#[test]
+fn find_holes_from_a_setup_turned_over_drills_the_hole_from_below() {
+    let mut driver = crate::start("machining-find-holes-below");
+    Fixture::HoleBlockOnSetup.build(&mut driver).expect("the block with a hole on its setup");
+    let row = driver.harness().say(&Phrase::new(key!("cam-plan-setup-row")).with("number", Arg::count(1_u32)));
+    driver.double_click_words(&row).expect("the row of the setup double-clicked");
+    driver.settle().expect("the program comes to rest");
+    let from = qymcad_tool::ModeKey::of(code!("from"));
+    let bottom = qymcad_tool::ModeIs { group: from, choice: qymcad_tool::ChoiceKey::of(code!("bottom")) };
+    driver.set_mode(&bottom).expect("the bottom chosen on the bar");
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    let top = Aim::Face(Point3 { x: 5.0, y: 5.0, z: qymcad_tool::kit::BLOCK.height });
+    let run = qymcad_harness::RunOn { aim: &top, command: code!("find-holes"), ends: qymcad_harness::RunEnds::Applied };
+    qymcad_harness::run_on(&mut driver, run).expect("the holes found");
+    let made = drillings(&driver);
+    driver.quit();
+    assert_eq!(made.len(), 1, "one drilling of the one hole");
+    let down = made[0].holes.holes.holes.first().map(|hole| hole.down.get().z);
+    assert!(down.is_some_and(|z| z > 0.99), "the hole is not drilled up the world from below: {down:?}");
+}

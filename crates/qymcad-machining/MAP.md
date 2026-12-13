@@ -194,7 +194,7 @@ A drilling of the Machining's section as a request names it: the holes picked on
 - `pub(crate) fn holes_of(picks: &[SlotValue], read: ChainRead<'_>) -> Result<HolesTaken, Refusal>` - THE HOLES `picks` NAME on a copy, drilled from the top of the setup: every hole of the copy along the way down the Z of the setup carried into the copy ([`holes_along`]) whose wall, or a circle of whose rim, is picked, in the order found.
 - `fn holes_read(picks: &[SlotValue], read: ChainRead<'_>) -> Result<HolesRead, Refusal>` - The holes picks name, and every hole of their copy ([`holes_of`]).
 - `struct CopyHoles` - The holes of a copy drilled from the top of its setup, and the way down in the frame of the copy.
-- `fn copy_holes(copy: &PickedCopy<'_>) -> CopyHoles` - The holes of the copy picked along the way down the Z of the setup carried into the copy ([`holes_along`]).
+- `fn copy_holes(copy: &PickedCopy<'_>, read: ChainRead<'_>) -> CopyHoles` - The holes of the copy picked along the way down the Z of the setup carried into the copy ([`holes_along`]): the setup an operation of the part goes into, its last, turned by its side.
 - `pub(crate) fn same_diameter(picks: &[SlotValue], read: ChainRead<'_>) -> Result<Vec<SlotValue>, Refusal>` - EVERY HOLE OF THE COPY OF THE DIAMETER OF THE HOLES `picks` NAME, each by the first face of its wall, on the copy picked: what "Same diameter" puts in the slot.
 - `fn taken(hole: &RoundHole, down: Unit3) -> HoleTaken` - The hole `hole` found as a drilling keeps it.
 - `pub(crate) fn drill_asked(request: &SectionRequest, read: ChainRead<'_>) -> Result<OperationAsked, Refusal>` - THE DRILLING `request` ASKS: the holes its picks name ([`holes_of`]), drilled in the last setup of their part; the drill of the diameter typed (the holes' own untyped), the cycle chosen on the bar with its peck (a diameter untyped) or its pause (half a second untyped); the rest the defaults of a fresh drilling.
@@ -364,7 +364,7 @@ The setups in the 3D view: the stock of every setup laid as a veil over the part
 - `impl SetupMarks`
   - `pub(crate) fn lay(view: &BenchView<'_>, over: &ViewOver<'_>, code: &SectionCode) -> Option<SetupMarks>` - The marks of every setup the section `code` holds, laid over the space `over` shows; `None` with no space shown or no setup measured.
 - `fn stock_marks(laid: SetupLaid) -> Vec<Overlay>` - The stock of a setup as a veil the parts in it read through.
-- `fn zero_marks(camera: &Camera, laid: SetupLaid, offset: u16) -> Vec<Overlay>` - The zero of a setup: an arrow along each axis of the world from its point, a dot at the tip, its letter past it, and the number of the offset that holds it beside the point.
+- `fn zero_marks(camera: &Camera, laid: SetupLaid, offset: u16) -> Vec<Overlay>` - The zero of a setup: an arrow along each axis of the setup from its point, a dot at the tip, its letter past it, and the number of the offset that holds it beside the point.
 - `impl HitLayout for SetupMarks`
   - `fn id(&self) -> LayoutId`
   - `fn elements(&self) -> &[LayoutElement]` - Nothing of a setup is hit: a click passes through the stock to the part inside.
@@ -549,6 +549,8 @@ The tool "Setup": the copies of parts selected before the command are taken at o
 - `fn shelf_key(id: &qymcad_home::ResourceId) -> Option<ChoiceKey>` - The key of the choice of the resource `id` on the bar; `None` for an id that is no code, which the bar cannot list.
 - `struct KitKeys` - The groups of the bar of the machine and of the controller.
 - `struct ShelfGroup` - A group of the bar listing a kind of the shelf.
+- `fn top_arrow_at(laid: SetupLaid) -> Point3` - Where the arrow of the top margin stands in the axes of the setup: on the face of the stock toward the spindle, over its middle across, a quarter of its depth in from its back.
+- `fn from_group(from: &ModeKey) -> Result<ModeGroup, KitFault>` - THE GROUP OF THE SIDE the parts are cut from on the bar: their top, as they stood in the CAD, first; their bottom, turned over - the second setup of a part cut from both sides.
 - `fn zero_group(zero: &ModeKey) -> Result<ModeGroup, KitFault>` - The group of the place of the zero on the bar: every place, the front left corner of the top first.
 - `fn parts_slot(parts: &SlotKey) -> SlotSpec` - The slot of the copies of the parts: a copy laid on the table is picked whole, as a body is; what was selected before the command is taken at once.
 - `impl SetupTool`
@@ -558,7 +560,7 @@ The tool "Setup": the copies of parts selected before the command are taken at o
   - `fn was(&self, state: &ToolState, read: &ToolRead<'_>) -> Setup` - The setup the tool changes: the one it reopened, as the section holds it; a fresh one while it makes one.
 - `fn margin_spec() -> ValueSpec` - The spec of a margin: a length from 0 (the stock is the box of the parts) to [`Margins::MOST`].
 - `fn zero_word(zero: ZeroAt) -> qymcad_phrase::Key` - The word of a place of the zero on the bar.
-- `fn axes_in_world(laid: SetupLaid, length: f64) -> Vec<Overlay>` - The three axes of the zero at `laid.zero`, each `length` long along its axis of the world, in the colour of the axis, over everything.
+- `fn axes_in_world(laid: SetupLaid, length: f64) -> Vec<Overlay>` - The three axes of the zero at `laid.zero`, each `length` long along its axis of the setup, in the colour of the axis, over everything.
 - `impl Tool for SetupTool`
   - `fn spec(&self) -> &ToolSpec`
   - `fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - What was selected before the command is taken at once: the copies of it; the controller of the last setup made chosen.
@@ -589,6 +591,8 @@ A setup of the Machining's section as a request names it: the copies picked for 
 - `pub(crate) const CONTROLLER: &str` - The mode group of the controller the programs of a setup are written for: its choices are the controllers of the shelf, each by its id.
 - `pub(crate) const MACHINE: &str` - The mode group of the machine of a setup: its choices are the machines of the shelf, each by its id, and none.
 - `pub(crate) const NO_MACHINE: &str` - The choice of no machine: the setup is written for the controller chosen, no machine checked.
+- `pub(crate) const FROM: &str` - The mode group of the side of the parts the setup cuts from.
+- `pub(crate) fn side_code(side: SetupSide) -> &'static str` - The code of the choice of the side `side`.
 - `pub(crate) enum SetupSaid` - Why a request on a setup names nothing the CAM can take.
 - `impl Said for SetupSaid`
   - `fn phrase(&self) -> Phrase`

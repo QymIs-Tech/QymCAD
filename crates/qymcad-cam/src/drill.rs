@@ -272,7 +272,7 @@ pub fn drill_cycles(input: DrillInput<'_>) -> Result<DrillCycles, CamRefusal> {
     }
     let job = DrillJob {
         holes: &holes,
-        start: setup.stock.max.z - setup.zero.z + drill.heights.clearance.mm,
+        start: setup.stock_top() + drill.heights.clearance.mm,
         peck: values.peck,
         back: match drill.back {
             CycleBack::Clearance => CycleReturn::Start,
@@ -305,22 +305,18 @@ struct HoleAsk<'a> {
 /// asked, the full diameter down to the end of a drill point.
 fn hole_at(ask: HoleAsk<'_>) -> Result<HoleAt, CamRefusal> {
     let HoleAsk { hole, drill, values, setup, part } = ask;
-    let zero = setup.zero;
-    let down = part.placed.rotation.apply_unit(hole.down);
+    // the hole carried into the world by where the copy stands, then into the axes of the setup
+    let down = setup.frame.rotation.inverse().apply_unit(part.placed.rotation.apply_unit(hole.down));
     if down.get().z > -1.0 + tol::SAME_WAY {
         return Err(CamRefusal::HoleNotAlongZ);
     }
-    let top = part.placed.point(hole.top);
-    let mouth = top.z - zero.z;
+    let top = setup.in_setup(part.placed.point(hole.top));
+    let mouth = top.z;
     let floor = mouth - hole.depth.mm;
     let bottom = match (drill.heights.bottom, hole.end) {
         (DrillBottom::TipThrough { past }, HoleEndKept::Through) => floor - past.mm - values.drill.tip_length().mm,
         (DrillBottom::TipThrough { .. } | DrillBottom::HoleBottom, HoleEndKept::Tip { length }) => floor - length.mm,
         (DrillBottom::TipThrough { .. } | DrillBottom::HoleBottom, HoleEndKept::Through | HoleEndKept::Flat) => floor,
     };
-    Ok(HoleAt {
-        at: Point2 { x: top.x - zero.x, y: top.y - zero.y },
-        retract: mouth + drill.heights.feed_above.mm,
-        bottom,
-    })
+    Ok(HoleAt { at: Point2 { x: top.x, y: top.y }, retract: mouth + drill.heights.feed_above.mm, bottom })
 }

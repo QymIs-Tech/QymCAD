@@ -3,7 +3,7 @@
 //! it asks ([`qymcad_cam::Setup`]) - the one reading the operations of the section and the preview of the tool "Set
 //! up" make; the setup a request changes or removes is named by [`crate::named`].
 
-use qymcad_cam::{CamRefusal, Margins, MarginsAsked, PartCopyId, Setup, SetupKit, Stock, TopCorner, ZeroAt};
+use qymcad_cam::{CamRefusal, Margins, MarginsAsked, PartCopyId, Setup, SetupKit, SetupSide, Stock, TopCorner, ZeroAt};
 use qymcad_doc::{ItemRef, Refusal};
 use qymcad_math::Length;
 use qymcad_phrase::{Phrase, Said, Tone, key};
@@ -28,6 +28,16 @@ pub(crate) const CONTROLLER: &str = "controller";
 pub(crate) const MACHINE: &str = "machine";
 /// The choice of no machine: the setup is written for the controller chosen, no machine checked.
 pub(crate) const NO_MACHINE: &str = "none";
+/// The mode group of the side of the parts the setup cuts from.
+pub(crate) const FROM: &str = "from";
+
+/// The code of the choice of the side `side`.
+pub(crate) fn side_code(side: SetupSide) -> &'static str {
+    match side {
+        SetupSide::Top => "top",
+        SetupSide::Bottom => "bottom",
+    }
+}
 
 /// Why a request on a setup names nothing the CAM can take.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,7 +112,13 @@ pub(crate) fn asked(request: &SectionRequest, code: &SectionCode, was: &Setup) -
             .unwrap_or_else(|| fresh.kit.controller().clone());
         SetupKit::Unbound { controller }
     };
-    Ok(Setup { stock: Stock::AroundParts(margins), zero, kit, ..fresh })
+    let side = request
+        .choices
+        .iter()
+        .filter(|chosen| chosen.group.as_str() == FROM)
+        .find_map(|chosen| SetupSide::ALL.into_iter().find(|side| side_code(*side) == chosen.choice.as_str()))
+        .unwrap_or(fresh.side);
+    Ok(Setup { stock: Stock::AroundParts(margins), zero, kit, side, ..fresh })
 }
 
 /// THE MACHINE `request` ASKS the setup be written for, changing `was`: the one chosen, by its id; `None` for no

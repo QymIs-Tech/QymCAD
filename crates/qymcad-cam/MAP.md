@@ -349,6 +349,10 @@ A setup of the Machining: which parts it machines, the stock they are cut from, 
   - `pub const DEFAULT: ZeroAt` - The zero of a fresh setup: the front left corner of its top.
   - `pub fn on(self, stock: Span3) -> Point3` - The point of the zero on the box `stock`.
 - `pub struct Setup` - What a setup is made of: what a tool asks and what the section keeps.
+- `pub enum SetupSide` - THE SIDE OF THE PARTS A SETUP CUTS FROM: their top as they stood in the CAD, or their bottom - the parts turned over about X on the table, so the second setup of a part cut from both sides reaches what the first could not.
+- `impl SetupSide`
+  - `pub const ALL: [SetupSide; 2]` - Both sides, the top first.
+  - `pub fn turn(self) -> Rotation3` - The turn from the axes of the setup to the world's.
 - `pub enum SetupKit` - THE MACHINE AND THE CONTROLLER A SETUP IS WRITTEN FOR.
 - `pub struct KitCopy` - The copy of a machine and of its controller a setup keeps.
 - `impl SetupKit`
@@ -370,6 +374,9 @@ A setup of the Machining: which parts it machines, the stock they are cut from, 
   - `pub(crate) fn kept(&self) -> Setup` - The setup as the section keeps it: its parts in the order of their ids, so the same parts asked in another order are the same setup.
   - `fn refused(&self) -> Option<CamRefusal>` - Why the setup cannot stand of itself, whatever the section: no part, a part twice, margins or offset out of what their makers check.
 - `pub struct SetupLaid` - A setup measured: the box of its stock and the point of its zero, in the world of the document (where the copies are laid).
+- `impl SetupLaid`
+  - `pub fn in_setup(self, world: Point3) -> Point3` - THE POINT `world` IN THE AXES OF THE SETUP.
+  - `pub fn stock_top(self) -> f64` - The height of the top of the stock - its face toward the spindle - over the zero, along the Z of the setup; the level of the zero for a stock of no finite corner.
 - `pub struct SetupEntry` - One setup of the section with its id.
 - `impl CamSection`
   - `pub(crate) fn setup_refused(&self, setup: &Setup) -> Option<CamRefusal>` - THE CHECK OF A SETUP in the section, for an operation that makes or changes it and for a file read: its own values, then why it does not measure (a part not in the section, a part kept unmeasured).

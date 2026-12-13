@@ -118,7 +118,7 @@ impl CutTool {
             let plane = chain.plane.moved(placed);
             let middle = chain.contour().ok().and_then(|contour| contour.centroid());
             let centre = middle.map_or(plane.origin, |at| placed.point(chain.plane.lift(at)));
-            let to_chain = laid.stock.max.z - plane.origin.z;
+            let to_chain = laid.stock_top() - laid.in_setup(plane.origin).z;
             let diameter = op.tool.diameter().mm;
             derived.defaults = vec![
                 FieldSet { field: self.depth.clone(), input: ValueInput::Literal(to_chain) },
@@ -128,11 +128,12 @@ impl CutTool {
                 let stepover = diameter * qymcad_cam::PocketRecord::STEPOVER_SHARE;
                 derived.defaults.push(FieldSet { field: self.stepover.clone(), input: ValueInput::Literal(stepover) });
             }
-            let bottom = laid.stock.max.z + cut.heights.bottom.offset.mm;
+            // the arrow of the depth over the middle of the chain, down the Z of the setup
+            let bottom = laid.stock_top() + cut.heights.bottom.offset.mm;
             derived.handles = vec![HandlePlace {
                 handle: self.depth_arrow.clone(),
-                at: Point3 { z: bottom, ..centre },
-                dir: Unit3::Z.reversed(),
+                at: laid.frame.point(Point3 { z: bottom, ..laid.in_setup(centre) }),
+                dir: laid.frame.rotation.apply_unit(Unit3::Z.reversed()),
                 rate: HandleRate::AsDragged,
                 item: HandleItem::Whole,
             }];

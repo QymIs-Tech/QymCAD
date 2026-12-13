@@ -77,7 +77,7 @@ fn stock_marks(laid: SetupLaid) -> Vec<Overlay> {
     box_veil(laid.stock, look)
 }
 
-/// The zero of a setup: an arrow along each axis of the world from its point, a dot at the tip, its letter past it,
+/// The zero of a setup: an arrow along each axis of the setup from its point, a dot at the tip, its letter past it,
 /// and the number of the offset that holds it beside the point.
 fn zero_marks(camera: &Camera, laid: SetupLaid, offset: u16) -> Vec<Overlay> {
     let mut marks = Vec::new();
@@ -85,7 +85,7 @@ fn zero_marks(camera: &Camera, laid: SetupLaid, offset: u16) -> Vec<Overlay> {
     let dot = Arc::new(GlyphShape { pieces: vec![GlyphPiece::Disc { centre: ScreenVec::ZERO, radius: TIP_RADIUS }] });
     for axis in Axis3::ALL {
         let role = OverlayRole::of_axis(axis);
-        let arrow = ArrowAt { at: laid.zero, dir: axis.unit(), points: AXIS_LENGTH };
+        let arrow = ArrowAt { at: laid.zero, dir: laid.frame.rotation.apply_unit(axis.unit()), points: AXIS_LENGTH };
         let Some(shown) = camera.screen_arrow(arrow) else { continue };
         marks.push(Overlay::ScreenLines { points: vec![shown.from, shown.tip], role, stroke });
         marks.push(Overlay::Glyph { at: Anchor::Screen(shown.tip), glyph: Arc::clone(&dot), role });

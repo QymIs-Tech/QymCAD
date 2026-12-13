@@ -5,9 +5,9 @@
 //! one job owned here: the tool, its spec, its command and its contract; what it makes is a request on the Machining's
 //! section, read by [`crate::setups`].
 
-use qymcad_cam::{Margins, Setup, SetupId, SetupLaid, Stock, ZeroAt};
+use qymcad_cam::{Margins, Setup, SetupId, SetupLaid, SetupSide, Stock, ZeroAt};
 use qymcad_doc::{Axis3, ItemRef, Refusal, ValueInput};
-use qymcad_math::{Length, Point3, Unit3};
+use qymcad_math::{Box3, Length, Point3, Unit3};
 use qymcad_phrase::key;
 use qymcad_pick::{PickScope, WantKind, Wants};
 use qymcad_raster::{Cover, Dash, OverDepth, Overlay, OverlayList, OverlayRole, Space, Stroke, VeilLook, box_veil};
@@ -30,7 +30,7 @@ use crate::laid::copy_item;
 use crate::named::{SetupSort, kind_of, put_of, record_of, reopened};
 use crate::section::{CamStep, held_in, told};
 use crate::setups::{
-    CONTROLLER, MACHINE, NO_MACHINE, PARTS, SIDE, SetupSaid, TOP, ZERO, asked, picked_copy, zero_code,
+    CONTROLLER, FROM, MACHINE, NO_MACHINE, PARTS, SIDE, SetupSaid, TOP, ZERO, asked, picked_copy, side_code, zero_code,
 };
 use crate::tool_parts::FirstChoice;
 
@@ -63,6 +63,7 @@ pub(crate) struct SetupTool {
     zero: ModeKey,
     controller: ModeKey,
     machine: ModeKey,
+    from: ModeKey,
     side_arrow: HandleKey,
     top_arrow: HandleKey,
     add: OpCode,
@@ -90,6 +91,7 @@ impl SetupTool {
         let zero = ModeKey::new(ZERO)?;
         let controller = ModeKey::new(CONTROLLER)?;
         let machine = ModeKey::new(MACHINE)?;
+        let from = ModeKey::new(FROM)?;
         let side_arrow = HandleKey::new(SIDE_ARROW)?;
         let top_arrow = HandleKey::new(TOP_ARROW)?;
         let add = OpCode::new(CamStep::AddSetup.code())?;
@@ -115,6 +117,7 @@ impl SetupTool {
             flow: Flow::Command,
             modes: vec![
                 machine_group(&machine)?,
+                from_group(&from)?,
                 zero_group,
                 controller_group(KitKeys { machine: &machine, controller: &controller })?,
             ],
@@ -152,6 +155,7 @@ impl SetupTool {
             zero,
             controller,
             machine,
+            from,
             side_arrow,
             top_arrow,
             add,
@@ -186,7 +190,7 @@ impl SetupTool {
             };
             values.push(FieldSet { field: field.clone(), input: ValueInput::Literal(number) });
         }
-        let choices = [&self.machine, &self.zero, &self.controller]
+        let choices = [&self.machine, &self.from, &self.zero, &self.controller]
             .into_iter()
             .filter_map(|group| {
                 state.choice(group).map(|choice| ModeIs { group: group.clone(), choice: choice.clone() })
@@ -272,6 +276,34 @@ struct ShelfGroup<'a> {
     kind: qymcad_home::ResourceKind,
     /// The choice listed before the shelf.
     first: Option<LiveChoice>,
+}
+
+/// Where the arrow of the top margin stands in the axes of the setup: on the face of the stock toward the spindle, over
+/// its middle across, a quarter of its depth in from its back.
+fn top_arrow_at(laid: SetupLaid) -> Point3 {
+    let seen = match Box3::Spanned(laid.stock).placed(laid.frame.inverse()) {
+        Box3::Spanned(seen) => seen,
+        Box3::Empty => return Point3::ORIGIN,
+    };
+    let middle = seen.centre();
+    Point3 { y: seen.max.y - (seen.max.y - seen.min.y) * TOP_ARROW_IN, z: seen.max.z, ..middle }
+}
+
+/// THE GROUP OF THE SIDE the parts are cut from on the bar: their top, as they stood in the CAD, first; their bottom,
+/// turned over - the second setup of a part cut from both sides.
+fn from_group(from: &ModeKey) -> Result<ModeGroup, KitFault> {
+    let choices = SetupSide::ALL
+        .into_iter()
+        .map(|side| {
+            let word = match side {
+                SetupSide::Top => key!("cam-setup-from-top"),
+                SetupSide::Bottom => key!("cam-setup-from-bottom"),
+            };
+            Ok(ModeChoice { key: ChoiceKey::new(side_code(side))?, word: builtin(word), icon: None, hint: None })
+        })
+        .collect::<Result<Vec<ModeChoice>, KitFault>>()?;
+    let default = ChoiceKey::new(side_code(SetupSide::Top))?;
+    Ok(ModeGroup { caption: Some(builtin(key!("cam-setup-from"))), ..ModeGroup::plain(from.clone(), choices, default) })
 }
 
 /// The group of the place of the zero on the bar: every place, the front left corner of the top first.
@@ -367,14 +399,14 @@ fn zero_word(zero: ZeroAt) -> qymcad_phrase::Key {
     }
 }
 
-/// The three axes of the zero at `laid.zero`, each `length` long along its axis of the world, in the colour of the
+/// The three axes of the zero at `laid.zero`, each `length` long along its axis of the setup, in the colour of the
 /// axis, over everything.
 fn axes_in_world(laid: SetupLaid, length: f64) -> Vec<Overlay> {
     let stroke = Stroke { width: AXIS_WIDTH, dash: Dash::Solid, depth: OverDepth::OnTop };
     Axis3::ALL
         .into_iter()
         .map(|axis| {
-            let tip = laid.zero + axis.unit().get() * length;
+            let tip = laid.zero + laid.frame.rotation.apply_unit(axis.unit()).get() * length;
             Overlay::Lines {
                 space: Space::World,
                 points: vec![laid.zero, tip],
@@ -474,9 +506,10 @@ impl Tool for SetupTool {
             },
             HandlePlace {
                 handle: self.top_arrow.clone(),
-                // a quarter of the depth in from the back of the top: clear of the axis Z of a zero at its middle
-                at: Point3 { y: stock.max.y - (stock.max.y - stock.min.y) * TOP_ARROW_IN, z: stock.max.z, ..middle },
-                dir: Unit3::Z,
+                // on the face toward the spindle, a quarter of the depth in from its back: clear of the axis Z of a
+                // zero at its middle
+                at: laid.frame.point(top_arrow_at(laid)),
+                dir: laid.frame.rotation.apply_unit(Unit3::Z),
                 rate: HandleRate::AsDragged,
                 item: HandleItem::Whole,
             },
@@ -518,6 +551,9 @@ impl Tool for SetupTool {
         state.fields.insert(self.top.clone(), kept(margins.top()));
         if let Some(chosen) = self.zeros.iter().find(|choice| choice.at == setup.zero) {
             state.modes.insert(self.zero.clone(), chosen.key.clone());
+        }
+        if let Ok(chosen) = ChoiceKey::new(side_code(setup.side)) {
+            state.modes.insert(self.from.clone(), chosen);
         }
         self.kit_chosen(&mut state, &setup.kit);
         Ok(state)
@@ -578,6 +614,11 @@ impl SetupTool {
                     let chosen = ModeIs { group: self.zero.clone(), choice: ChoiceKey::new(zero_code(place))? };
                     Ok(ModeCase { mode: chosen, outcome: ModeOutcome::Builds(made.clone()) })
                 })
+                // the parts turned over make the setup too, cut from their bottom
+                .chain(std::iter::once(Ok(ModeCase {
+                    mode: ModeIs { group: self.from.clone(), choice: ChoiceKey::new(side_code(SetupSide::Bottom))? },
+                    outcome: ModeOutcome::Builds(made.clone()),
+                })))
                 .collect::<Result<Vec<ModeCase>, KitFault>>()?,
             switches: Vec::new(),
             result: made.clone(),

@@ -116,7 +116,7 @@ pub(crate) fn holes_of(picks: &[SlotValue], read: ChainRead<'_>) -> Result<Holes
 /// The holes picks name, and every hole of their copy ([`holes_of`]).
 fn holes_read(picks: &[SlotValue], read: ChainRead<'_>) -> Result<HolesRead, Refusal> {
     let copy = picked_copy(picks, read)?;
-    let CopyHoles { found, down } = copy_holes(&copy);
+    let CopyHoles { found, down } = copy_holes(&copy, read);
     let PickedCopy { picked, imported, drawn } = copy;
     // a copy picked whole names no hole
     if picked.faces.is_empty() && picked.edges.is_empty() {
@@ -148,9 +148,12 @@ struct CopyHoles {
     down: Unit3,
 }
 
-/// The holes of the copy picked along the way down the Z of the setup carried into the copy ([`holes_along`]).
-fn copy_holes(copy: &PickedCopy<'_>) -> CopyHoles {
-    let down = copy.imported.placed.rotation.inverse().apply_unit(Unit3::Z.reversed());
+/// The holes of the copy picked along the way down the Z of the setup carried into the copy ([`holes_along`]): the
+/// setup an operation of the part goes into, its last, turned by its side.
+fn copy_holes(copy: &PickedCopy<'_>, read: ChainRead<'_>) -> CopyHoles {
+    let last = read.section.setups_of(copy.picked.part).last();
+    let side = last.and_then(|id| read.section.setup(id)).map(|setup| setup.side).unwrap_or_default();
+    let down = copy.imported.placed.rotation.inverse().apply_unit(side.turn().apply_unit(Unit3::Z.reversed()));
     let body = BodyDrawn { built: &copy.drawn.built, lines: &copy.drawn.lines };
     CopyHoles { found: holes_along(HolesAsk { body, kinds: &copy.drawn.faces, down }), down }
 }
@@ -268,7 +271,7 @@ pub(crate) fn found_asked(request: &SectionRequest, read: ChainRead<'_>) -> Resu
     let picks: Vec<SlotValue> =
         request.picks.iter().filter(|put| put.slot.as_str() == COPY).map(|put| put.value).collect();
     let copy = picked_copy(&picks, read)?;
-    let CopyHoles { found, down } = copy_holes(&copy);
+    let CopyHoles { found, down } = copy_holes(&copy, read);
     let setup = read.section.setups_of(copy.picked.part).last().ok_or_else(|| told(&CutSaid::NoSetup))?;
     let drillings: Vec<Drilling> = found
         .by_diameter()

@@ -20,6 +20,13 @@ own controller files put in the folder of the controllers of your program folder
 a file put there is read at the next start of the program, and one that does not read is said then.
 A new setup takes the machine and the controller of the setup made before it.
 
+## Cutting from the bottom
+
+A part cut from both sides takes two setups. Choose **Cut from** on the bar: **The top** cuts the parts as they
+stood in the CAD; **The bottom (turned over)** turns them over about X on the table - the zero stands on the bottom of
+the stock, and the contours, pockets and holes of the bottom are cut from below. Make the second setup of the same
+parts from the bottom; an operation made after it goes into it.
+
 ## The machine
 
 Choose the **Machine** first on the bar: **No machine** writes for the **Controller** you choose and checks nothing of

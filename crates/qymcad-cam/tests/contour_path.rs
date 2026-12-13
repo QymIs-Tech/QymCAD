@@ -107,7 +107,8 @@ fn setup_of(placed: Placement) -> SetupLaid {
         stock = stock.union(Span3 { min: *p, max: *p });
     }
     stock.max.z += 5.0;
-    SetupLaid { stock, zero: Point3 { x: stock.min.x, y: stock.min.y, z: stock.max.z } }
+    let zero = Point3 { x: stock.min.x, y: stock.min.y, z: stock.max.z };
+    SetupLaid { stock, zero, frame: Placement::shift(zero.to_vec()) }
 }
 
 /// Where a point of a cut stands against the square carried by `placed`, seen in the setup with its zero at `zero`.
@@ -191,7 +192,10 @@ fn every_contour_of_the_part(placed: Placement) -> Result<(), TestCaseError> {
                     let what = format!("{side:?} {direction:?} {leads:?} {from:?}");
                     let path = contour_path(PathInput { contour: &record, tool: &mill(), setup, part: &part })
                         .map_err(|refused| TestCaseError::fail(format!("{what}: {refused:?}")))?;
-                    prop_assert!(path.zero.distance(setup.zero) <= tol::SAME_POINT.mm, "{what}: the zero moved");
+                    prop_assert!(
+                        path.frame.point(Point3::ORIGIN).distance(setup.zero) <= tol::SAME_POINT.mm,
+                        "{what}: the zero moved"
+                    );
                     let level = placed.point(top().origin).z - setup.zero.z;
                     let bottom = match from {
                         HeightFrom::Chain => level,
@@ -526,4 +530,89 @@ proptest! {
     fn the_print_of_curves_is_the_same_taken_again_and_another_moved_or_shortened(placed in level_placement()) {
         prints_apart(placed)?;
     }
+}
+
+/// An operation of the part cut from below: what it is, its kind, its tool.
+struct Cut {
+    /// What it is.
+    what: &'static str,
+    /// Its kind.
+    kind: OperationKind,
+    /// Its tool.
+    tool: CamTool,
+}
+
+/// The setup of the part standing as it stands in the CAD, cut from its bottom: its stock the box of the part, 5 mm
+/// past its bottom, turned over about X - the zero at the front left corner of the bottom as the setup sees it, the
+/// setup's Y and Z against the world's.
+fn setup_from_the_bottom() -> SetupLaid {
+    let stock = Span3 { min: Point3 { x: 0.0, y: 0.0, z: -5.0 }, max: Point3 { x: SIDE, y: SIDE, z: HEIGHT } };
+    let zero = Point3 { x: stock.min.x, y: stock.max.y, z: stock.min.z };
+    let rotation = Rotation3::about(Unit3::X, Angle::degrees(180.0));
+    SetupLaid { stock, zero, frame: Placement { rotation, shift: zero.to_vec() } }
+}
+
+#[test]
+fn a_drilling_and_a_contour_from_the_bottom_cut_the_part_turned_over() {
+    let part = part_placed(Placement::IDENTITY);
+    let setup = setup_from_the_bottom();
+    assert!(setup.stock_top().abs() <= tol::SAME_POINT.mm, "GUARD: the zero stands on the face toward the spindle");
+    // the holes of the top run down the world's Z, up the setup's: from the bottom they are refused; turned over -
+    // their mouths on the bottom of the part, running up the world - they are drilled, each mouth 5 mm under the face
+    // of the stock toward the spindle
+    let drill =
+        |record: &DrillRecord| drill_cycles(DrillInput { drill: record, tool: &drill_of(6.0), setup, part: &part });
+    assert_eq!(drill(&drilling()).err(), Some(CamRefusal::HoleNotAlongZ), "a hole of the top drilled from below");
+    let mut turned = drilling();
+    for hole in &mut turned.holes.holes {
+        hole.top.z = 0.0;
+        hole.down = Unit3::Z;
+    }
+    let cycles = drill(&turned).expect("the holes of the bottom drilled");
+    let mouth = -5.0;
+    for cycle in &cycles.cycles {
+        let spec = cycle.spec();
+        let at = spec.retract - drilling().heights.feed_above.mm;
+        assert!((at - mouth).abs() <= tol::SAME_POINT.mm, "the mouth of a hole of the bottom: {at}, not {mouth}");
+        for at in &spec.holes {
+            let world = setup.frame.point(Point3 { x: at.x, y: at.y, z: 0.0 });
+            assert!(world.x >= 0.0 && world.x <= SIDE && world.y >= 0.0 && world.y <= SIDE, "a hole off the part");
+        }
+    }
+    // a contour of the top of the part, cut from below: every move under the bottom of the stock in the world, at the
+    // clearance past the face toward the spindle
+    let record = ContourRecord::of(chain(top()), &mill());
+    let path = contour_path(PathInput { contour: &record, tool: &mill(), setup, part: &part }).expect("the contour");
+    let lowest = path
+        .drawn(tol::SAG_MAX)
+        .iter()
+        .flat_map(|run| run.points.iter().map(|p| path.frame.point(*p).z))
+        .fold(f64::MAX, f64::min);
+    assert!(lowest < setup.stock.min.z, "the cutter does not come from below: lowest {lowest} over {:?}", setup.stock);
+    // a pocket and an engraving of the top, from below: each cut in the turned axes, the cutter coming from under the
+    // stock and reaching the level of the top
+    let pocket = PocketRecord::of(chain(top()), vec![IslandTaken { edges: edges(ISLAND) }], &mill());
+    let engraving = OperationKind::Engrave(engraved());
+    let cuts = [
+        Cut { what: "pocket", kind: OperationKind::Pocket(pocket), tool: mill() },
+        Cut { what: "engraving", kind: engraving, tool: CamTool::fresh_engraver() },
+    ];
+    for Cut { what, kind, tool } in cuts {
+        let path = operation_path(OperationInput { kind: &kind, tool: &tool, setup, part: &part })
+            .unwrap_or_else(|refused| panic!("the {what} from below: {refused:?}"));
+        let world: Vec<f64> =
+            path.drawn(tol::SAG_MAX).iter().flat_map(|run| run.points.iter().map(|p| path.frame.point(*p).z)).collect();
+        let lowest = world.iter().copied().fold(f64::MAX, f64::min);
+        let highest = world.iter().copied().fold(f64::MIN, f64::max);
+        assert!(lowest < setup.stock.min.z, "the {what} does not come from below: lowest {lowest}");
+        assert!(
+            highest >= HEIGHT - tol::SAME_POINT.mm,
+            "the {what} does not reach the top from below: highest {highest}"
+        );
+    }
+    // the top of the stock measured over a zero that stands under it
+    let under = SetupLaid { zero: Point3 { z: setup.zero.z + 3.0, ..setup.zero }, ..setup };
+    let under = SetupLaid { frame: Placement { shift: under.zero.to_vec(), ..setup.frame }, ..under };
+    let over = under.stock_top();
+    assert!((over - 3.0).abs() <= tol::SAME_POINT.mm, "the top of the stock over a zero 3 under it: {over}");
 }

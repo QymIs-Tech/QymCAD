@@ -7,7 +7,7 @@
 use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Contour, Frames, Map2};
 use qymcad_doc::NameId;
-use qymcad_math::{Angle, Frame3, Length, Plane, Point3, Unit3, tol};
+use qymcad_math::{Angle, Frame3, Length, Placement, Plane, Point3, Unit3, tol};
 use qymcad_toolpath::{DrawnRun, Heights, HeightsSpec, PocketJob, ProfileJob, Side, SpindleTurn, Toolpath};
 
 use crate::{
@@ -34,8 +34,8 @@ pub struct PathInput<'a> {
 pub struct PathOf {
     /// The moves or the cycles, in the frame of the setup.
     pub work: PathWork,
-    /// The zero of the setup in the world: a point of a move stands at the zero plus its coordinates.
-    pub zero: Point3,
+    /// The axes of the setup in the world: a point of a move stands at `frame.point(p)`.
+    pub frame: Placement,
 }
 
 /// What a path holds: the moves of a cut, or the cycles of a drilling.
@@ -87,7 +87,7 @@ pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal> {
         OperationKind::Engrave(engrave) => engrave_path(EngraveInput { engrave, tool, setup, part }),
         OperationKind::Drill(drill) => {
             let cycles = crate::drill_cycles(crate::DrillInput { drill, tool, setup, part })?;
-            Ok(PathOf { work: PathWork::Cycles(cycles), zero: setup.zero })
+            Ok(PathOf { work: PathWork::Cycles(cycles), frame: setup.frame })
         }
     }
 }
@@ -121,7 +121,7 @@ pub fn contour_path(input: PathInput<'_>) -> Result<PathOf, CamRefusal> {
         spindle: SpindleTurn::Clockwise,
     };
     let toolpath = job.toolpath().map_err(|path| CamRefusal::Path { path })?;
-    Ok(PathOf { work: PathWork::Moves(toolpath), zero: setup.zero })
+    Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })
 }
 
 /// What the path of a pocket is computed from: the record, the setup it is cut in as measured, the part its outline
@@ -168,7 +168,7 @@ pub fn pocket_path(input: PocketInput<'_>) -> Result<PathOf, CamRefusal> {
         spindle: SpindleTurn::Clockwise,
     };
     let toolpath = job.toolpath().map_err(|refusal| CamRefusal::Pocket { pocket: refusal })?;
-    Ok(PathOf { work: PathWork::Moves(toolpath), zero: setup.zero })
+    Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })
 }
 
 /// What a plane of a copy is laid in its setup from.
@@ -196,19 +196,17 @@ struct LaidPlane {
 /// the curves of a sketch alike.
 fn laid_in_setup(ask: LayAsk<'_>) -> Result<LaidPlane, CamRefusal> {
     let LayAsk { plane, setup, part } = ask;
-    let zero = setup.zero;
-    let plane = plane.moved(part.placed);
+    // the plane carried into the world by where the copy stands, then into the axes of the setup
+    let plane = plane.moved(part.placed).moved(setup.frame.inverse());
     // a 2D operation cuts at a level: its plane square to the Z of the setup, either way
     if plane.normal().get().z.abs() < 1.0 - tol::SAME_WAY {
         return Err(CamRefusal::ChainNotLevel);
     }
-    let level = plane.origin.z - zero.z;
-    let setup_frame = Frame3::from_normal(
-        Plane { origin: Point3 { x: zero.x, y: zero.y, z: plane.origin.z }, normal: Unit3::Z },
-        Angle::ZERO,
-    );
+    let level = plane.origin.z;
+    let setup_frame =
+        Frame3::from_normal(Plane { origin: Point3 { x: 0.0, y: 0.0, z: level }, normal: Unit3::Z }, Angle::ZERO);
     let map = Map2::between(Frames { from: plane, to: setup_frame }).ok_or(CamRefusal::ChainNotLevel)?;
-    Ok(LaidPlane { map, refs: HeightRefs { stock_top: setup.stock.max.z - zero.z, chain: level } })
+    Ok(LaidPlane { map, refs: HeightRefs { stock_top: setup.stock_top(), chain: level } })
 }
 
 /// The chain of a copy laid in its setup: of the copy the part holds now ([`laid_in_setup`]).
@@ -298,5 +296,5 @@ fn engrave_path(input: EngraveInput<'_>) -> Result<PathOf, CamRefusal> {
         spindle: SpindleTurn::Clockwise,
     };
     let toolpath = job.toolpath().map_err(|path| CamRefusal::Path { path })?;
-    Ok(PathOf { work: PathWork::Moves(toolpath), zero: setup.zero })
+    Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })
 }

@@ -54,5 +54,7 @@ pub use print::{Drift, Fingerprint, Seen, drift};
 pub use records::{OperationChangeAsk, RecordOp, SetupAsk, SetupChangeAsk, ToolChangeAsk};
 pub use refusal::CamRefusal;
 pub use section::{CamSection, ImportedPart, PartEntry, PartExtent, PartSource, copy_name};
-pub use setup::{KitCopy, Margins, MarginsAsked, Setup, SetupEntry, SetupKit, SetupLaid, Stock, TopCorner, ZeroAt};
+pub use setup::{
+    KitCopy, Margins, MarginsAsked, Setup, SetupEntry, SetupKit, SetupLaid, SetupSide, Stock, TopCorner, ZeroAt,
+};
 pub use tool::{CamTool, LibraryCutter, TableTool, ToolOrigin};

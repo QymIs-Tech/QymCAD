@@ -55,12 +55,11 @@ pub(crate) fn path_in_world(op: &OperationDraft, held: &CamSection) -> Result<Ve
 
 /// The runs of `path` laid in the world.
 fn laid(path: &PathOf) -> Vec<Overlay> {
-    let zero = path.zero.to_vec();
     path.drawn(tol::SAG_MAX)
         .into_iter()
         .map(|run| {
             let look = run_look(run.kind);
-            let points = run.points.into_iter().map(|p| p + zero).collect();
+            let points = run.points.into_iter().map(|p| path.frame.point(p)).collect();
             Overlay::Lines { space: Space::World, points, role: look.role, stroke: look.stroke }
         })
         .collect()
@@ -105,7 +104,11 @@ fn path_key(asked: PathAsked<'_>, setup: SetupLaid, part: &ImportedPart) -> u128
     hash.bytes(&qymcad_doc::record_digest(asked.op).to_le_bytes());
     hash.bytes(&qymcad_doc::record_digest(asked.tool).to_le_bytes());
     hash.bytes(&qymcad_doc::record_digest(part).to_le_bytes());
-    for number in [setup.stock.min, setup.stock.max, setup.zero].iter().flat_map(|p| [p.x, p.y, p.z]) {
+    // the axes of the setup with its stock: a flat stock turned over keeps its zero, not its axes
+    let axes = setup.frame.rotation.matrix();
+    let turned = [axes.x, axes.y, axes.z].into_iter().flat_map(|v| [v.x, v.y, v.z]);
+    let points = [setup.stock.min, setup.stock.max, setup.zero].into_iter().flat_map(|p| [p.x, p.y, p.z]);
+    for number in points.chain(turned) {
         hash.bytes(&number.to_le_bytes());
     }
     hash.value()

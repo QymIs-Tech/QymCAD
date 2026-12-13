@@ -274,3 +274,33 @@ fn two_faces_of_one_copy_selected_before_setup_are_taken_as_the_one_copy() {
     assert!(driver.widgets(&count(2)).is_empty(), "the bar counts two faces of one copy as two things taken");
     driver.quit();
 }
+
+/// A SETUP TURNED OVER CUTS FROM THE BOTTOM, from the click: the setup of the block reopened from its row, "The bottom
+/// (turned over)" chosen in "Cut from", Enter - the setup cuts from the bottom, its zero on the bottom of the stock;
+/// reopened again it stands on the bottom.
+#[test]
+fn a_setup_turned_over_cuts_from_the_bottom_its_zero_on_the_bottom_of_the_stock() {
+    let mut driver = crate::start("machining-setup-turned-over");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    let row = driver.harness().say(
+        &qymcad_phrase::Phrase::new(qymcad_phrase::key!("cam-plan-setup-row"))
+            .with("number", qymcad_phrase::Arg::count(1_u32)),
+    );
+    driver.double_click_words(&row).expect("the row of the setup double-clicked");
+    driver.settle().expect("the program comes to rest");
+    let from = qymcad_tool::ModeKey::of(code!("from"));
+    let bottom = qymcad_tool::ModeIs { group: from.clone(), choice: qymcad_tool::ChoiceKey::of(code!("bottom")) };
+    driver.set_mode(&bottom).expect("the bottom chosen on the bar");
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    let section = cam_section(&driver);
+    let setup = section.setups().next().map(|entry| entry.setup.clone()).expect("the setup");
+    let laid = section.measured(&setup).expect("it measures");
+    driver.double_click_words(&row).expect("the row of the setup double-clicked again");
+    driver.settle().expect("the program comes to rest");
+    let stands = driver.harness().held(|tool| tool.state.choice(&from).cloned()).flatten();
+    driver.quit();
+    assert_eq!(setup.side, qymcad_cam::SetupSide::Bottom, "the setup does not cut from the bottom");
+    assert!((laid.zero.z - laid.stock.min.z).abs() <= tol::SAME_POINT.mm, "the zero is not on the bottom: {laid:?}");
+    assert_eq!(stands, Some(qymcad_tool::ChoiceKey::of(code!("bottom"))), "the setup reopened does not stand on it");
+}
