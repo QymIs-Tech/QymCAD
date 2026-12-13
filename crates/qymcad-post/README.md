@@ -10,15 +10,17 @@ from the start or as a place, or R; the planes; the widest arc of one block; arc
 cycles (the controller's own - G81, G82 with its pause, G83, G73 - or spelt out as `DrillCycle::spelt_out` spells them), the first rapid after a tool change, the tool length
 word, modal words, spacing, line end and line length - and the block templates of the start, the known state, the
 tool change and the end, with closed placeholders (`{program.name}`, `{tool.number}`, `{tool.diameter}`, `{spindle.rpm}`, ...). A
-controller is a resource: the built-in ones (GRBL, LinuxCNC, Fanuc 0i) are the same files baked in. `emit` writes the
-program of one operation (the steps of `qymcad-toolpath`) for one controller as the text of one file, or refuses it
+controller is a resource: the built-in ones (GRBL, LinuxCNC, Fanuc 0i, Mach3, Mach4, Haas NGC, Sinumerik in its ISO
+dialect and in its own language) are the same files baked in. The work offsets past the standard ones are numbered
+(`G54.1 P1`, `G59 P7` - the number of the first one given) or coded each by a word of its own (`G505`). `emit`
+writes the program of one operation (the steps of `qymcad-toolpath`) for one controller as the text of one file, or refuses it
 whole. The written form of a number in a word (`NumberFormat`) is the crate's.
 
 ## Doors
 - `Controller::parse`, `Controller::id`, `Controller::name`, `Controller::extension` - the one reader of a controller
   file, checked whole at the boundary, and what a list shows of it
 - `built_in_controllers` - the built-in controllers as the resource engine takes them
-- `built_in_controller` (the one lookup of a controller by the id a setup keeps), `emit`, `Job`, `GCode`, `GCode::text`, `GCode::extension` - one operation written for one controller,
+- `emit`, `Job`, `GCode`, `GCode::text`, `GCode::extension` - one operation written for one controller,
   the names said by the caller's words
 - `ProgramInfo`, `ProgramUnits` - what names a program and how it is measured; its work offset is
   `qymcad_toolpath::WorkOffset`

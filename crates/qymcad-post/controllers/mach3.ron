@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Mach3 Mill.
+// Facts checked against:
+//   [4] FreeCAD mach3_mach4_post: `( )` comments, T.. M6 then G43 H.., the safety words G17 G40 G49 G80 G90
+//   [35] Mach4 reference (the same family): G73, G81-G83, G98/G99, G80, G21, G94, M30
+// Not checked in a Mach3 manual: G59 P7 ... P254 for the offsets past G59, G4 P in seconds, I J incremental, M30
+// at the end (the post of [4] ends in M2).
+// Written from these facts; no code or text of another post.
+Controller(
+    id: "mach3",
+    name: "Mach3",
+    extension: "tap",
+    program: (
+        tape: NoMarks,
+        number: NotWritten,
+        line_numbers: Off,
+        max_line: None,
+        spacing: Spaced,
+        line_end: Lf,
+    ),
+    numbers: (
+        axis: (decimals: 4, zeros: Trim, point: WhenFraction, leading: Keep, sign: MinusOnly),
+        feed: (decimals: 1, zeros: Trim, point: WhenFraction, leading: Keep, sign: MinusOnly),
+        spindle: (decimals: 0, zeros: Trim, point: WhenFraction, leading: Keep, sign: MinusOnly),
+        dwell: (decimals: 3, zeros: Trim, point: WhenFraction, leading: Keep, sign: MinusOnly),
+    ),
+    units: Words(metric: "G21", inch: "G20"),
+    distance: Absolute,
+    motion: (rapid: "G0", linear: "G1", clockwise: "G2", counter: "G3"),
+    modal: (motion: WhenChanged, feed: WhenChanged, axes: WhenChanged),
+    arcs: (centre: Incremental, planes: [Xy, Xz, Yz], max_sweep_deg: 360.0, fallback: Refuse),
+    cycles: (
+        native: [
+            (kind: Drill, code: "G81"),
+            (kind: DrillDwell, code: "G82"),
+            (kind: Peck, code: "G83"),
+            (kind: ChipBreak, code: "G73"),
+        ],
+        otherwise: Expand,
+        back_to: (initial: "G98", retract: "G99"),
+        cancel: "G80",
+        points: WhenChanged,
+    ),
+    // T M6, then G43 H in the tool change block [4]
+    tool_change: (first_move: XyThenZ, length: ByBlocks),
+    spindle: (clockwise: "M3", counter: "M4", stop: "M5", order: SpeedFirst),
+    coolant: (flood: Some("M8"), mist: Some("M7"), off: "M9"),
+    // G4 P in seconds, as Mach3 reads it by default (a setting turns it to milliseconds; not checked)
+    dwell: (code: "G4", letter: "P", unit: Seconds),
+    comments: (style: Parens, case: AsWritten, charset: Ascii, forbidden: "()", replacement: ' '),
+    // the seventh offset is G59 P7: the number names the offset itself, not its place past G59 (not checked)
+    offsets: (
+        standard: ["G54", "G55", "G56", "G57", "G58", "G59"],
+        extended: Numbered(code: "G59", letter: "P", first: 7, count: 248),
+    ),
+    blocks: (
+        start: [Comment("{program.name}")],
+        safe_start: [Code("{plane} {units} G40 G49 G80 {distance} G94"), Code("{offset}")],
+        tool_change: [Code("T{tool.number} M6"), Code("G43 H{tool.number}")],
+        end: [Code("M5"), Code("M9"), Code("M30")],
+    ),
+)

@@ -66,7 +66,7 @@ Controller(
     // axis 11 [4]: G54-G59, then G54.1 P1 ... (the count is not checked)
     offsets: (
         standard: ["G54", "G55", "G56", "G57", "G58", "G59"],
-        extended: Numbered(code: "G54.1", letter: "P", count: 48),
+        extended: Numbered(code: "G54.1", letter: "P", first: 1, count: 48),
     ),
     // axes 1, 7, 16 [4]: the return to the tool change height by G28 at the end
     blocks: (

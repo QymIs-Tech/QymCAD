@@ -10,7 +10,6 @@ A controller description read and checked: the one reader of a controller file, 
 - `const MAX_NUMBER_DIGITS: u8` - The longest program number padding taken: ten digits hold every `u32`.
 - `static BUILT_IN: Dir<'static>` - The built-in controllers, embedded at build time from `controllers` beside this crate's manifest.
 - `pub fn built_in_controllers() -> Vec<BuiltIn>` - The built-in controllers as the resource engine takes them.
-- `pub fn built_in_controller(id: &ResourceId) -> Option<Controller>` - THE BUILT-IN CONTROLLER OF THE ID `id`, read by the one reader of the resource kind: the one lookup of a controller by the id a setup keeps.
 - `pub(crate) struct Formats` - The number formats, checked.
 - `pub(crate) struct Arcs` - How arcs are written, checked.
 - `pub(crate) enum TemplateLine` - One line of a block template, parsed.
@@ -27,6 +26,7 @@ A controller description read and checked: the one reader of a controller file, 
 - `fn format_of(spec: NumberSpec, role: NumberRole) -> Result<NumberFormat, ControllerProblem>` - The checked number format of `spec`.
 - `fn check_frame(program: &ProgramShape) -> Result<(), ControllerProblem>` - The program number and the line numbers hold.
 - `fn check_comments(comments: &CommentsFile) -> Result<(), ControllerProblem>` - The replacement of a refused comment character is printable ASCII and not itself refused.
+- `fn check_offsets(offsets: &Offsets) -> Result<(), ControllerProblem>` - The offsets past the standard ones, if any, are some and numbered within what a word holds.
 - `fn arcs_of(file: crate::schema::ArcsFile) -> Result<Arcs, ControllerProblem>` - The arcs of the file, the sweep in radians and the sag checked.
 - `fn lines_of(lines: &[LineFile], block: BlockName) -> Result<Vec<TemplateLine>, ControllerProblem>` - The parsed lines of one block list.
 - `impl Resource for Controller`
@@ -229,6 +229,14 @@ The shape of a controller file: every record and switch a controller description
 - `pub(crate) enum Charset` - Which characters may stand in a comment.
 - `pub(crate) struct Offsets` - The work offsets the controller has.
 - `pub(crate) enum ExtendedOffsets` - The offsets past the standard ones.
+- `const fn first_numbered() -> u16` - The number of the first numbered offset a file does not name: 1, as `G54.1 P1` and `G154 P1` count.
+- `pub(crate) struct OffsetRun` - The numbers of the offsets past the standard ones: the first and how many.
+- `impl OffsetRun`
+  - `fn number(self, past: u16) -> Option<u16>` - The number of the offset `past` places past the standard ones (from 1); `None` past the last.
+  - `pub(crate) fn last(self) -> Option<u16>` - The number of the last; `None` for a run of none, or one past the numbers a word holds.
+- `impl ExtendedOffsets`
+  - `pub(crate) fn run(&self) -> Option<OffsetRun>` - The numbers of the offsets past the standard ones; `None` for none.
+  - `pub(crate) fn word(&self, past: u16) -> Option<String>` - THE WORDS OF THE OFFSET `past` places past the standard ones (from 1); `None` past the last.
 - `pub(crate) struct BlocksFile` - The block templates, as the file writes them.
 - `pub(crate) enum LineFile` - One line of a block template, as the file writes it.
 - `pub enum BlockName` - Which list of block templates.

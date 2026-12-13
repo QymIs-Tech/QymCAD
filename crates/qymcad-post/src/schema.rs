@@ -508,15 +508,77 @@ pub(crate) struct Offsets {
 pub(crate) enum ExtendedOffsets {
     /// None.
     NoMore,
-    /// A word and a number: `G54.1 P1`, `G154 P1`.
+    /// A word and a number: `G54.1 P1`, `G154 P1`, `G59 P7`.
     Numbered {
         /// The word (`G54.1`).
         code: String,
         /// The letter of the number (`P`).
         letter: String,
+        /// The number of the first offset past the standard ones: 1 on most, 7 where the number names the offset itself
+        /// (`G59 P7` is the seventh); 1 when the file does not say.
+        #[serde(default = "first_numbered")]
+        first: u16,
         /// How many there are.
         count: u16,
     },
+    /// A word of its own to each, a letter and a number with no space: `G505` ... `G599`.
+    Coded {
+        /// The letter (`G`).
+        letter: String,
+        /// The number of the first (`505`).
+        first: u16,
+        /// How many there are.
+        count: u16,
+    },
+}
+
+/// The number of the first numbered offset a file does not name: 1, as `G54.1 P1` and `G154 P1` count.
+const fn first_numbered() -> u16 {
+    1
+}
+
+/// The numbers of the offsets past the standard ones: the first and how many.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct OffsetRun {
+    /// The number of the first.
+    first: u16,
+    /// How many there are.
+    count: u16,
+}
+
+impl OffsetRun {
+    /// The number of the offset `past` places past the standard ones (from 1); `None` past the last.
+    fn number(self, past: u16) -> Option<u16> {
+        let within = past >= 1 && past <= self.count;
+        within.then(|| self.first.checked_add(past - 1)).flatten()
+    }
+
+    /// The number of the last; `None` for a run of none, or one past the numbers a word holds.
+    pub(crate) fn last(self) -> Option<u16> {
+        self.count.checked_sub(1).and_then(|more| self.first.checked_add(more))
+    }
+}
+
+impl ExtendedOffsets {
+    /// The numbers of the offsets past the standard ones; `None` for none.
+    pub(crate) fn run(&self) -> Option<OffsetRun> {
+        match self {
+            ExtendedOffsets::NoMore => None,
+            ExtendedOffsets::Numbered { first, count, .. } | ExtendedOffsets::Coded { first, count, .. } => {
+                Some(OffsetRun { first: *first, count: *count })
+            }
+        }
+    }
+
+    /// THE WORDS OF THE OFFSET `past` places past the standard ones (from 1); `None` past the last.
+    pub(crate) fn word(&self, past: u16) -> Option<String> {
+        let number = self.run()?.number(past)?;
+        match self {
+            ExtendedOffsets::NoMore => None,
+            ExtendedOffsets::Numbered { code, letter, .. } => Some(format!("{code} {letter}{number}")),
+            ExtendedOffsets::Coded { letter, .. } => Some(format!("{letter}{number}")),
+        }
+    }
 }
 
 /// The block templates, as the file writes them.

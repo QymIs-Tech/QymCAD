@@ -25,7 +25,7 @@ mod schema;
 mod template;
 mod writer;
 
-pub use controller::{Controller, built_in_controller, built_in_controllers};
+pub use controller::{Controller, built_in_controllers};
 pub use emit::{GCode, emit};
 pub use job::{Job, ProgramInfo, ProgramUnits};
 pub use number::{DecimalPoint, LeadingZero, MAX_DECIMALS, NumberFormat, NumberSpec, Places, Same, Sign, Zeros};

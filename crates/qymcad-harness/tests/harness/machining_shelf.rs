@@ -59,3 +59,56 @@ fn a_controller_of_the_persons_folder_is_chosen_on_the_bar_of_set_up_and_its_pro
     let extension = Path::new(&offered).extension().and_then(|extension| extension.to_str());
     assert_eq!(extension, Some("tap"), "the program is offered as {offered}, not with the extension of My router");
 }
+
+/// EVERY BUILT-IN CONTROLLER IS CHOSEN ON THE BAR OF "SET UP" AND WRITES THE CONTOUR, from the click: the setup of
+/// the block reopened from its row, the controller chosen, Enter; the program of the contour of that setup offered
+/// with the extension of the controller. The one the setup is made with, GRBL, is chosen last.
+#[test]
+fn every_built_in_controller_is_chosen_on_the_bar_of_set_up_and_its_program_takes_its_extension() {
+    struct Case {
+        id: &'static str,
+        extension: &'static str,
+    }
+    let case = |id, extension| Case { id, extension };
+    let cases = [
+        case("linuxcnc", "ngc"),
+        case("fanuc-0i", "nc"),
+        case("mach3", "tap"),
+        case("mach4", "tap"),
+        case("haas-ngc", "nc"),
+        case("sinumerik-iso", "mpf"),
+        case("sinumerik", "mpf"),
+        case("grbl", "nc"),
+    ];
+    let mut driver = crate::start("machining-built-in-controllers");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
+    qymcad_harness::run_on(&mut driver, RunOn { aim: &top, command: code!("contour"), ends: RunEnds::Applied })
+        .expect("the contour of the top made");
+    let setup = driver.harness().say(&Phrase::new(key!("cam-plan-setup-row")).with("number", Arg::count(1_u32)));
+    let contour = driver.harness().say(&Phrase::new(key!("cam-plan-contour-row")).with("number", Arg::count(1_u32)));
+    let mut faults = Vec::new();
+    for case in cases {
+        driver.double_click_words(&setup).expect("the row of the setup double-clicked");
+        driver.settle().expect("the program comes to rest");
+        let code = qymcad_value::Code::new(case.id).expect("an id is a code");
+        let chosen = ModeIs { group: ModeKey::of(code!("controller")), choice: ChoiceKey::of(code) };
+        driver.set_mode(&chosen).unwrap_or_else(|why| panic!("{} chosen on the bar: {why:?}", case.id));
+        driver.enter().expect("Enter");
+        driver.settle().expect("the program comes to rest");
+        let written_for = cam_section(&driver).setups().next().map(|entry| entry.setup.controller.as_str().to_owned());
+        let offered = offered_for(&mut driver, &contour);
+        // the chooser answered, so the next click reaches the plan
+        let file = Path::new(env!("CARGO_TARGET_TMPDIR")).join(&offered);
+        driver.answer_file(&file).expect("the chooser answered");
+        let extension = Path::new(&offered).extension().and_then(|extension| extension.to_str()).map(str::to_owned);
+        if written_for.as_deref() != Some(case.id) || extension.as_deref() != Some(case.extension) {
+            faults.push(format!(
+                "{}: the setup is written for {written_for:?}, the program offered as {offered}",
+                case.id
+            ));
+        }
+    }
+    driver.quit();
+    assert!(faults.is_empty(), "{faults:#?}");
+}

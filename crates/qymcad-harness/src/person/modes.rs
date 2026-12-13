@@ -47,7 +47,7 @@ struct GroupNow {
     chosen: ChoiceKey,
     /// How the group stands when no list shows it.
     stands: Stands,
-    /// How many choices the group holds: the most presses a leading button needs.
+    /// How many live choices the take lists in the group: the most presses a leading button needs.
     choices: usize,
 }
 
@@ -134,7 +134,8 @@ impl Driver {
                     shown: tool.choice_word(group, chosen)?,
                     chosen: chosen.clone(),
                     stands,
-                    choices: group.choices.len(),
+                    // the live list of the take, as the bar and the box list it
+                    choices: tool.derived.choices_of(group).len(),
                 })
             })
             .flatten()

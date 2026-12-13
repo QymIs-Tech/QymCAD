@@ -140,6 +140,8 @@ pub enum ControllerProblem {
     BadProgramNumber,
     /// The replacement of a refused comment character is not printable ASCII, or is itself refused.
     BadReplacement,
+    /// The numbered or coded offsets past the standard ones count zero, or their numbers run past 65535.
+    BadOffsets,
 }
 
 impl ControllerProblem {
@@ -164,6 +166,7 @@ impl ControllerProblem {
             ControllerProblem::BadLineNumbers => key!("post-controller-bad-line-numbers"),
             ControllerProblem::BadProgramNumber => key!("post-controller-bad-program-number"),
             ControllerProblem::BadReplacement => key!("post-controller-bad-replacement"),
+            ControllerProblem::BadOffsets => key!("post-controller-bad-offsets"),
         }
     }
 }
@@ -194,7 +197,8 @@ impl Said for ControllerProblem {
             | ControllerProblem::SagNotPositive
             | ControllerProblem::BadLineNumbers
             | ControllerProblem::BadProgramNumber
-            | ControllerProblem::BadReplacement => phrase,
+            | ControllerProblem::BadReplacement
+            | ControllerProblem::BadOffsets => phrase,
         }
     }
 
@@ -212,7 +216,8 @@ impl Said for ControllerProblem {
             | ControllerProblem::SagNotPositive
             | ControllerProblem::BadLineNumbers
             | ControllerProblem::BadProgramNumber
-            | ControllerProblem::BadReplacement => Tone::Refusal,
+            | ControllerProblem::BadReplacement
+            | ControllerProblem::BadOffsets => Tone::Refusal,
         }
     }
 }

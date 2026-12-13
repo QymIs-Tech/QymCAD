@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Haas NGC (mills).
+// Facts checked against:
+//   [4] FreeCAD haas/fanuc posts: `%`, O and five digits, `( )`, T.. M6 with M5 and G53 G0 Z0. before it,
+//       G43 H with the first Z, G81/G82/G83/G73 with every block of a cycle carrying its whole set of words,
+//       G98/G99, G80, G154 P1-P99 past G59, G53 G0 Z0. at the end
+// Not checked in a Haas manual: the decimal point on whole numbers (taken as needed, the safe side, as Fanuc),
+// G4 P with a point read as seconds, the highest N.
+// Written from these facts; no code or text of another post.
+Controller(
+    id: "haas-ngc",
+    name: "Haas NGC",
+    // axis 15
+    extension: "nc",
+    program: (
+        // axis 1 [4]: `%` first and last; O and five digits, the name after it as a comment
+        tape: Percent,
+        number: Word(letter: "O", digits: 5, max: 99999, name: Comment),
+        // axis 2 - N10, N20, ... (highest and wrap not checked)
+        line_numbers: On(letter: "N", start: 10, step: 10, max: 99999, width: 0, past_max: Wrap),
+        // axis 14
+        max_line: None,
+        spacing: Spaced,
+        line_end: Lf,
+    ),
+    // axis 12 - a decimal point on every coordinate and feed, whole numbers too (`X10.`): without it the controller reads
+    // the digits as a count of its least increment (not checked in a manual, the safe side)
+    numbers: (
+        axis: (decimals: 3, zeros: Trim, point: Always, leading: Keep, sign: MinusOnly),
+        feed: (decimals: 1, zeros: Trim, point: Always, leading: Keep, sign: MinusOnly),
+        spindle: (decimals: 0, zeros: Trim, point: WhenFraction, leading: Keep, sign: MinusOnly),
+        dwell: (decimals: 3, zeros: Trim, point: Always, leading: Keep, sign: MinusOnly),
+    ),
+    // axis 4 [4]
+    units: Words(metric: "G21", inch: "G20"),
+    distance: Absolute,
+    motion: (rapid: "G0", linear: "G1", clockwise: "G2", counter: "G3"),
+    // axis 13 - the motion word on every block [4]
+    modal: (motion: Every, feed: WhenChanged, axes: WhenChanged),
+    // axis 5 [4]
+    arcs: (centre: Incremental, planes: [Xy, Xz, Yz], max_sweep_deg: 360.0, fallback: Refuse),
+    // axis 6 [4]: every hole repeats Z, R, Q and F
+    cycles: (
+        native: [
+            (kind: Drill, code: "G81"),
+            (kind: DrillDwell, code: "G82"),
+            (kind: Peck, code: "G83"),
+            (kind: ChipBreak, code: "G73"),
+        ],
+        otherwise: Expand,
+        back_to: (initial: "G98", retract: "G99"),
+        cancel: "G80",
+        points: Every,
+    ),
+    // axes 7 and 8 [4]: T M6; G43 H with the first Z after the change
+    tool_change: (first_move: XyThenZ, length: WithFirstZ(code: "G43", letter: "H")),
+    // axis 9 [4]
+    spindle: (clockwise: "M3", counter: "M4", stop: "M5", order: SpeedFirst),
+    // axis 10 [4]
+    // shower coolant is an option of the machine: no mist word (not checked)
+    coolant: (flood: Some("M8"), mist: None, off: "M9"),
+    // axis 9 - G4 P with a point read as seconds (not checked)
+    dwell: (code: "G4", letter: "P", unit: Seconds),
+    // axis 3 [4]: parentheses, upper case
+    comments: (style: Parens, case: Upper, charset: Ascii, forbidden: "()", replacement: ' '),
+    // axis 11 [4]: G54-G59, then G154 P1 ... P99
+    offsets: (
+        standard: ["G54", "G55", "G56", "G57", "G58", "G59"],
+        extended: Numbered(code: "G154", letter: "P", first: 1, count: 99),
+    ),
+    // axes 1, 7, 16 [4]: the spindle stopped and Z sent home in machine coordinates before a change and at the end
+    blocks: (
+        start: [],
+        safe_start: [Code("{plane} {units} G40 G49 G80 {distance} G94"), Code("{offset}")],
+        tool_change: [Code("M5"), Code("G53 G0 Z0."), Code("T{tool.number} M6")],
+        end: [Code("M5"), Code("M9"), Code("G53 G0 Z0."), Code("M30")],
+    ),
+)

@@ -1588,6 +1588,7 @@ post-controller-sag-not-positive = The deviation of arcs written as lines must b
 post-controller-bad-line-numbers = Line numbers need a step above zero and a first number under the highest. Correct them in the file.
 post-controller-bad-program-number = The program number takes at most ten digits and a highest number above zero. Correct it in the file.
 post-controller-bad-replacement = The replacement of a refused comment character must be printable and not refused itself. Correct it in the file.
+post-controller-bad-offsets = The numbered work offsets need a count above zero and numbers up to 65535. Correct them in the file.
 post-refused-arc-not-writable = The controller cannot write an arc in the { $plane } plane. Choose a controller that writes arcs there, or let it write arcs as lines.
 post-refused-arc-too-many-pieces = An arc would take more than { $most } blocks. Allow a wider arc in one block, or a larger deviation for arcs written as lines.
 post-refused-out-of-order = The program of the operation breaks the order of its moves. Report this fault.

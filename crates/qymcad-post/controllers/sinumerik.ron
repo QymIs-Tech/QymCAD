@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Sinumerik 840D sl / 828D in its own language.
+// Facts checked against:
+//   [30] Sinumerik 840D: `;` comments, G54-G57 and G505-G599 settable offsets, T.. M6 then D1 (the length of the
+//        edge), G4 F in seconds, M30; its own drilling cycles (CYCLE81 ...) are called with words this file cannot
+//        write, so every cycle is spelt out in G0/G1
+// Not checked in a Sinumerik manual: G710/G700 (the units with the feed), SUPA G0 Z0 D0 to the top of Z at the end,
+// how many of G505-G599 a machine has (machine data: the 95 here are the most), the highest N.
+// Written from these facts; no code or text of another post.
+Controller(
+    id: "sinumerik",
+    name: "Sinumerik",
+    extension: "mpf",
+    program: (
+        tape: NoMarks,
+        number: NotWritten,
+        line_numbers: On(letter: "N", start: 10, step: 10, max: 99999, width: 0, past_max: Wrap),
+        max_line: None,
+        spacing: Spaced,
+        line_end: Lf,
+    ),
+    numbers: (
+        axis: (decimals: 3, zeros: Trim, point: WhenFraction, leading: Keep, sign: MinusOnly),
+        feed: (decimals: 1, zeros: Trim, point: WhenFraction, leading: Keep, sign: MinusOnly),
+        spindle: (decimals: 0, zeros: Trim, point: WhenFraction, leading: Keep, sign: MinusOnly),
+        dwell: (decimals: 3, zeros: Trim, point: WhenFraction, leading: Keep, sign: MinusOnly),
+    ),
+    units: Words(metric: "G710", inch: "G700"),
+    distance: Absolute,
+    motion: (rapid: "G0", linear: "G1", clockwise: "G2", counter: "G3"),
+    modal: (motion: WhenChanged, feed: WhenChanged, axes: WhenChanged),
+    arcs: (centre: Incremental, planes: [Xy, Xz, Yz], max_sweep_deg: 360.0, fallback: Refuse),
+    // no cycle of its own is written: every cycle spelt out, so the words of the return and the cancel are never
+    // written
+    cycles: (native: [], otherwise: Expand, back_to: (initial: "G98", retract: "G99"), cancel: "G80", points: WhenChanged),
+    tool_change: (first_move: XyThenZ, length: ByBlocks),
+    spindle: (clockwise: "M3", counter: "M4", stop: "M5", order: SpeedFirst),
+    coolant: (flood: Some("M8"), mist: None, off: "M9"),
+    // G4 F: seconds; the F of this block does not change the feed in force [30]
+    dwell: (code: "G4", letter: "F", unit: Seconds),
+    comments: (style: Semicolon, case: AsWritten, charset: Ascii, forbidden: "", replacement: ' '),
+    // G54-G57, then G505 ... G599 [30]
+    offsets: (standard: ["G54", "G55", "G56", "G57"], extended: Coded(letter: "G", first: 505, count: 95)),
+    blocks: (
+        start: [Comment("{program.name}")],
+        safe_start: [Code("{plane} {units} {distance} G40 G94"), Code("{offset}")],
+        tool_change: [Code("T{tool.number} M6"), Code("D1")],
+        end: [Code("M5"), Code("M9"), Code("SUPA G0 Z0 D0"), Code("M30")],
+    ),
+)

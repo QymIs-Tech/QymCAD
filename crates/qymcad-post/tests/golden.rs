@@ -112,6 +112,78 @@ const GOLDEN: &[Golden] = &[
         text: include_str!("golden/fanuc-0i-drill-chip-break.nc"),
         extension: "nc",
     },
+    Golden {
+        controller: "mach3",
+        operation: Operation::Contour,
+        text: include_str!("golden/mach3-contour.tap"),
+        extension: "tap",
+    },
+    Golden {
+        controller: "mach3",
+        operation: Operation::Drill,
+        text: include_str!("golden/mach3-drill.tap"),
+        extension: "tap",
+    },
+    Golden {
+        controller: "mach4",
+        operation: Operation::Contour,
+        text: include_str!("golden/mach4-contour.tap"),
+        extension: "tap",
+    },
+    Golden {
+        controller: "mach4",
+        operation: Operation::Drill,
+        text: include_str!("golden/mach4-drill.tap"),
+        extension: "tap",
+    },
+    Golden {
+        controller: "haas-ngc",
+        operation: Operation::Contour,
+        text: include_str!("golden/haas-ngc-contour.nc"),
+        extension: "nc",
+    },
+    Golden {
+        controller: "haas-ngc",
+        operation: Operation::Drill,
+        text: include_str!("golden/haas-ngc-drill.nc"),
+        extension: "nc",
+    },
+    Golden {
+        controller: "sinumerik-iso",
+        operation: Operation::Contour,
+        text: include_str!("golden/sinumerik-iso-contour.mpf"),
+        extension: "mpf",
+    },
+    Golden {
+        controller: "sinumerik-iso",
+        operation: Operation::Drill,
+        text: include_str!("golden/sinumerik-iso-drill.mpf"),
+        extension: "mpf",
+    },
+    Golden {
+        controller: "sinumerik",
+        operation: Operation::Contour,
+        text: include_str!("golden/sinumerik-contour.mpf"),
+        extension: "mpf",
+    },
+    Golden {
+        controller: "sinumerik",
+        operation: Operation::Drill,
+        text: include_str!("golden/sinumerik-drill.mpf"),
+        extension: "mpf",
+    },
+    Golden {
+        controller: "haas-ngc",
+        operation: Operation::DrillDwell,
+        text: include_str!("golden/haas-ngc-drill-dwell.nc"),
+        extension: "nc",
+    },
+    Golden {
+        controller: "sinumerik",
+        operation: Operation::DrillDwell,
+        text: include_str!("golden/sinumerik-drill-dwell.mpf"),
+        extension: "mpf",
+    },
 ];
 
 #[test]
@@ -133,7 +205,7 @@ fn every_controller_writes_every_reference_operation_as_its_golden_file_byte_for
 #[test]
 fn every_built_in_controller_reads_and_is_known_by_its_file_name() {
     let built_in = built_in_controllers();
-    assert_eq!(built_in.len(), 3, "GRBL, LinuxCNC and Fanuc 0i are built in");
+    assert_eq!(built_in.len(), 8, "GRBL, LinuxCNC, Fanuc 0i, Mach3, Mach4, Haas NGC, Sinumerik ISO and Sinumerik");
     for file in built_in {
         let controller = controller(file.name.as_str());
         assert_eq!(controller.id().as_str(), file.name.as_str());

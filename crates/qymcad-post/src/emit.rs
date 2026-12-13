@@ -14,8 +14,8 @@ use crate::job::{Job, ProgramUnits};
 use crate::number::NumberFormat;
 use crate::problem::{CoolantName, NumberRole};
 use crate::schema::{
-    ArcPlane, BlockName, Distance, DwellUnit, ExtendedOffsets, FirstMove, NameOnNumber, ProgramNumber, SpindleOrder,
-    Tape, ToolLength, UnitWords,
+    ArcPlane, BlockName, Distance, DwellUnit, FirstMove, NameOnNumber, ProgramNumber, SpindleOrder, Tape, ToolLength,
+    UnitWords,
 };
 use crate::template::{Placeholder, Template};
 use crate::writer::{Numbering, Writer};
@@ -424,10 +424,7 @@ impl<'a> Run<'a> {
             return Ok(word.clone());
         }
         let past = index.saturating_sub(u16::try_from(offsets.standard.len()).unwrap_or(u16::MAX));
-        match &offsets.extended {
-            ExtendedOffsets::Numbered { code, letter, count } if past <= *count => Ok(format!("{code} {letter}{past}")),
-            ExtendedOffsets::Numbered { .. } | ExtendedOffsets::NoMore => Err(PostRefusal::OffsetNotWritable { index }),
-        }
+        offsets.extended.word(past).ok_or(PostRefusal::OffsetNotWritable { index })
     }
 
     /// The digits of `value` in the format of `role`.

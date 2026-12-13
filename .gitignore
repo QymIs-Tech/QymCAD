@@ -36,6 +36,8 @@ __pycache__/
 # Generated G-code (the examples)
 examples/*.tap
 *.tap
+# the golden files of the controllers are written by hand and kept
+!crates/qymcad-post/tests/golden/*.tap
 
 # SCRATCH MEASUREMENTS AGAINST PERSONAL DOCUMENTS - they do not belong in the repository.
 # They reach into files outside the tree by absolute paths and build nowhere except on one machine. Such a

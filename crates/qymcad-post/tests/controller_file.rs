@@ -85,6 +85,16 @@ fn rows() -> Vec<Row> {
             problem: ControllerProblem::BadReplacement,
         },
         Row {
+            what: "numbered offsets of none",
+            swap: Swap { from: "extended: NoMore", to: "extended: Numbered(code: \"G54.1\", letter: \"P\", count: 0)" },
+            problem: ControllerProblem::BadOffsets,
+        },
+        Row {
+            what: "coded offsets past the numbers a word holds",
+            swap: Swap { from: "extended: NoMore", to: "extended: Coded(letter: \"G\", first: 65000, count: 600)" },
+            problem: ControllerProblem::BadOffsets,
+        },
+        Row {
             what: "line numbers of no step",
             swap: Swap {
                 from: "line_numbers: Off",

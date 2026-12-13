@@ -35,16 +35,6 @@ pub fn built_in_controllers() -> Vec<BuiltIn> {
     BuiltIn::all_in(&BUILT_IN, ResourceKind::Controller)
 }
 
-/// THE BUILT-IN CONTROLLER OF THE ID `id`, read by the one reader of the resource kind: the one lookup of a controller
-/// by the id a setup keeps. `None` for an id no built-in controller has.
-#[must_use]
-pub fn built_in_controller(id: &ResourceId) -> Option<Controller> {
-    built_in_controllers().into_iter().find_map(|built_in| {
-        let controller = <Controller as Resource>::read_named(&built_in.name, built_in.bytes).ok()?;
-        (controller.id() == id).then_some(controller)
-    })
-}
-
 /// The number formats, checked.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Formats {
@@ -159,6 +149,7 @@ impl Controller {
         }
         check_frame(&file.program)?;
         check_comments(&file.comments)?;
+        check_offsets(&file.offsets)?;
         Ok(Controller {
             id,
             name: file.name,
@@ -260,6 +251,14 @@ fn check_comments(comments: &CommentsFile) -> Result<(), ControllerProblem> {
     let replacement = comments.replacement;
     let printable = replacement.is_ascii() && !replacement.is_ascii_control();
     if printable && !comments.forbidden.contains(replacement) { Ok(()) } else { Err(ControllerProblem::BadReplacement) }
+}
+
+/// The offsets past the standard ones, if any, are some and numbered within what a word holds.
+fn check_offsets(offsets: &Offsets) -> Result<(), ControllerProblem> {
+    match offsets.extended.run() {
+        None => Ok(()),
+        Some(run) => run.last().map(|_| ()).ok_or(ControllerProblem::BadOffsets),
+    }
 }
 
 /// The arcs of the file, the sweep in radians and the sag checked.

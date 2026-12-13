@@ -8,7 +8,7 @@
 mod common;
 
 use common::{CatalogueNames, Operation, Swap, controller, swapped};
-use qymcad_post::{Controller, Job, ProgramInfo, ProgramUnits, emit};
+use qymcad_post::{Controller, Job, PostRefusal, ProgramInfo, ProgramUnits, emit};
 use qymcad_toolpath::WorkOffset;
 
 /// One switch of one field.
@@ -354,25 +354,65 @@ fn the_line_end_and_the_extension_are_the_controllers() {
     assert_eq!(code.text().matches("\r\n").count(), lines, "every line ends in CR LF");
 }
 
-/// The words of the work offsets of Fanuc 0i by index: the six standard ones, then the numbered ones up to 48.
+/// THE WORDS OF THE WORK OFFSETS OF EVERY BUILT-IN CONTROLLER BY INDEX: of each, the last standard one or the first
+/// past them, the last it writes and the one past the last refused - `G59 P7` the seventh of Mach3, `G154 P99` the
+/// last of Haas, `G505` and `G599` of Sinumerik.
 #[test]
 fn every_work_offset_index_is_written_as_the_controller_names_it() {
     struct Case {
+        controller: &'static str,
         index: u16,
-        word: &'static str,
+        word: Option<&'static str>,
     }
+    let case = |controller, index, word| Case { controller, index, word };
     let cases = [
-        Case { index: 1, word: "G54" },
-        Case { index: 6, word: "G59" },
-        Case { index: 7, word: "G54.1 P1" },
-        Case { index: 54, word: "G54.1 P48" },
+        case("grbl", 1, Some("G54")),
+        case("grbl", 6, Some("G59")),
+        case("grbl", 7, None),
+        case("linuxcnc", 9, Some("G59.3")),
+        case("linuxcnc", 10, None),
+        case("fanuc-0i", 1, Some("G54")),
+        case("fanuc-0i", 6, Some("G59")),
+        case("fanuc-0i", 7, Some("G54.1 P1")),
+        case("fanuc-0i", 54, Some("G54.1 P48")),
+        case("fanuc-0i", 55, None),
+        case("mach3", 6, Some("G59")),
+        case("mach3", 7, Some("G59 P7")),
+        case("mach3", 254, Some("G59 P254")),
+        case("mach3", 255, None),
+        case("mach4", 7, Some("G54.1 P1")),
+        case("mach4", 254, Some("G54.1 P248")),
+        case("mach4", 255, None),
+        case("haas-ngc", 7, Some("G154 P1")),
+        case("haas-ngc", 105, Some("G154 P99")),
+        case("haas-ngc", 106, None),
+        case("sinumerik-iso", 6, Some("G59")),
+        case("sinumerik-iso", 7, None),
+        case("sinumerik", 4, Some("G57")),
+        case("sinumerik", 5, Some("G505")),
+        case("sinumerik", 99, Some("G599")),
+        case("sinumerik", 100, None),
     ];
-    let fanuc = controller("fanuc-0i");
+    let names = CatalogueNames::english();
+    let program = Operation::Contour.program();
+    let mut faults = Vec::new();
     for case in cases {
+        let controller = controller(case.controller);
         let info = ProgramInfo { offset: WorkOffset::new(case.index).expect("an offset"), ..Operation::Contour.info() };
-        let text = written(&fanuc, Operation::Contour, &info);
-        assert!(text.lines().any(|line| line.ends_with(&format!(" {}", case.word))), "offset {}", case.index);
+        let code = emit(Job { program: &program, info: &info, names: &names }, &controller);
+        let fits = match (&code, case.word) {
+            (Ok(code), Some(word)) => {
+                code.text().lines().any(|line| line == word || line.ends_with(&format!(" {word}")))
+            }
+            (Err(PostRefusal::OffsetNotWritable { index }), None) => *index == case.index,
+            (Ok(_) | Err(_), Some(_) | None) => false,
+        };
+        if !fits {
+            let said = code.map(|code| code.text().lines().take(6).collect::<Vec<_>>().join(" | "));
+            faults.push(format!("{} offset {}: wanted {:?}, got {said:?}", case.controller, case.index, case.word));
+        }
     }
+    assert!(faults.is_empty(), "{faults:#?}");
 }
 
 /// An inch program: units word, every length and the feed divided by 25.4.
