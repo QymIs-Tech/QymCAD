@@ -22,13 +22,21 @@ pub struct Sections<'a> {
     pub facts: &'a dyn DerivedFacts,
     /// The number of every value of the document.
     pub evaluation: &'a qymcad_doc::Evaluation,
+    /// The person's shelf of resources.
+    pub shelves: &'a dyn crate::ShelfDoor,
 }
 
 impl SectionDoor for Sections<'_> {
     /// The add-on operation's own check alone: a draft is judged before the copies it needs are taken, so it is never
     /// applied here.
     fn check(&self, request: &SectionRequest) -> Option<Refusal> {
-        let ctx = SectionCtx { doc: self.doc, facts: self.facts, evaluation: self.evaluation, copies: &[] };
+        let ctx = SectionCtx {
+            doc: self.doc,
+            facts: self.facts,
+            evaluation: self.evaluation,
+            copies: &[],
+            shelves: self.shelves,
+        };
         found(self.registry, request).and_then(|found| checked(&found, request, &ctx)).err()
     }
 }
@@ -98,13 +106,19 @@ pub fn section_applied(
     request: &SectionRequest,
     shapes: &dyn BodyShapes,
 ) -> Result<OpRequest, Refusal> {
-    let bare = SectionCtx { doc: sections.doc, facts: sections.facts, evaluation: sections.evaluation, copies: &[] };
+    let bare = SectionCtx {
+        doc: sections.doc,
+        facts: sections.facts,
+        evaluation: sections.evaluation,
+        copies: &[],
+        shelves: sections.shelves,
+    };
     let bodies = sections
         .registry
         .section_op(&request.bench, &request.op)
         .map(|op| op.copies_of(request, &bare))
         .unwrap_or_default();
     let copies = if bodies.is_empty() { Vec::new() } else { shapes.copy_bodies(&bodies)? };
-    let ctx = SectionCtx { doc: sections.doc, facts: sections.facts, evaluation: sections.evaluation, copies: &copies };
+    let ctx = SectionCtx { copies: &copies, ..bare };
     section_request(sections.registry, request, &ctx)
 }

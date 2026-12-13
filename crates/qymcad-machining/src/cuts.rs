@@ -130,12 +130,15 @@ fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Re
     let region = region_of(&picks, read)?;
     let setup = read.section.setups_of(region.outline.part).last().ok_or_else(|| told(&CutSaid::NoSetup))?;
     let number = |field| typed(request, field, &CutSaid::NotNumber);
+    let chosen = crate::tools::chosen(request, read)?;
+    // the diameter is typed for the fresh tool alone: its field stands hidden while another tool is chosen
+    let diameter = if chosen.is_none() { number(DIAMETER)?.map(Length::mm) } else { None };
     let typed = CutTyped {
-        diameter: number(DIAMETER)?.map(Length::mm),
+        diameter,
         step: number(STEP)?.map(Length::mm),
         bottom: number(DEPTH)?.map(|depth| HeightAt { from: HeightFrom::StockTop, offset: Length::mm(-depth) }),
     };
-    let tool = CamTool::fresh_end_mill().typed(typed.diameter);
+    let tool = chosen.unwrap_or_else(|| CamTool::fresh_end_mill().typed(typed.diameter));
     let kind = match sort {
         CutSort::Contour => {
             let inside = request.switches.iter().any(|switch| switch.key.as_str() == INSIDE && switch.is == Lit::On);

@@ -138,7 +138,10 @@ pub(crate) fn engrave_asked(request: &SectionRequest, read: ChainRead<'_>) -> Re
     let setup = read.section.setups_of(curves.part).last().ok_or_else(|| told(&CutSaid::NoSetup))?;
     let number = |field| typed(request, field, &CutSaid::NotNumber);
     let mut record = EngraveRecord::of(curves);
-    let tool = qymcad_cam::CamTool::fresh_engraver().typed(number(DIAMETER)?.map(Length::mm));
+    let tool = match crate::tools::chosen(request, read)? {
+        Some(tool) => tool,
+        None => qymcad_cam::CamTool::fresh_engraver().typed(number(DIAMETER)?.map(Length::mm)),
+    };
     let depth = number(DEPTH)?.unwrap_or(qymcad_cam::FIRST_DEPTH);
     record.heights.bottom = HeightAt { from: HeightFrom::Chain, offset: Length::mm(-depth) };
     record.step_down = number(STEP)?.map_or(Length::mm(depth), Length::mm);

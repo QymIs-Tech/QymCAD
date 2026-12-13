@@ -25,6 +25,22 @@ pub struct LiveChoice {
     pub name: DisplayName,
 }
 
+impl LiveChoices {
+    /// THE CHOICES `choices` OF `group`, the one `chosen` kept among them by its key when the data no longer holds it
+    /// (a setup reopened whose controller's file is gone), so the bar shows what the state holds: the one rule of a
+    /// live choice gone.
+    #[must_use]
+    pub fn keeping(group: ModeKey, choices: Vec<LiveChoice>, chosen: Option<&ChoiceKey>) -> LiveChoices {
+        let mut choices = choices;
+        if let Some(chosen) = chosen
+            && !choices.iter().any(|choice| choice.key == *chosen)
+        {
+            choices.push(LiveChoice { key: chosen.clone(), name: DisplayName::Given(chosen.as_str().to_owned()) });
+        }
+        LiveChoices { group, choices }
+    }
+}
+
 impl Derived {
     /// THE CHOICES OF `group` FOR THIS TAKE: the live ones the tool gave, else - none given, or none in them - the
     /// spec's. The one door the bar, the box, the host and the checks list a group by; a live choice's word is

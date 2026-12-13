@@ -2638,3 +2638,7 @@ cam-cutter-bull-nose = Bull nose
 cam-cutter-v-bit = V-bit
 cam-cutter-chamfer = Chamfer mill
 cam-cutter-drill = Drill
+cam-tool = Tool
+cam-tool-typed = By the diameter typed
+cam-tool-row = T{ $number } { $name }
+cam-tool-of-library = { $name } ({ $library })

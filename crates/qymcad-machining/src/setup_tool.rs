@@ -8,7 +8,7 @@
 use qymcad_cam::{Margins, Setup, SetupId, SetupLaid, Stock, ZeroAt};
 use qymcad_doc::{Axis3, ItemRef, Refusal, ValueInput};
 use qymcad_math::{Length, Point3, Unit3};
-use qymcad_phrase::{DisplayName, key};
+use qymcad_phrase::key;
 use qymcad_pick::{PickScope, WantKind, Wants};
 use qymcad_raster::{Cover, Dash, OverDepth, Overlay, OverlayList, OverlayRole, Space, Stroke, VeilLook, box_veil};
 use qymcad_select::Picked;
@@ -268,18 +268,13 @@ impl SetupTool {
     /// whose id is no code left out; the controller chosen now listed by its id when the shelf no longer holds it (a
     /// setup reopened whose controller's file is gone), so the bar shows what the setup is written for.
     fn controllers(&self, state: &ToolState, read: &ToolRead<'_>) -> LiveChoices {
-        let mut choices: Vec<LiveChoice> = read
+        let choices = read
             .shelves
             .items(qymcad_home::ResourceKind::Controller)
             .iter()
             .filter_map(|item| Some(LiveChoice { key: controller_key(&item.id)?, name: item.name.clone() }))
             .collect();
-        if let Some(chosen) = state.choice(&self.controller)
-            && !choices.iter().any(|choice| choice.key == *chosen)
-        {
-            choices.push(LiveChoice { key: chosen.clone(), name: DisplayName::Given(chosen.as_str().to_owned()) });
-        }
-        LiveChoices { group: self.controller.clone(), choices }
+        LiveChoices::keeping(self.controller.clone(), choices, state.choice(&self.controller))
     }
 
     /// The setup the tool changes: the one it reopened, as the section holds it; a fresh one while it makes one.

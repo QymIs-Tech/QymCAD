@@ -62,6 +62,10 @@ below them; its row "Engraving 1" reopens it, and Enter takes the sketch again a
 The Machining counts the records of its section (`Workbench::section_records`): the parts, the setups and the
 operations.
 
+An operation is cut with a tool of the table of its section, chosen on its bar from a live list (`tools.rs`): a fresh
+tool of the diameter typed, a tool of the table as it is, or a cutter of a library of the shelf copied into the table
+under the next number, where it came from kept; a reopened operation opens on its own tool.
+
 ## Doors
 - `MachiningBench::new`, `MachiningBench` - the workbench, as the program's list of built-in workbenches holds it
 - `CODE` - the code of the Machining: its workbench, settings, panels and section of the document are kept under it

@@ -20,6 +20,10 @@ the **Cycle** on the bar:
 The **Drill diameter** starts at the diameter of the holes. A hole that comes out of the part is drilled 1 mm past its
 bottom with the point of the drill below that.
 
+Choose the **Tool** on the bar: **By the diameter typed** makes a fresh one of the diameter in the box; a tool of the
+table of the document (**T1**, **T2**) cuts with it as it is; a cutter of a library is copied into the table under the
+next number. A tool of another kind than a drill is not listed; a drill wider than the holes is refused at Enter.
+
 Press Enter to add the drilling to the setup of the part, as one step: **Undo** takes it back. Esc leaves without
 adding it. A double click on its row in the **Work plan** opens **Drill holes** on it again.
 

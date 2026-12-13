@@ -35,10 +35,18 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
     let changed = change_the_setup(driver);
     watch.step(driver, "the setup reopened from its row of the plan and its side margin made 5", changed);
     let contoured =
-        cut_the_floor(driver, code!("contour"), Some(key!("cam-contour-inside"))).and_then(|()| holds(driver, 3));
+        cut_the_floor(driver, &Cut { command: code!("contour"), switch: Some(key!("cam-contour-inside")), tool: None })
+            .and_then(|()| holds(driver, 3));
     watch.step(driver, "the inner wall of the housing's copy cut as a contour inside its floor, 10 deep", contoured);
-    let cleared = cut_the_floor(driver, code!("pocket"), None).and_then(|()| holds(driver, 4));
-    watch.step(driver, "the floor of the housing's copy cleared as a pocket, 10 deep", cleared);
+    let contours = first_tool(driver).map(|id| format!("tool-{}", id.raw()));
+    let pocket = Cut { command: code!("pocket"), switch: None, tool: contours.as_deref() };
+    let cleared =
+        cut_the_floor(driver, &pocket).and_then(|()| holds(driver, 4)).and_then(|kind| one_tool(driver, kind));
+    watch.step(
+        driver,
+        "the floor of the housing's copy cleared as a pocket, 10 deep, by the tool of the contour",
+        cleared,
+    );
     let none_from_top = no_holes_from_the_top(driver).and_then(|()| holds(driver, 4));
     watch.step(
         driver,
@@ -53,21 +61,56 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
     watch.step(driver, "the CAD worked in again", back_to_cad);
 }
 
-/// THE FLOOR OF THE HOUSING CUT by the command `command`, the view turned to look down into it - its walls hide its
-/// floor from the home view, and its rim, 2 mm wide, is taken by its edges at a click: the floor of its copy clicked,
-/// the command run on it, `switch` ticked where one is named, the depth typed 10 from the top of the stock (the floor
-/// lies deeper than the 22 mm the cutter cuts with), Enter; the view turned home after.
-fn cut_the_floor(
-    driver: &mut Driver,
+/// A cut of the floor of the housing: its command, the switch ticked where one is named, the tool chosen on its bar
+/// by its key where one is named.
+struct Cut<'a> {
     command: qymcad_value::Code,
     switch: Option<qymcad_phrase::Key>,
-) -> Result<(), DriverError> {
+    tool: Option<&'a str>,
+}
+
+/// The first tool of the table of the Machining's section.
+fn first_tool(driver: &Driver) -> Option<qymcad_cam::CamToolId> {
+    let code = qymcad_value::Code::new(qymcad::harness::MACHINING).ok()?;
+    driver
+        .harness()
+        .read(|read| {
+            let section = qymcad_cam::read_section(read.doc().section(&code)?.main()).ok()?;
+            section.tools().next().map(|entry| entry.id)
+        })
+        .flatten()
+}
+
+/// Whether the table of tools holds one tool: the pocket cut with the tool of the contour put none in.
+fn one_tool(driver: &Driver, kind: StepKind) -> Result<StepKind, DriverError> {
+    let code = qymcad_value::Code::new(qymcad::harness::MACHINING)
+        .map_err(|_| DriverError::NotACode { code: qymcad::harness::MACHINING })?;
+    let count = driver
+        .harness()
+        .read(|read| {
+            qymcad_cam::read_section(read.doc().section(&code)?.main()).ok().map(|section| section.tools().count())
+        })
+        .flatten()
+        .unwrap_or(0);
+    if count == 1 { Ok(kind) } else { Err(DriverError::ToolsHeld { count }) }
+}
+
+/// THE FLOOR OF THE HOUSING CUT by the command of `cut`, the view turned to look down into it - its walls hide its
+/// floor from the home view, and its rim, 2 mm wide, is taken by its edges at a click: the floor of its copy clicked,
+/// the command run on it, its switch ticked and its tool chosen where they are named, the depth typed 10 from the top
+/// of the stock (the floor lies deeper than the 22 mm the cutter cuts with), Enter; the view turned home after.
+fn cut_the_floor(driver: &mut Driver, cut: &Cut<'_>) -> Result<(), DriverError> {
     driver.looking_from(qymcad_view::StandardView::Top, |driver| {
         let floor = Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH / 2.0, z: FLOOR });
-        run_on(driver, RunOn { aim: &floor, command, ends: RunEnds::InHand })?;
-        if let Some(switch) = switch {
+        run_on(driver, RunOn { aim: &floor, command: cut.command.clone(), ends: RunEnds::InHand })?;
+        if let Some(switch) = cut.switch {
             driver.press(switch)?;
             driver.settle()?;
+        }
+        if let Some(tool) = cut.tool {
+            let choice = qymcad_value::Code::new(tool).map_err(|_| DriverError::NotACode { code: "tool" })?;
+            let group = qymcad_tool::ModeKey::of(code!("tool"));
+            driver.set_mode(&qymcad_tool::ModeIs { group, choice: qymcad_tool::ChoiceKey::of(choice) })?;
         }
         driver.type_field(&FieldKey::of(code!("depth")), "10")?;
         driver.enter()?;

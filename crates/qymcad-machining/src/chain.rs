@@ -74,6 +74,8 @@ pub(crate) struct ChainRead<'a> {
     pub(crate) section: &'a CamSection,
     /// The code of the section.
     pub(crate) code: &'a SectionCode,
+    /// The person's shelf: the cutters of the libraries an operation chooses among.
+    pub(crate) shelves: &'a dyn qymcad_tool::ShelfDoor,
 }
 
 /// The section a chain is read in: its data as held and its code.
@@ -94,12 +96,20 @@ impl<'a> ChainRead<'a> {
             evaluation: read.evaluation,
             section: held.section,
             code: held.code,
+            shelves: read.shelves,
         }
     }
 
     /// Read against what an operation of the section is run with.
     pub(crate) fn of_section(ctx: &SectionCtx<'a>, held: SectionHeld<'a>) -> ChainRead<'a> {
-        ChainRead { doc: ctx.doc, facts: ctx.facts, evaluation: ctx.evaluation, section: held.section, code: held.code }
+        ChainRead {
+            doc: ctx.doc,
+            facts: ctx.facts,
+            evaluation: ctx.evaluation,
+            section: held.section,
+            code: held.code,
+            shelves: ctx.shelves,
+        }
     }
 }
 

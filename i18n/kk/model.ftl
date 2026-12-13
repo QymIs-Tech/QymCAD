@@ -1586,3 +1586,4 @@ tooling-bad-key = «{ $key }» кілті кілт емес: кіші латын
 tooling-key-twice = Кітапхананың екі жазбасының кілті «{ $key }»: әрқайсысына өзінікін беріңіз.
 tooling-cutter-refused = «{ $key }» фрезасы: { $why }
 tooling-material-unread = «{ $key }» материалы: { $why }
+cam-tool-gone = Таңдалған құрал енді кестеде де, сөреде де жоқ: басқасын таңдаңыз.

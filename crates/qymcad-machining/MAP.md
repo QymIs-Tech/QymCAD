@@ -75,6 +75,7 @@ The tools of the 2D cuts: "Cut contour" - the cutter run outside or inside a clo
 - `const DEPTH_ARROW: &str` - The arrow down at the chain that drives the depth.
 - `pub(crate) struct CutTool` - The tool of one sort of cut.
 - `impl CutTool`
+  - `fn preview(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The preview of the tool in hand, before the choices of its tool are put on it ([`Tool::derive`]).
   - `pub(crate) const SORTS: [CutSort; 2]` - The sorts of operation a tool of cutting along a chain makes: one tool each.
   - `pub(crate) fn new(bench: &WorkbenchId, sort: CutSort) -> Result<CutTool, KitFault>` - The tool of the cuts of `sort` of the workbench `bench`.
   - `pub(crate) fn command(&self) -> Result<CommandRow, KitFault>` - The command that takes the tool: on the bar of the Machining.
@@ -141,6 +142,7 @@ The tool "Drill holes": the holes of a copy of a part drilled by one drill, in o
 - `const MOST_DWELL: f64` - The longest pause typed, seconds: a minute, past any pause at the bottom of a hole.
 - `pub(crate) struct DrillTool` - The tool.
 - `impl DrillTool`
+  - `fn preview(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The preview of the tool in hand, before the choices of its tool are put on it ([`Tool::derive`]).
   - `pub(crate) fn new(bench: &WorkbenchId) -> Result<DrillTool, KitFault>` - The tool of the workbench `bench`.
   - `pub(crate) fn command(&self) -> Result<CommandRow, KitFault>` - The command that takes the tool: on the bar of the Machining.
   - `fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - THE REQUEST THE TOOL HOLDS NOW, by the one making of the request of a tool of the section ([`section_draft`]): what Enter asks, and what the preview reads the operation from.
@@ -215,6 +217,7 @@ The tool "Engrave": the curves of a sketch of a part brought in cut along by the
 - `const FIRST_DIAMETER: f64` - The cutter of a first engraving, mm: an engraver of 1 mm.
 - `pub(crate) struct EngraveTool` - The tool.
 - `impl EngraveTool`
+  - `fn preview(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The preview of the tool in hand, before the choices of its tool are put on it ([`Tool::derive`]).
   - `pub(crate) fn new(bench: &WorkbenchId) -> Result<EngraveTool, KitFault>` - The tool of the workbench `bench`.
   - `pub(crate) fn command(&self) -> Result<CommandRow, KitFault>` - The command that takes the tool: on the bar of the Machining.
   - `fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - THE REQUEST THE TOOL HOLDS NOW, by the one making of the request of a tool of the section ([`section_draft`]).
@@ -566,3 +569,27 @@ What the tools of the Machining share: the spec of a number a field takes, the b
 - `pub(crate) fn section_draft(state: &ToolState, read: &ToolRead<'_>, ask: DraftAsk<'_>) -> Draft` - THE REQUEST A TOOL OF THE SECTION HOLDS NOW: the picks of its slot, the numbers its fields read (a formula of the document's names worked out here, as the section reads no names; a field not worked out yet left out, the reading takes its default), its choices and switches; reopened on an operation, it changes that operation, named in its slot, else it makes one.
 - `pub(crate) struct Drafted` - An operation a tool holds, with the data of the section it is read against.
 - `pub(crate) fn checked(drafted: Result<Option<Drafted>, Refusal>, draft: impl FnOnce() -> Draft) -> Draft` - THE REQUEST OF A TOOL CHECKED BEFORE ENTER: the request `draft` makes while the operation `drafted` reads and its path computes ([`crate::path_view::path_in_world`]); else the refusal, said where the tool is, so Enter makes nothing a path refuses.
+
+## `qymcad_machining::tools`
+
+THE TOOL OF AN OPERATION CHOSEN ON ITS BAR: the group "Tool" of every tool of an operation - a fresh tool of the
+
+- `pub(crate) const GROUP: &str` - The mode group of the tool of an operation.
+- `pub(crate) const TYPED: &str` - The choice of a fresh tool of the diameter typed: the one the spec holds, a fresh take opens on.
+- `const TABLE: &str` - The beginning of the key of a tool of the table: the raw of its id follows.
+- `const LIBRARY: &str` - The beginning of the key of a cutter of a library: the place of the library on the shelf and of the cutter in it.
+- `pub(crate) enum ToolSaid` - Why the tool a request names is none.
+- `impl Said for ToolSaid`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+- `pub(crate) fn tool_group(group: &ModeKey) -> Result<ModeGroup, KitFault>` - THE GROUP "TOOL" of the bar of an operation: the spec holds the fresh tool of the diameter typed, the take lists the tools of the table and the cutters of the shelf ([`live`]).
+- `pub(crate) struct ToolsOffered` - What the live list of the tools of an operation is read from.
+- `pub(crate) fn live(group: &ModeKey, offered: ToolsOffered<'_>, chosen: Option<&ChoiceKey>) -> LiveChoices` - THE TOOLS AN OPERATION MAY BE CUT WITH, as the choices of `group`: the fresh one of the diameter typed first, then every tool of the table that serves the job ("T1 Flat end mill 6 mm, 2 flutes"), then every cutter of a library of the shelf that serves it, by its name and its library; `chosen` listed by its key when the table and the shelf no longer hold it.
+- `pub(crate) fn table_key(id: CamToolId) -> Option<ChoiceKey>` - The key of the choice of the tool of the table `id`: what a reopened operation is set to.
+- `fn libraries(shelves: &dyn ShelfDoor) -> Vec<ToolLibrary>` - The libraries of cutters of the shelf that read, in the order of the shelf.
+- `pub(crate) fn chosen(request: &SectionRequest, read: ChainRead<'_>) -> Result<Option<CamTool>, Refusal>` - THE TOOL `request` CHOSE for an operation: `None` for the fresh tool of the diameter typed (or no choice); a key of neither a tool of the table nor a cutter of the shelf is gone; a tool of the table as it is; a cutter of a library copied - the tool of the table copied from it before where one is, else a fresh copy numbered one past the highest of the table.
+- `pub(crate) fn typed_and(group: &ModeKey, shown: Condition) -> Result<Condition, KitFault>` - THE CONDITION OF A FIELD OF THE FRESH TOOL: shown while the tool is the one of the diameter typed, with `shown`.
+- `pub(crate) fn with_tool_group(spec: &mut ToolSpec, diameter: &FieldKey) -> Result<ModeKey, KitFault>` - THE GROUP "TOOL" PUT ON THE BAR OF `spec`, the field `diameter` shown only while the fresh tool of the diameter typed is chosen: the group of every tool of an operation.
+- `pub(crate) fn tool_choice(state: &ToolState, group: &ModeKey) -> Option<ModeIs>` - The tool chosen in `state`, as a request carries it.
+- `pub(crate) struct OfferAt` - Where the tools of an operation in hand are offered from.
+- `pub(crate) fn offered(state: &ToolState, read: &ToolRead<'_>, at: OfferAt<'_>) -> Vec<LiveChoices>` - The live list of the tool of the operation in hand ([`live`]), read off its section and the shelf; none while the section does not read.

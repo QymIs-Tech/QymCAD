@@ -16,6 +16,10 @@ the top of the stock and starts down to the contour itself. Type another depth, 
 diameter** and the **Step down** of a pass in the box beside it; the step starts at half the cutter. Tick **Inside** on
 the bar to cut inside the contour - a hole, the wall of a pocket.
 
+Choose the **Tool** on the bar: **By the diameter typed** makes a fresh one of the diameter in the box; a tool of the
+table of the document (**T1**, **T2**) cuts with it as it is; a cutter of a library is copied into the table under the
+next number. A tool that does not cut what the operation asks is not listed.
+
 Press Enter to add the contour to the setup of the part, as one step: **Undo** takes it back. Esc leaves without
 adding it. The cutter you typed comes back the next time.
 

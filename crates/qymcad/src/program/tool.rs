@@ -421,8 +421,13 @@ pub(crate) fn with_views<R>(
     let state = read.state();
     let head = read.head();
     let facts = read.facts();
-    let sections =
-        Sections { registry: &world.registry, doc: head.view(), facts: &facts, evaluation: &head.evaluation };
+    let sections = Sections {
+        registry: &world.registry,
+        doc: head.view(),
+        facts: &facts,
+        evaluation: &head.evaluation,
+        shelves: &world.shelves,
+    };
     let switches = world.path_switches();
     let trials = read.trials();
     let words = ShownByProgram { words: &world.words };
@@ -531,7 +536,13 @@ fn section_run(world: &World, section: &SectionRequest) -> Result<OpRequest, Ref
     let read = world.session.read();
     let facts = read.facts();
     let head = read.head();
-    let sections = Sections { registry: &world.registry, doc: read.doc(), facts: &facts, evaluation: &head.evaluation };
+    let sections = Sections {
+        registry: &world.registry,
+        doc: read.doc(),
+        facts: &facts,
+        evaluation: &head.evaluation,
+        shelves: &world.shelves,
+    };
     section_applied(&sections, section, &Copier { read })
 }
 

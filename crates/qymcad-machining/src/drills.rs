@@ -203,7 +203,10 @@ pub(crate) fn drill_asked(request: &SectionRequest, read: ChainRead<'_>) -> Resu
     let setup = read.section.setups_of(holes.part).last().ok_or_else(|| told(&CutSaid::NoSetup))?;
     let number = |field| typed(request, field, &CutSaid::NotNumber);
     let fresh = qymcad_cam::CamTool::fresh_drill_of(&holes).ok_or_else(|| told(&HolesSaid::NotAHole))?;
-    let tool = fresh.typed(number(DRILL_DIAMETER)?.map(Length::mm));
+    let tool = match crate::tools::chosen(request, read)? {
+        Some(tool) => tool,
+        None => fresh.typed(number(DRILL_DIAMETER)?.map(Length::mm)),
+    };
     let across = tool.diameter();
     let mut record = DrillRecord::of(holes).ok_or_else(|| told(&HolesSaid::NotAHole))?;
     let choice = request

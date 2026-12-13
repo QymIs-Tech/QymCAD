@@ -76,6 +76,7 @@ fn a_drilling_is_reopened_from_its_row_by_its_own_tool_and_its_drill_changed_in_
     driver.double_click_words(&row).expect("the row of the drilling double-clicked");
     driver.settle().expect("the program comes to rest");
     let steps = driver.undo_steps().expect("the steps");
+    crate::machining::choose_typed(&mut driver);
     // the drill's diameter is a field of "Drill holes" alone
     driver.type_field(&FieldKey::of(code!("drill-diameter")), "12").expect("the drill typed");
     driver.enter().expect("Enter");

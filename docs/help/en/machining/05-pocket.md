@@ -18,6 +18,10 @@ arrow down at the floor: it counts from the top of the stock and starts down to 
 or drag the arrow. Type the **Cutter diameter**, the **Step down** of a level and the **Stepover** between the rings in
 the box beside it; the step starts at half the cutter, the stepover at 0.4 of it.
 
+Choose the **Tool** on the bar: **By the diameter typed** makes a fresh one of the diameter in the box; a tool of the
+table of the document (**T1**, **T2**) cuts with it as it is; a cutter of a library is copied into the table under the
+next number. A tool that does not cut what the operation asks is not listed.
+
 Press Enter to add the pocket to the setup of the part, as one step: **Undo** takes it back. Esc leaves without adding
 it. A double click on the row of the pocket in the **Work plan** opens **Clear pocket** on it again.
 

@@ -2634,3 +2634,7 @@ cam-cutter-bull-nose = Торлы фреза
 cam-cutter-v-bit = V-фреза
 cam-cutter-chamfer = Фаскалық фреза
 cam-cutter-drill = Бұрғы
+cam-tool = Құрал
+cam-tool-typed = Терілген диаметр бойынша
+cam-tool-row = T{ $number } { $name }
+cam-tool-of-library = { $name } ({ $library })

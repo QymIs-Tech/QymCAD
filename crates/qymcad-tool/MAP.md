@@ -956,6 +956,8 @@ THE LIVE CHOICES OF A BAR: a mode group whose choices are data of the take (the 
 
 - `pub struct LiveChoices` - The choices a tool gives a mode group for this take in place of the spec's ([`Derived::choices`]): the spec holds the one choice a fresh take opens on, the take every choice the data holds now.
 - `pub struct LiveChoice` - One live choice: its key, and the name it shows.
+- `impl LiveChoices`
+  - `pub fn keeping(group: ModeKey, choices: Vec<LiveChoice>, chosen: Option<&ChoiceKey>) -> LiveChoices` - THE CHOICES `choices` OF `group`, the one `chosen` kept among them by its key when the data no longer holds it (a setup reopened whose controller's file is gone), so the bar shows what the state holds: the one rule of a live choice gone.
 - `impl Derived`
   - `pub fn choices_of(&self, group: &ModeGroup) -> Vec<ModeChoice>` - THE CHOICES OF `group` FOR THIS TAKE: the live ones the tool gave, else - none given, or none in them - the spec's.
   - `pub fn choice_words(&self, group: &ModeKey, choice: &ModeChoice) -> OptionShown` - THE WORDS OF A CHOICE of `group` as the bar shows them: the tool's for this take when it gave them, a live choice's name, else the choice's own.

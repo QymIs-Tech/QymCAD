@@ -516,6 +516,8 @@ pub struct SectionCtx<'a> {
     pub evaluation: &'a Evaluation,
     /// The copies of the bodies the request picks, when the operation needs them and it is applied.
     pub copies: &'a [BodyCopy],
+    /// The person's shelf of resources: a cutter of a library an operation copies into its section.
+    pub shelves: &'a dyn crate::ShelfDoor,
 }
 
 /// An operation an add-on defines on its own section: the check and the write, pure, as an operation of the

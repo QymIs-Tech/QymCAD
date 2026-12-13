@@ -21,7 +21,7 @@ use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxLayout, BoxPlace, CommandRow, Condition, ContextCase, ContextKind, Derived, Draft,
     Drives, Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldEntry, FieldKey, FieldOrigin, FieldSet,
     FieldSpec, FieldValue, Flow, Follow, FrameHooks, HandleItem, HandleKey, HandleKind, HandlePlace, HandleRate,
-    HandleSpec, HitAnswer, Lit, Made, ModeOutcome, Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey,
+    HandleSpec, HitAnswer, Lit, Made, ModeKey, ModeOutcome, Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey,
     PreviewKind, Product, ProductKind, ProductSet, RefusalKind, Remember, ReopenTarget, Reopens, Reset, SectionCode,
     SectionOutcome, Shown, SlotFill, SlotKey, SlotSpec, SlotValue, SwitchCase, SwitchIs, SwitchKey, SwitchLook,
     SwitchSpec, TakenBy, Takes, TakesBefore, Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, WorkbenchId,
@@ -83,6 +83,7 @@ pub(crate) struct CutTool {
     sort: CutSort,
     spec: ToolSpec,
     bench: WorkbenchId,
+    tool: ModeKey,
     chain: SlotKey,
     depth: FieldKey,
     diameter: FieldKey,
@@ -96,6 +97,53 @@ pub(crate) struct CutTool {
 }
 
 impl CutTool {
+    /// The preview of the tool in hand, before the choices of its tool are put on it ([`Tool::derive`]).
+    fn preview(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
+        let drafted = match self.drafted(state, read) {
+            Ok(Some(drafted)) => drafted,
+            Ok(None) => return Derived::default(),
+            Err(refusal) => return Derived { says: vec![Notice::of(&refusal)], ..Derived::default() },
+        };
+        let Drafted { asked, held } = drafted;
+        let op = asked.operation();
+        let mut derived = Derived::default();
+        let laid = held.setup(asked.setup).and_then(|setup| held.measured(setup).ok());
+        let cut = op.kind.cut();
+        let placed = cut.and_then(|cut| held.part(cut.chain.part)).map(|part| part.placed);
+        if let Some(laid) = laid
+            && let Some(placed) = placed
+            && let Some(cut) = cut
+        {
+            let chain = cut.chain;
+            let plane = chain.plane.moved(placed);
+            let middle = chain.contour().ok().and_then(|contour| contour.centroid());
+            let centre = middle.map_or(plane.origin, |at| placed.point(chain.plane.lift(at)));
+            let to_chain = laid.stock.max.z - plane.origin.z;
+            let diameter = op.tool.diameter().mm;
+            derived.defaults = vec![
+                FieldSet { field: self.depth.clone(), input: ValueInput::Literal(to_chain) },
+                FieldSet { field: self.step.clone(), input: ValueInput::Literal(op.tool.radius().mm) },
+            ];
+            if self.sort == CutSort::Pocket {
+                let stepover = diameter * qymcad_cam::PocketRecord::STEPOVER_SHARE;
+                derived.defaults.push(FieldSet { field: self.stepover.clone(), input: ValueInput::Literal(stepover) });
+            }
+            let bottom = laid.stock.max.z + cut.heights.bottom.offset.mm;
+            derived.handles = vec![HandlePlace {
+                handle: self.depth_arrow.clone(),
+                at: Point3 { z: bottom, ..centre },
+                dir: Unit3::Z.reversed(),
+                rate: HandleRate::AsDragged,
+                item: HandleItem::Whole,
+            }];
+        }
+        match path_in_world(&op, &held) {
+            Ok(lines) => derived.inputs = lines.into_iter().fold(OverlayList::default(), OverlayList::with),
+            Err(refusal) => derived.says.push(Notice::of(&refusal)),
+        }
+        derived
+    }
+
     /// The sorts of operation a tool of cutting along a chain makes: one tool each.
     pub(crate) const SORTS: [CutSort; 2] = [CutSort::Contour, CutSort::Pocket];
 
@@ -156,8 +204,11 @@ impl CutTool {
             preview: PreviewKind::InputsOnly,
             layout: BoxLayout::default(),
         };
+        let mut spec = spec;
+        let tool = crate::tools::with_tool_group(&mut spec, &diameter)?;
         let section = SectionCode::new(crate::CODE)?;
         Ok(CutTool {
+            tool,
             sort,
             spec,
             bench: bench.clone(),
@@ -188,7 +239,7 @@ impl CutTool {
     /// ([`section_draft`]): what Enter asks, and what the preview reads the operation from.
     fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft {
         let ops = Ops { add: &self.add, change: &self.change };
-        let choices = Vec::new();
+        let choices = crate::tools::tool_choice(state, &self.tool).into_iter().collect();
         let switches = self
             .spec
             .switches
@@ -322,49 +373,10 @@ impl Tool for CutTool {
     /// to the chain and the step half the cutter while untyped; the arrow of the depth down at the middle of the chain,
     /// its tip at the bottom of the cut. A cut or a path refused is said in words on the plate.
     fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
-        let drafted = match self.drafted(state, read) {
-            Ok(Some(drafted)) => drafted,
-            Ok(None) => return Derived::default(),
-            Err(refusal) => return Derived { says: vec![Notice::of(&refusal)], ..Derived::default() },
-        };
-        let Drafted { asked, held } = drafted;
-        let op = asked.operation();
-        let mut derived = Derived::default();
-        let laid = held.setup(asked.setup).and_then(|setup| held.measured(setup).ok());
-        let cut = op.kind.cut();
-        let placed = cut.and_then(|cut| held.part(cut.chain.part)).map(|part| part.placed);
-        if let Some(laid) = laid
-            && let Some(placed) = placed
-            && let Some(cut) = cut
-        {
-            let chain = cut.chain;
-            let plane = chain.plane.moved(placed);
-            let middle = chain.contour().ok().and_then(|contour| contour.centroid());
-            let centre = middle.map_or(plane.origin, |at| placed.point(chain.plane.lift(at)));
-            let to_chain = laid.stock.max.z - plane.origin.z;
-            let diameter = op.tool.diameter().mm;
-            derived.defaults = vec![
-                FieldSet { field: self.depth.clone(), input: ValueInput::Literal(to_chain) },
-                FieldSet { field: self.step.clone(), input: ValueInput::Literal(op.tool.radius().mm) },
-            ];
-            if self.sort == CutSort::Pocket {
-                let stepover = diameter * qymcad_cam::PocketRecord::STEPOVER_SHARE;
-                derived.defaults.push(FieldSet { field: self.stepover.clone(), input: ValueInput::Literal(stepover) });
-            }
-            let bottom = laid.stock.max.z + cut.heights.bottom.offset.mm;
-            derived.handles = vec![HandlePlace {
-                handle: self.depth_arrow.clone(),
-                at: Point3 { z: bottom, ..centre },
-                dir: Unit3::Z.reversed(),
-                rate: HandleRate::AsDragged,
-                item: HandleItem::Whole,
-            }];
-        }
-        match path_in_world(&op, &held) {
-            Ok(lines) => derived.inputs = lines.into_iter().fold(OverlayList::default(), OverlayList::with),
-            Err(refusal) => derived.says.push(Notice::of(&refusal)),
-        }
-        derived
+        let at =
+            crate::tools::OfferAt { group: &self.tool, code: &self.section, job: qymcad_toolpath::CutterUse::Wall };
+        let choices = crate::tools::offered(state, read, at);
+        Derived { choices, ..self.preview(state, read) }
     }
 
     /// The operation held, made as one request on the section; nothing while its path is refused ([`checked`]).
@@ -393,6 +405,9 @@ impl Tool for CutTool {
         let cut = op.kind.cut().ok_or_else(|| target.gone())?;
         let mut state = usual::reopen_state(&self.spec, read.settings);
         state.editing = Editing::AddOn(item);
+        if let Some(key) = crate::tools::table_key(op.tool) {
+            state.modes.insert(self.tool.clone(), key);
+        }
         let chain = cut.chain;
         let copy = copy_item(&self.section, chain.part);
         let edges = chain.edges.iter().map(|edge| {

@@ -149,6 +149,11 @@ pub enum DriverError {
         /// The size of the copy brought in; `None` when none is, or it holds no measure.
         size: Option<qymcad_math::Vec3>,
     },
+    /// The table of tools of the Machining holds another count of tools than a step made.
+    ToolsHeld {
+        /// The tools it holds.
+        count: usize,
+    },
     /// The section an add-on keeps holds another count of side files or records than a step made.
     SectionHolds {
         /// The code of the section.
@@ -216,6 +221,7 @@ impl fmt::Display for DriverError {
             DriverError::NothingAsked => write!(f, "the program has no chooser waiting"),
             DriverError::SetupNotChanged { side } => write!(f, "the setup changed holds the side margin {side:?}"),
             DriverError::CopyOfAnother { size } => write!(f, "the copy brought in is of another part: {size:?}"),
+            DriverError::ToolsHeld { count } => write!(f, "the table of tools holds {count} tools"),
             DriverError::SectionHolds { code, sides, records } => {
                 write!(f, "the section {code} holds {sides} side files and {records} records")
             }

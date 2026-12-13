@@ -114,6 +114,7 @@ fn a_contour_is_reopened_from_its_row_changed_in_one_step_and_taken_out_by_its_c
     driver.double_click_words(&row).expect("the row of the contour double-clicked");
     driver.settle().expect("the program comes to rest");
     let steps = driver.undo_steps().expect("the steps");
+    crate::machining::choose_typed(&mut driver);
     driver.type_field(&qymcad_tool::FieldKey::of(code!("diameter")), "4").expect("the cutter typed");
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");

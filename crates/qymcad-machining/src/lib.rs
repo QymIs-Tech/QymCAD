@@ -23,6 +23,7 @@ mod section;
 mod setup_tool;
 mod setups;
 mod tool_parts;
+mod tools;
 
 use std::sync::Arc;
 

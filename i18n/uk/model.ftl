@@ -1636,3 +1636,4 @@ tooling-bad-key = Ключ «{ $key }» — не ключ: використов�
 tooling-key-twice = У двох записів бібліотеки ключ «{ $key }»: дайте кожному свій.
 tooling-cutter-refused = Фреза «{ $key }»: { $why }
 tooling-material-unread = Матеріал «{ $key }»: { $why }
+cam-tool-gone = Вибраного інструмента більше немає ні в таблиці, ні на полиці: виберіть інший.

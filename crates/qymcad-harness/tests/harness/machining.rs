@@ -69,6 +69,16 @@ pub(crate) fn cam_section(driver: &Driver) -> qymcad_cam::CamSection {
     })
 }
 
+/// "By the diameter typed" chosen in the group "Tool" of the bar of the operation in hand: its diameter field shown,
+/// as a person reopening an operation on its tool asks a fresh one of another diameter.
+pub(crate) fn choose_typed(driver: &mut Driver) {
+    let typed = qymcad_tool::ModeIs {
+        group: qymcad_tool::ModeKey::of(qymcad_tool::code!("tool")),
+        choice: qymcad_tool::ChoiceKey::of(qymcad_tool::code!("typed")),
+    };
+    driver.set_mode(&typed).expect("\"By the diameter typed\" chosen on the bar");
+}
+
 /// What `pick` reads of every operation of the Machining's section it reads something of, in the order of the plan.
 pub(crate) fn cam_operations<T>(driver: &Driver, pick: impl Fn(&qymcad_cam::OperationKind) -> Option<T>) -> Vec<T> {
     cam_section(driver).operations().filter_map(|entry| pick(&entry.op.kind)).collect()

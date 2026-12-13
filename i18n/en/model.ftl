@@ -1691,3 +1691,4 @@ tooling-bad-key = The key "{ $key }" is no key: use lower-case letters, digits a
 tooling-key-twice = Two records of the library have the key "{ $key }": give each its own.
 tooling-cutter-refused = The cutter "{ $key }": { $why }
 tooling-material-unread = The material "{ $key }": { $why }
+cam-tool-gone = The tool chosen is no longer in the table or on the shelf: choose another.

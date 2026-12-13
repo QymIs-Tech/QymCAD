@@ -48,6 +48,7 @@ const MOST_DWELL: f64 = 60.0;
 pub(crate) struct DrillTool {
     spec: ToolSpec,
     bench: WorkbenchId,
+    tool: ModeKey,
     holes: SlotKey,
     diameter: FieldKey,
     peck: FieldKey,
@@ -60,6 +61,33 @@ pub(crate) struct DrillTool {
 }
 
 impl DrillTool {
+    /// The preview of the tool in hand, before the choices of its tool are put on it ([`Tool::derive`]).
+    fn preview(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
+        let drafted = match self.drafted(state, read) {
+            Ok(Some(drafted)) => drafted,
+            Ok(None) => return Derived::default(),
+            Err(refusal) => return Derived { says: vec![Notice::of(&refusal)], ..Derived::default() },
+        };
+        let Drafted { asked, held } = drafted;
+        let op = asked.operation();
+        let mut derived = Derived::default();
+        if let OperationKind::Drill(record) = &op.kind
+            && let Some(hole) = record.holes.holes.first()
+        {
+            // the drill the diameter of the holes, the peck a diameter of the drill as the reading takes it
+            derived.defaults = vec![
+                FieldSet { field: self.diameter.clone(), input: ValueInput::Literal(hole.diameter.mm) },
+                FieldSet { field: self.peck.clone(), input: ValueInput::Literal(op.tool.diameter().mm) },
+                FieldSet { field: self.dwell.clone(), input: ValueInput::Literal(crate::drills::FRESH_DWELL) },
+            ];
+        }
+        match path_in_world(&op, &held) {
+            Ok(lines) => derived.inputs = lines.into_iter().fold(OverlayList::default(), OverlayList::with),
+            Err(refusal) => derived.says.push(Notice::of(&refusal)),
+        }
+        derived
+    }
+
     /// The tool of the workbench `bench`.
     ///
     /// # Errors
@@ -139,8 +167,23 @@ impl DrillTool {
             preview: PreviewKind::InputsOnly,
             layout: BoxLayout::default(),
         };
+        let mut spec = spec;
+        let tool = crate::tools::with_tool_group(&mut spec, &diameter)?;
         let section = SectionCode::new(crate::CODE)?;
-        Ok(DrillTool { spec, bench: bench.clone(), holes, diameter, peck, dwell, cycle, same, add, change, section })
+        Ok(DrillTool {
+            spec,
+            bench: bench.clone(),
+            tool,
+            holes,
+            diameter,
+            peck,
+            dwell,
+            cycle,
+            same,
+            add,
+            change,
+            section,
+        })
     }
 
     /// The command that takes the tool: on the bar of the Machining.
@@ -160,6 +203,7 @@ impl DrillTool {
             .choice(&self.cycle)
             .map(|choice| ModeIs { group: self.cycle.clone(), choice: choice.clone() })
             .into_iter()
+            .chain(crate::tools::tool_choice(state, &self.tool))
             .collect();
         let switches = Vec::new();
         section_draft(
@@ -262,29 +306,10 @@ impl Tool for DrillTool {
     /// The live preview: the path computed as the view at rest computes it; the drill the diameter of the holes, the
     /// peck a diameter and the pause half a second while untyped. A drilling or a path refused is said in words.
     fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
-        let drafted = match self.drafted(state, read) {
-            Ok(Some(drafted)) => drafted,
-            Ok(None) => return Derived::default(),
-            Err(refusal) => return Derived { says: vec![Notice::of(&refusal)], ..Derived::default() },
-        };
-        let Drafted { asked, held } = drafted;
-        let op = asked.operation();
-        let mut derived = Derived::default();
-        if let OperationKind::Drill(record) = &op.kind
-            && let Some(hole) = record.holes.holes.first()
-        {
-            // the drill the diameter of the holes, the peck a diameter of the drill as the reading takes it
-            derived.defaults = vec![
-                FieldSet { field: self.diameter.clone(), input: ValueInput::Literal(hole.diameter.mm) },
-                FieldSet { field: self.peck.clone(), input: ValueInput::Literal(op.tool.diameter().mm) },
-                FieldSet { field: self.dwell.clone(), input: ValueInput::Literal(crate::drills::FRESH_DWELL) },
-            ];
-        }
-        match path_in_world(&op, &held) {
-            Ok(lines) => derived.inputs = lines.into_iter().fold(OverlayList::default(), OverlayList::with),
-            Err(refusal) => derived.says.push(Notice::of(&refusal)),
-        }
-        derived
+        let at =
+            crate::tools::OfferAt { group: &self.tool, code: &self.section, job: qymcad_toolpath::CutterUse::Hole };
+        let choices = crate::tools::offered(state, read, at);
+        Derived { choices, ..self.preview(state, read) }
     }
 
     /// The operation held, made as one request on the section; nothing while its path is refused ([`checked`]).
@@ -312,6 +337,9 @@ impl Tool for DrillTool {
         let OperationKind::Drill(record) = &op.kind else { return Err(target.gone()) };
         let mut state = usual::reopen_state(&self.spec, read.settings);
         state.editing = Editing::AddOn(item);
+        if let Some(key) = crate::tools::table_key(op.tool) {
+            state.modes.insert(self.tool.clone(), key);
+        }
         let copy = copy_item(&self.section, record.holes.part);
         let walls = record.holes.holes.iter().flat_map(|hole| hole.faces.iter()).map(|face| {
             let sub = SubRef::on(ElementOf::Laid(copy), TopoKind::Face, *face);
