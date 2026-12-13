@@ -9,7 +9,7 @@ use qymcad_math::Point3;
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_tool::{Aim, FieldKey, code};
 
-use crate::machining::{cam_section, cut_pixels};
+use crate::machining::{cam_operations, cam_section, cut_pixels};
 
 /// The top of the copy of the block clicked clear of its hole, and "Clear pocket" run, left in hand.
 fn pocket_on_the_top(driver: &mut Driver) {
@@ -20,12 +20,10 @@ fn pocket_on_the_top(driver: &mut Driver) {
 
 /// The pockets the section holds.
 fn pockets(driver: &Driver) -> Vec<PocketRecord> {
-    let section = cam_section(driver);
-    let found = section.operations().filter_map(|entry| match &entry.op.kind {
+    cam_operations(driver, |kind| match kind {
         OperationKind::Pocket(pocket) => Some(pocket.clone()),
-        OperationKind::Contour(_) | OperationKind::Drill(_) => None,
-    });
-    found.collect()
+        OperationKind::Contour(_) | OperationKind::Drill(_) | OperationKind::Engrave(_) => None,
+    })
 }
 
 #[test]

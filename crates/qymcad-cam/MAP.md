@@ -46,6 +46,29 @@ The drilling of holes of a part as the document keeps it, and its path. The one 
 - `struct HoleAsk` - One hole of a drilling to carry into its setup, with what it is drilled by.
 - `fn hole_at(ask: HoleAsk<'_>) -> Result<HoleAt, CamRefusal>` - THE HOLE IN ITS SETUP: carried from the copy into the world by where the copy stands, its axis checked down the Z of the setup, its place and levels measured from the zero; the tip past the bottom of a hole that comes out where asked, the full diameter down to the end of a drill point.
 
+## `qymcad_cam::engrave`
+
+The engraving of a setup as the document keeps it: curves of a sketch of the CAD copied when they were taken, laid
+
+- `pub struct EngraveRecord` - THE ENGRAVING as the document keeps it.
+- `pub struct CurvesTaken` - CURVES OF A SKETCH AS THEY WERE TAKEN: the plane of the sketch in the frame of the part they lie on, their runs in it, and their source.
+- `pub struct CurveRun` - One run of curves end to end in the plane, open or closed by its ends.
+- `pub struct SketchSource` - The sketch curves were taken from and what of it was picked: what a reopened engraving puts back in its slot.
+- `pub enum SketchPick` - A thing of a sketch picked for an engraving.
+- `impl SketchPick`
+  - `pub fn of(id: AnyId) -> Option<SketchPick>` - The pick a record of a sketch is; `None` for a record that is no curve, text or contour.
+  - `pub fn id(self) -> AnyId` - The record the pick names.
+- `impl CurvesTaken`
+  - `pub fn contours(&self) -> Result<Vec<Contour<u32>>, CamRefusal>` - The runs as contours tagged by their place: the one reading of the runs, for their check and for their path.
+- `struct Printed` - What the print of runs is taken over: the plane and the runs, as the section writes them.
+- `pub fn runs_print(plane: Frame3, runs: &[CurveRun]) -> Bits128` - THE PRINT OF RUNS: the digest of the plane and the runs ([`qymcad_doc::record_digest`]) - two takings of the same curves at the same place print alike, a curve moved prints otherwise.
+- `const ENGRAVER: Cutter` - The cutter of a fresh engraving: T1, 1 mm, two flutes 3 mm long - an engraver of a router in wood and plastics.
+- `pub const FIRST_DEPTH: f64` - The depth of a fresh engraving below its curves, mm: a line that reads in wood and plastics.
+- `const ENGRAVER_RATES: OpRates` - The rates of a fresh engraving: 400 mm/min along, 100 down, 18 000 rpm - an engraver of 1 mm in wood.
+- `impl EngraveRecord`
+  - `pub fn of(curves: CurvesTaken) -> EngraveRecord` - A fresh engraving along `curves`: the engraver, clearance 10 and retract 5 over the stock, from the plane of the curves down by [`FIRST_DEPTH`] in one pass, 400 mm/min along, 100 down, 18 000 rpm.
+  - `pub fn job_values(&self) -> Result<JobValues, InputRefusal>` - The values every cut of the engraving takes ([`JobValues`]).
+
 ## `qymcad_cam::id`
 
 The ids of the records of the CAM section - parts, setups, operations - and the counter that gives them. The one
@@ -166,10 +189,10 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
   - `pub fn of(outline: ChainTaken, islands: Vec<IslandTaken>) -> PocketRecord` - A fresh pocket of `outline` round `islands`, with the defaults of a router: the cutter, the heights and the rates of their `DEFAULT`, a level half the diameter deep, a stepover of 0.4 of it, no stock left, climb.
   - `pub fn stepover(&self) -> Result<Stepover, InputRefusal>` - The stepover of the record as the toolpath takes it, checked against its cutter ([`Stepover::fits`]).
   - `pub fn job_values(&self) -> Result<JobValues, InputRefusal>` - The values every cut of the pocket takes ([`JobValues`]).
-- `struct CutAsk` - What every cut is asked with, read off its record.
+- `pub(crate) struct CutAsk` - What every cut is asked with, read off its record.
 - `pub struct JobValues` - The values every cut of an operation takes, as the toolpath takes them ([`OperationKind::job_values`]).
 - `impl JobValues`
-  - `fn of(ask: CutAsk) -> Result<JobValues, InputRefusal>` - THE ONE MAKING of the values every cut takes, each by its own maker: for the check of an operation, a file read, the path computed and the program written alike.
+  - `pub(crate) fn of(ask: CutAsk) -> Result<JobValues, InputRefusal>` - THE ONE MAKING of the values every cut takes, each by its own maker: for the check of an operation, a file read, the path computed and the program written alike.
 - `pub struct OperationEntry` - One operation of the section with its id.
 
 ## `qymcad_cam::path`
@@ -186,11 +209,14 @@ The toolpath of an operation, computed from its record, the setup it is cut in a
 - `pub fn contour_path(input: PathInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A CONTOUR: its chain laid in the XY plane of its setup, its heights resolved against the top of the stock, the chain and the zero, the 2D profile run.
 - `pub struct PocketInput` - What the path of a pocket is computed from: the record, the setup it is cut in as measured, the part its outline lies on.
 - `pub fn pocket_path(input: PocketInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A POCKET: its outline laid in the XY plane of its setup, its islands carried by the same map, the region they bound cleared by the 2D pocket, its heights resolved as a contour's are.
-- `struct LayAsk` - What a chain is laid in its setup from.
+- `struct LayAsk` - What a plane of a copy is laid in its setup from.
+- `struct LaidPlane` - A plane of a copy laid in the XY plane of its setup.
+- `fn laid_in_setup(ask: LayAsk<'_>) -> Result<LaidPlane, CamRefusal>` - THE PLANE LAID IN ITS SETUP: carried from the copy into the world by where the copy stands, square to the Z of the setup, mapped onto the XY plane of the setup - the one laying of a 2D operation's plane, for a chain of a copy and the curves of a sketch alike.
+- `fn chain_in_setup(chain: &ChainTaken, setup: SetupLaid, part: &ImportedPart) -> Result<LaidChain, CamRefusal>` - The chain of a copy laid in its setup: of the copy the part holds now ([`laid_in_setup`]).
 - `struct LaidChain` - A chain laid in the XY plane of its setup.
-- `fn laid_in_setup(ask: LayAsk<'_>) -> Result<LaidChain, CamRefusal>` - THE CHAIN LAID IN ITS SETUP: of the copy the part holds now, carried from the copy into the world by where the copy stands, square to the Z of the setup, mapped onto the XY plane of the setup.
 - `struct HeightRefs` - What the heights of an operation are measured from, in the frame of the setup.
 - `fn heights_of(heights: OpHeights, refs: HeightRefs) -> Result<Heights, qymcad_toolpath::InputRefusal>` - The four heights resolved, each its reference plus its offset, checked in their order by the toolpath.
+- `fn engrave_path(engrave: &crate::EngraveRecord, setup: SetupLaid, part: &ImportedPart) -> Result<PathOf, CamRefusal>` - THE PATH OF AN ENGRAVING: its plane laid in the setup ([`laid_in_setup`]), its runs carried by the same map, the centre of the cutter run on them by the 2D profile - no side, direct leads, along the run - its heights resolved as a contour's are, the plane of the curves its chain.
 
 ## `qymcad_cam::print`
 

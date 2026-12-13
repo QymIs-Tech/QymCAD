@@ -510,6 +510,8 @@ pub struct SectionCtx<'a> {
     pub doc: DocView<'a>,
     /// What its rebuild found.
     pub facts: &'a dyn DerivedFacts,
+    /// The number of every value of the document: the height of a text of a sketch an operation reads.
+    pub evaluation: &'a Evaluation,
     /// The copies of the bodies the request picks, when the operation needs them and it is applied.
     pub copies: &'a [BodyCopy],
 }

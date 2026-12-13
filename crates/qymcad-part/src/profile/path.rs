@@ -69,12 +69,7 @@ pub(super) fn path_values(path: &SweepPath, doc: DocView<'_>) -> Vec<SlotValue> 
 pub(super) fn curve_contour(doc: DocView<'_>, value: &SlotValue) -> Option<Id<ContourRec>> {
     let SlotValue::Item(Picked { item: ItemRef::Record(AnyId::Entity(curve)), sub: _ }) = value else { return None };
     let sketch = doc.sketch(doc.sketch_of(AnyId::Entity(*curve))?)?;
-    sketch
-        .contours
-        .iter()
-        .filter(|contour| contour.boundary.contains(curve))
-        .find(|contour| sketch.contour_use(contour.id, ContourAsked::Run) == ContourUse::Usable)
-        .map(|contour| contour.id)
+    qymcad_ops::run_of_curve(sketch, *curve)
 }
 
 /// Every contour of a sketch a path can run along, open or closed: a run of curves end to end still drawn

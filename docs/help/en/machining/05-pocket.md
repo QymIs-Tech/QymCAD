@@ -5,6 +5,8 @@ islands that stand up in it.
 
 ## Clearing a pocket
 
+![Clear pocket in hand on the block with a hole on its setup: the rings of the pocket round the hole, its island, its cuts in blue and its moves through the air dashed yellow, the arrow of the depth down at the top with its field, the cutter, the step down and the stepover in the box.](img/machining-pocket.png)
+
 1. Make a setup of the part (**Set up**).
 2. Select the flat floor of the pocket on the part on the table - its outer edge is the wall of the pocket, the holes in
    it are the islands the cutter runs round - or the edges that close round the pocket, and press **Clear pocket** on

@@ -88,14 +88,14 @@ pub fn user_case(driver: &mut Driver) -> Result<CaseReport, DriverError> {
         let datum = assembly_datum(driver, housing);
         watch.step(driver, "a datum plane of the assembly 10 off the left side of the housing", datum);
     }
-    let taller = housing.and_then(|housing| taller(driver, housing));
+    let taller = housing.clone().and_then(|housing| taller(driver, housing));
     watch.step(driver, "the housing made taller in the middle of the history", taller);
     let path = driver.home().file("user-case.qcad");
     let saved = driver.save_as(&path).map(|()| StepKind::Look);
     watch.step(driver, "saved", saved);
     let opened = driver.open(&path).map(|()| StepKind::File);
     watch.step(driver, "opened again", opened);
-    machining::bring_the_housing_in(driver, &mut watch);
+    machining::bring_the_housing_in(driver, &mut watch, housing.ok());
     let _picture = driver.save_picture("user-case");
     let steps = watch.steps();
     Ok(CaseReport { steps, faults: watch.into_faults() })

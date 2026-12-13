@@ -25,6 +25,8 @@ adding it. A double click on its row in the **Work plan** opens **Drill holes** 
 
 ## Finding every hole
 
+![Find holes in hand on the block with holes of two diameters on its setup: the holes drilled from the top counted by diameter, the hole into the front left out, said under the bar.](img/machining-drill.png)
+
 Select a part on the table and press **Find holes** on the bar. Every hole of the part that is drilled from the top of
 its setup is found, grouped by diameter - each group said with its diameter and how many holes it holds - and its path
 drawn. The holes that cannot be drilled from the top (aside, opening below, with a round floor) are counted. Press

@@ -726,6 +726,10 @@ The fixtures of the Machining: a part brought into it, worked in. The one job ow
 - `pub(super) fn block_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK ON A SETUP: the block brought into the Machining, the top of its copy clicked, "Set up" run on it and Enter pressed - the setup as the tool offers it; nothing selected.
 - `pub(super) fn hole_block_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK WITH A HOLE ON A SETUP: the block drilled through at (20, 15), 20 across, brought into the Machining and set up, both by a click on its top at (5, 5), clear of the hole; nothing selected.
 - `pub(super) fn holes_block_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK WITH HOLES OF TWO DIAMETERS ON A SETUP: the block with holes from its top and one into its front, brought into the Machining and set up, both by a click on its top at (36, 26), clear of the holes; nothing selected.
+- `pub fn engrave_at(driver: &mut Driver, at: qymcad_math::Point3) -> Result<(), DriverError>` - "ENGRAVE" TAKEN AND A CURVE CLICKED at `at` in the world - the sketches of the parts brought in shown while it is in hand - the tool left in hand.
+- `pub fn seen_on_last_sketch(driver: &Driver, at: qymcad_math::Point2) -> Result<qymcad_math::Point3, DriverError>` - Where `at` of the sheet of the last sketch of the document stands in the world, as the rebuild seated the sketch.
+- `pub(super) fn lined_block_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK WITH A LINE OF A SKETCH ON A SETUP: the block brought into the Machining by a click on its top, the CAD worked in again to draw a sketch on its top holding a line from (5, 5) to (25, 5), the Machining chosen again and a setup made by a click on the top of the copy at (35, 25); nothing selected.
+- `pub(super) fn line_selected_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK WITH ITS SKETCH SELECTED ON A SETUP: [`lined_block_on_setup`], the CAD worked in, the sketch of the line selected by its row of the tree, and the Machining chosen again holding it selected.
 - `pub(super) fn block_in_machining(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK BROUGHT INTO THE MACHINING: the block built, the Machining turned on, its top clicked and brought in, the Machining worked in with nothing selected.
 
 ## `qymcad_harness::fixture`
@@ -734,7 +738,7 @@ THE DOCUMENTS THE TOOL CONTRACTS START FROM, each built through the driver as a 
 
 - `pub enum Fixture` - A DOCUMENT A CONTRACT STARTS FROM.
 - `impl Fixture`
-  - `pub const ALL: [Fixture; 52]` - Every fixture.
+  - `pub const ALL: [Fixture; 54]` - Every fixture.
   - `pub fn code(self) -> &'static str` - The code a contract names the fixture by.
   - `pub fn of(fixture: &FixtureRef) -> Option<Fixture>` - The fixture a contract names; `None` for a document of a plugin's archive or a code the harness does not build.
   - `pub fn missing(contracts: &[ToolContract]) -> Vec<FixtureRef>` - Every fixture the contracts name that the harness does not build: empty when the catalogue is whole.
@@ -1073,9 +1077,10 @@ THE CAP OF THE CHAIN OF REAL USE: a part of its own beside the housing, a block 
 THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of the add-ons, chosen on the path
 
 - `const FLOOR: f64` - The floor of the housing shelled 2 from its top: its bottom stands 2 thick.
-- `pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch)` - THE HOUSING BROUGHT INTO THE MACHINING AND SET UP: switched on, chosen, the side of the housing selected and brought in as one step, the copy measured as the housing, its copy in the section; its copy clicked and a setup made of it, one record more; the inner wall cut as a contour inside its floor, one record more; the CAD worked in again after.
+- `pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housing: Option<AnyId>)` - THE HOUSING BROUGHT INTO THE MACHINING AND SET UP: switched on, chosen, the side of the housing selected and brought in as one step, the copy measured as the housing, its copy in the section; its copy clicked and a setup made of it, one record more; the inner wall cut as a contour inside its floor, one record more; the CAD worked in again after.
 - `fn cut_the_floor(driver: &mut Driver, command: qymcad_value::Code, switch: Option<qymcad_phrase::Key>) -> Result<(), DriverError>` - THE FLOOR OF THE HOUSING CUT by the command `command`, the view turned to look down into it - its walls hide its floor from the home view, and its rim, 2 mm wide, is taken by its edges at a click: the floor of its copy clicked, the command run on it, `switch` ticked where one is named, the depth typed 10 from the top of the stock (the floor lies deeper than the 22 mm the cutter cuts with), Enter; the view turned home after.
 - `fn no_holes_from_the_top(driver: &mut Driver) -> Result<(), DriverError>` - HOLES SOUGHT ON THE HOUSING FROM THE TOP OF ITS SETUP: its side clicked, "Find holes" run - its holes go through the front, along Y, so none is drilled from the top: that is said and Enter adds nothing; Esc puts the tool down.
+- `fn engrave_the_sketch(driver: &mut Driver, housing: AnyId) -> Result<(), DriverError>` - THE SKETCH OF THE HOUSING ENGRAVED, SELECTED BEFORE THE COMMAND: the CAD worked in, the housing stepped into and the sketch it was extruded from - on XY, level in the setup - selected by its row of the tree, the Machining chosen again, "Engrave" taken - it takes the sketch at once, every run of its curves - and Enter.
 - `fn change_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE SETUP REOPENED FROM ITS ROW OF THE PLAN AND CHANGED: its row double-clicked, its side margin typed 5, Enter - the one setup has the side margin 5.
 - `fn the_housing_brought(driver: &mut Driver) -> Result<StepKind, DriverError>` - Whether the one part brought in is the housing - its copy as wide, deep and tall as the housing - and the section holds it alone.
 - `fn holds(driver: &mut Driver, records: u32) -> Result<StepKind, DriverError>` - Whether the Machining's section holds the one copy and `records` records (the part, then its setup).

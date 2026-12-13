@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use crate::chain::ChainRead;
+use crate::chain::{ChainRead, SectionHeld};
 use crate::cuts::operation_asked;
 use crate::drills::found_asked;
 use crate::named::{OperationSort, named};
@@ -48,7 +48,7 @@ pub(crate) enum CamStep {
 
 impl CamStep {
     /// Every step, in the order they are registered.
-    pub(crate) const ALL: [CamStep; 14] = [
+    pub(crate) const ALL: [CamStep; 16] = [
         CamStep::Import,
         CamStep::Reimport,
         CamStep::Remove,
@@ -61,6 +61,8 @@ impl CamStep {
         CamStep::Change(OperationSort::Pocket),
         CamStep::Add(OperationSort::Drill),
         CamStep::Change(OperationSort::Drill),
+        CamStep::Add(OperationSort::Engrave),
+        CamStep::Change(OperationSort::Engrave),
         CamStep::RemoveOperation,
         CamStep::FindHoles,
     ];
@@ -80,6 +82,8 @@ impl CamStep {
             CamStep::Change(OperationSort::Pocket) => key!("cam-step-pocket-change"),
             CamStep::Add(OperationSort::Drill) => key!("cam-step-drill"),
             CamStep::Change(OperationSort::Drill) => key!("cam-step-drill-change"),
+            CamStep::Add(OperationSort::Engrave) => key!("cam-step-engrave"),
+            CamStep::Change(OperationSort::Engrave) => key!("cam-step-engrave-change"),
             CamStep::RemoveOperation => key!("cam-step-operation-remove"),
             CamStep::FindHoles => key!("cam-step-find-holes"),
         }
@@ -100,6 +104,8 @@ impl CamStep {
             CamStep::Change(OperationSort::Pocket) => "pocket-change",
             CamStep::Add(OperationSort::Drill) => "drill",
             CamStep::Change(OperationSort::Drill) => "drill-change",
+            CamStep::Add(OperationSort::Engrave) => "engrave",
+            CamStep::Change(OperationSort::Engrave) => "engrave-change",
             CamStep::RemoveOperation => "operation-remove",
             CamStep::FindHoles => "find-holes",
         }
@@ -240,6 +246,7 @@ struct PickedPart {
 impl CamSectionOp {
     /// The operation of the CAM `request` asks of the section `held`.
     fn cam_op(&self, request: &SectionRequest, held: &CamSection, ctx: &SectionCtx<'_>) -> Result<CamOp, Refusal> {
+        let read = ChainRead::of_section(ctx, SectionHeld { section: held, code: &self.section });
         match self.step {
             CamStep::Import => {
                 let bodies =
@@ -264,12 +271,10 @@ impl CamSectionOp {
             }
             CamStep::RemoveSetup => Ok(CamOp::Record(RecordOp::RemoveSetup(named(request)?))),
             CamStep::Add(sort) => {
-                let read = ChainRead { doc: ctx.doc, facts: ctx.facts, section: held, code: &self.section };
                 Ok(CamOp::Record(RecordOp::AddOperation(operation_asked(request, read, sort)?.operation())))
             }
             CamStep::Change(sort) => {
                 let id: OperationId = named(request)?;
-                let read = ChainRead { doc: ctx.doc, facts: ctx.facts, section: held, code: &self.section };
                 let asked = operation_asked(request, read, sort)?;
                 // the name it was given stays
                 let name = held.operation(id).and_then(|was| was.name.clone());
@@ -277,10 +282,7 @@ impl CamSectionOp {
                 Ok(CamOp::Record(RecordOp::ChangeOperation(OperationChangeAsk { id, op })))
             }
             CamStep::RemoveOperation => Ok(CamOp::Record(RecordOp::RemoveOperation(named(request)?))),
-            CamStep::FindHoles => {
-                let read = ChainRead { doc: ctx.doc, facts: ctx.facts, section: held, code: &self.section };
-                Ok(CamOp::Record(RecordOp::AddOperations(found_asked(request, read)?.operations())))
-            }
+            CamStep::FindHoles => Ok(CamOp::Record(RecordOp::AddOperations(found_asked(request, read)?.operations()))),
         }
     }
 }

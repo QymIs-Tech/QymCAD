@@ -3,44 +3,37 @@
 
 use qymcad_phrase::Key;
 use qymcad_tool::kit::{KitFault, builtin};
-use qymcad_tool::{
-    CommandId, CommandPlace, CommandRow, IconId, IconRef, LitBy, Needs, Runs, Shelf, ToolId, ToolRun, WorkbenchId,
-};
+use qymcad_tool::{CommandId, CommandPlace, CommandRow, LitBy, Needs, Runs, Shelf, ToolRun, ToolSpec};
 
-/// What names a command of the Machining's bar.
+/// What a command of the Machining's bar says beyond the head of its tool.
 pub(crate) struct BarCommand {
     /// The code of the command and of its tool.
     pub(crate) code: &'static str,
-    /// Its name.
-    pub(crate) name: Key,
     /// What it does, said under the pointer.
     pub(crate) hint: Key,
-    /// Its icon.
-    pub(crate) icon: IconId,
-    /// The path of its article of the help.
-    pub(crate) article: &'static str,
 }
 
-/// THE ROW OF THE COMMAND `command` of the workbench `bench`, taking the tool `tool`: on the bar of the Machining, no
-/// key bound.
+/// THE ROW OF THE COMMAND `command` taking the tool of `spec`: named, drawn and helped as the head of the tool is
+/// ([`qymcad_tool::ToolHead`]), on the bar of the Machining, no key bound.
 ///
 /// # Errors
 ///
-/// The code of the command or the path of its article is none.
-pub(crate) fn bar_row(bench: &WorkbenchId, tool: &ToolId, command: &BarCommand) -> Result<CommandRow, KitFault> {
+/// The code of the command is none.
+pub(crate) fn bar_row(spec: &ToolSpec, command: &BarCommand) -> Result<CommandRow, KitFault> {
+    let bench = &spec.id.bench;
     Ok(CommandRow {
         id: CommandId { bench: bench.clone(), command: qymcad_value::Code::new(command.code)? },
-        name: builtin(command.name),
+        name: spec.head.name.clone(),
         hint: builtin(command.hint),
-        icon: IconRef::Builtin(command.icon),
-        help: qymcad_tool::kit::article(command.article)?,
+        icon: spec.head.icon.clone(),
+        help: spec.head.help.clone(),
         action: qymcad_tool::kit::action(bench, command.code)?,
         key: qymcad_tool::Binding::Unbound,
         group: None,
         shelf: Shelf::Bar,
         places: vec![CommandPlace::Toolbar],
         needs: Needs::Anything,
-        runs: Runs::Tool(ToolRun { tool: tool.clone(), preset: None }),
+        runs: Runs::Tool(ToolRun { tool: spec.id.clone(), preset: None }),
         lit_by: LitBy::Tool,
     })
 }

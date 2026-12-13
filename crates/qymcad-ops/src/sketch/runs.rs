@@ -1,0 +1,234 @@
+//! THE CURVES OF A SKETCH AS THE CAD READS THEM NOW, in runs: a curve picked stands for the run of curves end to end
+//! it lies in (a contour of the sketch still a run), a text for every loop of its letters at its evaluated height, a
+//! closed contour for its outer loop, a whole sketch for every run of its curves and every text; every curve as laid (over the curves the rebuild laid again from the body), in
+//! the plane of the sketch, with where that plane stands in the world. The one job owned here: picks of a sketch read
+//! as runs of exact curves, for a reader that keeps them away from the sketch.
+
+use std::collections::BTreeSet;
+
+use qymcad_curve2::{Contour, Curve};
+use qymcad_doc::{
+    AnyId, ContourAsked, ContourRec, ContourUse, DocView, EntityRec, EntityUse, Evaluation, Id, LaidCurves, SketchRec,
+    TextRec,
+};
+use qymcad_math::Frame3;
+use qymcad_phrase::{Phrase, Said, Tone, key};
+
+use crate::DerivedFacts;
+
+/// What a sketch is read against.
+#[derive(Clone, Copy)]
+pub struct SketchRead<'a> {
+    /// The document.
+    pub doc: DocView<'a>,
+    /// The facts: where the sketch stands, its curves laid again.
+    pub facts: &'a dyn DerivedFacts,
+    /// The values: the height of a text.
+    pub evaluation: &'a Evaluation,
+}
+
+/// What picks of a sketch make.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SketchRuns {
+    /// The sketch.
+    pub sketch: Id<SketchRec>,
+    /// Where its plane stands in the world ([`DerivedFacts::sketch_plane`]).
+    pub plane: Frame3,
+    /// The runs, in the order picked, each once.
+    pub runs: Vec<SketchRun>,
+}
+
+/// One run of curves end to end in the plane of a sketch, open or closed by its ends.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SketchRun {
+    /// The curves, in running order.
+    pub curves: Vec<Curve>,
+}
+
+/// Why picks of a sketch make no runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RunsRefused {
+    /// No pick, or a pick of no sketch nor curve, text or contour of one.
+    NothingOfSketch,
+    /// The picks lie in two sketches.
+    TwoSketches,
+    /// The rebuild has not placed the sketch.
+    Unseated,
+    /// A curve or a text picked is a construction aid.
+    Construction,
+    /// A curve picked lies in no run, a contour does not read, or a text has no height.
+    Broken,
+}
+
+impl Said for RunsRefused {
+    fn phrase(&self) -> Phrase {
+        match self {
+            RunsRefused::NothingOfSketch => Phrase::new(key!("sketch-runs-nothing")),
+            RunsRefused::TwoSketches => Phrase::new(key!("sketch-runs-two-sketches")),
+            RunsRefused::Unseated => Phrase::new(key!("sketch-runs-unseated")),
+            RunsRefused::Construction => Phrase::new(key!("sketch-runs-construction")),
+            RunsRefused::Broken => Phrase::new(key!("sketch-runs-broken")),
+        }
+    }
+
+    fn tone(&self) -> Tone {
+        match self {
+            RunsRefused::Unseated => Tone::Info,
+            RunsRefused::NothingOfSketch
+            | RunsRefused::TwoSketches
+            | RunsRefused::Construction
+            | RunsRefused::Broken => Tone::Refusal,
+        }
+    }
+}
+
+/// THE RUNS `picks` MAKE OF ONE SKETCH: a curve its run ([`run_of_curve`]), a contour its outer loop, a text every loop
+/// of its letters, the sketch itself every run of its curves drawn and every text of it; each run once, in the order
+/// picked, every curve as laid.
+///
+/// # Errors
+///
+/// [`RunsRefused`].
+pub fn sketch_runs(read: SketchRead<'_>, picks: &[AnyId]) -> Result<SketchRuns, RunsRefused> {
+    let sketch_id = one_sketch(read.doc, picks)?;
+    let sketch = read.doc.sketch(sketch_id).ok_or(RunsRefused::NothingOfSketch)?;
+    let plane = read.facts.sketch_plane(sketch_id).ok_or(RunsRefused::Unseated)?;
+    let relaid = super::relaid::relaid(sketch, read.facts);
+    let on = PickRead { sketch, laid: LaidCurves::Over(&relaid), evaluation: read.evaluation };
+    let mut taken = Taken { runs: Vec::new(), seen: BTreeSet::new() };
+    for pick in picks {
+        runs_of_pick(on, *pick, &mut taken)?;
+    }
+    Ok(SketchRuns { sketch: sketch_id, plane, runs: taken.runs })
+}
+
+/// The one sketch every pick lies in.
+fn one_sketch(doc: DocView<'_>, picks: &[AnyId]) -> Result<Id<SketchRec>, RunsRefused> {
+    let mut found: Option<Id<SketchRec>> = None;
+    for pick in picks {
+        let of =
+            if let AnyId::Sketch(sketch) = *pick { doc.sketch(sketch).map(|_| sketch) } else { doc.sketch_of(*pick) };
+        let of = of.ok_or(RunsRefused::NothingOfSketch)?;
+        if found.is_some_and(|first| first != of) {
+            return Err(RunsRefused::TwoSketches);
+        }
+        found = Some(of);
+    }
+    found.ok_or(RunsRefused::NothingOfSketch)
+}
+
+/// What one pick of a sketch is read against.
+#[derive(Clone, Copy)]
+struct PickRead<'a> {
+    /// The sketch.
+    sketch: &'a SketchRec,
+    /// Its curves as laid.
+    laid: LaidCurves<'a>,
+    /// The values: the height of a text.
+    evaluation: &'a Evaluation,
+}
+
+/// The runs taken so far and the contours they are, so a contour picked twice runs once.
+struct Taken {
+    /// The runs, in the order picked.
+    runs: Vec<SketchRun>,
+    /// The contours run already.
+    seen: BTreeSet<Id<ContourRec>>,
+}
+
+/// The runs of one pick added to `taken`.
+fn runs_of_pick(on: PickRead<'_>, pick: AnyId, taken: &mut Taken) -> Result<(), RunsRefused> {
+    match pick {
+        AnyId::Entity(curve) => {
+            if !on.sketch.draws(curve) {
+                return Err(RunsRefused::Construction);
+            }
+            let contour = run_of_curve(on.sketch, curve).ok_or(RunsRefused::Broken)?;
+            contour_once(on, contour, taken)
+        }
+        AnyId::Contour(contour) => contour_once(on, contour, taken),
+        AnyId::Text(text) => {
+            let record = on.sketch.texts.get(text).ok_or(RunsRefused::NothingOfSketch)?;
+            if record.usage != EntityUse::Geometry {
+                return Err(RunsRefused::Construction);
+            }
+            letters_of(on, record, taken)
+        }
+        AnyId::Sketch(_) => whole_sketch(on, taken),
+        AnyId::Param(_)
+        | AnyId::SketchPoint(_)
+        | AnyId::Constraint(_)
+        | AnyId::Figure(_)
+        | AnyId::Pattern(_)
+        | AnyId::Note(_)
+        | AnyId::Projection(_)
+        | AnyId::Offset(_)
+        | AnyId::Node(_)
+        | AnyId::Plane(_)
+        | AnyId::Point(_)
+        | AnyId::Axis(_)
+        | AnyId::Component(_)
+        | AnyId::Connector(_)
+        | AnyId::Joint(_)
+        | AnyId::Mate(_)
+        | AnyId::Relation(_)
+        | AnyId::CompPattern(_)
+        | AnyId::ExternalRef(_)
+        | AnyId::Source(_)
+        | AnyId::FreeContour(_) => Err(RunsRefused::NothingOfSketch),
+    }
+}
+
+/// Every loop of the letters of `text` added to `taken`.
+fn letters_of(on: PickRead<'_>, text: &TextRec, taken: &mut Taken) -> Result<(), RunsRefused> {
+    let written = super::glyphs::text_place(on.sketch, text, on.evaluation).ok_or(RunsRefused::Broken)?;
+    let letters = super::glyphs::loops_of(text, written);
+    taken.runs.extend(letters.into_iter().map(|letter| run_of(&letter.contour)));
+    Ok(())
+}
+
+/// Every run of the curves the sketch draws - a curve in no run passed over - and every text of it not a construction
+/// aid, added to `taken`: a sketch picked whole by its row.
+fn whole_sketch(on: PickRead<'_>, taken: &mut Taken) -> Result<(), RunsRefused> {
+    let drawn = on.sketch.entities.iter().filter(|curve| on.sketch.draws(curve.id));
+    for contour in drawn.filter_map(|curve| run_of_curve(on.sketch, curve.id)).collect::<Vec<_>>() {
+        contour_once(on, contour, taken)?;
+    }
+    for text in on.sketch.texts.iter().filter(|text| text.usage == EntityUse::Geometry) {
+        letters_of(on, text, taken)?;
+    }
+    Ok(())
+}
+
+/// The outline of `contour` added to `taken`, unless it runs already.
+fn contour_once(on: PickRead<'_>, contour: Id<ContourRec>, taken: &mut Taken) -> Result<(), RunsRefused> {
+    if taken.seen.insert(contour) {
+        taken.runs.push(outline_of(on.sketch, contour, on.laid)?);
+    }
+    Ok(())
+}
+
+/// THE RUN A CURVE OF A SKETCH LIES IN: the contour of the sketch whose boundary holds it and that is still a run
+/// ([`SketchRec::contour_use`] as [`ContourAsked::Run`]) - the one rule of a curve clicked standing for its run, for a
+/// path of a sweep and the curves of an engraving alike.
+#[must_use]
+pub fn run_of_curve(sketch: &SketchRec, curve: Id<EntityRec>) -> Option<Id<ContourRec>> {
+    sketch
+        .contours
+        .iter()
+        .filter(|contour| contour.boundary.contains(&curve))
+        .find(|contour| sketch.contour_use(contour.id, ContourAsked::Run) == ContourUse::Usable)
+        .map(|contour| contour.id)
+}
+
+/// The outline of a contour of curves, as laid.
+fn outline_of(sketch: &SketchRec, contour: Id<ContourRec>, laid: LaidCurves<'_>) -> Result<SketchRun, RunsRefused> {
+    let record = sketch.contours.get(contour).ok_or(RunsRefused::Broken)?;
+    let outline = sketch.contour_outline(record, laid).ok_or(RunsRefused::Broken)?;
+    Ok(run_of(&outline))
+}
+
+/// The curves of a contour, in running order.
+fn run_of<T: Copy>(contour: &Contour<T>) -> SketchRun {
+    SketchRun { curves: contour.edges().iter().map(|edge| edge.curve.clone()).collect() }
+}

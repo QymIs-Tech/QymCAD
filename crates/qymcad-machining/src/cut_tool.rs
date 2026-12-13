@@ -29,7 +29,7 @@ use qymcad_tool::{
 };
 use qymcad_value::Quantity;
 
-use crate::chain::ChainRead;
+use crate::chain::{ChainRead, SectionHeld};
 use crate::command::{BarCommand, bar_row};
 use crate::cuts::{CHAIN, CutSort, DEPTH, DIAMETER, INSIDE, STEP, STEPOVER, operation_asked};
 use crate::laid::copy_item;
@@ -181,14 +181,7 @@ impl CutTool {
     /// A code of the command is no code.
     pub(crate) fn command(&self) -> Result<CommandRow, KitFault> {
         let words = words_of(self.sort);
-        let named = BarCommand {
-            code: words.code,
-            name: words.name,
-            hint: words.hint,
-            icon: OperationId::icon(self.sort.operation()),
-            article: words.article,
-        };
-        bar_row(&self.bench, &self.spec.id, &named)
+        bar_row(&self.spec, &BarCommand { code: words.code, hint: words.hint })
     }
 
     /// THE REQUEST THE TOOL HOLDS NOW, by the one making of the request of a tool of the section
@@ -214,7 +207,7 @@ impl CutTool {
     fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Drafted>, Refusal> {
         let Draft::Ready(Product::Section(request)) = self.drafted_request(state, read) else { return Ok(None) };
         let held = held_in(read.doc, &self.section)?;
-        let chain_read = ChainRead { doc: read.doc, facts: read.facts, section: &held, code: &self.section };
+        let chain_read = ChainRead::of_tool(read, SectionHeld { section: &held, code: &self.section });
         let asked = operation_asked(&request, chain_read, self.sort.operation())?;
         Ok(Some(Drafted { asked, held }))
     }
@@ -419,7 +412,7 @@ impl Tool for CutTool {
                 let inside = if record.side == ContourSide::Inside { Lit::On } else { Lit::Off };
                 state.switches.insert(self.inside.clone(), inside);
             }
-            OperationKind::Drill(_) => return Err(target.gone()),
+            OperationKind::Drill(_) | OperationKind::Engrave(_) => return Err(target.gone()),
             OperationKind::Pocket(record) => {
                 state.fields.insert(self.step.clone(), kept(record.step_down.mm));
                 state.fields.insert(self.stepover.clone(), kept(record.stepover.mm));

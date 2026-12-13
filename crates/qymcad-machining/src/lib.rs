@@ -10,6 +10,8 @@ mod cut_tool;
 mod cuts;
 mod drill_tool;
 mod drills;
+mod engrave_tool;
+mod engraves;
 mod find_tool;
 mod laid;
 mod marks;
@@ -108,6 +110,10 @@ impl MachiningBench {
         reg.command(drill.command()?);
         reg.contract(drill.contract()?);
         reg.tool(Arc::new(drill));
+        let engrave = engrave_tool::EngraveTool::new(&self.id)?;
+        reg.command(engrave.command()?);
+        reg.contract(engrave.contract()?);
+        reg.tool(Arc::new(engrave));
         let find = find_tool::FindTool::new(&self.id)?;
         reg.command(find.command()?);
         reg.contract(find.contract()?);
@@ -204,6 +210,27 @@ impl Workbench for MachiningBench {
         qymcad_scene::HelperOutlines { cad, ..qymcad_scene::HelperOutlines::default() }
     }
 
+    /// The sketches of the parts brought in, shown while "Engrave" is in hand - the CAD standing aside - so their
+    /// curves are seen and picked; nothing at other times, as a click on a face of a copy would take a curve of a
+    /// sketch over it. A sketch is selected before the command by its row of the tree in the CAD.
+    fn looks(&self, view: &BenchView<'_>) -> Vec<qymcad_scene::ItemLook> {
+        let engraving =
+            view.in_hand.is_some_and(|tool| tool.bench == self.id && tool.tool.as_str() == engrave_tool::TOOL);
+        if !engraving || self.claims(view) != Claim::Active {
+            return Vec::new();
+        }
+        let Ok(section) = section::held_in(view.doc, &self.section) else { return Vec::new() };
+        view.doc
+            .sketches()
+            .iter()
+            .filter(|sketch| engraves::parts_of_sketch(view.doc, &section, sketch.id).next().is_some())
+            .map(|sketch| qymcad_scene::ItemLook {
+                item: qymcad_doc::ItemRef::Record(qymcad_doc::AnyId::Sketch(sketch.id)),
+                ask: qymcad_scene::LookAsk::InHand,
+            })
+            .collect()
+    }
+
     /// The copies of the parts brought in and the table under them, in place of the CAD; nothing while the CAD stands.
     fn laid(&self, view: &BenchView<'_>) -> qymcad_tool::BenchLaid {
         if self.shows_its_own(view) { laid::laid(view, &self.section) } else { qymcad_tool::BenchLaid::default() }
@@ -215,7 +242,7 @@ impl Workbench for MachiningBench {
         laid.map(|laid| -> Arc<dyn ViewLayout> { Arc::new(laid) }).into_iter().collect()
     }
 
-    /// A part brought in whose source changed in the CAD, or is gone from it.
+    /// A part brought in whose source changed in the CAD, or is gone from it; an engraving whose sketch changed.
     fn after_rebuild(&self, view: &BenchView<'_>, shapes: &dyn qymcad_tool::BodyShapes) -> Vec<qymcad_tool::Watched> {
         plan::watched(view, &self.section, shapes)
     }

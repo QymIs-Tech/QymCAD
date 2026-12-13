@@ -13,10 +13,11 @@ use std::sync::Arc;
 
 use proptest::prelude::*;
 use qymcad_cam::{
-    Bring, CamOp, CamOperation, CamRefusal, CamSection, ChainEdge, ChainTaken, ContourRecord, CopyHeld, DrillRecord,
-    HoleEndKept, HoleTaken, HolesTaken, ImportAsk, IslandTaken, Made, Margins, MarginsAsked, OperationChangeAsk,
-    OperationId, OperationKind, PartCopyId, PartExtent, PartSource, PocketRecord, RecordOp, ReimportAsk, RemoveAsk,
-    SECTION_VERSION, Setup, SetupChangeAsk, SetupId, ZeroAt, apply, check, copy_name, read_section, write_section,
+    Bring, CamOp, CamOperation, CamRefusal, CamSection, ChainEdge, ChainTaken, ContourRecord, CopyHeld, CurveRun,
+    CurvesTaken, DrillRecord, EngraveRecord, HoleEndKept, HoleTaken, HolesTaken, ImportAsk, IslandTaken, Made, Margins,
+    MarginsAsked, OperationChangeAsk, OperationId, OperationKind, PartCopyId, PartExtent, PartSource, PocketRecord,
+    RecordOp, ReimportAsk, RemoveAsk, SECTION_VERSION, Setup, SetupChangeAsk, SetupId, SketchSource, ZeroAt, apply,
+    check, copy_name, read_section, write_section,
 };
 use qymcad_curve2::{Closure, Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, ComponentRec, Id, IdAlloc, Name, NameId, Node, Section};
@@ -144,6 +145,8 @@ enum KindDraw {
     Pocket(Closure),
     /// A drilling of a hole at each corner of the chain; none where the chain is open.
     Drill,
+    /// An engraving along the chain, its curves broken where the chain is open and its last side is put first.
+    Engrave,
 }
 
 /// A chain drawn: its size, the copy it was taken from (none at 0), open or closed.
@@ -180,7 +183,12 @@ fn closure_draw() -> impl Strategy<Value = Closure> {
 }
 
 fn kind_draw() -> impl Strategy<Value = KindDraw> {
-    prop_oneof![Just(KindDraw::Contour), closure_draw().prop_map(KindDraw::Pocket), Just(KindDraw::Drill)]
+    prop_oneof![
+        Just(KindDraw::Contour),
+        closure_draw().prop_map(KindDraw::Pocket),
+        Just(KindDraw::Drill),
+        Just(KindDraw::Engrave),
+    ]
 }
 
 fn operation_draw() -> impl Strategy<Value = OperationDraw> {
@@ -264,6 +272,17 @@ fn operation_of(section: &CamSection, draw: OperationDraw) -> CamOperation {
                 record.holes.holes.clear();
             }
             OperationKind::Drill(record)
+        }
+        KindDraw::Engrave => {
+            let mut curves: Vec<Curve> = square(draw.chain, part).edges.into_iter().map(|edge| edge.curve).collect();
+            // an open chain drawn: its last side put first, a gap between it and the next
+            if draw.chain.closure == Closure::Open {
+                curves.rotate_right(1);
+            }
+            let sketch = ron::from_str("1").expect("an id");
+            let source = SketchSource { sketch, picks: Vec::new(), print: Bits128::of(0) };
+            let taken = CurvesTaken { part, plane: Frame3::WORLD, runs: vec![CurveRun { curves }], source };
+            OperationKind::Engrave(EngraveRecord { step_down, ..EngraveRecord::of(taken) })
         }
     };
     CamOperation { setup: pick_setup(section, draw.setup), name: None, kind }

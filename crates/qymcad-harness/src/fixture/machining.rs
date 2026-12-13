@@ -135,6 +135,59 @@ pub(super) fn holes_block_on_setup(driver: &mut Driver, setup: Setup) -> Result<
     run_on(driver, RunOn { aim: &top, command: code!("setup"), ends: RunEnds::Applied })
 }
 
+/// "ENGRAVE" TAKEN AND A CURVE CLICKED at `at` in the world - the sketches of the parts brought in shown while it is in
+/// hand - the tool left in hand.
+///
+/// # Errors
+/// The first gesture that could not be made.
+pub fn engrave_at(driver: &mut Driver, at: qymcad_math::Point3) -> Result<(), DriverError> {
+    driver.run_named(qymcad::harness::MACHINING, code!("engrave"))?;
+    driver.settle()?;
+    driver.click_aim(&Aim::Edge(at))?;
+    driver.settle()
+}
+
+/// Where `at` of the sheet of the last sketch of the document stands in the world, as the rebuild seated the sketch.
+///
+/// # Errors
+/// [`DriverError::NoOpenSketch`] for no sketch, or one not seated.
+pub fn seen_on_last_sketch(driver: &Driver, at: qymcad_math::Point2) -> Result<qymcad_math::Point3, DriverError> {
+    use qymcad_ops::DerivedFacts as _;
+    let sketch = driver.harness().read(|read| read.doc().sketches().iter().last().map(|sketch| sketch.id)).flatten();
+    let seen = |read: qymcad_session::SessionView<'_>| {
+        sketch.and_then(|sketch| read.facts().sketch_plane(sketch)).map(|plane| plane.lift(at))
+    };
+    driver.harness().read(seen).flatten().ok_or(DriverError::NoOpenSketch)
+}
+
+/// THE BLOCK WITH A LINE OF A SKETCH ON A SETUP: the block brought into the Machining by a click on its top, the CAD
+/// worked in again to draw a sketch on its top holding a line from (5, 5) to (25, 5), the Machining chosen again and a
+/// setup made by a click on the top of the copy at (35, 25); nothing selected. The sketch is the part's, in the CAD.
+pub(super) fn lined_block_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
+    block_in_machining(driver, setup)?;
+    leave_machining(driver)?;
+    super::steps::sketch_on(driver, Aim::Face(qymcad_tool::kit::BLOCK.top()))?;
+    super::steps::lines(driver, &[qymcad_math::Point2 { x: 5.0, y: 5.0 }, qymcad_math::Point2 { x: 25.0, y: 5.0 }])?;
+    driver.finish_open()?;
+    driver.clear_selection()?;
+    driver.settle()?;
+    press_machining(driver)?;
+    driver.settle()?;
+    let top = Aim::Face(qymcad_math::Point3 { x: 35.0, y: 25.0, z: qymcad_tool::kit::BLOCK.height });
+    run_on(driver, RunOn { aim: &top, command: code!("setup"), ends: RunEnds::Applied })
+}
+
+/// THE BLOCK WITH ITS SKETCH SELECTED ON A SETUP: [`lined_block_on_setup`], the CAD worked in, the sketch of the line
+/// selected by its row of the tree, and the Machining chosen again holding it selected.
+pub(super) fn line_selected_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
+    lined_block_on_setup(driver, setup)?;
+    leave_machining(driver)?;
+    let sketch = driver.harness().read(|read| read.doc().sketches().iter().last().map(|sketch| sketch.id)).flatten();
+    driver.select_row(qymcad_doc::AnyId::Sketch(sketch.ok_or(DriverError::NoOpenSketch)?))?;
+    driver.settle()?;
+    press_machining(driver)
+}
+
 /// THE BLOCK BROUGHT INTO THE MACHINING: the block built, the Machining turned on, its top clicked and brought in, the
 /// Machining worked in with nothing selected.
 pub(super) fn block_in_machining(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {

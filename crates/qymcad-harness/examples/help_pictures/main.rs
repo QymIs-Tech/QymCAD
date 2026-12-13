@@ -32,7 +32,10 @@ mod sketch;
 mod window;
 
 use assembly::{arm_driven, arms_geared, neighbours_top_extruded, post_on_plate, post_sunk_in_plate, posts_in_a_row};
-use machining::{contour_in_hand, contour_made, part_searched_to_bring_in, setup_in_hand};
+use machining::{
+    contour_in_hand, contour_made, engrave_in_hand, holes_found, part_searched_to_bring_in, pocket_in_hand,
+    setup_in_hand,
+};
 use part::{
     block_in_a_grid, block_with_tool_in_hand, box_and_cylinder, eight_about_z, extrusion_reopened,
     face_copied_and_handed_back, hole_wall_measured, mesh_in_recognition, open_box_closed, opening_patched,
@@ -179,6 +182,9 @@ const SHOTS: &[Shot] = &[
     Shot { picture: "machining-setup", take: Take::Window(setup_in_hand) },
     Shot { picture: "machining-contour", take: Take::Window(contour_in_hand) },
     Shot { picture: "machining-program", take: Take::Window(contour_made) },
+    Shot { picture: "machining-pocket", take: Take::Window(pocket_in_hand) },
+    Shot { picture: "machining-drill", take: Take::Window(holes_found) },
+    Shot { picture: "machining-engrave", take: Take::Window(engrave_in_hand) },
     Shot { picture: "layout-carry", take: Take::Film(tree_carried_in_the_window) },
     Shot { picture: "layout-window", take: Take::Window(tree_over_the_properties) },
     Shot { picture: "bar-buttons", take: Take::Film(sketch_buttons_folded_opened_moved) },

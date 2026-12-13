@@ -1,9 +1,10 @@
 //! THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of the add-ons, chosen on the path
 //! bar, the side of the housing clicked and brought in, its copy found in the Machining's section of the document, a
-//! setup made of the copy, a contour cut inside its floor along its inner wall, its floor cleared as a pocket, and the
-//! window given back to the CAD.
+//! setup made of the copy, a contour cut inside its floor along its inner wall, its floor cleared as a pocket, its
+//! sketch selected in the CAD and engraved, and the window given back to the CAD.
 //! The one job owned here: the steps of the Machining.
 
+use qymcad_doc::AnyId;
 use qymcad_math::Point3;
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_tool::{Aim, FieldKey, code};
@@ -20,7 +21,7 @@ use crate::fixture::machining::{RunEnds, RunOn, bring_in_at, machining_on, press
 /// THE HOUSING BROUGHT INTO THE MACHINING AND SET UP: switched on, chosen, the side of the housing selected and brought
 /// in as one step, the copy measured as the housing, its copy in the section; its copy clicked and a setup made of it,
 /// one record more; the inner wall cut as a contour inside its floor, one record more; the CAD worked in again after.
-pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch) {
+pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housing: Option<AnyId>) {
     let on = machining_on(driver).map(|()| StepKind::Look);
     watch.step(driver, "the Machining switched on", on);
     // the right side of the housing, which the view stands facing: its front has holes the lid behind them shows
@@ -44,6 +45,10 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch) {
         "holes sought on the housing: its front holes run along Y, none is drilled from the top",
         none_from_top,
     );
+    if let Some(housing) = housing {
+        let engraved = engrave_the_sketch(driver, housing).and_then(|()| holds(driver, 5));
+        watch.step(driver, "the sketch of the housing selected by its row in the CAD and engraved", engraved);
+    }
     let back_to_cad = press_machining(driver).map(|()| StepKind::Look);
     watch.step(driver, "the CAD worked in again", back_to_cad);
 }
@@ -86,6 +91,37 @@ fn no_holes_from_the_top(driver: &mut Driver) -> Result<(), DriverError> {
     driver.escape()?;
     driver.settle()?;
     driver.escape()?;
+    driver.settle()?;
+    driver.clear_selection()?;
+    driver.settle()
+}
+
+/// THE SKETCH OF THE HOUSING ENGRAVED, SELECTED BEFORE THE COMMAND: the CAD worked in, the housing stepped into and the
+/// sketch it was extruded from - on XY, level in the setup - selected by its row of the tree, the Machining chosen
+/// again, "Engrave" taken - it takes the sketch at once, every run of its curves - and Enter.
+fn engrave_the_sketch(driver: &mut Driver, housing: AnyId) -> Result<(), DriverError> {
+    press_machining(driver)?;
+    let AnyId::Component(part) = housing else { return Err(DriverError::NoOpenSketch) };
+    let sketch = driver
+        .harness()
+        .read(|read| {
+            let doc = read.doc();
+            let of_housing = |sketch: &&qymcad_doc::SketchRec| {
+                qymcad_doc::item_owner(doc, qymcad_doc::ItemRef::Record(AnyId::Sketch(sketch.id))).ok() == Some(part)
+            };
+            doc.sketches().iter().find(of_housing).map(|sketch| sketch.id)
+        })
+        .flatten()
+        .ok_or(DriverError::NoOpenSketch)?;
+    // the sketch is listed under its part: the housing stepped into, as a person opens it to reach its sketch
+    driver.open_row(housing)?;
+    driver.settle()?;
+    driver.select_row(AnyId::Sketch(sketch))?;
+    driver.settle()?;
+    press_machining(driver)?;
+    driver.run_named(qymcad::harness::MACHINING, code!("engrave"))?;
+    driver.settle()?;
+    driver.enter()?;
     driver.settle()?;
     driver.clear_selection()?;
     driver.settle()

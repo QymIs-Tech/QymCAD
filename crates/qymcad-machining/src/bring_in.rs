@@ -102,14 +102,7 @@ impl BringIn {
     ///
     /// A code of the command is no code.
     pub(crate) fn command(&self) -> Result<CommandRow, KitFault> {
-        let named = BarCommand {
-            code: TOOL,
-            name: key!("cam-bring-in"),
-            hint: key!("cam-bring-in-hint"),
-            icon: IconId::MachiningBringIn,
-            article: "machining/01-bring-in",
-        };
-        bar_row(&self.bench, &self.spec.id, &named)
+        bar_row(&self.spec, &BarCommand { code: TOOL, hint: key!("cam-bring-in-hint") })
     }
 }
 

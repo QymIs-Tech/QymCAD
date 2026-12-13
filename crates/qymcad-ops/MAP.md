@@ -2501,7 +2501,7 @@ The letters of a text as contours of its sketch. A text keeps its outlines for a
 - `pub(super) fn text_loops(sketch: &SketchRec, evaluation: &Evaluation) -> Vec<GlyphLoopAt>` - Every loop of every geometry text of the sketch, laid where its text stands.
 - `pub fn text_place(sketch: &SketchRec, text: &TextRec, evaluation: &Evaluation) -> Option<TextPlace>` - WHERE A TEXT OF `sketch` IS WRITTEN: its height as `evaluation` holds it, the turn of its baseline and where it starts.
 - `pub fn text_lines(outlines: &[GlyphLoop], place: TextPlace) -> Vec<SheetLine>` - THE OUTLINES OF A TEXT WRITTEN AT `place`: each loop of `outlines` (traced for 1 mm at the text's own origin) laid as one line through the points of its curves ([`placed_loop`]).
-- `fn loops_of(text: &TextRec, place: TextPlace) -> Vec<GlyphLoopAt>` - The loops of one text written at `place` ([`placed_loop`]).
+- `pub(super) fn loops_of(text: &TextRec, place: TextPlace) -> Vec<GlyphLoopAt>` - The loops of one text written at `place` ([`placed_loop`]).
 
 ## `qymcad_ops::sketch::held`
 
@@ -2905,6 +2905,29 @@ The curves of a sketch's projections as the rebuild laid them again from the bod
 - `fn run_ends(curve: &Curve, sweep: Angle, stored: Turning) -> Ends` - The ends of a run, the way the stored curve runs: its start at the start of the re-laid curve when both turn the same way, else at its end (the same arc, walked from its other end).
 - `struct Ends` - Where the two ends of a stored arc or line go.
 - `fn placed(sketch: &SketchRec, kind: &EntityKind, curve: &Curve) -> Option<Placed>` - Where the points of a stored curve go for it to stand as `curve`; `None` when `curve` is of another kind.
+
+## `qymcad_ops::sketch::runs`
+
+THE CURVES OF A SKETCH AS THE CAD READS THEM NOW, in runs: a curve picked stands for the run of curves end to end
+
+- `pub struct SketchRead` - What a sketch is read against.
+- `pub struct SketchRuns` - What picks of a sketch make.
+- `pub struct SketchRun` - One run of curves end to end in the plane of a sketch, open or closed by its ends.
+- `pub enum RunsRefused` - Why picks of a sketch make no runs.
+- `impl Said for RunsRefused`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+- `pub fn sketch_runs(read: SketchRead<'_>, picks: &[AnyId]) -> Result<SketchRuns, RunsRefused>` - THE RUNS `picks` MAKE OF ONE SKETCH: a curve its run ([`run_of_curve`]), a contour its outer loop, a text every loop of its letters, the sketch itself every run of its curves drawn and every text of it; each run once, in the order picked, every curve as laid.
+- `fn one_sketch(doc: DocView<'_>, picks: &[AnyId]) -> Result<Id<SketchRec>, RunsRefused>` - The one sketch every pick lies in.
+- `struct PickRead` - What one pick of a sketch is read against.
+- `struct Taken` - The runs taken so far and the contours they are, so a contour picked twice runs once.
+- `fn runs_of_pick(on: PickRead<'_>, pick: AnyId, taken: &mut Taken) -> Result<(), RunsRefused>` - The runs of one pick added to `taken`.
+- `fn letters_of(on: PickRead<'_>, text: &TextRec, taken: &mut Taken) -> Result<(), RunsRefused>` - Every loop of the letters of `text` added to `taken`.
+- `fn whole_sketch(on: PickRead<'_>, taken: &mut Taken) -> Result<(), RunsRefused>` - Every run of the curves the sketch draws - a curve in no run passed over - and every text of it not a construction aid, added to `taken`: a sketch picked whole by its row.
+- `fn contour_once(on: PickRead<'_>, contour: Id<ContourRec>, taken: &mut Taken) -> Result<(), RunsRefused>` - The outline of `contour` added to `taken`, unless it runs already.
+- `pub fn run_of_curve(sketch: &SketchRec, curve: Id<EntityRec>) -> Option<Id<ContourRec>>` - THE RUN A CURVE OF A SKETCH LIES IN: the contour of the sketch whose boundary holds it and that is still a run ([`SketchRec::contour_use`] as [`ContourAsked::Run`]) - the one rule of a curve clicked standing for its run, for a path of a sweep and the curves of an engraving alike.
+- `fn outline_of(sketch: &SketchRec, contour: Id<ContourRec>, laid: LaidCurves<'_>) -> Result<SketchRun, RunsRefused>` - The outline of a contour of curves, as laid.
+- `fn run_of<T: Copy>(contour: &Contour<T>) -> SketchRun` - The curves of a contour, in running order.
 
 ## `qymcad_ops::sketch::seat`
 

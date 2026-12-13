@@ -33,7 +33,8 @@ impl CamOperation {
         match &self.kind {
             OperationKind::Contour(contour) => contour.chain.taken(),
             OperationKind::Pocket(pocket) => pocket.outline.taken(),
-            OperationKind::Drill(drill) => TakenFrom { part: drill.holes.part, imports: drill.holes.imports },
+            OperationKind::Drill(drill) => TakenFrom { part: drill.holes.part, imports: Some(drill.holes.imports) },
+            OperationKind::Engrave(engrave) => TakenFrom { part: engrave.curves.part, imports: None },
         }
     }
 
@@ -49,8 +50,9 @@ impl CamOperation {
 pub struct TakenFrom {
     /// The part brought in whose copy it was taken on.
     pub part: PartCopyId,
-    /// The count of the part's bringing in the copy was taken from ([`crate::ImportedPart::imports`]).
-    pub imports: u32,
+    /// The count of the part's bringing in the copy was taken from ([`crate::ImportedPart::imports`]); `None` for what
+    /// lies on no copy but on the part (the curves of a sketch), stale on none.
+    pub imports: Option<u32>,
 }
 
 /// What a cut of a flat end mill along a chain keeps, whatever its kind: what its tool reads of it.
@@ -97,7 +99,7 @@ impl OperationKind {
             OperationKind::Pocket(pocket) => {
                 Some(CutView { chain: &pocket.outline, cutter: pocket.cutter, heights: pocket.heights })
             }
-            OperationKind::Drill(_) => None,
+            OperationKind::Drill(_) | OperationKind::Engrave(_) => None,
         }
     }
 
@@ -111,6 +113,7 @@ impl OperationKind {
         match self {
             OperationKind::Contour(contour) => contour.job_values().map(end_mill_values),
             OperationKind::Pocket(pocket) => pocket.job_values().map(end_mill_values),
+            OperationKind::Engrave(engrave) => engrave.job_values().map(end_mill_values),
             OperationKind::Drill(drill) => drill.values().map(|values| ToolValues {
                 number: values.number,
                 diameter: values.drill.diameter(),
@@ -137,6 +140,7 @@ impl OperationKind {
                 })
             }
             OperationKind::Drill(drill) => drill.holes_refused(),
+            OperationKind::Engrave(engrave) => engrave.curves.contours().err(),
         }
     }
 
@@ -149,6 +153,7 @@ impl OperationKind {
             OperationKind::Contour(contour) => contour.job_values().err().or_else(|| contour.leads().err()),
             OperationKind::Pocket(pocket) => pocket.job_values().err().or_else(|| pocket.stepover().err()),
             OperationKind::Drill(drill) => drill.values().err(),
+            OperationKind::Engrave(engrave) => engrave.job_values().err(),
         }
     }
 
@@ -156,7 +161,9 @@ impl OperationKind {
     #[must_use]
     pub fn stale(&self) -> crate::CamRefusal {
         match self {
-            OperationKind::Contour(_) | OperationKind::Pocket(_) => crate::CamRefusal::ChainNotOfCopy,
+            OperationKind::Contour(_) | OperationKind::Pocket(_) | OperationKind::Engrave(_) => {
+                crate::CamRefusal::ChainNotOfCopy
+            }
             OperationKind::Drill(_) => crate::CamRefusal::HolesNotOfCopy,
         }
     }
@@ -181,6 +188,8 @@ pub enum OperationKind {
     Pocket(PocketRecord),
     /// Holes drilled, in cycles, by the shortest way between them.
     Drill(crate::DrillRecord),
+    /// The curves of a sketch cut along by the centre of the cutter: lines, outlines, text.
+    Engrave(crate::EngraveRecord),
 }
 
 /// THE 2D CONTOUR as the document keeps it.
@@ -242,7 +251,7 @@ impl ChainTaken {
     /// The copy the chain was taken from.
     #[must_use]
     pub fn taken(&self) -> TakenFrom {
-        TakenFrom { part: self.part, imports: self.imports }
+        TakenFrom { part: self.part, imports: Some(self.imports) }
     }
 }
 
@@ -500,10 +509,13 @@ impl PocketRecord {
 
 /// What every cut is asked with, read off its record.
 #[derive(Clone, Copy, Debug)]
-struct CutAsk {
-    cutter: Cutter,
-    step_down: Length,
-    rates: OpRates,
+pub(crate) struct CutAsk {
+    /// The cutter.
+    pub(crate) cutter: Cutter,
+    /// The step down.
+    pub(crate) step_down: Length,
+    /// The rates.
+    pub(crate) rates: OpRates,
 }
 
 /// The values every cut of an operation takes, as the toolpath takes them ([`OperationKind::job_values`]).
@@ -524,7 +536,7 @@ pub struct JobValues {
 impl JobValues {
     /// THE ONE MAKING of the values every cut takes, each by its own maker: for the check of an operation, a file
     /// read, the path computed and the program written alike.
-    fn of(ask: CutAsk) -> Result<JobValues, InputRefusal> {
+    pub(crate) fn of(ask: CutAsk) -> Result<JobValues, InputRefusal> {
         Ok(JobValues {
             tool: ask.cutter.mill()?,
             number: ToolNumber::new(ask.cutter.number)?,

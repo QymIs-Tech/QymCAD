@@ -7,17 +7,18 @@
 //! holes of the top - through and blind - for every cycle and return and the part turned about Z: every hole drilled
 //! at its place from the zero, down to its bottom (a hole that comes out past it by 1 mm and the point of the drill),
 //! from the retract plane 2 over its mouth; a hole standing aside, holes of two diameters, a drill wider than the hole
-//! and holes of an earlier copy refused.
+//! and holes of an earlier copy refused. An engraving of a line and an arc of a sketch on the top: every cut on the
+//! curves carried into the setup, at the depth below them, wherever the part stands.
 
 use std::sync::Arc;
 
 use proptest::prelude::*;
 use qymcad_cam::{
     Bring, CamOp, CamOperation, CamRefusal, CamSection, ChainEdge, ChainTaken, ContourRecord, ContourSide, CopyHeld,
-    CycleBack, DrillCycleKind, DrillInput, DrillRecord, HeightAt, HeightFrom, HoleEndKept, HoleTaken, HolesTaken,
-    ImportAsk, ImportedPart, IslandTaken, Made, OpLeads, OperationInput, OperationKind, PartSource, PathInput,
-    PathWork, PocketInput, PocketRecord, SetupId, SetupLaid, apply, contour_path, drill_cycles, operation_path,
-    pocket_path,
+    CurveRun, CurvesTaken, CycleBack, DrillCycleKind, DrillInput, DrillRecord, EngraveRecord, HeightAt, HeightFrom,
+    HoleEndKept, HoleTaken, HolesTaken, ImportAsk, ImportedPart, IslandTaken, Made, OpLeads, OperationInput,
+    OperationKind, PartSource, PathInput, PathWork, PocketInput, PocketRecord, SetupId, SetupLaid, SketchSource, apply,
+    contour_path, drill_cycles, operation_path, pocket_path,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, IdAlloc, Name, NameId};
@@ -432,4 +433,83 @@ fn a_hole_standing_aside_a_drill_wider_than_its_hole_and_holes_of_an_earlier_cop
     let path = operation_path(OperationInput { op: &op, setup, part: &part }).expect("the path of the drilling");
     assert!(matches!(path.work, PathWork::Cycles(_)), "a drilling gives no cycles");
     assert!(!path.drawn(tol::SAG_MIN).is_empty(), "the drilling is not drawn");
+}
+
+/// The curves engraved on the top: a line from (2, 2) to (18, 2) and on from it an arc to (18, 18) bulging out.
+fn engraved() -> EngraveRecord {
+    let arc = qymcad_curve2::Contour::<usize>::of_bulges(
+        &[
+            qymcad_curve2::Bulge { at: Point2 { x: 2.0, y: 2.0 }, bulge: 0.0 },
+            qymcad_curve2::Bulge { at: Point2 { x: 18.0, y: 2.0 }, bulge: 0.4 },
+            qymcad_curve2::Bulge { at: Point2 { x: 18.0, y: 18.0 }, bulge: 0.0 },
+        ],
+        qymcad_curve2::Closure::Open,
+    )
+    .expect("a run");
+    let run = CurveRun { curves: arc.edges().iter().map(|edge| edge.curve.clone()).collect() };
+    let source = SketchSource { sketch: ron::from_str("1").expect("an id"), picks: Vec::new(), print: Bits128::of(0) };
+    EngraveRecord::of(CurvesTaken { part: qymcad_cam::PartCopyId::of_raw(1), plane: top(), runs: vec![run], source })
+}
+
+fn engraving_on_the_part(placed: Placement) -> Result<(), TestCaseError> {
+    let part = part_placed(placed);
+    let setup = setup_of(placed);
+    let record = engraved();
+    let op = CamOperation { setup: SetupId::of_raw(0), name: None, kind: OperationKind::Engrave(record.clone()) };
+    let path = operation_path(OperationInput { op: &op, setup, part: &part })
+        .map_err(|refused| TestCaseError::fail(format!("{refused:?}")))?;
+    let contour = record.curves.contours().map_err(|refused| TestCaseError::fail(format!("{refused:?}")))?;
+    let level = placed.point(top().origin).z - setup.zero.z - qymcad_cam::FIRST_DEPTH;
+    let sag = tol::SAG_MIN.mm + tol::SAG_MAX.mm + tol::SAME_POINT.mm;
+    let cuts: Vec<Point3> = path
+        .drawn(tol::SAG_MIN)
+        .into_iter()
+        .filter(|run| run.kind == RunKind::Cut)
+        .flat_map(|run| run.points)
+        .collect();
+    prop_assert!(!cuts.is_empty(), "nothing engraved");
+    for p in cuts {
+        prop_assert!((p.z - level).abs() <= tol::WELD.mm, "a cut at {} not {}", p.z, level);
+        // the point back in the plane of the curves on the copy
+        let world = Point3 { x: p.x + setup.zero.x, y: p.y + setup.zero.y, z: p.z + setup.zero.z };
+        let on_copy = placed.inverse().point(world);
+        let flat = top().project(on_copy);
+        let off = contour[0].distance_to(flat).unwrap_or(f64::INFINITY);
+        prop_assert!(off <= sag, "a cut {} off its curves", off);
+    }
+    Ok(())
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(24))]
+
+    #[test]
+    fn every_cut_of_an_engraving_lies_on_its_curves_at_its_depth_wherever_the_part_stands(placed in level_placement()) {
+        engraving_on_the_part(placed)?;
+    }
+}
+
+/// The print of the curves of [`engraved`] taken again as they were, on their plane moved by `placed`, and with the
+/// last curve of their run left off.
+fn prints_apart(placed: Placement) -> Result<(), TestCaseError> {
+    let taken = engraved().curves;
+    let print = qymcad_cam::runs_print(taken.plane, &taken.runs);
+    prop_assert_eq!(print, qymcad_cam::runs_print(taken.plane, &taken.runs.clone()), "taken again, printed otherwise");
+    let moved = taken.plane.moved(placed);
+    if moved != taken.plane {
+        prop_assert_ne!(print, qymcad_cam::runs_print(moved, &taken.runs), "moved, printed alike");
+    }
+    let mut shorter = taken.runs.clone();
+    let _last = shorter[0].curves.pop();
+    prop_assert_ne!(print, qymcad_cam::runs_print(taken.plane, &shorter), "a curve fewer, printed alike");
+    Ok(())
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(24))]
+
+    #[test]
+    fn the_print_of_curves_is_the_same_taken_again_and_another_moved_or_shortened(placed in level_placement()) {
+        prints_apart(placed)?;
+    }
 }

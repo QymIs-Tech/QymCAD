@@ -59,7 +59,7 @@ pub fn text_lines(outlines: &[GlyphLoop], place: TextPlace) -> Vec<SheetLine> {
 }
 
 /// The loops of one text written at `place` ([`placed_loop`]).
-fn loops_of(text: &TextRec, place: TextPlace) -> Vec<GlyphLoopAt> {
+pub(super) fn loops_of(text: &TextRec, place: TextPlace) -> Vec<GlyphLoopAt> {
     let mut out = Vec::new();
     for (index, glyph) in text.outlines.iter().enumerate() {
         let Ok(outline) = u32::try_from(index) else {

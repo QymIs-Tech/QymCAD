@@ -10,10 +10,11 @@ use std::sync::Arc;
 
 use proptest::prelude::*;
 use qymcad_cam::{
-    Bring, CamOp, CamOperation, CamRefusal, CamSection, ChainEdge, ChainTaken, ContourRecord, CopyHeld, DrillRecord,
-    HoleEndKept, HoleTaken, HolesTaken, ImportAsk, IslandTaken, Made, Margins, MarginsAsked, OperationChangeAsk,
-    OperationKind, PartCopyId, PartExtent, PartSource, PocketRecord, RecordOp, ReimportAsk, RemoveAsk, Setup,
-    SetupChangeAsk, SetupId, Stock, TopCorner, ZeroAt, apply, check, read_section,
+    Bring, CamOp, CamOperation, CamRefusal, CamSection, ChainEdge, ChainTaken, ContourRecord, CopyHeld, CurveRun,
+    CurvesTaken, DrillRecord, EngraveRecord, HoleEndKept, HoleTaken, HolesTaken, ImportAsk, IslandTaken, Made, Margins,
+    MarginsAsked, OperationChangeAsk, OperationKind, PartCopyId, PartExtent, PartSource, PocketRecord, RecordOp,
+    ReimportAsk, RemoveAsk, Setup, SetupChangeAsk, SetupId, SketchSource, Stock, TopCorner, ZeroAt, apply, check,
+    read_section,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, IdAlloc, Name, NameId};
@@ -156,6 +157,7 @@ fn record_rows(setup: SetupId, one: PartCopyId) -> Vec<Row> {
         },
         Row { op: add(OperationKind::Drill(two_diameters(one))), refused: CamRefusal::HolesOfTwoDiameters },
         Row { op: CamOp::Record(RecordOp::AddOperations(Vec::new())), refused: CamRefusal::NothingToAdd },
+        Row { op: add(OperationKind::Engrave(broken_curves(one))), refused: CamRefusal::CurvesBroken },
     ]
 }
 
@@ -171,6 +173,15 @@ fn two_diameters(one: PartCopyId) -> DrillRecord {
     };
     DrillRecord::of(HolesTaken { part: one, imports: 1, holes: vec![hole(3.0, 4.0), hole(7.0, 6.0)] })
         .expect("a drilling of holes")
+}
+
+/// An engraving on the part `one` of two sides of the square that do not meet.
+fn broken_curves(one: PartCopyId) -> EngraveRecord {
+    let sides = chain(one, 4).edges;
+    let curves = vec![sides[0].curve.clone(), sides[2].curve.clone()];
+    let sketch = ron::from_str("1").expect("an id");
+    let source = SketchSource { sketch, picks: Vec::new(), print: Bits128::of(0) };
+    EngraveRecord::of(CurvesTaken { part: one, plane: Frame3::WORLD, runs: vec![CurveRun { curves }], source })
 }
 
 /// A drilling on the part `one` whose holes were all taken out of it, as a file could hold it.

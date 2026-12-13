@@ -95,6 +95,8 @@ pub enum CamRefusal {
     },
     /// An island of a pocket does not lie whole inside its outline.
     IslandOutside,
+    /// The curves of an engraving do not run end to end, or there is none.
+    CurvesBroken,
     /// Operations asked to be added as one step, and none among them.
     NothingToAdd,
     /// The holes of a drilling are of two diameters: one drill makes one.
@@ -178,6 +180,7 @@ impl Said for CamRefusal {
             CamRefusal::KindChanged { .. } => Phrase::new(key!("cam-operation-kind-changed")),
             CamRefusal::IslandOutside => Phrase::new(key!("cam-island-outside")),
             CamRefusal::NothingToAdd => Phrase::new(key!("cam-nothing-to-add")),
+            CamRefusal::CurvesBroken => Phrase::new(key!("cam-curves-broken")),
             CamRefusal::HolesOfTwoDiameters => Phrase::new(key!("cam-holes-two-diameters")),
             CamRefusal::DrillWiderThanHole { drill, hole } => Phrase::new(key!("cam-drill-wider-than-hole"))
                 .with("drill", Arg::length(drill.mm))
@@ -222,6 +225,7 @@ impl Said for CamRefusal {
             | CamRefusal::KindChanged { .. }
             | CamRefusal::IslandOutside
             | CamRefusal::NothingToAdd
+            | CamRefusal::CurvesBroken
             | CamRefusal::HolesOfTwoDiameters
             | CamRefusal::DrillWiderThanHole { .. }
             | CamRefusal::HolesNotOfCopy

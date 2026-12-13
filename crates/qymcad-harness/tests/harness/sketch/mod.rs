@@ -25,7 +25,7 @@ mod dragged;
 mod edges;
 mod extend;
 mod held_rebuild;
-mod kit;
+pub(crate) mod kit;
 mod level;
 mod line;
 mod measure;

@@ -9,20 +9,12 @@ use qymcad_math::Point3;
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_tool::{Aim, FieldKey, code};
 
-use crate::machining::cam_section;
+use crate::machining::{cam_operations, pixels_of};
 
 /// The pixels of the picture of the view near the colours a drilling is drawn in: its moves through the air and its
 /// strokes down.
 fn drill_pixels(driver: &mut Driver) -> usize {
-    let roles = [qymcad_scheme::Role::ToolpathPlunge, qymcad_scheme::Role::ToolpathRapid];
-    let colours: Vec<_> = roles.into_iter().map(|role| crate::sketch::role_colour(driver, role)).collect();
-    let picture = driver.picture(qymcad_harness::CHECK_PICTURE).expect("a picture of the view");
-    let near = |a: u8, b: u8| a.abs_diff(b) <= 24;
-    picture
-        .pixels()
-        .iter()
-        .filter(|p| colours.iter().any(|c| near(p.r, c.r()) && near(p.g, c.g()) && near(p.b, c.b())))
-        .count()
+    pixels_of(driver, &[qymcad_scheme::Role::ToolpathPlunge, qymcad_scheme::Role::ToolpathRapid])
 }
 
 /// The rim of the hole of the block clicked, and "Drill holes" run, left in hand.
@@ -34,12 +26,10 @@ fn drill_on_the_rim(driver: &mut Driver) {
 
 /// The drillings the section holds.
 fn drillings(driver: &Driver) -> Vec<DrillRecord> {
-    let section = cam_section(driver);
-    let found = section.operations().filter_map(|entry| match &entry.op.kind {
+    cam_operations(driver, |kind| match kind {
         OperationKind::Drill(drill) => Some(drill.clone()),
-        OperationKind::Contour(_) | OperationKind::Pocket(_) => None,
-    });
-    found.collect()
+        OperationKind::Contour(_) | OperationKind::Pocket(_) | OperationKind::Engrave(_) => None,
+    })
 }
 
 #[test]

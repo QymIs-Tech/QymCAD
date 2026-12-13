@@ -26,7 +26,7 @@ use qymcad_tool::{
 };
 use qymcad_value::Quantity;
 
-use crate::chain::ChainRead;
+use crate::chain::{ChainRead, SectionHeld};
 use crate::command::{BarCommand, bar_row};
 use crate::drills::{CYCLE, CycleChoice, DRILL_DIAMETER, DWELL, HOLES, PECK, drill_asked, same_diameter};
 use crate::laid::copy_item;
@@ -149,14 +149,7 @@ impl DrillTool {
     ///
     /// A code of the command is no code.
     pub(crate) fn command(&self) -> Result<CommandRow, KitFault> {
-        let named = BarCommand {
-            code: TOOL,
-            name: key!("cam-drill"),
-            hint: key!("cam-drill-hint"),
-            icon: OperationId::icon(OperationSort::Drill),
-            article: ARTICLE,
-        };
-        bar_row(&self.bench, &self.spec.id, &named)
+        bar_row(&self.spec, &BarCommand { code: TOOL, hint: key!("cam-drill-hint") })
     }
 
     /// THE REQUEST THE TOOL HOLDS NOW, by the one making of the request of a tool of the section
@@ -181,7 +174,7 @@ impl DrillTool {
     fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Drafted>, Refusal> {
         let Draft::Ready(Product::Section(request)) = self.drafted_request(state, read) else { return Ok(None) };
         let held = held_in(read.doc, &self.section)?;
-        let chain_read = ChainRead { doc: read.doc, facts: read.facts, section: &held, code: &self.section };
+        let chain_read = ChainRead::of_tool(read, SectionHeld { section: &held, code: &self.section });
         let asked = drill_asked(&request, chain_read)?;
         Ok(Some(Drafted { asked, held }))
     }
@@ -251,7 +244,7 @@ impl Tool for DrillTool {
             Ok(held) => held,
             Err(refusal) => return PressAnswer::Refuse(refusal),
         };
-        let chain_read = ChainRead { doc: read.doc, facts: read.facts, section: &held, code: &self.section };
+        let chain_read = ChainRead::of_tool(read, SectionHeld { section: &held, code: &self.section });
         match same_diameter(state.values(&self.holes), chain_read) {
             Ok(values) => {
                 let mut next = state.clone();

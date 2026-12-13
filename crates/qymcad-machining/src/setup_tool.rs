@@ -154,14 +154,7 @@ impl SetupTool {
     ///
     /// A code of the command is no code.
     pub(crate) fn command(&self) -> Result<CommandRow, KitFault> {
-        let named = BarCommand {
-            code: TOOL,
-            name: key!("cam-setup"),
-            hint: key!("cam-setup-hint"),
-            icon: IconId::MachiningSetup,
-            article: "machining/02-setup",
-        };
-        bar_row(&self.bench, &self.spec.id, &named)
+        bar_row(&self.spec, &BarCommand { code: TOOL, hint: key!("cam-setup-hint") })
     }
 
     /// THE REQUEST THE TOOL HOLDS NOW: the copies picked, the two margins as the numbers the fields read (a formula of

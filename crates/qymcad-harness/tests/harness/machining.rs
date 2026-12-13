@@ -45,10 +45,19 @@ fn held(driver: &Driver) -> Held {
 
 /// The pixels of the picture of the view near the colour of a cut of a toolpath.
 pub(crate) fn cut_pixels(driver: &mut Driver) -> usize {
-    let cut = crate::sketch::role_colour(driver, qymcad_scheme::Role::ToolpathCut);
+    pixels_of(driver, &[qymcad_scheme::Role::ToolpathCut])
+}
+
+/// The pixels of the picture of the view near the colour of any of `roles`: the moves of a path drawn in them.
+pub(crate) fn pixels_of(driver: &mut Driver, roles: &[qymcad_scheme::Role]) -> usize {
+    let colours: Vec<_> = roles.iter().map(|role| crate::sketch::role_colour(driver, *role)).collect();
     let picture = driver.picture(qymcad_harness::CHECK_PICTURE).expect("a picture of the view");
     let near = |a: u8, b: u8| a.abs_diff(b) <= 24;
-    picture.pixels().iter().filter(|p| near(p.r, cut.r()) && near(p.g, cut.g()) && near(p.b, cut.b())).count()
+    picture
+        .pixels()
+        .iter()
+        .filter(|p| colours.iter().any(|c| near(p.r, c.r()) && near(p.g, c.g()) && near(p.b, c.b())))
+        .count()
 }
 
 /// THE DATA OF THE MACHINING the document holds now, as its section reads; empty while it holds none.
@@ -58,6 +67,11 @@ pub(crate) fn cam_section(driver: &Driver) -> qymcad_cam::CamSection {
     section.map_or_else(qymcad_cam::CamSection::default, |held| {
         qymcad_cam::read_section(held.main()).expect("the section reads")
     })
+}
+
+/// What `pick` reads of every operation of the Machining's section it reads something of, in the order of the plan.
+pub(crate) fn cam_operations<T>(driver: &Driver, pick: impl Fn(&qymcad_cam::OperationKind) -> Option<T>) -> Vec<T> {
+    cam_section(driver).operations().filter_map(|entry| pick(&entry.op.kind)).collect()
 }
 
 /// The words `key` says of the one part brought in, named as the CAD names its part.

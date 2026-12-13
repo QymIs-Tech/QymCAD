@@ -117,6 +117,7 @@ pub(crate) fn operation_asked(
         OperationSort::Contour => cut_asked(request, read, CutSort::Contour),
         OperationSort::Pocket => cut_asked(request, read, CutSort::Pocket),
         OperationSort::Drill => crate::drills::drill_asked(request, read),
+        OperationSort::Engrave => crate::engraves::engrave_asked(request, read),
     }
 }
 

@@ -23,7 +23,8 @@ the moves, the spindle off - written by `qymcad-post` for the controller of its 
 to the person's chooser as `01_Contour 1` with the controller's extension (`BenchAsk::Export`).
 After every rebuild the Machining tells a part whose source changed in the CAD - by its recipe, and when the recipe
 moved by copying the body and comparing its shape with the copy kept, once for each recipe - or is gone there: said
-once, and marked on its row.
+once, and marked on its row. An engraving whose curves, read again from its picks, print otherwise - its sketch
+changed in the CAD - or no longer read is told the same way on its row.
 In the view it lays its own (`Workbench::laid`): the copy of every part brought in, where its part stood in the CAD
 when it came, in the colour of that part, and the table under them - a plate a fifth of their size past them on every
 side, 20 mm deep. A copy stands whatever the CAD does to its part until the part is brought in again.
@@ -51,6 +52,10 @@ The tool "Drill holes" (`drill_tool.rs`) takes holes of a copy - the wall of a h
 chip break), the drill's diameter, the peck and the pause in its box, "Same diameter" on its bar taking every hole of
 the copy of that diameter; its row "Drill 1" reopens it. "Find holes" (`find_tool.rs`) takes a copy, finds every hole
 drilled from the top of its setup and adds a drilling to each diameter as one step, the holes left out counted.
+The tool "Engrave" (`engrave_tool.rs`) takes curves, texts and regions of one sketch of a part brought in - shown while
+it is in hand, the CAD standing aside, or selected in the CAD before it is taken (`Workbench::looks`) - read by
+`qymcad_ops::sketch_runs` and carried into the frame of the part (`engraves.rs`), and cuts along them at the depth typed
+below them; its row "Engraving 1" reopens it, and Enter takes the sketch again as it stands.
 The Machining counts the records of its section (`Workbench::section_records`): the parts, the setups and the
 operations.
 

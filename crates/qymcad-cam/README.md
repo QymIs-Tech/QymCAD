@@ -23,8 +23,10 @@ of a copy taken with their exact curves (`ChainTaken`), its side, cutter, height
 leads and direction (`qymcad_toolpath::Direction`); the 2D pocket (`PocketRecord`) the chain as its outline, the holes of
 the face as its islands (`IslandTaken`, in the plane of the outline), its cutter, heights, step down, stepover, stock
 left and direction; the drilling (`DrillRecord`) the holes taken off a copy (`HolesTaken`, each `HoleTaken` its walls,
-mouth, way down, diameter, depth and end), the drill, the cycle, the heights, the rates and the return; its values are
-checked by the makers of `qymcad-toolpath`. An operation is made
+mouth, way down, diameter, depth and end), the drill, the cycle, the heights, the rates and the return; the engraving
+(`EngraveRecord`) curves of a sketch copied when taken (`CurvesTaken`: the plane of the sketch in the frame of the part,
+the runs, the source and a print of them), cut along by the centre of the cutter; its values are checked by the makers
+of `qymcad-toolpath`. An operation is made
 on the copy its part holds now; one kept from a copy before stays, stale, until it is changed. The operations keep the order they are
 cut in. Making, changing and removing a setup and an operation are operations of the section too, through the same
 `apply`; a setup removed takes its operations, a part a setup machines is not taken out. The path of an operation is
@@ -42,6 +44,7 @@ earlier copy is refused. Every refusal is a `CamRefusal` said in words.
 - `operation_path`, `OperationInput`, `CamOperation::part`, `OperationKind::values_refused`, `OperationKind::shape_refused`, `PathWork`, `PathOf::drawn` - THE path and the values of any operation, by its kind
 - `contour_path`, `PathInput`, `pocket_path`, `PocketInput`, `PathOf` - the path of a contour and of a pocket: its chain (and the islands of a pocket) carried from the copy into the XY plane of its setup, the heights resolved against the stock, the chain and the zero, the 2D profile or the 2D pocket of `qymcad-toolpath` run; read through `operation_path`
 - `DrillRecord`, `DrillRecord::of`, `DrillRecord::holes_refused`, `DrillRecord::values`, `DrillValues`, `HolesTaken`, `HoleTaken`, `HoleEndKept`, `DrillBit`, `DrillCycleKind`, `DrillHeights`, `DrillBottom`, `DrillRates`, `CycleBack`, `drill_cycles`, `DrillInput`, `DrillCycles` - the drilling and its cycles: the holes carried into the setup, checked down its Z, ordered and cut into cycles by `qymcad-toolpath`
+- `EngraveRecord`, `EngraveRecord::of`, `EngraveRecord::job_values`, `CurvesTaken`, `CurvesTaken::contours`, `CurveRun`, `SketchSource`, `SketchPick`, `SketchPick::of`, `SketchPick::id`, `runs_print`, `FIRST_DEPTH` - the engraving: the curves of a sketch as taken, cut along at a depth below them
 - `Fingerprint`, `Drift`, `Seen`, `drift` - whether a part changed in the CAD since it was copied, or was only rebuilt
 - `read_section`, `write_section`, `SECTION_VERSION` - the main bytes of the section, with their own version
 - `CamRefusal` - why, in words

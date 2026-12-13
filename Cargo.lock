@@ -4403,6 +4403,7 @@ dependencies = [
  "qymcad-doc",
  "qymcad-help",
  "qymcad-home",
+ "qymcad-kernel-port",
  "qymcad-math",
  "qymcad-notice",
  "qymcad-ops",

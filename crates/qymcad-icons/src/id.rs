@@ -275,6 +275,8 @@ icons! {
     MachiningPocket = "machining/pocket";
     /// Machining: drilling, a part with holes in its top, a drill over one of them on its way down.
     MachiningDrill = "machining/drill";
+    /// Machining: engraving, a line of a sketch cut into the top of a part, the cutter on it.
+    MachiningEngrave = "machining/engrave";
 }
 
 impl IconId {

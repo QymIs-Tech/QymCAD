@@ -144,11 +144,17 @@ pub enum Fixture {
     /// The block with holes of 6 through at (8, 8) and (32, 8), of 10, 5 deep, at (20, 22), and of 4 into its front,
     /// brought into the Machining and set up by clicks on its top at (36, 26); nothing selected.
     HolesBlockOnSetup,
+    /// The block brought into the Machining, a sketch on its top holding a line from (5, 5) to (25, 5) drawn after in
+    /// the CAD, and a setup of its copy; nothing selected.
+    LinedBlockOnSetup,
+    /// [`Fixture::LinedBlockOnSetup`] with the sketch of its line selected by its row in the CAD, and the Machining
+    /// chosen again: the selection a person makes before "Engrave".
+    LineSelectedOnSetup,
 }
 
 impl Fixture {
     /// Every fixture.
-    pub const ALL: [Fixture; 52] = [
+    pub const ALL: [Fixture; 54] = [
         Fixture::RectangleInSketch,
         Fixture::SizedRectangleInSketch,
         Fixture::RectangleSidePicked,
@@ -201,6 +207,8 @@ impl Fixture {
         Fixture::BlockOnSetup,
         Fixture::HoleBlockOnSetup,
         Fixture::HolesBlockOnSetup,
+        Fixture::LinedBlockOnSetup,
+        Fixture::LineSelectedOnSetup,
     ];
 
     /// The code a contract names the fixture by.
@@ -259,6 +267,8 @@ impl Fixture {
             Fixture::BlockOnSetup => "block-on-setup",
             Fixture::HoleBlockOnSetup => "hole-block-on-setup",
             Fixture::HolesBlockOnSetup => "holes-block-on-setup",
+            Fixture::LinedBlockOnSetup => "lined-block-on-setup",
+            Fixture::LineSelectedOnSetup => "line-selected-on-setup",
         }
     }
 
@@ -387,6 +397,8 @@ impl Fixture {
             Fixture::BlockOnSetup => machining::block_on_setup(driver, setup),
             Fixture::HoleBlockOnSetup => machining::hole_block_on_setup(driver, setup),
             Fixture::HolesBlockOnSetup => machining::holes_block_on_setup(driver, setup),
+            Fixture::LinedBlockOnSetup => machining::lined_block_on_setup(driver, setup),
+            Fixture::LineSelectedOnSetup => machining::line_selected_on_setup(driver, setup),
         }
     }
 

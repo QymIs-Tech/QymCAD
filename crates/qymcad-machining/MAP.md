@@ -43,6 +43,10 @@ The chain of a cut as the person picked it on a copy: a flat face of a copy (its
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 - `pub(crate) struct ChainRead` - What the chain is read against: the document, its facts and the section's data.
+- `pub(crate) struct SectionHeld` - The section a chain is read in: its data as held and its code.
+- `impl<'a> ChainRead<'a>`
+  - `pub(crate) fn of_tool(read: &ToolRead<'a>, held: SectionHeld<'a>) -> ChainRead<'a>` - Read against what a tool reads: the document, its facts and its values as the tool in hand sees them.
+  - `pub(crate) fn of_section(ctx: &SectionCtx<'a>, held: SectionHeld<'a>) -> ChainRead<'a>` - Read against what an operation of the section is run with.
 - `pub(crate) struct RegionTaken` - A chain picked and the islands inside it: what a contour runs along (the chain alone) and a pocket clears.
 - `pub(crate) fn region_of(picks: &[SlotValue], read: ChainRead<'_>) -> Result<RegionTaken, Refusal>` - THE CHAIN `picks` MAKE AND ITS ISLANDS: one flat face of a copy - its outer loop, its holes the islands - or edges of one copy closing into one loop, laid in their plane in the frame of the copy, each curve exact and named after its edge.
 - `pub(crate) struct PickedCopy` - What was picked on a copy, the part brought in it is the copy of, and the copy as the view draws it.
@@ -59,8 +63,8 @@ The chain of a cut as the person picked it on a copy: a flat face of a copy (its
 
 The commands of the Machining on its bar. The one job owned here: the row of a command that takes a tool of the
 
-- `pub(crate) struct BarCommand` - What names a command of the Machining's bar.
-- `pub(crate) fn bar_row(bench: &WorkbenchId, tool: &ToolId, command: &BarCommand) -> Result<CommandRow, KitFault>` - THE ROW OF THE COMMAND `command` of the workbench `bench`, taking the tool `tool`: on the bar of the Machining, no key bound.
+- `pub(crate) struct BarCommand` - What a command of the Machining's bar says beyond the head of its tool.
+- `pub(crate) fn bar_row(spec: &ToolSpec, command: &BarCommand) -> Result<CommandRow, KitFault>` - THE ROW OF THE COMMAND `command` taking the tool of `spec`: named, drawn and helped as the head of the tool is ([`qymcad_tool::ToolHead`]), on the bar of the Machining, no key bound.
 
 ## `qymcad_machining::cut_tool`
 
@@ -201,6 +205,54 @@ A drilling of the Machining's section as a request names it: the holes picked on
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 
+## `qymcad_machining::engrave_tool`
+
+The tool "Engrave": the curves of a sketch of a part brought in cut along by the centre of the cutter at a depth
+
+- `pub(crate) const TOOL: &str` - The code of the tool and of its command.
+- `const ARTICLE: &str` - The article of the help.
+- `const FIRST_DIAMETER: f64` - The cutter of a first engraving, mm: an engraver of 1 mm.
+- `pub(crate) struct EngraveTool` - The tool.
+- `impl EngraveTool`
+  - `pub(crate) fn new(bench: &WorkbenchId) -> Result<EngraveTool, KitFault>` - The tool of the workbench `bench`.
+  - `pub(crate) fn command(&self) -> Result<CommandRow, KitFault>` - The command that takes the tool: on the bar of the Machining.
+  - `fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - THE REQUEST THE TOOL HOLDS NOW, by the one making of the request of a tool of the section ([`section_draft`]).
+  - `fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Drafted>, Refusal>` - THE ENGRAVING THE TOOL HOLDS NOW, read off the section: what the preview draws.
+- `impl Tool for EngraveTool`
+  - `fn spec(&self) -> &ToolSpec`
+  - `fn start(&self, start: &ToolStart, _read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - What was selected before the command is taken at once: the curves, texts and regions of a sketch of it.
+  - `fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer`
+  - `fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer`
+  - `fn pointer(&self, _state: &ToolState, _at: &Pick, _read: &ToolRead<'_>) -> Follow`
+  - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The live preview: the path computed as the view at rest computes it; the step the whole depth while untyped.
+  - `fn request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - The engraving held, made as one request on the section; nothing while its path is refused ([`checked`]).
+  - `fn back(&self, state: &ToolState) -> Back`
+  - `fn after(&self, _state: &ToolState, _applied: &Made, _read: &ToolRead<'_>) -> After` - The engraving made, the tool is put down.
+  - `fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - REOPENED ON AN ENGRAVING, its row of the plan double-clicked: what was picked of its sketch back in the slot - read as the sketch stands now - its depth, cutter and step in their fields; Enter takes it again as one step.
+  - `fn hooks(&self) -> Option<&dyn FrameHooks>`
+- `impl FrameHooks for EngraveTool`
+  - `fn missed(&self, _state: &ToolState) -> Option<Refusal>` - A click on nothing is refused in words, the tool staying in hand.
+- `const TYPICAL: f64` - A length the contract types: 0.3 mm, a depth, an engraver and a step an engraving takes.
+- `pub(crate) const SKETCH_LINE: qymcad_math::Point3` - Where the contract clicks the line of the sketch on the top of the block on its setup.
+- `impl EngraveTool`
+  - `pub(crate) fn contract(&self) -> Result<ToolContract, KitFault>` - THE CONTRACT of the tool: on the block with a sketch on its top, on its setup, its line selected in the CAD, the tool takes the line at once and makes an engraving along it - one record more in the section, no side file more, one step named "Add engraving"; with nothing selected, a click on the line makes it as well; a click on nothing is a miss; every field typed makes it as well.
+
+## `qymcad_machining::engraves`
+
+An engraving of the Machining's section as a request names it: the curves, texts and regions of one sketch of a
+
+- `pub(crate) const CURVES: &str` - The slot the curves of a sketch are put in.
+- `pub(crate) enum CurvesSaid` - Why picks of a sketch make no curves of an engraving, beyond what the reading of the sketch says.
+- `impl Said for CurvesSaid`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+- `pub(crate) fn parts_of_sketch<'s>(doc: DocView<'_>, section: &'s CamSection, sketch: Id<SketchRec>) -> impl Iterator<Item = PartEntry<'s>>` - THE PARTS BROUGHT IN THAT `sketch` IS OF: those brought in from the component it is drawn in - the one rule of a sketch of a part brought in, for the sketches shown while "Engrave" is in hand and for the curves it takes.
+- `pub(crate) struct CurvesRead` - What a sketch is read against for an engraving.
+- `pub(crate) fn curves_of(picks: &[AnyId], read: CurvesRead<'_>) -> Result<CurvesTaken, Refusal>` - THE CURVES `picks` MAKE FOR AN ENGRAVING: the runs of their sketch ([`sketch_runs`]) on the part brought in from the component the sketch is drawn in - the part `read` names, else of two brought in the one in the most setups - the plane carried from the world into that part's frame by where its component stands in the CAD now, with their print.
+- `pub(crate) fn watched(view: &BenchView<'_>, section: &CamSection) -> Vec<Watched>` - WHAT STANDS OF THE ENGRAVINGS after a rebuild: an engraving whose curves, read again from its picks as the sketch stands now, print otherwise than when they were taken - the sketch changed in the CAD - or no longer read - the sketch or a curve of it gone - with the words that say so on its row.
+- `fn ids_of(picks: &[SlotValue]) -> Vec<AnyId>` - The records a slot holds.
+- `pub(crate) fn engrave_asked(request: &SectionRequest, read: ChainRead<'_>) -> Result<OperationAsked, Refusal>` - THE ENGRAVING `request` ASKS: the curves its picks make ([`curves_of`]), cut in the last setup of their part, the cutter of the diameter typed (1 mm untyped), down from the plane of the curves by the depth typed (0.5 mm untyped), in steps of the step typed (the whole depth untyped).
+
 ## `qymcad_machining::find_tool`
 
 The tool "Find holes": every hole of a copy of a part that is drilled from the top of its setup found, grouped by
@@ -267,9 +319,10 @@ The Machining workbench: the work of a part on a machine tool, in setups and ope
   - `fn panel(&self, panel: &PanelCode, view: &BenchView<'_>) -> DeclaredPanel` - The plan of work: the parts brought in, each with its mark, or a word of what to do while there is none.
   - `fn ui_event(&self, event: &UiEvent, view: &BenchView<'_>) -> ActOutcome` - The button of the row of a part brings it in again, its cross takes it out; a double click on the row of a setup reopens "Set up" on it, its cross removes it.
   - `fn outlines(&self, view: &BenchView<'_>) -> qymcad_scene::HelperOutlines` - The CAD stands aside while the Machining is worked in - it shows what it lays itself - but while "Bring part in" is in hand, whose clicks pick the parts of the CAD.
+  - `fn looks(&self, view: &BenchView<'_>) -> Vec<qymcad_scene::ItemLook>` - The sketches of the parts brought in, shown while "Engrave" is in hand - the CAD standing aside - so their curves are seen and picked; nothing at other times, as a click on a face of a copy would take a curve of a sketch over it.
   - `fn laid(&self, view: &BenchView<'_>) -> qymcad_tool::BenchLaid` - The copies of the parts brought in and the table under them, in place of the CAD; nothing while the CAD stands.
   - `fn layouts(&self, view: &BenchView<'_>, over: &ViewOver<'_>) -> Vec<Arc<dyn ViewLayout>>` - The stock and the zero of every setup, laid over the copies; nothing while the CAD stands.
-  - `fn after_rebuild(&self, view: &BenchView<'_>, shapes: &dyn qymcad_tool::BodyShapes) -> Vec<qymcad_tool::Watched>` - A part brought in whose source changed in the CAD, or is gone from it.
+  - `fn after_rebuild(&self, view: &BenchView<'_>, shapes: &dyn qymcad_tool::BodyShapes) -> Vec<qymcad_tool::Watched>` - A part brought in whose source changed in the CAD, or is gone from it; an engraving whose sketch changed.
   - `fn section(&self) -> SectionUse` - The parts brought in, kept in the Machining's own section of the document.
   - `fn section_records(&self, section: &qymcad_doc::Section) -> u32` - The parts brought in, the setups and the operations the section holds; none for bytes that do not read.
 
@@ -392,7 +445,7 @@ The panel "Work plan": the parts brought into the machining, each with its mark 
 - `fn name_of(view: &BenchView<'_>, part: &ImportedPart) -> Arg` - The name a row of a part shows: its part's as the CAD names it now, the name kept when it came in once the part is gone.
 - `fn row_of(view: &BenchView<'_>, standing: &[&Watched], entry: PartEntry<'_>) -> Option<ListItem>` - The row of one part.
 - `pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, code: &SectionCode) -> Vec<UiRow>` - The rows of the plan: the parts brought in, or a word of what to do while there is none.
-- `fn record_list<R: SectionRecord>(records: impl Iterator<Item = Named<R>>) -> Option<UiRow>` - The list of the plan of `records`, in their order; none while there is none.
+- `fn record_list<R: SectionRecord>(records: impl Iterator<Item = Named<R>>, standing: &[&Watched]) -> Option<UiRow>` - The list of the plan of `records`, in their order, each with the mark the last rebuild left standing on it; none while there is none.
 - `pub(crate) fn record_opened(picked: &ListPicked) -> Option<BenchAsk>` - What a double click on the row of a setup or an operation asks: its tool reopened on it.
 - `pub(crate) fn record_removed(bench: &WorkbenchId, picked: &ListPicked) -> Option<BenchAsk>` - What the cross of the row of a setup or an operation asks: it removed, as one step.
 - `pub(crate) struct RowAsk` - What a row of the plan asks of the Machining.
@@ -404,7 +457,7 @@ The Machining's section of the document: the parts brought in as copies of bodie
 
 - `pub(crate) enum CamStep` - What an operation of the section does.
 - `impl CamStep`
-  - `pub(crate) const ALL: [CamStep; 14]` - Every step, in the order they are registered.
+  - `pub(crate) const ALL: [CamStep; 16]` - Every step, in the order they are registered.
   - `pub(crate) fn name(self) -> Key` - The name of the step of the document it makes.
   - `pub(crate) fn code(self) -> &'static str` - The code of the operation.
 - `pub(crate) struct CamSectionOp` - One operation of the Machining's section.

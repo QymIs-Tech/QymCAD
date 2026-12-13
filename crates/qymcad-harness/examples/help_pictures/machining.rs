@@ -50,3 +50,28 @@ fn contour_on_setup(driver: &mut Driver, ends: RunEnds) -> Result<(), String> {
     let top = qymcad_tool::Aim::Face(qymcad_tool::kit::BLOCK.top());
     qymcad_harness::run_on(driver, RunOn { aim: &top, command: code!("contour"), ends }).map_err(said)
 }
+
+/// The block with a hole on its setup, the top of its copy clicked at (5, 5) and "Clear pocket" taken: the rings of the
+/// pocket drawn round the hole, its island, the arrow of the depth down at the top with its field.
+pub(super) fn pocket_in_hand(driver: &mut Driver) -> Result<(), String> {
+    Fixture::HoleBlockOnSetup.build(driver).map_err(said)?;
+    let top = qymcad_tool::Aim::Face(qymcad_math::Point3 { x: 5.0, y: 5.0, z: qymcad_tool::kit::BLOCK.height });
+    qymcad_harness::run_on(driver, RunOn { aim: &top, command: code!("pocket"), ends: RunEnds::InHand }).map_err(said)
+}
+
+/// The block with holes of two diameters on its setup, its top clicked and "Find holes" taken: the holes drilled from
+/// the top found, one drilling for each diameter drawn, the one into the front passed over.
+pub(super) fn holes_found(driver: &mut Driver) -> Result<(), String> {
+    Fixture::HolesBlockOnSetup.build(driver).map_err(said)?;
+    let top = qymcad_tool::Aim::Face(qymcad_math::Point3 { x: 36.0, y: 26.0, z: qymcad_tool::kit::BLOCK.height });
+    let find = RunOn { aim: &top, command: code!("find-holes"), ends: RunEnds::InHand };
+    qymcad_harness::run_on(driver, find).map_err(said)
+}
+
+/// The block with a line of a sketch on its top, on its setup: "Engrave" taken - the sketch shown while it is in hand -
+/// and the line clicked, its path drawn half a millimetre under it, the depth in the box at the line.
+pub(super) fn engrave_in_hand(driver: &mut Driver) -> Result<(), String> {
+    Fixture::LinedBlockOnSetup.build(driver).map_err(said)?;
+    let line = qymcad_math::Point3 { x: 15.0, y: 5.0, z: qymcad_tool::kit::BLOCK.height };
+    qymcad_harness::engrave_at(driver, line).map_err(said)
+}

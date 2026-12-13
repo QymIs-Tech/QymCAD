@@ -1,0 +1,33 @@
+# Engraving
+
+Engraving cuts along the curves of a sketch at a depth below them - lines, outlines and text - the centre of the cutter
+on the curve.
+
+## Engraving a sketch
+
+![Engrave in hand on the block with a line of a sketch on its top, on its setup: the line taken, its path drawn under it, the depth, the cutter and the step down in the box.](img/machining-engrave.png)
+
+1. Draw the sketch on the part in the CAD: on a face, or on a plane of the part.
+2. Make a setup of the part (**Set up**).
+3. Press **Engrave** on the bar. While it is in hand the sketches of the parts brought in are shown. Click a curve - its
+   whole run of curves end to end is taken - a text, or a region of the sketch. A sketch selected by its row of the
+   tree in the CAD before you choose the Machining and press **Engrave** is taken at once, all its curves and texts.
+
+The path is drawn at once: the cuts in blue, the moves through the air in dashed yellow. Type the **Depth** below the
+curves (it starts at 0.5 mm), the **Cutter diameter** (1 mm at first) and the **Step down** (the whole depth at
+first) in the box beside the curves.
+
+Press Enter to add the engraving to the setup of the part, as one step: **Undo** takes it back. Esc leaves without
+adding it. The engraving keeps the curves as they were taken: a double click on its row in the **Work plan** opens
+**Engrave** on it again, and Enter takes the sketch as it stands now. When the sketch changes in the CAD, the row of
+the engraving is marked: open it and press Enter to take its curves again.
+
+## When it did not work
+
+- **"The sketch is not on a part brought in".** Bring the part the sketch is drawn on into the machining first.
+- **"The part has no setup".** Make a setup of the part first (**Set up**).
+- **"A construction curve is not cut".** Select a curve of the geometry.
+- **"The curves do not run end to end".** The curve lies in no run: select a curve whose ends meet its neighbours.
+- **"The curves lie in two sketches".** Select curves of one sketch.
+- **The path is not drawn and a message at the tool says why.** The depth runs past the flutes of the cutter, or the
+  sketch does not lie level in the setup: type a smaller depth, or draw the sketch on a face parallel to the table.

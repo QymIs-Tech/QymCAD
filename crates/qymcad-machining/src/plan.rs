@@ -1,7 +1,8 @@
 //! The panel "Work plan": the parts brought into the machining, each with its mark when its part changed in the CAD or
 //! was deleted there, its button that brings it in again and its cross that takes it out; the setups and the
-//! operations, each reopened by a double click and removed by its cross. The one job owned here: the
-//! rows of the plan read off the Machining's section, and the requests on the section its buttons make.
+//! operations, each reopened by a double click and removed by its cross, an engraving marked when its sketch changed.
+//! The one job owned here: the rows of the plan read off the Machining's section, and the requests on the section its
+//! buttons make.
 
 use qymcad_cam::{Drift, Fingerprint, ImportedPart, OperationId, PartEntry, Seen, SetupId, drift};
 use qymcad_doc::SideFile;
@@ -31,7 +32,9 @@ const PART_SLOT: &str = "part";
 /// its digest compared with the copy kept, as the recipe moves with the quality of the meshes too.
 pub(crate) fn watched(view: &BenchView<'_>, code: &SectionCode, shapes: &dyn BodyShapes) -> Vec<Watched> {
     let Ok(section) = held_in(view.doc, code) else { return Vec::new() };
-    section.parts().filter_map(|entry| watched_part(view, shapes, entry)).collect()
+    let mut watched: Vec<Watched> = section.parts().filter_map(|entry| watched_part(view, shapes, entry)).collect();
+    watched.extend(crate::engraves::watched(view, &section));
+    watched
 }
 
 /// What stands of one part: its words when its source changed in the CAD or is gone, and the recipe it was compared
@@ -123,15 +126,24 @@ pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, code: &SectionCode
     }
     let Ok(id) = RowCode::new(PARTS) else { return Vec::new() };
     let mut rows = vec![UiRow::List(ListRow { id, items, picks: vec![WantKind::Body], carry: ListCarry::Fixed })];
-    rows.extend(record_list(section.setups().map(|entry| Named { id: entry.id, sort: SetupSort::Setup })));
+    rows.extend(record_list(section.setups().map(|entry| Named { id: entry.id, sort: SetupSort::Setup }), &standing));
     let operations = section.operations().map(|entry| Named { id: entry.id, sort: OperationSort::of(&entry.op.kind) });
-    rows.extend(record_list(operations));
+    rows.extend(record_list(operations, &standing));
     rows
 }
 
-/// The list of the plan of `records`, in their order; none while there is none.
-fn record_list<R: SectionRecord>(records: impl Iterator<Item = Named<R>>) -> Option<UiRow> {
-    let items: Vec<ListItem> = records.enumerate().filter_map(|(place, named)| record_row(place, named)).collect();
+/// The list of the plan of `records`, in their order, each with the mark the last rebuild left standing on it; none
+/// while there is none.
+fn record_list<R: SectionRecord>(records: impl Iterator<Item = Named<R>>, standing: &[&Watched]) -> Option<UiRow> {
+    let items: Vec<ListItem> = records
+        .enumerate()
+        .filter_map(|(place, named)| {
+            let mut row = record_row(place, named)?;
+            row.extras.mark =
+                standing.iter().find(|watched| watched.about == row.id).and_then(|watched| watched.notice.clone());
+            Some(row)
+        })
+        .collect();
     let id = RowCode::new(R::ROWS).ok()?;
     (!items.is_empty()).then(|| UiRow::List(ListRow { id, items, picks: Vec::new(), carry: ListCarry::Fixed }))
 }

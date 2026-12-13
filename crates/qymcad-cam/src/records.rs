@@ -152,10 +152,10 @@ impl CamSection {
         if !setup.parts.contains(&taken.part) {
             return Some(CamRefusal::PartNotInSetup { part: taken.part, setup: op.setup });
         }
-        let of_copy = match age {
-            ChainAge::Current => taken.imports == part.imports,
-            ChainAge::Kept => taken.imports >= 1 && taken.imports <= part.imports,
-        };
+        let of_copy = taken.imports.is_none_or(|imports| match age {
+            ChainAge::Current => imports == part.imports,
+            ChainAge::Kept => imports >= 1 && imports <= part.imports,
+        });
         if !of_copy {
             return Some(op.kind.stale());
         }

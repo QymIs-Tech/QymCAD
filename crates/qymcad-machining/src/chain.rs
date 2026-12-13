@@ -15,7 +15,7 @@ use qymcad_math::{Angle, Frame3, Placement, Plane, Unit3, tol};
 use qymcad_ops::{BodyDrawn, DerivedFacts, FaceDrawn, FaceLaidOn, ShapeDrawn, face_outline, flat_edge_named};
 use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_select::Picked;
-use qymcad_tool::{SectionCode, SlotValue};
+use qymcad_tool::{SectionCode, SectionCtx, SlotValue, ToolRead};
 
 use crate::laid::copy_of;
 use crate::section::told;
@@ -68,10 +68,39 @@ pub(crate) struct ChainRead<'a> {
     pub(crate) doc: DocView<'a>,
     /// The facts the copy is drawn from.
     pub(crate) facts: &'a dyn DerivedFacts,
+    /// The number of every value of the document: the height of a text of a sketch.
+    pub(crate) evaluation: &'a qymcad_doc::Evaluation,
     /// The data of the section.
     pub(crate) section: &'a CamSection,
     /// The code of the section.
     pub(crate) code: &'a SectionCode,
+}
+
+/// The section a chain is read in: its data as held and its code.
+#[derive(Clone, Copy)]
+pub(crate) struct SectionHeld<'a> {
+    /// The data of the section.
+    pub(crate) section: &'a CamSection,
+    /// The code of the section.
+    pub(crate) code: &'a SectionCode,
+}
+
+impl<'a> ChainRead<'a> {
+    /// Read against what a tool reads: the document, its facts and its values as the tool in hand sees them.
+    pub(crate) fn of_tool(read: &ToolRead<'a>, held: SectionHeld<'a>) -> ChainRead<'a> {
+        ChainRead {
+            doc: read.doc,
+            facts: read.facts,
+            evaluation: read.evaluation,
+            section: held.section,
+            code: held.code,
+        }
+    }
+
+    /// Read against what an operation of the section is run with.
+    pub(crate) fn of_section(ctx: &SectionCtx<'a>, held: SectionHeld<'a>) -> ChainRead<'a> {
+        ChainRead { doc: ctx.doc, facts: ctx.facts, evaluation: ctx.evaluation, section: held.section, code: held.code }
+    }
 }
 
 /// A chain picked and the islands inside it: what a contour runs along (the chain alone) and a pocket clears.

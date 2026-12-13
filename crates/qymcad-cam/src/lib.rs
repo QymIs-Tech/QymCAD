@@ -19,6 +19,7 @@
 
 mod codec;
 mod drill;
+mod engrave;
 mod id;
 mod op;
 mod operation;
@@ -36,6 +37,7 @@ pub use drill::{
     CycleBack, DrillBit, DrillBottom, DrillCycleKind, DrillCycles, DrillHeights, DrillInput, DrillRates, DrillRecord,
     DrillValues, HoleEndKept, HoleTaken, HolesTaken, drill_cycles,
 };
+pub use engrave::{CurveRun, CurvesTaken, EngraveRecord, FIRST_DEPTH, SketchPick, SketchSource, runs_print};
 pub use id::{CamId, OperationId, OperationRecord, PartCopyId, PartRecord, SetupId, SetupRecord};
 pub use op::{Applied, Bring, CamOp, CopyHeld, ImportAsk, Made, ReimportAsk, RemoveAsk, apply, check};
 pub use operation::{

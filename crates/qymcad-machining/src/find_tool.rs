@@ -19,7 +19,7 @@ use qymcad_tool::{
     ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WorkbenchId, WrongAim, usual,
 };
 
-use crate::chain::ChainRead;
+use crate::chain::{ChainRead, SectionHeld};
 use crate::command::{BarCommand, bar_row};
 use crate::drills::{COPY, FoundAsked, FoundSaid, found_asked};
 use crate::named::{OperationSort, SectionRecord};
@@ -94,14 +94,7 @@ impl FindTool {
     ///
     /// A code of the command is no code.
     pub(crate) fn command(&self) -> Result<CommandRow, KitFault> {
-        let named = BarCommand {
-            code: TOOL,
-            name: key!("cam-find-holes"),
-            hint: key!("cam-find-holes-hint"),
-            icon: OperationId::icon(OperationSort::Drill),
-            article: ARTICLE,
-        };
-        bar_row(&self.bench, &self.spec.id, &named)
+        bar_row(&self.spec, &BarCommand { code: TOOL, hint: key!("cam-find-holes-hint") })
     }
 
     /// The request the tool holds now: the copy picked; what Enter asks and the preview reads.
@@ -125,7 +118,7 @@ impl FindTool {
     fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Drafted>, Refusal> {
         let Draft::Ready(Product::Section(request)) = self.drafted_request(state) else { return Ok(None) };
         let held = held_in(read.doc, &self.section)?;
-        let chain_read = ChainRead { doc: read.doc, facts: read.facts, section: &held, code: &self.section };
+        let chain_read = ChainRead::of_tool(read, SectionHeld { section: &held, code: &self.section });
         let found = found_asked(&request, chain_read)?;
         Ok(Some(Drafted { found, held }))
     }
