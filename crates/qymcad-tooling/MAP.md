@@ -53,7 +53,7 @@ THE LIBRARIES OF CUTTERS AND OF MATERIALS A MACHINING READS: a library of cutter
 THE NAMES OF THE RECORDS OF A LIBRARY as a person reads them: a name typed as typed, a built-in name by its key of
 
 - `const KNOWN_NAMES: [Key; 14]` - The keys of the catalogue the built-in records name themselves by: a key written in a file of the person's that is not here is shown as written.
-- `fn shown(name: &RecordName, described: impl FnOnce() -> DisplayName) -> DisplayName` - The name of `name`, or of `described` for a record with none; a key the program does not hold shown as written.
+- `fn shown(name: &RecordName, described: impl FnOnce() -> DisplayName) -> DisplayName` - The name of `name`, or of `described` for a record with none ([`RecordName::shown`] over the built-in names).
 - `pub fn described(shape: &CutterShape) -> Phrase` - A CUTTER DESCRIBED: its kind, its diameter and its flutes ("Flat end mill 6 mm, 2 flutes").
 - `pub fn made_of(material: CutterMaterial) -> Phrase` - WHAT A CUTTER IS MADE OF, in words ("Solid carbide").
 - `pub fn shown_tool(tool: &ToolRecord) -> DisplayName` - THE NAME OF A CUTTER AS SHOWN: its own, else described by its kind and sizes ([`described`]) - the one name of a cutter, for a library, the table of a section and a program alike.

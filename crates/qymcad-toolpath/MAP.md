@@ -344,6 +344,8 @@ The rates a program names: how fast the cutter goes along its path and how fast 
 THE CUTTER AND THE MATERIAL AS A LIBRARY AND A DOCUMENT KEEP THEM: a cutter with its name and what it is made of, a
 
 - `pub enum RecordName` - The name of a record of a library.
+- `impl RecordName`
+  - `pub fn shown(&self, known: &[Key], described: impl FnOnce() -> DisplayName) -> DisplayName` - THE NAME AS SHOWN: typed as typed, a key among `known` by the catalogue (a key the program does not hold shown as written), `described` for a record with none - the one door from the name a resource file gives a record to the name a person reads.
 - `pub struct ToolRecord` - A CUTTER AS A LIBRARY KEEPS IT: its name, its kind with its sizes, what it is made of.
 - `impl ToolRecord`
   - `pub fn refused(&self) -> Option<InputRefusal>` - Why the record is no cutter: the refusal of its sizes ([`CutterShape::refused`]), or `None`.

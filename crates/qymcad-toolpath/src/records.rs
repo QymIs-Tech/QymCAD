@@ -3,6 +3,7 @@
 //! the two records and their check, so a file of a library, a copy in a document and the door of the rates hold the
 //! same law.
 
+use qymcad_phrase::{DisplayName, Key, Phrase};
 use serde::{Deserialize, Serialize};
 
 use crate::{CutterMaterial, CutterShape, InputRefusal, MaterialCutting, MaterialProblem};
@@ -16,6 +17,21 @@ pub enum RecordName {
     Catalogue(String),
     /// As the person typed it.
     Typed(String),
+}
+
+impl RecordName {
+    /// THE NAME AS SHOWN: typed as typed, a key among `known` by the catalogue (a key the program does not hold shown as
+    /// written), `described` for a record with none - the one door from the name a resource file gives a record to
+    /// the name a person reads.
+    #[must_use]
+    pub fn shown(&self, known: &[Key], described: impl FnOnce() -> DisplayName) -> DisplayName {
+        match self {
+            RecordName::Described => described(),
+            RecordName::Catalogue(text) => qymcad_phrase::key_written(text, known)
+                .map_or_else(|| DisplayName::Given(text.clone()), |key| DisplayName::Made(Phrase::new(key))),
+            RecordName::Typed(text) => DisplayName::Given(text.clone()),
+        }
+    }
 }
 
 /// A CUTTER AS A LIBRARY KEEPS IT: its name, its kind with its sizes, what it is made of.

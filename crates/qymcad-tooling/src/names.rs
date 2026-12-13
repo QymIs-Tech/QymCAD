@@ -26,14 +26,9 @@ const KNOWN_NAMES: [Key; 14] = [
     key!("cam-material-aluminium"),
 ];
 
-/// The name of `name`, or of `described` for a record with none; a key the program does not hold shown as written.
+/// The name of `name`, or of `described` for a record with none ([`RecordName::shown`] over the built-in names).
 fn shown(name: &RecordName, described: impl FnOnce() -> DisplayName) -> DisplayName {
-    match name {
-        RecordName::Described => described(),
-        RecordName::Catalogue(text) => qymcad_phrase::key_written(text, &KNOWN_NAMES)
-            .map_or_else(|| DisplayName::Given(text.clone()), |key| DisplayName::Made(Phrase::new(key))),
-        RecordName::Typed(text) => DisplayName::Given(text.clone()),
-    }
+    name.shown(&KNOWN_NAMES, described)
 }
 
 /// A CUTTER DESCRIBED: its kind, its diameter and its flutes ("Flat end mill 6 mm, 2 flutes").
