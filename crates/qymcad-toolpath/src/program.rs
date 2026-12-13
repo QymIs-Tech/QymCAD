@@ -85,13 +85,34 @@ impl Dwell {
 /// How a drilling cycle goes down a hole.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Peck {
-    /// In one stroke to the bottom (`G81`).
+    /// In one stroke to the bottom, out at a rapid (`G81`).
     Whole,
+    /// In one stroke to the bottom, a pause there to clean the floor, out at a rapid (`G82`).
+    WholeDwell {
+        /// The pause at the bottom.
+        dwell: Dwell,
+    },
     /// In pecks of `step`, out to the retract plane after each to clear the chips (`G83`).
     Steps {
         /// How deep each peck goes below the one before.
         step: Length,
     },
+    /// In pecks of `step`, backing off a little after each to break the chip, out only at the bottom (`G73`).
+    ChipBreak {
+        /// How deep each peck goes below the one before.
+        step: Length,
+    },
+}
+
+impl Peck {
+    /// The step of a cycle in pecks; `None` for one stroke.
+    #[must_use]
+    pub fn step(self) -> Option<Length> {
+        match self {
+            Peck::Whole | Peck::WholeDwell { .. } => None,
+            Peck::Steps { step } | Peck::ChipBreak { step } => Some(step),
+        }
+    }
 }
 
 /// Where the drill returns between holes and after the last.
@@ -155,15 +176,7 @@ impl DrillCycle {
         if spec.retract <= spec.bottom {
             return Err(InputRefusal::RetractNotAboveBottom { retract: spec.retract, bottom: spec.bottom });
         }
-        let strokes = match spec.peck {
-            Peck::Whole => 1,
-            Peck::Steps { step } => {
-                if !positive(step.mm) {
-                    return Err(InputRefusal::PeckNotPositive { peck: step });
-                }
-                passes(Cut { depth: Length::mm(spec.retract - spec.bottom), step })?
-            }
-        };
+        let strokes = strokes_of(&spec)?;
         Ok(DrillCycle { spec, strokes })
     }
 
@@ -180,6 +193,15 @@ impl DrillCycle {
     pub fn spec(&self) -> &DrillSpec {
         &self.spec
     }
+}
+
+/// How many strokes the drill of `spec` goes down each hole in: one in one stroke, as many as its pecks take.
+fn strokes_of(spec: &DrillSpec) -> Result<u32, InputRefusal> {
+    let Some(step) = spec.peck.step() else { return Ok(1) };
+    if !positive(step.mm) {
+        return Err(InputRefusal::PeckNotPositive { peck: step });
+    }
+    passes(Cut { depth: Length::mm(spec.retract - spec.bottom), step })
 }
 
 /// One step of a program.

@@ -76,6 +76,8 @@ pub enum WorkKind {
     ShapeDrawn,
     /// A value an add-on derives off the window's thread computed: the path of an operation laid for the view.
     Derived,
+    /// An exchange of two legs of a way weighed by the ordering of the holes of a drilling (2-opt).
+    LegsWeighed,
 }
 
 impl WorkKind {
@@ -112,6 +114,7 @@ impl WorkKind {
         WorkKind::ShapeSaved,
         WorkKind::ShapeDrawn,
         WorkKind::Derived,
+        WorkKind::LegsWeighed,
     ];
 
     fn place(self) -> usize {
@@ -147,12 +150,13 @@ impl WorkKind {
             WorkKind::ShapeSaved => 28,
             WorkKind::ShapeDrawn => 29,
             WorkKind::Derived => 30,
+            WorkKind::LegsWeighed => 31,
         }
     }
 }
 
 /// How many kinds of work are counted.
-const KINDS: usize = 31;
+const KINDS: usize = 32;
 
 /// The work of every kind done on a thread so far, or between two readings ([`WorkDone::since`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

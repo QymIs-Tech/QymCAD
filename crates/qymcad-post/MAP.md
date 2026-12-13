@@ -39,13 +39,13 @@ A controller description read and checked: the one reader of a controller file, 
 
 A drilling cycle of the toolpath as blocks: the controller's own cycle (`G98 G83 X Y Z R Q F` ... `G80`) where it
 
-- `const PECK_REENTRY_MM: f64` - How far above the bottom of the last peck a spelt-out peck cycle comes back down at a rapid before it feeds again: 0.010 inch, the clearance a controller's own peck cycle (`G83`) leaves.
 - `struct Levels` - The levels of one cycle in program units.
 - `impl Run<'_>`
   - `pub(crate) fn drill(&mut self, cycle: &DrillCycle) -> Result<(), PostRefusal>` - A drilling cycle.
   - `fn arrive(&mut self, hole: Point2, level: f64) -> Result<(), PostRefusal>` - Over `hole` at `level`: up first where the tool stands lower, so it never crosses over the work below the level.
   - `fn native(&mut self, run: &NativeRun, holes: &[Point2]) -> Result<(), PostRefusal>` - The controller's own cycle over `holes`, then its cancel word.
-  - `fn spelt_out(&mut self, cycle: CycleRun, holes: &[Point2]) -> Result<(), PostRefusal>` - The cycle spelt out in rapids and feeds over `holes`.
+  - `fn cycle_words(&mut self, cycle: CycleRun) -> Result<Vec<String>, PostRefusal>` - The words of a full block of a cycle after its place: `Z` its bottom, `R` its retract plane, `Q` its peck, `P` its pause, `F` its feed - each where the cycle has it.
+  - `fn spelt_out(&mut self, cycle: &DrillCycle, feed: f64) -> Result<(), PostRefusal>` - The cycle spelt out in rapids, feeds and pauses ([`DrillCycle::spelt_out`]), at `feed` program units per minute; the arrival over the first hole is written already, so its move writes nothing.
 - `struct CycleRun` - One cycle in program units, in either form.
 - `struct NativeRun` - What the controller's own cycle is written with.
 
@@ -82,6 +82,7 @@ The engine: the program of one operation and one controller -> the text of one G
   - `fn spindle(&mut self, spindle: Spindle) -> Result<(), PostRefusal>` - The spindle started or stopped.
   - `fn coolant(&mut self, coolant: Coolant) -> Result<(), PostRefusal>` - The coolant.
   - `pub(crate) fn dwell(&mut self, seconds: f64) -> Result<(), PostRefusal>` - A pause of `seconds`.
+  - `pub(crate) fn dwell_word(&self, seconds: f64) -> Result<String, PostRefusal>` - THE WORD OF A PAUSE of `seconds` (`P0.5`, `P500`): its letter and the time in the controller's unit and format - the one for a pause of its own and for the pause of a drilling cycle (`G82`).
   - `fn blocks(&mut self, block: BlockName, index: usize) -> Result<(), PostRefusal>` - The lines of the block list `block`, filled for the step at `index`.
   - `fn fill(&self, template: &Template, block: BlockName, index: usize) -> Result<String, PostRefusal>` - `template` filled for a line of `block`, for the step at `index`.
   - `fn value(&self, slot: Placeholder, block: BlockName, index: usize) -> Result<String, PostRefusal>` - The value of `slot` in a line of `block`, for the step at `index`.

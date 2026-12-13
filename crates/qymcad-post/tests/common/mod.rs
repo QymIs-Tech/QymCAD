@@ -90,6 +90,12 @@ pub(crate) enum Operation {
     Contour,
     /// The four holes in pecks, tool 2, back to the start level between holes.
     Drill,
+    /// The four holes in one stroke each.
+    DrillPlain,
+    /// The four holes in one stroke each, a pause of half a second at the bottom.
+    DrillDwell,
+    /// The four holes in pecks breaking the chip.
+    DrillChipBreak,
     /// The same holes, back to the retract plane between holes.
     DrillBackToRetract,
     /// A tool, the spindle and a pause of half a second.
@@ -105,8 +111,14 @@ impl Operation {
     pub(crate) fn program(self) -> Program {
         match self {
             Operation::Contour => contour(),
-            Operation::Drill => drill(Length::mm(3.0), CycleReturn::Start),
-            Operation::DrillBackToRetract => drill(Length::mm(3.0), CycleReturn::Retract),
+            Operation::Drill => drill(Peck::Steps { step: Length::mm(3.0) }, CycleReturn::Start),
+            Operation::DrillPlain => drill(Peck::Whole, CycleReturn::Start),
+            Operation::DrillDwell => {
+                let dwell = Dwell::new(Duration::from_millis(500)).expect("a pause");
+                drill(Peck::WholeDwell { dwell }, CycleReturn::Start)
+            }
+            Operation::DrillChipBreak => drill(Peck::ChipBreak { step: Length::mm(3.0) }, CycleReturn::Start),
+            Operation::DrillBackToRetract => drill(Peck::Steps { step: Length::mm(3.0) }, CycleReturn::Retract),
             Operation::Dwell => dwell(),
             Operation::ToolOnly => {
                 let mut writer = ProgramWriter::new();
@@ -125,12 +137,20 @@ impl Operation {
     pub(crate) fn info(self) -> ProgramInfo {
         let name = match self {
             Operation::Contour => "Contour",
-            Operation::Drill | Operation::DrillBackToRetract => "Drill",
+            Operation::Drill
+            | Operation::DrillPlain
+            | Operation::DrillDwell
+            | Operation::DrillChipBreak
+            | Operation::DrillBackToRetract => "Drill",
             Operation::Dwell | Operation::ToolOnly | Operation::NoteOnly => "Check",
         };
         let number = match self {
             Operation::Contour => 1001,
-            Operation::Drill | Operation::DrillBackToRetract => 1002,
+            Operation::Drill
+            | Operation::DrillPlain
+            | Operation::DrillDwell
+            | Operation::DrillChipBreak
+            | Operation::DrillBackToRetract => 1002,
             Operation::Dwell | Operation::ToolOnly | Operation::NoteOnly => 1003,
         };
         ProgramInfo {
@@ -242,8 +262,8 @@ fn contour() -> Program {
     program.finish()
 }
 
-/// The drilling operation with pecks of `step`, the drill going `back` between holes.
-fn drill(step: Length, back: CycleReturn) -> Program {
+/// The drilling operation going down as `peck`, the drill going `back` between holes.
+fn drill(peck: Peck, back: CycleReturn) -> Program {
     let holes = vec![
         Point2 { x: 10.0, y: 10.0 },
         Point2 { x: 30.0, y: 10.0 },
@@ -255,7 +275,7 @@ fn drill(step: Length, back: CycleReturn) -> Program {
         start: 10.0,
         retract: 1.0,
         bottom: -5.0,
-        peck: Peck::Steps { step },
+        peck,
         back,
         feed: FeedRef::Plunge,
     })

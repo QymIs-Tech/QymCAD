@@ -31,6 +31,16 @@ A toolpath laid as runs of points for the picture: each run one kind of motion (
 - `impl Toolpath`
   - `pub fn drawn(&self, sag: Length) -> Vec<DrawnRun>` - THE TOOLPATH DRAWN: its moves in runs of one [`RunKind`], each move laid by [`Leg::laid`] within `sag`.
 
+## `qymcad_toolpath::drill`
+
+The drilling of holes: the holes ordered by the shortest way found between them and cut into cycles of one level
+
+- `pub struct HoleAt` - A hole to drill, in the frame of the setup.
+- `pub struct DrillJob` - What a drilling is asked with.
+- `impl DrillJob<'_>`
+  - `pub fn cycles(&self) -> Result<Vec<DrillCycle>, InputRefusal>` - THE CYCLES OF THE DRILLING: the holes in the order of the shortest way found from `from`, each run of holes in a row at one level (retract and bottom the same within [`tol::HELD`]) one cycle, every cycle fed at the plunge feed.
+  - `fn cycle_of(&self, run: &[HoleAt]) -> Result<DrillCycle, InputRefusal>` - The cycle of the holes `run`, all of one level.
+
 ## `qymcad_toolpath::input`
 
 What an operation is asked with, each checked once where it is made: the four heights, the step down, the leads,
@@ -118,6 +128,20 @@ The work offset of a setup: which of the controller's offsets (`G54`, `G55`, ...
   - `pub fn new(index: u16) -> Option<WorkOffset>` - The work offset of `index`, from 1; none for zero.
   - `pub fn index(self) -> u16` - The index, from 1.
   - `pub fn whole(self) -> bool` - Whether it holds what [`WorkOffset::new`] checks: what a value read from a file must hold.
+
+## `qymcad_toolpath::order`
+
+The order a cutter visits points in: the nearest point first from where it stands, then passes of 2-opt until no
+
+- `const MOST_PASSES: usize` - The most passes of 2-opt: each pass weighs every exchange of two legs once (n^2 / 2) and makes every one that shortens the way as it meets it.
+- `pub fn shortest_order(places: &[Point2], from: Point2) -> Vec<usize>` - THE ORDER OF `places` by the shortest way found from `from`: the places of the slice, each once, in the order visited.
+- `pub fn way_length(places: &[Point2], from: Point2, order: &[usize]) -> f64` - The way of `order` from `from` through `places`: the sum of its legs.
+- `struct Pair` - Two places of a slice weighed against each other.
+- `fn before(places: &[Point2], pair: Pair) -> Ordering` - Which place of `pair` goes first when they stand as far: the lower X, then Y, then the lower place.
+- `fn nearest_first(places: &[Point2], from: Point2) -> Vec<usize>` - The places visited nearest first from `from`.
+- `fn two_opt_pass(places: &[Point2], from: Point2, order: &mut [usize]) -> bool` - One pass of 2-opt over the open way from `from`: every exchange of two legs weighed once, each that shortens the way by more than [`tol::HELD`] made as it is met - the stretch between them turned round; whether one was made.
+- `struct Legs` - Two legs of a way weighed for an exchange: the leg into the slot `first` and the leg out of the slot `last`.
+- `fn shortens(legs: Legs<'_>) -> bool` - Whether turning the stretch `first..=last` round shortens the way by more than [`tol::HELD`].
 
 ## `qymcad_toolpath::piece`
 
@@ -209,6 +233,8 @@ The program a post writes into one file: the toolpaths of the operations and the
   - `pub fn new(time: Duration) -> Result<Dwell, InputRefusal>` - A pause of `time`.
   - `pub fn time(self) -> Duration` - How long the machine pauses.
 - `pub enum Peck` - How a drilling cycle goes down a hole.
+- `impl Peck`
+  - `pub fn step(self) -> Option<Length>` - The step of a cycle in pecks; `None` for one stroke.
 - `pub enum CycleReturn` - Where the drill returns between holes and after the last.
 - `pub struct DrillSpec` - What a drilling cycle is asked with.
 - `pub struct DrillCycle` - A drilling cycle: one or more holes, `start >= retract > bottom`, a peck above zero.
@@ -216,6 +242,7 @@ The program a post writes into one file: the toolpaths of the operations and the
   - `pub fn new(spec: DrillSpec) -> Result<DrillCycle, InputRefusal>` - The cycle of `spec`.
   - `pub fn strokes(&self) -> u32` - HOW MANY STROKES THE DRILL GOES DOWN EACH HOLE IN: one in one stroke, `ceil((retract - bottom) / peck)` in pecks, at most as many as the passes of a depth ([`Heights::levels`](crate::Heights::levels)).
   - `pub fn spec(&self) -> &DrillSpec` - What the cycle was made of.
+- `fn strokes_of(spec: &DrillSpec) -> Result<u32, InputRefusal>` - How many strokes the drill of `spec` goes down each hole in: one in one stroke, as many as its pecks take.
 - `pub enum Step` - One step of a program.
 - `pub struct Program` - The steps of one file, in the order the machine runs them.
 - `impl Program`
@@ -272,9 +299,23 @@ How the refusals of the toolpath are told to the person: a catalogue key per var
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 
+## `qymcad_toolpath::spelt`
+
+A drilling cycle spelt out: the rapids, the feeds and the pauses a cycle stands for, hole by hole. The one job owned
+
+- `const PECK_REENTRY: Length` - How far above the bottom of the last peck a spelt-out peck cycle comes back down at a rapid before it feeds again: 0.010 inch, the clearance a controller's own peck cycle (`G83`) leaves.
+- `const CHIP_BACK_OFF: Length` - How far a chip-breaking cycle backs off after each peck: 0.010 inch, the back-off a controller's own cycle (`G73`) makes by default (`LinuxCNC`: "a small distance"; Fanuc: parameter 5114).
+- `struct PeckAt` - Where a peck stands when the drill comes back up between two strokes.
+- `fn between(peck: Peck, at: PeckAt) -> impl Iterator<Item = f64>` - The levels the drill rises and comes back down to between two strokes of `peck`: out to the retract plane and back to just over the last reach for [`Peck::Steps`], a back-off for [`Peck::ChipBreak`], none for one stroke.
+- `pub enum CycleMove` - One move of a cycle spelt out: what the machine does for the cycle where the controller runs none.
+- `impl DrillCycle`
+  - `pub fn spelt_out(&self) -> Vec<CycleMove>` - THE CYCLE SPELT OUT: every hole in order - across to over it at the level the drill stands at (the start level over the first), down to the retract plane at a rapid, the strokes down at the feed (back to the retract plane between pecks of [`Peck::Steps`], back by 0.254 mm between pecks of [`Peck::ChipBreak`], a pause at the bottom of [`Peck::WholeDwell`]), up to the level of [`CycleReturn`].
+  - `fn depth_of(&self, stroke: u32) -> f64` - The level the stroke `stroke` (from 1) goes down to: a step below the retract plane for each, the last to the bottom itself - the count of strokes allows a hair of slack.
+  - `pub fn toolpath(&self, feeds: FeedTable) -> Result<Toolpath, MoveRefusal>` - THE CYCLE AS A TOOLPATH, to be drawn ([`Toolpath::drawn`]): its moves spelt out, the rapids up as retracts, the feeds as plunges, the pauses left out (a pause draws no line).
+
 ## `qymcad_toolpath::tool`
 
-The cutter a 2D strategy works with, and the number a controller knows a tool by.
+The tools the strategies work with - the flat end mill and the twist drill - and the number a controller knows a
 
 - `pub struct FlatEndMillSize` - The sizes a flat end mill is made from, as the record of an operation keeps them: checked by [`FlatEndMill::new`].
 - `pub struct FlatEndMill` - A flat end mill: diameter and flute length above zero, at least one flute.
@@ -284,6 +325,15 @@ The cutter a 2D strategy works with, and the number a controller knows a tool by
   - `pub fn radius(self) -> Length` - Half the cutting diameter: how far the centre of the cutter stands from the wall it cuts.
   - `pub fn flutes(self) -> u32` - How many flutes cut.
   - `pub fn flute_length(self) -> Length` - How long the flutes run up from the tip.
+- `pub struct TwistDrillSize` - The sizes a twist drill is made from, as the record of an operation keeps them: checked by [`TwistDrill::new`].
+- `pub struct TwistDrill` - A twist drill: diameter and flute length above zero, a point angle above 0 and under 180 deg.
+- `impl TwistDrill`
+  - `pub fn new(size: TwistDrillSize) -> Result<TwistDrill, InputRefusal>` - The drill of `size`.
+  - `pub fn diameter(self) -> ToolDiameter` - The diameter.
+  - `pub fn tip_length(self) -> Length` - How far the point reaches past where the full diameter ends: the radius over the tangent of half the point angle - 0.30 of the diameter at 118 deg.
+  - `pub fn flute_length(self) -> Length` - How deep it cuts at most.
+- `fn flute_checked(length: Length) -> Result<Length, InputRefusal>` - The flute length `length` of a tool of any tip, checked: finite and above zero.
+- `const STRAIGHT_DEGREES: f64` - A straight angle, deg: a point of 180 deg is flat and cuts no centre.
 - `pub struct ToolDiameter` - The cutting diameter of a tool of any tip: finite and above zero.
 - `impl ToolDiameter`
   - `pub fn new(diameter: Length) -> Result<ToolDiameter, InputRefusal>` - The diameter `diameter`.

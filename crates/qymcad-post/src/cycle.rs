@@ -6,7 +6,7 @@
 //! every other move.
 
 use qymcad_math::{Point2, Point3};
-use qymcad_toolpath::{CycleReturn, DrillCycle, Peck};
+use qymcad_toolpath::{CycleMove, CycleReturn, DrillCycle, Peck};
 
 use crate::PostRefusal;
 use crate::emit::{Axis, Due, Run};
@@ -14,10 +14,6 @@ use crate::motion::AxisRule;
 use crate::number::{Places, Same};
 use crate::problem::NumberRole;
 use crate::schema::{CycleFallback, CycleName, Distance, Repeat};
-
-/// How far above the bottom of the last peck a spelt-out peck cycle comes back down at a rapid before it feeds again:
-/// 0.010 inch, the clearance a controller's own peck cycle (`G83`) leaves.
-const PECK_REENTRY_MM: f64 = 0.254;
 
 /// The levels of one cycle in program units.
 #[derive(Clone, Copy, Debug)]
@@ -38,7 +34,9 @@ impl Run<'_> {
         let spec = cycle.spec();
         let name = match spec.peck {
             Peck::Whole => CycleName::Drill,
+            Peck::WholeDwell { .. } => CycleName::DrillDwell,
             Peck::Steps { .. } => CycleName::Peck,
+            Peck::ChipBreak { .. } => CycleName::ChipBreak,
         };
         let feed = self.feed_of(spec.feed)?;
         let levels = Levels {
@@ -55,9 +53,10 @@ impl Run<'_> {
             return Ok(());
         };
         self.arrive(*first, levels.start)?;
-        let step = match spec.peck {
-            Peck::Whole => None,
-            Peck::Steps { step } => Some(self.length_of(step.mm)),
+        let step = spec.peck.step().map(|step| self.length_of(step.mm));
+        let dwell = match spec.peck {
+            Peck::WholeDwell { dwell } => Some(dwell.time().as_secs_f64()),
+            Peck::Whole | Peck::Steps { .. } | Peck::ChipBreak { .. } => None,
         };
         // An incremental controller reads Z and R of its own cycle as steps; the cycle is spelt out instead, which
         // is exact in either distance mode.
@@ -66,14 +65,14 @@ impl Run<'_> {
             Distance::Absolute => controller.cycles.native.iter().find(|cycle| cycle.kind == name),
             Distance::Incremental => None,
         };
-        let cycle = CycleRun { levels, step, strokes: cycle.strokes(), feed };
+        let run = CycleRun { levels, step, dwell, feed };
         match native {
             Some(native) => {
                 let code = native.code.clone();
-                self.native(&NativeRun { code, back: spec.back, cycle }, &holes)
+                self.native(&NativeRun { code, back: spec.back, cycle: run }, &holes)
             }
             None => match controller.cycles.otherwise {
-                CycleFallback::Expand => self.spelt_out(cycle, &holes),
+                CycleFallback::Expand => self.spelt_out(cycle, feed),
                 CycleFallback::Refuse => Err(PostRefusal::CycleNotWritable { cycle: name }),
             },
         }
@@ -121,14 +120,7 @@ impl Run<'_> {
                 self.place.set(axis, target);
             }
             if full {
-                words.push(format!("Z{}", self.number(NumberRole::Axis, run.cycle.levels.bottom)?));
-                words.push(format!("R{}", self.number(NumberRole::Axis, run.cycle.levels.retract)?));
-                if let Some(step) = run.cycle.step {
-                    words.push(format!("Q{}", self.number(NumberRole::Axis, step)?));
-                }
-                let feed = self.number(NumberRole::Feed, run.cycle.feed)?;
-                words.push(format!("F{feed}"));
-                self.feed = Some(feed);
+                words.extend(self.cycle_words(run.cycle)?);
             }
             self.writer.block(&words)?;
         }
@@ -139,36 +131,35 @@ impl Run<'_> {
         Ok(())
     }
 
-    /// The cycle spelt out in rapids and feeds over `holes`.
-    fn spelt_out(&mut self, cycle: CycleRun, holes: &[Point2]) -> Result<(), PostRefusal> {
-        let CycleRun { levels, step, strokes, feed } = cycle;
-        let reentry = self.length_of(PECK_REENTRY_MM);
-        for hole in holes {
-            let here = self.place.get(Axis::Z).ok_or(PostRefusal::OutOfOrder)?;
-            self.rapid_axes(Point3 { x: hole.x, y: hole.y, z: here }, AxisRule::PLAN)?;
-            let at = |z: f64| Point3 { x: hole.x, y: hole.y, z };
-            self.rapid_axes(at(levels.retract), AxisRule::HEIGHT)?;
+    /// The words of a full block of a cycle after its place: `Z` its bottom, `R` its retract plane, `Q` its peck, `P`
+    /// its pause, `F` its feed - each where the cycle has it.
+    fn cycle_words(&mut self, cycle: CycleRun) -> Result<Vec<String>, PostRefusal> {
+        let mut words = vec![
+            format!("Z{}", self.number(NumberRole::Axis, cycle.levels.bottom)?),
+            format!("R{}", self.number(NumberRole::Axis, cycle.levels.retract)?),
+        ];
+        if let Some(step) = cycle.step {
+            words.push(format!("Q{}", self.number(NumberRole::Axis, step)?));
+        }
+        if let Some(seconds) = cycle.dwell {
+            words.push(self.dwell_word(seconds)?);
+        }
+        let feed = self.number(NumberRole::Feed, cycle.feed)?;
+        words.push(format!("F{feed}"));
+        self.feed = Some(feed);
+        Ok(words)
+    }
+
+    /// The cycle spelt out in rapids, feeds and pauses ([`DrillCycle::spelt_out`]), at `feed` program units per
+    /// minute; the arrival over the first hole is written already, so its move writes nothing.
+    fn spelt_out(&mut self, cycle: &DrillCycle, feed: f64) -> Result<(), PostRefusal> {
+        for step in cycle.spelt_out() {
             match step {
-                None => self.line(at(levels.bottom), feed)?,
-                Some(step) => {
-                    let mut reached = levels.retract;
-                    for peck in 1..=strokes {
-                        if peck > 1 {
-                            self.rapid_axes(at(levels.retract), AxisRule::HEIGHT)?;
-                            self.rapid_axes(at((reached + reentry).min(levels.retract)), AxisRule::HEIGHT)?;
-                        }
-                        // the last stroke goes to the bottom itself: the count allows a hair of slack
-                        let depth = if peck == strokes {
-                            levels.bottom
-                        } else {
-                            (levels.retract - step * f64::from(peck)).max(levels.bottom)
-                        };
-                        self.line(at(depth), feed)?;
-                        reached = depth;
-                    }
-                }
+                CycleMove::Across { to } => self.rapid_axes(self.point_of(to), AxisRule::PLAN)?,
+                CycleMove::Rapid { to } => self.rapid_axes(self.point_of(to), AxisRule::HEIGHT)?,
+                CycleMove::Feed { to } => self.line(self.point_of(to), feed)?,
+                CycleMove::Dwell { dwell } => self.dwell(dwell.time().as_secs_f64())?,
             }
-            self.rapid_axes(at(levels.back), AxisRule::HEIGHT)?;
         }
         Ok(())
     }
@@ -181,8 +172,8 @@ struct CycleRun {
     levels: Levels,
     /// The peck; none for a cycle in one stroke.
     step: Option<f64>,
-    /// How many strokes down each hole ([`DrillCycle::strokes`]).
-    strokes: u32,
+    /// The pause at the bottom, seconds; none for a cycle with no pause.
+    dwell: Option<f64>,
     /// The feed per minute.
     feed: f64,
 }

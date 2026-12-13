@@ -1,11 +1,12 @@
-//! The cutter a 2D strategy works with, and the number a controller knows a tool by.
+//! The tools the strategies work with - the flat end mill and the twist drill - and the number a controller knows a
+//! tool by.
 //!
-//! A flat end mill is the one shape of the first strategies: its tip is flat, so the cutter at a Z cuts a disc of its
-//! diameter at that Z, and the profile is the curve its centre runs on, offset from the part by its radius. The other
-//! tips (ball, bull nose, V, drill) join as their own types when a strategy reads them; the shape of a tip is then one
-//! door shared by every reader.
+//! A flat end mill has a flat tip, so the cutter at a Z cuts a disc of its diameter at that Z, and the profile and the
+//! pocket run its centre on curves offset from the part by its radius. A twist drill cuts a round hole of its diameter
+//! with a point that reaches past it by its tip length. The other tips (ball, bull nose, V) join as their own types when
+//! a strategy reads them; the shape of a tip is then one door shared by every reader.
 
-use qymcad_math::Length;
+use qymcad_math::{Angle, Length};
 
 use crate::InputRefusal;
 use crate::input::positive;
@@ -41,10 +42,8 @@ impl FlatEndMill {
         if size.flutes == 0 {
             return Err(InputRefusal::NoFlutes);
         }
-        if !positive(size.flute_length.mm) {
-            return Err(InputRefusal::FluteLengthNotPositive { flute_length: size.flute_length });
-        }
-        Ok(FlatEndMill { diameter, flutes: size.flutes, flute_length: size.flute_length })
+        let flute_length = flute_checked(size.flute_length)?;
+        Ok(FlatEndMill { diameter, flutes: size.flutes, flute_length })
     }
 
     /// The cutting diameter.
@@ -71,6 +70,72 @@ impl FlatEndMill {
         self.flute_length
     }
 }
+
+/// The sizes a twist drill is made from, as the record of an operation keeps them: checked by [`TwistDrill::new`].
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct TwistDrillSize {
+    /// The diameter.
+    pub diameter: Length,
+    /// The whole angle of its point: 118 deg on a common drill, 135 deg on a split point.
+    pub tip_angle: Angle,
+    /// How deep it cuts at most.
+    pub flute_length: Length,
+}
+
+/// A twist drill: diameter and flute length above zero, a point angle above 0 and under 180 deg. Made only by
+/// [`TwistDrill::new`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TwistDrill {
+    diameter: ToolDiameter,
+    tip_angle: Angle,
+    flute_length: Length,
+}
+
+impl TwistDrill {
+    /// The drill of `size`.
+    ///
+    /// # Errors
+    ///
+    /// [`InputRefusal::DiameterNotPositive`], [`InputRefusal::FluteLengthNotPositive`] and
+    /// [`InputRefusal::TipAngleOutOfRange`] for the size that breaks its rule.
+    pub fn new(size: TwistDrillSize) -> Result<TwistDrill, InputRefusal> {
+        let diameter = ToolDiameter::new(size.diameter)?;
+        let flute_length = flute_checked(size.flute_length)?;
+        let degrees = size.tip_angle.to_degrees();
+        if !(degrees.is_finite() && degrees > 0.0 && degrees < STRAIGHT_DEGREES) {
+            return Err(InputRefusal::TipAngleOutOfRange { angle: size.tip_angle });
+        }
+        Ok(TwistDrill { diameter, tip_angle: size.tip_angle, flute_length })
+    }
+
+    /// The diameter.
+    #[must_use]
+    pub fn diameter(self) -> ToolDiameter {
+        self.diameter
+    }
+
+    /// How far the point reaches past where the full diameter ends: the radius over the tangent of half the point
+    /// angle - 0.30 of the diameter at 118 deg.
+    #[must_use]
+    pub fn tip_length(self) -> Length {
+        let half = self.tip_angle.to_radians() / 2.0;
+        Length::mm(self.diameter.length().mm / 2.0 / half.tan())
+    }
+
+    /// How deep it cuts at most.
+    #[must_use]
+    pub fn flute_length(self) -> Length {
+        self.flute_length
+    }
+}
+
+/// The flute length `length` of a tool of any tip, checked: finite and above zero.
+fn flute_checked(length: Length) -> Result<Length, InputRefusal> {
+    if positive(length.mm) { Ok(length) } else { Err(InputRefusal::FluteLengthNotPositive { flute_length: length }) }
+}
+
+/// A straight angle, deg: a point of 180 deg is flat and cuts no centre.
+const STRAIGHT_DEGREES: f64 = 180.0;
 
 /// The cutting diameter of a tool of any tip: finite and above zero. Made only by [`ToolDiameter::new`]; a program
 /// carries it with each tool change, for a post that writes it (a comment, a table of tools).

@@ -6,3 +6,5 @@
 # everyone who runs the test benefits from these saved cases.
 cc a16f87dd3f664de545524c0f3fcb1337bf67cf4a737e09a718fdb7b541ffaa82 # shrinks to case = Case { size: Vec2 { x: 30.0, y: 30.0 }, islands: [], share: 0.2, direction: Climb }
 cc a0931630ae6607864cbdd678c62d55d4b66b85b2d21cf36f6ba1eacf97f1eb6c # shrinks to case = Case { size: Vec2 { x: 35.21291200334879, y: 44.01512621634464 }, islands: [Island { centre: Point2 { x: 19.679624757200187, y: 25.063918759678305 }, radius: 3.0812990394908244 }], share: 0.2517098815959386, direction: Climb }
+cc 852b2fb58ba4359aa1cb882de28dbb1f1875277fc4f4f8ce7857944eee34dfcd # shrinks to case = Case { size: Vec2 { x: 30.0, y: 43.73868783745102 }, islands: [Island { centre: Point2 { x: 7.5, y: 26.7289029644192 }, radius: 2.9845433026518386 }], share: 0.22310041644691192, direction: Climb }
+cc 17b35d055cc8242b5162324f0934e5b47bbcbf59c4c19406706940a8c86c0bf3 # shrinks to case = Case { size: Vec2 { x: 55.57049004100699, y: 41.24472477953529 }, islands: [], share: 0.22588195746309786, direction: Climb }

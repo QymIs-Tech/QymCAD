@@ -8,14 +8,21 @@ use proptest::prelude::*;
 use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Contour, Curve, Segment2, TaggedEdge};
 use qymcad_math::{Length, Point2, Vec2, tol};
-use qymcad_toolpath::{Direction, MoveKind, PocketJob, RunKind, SpindleTurn, Start, Stepover};
+use qymcad_toolpath::{Direction, Motion, MoveKind, PocketJob, RunKind, SpindleTurn, Start, Stepover};
 
 #[expect(dead_code, reason = "each probe of the toolpath takes what it needs of the shared kit")]
 #[path = "common/kit.rs"]
 mod kit;
 
-/// The shortest cut whose hand is judged, mm: ten times the probe of the hand.
-const JUDGED: f64 = 0.1;
+/// How far to the side of a cut the walls are looked for, mm: the probe of the hand of the kit.
+const PROBE: f64 = 0.01;
+
+/// The middle of a cut and the step to its left.
+#[derive(Clone, Copy, Debug)]
+struct Sided {
+    middle: Point2,
+    left: Vec2,
+}
 
 /// What is pocketed: the rectangle from the origin, its islands, the stepover as a share of the radius, the way.
 #[derive(Clone, Debug)]
@@ -115,15 +122,27 @@ fn cleared_as_it_should(case: &Case) -> Result<(), TestCaseError> {
     let walls: Vec<Contour<usize>> =
         std::iter::once(region.outer.clone()).chain(region.holes.iter().cloned()).collect();
     let hand = kit::wanted(case.direction, SpindleTurn::Clockwise);
-    // a cut shorter than JUDGED stands at a sharp joint of two rings, where the probe of the hand, 0.01 mm to its left,
-    // leaves the region across the other ring (a piece of 0.015 mm at the joint of an island's ring and a wall's)
-    let lengths = path.legs().into_iter().filter(|leg| leg.step.kind() == MoveKind::Cut).map(|leg| {
-        let Start::At(from) = leg.start else { return 0.0 };
-        let to = leg.step.motion().to();
-        Point2 { x: from.x, y: from.y }.distance(Point2 { x: to.x, y: to.y })
+    // a cut on a ridge - as near the walls on its left as on its right: the joint of an island's ring and a wall's
+    // (7.02 mm from the top wall, 7.01 mm from the island), the innermost ring of a rectangle shrunk to a sliver 0.007
+    // mm wide along its middle - has no one side its nearest wall stands on, and is not judged
+    let gap = |p: Point2| walls.iter().filter_map(|wall| wall.distance_to(p)).fold(f64::INFINITY, f64::min);
+    let middles = path.legs().filter(|leg| leg.step.kind() == MoveKind::Cut).map(|leg| {
+        let Start::At(from) = leg.start else { return None };
+        let curve = match leg.step.motion() {
+            Motion::Rapid { to } | Motion::Line { to, .. } => {
+                Curve::Line(Segment2 { from: Point2 { x: from.x, y: from.y }, to: Point2 { x: to.x, y: to.y } })
+            }
+            Motion::Arc { arc, .. } => Curve::Round(arc.curve(from)?),
+        };
+        Some(Sided { middle: curve.at(0.5), left: curve.tangent(0.5)?.left().get() * PROBE })
     });
-    let judged = kit::hands(&path, &walls).into_iter().zip(lengths).filter(|(_, length)| *length >= JUDGED);
-    prop_assert!(judged.into_iter().all(|(found, _)| found == hand), "a cut with the wall not on the {:?}", hand);
+    let single = |sided: Option<Sided>| {
+        let Some(Sided { middle, left }) = sided else { return false };
+        let here = gap(middle);
+        (gap(middle + left) - here) * (gap(middle - left) - here) < 0.0
+    };
+    let mut judged = kit::hands(&path, &walls).into_iter().zip(middles).filter(|(_, middle)| single(*middle));
+    prop_assert!(judged.all(|(found, _)| found == hand), "a cut with the wall not on the {:?}", hand);
     let all = kit::samples(&path, &kit::FED);
     let lowest = all.iter().map(|p| p.z).fold(f64::INFINITY, f64::min);
     prop_assert!((lowest - heights.bottom()).abs() <= tol::WELD.mm, "the lowest move is at {}", lowest);

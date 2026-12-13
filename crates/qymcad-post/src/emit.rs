@@ -299,14 +299,19 @@ impl<'a> Run<'a> {
 
     /// A pause of `seconds`.
     pub(crate) fn dwell(&mut self, seconds: f64) -> Result<(), PostRefusal> {
-        let controller = self.controller;
-        let word = &controller.dwell;
+        let block = [self.controller.dwell.code.clone(), self.dwell_word(seconds)?];
+        self.writer.block(&block)
+    }
+
+    /// THE WORD OF A PAUSE of `seconds` (`P0.5`, `P500`): its letter and the time in the controller's unit and format -
+    /// the one for a pause of its own and for the pause of a drilling cycle (`G82`).
+    pub(crate) fn dwell_word(&self, seconds: f64) -> Result<String, PostRefusal> {
+        let word = &self.controller.dwell;
         let time = match word.unit {
             DwellUnit::Seconds => seconds,
             DwellUnit::Milliseconds => seconds * 1000.0,
         };
-        let block = [word.code.clone(), format!("{}{}", word.letter, self.number(NumberRole::Dwell, time)?)];
-        self.writer.block(&block)
+        Ok(format!("{}{}", word.letter, self.number(NumberRole::Dwell, time)?))
     }
 
     /// The lines of the block list `block`, filled for the step at `index`.

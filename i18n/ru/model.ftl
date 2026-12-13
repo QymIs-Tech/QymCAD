@@ -1628,6 +1628,7 @@ cam-copy-drawing = Деталь ещё рисуется: подождите мг
 cam-copy-undrawn = Деталь не удалось нарисовать: ввезите её заново.
 cam-chain-face-not-flat = Грань не плоская: выберите плоскую грань или рёбра вокруг неё.
 toolpath-deeper-than-flutes = Глубина { $depth } больше режущей части ({ $length }). Возьмите фрезу длиннее или дно мельче.
+toolpath-tip-angle-out-of-range = Угол заточки { $angle }° не бывает у сверла. Введите угол больше 0° и меньше 180°.
 toolpath-stepover-not-positive = Шаг вбок { $stepover } ничего не выберет. Введите шаг больше нуля.
 toolpath-stepover-past-radius = Шаг вбок { $stepover } оставит гребни между кольцами: он не больше радиуса фрезы ({ $radius }).
 toolpath-stock-past-tool = Припуск { $stock } уводит центр фрезы за стенки (радиус { $radius }). Введите припуск больше минус радиуса.

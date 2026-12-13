@@ -258,6 +258,11 @@ pub enum InputRefusal {
         /// The step asked.
         step: Length,
     },
+    /// The point angle of a drill is not above 0 and under 180 deg.
+    TipAngleOutOfRange {
+        /// The angle asked.
+        angle: qymcad_math::Angle,
+    },
     /// A stepover is not above zero.
     StepoverNotPositive {
         /// The stepover asked.

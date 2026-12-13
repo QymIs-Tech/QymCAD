@@ -1529,6 +1529,7 @@ toolpath-deeper-than-flutes = A depth of { $depth } runs past the flutes ({ $len
 toolpath-profile-lead-on-centreline = A cutter on the contour has no side to lead in from. Choose no lead, or cut beside the contour.
 toolpath-profile-piece-not-laid = The path round contour { $chain } was not laid. Report this fault.
 toolpath-profile-lead-hits-part = A lead of contour { $chain } cuts into the part. Choose a shorter lead.
+toolpath-tip-angle-out-of-range = A point angle of { $angle }° is not a drill's. Enter an angle above 0° and under 180°.
 toolpath-stepover-not-positive = A stepover of { $stepover } clears nothing. Enter a stepover above zero.
 toolpath-stepover-past-radius = A stepover of { $stepover } leaves ridges between the rings: it takes up to the cutter's radius ({ $radius }).
 toolpath-stock-past-tool = A stock of { $stock } takes the cutter's centre past the walls (radius { $radius }). Enter a stock above minus the radius.

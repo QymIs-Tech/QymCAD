@@ -24,6 +24,9 @@ impl Said for InputRefusal {
                 Phrase::new(key!("toolpath-flute-length-not-positive")).with("length", Arg::length(flute_length.mm))
             }
             InputRefusal::ToolNumberZero => Phrase::new(key!("toolpath-tool-number-zero")),
+            InputRefusal::TipAngleOutOfRange { angle } => {
+                Phrase::new(key!("toolpath-tip-angle-out-of-range")).with("angle", Arg::Angle(angle.to_degrees()))
+            }
             InputRefusal::StepoverNotPositive { stepover } => {
                 Phrase::new(key!("toolpath-stepover-not-positive")).with("stepover", Arg::length(stepover.mm))
             }
@@ -84,6 +87,7 @@ impl Said for InputRefusal {
             | InputRefusal::FluteLengthNotPositive { .. }
             | InputRefusal::ToolNumberZero
             | InputRefusal::StepDownNotPositive { .. }
+            | InputRefusal::TipAngleOutOfRange { .. }
             | InputRefusal::StepoverNotPositive { .. }
             | InputRefusal::StepoverPastRadius { .. }
             | InputRefusal::DeeperThanFlutes { .. }

@@ -12,7 +12,7 @@ use qymcad_toolpath::{
     ArcTo, CycleReturn, Direction, DrillCycle, DrillSpec, Dwell, Feed, FeedRef, FlatEndMill, FlatEndMillSize, Heights,
     HeightsSpec, InputRefusal, Lead, LeadSize, Leads, Motion, Move, MoveKind, MoveRefusal, Peck, ProfileRefusal,
     ProgramRefusal, ProgramWriter, Side, Spindle, SpindleSpeed, SpindleTurn, StepDown, Stepover, ToolChange,
-    ToolDiameter, ToolNumber, ToolpathWriter,
+    ToolDiameter, ToolNumber, ToolpathWriter, TwistDrill, TwistDrillSize,
 };
 
 #[expect(dead_code, reason = "each probe of the toolpath takes what it needs of the shared kit")]
@@ -72,6 +72,15 @@ fn input_cases() -> Vec<Reached> {
         Reached { said: refused(mill(6.0, 2, 0.0)), key: "toolpath-flute-length-not-positive", tone: Tone::Refusal },
         Reached { said: refused(ToolNumber::new(0)), key: "toolpath-tool-number-zero", tone: Tone::Refusal },
         Reached { said: refused(step(0.0)), key: "toolpath-step-down-not-positive", tone: Tone::Refusal },
+        Reached {
+            said: refused(TwistDrill::new(TwistDrillSize {
+                diameter: Length::mm(5.0),
+                tip_angle: qymcad_math::Angle::degrees(180.0),
+                flute_length: Length::mm(30.0),
+            })),
+            key: "toolpath-tip-angle-out-of-range",
+            tone: Tone::Refusal,
+        },
         Reached {
             said: refused(Stepover::new(Length::mm(0.0))),
             key: "toolpath-stepover-not-positive",

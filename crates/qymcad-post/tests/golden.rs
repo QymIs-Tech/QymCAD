@@ -20,7 +20,7 @@ struct Golden {
     extension: &'static str,
 }
 
-/// Every controller x every operation of the reference part.
+/// Every controller x every operation of the reference part: the contour and the four drilling cycles.
 const GOLDEN: &[Golden] = &[
     Golden {
         controller: "grbl",
@@ -56,6 +56,60 @@ const GOLDEN: &[Golden] = &[
         controller: "fanuc-0i",
         operation: Operation::Drill,
         text: include_str!("golden/fanuc-0i-drill.nc"),
+        extension: "nc",
+    },
+    Golden {
+        controller: "grbl",
+        operation: Operation::DrillPlain,
+        text: include_str!("golden/grbl-drill-plain.nc"),
+        extension: "nc",
+    },
+    Golden {
+        controller: "grbl",
+        operation: Operation::DrillDwell,
+        text: include_str!("golden/grbl-drill-dwell.nc"),
+        extension: "nc",
+    },
+    Golden {
+        controller: "grbl",
+        operation: Operation::DrillChipBreak,
+        text: include_str!("golden/grbl-drill-chip-break.nc"),
+        extension: "nc",
+    },
+    Golden {
+        controller: "linuxcnc",
+        operation: Operation::DrillPlain,
+        text: include_str!("golden/linuxcnc-drill-plain.ngc"),
+        extension: "ngc",
+    },
+    Golden {
+        controller: "linuxcnc",
+        operation: Operation::DrillDwell,
+        text: include_str!("golden/linuxcnc-drill-dwell.ngc"),
+        extension: "ngc",
+    },
+    Golden {
+        controller: "linuxcnc",
+        operation: Operation::DrillChipBreak,
+        text: include_str!("golden/linuxcnc-drill-chip-break.ngc"),
+        extension: "ngc",
+    },
+    Golden {
+        controller: "fanuc-0i",
+        operation: Operation::DrillPlain,
+        text: include_str!("golden/fanuc-0i-drill-plain.nc"),
+        extension: "nc",
+    },
+    Golden {
+        controller: "fanuc-0i",
+        operation: Operation::DrillDwell,
+        text: include_str!("golden/fanuc-0i-drill-dwell.nc"),
+        extension: "nc",
+    },
+    Golden {
+        controller: "fanuc-0i",
+        operation: Operation::DrillChipBreak,
+        text: include_str!("golden/fanuc-0i-drill-chip-break.nc"),
         extension: "nc",
     },
 ];

@@ -22,23 +22,28 @@
 
 mod cut;
 mod drawn;
+mod drill;
 mod input;
 mod moves;
 mod offset;
+mod order;
 mod piece;
 mod pocket;
 mod profile;
 mod program;
 mod rate;
 mod said;
+mod spelt;
 mod tool;
 
 pub use drawn::{DrawnRun, RunKind};
+pub use drill::{DrillJob, HoleAt};
 pub use input::{Heights, HeightsSpec, InputRefusal, Lead, LeadSize, Leads, StepDown, Stepover};
 pub use moves::{
     ArcTo, FeedRef, FeedTable, Leg, Motion, MotionShape, Move, MoveKind, MoveRefusal, Start, Toolpath, ToolpathWriter,
 };
 pub use offset::WorkOffset;
+pub use order::{shortest_order, way_length};
 pub use pocket::{PocketJob, PocketRefusal};
 pub use profile::{Direction, ProfileJob, ProfileRefusal, Side};
 pub use program::{
@@ -46,4 +51,5 @@ pub use program::{
     SpindleTurn, Step, ToolChange,
 };
 pub use rate::{Feed, SpindleSpeed};
-pub use tool::{FlatEndMill, FlatEndMillSize, ToolDiameter, ToolNumber};
+pub use spelt::CycleMove;
+pub use tool::{FlatEndMill, FlatEndMillSize, ToolDiameter, ToolNumber, TwistDrill, TwistDrillSize};
