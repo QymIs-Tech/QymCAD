@@ -31,7 +31,9 @@ the project; while the file is gone or does not read, the setup keeps the copy i
 
 Before a program is written, it is held against the machine as far as the machine file says: the path along each axis
 against how far the axis travels, the speed of the spindle against its range, the feeds against the fastest the
-machine feeds, the tool number against the pockets of its changer.
+machine feeds, the tool number against the pockets of its changer. When the machine file gives the size of its table,
+the table under the parts is drawn at that size, its middle under the parts - the table of the machine of the last
+setup made, once Enter has made it.
 
 Press Enter to make the setup, as one step: **Undo** takes it back. Esc leaves without making it. The stock and the
 zero stay in the view while you work in the Machining; a click on the stock reaches the part inside.

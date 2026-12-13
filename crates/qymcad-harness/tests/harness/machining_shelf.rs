@@ -148,10 +148,10 @@ fn own_machine(x_mm: f64) -> String {
     )
 }
 
-/// A program of the block with the person's machine of travel `x_mm` along X chosen on the bar of "Set up": the
-/// machine and its controller put in the folders of `home`, the setup of the block reopened, the machine chosen,
-/// Enter, and a contour of the top made.
-fn block_on_own_machine(home: CheckHome, x_mm: f64) -> Driver {
+/// A program of the block with the person's machine of the text `machine` chosen on the bar of "Set up": the machine
+/// and its controller put in the folders of `home`, the setup of the block reopened, the machine chosen, Enter, and a
+/// contour of the top made.
+fn block_on_own_machine(home: CheckHome, machine: &str) -> Driver {
     crate::put_resource(
         &home,
         &crate::ResourceFile {
@@ -162,7 +162,7 @@ fn block_on_own_machine(home: CheckHome, x_mm: f64) -> Driver {
     );
     crate::put_resource(
         &home,
-        &crate::ResourceFile { kind: ResourceKind::Machine, name: "my-router.ron", text: &own_machine(x_mm) },
+        &crate::ResourceFile { kind: ResourceKind::Machine, name: "my-router.ron", text: machine },
     );
     let mut driver = Driver::start(Machine::of(home)).expect("the program starts");
     Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
@@ -187,7 +187,7 @@ fn block_on_own_machine(home: CheckHome, x_mm: f64) -> Driver {
 #[test]
 fn the_machine_chosen_on_the_bar_of_set_up_is_kept_in_the_project_and_writes_after_its_files_are_gone() {
     let home = CheckHome::under(Path::new(env!("CARGO_TARGET_TMPDIR")), "machining-machine-kept").expect("a home");
-    let mut driver = block_on_own_machine(home, 1000.0);
+    let mut driver = block_on_own_machine(home, &own_machine(1000.0));
     let kit = cam_section(&driver).setups().next().map(|entry| entry.setup.kit.clone());
     let sides = |driver: &Driver| {
         let code = qymcad_value::Code::new("machining").expect("a code");
@@ -245,7 +245,7 @@ fn the_machine_chosen_on_the_bar_of_set_up_is_kept_in_the_project_and_writes_aft
 #[test]
 fn a_path_longer_than_the_travel_of_the_machine_is_refused_in_words_and_no_file_is_offered() {
     let home = CheckHome::under(Path::new(env!("CARGO_TARGET_TMPDIR")), "machining-past-travel").expect("a home");
-    let mut driver = block_on_own_machine(home, 20.0);
+    let mut driver = block_on_own_machine(home, &own_machine(20.0));
     let asked = driver.harness().os().asked().len();
     let contour = driver.harness().say(&Phrase::new(key!("cam-plan-contour-row")).with("number", Arg::count(1_u32)));
     let write = crate::button_of_row(
@@ -264,4 +264,52 @@ fn a_path_longer_than_the_travel_of_the_machine_is_refused_in_words_and_no_file_
         "the travel is not said: {refusal:?}"
     );
     assert_eq!(asked_after, asked, "a chooser was put up for a program the machine cannot run");
+}
+
+/// THE TABLE OF THE MACHINE OF THE SETUP IS DRAWN AT ITS SIZE UNDER THE PARTS, from the click: the person's machine
+/// with a table of 600 x 400, 15 deep, chosen for the setup of the block - the table laid is that size, its middle
+/// under the middle of the copy, its top the bottom of the copy; undo of the choice gives back the table around the
+/// copy, redo the machine's.
+#[test]
+fn the_table_of_the_machine_of_the_setup_is_drawn_at_its_size_under_the_parts() {
+    let home = CheckHome::under(Path::new(env!("CARGO_TARGET_TMPDIR")), "machining-machine-table").expect("a home");
+    let machine = own_machine(1000.0).replacen(
+        "table: AroundParts",
+        "table: Plate(width_mm: 600.0, depth_mm: 400.0, thickness_mm: 15.0)",
+        1,
+    );
+    let mut driver = block_on_own_machine(home, &machine);
+    driver.settle().expect("the table is drawn");
+    let width = |driver: &mut Driver| {
+        let seen = crate::machining::laid(driver);
+        let table = crate::machining::copy_and_table(&seen).table.whole;
+        table.max.x - table.min.x
+    };
+    let seen = crate::machining::laid(&mut driver);
+    // the contour is undone first, then the machine chosen
+    driver.undo().expect("the contour undone");
+    driver.undo().expect("the machine undone");
+    driver.settle().expect("the table is drawn");
+    let undone = width(&mut driver);
+    driver.redo().expect("the machine redone");
+    driver.settle().expect("the table is drawn");
+    let redone = width(&mut driver);
+    driver.quit();
+    let on = crate::machining::copy_and_table(&seen);
+    let copy = on.copy.whole;
+    let table = on.table.whole;
+    let near = |a: f64, b: f64| (a - b).abs() <= qymcad_math::tol::WELD.mm;
+    assert!(!near(undone, 600.0) && near(redone, 600.0), "undo and redo do not move the table: {undone}, {redone}");
+    assert!(
+        near(table.max.x - table.min.x, 600.0)
+            && near(table.max.y - table.min.y, 400.0)
+            && near(table.max.z - table.min.z, 15.0),
+        "the table is not the machine's: {table:?}"
+    );
+    assert!(
+        near(table.centre().x, copy.centre().x)
+            && near(table.centre().y, copy.centre().y)
+            && near(table.max.z, copy.min.z),
+        "the table does not stand under the middle of the copy: {table:?} under {copy:?}"
+    );
 }

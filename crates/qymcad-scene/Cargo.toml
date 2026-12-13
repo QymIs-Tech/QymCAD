@@ -25,6 +25,8 @@ qymcad-scheme.workspace = true
 qymcad-settings.workspace = true
 
 [dev-dependencies]
+# seeded boxes of the bodies under a plate (tests/scene/plate.rs)
+proptest.workspace = true
 qymcad-threads.workspace = true
 qymcad-jobs.workspace = true
 qymcad-home.workspace = true

@@ -1,13 +1,16 @@
 //! What the Machining lays in the view: the copy of every part brought in, where its part stood in the CAD when it
-//! came, and the table under them. The one job owned here: the copies read off the section, each by its side file, and
-//! the plate asked under them, so the view shows what goes on the machine and not the bodies of the CAD.
+//! came, and the table under them - the table of the machine of the last setup when its profile says its size. The one
+//! job owned here: the copies read off the section, each by its side file, and the plate asked under them, so the view
+//! shows what goes on the machine and not the bodies of the CAD.
 
 use qymcad_cam::{PartCopyId, copy_name};
 use qymcad_doc::LaidRef;
 use qymcad_math::{Length, Relative};
-use qymcad_scene::{LaidLook, LaidPlate};
+use qymcad_post::Table;
+use qymcad_scene::{LaidLook, LaidPlate, PlateReach};
 use qymcad_tool::{BenchLaid, BenchView, LaidShape, SectionCode};
 
+use crate::kit::{KitAt, kit_of};
 use crate::section::held_in;
 
 /// The tag the table is laid under: it is no part of the section, so it takes a tag of its own beside the section's.
@@ -50,10 +53,24 @@ pub(crate) fn laid(view: &BenchView<'_>, code: &SectionCode) -> BenchLaid {
     if shapes.is_empty() {
         return BenchLaid::default();
     }
-    let plate = LaidPlate {
-        item: LaidRef::new(TABLE, 0),
-        margin: Relative::of(TABLE_MARGIN),
-        thickness: Length::mm(TABLE_DEPTH),
+    // the table of the machine of the last setup made, as the copy it keeps says it; else a plate around the parts
+    let machine = section.setups().last().and_then(|entry| {
+        // a setup of no machine has no table to read: its controller is not read for it
+        entry.setup.kit.machine()?;
+        let at = KitAt { setup: entry.id, sides: Some(sides), shelves: view.shelves };
+        kit_of(&entry.setup.kit, at).ok()?.machine
+    });
+    let plate = match machine.map(|machine| machine.table()) {
+        Some(Table::Plate(size)) => LaidPlate {
+            item: LaidRef::new(TABLE, 0),
+            reach: PlateReach::Fixed { width: size.width(), depth: size.depth() },
+            thickness: size.thickness(),
+        },
+        Some(Table::AroundParts) | None => LaidPlate {
+            item: LaidRef::new(TABLE, 0),
+            reach: PlateReach::AroundBodies { margin: Relative::of(TABLE_MARGIN) },
+            thickness: Length::mm(TABLE_DEPTH),
+        },
     };
     BenchLaid { shapes, plate: Some(plate) }
 }

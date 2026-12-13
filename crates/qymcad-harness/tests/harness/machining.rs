@@ -346,19 +346,19 @@ fn the_bodies_of_the_cad_stand_aside_in_the_machining_but_while_a_part_is_brough
 
 /// What the view lays now: the bodies of the CAD drawn, and the bodies a workbench lays (the copy, the table), each
 /// with its box in the world and its mesh.
-struct Laid {
+pub(crate) struct Laid {
     cad: usize,
-    laid: Vec<LaidSeen>,
+    pub(crate) laid: Vec<LaidSeen>,
 }
 
 /// One body a workbench lays, as the view draws it.
-struct LaidSeen {
-    whole: qymcad_math::Span3,
+pub(crate) struct LaidSeen {
+    pub(crate) whole: qymcad_math::Span3,
     built: std::sync::Arc<qymcad_mesh::Built<qymcad_doc::NameId>>,
 }
 
 /// What the view lays now.
-fn laid(driver: &mut Driver) -> Laid {
+pub(crate) fn laid(driver: &mut Driver) -> Laid {
     let view = driver.view().expect("the view");
     let items = view.scene.items();
     let laid = items
@@ -373,13 +373,13 @@ fn laid(driver: &mut Driver) -> Laid {
 }
 
 /// The copy and the table of a view that lays one part.
-struct OnTable<'a> {
-    copy: &'a LaidSeen,
-    table: &'a LaidSeen,
+pub(crate) struct OnTable<'a> {
+    pub(crate) copy: &'a LaidSeen,
+    pub(crate) table: &'a LaidSeen,
 }
 
 /// The copy and the table of a view that lays one part: the copy the higher of the two.
-fn copy_and_table(seen: &Laid) -> OnTable<'_> {
+pub(crate) fn copy_and_table(seen: &Laid) -> OnTable<'_> {
     assert_eq!(seen.laid.len(), 2, "one copy and its table are laid");
     let first = &seen.laid[0];
     let second = &seen.laid[1];

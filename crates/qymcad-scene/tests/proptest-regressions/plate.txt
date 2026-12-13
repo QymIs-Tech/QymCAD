@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc ee59b35282964954a5d941e87909474e579099137b49ae8343d35d9a67f59eba # shrinks to over = Span3 { min: Point3 { x: 0.0, y: 0.0, z: 0.0 }, max: Point3 { x: 0.1, y: 0.1, z: 0.1 } }, share = 0.0, width = 1.0, depth = 1.0, thickness = 1.0

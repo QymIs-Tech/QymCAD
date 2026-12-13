@@ -10,6 +10,7 @@ mod keys;
 mod kit;
 mod outlines;
 mod pick_walk;
+mod plate;
 mod section;
 mod shown;
 mod sketching;

@@ -67,7 +67,9 @@ the group of the controller shown only with no machine, as a machine names its o
 the machine and of its controller off the shelf, each read by its kind's reader where it enters (`kit.rs`); a machine
 no longer on the shelf writes on by the copy the setup keeps. A program is written by the kit of its setup - the copy,
 or the controller of the shelf for a setup of no machine - and held against its machine first (`Machine::refused`,
-the box of its path as the view draws it): what does not fit is refused in words, no file offered.
+the box of its path as the view draws it): what does not fit is refused in words, no file offered. The table under
+the copies is the table of the machine of the last setup made when its profile gives its size (`laid.rs`), else a
+plate reaching a fifth of their size past them on every side.
 
 An operation is cut with a tool of the table of its section, chosen on its bar from a live list (`tools.rs`): a fresh
 tool of the diameter typed, a tool of the table as it is, or a cutter of a library of the shelf copied into the table

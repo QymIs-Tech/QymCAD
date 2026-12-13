@@ -34,17 +34,33 @@ pub struct LaidBody {
     pub look: LaidLook,
 }
 
-/// A PLATE UNDER WHAT IS LAID: the box of the laid bodies, grown in its plane by `margin` of its size on every side,
-/// its top where the lowest of them stands and `thickness` deep - the table a machining's parts stand on before a
-/// machine says its own. The scene lays it, from the bodies it laid.
+/// A PLATE UNDER WHAT IS LAID: its top where the lowest of the laid bodies stands, `thickness` deep, reaching as
+/// `reach` says in its plane - the table a machining's parts stand on. The scene lays it, from the bodies it laid.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LaidPlate {
     /// The item it is.
     pub item: LaidRef,
-    /// How far it reaches past the bodies on each side, as a share of their size along that side.
-    pub margin: Relative,
+    /// How far it reaches in its plane.
+    pub reach: PlateReach,
     /// How deep it is.
     pub thickness: Length,
+}
+
+/// How far a plate reaches in its plane.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PlateReach {
+    /// The box of the bodies grown by a share of its size on every side: a table before a machine says its own.
+    AroundBodies {
+        /// How far it reaches past the bodies on each side, as a share of their size along that side.
+        margin: Relative,
+    },
+    /// A size of its own, its middle under the middle of the bodies: the table of a machine.
+    Fixed {
+        /// Along X.
+        width: Length,
+        /// Along Y.
+        depth: Length,
+    },
 }
 
 impl LaidPlate {
@@ -52,18 +68,42 @@ impl LaidPlate {
     pub(crate) fn hash_into(&self, hasher: &mut impl std::hash::Hasher) {
         use std::hash::Hash;
         self.item.hash(hasher);
-        self.margin.share.to_bits().hash(hasher);
+        match self.reach {
+            PlateReach::AroundBodies { margin } => {
+                0_u8.hash(hasher);
+                margin.share.to_bits().hash(hasher);
+            }
+            PlateReach::Fixed { width, depth } => {
+                1_u8.hash(hasher);
+                width.mm.to_bits().hash(hasher);
+                depth.mm.to_bits().hash(hasher);
+            }
+        }
         self.thickness.mm.to_bits().hash(hasher);
     }
 
-    /// The box of the plate under `over`, the box of what stands on it.
-    fn span_under(&self, over: Span3) -> Span3 {
-        let reach = |low: f64, high: f64| self.margin.share * (high - low);
-        let x = reach(over.min.x, over.max.x);
-        let y = reach(over.min.y, over.max.y);
-        Span3 {
-            min: Point3 { x: over.min.x - x, y: over.min.y - y, z: over.min.z - self.thickness.mm },
-            max: Point3 { x: over.max.x + x, y: over.max.y + y, z: over.min.z },
+    /// THE BOX OF THE PLATE UNDER `over`, the box of what stands on it: its top at the bottom of `over`, `thickness`
+    /// deep, reaching in its plane as `reach` says.
+    #[must_use]
+    pub fn span_under(&self, over: Span3) -> Span3 {
+        let bottom = over.min.z - self.thickness.mm;
+        let top = over.min.z;
+        match self.reach {
+            PlateReach::AroundBodies { margin } => {
+                let x = margin.share * (over.max.x - over.min.x);
+                let y = margin.share * (over.max.y - over.min.y);
+                Span3 {
+                    min: Point3 { x: over.min.x - x, y: over.min.y - y, z: bottom },
+                    max: Point3 { x: over.max.x + x, y: over.max.y + y, z: top },
+                }
+            }
+            PlateReach::Fixed { width, depth } => {
+                let middle = over.centre();
+                Span3 {
+                    min: Point3 { x: middle.x - width.mm / 2.0, y: middle.y - depth.mm / 2.0, z: bottom },
+                    max: Point3 { x: middle.x + width.mm / 2.0, y: middle.y + depth.mm / 2.0, z: top },
+                }
+            }
         }
     }
 }

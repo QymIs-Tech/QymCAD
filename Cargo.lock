@@ -4704,6 +4704,7 @@ dependencies = [
 name = "qymcad-scene"
 version = "0.2.0"
 dependencies = [
+ "proptest",
  "qymcad-curve2",
  "qymcad-doc",
  "qymcad-home",
