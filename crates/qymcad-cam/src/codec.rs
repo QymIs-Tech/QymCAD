@@ -85,7 +85,7 @@ pub fn read_section(bytes: &[u8]) -> Result<CamSection, CamRefusal> {
         // version 6 keeps a kit with each setup where version 5 kept the id of its controller; version 7 the side a
         // setup cuts from and the chains of a contour where it kept one chain: each reads from its stored form
         // ([`crate::Setup`], [`crate::ContourRecord`]) - the controller a kit of no machine, no side the top, one
-        // chain a list of one
+        // chain a list of one; a manual step among the operations is a row version 7 alone writes
         5..=SECTION_VERSION => {
             let file: SectionFile = ron::de::from_bytes(bytes).map_err(|_| CamRefusal::Unreadable)?;
             file.section
@@ -114,6 +114,15 @@ pub(crate) fn bare<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(read: 
     T::deserialize(read).map(Some)
 }
 
+/// A field read by [`bare`] written as it is read: with no mark of an option around it.
+#[expect(clippy::ref_option, reason = "the shape `serialize_with` calls")]
+pub(crate) fn write_bare<S: serde::Serializer, T: Serialize>(field: &Option<T>, write: S) -> Result<S::Ok, S::Error> {
+    match field {
+        Some(held) => held.serialize(write),
+        None => write.serialize_none(),
+    }
+}
+
 /// Why a record kept in a file in a stored form is none: the field of now and the field of an older version both, or
 /// neither.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -122,6 +131,10 @@ pub(crate) enum StoredFault {
     NoKit,
     /// A contour of neither chains nor a chain, or both.
     NoChains,
+    /// A row of the plan of neither an operation nor a manual step, or both.
+    NoRow,
+    /// The words of a manual step are none a person could give it.
+    BadWords,
 }
 
 impl std::fmt::Display for StoredFault {
@@ -129,6 +142,8 @@ impl std::fmt::Display for StoredFault {
         match self {
             StoredFault::NoKit => f.write_str("a setup names neither a kit nor a controller, or both"),
             StoredFault::NoChains => f.write_str("a contour names neither chains nor a chain, or both"),
+            StoredFault::NoRow => f.write_str("a row of the plan is neither an operation nor a manual step, or both"),
+            StoredFault::BadWords => f.write_str("the words of a manual step are blank or too long"),
         }
     }
 }

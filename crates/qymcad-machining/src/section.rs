@@ -12,8 +12,9 @@ use crate::named::{OperationSort, named, named_in};
 use crate::setups::{asked, machine_asked};
 use crate::tools::updated;
 use qymcad_cam::{
-    Bring, CamOp, CamSection, CopyHeld, ImportAsk, OperationChangeAsk, OperationDraft, OperationId, OperationMoveAsk,
-    PartCopyId, PartSource, RecordOp, ReimportAsk, RemoveAsk, Setup, SetupAsk, SetupChangeAsk, SetupId, read_section,
+    Bring, CamOp, CamSection, CopyHeld, ImportAsk, ManualChangeAsk, OperationChangeAsk, OperationDraft, OperationId,
+    OperationMoveAsk, PartCopyId, PartSource, PlanRow, RecordOp, ReimportAsk, RemoveAsk, Setup, SetupAsk,
+    SetupChangeAsk, SetupId, read_section,
 };
 use qymcad_doc::{AnyId, BodyRef, DocView, ItemRef, Refusal, RefusalPlace, Section, SectionChange, part_of_body};
 use qymcad_math::Box3;
@@ -41,9 +42,13 @@ pub(crate) enum CamStep {
     Add(OperationSort),
     /// Change the operation of the sort named to what the request asks.
     Change(OperationSort),
-    /// Remove the operation named.
+    /// Add a manual step of the words asked to a setup.
+    AddManual,
+    /// Change the manual step named to what the request asks.
+    ChangeManual,
+    /// Remove the row of the plan named, an operation or a manual step.
     RemoveOperation,
-    /// Carry the operation named before or after another of its setup.
+    /// Carry the row of the plan named before or after another of its setup.
     MoveOperation,
     /// Find every hole of the copy picked and add a drilling to each diameter, as one step.
     FindHoles,
@@ -55,7 +60,7 @@ pub(crate) enum CamStep {
 
 impl CamStep {
     /// Every step, in the order they are registered.
-    pub(crate) const ALL: [CamStep; 19] = [
+    pub(crate) const ALL: [CamStep; 21] = [
         CamStep::Import,
         CamStep::Reimport,
         CamStep::Remove,
@@ -70,6 +75,8 @@ impl CamStep {
         CamStep::Change(OperationSort::Drill),
         CamStep::Add(OperationSort::Engrave),
         CamStep::Change(OperationSort::Engrave),
+        CamStep::AddManual,
+        CamStep::ChangeManual,
         CamStep::RemoveOperation,
         CamStep::MoveOperation,
         CamStep::FindHoles,
@@ -94,6 +101,8 @@ impl CamStep {
             CamStep::Change(OperationSort::Drill) => key!("cam-step-drill-change"),
             CamStep::Add(OperationSort::Engrave) => key!("cam-step-engrave"),
             CamStep::Change(OperationSort::Engrave) => key!("cam-step-engrave-change"),
+            CamStep::AddManual => key!("cam-step-manual"),
+            CamStep::ChangeManual => key!("cam-step-manual-change"),
             CamStep::RemoveOperation => key!("cam-step-operation-remove"),
             CamStep::MoveOperation => key!("cam-step-operation-move"),
             CamStep::FindHoles => key!("cam-step-find-holes"),
@@ -119,6 +128,8 @@ impl CamStep {
             CamStep::Change(OperationSort::Drill) => "drill-change",
             CamStep::Add(OperationSort::Engrave) => "engrave",
             CamStep::Change(OperationSort::Engrave) => "engrave-change",
+            CamStep::AddManual => "manual",
+            CamStep::ChangeManual => "manual-change",
             CamStep::RemoveOperation => "operation-remove",
             CamStep::MoveOperation => "operation-move",
             CamStep::FindHoles => "find-holes",
@@ -266,6 +277,19 @@ impl CamSectionOp {
         crate::kit::asked_with(setup, machine_asked(request, was).as_ref(), ctx.shelves)
     }
 
+    /// The setup `request` names made as it asks; what it does not name stays as the setup holds it: its work offset,
+    /// its machine.
+    fn setup_changed(
+        &self,
+        request: &SectionRequest,
+        held: &CamSection,
+        ctx: &SectionCtx<'_>,
+    ) -> Result<SetupChangeAsk, Refusal> {
+        let id: SetupId = named(request)?;
+        let was = held.setup(id).cloned().unwrap_or_else(|| Setup::of(Vec::new()));
+        Ok(SetupChangeAsk { id, ask: self.setup_asked(request, &was, ctx)? })
+    }
+
     /// The operation of the CAM `request` asks of the section `held`.
     fn cam_op(&self, request: &SectionRequest, held: &CamSection, ctx: &SectionCtx<'_>) -> Result<CamOp, Refusal> {
         let read = ChainRead::of_section(ctx, SectionHeld { section: held, code: &self.section });
@@ -285,39 +309,48 @@ impl CamSectionOp {
                 let was = Setup::of(Vec::new());
                 Ok(CamOp::Record(RecordOp::AddSetup(self.setup_asked(request, &was, ctx)?)))
             }
-            CamStep::ChangeSetup => {
-                let id: SetupId = named(request)?;
-                // what the request does not name stays as the setup holds it: its work offset, its machine
-                let was = held.setup(id).cloned().unwrap_or_else(|| Setup::of(Vec::new()));
-                Ok(CamOp::Record(RecordOp::ChangeSetup(SetupChangeAsk {
-                    id,
-                    ask: self.setup_asked(request, &was, ctx)?,
-                })))
-            }
+            CamStep::ChangeSetup => Ok(CamOp::Record(RecordOp::ChangeSetup(self.setup_changed(request, held, ctx)?))),
             CamStep::RemoveSetup => Ok(CamOp::Record(RecordOp::RemoveSetup(named(request)?))),
             CamStep::Add(sort) => {
                 Ok(CamOp::Record(RecordOp::AddOperation(operation_asked(request, read, sort)?.operation())))
             }
             CamStep::Change(sort) => {
-                let id: OperationId = named(request)?;
-                let asked = operation_asked(request, read, sort)?;
-                // the name it was given stays
-                let name = held.operation(id).and_then(|was| was.name.clone());
-                let op = OperationDraft { name, ..asked.operation() };
-                Ok(CamOp::Record(RecordOp::ChangeOperation(OperationChangeAsk { id, op })))
+                Ok(CamOp::Record(RecordOp::ChangeOperation(operation_changed(request, read, sort)?)))
             }
+            CamStep::AddManual => Ok(CamOp::Record(RecordOp::AddManual(crate::manuals::asked(request, held, None)?))),
+            CamStep::ChangeManual => Ok(CamOp::Record(RecordOp::ChangeManual(step_changed(request, held)?))),
             CamStep::RemoveOperation => Ok(CamOp::Record(RecordOp::RemoveOperation(named(request)?))),
-            CamStep::MoveOperation => {
-                let place = crate::named::place_asked(request)?;
-                let id: OperationId = named(request)?;
-                let onto: OperationId = named_in(request, crate::named::ONTO)?;
-                Ok(CamOp::Record(RecordOp::MoveOperation(OperationMoveAsk { id, onto, place })))
-            }
+            CamStep::MoveOperation => Ok(CamOp::Record(RecordOp::MoveOperation(row_carried(request)?))),
             CamStep::FindHoles => Ok(CamOp::Record(RecordOp::AddOperations(found_asked(request, read)?.operations()))),
             CamStep::RemoveTool => Ok(CamOp::Record(RecordOp::RemoveTool(named(request)?))),
             CamStep::UpdateTool => Ok(CamOp::Record(RecordOp::ChangeTool(updated(named(request)?, read)?))),
         }
     }
+}
+
+/// The operation of `sort` `request` names made as it asks; the name it was given stays.
+fn operation_changed(
+    request: &SectionRequest,
+    read: ChainRead<'_>,
+    sort: OperationSort,
+) -> Result<OperationChangeAsk, Refusal> {
+    let id: OperationId = named(request)?;
+    let asked = operation_asked(request, read, sort)?;
+    let name = read.section.operation(id).and_then(|was| was.name.clone());
+    Ok(OperationChangeAsk { id, op: OperationDraft { name, ..asked.operation() } })
+}
+
+/// The manual step `request` names made as it asks.
+fn step_changed(request: &SectionRequest, held: &CamSection) -> Result<ManualChangeAsk, Refusal> {
+    let id: OperationId = named(request)?;
+    let step = crate::manuals::asked(request, held, held.row(id).and_then(PlanRow::manual))?;
+    Ok(ManualChangeAsk { id, step })
+}
+
+/// The row of the plan `request` names carried before or after the one it was let go on.
+fn row_carried(request: &SectionRequest) -> Result<OperationMoveAsk, Refusal> {
+    let place = crate::named::place_asked(request)?;
+    Ok(OperationMoveAsk { id: named(request)?, onto: named_in(request, crate::named::ONTO)?, place })
 }
 
 impl SectionOp for CamSectionOp {
@@ -341,6 +374,8 @@ impl SectionOp for CamSectionOp {
             | CamStep::RemoveSetup
             | CamStep::Add(_)
             | CamStep::Change(_)
+            | CamStep::AddManual
+            | CamStep::ChangeManual
             | CamStep::RemoveOperation
             | CamStep::MoveOperation
             | CamStep::FindHoles

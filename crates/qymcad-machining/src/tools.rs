@@ -101,7 +101,7 @@ pub(crate) fn live(group: &ModeKey, offered: ToolsOffered<'_>, chosen: Option<&C
             choices.push(LiveChoice { key, name: DisplayName::Made(name) });
         }
     }
-    LiveChoices::keeping(group.clone(), choices, chosen)
+    LiveChoices::keeping(group.clone(), choices, chosen.map(LiveChoice::coded))
 }
 
 /// THE NAME OF A TOOL OF THE TABLE: its number and its cutter ("T1 Flat end mill 6 mm, 2 flutes") - what its choice on

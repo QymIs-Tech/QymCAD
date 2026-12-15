@@ -385,6 +385,8 @@ A FIELD OF WORDS of the tool in hand (the text of a text, the name of a part mad
 - `pub(super) struct WordsLook` - What a field of words is drawn with.
 - `pub(super) fn offers_said(view: &ToolView<'_>, words: &Words) -> Vec<ToolEvent>` - The offers of the tool in hand, said: one [`ToolEvent::OfferSaid`] per field offered words.
 - `pub(super) fn words_field(ui: &mut Ui, view: &ToolView<'_>, field: &FieldSpec, look: &WordsLook<'_>, state: &ToolFrameState) -> Vec<ToolEvent>` - A field of words: its text box, then its list when the tool gave one and what the field holds is not one of its rows.
+- `enum Left` - Whether a field gave the keyboard up.
+- `fn left_now(ui: &Ui, edit: &egui::Response) -> Left` - WHETHER `edit` GAVE THE KEYBOARD UP, told once: the toolkit reports a focus lost while the field is drawn in that pass and in the next one, and a keyboard given back to the field by Enter would be taken away by the second report.
 - `fn list_under(ui: &mut Ui, list: &WordsList, typed: &str, look: &WordsLook<'_>) -> Vec<ToolEvent>` - The rows of a list that hold `typed`, as every list under a field draws them ([`crate::names_under`]); a row clicked is typed into the field as its words.
 
 ## `qymcad_ui::frame`

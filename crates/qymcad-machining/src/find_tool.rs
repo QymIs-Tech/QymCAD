@@ -22,7 +22,7 @@ use qymcad_tool::{
 use crate::chain::{ChainRead, SectionHeld};
 use crate::command::{BarCommand, bar_row};
 use crate::drills::{COPY, FoundAsked, FoundSaid, found_asked};
-use crate::named::{OperationSort, PlanRecord};
+use crate::named::{OperationSort, PlanRecord, RowSort};
 use crate::path_view::path_in_world;
 use crate::section::{CamStep, held_in};
 use qymcad_cam::{CamSection, OperationId};
@@ -52,7 +52,7 @@ impl FindTool {
         let find = OpCode::new(CamStep::FindHoles.code())?;
         let spec = ToolSpec {
             id: qymcad_tool::kit::tool_id(bench, TOOL)?,
-            head: head(key!("cam-find-holes"), OperationId::icon(OperationSort::Drill), ARTICLE)?,
+            head: head(key!("cam-find-holes"), OperationId::icon(RowSort::Operation(OperationSort::Drill)), ARTICLE)?,
             flow: Flow::Command,
             modes: Vec::new(),
             switches: Vec::new(),
@@ -104,14 +104,7 @@ impl FindTool {
         if picks.is_empty() {
             return Draft::Waiting(Wanted::Slot(self.copy.clone()));
         }
-        Draft::Ready(Product::Section(SectionRequest {
-            bench: self.bench.clone(),
-            op: self.find.clone(),
-            choices: Vec::new(),
-            switches: Vec::new(),
-            values: Vec::new(),
-            picks,
-        }))
+        Draft::Ready(Product::Section(SectionRequest { picks, ..SectionRequest::of(&self.bench, &self.find) }))
     }
 
     /// The drillings found, read off the section; `Ok(None)` while the tool waits for a copy.

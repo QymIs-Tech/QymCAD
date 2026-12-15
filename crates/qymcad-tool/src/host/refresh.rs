@@ -245,10 +245,11 @@ pub(super) fn box_anew(held: &mut HeldTool) {
 /// time the box comes up or is made anew ([`box_anew`]), to its first field - the released box of a shape just drawn
 /// took the keyboard with its first value selected, so a number typed right after the last click stood in its place
 /// (stand `the_life_of_the_box_of_a_rectangle`: 55 typed at once and Enter laid a width of 55).
-/// [`BoxKeyboard::FirstFieldOnce`]: once per take, to the first field the box shows - at once where the box stands at
-/// the take, after the pick a field waits for (the sizes of a hole at the face clicked); the sheet laid flat to pick
-/// its contours on (not the space every command borrows) lets it go, as the released command box stood only over the
-/// model and the pick of contours dropped its focus (`enter_contour_pick`).
+/// [`BoxKeyboard::FirstFieldOnce`]: once per take and again when the tool goes on after its step, to the first field
+/// the box shows - at once where the box stands at the take, after the pick a field waits for (the sizes of a hole at
+/// the face clicked); the sheet laid flat to pick its contours on (not the space every command borrows) lets it go, as
+/// the released command box stood only over the model and the pick of contours dropped its focus
+/// (`enter_contour_pick`).
 fn keyboard_to_box(held: &mut HeldTool) {
     let spec = held.tool.spec();
     let now = super::boxed(spec, &held.state, &held.derived);

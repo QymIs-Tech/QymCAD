@@ -14,6 +14,7 @@ The **Work plan** panel lists the setups and their operations in the order they 
 while you work in the Machining. On the page of the Machining, tick the panel to show it and untick it to hide it;
 shown, it can be moved in the window like any other. Drag the row of an operation above or below another of its
 setup to change the order they are cut in; **Undo** takes it back. An operation is not carried into another setup.
+Words for the machinist stand among the operations as **Manual steps** and are dragged alike.
 
 ## The Tools panel
 

@@ -30,7 +30,7 @@ use crate::chain::{ChainRead, SectionHeld};
 use crate::command::{BarCommand, bar_row};
 use crate::drills::{CYCLE, CycleChoice, DRILL_DIAMETER, DWELL, HOLES, PECK, drill_asked, same_diameter};
 use crate::laid::copy_item;
-use crate::named::{OperationSort, PlanRecord, kind_of, record_of};
+use crate::named::{OperationSort, PlanRecord, RowSort, kind_of, record_of};
 use crate::path_view::path_in_world;
 use crate::section::{CamStep, held_in};
 use crate::tool_parts::{CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, bounded_spec, checked, section_draft};
@@ -118,7 +118,7 @@ impl DrillTool {
         };
         let spec = ToolSpec {
             id: qymcad_tool::kit::tool_id(bench, TOOL)?,
-            head: head(key!("cam-drill"), OperationId::icon(OperationSort::Drill), ARTICLE)?,
+            head: head(key!("cam-drill"), OperationId::icon(RowSort::Operation(OperationSort::Drill)), ARTICLE)?,
             flow: Flow::Command,
             modes: vec![cycle_group(&cycle)?],
             switches: Vec::new(),
@@ -161,7 +161,7 @@ impl DrillTool {
                 ProductKind::Section(change.clone()),
             ])?),
             // a drilling reopened by a double click on its row of the plan
-            reopens: vec![Reopens::AddOn(kind_of::<OperationId>(OperationSort::Drill))],
+            reopens: vec![Reopens::AddOn(kind_of::<OperationId>(RowSort::Operation(OperationSort::Drill)))],
             remembers: Remember::ModesAndFields,
             box_place: BoxPlace::ByPicks,
             preview: PreviewKind::InputsOnly,

@@ -211,6 +211,48 @@ pub fn plan_row_words(driver: &Driver, row: qymcad_phrase::Key, place: u32) -> S
     driver.harness().say(&Phrase::new(row).with("number", Arg::count(place)))
 }
 
+/// A row of the "Work plan" carried above another: the words of each.
+#[derive(Clone, Copy, Debug)]
+pub struct RowCarried<'a> {
+    /// The words of the row carried.
+    pub row: &'a str,
+    /// The words of the row it is let go above.
+    pub above: &'a str,
+}
+
+/// A ROW OF THE "WORK PLAN" DRAGGED onto the top edge of another, the program let come to rest: it stands before it.
+///
+/// # Errors
+/// [`DriverError::NoSuchWords`] for a row not shown; a drag that could not be made.
+pub fn carry_plan_row(driver: &mut Driver, carried: RowCarried<'_>) -> Result<(), DriverError> {
+    let place = |driver: &Driver, words: &str| {
+        let bounds = driver.widget(words).and_then(|node| node.bounds);
+        bounds.ok_or_else(|| DriverError::NoSuchWords { words: words.to_owned() })
+    };
+    let row = place(driver, carried.row)?;
+    let above = place(driver, carried.above)?;
+    let path = crate::driver::DragPath {
+        from: row.center(),
+        to: egui::pos2(above.center().x, above.top() + 2.0),
+        button: crate::driver::Button::Primary,
+        steps: None,
+    };
+    driver.drag(&path)?;
+    driver.settle()
+}
+
+/// A MANUAL STEP PUT AFTER THE LAST ROW OF THE PLAN: its tool taken, `words` typed, Enter.
+///
+/// # Errors
+/// The first gesture that could not be made.
+pub fn manual_step(driver: &mut Driver, words: &str) -> Result<(), DriverError> {
+    driver.run_named(qymcad::harness::MACHINING, code!("manual"))?;
+    driver.settle()?;
+    driver.type_field(&qymcad_tool::FieldKey::of(code!("words")), words)?;
+    driver.enter()?;
+    driver.settle()
+}
+
 /// THE WORDS OF THE ROW OF `tool` in the panel of the tools: its number and its cutter ("T1 Flat end mill 6 mm, 2
 /// flutes").
 #[must_use]

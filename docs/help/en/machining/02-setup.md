@@ -51,7 +51,7 @@ The margins you typed come back the next time you make a setup.
 
 Every setup stands in the **Work plan**, named by its place (**Setup 1**). Double-click its row: **Set up** opens on
 it, with its parts, margins and zero; change them and press Enter - the setup changes as one step. The cross of its
-row removes the setup and its operations; its parts stay brought in. **Undo** takes either back.
+row removes the setup with its operations and manual steps; its parts stay brought in. **Undo** takes either back.
 
 ## When it did not work
 

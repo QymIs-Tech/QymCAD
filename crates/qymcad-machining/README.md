@@ -14,10 +14,10 @@ saves them. The tool "Bring part in" takes the bodies, or the parts picked whole
 on a body; its contract and its step of the chain of real use check it.
 The plan lists the parts brought in, with its button that brings a part in again and its cross that takes it out,
 and the setups, each named by its place: a double click on the row of a setup reopens "Set up" on it, and Enter
-changes it as one step; its cross removes it with its operations. The operations follow in the order they are cut,
-each named by its kind and place ("Contour 1", "Pocket 2"): a double click reopens the tool of its kind on it, Enter
-changes it as one step, its cross removes it (`named.rs` names a setup, an operation and a tool of the table as an item, one
-way for all, each sort of operation under a tag of its own). The button of the row
+changes it as one step; its cross removes it with its operations and manual steps. The operations follow in the order
+they are cut, each named by its kind and place ("Contour 1", "Pocket 2"): a double click reopens the tool of its kind on
+it, Enter changes it as one step, its cross removes it (`named.rs` names a setup, an operation and a tool of the table
+as an item, one way for all, each sort of operation under a tag of its own). The button of the row
 of an operation writes its program (`output.rs`): its path laid as a program - the tool of the table it names changed
 in (said by its one name, `qymcad_tooling::shown_tool`), the spindle on,
 the moves, the spindle off - written by `qymcad-post` for the controller of its setup, numbered by its place in
@@ -61,11 +61,15 @@ The tool "Engrave" (`engrave_tool.rs`) takes curves, texts and regions of one sk
 it is in hand, the CAD standing aside, or selected in the CAD before it is taken (`Workbench::looks`) - read by
 `qymcad_ops::sketch_runs` and carried into the frame of the part (`engraves.rs`), and cuts along them at the depth typed
 below them; its row "Engraving 1" reopens it, and Enter takes the sketch again as it stands.
-The Machining counts the records of its section (`Workbench::section_records`): the parts, the setups and the
-operations.
+The tool "Manual step" (`manual_tool.rs`) picks nothing: words for the machinist typed, the setup they stand in chosen
+on its bar, the last one made first; Enter puts the step last in the plan, read from one request by `manuals.rs`. Its
+row says its words and has no program of its own: the program of the operation it stands by says them ("Before this:
+...", past the last operation "After this: ..."). The operations are numbered among themselves, the steps not counted.
+The Machining counts the records of its section (`Workbench::section_records`): the parts, the setups, the
+operations and the manual steps.
 
-The row of an operation is carried in the list of the plan before or after another of its setup (`named::carried`,
-the operation of the section "operation-move"): the order they are cut in, as one step.
+The row of an operation or of a manual step is carried in the list of the plan before or after another of its setup
+(`named::carried`, the operation of the section "operation-move"): the order the work is done in, as one step.
 A contour runs along a chain of every copy picked, one to a copy, in the order the copies were first picked
 (`chain::chains_of`); a pocket clears inside the chain of one copy.
 A setup is written for a machine chosen first on the bar of "Set up" (the machines of the shelf after "No machine";

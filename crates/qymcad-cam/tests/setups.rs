@@ -4,6 +4,7 @@
 //! unmeasured, and a setup of such a part is refused until it is brought in again; a section of version 3 reads as it
 //! was written.
 
+#[expect(dead_code, reason = "each probe of the section takes what it needs of the shared parts")]
 mod common;
 
 use common::{Brought, bring_of, brought, chain, span};

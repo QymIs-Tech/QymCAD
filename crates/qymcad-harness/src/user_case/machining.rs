@@ -17,8 +17,8 @@ use crate::check::{StepKind, Watch};
 use crate::driver::Driver;
 use crate::error::DriverError;
 use crate::fixture::machining::{
-    RunEnds, RunOn, bring_in_at, machining_on, machining_section, plan_row_words, press_machining, run_on,
-    tool_row_words,
+    RowCarried, RunEnds, RunOn, bring_in_at, carry_plan_row, machining_on, machining_section, manual_step,
+    plan_row_words, press_machining, run_on, tool_row_words,
 };
 use crate::person::RowButton;
 
@@ -67,6 +67,11 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
     }
     let machine = choose_the_machine(driver, if housing.is_some() { 5 } else { 4 });
     watch.step(driver, "the setup of the housing written for the router of any size, chosen on its bar", machine);
+    let records = if housing.is_some() { 6 } else { 5 };
+    let typed = manual_step(driver, BY_HAND).and_then(|()| holds_files(driver, SectionHeld { sides: 3, records }));
+    watch.step(driver, "a manual step typed, standing last in the plan", typed);
+    let led = carry_the_step_first(driver);
+    watch.step(driver, "the manual step dragged above the first operation, which keeps its name", led);
     let written = write_the_setup(driver);
     watch.step(driver, "the programs of the setup written into a folder, one for each operation", written);
     let back_to_cad = press_machining(driver).map(|()| StepKind::Look);
@@ -99,21 +104,10 @@ fn carry_the_pocket_first(driver: &mut Driver) -> Result<StepKind, DriverError> 
         machining_section(driver)
             .map_or_else(Vec::new, |section| section.operations().map(|entry| entry.id.raw()).collect())
     };
-    let row = |driver: &Driver, key: qymcad_phrase::Key, place: u32| -> Result<egui::Rect, DriverError> {
-        let words = plan_row_words(driver, key, place);
-        driver.widget(&words).and_then(|node| node.bounds).ok_or(DriverError::NoSuchWords { words })
-    };
     let before = order(driver);
-    let pocket = row(driver, key!("cam-plan-pocket-row"), 2)?;
-    let contour = row(driver, key!("cam-plan-contour-row"), 1)?;
-    let path = crate::driver::DragPath {
-        from: pocket.center(),
-        to: egui::pos2(contour.center().x, contour.top() + 2.0),
-        button: crate::driver::Button::Primary,
-        steps: None,
-    };
-    driver.drag(&path)?;
-    driver.settle()?;
+    let pocket = plan_row_words(driver, key!("cam-plan-pocket-row"), 2);
+    let contour = plan_row_words(driver, key!("cam-plan-contour-row"), 1);
+    carry_plan_row(driver, RowCarried { row: &pocket, above: &contour })?;
     let carried = order(driver);
     let first_carried = before.len() == 2 && carried == vec![before[1], before[0]];
     if first_carried { Ok(StepKind::Edit) } else { Err(DriverError::OrderNotCarried { before, carried }) }
@@ -240,6 +234,21 @@ fn choose_the_machine(driver: &mut Driver, records: u32) -> Result<StepKind, Dri
         }
         other => Err(DriverError::MachineNotKept { kit: format!("{other:?}") }),
     }
+}
+
+/// The words of the manual step of the chain.
+const BY_HAND: &str = "Check the jaws";
+
+/// THE MANUAL STEP DRAGGED ABOVE THE POCKET, the first operation: it leads the plan, and the pocket is still the first
+/// operation by its name.
+fn carry_the_step_first(driver: &mut Driver) -> Result<StepKind, DriverError> {
+    let first = plan_row_words(driver, key!("cam-plan-pocket-row"), 1);
+    carry_plan_row(driver, RowCarried { row: BY_HAND, above: &first })?;
+    let section = machining_section(driver);
+    let lead = section.as_ref().and_then(|section| section.rows().next()).and_then(|entry| entry.row.manual());
+    let leads = lead.is_some_and(|step| step.words.as_str() == BY_HAND);
+    let words = if leads { first } else { BY_HAND.to_owned() };
+    if leads && driver.widget(&words).is_some() { Ok(StepKind::Edit) } else { Err(DriverError::NoSuchWords { words }) }
 }
 
 /// THE PROGRAMS OF THE SETUP WRITTEN: the button of its row pressed, a folder chosen - a file for every operation.

@@ -733,6 +733,9 @@ The fixtures of the Machining: a part brought into it, worked in. The one job ow
 - `pub(super) fn block_in_machining(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK BROUGHT INTO THE MACHINING: the block built, the Machining turned on, its top clicked and brought in, the Machining worked in with nothing selected.
 - `pub fn machining_section(driver: &Driver) -> Option<qymcad_cam::CamSection>` - THE DATA OF THE MACHINING the document holds now: empty while it holds none, `None` while its bytes do not read.
 - `pub fn plan_row_words(driver: &Driver, row: qymcad_phrase::Key, place: u32) -> String` - THE WORDS OF A ROW OF THE "WORK PLAN": the `place`-th (from 1) of the records named by `row` ("Contour 2").
+- `pub struct RowCarried` - A row of the "Work plan" carried above another: the words of each.
+- `pub fn carry_plan_row(driver: &mut Driver, carried: RowCarried<'_>) -> Result<(), DriverError>` - A ROW OF THE "WORK PLAN" DRAGGED onto the top edge of another, the program let come to rest: it stands before it.
+- `pub fn manual_step(driver: &mut Driver, words: &str) -> Result<(), DriverError>` - A MANUAL STEP PUT AFTER THE LAST ROW OF THE PLAN: its tool taken, `words` typed, Enter.
 - `pub fn tool_row_words(driver: &Driver, tool: &qymcad_cam::CamTool) -> String` - THE WORDS OF THE ROW OF `tool` in the panel of the tools: its number and its cutter ("T1 Flat end mill 6 mm, 2 flutes").
 
 ## `qymcad_harness::fixture`
@@ -1100,6 +1103,8 @@ THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of
 - `fn engrave_the_sketch(driver: &mut Driver, housing: AnyId) -> Result<(), DriverError>` - THE SKETCH OF THE HOUSING ENGRAVED, SELECTED BEFORE THE COMMAND: the CAD worked in, the housing stepped into and the sketch it was extruded from - on XY, level in the setup - selected by its row of the tree, the Machining chosen again, "Engrave" taken - it takes the sketch at once, every run of its curves - and Enter.
 - `fn change_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE SETUP REOPENED FROM ITS ROW OF THE PLAN AND CHANGED: its row double-clicked, its side margin typed 5, Enter - the one setup has the side margin 5.
 - `fn choose_the_machine(driver: &mut Driver, records: u32) -> Result<StepKind, DriverError>` - THE MACHINE CHOSEN FOR THE SETUP: its row double-clicked, the router of any size chosen in the group "Machine" of its bar, Enter - the setup keeps a copy of the machine and of its controller, two side files more, `records` records.
+- `const BY_HAND: &str` - The words of the manual step of the chain.
+- `fn carry_the_step_first(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE MANUAL STEP DRAGGED ABOVE THE POCKET, the first operation: it leads the plan, and the pocket is still the first operation by its name.
 - `fn write_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE PROGRAMS OF THE SETUP WRITTEN: the button of its row pressed, a folder chosen - a file for every operation.
 - `fn the_housing_brought(driver: &mut Driver) -> Result<StepKind, DriverError>` - Whether the one part brought in is the housing - its copy as wide, deep and tall as the housing - and the section holds it alone.
 - `fn holds(driver: &mut Driver, records: u32) -> Result<StepKind, DriverError>` - Whether the Machining's section holds the one copy and `records` records (the part, then its setup).

@@ -33,7 +33,7 @@ use crate::chain::{ChainRead, SectionHeld};
 use crate::command::{BarCommand, bar_row};
 use crate::cuts::{CHAIN, CutSort, DEPTH, DIAMETER, INSIDE, STEP, STEPOVER, operation_asked};
 use crate::laid::copy_item;
-use crate::named::{PlanRecord, kind_of, record_of};
+use crate::named::{PlanRecord, RowSort, kind_of, record_of};
 use crate::path_view::path_in_world;
 use crate::section::{CamStep, held_in};
 use crate::tool_parts::{CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, bounded_spec, checked, section_draft};
@@ -184,7 +184,7 @@ impl CutTool {
         }
         let spec = ToolSpec {
             id: qymcad_tool::kit::tool_id(bench, words.code)?,
-            head: head(words.name, OperationId::icon(sort.operation()), words.article)?,
+            head: head(words.name, OperationId::icon(RowSort::Operation(sort.operation())), words.article)?,
             flow: Flow::Command,
             modes: Vec::new(),
             switches,
@@ -199,7 +199,7 @@ impl CutTool {
                 ProductKind::Section(change.clone()),
             ])?),
             // a cut of the sort reopened by a double click on its row of the plan
-            reopens: vec![Reopens::AddOn(kind_of::<OperationId>(sort.operation()))],
+            reopens: vec![Reopens::AddOn(kind_of::<OperationId>(RowSort::Operation(sort.operation())))],
             remembers: Remember::ModesAndFields,
             box_place: BoxPlace::ByPicks,
             preview: PreviewKind::InputsOnly,

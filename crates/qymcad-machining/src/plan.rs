@@ -1,10 +1,10 @@
 //! The panel "Work plan": the parts brought into the machining, each with its mark when its part changed in the CAD or
-//! was deleted there, its button that brings it in again and its cross that takes it out; the setups and the
-//! operations, each reopened by a double click and removed by its cross, an engraving marked when its sketch changed.
-//! The one job owned here: the rows of the plan read off the Machining's section, and the requests on the section its
-//! buttons make.
+//! was deleted there, its button that brings it in again and its cross that takes it out; the setups and the operations
+//! with the manual steps between them, each reopened by a double click and removed by its cross, an engraving marked
+//! when its sketch changed. The one job owned here: the rows of the plan read off the Machining's section, and the
+//! requests on the section its buttons make.
 
-use qymcad_cam::{Drift, Fingerprint, ImportedPart, OperationId, PartEntry, Seen, SetupId, drift};
+use qymcad_cam::{CamSection, Drift, Fingerprint, ImportedPart, OperationId, PartEntry, PlanRow, Seen, SetupId, drift};
 use qymcad_doc::SideFile;
 use qymcad_doc::{AnyId, ItemRef, display_name, shown_name};
 use qymcad_math::Bits128;
@@ -17,7 +17,9 @@ use qymcad_tool::{
     WorkbenchId,
 };
 
-use crate::named::{Named, OperationSort, PlanRecord, SetupSort, opened, record_row, removed};
+use crate::named::{
+    Named, OperationSort, PlanRecord, RowSort, SetupSort, opened, operation_name, record_row, removed, setup_name,
+};
 use crate::section::{CamStep, held_in};
 
 /// The code of the list of the parts.
@@ -126,19 +128,46 @@ pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, code: &SectionCode
     }
     let Ok(id) = RowCode::new(PARTS) else { return Vec::new() };
     let mut rows = vec![UiRow::List(ListRow { id, items, picks: vec![WantKind::Body], carry: ListCarry::Fixed })];
-    rows.extend(record_list(section.setups().map(|entry| Named { id: entry.id, sort: SetupSort::Setup }), &standing));
-    let operations = section.operations().map(|entry| Named { id: entry.id, sort: OperationSort::of(&entry.op.kind) });
-    rows.extend(record_list(operations, &standing));
+    let setups = section.setups().enumerate().map(|(place, entry)| RecordShown {
+        named: Named { id: entry.id, sort: SetupSort::Setup },
+        text: setup_name(place),
+    });
+    rows.extend(record_list(setups, &standing));
+    rows.extend(record_list(work_rows(&section), &standing));
     rows
+}
+
+/// A record and the words its row shows.
+struct RecordShown<R: PlanRecord> {
+    named: Named<R>,
+    text: Phrase,
+}
+
+/// The operations with the manual steps between them, in the order of the plan: an operation by its kind and its place
+/// among the operations, a manual step by its own words.
+fn work_rows(section: &CamSection) -> impl Iterator<Item = RecordShown<OperationId>> + '_ {
+    let mut place = 0;
+    section.rows().map(move |entry| {
+        let text = match entry.row {
+            PlanRow::Operation(op) => {
+                let name = operation_name(place, OperationSort::of(&op.kind));
+                place += 1;
+                name
+            }
+            PlanRow::Manual(step) => {
+                Phrase::new(key!("cam-plan-manual-row")).with("words", Arg::Text(step.words.as_str().to_owned()))
+            }
+        };
+        RecordShown { named: Named { id: entry.id, sort: RowSort::of(entry.row) }, text }
+    })
 }
 
 /// The list of the plan of `records`, in their order, each with the mark the last rebuild left standing on it; none
 /// while there is none.
-fn record_list<R: PlanRecord>(records: impl Iterator<Item = Named<R>>, standing: &[&Watched]) -> Option<UiRow> {
+fn record_list<R: PlanRecord>(records: impl Iterator<Item = RecordShown<R>>, standing: &[&Watched]) -> Option<UiRow> {
     let items: Vec<ListItem> = records
-        .enumerate()
-        .filter_map(|(place, named)| {
-            let mut row = record_row(place, named)?;
+        .filter_map(|shown| {
+            let mut row = record_row(shown.named, shown.text)?;
             row.extras.mark =
                 standing.iter().find(|watched| watched.about == row.id).and_then(|watched| watched.notice.clone());
             Some(row)
@@ -180,11 +209,7 @@ pub(crate) fn row_request(view: &BenchView<'_>, ask: &RowAsk<'_>, picked: &ListP
     // the part named by the body it was copied from: one part to a body
     let value = SlotValue::Item(Picked::whole(ItemRef::Body(part.part.source.body)));
     Some(BenchAsk::Section(SectionRequest {
-        bench: ask.bench.clone(),
-        op: OpCode::new(ask.step.code()).ok()?,
-        choices: Vec::new(),
-        switches: Vec::new(),
-        values: Vec::new(),
         picks: vec![SlotPut { slot: SlotKey::new(PART_SLOT).ok()?, value }],
+        ..SectionRequest::of(ask.bench, &OpCode::new(ask.step.code()).ok()?)
     }))
 }

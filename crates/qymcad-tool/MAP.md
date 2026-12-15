@@ -790,7 +790,7 @@ Taking a tool and putting it down: the one door each, whatever the origin (a but
 - `pub(super) fn put_down(host: &mut ToolHost, why: PutDownWhy) -> Vec<HostEffect>` - Puts the tool in hand down.
 - `pub(super) fn park(host: &mut ToolHost) -> Vec<HostEffect>` - The view a tool of the view made, applied by Enter, left on: the tool goes out of hand and stands, its bar and box shown while nothing is in hand, as the released section stayed on after Enter with its Flip, its numbers and its Close (`PlaneTools::put_down`, `plane_tool_described`); it says what the step came to ([`crate::Derived::said_done`]: "The section is on", `vp-section-on`).
 - `pub(super) fn fresh_again(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEffect>` - The tool starts again, empty, with the modes it was taken with and what it keeps: after an Apply of a tool that starts fresh, and at the end of a drawing chain.
-- `pub(super) fn restart(host: &mut ToolHost, state: crate::ToolState, view: &HostView<'_>) -> Vec<HostEffect>` - The tool goes on in `state` after an Apply: its last request and preview forgotten, its stage worked out again.
+- `pub(super) fn restart(host: &mut ToolHost, state: crate::ToolState, view: &HostView<'_>) -> Vec<HostEffect>` - The tool goes on in `state` after an Apply: its last request and preview forgotten, its stage worked out again, and the keyboard owed to the first field of its box as at its take: the next words or number are typed at once.
 - `impl ToolHost`
   - `pub(crate) fn makes_view(&self, tool: &crate::ToolId) -> bool` - Whether `tool` changes only the view (a section): what its command pressed again puts away even when the tool is no longer in hand, its view standing.
 - `fn again(mut state: crate::ToolState, target: crate::ReopenTarget, read: &crate::ToolRead<'_>) -> crate::ToolState` - A STATE REOPENED MADE A NEW OPERATION, on the part worked in: nothing edited; the body it works on, and its faces, edges, vertices and the axes on them, taken again on the body that part ends in now, an element by its name where that body holds it; one it does not hold is let go and the tool waits for a click there, as the released paste found the face again on the current body or waited (`paste_feature`, `current_body`).
@@ -956,8 +956,10 @@ THE LIVE CHOICES OF A BAR: a mode group whose choices are data of the take (the 
 
 - `pub struct LiveChoices` - The choices a tool gives a mode group for this take in place of the spec's ([`Derived::choices`]): the spec holds the one choice a fresh take opens on, the take every choice the data holds now.
 - `pub struct LiveChoice` - One live choice: its key, and the name it shows.
+- `impl LiveChoice`
+  - `pub fn coded(key: &ChoiceKey) -> LiveChoice` - The choice `key` named by its own code: a thing of the shelf gone, its id all that is known of it.
 - `impl LiveChoices`
-  - `pub fn keeping(group: ModeKey, choices: Vec<LiveChoice>, chosen: Option<&ChoiceKey>) -> LiveChoices` - THE CHOICES `choices` OF `group`, the one `chosen` kept among them by its key when the data no longer holds it (a setup reopened whose controller's file is gone), so the bar shows what the state holds: the one rule of a live choice gone.
+  - `pub fn keeping(group: ModeKey, choices: Vec<LiveChoice>, chosen: Option<LiveChoice>) -> LiveChoices` - THE CHOICES `choices` OF `group`, the one `chosen` kept among them when the data no longer holds its key (a setup reopened whose controller's file is gone), under the name it comes with, so the bar shows what the state holds: the one rule of a live choice gone.
 - `impl Derived`
   - `pub fn choices_of(&self, group: &ModeGroup) -> Vec<ModeChoice>` - THE CHOICES OF `group` FOR THIS TAKE: the live ones the tool gave, else - none given, or none in them - the spec's.
   - `pub fn choice_words(&self, group: &ModeKey, choice: &ModeChoice) -> OptionShown` - THE WORDS OF A CHOICE of `group` as the bar shows them: the tool's for this take when it gave them, a live choice's name, else the choice's own.
@@ -1384,6 +1386,7 @@ The state of a tool in hand: what its modes and switches are set to, what its sl
   - `pub fn numbers(&self) -> Vec<f64>` - The numbers of a record written by [`Memo::of_numbers`], in their order; a record whose length is no whole number of numbers reads as none.
 - `pub struct Preset` - Modes and switches a command presets (Cut is Extrude with the operation Cut; Rigid joint is Joint of kind Rigid).
 - `pub struct FieldSet` - A typed value for a field.
+- `pub struct WordsSet` - The text of one field of words ([`crate::FieldValue::Words`]), as a request carries it.
 - `pub struct Remembered` - What a tool kept from its last use, for its next take: kept in the workbench's settings, per tool.
 - `pub enum InputRef` - Where in a tool a refusal lands: a field, a slot, a mode group, or the tool as a whole (its plate).
 - `impl Shown`
@@ -1407,6 +1410,8 @@ WHAT A TOOL MAKES: the draft of its request, what it still waits for, and the pr
   - `pub fn request(&self) -> Option<&OpRequest>` - The change of the document the product is, when it is one.
 - `pub enum ViewRequest` - A change of the view a tool asks for.
 - `pub struct SectionRequest` - A change of an add-on's own section, as its tool asks for it: the operation of the add-on and what the tool holds.
+- `impl SectionRequest`
+  - `pub fn of(bench: &WorkbenchId, op: &OpCode) -> SectionRequest` - THE REQUEST OF THE OPERATION `op` OF `bench` ON NOTHING YET: no choice, switch, value, text or pick - what a tool or a row holds is put over it.
 
 ## `qymcad_tool::tool`
 

@@ -91,14 +91,14 @@ pub enum CamRefusal {
     MarginOutOfRange,
     /// A work offset of 0.
     NoSuchOffset,
-    /// No operation of this id.
+    /// No row of the plan of this id, or one of another kind: an operation asked as a manual step.
     NoSuchOperation {
         /// The id asked.
         operation: OperationId,
     },
-    /// The operation is as asked: nothing to change.
+    /// The row of the plan is as asked: nothing to change.
     OperationUnchanged {
-        /// The operation.
+        /// The row.
         operation: OperationId,
     },
     /// A change asks the operation to become another kind: a contour stays a contour, a pocket a pocket.
@@ -139,6 +139,13 @@ pub enum CamRefusal {
     CurvesBroken,
     /// Operations asked to be added as one step, and none among them.
     NothingToAdd,
+    /// A manual step of no words.
+    StepBlank,
+    /// The words of a manual step are too long.
+    StepTooLong {
+        /// The most characters they hold.
+        most: u32,
+    },
     /// The holes of a drilling are of two diameters: one drill makes one.
     HolesOfTwoDiameters,
     /// The drill is wider than a hole it drills.
@@ -230,6 +237,10 @@ impl Said for CamRefusal {
             CamRefusal::ToolUnchanged { .. } => Phrase::new(key!("cam-tool-unchanged")),
             CamRefusal::ToolTwice { .. } => Phrase::new(key!("cam-tool-twice")),
             CamRefusal::NothingToAdd => Phrase::new(key!("cam-nothing-to-add")),
+            CamRefusal::StepBlank => Phrase::new(key!("cam-manual-blank")),
+            CamRefusal::StepTooLong { most } => {
+                Phrase::new(key!("cam-manual-too-long")).with("most", Arg::count(*most))
+            }
             CamRefusal::CurvesBroken => Phrase::new(key!("cam-curves-broken")),
             CamRefusal::HolesOfTwoDiameters => Phrase::new(key!("cam-holes-two-diameters")),
             CamRefusal::DrillWiderThanHole { drill, hole } => Phrase::new(key!("cam-drill-wider-than-hole"))
@@ -285,6 +296,8 @@ impl Said for CamRefusal {
             | CamRefusal::ToolUnchanged { .. }
             | CamRefusal::ToolTwice { .. }
             | CamRefusal::NothingToAdd
+            | CamRefusal::StepBlank
+            | CamRefusal::StepTooLong { .. }
             | CamRefusal::CurvesBroken
             | CamRefusal::HolesOfTwoDiameters
             | CamRefusal::DrillWiderThanHole { .. }

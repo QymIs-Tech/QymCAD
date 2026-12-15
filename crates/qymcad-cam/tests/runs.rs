@@ -1,10 +1,11 @@
 //! THE CAM SECTION OVER ANY RUN OF OPERATIONS: bringing parts in, bringing one in again and taking one out, making,
-//! changing and removing setups, adding, changing and removing operations, in any order, on any bodies, keep after
-//! every step: one part per body of the CAD, ids never given twice, the side files of the add-on's section exactly the
-//! copies of the parts, its main bytes the section read back, every setup of parts the section holds with its stock
-//! around every one of them, every operation of a setup it holds and on a part of that setup; a refused operation
-//! changes nothing and is refused exactly when its check says so. The bytes of a section read back as written, older
-//! versions read through their steps, and bytes of a later version or no section are refused in words.
+//! changing and removing setups, adding, changing, carrying and removing operations and manual steps, in any order, on
+//! any bodies, keep after every step: one part per body of the CAD, ids never given twice, the side files of the
+//! add-on's section exactly the copies of the parts, its main bytes the section read back, every setup of parts the
+//! section holds with its stock around every one of them, every row of the plan of a setup it holds, an operation on a
+//! part of that setup; a refused operation changes nothing and is refused exactly when its check says so. The bytes of
+//! a section read back as written, older versions read through their steps, and bytes of a later version or no section
+//! are refused in words.
 
 #[expect(dead_code, reason = "each probe of the section takes what it needs of the shared parts")]
 mod common;
@@ -16,10 +17,10 @@ use proptest::prelude::*;
 use qymcad_cam::{
     Bring, CamOp, CamRefusal, CamSection, CamTool, ChainEdge, ChainTaken, ContourRecord, CopyHeld, CurveRun,
     CurvesTaken, DrillRecord, EngraveRecord, HoleEndKept, HoleTaken, HolesTaken, ImportAsk, IslandTaken, KitBytes,
-    KitPart, Made, Margins, MarginsAsked, OperationChangeAsk, OperationDraft, OperationId, OperationKind,
-    OperationMoveAsk, PartCopyId, PartExtent, PartSource, PocketRecord, RecordOp, ReimportAsk, RemoveAsk, ResourceText,
-    RowPlace, SECTION_VERSION, Setup, SetupAsk, SetupChangeAsk, SetupId, SetupKit, SetupSide, SketchSource, ZeroAt,
-    apply, check, copy_name, kit_name, read_section, write_section,
+    KitPart, Made, ManualChangeAsk, ManualStep, Margins, MarginsAsked, OperationChangeAsk, OperationDraft, OperationId,
+    OperationKind, OperationMoveAsk, PartCopyId, PartExtent, PartSource, PocketRecord, RecordOp, ReimportAsk,
+    RemoveAsk, ResourceText, RowPlace, SECTION_VERSION, Setup, SetupAsk, SetupChangeAsk, SetupId, SetupKit, SetupSide,
+    SketchSource, StepWords, ZeroAt, apply, check, copy_name, kit_name, read_section, write_section,
 };
 use qymcad_curve2::{Closure, Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, ComponentRec, Id, IdAlloc, Name, NameId, Node, Section};
@@ -114,11 +115,15 @@ enum OpDraw {
     AddOperation(OperationDraw),
     /// Operations drawn, added as one step.
     AddOperations(Vec<OperationDraw>),
-    /// An operation by its place among the operations (or past them), made of the operation drawn.
+    /// A row by its place among the rows of the plan (or past them), made of the operation drawn.
     ChangeOperation { id: u64, op: OperationDraw },
-    /// An operation by its place among the operations (or past them).
+    /// A manual step in a setup by its place.
+    AddManual { setup: u64 },
+    /// A row by its place among the rows of the plan (or past them), made a manual step of the setup drawn.
+    ChangeManual { id: u64, setup: u64 },
+    /// A row by its place among the rows of the plan (or past them).
     RemoveOperation { id: u64 },
-    /// An operation by its place carried before or after another by its place.
+    /// A row by its place carried before or after another by its place.
     MoveOperation { id: u64, onto: u64, place: RowPlace },
 }
 
@@ -219,6 +224,8 @@ fn op_draw() -> impl Strategy<Value = OpDraw> {
         operation_draw().prop_map(OpDraw::AddOperation),
         prop::collection::vec(operation_draw(), 0..3).prop_map(OpDraw::AddOperations),
         (0u64..3, operation_draw()).prop_map(|(id, op)| OpDraw::ChangeOperation { id, op }),
+        (0u64..3).prop_map(|setup| OpDraw::AddManual { setup }),
+        (0u64..3, 0u64..3).prop_map(|(id, setup)| OpDraw::ChangeManual { id, setup }),
         (0u64..3).prop_map(|id| OpDraw::RemoveOperation { id }),
         (0u64..3, 0u64..3, prop_oneof![Just(RowPlace::Before), Just(RowPlace::After)])
             .prop_map(|(id, onto, place)| OpDraw::MoveOperation { id, onto, place }),
@@ -344,6 +351,11 @@ fn op_of(world: &World, section: &CamSection, draw: &OpDraw) -> CamOp {
             id: pick_operation(section, *id),
             op: operation_of(section, *op),
         })),
+        OpDraw::AddManual { setup } => CamOp::Record(RecordOp::AddManual(step_of(section, *setup))),
+        OpDraw::ChangeManual { id, setup } => CamOp::Record(RecordOp::ChangeManual(ManualChangeAsk {
+            id: pick_operation(section, *id),
+            step: step_of(section, *setup),
+        })),
         OpDraw::RemoveOperation { id } => CamOp::Record(RecordOp::RemoveOperation(pick_operation(section, *id))),
         OpDraw::MoveOperation { id, onto, place } => CamOp::Record(RecordOp::MoveOperation(OperationMoveAsk {
             id: pick_operation(section, *id),
@@ -359,9 +371,14 @@ fn pick_setup(section: &CamSection, place: u64) -> SetupId {
     usize::try_from(place).ok().and_then(|place| held.get(place).copied()).unwrap_or(SetupId::of_raw(u64::MAX))
 }
 
-/// An operation of the section by its place, or an id no operation holds.
+/// A manual step in the setup at the place `setup`.
+fn step_of(section: &CamSection, setup: u64) -> ManualStep {
+    ManualStep { setup: pick_setup(section, setup), words: StepWords::new("turn the clamp").expect("words") }
+}
+
+/// A row of the plan of the section by its place, or an id no row holds.
 fn pick_operation(section: &CamSection, place: u64) -> OperationId {
-    let held: Vec<OperationId> = section.operations().map(|entry| entry.id).collect();
+    let held: Vec<OperationId> = section.rows().map(|entry| entry.id).collect();
     usize::try_from(place).ok().and_then(|place| held.get(place).copied()).unwrap_or(OperationId::of_raw(u64::MAX))
 }
 

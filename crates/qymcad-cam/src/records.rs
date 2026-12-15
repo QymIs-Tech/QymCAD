@@ -1,13 +1,14 @@
 //! The operations on the records of the CAM section that copy no shape: make, change and remove a setup; add, change
-//! and remove an operation of a setup. The one job owned here: the check of each and the change of the section it
-//! makes, and the one check of a record of an operation, for an operation of the section and for a file read.
+//! and remove an operation of a setup or a manual step between them. The one job owned here: the check of each and the
+//! change of the section it makes, and the one check of a record of an operation, for an operation of the section and
+//! for a file read.
 
 use qymcad_doc::{SideName, SidePut};
 
 use crate::kit::{KitAsked, kit_files, kit_refused, kit_step};
 use crate::{
-    CamOperation, CamRefusal, CamSection, CamTool, CamToolId, KitBytes, Made, OperationDraft, OperationId,
-    OperationKind, Setup, SetupId,
+    CamOperation, CamRefusal, CamSection, CamTool, CamToolId, KitBytes, Made, ManualStep, OperationDraft, OperationId,
+    OperationKind, PlanRow, Setup, SetupId,
 };
 
 /// A setup asked: what it is made of, and the bytes of the machine and the controller to keep a copy of, if a copy is
@@ -60,7 +61,7 @@ impl RecordStep {
     }
 }
 
-/// Where an operation is carried to in the order of its setup: before the one it is let go on, or after it.
+/// Where a row of the plan is carried to in the order of its setup: before the one it is let go on, or after it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RowPlace {
     /// Before it.
@@ -69,12 +70,13 @@ pub enum RowPlace {
     After,
 }
 
-/// Carry the operation `id` before or after the operation `onto` of its setup: the order they are cut in.
+/// Carry the row `id` of the plan - an operation or a manual step - before or after the row `onto` of its setup: the
+/// order the work is done in.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OperationMoveAsk {
-    /// The operation carried.
+    /// The row carried.
     pub id: OperationId,
-    /// The operation it is let go on.
+    /// The row it is let go on.
     pub onto: OperationId,
     /// Before it or after it.
     pub place: RowPlace,
@@ -89,14 +91,23 @@ pub struct OperationChangeAsk {
     pub op: OperationDraft,
 }
 
-/// An operation on a setup or an operation of the section.
+/// Change the manual step `id` to `step`: its place in the plan kept.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ManualChangeAsk {
+    /// Which.
+    pub id: OperationId,
+    /// What it is now.
+    pub step: ManualStep,
+}
+
+/// An operation on a setup or a row of the plan of the section.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RecordOp {
     /// Make a setup.
     AddSetup(SetupAsk),
     /// Change a setup.
     ChangeSetup(SetupChangeAsk),
-    /// Remove a setup and its operations.
+    /// Remove a setup and the rows of the plan that stand in it.
     RemoveSetup(SetupId),
     /// Add an operation after the last, its tool found in the table or put in.
     AddOperation(OperationDraft),
@@ -104,9 +115,13 @@ pub enum RecordOp {
     AddOperations(Vec<OperationDraft>),
     /// Change an operation.
     ChangeOperation(OperationChangeAsk),
-    /// Remove an operation.
+    /// Add a manual step after the last row of the plan.
+    AddManual(ManualStep),
+    /// Change a manual step.
+    ChangeManual(ManualChangeAsk),
+    /// Remove a row of the plan, an operation or a manual step.
     RemoveOperation(OperationId),
-    /// Carry an operation to another place in the order of its setup.
+    /// Carry a row of the plan, an operation or a manual step, to another place in the order of its setup.
     MoveOperation(OperationMoveAsk),
     /// Change a tool of the table: every operation naming it cuts with the tool as it is now.
     ChangeTool(ToolChangeAsk),
@@ -146,22 +161,33 @@ pub(crate) fn refused(section: &CamSection, op: &RecordOp) -> Option<CamRefusal>
         },
         RecordOp::ChangeOperation(ask) => operation_change_refused(section, ask),
         RecordOp::RemoveOperation(id) => {
-            section.operation(*id).is_none().then_some(CamRefusal::NoSuchOperation { operation: *id })
+            section.row(*id).is_none().then_some(CamRefusal::NoSuchOperation { operation: *id })
         }
+        RecordOp::AddManual(step) => section.step_refused(step),
+        RecordOp::ChangeManual(ask) => step_change_refused(section, ask),
         RecordOp::MoveOperation(ask) => move_refused(section, *ask),
         RecordOp::ChangeTool(ask) => tool_change_refused(section, ask),
         RecordOp::RemoveTool(id) => tool_removal_refused(section, *id),
     }
 }
 
-/// Why the operation of `ask` may not be carried: either gone, the two of other setups, or carried where it stands in
+/// Why the manual step of `ask` may not change: no step of its id, asked as it is, or its setup gone.
+fn step_change_refused(section: &CamSection, ask: &ManualChangeAsk) -> Option<CamRefusal> {
+    match section.row(ask.id).and_then(PlanRow::manual) {
+        None => Some(CamRefusal::NoSuchOperation { operation: ask.id }),
+        Some(held) if *held == ask.step => Some(CamRefusal::OperationUnchanged { operation: ask.id }),
+        Some(_) => section.step_refused(&ask.step),
+    }
+}
+
+/// Why the row of `ask` may not be carried: either gone, the two of other setups, or carried where it stands in
 /// the plan.
 fn move_refused(section: &CamSection, ask: OperationMoveAsk) -> Option<CamRefusal> {
-    let Some(held) = section.operation(ask.id) else { return Some(CamRefusal::NoSuchOperation { operation: ask.id }) };
-    let Some(onto) = section.operation(ask.onto) else {
+    let Some(held) = section.row(ask.id) else { return Some(CamRefusal::NoSuchOperation { operation: ask.id }) };
+    let Some(onto) = section.row(ask.onto) else {
         return Some(CamRefusal::NoSuchOperation { operation: ask.onto });
     };
-    if held.setup != onto.setup {
+    if held.setup() != onto.setup() {
         return Some(CamRefusal::CarriedAcrossSetups { operation: ask.onto });
     }
     section.carried_to(ask).is_none().then_some(CamRefusal::OperationUnchanged { operation: ask.id })
@@ -285,8 +311,17 @@ pub(crate) fn applied(section: &mut CamSection, op: &RecordOp) -> Result<RecordS
             put_draft(section, ask.id, &ask.op)?;
             Ok(RecordStep::of(Made::Operation(ask.id)))
         }
+        RecordOp::AddManual(step) => {
+            let id = section.fresh_operation().ok_or(CamRefusal::NoMoreIds)?;
+            section.put_row(id, PlanRow::Manual(step.clone()));
+            Ok(RecordStep::of(Made::Operation(id)))
+        }
+        RecordOp::ChangeManual(ask) => {
+            section.put_row(ask.id, PlanRow::Manual(ask.step.clone()));
+            Ok(RecordStep::of(Made::Operation(ask.id)))
+        }
         RecordOp::RemoveOperation(id) => {
-            section.take_operation(*id).ok_or(CamRefusal::NoSuchOperation { operation: *id })?;
+            section.take_row(*id).ok_or(CamRefusal::NoSuchOperation { operation: *id })?;
             Ok(RecordStep::of(Made::Nothing))
         }
         RecordOp::ChangeTool(ask) => {
@@ -294,7 +329,7 @@ pub(crate) fn applied(section: &mut CamSection, op: &RecordOp) -> Result<RecordS
             Ok(RecordStep::of(Made::Tool(ask.id)))
         }
         RecordOp::MoveOperation(ask) => {
-            section.move_operation(*ask);
+            section.move_row(*ask);
             Ok(RecordStep::of(Made::Operation(ask.id)))
         }
         RecordOp::RemoveTool(id) => {
@@ -307,7 +342,7 @@ pub(crate) fn applied(section: &mut CamSection, op: &RecordOp) -> Result<RecordS
 /// The draft `op` put under `id`, its tool found in the table or put in.
 fn put_draft(section: &mut CamSection, id: OperationId, op: &OperationDraft) -> Result<(), CamRefusal> {
     let tool = section.tool_for(&op.tool).ok_or(CamRefusal::NoMoreIds)?;
-    section.put_operation(id, op.clone().operation(tool));
+    section.put_row(id, PlanRow::Operation(Box::new(op.clone().operation(tool))));
     Ok(())
 }
 
@@ -330,6 +365,12 @@ impl OperationDraft {
 }
 
 impl CamSection {
+    /// Why the manual step `step` may not stand in the plan: its setup is not held; its words were checked as they were
+    /// made ([`crate::StepWords::new`]).
+    pub(crate) fn step_refused(&self, step: &ManualStep) -> Option<CamRefusal> {
+        self.setup(step.setup).is_none().then_some(CamRefusal::NoSuchSetup { setup: step.setup })
+    }
+
     /// The check of an operation the section holds: its tool held in the table, then its record
     /// ([`CamSection::record_refused`]).
     pub(crate) fn held_refused(&self, op: &CamOperation, age: ChainAge) -> Option<CamRefusal> {

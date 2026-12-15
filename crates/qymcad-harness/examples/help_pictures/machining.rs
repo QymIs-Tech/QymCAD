@@ -44,6 +44,22 @@ pub(super) fn contour_made(driver: &mut Driver) -> Result<(), String> {
     contour_on_setup(driver, RunEnds::Applied)
 }
 
+/// The block on its setup with two contours made, the manual step between them reopened by a double click on its row:
+/// its words in the field, its setup on the bar.
+pub(super) fn manual_step_in_hand(driver: &mut Driver) -> Result<(), String> {
+    contour_on_setup(driver, RunEnds::Applied)?;
+    let top = qymcad_tool::Aim::Face(qymcad_tool::kit::BLOCK.top());
+    qymcad_harness::run_on(driver, RunOn { aim: &top, command: code!("contour"), ends: RunEnds::Applied })
+        .map_err(said)?;
+    let words = "Turn the clamp";
+    qymcad_harness::manual_step(driver, words).map_err(said)?;
+    let second = qymcad_harness::plan_row_words(driver, qymcad_phrase::key!("cam-plan-contour-row"), 2);
+    let carried = qymcad_harness::RowCarried { row: words, above: &second };
+    qymcad_harness::carry_plan_row(driver, carried).map_err(said)?;
+    driver.double_click_words(words).map_err(said)?;
+    driver.settle().map_err(said)
+}
+
 /// "Cut contour" run on the top of the copy of the block on its setup, ending as `ends` says.
 fn contour_on_setup(driver: &mut Driver, ends: RunEnds) -> Result<(), String> {
     Fixture::BlockOnSetup.build(driver).map_err(said)?;

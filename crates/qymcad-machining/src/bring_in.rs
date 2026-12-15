@@ -148,14 +148,7 @@ impl Tool for BringIn {
         if picks.is_empty() {
             return Draft::Waiting(Wanted::Slot(self.bodies.clone()));
         }
-        Draft::Ready(Product::Section(SectionRequest {
-            bench: self.bench.clone(),
-            op: self.op.clone(),
-            choices: Vec::new(),
-            switches: Vec::new(),
-            values: Vec::new(),
-            picks,
-        }))
+        Draft::Ready(Product::Section(SectionRequest { picks, ..SectionRequest::of(&self.bench, &self.op) }))
     }
 
     fn back(&self, state: &ToolState) -> Back {

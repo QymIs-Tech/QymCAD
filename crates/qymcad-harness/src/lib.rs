@@ -48,8 +48,8 @@ pub use driver::{
 };
 pub use error::{DriverError, StillRuns};
 pub use fixture::machining::{
-    RunEnds, RunOn, bring_in_at, engrave_at, machining_on, machining_section, plan_row_words, press_machining, run_on,
-    seen_on_last_sketch, tool_row_words,
+    RowCarried, RunEnds, RunOn, bring_in_at, carry_plan_row, engrave_at, machining_on, machining_section, manual_step,
+    plan_row_words, press_machining, run_on, seen_on_last_sketch, tool_row_words,
 };
 pub use fixture::{
     Corners, Fixture, PARAMETER, PARAMETER_VALUE, Parameter, Place, Round, Setup, block, circle, cylinder, extrude,

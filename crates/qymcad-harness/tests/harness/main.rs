@@ -35,6 +35,7 @@ mod machining;
 mod machining_contour;
 mod machining_drill;
 mod machining_engrave;
+mod machining_manual;
 mod machining_outline;
 mod machining_pick;
 mod machining_pocket;
@@ -366,6 +367,21 @@ pub(crate) fn applied_on_top(driver: &mut Driver, command: qymcad_tool::Code) {
 pub(crate) fn write_pressed(driver: &mut Driver, words: &str) {
     let button = qymcad_harness::RowButton { words, glyph: egui_phosphor::regular::FILE_ARROW_DOWN };
     driver.press_row_button(button).expect("the button that writes pressed");
+}
+
+/// The programs of the setup standing `place`-th in the plan from 1 asked for by the button of its row.
+pub(crate) fn write_the_setup(driver: &mut Driver, place: u32) {
+    let words = qymcad_harness::plan_row_words(driver, qymcad_phrase::key!("cam-plan-setup-row"), place);
+    write_pressed(driver, &words);
+}
+
+/// The names of the files of `folder`, in order.
+pub(crate) fn names_in(folder: &Path) -> Vec<String> {
+    let entries = std::fs::read_dir(folder).expect("the folder of the files");
+    let mut names: Vec<String> =
+        entries.map(|entry| entry.expect("a file").file_name().to_string_lossy().into_owned()).collect();
+    names.sort();
+    names
 }
 
 /// A file of a resource of the person's: its kind, its name in the folder of that kind and its text.

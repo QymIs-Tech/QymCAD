@@ -37,10 +37,10 @@ pub enum BoxKeyboard {
     /// Into the first field of the box, its value selected, each time the box comes up (the box of every shape a
     /// drawing tool lays or reopens), or is made anew by a way chosen ([`Derived::box_anew_on`]).
     FirstField,
-    /// Into the first field the box shows, its value selected, once per take: at once where the box stands at the
-    /// take, after the pick a field waits for (the sizes of a hole at the face clicked). A view borrowed to pick on
-    /// (the sheet laid flat for its contours) lets it go, as the released command box stood only over the model and
-    /// the pick of contours dropped its focus (`enter_contour_pick`).
+    /// Into the first field the box shows, its value selected, once per take and again when the tool goes on after its
+    /// step: at once where the box stands at the take, after the pick a field waits for (the sizes of a hole at the
+    /// face clicked). A view borrowed to pick on (the sheet laid flat for its contours) lets it go, as the released
+    /// command box stood only over the model and the pick of contours dropped its focus (`enter_contour_pick`).
     FirstFieldOnce,
 }
 
@@ -75,7 +75,7 @@ pub trait Tool: Send + Sync {
     /// Where the keyboard goes when the box of the tool comes up: [`BoxKeyboard::Stays`], as most tools answer, leaves
     /// it where it was; [`BoxKeyboard::FirstField`] gives it to the first field of the box with its value selected, so
     /// the number typed next stands instead of it (the box of a shape just drawn or reopened);
-    /// [`BoxKeyboard::FirstFieldOnce`] does so once per take (a command of the Part).
+    /// [`BoxKeyboard::FirstFieldOnce`] does so once per take, and again when the tool goes on after its step.
     fn keyboard_at_box(&self) -> BoxKeyboard {
         BoxKeyboard::Stays
     }

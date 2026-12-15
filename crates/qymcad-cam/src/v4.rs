@@ -194,7 +194,7 @@ impl SectionV4 {
             let OperationV4 { setup, name, kind } = held.op;
             let Raised { kind, tool } = kind.raised(version);
             let tool = section.tool_for(&tool).ok_or(CamRefusal::NoMoreIds)?;
-            section.put_operation(held.id, CamOperation { setup, name, tool, kind });
+            section.put_row(held.id, crate::PlanRow::Operation(Box::new(CamOperation { setup, name, tool, kind })));
         }
         Ok(section)
     }

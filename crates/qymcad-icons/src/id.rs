@@ -277,6 +277,8 @@ icons! {
     MachiningDrill = "machining/drill";
     /// Machining: engraving, a line of a sketch cut into the top of a part, the cutter on it.
     MachiningEngrave = "machining/engrave";
+    /// Machining: a step done by hand between the operations, a hand over the table of the machine.
+    MachiningManual = "machining/manual_step";
 }
 
 impl IconId {

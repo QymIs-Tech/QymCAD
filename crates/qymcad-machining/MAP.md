@@ -336,7 +336,7 @@ The Machining workbench: the work of a part on a machine tool, in setups and ope
   - `pub fn new() -> Result<MachiningBench, KitFault>` - The workbench.
   - `fn shows_its_own(&self, view: &BenchView<'_>) -> bool` - WHETHER THE VIEW SHOWS WHAT THE MACHINING LAYS, the CAD aside: while it is worked in, but while "Bring part in" is in hand, whose clicks pick the parts of the CAD.
   - `fn written(&self, view: &BenchView<'_>, make: impl FnOnce(&qymcad_cam::CamSection, output::Writing<'_>) -> Result<BenchAsk, qymcad_doc::Refusal>) -> BenchAsk` - What the button of a row of the plan writes, read off the section by `make`: its files offered to a chooser, or why nothing is written, said.
-  - `fn row_written(&self, view: &BenchView<'_>, picked: &qymcad_tool::ListPicked) -> Option<BenchAsk>` - What the button of the row `picked` writes: the program of an operation into a file, the programs of every operation of a setup into a folder; `None` for a row that writes nothing.
+  - `fn row_written(&self, view: &BenchView<'_>, picked: &qymcad_tool::ListPicked) -> Option<BenchAsk>` - What the button of the row `picked` writes: the program of an operation into a file, the programs of every operation of a setup into a folder; `None` for a row that writes nothing, a manual step among them.
   - `fn contribute(&self, reg: &mut Registrar) -> Result<(), KitFault>` - Everything the Machining registers: its panels, its tools, the operations of its section of the document and its section of the help.
   - `fn register_tools(&self, reg: &mut Registrar) -> Result<(), KitFault>` - The tools of the Machining, each with its command and its contract.
 - `impl Workbench for MachiningBench`
@@ -355,7 +355,48 @@ The Machining workbench: the work of a part on a machine tool, in setups and ope
   - `fn layouts(&self, view: &BenchView<'_>, over: &ViewOver<'_>) -> Vec<Arc<dyn ViewLayout>>` - The stock and the zero of every setup, laid over the copies; nothing while the CAD stands.
   - `fn after_rebuild(&self, view: &BenchView<'_>, shapes: &dyn qymcad_tool::BodyShapes) -> Vec<qymcad_tool::Watched>` - A part brought in whose source changed in the CAD, or is gone from it; an engraving whose sketch changed.
   - `fn section(&self) -> SectionUse` - The parts brought in, kept in the Machining's own section of the document.
-  - `fn section_records(&self, section: &qymcad_doc::Section) -> u32` - The parts brought in, the setups and the operations the section holds; none for bytes that do not read.
+  - `fn section_records(&self, section: &qymcad_doc::Section) -> u32` - The parts brought in, the setups, the operations and the manual steps the section holds; none for bytes that do not read.
+
+## `qymcad_machining::manual_tool`
+
+The tool "Manual step": words for the machinist put into the plan between the operations of a setup. It picks
+
+- `pub(crate) const TOOL: &str` - The code of the tool and of its command.
+- `const ARTICLE: &str` - The article of the help.
+- `pub(crate) struct ManualTool` - The tool.
+- `impl ManualTool`
+  - `pub(crate) fn new(bench: &WorkbenchId) -> Result<ManualTool, KitFault>` - The tool of the workbench `bench`.
+  - `pub(crate) fn command(&self) -> Result<CommandRow, KitFault>` - The command that takes the tool: on the bar of the Machining.
+  - `fn in_setup(&self, mut state: ToolState, id: SetupId) -> ToolState` - The state with the setup `id` chosen on the bar.
+  - `fn setups(&self, section: &CamSection, state: &ToolState) -> LiveChoices` - The setups of `section` as the choices of the bar, each as its row of the plan names it.
+- `impl Tool for ManualTool`
+  - `fn spec(&self) -> &ToolSpec`
+  - `fn keyboard_at_box(&self) -> BoxKeyboard` - The words are the first thing the step needs: the keyboard stands in their field at once.
+  - `fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - The last setup made chosen; with no setup made the tool is not taken, and says what to do first.
+  - `fn hit(&self, _state: &ToolState, _pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer` - The tool picks nothing: a click in the view is not its own.
+  - `fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer`
+  - `fn pointer(&self, _state: &ToolState, _at: &Pick, _read: &ToolRead<'_>) -> Follow`
+  - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived`
+  - `fn request(&self, state: &ToolState, _read: &ToolRead<'_>) -> Draft` - The words in the setup chosen, made as one request on the section; reopened on a step, it changes that step.
+  - `fn back(&self, state: &ToolState) -> Back`
+  - `fn after(&self, state: &ToolState, _applied: &Made, _read: &ToolRead<'_>) -> After` - The step made, the next one is typed into the same setup; a step reopened and changed, the tool is put down.
+  - `fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - REOPENED ON A STEP, its row of the plan double-clicked: its words in the field, its setup chosen.
+- `impl ManualTool`
+  - `pub(crate) fn contract(&self) -> Result<ToolContract, KitFault>` - THE CONTRACT of the tool: over the block on its setup, words typed make a step - one record more in the section, no side file more, one step named "Add manual step"; no words, or spaces alone, keep the tool asking for them.
+
+## `qymcad_machining::manuals`
+
+A manual step of the Machining's section as a request names it: its words in its field, its setup chosen in its
+
+- `pub(crate) const WORDS: &str` - The field of the words.
+- `pub(crate) const SETUP: &str` - The mode group of the setup the step stands in: its choices are the setups of the section, after the last one made.
+- `pub(crate) const LAST: &str` - The choice of the last setup made.
+- `pub(crate) fn setup_key(id: SetupId) -> Option<ChoiceKey>` - The key of the choice of the setup `id`.
+- `pub(crate) enum ManualSaid` - Why a request on a manual step names nothing the CAM can take.
+- `impl Said for ManualSaid`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+- `pub(crate) fn asked(request: &SectionRequest, held: &CamSection, was: Option<&ManualStep>) -> Result<ManualStep, Refusal>` - THE MANUAL STEP `request` ASKS of `held`, changing `was`: its words as typed, in the setup chosen - the setup `was` stands in, else the last made, when none is chosen.
 
 ## `qymcad_machining::marks`
 
@@ -392,6 +433,9 @@ A record of the Machining's section - a setup, an operation, a tool of the table
 - `pub(crate) enum OperationSort` - The sorts of an operation, one to a kind of [`OperationKind`].
 - `impl OperationSort`
   - `pub(crate) fn of(kind: &OperationKind) -> OperationSort` - The sort of an operation of `kind`.
+- `pub(crate) enum RowSort` - The sorts of a row of the plan among the operations: one to a kind of operation, and a manual step.
+- `impl RowSort`
+  - `pub(crate) fn of(row: &PlanRow) -> RowSort` - The sort of `row`.
 - `impl SectionRecord for SetupId`
   - `type Sort`
   - `const SORTS: &'static [SetupSort]`
@@ -405,25 +449,23 @@ A record of the Machining's section - a setup, an operation, a tool of the table
   - `fn unnamed() -> RecordSaid`
 - `impl PlanRecord for SetupId`
   - `const CARRY: qymcad_tool::ListCarry`
-  - `fn row_word(sort: SetupSort) -> Key`
   - `fn icon(sort: SetupSort) -> IconId`
-  - `fn button() -> Option<ItemButton>` - The programs of every operation of the setup written into a folder.
+  - `fn button(_sort: SetupSort) -> Option<ItemButton>` - The programs of every operation of the setup written into a folder.
 - `impl SectionRecord for OperationId`
   - `type Sort`
-  - `const SORTS: &'static [OperationSort]`
+  - `const SORTS: &'static [RowSort]`
   - `const SLOT: &'static str`
   - `const ROWS: &'static str`
   - `const REMOVE: CamStep`
-  - `fn tag(sort: OperationSort) -> &'static str`
-  - `fn row(sort: OperationSort) -> &'static str`
+  - `fn tag(sort: RowSort) -> &'static str`
+  - `fn row(sort: RowSort) -> &'static str`
   - `fn raw(self) -> u64`
   - `fn of_raw(raw: u64) -> Self`
   - `fn unnamed() -> RecordSaid`
 - `impl PlanRecord for OperationId`
   - `const CARRY: qymcad_tool::ListCarry`
-  - `fn row_word(sort: OperationSort) -> Key`
-  - `fn icon(sort: OperationSort) -> IconId`
-  - `fn button() -> Option<ItemButton>` - The program of the operation written into a file.
+  - `fn icon(sort: RowSort) -> IconId`
+  - `fn button(sort: RowSort) -> Option<ItemButton>` - The program of an operation written into a file; a manual step has none of its own.
 - `impl SectionRecord for CamToolId`
   - `type Sort`
   - `const SORTS: &'static [ToolSort]`
@@ -446,8 +488,10 @@ A record of the Machining's section - a setup, an operation, a tool of the table
 - `pub(crate) fn put_of<R: SectionRecord>(named: Named<R>) -> Option<SlotPut>` - The put that names `named` in its slot of a request.
 - `pub(crate) fn named<R: SectionRecord>(request: &SectionRequest) -> Result<R, Refusal>` - THE RECORD OF `R` `request` NAMES in its slot.
 - `pub(crate) fn named_in<R: SectionRecord>(request: &SectionRequest, slot: &str) -> Result<R, Refusal>` - THE RECORD OF `R` `request` NAMES in the slot `slot`: its own slot, or another a request names a second record in (the operation another is carried onto).
-- `pub(crate) fn record_row<R: PlanRecord>(place: usize, named: Named<R>) -> Option<ListItem>` - The row of the record `named`, the `place`-th of its list from 0: named by its place, opened by a double click, taken out by its cross.
-- `pub(crate) fn record_name<R: PlanRecord>(place: usize, sort: R::Sort) -> Phrase` - THE NAME OF A RECORD of `sort` standing `place`-th in its list from 0: its kind and its place from 1 ("Contour 1") - what its row shows and what a file of it is named by.
+- `pub(crate) fn record_row<R: PlanRecord>(named: Named<R>, text: Phrase) -> Option<ListItem>` - The row of the record `named` saying `text`: opened by a double click, taken out by its cross.
+- `pub(crate) fn setup_name(place: usize) -> Phrase` - THE NAME OF THE SETUP standing `place`-th of the setups from 0 ("Setup 1"): what its row shows and a list of setups offers.
+- `pub(crate) fn operation_name(place: usize, sort: OperationSort) -> Phrase` - THE NAME OF AN OPERATION of `sort` standing `place`-th of the operations of the plan from 0, the manual steps not counted ("Contour 1"): what its row shows and what a file of it is named by.
+- `fn placed(word: Key, place: usize) -> Phrase` - The words `word` with the place `place` from 0 as their number from 1.
 - `pub(crate) fn record_picked<R: SectionRecord>(picked: &ListPicked) -> Option<Named<R>>` - The record of `R` a row of a list of a panel names, and its sort; `None` for a row of none.
 - `pub(crate) fn opened<R: SectionRecord>(picked: &ListPicked) -> Option<BenchAsk>` - What a double click on the row of a record asks: its tool reopened on it.
 - `pub(crate) const ONTO: &str` - The slot of the operation another is carried onto, in the request of a carry.
@@ -468,7 +512,8 @@ The program of an operation written for the controller of its setup: the path of
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 - `pub(crate) struct Writing` - What a program is written with: the words its names are said in, the section that keeps the copies of the machines of its setups, and the shelf the controller of a setup of no machine is read from.
-- `fn program_of(op: &OperationDraft, path: &PathOf) -> Result<Program, Refusal>` - THE PROGRAM OF `op` along its path: its tool changed in, the spindle on at its speed, the moves, the spindle off.
+- `fn by_hand(key: Key, words: &StepWords) -> DisplayName` - The note `key` holding the words of a manual step, as a program says it.
+- `fn program_of(op: &OperationDraft, path: &PathOf, steps: &StepsAround) -> Result<Program, Refusal>` - THE PROGRAM OF `op` along its path: what is done by hand before it, its tool changed in, the spindle on at its speed, the moves, the spindle off, what is done by hand after the last operation of a setup.
 - `fn fits_machine(kit: &KitRead, program: &Program, path: &PathOf) -> Result<(), Refusal>` - `program` along `path` held against the machine of `kit`, when the setup names one.
 - `pub(crate) fn file_of(section: &CamSection, operation: OperationId, writing: Writing<'_>) -> Result<BenchFile, Refusal>` - THE FILE OF THE OPERATION `operation` of `section`: its path computed, laid as a program ([`program_of`]), written for the controller of its setup as the shelf holds it, offered as `NN_<its name>`, `NN` its place in its setup, with the controller's extension, its names said in the words of `writing`; held against the machine of its setup first, when the setup names one.
 - `pub(crate) fn files_of(section: &CamSection, setup: SetupId, writing: Writing<'_>) -> Result<Vec<BenchFile>, Refusal>` - THE FILES OF EVERY OPERATION OF `setup`, each as [`file_of`] makes it, in the order they are cut: all of them or none is made, so no program of a setup is written while one of them is refused.
@@ -506,7 +551,9 @@ The panel "Work plan": the parts brought into the machining, each with its mark 
 - `fn name_of(view: &BenchView<'_>, part: &ImportedPart) -> Arg` - The name a row of a part shows: its part's as the CAD names it now, the name kept when it came in once the part is gone.
 - `fn row_of(view: &BenchView<'_>, standing: &[&Watched], entry: PartEntry<'_>) -> Option<ListItem>` - The row of one part.
 - `pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, code: &SectionCode) -> Vec<UiRow>` - The rows of the plan: the parts brought in, or a word of what to do while there is none.
-- `fn record_list<R: PlanRecord>(records: impl Iterator<Item = Named<R>>, standing: &[&Watched]) -> Option<UiRow>` - The list of the plan of `records`, in their order, each with the mark the last rebuild left standing on it; none while there is none.
+- `struct RecordShown` - A record and the words its row shows.
+- `fn work_rows(section: &CamSection) -> impl Iterator<Item = RecordShown<OperationId>> + '_` - The operations with the manual steps between them, in the order of the plan: an operation by its kind and its place among the operations, a manual step by its own words.
+- `fn record_list<R: PlanRecord>(records: impl Iterator<Item = RecordShown<R>>, standing: &[&Watched]) -> Option<UiRow>` - The list of the plan of `records`, in their order, each with the mark the last rebuild left standing on it; none while there is none.
 - `pub(crate) fn record_opened(picked: &ListPicked) -> Option<BenchAsk>` - What a double click on the row of a setup or an operation asks: its tool reopened on it.
 - `pub(crate) fn record_removed(bench: &WorkbenchId, picked: &ListPicked) -> Option<BenchAsk>` - What the cross of the row of a setup or an operation asks: it removed, as one step.
 - `pub(crate) struct RowAsk` - What a row of the plan asks of the Machining.
@@ -518,7 +565,7 @@ The Machining's section of the document: the parts brought in as copies of bodie
 
 - `pub(crate) enum CamStep` - What an operation of the section does.
 - `impl CamStep`
-  - `pub(crate) const ALL: [CamStep; 19]` - Every step, in the order they are registered.
+  - `pub(crate) const ALL: [CamStep; 21]` - Every step, in the order they are registered.
   - `pub(crate) fn name(self) -> Key` - The name of the step of the document it makes.
   - `pub(crate) fn code(self) -> &'static str` - The code of the operation.
 - `pub(crate) struct CamSectionOp` - One operation of the Machining's section.
@@ -538,7 +585,11 @@ The Machining's section of the document: the parts brought in as copies of bodie
 - `struct PickedPart` - A part of the section picked, and the body that stands for its part in the CAD now (none when it is gone).
 - `impl CamSectionOp`
   - `fn setup_asked(&self, request: &SectionRequest, was: &Setup, ctx: &SectionCtx<'_>) -> Result<SetupAsk, Refusal>` - The setup `request` asks, changing `was`, with the copy of the machine chosen taken off the shelf.
+  - `fn setup_changed(&self, request: &SectionRequest, held: &CamSection, ctx: &SectionCtx<'_>) -> Result<SetupChangeAsk, Refusal>` - The setup `request` names made as it asks; what it does not name stays as the setup holds it: its work offset, its machine.
   - `fn cam_op(&self, request: &SectionRequest, held: &CamSection, ctx: &SectionCtx<'_>) -> Result<CamOp, Refusal>` - The operation of the CAM `request` asks of the section `held`.
+- `fn operation_changed(request: &SectionRequest, read: ChainRead<'_>, sort: OperationSort) -> Result<OperationChangeAsk, Refusal>` - The operation of `sort` `request` names made as it asks; the name it was given stays.
+- `fn step_changed(request: &SectionRequest, held: &CamSection) -> Result<ManualChangeAsk, Refusal>` - The manual step `request` names made as it asks.
+- `fn row_carried(request: &SectionRequest) -> Result<OperationMoveAsk, Refusal>` - The row of the plan `request` names carried before or after the one it was let go on.
 - `impl SectionOp for CamSectionOp`
   - `fn head(&self) -> SectionOpHead`
   - `fn copies_of(&self, request: &SectionRequest, ctx: &SectionCtx<'_>) -> Vec<BodyRef>` - The bodies brought in, or the body that stands for the part brought in again now.

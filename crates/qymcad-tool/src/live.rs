@@ -25,17 +25,25 @@ pub struct LiveChoice {
     pub name: DisplayName,
 }
 
-impl LiveChoices {
-    /// THE CHOICES `choices` OF `group`, the one `chosen` kept among them by its key when the data no longer holds it
-    /// (a setup reopened whose controller's file is gone), so the bar shows what the state holds: the one rule of a
-    /// live choice gone.
+impl LiveChoice {
+    /// The choice `key` named by its own code: a thing of the shelf gone, its id all that is known of it.
     #[must_use]
-    pub fn keeping(group: ModeKey, choices: Vec<LiveChoice>, chosen: Option<&ChoiceKey>) -> LiveChoices {
+    pub fn coded(key: &ChoiceKey) -> LiveChoice {
+        LiveChoice { key: key.clone(), name: DisplayName::Given(key.as_str().to_owned()) }
+    }
+}
+
+impl LiveChoices {
+    /// THE CHOICES `choices` OF `group`, the one `chosen` kept among them when the data no longer holds its key (a
+    /// setup reopened whose controller's file is gone), under the name it comes with, so the bar shows what the state
+    /// holds: the one rule of a live choice gone.
+    #[must_use]
+    pub fn keeping(group: ModeKey, choices: Vec<LiveChoice>, chosen: Option<LiveChoice>) -> LiveChoices {
         let mut choices = choices;
         if let Some(chosen) = chosen
-            && !choices.iter().any(|choice| choice.key == *chosen)
+            && !choices.iter().any(|choice| choice.key == chosen.key)
         {
-            choices.push(LiveChoice { key: chosen.clone(), name: DisplayName::Given(chosen.as_str().to_owned()) });
+            choices.push(chosen);
         }
         LiveChoices { group, choices }
     }

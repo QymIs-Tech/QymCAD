@@ -12,11 +12,21 @@ use serde::{Deserialize, Serialize};
 
 use crate::id::IdCounter;
 use crate::id::ToolKind;
+use crate::manual::HeldRow;
 use crate::records::ChainAge;
 use crate::{
     CamOperation, CamTool, CamToolId, Fingerprint, OperationEntry, OperationId, OperationRecord, PartCopyId,
-    PartRecord, Setup, SetupEntry, SetupId, SetupRecord, TableTool,
+    PartRecord, PlanRow, RowEntry, Setup, SetupEntry, SetupId, SetupRecord, StepsAround, TableTool,
 };
+
+/// Which side of an operation the rows read so far stand on.
+#[derive(Clone, Copy)]
+enum Passed {
+    /// Before it.
+    Before,
+    /// After it.
+    After,
+}
 
 /// Where a part came from: the component of the CAD and the body of it that was copied.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,13 +93,6 @@ pub struct PartEntry<'a> {
     pub part: &'a ImportedPart,
 }
 
-/// An operation as the section keeps it: its id beside it, in the order of the plan.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-struct HeldOperation {
-    id: OperationId,
-    op: CamOperation,
-}
-
 /// The CAM section. The fields are private: one copy per source body, ids never reused, setups of parts it holds and
 /// operations of setups it holds are held by [`crate::apply`], the one door that changes a section.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -98,7 +101,7 @@ pub struct CamSection {
     next: IdCounter<PartRecord>,
     setups: BTreeMap<SetupId, Setup>,
     next_setup: IdCounter<SetupRecord>,
-    operations: Vec<HeldOperation>,
+    operations: Vec<HeldRow>,
     next_operation: IdCounter<OperationRecord>,
     tools: BTreeMap<CamToolId, CamTool>,
     next_tool: IdCounter<ToolKind>,
@@ -186,15 +189,26 @@ impl CamSection {
         self.setups().filter(move |entry| entry.setup.parts.contains(&part)).map(|entry| entry.id)
     }
 
-    /// The operations, in the order they are cut.
+    /// THE ROWS OF THE PLAN in their order: the operations as they are cut, the manual steps between them.
+    pub fn rows(&self) -> impl Iterator<Item = RowEntry<'_>> {
+        self.operations.iter().map(|held| RowEntry { id: held.id, row: &held.row })
+    }
+
+    /// One row of the plan, an operation or a manual step.
+    #[must_use]
+    pub fn row(&self, id: OperationId) -> Option<&PlanRow> {
+        self.rows().find(|entry| entry.id == id).map(|entry| entry.row)
+    }
+
+    /// The operations, in the order they are cut: the rows of the plan but its manual steps.
     pub fn operations(&self) -> impl Iterator<Item = OperationEntry<'_>> {
-        self.operations.iter().map(|held| OperationEntry { id: held.id, op: &held.op })
+        self.rows().filter_map(RowEntry::operation)
     }
 
     /// One operation.
     #[must_use]
     pub fn operation(&self, id: OperationId) -> Option<&CamOperation> {
-        self.operations.iter().find(|held| held.id == id).map(|held| &held.op)
+        self.row(id)?.operation()
     }
 
     /// The operations of the setup `setup`, in the order they are cut.
@@ -202,10 +216,35 @@ impl CamSection {
         self.operations().filter(move |entry| entry.op.setup == setup)
     }
 
+    /// THE MANUAL STEPS AROUND THE OPERATION `id` in the order of its setup: those since the operation before it, and -
+    /// for the last operation of the setup - those after it. Every step of a setup that cuts anything stands by one
+    /// operation and one alone.
+    #[must_use]
+    pub fn steps_around(&self, id: OperationId) -> StepsAround {
+        let mut around = StepsAround::default();
+        let Some(setup) = self.row(id).map(PlanRow::setup) else { return around };
+        let mut passed = Passed::Before;
+        for entry in self.rows().filter(|entry| entry.row.setup() == setup) {
+            match (entry.row, passed) {
+                (PlanRow::Operation(_), Passed::Before) if entry.id == id => passed = Passed::After,
+                // an operation before this one: the steps so far are its own
+                (PlanRow::Operation(_), Passed::Before) => around.before.clear(),
+                // an operation after this one: the steps between are its own
+                (PlanRow::Operation(_), Passed::After) => {
+                    around.after.clear();
+                    return around;
+                }
+                (PlanRow::Manual(step), Passed::Before) => around.before.push(step.words.clone()),
+                (PlanRow::Manual(step), Passed::After) => around.after.push(step.words.clone()),
+            }
+        }
+        around
+    }
+
     /// Whether the section holds its invariants: every id given by its counter and given once, one part per body of
     /// the CAD, every part brought in at least once and of a whole measure, every setup as making it checks and kept
-    /// with its parts in order, every operation as adding it checks, its chain of this copy or of one before (an
-    /// operation stale since its part came in again). What a file read must hold before it is trusted.
+    /// with its parts in order, every row of the plan as adding it checks, the chain of an operation of this copy or of
+    /// one before (an operation stale since its part came in again). What a file read must hold before it is trusted.
     #[must_use]
     pub fn whole(&self) -> bool {
         let mut bodies = std::collections::BTreeSet::new();
@@ -220,13 +259,20 @@ impl CamSection {
                 && self.setup_refused(entry.setup).is_none()
                 && *entry.setup == entry.setup.kept()
         });
+        parts && setups && self.rows_whole() && self.tools_whole()
+    }
+
+    /// Whether every row of the plan is whole: its id given by its counter and given once, an operation as adding it
+    /// checks, a manual step of a setup held.
+    fn rows_whole(&self) -> bool {
         let mut ids = std::collections::BTreeSet::new();
-        let operations = self.operations().all(|entry| {
-            self.next_operation.gave(entry.id)
-                && ids.insert(entry.id)
-                && self.held_refused(entry.op, ChainAge::Kept).is_none()
-        });
-        parts && setups && operations && self.tools_whole()
+        self.rows().all(|entry| {
+            let refused = match entry.row {
+                PlanRow::Operation(op) => self.held_refused(op, ChainAge::Kept),
+                PlanRow::Manual(step) => self.step_refused(step),
+            };
+            self.next_operation.gave(entry.id) && ids.insert(entry.id) && refused.is_none()
+        })
     }
 
     /// Whether every tool of the table is whole: its id given by its counter, the tool itself ([`CamTool::refused`]).
@@ -301,26 +347,26 @@ impl CamSection {
         self.setups.insert(id, setup);
     }
 
-    /// Takes the setup of `id` out, and its operations with it.
+    /// Takes the setup of `id` out, and the rows of the plan that stand in it.
     pub(crate) fn take_setup(&mut self, id: SetupId) -> Option<Setup> {
-        self.operations.retain(|held| held.op.setup != id);
+        self.operations.retain(|held| held.row.setup() != id);
         self.setups.remove(&id)
     }
 
-    /// A fresh id of an operation, the next one moved past it; `None` when every id was given.
+    /// A fresh id of a row of the plan, the next one moved past it; `None` when every id was given.
     pub(crate) fn fresh_operation(&mut self) -> Option<OperationId> {
         self.next_operation.fresh()
     }
 
-    /// Puts `op` under `id`: in its place when the id is held, after the last otherwise.
-    pub(crate) fn put_operation(&mut self, id: OperationId, op: CamOperation) {
+    /// Puts `row` under `id`: in its place when the id is held, after the last otherwise.
+    pub(crate) fn put_row(&mut self, id: OperationId, row: PlanRow) {
         match self.operations.iter_mut().find(|held| held.id == id) {
-            Some(held) => held.op = op,
-            None => self.operations.push(HeldOperation { id, op }),
+            Some(held) => held.row = row,
+            None => self.operations.push(HeldRow { id, row }),
         }
     }
 
-    /// THE PLACE IN THE PLAN THE OPERATION OF `ask` IS CARRIED TO, once taken out of it: before or after the one it is
+    /// THE PLACE IN THE PLAN THE ROW OF `ask` IS CARRIED TO, once taken out of it: before or after the one it is
     /// let go on; `None` when either is gone or it would stand where it stands - the one rule of a carry, for its check
     /// and for the carry itself.
     pub(crate) fn carried_to(&self, ask: crate::OperationMoveAsk) -> Option<usize> {
@@ -335,17 +381,17 @@ impl CamSection {
         (ask.id != ask.onto && at != from).then_some(at)
     }
 
-    /// The operation of `ask` carried to its place ([`CamSection::carried_to`]); nothing where it has none.
-    pub(crate) fn move_operation(&mut self, ask: crate::OperationMoveAsk) {
+    /// The row of `ask` carried to its place ([`CamSection::carried_to`]); nothing where it has none.
+    pub(crate) fn move_row(&mut self, ask: crate::OperationMoveAsk) {
         let Some(at) = self.carried_to(ask) else { return };
         let Some(from) = self.operations.iter().position(|held| held.id == ask.id) else { return };
         let carried = self.operations.remove(from);
         self.operations.insert(at, carried);
     }
 
-    /// Takes the operation of `id` out.
-    pub(crate) fn take_operation(&mut self, id: OperationId) -> Option<CamOperation> {
+    /// Takes the row of `id` out of the plan.
+    pub(crate) fn take_row(&mut self, id: OperationId) -> Option<PlanRow> {
         let at = self.operations.iter().position(|held| held.id == id)?;
-        Some(self.operations.remove(at).op)
+        Some(self.operations.remove(at).row)
     }
 }

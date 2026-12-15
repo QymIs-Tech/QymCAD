@@ -4,16 +4,16 @@
 //! operation's place in its setup. The one job owned here: one operation, or every operation of a setup, made the bytes
 //! of the files the person chooses where to write.
 
-use qymcad_cam::{CamSection, OperationDraft, OperationId, PathOf, PathWork, SetupId};
+use qymcad_cam::{CamSection, OperationDraft, OperationId, PathOf, PathWork, SetupId, StepWords, StepsAround};
 use qymcad_doc::Refusal;
 use qymcad_math::{Box3, tol};
-use qymcad_phrase::{Arg, DisplayName, Notice, Phrase, Said, ShownWords, Tone, key};
+use qymcad_phrase::{Arg, DisplayName, Key, Notice, Phrase, Said, ShownWords, Tone, key};
 use qymcad_post::{Job, MachineCheck, ProgramInfo, ProgramUnits, emit};
 use qymcad_tool::{BenchFile, ShelfDoor};
 use qymcad_toolpath::{Program, ProgramWriter, Spindle, SpindleTurn, ToolChange};
 
 use crate::kit::{KitAt, KitRead, kit_of};
-use crate::named::{OperationSort, record_name};
+use crate::named::{OperationSort, operation_name};
 use crate::section::told;
 
 /// The O-word the operations are numbered from: the operation at the place `n` of the plan (from 1) is written as
@@ -40,7 +40,7 @@ pub(crate) enum OutputSaid {
 impl Said for OutputSaid {
     fn phrase(&self) -> Phrase {
         match self {
-            OutputSaid::NoOperation => Phrase::new(key!("cam-no-operation-picked")),
+            OutputSaid::NoOperation => Phrase::new(key!("cam-write-no-operation")),
             OutputSaid::EmptySetup => Phrase::new(key!("cam-setup-no-operations")),
             OutputSaid::NotWritten { operation, why } => Phrase::new(key!("cam-setup-not-written"))
                 .with("operation", Arg::Phrase(Box::new(operation.clone())))
@@ -67,16 +67,25 @@ pub(crate) struct Writing<'a> {
     pub(crate) shelves: &'a dyn ShelfDoor,
 }
 
-/// THE PROGRAM OF `op` along its path: its tool changed in, the spindle on at its speed, the moves, the spindle off.
+/// The note `key` holding the words of a manual step, as a program says it.
+fn by_hand(key: Key, words: &StepWords) -> DisplayName {
+    DisplayName::Made(Phrase::new(key).with("words", Arg::Text(words.as_str().to_owned())))
+}
+
+/// THE PROGRAM OF `op` along its path: what is done by hand before it, its tool changed in, the spindle on at its
+/// speed, the moves, the spindle off, what is done by hand after the last operation of a setup.
 ///
 /// # Errors
 ///
 /// A value the toolpath does not take, a step of the program it refuses.
-fn program_of(op: &OperationDraft, path: &PathOf) -> Result<Program, Refusal> {
+fn program_of(op: &OperationDraft, path: &PathOf, steps: &StepsAround) -> Result<Program, Refusal> {
     let values = op.kind.tool(&op.tool).map_err(|refusal| told(&refusal))?;
     // the tool said by its one name: its own, else its kind, diameter and flutes
     let about = qymcad_tooling::shown_tool(&op.tool.record);
     let mut writer = ProgramWriter::new();
+    for words in &steps.before {
+        writer.note(by_hand(key!("cam-before-this"), words));
+    }
     writer.tool_change(ToolChange { number: values.number, about, diameter: values.diameter });
     let spindle = Spindle::On { speed: values.spindle, turn: SpindleTurn::Clockwise };
     writer.spindle(spindle).map_err(|refusal| told(&refusal))?;
@@ -89,6 +98,9 @@ fn program_of(op: &OperationDraft, path: &PathOf) -> Result<Program, Refusal> {
         }
     }
     writer.spindle(Spindle::Off).map_err(|refusal| told(&refusal))?;
+    for words in &steps.after {
+        writer.note(by_hand(key!("cam-after-this"), words));
+    }
     Ok(writer.finish())
 }
 
@@ -126,8 +138,8 @@ pub(crate) fn file_of(
     let op = crate::path_view::held_draft(held, section)?;
     let path = crate::path_view::path_of(&op, section)?;
     let setup = section.setup(op.setup).ok_or_else(gone)?;
-    let program = program_of(&op, &path)?;
-    let name = DisplayName::Made(record_name::<OperationId>(place, OperationSort::of(&op.kind)));
+    let program = program_of(&op, &path, &section.steps_around(operation))?;
+    let name = DisplayName::Made(operation_name(place, OperationSort::of(&op.kind)));
     let number = qymcad_value::count32(place + 1);
     let info = ProgramInfo {
         name: name.clone(),
@@ -158,7 +170,7 @@ pub(crate) fn files_of(section: &CamSection, setup: SetupId, writing: Writing<'_
     let mut files = Vec::new();
     for (place, entry) in section.operations().enumerate().filter(|(_, entry)| entry.op.setup == setup) {
         files.push(file_of(section, entry.id, writing).map_err(|refusal| {
-            let operation = record_name::<OperationId>(place, OperationSort::of(&entry.op.kind));
+            let operation = operation_name(place, OperationSort::of(&entry.op.kind));
             told(&OutputSaid::NotWritten { operation, why: Notice::of(&refusal).phrase })
         })?);
     }

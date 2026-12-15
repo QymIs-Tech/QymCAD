@@ -80,7 +80,15 @@ pub(crate) fn section_draft(state: &ToolState, read: &ToolRead<'_>, ask: DraftAs
         }
         None => ops.add.clone(),
     };
-    Draft::Ready(Product::Section(SectionRequest { bench: bench.clone(), op, choices, switches, values, picks }))
+    Draft::Ready(Product::Section(SectionRequest {
+        bench: bench.clone(),
+        op,
+        choices,
+        switches,
+        values,
+        words: Vec::new(),
+        picks,
+    }))
 }
 
 /// An operation a tool holds, with the data of the section it is read against.

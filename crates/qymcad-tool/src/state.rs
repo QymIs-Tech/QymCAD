@@ -651,6 +651,15 @@ pub struct FieldSet {
     pub input: ValueInput,
 }
 
+/// The text of one field of words ([`crate::FieldValue::Words`]), as a request carries it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WordsSet {
+    /// The field.
+    pub field: FieldKey,
+    /// Its text, as typed.
+    pub text: String,
+}
+
 /// What a tool kept from its last use, for its next take: kept in the workbench's settings, per tool.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Remembered {

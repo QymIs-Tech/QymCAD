@@ -17,7 +17,7 @@ use qymcad_tool::{BenchView, RowCode, SectionRequest, SlotValue, Watched};
 
 use crate::chain::ChainRead;
 use crate::cuts::{CutSaid, DEPTH, DIAMETER, OperationAsked, STEP};
-use crate::named::{OperationSort, SectionRecord};
+use crate::named::{OperationSort, RowSort, SectionRecord};
 use crate::section::{told, typed};
 
 /// The slot the curves of a sketch are put in.
@@ -106,7 +106,8 @@ pub(crate) fn watched(view: &BenchView<'_>, section: &CamSection) -> Vec<Watched
                 Ok(_) => key!("cam-engrave-changed-notice"),
                 Err(_) => key!("cam-engrave-gone-notice"),
             };
-            let about = RowCode::numbered(OperationId::row(OperationSort::Engrave), entry.id.raw())?;
+            let about =
+                RowCode::numbered(OperationId::row(RowSort::Operation(OperationSort::Engrave)), entry.id.raw())?;
             Some(Watched { about, notice: Some(Notice { tone: Tone::Warning, phrase: Phrase::new(key) }), kept: None })
         })
         .collect()

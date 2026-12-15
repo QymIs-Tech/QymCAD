@@ -103,6 +103,25 @@ pub struct SectionRequest {
     pub switches: Vec<SwitchIs>,
     /// The values of the fields.
     pub values: Vec<FieldSet>,
+    /// The texts of the fields of words.
+    pub words: Vec<crate::WordsSet>,
     /// The picks.
     pub picks: Vec<SlotPut>,
+}
+
+impl SectionRequest {
+    /// THE REQUEST OF THE OPERATION `op` OF `bench` ON NOTHING YET: no choice, switch, value, text or pick - what a
+    /// tool or a row holds is put over it.
+    #[must_use]
+    pub fn of(bench: &WorkbenchId, op: &OpCode) -> SectionRequest {
+        SectionRequest {
+            bench: bench.clone(),
+            op: op.clone(),
+            choices: Vec::new(),
+            switches: Vec::new(),
+            values: Vec::new(),
+            words: Vec::new(),
+            picks: Vec::new(),
+        }
+    }
 }

@@ -1,9 +1,9 @@
 //! A record of the Machining's section - a setup, an operation, a tool of the table - named as an item: by a tag of its
 //! own and its id. The one job owned here: name a record as an item, read it back from an item, a request, the tool
 //! reopened on it or a row of a panel, the request a button of its row makes, and the row of the plan a setup and an
-//! operation stand in.
+//! operation stand in, with the manual steps between them.
 
-use qymcad_cam::{CamToolId, OperationId, OperationKind, RowPlace, SetupId};
+use qymcad_cam::{CamToolId, OperationId, OperationKind, PlanRow, RowPlace, SetupId};
 use qymcad_doc::{ItemRef, LaidKind, LaidRef, Refusal};
 use qymcad_phrase::{Arg, Key, Phrase, Said, Tone, key};
 use qymcad_select::Picked;
@@ -40,12 +40,10 @@ pub(crate) trait SectionRecord: Copy + PartialEq {
 
 /// A record of the section standing in the plan by its kind and its place: a setup, an operation.
 pub(crate) trait PlanRecord: SectionRecord {
-    /// The words of the row of a record of `sort`, with its place in the plan from 1 as `number`.
-    fn row_word(sort: Self::Sort) -> Key;
     /// The icon of the row of a record of `sort`.
     fn icon(sort: Self::Sort) -> IconId;
-    /// The button its row bears beside its cross, if any.
-    fn button() -> Option<ItemButton>;
+    /// The button the row of a record of `sort` bears beside its cross, if any.
+    fn button(sort: Self::Sort) -> Option<ItemButton>;
     /// How the rows of the list are carried: the operations into a new order, the setups not.
     const CARRY: qymcad_tool::ListCarry;
 }
@@ -98,6 +96,25 @@ impl OperationSort {
     }
 }
 
+/// The sorts of a row of the plan among the operations: one to a kind of operation, and a manual step.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RowSort {
+    /// An operation of a kind.
+    Operation(OperationSort),
+    /// A step done by hand.
+    Manual,
+}
+
+impl RowSort {
+    /// The sort of `row`.
+    pub(crate) fn of(row: &PlanRow) -> RowSort {
+        match row {
+            PlanRow::Operation(op) => RowSort::Operation(OperationSort::of(&op.kind)),
+            PlanRow::Manual(_) => RowSort::Manual,
+        }
+    }
+}
+
 impl SectionRecord for SetupId {
     type Sort = SetupSort;
     const SORTS: &'static [SetupSort] = &[SetupSort::Setup];
@@ -127,43 +144,45 @@ impl SectionRecord for SetupId {
 
 impl PlanRecord for SetupId {
     const CARRY: qymcad_tool::ListCarry = qymcad_tool::ListCarry::Fixed;
-    fn row_word(sort: SetupSort) -> Key {
-        match sort {
-            SetupSort::Setup => key!("cam-plan-setup-row"),
-        }
-    }
     fn icon(sort: SetupSort) -> IconId {
         match sort {
             SetupSort::Setup => IconId::MachiningSetup,
         }
     }
     /// The programs of every operation of the setup written into a folder.
-    fn button() -> Option<ItemButton> {
+    fn button(_sort: SetupSort) -> Option<ItemButton> {
         Some(ItemButton { glyph: ItemGlyph::Write, hint: Phrase::new(key!("cam-write-setup-hint")), menu: Vec::new() })
     }
 }
 
 impl SectionRecord for OperationId {
-    type Sort = OperationSort;
-    const SORTS: &'static [OperationSort] =
-        &[OperationSort::Contour, OperationSort::Pocket, OperationSort::Drill, OperationSort::Engrave];
+    type Sort = RowSort;
+    const SORTS: &'static [RowSort] = &[
+        RowSort::Operation(OperationSort::Contour),
+        RowSort::Operation(OperationSort::Pocket),
+        RowSort::Operation(OperationSort::Drill),
+        RowSort::Operation(OperationSort::Engrave),
+        RowSort::Manual,
+    ];
     const SLOT: &'static str = "operation";
     const ROWS: &'static str = "operations";
     const REMOVE: CamStep = CamStep::RemoveOperation;
-    fn tag(sort: OperationSort) -> &'static str {
+    fn tag(sort: RowSort) -> &'static str {
         match sort {
-            OperationSort::Contour => "machining-contour",
-            OperationSort::Pocket => "machining-pocket",
-            OperationSort::Drill => "machining-drill",
-            OperationSort::Engrave => "machining-engrave",
+            RowSort::Operation(OperationSort::Contour) => "machining-contour",
+            RowSort::Operation(OperationSort::Pocket) => "machining-pocket",
+            RowSort::Operation(OperationSort::Drill) => "machining-drill",
+            RowSort::Operation(OperationSort::Engrave) => "machining-engrave",
+            RowSort::Manual => "machining-manual",
         }
     }
-    fn row(sort: OperationSort) -> &'static str {
+    fn row(sort: RowSort) -> &'static str {
         match sort {
-            OperationSort::Contour => "contour-",
-            OperationSort::Pocket => "pocket-",
-            OperationSort::Drill => "drill-",
-            OperationSort::Engrave => "engrave-",
+            RowSort::Operation(OperationSort::Contour) => "contour-",
+            RowSort::Operation(OperationSort::Pocket) => "pocket-",
+            RowSort::Operation(OperationSort::Drill) => "drill-",
+            RowSort::Operation(OperationSort::Engrave) => "engrave-",
+            RowSort::Manual => "manual-",
         }
     }
     fn raw(self) -> u64 {
@@ -179,25 +198,25 @@ impl SectionRecord for OperationId {
 
 impl PlanRecord for OperationId {
     const CARRY: qymcad_tool::ListCarry = qymcad_tool::ListCarry::Between;
-    fn row_word(sort: OperationSort) -> Key {
+    fn icon(sort: RowSort) -> IconId {
         match sort {
-            OperationSort::Contour => key!("cam-plan-contour-row"),
-            OperationSort::Pocket => key!("cam-plan-pocket-row"),
-            OperationSort::Drill => key!("cam-plan-drill-row"),
-            OperationSort::Engrave => key!("cam-plan-engrave-row"),
+            RowSort::Operation(OperationSort::Contour) => IconId::MachiningContour,
+            RowSort::Operation(OperationSort::Pocket) => IconId::MachiningPocket,
+            RowSort::Operation(OperationSort::Drill) => IconId::MachiningDrill,
+            RowSort::Operation(OperationSort::Engrave) => IconId::MachiningEngrave,
+            RowSort::Manual => IconId::MachiningManual,
         }
     }
-    fn icon(sort: OperationSort) -> IconId {
+    /// The program of an operation written into a file; a manual step has none of its own.
+    fn button(sort: RowSort) -> Option<ItemButton> {
         match sort {
-            OperationSort::Contour => IconId::MachiningContour,
-            OperationSort::Pocket => IconId::MachiningPocket,
-            OperationSort::Drill => IconId::MachiningDrill,
-            OperationSort::Engrave => IconId::MachiningEngrave,
+            RowSort::Operation(_) => Some(ItemButton {
+                glyph: ItemGlyph::Write,
+                hint: Phrase::new(key!("cam-write-gcode-hint")),
+                menu: Vec::new(),
+            }),
+            RowSort::Manual => None,
         }
-    }
-    /// The program of the operation written into a file.
-    fn button() -> Option<ItemButton> {
-        Some(ItemButton { glyph: ItemGlyph::Write, hint: Phrase::new(key!("cam-write-gcode-hint")), menu: Vec::new() })
     }
 }
 
@@ -233,11 +252,11 @@ impl SectionRecord for CamToolId {
 pub(crate) enum RecordSaid {
     /// No setup is named to change or remove.
     Setup,
-    /// No operation is named to change or remove.
+    /// No row of the plan is named to change or remove.
     Operation,
     /// No tool of the table is named to update or remove.
     Tool,
-    /// No place a carried operation takes is chosen.
+    /// No place a carried row takes is chosen.
     Place,
 }
 
@@ -321,24 +340,40 @@ pub(crate) fn named_in<R: SectionRecord>(request: &SectionRequest, slot: &str) -
     puts.find_map(|put| named(&put.value)).ok_or_else(|| told(&R::unnamed()))
 }
 
-/// The row of the record `named`, the `place`-th of its list from 0: named by its place, opened by a double click,
-/// taken out by its cross.
-pub(crate) fn record_row<R: PlanRecord>(place: usize, named: Named<R>) -> Option<ListItem> {
+/// The row of the record `named` saying `text`: opened by a double click, taken out by its cross.
+pub(crate) fn record_row<R: PlanRecord>(named: Named<R>, text: Phrase) -> Option<ListItem> {
     Some(ListItem {
         id: RowCode::numbered(R::row(named.sort), named.id.raw())?,
-        text: record_name::<R>(place, named.sort),
+        text,
         icon: Some(IconRef::Builtin(R::icon(named.sort))),
         about: None,
         delete: ItemDelete::Offered,
         lit: ItemLit::Plain,
-        extras: ItemExtras { button: R::button(), ..ItemExtras::default() },
+        extras: ItemExtras { button: R::button(named.sort), ..ItemExtras::default() },
     })
 }
 
-/// THE NAME OF A RECORD of `sort` standing `place`-th in its list from 0: its kind and its place from 1 ("Contour 1")
-/// - what its row shows and what a file of it is named by.
-pub(crate) fn record_name<R: PlanRecord>(place: usize, sort: R::Sort) -> Phrase {
-    Phrase::new(R::row_word(sort)).with("number", Arg::count(qymcad_value::count32(place + 1)))
+/// THE NAME OF THE SETUP standing `place`-th of the setups from 0 ("Setup 1"): what its row shows and a list of setups
+/// offers.
+pub(crate) fn setup_name(place: usize) -> Phrase {
+    placed(key!("cam-plan-setup-row"), place)
+}
+
+/// THE NAME OF AN OPERATION of `sort` standing `place`-th of the operations of the plan from 0, the manual steps not
+/// counted ("Contour 1"): what its row shows and what a file of it is named by.
+pub(crate) fn operation_name(place: usize, sort: OperationSort) -> Phrase {
+    let word = match sort {
+        OperationSort::Contour => key!("cam-plan-contour-row"),
+        OperationSort::Pocket => key!("cam-plan-pocket-row"),
+        OperationSort::Drill => key!("cam-plan-drill-row"),
+        OperationSort::Engrave => key!("cam-plan-engrave-row"),
+    };
+    placed(word, place)
+}
+
+/// The words `word` with the place `place` from 0 as their number from 1.
+fn placed(word: Key, place: usize) -> Phrase {
+    Phrase::new(word).with("number", Arg::count(qymcad_value::count32(place + 1)))
 }
 
 /// The record of `R` a row of a list of a panel names, and its sort; `None` for a row of none.
@@ -400,12 +435,9 @@ pub(crate) fn carried(bench: &WorkbenchId, carry: &qymcad_tool::ListCarried) -> 
         choice: qymcad_tool::ChoiceKey::new(place).ok()?,
     };
     Some(BenchAsk::Section(SectionRequest {
-        bench: bench.clone(),
-        op: OpCode::new(CamStep::MoveOperation.code()).ok()?,
         choices: vec![choice],
-        switches: Vec::new(),
-        values: Vec::new(),
         picks: vec![put_of(moved)?, onto_put],
+        ..SectionRequest::of(bench, &OpCode::new(CamStep::MoveOperation.code()).ok()?)
     }))
 }
 
@@ -423,11 +455,7 @@ pub(crate) fn record_request<R: SectionRecord>(
 ) -> Option<BenchAsk> {
     let named = record_picked::<R>(picked)?;
     Some(BenchAsk::Section(SectionRequest {
-        bench: bench.clone(),
-        op: OpCode::new(step.code()).ok()?,
-        choices: Vec::new(),
-        switches: Vec::new(),
-        values: Vec::new(),
         picks: vec![put_of(named)?],
+        ..SectionRequest::of(bench, &OpCode::new(step.code()).ok()?)
     }))
 }

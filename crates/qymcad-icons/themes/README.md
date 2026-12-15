@@ -335,7 +335,7 @@ Below is the complete dictionary of icons recognized across the 6 categories:
 
 ---
 
-### 7.5. Category `machining/` — Machining (7 icons)
+### 7.5. Category `machining/` — Machining (8 icons)
 
 | Icon Path | Function & Description |
 | :--- | :--- |
@@ -345,6 +345,7 @@ Below is the complete dictionary of icons recognized across the 6 categories:
 | `machining/contour.svg` | **Contour:** Cut round a face or a loop of edges of a part, pass by pass: a path running round the top of a part on the table, the cutter on it. |
 | `machining/drill.svg` | **Drill:** Drill the holes of a part, one drill, by the shortest way between them: a part with holes in its top, a drill over one of them on its way down. |
 | `machining/engrave.svg` | **Engrave:** Cut along the curves of a sketch at a depth, the centre of the cutter on them: a line of a sketch cut into the top of a part, the cutter on it. |
+| `machining/manual_step.svg` | **Manual Step:** Put words for the machinist between the operations of a setup: a hand over the table of the machine. |
 | `machining/pocket.svg` | **Pocket:** Clear the material inside a face of a part round its islands, ring by ring, level by level: a part with a recess in its top, rings of a path inside it, the cutter on them. |
 
 ---

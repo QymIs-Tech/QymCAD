@@ -1,11 +1,11 @@
-//! What the checks of the section share: the text of a section written now, written again as an older version wrote
-//! it.
+//! What the checks of the section share: parts brought in and set up, the rows of the plan put on them, and the text of
+//! a section written now, written again as an older version wrote it.
 
 use std::sync::Arc;
 
 use qymcad_cam::{
-    Bring, CamOp, CamSection, ChainEdge, ChainTaken, CopyHeld, ImportAsk, Made, PartCopyId, PartSource,
-    SECTION_VERSION, apply,
+    Bring, CamOp, CamSection, CamTool, ChainEdge, ChainTaken, ContourRecord, CopyHeld, ImportAsk, Made, OperationDraft,
+    OperationId, OperationKind, PartCopyId, PartSource, RecordOp, SECTION_VERSION, Setup, SetupAsk, SetupId, apply,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, IdAlloc, Name, NameId};
@@ -97,4 +97,46 @@ pub(crate) fn chain(part: PartCopyId, sides: usize) -> ChainTaken {
         })
         .collect();
     ChainTaken { part, imports: 1, plane: Frame3::WORLD, edges }
+}
+
+/// A section with parts each on a setup of its own.
+pub(crate) struct SetUp {
+    /// The section.
+    pub(crate) section: CamSection,
+    /// The parts in the order brought.
+    pub(crate) parts: Vec<PartCopyId>,
+    /// The setup of each part, in the order of the parts.
+    pub(crate) setups: Vec<SetupId>,
+}
+
+/// A section of `count` parts 10 mm a side, each on a setup of its own.
+pub(crate) fn set_up(count: usize) -> SetUp {
+    let unit = span(Point3::ORIGIN, Vec3 { x: 10.0, y: 10.0, z: 10.0 });
+    let Brought { mut section, parts } = brought(&vec![unit; count]);
+    let mut setups = Vec::new();
+    for part in &parts {
+        let ask = SetupAsk::plain(Setup::of(vec![*part]));
+        let applied = apply(&section, &CamOp::Record(RecordOp::AddSetup(ask))).expect("a setup");
+        let Made::Setup(id) = applied.made else { panic!("a setup made") };
+        setups.push(id);
+        section = applied.section;
+    }
+    SetUp { section, parts, setups }
+}
+
+impl SetUp {
+    /// A contour of the part `at` on its setup.
+    pub(crate) fn contour(&self, at: usize) -> OperationDraft {
+        let mill = CamTool::fresh_end_mill();
+        let record = ContourRecord::of(vec![chain(self.parts[at], 4)], &mill);
+        OperationDraft { setup: self.setups[at], name: None, tool: mill, kind: OperationKind::Contour(record) }
+    }
+
+    /// The row `op` adds to the plan, put into it.
+    pub(crate) fn add_row(&mut self, op: RecordOp) -> OperationId {
+        let applied = apply(&self.section, &CamOp::Record(op)).expect("a row of the plan");
+        let Made::Operation(id) = applied.made else { panic!("a row made") };
+        self.section = applied.section;
+        id
+    }
 }

@@ -211,6 +211,7 @@ impl SetupTool {
             choices,
             switches: Vec::new(),
             values,
+            words: Vec::new(),
             picks,
         }))
     }
@@ -349,7 +350,7 @@ impl SetupTool {
             .iter()
             .filter_map(|item| Some(LiveChoice { key: shelf_key(&item.id)?, name: item.name.clone() }));
         let choices = at.first.into_iter().chain(listed).collect();
-        LiveChoices::keeping(at.group.clone(), choices, state.choice(at.group))
+        LiveChoices::keeping(at.group.clone(), choices, state.choice(at.group).map(LiveChoice::coded))
     }
 
     /// The live lists of the bar: the machines after no machine, the controllers.

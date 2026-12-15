@@ -15,6 +15,8 @@ mod engraves;
 mod find_tool;
 mod kit;
 mod laid;
+mod manual_tool;
+mod manuals;
 mod marks;
 mod named;
 mod output;
@@ -98,9 +100,12 @@ impl MachiningBench {
     }
 
     /// What the button of the row `picked` writes: the program of an operation into a file, the programs of every
-    /// operation of a setup into a folder; `None` for a row that writes nothing.
+    /// operation of a setup into a folder; `None` for a row that writes nothing, a manual step among them.
     fn row_written(&self, view: &BenchView<'_>, picked: &qymcad_tool::ListPicked) -> Option<BenchAsk> {
         if let Some(operation) = named::record_picked::<qymcad_cam::OperationId>(picked) {
+            if operation.sort == named::RowSort::Manual {
+                return None;
+            }
             return Some(self.written(view, |section, writing| {
                 output::file_of(section, operation.id, writing).map(BenchAsk::Export)
             }));
@@ -159,6 +164,10 @@ impl MachiningBench {
         reg.command(engrave.command()?);
         reg.contract(engrave.contract()?);
         reg.tool(Arc::new(engrave));
+        let manual = manual_tool::ManualTool::new(&self.id)?;
+        reg.command(manual.command()?);
+        reg.contract(manual.contract()?);
+        reg.tool(Arc::new(manual));
         let find = find_tool::FindTool::new(&self.id)?;
         reg.command(find.command()?);
         reg.contract(find.contract()?);
@@ -233,7 +242,7 @@ impl Workbench for MachiningBench {
                 .or_else(|| tool_table::remove_asked(&self.id, picked))
                 .or_else(|| asked(section::CamStep::Remove, picked)),
             UiEvent::ListOpened(picked) => plan::record_opened(picked),
-            // an operation carried in the list of the plan: the order it is cut in, within its setup
+            // a row carried in the list of the plan: the order the work is done in, within its setup
             UiEvent::ListCarried(carry) => named::carried(&self.id, carry),
             UiEvent::Button(_)
             | UiEvent::ChoiceMade(_)
@@ -295,10 +304,11 @@ impl Workbench for MachiningBench {
         SectionUse::Own(self.section.clone())
     }
 
-    /// The parts brought in, the setups and the operations the section holds; none for bytes that do not read.
+    /// The parts brought in, the setups, the operations and the manual steps the section holds; none for bytes that do
+    /// not read.
     fn section_records(&self, section: &qymcad_doc::Section) -> u32 {
         qymcad_cam::read_section(section.main()).map_or(0, |held| {
-            let count = held.parts().count() + held.setups().count() + held.operations().count();
+            let count = held.parts().count() + held.setups().count() + held.rows().count();
             qymcad_value::count32(count)
         })
     }

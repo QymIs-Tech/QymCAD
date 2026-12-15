@@ -57,9 +57,10 @@ pub(super) fn words_field(
     let had_focus = ui.memory(|memory| memory.has_focus(id));
     let height = ui.spacing().interact_size.y;
     let edit = ui.add_sized(egui::vec2(WORDS_WIDTH, height), TextEdit::singleline(&mut text).id(id));
+    let left = left_now(ui, &edit);
     // the keyboard given to the words selects them all, so what is typed stands instead of them, as the released field
     // of a text opened for editing did
-    if *view.keyboard == Keyboard::InField(key.clone()) && !had_focus && !edit.lost_focus() {
+    if *view.keyboard == Keyboard::InField(key.clone()) && !had_focus && left == Left::No {
         edit.request_focus();
         if let Some(mut held) = TextEdit::load_state(ui.ctx(), id) {
             let all = egui::text::CCursorRange::two(
@@ -76,16 +77,46 @@ pub(super) fn words_field(
     if text != stored {
         events.push(ToolEvent::Typed(FieldTyped { field: key.clone(), text: text.clone() }));
     }
-    if edit.lost_focus() {
+    if left == Left::Now {
+        // the keyboard given up first, as a field of a number does: Enter may give it back to this field for the next
+        // words
+        events.push(ToolEvent::LeftField(key.clone()));
         if ui.input(|input| input.key_pressed(Key::Enter)) {
             events.push(ToolEvent::Enter);
         }
-        events.push(ToolEvent::LeftField(key.clone()));
+        // a record opened for editing is let go by the same Esc that leaves its field, as a field of a number does
+        if ui.input(|input| input.key_pressed(Key::Escape)) && view.lets_go_at_esc() {
+            events.push(ToolEvent::Esc);
+        }
     }
     if let Some(list) = view.derived.lists.iter().find(|list| list.field == *key) {
         events.extend(list_under(ui, list, &text, look));
     }
     events
+}
+
+/// Whether a field gave the keyboard up.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Left {
+    /// It did not, or it was told already.
+    No,
+    /// In this pass.
+    Now,
+}
+
+/// WHETHER `edit` GAVE THE KEYBOARD UP, told once: the toolkit reports a focus lost while the field is drawn in that
+/// pass and in the next one, and a keyboard given back to the field by Enter would be taken away by the second report.
+fn left_now(ui: &Ui, edit: &egui::Response) -> Left {
+    if !edit.lost_focus() {
+        return Left::No;
+    }
+    let pass = ui.ctx().cumulative_pass_nr();
+    let told = ui.data(|data| data.get_temp::<u64>(edit.id));
+    if told.is_some_and(|told| told.saturating_add(1) == pass) {
+        return Left::No;
+    }
+    ui.data_mut(|data| data.insert_temp(edit.id, pass));
+    Left::Now
 }
 
 /// The rows of a list that hold `typed`, as every list under a field draws them ([`crate::names_under`]); a row

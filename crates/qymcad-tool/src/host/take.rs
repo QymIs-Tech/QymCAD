@@ -245,7 +245,8 @@ pub(super) fn fresh_again(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostE
     }
 }
 
-/// The tool goes on in `state` after an Apply: its last request and preview forgotten, its stage worked out again.
+/// The tool goes on in `state` after an Apply: its last request and preview forgotten, its stage worked out again, and
+/// the keyboard owed to the first field of its box as at its take: the next words or number are typed at once.
 pub(super) fn restart(host: &mut ToolHost, state: crate::ToolState, view: &HostView<'_>) -> Vec<HostEffect> {
     if let Some(held) = host.held.as_mut() {
         held.state = state;
@@ -255,6 +256,9 @@ pub(super) fn restart(host: &mut ToolHost, state: crate::ToolState, view: &HostV
         held.legs = None;
         held.product = None;
         held.stage = Stage::Ready { preview: None };
+        if owed_at_box(held.tool.keyboard_at_box(), &held.origin) == super::KeyboardOwed::Owed {
+            held.first_field = super::KeyboardOwed::Owed;
+        }
     }
     refresh::refresh(host, view)
 }

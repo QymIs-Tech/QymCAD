@@ -268,20 +268,11 @@ fn an_operation_carried_above_another_in_the_plan_stands_before_it() {
         crate::applied_on_top(&mut driver, code!("contour"));
     }
     let before: Vec<_> = cam_section(&driver).operations().map(|entry| entry.id).collect();
-    let row = |driver: &Driver, place: u32| {
-        let words = qymcad_harness::plan_row_words(driver, key!("cam-plan-contour-row"), place);
-        driver.widget(&words).and_then(|node| node.bounds).expect("the row of a contour")
-    };
-    let third = row(&driver, 3);
-    let first = row(&driver, 1);
-    let path = qymcad_harness::DragPath {
-        from: third.center(),
-        to: egui::pos2(first.center().x, first.top() + 2.0),
-        button: qymcad_harness::Button::Primary,
-        steps: None,
-    };
-    driver.drag(&path).expect("the third row dragged onto the first");
-    driver.settle().expect("the program comes to rest");
+    let row = |place| qymcad_harness::plan_row_words(&driver, key!("cam-plan-contour-row"), place);
+    let third = row(3);
+    let first = row(1);
+    let carried = qymcad_harness::RowCarried { row: &third, above: &first };
+    qymcad_harness::carry_plan_row(&mut driver, carried).expect("the third row dragged onto the first");
     let after: Vec<_> = cam_section(&driver).operations().map(|entry| entry.id).collect();
     driver.undo().expect("undo");
     driver.settle().expect("the program comes to rest");

@@ -30,7 +30,7 @@ use crate::chain::{ChainRead, SectionHeld};
 use crate::command::{BarCommand, bar_row};
 use crate::cuts::{DEPTH, DIAMETER, STEP};
 use crate::engraves::{CURVES, engrave_asked};
-use crate::named::{OperationSort, PlanRecord, kind_of, record_of};
+use crate::named::{OperationSort, PlanRecord, RowSort, kind_of, record_of};
 use crate::path_view::path_in_world;
 use crate::section::{CamStep, held_in};
 use crate::tool_parts::{CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, bounded_spec, checked, section_draft};
@@ -102,7 +102,7 @@ impl EngraveTool {
         };
         let spec = ToolSpec {
             id: qymcad_tool::kit::tool_id(bench, TOOL)?,
-            head: head(key!("cam-engrave"), OperationId::icon(OperationSort::Engrave), ARTICLE)?,
+            head: head(key!("cam-engrave"), OperationId::icon(RowSort::Operation(OperationSort::Engrave)), ARTICLE)?,
             flow: Flow::Command,
             modes: Vec::new(),
             switches: Vec::new(),
@@ -144,7 +144,7 @@ impl EngraveTool {
                 ProductKind::Section(change.clone()),
             ])?),
             // an engraving reopened by a double click on its row of the plan
-            reopens: vec![Reopens::AddOn(kind_of::<OperationId>(OperationSort::Engrave))],
+            reopens: vec![Reopens::AddOn(kind_of::<OperationId>(RowSort::Operation(OperationSort::Engrave)))],
             remembers: Remember::ModesAndFields,
             box_place: BoxPlace::ByPicks,
             preview: PreviewKind::InputsOnly,

@@ -24,7 +24,8 @@ Each operation is written as a program of G-code into a file of its own, for the
 
 The program changes the cutter in, starts the spindle at the speed of the operation, cuts the path drawn in the view
 and stops the spindle. It counts from the zero of the setup on its work offset (**Offset 1** is **G54**). The message
-line says when the file is written.
+line says when the file is written. The words of the **Manual steps** before the operation stand at the beginning of
+its program; those after the last operation of the setup, at the end of the program of that operation.
 
 ## When it did not work
 
