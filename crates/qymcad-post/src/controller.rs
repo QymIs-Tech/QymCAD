@@ -193,30 +193,75 @@ impl Controller {
         &self.extension
     }
 
-    /// The comment `text` as the controller writes it, marks included; none where the controller writes no
-    /// comments. A refused character becomes the replacement; the case is the controller's.
+    /// The comment `text` as the controller writes it on one line, marks included; none where the controller writes no
+    /// comments.
     pub(crate) fn comment(&self, text: &str) -> Option<String> {
+        self.marked(&self.readable(text))
+    }
+
+    /// THE LINES OF THE COMMENT `text`, each of at most `room` characters with its marks: one line within the room, else
+    /// broken between words, a word longer than a line broken anywhere; none where the controller writes no comments.
+    pub(crate) fn comment_lines(&self, text: &str, room: usize) -> Vec<String> {
+        let marks = self.marked("").map_or(0, |marks| marks.chars().count());
+        let pieces = pieces(&self.readable(text), room.saturating_sub(marks).max(1));
+        pieces.iter().filter_map(|piece| self.marked(piece)).collect()
+    }
+
+    /// `text` in the characters and the case the controller reads in a comment: where it reads ASCII alone a Cyrillic
+    /// letter is written in Latin letters ([`crate::latin::in_latin`]); any other character it refuses becomes the
+    /// replacement.
+    fn readable(&self, text: &str) -> String {
         let rule = &self.comments;
-        let cleaned: String = text
-            .chars()
-            .map(|character| {
-                let outside = match rule.charset {
-                    Charset::Ascii => !character.is_ascii() || character.is_ascii_control(),
-                    Charset::Any => character.is_control(),
-                };
-                if outside || rule.forbidden.contains(character) { rule.replacement } else { character }
-            })
-            .collect();
-        let cased = match rule.case {
-            CommentCase::AsWritten => cleaned,
-            CommentCase::Upper => cleaned.to_uppercase(),
+        let latin: String = match rule.charset {
+            Charset::Any => text.to_owned(),
+            Charset::Ascii => {
+                let written = |one: char| crate::latin::in_latin(one).unwrap_or_else(|| String::from(one));
+                text.chars().map(written).collect()
+            }
         };
-        match rule.style {
-            CommentStyle::Parens => Some(format!("({cased})")),
-            CommentStyle::Semicolon => Some(format!("; {cased}")),
+        let read = latin.chars().map(|one| if rule.reads(one) { one } else { rule.replacement }).collect::<String>();
+        match rule.case {
+            CommentCase::AsWritten => read,
+            CommentCase::Upper => read.to_uppercase(),
+        }
+    }
+
+    /// `text` between the marks of a comment; none where the controller writes no comments.
+    fn marked(&self, text: &str) -> Option<String> {
+        match self.comments.style {
+            CommentStyle::Parens => Some(format!("({text})")),
+            CommentStyle::Semicolon => Some(format!("; {text}")),
             CommentStyle::Omitted => None,
         }
     }
+}
+
+/// `text` in pieces of at most `most` characters (at least 1): whole where it fits, else broken between words.
+fn pieces(text: &str, most: usize) -> Vec<String> {
+    if text.chars().count() <= most {
+        return vec![text.to_owned()];
+    }
+    let mut pieces: Vec<String> = Vec::new();
+    let mut line = String::new();
+    for word in text.split_whitespace() {
+        let mut word: Vec<char> = word.chars().collect();
+        let held = line.chars().count();
+        if held > 0 && held + 1 + word.len() <= most {
+            line.push(' ');
+        } else if held > 0 {
+            pieces.push(std::mem::take(&mut line));
+        }
+        while word.len() > most {
+            let rest = word.split_off(most);
+            pieces.push(word.into_iter().collect());
+            word = rest;
+        }
+        line.extend(word);
+    }
+    if !line.is_empty() {
+        pieces.push(line);
+    }
+    pieces
 }
 
 /// The checked number format of `spec`.

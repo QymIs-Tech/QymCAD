@@ -17,7 +17,8 @@ the profile of a machine tool, a resource too: the controller it is driven by, h
 the range of its spindle, its rapids, its fastest feeds and how a tool is changed, each "not known" said as such;
 the built-in ones are the `generic-*` profiles, of which nothing is known. `emit`
 writes the program of one operation (the steps of `qymcad-toolpath`) for one controller as the text of one file, or refuses it
-whole. The written form of a number in a word (`NumberFormat`) is the crate's.
+whole. A comment reads at the machine: a Cyrillic letter is written in Latin letters where the controller reads ASCII
+alone, and a comment on a line of its own longer than the line takes is broken between words. The written form of a number in a word (`NumberFormat`) is the crate's.
 
 ## Doors
 - `Controller::parse`, `Controller::id`, `Controller::name`, `Controller::extension` - the one reader of a controller

@@ -7,7 +7,7 @@
 #[expect(dead_code, reason = "each probe of the post takes what it needs of the shared reference part")]
 mod common;
 
-use common::{CatalogueNames, Operation, Swap, controller, swapped};
+use common::{CatalogueNames, Operation, Swap, controller, source_of, swapped};
 use qymcad_post::{Controller, Job, PostRefusal, ProgramInfo, ProgramUnits, emit};
 use qymcad_toolpath::WorkOffset;
 
@@ -483,11 +483,83 @@ fn a_comment_keeps_only_the_characters_the_controller_reads() {
         Case { controller: "linuxcnc", name: "Bore \u{d8}6", line: "(Bore  6)" },
         Case { controller: "fanuc-0i", name: "Bore (\u{d8}6) left", line: "O1001 (BORE   6  LEFT)" },
         Case { controller: "grbl", name: "Bore (\u{d8}6)", line: "; Bore ( 6)" },
+        // a Cyrillic letter is read at the machine by its Latin letters, its case kept
+        Case {
+            controller: "linuxcnc",
+            name: "\u{41a}\u{43e}\u{43d}\u{442}\u{443}\u{440} \u{2116}1",
+            line: "(Kontur No.1)",
+        },
+        Case { controller: "grbl", name: "\u{429}\u{451}\u{447}\u{43a}\u{438} \u{2014} 2", line: "; Shchechki - 2" },
+        Case { controller: "fanuc-0i", name: "\u{41a}\u{43e}\u{43d}\u{442}\u{443}\u{440} 1", line: "O1001 (KONTUR 1)" },
+        Case { controller: "linuxcnc", name: "\u{49a}\u{4d9}\u{437}\u{456}\u{440} \u{404}", line: "(Qazir Ye)" },
     ];
     for case in cases {
         let info =
             ProgramInfo { name: qymcad_phrase::DisplayName::Given(case.name.to_owned()), ..Operation::Contour.info() };
         let text = written(&controller(case.controller), Operation::Contour, &info);
         assert!(lines(&text).contains(&case.line), "{}: `{}` in\n{text}", case.controller, case.line);
+    }
+}
+
+/// A controller whose long comments are broken, and the marks and the number around a line of them.
+#[derive(Clone, Copy, Debug)]
+struct Broken {
+    /// The built-in controller.
+    controller: &'static str,
+    /// Its line length as its file says it.
+    length: &'static str,
+    /// What stands before the words of a comment on a line, the digits of its number left out.
+    before: &'static str,
+    /// What stands after them.
+    after: &'static str,
+    /// The most characters the number, its space and the marks take.
+    around: usize,
+}
+
+/// By a semicolon with no line numbers, in parentheses, and in parentheses behind a line number (`N99999 `).
+const BROKEN: [Broken; 3] = [
+    Broken { controller: "grbl", length: "max_line: Some(79)", before: "; ", after: "", around: 2 },
+    Broken { controller: "linuxcnc", length: "max_line: Some(256)", before: "(", after: ")", around: 2 },
+    Broken { controller: "haas-ngc", length: "max_line: None", before: "N (", after: ")", around: 9 },
+];
+
+proptest::proptest! {
+    /// A comment longer than a line of the controller is written on several lines, each within its length; its words
+    /// stand in their order, each whole on one line unless it is longer than a line.
+    #[test]
+    fn a_long_comment_is_broken_between_words_into_lines_the_controller_reads(
+        words in proptest::collection::vec("[A-Z]{1,60}", 1..30),
+        most in 40_usize..90,
+        broken in proptest::sample::select(BROKEN.to_vec()),
+    ) {
+        let source = source_of(broken.controller).replacen(broken.length, &format!("max_line: Some({most})"), 1);
+        let short = Controller::parse(source.as_bytes()).expect("the shortened file reads");
+        let note = qymcad_phrase::DisplayName::Given(words.join(" "));
+        let mut writer = qymcad_toolpath::ProgramWriter::new();
+        writer.note(note);
+        let program = writer.finish();
+        let names = CatalogueNames::english();
+        let info = Operation::NoteOnly.info();
+        let text = match emit(Job { program: &program, info: &info, names: &names }, &short) {
+            Ok(code) => code.text().to_owned(),
+            Err(refusal) => return Err(proptest::test_runner::TestCaseError::fail(format!("{refusal:?}"))),
+        };
+        proptest::prop_assert!(lines(&text).iter().all(|line| line.chars().count() <= most), "{}", text);
+        let said: Vec<String> = lines(&text)
+            .into_iter()
+            .filter_map(|line| {
+                let unnumbered: String = line.chars().filter(|letter| !letter.is_ascii_digit()).collect();
+                Some(unnumbered.strip_prefix(broken.before)?.strip_suffix(broken.after)?.to_owned())
+            })
+            .collect();
+        let room = most - broken.around;
+        let mut pieces = Vec::new();
+        for word in &words {
+            let letters: Vec<char> = word.chars().collect();
+            pieces.extend(letters.chunks(room).map(|piece| piece.iter().collect::<String>()));
+        }
+        let read: Vec<&str> = said.iter().flat_map(|line| line.split(' ')).collect();
+        let at = read.windows(pieces.len()).any(|run| run == pieces.as_slice());
+        proptest::prop_assert!(at, "{:?} is not in\n{}", pieces, text);
     }
 }

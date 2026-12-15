@@ -464,6 +464,17 @@ pub(crate) struct CommentsFile {
     pub(crate) replacement: char,
 }
 
+impl CommentsFile {
+    /// Whether the controller reads `character` in a comment.
+    pub(crate) fn reads(&self, character: char) -> bool {
+        let in_set = match self.charset {
+            Charset::Ascii => character.is_ascii() && !character.is_ascii_control(),
+            Charset::Any => !character.is_control(),
+        };
+        in_set && !self.forbidden.contains(character)
+    }
+}
+
 /// The marks around a comment.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub(crate) enum CommentStyle {
@@ -487,7 +498,7 @@ pub(crate) enum CommentCase {
 /// Which characters may stand in a comment.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub(crate) enum Charset {
-    /// Printable ASCII; anything else becomes the replacement.
+    /// Printable ASCII: a Cyrillic letter is written in Latin letters, anything else becomes the replacement.
     Ascii,
     /// Any character but a control one.
     Any,

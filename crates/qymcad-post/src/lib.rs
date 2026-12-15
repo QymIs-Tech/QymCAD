@@ -21,6 +21,7 @@ mod cycle;
 mod emit;
 mod file;
 mod job;
+mod latin;
 mod machine;
 mod machine_check;
 mod motion;

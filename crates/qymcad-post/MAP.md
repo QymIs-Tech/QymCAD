@@ -22,7 +22,11 @@ A controller description read and checked: the one reader of a controller file, 
   - `pub fn id(&self) -> &ResourceId` - The stable id a machine names the controller by.
   - `pub fn name(&self) -> &str` - The name shown in lists.
   - `pub fn extension(&self) -> &str` - The extension of a written file, without the dot.
-  - `pub(crate) fn comment(&self, text: &str) -> Option<String>` - The comment `text` as the controller writes it, marks included; none where the controller writes no comments.
+  - `pub(crate) fn comment(&self, text: &str) -> Option<String>` - The comment `text` as the controller writes it on one line, marks included; none where the controller writes no comments.
+  - `pub(crate) fn comment_lines(&self, text: &str, room: usize) -> Vec<String>` - THE LINES OF THE COMMENT `text`, each of at most `room` characters with its marks: one line within the room, else broken between words, a word longer than a line broken anywhere; none where the controller writes no comments.
+  - `fn readable(&self, text: &str) -> String` - `text` in the characters and the case the controller reads in a comment: where it reads ASCII alone a Cyrillic letter is written in Latin letters ([`crate::latin::in_latin`]); any other character it refuses becomes the replacement.
+  - `fn marked(&self, text: &str) -> Option<String>` - `text` between the marks of a comment; none where the controller writes no comments.
+- `fn pieces(text: &str, most: usize) -> Vec<String>` - `text` in pieces of at most `most` characters (at least 1): whole where it fits, else broken between words.
 - `fn format_of(spec: NumberSpec, role: NumberRole) -> Result<NumberFormat, ControllerProblem>` - The checked number format of `spec`.
 - `fn check_frame(program: &ProgramShape) -> Result<(), ControllerProblem>` - The program number and the line numbers hold.
 - `fn check_comments(comments: &CommentsFile) -> Result<(), ControllerProblem>` - The replacement of a refused comment character is printable ASCII and not itself refused.
@@ -110,6 +114,13 @@ What one file is written from: the program of one operation, what names it, and 
 - `pub enum ProgramUnits` - The units a program is written in.
 - `pub struct ProgramInfo` - What names a program and how it is measured.
 - `pub struct Job` - One file to write.
+
+## `qymcad_post::latin`
+
+Cyrillic letters written in Latin letters, for a controller that reads ASCII alone in a comment. The one job
+
+- `pub(crate) fn in_latin(character: char) -> Option<String>` - `character` in Latin letters: a letter of the Russian, Ukrainian or Kazakh alphabet by its sound, its case kept (a letter of several begins with a capital), a dash, a quote or a numero sign by its ASCII look; `None` for any other character.
+- `fn written(character: char) -> Option<&'static str>` - The Latin letters of the small letter or the mark `character`.
 
 ## `qymcad_post::machine`
 
@@ -314,6 +325,8 @@ The shape of a controller file: every record and switch a controller description
 - `pub(crate) struct DwellWord` - The dwell word.
 - `pub(crate) enum DwellUnit` - The unit of the time of a dwell.
 - `pub(crate) struct CommentsFile` - How comments are written, as the file says it.
+- `impl CommentsFile`
+  - `pub(crate) fn reads(&self, character: char) -> bool` - Whether the controller reads `character` in a comment.
 - `pub(crate) enum CommentStyle` - The marks around a comment.
 - `pub(crate) enum CommentCase` - Whether the text of a comment is upper-cased.
 - `pub(crate) enum Charset` - Which characters may stand in a comment.
@@ -362,7 +375,8 @@ The lines of one file as a controller wants them: words joined by its spacing, b
   - `pub(crate) fn plain(&mut self, line: &str) -> Result<(), PostRefusal>` - A line that is never numbered: a tape mark, the program number.
   - `pub(crate) fn block(&mut self, words: &[String]) -> Result<(), PostRefusal>` - A block of `words`, numbered when the controller numbers blocks.
   - `pub(crate) fn code(&mut self, code: &str, comment: Option<&str>, numbering: Numbering) -> Result<(), PostRefusal>` - Words written by a template (or the program number), with a comment after them when given and when the controller writes comments.
-  - `pub(crate) fn comment(&mut self, text: &str) -> Result<(), PostRefusal>` - A comment line; nothing where the controller writes no comments.
+  - `pub(crate) fn comment(&mut self, text: &str) -> Result<(), PostRefusal>` - A comment on lines of its own, as many as the line length of the controller takes; nothing where the controller writes no comments.
+  - `fn number_length(&self) -> usize` - The most characters a line number takes before the words of its block, the space after it counted: the width of the highest number, so a comment is broken alike wherever it stands in the program.
   - `fn numbered(&mut self, body: &str) -> Result<(), PostRefusal>` - `body` behind the next line number, when the controller numbers blocks.
   - `fn push(&mut self, line: &str) -> Result<(), PostRefusal>` - `line` held to the controller's length and ended by its line end.
   - `pub(crate) fn finish(self) -> String` - The text written.

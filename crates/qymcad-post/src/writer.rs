@@ -91,11 +91,24 @@ impl<'c> Writer<'c> {
         }
     }
 
-    /// A comment line; nothing where the controller writes no comments.
+    /// A comment on lines of its own, as many as the line length of the controller takes; nothing where the controller
+    /// writes no comments.
     pub(crate) fn comment(&mut self, text: &str) -> Result<(), PostRefusal> {
-        match self.controller.comment(text) {
-            Some(note) => self.numbered(&note),
-            None => Ok(()),
+        let controller = self.controller;
+        let room = controller.program.max_line.map_or(usize::MAX, |max| usize::try_from(max).unwrap_or(usize::MAX));
+        let lines = controller.comment_lines(text, room.saturating_sub(self.number_length()));
+        lines.iter().try_for_each(|line| self.numbered(line))
+    }
+
+    /// The most characters a line number takes before the words of its block, the space after it counted: the width of the
+    /// highest number, so a comment is broken alike wherever it stands in the program.
+    fn number_length(&self) -> usize {
+        match &self.controller.program.line_numbers {
+            LineNumbersFile::Off => 0,
+            LineNumbersFile::On { letter, max, width, .. } => {
+                let digits = max.to_string().len().max(usize::from(*width));
+                letter.chars().count() + digits + self.space().len()
+            }
         }
     }
 
