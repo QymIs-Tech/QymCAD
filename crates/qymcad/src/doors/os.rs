@@ -88,6 +88,7 @@ impl Os for SystemOs {
                 match chooser {
                     Chooser::Open => dialog.pick_file().await,
                     Chooser::Save => dialog.save_file().await,
+                    Chooser::Folder => dialog.pick_folder().await,
                 }
             });
             let chosen = chosen.map_or(Chosen::Nothing, |handle| Chosen::Path(handle.path().to_path_buf()));

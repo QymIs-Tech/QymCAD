@@ -150,11 +150,10 @@ THE EXPORT DOORS: the bodies of the document written into an exact or a mesh fil
 - `pub struct MeshPreset` - One detail a mesh file is offered at: the catalogue key of its words, and its deflection.
 - `pub const MESH_PRESETS: [MeshPreset; 4]` - THE DETAILS A MESH FILE IS OFFERED AT before it is written, coarsest first, as the released window offered them: a draft at 0.2 mm, the standard 0.05, high for 3D printing 0.02, the most 0.005.
 - `pub struct SketchExportAsk` - An export of the curves of a sketch: its geometry curves (construction aids left out), each read through the document's one door ([`qymcad_doc::SketchRec::geometry_curves`]), a curve of a projection that follows its body as the rebuild laid it, in the units of the sketch.
-- `pub struct BytesExportAsk` - BYTES A WORKBENCH MADE, written into a file the person chose: a program of a machine, written by the same job, into the same folder of exports and said in the same words as an export of bodies.
 - `pub(crate) struct Written` - A file an export or a library save wrote.
 - `pub(crate) enum WrittenWhat` - What an export wrote, for the words said after it.
 - `pub(crate) fn drawing_curves(view: DocView<'_>, derived: &Derived, sketch: Id<SketchRec>) -> Vec<Curve>` - THE CURVES A DRAWING OF `sketch` WRITES: the outline of each of its contours in turn, as the released export wrote the edges of the sketch's contours.
-- `struct Laid` - One node of the tree a file is written as.
+- `pub(crate) struct Laid` - One node of the tree a file is written as.
 - `enum Nesting` - Whether the tree of the document is written, or every body where it stands in the world.
 - `struct Laying` - What a tree is laid from.
 - `impl Laying<'_>`
@@ -164,12 +163,14 @@ THE EXPORT DOORS: the bodies of the document written into an exact or a mesh fil
 - `fn lay(laying: &Laying<'_>, items: &[ExportItem], nesting: Nesting) -> Vec<Laid>` - The nodes `items` are written as: the components from the top down to each body's part, a part of one body carrying it, a part of several holding one node per body; or, flat, one node per body where it stands in the world.
 - `fn repeated(laying: &Laying<'_>, items: &[ExportItem], nodes: &mut [Laid])` - Marks every node whose body repeats the body of another part laid before it ([`Laid::repeats`]): the first node carrying a body of that part.
 - `fn triangle_colours(built: &Built<NameId>, item: &ExportItem, colour: Option<Rgb>) -> Vec<Option<Rgb>>` - The colour of every triangle of a body whose faces carry colours of their own: the face's colour on its triangles, the part's on the rest - none where the part has none, as the released program wrote it; empty when no face carries one.
-- `enum ExportWork` - What an export job writes.
-- `struct Again` - The exact shapes tessellated again for a mesh file: the kernel holding them and the deflection.
+- `pub(crate) enum ExportWork` - What an export job writes.
+- `pub(crate) struct FileOut` - One file an export writes.
+- `pub(crate) struct Again` - The exact shapes tessellated again for a mesh file: the kernel holding them and the deflection.
 - `fn triangles_of(item: &ExportItem, derived: &Derived, again: Option<&Again>) -> Result<Arc<Built<NameId>>, FileTrouble>` - The triangles `item` is written with: its exact shape tessellated again when asked and it has one, else the mesh the rebuild derived.
 - `fn mesh_tree(laid: &[Laid], items: &[ExportItem], derived: &Derived, again: Option<&Again>, format: FormatId) -> Result<MeshTree, FileTrouble>` - The mesh tree of laid nodes, for a file of `format`.
-- `fn export_bytes(work: ExportWork) -> Result<Vec<u8>, FileTrouble>` - The bytes of an export.
-- `fn export_job(work: ExportWork, written: Written) -> Box<dyn Job<JobOut>>` - The export job: the bytes made, then written atomically.
+- `fn files_out(work: ExportWork, to: &Path) -> Result<Vec<FileOut>, FileTrouble>` - The files of an export of `to`: the one file made for it, or the files made already.
+- `fn write_out(files: &[FileOut]) -> Result<(), FileTrouble>` - `files` written atomically, each in turn.
+- `fn export_job(work: ExportWork, written: Written) -> Box<dyn Job<JobOut>>` - The export job: the bytes made, then every file written atomically.
 - `enum Gathered` - The bodies an export writes, or a wait while a shape it needs is still coming.
 - `struct LaidBodies` - The bodies an export writes, laid as the file nests them, and the derived data they are read from.
 - `fn written_by(format: &Format) -> Option<Writes>` - What the format writes when it writes bodies: an exact shape or a mesh; `None` for a format of no bodies.
@@ -187,10 +188,20 @@ THE EXPORT DOORS: the bodies of the document written into an exact or a mesh fil
   - `fn gathered(&mut self, writes: Writes, detail: MeshDetail, items: Vec<ExportItem>) -> Gathered` - The bodies an export writes: the exact shapes held, or every body for a mesh; a wait while a shape it needs is still coming.
   - `fn export_work(&self, writes: Writes, format: FormatId, bodies: LaidBodies, detail: MeshDetail) -> Result<ExportWork, FileTrouble>` - The work of an export: the exact tree for the kernel, or the meshes laid, laid again at a deflection asked.
   - `pub(crate) fn export_sketch(&mut self, ask: &SketchExportAsk) -> FileOutcome` - Starts an export of the curves of a sketch.
-  - `pub(crate) fn export_file(&mut self, ask: BytesExportAsk) -> FileOutcome` - Starts the writing of bytes a workbench made, as an export: the same job, the same folder kept.
-  - `fn export_started(&mut self, spec: JobSpec, work: ExportWork, written: Written) -> FileOutcome` - AN EXPORT STARTED: its job spawned, counted among the exports, the folder of its file kept for the next export.
+  - `pub(crate) fn export_started(&mut self, spec: JobSpec, work: ExportWork, written: Written) -> FileOutcome` - AN EXPORT STARTED: its job spawned, counted among the exports, the folder it writes into kept for the next export.
   - `pub(crate) fn landed_export(&mut self, written: &Written)` - An export written: the count said, and what did not reach the file said beside it.
   - `pub(crate) fn export_again(&mut self)` - An export that waited for the derived data of the head, or for shapes to come into the session, starts again.
+
+## `qymcad_session::export_files`
+
+FILES WHOSE BYTES ARE MADE ALREADY, written as an export is - the same job, folder of exports and words: one into
+
+- `pub struct BytesExportAsk` - BYTES A WORKBENCH MADE, written into a file the person chose: a program of a machine, written by the same job, into the same folder of exports and said in the same words as an export of bodies.
+- `pub struct FilesExportAsk` - FILES A WORKBENCH MADE, written into a folder the person chose (the programs of a setup), each over a file of its name: whether the person agreed to that is the window's question, asked before.
+- `pub struct NamedBytes` - A file of an export into a folder.
+- `impl Session`
+  - `pub(crate) fn export_file(&mut self, ask: BytesExportAsk) -> FileOutcome` - Starts the writing of bytes a workbench made, as an export: the same job, the same folder kept.
+  - `pub(crate) fn export_files(&mut self, ask: FilesExportAsk) -> FileOutcome` - SEVERAL FILES MADE ALREADY written into one folder, by one job.
 
 ## `qymcad_session::facts`
 

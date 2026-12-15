@@ -56,6 +56,8 @@ pub(crate) const REPORT: &str = "report";
 pub(crate) const UPDATES: &str = "updates";
 /// The question before a tied component is moved by hand.
 pub(crate) const UNLINK: &str = "unlink";
+/// The question before files of a folder are replaced.
+pub(crate) const REPLACE_FILES: &str = "replace-files";
 /// The question when a step took away the support of a sketch.
 pub(crate) const SEAT_LOST: &str = "seat-lost";
 
@@ -76,6 +78,7 @@ pub(crate) fn all() -> Vec<Box<dyn Dialog<Ask>>> {
         Box::new(About),
         Box::new(super::delete::DeleteQuestion::default()),
         Box::new(super::unlink::UnlinkQuestion),
+        Box::new(super::replace::ReplaceQuestion),
         Box::new(super::seat_lost::SeatLostWindow),
         Box::new(super::landing::ImportScaleWindow::default()),
         Box::new(super::params::Parameters::default()),

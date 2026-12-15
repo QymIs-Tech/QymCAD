@@ -4,8 +4,12 @@ use std::path::Path;
 
 use qymcad_io::{FormatId, NoSideFiles, ReadLimits, TreeIndex, read_mesh};
 use qymcad_math::{Length, Point2};
+use qymcad_phrase::{Arg, MessageKey, key};
 use qymcad_rebuild::{BodyKey, ExportTarget};
-use qymcad_session::{ExportAsk, FileOutcome, FileRequest, MeshDeflection, MeshDetail, ShownNames, SketchExportAsk};
+use qymcad_session::{
+    ExportAsk, FileOutcome, FileRequest, FilesExportAsk, MeshDeflection, MeshDetail, NamedBytes, ShownNames,
+    SketchExportAsk,
+};
 
 use crate::bench::{Bench, Circle};
 
@@ -244,6 +248,60 @@ fn an_export_named_without_its_extension_is_written_with_it() {
         }
         if !upper.is_file() {
             faults.push(format!("{}: {} is not written as typed", format.name, upper.display()));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// SEVERAL FILES ARE WRITTEN INTO ONE FOLDER, each with its own bytes, over a file of its name and beside the others;
+/// the one that cannot be written stops the export and says how many stand before it, wherever it stands among them.
+#[test]
+fn several_files_are_written_into_one_folder_and_a_failed_one_says_how_many_stand_before_it() {
+    const COUNT: usize = 3;
+    let mut bench = Bench::new("export-files");
+    let mut faults = Vec::new();
+    // the place of the file that cannot be written; past the last, every one can
+    for blocked in 0..=COUNT {
+        let folder = bench.folder().join(format!("programs-{blocked}"));
+        std::fs::create_dir_all(&folder).expect("the folder");
+        std::fs::write(folder.join("00.nc"), "old").expect("a file of the name of the first");
+        std::fs::write(folder.join("notes.txt"), "kept").expect("a file beside");
+        let name = |place: usize| format!("{place:02}.nc");
+        if blocked < COUNT {
+            // a folder of the name of a file: no file is renamed over it
+            let _old = std::fs::remove_file(folder.join(name(blocked)));
+            std::fs::create_dir_all(folder.join(name(blocked)).join("inside")).expect("a folder in the way");
+        }
+        let bytes = |place: usize| format!("program {place}").into_bytes();
+        let files = (0..COUNT).map(|place| NamedBytes { name: name(place), bytes: bytes(place) }).collect();
+        let ask = FilesExportAsk { files, folder: folder.clone() };
+        let started = bench.session.file(FileRequest::ExportFiles(ask));
+        assert!(matches!(started, FileOutcome::Started(_)), "the export did not start");
+        bench.settle();
+        for place in 0..blocked.min(COUNT) {
+            if std::fs::read(folder.join(name(place))).ok() != Some(bytes(place)) {
+                faults.push(format!("{blocked}: the file {place} does not hold its bytes"));
+            }
+        }
+        for place in blocked + 1..COUNT {
+            if folder.join(name(place)).is_file() && place != 0 {
+                faults.push(format!("{blocked}: the file {place} is written after the one that failed"));
+            }
+        }
+        if std::fs::read(folder.join("notes.txt")).ok().as_deref() != Some(b"kept") {
+            faults.push(format!("{blocked}: a file beside is touched"));
+        }
+        // all written: their count is said; else how many stand before the one that failed
+        let failed = blocked < COUNT;
+        let words = if failed { key!("session-files-not-all") } else { key!("session-files-written") };
+        let arg = if failed { "written" } else { "count" };
+        let said = bench.session.read().board().history().last().map(|told| told.notice.phrase.clone());
+        let counted = said.as_ref().is_some_and(|phrase| {
+            phrase.key == MessageKey::Builtin(words)
+                && phrase.args.iter().any(|given| given.name == arg && given.value == Arg::count(blocked))
+        });
+        if !counted {
+            faults.push(format!("{blocked}: said {said:?}"));
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");

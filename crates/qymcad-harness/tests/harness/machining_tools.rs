@@ -9,7 +9,7 @@ use std::path::Path;
 use qymcad_cam::{CamSection, CamTool, LibraryCutter, ToolOrigin};
 use qymcad_harness::{CheckHome, Driver, Fixture, Machine, RunEnds, RunOn};
 use qymcad_home::{Folder, Home, ResourceKind};
-use qymcad_phrase::{Arg, Phrase, key};
+use qymcad_phrase::key;
 use qymcad_tool::{Aim, ChoiceKey, ModeIs, ModeKey, code};
 
 use crate::machining::cam_section;
@@ -75,7 +75,7 @@ fn an_operation_reopened_from_its_row_stands_on_its_own_tool_and_a_drill_of_a_li
     let tool = section.tool(held.op.tool).expect("its drill in the table");
     assert!((tool.diameter().mm - 8.0).abs() < 1e-9, "not the drill of 8: {tool:?}");
     assert!(matches!(tool.origin, ToolOrigin::Library(_)), "where the drill came from is lost");
-    let row = driver.harness().say(&Phrase::new(key!("cam-plan-drill-row")).with("number", Arg::count(1_u32)));
+    let row = qymcad_harness::plan_row_words(&driver, key!("cam-plan-drill-row"), 1);
     driver.double_click_words(&row).expect("the row of the drilling double-clicked");
     driver.settle().expect("the program comes to rest");
     let chosen = driver.harness().held(|tool| tool.state.choice(&ModeKey::of(code!("tool"))).cloned()).flatten();
@@ -162,7 +162,7 @@ fn updated_after_restart(home: CheckHome, file: &Path, t2: &CamTool) -> AfterRes
     qymcad_harness::press_machining(&mut driver).expect("the Machining chosen");
     let words = qymcad_harness::tool_row_words(&driver, t2);
     driver
-        .click(crate::button_of_row(&driver, &crate::RowButton { words: &words, glyph: egui_phosphor::regular::SWAP }))
+        .press_row_button(qymcad_harness::RowButton { words: &words, glyph: egui_phosphor::regular::SWAP })
         .expect("the button pressed");
     driver.settle().expect("the program comes to rest");
     let section = cam_section(&driver);
@@ -180,15 +180,15 @@ fn the_cross_of_a_tool_no_operation_cuts_with_takes_it_out_and_its_button_update
         .expect("a contour with the fresh end mill");
     // the person's library stands on the shelf after the built-in one
     contour_with(&mut driver, "lib-1-0");
-    let contour = driver.harness().say(&Phrase::new(key!("cam-plan-contour-row")).with("number", Arg::count(1_u32)));
+    let contour = qymcad_harness::plan_row_words(&driver, key!("cam-plan-contour-row"), 1);
     driver
-        .click(crate::button_of_row(&driver, &crate::RowButton { words: &contour, glyph: egui_phosphor::regular::X }))
+        .press_row_button(qymcad_harness::RowButton { words: &contour, glyph: egui_phosphor::regular::X })
         .expect("the contour removed");
     driver.settle().expect("the program comes to rest");
     let before = cam_section(&driver);
     let t1 = qymcad_harness::tool_row_words(&driver, &numbered(&before, 1));
     driver
-        .click(crate::button_of_row(&driver, &crate::RowButton { words: &t1, glyph: egui_phosphor::regular::X }))
+        .press_row_button(qymcad_harness::RowButton { words: &t1, glyph: egui_phosphor::regular::X })
         .expect("T1 taken out");
     driver.settle().expect("the program comes to rest");
     let taken = cam_section(&driver);

@@ -110,9 +110,7 @@ fn a_contour_is_reopened_from_its_row_changed_in_one_step_and_taken_out_by_its_c
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
     assert_eq!(cutter_of_the_contour(&driver), Some(6.0), "GUARD: the contour is made with the cutter of 6");
-    let row = driver.harness().say(
-        &qymcad_phrase::Phrase::new(key!("cam-plan-contour-row")).with("number", qymcad_phrase::Arg::count(1_u32)),
-    );
+    let row = qymcad_harness::plan_row_words(&driver, key!("cam-plan-contour-row"), 1);
     driver.double_click_words(&row).expect("the row of the contour double-clicked");
     driver.settle().expect("the program comes to rest");
     let steps = driver.undo_steps().expect("the steps");
@@ -124,7 +122,7 @@ fn a_contour_is_reopened_from_its_row_changed_in_one_step_and_taken_out_by_its_c
     assert_eq!(cutter_of_the_contour(&driver), Some(4.0), "the cutter typed is not the contour's");
     assert_eq!(driver.undo_steps().expect("the steps"), steps + 1, "the change is not one step");
     let at = driver.widgets(&row).into_iter().find_map(|node| node.bounds).expect("the row of the contour").center();
-    let cross = crate::button_on_row(&driver, at, egui_phosphor::regular::X).expect("the cross of the row");
+    let cross = driver.button_on_row(at, egui_phosphor::regular::X).expect("the cross of the row");
     driver.click(cross).expect("the cross clicked");
     driver.settle().expect("the program comes to rest");
     assert!(contours(&cam_section(&driver)).is_empty(), "the cross left the contour");
@@ -145,13 +143,8 @@ fn the_program_of_a_contour_is_written_from_its_row_into_the_file_chosen() {
     contour_on_the_top(&mut driver);
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
-    let row = qymcad_phrase::Phrase::new(key!("cam-plan-contour-row")).with("number", qymcad_phrase::Arg::count(1_u32));
-    let row = driver.harness().say(&row);
-    let at = driver.widgets(&row).into_iter().find_map(|node| node.bounds).expect("the row of the contour").center();
-    let write =
-        crate::button_on_row(&driver, at, egui_phosphor::regular::FILE_ARROW_DOWN).expect("the button of the row");
-    driver.click(write).expect("the button pressed");
-    driver.settle().expect("the program comes to rest");
+    let row = qymcad_harness::plan_row_words(&driver, key!("cam-plan-contour-row"), 1);
+    crate::write_pressed(&mut driver, &row);
     let offered = driver.harness().os().asked().last().and_then(|ask| ask.file_name.clone());
     let offered = offered.expect("the chooser offered no name");
     assert!(offered.starts_with(&format!("01_{row}.")), "the chooser offered {offered}");
@@ -233,9 +226,7 @@ fn a_contour_runs_along_the_chains_of_two_parts_in_the_order_they_are_clicked() 
     driver.settle().expect("the program comes to rest");
     let section = cam_section(&driver);
     // reopened from its row, it holds the edges of both copies again
-    let row = driver.harness().say(
-        &qymcad_phrase::Phrase::new(key!("cam-plan-contour-row")).with("number", qymcad_phrase::Arg::count(1_u32)),
-    );
+    let row = qymcad_harness::plan_row_words(&driver, key!("cam-plan-contour-row"), 1);
     driver.double_click_words(&row).expect("the row of the contour double-clicked");
     driver.settle().expect("the program comes to rest");
     let chain = qymcad_tool::SlotKey::of(code!("chain"));
@@ -273,17 +264,12 @@ fn a_contour_runs_along_the_chains_of_two_parts_in_the_order_they_are_clicked() 
 fn an_operation_carried_above_another_in_the_plan_stands_before_it() {
     let mut driver = crate::start("machining-operation-carried");
     Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
-    let top = top_of_block(0.0);
     for _ in 0..3 {
-        let run =
-            qymcad_harness::RunOn { aim: &top, command: code!("contour"), ends: qymcad_harness::RunEnds::Applied };
-        qymcad_harness::run_on(&mut driver, run).expect("a contour of the top");
+        crate::applied_on_top(&mut driver, code!("contour"));
     }
     let before: Vec<_> = cam_section(&driver).operations().map(|entry| entry.id).collect();
     let row = |driver: &Driver, place: u32| {
-        let words = driver.harness().say(
-            &qymcad_phrase::Phrase::new(key!("cam-plan-contour-row")).with("number", qymcad_phrase::Arg::count(place)),
-        );
+        let words = qymcad_harness::plan_row_words(driver, key!("cam-plan-contour-row"), place);
         driver.widget(&words).and_then(|node| node.bounds).expect("the row of a contour")
     };
     let third = row(&driver, 3);

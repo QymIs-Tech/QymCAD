@@ -17,6 +17,7 @@ The one file-name rule and the one write of a person's file.
 - `impl FileStem`
   - `pub fn as_str(&self) -> &str` - The stem as text.
   - `pub fn numbered(&self, number: u32) -> FileStem` - The stem with a number after it (`name-2`), for a name that is taken.
+  - `pub fn with_extension(&self, extension: &str) -> String` - The name of the file of this stem and `extension`, the extension without its dot.
 - `pub fn safe_file_stem(title: &str) -> FileStem` - The file stem for a title: every forbidden or control character becomes `_`, leading and trailing dots and spaces go, a device name gets a `_` before it, the result is cut to 120 characters, and an empty result is `untitled`.
 - `pub fn safe_file_stem_or(title: &str, empty: EmptyStem) -> FileStem` - The file stem for a title as [`safe_file_stem`] makes it, an empty result named by `empty`.
 - `pub fn write_atomically(path: &Path, bytes: &[u8]) -> Result<(), Refusal>` - Write `bytes` as the whole content of `path`, creating its folder: the old file stays whole until the new one is complete on the disk.

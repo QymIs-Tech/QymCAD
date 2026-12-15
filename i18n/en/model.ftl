@@ -545,6 +545,8 @@ session-exported = { $count ->
    *[other] { $count } bodies or curves
 } written to { $file }
 session-file-written = { $kind } written: { $file }
+session-files-written = Files written: { $count } -> { $folder }
+session-files-not-all = { $why } Files written before it: { $written } of { $count }.
 session-export-left-out = { $count ->
     [one] One body was
    *[other] { $count } bodies were
@@ -1687,6 +1689,8 @@ cam-machine-controller-gone = The controller the machine names is neither built 
 cam-kit-unread = The copy of the machine kept with the setup cannot be read: open the setup from its row and choose its machine again.
 cam-gcode-file = G-code program
 cam-no-operation-picked = Select an operation.
+cam-setup-not-written = { $operation }: { $why } No program of the setup is written.
+cam-setup-no-operations = The setup has no operations to write. Add an operation first.
 cam-no-tool-picked = Select a tool of the table.
 cam-move-no-place = Drop the operation above or below another operation of its setup.
 cam-step-contour-change = Change contour

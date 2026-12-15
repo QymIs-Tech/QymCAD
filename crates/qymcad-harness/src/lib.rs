@@ -48,7 +48,7 @@ pub use driver::{
 };
 pub use error::{DriverError, StillRuns};
 pub use fixture::machining::{
-    RunEnds, RunOn, bring_in_at, engrave_at, machining_on, machining_section, press_machining, run_on,
+    RunEnds, RunOn, bring_in_at, engrave_at, machining_on, machining_section, plan_row_words, press_machining, run_on,
     seen_on_last_sketch, tool_row_words,
 };
 pub use fixture::{
@@ -57,7 +57,7 @@ pub use fixture::{
 };
 pub use machine::{CheckHome, Greeting, KernelWorkers, Machine, SCREEN, SettingsWritten, Tier};
 pub use measure::{Against, DerivedSeen, Measured, Mismatch, derived_differ, derived_now, measure_like, outcome_holds};
-pub use person::{End, ListChoice, NewDoc, Reached, ToolUse, Typed};
+pub use person::{End, ListChoice, NewDoc, Reached, RowButton, ToolUse, Typed};
 pub use picture::{CHECK_PICTURE, blank};
 pub use qymcad::harness::{AnswerFrom, MachineGraphics, StartSplash, ThisCopy, WindowDensity, WorkersHeld};
 pub use user_case::{CaseReport, TourPart, TourReport, user_case, user_tour};

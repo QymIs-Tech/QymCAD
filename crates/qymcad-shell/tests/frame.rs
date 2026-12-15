@@ -70,6 +70,8 @@ struct Notes {
     applied: Vec<Ask>,
     /// What a dialog answers on its next frame, by its id.
     scripts: BTreeMap<String, VecDeque<DialogOutcome<Ask>>>,
+    /// The dialogs that read Enter from the frame, in order.
+    entered: Vec<String>,
 }
 
 type Shared = Rc<RefCell<Notes>>;
@@ -188,6 +190,9 @@ impl Dialog<Ask> for Scripted {
             ui.ctx().request_discard("the window sizes itself");
         }
         notes.log.push(self.id.to_owned());
+        if ui.input(|input| input.key_pressed(egui::Key::Enter)) {
+            notes.entered.push(self.id.to_owned());
+        }
         notes.rects.insert(self.id.to_owned(), response.rect);
         if response.clicked() {
             return DialogOutcome::Open(vec![Ask::Pressed(self.id.to_owned())]);
@@ -605,6 +610,41 @@ fn with_any_modal_open_a_click_reaches_nothing_but_the_top_modal() {
         }
         bench.click_on(row.top);
         assert!(bench.pressed(row.top), "{}: the top modal does not answer", row.why);
+    }
+}
+
+/// THE KEYS REACH THE TOP MODAL ALONE: dialogs that read Enter from the frame, one modal over the other, modal or a window
+/// beside the work - Enter is seen by the one on top, not by the one under it, which sees it while it stands alone.
+#[test]
+fn enter_is_read_by_the_top_modal_and_by_nothing_under_it() {
+    for under in [Modality::Modal, Modality::Modeless] {
+        let mut bench = Bench::new(Setup {
+            panels: vec![panel("middle", Place::new(Slot::Centre), Draws::Button)],
+            cards: Vec::new(),
+            dialogs: vec![
+                DialogRow { id: "under", modality: under },
+                DialogRow { id: "over", modality: Modality::Modal },
+            ],
+        });
+        bench.open("under");
+        bench.frame(Vec::new());
+        let enter = || Event::Key {
+            key: egui::Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        let seen = |bench: &mut Bench| {
+            bench.forget();
+            bench.notes.borrow_mut().entered.clear();
+            bench.frame(vec![enter()]);
+            bench.notes.borrow().entered.clone()
+        };
+        assert_eq!(seen(&mut bench), vec!["under".to_owned()], "{under:?} alone, it reads the key");
+        bench.open("over");
+        bench.frame(Vec::new());
+        assert_eq!(seen(&mut bench), vec!["over".to_owned()], "{under:?}: the key is the top modal's alone");
     }
 }
 

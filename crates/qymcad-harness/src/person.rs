@@ -5,6 +5,7 @@
 
 mod box_sections;
 mod modes;
+mod rows;
 use std::path::Path;
 
 use qymcad_doc::{AnyId, FeatureCode};
@@ -15,6 +16,7 @@ use qymcad_tool::{
 };
 
 pub use modes::{ListChoice, Reached};
+pub use rows::RowButton;
 
 use crate::driver::{Driver, Entry};
 use crate::error::DriverError;

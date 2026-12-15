@@ -572,6 +572,8 @@ session-exported = Записано в { $file }: { $count ->
    *[many] { $count } тел или кривых
 }
 session-file-written = { $kind } записана: { $file }
+session-files-written = Записано файлов: { $count } -> { $folder }
+session-files-not-all = { $why } До него записано файлов: { $written } из { $count }.
 session-export-left-out = { $count ->
     [one] { $count } тело не записано в { $file }: у сетки нет точной формы. Экспортируйте его в формат сетки.
     [few] { $count } тела не записаны в { $file }: у сетки нет точной формы. Экспортируйте их в формат сетки.
@@ -1635,6 +1637,8 @@ cam-machine-controller-gone = Стойки, которую называет ст
 cam-kit-unread = Копию станка, сохранённую с наладкой, не прочитать: откройте наладку из её строки и выберите станок заново.
 cam-gcode-file = Программа G-кода
 cam-no-operation-picked = Выберите операцию.
+cam-setup-not-written = { $operation }: { $why } Ни одна программа наладки не записана.
+cam-setup-no-operations = В наладке нет операций для записи. Сначала добавьте операцию.
 cam-no-tool-picked = Выберите инструмент таблицы.
 cam-move-no-place = Отпустите операцию выше или ниже другой операции её наладки.
 cam-step-contour-change = Изменить контур

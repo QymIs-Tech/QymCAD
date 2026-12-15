@@ -4,10 +4,10 @@
 
 use std::path::Path;
 
-use qymcad_harness::{CheckHome, Driver, Fixture, Machine, RunEnds, RunOn};
+use qymcad_harness::{CheckHome, Driver, Fixture, Machine};
 use qymcad_home::ResourceKind;
-use qymcad_phrase::{Arg, Phrase, key};
-use qymcad_tool::{Aim, ChoiceKey, ModeIs, ModeKey, code};
+use qymcad_phrase::{Phrase, key};
+use qymcad_tool::{ChoiceKey, ModeIs, ModeKey, code};
 
 use crate::machining::cam_section;
 
@@ -23,11 +23,7 @@ fn own_controller() -> String {
 /// The chooser of the file of the program of the row `row` of the plan, opened by the button of the row: the name it
 /// offered.
 fn offered_for(driver: &mut Driver, row: &str) -> String {
-    let at = driver.widgets(row).into_iter().find_map(|node| node.bounds).expect("the row").center();
-    let write =
-        crate::button_on_row(driver, at, egui_phosphor::regular::FILE_ARROW_DOWN).expect("the button of the row");
-    driver.click(write).expect("the button pressed");
-    driver.settle().expect("the program comes to rest");
+    crate::write_pressed(driver, row);
     driver.harness().os().asked().last().and_then(|ask| ask.file_name.clone()).expect("the chooser offered no name")
 }
 
@@ -41,7 +37,7 @@ fn a_controller_of_the_persons_folder_is_chosen_on_the_bar_of_set_up_and_its_pro
     );
     let mut driver = Driver::start(Machine::of(home)).expect("the program starts");
     Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
-    let setup = driver.harness().say(&Phrase::new(key!("cam-plan-setup-row")).with("number", Arg::count(1_u32)));
+    let setup = qymcad_harness::plan_row_words(&driver, key!("cam-plan-setup-row"), 1);
     driver.double_click_words(&setup).expect("the row of the setup double-clicked");
     driver.settle().expect("the program comes to rest");
     let own = ModeIs { group: ModeKey::of(code!("controller")), choice: ChoiceKey::of(code!("my-router")) };
@@ -50,10 +46,8 @@ fn a_controller_of_the_persons_folder_is_chosen_on_the_bar_of_set_up_and_its_pro
     driver.settle().expect("the program comes to rest");
     let written_for =
         cam_section(&driver).setups().next().map(|entry| entry.setup.kit.controller().as_str().to_owned());
-    let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
-    qymcad_harness::run_on(&mut driver, RunOn { aim: &top, command: code!("contour"), ends: RunEnds::Applied })
-        .expect("the contour of the top made");
-    let contour = driver.harness().say(&Phrase::new(key!("cam-plan-contour-row")).with("number", Arg::count(1_u32)));
+    crate::applied_on_top(&mut driver, code!("contour"));
+    let contour = qymcad_harness::plan_row_words(&driver, key!("cam-plan-contour-row"), 1);
     let offered = offered_for(&mut driver, &contour);
     driver.quit();
     assert_eq!(written_for.as_deref(), Some("my-router"), "the setup is not written for the controller chosen");
@@ -83,11 +77,9 @@ fn every_built_in_controller_is_chosen_on_the_bar_of_set_up_and_its_program_take
     ];
     let mut driver = crate::start("machining-built-in-controllers");
     Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
-    let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
-    qymcad_harness::run_on(&mut driver, RunOn { aim: &top, command: code!("contour"), ends: RunEnds::Applied })
-        .expect("the contour of the top made");
-    let setup = driver.harness().say(&Phrase::new(key!("cam-plan-setup-row")).with("number", Arg::count(1_u32)));
-    let contour = driver.harness().say(&Phrase::new(key!("cam-plan-contour-row")).with("number", Arg::count(1_u32)));
+    crate::applied_on_top(&mut driver, code!("contour"));
+    let setup = qymcad_harness::plan_row_words(&driver, key!("cam-plan-setup-row"), 1);
+    let contour = qymcad_harness::plan_row_words(&driver, key!("cam-plan-contour-row"), 1);
     let mut faults = Vec::new();
     for case in cases {
         driver.double_click_words(&setup).expect("the row of the setup double-clicked");
@@ -166,16 +158,14 @@ fn block_on_own_machine(home: CheckHome, machine: &str) -> Driver {
     );
     let mut driver = Driver::start(Machine::of(home)).expect("the program starts");
     Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
-    let setup = driver.harness().say(&Phrase::new(key!("cam-plan-setup-row")).with("number", Arg::count(1_u32)));
+    let setup = qymcad_harness::plan_row_words(&driver, key!("cam-plan-setup-row"), 1);
     driver.double_click_words(&setup).expect("the row of the setup double-clicked");
     driver.settle().expect("the program comes to rest");
     let mine = ModeIs { group: ModeKey::of(code!("machine")), choice: ChoiceKey::of(code!("my-router")) };
     driver.set_mode(&mine).expect("\"My router\" chosen on the bar");
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
-    let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
-    qymcad_harness::run_on(&mut driver, RunOn { aim: &top, command: code!("contour"), ends: RunEnds::Applied })
-        .expect("the contour of the top made");
+    crate::applied_on_top(&mut driver, code!("contour"));
     driver
 }
 
@@ -214,14 +204,14 @@ fn the_machine_chosen_on_the_bar_of_set_up_is_kept_in_the_project_and_writes_aft
     driver.settle().expect("the program comes to rest");
     qymcad_harness::machining_on(&mut driver).expect("the Machining on");
     qymcad_harness::press_machining(&mut driver).expect("the Machining chosen");
-    let setup = driver.harness().say(&Phrase::new(key!("cam-plan-setup-row")).with("number", Arg::count(1_u32)));
+    let setup = qymcad_harness::plan_row_words(&driver, key!("cam-plan-setup-row"), 1);
     driver.double_click_words(&setup).expect("the row of the setup double-clicked");
     driver.settle().expect("the program comes to rest");
     let machine = ModeKey::of(code!("machine"));
     let stands = driver.harness().held(|tool| tool.state.choice(&machine).cloned()).flatten();
     driver.escape().expect("the setup let be");
     driver.settle().expect("the program comes to rest");
-    let contour = driver.harness().say(&Phrase::new(key!("cam-plan-contour-row")).with("number", Arg::count(1_u32)));
+    let contour = qymcad_harness::plan_row_words(&driver, key!("cam-plan-contour-row"), 1);
     let offered = offered_for(&mut driver, &contour);
     driver.quit();
     assert!(
@@ -241,28 +231,27 @@ fn the_machine_chosen_on_the_bar_of_set_up_is_kept_in_the_project_and_writes_aft
 
 /// A PATH LONGER THAN THE TRAVEL OF THE MACHINE IS REFUSED IN WORDS AND NO FILE IS OFFERED, from the click: the
 /// person's machine travelling 20 mm along X chosen for the setup of the block, the button of the row of its contour
-/// pressed - the refusal of the travel said, no chooser put up.
+/// pressed, then the button of the row of the setup - the refusal of the travel said each time, by the setup with the
+/// operation it is of, no chooser put up.
 #[test]
 fn a_path_longer_than_the_travel_of_the_machine_is_refused_in_words_and_no_file_is_offered() {
     let home = CheckHome::under(Path::new(env!("CARGO_TARGET_TMPDIR")), "machining-past-travel").expect("a home");
     let mut driver = block_on_own_machine(home, &own_machine(20.0));
     let asked = driver.harness().os().asked().len();
-    let contour = driver.harness().say(&Phrase::new(key!("cam-plan-contour-row")).with("number", Arg::count(1_u32)));
-    let write = crate::button_of_row(
-        &driver,
-        &crate::RowButton { words: &contour, glyph: egui_phosphor::regular::FILE_ARROW_DOWN },
-    );
-    driver.click(write).expect("the button pressed");
-    driver.settle().expect("the program comes to rest");
-    let told = driver.harness().told();
+    let contour = qymcad_harness::plan_row_words(&driver, key!("cam-plan-contour-row"), 1);
+    let setup = qymcad_harness::plan_row_words(&driver, key!("cam-plan-setup-row"), 1);
+    let mut refusals = Vec::new();
+    for row in [&contour, &setup] {
+        let before = driver.harness().told_count();
+        crate::write_pressed(&mut driver, row);
+        refusals.push(driver.harness().words_since(before).join(" "));
+    }
     let asked_after = driver.harness().os().asked().len();
     driver.quit();
-    let refusal =
-        told.iter().rev().find(|told| told.tone == qymcad_phrase::Tone::Refusal).map(|told| told.words.clone());
-    assert!(
-        refusal.as_deref().is_some_and(|words| words.contains("20 mm") && words.contains('X')),
-        "the travel is not said: {refusal:?}"
-    );
+    for said in &refusals {
+        assert!(said.contains("20 mm") && said.contains('X'), "the travel is not said: {said:?}");
+    }
+    assert!(refusals[1].contains(&contour), "the operation refused is not named by its setup: {refusals:?}");
     assert_eq!(asked_after, asked, "a chooser was put up for a program the machine cannot run");
 }
 

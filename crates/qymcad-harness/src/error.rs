@@ -156,6 +156,13 @@ pub enum DriverError {
         /// The order after the carry.
         carried: Vec<u64>,
     },
+    /// The folder the programs of a setup were written into holds another count of files than its operations.
+    ProgramsWritten {
+        /// The files in the folder.
+        files: usize,
+        /// The operations.
+        operations: usize,
+    },
     /// The setup holds no copy of the machine chosen on its bar.
     MachineNotKept {
         /// The kit it holds, as written for the report.
@@ -236,6 +243,9 @@ impl fmt::Display for DriverError {
             DriverError::ToolsHeld { count } => write!(f, "the table of tools holds {count} tools"),
             DriverError::OrderNotCarried { before, carried } => {
                 write!(f, "the order of the operations {before:?} carried as {carried:?}")
+            }
+            DriverError::ProgramsWritten { files, operations } => {
+                write!(f, "{files} programs written of {operations} operations")
             }
             DriverError::MachineNotKept { kit } => write!(f, "the setup keeps no copy of the machine chosen: {kit}"),
             DriverError::SectionHolds { code, sides, records } => {

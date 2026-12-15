@@ -13,7 +13,7 @@ them, tabs, hidden panels, panels standing over the view, floating panels), chan
 hand in a mode where every movable panel carries a tab dragged to an edge, onto another panel or out into a window, and
 kept as the person's changes alone (`SavedLayout`) in the record of the settings; the one window host for every
 `Dialog`, a dialog opening another only by returning a request; the one `ModalStack` of every reason that holds the
-person's input, the top one alone answering; and the frame driven in fixed phases, the requests of every panel and
+person's input, the top one alone answering the keys reaching it alone and nothing it stands over; and the frame driven in fixed phases, the requests of every panel and
 dialog collected and applied in one place. It also lays out a bar of buttons by its edge (one or two lines, the
 captions of its groups, a "More" button for what does not fit or what the person put there), the line of messages
 (badges from the right end, the message elided in what is left, words beside it never elided; `status_line` without

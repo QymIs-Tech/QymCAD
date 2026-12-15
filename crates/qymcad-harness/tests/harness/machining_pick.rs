@@ -10,7 +10,7 @@ use qymcad_math::Point3;
 use qymcad_select::Picked;
 use qymcad_tool::Aim;
 
-use crate::machining::{cam_section, copy_item, row_button};
+use crate::machining::{cam_section, copy_item, press_part_button};
 
 /// The things the selection holds now.
 fn picked(driver: &Driver) -> Vec<Picked> {
@@ -117,7 +117,7 @@ fn an_element_of_a_copy_brought_in_again_stays_selected_while_the_copy_has_it_an
     let faces: Vec<_> = held(&driver, TopoKind::Face);
     assert_eq!(faces.len(), 1, "GUARD: the top of the copy is selected: {:?}", picked(&driver));
     assert_eq!(held(&driver, TopoKind::Edge).len(), 1, "GUARD: the rim of the hole is selected: {:?}", picked(&driver));
-    driver.click(row_button(&driver, egui_phosphor::regular::SWAP)).expect("bring in again");
+    press_part_button(&mut driver, egui_phosphor::regular::SWAP);
     driver.settle().expect("the program comes to rest");
     assert_eq!(held(&driver, TopoKind::Face), faces, "the top the copy still has is let go of");
     assert_eq!(held(&driver, TopoKind::Edge), Vec::new(), "the rim of a hole the copy no longer has is still selected");

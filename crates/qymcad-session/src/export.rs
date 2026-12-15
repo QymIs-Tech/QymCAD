@@ -16,7 +16,7 @@
 //! ([`write_atomically`]); the shapes never leave the kernel.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use qymcad_curve2::Curve;
@@ -153,20 +153,6 @@ pub struct SketchExportAsk {
     pub to: PathBuf,
 }
 
-/// BYTES A WORKBENCH MADE, written into a file the person chose: a program of a machine, written by the same job,
-/// into the same folder of exports and said in the same words as an export of bodies.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct BytesExportAsk {
-    /// The bytes.
-    pub bytes: Vec<u8>,
-    /// The extension of the file, without its dot (`nc`): added to a name typed without it.
-    pub extension: String,
-    /// What they are, as the words say it ("G-code program").
-    pub kind: qymcad_phrase::Key,
-    /// The file.
-    pub to: PathBuf,
-}
-
 /// A file an export or a library save wrote.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Written {
@@ -196,6 +182,8 @@ pub(crate) enum WrittenWhat {
         /// What they are.
         kind: qymcad_phrase::Key,
     },
+    /// Several files a workbench made, in one folder: their count is said with the folder.
+    Files,
 }
 
 /// THE CURVES A DRAWING OF `sketch` WRITES: the outline of each of its contours in turn, as the released export wrote
@@ -218,7 +206,7 @@ pub(crate) fn drawing_curves(view: DocView<'_>, derived: &Derived, sketch: Id<Sk
 
 /// One node of the tree a file is written as.
 #[derive(Clone, Debug, PartialEq)]
-struct Laid {
+pub(crate) struct Laid {
     name: String,
     parent: Option<usize>,
     place: Placement,
@@ -370,19 +358,27 @@ fn triangle_colours(built: &Built<NameId>, item: &ExportItem, colour: Option<Rgb
 }
 
 /// What an export job writes.
-enum ExportWork {
+pub(crate) enum ExportWork {
     /// An exact file, written by the kernel.
     Exact { tree: ExportTree, format: ExactFormat, kernel: KernelHost },
     /// A mesh file, from the derived meshes, or from the exact shapes tessellated again at a deflection.
     Mesh { laid: Vec<Laid>, items: Vec<ExportItem>, derived: Arc<Derived>, format: FormatId, again: Option<Again> },
     /// A drawing.
     Drawing { curves: Vec<Curve>, format: FormatId },
-    /// Bytes made already.
-    Bytes { bytes: Vec<u8> },
+    /// Files whose bytes are made already.
+    Files { files: Vec<FileOut> },
+}
+
+/// One file an export writes.
+pub(crate) struct FileOut {
+    /// Where.
+    pub(crate) to: PathBuf,
+    /// Its bytes.
+    pub(crate) bytes: Vec<u8>,
 }
 
 /// The exact shapes tessellated again for a mesh file: the kernel holding them and the deflection.
-struct Again {
+pub(crate) struct Again {
     kernel: KernelHost,
     deflection: MeshDeflection,
 }
@@ -437,27 +433,43 @@ fn mesh_tree(
     MeshTree::new(nodes, FileUnitSeen::Stated(FileUnit::Millimetre)).map_err(FileTrouble::writing(format))
 }
 
-/// The bytes of an export.
-fn export_bytes(work: ExportWork) -> Result<Vec<u8>, FileTrouble> {
-    match work {
-        ExportWork::Exact { tree, format, kernel } => {
-            kernel.with(|session| session.write(&tree, format, LengthUnit::Millimetre)).map_err(FileTrouble::Exchange)
-        }
+/// The files of an export of `to`: the one file made for it, or the files made already.
+fn files_out(work: ExportWork, to: &Path) -> Result<Vec<FileOut>, FileTrouble> {
+    let bytes = match work {
+        ExportWork::Exact { tree, format, kernel } => kernel
+            .with(|session| session.write(&tree, format, LengthUnit::Millimetre))
+            .map_err(FileTrouble::Exchange)?,
         ExportWork::Mesh { laid, items, derived, format, again } => {
             let tree = mesh_tree(&laid, &items, &derived, again.as_ref(), format)?;
-            write_mesh(&tree, format).map_err(FileTrouble::writing(format))
+            write_mesh(&tree, format).map_err(FileTrouble::writing(format))?
         }
-        ExportWork::Drawing { curves, format } => write_drawing(&curves, format).map_err(FileTrouble::writing(format)),
-        ExportWork::Bytes { bytes } => Ok(bytes),
-    }
+        ExportWork::Drawing { curves, format } => {
+            write_drawing(&curves, format).map_err(FileTrouble::writing(format))?
+        }
+        ExportWork::Files { files } => return Ok(files),
+    };
+    Ok(vec![FileOut { to: to.to_path_buf(), bytes }])
 }
 
-/// The export job: the bytes made, then written atomically.
+/// `files` written atomically, each in turn.
+///
+/// # Errors
+///
+/// The first that does not write; of several files, with how many were written before it.
+fn write_out(files: &[FileOut]) -> Result<(), FileTrouble> {
+    let count = files.len();
+    for (written, file) in files.iter().enumerate() {
+        write_atomically(&file.to, &file.bytes).map_err(|why| {
+            if count > 1 { FileTrouble::OfSeveral { written, count, why } } else { FileTrouble::Library(why) }
+        })?;
+    }
+    Ok(())
+}
+
+/// The export job: the bytes made, then every file written atomically.
 fn export_job(work: ExportWork, written: Written) -> Box<dyn Job<JobOut>> {
     Box::new(move |_watch: &JobWatch<'_>| {
-        let done = export_bytes(work)
-            .and_then(|bytes| write_atomically(&written.path, &bytes).map_err(FileTrouble::Library))
-            .map(|()| written);
+        let done = files_out(work, &written.path).and_then(|files| write_out(&files)).map(|()| written);
         JobEnd::Finished(match done {
             Ok(written) => JobOut::Exported(written),
             Err(refusal) => JobOut::Failed(FileFailed { what: FileWhat::Export, refusal }),
@@ -690,26 +702,14 @@ impl Session {
         self.export_started(export_spec(format), work, written)
     }
 
-    /// Starts the writing of bytes a workbench made, as an export: the same job, the same folder kept.
-    pub(crate) fn export_file(&mut self, ask: BytesExportAsk) -> FileOutcome {
-        let BytesExportAsk { bytes, extension, kind, to } = ask;
-        let path = match crate::trouble::named_written(&to, &[extension.as_str()]) {
-            Ok(path) => path,
-            Err(trouble) => return self.refuse_file(&trouble),
+    /// AN EXPORT STARTED: its job spawned, counted among the exports, the folder it writes into kept for the next export.
+    pub(crate) fn export_started(&mut self, spec: JobSpec, work: ExportWork, written: Written) -> FileOutcome {
+        self.host.file.export_folder = match written.what {
+            WrittenWhat::Files => Some(written.path.clone()),
+            WrittenWhat::Bodies | WrittenWhat::Drawing { .. } | WrittenWhat::File { .. } => {
+                written.path.parent().map(Path::to_path_buf)
+            }
         };
-        let written = Written { path, count: 1, left_out: 0, what: WrittenWhat::File { kind } };
-        let spec = JobSpec {
-            kind: JobKind::Export,
-            presence: Presence::Barrier,
-            label: Phrase::new(key!("io-export-file")).with("kind", Arg::Phrase(Box::new(Phrase::new(kind)))),
-            stoppable: Stoppable::No,
-        };
-        self.export_started(spec, ExportWork::Bytes { bytes }, written)
-    }
-
-    /// AN EXPORT STARTED: its job spawned, counted among the exports, the folder of its file kept for the next export.
-    fn export_started(&mut self, spec: JobSpec, work: ExportWork, written: Written) -> FileOutcome {
-        self.host.file.export_folder = written.path.parent().map(std::path::Path::to_path_buf);
         let id = self.jobs.spawn(spec, export_job(work, written));
         self.host.jobs.exports.insert(id);
         FileOutcome::Started(id)
@@ -718,22 +718,20 @@ impl Session {
     /// An export written: the count said, and what did not reach the file said beside it.
     pub(crate) fn landed_export(&mut self, written: &Written) {
         let file = Arg::path(&written.path);
-        if let WrittenWhat::File { kind } = written.what {
-            let phrase = Phrase::new(key!("session-file-written"))
+        let phrase = match written.what {
+            WrittenWhat::File { kind } => Phrase::new(key!("session-file-written"))
                 .with("kind", Arg::Phrase(Box::new(Phrase::new(kind))))
-                .with("file", file);
-            self.board.say(Notice { tone: Tone::Done, phrase }, Source::File);
-            return;
-        }
-        if let WrittenWhat::Drawing { format } = written.what {
-            let phrase = Phrase::new(key!("session-drawing-written"))
+                .with("file", file.clone()),
+            WrittenWhat::Files => Phrase::new(key!("session-files-written"))
+                .with("count", Arg::count(written.count))
+                .with("folder", file.clone()),
+            WrittenWhat::Drawing { format } => Phrase::new(key!("session-drawing-written"))
                 .with("format", Arg::Text(format.to_owned()))
-                .with("file", file);
-            self.board.say(Notice { tone: Tone::Done, phrase }, Source::File);
-            return;
-        }
-        let phrase =
-            Phrase::new(key!("session-exported")).with("file", file.clone()).with("count", Arg::count(written.count));
+                .with("file", file.clone()),
+            WrittenWhat::Bodies => Phrase::new(key!("session-exported"))
+                .with("file", file.clone())
+                .with("count", Arg::count(written.count)),
+        };
         self.board.say(Notice { tone: Tone::Done, phrase }, Source::File);
         if written.left_out > 0 {
             let phrase = Phrase::new(key!("session-export-left-out"))

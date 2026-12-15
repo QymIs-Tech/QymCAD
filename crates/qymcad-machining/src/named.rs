@@ -137,8 +137,9 @@ impl PlanRecord for SetupId {
             SetupSort::Setup => IconId::MachiningSetup,
         }
     }
+    /// The programs of every operation of the setup written into a folder.
     fn button() -> Option<ItemButton> {
-        None
+        Some(ItemButton { glyph: ItemGlyph::Write, hint: Phrase::new(key!("cam-write-setup-hint")), menu: Vec::new() })
     }
 }
 

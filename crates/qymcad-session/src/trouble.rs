@@ -46,6 +46,15 @@ pub(crate) enum FileTrouble {
     Document(Refusal),
     /// The library or the disk refused.
     Library(HomeRefusal),
+    /// One of several files of an export did not write: those before it are written, those after it are not.
+    OfSeveral {
+        /// How many files were written before it.
+        written: usize,
+        /// How many files the export writes.
+        count: usize,
+        /// Why it did not write.
+        why: HomeRefusal,
+    },
     /// The kernel refused a question the file needed answered: a body tessellated again for a mesh file.
     Kernel(KernelRefusal),
 }
@@ -145,6 +154,10 @@ impl Said for FileTrouble {
             }
             FileTrouble::Document(refusal) => refusal.phrase(),
             FileTrouble::Library(refusal) => refusal.phrase(),
+            FileTrouble::OfSeveral { written, count, why } => Phrase::new(key!("session-files-not-all"))
+                .with("why", Arg::Phrase(Box::new(why.phrase())))
+                .with("written", Arg::count(*written))
+                .with("count", Arg::count(*count)),
             FileTrouble::Kernel(refusal) => refusal.phrase(),
         }
     }
@@ -161,6 +174,7 @@ impl Said for FileTrouble {
             | FileTrouble::Nothing(_) => Tone::Refusal,
             FileTrouble::Document(refusal) => refusal.tone(),
             FileTrouble::Library(refusal) => refusal.tone(),
+            FileTrouble::OfSeveral { why, .. } => why.tone(),
             FileTrouble::Kernel(refusal) => refusal.tone(),
         }
     }

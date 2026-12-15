@@ -78,7 +78,9 @@ pub enum Ask {
     /// What is selected deleted, after the person said yes.
     Delete(DeleteAsk),
     /// The answer to the question before a tied component is moved by hand.
-    Unlink(UnlinkAsk),
+    Unlink(YesNo),
+    /// The answer to the question before files already in the folder chosen are replaced.
+    ReplaceFiles(YesNo),
     /// The answer to the question about sketches whose support a step took away.
     SeatLost(SeatLostAsk),
     /// Everything of what is open selected: the geometry of the open sketch, else every row of the tree.
@@ -286,12 +288,12 @@ pub enum DeleteAsk {
     Cancel,
 }
 
-/// The answer to the question before a tied component is moved ([`crate::program::unlink`]).
+/// The answer to a question of two answers ([`crate::panels::question`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum UnlinkAsk {
-    /// Unlink it and move it.
+pub enum YesNo {
+    /// Do it.
     Yes,
-    /// Leave it where it is.
+    /// Leave everything as it is.
     No,
 }
 
@@ -400,6 +402,7 @@ impl ShellAsk for Ask {
             | Ask::PlaneFace(_)
             | Ask::Delete(_)
             | Ask::Unlink(_)
+            | Ask::ReplaceFiles(_)
             | Ask::SeatLost(_)
             | Ask::SelectAll
             | Ask::FocusSearch

@@ -9,7 +9,7 @@ use qymcad_cam::{HeightFrom, OperationKind};
 use qymcad_doc::AnyId;
 use qymcad_harness::{Driver, Fixture, RunEnds, RunOn, press_machining};
 use qymcad_math::{Point2, Point3};
-use qymcad_phrase::{Arg, Phrase, key};
+use qymcad_phrase::{Phrase, key};
 use qymcad_tool::{Aim, FieldKey, code};
 
 use crate::machining::{cam_operations, pixels_of};
@@ -72,7 +72,7 @@ fn an_engraving_is_reopened_from_its_row_by_its_own_tool_and_its_depth_changed_i
     engrave_on_the_line(&mut driver);
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
-    let row = driver.harness().say(&Phrase::new(key!("cam-plan-engrave-row")).with("number", Arg::count(1_u32)));
+    let row = qymcad_harness::plan_row_words(&driver, key!("cam-plan-engrave-row"), 1);
     driver.double_click_words(&row).expect("the row of the engraving double-clicked");
     driver.settle().expect("the program comes to rest");
     let steps = driver.undo_steps().expect("the steps");
@@ -149,7 +149,7 @@ fn a_sketch_changed_in_the_cad_after_its_engraving_is_said_once_and_marks_the_ro
     driver.settle().expect("frames after the rebuild");
     assert_eq!(driver.harness().words_since(settled), Vec::<String>::new(), "the change is said once");
     press_machining(&mut driver).expect("the Machining worked in");
-    let row = driver.harness().say(&Phrase::new(key!("cam-plan-engrave-row")).with("number", Arg::count(1_u32)));
+    let row = qymcad_harness::plan_row_words(&driver, key!("cam-plan-engrave-row"), 1);
     let marked = marked_before(&mut driver, &MarkAsked { row: &row, says: &words });
     assert!(marked, "the row of the engraving has no mark that says the change");
     driver.quit();

@@ -30,7 +30,7 @@ one door to the operating system: open a file or a page, show a folder, choose a
 - `ResourceId`, `ResourceName`, `ResourceBytes`, `Shelved`, `Source`, `Conflict`, `Rejected` - a resource's id, its
   place in its folder, its content, and how it stands on its shelf
 - `BuiltIn::all_in` - every resource of a kind in a folder embedded into the program at build time
-- `safe_file_stem`, `safe_file_stem_or`, `EmptyStem`, `FileStem` - a typed title turned into a file name that cannot leave its folder; an empty one named `untitled`, or `part` for a part of the library
+- `safe_file_stem`, `safe_file_stem_or`, `EmptyStem`, `FileStem` - a typed title turned into a file name that cannot leave its folder, `FileStem::with_extension` the name of its file; an empty one named `untitled`, or `part` for a part of the library
 - `write_atomically`, `write_folder_atomically` - the one write of a person's file or folder: whole new or the old one
 - `write_keeping_previous`, `Kept` - the same write, the file it replaces kept as a backup
 - `made_folder` - a folder of the person's made where it is missing, so the system can show it

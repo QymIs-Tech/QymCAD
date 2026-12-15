@@ -155,11 +155,11 @@ fn with_nothing_selected_bringing_in_waits_and_a_click_on_the_body_brings_it_in(
     driver.quit();
 }
 
-/// The button `glyph` on the row of the one part of the plan: of the widgets showing its name (the path bar shows it
-/// too), the one with that button on its line.
-pub(crate) fn row_button(driver: &Driver, glyph: &str) -> egui::Pos2 {
+/// The button `glyph` on the row of the one part of the plan pressed.
+pub(crate) fn press_part_button(driver: &mut Driver, glyph: &str) {
     let part = brought_in(driver).first().copied().expect("a part in the plan");
-    crate::button_of_row(driver, &crate::RowButton { words: &shown_name(driver, part), glyph })
+    let words = shown_name(driver, part);
+    driver.press_row_button(qymcad_harness::RowButton { words: &words, glyph }).expect("the button of the part");
 }
 
 /// The block selected and brought into the Machining, chosen on the path bar.
@@ -179,12 +179,12 @@ fn block_brought_in(name: &str) -> Driver {
 fn a_row_of_the_plan_brings_an_unchanged_part_in_again_never_and_its_cross_takes_it_out() {
     let mut driver = block_brought_in("machining-row");
     let said = driver.harness().told_count();
-    driver.click(row_button(&driver, egui_phosphor::regular::SWAP)).expect("bring in again");
+    press_part_button(&mut driver, egui_phosphor::regular::SWAP);
     driver.settle().expect("the program comes to rest");
     let unchanged = driver.say(key!("cam-part-unchanged"));
     assert!(driver.harness().words_since(said).contains(&unchanged), "the part as it came in is said unchanged");
     assert_eq!(held(&driver).copies, 1, "nothing was brought in again");
-    driver.click(row_button(&driver, egui_phosphor::regular::X)).expect("take out");
+    press_part_button(&mut driver, egui_phosphor::regular::X);
     driver.settle().expect("the program comes to rest");
     let gone = held(&driver);
     assert_eq!(gone.parts, 0, "the cross took the part out");

@@ -335,7 +335,8 @@ The Machining workbench: the work of a part on a machine tool, in setups and ope
 - `impl MachiningBench`
   - `pub fn new() -> Result<MachiningBench, KitFault>` - The workbench.
   - `fn shows_its_own(&self, view: &BenchView<'_>) -> bool` - WHETHER THE VIEW SHOWS WHAT THE MACHINING LAYS, the CAD aside: while it is worked in, but while "Bring part in" is in hand, whose clicks pick the parts of the CAD.
-  - `fn written(&self, view: &BenchView<'_>, operation: qymcad_cam::OperationId) -> BenchAsk` - THE PROGRAM OF `operation` WRITTEN: its file offered to the chooser, or why it is not written, said.
+  - `fn written(&self, view: &BenchView<'_>, make: impl FnOnce(&qymcad_cam::CamSection, output::Writing<'_>) -> Result<BenchAsk, qymcad_doc::Refusal>) -> BenchAsk` - What the button of a row of the plan writes, read off the section by `make`: its files offered to a chooser, or why nothing is written, said.
+  - `fn row_written(&self, view: &BenchView<'_>, picked: &qymcad_tool::ListPicked) -> Option<BenchAsk>` - What the button of the row `picked` writes: the program of an operation into a file, the programs of every operation of a setup into a folder; `None` for a row that writes nothing.
   - `fn contribute(&self, reg: &mut Registrar) -> Result<(), KitFault>` - Everything the Machining registers: its panels, its tools, the operations of its section of the document and its section of the help.
   - `fn register_tools(&self, reg: &mut Registrar) -> Result<(), KitFault>` - The tools of the Machining, each with its command and its contract.
 - `impl Workbench for MachiningBench`
@@ -406,7 +407,7 @@ A record of the Machining's section - a setup, an operation, a tool of the table
   - `const CARRY: qymcad_tool::ListCarry`
   - `fn row_word(sort: SetupSort) -> Key`
   - `fn icon(sort: SetupSort) -> IconId`
-  - `fn button() -> Option<ItemButton>`
+  - `fn button() -> Option<ItemButton>` - The programs of every operation of the setup written into a folder.
 - `impl SectionRecord for OperationId`
   - `type Sort`
   - `const SORTS: &'static [OperationSort]`
@@ -467,7 +468,10 @@ The program of an operation written for the controller of its setup: the path of
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 - `pub(crate) struct Writing` - What a program is written with: the words its names are said in, the section that keeps the copies of the machines of its setups, and the shelf the controller of a setup of no machine is read from.
-- `pub(crate) fn file_of(section: &CamSection, operation: OperationId, writing: Writing<'_>) -> Result<BenchFile, Refusal>` - THE FILE OF THE OPERATION `operation` of `section`: its path computed, laid as a program - its cutter changed in, the spindle on at its speed, the moves, the spindle off - written for the controller of its setup as the shelf holds it, offered as `NN_<its name>` with the controller's extension, its names said in the words of `writing`; held against the machine of its setup first, when the setup names one.
+- `fn program_of(op: &OperationDraft, path: &PathOf) -> Result<Program, Refusal>` - THE PROGRAM OF `op` along its path: its tool changed in, the spindle on at its speed, the moves, the spindle off.
+- `fn fits_machine(kit: &KitRead, program: &Program, path: &PathOf) -> Result<(), Refusal>` - `program` along `path` held against the machine of `kit`, when the setup names one.
+- `pub(crate) fn file_of(section: &CamSection, operation: OperationId, writing: Writing<'_>) -> Result<BenchFile, Refusal>` - THE FILE OF THE OPERATION `operation` of `section`: its path computed, laid as a program ([`program_of`]), written for the controller of its setup as the shelf holds it, offered as `NN_<its name>`, `NN` its place in its setup, with the controller's extension, its names said in the words of `writing`; held against the machine of its setup first, when the setup names one.
+- `pub(crate) fn files_of(section: &CamSection, setup: SetupId, writing: Writing<'_>) -> Result<Vec<BenchFile>, Refusal>` - THE FILES OF EVERY OPERATION OF `setup`, each as [`file_of`] makes it, in the order they are cut: all of them or none is made, so no program of a setup is written while one of them is refused.
 
 ## `qymcad_machining::path_view`
 

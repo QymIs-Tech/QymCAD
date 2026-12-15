@@ -20,8 +20,10 @@ changes it as one step, its cross removes it (`named.rs` names a setup, an opera
 way for all, each sort of operation under a tag of its own). The button of the row
 of an operation writes its program (`output.rs`): its path laid as a program - the tool of the table it names changed
 in (said by its one name, `qymcad_tooling::shown_tool`), the spindle on,
-the moves, the spindle off - written by `qymcad-post` for the controller of its setup, numbered by its place, offered
-to the person's chooser as `01_Contour 1` with the controller's extension (`BenchAsk::Export`); the controller is
+the moves, the spindle off - written by `qymcad-post` for the controller of its setup, numbered by its place in
+its setup, offered to the person's chooser as `01_Contour 1` with the controller's extension (`BenchAsk::Export`); the
+button of the row of a setup writes the programs of all its operations into a folder (`BenchAsk::ExportAll`), or none
+of them when one is refused, named with why; the controller is
 read off the person's shelf (`BenchView::shelves`), built in or their own, chosen on the bar of "Set up" from a live
 list (`Derived::choices`); the shelf hands the bytes, read here by the post's one reader of a controller.
 After every rebuild the Machining tells a part whose source changed in the CAD - by its recipe, and when the recipe

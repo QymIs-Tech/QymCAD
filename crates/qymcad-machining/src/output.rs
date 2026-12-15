@@ -1,18 +1,18 @@
 //! The program of an operation written for the controller of its setup: the path of the operation computed as the
 //! preview and the view compute it ([`crate::path_view::path_of`]) and laid as the steps of a program - the tool,
 //! the spindle, the moves, the spindle stopped - then written by the post as the text of one file, named by the
-//! operation's place in the plan. The one job owned here: one operation made the bytes of one file the person chooses
-//! where to write.
+//! operation's place in its setup. The one job owned here: one operation, or every operation of a setup, made the bytes
+//! of the files the person chooses where to write.
 
-use qymcad_cam::{CamSection, OperationId, PathWork};
+use qymcad_cam::{CamSection, OperationDraft, OperationId, PathOf, PathWork, SetupId};
 use qymcad_doc::Refusal;
 use qymcad_math::{Box3, tol};
-use qymcad_phrase::{DisplayName, Phrase, Said, ShownWords, Tone, key};
+use qymcad_phrase::{Arg, DisplayName, Notice, Phrase, Said, ShownWords, Tone, key};
 use qymcad_post::{Job, MachineCheck, ProgramInfo, ProgramUnits, emit};
 use qymcad_tool::{BenchFile, ShelfDoor};
-use qymcad_toolpath::{ProgramWriter, Spindle, SpindleTurn, ToolChange};
+use qymcad_toolpath::{Program, ProgramWriter, Spindle, SpindleTurn, ToolChange};
 
-use crate::kit::{KitAt, kit_of};
+use crate::kit::{KitAt, KitRead, kit_of};
 use crate::named::{OperationSort, record_name};
 use crate::section::told;
 
@@ -22,22 +22,35 @@ use crate::section::told;
 const FIRST_PROGRAM: u32 = 1000;
 
 /// Why an operation is not written, beyond what its path, its kit, the post and the toolpath say.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum OutputSaid {
     /// The operation is no longer in the machining.
     NoOperation,
+    /// The setup has no operation to write.
+    EmptySetup,
+    /// An operation of the setup is refused, so none of the setup is written.
+    NotWritten {
+        /// The operation, as its row of the plan names it.
+        operation: Phrase,
+        /// Why.
+        why: Phrase,
+    },
 }
 
 impl Said for OutputSaid {
     fn phrase(&self) -> Phrase {
         match self {
             OutputSaid::NoOperation => Phrase::new(key!("cam-no-operation-picked")),
+            OutputSaid::EmptySetup => Phrase::new(key!("cam-setup-no-operations")),
+            OutputSaid::NotWritten { operation, why } => Phrase::new(key!("cam-setup-not-written"))
+                .with("operation", Arg::Phrase(Box::new(operation.clone())))
+                .with("why", Arg::Phrase(Box::new(why.clone()))),
         }
     }
 
     fn tone(&self) -> Tone {
         match self {
-            OutputSaid::NoOperation => Tone::Refusal,
+            OutputSaid::NoOperation | OutputSaid::EmptySetup | OutputSaid::NotWritten { .. } => Tone::Refusal,
         }
     }
 }
@@ -54,10 +67,47 @@ pub(crate) struct Writing<'a> {
     pub(crate) shelves: &'a dyn ShelfDoor,
 }
 
-/// THE FILE OF THE OPERATION `operation` of `section`: its path computed, laid as a program - its cutter changed in,
-/// the spindle on at its speed, the moves, the spindle off - written for the controller of its setup as the shelf
-/// holds it, offered as `NN_<its name>` with the controller's extension, its names said in the words of `writing`;
-/// held against the machine of its setup first, when the setup names one.
+/// THE PROGRAM OF `op` along its path: its tool changed in, the spindle on at its speed, the moves, the spindle off.
+///
+/// # Errors
+///
+/// A value the toolpath does not take, a step of the program it refuses.
+fn program_of(op: &OperationDraft, path: &PathOf) -> Result<Program, Refusal> {
+    let values = op.kind.tool(&op.tool).map_err(|refusal| told(&refusal))?;
+    // the tool said by its one name: its own, else its kind, diameter and flutes
+    let about = qymcad_tooling::shown_tool(&op.tool.record);
+    let mut writer = ProgramWriter::new();
+    writer.tool_change(ToolChange { number: values.number, about, diameter: values.diameter });
+    let spindle = Spindle::On { speed: values.spindle, turn: SpindleTurn::Clockwise };
+    writer.spindle(spindle).map_err(|refusal| told(&refusal))?;
+    match &path.work {
+        PathWork::Moves(toolpath) => writer.toolpath(toolpath).map_err(|refusal| told(&refusal))?,
+        PathWork::Cycles(drilled) => {
+            for cycle in &drilled.cycles {
+                writer.drill(cycle.clone(), drilled.feeds).map_err(|refusal| told(&refusal))?;
+            }
+        }
+    }
+    writer.spindle(Spindle::Off).map_err(|refusal| told(&refusal))?;
+    Ok(writer.finish())
+}
+
+/// `program` along `path` held against the machine of `kit`, when the setup names one.
+///
+/// # Errors
+///
+/// What the machine cannot run.
+fn fits_machine(kit: &KitRead, program: &Program, path: &PathOf) -> Result<(), Refusal> {
+    let Some(machine) = &kit.machine else { return Ok(()) };
+    // the box of the path as the view draws it, cycles spelt out, in the frame of the setup
+    let reach = Box3::of_points(path.drawn(tol::SAG_MAX).into_iter().flat_map(|run| run.points));
+    machine.refused(&MachineCheck { program, reach }).map_or(Ok(()), |refusal| Err(told(&refusal)))
+}
+
+/// THE FILE OF THE OPERATION `operation` of `section`: its path computed, laid as a program ([`program_of`]), written
+/// for the controller of its setup as the shelf holds it, offered as `NN_<its name>`, `NN` its place in its setup, with
+/// the controller's extension, its names said in the words of `writing`; held against the machine of its setup first,
+/// when the setup names one.
 ///
 /// # Errors
 ///
@@ -72,27 +122,11 @@ pub(crate) fn file_of(
     let gone = || told(&OutputSaid::NoOperation);
     let place = section.operations().position(|entry| entry.id == operation).ok_or_else(gone)?;
     let held = section.operation(operation).ok_or_else(gone)?;
+    let in_setup = section.operations_of(held.setup).position(|entry| entry.id == operation).ok_or_else(gone)?;
     let op = crate::path_view::held_draft(held, section)?;
     let path = crate::path_view::path_of(&op, section)?;
     let setup = section.setup(op.setup).ok_or_else(gone)?;
-    let values = op.kind.tool(&op.tool).map_err(|refusal| told(&refusal))?;
-    let diameter = values.diameter;
-    // the tool said by its one name: its own, else its kind, diameter and flutes
-    let about = qymcad_tooling::shown_tool(&op.tool.record);
-    let mut writer = ProgramWriter::new();
-    writer.tool_change(ToolChange { number: values.number, about, diameter });
-    let spindle = Spindle::On { speed: values.spindle, turn: SpindleTurn::Clockwise };
-    writer.spindle(spindle).map_err(|refusal| told(&refusal))?;
-    match &path.work {
-        PathWork::Moves(toolpath) => writer.toolpath(toolpath).map_err(|refusal| told(&refusal))?,
-        PathWork::Cycles(drilled) => {
-            for cycle in &drilled.cycles {
-                writer.drill(cycle.clone(), drilled.feeds).map_err(|refusal| told(&refusal))?;
-            }
-        }
-    }
-    writer.spindle(Spindle::Off).map_err(|refusal| told(&refusal))?;
-    let program = writer.finish();
+    let program = program_of(&op, &path)?;
     let name = DisplayName::Made(record_name::<OperationId>(place, OperationSort::of(&op.kind)));
     let number = qymcad_value::count32(place + 1);
     let info = ProgramInfo {
@@ -102,20 +136,31 @@ pub(crate) fn file_of(
         offset: setup.offset,
     };
     let kit = kit_of(&setup.kit, KitAt { setup: op.setup, sides: writing.sides, shelves: writing.shelves })?;
-    if let Some(machine) = &kit.machine {
-        // the box of the path as the view draws it, cycles spelt out, in the frame of the setup
-        let reach = Box3::of_points(path.drawn(tol::SAG_MAX).into_iter().flat_map(|run| run.points));
-        if let Some(refusal) = machine.refused(&MachineCheck { program: &program, reach }) {
-            return Err(told(&refusal));
-        }
-    }
+    fits_machine(&kit, &program, &path)?;
     let code = emit(Job { program: &program, info: &info, names: words }, &kit.controller)
         .map_err(|refusal| told(&refusal))?;
-    let stem = qymcad_home::safe_file_stem(&format!("{number:02}_{}", words.name(&name)));
+    let stem = qymcad_home::safe_file_stem(&format!("{:02}_{}", in_setup + 1, words.name(&name)));
     Ok(BenchFile {
         stem,
         extension: code.extension().to_owned(),
         kind: key!("cam-gcode-file"),
         bytes: code.text().as_bytes().to_vec(),
     })
+}
+
+/// THE FILES OF EVERY OPERATION OF `setup`, each as [`file_of`] makes it, in the order they are cut: all of them or
+/// none is made, so no program of a setup is written while one of them is refused.
+///
+/// # Errors
+///
+/// The setup has no operation; the first operation refused, named, with why.
+pub(crate) fn files_of(section: &CamSection, setup: SetupId, writing: Writing<'_>) -> Result<Vec<BenchFile>, Refusal> {
+    let mut files = Vec::new();
+    for (place, entry) in section.operations().enumerate().filter(|(_, entry)| entry.op.setup == setup) {
+        files.push(file_of(section, entry.id, writing).map_err(|refusal| {
+            let operation = record_name::<OperationId>(place, OperationSort::of(&entry.op.kind));
+            told(&OutputSaid::NotWritten { operation, why: Notice::of(&refusal).phrase })
+        })?);
+    }
+    if files.is_empty() { Err(told(&OutputSaid::EmptySetup)) } else { Ok(files) }
 }

@@ -38,6 +38,7 @@ mod machining_engrave;
 mod machining_outline;
 mod machining_pick;
 mod machining_pocket;
+mod machining_program;
 mod machining_setup;
 mod machining_shelf;
 mod machining_tools;
@@ -354,36 +355,17 @@ pub(crate) fn tick_left_of(driver: &Driver, line: egui::Rect) -> Option<qymcad::
 /// comparison's.
 pub(crate) const SAME_SHARE: f64 = 0.002;
 
-/// THE BUTTON SHOWING `glyph` ON THE LINE OF A ROW whose words stand at `row`, right of them: the cross, the swap of a
-/// row of a list of a panel, the one standing on that row's line and not on a neighbour's.
-pub(crate) fn button_on_row(driver: &Driver, row: egui::Pos2, glyph: &str) -> Option<egui::Pos2> {
-    driver
-        .harness()
-        .seen()
-        .nodes
-        .iter()
-        .filter(|node| node.label.as_deref() == Some(glyph))
-        .filter_map(|node| node.bounds)
-        .find(|rect| rect.center().x > row.x && (rect.center().y - row.y).abs() < rect.height())
-        .map(|rect| rect.center())
+/// `command` run on the top of the block ([`qymcad_tool::kit::BLOCK`]) and applied.
+pub(crate) fn applied_on_top(driver: &mut Driver, command: qymcad_tool::Code) {
+    let aim = qymcad_tool::Aim::Face(qymcad_tool::kit::BLOCK.top());
+    let run = qymcad_harness::RunOn { aim: &aim, command, ends: qymcad_harness::RunEnds::Applied };
+    qymcad_harness::run_on(driver, run).expect("the command applied on the top of the block");
 }
 
-/// A button of a row of a list: the words the row shows and the glyph of the button.
-#[derive(Clone, Copy)]
-pub(crate) struct RowButton<'a> {
-    /// The words of the row.
-    pub(crate) words: &'a str,
-    /// The glyph of its button.
-    pub(crate) glyph: &'a str,
-}
-
-/// THE BUTTON OF THE ROW SHOWING ITS WORDS: of the widgets showing them (a title, the path bar, a card may show them
-/// too), the one with that button on its line; the check stops when none has it.
-pub(crate) fn button_of_row(driver: &Driver, button: &RowButton<'_>) -> egui::Pos2 {
-    let RowButton { words, glyph } = *button;
-    let mut rows = driver.widgets(words).into_iter().filter_map(|node| node.bounds);
-    rows.find_map(|row| button_on_row(driver, row.center(), glyph))
-        .unwrap_or_else(|| panic!("no row {words} has the button {glyph}"))
+/// The button that writes the programs of the row showing `words` pressed, the program come to rest.
+pub(crate) fn write_pressed(driver: &mut Driver, words: &str) {
+    let button = qymcad_harness::RowButton { words, glyph: egui_phosphor::regular::FILE_ARROW_DOWN };
+    driver.press_row_button(button).expect("the button that writes pressed");
 }
 
 /// A file of a resource of the person's: its kind, its name in the folder of that kind and its text.

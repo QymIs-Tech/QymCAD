@@ -13,7 +13,7 @@ use qymcad_shell::{DialogId, ShellRequest};
 use qymcad_tool::{ApplyOutcome, ApplyRequest};
 
 use super::Program;
-use crate::ask::UnlinkAsk;
+use crate::ask::YesNo;
 use crate::panels::dialogs::UNLINK;
 
 /// A move held for the answer: the request and the references that tie the parts it moves.
@@ -79,10 +79,10 @@ fn moved(request: &OpRequest) -> Vec<Id<ComponentRec>> {
 }
 
 /// The answer: yes breaks every tie and runs the move held, one step; no lets it go. The question closes either way.
-pub(crate) fn answered(program: &mut Program, ask: UnlinkAsk) {
+pub(crate) fn answered(program: &mut Program, ask: YesNo) {
     program.hand.shell_asks.push(ShellRequest::Close(DialogId::new(UNLINK)));
     let Some(held) = program.hand.unlinking.take() else { return };
-    if ask == UnlinkAsk::No {
+    if ask == YesNo::No {
         return;
     }
     let breaks = held.ties.iter().map(|tie| BatchStep {

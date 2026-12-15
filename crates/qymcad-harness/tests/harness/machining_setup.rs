@@ -204,9 +204,7 @@ fn a_setup_is_reopened_from_its_row_changed_in_one_step_and_taken_out_by_its_cro
         let Stock::AroundParts(margins) = section.setup(setup).expect("the setup stands").stock;
         margins.side().mm
     };
-    let row_of_first = qymcad_phrase::Phrase::new(qymcad_phrase::key!("cam-plan-setup-row"))
-        .with("number", qymcad_phrase::Arg::count(1));
-    let words = driver.harness().say(&row_of_first);
+    let words = qymcad_harness::plan_row_words(&driver, qymcad_phrase::key!("cam-plan-setup-row"), 1);
     let row = plan_row(&driver, &words);
     driver.double_click(row).expect("the row of the setup double-clicked");
     driver.settle().expect("the program comes to rest");
@@ -221,7 +219,7 @@ fn a_setup_is_reopened_from_its_row_changed_in_one_step_and_taken_out_by_its_cro
     driver.undo().expect("undo");
     driver.settle().expect("the program comes to rest");
     assert!((side_of(&driver) - 2.0).abs() <= tol::SAME_POINT.mm, "undo did not take the change back in one step");
-    let cross = crate::button_on_row(&driver, plan_row(&driver, &words), egui_phosphor::regular::X);
+    let cross = driver.button_on_row(plan_row(&driver, &words), egui_phosphor::regular::X);
     driver.click(cross.expect("the cross of the setup's row")).expect("the cross of the setup");
     driver.settle().expect("the program comes to rest");
     assert_eq!(cam_section(&driver).setups().count(), 0, "the cross left the setup");
@@ -239,13 +237,11 @@ fn a_setup_taken_out_while_set_up_is_open_on_it_puts_the_tool_down() {
     setup_on_the_copy(&mut driver);
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
-    let row_of_first = qymcad_phrase::Phrase::new(qymcad_phrase::key!("cam-plan-setup-row"))
-        .with("number", qymcad_phrase::Arg::count(1));
-    let words = driver.harness().say(&row_of_first);
+    let words = qymcad_harness::plan_row_words(&driver, qymcad_phrase::key!("cam-plan-setup-row"), 1);
     driver.double_click(plan_row(&driver, &words)).expect("the row of the setup double-clicked");
     driver.settle().expect("the program comes to rest");
     assert!(driver.harness().held(|_| ()).is_some(), "GUARD: the setup is reopened");
-    let cross = crate::button_on_row(&driver, plan_row(&driver, &words), egui_phosphor::regular::X);
+    let cross = driver.button_on_row(plan_row(&driver, &words), egui_phosphor::regular::X);
     driver.click(cross.expect("the cross of the setup's row")).expect("the cross of the setup");
     driver.settle().expect("the program comes to rest");
     assert_eq!(cam_section(&driver).setups().count(), 0, "GUARD: the cross took the setup out");
@@ -282,10 +278,7 @@ fn two_faces_of_one_copy_selected_before_setup_are_taken_as_the_one_copy() {
 fn a_setup_turned_over_cuts_from_the_bottom_its_zero_on_the_bottom_of_the_stock() {
     let mut driver = crate::start("machining-setup-turned-over");
     Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
-    let row = driver.harness().say(
-        &qymcad_phrase::Phrase::new(qymcad_phrase::key!("cam-plan-setup-row"))
-            .with("number", qymcad_phrase::Arg::count(1_u32)),
-    );
+    let row = qymcad_harness::plan_row_words(&driver, qymcad_phrase::key!("cam-plan-setup-row"), 1);
     driver.double_click_words(&row).expect("the row of the setup double-clicked");
     driver.settle().expect("the program comes to rest");
     let from = qymcad_tool::ModeKey::of(code!("from"));

@@ -205,6 +205,12 @@ pub fn machining_section(driver: &Driver) -> Option<qymcad_cam::CamSection> {
     section.map_or_else(|| Some(qymcad_cam::CamSection::default()), |held| qymcad_cam::read_section(held.main()).ok())
 }
 
+/// THE WORDS OF A ROW OF THE "WORK PLAN": the `place`-th (from 1) of the records named by `row` ("Contour 2").
+#[must_use]
+pub fn plan_row_words(driver: &Driver, row: qymcad_phrase::Key, place: u32) -> String {
+    driver.harness().say(&Phrase::new(row).with("number", Arg::count(place)))
+}
+
 /// THE WORDS OF THE ROW OF `tool` in the panel of the tools: its number and its cutter ("T1 Flat end mill 6 mm, 2
 /// flutes").
 #[must_use]

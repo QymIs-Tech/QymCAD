@@ -70,6 +70,12 @@ impl FileStem {
     pub fn numbered(&self, number: u32) -> FileStem {
         FileStem(format!("{}-{number}", self.0))
     }
+
+    /// The name of the file of this stem and `extension`, the extension without its dot.
+    #[must_use]
+    pub fn with_extension(&self, extension: &str) -> String {
+        format!("{}.{extension}", self.0)
+    }
 }
 
 /// The file stem for a title: every forbidden or control character becomes `_`, leading and trailing dots and spaces

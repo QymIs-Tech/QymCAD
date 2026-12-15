@@ -12,7 +12,8 @@ use qymcad_shell::{Dialog, DialogId, DialogOutcome, Modality, PanelView};
 use qymcad_ui::glyph_words;
 
 use super::dialogs::DELETE;
-use crate::ask::{Ask, DeleteAsk};
+use super::question::{Answers, yes_or_no};
+use crate::ask::{Ask, DeleteAsk, YesNo};
 use crate::program::Program;
 
 /// How many records built on what goes are named; past it, how many more.
@@ -80,45 +81,12 @@ impl Dialog<Ask> for DeleteQuestion {
         self.kept = Some(kept);
         let what = Arg::List(question.what.into_iter().map(|phrase| Arg::Phrase(Box::new(phrase))).collect());
         ui.label(words.say(&Phrase::new(key!("confirm-delete-what")).with("what", what)));
-        let built = question.built_on;
-        if built.is_empty() {
-            ui.weak(words.say_key(key!("confirm-cascade")));
-        } else {
-            let mut goes = self.dependents == WithDependents::Goes;
-            if ui.checkbox(&mut goes, words.say_key(key!("confirm-with-dependents"))).changed() {
-                self.dependents = if goes { WithDependents::Goes } else { WithDependents::Stays };
-            }
-            if self.dependents == WithDependents::Stays {
-                ui.weak(words.say_key(key!("confirm-dependents-stay")));
-            }
-            ui.weak(words.say(&Phrase::new(key!("confirm-cascade-n")).with("n", Arg::count(built.len()))));
-            for name in built.iter().take(NAMED_MOST) {
-                ui.weak(glyph_words(ph::DOT, &words.name(name)));
-            }
-            if built.len() > NAMED_MOST {
-                ui.weak(
-                    words.say(
-                        &Phrase::new(key!("confirm-cascade-more"))
-                            .with("n", Arg::count(built.len().saturating_sub(NAMED_MOST))),
-                    ),
-                );
-            }
-        }
-        let mut answer = None;
-        if ui.input(|input| input.key_pressed(egui::Key::Enter)) {
-            answer = Some(self.yes());
-        } else if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
-            answer = Some(DeleteAsk::Cancel);
-        }
-        let _row = ui.horizontal(|ui| {
-            if ui.button(words.say_key(key!("confirm-yes"))).clicked() {
-                answer = Some(self.yes());
-            }
-            if ui.button(words.say_key(key!("confirm-no"))).clicked() {
-                answer = Some(DeleteAsk::Cancel);
-            }
-            ui.weak(words.say_key(key!("confirm-keys")));
-        });
+        self.built_on(ui, words, &question.built_on);
+        let answer = match yes_or_no(ui, words, Answers { yes: key!("confirm-yes"), no: key!("confirm-no") }) {
+            Some(YesNo::Yes) => Some(self.yes()),
+            Some(YesNo::No) => Some(DeleteAsk::Cancel),
+            None => None,
+        };
         match answer {
             Some(ask) => {
                 self.dependents = WithDependents::Stays;
@@ -130,6 +98,33 @@ impl Dialog<Ask> for DeleteQuestion {
 }
 
 impl DeleteQuestion {
+    /// What is built on what goes: that nothing is, or the tick of its fate and its names, the first [`NAMED_MOST`].
+    fn built_on(&mut self, ui: &mut egui::Ui, words: &qymcad_words::Words, built: &[qymcad_phrase::DisplayName]) {
+        if built.is_empty() {
+            ui.weak(words.say_key(key!("confirm-cascade")));
+            return;
+        }
+        let mut goes = self.dependents == WithDependents::Goes;
+        if ui.checkbox(&mut goes, words.say_key(key!("confirm-with-dependents"))).changed() {
+            self.dependents = if goes { WithDependents::Goes } else { WithDependents::Stays };
+        }
+        if self.dependents == WithDependents::Stays {
+            ui.weak(words.say_key(key!("confirm-dependents-stay")));
+        }
+        ui.weak(words.say(&Phrase::new(key!("confirm-cascade-n")).with("n", Arg::count(built.len()))));
+        for name in built.iter().take(NAMED_MOST) {
+            ui.weak(glyph_words(ph::DOT, &words.name(name)));
+        }
+        if built.len() > NAMED_MOST {
+            ui.weak(
+                words.say(
+                    &Phrase::new(key!("confirm-cascade-more"))
+                        .with("n", Arg::count(built.len().saturating_sub(NAMED_MOST))),
+                ),
+            );
+        }
+    }
+
     /// The answer yes, as the tick stands.
     fn yes(&self) -> DeleteAsk {
         match self.dependents {

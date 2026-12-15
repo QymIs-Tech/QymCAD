@@ -8,7 +8,8 @@ use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_shell::{Dialog, DialogId, DialogOutcome, Modality, PanelView};
 
 use super::dialogs::UNLINK;
-use crate::ask::{Ask, UnlinkAsk};
+use super::question::{Answers, yes_or_no};
+use crate::ask::Ask;
 use crate::program::Program;
 
 /// THE QUESTION "UNLINK?".
@@ -50,22 +51,7 @@ impl Dialog<Ask> for UnlinkQuestion {
             ui.label(words.say(&phrase));
         }
         ui.weak(words.say_key(key!("unlink-what-it-does")));
-        let mut answer = None;
-        if ui.input(|input| input.key_pressed(egui::Key::Enter)) {
-            answer = Some(UnlinkAsk::Yes);
-        } else if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
-            answer = Some(UnlinkAsk::No);
-        }
-        let _row = ui.horizontal(|ui| {
-            if ui.button(words.say_key(key!("unlink-yes"))).clicked() {
-                answer = Some(UnlinkAsk::Yes);
-            }
-            if ui.button(words.say_key(key!("unlink-no"))).clicked() {
-                answer = Some(UnlinkAsk::No);
-            }
-            ui.weak(words.say_key(key!("confirm-keys")));
-        });
-        match answer {
+        match yes_or_no(ui, words, Answers { yes: key!("unlink-yes"), no: key!("unlink-no") }) {
             Some(ask) => DialogOutcome::Closed(vec![Ask::Unlink(ask)]),
             None => DialogOutcome::Open(Vec::new()),
         }

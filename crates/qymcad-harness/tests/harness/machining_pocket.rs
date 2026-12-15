@@ -6,7 +6,7 @@
 use qymcad_cam::{OperationKind, PocketRecord};
 use qymcad_harness::{Driver, Fixture};
 use qymcad_math::Point3;
-use qymcad_phrase::{Arg, Phrase, key};
+use qymcad_phrase::key;
 use qymcad_tool::{Aim, FieldKey, code};
 
 use crate::machining::{cam_operations, cam_section, cut_pixels};
@@ -54,7 +54,7 @@ fn a_pocket_is_reopened_from_its_row_by_its_own_tool_and_its_stepover_changed_in
     pocket_on_the_top(&mut driver);
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
-    let row = driver.harness().say(&Phrase::new(key!("cam-plan-pocket-row")).with("number", Arg::count(1_u32)));
+    let row = qymcad_harness::plan_row_words(&driver, key!("cam-plan-pocket-row"), 1);
     driver.double_click_words(&row).expect("the row of the pocket double-clicked");
     driver.settle().expect("the program comes to rest");
     let steps = driver.undo_steps().expect("the steps");

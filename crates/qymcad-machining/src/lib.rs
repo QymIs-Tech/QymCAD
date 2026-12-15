@@ -83,23 +83,34 @@ impl MachiningBench {
         self.claims(view) == Claim::Active && !bringing
     }
 
-    /// THE PROGRAM OF `operation` WRITTEN: its file offered to the chooser, or why it is not written, said.
-    fn written(&self, view: &BenchView<'_>, operation: qymcad_cam::OperationId) -> BenchAsk {
-        let file = section::held_in(view.doc, &self.section).and_then(|section| {
-            output::file_of(
-                &section,
-                operation,
-                output::Writing {
-                    words: view.words,
-                    sides: view.doc.section(self.section.code()),
-                    shelves: view.shelves,
-                },
-            )
+    /// What the button of a row of the plan writes, read off the section by `make`: its files offered to a chooser, or
+    /// why nothing is written, said.
+    fn written(
+        &self,
+        view: &BenchView<'_>,
+        make: impl FnOnce(&qymcad_cam::CamSection, output::Writing<'_>) -> Result<BenchAsk, qymcad_doc::Refusal>,
+    ) -> BenchAsk {
+        let asked = section::held_in(view.doc, &self.section).and_then(|section| {
+            let sides = view.doc.section(self.section.code());
+            make(&section, output::Writing { words: view.words, sides, shelves: view.shelves })
         });
-        match file {
-            Ok(file) => BenchAsk::Export(file),
-            Err(refusal) => BenchAsk::Say(Notice::of(&refusal)),
+        asked.unwrap_or_else(|refusal| BenchAsk::Say(Notice::of(&refusal)))
+    }
+
+    /// What the button of the row `picked` writes: the program of an operation into a file, the programs of every
+    /// operation of a setup into a folder; `None` for a row that writes nothing.
+    fn row_written(&self, view: &BenchView<'_>, picked: &qymcad_tool::ListPicked) -> Option<BenchAsk> {
+        if let Some(operation) = named::record_picked::<qymcad_cam::OperationId>(picked) {
+            return Some(self.written(view, |section, writing| {
+                output::file_of(section, operation.id, writing).map(BenchAsk::Export)
+            }));
         }
+        let setup = named::record_picked::<qymcad_cam::SetupId>(picked)?;
+        Some(
+            self.written(view, |section, writing| {
+                output::files_of(section, setup.id, writing).map(BenchAsk::ExportAll)
+            }),
+        )
     }
 
     /// Everything the Machining registers: its panels, its tools, the operations of its section of the document and
@@ -214,13 +225,10 @@ impl Workbench for MachiningBench {
             plan::row_request(view, &plan::RowAsk { bench: &self.id, code: &self.section, step }, picked)
         };
         let ask = match event {
-            UiEvent::ListPressed(picked) => match named::record_picked::<qymcad_cam::OperationId>(picked) {
-                // the button of the row of an operation writes its program
-                Some(operation) => Some(self.written(view, operation.id)),
-                None => {
-                    tool_table::update_asked(&self.id, picked).or_else(|| asked(section::CamStep::Reimport, picked))
-                }
-            },
+            UiEvent::ListPressed(picked) => self
+                .row_written(view, picked)
+                .or_else(|| tool_table::update_asked(&self.id, picked))
+                .or_else(|| asked(section::CamStep::Reimport, picked)),
             UiEvent::ListDeleted(picked) => plan::record_removed(&self.id, picked)
                 .or_else(|| tool_table::remove_asked(&self.id, picked))
                 .or_else(|| asked(section::CamStep::Remove, picked)),

@@ -22,7 +22,7 @@ THE REQUEST TYPE OF THE PROGRAM: what a panel, a dialog, a key or the 3D view as
 - `pub enum PlaneFaceAsk` - The wait of a work plane for the face it is offset from, picked in the view.
 - `pub enum RenameAsk` - The rename of a row of the tree in place.
 - `pub enum DeleteAsk` - The delete of what is selected: asked first, then done.
-- `pub enum UnlinkAsk` - The answer to the question before a tied component is moved ([`crate::program::unlink`]).
+- `pub enum YesNo` - The answer to a question of two answers ([`crate::panels::question`]).
 - `pub enum SeatLostAsk` - The answer to the question about sketches whose support a step took away ([`crate::program::seats`]).
 - `pub enum Opening` - A window of the program.
 - `pub enum FontAsk` - What the window of the fonts asks.
@@ -471,6 +471,7 @@ THE QUESTION BEFORE A DELETE: what goes, by name; what is built on it, by name (
   - `fn title(&self, view: &dyn PanelView) -> String`
   - `fn show(&mut self, ui: &mut egui::Ui, view: &dyn PanelView) -> DialogOutcome<Ask>`
 - `impl DeleteQuestion`
+  - `fn built_on(&mut self, ui: &mut egui::Ui, words: &qymcad_words::Words, built: &[qymcad_phrase::DisplayName])` - What is built on what goes: that nothing is, or the tick of its fate and its names, the first [`NAMED_MOST`].
   - `fn yes(&self) -> DeleteAsk` - The answer yes, as the tick stands.
 
 ## `qymcad::panels::dialogs`
@@ -496,6 +497,7 @@ THE PROGRAM'S DIALOGS, hosted by the shell: the question about unsaved work and 
 - `pub(crate) const REPORT: &str` - The report of a problem.
 - `pub(crate) const UPDATES: &str` - The check for a newer version.
 - `pub(crate) const UNLINK: &str` - The question before a tied component is moved by hand.
+- `pub(crate) const REPLACE_FILES: &str` - The question before files of a folder are replaced.
 - `pub(crate) const SEAT_LOST: &str` - The question when a step took away the support of a sketch.
 - `pub(crate) fn all() -> Vec<Box<dyn Dialog<Ask>>>` - Every dialog of the program.
 - `struct Unsaved` - THE QUESTION ABOUT UNSAVED WORK: save, leave it, or stay.
@@ -996,6 +998,24 @@ THE CARD OF A NODE OF THE TIMELINE in the properties, drawn from what `qymcad_tr
 - `pub(super) fn found_words(ui: &mut egui::Ui, program: &Program, found: &Found<'_>, asks: &mut Vec<Ask>)` - THE YELLOW WORDS OF A NODE'S LAST REBUILD AND ACCEPT, as the released card of an operation and of a sketch said them under their facts (`node_warning_props`): the words in the voice's warning, the button that accepts the references found by place as they stand.
 - `pub(super) struct Chain` - A list of records under its caption.
 - `pub(super) fn chain(ui: &mut egui::Ui, program: &Program, chain: Chain<'_>)` - The caption of a list of records and the records by name, one a line; nothing for an empty list.
+
+## `qymcad::panels::question`
+
+THE ROW OF A QUESTION OF TWO ANSWERS, one for every question the program asks so: Enter is yes, Esc is no, the two
+
+- `pub(crate) struct Answers` - The words of the two answers.
+- `pub(crate) fn yes_or_no(ui: &mut egui::Ui, words: &Words, answers: Answers) -> Option<YesNo>` - The two answers drawn in `ui`: the answer given this frame, by a key or a button.
+
+## `qymcad::panels::replace`
+
+THE QUESTION BEFORE FILES OF A FOLDER ARE REPLACED ([`crate::program::replace`]): how many files of the same names
+
+- `pub(crate) struct ReplaceQuestion` - THE QUESTION "REPLACE THE FILES?".
+- `impl Dialog<Ask> for ReplaceQuestion`
+  - `fn id(&self) -> DialogId`
+  - `fn modality(&self) -> Modality`
+  - `fn title(&self, view: &dyn PanelView) -> String`
+  - `fn show(&mut self, ui: &mut egui::Ui, view: &dyn PanelView) -> DialogOutcome<Ask>`
 
 ## `qymcad::panels::report`
 
@@ -1574,6 +1594,14 @@ THE PROGRAM: one value owning every owner of the running program - the session, 
 - `impl Program`
   - `pub(crate) fn of(view: &dyn PanelView) -> Option<&Program>` - The program read by a panel through the shell's view.
 
+## `qymcad::program::replace`
+
+THE FILES A WORKBENCH MADE, WRITTEN INTO THE FOLDER CHOSEN: the chooser of a folder asks nothing about the files in
+
+- `pub(crate) struct Replacing` - The files held for the answer.
+- `pub(crate) fn written_into(program: &mut Program, files: Vec<BenchFile>, folder: PathBuf)` - `files` WRITTEN INTO `folder`, or held for the question while files of their names are in it.
+- `pub(crate) fn answered(program: &mut Program, answer: YesNo)` - The answer: yes writes the files held, no lets them go.
+
 ## `qymcad::program::rescale`
 
 AN IMPORT SCALED AGAIN, wired: the node double-clicked found the file it came from and the factor it stands at, the
@@ -1600,6 +1628,19 @@ The answers of the table of `route.rs` whose work is more than a call: an event 
   - `pub(super) fn crashes_seen(&mut self)` - Every crash report waiting marked seen; a mark that fails is said.
   - `pub(super) fn graphics_back_to_normal(&mut self)` - The graphics taken back to their usual settings, and the window told it was asked.
   - `pub(super) fn quit(&self)` - The window asked to close.
+
+## `qymcad::program::route::choose`
+
+THE CHOOSER OF THE SYSTEM, FROM ITS OPENING TO ITS ANSWER: which chooser a purpose puts up, with which kinds of
+
+- `pub(crate) enum ChosenFor` - What a path being chosen is for.
+- `pub(crate) struct Choosing` - A FILE CHOOSER OPEN: where its answer comes, and what the path is for.
+- `impl Program`
+  - `pub(crate) fn choose(&mut self, purpose: &ChosenFor)` - OPEN A FILE CHOOSER for `purpose`; the shell holds the person's input until it answers.
+  - `pub(crate) fn choose_for_tool(&mut self, wanted: FileWanted)` - A FILE THE TOOL IN HAND ASKED FOR (a font from a file): chosen, then told to the tool's field.
+  - `pub(super) fn font(&mut self, asked: crate::ask::FontAsk)` - What the window of the fonts asked: the face into the field it was opened for, or the system's chooser of a font file for that field.
+  - `fn open_chooser(&mut self, ask: qymcad_home::FileAsk, purpose: ChosenFor)`
+  - `pub(crate) fn poll_chooser(&mut self)` - WHAT THE FILE CHOOSER ANSWERED, once it has: the path goes where it was asked for.
 
 ## `qymcad::program::route::clip`
 
@@ -1634,8 +1675,6 @@ The name an export is offered under in the chooser: the path of the row of what 
 
 THE ONE PLACE A REQUEST OF THE WINDOW IS ANSWERED: every [`Ask`] of a frame, in the order it was made, carried to
 
-- `pub(crate) enum ChosenFor` - What a path being chosen is for.
-- `pub(crate) struct Choosing` - A FILE CHOOSER OPEN: where its answer comes, and what the path is for.
 - `impl Program`
   - `pub(crate) fn answer(&mut self, ask: Ask)` - ANSWER ONE REQUEST of the window.
   - `fn undo_past_box(&mut self) -> UndoOutcome` - Undo with the tool in hand let past its box: a tool whose box takes Undo starts again first, empty, its draft not laid ([`ToolEvent::Undo`]), then the document's last step is taken back unless the box stood at a record not made yet ([`qymcad_tool::ToolView::undo_at_box`]).
@@ -1654,11 +1693,6 @@ THE ONE PLACE A REQUEST OF THE WINDOW IS ANSWERED: every [`Ask`] of a frame, in 
   - `fn file_outcome(&mut self, outcome: FileOutcome)`
   - `fn unsaved(&mut self, answer: UnsavedAnswer)` - THE ANSWER ABOUT UNSAVED WORK: the dialog closes, the files door goes on, and a close that waited for it is asked again.
   - `fn landing(&mut self, answer: PendingAnswer)` - A FILE WAITING TO LAND answered: landed at the scale given, as one step, or dropped and said so.
-  - `pub(crate) fn choose(&mut self, purpose: &ChosenFor)` - OPEN A FILE CHOOSER for `purpose`; the shell holds the person's input until it answers.
-  - `pub(crate) fn choose_for_tool(&mut self, wanted: FileWanted)` - A FILE THE TOOL IN HAND ASKED FOR (a font from a file): chosen, then told to the tool's field.
-  - `fn font(&mut self, asked: crate::ask::FontAsk)` - What the window of the fonts asked: the face into the field it was opened for, or the system's chooser of a font file for that field.
-  - `fn open_chooser(&mut self, ask: qymcad_home::FileAsk, purpose: ChosenFor)`
-  - `pub(crate) fn poll_chooser(&mut self)` - WHAT THE FILE CHOOSER ANSWERED, once it has: the path goes where it was asked for.
   - `fn choose_add_on(&mut self, chosen: Option<qymcad_tool::WorkbenchId>)` - THE ADD-ON WORKED IN chosen on the path bar, or none: the tool in hand put down first, as its workbench gives the window over; an add-on that is not on is not chosen.
   - `fn set_switch(&mut self, asked: SwitchAsk)` - A SWITCH OF THE PATH BAR OR OF A PANEL SET: one a settings row holds through the settings, so the row shows what the chip set; one the bar holds kept for the while the program runs.
   - `pub(crate) fn settings(&mut self, asked: SettingsAsk)` - A SETTING CHANGED through the store's one door, and the effects it names carried out.
@@ -1743,7 +1777,7 @@ THE QUESTION BEFORE A TIED COMPONENT IS MOVED BY HAND: a part whose sketch stand
 - `pub(crate) struct Unlinking` - A move held for the answer: the request and the references that tie the parts it moves.
 - `pub(crate) fn held(program: &mut Program, request: &ApplyRequest) -> Option<ApplyOutcome>` - THE MOVE HELD for the question, or `None` for a request that moves no tied component: the question is opened and the tool is answered with the words that the move waits for it, the parts staying where they were until the person says yes.
 - `fn moved(request: &OpRequest) -> Vec<Id<ComponentRec>>` - The components a request moves by hand: the one placed, or every one a pull of a mechanism puts.
-- `pub(crate) fn answered(program: &mut Program, ask: UnlinkAsk)` - The answer: yes breaks every tie and runs the move held, one step; no lets it go.
+- `pub(crate) fn answered(program: &mut Program, ask: YesNo)` - The answer: yes breaks every tie and runs the move held, one step; no lets it go.
 
 ## `qymcad::registry`
 

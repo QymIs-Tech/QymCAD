@@ -732,6 +732,7 @@ The fixtures of the Machining: a part brought into it, worked in. The one job ow
 - `pub(super) fn line_selected_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK WITH ITS SKETCH SELECTED ON A SETUP: [`lined_block_on_setup`], the CAD worked in, the sketch of the line selected by its row of the tree, and the Machining chosen again holding it selected.
 - `pub(super) fn block_in_machining(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK BROUGHT INTO THE MACHINING: the block built, the Machining turned on, its top clicked and brought in, the Machining worked in with nothing selected.
 - `pub fn machining_section(driver: &Driver) -> Option<qymcad_cam::CamSection>` - THE DATA OF THE MACHINING the document holds now: empty while it holds none, `None` while its bytes do not read.
+- `pub fn plan_row_words(driver: &Driver, row: qymcad_phrase::Key, place: u32) -> String` - THE WORDS OF A ROW OF THE "WORK PLAN": the `place`-th (from 1) of the records named by `row` ("Contour 2").
 - `pub fn tool_row_words(driver: &Driver, tool: &qymcad_cam::CamTool) -> String` - THE WORDS OF THE ROW OF `tool` in the panel of the tools: its number and its cutter ("T1 Flat end mill 6 mm, 2 flutes").
 
 ## `qymcad_harness::fixture`
@@ -964,6 +965,15 @@ A MODE OF THE TOOL IN HAND CHOSEN as a person chooses it, where the group stands
   - `pub fn open_list(&mut self, showing: &str) -> Result<(), DriverError>` - OPEN THE DROP-DOWN LIST SHOWING `showing` ([`Driver::list_showing`]).
   - `pub fn list_item(&self, choice: &str) -> Result<egui::Rect, DriverError>` - WHERE THE CHOICE `choice` OF THE OPEN LIST STANDS: its popup is laid last, so the last widget pressed by those words ([`Driver::widget`]) is the item, not the ribbon's command of the same words laid before it.
 
+## `qymcad_harness::person::rows`
+
+The buttons of the rows of the lists of the panels, pressed as a person presses them: found by the words the row
+
+- `pub struct RowButton` - A button of a row of a list: the words the row shows and the glyph of the button.
+- `impl Driver`
+  - `pub fn button_on_row(&self, row: Pos2, glyph: &str) -> Option<Pos2>` - THE BUTTON SHOWING `glyph` ON THE LINE OF A ROW whose words stand at `row`, right of them: the cross, the swap of a row of a list of a panel, the one standing on that row's line and not on a neighbour's.
+  - `pub fn press_row_button(&mut self, button: RowButton<'_>) -> Result<(), DriverError>` - THE BUTTON OF THE ROW SHOWING ITS WORDS PRESSED, the program let come to rest: of the widgets showing them (a title, the path bar, a card may show them too), the one with that button on its line.
+
 ## `qymcad_harness::person`
 
 WHAT A PERSON DOES, in the person's own steps, each made of the driver's gestures: a tool used (taken, its modes and
@@ -1090,6 +1100,7 @@ THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of
 - `fn engrave_the_sketch(driver: &mut Driver, housing: AnyId) -> Result<(), DriverError>` - THE SKETCH OF THE HOUSING ENGRAVED, SELECTED BEFORE THE COMMAND: the CAD worked in, the housing stepped into and the sketch it was extruded from - on XY, level in the setup - selected by its row of the tree, the Machining chosen again, "Engrave" taken - it takes the sketch at once, every run of its curves - and Enter.
 - `fn change_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE SETUP REOPENED FROM ITS ROW OF THE PLAN AND CHANGED: its row double-clicked, its side margin typed 5, Enter - the one setup has the side margin 5.
 - `fn choose_the_machine(driver: &mut Driver, records: u32) -> Result<StepKind, DriverError>` - THE MACHINE CHOSEN FOR THE SETUP: its row double-clicked, the router of any size chosen in the group "Machine" of its bar, Enter - the setup keeps a copy of the machine and of its controller, two side files more, `records` records.
+- `fn write_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE PROGRAMS OF THE SETUP WRITTEN: the button of its row pressed, a folder chosen - a file for every operation.
 - `fn the_housing_brought(driver: &mut Driver) -> Result<StepKind, DriverError>` - Whether the one part brought in is the housing - its copy as wide, deep and tall as the housing - and the section holds it alone.
 - `fn holds(driver: &mut Driver, records: u32) -> Result<StepKind, DriverError>` - Whether the Machining's section holds the one copy and `records` records (the part, then its setup).
 - `struct SectionHeld` - What the Machining's section holds after a step: its side files and its records.

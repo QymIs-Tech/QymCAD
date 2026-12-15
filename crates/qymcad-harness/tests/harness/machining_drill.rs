@@ -72,7 +72,7 @@ fn a_drilling_is_reopened_from_its_row_by_its_own_tool_and_its_drill_changed_in_
     drill_on_the_rim(&mut driver);
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
-    let row = driver.harness().say(&Phrase::new(key!("cam-plan-drill-row")).with("number", Arg::count(1_u32)));
+    let row = qymcad_harness::plan_row_words(&driver, key!("cam-plan-drill-row"), 1);
     driver.double_click_words(&row).expect("the row of the drilling double-clicked");
     driver.settle().expect("the program comes to rest");
     let steps = driver.undo_steps().expect("the steps");
@@ -118,12 +118,8 @@ fn the_program_of_a_drilling_is_written_from_its_row_with_its_drill_and_its_cycl
     drill_on_the_rim(&mut driver);
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
-    let row = driver.harness().say(&Phrase::new(key!("cam-plan-drill-row")).with("number", Arg::count(1_u32)));
-    let at = driver.widgets(&row).into_iter().find_map(|node| node.bounds).expect("the row of the drilling").center();
-    let write =
-        crate::button_on_row(&driver, at, egui_phosphor::regular::FILE_ARROW_DOWN).expect("the button of the row");
-    driver.click(write).expect("the button pressed");
-    driver.settle().expect("the program comes to rest");
+    let row = qymcad_harness::plan_row_words(&driver, key!("cam-plan-drill-row"), 1);
+    crate::write_pressed(&mut driver, &row);
     let offered = driver.harness().os().asked().last().and_then(|ask| ask.file_name.clone());
     let offered = offered.expect("the chooser offered no name");
     let to = driver.home().file(&format!("programs/{offered}"));
@@ -208,7 +204,7 @@ fn same_diameter_takes_every_hole_of_the_diameter_picked_and_no_other() {
 fn find_holes_from_a_setup_turned_over_drills_the_hole_from_below() {
     let mut driver = crate::start("machining-find-holes-below");
     Fixture::HoleBlockOnSetup.build(&mut driver).expect("the block with a hole on its setup");
-    let row = driver.harness().say(&Phrase::new(key!("cam-plan-setup-row")).with("number", Arg::count(1_u32)));
+    let row = qymcad_harness::plan_row_words(&driver, key!("cam-plan-setup-row"), 1);
     driver.double_click_words(&row).expect("the row of the setup double-clicked");
     driver.settle().expect("the program comes to rest");
     let from = qymcad_tool::ModeKey::of(code!("from"));

@@ -322,6 +322,7 @@ impl Program {
                     self.answer(crate::Ask::Switch(crate::ask::SwitchAsk { switch: set.switch, lit: set.lit }));
                 }
                 BenchAsk::Export(file) => self.choose(&super::route::ChosenFor::Written(file)),
+                BenchAsk::ExportAll(files) => self.choose(&super::route::ChosenFor::WrittenAll(files)),
             }
         }
     }

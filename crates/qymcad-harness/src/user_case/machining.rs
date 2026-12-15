@@ -6,7 +6,7 @@
 
 use qymcad_doc::AnyId;
 use qymcad_math::Point3;
-use qymcad_phrase::{Arg, Phrase, key};
+use qymcad_phrase::key;
 use qymcad_tool::{Aim, FieldKey, code};
 
 use super::{HOUSING_DEPTH, HOUSING_TALLER, HOUSING_WIDTH};
@@ -17,8 +17,10 @@ use crate::check::{StepKind, Watch};
 use crate::driver::Driver;
 use crate::error::DriverError;
 use crate::fixture::machining::{
-    RunEnds, RunOn, bring_in_at, machining_on, machining_section, press_machining, run_on, tool_row_words,
+    RunEnds, RunOn, bring_in_at, machining_on, machining_section, plan_row_words, press_machining, run_on,
+    tool_row_words,
 };
+use crate::person::RowButton;
 
 /// THE HOUSING BROUGHT INTO THE MACHINING AND SET UP: switched on, chosen, the side of the housing selected and brought
 /// in as one step, the copy measured as the housing, its copy in the section; its copy clicked and a setup made of it,
@@ -65,6 +67,8 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
     }
     let machine = choose_the_machine(driver, if housing.is_some() { 5 } else { 4 });
     watch.step(driver, "the setup of the housing written for the router of any size, chosen on its bar", machine);
+    let written = write_the_setup(driver);
+    watch.step(driver, "the programs of the setup written into a folder, one for each operation", written);
     let back_to_cad = press_machining(driver).map(|()| StepKind::Look);
     watch.step(driver, "the CAD worked in again", back_to_cad);
 }
@@ -96,7 +100,7 @@ fn carry_the_pocket_first(driver: &mut Driver) -> Result<StepKind, DriverError> 
             .map_or_else(Vec::new, |section| section.operations().map(|entry| entry.id.raw()).collect())
     };
     let row = |driver: &Driver, key: qymcad_phrase::Key, place: u32| -> Result<egui::Rect, DriverError> {
-        let words = driver.harness().say(&Phrase::new(key).with("number", Arg::count(place)));
+        let words = plan_row_words(driver, key, place);
         driver.widget(&words).and_then(|node| node.bounds).ok_or(DriverError::NoSuchWords { words })
     };
     let before = order(driver);
@@ -201,8 +205,7 @@ fn engrave_the_sketch(driver: &mut Driver, housing: AnyId) -> Result<(), DriverE
 /// THE SETUP REOPENED FROM ITS ROW OF THE PLAN AND CHANGED: its row double-clicked, its side margin typed 5, Enter -
 /// the one setup has the side margin 5.
 fn change_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError> {
-    let row = Phrase::new(key!("cam-plan-setup-row")).with("number", Arg::count(1));
-    let words = driver.harness().say(&row);
+    let words = plan_row_words(driver, key!("cam-plan-setup-row"), 1);
     driver.double_click_words(&words)?;
     driver.settle()?;
     driver.type_field(&FieldKey::of(code!("side")), "5")?;
@@ -221,8 +224,7 @@ fn change_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError> {
 /// its bar, Enter - the setup keeps a copy of the machine and of its controller, two side files more, `records`
 /// records.
 fn choose_the_machine(driver: &mut Driver, records: u32) -> Result<StepKind, DriverError> {
-    let row = Phrase::new(key!("cam-plan-setup-row")).with("number", Arg::count(1));
-    let words = driver.harness().say(&row);
+    let words = plan_row_words(driver, key!("cam-plan-setup-row"), 1);
     driver.double_click_words(&words)?;
     driver.settle()?;
     let router = qymcad_value::Code::new("generic-router").map_err(|_| DriverError::NotACode { code: "machine" })?;
@@ -237,6 +239,21 @@ fn choose_the_machine(driver: &mut Driver, records: u32) -> Result<StepKind, Dri
             holds_files(driver, SectionHeld { sides: 3, records })
         }
         other => Err(DriverError::MachineNotKept { kit: format!("{other:?}") }),
+    }
+}
+
+/// THE PROGRAMS OF THE SETUP WRITTEN: the button of its row pressed, a folder chosen - a file for every operation.
+fn write_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError> {
+    let words = plan_row_words(driver, key!("cam-plan-setup-row"), 1);
+    driver.press_row_button(RowButton { words: &words, glyph: egui_phosphor::regular::FILE_ARROW_DOWN })?;
+    let folder = driver.home().file("programs of the housing");
+    driver.answer_file(&folder)?;
+    let files = std::fs::read_dir(&folder).map_or(0, Iterator::count);
+    let operations = machining_section(driver).map_or(0, |section| section.operations().count());
+    if files == operations && files > 0 {
+        Ok(StepKind::Look)
+    } else {
+        Err(DriverError::ProgramsWritten { files, operations })
     }
 }
 

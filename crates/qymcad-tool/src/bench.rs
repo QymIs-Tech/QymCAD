@@ -428,6 +428,9 @@ pub enum BenchAsk {
     /// Write bytes the workbench made (a program of a machine) into a file the person chooses: the export's chooser,
     /// folder, job and words.
     Export(BenchFile),
+    /// Write every one of these files the workbench made (the programs of a setup) into a folder the person chooses,
+    /// each under the name it is offered under; files of those names there already are replaced only after one question.
+    ExportAll(Vec<BenchFile>),
 }
 
 /// BYTES A WORKBENCH WRITES INTO A FILE the person chooses, offered under a name and an extension.

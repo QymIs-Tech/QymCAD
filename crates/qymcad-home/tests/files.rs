@@ -37,6 +37,7 @@ const STEMS: &[Stem] = &[
 fn every_title_becomes_a_stem_that_cannot_leave_its_folder() {
     for row in STEMS {
         let stem = safe_file_stem(row.title);
+        assert_eq!(stem.with_extension("nc"), format!("{}.nc", row.stem));
         assert_eq!(stem.as_str(), row.stem, "{:?}", row.title);
         assert!(!stem.as_str().contains(['/', '\\']), "{:?}", row.title);
         assert_ne!(stem.as_str(), "..");

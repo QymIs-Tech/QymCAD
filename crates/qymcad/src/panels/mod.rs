@@ -33,6 +33,8 @@ pub(crate) mod props;
 mod props_component;
 mod props_datum;
 mod props_node;
+pub(crate) mod question;
+pub(crate) mod replace;
 pub(crate) mod report;
 pub(crate) mod rescale;
 pub(crate) mod save_part;

@@ -537,6 +537,8 @@ session-exported = { $count ->
    *[other] { $count } дене не қисық
 } { $file } файлына жазылды
 session-file-written = { $kind } жазылды: { $file }
+session-files-written = Жазылған файлдар: { $count } -> { $folder }
+session-files-not-all = { $why } Оған дейін жазылған файлдар: { $count } ішінен { $written }.
 session-export-left-out = { $count ->
     [one] Бір дене
    *[other] { $count } дене
@@ -1535,6 +1537,8 @@ cam-machine-controller-gone = Станок атайтын тірек кірік�
 cam-kit-unread = Баптаумен сақталған станок көшірмесі оқылмайды: баптауды жолынан ашып, станокты қайта таңдаңыз.
 cam-gcode-file = G-код бағдарламасы
 cam-no-operation-picked = Операцияны таңдаңыз.
+cam-setup-not-written = { $operation }: { $why } Баптаудың бірде-бір бағдарламасы жазылмады.
+cam-setup-no-operations = Баптауда жазатын операция жоқ. Алдымен операция қосыңыз.
 cam-no-tool-picked = Кестенің құралын таңдаңыз.
 cam-move-no-place = Операцияны оның баптауының басқа операциясынан жоғары не төмен жіберіңіз.
 cam-step-contour-change = Контурды өзгерту

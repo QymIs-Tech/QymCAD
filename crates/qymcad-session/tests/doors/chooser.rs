@@ -7,8 +7,8 @@ use std::path::PathBuf;
 use qymcad_io::FormatId;
 use qymcad_rebuild::ExportTarget;
 use qymcad_session::{
-    Choice, ChooserFor, ChooserStart, ChosenFile, Dirty, ExportAsk, FileOutcome, FileRequest, MeshDetail, NewKind,
-    ShownNames, UnsavedAnswer,
+    Choice, ChooserFor, ChooserStart, ChosenFile, Dirty, ExportAsk, FileOutcome, FileRequest, FilesExportAsk,
+    MeshDetail, NamedBytes, NewKind, ShownNames, UnsavedAnswer,
 };
 
 use qymcad_math::Vec3;
@@ -121,6 +121,16 @@ fn a_chooser_opens_in_the_folder_of_this_documents_work() {
     assert!(matches!(bench.session.file(FileRequest::Export(ask)), FileOutcome::Started(_)));
     bench.settle();
     check(&bench, &[Row { what: "after an export", wanted: step.clone(), start: own(&out, "plate.step") }]);
+    let programs = bench.folder().join("programs");
+    let folder = |folder: &PathBuf| ChooserStart { folder: Some(folder.clone()), file_name: None };
+    let into = Row { what: "a folder after an export", wanted: ChooserFor::ExportFolder, start: folder(&out) };
+    check(&bench, &[into]);
+    let files = vec![NamedBytes { name: "01.nc".to_owned(), bytes: b"M30".to_vec() }];
+    let ask = FilesExportAsk { files, folder: programs.clone() };
+    assert!(matches!(bench.session.file(FileRequest::ExportFiles(ask)), FileOutcome::Started(_)));
+    bench.settle();
+    let again = Row { what: "the folder written into", wanted: ChooserFor::ExportFolder, start: folder(&programs) };
+    check(&bench, &[again]);
     assert_eq!(bench.session.file(FileRequest::New(NewKind::Part)), FileOutcome::Done, "a clean document left");
     bench.settle();
     check(&bench, &[Row { what: "another document", wanted: step.clone(), start: none }]);

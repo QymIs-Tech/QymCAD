@@ -32,6 +32,8 @@ pub enum ChooserFor {
         /// to it joined by `_` (`Torso_Head_Ear`); `None` for the whole document, offered under the document's name.
         stem: Option<FileStem>,
     },
+    /// A folder several files are written into.
+    ExportFolder,
     /// A template a new document starts from.
     Template,
 }
@@ -96,12 +98,15 @@ impl SessionView<'_> {
             ChooserFor::Export { extension, stem } => ChooserStart {
                 folder: file.export_folder.clone().or_else(own_folder),
                 file_name: match stem {
-                    Some(stem) => Some(format!("{}.{extension}", stem.as_str())),
+                    Some(stem) => Some(stem.with_extension(&extension)),
                     None => {
                         path.and_then(Path::file_stem).map(|stem| format!("{}.{extension}", stem.to_string_lossy()))
                     }
                 },
             },
+            ChooserFor::ExportFolder => {
+                ChooserStart { folder: file.export_folder.clone().or_else(own_folder), file_name: None }
+            }
             ChooserFor::Template => ChooserStart {
                 folder: Some(self.home().folder(Folder::Resource(ResourceKind::Template))),
                 file_name: None,

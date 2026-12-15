@@ -13,6 +13,7 @@ pub(crate) mod expand;
 pub(crate) mod files;
 pub(crate) mod frame;
 pub(crate) mod keys;
+pub(crate) mod replace;
 pub(crate) mod rescale;
 pub(crate) mod route;
 mod said;
@@ -182,6 +183,8 @@ pub(crate) struct Hand {
     pub(crate) deleting: Vec<qymcad_doc::ItemRef>,
     /// The move of a tied component held for the question "Unlink?", while it is open.
     pub(crate) unlinking: Option<unlink::Unlinking>,
+    /// The files held for the question "Replace the files?", while it is open.
+    pub(crate) replacing: Option<replace::Replacing>,
     /// The export whose detail the window of the details asks, while it is open.
     pub(crate) mesh_export: Option<crate::ask::ExportChoice>,
     /// The layout of the panels as the shell laid the last frame: the menu of panels reads which are shown.
@@ -326,6 +329,7 @@ impl Hand {
             font_for: None,
             deleting: Vec::new(),
             unlinking: None,
+            replacing: None,
             mesh_export: None,
             layout: qymcad_shell::Layout::default(),
             start: StartScreenState::Closed,

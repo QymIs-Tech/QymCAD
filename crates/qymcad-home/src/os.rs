@@ -109,6 +109,8 @@ pub enum Chooser {
     Open,
     /// Choose where to write.
     Save,
+    /// Choose a folder to write several files into.
+    Folder,
 }
 
 /// A group of file types a chooser offers, with its name for the person.
@@ -123,7 +125,7 @@ pub struct FileFilter {
 /// A question for the system's file chooser.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FileAsk {
-    /// Open or save.
+    /// Open, save or a folder.
     pub chooser: Chooser,
     /// The folder it opens in; none leaves it to the system.
     pub folder: Option<PathBuf>,
@@ -136,7 +138,7 @@ pub struct FileAsk {
 /// The answer of a file chooser.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Chosen {
-    /// The person chose this file.
+    /// The person chose this file, or this folder of a chooser of a folder.
     Path(PathBuf),
     /// The person closed the chooser without choosing.
     Nothing,

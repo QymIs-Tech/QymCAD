@@ -125,7 +125,9 @@ impl<A: ShellAsk> Shell<A> {
                     self.record.begin();
                     let bar = host.bar_frame(ui.style());
                     let titles = |key: &qymcad_settings::PanelKey| host.panel_title(key);
+                    let held = self.events_held(ui.ctx());
                     asks.extend(self.drawer(DrawWith { view: host.view(), bar, titles: &titles }).edges(ui));
+                    give_back(ui.ctx(), held);
                 }
                 Phase::Dialogs => {
                     let ctx = ui.ctx().clone();
@@ -134,7 +136,9 @@ impl<A: ShellAsk> Shell<A> {
                 Phase::Viewport => {
                     let bar = host.bar_frame(ui.style());
                     let titles = |key: &qymcad_settings::PanelKey| host.panel_title(key);
+                    let held = self.events_held(ui.ctx());
                     asks.extend(self.drawer(DrawWith { view: host.view(), bar, titles: &titles }).centre(ui));
+                    give_back(ui.ctx(), held);
                 }
                 Phase::Apply => {
                     if ui.ctx().will_discard() {
@@ -152,12 +156,29 @@ impl<A: ShellAsk> Shell<A> {
         report
     }
 
-    /// THE DIALOGS: every open modeless one as a window, then the modal stack bottom to top as the toolkit's modal
-    /// layers - the lowest dims the window, the ones above it lie on clear barriers - so the top one alone answers.
+    /// THE KEYS OF THE FRAME TAKEN FROM WHAT A MODAL STANDS OVER: its events held aside while a panel or a modeless
+    /// window draws under a modal, so an Enter that answers the question on top applies nothing under it; none held
+    /// while no modal stands. Put back by [`give_back`].
+    fn events_held(&self, ctx: &egui::Context) -> Vec<egui::Event> {
+        self.modals.top().map(|_| take_events(ctx)).unwrap_or_default()
+    }
+
+    /// THE DIALOGS: every open modeless one as a window, then the modal stack.
     fn dialogs_phase(&mut self, ctx: &egui::Context, host: &mut dyn FrameHost<A>) -> Vec<A> {
-        let mut asks = Vec::new();
-        let mut closing: Vec<DialogId> = Vec::new();
-        let view = host.view();
+        let mut drawn = Drawn { asks: Vec::new(), closing: Vec::new() };
+        let held = self.events_held(ctx);
+        self.modeless_dialogs(ctx, host.view(), &mut drawn);
+        give_back(ctx, held);
+        self.modal_stack(ctx, host, &mut drawn);
+        for id in drawn.closing {
+            self.dialogs.close_known(&id, &mut self.modals);
+        }
+        drawn.asks
+    }
+
+    /// Every open modeless dialog as a window.
+    fn modeless_dialogs(&mut self, ctx: &egui::Context, view: &dyn PanelView, drawn: &mut Drawn<A>) {
+        let Drawn { asks, closing } = drawn;
         for hosted in self
             .dialogs
             .dialogs
@@ -185,7 +206,7 @@ impl<A: ShellAsk> Shell<A> {
                 .default_pos(ctx.content_rect().center() - size / 2.0)
                 .show(ctx, |ui| dialog.show(ui, view));
             if let Some(outcome) = shown.and_then(|shown| shown.inner) {
-                let closed = take_outcome(outcome, &mut asks);
+                let closed = take_outcome(outcome, asks);
                 if closed == Shown::Closed {
                     closing.push(hosted.id.clone());
                 }
@@ -195,6 +216,12 @@ impl<A: ShellAsk> Shell<A> {
                 closing.push(hosted.id.clone());
             }
         }
+    }
+
+    /// THE MODAL STACK bottom to top as the toolkit's modal layers - the lowest dims the window, the ones above it lie
+    /// on clear barriers - so the top one alone answers, and the keys of the frame reach it alone.
+    fn modal_stack(&mut self, ctx: &egui::Context, host: &mut dyn FrameHost<A>, drawn: &mut Drawn<A>) {
+        let Drawn { asks, closing } = drawn;
         let reasons = self.modals.reasons().to_vec();
         for (depth, reason) in reasons.iter().enumerate() {
             let modal = egui::Modal::new(egui::Id::new("shell-modal").with(reason));
@@ -207,10 +234,14 @@ impl<A: ShellAsk> Shell<A> {
                 }
                 ModalReason::Wait(ModalWait::FileChooser | ModalWait::KeyCapture) | ModalReason::Dialog(_) => modal,
             };
+            // one under the top draws without the keys
+            let top = depth + 1 == reasons.len();
+            let events = if top { Vec::new() } else { take_events(ctx) };
             match reason {
                 ModalReason::Dialog(id) => {
                     let view = host.view();
                     let Some(hosted) = self.dialogs.dialogs.iter_mut().find(|hosted| &hosted.id == id) else {
+                        give_back(ctx, events);
                         continue;
                     };
                     let title = hosted.dialog.title(view);
@@ -223,7 +254,7 @@ impl<A: ShellAsk> Shell<A> {
                         ui.separator();
                         dialog.show(ui, view)
                     });
-                    if take_outcome(shown.inner, &mut asks) == Shown::Closed {
+                    if take_outcome(shown.inner, asks) == Shown::Closed {
                         closing.push(id.clone());
                     }
                 }
@@ -232,11 +263,8 @@ impl<A: ShellAsk> Shell<A> {
                     asks.extend(shown.inner);
                 }
             }
+            give_back(ctx, events);
         }
-        for id in closing {
-            self.dialogs.close_known(&id, &mut self.modals);
-        }
-        asks
     }
 
     /// ROUTE THE FRAME'S REQUESTS: the shell's to [`Shell::request`], in order; the program's, in order, to the program.
@@ -255,6 +283,26 @@ impl<A: ShellAsk> Shell<A> {
         }
         host.apply(program, &report);
         report
+    }
+}
+
+/// What the dialogs of a frame asked, and the ones that close.
+struct Drawn<A> {
+    asks: Vec<A>,
+    closing: Vec<DialogId>,
+}
+
+/// The events of the frame taken out of the toolkit's input.
+fn take_events(ctx: &egui::Context) -> Vec<egui::Event> {
+    ctx.input_mut(|input| mem::take(&mut input.events))
+}
+
+/// The events held aside put back, before any that came while they were.
+fn give_back(ctx: &egui::Context, held: Vec<egui::Event>) {
+    if !held.is_empty() {
+        ctx.input_mut(|input| {
+            input.events.splice(0..0, held);
+        });
     }
 }
 
