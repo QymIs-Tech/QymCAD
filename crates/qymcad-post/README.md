@@ -7,7 +7,7 @@ The writing of G-code and the controllers it writes for. A `Controller` is a dia
 RON file: the number formats of the words, the words of the motions, units, spindle, coolant, dwell and offsets, and
 a switch for each way controllers differ - tape marks and the O-word, line numbers, comments, arcs (centre by I J K
 from the start or as a place, or R; the planes; the widest arc of one block; arcs spelt out in lines), drilling
-cycles (the controller's own - G81, G82 with its pause, G83, G73 - or spelt out as `DrillCycle::spelt_out` spells them), the first rapid after a tool change, the tool length
+cycles (the controller's own - G81, G82 with its pause, G83, G73 - or spelt out as `DrillCycle::spelt_out` spells them), the first rapid after a tool change (as the program has it, XY then Z, or Z first where a cutter is changed by hand low over the part), the tool length
 word, modal words, spacing, line end and line length - and the block templates of the start, the known state, the
 tool change and the end, with closed placeholders (`{program.name}`, `{tool.number}`, `{tool.diameter}`, `{spindle.rpm}`, ...). A
 controller is a resource: the built-in ones (GRBL, LinuxCNC, Fanuc 0i, Mach3, Mach4, Haas NGC, Sinumerik in its ISO

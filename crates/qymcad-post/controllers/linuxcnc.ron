@@ -52,7 +52,7 @@ Controller(
         points: WhenChanged,
     ),
     // axes 7 and 8 - T M6, then G43 H in the tool change block [36][4]
-    tool_change: (first_move: XyThenZ, length: ByBlocks),
+    tool_change: (first_move: ZThenXy, length: ByBlocks),
     // axis 9 [36]
     spindle: (clockwise: "M3", counter: "M4", stop: "M5", order: SpeedFirst),
     // axis 10 [36]

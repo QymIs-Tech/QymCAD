@@ -16,7 +16,7 @@ use crate::PostRefusal;
 use crate::emit::{ABSOLUTE, Axis, Due, INCREMENTAL, MotionMode, Run, plane_word};
 use crate::number::{Places, Same};
 use crate::problem::NumberRole;
-use crate::schema::{ArcCentre, ArcFallbackFile, ArcPlane, Distance, Repeat, ToolLength};
+use crate::schema::{ArcCentre, ArcFallbackFile, ArcPlane, Distance, FirstMove, Repeat, ToolLength};
 
 /// The most pieces one arc is cut into, by its sweep or spelt out in lines. A whole turn at a sag of a micrometre on
 /// a radius of a metre is about 1100 chords; ten thousand refuses only a sag no machine holds.
@@ -101,14 +101,18 @@ impl Run<'_> {
         }
     }
 
-    /// A rapid to `to`: X and Y first, then Z, where it is the first after a tool change and the controller asks it.
+    /// A rapid to `to`: the first after a tool change in two blocks, in the order the controller asks.
     pub(crate) fn rapid(&mut self, to: Point3) -> Result<(), PostRefusal> {
-        match std::mem::replace(&mut self.split, Due::Done) {
-            Due::Now => {
+        match std::mem::replace(&mut self.first_move, FirstMove::AsWritten) {
+            FirstMove::XyThenZ => {
                 self.rapid_axes(to, AxisRule::PLAN)?;
                 self.rapid_axes(to, AxisRule::HEIGHT)
             }
-            Due::Done => self.rapid_axes(to, AxisRule::ALL),
+            FirstMove::ZThenXy => {
+                self.rapid_axes(to, AxisRule::HEIGHT)?;
+                self.rapid_axes(to, AxisRule::PLAN)
+            }
+            FirstMove::AsWritten => self.rapid_axes(to, AxisRule::ALL),
         }
     }
 
@@ -120,7 +124,7 @@ impl Run<'_> {
 
     /// A straight feed to `to` at `feed` program units per minute.
     pub(crate) fn line(&mut self, to: Point3, feed: f64) -> Result<(), PostRefusal> {
-        self.split = Due::Done;
+        self.first_move = FirstMove::AsWritten;
         let block = MotionBlock {
             mode: MotionMode::Linear,
             to,
@@ -134,7 +138,7 @@ impl Run<'_> {
 
     /// An arc of the toolpath, in the XY plane (the toolpath turns arcs in no other), at `feed`.
     fn arc(&mut self, arc: &ArcTo, feed: f64) -> Result<(), PostRefusal> {
-        self.split = Due::Done;
+        self.first_move = FirstMove::AsWritten;
         let plane = ArcPlane::Xy;
         let from = self.place.known().ok_or(PostRefusal::OutOfOrder)?;
         let to = self.point_of(arc.to);

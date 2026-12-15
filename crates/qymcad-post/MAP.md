@@ -219,7 +219,7 @@ Rapids, straight feeds and arcs as blocks: which axis words, which motion word, 
 - `pub(crate) struct MotionBlock` - One motion block before it is spelt.
 - `impl Run<'_>`
   - `pub(crate) fn motion(&mut self, motion: &Motion) -> Result<(), PostRefusal>` - One motion of the toolpath.
-  - `pub(crate) fn rapid(&mut self, to: Point3) -> Result<(), PostRefusal>` - A rapid to `to`: X and Y first, then Z, where it is the first after a tool change and the controller asks it.
+  - `pub(crate) fn rapid(&mut self, to: Point3) -> Result<(), PostRefusal>` - A rapid to `to`: the first after a tool change in two blocks, in the order the controller asks.
   - `pub(crate) fn rapid_axes(&mut self, to: Point3, rule: AxisRule) -> Result<(), PostRefusal>` - A rapid to `to` on the axes `rule` names.
   - `pub(crate) fn line(&mut self, to: Point3, feed: f64) -> Result<(), PostRefusal>` - A straight feed to `to` at `feed` program units per minute.
   - `fn arc(&mut self, arc: &ArcTo, feed: f64) -> Result<(), PostRefusal>` - An arc of the toolpath, in the XY plane (the toolpath turns arcs in no other), at `feed`.
@@ -317,7 +317,7 @@ The shape of a controller file: every record and switch a controller description
 - `pub(crate) enum CycleFallback` - What happens to a cycle the controller does not run.
 - `pub(crate) struct BackToWords` - The words of the level the tool returns to between holes.
 - `pub(crate) struct ToolChangeRule` - What the engine does around a tool change.
-- `pub(crate) enum FirstMove` - How the first rapid after a tool change is written.
+- `pub(crate) enum FirstMove` - How the first rapid after a tool change is written: the tool stands where the change left it, which nobody here knows.
 - `pub(crate) enum ToolLength` - How the tool length is taken.
 - `pub(crate) struct SpindleWords` - The spindle words.
 - `pub(crate) enum SpindleOrder` - Whether the speed comes before the turn.

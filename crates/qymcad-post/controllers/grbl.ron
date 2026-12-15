@@ -48,7 +48,7 @@ Controller(
     ),
     // axes 7 and 8 - no M6 [34]: the tool change is a stop for the hands; the length is set at the machine (G43.1
     // is dynamic [31])
-    tool_change: (first_move: XyThenZ, length: ByBlocks),
+    tool_change: (first_move: ZThenXy, length: ByBlocks),
     // axis 9 [31]
     spindle: (clockwise: "M3", counter: "M4", stop: "M5", order: SpeedFirst),
     // axis 10 [31]; M7 is an option of the build of the firmware

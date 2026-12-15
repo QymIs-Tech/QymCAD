@@ -42,7 +42,7 @@ Controller(
         points: WhenChanged,
     ),
     // T M6, then G43 H in the tool change block [4]
-    tool_change: (first_move: XyThenZ, length: ByBlocks),
+    tool_change: (first_move: ZThenXy, length: ByBlocks),
     spindle: (clockwise: "M3", counter: "M4", stop: "M5", order: SpeedFirst),
     coolant: (flood: Some("M8"), mist: Some("M7"), off: "M9"),
     // G4 P in seconds, as Mach3 reads it by default (a setting turns it to milliseconds; not checked)

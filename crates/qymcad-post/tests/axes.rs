@@ -206,10 +206,18 @@ const ROWS: &[Row] = &[
     Row {
         axis: "7 first rapid after a change as written",
         controller: "grbl",
-        swap: Swap { from: "first_move: XyThenZ", to: "first_move: AsWritten" },
+        swap: Swap { from: "first_move: ZThenXy", to: "first_move: AsWritten" },
         operation: Operation::Contour,
         brings: &["G0 X22.000 Y15.000 Z5.000"],
         takes: &["G0 X22.000 Y15.000"],
+    },
+    Row {
+        axis: "7 first rapid after a change up first",
+        controller: "haas-ngc",
+        swap: Swap { from: "first_move: XyThenZ", to: "first_move: ZThenXy" },
+        operation: Operation::Contour,
+        brings: &["N80 G0 G43 Z5. H1", "N90 G0 X22. Y15."],
+        takes: &["N80 G0 X22. Y15."],
     },
     Row {
         axis: "8 tool length with the first Z",
@@ -262,8 +270,8 @@ const ROWS: &[Row] = &[
             to: "axis: (decimals: 4, zeros: Trim, point: Always",
         },
         operation: Operation::Contour,
-        brings: &["G0 X22. Y15."],
-        takes: &["G0 X22 Y15"],
+        brings: &["X22. Y15."],
+        takes: &["X22 Y15"],
     },
     Row {
         axis: "13 modal motion, every axis and feed",

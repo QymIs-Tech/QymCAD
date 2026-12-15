@@ -9,11 +9,11 @@ use qymcad_math::{Point2, Point3};
 use qymcad_toolpath::{CycleMove, CycleReturn, DrillCycle, Peck};
 
 use crate::PostRefusal;
-use crate::emit::{Axis, Due, Run};
+use crate::emit::{Axis, Run};
 use crate::motion::AxisRule;
 use crate::number::{Places, Same};
 use crate::problem::NumberRole;
-use crate::schema::{CycleFallback, CycleName, Distance, Repeat};
+use crate::schema::{CycleFallback, CycleName, Distance, FirstMove, Repeat};
 
 /// The levels of one cycle in program units.
 #[derive(Clone, Copy, Debug)]
@@ -84,7 +84,7 @@ impl Run<'_> {
         let Some(z) = self.place.get(Axis::Z) else {
             return self.rapid(over);
         };
-        self.split = Due::Done;
+        self.first_move = FirstMove::AsWritten;
         if z < level {
             self.rapid_axes(over, AxisRule::HEIGHT)?;
             self.rapid_axes(over, AxisRule::PLAN)

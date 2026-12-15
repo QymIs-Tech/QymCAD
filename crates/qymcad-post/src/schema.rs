@@ -369,13 +369,18 @@ pub(crate) struct ToolChangeRule {
     pub(crate) length: ToolLength,
 }
 
-/// How the first rapid after a tool change is written.
+/// How the first rapid after a tool change is written: the tool stands where the change left it, which nobody here
+/// knows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub(crate) enum FirstMove {
     /// As the program has it.
     AsWritten,
-    /// X and Y first, then Z in a block of its own: the tool is not lowered over an unknown place.
+    /// X and Y first, then Z in a block of its own: a changer leaves the tool up at the top of Z, so it is not lowered
+    /// over an unknown place.
     XyThenZ,
+    /// Z first, then X and Y in a block of its own: a tool changed by hand stands low over the work, so it goes up to
+    /// the clearance before it crosses the stock.
+    ZThenXy,
 }
 
 /// How the tool length is taken.

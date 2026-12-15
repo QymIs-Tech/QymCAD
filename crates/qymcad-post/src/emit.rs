@@ -169,8 +169,8 @@ pub(crate) struct Run<'a> {
     pub(crate) plane: Option<ArcPlane>,
     pub(crate) feeds: Option<FeedTable>,
     pub(crate) tool: Option<&'a ToolChange>,
-    /// The first rapid after a tool change goes XY first, then Z.
-    pub(crate) split: Due,
+    /// How the next rapid is written: in two blocks while it is the first after a tool change.
+    pub(crate) first_move: FirstMove,
     /// The tool length word on the first block that moves Z after a tool change: the tool number.
     pub(crate) length: Option<u32>,
 }
@@ -188,7 +188,7 @@ impl<'a> Run<'a> {
             plane: None,
             feeds: None,
             tool: None,
-            split: Due::Done,
+            first_move: FirstMove::AsWritten,
             length: None,
         }
     }
@@ -250,10 +250,7 @@ impl<'a> Run<'a> {
         self.tool = Some(change);
         self.blocks(BlockName::ToolChange, index)?;
         self.place = Place::default();
-        self.split = match self.controller.tool_change.first_move {
-            FirstMove::XyThenZ => Due::Now,
-            FirstMove::AsWritten => Due::Done,
-        };
+        self.first_move = self.controller.tool_change.first_move;
         self.length = match self.controller.tool_change.length {
             ToolLength::WithFirstZ { .. } => Some(change.number.get()),
             ToolLength::ByBlocks => None,
