@@ -23,6 +23,7 @@ use crate::chain::{ChainRead, SectionHeld};
 use crate::command::{BarCommand, bar_row};
 use crate::drills::{COPY, FoundAsked, FoundSaid, found_asked};
 use crate::named::{OperationSort, PlanRecord, RowSort};
+use crate::op_setup::SetupChoice;
 use crate::path_view::path_in_world;
 use crate::section::{CamStep, held_in};
 use qymcad_cam::{CamSection, OperationId};
@@ -39,6 +40,7 @@ pub(crate) struct FindTool {
     copy: SlotKey,
     find: OpCode,
     section: SectionCode,
+    setup: SetupChoice,
 }
 
 impl FindTool {
@@ -49,12 +51,13 @@ impl FindTool {
     /// A code of the tool, its slot or its operation is no code: a fault of this crate's own data.
     pub(crate) fn new(bench: &WorkbenchId) -> Result<FindTool, KitFault> {
         let copy = SlotKey::new(COPY)?;
+        let setup = SetupChoice::new()?;
         let find = OpCode::new(CamStep::FindHoles.code())?;
         let spec = ToolSpec {
             id: qymcad_tool::kit::tool_id(bench, TOOL)?,
             head: head(key!("cam-find-holes"), OperationId::icon(RowSort::Operation(OperationSort::Drill)), ARTICLE)?,
             flow: Flow::Command,
-            modes: Vec::new(),
+            modes: vec![setup.spec()?],
             switches: Vec::new(),
             presses: Vec::new(),
             slots: vec![SlotSpec {
@@ -85,7 +88,7 @@ impl FindTool {
             layout: BoxLayout::default(),
         };
         let section = SectionCode::new(crate::CODE)?;
-        Ok(FindTool { spec, bench: bench.clone(), copy, find, section })
+        Ok(FindTool { spec, bench: bench.clone(), copy, find, section, setup })
     }
 
     /// The command that takes the tool: on the bar of the Machining.
@@ -104,7 +107,37 @@ impl FindTool {
         if picks.is_empty() {
             return Draft::Waiting(Wanted::Slot(self.copy.clone()));
         }
-        Draft::Ready(Product::Section(SectionRequest { picks, ..SectionRequest::of(&self.bench, &self.find) }))
+        Draft::Ready(Product::Section(SectionRequest {
+            picks,
+            choices: self.setup.asked(state).into_iter().collect(),
+            ..SectionRequest::of(&self.bench, &self.find)
+        }))
+    }
+
+    /// The preview of the drillings found, before the choices of the bar are put on it ([`Tool::derive`]).
+    fn preview(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
+        let drafted = match self.drafted(state, read) {
+            Ok(Some(drafted)) => drafted,
+            Ok(None) => return Derived::default(),
+            Err(refusal) => return Derived { says: vec![Notice::of(&refusal)], ..Derived::default() },
+        };
+        let Drafted { found, held } = drafted;
+        let mut derived = Derived::default();
+        let mut lines = OverlayList::default();
+        for (drilling, op) in found.drillings.iter().zip(found.operations()) {
+            let said =
+                FoundSaid::Group { diameter: drilling.tool.diameter(), count: drilling.record.holes.holes.len() };
+            derived.says.push(Notice::of(&said));
+            match path_in_world(&op, &held) {
+                Ok(drawn) => lines = drawn.into_iter().fold(lines, OverlayList::with),
+                Err(refusal) => derived.says.push(Notice::of(&refusal)),
+            }
+        }
+        if found.left > 0 {
+            derived.says.push(Notice::of(&FoundSaid::Left { count: found.left }));
+        }
+        derived.inputs = lines;
+        derived
     }
 
     /// The drillings found, read off the section; `Ok(None)` while the tool waits for a copy.
@@ -148,28 +181,8 @@ impl Tool for FindTool {
     /// The live preview: the path of every drilling found; each group said with its diameter and count, the holes
     /// left out counted. A copy with no hole, or a path refused, is said in words.
     fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
-        let drafted = match self.drafted(state, read) {
-            Ok(Some(drafted)) => drafted,
-            Ok(None) => return Derived::default(),
-            Err(refusal) => return Derived { says: vec![Notice::of(&refusal)], ..Derived::default() },
-        };
-        let Drafted { found, held } = drafted;
-        let mut derived = Derived::default();
-        let mut lines = OverlayList::default();
-        for (drilling, op) in found.drillings.iter().zip(found.operations()) {
-            let said =
-                FoundSaid::Group { diameter: drilling.tool.diameter(), count: drilling.record.holes.holes.len() };
-            derived.says.push(Notice::of(&said));
-            match path_in_world(&op, &held) {
-                Ok(drawn) => lines = drawn.into_iter().fold(lines, OverlayList::with),
-                Err(refusal) => derived.says.push(Notice::of(&refusal)),
-            }
-        }
-        if found.left > 0 {
-            derived.says.push(Notice::of(&FoundSaid::Left { count: found.left }));
-        }
-        derived.inputs = lines;
-        derived
+        let choices = self.setup.offered(state, read, &self.section).into_iter().collect();
+        Derived { choices, ..self.preview(state, read) }
     }
 
     /// The drillings found, made as one request on the section; nothing while a path is refused.

@@ -20,20 +20,24 @@ the top of the stock and starts down to the contour itself. Type another depth, 
 diameter** and the **Step down** of a pass in the box beside it; the step starts at half the cutter. Tick **Inside** on
 the bar to cut inside the contour - a hole, the wall of a pocket.
 
-Choose the **Tool** on the bar: **By the diameter typed** makes a fresh one of the diameter in the box; a tool of the
-table of the document (**T1**, **T2**) cuts with it as it is; a cutter of a library is copied into the table under the
-next number. A tool that does not cut what the operation asks is not listed.
+The **Setup** on the bar is the one the contour goes into: the last made at first; a contour opened again stays in its
+own. Choose the **Tool** on the bar: **By the diameter typed** makes a fresh one of the diameter in the box; a tool of
+the table of the document (**T1**, **T2**) cuts with it as it is; a cutter of a library is copied into the table under
+the next number. A tool that does not cut what the operation asks is not listed.
 
-Press Enter to add the contour to the setup of the part, as one step: **Undo** takes it back. Esc leaves without
+Press Enter to add the contour to the setup chosen, as one step: **Undo** takes it back. Esc leaves without
 adding it. The cutter you typed comes back the next time.
 
 ## When it did not work
 
+- **"The setup chosen does not hold this part".** The setup on the bar is of other parts: choose one of this part.
 - **"The part has no setup".** Make a setup of the part first (**Set up**), then cut the contour.
 - **"Missed: click a face or an edge of a part on the table".** The click was on empty space. Click the part, or press
   Esc.
 - **"The face is not flat".** Select a flat face, or the edges round it.
 - **"The contour does not close".** The edges selected leave a gap: select every edge round the outline, or the face.
+- **"Several loops are selected".** The edges selected close round more than one outline of a part: leave the edges of
+  one, and make a contour for each of the others.
 - **"The chains lie at two heights of the setup".** The tops selected stand at different heights: make a contour for
   each height.
 - **"The contour does not lie level in the setup".** The face or the edges stand up on the table: a contour is cut at

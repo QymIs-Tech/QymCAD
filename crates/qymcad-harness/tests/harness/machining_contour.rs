@@ -186,7 +186,7 @@ fn the_path_of_a_contour_at_rest_is_computed_once_and_not_every_frame() {
 }
 
 /// The top of the block standing `shift` along X, as an aim.
-fn top_of_block(shift: f64) -> Aim {
+pub(crate) fn top_of_block(shift: f64) -> Aim {
     Aim::Face(Point3 {
         x: shift + qymcad_tool::kit::BLOCK.width / 2.0,
         y: qymcad_tool::kit::BLOCK.depth / 2.0,
@@ -207,20 +207,13 @@ fn select_all(driver: &mut Driver, aims: &[Aim]) {
 #[test]
 fn a_contour_runs_along_the_chains_of_two_parts_in_the_order_they_are_clicked() {
     let mut driver = crate::start("machining-contour-two-parts");
-    Fixture::TwoBlocksInAssembly.build(&mut driver).expect("two blocks");
-    qymcad_harness::machining_on(&mut driver).expect("the Machining on");
-    let near = top_of_block(0.0);
-    let far = top_of_block(60.0);
-    qymcad_harness::bring_in_at(&mut driver, &near).expect("the first block brought in");
-    qymcad_harness::bring_in_at(&mut driver, &far).expect("the second block brought in");
-    // the Machining left and entered again: it frames what it lays, both copies
-    qymcad_harness::press_machining(&mut driver).expect("back to the CAD");
-    qymcad_harness::press_machining(&mut driver).expect("the Machining framing both copies");
-    select_all(&mut driver, &[near.clone(), far.clone()]);
+    let mut tops = crate::machining::two_blocks_brought_in(&mut driver);
+    select_all(&mut driver, &tops);
     driver.run_named(qymcad::harness::MACHINING, code!("setup")).expect("Set up");
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
-    select_all(&mut driver, &[far, near]);
+    tops.reverse();
+    select_all(&mut driver, &tops);
     driver.run_named(qymcad::harness::MACHINING, code!("contour")).expect("Cut contour");
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
@@ -281,4 +274,24 @@ fn an_operation_carried_above_another_in_the_plan_stands_before_it() {
     assert_eq!(before.len(), 3, "GUARD: three contours");
     assert_eq!(after, vec![before[2], before[0], before[1]], "the third is not cut first");
     assert_eq!(undone, before, "undo does not take the order back");
+}
+
+/// TWO LOOPS ARE NO ONE CONTOUR: the rims of two holes of one part clicked and "Cut contour" run - refused in words
+/// rather than one of them cut.
+#[test]
+fn two_loops_picked_for_one_contour_are_refused_in_words() {
+    let mut driver = crate::start("machining-contour-two-loops");
+    Fixture::HolesBlockOnSetup.build(&mut driver).expect("the block with holes on its setup");
+    let rim = |x: f64| Aim::Edge(Point3 { x, y: 5.0, z: qymcad_tool::kit::BLOCK.height });
+    select_all(&mut driver, &[rim(8.0), rim(32.0)]);
+    driver.run_named(qymcad::harness::MACHINING, code!("contour")).expect("Cut contour");
+    driver.settle().expect("the program comes to rest");
+    let said = driver.say(key!("cam-chain-several-loops"));
+    let shown = !driver.widgets(&said).is_empty();
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    let made = cam_section(&driver).operations().count();
+    driver.quit();
+    assert!(shown, "the two loops are not refused in words: {said}");
+    assert_eq!(made, 0, "a contour of two loops was made");
 }

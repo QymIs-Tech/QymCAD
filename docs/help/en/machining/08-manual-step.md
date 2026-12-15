@@ -33,7 +33,7 @@ the program. A long step is broken into several lines where the controller limit
 - **"The words of a manual step are too long".** Shorten them to 200 characters, or make two steps.
 - **"Nothing to change: the plan already holds it so".** The step is open as it stands: change its words or its setup,
   or press Esc.
-- **"The setup chosen for the manual step is gone".** It was removed while the tool was in hand: choose another
+- **"The setup chosen is gone".** It was removed while the tool was in hand: choose another
   **Setup** on the bar.
 - **The words are in another program.** The step is said by the operations of its own setup: double-click its row and
   look at **Setup** on the bar.

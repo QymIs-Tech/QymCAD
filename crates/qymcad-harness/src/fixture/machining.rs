@@ -211,6 +211,22 @@ pub fn plan_row_words(driver: &Driver, row: qymcad_phrase::Key, place: u32) -> S
     driver.harness().say(&Phrase::new(row).with("number", Arg::count(place)))
 }
 
+/// THE SETUP STANDING `place`-th (from 1) IN THE "WORK PLAN" CHOSEN in the group "Setup" of the bar of the operation or
+/// the manual step in hand.
+///
+/// # Errors
+///
+/// No setup of that place; the choice is not on the bar.
+pub fn choose_setup(driver: &mut Driver, place: u32) -> Result<(), DriverError> {
+    let absent = || DriverError::NotACode { code: "setup" };
+    let at = usize::try_from(place).ok().and_then(|place| place.checked_sub(1)).ok_or_else(absent)?;
+    let section = machining_section(driver).ok_or_else(absent)?;
+    let setup = section.setups().nth(at).ok_or_else(absent)?.id;
+    let choice = qymcad_tool::ChoiceKey::new(&format!("setup-{}", setup.raw())).map_err(|_| absent())?;
+    let group = qymcad_tool::ModeKey::of(code!("setup"));
+    driver.set_mode(&qymcad_tool::ModeIs { group, choice })
+}
+
 /// A row of the "Work plan" carried above another: the words of each.
 #[derive(Clone, Copy, Debug)]
 pub struct RowCarried<'a> {

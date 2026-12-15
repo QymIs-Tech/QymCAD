@@ -1,12 +1,13 @@
 //! The tools of the 2D cuts: "Cut contour" - the cutter run outside or inside a closed chain on a copy of a part - and
 //! "Clear pocket" - the material inside the chain cleared round its islands - level by level, down from the top of the
-//! stock of the part's setup. The chain is a flat face of the copy (its outer loop, its holes the islands of a pocket)
-//! or edges that close into one loop. What was selected before the command is taken at once; with nothing selected the
-//! tool waits for a click on a face or an edge of a copy. The depth stands at an arrow down at the chain, the cutter's
-//! diameter, the step down and the stepover of a pocket in the box beside it, the side of a contour on the bar. The
-//! path is drawn before Enter as the path is computed ([`crate::path_view`]); a path refused is said in words and Enter
-//! makes nothing. The one job owned here: the tool of each sort, its spec and its command; what it makes is a request
-//! on the Machining's section, read by [`crate::cuts`].
+//! stock of the part's setup. The chain is a flat face of the copy (its outer loop, the islands of a pocket what stands
+//! up inside it) or edges that close into one loop, round the loops of its islands for a pocket. What was selected
+//! before the command is taken at once; with nothing selected the tool waits for a click on a face or an edge of a
+//! copy. The depth stands at an arrow down at the chain, the cutter's diameter, the step down and the stepover of a
+//! pocket in the box beside it, the side of a contour on the bar. The path is drawn before Enter as the path is
+//! computed ([`crate::path_view`]); a path refused is said in words and Enter makes nothing. The one job owned here:
+//! the tool of each sort, its spec and its command; what it makes is a request on the Machining's section, read by
+//! [`crate::cuts`].
 
 use qymcad_cam::{ContourSide, HeightAt, HeightFrom, OperationId, OperationKind};
 use qymcad_doc::{ElementOf, ItemRef, Refusal, TopoKind, ValueInput};
@@ -21,7 +22,7 @@ use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxLayout, BoxPlace, CommandRow, Condition, ContextCase, ContextKind, Derived, Draft,
     Drives, Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldEntry, FieldKey, FieldOrigin, FieldSet,
     FieldSpec, FieldValue, Flow, Follow, FrameHooks, HandleItem, HandleKey, HandleKind, HandlePlace, HandleRate,
-    HandleSpec, HitAnswer, Lit, Made, ModeKey, ModeOutcome, Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey,
+    HandleSpec, HitAnswer, Lit, Made, ModeOutcome, Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey,
     PreviewKind, Product, ProductKind, ProductSet, RefusalKind, Remember, ReopenTarget, Reopens, Reset, SectionCode,
     SectionOutcome, Shown, SlotFill, SlotKey, SlotSpec, SlotValue, SwitchCase, SwitchIs, SwitchKey, SwitchLook,
     SwitchSpec, TakenBy, Takes, TakesBefore, Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, WorkbenchId,
@@ -34,6 +35,7 @@ use crate::command::{BarCommand, bar_row};
 use crate::cuts::{CHAIN, CutSort, DEPTH, DIAMETER, INSIDE, STEP, STEPOVER, operation_asked};
 use crate::laid::copy_item;
 use crate::named::{PlanRecord, RowSort, kind_of, record_of};
+use crate::op_bar::OpBar;
 use crate::path_view::path_in_world;
 use crate::section::{CamStep, held_in};
 use crate::tool_parts::{CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, bounded_spec, checked, section_draft};
@@ -83,7 +85,6 @@ pub(crate) struct CutTool {
     sort: CutSort,
     spec: ToolSpec,
     bench: WorkbenchId,
-    tool: ModeKey,
     chain: SlotKey,
     depth: FieldKey,
     diameter: FieldKey,
@@ -94,6 +95,7 @@ pub(crate) struct CutTool {
     add: OpCode,
     change: OpCode,
     section: SectionCode,
+    bar: OpBar,
 }
 
 impl CutTool {
@@ -206,10 +208,9 @@ impl CutTool {
             layout: BoxLayout::default(),
         };
         let mut spec = spec;
-        let tool = crate::tools::with_tool_group(&mut spec, &diameter)?;
+        let bar = OpBar::put_on(&mut spec, &diameter, qymcad_toolpath::CutterUse::Wall)?;
         let section = SectionCode::new(crate::CODE)?;
         Ok(CutTool {
-            tool,
             sort,
             spec,
             bench: bench.clone(),
@@ -223,6 +224,7 @@ impl CutTool {
             add,
             change,
             section,
+            bar,
         })
     }
 
@@ -236,11 +238,35 @@ impl CutTool {
         bar_row(&self.spec, &BarCommand { code: words.code, hint: words.hint })
     }
 
+    /// THE EDGES A CUT KEEPS AS PICKS, each on its copy: picked again, they make its chains again - of a pocket, the
+    /// loops inside its outline its islands.
+    fn picks_of(&self, kind: &OperationKind) -> Vec<SlotValue> {
+        let picked = |part: qymcad_cam::PartCopyId, edges: &[qymcad_cam::ChainEdge]| {
+            let copy = copy_item(&self.section, part);
+            let of_edge = |edge: &qymcad_cam::ChainEdge| {
+                let sub = SubRef::on(ElementOf::Laid(copy), TopoKind::Edge, edge.name);
+                SlotValue::Item(Picked { item: ItemRef::Laid(copy), sub: Some(sub) })
+            };
+            edges.iter().map(of_edge).collect::<Vec<SlotValue>>()
+        };
+        match kind {
+            OperationKind::Contour(record) => {
+                record.chains.iter().flat_map(|chain| picked(chain.part, &chain.edges)).collect()
+            }
+            OperationKind::Pocket(record) => {
+                let part = record.outline.part;
+                let round = record.islands.iter().flat_map(|island| picked(part, &island.edges));
+                picked(part, &record.outline.edges).into_iter().chain(round).collect()
+            }
+            OperationKind::Drill(_) | OperationKind::Engrave(_) => Vec::new(),
+        }
+    }
+
     /// THE REQUEST THE TOOL HOLDS NOW, by the one making of the request of a tool of the section
     /// ([`section_draft`]): what Enter asks, and what the preview reads the operation from.
     fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft {
         let ops = Ops { add: &self.add, change: &self.change };
-        let choices = crate::tools::tool_choice(state, &self.tool).into_iter().collect();
+        let choices = self.bar.asked(state).collect();
         let switches = self
             .spec
             .switches
@@ -374,10 +400,7 @@ impl Tool for CutTool {
     /// to the chain and the step half the cutter while untyped; the arrow of the depth down at the middle of the chain,
     /// its tip at the bottom of the cut. A cut or a path refused is said in words on the plate.
     fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
-        let at =
-            crate::tools::OfferAt { group: &self.tool, code: &self.section, job: qymcad_toolpath::CutterUse::Wall };
-        let choices = crate::tools::offered(state, read, at);
-        Derived { choices, ..self.preview(state, read) }
+        self.bar.listed(self.preview(state, read), state, read, &self.section)
     }
 
     /// The operation held, made as one request on the section; nothing while its path is refused ([`checked`]).
@@ -406,22 +429,7 @@ impl Tool for CutTool {
         let cut = op.kind.cut().ok_or_else(|| target.gone())?;
         let mut state = usual::reopen_state(&self.spec, read.settings);
         state.editing = Editing::AddOn(item);
-        if let Some(key) = crate::tools::table_key(op.tool) {
-            state.modes.insert(self.tool.clone(), key);
-        }
-        // the edges of every chain, each on its copy: picked again, they make the chains again
-        let chains: Vec<&qymcad_cam::ChainTaken> = match &op.kind {
-            OperationKind::Contour(record) => record.chains.iter().collect(),
-            OperationKind::Pocket(_) | OperationKind::Drill(_) | OperationKind::Engrave(_) => vec![cut.chain],
-        };
-        let edges = chains.into_iter().flat_map(|chain| {
-            let copy = copy_item(&self.section, chain.part);
-            chain.edges.iter().map(move |edge| {
-                let sub = SubRef::on(ElementOf::Laid(copy), TopoKind::Edge, edge.name);
-                SlotValue::Item(Picked { item: ItemRef::Laid(copy), sub: Some(sub) })
-            })
-        });
-        state.slots.insert(self.chain.clone(), SlotFill::of(edges.collect()));
+        state.slots.insert(self.chain.clone(), SlotFill::of(self.picks_of(&op.kind)));
         let kept = |number: f64| FieldEntry::of_input(&ValueInput::Literal(number), FieldOrigin::Reopened);
         let tool = section.tool(op.tool).ok_or_else(|| target.gone())?;
         state.fields.insert(self.diameter.clone(), kept(tool.diameter().mm));
@@ -441,7 +449,7 @@ impl Tool for CutTool {
                 state.fields.insert(self.stepover.clone(), kept(record.stepover.mm));
             }
         }
-        Ok(state)
+        Ok(self.bar.reopened(state, op))
     }
 
     fn hooks(&self) -> Option<&dyn FrameHooks> {

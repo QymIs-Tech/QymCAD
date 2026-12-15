@@ -68,7 +68,7 @@ fn contour_on_setup(driver: &mut Driver, ends: RunEnds) -> Result<(), String> {
 }
 
 /// The block with a hole on its setup, the top of its copy clicked at (5, 5) and "Clear pocket" taken: the rings of the
-/// pocket drawn round the hole, its island, the arrow of the depth down at the top with its field.
+/// pocket drawn over the whole face, the hole passed over, the arrow of the depth down at the top with its field.
 pub(super) fn pocket_in_hand(driver: &mut Driver) -> Result<(), String> {
     Fixture::HoleBlockOnSetup.build(driver).map_err(said)?;
     let top = qymcad_tool::Aim::Face(qymcad_math::Point3 { x: 5.0, y: 5.0, z: qymcad_tool::kit::BLOCK.height });

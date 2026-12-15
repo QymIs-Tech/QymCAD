@@ -325,6 +325,19 @@ pub(crate) fn named<R: SectionRecord>(request: &SectionRequest) -> Result<R, Ref
     named_in::<R>(request, R::SLOT)
 }
 
+/// What `request` picked in the slot `slot`.
+pub(crate) fn picks_in(request: &SectionRequest, slot: &str) -> Vec<SlotValue> {
+    request.picks.iter().filter(|put| put.slot.as_str() == slot).map(|put| put.value).collect()
+}
+
+/// The operation `request` names to change, as `held` holds it; none for a request that makes one.
+pub(crate) fn operation_named<'s>(
+    request: &SectionRequest,
+    held: &'s qymcad_cam::CamSection,
+) -> Option<&'s qymcad_cam::CamOperation> {
+    held.operation(named::<OperationId>(request).ok()?)
+}
+
 /// THE RECORD OF `R` `request` NAMES in the slot `slot`: its own slot, or another a request names a second record in
 /// (the operation another is carried onto).
 ///
@@ -336,8 +349,7 @@ pub(crate) fn named_in<R: SectionRecord>(request: &SectionRequest, slot: &str) -
         let SlotValue::Item(Picked { item: ItemRef::Laid(laid), .. }) = value else { return None };
         record_of::<R>(*laid).map(|named| named.id)
     };
-    let mut puts = request.picks.iter().filter(|put| put.slot.as_str() == slot);
-    puts.find_map(|put| named(&put.value)).ok_or_else(|| told(&R::unnamed()))
+    picks_in(request, slot).iter().find_map(named).ok_or_else(|| told(&R::unnamed()))
 }
 
 /// The row of the record `named` saying `text`: opened by a double click, taken out by its cross.

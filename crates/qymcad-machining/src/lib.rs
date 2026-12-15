@@ -19,6 +19,8 @@ mod manual_tool;
 mod manuals;
 mod marks;
 mod named;
+mod op_bar;
+mod op_setup;
 mod output;
 mod path_view;
 mod plan;

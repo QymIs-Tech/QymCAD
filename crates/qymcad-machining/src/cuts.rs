@@ -14,8 +14,8 @@ use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_tool::{Lit, SectionRequest, SlotValue};
 
 use crate::chain::{ChainRead, chains_of, region_of};
-use crate::named::OperationSort;
-use crate::section::{told, typed};
+use crate::named::{OperationSort, picks_in};
+use crate::section::typed;
 
 /// The slot the faces or the edges of the chain are put in.
 pub(crate) const CHAIN: &str = "chain";
@@ -33,10 +33,6 @@ pub(crate) const INSIDE: &str = "inside";
 /// Why a request on a cut names nothing the CAM can take.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CutSaid {
-    /// The part of the chain is in no setup yet.
-    NoSetup,
-    /// The parts of the chains are of no one setup.
-    PartsOfNoSetup,
     /// A value is typed as a formula over names: the tool works it out before it asks.
     NotNumber,
 }
@@ -44,15 +40,13 @@ pub(crate) enum CutSaid {
 impl Said for CutSaid {
     fn phrase(&self) -> Phrase {
         match self {
-            CutSaid::NoSetup => Phrase::new(key!("cam-cut-no-setup")),
-            CutSaid::PartsOfNoSetup => Phrase::new(key!("cam-cut-parts-of-no-setup")),
             CutSaid::NotNumber => Phrase::new(key!("cam-cut-not-number")),
         }
     }
 
     fn tone(&self) -> Tone {
         match self {
-            CutSaid::NoSetup | CutSaid::PartsOfNoSetup | CutSaid::NotNumber => Tone::Refusal,
+            CutSaid::NotNumber => Tone::Refusal,
         }
     }
 }
@@ -60,7 +54,7 @@ impl Said for CutSaid {
 /// An operation as a request asks it: the setup it is cut in, and what it does.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct OperationAsked {
-    /// The setup of the part the chain lies on: the last one made of it.
+    /// The setup it is cut in ([`crate::op_setup::of_parts`]).
     pub(crate) setup: SetupId,
     /// The tool it cuts with.
     pub(crate) tool: CamTool,
@@ -104,11 +98,12 @@ fn pocket_typed(record: PocketRecord, tool: &CamTool, typed: CutTyped) -> Pocket
 }
 
 /// THE OPERATION OF `sort` `request` ASKS - a drilling read by [`crate::drills::drill_asked`] - and for a cut: the
-/// chain its picks make on a copy and the islands inside it ([`region_of`]), cut in the last setup of that part; the
-/// cutter of the diameter typed (6 mm untyped) with a step down of half of it unless a step is typed; down from the top
-/// of the stock by the depth typed, to the chain where none is. A contour runs outside the chain, or inside where its
-/// switch is on, with arc leads of half the cutter; a pocket clears inside the chain round its islands, stepping over
-/// 0.4 of the cutter unless a stepover is typed. The rest of the record is the defaults of a fresh one.
+/// chain its picks make on a copy and the islands inside it ([`region_of`]), cut in the setup chosen
+/// ([`crate::op_setup::of_parts`]); the cutter of the diameter typed (6 mm untyped) with a step down of half of it
+/// unless a step is typed; down from the top of the stock by the depth typed, to the chain where none is. A contour
+/// runs outside the chain, or inside where its switch is on, with arc leads of half the cutter; a pocket clears inside
+/// the chain round its islands, stepping over 0.4 of the cutter unless a stepover is typed. The rest of the record is
+/// the defaults of a fresh one.
 ///
 /// # Errors
 ///
@@ -128,10 +123,8 @@ pub(crate) fn operation_asked(
 
 /// THE CUT OF `sort` `request` ASKS ([`operation_asked`]).
 fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Result<OperationAsked, Refusal> {
-    let picks: Vec<SlotValue> =
-        request.picks.iter().filter(|put| put.slot.as_str() == CHAIN).map(|put| put.value).collect();
-    let shape = CutShape::of(sort, &picks, read)?;
-    let setup = shape.setup(read)?;
+    let shape = CutShape::of(sort, &picks_in(request, CHAIN), read)?;
+    let setup = crate::op_setup::of_parts(request, read.section, &shape.parts())?;
     let number = |field| typed(request, field, &CutSaid::NotNumber);
     let chosen = crate::tools::chosen(request, read)?;
     // the diameter is typed for the fresh tool alone: its field stands hidden while another tool is chosen
@@ -176,25 +169,12 @@ impl CutShape {
         })
     }
 
-    /// THE SETUP THE CUT GOES INTO: the last made of every part it cuts.
-    ///
-    /// # Errors
-    ///
-    /// A part of no setup; parts of no one setup.
-    fn setup(&self, read: ChainRead<'_>) -> Result<SetupId, Refusal> {
-        let parts: Vec<qymcad_cam::PartCopyId> = match self {
+    /// The parts it cuts.
+    fn parts(&self) -> Vec<qymcad_cam::PartCopyId> {
+        match self {
             CutShape::Chains(chains) => chains.iter().map(|chain| chain.part).collect(),
             CutShape::Region(region) => vec![region.outline.part],
-        };
-        let first = parts.first().ok_or_else(|| told(&CutSaid::NoSetup))?;
-        let mut held = read.section.setups_of(*first).collect::<Vec<SetupId>>();
-        if held.is_empty() {
-            return Err(told(&CutSaid::NoSetup));
         }
-        held.retain(|id| {
-            read.section.setup(*id).is_some_and(|setup| parts.iter().all(|part| setup.parts.contains(part)))
-        });
-        held.last().copied().ok_or_else(|| told(&CutSaid::PartsOfNoSetup))
     }
 }
 

@@ -5,12 +5,13 @@ islands that stand up in it.
 
 ## Clearing a pocket
 
-![Clear pocket in hand on the block with a hole on its setup: the rings of the pocket round the hole, its island, its cuts in blue and its moves through the air dashed yellow, the arrow of the depth down at the top with its field, the cutter, the step down and the stepover in the box.](img/machining-pocket.png)
+![Clear pocket in hand on the block with a hole on its setup: the rings of the pocket over the whole face, its cuts in blue and its moves through the air dashed yellow, the arrow of the depth down at the top with its field, the cutter, the step down and the stepover in the box.](img/machining-pocket.png)
 
 1. Make a setup of the part (**Set up**).
-2. Select the flat floor of the pocket on the part on the table - its outer edge is the wall of the pocket, the holes in
-   it are the islands the cutter runs round - or the edges that close round the pocket, and press **Clear pocket** on
-   the bar. With nothing selected, press **Clear pocket** and click the floor or the edges.
+2. Select the flat floor of the pocket on the part on the table - its outer edge is the wall of the pocket, what stands
+   up on it are the islands the cutter runs round, and it passes over the holes - or the edges that close round the
+   pocket and round the islands in it, and press **Clear pocket** on the bar. With nothing selected, press **Clear
+   pocket** and click the floor or the edges.
 
 The path of the cutter is drawn at once: rings inside the walls and round the islands, from the middle out, at every
 level; the cuts in blue, the moves through the air in dashed yellow, the plunges in red. The **Depth** stands at the
@@ -18,19 +19,23 @@ arrow down at the floor: it counts from the top of the stock and starts down to 
 or drag the arrow. Type the **Cutter diameter**, the **Step down** of a level and the **Stepover** between the rings in
 the box beside it; the step starts at half the cutter, the stepover at 0.4 of it.
 
-Choose the **Tool** on the bar: **By the diameter typed** makes a fresh one of the diameter in the box; a tool of the
-table of the document (**T1**, **T2**) cuts with it as it is; a cutter of a library is copied into the table under the
-next number. A tool that does not cut what the operation asks is not listed.
+The **Setup** on the bar is the one the pocket goes into: the last made at first; a pocket opened again stays in its
+own. Choose the **Tool** on the bar: **By the diameter typed** makes a fresh one of the diameter in the box; a tool of
+the table of the document (**T1**, **T2**) cuts with it as it is; a cutter of a library is copied into the table under
+the next number. A tool that does not cut what the operation asks is not listed.
 
-Press Enter to add the pocket to the setup of the part, as one step: **Undo** takes it back. Esc leaves without adding
+Press Enter to add the pocket to the setup chosen, as one step: **Undo** takes it back. Esc leaves without adding
 it. A double click on the row of the pocket in the **Work plan** opens **Clear pocket** on it again.
 
 ## When it did not work
 
+- **"The setup chosen does not hold this part".** The setup on the bar is of other parts: choose one of this part.
 - **"The part has no setup".** Make a setup of the part first (**Set up**), then clear the pocket.
 - **"Missed: click a face or an edge of a part on the table".** The click was on empty space. Click the part, or press
   Esc.
 - **"The face is not flat".** Select the flat floor, or the edges round it.
+- **"Select the edges round one pocket...".** The edges are of two pockets side by side, or of an island inside an
+  island: keep one pocket and the islands right in it.
 - **"The contour does not close".** The edges selected leave a gap: select every edge round the pocket, or the floor.
 - **"The contour does not lie level in the setup".** The floor stands up on the table: a pocket is cleared at levels.
   Select a face parallel to the table.

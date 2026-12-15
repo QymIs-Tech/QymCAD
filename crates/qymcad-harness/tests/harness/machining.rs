@@ -543,9 +543,9 @@ fn a_copy_is_shown_from_its_side_file_after_save_and_open() {
     driver.quit();
 }
 
-/// ENTERING THE MACHINING FRAMES WHAT IT LAYS, AND LEAVING GIVES BACK THE VIEW OF THE CAD: the view of the CAD zoomed in
-/// by the wheel; the Machining entered, the view is another - its copy and its table framed, the middle of their box in
-/// the middle of the view, every corner of it on the screen; the CAD chosen again, the view is the one the CAD was
+/// ENTERING THE MACHINING FRAMES WHAT IT LAYS, AND LEAVING GIVES BACK THE VIEW OF THE CAD: the view of the CAD zoomed
+/// in by the wheel; the Machining entered, the view is another - its copy and its table framed, the middle of their box
+/// in the middle of the view, every corner of it on the screen; the CAD chosen again, the view is the one the CAD was
 /// left in, to the bit; entered again, framed again.
 #[test]
 fn entering_the_machining_frames_what_it_lays_and_leaving_gives_back_the_view_of_the_cad() {
@@ -686,8 +686,8 @@ fn view_picture(driver: &mut Driver) -> qymcad_raster::Picture {
     driver.picture(qymcad_harness::CHECK_PICTURE).expect("a picture of the view")
 }
 
-/// THE PICTURE OF THE MACHINING IS ITS COPY ON ITS TABLE, WHATEVER THE CAD DOES: the block with its hole brought in, the
-/// picture of the Machining is another than the CAD's; the hole deleted in the CAD - the CAD's picture changes, the
+/// THE PICTURE OF THE MACHINING IS ITS COPY ON ITS TABLE, WHATEVER THE CAD DOES: the block with its hole brought in,
+/// the picture of the Machining is another than the CAD's; the hole deleted in the CAD - the CAD's picture changes, the
 /// Machining's does not (a body of the CAD drawn there would fill the hole of the copy); the block deleted in the CAD -
 /// the Machining's picture still the same, and another than the empty CAD's. The copy is drawn once on the whole way.
 #[test]
@@ -750,4 +750,19 @@ fn the_picture_of_the_machining_is_its_copy_whatever_the_cad_does_and_the_copy_i
     let drawn = qymcad_math::work::done_here().since(before).of(qymcad_math::work::WorkKind::ShapeDrawn);
     driver.quit();
     assert_eq!(drawn, 1, "the copy is drawn once on the whole way");
+}
+
+/// THE TWO BLOCKS OF AN ASSEMBLY, 60 APART, BROUGHT INTO THE MACHINING, its view framing both copies: where each is
+/// clicked on its top, the near one first.
+pub(crate) fn two_blocks_brought_in(driver: &mut Driver) -> Vec<Aim> {
+    Fixture::TwoBlocksInAssembly.build(driver).expect("two blocks");
+    qymcad_harness::machining_on(driver).expect("the Machining on");
+    let tops = vec![crate::machining_contour::top_of_block(0.0), crate::machining_contour::top_of_block(60.0)];
+    for top in &tops {
+        qymcad_harness::bring_in_at(driver, top).expect("a block brought in");
+    }
+    // the Machining left and entered again: it frames what it lays, both copies
+    qymcad_harness::press_machining(driver).expect("back to the CAD");
+    qymcad_harness::press_machining(driver).expect("the Machining framing both copies");
+    tops
 }

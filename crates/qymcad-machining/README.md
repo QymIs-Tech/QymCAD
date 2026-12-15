@@ -41,14 +41,14 @@ every setup is laid over the view (`Workbench::layouts`): its stock a veil a cli
 its zero three arrows of a constant size with their letters and the number of its work offset ("Offset 1"; the
 word a controller writes for it is the post's).
 The tools "Cut contour" and "Clear pocket" (one tool of each sort of cut, `cut_tool.rs`) take a flat face of a copy -
-its outer loop, its holes the islands of a pocket - or edges of a copy that close into one loop, selected before it at
-once or clicked, read off the copy the view shows into the chain and the islands a cut keeps (`chain.rs`): exact curves
+its outer loop, the islands of a pocket what stands up in it - or edges of a copy that close into one loop,
+with the loops of its islands inside it for a pocket, selected before it at once or clicked, read off the copy the view shows into the chain and the islands a cut keeps (`chain.rs`): exact curves
 in their plane, named after their edges. The depth stands at an arrow down at the chain, from the top of the stock down
 to the chain until typed; the cutter's diameter, the step down and the stepover of a pocket in the box; "Inside" on the
 bar of a contour. The
 path is drawn before Enter as `qymcad_cam::operation_path` computes it (`path_view.rs`, the one path of any operation for the preview, the view at rest and the program) and `Toolpath::drawn` lays it, in the four
 colours of a path (cut, rapid, lead, plunge); a path refused is said and Enter makes nothing; a part with no setup is
-said. Enter adds the cut to the last setup of its part as one step, read from one request by `cuts.rs`. At
+said. Enter adds the cut to the setup chosen as one step, read from one request by `cuts.rs`. At
 rest the path of every operation stands in the view beside the setups, drawn as the preview drew it and derived once
 by a job of the session under the digest of the operation, its part and its setup (`path_at_rest`), never every frame; the operation
 the tool reopened is shown by its preview alone.
@@ -56,11 +56,16 @@ The tool "Drill holes" (`drill_tool.rs`) takes holes of a copy - the wall of a h
 `qymcad_ops::holes_along` (`drills.rs`), drills them with one drill in the cycle chosen on its bar (drill, dwell, peck,
 chip break), the drill's diameter, the peck and the pause in its box, "Same diameter" on its bar taking every hole of
 the copy of that diameter; its row "Drill 1" reopens it. "Find holes" (`find_tool.rs`) takes a copy, finds every hole
-drilled from the top of its setup and adds a drilling to each diameter as one step, the holes left out counted.
+drilled from the top of the setup chosen and adds a drilling to each diameter as one step, the holes left out counted.
 The tool "Engrave" (`engrave_tool.rs`) takes curves, texts and regions of one sketch of a part brought in - shown while
 it is in hand, the CAD standing aside, or selected in the CAD before it is taken (`Workbench::looks`) - read by
 `qymcad_ops::sketch_runs` and carried into the frame of the part (`engraves.rs`), and cuts along them at the depth typed
 below them; its row "Engraving 1" reopens it, and Enter takes the sketch again as it stands.
+Every operation and manual step is put into the setup chosen on the bar of its tool - the last made until another is
+chosen; one reopened stays in its own - listed and read back by `op_setup.rs`; the groups of the tool and of the
+setup are put on the bar of every operation by `op_bar.rs`. The floor of a pocket picked by its face
+gives for islands only the holes round which the part stands up; a hole going down into it is passed over.
+
 The tool "Manual step" (`manual_tool.rs`) picks nothing: words for the machinist typed, the setup they stand in chosen
 on its bar, the last one made first; Enter puts the step last in the plan, read from one request by `manuals.rs`. Its
 row says its words and has no program of its own: the program of the operation it stands by says them ("Before this:

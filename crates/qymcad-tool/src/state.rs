@@ -145,6 +145,12 @@ impl ToolState {
         self.modes.get(mode)
     }
 
+    /// The choice of a mode group as a request carries it.
+    #[must_use]
+    pub fn chosen(&self, mode: &ModeKey) -> Option<ModeIs> {
+        self.choice(mode).map(|choice| ModeIs { group: mode.clone(), choice: choice.clone() })
+    }
+
     /// The state of a switch; off for a switch the state does not hold.
     #[must_use]
     pub fn lit(&self, switch: &SwitchKey) -> Lit {

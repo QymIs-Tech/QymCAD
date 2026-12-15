@@ -17,8 +17,8 @@ use crate::check::{StepKind, Watch};
 use crate::driver::Driver;
 use crate::error::DriverError;
 use crate::fixture::machining::{
-    RowCarried, RunEnds, RunOn, bring_in_at, carry_plan_row, machining_on, machining_section, manual_step,
-    plan_row_words, press_machining, run_on, tool_row_words,
+    RowCarried, RunEnds, RunOn, bring_in_at, carry_plan_row, choose_setup, machining_on, machining_section,
+    manual_step, plan_row_words, press_machining, run_on, tool_row_words,
 };
 use crate::person::RowButton;
 
@@ -51,6 +51,8 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
         "the floor of the housing's copy cleared as a pocket, 10 deep, by the tool of the contour",
         cleared,
     );
+    let kept = put_the_pocket_in_its_setup(driver);
+    watch.step(driver, "the pocket reopened and put in the setup of the housing, chosen on its bar", kept);
     let carried = carry_the_pocket_first(driver);
     watch.step(driver, "the row of the pocket dragged above the contour: the pocket cut first, one step", carried);
     let listed = tool_listed(driver);
@@ -95,6 +97,18 @@ fn first_tool(driver: &Driver) -> Option<qymcad_cam::CamToolId> {
 fn one_tool(driver: &Driver, kind: StepKind) -> Result<StepKind, DriverError> {
     let count = machining_section(driver).map_or(0, |section| section.tools().count());
     if count == 1 { Ok(kind) } else { Err(DriverError::ToolsHeld { count }) }
+}
+
+/// THE SETUP OF THE POCKET CHOSEN ON ITS BAR: its row double-clicked, the setup of the housing chosen in the group
+/// "Setup", Enter - the pocket stands in it, no record more.
+fn put_the_pocket_in_its_setup(driver: &mut Driver) -> Result<StepKind, DriverError> {
+    let words = plan_row_words(driver, key!("cam-plan-pocket-row"), 2);
+    driver.double_click_words(&words)?;
+    driver.settle()?;
+    choose_setup(driver, 1)?;
+    driver.enter()?;
+    driver.settle()?;
+    holds(driver, 4)
 }
 
 /// THE ORDER OF THE OPERATIONS CHANGED IN THE PLAN: the row of the pocket, second, dragged onto the top edge of the row

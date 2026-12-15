@@ -9,8 +9,8 @@ use qymcad_home::{Resource as _, ResourceId, ResourceKind};
 use qymcad_phrase::{Arg, DisplayName, Phrase, Said, Tone, key};
 use qymcad_tool::kit::KitFault;
 use qymcad_tool::{
-    ChoiceKey, Condition, FieldKey, LiveChoice, LiveChoices, ModeGroup, ModeIs, ModeKey, SectionCode, SectionRequest,
-    ShelfDoor, Shown, ToolRead, ToolSpec, ToolState,
+    ChoiceKey, Condition, FieldKey, LiveChoice, LiveChoices, ModeGroup, ModeIs, ModeKey, SectionRequest, ShelfDoor,
+    Shown, ToolSpec,
 };
 use qymcad_tooling::{ToolLibrary, shown_tool};
 use qymcad_toolpath::CutterUse;
@@ -217,28 +217,4 @@ pub(crate) fn with_tool_group(spec: &mut ToolSpec, diameter: &FieldKey) -> Resul
         field.shown = Shown::When(typed);
     }
     Ok(group)
-}
-
-/// The tool chosen in `state`, as a request carries it.
-pub(crate) fn tool_choice(state: &ToolState, group: &ModeKey) -> Option<ModeIs> {
-    state.choice(group).map(|choice| ModeIs { group: group.clone(), choice: choice.clone() })
-}
-
-/// Where the tools of an operation in hand are offered from.
-#[derive(Clone, Copy)]
-pub(crate) struct OfferAt<'a> {
-    /// The group of the tool.
-    pub(crate) group: &'a ModeKey,
-    /// The section of the Machining.
-    pub(crate) code: &'a SectionCode,
-    /// The job the operation asks of its tool.
-    pub(crate) job: CutterUse,
-}
-
-/// The live list of the tool of the operation in hand ([`live`]), read off its section and the shelf; none while the
-/// section does not read.
-pub(crate) fn offered(state: &ToolState, read: &ToolRead<'_>, at: OfferAt<'_>) -> Vec<LiveChoices> {
-    let Ok(section) = crate::section::held_in(read.doc, at.code) else { return Vec::new() };
-    let offered = ToolsOffered { section: &section, shelves: read.shelves, job: at.job };
-    vec![live(at.group, offered, state.choice(at.group))]
 }

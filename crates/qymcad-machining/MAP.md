@@ -36,7 +36,7 @@ The tool "Bring part in": the bodies of parts selected before the command are br
 
 ## `qymcad_machining::chain`
 
-The chain of a cut as the person picked it on a copy: a flat face of a copy (its outer loop, its holes the islands)
+The chain of a cut as the person picked it on a copy: a flat face of a copy (its outer loop, the islands what stands
 
 - `pub(crate) enum ChainSaid` - Why the picks of a contour make no chain, beyond what the CAM's data says.
 - `impl Said for ChainSaid`
@@ -48,8 +48,8 @@ The chain of a cut as the person picked it on a copy: a flat face of a copy (its
   - `pub(crate) fn of_tool(read: &ToolRead<'a>, held: SectionHeld<'a>) -> ChainRead<'a>` - Read against what a tool reads: the document, its facts and its values as the tool in hand sees them.
   - `pub(crate) fn of_section(ctx: &SectionCtx<'a>, held: SectionHeld<'a>) -> ChainRead<'a>` - Read against what an operation of the section is run with.
 - `pub(crate) struct RegionTaken` - A chain picked and the islands inside it: what a contour runs along (the chain alone) and a pocket clears.
-- `pub(crate) fn region_of(picks: &[SlotValue], read: ChainRead<'_>) -> Result<RegionTaken, Refusal>` - THE CHAIN `picks` MAKE AND ITS ISLANDS: one flat face of a copy - its outer loop, its holes the islands - or edges of one copy closing into one loop, laid in their plane in the frame of the copy, each curve exact and named after its edge.
-- `fn region_picked(copy: PickedCopy<'_>) -> Result<RegionTaken, Refusal>` - The region the faces and the edges picked on one copy make ([`region_of`]).
+- `pub(crate) fn region_of(picks: &[SlotValue], read: ChainRead<'_>) -> Result<RegionTaken, Refusal>` - THE CHAIN `picks` MAKE AND ITS ISLANDS: one flat face of a copy - its outer loop, the islands its holes round which the part stands up - or edges of one copy closing into one loop and loops inside it, its islands, laid in their plane in the frame of the copy, each curve exact and named after its edge.
+- `fn region_picked(copy: PickedCopy<'_>, loops: LoopsFor) -> Result<RegionTaken, Refusal>` - The region the faces and the edges picked on one copy make ([`region_of`]).
 - `pub(crate) struct PickedCopy` - What was picked on a copy, the part brought in it is the copy of, and the copy as the view draws it.
 - `pub(crate) fn chains_of(picks: &[SlotValue], read: ChainRead<'_>) -> Result<Vec<ChainTaken>, Refusal>` - THE CHAINS `picks` MAKE, one to every copy they lie on, in the order the copies were first picked - the chains of a contour of several parts; each the chain of [`region_of`], its islands left out.
 - `pub(crate) fn picked_copy<'a>(picks: &[SlotValue], read: ChainRead<'a>) -> Result<PickedCopy<'a>, Refusal>` - THE COPY `picks` LIE ON, as the view draws it: the one reading of picks on a copy, for a cut and a drilling alike.
@@ -58,10 +58,17 @@ The chain of a cut as the person picked it on a copy: a flat face of a copy (its
 - `fn copy_picked(picks: &[SlotValue], code: &SectionCode) -> Result<CopyPicked, Refusal>` - The copy `picks` lie on and their faces and edges: one copy.
 - `fn copies_picked(picks: &[SlotValue], code: &SectionCode) -> Result<Vec<CopyPicked>, Refusal>` - THE COPIES `picks` LIE ON, each with the faces and the edges picked on it, in the order the copies were first picked: the one reading of picks on copies, for a contour of several parts and a cut of one alike.
 - `struct LaidChain` - A chain laid in its plane, in the frame of the copy, and the islands inside it.
-- `fn chain_edges(contour: &qymcad_curve2::Contour<NameId>) -> Vec<ChainEdge>` - The edges of a contour as a chain keeps them: each its curve and the name of its edge.
+- `fn chain_edges(contour: &Contour<NameId>) -> Vec<ChainEdge>` - The edges of a contour as a chain keeps them: each its curve and the name of its edge.
 - `fn level(placed: Placement, normal: Unit3) -> bool` - Whether a plane of normal `normal` in the frame of a copy placed by `placed` lies level on the table.
-- `fn face_chain(body: BodyDrawn<'_>, face: NameId, placed: Placement) -> Result<LaidChain, Refusal>` - The outer loop of the flat face `face` of the copy, in the face's plane, its holes the islands.
-- `fn edges_chain(body: BodyDrawn<'_>, names: &[NameId], placed: Placement) -> Result<LaidChain, Refusal>` - The edges `names` of the copy joined into one loop, on the level of the table through the first point of the first.
+- `struct FacePicked` - The face picked on a copy, and where the copy stands.
+- `fn face_chain(body: BodyDrawn<'_>, picked: FacePicked, loops: LoopsFor) -> Result<LaidChain, Refusal>` - The outer loop of the flat face picked of the copy, in the face's plane; for a pocket the holes round which the part stands up ([`stands_up`]) its islands, a hole going down into the part passed over.
+- `struct FaceHole` - A hole of a flat face: the face, its plane and the loop of the hole.
+- `fn stands_up(body: BodyDrawn<'_>, at: FaceHole<'_>) -> bool` - WHETHER THE PART STANDS UP INSIDE A HOLE OF A FACE - a boss, which a pocket on the face goes round - rather than only goes down into it - a drilled hole, a window, which it passes over: a face beyond an edge of the hole reaches above the plane of the face, or any corner of the part above it stands inside the hole - a boss within a groove, whose wall goes down from the edge.
+- `struct EdgesPicked` - The edges picked on a copy, and where the copy stands.
+- `enum LoopsFor` - What the loops of edges picked are for.
+- `struct LoopsNested` - Loops of edges told apart: the outer one and the islands inside it.
+- `fn nested(mut loops: Vec<Contour<NameId>>, wanted: LoopsFor) -> Result<LoopsNested, Refusal>` - THE LOOPS TOLD APART for what they are picked for: one loop the outline of either; several, for a pocket, the largest round all the others, its islands, none of them inside another ([`Contour::smallest_holder`]).
+- `fn edges_chain(body: BodyDrawn<'_>, picked: EdgesPicked<'_>, loops: LoopsFor) -> Result<LaidChain, Refusal>` - The edges `names` of the copy joined into one loop and loops inside it, the islands, on the level of the table through the first point of the first.
 
 ## `qymcad_machining::command`
 
@@ -83,6 +90,7 @@ The tools of the 2D cuts: "Cut contour" - the cutter run outside or inside a clo
   - `pub(crate) const SORTS: [CutSort; 2]` - The sorts of operation a tool of cutting along a chain makes: one tool each.
   - `pub(crate) fn new(bench: &WorkbenchId, sort: CutSort) -> Result<CutTool, KitFault>` - The tool of the cuts of `sort` of the workbench `bench`.
   - `pub(crate) fn command(&self) -> Result<CommandRow, KitFault>` - The command that takes the tool: on the bar of the Machining.
+  - `fn picks_of(&self, kind: &OperationKind) -> Vec<SlotValue>` - THE EDGES A CUT KEEPS AS PICKS, each on its copy: picked again, they make its chains again - of a pocket, the loops inside its outline its islands.
   - `fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - THE REQUEST THE TOOL HOLDS NOW, by the one making of the request of a tool of the section ([`section_draft`]): what Enter asks, and what the preview reads the operation from.
   - `fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Drafted>, Refusal>` - THE CUT THE TOOL HOLDS NOW, read off the section: what the preview draws.
 - `struct CutKeys` - The keys the fields of a cut are shown by: once its chain is picked, the depth at its arrow.
@@ -130,12 +138,12 @@ A cut of the Machining's section - a 2D contour, a 2D pocket - as a request name
 - `struct CutTyped` - The values every cut takes as typed; `None` where the field is not typed.
 - `fn contour_typed(record: ContourRecord, tool: &CamTool, typed: CutTyped, side: ContourSide) -> ContourRecord` - A fresh contour `record` cut with `tool`, with the values `typed` and its side: the step down and the arc leads half the cutter.
 - `fn pocket_typed(record: PocketRecord, tool: &CamTool, typed: CutTyped) -> PocketRecord` - A fresh pocket `record` cut with `tool`, with the values `typed`: the step down half the cutter.
-- `pub(crate) fn operation_asked(request: &SectionRequest, read: ChainRead<'_>, sort: OperationSort) -> Result<OperationAsked, Refusal>` - THE OPERATION OF `sort` `request` ASKS - a drilling read by [`crate::drills::drill_asked`] - and for a cut: the chain its picks make on a copy and the islands inside it ([`region_of`]), cut in the last setup of that part; the cutter of the diameter typed (6 mm untyped) with a step down of half of it unless a step is typed; down from the top of the stock by the depth typed, to the chain where none is.
+- `pub(crate) fn operation_asked(request: &SectionRequest, read: ChainRead<'_>, sort: OperationSort) -> Result<OperationAsked, Refusal>` - THE OPERATION OF `sort` `request` ASKS - a drilling read by [`crate::drills::drill_asked`] - and for a cut: the chain its picks make on a copy and the islands inside it ([`region_of`]), cut in the setup chosen ([`crate::op_setup::of_parts`]); the cutter of the diameter typed (6 mm untyped) with a step down of half of it unless a step is typed; down from the top of the stock by the depth typed, to the chain where none is.
 - `fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Result<OperationAsked, Refusal>` - THE CUT OF `sort` `request` ASKS ([`operation_asked`]).
 - `enum CutShape` - What the picks of a cut make: the chains of a contour, one to a copy; the region of a pocket on one copy.
 - `impl CutShape`
   - `fn of(sort: CutSort, picks: &[SlotValue], read: ChainRead<'_>) -> Result<CutShape, Refusal>` - The shape the picks of a cut of `sort` make: a contour runs along a chain of every copy picked, a pocket clears inside the chain of one copy.
-  - `fn setup(&self, read: ChainRead<'_>) -> Result<SetupId, Refusal>` - THE SETUP THE CUT GOES INTO: the last made of every part it cuts.
+  - `fn parts(&self) -> Vec<qymcad_cam::PartCopyId>` - The parts it cuts.
 - `pub(crate) enum CutSort` - The sorts of operation cut along a chain by a flat end mill: one tool each.
 - `impl CutSort`
   - `pub(crate) fn operation(self) -> OperationSort` - The sort of the operation it makes.
@@ -198,19 +206,18 @@ A drilling of the Machining's section as a request names it: the holes picked on
 - `impl Said for HolesSaid`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
-- `struct HolesRead` - The holes picks name on a copy, with every hole of the copy found and the part it is the copy of.
-- `pub(crate) fn holes_of(picks: &[SlotValue], read: ChainRead<'_>) -> Result<HolesTaken, Refusal>` - THE HOLES `picks` NAME on a copy, drilled from the top of the setup: every hole of the copy along the way down the Z of the setup carried into the copy ([`holes_along`]) whose wall, or a circle of whose rim, is picked, in the order found.
-- `fn holes_read(picks: &[SlotValue], read: ChainRead<'_>) -> Result<HolesRead, Refusal>` - The holes picks name, and every hole of their copy ([`holes_of`]).
-- `struct CopyHoles` - The holes of a copy drilled from the top of its setup, and the way down in the frame of the copy.
-- `fn copy_holes(copy: &PickedCopy<'_>, read: ChainRead<'_>) -> CopyHoles` - The holes of the copy picked along the way down the Z of the setup carried into the copy ([`holes_along`]): the setup an operation of the part goes into, its last, turned by its side.
-- `pub(crate) fn same_diameter(picks: &[SlotValue], read: ChainRead<'_>) -> Result<Vec<SlotValue>, Refusal>` - EVERY HOLE OF THE COPY OF THE DIAMETER OF THE HOLES `picks` NAME, each by the first face of its wall, on the copy picked: what "Same diameter" puts in the slot.
+- `struct HolesRead` - The holes picks name on a copy, with every hole of the copy found and the setup they are drilled in.
+- `fn holes_read(request: &SectionRequest, read: ChainRead<'_>) -> Result<HolesRead, Refusal>` - THE HOLES `request` NAMES on a copy, drilled from the top of their setup: every hole of the copy along the way down the Z of the setup carried into the copy ([`holes_along`]) whose wall, or a circle of whose rim, is picked, in the order found; with every hole of the copy and that setup ([`crate::op_setup::of_parts`]).
+- `struct CopyHoles` - The holes of a copy drilled from the top of a setup of it, the way down in the frame of the copy, and that setup.
+- `fn copy_holes(copy: &PickedCopy<'_>, request: &SectionRequest, read: ChainRead<'_>) -> Result<CopyHoles, Refusal>` - The holes of the copy picked along the way down the Z of the setup carried into the copy ([`holes_along`]): the setup the operation `request` asks goes into ([`crate::op_setup::of_parts`]), turned by its side.
+- `pub(crate) fn same_diameter(request: &SectionRequest, read: ChainRead<'_>) -> Result<Vec<SlotValue>, Refusal>` - EVERY HOLE OF THE COPY OF THE DIAMETER OF THE HOLES `request` NAMES, each by the first face of its wall, on the copy picked: what "Same diameter" puts in the slot.
 - `fn taken(hole: &RoundHole, down: Unit3) -> HoleTaken` - The hole `hole` found as a drilling keeps it.
-- `pub(crate) fn drill_asked(request: &SectionRequest, read: ChainRead<'_>) -> Result<OperationAsked, Refusal>` - THE DRILLING `request` ASKS: the holes its picks name ([`holes_of`]), drilled in the last setup of their part; the drill of the diameter typed (the holes' own untyped), the cycle chosen on the bar with its peck (a diameter untyped) or its pause (half a second untyped); the rest the defaults of a fresh drilling.
-- `pub(crate) struct FoundAsked` - The drillings of every hole of a copy, as a request asks them: one to a diameter, in the last setup of their part.
+- `pub(crate) fn drill_asked(request: &SectionRequest, read: ChainRead<'_>) -> Result<OperationAsked, Refusal>` - THE DRILLING `request` ASKS: the holes its picks name ([`holes_read`]), drilled in the setup chosen; the drill of the diameter typed (the holes' own untyped), the cycle chosen on the bar with its peck (a diameter untyped) or its pause (half a second untyped); the rest the defaults of a fresh drilling.
+- `pub(crate) struct FoundAsked` - The drillings of every hole of a copy, as a request asks them: one to a diameter, in one setup.
 - `pub(crate) struct Drilling` - A drilling found: its record and its drill.
 - `impl FoundAsked`
   - `pub(crate) fn operations(&self) -> Vec<qymcad_cam::OperationDraft>` - The operations the drillings found are, before they are made: unnamed, in their setup, each with its drill.
-- `pub(crate) fn found_asked(request: &SectionRequest, read: ChainRead<'_>) -> Result<FoundAsked, Refusal>` - THE DRILLINGS OF THE HOLES OF THE COPY `request` PICKS: every hole of it drilled from the top of its setup ([`holes_along`]), grouped by diameter, a fresh drilling of each group, in the last setup of the part.
+- `pub(crate) fn found_asked(request: &SectionRequest, read: ChainRead<'_>) -> Result<FoundAsked, Refusal>` - THE DRILLINGS OF THE HOLES OF THE COPY `request` PICKS: every hole of it drilled from the top of its setup ([`holes_along`]), grouped by diameter, a fresh drilling of each group, in the setup chosen.
 - `pub(crate) enum FoundSaid` - What the holes found on a copy are said as, while "Find holes" is in hand.
 - `impl Said for FoundSaid`
   - `fn phrase(&self) -> Phrase`
@@ -260,10 +267,10 @@ An engraving of the Machining's section as a request names it: the curves, texts
   - `fn tone(&self) -> Tone`
 - `pub(crate) fn parts_of_sketch<'s>(doc: DocView<'_>, section: &'s CamSection, sketch: Id<SketchRec>) -> impl Iterator<Item = PartEntry<'s>>` - THE PARTS BROUGHT IN THAT `sketch` IS OF: those brought in from the component it is drawn in - the one rule of a sketch of a part brought in, for the sketches shown while "Engrave" is in hand and for the curves it takes.
 - `pub(crate) struct CurvesRead` - What a sketch is read against for an engraving.
-- `pub(crate) fn curves_of(picks: &[AnyId], read: CurvesRead<'_>) -> Result<CurvesTaken, Refusal>` - THE CURVES `picks` MAKE FOR AN ENGRAVING: the runs of their sketch ([`sketch_runs`]) on the part brought in from the component the sketch is drawn in - the part `read` names, else of two brought in the one in the most setups - the plane carried from the world into that part's frame by where its component stands in the CAD now, with their print.
+- `pub(crate) fn curves_of(picks: &[AnyId], read: CurvesRead<'_>) -> Result<CurvesTaken, Refusal>` - THE CURVES `picks` MAKE FOR AN ENGRAVING: the runs of their sketch ([`sketch_runs`]) on the part brought in from the component the sketch is drawn in - the part `read` names when it is one, else the one in the most setups - the plane carried from the world into that part's frame by where its component stands in the CAD now, with their print.
 - `pub(crate) fn watched(view: &BenchView<'_>, section: &CamSection) -> Vec<Watched>` - WHAT STANDS OF THE ENGRAVINGS after a rebuild: an engraving whose curves, read again from its picks as the sketch stands now, print otherwise than when they were taken - the sketch changed in the CAD - or no longer read - the sketch or a curve of it gone - with the words that say so on its row.
 - `fn ids_of(picks: &[SlotValue]) -> Vec<AnyId>` - The records a slot holds.
-- `pub(crate) fn engrave_asked(request: &SectionRequest, read: ChainRead<'_>) -> Result<OperationAsked, Refusal>` - THE ENGRAVING `request` ASKS: the curves its picks make ([`curves_of`]), cut in the last setup of their part, the cutter of the diameter typed (1 mm untyped), down from the plane of the curves by the depth typed (0.5 mm untyped), in steps of the step typed (the whole depth untyped).
+- `pub(crate) fn engrave_asked(request: &SectionRequest, read: ChainRead<'_>) -> Result<OperationAsked, Refusal>` - THE ENGRAVING `request` ASKS: the curves its picks make ([`curves_of`]), cut in the setup chosen, the cutter of the diameter typed (1 mm untyped), down from the plane of the curves by the depth typed (0.5 mm untyped), in steps of the step typed (the whole depth untyped).
 
 ## `qymcad_machining::find_tool`
 
@@ -276,6 +283,7 @@ The tool "Find holes": every hole of a copy of a part that is drilled from the t
   - `pub(crate) fn new(bench: &WorkbenchId) -> Result<FindTool, KitFault>` - The tool of the workbench `bench`.
   - `pub(crate) fn command(&self) -> Result<CommandRow, KitFault>` - The command that takes the tool: on the bar of the Machining.
   - `fn drafted_request(&self, state: &ToolState) -> Draft` - The request the tool holds now: the copy picked; what Enter asks and the preview reads.
+  - `fn preview(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The preview of the drillings found, before the choices of the bar are put on it ([`Tool::derive`]).
   - `fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Drafted>, Refusal>` - The drillings found, read off the section; `Ok(None)` while the tool waits for a copy.
 - `struct Drafted` - The drillings the tool holds, with the data of the section it reads against.
 - `impl Tool for FindTool`
@@ -367,12 +375,10 @@ The tool "Manual step": words for the machinist put into the plan between the op
 - `impl ManualTool`
   - `pub(crate) fn new(bench: &WorkbenchId) -> Result<ManualTool, KitFault>` - The tool of the workbench `bench`.
   - `pub(crate) fn command(&self) -> Result<CommandRow, KitFault>` - The command that takes the tool: on the bar of the Machining.
-  - `fn in_setup(&self, mut state: ToolState, id: SetupId) -> ToolState` - The state with the setup `id` chosen on the bar.
-  - `fn setups(&self, section: &CamSection, state: &ToolState) -> LiveChoices` - The setups of `section` as the choices of the bar, each as its row of the plan names it.
 - `impl Tool for ManualTool`
   - `fn spec(&self) -> &ToolSpec`
   - `fn keyboard_at_box(&self) -> BoxKeyboard` - The words are the first thing the step needs: the keyboard stands in their field at once.
-  - `fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - The last setup made chosen; with no setup made the tool is not taken, and says what to do first.
+  - `fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - Opens on the last setup made; with no setup made the tool is not taken, and says what to do first.
   - `fn hit(&self, _state: &ToolState, _pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer` - The tool picks nothing: a click in the view is not its own.
   - `fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer`
   - `fn pointer(&self, _state: &ToolState, _at: &Pick, _read: &ToolRead<'_>) -> Follow`
@@ -389,10 +395,7 @@ The tool "Manual step": words for the machinist put into the plan between the op
 A manual step of the Machining's section as a request names it: its words in its field, its setup chosen in its
 
 - `pub(crate) const WORDS: &str` - The field of the words.
-- `pub(crate) const SETUP: &str` - The mode group of the setup the step stands in: its choices are the setups of the section, after the last one made.
-- `pub(crate) const LAST: &str` - The choice of the last setup made.
-- `pub(crate) fn setup_key(id: SetupId) -> Option<ChoiceKey>` - The key of the choice of the setup `id`.
-- `pub(crate) enum ManualSaid` - Why a request on a manual step names nothing the CAM can take.
+- `pub(crate) enum ManualSaid` - Why a manual step has no place.
 - `impl Said for ManualSaid`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
@@ -487,6 +490,8 @@ A record of the Machining's section - a setup, an operation, a tool of the table
 - `pub(crate) fn reopened<R: SectionRecord>(editing: Editing) -> Option<Named<R>>` - The record a tool reopened holds, when it was reopened on one of `R`.
 - `pub(crate) fn put_of<R: SectionRecord>(named: Named<R>) -> Option<SlotPut>` - The put that names `named` in its slot of a request.
 - `pub(crate) fn named<R: SectionRecord>(request: &SectionRequest) -> Result<R, Refusal>` - THE RECORD OF `R` `request` NAMES in its slot.
+- `pub(crate) fn picks_in(request: &SectionRequest, slot: &str) -> Vec<SlotValue>` - What `request` picked in the slot `slot`.
+- `pub(crate) fn operation_named<'s>(request: &SectionRequest, held: &'s qymcad_cam::CamSection) -> Option<&'s qymcad_cam::CamOperation>` - The operation `request` names to change, as `held` holds it; none for a request that makes one.
 - `pub(crate) fn named_in<R: SectionRecord>(request: &SectionRequest, slot: &str) -> Result<R, Refusal>` - THE RECORD OF `R` `request` NAMES in the slot `slot`: its own slot, or another a request names a second record in (the operation another is carried onto).
 - `pub(crate) fn record_row<R: PlanRecord>(named: Named<R>, text: Phrase) -> Option<ListItem>` - The row of the record `named` saying `text`: opened by a double click, taken out by its cross.
 - `pub(crate) fn setup_name(place: usize) -> Phrase` - THE NAME OF THE SETUP standing `place`-th of the setups from 0 ("Setup 1"): what its row shows and a list of setups offers.
@@ -501,6 +506,40 @@ A record of the Machining's section - a setup, an operation, a tool of the table
 - `pub(crate) fn carried(bench: &WorkbenchId, carry: &qymcad_tool::ListCarried) -> Option<BenchAsk>` - WHAT A CARRY IN THE LIST OF THE OPERATIONS ASKS: the operation carried put before or after the one it is let go on, as one step; `None` for a carry of another list, or into a row.
 - `pub(crate) fn removed<R: SectionRecord>(bench: &WorkbenchId, picked: &ListPicked) -> Option<BenchAsk>` - What the cross of the row of a record asks: the record removed, as one step.
 - `pub(crate) fn record_request<R: SectionRecord>(bench: &WorkbenchId, picked: &ListPicked, step: CamStep) -> Option<BenchAsk>` - THE REQUEST A BUTTON OF THE ROW OF A RECORD MAKES: the operation `step` of the section on the record the row names, as one step; `None` for a row of none.
+
+## `qymcad_machining::op_bar`
+
+THE GROUPS OF THE BAR EVERY OPERATION HAS: its tool ([`crate::tools`]) and its setup ([`crate::op_setup`]). The one
+
+- `pub(crate) struct OpBar` - The groups of the bar of a tool of an operation.
+- `impl OpBar`
+  - `pub(crate) fn put_on(spec: &mut ToolSpec, diameter: &FieldKey, job: CutterUse) -> Result<OpBar, KitFault>` - The setup and the tool put on the bar of `spec` of an operation asking the job `job` of its tool, the field `diameter` shown only while the fresh tool of the diameter typed is chosen.
+  - `pub(crate) fn listed(&self, derived: Derived, state: &ToolState, read: &ToolRead<'_>, code: &SectionCode) -> Derived` - `derived` with the live lists of the two groups, read off the section `code`; none while it does not read.
+  - `pub(crate) fn asked(&self, state: &ToolState) -> impl Iterator<Item = ModeIs>` - What is chosen in the two, as a request carries it.
+  - `pub(crate) fn reopened(&self, mut state: ToolState, op: &CamOperation) -> ToolState` - `state` WITH THE TOOL AND THE SETUP OF `op` CHOSEN: what its reopening opens on.
+
+## `qymcad_machining::op_setup`
+
+THE SETUP A ROW OF THE PLAN STANDS IN, chosen on the bar of its tool: the group "Setup" of every operation and of
+
+- `const GROUP: &str` - The mode group of the setup: its choices are the setups of the section, after the last one made.
+- `const LAST: FirstChoice` - The choice of the last setup made: the one the spec holds, a fresh take opens on.
+- `pub(crate) enum SetupChoiceSaid` - Why a request names no setup its row can stand in.
+- `impl Said for SetupChoiceSaid`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+- `fn setup_key(id: SetupId) -> Option<ChoiceKey>` - The key of the choice of the setup `id`.
+- `pub(crate) enum SetupAsked` - What a request asks of the setup of its row.
+- `pub(crate) fn asked(request: &SectionRequest, held: &CamSection) -> Result<SetupAsked, Refusal>` - THE SETUP `request` ASKS by the key of its choice.
+- `pub(crate) fn of_parts(request: &SectionRequest, held: &CamSection, parts: &[PartCopyId]) -> Result<SetupId, Refusal>` - THE SETUP AN OPERATION ON `parts` GOES INTO as `request` asks it: the one chosen on the bar; with nothing said, the one the operation changed stands in; else the last made of every part.
+- `pub(crate) struct SetupChoice` - THE GROUP "SETUP" OF A TOOL: put on its bar, listed live, set on a take and on a reopened record, read into its request.
+- `impl SetupChoice`
+  - `pub(crate) fn new() -> Result<SetupChoice, KitFault>` - The group of a tool.
+  - `pub(crate) fn spec(&self) -> Result<ModeGroup, KitFault>` - The group as the spec of the tool holds it: the last setup made alone, the take lists the others after it.
+  - `pub(crate) fn put(&self, mut state: ToolState, id: SetupId) -> ToolState` - `state` with the setup `id` chosen.
+  - `pub(crate) fn live(&self, section: &CamSection, state: &ToolState) -> LiveChoices` - The setups of `section` as the choices of the bar, the last one made first, each other as its row of the plan names it.
+  - `pub(crate) fn offered(&self, state: &ToolState, read: &ToolRead<'_>, code: &SectionCode) -> Option<LiveChoices>` - The setups of the section `code` of the document listed ([`SetupChoice::live`]); none while it does not read.
+  - `pub(crate) fn asked(&self, state: &ToolState) -> Option<ModeIs>` - The setup chosen in `state`, as a request carries it.
 
 ## `qymcad_machining::output`
 
@@ -728,6 +767,3 @@ THE TOOL OF AN OPERATION CHOSEN ON ITS BAR: the group "Tool" of every tool of an
 - `pub(crate) fn chosen(request: &SectionRequest, read: ChainRead<'_>) -> Result<Option<CamTool>, Refusal>` - THE TOOL `request` CHOSE for an operation: `None` for the fresh tool of the diameter typed (or no choice); a key of neither a tool of the table nor a cutter of the shelf is gone; a tool of the table as it is; a cutter of a library copied - the tool of the table copied from it before where one is, else a fresh copy numbered one past the highest of the table.
 - `pub(crate) fn typed_and(group: &ModeKey, shown: Condition) -> Result<Condition, KitFault>` - THE CONDITION OF A FIELD OF THE FRESH TOOL: shown while the tool is the one of the diameter typed, with `shown`.
 - `pub(crate) fn with_tool_group(spec: &mut ToolSpec, diameter: &FieldKey) -> Result<ModeKey, KitFault>` - THE GROUP "TOOL" PUT ON THE BAR OF `spec`, the field `diameter` shown only while the fresh tool of the diameter typed is chosen: the group of every tool of an operation.
-- `pub(crate) fn tool_choice(state: &ToolState, group: &ModeKey) -> Option<ModeIs>` - The tool chosen in `state`, as a request carries it.
-- `pub(crate) struct OfferAt` - Where the tools of an operation in hand are offered from.
-- `pub(crate) fn offered(state: &ToolState, read: &ToolRead<'_>, at: OfferAt<'_>) -> Vec<LiveChoices>` - The live list of the tool of the operation in hand ([`live`]), read off its section and the shelf; none while the section does not read.

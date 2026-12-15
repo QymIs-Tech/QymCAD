@@ -336,7 +336,7 @@ fn operation_changed(
 ) -> Result<OperationChangeAsk, Refusal> {
     let id: OperationId = named(request)?;
     let asked = operation_asked(request, read, sort)?;
-    let name = read.section.operation(id).and_then(|was| was.name.clone());
+    let name = crate::named::operation_named(request, read.section).and_then(|was| was.name.clone());
     Ok(OperationChangeAsk { id, op: OperationDraft { name, ..asked.operation() } })
 }
 

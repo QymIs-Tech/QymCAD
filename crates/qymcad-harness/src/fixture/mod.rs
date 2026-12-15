@@ -139,7 +139,7 @@ pub enum Fixture {
     /// of the block grown by the margins offered, the zero at the front left corner of its top; nothing selected.
     BlockOnSetup,
     /// [`Fixture::BlockWithHole`] brought into the Machining and set up as [`Fixture::BlockOnSetup`], both clicked on
-    /// its top at (5, 5), clear of the hole: a top whose hole is an island of a pocket; nothing selected.
+    /// its top at (5, 5), clear of the hole: a top a pocket clears over its hole; nothing selected.
     HoleBlockOnSetup,
     /// The block with holes of 6 through at (8, 8) and (32, 8), of 10, 5 deep, at (20, 22), and of 4 into its front,
     /// brought into the Machining and set up by clicks on its top at (36, 26); nothing selected.

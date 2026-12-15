@@ -18,11 +18,10 @@ use qymcad_tool::kit::{KitFault, builtin, head};
 use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxLayout, BoxPlace, CommandRow, Condition, ContextCase, ContextKind, CurveCase,
     CurveKind, Derived, Draft, Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldEntry, FieldKey, FieldOrigin,
-    FieldSet, FieldSpec, FieldValue, FixtureCase, Flow, Follow, FrameHooks, HitAnswer, Made, ModeKey, ModeOutcome,
-    Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey, PreviewKind, ProductKind, ProductSet, RefusalKind,
-    Remember, ReopenTarget, Reopens, Reset, SectionCode, SectionOutcome, Shown, SlotFill, SlotKey, SlotSpec, SlotValue,
-    TakenBy, Takes, TakesBefore, Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, WorkbenchId, WrongAim,
-    usual,
+    FieldSet, FieldSpec, FieldValue, FixtureCase, Flow, Follow, FrameHooks, HitAnswer, Made, ModeOutcome, Naming, Need,
+    OpCode, Outcome, Pick, PressAnswer, PressKey, PreviewKind, ProductKind, ProductSet, RefusalKind, Remember,
+    ReopenTarget, Reopens, Reset, SectionCode, SectionOutcome, Shown, SlotFill, SlotKey, SlotSpec, SlotValue, TakenBy,
+    Takes, TakesBefore, Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, WorkbenchId, WrongAim, usual,
 };
 use qymcad_value::Quantity;
 
@@ -31,6 +30,7 @@ use crate::command::{BarCommand, bar_row};
 use crate::cuts::{DEPTH, DIAMETER, STEP};
 use crate::engraves::{CURVES, engrave_asked};
 use crate::named::{OperationSort, PlanRecord, RowSort, kind_of, record_of};
+use crate::op_bar::OpBar;
 use crate::path_view::path_in_world;
 use crate::section::{CamStep, held_in};
 use crate::tool_parts::{CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, bounded_spec, checked, section_draft};
@@ -46,7 +46,6 @@ const FIRST_DIAMETER: f64 = 1.0;
 pub(crate) struct EngraveTool {
     spec: ToolSpec,
     bench: WorkbenchId,
-    tool: ModeKey,
     curves: SlotKey,
     depth: FieldKey,
     diameter: FieldKey,
@@ -54,6 +53,7 @@ pub(crate) struct EngraveTool {
     add: OpCode,
     change: OpCode,
     section: SectionCode,
+    bar: OpBar,
 }
 
 impl EngraveTool {
@@ -151,9 +151,9 @@ impl EngraveTool {
             layout: BoxLayout::default(),
         };
         let mut spec = spec;
-        let tool = crate::tools::with_tool_group(&mut spec, &diameter)?;
+        let bar = OpBar::put_on(&mut spec, &diameter, qymcad_toolpath::CutterUse::Engrave)?;
         let section = SectionCode::new(crate::CODE)?;
-        Ok(EngraveTool { spec, bench: bench.clone(), tool, curves, depth, diameter, step, add, change, section })
+        Ok(EngraveTool { spec, bench: bench.clone(), curves, depth, diameter, step, add, change, section, bar })
     }
 
     /// The command that takes the tool: on the bar of the Machining.
@@ -173,7 +173,7 @@ impl EngraveTool {
             bench: &self.bench,
             slot: &self.curves,
             ops,
-            choices: crate::tools::tool_choice(state, &self.tool).into_iter().collect(),
+            choices: self.bar.asked(state).collect(),
             switches: Vec::new(),
         };
         section_draft(state, read, ask)
@@ -217,10 +217,7 @@ impl Tool for EngraveTool {
     /// The live preview: the path computed as the view at rest computes it; the step the whole depth while untyped.
     /// An engraving or a path refused is said in words.
     fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
-        let at =
-            crate::tools::OfferAt { group: &self.tool, code: &self.section, job: qymcad_toolpath::CutterUse::Engrave };
-        let choices = crate::tools::offered(state, read, at);
-        Derived { choices, ..self.preview(state, read) }
+        self.bar.listed(self.preview(state, read), state, read, &self.section)
     }
 
     /// The engraving held, made as one request on the section; nothing while its path is refused ([`checked`]).
@@ -248,9 +245,6 @@ impl Tool for EngraveTool {
         let OperationKind::Engrave(record) = &op.kind else { return Err(target.gone()) };
         let mut state = usual::reopen_state(&self.spec, read.settings);
         state.editing = Editing::AddOn(item);
-        if let Some(key) = crate::tools::table_key(op.tool) {
-            state.modes.insert(self.tool.clone(), key);
-        }
         let picks =
             record.curves.source.picks.iter().map(|pick| SlotValue::Item(Picked::whole(ItemRef::Record(pick.id()))));
         state.slots.insert(self.curves.clone(), SlotFill::of(picks.collect()));
@@ -261,7 +255,7 @@ impl Tool for EngraveTool {
         if record.heights.bottom.from == HeightFrom::Chain {
             state.fields.insert(self.depth.clone(), kept(-record.heights.bottom.offset.mm));
         }
-        Ok(state)
+        Ok(self.bar.reopened(state, op))
     }
 
     fn hooks(&self) -> Option<&dyn FrameHooks> {

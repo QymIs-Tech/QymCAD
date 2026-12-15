@@ -17,17 +17,19 @@ The path is drawn at once: the cuts in blue, the moves through the air in dashed
 curves (it starts at 0.5 mm), the **Cutter diameter** (1 mm at first) and the **Step down** (the whole depth at
 first) in the box beside the curves.
 
-Choose the **Tool** on the bar: **By the diameter typed** makes a fresh one of the diameter in the box; a tool of the
-table of the document (**T1**, **T2**) cuts with it as it is; a cutter of a library is copied into the table under the
-next number. A tool that does not cut what the operation asks is not listed.
+The **Setup** on the bar is the one the engraving goes into: the last made at first; an engraving opened again stays
+in its own. Choose the **Tool** on the bar: **By the diameter typed** makes a fresh one of the diameter in the box; a
+tool of the table of the document (**T1**, **T2**) cuts with it as it is; a cutter of a library is copied into the
+table under the next number. A tool that does not cut what the operation asks is not listed.
 
-Press Enter to add the engraving to the setup of the part, as one step: **Undo** takes it back. Esc leaves without
+Press Enter to add the engraving to the setup chosen, as one step: **Undo** takes it back. Esc leaves without
 adding it. The engraving keeps the curves as they were taken: a double click on its row in the **Work plan** opens
 **Engrave** on it again, and Enter takes the sketch as it stands now. When the sketch changes in the CAD, the row of
 the engraving is marked: open it and press Enter to take its curves again.
 
 ## When it did not work
 
+- **"The setup chosen does not hold this part".** The setup on the bar is of other parts: choose one of this part.
 - **"The sketch is not on a part brought in".** Bring the part the sketch is drawn on into the machining first.
 - **"The part has no setup".** Make a setup of the part first (**Set up**).
 - **"A construction curve is not cut".** Select a curve of the geometry.

@@ -141,8 +141,8 @@ pub(crate) fn picked_copy(value: &SlotValue, code: &SectionCode) -> Option<PartC
 /// The parts whose copies `request` puts in the slot [`PARTS`], each once, in the order picked.
 fn picked_parts(request: &SectionRequest, code: &SectionCode) -> Result<Vec<PartCopyId>, Refusal> {
     let mut parts = Vec::new();
-    for put in request.picks.iter().filter(|put| put.slot.as_str() == PARTS) {
-        let part = picked_copy(&put.value, code).ok_or_else(|| told(&SetupSaid::PickNoCopy))?;
+    for pick in crate::named::picks_in(request, PARTS) {
+        let part = picked_copy(&pick, code).ok_or_else(|| told(&SetupSaid::PickNoCopy))?;
         if !parts.contains(&part) {
             parts.push(part);
         }

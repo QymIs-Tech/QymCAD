@@ -36,6 +36,7 @@ mod machining_contour;
 mod machining_drill;
 mod machining_engrave;
 mod machining_manual;
+mod machining_op_setup;
 mod machining_outline;
 mod machining_pick;
 mod machining_pocket;

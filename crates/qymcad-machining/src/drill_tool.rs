@@ -31,6 +31,7 @@ use crate::command::{BarCommand, bar_row};
 use crate::drills::{CYCLE, CycleChoice, DRILL_DIAMETER, DWELL, HOLES, PECK, drill_asked, same_diameter};
 use crate::laid::copy_item;
 use crate::named::{OperationSort, PlanRecord, RowSort, kind_of, record_of};
+use crate::op_bar::OpBar;
 use crate::path_view::path_in_world;
 use crate::section::{CamStep, held_in};
 use crate::tool_parts::{CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, bounded_spec, checked, section_draft};
@@ -48,7 +49,6 @@ const MOST_DWELL: f64 = 60.0;
 pub(crate) struct DrillTool {
     spec: ToolSpec,
     bench: WorkbenchId,
-    tool: ModeKey,
     holes: SlotKey,
     diameter: FieldKey,
     peck: FieldKey,
@@ -58,6 +58,7 @@ pub(crate) struct DrillTool {
     add: OpCode,
     change: OpCode,
     section: SectionCode,
+    bar: OpBar,
 }
 
 impl DrillTool {
@@ -168,12 +169,11 @@ impl DrillTool {
             layout: BoxLayout::default(),
         };
         let mut spec = spec;
-        let tool = crate::tools::with_tool_group(&mut spec, &diameter)?;
+        let bar = OpBar::put_on(&mut spec, &diameter, qymcad_toolpath::CutterUse::Hole)?;
         let section = SectionCode::new(crate::CODE)?;
         Ok(DrillTool {
             spec,
             bench: bench.clone(),
-            tool,
             holes,
             diameter,
             peck,
@@ -183,6 +183,7 @@ impl DrillTool {
             add,
             change,
             section,
+            bar,
         })
     }
 
@@ -199,12 +200,7 @@ impl DrillTool {
     /// ([`section_draft`]): what Enter asks, and what the preview reads the operation from.
     fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft {
         let ops = Ops { add: &self.add, change: &self.change };
-        let choices = state
-            .choice(&self.cycle)
-            .map(|choice| ModeIs { group: self.cycle.clone(), choice: choice.clone() })
-            .into_iter()
-            .chain(crate::tools::tool_choice(state, &self.tool))
-            .collect();
+        let choices = state.chosen(&self.cycle).into_iter().chain(self.bar.asked(state)).collect();
         let switches = Vec::new();
         section_draft(
             state,
@@ -289,7 +285,12 @@ impl Tool for DrillTool {
             Err(refusal) => return PressAnswer::Refuse(refusal),
         };
         let chain_read = ChainRead::of_tool(read, SectionHeld { section: &held, code: &self.section });
-        match same_diameter(state.values(&self.holes), chain_read) {
+        let request = match self.drafted_request(state, read) {
+            Draft::Ready(Product::Section(request)) => request,
+            Draft::Refused(refused) => return PressAnswer::Refuse(refused.refusal),
+            Draft::Ready(_) | Draft::Waiting(_) | Draft::Settled(_) => return PressAnswer::Pass,
+        };
+        match same_diameter(&request, chain_read) {
             Ok(values) => {
                 let mut next = state.clone();
                 next.slots.insert(self.holes.clone(), SlotFill::of(values));
@@ -306,10 +307,7 @@ impl Tool for DrillTool {
     /// The live preview: the path computed as the view at rest computes it; the drill the diameter of the holes, the
     /// peck a diameter and the pause half a second while untyped. A drilling or a path refused is said in words.
     fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
-        let at =
-            crate::tools::OfferAt { group: &self.tool, code: &self.section, job: qymcad_toolpath::CutterUse::Hole };
-        let choices = crate::tools::offered(state, read, at);
-        Derived { choices, ..self.preview(state, read) }
+        self.bar.listed(self.preview(state, read), state, read, &self.section)
     }
 
     /// The operation held, made as one request on the section; nothing while its path is refused ([`checked`]).
@@ -337,9 +335,6 @@ impl Tool for DrillTool {
         let OperationKind::Drill(record) = &op.kind else { return Err(target.gone()) };
         let mut state = usual::reopen_state(&self.spec, read.settings);
         state.editing = Editing::AddOn(item);
-        if let Some(key) = crate::tools::table_key(op.tool) {
-            state.modes.insert(self.tool.clone(), key);
-        }
         let copy = copy_item(&self.section, record.holes.part);
         let walls = record.holes.holes.iter().flat_map(|hole| hole.faces.iter()).map(|face| {
             let sub = SubRef::on(ElementOf::Laid(copy), TopoKind::Face, *face);
@@ -362,7 +357,7 @@ impl Tool for DrillTool {
             self.cycle.clone(),
             ChoiceKey::new(CycleChoice::of(record.cycle).code()).map_err(|_| target.gone())?,
         );
-        Ok(state)
+        Ok(self.bar.reopened(state, op))
     }
 
     fn hooks(&self) -> Option<&dyn FrameHooks> {

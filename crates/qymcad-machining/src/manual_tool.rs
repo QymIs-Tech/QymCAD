@@ -4,24 +4,24 @@
 //! its command and its contract; what it makes is a request on the Machining's section, read by
 //! [`crate::manuals::asked`].
 
-use qymcad_cam::{CamSection, OperationId, SetupId};
+use qymcad_cam::OperationId;
 use qymcad_doc::Refusal;
-use qymcad_phrase::{DisplayName, Notice, Phrase, key};
+use qymcad_phrase::{Notice, key};
 use qymcad_tool::kit::{KitFault, builtin, head};
 use qymcad_tool::{
     After, AfterApply, Back, BoxKeyboard, BoxLayout, BoxPlace, CommandRow, ContextCase, ContextKind, Derived, Draft,
     Editing, Ends, FieldAnchor, FieldDefault, FieldEntry, FieldKey, FieldOrigin, FieldSpec, FieldValue, Flow, Follow,
-    HitAnswer, LiveChoice, LiveChoices, Made, ModeIs, ModeKey, ModeOutcome, Naming, OpCode, Outcome, Pick, PressAnswer,
-    PressKey, PreviewKind, Product, ProductKind, ProductSet, RefusalKind, Remember, ReopenTarget, Reopens, SectionCode,
-    SectionOutcome, SectionRequest, Shown, TakenBy, Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState,
-    Wanted, WordsCase, WordsOutcome, WordsSet, WorkbenchId, usual,
+    HitAnswer, Made, ModeOutcome, Naming, OpCode, Outcome, Pick, PressAnswer, PressKey, PreviewKind, Product,
+    ProductKind, ProductSet, RefusalKind, Remember, ReopenTarget, Reopens, SectionCode, SectionOutcome, SectionRequest,
+    Shown, TakenBy, Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WordsCase, WordsOutcome,
+    WordsSet, WorkbenchId, usual,
 };
 
 use crate::command::{BarCommand, bar_row};
-use crate::manuals::{LAST, ManualSaid, SETUP, WORDS, setup_key};
-use crate::named::{PlanRecord, RowSort, kind_of, put_of, record_of, reopened, setup_name};
+use crate::manuals::{ManualSaid, WORDS};
+use crate::named::{PlanRecord, RowSort, kind_of, put_of, record_of, reopened};
+use crate::op_setup::SetupChoice;
 use crate::section::{CamStep, held_in, told};
-use crate::tool_parts::FirstChoice;
 
 /// The code of the tool and of its command.
 pub(crate) const TOOL: &str = "manual";
@@ -33,7 +33,7 @@ pub(crate) struct ManualTool {
     spec: ToolSpec,
     bench: WorkbenchId,
     words: FieldKey,
-    setup: ModeKey,
+    setup: SetupChoice,
     add: OpCode,
     change: OpCode,
     section: SectionCode,
@@ -47,16 +47,14 @@ impl ManualTool {
     /// A code of the tool, its field, its group or its operations is no code: a fault of this crate's own data.
     pub(crate) fn new(bench: &WorkbenchId) -> Result<ManualTool, KitFault> {
         let words = FieldKey::new(WORDS)?;
-        let setup = ModeKey::new(SETUP)?;
+        let setup = SetupChoice::new()?;
         let add = OpCode::new(CamStep::AddManual.code())?;
         let change = OpCode::new(CamStep::ChangeManual.code())?;
-        // the spec holds the last setup made; the take lists the setups of the section in its place
-        let setups = FirstChoice { code: LAST, word: key!("cam-manual-last-setup") };
         let spec = ToolSpec {
             id: qymcad_tool::kit::tool_id(bench, TOOL)?,
             head: head(key!("cam-manual"), OperationId::icon(RowSort::Manual), ARTICLE)?,
             flow: Flow::Command,
-            modes: vec![setups.group(&setup, key!("cam-manual-setup"))?],
+            modes: vec![setup.spec()?],
             switches: Vec::new(),
             presses: Vec::new(),
             slots: Vec::new(),
@@ -95,27 +93,6 @@ impl ManualTool {
     pub(crate) fn command(&self) -> Result<CommandRow, KitFault> {
         bar_row(&self.spec, &BarCommand { code: TOOL, hint: key!("cam-manual-hint") })
     }
-
-    /// The state with the setup `id` chosen on the bar.
-    fn in_setup(&self, mut state: ToolState, id: SetupId) -> ToolState {
-        if let Some(choice) = setup_key(id) {
-            state.modes.insert(self.setup.clone(), choice);
-        }
-        state
-    }
-
-    /// The setups of `section` as the choices of the bar, each as its row of the plan names it.
-    fn setups(&self, section: &CamSection, state: &ToolState) -> LiveChoices {
-        let choices = section.setups().enumerate().filter_map(|(place, entry)| {
-            Some(LiveChoice { key: setup_key(entry.id)?, name: DisplayName::Made(setup_name(place)) })
-        });
-        // the setup chosen removed while the tool is in hand: the bar says so, and the section refuses it
-        let chosen = state.choice(&self.setup).map(|key| LiveChoice {
-            key: key.clone(),
-            name: DisplayName::Made(Phrase::new(key!("cam-manual-setup-removed"))),
-        });
-        LiveChoices::keeping(self.setup.clone(), choices.collect(), chosen)
-    }
 }
 
 impl Tool for ManualTool {
@@ -128,11 +105,13 @@ impl Tool for ManualTool {
         BoxKeyboard::FirstFieldOnce
     }
 
-    /// The last setup made chosen; with no setup made the tool is not taken, and says what to do first.
+    /// Opens on the last setup made; with no setup made the tool is not taken, and says what to do first.
     fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
         let section = held_in(read.doc, &self.section)?;
-        let last = section.setups().last().map(|entry| entry.id).ok_or_else(|| told(&ManualSaid::NoSetup))?;
-        Ok(self.in_setup(usual::start_from_selection(&self.spec, start), last))
+        if section.setups().next().is_none() {
+            return Err(told(&ManualSaid::NoSetup));
+        }
+        Ok(usual::start_from_selection(&self.spec, start))
     }
 
     /// The tool picks nothing: a click in the view is not its own.
@@ -150,7 +129,7 @@ impl Tool for ManualTool {
 
     fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
         match held_in(read.doc, &self.section) {
-            Ok(section) => Derived { choices: vec![self.setups(&section, state)], ..Derived::default() },
+            Ok(section) => Derived { choices: vec![self.setup.live(&section, state)], ..Derived::default() },
             Err(refusal) => Derived { says: vec![Notice::of(&refusal)], ..Derived::default() },
         }
     }
@@ -162,10 +141,8 @@ impl Tool for ManualTool {
         };
         let named = reopened::<OperationId>(state.editing).and_then(put_of);
         let op = if named.is_some() { &self.change } else { &self.add };
-        let chosen = state.choice(&self.setup);
-        let choices = chosen.map(|choice| ModeIs { group: self.setup.clone(), choice: choice.clone() });
         Draft::Ready(Product::Section(SectionRequest {
-            choices: choices.into_iter().collect(),
+            choices: self.setup.asked(state).into_iter().collect(),
             words: vec![WordsSet { field: self.words.clone(), text: text.to_owned() }],
             picks: named.into_iter().collect(),
             ..SectionRequest::of(&self.bench, op)
@@ -195,7 +172,7 @@ impl Tool for ManualTool {
         let mut state = usual::reopen_state(&self.spec, read.settings);
         state.editing = Editing::AddOn(item);
         state.fields.insert(self.words.clone(), FieldEntry::words(step.words.as_str(), FieldOrigin::Reopened));
-        Ok(self.in_setup(state, step.setup))
+        Ok(self.setup.put(state, step.setup))
     }
 }
 

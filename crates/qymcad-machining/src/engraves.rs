@@ -17,7 +17,7 @@ use qymcad_tool::{BenchView, RowCode, SectionRequest, SlotValue, Watched};
 
 use crate::chain::ChainRead;
 use crate::cuts::{CutSaid, DEPTH, DIAMETER, OperationAsked, STEP};
-use crate::named::{OperationSort, RowSort, SectionRecord};
+use crate::named::{OperationSort, RowSort, SectionRecord, operation_named, picks_in};
 use crate::section::{told, typed};
 
 /// The slot the curves of a sketch are put in.
@@ -62,22 +62,26 @@ pub(crate) struct CurvesRead<'a> {
     pub(crate) sketch: SketchRead<'a>,
     /// The data of the section.
     pub(crate) section: &'a CamSection,
-    /// The part the curves lie on: the one an engraving names, read again; none for a fresh taking.
+    /// The part an engraving read again lies on, kept while the sketch is of it; none for a fresh taking.
     pub(crate) part: Option<PartCopyId>,
 }
 
 /// THE CURVES `picks` MAKE FOR AN ENGRAVING: the runs of their sketch ([`sketch_runs`]) on the part brought in from the
-/// component the sketch is drawn in - the part `read` names, else of two brought in the one in the most setups - the
+/// component the sketch is drawn in - the part `read` names when it is one, else the one in the most setups - the
 /// plane carried from the world into that part's frame by where its component stands in the CAD now, with their print.
 ///
 /// # Errors
 ///
-/// The refusal of the reading of the sketch; a sketch of no part brought in, or not of the part named.
+/// The refusal of the reading of the sketch; a sketch of no part brought in.
 pub(crate) fn curves_of(picks: &[AnyId], read: CurvesRead<'_>) -> Result<CurvesTaken, Refusal> {
     let runs = sketch_runs(read.sketch, picks).map_err(|refused| told(&refused))?;
-    let part = parts_of_sketch(read.sketch.doc, read.section, runs.sketch)
-        .filter(|entry| read.part.is_none_or(|named| named == entry.id))
-        .max_by_key(|entry| read.section.setups_of(entry.id).count())
+    let mut kept = parts_of_sketch(read.sketch.doc, read.section, runs.sketch);
+    let part = kept
+        .find(|entry| read.part == Some(entry.id))
+        .or_else(|| {
+            let parts = parts_of_sketch(read.sketch.doc, read.section, runs.sketch);
+            parts.max_by_key(|entry| read.section.setups_of(entry.id).count())
+        })
         .ok_or_else(|| told(&CurvesSaid::NotOfPart))?;
     let component = AnyId::Component(part.part.source.component);
     let world = qymcad_ops::seen_world(read.sketch.doc, read.sketch.facts, component)?;
@@ -124,7 +128,7 @@ fn ids_of(picks: &[SlotValue]) -> Vec<AnyId> {
         .collect()
 }
 
-/// THE ENGRAVING `request` ASKS: the curves its picks make ([`curves_of`]), cut in the last setup of their part, the
+/// THE ENGRAVING `request` ASKS: the curves its picks make ([`curves_of`]), cut in the setup chosen, the
 /// cutter of the diameter typed (1 mm untyped), down from the plane of the curves by the depth typed (0.5 mm untyped),
 /// in steps of the step typed (the whole depth untyped).
 ///
@@ -132,11 +136,14 @@ fn ids_of(picks: &[SlotValue]) -> Vec<AnyId> {
 ///
 /// The picks make no curves, the part is in no setup, a value is a formula over names.
 pub(crate) fn engrave_asked(request: &SectionRequest, read: ChainRead<'_>) -> Result<OperationAsked, Refusal> {
-    let picks: Vec<SlotValue> =
-        request.picks.iter().filter(|put| put.slot.as_str() == CURVES).map(|put| put.value).collect();
+    // an engraving changed stays on the part it lies on, though another was brought in from the same component since
+    let part = operation_named(request, read.section).and_then(|op| match &op.kind {
+        OperationKind::Engrave(record) => Some(record.curves.part),
+        OperationKind::Contour(_) | OperationKind::Pocket(_) | OperationKind::Drill(_) => None,
+    });
     let sketch = SketchRead { doc: read.doc, facts: read.facts, evaluation: read.evaluation };
-    let curves = curves_of(&ids_of(&picks), CurvesRead { sketch, section: read.section, part: None })?;
-    let setup = read.section.setups_of(curves.part).last().ok_or_else(|| told(&CutSaid::NoSetup))?;
+    let curves = curves_of(&ids_of(&picks_in(request, CURVES)), CurvesRead { sketch, section: read.section, part })?;
+    let setup = crate::op_setup::of_parts(request, read.section, &[curves.part])?;
     let number = |field| typed(request, field, &CutSaid::NotNumber);
     let mut record = EngraveRecord::of(curves);
     let tool = match crate::tools::chosen(request, read)? {

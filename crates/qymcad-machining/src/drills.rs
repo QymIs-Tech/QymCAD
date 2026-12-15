@@ -3,7 +3,7 @@
 //! owned here: a request on a drilling read into the operation it asks ([`qymcad_cam::DrillRecord`]) and the setup it
 //! is drilled in - the one reading the operation of the section and the preview of the tool make.
 
-use qymcad_cam::{DrillCycleKind, DrillRecord, HoleEndKept, HoleTaken, HolesTaken, OperationKind};
+use qymcad_cam::{DrillCycleKind, DrillRecord, HoleEndKept, HoleTaken, HolesTaken, OperationKind, SetupId};
 use qymcad_doc::{ElementOf, ItemRef, NameId, Refusal, TopoKind};
 use qymcad_math::{Length, Unit3, tol};
 use qymcad_ops::{BodyDrawn, HoleEnd, HolesAsk, HolesFound, RoundHole, holes_along};
@@ -14,6 +14,7 @@ use qymcad_tool::{SectionRequest, SlotValue};
 use crate::chain::{ChainRead, PickedCopy, picked_copy};
 use crate::cuts::{CutSaid, OperationAsked};
 use crate::laid::copy_item;
+use crate::named::picks_in;
 use crate::section::{told, typed};
 
 /// The slot the holes are put in.
@@ -96,27 +97,23 @@ impl Said for HolesSaid {
     }
 }
 
-/// The holes picks name on a copy, with every hole of the copy found and the part it is the copy of.
+/// The holes picks name on a copy, with every hole of the copy found and the setup they are drilled in.
 struct HolesRead {
     taken: HolesTaken,
     found: HolesFound,
+    setup: SetupId,
 }
 
-/// THE HOLES `picks` NAME on a copy, drilled from the top of the setup: every hole of the copy along the way down the
-/// Z of the setup carried into the copy ([`holes_along`]) whose wall, or a circle of whose rim, is picked, in the order
-/// found.
+/// THE HOLES `request` NAMES on a copy, drilled from the top of their setup: every hole of the copy along the way down
+/// the Z of the setup carried into the copy ([`holes_along`]) whose wall, or a circle of whose rim, is picked, in the
+/// order found; with every hole of the copy and that setup ([`crate::op_setup::of_parts`]).
 ///
 /// # Errors
 ///
-/// A pick of no copy or of two, the copy not drawn, a pick of no such hole.
-pub(crate) fn holes_of(picks: &[SlotValue], read: ChainRead<'_>) -> Result<HolesTaken, Refusal> {
-    holes_read(picks, read).map(|read| read.taken)
-}
-
-/// The holes picks name, and every hole of their copy ([`holes_of`]).
-fn holes_read(picks: &[SlotValue], read: ChainRead<'_>) -> Result<HolesRead, Refusal> {
-    let copy = picked_copy(picks, read)?;
-    let CopyHoles { found, down } = copy_holes(&copy, read);
+/// A pick of no copy or of two, the copy not drawn, no setup of it, a pick of no such hole.
+fn holes_read(request: &SectionRequest, read: ChainRead<'_>) -> Result<HolesRead, Refusal> {
+    let copy = picked_copy(&picks_in(request, HOLES), read)?;
+    let CopyHoles { found, down, setup } = copy_holes(&copy, request, read)?;
     let PickedCopy { picked, imported, drawn } = copy;
     // a copy picked whole names no hole
     if picked.faces.is_empty() && picked.edges.is_empty() {
@@ -139,33 +136,34 @@ fn holes_read(picks: &[SlotValue], read: ChainRead<'_>) -> Result<HolesRead, Ref
         imports: imported.imports,
         holes: holes.map(|hole| taken(hole, down)).collect(),
     };
-    Ok(HolesRead { taken, found })
+    Ok(HolesRead { taken, found, setup })
 }
 
-/// The holes of a copy drilled from the top of its setup, and the way down in the frame of the copy.
+/// The holes of a copy drilled from the top of a setup of it, the way down in the frame of the copy, and that setup.
 struct CopyHoles {
     found: HolesFound,
     down: Unit3,
+    setup: SetupId,
 }
 
 /// The holes of the copy picked along the way down the Z of the setup carried into the copy ([`holes_along`]): the
-/// setup an operation of the part goes into, its last, turned by its side.
-fn copy_holes(copy: &PickedCopy<'_>, read: ChainRead<'_>) -> CopyHoles {
-    let last = read.section.setups_of(copy.picked.part).last();
-    let side = last.and_then(|id| read.section.setup(id)).map(|setup| setup.side).unwrap_or_default();
+/// setup the operation `request` asks goes into ([`crate::op_setup::of_parts`]), turned by its side.
+fn copy_holes(copy: &PickedCopy<'_>, request: &SectionRequest, read: ChainRead<'_>) -> Result<CopyHoles, Refusal> {
+    let setup = crate::op_setup::of_parts(request, read.section, &[copy.picked.part])?;
+    let side = read.section.setup(setup).map(|setup| setup.side).unwrap_or_default();
     let down = copy.imported.placed.rotation.inverse().apply_unit(side.turn().apply_unit(Unit3::Z.reversed()));
     let body = BodyDrawn { built: &copy.drawn.built, lines: &copy.drawn.lines };
-    CopyHoles { found: holes_along(HolesAsk { body, kinds: &copy.drawn.faces, down }), down }
+    Ok(CopyHoles { found: holes_along(HolesAsk { body, kinds: &copy.drawn.faces, down }), down, setup })
 }
 
-/// EVERY HOLE OF THE COPY OF THE DIAMETER OF THE HOLES `picks` NAME, each by the first face of its wall, on the copy
+/// EVERY HOLE OF THE COPY OF THE DIAMETER OF THE HOLES `request` NAMES, each by the first face of its wall, on the copy
 /// picked: what "Same diameter" puts in the slot.
 ///
 /// # Errors
 ///
-/// The refusal of [`holes_of`].
-pub(crate) fn same_diameter(picks: &[SlotValue], read: ChainRead<'_>) -> Result<Vec<SlotValue>, Refusal> {
-    let HolesRead { taken, found } = holes_read(picks, read)?;
+/// The refusal of [`holes_read`].
+pub(crate) fn same_diameter(request: &SectionRequest, read: ChainRead<'_>) -> Result<Vec<SlotValue>, Refusal> {
+    let HolesRead { taken, found, .. } = holes_read(request, read)?;
     let across = taken.holes.first().map(|hole| hole.diameter).ok_or_else(|| told(&HolesSaid::NotAHole))?;
     let copy = copy_item(read.code, taken.part);
     let alike = found.holes.iter().filter(|hole| (hole.diameter.mm - across.mm).abs() <= tol::HELD.mm);
@@ -192,7 +190,7 @@ fn taken(hole: &RoundHole, down: Unit3) -> HoleTaken {
     }
 }
 
-/// THE DRILLING `request` ASKS: the holes its picks name ([`holes_of`]), drilled in the last setup of their part; the
+/// THE DRILLING `request` ASKS: the holes its picks name ([`holes_read`]), drilled in the setup chosen; the
 /// drill of the diameter typed (the holes' own untyped), the cycle chosen on the bar with its peck (a diameter untyped)
 /// or its pause (half a second untyped); the rest the defaults of a fresh drilling.
 ///
@@ -200,10 +198,7 @@ fn taken(hole: &RoundHole, down: Unit3) -> HoleTaken {
 ///
 /// The picks name no hole of a copy, its part is in no setup, a value is a formula over names.
 pub(crate) fn drill_asked(request: &SectionRequest, read: ChainRead<'_>) -> Result<OperationAsked, Refusal> {
-    let picks: Vec<SlotValue> =
-        request.picks.iter().filter(|put| put.slot.as_str() == HOLES).map(|put| put.value).collect();
-    let holes = holes_of(&picks, read)?;
-    let setup = read.section.setups_of(holes.part).last().ok_or_else(|| told(&CutSaid::NoSetup))?;
+    let HolesRead { taken: holes, setup, .. } = holes_read(request, read)?;
     let number = |field| typed(request, field, &CutSaid::NotNumber);
     let fresh = qymcad_cam::CamTool::fresh_drill_of(&holes).ok_or_else(|| told(&HolesSaid::NotAHole))?;
     let tool = match crate::tools::chosen(request, read)? {
@@ -228,11 +223,11 @@ pub(crate) fn drill_asked(request: &SectionRequest, read: ChainRead<'_>) -> Resu
     Ok(OperationAsked { setup, tool, kind: OperationKind::Drill(record) })
 }
 
-/// The drillings of every hole of a copy, as a request asks them: one to a diameter, in the last setup of their part.
+/// The drillings of every hole of a copy, as a request asks them: one to a diameter, in one setup.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct FoundAsked {
-    /// The setup of the part: the last one made of it.
-    pub(crate) setup: qymcad_cam::SetupId,
+    /// The setup they are drilled in ([`crate::op_setup::of_parts`]).
+    pub(crate) setup: SetupId,
     /// A drilling to a diameter, the narrowest first.
     pub(crate) drillings: Vec<Drilling>,
     /// How many round holes of the copy are left out: tilted, opening below, of an end no drill leaves.
@@ -262,17 +257,14 @@ impl FoundAsked {
 }
 
 /// THE DRILLINGS OF THE HOLES OF THE COPY `request` PICKS: every hole of it drilled from the top of its setup
-/// ([`holes_along`]), grouped by diameter, a fresh drilling of each group, in the last setup of the part.
+/// ([`holes_along`]), grouped by diameter, a fresh drilling of each group, in the setup chosen.
 ///
 /// # Errors
 ///
 /// A pick of no copy or of two, the copy not drawn, its part in no setup, no hole to drill from the top.
 pub(crate) fn found_asked(request: &SectionRequest, read: ChainRead<'_>) -> Result<FoundAsked, Refusal> {
-    let picks: Vec<SlotValue> =
-        request.picks.iter().filter(|put| put.slot.as_str() == COPY).map(|put| put.value).collect();
-    let copy = picked_copy(&picks, read)?;
-    let CopyHoles { found, down } = copy_holes(&copy, read);
-    let setup = read.section.setups_of(copy.picked.part).last().ok_or_else(|| told(&CutSaid::NoSetup))?;
+    let copy = picked_copy(&picks_in(request, COPY), read)?;
+    let CopyHoles { found, down, setup } = copy_holes(&copy, request, read)?;
     let drillings: Vec<Drilling> = found
         .by_diameter()
         .iter()

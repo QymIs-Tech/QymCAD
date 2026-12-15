@@ -1343,6 +1343,7 @@ The state of a tool in hand: what its modes and switches are set to, what its sl
   - `pub fn empty() -> ToolState` - A state holding nothing, editing nothing, taken by its button.
   - `pub fn taken_at(origin: Origin) -> ToolState` - A state holding nothing, editing nothing, taken at `origin`.
   - `pub fn choice(&self, mode: &ModeKey) -> Option<&ChoiceKey>` - The choice of a mode group.
+  - `pub fn chosen(&self, mode: &ModeKey) -> Option<ModeIs>` - The choice of a mode group as a request carries it.
   - `pub fn lit(&self, switch: &SwitchKey) -> Lit` - The state of a switch; off for a switch the state does not hold.
   - `pub fn values(&self, slot: &SlotKey) -> &[SlotValue]` - What a slot holds, in the order picked.
   - `pub fn set_at(&self, slot: &SlotKey, at: ValueAt) -> u32` - The set of the value `at` of the slot `slot`, as [`SlotSets`] numbers it: the current set where the slot holds no such value (an empty slot is filling its current set), 0 where the slot has no sets.

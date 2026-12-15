@@ -3,7 +3,7 @@
 
 use qymcad_harness::{Driver, Fixture, RowCarried, carry_plan_row, machining_section, manual_step, plan_row_words};
 use qymcad_phrase::{Arg, Phrase, key};
-use qymcad_tool::{ChoiceKey, FieldKey, ModeIs, ModeKey, code};
+use qymcad_tool::{FieldKey, code};
 
 /// What the rows of the plan show, by the data of the section: an operation as a dash, a step by its words.
 fn plan(driver: &Driver) -> Vec<String> {
@@ -25,15 +25,6 @@ fn setups_of_steps(driver: &Driver) -> Vec<usize> {
     let section = machining_section(driver).expect("the section of the Machining");
     let steps = section.rows().filter_map(|entry| entry.row.manual());
     steps.filter_map(|step| section.setups().position(|setup| setup.id == step.setup)).collect()
-}
-
-/// The setup standing `place`-th from 0 chosen on the bar of the tool in hand.
-fn choose_setup(driver: &mut Driver, place: usize) {
-    let section = machining_section(driver).expect("the section of the Machining");
-    let id = section.setups().nth(place).expect("a setup of that place").id;
-    let choice = ChoiceKey::new(&format!("setup-{}", id.raw())).expect("a choice");
-    let mode = ModeIs { group: ModeKey::of(code!("setup")), choice };
-    driver.set_mode(&mode).expect("the setup chosen on the bar");
 }
 
 /// A STEP STANDS LAST IN THE PLAN, IS DRAGGED BETWEEN THE OPERATIONS AND IS SAID WHERE IT STANDS: after the second
@@ -140,7 +131,7 @@ fn a_manual_step_stands_in_the_setup_chosen_and_goes_with_it() {
     let words = FieldKey::of(code!("words"));
     driver.run_named(qymcad::harness::MACHINING, code!("manual")).expect("the command pressed");
     driver.settle().expect("the program comes to rest");
-    choose_setup(&mut driver, 0);
+    qymcad_harness::choose_setup(&mut driver, 1).expect("the first setup chosen");
     driver.type_field(&words, "Turn the clamp").expect("the words typed");
     driver.click_aim(&qymcad_tool::Aim::Face(qymcad_tool::kit::BLOCK.top())).expect("a click on the part");
     driver.settle().expect("the program comes to rest");
@@ -163,7 +154,7 @@ fn a_manual_step_stands_in_the_setup_chosen_and_goes_with_it() {
 
     driver.double_click_words("Turn the clamp").expect("the row double-clicked");
     driver.settle().expect("the program comes to rest");
-    choose_setup(&mut driver, 1);
+    qymcad_harness::choose_setup(&mut driver, 2).expect("the second setup chosen");
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
     assert_eq!(setups_of_steps(&driver), vec![1, 0, 1], "the step is not put into the other setup");
@@ -188,6 +179,7 @@ fn a_manual_step_of_a_setup_removed_meanwhile_is_refused_in_words() {
     driver.settle().expect("the program comes to rest");
     let words = FieldKey::of(code!("words"));
     driver.type_field(&words, "Turn the clamp").expect("the words typed");
+    qymcad_harness::choose_setup(&mut driver, 2).expect("the second setup chosen");
     let second = plan_row_words(&driver, key!("cam-plan-setup-row"), 2);
     let cross = qymcad_harness::RowButton { words: &second, glyph: egui_phosphor::regular::X };
     driver.press_row_button(cross).expect("the cross of the setup");
@@ -202,11 +194,11 @@ fn a_manual_step_of_a_setup_removed_meanwhile_is_refused_in_words() {
     assert!(!raw, "the setup gone is shown by its code");
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
-    let wanted = driver.say(key!("cam-manual-setup-gone"));
+    let wanted = driver.say(key!("cam-op-setup-gone"));
     let told = driver.harness().told().iter().any(|told| told.words == wanted);
     assert!(plan(&driver).is_empty(), "the step is put into another setup: {:?}", setups_of_steps(&driver));
     assert!(told, "the setup gone is not said");
-    choose_setup(&mut driver, 0);
+    qymcad_harness::choose_setup(&mut driver, 1).expect("the first setup chosen");
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
     assert_eq!(setups_of_steps(&driver), vec![0], "another setup chosen makes no step");

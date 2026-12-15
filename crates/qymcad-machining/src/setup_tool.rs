@@ -192,9 +192,7 @@ impl SetupTool {
         }
         let choices = [&self.machine, &self.from, &self.zero, &self.controller]
             .into_iter()
-            .filter_map(|group| {
-                state.choice(group).map(|choice| ModeIs { group: group.clone(), choice: choice.clone() })
-            })
+            .filter_map(|group| state.chosen(group))
             .collect();
         // reopened on a setup, it changes that setup, named in its slot; else it makes one
         let mut picks = picks;

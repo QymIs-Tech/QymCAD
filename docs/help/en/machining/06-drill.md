@@ -20,24 +20,28 @@ the **Cycle** on the bar:
 The **Drill diameter** starts at the diameter of the holes. A hole that comes out of the part is drilled 1 mm past its
 bottom with the point of the drill below that.
 
-Choose the **Tool** on the bar: **By the diameter typed** makes a fresh one of the diameter in the box; a tool of the
-table of the document (**T1**, **T2**) cuts with it as it is; a cutter of a library is copied into the table under the
-next number. A tool of another kind than a drill is not listed; a drill wider than the holes is refused at Enter.
+The **Setup** on the bar is the one the drilling goes into: the last made at first; a drilling opened again stays in
+its own. Choose the **Tool** on the bar: **By the diameter typed** makes a fresh one of the diameter in the box; a
+tool of the table of the document (**T1**, **T2**) cuts with it as it is; a cutter of a library is copied into the
+table under the next number. A tool of another kind than a drill is not listed; a drill wider than the holes is
+refused at Enter.
 
-Press Enter to add the drilling to the setup of the part, as one step: **Undo** takes it back. Esc leaves without
+Press Enter to add the drilling to the setup chosen, as one step: **Undo** takes it back. Esc leaves without
 adding it. A double click on its row in the **Work plan** opens **Drill holes** on it again.
 
 ## Finding every hole
 
 ![Find holes in hand on the block with holes of two diameters on its setup: the holes drilled from the top counted by diameter, the hole into the front left out, said under the bar.](img/machining-drill.png)
 
-Select a part on the table and press **Find holes** on the bar. Every hole of the part that is drilled from the top of
-its setup is found, grouped by diameter - each group said with its diameter and how many holes it holds - and its path
-drawn. The holes that cannot be drilled from the top (aside, opening below, with a round floor) are counted. Press
-Enter to add a drilling for each diameter, as one step.
+Select a part on the table and press **Find holes** on the bar. The **Setup** on the bar is the one whose top the
+holes are found from and whose drillings they become: the last made at first. Every hole of the part that is drilled
+from the top of its setup is found, grouped by diameter - each group said with its diameter and how many holes it
+holds - and its path drawn. The holes that cannot be drilled from the top (aside, opening below, with a round floor)
+are counted. Press Enter to add a drilling for each diameter, as one step.
 
 ## When it did not work
 
+- **"The setup chosen does not hold this part".** The setup on the bar is of other parts: choose one of this part.
 - **"The part has no setup".** Make a setup of the part first (**Set up**), then drill.
 - **"Missed: click a hole of a part on the table".** The click was on empty space. Click a hole, or press Esc.
 - **"What is selected is no hole drilled from the top of the setup".** The face or edge is no round hole, or the hole
