@@ -62,7 +62,8 @@ Controller(
     // axis 9 - G4 P in milliseconds [4]
     dwell: (code: "G4", letter: "P", unit: Milliseconds),
     // axis 3 [4]: parentheses, upper case
-    comments: (style: Parens, case: Upper, charset: Ascii, forbidden: "()", replacement: ' '),
+    // `%` marks the end of the tape, in a comment too (not checked: left out to be safe)
+    comments: (style: Parens, case: Upper, charset: Ascii, forbidden: "()%", replacement: ' '),
     // axis 11 [4]: G54-G59, then G54.1 P1 ... (the count is not checked)
     offsets: (
         standard: ["G54", "G55", "G56", "G57", "G58", "G59"],

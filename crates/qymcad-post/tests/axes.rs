@@ -483,6 +483,10 @@ fn a_comment_keeps_only_the_characters_the_controller_reads() {
         Case { controller: "linuxcnc", name: "Bore \u{d8}6", line: "(Bore  6)" },
         Case { controller: "fanuc-0i", name: "Bore (\u{d8}6) left", line: "O1001 (BORE   6  LEFT)" },
         Case { controller: "grbl", name: "Bore (\u{d8}6)", line: "; Bore ( 6)" },
+        // a character the controller acts on wherever it stands
+        Case { controller: "grbl", name: "Stop! Ready? ~5 mm", line: "; Stop  Ready   5 mm" },
+        Case { controller: "fanuc-0i", name: "Feed 50% left", line: "O1001 (FEED 50  LEFT)" },
+        Case { controller: "haas-ngc", name: "Feed 50%", line: "O01001 (FEED 50 )" },
         // a Cyrillic letter is read at the machine by its Latin letters, its case kept
         Case {
             controller: "linuxcnc",

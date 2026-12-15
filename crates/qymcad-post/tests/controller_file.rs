@@ -81,7 +81,7 @@ fn rows() -> Vec<Row> {
         },
         Row {
             what: "a replacement the comment rule refuses",
-            swap: Swap { from: "forbidden: \"\", replacement: ' '", to: "forbidden: \"_\", replacement: '_'" },
+            swap: Swap { from: "forbidden: \"!?~\", replacement: ' '", to: "forbidden: \"_\", replacement: '_'" },
             problem: ControllerProblem::BadReplacement,
         },
         Row {
