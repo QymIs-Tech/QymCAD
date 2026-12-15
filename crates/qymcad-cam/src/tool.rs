@@ -3,7 +3,7 @@
 //! the section keeps it, the cutters a fresh operation is offered, and the one rule of two tools being one.
 
 use qymcad_home::ResourceId;
-use qymcad_math::{Angle, Length};
+use qymcad_math::{Angle, Length, tol};
 use qymcad_toolpath::{
     CutterMaterial, CutterShape, DrillSize, FlatEndMill, FlatEndMillSize, InputRefusal, RecordName, ToolNumber,
     ToolRecord, TwistDrill, TwistDrillSize,
@@ -13,8 +13,9 @@ use serde::{Deserialize, Serialize};
 use crate::CamToolId;
 
 /// A TOOL OF THE TABLE OF A SECTION: the number the controller knows it by (T), the cutter, and where it came from.
-/// Two tools are one when their numbers and their cutters are ([`CamTool::same`]); a number held by two cutters is the
-/// person's to settle, not a fault of the file.
+/// Two tools are one when their numbers and their cutters are ([`CamTool::same`]); a cutter an operation brings in is
+/// given a number no other holds ([`crate::CamSection::numbered`]), and a file that holds one number twice is settled
+/// by the person.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CamTool {
     /// The number the controller knows it by, from 1.
@@ -62,6 +63,63 @@ const FRESH_END_MILL: FlatEndMillSize =
 const FRESH_ENGRAVER: FlatEndMillSize =
     FlatEndMillSize { diameter: Length::mm(1.0), flutes: 2, flute_length: Length::mm(3.0) };
 
+/// A row of the jobber drills: the widest diameter of the row and its flutes, mm.
+struct Jobber {
+    upto: f64,
+    flutes: f64,
+}
+
+/// The flutes of the jobber drills by diameter, DIN 338: from a third of a millimetre to 23.6.
+const JOBBER: [Jobber; 41] = [
+    Jobber { upto: 0.38, flutes: 4.0 },
+    Jobber { upto: 0.48, flutes: 5.0 },
+    Jobber { upto: 0.53, flutes: 6.0 },
+    Jobber { upto: 0.6, flutes: 7.0 },
+    Jobber { upto: 0.67, flutes: 8.0 },
+    Jobber { upto: 0.75, flutes: 9.0 },
+    Jobber { upto: 0.85, flutes: 10.0 },
+    Jobber { upto: 0.95, flutes: 11.0 },
+    Jobber { upto: 1.06, flutes: 12.0 },
+    Jobber { upto: 1.18, flutes: 14.0 },
+    Jobber { upto: 1.32, flutes: 16.0 },
+    Jobber { upto: 1.5, flutes: 18.0 },
+    Jobber { upto: 1.7, flutes: 20.0 },
+    Jobber { upto: 1.9, flutes: 22.0 },
+    Jobber { upto: 2.12, flutes: 24.0 },
+    Jobber { upto: 2.36, flutes: 27.0 },
+    Jobber { upto: 2.65, flutes: 30.0 },
+    Jobber { upto: 3.0, flutes: 33.0 },
+    Jobber { upto: 3.35, flutes: 36.0 },
+    Jobber { upto: 3.75, flutes: 39.0 },
+    Jobber { upto: 4.25, flutes: 43.0 },
+    Jobber { upto: 4.75, flutes: 47.0 },
+    Jobber { upto: 5.3, flutes: 52.0 },
+    Jobber { upto: 6.0, flutes: 57.0 },
+    Jobber { upto: 6.7, flutes: 63.0 },
+    Jobber { upto: 7.5, flutes: 69.0 },
+    Jobber { upto: 8.5, flutes: 75.0 },
+    Jobber { upto: 9.5, flutes: 81.0 },
+    Jobber { upto: 10.6, flutes: 87.0 },
+    Jobber { upto: 11.8, flutes: 94.0 },
+    Jobber { upto: 13.2, flutes: 101.0 },
+    Jobber { upto: 14.0, flutes: 108.0 },
+    Jobber { upto: 15.0, flutes: 114.0 },
+    Jobber { upto: 16.0, flutes: 120.0 },
+    Jobber { upto: 17.0, flutes: 125.0 },
+    Jobber { upto: 18.0, flutes: 130.0 },
+    Jobber { upto: 19.0, flutes: 135.0 },
+    Jobber { upto: 20.0, flutes: 140.0 },
+    Jobber { upto: 21.2, flutes: 145.0 },
+    Jobber { upto: 22.4, flutes: 150.0 },
+    Jobber { upto: 23.6, flutes: 155.0 },
+];
+
+/// The flutes of a jobber drill of `diameter` ([`JOBBER`]): of the row it falls in, of the last past it.
+fn jobber_flutes(diameter: Length) -> Length {
+    let row = JOBBER.iter().find(|row| diameter.mm <= row.upto + tol::HELD.mm).or(JOBBER.last());
+    Length::mm(row.map_or(0.0, |row| row.flutes))
+}
+
 impl CamTool {
     /// The flat end mill a fresh cut is offered: T1, [`FRESH_END_MILL`], solid carbide.
     #[must_use]
@@ -88,11 +146,11 @@ impl CamTool {
         diameter.map_or_else(|| self.clone(), |diameter| self.with_diameter(diameter))
     }
 
-    /// The drill a fresh drilling of holes `diameter` across is offered: T2, a point of 118 deg, 30 mm of flutes, high
-    /// speed steel - the common jobber drill.
+    /// The drill a fresh drilling of holes `diameter` across is offered: T2, a point of 118 deg, the flutes of a drill
+    /// of its diameter ([`jobber_flutes`]), high speed steel - the common jobber drill.
     #[must_use]
     pub fn fresh_drill(diameter: Length) -> CamTool {
-        let size = TwistDrillSize { diameter, tip_angle: Angle::degrees(118.0), flute_length: Length::mm(30.0) };
+        let size = TwistDrillSize { diameter, tip_angle: Angle::degrees(118.0), flute_length: jobber_flutes(diameter) };
         CamTool::drill(2, size, ToolOrigin::Typed)
     }
 
@@ -129,14 +187,27 @@ impl CamTool {
         self.number == other.number && self.record == other.record
     }
 
+    /// Whether this cutter asked under any number is `held`: the same cutter, and for one of a library the one copied
+    /// from there, so that it is kept apart from a cutter typed alike and is updated from its library.
+    #[must_use]
+    pub(crate) fn is_known_as(&self, held: &CamTool) -> bool {
+        let known = match &self.origin {
+            ToolOrigin::Library(_) => held.origin == self.origin,
+            ToolOrigin::Typed | ToolOrigin::Older { .. } => true,
+        };
+        known && self.record == held.record
+    }
+
     /// The same tool with `diameter` in place of its own: what a diameter typed on a bar makes of the tool offered. A
-    /// flat end mill and a drill take it; the other kinds keep their sizes, which come whole from a library.
+    /// flat end mill and a drill, with the flutes of a jobber drill of that diameter, take it; the other kinds keep
+    /// their sizes, which come whole from a library.
     #[must_use]
     pub fn with_diameter(&self, diameter: Length) -> CamTool {
         let shape = match self.record.shape {
             CutterShape::FlatEnd(size) => CutterShape::FlatEnd(FlatEndMillSize { diameter, ..size }),
             CutterShape::Drill(size) => {
-                CutterShape::Drill(DrillSize { size: TwistDrillSize { diameter, ..size.size }, ..size })
+                let flute_length = jobber_flutes(diameter);
+                CutterShape::Drill(DrillSize { size: TwistDrillSize { diameter, flute_length, ..size.size }, ..size })
             }
             other @ (CutterShape::BallEnd(_)
             | CutterShape::BullNose(_)

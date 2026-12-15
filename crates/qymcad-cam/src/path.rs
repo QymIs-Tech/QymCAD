@@ -8,7 +8,7 @@ use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Contour, Frames, Map2};
 use qymcad_doc::NameId;
 use qymcad_math::{Angle, Frame3, Length, Placement, Plane, Point3, Unit3, tol};
-use qymcad_toolpath::{DrawnRun, Heights, HeightsSpec, PocketJob, ProfileJob, Side, SpindleTurn, Toolpath};
+use qymcad_toolpath::{DrawnRun, Entry, Heights, HeightsSpec, PocketJob, ProfileJob, Side, SpindleTurn, Toolpath};
 
 use crate::{
     CamRefusal, CamSection, CamTool, ChainTaken, ContourRecord, ContourSide, HeightAt, HeightFrom, ImportedPart,
@@ -168,6 +168,7 @@ pub fn contour_path(input: PathInput<'_>) -> Result<PathOf, CamRefusal> {
         stock_to_leave: Length::mm(0.0),
         feeds: values.feeds,
         leads: contour.leads().map_err(value)?,
+        entry: Entry::Ramp,
         direction: contour.direction,
         spindle: SpindleTurn::Clockwise,
     };
@@ -324,14 +325,6 @@ fn heights_of(heights: OpHeights, refs: HeightRefs) -> Result<Heights, qymcad_to
     })
 }
 
-/// THE PATH OF AN ENGRAVING: its plane laid in the setup ([`laid_in_setup`]), its runs carried by the same map, the
-/// centre of the cutter run on them by the 2D profile - no side, direct leads, along the run - its heights resolved as
-/// a contour's are, the plane of the curves its chain.
-///
-/// # Errors
-///
-/// [`CamRefusal::ChainNotLevel`], [`CamRefusal::CurvesBroken`], [`CamRefusal::Value`] for a value or the order of the
-/// heights refused, [`CamRefusal::Path`] for the refusal of the strategy.
 /// What the path of an engraving is computed from.
 #[derive(Clone, Copy)]
 struct EngraveInput<'a> {
@@ -345,6 +338,14 @@ struct EngraveInput<'a> {
     part: &'a ImportedPart,
 }
 
+/// THE PATH OF AN ENGRAVING: its plane laid in the setup ([`laid_in_setup`]), its runs carried by the same map, the
+/// centre of the cutter run on them by the 2D profile - no side, direct leads, along the run - its heights resolved as
+/// a contour's are, the plane of the curves its chain.
+///
+/// # Errors
+///
+/// [`CamRefusal::ChainNotLevel`], [`CamRefusal::CurvesBroken`], [`CamRefusal::Value`] for a value or the order of the
+/// heights refused, [`CamRefusal::Path`] for the refusal of the strategy.
 fn engrave_path(input: EngraveInput<'_>) -> Result<PathOf, CamRefusal> {
     let EngraveInput { engrave, tool, setup, part } = input;
     let laid = laid_in_setup(LayAsk { plane: engrave.curves.plane, setup, part })?;
@@ -361,6 +362,8 @@ fn engrave_path(input: EngraveInput<'_>) -> Result<PathOf, CamRefusal> {
         stock_to_leave: Length::mm(0.0),
         feeds: values.feeds,
         leads: qymcad_toolpath::Leads { lead_in: direct, lead_out: direct },
+        // an engraver and a cone cut at their point
+        entry: Entry::Plunge,
         direction: qymcad_toolpath::Direction::Climb,
         spindle: SpindleTurn::Clockwise,
     };

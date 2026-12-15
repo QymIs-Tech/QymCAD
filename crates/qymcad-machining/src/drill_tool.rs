@@ -6,7 +6,7 @@
 //! computed ([`crate::path_view`]); a path refused is said and Enter makes nothing. The one job owned here: the tool,
 //! its spec and its command; what it makes is a request on the Machining's section, read by [`crate::drills`].
 
-use qymcad_cam::{DrillCycleKind, OperationId, OperationKind};
+use qymcad_cam::{DrillCycleKind, DrillRates, OperationId, OperationKind};
 use qymcad_doc::{ElementOf, ItemRef, Refusal, TopoKind, ValueInput};
 use qymcad_math::Length;
 use qymcad_notice::Notice;
@@ -32,6 +32,7 @@ use crate::drills::{CYCLE, CycleChoice, DRILL_DIAMETER, DWELL, HOLES, PECK, dril
 use crate::laid::copy_item;
 use crate::named::{OperationSort, PlanRecord, RowSort, kind_of, record_of};
 use crate::op_bar::OpBar;
+use crate::op_rates::Rates;
 use crate::path_view::path_in_world;
 use crate::section::{CamStep, held_in};
 use crate::tool_parts::{CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, bounded_spec, checked, section_draft};
@@ -170,6 +171,7 @@ impl DrillTool {
         };
         let mut spec = spec;
         let bar = OpBar::put_on(&mut spec, &diameter, qymcad_toolpath::CutterUse::Hole)?;
+        Rates::from(DrillRates::DEFAULT).put_on(&mut spec, &holes)?;
         let section = SectionCode::new(crate::CODE)?;
         Ok(DrillTool {
             spec,
@@ -220,10 +222,11 @@ impl DrillTool {
     }
 }
 
-/// The group of the cycle on the bar: in one stroke first.
+/// The group of the cycle on the bar: by the depth of the holes first.
 fn cycle_group(cycle: &ModeKey) -> Result<ModeGroup, KitFault> {
     let word = |choice: CycleChoice| -> Key {
         match choice {
+            CycleChoice::ByDepth => key!("cam-drill-cycle-by-depth"),
             CycleChoice::Drill => key!("cam-drill-cycle-drill"),
             CycleChoice::Dwell => key!("cam-drill-cycle-dwell"),
             CycleChoice::Peck => key!("cam-drill-cycle-peck"),
@@ -236,7 +239,7 @@ fn cycle_group(cycle: &ModeKey) -> Result<ModeGroup, KitFault> {
             Ok(ModeChoice { key: ChoiceKey::new(choice.code())?, word: builtin(word(choice)), icon: None, hint: None })
         })
         .collect::<Result<Vec<ModeChoice>, KitFault>>()?;
-    let default = ChoiceKey::new(CycleChoice::Drill.code())?;
+    let default = ChoiceKey::new(CycleChoice::ByDepth.code())?;
     Ok(ModeGroup {
         caption: Some(builtin(key!("cam-drill-cycle"))),
         ..ModeGroup::plain(cycle.clone(), choices, default)
@@ -357,7 +360,7 @@ impl Tool for DrillTool {
             self.cycle.clone(),
             ChoiceKey::new(CycleChoice::of(record.cycle).code()).map_err(|_| target.gone())?,
         );
-        Ok(self.bar.reopened(state, op))
+        Ok(self.bar.reopened(Rates::from(record.rates).reopened(state), op))
     }
 
     fn hooks(&self) -> Option<&dyn FrameHooks> {
@@ -400,7 +403,7 @@ impl DrillTool {
             } else if *key == self.dwell {
                 TYPICAL_DWELL
             } else {
-                TYPICAL_DIAMETER.mm
+                Rates::from(DrillRates::DEFAULT).typical(key).unwrap_or(TYPICAL_DIAMETER.mm)
             }
         };
         Ok(ToolContract {

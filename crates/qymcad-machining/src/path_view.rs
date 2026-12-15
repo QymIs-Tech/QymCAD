@@ -8,12 +8,12 @@ use std::sync::Arc;
 
 use qymcad_cam::{
     CamOperation, CamRefusal, CamSection, ImportedPart, OperationDraft, OperationInput, OperationParts, PathOf,
-    SetupLaid, operation_path,
+    SetupId, SetupLaid, operation_path,
 };
 use qymcad_doc::Refusal;
 use qymcad_math::tol;
 use qymcad_ops::{Derive, DeriveAsk, DerivedAnswer, DerivedFacts};
-use qymcad_phrase::{Phrase, Said};
+use qymcad_phrase::{Phrase, Said, key};
 use qymcad_raster::{Dash, OverDepth, Overlay, OverlayRole, Space, Stroke};
 use qymcad_toolpath::RunKind;
 
@@ -33,6 +33,15 @@ pub(crate) fn held_draft(op: &CamOperation, held: &CamSection) -> Result<Operati
     held.draft(op).ok_or_else(|| told(&CamRefusal::NoSuchTool { tool: op.tool }))
 }
 
+/// The setup `id` of `held` as it stands in the world.
+///
+/// # Errors
+///
+/// The setup is gone, or does not measure.
+fn setup_measured(id: SetupId, held: &CamSection) -> Result<SetupLaid, CamRefusal> {
+    held.measured(held.setup(id).ok_or(CamRefusal::NoSuchSetup { setup: id })?)
+}
+
 /// THE PATH OF THE OPERATION `op` as the section holds its setup and its part ([`operation_path`]).
 ///
 /// # Errors
@@ -40,8 +49,7 @@ pub(crate) fn held_draft(op: &CamOperation, held: &CamSection) -> Result<Operati
 /// The setup or the part is gone, the setup does not measure, the path is refused.
 pub(crate) fn path_of(op: &OperationDraft, held: &CamSection) -> Result<PathOf, Refusal> {
     let refused = |refusal: CamRefusal| told(&refusal);
-    let setup = held.setup(op.setup).ok_or_else(|| refused(CamRefusal::NoSuchSetup { setup: op.setup }))?;
-    let laid = held.measured(setup).map_err(refused)?;
+    let laid = setup_measured(op.setup, held).map_err(refused)?;
     let parts = OperationParts::of(held, &op.kind);
     operation_path(OperationInput { kind: &op.kind, tool: &op.tool, setup: laid, parts: &parts }).map_err(refused)
 }
@@ -65,13 +73,28 @@ fn laid(path: &PathOf) -> Vec<Overlay> {
         .collect()
 }
 
+/// The path of an operation at rest, as the view has it.
+pub(crate) enum PathSeen {
+    /// Computed: the runs laid in the world.
+    Laid(Arc<[Overlay]>),
+    /// Being computed.
+    Waiting,
+    /// Not computed, for this reason.
+    Refused(Phrase),
+}
+
 /// THE PATH OF THE OPERATION `op` AT REST, laid in the world: asked of the seat of derived values under the digest of
 /// the operation, its setup as measured and its part ([`qymcad_ops::DerivedFacts::derived`]), so it is computed once
-/// by a job and every frame reads it. Nothing while it is computed, or when it is refused (its tool says why).
-pub(crate) fn path_at_rest(op: &CamOperation, held: &CamSection, facts: &dyn DerivedFacts) -> Arc<[Overlay]> {
-    let none = || Arc::from(Vec::new());
-    let Some(tool) = held.tool(op.tool) else { return none() };
-    let Some(setup) = held.setup(op.setup).and_then(|setup| held.measured(setup).ok()) else { return none() };
+/// by a job and every frame reads it - the view that draws it and the row of the plan that says why it is not there.
+pub(crate) fn path_seen(op: &CamOperation, held: &CamSection, facts: &dyn DerivedFacts) -> PathSeen {
+    let unfinished = || PathSeen::Refused(Phrase::new(key!("cam-path-unfinished")));
+    let Some(tool) = held.tool(op.tool) else {
+        return PathSeen::Refused(CamRefusal::NoSuchTool { tool: op.tool }.phrase());
+    };
+    let setup = match setup_measured(op.setup, held) {
+        Ok(setup) => setup,
+        Err(refusal) => return PathSeen::Refused(refusal.phrase()),
+    };
     let parts: Vec<&ImportedPart> = op.parts().into_iter().filter_map(|part| held.part(part)).collect();
     let key = path_key(PathAsked { op, tool }, setup, &parts);
     // the parts it cuts copied only when the path is not held yet: what the job reads the copy of each chain from
@@ -82,9 +105,11 @@ pub(crate) fn path_at_rest(op: &CamOperation, held: &CamSection, facts: &dyn Der
     };
     match facts.derived(&DeriveAsk { key, make: &make }) {
         DerivedAnswer::Ready(value) => {
-            value.downcast::<Arc<[Overlay]>>().map_or_else(|_| none(), |runs| Arc::clone(&runs))
+            value.downcast::<Arc<[Overlay]>>().map_or_else(|_| unfinished(), |runs| PathSeen::Laid(Arc::clone(&runs)))
         }
-        DerivedAnswer::Waiting | DerivedAnswer::Refused(_) | DerivedAnswer::Unfinished => none(),
+        DerivedAnswer::Waiting => PathSeen::Waiting,
+        DerivedAnswer::Refused(phrase) => PathSeen::Refused(phrase),
+        DerivedAnswer::Unfinished => unfinished(),
     }
 }
 

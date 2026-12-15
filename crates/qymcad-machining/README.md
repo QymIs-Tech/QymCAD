@@ -23,13 +23,17 @@ in (said by its one name, `qymcad_tooling::shown_tool`), the spindle on,
 the moves, the spindle off - written by `qymcad-post` for the controller of its setup, numbered by its place in
 its setup, offered to the person's chooser as `01_Contour 1` with the controller's extension (`BenchAsk::Export`); the
 button of the row of a setup writes the programs of all its operations into a folder (`BenchAsk::ExportAll`), or none
-of them when one is refused, named with why; the controller is
+of them when one is refused, named with why; two cutters of one number, which a file of an older version may hold, are
+not written; the controller is
 read off the person's shelf (`BenchView::shelves`), built in or their own, chosen on the bar of "Set up" from a live
 list (`Derived::choices`); the shelf hands the bytes, read here by the post's one reader of a controller.
 After every rebuild the Machining tells a part whose source changed in the CAD - by its recipe, and when the recipe
 moved by copying the body and comparing its shape with the copy kept, once for each recipe - or is gone there: said
 once, and marked on its row. An engraving whose curves, read again from its picks, print otherwise - its sketch
 changed in the CAD - or no longer read is told the same way on its row.
+The rows of the plan say the state of what they stand for (`row_said.rs`): an operation whose path is refused, or that
+cuts a part changed in the CAD, is marked with why, and its setup by the first refused one, else by the first over an old copy. The button of a row over
+an old copy opens a menu whose one entry writes the program by the copy as it is.
 In the view it lays its own (`Workbench::laid`): the copy of every part brought in, where its part stood in the CAD
 when it came, in the colour of that part, and the table under them - a plate a fifth of their size past them on every
 side, 20 mm deep. A copy stands whatever the CAD does to its part until the part is brought in again.
@@ -50,11 +54,13 @@ path is drawn before Enter as `qymcad_cam::operation_path` computes it (`path_vi
 colours of a path (cut, rapid, lead, plunge); a path refused is said and Enter makes nothing; a part with no setup is
 said. Enter adds the cut to the setup chosen as one step, read from one request by `cuts.rs`. At
 rest the path of every operation stands in the view beside the setups, drawn as the preview drew it and derived once
-by a job of the session under the digest of the operation, its part and its setup (`path_at_rest`), never every frame; the operation
+by a job of the session under the digest of the operation, its part and its setup (`path_seen`), never every frame; the operation
 the tool reopened is shown by its preview alone.
+The feed along the cut, the feed down into the material and the speed of the spindle stand in the box of every operation
+(`op_rates.rs`, one set of fields for the cuts, the engraving and the drilling), read into its record and back.
 The tool "Drill holes" (`drill_tool.rs`) takes holes of a copy - the wall of a hole or the circle of its rim - read by
-`qymcad_ops::holes_along` (`drills.rs`), drills them with one drill in the cycle chosen on its bar (drill, dwell, peck,
-chip break), the drill's diameter, the peck and the pause in its box, "Same diameter" on its bar taking every hole of
+`qymcad_ops::holes_along` (`drills.rs`), drills them with one drill in the cycle chosen on its bar (by depth, drill, dwell,
+peck, chip break), the drill's diameter, the peck and the pause in its box, "Same diameter" on its bar taking every hole of
 the copy of that diameter; its row "Drill 1" reopens it. "Find holes" (`find_tool.rs`) takes a copy, finds every hole
 drilled from the top of the setup chosen and adds a drilling to each diameter as one step, the holes left out counted.
 The tool "Engrave" (`engrave_tool.rs`) takes curves, texts and regions of one sketch of a part brought in - shown while
@@ -93,7 +99,7 @@ The panel "Tools" (`tool_table.rs`) lists the table, each tool "T1 Flat end mill
 takes out a tool no operation cuts with and, for a tool copied from a library, its button that copies its cutter again
 as the library of the shelf holds it now (the operation of the section "tool-update", one change of the tool for every
 operation naming it); under the list a folded card of each tool reads its cutter, what it is made of and where it came
-from.
+from, and takes its number, its place in the changer (the operation of the section "tool-number").
 
 ## Doors
 - `MachiningBench::new`, `MachiningBench` - the workbench, as the program's list of built-in workbenches holds it

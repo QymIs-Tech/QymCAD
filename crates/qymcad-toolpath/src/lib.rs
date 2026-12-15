@@ -25,6 +25,7 @@ mod cutter;
 mod cutting;
 mod drawn;
 mod drill;
+mod entry;
 mod input;
 mod moves;
 mod offset;
@@ -35,6 +36,7 @@ mod profile;
 mod program;
 mod rate;
 mod records;
+mod rings;
 mod said;
 mod spelt;
 mod tool;
@@ -46,6 +48,7 @@ pub use cutting::{
 };
 pub use drawn::{DrawnRun, RunKind};
 pub use drill::{DrillJob, HoleAt};
+pub use entry::Entry;
 pub use input::{Heights, HeightsSpec, InputRefusal, Lead, LeadSize, Leads, StepDown, Stepover};
 pub use moves::{
     ArcTo, FeedRef, FeedTable, Leg, Motion, MotionShape, Move, MoveKind, MoveRefusal, Start, Toolpath, ToolpathWriter,

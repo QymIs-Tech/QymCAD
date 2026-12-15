@@ -14,11 +14,15 @@ One contour can run round several parts of a setup: select the top of each part,
 the first. The parts are cut in the order you clicked them, all at one height, and must stand in one setup. One
 outline is taken from each part.
 
-The path of the cutter is drawn at once: the cuts in blue, the moves through the air in dashed yellow, the leads into
-and out of a pass in green, the plunges in red. The **Depth** stands at the arrow down at the contour: it counts from
-the top of the stock and starts down to the contour itself. Type another depth, or drag the arrow. Type the **Cutter
-diameter** and the **Step down** of a pass in the box beside it; the step starts at half the cutter. Tick **Inside** on
-the bar to cut inside the contour - a hole, the wall of a pocket.
+The path of the cutter is drawn at once: the cuts in blue, the moves through the air in dashed yellow, the leads out of
+a pass in green, the plunges and the slopes down in red. The **Depth** stands at the arrow down at the contour: it
+counts from the top of the stock and starts down to the contour itself. Type another depth, or drag the arrow. Type the
+**Cutter diameter** and the **Step down** of a pass in the box beside it; the step starts at half the cutter. Tick
+**Inside** on the bar to cut inside the contour - a hole, the wall of a pocket.
+
+Type the **Feed** along the cut, the **Plunge feed** down into the material, both in mm/min, and the **Spindle speed**
+in turns per minute in the same box. The cutter does not sink straight down: it goes down a gentle slope along the
+path, lap after lap, to each level.
 
 The **Setup** on the bar is the one the contour goes into: the last made at first; a contour opened again stays in its
 own. Choose the **Tool** on the bar: **By the diameter typed** makes a fresh one of the diameter in the box; a tool of
@@ -42,5 +46,5 @@ adding it. The cutter you typed comes back the next time.
   each height.
 - **"The contour does not lie level in the setup".** The face or the edges stand up on the table: a contour is cut at
   one level. Select a face parallel to the table.
-- **The path is not drawn and a message at the tool says why.** The cutter is too big for the contour, or a lead runs into the
-  part: type a smaller cutter. Enter adds nothing while the path is refused.
+- **The path is not drawn and a message at the tool says why.** The cutter is too big for the contour, or a lead
+  out of a pass runs into the part: type a smaller cutter. Enter adds nothing while the path is refused.

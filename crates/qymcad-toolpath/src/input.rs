@@ -253,6 +253,11 @@ pub enum InputRefusal {
     },
     /// A tool number of zero.
     ToolNumberZero,
+    /// A tool number higher than a tool takes.
+    ToolNumberPastMost {
+        /// The highest.
+        most: u32,
+    },
     /// A step down is not above zero.
     StepDownNotPositive {
         /// The step asked.

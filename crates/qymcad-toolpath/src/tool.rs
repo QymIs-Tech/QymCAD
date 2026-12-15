@@ -6,7 +6,7 @@
 //! with a point that reaches past it by its tip length. The other tips (ball, bull nose, V) join as their own types
 //! when a strategy reads them; the shape of a tip is then one door shared by every reader.
 
-use qymcad_math::{Angle, Length};
+use qymcad_math::{Angle, Length, tol};
 
 use crate::InputRefusal;
 use crate::input::positive;
@@ -67,6 +67,15 @@ impl FlatEndMill {
     pub fn flute_length(self) -> Length {
         self.flute_length
     }
+
+    /// Whether it cuts `depth` deep.
+    ///
+    /// # Errors
+    ///
+    /// The refusal of [`Reach::checked`].
+    pub fn reaches(self, depth: Length) -> Result<(), InputRefusal> {
+        Reach { depth, flute_length: self.flute_length }.checked()
+    }
 }
 
 /// The sizes a twist drill is made from, as the record of an operation keeps them: checked by [`TwistDrill::new`].
@@ -124,6 +133,37 @@ impl TwistDrill {
     pub fn flute_length(self) -> Length {
         self.flute_length
     }
+
+    /// Whether it cuts `depth` deep.
+    ///
+    /// # Errors
+    ///
+    /// The refusal of [`Reach::checked`].
+    pub fn reaches(self, depth: Length) -> Result<(), InputRefusal> {
+        Reach { depth, flute_length: self.flute_length }.checked()
+    }
+}
+
+/// How deep a tool of any tip is asked to cut, and how far up its flutes run.
+#[derive(Clone, Copy)]
+struct Reach {
+    depth: Length,
+    flute_length: Length,
+}
+
+impl Reach {
+    /// Whether the depth stays within the flutes: past them the shank rubs the wall and the chips pack.
+    ///
+    /// # Errors
+    ///
+    /// [`InputRefusal::DeeperThanFlutes`].
+    fn checked(self) -> Result<(), InputRefusal> {
+        let Reach { depth, flute_length } = self;
+        if depth.mm > flute_length.mm + tol::SAME_POINT.mm {
+            return Err(InputRefusal::DeeperThanFlutes { depth, flute_length });
+        }
+        Ok(())
+    }
 }
 
 /// The flute length `length` of a tool of any tip, checked: finite and above zero.
@@ -174,21 +214,28 @@ impl ToolDiameter {
     }
 }
 
-/// The number a controller knows a tool by (`T1`): one or more. Made only by [`ToolNumber::new`]. How high a number a
-/// controller takes is a rule of its post.
+/// The number a controller knows a tool by (`T1`): from one to [`ToolNumber::MOST`]. Made only by [`ToolNumber::new`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ToolNumber {
     number: u32,
 }
 
 impl ToolNumber {
+    /// The highest number a tool takes: past the places of any changer, within the four digits every controller reads.
+    pub const MOST: u32 = 9999;
+
     /// The tool number `number`.
     ///
     /// # Errors
     ///
-    /// [`InputRefusal::ToolNumberZero`] for zero: `T0` empties the spindle on the controllers that read it at all.
+    /// [`InputRefusal::ToolNumberPastMost`] past [`ToolNumber::MOST`]; [`InputRefusal::ToolNumberZero`] for zero: `T0`
+    /// empties the spindle on the controllers that read it at all.
     pub fn new(number: u32) -> Result<ToolNumber, InputRefusal> {
-        if number == 0 { Err(InputRefusal::ToolNumberZero) } else { Ok(ToolNumber { number }) }
+        match number {
+            0 => Err(InputRefusal::ToolNumberZero),
+            1..=ToolNumber::MOST => Ok(ToolNumber { number }),
+            _ => Err(InputRefusal::ToolNumberPastMost { most: ToolNumber::MOST }),
+        }
     }
 
     /// The number.

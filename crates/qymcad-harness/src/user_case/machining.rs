@@ -18,7 +18,7 @@ use crate::driver::Driver;
 use crate::error::DriverError;
 use crate::fixture::machining::{
     RowCarried, RunEnds, RunOn, bring_in_at, carry_plan_row, choose_setup, machining_on, machining_section,
-    manual_step, plan_row_words, press_machining, run_on, tool_row_words,
+    manual_step, number_tool, plan_row_words, press_machining, run_on, tool_row_words,
 };
 use crate::person::RowButton;
 
@@ -57,6 +57,8 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
     watch.step(driver, "the row of the pocket dragged above the contour: the pocket cut first, one step", carried);
     let listed = tool_listed(driver);
     watch.step(driver, "the panel of the tools lists the tool of the contour and the pocket", listed);
+    let numbered = number_the_tool(driver);
+    watch.step(driver, "the number of the tool typed 5 on its card: its place in the changer", numbered);
     let none_from_top = no_holes_from_the_top(driver).and_then(|()| holds(driver, 4));
     watch.step(
         driver,
@@ -135,10 +137,31 @@ fn tool_listed(driver: &Driver) -> Result<StepKind, DriverError> {
     if driver.widget(&words).is_some() { Ok(StepKind::Look) } else { Err(DriverError::NoSuchWords { words }) }
 }
 
+/// The feed the floor of the housing is cut at, mm/min.
+const CUT_FEED: &str = "650";
+/// The number typed on the card of the tool.
+const CHANGER_PLACE: &str = "5";
+
+/// THE TOOL OF THE TABLE GIVEN ANOTHER NUMBER on its card: the contour and the pocket cut with it as before.
+fn number_the_tool(driver: &mut Driver) -> Result<StepKind, DriverError> {
+    let first = |driver: &Driver| {
+        machining_section(driver).and_then(|section| section.tools().next().map(|entry| entry.tool.clone()))
+    };
+    let tool = first(driver).ok_or(DriverError::ToolsHeld { count: 0 })?;
+    number_tool(driver, &tool, CHANGER_PLACE)?;
+    let words = tool_row_words(driver, &first(driver).ok_or(DriverError::ToolsHeld { count: 0 })?);
+    if words.contains(&format!("T{CHANGER_PLACE}")) {
+        holds(driver, 4)
+    } else {
+        Err(DriverError::NoSuchWords { words })
+    }
+}
+
 /// THE FLOOR OF THE HOUSING CUT by the command of `cut`, the view turned to look down into it - its walls hide its
 /// floor from the home view, and its rim, 2 mm wide, is taken by its edges at a click: the floor of its copy clicked,
 /// the command run on it, its switch ticked and its tool chosen where they are named, the depth typed 10 from the top
-/// of the stock (the floor lies deeper than the 22 mm the cutter cuts with), Enter; the view turned home after.
+/// of the stock (the floor lies deeper than the 22 mm the cutter cuts with) and the feed [`CUT_FEED`], Enter; the
+/// view turned home after.
 fn cut_the_floor(driver: &mut Driver, cut: &Cut<'_>) -> Result<(), DriverError> {
     driver.looking_from(qymcad_view::StandardView::Top, |driver| {
         let floor = Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH / 2.0, z: FLOOR });
@@ -153,6 +176,7 @@ fn cut_the_floor(driver: &mut Driver, cut: &Cut<'_>) -> Result<(), DriverError> 
             driver.set_mode(&qymcad_tool::ModeIs { group, choice: qymcad_tool::ChoiceKey::of(choice) })?;
         }
         driver.type_field(&FieldKey::of(code!("depth")), "10")?;
+        driver.type_field(&FieldKey::of(code!("feed")), CUT_FEED)?;
         driver.enter()?;
         driver.settle()?;
         driver.clear_selection()?;
@@ -265,7 +289,8 @@ fn carry_the_step_first(driver: &mut Driver) -> Result<StepKind, DriverError> {
     if leads && driver.widget(&words).is_some() { Ok(StepKind::Edit) } else { Err(DriverError::NoSuchWords { words }) }
 }
 
-/// THE PROGRAMS OF THE SETUP WRITTEN: the button of its row pressed, a folder chosen - a file for every operation.
+/// THE PROGRAMS OF THE SETUP WRITTEN: the button of its row pressed, a folder chosen - a file for every operation, the
+/// first with the tool under the number typed and the feed typed.
 fn write_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError> {
     let words = plan_row_words(driver, key!("cam-plan-setup-row"), 1);
     driver.press_row_button(RowButton { words: &words, glyph: egui_phosphor::regular::FILE_ARROW_DOWN })?;
@@ -273,10 +298,19 @@ fn write_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError> {
     driver.answer_file(&folder)?;
     let files = std::fs::read_dir(&folder).map_or(0, Iterator::count);
     let operations = machining_section(driver).map_or(0, |section| section.operations().count());
-    if files == operations && files > 0 {
-        Ok(StepKind::Look)
-    } else {
-        Err(DriverError::ProgramsWritten { files, operations })
+    if files != operations || files == 0 {
+        return Err(DriverError::ProgramsWritten { files, operations });
+    }
+    let mut paths: Vec<_> =
+        std::fs::read_dir(&folder).into_iter().flatten().filter_map(Result::ok).map(|file| file.path()).collect();
+    paths.sort();
+    let first = paths.first().and_then(|path| std::fs::read_to_string(path).ok()).unwrap_or_default();
+    let missing = [format!("T{CHANGER_PLACE}"), format!("F{CUT_FEED}")]
+        .into_iter()
+        .find(|word| !first.split_whitespace().any(|said| said == word));
+    match missing {
+        Some(words) => Err(DriverError::NoSuchWords { words }),
+        None => Ok(StepKind::Look),
     }
 }
 

@@ -1,14 +1,15 @@
 //! A POCKET CLEARS ITS REGION AND NOTHING MORE, over generated rectangles with up to two round islands, every side of
 //! the 6 mm cutter's stepover up to its radius and both directions: every cut keeps the cutter's radius off the walls
 //! and the islands, every cut keeps its nearest wall on the hand its direction asks, every place the cutter can reach
-//! is cut at the bottom, no move goes below the bottom, and the same pocket asked twice is the same path. Every refusal
-//! of a pocket is met by its own input and said by its own key.
+//! is cut at the bottom, the cutter goes down into the material by a ramp of 3 deg and never straight, no move goes
+//! below the bottom, and the same pocket asked twice is the same path. Every refusal of a pocket is met by its own
+//! input and said by its own key.
 
 use proptest::prelude::*;
 use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Contour, Curve, Segment2, TaggedEdge};
 use qymcad_math::{Length, Point2, Vec2, tol};
-use qymcad_toolpath::{Direction, Motion, MoveKind, PocketJob, RunKind, SpindleTurn, Start, Stepover};
+use qymcad_toolpath::{Direction, MoveKind, PocketJob, RunKind, SpindleTurn, Stepover};
 
 #[expect(dead_code, reason = "each probe of the toolpath takes what it needs of the shared kit")]
 #[path = "common/kit.rs"]
@@ -107,7 +108,18 @@ fn cleared_as_it_should(case: &Case) -> Result<(), TestCaseError> {
     let path = job.toolpath().map_err(|refused| TestCaseError::fail(format!("{refused:?}")))?;
     prop_assert_eq!(&path, &job.toolpath().map_err(|refused| TestCaseError::fail(format!("{refused:?}")))?, "twice");
     let heights = kit::heights();
-    let points = kit::samples(&path, &[MoveKind::Cut]);
+    prop_assert_eq!(
+        kit::plunged_into_solid(&path, heights.top(), Length::mm(radius)),
+        None,
+        "straight down into the material"
+    );
+    // past 0.8 of the radius a loop left inside a ring may be a fraction of a millimetre round: its ramp is as steep as
+    // the laps it is given
+    if case.share <= 0.8 {
+        let steep = kit::steepest_ramp(&path);
+        prop_assert!(steep > 0.0 && steep <= kit::GENTLE, "the ramp goes {} down a millimetre", steep);
+    }
+    let points = kit::samples(&path, &[MoveKind::Cut, MoveKind::Ramp, MoveKind::LeadIn]);
     for p in &points {
         let flat = Point2 { x: p.x, y: p.y };
         prop_assert!(region.contains(flat), "a cut stands out of the pocket: {:?}", flat);
@@ -127,13 +139,7 @@ fn cleared_as_it_should(case: &Case) -> Result<(), TestCaseError> {
     // mm wide along its middle - has no one side its nearest wall stands on, and is not judged
     let gap = |p: Point2| walls.iter().filter_map(|wall| wall.distance_to(p)).fold(f64::INFINITY, f64::min);
     let middles = path.legs().filter(|leg| leg.step.kind() == MoveKind::Cut).map(|leg| {
-        let Start::At(from) = leg.start else { return None };
-        let curve = match leg.step.motion() {
-            Motion::Rapid { to } | Motion::Line { to, .. } => {
-                Curve::Line(Segment2 { from: Point2 { x: from.x, y: from.y }, to: Point2 { x: to.x, y: to.y } })
-            }
-            Motion::Arc { arc, .. } => Curve::Round(arc.curve(from)?),
-        };
+        let curve = kit::seen_from_above(&leg)?;
         Some(Sided { middle: curve.at(0.5), left: curve.tangent(0.5)?.left().get() * PROBE })
     });
     let single = |sided: Option<Sided>| {

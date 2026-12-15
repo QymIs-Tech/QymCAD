@@ -26,19 +26,26 @@ The drilling of holes of a part as the document keeps it, and its path. The one 
 
 - `pub struct DrillRecord` - THE DRILLING as the document keeps it.
 - `pub struct HolesTaken` - The holes of a drilling as they were taken: their copy, and each hole in the frame of the copy.
+- `impl HolesTaken`
+  - `pub fn deepest(&self) -> Length` - The depth of the deepest of them; zero for none.
 - `pub struct HoleTaken` - One hole as taken, in the frame of the copy.
 - `pub enum HoleEndKept` - How a hole taken ends, as the document keeps it.
 - `pub enum DrillCycleKind` - How a drilling goes down each hole, as the document keeps it.
+- `const ONE_STROKE: f64` - The depth a twist drill clears its chips from in one stroke, in diameters: past three they pack in the flutes.
+- `pub struct DeepHole` - A hole to choose the cycle of: how deep it is and how wide the drill.
+- `impl DrillCycleKind`
+  - `pub fn by_depth(hole: DeepHole) -> DrillCycleKind` - THE CYCLE A HOLE ASKS BY ITS DEPTH: one stroke down to three diameters, deeper in pecks of a diameter out to the retract plane, which clears the chips.
 - `pub struct DrillHeights` - The heights of a drilling.
 - `pub enum DrillBottom` - Where the tip of the drill stops.
 - `pub struct DrillRates` - The rates of a drilling.
+- `impl DrillRates`
+  - `pub const DEFAULT: DrillRates` - The rates of a fresh drilling: 300 mm/min down at 6000 rpm, a twist drill in wood and plastics on a router spindle turned down to its lowest speed.
 - `pub enum CycleBack` - Where the drill returns between holes, as the document keeps it.
 - `const BREAK_THROUGH: Length` - How far the full diameter of a drill goes past the bottom of a hole that comes out: 1 mm into the spoil board, the stock having no margin under the part.
-- `const FRESH_RATES: DrillRates` - The rates of a fresh drilling: 300 mm/min down at 6000 rpm, a twist drill in wood and plastics on a router spindle turned down to its lowest speed.
-- `const FRESH_CLEARANCE: Length` - The heights of a fresh drilling: clearance 10 over the stock, the retract plane 2 over each mouth.
+- `const FRESH_CLEARANCE: Length` - The heights of a fresh drilling: clearance 10 over the stock, the retract plane 2 over it.
 - `const FRESH_FEED_ABOVE: Length` - See [`FRESH_CLEARANCE`].
 - `impl DrillRecord`
-  - `pub fn of(holes: HolesTaken) -> Option<DrillRecord>` - A fresh drilling of `holes`: in one stroke; clearance 10 over the stock, the retract plane 2 over each mouth, a hole that comes out drilled 1 mm past its bottom; 300 mm/min at 6000 rpm; back to the clearance between holes.
+  - `pub fn of(holes: HolesTaken) -> Option<DrillRecord>` - A fresh drilling of `holes`: by its depth ([`DrillCycleKind::by_depth`]); clearance 10 over the stock, the retract plane 2 over it, a hole that comes out drilled 1 mm past its bottom; 300 mm/min at 6000 rpm; back to the clearance between holes.
   - `pub fn holes_refused(&self, tool: &crate::CamTool) -> Option<CamRefusal>` - Why the holes of the record are no drilling of one drill, or `None`: none taken, of two diameters, a drill wider than a hole.
   - `pub fn values(&self, tool: &crate::CamTool) -> Result<DrillValues, InputRefusal>` - THE VALUES OF THE DRILLING AS THE TOOLPATH TAKES THEM, each made by its own maker.
 - `pub struct DrillValues` - The values of a drilling as the toolpath takes them ([`DrillRecord::values`]).
@@ -65,10 +72,9 @@ The engraving of a setup as the document keeps it: curves of a sketch of the CAD
 - `struct Printed` - What the print of runs is taken over: the plane and the runs, as the section writes them.
 - `pub fn runs_print(plane: Frame3, runs: &[CurveRun]) -> Bits128` - THE PRINT OF RUNS: the digest of the plane and the runs ([`qymcad_doc::record_digest`]) - two takings of the same curves at the same place print alike, a curve moved prints otherwise.
 - `pub const FIRST_DEPTH: f64` - The depth of a fresh engraving below its curves, mm: a line that reads in wood and plastics.
-- `const ENGRAVER_RATES: OpRates` - The rates of a fresh engraving: 400 mm/min along, 100 down, 18 000 rpm - an engraver of 1 mm in wood.
 - `impl EngraveRecord`
   - `pub fn of(curves: CurvesTaken) -> EngraveRecord` - A fresh engraving along `curves`: clearance 10 and retract 5 over the stock, from the plane of the curves down by [`FIRST_DEPTH`] in one pass, 400 mm/min along, 100 down, 18 000 rpm - the rates of an engraver of 1 mm in wood.
-  - `pub fn job_values(&self, tool: &crate::CamTool) -> Result<JobValues, InputRefusal>` - The values every cut of the engraving takes with `tool` ([`JobValues`]).
+  - `pub fn job_values(&self, tool: &crate::CamTool) -> Result<JobValues, InputRefusal>` - The values every cut of the engraving takes with `tool`, any end mill or cone, its centre on the curves ([`JobValues`]).
 
 ## `qymcad_cam::id`
 
@@ -226,6 +232,7 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
 - `pub struct OpRates` - The rates of an operation.
 - `impl OpRates`
   - `pub const DEFAULT: OpRates` - The rates of a fresh contour: 1000 mm/min along, 300 down, 18 000 rpm - a router's spindle and a feed a 6 mm cutter takes in wood.
+  - `pub const ENGRAVER: OpRates` - The rates of a fresh engraving: 400 mm/min along, 100 down, 18 000 rpm - an engraver of 1 mm in wood.
 - `pub enum OpLeads` - How every pass is entered and left: one choice for both ends.
 - `struct ContourStored` - A contour as a file keeps it: with its chains, or - as version 6 and before, and version 7 before it took chains - with its one chain.
 - `impl TryFrom<ContourStored> for ContourRecord`
@@ -280,8 +287,8 @@ The toolpath of an operation, computed from its record, the setup it is cut in a
 - `struct LaidChain` - A chain laid in the XY plane of its setup.
 - `struct HeightRefs` - What the heights of an operation are measured from, in the frame of the setup.
 - `fn heights_of(heights: OpHeights, refs: HeightRefs) -> Result<Heights, qymcad_toolpath::InputRefusal>` - The four heights resolved, each its reference plus its offset, checked in their order by the toolpath.
-- `struct EngraveInput` - THE PATH OF AN ENGRAVING: its plane laid in the setup ([`laid_in_setup`]), its runs carried by the same map, the centre of the cutter run on them by the 2D profile - no side, direct leads, along the run - its heights resolved as a contour's are, the plane of the curves its chain.
-- `fn engrave_path(input: EngraveInput<'_>) -> Result<PathOf, CamRefusal>`
+- `struct EngraveInput` - What the path of an engraving is computed from.
+- `fn engrave_path(input: EngraveInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF AN ENGRAVING: its plane laid in the setup ([`laid_in_setup`]), its runs carried by the same map, the centre of the cutter run on them by the 2D profile - no side, direct leads, along the run - its heights resolved as a contour's are, the plane of the curves its chain.
 
 ## `qymcad_cam::print`
 
@@ -315,7 +322,7 @@ The operations on the records of the CAM section that copy no shape: make, chang
 - `fn step_change_refused(section: &CamSection, ask: &ManualChangeAsk) -> Option<CamRefusal>` - Why the manual step of `ask` may not change: no step of its id, asked as it is, or its setup gone.
 - `fn move_refused(section: &CamSection, ask: OperationMoveAsk) -> Option<CamRefusal>` - Why the row of `ask` may not be carried: either gone, the two of other setups, or carried where it stands in the plan.
 - `fn tool_removal_refused(section: &CamSection, id: CamToolId) -> Option<CamRefusal>` - Why the tool `id` may not be taken out: none such, or an operation names it.
-- `fn tool_change_refused(section: &CamSection, ask: &ToolChangeAsk) -> Option<CamRefusal>` - Why the tool of `ask` may not change: none such, asked as it is (where it came from too), a tool that is none, the same tool as another of the table - two of one number and one cutter are one - or an operation naming it that the tool asked would not cut: a kind it does not serve, a hole it is wider than.
+- `fn tool_change_refused(section: &CamSection, ask: &ToolChangeAsk) -> Option<CamRefusal>` - Why the tool of `ask` may not change: none such, asked as it is (where it came from too), a tool that is none, the same tool as another of the table - two of one number and one cutter are one - a number another cutter holds, or an operation naming it that the tool asked would not cut: a kind it does not serve, a hole it is wider than.
 - `fn setup_change_refused(section: &CamSection, ask: &SetupChangeAsk) -> Option<CamRefusal>` - Why the setup of `ask` may not change: none such, asked as it is, its values, or a part left out an operation of the setup cuts on - the operation would be left on a part its setup no longer holds.
 - `fn operation_change_refused(section: &CamSection, ask: &OperationChangeAsk) -> Option<CamRefusal>` - Why the operation of `ask` may not change: none such, asked as it is, or its record.
 - `fn setup_put(section: &mut CamSection, id: SetupId, ask: &SetupAsk) -> Result<RecordStep, CamRefusal>` - The setup `id` put as `ask` asks it, which kept `held` before: its kit written by the section, the side files of its copy put and dropped.
@@ -376,7 +383,10 @@ The CAM section as the program holds it: the parts brought in, each a copy of a 
   - `pub fn draft(&self, op: &CamOperation) -> Option<crate::OperationDraft>` - The operation `op` of the section with its tool whole, as it would be asked; `None` when the table does not hold its tool.
   - `pub fn tools(&self) -> impl Iterator<Item = TableTool<'_>>` - The tools of the table, by id.
   - `pub fn tool(&self, id: CamToolId) -> Option<&CamTool>` - One tool.
-  - `pub fn next_tool_number(&self) -> u32` - The number a tool put in the table now is given: one past the highest held, 1 in an empty table.
+  - `pub fn next_tool_number(&self) -> u32` - The number a tool put in the table now is given: one past the highest held, 1 in an empty table; past the highest number a tool takes, the lowest free.
+  - `pub fn numbered(&self, tool: &CamTool) -> CamTool` - `tool` AS THE TABLE WOULD HOLD IT for an operation: the tool held that is it; else the one held with the same cutter, whatever number was asked - a cutter typed again is the same cutter, one of a library only the one copied from there; else itself, given the next number where another cutter holds its own.
+  - `pub fn holder_of(&self, number: u32) -> Option<CamToolId>` - The first tool of the table the controller knows by `number`.
+  - `pub fn number_shared(&self, id: CamToolId) -> Option<CamToolId>` - Another tool of the number of the tool `id` that an operation cuts with: in a file of an older version, two cutters the controller knows by one number.
   - `pub(crate) fn put_tool(&mut self, id: CamToolId, tool: CamTool)` - Puts `tool` under `id`, in place of the tool held there.
   - `pub(crate) fn take_tool(&mut self, id: CamToolId) -> Option<CamTool>` - Takes the tool of `id` out.
   - `pub(crate) fn tool_for(&mut self, tool: &CamTool) -> Option<CamToolId>` - THE ID OF `tool` IN THE TABLE: of the tool held that is it ([`CamTool::same`]), else a fresh one it is put under; `None` when every id was given.
@@ -452,16 +462,20 @@ THE TOOLS OF A SECTION: a cutter of the table of tools of the document - the num
 - `const DRILL_FLUTES: u32` - The flutes of a drill a section keeps no number of: two, as on every twist drill of the jobber series.
 - `const FRESH_END_MILL: FlatEndMillSize` - The flat end mill a fresh cut is offered: 6 mm, two flutes 22 mm long - the common end mill of a router in wood and plastics.
 - `const FRESH_ENGRAVER: FlatEndMillSize` - The engraver a fresh engraving is offered: 1 mm, two flutes 3 mm long - an engraver of a router in wood and plastics.
+- `struct Jobber` - A row of the jobber drills: the widest diameter of the row and its flutes, mm.
+- `const JOBBER: [Jobber; 41]` - The flutes of the jobber drills by diameter, DIN 338: from a third of a millimetre to 23.6.
+- `fn jobber_flutes(diameter: Length) -> Length` - The flutes of a jobber drill of `diameter` ([`JOBBER`]): of the row it falls in, of the last past it.
 - `impl CamTool`
   - `pub fn fresh_end_mill() -> CamTool` - The flat end mill a fresh cut is offered: T1, [`FRESH_END_MILL`], solid carbide.
   - `pub fn fresh_engraver() -> CamTool` - The engraver a fresh engraving is offered: T1, [`FRESH_ENGRAVER`], solid carbide.
   - `pub fn fresh_drill_of(holes: &crate::HolesTaken) -> Option<CamTool>` - The drill a fresh drilling of `holes` is offered: the fresh drill of the diameter of the first; `None` for no hole.
   - `pub fn typed(&self, diameter: Option<Length>) -> CamTool` - THE TOOL WITH THE DIAMETER TYPED ON A BAR, if one is: the one door a typed diameter changes the tool offered by.
-  - `pub fn fresh_drill(diameter: Length) -> CamTool` - The drill a fresh drilling of holes `diameter` across is offered: T2, a point of 118 deg, 30 mm of flutes, high speed steel - the common jobber drill.
+  - `pub fn fresh_drill(diameter: Length) -> CamTool` - The drill a fresh drilling of holes `diameter` across is offered: T2, a point of 118 deg, the flutes of a drill of its diameter ([`jobber_flutes`]), high speed steel - the common jobber drill.
   - `pub fn from_library(number: u32, record: ToolRecord, from: LibraryCutter) -> CamTool` - THE COPY OF A CUTTER OF A LIBRARY put in the table: numbered `number`, the record as the library holds it, and where it came from - the library and the key of the cutter in it - for its update from the library.
   - `pub fn end_mill(number: u32, size: FlatEndMillSize, origin: ToolOrigin) -> CamTool` - A flat end mill of solid carbide, numbered `number`, of `size`, named by its kind and sizes.
   - `pub fn drill(number: u32, size: TwistDrillSize, origin: ToolOrigin) -> CamTool` - A twist drill of high speed steel with two flutes, numbered `number`, of `size`, named by its kind and sizes.
   - `pub fn same(&self, other: &CamTool) -> bool` - WHETHER `other` IS THIS TOOL: the same number and the same cutter, wherever either came from - the one rule a tool asked is found in the table by, and the cutters of an older file are folded by.
+  - `pub(crate) fn is_known_as(&self, held: &CamTool) -> bool` - Whether this cutter asked under any number is `held`: the same cutter, and for one of a library the one copied from there, so that it is kept apart from a cutter typed alike and is updated from its library.
   - `pub fn with_diameter(&self, diameter: Length) -> CamTool` - The same tool with `diameter` in place of its own: what a diameter typed on a bar makes of the tool offered.
   - `pub fn diameter(&self) -> Length` - The cutting diameter.
   - `pub fn radius(&self) -> Length` - Half the cutting diameter: the step down and the leads of a fresh cut.

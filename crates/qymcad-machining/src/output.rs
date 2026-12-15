@@ -13,7 +13,7 @@ use qymcad_tool::{BenchFile, ShelfDoor};
 use qymcad_toolpath::{Program, ProgramWriter, Spindle, SpindleTurn, ToolChange};
 
 use crate::kit::{KitAt, KitRead, kit_of};
-use crate::named::{OperationSort, operation_name};
+use crate::named::{OperationSort, operation_name, operations_named};
 use crate::section::told;
 
 /// The O-word the operations are numbered from: the operation at the place `n` of the plan (from 1) is written as
@@ -28,6 +28,11 @@ pub(crate) enum OutputSaid {
     NoOperation,
     /// The setup has no operation to write.
     EmptySetup,
+    /// Two cutters of the table have the number of the tool: the controller would change the wrong one in.
+    NumberTwice {
+        /// The number.
+        number: u32,
+    },
     /// An operation of the setup is refused, so none of the setup is written.
     NotWritten {
         /// The operation, as its row of the plan names it.
@@ -42,6 +47,9 @@ impl Said for OutputSaid {
         match self {
             OutputSaid::NoOperation => Phrase::new(key!("cam-write-no-operation")),
             OutputSaid::EmptySetup => Phrase::new(key!("cam-setup-no-operations")),
+            OutputSaid::NumberTwice { number } => {
+                Phrase::new(key!("cam-write-number-twice")).with("number", Arg::count(*number))
+            }
             OutputSaid::NotWritten { operation, why } => Phrase::new(key!("cam-setup-not-written"))
                 .with("operation", Arg::Phrase(Box::new(operation.clone())))
                 .with("why", Arg::Phrase(Box::new(why.clone()))),
@@ -50,7 +58,10 @@ impl Said for OutputSaid {
 
     fn tone(&self) -> Tone {
         match self {
-            OutputSaid::NoOperation | OutputSaid::EmptySetup | OutputSaid::NotWritten { .. } => Tone::Refusal,
+            OutputSaid::NoOperation
+            | OutputSaid::EmptySetup
+            | OutputSaid::NumberTwice { .. }
+            | OutputSaid::NotWritten { .. } => Tone::Refusal,
         }
     }
 }
@@ -123,8 +134,8 @@ fn fits_machine(kit: &KitRead, program: &Program, path: &PathOf) -> Result<(), R
 ///
 /// # Errors
 ///
-/// The operation or its kit is gone, its path refused, a value or a step the toolpath or the post refuses, a program
-/// that does not fit the machine.
+/// The operation or its kit is gone, two cutters have the number of its tool, its path refused, a value or a step the
+/// toolpath or the post refuses, a program that does not fit the machine.
 pub(crate) fn file_of(
     section: &CamSection,
     operation: OperationId,
@@ -136,6 +147,9 @@ pub(crate) fn file_of(
     let held = section.operation(operation).ok_or_else(gone)?;
     let in_setup = section.operations_of(held.setup).position(|entry| entry.id == operation).ok_or_else(gone)?;
     let op = crate::path_view::held_draft(held, section)?;
+    if section.number_shared(held.tool).is_some() {
+        return Err(told(&OutputSaid::NumberTwice { number: op.tool.number }));
+    }
     let path = crate::path_view::path_of(&op, section)?;
     let setup = section.setup(op.setup).ok_or_else(gone)?;
     let program = program_of(&op, &path, &section.steps_around(operation))?;
@@ -168,10 +182,9 @@ pub(crate) fn file_of(
 /// The setup has no operation; the first operation refused, named, with why.
 pub(crate) fn files_of(section: &CamSection, setup: SetupId, writing: Writing<'_>) -> Result<Vec<BenchFile>, Refusal> {
     let mut files = Vec::new();
-    for (place, entry) in section.operations().enumerate().filter(|(_, entry)| entry.op.setup == setup) {
-        files.push(file_of(section, entry.id, writing).map_err(|refusal| {
-            let operation = operation_name(place, OperationSort::of(&entry.op.kind));
-            told(&OutputSaid::NotWritten { operation, why: Notice::of(&refusal).phrase })
+    for named in operations_named(section, setup) {
+        files.push(file_of(section, named.entry.id, writing).map_err(|refusal| {
+            told(&OutputSaid::NotWritten { operation: named.name, why: Notice::of(&refusal).phrase })
         })?);
     }
     if files.is_empty() { Err(told(&OutputSaid::EmptySetup)) } else { Ok(files) }

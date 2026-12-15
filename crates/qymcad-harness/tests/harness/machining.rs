@@ -80,7 +80,7 @@ pub(crate) fn cam_operations<T>(driver: &Driver, pick: impl Fn(&qymcad_cam::Oper
 }
 
 /// The words `key` says of the one part brought in, named as the CAD names its part.
-fn said_of_the_part(driver: &Driver, key: qymcad_phrase::Key) -> String {
+pub(crate) fn said_of_the_part(driver: &Driver, key: qymcad_phrase::Key) -> String {
     let code = qymcad_value::Code::new("machining").expect("a code");
     let words = driver.harness().read(|read| {
         let section = read.doc().section(&code)?;
@@ -233,6 +233,15 @@ fn the_tree_of_the_cad_gives_its_place_to_the_machining_and_comes_back_with_the_
 /// A point of the top of the block drilled through, beside its hole.
 const BESIDE_THE_HOLE: qymcad_math::Point3 = qymcad_math::Point3 { x: 4.0, y: 4.0, z: 10.0 };
 
+/// THE HOLE DELETED IN THE CAD, worked in already: the body of the part is the plain block now.
+pub(crate) fn delete_the_hole(driver: &mut Driver) {
+    let hole = driver.last_node(Some(qymcad_doc::FeatureCode::Hole)).expect("the hole");
+    driver.click(crate::row_rect(driver, hole).center()).expect("the hole's row");
+    driver.key(egui::Key::Delete).expect("delete");
+    driver.press(key!("confirm-yes")).expect("the delete confirmed");
+    driver.settle().expect("the rebuild lands");
+}
+
 #[test]
 fn a_part_changed_in_the_cad_is_said_once_and_marked_in_the_plan() {
     let mut driver = crate::start("machining-changed");
@@ -245,13 +254,8 @@ fn a_part_changed_in_the_cad_is_said_once_and_marked_in_the_plan() {
     assert_eq!(held(&driver).parts, 1, "GUARD: the block came in");
     driver.escape().expect("the tool put down");
     press_machining(&mut driver);
-    // the hole deleted in the CAD: the body of the part is the plain block now
-    let hole = driver.last_node(Some(qymcad_doc::FeatureCode::Hole)).expect("the hole");
     let said = driver.harness().told_count();
-    driver.click(crate::row_rect(&driver, hole).center()).expect("the hole's row");
-    driver.key(egui::Key::Delete).expect("delete");
-    driver.press(key!("confirm-yes")).expect("the delete confirmed");
-    driver.settle().expect("the rebuild lands");
+    delete_the_hole(&mut driver);
     let changed: Vec<String> = driver.harness().words_since_in(said, qymcad_phrase::Tone::Warning);
     let words = said_of_the_part(&driver, key!("cam-part-changed-notice"));
     assert_eq!(changed, vec![words], "one warning, of the part changed by its name");

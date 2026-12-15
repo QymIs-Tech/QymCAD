@@ -539,9 +539,14 @@ fn caption(kind: &ConstraintKind, value: Option<f64>, mode: DimMode, lead: &[Str
     let digits = format_value(&numbers, quantity, shown).map_or(0, |number| number.digits.chars().count());
     let number = match quantity {
         Quantity::Angle => Arg::Angle(shown),
-        Quantity::Length | Quantity::Count | Quantity::Ratio | Quantity::Share | Quantity::Scale | Quantity::Plain => {
-            Arg::length_digits(shown)
-        }
+        Quantity::Length
+        | Quantity::Count
+        | Quantity::Ratio
+        | Quantity::Share
+        | Quantity::Scale
+        | Quantity::Feed
+        | Quantity::Turns
+        | Quantity::Plain => Arg::length_digits(shown),
     };
     let mut value = Phrase::new(said).with("value", number);
     let mut characters = digits + signs;

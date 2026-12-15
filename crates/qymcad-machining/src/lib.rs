@@ -20,10 +20,12 @@ mod manuals;
 mod marks;
 mod named;
 mod op_bar;
+mod op_rates;
 mod op_setup;
 mod output;
 mod path_view;
 mod plan;
+mod row_said;
 mod section;
 mod setup_tool;
 mod setups;
@@ -102,7 +104,8 @@ impl MachiningBench {
     }
 
     /// What the button of the row `picked` writes: the program of an operation into a file, the programs of every
-    /// operation of a setup into a folder; `None` for a row that writes nothing, a manual step among them.
+    /// operation of a setup into a folder; `None` for a row that writes nothing, a manual step among them. Over a copy
+    /// the CAD has changed since the button is a menu ([`row_said::RowSaid`]), so this is asked by its entry alone.
     fn row_written(&self, view: &BenchView<'_>, picked: &qymcad_tool::ListPicked) -> Option<BenchAsk> {
         if let Some(operation) = named::record_picked::<qymcad_cam::OperationId>(picked) {
             if operation.sort == named::RowSort::Manual {
@@ -244,14 +247,17 @@ impl Workbench for MachiningBench {
                 .or_else(|| tool_table::remove_asked(&self.id, picked))
                 .or_else(|| asked(section::CamStep::Remove, picked)),
             UiEvent::ListOpened(picked) => plan::record_opened(picked),
+            UiEvent::ListChosen(chosen) => {
+                row_said::writes_as_copied(&chosen.choice).then(|| self.row_written(view, &chosen.item)).flatten()
+            }
             // a row carried in the list of the plan: the order the work is done in, within its setup
             UiEvent::ListCarried(carry) => named::carried(&self.id, carry),
             UiEvent::Button(_)
             | UiEvent::ChoiceMade(_)
             | UiEvent::Toggled(_)
             | UiEvent::ListPicked(_)
-            | UiEvent::ListChosen(_)
             | UiEvent::Renamed(_) => None,
+            UiEvent::Numbered(numbered) => tool_table::number_asked(&self.id, numbered),
         };
         ActOutcome { asks: ask.into_iter().collect() }
     }

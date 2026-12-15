@@ -13,7 +13,7 @@ use qymcad_curve2::{Arc2, Bulge, Closure, Contour, Curve, Sweep, TaggedEdge};
 use qymcad_math::{Angle, Length, Point2};
 use qymcad_phrase::DisplayName;
 use qymcad_toolpath::{
-    Coolant, CycleReturn, Direction, DrillCycle, DrillSpec, Dwell, Feed, FeedRef, FeedTable, FlatEndMill,
+    Coolant, CycleReturn, Direction, DrillCycle, DrillSpec, Dwell, Entry, Feed, FeedRef, FeedTable, FlatEndMill,
     FlatEndMillSize, Heights, HeightsSpec, Lead, LeadSize, Leads, Peck, ProfileJob, Program, ProgramWriter, Side,
     Spindle, SpindleSpeed, SpindleTurn, StepDown, ToolChange, ToolDiameter, ToolNumber, Toolpath,
 };
@@ -72,6 +72,7 @@ fn profile(chains: &[Contour<usize>], side: Side, lead: f64) -> Toolpath {
         stock_to_leave: Length::mm(0.0),
         feeds: mill_feeds(),
         leads: Leads { lead_in: arc, lead_out: arc },
+        entry: Entry::Plunge,
         direction: Direction::Climb,
         spindle: SpindleTurn::Clockwise,
     }

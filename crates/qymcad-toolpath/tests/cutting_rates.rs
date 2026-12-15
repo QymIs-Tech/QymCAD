@@ -303,14 +303,14 @@ fn every_kind_of_cutter_has_its_class_serves_its_jobs_and_has_its_sizes_checked(
         Kind {
             shape: CutterShape::BallEnd(round),
             class: CutterClass::EndMill,
-            serves: vec![CutterUse::Wall, CutterUse::Engrave],
+            serves: vec![CutterUse::Engrave],
             broken: CutterShape::BallEnd(RoundTipSize { flutes: 0, ..round }),
             refused: InputRefusal::NoFlutes,
         },
         Kind {
             shape: CutterShape::BullNose(BullNoseSize { size: round, corner: Length::mm(1.0) }),
             class: CutterClass::EndMill,
-            serves: vec![CutterUse::Wall, CutterUse::Engrave],
+            serves: vec![CutterUse::Engrave],
             broken: CutterShape::BullNose(BullNoseSize { size: round, corner: Length::mm(3.5) }),
             refused: InputRefusal::CornerPastRadius { corner: Length::mm(3.5), radius: Length::mm(3.0) },
         },

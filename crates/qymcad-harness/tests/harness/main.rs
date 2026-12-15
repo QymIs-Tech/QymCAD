@@ -41,6 +41,8 @@ mod machining_outline;
 mod machining_pick;
 mod machining_pocket;
 mod machining_program;
+mod machining_rates;
+mod machining_rows;
 mod machining_setup;
 mod machining_shelf;
 mod machining_tools;

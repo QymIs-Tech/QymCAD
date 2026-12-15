@@ -18,8 +18,8 @@ use qymcad_phrase::{DisplayName, Phrase, Tone, key};
 use qymcad_scheme::Palette;
 use qymcad_tool::{
     ButtonDoes, ButtonRow, ChoiceMade, CommandId, DeclaredCard, DeclaredPanel, Fold, ItemButton, ItemChosen,
-    ItemDelete, ItemGlyph, ItemLit, ListCarried, ListCarry, ListPicked, ListRow, Lit, NameRow, Renamed, RowCode,
-    ToggleRow, Toggled, UiEvent, UiRow, ValueRow, value_request,
+    ItemDelete, ItemGlyph, ItemLit, ListCarried, ListCarry, ListPicked, ListRow, Lit, NameRow, NumberRow, Numbered,
+    Renamed, RowCode, ToggleRow, Toggled, UiEvent, UiRow, ValueRow, value_request,
 };
 use qymcad_value::{Ident, Quantity};
 use qymcad_words::Words;
@@ -30,6 +30,7 @@ use crate::field::{Completion, FieldContext, FieldEvent, FieldState, Focus, Judg
 use crate::frame::ToolIcons;
 use crate::icon::{Shape, icon_widget, worded_button};
 use crate::look::role_colour;
+use crate::number::{NumberView, Step, number_field};
 use crate::voice::{NoticeSize, notice_job, say, tone_mark};
 
 /// The width of the text box of a value row, in points: the width of a number of the settings window.
@@ -96,6 +97,8 @@ pub struct DeclaredState {
     folds: BTreeMap<RowCode, Fold>,
     /// The names being typed into name rows, by row.
     names: BTreeMap<RowCode, String>,
+    /// The state of the field of each number row, by row.
+    numbers: BTreeMap<RowCode, FieldState>,
     /// The carry of each list whose items are carried, by row.
     carries: BTreeMap<RowCode, RowCarry<RowCode>>,
 }
@@ -109,6 +112,7 @@ impl DeclaredState {
             values: BTreeMap::new(),
             folds: BTreeMap::new(),
             names: BTreeMap::new(),
+            numbers: BTreeMap::new(),
             carries: BTreeMap::new(),
         }
     }
@@ -213,6 +217,7 @@ fn one_row(ui: &mut Ui, row: &UiRow, look: &DeclaredLook<'_>, state: &mut Declar
         UiRow::Button(row) => button_row(ui, row, look),
         UiRow::List(list) => list_row(ui, list, look, state),
         UiRow::Name(row) => name_row(ui, row, look, state),
+        UiRow::Number(row) => number_row(ui, row, look, state),
         UiRow::Group(group) => {
             let fold = state.folds.get(&group.id).copied().unwrap_or(group.fold);
             let caret = match fold {
@@ -506,6 +511,33 @@ fn name_row(ui: &mut Ui, row: &NameRow, look: &DeclaredLook<'_>, state: &mut Dec
         }
         Some(_) | None => Vec::new(),
     }
+}
+
+/// A number row: its caption and the field of the number ([`number_field`]), given when it is another than it held.
+fn number_row(ui: &mut Ui, row: &NumberRow, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent> {
+    let id = state.id.with(("number", &row.id));
+    let field = state.numbers.entry(row.id.clone()).or_insert_with(|| FieldState::new(id));
+    let given = ui
+        .horizontal(|ui| {
+            ui.label(look.words.say(&Phrase::of_key(row.caption.clone())));
+            let view = NumberView {
+                field: &*field,
+                value: row.value,
+                spec: row.spec,
+                step: Step::None,
+                width: VALUE_WIDTH,
+                words: look.words,
+                palette: look.palette,
+            };
+            number_field(ui, &view)
+        })
+        .inner;
+    given
+        .followed(field)
+        .filter(|value| value.total_cmp(&row.value).is_ne())
+        .map(|value| DeclaredEvent::Row(UiEvent::Numbered(Numbered { row: row.id.clone(), value })))
+        .into_iter()
+        .collect()
 }
 
 /// A value row: its caption and the field of the value.

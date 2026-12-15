@@ -9,7 +9,7 @@
 //! the tool of each sort, its spec and its command; what it makes is a request on the Machining's section, read by
 //! [`crate::cuts`].
 
-use qymcad_cam::{ContourSide, HeightAt, HeightFrom, OperationId, OperationKind};
+use qymcad_cam::{ContourSide, HeightAt, HeightFrom, OpRates, OperationId, OperationKind};
 use qymcad_doc::{ElementOf, ItemRef, Refusal, TopoKind, ValueInput};
 use qymcad_math::{Length, Point3, Unit3};
 use qymcad_notice::Notice;
@@ -36,6 +36,7 @@ use crate::cuts::{CHAIN, CutSort, DEPTH, DIAMETER, INSIDE, STEP, STEPOVER, opera
 use crate::laid::copy_item;
 use crate::named::{PlanRecord, RowSort, kind_of, record_of};
 use crate::op_bar::OpBar;
+use crate::op_rates::Rates;
 use crate::path_view::path_in_world;
 use crate::section::{CamStep, held_in};
 use crate::tool_parts::{CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, bounded_spec, checked, section_draft};
@@ -209,6 +210,7 @@ impl CutTool {
         };
         let mut spec = spec;
         let bar = OpBar::put_on(&mut spec, &diameter, qymcad_toolpath::CutterUse::Wall)?;
+        Rates::from(OpRates::DEFAULT).put_on(&mut spec, &chain)?;
         let section = SectionCode::new(crate::CODE)?;
         Ok(CutTool {
             sort,
@@ -437,19 +439,21 @@ impl Tool for CutTool {
         if from == HeightFrom::StockTop {
             state.fields.insert(self.depth.clone(), kept(-offset.mm));
         }
-        match &op.kind {
+        let rates = match &op.kind {
             OperationKind::Contour(record) => {
                 state.fields.insert(self.step.clone(), kept(record.step_down.mm));
                 let inside = if record.side == ContourSide::Inside { Lit::On } else { Lit::Off };
                 state.switches.insert(self.inside.clone(), inside);
+                record.rates
             }
             OperationKind::Drill(_) | OperationKind::Engrave(_) => return Err(target.gone()),
             OperationKind::Pocket(record) => {
                 state.fields.insert(self.step.clone(), kept(record.step_down.mm));
                 state.fields.insert(self.stepover.clone(), kept(record.stepover.mm));
+                record.rates
             }
-        }
-        Ok(self.bar.reopened(state, op))
+        };
+        Ok(self.bar.reopened(Rates::from(rates).reopened(state), op))
     }
 
     fn hooks(&self) -> Option<&dyn FrameHooks> {
@@ -492,8 +496,9 @@ impl CutTool {
                 .fields
                 .iter()
                 .map(|spec| {
-                    let typical = if spec.key == self.stepover { TYPICAL_STEPOVER } else { TYPICAL };
-                    FieldCase { field: spec.key.clone(), typical: typical.mm, outcome: made.clone() }
+                    let length = if spec.key == self.stepover { TYPICAL_STEPOVER } else { TYPICAL };
+                    let typical = Rates::from(OpRates::DEFAULT).typical(&spec.key).unwrap_or(length.mm);
+                    FieldCase { field: spec.key.clone(), typical, outcome: made.clone() }
                 })
                 .collect(),
             items: Vec::new(),

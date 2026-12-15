@@ -7,7 +7,7 @@
 //! nothing. The one job owned here: the tool, its spec and its command; what it makes is a request on the Machining's
 //! section, read by [`crate::engraves`].
 
-use qymcad_cam::{HeightFrom, OperationId, OperationKind};
+use qymcad_cam::{HeightFrom, OpRates, OperationId, OperationKind};
 use qymcad_doc::{ItemRef, Refusal, ValueInput};
 use qymcad_notice::Notice;
 use qymcad_phrase::key;
@@ -31,6 +31,7 @@ use crate::cuts::{DEPTH, DIAMETER, STEP};
 use crate::engraves::{CURVES, engrave_asked};
 use crate::named::{OperationSort, PlanRecord, RowSort, kind_of, record_of};
 use crate::op_bar::OpBar;
+use crate::op_rates::Rates;
 use crate::path_view::path_in_world;
 use crate::section::{CamStep, held_in};
 use crate::tool_parts::{CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, bounded_spec, checked, section_draft};
@@ -152,6 +153,7 @@ impl EngraveTool {
         };
         let mut spec = spec;
         let bar = OpBar::put_on(&mut spec, &diameter, qymcad_toolpath::CutterUse::Engrave)?;
+        Rates::from(OpRates::ENGRAVER).put_on(&mut spec, &curves)?;
         let section = SectionCode::new(crate::CODE)?;
         Ok(EngraveTool { spec, bench: bench.clone(), curves, depth, diameter, step, add, change, section, bar })
     }
@@ -255,7 +257,7 @@ impl Tool for EngraveTool {
         if record.heights.bottom.from == HeightFrom::Chain {
             state.fields.insert(self.depth.clone(), kept(-record.heights.bottom.offset.mm));
         }
-        Ok(self.bar.reopened(state, op))
+        Ok(self.bar.reopened(Rates::from(record.rates).reopened(state), op))
     }
 
     fn hooks(&self) -> Option<&dyn FrameHooks> {
@@ -305,7 +307,10 @@ impl EngraveTool {
                 .spec
                 .fields
                 .iter()
-                .map(|spec| FieldCase { field: spec.key.clone(), typical: TYPICAL, outcome: made.clone() })
+                .map(|spec| {
+                    let typical = Rates::from(OpRates::ENGRAVER).typical(&spec.key).unwrap_or(TYPICAL);
+                    FieldCase { field: spec.key.clone(), typical, outcome: made.clone() }
+                })
                 .collect(),
             items: Vec::new(),
             sequences: Vec::new(),

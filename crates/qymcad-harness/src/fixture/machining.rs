@@ -277,3 +277,25 @@ pub fn tool_row_words(driver: &Driver, tool: &qymcad_cam::CamTool) -> String {
     let row = Phrase::new(key!("cam-tool-row")).with("number", Arg::count(tool.number)).with("name", Arg::from(name));
     driver.harness().say(&row)
 }
+
+/// THE NUMBER OF A TOOL TYPED ON ITS CARD in the panel "Tools", its card unfolded first where it is folded, Enter.
+///
+/// # Errors
+///
+/// The panel shows no card of `tool`, or its card no field of the number.
+pub fn number_tool(driver: &mut Driver, tool: &qymcad_cam::CamTool, number: &str) -> Result<(), DriverError> {
+    let caption = driver.say(key!("cam-tool-card-number"));
+    if driver.field_in_panels(&caption).is_none() {
+        // the title of the card is the name its row of the list shows, under the list
+        let words = tool_row_words(driver, tool);
+        let title = driver.widgets(&words).into_iter().filter_map(|node| node.bounds);
+        let title = title.max_by(|a, b| a.top().total_cmp(&b.top()));
+        driver.click(title.ok_or(DriverError::NoSuchWords { words })?.center())?;
+        driver.settle()?;
+    }
+    let field = driver.field_in_panels(&caption).and_then(|node| node.bounds);
+    driver.click(field.ok_or(DriverError::NoSuchWords { words: caption })?.center())?;
+    driver.replace_text(number)?;
+    driver.enter()?;
+    driver.settle()
+}

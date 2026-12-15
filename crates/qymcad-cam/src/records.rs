@@ -205,8 +205,8 @@ fn tool_removal_refused(section: &CamSection, id: CamToolId) -> Option<CamRefusa
 }
 
 /// Why the tool of `ask` may not change: none such, asked as it is (where it came from too), a tool that is none, the
-/// same tool as another of the table - two of one number and one cutter are one - or an operation naming it that the
-/// tool asked would not cut: a kind it does not serve, a hole it is wider than.
+/// same tool as another of the table - two of one number and one cutter are one - a number another cutter holds, or an
+/// operation naming it that the tool asked would not cut: a kind it does not serve, a hole it is wider than.
 fn tool_change_refused(section: &CamSection, ask: &ToolChangeAsk) -> Option<CamRefusal> {
     let Some(held) = section.tool(ask.id) else { return Some(CamRefusal::NoSuchTool { tool: ask.id }) };
     if *held == ask.tool {
@@ -217,6 +217,9 @@ fn tool_change_refused(section: &CamSection, ask: &ToolChangeAsk) -> Option<CamR
     }
     if let Some(other) = section.tools().find(|entry| entry.id != ask.id && entry.tool.same(&ask.tool)) {
         return Some(CamRefusal::ToolTwice { tool: ask.id, held: other.id });
+    }
+    if ask.tool.number != held.number && section.holder_of(ask.tool.number).is_some() {
+        return Some(CamRefusal::NumberHeld { number: ask.tool.number });
     }
     section.operations().filter(|entry| entry.op.tool == ask.id).find_map(|entry| {
         let checked = Checked { setup: entry.op.setup, kind: &entry.op.kind, tool: &ask.tool };
@@ -254,7 +257,7 @@ fn operation_change_refused(section: &CamSection, ask: &OperationChangeAsk) -> O
         held.setup == ask.op.setup
             && held.name == ask.op.name
             && held.kind == ask.op.kind
-            && section.tool(held.tool).is_some_and(|tool| tool.same(&ask.op.tool))
+            && section.tool(held.tool).is_some_and(|tool| tool.same(&section.numbered(&ask.op.tool)))
     };
     match section.operation(ask.id) {
         None => Some(CamRefusal::NoSuchOperation { operation: ask.id }),
@@ -341,7 +344,8 @@ pub(crate) fn applied(section: &mut CamSection, op: &RecordOp) -> Result<RecordS
 
 /// The draft `op` put under `id`, its tool found in the table or put in.
 fn put_draft(section: &mut CamSection, id: OperationId, op: &OperationDraft) -> Result<(), CamRefusal> {
-    let tool = section.tool_for(&op.tool).ok_or(CamRefusal::NoMoreIds)?;
+    let tool = section.numbered(&op.tool);
+    let tool = section.tool_for(&tool).ok_or(CamRefusal::NoMoreIds)?;
     section.put_row(id, PlanRow::Operation(Box::new(op.clone().operation(tool))));
     Ok(())
 }

@@ -7,7 +7,7 @@
 use std::path::Path;
 
 use qymcad_cam::{CamSection, CamTool, LibraryCutter, ToolOrigin};
-use qymcad_harness::{CheckHome, Driver, Fixture, Machine, RunEnds, RunOn};
+use qymcad_harness::{CheckHome, Driver, Fixture, Machine, RunEnds, RunOn, number_tool};
 use qymcad_home::{Folder, Home, ResourceKind};
 use qymcad_phrase::key;
 use qymcad_tool::{Aim, ChoiceKey, ModeIs, ModeKey, code};
@@ -214,4 +214,70 @@ fn the_cross_of_a_tool_no_operation_cuts_with_takes_it_out_and_its_button_update
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// THE NUMBER OF A TOOL TYPED ON ITS CARD IS ITS PLACE IN THE CHANGER: T2 made T7 as one step, its operation and its
+/// program after it; the number of another cutter is refused in words and changes nothing.
+#[test]
+fn the_number_typed_on_the_card_of_a_tool_is_its_own_and_one_held_by_another_is_refused() {
+    let mut driver = crate::start("machining-tool-number");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    crate::applied_on_top(&mut driver, code!("contour"));
+    contour_with(&mut driver, "lib-0-4");
+    let before = cam_section(&driver);
+    assert_eq!(numbers(&before), vec![1, 2], "GUARD: two contours by two tools");
+    let steps = driver.undo_steps().expect("the steps");
+    number_tool(&mut driver, &numbered(&before, 2), "7").expect("the number typed");
+    let changed = cam_section(&driver);
+    assert_eq!(numbers(&changed), vec![1, 7], "the second contour does not cut with T7");
+    assert_eq!(driver.undo_steps().expect("the steps"), steps + 1, "the number is not one step");
+    let said = driver.harness().told_count();
+    number_tool(&mut driver, &numbered(&changed, 7), "1").expect("the number typed");
+    let refused = driver.harness().words_since(said);
+    let held = qymcad_phrase::Phrase::new(key!("cam-tool-number-held")).with("number", qymcad_phrase::Arg::count(1));
+    assert_eq!(refused, vec![driver.harness().say(&held)], "the number of T1 is not refused in words");
+    assert_eq!(numbers(&cam_section(&driver)), vec![1, 7], "a number refused changed the table");
+    driver.undo().expect("undo");
+    driver.settle().expect("the program comes to rest");
+    assert_eq!(numbers(&cam_section(&driver)), vec![1, 2], "undo did not bring the number back");
+    driver.quit();
+}
+
+/// TWO CUTTERS OF ONE NUMBER ARE NOT WRITTEN: a project kept by an older version may hold them - the file of two
+/// contours with the number of T2 written 1 - and the program would cut the second contour with the first cutter. The
+/// row says which number is twice; the number changed on the card, the program is written.
+#[test]
+fn a_project_with_two_cutters_of_one_number_writes_nothing_until_one_is_given_another() {
+    let mut driver = crate::start("machining-tool-twice");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    crate::applied_on_top(&mut driver, code!("contour"));
+    contour_with(&mut driver, "lib-0-4");
+    let file = driver.home().file("twice.qcad");
+    driver.save_as(&file).expect("saved");
+    let limits = qymcad_io::ReadLimits::STANDARD;
+    let mut bundle =
+        qymcad_io::read_bundle(&std::fs::read(&file).expect("the project"), &limits).expect("the project reads");
+    let section = bundle.document.sections.get_mut(&code!("machining")).expect("the section of the Machining");
+    let text = String::from_utf8(section.main().to_vec()).expect("text");
+    assert_eq!(text.matches("number: 2,").count(), 1, "GUARD: the number of T2 stands once in the section");
+    let main = text.replace("number: 2,", "number: 1,").into_bytes().into();
+    *section = section.changed(&qymcad_doc::SectionChange { main, put: Vec::new(), drop: Vec::new() });
+    std::fs::write(&file, qymcad_io::write_bundle(&bundle, None).expect("written")).expect("the older project");
+    driver.open(&file).expect("the older project opened");
+    driver.settle().expect("the program comes to rest");
+    let held = cam_section(&driver);
+    assert_eq!(numbers(&held), vec![1, 1], "GUARD: two cutters of T1");
+
+    let row = qymcad_harness::plan_row_words(&driver, key!("cam-plan-contour-row"), 2);
+    let asked = driver.harness().os().asked().len();
+    let said = driver.harness().told_count();
+    crate::write_pressed(&mut driver, &row);
+    let words = qymcad_phrase::Phrase::new(key!("cam-write-number-twice")).with("number", qymcad_phrase::Arg::count(1));
+    assert_eq!(driver.harness().words_since(said), vec![driver.harness().say(&words)], "the number twice is not said");
+    assert_eq!(driver.harness().os().asked().len(), asked, "a program of two cutters of one number is offered");
+    let second = held.operations().nth(1).and_then(|entry| held.tool(entry.op.tool)).expect("the second cutter");
+    number_tool(&mut driver, second, "2").expect("the number typed");
+    crate::write_pressed(&mut driver, &row);
+    assert_eq!(driver.harness().os().asked().len(), asked + 1, "the program is not offered once the numbers differ");
+    driver.quit();
 }

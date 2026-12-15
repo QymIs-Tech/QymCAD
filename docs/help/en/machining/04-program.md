@@ -20,6 +20,13 @@ Each operation is written as a program of G-code into a file of its own, for the
 3. When files of these names are in the folder already, the program asks once for all of them: **Yes** (Enter)
    replaces them, **No** (Esc) writes nothing. The other files of the folder are not touched.
 
+## When the part changed in the CAD
+
+The rows of an operation and of its setup are marked when the part changed in the CAD after it was brought in: rest the
+pointer on the mark to read why. Bring the part in again by the button of its row, open the operation by a double click,
+press Enter to take its contours, holes or curves from the new copy, and write the program. To cut the copy as it was,
+press the file button and choose **Write the program of the copy as it was brought in**.
+
 ## What the program holds
 
 The program changes the cutter in, starts the spindle at the speed of the operation, cuts the path drawn in the view
@@ -27,14 +34,19 @@ and stops the spindle. It counts from the zero of the setup on its work offset (
 line says when the file is written. The words of the **Manual steps** before the operation stand at the beginning of
 its program; those after the last operation of the setup, at the end of the program of that operation.
 
+A new cutter is changed in by hand on most hobby machines, right over the part: on those controllers the cutter first
+rises to the clearance height, then goes across to the cut.
+
 ## When it did not work
 
 - **"The controller of the setup is not known to this program".** The setup names a controller this program does not
   have. Remove the setup from its row and make it again: a new setup is written for a controller the program knows.
-- **The words of a refused path.** The path of the operation could not be computed: open the operation from its row
-  and mend what the message at the tool says.
+- **The words of a refused path, also read off the mark of the row.** The path of the operation could not be computed:
+  open the operation from its row and mend what the message at the tool says.
 - **"No program of the setup is written".** One operation of the setup is refused; the message names it and says why.
   Mend it and write the setup again.
+- **"T1 is two different cutters".** A project of an older version may number two cutters alike, and the machine would
+  cut with the wrong one. Give one of them another number on its card in the **Tools** panel.
 - **"The setup has no operations to write".** Add an operation to the setup first.
 - **The message line says the file could not be written.** The folder is not writable or the disk is full: choose
   another folder. Of a whole setup the message says how many files were written before it: write the setup again.

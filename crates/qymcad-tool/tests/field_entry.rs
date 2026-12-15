@@ -8,13 +8,15 @@ use qymcad_tool::{FieldEntry, FieldInput, FieldOrigin};
 use qymcad_value::Quantity;
 
 /// Every quantity a field can be shown in.
-const QUANTITIES: [Quantity; 7] = [
+const QUANTITIES: [Quantity; 9] = [
     Quantity::Length,
     Quantity::Angle,
     Quantity::Count,
     Quantity::Ratio,
     Quantity::Share,
     Quantity::Scale,
+    Quantity::Feed,
+    Quantity::Turns,
     Quantity::Plain,
 ];
 

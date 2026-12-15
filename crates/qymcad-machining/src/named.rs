@@ -3,7 +3,7 @@
 //! reopened on it or a row of a panel, the request a button of its row makes, and the row of the plan a setup and an
 //! operation stand in, with the manual steps between them.
 
-use qymcad_cam::{CamToolId, OperationId, OperationKind, PlanRow, RowPlace, SetupId};
+use qymcad_cam::{CamSection, CamToolId, OperationEntry, OperationId, OperationKind, PlanRow, RowPlace, SetupId};
 use qymcad_doc::{ItemRef, LaidKind, LaidRef, Refusal};
 use qymcad_phrase::{Arg, Key, Phrase, Said, Tone, key};
 use qymcad_select::Picked;
@@ -333,7 +333,7 @@ pub(crate) fn picks_in(request: &SectionRequest, slot: &str) -> Vec<SlotValue> {
 /// The operation `request` names to change, as `held` holds it; none for a request that makes one.
 pub(crate) fn operation_named<'s>(
     request: &SectionRequest,
-    held: &'s qymcad_cam::CamSection,
+    held: &'s CamSection,
 ) -> Option<&'s qymcad_cam::CamOperation> {
     held.operation(named::<OperationId>(request).ok()?)
 }
@@ -381,6 +381,23 @@ pub(crate) fn operation_name(place: usize, sort: OperationSort) -> Phrase {
         OperationSort::Engrave => key!("cam-plan-engrave-row"),
     };
     placed(word, place)
+}
+
+/// An operation of the plan with the name it goes by there.
+pub(crate) struct OperationNamed<'a> {
+    /// The operation.
+    pub(crate) entry: OperationEntry<'a>,
+    /// Its name.
+    pub(crate) name: Phrase,
+}
+
+/// The operations of the setup `setup` in the order they are cut, each by the name of its row ([`operation_name`]).
+pub(crate) fn operations_named(section: &CamSection, setup: SetupId) -> impl Iterator<Item = OperationNamed<'_>> {
+    section
+        .operations()
+        .enumerate()
+        .filter(move |(_, entry)| entry.op.setup == setup)
+        .map(|(place, entry)| OperationNamed { entry, name: operation_name(place, OperationSort::of(&entry.op.kind)) })
 }
 
 /// The words `word` with the place `place` from 0 as their number from 1.

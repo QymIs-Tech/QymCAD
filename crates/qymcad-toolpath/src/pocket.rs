@@ -1,16 +1,19 @@
 //! The 2D pocket: the material inside a region - an outline less its islands - cleared down to a depth, level by level,
-//! the cutter running rings of the region shrunk by its radius, then by every stepover more, from the innermost out.
-//! The one job owned here: the moves of a pocket.
+//! the cutter running rings of the region shrunk by its radius, then by every stepover more, from the innermost out:
+//! down a ramp into an innermost loop, across the floor from ring to ring. The one job owned here: the moves of a
+//! pocket.
 
 use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Closure, Contour, OffsetRefusal, OffsetSide};
-use qymcad_math::{Length, Point3};
+use qymcad_math::{Length, Point2, Point3, tol};
 
-use crate::cut::{Along, Pass, Stand, Way, pass, rapid, way_round};
+use crate::cut::{Along, Layer, Stand, Way, layers, rapid, run, way_round};
+use crate::entry::{Descent, plunge, ramp};
 use crate::piece::{Piece, begun_mid_longest, pieces_of, reversed};
+use crate::rings::{Reach, Visit, turns};
 use crate::{
-    Direction, FeedTable, FlatEndMill, Heights, InputRefusal, MoveKind, MoveRefusal, SpindleTurn, StepDown, Stepover,
-    Toolpath, ToolpathWriter,
+    Direction, FeedRef, FeedTable, FlatEndMill, Heights, InputRefusal, Motion, Move, MoveKind, MoveRefusal,
+    SpindleTurn, StepDown, Stepover, Toolpath, ToolpathWriter,
 };
 
 /// The most rings a pocket is cleared by: a region a thousand times its stepover across, past any part of a router's
@@ -40,16 +43,12 @@ pub struct PocketJob<'a, T: Copy> {
     pub spindle: SpindleTurn,
 }
 
-/// One loop the cutter runs round at every level, in the order it runs.
-struct Ring {
-    pieces: Vec<Piece>,
-}
-
 impl<T: Copy> PocketJob<'_, T> {
     /// THE TOOLPATH OF THE POCKET: the region shrunk by the cutter's radius and the stock, then by every stepover more
     /// until nothing is left; at every level from the top down, each loop of every ring run from the innermost ring
     /// out - an outline with the cutter on its inside, an island with the cutter outside it - the way round the
-    /// direction asks, the cutter plunging at the start of a loop and rising to the retract plane at its end. With the
+    /// direction asks. The cutter goes down a ramp along an innermost loop and crosses from ring to ring on the floor
+    /// ([`crate::rings::turns`]); it rises to the retract plane only to reach a loop it stands apart from. With the
     /// stepover at most the radius, every place of the region the cutter can reach is cut.
     ///
     /// # Errors
@@ -61,19 +60,22 @@ impl<T: Copy> PocketJob<'_, T> {
     /// [`PocketRefusal::Offset`], [`PocketRefusal::PieceNotLaid`] and [`PocketRefusal::Move`] for a fault of the
     /// strategy.
     pub fn toolpath(&self) -> Result<Toolpath, PocketRefusal> {
-        crate::cut::within_flutes(self.heights, self.tool).map_err(PocketRefusal::Input)?;
+        self.tool.reaches(self.heights.depth()).map_err(PocketRefusal::Input)?;
         self.stepover.fits(self.tool).map_err(PocketRefusal::Input)?;
         let keep = crate::cut::keep_beside(self.tool, self.stock_to_leave).map_err(PocketRefusal::Input)?;
-        let levels = self.heights.levels(self.step_down).map_err(PocketRefusal::Input)?;
-        let rings = self.rings(keep)?;
+        let levels = layers(self.heights, self.step_down).map_err(PocketRefusal::Input)?;
+        let visits = turns(self.rings(keep)?, self.stepover.length()).ok_or(PocketRefusal::PieceNotLaid)?;
         let mut writer = ToolpathWriter::new(self.feeds);
-        self.cut(&mut writer, &rings, &levels).map_err(PocketRefusal::Move)?;
+        self.cut(&mut writer, &visits, &levels).map_err(PocketRefusal::Move)?;
         Ok(writer.finish())
     }
 
-    /// The loops of every ring, the innermost ring first: the region shrunk by `keep`, then by every stepover more.
-    fn rings(&self, keep: f64) -> Result<Vec<Ring>, PocketRefusal> {
-        let mut by_ring: Vec<Vec<Ring>> = Vec::new();
+    /// The loops of every ring, the outermost ring first: the region shrunk by `keep`, then by every stepover more. A
+    /// piece of the region the ring round it clears whole has no loop of its own: one so narrow that no place of it
+    /// stands further from that ring than the radius - a loop too small to go down a ramp along.
+    fn rings(&self, keep: f64) -> Result<Vec<Vec<Vec<Piece>>>, PocketRefusal> {
+        let mut by_ring: Vec<Vec<Vec<Piece>>> = Vec::new();
+        let cleared = 2.0 * (self.tool.radius().mm - self.stepover.length().mm);
         for place in 0..=MOST_RINGS {
             let distance = keep + self.stepover.length().mm * f64::from(qymcad_value::count32(place));
             let shrunk = self.region.shrunk(Length::mm(distance)).map_err(PocketRefusal::Offset)?;
@@ -81,11 +83,14 @@ impl<T: Copy> PocketJob<'_, T> {
                 if by_ring.is_empty() {
                     return Err(PocketRefusal::ToolTooBig { diameter: self.tool.diameter().length() });
                 }
-                by_ring.reverse();
-                return Ok(by_ring.into_iter().flatten().collect());
+                return Ok(by_ring);
             }
             let mut loops = Vec::new();
             for region in &shrunk {
+                let across = region.outer.bounds().size();
+                if !by_ring.is_empty() && across.x.min(across.y) < cleared {
+                    continue;
+                }
                 // an outline counter-clockwise has the material it bounds on its left; an island, turned the same way,
                 // on its right
                 loops.push(self.ring(&region.outer, Stand::Beside(OffsetSide::Left))?);
@@ -100,35 +105,74 @@ impl<T: Copy> PocketJob<'_, T> {
 
     /// The loop `along`, the cutter standing `stand` of it, run the way round the direction asks from the middle of its
     /// longest piece.
-    fn ring(&self, along: &Contour<T>, stand: Stand) -> Result<Ring, PocketRefusal> {
+    fn ring(&self, along: &Contour<T>, stand: Stand) -> Result<Vec<Piece>, PocketRefusal> {
         let pieces = pieces_of(along).ok_or(PocketRefusal::PieceNotLaid)?;
         let pieces = match way_round(self.direction, self.spindle, stand) {
             Way::Along => pieces,
             Way::Against => reversed(&pieces).ok_or(PocketRefusal::PieceNotLaid)?,
         };
-        let pieces = begun_mid_longest(pieces, Closure::Closed).ok_or(PocketRefusal::PieceNotLaid)?;
-        Ok(Ring { pieces })
+        begun_mid_longest(pieces, Closure::Closed).ok_or(PocketRefusal::PieceNotLaid)
     }
 
-    /// The moves: down to the retract plane over the first loop, every level of every loop, up to the clearance.
-    fn cut(&self, writer: &mut ToolpathWriter, rings: &[Ring], levels: &[f64]) -> Result<(), MoveRefusal> {
+    /// The moves: to the clearance over the first loop, every loop of every level in its turn, up to the clearance.
+    fn cut(&self, writer: &mut ToolpathWriter, visits: &[Visit], levels: &[Layer]) -> Result<(), MoveRefusal> {
         let clearance = self.heights.clearance();
+        let Some(mut over) = visits.first().and_then(Visit::start) else { return Ok(()) };
+        writer.push(rapid(MoveKind::Rapid, Point3::at(over, clearance))?)?;
+        for &layer in levels {
+            let mut at = None;
+            for visit in visits {
+                let Some(start) = visit.start() else { continue };
+                self.enter(writer, &Entering { visit, start, at, layer })?;
+                run(writer, Along { kind: MoveKind::Cut, pieces: &visit.pieces, z: layer.z })?;
+                at = Some(start);
+                over = start;
+            }
+            self.lift(writer, at)?;
+        }
+        writer.push(rapid(MoveKind::Retract, Point3::at(over, clearance))?)
+    }
+
+    /// The way onto a loop: by a ramp along it, or across the floor from the place it is reached from - where the
+    /// cutter stands already, or comes down through what is cut.
+    fn enter(&self, writer: &mut ToolpathWriter, ask: &Entering<'_>) -> Result<(), MoveRefusal> {
+        let Entering { visit, start, at, layer } = *ask;
         let retract = self.heights.retract();
-        let Some(first) = rings.first().and_then(|ring| ring.pieces.first()) else { return Ok(()) };
-        writer.push(rapid(MoveKind::Rapid, Point3::at(first.start(), clearance))?)?;
-        let mut last = first.start();
-        for &z in levels {
-            for ring in rings {
-                let Some(start) = ring.pieces.first() else { continue };
-                let Some(end) = ring.pieces.last() else { continue };
-                let along = [Along { kind: MoveKind::Cut, pieces: &ring.pieces }];
-                pass(writer, &Pass { down: start.start(), up: end.end(), along: &along, z, retract })?;
-                last = end.end();
+        match visit.reach {
+            Reach::Ramp => {
+                self.lift(writer, at)?;
+                writer.push(rapid(MoveKind::Rapid, Point3::at(start, retract))?)?;
+                plunge(writer, Point3::at(start, layer.above))?;
+                ramp(writer, Descent { course: &visit.pieces, above: layer.above, z: layer.z })
+            }
+            Reach::Across { from } => {
+                if at.is_none_or(|at| at.distance(from) > tol::SAME_POINT.mm) {
+                    self.lift(writer, at)?;
+                    writer.push(rapid(MoveKind::Rapid, Point3::at(from, retract))?)?;
+                    plunge(writer, Point3::at(from, layer.z))?;
+                }
+                let across = Motion::Line { to: Point3::at(start, layer.z), feed: FeedRef::Cut };
+                writer.push(Move::new(MoveKind::LeadIn, across)?)
             }
         }
-        writer.push(rapid(MoveKind::Retract, Point3::at(last, clearance))?)?;
-        Ok(())
     }
+
+    /// Up to the retract plane from where the cutter stands at a level, if it does.
+    fn lift(&self, writer: &mut ToolpathWriter, at: Option<Point2>) -> Result<(), MoveRefusal> {
+        match at {
+            Some(at) => writer.push(rapid(MoveKind::Retract, Point3::at(at, self.heights.retract()))?),
+            None => Ok(()),
+        }
+    }
+}
+
+/// A loop about to be run at a level: where it begins, and where the cutter stands at that level, if it does.
+#[derive(Clone, Copy)]
+struct Entering<'a> {
+    visit: &'a Visit,
+    start: Point2,
+    at: Option<Point2>,
+    layer: Layer,
 }
 
 /// Why a pocket was not laid.

@@ -13,9 +13,11 @@ use qymcad_tool::{
     Shown, ToolSpec,
 };
 use qymcad_tooling::{ToolLibrary, shown_tool};
-use qymcad_toolpath::CutterUse;
+use qymcad_toolpath::{CutterUse, ToolNumber};
+use qymcad_value::CountRange;
 
 use crate::chain::ChainRead;
+use crate::cuts::CutSaid;
 use crate::section::told;
 use crate::tool_parts::FirstChoice;
 
@@ -136,6 +138,25 @@ pub(crate) fn updated(id: CamToolId, read: ChainRead<'_>) -> Result<ToolChangeAs
     let entry =
         library.tools().iter().find(|entry| entry.key == from.key).ok_or_else(|| told(&ToolSaid::LibraryGone))?;
     Ok(ToolChangeAsk { id, tool: CamTool::from_library(tool.number, entry.tool.clone(), from.clone()) })
+}
+
+/// THE TOOL `id` OF THE TABLE GIVEN THE NUMBER `request` TYPES, its cutter and where it came from kept.
+///
+/// # Errors
+///
+/// A tool of no table, no number typed or no whole one; a number another cutter holds is the refusal of the section's
+/// (`NumberHeld`).
+pub(crate) fn renumbered(
+    id: CamToolId,
+    request: &SectionRequest,
+    section: &CamSection,
+) -> Result<ToolChangeAsk, Refusal> {
+    let tool = section.tool(id).ok_or_else(|| told(&ToolSaid::Gone))?;
+    let given = crate::section::typed(request, crate::tool_table::NUMBER, &CutSaid::NotNumber)?;
+    let number = given
+        .and_then(|number| qymcad_value::count_of(number, CountRange { min: 1, max: ToolNumber::MOST }))
+        .ok_or_else(|| told(&CutSaid::NotNumber))?;
+    Ok(ToolChangeAsk { id, tool: CamTool { number, ..tool.clone() } })
 }
 
 /// The libraries of cutters of the shelf that read, in the order of the shelf.

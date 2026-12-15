@@ -65,6 +65,7 @@ THE DECLARED PANELS AND CARDS OF A WORKBENCH, drawn from their rows ([`DeclaredP
 - `fn item_button(ui: &mut Ui, button: &ItemButton, words: &Words, named: &dyn Fn() -> ListPicked) -> Option<DeclaredEvent>` - The button of its own of an item: a press, or a menu of its entries, the entry picked closing it.
 - `pub fn glyph_of(glyph: ItemGlyph) -> &'static str` - The glyph of the toolkit's font of icons drawn for `glyph`.
 - `fn name_row(ui: &mut Ui, row: &NameRow, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - A name row: its caption and the name typed in place, given at every key that changes it, as the released field of a name gave it (`name_edit` -> `changed()`), when it is not empty and not the name held.
+- `fn number_row(ui: &mut Ui, row: &NumberRow, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - A number row: its caption and the field of the number ([`number_field`]), given when it is another than it held.
 - `fn value_row(ui: &mut Ui, row: &ValueRow, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - A value row: its caption and the field of the value.
 - `const FORMULA_MARK: &str` - The mark before the field of a number a formula may give: the same in every language, no word.
 - `pub fn stored_number(ui: &mut Ui, field: &mut FieldState, value: &StoredField<'_>) -> Option<ValueInput>` - The [`stored_field`] of a number, led by the mark of a formula on its line, as the released number of a card and of a feature (`dim_expr_field_in`); the released table of parameters draws its formulas without it.
@@ -537,6 +538,8 @@ A number with limits and no names to read - a setting, a scale factor - typed th
 - `pub enum Step` - The step of a number's buttons.
 - `pub struct NumberView` - What a number field is drawn from.
 - `pub enum NumberEvent` - What the person did to a number field.
+- `impl NumberEvent`
+  - `pub fn followed(self, field: &mut FieldState) -> Option<f64>` - THE NUMBER SET, if one is, `field` following what was done as it asks: a commit or Esc ends the edit, so the number held shows again.
 - `pub(crate) const BOX_GLYPH: f32` - The size of the glyph of a button in a box, points: a step of a number field, a held switch (the lock of a freedom), so the glyphs of one box are one size.
 - `pub fn number_field(ui: &mut Ui, view: &NumberView<'_>) -> NumberEvent` - Draws a number: the value field, the unit of its quantity, and the step buttons.
 - `fn judge_number(text: &str, spec: ValueSpec) -> Judged` - The judge of a number: the formula with no names to read, then the spec.

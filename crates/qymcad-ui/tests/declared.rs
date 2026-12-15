@@ -20,13 +20,13 @@ use qymcad_tool::kit::builtin;
 use qymcad_tool::{
     ButtonDoes, ButtonRow, ChoiceKey, ChoiceMade, ChoiceRow, Code, CommandId, DeclaredCard, Fold, GroupRow, IconId,
     IconRef, ItemDelete, ItemExtras, ItemLit, ListCarried, ListCarry, ListItem, ListPicked, ListRow, Lit, ModeChoice,
-    RowCode, ToggleRow, Toggled, UiEvent, UiRow, ValueRow, WorkbenchId, value_request,
+    NumberRow, Numbered, RowCode, ToggleRow, Toggled, UiEvent, UiRow, ValueRow, WorkbenchId, value_request,
 };
 use qymcad_ui::{
     ButtonIcon, Completion, DeclaredEvent, DeclaredLook, DeclaredState, DeclaredValues, Judged, ToolIcons,
     declared_card,
 };
-use qymcad_value::{Ident, Quantity};
+use qymcad_value::{Ident, NumberKind, Quantity, Range, ValueSpec, ZeroRule};
 use qymcad_words::Words;
 
 #[path = "declared/icons_painted.rs"]
@@ -41,6 +41,7 @@ gear-helical = Helical
 gear-make = Make the gear
 gear-check = Check the mesh
 gear-teeth = Teeth
+gear-place = Place
 gear-group = More
 gear-hidden = Hidden inside
 gear-first = First item
@@ -101,6 +102,17 @@ fn card() -> DeclaredCard {
                 hint: None,
             }),
             UiRow::Value(ValueRow { key: teeth(), caption: builtin(key!("gear-teeth")) }),
+            UiRow::Number(NumberRow {
+                id: row("place"),
+                caption: builtin(key!("gear-place")),
+                value: 7.0,
+                spec: ValueSpec {
+                    quantity: Quantity::Count,
+                    range: Range::new(1.0..=99.0).expect("a range"),
+                    number: NumberKind::Whole,
+                    zero: ZeroRule::Refused,
+                },
+            }),
             UiRow::Group(GroupRow {
                 id: row("more"),
                 title: Phrase::new(key!("gear-group")),
@@ -190,6 +202,12 @@ impl ToolIcons for GearIcons {
     fn themed(&self, _icon: &IconRef) -> Option<ButtonIcon<'_>> {
         Some(ButtonIcon::Glyph(GEAR))
     }
+}
+
+/// A text typed over the one a field shows.
+struct Typed<'a> {
+    shown: &'a str,
+    text: &'a str,
 }
 
 struct Bench {
@@ -319,6 +337,19 @@ impl Bench {
         self.click(at)
     }
 
+    /// The field clicked, the text typed over what it shows and Enter: what it answers.
+    fn typed_over(&mut self, typed: &Typed<'_>) -> Vec<DeclaredEvent> {
+        let _focused = self.click_on(typed.shown);
+        let _typed = self.frame(vec![Event::Text(typed.text.to_owned())]);
+        self.frame(vec![Event::Key {
+            key: Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }])
+    }
+
     fn shows(&mut self, words: &str) -> bool {
         self.at(words).is_some()
     }
@@ -406,22 +437,22 @@ fn a_choice_made_in_its_list_answers_the_choice() {
 
 #[test]
 fn a_value_typed_and_entered_is_the_documents_one_request_for_the_value() {
-    let mut bench = Bench::new();
-    let field = bench.at("20").expect("the value is shown");
-    let _focused = bench.click(field);
-    let _typed = bench.frame(vec![Event::Text("36".to_owned())]);
-    let entered = bench.frame(vec![Event::Key {
-        key: Key::Enter,
-        physical_key: None,
-        pressed: true,
-        repeat: false,
-        modifiers: Modifiers::NONE,
-    }]);
+    let entered = Bench::new().typed_over(&Typed { shown: "20", text: "36" });
     let request = value_request(teeth(), ValueInput::Literal(36.0));
     assert!(
         entered.contains(&DeclaredEvent::Operation(Box::new(request))),
         "the value goes through its one door: {entered:?}"
     );
+}
+
+#[test]
+fn a_number_typed_into_its_row_is_answered_once_it_is_another_the_row_takes() {
+    let answer = |text| Bench::new().typed_over(&Typed { shown: "7", text });
+    let given = |value| DeclaredEvent::Row(UiEvent::Numbered(Numbered { row: row("place"), value }));
+    assert_eq!(answer("36"), vec![given(36.0)], "the number typed");
+    for text in ["7", "0", "100", "2.5", "many"] {
+        assert_eq!(answer(text), Vec::new(), "`{text}` typed");
+    }
 }
 
 #[test]

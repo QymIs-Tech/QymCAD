@@ -3,7 +3,7 @@
 //! owned here: a request on a drilling read into the operation it asks ([`qymcad_cam::DrillRecord`]) and the setup it
 //! is drilled in - the one reading the operation of the section and the preview of the tool make.
 
-use qymcad_cam::{DrillCycleKind, DrillRecord, HoleEndKept, HoleTaken, HolesTaken, OperationKind, SetupId};
+use qymcad_cam::{DeepHole, DrillCycleKind, DrillRecord, HoleEndKept, HoleTaken, HolesTaken, OperationKind, SetupId};
 use qymcad_doc::{ElementOf, ItemRef, NameId, Refusal, TopoKind};
 use qymcad_math::{Length, Unit3, tol};
 use qymcad_ops::{BodyDrawn, HoleEnd, HolesAsk, HolesFound, RoundHole, holes_along};
@@ -33,6 +33,8 @@ pub(crate) const CYCLE: &str = "cycle";
 /// The cycles a drilling is chosen from on the bar, by their code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CycleChoice {
+    /// The one the depth of the holes asks ([`DrillCycleKind::by_depth`]).
+    ByDepth,
     /// In one stroke.
     Drill,
     /// In one stroke with a pause at the bottom.
@@ -45,12 +47,13 @@ pub(crate) enum CycleChoice {
 
 impl CycleChoice {
     /// Every choice, in the order of the bar.
-    pub(crate) const ALL: [CycleChoice; 4] =
-        [CycleChoice::Drill, CycleChoice::Dwell, CycleChoice::Peck, CycleChoice::ChipBreak];
+    pub(crate) const ALL: [CycleChoice; 5] =
+        [CycleChoice::ByDepth, CycleChoice::Drill, CycleChoice::Dwell, CycleChoice::Peck, CycleChoice::ChipBreak];
 
     /// The code of the choice.
     pub(crate) fn code(self) -> &'static str {
         match self {
+            CycleChoice::ByDepth => "by-depth",
             CycleChoice::Drill => "drill",
             CycleChoice::Dwell => "dwell",
             CycleChoice::Peck => "peck",
@@ -213,13 +216,16 @@ pub(crate) fn drill_asked(request: &SectionRequest, read: ChainRead<'_>) -> Resu
         .filter(|chosen| chosen.group.as_str() == CYCLE)
         .find_map(|chosen| CycleChoice::ALL.into_iter().find(|one| chosen.choice.as_str() == one.code()));
     let step = number(PECK)?.map_or(across, Length::mm);
-    // in one stroke where no cycle is chosen, as the bar offers it
-    record.cycle = match choice.unwrap_or(CycleChoice::Drill) {
+    let deep = DeepHole { depth: record.holes.deepest(), diameter: across };
+    // by the depth where no cycle is chosen, as the bar offers it
+    record.cycle = match choice.unwrap_or(CycleChoice::ByDepth) {
+        CycleChoice::ByDepth => DrillCycleKind::by_depth(deep),
         CycleChoice::Drill => DrillCycleKind::Drill,
         CycleChoice::Dwell => DrillCycleKind::Dwell { seconds: number(DWELL)?.unwrap_or(FRESH_DWELL) },
         CycleChoice::Peck => DrillCycleKind::Peck { step },
         CycleChoice::ChipBreak => DrillCycleKind::ChipBreak { step },
     };
+    record.rates = crate::op_rates::drill_rates(request, record.rates)?;
     Ok(OperationAsked { setup, tool, kind: OperationKind::Drill(record) })
 }
 

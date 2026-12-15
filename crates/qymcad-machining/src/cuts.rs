@@ -5,8 +5,8 @@
 //! preview of the tool make.
 
 use qymcad_cam::{
-    CamTool, ContourRecord, ContourSide, HeightAt, HeightFrom, OpLeads, OperationDraft, OperationKind, PocketRecord,
-    SetupId,
+    CamTool, ContourRecord, ContourSide, HeightAt, HeightFrom, OpLeads, OpRates, OperationDraft, OperationKind,
+    PocketRecord, SetupId,
 };
 use qymcad_doc::Refusal;
 use qymcad_math::Length;
@@ -135,17 +135,19 @@ fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Re
         bottom: number(DEPTH)?.map(|depth| HeightAt { from: HeightFrom::StockTop, offset: Length::mm(-depth) }),
     };
     let tool = chosen.unwrap_or_else(|| CamTool::fresh_end_mill().typed(typed.diameter));
+    let rates = crate::op_rates::cut_rates(request, OpRates::DEFAULT)?;
     let kind = match shape {
         CutShape::Chains(chains) => {
             let inside = request.switches.iter().any(|switch| switch.key.as_str() == INSIDE && switch.is == Lit::On);
             let side = if inside { ContourSide::Inside } else { ContourSide::Outside };
-            OperationKind::Contour(contour_typed(ContourRecord::of(chains, &tool), &tool, typed, side))
+            let record = contour_typed(ContourRecord::of(chains, &tool), &tool, typed, side);
+            OperationKind::Contour(ContourRecord { rates, ..record })
         }
         CutShape::Region(region) => {
             let record = pocket_typed(PocketRecord::of(region.outline, region.islands, &tool), &tool, typed);
             let across = tool.diameter().mm;
             let stepover = number(STEPOVER)?.map_or(Length::mm(across * PocketRecord::STEPOVER_SHARE), Length::mm);
-            OperationKind::Pocket(PocketRecord { stepover, ..record })
+            OperationKind::Pocket(PocketRecord { stepover, rates, ..record })
         }
     };
     Ok(OperationAsked { setup, tool, kind })

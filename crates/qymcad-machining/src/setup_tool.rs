@@ -23,7 +23,7 @@ use qymcad_tool::{
     SectionRequest, Shown, SlotFill, SlotKey, SlotPut, SlotSpec, SlotValue, TakenBy, Takes, TakesBefore, Tool,
     ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WorkbenchId, WrongAim, usual,
 };
-use qymcad_value::{NumberKind, Quantity, Range, ValueSpec, ZeroRule};
+use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 
 use crate::command::{BarCommand, bar_row};
 use crate::laid::copy_item;
@@ -32,7 +32,7 @@ use crate::section::{CamStep, held_in, told};
 use crate::setups::{
     CONTROLLER, FROM, MACHINE, NO_MACHINE, PARTS, SIDE, SetupSaid, TOP, ZERO, asked, picked_copy, side_code, zero_code,
 };
-use crate::tool_parts::FirstChoice;
+use crate::tool_parts::{FirstChoice, field_range};
 
 /// The code of the tool and of its command.
 pub(crate) const TOOL: &str = "setup";
@@ -381,9 +381,7 @@ impl SetupTool {
 
 /// The spec of a margin: a length from 0 (the stock is the box of the parts) to [`Margins::MOST`].
 fn margin_spec() -> ValueSpec {
-    // the range is a constant of the CAM's data and always makes a range; were it to fail, the field would take any
-    // number (the range of a parameter) and the section's check would refuse what is past it
-    let range = Range::new(0.0..=Margins::MOST.mm).unwrap_or(qymcad_ops::param_spec().range);
+    let range = field_range(0.0..=Margins::MOST.mm);
     ValueSpec { quantity: Quantity::Length, range, number: NumberKind::Real, zero: ZeroRule::Takes }
 }
 

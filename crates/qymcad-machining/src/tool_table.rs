@@ -1,23 +1,50 @@
 //! The panel "Tools": the table of tools of the Machining's section, each tool a row "T1 Flat end mill 6 mm, 2
 //! flutes" with its cross that takes it out and, for a tool copied from a library, its button that copies the cutter
-//! again as the library holds it now; under the list the card of every tool - its cutter, what it is made of and where
-//! it came from. The one job owned here: the rows of the panel of the tools read off the section, and the requests its
-//! buttons make.
+//! again as the library holds it now; under the list the card of every tool - its number, typed in place, its cutter,
+//! what it is made of and where it came from. The one job owned here: the rows of the panel of the tools read off the
+//! section, and the requests its buttons make.
 
 use qymcad_cam::{CamToolId, TableTool, ToolOrigin};
+use qymcad_doc::ValueInput;
 use qymcad_phrase::{Arg, MessageKey, Notice, Phrase, key};
 use qymcad_tool::{
-    BenchAsk, BenchView, Fold, GroupRow, ItemButton, ItemDelete, ItemExtras, ItemGlyph, ItemLit, ListCarry, ListItem,
-    ListPicked, ListRow, ReadoutRow, RowCode, SectionCode, ShelfDoor, UiRow, WorkbenchId,
+    BenchAsk, BenchView, FieldKey, FieldSet, Fold, GroupRow, ItemButton, ItemDelete, ItemExtras, ItemGlyph, ItemLit,
+    ListCarry, ListItem, ListPicked, ListRow, NumberRow, Numbered, OpCode, ReadoutRow, RowCode, SectionCode,
+    SectionRequest, ShelfDoor, UiRow, WorkbenchId,
 };
 use qymcad_tooling::{described, made_of};
+use qymcad_toolpath::ToolNumber;
+use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 
-use crate::named::{Named, SectionRecord, ToolSort, record_request, removed};
+use crate::named::{Named, SectionRecord, ToolSort, put_of, record_request, removed};
 use crate::section::{CamStep, held_in};
+use crate::tool_parts::field_range;
 use crate::tools::{library_of, tool_name};
 
 /// The beginning of the code of the card of a tool: the number of its id follows.
 const CARD: &str = "tool-card-";
+
+/// The beginning of the code of the row of the number of a tool: the number of its id follows.
+const NUMBER_ROW: &str = "tool-number-";
+/// The field of the number of a request that gives a tool another.
+pub(crate) const NUMBER: &str = "number";
+
+/// What the number of a tool takes: a whole one from 1.
+fn number_spec() -> ValueSpec {
+    let range = field_range(1.0..=f64::from(ToolNumber::MOST));
+    ValueSpec { quantity: Quantity::Count, range, number: NumberKind::Whole, zero: ZeroRule::Refused }
+}
+
+/// What a number typed on the card of a tool asks: the tool numbered so, as one step; `None` for another row.
+pub(crate) fn number_asked(bench: &WorkbenchId, given: &Numbered) -> Option<BenchAsk> {
+    let id = CamToolId::of_raw(given.row.number(NUMBER_ROW)?);
+    let set = FieldSet { field: FieldKey::new(NUMBER).ok()?, input: ValueInput::Literal(given.value) };
+    Some(BenchAsk::Section(SectionRequest {
+        picks: vec![put_of(Named { id, sort: ToolSort::Tool })?],
+        values: vec![set],
+        ..SectionRequest::of(bench, &OpCode::new(CamStep::NumberTool.code()).ok()?)
+    }))
+}
 
 /// THE ROWS OF THE PANEL OF THE TOOLS: the list of the table and the card of every tool, or a word of what to do while
 /// the table holds none.
@@ -56,10 +83,16 @@ fn row_of(entry: TableTool<'_>) -> Option<ListItem> {
     })
 }
 
-/// The card of one tool, folded: its cutter, what it is made of, where it came from.
+/// The card of one tool, folded: its number, its cutter, what it is made of, where it came from.
 fn card_of(shelves: &dyn ShelfDoor, entry: TableTool<'_>) -> Option<UiRow> {
     let readout = |caption, reads| UiRow::Readout(ReadoutRow { caption: MessageKey::Builtin(caption), reads });
     let rows = vec![
+        UiRow::Number(NumberRow {
+            id: RowCode::numbered(NUMBER_ROW, entry.id.raw())?,
+            caption: MessageKey::Builtin(key!("cam-tool-card-number")),
+            value: f64::from(entry.tool.number),
+            spec: number_spec(),
+        }),
         readout(key!("cam-tool-card-cutter"), described(&entry.tool.record.shape)),
         readout(key!("cam-tool-card-made-of"), made_of(entry.tool.record.made_of)),
         readout(key!("cam-tool-card-from"), origin_words(shelves, &entry.tool.origin)),

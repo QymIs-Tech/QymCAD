@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 
 use qymcad_doc::{BodyRef, ComponentRec, Id, Name, SideName};
 use qymcad_math::{Placement, Span3};
+use qymcad_toolpath::ToolNumber;
 use serde::{Deserialize, Serialize};
 
 use crate::id::IdCounter;
@@ -299,10 +300,44 @@ impl CamSection {
         self.tools.get(&id)
     }
 
-    /// The number a tool put in the table now is given: one past the highest held, 1 in an empty table.
+    /// The number a tool put in the table now is given: one past the highest held, 1 in an empty table; past the
+    /// highest number a tool takes, the lowest free.
     #[must_use]
     pub fn next_tool_number(&self) -> u32 {
-        self.tools().map(|entry| entry.tool.number).max().map_or(1, |most| most.saturating_add(1))
+        let past = self.tools().map(|entry| entry.tool.number).max().map_or(1, |most| most.saturating_add(1));
+        if past <= ToolNumber::MOST {
+            return past;
+        }
+        (1..=ToolNumber::MOST).find(|number| self.holder_of(*number).is_none()).unwrap_or(past)
+    }
+
+    /// `tool` AS THE TABLE WOULD HOLD IT for an operation: the tool held that is it; else the one held with the same
+    /// cutter, whatever number was asked - a cutter typed again is the same cutter, one of a library only the one copied
+    /// from there; else itself, given the next number where another cutter holds its own. The one rule a number is
+    /// given by.
+    #[must_use]
+    pub fn numbered(&self, tool: &CamTool) -> CamTool {
+        let held = |fits: &dyn Fn(&CamTool) -> bool| self.tools().map(|entry| entry.tool).find(|held| fits(held));
+        if let Some(one) = held(&|one| one.same(tool)).or_else(|| held(&|one| tool.is_known_as(one))) {
+            return one.clone();
+        }
+        let number = if self.holder_of(tool.number).is_some() { self.next_tool_number() } else { tool.number };
+        CamTool { number, ..tool.clone() }
+    }
+
+    /// The first tool of the table the controller knows by `number`.
+    #[must_use]
+    pub fn holder_of(&self, number: u32) -> Option<CamToolId> {
+        self.tools().find(|entry| entry.tool.number == number).map(|entry| entry.id)
+    }
+
+    /// Another tool of the number of the tool `id` that an operation cuts with: in a file of an older version, two
+    /// cutters the controller knows by one number.
+    #[must_use]
+    pub fn number_shared(&self, id: CamToolId) -> Option<CamToolId> {
+        let number = self.tool(id)?.number;
+        let cuts = |tool: CamToolId| self.operations().any(|entry| entry.op.tool == tool);
+        self.tools().find(|entry| entry.id != id && entry.tool.number == number && cuts(entry.id)).map(|entry| entry.id)
     }
 
     /// Puts `tool` under `id`, in place of the tool held there.

@@ -102,13 +102,13 @@ impl CutterShape {
         }
     }
 
-    /// WHETHER IT MAY DO `job`: the one table, for the check of an operation and for the list of its bar alike. An
-    /// end mill serves a wall and a line - it engraves by its flat, as an engraver of 1 mm does - a cone a line, a
-    /// drill a hole.
+    /// WHETHER IT MAY DO `job`: the one table, for the check of an operation and for the list of its bar alike. A flat
+    /// end mill serves a wall and the floor beside it, which a round tip leaves in ridges; every end mill and cone a
+    /// line - it runs with its centre on it - and a drill a hole.
     #[must_use]
     pub fn serves(&self, job: CutterUse) -> bool {
         match job {
-            CutterUse::Wall => self.class() == CutterClass::EndMill,
+            CutterUse::Wall => matches!(self, CutterShape::FlatEnd(_)),
             CutterUse::Engrave => matches!(self.class(), CutterClass::EndMill | CutterClass::Cone),
             CutterUse::Hole => self.class() == CutterClass::Drill,
         }
@@ -168,6 +168,29 @@ impl CutterShape {
         }
     }
 
+    /// THE CUTTER RUN WITH ITS CENTRE ON A LINE, as the strategy of a line takes it: the flat end mill it fits in - its
+    /// diameter, its flutes, and how deep it cuts: the length of the flutes, the height of the cone of a cone.
+    ///
+    /// # Errors
+    ///
+    /// [`InputRefusal::NotFlatEndMill`] for a drill; the refusal of the sizes of the cutter.
+    pub fn on_a_line(&self) -> Result<FlatEndMill, InputRefusal> {
+        let cone = |size: ConeSize| {
+            let height = (size.diameter.mm - size.tip.mm) / 2.0 / (size.included.to_radians() / 2.0).tan();
+            FlatEndMillSize { diameter: size.diameter, flutes: size.flutes, flute_length: Length::mm(height) }
+        };
+        if let Some(refused) = self.refused() {
+            return Err(refused);
+        }
+        match self {
+            CutterShape::FlatEnd(size) => FlatEndMill::new(*size),
+            CutterShape::BallEnd(size) => FlatEndMill::new(round_size(*size)),
+            CutterShape::BullNose(size) => FlatEndMill::new(round_size(size.size)),
+            CutterShape::VBit(size) | CutterShape::Chamfer(size) => FlatEndMill::new(cone(*size)),
+            CutterShape::Drill(_) => Err(InputRefusal::NotFlatEndMill),
+        }
+    }
+
     /// THE TWIST DRILL a drilling cuts with.
     ///
     /// # Errors
@@ -185,20 +208,20 @@ impl CutterShape {
     }
 }
 
+/// The sizes of a cutter with a round tip as those of the flat end mill it fits in.
+fn round_size(size: RoundTipSize) -> FlatEndMillSize {
+    FlatEndMillSize { diameter: size.diameter, flutes: size.flutes, flute_length: size.flute_length }
+}
+
 /// The sizes of a round tip, as the flat end mill of the same numbers is checked: one rule of diameter, flutes and
 /// flute length for every end mill.
 fn round_refused(size: RoundTipSize) -> Option<InputRefusal> {
-    let flat = FlatEndMillSize { diameter: size.diameter, flutes: size.flutes, flute_length: size.flute_length };
-    FlatEndMill::new(flat).err()
+    FlatEndMill::new(round_size(size)).err()
 }
 
 /// The corner of a bull nose: above zero and at most the radius of the end mill of its sizes.
 fn corner_refused(size: BullNoseSize) -> Option<InputRefusal> {
-    let flat = FlatEndMillSize {
-        diameter: size.size.diameter,
-        flutes: size.size.flutes,
-        flute_length: size.size.flute_length,
-    };
+    let flat = round_size(size.size);
     let radius = FlatEndMill::new(flat).ok()?.radius();
     let fits = size.corner.mm.is_finite() && size.corner.mm > 0.0 && size.corner.mm <= radius.mm;
     (!fits).then_some(InputRefusal::CornerPastRadius { corner: size.corner, radius })

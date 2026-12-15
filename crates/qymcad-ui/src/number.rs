@@ -59,13 +59,35 @@ pub enum NumberEvent {
     Cancel,
 }
 
+impl NumberEvent {
+    /// THE NUMBER SET, if one is, `field` following what was done as it asks: a commit or Esc ends the edit, so the
+    /// number held shows again.
+    pub fn followed(self, field: &mut FieldState) -> Option<f64> {
+        match self {
+            NumberEvent::Typing(next) => {
+                *field = next;
+                None
+            }
+            NumberEvent::Set(value) => {
+                field.follow(&FieldEvent::Cancel);
+                Some(value)
+            }
+            NumberEvent::Cancel => {
+                field.follow(&FieldEvent::Cancel);
+                None
+            }
+            NumberEvent::None => None,
+        }
+    }
+}
+
 /// The size of the glyph of a button in a box, points: a step of a number field, a held switch (the lock of a
 /// freedom), so the glyphs of one box are one size.
 pub(crate) const BOX_GLYPH: f32 = 14.0;
 
-/// Draws a number: the value field, the unit of its quantity, and the step buttons. The number is shown in its canonical
-/// text ([`Formula::literal`]) in the unit its quantity is shown in (per cent for a share), and a commit is judged
-/// again by the spec before it is answered as a number.
+/// Draws a number: the value field, the unit of its quantity, and the step buttons. The number is shown in its
+/// canonical text ([`Formula::literal`]) in the unit its quantity is shown in (per cent for a share), and a commit is
+/// judged again by the spec before it is answered as a number.
 pub fn number_field(ui: &mut Ui, view: &NumberView<'_>) -> NumberEvent {
     let spec = view.spec;
     let shown = view.value * qymcad_value::shown_per_stored(spec.quantity);

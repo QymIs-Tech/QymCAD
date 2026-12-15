@@ -10,7 +10,7 @@ use crate::cuts::operation_asked;
 use crate::drills::found_asked;
 use crate::named::{OperationSort, named, named_in};
 use crate::setups::{asked, machine_asked};
-use crate::tools::updated;
+use crate::tools::{renumbered, updated};
 use qymcad_cam::{
     Bring, CamOp, CamSection, CopyHeld, ImportAsk, ManualChangeAsk, OperationChangeAsk, OperationDraft, OperationId,
     OperationMoveAsk, PartCopyId, PartSource, PlanRow, RecordOp, ReimportAsk, RemoveAsk, Setup, SetupAsk,
@@ -56,11 +56,13 @@ pub(crate) enum CamStep {
     RemoveTool,
     /// Copy the cutter of the library the tool of the table named came from again, as the library holds it now.
     UpdateTool,
+    /// Give the tool of the table named another number.
+    NumberTool,
 }
 
 impl CamStep {
     /// Every step, in the order they are registered.
-    pub(crate) const ALL: [CamStep; 21] = [
+    pub(crate) const ALL: [CamStep; 22] = [
         CamStep::Import,
         CamStep::Reimport,
         CamStep::Remove,
@@ -82,6 +84,7 @@ impl CamStep {
         CamStep::FindHoles,
         CamStep::RemoveTool,
         CamStep::UpdateTool,
+        CamStep::NumberTool,
     ];
 
     /// The name of the step of the document it makes.
@@ -108,6 +111,7 @@ impl CamStep {
             CamStep::FindHoles => key!("cam-step-find-holes"),
             CamStep::RemoveTool => key!("cam-step-tool-remove"),
             CamStep::UpdateTool => key!("cam-step-tool-update"),
+            CamStep::NumberTool => key!("cam-step-tool-number"),
         }
     }
 
@@ -135,6 +139,7 @@ impl CamStep {
             CamStep::FindHoles => "find-holes",
             CamStep::RemoveTool => "tool-remove",
             CamStep::UpdateTool => "tool-update",
+            CamStep::NumberTool => "tool-number",
         }
     }
 }
@@ -324,6 +329,7 @@ impl CamSectionOp {
             CamStep::FindHoles => Ok(CamOp::Record(RecordOp::AddOperations(found_asked(request, read)?.operations()))),
             CamStep::RemoveTool => Ok(CamOp::Record(RecordOp::RemoveTool(named(request)?))),
             CamStep::UpdateTool => Ok(CamOp::Record(RecordOp::ChangeTool(updated(named(request)?, read)?))),
+            CamStep::NumberTool => Ok(CamOp::Record(RecordOp::ChangeTool(renumbered(named(request)?, request, held)?))),
         }
     }
 }
@@ -380,7 +386,8 @@ impl SectionOp for CamSectionOp {
             | CamStep::MoveOperation
             | CamStep::FindHoles
             | CamStep::RemoveTool
-            | CamStep::UpdateTool => Vec::new(),
+            | CamStep::UpdateTool
+            | CamStep::NumberTool => Vec::new(),
         }
     }
 

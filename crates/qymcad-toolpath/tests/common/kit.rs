@@ -4,8 +4,8 @@
 use qymcad_curve2::{Arc2, Bulge, Closure, Contour, Curve, EllipseArc2, Segment2, Sweep, TaggedEdge};
 use qymcad_math::{Angle, Length, Point2, Point3, Vec2, ring_area, tol};
 use qymcad_toolpath::{
-    Direction, Feed, FeedTable, FlatEndMill, FlatEndMillSize, Heights, HeightsSpec, Lead, LeadSize, Leads, Motion,
-    MoveKind, ProfileJob, Side, SpindleTurn, Start, StepDown, Toolpath,
+    Direction, Entry, Feed, FeedTable, FlatEndMill, FlatEndMillSize, Heights, HeightsSpec, Lead, LeadSize, Leads,
+    Motion, MoveKind, ProfileJob, Side, SpindleTurn, Start, StepDown, Toolpath,
 };
 
 /// A shape a profile is run round, by name.
@@ -177,6 +177,7 @@ pub(crate) fn job(chains: &[Contour<usize>], side: Side, direction: Direction, l
         stock_to_leave: Length::mm(0.0),
         feeds: feeds(),
         leads,
+        entry: Entry::Ramp,
         direction,
         spindle: SpindleTurn::Clockwise,
     }
@@ -242,17 +243,10 @@ pub(crate) fn wanted(direction: Direction, spindle: SpindleTurn) -> Hand {
 pub(crate) fn hands(path: &Toolpath, chains: &[Contour<usize>]) -> Vec<Hand> {
     let mut out = Vec::new();
     for leg in path.legs() {
-        let Start::At(from) = leg.start else { continue };
         if leg.step.kind() != MoveKind::Cut {
             continue;
         }
-        let start = Point2 { x: from.x, y: from.y };
-        let curve = match leg.step.motion() {
-            Motion::Rapid { to } | Motion::Line { to, .. } => {
-                Curve::Line(Segment2 { from: start, to: Point2 { x: to.x, y: to.y } })
-            }
-            Motion::Arc { arc, .. } => Curve::Round(arc.curve(from).expect("an arc move is an arc")),
-        };
+        let Some(curve) = seen_from_above(&leg) else { continue };
         let Some(way) = curve.tangent(0.5) else { continue };
         let middle = curve.at(0.5);
         let probe = middle + way.left().get() * 0.01;
@@ -260,6 +254,72 @@ pub(crate) fn hands(path: &Toolpath, chains: &[Contour<usize>]) -> Vec<Hand> {
     }
     out
 }
+
+/// The curve a fed move of `leg` draws seen from above.
+pub(crate) fn seen_from_above(leg: &qymcad_toolpath::Leg<'_>) -> Option<Curve> {
+    let Start::At(from) = leg.start else { return None };
+    Some(match leg.step.motion() {
+        Motion::Rapid { to } | Motion::Line { to, .. } => {
+            Curve::Line(Segment2 { from: Point2 { x: from.x, y: from.y }, to: Point2 { x: to.x, y: to.y } })
+        }
+        Motion::Arc { arc, .. } => Curve::Round(arc.curve(from).expect("an arc move is an arc")),
+    })
+}
+
+/// A cut made already: where it runs seen from above, and how deep.
+struct Made {
+    along: Curve,
+    z: f64,
+}
+
+/// The first place a cutter of `radius` goes straight down into material: a plunge ending under `top` with a place of
+/// its end, the middle or the rim, where no cut before it passed as deep. `None`: every way into the solid is a ramp.
+pub(crate) fn plunged_into_solid(path: &Toolpath, top: f64, radius: Length) -> Option<Point3> {
+    let radius = radius.mm;
+    let mut made: Vec<Made> = Vec::new();
+    for leg in path.legs() {
+        let to = leg.step.to();
+        match leg.step.kind() {
+            MoveKind::Cut => made.extend(seen_from_above(&leg).map(|along| Made { along, z: to.z })),
+            MoveKind::Plunge if to.z < top - tol::SAME_POINT.mm => {
+                let at = Point2 { x: to.x, y: to.y };
+                let cleared = |p: Point2| {
+                    made.iter().any(|one| {
+                        one.z <= to.z + tol::SAME_POINT.mm
+                            && one.along.nearest(p).point.distance(p) <= radius + tol::SAME_POINT.mm
+                    })
+                };
+                let rim = (0..12_u32).map(|k| {
+                    let turn = Angle::degrees(30.0 * f64::from(k));
+                    Point2 { x: at.x + radius * turn.cos(), y: at.y + radius * turn.sin() }
+                });
+                if !(cleared(at) && rim.into_iter().all(cleared)) {
+                    return Some(to);
+                }
+            }
+            MoveKind::Plunge
+            | MoveKind::Rapid
+            | MoveKind::Ramp
+            | MoveKind::LeadIn
+            | MoveKind::LeadOut
+            | MoveKind::Retract => {}
+        }
+    }
+    None
+}
+
+/// The steepest ramp of `path`: how far down a millimetre along it goes; zero with no ramp.
+pub(crate) fn steepest_ramp(path: &Toolpath) -> f64 {
+    let ramps = path.legs().filter(|leg| leg.step.kind() == MoveKind::Ramp);
+    let slopes = ramps.filter_map(|leg| {
+        let Start::At(from) = leg.start else { return None };
+        Some((from.z - leg.step.to().z) / seen_from_above(&leg)?.length())
+    });
+    slopes.fold(0.0, f64::max)
+}
+
+/// The slope an end mill goes down by: the tangent of 3 deg, and the rounding of it.
+pub(crate) const GENTLE: f64 = 0.0525;
 
 /// How many plunges the toolpath makes.
 pub(crate) fn plunges(path: &Toolpath) -> usize {

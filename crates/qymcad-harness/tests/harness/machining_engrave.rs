@@ -96,16 +96,16 @@ fn last_sketch(driver: &Driver) -> qymcad_doc::Id<qymcad_doc::SketchRec> {
 }
 
 /// A mark of a row of a list asked for: the words of the row, the words its mark says.
-struct MarkAsked<'a> {
+pub(crate) struct MarkAsked<'a> {
     /// The words of the row.
-    row: &'a str,
+    pub(crate) row: &'a str,
     /// The words the mark says under the pointer.
-    says: &'a str,
+    pub(crate) says: &'a str,
 }
 
 /// Whether a widget left of the words of the row on their line - the mark of a row of a list, before its icon - says
 /// what is asked under the pointer resting on it.
-fn marked_before(driver: &mut Driver, asked: &MarkAsked<'_>) -> bool {
+pub(crate) fn marked_before(driver: &mut Driver, asked: &MarkAsked<'_>) -> bool {
     let nodes = driver.harness().seen().nodes.clone();
     let row = Some(asked.row);
     let Some(at) = nodes.iter().find(|node| node.label.as_deref() == row).and_then(|node| node.bounds) else {

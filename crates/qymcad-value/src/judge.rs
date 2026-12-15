@@ -28,6 +28,10 @@ pub enum Quantity {
     Share,
     /// A scale factor applied to a size.
     Scale,
+    /// A feed in millimetres a minute: how fast a cutter goes through the material.
+    Feed,
+    /// A speed of a spindle in turns a minute.
+    Turns,
     /// A number with no unit.
     Plain,
 }
@@ -142,9 +146,10 @@ impl ValueSpec {
     /// The number `value` judged against this spec: the value itself when it is taken.
     ///
     /// The checks run in a fixed order, so one number gets one answer: not finite, then zero, then a fraction, then
-    /// the range. Zero under [`ZeroRule::Point`] is taken as zero, below the range. Zero, whole numbers and the range ends are compared within [`tol::VALUE`], so a formula that lands
-    /// a rounding off its intent (`0.1*30` is 4e-15 off 3) is taken: a whole number is returned rounded, and a
-    /// number within the tolerance outside an end is returned as that end.
+    /// the range. Zero under [`ZeroRule::Point`] is taken as zero, below the range. Zero, whole numbers and the range
+    /// ends are compared within [`tol::VALUE`], so a formula that lands a rounding off its intent (`0.1*30` is 4e-15
+    /// off 3) is taken: a whole number is returned rounded, and a number within the tolerance outside an end is
+    /// returned as that end.
     ///
     /// # Errors
     ///

@@ -17,13 +17,13 @@ use qymcad_cam::{
     Bring, CamOp, CamRefusal, CamSection, CamTool, ChainEdge, ChainTaken, ContourRecord, ContourSide, CopyHeld,
     CurveRun, CurvesTaken, CycleBack, DrillCycleKind, DrillInput, DrillRecord, EngraveRecord, HeightAt, HeightFrom,
     HoleEndKept, HoleTaken, HolesTaken, ImportAsk, ImportedPart, IslandTaken, OpLeads, OperationInput, OperationKind,
-    OperationParts, PartSource, PathInput, PathWork, PocketInput, PocketRecord, SetupLaid, SketchSource, apply,
-    contour_path, drill_cycles, operation_path, pocket_path,
+    OperationParts, PartSource, PathInput, PathWork, PocketInput, PocketRecord, SetupLaid, SketchSource, ToolOrigin,
+    apply, contour_path, drill_cycles, operation_path, pocket_path,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, IdAlloc, Name, NameId};
 use qymcad_math::{Angle, Bits128, Frame3, Length, Placement, Point2, Point3, Rotation3, Span3, Unit3, Vec3, tol};
-use qymcad_toolpath::{Direction, RunKind};
+use qymcad_toolpath::{Direction, DrillSpec, InputRefusal, RunKind, TwistDrillSize};
 
 /// The side of the square chain on the top of the part, mm.
 const SIDE: f64 = 20.0;
@@ -382,6 +382,17 @@ fn holes() -> HolesTaken {
     }
 }
 
+/// The bottom of a hole of [`holes`] whose mouth stands at `mouth`, written out: 1 mm and the point past a hole that
+/// comes out, the full diameter down to the end of the point a drill left, the floor of a flat one.
+fn bottom_under(mouth: f64, end: HoleEndKept) -> f64 {
+    let tip = drill_of(6.0).twist_drill().expect("a drill").tip_length().mm;
+    match end {
+        HoleEndKept::Through => mouth - HEIGHT - 1.0 - tip,
+        HoleEndKept::Tip { .. } => mouth - 3.0 - 1.8,
+        HoleEndKept::Flat => mouth - 4.0,
+    }
+}
+
 /// Every cycle and return of the drilling of the two holes, on the part turned about Z by `turn`.
 fn every_drilling_of_the_part(turn: f64) -> Result<(), TestCaseError> {
     let placed = Placement {
@@ -402,7 +413,6 @@ fn every_drilling_of_the_part(turn: f64) -> Result<(), TestCaseError> {
             let what = format!("{cycle:?} {back:?} {turn}");
             let drilled = drill_cycles(DrillInput { drill: &record, tool: &drill_of(6.0), setup, part: &part })
                 .map_err(|refused| TestCaseError::fail(format!("{what}: {refused:?}")))?;
-            let tip = drill_of(6.0).twist_drill().expect("a drill").tip_length().mm;
             for hole in &record.holes.holes {
                 let world = placed.point(hole.top);
                 let at = Point2 { x: world.x - setup.zero.x, y: world.y - setup.zero.y };
@@ -412,20 +422,15 @@ fn every_drilling_of_the_part(turn: f64) -> Result<(), TestCaseError> {
                     .find(|cycle| cycle.spec().holes.iter().any(|p| p.distance(at) <= tol::HELD.mm))
                     .ok_or_else(|| TestCaseError::fail(format!("{what}: a hole not drilled at its place")))?;
                 let mouth = world.z - setup.zero.z;
-                // the expected bottoms written out: 1 mm and the point past a hole that comes out, the full diameter
-                // down to the end of the point a drill left, the floor of a flat one
-                let bottom = match hole.end {
-                    HoleEndKept::Through => mouth - 10.0 - 1.0 - tip,
-                    HoleEndKept::Tip { .. } => mouth - 3.0 - 1.8,
-                    HoleEndKept::Flat => mouth - 4.0,
-                };
+                let bottom = bottom_under(mouth, hole.end);
                 let spec = cycle.spec();
                 prop_assert!(
                     (spec.bottom - bottom).abs() <= tol::HELD.mm,
                     "{what}: bottom {} not {bottom}",
                     spec.bottom
                 );
-                prop_assert!((spec.retract - (mouth + 2.0)).abs() <= tol::HELD.mm, "{what}: retract {}", spec.retract);
+                // 2 mm over the stock, which stands 5 mm over the holes with its top at the zero
+                prop_assert!((spec.retract - 2.0).abs() <= tol::HELD.mm, "{what}: retract {}", spec.retract);
             }
         }
     }
@@ -557,6 +562,30 @@ proptest! {
     }
 }
 
+#[test]
+fn a_drill_is_refused_where_its_flutes_end() {
+    let part = part_placed(Placement::IDENTITY);
+    let setup = setup_of(Placement::IDENTITY);
+    // the deepest of the holes is the one that comes out: the part, 1 mm past it and the point
+    let deepest = -bottom_under(0.0, HoleEndKept::Through);
+    let size = TwistDrillSize {
+        diameter: Length::mm(6.0),
+        tip_angle: Angle::degrees(118.0),
+        flute_length: Length::mm(deepest),
+    };
+    let drill = |flutes: f64| {
+        let size = TwistDrillSize { flute_length: Length::mm(flutes), ..size };
+        let tool = CamTool::drill(2, size, ToolOrigin::Typed);
+        drill_cycles(DrillInput { drill: &drilling(), tool: &tool, setup, part: &part }).map(|_| ())
+    };
+    assert_eq!(drill(deepest + 0.01), Ok(()), "flutes as long as the hole is deep drill it");
+    let short = drill(deepest - 0.01);
+    assert!(
+        matches!(short, Err(CamRefusal::Value { value: InputRefusal::DeeperThanFlutes { .. } })),
+        "flutes shorter than the hole is deep: {short:?}"
+    );
+}
+
 /// An operation of the part cut from below: what it is, its kind, its tool.
 struct Cut {
     /// What it is.
@@ -595,11 +624,14 @@ fn a_drilling_and_a_contour_from_the_bottom_cut_the_part_turned_over() {
         hole.down = Unit3::Z;
     }
     let cycles = drill(&turned).expect("the holes of the bottom drilled");
-    let mouth = -5.0;
+    for hole in &turned.holes.holes {
+        let bottom = bottom_under(-5.0, hole.end);
+        let at_it = |spec: &DrillSpec| (spec.bottom - bottom).abs() <= tol::HELD.mm;
+        assert!(cycles.cycles.iter().any(|cycle| at_it(cycle.spec())), "no hole of the bottom drilled to {bottom}");
+    }
     for cycle in &cycles.cycles {
         let spec = cycle.spec();
-        let at = spec.retract - drilling().heights.feed_above.mm;
-        assert!((at - mouth).abs() <= tol::SAME_POINT.mm, "the mouth of a hole of the bottom: {at}, not {mouth}");
+        assert!((spec.retract - 2.0).abs() <= tol::HELD.mm, "the retract {} is not over the stock", spec.retract);
         for at in &spec.holes {
             let world = setup.frame.point(Point3 { x: at.x, y: at.y, z: 0.0 });
             assert!(world.x >= 0.0 && world.x <= SIDE && world.y >= 0.0 && world.y <= SIDE, "a hole off the part");

@@ -173,6 +173,11 @@ fn input_cases() -> Vec<Reached> {
         Reached { said: refused(mill(6.0, 0, 10.0)), key: "toolpath-no-flutes", tone: Tone::Refusal },
         Reached { said: refused(mill(6.0, 2, 0.0)), key: "toolpath-flute-length-not-positive", tone: Tone::Refusal },
         Reached { said: refused(ToolNumber::new(0)), key: "toolpath-tool-number-zero", tone: Tone::Refusal },
+        Reached {
+            said: refused(ToolNumber::new(ToolNumber::MOST + 1)),
+            key: "toolpath-tool-number-past-most",
+            tone: Tone::Refusal,
+        },
         Reached { said: refused(step(0.0)), key: "toolpath-step-down-not-positive", tone: Tone::Refusal },
         Reached {
             said: refused(TwistDrill::new(TwistDrillSize {
@@ -362,7 +367,7 @@ fn profile_cases() -> Vec<Reached> {
             tone: Tone::Refusal,
         },
         Reached {
-            said: refused(with(&block, Side::Inside, Leads { lead_in: long, lead_out: Lead::Direct })),
+            said: refused(with(&block, Side::Inside, Leads { lead_in: Lead::Direct, lead_out: long })),
             key: "toolpath-profile-lead-hits-part",
             tone: Tone::Refusal,
         },
@@ -389,7 +394,7 @@ fn a_profile_refusal_is_the_one_asked_not_merely_some_refusal() {
     let block = [square(30.0)];
     let long = Lead::Straight(LeadSize::new(Length::mm(25.0)).expect("a lead"));
     let refused =
-        job(&block, Side::Inside, Direction::Climb, Leads { lead_in: long, lead_out: Lead::Direct }).toolpath();
+        job(&block, Side::Inside, Direction::Climb, Leads { lead_in: Lead::Direct, lead_out: long }).toolpath();
     assert_eq!(refused, Err(ProfileRefusal::LeadHitsPart { chain: 0 }));
     let mut unknown = job(&block, Side::Outside, Direction::Climb, direct());
     unknown.stock_to_leave = Length::mm(f64::NAN);

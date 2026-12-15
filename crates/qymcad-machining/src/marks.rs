@@ -17,6 +17,7 @@ use qymcad_raster::{
 use qymcad_tool::{BenchView, SectionCode, ViewOver};
 use qymcad_view::{ArrowAt, Camera, ScreenVec};
 
+use crate::path_view::{PathSeen, path_seen};
 use crate::section::held_in;
 
 /// The number of the layout of the setups among the layouts drawn over the view: the tool's handles are 1, the
@@ -60,11 +61,13 @@ impl SetupMarks {
             marks.extend(stock_marks(laid));
             marks.extend(zero_marks(camera, laid, entry.setup.offset.index()));
         }
-        // the path of every operation, as the preview of its tool drew it; a path refused is drawn as nothing. The
-        // operation the tool in hand changes is shown by its preview, as it will stand.
+        // the path of every operation, as the preview of its tool drew it; a path refused is said on its row of the
+        // plan. The operation the tool in hand changes is shown by its preview, as it will stand.
         let changed = view.reopened.and_then(crate::named::record_of::<qymcad_cam::OperationId>).map(|named| named.id);
         for entry in section.operations().filter(|entry| Some(entry.id) != changed) {
-            marks.extend(crate::path_view::path_at_rest(entry.op, &section, view.facts).iter().cloned());
+            if let PathSeen::Laid(runs) = path_seen(entry.op, &section, view.facts) {
+                marks.extend(runs.iter().cloned());
+            }
         }
         (!marks.is_empty()).then_some(SetupMarks { marks })
     }

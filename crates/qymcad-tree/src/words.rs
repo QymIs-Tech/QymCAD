@@ -42,9 +42,8 @@ impl Numbers<'_> {
 }
 
 /// A number of `quantity` as an argument of a phrase: a length as digits alone in millimetres, an angle in
-/// degrees with the person's decimals, a count whole, a share in per cent to a tenth, any other number with three digits
-/// at most. The one door of
-/// digits is the words crate's: the tree only says which quantity a number is.
+/// degrees with the person's decimals, a count whole, a share in per cent to a tenth, any other number with three
+/// digits at most. The one door of digits is the words crate's: the tree only says which quantity a number is.
 fn number(quantity: Quantity, value: f64) -> Arg {
     match quantity {
         Quantity::Length => Arg::length_digits(value),
@@ -57,6 +56,7 @@ fn number(quantity: Quantity, value: f64) -> Arg {
                 .unwrap_or(value),
             precision: Precision::Tenths,
         }),
+        Quantity::Feed | Quantity::Turns => Arg::Number(Measure { value, precision: Precision::Tenths }),
         Quantity::Ratio | Quantity::Scale | Quantity::Plain => {
             Arg::Number(Measure { value, precision: Precision::Thousandths })
         }

@@ -40,7 +40,7 @@ mod v4;
 
 pub use codec::{SECTION_VERSION, read_section, write_section};
 pub use drill::{
-    CycleBack, DrillBottom, DrillCycleKind, DrillCycles, DrillHeights, DrillInput, DrillRates, DrillRecord,
+    CycleBack, DeepHole, DrillBottom, DrillCycleKind, DrillCycles, DrillHeights, DrillInput, DrillRates, DrillRecord,
     DrillValues, HoleEndKept, HoleTaken, HolesTaken, drill_cycles,
 };
 pub use engrave::{CurveRun, CurvesTaken, EngraveRecord, FIRST_DEPTH, SketchPick, SketchSource, runs_print};

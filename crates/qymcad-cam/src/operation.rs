@@ -371,9 +371,12 @@ impl OpRates {
     /// The rates of a fresh contour: 1000 mm/min along, 300 down, 18 000 rpm - a router's spindle and a feed a 6 mm
     /// cutter takes in wood.
     pub const DEFAULT: OpRates = OpRates { cut: 1000.0, plunge: 300.0, spindle: 18_000.0 };
+    /// The rates of a fresh engraving: 400 mm/min along, 100 down, 18 000 rpm - an engraver of 1 mm in wood.
+    pub const ENGRAVER: OpRates = OpRates { cut: 400.0, plunge: 100.0, spindle: 18_000.0 };
 }
 
-/// How every pass is entered and left: one choice for both ends.
+/// How every pass is entered and left: one choice for both ends. A pass entered down a ramp begins on its course, so
+/// of these it takes the end off it alone.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum OpLeads {
     /// Down onto the path and up off it.
@@ -464,7 +467,7 @@ impl ContourRecord {
     ///
     /// The refusal of the first maker that refuses.
     pub fn job_values(&self, tool: &CamTool) -> Result<JobValues, InputRefusal> {
-        JobValues::of(CutAsk { tool, step_down: self.step_down, rates: self.rates })
+        JobValues::of(CutAsk { tool, cutter: tool.mill()?, step_down: self.step_down, rates: self.rates })
     }
 
     /// The leads of the record as the toolpath takes them: one choice for both ends of every pass.
@@ -559,7 +562,7 @@ impl PocketRecord {
     ///
     /// The refusal of the first maker that refuses.
     pub fn job_values(&self, tool: &CamTool) -> Result<JobValues, InputRefusal> {
-        JobValues::of(CutAsk { tool, step_down: self.step_down, rates: self.rates })
+        JobValues::of(CutAsk { tool, cutter: tool.mill()?, step_down: self.step_down, rates: self.rates })
     }
 }
 
@@ -568,6 +571,8 @@ impl PocketRecord {
 pub(crate) struct CutAsk<'a> {
     /// The tool.
     pub(crate) tool: &'a CamTool,
+    /// Its cutter as the strategy of the record takes it.
+    pub(crate) cutter: FlatEndMill,
     /// The step down.
     pub(crate) step_down: Length,
     /// The rates.
@@ -594,7 +599,7 @@ impl JobValues {
     /// read, the path computed and the program written alike.
     pub(crate) fn of(ask: CutAsk<'_>) -> Result<JobValues, InputRefusal> {
         Ok(JobValues {
-            tool: ask.tool.mill()?,
+            tool: ask.cutter,
             number: ask.tool.tool_number()?,
             step_down: StepDown::new(ask.step_down)?,
             feeds: FeedTable { cut: Feed::new(ask.rates.cut)?, plunge: Feed::new(ask.rates.plunge)? },

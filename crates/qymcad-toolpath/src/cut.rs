@@ -1,28 +1,16 @@
-//! The moves and the checks every strategy lays alike: the depth against the flutes, how far the centre keeps from a
+//! The moves and the checks every strategy lays alike: how far the centre keeps from a
 //! wall, the way round a loop for a cutter standing on a side of it, a rapid, a fed move along a piece at a level, and
 //! one pass down, along and up. The one job owned here: what the profile and the pocket share, laid one way.
 
 use qymcad_curve2::OffsetSide;
 use qymcad_math::{Length, Point2, Point3, tol};
 
+use crate::entry::{Descent, Entry, plunge, ramp};
 use crate::piece::{Piece, turn_of};
 use crate::{
     ArcTo, Direction, FeedRef, FlatEndMill, Heights, InputRefusal, Motion, Move, MoveKind, MoveRefusal, SpindleTurn,
-    ToolpathWriter,
+    StepDown, ToolpathWriter,
 };
-
-/// Whether the depth of `heights` stays within the flutes of `tool`.
-///
-/// # Errors
-///
-/// [`InputRefusal::DeeperThanFlutes`]: the shank would rub the wall.
-pub(crate) fn within_flutes(heights: Heights, tool: FlatEndMill) -> Result<(), InputRefusal> {
-    let depth = heights.depth();
-    if depth.mm > tool.flute_length().mm + tol::SAME_POINT.mm {
-        return Err(InputRefusal::DeeperThanFlutes { depth, flute_length: tool.flute_length() });
-    }
-    Ok(())
-}
 
 /// How far the centre of `tool` keeps from a wall it cuts beside, leaving `stock` on it: its radius and the stock, mm.
 ///
@@ -80,44 +68,83 @@ pub(crate) fn way_round(direction: Direction, spindle: SpindleTurn, stand: Stand
     }
 }
 
-/// Pieces fed as one kind of move.
+/// The material of one pass: from the level the pass before left to its own.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Layer {
+    /// The level the material stands at: the top of the cut, or the level of the pass before.
+    pub(crate) above: f64,
+    /// The level of the pass.
+    pub(crate) z: f64,
+}
+
+/// THE LAYERS OF A CUT, from the top down: the levels of [`Heights::levels`], each with the one above it.
+///
+/// # Errors
+///
+/// The refusal of [`Heights::levels`].
+pub(crate) fn layers(heights: Heights, step: StepDown) -> Result<Vec<Layer>, InputRefusal> {
+    let mut above = heights.top();
+    let levels = heights.levels(step)?.into_iter();
+    Ok(levels.map(|z| Layer { above: std::mem::replace(&mut above, z), z }).collect())
+}
+
+/// One pass at a level: where it goes down and comes up, the leads and the course it is fed along, its layer, how it
+/// enters the material and the retract plane it goes down from and up to.
+pub(crate) struct Pass<'a> {
+    /// Where the cutter goes down.
+    pub(crate) down: Point2,
+    /// Where it rises.
+    pub(crate) up: Point2,
+    /// The pieces that bring it onto the course; none for a ramp.
+    pub(crate) lead_in: &'a [Piece],
+    /// The course cut.
+    pub(crate) course: &'a [Piece],
+    /// The pieces that take it off the course.
+    pub(crate) lead_out: &'a [Piece],
+    /// The layer it cuts.
+    pub(crate) layer: Layer,
+    /// How it enters the material: a ramp asks a closed course.
+    pub(crate) entry: Entry,
+    /// The retract plane.
+    pub(crate) retract: f64,
+}
+
+/// THE MOVES OF ONE PASS: a rapid over its start at the retract plane, the way down into the material, the course cut
+/// level, the rise to the retract plane over its end. Straight down it goes to its level and is led onto the course
+/// there; by a ramp it comes down over the start of the course to the level above, where the pass before cut, and goes
+/// on down along the course, with no lead: beside the course the material stands whole.
+pub(crate) fn pass(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<(), MoveRefusal> {
+    let Layer { above, z } = pass.layer;
+    writer.push(rapid(MoveKind::Rapid, Point3::at(pass.down, pass.retract))?)?;
+    match pass.entry {
+        Entry::Plunge => {
+            plunge(writer, Point3::at(pass.down, z))?;
+            run(writer, Along { kind: MoveKind::LeadIn, pieces: pass.lead_in, z })?;
+        }
+        Entry::Ramp => {
+            plunge(writer, Point3::at(pass.down, above))?;
+            ramp(writer, Descent { course: pass.course, above, z })?;
+        }
+    }
+    run(writer, Along { kind: MoveKind::Cut, pieces: pass.course, z })?;
+    run(writer, Along { kind: MoveKind::LeadOut, pieces: pass.lead_out, z })?;
+    writer.push(rapid(MoveKind::Retract, Point3::at(pass.up, pass.retract))?)
+}
+
+/// Pieces fed level as one kind of move.
+#[derive(Clone, Copy)]
 pub(crate) struct Along<'a> {
     /// The kind of every move along them.
     pub(crate) kind: MoveKind,
     /// The pieces, in the order run.
     pub(crate) pieces: &'a [Piece],
-}
-
-/// One pass at a level: where it goes down and comes up, the pieces it is fed along in their order, its level and the
-/// retract plane it goes down from and up to.
-pub(crate) struct Pass<'a> {
-    /// Where the cutter plunges.
-    pub(crate) down: Point2,
-    /// Where it rises.
-    pub(crate) up: Point2,
-    /// The pieces fed, each run as its kind.
-    pub(crate) along: &'a [Along<'a>],
     /// The level.
     pub(crate) z: f64,
-    /// The retract plane.
-    pub(crate) retract: f64,
 }
 
-/// THE MOVES OF ONE PASS: a rapid over its start at the retract plane, the plunge to its level, every piece fed as its
-/// kind, the rise to the retract plane over its end.
-pub(crate) fn pass(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<(), MoveRefusal> {
-    writer.push(rapid(MoveKind::Rapid, Point3::at(pass.down, pass.retract))?)?;
-    writer.push(Move::new(
-        MoveKind::Plunge,
-        Motion::Line { to: Point3::at(pass.down, pass.z), feed: FeedRef::Plunge },
-    )?)?;
-    for along in pass.along {
-        for piece in along.pieces {
-            writer.push(fed(along.kind, *piece, pass.z)?)?;
-        }
-    }
-    writer.push(rapid(MoveKind::Retract, Point3::at(pass.up, pass.retract))?)?;
-    Ok(())
+/// The fed moves of `along`, piece after piece.
+pub(crate) fn run(writer: &mut ToolpathWriter, along: Along<'_>) -> Result<(), MoveRefusal> {
+    along.pieces.iter().try_for_each(|piece| writer.push(fed(along.kind, *piece, along.z)?))
 }
 
 /// A rapid of `kind` to `to`.
@@ -125,14 +152,14 @@ pub(crate) fn rapid(kind: MoveKind, to: Point3) -> Result<Move, MoveRefusal> {
     Move::new(kind, Motion::Rapid { to })
 }
 
-/// The fed move of `kind` along `piece` at the level `z`, at the cutting feed.
+/// The fed move of `kind` along `piece` to the level `z`: a ramp at the feed into the material, any other at the
+/// cutting feed.
 pub(crate) fn fed(kind: MoveKind, piece: Piece, z: f64) -> Result<Move, MoveRefusal> {
+    let feed = if kind == MoveKind::Ramp { FeedRef::Plunge } else { FeedRef::Cut };
     let to = Point3::at(piece.end(), z);
     let motion = match piece {
-        Piece::Line(_) => Motion::Line { to, feed: FeedRef::Cut },
-        Piece::Arc(arc) => {
-            Motion::Arc { arc: ArcTo { to, centre: arc.centre, turn: turn_of(arc) }, feed: FeedRef::Cut }
-        }
+        Piece::Line(_) => Motion::Line { to, feed },
+        Piece::Arc(arc) => Motion::Arc { arc: ArcTo { to, centre: arc.centre, turn: turn_of(arc) }, feed },
     };
     Move::new(kind, motion)
 }

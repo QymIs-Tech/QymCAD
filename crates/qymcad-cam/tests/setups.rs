@@ -22,8 +22,8 @@ use qymcad_cam::{
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::SideName;
 use qymcad_home::ResourceId;
-use qymcad_math::{Bits128, Frame3, Length, Point2, Point3, Span3, Vec3, tol};
-use qymcad_toolpath::InputRefusal;
+use qymcad_math::{Angle, Bits128, Frame3, Length, Point2, Point3, Span3, Vec3, tol};
+use qymcad_toolpath::{InputRefusal, TwistDrillSize};
 
 fn point(range: std::ops::Range<f64>) -> impl Strategy<Value = Point3> {
     (range.clone(), range.clone(), range).prop_map(|(x, y, z)| Point3 { x, y, z })
@@ -367,6 +367,10 @@ fn a_section_of_versions_three_and_four_reads_with_its_cutters_folded_into_the_t
     let Made::Setup(setup) = made.made else { panic!("a setup made") };
     let mill = CamTool::fresh_end_mill();
     let narrow = mill.with_diameter(Length::mm(4.0));
+    // a drill of flutes of its own, 30 mm: a fresh one of 4 mm has 43
+    let size =
+        TwistDrillSize { diameter: Length::mm(4.0), tip_angle: Angle::degrees(118.0), flute_length: Length::mm(30.0) };
+    let short = CamTool::drill(2, size, ToolOrigin::Typed);
     let drafts = [
         OperationDraft {
             setup,
@@ -389,12 +393,7 @@ fn a_section_of_versions_three_and_four_reads_with_its_cutters_folded_into_the_t
             tool: narrow.clone(),
             kind: OperationKind::Pocket(PocketRecord::of(chain(parts[0], 4), Vec::new(), &narrow)),
         },
-        OperationDraft {
-            setup,
-            name: None,
-            tool: CamTool::fresh_drill(Length::mm(4.0)),
-            kind: OperationKind::Drill(single_hole(parts[0])),
-        },
+        OperationDraft { setup, name: None, tool: short, kind: OperationKind::Drill(single_hole(parts[0])) },
         OperationDraft {
             setup,
             name: None,
@@ -424,6 +423,9 @@ fn a_section_of_versions_three_and_four_reads_with_its_cutters_folded_into_the_t
         assert_eq!(read.tools().count(), 4, "version {version}: the cutters are not folded into four tools");
         let ops: Vec<_> = read.operations().map(|entry| entry.op.clone()).collect();
         assert_eq!(ops.len(), 5);
+        // the cutters of 6, 4 and 1 mm all stand under T1, the drill alone under T2
+        assert!(read.number_shared(ops[0].tool).is_some(), "version {version}: two cutters of T1 are not told of");
+        assert_eq!(read.number_shared(ops[3].tool), None, "version {version}: the one tool of T2 is told of");
         assert_eq!(ops[0].tool, ops[1].tool, "the two contours of one cutter name two tools");
         assert_ne!(ops[0].tool, ops[2].tool, "the pocket of a narrower cutter names the tool of the contours");
         for (op, draft) in ops.iter().zip(&drafts) {
@@ -486,7 +488,15 @@ fn a_tool_of_the_table_is_changed_for_every_operation_naming_it_and_taken_out_on
         ToolRow { op: change(far, mill.clone()), refused: CamRefusal::NoSuchTool { tool: far } },
         ToolRow { op: change(mill_id, mill.clone()), refused: CamRefusal::ToolUnchanged { tool: mill_id } },
         // the contour cut by a drill, the hole of 4 by a drill of 6
-        ToolRow { op: change(mill_id, CamTool::fresh_drill(Length::mm(3.5))), refused: CamRefusal::ToolNotFit },
+        ToolRow {
+            op: change(mill_id, CamTool { number: mill.number, ..CamTool::fresh_drill(Length::mm(3.5)) }),
+            refused: CamRefusal::ToolNotFit,
+        },
+        // the number of the drill, which stands in one pocket of the magazine
+        ToolRow {
+            op: change(mill_id, CamTool { number: drill.number, ..mill.clone() }),
+            refused: CamRefusal::NumberHeld { number: drill.number },
+        },
         ToolRow {
             op: change(drill_id, CamTool::fresh_drill(Length::mm(6.0))),
             refused: CamRefusal::DrillWiderThanHole { drill: Length::mm(6.0), hole: Length::mm(4.0) },

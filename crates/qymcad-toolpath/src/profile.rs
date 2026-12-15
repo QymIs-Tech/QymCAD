@@ -12,19 +12,20 @@
 //! turns both round.
 //!
 //! The moves of one chain: a rapid to the start of the lead at the clearance height, down to the retract height,
-//! then for every level a plunge, the lead in, the loop or run, the lead out and a rapid up to the retract height;
-//! after the chain up to the clearance height. A closed loop begins at the middle of its longest piece.
+//! then for every level the way down - a ramp along a closed loop, a plunge and the lead in for a run or a cutter that
+//! cuts at its point - the loop or run, the lead out and a rapid up to the retract height; after the chain up to the
+//! clearance height. A closed loop begins at the middle of its longest piece.
 
 mod lead;
 
 use qymcad_curve2::{Closure, Contour, LineJoints, Offset, OffsetRefusal, OffsetSide, Winding};
 use qymcad_math::{Length, Point2, Point3, tol};
 
-use crate::cut::{Along, Pass, Stand, Way, other, rapid, way_round};
+use crate::cut::{Layer, Pass, Stand, Way, layers, other, rapid, way_round};
 use crate::piece::{Piece, begun_mid_longest, pieces_of, reversed};
 use crate::{
-    FeedTable, FlatEndMill, Heights, InputRefusal, Lead, Leads, MoveKind, MoveRefusal, SpindleTurn, StepDown, Toolpath,
-    ToolpathWriter,
+    Entry, FeedTable, FlatEndMill, Heights, InputRefusal, Lead, Leads, MoveKind, MoveRefusal, SpindleTurn, StepDown,
+    Toolpath, ToolpathWriter,
 };
 use lead::{Band, Meet, lead_in, lead_out};
 
@@ -74,6 +75,8 @@ pub struct ProfileJob<'a, T: Copy> {
     pub feeds: FeedTable,
     /// The leads into and out of every pass.
     pub leads: Leads,
+    /// How every pass goes down into the material; along an open chain always straight down.
+    pub entry: Entry,
     /// Climb or conventional.
     pub direction: Direction,
     /// The way the spindle turns, which decides the way round for a direction.
@@ -92,6 +95,8 @@ struct Course {
     /// The place of its chain in the list.
     chain: usize,
     pieces: Vec<Piece>,
+    /// Whether it comes back to where it begins.
+    closure: Closure,
     /// The side of the motion the air is on; `None` for a course run on the chain.
     air: Option<OffsetSide>,
 }
@@ -114,20 +119,21 @@ impl<T: Copy> ProfileJob<'_, T> {
     ///
     /// # Errors
     ///
-    /// [`ProfileRefusal::NoChains`] for no chain; [`ProfileRefusal::Input`] with [`InputRefusal::DeeperThanFlutes`] for a
-    /// depth past the flutes; [`ProfileRefusal::StockOnCentreline`], [`ProfileRefusal::Input`] with
-    /// [`InputRefusal::StockPastTool`] and [`ProfileRefusal::LeadOnCentreline`] for stock or leads the side cannot take;
-    /// [`ProfileRefusal::SideOfOpenChain`] for outside or inside asked of an open chain; [`ProfileRefusal::ToolTooBig`] where nothing of a chain is left
-    /// for the cutter; [`ProfileRefusal::LeadHitsPart`] for a lead that cuts into a chain;
-    /// [`ProfileRefusal::Input`] for a stock not finite or too many passes; [`ProfileRefusal::Move`],
-    /// [`ProfileRefusal::Offset`] and [`ProfileRefusal::PieceNotLaid`] for a fault of the strategy.
+    /// [`ProfileRefusal::NoChains`] for no chain; [`ProfileRefusal::Input`] with [`InputRefusal::DeeperThanFlutes`] for
+    /// a depth past the flutes; [`ProfileRefusal::StockOnCentreline`], [`ProfileRefusal::Input`] with
+    /// [`InputRefusal::StockPastTool`] and [`ProfileRefusal::LeadOnCentreline`] for stock or leads the side cannot
+    /// take; [`ProfileRefusal::SideOfOpenChain`] for outside or inside asked of an open chain;
+    /// [`ProfileRefusal::ToolTooBig`] where nothing of a chain is left for the cutter; [`ProfileRefusal::LeadHitsPart`]
+    /// for a lead that cuts into a chain; [`ProfileRefusal::Input`] for a stock not finite or too many passes;
+    /// [`ProfileRefusal::Move`], [`ProfileRefusal::Offset`] and [`ProfileRefusal::PieceNotLaid`] for a fault of the
+    /// strategy.
     pub fn toolpath(&self) -> Result<Toolpath, ProfileRefusal> {
         if self.chains.is_empty() {
             return Err(ProfileRefusal::NoChains);
         }
-        crate::cut::within_flutes(self.heights, self.tool).map_err(ProfileRefusal::Input)?;
+        self.tool.reaches(self.heights.depth()).map_err(ProfileRefusal::Input)?;
         let keep = self.keep()?;
-        let levels = self.heights.levels(self.step_down).map_err(ProfileRefusal::Input)?;
+        let levels = layers(self.heights, self.step_down).map_err(ProfileRefusal::Input)?;
         let mut courses: Vec<Course> = Vec::new();
         for (index, chain) in self.chains.iter().enumerate() {
             courses.extend(self.courses(index, chain, keep)?);
@@ -230,7 +236,8 @@ impl<T: Copy> ProfileJob<'_, T> {
                 Way::Against => other(side),
             }),
         };
-        Some(Course { chain, pieces: begun_mid_longest(pieces, along.closure())?, air })
+        let closure = along.closure();
+        Some(Course { chain, pieces: begun_mid_longest(pieces, closure)?, closure, air })
     }
 
     /// The leads of a course and where the cutter comes down and goes up; `None` where a lead cuts into a chain or
@@ -244,7 +251,10 @@ impl<T: Copy> ProfileJob<'_, T> {
                 let enter = Meet { at: first.start(), way: first.way_at_start()?, air };
                 let leave = Meet { at: last.end(), way: last.way_at_end()?, air };
                 LeadPieces {
-                    lead_in: lead_in(self.leads.lead_in, enter)?,
+                    lead_in: match self.entry_of(course) {
+                        Entry::Plunge => lead_in(self.leads.lead_in, enter)?,
+                        Entry::Ramp => Vec::new(),
+                    },
                     lead_out: lead_out(self.leads.lead_out, leave)?,
                 }
             }
@@ -258,35 +268,41 @@ impl<T: Copy> ProfileJob<'_, T> {
         Some(Passway { leads, down, up })
     }
 
+    /// How the cutter gets down to a level of `course`: a ramp asks a closed one.
+    fn entry_of(&self, course: &Course) -> Entry {
+        match course.closure {
+            Closure::Closed => self.entry,
+            Closure::Open => Entry::Plunge,
+        }
+    }
+
     /// The moves of one course, every level.
     fn run(
         &self,
         writer: &mut ToolpathWriter,
         course: &Course,
         passway: &Passway,
-        levels: &[f64],
+        levels: &[Layer],
     ) -> Result<(), MoveRefusal> {
         let clearance = self.heights.clearance();
         let retract = self.heights.retract();
         writer.push(rapid(MoveKind::Rapid, Point3::at(passway.down, clearance))?)?;
         writer.push(rapid(MoveKind::Rapid, Point3::at(passway.down, retract))?)?;
-        for &z in levels {
-            self.pass(writer, course, passway, z)?;
+        for &layer in levels {
+            let pass = Pass {
+                down: passway.down,
+                up: passway.up,
+                lead_in: &passway.leads.lead_in,
+                course: &course.pieces,
+                lead_out: &passway.leads.lead_out,
+                layer,
+                entry: self.entry_of(course),
+                retract,
+            };
+            crate::cut::pass(writer, &pass)?;
         }
         writer.push(rapid(MoveKind::Retract, Point3::at(passway.up, clearance))?)?;
         Ok(())
-    }
-
-    /// The moves of one pass of a course at the level `z`: down from the retract plane, the lead in, the cut, the
-    /// lead out and up to the retract plane.
-    fn pass(&self, writer: &mut ToolpathWriter, course: &Course, passway: &Passway, z: f64) -> Result<(), MoveRefusal> {
-        let along = [
-            Along { kind: MoveKind::LeadIn, pieces: &passway.leads.lead_in },
-            Along { kind: MoveKind::Cut, pieces: &course.pieces },
-            Along { kind: MoveKind::LeadOut, pieces: &passway.leads.lead_out },
-        ];
-        let retract = self.heights.retract();
-        crate::cut::pass(writer, &Pass { down: passway.down, up: passway.up, along: &along, z, retract })
     }
 }
 

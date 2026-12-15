@@ -20,7 +20,8 @@ Words for the machinist stand among the operations as **Manual steps** and are d
 
 The **Tools** panel lists the tools of the document by their numbers: **T1 Flat end mill 6 mm, 2 flutes**. An
 operation puts in the tool it cuts with; choose it on the bar of the next operation to cut with it again. Unfold the
-card under the list to read the cutter of a tool, what it is made of and where it came from.
+card under the list to read the cutter of a tool, what it is made of and where it came from. Type the **T number** on
+the card to number the tool as its place in the changer of your machine: every operation that cuts with it follows.
 
 - The cross of a row takes the tool out. A tool an operation cuts with stays: choose another tool for that operation
   first.
@@ -32,5 +33,6 @@ card under the list to read the cutter of a tool, what it is made of and where i
 
 - **The tick does not stay.** The settings file could not be written: the message line says where and why.
 - **"An operation cuts with this tool".** Choose another tool on the bar of that operation, then take the tool out.
+- **"Another cutter of the table is T1...".** One number is one cutter: type a free number.
 - **"The library this tool came from, or its cutter, is no longer on the shelf".** Put the file of the library back
   in the folder **cam/tools** and start the program again.

@@ -6,14 +6,14 @@
 use qymcad_curve2::Contour;
 use qymcad_math::{Length, Point2, tol};
 use qymcad_toolpath::{
-    Direction, Lead, LeadSize, Leads, Motion, MoveKind, ProfileRefusal, Side, SpindleTurn, StepDown,
+    Direction, Entry, Lead, LeadSize, Leads, Motion, MoveKind, ProfileJob, ProfileRefusal, Side, SpindleTurn, StepDown,
 };
 
 #[path = "common/kit.rs"]
 mod kit;
 use kit::{
-    FED, c_shape, circle, direct, ellipse, every_lead, first_pass_area, gap, hands, job, open_ell, plunges, samples,
-    shapes, square, wanted,
+    FED, GENTLE, c_shape, circle, direct, ellipse, every_lead, first_pass_area, gap, hands, job, open_ell,
+    plunged_into_solid, plunges, samples, shapes, square, steepest_ramp, wanted,
 };
 
 /// The sides run round a closed chain, with the distance of the cutter's centre from it.
@@ -65,6 +65,15 @@ fn every_side_direction_lead_and_shape_keeps_the_cutter_where_it_belongs() {
                     assert!((bottom + 7.0).abs() <= tol::SAME_POINT.mm, "{what}: reaches the bottom");
 
                     assert_eq!(plunges(&path), levels.len(), "{what}: one plunge per pass, ceil(7 / 2) = 4");
+
+                    let top = kit::heights().top();
+                    assert_eq!(
+                        plunged_into_solid(&path, top, Length::mm(3.0)),
+                        None,
+                        "{what}: straight down into the material"
+                    );
+                    let steep = steepest_ramp(&path);
+                    assert!(steep > 0.0 && steep <= GENTLE, "{what}: the ramp goes {steep} down a millimetre");
 
                     for q in samples(&path, &[MoveKind::Cut]) {
                         let off = gap(&chains, q) - case.keep;
@@ -222,14 +231,35 @@ fn the_outside_of_the_c_cuts_its_cavity_as_a_hole_of_its_own() {
     assert_eq!(plunges(&path), 2 * 4, "the outer loop and the cavity, four passes each");
 }
 
+/// A LEAD AS LONG AS THE CUTTER IS WIDE STANDS OVER SOLID STOCK beside the course, so no level is entered there: arcs of
+/// the radius and of twice it, and a straight one of 10 mm.
+#[test]
+fn a_cutter_with_long_leads_never_comes_straight_down_into_the_stock_beside_its_course() {
+    let size = |mm: f64| LeadSize::new(Length::mm(mm)).expect("a lead");
+    let block = [square(30.0)];
+    for lead in [Lead::Arc(size(3.0)), Lead::Arc(size(6.0)), Lead::Straight(size(10.0))] {
+        let job = job(&block, Side::Outside, Direction::Climb, Leads { lead_in: lead, lead_out: lead });
+        let path = job.toolpath().expect("the outside of the block");
+        assert_eq!(
+            plunged_into_solid(&path, job.heights.top(), Length::mm(3.0)),
+            None,
+            "{lead:?}: straight down into the stock"
+        );
+    }
+}
+
 #[test]
 fn a_lead_that_runs_into_the_band_of_a_chain_is_refused_and_one_in_the_air_is_laid() {
     let arc = |r: f64| Lead::Arc(LeadSize::new(Length::mm(r)).expect("a lead"));
     let round = [circle(Point2 { x: 0.0, y: 0.0 }, 12.0)];
     // inside a circle of 12 the centre runs a circle of 9: an arc lead of 10 tangent to it bulges past it into the
     // wall, one of 5 stays inside
-    let wide = job(&round, Side::Inside, Direction::Climb, Leads { lead_in: arc(10.0), lead_out: Lead::Direct });
+    let wide = job(&round, Side::Inside, Direction::Climb, Leads { lead_in: Lead::Direct, lead_out: arc(10.0) });
     assert_eq!(wide.toolpath(), Err(ProfileRefusal::LeadHitsPart { chain: 0 }));
+    // the same arc before the pass, laid where the cutter goes straight down
+    let before = Leads { lead_in: arc(10.0), lead_out: Lead::Direct };
+    let wide = ProfileJob { entry: Entry::Plunge, ..job(&round, Side::Inside, Direction::Climb, before) };
+    assert_eq!(wide.toolpath(), Err(ProfileRefusal::LeadHitsPart { chain: 0 }), "a lead-in into the wall");
     let narrow = job(&round, Side::Inside, Direction::Climb, Leads { lead_in: arc(5.0), lead_out: arc(5.0) });
     assert!(narrow.toolpath().is_ok(), "an arc lead of 5 inside a run of 9 is laid");
 
@@ -245,6 +275,9 @@ fn a_lead_that_runs_into_the_band_of_a_chain_is_refused_and_one_in_the_air_is_la
         .map(|at| circle(at, 1.0)),
     );
     let straight = Lead::Straight(LeadSize::new(Length::mm(10.0)).expect("a lead"));
-    let through = job(&fenced, Side::Outside, Direction::Climb, Leads { lead_in: straight, lead_out: Lead::Direct });
+    let through = job(&fenced, Side::Outside, Direction::Climb, Leads { lead_in: Lead::Direct, lead_out: straight });
     assert_eq!(through.toolpath(), Err(ProfileRefusal::LeadHitsPart { chain: 0 }), "a lead through another chain");
+    let before = Leads { lead_in: straight, lead_out: Lead::Direct };
+    let through = ProfileJob { entry: Entry::Plunge, ..job(&fenced, Side::Outside, Direction::Climb, before) };
+    assert_eq!(through.toolpath(), Err(ProfileRefusal::LeadHitsPart { chain: 0 }), "a lead-in through another chain");
 }

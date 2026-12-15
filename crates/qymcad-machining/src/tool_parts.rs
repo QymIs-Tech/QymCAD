@@ -3,6 +3,8 @@
 //! one choice listed first before the live ones. The one job owned here: the parts
 //! every tool of the section is made of, written once.
 
+use std::ops::RangeInclusive;
+
 use qymcad_doc::Refusal;
 use qymcad_math::tol;
 use qymcad_tool::{
@@ -21,11 +23,15 @@ pub(crate) const CONTRACT_BUDGET: Budget =
 /// The most a length of a tool takes, mm: a metre, past any part of a router's table.
 pub(crate) const MOST_LENGTH: f64 = 1000.0;
 
+/// A CONSTANT RANGE OF A FIELD of the Machining. It always makes a range; were it to fail, the field would take any
+/// number (the range of a parameter) and the section's check would refuse what the toolpath does not take.
+pub(crate) fn field_range(range: RangeInclusive<f64>) -> Range {
+    Range::new(range).unwrap_or(qymcad_ops::param_spec().range)
+}
+
 /// The spec of a number of `quantity` above 0 up to `most`.
 pub(crate) fn bounded_spec(quantity: Quantity, most: f64) -> ValueSpec {
-    // the range is a constant of a tool and always makes a range; were it to fail, the field would take any number
-    // (the range of a parameter) and the section's check would refuse what the toolpath does not take
-    let range = Range::new(tol::WELD.mm..=most).unwrap_or(qymcad_ops::param_spec().range);
+    let range = field_range(tol::WELD.mm..=most);
     ValueSpec { quantity, range, number: NumberKind::Real, zero: ZeroRule::Refused }
 }
 

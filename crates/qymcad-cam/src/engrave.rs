@@ -153,12 +153,10 @@ pub fn runs_print(plane: Frame3, runs: &[CurveRun]) -> Bits128 {
 /// The depth of a fresh engraving below its curves, mm: a line that reads in wood and plastics.
 pub const FIRST_DEPTH: f64 = 0.5;
 
-/// The rates of a fresh engraving: 400 mm/min along, 100 down, 18 000 rpm - an engraver of 1 mm in wood.
-const ENGRAVER_RATES: OpRates = OpRates { cut: 400.0, plunge: 100.0, spindle: 18_000.0 };
-
 impl EngraveRecord {
-    /// A fresh engraving along `curves`: clearance 10 and retract 5 over the stock, from the plane of the curves down by
-    /// [`FIRST_DEPTH`] in one pass, 400 mm/min along, 100 down, 18 000 rpm - the rates of an engraver of 1 mm in wood.
+    /// A fresh engraving along `curves`: clearance 10 and retract 5 over the stock, from the plane of the curves down
+    /// by [`FIRST_DEPTH`] in one pass, 400 mm/min along, 100 down, 18 000 rpm - the rates of an engraver of 1 mm in
+    /// wood.
     #[must_use]
     pub fn of(curves: CurvesTaken) -> EngraveRecord {
         EngraveRecord {
@@ -169,16 +167,18 @@ impl EngraveRecord {
                 ..OpHeights::DEFAULT
             },
             step_down: Length::mm(FIRST_DEPTH),
-            rates: ENGRAVER_RATES,
+            rates: OpRates::ENGRAVER,
         }
     }
 
-    /// The values every cut of the engraving takes with `tool` ([`JobValues`]).
+    /// The values every cut of the engraving takes with `tool`, any end mill or cone, its centre on the curves
+    /// ([`JobValues`]).
     ///
     /// # Errors
     ///
     /// The refusal of the first maker that refuses.
     pub fn job_values(&self, tool: &crate::CamTool) -> Result<JobValues, InputRefusal> {
-        JobValues::of(crate::operation::CutAsk { tool, step_down: self.step_down, rates: self.rates })
+        let cutter = tool.record.shape.on_a_line()?;
+        JobValues::of(crate::operation::CutAsk { tool, cutter, step_down: self.step_down, rates: self.rates })
     }
 }

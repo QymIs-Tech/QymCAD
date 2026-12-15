@@ -313,6 +313,7 @@ What a workbench puts on screen besides its tools, as data: its cards of the pro
 - `pub struct DeclaredPanel` - The content of a panel.
 - `pub struct DeclaredCard` - The content of a card.
 - `pub enum UiRow` - One row of a declared panel or card.
+- `pub struct NumberRow` - A number of a workbench edited in place.
 - `pub struct NameRow` - A name edited in place.
 - `pub struct TintedRow` - Small words in the colour of a role of the scheme, with what they say under the pointer.
 - `pub struct ReadoutRow` - A caption and what it reads.
@@ -336,6 +337,7 @@ What a workbench puts on screen besides its tools, as data: its cards of the pro
 - `pub enum Fold` - Whether a group, or a section of the box of a tool, is folded.
 - `pub enum UiEvent` - What the person did in a declared row.
 - `pub struct ListCarried` - An item of a list carried and let go.
+- `pub struct Numbered` - A number given in a number row: another than it held, judged by its spec.
 - `pub struct Renamed` - A name given in a name row.
 - `pub struct ChoiceMade` - A choice made in a row.
 - `pub struct Toggled` - A toggle switched.

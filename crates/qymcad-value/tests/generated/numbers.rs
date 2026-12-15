@@ -13,13 +13,15 @@ use qymcad_value::{
 use crate::strategies::{Limits, any_finite, any_float, config, limits};
 
 /// Every quantity.
-const QUANTITIES: [Quantity; 7] = [
+const QUANTITIES: [Quantity; 9] = [
     Quantity::Length,
     Quantity::Angle,
     Quantity::Count,
     Quantity::Ratio,
     Quantity::Share,
     Quantity::Scale,
+    Quantity::Feed,
+    Quantity::Turns,
     Quantity::Plain,
 ];
 
@@ -30,7 +32,7 @@ fn decimals(style: NumberStyle, quantity: Quantity) -> i32 {
         Quantity::Angle => i32::from(style.angle_decimals.count()),
         Quantity::Count => 0,
         Quantity::Ratio => 2,
-        Quantity::Share => 1,
+        Quantity::Share | Quantity::Feed | Quantity::Turns => 1,
         Quantity::Scale | Quantity::Plain => 3,
     }
 }

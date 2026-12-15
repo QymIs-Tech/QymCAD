@@ -12,13 +12,17 @@ Drilling makes the round holes of a part with one drill, in one cycle, by the sh
 The path of the drill is drawn at once: the moves through the air in dashed yellow, the strokes down in red. Choose
 the **Cycle** on the bar:
 
+- **By depth**, chosen at first, drills a hole of up to three diameters deep in one stroke and a deeper one in pecks
+  of one diameter.
 - **Drill** goes down each hole in one stroke and out.
 - **Drill and dwell** waits at the bottom - type the **Dwell** in seconds.
 - **Peck** goes down in steps and out to clear the chips after each - type the **Peck**.
 - **Chip break** goes down in steps backing off a little after each - type the **Peck**.
 
 The **Drill diameter** starts at the diameter of the holes. A hole that comes out of the part is drilled 1 mm past its
-bottom with the point of the drill below that.
+bottom with the point of the drill below that. Type the **Feed** of the drill down, in mm/min, and the **Spindle
+speed** in turns per minute in the same box. Between the holes the drill comes down fast to 2 mm over the stock and
+feeds from there.
 
 The **Setup** on the bar is the one the drilling goes into: the last made at first; a drilling opened again stays in
 its own. Choose the **Tool** on the bar: **By the diameter typed** makes a fresh one of the diameter in the box; a
@@ -48,5 +52,7 @@ are counted. Press Enter to add a drilling for each diameter, as one step.
   opens only below or runs aside. Select the wall or the rim of a hole that opens on the top.
 - **"The holes are of two diameters".** One drill makes one diameter: select holes of one diameter.
 - **"The drill ... is wider than the hole ...".** Type a smaller **Drill diameter**.
+- **"A depth of ... runs past the flutes ...".** The flutes of the drill end before the bottom of the hole: choose a
+  longer drill of a library.
 - **"The part has no hole to drill from the top of this setup".** Its holes run aside or open only below: make a
   setup that stands them upright, the part turned on the table.

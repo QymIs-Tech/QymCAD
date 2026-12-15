@@ -42,6 +42,14 @@ pub struct HolesTaken {
     pub holes: Vec<HoleTaken>,
 }
 
+impl HolesTaken {
+    /// The depth of the deepest of them; zero for none.
+    #[must_use]
+    pub fn deepest(&self) -> Length {
+        Length::mm(self.holes.iter().map(|hole| hole.depth.mm).fold(0.0, f64::max))
+    }
+}
+
 /// One hole as taken, in the frame of the copy.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct HoleTaken {
@@ -95,12 +103,38 @@ pub enum DrillCycleKind {
     },
 }
 
+/// The depth a twist drill clears its chips from in one stroke, in diameters: past three they pack in the flutes.
+const ONE_STROKE: f64 = 3.0;
+
+/// A hole to choose the cycle of: how deep it is and how wide the drill.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DeepHole {
+    /// Its depth.
+    pub depth: Length,
+    /// The diameter of the drill.
+    pub diameter: Length,
+}
+
+impl DrillCycleKind {
+    /// THE CYCLE A HOLE ASKS BY ITS DEPTH: one stroke down to three diameters, deeper in pecks of a diameter out to the
+    /// retract plane, which clears the chips.
+    #[must_use]
+    pub fn by_depth(hole: DeepHole) -> DrillCycleKind {
+        if hole.depth.mm > ONE_STROKE * hole.diameter.mm {
+            DrillCycleKind::Peck { step: hole.diameter }
+        } else {
+            DrillCycleKind::Drill
+        }
+    }
+}
+
 /// The heights of a drilling.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DrillHeights {
     /// The clearance over the top of the stock: where the drill travels between cycles and returns to.
     pub clearance: Length,
-    /// The retract plane (R) over the mouth of each hole.
+    /// The retract plane (R) over the top of the stock, or over the mouth of a hole that stands above it: the drill
+    /// goes down to it as fast as the machine goes, and the stock over a hole on a floor may not be cut yet.
     pub feed_above: Length,
     /// Where the tip stops.
     pub bottom: DrillBottom,
@@ -127,6 +161,12 @@ pub struct DrillRates {
     pub spindle: f64,
 }
 
+impl DrillRates {
+    /// The rates of a fresh drilling: 300 mm/min down at 6000 rpm, a twist drill in wood and plastics on a router
+    /// spindle turned down to its lowest speed.
+    pub const DEFAULT: DrillRates = DrillRates { feed: 300.0, spindle: 6000.0 };
+}
+
 /// Where the drill returns between holes, as the document keeps it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CycleBack {
@@ -139,29 +179,27 @@ pub enum CycleBack {
 /// How far the full diameter of a drill goes past the bottom of a hole that comes out: 1 mm into the spoil board, the
 /// stock having no margin under the part.
 const BREAK_THROUGH: Length = Length::mm(1.0);
-/// The rates of a fresh drilling: 300 mm/min down at 6000 rpm, a twist drill in wood and plastics on a router spindle
-/// turned down to its lowest speed.
-const FRESH_RATES: DrillRates = DrillRates { feed: 300.0, spindle: 6000.0 };
-/// The heights of a fresh drilling: clearance 10 over the stock, the retract plane 2 over each mouth.
+/// The heights of a fresh drilling: clearance 10 over the stock, the retract plane 2 over it.
 const FRESH_CLEARANCE: Length = Length::mm(10.0);
 /// See [`FRESH_CLEARANCE`].
 const FRESH_FEED_ABOVE: Length = Length::mm(2.0);
 
 impl DrillRecord {
-    /// A fresh drilling of `holes`: in one stroke; clearance 10 over the stock, the retract plane 2 over each mouth, a
-    /// hole that comes out drilled 1 mm past its bottom; 300 mm/min at 6000 rpm; back to the clearance between holes.
-    /// The drill is the tool of its operation ([`crate::CamTool::fresh_drill`]). `None` for no hole: a drilling drills
-    /// one.
+    /// A fresh drilling of `holes`: by its depth ([`DrillCycleKind::by_depth`]); clearance 10 over the stock, the
+    /// retract plane 2 over it, a hole that comes out drilled 1 mm past its bottom; 300 mm/min at 6000 rpm; back to the
+    /// clearance between holes. The drill is the tool of its operation ([`crate::CamTool::fresh_drill`]). `None` for no
+    /// hole: a drilling drills one.
     #[must_use]
     pub fn of(holes: HolesTaken) -> Option<DrillRecord> {
         holes.holes.first()?;
         let through = holes.holes.iter().any(|hole| hole.end == HoleEndKept::Through);
         let bottom = if through { DrillBottom::TipThrough { past: BREAK_THROUGH } } else { DrillBottom::HoleBottom };
+        let deep = DeepHole { depth: holes.deepest(), diameter: holes.holes.first()?.diameter };
         Some(DrillRecord {
             holes,
-            cycle: DrillCycleKind::Drill,
+            cycle: DrillCycleKind::by_depth(deep),
             heights: DrillHeights { clearance: FRESH_CLEARANCE, feed_above: FRESH_FEED_ABOVE, bottom },
-            rates: FRESH_RATES,
+            rates: DrillRates::DEFAULT,
             back: CycleBack::Clearance,
         })
     }
@@ -318,5 +356,8 @@ fn hole_at(ask: HoleAsk<'_>) -> Result<HoleAt, CamRefusal> {
         (DrillBottom::TipThrough { .. } | DrillBottom::HoleBottom, HoleEndKept::Tip { length }) => floor - length.mm,
         (DrillBottom::TipThrough { .. } | DrillBottom::HoleBottom, HoleEndKept::Through | HoleEndKept::Flat) => floor,
     };
-    Ok(HoleAt { at: Point2 { x: top.x, y: top.y }, retract: mouth + drill.heights.feed_above.mm, bottom })
+    // the flutes carry the chips out: past them they pack in the hole and the drill breaks
+    values.drill.reaches(Length::mm(mouth - bottom)).map_err(|value| CamRefusal::Value { value })?;
+    let retract = mouth.max(setup.stock_top()) + drill.heights.feed_above.mm;
+    Ok(HoleAt { at: Point2 { x: top.x, y: top.y }, retract, bottom })
 }

@@ -339,8 +339,9 @@ pub(crate) fn ui_event_out(event: &UiEvent) -> wit_uit::UiEvent {
             wit_uit::UiEvent::ListPicked(list_picked_out(picked))
         }
         UiEvent::ListDeleted(picked) => wit_uit::UiEvent::ListDeleted(list_picked_out(picked)),
-        // a package's items carry no button of their own and it declares no name row: the program's own rows send
-        // these, which never reach a package; read as a pick of the item and a press of the row if they did
+        // a package's items carry no button of their own and it declares no row of a name or of a number: the program's
+        // own rows send these, which never reach a package; read as a pick of the item and a press of the row if they
+        // did
         UiEvent::ListPressed(picked) => wit_uit::UiEvent::ListPicked(list_picked_out(picked)),
         UiEvent::ListChosen(chosen) => wit_uit::UiEvent::ListPicked(list_picked_out(&chosen.item)),
         UiEvent::ListCarried(carried) => wit_uit::UiEvent::ListPicked(wit_uit::ListPicked {
@@ -348,6 +349,7 @@ pub(crate) fn ui_event_out(event: &UiEvent) -> wit_uit::UiEvent {
             item: carried.item.as_str().to_owned(),
         }),
         UiEvent::Renamed(renamed) => wit_uit::UiEvent::Button(renamed.row.as_str().to_owned()),
+        UiEvent::Numbered(numbered) => wit_uit::UiEvent::Button(numbered.row.as_str().to_owned()),
     }
 }
 

@@ -219,8 +219,25 @@ pub enum UiRow {
     List(ListRow),
     /// A titled group of rows, foldable.
     Group(GroupRow),
-    /// A name edited in place, given at every key that changes it ([`UiEvent::Renamed`]), as the released field gave it.
+    /// A name edited in place, given at every key that changes it ([`UiEvent::Renamed`]), as the released field gave
+    /// it.
     Name(NameRow),
+    /// A number of the workbench's own - no value of the document - edited in place, given once, by Enter or by leaving
+    /// the field ([`UiEvent::Numbered`]).
+    Number(NumberRow),
+}
+
+/// A number of a workbench edited in place.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NumberRow {
+    /// The row, as its event names it.
+    pub id: RowCode,
+    /// Its caption.
+    pub caption: MessageKey,
+    /// The number held.
+    pub value: f64,
+    /// What it takes.
+    pub spec: qymcad_value::ValueSpec,
 }
 
 /// A name edited in place.
@@ -505,7 +522,7 @@ pub enum Fold {
 }
 
 /// What the person did in a declared row.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum UiEvent {
     /// A button of this row pressed.
     Button(RowCode),
@@ -525,6 +542,8 @@ pub enum UiEvent {
     ListChosen(ItemChosen),
     /// A name given in a name row.
     Renamed(Renamed),
+    /// A number given in a number row.
+    Numbered(Numbered),
     /// An item of a list carried and let go on another ([`ListRow::carry`]): the workbench turns it into its one
     /// operation, or refuses it in words.
     ListCarried(ListCarried),
@@ -541,6 +560,15 @@ pub struct ListCarried {
     pub onto: RowCode,
     /// The zone of that item: before it, after it, into it.
     pub zone: qymcad_ops::DropZone,
+}
+
+/// A number given in a number row: another than it held, judged by its spec.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Numbered {
+    /// The row.
+    pub row: RowCode,
+    /// The number.
+    pub value: f64,
 }
 
 /// A name given in a name row.

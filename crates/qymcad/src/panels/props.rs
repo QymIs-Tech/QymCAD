@@ -12,7 +12,7 @@ use qymcad_rebuild::BodyKey;
 use qymcad_shell::{Card, CardKey, CardSpec, Live, PanelView};
 use qymcad_tool::Origin;
 use qymcad_ui::glyph_words;
-use qymcad_ui::{FieldEvent, FieldState, NumberEvent, NumberView, Step, TypedName};
+use qymcad_ui::{FieldState, NumberView, Step, TypedName};
 use qymcad_value::ValueSpec;
 
 use super::props_component::{CardOf, CardShows};
@@ -391,21 +391,7 @@ pub(super) fn typed_number(ui: &mut egui::Ui, state: &mut FieldState, look: &Num
         words: &world.words,
         palette: &world.looks.palette,
     };
-    match qymcad_ui::number_field(ui, &view) {
-        NumberEvent::Typing(next) => {
-            *state = next;
-            None
-        }
-        NumberEvent::Set(value) => {
-            state.follow(&FieldEvent::Cancel);
-            Some(value)
-        }
-        NumberEvent::Cancel => {
-            state.follow(&FieldEvent::Cancel);
-            None
-        }
-        NumberEvent::None => None,
-    }
+    qymcad_ui::number_field(ui, &view).followed(state)
 }
 
 /// Three numbers typed along X, Y, Z through the one value field: the id their fields hang on, the numbers as they

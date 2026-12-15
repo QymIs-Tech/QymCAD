@@ -130,6 +130,11 @@ pub enum CamRefusal {
         /// The tool of the table it would be.
         held: crate::CamToolId,
     },
+    /// A tool is asked a number another cutter of the table holds: the controller would change the wrong one in.
+    NumberHeld {
+        /// The number.
+        number: u32,
+    },
     /// A tool is asked changed to what it is.
     ToolUnchanged {
         /// The tool.
@@ -236,6 +241,9 @@ impl Said for CamRefusal {
             CamRefusal::ToolInUse { .. } => Phrase::new(key!("cam-tool-in-use")),
             CamRefusal::ToolUnchanged { .. } => Phrase::new(key!("cam-tool-unchanged")),
             CamRefusal::ToolTwice { .. } => Phrase::new(key!("cam-tool-twice")),
+            CamRefusal::NumberHeld { number } => {
+                Phrase::new(key!("cam-tool-number-held")).with("number", Arg::count(*number))
+            }
             CamRefusal::NothingToAdd => Phrase::new(key!("cam-nothing-to-add")),
             CamRefusal::StepBlank => Phrase::new(key!("cam-manual-blank")),
             CamRefusal::StepTooLong { most } => {
@@ -295,6 +303,7 @@ impl Said for CamRefusal {
             | CamRefusal::ToolInUse { .. }
             | CamRefusal::ToolUnchanged { .. }
             | CamRefusal::ToolTwice { .. }
+            | CamRefusal::NumberHeld { .. }
             | CamRefusal::NothingToAdd
             | CamRefusal::StepBlank
             | CamRefusal::StepTooLong { .. }

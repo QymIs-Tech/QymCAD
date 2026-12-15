@@ -18,12 +18,12 @@ pub(crate) enum Piece {
     Arc(Arc2),
 }
 
-/// A piece cut in two at the middle of its length.
+/// A piece cut in two.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Halves {
-    /// From the start to the middle.
+    /// From the start to the cut.
     pub(crate) first: Piece,
-    /// From the middle to the end.
+    /// From the cut to the end.
     pub(crate) second: Piece,
 }
 
@@ -71,6 +71,13 @@ impl Piece {
     pub(crate) fn halves(self) -> Option<Halves> {
         let curve = self.curve();
         Some(Halves { first: halved(&curve, Half::First)?, second: halved(&curve, Half::Second)? })
+    }
+
+    /// The piece cut at the parameter `t`, from 0 at its start to 1 at its end; `None` never for a line or an arc.
+    pub(crate) fn parted(self, t: f64) -> Option<Halves> {
+        let curve = self.curve();
+        let part = |from, to| Piece::of(&curve.piece(Span { from, to }));
+        Some(Halves { first: part(0.0, t)?, second: part(t, 1.0)? })
     }
 
     /// The piece a curve is: a line, or an arc of less than a whole turn; `None` for any other curve.
@@ -165,10 +172,45 @@ pub(crate) fn begun_mid_longest(pieces: Vec<Piece>, closure: Closure) -> Option<
         return Some(pieces);
     };
     let halves = pieces.get(index)?.halves()?;
+    Some(begun_in(&pieces, index, halves))
+}
+
+/// The closed loop of `pieces` begun inside the piece at `index`, where `halves` cut it.
+fn begun_in(pieces: &[Piece], index: usize, halves: Halves) -> Vec<Piece> {
     let mut out = Vec::with_capacity(pieces.len() + 1);
     out.push(halves.second);
     out.extend(pieces.iter().skip(index + 1).copied());
     out.extend(pieces.iter().take(index).copied());
     out.push(halves.first);
-    Some(out)
+    out.retain(|piece| piece.length() > tol::SAME_POINT.mm);
+    out
+}
+
+/// The place of a loop of pieces nearest a point.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Nearest {
+    /// The place of its piece in the loop.
+    index: usize,
+    /// The parameter on the piece.
+    t: f64,
+    /// Where it stands.
+    pub(crate) point: Point2,
+    /// How far from the point asked.
+    pub(crate) distance: f64,
+}
+
+/// The place of the loop of `pieces` nearest `p` ([`Curve::nearest`] on every piece), with its
+/// piece and its parameter there: a [`qymcad_curve2::Contour`] answers the distance alone, and the loop is begun at the
+/// place. `None` for no piece.
+pub(crate) fn nearest(pieces: &[Piece], p: Point2) -> Option<Nearest> {
+    let places = pieces.iter().enumerate().map(|(index, piece)| {
+        let at = piece.curve().nearest(p);
+        Nearest { index, t: at.t, point: at.point, distance: at.point.distance(p) }
+    });
+    places.min_by(|a, b| a.distance.total_cmp(&b.distance))
+}
+
+/// The closed loop of `pieces` begun at the place `at` of it; `None` never for a line or an arc.
+pub(crate) fn begun_at(pieces: &[Piece], at: Nearest) -> Option<Vec<Piece>> {
+    Some(begun_in(pieces, at.index, pieces.get(at.index)?.parted(at.t)?))
 }

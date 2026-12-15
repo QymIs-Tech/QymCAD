@@ -139,6 +139,8 @@ pub const fn unit_key(quantity: Quantity) -> Option<Key> {
         Quantity::Length => Some(key!("unit-mm-suffix")),
         Quantity::Angle => Some(key!("unit-deg-suffix")),
         Quantity::Share => Some(key!("unit-percent-suffix")),
+        Quantity::Feed => Some(key!("unit-feed-suffix")),
+        Quantity::Turns => Some(key!("unit-turns-suffix")),
         Quantity::Count | Quantity::Ratio | Quantity::Scale | Quantity::Plain => None,
     }
 }
@@ -149,9 +151,14 @@ pub const fn unit_key(quantity: Quantity) -> Option<Key> {
 pub const fn shown_per_stored(quantity: Quantity) -> f64 {
     match quantity {
         Quantity::Share => 100.0,
-        Quantity::Length | Quantity::Angle | Quantity::Count | Quantity::Ratio | Quantity::Scale | Quantity::Plain => {
-            1.0
-        }
+        Quantity::Length
+        | Quantity::Angle
+        | Quantity::Count
+        | Quantity::Ratio
+        | Quantity::Scale
+        | Quantity::Feed
+        | Quantity::Turns
+        | Quantity::Plain => 1.0,
     }
 }
 
@@ -175,7 +182,7 @@ pub fn format_value(style: &NumberStyle, quantity: Quantity, value: f64) -> Opti
         Quantity::Length => digits(value, style.length_decimals.count()),
         Quantity::Angle => digits(value, style.angle_decimals.count()),
         Quantity::Share => per_cent_digits(value),
-        Quantity::Count | Quantity::Ratio | Quantity::Scale | Quantity::Plain => {
+        Quantity::Count | Quantity::Ratio | Quantity::Scale | Quantity::Feed | Quantity::Turns | Quantity::Plain => {
             plain_digits(value, own_precision(quantity))
         }
     };
@@ -194,9 +201,14 @@ pub fn shown_value(style: &NumberStyle, quantity: Quantity, value: f64) -> f64 {
     // float (f64::MAX x 100 is inf)
     let stored = match quantity {
         Quantity::Share => digits(value, SHARE_DECIMALS),
-        Quantity::Length | Quantity::Angle | Quantity::Count | Quantity::Ratio | Quantity::Scale | Quantity::Plain => {
-            format_value(style, quantity, value).map(|shown| shown.digits).unwrap_or_default()
-        }
+        Quantity::Length
+        | Quantity::Angle
+        | Quantity::Count
+        | Quantity::Ratio
+        | Quantity::Scale
+        | Quantity::Feed
+        | Quantity::Turns
+        | Quantity::Plain => format_value(style, quantity, value).map(|shown| shown.digits).unwrap_or_default(),
     };
     stored.parse::<f64>().unwrap_or(value)
 }
@@ -238,13 +250,13 @@ pub fn plain_digits(value: f64, precision: Precision) -> String {
 }
 
 /// The digits a quantity with no setting of its own is shown with: a count whole, a ratio to two digits, a share in
-/// per cent to one (laid by `per_cent_digits` from the share's own [`SHARE_DECIMALS`]), a scale and a plain number
-/// to three.
+/// per cent to one (laid by `per_cent_digits` from the share's own [`SHARE_DECIMALS`]), a feed and a speed to one, a
+/// scale and a plain number to three.
 const fn own_precision(quantity: Quantity) -> Precision {
     match quantity {
         Quantity::Count => Precision::Whole,
         Quantity::Ratio => Precision::Hundredths,
-        Quantity::Share => Precision::Tenths,
+        Quantity::Share | Quantity::Feed | Quantity::Turns => Precision::Tenths,
         Quantity::Length | Quantity::Angle | Quantity::Scale | Quantity::Plain => Precision::Thousandths,
     }
 }

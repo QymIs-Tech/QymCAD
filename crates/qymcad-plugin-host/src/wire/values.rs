@@ -15,7 +15,8 @@ same_cases!(direction_out, direction_in, ArrayDirection, wit::ArrayDirection, [F
 same_cases!(joint_slot_out, joint_slot_in, JointSlot, wit::JointSlot, [First, Second, Third]);
 same_cases!(slot_role_out, slot_role_in, SlotRole, wit::SlotRole, [Drive, LimitMin, LimitMax]);
 /// A quantity as a plugin reads it: a share is a ratio of the whole to a plugin, the number it holds (0 to 1) the same;
-/// the API carries no share of its own, so no plugin sees a case it was not built with.
+/// a feed and a speed are numbers of no unit; the API carries none of the three of its own, so no plugin sees a case it
+/// was not built with.
 pub(crate) fn quantity_out(value: Quantity) -> wit::Quantity {
     match value {
         Quantity::Length => wit::Quantity::Length,
@@ -23,7 +24,7 @@ pub(crate) fn quantity_out(value: Quantity) -> wit::Quantity {
         Quantity::Count => wit::Quantity::Count,
         Quantity::Ratio | Quantity::Share => wit::Quantity::Ratio,
         Quantity::Scale => wit::Quantity::Scale,
-        Quantity::Plain => wit::Quantity::Plain,
+        Quantity::Feed | Quantity::Turns | Quantity::Plain => wit::Quantity::Plain,
     }
 }
 
