@@ -107,7 +107,10 @@ impl Curve {
         // of both its places, can come nearer than the nearest even place: a point between two places on a run where
         // the distance only rises (a curve looping round the point) shows no dip at either, and a search from the
         // dips alone answers 0.289 off, from the dip of another stretch
-        let gaps: Vec<usize> = (0..last).filter(|i| 0.5 * (off[*i] + off[*i + 1] - step) <= nearest).collect();
+        // A point past an end of the curve on the line of its longest stretch meets the bound exactly, and a point
+        // 2.6e-13 mm past it lost the one stretch to the rounding: the bound is held within one point.
+        let near = nearest + tol::SAME_POINT.mm;
+        let gaps: Vec<usize> = (0..last).filter(|i| 0.5 * (off[*i] + off[*i + 1] - step) <= near).collect();
         let distance_at = |t: f64| self.at(t).distance(p);
         // Where a spline turns back at a near cusp (its speed 8 against 690 either side) it runs back within 0.022 mm
         // of its own leg: the distance dips twice among the fine places, the fine place on the far leg (0.024 off)
