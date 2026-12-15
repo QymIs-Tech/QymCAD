@@ -307,7 +307,7 @@ impl FrameHost<Ask> for Host {
         key.0.clone()
     }
 
-    fn modal_surface(&mut self, ui: &mut egui::Ui, wait: ModalWait) -> Vec<Ask> {
+    fn modal_surface(&mut self, ui: &mut egui::Ui, wait: &ModalWait) -> Vec<Ask> {
         let name = wait_name(wait);
         let response = ui.button(name);
         self.notes.borrow_mut().rects.insert(name.to_owned(), response.rect);
@@ -324,10 +324,10 @@ impl FrameHost<Ask> for Host {
     }
 }
 
-fn wait_name(wait: ModalWait) -> &'static str {
+fn wait_name(wait: &ModalWait) -> &'static str {
     match wait {
         ModalWait::FileChooser => "file chooser",
-        ModalWait::KeyCapture => "key capture",
+        ModalWait::KeyCapture { .. } => "key capture",
         ModalWait::Work => "work",
     }
 }
@@ -557,9 +557,9 @@ fn with_any_modal_open_a_click_reaches_nothing_but_the_top_modal() {
         },
         ModalRow {
             why: "the capture of a key",
-            open: vec![ShellRequest::Modal(ModalChange::Begin(ModalWait::KeyCapture))],
+            open: vec![ShellRequest::Modal(ModalChange::Begin(ModalWait::KeyCapture { window: asking.clone() }))],
             top: "key capture",
-            reason: ModalReason::Wait(ModalWait::KeyCapture),
+            reason: ModalReason::Wait(ModalWait::KeyCapture { window: asking.clone() }),
             under: None,
         },
         ModalRow {
@@ -628,23 +628,50 @@ fn enter_is_read_by_the_top_modal_and_by_nothing_under_it() {
         });
         bench.open("under");
         bench.frame(Vec::new());
-        let enter = || Event::Key {
-            key: egui::Key::Enter,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: Modifiers::NONE,
-        };
-        let seen = |bench: &mut Bench| {
-            bench.forget();
-            bench.notes.borrow_mut().entered.clear();
-            bench.frame(vec![enter()]);
-            bench.notes.borrow().entered.clone()
-        };
-        assert_eq!(seen(&mut bench), vec!["under".to_owned()], "{under:?} alone, it reads the key");
+        assert_eq!(read_enter(&mut bench), vec!["under".to_owned()], "{under:?} alone, it reads the key");
         bench.open("over");
         bench.frame(Vec::new());
-        assert_eq!(seen(&mut bench), vec!["over".to_owned()], "{under:?}: the key is the top modal's alone");
+        assert_eq!(read_enter(&mut bench), vec!["over".to_owned()], "{under:?}: the key is the top modal's alone");
+    }
+}
+
+/// The dialogs that read an Enter pressed now.
+fn read_enter(bench: &mut Bench) -> Vec<String> {
+    bench.forget();
+    bench.notes.borrow_mut().entered.clear();
+    bench.frame(vec![Event::Key {
+        key: egui::Key::Enter,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }]);
+    bench.notes.borrow().entered.clone()
+}
+
+/// A KEY WAITED FOR IS READ BY THE WINDOW THAT WAITS ALONE: of two windows open side by side each reads Enter; while
+/// one of them waits for a key to bind, the press is its own and not the other's.
+#[test]
+fn a_key_waited_for_is_read_by_the_window_that_waits_and_by_no_other() {
+    let names = ["first", "second"];
+    for waits in names {
+        let mut bench = Bench::new(Setup {
+            panels: vec![panel("middle", Place::new(Slot::Centre), Draws::Button)],
+            cards: Vec::new(),
+            dialogs: names.map(|id| DialogRow { id, modality: Modality::Modeless }).into(),
+        });
+        for name in names {
+            bench.open(name);
+        }
+        bench.frame(Vec::new());
+        assert_eq!(read_enter(&mut bench), names.map(str::to_owned).to_vec(), "with no wait both read the key");
+        let wait = ModalWait::KeyCapture { window: DialogId::new(waits) };
+        bench.shell.request(ShellRequest::Modal(ModalChange::Begin(wait.clone()))).expect("the wait begins");
+        bench.frame(Vec::new());
+        assert_eq!(read_enter(&mut bench), vec![waits.to_owned()], "{waits} waits");
+        bench.shell.request(ShellRequest::Modal(ModalChange::End(wait))).expect("the wait ends");
+        bench.frame(Vec::new());
+        assert_eq!(read_enter(&mut bench), names.map(str::to_owned).to_vec(), "the wait over");
     }
 }
 

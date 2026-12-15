@@ -167,14 +167,14 @@ impl FrameHost<Ask> for Program {
         crate::panels::file_menu::panel_name(self, key)
     }
 
-    fn modal_surface(&mut self, ui: &mut egui::Ui, wait: ModalWait) -> Vec<Ask> {
+    fn modal_surface(&mut self, ui: &mut egui::Ui, wait: &ModalWait) -> Vec<Ask> {
         match wait {
             ModalWait::FileChooser => {
                 let _ = egui::Frame::popup(ui.style()).show(ui, egui::Ui::spinner);
             }
             ModalWait::Work => return crate::panels::work::splash(ui, self),
             // The reference of the keys waits for a press: what to press is said, not spun.
-            ModalWait::KeyCapture => {
+            ModalWait::KeyCapture { .. } => {
                 let words = &self.world.words;
                 let _ = egui::Frame::popup(ui.style()).show(ui, |ui| {
                     ui.strong(words.say_key(key!("hotkeys-press")));

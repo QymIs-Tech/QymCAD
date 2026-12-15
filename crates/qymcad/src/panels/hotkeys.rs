@@ -16,7 +16,7 @@ use qymcad_settings::hotkeys::{
     ActionId, BindOutcome, BindRequest, Binding, Clash, ClashChoice, HotkeyRow, HotkeySettings, Rebind, ResetOutcome,
 };
 use qymcad_settings::{FieldId, SettingValue, SettingsChange};
-use qymcad_shell::{ModalChange, ModalWait, ShellRequest};
+use qymcad_shell::{DialogId, ModalChange, ModalWait, ShellRequest};
 use qymcad_ui::{NoticeSize, SettingsAsk};
 use qymcad_words::{Query, Words};
 
@@ -137,9 +137,14 @@ fn change_to(keys: HotkeySettings) -> Ask {
     Ask::Settings(SettingsAsk::Change(SettingsChange { field: FieldId::Hotkeys, value: SettingValue::Hotkeys(keys) }))
 }
 
+/// The wait of the window of the settings for a key.
+fn waits() -> ModalWait {
+    ModalWait::KeyCapture { window: DialogId::new(super::dialogs::SETTINGS) }
+}
+
 /// The person's input given back when the window stops waiting for a key.
 fn release() -> Ask {
-    Ask::Shell(ShellRequest::Modal(ModalChange::End(ModalWait::KeyCapture)))
+    Ask::Shell(ShellRequest::Modal(ModalChange::End(waits())))
 }
 
 impl Hotkeys {
@@ -282,7 +287,7 @@ impl Hotkeys {
             self.refused = None;
             self.clash = None;
             ui.ctx().memory_mut(egui::Memory::stop_text_input);
-            return vec![Ask::Shell(ShellRequest::Modal(ModalChange::Begin(ModalWait::KeyCapture)))];
+            return vec![Ask::Shell(ShellRequest::Modal(ModalChange::Begin(waits())))];
         }
         Vec::new()
     }

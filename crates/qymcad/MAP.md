@@ -683,6 +683,7 @@ THE PAGE OF THE KEYS in the settings ("Mouse and selection -> Keys"): every acti
   - `fn what(&self, action: &ActionId) -> String` - What `action` does.
 - `fn matches(shown: &Shown<'_>, row: &HotkeyRow, query: &Query) -> bool` - Whether a row answers the filter: by what it does, in the shown language or in English, or by its key.
 - `fn change_to(keys: HotkeySettings) -> Ask` - The settings' change carrying `keys`.
+- `fn waits() -> ModalWait` - The wait of the window of the settings for a key.
 - `fn release() -> Ask` - The person's input given back when the window stops waiting for a key.
 - `impl Hotkeys`
   - `fn capture(&mut self, ui: &egui::Ui, shown: &Shown<'_>) -> Vec<Ask>` - THE PRESS THE WINDOW WAITS FOR: Esc stops waiting, Backspace leaves the action without a key, any other key with its Ctrl and Shift is bound.
@@ -1512,7 +1513,7 @@ THE PROGRAM'S PART OF A FRAME, as the shell runs it in its fixed phases ([`Frame
   - `fn view(&self) -> &dyn PanelView`
   - `fn bar_frame(&self, _style: &egui::Style) -> egui::Frame` - The frame of the bar of the command in hand: the colour of the scheme's bars, so the strip under the path bar reads as the place a tool lays its options in whether one is in hand or not, as the released program drew it; eight points of margin at its ends and three above and below.
   - `fn panel_title(&self, key: &qymcad_settings::PanelKey) -> String`
-  - `fn modal_surface(&mut self, ui: &mut egui::Ui, wait: ModalWait) -> Vec<Ask>`
+  - `fn modal_surface(&mut self, ui: &mut egui::Ui, wait: &ModalWait) -> Vec<Ask>`
   - `fn apply(&mut self, asks: Vec<Ask>, report: &FrameReport)`
   - `fn commit(&mut self, _report: &FrameReport)`
 - `impl Program`

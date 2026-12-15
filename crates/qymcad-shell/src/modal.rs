@@ -3,12 +3,15 @@
 //! its barrier and reaches nothing under it - not a panel, not the view, not a dialog lower in the stack.
 
 /// A REASON THAT HOLDS INPUT and is not a dialog.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+#[derive(Clone, PartialEq, Eq, Debug, Hash)]
 pub enum ModalWait {
     /// The system's file chooser is open: the program waits for its answer.
     FileChooser,
     /// The next key chord is being captured for a hotkey.
-    KeyCapture,
+    KeyCapture {
+        /// The modeless window that waits for it and alone reads the keys of the frame.
+        window: crate::dialog::DialogId,
+    },
     /// Work the person waits for is running (a document read, a file brought in or written): the whole window is
     /// held and the program says the work over it. Quiet work in the background holds nothing and is not here.
     Work,
@@ -25,7 +28,7 @@ pub enum ModalReason {
 
 /// Hold or release the person's input for a wait. Holding twice holds once; releasing what is not held changes
 /// nothing - the state asked for is the state reached either way.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub enum ModalChange {
     /// Put the wait on top of the stack.
     Begin(ModalWait),

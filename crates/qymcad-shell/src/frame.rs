@@ -85,7 +85,7 @@ pub trait FrameHost<A> {
     fn panel_title(&self, key: &qymcad_settings::PanelKey) -> String;
     /// The card of a wait on the modal stack (the rebuild's progress and its Cancel, the line saying a file is being
     /// chosen), drawn above its barrier; it may draw nothing.
-    fn modal_surface(&mut self, ui: &mut egui::Ui, wait: ModalWait) -> Vec<A>;
+    fn modal_surface(&mut self, ui: &mut egui::Ui, wait: &ModalWait) -> Vec<A>;
     /// [`Phase::Apply`]: the program's requests of the frame, in the order they were made, after the shell applied
     /// its own.
     fn apply(&mut self, asks: Vec<A>, report: &FrameReport);
@@ -166,9 +166,7 @@ impl<A: ShellAsk> Shell<A> {
     /// THE DIALOGS: every open modeless one as a window, then the modal stack.
     fn dialogs_phase(&mut self, ctx: &egui::Context, host: &mut dyn FrameHost<A>) -> Vec<A> {
         let mut drawn = Drawn { asks: Vec::new(), closing: Vec::new() };
-        let held = self.events_held(ctx);
         self.modeless_dialogs(ctx, host.view(), &mut drawn);
-        give_back(ctx, held);
         self.modal_stack(ctx, host, &mut drawn);
         for id in drawn.closing {
             self.dialogs.close_known(&id, &mut self.modals);
@@ -176,9 +174,11 @@ impl<A: ShellAsk> Shell<A> {
         drawn.asks
     }
 
-    /// Every open modeless dialog as a window.
+    /// Every open modeless dialog as a window, without the keys of the frame under a modal - but the one window that
+    /// waits for a key to bind, under the words of its own wait.
     fn modeless_dialogs(&mut self, ctx: &egui::Context, view: &dyn PanelView, drawn: &mut Drawn<A>) {
         let Drawn { asks, closing } = drawn;
+        let top = self.modals.top().cloned();
         for hosted in self
             .dialogs
             .dialogs
@@ -200,11 +200,17 @@ impl<A: ShellAsk> Shell<A> {
                 DialogWidth::Kept => window.resizable([false, true]).min_width(size.x).max_width(size.x),
                 DialogWidth::Follows => window,
             };
+            let held = match &top {
+                None => Vec::new(),
+                Some(ModalReason::Wait(ModalWait::KeyCapture { window })) if *window == hosted.id => Vec::new(),
+                Some(_) => take_events(ctx),
+            };
             let shown = window
                 // Opened in the middle of the window, then held by its top-left corner: held by its middle, a window
                 // whose content grows (longer words in another language) moved both its edges.
                 .default_pos(ctx.content_rect().center() - size / 2.0)
                 .show(ctx, |ui| dialog.show(ui, view));
+            give_back(ctx, held);
             if let Some(outcome) = shown.and_then(|shown| shown.inner) {
                 let closed = take_outcome(outcome, asks);
                 if closed == Shown::Closed {
@@ -232,7 +238,9 @@ impl<A: ShellAsk> Shell<A> {
                 ModalReason::Wait(ModalWait::Work) => {
                     modal.area(egui::Modal::default_area(egui::Id::new("shell-modal").with(reason)).fade_in(false))
                 }
-                ModalReason::Wait(ModalWait::FileChooser | ModalWait::KeyCapture) | ModalReason::Dialog(_) => modal,
+                ModalReason::Wait(ModalWait::FileChooser | ModalWait::KeyCapture { .. }) | ModalReason::Dialog(_) => {
+                    modal
+                }
             };
             // one under the top draws without the keys
             let top = depth + 1 == reasons.len();
@@ -259,7 +267,7 @@ impl<A: ShellAsk> Shell<A> {
                     }
                 }
                 ModalReason::Wait(wait) => {
-                    let shown = modal.frame(egui::Frame::NONE).show(ctx, |ui| host.modal_surface(ui, *wait));
+                    let shown = modal.frame(egui::Frame::NONE).show(ctx, |ui| host.modal_surface(ui, wait));
                     asks.extend(shown.inner);
                 }
             }

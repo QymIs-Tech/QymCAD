@@ -4517,7 +4517,8 @@ Doors:
 - `Layout`, `LayoutMode`, `ShellChange`, `PanelPlace`, `Target`, `Tabs` - the layout state, how it is drawn, and the one way it changes (`ShellChange::Opacity` and `ShellChange::Content` say again what the settings hold of a bar, unsaved)
 - `SavedLayout`, `SavedLayout::from_settings`, `SavedLayout::to_settings` - the person's changes to the layout, read from and written to the record of the settings
 - `ModalWait`, `ModalChange` - a reason that holds input and is not a dialog, held or released; `ModalWait::Work`
-  holds the window while a document is read or a file brought in or written
+  holds the window while a document is read or a file brought in or written, `ModalWait::KeyCapture` names the modeless
+  window that waits for a key and alone reads it
 - `plan_bar`, `BarGeometry`, `BarItem`, `BarPlan`, `BarPlace`, `MoreSlot` - the plan of a bar of buttons at an edge: the buttons laid, the lines between groups, the captions, the "More" button and the room the whole takes
 - `status_line_beside`, `LineWords`, `StatusLine` - the line of messages: badges first, the message elided in what is left, the words beside it never elided
 - `path_bar`, `PathBar`, `Crumb`, `Step`, `Leave`, `PathAsk` - the bar of the path to what is open, and what the person asked of it
