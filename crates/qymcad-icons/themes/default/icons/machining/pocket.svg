@@ -1,21 +1,2 @@
-<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-<g id="machining / pocket">
-<path id="Table side" d="M4 23.5L4 25L16 31L28 25L28 23.5L16 29.5L4 23.5Z" fill="var(--icon-dimmed, #7A7A7AFF)" stroke="var(--icon-stroke, #000000FF)"/>
-<path id="Table top" d="M16 17.5L28 23.5L16 29.5L4 23.5L16 17.5Z" fill="var(--icon-neutral, #BCBCBCFF)" stroke="var(--icon-stroke, #000000FF)"/>
-<g id="Part">
-<path d="M16 15L24 10.5V16.5L16 21V15Z" fill="var(--icon-neutral, #BCBCBCFF)"/>
-<path d="M8 10.5L16 15V21L8 16.5V10.5Z" fill="var(--icon-dimmed, #7A7A7AFF)"/>
-<path d="M16 6L24 10.5L16 15L8 10.5L16 6Z" fill="var(--icon-neutral, #BCBCBCFF)"/>
-<path d="M16 6L24 10.5V16.5L16 21L8 16.5V10.5L16 6ZM16 15V21M16 15L24 10.5M16 15L8 10.5" stroke="var(--icon-stroke, #000000FF)"/>
-</g>
-<path id="Pocket" d="M16 7.8L20.8 10.5L16 13.2L11.2 10.5L16 7.8Z" fill="var(--icon-dimmed, #7A7A7AFF)" stroke="var(--icon-stroke, #000000FF)" stroke-width="0.75"/>
-<g id="Path">
-<path d="M16 8.9L18.9 10.5L16 12.1L13.1 10.5L16 8.9Z" stroke="var(--icon-accent, #18F2F2FF)" stroke-linejoin="round"/>
-<path d="M16 9.9L17.1 10.5L16 11.1L14.9 10.5L16 9.9Z" stroke="var(--icon-accent, #18F2F2FF)" stroke-linejoin="round"/>
-</g>
-<g id="Cutter">
-<path d="M18.9 1V10.5" stroke="var(--icon-stroke, #000000FF)" stroke-width="2.5"/>
-<path d="M18.9 1V10.5" stroke="var(--icon-accent, #18F2F2FF)" stroke-width="1"/>
-</g>
-</g>
-</svg>
+<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg"><g id="machining / pocket">
+<path id="Stock side left" d="M2 16L16 23V30L2 23V16Z" fill="var(--icon-dimmed, #7A7A7AFF)" stroke="var(--icon-stroke, #000000FF)" stroke-linejoin="round"/><path id="Stock side right" d="M16 23L30 16V23L16 30V23Z" fill="var(--icon-neutral, #BCBCBCFF)" stroke="var(--icon-stroke, #000000FF)" stroke-linejoin="round"/><path id="Stock top" d="M16 9L30 16L16 23L2 16L16 9Z" fill="var(--icon-neutral, #BCBCBCFF)" stroke="var(--icon-stroke, #000000FF)" stroke-linejoin="round"/><g id="Pocket"><path d="M16 11.5L25 16L16 20.5L7 16L16 11.5Z" fill="var(--icon-dimmed, #7A7A7AFF)" stroke="var(--icon-stroke, #000000FF)" stroke-linejoin="round"/><path d="M16 15L21.5 17.75L16 20.5L10.5 17.75L16 15Z" fill="var(--icon-accent, #18F2F2FF)" stroke="var(--icon-stroke, #000000FF)" stroke-linejoin="round"/><path d="M16 11.5V15" stroke="var(--icon-stroke, #000000FF)"/></g><path id="Cutter" d="M13.5 1.5H18.5V17C18.5 17.8 17.4 18.4 16 18.4C14.6 18.4 13.5 17.8 13.5 17V1.5Z" fill="var(--icon-accent, #18F2F2FF)" stroke="var(--icon-stroke, #000000FF)" stroke-linejoin="round"/><path id="Flutes" d="M13.5 9L18.5 11.5M13.5 13L18.5 15.5" stroke="var(--icon-stroke, #000000FF)"/></g></svg>

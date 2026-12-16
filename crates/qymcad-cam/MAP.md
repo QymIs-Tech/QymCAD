@@ -319,6 +319,7 @@ The operations on the records of the CAM section that copy no shape: make, chang
 - `pub struct ToolChangeAsk` - Change the tool `id` of the table to `tool`: its id kept, every operation naming it cutting with it.
 - `pub(crate) enum ChainAge` - Which copies of its part a chain may be taken from: an operation made or changed now cuts on the copy the part holds now; one kept by the section may be of a copy before it, stale since its part came in again.
 - `pub(crate) fn refused(section: &CamSection, op: &RecordOp) -> Option<CamRefusal>` - Why `op` may not run on `section`, or `None` when it may.
+- `fn activation_refused(section: &CamSection, id: SetupId) -> Option<CamRefusal>` - Why the setup `id` may not be made the active one: none such, or it is already.
 - `fn step_change_refused(section: &CamSection, ask: &ManualChangeAsk) -> Option<CamRefusal>` - Why the manual step of `ask` may not change: no step of its id, asked as it is, or its setup gone.
 - `fn move_refused(section: &CamSection, ask: OperationMoveAsk) -> Option<CamRefusal>` - Why the row of `ask` may not be carried: either gone, the two of other setups, or carried where it stands in the plan.
 - `fn tool_removal_refused(section: &CamSection, id: CamToolId) -> Option<CamRefusal>` - Why the tool `id` may not be taken out: none such, or an operation names it.
@@ -357,6 +358,7 @@ The CAM section as the program holds it: the parts brought in, each a copy of a 
   - `fn whole(self) -> bool` - Whether it holds what a measure gives: a span of finite numbers, its corners in order.
 - `pub fn copy_name(part: PartCopyId, imports: u32) -> Option<SideName>` - The name of the side file that holds the shape of the `imports`-th copy of `part`: a copy brought in again writes a file of a new name, so the step before it, undone, finds its own copy where it left it.
 - `pub struct PartEntry` - One part of the section with its id.
+- `pub enum SetupFor` - Where new work on parts goes ([`CamSection::setup_for`]).
 - `pub struct CamSection` - The CAM section.
 - `pub(crate) struct PartsRaw` - The parts of a section with the next id, as a file of an older version kept them: the section they make holds no setup and no operation.
 - `pub(crate) struct SectionRaw` - The parts and the setups of a section with their counters and the counter of the operations, as a file of an older version kept them: the section they make holds no operation and no tool yet.
@@ -371,6 +373,10 @@ The CAM section as the program holds it: the parts brought in, each a copy of a 
   - `pub fn setups(&self) -> impl Iterator<Item = SetupEntry<'_>>` - The setups, by id.
   - `pub fn setup(&self, id: SetupId) -> Option<&Setup>` - One setup.
   - `pub fn setups_of(&self, part: PartCopyId) -> impl Iterator<Item = SetupId> + '_` - The setups that machine `part`.
+  - `pub fn active_setup(&self) -> Option<SetupEntry<'_>>` - THE SETUP NEW WORK GOES INTO: the one the person made active, else the last made; `None` with no setup made.
+  - `pub fn setup_for(&self, parts: &[PartCopyId]) -> SetupFor` - THE SETUP NEW WORK ON `parts` GOES INTO: the active one when it machines every one of them, else the only one that does.
+  - `pub(crate) fn activate(&mut self, id: SetupId)` - Makes the setup `id` the active one.
+  - `pub(crate) fn activate_last(&mut self)` - Lets the last setup made be the active one.
   - `pub fn rows(&self) -> impl Iterator<Item = RowEntry<'_>>` - THE ROWS OF THE PLAN in their order: the operations as they are cut, the manual steps between them.
   - `pub fn row(&self, id: OperationId) -> Option<&PlanRow>` - One row of the plan, an operation or a manual step.
   - `pub fn operations(&self) -> impl Iterator<Item = OperationEntry<'_>>` - The operations, in the order they are cut: the rows of the plan but its manual steps.

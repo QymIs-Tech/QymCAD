@@ -20,7 +20,7 @@ first) in the box beside the curves.
 Type the **Feed** along the cut, the **Plunge feed** down into the material, both in mm/min, and the **Spindle speed**
 in turns per minute in the same box.
 
-The **Setup** on the bar is the one the engraving goes into: the last made at first; an engraving opened again stays
+The **Setup** on the bar is the one the engraving goes into: the active one at first; an engraving opened again stays
 in its own. Choose the **Tool** on the bar: **By the diameter typed** makes a fresh one of the diameter in the box; a
 tool of the table of the document (**T1**, **T2**) cuts with it as it is; a cutter of a library is copied into the
 table under the next number. A tool that does not cut what the operation asks is not listed.

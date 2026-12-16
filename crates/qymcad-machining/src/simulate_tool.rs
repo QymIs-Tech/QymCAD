@@ -7,41 +7,48 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use qymcad_cam::{CamSection, OperationId, SetupId, SetupSide, SimEventKind, SimStep, Simulation};
+use qymcad_cam::{CamSection, OperationId, SetupFor, SetupId, SetupSide, SimEventKind, SimStep, Simulation};
 use qymcad_doc::{Refusal, ValueInput};
 use qymcad_ops::DerivedFacts;
 use qymcad_phrase::{Arg, Key, Measure, Notice, Phrase, Precision, Said, Tone, key};
 use qymcad_post::AxisRates;
 use qymcad_raster::OverlayList;
 use qymcad_scene::{LaidPlate, PlateUnder};
-use qymcad_tool::kit::{KitFault, builtin, head};
+use qymcad_tool::IconId;
+use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
     After, AfterApply, Animates, Back, BoxLayout, BoxOption, BoxPlace, BoxRow, BoxSection, ChoiceKey, CommandRow,
     Condition, ContextCase, ContextKind, Derived, Draft, Ends, FactKey, FieldAnchor, FieldCase, FieldDefault,
     FieldEntry, FieldKey, FieldOrigin, FieldSpec, FieldValue, Flow, Follow, Found, FrameHooks, Gesture, HitAnswer,
     ItemGlyph, Lit, Made, ModeCase, ModeChoice, ModeGroup, ModeIs, ModeKey, ModeOutcome, Moved, Naming, Outcome, Pick,
-    PressAnswer, PressKey, PressSpec, PreviewKind, ProductKind, Remember, ReopenTarget, SectionCode, Shown, SwitchCase,
-    SwitchIs, SwitchKey, SwitchLook, SwitchSpec, TakenBy, Tool, ToolContract, ToolLaid, ToolRead, ToolSpec, ToolStart,
-    ToolState, Track, TrackMark, WorkbenchId, usual,
+    PressAnswer, PressKey, PressSpec, PreviewKind, ProductKind, Remember, ReopenTarget, Shown, SwitchCase, SwitchIs,
+    SwitchKey, SwitchLook, SwitchSpec, TakenBy, Tool, ToolContract, ToolLaid, ToolRead, ToolSpec, ToolStart, ToolState,
+    Track, TrackMark, WorkbenchId, usual,
 };
 use qymcad_toolpath::{AxisFeeds, Feed};
 use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 
-use crate::command::{BarCommand, bar_row};
+use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::derived::Seen;
+use crate::kept::OwnSection;
 use crate::kit::{KitAt, machine_of};
 use crate::laid::{copy_of, table_under};
 use crate::named::operations_named;
 use crate::op_setup::SetupChoice;
 use crate::row_said::said_in_setup;
-use crate::section::{held_in, told};
+use crate::section::told;
 use crate::sim_view::{PartsSeen, RunAsked, RunShown, run_seen};
 use crate::tool_parts::field_range;
 
 /// The code of the tool and of its command.
 pub(crate) const TOOL: &str = "simulate";
-/// The article of the help.
-const ARTICLE: &str = "machining/09-simulate";
+/// The head of its command.
+pub(crate) const HEAD: CommandHead = CommandHead {
+    code: TOOL,
+    word: key!("cam-simulate"),
+    icon: IconId::MachiningSimulate,
+    article: "machining/09-simulate",
+};
 /// The longest time the field takes, seconds: eleven days of work.
 const LONGEST: f64 = 1.0e6;
 /// How fast a machine goes through the air while its profile does not say, mm/min: a router of hobby size.
@@ -125,7 +132,7 @@ const BUTTONS: [Button; 8] = [
 
 /// Why there is nothing to play.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum SimulateSaid {
+pub(crate) enum SimulateSaid {
     /// No setup is made yet.
     NoSetup,
     /// The setup has no operation.
@@ -166,7 +173,7 @@ fn clock(seconds: f64) -> Arg {
 /// The tool.
 pub(crate) struct SimulateTool {
     spec: ToolSpec,
-    section: SectionCode,
+    section: OwnSection,
     setup: SetupChoice,
     time: FieldKey,
     speed: ModeKey,
@@ -176,7 +183,7 @@ pub(crate) struct SimulateTool {
 
 /// What the tool shows as it stands.
 struct Showing {
-    section: CamSection,
+    section: Arc<CamSection>,
     setup: SetupId,
     /// The table of the machine of the setup; none under parts turned over, where the CAD's bottom looks up.
     table: Option<LaidPlate>,
@@ -249,7 +256,7 @@ impl SimulateTool {
     /// # Errors
     ///
     /// A code of the tool, its field, its groups or its buttons is no code: a fault of this crate's own data.
-    pub(crate) fn new(bench: &WorkbenchId) -> Result<SimulateTool, KitFault> {
+    pub(crate) fn new(bench: &WorkbenchId, section: &OwnSection) -> Result<SimulateTool, KitFault> {
         let time = FieldKey::new("time")?;
         let setup = SetupChoice::new()?;
         let speed = ModeKey::new("speed")?;
@@ -263,7 +270,7 @@ impl SimulateTool {
         };
         let spec = ToolSpec {
             id: qymcad_tool::kit::tool_id(bench, TOOL)?,
-            head: head(key!("cam-simulate"), qymcad_tool::IconId::MachiningSimulate, ARTICLE)?,
+            head: HEAD.tool_head()?,
             flow: Flow::Command,
             modes: vec![setup.spec()?, speed_group(&speed)?],
             switches: vec![SwitchSpec {
@@ -295,7 +302,7 @@ impl SimulateTool {
             preview: PreviewKind::InputsOnly,
             layout: BoxLayout { sections: vec![BoxSection::plain(box_rows(&setup, &speed, &stops))], foot: Vec::new() },
         };
-        Ok(SimulateTool { spec, section: SectionCode::new(crate::CODE)?, setup, time, speed, stops, playing })
+        Ok(SimulateTool { spec, section: section.clone(), setup, time, speed, stops, playing })
     }
 
     /// The command that takes the tool: on the bar of the Machining.
@@ -304,12 +311,12 @@ impl SimulateTool {
     ///
     /// A code of the command is no code.
     pub(crate) fn command(&self) -> Result<CommandRow, KitFault> {
-        bar_row(&self.spec, &BarCommand { code: TOOL, hint: key!("cam-simulate-hint") })
+        bar_row(&self.spec, &BarCommand { head: HEAD, hint: key!("cam-simulate-hint"), group: CamGroup::Check })
     }
 
     /// The section, one setup in it at least: with none there is nothing to play, and the tool says what to do first.
-    fn with_setups(&self, read: &ToolRead<'_>) -> Result<CamSection, Refusal> {
-        let section = held_in(read.doc, &self.section)?;
+    fn with_setups(&self, read: &ToolRead<'_>) -> Result<Arc<CamSection>, Refusal> {
+        let section = self.section.held_in(read.doc)?;
         if section.setups().next().is_none() {
             return Err(told(&SimulateSaid::NoSetup));
         }
@@ -448,7 +455,7 @@ impl Tool for SimulateTool {
         &self.spec
     }
 
-    /// Opens on the last setup made, or on that of the part selected; with no setup made the tool is not taken, and
+    /// Opens on the active setup, or on that of the part selected; with no setup made the tool is not taken, and
     /// says what to do first.
     fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
         let section = self.with_setups(read)?;
@@ -457,7 +464,13 @@ impl Tool for SimulateTool {
             qymcad_doc::ItemRef::Laid(laid) => copy_of(laid, &self.section),
             qymcad_doc::ItemRef::Record(_) | qymcad_doc::ItemRef::Body(_) => None,
         });
-        Ok(match part.and_then(|part| section.setups_of(part).last()) {
+        // of several setups of the part, none of them active, the first: the active one does not hold it
+        let of_part = part.and_then(|part| match section.setup_for(&[part]) {
+            SetupFor::One(setup) => Some(setup),
+            SetupFor::Several => section.setups_of(part).next(),
+            SetupFor::NoSetup | SetupFor::NotTogether => None,
+        });
+        Ok(match of_part {
             Some(setup) => self.setup.put(state, setup),
             None => state,
         })

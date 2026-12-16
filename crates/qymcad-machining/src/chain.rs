@@ -15,8 +15,9 @@ use qymcad_math::{Angle, Box2, Frame3, Placement, Plane, Point3, Unit3, tol};
 use qymcad_ops::{BodyDrawn, DerivedFacts, FaceDrawn, FaceLaidOn, ShapeDrawn, face_outline, flat_edge_named};
 use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_select::Picked;
-use qymcad_tool::{SectionCode, SectionCtx, SlotValue, ToolRead};
+use qymcad_tool::{SectionCtx, SlotValue, ToolRead};
 
+use crate::kept::OwnSection;
 use crate::laid::{copy_of, copy_side};
 use crate::section::told;
 
@@ -80,19 +81,19 @@ pub(crate) struct ChainRead<'a> {
     pub(crate) evaluation: &'a qymcad_doc::Evaluation,
     /// The data of the section.
     pub(crate) section: &'a CamSection,
-    /// The code of the section.
-    pub(crate) code: &'a SectionCode,
+    /// The section.
+    pub(crate) own: &'a OwnSection,
     /// The person's shelf: the cutters of the libraries an operation chooses among.
     pub(crate) shelves: &'a dyn qymcad_tool::ShelfDoor,
 }
 
-/// The section a chain is read in: its data as held and its code.
+/// The section a chain is read in: its data as held and the door it was read by.
 #[derive(Clone, Copy)]
 pub(crate) struct SectionHeld<'a> {
     /// The data of the section.
     pub(crate) section: &'a CamSection,
-    /// The code of the section.
-    pub(crate) code: &'a SectionCode,
+    /// The section.
+    pub(crate) own: &'a OwnSection,
 }
 
 impl<'a> ChainRead<'a> {
@@ -103,7 +104,7 @@ impl<'a> ChainRead<'a> {
             facts: read.facts,
             evaluation: read.evaluation,
             section: held.section,
-            code: held.code,
+            own: held.own,
             shelves: read.shelves,
         }
     }
@@ -115,7 +116,7 @@ impl<'a> ChainRead<'a> {
             facts: ctx.facts,
             evaluation: ctx.evaluation,
             section: held.section,
-            code: held.code,
+            own: held.own,
             shelves: ctx.shelves,
         }
     }
@@ -184,7 +185,7 @@ pub(crate) struct PickedCopy<'a> {
 ///
 /// A pick of no copy; the refusal of [`region_of`] for the picks of a copy.
 pub(crate) fn chains_of(picks: &[SlotValue], read: ChainRead<'_>) -> Result<Vec<ChainTaken>, Refusal> {
-    copies_picked(picks, read.code)?
+    copies_picked(picks, read.own)?
         .into_iter()
         .map(|picked| region_picked(drawn_copy(picked, read)?, LoopsFor::Contour).map(|region| region.outline))
         .collect()
@@ -196,14 +197,14 @@ pub(crate) fn chains_of(picks: &[SlotValue], read: ChainRead<'_>) -> Result<Vec<
 ///
 /// A pick of no copy or of two, the copy not drawn yet or not drawn at all.
 pub(crate) fn picked_copy<'a>(picks: &[SlotValue], read: ChainRead<'a>) -> Result<PickedCopy<'a>, Refusal> {
-    drawn_copy(copy_picked(picks, read.code)?, read)
+    drawn_copy(copy_picked(picks, read.own)?, read)
 }
 
 /// The copy of `picked` as the view draws it.
 fn drawn_copy(picked: CopyPicked, read: ChainRead<'_>) -> Result<PickedCopy<'_>, Refusal> {
     let imported = read.section.part(picked.part).ok_or_else(|| told(&ChainSaid::NotOfCopy))?;
     let entry = PartEntry { id: picked.part, part: imported };
-    let side = read.doc.section(read.code.code()).and_then(|held| copy_side(held, entry));
+    let side = read.doc.section(read.own.code()).and_then(|held| copy_side(held, entry));
     let drawn = match side.map(|side| read.facts.drawn_shape(side)) {
         Some(ShapeDrawn::Drawn(drawn)) => drawn,
         Some(ShapeDrawn::Waiting) => return Err(told(&ChainSaid::CopyDrawing)),
@@ -223,8 +224,8 @@ pub(crate) struct CopyPicked {
 }
 
 /// The copy `picks` lie on and their faces and edges: one copy.
-fn copy_picked(picks: &[SlotValue], code: &SectionCode) -> Result<CopyPicked, Refusal> {
-    let mut copies = copies_picked(picks, code)?.into_iter();
+fn copy_picked(picks: &[SlotValue], own: &OwnSection) -> Result<CopyPicked, Refusal> {
+    let mut copies = copies_picked(picks, own)?.into_iter();
     let first = copies.next().ok_or_else(|| told(&ChainSaid::NotOfCopy))?;
     if copies.next().is_some() {
         return Err(told(&ChainSaid::TwoCopies));
@@ -238,13 +239,13 @@ fn copy_picked(picks: &[SlotValue], code: &SectionCode) -> Result<CopyPicked, Re
 /// # Errors
 ///
 /// A pick of no copy, or of a vertex.
-fn copies_picked(picks: &[SlotValue], code: &SectionCode) -> Result<Vec<CopyPicked>, Refusal> {
+fn copies_picked(picks: &[SlotValue], own: &OwnSection) -> Result<Vec<CopyPicked>, Refusal> {
     let mut copies: Vec<CopyPicked> = Vec::new();
     for value in picks {
         let SlotValue::Item(Picked { item: ItemRef::Laid(laid), sub }) = value else {
             return Err(told(&ChainSaid::NotOfCopy));
         };
-        let part = copy_of(*laid, code).ok_or_else(|| told(&ChainSaid::NotOfCopy))?;
+        let part = copy_of(*laid, own).ok_or_else(|| told(&ChainSaid::NotOfCopy))?;
         if !copies.iter().any(|copy| copy.part == part) {
             copies.push(CopyPicked { part, faces: Vec::new(), edges: Vec::new() });
         }

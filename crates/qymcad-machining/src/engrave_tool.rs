@@ -14,32 +14,39 @@ use qymcad_phrase::key;
 use qymcad_pick::{PickScope, SketchKind, WantKind, Wants};
 use qymcad_raster::OverlayList;
 use qymcad_select::Picked;
-use qymcad_tool::kit::{KitFault, builtin, head};
+use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxLayout, BoxPlace, CommandRow, Condition, ContextCase, ContextKind, CurveCase,
     CurveKind, Derived, Draft, Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldEntry, FieldKey, FieldOrigin,
-    FieldSet, FieldSpec, FieldValue, FixtureCase, Flow, Follow, FrameHooks, HitAnswer, Made, ModeOutcome, Naming, Need,
-    OpCode, Outcome, Pick, PressAnswer, PressKey, PreviewKind, ProductKind, ProductSet, RefusalKind, Remember,
-    ReopenTarget, Reopens, Reset, SectionCode, SectionOutcome, Shown, SlotFill, SlotKey, SlotSpec, SlotValue, TakenBy,
+    FieldSet, FieldSpec, FieldValue, FixtureCase, Flow, Follow, FrameHooks, HitAnswer, IconId, Made, ModeOutcome,
+    Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey, PreviewKind, ProductKind, ProductSet, RefusalKind,
+    Remember, ReopenTarget, Reopens, Reset, SectionOutcome, Shown, SlotFill, SlotKey, SlotSpec, SlotValue, TakenBy,
     Takes, TakesBefore, Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, WorkbenchId, WrongAim, usual,
 };
 use qymcad_value::Quantity;
 
-use crate::chain::{ChainRead, SectionHeld};
-use crate::command::{BarCommand, bar_row};
-use crate::cuts::{DEPTH, DIAMETER, STEP};
+use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
+use crate::cuts::{DEPTH, DIAMETER, OperationAsked, STEP};
 use crate::engraves::{CURVES, engrave_asked};
-use crate::named::{OperationSort, PlanRecord, RowSort, kind_of, record_of};
+use crate::kept::OwnSection;
+use crate::named::{OperationSort, RowSort, kind_of, record_of};
 use crate::op_bar::OpBar;
 use crate::op_rates::Rates;
 use crate::path_view::path_in_world;
-use crate::section::{CamStep, held_in};
-use crate::tool_parts::{CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, bounded_spec, checked, section_draft};
+use crate::section::CamStep;
+use crate::tool_parts::{
+    CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, bounded_spec, checked, drafted, section_draft,
+};
 
 /// The code of the tool and of its command.
 pub(crate) const TOOL: &str = "engrave";
-/// The article of the help.
-const ARTICLE: &str = "machining/07-engrave";
+/// The head of its command.
+pub(crate) const HEAD: CommandHead = CommandHead {
+    code: TOOL,
+    word: key!("cam-engrave"),
+    icon: IconId::MachiningEngrave,
+    article: "machining/07-engrave",
+};
 /// The cutter of a first engraving, mm: an engraver of 1 mm.
 const FIRST_DIAMETER: f64 = 1.0;
 
@@ -53,7 +60,7 @@ pub(crate) struct EngraveTool {
     step: FieldKey,
     add: OpCode,
     change: OpCode,
-    section: SectionCode,
+    section: OwnSection,
     bar: OpBar,
 }
 
@@ -67,6 +74,7 @@ impl EngraveTool {
         };
         let op = drafted.asked.operation();
         let mut derived = Derived::default();
+        derived.says.extend(self.bar.elsewhere(state, &drafted.held, op.setup));
         if let OperationKind::Engrave(record) = &op.kind
             && record.heights.bottom.from == HeightFrom::Chain
         {
@@ -85,7 +93,7 @@ impl EngraveTool {
     /// # Errors
     ///
     /// A code of the tool, its slot, fields or operation is no code: a fault of this crate's own data.
-    pub(crate) fn new(bench: &WorkbenchId) -> Result<EngraveTool, KitFault> {
+    pub(crate) fn new(bench: &WorkbenchId, section: &OwnSection) -> Result<EngraveTool, KitFault> {
         let curves = SlotKey::new(CURVES)?;
         let depth = FieldKey::new(DEPTH)?;
         let diameter = FieldKey::new(DIAMETER)?;
@@ -103,7 +111,7 @@ impl EngraveTool {
         };
         let spec = ToolSpec {
             id: qymcad_tool::kit::tool_id(bench, TOOL)?,
-            head: head(key!("cam-engrave"), OperationId::icon(RowSort::Operation(OperationSort::Engrave)), ARTICLE)?,
+            head: HEAD.tool_head()?,
             flow: Flow::Command,
             modes: Vec::new(),
             switches: Vec::new(),
@@ -154,7 +162,7 @@ impl EngraveTool {
         let mut spec = spec;
         let bar = OpBar::put_on(&mut spec, &diameter, qymcad_toolpath::CutterUse::Engrave)?;
         Rates::from(OpRates::ENGRAVER).put_on(&mut spec, &curves)?;
-        let section = SectionCode::new(crate::CODE)?;
+        let section = section.clone();
         Ok(EngraveTool { spec, bench: bench.clone(), curves, depth, diameter, step, add, change, section, bar })
     }
 
@@ -164,7 +172,7 @@ impl EngraveTool {
     ///
     /// A code of the command is no code.
     pub(crate) fn command(&self) -> Result<CommandRow, KitFault> {
-        bar_row(&self.spec, &BarCommand { code: TOOL, hint: key!("cam-engrave-hint") })
+        bar_row(&self.spec, &BarCommand { head: HEAD, hint: key!("cam-engrave-hint"), group: CamGroup::Mill })
     }
 
     /// THE REQUEST THE TOOL HOLDS NOW, by the one making of the request of a tool of the section ([`section_draft`]).
@@ -183,14 +191,8 @@ impl EngraveTool {
 
     /// THE ENGRAVING THE TOOL HOLDS NOW, read off the section: what the preview draws. `Ok(None)` while the request
     /// waits for a pick; the refusal of a request that names no engraving.
-    fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Drafted>, Refusal> {
-        let Draft::Ready(qymcad_tool::Product::Section(request)) = self.drafted_request(state, read) else {
-            return Ok(None);
-        };
-        let held = held_in(read.doc, &self.section)?;
-        let chain_read = ChainRead::of_tool(read, SectionHeld { section: &held, code: &self.section });
-        let asked = engrave_asked(&request, chain_read)?;
-        Ok(Some(Drafted { asked, held }))
+    fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Drafted<OperationAsked>>, Refusal> {
+        drafted(self.drafted_request(state, read), read, &self.section, engrave_asked)
     }
 }
 
@@ -240,7 +242,7 @@ impl Tool for EngraveTool {
     /// read as the sketch stands now - its depth, cutter and step in their fields; Enter takes it again as one step.
     fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
         let ReopenTarget::AddOn(item) = *target else { return Err(target.gone()) };
-        let section = held_in(read.doc, &self.section)?;
+        let section = self.section.held_in(read.doc)?;
         let op = record_of::<OperationId>(item)
             .and_then(|named| section.operation(named.id))
             .ok_or_else(|| target.gone())?;

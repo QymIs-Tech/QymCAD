@@ -665,8 +665,8 @@ THE SCREEN AS THE ACCESSIBILITY TREE READS IT: every widget of the last frame wi
   - `pub fn esc_takes_back_sketch(&self) -> bool` - WHETHER ESC NOW TAKES BACK THE SKETCH OPEN: nothing in hand, nothing selected, and the sketch open is new with nothing drawn in it - left by Esc it is taken back with the step that made it, opened by mistake.
   - `pub fn give_up_drag(&mut self) -> Result<(), DriverError>` - A DRAG STILL HELD GIVEN UP by Esc: whatever the tool did with it, the button comes up; nothing without a drag.
   - `pub fn put_down(&mut self) -> Result<(), DriverError>` - PUT THE TOOL IN HAND DOWN: Esc until nothing is in hand, at most as many times as a tool has steps back - one out of a field, one for each value its slots hold, and the tool put down.
-- `const COMMAND_BAR: &str` - Whether a widget stands inside the window, where a person can press it.
-- `pub(crate) fn on_window(node: &SeenNode) -> bool`
+- `const COMMAND_BAR: &str` - The key of the panel of the bar of the command in hand, as the program lays it.
+- `pub(crate) fn on_window(node: &SeenNode) -> bool` - Whether a widget stands inside the window, where a person can press it.
 - `fn distance(node: &SeenNode, from: Pos2) -> f32` - HOW FAR A WIDGET STANDS FROM A POINT, to its nearest edge; a widget with no place stands nowhere near.
 - `pub enum MoreList` - What the "More" list of the bar of tools holds of a name ([`Driver::more_lists`]).
 - `pub struct MoreRow` - The row of a name the open "More" list shows, and the button that opened the list, which closes it again.
@@ -732,6 +732,7 @@ The fixtures of the Machining: a part brought into it, worked in. The one job ow
 - `pub(super) fn line_selected_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK WITH ITS SKETCH SELECTED ON A SETUP: [`lined_block_on_setup`], the CAD worked in, the sketch of the line selected by its row of the tree, and the Machining chosen again holding it selected.
 - `pub(super) fn block_in_machining(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK BROUGHT INTO THE MACHINING: the block built, the Machining turned on, its top clicked and brought in, the Machining worked in with nothing selected.
 - `pub fn machining_section(driver: &Driver) -> Option<qymcad_cam::CamSection>` - THE DATA OF THE MACHINING the document holds now: empty while it holds none, `None` while its bytes do not read.
+- `pub fn active_setup_place(driver: &Driver) -> Option<usize>` - THE PLACE OF THE SETUP NEW WORK GOES INTO among the setups, from 0; `None` with no setup made.
 - `pub fn plan_row_words(driver: &Driver, row: qymcad_phrase::Key, place: u32) -> String` - THE WORDS OF A ROW OF THE "WORK PLAN": the `place`-th (from 1) of the records named by `row` ("Contour 2").
 - `pub fn choose_setup(driver: &mut Driver, place: u32) -> Result<(), DriverError>` - THE SETUP STANDING `place`-th (from 1) IN THE "WORK PLAN" CHOSEN in the group "Setup" of the bar of the operation or the manual step in hand.
 - `pub struct RowCarried` - A row of the "Work plan" carried above another: the words of each.
@@ -1110,6 +1111,8 @@ THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of
 - `fn no_holes_from_the_top(driver: &mut Driver) -> Result<(), DriverError>` - HOLES SOUGHT ON THE HOUSING FROM THE TOP OF ITS SETUP: its side clicked, "Find holes" run - its holes go through the front, along Y, so none is drilled from the top: that is said and Enter adds nothing; Esc puts the tool down.
 - `fn engrave_the_sketch(driver: &mut Driver, housing: AnyId) -> Result<(), DriverError>` - THE SKETCH OF THE HOUSING ENGRAVED, SELECTED BEFORE THE COMMAND: the CAD worked in, the housing stepped into and the sketch it was extruded from - on XY, level in the setup - selected by its row of the tree, the Machining chosen again, "Engrave" taken - it takes the sketch at once, every run of its curves - and Enter.
 - `fn change_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE SETUP REOPENED FROM ITS ROW OF THE PLAN AND CHANGED: its row double-clicked, its side margin typed 5, Enter - the one setup has the side margin 5.
+- `fn activate_the_first_of_two(driver: &mut Driver, watch: &mut Watch, side: &Aim)` - THE FIRST OF TWO SETUPS MADE ACTIVE BY A CLICK ON ITS ROW: a second setup of the copy under `side` made, which new work goes into, the row of the first clicked - new work goes into it - and both steps undone, one at a time.
+- `fn active_is(driver: &Driver, place: usize) -> Result<(), DriverError>` - Whether the setup new work goes into is the one at `place` among the setups, from 0.
 - `fn choose_the_machine(driver: &mut Driver, records: u32) -> Result<StepKind, DriverError>` - THE MACHINE CHOSEN FOR THE SETUP: its row double-clicked, the router of any size chosen in the group "Machine" of its bar, Enter - the setup keeps a copy of the machine and of its controller, two side files more, `records` records.
 - `const BY_HAND: &str` - The words of the manual step of the chain.
 - `fn carry_the_step_first(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE MANUAL STEP DRAGGED ABOVE THE POCKET, the first operation: it leads the plan, and the pocket is still the first operation by its name.

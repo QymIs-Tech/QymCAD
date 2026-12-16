@@ -205,6 +205,14 @@ pub fn machining_section(driver: &Driver) -> Option<qymcad_cam::CamSection> {
     section.map_or_else(|| Some(qymcad_cam::CamSection::default()), |held| qymcad_cam::read_section(held.main()).ok())
 }
 
+/// THE PLACE OF THE SETUP NEW WORK GOES INTO among the setups, from 0; `None` with no setup made.
+#[must_use]
+pub fn active_setup_place(driver: &Driver) -> Option<usize> {
+    let section = machining_section(driver)?;
+    let active = section.active_setup()?.id;
+    section.setups().position(|entry| entry.id == active)
+}
+
 /// THE WORDS OF A ROW OF THE "WORK PLAN": the `place`-th (from 1) of the records named by `row` ("Contour 2").
 #[must_use]
 pub fn plan_row_words(driver: &Driver, row: qymcad_phrase::Key, place: u32) -> String {

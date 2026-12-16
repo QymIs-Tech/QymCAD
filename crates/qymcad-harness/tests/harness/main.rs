@@ -32,6 +32,8 @@ mod helpers;
 mod icon_found;
 mod lit_rounding;
 mod machining;
+mod machining_active;
+mod machining_bar;
 mod machining_contour;
 mod machining_drill;
 mod machining_engrave;

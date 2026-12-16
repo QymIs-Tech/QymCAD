@@ -9,7 +9,7 @@ chips. The machine does not run it; the program of an operation says it.
 
 1. Make a setup (**Set up**).
 2. Press **Manual step** on the bar and type **What to do**, one line of up to 200 characters.
-3. With more than one setup, choose the **Setup** on the bar. The last one made is chosen first.
+3. With more than one setup, choose the **Setup** on the bar. The active one is chosen first.
 4. Press Enter. The step stands last in the **Work plan**, and the field is empty for the next one. Press Esc
    twice to leave the field and put the tool down.
 5. Drag its row above or below an operation of the same setup to put it in its place.

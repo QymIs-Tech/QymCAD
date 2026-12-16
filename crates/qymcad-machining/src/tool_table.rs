@@ -9,15 +9,16 @@ use qymcad_doc::ValueInput;
 use qymcad_phrase::{Arg, MessageKey, Notice, Phrase, key};
 use qymcad_tool::{
     BenchAsk, BenchView, FieldKey, FieldSet, Fold, GroupRow, ItemButton, ItemDelete, ItemExtras, ItemGlyph, ItemLit,
-    ListCarry, ListItem, ListPicked, ListRow, NumberRow, Numbered, OpCode, ReadoutRow, RowCode, SectionCode,
-    SectionRequest, ShelfDoor, UiRow, WorkbenchId,
+    ListCarry, ListItem, ListPicked, ListRow, NumberRow, Numbered, OpCode, ReadoutRow, RowCode, SectionRequest,
+    ShelfDoor, UiRow, WorkbenchId,
 };
 use qymcad_tooling::{described, made_of};
 use qymcad_toolpath::ToolNumber;
 use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 
+use crate::kept::OwnSection;
 use crate::named::{Named, SectionRecord, ToolSort, put_of, record_request, removed};
-use crate::section::{CamStep, held_in};
+use crate::section::CamStep;
 use crate::tool_parts::field_range;
 use crate::tools::{library_of, tool_name};
 
@@ -48,8 +49,8 @@ pub(crate) fn number_asked(bench: &WorkbenchId, given: &Numbered) -> Option<Benc
 
 /// THE ROWS OF THE PANEL OF THE TOOLS: the list of the table and the card of every tool, or a word of what to do while
 /// the table holds none.
-pub(crate) fn rows(view: &BenchView<'_>, code: &SectionCode) -> Vec<UiRow> {
-    let section = match held_in(view.doc, code) {
+pub(crate) fn rows(view: &BenchView<'_>, own: &OwnSection) -> Vec<UiRow> {
+    let section = match own.held_in(view.doc) {
         Ok(section) => section,
         Err(refusal) => return vec![UiRow::Note(Notice::of(&refusal).phrase)],
     };

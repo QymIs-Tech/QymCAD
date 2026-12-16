@@ -4,9 +4,10 @@
 
 use qymcad_cam::CamOperation;
 use qymcad_tool::kit::KitFault;
-use qymcad_tool::{Derived, FieldKey, ModeIs, ModeKey, SectionCode, ToolRead, ToolSpec, ToolState};
+use qymcad_tool::{Derived, FieldKey, ModeIs, ModeKey, ToolRead, ToolSpec, ToolState};
 use qymcad_toolpath::CutterUse;
 
+use crate::kept::OwnSection;
 use crate::op_setup::SetupChoice;
 use crate::tools::{ToolsOffered, live, table_key, with_tool_group};
 
@@ -30,18 +31,22 @@ impl OpBar {
         Ok(OpBar { tool: with_tool_group(spec, diameter)?, setup, job })
     }
 
-    /// `derived` with the live lists of the two groups, read off the section `code`; none while it does not read.
-    pub(crate) fn listed(
-        &self,
-        derived: Derived,
-        state: &ToolState,
-        read: &ToolRead<'_>,
-        code: &SectionCode,
-    ) -> Derived {
-        let Ok(section) = crate::section::held_in(read.doc, code) else { return derived };
+    /// `derived` with the live lists of the two groups, read off the section `own`; none while it does not read.
+    pub(crate) fn listed(&self, derived: Derived, state: &ToolState, read: &ToolRead<'_>, own: &OwnSection) -> Derived {
+        let Ok(section) = own.held_in(read.doc) else { return derived };
         let offered = ToolsOffered { section: &section, shelves: read.shelves, job: self.job };
         let tools = live(&self.tool, offered, state.choice(&self.tool));
         Derived { choices: vec![tools, self.setup.live(&section, state)], ..derived }
+    }
+
+    /// Word of the setup an operation goes into past the active one ([`SetupChoice::elsewhere`]).
+    pub(crate) fn elsewhere(
+        &self,
+        state: &ToolState,
+        section: &qymcad_cam::CamSection,
+        goes: qymcad_cam::SetupId,
+    ) -> Option<qymcad_phrase::Notice> {
+        self.setup.elsewhere(state, section, goes)
     }
 
     /// What is chosen in the two, as a request carries it.

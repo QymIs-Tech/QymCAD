@@ -13,6 +13,9 @@ use qymcad_tool::{
 };
 use qymcad_value::{NumberKind, Quantity, Range, ValueSpec, ZeroRule};
 
+use crate::chain::{ChainRead, SectionHeld};
+use crate::cuts::OperationAsked;
+use crate::kept::OwnSection;
 use crate::named::{put_of, reopened};
 
 /// How long Apply of a tool of the Machining may take in its contract, and one frame: one step of the document's
@@ -97,18 +100,39 @@ pub(crate) fn section_draft(state: &ToolState, read: &ToolRead<'_>, ask: DraftAs
     }))
 }
 
-/// An operation a tool holds, with the data of the section it is read against.
-pub(crate) struct Drafted {
-    /// The operation asked.
-    pub(crate) asked: crate::cuts::OperationAsked,
+/// What a tool holds now, read off the section, with the data it was read against.
+pub(crate) struct Drafted<A> {
+    /// What it asks: an operation, the drillings found.
+    pub(crate) asked: A,
     /// The section as the document holds it.
-    pub(crate) held: qymcad_cam::CamSection,
+    pub(crate) held: std::sync::Arc<qymcad_cam::CamSection>,
+}
+
+/// WHAT THE REQUEST `draft` OF A TOOL ASKS, read by `asked` off the section `own` of the document `read` shows: what
+/// the preview draws. `Ok(None)` while the request waits for a pick.
+///
+/// # Errors
+///
+/// The section that does not read, the refusal of a request that names nothing to make.
+pub(crate) fn drafted<A>(
+    draft: Draft,
+    read: &ToolRead<'_>,
+    own: &OwnSection,
+    asked: impl FnOnce(&SectionRequest, ChainRead<'_>) -> Result<A, Refusal>,
+) -> Result<Option<Drafted<A>>, Refusal> {
+    let Draft::Ready(Product::Section(request)) = draft else { return Ok(None) };
+    let held = own.held_in(read.doc)?;
+    let asked = asked(&request, ChainRead::of_tool(read, SectionHeld { section: &held, own }))?;
+    Ok(Some(Drafted { asked, held }))
 }
 
 /// THE REQUEST OF A TOOL CHECKED BEFORE ENTER: the request `draft` makes while the operation `drafted` reads and its
 /// path computes ([`crate::path_view::path_in_world`]); else the refusal, said where the tool is, so Enter makes
 /// nothing a path refuses. A tool waiting for a pick gives its request as it is.
-pub(crate) fn checked(drafted: Result<Option<Drafted>, Refusal>, draft: impl FnOnce() -> Draft) -> Draft {
+pub(crate) fn checked(
+    drafted: Result<Option<Drafted<OperationAsked>>, Refusal>,
+    draft: impl FnOnce() -> Draft,
+) -> Draft {
     let path = drafted.and_then(|drafted| match drafted {
         Some(drafted) => crate::path_view::path_in_world(&drafted.asked.operation(), &drafted.held).map(|_| ()),
         None => Ok(()),

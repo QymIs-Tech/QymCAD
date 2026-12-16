@@ -2,6 +2,7 @@
 //! write the section, with a version of its own beside the data, so a change of the CAM's data never raises the schema
 //! of the document. Empty bytes are the section of a document that holds none yet.
 
+use qymcad_math::work::{self, WorkKind};
 use serde::{Deserialize, Serialize};
 
 use crate::{CamRefusal, CamSection};
@@ -61,6 +62,7 @@ pub fn read_section(bytes: &[u8]) -> Result<CamSection, CamRefusal> {
     if bytes.is_empty() {
         return Ok(CamSection::default());
     }
+    work::did(WorkKind::SectionRead, 1);
     let head: VersionOnly = ron::de::from_bytes(bytes).map_err(|_| CamRefusal::Unreadable)?;
     if head.version > SECTION_VERSION {
         return Err(CamRefusal::Newer { found: head.version, reads: SECTION_VERSION });
@@ -85,7 +87,8 @@ pub fn read_section(bytes: &[u8]) -> Result<CamSection, CamRefusal> {
         // version 6 keeps a kit with each setup where version 5 kept the id of its controller; version 7 the side a
         // setup cuts from and the chains of a contour where it kept one chain: each reads from its stored form
         // ([`crate::Setup`], [`crate::ContourRecord`]) - the controller a kit of no machine, no side the top, one
-        // chain a list of one; a manual step among the operations is a row version 7 alone writes
+        // chain a list of one; a manual step among the operations is a row version 7 alone writes, and a file naming no active setup
+        // opens on the last made
         5..=SECTION_VERSION => {
             let file: SectionFile = ron::de::from_bytes(bytes).map_err(|_| CamRefusal::Unreadable)?;
             file.section

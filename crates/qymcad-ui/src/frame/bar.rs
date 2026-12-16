@@ -19,7 +19,7 @@ use qymcad_words::Words;
 
 use super::{EndsLook, PressTips, ToolIcons, draw_ends};
 use crate::declared::glyph_of;
-use crate::icon::{ButtonIcon, ButtonState, IconButton, Shape, icon_button, icon_widget, worded_button};
+use crate::icon::{ButtonIcon, ButtonState, ButtonTip, IconButton, Shape, icon_button, icon_widget, worded_button};
 use crate::look::role_colour;
 use crate::voice::tone_mark;
 
@@ -441,7 +441,7 @@ fn switch_box(ui: &mut Ui, view: &ToolView<'_>, switch: &SwitchSpec, look: &Opti
             let tip = Phrase::of_key(face.tip.clone());
             let button = IconButton {
                 icon: ButtonIcon::Glyph(glyph_of(face.glyph)),
-                tip: &tip,
+                tip: ButtonTip::Words(&tip),
                 state: if on { ButtonState::Selected } else { ButtonState::Idle },
                 size: crate::number::BOX_GLYPH,
                 words: look.words,
@@ -507,7 +507,7 @@ fn press_face(ui: &mut Ui, press: &PressDrawn<'_>, words: &Words) -> egui::Respo
     match (face, icon) {
         (PressFace::Icon(_), Some(icon)) => {
             let state = if lit == Lit::On { ButtonState::Selected } else { ButtonState::Idle };
-            let button = icon_button(ui, &IconButton { icon, tip: word, state, size, words });
+            let button = icon_button(ui, &IconButton { icon, tip: ButtonTip::Words(word), state, size, words });
             let named = words.say(word);
             button.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, lit == Lit::On, &named));
             button

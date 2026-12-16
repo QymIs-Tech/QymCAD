@@ -17,8 +17,8 @@ use crate::check::{StepKind, Watch};
 use crate::driver::Driver;
 use crate::error::DriverError;
 use crate::fixture::machining::{
-    RowCarried, RunEnds, RunOn, bring_in_at, carry_plan_row, choose_setup, laid_volume, machining_on,
-    machining_section, manual_step, number_tool, plan_row_words, press_machining, run_on, tool_row_words,
+    RowCarried, RunEnds, RunOn, active_setup_place, bring_in_at, carry_plan_row, choose_setup, laid_volume,
+    machining_on, machining_section, manual_step, number_tool, plan_row_words, press_machining, run_on, tool_row_words,
 };
 use crate::person::RowButton;
 
@@ -38,6 +38,7 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
     watch.step(driver, "a setup made of the copy of the housing", set_up);
     let changed = change_the_setup(driver);
     watch.step(driver, "the setup reopened from its row of the plan and its side margin made 5", changed);
+    activate_the_first_of_two(driver, watch, &side);
     let contoured =
         cut_the_floor(driver, &Cut { command: code!("contour"), switch: Some(key!("cam-contour-inside")), tool: None })
             .and_then(|()| holds(driver, 3));
@@ -275,6 +276,27 @@ fn change_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError> {
     });
     let five = side.is_some_and(|side| (side - 5.0).abs() <= qymcad_math::tol::SAME_POINT.mm);
     if five { holds(driver, 2) } else { Err(DriverError::SetupNotChanged { side }) }
+}
+
+/// THE FIRST OF TWO SETUPS MADE ACTIVE BY A CLICK ON ITS ROW: a second setup of the copy under `side` made, which new
+/// work goes into, the row of the first clicked - new work goes into it - and both steps undone, one at a time.
+fn activate_the_first_of_two(driver: &mut Driver, watch: &mut Watch, side: &Aim) {
+    let second = run_on(driver, RunOn { aim: side, command: code!("setup"), ends: RunEnds::Applied })
+        .and_then(|()| active_is(driver, 1));
+    watch.step(driver, "a second setup made: new work goes into it", second.map(|()| StepKind::Edit));
+    let words = plan_row_words(driver, key!("cam-plan-setup-row"), 1);
+    let first = driver.press_words(&words).and_then(|()| driver.settle()).and_then(|()| active_is(driver, 0));
+    watch.step(driver, "the row of the first setup clicked: new work goes into it", first.map(|()| StepKind::Edit));
+    let back = driver.undo().and_then(|()| driver.settle()).and_then(|()| active_is(driver, 1));
+    watch.step(driver, "the click undone: the second setup takes new work again", back.map(|()| StepKind::Undo));
+    let alone = driver.undo().and_then(|()| driver.settle()).and_then(|()| holds(driver, 2));
+    watch.step(driver, "the second setup undone", alone.map(|_| StepKind::Undo));
+}
+
+/// Whether the setup new work goes into is the one at `place` among the setups, from 0.
+fn active_is(driver: &Driver, place: usize) -> Result<(), DriverError> {
+    let found = active_setup_place(driver);
+    if found == Some(place) { Ok(()) } else { Err(DriverError::SetupNotActive { found }) }
 }
 
 /// THE MACHINE CHOSEN FOR THE SETUP: its row double-clicked, the router of any size chosen in the group "Machine" of

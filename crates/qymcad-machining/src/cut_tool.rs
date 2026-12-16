@@ -17,64 +17,76 @@ use qymcad_phrase::{Key, key};
 use qymcad_pick::{PickScope, WantKind, Wants};
 use qymcad_raster::OverlayList;
 use qymcad_select::{Picked, SubRef};
-use qymcad_tool::kit::{KitFault, builtin, head};
+use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxLayout, BoxPlace, CommandRow, Condition, ContextCase, ContextKind, Derived, Draft,
     Drives, Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldEntry, FieldKey, FieldOrigin, FieldSet,
     FieldSpec, FieldValue, Flow, Follow, FrameHooks, HandleItem, HandleKey, HandleKind, HandlePlace, HandleRate,
-    HandleSpec, HitAnswer, Lit, Made, ModeOutcome, Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey,
-    PreviewKind, Product, ProductKind, ProductSet, RefusalKind, Remember, ReopenTarget, Reopens, Reset, SectionCode,
-    SectionOutcome, Shown, SlotFill, SlotKey, SlotSpec, SlotValue, SwitchCase, SwitchIs, SwitchKey, SwitchLook,
-    SwitchSpec, TakenBy, Takes, TakesBefore, Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, WorkbenchId,
-    WrongAim, usual,
+    HandleSpec, HitAnswer, IconId, Lit, Made, ModeOutcome, Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey,
+    PreviewKind, ProductKind, ProductSet, RefusalKind, Remember, ReopenTarget, Reopens, Reset, SectionOutcome, Shown,
+    SlotFill, SlotKey, SlotSpec, SlotValue, SwitchCase, SwitchIs, SwitchKey, SwitchLook, SwitchSpec, TakenBy, Takes,
+    TakesBefore, Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, WorkbenchId, WrongAim, usual,
 };
 use qymcad_value::Quantity;
 
-use crate::chain::{ChainRead, SectionHeld};
-use crate::command::{BarCommand, bar_row};
-use crate::cuts::{CHAIN, CutSort, DEPTH, DIAMETER, INSIDE, STEP, STEPOVER, operation_asked};
+use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
+use crate::cuts::{CHAIN, CutSort, DEPTH, DIAMETER, INSIDE, OperationAsked, STEP, STEPOVER, operation_asked};
+use crate::kept::OwnSection;
 use crate::laid::copy_item;
-use crate::named::{PlanRecord, RowSort, kind_of, record_of};
+use crate::named::{RowSort, kind_of, record_of};
 use crate::op_bar::OpBar;
 use crate::op_rates::Rates;
 use crate::path_view::path_in_world;
-use crate::section::{CamStep, held_in};
-use crate::tool_parts::{CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, bounded_spec, checked, section_draft};
+use crate::section::CamStep;
+use crate::tool_parts::{
+    CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, bounded_spec, checked, drafted, section_draft,
+};
 
-/// The words and the article of the tool of a sort; its icon is the icon of its rows ([`PlanRecord::icon`]).
+/// The code of the tool of a contour and of its command.
+pub(crate) const CONTOUR: &str = "contour";
+/// The head of the command of a contour.
+pub(crate) const CONTOUR_HEAD: CommandHead = CommandHead {
+    code: CONTOUR,
+    word: key!("cam-contour"),
+    icon: IconId::MachiningContour,
+    article: "machining/03-contour",
+};
+/// The code of the tool of a pocket and of its command.
+pub(crate) const POCKET: &str = "pocket";
+/// The head of the command of a pocket.
+pub(crate) const POCKET_HEAD: CommandHead = CommandHead {
+    code: POCKET,
+    word: key!("cam-pocket"),
+    icon: IconId::MachiningPocket,
+    article: "machining/05-pocket",
+};
+
+/// The head and the words of the tool of a sort.
 struct CutWords {
-    /// The code of the tool and of its command.
-    code: &'static str,
-    /// Its name.
-    name: Key,
+    /// The head of the tool and of its command.
+    head: CommandHead,
     /// The hint of its command.
     hint: Key,
     /// What its slot asks for.
     ask: Key,
     /// What a click on nothing says.
     missed: Key,
-    /// Its article of the help.
-    article: &'static str,
 }
 
 /// The words of the tool of `sort`.
 fn words_of(sort: CutSort) -> CutWords {
     match sort {
         CutSort::Contour => CutWords {
-            code: "contour",
-            name: key!("cam-contour"),
+            head: CONTOUR_HEAD,
             hint: key!("cam-contour-hint"),
             ask: key!("cam-contour-ask"),
             missed: key!("cam-contour-missed"),
-            article: "machining/03-contour",
         },
         CutSort::Pocket => CutWords {
-            code: "pocket",
-            name: key!("cam-pocket"),
+            head: POCKET_HEAD,
             hint: key!("cam-pocket-hint"),
             ask: key!("cam-pocket-ask"),
             missed: key!("cam-pocket-missed"),
-            article: "machining/05-pocket",
         },
     }
 }
@@ -95,7 +107,7 @@ pub(crate) struct CutTool {
     depth_arrow: HandleKey,
     add: OpCode,
     change: OpCode,
-    section: SectionCode,
+    section: OwnSection,
     bar: OpBar,
 }
 
@@ -110,6 +122,7 @@ impl CutTool {
         let Drafted { asked, held } = drafted;
         let op = asked.operation();
         let mut derived = Derived::default();
+        derived.says.extend(self.bar.elsewhere(state, &held, op.setup));
         let laid = held.setup(asked.setup).and_then(|setup| held.measured(setup).ok());
         let cut = op.kind.cut();
         let placed = cut.and_then(|cut| held.part(cut.chain.part)).map(|part| part.placed);
@@ -156,7 +169,7 @@ impl CutTool {
     /// # Errors
     ///
     /// A code of the tool, its slot, fields, switch, handle or operation is no code: a fault of this crate's own data.
-    pub(crate) fn new(bench: &WorkbenchId, sort: CutSort) -> Result<CutTool, KitFault> {
+    pub(crate) fn new(bench: &WorkbenchId, section: &OwnSection, sort: CutSort) -> Result<CutTool, KitFault> {
         let words = words_of(sort);
         let chain = SlotKey::new(CHAIN)?;
         let depth = FieldKey::new(DEPTH)?;
@@ -186,8 +199,8 @@ impl CutTool {
             )),
         }
         let spec = ToolSpec {
-            id: qymcad_tool::kit::tool_id(bench, words.code)?,
-            head: head(words.name, OperationId::icon(RowSort::Operation(sort.operation())), words.article)?,
+            id: qymcad_tool::kit::tool_id(bench, words.head.code)?,
+            head: words.head.tool_head()?,
             flow: Flow::Command,
             modes: Vec::new(),
             switches,
@@ -211,7 +224,7 @@ impl CutTool {
         let mut spec = spec;
         let bar = OpBar::put_on(&mut spec, &diameter, qymcad_toolpath::CutterUse::Wall)?;
         Rates::from(OpRates::DEFAULT).put_on(&mut spec, &chain)?;
-        let section = SectionCode::new(crate::CODE)?;
+        let section = section.clone();
         Ok(CutTool {
             sort,
             spec,
@@ -237,7 +250,7 @@ impl CutTool {
     /// A code of the command is no code.
     pub(crate) fn command(&self) -> Result<CommandRow, KitFault> {
         let words = words_of(self.sort);
-        bar_row(&self.spec, &BarCommand { code: words.code, hint: words.hint })
+        bar_row(&self.spec, &BarCommand { head: words.head, hint: words.hint, group: CamGroup::Mill })
     }
 
     /// THE EDGES A CUT KEEPS AS PICKS, each on its copy: picked again, they make its chains again - of a pocket, the
@@ -284,12 +297,10 @@ impl CutTool {
 
     /// THE CUT THE TOOL HOLDS NOW, read off the section: what the preview draws. `Ok(None)` while the request waits
     /// for a pick; the refusal of a request that names no cut.
-    fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Drafted>, Refusal> {
-        let Draft::Ready(Product::Section(request)) = self.drafted_request(state, read) else { return Ok(None) };
-        let held = held_in(read.doc, &self.section)?;
-        let chain_read = ChainRead::of_tool(read, SectionHeld { section: &held, code: &self.section });
-        let asked = operation_asked(&request, chain_read, self.sort.operation())?;
-        Ok(Some(Drafted { asked, held }))
+    fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Drafted<OperationAsked>>, Refusal> {
+        drafted(self.drafted_request(state, read), read, &self.section, |request, chain| {
+            operation_asked(request, chain, self.sort.operation())
+        })
     }
 }
 
@@ -424,7 +435,7 @@ impl Tool for CutTool {
     /// changes it as one step.
     fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
         let ReopenTarget::AddOn(item) = *target else { return Err(target.gone()) };
-        let section = held_in(read.doc, &self.section)?;
+        let section = self.section.held_in(read.doc)?;
         let op = record_of::<OperationId>(item)
             .and_then(|named| section.operation(named.id))
             .ok_or_else(|| target.gone())?;

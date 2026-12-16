@@ -283,6 +283,10 @@ icons! {
     MachiningSimulate = "machining/simulate";
     /// Machining: the files of the machines and the controllers, a page of words beside a control panel.
     MachiningKits = "machining/kits";
+    /// Machining: the holes of a part found, a magnifying glass over a plate with holes.
+    MachiningFindHoles = "machining/find_holes";
+    /// Machining: the programs written, a page of a program with an arrow down out of it.
+    MachiningProgram = "machining/program";
 }
 
 impl IconId {

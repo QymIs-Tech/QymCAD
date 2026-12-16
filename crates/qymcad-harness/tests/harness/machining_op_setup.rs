@@ -1,7 +1,7 @@
 //! THE SETUP AN OPERATION STANDS IN, from the click: an operation reopened from its row and changed stays in its setup
 //! though the part was set up again since - a contour, a pocket, a drilling and an engraving alike - and goes into
-//! another only when the person chooses it on the bar; a fresh one goes into the last made until another is chosen, the
-//! holes found by "Find holes" too. A setup without the part is refused in words.
+//! another only when the person chooses it on the bar; a fresh one goes into the active one until another is chosen,
+//! the holes found by "Find holes" too. A setup without the part is refused in words.
 
 use qymcad_harness::{Driver, Fixture, RunEnds, RunOn, plan_row_words, run_on};
 use qymcad_math::Point3;
@@ -9,14 +9,7 @@ use qymcad_phrase::{Key, key};
 use qymcad_tool::{Aim, FieldKey, code};
 use qymcad_value::Code;
 
-use crate::machining::{cam_section, choose_typed};
-
-/// The setups the operations of the plan stand in, by their places among the setups.
-fn setups_of_operations(driver: &Driver) -> Vec<usize> {
-    let section = cam_section(driver);
-    let places = section.operations().filter_map(|entry| section.setups().position(|one| one.id == entry.op.setup));
-    places.collect()
-}
+use crate::machining::{choose_typed, setups_of_rows};
 
 /// An operation reopened: its row and the field typed on it.
 struct Reopened {
@@ -61,7 +54,11 @@ fn an_operation_reopened_stays_in_its_setup_until_another_is_chosen_on_the_bar()
     applied(&mut driver, &top(), code!("pocket"));
     applied(&mut driver, &rim, code!("drill"));
     applied(&mut driver, &top(), code!("setup"));
-    assert_eq!(setups_of_operations(&driver), vec![0, 0, 0], "the operations do not stand in the first setup");
+    assert_eq!(
+        setups_of_rows(&driver, |row| row.operation().is_some()),
+        vec![0, 0, 0],
+        "the operations do not stand in the first setup"
+    );
     let every = [
         Reopened { row: key!("cam-plan-contour-row"), place: 1, field: code!("step-down"), typed: "2" },
         Reopened { row: key!("cam-plan-pocket-row"), place: 2, field: code!("stepover"), typed: "1.5" },
@@ -70,21 +67,33 @@ fn an_operation_reopened_stays_in_its_setup_until_another_is_chosen_on_the_bar()
     for (at, one) in every.iter().enumerate() {
         reopen(&mut driver, one);
         enter(&mut driver);
-        assert_eq!(setups_of_operations(&driver), vec![0, 0, 0], "operation {at} changed left its setup");
+        assert_eq!(
+            setups_of_rows(&driver, |row| row.operation().is_some()),
+            vec![0, 0, 0],
+            "operation {at} changed left its setup"
+        );
         reopen(&mut driver, &Reopened { row: one.row, place: one.place, field: one.field.clone(), typed: "1" });
         qymcad_harness::choose_setup(&mut driver, 2).expect("the second setup chosen");
         enter(&mut driver);
-        assert_eq!(setups_of_operations(&driver)[at], 1, "operation {at} is not put into the setup chosen");
+        assert_eq!(
+            setups_of_rows(&driver, |row| row.operation().is_some())[at],
+            1,
+            "operation {at} is not put into the setup chosen"
+        );
         driver.undo().expect("undo");
         driver.settle().expect("the program comes to rest");
     }
-    // a fresh one: the last made, then the one chosen; the next take opens on the last again
+    // a fresh one: the active one, then the one chosen; the next take opens on the active one again
     applied(&mut driver, &top(), code!("contour"));
     run_on(&mut driver, RunOn { aim: &top(), command: code!("contour"), ends: RunEnds::InHand }).expect("the command");
     qymcad_harness::choose_setup(&mut driver, 1).expect("the first setup chosen");
     enter(&mut driver);
     applied(&mut driver, &top(), code!("contour"));
-    assert_eq!(setups_of_operations(&driver), vec![0, 0, 0, 1, 0, 1], "a fresh contour is not where it was put");
+    assert_eq!(
+        setups_of_rows(&driver, |row| row.operation().is_some()),
+        vec![0, 0, 0, 1, 0, 1],
+        "a fresh contour is not where it was put"
+    );
     driver.quit();
 }
 
@@ -98,11 +107,15 @@ fn an_engraving_reopened_stays_in_its_setup() {
     applied(&mut driver, &top(), code!("setup"));
     reopen(&mut driver, &Reopened { row: key!("cam-plan-engrave-row"), place: 1, field: code!("depth"), typed: "0.8" });
     enter(&mut driver);
-    assert_eq!(setups_of_operations(&driver), vec![0], "the engraving changed left its setup");
+    assert_eq!(
+        setups_of_rows(&driver, |row| row.operation().is_some()),
+        vec![0],
+        "the engraving changed left its setup"
+    );
     driver.quit();
 }
 
-/// "FIND HOLES" LOOKS FROM THE SETUP CHOSEN and puts its drillings there, not into the last made.
+/// "FIND HOLES" LOOKS FROM THE SETUP CHOSEN and puts its drillings there, not into the active one.
 #[test]
 fn the_holes_found_go_into_the_setup_chosen_on_the_bar() {
     let mut driver = crate::start("machining-op-setup-found");
@@ -111,7 +124,11 @@ fn the_holes_found_go_into_the_setup_chosen_on_the_bar() {
     run_on(&mut driver, RunOn { aim: &top(), command: code!("find-holes"), ends: RunEnds::InHand }).expect("in hand");
     qymcad_harness::choose_setup(&mut driver, 1).expect("the first setup chosen");
     enter(&mut driver);
-    assert_eq!(setups_of_operations(&driver), vec![0, 0], "the drillings are not in the setup chosen");
+    assert_eq!(
+        setups_of_rows(&driver, |row| row.operation().is_some()),
+        vec![0, 0],
+        "the drillings are not in the setup chosen"
+    );
     driver.quit();
 }
 
@@ -130,7 +147,7 @@ fn a_setup_without_the_part_is_refused_in_words_and_nothing_is_made() {
     let said = driver.say(key!("cam-op-setup-not-of-part"));
     let shown = !driver.widgets(&said).is_empty();
     enter(&mut driver);
-    let made = setups_of_operations(&driver);
+    let made = setups_of_rows(&driver, |row| row.operation().is_some());
     driver.quit();
     assert!(shown, "the setup of another part is not refused in words: {said}");
     assert_eq!(made, Vec::<usize>::new(), "a contour was made in the setup of another part");

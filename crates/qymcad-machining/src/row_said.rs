@@ -87,10 +87,18 @@ impl<'a> RowsRead<'a> {
     /// WHAT THE ROW OF THE SETUP `setup` SAYS: what the first of its operations refused says, else the first that cuts
     /// an old copy, named by its operation.
     pub(crate) fn setup(&self, setup: SetupId) -> Option<RowSaid> {
-        let first = |said: &dyn Fn(OperationEntry<'a>) -> Option<Notice>| {
-            operations_named(self.section, setup).find_map(|named| Some(said_in_setup(named.name, said(named.entry)?)))
-        };
-        Found { refused: first(&|entry| self.refused(entry)), old: first(&|entry| self.old_copy(entry)) }.said()
+        let refused = self.first_in(setup, &|entry| self.refused(entry));
+        Found { refused, old: self.old_copy_in(setup) }.said()
+    }
+
+    /// What the first operation of `setup` that cuts an old copy says, named by it.
+    pub(crate) fn old_copy_in(&self, setup: SetupId) -> Option<Notice> {
+        self.first_in(setup, &|entry| self.old_copy(entry))
+    }
+
+    /// The first words `said` gives of the operations of `setup`, named by the operation.
+    fn first_in(&self, setup: SetupId, said: &dyn Fn(OperationEntry<'a>) -> Option<Notice>) -> Option<Notice> {
+        operations_named(self.section, setup).find_map(|named| Some(said_in_setup(named.name, said(named.entry)?)))
     }
 
     /// Why the path of `entry` is refused, if it is.

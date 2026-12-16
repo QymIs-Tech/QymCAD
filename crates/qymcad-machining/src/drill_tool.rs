@@ -14,35 +14,40 @@ use qymcad_phrase::{Key, key};
 use qymcad_pick::{PickScope, WantKind, Wants};
 use qymcad_raster::OverlayList;
 use qymcad_select::{Picked, SubRef};
-use qymcad_tool::kit::{KitFault, builtin, head};
+use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxLayout, BoxPlace, ChoiceKey, CommandRow, Condition, ContextCase, ContextKind,
     Derived, Draft, Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldEntry, FieldKey, FieldOrigin, FieldSet,
-    FieldSpec, FieldValue, Flow, Follow, FrameHooks, HitAnswer, Made, ModeCase, ModeChoice, ModeGroup, ModeIs, ModeKey,
-    ModeOutcome, Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey, PressSpec, PreviewKind, Product,
-    ProductKind, ProductSet, RefusalKind, Remember, ReopenTarget, Reopens, Reset, SectionCode, SectionOutcome, Shown,
-    SlotFill, SlotKey, SlotSpec, SlotValue, TakenBy, Takes, TakesBefore, Tool, ToolContract, ToolRead, ToolSpec,
-    ToolStart, ToolState, WorkbenchId, WrongAim, usual,
+    FieldSpec, FieldValue, Flow, Follow, FrameHooks, HitAnswer, IconId, Made, ModeCase, ModeChoice, ModeGroup, ModeIs,
+    ModeKey, ModeOutcome, Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey, PressSpec, PreviewKind, Product,
+    ProductKind, ProductSet, RefusalKind, Remember, ReopenTarget, Reopens, Reset, SectionOutcome, Shown, SlotFill,
+    SlotKey, SlotSpec, SlotValue, TakenBy, Takes, TakesBefore, Tool, ToolContract, ToolRead, ToolSpec, ToolStart,
+    ToolState, WorkbenchId, WrongAim, usual,
 };
 use qymcad_value::Quantity;
 
 use crate::chain::{ChainRead, SectionHeld};
-use crate::command::{BarCommand, bar_row};
+use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
+use crate::cuts::OperationAsked;
 use crate::drills::{CYCLE, CycleChoice, DRILL_DIAMETER, DWELL, HOLES, PECK, drill_asked, same_diameter};
+use crate::kept::OwnSection;
 use crate::laid::copy_item;
-use crate::named::{OperationSort, PlanRecord, RowSort, kind_of, record_of};
+use crate::named::{OperationSort, RowSort, kind_of, record_of};
 use crate::op_bar::OpBar;
 use crate::op_rates::Rates;
 use crate::path_view::path_in_world;
-use crate::section::{CamStep, held_in};
-use crate::tool_parts::{CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, bounded_spec, checked, section_draft};
+use crate::section::CamStep;
+use crate::tool_parts::{
+    CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, bounded_spec, checked, drafted, section_draft,
+};
 
 /// The code of the tool and of its command.
 pub(crate) const TOOL: &str = "drill";
+/// The head of its command.
+pub(crate) const HEAD: CommandHead =
+    CommandHead { code: TOOL, word: key!("cam-drill"), icon: IconId::MachiningDrill, article: "machining/06-drill" };
 /// The button of the bar that takes every hole of the diameter picked.
 const SAME: &str = "same-diameter";
-/// The article of the help.
-const ARTICLE: &str = "machining/06-drill";
 /// The longest pause typed, seconds: a minute, past any pause at the bottom of a hole.
 const MOST_DWELL: f64 = 60.0;
 
@@ -58,7 +63,7 @@ pub(crate) struct DrillTool {
     same: PressKey,
     add: OpCode,
     change: OpCode,
-    section: SectionCode,
+    section: OwnSection,
     bar: OpBar,
 }
 
@@ -73,6 +78,7 @@ impl DrillTool {
         let Drafted { asked, held } = drafted;
         let op = asked.operation();
         let mut derived = Derived::default();
+        derived.says.extend(self.bar.elsewhere(state, &held, op.setup));
         if let OperationKind::Drill(record) = &op.kind
             && let Some(hole) = record.holes.holes.first()
         {
@@ -95,7 +101,7 @@ impl DrillTool {
     /// # Errors
     ///
     /// A code of the tool, its slot, fields, group, button or operation is no code: a fault of this crate's own data.
-    pub(crate) fn new(bench: &WorkbenchId) -> Result<DrillTool, KitFault> {
+    pub(crate) fn new(bench: &WorkbenchId, section: &OwnSection) -> Result<DrillTool, KitFault> {
         let holes = SlotKey::new(HOLES)?;
         let diameter = FieldKey::new(DRILL_DIAMETER)?;
         let peck = FieldKey::new(PECK)?;
@@ -120,7 +126,7 @@ impl DrillTool {
         };
         let spec = ToolSpec {
             id: qymcad_tool::kit::tool_id(bench, TOOL)?,
-            head: head(key!("cam-drill"), OperationId::icon(RowSort::Operation(OperationSort::Drill)), ARTICLE)?,
+            head: HEAD.tool_head()?,
             flow: Flow::Command,
             modes: vec![cycle_group(&cycle)?],
             switches: Vec::new(),
@@ -172,7 +178,7 @@ impl DrillTool {
         let mut spec = spec;
         let bar = OpBar::put_on(&mut spec, &diameter, qymcad_toolpath::CutterUse::Hole)?;
         Rates::from(DrillRates::DEFAULT).put_on(&mut spec, &holes)?;
-        let section = SectionCode::new(crate::CODE)?;
+        let section = section.clone();
         Ok(DrillTool {
             spec,
             bench: bench.clone(),
@@ -195,7 +201,7 @@ impl DrillTool {
     ///
     /// A code of the command is no code.
     pub(crate) fn command(&self) -> Result<CommandRow, KitFault> {
-        bar_row(&self.spec, &BarCommand { code: TOOL, hint: key!("cam-drill-hint") })
+        bar_row(&self.spec, &BarCommand { head: HEAD, hint: key!("cam-drill-hint"), group: CamGroup::Holes })
     }
 
     /// THE REQUEST THE TOOL HOLDS NOW, by the one making of the request of a tool of the section
@@ -213,12 +219,8 @@ impl DrillTool {
 
     /// THE DRILLING THE TOOL HOLDS NOW, read off the section: what the preview draws. `Ok(None)` while the request
     /// waits for a pick; the refusal of a request that names no drilling.
-    fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Drafted>, Refusal> {
-        let Draft::Ready(Product::Section(request)) = self.drafted_request(state, read) else { return Ok(None) };
-        let held = held_in(read.doc, &self.section)?;
-        let chain_read = ChainRead::of_tool(read, SectionHeld { section: &held, code: &self.section });
-        let asked = drill_asked(&request, chain_read)?;
-        Ok(Some(Drafted { asked, held }))
+    fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Drafted<OperationAsked>>, Refusal> {
+        drafted(self.drafted_request(state, read), read, &self.section, drill_asked)
     }
 }
 
@@ -283,11 +285,11 @@ impl Tool for DrillTool {
         if *press != self.same {
             return PressAnswer::Pass;
         }
-        let held = match held_in(read.doc, &self.section) {
+        let held = match self.section.held_in(read.doc) {
             Ok(held) => held,
             Err(refusal) => return PressAnswer::Refuse(refusal),
         };
-        let chain_read = ChainRead::of_tool(read, SectionHeld { section: &held, code: &self.section });
+        let chain_read = ChainRead::of_tool(read, SectionHeld { section: &held, own: &self.section });
         let request = match self.drafted_request(state, read) {
             Draft::Ready(Product::Section(request)) => request,
             Draft::Refused(refused) => return PressAnswer::Refuse(refused.refusal),
@@ -331,7 +333,7 @@ impl Tool for DrillTool {
     /// and pause in their fields, its cycle chosen; Enter changes it as one step.
     fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
         let ReopenTarget::AddOn(item) = *target else { return Err(target.gone()) };
-        let section = held_in(read.doc, &self.section)?;
+        let section = self.section.held_in(read.doc)?;
         let op = record_of::<OperationId>(item)
             .and_then(|named| section.operation(named.id))
             .ok_or_else(|| target.gone())?;

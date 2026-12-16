@@ -14,7 +14,8 @@ Each operation is written as a program of G-code into a file of its own, for the
 
 ## Writing a whole setup
 
-1. Press the file button of the row of the setup (**Setup 1**) in the **Work plan**.
+1. Press **Write programs** on the bar: the active setup is written. Or press the file button of the row of the setup
+   you want (**Setup 1**) in the **Work plan**.
 2. Choose a folder. The program of every operation of the setup is written into it, a file each, numbered in the order
    they are cut: `01_Contour 1`, `02_Pocket 2`.
 3. When files of these names are in the folder already, the program asks once for all of them: **Yes** (Enter)
@@ -25,7 +26,8 @@ Each operation is written as a program of G-code into a file of its own, for the
 The rows of an operation and of its setup are marked when the part changed in the CAD after it was brought in: rest the
 pointer on the mark to read why. Bring the part in again by the button of its row, open the operation by a double click,
 press Enter to take its contours, holes or curves from the new copy, and write the program. To cut the copy as it was,
-press the file button and choose **Write the program of the copy as it was brought in**.
+press the file button of the row and choose **Write the program of the copy as it was brought in**; the button
+**Write programs** does not write by an old copy and says so.
 
 ## What the program holds
 

@@ -8,6 +8,14 @@ The Machining is an add-on and is off until you turn it on: open **Settings**, t
 **Machining**. Its page appears under **Add-ons** at once, with no restart; untick it to turn it off. What you set on
 its page is kept for the next time you turn it on.
 
+## Where to start
+
+The buttons of the bar stand in the order of the work: **Bring part in**, **Set up**, the operations, **Simulate**,
+**Write programs**. While there is no operation, the **Work plan** panel leads through the same steps: it says what is
+done and gives the buttons of the next step. A button pressed too early is pale: rest the pointer on it or press it to
+read what is missing. The tick **Names of the groups on the bar** in the settings of the panels shows the names of the
+groups of the buttons.
+
 ## The Work plan panel
 
 The **Work plan** panel lists the setups and their operations in the order they are cut. It stands in the window

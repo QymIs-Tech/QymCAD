@@ -2,22 +2,23 @@
 //! the manual step, listed live, and the setup a request names read back. The one job owned here: the choices of the
 //! setup and the setup a choice is - for the preview of a tool and the operation of the section alike.
 
-use qymcad_cam::{CamSection, PartCopyId, SetupId};
+use qymcad_cam::{CamSection, PartCopyId, SetupFor, SetupId};
 use qymcad_doc::Refusal;
-use qymcad_phrase::{DisplayName, Phrase, Said, Tone, key};
+use qymcad_phrase::{Arg, DisplayName, Notice, Phrase, Said, Tone, key};
 use qymcad_tool::kit::KitFault;
 use qymcad_tool::{
-    ChoiceKey, LiveChoice, LiveChoices, ModeGroup, ModeIs, ModeKey, SectionCode, SectionRequest, ToolRead, ToolState,
+    ChoiceKey, LiveChoice, LiveChoices, ModeGroup, ModeIs, ModeKey, SectionRequest, ToolRead, ToolState,
 };
 
-use crate::named::{SectionRecord, SetupSort, operation_named, setup_name};
+use crate::kept::OwnSection;
+use crate::named::{SectionRecord, SetupSort, name_of_setup, operation_named, setup_name};
 use crate::section::told;
 use crate::tool_parts::FirstChoice;
 
-/// The mode group of the setup: its choices are the setups of the section, after the last one made.
+/// The mode group of the setup: its choices are the setups of the section, after the active one.
 const GROUP: &str = "setup";
-/// The choice of the last setup made: the one the spec holds, a fresh take opens on.
-const LAST: FirstChoice = FirstChoice { code: "last", word: key!("cam-op-setup-last") };
+/// The choice of the active setup: the one the spec holds, a fresh take opens on.
+const ACTIVE: FirstChoice = FirstChoice { code: "active", word: key!("cam-op-setup-active") };
 
 /// Why a request names no setup its row can stand in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,6 +27,8 @@ pub(crate) enum SetupChoiceSaid {
     NoSetup,
     /// The parts are of no one setup.
     PartsOfNoSetup,
+    /// The active setup does not hold the parts, and several others do.
+    Several,
     /// The setup chosen was removed since: the row is put in no other without a word.
     Gone,
     /// The setup chosen does not hold the part.
@@ -37,6 +40,7 @@ impl Said for SetupChoiceSaid {
         match self {
             SetupChoiceSaid::NoSetup => Phrase::new(key!("cam-cut-no-setup")),
             SetupChoiceSaid::PartsOfNoSetup => Phrase::new(key!("cam-cut-parts-of-no-setup")),
+            SetupChoiceSaid::Several => Phrase::new(key!("cam-op-setup-several")),
             SetupChoiceSaid::Gone => Phrase::new(key!("cam-op-setup-gone")),
             SetupChoiceSaid::NotOfPart => Phrase::new(key!("cam-op-setup-not-of-part")),
         }
@@ -46,6 +50,7 @@ impl Said for SetupChoiceSaid {
         match self {
             SetupChoiceSaid::NoSetup
             | SetupChoiceSaid::PartsOfNoSetup
+            | SetupChoiceSaid::Several
             | SetupChoiceSaid::Gone
             | SetupChoiceSaid::NotOfPart => Tone::Refusal,
         }
@@ -62,26 +67,27 @@ fn setup_key(id: SetupId) -> Option<ChoiceKey> {
 pub(crate) enum SetupAsked {
     /// It says nothing: a row changed stays where it is.
     Unsaid,
-    /// The last one made.
-    Last,
+    /// The active one.
+    Active,
     /// This one.
     Of(SetupId),
 }
 
 impl SetupAsked {
-    /// The setup it names: the one chosen, else `was` with nothing said; `None` for the last one made, which the caller
+    /// The setup it names: the one chosen, else `was` with nothing said; `None` for the active one, which the caller
     /// finds among those it may take.
     fn named(self, was: Option<SetupId>) -> Option<SetupId> {
         match self {
             SetupAsked::Of(setup) => Some(setup),
             SetupAsked::Unsaid => was,
-            SetupAsked::Last => None,
+            SetupAsked::Active => None,
         }
     }
 
-    /// THE SETUP IT COMES TO where no part says which: the one it names, else the last made; `None` with no setup made.
+    /// THE SETUP IT COMES TO where no part says which: the one it names, else the active one; `None` with no setup
+    /// made.
     pub(crate) fn of_plan(self, held: &CamSection, was: Option<SetupId>) -> Option<SetupId> {
-        self.named(was).or_else(|| held.setups().last().map(|entry| entry.id))
+        self.named(was).or_else(|| held.active_setup().map(|entry| entry.id))
     }
 }
 
@@ -97,8 +103,8 @@ pub(crate) fn asked(request: &SectionRequest, held: &CamSection) -> Result<Setup
 /// The setup the choice `is` of the group names among those of `held`.
 fn chosen(is: Option<&ModeIs>, held: &CamSection) -> Result<SetupAsked, Refusal> {
     let Some(is) = is else { return Ok(SetupAsked::Unsaid) };
-    if is.choice.as_str() == LAST.code {
-        return Ok(SetupAsked::Last);
+    if is.choice.as_str() == ACTIVE.code {
+        return Ok(SetupAsked::Active);
     }
     let mut setups = held.setups().map(|entry| entry.id);
     let found = setups.find(|id| setup_key(*id).as_ref() == Some(&is.choice));
@@ -106,23 +112,25 @@ fn chosen(is: Option<&ModeIs>, held: &CamSection) -> Result<SetupAsked, Refusal>
 }
 
 /// THE SETUP AN OPERATION ON `parts` GOES INTO as `request` asks it: the one chosen on the bar; with nothing said, the
-/// one the operation changed stands in; else the last made of every part.
+/// one the operation changed stands in; else the active one of every part, or the only one ([`CamSection::setup_for`]).
 ///
 /// # Errors
 ///
-/// The setup chosen gone or without one of the parts; a part of no setup; parts of no one setup.
+/// The setup chosen gone or without one of the parts; a part of no setup; parts of no one setup; several setups of
+/// them, none active.
 pub(crate) fn of_parts(request: &SectionRequest, held: &CamSection, parts: &[PartCopyId]) -> Result<SetupId, Refusal> {
     let holds = |id: &SetupId| held.setup(*id).is_some_and(|setup| parts.iter().all(|part| setup.parts.contains(part)));
     let one = asked(request, held)?.named(operation_named(request, held).map(|op| op.setup));
     if let Some(one) = one {
         return if holds(&one) { Ok(one) } else { Err(told(&SetupChoiceSaid::NotOfPart)) };
     }
-    let first = parts.first().ok_or_else(|| told(&SetupChoiceSaid::NoSetup))?;
-    let setups: Vec<SetupId> = held.setups_of(*first).collect();
-    if setups.is_empty() {
-        return Err(told(&SetupChoiceSaid::NoSetup));
-    }
-    setups.into_iter().rfind(holds).ok_or_else(|| told(&SetupChoiceSaid::PartsOfNoSetup))
+    let said = match held.setup_for(parts) {
+        SetupFor::One(setup) => return Ok(setup),
+        SetupFor::NoSetup => SetupChoiceSaid::NoSetup,
+        SetupFor::NotTogether => SetupChoiceSaid::PartsOfNoSetup,
+        SetupFor::Several => SetupChoiceSaid::Several,
+    };
+    Err(told(&said))
 }
 
 /// THE GROUP "SETUP" OF A TOOL: put on its bar, listed live, set on a take and on a reopened record, read into its
@@ -141,13 +149,13 @@ impl SetupChoice {
         Ok(SetupChoice { group: ModeKey::new(GROUP)? })
     }
 
-    /// The group as the spec of the tool holds it: the last setup made alone, the take lists the others after it.
+    /// The group as the spec of the tool holds it: the active setup alone, the take lists the others after it.
     ///
     /// # Errors
     ///
     /// The code of the first choice is no code.
     pub(crate) fn spec(&self) -> Result<ModeGroup, KitFault> {
-        LAST.group(&self.group, key!("cam-op-setup"))
+        ACTIVE.group(&self.group, key!("cam-op-setup"))
     }
 
     /// The key of the group: a tool that puts it in its box names it there.
@@ -163,8 +171,8 @@ impl SetupChoice {
         state
     }
 
-    /// The setups of `section` as the choices of the bar, the last one made first, each other as its row of the plan
-    /// names it.
+    /// The setups of `section` as the choices of the bar, the active one first by its name, each other as its row of
+    /// the plan names it.
     pub(crate) fn live(&self, section: &CamSection, state: &ToolState) -> LiveChoices {
         let setups = section.setups().enumerate().filter_map(|(place, entry)| {
             Some(LiveChoice { key: setup_key(entry.id)?, name: DisplayName::Made(setup_name(place)) })
@@ -174,15 +182,36 @@ impl SetupChoice {
             key: key.clone(),
             name: DisplayName::Made(Phrase::new(key!("cam-op-setup-removed"))),
         });
-        LiveChoices::keeping(self.group.clone(), LAST.live().into_iter().chain(setups).collect(), chosen)
+        let active = section.active_setup().and_then(|entry| name_of_setup(section, entry.id)).and_then(|name| {
+            let name = Phrase::new(key!("cam-op-setup-active-is")).with("setup", Arg::Phrase(Box::new(name)));
+            Some(LiveChoice { name: DisplayName::Made(name), ..ACTIVE.live()? })
+        });
+        LiveChoices::keeping(
+            self.group.clone(),
+            active.or_else(|| ACTIVE.live()).into_iter().chain(setups).collect(),
+            chosen,
+        )
     }
 
-    /// The setups of the section `code` of the document listed ([`SetupChoice::live`]); none while it does not read.
-    pub(crate) fn offered(&self, state: &ToolState, read: &ToolRead<'_>, code: &SectionCode) -> Option<LiveChoices> {
-        crate::section::held_in(read.doc, code).ok().map(|section| self.live(&section, state))
+    /// The setups of the section `own` of the document listed ([`SetupChoice::live`]); none while it does not read.
+    pub(crate) fn offered(&self, state: &ToolState, read: &ToolRead<'_>, own: &OwnSection) -> Option<LiveChoices> {
+        own.held_in(read.doc).ok().map(|section| self.live(&section, state))
     }
 
-    /// THE SETUP CHOSEN IN `state`, the last made when none is.
+    /// WORD OF THE SETUP `goes` an operation goes into when the active one is asked and does not hold its part: the
+    /// only one that does. `None` where it goes into the one the bar names.
+    pub(crate) fn elsewhere(&self, state: &ToolState, section: &CamSection, goes: SetupId) -> Option<Notice> {
+        let asks_active = state.choice(&self.group).is_none_or(|choice| choice.as_str() == ACTIVE.code);
+        let active = section.active_setup().is_some_and(|entry| entry.id == goes);
+        if !asks_active || active {
+            return None;
+        }
+        let phrase = Phrase::new(key!("cam-op-setup-elsewhere"))
+            .with("setup", Arg::Phrase(Box::new(name_of_setup(section, goes)?)));
+        Some(Notice { tone: Tone::Info, phrase })
+    }
+
+    /// THE SETUP CHOSEN IN `state`, the active one when none is.
     ///
     /// # Errors
     ///

@@ -48,6 +48,14 @@ pub trait Workbench: Send + Sync {
     /// takes is taken from there.
     fn act(&self, action: &ActionCode, view: &BenchView<'_>, origin: &crate::Origin) -> ActOutcome;
 
+    /// WHY ITS COMMAND `command` HAS NOTHING TO WORK ON as `view` stands (an operation of a machining with no setup
+    /// made): its button stands faded and says it, and the command run is refused with the same words. `None` by
+    /// default: what a row needs of the document it says by [`crate::Needs`]. A workbench of a plugin has no way to
+    /// answer it.
+    fn lacks(&self, _command: &qymcad_value::Code, _view: &BenchView<'_>) -> Option<Refusal> {
+        None
+    }
+
     /// The content of one of its cards.
     fn card(&self, card: &CardKey, view: &BenchView<'_>) -> DeclaredCard;
 

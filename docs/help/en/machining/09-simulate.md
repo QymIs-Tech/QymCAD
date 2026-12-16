@@ -9,7 +9,7 @@ work takes and where something goes wrong. Nothing changes in the document.
 
 1. Set up the part (**Set up**) and add operations.
 2. Press **Simulate** on the bar. The stock and the cutter stand in the view in place of the parts. If a part was
-   selected before, its setup opens, otherwise the last one. Choose another in the box, at **Setup**.
+   selected before, its setup opens, otherwise the active one. Choose another in the box, at **Setup**.
 3. Press **Play** on the bar: a button says its name under the pointer. The speed is chosen in the box: x10 is ten
    seconds of work in one.
 4. Drag the knob along the track to any moment of the work, or type the **Time** in seconds.

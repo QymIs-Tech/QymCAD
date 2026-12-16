@@ -12,23 +12,24 @@ use qymcad_phrase::key;
 use qymcad_pick::{PickScope, WantKind, Wants};
 use qymcad_raster::{Cover, Dash, OverDepth, Overlay, OverlayList, OverlayRole, Space, Stroke, VeilLook, box_veil};
 use qymcad_select::Picked;
-use qymcad_tool::kit::{KitFault, builtin, head};
+use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxLayout, BoxPlace, ChoiceKey, CommandRow, Condition, ContextCase, ContextKind,
     Derived, Draft, Drives, Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldEntry, FieldKey, FieldOrigin,
     FieldSet, FieldSpec, FieldValue, Flow, Follow, FrameHooks, HandleItem, HandleKey, HandleKind, HandlePlace,
     HandleRate, HandleSpec, HitAnswer, IconId, LiveChoice, LiveChoices, Made, ModeCase, ModeChoice, ModeGroup, ModeIs,
     ModeKey, ModeOutcome, Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey, PreviewKind, Product,
-    ProductKind, ProductSet, RefusalKind, Remember, ReopenTarget, Reopens, Reset, SectionCode, SectionOutcome,
-    SectionRequest, Shown, SlotFill, SlotKey, SlotPut, SlotSpec, SlotValue, TakenBy, Takes, TakesBefore, Tool,
-    ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WorkbenchId, WrongAim, usual,
+    ProductKind, ProductSet, RefusalKind, Remember, ReopenTarget, Reopens, Reset, SectionOutcome, SectionRequest,
+    Shown, SlotFill, SlotKey, SlotPut, SlotSpec, SlotValue, TakenBy, Takes, TakesBefore, Tool, ToolContract, ToolRead,
+    ToolSpec, ToolStart, ToolState, Wanted, WorkbenchId, WrongAim, usual,
 };
 use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 
-use crate::command::{BarCommand, bar_row};
+use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
+use crate::kept::OwnSection;
 use crate::laid::copy_item;
 use crate::named::{SetupSort, kind_of, put_of, record_of, reopened};
-use crate::section::{CamStep, held_in, told};
+use crate::section::{CamStep, told};
 use crate::setups::{
     CONTROLLER, FROM, MACHINE, NO_MACHINE, PARTS, SIDE, SetupSaid, TOP, ZERO, asked, picked_copy, side_code, zero_code,
 };
@@ -36,6 +37,9 @@ use crate::tool_parts::{FirstChoice, field_range};
 
 /// The code of the tool and of its command.
 pub(crate) const TOOL: &str = "setup";
+/// The head of its command.
+pub(crate) const HEAD: CommandHead =
+    CommandHead { code: TOOL, word: key!("cam-setup"), icon: IconId::MachiningSetup, article: "machining/02-setup" };
 /// The arrow on the right face of the stock that drives the side margin.
 const SIDE_ARROW: &str = "side-arrow";
 /// The arrow on the top of the stock that drives the top margin.
@@ -69,7 +73,7 @@ pub(crate) struct SetupTool {
     add: OpCode,
     change: OpCode,
     zeros: Vec<ZeroChoice>,
-    section: SectionCode,
+    section: OwnSection,
 }
 
 /// A place of the zero and the key of its choice on the bar.
@@ -84,7 +88,7 @@ impl SetupTool {
     /// # Errors
     ///
     /// A code of the tool, its slot, fields, mode, handles or operation is no code: a fault of this crate's own data.
-    pub(crate) fn new(bench: &WorkbenchId) -> Result<SetupTool, KitFault> {
+    pub(crate) fn new(bench: &WorkbenchId, section: &OwnSection) -> Result<SetupTool, KitFault> {
         let parts = SlotKey::new(PARTS)?;
         let side = FieldKey::new(SIDE)?;
         let top = FieldKey::new(TOP)?;
@@ -113,7 +117,7 @@ impl SetupTool {
         let zero_group = zero_group(&zero)?;
         let spec = ToolSpec {
             id: qymcad_tool::kit::tool_id(bench, TOOL)?,
-            head: head(key!("cam-setup"), IconId::MachiningSetup, "machining/02-setup")?,
+            head: HEAD.tool_head()?,
             flow: Flow::Command,
             modes: vec![
                 machine_group(&machine)?,
@@ -145,7 +149,7 @@ impl SetupTool {
             preview: PreviewKind::InputsOnly,
             layout: BoxLayout::default(),
         };
-        let section = SectionCode::new(crate::CODE)?;
+        let section = section.clone();
         Ok(SetupTool {
             spec,
             bench: bench.clone(),
@@ -171,7 +175,7 @@ impl SetupTool {
     ///
     /// A code of the command is no code.
     pub(crate) fn command(&self) -> Result<CommandRow, KitFault> {
-        bar_row(&self.spec, &BarCommand { code: TOOL, hint: key!("cam-setup-hint") })
+        bar_row(&self.spec, &BarCommand { head: HEAD, hint: key!("cam-setup-hint"), group: CamGroup::Prepare })
     }
 
     /// THE REQUEST THE TOOL HOLDS NOW: the copies picked, the two margins as the numbers the fields read (a formula of
@@ -219,7 +223,7 @@ impl SetupTool {
     fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Option<SetupLaid> {
         let Draft::Ready(Product::Section(request)) = self.drafted_request(state, read) else { return None };
         let setup = asked(&request, &self.section, &self.was(state, read)).ok()?;
-        held_in(read.doc, &self.section).ok()?.measured(&setup).ok()
+        self.section.held_in(read.doc).ok()?.measured(&setup).ok()
     }
 }
 
@@ -374,7 +378,7 @@ impl SetupTool {
     /// The setup the tool changes: the one it reopened, as the section holds it; a fresh one while it makes one.
     fn was(&self, state: &ToolState, read: &ToolRead<'_>) -> Setup {
         let reopened = reopened::<SetupId>(state.editing).map(|named| named.id);
-        let held = held_in(read.doc, &self.section).ok();
+        let held = self.section.held_in(read.doc).ok();
         reopened.and_then(|id| held.as_ref()?.setup(id).cloned()).unwrap_or_else(|| Setup::of(Vec::new()))
     }
 }
@@ -419,17 +423,19 @@ impl Tool for SetupTool {
         &self.spec
     }
 
-    /// What was selected before the command is taken at once: the copies of it; the controller of the last setup made
+    /// What was selected before the command is taken at once: the copies of it; the controller of the active setup
     /// chosen.
     /// A face or an edge of a copy selected before stands for the whole copy, each copy once: two faces of one copy
     /// set up one part.
     fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
         let mut state = usual::start_from_selection(&self.spec, start);
-        // a fresh setup is written for the machine and the controller of the last setup made: over the choices the tool
+        // a fresh setup is written for the machine and the controller of the active setup: over the choices the tool
         // kept, which the spec's one built-in choice could not hold past the first anyway
-        let last = held_in(read.doc, &self.section)
+        let last = self
+            .section
+            .held_in(read.doc)
             .ok()
-            .and_then(|held| held.setups().last().map(|entry| entry.setup.kit.clone()));
+            .and_then(|held| held.active_setup().map(|entry| entry.setup.kit.clone()));
         if let Some(kit) = last {
             self.kit_chosen(&mut state, &kit);
         }
@@ -532,7 +538,7 @@ impl Tool for SetupTool {
     /// zero chosen; Enter changes it as one step.
     fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
         let ReopenTarget::AddOn(item) = *target else { return Err(target.gone()) };
-        let section = held_in(read.doc, &self.section)?;
+        let section = self.section.held_in(read.doc)?;
         let setup =
             record_of::<SetupId>(item).and_then(|named| section.setup(named.id)).ok_or_else(|| target.gone())?;
         let mut state = usual::reopen_state(&self.spec, read.settings);

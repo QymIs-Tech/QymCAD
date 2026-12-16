@@ -219,6 +219,9 @@ pub struct Ran {
 pub trait ActDoor {
     /// Runs `action` of `bench`, run from `origin`.
     fn act(&self, bench: &WorkbenchId, action: &ActionCode, view: &BenchView<'_>, origin: &Origin) -> ActOutcome;
+
+    /// Why `command` has nothing to work on yet, as its workbench says it ([`crate::Workbench::lacks`]).
+    fn lacks(&self, command: &CommandId, view: &BenchView<'_>) -> Option<Refusal>;
 }
 
 /// What running a command reads.
@@ -351,12 +354,10 @@ impl Commands {
     }
 
     /// Runs a command, whatever door it came through: a lit row puts its tool down, another row takes its tool (the
-    /// tool in hand put down first) or runs its action. A command whose needs are not met is refused in words.
+    /// tool in hand put down first) or runs its action. A command whose needs are not met, or that its workbench says
+    /// lacks what it works on, is refused in words.
     pub fn run(&self, id: &CommandId, origin: Origin, host: &mut ToolHost, view: &RunView<'_>) -> Ran {
-        let refused = |cause: HostSaid| {
-            let refusal = said::refusal(&cause);
-            Ran { outcome: RunOutcome::Refused(refusal), effects: Vec::new(), asks: Vec::new() }
-        };
+        let refused = |cause: HostSaid| refused_by(said::refusal(&cause));
         let Some(row) = self.rows.get(id) else {
             return refused(HostSaid::CommandUnknown);
         };
@@ -364,20 +365,11 @@ impl Commands {
             return refused(cause);
         }
         match &row.runs {
-            Runs::Tool(run) => {
-                if let Some(ran) = put_away_view(run, host, view.left) {
-                    return ran;
-                }
-                if host.holds(&run.tool, run.preset.as_ref()) {
-                    let effects = host.put_down(PutDownWhy::PressedAgain);
-                    return Ran { outcome: RunOutcome::PutDown, effects, asks: Vec::new() };
-                }
-                let request = TakeRequest::fresh(run.tool.clone(), run.preset.clone(), origin);
-                let taken = host.take(request, &view.host);
-                let outcome = taken.refused.map_or(RunOutcome::Taken, RunOutcome::Refused);
-                Ran { outcome, effects: taken.effects, asks: Vec::new() }
-            }
+            Runs::Tool(run) => run_tool(run, id, origin, host, view),
             Runs::Action(action) => {
+                if let Some(refusal) = view.acts.lacks(id, &view.bench) {
+                    return refused_by(refusal);
+                }
                 let acted = view.acts.act(&row.id.bench, action, &view.bench, &origin);
                 Ran { outcome: RunOutcome::Acted, effects: Vec::new(), asks: acted.asks }
             }
@@ -393,6 +385,14 @@ impl Commands {
                 Ran { outcome: RunOutcome::Pressed, effects, asks: Vec::new() }
             }
         }
+    }
+
+    /// WHY THE COMMAND `id` MAY NOT RUN NOW: a need of its row not met, else what its workbench says it lacks - what
+    /// [`Commands::run`] refuses a fresh run with, so its button says it before it is pressed.
+    #[must_use]
+    pub fn lacks(&self, id: &CommandId, view: &BenchView<'_>, acts: &dyn ActDoor) -> Option<Refusal> {
+        let row = self.rows.get(id)?;
+        unmet(&row.needs, view).map(|cause| said::refusal(&cause)).or_else(|| acts.lacks(id, view))
     }
 
     /// The row that presses the button `press` of the tool `tool`, when one does: what the bar shows the button's key
@@ -524,6 +524,30 @@ fn unmet(needs: &Needs, view: &BenchView<'_>) -> Option<HostSaid> {
             (!view.selection.items().iter().any(|picked| wants.accepts(picked))).then_some(HostSaid::NeedsPick)
         }
     }
+}
+
+/// What a command refused with `refusal` comes to.
+fn refused_by(refusal: Refusal) -> Ran {
+    Ran { outcome: RunOutcome::Refused(refusal), effects: Vec::new(), asks: Vec::new() }
+}
+
+/// THE TOOL OF `run` PUT DOWN when it is in hand, else taken from `origin`. What the command `id` lacks is asked once
+/// the tool is known to be taken: a tool in hand is let go whatever it lacks.
+fn run_tool(run: &ToolRun, id: &CommandId, origin: Origin, host: &mut ToolHost, view: &RunView<'_>) -> Ran {
+    if let Some(ran) = put_away_view(run, host, view.left) {
+        return ran;
+    }
+    if host.holds(&run.tool, run.preset.as_ref()) {
+        let effects = host.put_down(PutDownWhy::PressedAgain);
+        return Ran { outcome: RunOutcome::PutDown, effects, asks: Vec::new() };
+    }
+    if let Some(refusal) = view.acts.lacks(id, &view.bench) {
+        return refused_by(refusal);
+    }
+    let request = TakeRequest::fresh(run.tool.clone(), run.preset.clone(), origin);
+    let taken = host.take(request, &view.host);
+    let outcome = taken.refused.map_or(RunOutcome::Taken, RunOutcome::Refused);
+    Ran { outcome, effects: taken.effects, asks: Vec::new() }
 }
 
 /// THE SECTION PUT AWAY by its command pressed again, as the released one was (`toggle_section`): with its tool in hand

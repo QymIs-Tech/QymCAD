@@ -15,11 +15,13 @@ mod drills;
 mod engrave_tool;
 mod engraves;
 mod find_tool;
+mod kept;
 mod kit;
 mod kit_sample;
 mod kit_text;
 mod kit_window;
 mod laid;
+mod lead;
 mod manual_tool;
 mod manuals;
 mod marks;
@@ -36,6 +38,7 @@ mod setup_tool;
 mod setups;
 mod sim_view;
 mod simulate_tool;
+mod stage;
 mod tool_parts;
 mod tool_table;
 mod tools;
@@ -44,14 +47,15 @@ use std::sync::Arc;
 
 use qymcad_help::{SectionId, WorkbenchHelp};
 use qymcad_phrase::{Notice, Phrase, key};
-use qymcad_tool::kit::{KitFault, bench_id, builtin, head};
+use qymcad_tool::kit::{KitFault, bench_id, builtin};
 use qymcad_tool::{
     ActOutcome, ActionCode, AddOnSwitch, BenchAsk, BenchHead, BenchKind, BenchView, CardKey, Claim, DeclaredCard,
-    DeclaredPanel, IconId, IconRef, Lit, PanelCode, PanelSlot, PanelSpec, RegisterRefusal, Registrar, SectionCode,
-    SectionUse, UiEvent, ViewLayout, ViewOver, Workbench, WorkbenchId,
+    DeclaredPanel, IconId, IconRef, Lit, PanelCode, PanelSlot, PanelSpec, RegisterRefusal, Registrar, SectionUse,
+    UiEvent, ViewLayout, ViewOver, Workbench, WorkbenchId,
 };
 
-use crate::command::{BarCommand, action_row};
+use crate::command::{BarCommand, CamGroup, action_row};
+use crate::kept::OwnSection;
 
 /// The code of the Machining: its workbench, its settings, its panels and its section of the document are kept under
 /// it.
@@ -64,8 +68,22 @@ const PLAN_PANEL: &str = "plan";
 const TOOLS_PANEL: &str = "tools";
 /// The code of the command that opens the window of the machines and the controllers.
 const KITS: &str = "kits";
-/// The article of that command.
-const KITS_ARTICLE: &str = "machining/10-machines";
+/// The head of "Edit machines and controllers".
+const KITS_HEAD: command::CommandHead = command::CommandHead {
+    code: KITS,
+    word: key!("cam-kits"),
+    icon: IconId::MachiningKits,
+    article: "machining/10-machines",
+};
+/// The code of the command that writes the programs of the active setup.
+const WRITE: &str = "write";
+/// The head of "Write programs".
+const WRITE_HEAD: command::CommandHead = command::CommandHead {
+    code: WRITE,
+    word: key!("cam-write"),
+    icon: IconId::MachiningProgram,
+    article: "machining/04-program",
+};
 /// The place of the Machining's section in the contents of the help: after the Assembly's (4), the reading order.
 const HELP_ORDER: u16 = 5;
 
@@ -77,7 +95,7 @@ pub struct MachiningBench {
     plan: PanelCode,
     tools: PanelCode,
     kits: kit_window::KitWindow,
-    section: SectionCode,
+    section: OwnSection,
 }
 
 impl MachiningBench {
@@ -92,7 +110,7 @@ impl MachiningBench {
         let help = SectionId::new(HELP_SECTION).ok_or(KitFault::Section { name: HELP_SECTION })?;
         let plan = PanelCode::new(PLAN_PANEL)?;
         let tools = PanelCode::new(TOOLS_PANEL)?;
-        let section = SectionCode::new(CODE)?;
+        let section = OwnSection::new()?;
         let kits = kit_window::KitWindow::new(&id)?;
         Ok(MachiningBench { id, help, plan, tools, kits, section })
     }
@@ -111,7 +129,7 @@ impl MachiningBench {
         view: &BenchView<'_>,
         make: impl FnOnce(&qymcad_cam::CamSection, output::Writing<'_>) -> Result<BenchAsk, qymcad_doc::Refusal>,
     ) -> BenchAsk {
-        let asked = section::held_in(view.doc, &self.section).and_then(|section| {
+        let asked = self.section.held_in(view.doc).and_then(|section| {
             let sides = view.doc.section(self.section.code());
             make(&section, output::Writing { words: view.words, sides, shelves: view.shelves })
         });
@@ -138,13 +156,26 @@ impl MachiningBench {
         )
     }
 
+    /// What "Write programs" writes: the programs of the active setup into a folder. Over a copy the CAD has changed
+    /// since it writes nothing and says where that is asked for: a press alone never writes by an old copy.
+    fn active_written(&self, view: &BenchView<'_>) -> BenchAsk {
+        self.written(view, |section, writing| {
+            let active = section.active_setup().ok_or_else(|| section::told(&output::OutputSaid::EmptySetup))?;
+            let files = output::files_of(section, active.id, writing)?;
+            match row_said::RowsRead::of(view, &self.id, section).old_copy_in(active.id) {
+                Some(old) => Err(section::told(&output::OutputSaid::OldCopy { why: old.phrase })),
+                None => Ok(BenchAsk::ExportAll(files)),
+            }
+        })
+    }
+
     /// Everything the Machining registers: its panels, its tools, the operations of its section of the document and
     /// its section of the help.
     fn contribute(&self, reg: &mut Registrar) -> Result<(), KitFault> {
         for step in section::CamStep::ALL {
             reg.section_op(Arc::new(section::CamSectionOp::new(step, &self.section)?));
         }
-        self.register_tools(reg)?;
+        self.register_commands(reg)?;
         reg.panel(PanelSpec { key: self.plan.clone(), slot: PanelSlot::Left, title: builtin(key!("cam-plan-title")) });
         reg.panel(PanelSpec {
             key: self.tools.clone(),
@@ -157,8 +188,6 @@ impl MachiningBench {
             slot: PanelSlot::Window,
             title: builtin(key!("cam-kits-title")),
         });
-        let kits = head(key!("cam-kits"), IconId::MachiningKits, KITS_ARTICLE)?;
-        reg.command(action_row(&self.id, &kits, &BarCommand { code: KITS, hint: key!("cam-kits-hint") })?);
         reg.help(WorkbenchHelp {
             section: self.help.clone(),
             title: builtin(key!("help-section-machining")),
@@ -167,42 +196,46 @@ impl MachiningBench {
         Ok(())
     }
 
-    /// The tools of the Machining, each with its command and its contract.
-    fn register_tools(&self, reg: &mut Registrar) -> Result<(), KitFault> {
-        let bring_in = bring_in::BringIn::new(&self.id)?;
+    /// The commands of the Machining in the order of its bar, those of a group together; a tool with its contract.
+    fn register_commands(&self, reg: &mut Registrar) -> Result<(), KitFault> {
+        let bring_in = bring_in::BringIn::new(&self.id, &self.section)?;
         reg.command(bring_in.command()?);
         reg.contract(bring_in.contract()?);
         reg.tool(Arc::new(bring_in));
-        let setup = setup_tool::SetupTool::new(&self.id)?;
+        let setup = setup_tool::SetupTool::new(&self.id, &self.section)?;
         reg.command(setup.command()?);
         reg.contract(setup.contract()?);
         reg.tool(Arc::new(setup));
+        let manual = manual_tool::ManualTool::new(&self.id, &self.section)?;
+        reg.command(manual.command()?);
+        reg.contract(manual.contract()?);
+        reg.tool(Arc::new(manual));
         for sort in cut_tool::CutTool::SORTS {
-            let cut = cut_tool::CutTool::new(&self.id, sort)?;
+            let cut = cut_tool::CutTool::new(&self.id, &self.section, sort)?;
             reg.command(cut.command()?);
             reg.contract(cut.contract()?);
             reg.tool(Arc::new(cut));
         }
-        let drill = drill_tool::DrillTool::new(&self.id)?;
-        reg.command(drill.command()?);
-        reg.contract(drill.contract()?);
-        reg.tool(Arc::new(drill));
-        let engrave = engrave_tool::EngraveTool::new(&self.id)?;
+        let engrave = engrave_tool::EngraveTool::new(&self.id, &self.section)?;
         reg.command(engrave.command()?);
         reg.contract(engrave.contract()?);
         reg.tool(Arc::new(engrave));
-        let manual = manual_tool::ManualTool::new(&self.id)?;
-        reg.command(manual.command()?);
-        reg.contract(manual.contract()?);
-        reg.tool(Arc::new(manual));
-        let simulate = simulate_tool::SimulateTool::new(&self.id)?;
-        reg.command(simulate.command()?);
-        reg.contract(simulate.contract()?);
-        reg.tool(Arc::new(simulate));
-        let find = find_tool::FindTool::new(&self.id)?;
+        let drill = drill_tool::DrillTool::new(&self.id, &self.section)?;
+        reg.command(drill.command()?);
+        reg.contract(drill.contract()?);
+        reg.tool(Arc::new(drill));
+        let find = find_tool::FindTool::new(&self.id, &self.section)?;
         reg.command(find.command()?);
         reg.contract(find.contract()?);
         reg.tool(Arc::new(find));
+        let simulate = simulate_tool::SimulateTool::new(&self.id, &self.section)?;
+        reg.command(simulate.command()?);
+        reg.contract(simulate.contract()?);
+        reg.tool(Arc::new(simulate));
+        let write = BarCommand { head: WRITE_HEAD, hint: key!("cam-write-hint"), group: CamGroup::Output };
+        reg.command(action_row(&self.id, &write)?);
+        let open = BarCommand { head: KITS_HEAD, hint: key!("cam-kits-hint"), group: CamGroup::Library };
+        reg.command(action_row(&self.id, &open)?);
         Ok(())
     }
 }
@@ -235,10 +268,27 @@ impl Workbench for MachiningBench {
         if view.add_on.is_some_and(|chosen| *chosen == self.id) { Claim::Active } else { Claim::Available }
     }
 
-    /// "Edit machines and controllers" opens its window; every other command of the Machining takes a tool.
-    fn act(&self, action: &ActionCode, _view: &BenchView<'_>, _origin: &qymcad_tool::Origin) -> ActOutcome {
-        let opened = (action.as_str() == KITS).then(|| self.kits.opened());
-        ActOutcome { asks: opened.into_iter().collect() }
+    /// "Edit machines and controllers" opens its window, "Write programs" writes the active setup; every other command
+    /// of the Machining takes a tool.
+    fn act(&self, action: &ActionCode, view: &BenchView<'_>, _origin: &qymcad_tool::Origin) -> ActOutcome {
+        let ask = match action.as_str() {
+            KITS => Some(self.kits.opened()),
+            WRITE => Some(self.active_written(view)),
+            _ => None,
+        };
+        ActOutcome { asks: ask.into_iter().collect() }
+    }
+
+    /// Why a command is too early: no part brought in, no setup made, no operation to write ([`stage::early`]); a
+    /// section that does not read is said by every command but the one of the files of the machines.
+    fn lacks(&self, command: &qymcad_value::Code, view: &BenchView<'_>) -> Option<qymcad_doc::Refusal> {
+        if command.as_str() == KITS {
+            return None;
+        }
+        match self.section.held_in(view.doc) {
+            Ok(section) => stage::early(command.as_str(), &section),
+            Err(refusal) => Some(refusal),
+        }
     }
 
     /// The Machining declares no card yet.
@@ -254,7 +304,7 @@ impl Workbench for MachiningBench {
         } else if *panel == self.tools {
             DeclaredPanel { rows: tool_table::rows(view, &self.section) }
         } else if *panel == self.kits.panel {
-            let rows = match section::held_in(view.doc, &self.section) {
+            let rows = match self.section.held_in(view.doc) {
                 Ok(section) => self.kits.rows(view, &section),
                 Err(refusal) => vec![qymcad_tool::UiRow::Say(Notice::of(&refusal))],
             };
@@ -264,16 +314,15 @@ impl Workbench for MachiningBench {
         }
     }
 
-    /// The button of the row of a part brings it in again, its cross takes it out; a double click on the row of a setup
-    /// reopens "Set up" on it, its cross removes it; the button of the row of a tool updates it from its library, its
-    /// cross takes it out of the table.
+    /// The button of the row of a part brings it in again, its cross takes it out; a click on the row of a setup
+    /// makes it the active one, a double click - whose first click does so too - reopens "Set up" on it, its cross
+    /// removes it; the button of the row of a tool updates it from its library, its cross takes it out of the table.
     fn ui_event(&self, event: &UiEvent, view: &BenchView<'_>) -> ActOutcome {
         if let Some(asks) = self.kits.event(event, view) {
             return ActOutcome { asks };
         }
-        let asked = |step, picked| {
-            plan::row_request(view, &plan::RowAsk { bench: &self.id, code: &self.section, step }, picked)
-        };
+        let asked =
+            |step, picked| plan::row_request(view, &plan::RowAsk { bench: &self.id, own: &self.section, step }, picked);
         let ask = match event {
             UiEvent::ListPressed(picked) => self
                 .row_written(view, picked)
@@ -283,6 +332,10 @@ impl Workbench for MachiningBench {
                 .or_else(|| tool_table::remove_asked(&self.id, picked))
                 .or_else(|| asked(section::CamStep::Remove, picked)),
             UiEvent::ListOpened(picked) => plan::record_opened(picked),
+            UiEvent::ListPicked(picked) => {
+                let step = section::CamStep::ActivateSetup;
+                plan::setup_activated(view, &plan::RowAsk { bench: &self.id, own: &self.section, step }, picked)
+            }
             UiEvent::ListChosen(chosen) => {
                 row_said::writes_as_copied(&chosen.choice).then(|| self.row_written(view, &chosen.item)).flatten()
             }
@@ -291,7 +344,6 @@ impl Workbench for MachiningBench {
             UiEvent::Button(_)
             | UiEvent::ChoiceMade(_)
             | UiEvent::Toggled(_)
-            | UiEvent::ListPicked(_)
             | UiEvent::Renamed(_)
             | UiEvent::TextGiven(_) => None,
             UiEvent::Numbered(numbered) => tool_table::number_asked(&self.id, numbered),
@@ -316,7 +368,7 @@ impl Workbench for MachiningBench {
         if !engraving || self.claims(view) != Claim::Active {
             return Vec::new();
         }
-        let Ok(section) = section::held_in(view.doc, &self.section) else { return Vec::new() };
+        let Ok(section) = self.section.held_in(view.doc) else { return Vec::new() };
         view.doc
             .sketches()
             .iter()
@@ -346,13 +398,13 @@ impl Workbench for MachiningBench {
 
     /// The parts brought in, kept in the Machining's own section of the document.
     fn section(&self) -> SectionUse {
-        SectionUse::Own(self.section.clone())
+        SectionUse::Own(self.section.key().clone())
     }
 
     /// The parts brought in, the setups, the operations and the manual steps the section holds; none for bytes that do
     /// not read.
     fn section_records(&self, section: &qymcad_doc::Section) -> u32 {
-        qymcad_cam::read_section(section.main()).map_or(0, |held| {
+        self.section.held(section).map_or(0, |held| {
             let count = held.parts().count() + held.setups().count() + held.rows().count();
             qymcad_value::count32(count)
         })

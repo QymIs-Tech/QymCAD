@@ -1,53 +1,110 @@
 //! The commands of the Machining on its bar. The one job owned here: the row of a command - one that takes a
-//! tool of the Machining, or one that runs an action of it - from what names it.
+//! tool of the Machining, or one that runs an action of it - from what names it and the group it stands in.
 
-use qymcad_phrase::Key;
-use qymcad_tool::kit::{KitFault, builtin};
+use qymcad_phrase::{Key, key};
+use qymcad_tool::kit::{KitFault, builtin, head};
 use qymcad_tool::{
-    ActionCode, CommandId, CommandPlace, CommandRow, LitBy, Needs, Runs, Shelf, ToolHead, ToolRun, ToolSpec,
-    WorkbenchId,
+    ActionCode, BarGroup, CommandId, CommandPlace, CommandRow, IconId, LitBy, Needs, Runs, Shelf, ToolHead, ToolRun,
+    ToolSpec, WorkbenchId,
 };
 
-/// What a command of the Machining's bar says beyond the head of its tool.
-pub(crate) struct BarCommand {
-    /// The code of the command and of its tool.
-    pub(crate) code: &'static str,
-    /// What it does, said under the pointer.
-    pub(crate) hint: Key,
+/// THE GROUPS OF THE BAR of the Machining in the order of the work, each under its caption.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CamGroup {
+    /// The part brought in and set up, what is done by hand.
+    Prepare,
+    /// What mills along contours, areas and curves.
+    Mill,
+    /// What drills.
+    Holes,
+    /// What shows the work before it is cut.
+    Check,
+    /// What leaves for the machine.
+    Output,
+    /// The files the work is chosen from.
+    Library,
 }
 
-/// THE ROW OF THE COMMAND `command` taking the tool of `spec`: named, drawn and helped as the head of the tool is
-/// ([`qymcad_tool::ToolHead`]), on the bar of the Machining, no key bound.
+impl CamGroup {
+    /// The group as the bar takes it, with the words of its caption.
+    fn group(self) -> Result<BarGroup, KitFault> {
+        Ok(match self {
+            CamGroup::Prepare => BarGroup::of("cam-prepare", key!("cam-group-prepare")),
+            CamGroup::Mill => BarGroup::of("cam-mill", key!("cam-group-mill")),
+            CamGroup::Holes => BarGroup::of("cam-holes", key!("cam-group-holes")),
+            CamGroup::Check => BarGroup::of("cam-check", key!("cam-group-check")),
+            CamGroup::Output => BarGroup::of("cam-output", key!("cam-group-output")),
+            CamGroup::Library => BarGroup::of("cam-library", key!("cam-group-library")),
+        }?)
+    }
+}
+
+/// THE HEAD OF A COMMAND of the Machining: what its tool, its row on the bar, its rows of the plan and the button the
+/// plan leads on by are named and drawn from.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct CommandHead {
+    /// The code of the command and of its tool.
+    pub(crate) code: &'static str,
+    /// Its name.
+    pub(crate) word: Key,
+    /// Its icon.
+    pub(crate) icon: IconId,
+    /// Its article of the help.
+    pub(crate) article: &'static str,
+}
+
+impl CommandHead {
+    /// The head as a tool bears it.
+    ///
+    /// # Errors
+    ///
+    /// The article is no article path.
+    pub(crate) fn tool_head(&self) -> Result<ToolHead, KitFault> {
+        head(self.word, self.icon, self.article)
+    }
+}
+
+/// A command of the Machining on its bar: its head, and what the bar says beyond it.
+pub(crate) struct BarCommand {
+    /// What it is named and drawn by.
+    pub(crate) head: CommandHead,
+    /// What it does, said under the pointer.
+    pub(crate) hint: Key,
+    /// The group it stands in.
+    pub(crate) group: CamGroup,
+}
+
+/// THE ROW OF THE COMMAND `command` taking its tool, on the bar of the Machining, no key bound.
 ///
 /// # Errors
 ///
-/// The code of the command is none.
+/// The code of the command is none, or its article no article path.
 pub(crate) fn bar_row(spec: &ToolSpec, command: &BarCommand) -> Result<CommandRow, KitFault> {
-    let tool = ToolRun { tool: spec.id.clone(), preset: None };
-    row_of(&spec.id.bench, &spec.head, command, Runs::Tool(tool))
+    row_of(&spec.id.bench, command, Runs::Tool(ToolRun { tool: spec.id.clone(), preset: None }))
 }
 
 /// THE ROW OF THE COMMAND `command` that runs the action of the same code of the Machining
-/// ([`qymcad_tool::Workbench::act`]), named, drawn and helped as `head` says, on its bar, no key bound.
+/// ([`qymcad_tool::Workbench::act`]), on its bar, no key bound.
 ///
 /// # Errors
 ///
-/// The code of the command is none.
-pub(crate) fn action_row(bench: &WorkbenchId, head: &ToolHead, command: &BarCommand) -> Result<CommandRow, KitFault> {
-    row_of(bench, head, command, Runs::Action(ActionCode::new(command.code)?))
+/// The code of the command is none, or its article no article path.
+pub(crate) fn action_row(bench: &WorkbenchId, command: &BarCommand) -> Result<CommandRow, KitFault> {
+    row_of(bench, command, Runs::Action(ActionCode::new(command.head.code)?))
 }
 
 /// The row of `command` on the bar of `bench`, running `runs`.
-fn row_of(bench: &WorkbenchId, head: &ToolHead, command: &BarCommand, runs: Runs) -> Result<CommandRow, KitFault> {
+fn row_of(bench: &WorkbenchId, command: &BarCommand, runs: Runs) -> Result<CommandRow, KitFault> {
+    let head = command.head.tool_head()?;
     Ok(CommandRow {
-        id: CommandId { bench: bench.clone(), command: qymcad_value::Code::new(command.code)? },
-        name: head.name.clone(),
+        id: CommandId { bench: bench.clone(), command: qymcad_value::Code::new(command.head.code)? },
+        name: head.name,
         hint: builtin(command.hint),
-        icon: head.icon.clone(),
-        help: head.help.clone(),
-        action: qymcad_tool::kit::action(bench, command.code)?,
+        icon: head.icon,
+        help: head.help,
+        action: qymcad_tool::kit::action(bench, command.head.code)?,
         key: qymcad_tool::Binding::Unbound,
-        group: None,
+        group: Some(command.group.group()?),
         shelf: Shelf::Bar,
         places: vec![CommandPlace::Toolbar],
         needs: Needs::Anything,

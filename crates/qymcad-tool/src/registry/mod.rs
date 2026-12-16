@@ -768,4 +768,8 @@ impl ActDoor for Registry {
             None => off(),
         }
     }
+
+    fn lacks(&self, command: &CommandId, view: &BenchView<'_>) -> Option<qymcad_doc::Refusal> {
+        self.bench(&command.bench)?.lacks(&command.command, view)
+    }
 }

@@ -1,17 +1,17 @@
 //! What the Machining lays in the view: the copy of every part brought in, where its part stood in the CAD when it
-//! came, and the table under them - the table of the machine of the last setup when its profile says its size. The one
-//! job owned here: the copies read off the section, each by its side file, and the plate asked under them, so the view
-//! shows what goes on the machine and not the bodies of the CAD.
+//! came, and the table under them - the table of the machine of the active setup when its profile says its size. The
+//! one job owned here: the copies read off the section, each by its side file, and the plate asked under them, so the
+//! view shows what goes on the machine and not the bodies of the CAD.
 
 use qymcad_cam::{PartCopyId, PartEntry, copy_name};
 use qymcad_doc::{LaidRef, Section, SideFile};
 use qymcad_math::{Length, Relative};
 use qymcad_post::{Machine, Table};
 use qymcad_scene::{LaidLook, LaidPlate, PlateReach, PlateUnder};
-use qymcad_tool::{BenchLaid, BenchView, LaidShape, SectionCode};
+use qymcad_tool::{BenchLaid, BenchView, LaidShape};
 
+use crate::kept::OwnSection;
 use crate::kit::{KitAt, machine_of};
-use crate::section::held_in;
 
 /// The tag the table is laid under: it is no part of the section, so it takes a tag of its own beside the section's.
 const TABLE: &str = "machining-table";
@@ -22,15 +22,15 @@ const TABLE_MARGIN: f64 = 0.2;
 const TABLE_DEPTH: f64 = 20.0;
 
 /// THE ITEM THE COPY OF `part` IS LAID AS in the view: what a click on it picks.
-pub(crate) fn copy_item(code: &SectionCode, part: PartCopyId) -> LaidRef {
-    LaidRef::new(code.code().as_str(), part.raw())
+pub(crate) fn copy_item(own: &OwnSection, part: PartCopyId) -> LaidRef {
+    LaidRef::new(own.code().as_str(), part.raw())
 }
 
-/// THE PART WHOSE COPY `laid` IS, when it is the item of a copy of the section `code` ([`copy_item`]); `None` for the
+/// THE PART WHOSE COPY `laid` IS, when it is the item of a copy of the section `own` ([`copy_item`]); `None` for the
 /// table, the item of another section or of none.
-pub(crate) fn copy_of(laid: LaidRef, code: &SectionCode) -> Option<PartCopyId> {
+pub(crate) fn copy_of(laid: LaidRef, own: &OwnSection) -> Option<PartCopyId> {
     let part = PartCopyId::of_raw(laid.raw());
-    (laid == copy_item(code, part)).then_some(part)
+    (laid == copy_item(own, part)).then_some(part)
 }
 
 /// THE SIDE FILE OF THE COPY OF `entry` in `sides`, the section it is of: the shape a view draws it by; `None` when the
@@ -39,17 +39,17 @@ pub(crate) fn copy_side<'a>(sides: &'a Section, entry: PartEntry<'_>) -> Option<
     sides.side(&copy_name(entry.id, entry.part.imports)?)
 }
 
-/// THE COPIES OF THE PARTS BROUGHT IN and the table under them, read off the section `code`; nothing while the section
+/// THE COPIES OF THE PARTS BROUGHT IN and the table under them, read off the section `own`; nothing while the section
 /// holds no part or its bytes do not read.
-pub(crate) fn laid(view: &BenchView<'_>, code: &SectionCode) -> BenchLaid {
-    let Ok(section) = held_in(view.doc, code) else { return BenchLaid::default() };
-    let Some(sides) = view.doc.section(code.code()) else { return BenchLaid::default() };
+pub(crate) fn laid(view: &BenchView<'_>, own: &OwnSection) -> BenchLaid {
+    let Ok(section) = own.held_in(view.doc) else { return BenchLaid::default() };
+    let Some(sides) = view.doc.section(own.code()) else { return BenchLaid::default() };
     let shapes: Vec<LaidShape> = section
         .parts()
         .filter_map(|entry| {
             let shape = copy_side(sides, entry)?.clone();
             Some(LaidShape {
-                item: copy_item(code, entry.id),
+                item: copy_item(own, entry.id),
                 shape,
                 world: entry.part.placed,
                 look: LaidLook::Part { of: entry.part.source.component },
@@ -59,8 +59,8 @@ pub(crate) fn laid(view: &BenchView<'_>, code: &SectionCode) -> BenchLaid {
     if shapes.is_empty() {
         return BenchLaid::default();
     }
-    // the table of the machine of the last setup made, as the copy it keeps says it; else a plate around the parts
-    let machine = section.setups().last().and_then(|entry| {
+    // the table of the machine of the active setup, as the copy it keeps says it; else a plate around the parts
+    let machine = section.active_setup().and_then(|entry| {
         machine_of(&entry.setup.kit, KitAt { setup: entry.id, sides: Some(sides), shelves: view.shelves })
     });
     BenchLaid { shapes, plate: Some(table_under(machine.as_ref())) }

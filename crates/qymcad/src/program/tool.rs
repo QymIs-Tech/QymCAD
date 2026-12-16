@@ -403,6 +403,18 @@ impl Program {
         self.tool_event(ToolEvent::Frame(FrameTick { pointer, since }));
     }
 
+    /// WHY THE COMMAND `command` MAY NOT RUN NOW ([`qymcad_tool::Commands::lacks`]), said on its button before it is
+    /// pressed; `None` for one that may, and for a lit one, whose press puts its tool down.
+    pub(crate) fn lacks(&self, command: &CommandId) -> Option<Notice> {
+        if self.lit(command) == Lit::On {
+            return None;
+        }
+        let registry = &self.world.registry;
+        let held = held_records(&self.hand.tools);
+        let lacks = with_views(&self.world, &held, |_host, bench| registry.commands().lacks(command, bench, registry));
+        lacks.map(|refusal| Notice::of(&refusal))
+    }
+
     /// Whether the command `command` is lit: its tool in hand.
     pub(crate) fn lit(&self, command: &CommandId) -> Lit {
         self.world.registry.commands().lit(command, &self.hand.tools, &self.world.path_switches())

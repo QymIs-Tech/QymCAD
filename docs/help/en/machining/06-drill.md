@@ -24,7 +24,7 @@ bottom with the point of the drill below that. Type the **Feed** of the drill do
 speed** in turns per minute in the same box. Between the holes the drill comes down fast to 2 mm over the stock and
 feeds from there.
 
-The **Setup** on the bar is the one the drilling goes into: the last made at first; a drilling opened again stays in
+The **Setup** on the bar is the one the drilling goes into: the active one at first; a drilling opened again stays in
 its own. Choose the **Tool** on the bar: **By the diameter typed** makes a fresh one of the diameter in the box; a
 tool of the table of the document (**T1**, **T2**) cuts with it as it is; a cutter of a library is copied into the
 table under the next number. A tool of another kind than a drill is not listed; a drill wider than the holes is
@@ -38,7 +38,7 @@ adding it. A double click on its row in the **Work plan** opens **Drill holes** 
 ![Find holes in hand on the block with holes of two diameters on its setup: the holes drilled from the top counted by diameter, the hole into the front left out, said under the bar.](img/machining-drill.png)
 
 Select a part on the table and press **Find holes** on the bar. The **Setup** on the bar is the one whose top the
-holes are found from and whose drillings they become: the last made at first. Every hole of the part that is drilled
+holes are found from and whose drillings they become: the active one at first. Every hole of the part that is drilled
 from the top of its setup is found, grouped by diameter - each group said with its diameter and how many holes it
 holds - and its path drawn. The holes that cannot be drilled from the top (aside, opening below, with a round floor)
 are counted. Press Enter to add a drilling for each diameter, as one step.

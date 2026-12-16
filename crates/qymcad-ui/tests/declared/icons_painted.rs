@@ -7,11 +7,11 @@
 use std::sync::Arc;
 
 use qymcad_icons::{IconId, IconSource, ResolvedIcon, builtin_themes, paint_tokens};
-use qymcad_ui::{ButtonIcon, ButtonState, IconButton, ThemeIcon, icon_button, install_loaders};
+use qymcad_ui::{ButtonIcon, ButtonState, ButtonTip, IconButton, ThemeIcon, icon_button, install_loaders};
 
 use super::*;
 use egui::TextureId;
-use egui::epaint::{ClippedShape, Shape};
+use egui::epaint::Shape;
 
 /// The size of an icon of a bar of buttons, in points.
 const ICON: f32 = 24.0;
@@ -28,7 +28,7 @@ fn every_icon_of_the_default_theme_is_drawn_on_a_button_as_a_picture() {
             continue;
         };
         let icon = painted(&svg, &palette);
-        let Frames { pictures, seen } = drawn_twice(id, &icon);
+        let Frames { pictures, seen, cover: _ } = drawn_twice(id, &icon, ButtonState::Idle);
         if pictures == 0 {
             failures.push(format!("{id:?}: the button painted no picture"));
         }
@@ -58,29 +58,27 @@ fn uploaded(delta: &egui::TexturesDelta) -> Vec<Uploaded> {
         .collect()
 }
 
-/// How many pieces of a frame are painted from a picture of their own - an image a loader made, not a glyph of the
-/// font, whose atlas is the default texture.
-#[must_use]
-fn pictures_painted(shapes: &[ClippedShape]) -> usize {
-    shapes.iter().map(|clipped| pictures_in(&clipped.shape)).sum()
-}
-
-/// The pictures in one shape and the shapes it holds.
-fn pictures_in(shape: &Shape) -> usize {
+/// How opaque, of 255, each picture in `shape` is laid - an image a loader made, not a glyph of the font, whose atlas
+/// is the default texture.
+fn covers_in(shape: &Shape) -> Vec<u8> {
     match shape {
-        Shape::Mesh(mesh) => usize::from(mesh.texture_id != TextureId::default()),
+        Shape::Mesh(mesh) if mesh.texture_id != TextureId::default() => {
+            mesh.vertices.iter().map(|vertex| vertex.color.a()).max().into_iter().collect()
+        }
         // an image is a rectangle filled from its texture
-        Shape::Rect(rect) => usize::from(rect.fill_texture_id() != TextureId::default()),
-        Shape::Vec(inner) => inner.iter().map(pictures_in).sum(),
+        Shape::Rect(rect) if rect.fill_texture_id() != TextureId::default() => vec![rect.fill.a()],
+        Shape::Vec(inner) => inner.iter().flat_map(covers_in).collect(),
         Shape::Noop
         | Shape::Circle(_)
         | Shape::Ellipse(_)
         | Shape::LineSegment { .. }
         | Shape::Path(_)
+        | Shape::Rect(_)
+        | Shape::Mesh(_)
         | Shape::Text(_)
         | Shape::QuadraticBezier(_)
         | Shape::CubicBezier(_)
-        | Shape::Callback(_) => 0,
+        | Shape::Callback(_) => Vec::new(),
     }
 }
 
@@ -88,28 +86,32 @@ fn pictures_in(shape: &Shape) -> usize {
 /// both sent to the screen. The loader takes the bytes in the first frame; the second paints what it made of them.
 struct Frames {
     pictures: usize,
+    /// How opaque the picture is laid, of 255.
+    cover: u8,
     seen: Vec<Uploaded>,
 }
 
-fn drawn_twice(id: IconId, icon: &ResolvedIcon) -> Frames {
+fn drawn_twice(id: IconId, icon: &ResolvedIcon, state: ButtonState) -> Frames {
     let words = words();
     let tip = Phrase::new(key!("card-title"));
     let ctx = Context::default();
     install_loaders(&ctx);
-    let mut frames = Frames { pictures: 0, seen: Vec::new() };
+    let mut frames = Frames { pictures: 0, cover: 0, seen: Vec::new() };
     for _drawn in 0..2 {
         let input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SCREEN)), ..RawInput::default() };
         let output = ctx.run_ui(input, |ui| {
             let button = IconButton {
                 icon: ButtonIcon::Theme(ThemeIcon { id, icon }),
-                tip: &tip,
-                state: ButtonState::Idle,
+                tip: ButtonTip::Words(&tip),
+                state,
                 size: ICON,
                 words: &words,
             };
             let _pressed = icon_button(ui, &button);
         });
-        frames.pictures = pictures_painted(&output.shapes);
+        let covers: Vec<u8> = output.shapes.iter().flat_map(|clipped| covers_in(&clipped.shape)).collect();
+        frames.pictures = covers.len();
+        frames.cover = covers.into_iter().max().unwrap_or(0);
         frames.seen.extend(uploaded(&output.textures_delta));
     }
     frames
@@ -127,7 +129,11 @@ fn painted(svg: &[u8], palette: &Palette) -> ResolvedIcon {
 
 /// The pixels a button of the icon `id` of `svg` painted in `palette` sends to the screen.
 fn pixels_of(id: IconId, svg: &[u8], palette: &Palette) -> Vec<egui::Color32> {
-    drawn_twice(id, &painted(svg, palette)).seen.into_iter().flat_map(|picture| picture.pixels).collect()
+    drawn_twice(id, &painted(svg, palette), ButtonState::Idle)
+        .seen
+        .into_iter()
+        .flat_map(|picture| picture.pixels)
+        .collect()
 }
 
 /// AN ICON DRAWN IS THE ONE PAINTED IN THE SCHEME IT WAS GIVEN: the line icon of the default theme painted in the light
@@ -142,4 +148,15 @@ fn an_icon_drawn_is_the_one_painted_in_the_scheme_it_was_given() {
     let dark = pixels_of(IconId::SketchLine, &svg, &dark());
     assert!(!light.is_empty() && !dark.is_empty(), "GUARD: both buttons sent a picture");
     assert_ne!(light, dark, "the icon painted in the light scheme was drawn as the dark one");
+}
+
+#[test]
+fn a_button_with_nothing_to_work_on_is_drawn_faded() {
+    let themes = builtin_themes().expect("the built-in themes read");
+    let default = themes.first().expect("the default theme leads");
+    let icon = painted(&default.svg(IconId::SketchLine).expect("the line icon of the default theme"), &dark());
+    let cover = |state| drawn_twice(IconId::SketchLine, &icon, state).cover;
+    let idle = cover(ButtonState::Idle);
+    let lacking = cover(ButtonState::Lacking);
+    assert!(lacking > 0 && lacking < idle, "the picture is laid at {lacking} of 255, at rest at {idle}");
 }

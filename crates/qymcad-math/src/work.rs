@@ -80,6 +80,8 @@ pub enum WorkKind {
     LegsWeighed,
     /// A cell of a block of material tried under a cutter swept along a move.
     CellSwept,
+    /// The bytes of a section of an add-on read into its data.
+    SectionRead,
 }
 
 impl WorkKind {
@@ -118,6 +120,7 @@ impl WorkKind {
         WorkKind::Derived,
         WorkKind::LegsWeighed,
         WorkKind::CellSwept,
+        WorkKind::SectionRead,
     ];
 
     fn place(self) -> usize {
@@ -155,12 +158,13 @@ impl WorkKind {
             WorkKind::Derived => 30,
             WorkKind::LegsWeighed => 31,
             WorkKind::CellSwept => 32,
+            WorkKind::SectionRead => 33,
         }
     }
 }
 
 /// How many kinds of work are counted.
-const KINDS: usize = 33;
+const KINDS: usize = 34;
 
 /// The work of every kind done on a thread so far, or between two readings ([`WorkDone::since`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -35,7 +35,7 @@ impl Said for ManualSaid {
 }
 
 /// THE MANUAL STEP `request` ASKS of `held`, changing `was`: its words as typed, in the setup chosen - the setup `was`
-/// stands in, else the last made, when none is chosen.
+/// stands in, else the active one, when none is chosen.
 ///
 /// # Errors
 ///

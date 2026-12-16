@@ -18,14 +18,23 @@ first offset **G54**). Choose the **Controller** the programs of the setup are w
 **LinuxCNC**, **Fanuc 0i**, **Mach3**, **Mach4 Mill**, **Haas NGC**, **Sinumerik (ISO)**, **Sinumerik**), and your
 own controller files put in the folder of the controllers of your program folder, by the names they give themselves -
 a file put there is read at the next start of the program, and one that does not read is said then.
-A new setup takes the machine and the controller of the setup made before it.
+A new setup takes the machine and the controller of the active setup.
 
 ## Cutting from the bottom
 
 A part cut from both sides takes two setups. Choose **Cut from** on the bar: **The top** cuts the parts as they
 stood in the CAD; **The bottom (turned over)** turns them over about X on the table - the zero stands on the bottom of
 the stock, and the contours, pockets and holes of the bottom are cut from below. Make the second setup of the same
-parts from the bottom; an operation made after it goes into it.
+parts from the bottom; a setup just made is the active one, and new operations go into it.
+
+## The active setup
+
+New operations, manual steps and the button **Write programs** work with the active setup: its row in the **Work plan**
+is lit. The setup made last is the active one; click the row of another to make it active - **Undo** takes it back. A
+double click opens a setup and makes it active too.
+
+When the active setup does not hold the part you cut, the operation goes into the only setup of that part, and the bar
+says which; when there are several, choose the **Setup** on the bar.
 
 ## The machine
 
@@ -39,8 +48,8 @@ the project; while the file is gone or does not read, the setup keeps the copy i
 Before a program is written, it is held against the machine as far as the machine file says: the path along each axis
 against how far the axis travels, the speed of the spindle against its range, the feeds against the fastest the
 machine feeds, the tool number against the pockets of its changer. When the machine file gives the size of its table,
-the table under the parts is drawn at that size, its middle under the parts - the table of the machine of the last
-setup made, once Enter has made it.
+the table under the parts is drawn at that size, its middle under the parts - the table of the machine of the active
+setup, once Enter has made it.
 
 Press Enter to make the setup, as one step: **Undo** takes it back. Esc leaves without making it. The stock and the
 zero stay in the view while you work in the Machining; a click on the stock reaches the part inside.

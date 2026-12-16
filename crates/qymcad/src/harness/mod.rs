@@ -24,9 +24,7 @@ use qymcad_raster::{CpuRenderer, Picture, PictureRefused, PixelSize, Rgba8};
 use qymcad_scene::{Scene, SceneCache};
 use qymcad_session::SessionView;
 use qymcad_settings::{Settings, SettingsStore};
-use qymcad_tool::{
-    Binding, CommandId, CommandPlace, GrabBy, Runs, Shelf, ToolContract, ToolId, ToolSpec, ToolView, WorkbenchId,
-};
+use qymcad_tool::{GrabBy, ToolContract, ToolId, ToolSpec, ToolView, WorkbenchId};
 use qymcad_view::Camera;
 use qymcad_words::SystemLocale;
 
@@ -51,9 +49,11 @@ pub use crate::panels::updates::{AnswerFrom, ThisCopy};
 use crate::program::Program;
 use crate::start::{Canvas, Drawing, FailedStart, PluginLoad, StartAsk, StartFailure};
 use crate::window::Frontend;
+pub use commands::CommandSeen;
 pub use start::{HarnessStart, MachineGraphics, StartSplash, WindowDensity};
 pub use words::{KeyRowSeen, SettingShown};
 
+mod commands;
 mod start;
 mod words;
 
@@ -117,31 +117,6 @@ pub struct Told {
     pub tone: Tone,
     /// The words, in the language of the program.
     pub words: String,
-}
-
-/// A COMMAND OF THE REGISTRY as a check reads it: its id, its words, where the registry places it.
-#[derive(Clone, Debug, PartialEq)]
-pub struct CommandSeen {
-    /// The command.
-    pub command: CommandId,
-    /// The workbench it belongs to.
-    pub bench: WorkbenchId,
-    /// Its name, in the language of the program.
-    pub name: String,
-    /// What it does in a sentence, in the language of the program: the hint of the tool it takes.
-    pub hint: String,
-    /// Whether it stands on its workbench's bar or is found by the search only.
-    pub shelf: Shelf,
-    /// The places of the window it is placed in besides.
-    pub places: Vec<CommandPlace>,
-    /// Its key.
-    pub key: Binding,
-    /// What it does: the tool it takes, the action of its workbench it runs, the button of a tool it presses.
-    pub runs: Runs,
-    /// Its icon.
-    pub icon: qymcad_tool::IconRef,
-    /// The article F1 opens on it.
-    pub help: qymcad_tool::ArticleRef,
 }
 
 /// THE 3D VIEW AS THE WINDOW DRAWS IT NOW: the scene, the camera that projects it into the window (its viewport the
@@ -500,30 +475,6 @@ impl Harness {
     #[must_use]
     pub fn tools_without_contract(&self) -> Vec<ToolId> {
         self.frontend.program().map(|program| program.world.registry.tools_without_contract()).unwrap_or_default()
-    }
-
-    /// THE COMMANDS OF THE REGISTRY, with their words in the language of the program.
-    #[must_use]
-    pub fn commands(&self) -> Vec<CommandSeen> {
-        let Some(program) = self.frontend.program() else { return Vec::new() };
-        let world = &program.world;
-        world
-            .registry
-            .commands()
-            .rows()
-            .map(|row| CommandSeen {
-                command: row.id.clone(),
-                bench: row.id.bench.clone(),
-                name: world.words.say(&Phrase::of_key(row.name.clone())),
-                hint: world.words.say(&Phrase::of_key(row.hint.clone())),
-                shelf: row.shelf,
-                places: row.places.clone(),
-                key: row.key.clone(),
-                runs: row.runs.clone(),
-                icon: row.icon.clone(),
-                help: row.help.clone(),
-            })
-            .collect()
     }
 
     /// THE PRESS OF THE VIEW that takes `tool` with nothing in hand, when the registry holds one: a tool no command row

@@ -123,6 +123,7 @@ The commands: the one catalogue the bars, the "More" list, the menus, the search
   - `pub fn row(&self, id: &CommandId) -> Option<&CommandRow>` - The row `id`.
   - `pub fn rows(&self) -> impl Iterator<Item = &CommandRow>` - Every row, in the order registered.
   - `pub fn run(&self, id: &CommandId, origin: Origin, host: &mut ToolHost, view: &RunView<'_>) -> Ran` - Runs a command, whatever door it came through: a lit row puts its tool down, another row takes its tool (the tool in hand put down first) or runs its action.
+  - `pub fn lacks(&self, id: &CommandId, view: &BenchView<'_>, acts: &dyn ActDoor) -> Option<Refusal>` - WHY THE COMMAND `id` MAY NOT RUN NOW: a need of its row not met, else what its workbench says it lacks - what [`Commands::run`] refuses a fresh run with, so its button says it before it is pressed.
   - `pub fn presser(&self, tool: &ToolId, press: &PressKey) -> Option<&CommandRow>` - The row that presses the button `press` of the tool `tool`, when one does: what the bar shows the button's key by.
   - `pub fn lit(&self, id: &CommandId, host: &ToolHost, switches: &crate::PathSwitches) -> Lit` - Whether the row is lit: its tool is in hand with its preset, or the switch it shows the light of is on.
   - `pub fn bar(&self, bench: &WorkbenchId, set: &BarSet) -> Arranged` - The bar of a workbench as the person arranged it: their order first, a row they did not place standing after the row the registry puts before it, rows they put into "More" there; a caption before each change of group.
@@ -131,6 +132,8 @@ The commands: the one catalogue the bars, the "More" list, the menus, the search
   - `pub fn by_action(&self, action: &ActionId) -> Option<&CommandId>` - The command whose keys run `action`.
   - `pub fn for_chord(&self, keys: &HotkeySettings, press: KeyPress<'_>) -> Option<&CommandId>` - The command a chord pressed runs in its area (the active workbench's), by the person's bindings on the system it is pressed on; the caller runs it through [`Commands::run`] with [`Origin::Key`], so a key does what the button does.
 - `fn unmet(needs: &Needs, view: &BenchView<'_>) -> Option<HostSaid>` - Why a command's needs are not met, when they are not.
+- `fn refused_by(refusal: Refusal) -> Ran` - What a command refused with `refusal` comes to.
+- `fn run_tool(run: &ToolRun, id: &CommandId, origin: Origin, host: &mut ToolHost, view: &RunView<'_>) -> Ran` - THE TOOL OF `run` PUT DOWN when it is in hand, else taken from `origin`.
 - `fn put_away_view(run: &ToolRun, host: &mut ToolHost, left: ViewLeft) -> Option<Ran>` - THE SECTION PUT AWAY by its command pressed again, as the released one was (`toggle_section`): with its tool in hand (picking its plane or showing it) or with the section it left on after Enter, the press takes the tool down, gives the view back whole and says "Section is off"; another tool in hand stays.
 
 ## `qymcad_tool::contract::fixture`
@@ -1157,6 +1160,7 @@ The registry: what every workbench that is on contributes, gathered once and che
 - `fn off() -> ActOutcome` - What an ask of a workbench that is not on answers.
 - `impl ActDoor for Registry`
   - `fn act(&self, bench: &WorkbenchId, action: &ActionCode, view: &BenchView<'_>, origin: &Origin) -> ActOutcome`
+  - `fn lacks(&self, command: &CommandId, view: &BenchView<'_>) -> Option<qymcad_doc::Refusal>`
 
 ## `qymcad_tool::registry::shelves`
 

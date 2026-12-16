@@ -12,6 +12,13 @@ operations of that section - bring bodies in as one step, bring a part in again,
 into an operation of the data of the CAM (`qymcad-cam`), the bodies brought in copied by the program as the kernel
 saves them. The tool "Bring part in" takes the bodies, or the parts picked whole, selected before it at once, or waits for a click
 on a body; its contract and its step of the chain of real use check it.
+The commands of its bar stand in the groups of the work (`CamGroup`, `command.rs`): prepare, mill, holes, check, output,
+library. A command too early at the stage of the work (`stage.rs`: nothing brought in, a part, a setup, an operation)
+says why on its button and when pressed (`Workbench::lacks`), and the plan leads on by the buttons of the next step
+(`lead.rs`). A click on the row of a setup makes it the active one, as one step: new work goes into it, "Write
+programs" writes it, its row is lit. The bytes of its section, as the document stands and as it stood a step
+before, are read once for all who ask and remembered with what an operation wrote (`OwnSection`, `kept.rs`). A command
+is named and drawn from one head (`CommandHead`): its tool, its button, its rows and the plan that leads on.
 The plan lists the parts brought in, with its button that brings a part in again and its cross that takes it out,
 and the setups, each named by its place: a double click on the row of a setup reopens "Set up" on it, and Enter
 changes it as one step; its cross removes it with its operations and manual steps. The operations follow in the order
@@ -67,13 +74,13 @@ The tool "Engrave" (`engrave_tool.rs`) takes curves, texts and regions of one sk
 it is in hand, the CAD standing aside, or selected in the CAD before it is taken (`Workbench::looks`) - read by
 `qymcad_ops::sketch_runs` and carried into the frame of the part (`engraves.rs`), and cuts along them at the depth typed
 below them; its row "Engraving 1" reopens it, and Enter takes the sketch again as it stands.
-Every operation and manual step is put into the setup chosen on the bar of its tool - the last made until another is
-chosen; one reopened stays in its own - listed and read back by `op_setup.rs`; the groups of the tool and of the
+Every operation and manual step is put into the setup chosen on the bar of its tool - the active one until another is
+chosen, or, for a part the active one does not hold, the only setup that does, said before Enter; one reopened stays in its own - listed and read back by `op_setup.rs`; the groups of the tool and of the
 setup are put on the bar of every operation by `op_bar.rs`. The floor of a pocket picked by its face
 gives for islands only the holes round which the part stands up; a hole going down into it is passed over.
 
 The tool "Manual step" (`manual_tool.rs`) picks nothing: words for the machinist typed, the setup they stand in chosen
-on its bar, the last one made first; Enter puts the step last in the plan, read from one request by `manuals.rs`. Its
+on its bar, the active one first; Enter puts the step last in the plan, read from one request by `manuals.rs`. Its
 row says its words and has no program of its own: the program of the operation it stands by says them ("Before this:
 ...", past the last operation "After this: ..."). The operations are numbered among themselves, the steps not counted.
 The Machining counts the records of its section (`Workbench::section_records`): the parts, the setups, the
@@ -89,7 +96,7 @@ the machine and of its controller off the shelf, each read by its kind's reader 
 no longer on the shelf writes on by the copy the setup keeps. A program is written by the kit of its setup - the copy,
 or the controller of the shelf for a setup of no machine - and held against its machine first (`Machine::refused`,
 the box of its path as the view draws it): what does not fit is refused in words, no file offered. The table under
-the copies is the table of the machine of the last setup made when its profile gives its size (`laid.rs`), else a
+the copies is the table of the machine of the active setup when its profile gives its size (`laid.rs`), else a
 plate reaching a fifth of their size past them on every side.
 
 The tool "Simulate" (`simulate_tool.rs`) plays the operations of a setup without a machine: it makes nothing and lays

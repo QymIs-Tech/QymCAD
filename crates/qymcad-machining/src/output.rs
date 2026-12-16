@@ -33,6 +33,11 @@ pub(crate) enum OutputSaid {
         /// The number.
         number: u32,
     },
+    /// An operation of the setup cuts an old copy of its part: written only when the person asks for that.
+    OldCopy {
+        /// What tells it.
+        why: Phrase,
+    },
     /// An operation of the setup is refused, so none of the setup is written.
     NotWritten {
         /// The operation, as its row of the plan names it.
@@ -50,6 +55,9 @@ impl Said for OutputSaid {
             OutputSaid::NumberTwice { number } => {
                 Phrase::new(key!("cam-write-number-twice")).with("number", Arg::count(*number))
             }
+            OutputSaid::OldCopy { why } => {
+                Phrase::new(key!("cam-write-old-copy")).with("why", Arg::Phrase(Box::new(why.clone())))
+            }
             OutputSaid::NotWritten { operation, why } => Phrase::new(key!("cam-setup-not-written"))
                 .with("operation", Arg::Phrase(Box::new(operation.clone())))
                 .with("why", Arg::Phrase(Box::new(why.clone()))),
@@ -61,6 +69,7 @@ impl Said for OutputSaid {
             OutputSaid::NoOperation
             | OutputSaid::EmptySetup
             | OutputSaid::NumberTwice { .. }
+            | OutputSaid::OldCopy { .. }
             | OutputSaid::NotWritten { .. } => Tone::Refusal,
         }
     }

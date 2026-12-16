@@ -168,7 +168,7 @@ fn copy_holes(copy: &PickedCopy<'_>, request: &SectionRequest, read: ChainRead<'
 pub(crate) fn same_diameter(request: &SectionRequest, read: ChainRead<'_>) -> Result<Vec<SlotValue>, Refusal> {
     let HolesRead { taken, found, .. } = holes_read(request, read)?;
     let across = taken.holes.first().map(|hole| hole.diameter).ok_or_else(|| told(&HolesSaid::NotAHole))?;
-    let copy = copy_item(read.code, taken.part);
+    let copy = copy_item(read.own, taken.part);
     let alike = found.holes.iter().filter(|hole| (hole.diameter.mm - across.mm).abs() <= tol::HELD.mm);
     let walls = alike.filter_map(|hole| hole.faces.first()).map(|face| {
         let sub = SubRef::on(ElementOf::Laid(copy), TopoKind::Face, *face);

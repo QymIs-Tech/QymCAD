@@ -101,9 +101,9 @@ impl Section {
         Section { main, side: BTreeMap::new() }
     }
 
-    /// The main bytes.
+    /// The main bytes, shared: a reader that remembers what it read knows the same bytes by their address.
     #[must_use]
-    pub fn main(&self) -> &[u8] {
+    pub fn main(&self) -> &Arc<[u8]> {
         &self.main
     }
 

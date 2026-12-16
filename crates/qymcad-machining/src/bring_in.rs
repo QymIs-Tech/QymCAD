@@ -8,23 +8,31 @@
 
 use std::collections::BTreeSet;
 
-use crate::command::{BarCommand, bar_row};
+use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
+use crate::kept::OwnSection;
 use qymcad_doc::{AnyId, ComponentKind, ComponentRec, Id, ItemRef, Refusal, display_name};
 use qymcad_phrase::{DisplayName, key};
 use qymcad_pick::{PickScope, WantKind, Wants};
 use qymcad_select::Picked;
-use qymcad_tool::kit::{KitFault, builtin, head};
+use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxLayout, BoxPlace, CommandRow, ContextCase, ContextKind, ContractPoint, Derived,
     Draft, Ends, FieldAnchor, FieldDefault, FieldKey, FieldSpec, FieldValue, Flow, Follow, FrameHooks, HitAnswer,
     IconId, Made, ModeOutcome, Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey, PreviewKind, Product,
-    ProductKind, RefusalKind, Remember, ReopenTarget, Reset, SectionCode, SectionOutcome, SectionRequest, Shown, Skip,
-    SkipWhy, SlotKey, SlotPut, SlotSpec, SlotValue, TakenBy, Takes, TakesBefore, Tool, ToolContract, ToolRead,
-    ToolSpec, ToolStart, ToolState, Wanted, WordsCase, WordsList, WordsOutcome, WorkbenchId, WrongAim, usual,
+    ProductKind, RefusalKind, Remember, ReopenTarget, Reset, SectionOutcome, SectionRequest, Shown, Skip, SkipWhy,
+    SlotKey, SlotPut, SlotSpec, SlotValue, TakenBy, Takes, TakesBefore, Tool, ToolContract, ToolRead, ToolSpec,
+    ToolStart, ToolState, Wanted, WordsCase, WordsList, WordsOutcome, WorkbenchId, WrongAim, usual,
 };
 
 /// The code of the tool and of its command.
 pub(crate) const TOOL: &str = "bring-in";
+/// The head of its command.
+pub(crate) const HEAD: CommandHead = CommandHead {
+    code: TOOL,
+    word: key!("cam-bring-in"),
+    icon: IconId::MachiningBringIn,
+    article: "machining/01-bring-in",
+};
 
 /// The code of the slot of the bodies brought in.
 const BODIES: &str = "bodies";
@@ -39,7 +47,7 @@ pub(crate) struct BringIn {
     bodies: SlotKey,
     name: FieldKey,
     op: OpCode,
-    section: SectionCode,
+    section: OwnSection,
 }
 
 impl BringIn {
@@ -48,13 +56,13 @@ impl BringIn {
     /// # Errors
     ///
     /// A code of the tool, of its slot or of its operation is no code: a fault of this crate's own data.
-    pub(crate) fn new(bench: &WorkbenchId) -> Result<BringIn, KitFault> {
+    pub(crate) fn new(bench: &WorkbenchId, section: &OwnSection) -> Result<BringIn, KitFault> {
         let bodies = SlotKey::new(BODIES)?;
         let name = FieldKey::new(NAME)?;
         let op = OpCode::new(crate::section::CamStep::Import.code())?;
         let spec = ToolSpec {
             id: qymcad_tool::kit::tool_id(bench, TOOL)?,
-            head: head(key!("cam-bring-in"), IconId::MachiningBringIn, "machining/01-bring-in")?,
+            head: HEAD.tool_head()?,
             flow: Flow::Action,
             modes: Vec::new(),
             switches: Vec::new(),
@@ -92,7 +100,7 @@ impl BringIn {
             preview: PreviewKind::InputsOnly,
             layout: BoxLayout::default(),
         };
-        let section = SectionCode::new(crate::CODE)?;
+        let section = section.clone();
         Ok(BringIn { spec, bench: bench.clone(), bodies, name, op, section })
     }
 
@@ -102,7 +110,7 @@ impl BringIn {
     ///
     /// A code of the command is no code.
     pub(crate) fn command(&self) -> Result<CommandRow, KitFault> {
-        bar_row(&self.spec, &BarCommand { code: TOOL, hint: key!("cam-bring-in-hint") })
+        bar_row(&self.spec, &BarCommand { head: HEAD, hint: key!("cam-bring-in-hint"), group: CamGroup::Prepare })
     }
 }
 
@@ -180,7 +188,7 @@ struct NamedPart {
 impl BringIn {
     /// The parts of the document with a body not yet brought into the Machining, each with its shown name.
     fn parts(&self, read: &ToolRead<'_>) -> Vec<NamedPart> {
-        let held = crate::section::held_in(read.doc, &self.section).ok();
+        let held = self.section.held_in(read.doc).ok();
         let fresh = |body| held.as_ref().is_none_or(|section| section.part_of(body).is_none());
         read.doc
             .components()

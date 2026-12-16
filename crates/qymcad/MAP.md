@@ -150,6 +150,15 @@ THE PERSON'S SHELF OF RESOURCES a workbench reads: the [`ShelfDoor`] the program
   - `fn read_named(name: &ResourceName, bytes: ResourceBytes) -> Result<KeptFile<T>, Refusal>`
   - `fn id(&self) -> ResourceId`
 
+## `qymcad::harness::commands`
+
+The commands of the registry as a check reads them: their words, their places, and why one may not run now.
+
+- `pub struct CommandSeen` - A COMMAND OF THE REGISTRY as a check reads it: its id, its words, where the registry places it.
+- `impl Harness`
+  - `pub fn lacks(&self, command: &CommandId) -> Option<String>` - WHY THE COMMAND `command` MAY NOT RUN NOW, in the words its button says under the pointer; `None` for one that may.
+  - `pub fn commands(&self) -> Vec<CommandSeen>` - THE COMMANDS OF THE REGISTRY, with their words in the language of the program.
+
 ## `qymcad::harness::kept`
 
 WHAT THE TOOLS KEEP between their takes, read and forgotten for a check: the one job owned here.
@@ -172,7 +181,6 @@ THE ONE DOOR A CHECK DRIVES THE PROGRAM THROUGH: the program started on a home t
 - `impl Seen`
   - `pub fn labelled(&self, label: &str) -> Option<&SeenNode>` - The first widget whose words are `label`.
 - `pub struct Told` - Words the program said on its board, with their tone.
-- `pub struct CommandSeen` - A COMMAND OF THE REGISTRY as a check reads it: its id, its words, where the registry places it.
 - `pub struct ViewSeen` - THE 3D VIEW AS THE WINDOW DRAWS IT NOW: the scene, the camera that projects it into the window (its viewport the rectangle of the view in window points), and the sketch open in it.
 - `pub enum Busy` - Whether the program is at rest.
 - `pub struct WorkersHeld` - EVERY WORKER OF THE PROGRAM'S POOL KEPT BUSY until this is dropped, as a machine busy with something else keeps them: work the program starts meanwhile waits, so a check sees the card of work in flight frame after frame.
@@ -197,7 +205,6 @@ THE ONE DOOR A CHECK DRIVES THE PROGRAM THROUGH: the program started on a home t
   - `pub fn words_since(&self, count: u64) -> Vec<String>` - The words of what the program said after it had said `count` notices ([`Harness::told_since`]), oldest first.
   - `pub fn told_since(&self, count: u64) -> Vec<Told>` - WHAT THE PROGRAM SAID after it had said `count` notices, oldest first, in its words.
   - `pub fn tools_without_contract(&self) -> Vec<ToolId>` - THE TOOLS OF THE REGISTRY THAT CARRY NO CONTRACT, of every workbench and plugin the program registered.
-  - `pub fn commands(&self) -> Vec<CommandSeen>` - THE COMMANDS OF THE REGISTRY, with their words in the language of the program.
   - `pub fn grab_of(&self, tool: &ToolId) -> Option<GrabBy>` - THE PRESS OF THE VIEW that takes `tool` with nothing in hand, when the registry holds one: a tool no command row takes (the drag of a point of a sketch, the label of a dimension dragged) comes into hand by it.
   - `pub fn contracts(&self) -> Vec<ToolContract>` - THE CONTRACTS of every tool of the registry, built-in and plugin alike.
   - `pub fn spec(&self, tool: &ToolId) -> Option<ToolSpec>` - The spec of a tool of the registry.
@@ -428,7 +435,7 @@ THE BARS OF THE WINDOW: the bar of the path (where the person stands, the way ou
 - `fn group_caption(ui: &egui::Ui, rect: egui::Rect, text: &str)` - The caption of a group of the bar, in its place of the plan: muted, from its start, cut at its end, as the released bar wrote the names of its groups.
 - `const ICON_SHARE: f32` - The share of the side of a button of the bar of tools its icon takes; the rest is the button's frame.
 - `fn placed_button(ui: &mut egui::Ui, rect: egui::Rect, button: impl FnOnce(&mut egui::Ui) -> Option<Ask>) -> Option<Ask>` - Lays a button exactly into `rect` of the bar's plan: the frame of the button fills the rect, its icon the middle.
-- `pub(crate) fn command_button(ui: &mut egui::Ui, program: &Program, command: &CommandId, size: f32) -> Option<Ask>` - A BUTTON OF A COMMAND: its icon, its name as the name the accessibility tree reads, what it does on hover (the command's hint, the longer words the released bar showed), lit while its tool is in hand.
+- `pub(crate) fn command_button(ui: &mut egui::Ui, program: &Program, command: &CommandId, size: f32) -> Option<Ask>` - A BUTTON OF A COMMAND: its icon, its name as the name the accessibility tree reads; under the pointer its name, what it does and, while it has nothing to work on, why - faded then, its press saying the same; lit while its tool is in hand.
 - `pub(crate) fn bar_tally(world: &World) -> Tally` - What the bar of the workbench worked in tells beside the tool: the count of the selection, or nothing.
 - `pub(crate) fn bar_in_box(world: &World) -> bool` - Whether the settings lay the options of the tool in hand inside its popup, the command bar hidden, rather than on the command bar over the view.
 
@@ -806,7 +813,7 @@ THE MENU: the program's own menus - the document's files, the history and the cl
 - `fn placed_commands(program: &Program) -> Vec<PlacedMenu>` - The commands of the workbench worked in that the registry places in a menu, by the first word of their path, in the order the registry lists them.
 - `fn take_placed(placed: &mut Vec<PlacedMenu>, title: Key) -> Vec<CommandId>` - The commands placed under the program's own menu `title`, taken out of `placed`.
 - `fn placed_items(ui: &mut egui::Ui, program: &Program, commands: &[CommandId], asks: &mut Vec<Ask>)` - The commands a workbench placed under a menu of the program's own, after a line.
-- `pub(crate) fn command_item(ui: &mut egui::Ui, program: &Program, command: &CommandId, asks: &mut Vec<Ask>)` - A command as an item of a menu: its name, lit while its tool is in hand.
+- `pub(crate) fn command_item(ui: &mut egui::Ui, program: &Program, command: &CommandId, asks: &mut Vec<Ask>)` - A command as an item of a menu: its name, lit while its tool is in hand; faded while it has nothing to work on, why under the pointer, its press saying the same.
 - `pub(crate) fn item(ui: &mut egui::Ui, label: String, ask: Ask, asks: &mut Vec<Ask>)` - An item of a menu: clicked, it answers `ask` and the menu closes.
 - `pub(crate) fn bench_items(ui: &mut egui::Ui, program: &Program, items: &[MenuItem], asks: &mut Vec<Ask>)` - THE ITEMS A WORKBENCH LAID IN THE MENU OF THE VIEW ([`qymcad_tool::Workbench::view_menu`]), in its order: an item greyed while it has nothing to work on, its tip under the pointer; a submenu opening its list; a line across.
 - `pub(crate) fn clip_label(words: &Words, how: ClipHow, several: Option<usize>) -> String` - THE ICON AND WORDS OF A COPY OR A CUT in a menu: of `several` things counted in the words when there are several, with its key when it takes one thing, as the released menus of the tree and of the view said them.
@@ -1771,6 +1778,7 @@ THE TOOL IN HAND, wired to the program: the read view its host is handed ([`Host
   - `fn row_picked(&mut self, record: AnyId)` - A RECORD A LIST OF A WORKBENCH NAMES, clicked: the pick of its row for the tool in hand, else the record selected, added to what is picked with Shift or the command key held.
   - `pub(crate) fn retry_previews(&mut self)` - ASK AGAIN every preview the session had not answered.
   - `pub(crate) fn tick_tool(&mut self, since: Duration)` - A FRAME OF THE VIEW for a tool that animates: the pointer where it stands, the time since the frame before.
+  - `pub(crate) fn lacks(&self, command: &CommandId) -> Option<Notice>` - WHY THE COMMAND `command` MAY NOT RUN NOW ([`qymcad_tool::Commands::lacks`]), said on its button before it is pressed; `None` for one that may, and for a lit one, whose press puts its tool down.
   - `pub(crate) fn lit(&self, command: &CommandId) -> Lit` - Whether the command `command` is lit: its tool in hand.
 - `pub(crate) fn plate_hint(program: &Program, bench: &WorkbenchId) -> Option<Notice>` - THE HINT OF THE TOOL IN HAND ON ITS PLATE: the hint of the command row that took it (the row lit), unless the tools of its workbench `bench` say their own ([`ToolHint::Own`]).
 - `pub(crate) fn with_views<R>(world: &World, holding: &Holding, act: impl FnOnce(&HostView<'_>, &BenchView<'_>) -> R) -> R` - THE READ VIEWS OF THE WORLD the tool host and the workbenches are handed, made in this one place and handed to `act`.

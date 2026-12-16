@@ -8,8 +8,9 @@ use qymcad_doc::{ItemRef, Refusal};
 use qymcad_math::Length;
 use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_select::Picked;
-use qymcad_tool::{SectionCode, SectionRequest, SlotValue};
+use qymcad_tool::{SectionRequest, SlotValue};
 
+use crate::kept::OwnSection;
 use crate::laid::copy_of;
 use crate::section::{told, typed};
 
@@ -79,15 +80,15 @@ pub(crate) fn zero_of(code: &str) -> Option<ZeroAt> {
     ZeroAt::ALL.into_iter().find(|zero| zero_code(*zero) == code)
 }
 
-/// THE SETUP `request` ASKS of the section `code`, changing `was` - a fresh setup, or the setup the request changes:
+/// THE SETUP `request` ASKS of the section `own`, changing `was` - a fresh setup, or the setup the request changes:
 /// the parts whose copies it picks, its margins as typed, its zero and its controller as chosen; what the request does
 /// not name (the work offset, a margin not typed, a choice not made) stays as `was` holds it.
 ///
 /// # Errors
 ///
 /// A thing picked that is no copy of the section, a margin typed as a formula over names, margins out of their range.
-pub(crate) fn asked(request: &SectionRequest, code: &SectionCode, was: &Setup) -> Result<Setup, Refusal> {
-    let fresh = Setup { parts: picked_parts(request, code)?, ..was.clone() };
+pub(crate) fn asked(request: &SectionRequest, own: &OwnSection, was: &Setup) -> Result<Setup, Refusal> {
+    let fresh = Setup { parts: picked_parts(request, own)?, ..was.clone() };
     let Stock::AroundParts(margins) = fresh.stock;
     let side = typed(request, SIDE, &SetupSaid::MarginNotNumber)?.map_or(margins.side(), Length::mm);
     let top = typed(request, TOP, &SetupSaid::MarginNotNumber)?.map_or(margins.top(), Length::mm);
@@ -132,17 +133,17 @@ pub(crate) fn machine_asked(request: &SectionRequest, was: &Setup) -> Option<qym
     }
 }
 
-/// The part whose copy `value` picks, when it picks a copy of the section `code`.
-pub(crate) fn picked_copy(value: &SlotValue, code: &SectionCode) -> Option<PartCopyId> {
+/// The part whose copy `value` picks, when it picks a copy of the section `own`.
+pub(crate) fn picked_copy(value: &SlotValue, own: &OwnSection) -> Option<PartCopyId> {
     let SlotValue::Item(Picked { item: ItemRef::Laid(laid), .. }) = value else { return None };
-    copy_of(*laid, code)
+    copy_of(*laid, own)
 }
 
 /// The parts whose copies `request` puts in the slot [`PARTS`], each once, in the order picked.
-fn picked_parts(request: &SectionRequest, code: &SectionCode) -> Result<Vec<PartCopyId>, Refusal> {
+fn picked_parts(request: &SectionRequest, own: &OwnSection) -> Result<Vec<PartCopyId>, Refusal> {
     let mut parts = Vec::new();
     for pick in crate::named::picks_in(request, PARTS) {
-        let part = picked_copy(&pick, code).ok_or_else(|| told(&SetupSaid::PickNoCopy))?;
+        let part = picked_copy(&pick, own).ok_or_else(|| told(&SetupSaid::PickNoCopy))?;
         if !parts.contains(&part) {
             parts.push(part);
         }

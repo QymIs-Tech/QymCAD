@@ -19,8 +19,8 @@ use qymcad_tool::{
     PathSwitchRef, SNAP_SWITCH,
 };
 use qymcad_ui::{
-    BarLook, ButtonIcon, ButtonState, IconButton, SettingsAsk, Tally, ToolIcons, colour, draw_bar, draw_rest_bar,
-    glyph_words, icon_button,
+    BarLook, ButtonIcon, ButtonState, ButtonTip, CommandTip, IconButton, SettingsAsk, Tally, ToolIcons, colour,
+    draw_bar, draw_rest_bar, glyph_words, icon_button,
 };
 use qymcad_value::Quantity;
 use qymcad_words::{Query, Words};
@@ -655,16 +655,27 @@ fn placed_button(
     .inner
 }
 
-/// A BUTTON OF A COMMAND: its icon, its name as the name the accessibility tree reads, what it does on hover (the
-/// command's hint, the longer words the released bar showed), lit while its tool is in hand.
+/// A BUTTON OF A COMMAND: its icon, its name as the name the accessibility tree reads; under the pointer its name, what
+/// it does and, while it has nothing to work on, why - faded then, its press saying the same; lit while its tool is in
+/// hand.
 pub(crate) fn command_button(ui: &mut egui::Ui, program: &Program, command: &CommandId, size: f32) -> Option<Ask> {
     let world = &program.world;
     let row = world.registry.commands().row(command)?;
-    let name = world.words.say(&Phrase::of_key(row.name.clone()));
-    let tip = Phrase::of_key(row.hint.clone());
+    let named = Phrase::of_key(row.name.clone());
+    let name = world.words.say(&named);
+    let hint = Phrase::of_key(row.hint.clone());
+    let lacks = program.lacks(command);
+    let palette = &world.looks.palette;
+    let tip = ButtonTip::Command(CommandTip { name: &named, hint: &hint, lacks: lacks.as_ref(), palette });
     let icon = world.looks.icon(&row.icon).unwrap_or(ButtonIcon::Glyph(ph::SQUARE));
-    let state = if program.lit(command) == Lit::On { ButtonState::Selected } else { ButtonState::Idle };
-    let button = IconButton { icon, tip: &tip, state, size: size * ICON_SHARE, words: &world.words };
+    let state = if program.lit(command) == Lit::On {
+        ButtonState::Selected
+    } else if lacks.is_some() {
+        ButtonState::Lacking
+    } else {
+        ButtonState::Idle
+    };
+    let button = IconButton { icon, tip, state, size: size * ICON_SHARE, words: &world.words };
     let response = icon_button(ui, &button);
     // named, and said pressed while lit, for a reader of the screen
     let pressed = state == ButtonState::Selected;

@@ -14,12 +14,12 @@ use qymcad_raster::{
     Anchor, Cover, Dash, DrawLayout, GlyphPiece, GlyphShape, Lettered, OverDepth, Overlay, OverlayRole, Stroke,
     VeilLook, box_veil,
 };
-use qymcad_tool::{BenchView, LaidBy, SectionCode, ViewOver};
+use qymcad_tool::{BenchView, LaidBy, ViewOver};
 use qymcad_view::{ArrowAt, Camera, ScreenVec};
 
 use crate::derived::Seen;
+use crate::kept::OwnSection;
 use crate::path_view::path_seen;
-use crate::section::held_in;
 
 /// The number of the layout of the setups among the layouts drawn over the view: the tool's handles are 1, the
 /// layouts of the sketch 2 to 6, the glyphs of the joints 7.
@@ -49,11 +49,11 @@ pub(crate) struct SetupMarks {
 }
 
 impl SetupMarks {
-    /// The marks of every setup the section `code` holds, laid over the space `over` shows; `None` with no space shown
+    /// The marks of every setup the section `own` holds, laid over the space `over` shows; `None` with no space shown
     /// or no setup measured.
-    pub(crate) fn lay(view: &BenchView<'_>, over: &ViewOver<'_>, code: &SectionCode) -> Option<SetupMarks> {
+    pub(crate) fn lay(view: &BenchView<'_>, over: &ViewOver<'_>, own: &OwnSection) -> Option<SetupMarks> {
         let camera = over.space?;
-        let section = held_in(view.doc, code).ok()?;
+        let section = own.held_in(view.doc).ok()?;
         let mut marks = Vec::new();
         // the setup the tool in hand changes is shown by its preview, as it will stand
         let changed = view.reopened.and_then(crate::named::record_of::<qymcad_cam::SetupId>).map(|named| named.id);

@@ -2033,7 +2033,7 @@ The sections of the document an add-on keeps: one per add-on code, bytes the doc
 - `pub struct Section` - One section: the main bytes and the side files by name.
 - `impl Section`
   - `pub fn new(main: Arc<[u8]>) -> Section` - A section of the main bytes `main` and no side file.
-  - `pub fn main(&self) -> &[u8]` - The main bytes.
+  - `pub fn main(&self) -> &Arc<[u8]>` - The main bytes, shared: a reader that remembers what it read knows the same bytes by their address.
   - `pub fn side(&self, name: &SideName) -> Option<&SideFile>` - The side file of `name`, if the section holds one.
   - `pub fn sides(&self) -> impl Iterator<Item = NamedSide<'_>>` - Every side file, in the order of their names.
   - `pub fn put_side(&mut self, name: SideName, file: SideFile)` - Puts `file` as the side file of `name`, replacing what it held.

@@ -7,9 +7,13 @@ use std::hash::{Hash, Hasher};
 use egui::load::Bytes;
 use egui::{Button, Context, Image, Response, RichText, Ui};
 use qymcad_icons::{IconId, ResolvedIcon};
+use qymcad_notice::Notice;
 use qymcad_phrase::Phrase;
+use qymcad_scheme::Palette;
 use qymcad_tool::Lit;
 use qymcad_words::Words;
+
+use crate::{NoticeSize, notice_job};
 
 /// What a button shows.
 #[derive(Clone, Copy)]
@@ -36,15 +40,39 @@ pub enum ButtonState {
     Idle,
     /// Pressed in.
     Selected,
+    /// It has nothing to work on yet: drawn faded as a greyed control is, and still pressed, so a press says why.
+    Lacking,
+}
+
+/// What an icon button says under the pointer.
+#[derive(Clone, Copy)]
+pub enum ButtonTip<'a> {
+    /// What it does.
+    Words(&'a Phrase),
+    /// Those of a command.
+    Command(CommandTip<'a>),
+}
+
+/// What the button of a command says under the pointer, each on a line of its own.
+#[derive(Clone, Copy)]
+pub struct CommandTip<'a> {
+    /// Its name, strong.
+    pub name: &'a Phrase,
+    /// What it does.
+    pub hint: &'a Phrase,
+    /// Why it may not run now, in its tone.
+    pub lacks: Option<&'a Notice>,
+    /// The scheme the tone is drawn in.
+    pub palette: &'a Palette,
 }
 
 /// What an icon button is drawn from.
 pub struct IconButton<'a> {
     /// What it shows.
     pub icon: ButtonIcon<'a>,
-    /// What it does, shown on hover.
-    pub tip: &'a Phrase,
-    /// Whether it is pressed in.
+    /// What it says under the pointer.
+    pub tip: ButtonTip<'a>,
+    /// Whether it is pressed in, or has nothing to work on yet.
     pub state: ButtonState,
     /// The size of the icon, in points.
     pub size: f32,
@@ -58,16 +86,47 @@ pub struct IconButton<'a> {
 /// painted bytes, so a change of scheme or theme is a new picture, never a stale one from the cache. The SVG loader
 /// must be installed once per context ([`install_loaders`]).
 pub fn icon_button(ui: &mut Ui, button: &IconButton<'_>) -> Response {
+    let response = match button.state {
+        ButtonState::Idle | ButtonState::Selected => icon_face(ui, button),
+        ButtonState::Lacking => faded(ui, |ui| icon_face(ui, button)),
+    };
+    match button.tip {
+        ButtonTip::Words(tip) => response.on_hover_text(button.words.say(tip)),
+        ButtonTip::Command(tip) => response.on_hover_ui(|ui| command_tip(ui, &tip, button.words)),
+    }
+}
+
+/// WHAT HAS NOTHING TO WORK ON YET, drawn by `add` as faded as a greyed control is and still pressed, so a press says
+/// why: a button of a bar, an item of a menu.
+pub fn faded<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.scope(|ui| {
+        ui.multiply_opacity(ui.visuals().disabled_alpha());
+        add(ui)
+    })
+    .inner
+}
+
+/// The lines of the tip of a command: its name, what it does, why it may not run now.
+fn command_tip(ui: &mut Ui, tip: &CommandTip<'_>, words: &Words) {
+    ui.set_max_width(ui.spacing().tooltip_width);
+    let _name = ui.strong(words.say(tip.name));
+    let _hint = ui.label(words.say(tip.hint));
+    if let Some(lacks) = tip.lacks {
+        let _why = ui.label(notice_job(ui, lacks, NoticeSize::Line, tip.palette, words));
+    }
+}
+
+/// The button itself: its icon, pressed in or not.
+fn icon_face(ui: &mut Ui, button: &IconButton<'_>) -> Response {
     let selected = button.state == ButtonState::Selected;
-    let response = match button.icon {
+    match button.icon {
         ButtonIcon::Glyph(glyph) => ui.add(Button::new(RichText::new(glyph).size(button.size)).selected(selected)),
         ButtonIcon::Theme(theme) => {
             let image = Image::from_bytes(address_of(theme), Bytes::Shared(theme.icon.svg.clone()))
                 .fit_to_exact_size(egui::vec2(button.size, button.size));
             ui.add(Button::image(image).selected(selected))
         }
-    };
-    response.on_hover_text(button.words.say(button.tip))
+    }
 }
 
 /// Draws an icon alone, not a button: the head of a tool's bar, a row of the list of a bar's buttons. The same address

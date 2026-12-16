@@ -94,6 +94,19 @@ pub struct PartEntry<'a> {
     pub part: &'a ImportedPart,
 }
 
+/// Where new work on parts goes ([`CamSection::setup_for`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SetupFor {
+    /// Into this setup.
+    One(SetupId),
+    /// One of the parts is in no setup.
+    NoSetup,
+    /// No one setup machines them all.
+    NotTogether,
+    /// The active setup does not machine them, and several others do.
+    Several,
+}
+
 /// The CAM section. The fields are private: one copy per source body, ids never reused, setups of parts it holds and
 /// operations of setups it holds are held by [`crate::apply`], the one door that changes a section.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -102,6 +115,9 @@ pub struct CamSection {
     next: IdCounter<PartRecord>,
     setups: BTreeMap<SetupId, Setup>,
     next_setup: IdCounter<SetupRecord>,
+    /// The setup the person made active; none while the last made is ([`CamSection::active_setup`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    active: Option<SetupId>,
     operations: Vec<HeldRow>,
     next_operation: IdCounter<OperationRecord>,
     tools: BTreeMap<CamToolId, CamTool>,
@@ -188,6 +204,41 @@ impl CamSection {
     /// The setups that machine `part`.
     pub fn setups_of(&self, part: PartCopyId) -> impl Iterator<Item = SetupId> + '_ {
         self.setups().filter(move |entry| entry.setup.parts.contains(&part)).map(|entry| entry.id)
+    }
+
+    /// THE SETUP NEW WORK GOES INTO: the one the person made active, else the last made; `None` with no setup made. A
+    /// file naming one it does not hold reads as a file naming none: the last made.
+    #[must_use]
+    pub fn active_setup(&self) -> Option<SetupEntry<'_>> {
+        let chosen = self.active.and_then(|id| Some(SetupEntry { id, setup: self.setup(id)? }));
+        chosen.or_else(|| self.setups().last())
+    }
+
+    /// THE SETUP NEW WORK ON `parts` GOES INTO: the active one when it machines every one of them, else the only one
+    /// that does.
+    #[must_use]
+    pub fn setup_for(&self, parts: &[PartCopyId]) -> SetupFor {
+        let holding = |entry: &SetupEntry<'_>| parts.iter().all(|part| entry.setup.parts.contains(part));
+        if let Some(active) = self.active_setup().filter(holding) {
+            return SetupFor::One(active.id);
+        }
+        let mut setups = self.setups().filter(holding).map(|entry| entry.id);
+        match (setups.next(), setups.next()) {
+            (Some(one), None) => SetupFor::One(one),
+            (Some(_), Some(_)) => SetupFor::Several,
+            (None, _) if parts.iter().all(|part| self.setups_of(*part).next().is_some()) => SetupFor::NotTogether,
+            (None, _) => SetupFor::NoSetup,
+        }
+    }
+
+    /// Makes the setup `id` the active one.
+    pub(crate) fn activate(&mut self, id: SetupId) {
+        self.active = Some(id);
+    }
+
+    /// Lets the last setup made be the active one.
+    pub(crate) fn activate_last(&mut self) {
+        self.active = None;
     }
 
     /// THE ROWS OF THE PLAN in their order: the operations as they are cut, the manual steps between them.
@@ -385,6 +436,7 @@ impl CamSection {
     /// Takes the setup of `id` out, and the rows of the plan that stand in it.
     pub(crate) fn take_setup(&mut self, id: SetupId) -> Option<Setup> {
         self.operations.retain(|held| held.row.setup() != id);
+        self.active = self.active.filter(|active| *active != id);
         self.setups.remove(&id)
     }
 

@@ -444,8 +444,13 @@ A button showing an icon: a glyph of the toolkit's icon font, or a tool icon an 
 - `pub enum ButtonIcon` - What a button shows.
 - `pub struct ThemeIcon` - A tool icon resolved by the icon themes, with the id it was resolved for.
 - `pub enum ButtonState` - Whether a button is shown pressed in: the tool in hand, the mode switched on.
+- `pub enum ButtonTip` - What an icon button says under the pointer.
+- `pub struct CommandTip` - What the button of a command says under the pointer, each on a line of its own.
 - `pub struct IconButton` - What an icon button is drawn from.
 - `pub fn icon_button(ui: &mut Ui, button: &IconButton<'_>) -> Response` - Draws an icon button; the response says whether it was clicked.
+- `pub fn faded<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R` - WHAT HAS NOTHING TO WORK ON YET, drawn by `add` as faded as a greyed control is and still pressed, so a press says why: a button of a bar, an item of a menu.
+- `fn command_tip(ui: &mut Ui, tip: &CommandTip<'_>, words: &Words)` - The lines of the tip of a command: its name, what it does, why it may not run now.
+- `fn icon_face(ui: &mut Ui, button: &IconButton<'_>) -> Response` - The button itself: its icon, pressed in or not.
 - `pub fn icon_widget(ui: &mut Ui, icon: ButtonIcon<'_>, size: f32) -> Response` - Draws an icon alone, not a button: the head of a tool's bar, a row of the list of a bar's buttons.
 - `pub fn glyph_words(glyph: &'static str, words: &str) -> String` - THE TEXT OF A BUTTON, AN ITEM OR A TITLE WITH ITS GLYPH: the glyph of the font of icons, one space, the words.
 - `pub(crate) fn worded_button(ui: &mut Ui, icon: Option<ButtonIcon<'_>>, words: String, shape: Shape) -> Response` - Draws a button with an icon before its words: a declared button of a workbench.

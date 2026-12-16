@@ -149,6 +149,11 @@ pub enum DriverError {
         /// The side margin it holds; `None` when no setup stands.
         side: Option<f64>,
     },
+    /// Another setup than the one meant takes new work.
+    SetupNotActive {
+        /// The place of the one that takes it among the setups, from 0; `None` when there is none.
+        found: Option<usize>,
+    },
     /// The copy an add-on brought in is of another size than the part meant: another part was brought in.
     CopyOfAnother {
         /// The size of the copy brought in; `None` when none is, or it holds no measure.
@@ -254,6 +259,7 @@ impl fmt::Display for DriverError {
             DriverError::NoSuchNode { kind } => write!(f, "no row of the tree shows a node {kind:?}"),
             DriverError::NothingAsked => write!(f, "the program has no chooser waiting"),
             DriverError::SetupNotChanged { side } => write!(f, "the setup changed holds the side margin {side:?}"),
+            DriverError::SetupNotActive { found } => write!(f, "new work goes into the setup at {found:?}"),
             DriverError::CopyOfAnother { size } => write!(f, "the copy brought in is of another part: {size:?}"),
             DriverError::ToolsHeld { count } => write!(f, "the table of tools holds {count} tools"),
             DriverError::OrderNotCarried { before, carried } => {

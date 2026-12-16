@@ -5,7 +5,7 @@
 
 use egui::Pos2;
 use qymcad::harness::SeenNode;
-use qymcad_phrase::{Key, MessageKey, Phrase};
+use qymcad_phrase::{Key, MessageKey, Phrase, key};
 use qymcad_tool::{CommandId, Runs, ToolId};
 
 use super::Driver;
@@ -445,7 +445,7 @@ impl Driver {
     /// # Errors
     /// What a click of the button of the list meets.
     pub fn more_lists(&mut self, name: &str) -> Result<MoreList, DriverError> {
-        let Some(more) = self.pressable(egui_phosphor::regular::DOTS_THREE) else { return Ok(MoreList::NoList) };
+        let Some(more) = self.pressable(&self.say(key!("bar-more-hint"))) else { return Ok(MoreList::NoList) };
         let before = self.widgets(name);
         self.click(more)?;
         let listed = self.widgets(name).into_iter().find(|node| !before.contains(node) && on_window(node));
@@ -599,10 +599,10 @@ impl Driver {
     }
 }
 
-/// Whether a widget stands inside the window, where a person can press it.
 /// The key of the panel of the bar of the command in hand, as the program lays it.
 const COMMAND_BAR: &str = "command_bar";
 
+/// Whether a widget stands inside the window, where a person can press it.
 pub(crate) fn on_window(node: &SeenNode) -> bool {
     let window = egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(SCREEN.width, SCREEN.height));
     node.bounds.is_some_and(|rect| window.contains(rect.center()))

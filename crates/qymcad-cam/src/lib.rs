@@ -62,7 +62,7 @@ pub use records::{
     ManualChangeAsk, OperationChangeAsk, OperationMoveAsk, RecordOp, RowPlace, SetupAsk, SetupChangeAsk, ToolChangeAsk,
 };
 pub use refusal::CamRefusal;
-pub use section::{CamSection, ImportedPart, PartEntry, PartExtent, PartSource, copy_name};
+pub use section::{CamSection, ImportedPart, PartEntry, PartExtent, PartSource, SetupFor, copy_name};
 pub use setup::{
     KitCopy, Margins, MarginsAsked, Setup, SetupEntry, SetupKit, SetupLaid, SetupSide, Stock, TopCorner, ZeroAt,
 };

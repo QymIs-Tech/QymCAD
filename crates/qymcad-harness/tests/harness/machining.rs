@@ -59,6 +59,13 @@ pub(crate) fn pixels_of(driver: &mut Driver, roles: &[qymcad_scheme::Role]) -> u
         .count()
 }
 
+/// THE SETUPS THE ROWS OF THE PLAN THAT `counts` TAKES STAND IN, by their places among the setups.
+pub(crate) fn setups_of_rows(driver: &Driver, counts: impl Fn(&qymcad_cam::PlanRow) -> bool) -> Vec<usize> {
+    let section = cam_section(driver);
+    let rows = section.rows().filter(|entry| counts(entry.row));
+    rows.filter_map(|entry| section.setups().position(|one| one.id == entry.row.setup())).collect()
+}
+
 /// THE DATA OF THE MACHINING the document holds now, as its section reads; empty while it holds none.
 pub(crate) fn cam_section(driver: &Driver) -> qymcad_cam::CamSection {
     qymcad_harness::machining_section(driver).expect("the section reads")

@@ -77,6 +77,7 @@ here for the harness to drive. No egui and no words: the frame is drawn by the i
 - `BodyGrab::takes`, `GrabBy`, `GrabHands` - the tool a press or drag on the view takes with nothing in hand, by where the thing pressed stands (a grab of the context takes no neighbour drawn as a ghost)
 - `Carried::held`, `Carried`, `CarriedPoint`, `HeldBy`, `SaidHeld` - whether a step on sketch points was held back by constraints, and what is said then
 - `Commands::run` - every door (bar, menu, search, key, help) runs a `CommandRow` through it
+- `Commands::lacks`, `ActDoor::lacks`, `Workbench::lacks` - why a command may not run now: a need of its row not met, or what its workbench says it lacks; its button says it before it is pressed, and `Commands::run` refuses with the same words
 - `Commands::of`, `Commands::row`, `Commands::rows`, `Commands::lit`, `Commands::presser` - the commands in order, one row, whether it is lit, the row that presses a tool's button
 - `Commands::bar`, `Arranged`, `BarItem` - the bar of a workbench as the person arranged it
 - `Commands::search`, `CommandMatch`, `CommandHit`, `MatchRank`, `SEARCH_ROWS` - the command search: a name before a hint, within each the commands of the workbench worked in first, at most `SEARCH_ROWS`

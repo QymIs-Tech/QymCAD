@@ -112,7 +112,7 @@ proptest! {
             }
             main.clone_from(&draw.main);
             // the invariant after every step: the section is the model
-            prop_assert_eq!(section.main(), main.as_slice());
+            prop_assert_eq!(section.main().as_ref(), main.as_slice());
             let held: BTreeMap<String, Vec<u8>> =
                 section.sides().map(|side| (side.name.as_str().to_owned(), side.file.bytes().to_vec())).collect();
             prop_assert_eq!(&held, &model);

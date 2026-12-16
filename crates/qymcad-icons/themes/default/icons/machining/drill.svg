@@ -1,22 +1,2 @@
-<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-<g id="machining / drill">
-<path id="Table side" d="M4 23.5L4 25L16 31L28 25L28 23.5L16 29.5L4 23.5Z" fill="var(--icon-dimmed, #7A7A7AFF)" stroke="var(--icon-stroke, #000000FF)"/>
-<path id="Table top" d="M16 17.5L28 23.5L16 29.5L4 23.5L16 17.5Z" fill="var(--icon-neutral, #BCBCBCFF)" stroke="var(--icon-stroke, #000000FF)"/>
-<g id="Part">
-<path d="M16 15L24 10.5V16.5L16 21V15Z" fill="var(--icon-neutral, #BCBCBCFF)"/>
-<path d="M8 10.5L16 15V21L8 16.5V10.5Z" fill="var(--icon-dimmed, #7A7A7AFF)"/>
-<path d="M16 6L24 10.5L16 15L8 10.5L16 6Z" fill="var(--icon-neutral, #BCBCBCFF)"/>
-<path d="M16 6L24 10.5V16.5L16 21L8 16.5V10.5L16 6ZM16 15V21M16 15L24 10.5M16 15L8 10.5" stroke="var(--icon-stroke, #000000FF)"/>
-</g>
-<g id="Holes">
-<ellipse cx="12.5" cy="10.5" rx="1.4" ry="0.8" fill="var(--icon-stroke, #000000FF)"/>
-<ellipse cx="16" cy="12.5" rx="1.4" ry="0.8" fill="var(--icon-stroke, #000000FF)"/>
-<ellipse cx="16" cy="8.5" rx="1.4" ry="0.8" fill="var(--icon-stroke, #000000FF)"/>
-</g>
-<g id="Drill">
-<path d="M19.5 1V7.5" stroke="var(--icon-stroke, #000000FF)" stroke-width="2.5"/>
-<path d="M19.5 1V7.5" stroke="var(--icon-accent, #18F2F2FF)" stroke-width="1"/>
-<path d="M18.25 7.5L19.5 9.5L20.75 7.5Z" fill="var(--icon-accent, #18F2F2FF)" stroke="var(--icon-stroke, #000000FF)" stroke-width="0.5"/>
-</g>
-</g>
-</svg>
+<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg"><g id="machining / drill">
+<g id="Part cut open"><path d="M2 17H11V30H2V17Z" fill="var(--icon-neutral, #BCBCBCFF)" stroke="var(--icon-stroke, #000000FF)" stroke-linejoin="round"/><path d="M21 17H30V30H21V17Z" fill="var(--icon-neutral, #BCBCBCFF)" stroke="var(--icon-stroke, #000000FF)" stroke-linejoin="round"/><path d="M11 17H21V30H11V17Z" fill="var(--icon-dimmed, #7A7A7AFF)" stroke="var(--icon-stroke, #000000FF)" stroke-linejoin="round"/></g><g id="Drill"><path d="M13.5 1H18.5V6H13.5V1Z" fill="var(--icon-neutral, #BCBCBCFF)" stroke="var(--icon-stroke, #000000FF)" stroke-linejoin="round"/><path d="M12 6H20V22L16 26.5L12 22V6Z" fill="var(--icon-accent, #18F2F2FF)" stroke="var(--icon-stroke, #000000FF)" stroke-linejoin="round"/><path d="M12 11.5L20 7M12 16.5L20 12M12 21.5L20 17M12 22H20" stroke="var(--icon-stroke, #000000FF)"/></g></g></svg>

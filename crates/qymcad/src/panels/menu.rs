@@ -274,13 +274,19 @@ fn placed_items(ui: &mut egui::Ui, program: &Program, commands: &[CommandId], as
     }
 }
 
-/// A command as an item of a menu: its name, lit while its tool is in hand.
+/// A command as an item of a menu: its name, lit while its tool is in hand; faded while it has nothing to work on, why
+/// under the pointer, its press saying the same.
 pub(crate) fn command_item(ui: &mut egui::Ui, program: &Program, command: &CommandId, asks: &mut Vec<Ask>) {
     let Some(row) = program.world.registry.commands().row(command) else { return };
     let words = &program.world.words;
     let name = words.say(&Phrase::of_key(row.name.clone()));
     let lit = program.lit(command) == Lit::On;
-    let response = ui.add(egui::Button::selectable(lit, name));
+    let lacks = program.lacks(command);
+    let item = egui::Button::selectable(lit, name);
+    let response = match &lacks {
+        Some(why) => qymcad_ui::faded(ui, |ui| ui.add(item)).on_hover_text(words.say(&why.phrase)),
+        None => ui.add(item),
+    };
     if response.clicked() {
         asks.push(Ask::Command(CommandAsk { command: command.clone(), origin: Origin::Menu }));
         ui.close();

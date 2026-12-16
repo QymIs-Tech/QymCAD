@@ -63,7 +63,8 @@ pub use frame::{
     draw_box, draw_plate, draw_rest_bar, place_box, plate_words, shape_spot, tool_keys,
 };
 pub use icon::{
-    ButtonIcon, ButtonState, IconButton, ThemeIcon, glyph_words, icon_button, icon_widget, install_loaders,
+    ButtonIcon, ButtonState, ButtonTip, CommandTip, IconButton, ThemeIcon, faded, glyph_words, icon_button,
+    icon_widget, install_loaders,
 };
 pub use icon_page::{IconPageAsk, IconPageState, IconPageView, IconTab, icon_page};
 pub use icon_tools::{FolderAsk, FolderNote, FolderTool, PackageAsk, PackagerForm};

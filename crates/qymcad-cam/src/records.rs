@@ -109,6 +109,8 @@ pub enum RecordOp {
     ChangeSetup(SetupChangeAsk),
     /// Remove a setup and the rows of the plan that stand in it.
     RemoveSetup(SetupId),
+    /// Make a setup the one new work goes into ([`CamSection::active_setup`]).
+    ActivateSetup(SetupId),
     /// Add an operation after the last, its tool found in the table or put in.
     AddOperation(OperationDraft),
     /// Add operations after the last, in their order, as one step: the drillings of the holes found on a part.
@@ -154,6 +156,7 @@ pub(crate) fn refused(section: &CamSection, op: &RecordOp) -> Option<CamRefusal>
         RecordOp::AddSetup(ask) => section.setup_refused(&ask.setup).or_else(|| kit_refused(None, &ask.kit())),
         RecordOp::ChangeSetup(ask) => setup_change_refused(section, ask),
         RecordOp::RemoveSetup(id) => section.setup(*id).is_none().then_some(CamRefusal::NoSuchSetup { setup: *id }),
+        RecordOp::ActivateSetup(id) => activation_refused(section, *id),
         RecordOp::AddOperation(op) => section.record_refused(&op.checked(), ChainAge::Current),
         RecordOp::AddOperations(ops) => match ops.first() {
             None => Some(CamRefusal::NothingToAdd),
@@ -169,6 +172,15 @@ pub(crate) fn refused(section: &CamSection, op: &RecordOp) -> Option<CamRefusal>
         RecordOp::ChangeTool(ask) => tool_change_refused(section, ask),
         RecordOp::RemoveTool(id) => tool_removal_refused(section, *id),
     }
+}
+
+/// Why the setup `id` may not be made the active one: none such, or it is already.
+fn activation_refused(section: &CamSection, id: SetupId) -> Option<CamRefusal> {
+    if section.setup(id).is_none() {
+        return Some(CamRefusal::NoSuchSetup { setup: id });
+    }
+    let active = section.active_setup().is_some_and(|entry| entry.id == id);
+    active.then_some(CamRefusal::SetupUnchanged { setup: id })
 }
 
 /// Why the manual step of `ask` may not change: no step of its id, asked as it is, or its setup gone.
@@ -289,12 +301,18 @@ pub(crate) fn applied(section: &mut CamSection, op: &RecordOp) -> Result<RecordS
     match op {
         RecordOp::AddSetup(ask) => {
             let id = section.fresh_setup().ok_or(CamRefusal::NoMoreIds)?;
+            // the setup just made is the one worked in
+            section.activate_last();
             setup_put(section, id, ask)
         }
         RecordOp::ChangeSetup(ask) => setup_put(section, ask.id, &ask.ask),
         RecordOp::RemoveSetup(id) => {
             let held = section.take_setup(*id).ok_or(CamRefusal::NoSuchSetup { setup: *id })?;
             Ok(RecordStep { made: Made::Nothing, put: Vec::new(), drop: kit_files(*id, &held.kit)? })
+        }
+        RecordOp::ActivateSetup(id) => {
+            section.activate(*id);
+            Ok(RecordStep::of(Made::Setup(*id)))
         }
         RecordOp::AddOperation(op) => {
             let id = section.fresh_operation().ok_or(CamRefusal::NoMoreIds)?;

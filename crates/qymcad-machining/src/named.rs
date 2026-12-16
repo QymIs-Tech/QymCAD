@@ -146,7 +146,7 @@ impl PlanRecord for SetupId {
     const CARRY: qymcad_tool::ListCarry = qymcad_tool::ListCarry::Fixed;
     fn icon(sort: SetupSort) -> IconId {
         match sort {
-            SetupSort::Setup => IconId::MachiningSetup,
+            SetupSort::Setup => crate::setup_tool::HEAD.icon,
         }
     }
     /// The programs of every operation of the setup written into a folder.
@@ -200,11 +200,11 @@ impl PlanRecord for OperationId {
     const CARRY: qymcad_tool::ListCarry = qymcad_tool::ListCarry::Between;
     fn icon(sort: RowSort) -> IconId {
         match sort {
-            RowSort::Operation(OperationSort::Contour) => IconId::MachiningContour,
-            RowSort::Operation(OperationSort::Pocket) => IconId::MachiningPocket,
-            RowSort::Operation(OperationSort::Drill) => IconId::MachiningDrill,
-            RowSort::Operation(OperationSort::Engrave) => IconId::MachiningEngrave,
-            RowSort::Manual => IconId::MachiningManual,
+            RowSort::Operation(OperationSort::Contour) => crate::cut_tool::CONTOUR_HEAD.icon,
+            RowSort::Operation(OperationSort::Pocket) => crate::cut_tool::POCKET_HEAD.icon,
+            RowSort::Operation(OperationSort::Drill) => crate::drill_tool::HEAD.icon,
+            RowSort::Operation(OperationSort::Engrave) => crate::engrave_tool::HEAD.icon,
+            RowSort::Manual => crate::manual_tool::HEAD.icon,
         }
     }
     /// The program of an operation written into a file; a manual step has none of its own.
@@ -369,6 +369,11 @@ pub(crate) fn record_row<R: PlanRecord>(named: Named<R>, text: Phrase) -> Option
 /// offers.
 pub(crate) fn setup_name(place: usize) -> Phrase {
     placed(key!("cam-plan-setup-row"), place)
+}
+
+/// The name of the setup `id` of `section`, as its row of the plan shows it ([`setup_name`]).
+pub(crate) fn name_of_setup(section: &CamSection, id: SetupId) -> Option<Phrase> {
+    section.setups().position(|entry| entry.id == id).map(setup_name)
 }
 
 /// THE NAME OF AN OPERATION of `sort` standing `place`-th of the operations of the plan from 0, the manual steps not

@@ -17,7 +17,7 @@ use qymcad_value::{Formula, Ident, ValueSpec};
 use qymcad_words::Words;
 
 use crate::field::{Completion, FieldContext, FieldEvent, FieldState, Focus, Judged, expr_field};
-use crate::icon::{ButtonIcon, ButtonState, IconButton, icon_button};
+use crate::icon::{ButtonIcon, ButtonState, ButtonTip, IconButton, icon_button};
 
 /// The step of a number's buttons.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -161,7 +161,7 @@ fn step_buttons(ui: &mut Ui, view: &NumberView<'_>, step: f64) -> Option<f64> {
     for step in &buttons {
         let button = IconButton {
             icon: ButtonIcon::Glyph(step.glyph),
-            tip: &step.tip,
+            tip: ButtonTip::Words(&step.tip),
             state: ButtonState::Idle,
             size: BOX_GLYPH,
             words: view.words,

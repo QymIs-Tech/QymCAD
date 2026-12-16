@@ -10,28 +10,33 @@ use qymcad_notice::Notice;
 use qymcad_phrase::key;
 use qymcad_pick::{PickScope, WantKind, Wants};
 use qymcad_raster::OverlayList;
-use qymcad_tool::kit::{KitFault, builtin, head};
+use qymcad_tool::IconId;
+use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxLayout, BoxPlace, CommandRow, ContextCase, ContextKind, Derived, Draft,
     DraftRefusal, Ends, Flow, Follow, FrameHooks, HitAnswer, InputRef, Made, ModeOutcome, Need, OpCode, Outcome, Pick,
-    PressAnswer, PressKey, PreviewKind, Product, ProductKind, RefusalKind, Remember, ReopenTarget, Reset, SectionCode,
+    PressAnswer, PressKey, PreviewKind, Product, ProductKind, RefusalKind, Remember, ReopenTarget, Reset,
     SectionOutcome, SectionRequest, Shown, SlotKey, SlotPut, SlotSpec, TakenBy, Takes, TakesBefore, Tool, ToolContract,
     ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WorkbenchId, WrongAim, usual,
 };
 
-use crate::chain::{ChainRead, SectionHeld};
-use crate::command::{BarCommand, bar_row};
+use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::drills::{COPY, FoundAsked, FoundSaid, found_asked};
-use crate::named::{OperationSort, PlanRecord, RowSort};
+use crate::kept::OwnSection;
 use crate::op_setup::SetupChoice;
 use crate::path_view::path_in_world;
-use crate::section::{CamStep, held_in};
-use qymcad_cam::{CamSection, OperationId};
+use crate::section::CamStep;
+use crate::tool_parts::{Drafted, drafted};
 
 /// The code of the tool and of its command.
 pub(crate) const TOOL: &str = "find-holes";
-/// The article of the help.
-const ARTICLE: &str = "machining/06-drill";
+/// The head of its command.
+pub(crate) const HEAD: CommandHead = CommandHead {
+    code: TOOL,
+    word: key!("cam-find-holes"),
+    icon: IconId::MachiningFindHoles,
+    article: "machining/06-drill",
+};
 
 /// The tool.
 pub(crate) struct FindTool {
@@ -39,7 +44,7 @@ pub(crate) struct FindTool {
     bench: WorkbenchId,
     copy: SlotKey,
     find: OpCode,
-    section: SectionCode,
+    section: OwnSection,
     setup: SetupChoice,
 }
 
@@ -49,13 +54,13 @@ impl FindTool {
     /// # Errors
     ///
     /// A code of the tool, its slot or its operation is no code: a fault of this crate's own data.
-    pub(crate) fn new(bench: &WorkbenchId) -> Result<FindTool, KitFault> {
+    pub(crate) fn new(bench: &WorkbenchId, section: &OwnSection) -> Result<FindTool, KitFault> {
         let copy = SlotKey::new(COPY)?;
         let setup = SetupChoice::new()?;
         let find = OpCode::new(CamStep::FindHoles.code())?;
         let spec = ToolSpec {
             id: qymcad_tool::kit::tool_id(bench, TOOL)?,
-            head: head(key!("cam-find-holes"), OperationId::icon(RowSort::Operation(OperationSort::Drill)), ARTICLE)?,
+            head: HEAD.tool_head()?,
             flow: Flow::Command,
             modes: vec![setup.spec()?],
             switches: Vec::new(),
@@ -87,7 +92,7 @@ impl FindTool {
             preview: PreviewKind::InputsOnly,
             layout: BoxLayout::default(),
         };
-        let section = SectionCode::new(crate::CODE)?;
+        let section = section.clone();
         Ok(FindTool { spec, bench: bench.clone(), copy, find, section, setup })
     }
 
@@ -97,7 +102,7 @@ impl FindTool {
     ///
     /// A code of the command is no code.
     pub(crate) fn command(&self) -> Result<CommandRow, KitFault> {
-        bar_row(&self.spec, &BarCommand { code: TOOL, hint: key!("cam-find-holes-hint") })
+        bar_row(&self.spec, &BarCommand { head: HEAD, hint: key!("cam-find-holes-hint"), group: CamGroup::Holes })
     }
 
     /// The request the tool holds now: the copy picked; what Enter asks and the preview reads.
@@ -121,8 +126,10 @@ impl FindTool {
             Ok(None) => return Derived::default(),
             Err(refusal) => return Derived { says: vec![Notice::of(&refusal)], ..Derived::default() },
         };
-        let Drafted { found, held } = drafted;
+        let Drafted { asked: found, held } = drafted;
         let mut derived = Derived::default();
+        let goes = found.operations().first().map(|op| op.setup);
+        derived.says.extend(goes.and_then(|goes| self.setup.elsewhere(state, &held, goes)));
         let mut lines = OverlayList::default();
         for (drilling, op) in found.drillings.iter().zip(found.operations()) {
             let said =
@@ -141,19 +148,9 @@ impl FindTool {
     }
 
     /// The drillings found, read off the section; `Ok(None)` while the tool waits for a copy.
-    fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Drafted>, Refusal> {
-        let Draft::Ready(Product::Section(request)) = self.drafted_request(state) else { return Ok(None) };
-        let held = held_in(read.doc, &self.section)?;
-        let chain_read = ChainRead::of_tool(read, SectionHeld { section: &held, code: &self.section });
-        let found = found_asked(&request, chain_read)?;
-        Ok(Some(Drafted { found, held }))
+    fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Drafted<FoundAsked>>, Refusal> {
+        drafted(self.drafted_request(state), read, &self.section, found_asked)
     }
-}
-
-/// The drillings the tool holds, with the data of the section it reads against.
-struct Drafted {
-    found: FoundAsked,
-    held: CamSection,
 }
 
 impl Tool for FindTool {
@@ -190,7 +187,7 @@ impl Tool for FindTool {
         let refused = |refusal| Draft::Refused(DraftRefusal { refusal, at: InputRef::Whole });
         match self.drafted(state, read) {
             Ok(Some(drafted)) => {
-                let paths = drafted.found.operations().into_iter().map(|op| path_in_world(&op, &drafted.held));
+                let paths = drafted.asked.operations().into_iter().map(|op| path_in_world(&op, &drafted.held));
                 match paths.collect::<Result<Vec<_>, Refusal>>() {
                     Ok(_) => self.drafted_request(state),
                     Err(refusal) => refused(refusal),

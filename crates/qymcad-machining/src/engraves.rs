@@ -6,7 +6,7 @@
 
 use qymcad_cam::{
     CamSection, CurveRun, CurvesTaken, EngraveRecord, HeightAt, HeightFrom, OperationId, OperationKind, PartCopyId,
-    PartEntry, SketchPick, SketchSource,
+    PartEntry, SetupId, SketchPick, SketchSource,
 };
 use qymcad_doc::{AnyId, DocView, Id, ItemRef, Refusal, SketchRec};
 use qymcad_math::Length;
@@ -64,24 +64,25 @@ pub(crate) struct CurvesRead<'a> {
     pub(crate) section: &'a CamSection,
     /// The part an engraving read again lies on, kept while the sketch is of it; none for a fresh taking.
     pub(crate) part: Option<PartCopyId>,
+    /// The setup a fresh engraving goes into: its copy of the part is taken before another's.
+    pub(crate) setup: Option<SetupId>,
 }
 
 /// THE CURVES `picks` MAKE FOR AN ENGRAVING: the runs of their sketch ([`sketch_runs`]) on the part brought in from the
-/// component the sketch is drawn in - the part `read` names when it is one, else the one in the most setups - the
-/// plane carried from the world into that part's frame by where its component stands in the CAD now, with their print.
+/// component the sketch is drawn in - the part `read` names when it is one, else the one the setup `read` names holds,
+/// else the one in the most setups - the plane carried from the world into that part's frame by where its component stands in the CAD now, with their print.
 ///
 /// # Errors
 ///
 /// The refusal of the reading of the sketch; a sketch of no part brought in.
 pub(crate) fn curves_of(picks: &[AnyId], read: CurvesRead<'_>) -> Result<CurvesTaken, Refusal> {
     let runs = sketch_runs(read.sketch, picks).map_err(|refused| told(&refused))?;
-    let mut kept = parts_of_sketch(read.sketch.doc, read.section, runs.sketch);
-    let part = kept
+    let parts = || parts_of_sketch(read.sketch.doc, read.section, runs.sketch);
+    let machined = read.setup.and_then(|id| read.section.setup(id));
+    let part = parts()
         .find(|entry| read.part == Some(entry.id))
-        .or_else(|| {
-            let parts = parts_of_sketch(read.sketch.doc, read.section, runs.sketch);
-            parts.max_by_key(|entry| read.section.setups_of(entry.id).count())
-        })
+        .or_else(|| parts().find(|entry| machined.is_some_and(|setup| setup.parts.contains(&entry.id))))
+        .or_else(|| parts().max_by_key(|entry| read.section.setups_of(entry.id).count()))
         .ok_or_else(|| told(&CurvesSaid::NotOfPart))?;
     let component = AnyId::Component(part.part.source.component);
     let world = qymcad_ops::seen_world(read.sketch.doc, read.sketch.facts, component)?;
@@ -104,7 +105,7 @@ pub(crate) fn watched(view: &BenchView<'_>, section: &CamSection) -> Vec<Watched
             let OperationKind::Engrave(record) = &entry.op.kind else { return None };
             let taken = &record.curves.source;
             let picks: Vec<AnyId> = taken.picks.iter().map(|pick| pick.id()).collect();
-            let read = CurvesRead { sketch, section, part: Some(record.curves.part) };
+            let read = CurvesRead { sketch, section, part: Some(record.curves.part), setup: None };
             let key = match curves_of(&picks, read) {
                 Ok(now) if now.source.print == taken.print => return None,
                 Ok(_) => key!("cam-engrave-changed-notice"),
@@ -142,7 +143,9 @@ pub(crate) fn engrave_asked(request: &SectionRequest, read: ChainRead<'_>) -> Re
         OperationKind::Contour(_) | OperationKind::Pocket(_) | OperationKind::Drill(_) => None,
     });
     let sketch = SketchRead { doc: read.doc, facts: read.facts, evaluation: read.evaluation };
-    let curves = curves_of(&ids_of(&picks_in(request, CURVES)), CurvesRead { sketch, section: read.section, part })?;
+    let setup = crate::op_setup::asked(request, read.section)?.of_plan(read.section, None);
+    let picks = ids_of(&picks_in(request, CURVES));
+    let curves = curves_of(&picks, CurvesRead { sketch, section: read.section, part, setup })?;
     let setup = crate::op_setup::of_parts(request, read.section, &[curves.part])?;
     let number = |field| typed(request, field, &CutSaid::NotNumber);
     let mut record = EngraveRecord::of(curves);

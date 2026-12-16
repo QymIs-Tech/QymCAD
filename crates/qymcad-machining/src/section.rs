@@ -8,20 +8,21 @@ use std::sync::Arc;
 use crate::chain::{ChainRead, SectionHeld};
 use crate::cuts::operation_asked;
 use crate::drills::found_asked;
+use crate::kept::OwnSection;
 use crate::named::{OperationSort, named, named_in};
 use crate::setups::{asked, machine_asked};
 use crate::tools::{renumbered, updated};
 use qymcad_cam::{
     Bring, CamOp, CamSection, CopyHeld, ImportAsk, ManualChangeAsk, OperationChangeAsk, OperationDraft, OperationId,
     OperationMoveAsk, PartCopyId, PartSource, PlanRow, RecordOp, ReimportAsk, RemoveAsk, Setup, SetupAsk,
-    SetupChangeAsk, SetupId, read_section,
+    SetupChangeAsk, SetupId,
 };
-use qymcad_doc::{AnyId, BodyRef, DocView, ItemRef, Refusal, RefusalPlace, Section, SectionChange, part_of_body};
+use qymcad_doc::{AnyId, BodyRef, ItemRef, Refusal, RefusalPlace, Section, SectionChange, part_of_body};
 use qymcad_math::Box3;
 use qymcad_phrase::{Key, Phrase, Said, Tone, key};
 use qymcad_select::Picked;
 use qymcad_tool::kit::{KitFault, builtin};
-use qymcad_tool::{OpCode, SectionCode, SectionCtx, SectionOp, SectionOpHead, SectionRequest, SlotValue};
+use qymcad_tool::{OpCode, SectionCtx, SectionOp, SectionOpHead, SectionRequest, SlotValue};
 
 /// What an operation of the section does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,6 +39,8 @@ pub(crate) enum CamStep {
     ChangeSetup,
     /// Remove the setup named and its operations.
     RemoveSetup,
+    /// Make the setup named the active one: new operations go into it.
+    ActivateSetup,
     /// Make an operation of the sort of what is picked on a copy, in the setup of its part.
     Add(OperationSort),
     /// Change the operation of the sort named to what the request asks.
@@ -62,13 +65,14 @@ pub(crate) enum CamStep {
 
 impl CamStep {
     /// Every step, in the order they are registered.
-    pub(crate) const ALL: [CamStep; 22] = [
+    pub(crate) const ALL: [CamStep; 23] = [
         CamStep::Import,
         CamStep::Reimport,
         CamStep::Remove,
         CamStep::AddSetup,
         CamStep::ChangeSetup,
         CamStep::RemoveSetup,
+        CamStep::ActivateSetup,
         CamStep::Add(OperationSort::Contour),
         CamStep::Change(OperationSort::Contour),
         CamStep::Add(OperationSort::Pocket),
@@ -96,6 +100,7 @@ impl CamStep {
             CamStep::AddSetup => key!("cam-step-setup-add"),
             CamStep::ChangeSetup => key!("cam-step-setup-change"),
             CamStep::RemoveSetup => key!("cam-step-setup-remove"),
+            CamStep::ActivateSetup => key!("cam-step-setup-activate"),
             CamStep::Add(OperationSort::Contour) => key!("cam-step-contour"),
             CamStep::Change(OperationSort::Contour) => key!("cam-step-contour-change"),
             CamStep::Add(OperationSort::Pocket) => key!("cam-step-pocket"),
@@ -124,6 +129,7 @@ impl CamStep {
             CamStep::AddSetup => "setup-add",
             CamStep::ChangeSetup => "setup-change",
             CamStep::RemoveSetup => "setup-remove",
+            CamStep::ActivateSetup => "setup-activate",
             CamStep::Add(OperationSort::Contour) => "contour",
             CamStep::Change(OperationSort::Contour) => "contour-change",
             CamStep::Add(OperationSort::Pocket) => "pocket",
@@ -148,7 +154,7 @@ impl CamStep {
 pub(crate) struct CamSectionOp {
     step: CamStep,
     code: OpCode,
-    section: SectionCode,
+    section: OwnSection,
 }
 
 impl CamSectionOp {
@@ -157,7 +163,7 @@ impl CamSectionOp {
     /// # Errors
     ///
     /// Its code is no code: a fault of this crate's own data.
-    pub(crate) fn new(step: CamStep, section: &SectionCode) -> Result<CamSectionOp, KitFault> {
+    pub(crate) fn new(step: CamStep, section: &OwnSection) -> Result<CamSectionOp, KitFault> {
         Ok(CamSectionOp { step, code: OpCode::new(step.code())?, section: section.clone() })
     }
 }
@@ -199,17 +205,6 @@ pub(crate) fn told(said: &dyn Said) -> Refusal {
 pub(crate) fn typed(request: &SectionRequest, field: &str, said: &dyn Said) -> Result<Option<f64>, Refusal> {
     let Some(set) = request.values.iter().find(|set| set.field.as_str() == field) else { return Ok(None) };
     set.input.plain_number().map(Some).ok_or_else(|| told(said))
-}
-
-/// The data of the CAM the section holds.
-fn held(section: &Section) -> Result<CamSection, Refusal> {
-    read_section(section.main()).map_err(|refusal| told(&refusal))
-}
-
-/// THE DATA OF THE CAM the document holds under `code`: the empty data of a document that holds none yet, or why
-/// its bytes do not read. The one read of the section, for its operations and its plan.
-pub(crate) fn held_in(doc: DocView<'_>, code: &SectionCode) -> Result<CamSection, Refusal> {
-    doc.section(code.code()).map_or_else(|| Ok(CamSection::default()), held)
 }
 
 /// THE BODIES THE PICKS OF `request` NAME, each once, in the order picked: a body picked, the body of a face or an edge
@@ -297,7 +292,7 @@ impl CamSectionOp {
 
     /// The operation of the CAM `request` asks of the section `held`.
     fn cam_op(&self, request: &SectionRequest, held: &CamSection, ctx: &SectionCtx<'_>) -> Result<CamOp, Refusal> {
-        let read = ChainRead::of_section(ctx, SectionHeld { section: held, code: &self.section });
+        let read = ChainRead::of_section(ctx, SectionHeld { section: held, own: &self.section });
         match self.step {
             CamStep::Import => {
                 let bodies =
@@ -316,6 +311,7 @@ impl CamSectionOp {
             }
             CamStep::ChangeSetup => Ok(CamOp::Record(RecordOp::ChangeSetup(self.setup_changed(request, held, ctx)?))),
             CamStep::RemoveSetup => Ok(CamOp::Record(RecordOp::RemoveSetup(named(request)?))),
+            CamStep::ActivateSetup => Ok(CamOp::Record(RecordOp::ActivateSetup(named(request)?))),
             CamStep::Add(sort) => {
                 Ok(CamOp::Record(RecordOp::AddOperation(operation_asked(request, read, sort)?.operation())))
             }
@@ -368,7 +364,9 @@ impl SectionOp for CamSectionOp {
     fn copies_of(&self, request: &SectionRequest, ctx: &SectionCtx<'_>) -> Vec<BodyRef> {
         match self.step {
             CamStep::Import => brought(request, ctx).unwrap_or_default(),
-            CamStep::Reimport => held_in(ctx.doc, &self.section)
+            CamStep::Reimport => self
+                .section
+                .held_in(ctx.doc)
                 .ok()
                 .and_then(|held| picked_part(request, &held, ctx).ok())
                 .and_then(|picked| picked.now)
@@ -378,6 +376,7 @@ impl SectionOp for CamSectionOp {
             | CamStep::AddSetup
             | CamStep::ChangeSetup
             | CamStep::RemoveSetup
+            | CamStep::ActivateSetup
             | CamStep::Add(_)
             | CamStep::Change(_)
             | CamStep::AddManual
@@ -392,7 +391,7 @@ impl SectionOp for CamSectionOp {
     }
 
     fn check(&self, request: &SectionRequest, section: &Section, ctx: &SectionCtx<'_>) -> Option<Refusal> {
-        let held = match held(section) {
+        let held = match self.section.held(section) {
             Ok(held) => held,
             Err(refusal) => return Some(refusal),
         };
@@ -408,8 +407,8 @@ impl SectionOp for CamSectionOp {
         section: &Section,
         ctx: &SectionCtx<'_>,
     ) -> Result<SectionChange, Refusal> {
-        let held = held(section)?;
+        let held = self.section.held(section)?;
         let op = self.cam_op(request, &held, ctx)?;
-        qymcad_cam::apply(&held, &op).map(|applied| applied.change).map_err(|refusal| told(&refusal))
+        qymcad_cam::apply(&held, &op).map(|applied| self.section.changed(applied)).map_err(|refusal| told(&refusal))
     }
 }

@@ -86,6 +86,13 @@ fn an_operation_on_a_part_changed_in_the_cad_is_marked_and_writes_its_old_copy_o
     for mark in rows.marks(&marked) {
         assert!(marked_before(&mut driver, &mark), "`{}` is not marked by `{}`", mark.row, mark.says);
     }
+    let pressed = choosers(&driver);
+    let said = driver.harness().told_count();
+    driver.run_named(qymcad::harness::MACHINING, code!("write")).expect("the command pressed");
+    driver.settle().expect("the program comes to rest");
+    let old_copy = Phrase::new(key!("cam-write-old-copy")).with("why", Arg::Text(marked.setup.clone()));
+    assert_eq!(driver.harness().words_since(said), vec![driver.harness().say(&old_copy)], "\"Write programs\"");
+    assert_eq!(choosers(&driver), pressed, "\"Write programs\" writes an old copy without a word");
     let as_copied = driver.say(key!("cam-write-as-copied"));
     let written = [
         Written { row: &rows.contour, chooser: Chooser::Save },
@@ -140,7 +147,11 @@ fn a_path_refused_after_its_part_is_brought_in_again_is_said_on_both_rows_until_
         .with("operation", Arg::Text(rows.contour.clone()))
         .with("why", Arg::Text(why[0].clone()));
     let none_written = driver.harness().say(&none_written);
-    assert_eq!(driver.harness().words_since(said), vec![none_written], "the button of the setup");
+    assert_eq!(driver.harness().words_since(said), vec![none_written.clone()], "the button of the setup");
+    let said = driver.harness().told_count();
+    driver.run_named(qymcad::harness::MACHINING, code!("write")).expect("the command pressed");
+    driver.settle().expect("the program comes to rest");
+    assert_eq!(driver.harness().words_since(said), vec![none_written], "\"Write programs\"");
     assert_eq!(choosers(&driver), asked, "a file is asked for a path that cannot be cut");
     for mark in rows.marks(&marked) {
         assert!(marked_before(&mut driver, &mark), "`{}` is not marked by `{}`", mark.row, mark.says);

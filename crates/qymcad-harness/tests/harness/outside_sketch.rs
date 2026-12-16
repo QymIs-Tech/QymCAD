@@ -39,6 +39,38 @@ fn a_dimension_of_a_sketch_from_the_search_in_a_part_is_refused_in_words() {
     assert!(refused, "no refusal says {said:?}");
 }
 
+/// WHAT A COMMAND LACKS IS SAID BEFORE IT IS PRESSED, in the words its run refuses with: the first tool of the sketch,
+/// of the part and of the assembly, in a part and in an assembly - each needs another place to work in - and a command
+/// that lacks nothing takes its tool.
+#[test]
+fn a_command_out_of_its_place_says_what_it_lacks_in_the_words_its_run_is_refused_with() {
+    let mut driver = crate::start("commands-out-of-their-place");
+    let mut faults = Vec::new();
+    let mut lacking = 0;
+    for place in [Fixture::Block, Fixture::EmptyAssembly] {
+        place.build(&mut driver).expect("the place to work in");
+        for named in [RADIUS, Named { bench: "part", code: "split-body" }, Named { bench: "assembly", code: "joint" }] {
+            driver.clear_selection().expect("nothing selected");
+            let row = command(&driver, &named);
+            let lacks = driver.harness().lacks(&row.command);
+            let told = driver.harness().told_count();
+            driver.run_command(&row.command).expect("the command run");
+            driver.settle().expect("the program comes to rest");
+            let said = driver.harness().told_since(told);
+            let refused = said.into_iter().find(|told| told.tone == Tone::Refusal).map(|told| told.words);
+            let taken = driver.tool_in_hand().is_some();
+            if lacks != refused || taken == lacks.is_some() {
+                faults.push(format!("{place:?} {}: lacks {lacks:?}, refused {refused:?}, taken {taken}", named.code));
+            }
+            lacking += usize::from(lacks.is_some());
+            driver.put_down().expect("nothing in hand");
+        }
+    }
+    driver.quit();
+    assert!(faults.is_empty(), "{faults:#?}");
+    assert_eq!(lacking, 4, "two commands of three lack something in each place");
+}
+
 #[test]
 fn an_assembly_has_no_button_of_the_sketch_and_its_key_takes_nothing() {
     let mut driver = crate::start("no-sketch-in-an-assembly");

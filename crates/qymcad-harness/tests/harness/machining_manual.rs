@@ -5,6 +5,8 @@ use qymcad_harness::{Driver, Fixture, RowCarried, carry_plan_row, machining_sect
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_tool::{FieldKey, code};
 
+use crate::machining::setups_of_rows;
+
 /// What the rows of the plan show, by the data of the section: an operation as a dash, a step by its words.
 fn plan(driver: &Driver) -> Vec<String> {
     let section = machining_section(driver).expect("the section of the Machining");
@@ -18,13 +20,6 @@ fn programs(driver: &mut Driver, folder: &str) -> Vec<String> {
     driver.answer_file(&folder).expect("the folder chosen");
     let read = |name: &String| std::fs::read_to_string(folder.join(name)).expect("a program");
     crate::names_in(&folder).iter().map(read).collect()
-}
-
-/// The setups the steps of the plan stand in, by their places among the setups.
-fn setups_of_steps(driver: &Driver) -> Vec<usize> {
-    let section = machining_section(driver).expect("the section of the Machining");
-    let steps = section.rows().filter_map(|entry| entry.row.manual());
-    steps.filter_map(|step| section.setups().position(|setup| setup.id == step.setup)).collect()
 }
 
 /// A STEP STANDS LAST IN THE PLAN, IS DRAGGED BETWEEN THE OPERATIONS AND IS SAID WHERE IT STANDS: after the second
@@ -120,7 +115,7 @@ fn a_manual_step_with_no_setup_is_refused_in_words() {
     assert!(made.is_empty(), "a step is made in no setup: {made:?}");
 }
 
-/// A STEP STANDS IN THE SETUP CHOSEN ON THE BAR, the last made when none is; reopened, it is put into another; the
+/// A STEP STANDS IN THE SETUP CHOSEN ON THE BAR, the active one when none is; reopened, it is put into another; the
 /// setup removed takes its steps and undo brings both back. A click in the view while the words are typed changes
 /// nothing.
 #[test]
@@ -139,25 +134,37 @@ fn a_manual_step_stands_in_the_setup_chosen_and_goes_with_it() {
     assert_eq!(held.as_deref(), Some("Turn the clamp"), "the click changed the words");
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
-    assert_eq!(setups_of_steps(&driver), vec![0], "the step is not in the setup chosen");
+    assert_eq!(setups_of_rows(&driver, |row| row.manual().is_some()), vec![0], "the step is not in the setup chosen");
     // the tool is still in hand, in the same setup, the keyboard in its field: the next step is typed with no click
     driver.type_text("Blow out the chips").expect("the next words typed");
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
-    assert_eq!(setups_of_steps(&driver), vec![0, 0], "the second step is not in the setup chosen");
+    assert_eq!(
+        setups_of_rows(&driver, |row| row.manual().is_some()),
+        vec![0, 0],
+        "the second step is not in the setup chosen"
+    );
     // out of the field, then out of the tool
     driver.escape().expect("Esc");
     driver.escape().expect("Esc again");
     driver.settle().expect("the program comes to rest");
     manual_step(&mut driver, "Check the cutter").expect("the step typed");
-    assert_eq!(setups_of_steps(&driver), vec![0, 0, 1], "with none chosen it is not in the last setup");
+    assert_eq!(
+        setups_of_rows(&driver, |row| row.manual().is_some()),
+        vec![0, 0, 1],
+        "with none chosen it is not in the active setup"
+    );
 
     driver.double_click_words("Turn the clamp").expect("the row double-clicked");
     driver.settle().expect("the program comes to rest");
     qymcad_harness::choose_setup(&mut driver, 2).expect("the second setup chosen");
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
-    assert_eq!(setups_of_steps(&driver), vec![1, 0, 1], "the step is not put into the other setup");
+    assert_eq!(
+        setups_of_rows(&driver, |row| row.manual().is_some()),
+        vec![1, 0, 1],
+        "the step is not put into the other setup"
+    );
 
     let second = plan_row_words(&driver, key!("cam-plan-setup-row"), 2);
     let cross = qymcad_harness::RowButton { words: &second, glyph: egui_phosphor::regular::X };
@@ -165,7 +172,11 @@ fn a_manual_step_stands_in_the_setup_chosen_and_goes_with_it() {
     assert_eq!(plan(&driver), vec!["Blow out the chips"], "the setup does not go with its steps alone");
     driver.undo().expect("undo");
     driver.settle().expect("the program comes to rest");
-    assert_eq!(setups_of_steps(&driver), vec![1, 0, 1], "undo does not bring the steps back");
+    assert_eq!(
+        setups_of_rows(&driver, |row| row.manual().is_some()),
+        vec![1, 0, 1],
+        "undo does not bring the steps back"
+    );
     driver.quit();
 }
 
@@ -196,11 +207,15 @@ fn a_manual_step_of_a_setup_removed_meanwhile_is_refused_in_words() {
     driver.settle().expect("the program comes to rest");
     let wanted = driver.say(key!("cam-op-setup-gone"));
     let told = driver.harness().told().iter().any(|told| told.words == wanted);
-    assert!(plan(&driver).is_empty(), "the step is put into another setup: {:?}", setups_of_steps(&driver));
+    assert!(
+        plan(&driver).is_empty(),
+        "the step is put into another setup: {:?}",
+        setups_of_rows(&driver, |row| row.manual().is_some())
+    );
     assert!(told, "the setup gone is not said");
     qymcad_harness::choose_setup(&mut driver, 1).expect("the first setup chosen");
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
-    assert_eq!(setups_of_steps(&driver), vec![0], "another setup chosen makes no step");
+    assert_eq!(setups_of_rows(&driver, |row| row.manual().is_some()), vec![0], "another setup chosen makes no step");
     driver.quit();
 }
