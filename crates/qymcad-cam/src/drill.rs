@@ -359,5 +359,5 @@ fn hole_at(ask: HoleAsk<'_>) -> Result<HoleAt, CamRefusal> {
     // the flutes carry the chips out: past them they pack in the hole and the drill breaks
     values.drill.reaches(Length::mm(mouth - bottom)).map_err(|value| CamRefusal::Value { value })?;
     let retract = mouth.max(setup.stock_top()) + drill.heights.feed_above.mm;
-    Ok(HoleAt { at: Point2 { x: top.x, y: top.y }, retract, bottom })
+    Ok(HoleAt { at: top.flat(), retract, bottom })
 }

@@ -33,6 +33,7 @@ mod records;
 mod refusal;
 mod section;
 mod setup;
+mod simulate;
 mod tool;
 mod v1;
 mod v2;
@@ -64,5 +65,8 @@ pub use refusal::CamRefusal;
 pub use section::{CamSection, ImportedPart, PartEntry, PartExtent, PartSource, copy_name};
 pub use setup::{
     KitCopy, Margins, MarginsAsked, Setup, SetupEntry, SetupKit, SetupLaid, SetupSide, Stock, TopCorner, ZeroAt,
+};
+pub use simulate::{
+    CutterAt, SimAsk, SimEvent, SimEventKind, SimLeftOut, SimOperation, SimRun, Simulation, StockAt, simulate,
 };
 pub use tool::{CamTool, LibraryCutter, TableTool, ToolOrigin};

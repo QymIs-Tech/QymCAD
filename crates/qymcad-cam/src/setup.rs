@@ -347,11 +347,17 @@ impl SetupLaid {
         self.frame.inverse().point(world)
     }
 
+    /// THE STOCK IN THE AXES OF THE SETUP.
+    #[must_use]
+    pub fn stock_seen(self) -> Box3 {
+        Box3::Spanned(self.stock).placed(self.frame.inverse())
+    }
+
     /// The height of the top of the stock - its face toward the spindle - over the zero, along the Z of the setup; the
     /// level of the zero for a stock of no finite corner.
     #[must_use]
     pub fn stock_top(self) -> f64 {
-        match Box3::Spanned(self.stock).placed(self.frame.inverse()) {
+        match self.stock_seen() {
             Box3::Spanned(seen) => seen.max.z,
             Box3::Empty => 0.0,
         }

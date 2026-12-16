@@ -446,11 +446,54 @@ A setup of the Machining: which parts it machines, the stock they are cut from, 
 - `pub struct SetupLaid` - A setup measured: the box of its stock and the point of its zero, in the world of the document (where the copies are laid).
 - `impl SetupLaid`
   - `pub fn in_setup(self, world: Point3) -> Point3` - THE POINT `world` IN THE AXES OF THE SETUP.
+  - `pub fn stock_seen(self) -> Box3` - THE STOCK IN THE AXES OF THE SETUP.
   - `pub fn stock_top(self) -> f64` - The height of the top of the stock - its face toward the spindle - over the zero, along the Z of the setup; the level of the zero for a stock of no finite corner.
 - `pub struct SetupEntry` - One setup of the section with its id.
 - `impl CamSection`
   - `pub(crate) fn setup_refused(&self, setup: &Setup) -> Option<CamRefusal>` - THE CHECK OF A SETUP in the section, for an operation that makes or changes it and for a file read: its own values, then why it does not measure (a part not in the section, a part kept unmeasured).
   - `pub fn measured(&self, setup: &Setup) -> Result<SetupLaid, CamRefusal>` - THE ONE MEASURE OF A SETUP: the box of its stock grown from the boxes of the copies of its parts, and its zero on that box.
+
+## `qymcad_cam::simulate`
+
+THE WORK OF A SETUP RUN WITHOUT A MACHINE: its operations in the order of the plan, each cutting what the ones
+
+- `const CELLS_ALONG: f64` - How many cells of the longer side of the stock its grid has: a part of 100 mm is cut in cells of 0.1 mm.
+- `const FINEST_CELL: f64` - The finest cell, mm: under it the steps of the walls are finer than the sag the path is drawn with.
+- `const CELLS_BETWEEN: u64` - How many cells are tried between two places the stock is kept whole at: a jump to any time cuts as many again at most, and one move - 0.11 s in a release build.
+- `const TOUCHED: f64` - How much material a flight may touch and say nothing, mm, under the cutter and at its side: a surface cut before is met again to the rounding of its height, 8e-6 at 100 mm, and the wall of a cut to the rounding of its end, so a cutter flies a hair narrower than it cuts.
+- `pub struct SimOperation` - An operation to run: the row it is, what it asks and the parts it cuts.
+- `pub struct SimAsk` - What a simulation is run from.
+- `pub struct SimRun` - An operation run: when it starts and its path against the clock.
+- `pub struct SimLeftOut` - An operation left out of the run, its path refused.
+- `pub enum SimEventKind` - What goes wrong in a run.
+- `pub struct SimEvent` - One thing gone wrong: what, in which operation and when.
+- `pub struct StockAt` - THE STOCK AS IT IS LEFT AT A TIME of one run ([`Simulation::stock_at`]).
+- `struct RunMark` - What tells a run from any other: every one has a mark of its own.
+- `pub struct CutterAt` - Where the cutter stands at a time.
+- `pub struct Simulation` - A SETUP RUN: its operations against the clock, the stock kept whole at places of the run close enough for a jump to any time to cut little again, and what goes wrong.
+- `struct Running` - A run being made: the stock as it is cut on and the cells tried since it was last kept.
+- `pub fn simulate(ask: SimAsk<'_>) -> Result<Simulation, CamRefusal>` - THE SETUP `ask` RUN from its first operation to its last.
+- `impl PathOf`
+  - `pub fn clocked(&self, rates: AxisFeeds) -> Clocked` - THE PATH AGAINST THE CLOCK of a machine that flies at `rates`: its moves, or its cycles with their pauses.
+- `fn whole_stock(setup: SetupLaid) -> Result<StockAt, CamRefusal>` - The stock of `setup` untouched.
+- `impl SimRun`
+  - `fn swept(&self, stretch: &Stretch) -> Sweep3` - The sweep of the cutter along the whole of `stretch`.
+  - `fn swept_by(&self, stretch: &Stretch, time: f64) -> Sweep3` - The sweep of the cutter along `stretch` as far as it has gone by `time`.
+- `impl StockAt`
+  - `pub fn time(&self) -> f64` - Seconds from the start of the setup.
+  - `pub fn left(&self) -> &BlockLeft` - What is left, in the axes of the setup.
+- `impl Running`
+  - `fn run(&mut self, run: &SimRun)` - One operation cut, its events noted: one for moves in a row that go wrong alike.
+- `fn wrong_with(stretch: &Stretch, cutter: CutterShape, done: CutDone) -> Option<SimEventKind>` - What goes wrong on `stretch`, which took `done` off the stock.
+- `impl Simulation`
+  - `pub fn total(&self) -> f64` - How long the work takes, seconds.
+  - `pub fn runs(&self) -> &[SimRun]` - The operations run, in order.
+  - `pub fn events(&self) -> &[SimEvent]` - What goes wrong, in the order of time.
+  - `pub fn left_out(&self) -> &[SimLeftOut]` - The operations left out, their paths refused.
+  - `fn standing(&self, time: f64) -> Option<Standing<'_>>` - The run and the stretch the work stands in `time` seconds from its start, held between its two ends.
+  - `pub fn cutter_at(&self, time: f64) -> Option<CutterAt>` - WHERE THE CUTTER STANDS `time` seconds from the start, held between the two ends of the work; `None` for a setup of no move.
+  - `pub fn stock_at(&self, time: f64, held: Option<&StockAt>) -> StockAt` - WHAT IS LEFT OF THE STOCK `time` seconds from the start, held between the two ends of the work: cut on from `held` when that is of this run and the nearest before it, as a run played on is, else from the nearest place kept.
+- `struct Standing` - The run and the stretch the work stands in, and how far along the stretch.
 
 ## `qymcad_cam::tool`
 

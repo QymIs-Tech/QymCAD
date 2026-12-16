@@ -1,0 +1,302 @@
+//! A SETUP RUN WITHOUT A MACHINE: a part of 20 x 20 x 10 in a stock 2 mm wider a side and 1 mm higher, its wall cut
+//! round, a pocket cleared in its top and a hole drilled through - the stock left stands where the operations leave it,
+//! on either side of the part; the stock at any time is the one every move before it cuts from the start, reached by a
+//! jump or played on; a flight through material and a mill fed straight down are named with their operation.
+
+#[expect(dead_code, reason = "each probe of the section takes what it needs of the shared parts")]
+mod common;
+
+use common::{brought, chain, span};
+use proptest::prelude::{ProptestConfig, prop_assert};
+use proptest::test_runner::TestRunner;
+use qymcad_cam::{
+    CamRefusal, CamSection, CamTool, ChainTaken, ContourRecord, CurveRun, CurvesTaken, DrillRecord, EngraveRecord,
+    HeightAt, HeightFrom, HoleEndKept, HoleTaken, HolesTaken, OperationDraft, OperationId, OperationKind,
+    OperationParts, PartCopyId, PocketRecord, Setup, SetupId, SetupLaid, SetupSide, SimAsk, SimEventKind, SimOperation,
+    Simulation, SketchSource, StockAt, simulate,
+};
+use qymcad_curve2::{Curve, Segment2};
+use qymcad_doc::IdAlloc;
+use qymcad_math::work::{WorkDone, WorkKind, counted};
+use qymcad_math::{Frame3, Length, Point2, Point3, Unit3, Vec3};
+use qymcad_toolpath::{AxisFeeds, BlockLeft, BlockRefusal, CellAt, Feed, Spent, Sweep3};
+
+/// The part brought in and its setup.
+struct Bench {
+    section: CamSection,
+    part: PartCopyId,
+    setup: SetupLaid,
+}
+
+/// The part 20 x 20 x 10 in a setup of its own, seen from `side`.
+fn bench(side: SetupSide) -> Bench {
+    let held = brought(&[span(Point3::ORIGIN, Vec3 { x: 20.0, y: 20.0, z: 10.0 })]);
+    let part = held.parts[0];
+    let setup = held.section.measured(&Setup { side, ..Setup::of(vec![part]) }).expect("a setup measured");
+    Bench { section: held.section, part, setup }
+}
+
+/// Flights of 5000 mm/min across and 2000 up and down.
+fn rates() -> AxisFeeds {
+    AxisFeeds { xy: Feed::new(5000.0).expect("a feed"), z: Feed::new(2000.0).expect("a feed") }
+}
+
+impl Bench {
+    /// `kind` cut with `tool` as the row `row` of the plan.
+    fn operation(&self, row: u64, tool: CamTool, kind: OperationKind) -> SimOperation {
+        let parts = OperationParts::of(&self.section, &kind);
+        let asked = OperationDraft { setup: SetupId::of_raw(0), name: None, tool, kind };
+        SimOperation { id: OperationId::of_raw(row), asked, parts }
+    }
+
+    /// The wall of the part round, from the top of the stock down through it.
+    fn wall(&self) -> SimOperation {
+        let mill = CamTool::fresh_end_mill();
+        let mut record = ContourRecord::of(vec![chain(self.part, 4)], &mill);
+        record.heights.bottom = under_stock(-11.0);
+        self.operation(1, mill, OperationKind::Contour(record))
+    }
+
+    /// The whole top of the part cleared 4 mm under the top of the stock.
+    fn pocket(&self) -> SimOperation {
+        let mill = CamTool::fresh_end_mill();
+        let mut record = PocketRecord::of(chain(self.part, 4), Vec::new(), &mill);
+        record.heights.bottom = under_stock(-4.0);
+        self.operation(2, mill, OperationKind::Pocket(record))
+    }
+
+    /// A hole of 6 mm through the middle.
+    fn hole(&self) -> SimOperation {
+        let hole = HoleTaken {
+            faces: Vec::new(),
+            top: Point3 { x: 10.0, y: 10.0, z: 10.0 },
+            down: Unit3::Z.reversed(),
+            diameter: Length::mm(6.0),
+            depth: Length::mm(10.0),
+            end: HoleEndKept::Through,
+        };
+        let holes = HolesTaken { part: self.part, imports: 1, holes: vec![hole] };
+        let record = DrillRecord::of(holes).expect("a drilling");
+        self.operation(3, CamTool::fresh_drill(Length::mm(6.0)), OperationKind::Drill(record))
+    }
+
+    /// The lines `lines` cut 2 mm deep into the top of the stock with the flat mill, its centre on
+    /// them, carried from one to the next at `over` from the top of the stock and let down 0.2 mm before they cut.
+    fn grooves(&self, lines: &[Segment2], over: f64) -> SimOperation {
+        let mut ids = IdAlloc::past(1, None);
+        let plane = Frame3::WORLD;
+        let runs: Vec<CurveRun> = lines.iter().map(|line| CurveRun { curves: vec![Curve::Line(*line)] }).collect();
+        let print = qymcad_cam::runs_print(plane, &runs);
+        let curves = CurvesTaken {
+            part: self.part,
+            source: SketchSource { sketch: ids.fresh(), picks: Vec::new(), print },
+            plane,
+            runs,
+        };
+        let mut record = EngraveRecord::of(curves);
+        record.heights.clearance = under_stock(over);
+        record.heights.retract = under_stock(over - 0.2);
+        record.heights.top = under_stock(over.min(0.0) - 0.5);
+        record.heights.bottom = under_stock(-2.0);
+        record.step_down = Length::mm(2.0);
+        self.operation(4, CamTool::fresh_end_mill(), OperationKind::Engrave(record))
+    }
+
+    fn run(&self, operations: &[SimOperation]) -> Simulation {
+        simulate(SimAsk { setup: self.setup, operations, rates: rates() }).expect("a run")
+    }
+
+    /// The height left over the place `at` of the part seen from above in the world, under the top of the stock.
+    fn under_top(&self, left: &BlockLeft, at: Point2) -> f64 {
+        let seen = self.setup.in_setup(Point3 { x: at.x, y: at.y, z: 5.0 }).flat();
+        let grid = left.grid();
+        let cells = (0..grid.rows()).flat_map(|row| (0..grid.columns()).map(move |column| CellAt { column, row }));
+        let nearest = cells
+            .min_by(|a, b| grid.middle_of(*a).distance(seen).total_cmp(&grid.middle_of(*b).distance(seen)))
+            .expect("a cell");
+        f64::from(left.height(nearest).expect("a cell of the grid")) - self.setup.stock_top()
+    }
+}
+
+/// The line along X at the height `y`.
+fn across(y: f64) -> Segment2 {
+    Segment2 { from: Point2 { x: 4.0, y }, to: Point2 { x: 16.0, y } }
+}
+
+/// A height `offset` from the top of the stock.
+fn under_stock(offset: f64) -> HeightAt {
+    HeightAt { from: HeightFrom::StockTop, offset: Length::mm(offset) }
+}
+
+/// The heights of every cell of `left`.
+fn heights(left: &BlockLeft) -> Vec<f32> {
+    left.tiles().iter().flat_map(|tile| tile.heights().iter().copied()).collect()
+}
+
+/// The stock at `time` cut by every move before it from the start, nothing kept on the way.
+fn from_the_start(run: &Simulation, time: f64) -> BlockLeft {
+    let mut left = run.stock_at(0.0, None).left().clone();
+    for one in run.runs() {
+        for stretch in one.clocked.stretches() {
+            let gone = time - stretch.start;
+            // a flight that says nothing cuts nothing
+            if gone > 0.0 && stretch.spent == Spent::Feed {
+                left.cut(&Sweep3::new(stretch.course, one.cutter.swept()).upto(gone / stretch.takes));
+            }
+        }
+    }
+    left
+}
+
+/// The farthest the stock `got` stands from `wanted`, on one grid.
+fn off(got: &StockAt, wanted: &BlockLeft) -> f32 {
+    heights(got.left()).iter().zip(heights(wanted)).map(|(one, other)| (one - other).abs()).fold(0.0, f32::max)
+}
+
+#[test]
+fn the_stock_left_stands_where_the_operations_of_the_setup_leave_it() {
+    let bench = bench(SetupSide::Top);
+    let run = bench.run(&[bench.wall(), bench.pocket(), bench.hole()]);
+    assert!(run.left_out().is_empty(), "{:?}", run.left_out());
+    assert!(run.events().is_empty(), "{:?}", run.events());
+    let end = run.stock_at(run.total(), None).left().clone();
+    let cases = [
+        ("outside the wall", Point2 { x: -1.0, y: 10.0 }, -11.0),
+        ("the corner of the part, where the round mill of the pocket does not reach", Point2 { x: 0.3, y: 0.3 }, 0.0),
+        ("the floor of the pocket", Point2 { x: 5.0, y: 5.0 }, -4.0),
+        ("the hole", Point2 { x: 10.0, y: 10.0 }, -11.0),
+        ("the edge of the hole", Point2 { x: 12.8, y: 10.0 }, -11.0),
+        ("beside the hole", Point2 { x: 13.2, y: 10.0 }, -4.0),
+    ];
+    for (what, at, wanted) in cases {
+        let left = bench.under_top(&end, at);
+        assert!((left - wanted).abs() < 1e-3, "{what}: {left} of {wanted}");
+    }
+    assert!((run.total() - run.runs().iter().map(|one| one.clocked.total()).sum::<f64>()).abs() < 1e-9);
+}
+
+#[test]
+fn a_setup_turned_over_is_run_from_its_own_side() {
+    let bench = bench(SetupSide::Bottom);
+    let run = bench.run(&[bench.wall()]);
+    let end = run.stock_at(run.total(), None).left().clone();
+    for (at, wanted) in [(Point2 { x: 10.0, y: 10.0 }, 0.0), (Point2 { x: 10.0, y: -1.0 }, -11.0)] {
+        let left = bench.under_top(&end, at);
+        assert!((left - wanted).abs() < 1e-3, "{at:?}: {left} of {wanted}");
+    }
+}
+
+#[test]
+fn a_flight_through_material_and_a_mill_fed_straight_down_are_named_once_with_their_operation() {
+    let bench = bench(SetupSide::Top);
+    let named = |run: &Simulation| run.events().iter().map(|one| one.kind).collect::<Vec<_>>();
+    // two lines with the flight between them 1 mm under the top of the stock, and the same flight over it; the flight
+    // across and the one let down after it are named once
+    let low = bench.run(&[bench.grooves(&[across(4.0), across(16.0)], -1.0)]);
+    assert!(low.left_out().is_empty(), "{:?}", low.left_out());
+    let (flight, plunge) = (SimEventKind::RapidInStock, SimEventKind::PlungeInStock);
+    assert_eq!(named(&low), [flight, plunge, flight, plunge]);
+    let high = bench.run(&[bench.grooves(&[across(4.0), across(16.0)], 3.0)]);
+    assert_eq!(named(&high), [SimEventKind::PlungeInStock, SimEventKind::PlungeInStock]);
+    let alone = bench.run(&[bench.wall(), bench.grooves(&[across(10.0)], 3.0)]);
+    assert_eq!(named(&alone), [SimEventKind::PlungeInStock], "one mill fed down once");
+    assert_eq!(alone.events()[0].operation, OperationId::of_raw(4));
+    let time = alone.events()[0].time;
+    let at = alone.cutter_at(time).expect("the cutter");
+    assert_eq!((at.operation, at.spent), (OperationId::of_raw(4), Spent::Feed));
+}
+
+#[test]
+fn an_operation_whose_path_is_refused_is_left_out_with_its_reason_and_the_others_run() {
+    let bench = bench(SetupSide::Top);
+    let mut stale = bench.wall();
+    if let OperationKind::Contour(record) = &mut stale.asked.kind {
+        record.chains = vec![ChainTaken { imports: 9, ..chain(bench.part, 4) }];
+    }
+    let run = bench.run(&[stale, bench.pocket()]);
+    let left_out: Vec<&CamRefusal> = run.left_out().iter().map(|one| &one.refusal).collect();
+    assert_eq!(left_out, [&CamRefusal::ChainNotOfCopy]);
+    assert_eq!(run.runs().iter().map(|one| one.operation).collect::<Vec<_>>(), [OperationId::of_raw(2)]);
+    // a setup of no operation: the stock whole, no cutter, no time
+    let idle = bench.run(&[]);
+    assert!(idle.cutter_at(1.0).is_none() && idle.total() <= 0.0);
+    assert!(idle.stock_at(5.0, None).time() <= 0.0);
+}
+
+/// The stock at any share of the run, after one at an earlier share.
+#[test]
+fn the_stock_at_any_time_is_what_every_move_before_it_leaves() {
+    let bench = bench(SetupSide::Top);
+    let run = bench.run(&[bench.wall(), bench.pocket(), bench.hole()]);
+    let config = ProptestConfig { cases: 12, failure_persistence: None, ..ProptestConfig::default() };
+    let checked = TestRunner::new(config).run(&(0.0..=1.0_f64, 0.0..=1.0_f64), |(share, earlier)| {
+        let time = share * run.total();
+        let wanted = from_the_start(&run, time);
+        let jumped = run.stock_at(time, None);
+        prop_assert!(off(&jumped, &wanted) < 1e-4, "a jump to {time} leaves another stock");
+        // played on from an earlier time, and asked back from a later one
+        let held = run.stock_at(earlier * time, None);
+        let played = run.stock_at(time, Some(&held));
+        prop_assert!(off(&played, &wanted) < 1e-4, "played on to {time} leaves another stock");
+        let back = run.stock_at(earlier * time, Some(&played));
+        prop_assert!(off(&back, held.left()) < 1e-4, "a step back keeps what was cut later");
+        prop_assert!((jumped.time() - time).abs() < 1e-9);
+        Ok(())
+    });
+    checked.expect("the stock at any time");
+}
+
+/// Lines ending over the middles of cells, whose walls pass through the middles of other cells: the cutter going up at
+/// the end of each stands against that wall.
+#[test]
+fn a_cutter_going_up_from_the_end_of_its_cut_flies_through_nothing() {
+    let bench = bench(SetupSide::Top);
+    let ends: Vec<Segment2> = (0..60)
+        .map(|step| {
+            let off = 0.025 + f64::from(step) * 0.05;
+            Segment2 { from: Point2 { x: 6.0, y: 5.0 + off }, to: Point2 { x: 9.0 + off, y: 5.0 + off } }
+        })
+        .collect();
+    for line in ends {
+        let run = bench.run(&[bench.grooves(&[line], 3.0)]);
+        let named: Vec<SimEventKind> = run.events().iter().map(|one| one.kind).collect();
+        assert_eq!(named, [SimEventKind::PlungeInStock], "the line to {:?}", line.to);
+    }
+}
+
+#[test]
+fn a_jump_to_any_time_cuts_a_little_of_the_work_again() {
+    let bench = bench(SetupSide::Top);
+    let asked = [bench.wall(), bench.pocket(), bench.hole()];
+    let whole = counted(|| bench.run(&asked));
+    let swept = |done: WorkDone| done.of(WorkKind::CellSwept);
+    let all = swept(whole.work);
+    // the stock is kept every million cells, and one move more is cut again
+    let most = 1_250_000;
+    assert!(all > 2 * most, "a work of {all} cells says nothing of a jump");
+    for step in 0..=20_u32 {
+        let time = whole.answer.total() * f64::from(step) / 20.0;
+        let jump = swept(counted(|| whole.answer.stock_at(time, None)).work);
+        assert!(jump <= most, "a jump to {time} tries {jump} cells of {all}");
+    }
+}
+
+#[test]
+fn a_stock_of_another_run_is_not_cut_on() {
+    let bench = bench(SetupSide::Top);
+    let cut = bench.run(&[bench.wall()]);
+    let grooved = bench.run(&[bench.grooves(&[across(10.0)], 3.0)]);
+    let time = 0.5 * grooved.total().min(cut.total());
+    let held = cut.stock_at(time, None);
+    let wanted = grooved.stock_at(2.0 * time, None);
+    assert!(off(&grooved.stock_at(2.0 * time, Some(&held)), wanted.left()) < 1e-4);
+    assert!(off(&held, wanted.left()) > 1.0, "the two runs leave one stock and say nothing");
+}
+
+#[test]
+fn a_setup_whose_stock_has_no_height_is_refused() {
+    let mut bench = bench(SetupSide::Top);
+    bench.setup.stock.max.z = bench.setup.stock.min.z;
+    let refused = simulate(SimAsk { setup: bench.setup, operations: &[], rates: rates() }).map(|run| run.total());
+    assert_eq!(refused, Err(CamRefusal::Block { block: BlockRefusal::NoBox }));
+}

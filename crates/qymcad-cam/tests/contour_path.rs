@@ -137,7 +137,7 @@ fn against(p: Point3, square: Square, placed: Placement, zero: Point3) -> Agains
         let world = placed.point(top().lift(q));
         Point2 { x: world.x - zero.x, y: world.y - zero.y }
     });
-    let at = Point2 { x: p.x, y: p.y };
+    let at = p.flat();
     let lines: Vec<Segment2> = (0..4).map(|k| Segment2 { from: c[k], to: c[(k + 1) % 4] }).collect();
     let off = lines.iter().map(|line| Curve::Line(*line).nearest(at).point.distance(at)).fold(f64::INFINITY, f64::min);
     // the sum of the turns the sides make seen from the point: a whole turn inside, none outside

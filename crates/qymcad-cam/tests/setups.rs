@@ -55,13 +55,13 @@ proptest! {
             prop_assert_eq!(laid.stock, wanted);
             let s = laid.stock;
             let at = match zero {
-                ZeroAt::TopCorner(TopCorner::FrontLeft) => Point2 { x: s.min.x, y: s.min.y },
+                ZeroAt::TopCorner(TopCorner::FrontLeft) => s.min.flat(),
                 ZeroAt::TopCorner(TopCorner::FrontRight) => Point2 { x: s.max.x, y: s.min.y },
                 ZeroAt::TopCorner(TopCorner::BackLeft) => Point2 { x: s.min.x, y: s.max.y },
-                ZeroAt::TopCorner(TopCorner::BackRight) => Point2 { x: s.max.x, y: s.max.y },
+                ZeroAt::TopCorner(TopCorner::BackRight) => s.max.flat(),
                 ZeroAt::TopCentre => Point2 { x: f64::midpoint(s.min.x, s.max.x), y: f64::midpoint(s.min.y, s.max.y) },
             };
-            let off = Point2 { x: laid.zero.x, y: laid.zero.y }.distance(at);
+            let off = laid.zero.flat().distance(at);
             prop_assert!(off <= tol::SAME_POINT.mm, "{zero:?}: {:?}", laid.zero);
             prop_assert!((laid.zero.z - s.max.z).abs() <= tol::SAME_POINT.mm, "the zero is off the top");
         }

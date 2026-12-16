@@ -47,7 +47,11 @@ that operation (`CamSection::steps_around`). Making, changing and removing a set
 the section too, through the same `apply`; a setup removed takes its rows of the plan, a part a setup machines is not
 taken out. The path of an operation is computed from its record, its setup and the parts it cuts (`OperationParts`;
 `operation_path`, by its kind), never kept: a chain not level in the setup or of an earlier copy is refused. Every
-refusal is a `CamRefusal` said in words.
+refusal is a `CamRefusal` said in words. The work of a setup is run without a machine (`simulate`): its operations in
+the order of the plan, each cutting what the ones before it left of the stock, with where the cutter stands and what is
+left at any time, how long the work takes, and the flights through material and the mills fed straight down into it
+named with their operation; an operation whose path is refused is left out with its reason. What happens between two
+operations, each a program of its own, is neither timed nor checked.
 
 ## Doors
 - `CamId`, `CamId::raw`, `CamId::of_raw`, `PartRecord`, `SetupRecord`, `OperationRecord` - the id of a part, a setup or an operation, given once by the section
@@ -63,6 +67,9 @@ refusal is a `CamRefusal` said in words.
 - `contour_path`, `PathInput`, `pocket_path`, `PocketInput`, `PathOf` - the path of a contour and of a pocket: its chain (and the islands of a pocket) carried from the copy into the XY plane of its setup, the heights resolved against the stock, the chain and the zero, the 2D profile or the 2D pocket of `qymcad-toolpath` run; read through `operation_path`
 - `DrillRecord`, `DrillRecord::of`, `DrillRecord::holes_refused`, `DrillRecord::values`, `DrillValues`, `HolesTaken`, `HoleTaken`, `HoleEndKept`, `DrillCycleKind`, `DrillCycleKind::by_depth`, `DeepHole`, `HolesTaken::deepest`, `DrillHeights`, `DrillBottom`, `DrillRates`, `DrillRates::DEFAULT`, `CycleBack`, `drill_cycles`, `DrillInput`, `DrillCycles` - the drilling and its cycles: the holes carried into the setup, checked down its Z, ordered and cut into cycles by `qymcad-toolpath`
 - `EngraveRecord`, `EngraveRecord::of`, `EngraveRecord::job_values`, `CurvesTaken`, `CurvesTaken::contours`, `CurveRun`, `SketchSource`, `SketchPick`, `SketchPick::of`, `SketchPick::id`, `runs_print`, `FIRST_DEPTH` - the engraving: the curves of a sketch as taken, cut along at a depth below them
+- `simulate`, `SimAsk`, `SimOperation`, `Simulation`, `Simulation::total`, `Simulation::runs`, `SimRun`, `Simulation::events`, `SimEvent`, `SimEventKind`, `Simulation::left_out`, `SimLeftOut`, `Simulation::cutter_at`, `CutterAt`, `Simulation::stock_at`, `StockAt`, `StockAt::time`, `StockAt::left` - THE work of a setup run without a machine: what is left of the stock and where the cutter stands at any time
+- `PathOf::clocked` - the path of an operation against the clock
+- `SetupLaid::stock_seen` - the box of the stock in the axes of the setup
 - `Fingerprint`, `Drift`, `Seen`, `drift` - whether a part changed in the CAD since it was copied, or was only rebuilt
 - `read_section`, `write_section`, `SECTION_VERSION` - the main bytes of the section, with their own version
 - `CamRefusal` - why, in words

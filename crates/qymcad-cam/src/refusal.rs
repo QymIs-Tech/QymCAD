@@ -192,6 +192,11 @@ pub enum CamRefusal {
         /// Why, in the toolpath's words.
         pocket: qymcad_toolpath::PocketRefusal,
     },
+    /// The stock of the setup is not laid to be cut in a simulation.
+    Block {
+        /// Why, in the toolpath's words.
+        block: qymcad_toolpath::BlockRefusal,
+    },
     /// A value of an operation the toolpath does not take.
     Value {
         /// Why, in the toolpath's words.
@@ -263,6 +268,7 @@ impl Said for CamRefusal {
             CamRefusal::ChainNotLevel => Phrase::new(key!("cam-chain-not-level")),
             CamRefusal::Path { path } => path.phrase(),
             CamRefusal::Pocket { pocket } => pocket.phrase(),
+            CamRefusal::Block { block } => block.phrase(),
             CamRefusal::Value { value } => value.phrase(),
             CamRefusal::Newer { found, reads } => Phrase::new(key!("cam-section-newer"))
                 .with("found", Arg::count(*found))
@@ -319,6 +325,7 @@ impl Said for CamRefusal {
             CamRefusal::Path { path } => path.tone(),
             CamRefusal::Pocket { pocket } => pocket.tone(),
             CamRefusal::Moves { moves } => moves.tone(),
+            CamRefusal::Block { block } => block.tone(),
             CamRefusal::Unreadable | CamRefusal::Unwritable | CamRefusal::NoMoreIds => Tone::Error,
         }
     }

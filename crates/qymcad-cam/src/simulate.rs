@@ -1,0 +1,342 @@
+//! THE WORK OF A SETUP RUN WITHOUT A MACHINE: its operations in the order of the plan, each cutting what the ones
+//! before it left of the stock. The one job owned here: where the cutter stands at a time, what is left of the stock
+//! then, how long the work takes and what goes wrong on the way. The moves are those the program is written from
+//! ([`operation_path`]). Every operation is a program of its own, and where the machine stands between two of them
+//! nobody here knows: a change of tool and the way to the first place of a path are neither timed nor checked.
+
+use std::sync::Arc;
+
+use qymcad_math::{Box3, Length, Point3, tol};
+use qymcad_toolpath::{
+    AxisFeeds, BlockAsk, BlockLeft, BlockRefusal, Clocked, CutDone, CutterShape, CutterSwept, DrillCycle, Spent,
+    Stretch, Sweep3,
+};
+
+use crate::{
+    CamRefusal, OperationDraft, OperationId, OperationInput, OperationParts, PathOf, PathWork, SetupLaid,
+    operation_path,
+};
+
+/// How many cells of the longer side of the stock its grid has: a part of 100 mm is cut in cells of 0.1 mm.
+const CELLS_ALONG: f64 = 1000.0;
+/// The finest cell, mm: under it the steps of the walls are finer than the sag the path is drawn with.
+const FINEST_CELL: f64 = 0.05;
+/// How many cells are tried between two places the stock is kept whole at: a jump to any time cuts as many again at
+/// most, and one move - 0.11 s in a release build.
+const CELLS_BETWEEN: u64 = 1_000_000;
+/// How much material a flight may touch and say nothing, mm, under the cutter and at its side: a surface cut before is
+/// met again to the rounding of its height, 8e-6 at 100 mm, and the wall of a cut to the rounding of its end, so a
+/// cutter flies a hair narrower than it cuts.
+const TOUCHED: f64 = 1e-3;
+
+/// An operation to run: the row it is, what it asks and the parts it cuts.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SimOperation {
+    /// The row.
+    pub id: OperationId,
+    /// What it asks, its tool whole.
+    pub asked: OperationDraft,
+    /// The parts its records name ([`OperationParts::of`]).
+    pub parts: OperationParts,
+}
+
+/// What a simulation is run from.
+#[derive(Clone, Copy, Debug)]
+pub struct SimAsk<'a> {
+    /// The setup as it stands: its stock and its axes.
+    pub setup: SetupLaid,
+    /// Its operations, in the order of the plan.
+    pub operations: &'a [SimOperation],
+    /// How fast the machine goes through the air.
+    pub rates: AxisFeeds,
+}
+
+/// An operation run: when it starts and its path against the clock.
+#[derive(Clone, Debug)]
+pub struct SimRun {
+    /// The row it is.
+    pub operation: OperationId,
+    /// The cutter.
+    pub cutter: CutterShape,
+    /// When it starts, seconds from the start of the setup.
+    pub start: f64,
+    /// Its path against the clock of the setup.
+    pub clocked: Clocked,
+}
+
+/// An operation left out of the run, its path refused.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SimLeftOut {
+    /// The row it is.
+    pub operation: OperationId,
+    /// Why.
+    pub refusal: CamRefusal,
+}
+
+/// What goes wrong in a run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SimEventKind {
+    /// The cutter flies through material.
+    RapidInStock,
+    /// A cutter that does not cut at its centre is fed straight down into material.
+    PlungeInStock,
+}
+
+/// One thing gone wrong: what, in which operation and when.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SimEvent {
+    /// What.
+    pub kind: SimEventKind,
+    /// The row of the operation.
+    pub operation: OperationId,
+    /// When the move starts, seconds from the start of the setup: the cutter asked for then is on it.
+    pub time: f64,
+}
+
+/// THE STOCK AS IT IS LEFT AT A TIME of one run ([`Simulation::stock_at`]).
+#[derive(Clone, Debug)]
+pub struct StockAt {
+    time: f64,
+    left: BlockLeft,
+    of: Arc<RunMark>,
+}
+
+/// What tells a run from any other: every one has a mark of its own.
+#[derive(Debug)]
+struct RunMark;
+
+/// Where the cutter stands at a time.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CutterAt {
+    /// The row of the operation it runs.
+    pub operation: OperationId,
+    /// The cutter.
+    pub cutter: CutterShape,
+    /// The place of its lowest point on its axis, in the axes of the setup.
+    pub place: Point3,
+    /// What it does.
+    pub spent: Spent,
+}
+
+/// A SETUP RUN: its operations against the clock, the stock kept whole at places of the run close enough for a jump
+/// to any time to cut little again, and what goes wrong.
+#[derive(Clone, Debug)]
+pub struct Simulation {
+    runs: Vec<SimRun>,
+    whole: StockAt,
+    /// In the order of time.
+    kept: Vec<StockAt>,
+    events: Vec<SimEvent>,
+    left_out: Vec<SimLeftOut>,
+    total: f64,
+}
+
+/// A run being made: the stock as it is cut on and the cells tried since it was last kept.
+struct Running {
+    now: StockAt,
+    tried: u64,
+    kept: Vec<StockAt>,
+    events: Vec<SimEvent>,
+}
+
+/// THE SETUP `ask` RUN from its first operation to its last. An operation whose path is refused is left out and named
+/// with its reason ([`Simulation::left_out`]); the others run.
+///
+/// # Errors
+///
+/// [`CamRefusal::Block`] for a stock that lays no grid.
+pub fn simulate(ask: SimAsk<'_>) -> Result<Simulation, CamRefusal> {
+    let whole = whole_stock(ask.setup)?;
+    let mut running = Running { now: whole.clone(), tried: 0, kept: Vec::new(), events: Vec::new() };
+    let mut runs: Vec<SimRun> = Vec::new();
+    let mut left_out = Vec::new();
+    let mut total = 0.0;
+    for one in ask.operations {
+        let OperationDraft { kind, tool, .. } = &one.asked;
+        let path = match operation_path(OperationInput { kind, tool, setup: ask.setup, parts: &one.parts }) {
+            Ok(path) => path,
+            Err(refusal) => {
+                left_out.push(SimLeftOut { operation: one.id, refusal });
+                continue;
+            }
+        };
+        let clocked = path.clocked(ask.rates).starting(total);
+        let run = SimRun { operation: one.id, cutter: tool.record.shape, start: total, clocked };
+        running.run(&run);
+        total += run.clocked.total();
+        runs.push(run);
+    }
+    Ok(Simulation { runs, whole, kept: running.kept, events: running.events, left_out, total })
+}
+
+impl PathOf {
+    /// THE PATH AGAINST THE CLOCK of a machine that flies at `rates`: its moves, or its cycles with their pauses.
+    #[must_use]
+    pub fn clocked(&self, rates: AxisFeeds) -> Clocked {
+        match &self.work {
+            PathWork::Moves(toolpath) => toolpath.clocked(rates),
+            PathWork::Cycles(cycles) => DrillCycle::clocked(&cycles.cycles, cycles.feeds, rates),
+        }
+    }
+}
+
+/// The stock of `setup` untouched.
+fn whole_stock(setup: SetupLaid) -> Result<StockAt, CamRefusal> {
+    let refused = |block: BlockRefusal| CamRefusal::Block { block };
+    let Box3::Spanned(span) = setup.stock_seen() else { return Err(refused(BlockRefusal::NoBox)) };
+    let longest = (span.max.x - span.min.x).max(span.max.y - span.min.y);
+    let cell = Length::mm((longest / CELLS_ALONG).max(FINEST_CELL));
+    let left = BlockLeft::whole(BlockAsk { span, cell }).map_err(refused)?;
+    Ok(StockAt { time: 0.0, left, of: Arc::new(RunMark) })
+}
+
+impl SimRun {
+    /// The sweep of the cutter along the whole of `stretch`.
+    fn swept(&self, stretch: &Stretch) -> Sweep3 {
+        let cutter = self.cutter.swept();
+        let cutter = match stretch.spent {
+            Spent::Air => CutterSwept { radius: Length::mm((cutter.radius.mm - TOUCHED).max(0.0)), ..cutter },
+            Spent::Feed | Spent::Pause => cutter,
+        };
+        Sweep3::new(stretch.course, cutter)
+    }
+
+    /// The sweep of the cutter along `stretch` as far as it has gone by `time`.
+    fn swept_by(&self, stretch: &Stretch, time: f64) -> Sweep3 {
+        let whole = self.swept(stretch);
+        if time >= stretch.start + stretch.takes {
+            return whole;
+        }
+        whole.upto((time - stretch.start) / stretch.takes)
+    }
+}
+
+impl StockAt {
+    /// Seconds from the start of the setup.
+    #[must_use]
+    pub fn time(&self) -> f64 {
+        self.time
+    }
+
+    /// What is left, in the axes of the setup.
+    #[must_use]
+    pub fn left(&self) -> &BlockLeft {
+        &self.left
+    }
+}
+
+impl Running {
+    /// One operation cut, its events noted: one for moves in a row that go wrong alike.
+    fn run(&mut self, run: &SimRun) {
+        let mut last: Option<SimEventKind> = None;
+        for stretch in run.clocked.stretches() {
+            let done = self.now.left.cut(&run.swept(stretch));
+            let wrong = wrong_with(stretch, run.cutter, done);
+            if let Some(kind) = wrong.filter(|kind| last != Some(*kind)) {
+                self.events.push(SimEvent { kind, operation: run.operation, time: stretch.start });
+            }
+            last = wrong;
+            self.now.time = stretch.start + stretch.takes;
+            self.tried += u64::from(done.tried);
+            if self.tried >= CELLS_BETWEEN {
+                self.kept.push(self.now.clone());
+                self.tried = 0;
+            }
+        }
+    }
+}
+
+/// What goes wrong on `stretch`, which took `done` off the stock.
+fn wrong_with(stretch: &Stretch, cutter: CutterShape, done: CutDone) -> Option<SimEventKind> {
+    if done.deepest <= TOUCHED {
+        return None;
+    }
+    let way = stretch.course.to() - stretch.course.from();
+    let straight_down = way.z < 0.0 && way.x.hypot(way.y) <= tol::SAME_POINT.mm;
+    match stretch.spent {
+        Spent::Air => Some(SimEventKind::RapidInStock),
+        Spent::Feed => (straight_down && !cutter.cuts_at_centre()).then_some(SimEventKind::PlungeInStock),
+        Spent::Pause => None,
+    }
+}
+
+impl Simulation {
+    /// How long the work takes, seconds.
+    #[must_use]
+    pub fn total(&self) -> f64 {
+        self.total
+    }
+
+    /// The operations run, in order.
+    #[must_use]
+    pub fn runs(&self) -> &[SimRun] {
+        &self.runs
+    }
+
+    /// What goes wrong, in the order of time.
+    #[must_use]
+    pub fn events(&self) -> &[SimEvent] {
+        &self.events
+    }
+
+    /// The operations left out, their paths refused.
+    #[must_use]
+    pub fn left_out(&self) -> &[SimLeftOut] {
+        &self.left_out
+    }
+
+    /// The run and the stretch the work stands in `time` seconds from its start, held between its two ends.
+    fn standing(&self, time: f64) -> Option<Standing<'_>> {
+        let run = self.runs.iter().rev().find(|run| run.start <= time).or(self.runs.first())?;
+        // an operation of no move has no stretch: the one before it stands
+        let run = if run.clocked.stretches().is_empty() {
+            self.runs.iter().rev().find(|other| other.start <= run.start && !other.clocked.stretches().is_empty())?
+        } else {
+            run
+        };
+        let moment = run.clocked.at(time)?;
+        let stretch = run.clocked.stretches().get(moment.stretch)?;
+        Some(Standing { run, stretch, share: moment.share })
+    }
+
+    /// WHERE THE CUTTER STANDS `time` seconds from the start, held between the two ends of the work; `None` for a
+    /// setup of no move.
+    #[must_use]
+    pub fn cutter_at(&self, time: f64) -> Option<CutterAt> {
+        let Standing { run, stretch, share } = self.standing(time)?;
+        Some(CutterAt {
+            operation: run.operation,
+            cutter: run.cutter,
+            place: stretch.course.at(share),
+            spent: stretch.spent,
+        })
+    }
+
+    /// WHAT IS LEFT OF THE STOCK `time` seconds from the start, held between the two ends of the work: cut on from
+    /// `held` when that is of this run and the nearest before it, as a run played on is, else from the nearest place
+    /// kept. A move cut to a share and then whole leaves what the whole leaves.
+    #[must_use]
+    pub fn stock_at(&self, time: f64, held: Option<&StockAt>) -> StockAt {
+        let time = time.min(self.total).max(0.0);
+        let before = self.kept.iter().take_while(|kept| kept.time <= time).last().unwrap_or(&self.whole);
+        let ours = |held: &&StockAt| Arc::ptr_eq(&held.of, &self.whole.of);
+        let from = held.filter(ours).filter(|held| held.time <= time && held.time >= before.time).unwrap_or(before);
+        let mut now = from.clone();
+        for run in self.runs.iter().filter(|run| run.start < time) {
+            for stretch in run.clocked.stretches() {
+                if stretch.start + stretch.takes >= from.time && stretch.start < time {
+                    let _done = now.left.cut(&run.swept_by(stretch, time));
+                }
+            }
+        }
+        now.time = time;
+        now
+    }
+}
+
+/// The run and the stretch the work stands in, and how far along the stretch.
+struct Standing<'a> {
+    run: &'a SimRun,
+    stretch: &'a Stretch,
+    share: f64,
+}

@@ -280,7 +280,7 @@ struct ShelfGroup<'a> {
 /// Where the arrow of the top margin stands in the axes of the setup: on the face of the stock toward the spindle, over
 /// its middle across, a quarter of its depth in from its back.
 fn top_arrow_at(laid: SetupLaid) -> Point3 {
-    let seen = match Box3::Spanned(laid.stock).placed(laid.frame.inverse()) {
+    let seen = match laid.stock_seen() {
         Box3::Spanned(seen) => seen,
         Box3::Empty => return Point3::ORIGIN,
     };
