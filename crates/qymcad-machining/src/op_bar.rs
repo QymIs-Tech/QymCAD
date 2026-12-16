@@ -8,6 +8,7 @@ use qymcad_tool::{Derived, FieldKey, ModeIs, ModeKey, ToolRead, ToolSpec, ToolSt
 use qymcad_toolpath::CutterUse;
 
 use crate::kept::OwnSection;
+use crate::kit::KitAt;
 use crate::op_setup::SetupChoice;
 use crate::tools::{ToolsOffered, live, table_key, with_tool_group};
 
@@ -36,17 +37,13 @@ impl OpBar {
         let Ok(section) = own.held_in(read.doc) else { return derived };
         let offered = ToolsOffered { section: &section, shelves: read.shelves, job: self.job };
         let tools = live(&self.tool, offered, state.choice(&self.tool));
-        Derived { choices: vec![tools, self.setup.live(&section, state)], ..derived }
+        let derived = Derived { choices: vec![tools, self.setup.live(&section, state)], ..derived };
+        self.setup.stood(derived, state, read, own)
     }
 
-    /// Word of the setup an operation goes into past the active one ([`SetupChoice::elsewhere`]).
-    pub(crate) fn elsewhere(
-        &self,
-        state: &ToolState,
-        section: &qymcad_cam::CamSection,
-        goes: qymcad_cam::SetupId,
-    ) -> Option<qymcad_phrase::Notice> {
-        self.setup.elsewhere(state, section, goes)
+    /// What every preview of an operation starts from: the setup it goes into ([`SetupChoice::shown_in`]).
+    pub(crate) fn shown_in(&self, state: &ToolState, section: &qymcad_cam::CamSection, goes: KitAt<'_>) -> Derived {
+        self.setup.shown_in(state, section, goes)
     }
 
     /// What is chosen in the two, as a request carries it.

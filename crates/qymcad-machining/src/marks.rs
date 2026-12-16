@@ -20,7 +20,7 @@ use qymcad_view::{ArrowAt, Camera, ScreenVec};
 use crate::derived::Seen;
 use crate::kept::OwnSection;
 use crate::kit::{KitAt, controller_of};
-use crate::path_view::{aside, path_seen};
+use crate::path_view::{aside, path_seen, setup_measured};
 use crate::picked::{PathLook, PlanPicked};
 
 /// The number of the layout of the setups among the layouts drawn over the view: the tool's handles are 1, the
@@ -61,6 +61,11 @@ impl SetupMarks {
         let changed = view.reopened.and_then(crate::named::record_of::<qymcad_cam::SetupId>).map(|named| named.id);
         for entry in section.setups().filter(|entry| Some(entry.id) != changed) {
             let Ok(laid) = section.measured(entry.setup) else { continue };
+            // a setup of the other side of the parts is cut with them turned: its stock and its zero would hang under
+            // the table here
+            if !stands_up(camera, laid) {
+                continue;
+            }
             // a stock being cut stands in place of its box
             if view.laid_by == LaidBy::Workbench {
                 marks.extend(stock_veil(laid.stock));
@@ -75,6 +80,10 @@ impl SetupMarks {
         let picked = PlanPicked::of(view.selection.items(), own);
         let mut bright = Vec::new();
         for entry in section.worked().filter(|entry| Some(entry.id) != changed) {
+            let up = setup_measured(entry.op.setup, &section).is_ok_and(|laid| stands_up(camera, laid));
+            if !up {
+                continue;
+            }
             let Seen::Ready(found) = path_seen(entry.op, &section, view.facts) else { continue };
             match picked.looks(entry) {
                 PathLook::Bright => bright.extend(found.runs.iter().cloned()),
@@ -85,6 +94,12 @@ impl SetupMarks {
         marks.extend(bright);
         (!marks.is_empty()).then_some(SetupMarks { marks })
     }
+}
+
+/// Whether a setup laid as `laid` stands up in the view of `camera`: turned as the view is seated
+/// ([`crate::laid::seat_of`]).
+fn stands_up(camera: &Camera, laid: SetupLaid) -> bool {
+    camera.frame.rotation == laid.frame.rotation
 }
 
 /// What the work offset of `setup` is called: by the word its controller writes it with, as the display of the machine

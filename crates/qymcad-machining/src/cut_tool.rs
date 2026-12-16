@@ -36,6 +36,7 @@ use crate::cuts::{
     CutIn, CutSort, DEPTH, DIAMETER, INSIDE, OperationAsked, STEP, STEPOVER, bottom_offered, operation_asked,
 };
 use crate::kept::OwnSection;
+use crate::kit::KitAt;
 use crate::named::{RowSort, kind_of, record_of};
 use crate::op_bar::OpBar;
 use crate::op_layout::lay_in_sections;
@@ -180,8 +181,7 @@ impl CutTool {
         };
         let Drafted { asked, held } = drafted;
         let op = asked.operation();
-        let mut derived = Derived::default();
-        derived.says.extend(self.bar.elsewhere(state, &held, op.setup));
+        let mut derived = self.bar.shown_in(state, &held, KitAt::of_read(read, &self.section, op.setup));
         let laid = held.setup(asked.setup).and_then(|setup| held.measured(setup).ok());
         let cut = op.kind.cut();
         let placed = cut.and_then(|cut| held.part(cut.curves.part)).map(|part| part.placed);

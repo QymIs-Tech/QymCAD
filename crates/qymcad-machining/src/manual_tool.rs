@@ -136,7 +136,10 @@ impl Tool for ManualTool {
 
     fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
         match self.section.held_in(read.doc) {
-            Ok(section) => Derived { choices: vec![self.setup.live(&section, state)], ..Derived::default() },
+            Ok(section) => {
+                let derived = Derived { choices: vec![self.setup.live(&section, state)], ..Derived::default() };
+                self.setup.stood(derived, state, read, &self.section)
+            }
             Err(refusal) => Derived { says: vec![Notice::of(&refusal)], ..Derived::default() },
         }
     }

@@ -47,6 +47,19 @@ pub struct LaidPlate {
     pub thickness: Length,
     /// What it stands under.
     pub under: PlateUnder,
+    /// On which side of it.
+    pub side: PlateSide,
+}
+
+/// The side of what is laid a plate stands on, along the Z of the world.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum PlateSide {
+    /// Below: its top where the lowest of it stands.
+    #[default]
+    Below,
+    /// Above: its bottom where the highest of it stands - the table of parts turned over, drawn in a view turned over
+    /// with them.
+    Above,
 }
 
 /// What a plate stands under.
@@ -92,6 +105,7 @@ impl LaidPlate {
             }
         }
         self.thickness.mm.to_bits().hash(hasher);
+        self.side.hash(hasher);
         match self.under {
             PlateUnder::Bodies => 0_u8.hash(hasher),
             PlateUnder::Box(span) => {
@@ -103,12 +117,16 @@ impl LaidPlate {
         }
     }
 
-    /// THE BOX OF THE PLATE UNDER `over`, the box of what stands on it: its top at the bottom of `over`, `thickness`
-    /// deep, reaching in its plane as `reach` says.
+    /// THE BOX OF THE PLATE UNDER `over`, the box of what stands on it: against the face of `over` on the side it
+    /// stands on ([`PlateSide`]), `thickness` deep, reaching in its plane as `reach` says.
     #[must_use]
     pub fn span_under(&self, over: Span3) -> Span3 {
-        let bottom = over.min.z - self.thickness.mm;
-        let top = over.min.z;
+        let deep = self.thickness.mm;
+        let bottom = match self.side {
+            PlateSide::Below => over.min.z - deep,
+            PlateSide::Above => over.max.z,
+        };
+        let top = bottom + deep;
         match self.reach {
             PlateReach::AroundBodies { margin } => {
                 let x = margin.share * (over.max.x - over.min.x);

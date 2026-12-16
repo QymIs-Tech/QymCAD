@@ -222,11 +222,12 @@ What a workbench, or its tool in hand, lays in the view beside the bodies of the
 
 - `pub struct LaidBody` - A BODY A WORKBENCH LAYS IN THE VIEW: its mesh, faces and edges in its own frame, its edges as they are drawn, where it stands in the world and how it looks.
 - `pub struct LaidPlate` - A PLATE UNDER WHAT IS LAID: its top where the lowest of the laid bodies stands, `thickness` deep, reaching as `reach` says in its plane - the table a machining's parts stand on.
+- `pub enum PlateSide` - The side of what is laid a plate stands on, along the Z of the world.
 - `pub enum PlateUnder` - What a plate stands under.
 - `pub enum PlateReach` - How far a plate reaches in its plane.
 - `impl LaidPlate`
   - `pub(crate) fn hash_into(&self, hasher: &mut impl std::hash::Hasher)` - What keys the scene: the item and the bits of its numbers.
-  - `pub fn span_under(&self, over: Span3) -> Span3` - THE BOX OF THE PLATE UNDER `over`, the box of what stands on it: its top at the bottom of `over`, `thickness` deep, reaching in its plane as `reach` says.
+  - `pub fn span_under(&self, over: Span3) -> Span3` - THE BOX OF THE PLATE UNDER `over`, the box of what stands on it: against the face of `over` on the side it stands on ([`PlateSide`]), `thickness` deep, reaching in its plane as `reach` says.
 - `pub(crate) struct PlateMemo` - The plate drawn last, and the box it was drawn for: a plate under the same box is drawn once.
 - `pub(crate) fn plate_under(plate: LaidPlate, items: &[SceneItem], memo: &mut Option<PlateMemo>) -> Option<LaidBody>` - THE PLATE `plate` UNDER THE BODIES LAID among `items`, or under the box it names, made a laid body; from `memo` while the box is the same.
 - `pub enum LaidLook` - How a laid body looks: a colour of the palette or of the document, never one of the code.

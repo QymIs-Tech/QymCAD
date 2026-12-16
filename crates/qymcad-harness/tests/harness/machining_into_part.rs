@@ -10,7 +10,6 @@ use qymcad_math::{Point2, Point3};
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_tool::kit::BLOCK;
 use qymcad_tool::{Aim, FieldKey, code};
-use qymcad_view::StandardView;
 
 use crate::machining::{cut_pixels, pixels_of};
 
@@ -230,8 +229,8 @@ fn a_cut_of_a_part_turned_over_is_held_against_it_from_below() {
         case("a pocket to the face below", OVER, None),
         case("a pocket 4 into the part from below", OVER + 4.0, Some(Past::Face(OVER))),
     ];
-    let faults =
-        driver.looking_from(StandardView::Bottom, |driver| Ok(wrongly_said(driver, cases))).expect("looked at");
+    // the part lies on its table bottom up: the face below is the one seen from above
+    let faults = wrongly_said(&mut driver, cases);
     driver.quit();
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }

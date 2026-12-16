@@ -27,6 +27,7 @@ use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::cuts::{DEPTH, DIAMETER, OperationAsked, STEP};
 use crate::engraves::engrave_asked;
 use crate::kept::OwnSection;
+use crate::kit::KitAt;
 use crate::named::{OperationSort, RowSort, kind_of, record_of};
 use crate::op_bar::OpBar;
 use crate::op_layout::lay_in_sections;
@@ -73,8 +74,7 @@ impl EngraveTool {
             Err(refusal) => return Derived { says: vec![Notice::of(&refusal)], ..Derived::default() },
         };
         let op = drafted.asked.operation();
-        let mut derived = Derived::default();
-        derived.says.extend(self.bar.elsewhere(state, &drafted.held, op.setup));
+        let mut derived = self.bar.shown_in(state, &drafted.held, KitAt::of_read(read, &self.section, op.setup));
         if let OperationKind::Engrave(record) = &op.kind
             && record.heights.bottom.from == HeightFrom::Chain
         {

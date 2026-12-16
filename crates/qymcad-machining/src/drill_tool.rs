@@ -31,6 +31,7 @@ use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::cuts::OperationAsked;
 use crate::drills::{CYCLE, CycleChoice, DRILL_DIAMETER, DWELL, HOLES, PECK, drill_asked, same_diameter};
 use crate::kept::OwnSection;
+use crate::kit::KitAt;
 use crate::laid::copy_item;
 use crate::named::{OperationSort, RowSort, kind_of, record_of};
 use crate::op_bar::OpBar;
@@ -78,8 +79,7 @@ impl DrillTool {
         };
         let Drafted { asked, held } = drafted;
         let op = asked.operation();
-        let mut derived = Derived::default();
-        derived.says.extend(self.bar.elsewhere(state, &held, op.setup));
+        let mut derived = self.bar.shown_in(state, &held, KitAt::of_read(read, &self.section, op.setup));
         if let OperationKind::Drill(record) = &op.kind
             && let Some(hole) = record.holes.holes.first()
         {

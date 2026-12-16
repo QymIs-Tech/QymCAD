@@ -20,12 +20,15 @@ and your own controller files put in the folder of the controllers of your progr
 themselves - a file put there is read at the next start of the program, and one that does not read is said then. A new
 setup takes the machine and the controller of the active setup.
 
-## Cutting from the bottom
+## A part turned over on the table
 
-A part cut from both sides takes two setups. Choose **Cut from** on the bar: **The top** cuts the parts as they
-stood in the CAD; **The bottom (turned over)** turns them over about X on the table - the zero stands on the bottom of
-the stock, and the contours, pockets and holes of the bottom are cut from below. Make the second setup of the same
-parts from the bottom; a setup just made is the active one, and new operations go into it.
+A part cut from both sides takes two setups. Make the second setup of the same parts and choose **Part** on the bar:
+**Turned over**. The part turns over about X in the view and lies on the table as it will lie on the machine: its bottom
+up, the zero on it, the cutter over it. Pick and cut the contours, pockets and holes of that side as usual.
+**As in the CAD** leaves the part as it is drawn.
+
+The view shows the part as it lies in the active setup: make the first one active, and the part turns back. The stock,
+the zero and the paths of the other side are not drawn meanwhile. The simulation shows the setup it plays.
 
 ## The active setup
 

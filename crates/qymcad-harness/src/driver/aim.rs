@@ -173,14 +173,14 @@ impl Driver {
             if side == qymcad_view::StandardView::Home {
                 // home is the button beside the cube, not a place of it
                 let seen = self.view()?;
-                let cube = qymcad_view::CubeLayout::of(seen.clear, seen.camera.basis(), cube_size);
+                let cube = qymcad_view::CubeLayout::of(seen.clear, seen.camera.orbit.basis(), cube_size);
                 return self.click(qymcad_ui::pos_of(cube.home_button().centre()));
             }
             return Err(DriverError::NoCubeFace { side });
         };
         for _ in 0..CUBE_TURNS {
             let seen = self.view()?;
-            let cube = qymcad_view::CubeLayout::of(seen.clear, seen.camera.basis(), cube_size);
+            let cube = qymcad_view::CubeLayout::of(seen.clear, seen.camera.orbit.basis(), cube_size);
             // a place clicked where the cube shows it: its own middle lands on it, not on the home button under the
             // cube, which the corner below the home view reaches
             let home = cube.home_button();

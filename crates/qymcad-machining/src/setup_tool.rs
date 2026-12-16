@@ -20,19 +20,21 @@ use qymcad_tool::{
     HandleRate, HandleSpec, HitAnswer, IconId, LiveChoice, LiveChoices, Made, ModeCase, ModeChoice, ModeGroup, ModeIs,
     ModeKey, ModeOutcome, Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey, PreviewKind, Product,
     ProductKind, ProductSet, RefusalKind, Remember, ReopenTarget, Reopens, Reset, SectionOutcome, SectionRequest,
-    Shown, SlotFill, SlotKey, SlotPut, SlotSpec, SlotValue, TakenBy, Takes, TakesBefore, Tool, ToolContract, ToolRead,
-    ToolSpec, ToolStart, ToolState, Wanted, WorkbenchId, WrongAim, usual,
+    Shown, SlotFill, SlotKey, SlotPut, SlotSpec, SlotValue, Stand, TakenBy, Takes, TakesBefore, Tool, ToolContract,
+    ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WorkbenchId, WrongAim, usual,
 };
 use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::kept::OwnSection;
-use crate::laid::{CopiesRead, copies_alone, copy_item, hit_meant};
+use crate::kit::{KitAt, asked_with, machine_asked_of};
+use crate::laid::{CopiesRead, copies_alone, copy_item, hit_meant, stand_of};
 use crate::marks::stock_veil;
 use crate::named::{SetupSort, kind_of, put_of, record_of, reopened};
 use crate::section::CamStep;
 use crate::setups::{
-    CONTROLLER, FROM, MACHINE, NO_MACHINE, PARTS, SIDE, TOP, ZERO, asked, picked_copy, side_code, zero_code,
+    CONTROLLER, FROM, MACHINE, NO_MACHINE, PARTS, SIDE, TOP, ZERO, asked, machine_asked, picked_copy, side_code,
+    zero_code,
 };
 use crate::sketch_rows::KINDS;
 use crate::tool_parts::{FirstChoice, field_range};
@@ -244,11 +246,25 @@ impl SetupTool {
 
     /// THE SETUP THE TOOL HOLDS NOW, measured against the section: what the preview draws and where the arrows stand.
     /// `None` while the request waits, or the setup it asks is refused or does not measure.
-    fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Option<SetupLaid> {
+    fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Option<DraftedSetup> {
         let Draft::Ready(Product::Section(request)) = self.drafted_request(state, read) else { return None };
-        let setup = asked(&request, &self.section, &self.was(state, read)).ok()?;
-        self.section.held_in(read.doc).ok()?.measured(&setup).ok()
+        let was = self.was(state, read);
+        let setup = asked(&request, &self.section, &was).ok()?;
+        let laid = self.section.held_in(read.doc).ok()?.measured(&setup).ok()?;
+        let changed = reopened::<SetupId>(state.editing).map(|named| KitAt::of_read(read, &self.section, named.id));
+        // a machine the shelf cannot give is refused at Enter; until then the parts stand on a plate around them
+        let ask = asked_with(setup, machine_asked(&request, &was).as_ref(), read.shelves).ok();
+        let machine = ask.and_then(|ask| machine_asked_of(&ask, changed));
+        Some(DraftedSetup { laid, stand: stand_of(Some(laid), machine.as_ref()) })
     }
+}
+
+/// The setup the tool holds, not made yet.
+struct DraftedSetup {
+    /// Where its stock, its zero and its axes stand.
+    laid: SetupLaid,
+    /// How its parts stand on the table of the machine chosen.
+    stand: Stand,
 }
 
 /// THE GROUP OF THE MACHINE on the bar, first: the spec holds no machine, the take lists every machine of the shelf
@@ -507,7 +523,9 @@ impl Tool for SetupTool {
         let choices = self.live(state, read);
         let offered = ValueInput::Literal(self.top_offered(state, read).mm);
         let defaults = vec![FieldSet { field: self.top.clone(), input: offered }];
-        let Some(laid) = self.drafted(state, read) else { return Derived { choices, defaults, ..Derived::default() } };
+        let Some(DraftedSetup { laid, stand }) = self.drafted(state, read) else {
+            return Derived { choices, defaults, ..Derived::default() };
+        };
         let stock = laid.stock;
         let longest = (stock.max.x - stock.min.x).max(stock.max.y - stock.min.y).max(stock.max.z - stock.min.z);
         let inputs = stock_veil(stock)
@@ -533,7 +551,7 @@ impl Tool for SetupTool {
                 item: HandleItem::Whole,
             },
         ];
-        Derived { inputs, handles, choices, defaults, ..Derived::default() }
+        Derived { inputs, handles, choices, defaults, stand: Some(stand), ..Derived::default() }
     }
 
     /// The setup held, made as one request on the section; the section's own check judges it.

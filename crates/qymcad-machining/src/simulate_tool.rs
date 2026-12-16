@@ -21,7 +21,7 @@ use qymcad_tool::{
     Condition, ContextCase, ContextKind, Derived, Draft, Ends, FactKey, FieldAnchor, FieldCase, FieldDefault,
     FieldEntry, FieldKey, FieldOrigin, FieldSpec, FieldValue, Flow, Follow, Found, FrameHooks, Gesture, HitAnswer,
     ItemGlyph, Lit, Made, Memo, ModeCase, ModeChoice, ModeGroup, ModeIs, ModeKey, ModeOutcome, Moved, Naming, Outcome,
-    Pick, PressAnswer, PressKey, PressSpec, PreviewKind, ProductKind, Remember, ReopenTarget, Shown, SwitchCase,
+    Pick, PressAnswer, PressKey, PressSpec, PreviewKind, ProductKind, Remember, ReopenTarget, Shown, Stand, SwitchCase,
     SwitchIs, SwitchKey, SwitchLook, SwitchSpec, TakenBy, Tool, ToolContract, ToolLaid, ToolRead, ToolSpec, ToolStart,
     ToolState, Track, TrackMark, WorkbenchId, usual,
 };
@@ -31,7 +31,7 @@ use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::derived::Seen;
 use crate::kept::OwnSection;
 use crate::kit::{KitAt, RAPID_UNKNOWN, machine_of, rapid_rates};
-use crate::laid::{copy_of, table_under};
+use crate::laid::{copy_of, stand_in};
 use crate::named::operations_named;
 use crate::op_setup::SetupChoice;
 use crate::picked::{OnePicked, PlanPicked};
@@ -202,8 +202,8 @@ fn waits_for(state: &ToolState) -> Option<OperationId> {
 struct Showing {
     section: Arc<CamSection>,
     setup: SetupId,
-    /// The table of the machine of the setup; none under parts turned over, where the CAD's bottom looks up.
-    table: Option<LaidPlate>,
+    /// How its parts stand on the table of its machine.
+    stand: Option<Stand>,
     /// Whether the rapids of its machine are known.
     rapids: AxisRates,
     run: Seen<Arc<RunShown>>,
@@ -347,16 +347,15 @@ impl SimulateTool {
         if section.worked_in(setup).next().is_none() {
             return Err(nothing_worked(&section, setup).unwrap_or_else(|| told(&SimulateSaid::NoOperations)));
         }
-        let sides = read.doc.section(self.section.code());
-        let made = section.setup(setup);
+        let at = KitAt::of_read(read, &self.section, setup);
         // a setup whose controller is gone still plays: only what writes its program is lost
-        let machine = made.and_then(|made| machine_of(&made.kit, KitAt { setup, sides, shelves: read.shelves }));
+        let machine = section.setup(setup).and_then(|made| machine_of(&made.kit, at));
         let rapids = rapid_rates(machine.as_ref())?;
-        let table = made.and_then(|made| table_under(made.side, machine.as_ref()));
+        let stand = stand_in(&section, at);
         let facts: &dyn DerivedFacts = read.facts;
-        let run = run_seen(RunAsked { setup, held: &section, sides, rates: rapids.rates }, facts)
+        let run = run_seen(RunAsked { setup, held: &section, sides: at.sides, rates: rapids.rates }, facts)
             .map_err(|refusal| told(&refusal))?;
-        Ok(Showing { section, setup, table, rapids: rapids.told, run })
+        Ok(Showing { section, setup, stand, rapids: rapids.told, run })
     }
 
     /// The time the field holds, seconds, a formula worked out, held to the run `run`; the start while it does not
@@ -456,13 +455,16 @@ impl SimulateTool {
             says.push(Notice { tone: Tone::Warning, phrase: Phrase::new(key!("cam-sim-parts-unread")) });
         }
         says.extend(laid.refused.map(|refusal| Notice::of(&refusal)));
-        let plate = showing.table.map(|table| LaidPlate { under: PlateUnder::Box(shown.stock()), ..table });
+        // the table keeps under the whole stock, whatever is left of it
+        let under = PlateUnder::Box(shown.stock());
+        let stand = showing.stand.map(|stand| Stand { plate: LaidPlate { under, ..stand.plate }, ..stand });
         let marks = run.events().iter().map(|event| TrackMark { at: event.time, said: event_said(event.kind) });
         Derived {
             says,
             bar_says,
             inputs: shown.outline().iter().cloned().fold(OverlayList::default(), OverlayList::with),
-            lays: Some(ToolLaid { bodies: laid.bodies, plate }),
+            lays: Some(ToolLaid { bodies: laid.bodies }),
+            stand,
             track: Some(Track {
                 field: self.time.clone(),
                 at: time,
@@ -575,7 +577,8 @@ impl Tool for SimulateTool {
             },
             Err(refusal) => refused(Notice::of(&refusal)),
         };
-        Derived { choices, ..derived }
+        // the setup played stands on its table as it is cut, whichever one is active
+        self.setup.stood(Derived { choices, ..derived }, state, read, &self.section)
     }
 
     fn request(&self, state: &ToolState, _read: &ToolRead<'_>) -> Draft {

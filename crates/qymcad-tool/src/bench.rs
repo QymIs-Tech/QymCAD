@@ -394,14 +394,25 @@ pub struct BenchView<'a> {
 pub struct BenchLaid {
     /// The exact shapes it keeps, each drawn where it stands.
     pub shapes: Vec<LaidShape>,
-    /// A plate laid under them, when it asks one.
-    pub plate: Option<qymcad_scene::LaidPlate>,
+    /// What they stand on and how the view stands over it, when it asks so.
+    pub stand: Option<Stand>,
     /// The records of its section with no body in the view that an item of a list selects
     /// ([`crate::ItemExtras::selects`]): an operation, a setup. One gone from here leaves the selection.
     pub records: Vec<qymcad_doc::LaidRef>,
     /// The sketches asked beside the shapes ([`qymcad_scene::LookAsk::Beside`]) that stand elsewhere in the CAD, each
     /// carried onto the shape of its part: seen there and picked there.
     pub carried: Vec<qymcad_scene::Carried>,
+}
+
+/// WHAT IS LAID STANDS ON THIS PLATE, SEEN SO: the plate and the frame the 3D view is seated in over it, one value, as a
+/// plate on the far side of parts turned over lies under them only in a view turned over with them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stand {
+    /// The frame the view is seated in, in the world: its Z stands up on the screen and its floor is the floor of the
+    /// view - parts turned over on their table are seen as they lie there.
+    pub frame: qymcad_math::Placement,
+    /// The plate under what is laid.
+    pub plate: qymcad_scene::LaidPlate,
 }
 
 /// THE TICKS OF THE SKETCHES as the tree of the CAD shows them: whether a sketch stands in the view at rest, hidden by

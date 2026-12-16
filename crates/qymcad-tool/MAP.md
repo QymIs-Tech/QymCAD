@@ -21,6 +21,7 @@ A workbench: an interface plus what that interface calls. The one job owned here
 - `pub enum Claim` - Whether a workbench is the one worked in.
 - `pub struct BenchView` - What a workbench reads: the document and the numbers of its values, the facts of the derived data, the selection, the component path worked in, the open sketch, the add-on chosen on the path bar and the switches of the path bar.
 - `pub struct BenchLaid` - What a workbench lays in the view ([`Workbench::laid`]).
+- `pub struct Stand` - WHAT IS LAID STANDS ON THIS PLATE, SEEN SO: the plate and the frame the 3D view is seated in over it, one value, as a plate on the far side of parts turned over lies under them only in a view turned over with them.
 - `pub trait SketchEyes` - THE TICKS OF THE SKETCHES as the tree of the CAD shows them: whether a sketch stands in the view at rest, hidden by the person or, not ticked by them, by the operation made of it ([`qymcad_scene::SketchTicks`]).
 - `pub struct LaidNamed` - A name typed for a record of an add-on.
 - `pub struct LaidShape` - An exact shape a workbench keeps in a side file of its section, laid in the view.

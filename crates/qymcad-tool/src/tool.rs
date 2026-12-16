@@ -548,6 +548,9 @@ pub struct Derived {
     pub carried: Vec<qymcad_scene::Carried>,
     /// The bodies the tool lays in place of those of the workbench.
     pub lays: Option<crate::ToolLaid>,
+    /// What is laid stands on and how the view stands over it while the tool shows this, in place of what its add-on
+    /// asks ([`crate::BenchLaid::stand`]); `None` leaves both to the add-on. Read in an add-on alone.
+    pub stand: Option<crate::Stand>,
     /// The track of one of its fields, drawn on the bar.
     pub track: Option<crate::Track>,
 }

@@ -23,6 +23,7 @@ use qymcad_tool::{
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::drills::{COPY, FoundAsked, FoundSaid, found_asked};
 use crate::kept::OwnSection;
+use crate::kit::KitAt;
 use crate::laid::{CopiesRead, copies_alone, hit_meant};
 use crate::op_setup::SetupChoice;
 use crate::path_view::path_in_world;
@@ -129,9 +130,10 @@ impl FindTool {
             Err(refusal) => return Derived { says: vec![Notice::of(&refusal)], ..Derived::default() },
         };
         let Drafted { asked: found, held } = drafted;
-        let mut derived = Derived::default();
         let goes = found.operations().first().map(|op| op.setup);
-        derived.says.extend(goes.and_then(|goes| self.setup.elsewhere(state, &held, goes)));
+        let mut derived = goes
+            .map(|goes| self.setup.shown_in(state, &held, KitAt::of_read(read, &self.section, goes)))
+            .unwrap_or_default();
         let mut lines = OverlayList::default();
         for (drilling, op) in found.drillings.iter().zip(found.operations()) {
             let said =

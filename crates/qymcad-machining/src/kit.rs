@@ -10,9 +10,10 @@ use qymcad_doc::{Refusal, Section};
 use qymcad_home::{ResourceBytes, ResourceId, ResourceKind};
 use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_post::{AxisRates, Controller, Machine};
-use qymcad_tool::{ShelfDoor, ShelfItem};
+use qymcad_tool::{ShelfDoor, ShelfItem, ToolRead};
 use qymcad_toolpath::{AxisFeeds, Feed};
 
+use crate::kept::OwnSection;
 use crate::section::told;
 
 /// How fast a machine goes through the air while its profile does not say, mm/min: a router of hobby size.
@@ -69,6 +70,13 @@ pub(crate) struct KitAt<'a> {
     pub(crate) shelves: &'a dyn ShelfDoor,
 }
 
+impl<'a> KitAt<'a> {
+    /// The kit of the setup `setup` of the section `own`, as a tool in hand reads it.
+    pub(crate) fn of_read(read: &ToolRead<'a>, own: &OwnSection, setup: SetupId) -> KitAt<'a> {
+        KitAt { setup, sides: read.doc.section(own.code()), shelves: read.shelves }
+    }
+}
+
 /// THE ITEM OF `kind` OF THE ID `id` ON THE SHELF; `None` for none: the one lookup of a resource of the shelf by
 /// its id.
 pub(crate) fn shelf_item<'a>(shelves: &'a dyn ShelfDoor, kind: ResourceKind, id: &ResourceId) -> Option<&'a ShelfItem> {
@@ -87,6 +95,15 @@ fn shelf_bytes(shelves: &dyn ShelfDoor, kind: ResourceKind, id: &ResourceId) -> 
 /// whose controller is not read for it, and for a copy that does not read, which only the writing of a program refuses.
 pub(crate) fn machine_of(kit: &SetupKit, at: KitAt<'_>) -> Option<Machine> {
     machine_read(kit, at).ok()?
+}
+
+/// THE MACHINE OF A SETUP ASKED and not made yet: the one it is asked with, off the shelf; else the one whose copy the
+/// setup `changed` keeps already ([`machine_of`]), `None` for a setup being made.
+pub(crate) fn machine_asked_of(ask: &SetupAsk, changed: Option<KitAt<'_>>) -> Option<Machine> {
+    match &ask.copy {
+        Some(copy) => Machine::parse(&copy.machine.bytes).ok(),
+        None => machine_of(&ask.setup.kit, changed?),
+    }
 }
 
 /// The machine whose copy the setup keeps; `None` for a setup of no machine.

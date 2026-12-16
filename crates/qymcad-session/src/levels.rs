@@ -72,17 +72,23 @@ pub(crate) fn levels_moved(view: &mut ViewState, change: &LevelMove<'_>) {
 /// (an undo, the solve of the parent assembly, a file brought in) carries the view with it; a frame that did not move
 /// changes nothing. A part stepped into stands on screen as at its zero and turns about its own axes,
 /// as the released window drew the bodies of the component worked in by its frame (`body_display_transform`); the
-/// views kept for the way back stay in the frames of their own levels.
+/// views kept for the way back stay in the frames of their own levels, and the view of an add-on in the frame it asks
+/// ([`crate::SectionView::Seated`]).
 pub(crate) fn seat_level(host: &mut DocHost) {
     let view = host.history.shown().view();
     let level = ItemRef::Record(AnyId::Component(qymcad_ops::component_worked_in(view, &host.context)));
     let Ok(frame) = world_by(&view, level, host.derived.assembly()) else { return };
+    // the view of an add-on - the one shown over the view of the CAD put aside for it, and what a tool's loan keeps of
+    // it - stands in the frame the add-on asks
+    let section = host.view.kept.iter().rposition(|kept| kept.reason == KeepReason::Section);
+    let own = host.section_seat.unwrap_or(frame);
+    let shown = if section.is_some() { own } else { frame };
     if let View::Space(camera) = &mut host.view.view {
-        camera.seat_in(frame);
+        camera.seat_in(shown);
     }
-    for kept in host.view.kept.iter_mut().filter(|kept| kept.reason != KeepReason::StepInto) {
+    for (at, kept) in host.view.kept.iter_mut().enumerate().filter(|(_, kept)| kept.reason != KeepReason::StepInto) {
         if let View::Space(camera) = &mut kept.view {
-            camera.seat_in(frame);
+            camera.seat_in(if section.is_some_and(|section| at > section) { own } else { frame });
         }
     }
 }

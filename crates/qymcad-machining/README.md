@@ -114,7 +114,10 @@ no longer on the shelf writes on by the copy the setup keeps. A program is writt
 or the controller of the shelf for a setup of no machine - and held against its machine first (`Machine::refused`,
 the box of its path as the view draws it): what does not fit is refused in words, no file offered. The table under
 the copies is the table of the machine of the active setup when its profile gives its size (`laid.rs`), else a
-plate reaching a fifth of their size past them on every side.
+plate reaching a fifth of their size past them on every side. A setup turned over has its parts seen as they lie on the
+machine: the table stands against the top of its stock and the view is seated in a frame turned with them (`stand_of`,
+one value with the table), nothing of the section moved. The stand is that of the active setup at rest, of the setup a
+tool works in while it is in hand, before its Enter too; a setup of the other side is marked in the view only then.
 
 The tool "Simulate" (`simulate_tool.rs`) plays the operations of a setup without a machine, from its start or from the
 operation selected: it makes nothing and lays the stock, cut as far as the time it stands at, and the cutter in place of

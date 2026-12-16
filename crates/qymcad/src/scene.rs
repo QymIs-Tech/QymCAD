@@ -254,7 +254,7 @@ pub(crate) fn scene_cut(
         curves: &curves,
         carried: &carried,
         laid: &world.laid.bodies,
-        plate: world.laid.plate,
+        plate: world.laid.stand.map(|stand| stand.plate),
     };
     scene_of(&input, cache)
 }

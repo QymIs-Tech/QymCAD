@@ -3,14 +3,14 @@
 //! one job owned here: the copies read off the section, each by its side file, and the plate asked under them, so the
 //! view shows what goes on the machine and not the bodies of the CAD.
 
-use qymcad_cam::{CamSection, PartCopyId, PartEntry, SetupSide, copy_name};
+use qymcad_cam::{CamSection, PartCopyId, PartEntry, SetupLaid, SetupSide, copy_name};
 use qymcad_doc::{DocView, ItemRef, LaidRef, Section, SideFile};
-use qymcad_math::{Length, Placement, Relative, Unit3};
+use qymcad_math::{Length, Placement, Relative, Unit3, Vec3};
 use qymcad_post::{Machine, Table};
-use qymcad_scene::{LaidLook, LaidPlate, PlateReach, PlateUnder};
+use qymcad_scene::{LaidLook, LaidPlate, PlateReach, PlateSide, PlateUnder};
 use qymcad_select::Picked;
 use qymcad_tool::{
-    BenchLaid, BenchView, HitAnswer, LaidShape, RowKind, SlotFill, SlotKey, SlotPut, SlotValue, ToolState,
+    BenchLaid, BenchView, HitAnswer, LaidShape, RowKind, SlotFill, SlotKey, SlotPut, SlotValue, Stand, ToolState,
 };
 
 use crate::kept::OwnSection;
@@ -72,18 +72,41 @@ pub(crate) fn laid(view: &BenchView<'_>, own: &OwnSection) -> BenchLaid {
     if shapes.is_empty() {
         return BenchLaid::default();
     }
-    // the table of the machine of the active setup, as the copy it keeps says it; else a plate around the parts
-    let active = section.active_setup();
-    let side = active.map(|entry| entry.setup.side).unwrap_or_default();
-    let machine = active.and_then(|entry| {
-        machine_of(&entry.setup.kit, KitAt { setup: entry.id, sides: Some(sides), shelves: view.shelves })
-    });
+    // the active setup on the table of its machine, as the copy it keeps says it; with none, a plate around the parts
+    let stand = section
+        .active_setup()
+        .and_then(|entry| stand_in(&section, KitAt { setup: entry.id, sides: Some(sides), shelves: view.shelves }))
+        .unwrap_or_else(|| stand_of(None, None));
     BenchLaid {
         shapes,
-        plate: table_under(side, machine.as_ref()),
+        stand: Some(stand),
         records: records(&section),
         carried: crate::sketch_rows::carried(view, &section),
     }
+}
+
+/// HOW THE PARTS OF A SETUP LAID AS `laid` STAND on the table of `machine`: cut from their top, as they stand in the
+/// world, the table under every body laid; turned over, in a view turned as the setup's axes, the table against the top
+/// of its stock - so the parts, the stock, the zero and the path lie as they lie on the machine, the cutter over them.
+/// With nothing measured (`None`) as in the world.
+pub(crate) fn stand_of(laid: Option<SetupLaid>, machine: Option<&Machine>) -> Stand {
+    let flat = Stand { frame: Placement::IDENTITY, plate: table_of(machine) };
+    let Some(SetupLaid { stock, frame, .. }) = laid.filter(|laid| laid.frame.rotation != SetupSide::Top.turn()) else {
+        return flat;
+    };
+    // turned about the middle of the stock, so it stays where it stood in the view, at its height over the floor
+    let shift = Vec3 { x: 0.0, y: stock.min.y + stock.max.y, z: stock.min.z + stock.max.z };
+    Stand {
+        frame: Placement { rotation: frame.rotation, shift },
+        plate: LaidPlate { under: PlateUnder::Box(stock), side: PlateSide::Above, ..flat.plate },
+    }
+}
+
+/// How the parts of the setup `at` of `section` stand ([`stand_of`]), on the table of the machine whose copy it keeps;
+/// `None` for a setup gone.
+pub(crate) fn stand_in(section: &CamSection, at: KitAt<'_>) -> Option<Stand> {
+    let setup = section.setup(at.setup)?;
+    Some(stand_of(section.measured(setup).ok(), machine_of(&setup.kit, at).as_ref()))
 }
 
 /// The setups and the rows of the plan of `section` as the items their rows select.
@@ -150,30 +173,21 @@ pub(crate) fn hit_meant(answer: HitAnswer, read: CopiesRead<'_>) -> HitAnswer {
     }
 }
 
-/// THE TABLE UNDER WHAT IS LAID for a setup that cuts from `side`: that of `machine` when its profile says its size,
-/// else a plate around the bodies. `None` for parts turned over: they are drawn as they stand in the CAD, so a table
-/// under them would hide the side that is cut and take every click on it.
-pub(crate) fn table_under(side: SetupSide, machine: Option<&Machine>) -> Option<LaidPlate> {
-    match side {
-        SetupSide::Top => Some(table_of(machine)),
-        SetupSide::Bottom => None,
-    }
-}
-
-/// The table of `machine`, or the plate around the bodies in its place.
+/// The table under what is laid: that of `machine` when its profile says its size, else a plate around the bodies.
 fn table_of(machine: Option<&Machine>) -> LaidPlate {
+    let around = LaidPlate {
+        item: LaidRef::new(TABLE, 0),
+        reach: PlateReach::AroundBodies { margin: Relative::of(TABLE_MARGIN) },
+        thickness: Length::mm(TABLE_DEPTH),
+        under: PlateUnder::Bodies,
+        side: PlateSide::Below,
+    };
     match machine.map(Machine::table) {
         Some(Table::Plate(size)) => LaidPlate {
-            item: LaidRef::new(TABLE, 0),
             reach: PlateReach::Fixed { width: size.width(), depth: size.depth() },
             thickness: size.thickness(),
-            under: PlateUnder::Bodies,
+            ..around
         },
-        Some(Table::AroundParts) | None => LaidPlate {
-            item: LaidRef::new(TABLE, 0),
-            reach: PlateReach::AroundBodies { margin: Relative::of(TABLE_MARGIN) },
-            thickness: Length::mm(TABLE_DEPTH),
-            under: PlateUnder::Bodies,
-        },
+        Some(Table::AroundParts) | None => around,
     }
 }

@@ -276,6 +276,9 @@ pub(crate) struct DocHost {
     /// The sketch opened whose sheet waits for its plane: a sketch just made is opened before the rebuild has placed
     /// it, and the view goes flat when the rebuild lands with the plane.
     pub(crate) sheet_wanted: Option<Id<SketchRec>>,
+    /// The frame the add-on worked in seats its view in ([`crate::SectionView::Seated`]); `None` for the frame of the
+    /// component worked in.
+    pub(crate) section_seat: Option<qymcad_math::Placement>,
     /// The key of the last revision a rebuild derived to its end: an edit on top of it whose rebuild is stopped by the
     /// person, or unwinds, is taken back ([`crate::rollback`]).
     pub(crate) computed: Option<DocKey>,
@@ -368,6 +371,7 @@ impl DocHost {
             pending: None,
             waiting_export: None,
             sheet_wanted: None,
+            section_seat: None,
             computed,
             opened: Vec::new(),
         }

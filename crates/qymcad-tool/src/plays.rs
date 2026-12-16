@@ -4,7 +4,7 @@
 
 use qymcad_notice::Notice;
 use qymcad_phrase::Phrase;
-use qymcad_scene::{LaidBody, LaidPlate};
+use qymcad_scene::LaidBody;
 
 use crate::FieldKey;
 
@@ -14,8 +14,6 @@ use crate::FieldKey;
 pub struct ToolLaid {
     /// The bodies.
     pub bodies: Vec<LaidBody>,
-    /// The plate under them.
-    pub plate: Option<LaidPlate>,
 }
 
 /// Whose bodies stand in the view.

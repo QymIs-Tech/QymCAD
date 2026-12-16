@@ -198,7 +198,7 @@ fn same_diameter_takes_every_hole_of_the_diameter_picked_and_no_other() {
 }
 
 /// "FIND HOLES" FROM A SETUP TURNED OVER DRILLS THE HOLE FROM BELOW, from the click: the setup of the block drilled
-/// through reopened from its row, "The bottom (turned over)" chosen, Enter; "Find holes" run on the copy - its one hole
+/// through reopened from its row, "Turned over" chosen, Enter; "Find holes" run on the copy - its one hole
 /// drilled up the world, from the bottom of the block.
 #[test]
 fn find_holes_from_a_setup_turned_over_drills_the_hole_from_below() {

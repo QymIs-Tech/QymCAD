@@ -387,9 +387,12 @@ THE MACHINE AND THE CONTROLLER A SETUP WRITES FOR: the copy the section keeps of
   - `fn tone(&self) -> Tone`
 - `pub(crate) struct KitRead` - What a setup is written with.
 - `pub(crate) struct KitAt` - Where the kit of a setup is read from.
+- `impl<'a> KitAt<'a>`
+  - `pub(crate) fn of_read(read: &ToolRead<'a>, own: &OwnSection, setup: SetupId) -> KitAt<'a>` - The kit of the setup `setup` of the section `own`, as a tool in hand reads it.
 - `pub(crate) fn shelf_item<'a>(shelves: &'a dyn ShelfDoor, kind: ResourceKind, id: &ResourceId) -> Option<&'a ShelfItem>` - THE ITEM OF `kind` OF THE ID `id` ON THE SHELF; `None` for none: the one lookup of a resource of the shelf by its id.
 - `fn shelf_bytes(shelves: &dyn ShelfDoor, kind: ResourceKind, id: &ResourceId) -> Option<Arc<[u8]>>` - The bytes of the item of `kind` of the id `id` on the shelf; `None` for none, or one that is a folder.
 - `pub(crate) fn machine_of(kit: &SetupKit, at: KitAt<'_>) -> Option<Machine>` - THE MACHINE OF A SETUP for what is drawn and timed: the one whose copy it keeps; `None` for a setup of no machine, whose controller is not read for it, and for a copy that does not read, which only the writing of a program refuses.
+- `pub(crate) fn machine_asked_of(ask: &SetupAsk, changed: Option<KitAt<'_>>) -> Option<Machine>` - THE MACHINE OF A SETUP ASKED and not made yet: the one it is asked with, off the shelf; else the one whose copy the setup `changed` keeps already ([`machine_of`]), `None` for a setup being made.
 - `fn machine_read(kit: &SetupKit, at: KitAt<'_>) -> Result<Option<Machine>, Refusal>` - The machine whose copy the setup keeps; `None` for a setup of no machine.
 - `pub(crate) struct RapidRates` - HOW FAST THE WORK OF A SETUP GOES THROUGH THE AIR: what its time is counted by.
 - `pub(crate) fn rapid_rates(machine: Option<&Machine>) -> Result<RapidRates, Refusal>` - THE RAPIDS OF `machine` the time of a setup is counted by: those it says, else [`RAPID_UNKNOWN`].
@@ -506,13 +509,14 @@ What the Machining lays in the view: the copy of every part brought in, where it
 - `pub(crate) fn up_in_copy(placed: Placement, side: SetupSide) -> Unit3` - THE WAY UP TO THE SPINDLE in the frame of a copy placed by `placed`, its setup cutting from `side`.
 - `pub(crate) fn copy_side<'a>(sides: &'a Section, entry: PartEntry<'_>) -> Option<&'a SideFile>` - THE SIDE FILE OF THE COPY OF `entry` in `sides`, the section it is of: the shape a view draws it by; `None` when the section lost it.
 - `pub(crate) fn laid(view: &BenchView<'_>, own: &OwnSection) -> BenchLaid` - THE COPIES OF THE PARTS BROUGHT IN and the table under them, read off the section `own`; nothing while the section holds no part or its bytes do not read.
+- `pub(crate) fn stand_of(laid: Option<SetupLaid>, machine: Option<&Machine>) -> Stand` - HOW THE PARTS OF A SETUP LAID AS `laid` STAND on the table of `machine`: cut from their top, as they stand in the world, the table under every body laid; turned over, in a view turned as the setup's axes, the table against the top of its stock - so the parts, the stock, the zero and the path lie as they lie on the machine, the cutter over them.
+- `pub(crate) fn stand_in(section: &CamSection, at: KitAt<'_>) -> Option<Stand>` - How the parts of the setup `at` of `section` stand ([`stand_of`]), on the table of the machine whose copy it keeps; `None` for a setup gone.
 - `fn records(section: &CamSection) -> Vec<LaidRef>` - The setups and the rows of the plan of `section` as the items their rows select.
 - `pub(crate) fn copies_alone(state: &mut ToolState, slot: &SlotKey, read: CopiesRead<'_>)` - THE SLOT `slot` OF `state` LEFT WITH COPIES OF PARTS ALONE, each thing once: what a tool that works on copies takes of the selection ([`copy_meant`]).
 - `pub(crate) struct CopiesRead` - What copies are read of.
 - `pub(crate) fn copy_meant(value: &SlotValue, read: CopiesRead<'_>) -> Option<SlotValue>` - WHAT A PICK MEANS TO A TOOL THAT WORKS ON COPIES: a copy or an element of one itself; a sketch or something drawn in it the copy of its part ([`part_meant`]).
 - `pub(crate) fn hit_meant(answer: HitAnswer, read: CopiesRead<'_>) -> HitAnswer` - `answer` to a click of a tool that works on copies, what it puts in a slot read as the copy it means ([`copy_meant`]); what means no copy - the table, a sketch of no part brought in - refused in words.
-- `pub(crate) fn table_under(side: SetupSide, machine: Option<&Machine>) -> Option<LaidPlate>` - THE TABLE UNDER WHAT IS LAID for a setup that cuts from `side`: that of `machine` when its profile says its size, else a plate around the bodies.
-- `fn table_of(machine: Option<&Machine>) -> LaidPlate` - The table of `machine`, or the plate around the bodies in its place.
+- `fn table_of(machine: Option<&Machine>) -> LaidPlate` - The table under what is laid: that of `machine` when its profile says its size, else a plate around the bodies.
 
 ## `qymcad_machining::lead`
 
@@ -622,6 +626,7 @@ The setups in the 3D view: the stock of every setup laid as a veil over the part
 - `pub(crate) struct SetupMarks` - The setups of the section as they are laid: the stock and the zero of each, on the camera of the frame.
 - `impl SetupMarks`
   - `pub(crate) fn lay(view: &BenchView<'_>, over: &ViewOver<'_>, own: &OwnSection) -> Option<SetupMarks>` - The marks of every setup the section `own` holds, laid over the space `over` shows; `None` with no space shown or no setup measured.
+- `fn stands_up(camera: &Camera, laid: SetupLaid) -> bool` - Whether a setup laid as `laid` stands up in the view of `camera`: turned as the view is seated ([`crate::laid::seat_of`]).
 - `pub(crate) fn offset_said(setup: &Setup, at: KitAt<'_>) -> Phrase` - What the work offset of `setup` is called: by the word its controller writes it with, as the display of the machine shows it; by its number where the controller does not read or has no such offset.
 - `pub(crate) fn stock_veil(stock: Span3) -> Vec<Overlay>` - THE STOCK OF A SETUP as a veil the parts in it read through: of a setup made and of the one being made alike.
 - `fn zero_marks(camera: &Camera, laid: SetupLaid, offset: Phrase) -> Vec<Overlay>` - The zero of a setup: an arrow along each axis of the setup from its point, a dot at the tip, its letter past it, and what the offset that holds it is called, `offset`, beside the point.
@@ -766,7 +771,7 @@ THE GROUPS OF THE BAR EVERY OPERATION HAS: its tool ([`crate::tools`]) and its s
 - `impl OpBar`
   - `pub(crate) fn put_on(spec: &mut ToolSpec, diameter: &FieldKey, job: CutterUse) -> Result<OpBar, KitFault>` - The setup and the tool put on the bar of `spec` of an operation asking the job `job` of its tool, the field `diameter` shown only while the fresh tool of the diameter typed is chosen.
   - `pub(crate) fn listed(&self, derived: Derived, state: &ToolState, read: &ToolRead<'_>, own: &OwnSection) -> Derived` - `derived` with the live lists of the two groups, read off the section `own`; none while it does not read.
-  - `pub(crate) fn elsewhere(&self, state: &ToolState, section: &qymcad_cam::CamSection, goes: qymcad_cam::SetupId) -> Option<qymcad_phrase::Notice>` - Word of the setup an operation goes into past the active one ([`SetupChoice::elsewhere`]).
+  - `pub(crate) fn shown_in(&self, state: &ToolState, section: &qymcad_cam::CamSection, goes: KitAt<'_>) -> Derived` - What every preview of an operation starts from: the setup it goes into ([`SetupChoice::shown_in`]).
   - `pub(crate) fn asked(&self, state: &ToolState) -> impl Iterator<Item = ModeIs>` - What is chosen in the two, as a request carries it.
   - `pub(crate) fn reopened(&self, mut state: ToolState, op: &CamOperation) -> ToolState` - `state` WITH THE TOOL AND THE SETUP OF `op` CHOSEN: what its reopening opens on.
 
@@ -831,7 +836,9 @@ THE SETUP A ROW OF THE PLAN STANDS IN, chosen on the bar of its tool: the group 
   - `pub(crate) fn put(&self, mut state: ToolState, id: SetupId) -> ToolState` - `state` with the setup `id` chosen.
   - `pub(crate) fn live(&self, section: &CamSection, state: &ToolState) -> LiveChoices` - The setups of `section` as the choices of the bar, the active one first by its name, each other as its row of the plan names it.
   - `pub(crate) fn offered(&self, state: &ToolState, read: &ToolRead<'_>, own: &OwnSection) -> Option<LiveChoices>` - The setups of the section `own` of the document listed ([`SetupChoice::live`]); none while it does not read.
-  - `pub(crate) fn elsewhere(&self, state: &ToolState, section: &CamSection, goes: SetupId) -> Option<Notice>` - WORD OF THE SETUP `goes` an operation goes into when the active one is asked and does not hold its part: the only one that does.
+  - `pub(crate) fn shown_in(&self, state: &ToolState, section: &CamSection, goes: KitAt<'_>) -> Derived` - WHAT A PREVIEW SHOWS OF THE SETUP `goes` it goes into: the word of it when it is not the active one, and its parts on its table ([`crate::laid::stand_in`]).
+  - `pub(crate) fn stood(&self, derived: Derived, state: &ToolState, read: &ToolRead<'_>, own: &OwnSection) -> Derived` - `derived` STANDING ON THE TABLE OF THE SETUP CHOSEN while it says no stand of its own: a tool that waits for a pick or is refused shows the parts as the setup it works in lays them, as it shows them once it has a draft.
+  - `fn elsewhere(&self, state: &ToolState, section: &CamSection, goes: SetupId) -> Option<Notice>` - WORD OF THE SETUP `goes` an operation goes into when the active one is asked and does not hold its part: the only one that does.
   - `pub(crate) fn standing(&self, state: &ToolState, section: &CamSection) -> Result<SetupId, Refusal>` - THE SETUP CHOSEN IN `state`, the active one when none is.
   - `pub(crate) fn asked(&self, state: &ToolState) -> Option<ModeIs>` - The setup chosen in `state`, as a request carries it.
 
@@ -1016,7 +1023,8 @@ The tool "Setup": the copies of parts selected before the command are taken at o
   - `pub(crate) fn command(&self) -> Result<CommandRow, KitFault>` - The command that takes the tool: on the bar of the Machining.
   - `fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - THE REQUEST THE TOOL HOLDS NOW: the copies picked, the two margins as the numbers the fields read (a formula of the document's names worked out here, as the section reads no names), the zero chosen.
   - `fn top_offered(&self, state: &ToolState, read: &ToolRead<'_>) -> Length` - THE MARGIN OVER THE TOP OFFERED: none over sheets alone, whose stock is the sheet bought, as thick as the part; over anything else the one of the last setup of the section that holds a body, or the first margin.
-  - `fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Option<SetupLaid>` - THE SETUP THE TOOL HOLDS NOW, measured against the section: what the preview draws and where the arrows stand.
+  - `fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Option<DraftedSetup>` - THE SETUP THE TOOL HOLDS NOW, measured against the section: what the preview draws and where the arrows stand.
+- `struct DraftedSetup` - The setup the tool holds, not made yet.
 - `fn machine_group(machine: &ModeKey) -> Result<ModeGroup, KitFault>` - THE GROUP OF THE MACHINE on the bar, first: the spec holds no machine, the take lists every machine of the shelf after it ([`SetupTool::shelf_choices`]).
 - `const NO_MACHINE_CHOICE: FirstChoice` - No machine, first in the group "Machine".
 - `fn controller_group(keys: KitKeys<'_>) -> Result<ModeGroup, KitFault>` - THE GROUP OF THE CONTROLLER on the bar, shown while no machine is chosen - a machine names its own controller: the spec holds the built-in controller a fresh setup is written for, the take lists every controller of the shelf ([`SetupTool::shelf_choices`]).

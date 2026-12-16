@@ -7,10 +7,11 @@ use qymcad_doc::Refusal;
 use qymcad_phrase::{Arg, DisplayName, Notice, Phrase, Said, Tone, key};
 use qymcad_tool::kit::KitFault;
 use qymcad_tool::{
-    ChoiceKey, LiveChoice, LiveChoices, ModeGroup, ModeIs, ModeKey, SectionRequest, ToolRead, ToolState,
+    ChoiceKey, Derived, LiveChoice, LiveChoices, ModeGroup, ModeIs, ModeKey, SectionRequest, ToolRead, ToolState,
 };
 
 use crate::kept::OwnSection;
+use crate::kit::KitAt;
 use crate::named::{SectionRecord, SetupSort, name_of_setup, operation_named, setup_name};
 use crate::section::told;
 use crate::tool_parts::FirstChoice;
@@ -198,9 +199,28 @@ impl SetupChoice {
         own.held_in(read.doc).ok().map(|section| self.live(&section, state))
     }
 
+    /// WHAT A PREVIEW SHOWS OF THE SETUP `goes` it goes into: the word of it when it is not the active one, and its
+    /// parts on its table ([`crate::laid::stand_in`]).
+    pub(crate) fn shown_in(&self, state: &ToolState, section: &CamSection, goes: KitAt<'_>) -> Derived {
+        let says = self.elsewhere(state, section, goes.setup).into_iter().collect();
+        Derived { says, stand: crate::laid::stand_in(section, goes), ..Derived::default() }
+    }
+
+    /// `derived` STANDING ON THE TABLE OF THE SETUP CHOSEN while it says no stand of its own: a tool that waits for a pick
+    /// or is refused shows the parts as the setup it works in lays them, as it shows them once it has a draft.
+    pub(crate) fn stood(&self, derived: Derived, state: &ToolState, read: &ToolRead<'_>, own: &OwnSection) -> Derived {
+        let chosen = || {
+            let section = own.held_in(read.doc).ok()?;
+            let setup = self.standing(state, &section).ok()?;
+            crate::laid::stand_in(&section, KitAt::of_read(read, own, setup))
+        };
+        let stand = derived.stand.or_else(chosen);
+        Derived { stand, ..derived }
+    }
+
     /// WORD OF THE SETUP `goes` an operation goes into when the active one is asked and does not hold its part: the
     /// only one that does. `None` where it goes into the one the bar names.
-    pub(crate) fn elsewhere(&self, state: &ToolState, section: &CamSection, goes: SetupId) -> Option<Notice> {
+    fn elsewhere(&self, state: &ToolState, section: &CamSection, goes: SetupId) -> Option<Notice> {
         let asks_active = state.choice(&self.group).is_none_or(|choice| choice.as_str() == ACTIVE.code);
         let active = section.active_setup().is_some_and(|entry| entry.id == goes);
         if !asks_active || active {

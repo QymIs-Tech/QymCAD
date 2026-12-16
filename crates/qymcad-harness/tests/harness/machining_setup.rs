@@ -268,22 +268,29 @@ fn two_faces_of_one_copy_selected_before_setup_are_taken_as_the_one_copy() {
     driver.quit();
 }
 
-/// The first setup reopened from its row and turned over, "The bottom (turned over)" chosen, Enter; the words of the row.
+/// The first setup reopened from its row and turned over, "Turned over" chosen, Enter; the words of the row.
 pub(crate) fn turned_over(driver: &mut Driver) -> String {
+    let row = turned_in_hand(driver);
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    row
+}
+
+/// The first setup reopened from its row, "Turned over" chosen for its part and not applied; the words of the row.
+fn turned_in_hand(driver: &mut Driver) -> String {
     let row = qymcad_harness::plan_row_words(driver, qymcad_phrase::key!("cam-plan-setup-row"), 1);
     driver.double_click_words(&row).expect("the row of the setup double-clicked");
     driver.settle().expect("the program comes to rest");
     let from = qymcad_tool::ModeKey::of(code!("from"));
     let bottom = qymcad_tool::ModeIs { group: from, choice: qymcad_tool::ChoiceKey::of(code!("bottom")) };
     driver.set_mode(&bottom).expect("the bottom chosen on the bar");
-    driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
     row
 }
 
-/// A SETUP TURNED OVER CUTS FROM THE BOTTOM, from the click: the setup of the block reopened from its row, "The bottom
-/// (turned over)" chosen in "Cut from", Enter - the setup cuts from the bottom, its zero on the bottom of the stock;
-/// reopened again it stands on the bottom.
+/// A SETUP TURNED OVER CUTS FROM THE BOTTOM, from the click: the setup of the block reopened from its row, "Turned
+/// over" chosen for its part, Enter - the setup cuts from the bottom, its zero on the bottom of the stock; reopened
+/// again it stands on the bottom.
 #[test]
 fn a_setup_turned_over_cuts_from_the_bottom_its_zero_on_the_bottom_of_the_stock() {
     let mut driver = crate::start("machining-setup-turned-over");
@@ -300,4 +307,87 @@ fn a_setup_turned_over_cuts_from_the_bottom_its_zero_on_the_bottom_of_the_stock(
     assert_eq!(setup.side, qymcad_cam::SetupSide::Bottom, "the setup does not cut from the bottom");
     assert!((laid.zero.z - laid.stock.min.z).abs() <= tol::SAME_POINT.mm, "the zero is not on the bottom: {laid:?}");
     assert_eq!(stands, Some(qymcad_tool::ChoiceKey::of(code!("bottom"))), "the setup reopened does not stand on it");
+}
+
+/// How the part lies in the view: which of its faces is the upper one on the screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Lies {
+    /// As in the CAD, its top up.
+    TopUp,
+    /// Turned over, its bottom up.
+    BottomUp,
+}
+
+/// How the block lies in the view.
+fn lies(driver: &mut Driver) -> Lies {
+    let camera = driver.view().expect("the view").camera;
+    let seen = |z: f64| camera.project(Point3 { x: 20.0, y: 15.0, z }).screen.y;
+    if seen(qymcad_tool::kit::BLOCK.height) < seen(0.0) { Lies::TopUp } else { Lies::BottomUp }
+}
+
+/// Whether the one table laid stands against the top of the block, where parts turned over lie on it.
+fn table_on_top(driver: &mut Driver) -> bool {
+    let spans: Vec<_> = crate::machining::laid(driver).laid.iter().map(|one| one.whole).collect();
+    spans.len() == 2 && spans.iter().any(|span| span.min.z >= qymcad_tool::kit::BLOCK.height - tol::SAME_POINT.mm)
+}
+
+/// A SETUP TURNED OVER LAYS ITS PART ON THE TABLE BOTTOM UP. Reported behaviour: parts cut from the bottom stood as in
+/// the CAD, with no table, and the cutter came through where the table stands. The block set up, its setup turned over, before
+/// Enter and after it: the bottom of the block is the upper face on the screen, the table against its top; a contour is cut by a click on
+/// that face with the view never turned; the CAD shows the block as it is drawn and the Machining entered again lays it
+/// turned over; the steps undone, it lies top up on the table under it.
+#[test]
+fn a_setup_turned_over_lays_its_part_on_the_table_bottom_up_and_undone_lays_it_back() {
+    let mut driver = crate::start("machining-setup-lies");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    let height = qymcad_tool::kit::BLOCK.height;
+    assert_eq!(lies(&mut driver), Lies::TopUp, "GUARD: cut from the top, the block lies top up");
+    let middle = Point3 { x: 20.0, y: 15.0, z: height / 2.0 };
+    let stood = driver.view().expect("the view").camera.project(middle).screen;
+    turned_in_hand(&mut driver);
+    assert_eq!(lies(&mut driver), Lies::BottomUp, "turned over and not applied, the block still lies top up");
+    assert!(table_on_top(&mut driver), "before Enter the table stands between the block and the eye");
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
+    assert_eq!(lies(&mut driver), Lies::BottomUp, "the setup turned over, the block is not");
+    let stands = driver.view().expect("the view").camera.project(middle).screen;
+    assert!(stood.distance(stands) < 30.0, "turned over, the block went from {stood:?} to {stands:?}");
+    assert!(table_on_top(&mut driver), "the table does not stand against the top of the block");
+    let before = driver.view().expect("the view").camera;
+    let bottom = Aim::Face(Point3 { x: 20.0, y: 15.0, z: 0.0 });
+    let run = qymcad_harness::RunOn { aim: &bottom, command: code!("contour"), ends: qymcad_harness::RunEnds::Applied };
+    qymcad_harness::run_on(&mut driver, run).expect("the contour of the bottom");
+    assert_eq!(driver.view().expect("the view").camera, before, "the view was turned to reach the bottom");
+    assert_eq!(cam_section(&driver).operations().count(), 1, "no contour was made");
+    crate::machining::press_machining(&mut driver);
+    driver.settle().expect("settled");
+    assert_eq!(lies(&mut driver), Lies::TopUp, "the CAD shows the block turned over");
+    crate::machining::press_machining(&mut driver);
+    driver.settle().expect("settled");
+    assert_eq!(lies(&mut driver), Lies::BottomUp, "the Machining entered again, the block lies top up");
+    for _ in 0..2 {
+        driver.undo().expect("undo");
+        driver.settle().expect("settled");
+    }
+    assert_eq!(lies(&mut driver), Lies::TopUp, "the turn undone, the block still lies bottom up");
+    driver.quit();
+}
+
+/// A DOCUMENT OPENED IN THE MACHINING LAYS ITS PART AS ITS SETUP DOES: the block turned over, saved and opened again with
+/// the Machining worked in, lies bottom up with the table against its top - the view put aside for the new document is
+/// seated at once, though the frame asked is the one asked before.
+#[test]
+fn a_part_turned_over_lies_bottom_up_in_the_document_opened_again() {
+    let mut driver = crate::start("machining-setup-lies-opened");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    turned_over(&mut driver);
+    let saved = driver.home().file("turned-over.qcad");
+    driver.save_as(&saved).expect("saved");
+    driver.open(&saved).expect("opened");
+    driver.settle().expect("the program comes to rest");
+    let bench = driver.harness().bench().map(|bench| bench.as_str().to_owned());
+    assert_eq!(bench.as_deref(), Some("machining"), "GUARD: the document is opened in the Machining");
+    assert_eq!(lies(&mut driver), Lies::BottomUp, "opened again, the block lies top up");
+    assert!(table_on_top(&mut driver), "opened again, the table does not stand against the top of the block");
+    driver.quit();
 }
