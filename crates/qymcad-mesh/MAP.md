@@ -80,6 +80,35 @@ Faces of a mesh: groups of triangles with their area-weighted normal, centroid a
   - `pub fn face_outline(&self, face: &MeshFace, frame: Frame3) -> Result<Outline, MeshRefusal>` - The border of `face` (the sides only one of its triangles has) stitched into loops and laid flat in `frame`.
   - `pub(crate) fn face_from(&self, triangles: Vec<TriangleIndex>) -> MeshFace` - The face of triangles known to be places of this mesh.
 
+## `qymcad_mesh::heights`
+
+A field of heights made a closed mesh: what is left of a block of material cut from above, drawn. The one job owned
+
+- `pub struct HeightField` - A FIELD OF HEIGHTS: one for every square cell of a grid, over a common bottom.
+- `struct Cell` - A cell of the field by its column and row.
+- `struct Cells` - A rectangle of cells: from a column and a row up to others, these not among them.
+- `struct Step` - The heights on the two sides of a line of the grid, looking along it.
+- `struct Wall` - A piece of a line of the grid with one step all along it, from its start to its finish.
+- `struct Run` - Cells of a side of the grid that stand one after another, the last not among them, and the step beside them.
+- `struct Faces` - The corners and the triangles written so far.
+- `impl Faces`
+  - `fn quad(&mut self, corners: [Point3; 4]) -> Result<(), MeshRefusal>` - Four corners in turn, counter-clockwise seen from outside.
+  - `fn wall(&mut self, wall: Wall) -> Result<(), MeshRefusal>` - A wall, its face to the lower side: walked from its start on the height of the right and back on that of the left, it turns over by itself where the left is the lower.
+- `impl Step`
+  - `fn is_level(self) -> bool` - Whether both sides stand at one height, to the bit.
+  - `fn same(self, other: Step) -> bool` - Whether two steps are one, to the bit.
+- `fn raised(at: Point2, z: f32) -> Point3` - The point over `at` at the height `z`.
+- `fn runs(count: usize, step: impl Fn(usize) -> Step) -> Vec<Run>` - The runs of one step along `count` cells, those with no step between their sides left out.
+- `impl Mesh`
+  - `pub fn of_heights(field: &HeightField<'_>) -> Result<Mesh, MeshRefusal>` - A FIELD OF HEIGHTS as a closed mesh: its tops and its floor in rectangles of level cells, a wall at every step and around the field down to its bottom, each facing out.
+- `impl HeightField<'_>`
+  - `fn at(&self, at: Cell) -> f32` - The height over a cell; the bottom for one off the field.
+  - `fn x(&self, column: usize) -> f64` - The X of the line before the column `column`.
+  - `fn y(&self, row: usize) -> f64` - The Y of the line before the row `row`.
+  - `fn rectangles(&self, height: impl Fn(Cell) -> Option<f32>) -> Vec<Cells>` - The cells `height` answers one height for, in rectangles as long and then as high as they go; a cell it answers none for is in no rectangle.
+  - `fn corners(&self, cells: Cells) -> [Point2; 4]` - The corners of a rectangle of cells, counter-clockwise from above.
+  - `fn walls(&self) -> Vec<Wall>` - Every wall: along the lines between columns, up, then along the lines between rows, to the right.
+
 ## `qymcad_mesh::mesh`
 
 The triangle mesh and its one job: hold vertices and triangles whose every index is in range and every coordinate
@@ -352,6 +381,14 @@ The one triangulation of the program: a polygon with holes cut into triangles by
 - `enum Ear` - A corner that can go.
 - `fn find_ear(left: &[Corner2], start: usize, noise: f64) -> Option<Ear>`
 - `fn blocked(left: &[Corner2], k: usize, ear: Neighbours, noise: f64) -> bool` - True when a reflex corner of the polygon lies inside or on the ear at `k`.
+
+## `qymcad_mesh::turned`
+
+A body turned about Z made a closed mesh from its outline: a cutter drawn with no kernel behind it. The one job owned
+
+- `const FEWEST_SIDES: u32` - The fewest sides a turned body has.
+- `impl Mesh`
+  - `pub fn turned(outline: &[Point2], sides: u32) -> Result<Mesh, MeshRefusal>` - THE BODY `outline` MAKES TURNED ABOUT Z, in `sides` flats: `x` of a point of the outline is how far it stands from the axis, `y` its height.
 
 ## `qymcad_mesh::weld`
 
