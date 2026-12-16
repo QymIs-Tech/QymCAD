@@ -26,10 +26,12 @@ use crate::{AnyId, BodyMarks, Id, Refusal, Sections, Store, StructureRefusal, Va
 
 mod around;
 mod build_order;
+mod nested;
 mod view;
 
 pub use around::{Around, AroundHow};
 pub use build_order::{BodyPlace, BuildOrder};
+pub use nested::NestedComponent;
 pub use view::*;
 
 /// The units the document is written in: a property of the drawing, not of any one operation.
@@ -390,7 +392,7 @@ impl ComponentTree {
     /// order among siblings with one number.
     pub fn children(&self, parent: Id<ComponentRec>) -> impl Iterator<Item = &ComponentRec> {
         let mut children: Vec<&ComponentRec> = self.store.iter().filter(|c| c.parent == Some(parent)).collect();
-        children.sort_by(|a, b| a.order.cmp(&b.order).then(a.id.cmp(&b.id)));
+        children.sort_by_key(|child| nested::SiblingPlace::of(child));
         children.into_iter()
     }
 

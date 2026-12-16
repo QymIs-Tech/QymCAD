@@ -85,7 +85,7 @@ pub fn clone_subtree(view: &DocView<'_>, root: Id<ComponentRec>, names: &NameTab
     if top.parent.is_none() {
         return Err(Refusal::structure(StructureRefusal::Root, AnyId::Component(root)));
     }
-    let tree = subtree(*view, root);
+    let tree: Vec<_> = view.components().nested(root).into_iter().map(|one| one.component.id).collect();
     let mut graft = candidates(*view, &tree, root);
     prune(&mut graft);
     carry_sources(*view, &mut graft);
@@ -94,23 +94,6 @@ pub fn clone_subtree(view: &DocView<'_>, root: Id<ComponentRec>, names: &NameTab
     let read = names_read(&graft);
     graft.names = carried_names(names, &nodes, &read).map_err(|clash| Refusal::told(&clash, RefusalPlace::Whole))?;
     Ok(graft)
-}
-
-/// The components of the subtree of `root`, parents before children. The walk keeps the set of components met, so a
-/// damaged tree with a loop cannot keep it going.
-fn subtree(view: DocView<'_>, root: Id<ComponentRec>) -> Vec<Id<ComponentRec>> {
-    let mut order = vec![root];
-    let mut met: BTreeSet<Id<ComponentRec>> = BTreeSet::from([root]);
-    let mut at = 0;
-    while let Some(parent) = order.get(at).copied() {
-        for child in view.components().children(parent) {
-            if met.insert(child.id) {
-                order.push(child.id);
-            }
-        }
-        at += 1;
-    }
-    order
 }
 
 /// Every record that may be carried: the components, their nodes and what the nodes hold, the connectors they own,

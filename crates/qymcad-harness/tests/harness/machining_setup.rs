@@ -5,7 +5,8 @@
 
 use qymcad_cam::{Margins, Stock};
 
-use crate::machining::{cam_section, copy_item, same_span, selected};
+use crate::machining::{cam_section, copy_item, same_span};
+use crate::selected;
 use qymcad_harness::{Against, Driver, Fixture};
 use qymcad_math::{Point3, Span3, tol};
 use qymcad_tool::{Aim, code};

@@ -330,6 +330,9 @@ pub enum Claim {
 pub struct BenchView<'a> {
     /// The document.
     pub doc: DocView<'a>,
+    /// How many times the document was replaced by another since the program started: a workbench that keeps something
+    /// of a document beside it - what is ticked in a window - tells by it that the document is another.
+    pub document: u64,
     /// The key of the document as it stands (`DocState::key`, a frame's own key in a held gesture): equal keys hold
     /// equal content, so a workbench remembers what it read of the document by it.
     pub key: DocKey,

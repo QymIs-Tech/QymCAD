@@ -99,6 +99,7 @@ impl Screen {
                 pointed: None,
                 selected: &[],
                 renaming: None,
+                pictures: None,
             };
             answered.extend(declared_panel(ui, &panel, &look, state));
         });

@@ -477,6 +477,7 @@ pub(crate) fn with_views<R>(
     };
     let bench = BenchView {
         doc: read.doc(),
+        document: read.replaced(),
         key: state.key,
         head: head.key,
         evaluation: &state.evaluation,

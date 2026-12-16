@@ -534,7 +534,7 @@ fn row_tick(driver: &Driver, id: AnyId) -> Option<qymcad::harness::SeenNode> {
 }
 
 /// The tick of the row of `id` pressed.
-fn press_row_tick(driver: &mut Driver, id: AnyId) {
+pub(crate) fn press_row_tick(driver: &mut Driver, id: AnyId) {
     let tick = row_tick(driver, id).and_then(|node| node.bounds).expect("the row has a tick");
     driver.click(tick.center()).expect("the tick pressed");
     driver.settle().expect("the program comes to rest");

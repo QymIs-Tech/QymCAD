@@ -311,8 +311,8 @@ impl DatumCardState {
         delete_button(ui, program, key!("props-delete-axis"), asks);
     }
 
-    /// THE CARD OF A DATUM POINT: its coordinates as the values they are kept as (a point at a vertex: where it stands),
-    /// and its deletion.
+    /// THE CARD OF A DATUM POINT: its coordinates as the values they are kept as (a point at a vertex: where it
+    /// stands), and its deletion.
     fn point(&mut self, ui: &mut egui::Ui, drawn: &mut Drawn<'_, '_>, card: &PointCard, asks: &mut Vec<Ask>) {
         let program = drawn.program;
         let words = &program.world.words;

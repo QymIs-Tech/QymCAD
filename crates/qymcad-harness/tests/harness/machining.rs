@@ -1,7 +1,7 @@
 //! THE MACHINING BRINGS PARTS IN, through the window as a person does it: the Machining ticked on, pressed on the path
 //! bar it takes the window - its plan says what to do while it holds no part - and pressed again gives it back; the
 //! body of a part selected before "Bring part in" comes in at once as one step, which undo takes out and redo brings
-//! back; with nothing selected the command waits, and a click on the body brings that one in.
+//! back. The window the parts are chosen in with nothing selected is `machining_import.rs`.
 
 use qymcad_phrase::key;
 use qymcad_tool::{Aim, CommandId, WorkbenchId};
@@ -9,7 +9,7 @@ use qymcad_tool::{Aim, CommandId, WorkbenchId};
 use qymcad_harness::{Against, Driver, Fixture};
 
 /// The Machining switched on on the page of the add-ons, the settings closed again.
-fn machining_on(driver: &mut Driver) {
+pub(crate) fn machining_on(driver: &mut Driver) {
     qymcad_harness::machining_on(driver).expect("the Machining is ticked on");
 }
 
@@ -25,7 +25,7 @@ fn machining_off(driver: &mut Driver) {
 }
 
 /// The button of the Machining on the path bar pressed.
-fn press_machining(driver: &mut Driver) {
+pub(crate) fn press_machining(driver: &mut Driver) {
     qymcad_harness::press_machining(driver).expect("the Machining on the path bar");
 }
 
@@ -100,7 +100,7 @@ pub(crate) fn said_of_the_part(driver: &Driver, key: qymcad_phrase::Key) -> Stri
 }
 
 /// The command "Bring part in" run as its button runs it.
-fn bring_in(driver: &mut Driver) {
+pub(crate) fn bring_in(driver: &mut Driver) {
     let bench = WorkbenchId::new("machining").expect("an id");
     let command = CommandId { bench, command: qymcad_value::Code::new("bring-in").expect("a code") };
     driver.run_command(&command).expect("Bring part in");
@@ -145,23 +145,6 @@ fn a_body_selected_before_bringing_in_comes_in_at_once_as_one_step() {
     driver.quit();
 }
 
-#[test]
-fn with_nothing_selected_bringing_in_waits_and_a_click_on_the_body_brings_it_in() {
-    let mut driver = crate::start("machining-bring-click");
-    Fixture::Block.build(&mut driver).expect("the block");
-    machining_on(&mut driver);
-    driver.clear_selection().expect("nothing selected");
-    press_machining(&mut driver);
-    bring_in(&mut driver);
-    assert_eq!(held(&driver).parts, 0, "with nothing selected nothing came in");
-    driver.click_aim(&Aim::Face(qymcad_tool::kit::BLOCK.top())).expect("a click on the block");
-    driver.settle().expect("the program comes to rest");
-    let brought = held(&driver);
-    assert_eq!(brought.parts, 1, "the block clicked came in with its copy");
-    assert_eq!(brought.copies, 1, "one copy a part");
-    driver.quit();
-}
-
 /// The entry `entry` of the menu of the row of the one part of the plan pressed.
 pub(crate) fn press_part_entry(driver: &mut Driver, entry: qymcad_phrase::Key) {
     let part = brought_in(driver).first().copied().expect("a part in the plan");
@@ -170,7 +153,7 @@ pub(crate) fn press_part_entry(driver: &mut Driver, entry: qymcad_phrase::Key) {
 }
 
 /// The block selected and brought into the Machining, chosen on the path bar.
-fn block_brought_in(name: &str) -> Driver {
+pub(crate) fn block_brought_in(name: &str) -> Driver {
     let mut driver = crate::start(name);
     Fixture::Block.build(&mut driver).expect("the block");
     machining_on(&mut driver);
@@ -199,23 +182,6 @@ fn a_row_of_the_plan_brings_an_unchanged_part_in_again_never_and_its_menu_takes_
     driver.undo().expect("undo");
     driver.settle().expect("the program comes to rest");
     assert_eq!(held(&driver).parts, 1, "undo brought it back");
-    driver.quit();
-}
-
-#[test]
-fn a_body_brought_in_already_is_refused_in_words_and_a_click_on_nothing_is_missed() {
-    let mut driver = block_brought_in("machining-twice");
-    driver.click_aim(&Aim::Face(qymcad_tool::kit::BLOCK.top())).expect("the block clicked again");
-    driver.settle().expect("the program comes to rest");
-    let twice = driver.say(key!("cam-part-already-imported"));
-    assert!(!driver.widgets(&twice).is_empty(), "the body brought in already is refused in words on the window");
-    assert_eq!(held(&driver).parts, 1, "it did not come in twice");
-    driver.escape().expect("the refused pick let go");
-    driver.settle().expect("the program comes to rest");
-    driver.click_aim(&Aim::Space(qymcad_math::Point3 { x: 80.0, y: 80.0, z: 0.0 })).expect("a click on nothing");
-    driver.settle().expect("the program comes to rest");
-    let missed = driver.say(key!("cam-bring-in-missed"));
-    assert!(!driver.widgets(&missed).is_empty(), "a click on nothing is missed in words on the window");
     driver.quit();
 }
 
@@ -259,7 +225,6 @@ fn a_part_changed_in_the_cad_is_said_once_and_marked_in_the_plan() {
     press_machining(&mut driver);
     bring_in(&mut driver);
     assert_eq!(held(&driver).parts, 1, "GUARD: the block came in");
-    driver.escape().expect("the tool put down");
     press_machining(&mut driver);
     let said = driver.harness().told_count();
     delete_the_hole(&mut driver);
@@ -278,7 +243,6 @@ fn a_part_changed_in_the_cad_is_said_once_and_marked_in_the_plan() {
 #[test]
 fn a_part_deleted_in_the_cad_keeps_its_copy_and_is_said_once() {
     let mut driver = block_brought_in("machining-gone");
-    driver.escape().expect("the tool put down");
     press_machining(&mut driver);
     let words = said_of_the_part(&driver, key!("cam-part-source-gone-notice"));
     let part = driver
@@ -307,7 +271,6 @@ fn shapes_saved(driver: &mut Driver, step: impl FnOnce(&mut Driver)) -> u64 {
 #[test]
 fn a_part_only_rebuilt_is_compared_once_and_never_said() {
     let mut driver = block_brought_in("machining-rebuilt");
-    driver.escape().expect("the tool put down");
     press_machining(&mut driver);
     let said = driver.harness().told_count();
     // the bodies drawn finer: every recipe moves, no shape does
@@ -338,18 +301,13 @@ fn bodies_drawn(driver: &mut Driver) -> usize {
 }
 
 #[test]
-fn the_bodies_of_the_cad_stand_aside_in_the_machining_but_while_a_part_is_brought_in() {
+fn the_bodies_of_the_cad_stand_aside_while_the_machining_is_worked_in() {
     let mut driver = crate::start("machining-aside");
     Fixture::Block.build(&mut driver).expect("the block");
     machining_on(&mut driver);
     assert!(bodies_drawn(&mut driver) > 0, "GUARD: the block is drawn in the CAD");
     press_machining(&mut driver);
     assert_eq!(bodies_drawn(&mut driver), 0, "the bodies of the CAD stand aside in the Machining");
-    bring_in(&mut driver);
-    assert!(bodies_drawn(&mut driver) > 0, "while a part is brought in the bodies of the CAD stand to be clicked");
-    driver.escape().expect("the tool put down");
-    driver.settle().expect("the program comes to rest");
-    assert_eq!(bodies_drawn(&mut driver), 0, "the tool put down, they stand aside again");
     press_machining(&mut driver);
     assert!(bodies_drawn(&mut driver) > 0, "back in the CAD the bodies stand");
     driver.quit();
@@ -421,14 +379,6 @@ pub(crate) fn same_span(boxes: Against<qymcad_math::Span3>) -> bool {
     near(got.min, want.min) && near(got.max, want.max)
 }
 
-/// The items the selection holds now, whole or by an element.
-pub(crate) fn selected(driver: &Driver) -> Vec<qymcad_doc::ItemRef> {
-    driver
-        .harness()
-        .read(|read| read.selection().items().iter().map(|picked| picked.item).collect())
-        .expect("the program runs")
-}
-
 /// The item the copy of the part `part` of the Machining is laid as.
 pub(crate) fn copy_item(part: qymcad_cam::PartCopyId) -> qymcad_doc::ItemRef {
     qymcad_doc::ItemRef::Laid(qymcad_doc::LaidRef::new(qymcad::harness::MACHINING, part.raw()))
@@ -460,7 +410,6 @@ fn in_the_machining_the_copy_stands_on_its_table_where_the_part_stood_and_the_ca
     driver.settle().expect("the program comes to rest");
     press_machining(&mut driver);
     bring_in(&mut driver);
-    driver.escape().expect("the tool put down");
     driver.settle().expect("the copy is drawn");
     assert_eq!(held(&driver).parts, 1, "GUARD: the second block came in");
     let seen = laid(&mut driver);
@@ -494,7 +443,6 @@ fn in_the_machining_the_copy_stands_on_its_table_where_the_part_stood_and_the_ca
 #[test]
 fn the_copy_is_drawn_once_and_stands_when_its_part_is_deleted_in_the_cad() {
     let mut driver = block_brought_in("machining-copy-stands");
-    driver.escape().expect("the tool put down");
     driver.settle().expect("the copy is drawn");
     let first = laid(&mut driver);
     let copy = copy_and_table(&first).copy;
@@ -533,7 +481,6 @@ fn the_copy_is_drawn_once_and_stands_when_its_part_is_deleted_in_the_cad() {
 #[test]
 fn a_copy_is_shown_from_its_side_file_after_save_and_open() {
     let mut driver = block_brought_in("machining-copy-saved");
-    driver.escape().expect("the tool put down");
     driver.settle().expect("the copy is drawn");
     let before = copy_and_table(&laid(&mut driver)).copy.whole;
     let saved = driver.home().file("brought-in.qcad");
@@ -561,7 +508,6 @@ fn a_copy_is_shown_from_its_side_file_after_save_and_open() {
 #[test]
 fn entering_the_machining_frames_what_it_lays_and_leaving_gives_back_the_view_of_the_cad() {
     let mut driver = block_brought_in("machining-view-framed");
-    driver.escape().expect("the tool put down");
     press_machining(&mut driver);
     let corner = driver.view().expect("the view").camera.viewport.min;
     let near_corner = egui::pos2(qymcad_math::single(corner.x + 40.0), qymcad_math::single(corner.y + 40.0));
@@ -600,7 +546,6 @@ fn entering_the_machining_frames_what_it_lays_and_leaving_gives_back_the_view_of
 #[test]
 fn the_machining_switched_off_while_worked_in_gives_back_the_view_of_the_cad() {
     let mut driver = block_brought_in("machining-view-switched-off");
-    driver.escape().expect("the tool put down");
     press_machining(&mut driver);
     let corner = driver.view().expect("the view").camera.viewport.min;
     let near_corner = egui::pos2(qymcad_math::single(corner.x + 40.0), qymcad_math::single(corner.y + 40.0));
@@ -626,12 +571,12 @@ fn the_machining_switched_off_while_worked_in_gives_back_the_view_of_the_cad() {
 }
 
 /// The part `part` as the window names it.
-fn shown_name(driver: &Driver, part: qymcad_doc::Id<qymcad_doc::ComponentRec>) -> String {
+pub(crate) fn shown_name(driver: &Driver, part: qymcad_doc::Id<qymcad_doc::ComponentRec>) -> String {
     driver.row_words(qymcad_doc::AnyId::Component(part)).expect("the program runs")
 }
 
 /// The parts of the CAD the Machining's section holds copies of, in the order brought in.
-fn brought_in(driver: &Driver) -> Vec<qymcad_doc::Id<qymcad_doc::ComponentRec>> {
+pub(crate) fn brought_in(driver: &Driver) -> Vec<qymcad_doc::Id<qymcad_doc::ComponentRec>> {
     let code = qymcad_value::Code::new("machining").expect("a code");
     driver
         .harness()
@@ -641,54 +586,6 @@ fn brought_in(driver: &Driver) -> Vec<qymcad_doc::Id<qymcad_doc::ComponentRec>> 
             cam.parts().map(|entry| entry.part.source.component).collect()
         })
         .expect("the program runs")
-}
-
-#[test]
-fn a_part_searched_by_a_share_of_its_name_is_listed_and_brought_in_by_enter_on_its_name_and_then_listed_no_more() {
-    let mut driver = crate::start("machining-bring-by-name");
-    Fixture::TwoBlocksInAssembly.build(&mut driver).expect("two blocks");
-    let parts: Vec<_> = driver
-        .harness()
-        .read(|read| read.doc().components().store().ids().filter(|id| *id != read.doc().root()).collect())
-        .expect("the program runs");
-    assert_eq!(parts.len(), 2, "GUARD: two parts");
-    let wanted = parts[1];
-    let other = parts[0];
-    let name = shown_name(&driver, wanted);
-    machining_on(&mut driver);
-    driver.clear_selection().expect("nothing selected");
-    press_machining(&mut driver);
-    bring_in(&mut driver);
-    let other_name = shown_name(&driver, other);
-    assert!(!driver.widgets(&other_name).is_empty(), "GUARD: with nothing typed every part is listed");
-    // the end of the name in other capitals: the list keeps the name and lets the other go, nothing is taken yet
-    let skip = name.chars().count().saturating_sub(3);
-    let share: String = name.chars().skip(skip).collect::<String>().to_uppercase();
-    assert!(!other_name.to_uppercase().contains(&share), "GUARD: the share is not in the other name");
-    let field = qymcad_tool::FieldKey::new("part-name").expect("a key");
-    driver.type_field(&field, &share).expect("the share typed into the field of the name");
-    driver.settle().expect("the program comes to rest");
-    assert_eq!(driver.held_count("bodies"), 0, "a share of a name takes nothing");
-    assert!(driver.widgets(&other_name).is_empty(), "the part whose name does not hold the share is not listed");
-    let row = driver.widgets(&name).into_iter().next().expect("the name is listed");
-    driver.click(row.bounds.expect("the row stands").center()).expect("the row pressed");
-    driver.settle().expect("the program comes to rest");
-    // a name whole takes nothing by itself, as typed it may be the start of another ("Part 1" of "Part 12")
-    assert_eq!(driver.field_text("part-name").as_deref(), Some(name.as_str()), "the row pressed writes its name");
-    assert!(brought_in(&driver).is_empty(), "a name pressed brings nothing in before Enter");
-    driver.enter().expect("Enter");
-    driver.settle().expect("the program comes to rest");
-    assert_eq!(brought_in(&driver), vec![wanted], "Enter brought in the part of the name, and only it");
-    // the tool waits for the next part; the one brought in is listed no more, the other still is
-    let listed: Vec<String> = driver
-        .harness()
-        .held(|tool| {
-            let names = tool.derived.lists.iter().flat_map(|list| list.items.iter());
-            names.map(|name| name.said(&|phrase| driver.harness().say(phrase))).collect()
-        })
-        .expect("the tool waits for the next part");
-    assert_eq!(listed, vec![other_name], "the part brought in is listed no more, the other still is");
-    driver.quit();
 }
 
 /// The picture of the view as it stands, the program come to rest.
@@ -713,7 +610,6 @@ fn the_picture_of_the_machining_is_its_copy_whatever_the_cad_does_and_the_copy_i
     press_machining(&mut driver);
     bring_in(&mut driver);
     assert_eq!(held(&driver).parts, 1, "GUARD: the block came in");
-    driver.escape().expect("the tool put down");
     let machining = view_picture(&mut driver);
     assert!(
         crate::pictures_apart(Against { want: &cad_before, got: &machining }) > crate::SAME_SHARE,

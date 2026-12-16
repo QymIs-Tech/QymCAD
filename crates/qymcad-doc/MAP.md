@@ -127,6 +127,17 @@ The order of building of a timeline: where each node stands, and where each body
   - `pub fn of(&self, body: crate::BodyRef) -> BodyPlace` - Where `body` stands.
   - `pub fn holds(&self, node: Id<Node>) -> bool` - Whether `node` is in the timeline.
 
+## `qymcad_doc::document::nested`
+
+THE TREE OF THE COMPONENTS AS A LIST: every component under one, each right before those standing in it. The one job
+
+- `pub struct NestedComponent` - A component of the whole tree ([`ComponentTree::nested`]) and how many assemblies of it it stands in.
+- `pub(super) struct SiblingPlace` - The place of a component among its siblings: by its number, two of one number by their ids.
+- `impl SiblingPlace`
+  - `pub(super) fn of(component: &ComponentRec) -> SiblingPlace` - The place of `component`.
+- `impl ComponentTree`
+  - `pub fn nested(&self, root: Id<ComponentRec>) -> Vec<NestedComponent<'_>>` - EVERY COMPONENT UNDER `root` AND IT, as a tree lists them: each right before those standing in it, siblings in their order ([`ComponentTree::children`]).
+
 ## `qymcad_doc::document::view`
 
 The read view of a document: `&` getters for every store and record of a [`Document`], and nothing mutable.
@@ -1113,7 +1124,6 @@ A subtree of components copied: within one document (a copy of a part), out of i
   - `pub fn root(&self) -> Id<ComponentRec>` - The top component of the subtree, by its id in the document it was read from.
 - `pub enum Origin` - Where a graft is put, which decides what its references to records outside it mean.
 - `pub fn clone_subtree(view: &DocView<'_>, root: Id<ComponentRec>, names: &NameTable) -> Result<Graft, Refusal>` - Reads the subtree of `root` out of the document as a [`Graft`].
-- `fn subtree(view: DocView<'_>, root: Id<ComponentRec>) -> Vec<Id<ComponentRec>>` - The components of the subtree of `root`, parents before children.
 - `fn candidates(view: DocView<'_>, tree: &[Id<ComponentRec>], root: Id<ComponentRec>) -> Graft` - Every record that may be carried: the components, their nodes and what the nodes hold, the connectors they own, and every joint, mate, relation and external reference (pruned to the ones standing wholly inside).
 - `fn carried_ids(graft: &Graft) -> BTreeSet<AnyId>` - The ids of the records a graft carries, the items inside its sketches included.
 - `fn each_carried(graft: &Graft, f: &mut dyn FnMut(AnyId, &RefSet))` - Hands every record a graft carries to `f`, by its id and its references; the items inside its sketches included.

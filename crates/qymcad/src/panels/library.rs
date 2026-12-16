@@ -2,7 +2,7 @@
 //! right, each put into the assembly worked in by its Insert.
 
 use egui_phosphor::regular as ph;
-use qymcad_ui::glyph_words;
+use qymcad_ui::{FieldWidth, SearchField, glyph_words};
 use std::collections::BTreeMap;
 
 use qymcad_doc::{ComponentRec, Id};
@@ -103,12 +103,9 @@ impl Dialog<Ask> for PartsLibrary {
                 self.reading = self.reading.wrapping_add(1);
             }
             ui.separator();
-            ui.label(ph::MAGNIFYING_GLASS);
-            let hint = words.say_key(key!("pl-search"));
-            ui.add(egui::TextEdit::singleline(&mut self.search).hint_text(hint).desired_width(SEARCH_WIDTH));
-            if !self.search.is_empty() && ui.small_button(ph::X).clicked() {
-                self.search.clear();
-            }
+            let width = FieldWidth::Points(SEARCH_WIDTH);
+            let id = egui::Id::new("library-search-field");
+            SearchField { id, hint: key!("pl-search"), words, width }.draw(ui, &mut self.search);
         });
         ui.separator();
         let library = self.library.get_or_insert_with(|| Library::load(home));

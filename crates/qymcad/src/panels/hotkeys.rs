@@ -1,5 +1,6 @@
-//! THE PAGE OF THE KEYS in the settings ("Mouse and selection -> Keys"): every action the program answers, area by area, with its key as this system writes it
-//! and what it does - the general rows first, then each workbench's commands - and the way to change a key.
+//! THE PAGE OF THE KEYS in the settings ("Mouse and selection -> Keys"): every action the program answers, area by
+//! area, with its key as this system writes it and what it does - the general rows first, then each workbench's
+//! commands - and the way to change a key.
 //!
 //! Laid out for the question a person brings to it, "what is the key for X": a filter on top (by the words of any
 //! language through the one search rule, or by the key), the areas below. A key of a workbench is a button: pressed,
@@ -17,7 +18,7 @@ use qymcad_settings::hotkeys::{
 };
 use qymcad_settings::{FieldId, SettingValue, SettingsChange};
 use qymcad_shell::{DialogId, ModalChange, ModalWait, ShellRequest};
-use qymcad_ui::{NoticeSize, SettingsAsk};
+use qymcad_ui::{FieldWidth, NoticeSize, SearchField, SettingsAsk};
 use qymcad_words::{Query, Words};
 
 use crate::ask::Ask;
@@ -206,17 +207,9 @@ impl Hotkeys {
     fn top(&mut self, ui: &mut egui::Ui, shown: &Shown<'_>) -> Vec<Ask> {
         let mut asks = Vec::new();
         let _row = ui.horizontal(|ui| {
-            ui.label(ph::MAGNIFYING_GLASS);
-            let hint = shown.words.say_key(key!("hotkeys-filter-hint"));
-            let field = ui.add(
-                egui::TextEdit::singleline(&mut self.filter).hint_text(hint.clone()).desired_width(shown.width * 0.6),
-            );
-            field.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, &hint));
-            if !self.filter.is_empty()
-                && ui.button(ph::X).on_hover_text(shown.words.say_key(key!("hotkeys-filter-clear"))).clicked()
-            {
-                self.filter.clear();
-            }
+            let width = FieldWidth::Points(shown.width * 0.6);
+            let id = egui::Id::new("hotkeys-filter-field");
+            SearchField { id, hint: key!("hotkeys-filter-hint"), words: shown.words, width }.draw(ui, &mut self.filter);
             if !shown.keys.changed().is_empty() && ui.button(shown.words.say_key(key!("hotkeys-reset-all"))).clicked() {
                 self.clash = None;
                 asks.push(change_to(HotkeySettings::default()));

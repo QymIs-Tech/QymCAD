@@ -66,10 +66,14 @@ impl Dialog<Ask> for FontWindow {
         let words = &world.words;
         let mut asks = Vec::new();
         let _search = ui.horizontal(|ui| {
-            let search = egui::TextEdit::singleline(&mut self.search)
-                .desired_width(SEARCH)
-                .hint_text(words.say_key(key!("font-search")));
-            let _typed = ui.add(search);
+            let id = egui::Id::new("font-search");
+            qymcad_ui::SearchField {
+                id,
+                hint: key!("font-search"),
+                words,
+                width: qymcad_ui::FieldWidth::Points(SEARCH),
+            }
+            .draw(ui, &mut self.search);
             let file =
                 ui.button(words.say_key(key!("font-from-file"))).on_hover_text(words.say_key(key!("opt-pick-font")));
             if file.clicked() {

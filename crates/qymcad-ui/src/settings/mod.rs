@@ -9,7 +9,7 @@
 use crate::glyph_words;
 use std::collections::BTreeSet;
 
-use egui::{Id, RichText, ScrollArea, TextEdit, Ui};
+use egui::{Id, RichText, ScrollArea, Ui};
 use egui_phosphor::regular as ph;
 use qymcad_math::tol;
 use qymcad_notice::Notice;
@@ -23,6 +23,7 @@ use qymcad_value::{Formula, NumberKind};
 use qymcad_words::{Query, Words};
 
 use crate::choice::{ChoiceList, Labelled, choice};
+use crate::found::{FieldWidth, SearchField};
 
 mod row;
 
@@ -293,16 +294,9 @@ pub fn settings_window(
 
 /// The search box over the window.
 fn search_box(ui: &mut Ui, view: &SettingsView<'_>, state: &mut SettingsWindowState) {
-    let _search = ui.horizontal(|ui| {
-        ui.label(ph::MAGNIFYING_GLASS);
-        let hint = view.words.say_key(key!("settings-search"));
-        let edit = TextEdit::singleline(&mut state.search).id(state.id.with(SEARCH_SALT)).hint_text(hint);
-        // the field takes the room left on the line, laid from the right: its width does not come from the window's,
-        // or the window swells by the field each frame (the released window laid it so)
-        let _field = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.add(edit.desired_width(ui.available_width()));
-        });
-    });
+    let id = state.id.with(SEARCH_SALT);
+    SearchField { id, hint: key!("settings-search"), words: view.words, width: FieldWidth::Row }
+        .draw(ui, &mut state.search);
 }
 
 /// What the search box is told apart by under the window's id.

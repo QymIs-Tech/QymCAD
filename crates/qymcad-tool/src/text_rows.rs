@@ -59,6 +59,17 @@ pub struct Column {
     pub rows: Vec<UiRow>,
 }
 
+impl Column {
+    /// A share `of` the width, for a table of shares known beforehand; one for none.
+    #[must_use]
+    pub const fn share(of: u8) -> std::num::NonZeroU8 {
+        match std::num::NonZeroU8::new(of) {
+            Some(share) => share,
+            None => std::num::NonZeroU8::MIN,
+        }
+    }
+}
+
 /// Buttons on one line, going on to the next where the width ends.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ButtonsRow {

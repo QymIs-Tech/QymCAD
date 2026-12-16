@@ -1,8 +1,8 @@
 //! Where a part stands under a cut: the highest of its surface - level, sloped or round - over the places the cutter
 //! goes, inside the chain of the cut for a pocket, along one side of it for a contour. The one job owned here: how high
 //! the part stands there against the chain, so a cut going into it is told before it is made. The simulation tells the
-//! same of every cell of the stock (`qymcad_toolpath::BlockLeft::standing`), which takes the whole setup and a thread of
-//! its own; here a few hundred places of one cut are asked at every value typed.
+//! same of every cell of the stock (`qymcad_toolpath::BlockLeft::standing`), which takes the whole setup and a thread
+//! of its own; here a few hundred places of one cut are asked at every value typed.
 
 use std::sync::Arc;
 
@@ -69,8 +69,8 @@ const MOST_ACROSS_BAND: u16 = 24;
 
 impl PartUnder {
     /// HOW HIGH THE PART STANDS OVER THE CHAIN where `cut` goes, when it stands over the bottom of it: nothing over the
-    /// chain for the face the chain is the outline of, under it for the floor of a pocket of the part or the shelf round
-    /// a boss; `None` where the cut goes into nothing - down to a face, in a window, outside the part.
+    /// chain for the face the chain is the outline of, under it for the floor of a pocket of the part or the shelf
+    /// round a boss; `None` where the cut goes into nothing - down to a face, in a window, outside the part.
     pub(crate) fn highest(&self, cut: &CutOver<'_>) -> Option<Length> {
         let over = cut.bottom.mm + tol::HELD.mm.max(self.drawn.strays.mm);
         let up = up_in_copy(self.placed, cut.from);

@@ -1,8 +1,8 @@
 //! THE WINDOW "MACHINES AND CONTROLLERS": the files of the shelf in a list, the text of the one chosen - read only for
 //! a built-in, edited in place for the person's own - and beside it the program an operation of the plan would be
-//! written as with that text ([`crate::kit_sample`]). The one job owned here: what stands in the window and what a press
-//! of it asks. What was typed and not written yet is kept here by file, so another file chosen or the window closed
-//! loses nothing.
+//! written as with that text ([`crate::kit_sample`]). The one job owned here: what stands in the window and what a
+//! press of it asks. What was typed and not written yet is kept here by file, so another file chosen or the window
+//! closed loses nothing.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU8;
@@ -29,15 +29,7 @@ use crate::named::operations_named;
 /// The code of the window among the panels of the Machining.
 const PANEL: &str = "kits";
 /// The shares of the width: the lists, the text, the sample.
-const SHARES: [NonZeroU8; 3] = [share(3), share(7), share(5)];
-
-/// A share of the width; one for none.
-const fn share(of: u8) -> NonZeroU8 {
-    match NonZeroU8::new(of) {
-        Some(share) => share,
-        None => NonZeroU8::MIN,
-    }
-}
+const SHARES: [NonZeroU8; 3] = [Column::share(3), Column::share(7), Column::share(5)];
 
 /// The rows of the window, as their events name them.
 #[derive(Clone, Debug)]
@@ -388,6 +380,8 @@ impl KitWindow {
             | UiEvent::ListPressed(_)
             | UiEvent::ListChosen(_)
             | UiEvent::ListCarried(_)
+            | UiEvent::ListCarriedOut(_)
+            | UiEvent::ListTicked(_)
             | UiEvent::Renamed(_)
             | UiEvent::Numbered(_) => None,
         }
@@ -546,7 +540,7 @@ fn list_item(item: &Item) -> ListItem {
 
 /// A list under its title, folded by it.
 fn group(id: &RowCode, title: Key, items: Vec<ListItem>) -> UiRow {
-    let list = ListRow { id: id.clone(), items, picks: Vec::new(), carry: ListCarry::Fixed };
+    let list = ListRow { id: id.clone(), items, picks: Vec::new(), carry: ListCarry::Fixed, search: None };
     UiRow::Group(GroupRow {
         id: id.clone(),
         title: Phrase::new(title),

@@ -6,10 +6,10 @@
 //! What the card says is read once for each revision of the document and of its derived data and kept
 //! ([`CardMemory`]): gathering what a node is built on reads the whole timeline, and a frame at rest must not.
 //!
-//! The card shows; it does not edit the operation. Editing an operation is its tool, reopened by Edit, with the preview,
-//! Enter and Esc. The numbers are the one exception the released program kept: each is the program's value field, so
-//! a number can be given a formula or a new number here, committed on Enter as one step, judged by the document's own
-//! check of that value.
+//! The card shows; it does not edit the operation. Editing an operation is its tool, reopened by Edit, with the
+//! preview, Enter and Esc. The numbers are the one exception the released program kept: each is the program's value
+//! field, so a number can be given a formula or a new number here, committed on Enter as one step, judged by the
+//! document's own check of that value.
 
 use qymcad_ui::glyph_words;
 use std::collections::HashMap;

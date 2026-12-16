@@ -76,15 +76,6 @@ pub(crate) fn laid(view: &BenchView<'_>, own: &OwnSection) -> BenchLaid {
     BenchLaid { shapes, plate: table_under(side, machine.as_ref()), records: records(&section) }
 }
 
-/// THE RECORDS OF THE PLAN WITH NOTHING LAID, while the CAD stands in their place: the parts among them, whose copies
-/// are not drawn then; their rows are selected and have their menus all the same.
-pub(crate) fn records_alone(view: &BenchView<'_>, own: &OwnSection) -> BenchLaid {
-    let Ok(section) = own.held_in(view.doc) else { return BenchLaid::default() };
-    let mut all = records(&section);
-    all.extend(section.parts().map(|entry| copy_item(own, entry.id)));
-    BenchLaid { records: all, ..BenchLaid::default() }
-}
-
 /// The setups and the rows of the plan of `section` as the items their rows select.
 fn records(section: &CamSection) -> Vec<LaidRef> {
     let setups = section.setups().map(|entry| item_of(Named { id: entry.id, sort: SetupSort::Setup }));
@@ -106,9 +97,9 @@ pub(crate) fn copies_alone(state: &mut ToolState, slot: &SlotKey, own: &OwnSecti
     }
 }
 
-/// THE TABLE UNDER WHAT IS LAID for a setup that cuts from `side`: that of `machine` when its profile says its size, else
-/// a plate around the bodies. `None` for parts turned over: they are drawn as they stand in the CAD, so a table under
-/// them would hide the side that is cut and take every click on it.
+/// THE TABLE UNDER WHAT IS LAID for a setup that cuts from `side`: that of `machine` when its profile says its size,
+/// else a plate around the bodies. `None` for parts turned over: they are drawn as they stand in the CAD, so a table
+/// under them would hide the side that is cut and take every click on it.
 pub(crate) fn table_under(side: SetupSide, machine: Option<&Machine>) -> Option<LaidPlate> {
     match side {
         SetupSide::Top => Some(table_of(machine)),

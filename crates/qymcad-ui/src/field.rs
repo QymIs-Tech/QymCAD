@@ -13,9 +13,9 @@
 //! - a text the judge refuses is not committed: the text stays as typed, the caret stays in the field, and the reason
 //!   is written under it in words;
 //! - under a formula the number it comes to is written once, with the unit of its quantity;
-//! - while a name is typed, the values a formula may read are offered (Ctrl+Space opens the list on demand): eight rows,
-//!   the arrows choose, Enter or Tab puts the chosen name in place of the word at the caret and keeps the rest of the
-//!   formula, a first Escape closes the list and a second one gives the text back.
+//! - while a name is typed, the values a formula may read are offered (Ctrl+Space opens the list on demand):
+//!   eight rows, the arrows choose, Enter or Tab puts the chosen name in place of the word at the caret and keeps the
+//!   rest of the formula, a first Escape closes the list and a second one gives the text back.
 
 mod caret;
 mod list;

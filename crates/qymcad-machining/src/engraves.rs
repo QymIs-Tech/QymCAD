@@ -70,8 +70,8 @@ pub(crate) struct CurvesRead<'a> {
 
 /// THE CURVES `picks` MAKE FOR AN ENGRAVING: the runs of their sketch ([`sketch_runs`]) on the part brought in from the
 /// component the sketch is drawn in - the part `read` names when it is one, else the one the setup `read` names holds,
-/// else the one in the most setups - the plane carried from the world into that part's frame by where its component stands
-/// in the CAD now, with their print.
+/// else the one in the most setups - the plane carried from the world into that part's frame by where its component
+/// stands in the CAD now, with their print.
 ///
 /// # Errors
 ///

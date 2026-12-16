@@ -11,15 +11,15 @@ use std::collections::BTreeMap;
 
 use egui::{Button, Id, RichText, Ui};
 use egui_phosphor::regular as ph;
-use qymcad_doc::{AnyId, LaidRef, ValueInput, ValueKey};
+use qymcad_doc::{AnyId, BodyRef, LaidRef, ValueInput, ValueKey};
 use qymcad_notice::Notice;
 use qymcad_ops::{GiveName, OpRequest, ValueOp};
 use qymcad_phrase::{DisplayName, Phrase, key};
 use qymcad_scheme::Palette;
 use qymcad_select::Picked;
 use qymcad_tool::{
-    ButtonDoes, ButtonRow, ChoiceMade, CommandId, DeclaredCard, DeclaredPanel, Fold, Lit, NameRow, NumberRow, Numbered,
-    Renamed, RowCode, ToggleRow, Toggled, UiEvent, UiRow, ValueRow, value_request,
+    ButtonDoes, ButtonRow, ChoiceMade, CommandId, DeclaredCard, DeclaredPanel, Fold, ListPicked, Lit, NameRow,
+    NumberRow, Numbered, PictureRow, Renamed, RowCode, ToggleRow, Toggled, UiEvent, UiRow, ValueRow, value_request,
 };
 use qymcad_value::{Ident, Quantity};
 use qymcad_words::Words;
@@ -29,7 +29,7 @@ use crate::choice::{ChoiceList, Labelled, choice};
 use crate::field::{Completion, FieldContext, FieldEvent, FieldState, Focus, Judged, expr_field};
 use crate::frame::ToolIcons;
 use crate::icon::{Shape, worded_button};
-use crate::list_rows::list_row;
+use crate::list_rows::{PicturePlace, list_row, picture_missing};
 use crate::look::role_colour;
 use crate::number::{NumberView, Step, number_field};
 use crate::rename_row::RowRename;
@@ -40,6 +40,9 @@ use crate::voice::{NoticeSize, say};
 const VALUE_WIDTH: f32 = 90.0;
 /// The size of the icon of a button or of an item of a list, in points: the height of a line of body text.
 pub(crate) const ROW_ICON: f32 = 16.0;
+
+/// The largest side of the picture of a body in a row of its own, in points: the pixels it is drawn with.
+const PICTURE_MOST: f32 = 256.0;
 
 /// What a declared row asks the program to do.
 #[derive(Clone, Debug, PartialEq)]
@@ -61,6 +64,42 @@ pub enum DeclaredEvent {
     Renamed(ItemRenamed),
     /// Something to tell the person: a carry of an item given up.
     Said(Notice),
+    /// An item of a list carried out of it ([`qymcad_tool::ListCarry::OntoView`]) and let go: the program says whether
+    /// the view stands there.
+    LetGo(ItemLetGo),
+}
+
+/// An item of a list let go beside the list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ItemLetGo {
+    /// The item.
+    pub picked: ListPicked,
+    /// Where the pointer let it go.
+    pub at: egui::Pos2,
+}
+
+/// Where the pictures of the bodies of declared rows come from: the program, which draws them off the window's thread.
+pub trait BodyPictures {
+    /// The picture `ask` asks; `None` until it is drawn, and for a body with nothing to draw.
+    fn body(&self, ctx: &egui::Context, ask: PictureAsk) -> Option<egui::TextureId>;
+}
+
+/// A picture of a body asked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PictureAsk {
+    /// The body.
+    pub body: BodyRef,
+    /// How large.
+    pub side: PictureSide,
+}
+
+/// How large a picture of a body is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PictureSide {
+    /// On an item of a list.
+    Row,
+    /// In a row of its own.
+    Whole,
 }
 
 /// An item that stands for a record of an add-on, clicked, among the items of its list that stand for one too.
@@ -135,6 +174,8 @@ pub struct DeclaredLook<'a> {
     pub selected: &'a [Picked],
     /// The item whose name is typed over: the field stands in place of its words.
     pub renaming: Option<&'a ItemRenaming>,
+    /// The pictures of bodies; `None` where no row asks one.
+    pub pictures: Option<&'a dyn BodyPictures>,
 }
 
 /// What the drawing of declared rows keeps between frames: the state of each value field and the fold of each group
@@ -155,6 +196,8 @@ pub struct DeclaredState {
     pub(crate) carries: BTreeMap<RowCode, RowCarry<RowCode>>,
     /// The texts being edited in text rows, by row.
     pub(crate) texts: BTreeMap<RowCode, TypedText>,
+    /// What is typed into the search of each list that has one, by row.
+    pub(crate) searches: BTreeMap<RowCode, String>,
     /// The name of an item being typed over.
     pub(crate) renaming: Option<RenameOpen>,
 }
@@ -169,6 +212,11 @@ pub(crate) struct RenameOpen {
 }
 
 impl DeclaredState {
+    /// What is typed into the searches taken away: a window opened again shows its lists whole.
+    pub fn searches_cleared(&mut self) {
+        self.searches.clear();
+    }
+
     /// The state of rows not drawn yet; `id` names the panel or card, its fields are told apart under it.
     #[must_use]
     pub fn new(id: Id) -> DeclaredState {
@@ -181,6 +229,7 @@ impl DeclaredState {
             numbers: BTreeMap::new(),
             carries: BTreeMap::new(),
             texts: BTreeMap::new(),
+            searches: BTreeMap::new(),
             renaming: None,
         }
     }
@@ -303,6 +352,10 @@ fn one_row(ui: &mut Ui, row: &UiRow, look: &DeclaredLook<'_>, state: &mut Declar
         }
         UiRow::Columns(row) => columns_row(ui, row, look, state),
         UiRow::Buttons(row) => buttons_row(ui, row, look),
+        UiRow::Picture(row) => {
+            picture_row(ui, row, look);
+            Vec::new()
+        }
         UiRow::Group(group) => {
             let fold = state.folds.get(&group.id).copied().unwrap_or(group.fold);
             let title = format!("{} {}", fold_caret(fold), words.say(&group.title));
@@ -317,6 +370,22 @@ fn one_row(ui: &mut Ui, row: &UiRow, look: &DeclaredLook<'_>, state: &mut Declar
                 Fold::Folded => Vec::new(),
             }
         }
+    }
+}
+
+/// The picture of a body, a square as wide as the panel gives, up to [`PICTURE_MOST`]; a cube while there is none.
+fn picture_row(ui: &mut Ui, row: &PictureRow, look: &DeclaredLook<'_>) {
+    let side = ui.available_width().min(PICTURE_MOST);
+    let ask = row.body.map(|body| PictureAsk { body, side: PictureSide::Whole });
+    if let Some(rect) = picture_missing(ui, look, PicturePlace { ask, side }) {
+        let font = egui::FontId::proportional(side / 4.0);
+        let _cube = ui.painter().text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            ph::CUBE,
+            font,
+            ui.visuals().weak_text_color(),
+        );
     }
 }
 

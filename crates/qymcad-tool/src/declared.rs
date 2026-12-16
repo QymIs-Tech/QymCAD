@@ -6,17 +6,17 @@
 
 use std::collections::BTreeMap;
 
-use qymcad_doc::{AnyId, LaidRef, ValueInput, ValueKey};
+use qymcad_doc::{AnyId, BodyRef, LaidRef, ValueInput, ValueKey};
 use qymcad_notice::Notice;
 use qymcad_ops::{OpRequest, SetValue, ValueOp};
-use qymcad_phrase::{DisplayName, LanguageCode, MessageKey, Phrase, PluginId};
+use qymcad_phrase::{DisplayName, Key, LanguageCode, MessageKey, Phrase, PluginId};
 use qymcad_pick::WantKind;
 use qymcad_scheme::Role;
 use qymcad_settings::{FieldId, SettingRow, SettingValue, SettingsChange, SettingsStore, Switched};
 
 use crate::{
-    ButtonsRow, CardKey, ChoiceKey, Code, CodeRow, ColumnsRow, CommandId, IconRef, ItemCell, ItemPlace, ItemState, Lit,
-    ModeChoice, Owned, PanelCode, RowCode, SwitchKey, TextGiven, TextRow, WorkbenchId,
+    ButtonsRow, CardKey, ChoiceKey, Code, CodeRow, ColumnsRow, CommandId, IconRef, ItemCell, ItemPlace, ItemState,
+    ItemTick, Lit, ModeChoice, Owned, PanelCode, PictureRow, RowCode, SwitchKey, TextGiven, TextRow, WorkbenchId,
 };
 
 /// A card of the properties a workbench declares: shown when the selection holds things of these kinds.
@@ -54,8 +54,17 @@ pub enum PanelSlot {
     /// released program stood the joints of the Assembly under the properties of what is picked.
     Cards,
     /// In a window of its own over the others, opened by the workbench ([`crate::window_key`]) and closed with its
-    /// cross or when its workbench is left.
-    Window,
+    /// cross, with Esc or when its workbench is left.
+    Window(WindowRoom),
+}
+
+/// How much room the window of a panel takes when it opens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum WindowRoom {
+    /// The width of the program's window: texts beside each other.
+    Wide,
+    /// A part of it, the view seen beside it: a list whose items are carried onto the view.
+    BesideView,
 }
 
 /// A switch of the path bar a workbench declares (snap and grid in a sketch, the gizmo's snap in 3D).
@@ -237,6 +246,8 @@ pub enum UiRow {
     Columns(ColumnsRow),
     /// Buttons on one line.
     Buttons(ButtonsRow),
+    /// The picture of a body.
+    Picture(PictureRow),
 }
 
 /// A number of a workbench edited in place.
@@ -351,6 +362,9 @@ pub struct ListRow {
     pub picks: Vec<WantKind>,
     /// Whether the person may carry its items to another place ([`UiEvent::ListCarried`]).
     pub carry: ListCarry,
+    /// What the field of a search over its items says while nothing is typed; `None`: no search. The items whose words
+    /// hold what is typed stand with those over them.
+    pub search: Option<Key>,
 }
 
 /// Whether the items of a list are carried by dragging.
@@ -362,6 +376,8 @@ pub enum ListCarry {
     Between,
     /// Carried between items and into one: a regrouping (an operation into a setup).
     BetweenAndInto,
+    /// Carried out of the list onto the view ([`UiEvent::ListCarriedOut`]), never to another place of the list.
+    OntoView,
 }
 
 /// One item of a list.
@@ -411,6 +427,10 @@ pub struct ItemExtras {
     /// while selected, and the right button on it opens the menu of the selection. `None`: a click is the workbench's
     /// ([`UiEvent::ListPicked`]).
     pub selects: Option<LaidRef>,
+    /// The tick before its words ([`UiEvent::ListTicked`]).
+    pub tick: ItemTick,
+    /// The body drawn small in place of its icon, the icon standing until the picture is drawn.
+    pub picture: Option<BodyRef>,
 }
 
 /// A state an item of a list says on its line: the words in their tone, and what they say further under the pointer.
@@ -480,8 +500,10 @@ pub enum ItemGlyph {
     Flip,
     /// A polygon: the contours of a sketch picked again.
     Polygon,
-    /// A cube: a face of a body to pick.
+    /// A cube: a face of a body to pick, a part.
     Cube,
+    /// Sheets over each other: an assembly.
+    Stack,
     /// Four arrows outwards: a thing moved where it stands (a sketch along its plane).
     Move,
     /// A square with an arrow out of it: a thing set onto another base (a sketch onto another plane).
@@ -598,6 +620,10 @@ pub enum UiEvent {
     /// An item of a list carried and let go on another ([`ListRow::carry`]): the workbench turns it into its one
     /// operation, or refuses it in words.
     ListCarried(ListCarried),
+    /// An item of a list carried out of it and let go over the view ([`ListCarry::OntoView`]).
+    ListCarriedOut(ListPicked),
+    /// The tick of an item of a list pressed ([`ItemExtras::tick`]).
+    ListTicked(ListPicked),
 }
 
 /// An item of a list carried and let go.

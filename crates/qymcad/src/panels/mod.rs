@@ -10,6 +10,7 @@ mod add_ons;
 mod bar_buttons;
 pub(crate) mod bars;
 pub(crate) mod bench;
+mod body_picture;
 pub(crate) mod delete;
 pub(crate) mod dialogs;
 pub(crate) mod doc_window;
@@ -123,7 +124,8 @@ pub(crate) fn said_name(words: &qymcad_words::Words, doc: qymcad_doc::DocView<'_
 
 /// The buttons of the bar of tools as `layout` lays them: their side, rows, alignment and captions.
 pub(crate) fn bar_geometry(layout: &LayoutSettings) -> qymcad_shell::BarGeometry {
-    // The setting is the side of a button in points (34 by factory, judged 20 .. 48 by its row), not a factor of a side.
+    // The setting is the side of a button in points (34 by factory, judged 20 .. 48 by its row), not a factor of a
+    // side.
     qymcad_shell::BarGeometry {
         button: qymcad_math::single(layout.bar.size.0),
         lines: layout.bar.lines,

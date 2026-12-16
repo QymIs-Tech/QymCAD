@@ -238,7 +238,8 @@ The facts of the latest derived data, as the checks and the writes of the operat
   - `fn body_recipe(&self, body: BodyRef) -> Option<qymcad_math::Bits128>`
   - `fn passed_on(&self, view: DocView<'_>, node: Id<Node>) -> Option<BodyRef>`
   - `fn stands_in(&self, node: Id<Node>, asked: BodyRef) -> BodyRef`
-  - `fn bodies_shown(&self, part: Id<ComponentRec>) -> usize`
+  - `fn shown_bodies(&self) -> Vec<ShownBody>`
+  - `fn standing_body(&self, body: BodyRef) -> Option<BodyRef>`
   - `fn part_box(&self, component: Id<ComponentRec>) -> Option<Box3>`
   - `fn free_place_beside(&self, component: Id<ComponentRec>, clear_of: &[Box3]) -> Placement` - Reported behaviour: a copy stood exactly where its original stood, and a click on it took the original.
   - `fn connector_frame(&self, connector: Id<ConnectorRec>) -> Option<Frame3>`

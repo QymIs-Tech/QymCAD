@@ -123,8 +123,8 @@ impl<'a> PathAt<'a> {
     }
 
     /// THE PATH AT REST, in its setup and laid in the world: asked of the seat of derived values under its key
-    /// ([`qymcad_ops::DerivedFacts::derived`]), so it is computed once by a job and every frame reads it - the view that
-    /// draws it, the row of the plan that says why it is not there, the sample of a program.
+    /// ([`qymcad_ops::DerivedFacts::derived`]), so it is computed once by a job and every frame reads it - the view
+    /// that draws it, the row of the plan that says why it is not there, the sample of a program.
     pub(crate) fn seen(&self, facts: &dyn DerivedFacts) -> Seen<Arc<PathFound>> {
         // the parts it cuts copied only when the path is not held yet: what the job reads the copy of each chain from
         let make = || -> Arc<dyn Derive> {

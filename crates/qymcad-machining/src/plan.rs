@@ -8,7 +8,7 @@ use qymcad_cam::{
     CamOperation, CamSection, CamTool, Drift, Fingerprint, ImportedPart, OperationEntry, OperationId, PartCopyId,
     PartEntry, PlanRow, RowUse, Seen, SetupEntry, SetupId, drift,
 };
-use qymcad_doc::{AnyId, ItemRef, SideFile, display_name, shown_name};
+use qymcad_doc::{AnyId, BodyRef, ItemRef, SideFile, display_name, shown_name};
 use qymcad_math::Bits128;
 use qymcad_phrase::{Arg, DisplayName, Key, LengthArg, Notice, Phrase, Tone, UnitWritten, key};
 use qymcad_pick::WantKind;
@@ -19,6 +19,7 @@ use qymcad_tool::{
     WorkState, WorkbenchId,
 };
 
+use crate::import_rows::bodies_now;
 use crate::kept::OwnSection;
 use crate::kit::{KitAt, machine_of, rapid_rates};
 use crate::laid::copy_item;
@@ -49,20 +50,28 @@ const PART_SLOT: &str = "part";
 /// its digest compared with the copy kept, as the recipe moves with the quality of the meshes too.
 pub(crate) fn watched(view: &BenchView<'_>, own: &OwnSection, shapes: &dyn BodyShapes) -> Vec<Watched> {
     let Ok(section) = own.held_in(view.doc) else { return Vec::new() };
-    let mut watched: Vec<Watched> = section.parts().filter_map(|entry| watched_part(view, shapes, entry)).collect();
+    let now = bodies_now(view.facts, &view.facts.shown_bodies(), &section);
+    let part = |entry: PartEntry<'_>| watched_part(view, shapes, entry, now.get(&entry.id).copied());
+    let mut watched: Vec<Watched> = section.parts().filter_map(part).collect();
     watched.extend(crate::engraves::watched(view, &section));
     watched
 }
 
-/// What stands of one part: its words when its source changed in the CAD or is gone, and the recipe it was compared
-/// at, kept to the next rebuild so a recipe that moved while the shape stayed - the quality of the meshes changed - is
-/// compared once, not at every revision until the part is brought in again.
-fn watched_part(view: &BenchView<'_>, shapes: &dyn BodyShapes, entry: PartEntry<'_>) -> Option<Watched> {
+/// What stands of one part, whose body stands as `now` in the CAD: its words when its source changed in the CAD or is
+/// gone, and the recipe it was compared at, kept to the next rebuild so a recipe that moved while the shape
+/// stayed - the quality of the meshes changed - is compared once, not at every revision until the part is brought in
+/// again.
+fn watched_part(
+    view: &BenchView<'_>,
+    shapes: &dyn BodyShapes,
+    entry: PartEntry<'_>,
+    now: Option<BodyRef>,
+) -> Option<Watched> {
     let part = entry.part;
     let about = part_row(entry.id)?;
     let before = view.standing.iter().map(|owned| &owned.item).find(|watched| watched.about == about);
     let component = part.source.component;
-    let Some(body) = view.doc.component(component).and(view.facts.part_body(component)) else {
+    let Some(body) = view.doc.component(component).and(now) else {
         return Some(said(view, part, about, key!("cam-part-source-gone-notice"), None));
     };
     let Some(recipe) = view.facts.body_recipe(body) else {
@@ -149,7 +158,8 @@ pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, own: &OwnSection) 
         items.extend(plan.setup(view, place, entry));
     }
     let Ok(id) = RowCode::new(PLAN) else { return Vec::new() };
-    let list = UiRow::List(ListRow { id, items, picks: vec![WantKind::Body], carry: ListCarry::BetweenAndInto });
+    let list =
+        UiRow::List(ListRow { id, items, picks: vec![WantKind::Body], carry: ListCarry::BetweenAndInto, search: None });
     // the way on over the plan while there is nothing to play, under it once there is
     let mut rows = lead;
     rows.insert(if stage < Stage::Planned { rows.len() } else { 0 }, list);

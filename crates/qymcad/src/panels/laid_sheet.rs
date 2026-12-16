@@ -8,8 +8,8 @@ use qymcad_scene::Scene;
 use qymcad_view::View;
 use qymcad_viewport::sheet_sketch;
 
-/// THE SHEET OF THE OPEN SKETCH KEPT FOR ITS PICK from the frame that laid it: laid again only for another scene (one is
-/// made for every revision of the document and of the view), another sketch, or another offer of the edges of the
+/// THE SHEET OF THE OPEN SKETCH KEPT FOR ITS PICK from the frame that laid it: laid again only for another scene (one
+/// is made for every revision of the document and of the view), another sketch, or another offer of the edges of the
 /// bodies. Laid every frame, the pick of a grid of 2 400 lines copies every curve and checks every contour again on
 /// each frame of the pointer at rest.
 #[derive(Default)]

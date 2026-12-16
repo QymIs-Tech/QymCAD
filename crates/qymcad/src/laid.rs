@@ -85,10 +85,21 @@ fn add_on_changed(world: &mut World, was: Option<&qymcad_tool::WorkbenchId>) {
 }
 
 /// WHETHER THE VIEW IS TO BE FRAMED NOW on what the add-on lays: framing wanted, every shape drawn, and one at least
-/// laid - while nothing is (no part brought in, or "Bring part in" in hand, which lays nothing) the framing waits for
-/// the first copy, so the first part brought in stands framed on its table.
+/// laid - while nothing is (no part brought in) the framing waits for the first copy, so the first part brought in
+/// stands framed on its table.
 pub(crate) fn fit_due(world: &World) -> bool {
     world.laid_fit == LaidFit::Wanted && !world.laid.drawing() && !world.laid.bodies.is_empty()
+}
+
+/// WHAT IS LAID NOW becomes `laid`. A shape more than the frame before while the add-on worked in stays the same - a
+/// part brought in - has the view framed again, so what came in is seen; a shape gone moves no camera.
+pub(crate) fn lay(world: &mut World, laid: LaidNow) {
+    let count = |now: &LaidNow| now.bodies.len() + now.waiting.len();
+    let by_bench = world.laid.by == LaidBy::Workbench && laid.by == LaidBy::Workbench;
+    if world.add_on.is_some() && by_bench && count(&laid) > count(&world.laid) {
+        world.laid_fit = LaidFit::Wanted;
+    }
+    world.laid = laid;
 }
 
 /// What the tool in hand has to do with what is laid.
@@ -138,7 +149,8 @@ pub(crate) fn laid_now(world: &World, hand: InHand<'_>) -> LaidNow {
 /// copy does not draw is let go too, and a record with no body its add-on names no more. A copy offers no vertex
 /// ([`qymcad_scene::LaidLook::offers_elements`]). A copy whose shape is still being drawn is missing from what is laid,
 /// and its picks wait for it: a copy brought in again keeps the picks of the elements it still has. While the tool in
-/// hand lays its own bodies in place of the workbench's nothing is let go: the copies stand again, selected as they were, once it is put down.
+/// hand lays its own bodies in place of the workbench's nothing is let go: the copies stand again, selected as they
+/// were, once it is put down.
 pub(crate) fn let_go_unlaid(world: &mut World) {
     if world.laid.by == LaidBy::Tool {
         return;

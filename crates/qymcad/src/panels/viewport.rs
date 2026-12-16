@@ -262,13 +262,13 @@ fn rest_wants(program: &Program) -> Wants {
 /// pointer, and the thread taken after took nothing.
 fn arrow(open: Option<Id<SketchRec>>) -> Wants {
     let mut kinds = vec![WantKind::DatumPlane, WantKind::Axis, WantKind::DatumPoint, WantKind::Glyph];
-    // a closed contour of a sketch, drawn over the face it lies on, is a region a click takes in the view of the bodies,
-    // as a profile is in a pro-CAD - never a point or a curve of the sketch, which stay the sketch's own while it is
-    // open. Reported behaviour: two contours of two sketches and a face could not be selected before an extrusion; a
-    // click on a contour on the top of a block took the block.
-    // A face, an edge, a corner or a body is no thing of the sketch open: it is neither lit nor taken until the person
-    // projects it (the projection takes it with its own wants). Reported behaviour: with a dimension of a sketch open
-    // for editing, the pointer lit the edges of the part behind the sketch.
+    // a closed contour of a sketch, drawn over the face it lies on, is a region a click takes in the view of the
+    // bodies, as a profile is in a pro-CAD - never a point or a curve of the sketch, which stay the sketch's own while
+    // it is open. Reported behaviour: two contours of two sketches and a face could not be selected before an
+    // extrusion; a click on a contour on the top of a block took the block. A face, an edge, a corner or a body is no
+    // thing of the sketch open: it is neither lit nor taken until the person projects it (the projection takes it with
+    // its own wants). Reported behaviour: with a dimension of a sketch open for editing, the pointer lit the edges of
+    // the part behind the sketch.
     if open.is_none() {
         kinds.extend([
             WantKind::Face,
@@ -300,8 +300,8 @@ fn arrow(open: Option<Id<SketchRec>>) -> Wants {
     Wants { kinds, scope: PickScope::AnyVisible }
 }
 
-/// WHETHER THE EDGES OF THE BODIES STAND ON THE SHEET: only for what wants an edge with the sketch open - a tool in hand
-/// that takes one (the projection); the arrow takes no thing of a body while a sketch is open ([`arrow`]), so with
+/// WHETHER THE EDGES OF THE BODIES STAND ON THE SHEET: only for what wants an edge with the sketch open - a tool in
+/// hand that takes one (the projection); the arrow takes no thing of a body while a sketch is open ([`arrow`]), so with
 /// nothing in hand, or any other tool, they are neither picked nor snapped to until the person projects them. Reported
 /// behaviour: with "In context" or the bodies shown, the edges of the bodies were picked and snapped to in a sketch.
 fn body_edges(wants: &Wants) -> qymcad_viewport::BodyEdges {

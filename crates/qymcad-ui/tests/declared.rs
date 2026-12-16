@@ -32,6 +32,9 @@ use qymcad_words::Words;
 #[path = "declared/icons_painted.rs"]
 mod icons_painted;
 
+#[path = "declared/search.rs"]
+mod search;
+
 #[path = "declared/tree.rs"]
 mod tree;
 
@@ -55,6 +58,8 @@ tree-item = Item { $n }
 tree-cell = Cell { $n }
 tree-long = A name of an item A name of an item A name of an item A name of an item A name of an item A name of an item A name of an item A name of an item A name of an item A name of an item A name of an item A name of an item 
 props-delete = Delete
+settings-search-empty = Nothing like it
+tree-search-clear = Clear
 f-number-or-expr = 50 or w/2
 ";
 
@@ -159,6 +164,7 @@ fn card() -> DeclaredCard {
                 ],
                 picks: Vec::new(),
                 carry: ListCarry::Fixed,
+                search: None,
             }),
         ],
     }
@@ -210,6 +216,19 @@ impl ToolIcons for GearIcons {
     }
 }
 
+/// The bodies whose pictures were asked, none of them drawn yet.
+#[derive(Default)]
+struct PicturesAsked {
+    of: std::cell::RefCell<std::collections::BTreeSet<qymcad_doc::BodyRef>>,
+}
+
+impl qymcad_ui::BodyPictures for PicturesAsked {
+    fn body(&self, _ctx: &Context, ask: qymcad_ui::PictureAsk) -> Option<egui::TextureId> {
+        let _new = self.of.borrow_mut().insert(ask.body);
+        None
+    }
+}
+
 /// A text typed over the one a field shows.
 struct Typed<'a> {
     shown: &'a str,
@@ -225,6 +244,8 @@ struct Bench {
     texts: Vec<Painted>,
     /// How large the window is.
     screen: egui::Vec2,
+    /// The bodies whose pictures were asked.
+    asked: PicturesAsked,
 }
 
 /// Where a drag starts and ends.
@@ -267,7 +288,14 @@ impl Bench {
             palette: dark(),
             texts: Vec::new(),
             screen: SCREEN,
+            asked: PicturesAsked::default(),
         }
+    }
+
+    /// The numbers of the items of the tree drawn, top to bottom.
+    fn items_drawn(&mut self) -> Vec<String> {
+        let _settle = self.frame(Vec::new());
+        self.texts.iter().filter_map(|painted| painted.text.strip_prefix("Item ")).map(str::to_owned).collect()
     }
 
     fn frame(&mut self, events: Vec<Event>) -> Vec<DeclaredEvent> {
@@ -284,6 +312,7 @@ impl Bench {
                 pointed: None,
                 selected: &[],
                 renaming: None,
+                pictures: Some(&self.asked),
             };
             answered.extend(declared_card(ui, &self.card, &look, &mut self.state));
         });
@@ -558,6 +587,8 @@ fn a_carry_let_go_beside_the_list_or_while_it_was_not_drawn_moves_nothing() {
     let beside = egui::pos2(SCREEN.x + 40.0, second.y + 6.0);
     let events = bench.drag(Way { from, to: beside }, Esc::NotPressed);
     assert!(!events.iter().any(is_carry), "let go beside the list: {events:?}");
+    let let_go = |event: &DeclaredEvent| matches!(event, DeclaredEvent::LetGo(_));
+    assert!(!events.iter().any(let_go), "a list whose rows are not carried onto the view says one was: {events:?}");
 
     let mut bench = Bench::new();
     bench.card = carried_card(ListCarry::Between);

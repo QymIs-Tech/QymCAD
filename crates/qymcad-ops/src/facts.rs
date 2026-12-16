@@ -61,9 +61,19 @@ pub trait DerivedFacts {
     /// stands in now - a sketch put on another face moved the piece into the body of another node.
     fn stands_in(&self, node: Id<Node>, asked: BodyRef) -> BodyRef;
 
-    /// How many bodies a part shows: its bodies no later node consumed. A piece is made a part only where there are
-    /// two or more.
-    fn bodies_shown(&self, part: Id<ComponentRec>) -> usize;
+    /// The bodies the parts show: those built that no later node consumed, each with its part.
+    fn shown_bodies(&self) -> Vec<ShownBody>;
+
+    /// THE BODY THAT STANDS NOW for `body`: itself while no node consumed it, else what the node that consumed it made
+    /// of it, and so on to the one shown. A node that made several pieces of it is followed to the first. `None` for a
+    /// body the last rebuild did not build.
+    fn standing_body(&self, body: BodyRef) -> Option<BodyRef>;
+
+    /// How many bodies a part shows ([`DerivedFacts::shown_bodies`]). A piece is made a part only where there are two
+    /// or more.
+    fn bodies_shown(&self, part: Id<ComponentRec>) -> usize {
+        self.shown_bodies().iter().filter(|shown| shown.part == part).count()
+    }
 
     /// The box of what a component shows, in world space: the bodies of a part, or of every part under an assembly.
     /// `None` when nothing of it is built.
@@ -220,6 +230,15 @@ pub trait DerivedFacts {
     /// The side the last solve laid a joint on: its decided side, or for a side not decided the one the rebuild took
     /// as nearest to how the bodies stood. `None` when the joint was not laid.
     fn joint_side(&self, joint: Id<JointRec>) -> Option<SideChoice>;
+}
+
+/// A body a part shows ([`DerivedFacts::shown_bodies`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShownBody {
+    /// The body.
+    pub body: BodyRef,
+    /// The part it stands in.
+    pub part: Id<ComponentRec>,
 }
 
 /// The copy of a body as the kernel saved it: the body and the bytes of its exact shape, which only the kernel reads.
@@ -386,6 +405,8 @@ pub enum Keeps {
     Document,
     /// Until another value of this name is asked: a big one shown alone, as the run of a whole setup.
     Last(&'static str),
+    /// Until it is answered: whoever asked keeps what it made of it, as a picture turned into a texture.
+    Once,
 }
 
 /// What the seat of derived values answers of one key ([`DerivedFacts::derived`]).
@@ -601,8 +622,12 @@ impl DerivedFacts for NothingDerived {
         asked
     }
 
-    fn bodies_shown(&self, _part: Id<ComponentRec>) -> usize {
-        0
+    fn shown_bodies(&self) -> Vec<ShownBody> {
+        Vec::new()
+    }
+
+    fn standing_body(&self, _body: BodyRef) -> Option<BodyRef> {
+        None
     }
 
     fn part_box(&self, _component: Id<ComponentRec>) -> Option<Box3> {

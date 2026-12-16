@@ -38,8 +38,8 @@ pub fn press_machining(driver: &mut Driver) -> Result<(), DriverError> {
     driver.settle()
 }
 
-/// The body at `aim` selected in the CAD, the Machining chosen, "Bring part in" run on it and put down: the Machining
-/// worked in. Started from the Machining, the CAD is chosen first, where the body is clicked.
+/// The body at `aim` selected in the CAD, the Machining chosen, "Bring part in" run on it: the Machining worked in.
+/// Started from the Machining, the CAD is chosen first, where the body is clicked.
 ///
 /// # Errors
 /// The first gesture that could not be made.
@@ -51,7 +51,6 @@ pub fn bring_in_at(driver: &mut Driver, aim: &Aim) -> Result<(), DriverError> {
     press_machining(driver)?;
     driver.run_named(qymcad::harness::MACHINING, code!("bring-in"))?;
     driver.settle()?;
-    driver.escape()?;
     driver.clear_selection()?;
     driver.settle()
 }

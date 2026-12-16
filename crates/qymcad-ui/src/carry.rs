@@ -37,6 +37,8 @@ pub enum Drops {
     Between,
     /// Between rows and into a row (the tree: a part into an assembly).
     BetweenAndInto,
+    /// Nowhere in the list: a row is carried out of it ([`CarryNews::LetGoOutside`]).
+    Outside,
 }
 
 /// A row drawn this frame: its key, where it stands.
@@ -66,13 +68,24 @@ pub struct Landed<K> {
     pub aim: Aim<K>,
 }
 
+/// A row let go beside its list.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LetGo<K> {
+    /// The row taken.
+    pub taken: K,
+    /// Where the pointer let it go.
+    pub at: egui::Pos2,
+}
+
 /// What the carry answered in a frame.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum CarryNews<K> {
     /// Nothing happened, or the carry goes on.
     Nothing,
     /// The row was let go on a row.
     Landed(Landed<K>),
+    /// The row was let go beside the list.
+    LetGoOutside(LetGo<K>),
     /// Esc gave the carry up: a caller with a voice says so in its own words.
     GivenUp,
 }
@@ -122,9 +135,8 @@ impl<K: Clone + PartialEq> RowCarry<K> {
         let list = ui.clip_rect();
         // only over the list itself: a row is not aimed at from beside it
         self.aim = pointer.filter(|at| list.x_range().contains(at.x)).and_then(|at| {
-            laid.iter()
-                .find(|row| row.rect.y_range().contains(at.y))
-                .map(|row| Aim { target: row.key.clone(), zone: zone_at(row.rect, at.y, drops) })
+            let row = laid.iter().find(|row| row.rect.y_range().contains(at.y))?;
+            Some(Aim { target: row.key.clone(), zone: zone_at(row.rect, at.y, drops)? })
         });
         if let Some(aim) = &self.aim
             && let Some(row) = laid.iter().find(|row| row.key == aim.target)
@@ -145,11 +157,18 @@ impl<K: Clone + PartialEq> RowCarry<K> {
         }
         if ui.input(|input| input.pointer.any_released()) {
             self.taken = None;
-            if let Some(aim) = self.aim.take() {
-                return CarryNews::Landed(Landed { taken, aim });
-            }
+            return self.let_go(taken, pointer.filter(|at| !list.contains(*at)));
         }
         CarryNews::Nothing
+    }
+
+    /// The row `taken` let go: on the row aimed at, else at `outside`, the pointer where it stands beside the list.
+    fn let_go(&mut self, taken: K, outside: Option<egui::Pos2>) -> CarryNews<K> {
+        match (self.aim.take(), outside) {
+            (Some(aim), _) => CarryNews::Landed(Landed { taken, aim }),
+            (None, Some(at)) => CarryNews::LetGoOutside(LetGo { taken, at }),
+            (None, None) => CarryNews::Nothing,
+        }
     }
 }
 
@@ -180,15 +199,16 @@ fn scroll_at_edges(ui: &egui::Ui, at: egui::Pos2) {
     }
 }
 
-/// The zone of a drop at `y` on a row standing in `rect`, as the list takes drops.
+/// The zone of a drop at `y` on a row standing in `rect`, as the list takes drops; none where it takes none.
 #[must_use]
-pub fn zone_at(rect: egui::Rect, y: f32, drops: Drops) -> DropZone {
+pub fn zone_at(rect: egui::Rect, y: f32, drops: Drops) -> Option<DropZone> {
     let share = ((y - rect.top()) / rect.height().max(1.0)).clamp(0.0, 1.0);
     match drops {
-        Drops::Between if share < 0.5 => DropZone::Before,
-        Drops::Between => DropZone::After,
-        Drops::BetweenAndInto if share < EDGE_SHARE => DropZone::Before,
-        Drops::BetweenAndInto if share > 1.0 - EDGE_SHARE => DropZone::After,
-        Drops::BetweenAndInto => DropZone::Onto,
+        Drops::Between if share < 0.5 => Some(DropZone::Before),
+        Drops::Between => Some(DropZone::After),
+        Drops::BetweenAndInto if share < EDGE_SHARE => Some(DropZone::Before),
+        Drops::BetweenAndInto if share > 1.0 - EDGE_SHARE => Some(DropZone::After),
+        Drops::BetweenAndInto => Some(DropZone::Onto),
+        Drops::Outside => None,
     }
 }

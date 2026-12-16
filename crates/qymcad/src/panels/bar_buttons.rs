@@ -185,6 +185,6 @@ fn dropped_of(news: CarryNews<usize>) -> Option<Dropped> {
             let after = usize::from(landed.aim.zone == DropZone::After);
             Some(Dropped { from: landed.taken, to: landed.aim.target + after })
         }
-        CarryNews::Nothing | CarryNews::GivenUp => None,
+        CarryNews::Nothing | CarryNews::LetGoOutside(_) | CarryNews::GivenUp => None,
     }
 }

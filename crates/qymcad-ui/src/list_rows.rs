@@ -9,16 +9,17 @@ use qymcad_notice::Notice;
 use qymcad_phrase::{Phrase, Tone, key};
 use qymcad_select::Picked;
 use qymcad_tool::{
-    Fold, ItemButton, ItemCell, ItemChosen, ItemDelete, ItemGlyph, ItemLit, ItemUnder, ListCarried, ListCarry,
-    ListItem, ListPicked, ListRow, RowCode, UiEvent, WorkState,
+    Fold, ItemButton, ItemCell, ItemChosen, ItemDelete, ItemGlyph, ItemLit, ItemSaid, ItemTick, ItemUnder, ListCarried,
+    ListCarry, ListItem, ListPicked, ListRow, RowCode, UiEvent, WorkState,
 };
 use qymcad_words::Words;
 
 use crate::carry::{CarryNews, Drops, LaidRow};
 use crate::declared::{
-    DeclaredEvent, DeclaredLook, DeclaredState, ItemRenamed, ItemRenaming, ItemSelected, MenuPlace, ROW_ICON,
-    RenameOpen, fold_caret, note, value_field,
+    DeclaredEvent, DeclaredLook, DeclaredState, ItemLetGo, ItemRenamed, ItemRenaming, ItemSelected, MenuPlace,
+    PictureAsk, PictureSide, ROW_ICON, RenameOpen, fold_caret, note, value_field,
 };
+use crate::found::{FieldWidth, FoundName, FoundRow, Kept, SearchField, kept_rows};
 use crate::icon::icon_widget;
 use crate::look::{left_out, work_look};
 use crate::rename_row::{RenameLook, RenameNews, RowRename};
@@ -34,13 +35,17 @@ const NAME_KEPT: f32 = 96.0;
 /// The least width of the field a name is typed over in, in points.
 const RENAME_LEAST: f32 = 60.0;
 
-/// A list: each item its mark, its icon and its words (said further under the pointer, a weak note and what it says of
-/// its state after them), a click
-/// on it the pick of the item, the pointer over it the record it stands for lit in the view; then the field of its
-/// value, the cells of its columns, the mark of its state, its own button and its delete - a cross or a trash, pressed
-/// the delete of the item ([`UiEvent::ListDeleted`]); an item lit stands lit. It takes the height of its items, up to
-/// what its container has left, and scrolls past it: a list under others in the place of the cards leaves room for what
-/// follows it. Each item stands one row of a field high. An item with items under it folds them by the arrow before it.
+/// How high an item with a picture of a body stands, in points: the picture told apart from its neighbours' at a
+/// glance, some ten items in a window.
+const PICTURE_ROW: f32 = 36.0;
+
+/// A list: the field of its search over it, where it has one; each item its tick, its mark, its icon and its words
+/// (said further under the pointer, a weak note and what it says of its state after them), a click on it the pick of
+/// the item, the pointer over it the record it stands for lit in the view; then the field of its value, the cells of
+/// its columns, the mark of its state, its own button and its delete - a cross or a trash, pressed the delete of the
+/// item ([`UiEvent::ListDeleted`]); an item lit stands lit. It takes the height of its items, up to what its container
+/// has left, and scrolls past it: a list under others in the place of the cards leaves room for what follows it. Each
+/// item stands one row of a field high. An item with items under it folds them by the arrow before it.
 pub(crate) fn list_row(
     ui: &mut Ui,
     list: &ListRow,
@@ -49,26 +54,30 @@ pub(crate) fn list_row(
 ) -> Vec<DeclaredEvent> {
     let mut events = Vec::new();
     let id = state.id.with(("list", list.id.as_str()));
-    let items = unfolded(list, state);
+    let items = searched(ui, &Searched { list, id }, look.words, state);
+    let pictured = list.items.iter().any(|item| item.extras.picture.is_some());
     // only the items in sight are laid out, as the released list of a sketch laid them: every item of the 1 089
     // constraints of the sample of the report laid out took 0.68 s of each frame of the test build at rest, its words
     // said again for each
-    let height = ui.spacing().interact_size.y;
+    let height = if pictured { PICTURE_ROW } else { ui.spacing().interact_size.y };
     let _list = ScrollArea::vertical().id_salt(id).auto_shrink([false, true]).show_rows(
         ui,
         height,
         items.len(),
         |ui, in_sight| {
+            ui.spacing_mut().interact_size.y = height;
             let mut laid: Vec<LaidRow<RowCode>> = Vec::new();
             let selectable: Vec<LaidRef> = items.iter().filter_map(|item| item.extras.selects).collect();
             let tree = list.items.iter().any(|item| item.extras.place.under != ItemUnder::Nothing);
             let step = if tree { INDENT } else { 0.0 };
+            let ticks = list.items.iter().any(|item| item.extras.tick != ItemTick::Absent);
+            let tick = if ticks { height } else { 0.0 };
             let mut columns = columns_of(ui, &items, look.words);
             if !columns.cells.is_empty() {
-                columns.give_way(ui, names_room(ui, &items, &NameLaid { words: look.words, step }));
+                columns.give_way(ui, names_room(ui, &items, &NameLaid { words: look.words, step, tick }));
             }
             let items = items.get(in_sight).unwrap_or_default();
-            let drawn = RowsDrawn { list, look, columns, selectable: &selectable, step };
+            let drawn = RowsDrawn { list, look, columns, selectable: &selectable, step, tick };
             for item in items {
                 let row = ui.horizontal(|ui| events.extend(drawn.item(ui, item, state)));
                 laid.push(LaidRow { key: item.id.clone(), rect: row.response.rect });
@@ -88,6 +97,40 @@ pub(crate) fn list_row(
         },
     );
     events
+}
+
+/// A list with a search over it, and what names the list.
+struct Searched<'a> {
+    list: &'a ListRow,
+    id: egui::Id,
+}
+
+/// The field of the search of a list, where it has one, and the items that stand under it ([`standing`]); nothing
+/// found is said in their place.
+fn searched<'a>(ui: &mut Ui, of: &Searched<'a>, words: &Words, state: &mut DeclaredState) -> Vec<&'a ListItem> {
+    let Searched { list, id } = *of;
+    if let Some(hint) = list.search {
+        let typed = state.searches.entry(list.id.clone()).or_default();
+        SearchField { id: id.with("search"), hint, words, width: FieldWidth::Row }.draw(ui, typed);
+    }
+    let items = standing(list, words, state);
+    if items.is_empty() && !list.items.is_empty() {
+        note(ui, &Phrase::new(key!("settings-search-empty")), words);
+    }
+    items
+}
+
+/// The items of a list that stand: those its search keeps while something is typed into it, however they were folded;
+/// else those no folded item hides.
+fn standing<'a>(list: &'a ListRow, words: &Words, state: &DeclaredState) -> Vec<&'a ListItem> {
+    let typed = state.searches.get(&list.id).filter(|typed| !typed.trim().is_empty());
+    let Some(typed) = typed else { return unfolded(list, state) };
+    let rows = list
+        .items
+        .iter()
+        .map(|item| FoundRow { depth: u16::from(item.extras.place.depth), name: FoundName::Phrase(&item.text) });
+    let kept = kept_rows(rows, typed, words);
+    list.items.iter().zip(kept).filter(|(_, kept)| *kept == Kept::Shown).map(|(item, _)| item).collect()
 }
 
 /// How the items under `item` stand: as the person left them by its arrow, else as declared; `None` for an item with
@@ -179,6 +222,8 @@ struct NameLaid<'a> {
     words: &'a Words,
     /// How far an item under another is set in, and the room of the arrow before each; none in a plain list.
     step: f32,
+    /// The room of a tick before each; none in a list without ticks.
+    tick: f32,
 }
 
 /// The room the widest of `items` takes from the left edge to the end of its words, words past [`NAME_KEPT`] cut to it:
@@ -188,12 +233,15 @@ fn names_room(ui: &Ui, items: &[&ListItem], laid: &NameLaid<'_>) -> f32 {
     let one = |item: &&ListItem| {
         let depth = laid.step * f32::from(item.extras.place.depth);
         let arrow = if laid.step > 0.0 { laid.step + gap } else { 0.0 };
-        let shown = usize::from(item.extras.mark.is_some()) + usize::from(item.icon.is_some());
-        let icons = std::iter::repeat_n(ROW_ICON + gap, shown).sum::<f32>();
+        let pictured = item.extras.picture.is_some();
+        let tick = if laid.tick > 0.0 { laid.tick + gap } else { 0.0 };
+        let shown = usize::from(item.extras.mark.is_some()) + usize::from(item.icon.is_some() && !pictured);
+        let icons =
+            std::iter::repeat_n(ROW_ICON + gap, shown).sum::<f32>() + if pictured { PICTURE_ROW + gap } else { 0.0 };
         let font = egui::TextStyle::Button.resolve(ui.style());
         let words = ui.painter().layout_no_wrap(laid.words.say(&item.text), font, ui.visuals().text_color());
         let after = after_words(ui, item, laid.words);
-        depth + arrow + icons + words.size().x.min(NAME_KEPT) + 2.0 * ui.spacing().button_padding.x + after
+        depth + arrow + tick + icons + words.size().x.min(NAME_KEPT) + 2.0 * ui.spacing().button_padding.x + after
     };
     items.iter().map(one).fold(0.0, f32::max)
 }
@@ -218,6 +266,9 @@ struct RowsDrawn<'a> {
     selectable: &'a [LaidRef],
     /// How far an item under another is set in, and the room of the arrow before each; none in a plain list.
     step: f32,
+    /// The room of a tick before each, kept on an item with none so their words stand level; none in a list without
+    /// ticks.
+    tick: f32,
 }
 
 impl RowsDrawn<'_> {
@@ -227,22 +278,26 @@ impl RowsDrawn<'_> {
         let mut events = Vec::new();
         let named = || ListPicked { row: self.list.id.clone(), item: item.id.clone() };
         self.stands(ui, item, state);
-        if let Some(mark) = &item.extras.mark {
-            let _mark = tone_mark(ui, mark, self.look.palette, words);
+        if self.ticked(ui, item) == Pressed::Yes {
+            events.push(DeclaredEvent::Row(UiEvent::ListTicked(named())));
         }
-        if let Some(icon) = item.icon.as_ref().and_then(|icon| self.look.icons.icon(icon)) {
-            let _shown = icon_widget(ui, icon, ROW_ICON);
-        }
-        if let Some(renaming) = self.look.renaming.filter(|renaming| item.extras.selects == Some(renaming.item)) {
-            events.extend(self.renamed(ui, renaming, state));
-        } else {
-            let label = self.label(ui, item, state);
-            events.extend(self.pressed(&label, item));
-        }
+        self.before_words(ui, item);
+        let label = match self.look.renaming.filter(|renaming| item.extras.selects == Some(renaming.item)) {
+            Some(renaming) => {
+                events.extend(self.renamed(ui, renaming, state));
+                None
+            }
+            None => Some(self.label(ui, item, state)),
+        };
         if let Some(said) = &item.extras.note {
             note(ui, said, words);
         }
-        self.said(ui, item);
+        let said = self.said(ui, item);
+        if let Some(label) = label {
+            // what it says of its state is a part of the item: a press on it is a press on its words
+            let label = said.into_iter().fold(label, |label, said| label.union(said));
+            events.extend(self.pressed(&label, item));
+        }
         if let Some(key) = &item.extras.value {
             events.extend(value_field(ui, key, self.look, state));
         }
@@ -254,6 +309,38 @@ impl RowsDrawn<'_> {
             events.push(DeclaredEvent::Row(UiEvent::ListDeleted(named())));
         }
         events
+    }
+
+    /// The tick of an item, or its room kept, pressed.
+    fn ticked(&self, ui: &mut Ui, item: &ListItem) -> Pressed {
+        if item.extras.tick != ItemTick::Absent {
+            return if tick_box(ui, item.extras.tick).clicked() { Pressed::Yes } else { Pressed::No };
+        }
+        if self.tick > 0.0 {
+            let _kept = ui.allocate_exact_size(egui::Vec2::splat(self.tick), egui::Sense::hover());
+        }
+        Pressed::No
+    }
+
+    /// What stands right before the words of an item: its mark, then the picture of its body or its icon.
+    fn before_words(&self, ui: &mut Ui, item: &ListItem) {
+        if let Some(mark) = &item.extras.mark {
+            let _mark = tone_mark(ui, mark, self.look.palette, self.look.words);
+        }
+        let icon = item.icon.as_ref().and_then(|icon| self.look.icons.icon(icon));
+        if let Some(body) = item.extras.picture {
+            let side = ui.spacing().interact_size.y;
+            let place = PicturePlace { ask: Some(PictureAsk { body, side: PictureSide::Row }), side };
+            if let Some(rect) = picture_missing(ui, self.look, place)
+                && let Some(icon) = icon
+            {
+                let middle = egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(ROW_ICON));
+                let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(middle));
+                let _shown = icon_widget(&mut inside, icon, ROW_ICON);
+            }
+        } else if let Some(icon) = icon {
+            let _shown = icon_widget(ui, icon, ROW_ICON);
+        }
     }
 
     /// The field of the name of an item in place of its words, as wide as they may be; another item named starts afresh
@@ -279,22 +366,24 @@ impl RowsDrawn<'_> {
     /// What the item says of its state, one line high, as every item of the list is: cut to the room the columns and
     /// the buttons leave right of it, never wrapped and never widening the panel (laid to the width the line offers, a
     /// fault of 90 characters pushed the panel's left edge 200 points into the view).
-    fn said(&self, ui: &mut Ui, item: &ListItem) {
+    fn said(&self, ui: &mut Ui, item: &ListItem) -> Vec<egui::Response> {
         let words = self.look.words;
-        for said in &item.extras.said {
+        let one = |said: &ItemSaid| {
             let job = notice_job(ui, &said.notice, NoticeSize::Small, self.look.palette, words);
             let room = row_edge(ui) - ui.cursor().left() - self.columns.kept(ui).max(ui.spacing().interact_size.x);
             let shown = ui
                 .scope(|ui| {
                     ui.set_max_width(room.max(0.0));
-                    ui.add(egui::Label::new(job).truncate())
+                    ui.add(egui::Label::new(job).truncate().sense(egui::Sense::click()))
                 })
                 .inner;
             // under the pointer what to do; the words in full where they were cut the toolkit shows itself
-            if let Some(hint) = &said.hint {
-                let _hint = shown.on_hover_text(words.say(hint));
+            match &said.hint {
+                Some(hint) => shown.on_hover_text(words.say(hint)),
+                None => shown,
             }
-        }
+        };
+        item.extras.said.iter().map(one).collect()
     }
 
     /// Where the item stands in its tree: set in under what it is under, the arrow that folds what is under it before
@@ -403,7 +492,32 @@ impl RowsDrawn<'_> {
     }
 }
 
-/// Whether a delete was pressed.
+/// THE BOX OF A TICK, pressed by itself: half ticked over items of which some are.
+pub fn tick_box(ui: &mut Ui, tick: ItemTick) -> egui::Response {
+    let mut on = tick == ItemTick::On;
+    ui.add(egui::Checkbox::without_text(&mut on).indeterminate(tick == ItemTick::Partly))
+}
+
+/// A square a picture of a body is drawn in.
+#[derive(Clone, Copy)]
+pub(crate) struct PicturePlace {
+    /// The picture; none keeps the square empty.
+    pub(crate) ask: Option<PictureAsk>,
+    /// Its side, in points.
+    pub(crate) side: f32,
+}
+
+/// THE PICTURE OF A BODY in a square of the line; while there is none, where the square stands, for the caller to show
+/// something in its place.
+pub(crate) fn picture_missing(ui: &mut Ui, look: &DeclaredLook<'_>, place: PicturePlace) -> Option<egui::Rect> {
+    let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(place.side), egui::Sense::hover());
+    let texture = place.ask.zip(look.pictures).and_then(|(ask, pictures)| pictures.body(ui.ctx(), ask));
+    let Some(texture) = texture else { return Some(rect) };
+    egui::Image::from_texture(egui::load::SizedTexture::new(texture, rect.size())).paint_at(ui, rect);
+    None
+}
+
+/// Whether a delete or a tick was pressed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Pressed {
     /// It was.
@@ -463,6 +577,7 @@ fn drops_of(carry: ListCarry) -> Option<Drops> {
         ListCarry::Fixed => None,
         ListCarry::Between => Some(Drops::Between),
         ListCarry::BetweenAndInto => Some(Drops::BetweenAndInto),
+        ListCarry::OntoView => Some(Drops::Outside),
     }
 }
 
@@ -481,7 +596,11 @@ fn carried(list: &ListRow, news: CarryNews<RowCode>) -> Option<DeclaredEvent> {
         CarryNews::GivenUp => {
             Some(DeclaredEvent::Said(Notice { tone: Tone::Info, phrase: Phrase::new(key!("row-carry-given-up")) }))
         }
-        CarryNews::Landed(_) | CarryNews::Nothing => None,
+        CarryNews::LetGoOutside(let_go) if list.carry == ListCarry::OntoView => {
+            let picked = ListPicked { row: list.id.clone(), item: let_go.taken };
+            Some(DeclaredEvent::LetGo(ItemLetGo { picked, at: let_go.at }))
+        }
+        CarryNews::Landed(_) | CarryNews::LetGoOutside(_) | CarryNews::Nothing => None,
     }
 }
 
@@ -531,6 +650,7 @@ pub fn glyph_of(glyph: ItemGlyph) -> &'static str {
         ItemGlyph::Flip => ph::ARROWS_DOWN_UP,
         ItemGlyph::Polygon => ph::POLYGON,
         ItemGlyph::Cube => ph::CUBE,
+        ItemGlyph::Stack => ph::STACK,
         ItemGlyph::Move => ph::ARROWS_OUT_CARDINAL,
         ItemGlyph::Place => ph::ARROW_SQUARE_OUT,
         ItemGlyph::Turn => ph::ARROW_CLOCKWISE,

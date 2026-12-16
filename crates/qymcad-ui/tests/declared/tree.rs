@@ -44,7 +44,13 @@ fn tree_card(leaves: &[Leaf]) -> DeclaredCard {
             ..ItemExtras::default()
         },
     });
-    let list = ListRow { id: row("tree"), items: items.collect(), picks: Vec::new(), carry: ListCarry::BetweenAndInto };
+    let list = ListRow {
+        id: row("tree"),
+        items: items.collect(),
+        picks: Vec::new(),
+        carry: ListCarry::BetweenAndInto,
+        search: None,
+    };
     DeclaredCard { title: Phrase::new(key!("card-title")), rows: vec![UiRow::List(list)] }
 }
 
@@ -61,12 +67,6 @@ fn bench(leaves: &[Leaf]) -> Bench {
     let mut bench = Bench::new();
     bench.card = tree_card(leaves);
     bench
-}
-
-/// The numbers of the items drawn, top to bottom.
-fn drawn(bench: &mut Bench) -> Vec<String> {
-    let _settle = bench.frame(Vec::new());
-    bench.texts.iter().filter_map(|painted| painted.text.strip_prefix("Item ")).map(str::to_owned).collect()
 }
 
 /// The arrow of the item `number` pressed: the caret painted on its line, left of its words.
@@ -89,19 +89,19 @@ fn fold(bench: &mut Bench, number: u32) {
 #[test]
 fn the_items_under_a_folded_item_are_not_drawn_and_come_back_when_it_opens() {
     let mut bench = bench(&leaves());
-    assert_eq!(drawn(&mut bench), ["1", "2", "3", "4", "5", "6"]);
+    assert_eq!(bench.items_drawn(), ["1", "2", "3", "4", "5", "6"]);
     fold(&mut bench, 2);
-    assert_eq!(drawn(&mut bench), ["1", "2", "4", "5", "6"]);
+    assert_eq!(bench.items_drawn(), ["1", "2", "4", "5", "6"]);
     fold(&mut bench, 1);
-    assert_eq!(drawn(&mut bench), ["1", "5", "6"]);
+    assert_eq!(bench.items_drawn(), ["1", "5", "6"]);
     fold(&mut bench, 5);
-    assert_eq!(drawn(&mut bench), ["1", "5"]);
+    assert_eq!(bench.items_drawn(), ["1", "5"]);
     // an item opened brings back what stood open under it: 2 stays folded, as it was left
     fold(&mut bench, 1);
-    assert_eq!(drawn(&mut bench), ["1", "2", "4", "5"]);
+    assert_eq!(bench.items_drawn(), ["1", "2", "4", "5"]);
     fold(&mut bench, 2);
     fold(&mut bench, 5);
-    assert_eq!(drawn(&mut bench), ["1", "2", "3", "4", "5", "6"]);
+    assert_eq!(bench.items_drawn(), ["1", "2", "3", "4", "5", "6"]);
 }
 
 #[test]
@@ -125,13 +125,13 @@ fn a_list_of_a_thousand_items_in_a_tree_lays_out_only_those_in_sight() {
         .map(|number| Leaf { number, place: if number % 10 == 1 { ItemPlace::over(0) } else { ItemPlace::at(1) } })
         .collect();
     let mut bench = bench(&many);
-    let laid = drawn(&mut bench).len();
+    let laid = bench.items_drawn().len();
     assert!((20..60).contains(&laid), "{laid} items of the thousand are laid out in a window of 600 points");
     // folded, the list is as long as what it shows: the last item of it is in reach of the scroll
     for tens in 0..10_u32 {
         fold(&mut bench, 10 * tens + 1);
     }
-    let shown = drawn(&mut bench);
+    let shown = bench.items_drawn();
     assert_eq!(shown[..10], ["1", "11", "21", "31", "41", "51", "61", "71", "81", "91"]);
 }
 
@@ -238,7 +238,7 @@ fn an_item_folded_in_one_list_leaves_the_item_of_its_code_in_another_open() {
         list.id = row("second");
     }
     bench.card.rows.push(second);
-    assert_eq!(drawn(&mut bench).len(), 12);
+    assert_eq!(bench.items_drawn().len(), 12);
     fold(&mut bench, 5);
-    assert_eq!(drawn(&mut bench).len(), 11, "the fold of one list folds the other");
+    assert_eq!(bench.items_drawn().len(), 11, "the fold of one list folds the other");
 }

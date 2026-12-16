@@ -83,7 +83,7 @@ pub(crate) fn early(command: &str, section: &CamSection) -> Option<Refusal> {
     let empty = || active.is_none_or(|active| section.worked_in(active).next().is_none());
     let no_setup = stage < Stage::SetUp;
     let lacks: &dyn Said = match command {
-        crate::bring_in::TOOL | crate::KITS => return None,
+        crate::import_window::BRING_IN | crate::KITS => return None,
         _ if stage == Stage::Empty => &StageSaid::NoPart,
         crate::setup_tool::TOOL => return None,
         crate::manual_tool::TOOL if no_setup => &ManualSaid::NoSetup,

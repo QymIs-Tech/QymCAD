@@ -3,8 +3,7 @@
 //! crate's one drawing of declared rows ([`declared_panel`], [`declared_card`]). A declared panel or card stands only
 //! while its workbench is the one worked in; a card only while something it shows for is picked; a panel declared for
 //! the place of the cards stands after the cards, whatever is picked; one declared for a window is a dialog its
-//! workbench opens. The commands a workbench places on a card stand
-//! under it as buttons.
+//! workbench opens. The commands a workbench places on a card stand under it as buttons.
 
 use qymcad_doc::{DocView, ItemRef, SpecSource, ValueInput, ValueKey};
 use qymcad_notice::Notice;
@@ -13,13 +12,14 @@ use qymcad_phrase::Phrase;
 use qymcad_pick::{PickScope, Wants};
 use qymcad_select::{Accepts, Picked, SelectionChange, SelectionOp};
 use qymcad_settings::PanelKey;
+use qymcad_settings::hotkeys::Focus;
 use qymcad_shell::{
     Card, CardKey, CardSpec, Content, Contribution, ContributionId, Dialog, DialogId, DialogOutcome, Live, Modality,
-    Panel, PanelSpec, PanelView, Place, Slot,
+    Panel, PanelSpec, PanelView, Place, ShellRequest, Slot,
 };
 use qymcad_tool::{
-    CardKey as BenchCardKey, CommandPlace, LaidNamed, Owned, PanelCode, PanelSlot, Registry, WorkbenchId,
-    usual::reopened_field, window_key,
+    CardKey as BenchCardKey, CommandPlace, LaidNamed, Owned, PanelCode, PanelSlot, Registry, UiEvent, WindowRoom,
+    WorkbenchId, usual::reopened_field, window_key,
 };
 use qymcad_ui::{
     Completion, DeclaredEvent, DeclaredLook, DeclaredState, DeclaredValues, Drivers, ItemRenamed, Judged,
@@ -27,18 +27,25 @@ use qymcad_ui::{
 };
 use qymcad_value::{Ident, Quantity};
 
-use super::menu::{MenuAge, MenuShown, MenuStays, bench_items, bench_menu, menu_at};
+use super::body_picture::Pictures;
+use super::menu::{MenuAge, MenuShown, MenuStays, bench_items, bench_menu, menu_at, menu_stands};
 use super::named::named_values;
 use crate::ask::{Ask, BenchEvent, CommandAsk, RenameAsk};
 use crate::program::Program;
 use crate::program::tool::Holding;
 
-/// The width a declared panel at a side starts at, points: that of the tree it stands in place of, so the view keeps its
-/// size and its camera when a workbench is chosen and left.
+/// The width a declared panel at a side starts at, points: that of the tree it stands in place of, so the view keeps
+/// its size and its camera when a workbench is chosen and left.
 const PANEL_WIDTH: f32 = 260.0;
-/// The size the window of a declared panel starts at, points: a list, a text of 80 letters and a program beside each
-/// other, inside a window of the program of 1280 by 720.
-const WINDOW_SIZE: egui::Vec2 = egui::vec2(1080.0, 560.0);
+/// The size the window of a declared panel starts at, points, by the room it takes: wide, a list, a text of 80 letters
+/// and a program beside each other; beside the view, a tree of names with its pictures and the part shown, half of a
+/// window of the program of 1280 by 720 left for the view.
+fn window_size(room: WindowRoom) -> egui::Vec2 {
+    match room {
+        WindowRoom::Wide => egui::vec2(1080.0, 560.0),
+        WindowRoom::BesideView => egui::vec2(660.0, 500.0),
+    }
+}
 
 /// WHAT THE WORKBENCHES DECLARED, as the shell registers it.
 pub(crate) struct BenchPanels {
@@ -79,7 +86,7 @@ impl Contribution<Ask> for BenchPanels {
                     PanelSlot::Left => Slot::Left,
                     PanelSlot::Right => Slot::Right,
                     PanelSlot::Bottom => Slot::Bottom,
-                    PanelSlot::Cards | PanelSlot::Window => return None,
+                    PanelSlot::Cards | PanelSlot::Window(_) => return None,
                 };
                 Some(PanelSpec {
                     key: PanelKey(key),
@@ -116,10 +123,11 @@ impl Contribution<Ask> for BenchPanels {
     fn dialogs(&self) -> Vec<Box<dyn Dialog<Ask>>> {
         self.panels
             .iter()
-            .filter(|owned| owned.item.slot == PanelSlot::Window)
             .filter_map(|owned| {
+                let PanelSlot::Window(room) = owned.item.slot else { return None };
                 let id = DialogId::new(window_key(&owned.bench, &owned.item.key).ok()?.as_str());
-                let dialog: Box<dyn Dialog<Ask>> = Box::new(DeclaredWindowHost { id, panel: panel_host(owned) });
+                let dialog: Box<dyn Dialog<Ask>> =
+                    Box::new(DeclaredWindowHost { id, room, panel: panel_host(owned), seen: Seen::default() });
                 Some(dialog)
             })
             .collect()
@@ -182,14 +190,15 @@ struct MenuOpen {
 }
 
 impl ItemMenu {
-    /// WHAT A FRAME OF DECLARED ROWS ASKS OF THE PROGRAM, the menu of their items laid: opened over an item by the right
-    /// button, which selects that item alone unless it is selected already, and laid from the next frame, over it.
+    /// WHAT A FRAME OF DECLARED ROWS ASKS OF THE PROGRAM, the menu of their items laid: opened over an item by the
+    /// right button, which selects that item alone unless it is selected already, and laid from the next frame, over
+    /// it.
     pub(super) fn answered(&mut self, ui: &egui::Ui, program: &Program, answered: Answered<'_>) -> Vec<Ask> {
         let Answered { bench, events } = answered;
         let frame = ui.ctx().cumulative_frame_nr();
         let asked =
             events.iter().find_map(|event| if let DeclaredEvent::MenuAsked(menu) = event { Some(*menu) } else { None });
-        let mut asks = asks_of(program, bench, events);
+        let mut asks = asks_of(ui.ctx(), program, Answered { bench, events });
         let Some(menu) = asked else {
             asks.extend(self.laid(ui, program, frame));
             return asks;
@@ -244,10 +253,19 @@ impl Card<Ask> for DeclaredPanelHost {
 }
 
 /// A DECLARED PANEL IN A WINDOW OF ITS OWN ([`PanelSlot::Window`]): the rows of its workbench under the title of the
-/// panel, among the other windows; closed with its cross, or when its workbench is left.
+/// panel, among the other windows; closed with its cross, with Esc ([`esc_taken`]), or when its workbench is left.
 struct DeclaredWindowHost {
     id: DialogId,
+    room: WindowRoom,
     panel: DeclaredPanelHost,
+    seen: Seen,
+}
+
+/// When a window was drawn last, and over which document.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Seen {
+    frame: u64,
+    document: u64,
 }
 
 impl Dialog<Ask> for DeclaredWindowHost {
@@ -264,17 +282,74 @@ impl Dialog<Ask> for DeclaredWindowHost {
     }
 
     fn size(&self) -> egui::Vec2 {
-        WINDOW_SIZE
+        window_size(self.room)
     }
 
     fn show(&mut self, ui: &mut egui::Ui, view: &dyn PanelView) -> DialogOutcome<Ask> {
         match Program::of(view) {
             Some(program) if active(view, &self.panel.bench) == Live::Wanted => {
+                let frame = ui.ctx().cumulative_frame_nr();
+                let seen = Seen { frame, document: program.world.session.read().replaced() };
+                if self.seen.document != seen.document || self.seen.frame.saturating_add(1) < frame {
+                    // opened again, or over another document: nothing typed before hides a row of it
+                    self.panel.state.searches_cleared();
+                }
+                self.seen = seen;
+                drawn_now(ui, WindowDrawn { id: self.id.clone(), layer: ui.layer_id(), frame });
                 DialogOutcome::Open(self.panel.rows(ui, program))
             }
             Some(_) | None => DialogOutcome::Closed(Vec::new()),
         }
     }
+}
+
+/// A window of a declared panel drawn: the frame, and the layer it stands on.
+#[derive(Clone)]
+struct WindowDrawn {
+    id: DialogId,
+    layer: egui::LayerId,
+    frame: u64,
+}
+
+impl WindowDrawn {
+    /// Whether it stands in the frame `now`: it was drawn in it or in the one before.
+    fn stands(&self, now: u64) -> bool {
+        self.frame.saturating_add(1) >= now
+    }
+}
+
+/// Where the windows drawn ([`WindowDrawn`]) are kept between frames.
+fn drawn_slot() -> egui::Id {
+    egui::Id::new("declared-windows-drawn")
+}
+
+/// The window `drawn` kept among those that stand.
+fn drawn_now(ui: &egui::Ui, drawn: WindowDrawn) {
+    ui.data_mut(|data| {
+        let windows = data.get_temp_mut_or_default::<Vec<WindowDrawn>>(drawn_slot());
+        windows.retain(|one| one.id != drawn.id && one.stands(drawn.frame));
+        windows.push(drawn);
+    });
+}
+
+/// ESC WITH NOTHING IN HAND AND NO FIELD TYPED INTO closes the window of a declared panel that stands, the topmost of
+/// several: taken from the frame before the program reads the keys, so the same press does not let the selection go
+/// too. A tool in hand, a field, a menu open over the window, or a button of the pointer held - a row
+/// carried - keeps its Esc.
+pub(crate) fn esc_taken(ctx: &egui::Context, program: &Program, focus: Focus) -> Option<Ask> {
+    if focus == Focus::Field || program.hand.tools.held().is_some() || ctx.input(|input| input.pointer.any_down()) {
+        return None;
+    }
+    if menu_stands(ctx) {
+        return None;
+    }
+    let now = ctx.cumulative_frame_nr();
+    let windows = ctx.data(|data| data.get_temp::<Vec<WindowDrawn>>(drawn_slot()))?;
+    let order: Vec<egui::LayerId> = ctx.memory(|memory| memory.layer_ids().collect());
+    let height = |window: &WindowDrawn| order.iter().position(|layer| *layer == window.layer);
+    let top = windows.into_iter().filter(|window| window.stands(now)).max_by_key(height)?;
+    let pressed = ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+    pressed.then(|| Ask::Shell(ShellRequest::Close(top.id)))
 }
 
 /// A declared card of a workbench.
@@ -342,6 +417,7 @@ pub(super) fn with_look<R>(program: &Program, draw: impl FnOnce(&DeclaredLook<'_
     let rows = named_values(world);
     let renaming = super::tree::laid_renaming(program);
     let values = DocValues { doc, specs: &specs };
+    let pictures = Pictures { world };
     let look = DeclaredLook {
         words: &world.words,
         palette: &world.looks.palette,
@@ -351,12 +427,14 @@ pub(super) fn with_look<R>(program: &Program, draw: impl FnOnce(&DeclaredLook<'_
         pointed: program.hand.pointed,
         selected: read.selection().items(),
         renaming: renaming.as_ref(),
+        pictures: Some(&pictures),
     };
     draw(&look)
 }
 
 /// The requests of what the person did on a declared panel or card.
-fn asks_of(program: &Program, bench: &WorkbenchId, events: Vec<DeclaredEvent>) -> Vec<Ask> {
+fn asks_of(ctx: &egui::Context, program: &Program, answered: Answered<'_>) -> Vec<Ask> {
+    let Answered { bench, events } = answered;
     let mut asks = Vec::new();
     for event in events {
         let ask = match event {
@@ -374,10 +452,24 @@ fn asks_of(program: &Program, bench: &WorkbenchId, events: Vec<DeclaredEvent>) -
                 Ask::Rename(RenameAsk::End)
             }
             DeclaredEvent::Said(notice) => Ask::Say(notice),
+            DeclaredEvent::LetGo(let_go) => {
+                // let go over the view it is carried there; over a panel or a window it goes back
+                if !over_view(ctx, program, let_go.at) {
+                    continue;
+                }
+                Ask::Bench(BenchEvent { bench: bench.clone(), event: UiEvent::ListCarriedOut(let_go.picked) })
+            }
         };
         asks.push(ask);
     }
     asks
+}
+
+/// Whether the view itself is seen at `at`: no panel beside it and no window over it.
+fn over_view(ctx: &egui::Context, program: &Program, at: egui::Pos2) -> bool {
+    let view = program.world.session.read().view().clear;
+    let covered = ctx.layer_id_at(at).is_some_and(|layer| layer.order != egui::Order::Background);
+    !covered && view.is_some_and(|view| view.contains(qymcad_ui::screen_of(at)))
 }
 
 /// What the name typed over that of a record of the workbench `bench` asks; nothing for a name given up.

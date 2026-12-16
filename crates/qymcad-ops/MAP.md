@@ -570,6 +570,7 @@ The outline of a flat face of a body as a region of a plane: which edges lie on 
 The facts of the derived data a check or an apply may read: what the rebuild and the solvers worked out, which the
 
 - `pub trait DerivedFacts` - The facts of the derived data an operation may read.
+- `pub struct ShownBody` - A body a part shows ([`DerivedFacts::shown_bodies`]).
 - `pub struct BodyCopy` - The copy of a body as the kernel saved it: the body and the bytes of its exact shape, which only the kernel reads.
 - `pub struct BodyFacts` - What a body is as it was last built ([`DerivedFacts::body_facts`]).
 - `pub struct EdgeFacts` - An edge of a body as it was last built, in world space ([`DerivedFacts::edge_facts`]).
@@ -609,7 +610,8 @@ The facts of the derived data a check or an apply may read: what the rebuild and
   - `fn part_body_after(&self, _part: Id<ComponentRec>, _node: Id<Node>) -> Option<BodyRef>`
   - `fn passed_on(&self, _view: DocView<'_>, _node: Id<Node>) -> Option<BodyRef>`
   - `fn stands_in(&self, _node: Id<Node>, asked: BodyRef) -> BodyRef`
-  - `fn bodies_shown(&self, _part: Id<ComponentRec>) -> usize`
+  - `fn shown_bodies(&self) -> Vec<ShownBody>`
+  - `fn standing_body(&self, _body: BodyRef) -> Option<BodyRef>`
   - `fn part_box(&self, _component: Id<ComponentRec>) -> Option<Box3>`
   - `fn free_place_beside(&self, _component: Id<ComponentRec>, _clear_of: &[Box3]) -> Placement`
   - `fn connector_frame(&self, _connector: Id<ConnectorRec>) -> Option<Frame3>`

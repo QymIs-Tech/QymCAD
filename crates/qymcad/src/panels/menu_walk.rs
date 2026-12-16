@@ -1,7 +1,8 @@
-//! THE MENU BAR WALKED BY HOVER: once a menu of the bar is open, the pointer passing over another title of the bar opens
-//! that one in its place, on the very frame the pointer arrives, until a click outside or an item chosen closes the
-//! menu - as menu bars behave everywhere. The toolkit's menu button toggles its own menu on a click and knows nothing of
-//! its neighbours (Reported behaviour: a menu opened by a click, the pointer led to the next title, and nothing opened).
+//! THE MENU BAR WALKED BY HOVER: once a menu of the bar is open, the pointer passing over another title of the bar
+//! opens that one in its place, on the very frame the pointer arrives, until a click outside or an item chosen closes
+//! the menu - as menu bars behave everywhere. The toolkit's menu button toggles its own menu on a click and knows
+//! nothing of its neighbours (Reported behaviour: a menu opened by a click, the pointer led to the next title, and
+//! nothing opened).
 //!
 //! The titles of the frame before are kept in the toolkit's memory, so the hand-over is decided before the bar is drawn
 //! and the menu handed to is drawn in the same frame.

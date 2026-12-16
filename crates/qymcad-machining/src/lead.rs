@@ -15,7 +15,7 @@ use crate::stage::{Stage, early};
 /// the active setup.
 fn next(section: &CamSection) -> Vec<CommandHead> {
     let mut heads = match Stage::of(section) {
-        Stage::Empty => vec![crate::bring_in::HEAD],
+        Stage::Empty => vec![crate::import_window::HEAD],
         Stage::BroughtIn => vec![crate::setup_tool::HEAD],
         Stage::SetUp => vec![
             crate::cut_tool::CONTOUR_HEAD,

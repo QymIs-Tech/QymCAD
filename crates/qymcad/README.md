@@ -18,7 +18,7 @@ stands, a new sketch on a plane, the face a plane is offset from picked in the v
 words under a sketch's card, and of a node, the line of messages with its fault badges, the window of faults, the question before a delete, the question "Unlink?" before a part tied in context is moved by hand, the question before files of a folder are replaced by the files a workbench wrote into it or a file of the person's own is deleted, the
 settings window with the page of keys and the ticks of the panels, the edits of the colour schemes and the tools of a
 folder icon theme, the help window with the tables it writes (keys, mouse, settings), the parameters window, the
-properties of the document, the parts library, the scale of a file brought in and the plane a drawing lands on, the
+properties of the document, the pictures of the bodies beside the rows of a workbench, the parts library, the scale of a file brought in and the plane a drawing lands on, the
 report of a problem, the check for a newer version, the start screen and the crash notice. It implements the doors the
 lower crates ask the program for: a plugin's document, words and journal (through a mailbox the frame serves), the fonts
 of the machine, the person's shelf of resources (the controllers and the libraries of cutters and materials, built in

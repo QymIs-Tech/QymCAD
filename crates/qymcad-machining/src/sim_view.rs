@@ -366,8 +366,8 @@ impl RunShown {
             let sound = tile_mesh(left, first, heights.heights());
             return TileDrawn { heights: Arc::clone(heights), sound, gouged: Ok(None) };
         }
-        // a cell at the bottom holds nothing: those of the other part are open in this one, and one cut through the part
-        // to the bottom is shown by a skin a cell thick, or the worst gouge of all would have no colour
+        // a cell at the bottom holds nothing: those of the other part are open in this one, and one cut through the
+        // part to the bottom is shown by a skin a cell thick, or the worst gouge of all would have no colour
         let skin = left.bottom() + qymcad_math::single(left.grid().cell().size());
         let only = |wanted: TilePart, least: f32| -> Vec<f32> {
             let cells = heights.heights().iter().zip(&parts);

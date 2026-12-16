@@ -314,6 +314,7 @@ What a workbench puts on screen besides its tools, as data: its cards of the pro
 - `pub struct CardSpec` - A card of the properties a workbench declares: shown when the selection holds things of these kinds.
 - `pub struct PanelSpec` - A panel a workbench declares.
 - `pub enum PanelSlot` - Where a panel docks.
+- `pub enum WindowRoom` - How much room the window of a panel takes when it opens.
 - `pub struct PathSwitchSpec` - A switch of the path bar a workbench declares (snap and grid in a sketch, the gizmo's snap in 3D).
 - `impl PathSwitchSpec`
   - `pub fn setting_to(&self, lit: Lit) -> Option<SettingsChange>` - The change of the settings that sets the switch to `lit`, for a switch a settings row holds; `None` for one the path bar holds.
@@ -853,6 +854,11 @@ WHAT AN ITEM OF A LIST SAYS OF THE WORK IT STANDS FOR: where it stands in a list
   - `pub fn at(depth: u8) -> ItemPlace` - The place of an item that stands under `depth` others, none under it.
   - `pub fn over(depth: u8) -> ItemPlace` - The place of an item that stands under `depth` others, with items under it shown from the start.
 - `pub enum ItemUnder` - Whether items stand under an item of a tree.
+- `pub enum ItemTick` - The tick before the words of an item, pressed by itself ([`crate::UiEvent::ListTicked`]).
+- `pub struct TickCount` - How many of the items under one are ticked.
+- `impl TickCount`
+  - `pub fn tick(self) -> ItemTick` - THE TICK OF WHAT STANDS OVER ITEMS: on with all of them ticked, half on with some, absent over none that may be.
+- `pub struct PictureRow` - A row of the picture of a body, as large as the panel gives it; its frame stays empty for no body.
 - `pub enum WorkState` - The state of the work an item stands for.
 - `impl WorkState`
   - `pub const ALL: [WorkState; 5]` - Every state.
@@ -1467,6 +1473,8 @@ The declared rows of a window that works on a text: the text edited, words read 
 - `pub struct CodeRow` - Words read line by line in letters of one width, their lines numbered, not changed: a file that is only read, a program written.
 - `pub struct ColumnsRow` - Parts beside each other, each as high as its container has left: the last row of what holds them.
 - `pub struct Column` - One of the parts beside each other.
+- `impl Column`
+  - `pub const fn share(of: u8) -> std::num::NonZeroU8` - A share `of` the width, for a table of shares known beforehand; one for none.
 - `pub struct ButtonsRow` - Buttons on one line, going on to the next where the width ends.
 - `pub struct TextGiven` - A text given in a text row.
 

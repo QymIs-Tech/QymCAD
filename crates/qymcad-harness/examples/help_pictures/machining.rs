@@ -5,21 +5,31 @@ use qymcad_tool::{FieldKey, code};
 
 use super::said;
 
-/// THE MACHINING WITH NOTHING BROUGHT IN YET, over an assembly of two blocks: "Bring part in" in hand, the blocks of
-/// the CAD shown to be picked, and the end of the second block's name typed in the field of the name - the list under
-/// the field holds that part alone. The pointer is left over the empty plan, where no hint stands by it.
-pub(super) fn part_searched_to_bring_in(driver: &mut Driver) -> Result<(), String> {
-    Fixture::TwoBlocksInAssembly.build(driver).map_err(said)?;
+/// THE WINDOW THE PARTS ARE BROUGHT IN FROM over an assembly of three blocks: the second brought in by a double click
+/// and marked, the first ticked and the third shown beside the tree with its picture and its size.
+pub(super) fn parts_chosen_to_bring_in(driver: &mut Driver) -> Result<(), String> {
+    Fixture::ThreeBlocksInAssembly.build(driver).map_err(said)?;
     qymcad_harness::machining_on(driver).map_err(said)?;
     driver.clear_selection().map_err(said)?;
     qymcad_harness::press_machining(driver).map_err(said)?;
     driver.run_named(qymcad::harness::MACHINING, code!("bring-in")).map_err(said)?;
     driver.settle().map_err(said)?;
-    let name = FieldKey::new("part-name").map_err(said)?;
-    driver.type_field(&name, "2").map_err(said)?;
-    let clear = driver.view().map_err(said)?.clear;
-    let over_the_plan = egui::pos2(qymcad_math::single(clear.min.x / 2.0), qymcad_math::single(clear.max.y - 40.0));
-    driver.rest_over(over_the_plan);
+    let parts: Vec<_> = driver
+        .harness()
+        .read(|read| read.doc().components().store().ids().filter(|id| *id != read.doc().root()).collect())
+        .ok_or("the program has quit")?;
+    let mut rows = Vec::new();
+    for part in parts {
+        let name = driver.row_words(qymcad_doc::AnyId::Component(part)).map_err(said)?;
+        rows.push(driver.place_of(&name).map_err(said)?);
+    }
+    let [first, second, third] = rows.as_slice() else { return Err("the fixture has three parts".to_owned()) };
+    driver.double_click(*second).map_err(said)?;
+    let ticks = driver.harness().seen().nodes.iter().filter(|node| node.role == "CheckBox").filter_map(|n| n.bounds);
+    let beside = |at: &egui::Rect| at.y_range().contains(first.y) && at.right() < first.x;
+    let tick = ticks.filter(beside).max_by(|a, b| a.left().total_cmp(&b.left())).ok_or("the first has no tick")?;
+    driver.click(tick.center()).map_err(said)?;
+    driver.click(*third).map_err(said)?;
     driver.settle().map_err(said)
 }
 

@@ -18,12 +18,12 @@ use qymcad_cam::{
     OperationMoveAsk, PartCopyId, PartSource, PlanRow, RecordOp, ReimportAsk, RemoveAsk, RenameAsk, Renamed, RowUse,
     RowsCarryAsk, RowsUseAsk, Setup, SetupAsk, SetupChangeAsk, SetupCopyAsk, SetupId,
 };
-use qymcad_doc::{AnyId, BodyRef, ItemRef, Refusal, RefusalPlace, Section, SectionChange, part_of_body};
+use qymcad_doc::{AnyId, BodyRef, Refusal, RefusalPlace, Section, SectionChange, part_of_body};
 use qymcad_math::Box3;
+use qymcad_ops::ShownBody;
 use qymcad_phrase::{Key, Phrase, Said, Tone, key};
-use qymcad_select::Picked;
 use qymcad_tool::kit::{KitFault, builtin};
-use qymcad_tool::{OpCode, SectionCtx, SectionOp, SectionOpHead, SectionRequest, SlotValue};
+use qymcad_tool::{OpCode, SectionCtx, SectionOp, SectionOpHead, SectionRequest};
 
 /// What an operation of the section does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -238,34 +238,23 @@ pub(crate) fn typed(request: &SectionRequest, field: &str, said: &dyn Said) -> R
     set.input.plain_number().map(Some).ok_or_else(|| told(said))
 }
 
-/// THE BODIES THE PICKS OF `request` NAME, each once, in the order picked: a body picked, the body of a face or an edge
-/// picked, or the body a part picked whole stands for now (a click on a part of an assembly picks the part).
-///
-/// # Errors
-///
-/// A thing picked whole that stands for no body of a part (a sub-assembly, a part with no body yet).
-fn brought(request: &SectionRequest, ctx: &SectionCtx<'_>) -> Result<Vec<BodyRef>, Refusal> {
+/// The bodies the picks of `request` name, each once, in the order picked.
+fn brought(request: &SectionRequest) -> Vec<BodyRef> {
     let mut bodies: Vec<BodyRef> = Vec::new();
-    for put in &request.picks {
-        let body =
-            if let SlotValue::Item(Picked { item: ItemRef::Record(AnyId::Component(part)), sub: None }) = &put.value {
-                Some(ctx.facts.part_body(*part).ok_or_else(|| told(&MachiningSaid::PickNoBody))?)
-            } else {
-                put.value.body()
-            };
-        if let Some(body) = body.filter(|body| !bodies.contains(body)) {
+    for body in request.picks.iter().filter_map(|put| put.value.body()) {
+        if !bodies.contains(&body) {
             bodies.push(body);
         }
     }
-    Ok(bodies)
+    bodies
 }
 
 /// The body `body` of the CAD to bring in: its part, the name of the part now, the recipe that left it, and its copy
 /// when the program took it.
-fn bring(ctx: &SectionCtx<'_>, body: BodyRef) -> Result<Bring, Refusal> {
-    // the component the body stands for, placed as the view places it: a copy of a pattern of components stands for
-    // the body the rebuild made for it, not for the part of the pattern's node
-    let standing = ctx.doc.components().store().ids().find(|id| ctx.facts.part_body(*id) == Some(body));
+fn bring(ctx: &SectionCtx<'_>, shown: &[ShownBody], body: BodyRef) -> Result<Bring, Refusal> {
+    // the component the body stands in, placed as the view places it: a body of a copy of a pattern of components
+    // stands in that copy, not in the part of the pattern's node
+    let standing = shown.iter().find(|one| one.body == body).map(|one| one.part);
     let component = standing.or_else(|| part_of_body(ctx.doc, body)).ok_or_else(|| told(&MachiningSaid::PickNoBody))?;
     let name =
         ctx.doc.component(component).map(|part| part.name.clone()).ok_or_else(|| told(&MachiningSaid::PickNoBody))?;
@@ -288,11 +277,10 @@ fn bring(ctx: &SectionCtx<'_>, body: BodyRef) -> Result<Bring, Refusal> {
 /// The part of the section the first body picked was copied from, and the body that stands for its part in the CAD
 /// now: a row of the plan names its part by that body, one part to a body.
 fn picked_part(request: &SectionRequest, held: &CamSection, ctx: &SectionCtx<'_>) -> Result<PickedPart, Refusal> {
-    let body = brought(request, ctx)?.into_iter().next().ok_or_else(|| told(&MachiningSaid::PartAbsent))?;
+    let body = brought(request).into_iter().next().ok_or_else(|| told(&MachiningSaid::PartAbsent))?;
     let part = held.part_of(body).ok_or_else(|| told(&MachiningSaid::PartAbsent))?;
-    let component =
-        held.part(part).map(|entry| entry.source.component).ok_or_else(|| told(&MachiningSaid::PartAbsent))?;
-    Ok(PickedPart { part, now: ctx.facts.part_body(component) })
+    let now = crate::import_rows::bodies_now(ctx.facts, &ctx.facts.shown_bodies(), held);
+    Ok(PickedPart { part, now: now.get(&part).copied() })
 }
 
 /// A part of the section picked, and the body that stands for its part in the CAD now (none when it is gone).
@@ -326,14 +314,18 @@ impl CamSectionOp {
         let read = ChainRead::of_section(ctx, SectionHeld { section: held, own: &self.section });
         match self.step {
             CamStep::Import => {
+                let shown = ctx.facts.shown_bodies();
                 let bodies =
-                    brought(request, ctx)?.into_iter().map(|body| bring(ctx, body)).collect::<Result<_, _>>()?;
+                    brought(request).into_iter().map(|body| bring(ctx, &shown, body)).collect::<Result<_, _>>()?;
                 Ok(CamOp::Import(ImportAsk { bodies }))
             }
             CamStep::Reimport => {
                 let picked = picked_part(request, held, ctx)?;
                 let now = picked.now.ok_or_else(|| told(&MachiningSaid::BodyUnbuilt))?;
-                Ok(CamOp::Reimport(ReimportAsk { part: picked.part, body: bring(ctx, now)? }))
+                Ok(CamOp::Reimport(ReimportAsk {
+                    part: picked.part,
+                    body: bring(ctx, &ctx.facts.shown_bodies(), now)?,
+                }))
             }
             CamStep::Remove => Ok(CamOp::Remove(RemoveAsk { part: picked_part(request, held, ctx)?.part })),
             CamStep::AddSetup => {
@@ -423,7 +415,7 @@ impl SectionOp for CamSectionOp {
     /// The bodies brought in, or the body that stands for the part brought in again now.
     fn copies_of(&self, request: &SectionRequest, ctx: &SectionCtx<'_>) -> Vec<BodyRef> {
         match self.step {
-            CamStep::Import => brought(request, ctx).unwrap_or_default(),
+            CamStep::Import => brought(request),
             CamStep::Reimport => self
                 .section
                 .held_in(ctx.doc)

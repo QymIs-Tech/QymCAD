@@ -143,10 +143,10 @@ impl PastPart {
 }
 
 impl CutTool {
-    /// THE DEPTH OF THE CUT `op` REOPENED in `state`, from the top of the stock as it stands now down to its bottom. The
-    /// chain its bottom is kept against is the one it keeps; of a part brought in again since, the one its picks make
-    /// on the copy held now, and where they make none, the one it kept. `None` for a bottom at the chain, which follows
-    /// the chain as a fresh one does, and in a setup that does not measure.
+    /// THE DEPTH OF THE CUT `op` REOPENED in `state`, from the top of the stock as it stands now down to its bottom.
+    /// The chain its bottom is kept against is the one it keeps; of a part brought in again since, the one its picks
+    /// make on the copy held now, and where they make none, the one it kept. `None` for a bottom at the chain, which
+    /// follows the chain as a fresh one does, and in a setup that does not measure.
     ///
     /// # Errors
     ///
@@ -505,9 +505,9 @@ impl Tool for CutTool {
         After::PutDown
     }
 
-    /// REOPENED ON A CUT, its row of the plan double-clicked: the edges of its chain in the slot, its depth as it stands
-    /// now ([`CutTool::depth_again`]), cutter and step in their fields, the stepover of a pocket, the side of a contour
-    /// switched; Enter changes it as one step.
+    /// REOPENED ON A CUT, its row of the plan double-clicked: the edges of its chain in the slot, its depth as it
+    /// stands now ([`CutTool::depth_again`]), cutter and step in their fields, the stepover of a pocket, the side of a
+    /// contour switched; Enter changes it as one step.
     fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
         let ReopenTarget::AddOn(item) = *target else { return Err(target.gone()) };
         let section = self.section.held_in(read.doc)?;

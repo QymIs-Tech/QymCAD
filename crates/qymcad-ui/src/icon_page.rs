@@ -326,8 +326,9 @@ fn conflict(ui: &mut Ui, view: &IconPageView<'_>, shelved: &Shelved<IconTheme>) 
 /// file of an icon narrows them.
 fn gallery(ui: &mut Ui, view: &IconPageView<'_>, theme: &IconTheme, search: &mut String) {
     let words = view.words;
-    let _search =
-        ui.add(egui::TextEdit::singleline(search).hint_text(words.say_key(key!("icontheme-mgr-search-icons"))));
+    let id = egui::Id::new("icontheme-search");
+    crate::SearchField { id, hint: key!("icontheme-mgr-search-icons"), words, width: crate::FieldWidth::Row }
+        .draw(ui, search);
     let wanted = search.trim().to_lowercase();
     let shown: Vec<IconId> = IconId::ALL
         .iter()

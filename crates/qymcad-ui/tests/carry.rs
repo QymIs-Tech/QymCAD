@@ -16,7 +16,7 @@ struct Case {
 }
 
 /// The zone at `share` of the height of the row.
-fn zone(share: f32, drops: Drops) -> DropZone {
+fn zone(share: f32, drops: Drops) -> Option<DropZone> {
     let rect = row();
     zone_at(rect, rect.top() + share * rect.height(), drops)
 }
@@ -31,7 +31,7 @@ fn a_list_of_rows_only_takes_a_drop_before_or_after_by_the_half_of_the_row() {
         Case { share: 0.95, want: DropZone::After },
         Case { share: 1.0, want: DropZone::After },
     ] {
-        assert_eq!(zone(case.share, Drops::Between), case.want, "share {}", case.share);
+        assert_eq!(zone(case.share, Drops::Between), Some(case.want), "share {}", case.share);
     }
 }
 
@@ -46,7 +46,7 @@ fn a_list_that_takes_a_row_into_another_lands_it_there_in_the_wide_middle() {
         Case { share: 0.76, want: DropZone::After },
         Case { share: 1.0, want: DropZone::After },
     ] {
-        assert_eq!(zone(case.share, Drops::BetweenAndInto), case.want, "share {}", case.share);
+        assert_eq!(zone(case.share, Drops::BetweenAndInto), Some(case.want), "share {}", case.share);
     }
 }
 
@@ -54,7 +54,7 @@ fn a_list_that_takes_a_row_into_another_lands_it_there_in_the_wide_middle() {
 fn a_pointer_past_the_row_counts_as_its_nearest_edge() {
     let rect = row();
     for drops in [Drops::Between, Drops::BetweenAndInto] {
-        assert_eq!(zone_at(rect, rect.top() - 50.0, drops), DropZone::Before, "{drops:?} above");
-        assert_eq!(zone_at(rect, rect.bottom() + 50.0, drops), DropZone::After, "{drops:?} below");
+        assert_eq!(zone_at(rect, rect.top() - 50.0, drops), Some(DropZone::Before), "{drops:?} above");
+        assert_eq!(zone_at(rect, rect.bottom() + 50.0, drops), Some(DropZone::After), "{drops:?} below");
     }
 }

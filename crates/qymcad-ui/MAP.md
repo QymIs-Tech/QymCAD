@@ -17,6 +17,7 @@ THE CARRY OF A ROW OF A LIST: one door for every list whose rows are moved by dr
 - `pub struct LaidRow` - A row drawn this frame: its key, where it stands.
 - `pub struct Aim` - Where a carried row would land: on the row `target`, in the zone `zone` of it.
 - `pub struct Landed` - A row let go: the row taken and where it landed.
+- `pub struct LetGo` - A row let go beside its list.
 - `pub enum CarryNews` - What the carry answered in a frame.
 - `pub struct RowCarry` - THE CARRY, kept by the caller between frames.
 - `impl<K: Clone + PartialEq> Default for RowCarry<K>`
@@ -24,9 +25,10 @@ THE CARRY OF A ROW OF A LIST: one door for every list whose rows are moved by dr
 - `impl<K: Clone + PartialEq> RowCarry<K>`
   - `pub fn take(&mut self, response: &egui::Response, key: K, words: &str)` - The row `key` whose response began a drag this frame is taken; `words` follow the pointer while it is carried (kept, so a row scrolled out of sight is still named).
   - `pub fn follow(&mut self, ui: &mut egui::Ui, laid: &[LaidRow<K>], drops: Drops) -> CarryNews<K>` - THE CARRY FOLLOWED over the rows laid this frame, called after they are drawn, inside the list's scrolled area: the aim under the pointer drawn, the list scrolled at its edges, the words under the pointer.
+  - `fn let_go(&mut self, taken: K, outside: Option<egui::Pos2>) -> CarryNews<K>` - The row `taken` let go: on the row aimed at, else at `outside`, the pointer where it stands beside the list.
 - `fn draw_aim(ui: &egui::Ui, rect: egui::Rect, zone: DropZone)` - The aim drawn on the row standing in `rect`: a line at its top or bottom, the row lit in its middle.
 - `fn scroll_at_edges(ui: &egui::Ui, at: egui::Pos2)` - The list scrolled while the pointer at `at` stands at its top or bottom edge, only over the list itself: a pointer carried out over the view beside it scrolls nothing.
-- `pub fn zone_at(rect: egui::Rect, y: f32, drops: Drops) -> DropZone` - The zone of a drop at `y` on a row standing in `rect`, as the list takes drops.
+- `pub fn zone_at(rect: egui::Rect, y: f32, drops: Drops) -> Option<DropZone>` - The zone of a drop at `y` on a row standing in `rect`, as the list takes drops; none where it takes none.
 
 ## `qymcad_ui::choice`
 
@@ -43,7 +45,12 @@ THE DECLARED PANELS AND CARDS OF A WORKBENCH, drawn from their rows ([`DeclaredP
 
 - `const VALUE_WIDTH: f32` - The width of the text box of a value row, in points: the width of a number of the settings window.
 - `pub(crate) const ROW_ICON: f32` - The size of the icon of a button or of an item of a list, in points: the height of a line of body text.
+- `const PICTURE_MOST: f32` - The largest side of the picture of a body in a row of its own, in points: the pixels it is drawn with.
 - `pub enum DeclaredEvent` - What a declared row asks the program to do.
+- `pub struct ItemLetGo` - An item of a list let go beside the list.
+- `pub trait BodyPictures` - Where the pictures of the bodies of declared rows come from: the program, which draws them off the window's thread.
+- `pub struct PictureAsk` - A picture of a body asked.
+- `pub enum PictureSide` - How large a picture of a body is.
 - `pub struct ItemSelected` - An item that stands for a record of an add-on, clicked, among the items of its list that stand for one too.
 - `pub struct ItemRenaming` - An item that stands for a record of an add-on whose name is typed over in its row.
 - `pub struct ItemRenamed` - How the name of an item typed over ended.
@@ -53,6 +60,7 @@ THE DECLARED PANELS AND CARDS OF A WORKBENCH, drawn from their rows ([`DeclaredP
 - `pub struct DeclaredState` - What the drawing of declared rows keeps between frames: the state of each value field and the fold of each group a person opened or closed.
 - `pub(crate) struct RenameOpen` - The field of the name of an item, open.
 - `impl DeclaredState`
+  - `pub fn searches_cleared(&mut self)` - What is typed into the searches taken away: a window opened again shows its lists whole.
   - `pub fn new(id: Id) -> DeclaredState` - The state of rows not drawn yet; `id` names the panel or card, its fields are told apart under it.
   - `pub fn fold(&self, group: &RowCode) -> Option<Fold>` - The fold of group `group`, as a person left it; `None` while it stands as declared.
   - `pub(crate) fn fold_as(&mut self, group: &RowCode, fold: Fold)` - The fold of `group` left by a person at `fold`.
@@ -60,6 +68,7 @@ THE DECLARED PANELS AND CARDS OF A WORKBENCH, drawn from their rows ([`DeclaredP
 - `pub fn declared_card(ui: &mut Ui, card: &DeclaredCard, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - Draws a declared card: its title, then its rows.
 - `pub(crate) fn rows(ui: &mut Ui, rows: &[UiRow], look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - The rows, top to bottom.
 - `fn one_row(ui: &mut Ui, row: &UiRow, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - One row, drawn by its kind.
+- `fn picture_row(ui: &mut Ui, row: &PictureRow, look: &DeclaredLook<'_>)` - The picture of a body, a square as wide as the panel gives, up to [`PICTURE_MOST`]; a cube while there is none.
 - `pub(crate) fn fold_caret(fold: Fold) -> &'static str` - The arrow before what folds by it.
 - `fn toggle_row(ui: &mut Ui, row: &ToggleRow, words: &Words) -> Vec<DeclaredEvent>` - An on/off row: its box and words, what it says under the pointer; a click flips it.
 - `pub(crate) fn button_row(ui: &mut Ui, row: &ButtonRow, look: &DeclaredLook<'_>) -> Vec<DeclaredEvent>` - A button: its icon (a glyph of the font of icons or a theme's icon) and words, what it says under the pointer; a press runs its command or sends its event.
@@ -190,6 +199,22 @@ THE value field of the program: one text field for a number or a formula, used b
 - `pub(crate) fn mark_refused(ui: &mut Ui, rect: egui::Rect, marked: &Marked<'_>)` - Marks a refusal at the field standing at `rect`: the field framed, the words under it.
 - `pub(crate) fn frame_refused(ui: &Ui, rect: egui::Rect, marked: &Marked<'_>)` - Frames the field standing at `rect` in the colour of the refusal's tone: the one look of a field refused, the value's and the name's.
 - `fn comes_to(words: &Words, quantity: Quantity, value: f64) -> Phrase` - The phrase of the number a formula comes to, as the one display of a number shows a value of the field's quantity (digits alone: the unit stands beside the field already), "= 30.12" for 10*3+0.12345 in the width of a rectangle.
+
+## `qymcad_ui::found`
+
+THE SEARCH OVER ROWS DRAWN AS A TREE: the field over the rows, and which rows what is typed leaves. The one job
+
+- `const FIELD_LEAST: f32` - The narrowest the field is drawn, points: a field narrower cannot be aimed at.
+- `pub enum Kept` - Whether a row stands under what is typed.
+- `pub struct FoundRow` - A row as the search reads it.
+- `pub enum FoundName` - The name a row shows: a phrase, found by its English words too, or a name as the program names a record.
+- `impl FoundName<'_>`
+  - `fn found(self, query: &Query, words: &Words) -> bool` - Whether the name holds what `query` asks.
+- `pub fn kept_rows<'a>(rows: impl Iterator<Item = FoundRow<'a>>, typed: &str, words: &Words) -> Vec<Kept>` - WHICH ROWS STAND under what is `typed`: every row when nothing is searched; else the rows found and the rows above each of them.
+- `pub struct SearchField` - The field of a search.
+- `pub enum FieldWidth` - How wide the field of a search is.
+- `impl SearchField<'_>`
+  - `pub fn draw(&self, ui: &mut egui::Ui, typed: &mut String)` - The field over the rows, `typed` edited in it, with its cross while something is typed.
 
 ## `qymcad_ui::frame::bar`
 
@@ -511,7 +536,11 @@ A LIST OF A DECLARED PANEL, drawn: its items in sight one row of a field high ea
 - `const COLUMN_GAP: f32` - The gap before a column on the right of the items, in points.
 - `const NAME_KEPT: f32` - How much of the words of an item its columns leave whole, in points: some fourteen letters, the names the items are given by themselves ("Contour 12") and the short ones a person gives.
 - `const RENAME_LEAST: f32` - The least width of the field a name is typed over in, in points.
-- `pub(crate) fn list_row(ui: &mut Ui, list: &ListRow, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - A list: each item its mark, its icon and its words (said further under the pointer, a weak note and what it says of its state after them), a click on it the pick of the item, the pointer over it the record it stands for lit in the view; then the field of its value, the cells of its columns, the mark of its state, its own button and its delete - a cross or a trash, pressed the delete of the item ([`UiEvent::ListDeleted`]); an item lit stands lit.
+- `const PICTURE_ROW: f32` - How high an item with a picture of a body stands, in points: the picture told apart from its neighbours' at a glance, some ten items in a window.
+- `pub(crate) fn list_row(ui: &mut Ui, list: &ListRow, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - A list: the field of its search over it, where it has one; each item its tick, its mark, its icon and its words (said further under the pointer, a weak note and what it says of its state after them), a click on it the pick of the item, the pointer over it the record it stands for lit in the view; then the field of its value, the cells of its columns, the mark of its state, its own button and its delete - a cross or a trash, pressed the delete of the item ([`UiEvent::ListDeleted`]); an item lit stands lit.
+- `struct Searched` - A list with a search over it, and what names the list.
+- `fn searched<'a>(ui: &mut Ui, of: &Searched<'a>, words: &Words, state: &mut DeclaredState) -> Vec<&'a ListItem>` - The field of the search of a list, where it has one, and the items that stand under it ([`standing`]); nothing found is said in their place.
+- `fn standing<'a>(list: &'a ListRow, words: &Words, state: &DeclaredState) -> Vec<&'a ListItem>` - The items of a list that stand: those its search keeps while something is typed into it, however they were folded; else those no folded item hides.
 - `fn fold_of(list: &ListRow, item: &ListItem, state: &DeclaredState) -> Option<Fold>` - How the items under `item` stand: as the person left them by its arrow, else as declared; `None` for an item with none under it.
 - `fn unfolded<'a>(list: &'a ListRow, state: &DeclaredState) -> Vec<&'a ListItem>` - The items of a list no folded item hides: those under one, deeper than it, up to the next as high.
 - `struct Columns` - The columns on the right of the items of a list, the same for every item of it: a list scrolled keeps them.
@@ -528,13 +557,18 @@ A LIST OF A DECLARED PANEL, drawn: its items in sight one row of a field high ea
 - `struct RowsDrawn` - What the items of a list in sight are drawn with.
 - `impl RowsDrawn<'_>`
   - `fn item(&self, ui: &mut Ui, item: &ListItem, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - One item, on its line.
+  - `fn ticked(&self, ui: &mut Ui, item: &ListItem) -> Pressed` - The tick of an item, or its room kept, pressed.
+  - `fn before_words(&self, ui: &mut Ui, item: &ListItem)` - What stands right before the words of an item: its mark, then the picture of its body or its icon.
   - `fn renamed(&self, ui: &mut Ui, renaming: &ItemRenaming, state: &mut DeclaredState) -> Option<DeclaredEvent>` - The field of the name of an item in place of its words, as wide as they may be; another item named starts afresh on the name of that one.
-  - `fn said(&self, ui: &mut Ui, item: &ListItem)` - What the item says of its state, one line high, as every item of the list is: cut to the room the columns and the buttons leave right of it, never wrapped and never widening the panel (laid to the width the line offers, a fault of 90 characters pushed the panel's left edge 200 points into the view).
+  - `fn said(&self, ui: &mut Ui, item: &ListItem) -> Vec<egui::Response>` - What the item says of its state, one line high, as every item of the list is: cut to the room the columns and the buttons leave right of it, never wrapped and never widening the panel (laid to the width the line offers, a fault of 90 characters pushed the panel's left edge 200 points into the view).
   - `fn stands(&self, ui: &mut Ui, item: &ListItem, state: &mut DeclaredState)` - Where the item stands in its tree: set in under what it is under, the arrow that folds what is under it before it, the room of an arrow before one with nothing under it.
   - `fn label(&self, ui: &mut Ui, item: &ListItem, state: &mut DeclaredState) -> egui::Response` - The words of an item, a press of it the press of the item: lit for its state, for what it stands for pointed at in the view, for the record it selects selected.
   - `fn pressed(&self, label: &egui::Response, item: &ListItem) -> Vec<DeclaredEvent>` - What a press on the words of `item` answers.
   - `fn tail(&self, ui: &mut Ui, item: &ListItem)` - The columns of `item` at the right edge of the panel: each cell at the right of its column, then the mark of the state, what each says under the pointer.
-- `enum Pressed` - Whether a delete was pressed.
+- `pub fn tick_box(ui: &mut Ui, tick: ItemTick) -> egui::Response` - THE BOX OF A TICK, pressed by itself: half ticked over items of which some are.
+- `pub(crate) struct PicturePlace` - A square a picture of a body is drawn in.
+- `pub(crate) fn picture_missing(ui: &mut Ui, look: &DeclaredLook<'_>, place: PicturePlace) -> Option<egui::Rect>` - THE PICTURE OF A BODY in a square of the line; while there is none, where the square stands, for the caller to show something in its place.
+- `enum Pressed` - Whether a delete or a tick was pressed.
 - `fn deleted(ui: &mut Ui, delete: ItemDelete, words: &Words) -> Pressed` - The delete of an item, as `delete` offers it, drawn and pressed.
 - `fn buttons_room(ui: &Ui, item: &ListItem) -> f32` - The room the buttons after the columns take on the line of `item`: a glyph on a small button each, the gap before it.
 - `fn row_edge(ui: &Ui) -> f32` - The right edge the panel shows of a row: a list scrolls, so its room may run on past it.

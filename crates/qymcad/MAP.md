@@ -307,7 +307,8 @@ What the workbench worked in, or the tool in hand in its place, lays in the view
 - `pub(crate) fn set_add_on(world: &mut World, chosen: Option<qymcad_tool::WorkbenchId>)` - THE ONE DOOR OF THE ADD-ON WORKED IN: `chosen` taken, from the path bar or as an add-on is switched off on its page of the settings ([`add_on_changed`]).
 - `pub(crate) fn document_replaced(world: &mut World)` - A DOCUMENT OPENED OR STARTED while an add-on is worked in: its view of the CAD is put aside in turn and the view is framed on what the add-on lays of it, once drawn.
 - `fn add_on_changed(world: &mut World, was: Option<&qymcad_tool::WorkbenchId>)` - THE ADD-ON WORKED IN CHANGED from `was` to what the world holds now: entered from the CAD, the view of the CAD is put aside and the view is framed on what the add-on lays once it is drawn; another add-on chosen, it is framed again; the CAD chosen, the view put aside comes back.
-- `pub(crate) fn fit_due(world: &World) -> bool` - WHETHER THE VIEW IS TO BE FRAMED NOW on what the add-on lays: framing wanted, every shape drawn, and one at least laid - while nothing is (no part brought in, or "Bring part in" in hand, which lays nothing) the framing waits for the first copy, so the first part brought in stands framed on its table.
+- `pub(crate) fn fit_due(world: &World) -> bool` - WHETHER THE VIEW IS TO BE FRAMED NOW on what the add-on lays: framing wanted, every shape drawn, and one at least laid - while nothing is (no part brought in) the framing waits for the first copy, so the first part brought in stands framed on its table.
+- `pub(crate) fn lay(world: &mut World, laid: LaidNow)` - WHAT IS LAID NOW becomes `laid`.
 - `pub(crate) struct InHand` - What the tool in hand has to do with what is laid.
 - `pub(crate) fn laid_now(world: &World, hand: InHand<'_>) -> LaidNow` - THE BODIES LAID NOW where the person stands: those the tool in hand lays itself, else, as it says what it holds, what each workbench names, drawn by the session; a shape the kernel refused is left out.
 - `pub(crate) fn let_go_unlaid(world: &mut World)` - THE SELECTION LET GO OF WHAT IS NO LONGER LAID: a copy taken out, undone, or the add-on left for the CAD leaves no pick of it standing, invisible and acted on by nothing; a face or an edge of a copy brought in again that the new copy does not draw is let go too, and a record with no body its add-on names no more.
@@ -445,7 +446,7 @@ THE BARS OF THE WINDOW: the bar of the path (where the person stands, the way ou
 THE REGISTRY -> CONTRIBUTION ADAPTER: what the workbenches declared - panels in a place, cards for what is picked -
 
 - `const PANEL_WIDTH: f32` - The width a declared panel at a side starts at, points: that of the tree it stands in place of, so the view keeps its size and its camera when a workbench is chosen and left.
-- `const WINDOW_SIZE: egui::Vec2` - The size the window of a declared panel starts at, points: a list, a text of 80 letters and a program beside each other, inside a window of the program of 1280 by 720.
+- `fn window_size(room: WindowRoom) -> egui::Vec2` - The size the window of a declared panel starts at, points, by the room it takes: wide, a list, a text of 80 letters and a program beside each other; beside the view, a tree of names with its pictures and the part shown, half of a window of the program of 1280 by 720 left for the view.
 - `pub(crate) struct BenchPanels` - WHAT THE WORKBENCHES DECLARED, as the shell registers it.
 - `impl BenchPanels`
   - `pub(crate) fn of(registry: &Registry) -> BenchPanels` - The declared panels and cards of every workbench of `registry`, the cards in their declared order.
@@ -472,20 +473,28 @@ THE REGISTRY -> CONTRIBUTION ADAPTER: what the workbenches declared - panels in 
 - `impl Card<Ask> for DeclaredPanelHost`
   - `fn wanted(&self, view: &dyn PanelView) -> Live`
   - `fn fill(&mut self, ui: &mut egui::Ui, view: &dyn PanelView) -> Vec<Ask>`
-- `struct DeclaredWindowHost` - A DECLARED PANEL IN A WINDOW OF ITS OWN ([`PanelSlot::Window`]): the rows of its workbench under the title of the panel, among the other windows; closed with its cross, or when its workbench is left.
+- `struct DeclaredWindowHost` - A DECLARED PANEL IN A WINDOW OF ITS OWN ([`PanelSlot::Window`]): the rows of its workbench under the title of the panel, among the other windows; closed with its cross, with Esc ([`esc_taken`]), or when its workbench is left.
+- `struct Seen` - When a window was drawn last, and over which document.
 - `impl Dialog<Ask> for DeclaredWindowHost`
   - `fn id(&self) -> DialogId`
   - `fn modality(&self) -> Modality`
   - `fn title(&self, view: &dyn PanelView) -> String`
   - `fn size(&self) -> egui::Vec2`
   - `fn show(&mut self, ui: &mut egui::Ui, view: &dyn PanelView) -> DialogOutcome<Ask>`
+- `struct WindowDrawn` - A window of a declared panel drawn: the frame, and the layer it stands on.
+- `impl WindowDrawn`
+  - `fn stands(&self, now: u64) -> bool` - Whether it stands in the frame `now`: it was drawn in it or in the one before.
+- `fn drawn_slot() -> egui::Id` - Where the windows drawn ([`WindowDrawn`]) are kept between frames.
+- `fn drawn_now(ui: &egui::Ui, drawn: WindowDrawn)` - The window `drawn` kept among those that stand.
+- `pub(crate) fn esc_taken(ctx: &egui::Context, program: &Program, focus: Focus) -> Option<Ask>` - ESC WITH NOTHING IN HAND AND NO FIELD TYPED INTO closes the window of a declared panel that stands, the topmost of several: taken from the frame before the program reads the keys, so the same press does not let the selection go too.
 - `struct DeclaredCardHost` - A declared card of a workbench.
 - `impl Card<Ask> for DeclaredCardHost`
   - `fn wanted(&self, view: &dyn PanelView) -> Live`
   - `fn fill(&mut self, ui: &mut egui::Ui, view: &dyn PanelView) -> Vec<Ask>`
 - `fn active(view: &dyn PanelView, bench: &WorkbenchId) -> Live` - Wanted while `bench` is the workbench worked in.
 - `pub(super) fn with_look<R>(program: &Program, draw: impl FnOnce(&DeclaredLook<'_>) -> R) -> R` - The look a declared row is drawn with: the words, the colours, the document's values with the completion of their names, the icons.
-- `fn asks_of(program: &Program, bench: &WorkbenchId, events: Vec<DeclaredEvent>) -> Vec<Ask>` - The requests of what the person did on a declared panel or card.
+- `fn asks_of(ctx: &egui::Context, program: &Program, answered: Answered<'_>) -> Vec<Ask>` - The requests of what the person did on a declared panel or card.
+- `fn over_view(ctx: &egui::Context, program: &Program, at: egui::Pos2) -> bool` - Whether the view itself is seen at `at`: no panel beside it and no window over it.
 - `fn named_anew(program: &Program, bench: &WorkbenchId, renamed: ItemRenamed) -> Option<Ask>` - What the name typed over that of a record of the workbench `bench` asks; nothing for a name given up.
 - `pub(super) struct DocValues` - THE DOCUMENT'S VALUES as a field of a stored value reads them - a declared row, a number of a node's card, a formula of the parameters window: the text a field holds, the judge of a text typed, the quantity of a value, each by the document's own door.
 - `impl DeclaredValues for DocValues<'_>`
@@ -494,6 +503,26 @@ THE REGISTRY -> CONTRIBUTION ADAPTER: what the workbenches declared - panels in 
   - `fn quantity(&self, key: &ValueKey) -> Quantity`
   - `fn name(&self, key: &ValueKey) -> Option<Ident>`
   - `fn judge_name(&self, key: &ValueKey, text: &str) -> Judged`
+
+## `qymcad::panels::body_picture`
+
+THE PICTURES OF THE BODIES OF THE CAD beside the rows that name them: each drawn off the window's thread from the
+
+- `const ROW_SIDE: u32` - The side of a picture on an item of a list, pixels: twice the points it is shown at, so it stays sharp on a screen of two pixels to a point.
+- `const WHOLE_SIDE: u32` - The side of a picture in a row of its own, pixels.
+- `pub(super) struct Pictures` - The pictures of the bodies of the document the program holds.
+- `impl BodyPictures for Pictures<'_>`
+  - `fn body(&self, ctx: &egui::Context, ask: PictureAsk) -> Option<egui::TextureId>`
+- `fn textured(ctx: &egui::Context, value: &Arc<dyn Any + Send + Sync>) -> Option<egui::TextureHandle>` - The picture `value` is as a texture of the window.
+- `struct Textures` - The pictures kept as textures, of one document: one to a body and a size, so a body drawn anew lets the one before go, and another document lets them all go.
+- `struct PictureSlot` - What a picture is kept under.
+- `fn textures_of(ctx: &egui::Context, document: u64) -> Arc<Mutex<Textures>>` - The textures of the document `document`, kept by the toolkit between frames.
+- `struct Kept` - A picture kept as a texture, and what it was drawn from.
+- `struct KeyOf` - Everything a picture is drawn from.
+- `fn key_of(of: &KeyOf<'_>) -> u128` - The key of a picture: equal for equal pictures.
+- `struct Draw` - The drawing of one picture, off the window's thread: the body alone, in its own frame and the colour of its part.
+- `impl Derive for Draw`
+  - `fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase>`
 
 ## `qymcad::panels::delete`
 
@@ -717,7 +746,7 @@ THE HELP WINDOW: the contents on the left with the search over them, the article
 
 ## `qymcad::panels::hotkeys`
 
-THE PAGE OF THE KEYS in the settings ("Mouse and selection -> Keys"): every action the program answers, area by area, with its key as this system writes it
+THE PAGE OF THE KEYS in the settings ("Mouse and selection -> Keys"): every action the program answers, area by
 
 - `const KEYS_GRID: &str` - What the grid of an area is told apart by.
 - `const KEY_WIDTH: f32` - The narrowest key button, points: a single letter still gets a target worth aiming at.
@@ -828,6 +857,8 @@ THE MENU: the program's own menus - the document's files, the history and the cl
 - `pub(crate) struct MenuAnswer` - What a frame of a menu over the window answered.
 - `pub(crate) struct MenuShown` - Where and how a menu over the window is shown.
 - `pub(crate) fn menu_at(ui: &egui::Ui, shown: MenuShown, fill: impl FnOnce(&mut egui::Ui, &mut Vec<Ask>)) -> MenuAnswer` - A MENU OVER THE WINDOW, at the pointer whose right button asked it - over the view, on an item of a list: the items `fill` lays, until one is chosen or the person clicks elsewhere.
+- `fn menu_slot() -> egui::Id` - Where the frame a menu of [`menu_at`] was drawn in last is kept.
+- `pub(crate) fn menu_stands(ctx: &egui::Context) -> bool` - WHETHER A MENU STANDS OPEN over the window, read before a frame is drawn: one of the toolkit's - a menu of the bar, the list of a choice - or one of [`menu_at`] drawn in the frame before.
 - `pub(crate) fn bench_menu(program: &Program) -> Option<qymcad_tool::ViewMenu>` - The menu the workbench worked in lays out over what is selected ([`qymcad_tool::Workbench::view_menu`]).
 - `pub(crate) fn bench_items(ui: &mut egui::Ui, program: &Program, items: &[MenuItem], asks: &mut Vec<Ask>)` - THE ITEMS A WORKBENCH LAID IN THE MENU OF THE VIEW ([`qymcad_tool::Workbench::view_menu`]), in its order: an item greyed while it has nothing to work on, its tip under the pointer; a submenu opening its list; a line across.
 - `pub(crate) fn clip_label(words: &Words, how: ClipHow, several: Option<usize>) -> String` - THE ICON AND WORDS OF A COPY OR A CUT in a menu: of `several` things counted in the words when there are several, with its key when it takes one thing, as the released menus of the tree and of the view said them.
@@ -843,7 +874,7 @@ THE MENU: the program's own menus - the document's files, the history and the cl
 
 ## `qymcad::panels::menu_walk`
 
-THE MENU BAR WALKED BY HOVER: once a menu of the bar is open, the pointer passing over another title of the bar opens
+THE MENU BAR WALKED BY HOVER: once a menu of the bar is open, the pointer passing over another title of the bar
 
 - `struct Titles` - Where the titles of the bar stood in the frame before, kept in the toolkit's memory under [`TITLES`].
 - `struct Title` - A title of the bar: where it stands and the menu it opens.
@@ -1287,10 +1318,8 @@ A ROW OF THE TREE RENAMED IN PLACE: the field stands where the row's name stood,
 
 ## `qymcad::panels::tree::search`
 
-THE SEARCH OVER THE TREE: the field over the rows, and which rows it keeps.
+THE SEARCH OVER THE TREE: what is typed over its rows, by the one field and the one rule of a search over a tree
 
-- `const FIELD_LEAST: f32` - The narrowest the field is drawn, points: a field narrower cannot be aimed at.
-- `pub(super) enum Kept` - Whether a row stands in the tree under the query.
 - `pub(super) struct Search` - THE SEARCH: what is typed, and the context it was typed in.
 - `impl Search`
   - `pub(super) fn field(&mut self, ui: &mut egui::Ui, world: &World, context: Option<Id<ComponentRec>>)` - The field over the tree, with its cross while something is typed.

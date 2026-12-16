@@ -29,7 +29,7 @@ use qymcad_mesh::{EdgeShape, MeshEdge};
 use qymcad_ops::{
     AnchorAsk, BlendChainAsk, BodyFacts, BodyMade, ChainFacts, Clash, ClashFacts, DatumAt, DerivedFacts, DragLead,
     EdgeAt, EdgeFacts, FaceAxis, FaceFacts, FacePlace, Grab, KindFacts, KindsAsk, MeshCounts, PlacedComponent,
-    ProjSource, ProjectedEdge, PullAsk, PullFacts, PullMechanism, RoundFace, RuleState, drag_lead,
+    ProjSource, ProjectedEdge, PullAsk, PullFacts, PullMechanism, RoundFace, RuleState, ShownBody, drag_lead,
 };
 use qymcad_rebuild::{
     BodyDerived, BodyKey, ChainAnswer, ChainAsk, DatumPlace, Derived, FreedomAsk, FreedomMemo, InterferenceAnswer,
@@ -249,8 +249,21 @@ impl DerivedFacts for Facts {
         self.derived.node(node).map_or(asked, |derived| BodyRef::from(derived.stands_in(BodyKey::from(asked))))
     }
 
-    fn bodies_shown(&self, part: Id<ComponentRec>) -> usize {
-        self.derived.bodies().values().filter(|body| body.owner == part && body.consumed_by.is_none()).count()
+    fn shown_bodies(&self) -> Vec<ShownBody> {
+        let standing = self.derived.bodies().iter().filter(|(_, body)| body.consumed_by.is_none());
+        standing.map(|(key, body)| ShownBody { body: BodyRef::from(*key), part: body.owner }).collect()
+    }
+
+    fn standing_body(&self, body: BodyRef) -> Option<BodyRef> {
+        let mut at = body;
+        let mut passed = std::collections::BTreeSet::new();
+        while let Some(by) = self.derived.body(BodyKey::from(at))?.consumed_by {
+            if !passed.insert(by) {
+                return None;
+            }
+            at = BodyRef { node: by, slot: qymcad_doc::BodySlot::OWN };
+        }
+        Some(at)
     }
 
     fn part_box(&self, component: Id<ComponentRec>) -> Option<Box3> {

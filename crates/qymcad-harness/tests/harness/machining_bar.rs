@@ -110,8 +110,12 @@ fn every_command_of_the_machining_is_pressed_by_its_button_and_says_its_name_ove
                 driver.answer_file(&folder).expect("the folder chosen");
                 assert_eq!(crate::names_in(&folder).len(), 1, "one program for the one operation");
             }
-            Runs::Action(_) => {
-                if driver.widget(&driver.say(key!("cam-kits-title"))).is_none() {
+            Runs::Action(action) => {
+                let title = match action.as_str() {
+                    "bring-in" => key!("cam-import-title"),
+                    _ => key!("cam-kits-title"),
+                };
+                if driver.window(&driver.say(title)).is_none() {
                     faults.push(format!("`{}` opens no window", row.name));
                 }
                 driver.escape().expect("the window closed");

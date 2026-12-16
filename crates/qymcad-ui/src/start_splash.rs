@@ -12,8 +12,8 @@ fn first_frame_id() -> egui::Id {
     egui::Id::new("start_splash")
 }
 
-/// Whether the splash of the start stands at this frame: [`START_SPLASH`] has not passed since the first frame. While it
-/// stands, the window is asked to draw again when it ends.
+/// Whether the splash of the start stands at this frame: [`START_SPLASH`] has not passed since the first frame. While
+/// it stands, the window is asked to draw again when it ends.
 #[must_use]
 pub fn start_splash_up(ctx: &egui::Context) -> bool {
     let now = Instant::now();

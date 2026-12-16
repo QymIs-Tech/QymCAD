@@ -46,7 +46,7 @@ impl Carry {
         asks: &mut Vec<Ask>,
     ) {
         match self.carry.follow(ui, laid, Drops::BetweenAndInto) {
-            CarryNews::Nothing => {}
+            CarryNews::Nothing | CarryNews::LetGoOutside(_) => {}
             CarryNews::GivenUp => {
                 asks.push(Ask::Say(Notice { tone: Tone::Info, phrase: Phrase::new(key!("row-carry-given-up")) }));
             }

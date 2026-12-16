@@ -1,9 +1,10 @@
 //! Generated trees of components with rigid placements of any size, then a component moved into another assembly:
 //! the world placement of every component carries a point where the test's own walk up its parents carries it, its
-//! ancestry is the walk up its parents, its children are the components naming it as parent in their order, and a
-//! move into itself or into a part is refused and changes nothing. The world placements kept for every component
-//! ([`qymcad_doc::WorldPoses`]), caught up after a placement written and after a move, stand where the walk puts
-//! them, and a placement written composes again only the component written and what it holds.
+//! ancestry is the walk up its parents, its children are the components naming it as parent in their order, the tree
+//! walked whole lists each right before what stands in it, and a move into itself or into a part is refused and
+//! changes nothing. The world placements kept for every component ([`qymcad_doc::WorldPoses`]), caught up after a
+//! placement written and after a move, stand where the walk puts them, and a placement written composes again only the
+//! component written and what it holds.
 
 use proptest::prelude::*;
 use qymcad_doc::Nest;
@@ -76,7 +77,19 @@ pub(crate) fn tree_holds(view: DocView<'_>) -> Result<(), TestCaseError> {
         children.sort_by_key(|c| (c.order, c.id));
         let listed: Vec<Id<ComponentRec>> = components.children(component.id).map(|c| c.id).collect();
         prop_assert_eq!(listed, children.iter().map(|c| c.id).collect::<Vec<_>>());
+        // the walk from here: itself, then the walk from each child in their order, one deeper
+        let walked: Vec<Id<ComponentRec>> = components.nested(component.id).iter().map(|n| n.component.id).collect();
+        let mut wanted = vec![component.id];
+        for child in children {
+            wanted.extend(components.nested(child.id).iter().map(|n| n.component.id));
+        }
+        prop_assert_eq!(walked, wanted, "the walk of the tree");
     }
+    for nested in components.nested(view.root()) {
+        let above = components.ancestry(nested.component.id).len() - 1;
+        prop_assert_eq!(usize::from(nested.depth), above, "the depth of {:?}", nested.component.id);
+    }
+    prop_assert_eq!(components.nested(view.root()).len(), components.store().iter().count());
     Ok(())
 }
 

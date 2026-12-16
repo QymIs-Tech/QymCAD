@@ -2,6 +2,7 @@
 //! is in, the short values in the columns on its right. The one job owned here: the data of these, declared by a
 //! workbench on the extras of an item ([`crate::ItemExtras`]) and drawn one way for every workbench.
 
+use qymcad_doc::BodyRef;
 use qymcad_phrase::Phrase;
 
 use crate::Fold;
@@ -37,6 +38,52 @@ pub enum ItemUnder {
     Nothing,
     /// Items, shown or hidden from the start; the arrow before the item folds them.
     Items(Fold),
+}
+
+/// The tick before the words of an item, pressed by itself ([`crate::UiEvent::ListTicked`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ItemTick {
+    /// No tick.
+    #[default]
+    Absent,
+    /// Not ticked.
+    Off,
+    /// Over items of which some are ticked.
+    Partly,
+    /// Ticked.
+    On,
+}
+
+/// How many of the items under one are ticked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TickCount {
+    /// Those ticked.
+    pub ticked: usize,
+    /// Those that may be.
+    pub of: usize,
+}
+
+impl TickCount {
+    /// THE TICK OF WHAT STANDS OVER ITEMS: on with all of them ticked, half on with some, absent over none that may be.
+    #[must_use]
+    pub fn tick(self) -> ItemTick {
+        if self.of == 0 {
+            ItemTick::Absent
+        } else if self.ticked == 0 {
+            ItemTick::Off
+        } else if self.ticked < self.of {
+            ItemTick::Partly
+        } else {
+            ItemTick::On
+        }
+    }
+}
+
+/// A row of the picture of a body, as large as the panel gives it; its frame stays empty for no body.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PictureRow {
+    /// The body.
+    pub body: Option<BodyRef>,
 }
 
 /// The state of the work an item stands for.

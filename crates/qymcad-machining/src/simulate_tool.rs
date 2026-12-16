@@ -153,8 +153,8 @@ impl Said for SimulateSaid {
     }
 }
 
-/// What goes wrong, in words: a flight through material breaks the cutter, a gouge spoils the part, a plunge of a cutter
-/// that does not cut at its centre may break it.
+/// What goes wrong, in words: a flight through material breaks the cutter, a gouge spoils the part, a plunge of a
+/// cutter that does not cut at its centre may break it.
 fn event_said(kind: SimEventKind) -> Notice {
     let (tone, phrase) = match kind {
         SimEventKind::RapidInStock => (Tone::Error, key!("cam-sim-rapid-in-stock")),

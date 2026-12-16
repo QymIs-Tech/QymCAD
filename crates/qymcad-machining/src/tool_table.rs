@@ -60,7 +60,7 @@ pub(crate) fn rows(view: &BenchView<'_>, own: &OwnSection) -> Vec<UiRow> {
     }
     let Ok(id) = RowCode::new(CamToolId::ROWS) else { return Vec::new() };
     let items = tools.iter().filter_map(|entry| row_of(*entry)).collect();
-    let mut rows = vec![UiRow::List(ListRow { id, items, picks: Vec::new(), carry: ListCarry::Fixed })];
+    let mut rows = vec![UiRow::List(ListRow { id, items, picks: Vec::new(), carry: ListCarry::Fixed, search: None })];
     rows.extend(tools.iter().filter_map(|entry| card_of(view.shelves, *entry)));
     rows
 }

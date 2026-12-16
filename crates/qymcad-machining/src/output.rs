@@ -141,8 +141,8 @@ fn fits_machine(kit: &KitRead, program: &Program, path: &PathOf) -> Result<(), R
     machine.refused(&MachineCheck { program, reach }).map_or(Ok(()), |refusal| Err(told(&refusal)))
 }
 
-/// What the file of an operation is made from: its path, the machine and the controller it is written for, the words its
-/// names are said in.
+/// What the file of an operation is made from: its path, the machine and the controller it is written for, the words
+/// its names are said in.
 #[derive(Clone, Copy)]
 pub(crate) struct FileFrom<'a> {
     /// The path of the operation.
@@ -219,8 +219,8 @@ pub(crate) fn file_of(
     file_from(section, operation, FileFrom { path: &path, kit: &kit, words: writing.words })
 }
 
-/// THE FILES OF EVERY OPERATION WORKED OF `setup`, each as [`file_of`] makes it, in the order they are cut: all of them or
-/// none is made, so no program of a setup is written while one of them is refused.
+/// THE FILES OF EVERY OPERATION WORKED OF `setup`, each as [`file_of`] makes it, in the order they are cut: all of them
+/// or none is made, so no program of a setup is written while one of them is refused.
 ///
 /// # Errors
 ///

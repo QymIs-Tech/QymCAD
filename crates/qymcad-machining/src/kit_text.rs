@@ -117,7 +117,8 @@ pub(crate) struct KitCopy {
 }
 
 /// THE COPY OF THE FILE `item` of `kind`, standing as `text`, as the person's own file: the same letters, the comments
-/// with them, under an id no file of the kind holds and the name "... (copy)". The id is one the list of "Set up" takes.
+/// with them, under an id no file of the kind holds and the name "... (copy)". The id is one the list of "Set up"
+/// takes.
 ///
 /// # Errors
 ///

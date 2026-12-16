@@ -30,6 +30,7 @@ mod choice;
 mod declared;
 mod edge;
 mod field;
+mod found;
 mod frame;
 mod icon;
 mod icon_page;
@@ -48,17 +49,19 @@ mod start_splash;
 mod text_rows;
 mod voice;
 
-pub use carry::{Aim, CarryNews, Drops, LaidRow, Landed, RowCarry, zone_at};
+pub use carry::{Aim, CarryNews, Drops, LaidRow, Landed, LetGo, RowCarry, zone_at};
 pub use choice::{ChoiceList, Labelled, choice, choices_of};
 pub use declared::{
-    DeclaredEvent, DeclaredLook, DeclaredState, DeclaredValues, ItemRenamed, ItemRenaming, ItemSelected, MenuPlace,
-    StoredField, TypedName, declared_card, declared_panel, stored_field, stored_name, stored_number,
+    BodyPictures, DeclaredEvent, DeclaredLook, DeclaredState, DeclaredValues, ItemLetGo, ItemRenamed, ItemRenaming,
+    ItemSelected, MenuPlace, PictureAsk, PictureSide, StoredField, TypedName, declared_card, declared_panel,
+    stored_field, stored_name, stored_number,
 };
 pub use edge::{Pressed, pos_of, press_of, pressed_chord, rect_of, screen_of, screen_rect_of, selection_modifiers};
 pub use field::{
     Completion, Drivers, FieldContext, FieldEvent, FieldState, Focus, Judged, LIST_MAX_ROWS, ListRow, ListState,
     Refused, SaidAt, expr_field,
 };
+pub use found::{FieldWidth, FoundName, FoundRow, Kept, SearchField, kept_rows};
 pub use frame::{
     BarLook, BoxLook, BoxPlacing, CLEARANCE, FIELD_WIDTH, FIRST_SIZE, HandleOnScreen, Laid, Laying, NoPressTips,
     NoToolIcons, PlateLook, PressTips, RestChip, Side, SlotSpot, Spot, Tally, ToolFrameState, ToolIcons, draw_bar,
@@ -70,7 +73,7 @@ pub use icon::{
 };
 pub use icon_page::{IconPageAsk, IconPageState, IconPageView, IconTab, icon_page};
 pub use icon_tools::{FolderAsk, FolderNote, FolderTool, PackageAsk, PackagerForm};
-pub use list_rows::glyph_of;
+pub use list_rows::{glyph_of, tick_box};
 pub use look::{INTERFACE_ROLES, Look, colour, left_out, look_of, tone_colour_in, visuals_of, work_look};
 pub use markdown::{MarkdownView, Pictures, markdown};
 pub use names::{Listed, NamedRow, names_matching, names_under};

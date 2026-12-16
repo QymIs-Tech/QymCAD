@@ -33,6 +33,12 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
     let side = Aim::Face(Point3 { x: HOUSING_WIDTH, y: HOUSING_DEPTH / 2.0, z: HOUSING_TALLER / 2.0 });
     let brought = bring_in_at(driver, &side).and_then(|()| the_housing_brought(driver));
     watch.step(driver, "the housing brought into the Machining", brought);
+    if let Some(housing) = housing {
+        let chosen = bring_another_by_the_window(driver, housing);
+        watch.step(driver, "another part brought in from the window of the parts", chosen);
+        let undone = driver.undo().and_then(|()| holds(driver, 1));
+        watch.step(driver, "that part taken out again by an undo", undone.map(|_| StepKind::Undo));
+    }
     let set_up = run_on(driver, RunOn { aim: &side, command: code!("setup"), ends: RunEnds::Applied })
         .and_then(|()| holds(driver, 2));
     watch.step(driver, "a setup made of the copy of the housing", set_up);
@@ -89,6 +95,32 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
     watch.step(driver, "the programs of the setup written into a folder, one for each operation", written);
     let back_to_cad = press_machining(driver).map(|()| StepKind::Look);
     watch.step(driver, "the CAD worked in again", back_to_cad);
+}
+
+/// ANOTHER PART THAN `housing` BROUGHT IN FROM THE WINDOW OF THE PARTS: the command with nothing selected opens it, the
+/// row of the part double-clicked brings the part in as one step, and Esc closes the window.
+fn bring_another_by_the_window(driver: &mut Driver, housing: AnyId) -> Result<StepKind, DriverError> {
+    driver.run_named(qymcad::harness::MACHINING, code!("bring-in"))?;
+    driver.settle()?;
+    let title = driver.say(key!("cam-import-title"));
+    let window = driver.window(&title).ok_or(DriverError::NoSuchWords { words: title })?;
+    let others = driver.harness().read(|read| {
+        let parts = read.doc().components().store().iter();
+        let parts = parts.filter(|part| part.kind == qymcad_doc::ComponentKind::Part);
+        parts.map(|part| AnyId::Component(part.id)).filter(|id| *id != housing).collect::<Vec<_>>()
+    });
+    let names = others.unwrap_or_default().into_iter().filter_map(|part| driver.row_words(part).ok());
+    let in_window = |words: &String| {
+        let shown = driver.widgets(words).into_iter().filter_map(|node| node.bounds);
+        shown.into_iter().find(|rect| window.contains(rect.center()))
+    };
+    let row = names.into_iter().find_map(|name| in_window(&name));
+    let row = row.ok_or_else(|| DriverError::NoSuchWords { words: "another part in the window".to_owned() })?;
+    driver.double_click(row.center())?;
+    holds_files(driver, SectionHeld { sides: 2, records: 2 })?;
+    driver.escape()?;
+    driver.settle()?;
+    Ok(StepKind::Edit)
 }
 
 /// THE CONTROLLER GRBL COPIED AS THE PERSON'S OWN in the window "Machines and controllers" and the copy deleted after

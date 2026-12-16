@@ -454,9 +454,9 @@ pub(crate) fn place_asked(request: &SectionRequest) -> Result<RowPlace, Refusal>
     place.ok_or_else(|| told(&RecordSaid::Place))
 }
 
-/// WHAT A CARRY IN THE PLAN ASKS, as one step: a row let go on another is put before or after it, into its setup too; one
-/// let go on a setup goes into it after its last row, let go under it before its first, let go over it after the last
-/// row of the setup above. `None` for what is no row of the plan, and for a setup or a part carried.
+/// WHAT A CARRY IN THE PLAN ASKS, as one step: a row let go on another is put before or after it, into its setup too;
+/// one let go on a setup goes into it after its last row, let go under it before its first, let go over it after the
+/// last row of the setup above. `None` for what is no row of the plan, and for a setup or a part carried.
 pub(crate) fn carried(bench: &WorkbenchId, section: &CamSection, carry: &qymcad_tool::ListCarried) -> Option<BenchAsk> {
     let picked = |item: &RowCode| ListPicked { row: carry.row.clone(), item: item.clone() };
     let moved = record_picked::<OperationId>(&picked(&carry.item))?;

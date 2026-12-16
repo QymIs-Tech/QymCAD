@@ -2,9 +2,8 @@
 //! say to the program what the Machining contributes and when it is the workbench worked in. It is an add-on: off until
 //! the person ticks it on the page of the add-ons, and then its panel, the ticks of that panel on its page of the
 //! settings and its help come with it. It holds its head, its panels "Work plan" and
-//! "Tools" and its window of the machines and the controllers.
+//! "Tools", its window the parts are brought in from and its window of the machines and the controllers.
 
-mod bring_in;
 mod chain;
 mod command;
 mod cut_tool;
@@ -15,6 +14,8 @@ mod drills;
 mod engrave_tool;
 mod engraves;
 mod find_tool;
+mod import_rows;
+mod import_window;
 mod kept;
 mod kit;
 mod kit_sample;
@@ -56,7 +57,7 @@ use qymcad_tool::kit::{KitFault, bench_id, builtin};
 use qymcad_tool::{
     ActOutcome, ActionCode, AddOnSwitch, BenchAsk, BenchHead, BenchKind, BenchView, CardKey, Claim, DeclaredCard,
     DeclaredPanel, IconId, IconRef, Lit, PanelCode, PanelSlot, PanelSpec, RegisterRefusal, Registrar, SectionUse,
-    UiEvent, ViewLayout, ViewOver, Workbench, WorkbenchId,
+    UiEvent, ViewLayout, ViewOver, WindowRoom, Workbench, WorkbenchId,
 };
 
 use crate::command::{BarCommand, CamGroup, action_row};
@@ -102,6 +103,7 @@ pub struct MachiningBench {
     help: SectionId,
     plan: PanelCode,
     tools: PanelCode,
+    import: import_window::ImportWindow,
     kits: kit_window::KitWindow,
     menu: PlanMenu,
     section: OwnSection,
@@ -140,16 +142,10 @@ impl MachiningBench {
         let plan = PanelCode::new(PLAN_PANEL)?;
         let tools = PanelCode::new(TOOLS_PANEL)?;
         let section = OwnSection::new()?;
+        let import = import_window::ImportWindow::new(&id)?;
         let kits = kit_window::KitWindow::new(&id)?;
         let menu = PlanMenu::new(&id)?;
-        Ok(MachiningBench { id, help, plan, tools, kits, menu, section })
-    }
-
-    /// WHETHER THE VIEW SHOWS WHAT THE MACHINING LAYS, the CAD aside: while it is worked in, but while "Bring part in"
-    /// is in hand, whose clicks pick the parts of the CAD.
-    fn shows_its_own(&self, view: &BenchView<'_>) -> bool {
-        let bringing = view.in_hand.is_some_and(|tool| tool.bench == self.id && tool.tool.as_str() == bring_in::TOOL);
-        self.claims(view) == Claim::Active && !bringing
+        Ok(MachiningBench { id, help, plan, tools, import, kits, menu, section })
     }
 
     /// What a command writes, read off the section by `make`: its files offered to a chooser, or
@@ -226,8 +222,13 @@ impl MachiningBench {
         });
         reg.panel(PanelSpec {
             key: self.kits.panel.clone(),
-            slot: PanelSlot::Window,
+            slot: PanelSlot::Window(WindowRoom::Wide),
             title: builtin(key!("cam-kits-title")),
+        });
+        reg.panel(PanelSpec {
+            key: self.import.panel.clone(),
+            slot: PanelSlot::Window(WindowRoom::BesideView),
+            title: builtin(key!("cam-import-title")),
         });
         reg.help(WorkbenchHelp {
             section: self.help.clone(),
@@ -239,10 +240,7 @@ impl MachiningBench {
 
     /// The commands of the Machining in the order of its bar, those of a group together; a tool with its contract.
     fn register_commands(&self, reg: &mut Registrar) -> Result<(), KitFault> {
-        let bring_in = bring_in::BringIn::new(&self.id, &self.section)?;
-        reg.command(bring_in.command()?);
-        reg.contract(bring_in.contract()?);
-        reg.tool(Arc::new(bring_in));
+        reg.command(self.import.command()?);
         let setup = setup_tool::SetupTool::new(&self.id, &self.section)?;
         reg.command(setup.command()?);
         reg.contract(setup.contract()?);
@@ -312,10 +310,15 @@ impl Workbench for MachiningBench {
         if view.add_on.is_some_and(|chosen| *chosen == self.id) { Claim::Active } else { Claim::Available }
     }
 
-    /// "Edit machines and controllers" opens its window, "Write programs" writes the active setup, the commands on what
-    /// is selected write and copy it; every other command of the Machining takes a tool.
+    /// "Bring part in" brings in what is selected or opens its window, "Edit machines and controllers" opens its
+    /// window, "Write programs" writes the active setup, the commands on what is selected write and copy it; every
+    /// other command of the Machining takes a tool.
     fn act(&self, action: &ActionCode, view: &BenchView<'_>, _origin: &qymcad_tool::Origin) -> ActOutcome {
         let ask = match action.as_str() {
+            import_window::BRING_IN => match self.section.held_in(view.doc) {
+                Ok(section) => self.import.asked(view, &section),
+                Err(refusal) => Some(BenchAsk::Say(Notice::of(&refusal))),
+            },
             KITS => Some(self.kits.opened()),
             WRITE => Some(self.active_written(view)),
             menu::WRITE_PICKED => self.picked_written(view, OldCopy::Refused),
@@ -382,8 +385,9 @@ impl Workbench for MachiningBench {
             DeclaredPanel { rows: plan::rows(view, &self.id, &self.section) }
         } else if *panel == self.tools {
             DeclaredPanel { rows: tool_table::rows(view, &self.section) }
-        } else if *panel == self.kits.panel {
+        } else if *panel == self.kits.panel || *panel == self.import.panel {
             let rows = match self.section.held_in(view.doc) {
+                Ok(section) if *panel == self.import.panel => self.import.rows(view, &section),
                 Ok(section) => self.kits.rows(view, &section),
                 Err(refusal) => vec![qymcad_tool::UiRow::Say(Notice::of(&refusal))],
             };
@@ -393,14 +397,17 @@ impl Workbench for MachiningBench {
         }
     }
 
-    /// The button of the row of a setup makes it the active one, a double click on a row of the plan reopens its tool, a
-    /// row let go on another is carried there; the button of the row of a tool updates it from its library, its cross
+    /// The button of the row of a setup makes it the active one, a double click on a row of the plan reopens its tool,
+    /// a row let go on another is carried there; the button of the row of a tool updates it from its library, its cross
     /// takes it out of the table.
     fn ui_event(&self, event: &UiEvent, view: &BenchView<'_>) -> ActOutcome {
         if let Some(asks) = self.kits.event(event, view) {
             return ActOutcome { asks };
         }
         let held = || self.section.held_in(view.doc).ok();
+        if let Some(asks) = held().and_then(|section| self.import.event(event, view, &section)) {
+            return ActOutcome { asks };
+        }
         let ask = match event {
             UiEvent::ListPressed(picked) => tool_table::update_asked(&self.id, picked)
                 .or_else(|| plan::setup_activated(&*held()?, &self.id, picked)),
@@ -409,6 +416,8 @@ impl Workbench for MachiningBench {
             UiEvent::ListCarried(carry) => held().and_then(|section| named::carried(&self.id, &section, carry)),
             UiEvent::ListPicked(_)
             | UiEvent::ListChosen(_)
+            | UiEvent::ListCarriedOut(_)
+            | UiEvent::ListTicked(_)
             | UiEvent::Button(_)
             | UiEvent::ChoiceMade(_)
             | UiEvent::Toggled(_)
@@ -419,11 +428,10 @@ impl Workbench for MachiningBench {
         ActOutcome { asks: ask.into_iter().collect() }
     }
 
-    /// The CAD stands aside while the Machining is worked in - it shows what it lays itself - but while "Bring part in"
-    /// is in hand, whose clicks pick the parts of the CAD.
+    /// The CAD stands aside while the Machining is worked in: it shows what it lays itself.
     fn outlines(&self, view: &BenchView<'_>) -> qymcad_scene::HelperOutlines {
-        let cad =
-            if self.shows_its_own(view) { qymcad_scene::CadBodies::Aside } else { qymcad_scene::CadBodies::Shown };
+        let ours = self.claims(view) == Claim::Active;
+        let cad = if ours { qymcad_scene::CadBodies::Aside } else { qymcad_scene::CadBodies::Shown };
         qymcad_scene::HelperOutlines { cad, ..qymcad_scene::HelperOutlines::default() }
     }
 
@@ -448,13 +456,11 @@ impl Workbench for MachiningBench {
             .collect()
     }
 
-    /// The copies of the parts brought in and the table under them, in place of the CAD; their records alone while
-    /// "Bring part in" shows the CAD, nothing while the CAD is worked in.
+    /// The copies of the parts brought in and the table under them, in place of the CAD; nothing while the CAD is
+    /// worked in.
     fn laid(&self, view: &BenchView<'_>) -> qymcad_tool::BenchLaid {
-        if self.shows_its_own(view) {
+        if self.claims(view) == Claim::Active {
             laid::laid(view, &self.section)
-        } else if self.claims(view) == Claim::Active {
-            laid::records_alone(view, &self.section)
         } else {
             qymcad_tool::BenchLaid::default()
         }
@@ -462,7 +468,8 @@ impl Workbench for MachiningBench {
 
     /// The stock and the zero of every setup, laid over the copies; nothing while the CAD stands.
     fn layouts(&self, view: &BenchView<'_>, over: &ViewOver<'_>) -> Vec<Arc<dyn ViewLayout>> {
-        let laid = self.shows_its_own(view).then(|| marks::SetupMarks::lay(view, over, &self.section)).flatten();
+        let laid =
+            (self.claims(view) == Claim::Active).then(|| marks::SetupMarks::lay(view, over, &self.section)).flatten();
         laid.map(|laid| -> Arc<dyn ViewLayout> { Arc::new(laid) }).into_iter().collect()
     }
 

@@ -158,7 +158,7 @@ impl Panel<Ask> for TreePanel {
             self.shown = None;
         }
         let kept = self.search.kept(&seen.rows, &world.words);
-        let searching = kept.contains(&search::Kept::Hidden);
+        let searching = kept.contains(&qymcad_ui::Kept::Hidden);
         let caption = world.words.say_key(key!("act-rename"));
         let sketches = SketchTicks::with(seen.made_of.clone(), read.hand_shown(), crate::scene::used_sketches(world));
         let mut drawing = Drawing {
@@ -177,7 +177,7 @@ impl Panel<Ask> for TreePanel {
                     .rows
                     .iter()
                     .zip(&kept)
-                    .filter(|(row, keep)| Heading::Rows(row.row.group) == heading && **keep == search::Kept::Shown)
+                    .filter(|(row, keep)| Heading::Rows(row.row.group) == heading && **keep == qymcad_ui::Kept::Shown)
                     .map(|(row, _)| row)
                     .collect();
                 if !self.heading(ui, &mut drawing, heading, &rows) {
@@ -638,11 +638,11 @@ fn tick(ui: &mut egui::Ui, ticks: &Ticks<'_>, row: &SeenRow, asks: &mut Vec<Ask>
 /// are shown, as the released heading did.
 fn components_tick(ui: &mut egui::Ui, drawing: &mut Drawing<'_>, rows: &[&SeenRow]) {
     let shown = rows.iter().filter(|row| eye(drawing.doc, row) == Visibility::Shown).count();
-    let mut all = !rows.is_empty() && shown == rows.len();
-    let mixed = shown != 0 && shown != rows.len();
+    let tick = qymcad_tool::TickCount { ticked: shown, of: rows.len() }.tick();
     let hint = drawing.program.world.words.say_key(key!("tree-components-all-hint"));
-    if ui.add(egui::Checkbox::without_text(&mut all).indeterminate(mixed)).on_hover_text(hint).changed() {
-        let visibility = if all { Visibility::Shown } else { Visibility::Hidden };
+    if qymcad_ui::tick_box(ui, tick).on_hover_text(hint).clicked() {
+        let all = tick == qymcad_tool::ItemTick::On;
+        let visibility = if all { Visibility::Hidden } else { Visibility::Shown };
         let targets: Vec<VisibilityTarget> = rows.iter().filter_map(|row| tick_target(row)).collect();
         drawing.asks.extend(qymcad_ops::visibility_request(drawing.doc, &targets, visibility).map(Ask::Operation));
     }

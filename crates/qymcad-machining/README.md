@@ -6,12 +6,16 @@ Layer: 8 workbench
 The Machining workbench: the work of a part on a machine tool. It is an add-on, off until the person ticks it on the
 page of the add-ons; switched on, it is worked in when it is chosen on the path bar (the button of its name), and its
 panels "Work plan" and "Tools", the ticks of those panels on its page of the settings, its section of the help and its commands come
-with it, with no restart. While it is worked in the bodies of the CAD stand aside - but while "Bring part in" is in hand,
-whose clicks pick them. It keeps the parts brought in in its own section of the document (`SectionUse::Own`): its
+with it, with no restart. While it is worked in the bodies of the CAD stand aside. It keeps the parts brought in in its own section of the document (`SectionUse::Own`): its
 operations of that section - bring bodies in as one step, bring a part in again, take it out - turn a request
 into an operation of the data of the CAM (`qymcad-cam`), the bodies brought in copied by the program as the kernel
-saves them. The tool "Bring part in" takes the bodies, or the parts picked whole, selected before it at once, or waits for a click
-on a body; its contract and its step of the chain of real use check it.
+saves them. "Bring part in" brings in what is selected at once - bodies, or every body under a part or an assembly - or opens the
+window "Bring parts in" (`import_window.rs`): the project as a tree under a search, each body with its picture, its
+size and how it stands to the machining, ticked and brought in as one step, or one by a double click or let go over the
+view. What is ticked is of the document open: another one opened begins with none. What may come in, and which body of
+the CAD now stands for one brought in (`bodies_now`: one of several bodies of a part is followed
+itself, and one no longer standing is taken for the only body of its part not brought in, when there is one), is read in
+one place (`import_rows.rs`), for the window, the selection, a part brought in again and the watch of the plan alike.
 The commands of its bar stand in the groups of the work (`CamGroup`, `command.rs`): prepare, mill, holes, check, output,
 library. A command too early at the stage of the work (`stage.rs`: nothing brought in, a part, a setup, an operation)
 says why on its button and when pressed (`Workbench::lacks`), and the plan leads on by the buttons of the next step

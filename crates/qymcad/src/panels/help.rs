@@ -178,14 +178,9 @@ impl Help {
     ) -> Option<ArticleId> {
         let world = &program.world;
         let words = &world.words;
-        let _search = ui.horizontal(|ui| {
-            ui.label(ph::MAGNIFYING_GLASS);
-            let field = egui::TextEdit::singleline(&mut self.query)
-                .id(egui::Id::new("help-search"))
-                .hint_text(words.say_key(key!("help-search")))
-                .desired_width(f32::INFINITY);
-            ui.add(field);
-        });
+        let id = egui::Id::new("help-search");
+        qymcad_ui::SearchField { id, hint: key!("help-search"), words, width: qymcad_ui::FieldWidth::Row }
+            .draw(ui, &mut self.query);
         ui.separator();
         let mut clicked = None;
         let current = self.shown();

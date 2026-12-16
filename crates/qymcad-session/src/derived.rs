@@ -44,7 +44,12 @@ impl DerivedSeat {
             self.seat.forget(&was);
         }
         match self.seat.answer(ask.key, ask.make) {
-            Asked::Landed(answer) => answer,
+            Asked::Landed(answer) => {
+                if ask.keeps == Keeps::Once && matches!(answer, DerivedAnswer::Ready(_)) {
+                    self.seat.forget(&ask.key);
+                }
+                answer
+            }
             Asked::Waiting => DerivedAnswer::Waiting,
         }
     }

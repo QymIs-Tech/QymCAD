@@ -191,8 +191,8 @@ fn the_help_shows_its_contents_follows_them_back_and_searches_inside_the_article
         .nodes
         .iter()
         .filter(|node| node.role == "TextInput" && node.bounds.is_some_and(|rect| area.contains(rect.center())))
-        // the search of the tree stands behind the window, named by its own words; the help's is the other one
-        .filter(|node| node.label.is_none())
+        // the search of the tree may stand behind the window: each is named by its own words
+        .filter(|node| node.label.as_deref() == Some(search.as_str()))
         .find_map(|node| node.bounds)
         .unwrap_or_else(|| panic!("the help has its search {search:?}"));
     driver.click(field.center()).expect("the search is clicked");

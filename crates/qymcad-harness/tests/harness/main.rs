@@ -37,6 +37,7 @@ mod machining_bar;
 mod machining_contour;
 mod machining_drill;
 mod machining_engrave;
+mod machining_import;
 mod machining_into_part;
 mod machining_kits;
 mod machining_manual;

@@ -264,6 +264,7 @@ impl Scope<'_> {
                 picks: list.picks.iter().map(|kind| want_in(*kind)).collect(),
                 // a package's list declares no carry: its items are picked only
                 carry: qymcad_tool::ListCarry::Fixed,
+                search: None,
             }),
             wit_uit::UiRow::Group(group) => {
                 let span = usize::try_from(group.span).ok()?;
@@ -334,15 +335,17 @@ pub(crate) fn ui_event_out(event: &UiEvent) -> wit_uit::UiEvent {
             row: toggled.row.as_str().to_owned(),
             is: lit_out(toggled.is),
         }),
-        // the package's lists know a pick only: the second click of a double click reaches it as a pick again
-        UiEvent::ListPicked(picked) | UiEvent::ListOpened(picked) => {
-            wit_uit::UiEvent::ListPicked(list_picked_out(picked))
-        }
+        // the package's lists know a pick only: the second click of a double click reaches it as a pick again, and so
+        // would the button, the tick and the carry its items have not
+        UiEvent::ListPicked(picked)
+        | UiEvent::ListOpened(picked)
+        | UiEvent::ListPressed(picked)
+        | UiEvent::ListCarriedOut(picked)
+        | UiEvent::ListTicked(picked) => wit_uit::UiEvent::ListPicked(list_picked_out(picked)),
         UiEvent::ListDeleted(picked) => wit_uit::UiEvent::ListDeleted(list_picked_out(picked)),
         // a package's items carry no button of their own and it declares no row of a name, of a number or of a text:
         // the program's own rows send these, which never reach a package; read as a pick of the item and a press of
         // the row if they did
-        UiEvent::ListPressed(picked) => wit_uit::UiEvent::ListPicked(list_picked_out(picked)),
         UiEvent::ListChosen(chosen) => wit_uit::UiEvent::ListPicked(list_picked_out(&chosen.item)),
         UiEvent::ListCarried(carried) => wit_uit::UiEvent::ListPicked(wit_uit::ListPicked {
             row: carried.row.as_str().to_owned(),

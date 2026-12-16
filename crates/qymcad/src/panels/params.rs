@@ -124,14 +124,14 @@ impl Dialog<Ask> for Parameters {
         let mut out = Answered::default();
         ui.label(egui::RichText::new(words.say_key(key!("par-hint"))).weak().small());
         ui.separator();
-        let _search = ui.horizontal(|ui| {
-            ui.label(ph::MAGNIFYING_GLASS);
-            ui.add(
-                egui::TextEdit::singleline(&mut self.search)
-                    .desired_width(SEARCH_WIDTH)
-                    .hint_text(words.say_key(key!("par-search"))),
-            )
-        });
+        let id = egui::Id::new("params-search");
+        qymcad_ui::SearchField {
+            id,
+            hint: key!("par-search"),
+            words,
+            width: qymcad_ui::FieldWidth::Points(SEARCH_WIDTH),
+        }
+        .draw(ui, &mut self.search);
         let available = ui.available_width();
         let widths =
             Widths { name: (available * NAME_SHARE).max(NAME_MIN), formula: (available * EXPR_SHARE).max(EXPR_MIN) };

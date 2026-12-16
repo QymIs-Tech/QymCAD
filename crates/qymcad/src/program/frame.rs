@@ -99,7 +99,8 @@ impl FrameHost<Ask> for Program {
         let held = super::tool::held_records(&self.hand.tools);
         let in_hand = self.hand.tools.held();
         let lays = in_hand.as_ref().and_then(|tool| tool.derived.lays.as_ref());
-        self.world.laid = crate::laid::laid_now(&self.world, crate::laid::InHand { held: &held, lays });
+        let laid = crate::laid::laid_now(&self.world, crate::laid::InHand { held: &held, lays });
+        crate::laid::lay(&mut self.world, laid);
         crate::laid::let_go_unlaid(&mut self.world);
         if self.world.laid.drawing() {
             ctx.request_repaint();
@@ -143,6 +144,7 @@ impl FrameHost<Ask> for Program {
             KeysTo::Program(last) => {
                 let mut asks = crate::panels::font_window::esc_taken(ctx, self);
                 let focus = keys::focus_of_frame(ctx, *last);
+                asks.extend(crate::panels::bench::esc_taken(ctx, self, focus));
                 if let Some(view) = self.hand.tools.held() {
                     let events = tool_keys(ctx, &view, focus);
                     asks.extend(events.into_iter().map(|event| Ask::Tool(ToolAsk::Event(event))));

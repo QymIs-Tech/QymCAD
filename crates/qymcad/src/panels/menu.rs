@@ -341,6 +341,8 @@ pub(crate) struct MenuShown {
 /// `fill` lays, until one is chosen or the person clicks elsewhere.
 pub(crate) fn menu_at(ui: &egui::Ui, shown: MenuShown, fill: impl FnOnce(&mut egui::Ui, &mut Vec<Ask>)) -> MenuAnswer {
     let mut asks = Vec::new();
+    let frame = ui.ctx().cumulative_frame_nr();
+    ui.ctx().data_mut(|data| data.insert_temp(menu_slot(), frame));
     let area = egui::Area::new(egui::Id::new(shown.id)).order(egui::Order::Foreground).fixed_pos(shown.at).show(
         ui.ctx(),
         |ui| {
@@ -355,6 +357,19 @@ pub(crate) fn menu_at(ui: &egui::Ui, shown: MenuShown, fill: impl FnOnce(&mut eg
     let elsewhere = shown.age == MenuAge::Standing && area.response.clicked_elsewhere();
     let menu = if !asks.is_empty() || elsewhere { MenuStays::Closes } else { MenuStays::Open };
     MenuAnswer { menu, asks }
+}
+
+/// Where the frame a menu of [`menu_at`] was drawn in last is kept.
+fn menu_slot() -> egui::Id {
+    egui::Id::new("menu-drawn")
+}
+
+/// WHETHER A MENU STANDS OPEN over the window, read before a frame is drawn: one of the toolkit's - a menu of the bar,
+/// the list of a choice - or one of [`menu_at`] drawn in the frame before. The Esc of that frame is the menu's.
+pub(crate) fn menu_stands(ctx: &egui::Context) -> bool {
+    let now = ctx.cumulative_frame_nr();
+    let drawn = ctx.data(|data| data.get_temp::<u64>(menu_slot()));
+    egui::Popup::is_any_open(ctx) || drawn.is_some_and(|frame| frame.saturating_add(1) >= now)
 }
 
 /// The menu the workbench worked in lays out over what is selected ([`qymcad_tool::Workbench::view_menu`]).

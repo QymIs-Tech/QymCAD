@@ -169,8 +169,8 @@ const TIME_TAG: &str = "machining-time";
 /// The words of a time that ended with nothing.
 const TIME_UNFINISHED: Key = key!("cam-path-unfinished");
 
-/// THE TIME OF THE PATH `found` of the operation `at`, seconds, its rapids at `rates`: worked out once, as every move of
-/// a long path is walked for it, and apart from the path, which another machine does not change.
+/// THE TIME OF THE PATH `found` of the operation `at`, seconds, its rapids at `rates`: worked out once, as every move
+/// of a long path is walked for it, and apart from the path, which another machine does not change.
 fn time_seen(at: &PathAt<'_>, found: &Arc<PathFound>, rates: AxisFeeds, facts: &dyn DerivedFacts) -> Seen<f64> {
     let mut hash = Fnv128::new();
     hash.bytes(TIME_TAG.as_bytes());

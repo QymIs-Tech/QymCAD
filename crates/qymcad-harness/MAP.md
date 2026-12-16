@@ -718,7 +718,7 @@ The fixtures of the Machining: a part brought into it, worked in. The one job ow
 
 - `pub fn machining_on(driver: &mut Driver) -> Result<(), DriverError>` - THE MACHINING TURNED ON: ticked on the page of the add-ons when it is off, the settings closed again; nothing when it is on already, as the tick turns it off again.
 - `pub fn press_machining(driver: &mut Driver) -> Result<(), DriverError>` - The button of the Machining on the path bar pressed: the Machining chosen from the CAD, or the CAD given back from the Machining.
-- `pub fn bring_in_at(driver: &mut Driver, aim: &Aim) -> Result<(), DriverError>` - The body at `aim` selected in the CAD, the Machining chosen, "Bring part in" run on it and put down: the Machining worked in.
+- `pub fn bring_in_at(driver: &mut Driver, aim: &Aim) -> Result<(), DriverError>` - The body at `aim` selected in the CAD, the Machining chosen, "Bring part in" run on it: the Machining worked in.
 - `pub(crate) fn leave_machining(driver: &mut Driver) -> Result<(), DriverError>` - THE CAD WORKED IN: the Machining left by its button on the path bar when it is chosen.
 - `pub enum RunEnds` - Where a command of the Machining run on a pick ends.
 - `pub struct RunOn` - A command of the Machining run on what a click at `aim` selects.
@@ -1099,6 +1099,7 @@ THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of
 
 - `const FLOOR: f64` - The floor of the housing shelled 2 from its top: its bottom stands 2 thick.
 - `pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housing: Option<AnyId>)` - THE HOUSING BROUGHT INTO THE MACHINING AND SET UP: switched on, chosen, the side of the housing selected and brought in as one step, the copy measured as the housing, its copy in the section; its copy clicked and a setup made of it, one record more; the inner wall cut as a contour inside its floor, one record more; the CAD worked in again after.
+- `fn bring_another_by_the_window(driver: &mut Driver, housing: AnyId) -> Result<StepKind, DriverError>` - ANOTHER PART THAN `housing` BROUGHT IN FROM THE WINDOW OF THE PARTS: the command with nothing selected opens it, the row of the part double-clicked brings the part in as one step, and Esc closes the window.
 - `fn copy_the_controller(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE CONTROLLER GRBL COPIED AS THE PERSON'S OWN in the window "Machines and controllers" and the copy deleted after the question: the shelf holds it, then does not, the document untouched.
 - `struct Cut` - A cut of the floor of the housing: its command, the switch ticked where one is named, the tool chosen on its bar by its key where one is named.
 - `fn first_tool(driver: &Driver) -> Option<qymcad_cam::CamToolId>` - The first tool of the table of the Machining's section.

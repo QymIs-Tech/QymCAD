@@ -34,7 +34,7 @@ fn colour_at(driver: &mut Driver, look: &crate::Look, at: Point3) -> Option<Rgba
 }
 
 /// The pattern of components on the block, linear as its tool opens: three 45 mm apart.
-fn linear(driver: &Driver) -> ToolUse {
+pub(crate) fn linear(driver: &Driver) -> ToolUse {
     let tool = driver.tool("assembly", code!("comp-pattern")).expect("the pattern of components");
     let values = vec![Typed::number(code!("count"), 3.0), Typed::number(code!("pitch"), 45.0)];
     ToolUse::of(tool, vec![Aim::Face(TOP)], values)
