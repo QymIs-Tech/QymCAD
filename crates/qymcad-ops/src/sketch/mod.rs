@@ -88,7 +88,9 @@ pub use limit::{CornerLimit, corner_limit};
 pub use merge::stitched_points;
 pub use names::deleted_said;
 pub use pairs::{CornerPair, CornerPairs, corner_pairs};
-pub use runs::{RunsRefused, SketchRead, SketchRun, SketchRuns, run_of_curve, sketch_runs};
+pub use runs::{
+    RegionRuns, RunsAsk, RunsRefused, SketchRead, SketchRun, SketchRuns, run_of_curve, sketch_picked, sketch_runs,
+};
 pub(crate) use seat::{drop_refs, left_unread};
 pub(crate) use sizes::{size_key, size_keys};
 pub use solve::{CopyRead, SolvedMarks, solved_copy};

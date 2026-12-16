@@ -13,11 +13,11 @@ use std::sync::Arc;
 
 use proptest::prelude::*;
 use qymcad_cam::{
-    Bring, CamOp, CamRefusal, CamTool, ChainEdge, ChainTaken, ContourRecord, CopyHeld, CurveRun, CurvesTaken,
-    DrillRecord, EngraveRecord, HoleEndKept, HoleTaken, HolesTaken, IslandTaken, KitBytes, KitCopy, Made, Margins,
-    MarginsAsked, OperationChangeAsk, OperationDraft, OperationKind, PartCopyId, PartExtent, PocketRecord, RecordOp,
-    ReimportAsk, RemoveAsk, ResourceText, Setup, SetupAsk, SetupChangeAsk, SetupId, SetupKit, SetupSide, SketchSource,
-    Stock, ToolChangeAsk, ToolOrigin, TopCorner, ZeroAt, apply, check, read_section, write_section,
+    Bring, CamOp, CamRefusal, CamTool, ContourRecord, CopyHeld, CopyPick, CurveRun, CurvesFrom, CurvesTaken,
+    DrillRecord, EngraveRecord, HoleEndKept, HoleTaken, HolesTaken, KitBytes, KitCopy, Made, Margins, MarginsAsked,
+    OperationChangeAsk, OperationDraft, OperationKind, PartCopyId, PartExtent, PocketRecord, RecordOp, ReimportAsk,
+    RemoveAsk, ResourceText, Setup, SetupAsk, SetupChangeAsk, SetupId, SetupKit, SetupSide, SketchSource, Stock,
+    ToolChangeAsk, ToolOrigin, TopCorner, ZeroAt, apply, check, read_section, write_section,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::SideName;
@@ -69,28 +69,32 @@ proptest! {
 }
 
 /// The rows of the records refused in themselves, on the part `one` of `setup`: a contour with no step down, a pocket
-/// round an island that does not close or stands out of its outline, a pocket of no stepover or of one past the radius
+/// round a loop that does not close or that crosses its outline, a pocket of no stepover or of one past the radius
 /// of its cutter.
 fn record_rows(setup: SetupId, one: PartCopyId) -> Vec<Row> {
     let mill = CamTool::fresh_end_mill();
     let add_with = |tool: &CamTool, kind| {
-        CamOp::Record(RecordOp::AddOperation(OperationDraft { setup, name: None, tool: tool.clone(), kind }))
+        CamOp::Record(RecordOp::AddOperation(Box::new(OperationDraft { setup, name: None, tool: tool.clone(), kind })))
     };
     let add = |kind| add_with(&mill, kind);
     let drill = CamTool::fresh_drill(Length::mm(3.0));
     let stepless = ContourRecord { step_down: Length::mm(0.0), ..ContourRecord::of(vec![chain(one, 4)], &mill) };
-    let open_island = PocketRecord::of(chain(one, 4), vec![IslandTaken { edges: chain(one, 3).edges }], &mill);
-    let stepover_zero =
-        PocketRecord { stepover: Length::mm(0.0), ..PocketRecord::of(chain(one, 4), Vec::new(), &mill) };
-    let stepover_wide =
-        PocketRecord { stepover: Length::mm(3.5), ..PocketRecord::of(chain(one, 4), Vec::new(), &mill) };
-    // the square of the outline moved 30 along X: it lies out of the outline
-    let shift = qymcad_math::Vec2 { x: 30.0, y: 0.0 };
-    let moved = chain(one, 4).edges.into_iter().map(|edge| {
-        let Curve::Line(line) = edge.curve else { panic!("the square is of lines") };
-        ChainEdge { curve: Curve::Line(Segment2 { from: line.from + shift, to: line.to + shift }), ..edge }
-    });
-    let island_out = PocketRecord::of(chain(one, 4), vec![IslandTaken { edges: moved.collect() }], &mill);
+    let with_loop = |inner: CurvesTaken| {
+        let mut curves = chain(one, 4);
+        curves.runs.extend(inner.runs);
+        PocketRecord::of(curves, &mill)
+    };
+    let open_island = with_loop(chain(one, 3));
+    let stepover_zero = PocketRecord { stepover: Length::mm(0.0), ..PocketRecord::of(chain(one, 4), &mill) };
+    let stepover_wide = PocketRecord { stepover: Length::mm(3.5), ..PocketRecord::of(chain(one, 4), &mill) };
+    // the square of the outline moved half its side along X and Y: the two cross
+    let shift = qymcad_math::Vec2 { x: 10.0, y: 10.0 };
+    let mut moved = chain(one, 4);
+    for curve in moved.runs.iter_mut().flat_map(|run| &mut run.curves) {
+        let Curve::Line(line) = curve else { panic!("the square is of lines") };
+        *line = Segment2 { from: line.from + shift, to: line.to + shift };
+    }
+    let crossed = with_loop(moved);
     vec![
         Row {
             op: add(OperationKind::Contour(stepless)),
@@ -108,7 +112,7 @@ fn record_rows(setup: SetupId, one: PartCopyId) -> Vec<Row> {
                 value: InputRefusal::StepoverPastRadius { stepover: Length::mm(3.5), radius: Length::mm(3.0) },
             },
         },
-        Row { op: add(OperationKind::Pocket(island_out)), refused: CamRefusal::IslandOutside },
+        Row { op: add(OperationKind::Pocket(crossed)), refused: CamRefusal::LoopsCross },
         Row {
             op: add_with(&drill, OperationKind::Drill(no_holes(one))),
             refused: CamRefusal::Value { value: InputRefusal::NoHoles },
@@ -144,11 +148,17 @@ fn two_diameters(one: PartCopyId) -> DrillRecord {
 
 /// An engraving on the part `one` of two sides of the square that do not meet.
 fn broken_curves(one: PartCopyId) -> EngraveRecord {
-    let sides = chain(one, 4).edges;
-    let curves = vec![sides[0].curve.clone(), sides[2].curve.clone()];
+    let mut curves = chain(one, 4).runs.remove(0).curves;
+    curves.truncate(3);
+    curves.remove(1);
     let sketch = ron::from_str("1").expect("an id");
     let source = SketchSource { sketch, picks: Vec::new(), print: Bits128::of(0) };
-    EngraveRecord::of(CurvesTaken { part: one, plane: Frame3::WORLD, runs: vec![CurveRun { curves }], source })
+    EngraveRecord::of(CurvesTaken {
+        part: one,
+        plane: Frame3::WORLD,
+        runs: vec![CurveRun { curves }],
+        from: CurvesFrom::Sketch(source),
+    })
 }
 
 /// A drilling on the part `one` whose holes were all taken out of it, as a file could hold it.
@@ -170,7 +180,7 @@ fn line_curves(one: PartCopyId) -> CurvesTaken {
     let line = Curve::Line(Segment2 { from: Point2 { x: 1.0, y: 1.0 }, to: Point2 { x: 8.0, y: 1.0 } });
     let source = SketchSource { sketch: ron::from_str("1").expect("an id"), picks: Vec::new(), print: Bits128::of(0) };
     let plane = Frame3 { origin: Point3 { x: 0.0, y: 0.0, z: 10.0 }, ..Frame3::WORLD };
-    CurvesTaken { part: one, plane, runs: vec![CurveRun { curves: vec![line] }], source }
+    CurvesTaken { part: one, plane, runs: vec![CurveRun { curves: vec![line] }], from: CurvesFrom::Sketch(source) }
 }
 
 /// One row of the table of refusals: an operation and what it meets.
@@ -189,13 +199,14 @@ fn every_refusal_of_a_setup_and_an_operation_is_met_where_its_check_says_and_cha
         .expect("a setup of one part");
     let Made::Setup(setup) = made.made else { panic!("a setup made") };
     let mill = CamTool::fresh_end_mill();
-    let contour = |c: ChainTaken| OperationDraft {
+    let contour = |c: CurvesTaken| OperationDraft {
         setup,
         name: None,
         tool: mill.clone(),
         kind: OperationKind::Contour(ContourRecord::of(vec![c], &mill)),
     };
-    let cut = apply(&made.section, &CamOp::Record(RecordOp::AddOperation(contour(chain(one, 4))))).expect("a contour");
+    let cut = apply(&made.section, &CamOp::Record(RecordOp::AddOperation(Box::new(contour(chain(one, 4))))))
+        .expect("a contour");
     let Made::Operation(operation) = cut.made else { panic!("an operation made") };
     let held = cut.section;
     let far_setup = SetupId::of_raw(99);
@@ -219,35 +230,41 @@ fn every_refusal_of_a_setup_and_an_operation_is_met_where_its_check_says_and_cha
         },
         Row { op: CamOp::Remove(RemoveAsk { part: one }), refused: CamRefusal::PartInSetup { part: one, setup } },
         Row {
-            op: CamOp::Record(RecordOp::AddOperation(contour(chain(two, 4)))),
+            op: CamOp::Record(RecordOp::AddOperation(Box::new(contour(chain(two, 4))))),
             refused: CamRefusal::PartNotInSetup { part: two, setup },
         },
-        Row { op: CamOp::Record(RecordOp::AddOperation(contour(chain(one, 3)))), refused: CamRefusal::ChainNotClosed },
         Row {
-            op: CamOp::Record(RecordOp::AddOperation(contour(ChainTaken { imports: 2, ..chain(one, 4) }))),
+            op: CamOp::Record(RecordOp::AddOperation(Box::new(contour(chain(one, 3))))),
+            refused: CamRefusal::ChainNotClosed,
+        },
+        Row {
+            op: CamOp::Record(RecordOp::AddOperation(Box::new(contour(chain(one, 4).as_of(2))))),
             refused: CamRefusal::ChainNotOfCopy,
         },
         Row {
-            op: CamOp::Record(RecordOp::AddOperation(OperationDraft { setup: far_setup, ..contour(chain(one, 4)) })),
+            op: CamOp::Record(RecordOp::AddOperation(Box::new(OperationDraft {
+                setup: far_setup,
+                ..contour(chain(one, 4))
+            }))),
             refused: CamRefusal::NoSuchSetup { setup: far_setup },
         },
         Row {
-            op: CamOp::Record(RecordOp::ChangeOperation(OperationChangeAsk {
+            op: CamOp::Record(RecordOp::ChangeOperation(Box::new(OperationChangeAsk {
                 id: operation,
                 op: contour(chain(one, 4)),
-            })),
+            }))),
             refused: CamRefusal::OperationUnchanged { operation },
         },
         Row {
-            op: CamOp::Record(RecordOp::ChangeOperation(OperationChangeAsk {
+            op: CamOp::Record(RecordOp::ChangeOperation(Box::new(OperationChangeAsk {
                 id: operation,
                 op: OperationDraft {
                     setup,
                     name: None,
                     tool: mill.clone(),
-                    kind: OperationKind::Pocket(PocketRecord::of(chain(one, 4), Vec::new(), &mill)),
+                    kind: OperationKind::Pocket(PocketRecord::of(chain(one, 4), &mill)),
                 },
-            })),
+            }))),
             refused: CamRefusal::KindChanged { operation },
         },
     ];
@@ -261,7 +278,7 @@ fn every_refusal_of_a_setup_and_an_operation_is_met_where_its_check_says_and_cha
     let again = apply(&held, &CamOp::Reimport(ReimportAsk { part: one, body: other })).expect("brought in again");
     assert!(again.section.whole(), "an operation stale since its part came in again is no section");
     assert_eq!(
-        check(&again.section, &CamOp::Record(RecordOp::AddOperation(contour(chain(one, 4))))),
+        check(&again.section, &CamOp::Record(RecordOp::AddOperation(Box::new(contour(chain(one, 4)))))),
         Some(CamRefusal::ChainNotOfCopy),
         "a new operation on a copy no longer held"
     );
@@ -298,40 +315,87 @@ enum HeldTool {
     Drill(&'static str),
 }
 
-/// The text `text` with the chains of every contour, a list of one, written as the one chain versions 6 and before
-/// kept: `chains: Some([ (..), ])` as `chain: (..)`.
-fn one_chain(text: &str) -> String {
-    let mut out: Vec<String> = Vec::new();
-    let mut list: Option<usize> = None;
-    let mut opened = false;
-    for line in text.lines() {
-        let trimmed = line.trim_start();
-        let indent = line.len() - trimmed.len();
-        if trimmed == "chains: Some([" {
-            list = Some(indent);
-            opened = false;
-            continue;
-        }
-        if let Some(depth) = list {
-            if !opened && trimmed == "(" {
-                out.push(format!("{}chain: (", " ".repeat(depth)));
-                opened = true;
-                continue;
+/// The curves of `curves` as a file kept them before it took curves: the first run the chain, its edges each with its
+/// name, and the runs after it as islands.
+struct OldLoops {
+    /// The part, the plane and the edges of the chain, in its brackets.
+    chain: String,
+    /// The islands, in their brackets.
+    islands: String,
+}
+
+/// A value as a file writes it, on one line.
+fn ron_of<T: serde::Serialize>(value: &T) -> String {
+    ron::to_string(value).expect("written")
+}
+
+/// The chain and the islands `curves` of a copy were kept as.
+fn old_loops(curves: &CurvesTaken) -> OldLoops {
+    let CurvesFrom::Copy(copy) = &curves.from else { panic!("curves of a sketch were kept by no chain") };
+    let CopyPick::Edges(names) = &copy.picked else { panic!("a face picked was kept by no chain") };
+    let mut names = names.iter();
+    let mut loops = curves.runs.iter().map(|run| {
+        let edges = run.curves.iter().map(|curve| {
+            let name = names.next().expect("every edge of a copy has its name");
+            format!("(name: {}, curve: {})", ron_of(name), ron_of(curve))
+        });
+        format!("edges: [{}]", edges.collect::<Vec<_>>().join(", "))
+    });
+    let edges = loops.next().expect("a chain");
+    let chain = format!(
+        "(part: {}, imports: {}, plane: {}, {edges})",
+        ron_of(&curves.part),
+        copy.imports,
+        ron_of(&curves.plane)
+    );
+    OldLoops { chain, islands: format!("[{}]", loops.map(|one| format!("({one})")).collect::<Vec<_>>().join(", ")) }
+}
+
+/// THE TEXT `text` OF `section` WITH ITS CONTOURS AND POCKETS KEPT BY CHAINS AND ISLANDS, as files written before they
+/// took curves: a contour of one chain by `chain`, of several by `chains`, a pocket by `outline` and `islands`.
+fn with_chains(text: &str, section: &qymcad_cam::CamSection) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    for entry in section.operations() {
+        let opened = match &entry.op.kind {
+            OperationKind::Contour(_) => "curves: Some([",
+            OperationKind::Pocket(_) => "curves: (",
+            OperationKind::Drill(_) | OperationKind::Engrave(_) => continue,
+        };
+        let of_kind = rest.find(if opened.ends_with('[') { "kind: Contour(" } else { "kind: Pocket(" });
+        let kind = of_kind.expect("the operation is written");
+        let at = kind + rest[kind..].find(opened).expect("its curves are written");
+        // the bracket the field opens, closed where as many are closed as opened
+        let from = at + "curves: ".len();
+        let mut open = 0usize;
+        let end = rest[from..].char_indices().find_map(|(place, sign)| {
+            match sign {
+                '(' | '[' | '{' => open += 1,
+                ')' | ']' | '}' => open -= 1,
+                _ => return None,
             }
-            if indent == depth && trimmed == "])," {
-                list = None;
-                continue;
+            (open == 0).then_some(from + place + 1)
+        });
+        out.push_str(&rest[..at]);
+        let loops: Vec<OldLoops> = entry.op.kind.curves().iter().map(old_loops).collect();
+        let kept = match (&entry.op.kind, &loops[..]) {
+            (OperationKind::Pocket(_), [one]) => format!("outline: {}, islands: {}", one.chain, one.islands),
+            (_, [one]) => format!("chain: {}", one.chain),
+            (_, many) => {
+                let chains: Vec<&str> = many.iter().map(|one| one.chain.as_str()).collect();
+                format!("chains: Some([{}])", chains.join(", "))
             }
-        }
-        out.push(line.to_owned());
+        };
+        out.push_str(&kept);
+        rest = &rest[end.expect("the curves are closed")..];
     }
-    out.join("\n")
+    out + rest
 }
 
 /// The text `text` of a section written now as versions 3 and 4 wrote it: no table of tools, every operation holding
 /// the tool `held` names for it, in the order written.
 fn as_version_four(text: &str, held: &[HeldTool], version: u32) -> String {
-    let stripped = one_chain(&common::as_version(text, &["tools", "next_tool", "tool"], version));
+    let stripped = common::as_version(text, &["tools", "next_tool", "tool"], version);
     let mut out: Vec<String> = Vec::new();
     let mut next = held.iter();
     let mut pending: Option<HeldTool> = None;
@@ -391,7 +455,7 @@ fn a_section_of_versions_three_and_four_reads_with_its_cutters_folded_into_the_t
             setup,
             name: None,
             tool: narrow.clone(),
-            kind: OperationKind::Pocket(PocketRecord::of(chain(parts[0], 4), Vec::new(), &narrow)),
+            kind: OperationKind::Pocket(PocketRecord::of(chain(parts[0], 4), &narrow)),
         },
         OperationDraft { setup, name: None, tool: short, kind: OperationKind::Drill(single_hole(parts[0])) },
         OperationDraft {
@@ -416,7 +480,7 @@ fn a_section_of_versions_three_and_four_reads_with_its_cutters_folded_into_the_t
         HeldTool::Cutter(engraver),
     ];
     for version in [3, 4] {
-        let old = as_version_four(&text, &held, version);
+        let old = as_version_four(&with_chains(&text, &cut.section), &held, version);
         assert!(old.contains(&format!("version: {version}")) && !old.contains("tools:"), "{old}");
         let read = read_section(old.as_bytes()).unwrap_or_else(|why| panic!("version {version}: {why:?}\n{old}"));
         // two cutters of one number and one size are one tool; the narrower, the drill and the engraver one each
@@ -689,26 +753,48 @@ fn a_setup_from_the_bottom_stands_its_zero_on_the_bottom_of_the_stock_turned_ove
 }
 
 #[test]
-fn a_contour_of_one_chain_kept_by_an_older_file_reads_as_a_list_of_one_and_both_or_neither_is_refused() {
+fn a_section_kept_with_chains_and_islands_reads_into_curves_and_both_or_neither_is_refused() {
     let unit = span(Point3::ORIGIN, Vec3 { x: 10.0, y: 10.0, z: 10.0 });
-    let Brought { section, parts } = brought(&[unit]);
+    let Brought { section, parts } = brought(&[unit, unit]);
     let made = apply(&section, &CamOp::Record(RecordOp::AddSetup(SetupAsk::plain(Setup::of(parts.clone())))))
         .expect("a setup");
     let Made::Setup(setup) = made.made else { panic!("a setup made") };
     let mill = CamTool::fresh_end_mill();
-    let contour = OperationDraft {
-        setup,
-        name: None,
-        tool: mill.clone(),
-        kind: OperationKind::Contour(ContourRecord::of(vec![chain(parts[0], 4)], &mill)),
+    let draft = |kind| OperationDraft { setup, name: None, tool: mill.clone(), kind };
+    // a pocket round an island of half its size in its middle
+    let mut round = chain(parts[0], 4);
+    let half = |p: Point2| Point2 { x: 5.0 + p.x / 2.0, y: 5.0 + p.y / 2.0 };
+    let mut island = chain(parts[0], 4);
+    for curve in &mut island.runs[0].curves {
+        let Curve::Line(line) = curve else { panic!("the square is of lines") };
+        *line = Segment2 { from: half(line.from), to: half(line.to) };
+    }
+    let CurvesFrom::Copy(names) = &mut round.from else { panic!("the curves of a copy") };
+    let CopyPick::Edges(names) = &mut names.picked else { panic!("the edges of a copy") };
+    names.extend_from_within(..);
+    round.runs.extend(island.runs);
+    let contour = |of: &[PartCopyId]| {
+        OperationKind::Contour(ContourRecord::of(of.iter().map(|part| chain(*part, 4)).collect(), &mill))
     };
-    let cut = apply(&made.section, &CamOp::Record(RecordOp::AddOperation(contour))).expect("a contour");
+    let drafts = [
+        draft(contour(&parts[..1])),
+        draft(OperationKind::Pocket(PocketRecord::of(round, &mill))),
+        draft(contour(&parts)),
+    ];
+    let cut = apply(&made.section, &CamOp::Record(RecordOp::AddOperations(drafts.to_vec()))).expect("three cuts");
     let text = String::from_utf8(write_section(&cut.section).expect("written")).expect("text");
-    let six = one_chain(&common::as_version(&text, &[], 6));
-    assert!(six.contains("chain: (") && !six.contains("chains:"), "GUARD: a contour of one chain:\n{six}");
-    assert_eq!(read_section(six.as_bytes()), Ok(cut.section.clone()), "the one chain is not a list of one");
-    let both = six.replacen("chain: (", "chains: Some([]),\nchain: (", 1);
-    assert_eq!(read_section(both.as_bytes()), Err(CamRefusal::Unreadable), "a contour of chains and a chain read");
-    let neither = common::as_version(&six, &["chain"], 6);
-    assert_eq!(read_section(neither.as_bytes()), Err(CamRefusal::Unreadable), "a contour of no chain read");
+    // a file of version 6 kept one chain a contour, of version 7 a list of them
+    let old = with_chains(&text, &cut.section);
+    for word in ["chain: (", "chains: Some([", "outline: (", "islands: [(edges: ["] {
+        assert!(old.contains(word), "GUARD: no {word} in the old text:\n{old}");
+    }
+    assert!(!old.contains("runs:"), "GUARD: curves in the old text:\n{old}");
+    assert_eq!(read_section(old.as_bytes()), Ok(cut.section.clone()), "the chains are not the curves they were");
+    let unread = |text: &str, what: &str| {
+        assert_eq!(read_section(text.as_bytes()), Err(CamRefusal::Unreadable), "{what} read");
+    };
+    unread(&old.replacen("chain: (", "chains: Some([]),\nchain: (", 1), "a contour of chains and a chain");
+    unread(&old.replacen("chain: (", "curves: Some([]),\nchain: (", 1), "a contour of curves and a chain");
+    unread(&common::as_version(&old, &["chain"], qymcad_cam::SECTION_VERSION), "a contour of nothing");
+    unread(&text.replacen("curves: (", "islands: [(edges: [])],\ncurves: (", 1), "a pocket of curves and an island");
 }

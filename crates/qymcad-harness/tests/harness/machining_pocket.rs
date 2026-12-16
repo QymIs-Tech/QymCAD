@@ -40,7 +40,7 @@ fn the_top_with_a_hole_selected_before_clear_pocket_is_cleared_over_the_hole_as_
     driver.settle().expect("the program comes to rest");
     let made = pockets(&driver);
     assert_eq!(made.len(), 1, "one pocket is made");
-    assert!(made[0].islands.is_empty(), "a hole going down leaves a column of material over it");
+    assert_eq!(made[0].curves.runs.len(), 1, "a hole going down leaves a column of material over it");
     assert_eq!(driver.undo_steps().expect("the steps"), steps + 1, "the pocket is not one step");
     driver.undo().expect("undo");
     driver.settle().expect("the program comes to rest");
@@ -87,16 +87,19 @@ fn a_boss_on_the_floor_is_an_island_and_stays_one_when_the_pocket_is_changed() {
     driver.settle().expect("the program comes to rest");
     let made = pockets(&driver);
     assert_eq!(made.len(), 1, "one pocket is made");
-    let names = |pocket: &PocketRecord| {
-        let islands = pocket.islands.iter().map(|island| {
-            let mut names: Vec<_> = island.edges.iter().map(|edge| edge.name).collect();
-            names.sort();
-            names
-        });
-        islands.collect::<Vec<_>>()
+    // the loops of the pocket, the outline first, and how many regions they bound
+    let loops = |pocket: &PocketRecord| {
+        let plane = pocket.curves.plane;
+        let corner = |curve: &qymcad_curve2::Curve| plane.lift(curve.at(0.0));
+        pocket.curves.runs.iter().map(|run| run.curves.iter().map(corner).collect()).collect::<Vec<Vec<Point3>>>()
     };
-    let before = names(&made[0]);
-    assert_eq!(before.iter().map(Vec::len).collect::<Vec<_>>(), vec![4], "the boss is not the island");
+    let before = loops(&made[0]);
+    let holes = |pocket: &PocketRecord| {
+        let regions = pocket.curves.regions().expect("the regions of the pocket");
+        regions.iter().map(|region| region.holes.len()).collect::<Vec<_>>()
+    };
+    assert_eq!(before.iter().map(Vec::len).collect::<Vec<_>>(), vec![4, 4], "the boss is not taken");
+    assert_eq!(holes(&made[0]), vec![1], "the boss is not the island");
     let row = qymcad_harness::plan_row_words(&driver, key!("cam-plan-pocket-row"), 1);
     driver.double_click_words(&row).expect("the row of the pocket double-clicked");
     driver.settle().expect("the program comes to rest");
@@ -105,6 +108,10 @@ fn a_boss_on_the_floor_is_an_island_and_stays_one_when_the_pocket_is_changed() {
     driver.settle().expect("the program comes to rest");
     let changed = pockets(&driver);
     assert!((changed[0].stepover.mm - 1.5).abs() <= qymcad_math::tol::SAME_POINT.mm, "the stepover is not changed");
-    assert_eq!(names(&changed[0]), before, "the pocket changed lost its island");
+    let after = loops(&changed[0]);
+    let same = |a: &Vec<Point3>| {
+        before.iter().any(|b| a.len() == b.len() && a.iter().all(|p| b.iter().any(|q| p.distance(*q) < 1e-9)))
+    };
+    assert!(after.len() == 2 && after.iter().all(same), "the pocket changed lost its island: {after:?}, {before:?}");
     driver.quit();
 }

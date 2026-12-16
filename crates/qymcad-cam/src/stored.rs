@@ -1,0 +1,160 @@
+//! THE CONTOUR AND THE POCKET AS A FILE KEEPS THEM: with the curves they run along, or with the chains and the islands
+//! of edges of a copy they were kept by - version 6 and before, and version 7 before it took curves. The one job owned
+//! here: those shapes and their reading into the records of now; a record is written by its curves alone.
+
+use qymcad_curve2::Curve;
+use qymcad_doc::NameId;
+use qymcad_math::{Frame3, Length};
+use qymcad_toolpath::Direction;
+use serde::{Deserialize, Serialize};
+
+use crate::codec::StoredFault;
+use crate::{
+    ContourRecord, ContourSide, CopyPick, CopyTaken, CurveRun, CurvesFrom, CurvesTaken, OpHeights, OpLeads, OpRates,
+    PartCopyId, PocketRecord,
+};
+
+/// One edge of a chain: the copy's name of it and its curve in the plane of the chain, in running order.
+#[derive(Serialize, Deserialize)]
+pub(crate) struct EdgeStored {
+    name: NameId,
+    curve: Curve,
+}
+
+/// A closed chain of edges of a copy: the part, the count of its bringing in, the plane of the edges in the frame of
+/// the copy, and the edges in running order.
+#[derive(Serialize, Deserialize)]
+pub(crate) struct ChainStored {
+    part: PartCopyId,
+    imports: u32,
+    plane: Frame3,
+    edges: Vec<EdgeStored>,
+}
+
+/// An island of a pocket: its edges in running order, in the plane of the outline.
+#[derive(Serialize, Deserialize)]
+pub(crate) struct IslandStored {
+    edges: Vec<EdgeStored>,
+}
+
+impl ChainStored {
+    /// The curves the chain and the islands inside it are.
+    pub(crate) fn curves(self, islands: Vec<IslandStored>) -> CurvesTaken {
+        let ChainStored { part, imports, plane, edges } = self;
+        let mut names: Vec<NameId> = Vec::new();
+        let mut runs: Vec<CurveRun> = Vec::new();
+        for edges in std::iter::once(edges).chain(islands.into_iter().map(|island| island.edges)) {
+            names.extend(edges.iter().map(|edge| edge.name));
+            runs.push(CurveRun { curves: edges.into_iter().map(|edge| edge.curve).collect() });
+        }
+        CurvesTaken { part, plane, runs, from: CurvesFrom::Copy(CopyTaken { imports, picked: CopyPick::Edges(names) }) }
+    }
+}
+
+/// A contour as a file keeps it: by its curves, by its chains, or by its one chain.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ContourStored {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    curves: Option<Vec<CurvesTaken>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    chains: Option<Vec<ChainStored>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::codec::bare")]
+    chain: Option<ChainStored>,
+    side: ContourSide,
+    heights: OpHeights,
+    step_down: Length,
+    rates: OpRates,
+    leads: OpLeads,
+    direction: Direction,
+}
+
+impl TryFrom<ContourStored> for ContourRecord {
+    type Error = StoredFault;
+
+    fn try_from(stored: ContourStored) -> Result<ContourRecord, StoredFault> {
+        let ContourStored { curves, chains, chain, side, heights, step_down, rates, leads, direction } = stored;
+        let of_chain = |chain: ChainStored| chain.curves(Vec::new());
+        let curves = match (curves, chains, chain) {
+            (Some(curves), None, None) => curves,
+            (None, Some(chains), None) => chains.into_iter().map(of_chain).collect(),
+            (None, None, Some(chain)) => vec![of_chain(chain)],
+            (None, None, None) | (Some(_), Some(_), _) | (Some(_), _, Some(_)) | (_, Some(_), Some(_)) => {
+                return Err(StoredFault::NoChains);
+            }
+        };
+        Ok(ContourRecord { curves, side, heights, step_down, rates, leads, direction })
+    }
+}
+
+impl From<ContourRecord> for ContourStored {
+    fn from(record: ContourRecord) -> ContourStored {
+        let ContourRecord { curves, side, heights, step_down, rates, leads, direction } = record;
+        ContourStored {
+            curves: Some(curves),
+            chains: None,
+            chain: None,
+            side,
+            heights,
+            step_down,
+            rates,
+            leads,
+            direction,
+        }
+    }
+}
+
+/// A pocket as a file keeps it: by its curves, or by its outline and the islands inside it.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PocketStored {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::codec::bare",
+        serialize_with = "crate::codec::write_bare"
+    )]
+    curves: Option<CurvesTaken>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::codec::bare")]
+    outline: Option<ChainStored>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    islands: Vec<IslandStored>,
+    heights: OpHeights,
+    step_down: Length,
+    stepover: Length,
+    stock_to_leave: Length,
+    rates: OpRates,
+    direction: Direction,
+}
+
+impl TryFrom<PocketStored> for PocketRecord {
+    type Error = StoredFault;
+
+    fn try_from(stored: PocketStored) -> Result<PocketRecord, StoredFault> {
+        let PocketStored { curves, outline, islands, heights, step_down, stepover, stock_to_leave, rates, direction } =
+            stored;
+        let curves = match (curves, outline) {
+            (Some(curves), None) if islands.is_empty() => curves,
+            (None, Some(outline)) => outline.curves(islands),
+            (Some(_), _) | (None, None) => return Err(StoredFault::NoChains),
+        };
+        Ok(PocketRecord { curves, heights, step_down, stepover, stock_to_leave, rates, direction })
+    }
+}
+
+impl From<PocketRecord> for PocketStored {
+    fn from(record: PocketRecord) -> PocketStored {
+        let PocketRecord { curves, heights, step_down, stepover, stock_to_leave, rates, direction } = record;
+        PocketStored {
+            curves: Some(curves),
+            outline: None,
+            islands: Vec::new(),
+            heights,
+            step_down,
+            stepover,
+            stock_to_leave,
+            rates,
+            direction,
+        }
+    }
+}

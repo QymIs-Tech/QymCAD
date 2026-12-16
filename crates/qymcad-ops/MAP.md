@@ -2914,13 +2914,17 @@ The curves of a sketch's projections as the rebuild laid them again from the bod
 THE CURVES OF A SKETCH AS THE CAD READS THEM NOW, in runs: a curve picked stands for the run of curves end to end
 
 - `pub struct SketchRead` - What a sketch is read against.
+- `pub enum RegionRuns` - What a closed contour picked gives.
+- `pub struct RunsAsk` - Picks of a sketch to be read as runs.
 - `pub struct SketchRuns` - What picks of a sketch make.
 - `pub struct SketchRun` - One run of curves end to end in the plane of a sketch, open or closed by its ends.
 - `pub enum RunsRefused` - Why picks of a sketch make no runs.
 - `impl Said for RunsRefused`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
-- `pub fn sketch_runs(read: SketchRead<'_>, picks: &[AnyId]) -> Result<SketchRuns, RunsRefused>` - THE RUNS `picks` MAKE OF ONE SKETCH: a curve its run ([`run_of_curve`]), a contour its outer loop, a text every loop of its letters, the sketch itself every run of its curves drawn and every text of it; each run once, in the order picked, every curve as laid.
+- `pub fn sketch_runs(read: SketchRead<'_>, ask: RunsAsk<'_>) -> Result<SketchRuns, RunsRefused>` - THE RUNS THE PICKS OF `ask` MAKE OF ONE SKETCH: a curve its run ([`run_of_curve`]), a contour its outer loop or the loops of its region as asked ([`RegionRuns`]), a text every loop of its letters, the sketch itself every run of its curves drawn and every text of it; each run once, in the order picked - the loops of the regions picked, which are weighed together, where the first of them was - every curve as laid.
+- `fn edges_of_regions(sketch: &SketchRec, picks: &[AnyId]) -> Vec<Id<ContourRec>>` - The contours that bound what the regions picked cover together: of each its own and those directly inside it, one met twice - between two regions picked - left out; in the order picked.
+- `pub fn sketch_picked(doc: DocView<'_>, pick: AnyId) -> Option<Id<SketchRec>>` - THE SKETCH A PICK IS OF: the sketch itself, or the one its curve, text or contour lies in; `None` for anything else.
 - `fn one_sketch(doc: DocView<'_>, picks: &[AnyId]) -> Result<Id<SketchRec>, RunsRefused>` - The one sketch every pick lies in.
 - `struct PickRead` - What one pick of a sketch is read against.
 - `struct Taken` - The runs taken so far and the contours they are, so a contour picked twice runs once.

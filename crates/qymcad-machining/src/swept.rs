@@ -8,7 +8,6 @@ use std::sync::Arc;
 
 use qymcad_cam::{ContourSide, SetupSide};
 use qymcad_curve2::{Contour, Winding};
-use qymcad_doc::NameId;
 use qymcad_kernel_port::Drawn;
 use qymcad_math::{Box2, Frame3, Length, Placement, Point2, Point3, Unit3, Vec2, tol};
 use qymcad_mesh::Triangle3;
@@ -30,7 +29,7 @@ pub(crate) struct PartUnder {
 #[derive(Clone, Copy)]
 pub(crate) enum Swept<'a> {
     /// Everywhere inside the chain but these islands: a pocket.
-    Within(&'a [Contour<NameId>]),
+    Within(&'a [Contour<u32>]),
     /// Along the chain, on this side of it: a contour.
     Beside(ContourSide),
 }
@@ -38,7 +37,7 @@ pub(crate) enum Swept<'a> {
 /// A cut along a chain, held against the part.
 #[derive(Clone, Copy)]
 pub(crate) struct CutOver<'a> {
-    pub(crate) chain: &'a Contour<NameId>,
+    pub(crate) chain: &'a Contour<u32>,
     pub(crate) swept: Swept<'a>,
     /// The side of the part its setup cuts from.
     pub(crate) from: SetupSide,
@@ -120,7 +119,7 @@ impl CutOver<'_> {
     fn clears(&self, at: Point2, strays: Length) -> bool {
         let Swept::Within(islands) = self.swept else { return false };
         let wall = self.wall(strays);
-        let off = |contour: &Contour<NameId>| contour.distance_to(at).is_none_or(|far| far >= wall);
+        let off = |contour: &Contour<u32>| contour.distance_to(at).is_none_or(|far| far >= wall);
         // the box first: most of a part stands outside the pocket
         self.chain.bounds().meets(Box2::of_points([at]))
             && self.chain.contains(at)

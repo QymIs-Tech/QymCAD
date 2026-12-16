@@ -42,8 +42,10 @@ mod setup_tool;
 mod setups;
 mod sim_view;
 mod simulate_tool;
+mod sketch_rows;
 mod stage;
 mod swept;
+mod taken;
 mod tool_parts;
 mod tool_table;
 mod tools;
@@ -405,6 +407,9 @@ impl Workbench for MachiningBench {
             return ActOutcome { asks };
         }
         let held = || self.section.held_in(view.doc).ok();
+        if let Some(ask) = held().and_then(|section| sketch_rows::event(event, view, &section)) {
+            return ActOutcome { asks: vec![ask] };
+        }
         if let Some(asks) = held().and_then(|section| self.import.event(event, view, &section)) {
             return ActOutcome { asks };
         }
@@ -435,25 +440,13 @@ impl Workbench for MachiningBench {
         qymcad_scene::HelperOutlines { cad, ..qymcad_scene::HelperOutlines::default() }
     }
 
-    /// The sketches of the parts brought in, shown while "Engrave" is in hand - the CAD standing aside - so their
-    /// curves are seen and picked; nothing at other times, as a click on a face of a copy would take a curve of a
-    /// sketch over it. A sketch is selected before the command by its row of the tree in the CAD.
+    /// The sketches of the parts brought in, standing on their copies while the CAD stands aside, so their curves are
+    /// seen and picked by any operation; each hidden by its tick, as one an operation of the CAD is made of is.
     fn looks(&self, view: &BenchView<'_>) -> Vec<qymcad_scene::ItemLook> {
-        let engraving =
-            view.in_hand.is_some_and(|tool| tool.bench == self.id && tool.tool.as_str() == engrave_tool::TOOL);
-        if !engraving || self.claims(view) != Claim::Active {
+        if self.claims(view) != Claim::Active {
             return Vec::new();
         }
-        let Ok(section) = self.section.held_in(view.doc) else { return Vec::new() };
-        view.doc
-            .sketches()
-            .iter()
-            .filter(|sketch| engraves::parts_of_sketch(view.doc, &section, sketch.id).next().is_some())
-            .map(|sketch| qymcad_scene::ItemLook {
-                item: qymcad_doc::ItemRef::Record(qymcad_doc::AnyId::Sketch(sketch.id)),
-                ask: qymcad_scene::LookAsk::InHand,
-            })
-            .collect()
+        self.section.held_in(view.doc).map(|section| sketch_rows::looks(view, &section)).unwrap_or_default()
     }
 
     /// The copies of the parts brought in and the table under them, in place of the CAD; nothing while the CAD is

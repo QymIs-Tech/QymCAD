@@ -358,8 +358,8 @@ The 2D pocket: the material inside a region - an outline less its islands - clea
 - `const MOST_RINGS: usize` - The most rings a pocket is cleared by: a region a thousand times its stepover across, past any part of a router's table cleared by a cutter of a millimetre; more is a stepover typed far too small.
 - `pub struct PocketJob` - A 2D pocket asked.
 - `impl<T: Copy> PocketJob<'_, T>`
-  - `pub fn toolpath(&self) -> Result<Toolpath, PocketRefusal>` - THE TOOLPATH OF THE POCKET: the region shrunk by the cutter's radius and the stock, then by every stepover more until nothing is left; at every level from the top down, each loop of every ring run from the innermost ring out - an outline with the cutter on its inside, an island with the cutter outside it - the way round the direction asks.
-  - `fn rings(&self, keep: f64) -> Result<Vec<Vec<Vec<Piece>>>, PocketRefusal>` - The loops of every ring, the outermost ring first: the region shrunk by `keep`, then by every stepover more.
+  - `pub fn toolpath(&self) -> Result<Toolpath, PocketRefusal>` - THE TOOLPATH OF THE POCKET, region after region, the cutter up at the clearance between them: the region shrunk by the cutter's radius and the stock, then by every stepover more until nothing is left; at every level from the top down, each loop of every ring run from the innermost ring out - an outline with the cutter on its inside, an island with the cutter outside it - the way round the direction asks.
+  - `fn rings(&self, region: &Region<T>, keep: f64) -> Result<Vec<Vec<Vec<Piece>>>, PocketRefusal>` - The loops of every ring of `region`, the outermost ring first: the region shrunk by `keep`, then by every stepover more.
   - `fn ring(&self, along: &Contour<T>, stand: Stand) -> Result<Vec<Piece>, PocketRefusal>` - The loop `along`, the cutter standing `stand` of it, run the way round the direction asks from the middle of its longest piece.
   - `fn cut(&self, writer: &mut ToolpathWriter, visits: &[Visit], levels: &[Layer]) -> Result<(), MoveRefusal>` - The moves: to the clearance over the first loop, every loop of every level in its turn, up to the clearance.
   - `fn enter(&self, writer: &mut ToolpathWriter, ask: &Entering<'_>) -> Result<(), MoveRefusal>` - The way onto a loop: by a ramp along it, or across the floor from the place it is reached from - where the cutter stands already, or comes down through what is cut.
@@ -379,9 +379,9 @@ The leads of a profile pass: the pieces that bring the cutter from the air onto 
 - `pub(super) fn lead_out(lead: Lead, meet: Meet) -> Option<Vec<Piece>>` - The pieces of the lead out of the path at `meet`, starting there; none for [`Lead::Direct`]; `None` where the arc of the lead is not laid.
 - `pub(super) struct Band` - The edge of the band within `keep` of the chains: every edge of every chain offset by `keep` to both sides, and a circle of radius `keep` about every end of every edge.
 - `impl<'a, T: Copy> Band<'a, T>`
-  - `pub(super) fn of(chains: &'a [Contour<T>], keep: f64) -> Result<Band<'a, T>, ProfileRefusal>` - The band `keep` about `chains`.
+  - `pub(super) fn of(chains: &'a [SidedChain<T>], keep: Keep) -> Result<Band<'a, T>, ProfileRefusal>` - The band `keep` about `chains`.
   - `pub(super) fn clears(&self, pieces: &[Piece]) -> bool` - Whether the lead `pieces` keeps `keep` from every chain.
-  - `fn gap(&self, p: Point2) -> f64` - How far `p` stands from the nearest chain.
+  - `fn clear(&self, p: Point2) -> bool` - Whether `p` stands its distance from every chain.
 - `fn round(centre: Point2, radius: f64) -> Curve` - The whole circle of `radius` about `centre`.
 
 ## `qymcad_toolpath::profile`
@@ -390,17 +390,21 @@ The 2D profile: the cutter run along chains of plane curves, beside them or on t
 
 - `pub enum Side` - Where the cutter runs relative to a chain.
 - `pub enum Direction` - How the cutter meets the material.
+- `pub struct SidedChain` - A chain and where the cutter runs relative to it.
 - `pub struct ProfileJob` - What a 2D profile is asked with.
+- `struct Keep` - How far the cutter's centre keeps from the chains of a job.
+- `impl Keep`
+  - `fn of(self, side: Side) -> f64` - From a chain cut on `side`: nothing on the chain.
 - `struct Laying` - The chain as it is offset: closed chains asked by outside or inside turned counter-clockwise, so the outside is their right and the inside their left.
 - `struct Course` - What the cutter runs round one offset loop or along one offset run, in the order it runs.
 - `struct Passway` - The ends of the leads of one course at the level of a pass: where the cutter comes down and where it goes up.
 - `struct LeadPieces` - The pieces of the lead in and of the lead out of one course.
 - `impl<T: Copy> ProfileJob<'_, T>`
   - `pub fn toolpath(&self) -> Result<Toolpath, ProfileRefusal>` - THE TOOLPATH OF THE PROFILE: every chain offset to its side, run level by level from the top to the bottom.
-  - `fn band(&self, keep: f64) -> Result<Option<Band<'_, T>>, ProfileRefusal>` - The band the leads are checked against; `None` where both leads are direct and there is nothing to check.
-  - `fn keep(&self) -> Result<f64, ProfileRefusal>` - How far the cutter's centre keeps from the chains: its radius and the stock for a side, nothing on the chain.
-  - `fn laying(&self, index: usize, chain: &Contour<T>) -> Result<Laying<T>, ProfileRefusal>` - The chain turned for its side, and the side the cutter stands on.
-  - `fn courses(&self, index: usize, chain: &Contour<T>, keep: f64) -> Result<Vec<Course>, ProfileRefusal>` - The courses the cutter runs for one chain: one per loop or run of its offset, each in the way the direction asks, a closed one begun at the middle of its longest piece.
+  - `fn band(&self, keep: Keep) -> Result<Option<Band<'_, T>>, ProfileRefusal>` - The band the leads are checked against; `None` where both leads are direct and there is nothing to check.
+  - `fn keep(&self) -> Result<Keep, ProfileRefusal>` - How far the cutter's centre keeps from the chains: its radius and the stock for a side, nothing on the chain.
+  - `fn laying(index: usize, sided: &SidedChain<T>) -> Result<Laying<T>, ProfileRefusal>` - The chain turned for its side, and the side the cutter stands on.
+  - `fn courses(&self, index: usize, sided: &SidedChain<T>, keep: Keep) -> Result<Vec<Course>, ProfileRefusal>` - The courses the cutter runs for one chain: one per loop or run of its offset, each in the way the direction asks, a closed one begun at the middle of its longest piece.
   - `fn course(&self, chain: usize, along: &Contour<T>, stand: Stand) -> Option<Course>` - The course of one loop or run `along` of the offset of the chain at `chain`, the cutter standing `stand`.
   - `fn passway(&self, course: &Course, band: Option<&Band<'_, T>>) -> Option<Passway>` - The leads of a course and where the cutter comes down and goes up; `None` where a lead cuts into a chain or the course has no way at an end.
   - `fn entry_of(&self, course: &Course) -> Entry` - How the cutter gets down to a level of `course`: a ramp asks a closed one.

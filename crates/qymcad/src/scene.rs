@@ -224,6 +224,7 @@ pub(crate) fn scene_cut(
     }
     all.extend(hand.whole.iter().copied());
     let looks = all.as_slice();
+    let carried: Vec<qymcad_scene::Carried> = hand.carried.iter().chain(&world.laid.carried).copied().collect();
     let outlines = world.with_bench(&hand.records, |view| world.registry.outlines(view));
     let read = world.session.read();
     let curves = DocCurves::new(read.derived());
@@ -251,7 +252,7 @@ pub(crate) fn scene_cut(
         hand: read.hand_shown(),
         palette: &world.looks.palette,
         curves: &curves,
-        carried: &hand.carried,
+        carried: &carried,
         laid: &world.laid.bodies,
         plate: world.laid.plate,
     };

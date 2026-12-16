@@ -7,12 +7,27 @@ A contour cuts round the outline of a part, or round a hole in it, pass by pass 
 ![Cut contour in hand on the block on its setup: the path round the top of the block, its cuts in blue and its moves through the air dashed yellow, the arrow of the depth down at the contour with its field, the cutter and the step in the box.](img/machining-contour.png)
 
 1. Make a setup of the part (**Set up**).
-2. Select the top face of the part on the table - its outer edge is the contour - or the edges that close round it,
-   and press **Cut contour** on the bar. With nothing selected, press **Cut contour** and click the face or the edges.
+2. Select the top face of the part on the table - its outer edge is the contour - the edges that close round it, or a
+   line or a region of a sketch drawn on the part, and press **Cut contour** on the bar. With nothing selected, press
+   **Cut contour** and click what to cut along.
 
 One contour can run round several parts of a setup: select the top of each part, holding Shift for every one after
-the first. The parts are cut in the order you clicked them, all at one height, and must stand in one setup. One
-outline is taken from each part.
+the first. The parts are cut in the order you clicked them, all at one height, and must stand in one setup.
+
+Where another contour stands inside the one taken - a hole inside the outer edge - both are edges of one part: the hole
+is cut first and on the other side, so the part stays whole.
+
+## A contour along a sketch
+
+The sketches of the parts brought in are seen on the parts on the table. A click on a line takes the whole closed run it
+lies in, a click inside a region its outer edge, a click on a text all its letters. To take a whole sketch, open the
+part in the **Work plan** and click the row of the sketch. The tick of that row hides the sketch and shows it again, a
+double click opens it.
+
+The contour keeps the lines as they were taken. When the sketch changes, the row of the contour is marked: open its menu
+and press **Take the contour again**.
+
+## Depth, cutter and setup
 
 The path of the cutter is drawn at once: the cuts in blue, the moves through the air in dashed yellow, the leads out of
 a pass in green, the plunges and the slopes down in red. The **Depth** stands at the arrow down at the contour: it
@@ -43,12 +58,13 @@ adding it. The cutter you typed comes back the next time.
   names, or select a contour farther from what stands in the way.
 - **"The setup chosen does not hold this part".** The setup on the bar is of other parts: choose one of this part.
 - **"The part has no setup".** Make a setup of the part first (**Set up**), then cut the contour.
-- **"Missed: click a face or an edge of a part on the table".** The click was on empty space. Click the part, or press
-  Esc.
+- **"Missed: click a face, an edge or a contour of a sketch".** The click was on empty space. Click the part or a line
+  of a sketch, or press Esc.
 - **"The face is not flat".** Select a flat face, or the edges round it.
 - **"The contour does not close".** The edges selected leave a gap: select every edge round the outline, or the face.
-- **"Several loops are selected".** The edges selected close round more than one outline of a part: leave the edges of
-  one, and make a contour for each of the others.
+- **"The contour is open".** The ends of the line of the sketch do not meet: close it in the sketch, or take
+  **Engrave**.
+- **"The contours cross each other".** Select them one at a time and make a contour for each.
 - **"The chains lie at two heights of the setup".** The tops selected stand at different heights: make a contour for
   each height.
 - **"The contour does not lie level in the setup".** The face or the edges stand up on the table: a contour is cut at

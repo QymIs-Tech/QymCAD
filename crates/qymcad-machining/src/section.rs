@@ -50,6 +50,8 @@ pub(crate) enum CamStep {
     AddManual,
     /// Change the manual step named to what the request asks.
     ChangeManual,
+    /// Take the curves of the operation named again, as its part or its sketch stands now.
+    TakeAgain,
     /// Remove the rows of the plan named, operations and manual steps.
     RemoveOperation,
     /// Carry the row of the plan named before or after another.
@@ -78,7 +80,7 @@ pub(crate) enum CamStep {
 
 impl CamStep {
     /// Every step, in the order they are registered.
-    pub(crate) const ALL: [CamStep; 29] = [
+    pub(crate) const ALL: [CamStep; 30] = [
         CamStep::Import,
         CamStep::Reimport,
         CamStep::Remove,
@@ -96,6 +98,7 @@ impl CamStep {
         CamStep::Change(OperationSort::Engrave),
         CamStep::AddManual,
         CamStep::ChangeManual,
+        CamStep::TakeAgain,
         CamStep::RemoveOperation,
         CamStep::MoveOperation,
         CamStep::CarryRows,
@@ -130,6 +133,7 @@ impl CamStep {
             CamStep::Change(OperationSort::Engrave) => key!("cam-step-engrave-change"),
             CamStep::AddManual => key!("cam-step-manual"),
             CamStep::ChangeManual => key!("cam-step-manual-change"),
+            CamStep::TakeAgain => key!("cam-step-take-again"),
             CamStep::RemoveOperation => key!("cam-step-operation-remove"),
             CamStep::MoveOperation => key!("cam-step-operation-move"),
             CamStep::CarryRows => key!("cam-step-rows-carry"),
@@ -165,6 +169,7 @@ impl CamStep {
             CamStep::Change(OperationSort::Engrave) => "engrave-change",
             CamStep::AddManual => "manual",
             CamStep::ChangeManual => "manual-change",
+            CamStep::TakeAgain => "take-again",
             CamStep::RemoveOperation => "operation-remove",
             CamStep::MoveOperation => "operation-move",
             CamStep::CarryRows => "rows-carry",
@@ -336,13 +341,17 @@ impl CamSectionOp {
             CamStep::RemoveSetup => Ok(CamOp::Record(RecordOp::RemoveSetup(named(request)?))),
             CamStep::ActivateSetup => Ok(CamOp::Record(RecordOp::ActivateSetup(named(request)?))),
             CamStep::Add(sort) => {
-                Ok(CamOp::Record(RecordOp::AddOperation(operation_asked(request, read, sort)?.operation())))
+                Ok(CamOp::Record(RecordOp::AddOperation(Box::new(operation_asked(request, read, sort)?.operation()))))
             }
             CamStep::Change(sort) => {
-                Ok(CamOp::Record(RecordOp::ChangeOperation(operation_changed(request, read, sort)?)))
+                Ok(CamOp::Record(RecordOp::ChangeOperation(Box::new(operation_changed(request, read, sort)?))))
             }
             CamStep::AddManual => Ok(CamOp::Record(RecordOp::AddManual(crate::manuals::asked(request, held, None)?))),
             CamStep::ChangeManual => Ok(CamOp::Record(RecordOp::ChangeManual(step_changed(request, held)?))),
+            CamStep::TakeAgain => Ok(CamOp::Record(RecordOp::ChangeOperation(Box::new(crate::taken::taken_again(
+                named(request)?,
+                read,
+            )?)))),
             CamStep::RemoveOperation => Ok(CamOp::Record(RecordOp::RemoveRows(every_named(request)))),
             CamStep::MoveOperation => Ok(CamOp::Record(RecordOp::MoveOperation(row_carried(request)?))),
             CamStep::CarryRows => {
@@ -433,6 +442,7 @@ impl SectionOp for CamSectionOp {
             | CamStep::Change(_)
             | CamStep::AddManual
             | CamStep::ChangeManual
+            | CamStep::TakeAgain
             | CamStep::RemoveOperation
             | CamStep::MoveOperation
             | CamStep::CarryRows

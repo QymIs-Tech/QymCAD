@@ -105,8 +105,8 @@ pub enum CamRefusal {
         /// The operation.
         operation: OperationId,
     },
-    /// An island of a pocket does not lie whole inside its outline.
-    IslandOutside,
+    /// Two loops of a contour or a pocket cross: neither is a hole of the other.
+    LoopsCross,
     /// An operation names a tool the table of tools does not hold.
     NoSuchTool {
         /// The tool.
@@ -240,7 +240,7 @@ impl Said for CamRefusal {
             CamRefusal::NoSuchOperation { .. } => Phrase::new(key!("cam-no-such-operation")),
             CamRefusal::OperationUnchanged { .. } => Phrase::new(key!("cam-operation-unchanged")),
             CamRefusal::KindChanged { .. } => Phrase::new(key!("cam-operation-kind-changed")),
-            CamRefusal::IslandOutside => Phrase::new(key!("cam-island-outside")),
+            CamRefusal::LoopsCross => Phrase::new(key!("cam-curves-cross")),
             CamRefusal::NoSuchTool { .. } => Phrase::new(key!("cam-no-such-tool")),
             CamRefusal::ToolNotFit => Phrase::new(key!("cam-tool-not-fit")),
             CamRefusal::ToolInUse { .. } => Phrase::new(key!("cam-tool-in-use")),
@@ -304,7 +304,7 @@ impl Said for CamRefusal {
             | CamRefusal::NoSuchOperation { .. }
             | CamRefusal::PartNotInSetup { .. }
             | CamRefusal::KindChanged { .. }
-            | CamRefusal::IslandOutside
+            | CamRefusal::LoopsCross
             | CamRefusal::NoSuchTool { .. }
             | CamRefusal::ToolNotFit
             | CamRefusal::ToolInUse { .. }

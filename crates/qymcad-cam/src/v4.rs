@@ -1,6 +1,6 @@
-//! The CAM section as versions 3 and 4 wrote it, and its step to version 5. The one job owned here: a section saved when
-//! every operation held its own cutter read as a section of now: every cutter put in the table of tools by the one door
-//! a tool enters it by ([`CamSection::tool_for`]) - cutters of one number and one size folded into one tool, their
+//! The CAM section as versions 3 and 4 wrote it, and its step to version 5. The one job owned here: a section saved
+//! when every operation held its own cutter read as a section of now: every cutter put in the table of tools by the one
+//! door a tool enters it by ([`CamSection::tool_for`]) - cutters of one number and one size folded into one tool, their
 //! numbers kept - and every operation naming its tool.
 
 use std::collections::BTreeMap;
@@ -12,11 +12,12 @@ use serde::Deserialize;
 
 use crate::id::IdCounter;
 use crate::section::SectionRaw;
+use crate::stored::{ChainStored, IslandStored};
 use crate::{
-    CamOperation, CamRefusal, CamSection, CamTool, ChainTaken, ContourRecord, ContourSide, CurvesTaken, CycleBack,
-    DrillCycleKind, DrillHeights, DrillRates, DrillRecord, EngraveRecord, HolesTaken, ImportedPart, IslandTaken,
-    OpHeights, OpLeads, OpRates, OperationId, OperationKind, OperationRecord, PartCopyId, PartRecord, PocketRecord,
-    Setup, SetupId, SetupRecord, ToolOrigin,
+    CamOperation, CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CurvesTaken, CycleBack, DrillCycleKind,
+    DrillHeights, DrillRates, DrillRecord, EngraveRecord, HolesTaken, ImportedPart, OpHeights, OpLeads, OpRates,
+    OperationId, OperationKind, OperationRecord, PartCopyId, PartRecord, PocketRecord, Setup, SetupId, SetupRecord,
+    ToolOrigin,
 };
 
 /// A flat end mill as an operation of version 4 held it.
@@ -39,7 +40,7 @@ pub(crate) struct DrillBitV4 {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ContourV4 {
-    chain: ChainTaken,
+    chain: ChainStored,
     side: ContourSide,
     cutter: CutterV4,
     heights: OpHeights,
@@ -53,8 +54,8 @@ pub(crate) struct ContourV4 {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct PocketV4 {
-    outline: ChainTaken,
-    islands: Vec<IslandTaken>,
+    outline: ChainStored,
+    islands: Vec<IslandStored>,
     cutter: CutterV4,
     heights: OpHeights,
     step_down: Length,
@@ -145,7 +146,15 @@ impl KindV4 {
             KindV4::Contour(old) => {
                 let ContourV4 { chain, side, cutter, heights, step_down, rates, leads, direction } = old;
                 let tool = CamTool::end_mill(cutter.number, cutter.size, from);
-                let record = ContourRecord { chains: vec![chain], side, heights, step_down, rates, leads, direction };
+                let record = ContourRecord {
+                    curves: vec![chain.curves(Vec::new())],
+                    side,
+                    heights,
+                    step_down,
+                    rates,
+                    leads,
+                    direction,
+                };
                 Raised { kind: OperationKind::Contour(record), tool }
             }
             KindV4::Pocket(old) => {
@@ -161,8 +170,15 @@ impl KindV4 {
                     direction,
                 } = old;
                 let tool = CamTool::end_mill(cutter.number, cutter.size, from);
-                let record =
-                    PocketRecord { outline, islands, heights, step_down, stepover, stock_to_leave, rates, direction };
+                let record = PocketRecord {
+                    curves: outline.curves(islands),
+                    heights,
+                    step_down,
+                    stepover,
+                    stock_to_leave,
+                    rates,
+                    direction,
+                };
                 Raised { kind: OperationKind::Pocket(record), tool }
             }
             KindV4::Drill(old) => {
@@ -180,9 +196,9 @@ impl KindV4 {
 }
 
 impl SectionV4 {
-    /// THE STEP TO VERSION 5 of a file of `version` (3 or 4): the parts and the setups as they were; every cutter put in the table of tools - one tool
-    /// for a number and a size, its number kept, its material and the flutes of a drill those of its kind - and every
-    /// operation in its place naming its tool.
+    /// THE STEP TO VERSION 5 of a file of `version` (3 or 4): the parts and the setups as they were; every cutter put
+    /// in the table of tools - one tool for a number and a size, its number kept, its material and the flutes of a
+    /// drill those of its kind - and every operation in its place naming its tool.
     ///
     /// # Errors
     ///

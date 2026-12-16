@@ -9,9 +9,13 @@ islands that stand up in it.
 
 1. Make a setup of the part (**Set up**).
 2. Select the flat floor of the pocket on the part on the table - its outer edge is the wall of the pocket, what stands
-   up on it are the islands the cutter runs round, and it passes over the holes - or the edges that close round the
-   pocket and round the islands in it, and press **Clear pocket** on the bar. With nothing selected, press **Clear
-   pocket** and click the floor or the edges.
+   up on it are the islands the cutter runs round, and it passes over the holes - the edges that close round the pocket
+   and round the islands in it, or a region of a sketch, and press **Clear pocket** on the bar. With nothing selected,
+   press **Clear pocket** and click what to clear.
+
+The sketches of the parts brought in are seen on the parts on the table. A click inside a region of a sketch takes it
+with all that is drawn in it: the contours inside are islands the cutter runs round. A click on a text takes all its
+letters. When the sketch changes, the row of the pocket is marked: open its menu and press **Take the contour again**.
 
 The path of the cutter is drawn at once: rings inside the walls and round the islands, from the middle out, at every
 level; the cuts in blue, the moves through the air in dashed yellow, the plunges in red. The **Depth** stands at the
@@ -45,11 +49,12 @@ it. A double click on the row of the pocket in the **Work plan** opens **Clear p
   setup.
 - **"The setup chosen does not hold this part".** The setup on the bar is of other parts: choose one of this part.
 - **"The part has no setup".** Make a setup of the part first (**Set up**), then clear the pocket.
-- **"Missed: click a face or an edge of a part on the table".** The click was on empty space. Click the part, or press
-  Esc.
+- **"Missed: click a face, an edge or a contour of a sketch".** The click was on empty space. Click the part or a
+  region of a sketch, or press Esc.
 - **"The face is not flat".** Select the flat floor, or the edges round it.
-- **"Select the edges round one pocket...".** The edges are of two pockets side by side, or of an island inside an
-  island: keep one pocket and the islands right in it.
+- **"The contours cross each other".** Select them one at a time and make a pocket for each.
+- **"Take either a sketch or the part itself for one operation".** Take the faces and edges, or the sketch, out of what is
+  selected.
 - **"The contour does not close".** The edges selected leave a gap: select every edge round the pocket, or the floor.
 - **"The contour does not lie level in the setup".** The floor stands up on the table: a pocket is cleared at levels.
   Select a face parallel to the table.

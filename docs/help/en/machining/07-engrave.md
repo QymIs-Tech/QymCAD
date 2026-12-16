@@ -1,7 +1,7 @@
 # Engraving
 
-Engraving cuts along the curves of a sketch at a depth below them - lines, outlines and text - the centre of the cutter
-on the curve.
+Engraving cuts along the curves of a sketch or the edges of a part at a depth below them - lines, outlines and text - the
+centre of the cutter on the curve.
 
 ## Engraving a sketch
 
@@ -9,9 +9,9 @@ on the curve.
 
 1. Draw the sketch on the part in the CAD: on a face, or on a plane of the part.
 2. Make a setup of the part (**Set up**).
-3. Press **Engrave** on the bar. While it is in hand the sketches of the parts brought in are shown. Click a curve - its
-   whole run of curves end to end is taken - a text, or a region of the sketch. A sketch selected by its row of the
-   tree in the CAD before you choose the Machining and press **Engrave** is taken at once, all its curves and texts.
+3. Press **Engrave** on the bar. The sketches of the parts brought in are seen on the parts on the table. Click a curve -
+   its whole run of curves end to end is taken - a text, a region of the sketch, a face or an edge of the part. To take
+   a whole sketch, all its curves and texts, open the part in the **Work plan** and click the row of the sketch.
 
 The path is drawn at once: the cuts in blue, the moves through the air in dashed yellow. Type the **Depth** below the
 curves (it starts at 0.5 mm), the **Cutter diameter** (1 mm at first) and the **Step down** (the whole depth at
@@ -31,7 +31,7 @@ table under the next number. A tool that does not cut what the operation asks is
 Press Enter to add the engraving to the setup chosen, as one step: **Undo** takes it back. Esc leaves without
 adding it. The engraving keeps the curves as they were taken: a double click on its row in the **Work plan** opens
 **Engrave** on it again, and Enter takes the sketch as it stands now. When the sketch changes in the CAD, the row of
-the engraving is marked: open it and press Enter to take its curves again.
+the engraving is marked: open its menu and press **Take the contour again**.
 
 ## When it did not work
 

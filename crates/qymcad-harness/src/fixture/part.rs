@@ -66,7 +66,7 @@ pub(super) fn block_with_hole(driver: &mut Driver, setup: Setup) -> Result<(), D
 /// make.
 pub(super) fn block_with_holes(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
     block_fixture(driver, setup)?;
-    let top = |x: f64, y: f64| Point3 { x, y, z: BLOCK.height };
+    let top = |x: f64, y: f64| BLOCK.on_top(Point2 { x, y });
     hole(driver, top(8.0, 8.0), HoleSize { diameter: 6.0, depth: THROUGH })?;
     hole(driver, top(32.0, 8.0), HoleSize { diameter: 6.0, depth: THROUGH })?;
     hole(driver, top(20.0, 22.0), HoleSize { diameter: 10.0, depth: 5.0 })?;

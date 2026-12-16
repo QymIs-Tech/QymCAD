@@ -1,7 +1,8 @@
 //! THE CURVES OF A SKETCH AS THE CAD READS THEM NOW, in runs: a curve picked stands for the run of curves end to end
 //! it lies in (a contour of the sketch still a run), a text for every loop of its letters at its evaluated height, a
-//! closed contour for its outer loop, a whole sketch for every run of its curves and every text; every curve as laid (over the curves the rebuild laid again from the body), in
-//! the plane of the sketch, with where that plane stands in the world. The one job owned here: picks of a sketch read
+//! closed contour for its outer loop or for its region, a whole sketch for every run of its curves and every text;
+//! every curve as laid (over the curves the rebuild laid again from the body), in the plane of the sketch, with where
+//! that plane stands in the world. The one job owned here: picks of a sketch read
 //! as runs of exact curves, for a reader that keeps them away from the sketch.
 
 use std::collections::BTreeSet;
@@ -25,6 +26,25 @@ pub struct SketchRead<'a> {
     pub facts: &'a dyn DerivedFacts,
     /// The values: the height of a text.
     pub evaluation: &'a Evaluation,
+}
+
+/// What a closed contour picked gives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RegionRuns {
+    /// Its outer loop alone: what a cutter runs round.
+    Outline,
+    /// The loops of its region: the outer one and those directly inside it ([`ContourRec::parent`]). Of regions side by
+    /// side or one in another, the loops of what they cover together: a loop between two of them is no edge of it.
+    WithInside,
+}
+
+/// Picks of a sketch to be read as runs.
+#[derive(Clone, Copy, Debug)]
+pub struct RunsAsk<'a> {
+    /// The picks: curves, texts and contours of one sketch, or the sketch.
+    pub picks: &'a [AnyId],
+    /// What a closed contour picked gives.
+    pub region: RegionRuns,
 }
 
 /// What picks of a sketch make.
@@ -82,14 +102,16 @@ impl Said for RunsRefused {
     }
 }
 
-/// THE RUNS `picks` MAKE OF ONE SKETCH: a curve its run ([`run_of_curve`]), a contour its outer loop, a text every loop
-/// of its letters, the sketch itself every run of its curves drawn and every text of it; each run once, in the order
-/// picked, every curve as laid.
+/// THE RUNS THE PICKS OF `ask` MAKE OF ONE SKETCH: a curve its run ([`run_of_curve`]), a contour its outer loop or the
+/// loops of its region as asked ([`RegionRuns`]), a text every loop of its letters, the sketch itself every run
+/// of its curves drawn and every text of it; each run once, in the order picked - the loops of the regions picked, which
+/// are weighed together, where the first of them was - every curve as laid.
 ///
 /// # Errors
 ///
 /// [`RunsRefused`].
-pub fn sketch_runs(read: SketchRead<'_>, picks: &[AnyId]) -> Result<SketchRuns, RunsRefused> {
+pub fn sketch_runs(read: SketchRead<'_>, ask: RunsAsk<'_>) -> Result<SketchRuns, RunsRefused> {
+    let RunsAsk { picks, region } = ask;
     let sketch_id = one_sketch(read.doc, picks)?;
     let sketch = read.doc.sketch(sketch_id).ok_or(RunsRefused::NothingOfSketch)?;
     let plane = read.facts.sketch_plane(sketch_id).ok_or(RunsRefused::Unseated)?;
@@ -97,18 +119,49 @@ pub fn sketch_runs(read: SketchRead<'_>, picks: &[AnyId]) -> Result<SketchRuns, 
     let on = PickRead { sketch, laid: LaidCurves::Over(&relaid), evaluation: read.evaluation };
     let mut taken = Taken { runs: Vec::new(), seen: BTreeSet::new() };
     for pick in picks {
-        runs_of_pick(on, *pick, &mut taken)?;
+        if region == RegionRuns::WithInside && matches!(pick, AnyId::Contour(_)) {
+            for contour in edges_of_regions(sketch, picks) {
+                contour_once(on, contour, &mut taken)?;
+            }
+        } else {
+            runs_of_pick(on, *pick, &mut taken)?;
+        }
     }
     Ok(SketchRuns { sketch: sketch_id, plane, runs: taken.runs })
+}
+
+/// The contours that bound what the regions picked cover together: of each its own and those directly inside it, one met
+/// twice - between two regions picked - left out; in the order picked.
+fn edges_of_regions(sketch: &SketchRec, picks: &[AnyId]) -> Vec<Id<ContourRec>> {
+    let mut seen: BTreeSet<Id<ContourRec>> = BTreeSet::new();
+    let mut edges: Vec<Id<ContourRec>> = Vec::new();
+    for pick in picks {
+        let AnyId::Contour(region) = *pick else { continue };
+        if !seen.insert(region) {
+            continue;
+        }
+        let inside = sketch.contours.iter().filter(|inner| inner.parent == Some(region)).map(|inner| inner.id);
+        for loop_of in core::iter::once(region).chain(inside) {
+            match edges.iter().position(|held| *held == loop_of) {
+                Some(met) => drop(edges.remove(met)),
+                None => edges.push(loop_of),
+            }
+        }
+    }
+    edges
+}
+
+/// THE SKETCH A PICK IS OF: the sketch itself, or the one its curve, text or contour lies in; `None` for anything else.
+#[must_use]
+pub fn sketch_picked(doc: DocView<'_>, pick: AnyId) -> Option<Id<SketchRec>> {
+    if let AnyId::Sketch(sketch) = pick { doc.sketch(sketch).map(|_| sketch) } else { doc.sketch_of(pick) }
 }
 
 /// The one sketch every pick lies in.
 fn one_sketch(doc: DocView<'_>, picks: &[AnyId]) -> Result<Id<SketchRec>, RunsRefused> {
     let mut found: Option<Id<SketchRec>> = None;
     for pick in picks {
-        let of =
-            if let AnyId::Sketch(sketch) = *pick { doc.sketch(sketch).map(|_| sketch) } else { doc.sketch_of(*pick) };
-        let of = of.ok_or(RunsRefused::NothingOfSketch)?;
+        let of = sketch_picked(doc, *pick).ok_or(RunsRefused::NothingOfSketch)?;
         if found.is_some_and(|first| first != of) {
             return Err(RunsRefused::TwoSketches);
         }

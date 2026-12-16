@@ -14,9 +14,9 @@ use qymcad_phrase::{Arg, DisplayName, Key, LengthArg, Notice, Phrase, Tone, Unit
 use qymcad_pick::WantKind;
 use qymcad_select::Picked;
 use qymcad_tool::{
-    BenchAsk, BenchView, BodyShapes, ItemButton, ItemCell, ItemDelete, ItemExtras, ItemGlyph, ItemLit, ItemPlace,
-    ItemState, ListCarry, ListItem, ListPicked, ListRow, RowCode, SlotKey, SlotPut, SlotValue, UiRow, Watched,
-    WorkState, WorkbenchId,
+    BenchAsk, BenchView, BodyShapes, Fold, ItemButton, ItemCell, ItemDelete, ItemExtras, ItemGlyph, ItemLit, ItemPlace,
+    ItemState, ItemUnder, ListCarry, ListItem, ListPicked, ListRow, RowCode, SlotKey, SlotPut, SlotValue, UiRow,
+    Watched, WorkState, WorkbenchId,
 };
 
 use crate::import_rows::bodies_now;
@@ -53,7 +53,7 @@ pub(crate) fn watched(view: &BenchView<'_>, own: &OwnSection, shapes: &dyn BodyS
     let now = bodies_now(view.facts, &view.facts.shown_bodies(), &section);
     let part = |entry: PartEntry<'_>| watched_part(view, shapes, entry, now.get(&entry.id).copied());
     let mut watched: Vec<Watched> = section.parts().filter_map(part).collect();
-    watched.extend(crate::engraves::watched(view, &section));
+    watched.extend(crate::taken::watched(view, &section));
     watched
 }
 
@@ -148,7 +148,18 @@ pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, own: &OwnSection) 
         Err(refusal) => return vec![UiRow::Note(Notice::of(&refusal).phrase)],
     };
     let plan = PlanRows { own, section: &section, read: RowsRead::of(view, bench, &section) };
-    let mut items: Vec<ListItem> = section.parts().filter_map(|entry| row_of(view, &plan, entry)).collect();
+    let sketches = crate::sketch_rows::sketches(view, &section);
+    let mut items: Vec<ListItem> = Vec::new();
+    for entry in section.parts() {
+        let of_part =
+            sketches.iter().filter(|drawn| crate::sketch_rows::stands_on(&section, **drawn) == Some(entry.id));
+        let under: Vec<ListItem> = of_part.filter_map(|drawn| crate::sketch_rows::row(view, *drawn)).collect();
+        let mut row = row_of(view, &plan, entry);
+        if let Some(row) = row.as_mut().filter(|_| !under.is_empty()) {
+            row.extras.place = ItemPlace { depth: 0, under: ItemUnder::Items(Fold::Folded) };
+        }
+        items.extend(row.into_iter().chain(under));
+    }
     let stage = Stage::of(&section);
     let lead = crate::lead::rows(&section, bench);
     if items.is_empty() {

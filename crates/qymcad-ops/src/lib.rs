@@ -107,7 +107,9 @@ pub use sketch::{
     sketch_freedom, sketch_problem, sketch_standings, solved_copy, step_cuts, stitched_points, tangency, text_lines,
     text_place, tie_held, trail_crosses, trim_lines,
 };
-pub use sketch::{RunsRefused, SketchRead, SketchRun, SketchRuns, run_of_curve, sketch_runs};
+pub use sketch::{
+    RegionRuns, RunsAsk, RunsRefused, SketchRead, SketchRun, SketchRuns, run_of_curve, sketch_picked, sketch_runs,
+};
 pub use tree_doors::{
     DropZone, ShownName, SketchLanding, TreeDrop, built_on, delete_request, drop_request, rename_item_request,
     rename_request, reseat_request, seat_on, sketch_paste_request, visibility_request,

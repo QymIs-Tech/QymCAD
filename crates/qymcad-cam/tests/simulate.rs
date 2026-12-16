@@ -10,7 +10,7 @@ use common::{brought, chain, span};
 use proptest::prelude::{ProptestConfig, prop_assert};
 use proptest::test_runner::TestRunner;
 use qymcad_cam::{
-    CamRefusal, CamSection, CamTool, ChainTaken, ContourRecord, CurveRun, CurvesTaken, DrillCycleKind, DrillRecord,
+    CamRefusal, CamSection, CamTool, ContourRecord, CurveRun, CurvesFrom, CurvesTaken, DrillCycleKind, DrillRecord,
     EngraveRecord, HeightAt, HeightFrom, HoleEndKept, HoleTaken, HolesTaken, OperationDraft, OperationId,
     OperationKind, OperationParts, PartCopyId, PocketRecord, Setup, SetupId, SetupLaid, SetupSide, SimAsk,
     SimEventKind, SimOperation, SimParts, SimStep, Simulation, SketchSource, StockAt, simulate,
@@ -62,7 +62,7 @@ impl Bench {
     /// The whole top of the part cleared 4 mm under the top of the stock.
     fn pocket(&self) -> SimOperation {
         let mill = CamTool::fresh_end_mill();
-        let mut record = PocketRecord::of(chain(self.part, 4), Vec::new(), &mill);
+        let mut record = PocketRecord::of(chain(self.part, 4), &mill);
         record.heights.bottom = under_stock(-4.0);
         self.operation(2, mill, OperationKind::Pocket(record))
     }
@@ -91,7 +91,7 @@ impl Bench {
         let print = qymcad_cam::runs_print(plane, &runs);
         let curves = CurvesTaken {
             part: self.part,
-            source: SketchSource { sketch: ids.fresh(), picks: Vec::new(), print },
+            from: CurvesFrom::Sketch(SketchSource { sketch: ids.fresh(), picks: Vec::new(), print }),
             plane,
             runs,
         };
@@ -389,7 +389,7 @@ fn an_operation_whose_path_is_refused_is_left_out_with_its_reason_and_the_others
     let bench = bench(SetupSide::Top);
     let mut stale = bench.wall();
     if let OperationKind::Contour(record) = &mut stale.asked.kind {
-        record.chains = vec![ChainTaken { imports: 9, ..chain(bench.part, 4) }];
+        record.curves = vec![chain(bench.part, 4).as_of(9)];
     }
     let run = bench.run(&[stale, bench.pocket()]);
     let left_out: Vec<&CamRefusal> = run.left_out().iter().map(|one| &one.refusal).collect();

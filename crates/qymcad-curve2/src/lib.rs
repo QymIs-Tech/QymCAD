@@ -43,6 +43,6 @@ pub use corner::{ArmPair, ChamferCut, ChamferLegs, Half, Rounding, chamfer, roun
 pub use map::{Frames, Map2};
 pub use meet::{ListedMeeting, MeetReach, Meeting, meetings_among};
 pub use nearest::At;
-pub use offset::{LineJoints, Offset, OffsetRefusal, OffsetSide};
+pub use offset::{LineJoints, LoopsRefusal, Offset, OffsetRefusal, OffsetSide, regions_by_depth};
 pub use shapes::{Arc2, ArcRun, Conjugate, Curve, EllipseArc2, Ends2, Segment2, Span, Sweep};
 pub use stretch::End;

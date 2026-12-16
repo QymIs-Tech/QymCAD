@@ -6,7 +6,7 @@
 //! are kept in the frame of the part, where its copy carries them.
 
 use qymcad_cam::{HeightFrom, OperationKind};
-use qymcad_doc::AnyId;
+use qymcad_doc::{AnyId, ComponentRec, Id};
 use qymcad_harness::{Driver, Fixture, RunEnds, RunOn, press_machining};
 use qymcad_math::{Point2, Point3};
 use qymcad_phrase::{Phrase, key};
@@ -87,7 +87,7 @@ fn an_engraving_is_reopened_from_its_row_by_its_own_tool_and_its_depth_changed_i
 }
 
 /// The last sketch of the document.
-fn last_sketch(driver: &Driver) -> qymcad_doc::Id<qymcad_doc::SketchRec> {
+pub(crate) fn last_sketch(driver: &Driver) -> Id<qymcad_doc::SketchRec> {
     driver
         .harness()
         .read(|read| read.doc().sketches().iter().last().map(|sketch| sketch.id))
@@ -145,7 +145,7 @@ fn a_sketch_changed_in_the_cad_after_its_engraving_is_said_once_and_marks_the_ro
     driver.finish_open().expect("the sketch finished");
     driver.settle().expect("the rebuild lands");
     let warned = driver.harness().words_since_in(said, qymcad_phrase::Tone::Warning);
-    let words = driver.harness().say(&Phrase::new(key!("cam-engrave-changed-notice")));
+    let words = driver.harness().say(&Phrase::new(key!("cam-curves-changed")));
     assert_eq!(warned, vec![words.clone()], "one warning, of the sketch of the engraving changed");
     let settled = driver.harness().told_count();
     driver.settle().expect("frames after the rebuild");
@@ -155,6 +155,28 @@ fn a_sketch_changed_in_the_cad_after_its_engraving_is_said_once_and_marks_the_ro
     let marked = row_marked(&mut driver, &MarkAsked { row: &row, says: &words });
     assert!(marked, "the row of the engraving has no mark that says the change");
     driver.quit();
+}
+
+/// The part `part` of the assembly moved to 25 along X by its card, in the CAD.
+pub(crate) fn put_at_25(driver: &mut Driver, part: Id<ComponentRec>) {
+    driver.select_row(AnyId::Component(part)).expect("the row of the part");
+    let x = driver.say(qymcad_doc::Axis3::X.word());
+    driver.fill_field(&qymcad_harness::Entry { caption: &x, text: "25" }).expect("X of the part");
+    driver.enter().expect("Enter");
+    driver.settle().expect("moved");
+}
+
+/// The part `part` stepped into, a line from (70, 15) to (90, 15) of the sheet drawn on its face at `top`, and the part
+/// left.
+pub(crate) fn line_drawn_on(driver: &mut Driver, part: Id<ComponentRec>, top: &Aim) {
+    driver.open_row(AnyId::Component(part)).expect("the part stepped into");
+    driver.settle().expect("settled");
+    qymcad_harness::sketch_on(driver, top.clone()).expect("a sketch on its top");
+    let ends = [Point2 { x: 70.0, y: 15.0 }, Point2 { x: 90.0, y: 15.0 }];
+    qymcad_harness::lines(driver, &ends).expect("the line drawn");
+    driver.finish_open().expect("the sketch finished");
+    driver.finish_open().expect("the part left");
+    driver.settle().expect("settled");
 }
 
 /// THE CURVES OF A PART MOVED IN ITS ASSEMBLY ARE KEPT IN THE FRAME OF THE PART: of two blocks in an assembly, the
@@ -167,20 +189,9 @@ fn the_curves_of_a_part_moved_in_its_assembly_are_kept_in_the_frame_of_the_part(
     let mut driver = crate::start("machining-engrave-moved-part");
     Fixture::TwoBlocksInAssembly.build(&mut driver).expect("two blocks in an assembly");
     let second = *parts(&driver).get(1).expect("the second block");
-    driver.select_row(AnyId::Component(second)).expect("the second part's row");
-    let x = driver.say(qymcad_doc::Axis3::X.word());
-    driver.fill_field(&qymcad_harness::Entry { caption: &x, text: "25" }).expect("X of the part");
-    driver.enter().expect("Enter");
-    driver.settle().expect("moved");
+    put_at_25(&mut driver, second);
     let top = Aim::Face(Point3 { x: SECOND_TOP.x + 25.0, ..SECOND_TOP });
-    driver.open_row(AnyId::Component(second)).expect("the second part stepped into");
-    driver.settle().expect("settled");
-    qymcad_harness::sketch_on(&mut driver, top.clone()).expect("a sketch on its top");
-    let ends = [Point2 { x: 70.0, y: 15.0 }, Point2 { x: 90.0, y: 15.0 }];
-    qymcad_harness::lines(&mut driver, &ends).expect("the line drawn");
-    driver.finish_open().expect("the sketch finished");
-    driver.finish_open().expect("the part left");
-    driver.settle().expect("settled");
+    line_drawn_on(&mut driver, second, &top);
     let middle = Point2 { x: 80.0, y: 15.0 };
     let world = qymcad_harness::seen_on_last_sketch(&driver, middle).expect("the line seated");
     qymcad_harness::machining_on(&mut driver).expect("the Machining on");

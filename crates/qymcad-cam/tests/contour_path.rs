@@ -10,13 +10,15 @@
 //! and holes of an earlier copy refused. An engraving of a line and an arc of a sketch on the top: every cut on the
 //! curves carried into the setup, at the depth below them, wherever the part stands.
 
+mod taken_curves;
+
 use std::sync::Arc;
 
 use proptest::prelude::*;
 use qymcad_cam::{
-    Bring, CamOp, CamRefusal, CamSection, CamTool, ChainEdge, ChainTaken, ContourRecord, ContourSide, CopyHeld,
-    CurveRun, CurvesTaken, CycleBack, DrillCycleKind, DrillInput, DrillRecord, EngraveRecord, HeightAt, HeightFrom,
-    HoleEndKept, HoleTaken, HolesTaken, ImportAsk, ImportedPart, IslandTaken, OpLeads, OperationInput, OperationKind,
+    Bring, CamOp, CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CopyHeld, CopyPick, CopyTaken, CurveRun,
+    CurvesFrom, CurvesTaken, CycleBack, DrillCycleKind, DrillInput, DrillRecord, EngraveRecord, HeightAt, HeightFrom,
+    HoleEndKept, HoleTaken, HolesTaken, ImportAsk, ImportedPart, OpLeads, OperationInput, OperationKind,
     OperationParts, PartSource, PathInput, PathWork, PocketInput, PocketRecord, SetupLaid, SketchSource, ToolOrigin,
     apply, contour_path, drill_cycles, operation_path, pocket_path,
 };
@@ -76,20 +78,22 @@ fn corners(square: Square) -> [Point2; 4] {
     ]
 }
 
-/// The edges of `square`, each named by its place.
-fn edges(square: Square) -> Vec<ChainEdge> {
+/// The sides of `square`, one closed run.
+fn sides(square: Square) -> CurveRun {
     let c = corners(square);
-    (0..4)
-        .map(|k| ChainEdge {
-            name: ron::from_str::<NameId>(&format!("(hash: {k})")).expect("a name"),
-            curve: Curve::Line(Segment2 { from: c[k], to: c[(k + 1) % 4] }),
-        })
-        .collect()
+    CurveRun { curves: (0..4).map(|k| Curve::Line(Segment2 { from: c[k], to: c[(k + 1) % 4] })).collect() }
 }
 
 /// The square on the top of the part, in the plane `plane` of its own frame.
-fn chain(plane: Frame3) -> ChainTaken {
-    ChainTaken { part: qymcad_cam::PartCopyId::of_raw(0), imports: 1, plane, edges: edges(OUTLINE) }
+fn chain(plane: Frame3) -> CurvesTaken {
+    let name = |k: u8| ron::from_str::<NameId>(&format!("(hash: {k})")).expect("a name");
+    let from = CurvesFrom::Copy(CopyTaken { imports: 1, picked: CopyPick::Edges((0..4).map(name).collect()) });
+    CurvesTaken { part: qymcad_cam::PartCopyId::of_raw(0), plane, runs: vec![sides(OUTLINE)], from }
+}
+
+/// The square on the top of the part and the island in it, as a pocket takes them.
+fn round_the_island() -> CurvesTaken {
+    CurvesTaken { runs: vec![sides(OUTLINE), sides(ISLAND)], ..chain(top()) }
 }
 
 /// The top of the part, its frame lying on it.
@@ -256,7 +260,7 @@ fn every_pocket_of_the_part(placed: Placement) -> Result<(), TestCaseError> {
     let part = part_placed(placed);
     let setup = setup_of(placed);
     for direction in [Direction::Climb, Direction::Conventional] {
-        let mut record = PocketRecord::of(chain(top()), vec![IslandTaken { edges: edges(ISLAND) }], &mill());
+        let mut record = PocketRecord::of(round_the_island(), &mill());
         record.direction = direction;
         record.heights.bottom = HeightAt { from: HeightFrom::Chain, offset: Length::mm(-4.0) };
         let what = format!("{direction:?}");
@@ -335,7 +339,7 @@ fn a_chain_standing_up_is_refused_as_not_level_and_one_of_an_earlier_copy_as_not
     });
     assert_eq!(refused.err(), Some(CamRefusal::ChainNotLevel), "a chain standing up is cut");
     let section = section_placed(Placement::IDENTITY);
-    let stale = ContourRecord::of(vec![ChainTaken { imports: 0, ..chain(top()) }], &mill());
+    let stale = ContourRecord::of(vec![chain(top()).as_of(0)], &mill());
     let refused = contour_path(PathInput {
         contour: &stale,
         tool: &mill(),
@@ -491,7 +495,12 @@ fn engraved() -> EngraveRecord {
     .expect("a run");
     let run = CurveRun { curves: arc.edges().iter().map(|edge| edge.curve.clone()).collect() };
     let source = SketchSource { sketch: ron::from_str("1").expect("an id"), picks: Vec::new(), print: Bits128::of(0) };
-    EngraveRecord::of(CurvesTaken { part: qymcad_cam::PartCopyId::of_raw(0), plane: top(), runs: vec![run], source })
+    EngraveRecord::of(CurvesTaken {
+        part: qymcad_cam::PartCopyId::of_raw(0),
+        plane: top(),
+        runs: vec![run],
+        from: CurvesFrom::Sketch(source),
+    })
 }
 
 fn engraving_on_the_part(placed: Placement) -> Result<(), TestCaseError> {
@@ -655,7 +664,7 @@ fn a_drilling_and_a_contour_from_the_bottom_cut_the_part_turned_over() {
     assert!(lowest < setup.stock.min.z, "the cutter does not come from below: lowest {lowest} over {:?}", setup.stock);
     // a pocket and an engraving of the top, from below: each cut in the turned axes, the cutter coming from under the
     // stock and reaching the level of the top
-    let pocket = PocketRecord::of(chain(top()), vec![IslandTaken { edges: edges(ISLAND) }], &mill());
+    let pocket = PocketRecord::of(round_the_island(), &mill());
     let engraving = OperationKind::Engrave(engraved());
     let cuts = [
         Cut { what: "pocket", kind: OperationKind::Pocket(pocket), tool: mill() },
@@ -708,7 +717,7 @@ fn two_parts(second: Placement) -> CamSection {
 fn a_contour_runs_along_the_chain_of_each_part_in_its_order_and_refuses_chains_at_two_levels() {
     let along = Placement::shift(Vec3 { x: SIDE + 30.0, y: 0.0, z: 0.0 });
     let section = two_parts(along);
-    let chain_of = |raw: u64| ChainTaken { part: qymcad_cam::PartCopyId::of_raw(raw), ..chain(top()) };
+    let chain_of = |raw: u64| CurvesTaken { part: qymcad_cam::PartCopyId::of_raw(raw), ..chain(top()) };
     // the stock of both, the zero at the corner of the top of the first
     let stock = Span3 { min: Point3::ORIGIN, max: Point3 { x: SIDE + 30.0 + SIDE, y: SIDE, z: HEIGHT + 5.0 } };
     let zero = Point3 { x: 0.0, y: 0.0, z: stock.max.z };

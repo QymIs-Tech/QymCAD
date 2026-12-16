@@ -305,10 +305,11 @@ impl<'a> Rules<'a> {
 
     /// WHETHER THE CAD STANDS ASIDE FOR `item`: an add-on worked in shows what it lays itself, so every body and
     /// record of the document stands aside - but the sketch open and what the tool in hand asks for, which the person
-    /// works on.
+    /// works on, and the sketches the add-on asks beside its copies ([`LookAsk::Beside`]).
     fn aside(&self, item: ItemRef) -> bool {
         if self.input.show.cad == crate::CadBodies::Shown
             || self.asked_in_hand(item)
+            || self.asked_beside(item)
             || matches!(item, ItemRef::Laid(_))
         {
             return false;
@@ -517,7 +518,8 @@ impl<'a> Rules<'a> {
         if self.input.show.sketches == Outlines::OnlyInHand && !in_hand {
             return Shown::No(HiddenBecause::OutlinesOff);
         }
-        if open {
+        // beside the copy of its part, which an add-on lays whatever component is worked in
+        if open || self.asked_beside(item) {
             return Shown::Yes(Standing::Own);
         }
         let Some(owner) = self.view.node(node).map(|n| n.part) else { return Shown::No(HiddenBecause::Gone) };
@@ -569,6 +571,11 @@ impl<'a> Rules<'a> {
     /// off.
     fn asked_in_hand(&self, item: ItemRef) -> bool {
         self.input.tool_looks.iter().any(|look| look.item == item && matches!(look.ask, LookAsk::InHand | LookAsk::Hot))
+    }
+
+    /// Whether an add-on asks for `item` beside what it lays ([`LookAsk::Beside`]).
+    fn asked_beside(&self, item: ItemRef) -> bool {
+        self.input.tool_looks.iter().any(|look| look.item == item && look.ask == LookAsk::Beside)
     }
 
     /// The part whose face `sketch` lies on, when it lies on a face.

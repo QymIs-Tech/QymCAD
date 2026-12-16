@@ -6,17 +6,22 @@
 use qymcad_doc::{AnyId, Id, SketchRec};
 use qymcad_harness::{Driver, Fixture};
 use qymcad_math::Point2;
-use qymcad_ops::{DerivedFacts, RunsRefused, SketchRead, SketchRuns, sketch_runs};
+use qymcad_ops::{DerivedFacts, RegionRuns, RunsAsk, RunsRefused, SketchRead, SketchRuns, sketch_runs};
 use qymcad_tool::{Aim, CurveKind, FieldKey, code};
 
 /// The runs `picks` make, read against the document, the facts and the values as they stand.
 fn runs_of(driver: &Driver, picks: &[AnyId]) -> Result<SketchRuns, RunsRefused> {
+    asked_of(driver, RunsAsk { picks, region: RegionRuns::Outline })
+}
+
+/// The runs `ask` makes, read against the document, the facts and the values as they stand.
+fn asked_of(driver: &Driver, ask: RunsAsk<'_>) -> Result<SketchRuns, RunsRefused> {
     driver
         .harness()
         .read(|read| {
             let facts = read.facts();
             let evaluation = &read.state().evaluation;
-            sketch_runs(SketchRead { doc: read.doc(), facts: &facts, evaluation }, picks)
+            sketch_runs(SketchRead { doc: read.doc(), facts: &facts, evaluation }, ask)
         })
         .expect("the program runs")
 }
@@ -122,4 +127,54 @@ fn picks_of_nothing_of_a_sketch_of_two_sketches_and_of_a_construction_aid_are_re
     let two = cause(&driver, &[other, line]);
     driver.quit();
     assert_eq!(two, Some(RunsRefused::TwoSketches), "curves of two sketches");
+}
+
+/// A REGION PICKED RUNS AS THE LOOPS THAT BOUND IT: three circles one in another - the outer region runs as its two
+/// loops, or as the outer one where the outline alone is asked; two regions side by side as the loops of what they
+/// cover together, the loop between them no edge; the inner disc as its one.
+#[test]
+fn a_region_picked_runs_as_the_loops_of_what_is_covered() {
+    let mut driver = crate::sketch::kit::empty_sketch("sketch-runs-regions");
+    for radius in [30.0, 20.0, 10.0] {
+        crate::circle_drawn(&mut driver, Point2 { x: 0.0, y: 0.0 }, radius);
+    }
+    driver.settle().expect("settled");
+    let sketch = crate::sketch::open_sketch(&mut driver);
+    let regions: Vec<AnyId> = driver
+        .harness()
+        .read(|read| {
+            let held = read.doc().sketch(sketch)?;
+            let round = |curve: &AnyId| {
+                let AnyId::Entity(curve) = curve else { return None };
+                held.contours.iter().find(|contour| contour.boundary.contains(curve)).map(|one| AnyId::Contour(one.id))
+            };
+            Some(curves_of(&driver, sketch).iter().filter_map(round).collect())
+        })
+        .flatten()
+        .expect("the regions");
+    let radii = |picks: &[AnyId], region: RegionRuns| -> Vec<i64> {
+        let runs = asked_of(&driver, RunsAsk { picks, region }).unwrap_or_else(|why| panic!("{picks:?}: {why:?}"));
+        let radius = |run: &qymcad_ops::SketchRun| {
+            let far = run.curves[0].at(0.0).distance(Point2 { x: 0.0, y: 0.0 });
+            qymcad_value::grid_cell(far, qymcad_value::CellSide::UNIT).expect("a radius")
+        };
+        let mut radii: Vec<i64> = runs.runs.iter().map(radius).collect();
+        radii.sort_unstable();
+        radii
+    };
+    let [outer, middle, inner] = regions[..] else { panic!("the circles bound {} regions", regions.len()) };
+    let rows = [
+        (vec![outer], RegionRuns::Outline, vec![30]),
+        (vec![outer], RegionRuns::WithInside, vec![20, 30]),
+        (vec![middle], RegionRuns::WithInside, vec![10, 20]),
+        (vec![inner], RegionRuns::WithInside, vec![10]),
+        (vec![outer, middle], RegionRuns::WithInside, vec![10, 30]),
+        (vec![outer, inner], RegionRuns::WithInside, vec![10, 20, 30]),
+        (vec![outer, middle, inner], RegionRuns::WithInside, vec![30]),
+    ];
+    let read: Vec<Vec<i64>> = rows.iter().map(|(picks, region, _)| radii(picks, *region)).collect();
+    driver.quit();
+    for ((picks, region, wanted), read) in rows.iter().zip(read) {
+        assert_eq!(&read, wanted, "{picks:?} {region:?}");
+    }
 }

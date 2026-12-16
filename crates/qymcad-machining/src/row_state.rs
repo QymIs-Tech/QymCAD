@@ -102,10 +102,14 @@ impl<'a> RowsRead<'a> {
     /// What tells that `entry` cuts an old copy: its curves or a part it cuts changed in the CAD since it was brought
     /// in.
     pub(crate) fn old_copy(&self, entry: OperationEntry<'_>) -> Option<Notice> {
+        let mut parts = entry.op.parts().into_iter().filter_map(crate::plan::part_row);
+        self.sketch_moved(entry).or_else(|| parts.find_map(|about| self.standing(&about)))
+    }
+
+    /// What tells that the sketch `entry` runs along changed in the CAD since its curves were taken, or is gone.
+    pub(crate) fn sketch_moved(&self, entry: OperationEntry<'_>) -> Option<Notice> {
         let row = OperationId::row(RowSort::Operation(OperationSort::of(&entry.op.kind)));
-        let own = RowCode::numbered(row, entry.id.raw());
-        let parts = entry.op.parts().into_iter().filter_map(crate::plan::part_row);
-        own.into_iter().chain(parts).find_map(|about| self.standing(&about))
+        self.standing(&RowCode::numbered(row, entry.id.raw())?)
     }
 }
 

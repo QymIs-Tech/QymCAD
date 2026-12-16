@@ -2,6 +2,8 @@
 //! values, buttons and deletes, and the carry of an item to another place. The one job owned here: how an item of a
 //! list is laid and what a press on it answers; the other kinds of rows are drawn by [`crate::declared_panel`].
 
+use std::collections::BTreeSet;
+
 use egui::{RichText, ScrollArea, Ui};
 use egui_phosphor::regular as ph;
 use qymcad_doc::{ItemRef, LaidRef};
@@ -70,14 +72,13 @@ pub(crate) fn list_row(
             let selectable: Vec<LaidRef> = items.iter().filter_map(|item| item.extras.selects).collect();
             let tree = list.items.iter().any(|item| item.extras.place.under != ItemUnder::Nothing);
             let step = if tree { INDENT } else { 0.0 };
-            let ticks = list.items.iter().any(|item| item.extras.tick != ItemTick::Absent);
-            let tick = if ticks { height } else { 0.0 };
+            let ticks = TickRoom::of(&items, height);
             let mut columns = columns_of(ui, &items, look.words);
             if !columns.cells.is_empty() {
-                columns.give_way(ui, names_room(ui, &items, &NameLaid { words: look.words, step, tick }));
+                columns.give_way(ui, names_room(ui, &items, &NameLaid { words: look.words, step, ticks: &ticks }));
             }
             let items = items.get(in_sight).unwrap_or_default();
-            let drawn = RowsDrawn { list, look, columns, selectable: &selectable, step, tick };
+            let drawn = RowsDrawn { list, look, columns, selectable: &selectable, step, ticks: &ticks };
             for item in items {
                 let row = ui.horizontal(|ui| events.extend(drawn.item(ui, item, state)));
                 laid.push(LaidRow { key: item.id.clone(), rect: row.response.rect });
@@ -222,8 +223,31 @@ struct NameLaid<'a> {
     words: &'a Words,
     /// How far an item under another is set in, and the room of the arrow before each; none in a plain list.
     step: f32,
-    /// The room of a tick before each; none in a list without ticks.
-    tick: f32,
+    /// The room of the ticks.
+    ticks: &'a TickRoom,
+}
+
+/// THE ROOM OF THE TICKS of the items shown: kept before every item of a depth of the tree some item of which has one,
+/// so the words of a depth stand level - an item above those with ticks, or over a fold that hides them, gives none of
+/// its line away.
+struct TickRoom {
+    /// The depths of the items with a tick.
+    depths: BTreeSet<u8>,
+    /// How wide a tick stands.
+    side: f32,
+}
+
+impl TickRoom {
+    /// Of the `items` shown, a tick as wide as a line of `side`.
+    fn of(items: &[&ListItem], side: f32) -> TickRoom {
+        let ticked = items.iter().filter(|item| item.extras.tick != ItemTick::Absent);
+        TickRoom { depths: ticked.map(|item| item.extras.place.depth).collect(), side }
+    }
+
+    /// The room before `item`; `None` where its depth has no ticks.
+    fn before(&self, item: &ListItem) -> Option<f32> {
+        self.depths.contains(&item.extras.place.depth).then_some(self.side)
+    }
 }
 
 /// The room the widest of `items` takes from the left edge to the end of its words, words past [`NAME_KEPT`] cut to it:
@@ -234,7 +258,7 @@ fn names_room(ui: &Ui, items: &[&ListItem], laid: &NameLaid<'_>) -> f32 {
         let depth = laid.step * f32::from(item.extras.place.depth);
         let arrow = if laid.step > 0.0 { laid.step + gap } else { 0.0 };
         let pictured = item.extras.picture.is_some();
-        let tick = if laid.tick > 0.0 { laid.tick + gap } else { 0.0 };
+        let tick = laid.ticks.before(item).map_or(0.0, |side| side + gap);
         let shown = usize::from(item.extras.mark.is_some()) + usize::from(item.icon.is_some() && !pictured);
         let icons =
             std::iter::repeat_n(ROW_ICON + gap, shown).sum::<f32>() + if pictured { PICTURE_ROW + gap } else { 0.0 };
@@ -266,9 +290,8 @@ struct RowsDrawn<'a> {
     selectable: &'a [LaidRef],
     /// How far an item under another is set in, and the room of the arrow before each; none in a plain list.
     step: f32,
-    /// The room of a tick before each, kept on an item with none so their words stand level; none in a list without
-    /// ticks.
-    tick: f32,
+    /// The room of the ticks, kept on an item with none beside those with one.
+    ticks: &'a TickRoom,
 }
 
 impl RowsDrawn<'_> {
@@ -316,8 +339,8 @@ impl RowsDrawn<'_> {
         if item.extras.tick != ItemTick::Absent {
             return if tick_box(ui, item.extras.tick).clicked() { Pressed::Yes } else { Pressed::No };
         }
-        if self.tick > 0.0 {
-            let _kept = ui.allocate_exact_size(egui::Vec2::splat(self.tick), egui::Sense::hover());
+        if let Some(side) = self.ticks.before(item) {
+            let _kept = ui.allocate_exact_size(egui::Vec2::splat(side), egui::Sense::hover());
         }
         Pressed::No
     }

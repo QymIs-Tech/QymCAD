@@ -160,7 +160,7 @@ impl Panel<Ask> for TreePanel {
         let kept = self.search.kept(&seen.rows, &world.words);
         let searching = kept.contains(&qymcad_ui::Kept::Hidden);
         let caption = world.words.say_key(key!("act-rename"));
-        let sketches = SketchTicks::with(seen.made_of.clone(), read.hand_shown(), crate::scene::used_sketches(world));
+        let sketches = seen::sketch_ticks(world);
         let mut drawing = Drawing {
             program,
             doc,

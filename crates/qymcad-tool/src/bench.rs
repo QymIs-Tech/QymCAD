@@ -7,7 +7,9 @@
 
 use std::sync::Arc;
 
-use qymcad_doc::{AnyId, BodyRef, DocKey, DocView, Evaluation, Id, Refusal, Section, SectionChange, SketchRec};
+use qymcad_doc::{
+    AnyId, BodyRef, DocKey, DocView, Evaluation, Id, Refusal, Section, SectionChange, SketchRec, Visibility,
+};
 use qymcad_help::SectionId;
 use qymcad_notice::Notice;
 use qymcad_ops::{BodyCopy, ContextPath, DerivedFacts, OpRequest, SketchFreedom, TrialProbe};
@@ -385,6 +387,8 @@ pub struct BenchView<'a> {
     /// The words the person reads, in the language chosen ([`qymcad_phrase::ShownWords`]): what a name typed on a
     /// card is compared with, and what the names a workbench writes into a file are said in.
     pub words: &'a dyn qymcad_phrase::ShownWords,
+    /// The ticks of the sketches, read when asked: what a list of sketches of an add-on shows on its rows.
+    pub eyes: &'a dyn SketchEyes,
 }
 
 /// What a workbench lays in the view ([`Workbench::laid`]).
@@ -397,6 +401,16 @@ pub struct BenchLaid {
     /// The records of its section with no body in the view that an item of a list selects
     /// ([`crate::ItemExtras::selects`]): an operation, a setup. One gone from here leaves the selection.
     pub records: Vec<qymcad_doc::LaidRef>,
+    /// The sketches asked beside the shapes ([`qymcad_scene::LookAsk::Beside`]) that stand elsewhere in the CAD, each
+    /// carried onto the shape of its part: seen there and picked there.
+    pub carried: Vec<qymcad_scene::Carried>,
+}
+
+/// THE TICKS OF THE SKETCHES as the tree of the CAD shows them: whether a sketch stands in the view at rest, hidden by
+/// the person or, not ticked by them, by the operation made of it ([`qymcad_scene::SketchTicks`]).
+pub trait SketchEyes {
+    /// Whether `sketch` is ticked shown.
+    fn ticked(&self, sketch: Id<SketchRec>) -> Visibility;
 }
 
 /// A name typed for a record of an add-on.
@@ -464,6 +478,8 @@ pub enum BenchAsk {
     Pick(AnyId),
     /// Open a sketch for editing, as a double click on its row in the tree opens it.
     OpenSketch(Id<SketchRec>),
+    /// Show or hide an item by its tick, as the tick of its row in the tree does: view state of the document, no step.
+    HandShow(qymcad_scene::HandShown),
     /// Set a switch a workbench declares, as its chip on the path bar sets it: the toggle of a panel that stands for
     /// it.
     Switch(SwitchSet),

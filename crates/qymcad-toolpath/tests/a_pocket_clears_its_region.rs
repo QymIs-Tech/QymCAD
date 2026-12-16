@@ -95,7 +95,7 @@ fn cleared_as_it_should(case: &Case) -> Result<(), TestCaseError> {
     let stepover = Stepover::new(Length::mm(radius * case.share))
         .map_err(|refused| TestCaseError::fail(format!("a stepover within the radius refused: {refused:?}")))?;
     let job = PocketJob {
-        region: &region,
+        regions: std::slice::from_ref(&region),
         tool,
         heights: kit::heights(),
         step_down: kit::step_2(),
@@ -233,7 +233,7 @@ fn every_refusal_of_a_pocket_is_met_by_its_own_input_and_said_by_its_own_key() {
                 .expect("heights in order"),
         };
         let job = PocketJob {
-            region: &region,
+            regions: std::slice::from_ref(&region),
             tool: kit::mill_6(),
             heights,
             step_down: kit::step_2(),
@@ -247,4 +247,41 @@ fn every_refusal_of_a_pocket_is_met_by_its_own_input_and_said_by_its_own_key() {
         assert_eq!(refusal.tone(), Tone::Refusal, "{}: not said as a refusal", row.what);
         assert_eq!(refusal.phrase().key.text(), row.key, "{}: said by another key", row.what);
     }
+}
+
+/// A POCKET OF SEVERAL REGIONS CLEARS EACH BY ITSELF: the path is the paths of the regions alone one after another, and
+/// the cutter crosses from one to the next at the clearance, over the stock left between them.
+#[test]
+fn a_pocket_of_several_regions_clears_each_and_crosses_between_them_above_the_stock() {
+    let at = |x: f64, holes: Vec<Contour<usize>>| {
+        let c = [(0.0, 0.0), (30.0, 0.0), (30.0, 30.0), (0.0, 30.0)].map(|(u, v)| Point2 { x: x + u, y: v });
+        let side = |k: usize| TaggedEdge { curve: Curve::Line(Segment2 { from: c[k], to: c[(k + 1) % 4] }), tag: k };
+        Region { outer: Contour::new((0..4).map(side).collect()).expect("a square"), holes }
+    };
+    let island = kit::circle(Point2 { x: 65.0, y: 15.0 }, 4.0);
+    let regions = [at(0.0, Vec::new()), at(50.0, vec![island])];
+    let job = |regions: &[Region<usize>]| {
+        let job = PocketJob {
+            regions,
+            tool: kit::mill_6(),
+            heights: kit::heights(),
+            step_down: kit::step_2(),
+            stepover: Stepover::new(Length::mm(2.0)).expect("a stepover"),
+            stock_to_leave: Length::mm(0.0),
+            feeds: kit::feeds(),
+            direction: Direction::Climb,
+            spindle: SpindleTurn::Clockwise,
+        };
+        job.toolpath()
+    };
+    let both = job(&regions).expect("two regions");
+    let alone: Vec<_> = regions.iter().map(|one| job(std::slice::from_ref(one)).expect("one region")).collect();
+    let joined: Vec<_> = alone.iter().flat_map(|path| path.moves().iter().copied()).collect();
+    assert_eq!(both.moves(), joined.as_slice(), "the regions are not cleared as each alone");
+    for p in kit::samples(&both, &[MoveKind::Rapid, MoveKind::Retract]) {
+        let between = (30.0..50.0).contains(&p.x);
+        assert!(!between || p.z >= kit::heights().clearance() - tol::SAME_POINT.mm, "the cutter crosses at {p:?}");
+    }
+    let none = job(&[]).expect_err("no region");
+    assert_eq!(qymcad_phrase::Said::phrase(&none).key.text(), "toolpath-pocket-no-regions");
 }

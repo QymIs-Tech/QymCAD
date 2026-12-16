@@ -10,39 +10,36 @@
 //! [`crate::cuts`].
 
 use qymcad_cam::{
-    CamOperation, CamRefusal, ChainTaken, ContourSide, HeightAt, HeightFrom, OpRates, OperationId, OperationKind,
-    PartEntry,
+    CamOperation, CamRefusal, ContourSide, HeightAt, HeightFrom, OpRates, OperationId, OperationKind, PartEntry,
 };
-use qymcad_doc::{ElementOf, ItemRef, Refusal, TopoKind, ValueInput};
+use qymcad_doc::{Refusal, ValueInput};
 use qymcad_math::{Length, Point3, Unit3, tol};
 use qymcad_notice::Notice;
 use qymcad_phrase::{Arg, Key, Phrase, Tone, key};
-use qymcad_pick::{PickScope, WantKind, Wants};
 use qymcad_raster::OverlayList;
-use qymcad_select::{Picked, SubRef};
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxLayout, BoxPlace, CommandRow, Condition, ContextCase, ContextKind, Derived, Draft,
     Drives, Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldEntry, FieldKey, FieldOrigin, FieldSet,
     FieldSpec, FieldValue, Flow, Follow, FrameHooks, HandleItem, HandleKey, HandleKind, HandlePlace, HandleRate,
-    HandleSpec, HitAnswer, IconId, Lit, Made, ModeOutcome, Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey,
-    PreviewKind, ProductKind, ProductSet, RefusalKind, Remember, ReopenTarget, Reopens, Reset, SectionOutcome, Shown,
-    SlotFill, SlotKey, SlotSpec, SlotValue, SwitchCase, SwitchIs, SwitchKey, SwitchLook, SwitchSpec, TakenBy, Takes,
-    TakesBefore, Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, WorkbenchId, WrongAim, usual,
+    HandleSpec, HitAnswer, IconId, Lit, Made, ModeOutcome, Naming, OpCode, Outcome, Pick, PressAnswer, PressKey,
+    PreviewKind, ProductKind, ProductSet, RefusalKind, Remember, ReopenTarget, Reopens, SectionOutcome, Shown,
+    SlotFill, SlotKey, SwitchCase, SwitchIs, SwitchKey, SwitchLook, SwitchSpec, TakenBy, Tool, ToolContract, ToolRead,
+    ToolSpec, ToolStart, ToolState, WorkbenchId, WrongAim, usual,
 };
 use qymcad_value::Quantity;
 
 use crate::chain::{ChainRead, ChainSaid, SectionHeld, copy_drawn};
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
-use crate::cuts::{CHAIN, CutSort, DEPTH, DIAMETER, INSIDE, OperationAsked, STEP, STEPOVER, operation_asked};
+use crate::cuts::{CutSort, DEPTH, DIAMETER, INSIDE, OperationAsked, STEP, STEPOVER, operation_asked};
 use crate::kept::OwnSection;
-use crate::laid::copy_item;
 use crate::named::{RowSort, kind_of, record_of};
 use crate::op_bar::OpBar;
 use crate::op_layout::lay_in_sections;
 use crate::op_rates::Rates;
 use crate::path_view::path_in_world;
 use crate::section::{CamStep, told};
+use crate::taken::{CURVES, curve_cases, curves_slot, picks_of};
 use crate::tool_parts::{
     CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, bounded_spec, checked, drafted, section_draft,
 };
@@ -74,25 +71,15 @@ struct CutWords {
     hint: Key,
     /// What its slot asks for.
     ask: Key,
-    /// What a click on nothing says.
-    missed: Key,
 }
 
 /// The words of the tool of `sort`.
 fn words_of(sort: CutSort) -> CutWords {
     match sort {
-        CutSort::Contour => CutWords {
-            head: CONTOUR_HEAD,
-            hint: key!("cam-contour-hint"),
-            ask: key!("cam-contour-ask"),
-            missed: key!("cam-contour-missed"),
-        },
-        CutSort::Pocket => CutWords {
-            head: POCKET_HEAD,
-            hint: key!("cam-pocket-hint"),
-            ask: key!("cam-pocket-ask"),
-            missed: key!("cam-pocket-missed"),
-        },
+        CutSort::Contour => {
+            CutWords { head: CONTOUR_HEAD, hint: key!("cam-contour-hint"), ask: key!("cam-contour-ask") }
+        }
+        CutSort::Pocket => CutWords { head: POCKET_HEAD, hint: key!("cam-pocket-hint"), ask: key!("cam-pocket-ask") },
     }
 }
 /// The arrow down at the chain that drives the depth.
@@ -160,18 +147,17 @@ impl CutTool {
     ) -> Result<Option<Length>, Refusal> {
         let Some(cut) = op.kind.cut().filter(|cut| cut.heights.bottom != AT_CHAIN) else { return Ok(None) };
         let section = self.section.held_in(read.doc)?;
-        let refs = match (section.height_refs(op.setup, cut.chain), section.part(cut.chain.part)) {
+        let refs = match (section.height_refs(op.setup, cut.curves), section.part(cut.curves.part)) {
             (Err(CamRefusal::ChainNotOfCopy), Some(part)) => {
                 let held = SectionHeld { section: &section, own: &self.section };
-                let entry = PartEntry { id: cut.chain.part, part };
+                let entry = PartEntry { id: cut.curves.part, part };
                 if matches!(copy_drawn(entry, ChainRead::of_tool(read, held)), Err(ChainSaid::CopyDrawing)) {
                     return Err(told(&ChainSaid::CopyDrawing));
                 }
                 if let Ok(Some(Drafted { asked, held })) = self.drafted(state, read) {
-                    asked.kind.cut().and_then(|again| held.height_refs(asked.setup, again.chain).ok())
+                    asked.kind.cut().and_then(|again| held.height_refs(asked.setup, again.curves).ok())
                 } else {
-                    let kept = ChainTaken { imports: part.imports, ..cut.chain.clone() };
-                    section.height_refs(op.setup, &kept).ok()
+                    section.height_refs(op.setup, &cut.curves.as_of(part.imports)).ok()
                 }
             }
             (refs, _) => refs.ok(),
@@ -192,16 +178,17 @@ impl CutTool {
         derived.says.extend(self.bar.elsewhere(state, &held, op.setup));
         let laid = held.setup(asked.setup).and_then(|setup| held.measured(setup).ok());
         let cut = op.kind.cut();
-        let placed = cut.and_then(|cut| held.part(cut.chain.part)).map(|part| part.placed);
+        let placed = cut.and_then(|cut| held.part(cut.curves.part)).map(|part| part.placed);
         if let Some(laid) = laid
             && let Some(placed) = placed
             && let Some(cut) = cut
-            && let Ok(refs) = held.height_refs(asked.setup, cut.chain)
+            && let Ok(refs) = held.height_refs(asked.setup, cut.curves)
         {
-            let chain = cut.chain;
-            let plane = chain.plane.moved(placed);
-            let middle = chain.contour().ok().and_then(|contour| contour.centroid());
-            let centre = middle.map_or(plane.origin, |at| placed.point(chain.plane.lift(at)));
+            let curves = cut.curves;
+            let plane = curves.plane.moved(placed);
+            let regions = curves.regions().unwrap_or_default();
+            let middle = regions.first().and_then(|region| region.outer.centroid());
+            let centre = middle.map_or(plane.origin, |at| placed.point(curves.plane.lift(at)));
             let diameter = op.tool.diameter().mm;
             derived.defaults = vec![
                 FieldSet { field: self.depth.clone(), input: ValueInput::Literal(refs.depth(AT_CHAIN).mm) },
@@ -245,7 +232,7 @@ impl CutTool {
     /// A code of the tool, its slot, fields, switch, handle or operation is no code: a fault of this crate's own data.
     pub(crate) fn new(bench: &WorkbenchId, section: &OwnSection, sort: CutSort) -> Result<CutTool, KitFault> {
         let words = words_of(sort);
-        let chain = SlotKey::new(CHAIN)?;
+        let chain = SlotKey::new(CURVES)?;
         let depth = FieldKey::new(DEPTH)?;
         let diameter = FieldKey::new(DIAMETER)?;
         let step = FieldKey::new(STEP)?;
@@ -279,7 +266,7 @@ impl CutTool {
             modes: Vec::new(),
             switches,
             presses: Vec::new(),
-            slots: vec![chain_slot(&chain, words.ask)],
+            slots: vec![curves_slot(&chain, words.ask)],
             fields,
             handles: vec![HandleSpec::of_command(&depth_arrow, HandleKind::Arrow, Drives::Field(depth.clone()))],
             ends: Ends::ApplyCancel,
@@ -326,30 +313,6 @@ impl CutTool {
     pub(crate) fn command(&self) -> Result<CommandRow, KitFault> {
         let words = words_of(self.sort);
         bar_row(&self.spec, &BarCommand { head: words.head, hint: words.hint, group: CamGroup::Mill })
-    }
-
-    /// THE EDGES A CUT KEEPS AS PICKS, each on its copy: picked again, they make its chains again - of a pocket, the
-    /// loops inside its outline its islands.
-    fn picks_of(&self, kind: &OperationKind) -> Vec<SlotValue> {
-        let picked = |part: qymcad_cam::PartCopyId, edges: &[qymcad_cam::ChainEdge]| {
-            let copy = copy_item(&self.section, part);
-            let of_edge = |edge: &qymcad_cam::ChainEdge| {
-                let sub = SubRef::on(ElementOf::Laid(copy), TopoKind::Edge, edge.name);
-                SlotValue::Item(Picked { item: ItemRef::Laid(copy), sub: Some(sub) })
-            };
-            edges.iter().map(of_edge).collect::<Vec<SlotValue>>()
-        };
-        match kind {
-            OperationKind::Contour(record) => {
-                record.chains.iter().flat_map(|chain| picked(chain.part, &chain.edges)).collect()
-            }
-            OperationKind::Pocket(record) => {
-                let part = record.outline.part;
-                let round = record.islands.iter().flat_map(|island| picked(part, &island.edges));
-                picked(part, &record.outline.edges).into_iter().chain(round).collect()
-            }
-            OperationKind::Drill(_) | OperationKind::Engrave(_) => Vec::new(),
-        }
     }
 
     /// THE REQUEST THE TOOL HOLDS NOW, by the one making of the request of a tool of the section
@@ -444,24 +407,6 @@ fn inside_switch(inside: &SwitchKey) -> SwitchSpec {
     }
 }
 
-/// The slot of the chain, asking with `ask`: a flat face of a copy or its edges; what was selected before the command
-/// is taken at once.
-fn chain_slot(chain: &SlotKey, ask: Key) -> SlotSpec {
-    SlotSpec {
-        key: chain.clone(),
-        ask: builtin(ask),
-        readout: builtin(key!("opt-selected-n")),
-        wants: Wants { kinds: vec![WantKind::Face, WantKind::Edge, WantKind::Laid], scope: PickScope::AnyVisible },
-        rows: Vec::new(),
-        takes: Takes::Many { max: None },
-        need: Need::Required,
-        before: TakesBefore::FromSelection,
-        reset: Reset::Offered,
-        shown: Shown::Always,
-        picks: Shown::Always,
-    }
-}
-
 impl Tool for CutTool {
     fn spec(&self) -> &ToolSpec {
         &self.spec
@@ -514,9 +459,10 @@ impl Tool for CutTool {
         let op = record_of::<OperationId>(item)
             .and_then(|named| section.operation(named.id))
             .ok_or_else(|| target.gone())?;
+        let picks = op.kind.curves().iter().flat_map(|curves| picks_of(&self.section, curves)).collect();
         let mut state = usual::reopen_state(&self.spec, read.settings);
         state.editing = Editing::AddOn(item);
-        state.slots.insert(self.chain.clone(), SlotFill::of(self.picks_of(&op.kind)));
+        state.slots.insert(self.chain.clone(), SlotFill::of(picks));
         let kept = |number: f64| FieldEntry::of_input(&ValueInput::Literal(number), FieldOrigin::Reopened);
         let tool = section.tool(op.tool).ok_or_else(|| target.gone())?;
         state.fields.insert(self.diameter.clone(), kept(tool.diameter().mm));
@@ -549,8 +495,7 @@ impl Tool for CutTool {
 impl FrameHooks for CutTool {
     /// A click on nothing is refused in words, the tool staying in hand.
     fn missed(&self, _state: &ToolState) -> Option<Refusal> {
-        let missed = words_of(self.sort).missed;
-        Some(Refusal::said(Phrase::new(missed), qymcad_doc::RefusalPlace::Whole))
+        Some(crate::taken::curves_missed())
     }
 }
 
@@ -609,7 +554,7 @@ impl CutTool {
             upstream: None,
             dependency: None,
             contexts: vec![ContextCase { context: ContextKind::RootPart, outcome: ModeOutcome::Builds(made) }],
-            curves: Vec::new(),
+            curves: curve_cases(),
             budget: CONTRACT_BUDGET,
             skips: Vec::new(),
         })

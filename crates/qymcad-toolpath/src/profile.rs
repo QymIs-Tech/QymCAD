@@ -55,13 +55,20 @@ pub enum Direction {
     Conventional,
 }
 
+/// A chain and where the cutter runs relative to it.
+#[derive(Clone, Debug)]
+pub struct SidedChain<T: Copy> {
+    /// The chain.
+    pub chain: Contour<T>,
+    /// Where the cutter runs.
+    pub side: Side,
+}
+
 /// What a 2D profile is asked with.
 #[derive(Clone, Copy, Debug)]
 pub struct ProfileJob<'a, T: Copy> {
-    /// The chains to run along, in the order cut.
-    pub chains: &'a [Contour<T>],
-    /// Where the cutter runs relative to them.
-    pub side: Side,
+    /// The chains to run along, each on its side, in the order cut.
+    pub chains: &'a [SidedChain<T>],
     /// The cutter.
     pub tool: FlatEndMill,
     /// The heights.
@@ -81,6 +88,23 @@ pub struct ProfileJob<'a, T: Copy> {
     pub direction: Direction,
     /// The way the spindle turns, which decides the way round for a direction.
     pub spindle: SpindleTurn,
+}
+
+/// How far the cutter's centre keeps from the chains of a job.
+#[derive(Clone, Copy)]
+struct Keep {
+    /// From a chain it runs beside: its radius and the stock.
+    beside: f64,
+}
+
+impl Keep {
+    /// From a chain cut on `side`: nothing on the chain.
+    fn of(self, side: Side) -> f64 {
+        match side {
+            Side::On => 0.0,
+            Side::Outside | Side::Inside | Side::Left | Side::Right => self.beside,
+        }
+    }
 }
 
 /// The chain as it is offset: closed chains asked by outside or inside turned counter-clockwise, so the outside is
@@ -149,7 +173,7 @@ impl<T: Copy> ProfileJob<'_, T> {
     }
 
     /// The band the leads are checked against; `None` where both leads are direct and there is nothing to check.
-    fn band(&self, keep: f64) -> Result<Option<Band<'_, T>>, ProfileRefusal> {
+    fn band(&self, keep: Keep) -> Result<Option<Band<'_, T>>, ProfileRefusal> {
         match (self.leads.lead_in, self.leads.lead_out) {
             (Lead::Direct, Lead::Direct) => Ok(None),
             (Lead::Straight(_) | Lead::Arc(_), _) | (_, Lead::Straight(_) | Lead::Arc(_)) => {
@@ -158,38 +182,38 @@ impl<T: Copy> ProfileJob<'_, T> {
         }
     }
 
-    /// How far the cutter's centre keeps from the chains: its radius and the stock for a side, nothing on the chain.
-    fn keep(&self) -> Result<f64, ProfileRefusal> {
+    /// How far the cutter's centre keeps from the chains: its radius and the stock for a side, nothing on the chain. A
+    /// stock and a lead are refused where any chain is run on, which leaves neither.
+    fn keep(&self) -> Result<Keep, ProfileRefusal> {
         let stock = self.stock_to_leave;
         if !stock.mm.is_finite() {
             return Err(ProfileRefusal::Input(InputRefusal::NotFinite));
         }
-        match self.side {
-            Side::On => {
-                if stock.mm.abs() > tol::SAME_POINT.mm {
-                    return Err(ProfileRefusal::StockOnCentreline { stock });
-                }
-                let direct = matches!((self.leads.lead_in, self.leads.lead_out), (Lead::Direct, Lead::Direct));
-                if !direct {
-                    return Err(ProfileRefusal::LeadOnCentreline);
-                }
-                Ok(0.0)
+        if self.chains.iter().any(|one| one.side == Side::On) {
+            if stock.mm.abs() > tol::SAME_POINT.mm {
+                return Err(ProfileRefusal::StockOnCentreline { stock });
             }
-            Side::Outside | Side::Inside | Side::Left | Side::Right => {
-                crate::cut::keep_beside(self.tool, stock).map_err(ProfileRefusal::Input)
+            let direct = matches!((self.leads.lead_in, self.leads.lead_out), (Lead::Direct, Lead::Direct));
+            if !direct {
+                return Err(ProfileRefusal::LeadOnCentreline);
             }
         }
+        if self.chains.iter().all(|one| one.side == Side::On) {
+            return Ok(Keep { beside: 0.0 });
+        }
+        crate::cut::keep_beside(self.tool, stock).map(|beside| Keep { beside }).map_err(ProfileRefusal::Input)
     }
 
     /// The chain turned for its side, and the side the cutter stands on.
-    fn laying(&self, index: usize, chain: &Contour<T>) -> Result<Laying<T>, ProfileRefusal> {
+    fn laying(index: usize, sided: &SidedChain<T>) -> Result<Laying<T>, ProfileRefusal> {
+        let SidedChain { chain, side } = sided;
         let closed_only = |stand: OffsetSide| match chain.closure() {
             Closure::Closed => {
                 Ok(Laying { base: chain.canonical(Winding::CounterClockwise), stand: Stand::Beside(stand) })
             }
             Closure::Open => Err(ProfileRefusal::SideOfOpenChain { chain: index }),
         };
-        match self.side {
+        match side {
             Side::Outside => closed_only(OffsetSide::Right),
             Side::Inside => closed_only(OffsetSide::Left),
             Side::Left => Ok(Laying { base: chain.clone(), stand: Stand::Beside(OffsetSide::Left) }),
@@ -200,13 +224,13 @@ impl<T: Copy> ProfileJob<'_, T> {
 
     /// The courses the cutter runs for one chain: one per loop or run of its offset, each in the way the direction
     /// asks, a closed one begun at the middle of its longest piece.
-    fn courses(&self, index: usize, chain: &Contour<T>, keep: f64) -> Result<Vec<Course>, ProfileRefusal> {
-        let laying = self.laying(index, chain)?;
+    fn courses(&self, index: usize, sided: &SidedChain<T>, keep: Keep) -> Result<Vec<Course>, ProfileRefusal> {
+        let laying = Self::laying(index, sided)?;
         let laid: Vec<Contour<T>> = match laying.stand {
             Stand::Over => vec![laying.base.clone()],
             Stand::Beside(side) => laying
                 .base
-                .offset_joined(Offset { distance: Length::mm(keep), side }, LineJoints::Rounded)
+                .offset_joined(Offset { distance: Length::mm(keep.of(sided.side)), side }, LineJoints::Rounded)
                 .map_err(|cause| match cause {
                     OffsetRefusal::PastRadius { .. } | OffsetRefusal::CollapsesToNothing => {
                         ProfileRefusal::ToolTooBig { chain: index, diameter: self.tool.diameter().length() }

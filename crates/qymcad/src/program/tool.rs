@@ -316,6 +316,7 @@ impl Program {
                     self.ask_delete_of(records.into_iter().map(ItemRef::Record).collect());
                 }
                 BenchAsk::Pick(record) => self.row_picked(record),
+                BenchAsk::HandShow(tick) => self.world.session.hand_show(tick),
                 BenchAsk::OpenSketch(sketch) => self.sketch_scope(SketchScopeChange::Enter(sketch)),
                 BenchAsk::Switch(set) => {
                     self.answer(crate::Ask::Switch(crate::ask::SwitchAsk { switch: set.switch, lit: set.lit }));
@@ -499,6 +500,7 @@ pub(crate) fn with_views<R>(
         numbers: *world.words.numbers(),
         settings: &world.tool_settings,
         words: &world.words,
+        eyes: world,
     };
     act(&host, &bench)
 }

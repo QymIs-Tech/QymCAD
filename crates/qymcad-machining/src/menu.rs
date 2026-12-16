@@ -171,6 +171,7 @@ impl PlanMenu {
     /// The entries of an operation or of a manual step.
     fn row(&self, over: &MenuOver<'_>, row: Named<OperationId>) -> Vec<MenuItem> {
         let mut items = self.changed(item_of(row));
+        items.extend(self.taken_again(over, row));
         items.push(self.elsewhere(over));
         items.extend(self.used(over, SuppressWords::Rows));
         let Some(op) = over.section.operation(row.id) else { return items };
@@ -179,6 +180,19 @@ impl PlanMenu {
         let old = over.read.old_copy(OperationEntry { id: row.id, op });
         items.extend(self.written(old.map(|old| old.phrase)));
         items
+    }
+
+    /// The entry that takes the curves of an operation again, while the sketch they are of changed or their part was
+    /// brought in again since.
+    fn taken_again(&self, over: &MenuOver<'_>, row: Named<OperationId>) -> Option<MenuItem> {
+        let op = over.section.operation(row.id)?;
+        let old = OperationEntry { id: row.id, op };
+        if op.kind.curves().is_empty() || (!over.section.lies_on_old_copy(op) && over.read.sketch_moved(old).is_none())
+        {
+            return None;
+        }
+        let ask = request_on(&self.bench, CamStep::TakeAgain, vec![put_of(row)?]);
+        asking(key!("cam-take-again"), ask.map(BenchAsk::Section))
     }
 
     /// The entries of several things selected: those that work on all of them.

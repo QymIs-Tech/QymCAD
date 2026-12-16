@@ -25,6 +25,8 @@ pub(crate) struct LaidNow {
     pub(crate) waiting: Vec<qymcad_doc::LaidRef>,
     /// The records of the add-on with no body that are selected by their rows.
     pub(crate) records: Vec<qymcad_doc::LaidRef>,
+    /// The sketches carried onto what is laid.
+    pub(crate) carried: Vec<qymcad_scene::Carried>,
     /// Whose bodies they are.
     pub(crate) by: LaidBy,
 }
@@ -140,6 +142,7 @@ pub(crate) fn laid_now(world: &World, hand: InHand<'_>) -> LaidNow {
         }
         now.plate = now.plate.or(laid.plate);
         now.records.extend(laid.records);
+        now.carried.extend(laid.carried);
     }
     now
 }

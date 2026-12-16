@@ -4,8 +4,9 @@
 use std::sync::Arc;
 
 use qymcad_cam::{
-    Bring, CamOp, CamSection, CamTool, ChainEdge, ChainTaken, ContourRecord, CopyHeld, ImportAsk, Made, OperationDraft,
-    OperationId, OperationKind, PartCopyId, PartSource, RecordOp, SECTION_VERSION, Setup, SetupAsk, SetupId, apply,
+    Bring, CamOp, CamSection, CamTool, ContourRecord, CopyHeld, CopyPick, CopyTaken, CurveRun, CurvesFrom, CurvesTaken,
+    ImportAsk, Made, OperationDraft, OperationId, OperationKind, PartCopyId, PartSource, RecordOp, SECTION_VERSION,
+    Setup, SetupAsk, SetupId, apply,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, IdAlloc, Name, NameId};
@@ -83,20 +84,17 @@ pub(crate) fn span(corner: Point3, size: Vec3) -> Span3 {
 }
 
 /// A closed square chain on `part`, or three sides of it.
-pub(crate) fn chain(part: PartCopyId, sides: usize) -> ChainTaken {
+pub(crate) fn chain(part: PartCopyId, sides: usize) -> CurvesTaken {
     let c = [
         Point2 { x: 0.0, y: 0.0 },
         Point2 { x: 20.0, y: 0.0 },
         Point2 { x: 20.0, y: 20.0 },
         Point2 { x: 0.0, y: 20.0 },
     ];
-    let edges = (0..sides)
-        .map(|k| ChainEdge {
-            name: ron::from_str::<NameId>(&format!("(hash: {k})")).expect("a name"),
-            curve: Curve::Line(Segment2 { from: c[k], to: c[(k + 1) % 4] }),
-        })
-        .collect();
-    ChainTaken { part, imports: 1, plane: Frame3::WORLD, edges }
+    let name = |k: usize| ron::from_str::<NameId>(&format!("(hash: {k})")).expect("a name");
+    let curves = (0..sides).map(|k| Curve::Line(Segment2 { from: c[k], to: c[(k + 1) % 4] })).collect();
+    let copy = CopyTaken { imports: 1, picked: CopyPick::Edges((0..sides).map(name).collect()) };
+    CurvesTaken { part, plane: Frame3::WORLD, runs: vec![CurveRun { curves }], from: CurvesFrom::Copy(copy) }
 }
 
 /// A section with parts each on a setup of its own.

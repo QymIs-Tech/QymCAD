@@ -5,7 +5,7 @@ use qymcad_curve2::{Arc2, Bulge, Closure, Contour, Curve, EllipseArc2, Segment2,
 use qymcad_math::{Angle, Length, Point2, Point3, Vec2, ring_area, tol};
 use qymcad_toolpath::{
     Course, Direction, Entry, Feed, FeedTable, FlatEndMill, FlatEndMillSize, Heights, HeightsSpec, Lead, LeadSize,
-    Leads, Motion, MoveKind, ProfileJob, Side, SpindleTurn, Start, StepDown, Toolpath,
+    Leads, Motion, MoveKind, ProfileJob, Side, SidedChain, SpindleTurn, Start, StepDown, Toolpath,
 };
 
 /// A shape a profile is run round, by name.
@@ -165,12 +165,16 @@ pub(crate) fn direct() -> Leads {
     Leads { lead_in: Lead::Direct, lead_out: Lead::Direct }
 }
 
+/// Every one of `chains` cut on `side`.
+pub(crate) fn sided(chains: &[Contour<usize>], side: Side) -> Vec<SidedChain<usize>> {
+    chains.iter().map(|chain| SidedChain { chain: chain.clone(), side }).collect()
+}
+
 /// The plain job over `chains`: the 6 mm cutter, the heights above, 2 mm a pass, no stock, the spindle clockwise; a
 /// probe of the other spindle sets it on the job.
-pub(crate) fn job(chains: &[Contour<usize>], side: Side, direction: Direction, leads: Leads) -> ProfileJob<'_, usize> {
+pub(crate) fn job(chains: &[SidedChain<usize>], direction: Direction, leads: Leads) -> ProfileJob<'_, usize> {
     ProfileJob {
         chains,
-        side,
         tool: mill_6(),
         heights: heights(),
         step_down: step_2(),

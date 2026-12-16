@@ -17,6 +17,8 @@ use crate::{Approximation, Arc2, BSpline, Closure, Curve, EllipseArc2, Ends2, Me
 mod chain;
 mod region;
 
+pub use region::{LoopsRefusal, regions_by_depth};
+
 /// How far and to which side to lay a curve.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Offset {

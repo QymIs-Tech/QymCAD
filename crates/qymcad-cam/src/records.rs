@@ -91,11 +91,11 @@ pub enum RecordOp {
     /// Make a setup the one new work goes into ([`CamSection::active_setup`]).
     ActivateSetup(SetupId),
     /// Add an operation after the last, its tool found in the table or put in.
-    AddOperation(OperationDraft),
+    AddOperation(Box<OperationDraft>),
     /// Add operations after the last, in their order, as one step: the drillings of the holes found on a part.
     AddOperations(Vec<OperationDraft>),
     /// Change an operation.
-    ChangeOperation(OperationChangeAsk),
+    ChangeOperation(Box<OperationChangeAsk>),
     /// Add a manual step after the last row of the plan.
     AddManual(ManualStep),
     /// Change a manual step.
@@ -385,8 +385,8 @@ impl CamSection {
     }
 
     /// WHY THE ROW `row` MAY NOT STAND IN THE SETUP `setup`, its own or another: the tool of an operation not held in
-    /// the table, its name, its record ([`CamSection::record_refused`]), its chains of this copy or of one before; the setup
-    /// not held.
+    /// the table, its name, its record ([`CamSection::record_refused`]), its chains of this copy or of one before; the
+    /// setup not held.
     pub(crate) fn row_refused(&self, row: &PlanRow, setup: SetupId) -> Option<CamRefusal> {
         let PlanRow::Operation(op) = row else { return self.stands_refused(setup) };
         let Some(tool) = self.tool(op.tool) else { return Some(CamRefusal::NoSuchTool { tool: op.tool }) };
@@ -419,7 +419,7 @@ impl CamSection {
             return Some(CamRefusal::Value { value });
         }
         op.kind
-            .shape_refused(op.tool)
+            .shape_refused(op.tool, age)
             .or_else(|| op.kind.values_refused(op.tool).map(|value| CamRefusal::Value { value }))
     }
 }

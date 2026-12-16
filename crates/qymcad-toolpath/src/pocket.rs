@@ -23,8 +23,8 @@ const MOST_RINGS: usize = 1000;
 /// A 2D pocket asked.
 #[derive(Clone, Copy, Debug)]
 pub struct PocketJob<'a, T: Copy> {
-    /// The region cleared: its outline and its islands, in the plane of the cut.
-    pub region: &'a Region<T>,
+    /// The regions cleared, each its outline and its islands, in the plane of the cut, in the order cut.
+    pub regions: &'a [Region<T>],
     /// The cutter.
     pub tool: FlatEndMill,
     /// The heights.
@@ -44,7 +44,7 @@ pub struct PocketJob<'a, T: Copy> {
 }
 
 impl<T: Copy> PocketJob<'_, T> {
-    /// THE TOOLPATH OF THE POCKET: the region shrunk by the cutter's radius and the stock, then by every stepover more
+    /// THE TOOLPATH OF THE POCKET, region after region, the cutter up at the clearance between them: the region shrunk by the cutter's radius and the stock, then by every stepover more
     /// until nothing is left; at every level from the top down, each loop of every ring run from the innermost ring
     /// out - an outline with the cutter on its inside, an island with the cutter outside it - the way round the
     /// direction asks. The cutter goes down a ramp along an innermost loop and crosses from ring to ring on the floor
@@ -53,32 +53,38 @@ impl<T: Copy> PocketJob<'_, T> {
     ///
     /// # Errors
     ///
-    /// [`PocketRefusal::Input`] with [`InputRefusal::DeeperThanFlutes`], [`InputRefusal::StepoverPastRadius`] or
+    /// [`PocketRefusal::NoRegions`] for no region; [`PocketRefusal::Input`] with [`InputRefusal::DeeperThanFlutes`], [`InputRefusal::StepoverPastRadius`] or
     /// [`InputRefusal::StockPastTool`] for values the pocket cannot take;
-    /// [`PocketRefusal::ToolTooBig`] where nothing of the region is left for the cutter;
+    /// [`PocketRefusal::ToolTooBig`] where nothing of a region is left for the cutter;
     /// [`PocketRefusal::TooManyRings`] for a stepover far too small; [`PocketRefusal::Input`] for too many passes;
     /// [`PocketRefusal::Offset`], [`PocketRefusal::PieceNotLaid`] and [`PocketRefusal::Move`] for a fault of the
     /// strategy.
     pub fn toolpath(&self) -> Result<Toolpath, PocketRefusal> {
+        if self.regions.is_empty() {
+            return Err(PocketRefusal::NoRegions);
+        }
         self.tool.reaches(self.heights.depth()).map_err(PocketRefusal::Input)?;
         self.stepover.fits(self.tool).map_err(PocketRefusal::Input)?;
         let keep = crate::cut::keep_beside(self.tool, self.stock_to_leave).map_err(PocketRefusal::Input)?;
         let levels = layers(self.heights, self.step_down).map_err(PocketRefusal::Input)?;
-        let visits = turns(self.rings(keep)?, self.stepover.length()).ok_or(PocketRefusal::PieceNotLaid)?;
         let mut writer = ToolpathWriter::new(self.feeds);
-        self.cut(&mut writer, &visits, &levels).map_err(PocketRefusal::Move)?;
+        for region in self.regions {
+            let rings = self.rings(region, keep)?;
+            let visits = turns(rings, self.stepover.length()).ok_or(PocketRefusal::PieceNotLaid)?;
+            self.cut(&mut writer, &visits, &levels).map_err(PocketRefusal::Move)?;
+        }
         Ok(writer.finish())
     }
 
-    /// The loops of every ring, the outermost ring first: the region shrunk by `keep`, then by every stepover more. A
+    /// The loops of every ring of `region`, the outermost ring first: the region shrunk by `keep`, then by every stepover more. A
     /// piece of the region the ring round it clears whole has no loop of its own: one so narrow that no place of it
     /// stands further from that ring than the radius - a loop too small to go down a ramp along.
-    fn rings(&self, keep: f64) -> Result<Vec<Vec<Vec<Piece>>>, PocketRefusal> {
+    fn rings(&self, region: &Region<T>, keep: f64) -> Result<Vec<Vec<Vec<Piece>>>, PocketRefusal> {
         let mut by_ring: Vec<Vec<Vec<Piece>>> = Vec::new();
         let cleared = 2.0 * (self.tool.radius().mm - self.stepover.length().mm);
         for place in 0..=MOST_RINGS {
             let distance = keep + self.stepover.length().mm * f64::from(qymcad_value::count32(place));
-            let shrunk = self.region.shrunk(Length::mm(distance)).map_err(PocketRefusal::Offset)?;
+            let shrunk = region.shrunk(Length::mm(distance)).map_err(PocketRefusal::Offset)?;
             if shrunk.is_empty() {
                 if by_ring.is_empty() {
                     return Err(PocketRefusal::ToolTooBig { diameter: self.tool.diameter().length() });
@@ -178,6 +184,8 @@ struct Entering<'a> {
 /// Why a pocket was not laid.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PocketRefusal {
+    /// No region was given.
+    NoRegions,
     /// Nothing of the region is left for a cutter of this diameter.
     ToolTooBig {
         /// The diameter.

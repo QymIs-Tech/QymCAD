@@ -73,7 +73,12 @@ pub(crate) fn laid(view: &BenchView<'_>, own: &OwnSection) -> BenchLaid {
     let machine = active.and_then(|entry| {
         machine_of(&entry.setup.kit, KitAt { setup: entry.id, sides: Some(sides), shelves: view.shelves })
     });
-    BenchLaid { shapes, plate: table_under(side, machine.as_ref()), records: records(&section) }
+    BenchLaid {
+        shapes,
+        plate: table_under(side, machine.as_ref()),
+        records: records(&section),
+        carried: crate::sketch_rows::carried(view, &section),
+    }
 }
 
 /// The setups and the rows of the plan of `section` as the items their rows select.

@@ -20,7 +20,7 @@ use qymcad_toolpath::{
 #[expect(dead_code, reason = "each probe of the toolpath takes what it needs of the shared kit")]
 #[path = "common/kit.rs"]
 mod kit;
-use kit::{circle, direct, feeds, job, open_ell, square};
+use kit::{circle, direct, feeds, job, open_ell, sided, square};
 
 /// A refusal reached, the key it must say itself by and its tone.
 struct Reached {
@@ -323,17 +323,23 @@ fn profile_cases() -> Vec<Reached> {
     let shallow_tool =
         FlatEndMill::new(FlatEndMillSize { diameter: Length::mm(6.0), flutes: 2, flute_length: Length::mm(5.0) })
             .expect("a mill");
-    let with =
-        |chains: &[Contour<usize>], side: Side, leads: Leads| job(chains, side, Direction::Climb, leads).toolpath();
-    let mut stocked_on = job(&block, Side::On, Direction::Climb, direct());
+    let with = |chains: &[Contour<usize>], side: Side, leads: Leads| {
+        job(&sided(chains, side), Direction::Climb, leads).toolpath()
+    };
+    let laid = sided(&block, Side::On);
+    let mut stocked_on = job(&laid, Direction::Climb, direct());
     stocked_on.stock_to_leave = Length::mm(0.5);
-    let mut eaten = job(&block, Side::Outside, Direction::Climb, direct());
+    let laid = sided(&block, Side::Outside);
+    let mut eaten = job(&laid, Direction::Climb, direct());
     eaten.stock_to_leave = Length::mm(-3.0);
-    let mut unknown = job(&block, Side::Outside, Direction::Climb, direct());
+    let laid = sided(&block, Side::Outside);
+    let mut unknown = job(&laid, Direction::Climb, direct());
     unknown.stock_to_leave = Length::mm(f64::NAN);
-    let mut shallow = job(&block, Side::Outside, Direction::Climb, direct());
+    let laid = sided(&block, Side::Outside);
+    let mut shallow = job(&laid, Direction::Climb, direct());
     shallow.tool = shallow_tool;
-    let mut fine = job(&block, Side::Outside, Direction::Climb, direct());
+    let laid = sided(&block, Side::Outside);
+    let mut fine = job(&laid, Direction::Climb, direct());
     fine.heights =
         Heights::new(HeightsSpec { clearance: 10.0, retract: 3.0, top: 0.0, bottom: -19.0 }).expect("heights");
     fine.step_down = StepDown::new(Length::mm(0.001)).expect("a step");
@@ -404,14 +410,15 @@ fn every_refusal_is_reached_by_an_input_and_says_its_own_key() {
 #[test]
 fn a_profile_refusal_is_the_one_asked_not_merely_some_refusal() {
     let small = [circle(Point2 { x: 0.0, y: 0.0 }, 2.0)];
-    let refused = job(&small, Side::Inside, Direction::Climb, direct()).toolpath();
+    let refused = job(&sided(&small, Side::Inside), Direction::Climb, direct()).toolpath();
     assert_eq!(refused, Err(ProfileRefusal::ToolTooBig { chain: 0, diameter: Length::mm(6.0) }));
     let block = [square(30.0)];
     let long = Lead::Straight(LeadSize::new(Length::mm(25.0)).expect("a lead"));
     let refused =
-        job(&block, Side::Inside, Direction::Climb, Leads { lead_in: Lead::Direct, lead_out: long }).toolpath();
+        job(&sided(&block, Side::Inside), Direction::Climb, Leads { lead_in: Lead::Direct, lead_out: long }).toolpath();
     assert_eq!(refused, Err(ProfileRefusal::LeadHitsPart { chain: 0 }));
-    let mut unknown = job(&block, Side::Outside, Direction::Climb, direct());
+    let laid = sided(&block, Side::Outside);
+    let mut unknown = job(&laid, Direction::Climb, direct());
     unknown.stock_to_leave = Length::mm(f64::NAN);
     assert_eq!(unknown.toolpath(), Err(ProfileRefusal::Input(InputRefusal::NotFinite)));
     let fed = ToolpathWriter::new(feeds())

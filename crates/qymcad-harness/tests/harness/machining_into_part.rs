@@ -6,7 +6,7 @@
 //! the edges of the part through the stock.
 
 use qymcad_harness::{Fixture, RunEnds, RunOn, words_of};
-use qymcad_math::Point3;
+use qymcad_math::{Point2, Point3};
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_tool::kit::BLOCK;
 use qymcad_tool::{Aim, FieldKey, code};
@@ -178,7 +178,7 @@ const SHELF: f64 = OVER + 10.0;
 fn with_a_rail(driver: &mut qymcad_harness::Driver) {
     let shelf = Aim::Face(Point3 { x: 5.0, y: 5.0, z: BLOCK.height });
     qymcad_harness::sketch_on(driver, shelf).expect("a sketch on the shelf");
-    let corner = |x, y| qymcad_math::Point2 { x, y };
+    let corner = |x, y| Point2 { x, y };
     let rail = qymcad_harness::Corners { from: corner(1.0, 21.0), to: corner(39.0, 25.0) };
     qymcad_harness::rectangle(driver, rail).expect("the rail drawn");
     driver.finish_open().expect("the sketch finished");
@@ -245,7 +245,7 @@ fn a_pocket_through_a_pin_alone_in_the_middle_says_so() {
     Fixture::Block.build(&mut driver).expect("the block");
     let top = Aim::Face(Point3 { x: 5.0, y: 5.0, z: BLOCK.height });
     qymcad_harness::sketch_on(&mut driver, top).expect("a sketch on the top");
-    let corner = |x, y| qymcad_math::Point2 { x, y };
+    let corner = |x, y| Point2 { x, y };
     let pin = qymcad_harness::Corners { from: corner(17.0, 15.0), to: corner(18.0, 16.0) };
     qymcad_harness::rectangle(&mut driver, pin).expect("the pin drawn");
     driver.finish_open().expect("the sketch finished");
@@ -258,7 +258,7 @@ fn a_pocket_through_a_pin_alone_in_the_middle_says_so() {
     qymcad_harness::run_on(&mut driver, setup).expect("the part set up");
     driver.clear_selection().expect("the selection let go");
     let pocket = driver.tool(qymcad::harness::MACHINING, code!("pocket")).expect("the pocket");
-    let edge = |x, y| Aim::Edge(Point3 { x, y, z: BLOCK.height });
+    let edge = |x, y| Aim::Edge(BLOCK.on_top(Point2 { x, y }));
     let (x, y) = (BLOCK.width, BLOCK.depth);
     let edges = vec![edge(x / 4.0, 0.0), edge(x, y / 4.0), edge(x / 4.0, y), edge(0.0, y / 4.0)];
     let mut using = qymcad_harness::ToolUse::of(pocket, edges, Vec::new());

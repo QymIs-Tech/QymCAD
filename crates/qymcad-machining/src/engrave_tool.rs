@@ -8,26 +8,24 @@
 //! section, read by [`crate::engraves`].
 
 use qymcad_cam::{HeightFrom, OpRates, OperationId, OperationKind};
-use qymcad_doc::{ItemRef, Refusal, ValueInput};
+use qymcad_doc::{Refusal, ValueInput};
 use qymcad_notice::Notice;
 use qymcad_phrase::key;
-use qymcad_pick::{PickScope, SketchKind, WantKind, Wants};
 use qymcad_raster::OverlayList;
-use qymcad_select::Picked;
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
-    After, AfterApply, Aim, Back, BoxLayout, BoxPlace, CommandRow, Condition, ContextCase, ContextKind, CurveCase,
-    CurveKind, Derived, Draft, Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldEntry, FieldKey, FieldOrigin,
-    FieldSet, FieldSpec, FieldValue, FixtureCase, Flow, Follow, FrameHooks, HitAnswer, IconId, Made, ModeOutcome,
-    Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey, PreviewKind, ProductKind, ProductSet, RefusalKind,
-    Remember, ReopenTarget, Reopens, Reset, SectionOutcome, Shown, SlotFill, SlotKey, SlotSpec, SlotValue, TakenBy,
-    Takes, TakesBefore, Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, WorkbenchId, WrongAim, usual,
+    After, AfterApply, Aim, Back, BoxLayout, BoxPlace, CommandRow, Condition, ContextCase, ContextKind, Derived, Draft,
+    Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldEntry, FieldKey, FieldOrigin, FieldSet, FieldSpec,
+    FieldValue, FixtureCase, Flow, Follow, FrameHooks, HitAnswer, IconId, Made, ModeOutcome, Naming, OpCode, Outcome,
+    Pick, PressAnswer, PressKey, PreviewKind, ProductKind, ProductSet, RefusalKind, Remember, ReopenTarget, Reopens,
+    SectionOutcome, Shown, SlotFill, SlotKey, TakenBy, Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState,
+    WorkbenchId, WrongAim, usual,
 };
 use qymcad_value::Quantity;
 
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::cuts::{DEPTH, DIAMETER, OperationAsked, STEP};
-use crate::engraves::{CURVES, engrave_asked};
+use crate::engraves::engrave_asked;
 use crate::kept::OwnSection;
 use crate::named::{OperationSort, RowSort, kind_of, record_of};
 use crate::op_bar::OpBar;
@@ -35,6 +33,7 @@ use crate::op_layout::lay_in_sections;
 use crate::op_rates::Rates;
 use crate::path_view::path_in_world;
 use crate::section::CamStep;
+use crate::taken::{CURVES, curve_cases, curves_slot, picks_of};
 use crate::tool_parts::{
     CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, bounded_spec, checked, drafted, section_draft,
 };
@@ -117,27 +116,7 @@ impl EngraveTool {
             modes: Vec::new(),
             switches: Vec::new(),
             presses: Vec::new(),
-            slots: vec![SlotSpec {
-                key: curves.clone(),
-                ask: builtin(key!("cam-engrave-ask")),
-                readout: builtin(key!("opt-selected-n")),
-                wants: Wants {
-                    kinds: vec![
-                        WantKind::Sketch(SketchKind::Curve),
-                        WantKind::Sketch(SketchKind::Text),
-                        WantKind::Contour,
-                    ],
-                    scope: PickScope::AnyVisible,
-                },
-                // a sketch selected by its row of the tree: every curve and text of it
-                rows: vec![qymcad_tool::RowKind::Sketch],
-                takes: Takes::Many { max: None },
-                need: Need::Required,
-                before: TakesBefore::FromSelection,
-                reset: Reset::Offered,
-                shown: Shown::Always,
-                picks: Shown::Always,
-            }],
+            slots: vec![curves_slot(&curves, key!("cam-engrave-ask"))],
             fields: vec![
                 // half a millimetre below the curves, until the person types another depth
                 field(&depth, key!("cam-cut-depth"), FieldDefault::Kept { first: qymcad_cam::FIRST_DEPTH }),
@@ -251,9 +230,7 @@ impl Tool for EngraveTool {
         let OperationKind::Engrave(record) = &op.kind else { return Err(target.gone()) };
         let mut state = usual::reopen_state(&self.spec, read.settings);
         state.editing = Editing::AddOn(item);
-        let picks =
-            record.curves.source.picks.iter().map(|pick| SlotValue::Item(Picked::whole(ItemRef::Record(pick.id()))));
-        state.slots.insert(self.curves.clone(), SlotFill::of(picks.collect()));
+        state.slots.insert(self.curves.clone(), SlotFill::of(picks_of(&self.section, &record.curves)));
         let kept = |number: f64| FieldEntry::of_input(&ValueInput::Literal(number), FieldOrigin::Reopened);
         let tool = section.tool(op.tool).ok_or_else(|| target.gone())?;
         state.fields.insert(self.diameter.clone(), kept(tool.diameter().mm));
@@ -272,7 +249,7 @@ impl Tool for EngraveTool {
 impl FrameHooks for EngraveTool {
     /// A click on nothing is refused in words, the tool staying in hand.
     fn missed(&self, _state: &ToolState) -> Option<Refusal> {
-        Some(Refusal::said(qymcad_phrase::Phrase::new(key!("cam-engrave-missed")), qymcad_doc::RefusalPlace::Whole))
+        Some(crate::taken::curves_missed())
     }
 }
 
@@ -330,16 +307,7 @@ impl EngraveTool {
             upstream: None,
             dependency: None,
             contexts: vec![ContextCase { context: ContextKind::RootPart, outcome: ModeOutcome::Builds(made) }],
-            // on the sketch of one curve of each kind of the harness, in a part brought into no machining, the curve
-            // clicked is refused in words: its sketch is on no part brought in
-            curves: CurveKind::ALL
-                .into_iter()
-                .map(|curve| CurveCase {
-                    curve,
-                    picks: vec![Aim::OnCurve(qymcad_math::Point2 { x: 10.0, y: 0.0 })],
-                    outcome: ModeOutcome::Refuses(RefusalKind::Said(builtin(key!("cam-sketch-not-of-part")))),
-                })
-                .collect(),
+            curves: curve_cases(),
             budget: CONTRACT_BUDGET,
             skips: Vec::new(),
         })

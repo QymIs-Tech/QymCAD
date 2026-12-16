@@ -1338,6 +1338,9 @@ THE TREE AS THE PANEL READS IT: the rows `qymcad_tree` gives for the context the
 - `pub(crate) struct TreeMemory` - THE ONE MEMORY OF THE TREE READ: the tree of the context last read and the key it was read for.
 - `struct KeptTree` - THE TREE LAST READ and the key of what it was read from.
 - `pub(crate) fn seen_now(world: &World) -> Rc<Seen>` - THE TREE OF `world` NOW: the one kept while the document, its derived data and the context worked in are the ones it was read for, else read now and kept.
+- `pub(crate) fn sketch_ticks(world: &World) -> qymcad_scene::SketchTicks<'_>` - THE TICKS OF THE SKETCHES of `world` now: the operations made of each kept with the tree, the person's ticks and the setting that hides a sketch an operation is made of.
+- `impl qymcad_tool::SketchEyes for World`
+  - `fn ticked(&self, sketch: qymcad_doc::Id<qymcad_doc::SketchRec>) -> qymcad_doc::Visibility`
 - `fn seen(world: &World) -> Seen` - THE TREE OF `world` read now.
 - `pub(crate) fn record_name(world: &World, id: AnyId) -> DisplayName` - THE NAME OF A RECORD AS THE TREE WRITES IT: the words of its row in the tree of the context (a node the program named by what it does with its numbers), a body by the name the document keeps for it; a record with no row in the context by its shown name.
 - `fn record_row(seen: &Seen, id: AnyId) -> Option<&SeenRow>` - The row of the record `id` itself in `seen`, not the row of a body it shows.

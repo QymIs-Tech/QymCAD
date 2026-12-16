@@ -4,8 +4,9 @@
 
 use qymcad_cam::{OperationInput, OperationParts, operation_path};
 use qymcad_harness::{Driver, Fixture, RunEnds, RunOn, laid_volume};
-use qymcad_math::{Length, tol};
+use qymcad_math::{Length, Point2, Point3, tol};
 use qymcad_phrase::{Key, key};
+use qymcad_tool::kit::BlockSize;
 use qymcad_tool::{Aim, Code, FieldKey, code};
 
 /// The lowest point of the path of the one operation of the section, in the world.
@@ -207,8 +208,16 @@ fn a_cut_whose_edges_are_gone_reopens_with_the_depth_it_was_made_with() {
     let mut driver = crate::start("machining-margins-edges-gone");
     Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
     let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
-    qymcad_harness::run_on(&mut driver, RunOn { aim: &top, command: code!("pocket"), ends: RunEnds::InHand })
-        .expect("the command run on the top");
+    let BlockSize { width, depth, .. } = qymcad_tool::kit::BLOCK;
+    let rim = |at: Point2| Aim::Edge(qymcad_tool::kit::BLOCK.on_top(at));
+    let first = rim(Point2 { x: width * 0.5, y: 0.0 });
+    qymcad_harness::run_on(&mut driver, RunOn { aim: &first, command: code!("pocket"), ends: RunEnds::InHand })
+        .expect("the command run on an edge of the top");
+    let others =
+        [Point2 { x: width, y: depth * 0.5 }, Point2 { x: width * 0.5, y: depth }, Point2 { x: 0.0, y: depth * 0.5 }];
+    for edge in others {
+        driver.click_aim(&rim(edge)).expect("an edge of the top picked");
+    }
     driver.type_field(&FieldKey::of(code!("depth")), "3").expect("the depth typed");
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
@@ -216,7 +225,7 @@ fn a_cut_whose_edges_are_gone_reopens_with_the_depth_it_was_made_with() {
     let made = lowest(&driver);
     changed_and_brought_again(&mut driver, |driver| {
         let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
-        let upright = Aim::Edge(qymcad_math::Point3 { x: 0.0, y: 0.0, z: 5.0 });
+        let upright = Aim::Edge(Point3 { x: 0.0, y: 0.0, z: 5.0 });
         let radius = qymcad_harness::Typed::number(code!("radius"), 3.0);
         driver
             .use_tool(&qymcad_harness::ToolUse::of(fillet, vec![upright], vec![radius]))

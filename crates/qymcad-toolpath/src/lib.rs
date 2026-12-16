@@ -65,7 +65,7 @@ pub use moves::{
 pub use offset::WorkOffset;
 pub use order::{shortest_order, way_length};
 pub use pocket::{PocketJob, PocketRefusal};
-pub use profile::{Direction, ProfileJob, ProfileRefusal, Side};
+pub use profile::{Direction, ProfileJob, ProfileRefusal, Side, SidedChain};
 pub use program::{
     Coolant, CycleReturn, DrillCycle, DrillSpec, Dwell, Peck, Program, ProgramRefusal, ProgramWriter, Spindle,
     SpindleTurn, Step, ToolChange,

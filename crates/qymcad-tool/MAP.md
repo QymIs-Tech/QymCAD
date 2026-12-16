@@ -21,6 +21,7 @@ A workbench: an interface plus what that interface calls. The one job owned here
 - `pub enum Claim` - Whether a workbench is the one worked in.
 - `pub struct BenchView` - What a workbench reads: the document and the numbers of its values, the facts of the derived data, the selection, the component path worked in, the open sketch, the add-on chosen on the path bar and the switches of the path bar.
 - `pub struct BenchLaid` - What a workbench lays in the view ([`Workbench::laid`]).
+- `pub trait SketchEyes` - THE TICKS OF THE SKETCHES as the tree of the CAD shows them: whether a sketch stands in the view at rest, hidden by the person or, not ticked by them, by the operation made of it ([`qymcad_scene::SketchTicks`]).
 - `pub struct LaidNamed` - A name typed for a record of an add-on.
 - `pub struct LaidShape` - An exact shape a workbench keeps in a side file of its section, laid in the view.
 - `pub struct Watched` - A condition a workbench sees standing after a rebuild: its words, said once when it first stands, and a number the workbench keeps for itself to the next rebuild (what it compared already, so it need not compare again).
@@ -942,6 +943,7 @@ The kit every workbench builds its tools, its contracts and its declarations wit
 - `impl BlockSize`
   - `pub fn volume(self) -> f64` - Its volume, mm^3.
   - `pub const fn top(self) -> qymcad_math::Point3` - The middle of its top face, where the contracts click it.
+  - `pub const fn on_top(self, at: qymcad_math::Point2) -> qymcad_math::Point3` - The place over (x, y) of `at` on its top: of the face, or of a rim of it.
   - `pub const fn front(self) -> qymcad_math::Point3` - The middle of its front face, the one facing -Y.
   - `pub const fn far_top_corner(self) -> qymcad_math::Point3` - The corner of its top at the far end of X and Y.
 - `pub const BLOCK: BlockSize` - THE BLOCK OF THE CONTRACT FIXTURES: a 40 x 30 rectangle on XY from the origin, its first dimension the width along X, extruded 10 - the one place its size is written; the harness builds it, the contracts of the workbenches click it and state what the tools make of it.

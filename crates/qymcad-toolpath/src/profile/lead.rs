@@ -5,13 +5,11 @@
 //! so the cutter joins the wall moving along it. A lead is checked against every chain of the operation: no place of
 //! it may stand nearer a chain than the distance the cutter keeps from it.
 
-use qymcad_curve2::{
-    Arc2, Contour, Curve, Ends2, MeetReach, Offset, OffsetRefusal, OffsetSide, Segment2, Sweep, Winding,
-};
+use qymcad_curve2::{Arc2, Curve, Ends2, MeetReach, Offset, OffsetRefusal, OffsetSide, Segment2, Sweep, Winding};
 use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{Angle, Length, Point2, Unit2, Vec2, tol};
 
-use super::ProfileRefusal;
+use super::{Keep, ProfileRefusal, SidedChain};
 use crate::Lead;
 use crate::piece::Piece;
 
@@ -87,9 +85,9 @@ pub(super) fn lead_out(lead: Lead, meet: Meet) -> Option<Vec<Piece>> {
 /// stands wholly on one side of the edge.
 pub(super) struct Band<'a, T: Copy> {
     /// The chains of the operation.
-    chains: &'a [Contour<T>],
+    chains: &'a [SidedChain<T>],
     /// The distance the cutter keeps from them.
-    keep: f64,
+    keep: Keep,
     /// The curves the edge of the band lies on.
     edge: Vec<Curve>,
 }
@@ -102,10 +100,11 @@ impl<'a, T: Copy> Band<'a, T> {
     ///
     /// [`ProfileRefusal::Offset`] for a chain whose edge is not a finite curve, which the chains of a sketch never
     /// are: a fault of the strategy.
-    pub(super) fn of(chains: &'a [Contour<T>], keep: f64) -> Result<Band<'a, T>, ProfileRefusal> {
+    pub(super) fn of(chains: &'a [SidedChain<T>], keep: Keep) -> Result<Band<'a, T>, ProfileRefusal> {
         let mut edge: Vec<Curve> = Vec::new();
-        for (index, chain) in chains.iter().enumerate() {
-            for tagged in chain.edges() {
+        for (index, sided) in chains.iter().enumerate() {
+            let keep = keep.of(sided.side);
+            for tagged in sided.chain.edges() {
                 for side in [OffsetSide::Left, OffsetSide::Right] {
                     match tagged.curve.offset(Offset { distance: Length::mm(keep), side }) {
                         Ok(laid) => edge.extend(laid),
@@ -139,15 +138,18 @@ impl<'a, T: Copy> Band<'a, T> {
             did(WorkKind::PairTried, self.edge.len());
             cuts.sort_by(f64::total_cmp);
             cuts.windows(2).all(|pair| match pair {
-                [from, to] => self.gap(curve.at(f64::midpoint(*from, *to))) >= self.keep - tol::OFFSET.mm,
+                [from, to] => self.clear(curve.at(f64::midpoint(*from, *to))),
                 _ => true,
             })
         })
     }
 
-    /// How far `p` stands from the nearest chain.
-    fn gap(&self, p: Point2) -> f64 {
-        self.chains.iter().filter_map(|chain| chain.distance_to(p)).fold(f64::INFINITY, f64::min)
+    /// Whether `p` stands its distance from every chain.
+    fn clear(&self, p: Point2) -> bool {
+        self.chains.iter().all(|sided| {
+            let off = sided.chain.distance_to(p).unwrap_or(f64::INFINITY);
+            off >= self.keep.of(sided.side) - tol::OFFSET.mm
+        })
     }
 }
 

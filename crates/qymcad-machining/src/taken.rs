@@ -1,0 +1,413 @@
+//! THE CURVES PICKED FOR AN OPERATION, whatever they are picked on: a flat face or edges of a copy of a part, or
+//! curves, texts, contours and whole sketches of a part brought in. The one job owned here: picks read into the one
+//! record of curves taken ([`CurvesTaken`]) - for the preview of a tool, for the operation of the section and for the
+//! watch of a sketch changed alike - with the slot they are put in and the picks a record gives back.
+
+use qymcad_cam::{
+    CamOperation, CamRefusal, CamSection, CopyPick, CopyTaken, CurveRun, CurvesFrom, CurvesTaken, OperationChangeAsk,
+    OperationId, PartCopyId, PartEntry, SetupId, SketchPick, SketchSource,
+};
+use qymcad_curve2::Closure;
+use qymcad_doc::{AnyId, ComponentRec, DocView, ElementOf, Id, ItemRef, Refusal, TopoKind};
+use qymcad_math::Point2;
+use qymcad_ops::{RegionRuns, RunsAsk, RunsRefused, SketchRead, sketch_picked, sketch_runs};
+use qymcad_phrase::{Key, Notice, Phrase, Said, Tone, key};
+use qymcad_pick::{PickScope, SketchKind, WantKind, Wants};
+use qymcad_select::{Picked, SubRef};
+use qymcad_tool::kit::builtin;
+use qymcad_tool::{
+    Aim, BenchView, CurveCase, CurveKind, ModeOutcome, Need, RefusalKind, Reset, RowCode, RowKind, SectionRequest,
+    Shown, SlotKey, SlotSpec, SlotValue, Takes, TakesBefore, Watched,
+};
+
+use crate::chain::{ChainRead, PickedCopy, copies_picked, copy_loops, drawn_copy};
+use crate::kept::OwnSection;
+use crate::laid::copy_item;
+use crate::named::{OperationSort, RowSort, SectionRecord, operation_named, picks_in};
+use crate::section::told;
+use crate::swept::PartUnder;
+
+/// The slot the curves of an operation are put in.
+pub(crate) const CURVES: &str = "curves";
+
+/// Whether an operation takes runs that do not close.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum OpenRuns {
+    /// It runs along them.
+    Taken,
+    /// It cuts round or inside what its curves bound: every run closes.
+    Refused,
+}
+
+/// What an operation asks of its curves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct CurvesAsk {
+    /// What a face or a region clicked gives: its outline, or the loops inside it too.
+    pub(crate) region: RegionRuns,
+    /// Whether runs that do not close are taken.
+    pub(crate) open: OpenRuns,
+}
+
+impl CurvesAsk {
+    /// A contour runs round the outline of a face or a region, and along closed runs alone.
+    pub(crate) const CONTOUR: CurvesAsk = CurvesAsk { region: RegionRuns::Outline, open: OpenRuns::Refused };
+    /// A pocket clears a region round what stands inside it.
+    pub(crate) const POCKET: CurvesAsk = CurvesAsk { region: RegionRuns::WithInside, open: OpenRuns::Refused };
+    /// An engraving runs along any curve.
+    pub(crate) const ENGRAVE: CurvesAsk = CurvesAsk { region: RegionRuns::Outline, open: OpenRuns::Taken };
+
+    /// What the operations of `sort` ask; `None` for a drilling, which takes holes.
+    pub(crate) fn of(sort: OperationSort) -> Option<CurvesAsk> {
+        match sort {
+            OperationSort::Contour => Some(CurvesAsk::CONTOUR),
+            OperationSort::Pocket => Some(CurvesAsk::POCKET),
+            OperationSort::Engrave => Some(CurvesAsk::ENGRAVE),
+            OperationSort::Drill => None,
+        }
+    }
+}
+
+/// Why picks make no curves of an operation, beyond what the reading of a copy and of a sketch says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CurvesSaid {
+    /// The sketch is of no part brought into the machining.
+    NotOfPart,
+    /// A run of a sketch does not close, for an operation that cuts round or inside it.
+    Open,
+    /// One operation is asked both of a sketch and of the part itself.
+    Mixed,
+}
+
+impl Said for CurvesSaid {
+    fn phrase(&self) -> Phrase {
+        match self {
+            CurvesSaid::NotOfPart => Phrase::new(key!("cam-sketch-not-of-part")),
+            CurvesSaid::Open => Phrase::new(key!("cam-curves-open")),
+            CurvesSaid::Mixed => Phrase::new(key!("cam-curves-mixed")),
+        }
+    }
+
+    fn tone(&self) -> Tone {
+        match self {
+            CurvesSaid::NotOfPart | CurvesSaid::Open | CurvesSaid::Mixed => Tone::Refusal,
+        }
+    }
+}
+
+/// THE SLOT OF THE CURVES OF AN OPERATION, asking with `ask`: a flat face of a copy or its edges, a curve, a text or a
+/// contour of a sketch, a sketch by its row; what was selected before the command is taken at once.
+pub(crate) fn curves_slot(key: &SlotKey, ask: Key) -> SlotSpec {
+    SlotSpec {
+        key: key.clone(),
+        ask: builtin(ask),
+        readout: builtin(key!("opt-selected-n")),
+        wants: Wants {
+            kinds: vec![
+                WantKind::Face,
+                WantKind::Edge,
+                WantKind::Laid,
+                WantKind::Sketch(SketchKind::Curve),
+                WantKind::Sketch(SketchKind::Text),
+                WantKind::Contour,
+            ],
+            scope: PickScope::AnyVisible,
+        },
+        // a sketch selected by its row: every curve and text of it
+        rows: vec![RowKind::Sketch],
+        takes: Takes::Many { max: None },
+        need: Need::Required,
+        before: TakesBefore::FromSelection,
+        reset: Reset::Offered,
+        shown: Shown::Always,
+        picks: Shown::Always,
+    }
+}
+
+/// What a click on nothing is told while a tool of curves is in hand.
+pub(crate) fn curves_missed() -> Refusal {
+    Refusal::said(Phrase::new(key!("cam-cut-missed")), qymcad_doc::RefusalPlace::Whole)
+}
+
+/// THE CASES OF THE CURVES A TOOL TAKES, for its contract: on the sketch of one curve of each kind of the harness, in a
+/// part brought into no machining, the curve clicked is refused in words - its sketch is of no part brought in.
+pub(crate) fn curve_cases() -> Vec<CurveCase> {
+    let case = |curve| CurveCase {
+        curve,
+        picks: vec![Aim::OnCurve(Point2 { x: 10.0, y: 0.0 })],
+        outcome: ModeOutcome::Refuses(RefusalKind::Said(builtin(key!("cam-sketch-not-of-part")))),
+    };
+    CurveKind::ALL.into_iter().map(case).collect()
+}
+
+/// Curves picked and the part they were picked on.
+#[derive(Clone, Debug)]
+pub(crate) struct TakenOn {
+    /// The curves, as the record keeps them.
+    pub(crate) curves: CurvesTaken,
+    /// The copy as drawn, for curves that are its own: what a cut that goes into it is told by. `None` for curves of a
+    /// sketch, which are drawn to be cut.
+    pub(crate) part: Option<PartUnder>,
+}
+
+/// THE CURVES `request` ASKS: those its picks make ([`curves_taken`]), on the parts the operation it changes lies on
+/// while they are of them, else on those of the setup it asks.
+///
+/// # Errors
+///
+/// The setup asked is gone; the refusal of [`curves_taken`].
+pub(crate) fn curves_asked(
+    request: &SectionRequest,
+    read: ChainRead<'_>,
+    ask: CurvesAsk,
+) -> Result<Vec<TakenOn>, Refusal> {
+    // an operation changed stays on the part it lies on, though another was brought in from the same component since
+    let kept = operation_named(request, read.section).map(CamOperation::parts).unwrap_or_default();
+    let setup = crate::op_setup::asked(request, read.section)?.of_plan(read.section, None);
+    let on = TakeRead { chain: read, part: PartWanted { kept: &kept, setup } };
+    curves_taken(&picks_in(request, CURVES), on, ask)
+}
+
+/// THE OPERATION `id` WITH ITS CURVES TAKEN AGAIN: those its picks make ([`picks_of`]) as the part or the sketch stands
+/// now, on the part they lie on; everything else of it stays.
+///
+/// # Errors
+///
+/// The operation is gone or takes no curves; the refusal of [`curves_taken`].
+pub(crate) fn taken_again(id: OperationId, read: ChainRead<'_>) -> Result<OperationChangeAsk, Refusal> {
+    let gone = || told(&CamRefusal::NoSuchOperation { operation: id });
+    let was = read.section.operation(id).ok_or_else(gone)?;
+    let mut op = read.section.draft(was).ok_or_else(gone)?;
+    let ask = CurvesAsk::of(OperationSort::of(&was.kind)).ok_or_else(|| told(&CamRefusal::NoChain))?;
+    for curves in op.kind.curves_mut() {
+        let part = PartWanted { kept: &[curves.part], setup: Some(was.setup) };
+        let on = TakeRead { chain: read, part };
+        *curves = one_taken(curves_taken(&picks_of(read.own, curves), on, ask)?)?.curves;
+    }
+    Ok(OperationChangeAsk { id, op })
+}
+
+/// What picks are read against.
+#[derive(Clone, Copy)]
+struct TakeRead<'a> {
+    chain: ChainRead<'a>,
+    /// The part a sketch is laid on.
+    part: PartWanted<'a>,
+}
+
+/// THE CURVES `picks` MAKE: those of every copy they lie on, in the order the copies were first picked, then those of
+/// every sketch - one taking to a copy or a sketch, each in its own plane.
+///
+/// # Errors
+///
+/// Nothing picked, or a thing that is of no copy and of no sketch; the refusal of [`on_copy`] and of [`of_sketch`].
+fn curves_taken(picks: &[SlotValue], read: TakeRead<'_>, ask: CurvesAsk) -> Result<Vec<TakenOn>, Refusal> {
+    let TakeRead { chain, part } = read;
+    let record = |value: &SlotValue| {
+        let SlotValue::Item(Picked { item: ItemRef::Record(id), .. }) = value else { return None };
+        Some(*id)
+    };
+    let on_copies: Vec<SlotValue> = picks.iter().filter(|value| record(value).is_none()).copied().collect();
+    let mut taken = Vec::new();
+    for picked in copies_picked(&on_copies, chain.own)? {
+        taken.push(closed_as(on_copy(drawn_copy(picked, chain)?, ask)?, ask)?);
+    }
+    let sketch = SketchRead { doc: chain.doc, facts: chain.facts, evaluation: chain.evaluation };
+    let on = SketchOn { sketch, section: chain.section, part };
+    for group in by_sketch(chain.doc, picks.iter().filter_map(record)) {
+        taken.push(closed_as(TakenOn { curves: of_sketch(&group, on, ask)?, part: None }, ask)?);
+    }
+    if taken.is_empty() { Err(told(&crate::chain::ChainSaid::NotOfCopy)) } else { Ok(taken) }
+}
+
+/// `taken`, its runs closed where `ask` cuts round or inside them: the one check of that, said of a sketch - which can be
+/// drawn on - or of the edges of a copy picked.
+///
+/// # Errors
+///
+/// A run that does not close; the refusal of [`CurvesTaken::contours`].
+fn closed_as(taken: TakenOn, ask: CurvesAsk) -> Result<TakenOn, Refusal> {
+    let contours = taken.curves.contours().map_err(|refused| told(&refused))?;
+    if ask.open == OpenRuns::Taken || contours.iter().all(|run| run.closure() == Closure::Closed) {
+        return Ok(taken);
+    }
+    Err(match &taken.curves.from {
+        CurvesFrom::Copy(_) => told(&CamRefusal::ChainNotClosed),
+        CurvesFrom::Sketch(_) => told(&CurvesSaid::Open),
+    })
+}
+
+/// THE ONE TAKING of `taken`, for an operation in one plane.
+///
+/// # Errors
+///
+/// Two parts, two sketches, or a sketch beside a part.
+pub(crate) fn one_taken(taken: Vec<TakenOn>) -> Result<TakenOn, Refusal> {
+    let mut each = taken.into_iter();
+    let first = each.next().ok_or_else(|| told(&CamRefusal::NoChain))?;
+    let Some(other) = each.next() else { return Ok(first) };
+    Err(match (first.curves.sketch(), other.curves.sketch()) {
+        (None, None) => told(&crate::chain::ChainSaid::TwoCopies),
+        (Some(_), Some(_)) => told(&RunsRefused::TwoSketches),
+        (Some(_), None) | (None, Some(_)) => told(&CurvesSaid::Mixed),
+    })
+}
+
+/// The records `picks` by the sketch they are of, in the order the sketches were first picked; one of no sketch stands
+/// in a group of its own, refused where it is read.
+fn by_sketch(doc: DocView<'_>, picks: impl Iterator<Item = AnyId>) -> Vec<Vec<AnyId>> {
+    let mut groups: Vec<Vec<AnyId>> = Vec::new();
+    for pick in picks {
+        let of = sketch_picked(doc, pick);
+        let held = groups.iter_mut().find(|group| group.first().is_some_and(|first| sketch_picked(doc, *first) == of));
+        match held {
+            Some(group) => group.push(pick),
+            None => groups.push(vec![pick]),
+        }
+    }
+    groups
+}
+
+/// The curves the faces and the edges picked on one copy make ([`copy_loops`]), as the record keeps them.
+///
+/// # Errors
+///
+/// The refusal of [`copy_loops`].
+fn on_copy(copy: PickedCopy<'_>, ask: CurvesAsk) -> Result<TakenOn, Refusal> {
+    let laid = copy_loops(&copy, ask.region)?;
+    let PickedCopy { picked, imported, drawn } = copy;
+    let edges = || laid.loops.iter().flat_map(qymcad_curve2::Contour::edges).map(|edge| edge.tag).collect();
+    let of = picked.faces.first().map_or_else(|| CopyPick::Edges(edges()), |face| CopyPick::Face(*face));
+    let runs = laid.loops.iter();
+    let runs = runs.map(|run| CurveRun { curves: run.edges().iter().map(|edge| edge.curve.clone()).collect() });
+    let from = CurvesFrom::Copy(CopyTaken { imports: imported.imports, picked: of });
+    let curves = CurvesTaken { part: picked.part, plane: laid.plane, runs: runs.collect(), from };
+    let part = PartUnder { drawn, plane: laid.plane, placed: imported.placed };
+    Ok(TakenOn { curves, part: Some(part) })
+}
+
+/// Which of the parts brought in from one component a sketch is laid on.
+#[derive(Clone, Copy)]
+pub(crate) struct PartWanted<'a> {
+    /// The parts an operation read again lies on; none for a fresh taking and for a sketch seen.
+    pub(crate) kept: &'a [PartCopyId],
+    /// The setup worked in.
+    pub(crate) setup: Option<SetupId>,
+}
+
+/// THE PART A SKETCH DRAWN IN `component` IS LAID ON, of those brought in from that component: one the operation lies on
+/// already, else the one the setup holds, else the one in the most setups - the one rule of a sketch of a part, for the
+/// curves taken and for where the sketch is seen. `None` for a component no part was brought in from.
+pub(crate) fn part_drawn_in<'s>(
+    section: &'s CamSection,
+    component: Id<ComponentRec>,
+    wanted: PartWanted<'_>,
+) -> Option<PartEntry<'s>> {
+    let parts = || section.parts().filter(move |entry| entry.part.source.component == component);
+    let machined = wanted.setup.and_then(|id| section.setup(id));
+    parts()
+        .find(|entry| wanted.kept.contains(&entry.id))
+        .or_else(|| parts().find(|entry| machined.is_some_and(|setup| setup.parts.contains(&entry.id))))
+        .or_else(|| parts().max_by_key(|entry| section.setups_of(entry.id).count()))
+}
+
+/// What picks of a sketch are laid on a part by.
+#[derive(Clone, Copy)]
+struct SketchOn<'a> {
+    /// The document, the facts and the values.
+    sketch: SketchRead<'a>,
+    /// The data of the section.
+    section: &'a CamSection,
+    /// The part the sketch is laid on.
+    part: PartWanted<'a>,
+}
+
+/// THE CURVES `picks` OF ONE SKETCH MAKE: the runs of the sketch ([`sketch_runs`]) on the part brought in from the
+/// component the sketch is drawn in ([`part_drawn_in`]), the plane carried from the world into that part's frame by
+/// where its component stands in the CAD now, with their print.
+///
+/// # Errors
+///
+/// The refusal of the reading of the sketch; a sketch of no part brought in.
+fn of_sketch(picks: &[AnyId], on: SketchOn<'_>, ask: CurvesAsk) -> Result<CurvesTaken, Refusal> {
+    let SketchOn { sketch: read, section, part: wanted } = on;
+    let runs = sketch_runs(read, RunsAsk { picks, region: ask.region }).map_err(|refused| told(&refused))?;
+    let owner = qymcad_doc::item_owner(read.doc, ItemRef::Record(AnyId::Sketch(runs.sketch))).ok();
+    let part = owner
+        .and_then(|component| part_drawn_in(section, component, wanted))
+        .ok_or_else(|| told(&CurvesSaid::NotOfPart))?;
+    let component = AnyId::Component(part.part.source.component);
+    let world = qymcad_ops::seen_world(read.doc, read.facts, component)?;
+    let plane = runs.plane.moved(world.inverse());
+    let curves: Vec<CurveRun> = runs.runs.into_iter().map(|run| CurveRun { curves: run.curves }).collect();
+    let print = qymcad_cam::runs_print(plane, &curves);
+    let picks = picks.iter().filter_map(|id| SketchPick::of(*id)).collect();
+    let from = CurvesFrom::Sketch(SketchSource { sketch: runs.sketch, picks, print });
+    Ok(CurvesTaken { part: part.id, plane, runs: curves, from })
+}
+
+/// THE PICKS `curves` WERE MADE OF: the face or the edges of the copy, or what was picked of the sketch - picked again,
+/// they make the same curves as the part or the sketch stands now.
+pub(crate) fn picks_of(own: &OwnSection, curves: &CurvesTaken) -> Vec<SlotValue> {
+    match &curves.from {
+        CurvesFrom::Copy(copy) => {
+            let item = copy_item(own, curves.part);
+            let on = |kind, name| SubRef::on(ElementOf::Laid(item), kind, name);
+            let picked = |sub| SlotValue::Item(Picked { item: ItemRef::Laid(item), sub: Some(sub) });
+            match &copy.picked {
+                CopyPick::Face(face) => vec![picked(on(TopoKind::Face, *face))],
+                CopyPick::Edges(edges) => edges.iter().map(|edge| picked(on(TopoKind::Edge, *edge))).collect(),
+            }
+        }
+        CurvesFrom::Sketch(source) => {
+            let picked = |pick: &SketchPick| SlotValue::Item(Picked::whole(ItemRef::Record(pick.id())));
+            source.picks.iter().map(picked).collect()
+        }
+    }
+}
+
+/// How the sketch curves were taken from stands against them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Freshness {
+    /// It gives the curves taken.
+    Same,
+    /// It gives others: it changed in the CAD.
+    Changed,
+    /// It gives none: it is gone, or a curve picked of it.
+    Gone,
+}
+
+/// WHAT STANDS OF THE OPERATIONS ON SKETCHES after a rebuild: an operation whose curves, read again from what was picked
+/// as the sketch stands now, print otherwise than when they were taken - the sketch changed in the CAD - or no longer
+/// read - the sketch or a curve of it gone - with the words that say so on its row. The path keeps the curves as taken
+/// until they are taken again.
+pub(crate) fn watched(view: &BenchView<'_>, section: &CamSection) -> Vec<Watched> {
+    let sketch = SketchRead { doc: view.doc, facts: view.facts, evaluation: view.evaluation };
+    let fresh = |curves: &CurvesTaken, ask: CurvesAsk| {
+        let Some(source) = curves.sketch() else { return Freshness::Same };
+        let picks: Vec<AnyId> = source.picks.iter().map(|pick| pick.id()).collect();
+        // a sketch the rebuild has not placed yet tells nothing of its curves
+        if view.doc.sketch(source.sketch).is_some() && view.facts.sketch_plane(source.sketch).is_none() {
+            return Freshness::Same;
+        }
+        let on = SketchOn { sketch, section, part: PartWanted { kept: &[curves.part], setup: None } };
+        match of_sketch(&picks, on, ask) {
+            Ok(now) if now.sketch().is_some_and(|now| now.print == source.print) => Freshness::Same,
+            Ok(_) => Freshness::Changed,
+            Err(_) => Freshness::Gone,
+        }
+    };
+    section
+        .operations()
+        .filter_map(|entry| {
+            let sort = OperationSort::of(&entry.op.kind);
+            let ask = CurvesAsk::of(sort)?;
+            let key = match entry.op.kind.curves().iter().map(|curves| fresh(curves, ask)).max()? {
+                Freshness::Same => return None,
+                Freshness::Changed => key!("cam-curves-changed"),
+                Freshness::Gone => key!("cam-curves-gone"),
+            };
+            let about = RowCode::numbered(OperationId::row(RowSort::Operation(sort)), entry.id.raw())?;
+            Some(Watched { about, notice: Some(Notice { tone: Tone::Warning, phrase: Phrase::new(key) }), kept: None })
+        })
+        .collect()
+}

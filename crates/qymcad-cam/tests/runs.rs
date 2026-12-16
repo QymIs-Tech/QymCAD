@@ -15,13 +15,13 @@ use std::sync::Arc;
 
 use proptest::prelude::*;
 use qymcad_cam::{
-    Bring, CamOp, CamRefusal, CamSection, CamTool, ChainEdge, ChainTaken, ContourRecord, CopyHeld, CurveRun,
-    CurvesTaken, DrillRecord, EngraveRecord, HoleEndKept, HoleTaken, HolesTaken, ImportAsk, IslandTaken, KitBytes,
-    KitPart, Made, ManualChangeAsk, ManualStep, Margins, MarginsAsked, OperationChangeAsk, OperationDraft, OperationId,
-    OperationKind, OperationMoveAsk, PartCopyId, PartExtent, PartSource, PocketRecord, RecordOp, ReimportAsk,
-    RemoveAsk, RenameAsk, Renamed, ResourceText, RowPlace, RowUse, RowsCarryAsk, RowsUseAsk, SECTION_VERSION, Setup,
-    SetupAsk, SetupChangeAsk, SetupCopyAsk, SetupId, SetupKit, SetupSide, SketchSource, StepWords, ZeroAt, apply,
-    check, copy_name, kit_name, read_section, write_section,
+    Bring, CamOp, CamRefusal, CamSection, CamTool, ContourRecord, CopyHeld, CopyPick, CopyTaken, CurveRun, CurvesFrom,
+    CurvesTaken, DrillRecord, EngraveRecord, HoleEndKept, HoleTaken, HolesTaken, ImportAsk, KitBytes, KitPart, Made,
+    ManualChangeAsk, ManualStep, Margins, MarginsAsked, OperationChangeAsk, OperationDraft, OperationId, OperationKind,
+    OperationMoveAsk, PartCopyId, PartExtent, PartSource, PocketRecord, RecordOp, ReimportAsk, RemoveAsk, RenameAsk,
+    Renamed, ResourceText, RowPlace, RowUse, RowsCarryAsk, RowsUseAsk, SECTION_VERSION, Setup, SetupAsk,
+    SetupChangeAsk, SetupCopyAsk, SetupId, SetupKit, SetupSide, SketchSource, StepWords, ZeroAt, apply, check,
+    copy_name, kit_name, read_section, write_section,
 };
 use qymcad_curve2::{Closure, Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, ComponentRec, Id, IdAlloc, Name, NameId, Node, Section};
@@ -76,7 +76,7 @@ fn edge_name(index: u8) -> NameId {
 }
 
 /// A square chain of `size` mm of the part `part`, from its `imports`-th copy; three sides of it when open.
-fn square(chain: ChainDraw, part: PartCopyId) -> ChainTaken {
+fn square(chain: ChainDraw, part: PartCopyId) -> CurvesTaken {
     let size = f64::from(chain.size) + 1.0;
     let corners = [
         Point2 { x: 0.0, y: 0.0 },
@@ -88,13 +88,10 @@ fn square(chain: ChainDraw, part: PartCopyId) -> ChainTaken {
         Closure::Open => 3,
         Closure::Closed => 4,
     };
-    let edges = (0..taken)
-        .map(|k| ChainEdge {
-            name: edge_name(u8::try_from(k).unwrap_or(0)),
-            curve: Curve::Line(Segment2 { from: corners[k], to: corners[(k + 1) % 4] }),
-        })
-        .collect();
-    ChainTaken { part, imports: u32::from(chain.imports), plane: Frame3::WORLD, edges }
+    let curves = (0..taken).map(|k| Curve::Line(Segment2 { from: corners[k], to: corners[(k + 1) % 4] })).collect();
+    let edges = (0..taken).map(|k| edge_name(u8::try_from(k).unwrap_or(0))).collect();
+    let from = CurvesFrom::Copy(CopyTaken { imports: u32::from(chain.imports), picked: CopyPick::Edges(edges) });
+    CurvesTaken { part, plane: Frame3::WORLD, runs: vec![CurveRun { curves }], from }
 }
 
 /// One operation drawn: what it is and the numbers it is made of.
@@ -328,17 +325,19 @@ fn operation_of(section: &CamSection, draw: OperationDraw) -> OperationDraft {
         }
         KindDraw::Pocket(closure) => {
             let island = square(ChainDraw { size: draw.chain.size / 2, closure, ..draw.chain }, part);
-            let islands = vec![IslandTaken { edges: island.edges }];
-            let record = PocketRecord { step_down, ..PocketRecord::of(square(draw.chain, part), islands, &mill) };
+            let mut curves = square(draw.chain, part);
+            curves.runs.extend(island.runs);
+            let record = PocketRecord { step_down, ..PocketRecord::of(curves, &mill) };
             draft(mill, OperationKind::Pocket(record))
         }
         KindDraw::Drill => {
-            let corners = square(draw.chain, part).edges;
+            let corners = square(draw.chain, part).runs.remove(0).curves;
             let holes = corners
                 .iter()
-                .map(|edge| HoleTaken {
-                    faces: vec![edge.name],
-                    top: Point3 { x: edge.curve.at(0.0).x, y: edge.curve.at(0.0).y, z: 0.0 },
+                .zip(0u8..)
+                .map(|(side, place)| HoleTaken {
+                    faces: vec![edge_name(place)],
+                    top: Point3 { x: side.at(0.0).x, y: side.at(0.0).y, z: 0.0 },
                     down: Unit3::Z.reversed(),
                     diameter: Length::mm(f64::from(draw.step) + 1.0),
                     depth: Length::mm(5.0),
@@ -354,14 +353,15 @@ fn operation_of(section: &CamSection, draw: OperationDraw) -> OperationDraft {
             draft(if unfit { mill } else { drill }, OperationKind::Drill(record))
         }
         KindDraw::Engrave => {
-            let mut curves: Vec<Curve> = square(draw.chain, part).edges.into_iter().map(|edge| edge.curve).collect();
+            let mut curves = square(draw.chain, part).runs.remove(0).curves;
             // an open chain drawn: its last side put first, a gap between it and the next
             if draw.chain.closure == Closure::Open {
                 curves.rotate_right(1);
             }
             let sketch = ron::from_str("1").expect("an id");
             let source = SketchSource { sketch, picks: Vec::new(), print: Bits128::of(0) };
-            let taken = CurvesTaken { part, plane: Frame3::WORLD, runs: vec![CurveRun { curves }], source };
+            let from = CurvesFrom::Sketch(source);
+            let taken = CurvesTaken { part, plane: Frame3::WORLD, runs: vec![CurveRun { curves }], from };
             draft(
                 CamTool::fresh_engraver(),
                 OperationKind::Engrave(EngraveRecord { step_down, ..EngraveRecord::of(taken) }),
@@ -405,14 +405,14 @@ fn op_of(world: &World, stands: Stands<'_>, draw: &OpDraw) -> CamOp {
             ask: ask_of(section, setup),
         })),
         OpDraw::RemoveSetup { id } => CamOp::Record(RecordOp::RemoveSetup(pick_setup(section, *id))),
-        OpDraw::AddOperation(op) => CamOp::Record(RecordOp::AddOperation(operation_of(section, *op))),
+        OpDraw::AddOperation(op) => CamOp::Record(RecordOp::AddOperation(Box::new(operation_of(section, *op)))),
         OpDraw::AddOperations(ops) => {
             CamOp::Record(RecordOp::AddOperations(ops.iter().map(|op| operation_of(section, *op)).collect()))
         }
-        OpDraw::ChangeOperation { id, op } => CamOp::Record(RecordOp::ChangeOperation(OperationChangeAsk {
+        OpDraw::ChangeOperation { id, op } => CamOp::Record(RecordOp::ChangeOperation(Box::new(OperationChangeAsk {
             id: pick_operation(section, *id),
             op: operation_of(section, *op),
-        })),
+        }))),
         OpDraw::AddManual { setup } => CamOp::Record(RecordOp::AddManual(step_of(section, *setup))),
         OpDraw::ChangeManual { id, setup } => CamOp::Record(RecordOp::ChangeManual(ManualChangeAsk {
             id: pick_operation(section, *id),

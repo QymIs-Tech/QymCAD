@@ -384,7 +384,8 @@ pub struct SetupEntry<'a> {
 
 impl CamSection {
     /// THE CHECK OF A SETUP in the section, for an operation that makes or changes it and for a file read: its name
-    /// ([`name_refused`]), its own values, then why it does not measure (a part not in the section, a part kept unmeasured).
+    /// ([`name_refused`]), its own values, then why it does not measure (a part not in the section, a part kept
+    /// unmeasured).
     pub(crate) fn setup_refused(&self, setup: &Setup) -> Option<CamRefusal> {
         name_refused(setup.name.as_ref()).or_else(|| setup.refused()).or_else(|| self.measured(setup).err())
     }

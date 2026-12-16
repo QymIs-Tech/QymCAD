@@ -10,6 +10,7 @@
 //! - [`Setup`], [`SetupId`], [`CamSection::measured`]: a setup of parts, its stock, its zero, its offset and its
 //!   controller, and the one measure of its stock and zero.
 //! - [`CamOperation`], [`OperationKind`], [`ContourRecord`]: an operation of a setup and the values it was asked with.
+//! - [`CurvesTaken`], [`CurvesFrom`]: the curves an operation runs along, of a copy or of a sketch, as they were taken.
 //! - [`PlanRow`], [`ManualStep`], [`StepWords`]: a row of the plan - an operation, or a step done by hand between
 //!   operations - in the one order of the plan.
 //! - [`CamOp`], [`RecordOp`], [`check`], [`apply`]: bring parts in, bring one in again, take one out; make, change and
@@ -20,6 +21,7 @@
 //! - [`CamRefusal`]: why, in words.
 
 mod codec;
+mod curves;
 mod drill;
 mod engrave;
 mod id;
@@ -35,25 +37,26 @@ mod rows;
 mod section;
 mod setup;
 mod simulate;
+mod stored;
 mod tool;
 mod v1;
 mod v2;
 mod v4;
 
 pub use codec::{SECTION_VERSION, read_section, write_section};
+pub use curves::{CopyPick, CopyTaken, CurveRun, CurvesFrom, CurvesTaken, SketchPick, SketchSource, runs_print};
 pub use drill::{
     CycleBack, DeepHole, DrillBottom, DrillCycleKind, DrillCycles, DrillHeights, DrillInput, DrillRates, DrillRecord,
     DrillValues, HoleEndKept, HoleTaken, HolesTaken, drill_cycles,
 };
-pub use engrave::{CurveRun, CurvesTaken, EngraveRecord, FIRST_DEPTH, SketchPick, SketchSource, runs_print};
+pub use engrave::{EngraveRecord, FIRST_DEPTH};
 pub use id::{CamId, CamToolId, OperationId, OperationRecord, PartCopyId, PartRecord, SetupId, SetupRecord, ToolKind};
 pub use kit::{KitBytes, KitPart, ResourceText, kit_name};
 pub use manual::{ManualStep, PlanRow, RowEntry, RowUse, StepWords, StepsAround};
 pub use op::{Applied, Bring, CamOp, CopyHeld, ImportAsk, Made, ReimportAsk, RemoveAsk, apply, check};
 pub use operation::{
-    CamOperation, ChainEdge, ChainTaken, ContourRecord, ContourSide, CutView, HeightAt, HeightFrom, IslandTaken,
-    JobValues, OpHeights, OpLeads, OpRates, OperationDraft, OperationEntry, OperationKind, PocketRecord, TakenFrom,
-    ToolValues,
+    CamOperation, ContourRecord, ContourSide, CutView, HeightAt, HeightFrom, JobValues, OpHeights, OpLeads, OpRates,
+    OperationDraft, OperationEntry, OperationKind, PocketRecord, TakenFrom, ToolValues,
 };
 pub use path::{
     HeightRefs, OperationInput, OperationParts, PathInput, PathOf, PathWork, PocketInput, contour_path, operation_path,

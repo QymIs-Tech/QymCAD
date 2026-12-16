@@ -359,6 +359,12 @@ impl BlockSize {
         qymcad_math::Point3 { x: self.width / 2.0, y: self.depth / 2.0, z: self.height }
     }
 
+    /// The place over (x, y) of `at` on its top: of the face, or of a rim of it.
+    #[must_use]
+    pub const fn on_top(self, at: qymcad_math::Point2) -> qymcad_math::Point3 {
+        qymcad_math::Point3 { x: at.x, y: at.y, z: self.height }
+    }
+
     /// The middle of its front face, the one facing -Y.
     #[must_use]
     pub const fn front(self) -> qymcad_math::Point3 {

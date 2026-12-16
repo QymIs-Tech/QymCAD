@@ -47,7 +47,7 @@ fn planned(rows: &[Row]) -> Planned {
     let mut made = Vec::new();
     for (place, row) in rows.iter().enumerate() {
         let op = match row.asked {
-            Asked::Operation => RecordOp::AddOperation(plan.contour(row.setup)),
+            Asked::Operation => RecordOp::AddOperation(Box::new(plan.contour(row.setup))),
             Asked::Step => RecordOp::AddManual(ManualStep {
                 setup: plan.setups[row.setup],
                 words: words(&format!("step {place}")),

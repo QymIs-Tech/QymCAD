@@ -26,7 +26,7 @@ fn plan() -> Plan {
     let mut held = set_up(2);
     let words = StepWords::new("turn the clamp").expect("words");
     let step = RecordOp::AddManual(ManualStep { setup: held.setups[0], words });
-    let cut = RecordOp::AddOperation(held.contour(0));
+    let cut = RecordOp::AddOperation(Box::new(held.contour(0)));
     let rows = [cut.clone(), step, cut].into_iter().map(|row| held.add_row(row)).collect();
     let add = CamOp::Record(RecordOp::AddSetup(SetupAsk::plain(Setup::of(held.parts.clone()))));
     let applied = apply(&held.section, &add).expect("a setup of both parts");

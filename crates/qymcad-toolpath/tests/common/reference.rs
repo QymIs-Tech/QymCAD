@@ -15,7 +15,7 @@ use qymcad_phrase::DisplayName;
 use qymcad_toolpath::{
     Coolant, CycleReturn, Direction, DrillCycle, DrillSpec, Dwell, Entry, Feed, FeedRef, FeedTable, FlatEndMill,
     FlatEndMillSize, Heights, HeightsSpec, Lead, LeadSize, Leads, Peck, ProfileJob, Program, ProgramWriter, Side,
-    Spindle, SpindleSpeed, SpindleTurn, StepDown, ToolChange, ToolDiameter, ToolNumber, Toolpath,
+    SidedChain, Spindle, SpindleSpeed, SpindleTurn, StepDown, ToolChange, ToolDiameter, ToolNumber, Toolpath,
 };
 
 /// The centre of the hole.
@@ -63,9 +63,9 @@ pub(crate) fn mill_feeds() -> FeedTable {
 /// The profile of `chains` on `side`, climb, by arc leads of `lead`.
 fn profile(chains: &[Contour<usize>], side: Side, lead: f64) -> Toolpath {
     let arc = Lead::Arc(LeadSize::new(Length::mm(lead)).expect("a lead"));
+    let sided: Vec<SidedChain<usize>> = chains.iter().map(|chain| SidedChain { chain: chain.clone(), side }).collect();
     ProfileJob {
-        chains,
-        side,
+        chains: &sided,
         tool: end_mill(),
         heights: mill_heights(),
         step_down: StepDown::new(Length::mm(2.5)).expect("a step"),

@@ -597,7 +597,8 @@ fn view_picture(driver: &mut Driver) -> qymcad_raster::Picture {
 /// THE PICTURE OF THE MACHINING IS ITS COPY ON ITS TABLE, WHATEVER THE CAD DOES: the block with its hole brought in,
 /// the picture of the Machining is another than the CAD's; the hole deleted in the CAD - the CAD's picture changes, the
 /// Machining's does not (a body of the CAD drawn there would fill the hole of the copy); the block deleted in the CAD -
-/// the Machining's picture still the same, and another than the empty CAD's. The copy is drawn once on the whole way.
+/// the Machining's picture still the same, and another than the empty CAD's. The sketch the block was made of stands in
+/// the CAD once the block is gone, and on the copy: its tick is taken off first. The copy is drawn once on the whole way.
 #[test]
 fn the_picture_of_the_machining_is_its_copy_whatever_the_cad_does_and_the_copy_is_drawn_once() {
     let mut driver = crate::start("machining-picture");
@@ -641,6 +642,8 @@ fn the_picture_of_the_machining_is_its_copy_whatever_the_cad_does_and_the_copy_i
     driver.press(key!("confirm-yes")).expect("the delete confirmed");
     driver.settle().expect("the rebuild lands");
     assert_eq!(bodies_drawn(&mut driver), 0, "GUARD: the block is gone from the CAD");
+    let sketch = driver.last_node(Some(qymcad_doc::FeatureCode::Sketch)).expect("the sketch of the block");
+    crate::tree::press_row_tick(&mut driver, sketch);
     let cad_empty = view_picture(&mut driver);
     press_machining(&mut driver);
     let standing = view_picture(&mut driver);

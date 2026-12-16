@@ -6,12 +6,14 @@
 
 use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Contour, Frames, Map2};
-use qymcad_doc::NameId;
 use qymcad_math::{Angle, Frame3, Length, Placement, Plane, Point3, Unit3, tol};
-use qymcad_toolpath::{DrawnRun, Entry, Heights, HeightsSpec, PocketJob, ProfileJob, Side, SpindleTurn, Toolpath};
+use qymcad_toolpath::{
+    DrawnRun, Entry, Heights, HeightsSpec, PocketJob, ProfileJob, Side, SidedChain, SpindleTurn, Toolpath,
+};
 
+use crate::curves::regions_bound;
 use crate::{
-    CamRefusal, CamSection, CamTool, ChainTaken, ContourRecord, ContourSide, HeightAt, HeightFrom, ImportedPart,
+    CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CurvesTaken, HeightAt, HeightFrom, ImportedPart,
     OpHeights, OperationKind, PartCopyId, PocketRecord, SetupId, SetupLaid,
 };
 
@@ -129,7 +131,7 @@ pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal> {
     match kind {
         OperationKind::Contour(contour) => contour_path(PathInput { contour, tool, setup, parts }),
         OperationKind::Pocket(pocket) => {
-            pocket_path(PocketInput { pocket, tool, setup, part: one(pocket.outline.part)? })
+            pocket_path(PocketInput { pocket, tool, setup, part: one(pocket.curves.part)? })
         }
         OperationKind::Engrave(engrave) => {
             engrave_path(EngraveInput { engrave, tool, setup, part: one(engrave.curves.part)? })
@@ -141,7 +143,7 @@ pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal> {
     }
 }
 
-/// THE PATH OF A CONTOUR: its chain laid in the XY plane of its setup, its heights resolved against the top of the
+/// THE PATH OF A CONTOUR: its curves laid in the XY plane of its setup, its heights resolved against the top of the
 /// stock, the chain and the zero, the 2D profile run.
 ///
 /// # Errors
@@ -151,19 +153,13 @@ pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal> {
 /// order of the heights refused, [`CamRefusal::Path`] for the refusal of the strategy.
 pub fn contour_path(input: PathInput<'_>) -> Result<PathOf, CamRefusal> {
     let PathInput { contour, tool, setup, parts } = input;
-    let laid = chains_laid(contour, setup, parts)?;
-    let refs = laid.first().map(|first| first.refs).ok_or(CamRefusal::NoChain)?;
-    let chains: Vec<Contour<NameId>> = laid.into_iter().map(|one| one.chain).collect();
+    let laid = contour_laid(contour, setup, parts)?;
     let value = |value| CamRefusal::Value { value };
     let values = contour.job_values(tool).map_err(value)?;
     let job = ProfileJob {
-        chains: &chains,
-        side: match contour.side {
-            ContourSide::Outside => Side::Outside,
-            ContourSide::Inside => Side::Inside,
-        },
+        chains: &laid.chains,
         tool: values.tool,
-        heights: heights_of(contour.heights, refs).map_err(value)?,
+        heights: heights_of(contour.heights, laid.refs).map_err(value)?,
         step_down: values.step_down,
         stock_to_leave: Length::mm(0.0),
         feeds: values.feeds,
@@ -176,26 +172,43 @@ pub fn contour_path(input: PathInput<'_>) -> Result<PathOf, CamRefusal> {
     Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })
 }
 
-/// THE CHAINS OF A CONTOUR LAID IN ITS SETUP, each from the copy of its own part, all at the level of the first.
-fn chains_laid(
-    contour: &ContourRecord,
-    setup: SetupLaid,
-    parts: &OperationParts,
-) -> Result<Vec<LaidChain>, CamRefusal> {
-    let mut laid: Vec<LaidChain> = Vec::with_capacity(contour.chains.len());
-    for chain in &contour.chains {
-        let part = parts.part(chain.part).ok_or(CamRefusal::NoSuchPart { part: chain.part })?;
-        let one = chain_in_setup(chain, setup, part)?;
-        if laid.first().is_some_and(|first| (first.refs.chain - one.refs.chain).abs() > tol::SAME_POINT.mm) {
-            return Err(CamRefusal::ChainsAtLevels);
-        }
-        laid.push(one);
-    }
-    Ok(laid)
+/// The chains of a contour laid in its setup, each on its side, in the order cut.
+struct ContourLaid {
+    chains: Vec<SidedChain<u32>>,
+    /// What the heights are measured from.
+    refs: HeightRefs,
 }
 
-/// What the path of a pocket is computed from: the record, the setup it is cut in as measured, the part its outline
-/// lies on.
+/// THE CURVES OF A CONTOUR LAID IN ITS SETUP, each from its own part, all at the level of the first: within one taking
+/// the pieces standing in holes first, then every region its holes, on the other side of their walls, and its outline -
+/// whatever is cut still stands in its stock. Loops of two takings are not weighed against each other: two faces taken
+/// one inside the other are each cut on the side asked.
+fn contour_laid(contour: &ContourRecord, setup: SetupLaid, parts: &OperationParts) -> Result<ContourLaid, CamRefusal> {
+    let side_of = |side| match side {
+        ContourSide::Outside => Side::Outside,
+        ContourSide::Inside => Side::Inside,
+    };
+    let side = side_of(contour.side);
+    let of_hole = side_of(contour.side.of_hole());
+    let mut first: Option<HeightRefs> = None;
+    let mut chains: Vec<SidedChain<u32>> = Vec::new();
+    for curves in &contour.curves {
+        let part = parts.part(curves.part).ok_or(CamRefusal::NoSuchPart { part: curves.part })?;
+        let laid = regions_laid(curves, setup, part)?;
+        if first.is_some_and(|first| (first.chain - laid.refs.chain).abs() > tol::SAME_POINT.mm) {
+            return Err(CamRefusal::ChainsAtLevels);
+        }
+        first.get_or_insert(laid.refs);
+        for Region { outer, holes } in laid.regions {
+            chains.extend(holes.into_iter().map(|chain| SidedChain { chain, side: of_hole }));
+            chains.push(SidedChain { chain: outer, side });
+        }
+    }
+    Ok(ContourLaid { chains, refs: first.ok_or(CamRefusal::NoChain)? })
+}
+
+/// What the path of a pocket is computed from: the record, the setup it is cut in as measured, the part its curves lie
+/// on.
 #[derive(Clone, Copy, Debug)]
 pub struct PocketInput<'a> {
     /// The record of the pocket.
@@ -204,30 +217,25 @@ pub struct PocketInput<'a> {
     pub tool: &'a CamTool,
     /// The setup as it stands: its stock and its zero.
     pub setup: SetupLaid,
-    /// The part the outline lies on.
+    /// The part the curves lie on.
     pub part: &'a ImportedPart,
 }
 
-/// THE PATH OF A POCKET: its outline laid in the XY plane of its setup, its islands carried by the same map, the
-/// region they bound cleared by the 2D pocket, its heights resolved as a contour's are.
+/// THE PATH OF A POCKET: its curves laid in the XY plane of its setup, the regions they bound cleared by the 2D pocket,
+/// its heights resolved as a contour's are.
 ///
 /// # Errors
 ///
-/// [`CamRefusal::ChainNotOfCopy`], [`CamRefusal::ChainNotLevel`], [`CamRefusal::ChainNotClosed`] for the outline or an
-/// island, [`CamRefusal::Value`] for a value or the order of the heights refused, [`CamRefusal::Pocket`] for the
-/// refusal of the strategy.
+/// [`CamRefusal::ChainNotOfCopy`], [`CamRefusal::ChainNotLevel`], [`CamRefusal::ChainNotClosed`] or
+/// [`CamRefusal::LoopsCross`] for the curves, [`CamRefusal::Value`] for a value or the order of the heights refused,
+/// [`CamRefusal::Pocket`] for the refusal of the strategy.
 pub fn pocket_path(input: PocketInput<'_>) -> Result<PathOf, CamRefusal> {
     let PocketInput { pocket, tool, setup, part } = input;
-    let laid = chain_in_setup(&pocket.outline, setup, part)?;
-    let mut holes = Vec::with_capacity(pocket.islands.len());
-    for island in &pocket.islands {
-        holes.push(island.contour()?.transformed(laid.map));
-    }
-    let region = Region { outer: laid.chain, holes };
+    let laid = regions_laid(&pocket.curves, setup, part)?;
     let value = |value| CamRefusal::Value { value };
     let values = pocket.job_values(tool).map_err(value)?;
     let job = PocketJob {
-        region: &region,
+        regions: &laid.regions,
         tool: values.tool,
         heights: heights_of(pocket.heights, laid.refs).map_err(value)?,
         step_down: values.step_down,
@@ -279,28 +287,30 @@ fn laid_in_setup(ask: LayAsk<'_>) -> Result<LaidPlane, CamRefusal> {
     Ok(LaidPlane { map, refs: HeightRefs { stock_top: setup.stock_top(), chain: level } })
 }
 
-/// The plane of a chain laid in its setup: of the copy the part holds now ([`laid_in_setup`]).
-fn chain_laid(chain: &ChainTaken, setup: SetupLaid, part: &ImportedPart) -> Result<LaidPlane, CamRefusal> {
-    if chain.imports != part.imports {
+/// The plane of `curves` laid in their setup ([`laid_in_setup`]): those of a copy only of the copy the part holds now.
+fn plane_laid(curves: &CurvesTaken, setup: SetupLaid, part: &ImportedPart) -> Result<LaidPlane, CamRefusal> {
+    if curves.taken().of_other_copy(part) {
         return Err(CamRefusal::ChainNotOfCopy);
     }
-    laid_in_setup(LayAsk { plane: chain.plane, setup, part })
+    laid_in_setup(LayAsk { plane: curves.plane, setup, part })
 }
 
-/// The chain of a copy laid in its setup: of the copy the part holds now ([`chain_laid`]).
-fn chain_in_setup(chain: &ChainTaken, setup: SetupLaid, part: &ImportedPart) -> Result<LaidChain, CamRefusal> {
-    let laid = chain_laid(chain, setup, part)?;
-    Ok(LaidChain { map: laid.map, chain: chain.contour()?.transformed(laid.map), refs: laid.refs })
-}
-
-/// A chain laid in the XY plane of its setup.
-struct LaidChain {
-    /// The map from the plane of the chain, in the copy, to the XY plane of the setup at the level of the chain.
-    map: Map2,
-    /// The chain carried by it.
-    chain: Contour<NameId>,
+/// The regions curves bound, in the XY plane of their setup.
+struct RegionsLaid {
+    regions: Vec<Region<u32>>,
     /// What the heights are measured from.
     refs: HeightRefs,
+}
+
+/// The runs of `curves` laid in their setup.
+fn runs_laid(curves: &CurvesTaken, laid: LaidPlane) -> Result<Vec<Contour<u32>>, CamRefusal> {
+    Ok(curves.contours()?.into_iter().map(|run| run.transformed(laid.map)).collect())
+}
+
+/// The regions `curves` bound laid in their setup ([`plane_laid`]).
+fn regions_laid(curves: &CurvesTaken, setup: SetupLaid, part: &ImportedPart) -> Result<RegionsLaid, CamRefusal> {
+    let laid = plane_laid(curves, setup, part)?;
+    Ok(RegionsLaid { regions: regions_bound(&runs_laid(curves, laid)?)?, refs: laid.refs })
 }
 
 /// WHAT THE HEIGHTS OF AN OPERATION ARE MEASURED FROM, in the frame of its setup: the one reading of a height kept as a
@@ -331,8 +341,8 @@ impl HeightRefs {
         Length::mm(self.stock_top - self.level(height))
     }
 
-    /// THE HEIGHT `depth` UNDER THE TOP OF THE STOCK, KEPT AGAINST THE CHAIN: a stock grown or thinned leaves it where it
-    /// is in the part. One within [`tol::SAME_POINT`] of the chain is the chain's own.
+    /// THE HEIGHT `depth` UNDER THE TOP OF THE STOCK, KEPT AGAINST THE CHAIN: a stock grown or thinned leaves it where
+    /// it is in the part. One within [`tol::SAME_POINT`] of the chain is the chain's own.
     #[must_use]
     pub fn at_depth(self, depth: Length) -> HeightAt {
         let over = self.stock_top - depth.mm - self.chain;
@@ -342,18 +352,18 @@ impl HeightRefs {
 }
 
 impl CamSection {
-    /// WHAT THE HEIGHTS OF A CUT along `chain` in the setup `setup` are measured from, as that setup stands now; the
-    /// chain of the copy its part holds now, as a path takes it.
+    /// WHAT THE HEIGHTS OF A CUT along `curves` in the setup `setup` are measured from, as that setup stands now; those
+    /// of a copy of the one their part holds now, as a path takes them.
     ///
     /// # Errors
     ///
     /// [`CamRefusal::NoSuchSetup`], [`CamRefusal::NoSuchPart`] for one gone from the section, the refusal of
-    /// [`CamSection::measured`], [`CamRefusal::ChainNotOfCopy`] for a chain of an earlier copy,
+    /// [`CamSection::measured`], [`CamRefusal::ChainNotOfCopy`] for curves of an earlier copy,
     /// [`CamRefusal::ChainNotLevel`] for one not square to the axis of the setup.
-    pub fn height_refs(&self, setup: SetupId, chain: &ChainTaken) -> Result<HeightRefs, CamRefusal> {
-        let part = self.part(chain.part).ok_or(CamRefusal::NoSuchPart { part: chain.part })?;
+    pub fn height_refs(&self, setup: SetupId, curves: &CurvesTaken) -> Result<HeightRefs, CamRefusal> {
+        let part = self.part(curves.part).ok_or(CamRefusal::NoSuchPart { part: curves.part })?;
         let setup = self.measured(self.setup(setup).ok_or(CamRefusal::NoSuchSetup { setup })?)?;
-        chain_laid(chain, setup, part).map(|laid| laid.refs)
+        plane_laid(curves, setup, part).map(|laid| laid.refs)
     }
 }
 
@@ -390,14 +400,14 @@ struct EngraveInput<'a> {
 /// heights refused, [`CamRefusal::Path`] for the refusal of the strategy.
 fn engrave_path(input: EngraveInput<'_>) -> Result<PathOf, CamRefusal> {
     let EngraveInput { engrave, tool, setup, part } = input;
-    let laid = laid_in_setup(LayAsk { plane: engrave.curves.plane, setup, part })?;
-    let runs: Vec<Contour<u32>> = engrave.curves.contours()?.into_iter().map(|run| run.transformed(laid.map)).collect();
+    let laid = plane_laid(&engrave.curves, setup, part)?;
+    let on = |chain| SidedChain { chain, side: Side::On };
+    let runs: Vec<SidedChain<u32>> = runs_laid(&engrave.curves, laid)?.into_iter().map(on).collect();
     let value = |value| CamRefusal::Value { value };
     let values = engrave.job_values(tool).map_err(value)?;
     let direct = qymcad_toolpath::Lead::Direct;
     let job = ProfileJob {
         chains: &runs,
-        side: Side::On,
         tool: values.tool,
         heights: heights_of(engrave.heights, laid.refs).map_err(value)?,
         step_down: values.step_down,

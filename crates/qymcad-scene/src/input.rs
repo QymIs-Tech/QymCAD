@@ -117,6 +117,9 @@ pub enum LookAsk {
     /// A sketch the tool in hand works on: shown even with the outlines switched off, since what cannot be seen
     /// cannot be picked.
     InHand,
+    /// A sketch of a part an add-on lays its copy of: it stands with the copy though the CAD stands aside and whatever
+    /// component is worked in, and is hidden by its tick and by the switch of the sketches as in the CAD.
+    Beside,
     /// A body that goes into a body of another part: painted in the colour of a clash ([`clash_looks`]).
     Clash,
 }

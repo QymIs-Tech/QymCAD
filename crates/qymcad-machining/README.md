@@ -42,8 +42,9 @@ read off the person's shelf (`BenchView::shelves`), built in or their own, chose
 list (`Derived::choices`); the shelf hands the bytes, read here by the post's one reader of a controller.
 After every rebuild the Machining tells a part whose source changed in the CAD - by its recipe, and when the recipe
 moved by copying the body and comparing its shape with the copy kept, once for each recipe - or is gone there: said
-once, and marked on its row. An engraving whose curves, read again from its picks, print otherwise - its sketch
-changed in the CAD - or no longer read is told the same way on its row.
+once, and marked on its row. An operation whose curves, read again from its picks on a sketch, print otherwise - the
+sketch changed in the CAD - or no longer read is told the same way on its row; "Take the contour again" in its menu takes them as
+they stand.
 The rows of the plan say the state of what they stand for (`row_state.rs`): the path ready, being computed, refused, over
 an old copy of a part changed in the CAD, or left out; a setup says the worst of its operations, with why. The menu of a
 row over an old copy writes the program by the copy as it is.
@@ -57,10 +58,16 @@ its three operations of the section (make, change, remove a setup) read from one
 every setup is laid over the view (`Workbench::layouts`): its stock a veil a click passes through to the copy inside,
 its zero three arrows of a constant size with their letters and the word its controller writes its work offset by
 ("G54"), the number of the offset ("Offset 1") where the controller does not read or has no such word.
-The tools "Cut contour" and "Clear pocket" (one tool of each sort of cut, `cut_tool.rs`) take a flat face of a copy -
-its outer loop, the islands of a pocket what stands up in it - or edges of a copy that close into one loop,
-with the loops of its islands inside it for a pocket, selected before it at once or clicked, read off the copy the view shows into the chain and the islands a cut keeps (`chain.rs`): exact curves
-in their plane, named after their edges. The depth stands at an arrow down at the chain, shown from the top of the stock as it stands now and kept against
+The tools "Cut contour" and "Clear pocket" (one tool of each sort of cut, `cut_tool.rs`) and the tool "Engrave" take their
+curves through one door (`taken.rs`), selected before the tool or clicked: a flat face of a copy - its outer loop, for a
+pocket with what stands up in it - or edges of a copy, read off the copy the view shows (`chain.rs`), or a curve, a text,
+a region or the whole of a sketch of a part brought in, read by `qymcad_ops::sketch_runs` and carried into the frame
+of the part. Each tool says what it asks (`CurvesAsk`): a contour the outline of a region and closed runs, a pocket the
+region round what stands in it, an engraving any run.
+The sketches of the parts brought in stand on the copies while the CAD stands aside (`sketch_rows.rs`), carried with
+the copy, and each has its row under its part in the plan: its tick shows and hides it as the tree of the CAD does, a
+click selects it, a double click opens it.
+The depth of a contour and of a pocket stands at an arrow down at the curves, shown from the top of the stock as it stands now and kept against
 the chain (`qymcad_cam::HeightRefs`), so a margin changed leaves the bottom where it was in the part; a cut
 deeper than the part stands where the cutter goes - the face picked, the floor of a pocket of the part, the shelf or the
 rounding round a boss - is said to go into the part before Enter (`swept.rs`); the cutter's diameter, the step down and the stepover of a pocket in the box; "Inside" on the
@@ -79,10 +86,7 @@ The tool "Drill holes" (`drill_tool.rs`) takes holes of a copy - the wall of a h
 peck, chip break), the drill's diameter, the peck and the pause in its box, "Same diameter" on its bar taking every hole of
 the copy of that diameter; its row "Drill 1" reopens it. "Find holes" (`find_tool.rs`) takes a copy, finds every hole
 drilled from the top of the setup chosen and adds a drilling to each diameter as one step, the holes left out counted.
-The tool "Engrave" (`engrave_tool.rs`) takes curves, texts and regions of one sketch of a part brought in - shown while
-it is in hand, the CAD standing aside, or selected in the CAD before it is taken (`Workbench::looks`) - read by
-`qymcad_ops::sketch_runs` and carried into the frame of the part (`engraves.rs`), and cuts along them at the depth typed
-below them; its row "Engraving 1" reopens it, and Enter takes the sketch again as it stands.
+The tool "Engrave" (`engrave_tool.rs`) cuts along its curves (`engraves.rs`) at the depth typed below them; its row "Engraving 1" reopens it, and Enter takes the sketch again as it stands.
 Every operation and manual step is put into the setup chosen on the bar of its tool - the active one until another is
 chosen, or, for a part the active one does not hold, the only setup that does, said before Enter; one reopened stays in its own - listed and read back by `op_setup.rs`; the groups of the tool and of the
 setup are put on the bar of every operation by `op_bar.rs`. The floor of a pocket picked by its face
@@ -97,8 +101,8 @@ operations and the manual steps.
 
 The rows selected are carried in the tree of the plan before or after another row, or onto a setup: the order the work is
 done in, as one step.
-A contour runs along a chain of every copy picked, one to a copy, in the order the copies were first picked
-(`chain::chains_of`); a pocket clears inside the chain of one copy.
+A contour runs along the loops picked on every part, in the order the parts were first picked; a pocket clears the
+regions of one part.
 A setup is written for a machine chosen first on the bar of "Set up" (the machines of the shelf after "No machine";
 the group of the controller shown only with no machine, as a machine names its own controller): Enter asks the copy of
 the machine and of its controller off the shelf, each read by its kind's reader where it enters (`kit.rs`); a machine

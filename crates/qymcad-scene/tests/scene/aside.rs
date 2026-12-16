@@ -89,3 +89,33 @@ fn the_cad_stands_aside_for_every_item_but_the_sketch_open_and_what_the_tool_in_
     assert_eq!(bench.shown(&rows[0].ask, sketch_item), Shown::Yes(Standing::Own), "GUARD: the sketch stands at rest");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// A SKETCH ASKED BESIDE THE COPIES OF AN ADD-ON STANDS while the CAD stands aside, whatever component is worked in, and
+/// obeys its tick and the rule of a sketch an operation is made of; in hand it stands over both.
+#[test]
+fn a_sketch_asked_beside_stands_while_the_cad_is_aside_and_obeys_its_tick() {
+    let mut bench = Bench::new("scene-cad-beside");
+    let root = bench.root();
+    let part = bench.component(Kind::Part, root, Placement::IDENTITY);
+    let other = bench.component(Kind::Part, root, Placement::IDENTITY);
+    bench.enter_through(&[part]);
+    let sketch = bench.sketch_on(SketchSeat::World(qymcad_doc::BasePlane::Xy));
+    bench.rect(sketch, Rect { centre: Point2::ORIGIN, half: Vec2 { x: 5.0, y: 5.0 } });
+    bench.enter_through(&[other]);
+    let item = ItemRef::Record(AnyId::Sketch(sketch));
+    let show = ShowRules { cad: CadBodies::Aside, ..ShowRules::default() };
+    let ticked = |visibility| vec![qymcad_scene::HandShown { item, visibility }];
+    let hidden = ticked(qymcad_doc::Visibility::Hidden);
+    let ask = |look, hand: &[qymcad_scene::HandShown]| ViewAsk {
+        show,
+        looks: vec![ItemLook { item, ask: look }],
+        hand: hand.to_vec(),
+        ..ViewAsk::default()
+    };
+    let stands = Shown::Yes(Standing::Own);
+    assert_eq!(bench.shown(&ask(LookAsk::Beside, &[]), item), stands, "beside, not ticked");
+    let off = bench.shown(&ask(LookAsk::Beside, &hidden), item);
+    assert_eq!(off, Shown::No(HiddenBecause::HandHidden), "beside, its tick off");
+    let aside = ViewAsk { show, ..ViewAsk::default() };
+    assert_eq!(bench.shown(&aside, item), Shown::No(HiddenBecause::AsideForAddOn), "asked by nobody");
+}

@@ -205,7 +205,7 @@ pub(crate) fn asked(looks: &[ItemLook], covers: &dyn Fn(ItemRef) -> bool) -> Ask
             LookAsk::Hot => out.paint = Paint::Hot,
             LookAsk::Ghost => out.pass = Pass::Ghost,
             LookAsk::Clash => out.tint = Tint::Clash,
-            LookAsk::InHand => {}
+            LookAsk::InHand | LookAsk::Beside => {}
         }
     }
     out

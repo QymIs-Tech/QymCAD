@@ -11,7 +11,7 @@ use qymcad_toolpath::{
 #[path = "common/kit.rs"]
 #[expect(dead_code, reason = "the kit is shared by the probes of the crate; this one takes the job and its shapes")]
 mod kit;
-use kit::{direct, feeds, job, shapes};
+use kit::{direct, feeds, job, shapes, sided};
 
 /// Flights of 5000 mm/min across and 1000 up and down.
 fn rates() -> AxisFeeds {
@@ -87,7 +87,7 @@ fn walked(clocked: &Clocked, what: &str) {
 fn the_cutter_stands_on_its_path_at_every_time_of_every_shape() {
     for shape in shapes() {
         let chains = [shape.chain];
-        let path = job(&chains, Side::Outside, Direction::Climb, direct()).toolpath().expect(shape.name);
+        let path = job(&sided(&chains, Side::Outside), Direction::Climb, direct()).toolpath().expect(shape.name);
         let clocked = path.clocked(rates());
         let joined = clocked.stretches().windows(2).all(|pair| {
             (pair[0].start + pair[0].takes - pair[1].start).abs() < 1e-9

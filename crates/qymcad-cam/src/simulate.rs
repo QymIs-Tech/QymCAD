@@ -15,8 +15,8 @@ use qymcad_toolpath::{
 };
 
 use crate::{
-    CamRefusal, OperationDraft, OperationId, OperationInput, OperationKind, OperationParts, PathOf, PathWork,
-    SetupLaid, operation_path,
+    CamRefusal, CurvesTaken, OperationDraft, OperationId, OperationInput, OperationKind, OperationParts, PathOf,
+    PathWork, SetupLaid, operation_path,
 };
 
 /// How many cells of the longer side of the stock its grid has: a part of 100 mm is cut in cells of 0.1 mm.
@@ -200,7 +200,8 @@ pub fn simulate(ask: SimAsk<'_>) -> Result<Simulation, CamRefusal> {
 /// How an operation goes into the parts.
 #[derive(Clone, Copy, Debug)]
 enum GoesIn {
-    /// By what it is for: an engraving is cut into a part as deep as it is asked.
+    /// By what it is for: an engraving, and a cut along a sketch, go into a part where the drawing asks it - a
+    /// pocket drawn on a solid block is meant to go into it.
     Meant,
     /// A drill leaves the cone of its own point, this long, whatever the end of the hole is drawn like.
     ByPoint(Length),
@@ -211,8 +212,11 @@ enum GoesIn {
 impl GoesIn {
     /// Of the operation `asked`.
     fn of(asked: &OperationDraft) -> GoesIn {
-        match asked.kind {
+        let drawn = |curves: &CurvesTaken| curves.sketch().is_some();
+        match &asked.kind {
             OperationKind::Engrave(_) => GoesIn::Meant,
+            OperationKind::Contour(contour) if contour.curves.iter().all(drawn) => GoesIn::Meant,
+            OperationKind::Pocket(pocket) if drawn(&pocket.curves) => GoesIn::Meant,
             OperationKind::Drill(_) => {
                 asked.tool.twist_drill().map_or(GoesIn::Never, |drill| GoesIn::ByPoint(drill.tip_length()))
             }
@@ -394,7 +398,8 @@ impl Simulation {
         &self.events
     }
 
-    /// WHETHER THE CELL `at` OF THE STOCK `left` of this run stands in a part: cut deeper than any operation is meant to.
+    /// WHETHER THE CELL `at` OF THE STOCK `left` of this run stands in a part: cut deeper than any operation is meant
+    /// to.
     #[must_use]
     pub fn gouged(&self, left: &BlockLeft, at: CellAt) -> bool {
         self.parts.as_ref().is_some_and(|parts| stands_in(parts, at, left))

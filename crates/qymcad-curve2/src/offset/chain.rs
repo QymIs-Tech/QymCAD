@@ -67,8 +67,9 @@ impl<T: Copy> Contour<T> {
         let corners = sources.line_corners();
         let target = |curve: &Curve| curve.offset(by).unwrap_or_default();
         let fine = PlineOffsetOptions { pos_equal_eps: FINE_PLACES, ..PlineOffsetOptions::new() };
-        let out: Vec<Contour<T>> = pline
-            .parallel_offset_opt(signed, &fine)
+        let pieces = pline.parallel_offset_opt(signed, &fine);
+        let pieces = if pline.is_closed() { closed_up(pieces) } else { pieces };
+        let out: Vec<Contour<T>> = pieces
             .iter()
             .map(|laid| match joints {
                 LineJoints::Sharp => sharpened(laid, &corners, signed),
@@ -79,6 +80,73 @@ impl<T: Copy> Contour<T> {
             .collect();
         if out.is_empty() { Err(OffsetRefusal::CollapsesToNothing) } else { Ok(out) }
     }
+}
+
+/// THE PIECES OF THE OFFSET OF A CLOSED CHAIN CLOSED UP: the offset of a loop is loops, so the pieces the library left
+/// open are run on, the longest first, each to the start nearest its end within [`tol::OFFSET`], till the run comes
+/// back to its own start. The library drops a slice of a fold of the laid spline and stitches nothing over the place:
+/// of a spline with a waist of 3.18 mm offset by 2.26 the lower loop comes in three pieces 0.004 mm apart, and so do 2
+/// such splines in 400. A piece that comes back by itself is a loop of its own, never run on to a loop touching it
+/// there. A run with no start so near stays open; one no longer than that distance is a speck of the fold and no loop.
+fn closed_up(pieces: Vec<Polyline<f64>>) -> Vec<Polyline<f64>> {
+    let mut out: Vec<Polyline<f64>> = Vec::with_capacity(pieces.len());
+    let mut open: Vec<Polyline<f64>> = Vec::new();
+    for piece in pieces {
+        if piece.is_closed() {
+            out.push(piece);
+        } else if comes_back(&piece) {
+            out.push(closed(piece));
+        } else {
+            open.push(piece);
+        }
+    }
+    open.sort_by(|a, b| a.path_length().total_cmp(&b.path_length()));
+    while let Some(mut run) = open.pop() {
+        while !comes_back(&run)
+            && let Some(at) = nearest_start(&run, &open)
+        {
+            run.extend_remove_repeat(&open.remove(at), FINE_PLACES);
+        }
+        if comes_back(&run) {
+            out.push(closed(run));
+        } else if run.path_length() > tol::OFFSET.mm {
+            out.push(run);
+        }
+    }
+    out
+}
+
+/// Whether the open `run` comes back to its start within [`tol::OFFSET`], having run farther than that.
+fn comes_back(run: &Polyline<f64>) -> bool {
+    ends_apart(run) <= tol::OFFSET.mm && run.path_length() > tol::OFFSET.mm
+}
+
+/// How far the end of `run` stands from its start.
+fn ends_apart(run: &Polyline<f64>) -> f64 {
+    let (Some(start), Some(end)) = (run.get(0), run.last()) else { return f64::INFINITY };
+    place_of(start).distance(place_of(end))
+}
+
+/// Of the pieces `open`, the place of the one that starts nearest the end of `run`, within [`tol::OFFSET`].
+fn nearest_start(run: &Polyline<f64>, open: &[Polyline<f64>]) -> Option<usize> {
+    let end = place_of(run.last()?);
+    let gap = |piece: &Polyline<f64>| piece.get(0).map_or(f64::INFINITY, |start| place_of(start).distance(end));
+    let nearest = open.iter().enumerate().min_by(|a, b| gap(a.1).total_cmp(&gap(b.1)))?;
+    (gap(nearest.1) <= tol::OFFSET.mm).then_some(nearest.0)
+}
+
+/// The open `run` closed, its last vertex left out where it stands on the first.
+fn closed(mut run: Polyline<f64>) -> Polyline<f64> {
+    if ends_apart(&run) <= FINE_PLACES {
+        run.remove_last();
+    }
+    run.set_is_closed(true);
+    run
+}
+
+/// Where a vertex stands.
+fn place_of(vertex: PlineVertex<f64>) -> Point2 {
+    Point2 { x: vertex.x, y: vertex.y }
 }
 
 /// The vertices of a span before and after a vertex.
@@ -137,8 +205,7 @@ impl Spans<'_> {
 
     /// Where the vertex at `index` stands.
     fn point(self, index: usize) -> Point2 {
-        let at = self.vertex(index);
-        Point2 { x: at.x, y: at.y }
+        place_of(self.vertex(index))
     }
 
     /// The vertices of the spans before and after vertex `index`; `None` at an end of an open polyline.
@@ -303,10 +370,7 @@ struct Unsharp<'a> {
 fn lay_sharp(unsharp: &Unsharp<'_>) -> Vec<Sharp> {
     let Unsharp { pline, sharp, straight } = *unsharp;
     let count = pline.vertex_count();
-    let point = |index: usize| {
-        let at: PlineVertex<f64> = pline.at(index % count.max(1));
-        Point2 { x: at.x, y: at.y }
-    };
+    let point = |index: usize| place_of(pline.at(index % count.max(1)));
     let chosen = |index: usize| sharp.get(index).and_then(Option::as_ref);
     let mut out = Vec::with_capacity(count);
     for index in 0..count {

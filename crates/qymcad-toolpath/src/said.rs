@@ -257,6 +257,7 @@ impl Said for crate::PocketRefusal {
     fn phrase(&self) -> Phrase {
         use crate::PocketRefusal;
         match *self {
+            PocketRefusal::NoRegions => Phrase::new(key!("toolpath-pocket-no-regions")),
             PocketRefusal::ToolTooBig { diameter } => {
                 Phrase::new(key!("toolpath-pocket-tool-too-big")).with("diameter", Arg::length(diameter.mm))
             }
@@ -273,7 +274,9 @@ impl Said for crate::PocketRefusal {
     fn tone(&self) -> Tone {
         use crate::PocketRefusal;
         match self {
-            PocketRefusal::ToolTooBig { .. } | PocketRefusal::TooManyRings { .. } => Tone::Refusal,
+            PocketRefusal::NoRegions | PocketRefusal::ToolTooBig { .. } | PocketRefusal::TooManyRings { .. } => {
+                Tone::Refusal
+            }
             PocketRefusal::Offset(_) | PocketRefusal::PieceNotLaid => Tone::Error,
             PocketRefusal::Input(cause) => cause.tone(),
             PocketRefusal::Move(cause) => cause.tone(),

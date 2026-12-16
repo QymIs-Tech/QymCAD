@@ -26,7 +26,8 @@ fn contours(section: &CamSection) -> Vec<ContourSide> {
         .operations()
         .map(|entry| {
             let OperationKind::Contour(contour) = &entry.op.kind else { panic!("an operation not a contour") };
-            let edges: Vec<usize> = contour.chains.iter().map(|chain| chain.edges.len()).collect();
+            let runs = contour.curves.iter().flat_map(|curves| &curves.runs);
+            let edges: Vec<usize> = runs.map(|run| run.curves.len()).collect();
             assert_eq!(edges, vec![4], "the contour of the top of the block runs along one chain of four edges");
             contour.side
         })
@@ -220,7 +221,7 @@ fn a_contour_runs_along_the_chains_of_two_parts_in_the_order_they_are_clicked() 
     let row = qymcad_harness::plan_row_words(&driver, key!("cam-plan-contour-row"), 1);
     driver.double_click_words(&row).expect("the row of the contour double-clicked");
     driver.settle().expect("the program comes to rest");
-    let chain = qymcad_tool::SlotKey::of(code!("chain"));
+    let chain = qymcad_tool::SlotKey::of(code!("curves"));
     let copies = driver.harness().held(|tool| {
         let mut copies: Vec<qymcad_doc::ItemRef> = Vec::new();
         for value in tool.state.values(&chain) {
@@ -238,7 +239,7 @@ fn a_contour_runs_along_the_chains_of_two_parts_in_the_order_they_are_clicked() 
     assert_eq!(setups, vec![2], "GUARD: one setup of both parts");
     let entry = section.operations().next().expect("the contour");
     let OperationKind::Contour(contour) = &entry.op.kind else { panic!("not a contour") };
-    let parts: Vec<_> = contour.chains.iter().map(|chain| chain.part).collect();
+    let parts: Vec<_> = contour.curves.iter().map(|curves| curves.part).collect();
     let far_part = section
         .parts()
         .find(|part| matches!(part.part.extent, qymcad_cam::PartExtent::Measured(span) if span.min.x > 30.0))
@@ -274,22 +275,23 @@ fn an_operation_carried_above_another_in_the_plan_stands_before_it() {
     assert_eq!(undone, before, "undo does not take the order back");
 }
 
-/// TWO LOOPS ARE NO ONE CONTOUR: the rims of two holes of one part clicked and "Cut contour" run - refused in words
-/// rather than one of them cut.
+/// TWO LOOPS OF ONE PART ARE CUT BY ONE CONTOUR: the rims of two holes of one part clicked and "Cut contour" run,
+/// Enter - one contour along both, the one clicked first cut first.
 #[test]
-fn two_loops_picked_for_one_contour_are_refused_in_words() {
+fn two_loops_of_one_part_picked_for_one_contour_are_both_its_loops() {
     let mut driver = crate::start("machining-contour-two-loops");
     Fixture::HolesBlockOnSetup.build(&mut driver).expect("the block with holes on its setup");
     let rim = |x: f64| Aim::Edge(Point3 { x, y: 5.0, z: qymcad_tool::kit::BLOCK.height });
-    select_all(&mut driver, &[rim(8.0), rim(32.0)]);
+    select_all(&mut driver, &[rim(32.0), rim(8.0)]);
     driver.run_named(qymcad::harness::MACHINING, code!("contour")).expect("Cut contour");
-    driver.settle().expect("the program comes to rest");
-    let said = driver.say(key!("cam-chain-several-loops"));
-    let shown = !driver.widgets(&said).is_empty();
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
-    let made = cam_section(&driver).operations().count();
+    let made = crate::machining::cam_operations(&driver, |kind| kind.cut().is_some().then(|| kind.curves().to_vec()));
     driver.quit();
-    assert!(shown, "the two loops are not refused in words: {said}");
-    assert_eq!(made, 0, "a contour of two loops was made");
+    assert_eq!((made.len(), made.iter().flatten().count()), (1, 1), "not one contour of one part");
+    let curves = &made[0][0];
+    // where the rims stand in the frame of the part: the hole clicked first stands at 32
+    let side = |run: &qymcad_cam::CurveRun| curves.plane.lift(run.curves[0].at(0.0)).x > 20.0;
+    let sides: Vec<bool> = curves.runs.iter().map(side).collect();
+    assert_eq!(sides, vec![true, false], "both rims, the loop clicked first cut first");
 }

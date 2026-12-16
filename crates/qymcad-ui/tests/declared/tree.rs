@@ -119,6 +119,32 @@ fn an_item_is_set_in_by_its_depth_and_one_over_none_stands_level_with_those_that
     }
 }
 
+/// A TICK TAKES ROOM BEFORE THE ITEMS OF ITS DEPTH ALONE, and while they are shown: the items of the second depth under
+/// 1 ticked, the words of both stand past the tick, those of the first depth where they stood; folded, the words of 6,
+/// of that depth under 5, stand back.
+#[test]
+fn a_tick_sets_in_the_items_of_its_depth_alone_and_none_while_it_is_folded_away() {
+    let mut bench = bench(&leaves());
+    let lefts = |bench: &mut Bench| {
+        let _settle = bench.frame(Vec::new());
+        let left = |number: u32| {
+            let words = format!("Item {number}");
+            bench.texts.iter().find(|painted| painted.text == words).map(|painted| painted.rect.left())
+        };
+        [1, 4, 5, 6].map(left)
+    };
+    let bare = lefts(&mut bench);
+    let UiRow::List(list) = &mut bench.card.rows[0] else { panic!("the card holds its list") };
+    for at in [1, 3] {
+        list.items[at].extras.tick = qymcad_tool::ItemTick::On;
+    }
+    let ticked = lefts(&mut bench);
+    assert_eq!([ticked[0], ticked[2]], [bare[0], bare[2]], "a tick below sets in the items of the first depth");
+    assert!(ticked[1] > bare[1] && ticked[1] == ticked[3], "the words of a depth do not stand level: {ticked:?}");
+    fold(&mut bench, 1);
+    assert_eq!(lefts(&mut bench), [bare[0], None, bare[2], bare[3]], "a tick folded away keeps its room");
+}
+
 #[test]
 fn a_list_of_a_thousand_items_in_a_tree_lays_out_only_those_in_sight() {
     let many: Vec<Leaf> = (1..=1000)

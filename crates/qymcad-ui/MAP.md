@@ -551,6 +551,10 @@ A LIST OF A DECLARED PANEL, drawn: its items in sight one row of a field high ea
 - `fn columns_of(ui: &Ui, items: &[&ListItem], words: &Words) -> Columns` - The columns the `items` of a list are laid with.
 - `fn after_words(ui: &Ui, item: &ListItem, words: &Words) -> f32` - The room the note and the field of the value of `item` take after its words.
 - `struct NameLaid` - What the words of the items of a list are laid with.
+- `struct TickRoom` - THE ROOM OF THE TICKS of the items shown: kept before every item of a depth of the tree some item of which has one, so the words of a depth stand level - an item above those with ticks, or over a fold that hides them, gives none of its line away.
+- `impl TickRoom`
+  - `fn of(items: &[&ListItem], side: f32) -> TickRoom` - Of the `items` shown, a tick as wide as a line of `side`.
+  - `fn before(&self, item: &ListItem) -> Option<f32>` - The room before `item`; `None` where its depth has no ticks.
 - `fn names_room(ui: &Ui, items: &[&ListItem], laid: &NameLaid<'_>) -> f32` - The room the widest of `items` takes from the left edge to the end of its words, words past [`NAME_KEPT`] cut to it: its place in the tree, its arrow, its mark and its icon before them, its note and its field after.
 - `fn cell_text(ui: &Ui, cell: &ItemCell, words: &Words) -> std::sync::Arc<egui::Galley>` - The words of a cell laid on one line, small and weak.
 - `fn small_text(ui: &Ui, said: &Phrase, words: &Words) -> std::sync::Arc<egui::Galley>` - `said` laid on one line, small and weak.

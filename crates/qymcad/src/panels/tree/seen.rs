@@ -111,6 +111,19 @@ pub(crate) fn seen_now(world: &World) -> Rc<Seen> {
     seen
 }
 
+/// THE TICKS OF THE SKETCHES of `world` now: the operations made of each kept with the tree, the person's ticks and the
+/// setting that hides a sketch an operation is made of.
+pub(crate) fn sketch_ticks(world: &World) -> qymcad_scene::SketchTicks<'_> {
+    let made_of = seen_now(world).made_of.clone();
+    qymcad_scene::SketchTicks::with(made_of, world.session.read().hand_shown(), crate::scene::used_sketches(world))
+}
+
+impl qymcad_tool::SketchEyes for World {
+    fn ticked(&self, sketch: qymcad_doc::Id<qymcad_doc::SketchRec>) -> qymcad_doc::Visibility {
+        sketch_ticks(self).ticked(sketch)
+    }
+}
+
 /// THE TREE OF `world` read now.
 fn seen(world: &World) -> Seen {
     with_input(world, |input| {

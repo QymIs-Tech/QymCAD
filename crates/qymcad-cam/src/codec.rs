@@ -85,10 +85,10 @@ pub fn read_section(bytes: &[u8]) -> Result<CamSection, CamRefusal> {
             file.section.raised(head.version).map_err(|_| CamRefusal::Unreadable)?
         }
         // version 6 keeps a kit with each setup where version 5 kept the id of its controller; version 7 the side a
-        // setup cuts from and the chains of a contour where it kept one chain: each reads from its stored form
-        // ([`crate::Setup`], [`crate::ContourRecord`]) - the controller a kit of no machine, no side the top, one
-        // chain a list of one; a manual step among the operations is a row version 7 alone writes, and a file naming no active setup
-        // opens on the last made
+        // setup cuts from and the curves of a contour and of a pocket where they kept chains of edges: each reads from
+        // its stored form ([`crate::Setup`], [`crate::ContourRecord`]) - the controller a kit of no machine, no side
+        // the top, one chain a list of one; a manual step among the operations is a row version 7 alone writes, and a
+        // file naming no active setup opens on the last made
         5..=SECTION_VERSION => {
             let file: SectionFile = ron::de::from_bytes(bytes).map_err(|_| CamRefusal::Unreadable)?;
             file.section
@@ -132,8 +132,10 @@ pub(crate) fn write_bare<S: serde::Serializer, T: Serialize>(field: &Option<T>, 
 pub(crate) enum StoredFault {
     /// A setup of neither a kit nor a controller, or both.
     NoKit,
-    /// A contour of neither chains nor a chain, or both.
+    /// A contour or a pocket kept by none of its shapes, or by two at once.
     NoChains,
+    /// Curves taken from neither a copy nor a sketch, or from both.
+    NoSource,
     /// A row of the plan of neither an operation nor a manual step, or both.
     NoRow,
     /// The words of a manual step are none a person could give it.
@@ -144,7 +146,10 @@ impl std::fmt::Display for StoredFault {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             StoredFault::NoKit => f.write_str("a setup names neither a kit nor a controller, or both"),
-            StoredFault::NoChains => f.write_str("a contour names neither chains nor a chain, or both"),
+            StoredFault::NoChains => {
+                f.write_str("a contour or a pocket names none of its curves, or two kinds of them")
+            }
+            StoredFault::NoSource => f.write_str("curves name neither a copy nor a sketch, or both"),
             StoredFault::NoRow => f.write_str("a row of the plan is neither an operation nor a manual step, or both"),
             StoredFault::BadWords => f.write_str("the words of a manual step are blank or too long"),
         }

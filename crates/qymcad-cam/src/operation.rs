@@ -4,16 +4,17 @@
 //! values are kept as plain numbers and turned into the checked types of `qymcad-toolpath` where they are checked and
 //! where a path is computed.
 
-use qymcad_curve2::{Closure, Contour, Curve, TaggedEdge};
-use qymcad_doc::{Name, NameId};
-use qymcad_math::{Frame3, Length};
+use qymcad_doc::Name;
+use qymcad_math::Length;
 use qymcad_toolpath::{
     CutterUse, Direction, Feed, FeedTable, FlatEndMill, InputRefusal, Lead, LeadSize, Leads, SpindleSpeed, StepDown,
     Stepover, ToolDiameter, ToolNumber,
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{CamTool, CamToolId, OperationId, PartCopyId, SetupId};
+use crate::records::ChainAge;
+use crate::stored::{ContourStored, PocketStored};
+use crate::{CamTool, CamToolId, CurvesTaken, OperationId, PartCopyId, SetupId};
 
 /// An operation of a setup.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -77,12 +78,34 @@ impl OperationKind {
     #[must_use]
     pub fn taken(&self) -> Vec<TakenFrom> {
         match self {
-            OperationKind::Contour(contour) => contour.chains.iter().map(ChainTaken::taken).collect(),
-            OperationKind::Pocket(pocket) => vec![pocket.outline.taken()],
+            OperationKind::Contour(_) | OperationKind::Pocket(_) | OperationKind::Engrave(_) => {
+                self.curves().iter().map(CurvesTaken::taken).collect()
+            }
             OperationKind::Drill(drill) => {
                 vec![TakenFrom { part: drill.holes.part, imports: Some(drill.holes.imports) }]
             }
-            OperationKind::Engrave(engrave) => vec![TakenFrom { part: engrave.curves.part, imports: None }],
+        }
+    }
+
+    /// The curves it runs along or clears inside, as taken: every taking of a contour, the one of a pocket or an
+    /// engraving, none of a drilling.
+    #[must_use]
+    pub fn curves(&self) -> &[CurvesTaken] {
+        match self {
+            OperationKind::Contour(contour) => &contour.curves,
+            OperationKind::Pocket(pocket) => core::slice::from_ref(&pocket.curves),
+            OperationKind::Engrave(engrave) => core::slice::from_ref(&engrave.curves),
+            OperationKind::Drill(_) => &[],
+        }
+    }
+
+    /// The curves it runs along or clears inside ([`OperationKind::curves`]), to be taken again.
+    pub fn curves_mut(&mut self) -> &mut [CurvesTaken] {
+        match self {
+            OperationKind::Contour(contour) => &mut contour.curves,
+            OperationKind::Pocket(pocket) => core::slice::from_mut(&mut pocket.curves),
+            OperationKind::Engrave(engrave) => core::slice::from_mut(&mut engrave.curves),
+            OperationKind::Drill(_) => &mut [],
         }
     }
 
@@ -108,12 +131,20 @@ pub struct TakenFrom {
     pub imports: Option<u32>,
 }
 
+impl TakenFrom {
+    /// Whether it was taken from another copy than the one `part` holds now: the one rule of what is stale.
+    #[must_use]
+    pub fn of_other_copy(self, part: &crate::ImportedPart) -> bool {
+        self.imports.is_some_and(|imports| imports != part.imports)
+    }
+}
+
 /// What a cut of a flat end mill along a chain keeps, whatever its kind: what its tool reads of it.
 #[derive(Clone, Copy, Debug)]
 pub struct CutView<'a> {
-    /// The chain it runs along - the first of a contour, all its chains at one level - or the outline it clears
+    /// The curves it runs along - the first of a contour, all its curves at one level - or the outlines it clears
     /// inside.
-    pub chain: &'a ChainTaken,
+    pub curves: &'a CurvesTaken,
     /// The four heights.
     pub heights: OpHeights,
 }
@@ -135,9 +166,9 @@ impl OperationKind {
     pub fn cut(&self) -> Option<CutView<'_>> {
         match self {
             OperationKind::Contour(contour) => {
-                contour.chains.first().map(|chain| CutView { chain, heights: contour.heights })
+                contour.curves.first().map(|curves| CutView { curves, heights: contour.heights })
             }
-            OperationKind::Pocket(pocket) => Some(CutView { chain: &pocket.outline, heights: pocket.heights }),
+            OperationKind::Pocket(pocket) => Some(CutView { curves: &pocket.curves, heights: pocket.heights }),
             OperationKind::Drill(_) | OperationKind::Engrave(_) => None,
         }
     }
@@ -161,26 +192,22 @@ impl OperationKind {
         }
     }
 
-    /// Why the shape of the operation is not taken, cutting with `tool`, or `None`: a chain that does not close, an
-    /// island of a pocket that does not close or does not lie whole inside the outline, holes of a drilling of no one
-    /// drill.
+    /// Why the shape of the operation is not taken, cutting with `tool`, or `None`: a loop of a contour or a pocket
+    /// that does not close, two that cross, runs of an engraving that do not read, holes of a drilling of no one drill.
+    /// One kept by the section is not weighed for loops that cross: its path refuses them, and the rest of the section
+    /// is read on.
     #[must_use]
-    pub fn shape_refused(&self, tool: &CamTool) -> Option<crate::CamRefusal> {
+    pub(crate) fn shape_refused(&self, tool: &CamTool, age: ChainAge) -> Option<crate::CamRefusal> {
+        let refused = |curves: &CurvesTaken| match age {
+            ChainAge::Current => curves.regions().err(),
+            ChainAge::Kept => curves.loops().err(),
+        };
         match self {
-            OperationKind::Contour(contour) => match contour.chains.first() {
+            OperationKind::Contour(contour) => match contour.curves.first() {
                 None => Some(crate::CamRefusal::NoChain),
-                Some(_) => contour.chains.iter().find_map(|chain| chain.contour().err()),
+                Some(_) => contour.curves.iter().find_map(refused),
             },
-            OperationKind::Pocket(pocket) => {
-                let outline = match pocket.outline.contour() {
-                    Ok(outline) => outline,
-                    Err(refusal) => return Some(refusal),
-                };
-                pocket.islands.iter().find_map(|island| match island.contour() {
-                    Ok(contour) => (!outline.holds_whole(&contour)).then_some(crate::CamRefusal::IslandOutside),
-                    Err(refusal) => Some(refusal),
-                })
-            }
+            OperationKind::Pocket(pocket) => refused(&pocket.curves),
             OperationKind::Drill(drill) => drill.holes_refused(tool),
             OperationKind::Engrave(engrave) => engrave.curves.contours().err(),
         }
@@ -233,10 +260,10 @@ pub enum OperationKind {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(try_from = "ContourStored", into = "ContourStored")]
 pub struct ContourRecord {
-    /// The chains it runs along, in the order they are cut, each as taken from its copy: of one part or of several,
-    /// all at one level of the setup; one at least.
-    pub chains: Vec<ChainTaken>,
-    /// Outside or inside the chain.
+    /// The curves it runs along, in the order they are cut: of one part or of several, all at one level of the setup;
+    /// one at least. Loops standing in each other are told apart within one taking ([`CurvesTaken::regions`]).
+    pub curves: Vec<CurvesTaken>,
+    /// Outside or inside their outlines, the holes in them on the other side.
     pub side: ContourSide,
     /// The four heights, each from its reference.
     pub heights: OpHeights,
@@ -250,58 +277,6 @@ pub struct ContourRecord {
     pub direction: Direction,
 }
 
-/// One edge of a chain: the copy's name of it and its curve in the plane of the chain.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct ChainEdge {
-    /// The name the copy knows the edge by, as the kernel named it in the bytes of the copy.
-    pub name: NameId,
-    /// The edge in the 2D coordinates of the plane of the chain, in the running direction of the chain.
-    pub curve: Curve,
-}
-
-/// A CHAIN OF EDGES OF A COPY as it was taken: the plane they lie in, in the frame of the copy, and its edges in
-/// running order. The curves are a function of the copy and the names, and a copy never changes until it is brought in
-/// again: they are kept so the path is computed with no kernel, and they are stale exactly when `imports` is not the
-/// part's.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct ChainTaken {
-    /// The part brought in whose copy it lies on.
-    pub part: PartCopyId,
-    /// The count of the part's bringing in the copy was taken from ([`crate::ImportedPart::imports`]).
-    pub imports: u32,
-    /// The plane the edges lie in, in the frame of the copy.
-    pub plane: Frame3,
-    /// The edges, in running order, closed.
-    pub edges: Vec<ChainEdge>,
-}
-
-impl ChainTaken {
-    /// The edges as one contour tagged by their names: the one reading of a chain, for its check and for its path.
-    ///
-    /// # Errors
-    ///
-    /// [`crate::CamRefusal::ChainNotClosed`] for no edge, an edge not finite, a gap, or ends that do not come back.
-    pub fn contour(&self) -> Result<Contour<NameId>, crate::CamRefusal> {
-        closed_contour(&self.edges)
-    }
-
-    /// The copy the chain was taken from.
-    #[must_use]
-    pub fn taken(&self) -> TakenFrom {
-        TakenFrom { part: self.part, imports: Some(self.imports) }
-    }
-}
-
-/// The edges of a chain or an island as one closed contour tagged by their names: the one reading of edges kept.
-fn closed_contour(edges: &[ChainEdge]) -> Result<Contour<NameId>, crate::CamRefusal> {
-    let edges = edges.iter().map(|edge| TaggedEdge { curve: edge.curve.clone(), tag: edge.name }).collect();
-    let contour = Contour::new(edges).map_err(|_| crate::CamRefusal::ChainNotClosed)?;
-    match contour.closure() {
-        Closure::Closed => Ok(contour),
-        Closure::Open => Err(crate::CamRefusal::ChainNotClosed),
-    }
-}
-
 /// Where the cutter runs relative to a closed chain: the sides of [`qymcad_toolpath::Side`] a contour of a part is
 /// cut on - the outline and a hole. On, left and right are the sides of an open chain, which a contour is not.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -310,6 +285,17 @@ pub enum ContourSide {
     Outside,
     /// Inside: a hole, the wall of a pocket.
     Inside,
+}
+
+impl ContourSide {
+    /// The side the cutter runs on round a hole of what is cut on this one.
+    #[must_use]
+    pub fn of_hole(self) -> ContourSide {
+        match self {
+            ContourSide::Outside => ContourSide::Inside,
+            ContourSide::Inside => ContourSide::Outside,
+        }
+    }
 }
 
 /// The four heights of an operation, each a reference and an offset from it.
@@ -388,70 +374,15 @@ pub enum OpLeads {
     },
 }
 
-/// A contour as a file keeps it: with its chains, or - as version 6 and before, and version 7 before it took chains -
-/// with its one chain. Written and read by this
-/// one shape, so what is written reads back.
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ContourStored {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    chains: Option<Vec<ChainTaken>>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::codec::bare")]
-    chain: Option<ChainTaken>,
-    side: ContourSide,
-    heights: OpHeights,
-    step_down: Length,
-    rates: OpRates,
-    leads: OpLeads,
-    direction: Direction,
-}
-
-impl TryFrom<ContourStored> for ContourRecord {
-    type Error = crate::codec::StoredFault;
-
-    /// The step of a contour of one chain to one of chains: its chain a list of one.
-    fn try_from(stored: ContourStored) -> Result<ContourRecord, crate::codec::StoredFault> {
-        let chains = match (stored.chains, stored.chain) {
-            (Some(chains), None) => chains,
-            (None, Some(chain)) => vec![chain],
-            (Some(_), Some(_)) | (None, None) => return Err(crate::codec::StoredFault::NoChains),
-        };
-        Ok(ContourRecord {
-            chains,
-            side: stored.side,
-            heights: stored.heights,
-            step_down: stored.step_down,
-            rates: stored.rates,
-            leads: stored.leads,
-            direction: stored.direction,
-        })
-    }
-}
-
-impl From<ContourRecord> for ContourStored {
-    fn from(record: ContourRecord) -> ContourStored {
-        ContourStored {
-            chains: Some(record.chains),
-            chain: None,
-            side: record.side,
-            heights: record.heights,
-            step_down: record.step_down,
-            rates: record.rates,
-            leads: record.leads,
-            direction: record.direction,
-        }
-    }
-}
-
 impl ContourRecord {
-    /// A fresh contour along `chains`, in their order, cut with `tool`, outside them, with the defaults of a router:
+    /// A fresh contour along `curves`, in their order, cut with `tool`, outside them, with the defaults of a router:
     /// the heights and the rates of their `DEFAULT`, a pass half the diameter deep, arc leads of half the diameter,
     /// climb.
     #[must_use]
-    pub fn of(chains: Vec<ChainTaken>, tool: &CamTool) -> ContourRecord {
+    pub fn of(curves: Vec<CurvesTaken>, tool: &CamTool) -> ContourRecord {
         let half = tool.radius();
         ContourRecord {
-            chains,
+            curves,
             side: ContourSide::Outside,
             heights: OpHeights::DEFAULT,
             step_down: half,
@@ -486,11 +417,11 @@ impl ContourRecord {
 
 /// THE 2D POCKET as the document keeps it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "PocketStored", into = "PocketStored")]
 pub struct PocketRecord {
-    /// The outline: the walls of the pocket, as taken from the copy.
-    pub outline: ChainTaken,
-    /// The islands inside it, in the plane of the outline, of the same copy: the cutter runs round them.
-    pub islands: Vec<IslandTaken>,
+    /// The loops it clears between: the walls, and the islands the cutter runs round, told apart by how deep each
+    /// stands in the others ([`CurvesTaken::regions`]).
+    pub curves: CurvesTaken,
     /// The four heights, each from its reference.
     pub heights: OpHeights,
     /// How deep each level cuts below the one before.
@@ -505,37 +436,18 @@ pub struct PocketRecord {
     pub direction: Direction,
 }
 
-/// An island of a pocket: its edges in running order, closed, in the 2D coordinates of the plane of the outline.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct IslandTaken {
-    /// The edges.
-    pub edges: Vec<ChainEdge>,
-}
-
-impl IslandTaken {
-    /// The edges as one closed contour tagged by their names, read as [`ChainTaken::contour`] reads a chain.
-    ///
-    /// # Errors
-    ///
-    /// [`crate::CamRefusal::ChainNotClosed`] for no edge, an edge not finite, a gap, or ends that do not come back.
-    pub fn contour(&self) -> Result<Contour<NameId>, crate::CamRefusal> {
-        closed_contour(&self.edges)
-    }
-}
-
 impl PocketRecord {
     /// The share of the diameter a fresh pocket steps over: 0.4, under the half that clears every place of the
     /// region, the stepover a router's end mill takes in wood without chatter.
     pub const STEPOVER_SHARE: f64 = 0.4;
 
-    /// A fresh pocket of `outline` round `islands` cut with `tool`, with the defaults of a router: the heights and the
+    /// A fresh pocket of `curves` cut with `tool`, with the defaults of a router: the heights and the
     /// rates of their `DEFAULT`, a level half the diameter deep, a stepover of 0.4 of it, no stock left, climb.
     #[must_use]
-    pub fn of(outline: ChainTaken, islands: Vec<IslandTaken>, tool: &CamTool) -> PocketRecord {
+    pub fn of(curves: CurvesTaken, tool: &CamTool) -> PocketRecord {
         let diameter = tool.diameter().mm;
         PocketRecord {
-            outline,
-            islands,
+            curves,
             heights: OpHeights::DEFAULT,
             step_down: tool.radius(),
             stepover: Length::mm(diameter * PocketRecord::STEPOVER_SHARE),

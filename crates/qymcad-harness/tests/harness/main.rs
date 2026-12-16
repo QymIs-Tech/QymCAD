@@ -53,6 +53,7 @@ mod machining_rows;
 mod machining_setup;
 mod machining_shelf;
 mod machining_simulate;
+mod machining_sketch;
 mod machining_tools;
 mod machining_tree;
 mod menu_items;

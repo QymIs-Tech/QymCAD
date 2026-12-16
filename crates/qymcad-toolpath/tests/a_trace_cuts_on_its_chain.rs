@@ -71,7 +71,8 @@ fn traced_as_it_should(traced: &Traced, cut: Cut) -> Result<(), TestCaseError> {
         .map_err(|refused| TestCaseError::fail(format!("{refused:?}")))?;
     let step = StepDown::new(Length::mm(step)).map_err(|refused| TestCaseError::fail(format!("{refused:?}")))?;
     let chains = std::slice::from_ref(&traced.chain);
-    let job = ProfileJob { heights, step_down: step, ..kit::job(chains, Side::On, Direction::Climb, kit::direct()) };
+    let laid = kit::sided(chains, Side::On);
+    let job = ProfileJob { heights, step_down: step, ..kit::job(&laid, Direction::Climb, kit::direct()) };
     let path = job.toolpath().map_err(|refused| TestCaseError::fail(format!("{refused:?}")))?;
     let levels = heights.levels(step).map_err(|refused| TestCaseError::fail(format!("{refused:?}")))?;
     let sag = tol::SAG_MIN.mm + tol::SAG_MAX.mm + tol::SAME_POINT.mm;

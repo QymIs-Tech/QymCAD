@@ -310,6 +310,14 @@ impl CamSection {
         around
     }
 
+    /// Whether `op` was taken from an earlier copy of a part than the one held now: its path is refused until it is
+    /// taken again.
+    #[must_use]
+    pub fn lies_on_old_copy(&self, op: &CamOperation) -> bool {
+        let old = |taken: crate::TakenFrom| self.part(taken.part).is_some_and(|part| taken.of_other_copy(part));
+        op.taken().into_iter().any(old)
+    }
+
     /// Whether the section holds its invariants: every id given by its counter and given once, one part per body of
     /// the CAD, every part brought in at least once and of a whole measure, every setup as making it checks and kept
     /// with its parts in order, every row of the plan as adding it checks, the chain of an operation of this copy or of
@@ -377,9 +385,9 @@ impl CamSection {
     }
 
     /// `tool` AS THE TABLE WOULD HOLD IT for an operation: the tool held that is it; else the one held with the same
-    /// cutter, whatever number was asked - a cutter typed again is the same cutter, one of a library only the one copied
-    /// from there; else itself, given the next number where another cutter holds its own. The one rule a number is
-    /// given by.
+    /// cutter, whatever number was asked - a cutter typed again is the same cutter, one of a library only the one
+    /// copied from there; else itself, given the next number where another cutter holds its own. The one rule a number
+    /// is given by.
     #[must_use]
     pub fn numbered(&self, tool: &CamTool) -> CamTool {
         let held = |fits: &dyn Fn(&CamTool) -> bool| self.tools().map(|entry| entry.tool).find(|held| fits(held));
@@ -468,8 +476,8 @@ impl CamSection {
     }
 
     /// THE PLACE IN THE PLAN THE ROW OF `ask` IS CARRIED TO, once taken out of it: before or after the one it is
-    /// let go on; `None` when either is gone or it would stand where it stands, in the setup it stands in - the one rule
-    /// of a carry, for its check and for the carry itself.
+    /// let go on; `None` when either is gone or it would stand where it stands, in the setup it stands in - the one
+    /// rule of a carry, for its check and for the carry itself.
     pub(crate) fn carried_to(&self, ask: crate::OperationMoveAsk) -> Option<usize> {
         let from = self.operations.iter().position(|held| held.id == ask.id)?;
         let onto = self.operations.iter().position(|held| held.id == ask.onto)?;

@@ -695,6 +695,12 @@ The offset of a chain of curves: every edge offset, neighbours trimmed or run on
 - `impl<T: Copy> Contour<T>`
   - `pub fn offset(&self, by: Offset) -> Result<Vec<Contour<T>>, OffsetRefusal>` - The chain laid `by.distance` to `by.side` of itself, looking along it: every edge offset, neighbours trimmed or run on to meet, the gaps at convex joints rounded by arcs about the input corner, except where two lines meet, which stay a sharp corner.
   - `pub fn offset_joined(&self, by: Offset, joints: LineJoints) -> Result<Vec<Contour<T>>, OffsetRefusal>` - As [`Contour::offset`], the joint of two lines laid as `joints` says: run on to a sharp corner, or rounded by an arc about the input corner as every other convex joint is.
+- `fn closed_up(pieces: Vec<Polyline<f64>>) -> Vec<Polyline<f64>>` - THE PIECES OF THE OFFSET OF A CLOSED CHAIN CLOSED UP: the offset of a loop is loops, so the pieces the library left open are run on, the longest first, each to the start nearest its end within [`tol::OFFSET`], till the run comes back to its own start.
+- `fn comes_back(run: &Polyline<f64>) -> bool` - Whether the open `run` comes back to its start within [`tol::OFFSET`], having run farther than that.
+- `fn ends_apart(run: &Polyline<f64>) -> f64` - How far the end of `run` stands from its start.
+- `fn nearest_start(run: &Polyline<f64>, open: &[Polyline<f64>]) -> Option<usize>` - Of the pieces `open`, the place of the one that starts nearest the end of `run`, within [`tol::OFFSET`].
+- `fn closed(mut run: Polyline<f64>) -> Polyline<f64>` - The open `run` closed, its last vertex left out where it stands on the first.
+- `fn place_of(vertex: PlineVertex<f64>) -> Point2` - Where a vertex stands.
 - `struct Around` - The vertices of a span before and after a vertex.
 - `fn sharpened(pline: &Polyline<f64>, corners: &[LineCorner], signed: f64) -> Polyline<f64>` - The polyline with every arc the offset put on a convex joint of two lines taken out and the offsets of the two lines run on to meet: an arc centred on a corner of two input lines, of the offset for its radius, between two straight spans.
 - `struct Spans` - A polyline of the offset read by its vertices, an index taken round its count.
@@ -726,6 +732,17 @@ The offset of a region bounded by an outer loop and holes: every loop laid towar
   - `pub fn shrunk(&self, distance: Length) -> Result<Vec<Region<T>>, OffsetRefusal>` - THE REGION SHRUNK BY `distance`: every place of it standing at least `distance` from its outer loop and from its holes, as regions - the outer loop offset inwards and every hole outwards ([`Contour::offset_joined`], convex joints rounded, so the shrunk boundary keeps its distance round a corner), the holes taken out of the outers ([`apply`]), each hole of the answer given to the smallest outer that holds it whole.
 - `fn laid<T: Copy>(contour: &Contour<T>, by: Offset) -> Result<Vec<Contour<T>>, OffsetRefusal>` - The loops of `contour` offset `by`; none where it collapses.
 - `fn regions_of<T: Copy>(loops: Vec<Contour<T>>) -> Vec<Region<T>>` - The loops of a boolean's answer - its outers counter-clockwise, its holes clockwise - as regions: each hole turned counter-clockwise, as a [`Region`] keeps it, and given to the smallest outer holding it whole.
+- `pub enum LoopsRefusal` - Why loops bound no regions by how deep they stand in each other ([`regions_by_depth`]).
+- `enum Standing` - How two loops stand to each other.
+- `struct LoopPair` - Two loops asked how they stand to each other.
+- `impl<T: Copy> LoopPair<'_, T>`
+  - `fn standing_clear(self) -> Option<Standing>` - How the smaller stands to the larger where their edges nowhere meet: in it or apart.
+  - `fn standing(self) -> Standing` - How the larger stands to the smaller: by the edges where they nowhere meet ([`LoopPair::standing_clear`]), else by the area they share - a loop touching the one round it from inside is held by it, two side by side with a common side are apart.
+- `pub fn regions_by_depth<T: Copy>(loops: &[Contour<T>]) -> Result<Vec<Region<T>>, LoopsRefusal>` - THE REGIONS LOOPS BOUND BY HOW DEEP EACH STANDS IN THE OTHERS, whatever order and way round they come in: a loop in none or in an even count of the others is the outline of a region, one in an odd count a hole of the loop right round it - the letters of a text with their holes, an island and a pocket in that island alike.
+- `fn regions_placed<T: Copy>(placed: &[Placed<'_, T>]) -> Vec<Region<T>>` - The regions the loops `placed` bound, the deepest first, those as deep in the order they were given.
+- `struct Placed` - A loop told how it stands in those larger.
+- `struct RegionOrder` - Where a region comes among the others: the deeper first, then by the place of its outline in the list given.
+- `struct RegionPlaced` - A region and where it comes.
 
 ## `qymcad_curve2::offset`
 

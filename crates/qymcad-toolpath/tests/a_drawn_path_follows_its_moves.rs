@@ -21,7 +21,7 @@ fn the_runs_of_a_drawn_path_are_its_moves_laid_one_after_another() {
             for direction in [Direction::Climb, Direction::Conventional] {
                 for lead in kit::every_lead() {
                     let what = format!("{} {side:?} {direction:?} {}", shape.name, lead.name);
-                    let path = kit::job(&chains, side, direction, lead.leads).toolpath().expect(&what);
+                    let path = kit::job(&kit::sided(&chains, side), direction, lead.leads).toolpath().expect(&what);
                     for sag in SAGS {
                         let runs = path.drawn(sag);
                         assert!(!runs.is_empty(), "{what}: nothing drawn");

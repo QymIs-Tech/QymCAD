@@ -16,7 +16,7 @@ fn a_row_carried_before_or_after_another_takes_that_place_and_crosses_only_into_
     // an operation, a manual step and an operation of the first setup, an operation of the second
     let words = StepWords::new("turn the clamp").expect("words");
     let step = RecordOp::AddManual(ManualStep { setup: plan.setups[0], words });
-    let cut = |at| RecordOp::AddOperation(plan.contour(at));
+    let cut = |at| RecordOp::AddOperation(Box::new(plan.contour(at)));
     let rows = [cut(0), step, cut(0), cut(1)];
     let ids: Vec<OperationId> = rows.into_iter().map(|row| plan.add_row(row)).collect();
     let held = plan.section;
