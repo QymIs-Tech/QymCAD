@@ -47,6 +47,7 @@ Axis-aligned boxes in the plane and in space. An empty box is a state of its own
   - `pub fn of_points(points: impl IntoIterator<Item = Point2>) -> Box2` - The smallest box holding every point; `Empty` for no points.
   - `pub fn with(self, p: Point2) -> Box2` - The box grown to hold `p`.
   - `pub fn size(self) -> Vec2` - The size along each axis; zero for an empty box.
+  - `pub fn grown(self, margin: Length) -> Box2` - THE BOX GROWN BY `margin` ON EVERY SIDE; an empty one stays empty.
   - `pub fn meets(self, other: Box2) -> bool` - True when the two boxes share at least one point.
 - `impl Box3`
   - `pub fn placed(self, by: Placement) -> Box3` - THE BOX THIS ONE TAKES ONCE CARRIED BY `by`: the box of its eight corners carried - as tight as this one for a placement that only moves along, a little wider for one that turns.
@@ -176,6 +177,15 @@ Planes, axis lines and frames: where a sketch lies in space and how its 2D coord
   - `pub fn moved(self, by: Placement) -> Frame3` - The frame moved by a placement.
 - `impl From<Frame3> for Vec3`
   - `fn from(frame: Frame3) -> Vec3` - The frame's normal as a displacement of length one.
+
+## `qymcad_math::golden`
+
+The least of a function of one variable by golden sections: the one job owned here, for the touches of curves, the
+
+- `const GOLDEN_SHARE: f64` - The share of the window a golden section keeps, `(sqrt 5 - 1) / 2`.
+- `pub struct Bracket` - A run of a variable a least is looked for in.
+- `pub struct Tried` - One try of a function minimised by golden sections: the variable, the value there and what else was read with it.
+- `pub fn golden_least<P: Copy>(bracket: Bracket, steps: usize, read: impl Fn(f64) -> Tried<P>) -> Tried<P>` - THE LEAST OF A FUNCTION OVER `bracket` by `steps` golden sections, each keeping 0.618 of it and reading the function once: the better of the last two readings (the left one on a tie).
 
 ## `qymcad_math::groups`
 
@@ -632,6 +642,7 @@ Points, displacements and unit directions in 2D and 3D, with the operators that 
 - `impl Point3`
   - `pub const ORIGIN: Point3` - The origin of space.
   - `pub fn at(p: Point2, z: f64) -> Point3` - The point of the sketch plane `p` lifted to height `z` in the plane's own coordinates.
+  - `pub const fn flat(self) -> Point2` - THE POINT SEEN FROM ABOVE: its X and Y, the height let go.
   - `pub fn to_vec(self) -> Vec3` - The displacement from the origin to this point.
   - `pub fn from_vec(v: Vec3) -> Point3` - The point at the end of a displacement from the origin.
   - `pub fn distance(self, other: Point3) -> f64` - The distance to another point.
@@ -714,6 +725,8 @@ The work done on this thread, counted by kind where it is done. A check reads it
   - `fn place(self) -> usize`
 - `const KINDS: usize` - How many kinds of work are counted.
 - `pub struct WorkDone` - The work of every kind done on a thread so far, or between two readings ([`WorkDone::since`]).
+- `impl Default for WorkDone`
+  - `fn default() -> WorkDone` - No work of any kind.
 - `impl WorkDone`
   - `pub fn of(&self, work: WorkKind) -> u64` - The amount of `work`.
   - `pub fn since(&self, before: WorkDone) -> WorkDone` - The work done since `before`, a reading taken earlier on the same thread.

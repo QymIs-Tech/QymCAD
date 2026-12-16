@@ -1,7 +1,7 @@
 //! The meetings of any other pair, laid out as points and settled from their starts, the touches found by golden
 //! sections, and the crossings of a curve with itself.
 
-use qymcad_math::{Box2, Length, Point2, Span2, Vec2, tol};
+use qymcad_math::{Box2, Bracket, Length, Point2, Tried, golden_least, tol};
 
 use super::{Apart, Both, Found, Meeting, bend_radius, distinct};
 use crate::arrange::{BoxPair, meeting_boxes};
@@ -16,9 +16,6 @@ const SETTLE_STEPS: usize = 40;
 /// The steps of the golden-section search for a touch: each keeps 0.618 of the window, so eighty narrow a piece of
 /// any length below the rounding of its parameter.
 const GOLDEN_STEPS: usize = 80;
-
-/// The share of the window the golden section keeps at each step, `(sqrt 5 - 1) / 2`.
-const GOLDEN_SHARE: f64 = 0.618_033_988_749_894_9;
 
 /// How many laid pieces a curve is sampled into per piece of its own polyline: the polyline places its points by the
 /// curvature, the search places them evenly in the parameter, so twice as many keep the pieces within the sag where
@@ -83,12 +80,8 @@ impl Laid {
 }
 
 /// The box of a laid piece grown by `margin` on every side.
-fn piece_box(piece: &LaidPiece, margin: f64) -> Box2 {
-    let grow = Vec2 { x: margin, y: margin };
-    match Box2::of_points([piece.start.point, piece.end.point]) {
-        Box2::Spanned(span) => Box2::Spanned(Span2 { min: span.min - grow, max: span.max + grow }),
-        Box2::Empty => Box2::Empty,
-    }
+fn piece_box(piece: &LaidPiece, margin: Length) -> Box2 {
+    Box2::of_points([piece.start.point, piece.end.point]).grown(margin)
 }
 
 /// The meetings of any two curves by their layouts: the pieces of the two that come within `NEAR_SAGS` sags of each
@@ -102,7 +95,7 @@ pub(super) fn laid_meetings(pair: &Both<'_, Curve>) -> Vec<Found> {
     let pieces_first = laid_first.pieces();
     let pieces_second = laid_second.pieces();
     let boxes: Vec<Box2> =
-        pieces_first.iter().chain(&pieces_second).map(|piece| piece_box(piece, 0.5 * near)).collect();
+        pieces_first.iter().chain(&pieces_second).map(|piece| piece_box(piece, Length::mm(0.5 * near))).collect();
     let split = pieces_first.len();
     let mut out = Vec::new();
     for BoxPair { first: k, second: j } in meeting_boxes(&boxes) {
@@ -275,10 +268,11 @@ fn settle(pair: &Both<'_, Curve>, start: Params) -> Option<Found> {
 fn touch(pair: &Both<'_, Curve>, window: Span) -> Option<Found> {
     let first = pair.first;
     let second = pair.second;
-    let best = golden_least(window, GOLDEN_STEPS, |t| {
+    let bracket = Bracket { low: window.from.min(window.to), high: window.from.max(window.to) };
+    let best = golden_least(bracket, GOLDEN_STEPS, |t| {
         let p = first.at(t);
         let on = second.nearest(p);
-        Reading { t, value: p.distance(on.point), with: Probe { on_second: on.t, at: p.lerp(on.point, 0.5) } }
+        Tried { t, value: p.distance(on.point), with: Probe { on_second: on.t, at: p.lerp(on.point, 0.5) } }
     });
     let meeting = Meeting { on_first: best.t, on_second: best.with.on_second, at: best.with.at };
     (best.value <= pair.touch).then_some(Found { meeting, gap: best.value, reach: pair.touch })
@@ -292,39 +286,6 @@ struct Probe {
     at: Point2,
 }
 
-/// One reading of a function minimised by golden sections: the parameter, the value there and what else was read
-/// with it.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Reading<P> {
-    /// The parameter.
-    pub(crate) t: f64,
-    /// The value of the function there.
-    pub(crate) value: f64,
-    /// What else was read there.
-    pub(crate) with: P,
-}
-
-/// THE LEAST OF A FUNCTION OVER `window` by `steps` golden sections, each keeping 0.618 of the window and reading the
-/// function once: the better of the last two readings (the left one on a tie).
-pub(crate) fn golden_least<P: Copy>(window: Span, steps: usize, read: impl Fn(f64) -> Reading<P>) -> Reading<P> {
-    let mut low = window.from.min(window.to);
-    let mut high = window.from.max(window.to);
-    let mut left = read(high - GOLDEN_SHARE * (high - low));
-    let mut right = read(low + GOLDEN_SHARE * (high - low));
-    for _ in 0..steps {
-        if left.value <= right.value {
-            high = right.t;
-            right = left;
-            left = read(high - GOLDEN_SHARE * (high - low));
-        } else {
-            low = left.t;
-            left = right;
-            right = read(low + GOLDEN_SHARE * (high - low));
-        }
-    }
-    if left.value <= right.value { left } else { right }
-}
-
 /// The crossings of a curve with itself: every two laid pieces that are not neighbours and come near give starts, each
 /// settled by Newton's steps on the two parameters with the exact speeds of the curve ([`Curve::velocity`]). [`Curve::nearest`] cannot settle
 /// them: the nearest point of the curve to a place is one point, and both parameters would fall onto it. A settled
@@ -334,7 +295,7 @@ pub(super) fn self_crossings(curve: &Curve) -> Vec<Meeting> {
     let near = NEAR_SAGS * laid.sag;
     let pieces = laid.pieces();
     let count = pieces.len();
-    let boxes: Vec<Box2> = pieces.iter().map(|piece| piece_box(piece, 0.5 * near)).collect();
+    let boxes: Vec<Box2> = pieces.iter().map(|piece| piece_box(piece, Length::mm(0.5 * near))).collect();
     let closed = curve.is_closed();
     let range = curve.range();
     let width = range.to - range.from;

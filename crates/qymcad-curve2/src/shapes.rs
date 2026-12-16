@@ -7,7 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use qymcad_math::{Angle, Length, Point2, Unit2, Vec2};
+use qymcad_math::{Angle, Box2, Length, Point2, Unit2, Vec2};
 
 use crate::BSpline;
 
@@ -204,6 +204,13 @@ impl Curve {
     #[must_use]
     pub fn length(&self) -> f64 {
         shapes_impl::length(self)
+    }
+
+    /// THE BOX OF THE CURVE: exact for a segment and an arc of a circle, the box of its laid points for an ellipse and a
+    /// spline.
+    #[must_use]
+    pub fn bounds(&self) -> Box2 {
+        shapes_impl::bounds(self)
     }
 
     /// The points of the curve laid with sag at most `sag` (see `qymcad_math::tol::sag_for_radius`), first and last

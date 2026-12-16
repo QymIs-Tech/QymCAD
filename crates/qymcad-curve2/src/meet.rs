@@ -29,7 +29,6 @@ mod closed;
 mod laid;
 
 use closed::{line_line, line_round, round_round};
-pub(crate) use laid::{Reading, golden_least};
 use laid::{laid_meetings, self_crossings};
 
 /// How near two curves must come to meet: the one choice a caller of [`Curve::meet`] makes.

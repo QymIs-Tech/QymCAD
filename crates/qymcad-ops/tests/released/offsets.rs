@@ -425,7 +425,7 @@ fn a_ring_of_a_large_spline_is_a_wall_a_curve_and_rounds_lightly() {
         ));
     }
     let on_spline = |at: qymcad_math::Point3| {
-        let flat = Point2 { x: at.x, y: at.y };
+        let flat = at.flat();
         source.nearest(flat).point.distance(flat) < 0.05
     };
     let rim: Vec<_> = bench

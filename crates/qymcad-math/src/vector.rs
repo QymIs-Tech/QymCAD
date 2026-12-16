@@ -267,6 +267,12 @@ impl Point3 {
         Point3 { x: p.x, y: p.y, z }
     }
 
+    /// THE POINT SEEN FROM ABOVE: its X and Y, the height let go.
+    #[must_use]
+    pub const fn flat(self) -> Point2 {
+        Point2 { x: self.x, y: self.y }
+    }
+
     /// The displacement from the origin to this point.
     #[must_use]
     pub fn to_vec(self) -> Vec3 {

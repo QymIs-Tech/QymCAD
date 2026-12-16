@@ -143,6 +143,16 @@ impl Box2 {
         }
     }
 
+    /// THE BOX GROWN BY `margin` ON EVERY SIDE; an empty one stays empty.
+    #[must_use]
+    pub fn grown(self, margin: Length) -> Box2 {
+        let grow = Vec2 { x: margin.mm, y: margin.mm };
+        match self {
+            Box2::Empty => Box2::Empty,
+            Box2::Spanned(s) => Box2::Spanned(Span2 { min: s.min - grow, max: s.max + grow }),
+        }
+    }
+
     /// True when the two boxes share at least one point.
     #[must_use]
     pub fn meets(self, other: Box2) -> bool {

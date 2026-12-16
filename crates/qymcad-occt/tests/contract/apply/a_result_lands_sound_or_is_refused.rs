@@ -377,7 +377,7 @@ fn a_body_read_back_is_checked_sound_once() {
     let ring = wire(std::slice::from_ref(&source), &[inside]);
     k.apply(Ask::new_body(BASE, prism(ring, 10.0, Combine::NewBody))).expect("setup: the ring");
     let on_spline = |at: Point3| {
-        let flat = Point2 { x: at.x, y: at.y };
+        let flat = at.flat();
         source.nearest(flat).point.distance(flat) < 0.05
     };
     let rim: Vec<NameId> = k

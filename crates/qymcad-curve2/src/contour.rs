@@ -17,7 +17,6 @@ use std::sync::{Arc, OnceLock};
 use qymcad_math::{Angle, Box2, Length, Point2, tol};
 use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
 
-use crate::arrange::curve_box;
 use crate::polygon::{Loops, holds_all};
 use crate::{Arc2, Curve, Ends2, Map2, Span, Sweep};
 
@@ -294,7 +293,7 @@ impl<T: Copy> Contour<T> {
     /// segments and arcs, within the sag of the exact box for an ellipse and a spline.
     #[must_use]
     pub fn bounds(&self) -> Box2 {
-        Box2::of_points(self.edges.iter().flat_map(|edge| match curve_box(&edge.curve) {
+        Box2::of_points(self.edges.iter().flat_map(|edge| match edge.curve.bounds() {
             Box2::Spanned(span) => vec![span.min, span.max],
             Box2::Empty => Vec::new(),
         }))

@@ -1,9 +1,8 @@
 //! The place of a curve nearest a point, and the marked places a person snaps to: quadrants and the point half way
 //! along. One door for "nearest point on a curve" ([`Curve::nearest`]); every mark here is found through it.
 
-use qymcad_math::{Point2, Vec2, tol};
+use qymcad_math::{Bracket, Point2, Tried, Vec2, golden_least, tol};
 
-use crate::meet::{Reading, golden_least};
 use crate::{Curve, Segment2, Span, Sweep};
 
 /// How many even places of each span of a spline the search for the nearest place starts from.
@@ -354,8 +353,8 @@ impl Curve {
             }
             // the place the distance turns, by golden sections between the places either side
             let sign = if here >= before { -1.0 } else { 1.0 };
-            let bracket = Span { from: place(k - 1), to: place(k + 1) };
-            let t = golden_least(bracket, GOLDEN_STEPS, |t| Reading { t, value: sign * off(t), with: () }).t;
+            let bracket = Bracket { low: place(k - 1), high: place(k + 1) };
+            let t = golden_least(bracket, GOLDEN_STEPS, |t| Tried { t, value: sign * off(t), with: () }).t;
             let share_along = (self.at(t) - line.from).dot(run) / run.dot(run);
             let Some(bend) = self.bend_radius(t) else { continue };
             if !(-PAST_THE_LINE..=1.0 + PAST_THE_LINE).contains(&share_along) || bend <= tol::SAME_POINT.mm {

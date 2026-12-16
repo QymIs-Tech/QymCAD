@@ -39,6 +39,7 @@ impl Size {
             | WorkKind::ShapeDrawn
             | WorkKind::Derived
             | WorkKind::LegsWeighed
+            | WorkKind::CellSwept
             | WorkKind::BlendPairMet
             | WorkKind::BlendCurveWalked
             | WorkKind::BlendFaceRead

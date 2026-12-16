@@ -7,7 +7,7 @@
 use super::plain::PlainProducts;
 
 use qymcad_curve2::{Arc2, BSpline, Closure, Curve, EllipseArc2, Ends2, Segment2, Span, SplineThrough, Sweep};
-use qymcad_math::{Angle, Best, Point2, Vec2};
+use qymcad_math::{Angle, Best, Bracket, Point2, Tried, Vec2, golden_least};
 
 use super::layout::{Now, curve_points};
 use super::{CurvePair, CurveVar, CurvesApart, DistanceEnds, PointKey, TouchPlaces};
@@ -40,11 +40,9 @@ const NO_WAY: f64 = 1e-15;
 /// The shortest length a curve is read along.
 const SHORTEST: f64 = 1e-9;
 
-/// The golden section: 40 sections shrink a bracket by 0.618^40, below 1e-8 of the spacing of the looks.
-const GOLDEN: f64 = 0.618_033_988_749_895;
-
-/// How many golden sections narrow a turning place.
-const GOLDEN_STEPS: u32 = 40;
+/// How many golden sections narrow a turning place: 40 shrink a bracket by 0.618^40, below 1e-8 of the spacing of the
+/// looks.
+const GOLDEN_STEPS: usize = 40;
 
 /// How many halvings find where the sine between the two ways turns nought: 60 halve a bracket of two looks below
 /// 1e-18 of it, past the resolution of a share.
@@ -524,38 +522,10 @@ fn sine_root(pair: &GonePair, bracket: Bracket) -> Option<f64> {
     Some(f64::midpoint(run.low, run.high))
 }
 
-/// A run of shares a turning place lies in.
-#[derive(Clone, Copy)]
-struct Bracket {
-    low: f64,
-    high: f64,
-}
-
 /// The least of `sign x off` within the bracket by golden sections: the distance is flat there, so the sections leave
 /// it exact.
 fn golden(pair: &GonePair, bracket: Bracket, sign: f64) -> f64 {
-    let value = |t: f64| sign * across(pair, t).off;
-    let (mut low, mut high) = (bracket.low, bracket.high);
-    let mut x1 = high - GOLDEN * (high - low);
-    let mut x2 = low + GOLDEN * (high - low);
-    let mut f1 = value(x1);
-    let mut f2 = value(x2);
-    for _ in 0..GOLDEN_STEPS {
-        if f1 < f2 {
-            high = x2;
-            x2 = x1;
-            f2 = f1;
-            x1 = high - GOLDEN * (high - low);
-            f1 = value(x1);
-        } else {
-            low = x1;
-            x1 = x2;
-            f1 = f2;
-            x2 = low + GOLDEN * (high - low);
-            f2 = value(x2);
-        }
-    }
-    if f1 < f2 { x1 } else { x2 }
+    golden_least(bracket, GOLDEN_STEPS, |t| Tried { t, value: sign * across(pair, t).off, with: () }).t
 }
 
 /// A share found and the share it is compared with.

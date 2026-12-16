@@ -1,11 +1,12 @@
 //! The bodies of the curve methods declared in `shapes.rs`, and the derivatives and parameter holding the other
 //! modules of the crate build on ([`Curve::velocity`], [`Curve::acceleration`], [`Curve::held`], [`Curve::places`]).
 
-use core::f64::consts::TAU;
+use core::f64::consts::{FRAC_PI_2, TAU};
 
-use qymcad_math::{Angle, Length, Point2, Unit2, Vec2, tol};
+use qymcad_math::{Angle, Box2, Length, Point2, Unit2, Vec2, tol};
 
 use super::{Arc2, ArcRun, Curve, EllipseArc2, Ends2, Segment2, Span, Sweep};
+use crate::contour::default_sag;
 use crate::{Closure, Winding};
 
 /// How many pieces the length of an ellipse is summed over, each by a five-point Gauss rule: the error of such a
@@ -148,6 +149,32 @@ pub(super) fn length(curve: &Curve) -> f64 {
                 .map(|piece| gauss_length(curve, piece))
                 .sum()
         }),
+    }
+}
+
+/// THE BOX OF A CURVE: exact for a segment and an arc of a circle (its ends and the points of the circle on the axes
+/// that it runs through), the box of its laid points for an ellipse and a spline (within the sag of the exact box). Laid
+/// for every curve and every piece of a walk, the points were 60 % of the regions of a sketch of eleven lines and
+/// circles (65 of 119 us of the cut, 220 of 306 us of the walk in a release build).
+pub(super) fn bounds(curve: &Curve) -> Box2 {
+    match curve {
+        Curve::Line(s) => Box2::of_points([s.from, s.to]),
+        Curve::Round(arc) => {
+            let at = |angle: f64| Point2 {
+                x: arc.centre.x + arc.radius * angle.cos(),
+                y: arc.centre.y + arc.radius * angle.sin(),
+            };
+            let (from, span) = match arc.sweep {
+                Sweep::Whole => (0.0, TAU),
+                Sweep::Part(sweep) => {
+                    let (start, sweep) = (arc.start.to_radians(), sweep.to_radians());
+                    if sweep >= 0.0 { (start, sweep) } else { (start + sweep, -sweep) }
+                }
+            };
+            let axes = (0..4).map(|k| f64::from(k) * FRAC_PI_2).filter(|q| (q - from).rem_euclid(TAU) <= span);
+            Box2::of_points([at(from), at(from + span)].into_iter().chain(axes.map(at)))
+        }
+        Curve::Oval(_) | Curve::Spline(_) => Box2::of_points(curve.polyline(default_sag(curve))),
     }
 }
 

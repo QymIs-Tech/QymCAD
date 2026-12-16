@@ -2,7 +2,7 @@
 
 use rustc_hash::FxHashMap;
 
-use qymcad_math::{Box2, Point2, Span2, Vec2};
+use qymcad_math::{Box2, Point2};
 
 use super::{BoxPair, Curve, LeftCurve, LeftReason, Length, Pieces, TaggedCurve, meeting_boxes, tol};
 use crate::MeetReach;
@@ -310,7 +310,7 @@ pub(super) fn tied<T: Copy>(curves: &[TaggedCurve<T>], seeds: &[usize], toleranc
 }
 
 /// THE BOXES OF REACH OF `curves`, in their order, as the arrangement reads them: the box of each
-/// ([`super::boxes::curve_box`]) grown by `tolerance` and the greatest touch distance of all of them (a touch is
+/// ([`Curve::bounds`]) grown by `tolerance` and the greatest touch distance of all of them (a touch is
 /// reported up to that far off either curve), so two curves that meet have boxes that meet; a curve that is not finite
 /// has none. The one reckoning of the cut of the arrangement and of the curves tied to a group.
 #[must_use]
@@ -328,14 +328,10 @@ pub(super) fn greatest_touch(curves: &[&Curve]) -> f64 {
         .fold(0.0, f64::max)
 }
 
-/// The box a meeting of the curve may lie in: its box ([`super::boxes::curve_box`]) grown by `margin` (the weld distance
+/// The box a meeting of the curve may lie in: its box ([`Curve::bounds`]) grown by `margin` (the weld distance
 /// and the greatest touch distance: a touch is reported up to that far off either curve).
 pub(super) fn reach_box(curve: &Curve, margin: Length) -> Box2 {
-    let grow = Vec2 { x: margin.mm, y: margin.mm };
-    match super::boxes::curve_box(curve) {
-        Box2::Spanned(span) => Box2::Spanned(Span2 { min: span.min - grow, max: span.max + grow }),
-        Box2::Empty => Box2::Empty,
-    }
+    curve.bounds().grown(margin)
 }
 
 /// The node a point is welded to.

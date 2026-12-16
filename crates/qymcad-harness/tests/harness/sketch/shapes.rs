@@ -385,7 +385,7 @@ fn a_way_of_drawing_chosen_lets_go_of_the_points_clicked_before() {
 /// Whether `points` run once round `centre` at one distance above zero and close, as a whole ring drawn about it does:
 /// a half arc of the outline of a slot is no ring.
 fn rings(points: &[qymcad_math::Point3], centre: Point2) -> bool {
-    let flat = |p: &qymcad_math::Point3| Point2 { x: p.x, y: p.y };
+    let flat = |p: &qymcad_math::Point3| p.flat();
     let far = |p: &qymcad_math::Point3| flat(p).distance(centre);
     let Some(first) = points.first() else { return false };
     let Some(last) = points.last() else { return false };
@@ -448,7 +448,7 @@ fn after_the_axis_of_a_slot_its_round_ends_follow_the_pointer_wherever_it_goes()
                 ghost.items.iter().find_map(|item| {
                     let qymcad_raster::Overlay::Lines { points, .. } = item else { return None };
                     let first = points.first()?;
-                    rings(points, ends[0]).then(|| Point2 { x: first.x, y: first.y }.distance(ends[0]))
+                    rings(points, ends[0]).then(|| first.flat().distance(ends[0]))
                 })
             })
         })

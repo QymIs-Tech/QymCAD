@@ -6,7 +6,7 @@
 //! A mark keeps whether a body in front hides it ([`OverDepth`]); a mark in the model carries the camera's reversed
 //! depth number at each end, so a painter with a depth buffer tests it, and a painter without one draws it over.
 
-use qymcad_math::{Angle, Frame3, Point2, Point3, Rgb};
+use qymcad_math::{Angle, Frame3, Point3, Rgb};
 use qymcad_mesh::Triangle3;
 use qymcad_phrase::Phrase;
 use qymcad_scene::{DrawnPiece, Scene};
@@ -403,7 +403,7 @@ fn placed(scene: &Scene, space: Space, points: &[Point3]) -> Option<Vec<Point3>>
 /// Points of a plane (`x`, `y` along its axes, `z` along its normal) in the world.
 fn on_sheet(frame: Frame3, points: &[Point3]) -> Vec<Point3> {
     let normal = frame.normal().get();
-    points.iter().map(|p| frame.lift(Point2 { x: p.x, y: p.y }) + normal * p.z).collect()
+    points.iter().map(|p| frame.lift(p.flat()) + normal * p.z).collect()
 }
 
 /// Where a piece starting `along` points into its polyline stands in the dashes.

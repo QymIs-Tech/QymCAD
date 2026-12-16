@@ -162,7 +162,7 @@ fn found_as_made(features: &[Feature]) -> Result<(), TestCaseError> {
         let hole = from_top
             .holes
             .iter()
-            .find(|hole| Point2 { x: hole.top.x, y: hole.top.y }.distance(one.at) <= tol::HELD.mm)
+            .find(|hole| hole.top.flat().distance(one.at) <= tol::HELD.mm)
             .ok_or_else(|| TestCaseError::fail(format!("{one:?} not found")))?;
         prop_assert!((hole.top.z - PLATE.z).abs() <= tol::HELD.mm, "{:?}: its mouth at {}", one, hole.top.z);
         prop_assert!((hole.diameter.mm - 2.0 * one.radius).abs() <= tol::HELD.mm, "{:?}: {:?}", one, hole.diameter);

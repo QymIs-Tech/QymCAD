@@ -72,15 +72,7 @@ fn segment(curve: &Curve) -> Segment2 {
 /// by the touch distance it is met within.
 fn grown_box(curve: &Curve, by: f64) -> Box2 {
     let laid = curve.polyline(tol::SAG_MIN);
-    let b = Box2::of_points(laid.iter().copied());
-    let by = by + tol::SAG_MIN.mm;
-    match b {
-        Box2::Empty => b,
-        Box2::Spanned(span) => Box2::of_points([
-            Point2 { x: span.min.x - by, y: span.min.y - by },
-            Point2 { x: span.max.x + by, y: span.max.y + by },
-        ]),
-    }
+    Box2::of_points(laid.iter().copied()).grown(Length::mm(by + tol::SAG_MIN.mm))
 }
 
 proptest! {

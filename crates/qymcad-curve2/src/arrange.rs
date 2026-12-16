@@ -17,7 +17,6 @@ mod cut;
 mod kept;
 mod walk;
 
-pub(crate) use boxes::curve_box;
 pub use boxes::{BoxGrid, BoxPair, meeting_boxes};
 pub use cut::reach_boxes;
 pub use kept::KeptArrangement;

@@ -239,7 +239,7 @@ pub(super) fn found<T: Copy>(
             .zip(0..ahead)
             .map(|(tagged, place)| Walk {
                 steps: vec![Step { tag: tagged.tag, ends: tagged.curve.ends() }],
-                bounds: super::boxes::curve_box(&tagged.curve),
+                bounds: tagged.curve.bounds(),
                 region: Some(place),
             })
             .collect();
@@ -277,7 +277,7 @@ fn as_walked<T: Copy>(walk: &[usize], halves: &[Half], pieces: &[Piece], curves:
     for half in walk.iter().filter_map(|&h| halves.get(h)) {
         let Some(tagged) = pieces.get(half.piece).and_then(|p| curves.get(p.curve)) else { continue };
         steps.push(Step { tag: tagged.tag, ends: half.shape.ends() });
-        if let Box2::Spanned(span) = super::boxes::curve_box(&half.shape) {
+        if let Box2::Spanned(span) = half.shape.bounds() {
             bounds = bounds.with(span.min).with(span.max);
         }
     }

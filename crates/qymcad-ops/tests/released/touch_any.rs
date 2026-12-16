@@ -6,7 +6,7 @@
 
 use qymcad_curve2::Curve;
 use qymcad_doc::{CurveRef, EntityKind, EntityRec, Id, LinePoints, SketchRec, SplineEnds};
-use qymcad_math::Point2;
+use qymcad_math::{Bracket, Point2, Tried, golden_least};
 use qymcad_ops::{
     AddConstraint, CircleBy, EllipseBy, HeldTie, LineBy, OpRequest, Shape, SketchOp, SplineBy, Spot, TouchPair,
     tangency,
@@ -85,7 +85,7 @@ fn reference(sketch: &SketchRec, id: Id<EntityRec>) -> CurveRef {
 /// How many even places along the second curve the nearest one to the first is looked for among.
 const LOOKS: u32 = 4000;
 /// How many golden sections narrow the nearest place round the best of the even places.
-const NARROWINGS: u32 = 80;
+const NARROWINGS: usize = 80;
 
 /// How far apart two curves stand where they come nearest, and the angle between their ways there, deg.
 struct Touch {
@@ -106,19 +106,8 @@ fn touch(pair: [&Curve; 2]) -> Option<Touch> {
     let range = second.range();
     let step = (range.to - range.from) / f64::from(LOOKS);
     let best = (0..=LOOKS).map(|k| range.from + step * f64::from(k)).min_by(|a, b| gap(*a).total_cmp(&gap(*b)))?;
-    let mut low = (best - step).max(range.from);
-    let mut high = (best + step).min(range.to);
-    let golden = (5.0_f64.sqrt() - 1.0) / 2.0;
-    for _ in 0..NARROWINGS {
-        let left = high - golden * (high - low);
-        let right = low + golden * (high - low);
-        if gap(left) < gap(right) {
-            high = right;
-        } else {
-            low = left;
-        }
-    }
-    let t = f64::midpoint(low, high);
+    let bracket = Bracket { low: (best - step).max(range.from), high: (best + step).min(range.to) };
+    let t = golden_least(bracket, NARROWINGS, |t| Tried { t, value: gap(t), with: () }).t;
     let q = second.at(t);
     let on_first = first.nearest(q);
     let ways = [first.tangent(on_first.t)?, second.tangent(t)?];

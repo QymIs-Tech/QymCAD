@@ -78,6 +78,8 @@ pub enum WorkKind {
     Derived,
     /// An exchange of two legs of a way weighed by the ordering of the holes of a drilling (2-opt).
     LegsWeighed,
+    /// A cell of a block of material tried under a cutter swept along a move.
+    CellSwept,
 }
 
 impl WorkKind {
@@ -115,6 +117,7 @@ impl WorkKind {
         WorkKind::ShapeDrawn,
         WorkKind::Derived,
         WorkKind::LegsWeighed,
+        WorkKind::CellSwept,
     ];
 
     fn place(self) -> usize {
@@ -151,18 +154,26 @@ impl WorkKind {
             WorkKind::ShapeDrawn => 29,
             WorkKind::Derived => 30,
             WorkKind::LegsWeighed => 31,
+            WorkKind::CellSwept => 32,
         }
     }
 }
 
 /// How many kinds of work are counted.
-const KINDS: usize = 32;
+const KINDS: usize = 33;
 
 /// The work of every kind done on a thread so far, or between two readings ([`WorkDone::since`]).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WorkDone {
     /// The amount of each kind, at the place of the kind.
     amounts: [u64; KINDS],
+}
+
+impl Default for WorkDone {
+    /// No work of any kind.
+    fn default() -> WorkDone {
+        WorkDone { amounts: [0; KINDS] }
+    }
 }
 
 impl WorkDone {

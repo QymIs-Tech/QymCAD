@@ -6,14 +6,10 @@ use std::collections::BTreeSet;
 use rustc_hash::FxHashMap;
 use std::hash::Hash;
 
-use core::f64::consts::{FRAC_PI_2, TAU};
-
-use qymcad_math::{Box2, Length, Point2, Span2};
+use qymcad_math::{Box2, Length, Span2};
 use qymcad_value::{CellSide, grid_cell};
 
-use crate::contour::default_sag;
 use crate::weld::Cell;
-use crate::{Curve, Sweep};
 
 /// Two boxes by their places in the list, `first < second`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -212,30 +208,4 @@ fn cells_of(span: Span2, cell: Length) -> Option<CellRect> {
     let across = high.column.saturating_sub(low.column).saturating_add(1);
     let up = high.row.saturating_sub(low.row).saturating_add(1);
     (across.saturating_mul(up) <= MOST_CELLS).then_some(CellRect { low, high })
-}
-
-/// THE BOX OF A CURVE: exact for a segment and an arc of a circle (its ends and the points of the circle on the axes
-/// that it runs through), the box of its laid points for an ellipse and a spline (within the sag of the exact box). Laid
-/// for every curve and every piece of a walk, the points were 60 % of the regions of a sketch of eleven lines and
-/// circles (65 of 119 us of the cut, 220 of 306 us of the walk in a release build).
-pub(crate) fn curve_box(curve: &Curve) -> Box2 {
-    match curve {
-        Curve::Line(s) => Box2::of_points([s.from, s.to]),
-        Curve::Round(arc) => {
-            let at = |angle: f64| Point2 {
-                x: arc.centre.x + arc.radius * angle.cos(),
-                y: arc.centre.y + arc.radius * angle.sin(),
-            };
-            let (from, span) = match arc.sweep {
-                Sweep::Whole => (0.0, TAU),
-                Sweep::Part(sweep) => {
-                    let (start, sweep) = (arc.start.to_radians(), sweep.to_radians());
-                    if sweep >= 0.0 { (start, sweep) } else { (start + sweep, -sweep) }
-                }
-            };
-            let axes = (0..4).map(|k| f64::from(k) * FRAC_PI_2).filter(|q| (q - from).rem_euclid(TAU) <= span);
-            Box2::of_points([at(from), at(from + span)].into_iter().chain(axes.map(at)))
-        }
-        Curve::Oval(_) | Curve::Spline(_) => Box2::of_points(curve.polyline(default_sag(curve))),
-    }
 }

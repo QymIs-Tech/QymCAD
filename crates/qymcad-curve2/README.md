@@ -8,7 +8,7 @@ Plane geometry of sketches, profiles and drawings: one exact curve type and one 
 ## Doors
 - `Curve`, `Segment2`, `Segment2::nearest_share`, `Segment2::distance`, `Segment2::line_distance`, `Arc2`, `EllipseArc2`, `BSpline`, `Sweep`, `Span`, `Ends2` - THE plane curve and its kinds; the nearest place of a segment to a point and how far the point stands from it and from its whole straight
 - `Curve::at`, `Curve::tangent`, `Curve::velocity`, `Curve::acceleration`, `Curve::range`, `Curve::ends`, `Curve::held`, `Curve::is_closed`, `Curve::is_finite` - points, tangents and derivatives along a curve
-- `Curve::length`, `Curve::polyline` - the length, and the points laid within a sag (`tol::sag_for_radius`)
+- `Curve::length`, `Curve::bounds`, `Curve::polyline` - the length, the box, and the points laid within a sag (`tol::sag_for_radius`)
 - `circle_through`, `ThreePoints`, `Circle2` - the circle through three points of the plane (an arc or a circle drawn by three points, an arc whose middle is dragged with its ends kept); `None` for points on one line
 - `Curve::piece`, `Curve::reversed`, `Curve::mapped`, `Curve::scaled` - a piece between two parameters, the curve run the other way, taken through a `Map2`, scaled about a point
 - `Curve::nearest`, `At`, `Curve::quadrants`, `Curve::half_way`, `Curve::at_length`, `Curve::lies_along`, `Curve::touching_share` - the nearest place to a point, the quadrant points, the middle by length and the place at any length along, whether one curve lies along another

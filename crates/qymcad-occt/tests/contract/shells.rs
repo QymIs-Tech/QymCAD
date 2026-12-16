@@ -401,7 +401,7 @@ impl Outline {
                 qymcad_kernel_port::Combine::NewBody,
             ),
             Outline::Triangle => {
-                let [a, b, c] = self.corners().map(|p| qymcad_math::Point2 { x: p.x, y: p.y });
+                let [a, b, c] = self.corners().map(Point3::flat);
                 let side = |from, to| qymcad_curve2::Curve::Line(qymcad_curve2::Segment2 { from, to });
                 let sides = [side(a, b), side(b, c), side(c, a)];
                 Work::Prism(qymcad_kernel_port::PrismAsk {

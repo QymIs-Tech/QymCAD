@@ -231,7 +231,7 @@ fn the_round_through_the_pointer_follows_a_centre_clicked() {
         .flatten()
         .unwrap_or_default();
     driver.quit();
-    let off = round.iter().map(|at| (Point2 { x: at.x, y: at.y }.distance(centre) - 10.0).abs()).fold(0.0, f64::max);
+    let off = round.iter().map(|at| (at.flat().distance(centre) - 10.0).abs()).fold(0.0, f64::max);
     // a round closes on itself: its first and last points are one, a line to the pointer has two apart
     let closed = round
         .first()

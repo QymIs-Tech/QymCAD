@@ -40,8 +40,7 @@ const IN_PLANE: f64 = 1e-9;
 
 /// A point of the file under a place, flattened onto the drawing plane.
 pub(crate) fn at(place: Affine3, p: Point3) -> Point2 {
-    let q = place.point(p);
-    Point2 { x: q.x, y: q.y }
+    place.point(p).flat()
 }
 
 /// A displacement under a place, flattened onto the drawing plane.

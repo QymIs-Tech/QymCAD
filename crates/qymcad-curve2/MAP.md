@@ -26,7 +26,6 @@ Which boxes may meet, without a look at every pair: a grid that boxes are put on
   - `pub fn near(&self, b: Box2) -> Vec<K>` - The keys whose boxes may meet `b`, each once, in order: those on its cells and the wide ones; every key for a wide `b`; none for an empty one.
   - `fn cover(&self, b: Box2) -> Cover` - Where `b` lies on the grid.
 - `fn cells_of(span: Span2, cell: Length) -> Option<CellRect>` - The cells of side `cell` the span covers; `None` when a corner has no cell, the span is inverted, or it covers more than [`MOST_CELLS`].
-- `pub(crate) fn curve_box(curve: &Curve) -> Box2` - THE BOX OF A CURVE: exact for a segment and an arc of a circle (its ends and the points of the circle on the axes that it runs through), the box of its laid points for an ellipse and a spline (within the sag of the exact box).
 
 ## `qymcad_curve2::arrange::cut`
 
@@ -51,9 +50,9 @@ The curves cut at their meetings into exact pieces between welded nodes: the edg
 - `pub(super) fn admit<T: Copy>(curves: &[TaggedCurve<T>], left: &mut Vec<LeftCurve>) -> Vec<usize>` - The places of the curves the arrangement can take: finite, and within `tol::MAX_COORD` (no point of a curve stands farther from its start than its length).
 - `pub(super) fn groups_of(curves: &[&Curve], tolerance: Length) -> qymcad_math::Groups` - THE GROUPS OF `curves` NO OTHER MEETS: two curves whose boxes of reach meet ([`reach_boxes`]) are of one group, closed over that.
 - `pub(super) fn tied<T: Copy>(curves: &[TaggedCurve<T>], seeds: &[usize], tolerance: Length) -> Vec<usize>` - THE PLACES OF THE CURVES TIED TO `seeds` in the arrangement of `curves`, ascending: every curve whose box of reach (as [`cut`] reads it, with the greatest touch distance of all the curves) meets the box of a curve of the group, the group closed over that.
-- `pub fn reach_boxes(curves: &[&Curve], tolerance: Length) -> Vec<Box2>` - THE BOXES OF REACH OF `curves`, in their order, as the arrangement reads them: the box of each ([`super::boxes::curve_box`]) grown by `tolerance` and the greatest touch distance of all of them (a touch is reported up to that far off either curve), so two curves that meet have boxes that meet; a curve that is not finite has none.
+- `pub fn reach_boxes(curves: &[&Curve], tolerance: Length) -> Vec<Box2>` - THE BOXES OF REACH OF `curves`, in their order, as the arrangement reads them: the box of each ([`Curve::bounds`]) grown by `tolerance` and the greatest touch distance of all of them (a touch is reported up to that far off either curve), so two curves that meet have boxes that meet; a curve that is not finite has none.
 - `pub(super) fn greatest_touch(curves: &[&Curve]) -> f64` - The greatest touch distance of the finite ones of `curves`, mm: how far off either curve a touch is reported.
-- `pub(super) fn reach_box(curve: &Curve, margin: Length) -> Box2` - The box a meeting of the curve may lie in: its box ([`super::boxes::curve_box`]) grown by `margin` (the weld distance and the greatest touch distance: a touch is reported up to that far off either curve).
+- `pub(super) fn reach_box(curve: &Curve, margin: Length) -> Box2` - The box a meeting of the curve may lie in: its box ([`Curve::bounds`]) grown by `margin` (the weld distance and the greatest touch distance: a touch is reported up to that far off either curve).
 - `fn weld_at(grid: &mut Grid, p: Point2) -> Result<usize, LeftReason>` - The node a point is welded to.
 - `fn short(curve: &Curve, span: Span, tolerance: Length) -> bool` - True when the piece of `curve` over `span` is shorter than `tolerance`; a span of no width is.
 - `fn middle(curve: &Curve, span: Span) -> f64` - The parameter half way along the span from `from` to `to`; on a closed curve a span with `to <= from` runs through the seam (the whole curve where they are equal).
@@ -564,7 +563,6 @@ The meetings of any other pair, laid out as points and settled from their starts
 
 - `const SETTLE_STEPS: usize` - The most settling steps a start is given.
 - `const GOLDEN_STEPS: usize` - The steps of the golden-section search for a touch: each keeps 0.618 of the window, so eighty narrow a piece of any length below the rounding of its parameter.
-- `const GOLDEN_SHARE: f64` - The share of the window the golden section keeps at each step, `(sqrt 5 - 1) / 2`.
 - `const LAID_DENSITY: usize` - How many laid pieces a curve is sampled into per piece of its own polyline: the polyline places its points by the curvature, the search places them evenly in the parameter, so twice as many keep the pieces within the sag where the speed of a spline varies.
 - `const LAID_MOST: usize` - The most pieces a curve is sampled into for the search, so the work stays bounded for any curve within `tol::MAX_COORD`: a circle ten kilometres round laid in 65536 pieces stands within 0.002 mm of its chords.
 - `const NEAR_SAGS: f64` - How many sags two laid pieces may stand apart and still give a start: two curves nearly touching come within a sag of each other between the points they are laid at, so four leave room for both layouts' sag and the pass.
@@ -574,7 +572,7 @@ The meetings of any other pair, laid out as points and settled from their starts
 - `impl Laid`
   - `fn of(curve: &Curve) -> Laid` - The curve laid with `LAID_DENSITY` pieces per piece of its polyline at the sag of its size.
   - `fn pieces(&self) -> Vec<LaidPiece>` - The pieces between consecutive places.
-- `fn piece_box(piece: &LaidPiece, margin: f64) -> Box2` - The box of a laid piece grown by `margin` on every side.
+- `fn piece_box(piece: &LaidPiece, margin: Length) -> Box2` - The box of a laid piece grown by `margin` on every side.
 - `pub(super) fn laid_meetings(pair: &Both<'_, Curve>) -> Vec<Found>` - The meetings of any two curves by their layouts: the pieces of the two that come within `NEAR_SAGS` sags of each other (found by a sweep of their boxes, not every pair), the starts they give settled onto both curves.
 - `struct PiecePair` - A piece of each of two layouts.
 - `struct Params` - A parameter on each of two curves (or a share along each of two pieces).
@@ -586,8 +584,6 @@ The meetings of any other pair, laid out as points and settled from their starts
 - `fn settle(pair: &Both<'_, Curve>, start: Params) -> Option<Found>` - The start settled onto both curves: the crossing of their tangent lines brought back onto each by its nearest point, while the two points come closer.
 - `fn touch(pair: &Both<'_, Curve>, window: Span) -> Option<Found>` - A touch of the two curves within `window` of the first: the place of the first nearest the second, by golden section of the distance from the first to the second over the window; a meeting where the two come within the touch distance there.
 - `struct Probe` - What a reading of the distance from the first curve to the second reads besides it: the parameter of the second curve's nearest point and the middle of the two points.
-- `pub(crate) struct Reading` - One reading of a function minimised by golden sections: the parameter, the value there and what else was read with it.
-- `pub(crate) fn golden_least<P: Copy>(window: Span, steps: usize, read: impl Fn(f64) -> Reading<P>) -> Reading<P>` - THE LEAST OF A FUNCTION OVER `window` by `steps` golden sections, each keeping 0.618 of the window and reading the function once: the better of the last two readings (the left one on a tie).
 - `pub(super) fn self_crossings(curve: &Curve) -> Vec<Meeting>` - The crossings of a curve with itself: every two laid pieces that are not neighbours and come near give starts, each settled by Newton's steps on the two parameters with the exact speeds of the curve ([`Curve::velocity`]).
 - `fn settle_on_itself(curve: &Curve, start: Params) -> Option<Meeting>` - Newton's steps on two parameters of one curve until its points there are one, within `tol::SAME_POINT`; `None` where they do not settle or the two run along one tangent.
 
@@ -778,6 +774,7 @@ The bodies of the curve methods declared in `shapes.rs`, and the derivatives and
 - `pub(super) fn ends(curve: &Curve) -> Option<Ends2>`
 - `pub(super) fn range(curve: &Curve) -> Span`
 - `pub(super) fn length(curve: &Curve) -> f64`
+- `pub(super) fn bounds(curve: &Curve) -> Box2` - THE BOX OF A CURVE: exact for a segment and an arc of a circle (its ends and the points of the circle on the axes that it runs through), the box of its laid points for an ellipse and a spline (within the sag of the exact box).
 - `fn gauss_length(curve: &Curve, run: Span) -> f64` - The length along `run` by the five-point Gauss rule on the speed.
 - `pub(crate) fn gauss_over(run: Span, f: &dyn Fn(f64) -> f64) -> f64` - THE INTEGRAL OF `f` ALONG `run` by the five-point Gauss rule: exact for a polynomial of degree nine or less (the area a span of a cubic spline sweeps, of degree five), and the length of a piece of an ellipse within the bound of its pieces.
 - `pub(super) fn polyline(curve: &Curve, sag: Length) -> Vec<Point2>`
@@ -836,6 +833,7 @@ The exact plane curves and the methods every other module of the crate builds on
   - `pub fn ends(&self) -> Option<Ends2>` - The ends, or `None` for a whole circle or ellipse or a closed spline.
   - `pub fn range(&self) -> Span` - The parameter range: [0, 1] for line, arc, ellipse; the knot range for a spline.
   - `pub fn length(&self) -> f64` - The length.
+  - `pub fn bounds(&self) -> Box2` - THE BOX OF THE CURVE: exact for a segment and an arc of a circle, the box of its laid points for an ellipse and a spline.
   - `pub fn polyline(&self, sag: Length) -> Vec<Point2>` - The points of the curve laid with sag at most `sag` (see `qymcad_math::tol::sag_for_radius`), first and last point exactly at the ends.
   - `pub fn reversed(&self) -> Curve` - The same curve run the other way.
   - `pub fn piece(&self, span: Span) -> Curve` - The piece between two parameters; on a closed curve a span with `to < from` runs through the seam.
