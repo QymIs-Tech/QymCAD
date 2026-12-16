@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use qymcad_cam::{KitBytes, KitPart, ResourceText, SetupAsk, SetupId, SetupKit, kit_name};
+use qymcad_cam::{KitBytes, KitCopy, KitPart, ResourceText, SetupAsk, SetupId, SetupKit, kit_name};
 use qymcad_doc::{Refusal, Section};
 use qymcad_home::{ResourceBytes, ResourceId, ResourceKind};
 use qymcad_phrase::{Phrase, Said, Tone, key};
@@ -93,24 +93,40 @@ pub(crate) fn machine_of(kit: &SetupKit, at: KitAt<'_>) -> Option<Machine> {
 ///
 /// The controller gone from the shelf, the copy lost or spoilt.
 pub(crate) fn kit_of(kit: &SetupKit, at: KitAt<'_>) -> Result<KitRead, Refusal> {
+    let machine = match kit {
+        SetupKit::Unbound { .. } => None,
+        SetupKit::Copied(copy) => {
+            let bytes = copied_side(copy, at, KitPart::Machine).ok_or_else(|| told(&KitSaid::CopyUnread))?;
+            Some(Machine::parse(&bytes).map_err(|_| told(&KitSaid::CopyUnread))?)
+        }
+    };
+    Ok(KitRead { machine, controller: controller_of(kit, at)? })
+}
+
+/// THE CONTROLLER THE SETUP WRITES FOR alone, its machine not read: the copy it keeps; that of the shelf of the id a
+/// setup of no machine names.
+///
+/// # Errors
+///
+/// The controller gone from the shelf, the copy lost or spoilt.
+pub(crate) fn controller_of(kit: &SetupKit, at: KitAt<'_>) -> Result<Controller, Refusal> {
     match kit {
         SetupKit::Unbound { controller } => {
             let bytes = shelf_bytes(at.shelves, ResourceKind::Controller, controller)
                 .ok_or_else(|| told(&KitSaid::NoController))?;
-            let controller = Controller::parse(&bytes).map_err(|_| told(&KitSaid::NoController))?;
-            Ok(KitRead { machine: None, controller })
+            Controller::parse(&bytes).map_err(|_| told(&KitSaid::NoController))
         }
         SetupKit::Copied(copy) => {
-            let side = |part| {
-                let name = kit_name(at.setup, copy.rev, part)?;
-                at.sides?.side(&name).map(|file| Arc::clone(file.bytes()))
-            };
-            let unread = || told(&KitSaid::CopyUnread);
-            let machine = Machine::parse(&side(KitPart::Machine).ok_or_else(unread)?).map_err(|_| unread())?;
-            let controller = Controller::parse(&side(KitPart::Controller).ok_or_else(unread)?).map_err(|_| unread())?;
-            Ok(KitRead { machine: Some(machine), controller })
+            let bytes = copied_side(copy, at, KitPart::Controller).ok_or_else(|| told(&KitSaid::CopyUnread))?;
+            Controller::parse(&bytes).map_err(|_| told(&KitSaid::CopyUnread))
         }
     }
+}
+
+/// The bytes of `part` of the copy a setup keeps, in the side files of the section; `None` when the section lost it.
+fn copied_side(copy: &KitCopy, at: KitAt<'_>, part: KitPart) -> Option<Arc<[u8]>> {
+    let name = kit_name(at.setup, copy.rev, part)?;
+    at.sides?.side(&name).map(|file| Arc::clone(file.bytes()))
 }
 
 /// THE SETUP `setup` ASKED WITH THE MACHINE `machine`: its machine and the controller the machine names copied off the

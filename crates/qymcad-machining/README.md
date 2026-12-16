@@ -43,14 +43,14 @@ cuts a part changed in the CAD, is marked with why, and its setup by the first r
 an old copy opens a menu whose one entry writes the program by the copy as it is.
 In the view it lays its own (`Workbench::laid`): the copy of every part brought in, where its part stood in the CAD
 when it came, in the colour of that part, and the table under them - a plate a fifth of their size past them on every
-side, 20 mm deep. A copy stands whatever the CAD does to its part until the part is brought in again.
+side, 3 mm deep. A copy stands whatever the CAD does to its part until the part is brought in again.
 The tool "Setup" takes the copies selected before it at once, or waits for a click on one: their stock stands around
 them as a veil - the box of the copies grown by a side and a top margin, each a field at its arrow on a face of the
 box - with the work zero at a corner or the middle of its top, chosen on its bar; Enter makes the setup as one step,
 its three operations of the section (make, change, remove a setup) read from one request by `setups.rs`. At rest
 every setup is laid over the view (`Workbench::layouts`): its stock a veil a click passes through to the copy inside,
-its zero three arrows of a constant size with their letters and the number of its work offset ("Offset 1"; the
-word a controller writes for it is the post's).
+its zero three arrows of a constant size with their letters and the word its controller writes its work offset by
+("G54"), the number of the offset ("Offset 1") where the controller does not read or has no such word.
 The tools "Cut contour" and "Clear pocket" (one tool of each sort of cut, `cut_tool.rs`) take a flat face of a copy -
 its outer loop, the islands of a pocket what stands up in it - or edges of a copy that close into one loop,
 with the loops of its islands inside it for a pocket, selected before it at once or clicked, read off the copy the view shows into the chain and the islands a cut keeps (`chain.rs`): exact curves
@@ -64,7 +64,8 @@ rest the path of every operation stands in the view beside the setups, drawn as 
 by a job of the session under the digest of the operation, its part and its setup (`path_seen`), never every frame; the operation
 the tool reopened is shown by its preview alone.
 The feed along the cut, the feed down into the material and the speed of the spindle stand in the box of every operation
-(`op_rates.rs`, one set of fields for the cuts, the engraving and the drilling), read into its record and back.
+(`op_rates.rs`, one set of fields for the cuts, the engraving and the drilling), read into its record and back. The box
+stands in sections - the tool, the heights, the passes - laid by one rule for all of them (`op_layout.rs`).
 The tool "Drill holes" (`drill_tool.rs`) takes holes of a copy - the wall of a hole or the circle of its rim - read by
 `qymcad_ops::holes_along` (`drills.rs`), drills them with one drill in the cycle chosen on its bar (by depth, drill, dwell,
 peck, chip break), the drill's diameter, the peck and the pause in its box, "Same diameter" on its bar taking every hole of

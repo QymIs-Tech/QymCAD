@@ -11,7 +11,8 @@ use qymcad_scheme::Palette;
 use qymcad_tool::{Gate, ToolView};
 use qymcad_words::Words;
 
-use super::gate_words;
+use super::kept::HALF_POINT;
+use super::{ToolFrameState, gate_words};
 use crate::voice::{NoticeSize, say};
 
 /// The gap between the plate and the corner of the view, in points.
@@ -57,17 +58,19 @@ pub fn plate_words(view: &ToolView<'_>) -> Vec<Notice> {
 }
 
 /// Lays the plate of the tool in hand in the lower left corner of the view, the hint of `look` last: the gate's
-/// standing words lead, as the released plate laid them before the tool's own; nothing to say, nothing is laid.
-pub fn draw_plate(ctx: &Context, view: &ToolView<'_>, look: &PlateLook<'_>) {
+/// standing words lead, as the released plate laid them before the tool's own; nothing to say, nothing is laid. Where
+/// it stands is kept in `state`: the boxes of the next frame keep off it.
+pub fn draw_plate(ctx: &Context, view: &ToolView<'_>, look: &PlateLook<'_>, state: &mut ToolFrameState) {
+    state.follow(view.spec);
     let mut words = plate_words(view);
     if let Some(hint) = look.hint.filter(|hint| !words.contains(hint)) {
         words.push(hint.clone());
     }
     if words.is_empty() {
-        return;
+        return stands_at(ctx, None, state);
     }
     let canvas = if look.canvas.is_finite() && look.canvas.is_positive() { look.canvas } else { ctx.content_rect() };
-    let _plate = Area::new(look.id)
+    let plate = Area::new(look.id)
         .pivot(Align2::LEFT_BOTTOM)
         .fixed_pos(canvas.left_bottom() + vec2(PLATE_GAP, -PLATE_GAP))
         .order(Order::Middle)
@@ -79,4 +82,21 @@ pub fn draw_plate(ctx: &Context, view: &ToolView<'_>, look: &PlateLook<'_>) {
                 }
             });
         });
+    stands_at(ctx, Some(plate.response.rect), state);
+}
+
+/// Keeps in `state` that the plate stands at `now`, nowhere for `None`; one that moved asks for the next frame at once,
+/// so the boxes laid before it in this frame keep off where it stands.
+fn stands_at(ctx: &Context, now: Option<Rect>, state: &mut ToolFrameState) {
+    let same = match (state.plate, now) {
+        (None, None) => true,
+        (Some(was), Some(now)) => {
+            was.expand(HALF_POINT).contains_rect(now) && now.expand(HALF_POINT).contains_rect(was)
+        }
+        (Some(_), None) | (None, Some(_)) => false,
+    };
+    if !same {
+        state.plate = now;
+        ctx.request_repaint();
+    }
 }

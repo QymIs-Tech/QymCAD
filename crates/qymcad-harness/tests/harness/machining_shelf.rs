@@ -12,12 +12,13 @@ use qymcad_tool::{ChoiceKey, ModeIs, ModeKey, code};
 use crate::machining::cam_section;
 
 /// The person's own controller: the built-in GRBL written again under the id `my-router`, named "My router", its
-/// programs written with the extension `tap`.
+/// programs written with the extension `tap`, its first work offset called `G57`.
 fn own_controller() -> String {
     include_str!("../../../qymcad-post/controllers/grbl.ron")
         .replacen("id: \"grbl\"", "id: \"my-router\"", 1)
         .replacen("name: \"GRBL 1.1\"", "name: \"My router\"", 1)
         .replacen("extension: \"nc\"", "extension: \"tap\"", 1)
+        .replacen("standard: [\"G54\", \"G55\", \"G56\", ", "standard: [", 1)
 }
 
 /// The chooser of the file of the program of the row `row` of the plan, opened by the button of the row: the name it
@@ -37,6 +38,8 @@ fn a_controller_of_the_persons_folder_is_chosen_on_the_bar_of_set_up_and_its_pro
     );
     let mut driver = Driver::start(Machine::of(home)).expect("the program starts");
     Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    let laid = |driver: &Driver, word: &str| driver.harness().words_laid_over().iter().any(|words| words == word);
+    let built_in = laid(&driver, "G54");
     let setup = qymcad_harness::plan_row_words(&driver, key!("cam-plan-setup-row"), 1);
     driver.double_click_words(&setup).expect("the row of the setup double-clicked");
     driver.settle().expect("the program comes to rest");
@@ -46,10 +49,13 @@ fn a_controller_of_the_persons_folder_is_chosen_on_the_bar_of_set_up_and_its_pro
     driver.settle().expect("the program comes to rest");
     let written_for =
         cam_section(&driver).setups().next().map(|entry| entry.setup.kit.controller().as_str().to_owned());
+    let own_word = laid(&driver, "G57") && !laid(&driver, "G54");
     crate::applied_on_top(&mut driver, code!("contour"));
     let contour = qymcad_harness::plan_row_words(&driver, key!("cam-plan-contour-row"), 1);
     let offered = offered_for(&mut driver, &contour);
     driver.quit();
+    assert!(built_in, "the zero of a setup for GRBL is not labelled G54");
+    assert!(own_word, "the zero is not labelled by the word of the controller chosen");
     assert_eq!(written_for.as_deref(), Some("my-router"), "the setup is not written for the controller chosen");
     let extension = Path::new(&offered).extension().and_then(|extension| extension.to_str());
     assert_eq!(extension, Some("tap"), "the program is offered as {offered}, not with the extension of My router");

@@ -31,6 +31,7 @@ use crate::engraves::{CURVES, engrave_asked};
 use crate::kept::OwnSection;
 use crate::named::{OperationSort, RowSort, kind_of, record_of};
 use crate::op_bar::OpBar;
+use crate::op_layout::lay_in_sections;
 use crate::op_rates::Rates;
 use crate::path_view::path_in_world;
 use crate::section::CamStep;
@@ -162,6 +163,7 @@ impl EngraveTool {
         let mut spec = spec;
         let bar = OpBar::put_on(&mut spec, &diameter, qymcad_toolpath::CutterUse::Engrave)?;
         Rates::from(OpRates::ENGRAVER).put_on(&mut spec, &curves)?;
+        lay_in_sections(&mut spec);
         let section = section.clone();
         Ok(EngraveTool { spec, bench: bench.clone(), curves, depth, diameter, step, add, change, section, bar })
     }

@@ -23,6 +23,7 @@ alone, and a comment on a line of its own longer than the line takes is broken b
 ## Doors
 - `Controller::parse`, `Controller::id`, `Controller::name`, `Controller::extension` - the one reader of a controller
   file, checked whole at the boundary, and what a list shows of it
+- `Controller::offset_word` - the word of a work offset (`G54`, `G505`), for a program and for the view alike
 - `Controller::copied`, `Machine::copied`, `CopyAs` - the text of a file under another id and name, everything else in
   it left as it stands, the comments with it
 - `built_in_controllers` - the built-in controllers as the resource engine takes them

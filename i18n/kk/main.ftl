@@ -1883,6 +1883,8 @@ jt-joint-tip = Қосылыс: A бөлшегінде тіректі, содан
 # --- WORKBENCH BAR (shared) ---
 wb-assembly = Жинақ
 wb-machining = Өңдеу
+cam-box-heights = Биіктіктер
+cam-box-passes = Өтулер
 cam-zero-offset = Ығысу { $number }
 cam-plan-title = Жұмыс жоспары
 cam-tools-title = Құралдар

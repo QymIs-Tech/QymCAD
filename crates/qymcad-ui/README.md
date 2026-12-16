@@ -52,7 +52,7 @@ of a list by dragging (`RowCarry`).
 - `draw_rest_bar`, `RestChip` - the bar of a workbench with nothing in hand (`RestBar`), with the switches of the workbench it holds (construction of the sketch), answering the switch set
 - `draw_box`, `BoxLook`, `BoxPlacing`, `Spot`, `SlotSpot`, `HandleOnScreen`, `ToolFrameState`, `ToolFrameState::new`, `ToolFrameState::box_spot` - the box of the tool in hand at the geometry, laid beside what it stands by and clear of the handles, holding the options of the tool, each on a line of its own, over its values where `BoxLook` carries them; the point a zoom holds still while it stands
 - `shape_spot` - what a box by a drawn shape stands by: a handle of the tool, the caption of a dimension laid over the view
-- `draw_plate`, `PlateLook` - the plate of the tool's words in the lower left corner of the view
+- `draw_plate`, `PlateLook` - the plate of the tool's words in the lower left corner of the view; where it stands is kept in the `ToolFrameState`, and the boxes of `draw_box` keep off it
 - `tool_keys` - Enter and Esc of the tool in hand while no widget holds the keyboard (the focus of the frame, given by the caller)
 - `ToolIcons` - the icons of the tools as the icon themes resolved them, for the head of a bar
 - `PressTips`, `NoPressTips` - the key that presses a button of a tool now ("U", "Alt+U" while a field holds the

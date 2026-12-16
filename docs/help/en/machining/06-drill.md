@@ -24,6 +24,9 @@ bottom with the point of the drill below that. Type the **Feed** of the drill do
 speed** in turns per minute in the same box. Between the holes the drill comes down fast to 2 mm over the stock and
 feeds from there.
 
+The drill, its feed and its speed stand in the box under **Tool**, the peck and the dwell under **Passes**: press a
+title to fold its section away or open it.
+
 The **Setup** on the bar is the one the drilling goes into: the active one at first; a drilling opened again stays in
 its own. Choose the **Tool** on the bar: **By the diameter typed** makes a fresh one of the diameter in the box; a
 tool of the table of the document (**T1**, **T2**) cuts with it as it is; a cutter of a library is copied into the

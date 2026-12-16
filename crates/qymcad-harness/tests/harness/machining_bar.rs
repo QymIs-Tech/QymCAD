@@ -280,3 +280,107 @@ fn press_of_the_plan(driver: &mut Driver, word: Key) {
     driver.click(at).expect("the button of the plan pressed");
     driver.settle().expect("the program comes to rest");
 }
+
+/// A section of the box of an operation: its title and the captions of its fields.
+struct Section {
+    title: Key,
+    fields: &'static [Key],
+}
+
+/// The section of the cutter: an operation that goes along a path.
+const MILLED: Section = Section {
+    title: key!("cam-tool"),
+    fields: &[key!("cam-cutter-diameter"), key!("cam-feed"), key!("cam-plunge-feed"), key!("cam-spindle-speed")],
+};
+
+/// The section of the drill.
+const DRILLED: Section = Section {
+    title: key!("cam-tool"),
+    fields: &[key!("cam-drill-diameter"), key!("cam-feed"), key!("cam-spindle-speed")],
+};
+
+/// The section of the depth of an engraving: that of a contour and a pocket stands at its arrow.
+const HEIGHTS: Section = Section { title: key!("cam-box-heights"), fields: &[key!("cam-cut-depth")] };
+
+/// The section of the passes: of a contour and an engraving, of a pocket, of a drilling in pecks.
+const STEPPED: Section = Section { title: key!("cam-box-passes"), fields: &[key!("cam-step-down")] };
+const CLEARED: Section =
+    Section { title: key!("cam-box-passes"), fields: &[key!("cam-step-down"), key!("cam-stepover")] };
+const PECKED: Section = Section { title: key!("cam-box-passes"), fields: &[key!("cam-drill-peck")] };
+
+/// What is wrong with the box of the operation `name` in hand, its hint `hint` at the foot of the view: a section or a
+/// field not shown, one out of its order, one over the words of the hint. The titles and the captions stand one under
+/// another, each section over its fields.
+fn faults_of_the_box(driver: &Driver, name: &str, sections: &[Section], hint: &str) -> Vec<String> {
+    // the titles are buttons that fold their sections, told apart by it from the captions of the bar of the same words
+    let title = |key: Key| driver.widgets(&driver.say(key)).into_iter().rev().find(|node| node.role == "Button");
+    let caption = |key: Key| driver.widgets(&driver.say(key)).into_iter().rev().find(|node| node.role == "Label");
+    let hint = driver.widget(hint).and_then(|node| node.bounds).expect("the hint stands at the foot of the view");
+    let mut faults = Vec::new();
+    let mut above = f32::NEG_INFINITY;
+    for section in sections {
+        let rows = std::iter::once((section.title, title(section.title)))
+            .chain(section.fields.iter().map(|field| (*field, caption(*field))));
+        for (word, node) in rows {
+            let Some(at) = node.and_then(|node| node.bounds) else {
+                faults.push(format!("{name}: the box shows no {word:?}"));
+                continue;
+            };
+            if at.intersects(hint) {
+                faults.push(format!("{name}: {word:?} lies over the hint"));
+            }
+            if at.min.y <= above {
+                faults.push(format!("{name}: {word:?} at {at:?} is out of its order"));
+            }
+            above = at.min.y;
+        }
+    }
+    faults
+}
+
+/// THE BOX OF AN OPERATION STANDS IN SECTIONS CLEAR OF THE HINT of its command at the foot of the view: of every
+/// operation in hand, each section under its title with its fields, and nothing of it over the words of the hint.
+#[test]
+fn the_box_of_every_operation_stands_in_sections_and_off_the_hint_at_the_foot_of_the_view() {
+    let mut driver = crate::start("machining-box-sections");
+    let up = qymcad_tool::kit::BLOCK.height;
+    let top = Aim::Face(qymcad_math::Point3 { x: 5.0, y: 5.0, z: up });
+    let rim = Aim::Edge(qymcad_math::Point3 { x: 10.0, y: 15.0, z: up });
+    let mut faults = Vec::new();
+    let mut boxed = |driver: &Driver, command: &Code, sections: &[Section]| {
+        let rows = crate::bar_rows(driver, qymcad::harness::MACHINING);
+        let row = rows.into_iter().find(|row| row.command.command == *command).expect("the command is on the bar");
+        faults.extend(faults_of_the_box(driver, command.as_str(), sections, &row.hint));
+    };
+    let in_hand = |driver: &mut Driver, command: &Code, aim: &Aim| {
+        Fixture::HoleBlockOnSetup.build(driver).expect("the block with a hole on its setup");
+        let ends = qymcad_harness::RunEnds::InHand;
+        qymcad_harness::run_on(driver, qymcad_harness::RunOn { aim, command: command.clone(), ends })
+            .expect("the tool in hand");
+    };
+
+    in_hand(&mut driver, &code!("contour"), &top);
+    boxed(&driver, &code!("contour"), &[MILLED, STEPPED]);
+    driver.put_down().expect("nothing in hand");
+
+    in_hand(&mut driver, &code!("pocket"), &top);
+    boxed(&driver, &code!("pocket"), &[MILLED, CLEARED]);
+    driver.put_down().expect("nothing in hand");
+
+    in_hand(&mut driver, &code!("drill"), &rim);
+    let showing = driver.say(key!("cam-drill-cycle-by-depth"));
+    let choice = driver.say(key!("cam-drill-cycle-peck"));
+    driver
+        .choose_in_list(qymcad_harness::ListChoice { showing: &showing, choice: &choice })
+        .expect("the cycle of pecks chosen");
+    driver.settle().expect("the program comes to rest");
+    boxed(&driver, &code!("drill"), &[DRILLED, PECKED]);
+    driver.put_down().expect("nothing in hand");
+
+    Fixture::LinedBlockOnSetup.build(&mut driver).expect("the block with a line on its setup");
+    qymcad_harness::engrave_at(&mut driver, qymcad_math::Point3 { x: 15.0, y: 5.0, z: up })
+        .expect("Engrave taken and the line clicked");
+    boxed(&driver, &code!("engrave"), &[MILLED, HEIGHTS, STEPPED]);
+    driver.quit();
+    assert!(faults.is_empty(), "{faults:#?}");
+}

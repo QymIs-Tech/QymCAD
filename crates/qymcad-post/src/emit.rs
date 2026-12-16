@@ -415,14 +415,8 @@ impl<'a> Run<'a> {
 
     /// The word of the program's work offset.
     fn offset_word(&self) -> Result<String, PostRefusal> {
-        let offsets = &self.controller.offsets;
-        let index = self.job.info.offset.index();
-        let place = usize::from(index);
-        if let Some(word) = offsets.standard.get(place.saturating_sub(1)) {
-            return Ok(word.clone());
-        }
-        let past = index.saturating_sub(u16::try_from(offsets.standard.len()).unwrap_or(u16::MAX));
-        offsets.extended.word(past).ok_or(PostRefusal::OffsetNotWritable { index })
+        let offset = self.job.info.offset;
+        self.controller.offset_word(offset).ok_or(PostRefusal::OffsetNotWritable { index: offset.index() })
     }
 
     /// The digits of `value` in the format of `role`.

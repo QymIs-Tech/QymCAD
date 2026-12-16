@@ -1889,6 +1889,8 @@ jt-joint-tip = Сопряжение: укажите опору детали A, �
 # --- ПОЛОСА ВЕРСТАКА (общая) ---
 wb-assembly = Сборка
 wb-machining = Обработка
+cam-box-heights = Высоты
+cam-box-passes = Проходы
 cam-zero-offset = Смещение { $number }
 cam-plan-title = План работ
 cam-tools-title = Инструменты

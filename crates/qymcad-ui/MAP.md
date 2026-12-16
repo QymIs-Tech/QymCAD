@@ -242,6 +242,8 @@ THE BOX OF THE TOOL IN HAND AT THE GEOMETRY: its fields, each THE value field of
 - `const AT_FIRST_SIZE: egui::Vec2` - The size a field at the geometry is laid by before it was ever drawn: its caption and its text box.
 - `pub struct BoxLook` - What the box is drawn with.
 - `struct AtGeometry` - The fields drawn at one place of the geometry (a slot, a handle), and where it stands.
+- `struct Stands` - Where the fields of a tool stand this frame.
+- `fn stands<'v>(view: &'v ToolView<'v>, placing: &BoxPlacing<'_>) -> Stands<'v>` - The fields shown of the tool sorted by where they stand: those of one place of the geometry together, the rest in the box of the tool; with none left for the box, it is the box of the place the tool's box stands by, or the first.
 - `pub fn draw_box(ui: &mut Ui, view: &ToolView<'_>, placing: &BoxPlacing<'_>, look: &BoxLook<'_>, state: &mut ToolFrameState) -> Vec<ToolEvent>` - Draws the box of the tool in hand and the fields at its geometry over the view, and answers what the person did.
 - `fn moved_by_hand(response: &egui::Response) -> bool` - Whether a box was moved by a person: by the primary button, once the pointer moved.
 - `fn captions_only(ui: &mut Ui)` - The names of the fields of a box at the geometry are captions, not text to select, as released: a selectable caption keeps the press, and a box dragged by a caption, or a drag across the names to reach a field, selected the name instead of moving the box.
@@ -284,7 +286,7 @@ THE BOX OF THE TOOL IN HAND AT THE GEOMETRY: its fields, each THE value field of
 
 THE WIDTHS A FRAME MEASURES FOR THE NEXT: the columns of a box, the line under its rows. Each is laid this frame by
 
-- `const HALF_POINT: f32` - Half a point: widths apart by less are one width.
+- `pub(super) const HALF_POINT: f32` - Half a point: widths apart by less are one width.
 - `pub(super) enum Keep` - When a width measured replaces the one kept.
 - `pub(super) fn kept(ui: &Ui, id: Id) -> Option<f32>` - The width kept under `id` by the last frame.
 - `pub(super) fn keep(ui: &Ui, id: Id, now: f32, keep: Keep)` - Keep the width `now` measured under `id` by the rule `keep`; a change asks for the next frame at once, so what is laid by it stands right at the frame after.
@@ -337,7 +339,8 @@ WHERE A TOOL SPEAKS: one plate in the lower left corner of the view, each senten
 - `const PLATE_MIN_WIDTH: f32` - The narrowest plate, in points: a sentence of a refusal on one or two lines.
 - `pub struct PlateLook` - What the plate is drawn with.
 - `pub fn plate_words(view: &ToolView<'_>) -> Vec<Notice>` - THE WORDS ON THE PLATE, in the order said: the gate's standing words (a refusal, a check running), the answer to the last event, what the tool derived to say.
-- `pub fn draw_plate(ctx: &Context, view: &ToolView<'_>, look: &PlateLook<'_>)` - Lays the plate of the tool in hand in the lower left corner of the view, the hint of `look` last: the gate's standing words lead, as the released plate laid them before the tool's own; nothing to say, nothing is laid.
+- `pub fn draw_plate(ctx: &Context, view: &ToolView<'_>, look: &PlateLook<'_>, state: &mut ToolFrameState)` - Lays the plate of the tool in hand in the lower left corner of the view, the hint of `look` last: the gate's standing words lead, as the released plate laid them before the tool's own; nothing to say, nothing is laid.
+- `fn stands_at(ctx: &Context, now: Option<Rect>, state: &mut ToolFrameState)` - Keeps in `state` that the plate stands at `now`, nowhere for `None`; one that moved asks for the next frame at once, so the boxes laid before it in this frame keep off where it stands.
 
 ## `qymcad_ui::frame::rows`
 

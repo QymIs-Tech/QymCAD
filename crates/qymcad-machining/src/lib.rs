@@ -27,6 +27,7 @@ mod manuals;
 mod marks;
 mod named;
 mod op_bar;
+mod op_layout;
 mod op_rates;
 mod op_setup;
 mod output;

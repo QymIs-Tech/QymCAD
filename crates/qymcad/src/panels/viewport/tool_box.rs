@@ -141,7 +141,7 @@ fn tool_frame(
     let plate = PlateLook { canvas: spots.area, id, words: &world.words, palette, hint: hint.as_ref() };
     // a view left on is no tool in hand: it has no plate telling what to do next
     if tool.held_as == qymcad_tool::HeldAs::InHand {
-        draw_plate(ui.ctx(), tool, &plate);
+        draw_plate(ui.ctx(), tool, &plate, state);
     }
     events.drain(..).map(|event| Ask::Tool(ToolAsk::Event(event))).collect()
 }

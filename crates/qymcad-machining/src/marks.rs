@@ -5,20 +5,21 @@
 
 use std::sync::Arc;
 
-use qymcad_cam::SetupLaid;
+use qymcad_cam::{Setup, SetupLaid};
 use qymcad_doc::Axis3;
-use qymcad_math::Angle;
+use qymcad_math::{Angle, Span3};
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_pick::{HitLayout, LayoutElement, LayoutId};
 use qymcad_raster::{
     Anchor, Cover, Dash, DrawLayout, GlyphPiece, GlyphShape, Lettered, OverDepth, Overlay, OverlayRole, Stroke,
-    VeilLook, box_veil,
+    VeilLook, box_veil, free_words,
 };
 use qymcad_tool::{BenchView, LaidBy, ViewOver};
 use qymcad_view::{ArrowAt, Camera, ScreenVec};
 
 use crate::derived::Seen;
 use crate::kept::OwnSection;
+use crate::kit::{KitAt, controller_of};
 use crate::path_view::path_seen;
 
 /// The number of the layout of the setups among the layouts drawn over the view: the tool's handles are 1, the
@@ -61,9 +62,10 @@ impl SetupMarks {
             let Ok(laid) = section.measured(entry.setup) else { continue };
             // a stock being cut stands in place of its box
             if view.laid_by == LaidBy::Workbench {
-                marks.extend(stock_marks(laid));
+                marks.extend(stock_veil(laid.stock));
             }
-            marks.extend(zero_marks(camera, laid, entry.setup.offset.index()));
+            let at = KitAt { setup: entry.id, sides: view.doc.section(own.code()), shelves: view.shelves };
+            marks.extend(zero_marks(camera, laid, offset_said(entry.setup, at)));
         }
         // the path of every operation, as the preview of its tool drew it; a path refused is said on its row of the
         // plan. The operation the tool in hand changes is shown by its preview, as it will stand.
@@ -77,16 +79,27 @@ impl SetupMarks {
     }
 }
 
-/// The stock of a setup as a veil the parts in it read through.
-fn stock_marks(laid: SetupLaid) -> Vec<Overlay> {
+/// What the work offset of `setup` is called: by the word its controller writes it with, as the display of the machine
+/// shows it; by its number where the controller does not read or has no such offset. The file of the controller is
+/// read for it at every frame, once for each setup: 0.05 to 0.08 ms for one of the built-in ones.
+fn offset_said(setup: &Setup, at: KitAt<'_>) -> Phrase {
+    let word = controller_of(&setup.kit, at).ok().and_then(|controller| controller.offset_word(setup.offset));
+    word.map_or_else(
+        || Phrase::new(key!("cam-zero-offset")).with("number", Arg::count(u32::from(setup.offset.index()))),
+        |word| free_words(&word),
+    )
+}
+
+/// THE STOCK OF A SETUP as a veil the parts in it read through: of a setup made and of the one being made alike.
+pub(crate) fn stock_veil(stock: Span3) -> Vec<Overlay> {
     let look =
         VeilLook { fill: OverlayRole::Stock, cover: Cover::Veil, outline: OverlayRole::Stock, width: STOCK_EDGE };
-    box_veil(laid.stock, look)
+    box_veil(stock, look)
 }
 
 /// The zero of a setup: an arrow along each axis of the setup from its point, a dot at the tip, its letter past it,
-/// and the number of the offset that holds it beside the point.
-fn zero_marks(camera: &Camera, laid: SetupLaid, offset: u16) -> Vec<Overlay> {
+/// and what the offset that holds it is called, `offset`, beside the point.
+fn zero_marks(camera: &Camera, laid: SetupLaid, offset: Phrase) -> Vec<Overlay> {
     let mut marks = Vec::new();
     let stroke = Stroke { width: AXIS_WIDTH, dash: Dash::Solid, depth: OverDepth::OnTop };
     let dot = Arc::new(GlyphShape { pieces: vec![GlyphPiece::Disc { centre: ScreenVec::ZERO, radius: TIP_RADIUS }] });
@@ -110,7 +123,7 @@ fn zero_marks(camera: &Camera, laid: SetupLaid, offset: u16) -> Vec<Overlay> {
     let foot = camera.project(laid.zero).screen;
     marks.push(Overlay::Text {
         at: Anchor::Screen(foot.moved(OFFSET_BESIDE)),
-        phrase: Phrase::new(key!("cam-zero-offset")).with("number", Arg::count(u32::from(offset))),
+        phrase: offset,
         role: OverlayRole::Stock,
         turn: Angle::ZERO,
         lettered: Lettered::Caption { points: LETTERS },

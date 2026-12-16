@@ -1881,6 +1881,8 @@ jt-joint-tip = З'єднання: вкажіть опору деталі A, по
 # --- СМУГА ВЕРСТАТА (загальна) ---
 wb-assembly = Збірка
 wb-machining = Обробка
+cam-box-heights = Висоти
+cam-box-passes = Проходи
 cam-zero-offset = Зміщення { $number }
 cam-plan-title = План робіт
 cam-tools-title = Інструменти

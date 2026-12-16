@@ -36,8 +36,8 @@ use qymcad_tool::{
     ToolSpec, ToolState, ToolView, Wanted, WorkbenchId,
 };
 use qymcad_ui::{
-    BarLook, BoxLook, BoxPlacing, Completion, HandleOnScreen, Laying, NoPressTips, NoToolIcons, Side, Spot, Tally,
-    ToolFrameState, draw_bar, draw_box, place_box, plate_words, tool_keys,
+    BarLook, BoxLook, BoxPlacing, Completion, HandleOnScreen, Laying, NoPressTips, NoToolIcons, PlateLook, Side, Spot,
+    Tally, ToolFrameState, draw_bar, draw_box, draw_plate, place_box, plate_words, tool_keys,
 };
 use qymcad_value::Ident;
 use qymcad_view::ScreenPoint;
@@ -46,6 +46,11 @@ use qymcad_words::Words;
 /// The words the checks read on screen.
 #[path = "frame/words.rs"]
 mod words;
+
+/// The plate of the tool's words, and the box that keeps off it.
+#[path = "frame/plate.rs"]
+mod plate;
+use plate::{PlateLaid, plate_look};
 
 /// The box laid out in sections, rows of tagged fields, a foot.
 #[path = "frame/layout.rs"]
@@ -239,6 +244,7 @@ struct Held {
     derived: Derived,
     follow: Follow,
     told: Vec<Notice>,
+    in_hand: qymcad_tool::HeldAs,
 }
 
 impl Held {
@@ -256,6 +262,7 @@ impl Held {
             derived: Derived::default(),
             follow: Follow::Nothing,
             told: Vec::new(),
+            in_hand: qymcad_tool::HeldAs::InHand,
         }
     }
 
@@ -274,7 +281,7 @@ impl Held {
             pointed_row: None,
             draft: None,
             preset: None,
-            held_as: qymcad_tool::HeldAs::InHand,
+            held_as: self.in_hand,
             dragged: None,
             steps_back: true,
         }
@@ -336,6 +343,8 @@ struct Bench {
     handles: Vec<HandleOnScreen>,
     /// The texts painted in the last frame, with where they stand.
     texts: Vec<Painted>,
+    /// Whether the frame lays the plate.
+    plate: PlateLaid,
 }
 
 /// A text painted, where, and in the colour of its first run.
@@ -356,6 +365,7 @@ impl Bench {
             document: document(),
             handles: Vec::new(),
             texts: Vec::new(),
+            plate: PlateLaid::Not,
         }
     }
 
@@ -397,6 +407,10 @@ impl Bench {
                 bar: None,
             };
             answered.extend(draw_box(ui, &view, &placing, &look, &mut self.frame));
+            if self.plate == PlateLaid::AfterTheBox && view.held_as == qymcad_tool::HeldAs::InHand {
+                let look = plate_look(&self.words, &self.palette);
+                draw_plate(ui.ctx(), &view, &look, &mut self.frame);
+            }
         });
         self.texts = painted(&output.shapes);
         self.held.take(&answered);

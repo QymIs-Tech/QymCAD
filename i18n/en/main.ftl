@@ -1885,6 +1885,8 @@ jt-joint-tip = Joint: click an anchor on part A, then on part B. The kind is cha
 # --- WORKBENCH BAR (shared) ---
 wb-assembly = Assembly
 wb-machining = Machining
+cam-box-heights = Heights
+cam-box-passes = Passes
 cam-zero-offset = Offset { $number }
 cam-plan-title = Work plan
 cam-tools-title = Tools

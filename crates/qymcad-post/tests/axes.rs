@@ -415,9 +415,14 @@ fn every_work_offset_index_is_written_as_the_controller_names_it() {
             (Err(PostRefusal::OffsetNotWritable { index }), None) => *index == case.index,
             (Ok(_) | Err(_), Some(_) | None) => false,
         };
-        if !fits {
+        // the word the view labels the zero with is the word of the program
+        let labelled = controller.offset_word(info.offset);
+        if !fits || labelled.as_deref() != case.word {
             let said = code.map(|code| code.text().lines().take(6).collect::<Vec<_>>().join(" | "));
-            faults.push(format!("{} offset {}: wanted {:?}, got {said:?}", case.controller, case.index, case.word));
+            faults.push(format!(
+                "{} offset {}: wanted {:?}, got {said:?}, the view {labelled:?}",
+                case.controller, case.index, case.word
+            ));
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");

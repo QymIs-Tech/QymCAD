@@ -26,7 +26,7 @@ mod words;
 use crate::glyph_words;
 use std::collections::BTreeMap;
 
-use egui::{Button, Id, Pos2, RichText, Stroke, Ui};
+use egui::{Button, Id, Pos2, Rect, RichText, Stroke, Ui};
 use egui_phosphor::regular as ph;
 use qymcad_notice::Notice;
 use qymcad_phrase::{Phrase, Tone, key};
@@ -101,6 +101,8 @@ pub struct ToolFrameState {
     stood: Option<place::Stood>,
     /// Where a person moved each box at a place of the geometry, by the name of its place.
     moved: BTreeMap<String, Pos2>,
+    /// Where the plate of the tool stood on the frame before, when it said anything: the boxes keep off it.
+    plate: Option<Rect>,
 }
 
 impl ToolFrameState {
@@ -108,7 +110,7 @@ impl ToolFrameState {
     /// under it.
     #[must_use]
     pub fn new(id: Id) -> ToolFrameState {
-        ToolFrameState { id, tool: None, fields: BTreeMap::new(), stood: None, moved: BTreeMap::new() }
+        ToolFrameState { id, tool: None, fields: BTreeMap::new(), stood: None, moved: BTreeMap::new(), plate: None }
     }
 
     /// The state of a field of the box, as the field widget keeps it.

@@ -352,6 +352,8 @@ THE MACHINE AND THE CONTROLLER A SETUP WRITES FOR: the copy the section keeps of
 - `fn shelf_bytes(shelves: &dyn ShelfDoor, kind: ResourceKind, id: &ResourceId) -> Option<Arc<[u8]>>` - The bytes of the item of `kind` of the id `id` on the shelf; `None` for none, or one that is a folder.
 - `pub(crate) fn machine_of(kit: &SetupKit, at: KitAt<'_>) -> Option<Machine>` - THE MACHINE OF A SETUP for what is drawn and timed: the one whose copy it keeps; `None` for a setup of no machine, whose controller is not read for it, and for a copy that does not read, which only the writing of a program refuses.
 - `pub(crate) fn kit_of(kit: &SetupKit, at: KitAt<'_>) -> Result<KitRead, Refusal>` - THE MACHINE AND THE CONTROLLER THE SETUP WRITES FOR: the copy it keeps, read from the side files of the section; the controller of the shelf of the id a setup of no machine names.
+- `pub(crate) fn controller_of(kit: &SetupKit, at: KitAt<'_>) -> Result<Controller, Refusal>` - THE CONTROLLER THE SETUP WRITES FOR alone, its machine not read: the copy it keeps; that of the shelf of the id a setup of no machine names.
+- `fn copied_side(copy: &KitCopy, at: KitAt<'_>, part: KitPart) -> Option<Arc<[u8]>>` - The bytes of `part` of the copy a setup keeps, in the side files of the section; `None` when the section lost it.
 - `pub(crate) fn asked_with(setup: qymcad_cam::Setup, machine: Option<&ResourceId>, shelves: &dyn ShelfDoor) -> Result<SetupAsk, Refusal>` - THE SETUP `setup` ASKED WITH THE MACHINE `machine`: its machine and the controller the machine names copied off the shelf as they stand now, each read by its kind's reader where it enters - a setup reopened and applied takes a changed file of its machine into the project; the copy the setup keeps already when the shelf cannot give the machine whole (its file gone or spoilt, its controller gone); with no machine, the setup as asked.
 - `fn copied(machine: &ResourceId, shelves: &dyn ShelfDoor) -> Result<KitBytes, Refusal>` - The copy of the machine `machine` and of the controller it names off the shelf, each read where it enters.
 - `struct Driven` - A controller of the shelf and the bytes it was read from.
@@ -456,7 +458,7 @@ What the Machining lays in the view: the copy of every part brought in, where it
 
 - `const TABLE: &str` - The tag the table is laid under: it is no part of the section, so it takes a tag of its own beside the section's.
 - `const TABLE_MARGIN: f64` - How far the table reaches past the parts on each side, as a share of their size: a fifth, the margin a part is clamped and cut around on a table before a machine says its own.
-- `const TABLE_DEPTH: f64` - How deep the table is: 20 mm, a plate of a router's table read at a glance under a part of tens of millimetres.
+- `const TABLE_DEPTH: f64` - How deep the table drawn for a machine that does not say its own is: 3 mm, a sheet under the parts.
 - `pub(crate) fn copy_item(own: &OwnSection, part: PartCopyId) -> LaidRef` - THE ITEM THE COPY OF `part` IS LAID AS in the view: what a click on it picks.
 - `pub(crate) fn copy_of(laid: LaidRef, own: &OwnSection) -> Option<PartCopyId>` - THE PART WHOSE COPY `laid` IS, when it is the item of a copy of the section `own` ([`copy_item`]); `None` for the table, the item of another section or of none.
 - `pub(crate) fn copy_side<'a>(sides: &'a Section, entry: PartEntry<'_>) -> Option<&'a SideFile>` - THE SIDE FILE OF THE COPY OF `entry` in `sides`, the section it is of: the shape a view draws it by; `None` when the section lost it.
@@ -563,8 +565,9 @@ The setups in the 3D view: the stock of every setup laid as a veil over the part
 - `pub(crate) struct SetupMarks` - The setups of the section as they are laid: the stock and the zero of each, on the camera of the frame.
 - `impl SetupMarks`
   - `pub(crate) fn lay(view: &BenchView<'_>, over: &ViewOver<'_>, own: &OwnSection) -> Option<SetupMarks>` - The marks of every setup the section `own` holds, laid over the space `over` shows; `None` with no space shown or no setup measured.
-- `fn stock_marks(laid: SetupLaid) -> Vec<Overlay>` - The stock of a setup as a veil the parts in it read through.
-- `fn zero_marks(camera: &Camera, laid: SetupLaid, offset: u16) -> Vec<Overlay>` - The zero of a setup: an arrow along each axis of the setup from its point, a dot at the tip, its letter past it, and the number of the offset that holds it beside the point.
+- `fn offset_said(setup: &Setup, at: KitAt<'_>) -> Phrase` - What the work offset of `setup` is called: by the word its controller writes it with, as the display of the machine shows it; by its number where the controller does not read or has no such offset.
+- `pub(crate) fn stock_veil(stock: Span3) -> Vec<Overlay>` - THE STOCK OF A SETUP as a veil the parts in it read through: of a setup made and of the one being made alike.
+- `fn zero_marks(camera: &Camera, laid: SetupLaid, offset: Phrase) -> Vec<Overlay>` - The zero of a setup: an arrow along each axis of the setup from its point, a dot at the tip, its letter past it, and what the offset that holds it is called, `offset`, beside the point.
 - `impl HitLayout for SetupMarks`
   - `fn id(&self) -> LayoutId`
   - `fn elements(&self) -> &[LayoutElement]` - Nothing of a setup is hit: a click passes through the stock to the part inside.
@@ -669,13 +672,24 @@ THE GROUPS OF THE BAR EVERY OPERATION HAS: its tool ([`crate::tools`]) and its s
   - `pub(crate) fn asked(&self, state: &ToolState) -> impl Iterator<Item = ModeIs>` - What is chosen in the two, as a request carries it.
   - `pub(crate) fn reopened(&self, mut state: ToolState, op: &CamOperation) -> ToolState` - `state` WITH THE TOOL AND THE SETUP OF `op` CHOSEN: what its reopening opens on.
 
+## `qymcad_machining::op_layout`
+
+THE BOX OF AN OPERATION IN SECTIONS: the cutter and its feeds, how deep it goes, its passes. The one job owned here:
+
+- `enum OpPart` - A section of the box of an operation.
+- `impl OpPart`
+  - `const ALL: [OpPart; 3]` - Every section in the order of the box.
+  - `fn of(key: &FieldKey) -> OpPart` - The section the field `key` stands in: what is neither of the cutter nor of the depth says how the material is taken.
+  - `fn word(self) -> Key` - Its title.
+- `pub(crate) fn lay_in_sections(spec: &mut ToolSpec)` - THE BOX OF THE OPERATION OF `spec` LAID IN SECTIONS, each with the fields of the spec it holds in their order; every section stands open.
+
 ## `qymcad_machining::op_rates`
 
 THE FEEDS AND THE SPEED OF AN OPERATION, typed in the box of its tool: the feed along the cut, the feed down into
 
-- `const FEED: &str` - The field of the feed along the cut; of a drilling the feed down.
-- `const PLUNGE: &str` - The field of the feed down into the material.
-- `const SPINDLE: &str` - The field of the speed of the spindle.
+- `pub(crate) const FEED: &str` - The field of the feed along the cut; of a drilling the feed down.
+- `pub(crate) const PLUNGE: &str` - The field of the feed down into the material.
+- `pub(crate) const SPINDLE: &str` - The field of the speed of the spindle.
 - `const MOST_FEED: f64` - The most a feed takes, mm/min: past the 60 000 of the fastest linear drives of a router.
 - `const MOST_TURNS: f64` - The most a spindle turns, turns per minute: an air turbine of a jeweller's engraver.
 - `struct Rate` - One of the three rates, with the number it holds.
@@ -852,7 +866,6 @@ The tool "Setup": the copies of parts selected before the command are taken at o
 - `pub(crate) const HEAD: CommandHead` - The head of its command.
 - `const SIDE_ARROW: &str` - The arrow on the right face of the stock that drives the side margin.
 - `const TOP_ARROW: &str` - The arrow on the top of the stock that drives the top margin.
-- `const STOCK_EDGE: f64` - The width of the edges of the stock drawn while the tool is in hand, points.
 - `const AXIS_SHARE: f64` - The length of an axis of the zero drawn while the tool is in hand, as a share of the longest side of the stock: a quarter, read at a glance on a flat stock (the 10 mm high block of the contract gets axes of 11 mm, where a share of its least side gave 2.75 mm, under the width of the edges).
 - `const TOP_ARROW_IN: f64` - How far in from the back of the top of the stock the arrow of the top margin stands, as a share of its depth: off the middle, where the axis Z of a zero at the middle of the top stands.
 - `const AXIS_WIDTH: f64` - The width of an axis of the zero drawn while the tool is in hand, points.

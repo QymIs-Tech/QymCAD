@@ -32,9 +32,10 @@ press the file button of the row and choose **Write the program of the copy as i
 ## What the program holds
 
 The program changes the cutter in, starts the spindle at the speed of the operation, cuts the path drawn in the view
-and stops the spindle. It counts from the zero of the setup on its work offset (**Offset 1** is **G54**). The message
-line says when the file is written. The words of the **Manual steps** before the operation stand at the beginning of
-its program; those after the last operation of the setup, at the end of the program of that operation.
+and stops the spindle. It counts from the zero of the setup on its work offset, the word beside the zero in the view
+(**G54**). The message line says when the file is written. The words of the **Manual steps** before the operation
+stand at the beginning of its program; those after the last operation of the setup, at the end of the program of that
+operation.
 
 A new cutter is changed in by hand on most hobby machines, right over the part: on those controllers the cutter first
 rises to the clearance height, then goes across to the cut.

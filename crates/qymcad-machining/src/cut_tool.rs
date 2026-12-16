@@ -35,6 +35,7 @@ use crate::kept::OwnSection;
 use crate::laid::copy_item;
 use crate::named::{RowSort, kind_of, record_of};
 use crate::op_bar::OpBar;
+use crate::op_layout::lay_in_sections;
 use crate::op_rates::Rates;
 use crate::path_view::path_in_world;
 use crate::section::CamStep;
@@ -224,6 +225,7 @@ impl CutTool {
         let mut spec = spec;
         let bar = OpBar::put_on(&mut spec, &diameter, qymcad_toolpath::CutterUse::Wall)?;
         Rates::from(OpRates::DEFAULT).put_on(&mut spec, &chain)?;
+        lay_in_sections(&mut spec);
         let section = section.clone();
         Ok(CutTool {
             sort,

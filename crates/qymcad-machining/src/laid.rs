@@ -18,8 +18,9 @@ const TABLE: &str = "machining-table";
 /// How far the table reaches past the parts on each side, as a share of their size: a fifth, the margin a part is
 /// clamped and cut around on a table before a machine says its own.
 const TABLE_MARGIN: f64 = 0.2;
-/// How deep the table is: 20 mm, a plate of a router's table read at a glance under a part of tens of millimetres.
-const TABLE_DEPTH: f64 = 20.0;
+/// How deep the table drawn for a machine that does not say its own is: 3 mm, a sheet under the parts. A plate
+/// of 20 mm stands taller than a block of 10 mm on it and reads as a part.
+const TABLE_DEPTH: f64 = 3.0;
 
 /// THE ITEM THE COPY OF `part` IS LAID AS in the view: what a click on it picks.
 pub(crate) fn copy_item(own: &OwnSection, part: PartCopyId) -> LaidRef {

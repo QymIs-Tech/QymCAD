@@ -17,11 +17,11 @@ use crate::section::typed;
 use crate::tool_parts::bounded_spec;
 
 /// The field of the feed along the cut; of a drilling the feed down.
-const FEED: &str = "feed";
+pub(crate) const FEED: &str = "feed";
 /// The field of the feed down into the material.
-const PLUNGE: &str = "plunge-feed";
+pub(crate) const PLUNGE: &str = "plunge-feed";
 /// The field of the speed of the spindle.
-const SPINDLE: &str = "spindle";
+pub(crate) const SPINDLE: &str = "spindle";
 
 /// The most a feed takes, mm/min: past the 60 000 of the fastest linear drives of a router.
 const MOST_FEED: f64 = 100_000.0;

@@ -68,23 +68,19 @@ struct AtGeometry<'v> {
     fields: Vec<&'v FieldSpec>,
 }
 
-/// Draws the box of the tool in hand and the fields at its geometry over the view, and answers what the person did.
-///
-/// The fields standing at one place of the geometry stand in one box there, a row each: the diameter, the depth and
-/// the shifts of a hole at its face; laid each in a box of its own, the boxes of one place stood over each other. The
-/// box of the tool - the one that ends with Apply and Cancel - holds the fields of no place; where every field has a
-/// place, it is the box of the place the tool's box stands by, or the first.
-pub fn draw_box(
-    ui: &mut Ui,
-    view: &ToolView<'_>,
-    placing: &BoxPlacing<'_>,
-    look: &BoxLook<'_>,
-    state: &mut ToolFrameState,
-) -> Vec<ToolEvent> {
-    state.follow(view.spec);
-    let ctx = ui.ctx().clone();
-    let mut kept: Vec<Rect> = placing.kept.to_vec();
-    kept.extend(placing.handles.iter().filter_map(|h| shape_spot(&h.shape)).map(|spot| spot.subject));
+/// Where the fields of a tool stand this frame.
+struct Stands<'v> {
+    /// Those of the box of the tool.
+    in_box: Vec<&'v FieldSpec>,
+    /// Those at places of the geometry, a box for each place.
+    at_geometry: Vec<AtGeometry<'v>>,
+    /// What the box of the tool stands by when its fields are those of a place of the geometry.
+    stand: Option<StandBy>,
+}
+
+/// The fields shown of the tool sorted by where they stand: those of one place of the geometry together, the rest in
+/// the box of the tool; with none left for the box, it is the box of the place the tool's box stands by, or the first.
+fn stands<'v>(view: &'v ToolView<'v>, placing: &BoxPlacing<'_>) -> Stands<'v> {
     let mut in_box: Vec<&FieldSpec> = Vec::new();
     let mut at_geometry: Vec<AtGeometry<'_>> = Vec::new();
     for field in view.shown_fields().into_iter().filter(|field| !qymcad_tool::waits_for_its_slot(field, view.state)) {
@@ -115,6 +111,31 @@ pub fn draw_box(
         stand = Some(StandBy { spot: at.spot, by, hold: at.spot.at });
         in_box = at.fields;
     }
+    Stands { in_box, at_geometry, stand }
+}
+
+/// Draws the box of the tool in hand and the fields at its geometry over the view, and answers what the person did.
+///
+/// The fields standing at one place of the geometry stand in one box there, a row each: the diameter, the depth and
+/// the shifts of a hole at its face; laid each in a box of its own, the boxes of one place stood over each other. The
+/// box of the tool - the one that ends with Apply and Cancel - holds the fields of no place; where every field has a
+/// place, it is the box of the place the tool's box stands by, or the first.
+pub fn draw_box(
+    ui: &mut Ui,
+    view: &ToolView<'_>,
+    placing: &BoxPlacing<'_>,
+    look: &BoxLook<'_>,
+    state: &mut ToolFrameState,
+) -> Vec<ToolEvent> {
+    state.follow(view.spec);
+    let ctx = ui.ctx().clone();
+    // the words of the tool in the corner of the view are read while its box stands; a view left on lays no such words
+    let plate = state.plate.filter(|_| view.held_as == qymcad_tool::HeldAs::InHand);
+    let avoid: Vec<Rect> = placing.avoid.iter().copied().chain(plate).collect();
+    let placing = &BoxPlacing { avoid: &avoid, ..*placing };
+    let mut kept: Vec<Rect> = placing.kept.to_vec();
+    kept.extend(placing.handles.iter().filter_map(|h| shape_spot(&h.shape)).map(|spot| spot.subject));
+    let Stands { in_box, at_geometry, stand } = stands(view, placing);
     let mut events = offers_said(view, look.words);
     for at in &at_geometry {
         let id = state.id.with(("at", anchor_name(at.anchor)));

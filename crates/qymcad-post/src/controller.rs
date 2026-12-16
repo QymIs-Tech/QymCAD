@@ -9,6 +9,7 @@
 use include_dir::{Dir, include_dir};
 use qymcad_home::{BuiltIn, Limits, Refusal, Resource, ResourceBytes, ResourceId, ResourceKind};
 use qymcad_phrase::Said;
+use qymcad_toolpath::WorkOffset;
 
 use crate::copy::{CopyAs, Put, quoted, with_values};
 use crate::number::{NumberFormat, NumberSpec};
@@ -204,6 +205,18 @@ impl Controller {
     #[must_use]
     pub fn extension(&self) -> &str {
         &self.extension
+    }
+
+    /// THE WORD OF THE WORK OFFSET `offset` as a program of this controller calls it (`G54`, `G54.1 P1`, `G505`);
+    /// `None` past the last it has.
+    #[must_use]
+    pub fn offset_word(&self, offset: WorkOffset) -> Option<String> {
+        let index = offset.index();
+        let standard = &self.offsets.standard;
+        if let Some(word) = standard.get(usize::from(index).saturating_sub(1)) {
+            return Some(word.clone());
+        }
+        self.offsets.extended.word(index.saturating_sub(u16::try_from(standard.len()).unwrap_or(u16::MAX)))
     }
 
     /// The comment `text` as the controller writes it on one line, marks included; none where the controller writes no

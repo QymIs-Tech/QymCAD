@@ -213,6 +213,7 @@ THE ONE DOOR A CHECK DRIVES THE PROGRAM THROUGH: the program started on a home t
   - `pub fn tool_handles(&self, camera: &Camera) -> Option<qymcad_viewport::ToolHandles>` - THE HANDLES OF THE TOOL IN HAND laid for `camera` as the view lays them, at the size of the handles of the settings: what it draws and what a press hits.
   - `pub fn view(&mut self) -> Option<ViewSeen>` - THE 3D VIEW as the last frame laid it: the scene made by the scene's one door from what the program holds, the camera of the view shown and the sketch open.
   - `pub fn laid_over(&self) -> Vec<qymcad_pick::LayoutElement>` - THE ELEMENTS THE WORKBENCHES LAY OVER THE VIEW as the window lays them now (the badges of the constraints of the open sketch), the pointer over nothing: what each stands for and whether it is drawn.
+  - `pub fn words_laid_over(&self) -> Vec<String>` - THE WORDS THE WORKBENCHES LAY OVER THE VIEW as the window lays them now, in the language of the program: the work offset beside the zero of a setup, the letters of its axes.
   - `pub fn section_records(&self, code: &qymcad_value::Code) -> Option<u32>` - HOW MANY RECORDS THE SECTION OF `code` HOLDS, as the add-on that keeps it counts them; `None` for a document that holds no such section.
   - `pub fn bench(&self) -> Option<WorkbenchId>` - The workbench worked in now.
   - `pub fn setting_rows(&self) -> Vec<SettingShown>` - THE ROWS OF THE SETTINGS WINDOW, each with the value the window shows: the program's own and every row a workbench registered, in the order of the store.

@@ -5,7 +5,7 @@ use egui::{Id, Ui};
 
 /// Half a point: widths apart by less are one width. The toolkit lays a row a hair apart frame to frame, and a width
 /// taken anew each time asked for frame after frame and the box never came to rest.
-const HALF_POINT: f32 = 0.5;
+pub(super) const HALF_POINT: f32 = 0.5;
 
 /// When a width measured replaces the one kept.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

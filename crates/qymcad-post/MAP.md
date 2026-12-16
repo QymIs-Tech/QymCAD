@@ -23,6 +23,7 @@ A controller description read and checked: the one reader of a controller file, 
   - `pub fn id(&self) -> &ResourceId` - The stable id a machine names the controller by.
   - `pub fn name(&self) -> &str` - The name shown in lists.
   - `pub fn extension(&self) -> &str` - The extension of a written file, without the dot.
+  - `pub fn offset_word(&self, offset: WorkOffset) -> Option<String>` - THE WORD OF THE WORK OFFSET `offset` as a program of this controller calls it (`G54`, `G54.1 P1`, `G505`); `None` past the last it has.
   - `pub(crate) fn comment(&self, text: &str) -> Option<String>` - The comment `text` as the controller writes it on one line, marks included; none where the controller writes no comments.
   - `pub(crate) fn comment_lines(&self, text: &str, room: usize) -> Vec<String>` - THE LINES OF THE COMMENT `text`, each of at most `room` characters with its marks: one line within the room, else broken between words, a word longer than a line broken anywhere; none where the controller writes no comments.
   - `fn readable(&self, text: &str) -> String` - `text` in the characters and the case the controller reads in a comment: where it reads ASCII alone a Cyrillic letter is written in Latin letters ([`crate::latin::in_latin`]); any other character it refuses becomes the replacement.

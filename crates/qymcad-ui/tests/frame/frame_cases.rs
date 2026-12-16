@@ -6,9 +6,8 @@
 //! A module of `tests/frame.rs`: it drives the window of that
 //! target ([`Bench`]) and reads what it painted ([`Painted`]).
 
-use egui::Vec2;
 use qymcad_scheme::{Role, light};
-use qymcad_ui::{PlateLook, colour, draw_plate};
+use qymcad_ui::colour;
 
 use super::*;
 
@@ -61,9 +60,6 @@ fn apply_and_cancel_wear_the_colours_of_confirming_and_refusing_in_a_dark_and_a_
     assert!(failures.is_empty(), "{failures:#?}");
 }
 
-/// The id of the plate of the checks.
-const PLATE: &str = "the plate of the checks";
-
 /// The bar and the plate of the tool in hand drawn in one frame, as the window draws them; the painted texts kept.
 /// The plate lies over the view and is laid unseen in the first frame it shows, so the second frame is read.
 fn bar_and_plate(bench: &mut Bench) {
@@ -79,14 +75,8 @@ fn bar_and_plate(bench: &mut Bench) {
                 tips: &NoPressTips,
             };
             let _events = draw_bar(ui, &view, &bar);
-            let plate = PlateLook {
-                canvas: Rect::from_min_size(Pos2::new(0.0, 40.0), SCREEN - Vec2::new(0.0, 40.0)),
-                id: Id::new(PLATE),
-                words: &bench.words,
-                palette: &bench.palette,
-                hint: None,
-            };
-            draw_plate(ui.ctx(), &view, &plate);
+            let plate = plate_look(&bench.words, &bench.palette);
+            draw_plate(ui.ctx(), &view, &plate, &mut bench.frame);
         });
         bench.texts = painted(&output.shapes);
     }

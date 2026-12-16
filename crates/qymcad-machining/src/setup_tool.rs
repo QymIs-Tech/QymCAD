@@ -10,7 +10,7 @@ use qymcad_doc::{Axis3, ItemRef, Refusal, ValueInput};
 use qymcad_math::{Box3, Length, Point3, Unit3};
 use qymcad_phrase::key;
 use qymcad_pick::{PickScope, WantKind, Wants};
-use qymcad_raster::{Cover, Dash, OverDepth, Overlay, OverlayList, OverlayRole, Space, Stroke, VeilLook, box_veil};
+use qymcad_raster::{Dash, OverDepth, Overlay, OverlayList, OverlayRole, Space, Stroke};
 use qymcad_select::Picked;
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
@@ -28,6 +28,7 @@ use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::kept::OwnSection;
 use crate::laid::copy_item;
+use crate::marks::stock_veil;
 use crate::named::{SetupSort, kind_of, put_of, record_of, reopened};
 use crate::section::{CamStep, told};
 use crate::setups::{
@@ -44,8 +45,6 @@ pub(crate) const HEAD: CommandHead =
 const SIDE_ARROW: &str = "side-arrow";
 /// The arrow on the top of the stock that drives the top margin.
 const TOP_ARROW: &str = "top-arrow";
-/// The width of the edges of the stock drawn while the tool is in hand, points.
-const STOCK_EDGE: f64 = 1.2;
 /// The length of an axis of the zero drawn while the tool is in hand, as a share of the longest side of the stock: a
 /// quarter, read at a glance on a flat stock (the 10 mm high block of the contract gets axes of 11 mm, where a share
 /// of its least side gave 2.75 mm, under the width of the edges). At rest the zero is drawn at a size of the screen
@@ -491,10 +490,8 @@ impl Tool for SetupTool {
         let choices = self.live(state, read);
         let Some(laid) = self.drafted(state, read) else { return Derived { choices, ..Derived::default() } };
         let stock = laid.stock;
-        let look =
-            VeilLook { fill: OverlayRole::Stock, cover: Cover::Veil, outline: OverlayRole::Stock, width: STOCK_EDGE };
         let longest = (stock.max.x - stock.min.x).max(stock.max.y - stock.min.y).max(stock.max.z - stock.min.z);
-        let inputs = box_veil(stock, look)
+        let inputs = stock_veil(stock)
             .into_iter()
             .chain(axes_in_world(laid, longest * AXIS_SHARE))
             .fold(OverlayList::default(), OverlayList::with);
