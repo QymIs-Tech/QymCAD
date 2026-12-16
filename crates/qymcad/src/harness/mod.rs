@@ -731,6 +731,12 @@ impl Harness {
         qymcad_ui::rebuild_sign_shown(&self.ctx).is_some()
     }
 
+    /// Whether a turn of the wheel still moves what it was turned over: the toolkit spreads it over several frames.
+    #[must_use]
+    pub fn wheel_runs_on(&self) -> bool {
+        self.ctx.input(egui::InputState::is_scrolling)
+    }
+
     /// Whether a dialog of the shell is open.
     #[must_use]
     pub fn dialog_open(&self, id: &str) -> bool {

@@ -34,6 +34,11 @@ pub enum DriverError {
         /// The words looked for.
         words: String,
     },
+    /// A widget that should be gone is on the screen still.
+    StillShown {
+        /// Its words.
+        words: String,
+    },
     /// The registry holds no command of this id, or none on screen to press.
     NoSuchCommand {
         /// The command.
@@ -212,6 +217,8 @@ pub enum StillRuns {
     ViewTurning,
     /// The sign of a rebuild that ended, held up so it does not blink: the panels are still dimmed or the view veiled.
     SignHeld,
+    /// A list or a page still running on after the wheel: what stands on it is not where it will stop.
+    WheelRunsOn,
 }
 
 impl fmt::Display for DriverError {
@@ -223,6 +230,7 @@ impl fmt::Display for DriverError {
                 write!(f, "the folder {} could not be written: {kind:?}", path.display())
             }
             DriverError::NoSuchWords { words } => write!(f, "no widget on screen shows {words:?}"),
+            DriverError::StillShown { words } => write!(f, "a widget on screen shows {words:?} still"),
             DriverError::NoSuchCommand { command } => write!(f, "no command {command:?} to press"),
             DriverError::NoCommandFor { tool } => write!(f, "no command takes the tool {tool:?}"),
             DriverError::NotACode { code } => write!(f, "{code} is no code of an add-on"),

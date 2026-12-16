@@ -215,7 +215,8 @@ impl Driver {
         std::thread::sleep(WAIT_BETWEEN);
     }
 
-    /// RUN FRAMES with no input until the program is at rest: no job running, no preview awaited by the tool in hand.
+    /// RUN FRAMES with no input until the program is at rest: no job running, no preview awaited by the tool in
+    /// hand, no page running on after the wheel.
     ///
     /// # Errors
     /// [`DriverError::StillBusy`] when the program does not come to rest within `SETTLE_FOR`;
@@ -244,7 +245,8 @@ impl Driver {
         Err(DriverError::StillBusy { frames, running: self.running().unwrap_or(StillRuns::Job) })
     }
 
-    /// Whether nothing runs: no job of the session, no preview and no Apply the tool in hand waits for.
+    /// Whether nothing runs: no job of the session, no preview and no Apply the tool in hand waits for, no turn of the
+    /// view, no sign held, no page moving.
     fn at_rest(&self) -> bool {
         self.running().is_none()
     }
@@ -262,6 +264,7 @@ impl Driver {
             // Reported behaviour: two runs show pictures 57.875 % apart - under load the rebuild of the block ran past
             // the pause of its sign, and the picture was taken while the sign held on, the panels dimmed
             (Busy::Idle, None) if self.harness.sign_shown() => Some(StillRuns::SignHeld),
+            (Busy::Idle, None) if self.harness.wheel_runs_on() => Some(StillRuns::WheelRunsOn),
             (Busy::Idle, None) => None,
             (Busy::Idle, Some(waits)) => Some(waits),
             (Busy::Working, None) => Some(StillRuns::Job),
